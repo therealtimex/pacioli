@@ -50,6 +50,8 @@ export interface ReceiptLine {
 
 export interface ReceiptModel {
   language: ReceiptLanguage;
+  /** 91b v3: the tax id's label, by the company's country. */
+  taxIdLabel?: string;
   company: { name: string; address: string[]; taxId: string | null };
   /** The invoice draft's own name: the number that posts. */
   number: string;
@@ -416,7 +418,12 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
     l.para(part, { size: 10, bold: true, center: true });
   for (const line of m.company.address) l.para(line, { center: true });
   if (m.company.taxId)
-    l.para(fill(t.taxId, { taxId: m.company.taxId }), { center: true });
+    l.para(
+      m.taxIdLabel
+        ? `${m.taxIdLabel}: ${m.company.taxId}`
+        : fill(t.taxId, { taxId: m.company.taxId }),
+      { center: true }
+    );
   l.gap(6);
   l.para(m.isReturn ? t.returnTitle : t.title, {
     size: 11,

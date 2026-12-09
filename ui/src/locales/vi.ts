@@ -241,7 +241,7 @@ export default language({
     'donors.status.sent': 'Đã tạo thư {date}',
     'donors.letter': 'Thư (PDF)',
     'donors.letterHelp':
-      'Tạo thư sẽ ghi nhận thư cho năm này, và phần kiểm tra được xóa. Thư viết bằng tiếng Anh.',
+      'Tạo thư sẽ ghi nhận thư cho năm này, và khoản này không còn trong danh sách cần gửi. Thư viết bằng tiếng Anh.',
     'donors.letterReason':
       'Thư cho nhà tài trợ năm {year}, từ trang Nhà tài trợ',
     'donors.letterDone': 'Đã lưu và ghi nhận thư cho {party} ({name}).',
@@ -263,9 +263,11 @@ export default language({
       'Nhập số tiền từ 0 trở lên, tối đa 2 chữ số thập phân.',
     'donors.value.reason': 'Giá trị trao lại, đặt trên trang Nhà tài trợ',
     'donors.value.done': 'Đã lưu giá trị trao lại cho {document}.',
+    'donors.inLetter': 'Trong thư',
+    'donors.netReceived': 'Thực nhận ròng năm {year}: {amount}',
     'donors.adjustments': 'Điều chỉnh',
     'donors.adjustmentsHelp':
-      'Khoản hoàn tiền và khoản bị trả lại toàn bộ, đã trừ vào tổng. Giấy báo có lập theo hóa đơn của một khoản tài trợ được trừ vào chính khoản đó, cả trong thư.',
+      'Khoản hoàn tiền và khoản bị trả lại toàn bộ được trừ khỏi Thực nhận ròng. Giấy báo có lập trong cùng năm với khoản tài trợ được trừ vào chính khoản đó, cả trong thư; giấy báo có lập vào năm sau thì không, và được liệt kê ở đây.',
     'donors.notInLetter':
       'Không có trong thư: hãy hỏi chuyên viên thuế của bạn.',
     'donors.pledgedHelp':
@@ -277,11 +279,31 @@ export default language({
     'donors.returnedInFull': 'đã trả lại toàn bộ:',
     'donors.inKind.title': 'Đóng góp bằng hiện vật',
     'donors.inKind.help':
-      'Hiện vật hoặc dịch vụ được mô tả trong thư, không định giá. Thư cho loại này chưa có.',
+      'Thư cho quà tặng bằng hiện vật sẽ có sau. Thư mô tả món quà, không ghi giá trị.',
     'donors.inKind.notChecked':
       'Đóng góp bằng hiện vật chưa nằm trong phần kiểm tra này.',
-    'donors.unattributed':
-      '{count} bút toán trên tài khoản đóng góp không ghi nhà tài trợ ({total}). Thêm nhà tài trợ vào dòng để tính chúng.',
+    // Task 91b: Product/UX's follow-up round.
+    'donors.notUs':
+      'Trang Nhà tài trợ và thư xác nhận dành cho công ty tại Hoa Kỳ.',
+    'donors.check.needsAckAndDisclosure':
+      'cần thư xác nhận có công bố giá trị {value} đã trao lại',
+    'donors.acknowledged.changed': 'Đã tạo với {amount}, đã thay đổi sau đó',
+    'donors.value.editFor': 'Giá trị trao lại, {document}',
+    'donors.value.overGift': 'Lớn hơn khoản tài trợ',
+    'donors.missing.address':
+      'Thư đang thiếu địa chỉ công ty. Hãy nhờ agent bổ sung địa chỉ.',
+    'donors.missing.ein':
+      'Thư đang thiếu EIN của công ty. Hãy nhờ agent bổ sung EIN.',
+    'donors.missing.both':
+      'Thư đang thiếu địa chỉ và EIN của công ty. Hãy nhờ agent bổ sung cả hai.',
+    'donors.laterCreditNote':
+      ', giấy báo có cho {gift} (khoản tài trợ năm {year}). Thư năm {year} không thay đổi: hãy hỏi chuyên viên thuế của bạn.',
+    'donors.status.madeNothingNow':
+      'Đã tạo thư {date} cho {amount}; hiện chưa nhận được gì',
+    'donors.unattributed.other':
+      '{count} bút toán trên tài khoản đóng góp không ghi nhà tài trợ ({total}):',
+    'donors.unattributedHow':
+      'Hãy nhờ agent đảo bút toán và nhập lại với nhà tài trợ trên dòng.',
     'contacts.statement': 'Bảng kê công nợ',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Bút toán ghi vào sổ cái',
@@ -1592,6 +1614,9 @@ export default language({
     'setup.country': 'Quốc gia',
     'setup.currency': 'Tiền tệ',
     'setup.chart': 'Hệ thống tài khoản',
+    // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
+    'setup.chartNonprofitHelp':
+      'Nonprofit (net assets): cho hội hoặc tổ chức từ thiện. Tài sản thuần thay cho vốn chủ sở hữu, cùng Báo cáo hoạt động và Báo cáo tình hình tài chính. Không thể đổi hệ thống tài khoản sau này.',
     'setup.fiscalYear': 'Năm tài chính',
     'setup.who': 'Người tạo',
     'setup.token': 'Mã người duyệt',
@@ -3392,5 +3417,72 @@ export default language({
     'zone.city.Europe/Paris': 'Paris',
     'zone.city.America/New_York': 'New York',
     'zone.city.America/Los_Angeles': 'Los Angeles',
+    // #89: the US nonprofit pack (reportingPack "us-nonprofit"): t() reads
+    // np.<key> first for a pack company (ui/src/lib/session.ts).
+    'np.nav.profitAndLoss': 'Báo cáo hoạt động',
+    'np.nav.balanceSheet': 'Tình hình tài chính',
+    'np.pl.title': 'Báo cáo hoạt động',
+    'np.pl.netProfit': 'Thay đổi tài sản thuần',
+    'np.bs.title': 'Báo cáo tình hình tài chính',
+    'np.bs.balanced':
+      'Cân đối: tài sản {assets} = nợ phải trả và tài sản thuần {both}.',
+    'np.bs.unbalanced':
+      'Chưa cân đối: tài sản {assets}, nợ phải trả và tài sản thuần {both}.',
+    'np.bs.equity': 'Tài sản thuần',
+    'np.bs.totalEquity': 'Tổng tài sản thuần',
+    'np.bs.totalLiabilityAndEquity': 'Tổng nợ phải trả và tài sản thuần',
+    'np.bs.profitBroughtForward': 'Thay đổi tài sản thuần các kỳ trước',
+    'np.bs.profitForPeriod': 'Thay đổi tài sản thuần trong kỳ',
+    'np.chart.range':
+      '{from} đến {to}, bằng {currency}. Từ báo cáo hoạt động và sổ ngân hàng.',
+    'np.chart.netByMonth': 'Thay đổi tài sản thuần theo tháng',
+    'np.chart.netHint':
+      'Trên đường gốc: tài sản thuần tăng. Dưới đường gốc: giảm.',
+    'np.chart.net': 'Thay đổi tài sản thuần',
+    'np.statement.openPl':
+      '{amount}: báo cáo hoạt động tạo nên số này, {column}',
+    'np.pl.withClosingEntries':
+      'Bút toán kết chuyển được tính ở đây, như báo cáo tình hình tài chính.',
+    'np.nav.changesInEquity': 'Biến động tài sản thuần',
+    'np.cf.method':
+      'Phương pháp gián tiếp: từ thay đổi tài sản thuần, điều chỉnh các khoản không bằng tiền, các khoản chênh lệch có dòng tiền thuộc hoạt động đầu tư hoặc tài chính, và vốn lưu động.',
+    'np.cf.netProfit': 'Thay đổi tài sản thuần trong kỳ',
+    'np.cf.line.disposalGainLoss': 'Chênh lệch do thanh lý tài sản cố định',
+    'np.cf.line.otherEquity': 'Biến động tài sản thuần khác',
+    'np.cf.line.ownerContributions': 'Ghi trực tiếp vào tài sản thuần: tăng',
+    'np.cf.line.distributions': 'Ghi trực tiếp vào tài sản thuần: giảm',
+    'np.cf.basis.accounts':
+      'Tài khoản tình hình tài chính và chỉ tiêu của chúng: {count}',
+    'np.cf.source.equity': 'Một tài khoản tài sản thuần',
+    'np.cf.source.equityRoot': 'Thuộc tài sản thuần',
+    'np.ce.title': 'Báo cáo biến động tài sản thuần',
+    'np.ce.col.capital': 'Tài sản thuần được đóng góp',
+    'np.ce.col.sharePremium': 'Tài sản thuần đóng góp khác',
+    'np.ce.col.otherEquity': 'Có hạn chế của nhà tài trợ',
+    'np.ce.col.retainedEarnings': 'Không có hạn chế của nhà tài trợ',
+    'np.ce.col.unclosedProfit': 'Thay đổi tài sản thuần chưa kết chuyển',
+    'np.ce.row.profit': 'Thay đổi tài sản thuần',
+    'np.ce.row.contributions': 'Ghi trực tiếp vào tài sản thuần: tăng',
+    'np.ce.row.distributions': 'Ghi trực tiếp vào tài sản thuần: giảm',
+    'np.ce.row.profitClosed': 'Kết chuyển vào tài sản thuần không có hạn chế',
+    'np.ce.basis.title': 'Cách phân loại các tài khoản tài sản thuần',
+    'np.ce.basis.accounts': 'Tài khoản tài sản thuần: {count}',
+    'np.forms.statement.profitAndLoss': 'báo cáo hoạt động',
+    'np.forms.statement.balanceSheet': 'báo cáo tình hình tài chính',
+    'np.forms.statement.changesInEquity': 'biến động tài sản thuần',
+    'np.budgets.help':
+      'Thực tế là phát sinh trên sổ cái trong từng tháng, theo chiều của chính tài khoản (chi phí và tài sản: Nợ − Có; doanh thu, nợ phải trả và tài sản thuần: Có − Nợ). Chênh lệch = thực tế − ngân sách: lớn hơn 0 là vượt ngân sách, nhỏ hơn 0 là dưới ngân sách. Tài khoản tổng hợp là tổng các tài khoản con. Bút toán kết chuyển cuối năm không tính vào doanh thu và chi phí, như trong báo cáo hoạt động.',
+    'np.budgets.balanceSheetNote':
+      'Với tài khoản tình hình tài chính (tài sản, nợ phải trả, tài sản thuần), thực tế là phát sinh thuần trong kỳ, không phải số dư.',
+    'np.budgets.root.Equity': 'Tài sản thuần',
+    // #89 v2 (Product/UX S4 1, 2, 4).
+    'np.chart.incomeExpense': 'Doanh thu, tài trợ và chi phí theo tháng',
+    'np.chart.income': 'Doanh thu và tài trợ',
+    'np.pl.totalIncome': 'Tổng doanh thu và tài trợ',
+    'np.pl.totalExpense': 'Tổng chi phí',
+    'np.ce.basis.chart':
+      'Hệ thống tài khoản: United States - Nonprofit (net assets). Bút toán kết chuyển trong kỳ: {count}.',
+    'np.cf.basis.chart':
+      'Hệ thống tài khoản: United States - Nonprofit (net assets). Tài khoản tiền: {cash}.',
   },
 });

@@ -573,6 +573,10 @@ export const setCompanyContactTool: WriteTool = {
         await ps.set('address', address);
       }
       await ps.sync();
+      // 91b v3 (Product/UX S4): a Single's set(null) + sync leaves the
+      // stored row, so null answered and changed nothing: delete it.
+      for (const field of ['email', 'phone', 'address'] as const)
+        if (input[field] === null) await fyo.db.delete(PRINT_SETTINGS, field);
       const after = await companyContact(fyo);
       const record = await recordConfigAudit(fyo, {
         tool: 'set_company_contact',

@@ -191,7 +191,17 @@ export interface YearContributions {
   /** Documents netting to 0 or less on contribution accounts, per party. */
   adjustments: Contribution[];
   /** Contribution-account rows with no party: count of documents and total. */
-  unattributed: { count: number; total: bigint };
+  unattributed: {
+    count: number;
+    total: bigint;
+    /** 91b (Product/UX S3 6): each document, to open and correct. */
+    entries: {
+      schemaName: string;
+      name: string;
+      date: string;
+      amount: bigint;
+    }[];
+  };
   /**
    * v2 addendum: sales invoices with nothing received in the year and
    * something still unpaid at its end (`pledged`): no letter line.
@@ -215,7 +225,7 @@ export async function contributionsOfYear(
   const empty = {
     contributions: [],
     adjustments: [],
-    unattributed: { count: 0, total: 0n },
+    unattributed: { count: 0, total: 0n, entries: [] },
     pledges: [],
   };
   if (!names.length) return empty;
@@ -234,7 +244,10 @@ export async function contributionsOfYear(
   const from = `${year}-01-01`;
   const to = `${year}-12-31`;
   const docs = new Map<string, Contribution>();
-  const anon = new Map<string, bigint>();
+  const anon = new Map<
+    string,
+    { schemaName: string; name: string; date: string; amount: bigint }
+  >();
   // v2 addendum: cash gifts by sales invoice, all their rows up to the
   // year's end (credit notes included), received by payment below.
   const invoiced = new Map<string, Contribution>();
@@ -268,7 +281,17 @@ export async function contributionsOfYear(
     }
     if (date < from || date > to) continue;
     if (!p) {
-      anon.set(docKey, (anon.get(docKey) ?? 0n) + net);
+      const a = anon.get(docKey);
+      if (a) {
+        a.amount += net;
+        if (date < a.date) a.date = date;
+      } else
+        anon.set(docKey, {
+          schemaName: String(r.referenceType),
+          name: String(r.referenceName),
+          date,
+          amount: net,
+        });
       continue;
     }
     if (party && p !== party) continue;
@@ -367,11 +390,14 @@ export async function contributionsOfYear(
       : 1
   );
   let anonTotal = 0n;
-  for (const v of anon.values()) anonTotal += v;
+  for (const v of anon.values()) anonTotal += v.amount;
+  const entries = [...anon.values()].sort((a, b) =>
+    a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.name < b.name ? -1 : 1
+  );
   return {
     contributions: all.filter((c) => c.amount > 0n),
     adjustments: all.filter((c) => c.amount <= 0n),
-    unattributed: { count: anon.size, total: anonTotal },
+    unattributed: { count: anon.size, total: anonTotal, entries },
     pledges: pledges.sort((a, b) =>
       a.party !== b.party
         ? a.party < b.party
@@ -429,7 +455,14 @@ async function receivedByPayment(
   // Credit notes into their invoice.
   const gifts = new Map<
     string,
-    Contribution & { grand: bigint; docs: string[] }
+    Contribution & {
+      grand: bigint;
+      docs: string[];
+      /** 91b: the credit notes dated in the year (from on), to take off
+       *  the gift as it stood before the year. */
+      laterAmount: bigint;
+      laterGrand: bigint;
+    }
   >();
   const notes: Contribution[] = [];
   for (const c of invoiced.values()) {
@@ -444,6 +477,8 @@ async function receivedByPayment(
       invoiceDate: h.date,
       grand: h.grand,
       docs: [c.name],
+      laterAmount: 0n,
+      laterGrand: 0n,
     });
   }
   const out: Contribution[] = [];
@@ -457,6 +492,10 @@ async function receivedByPayment(
     }
     g.amount += n.amount;
     g.grand += h.grand;
+    if (h.date >= from) {
+      g.laterAmount += n.amount;
+      g.laterGrand += h.grand;
+    }
     g.docs.push(n.name);
     g.returns.push({
       schemaName: n.schemaName,
@@ -472,26 +511,38 @@ async function receivedByPayment(
         .filter((x) => (before ? x.date < end : x.date <= end))
         .reduce((s, x) => s + x.amount, 0n);
     const contribution = g.amount;
-    const share = (paid: bigint) => {
-      if (contribution <= 0n || g.grand <= 0n || paid <= 0n) return 0n;
-      const v = (paid * contribution + g.grand / 2n) / g.grand;
-      return v > contribution ? contribution : v;
+    const shareOf = (paid: bigint, whole: bigint, grand: bigint) => {
+      if (whole <= 0n || grand <= 0n || paid <= 0n) return 0n;
+      const v = (paid * whole + grand / 2n) / grand;
+      return v > whole ? whole : v;
     };
-    const toEnd = share(paidBy(to));
-    const before = share(paidBy(from, true));
+    const toEnd = shareOf(paidBy(to), contribution, g.grand);
+    // 91b (lead): received before the year is read on the gift as it stood
+    // then, without the year's own credit notes. A credit note in a later
+    // year than the payment then reads as its negative amount in its year
+    // (an adjustment), not 0.
+    const before = shareOf(
+      paidBy(from, true),
+      contribution - g.laterAmount,
+      g.grand - g.laterGrand
+    );
     const amount = toEnd - before;
     const firstPaid = settled.find(
       (x) => x.date >= from && x.date <= to && x.amount > 0n
     );
+    const firstReturn = g.returns.find((r) => r.date >= from && r.date <= to);
     const activeInYear =
       amount !== 0n ||
       g.invoiceDate! >= from ||
       g.returns.some((r) => r.date >= from);
     if (!activeInYear && toEnd >= contribution) continue;
-    const { grand: _g, docs: _d, ...c } = g;
+    const { grand: _g, docs: _d, laterAmount: _a, laterGrand: _lg, ...c } = g;
     out.push({
       ...c,
-      date: firstPaid?.date ?? g.invoiceDate!,
+      date:
+        amount < 0n && firstReturn
+          ? firstReturn.date
+          : firstPaid?.date ?? g.invoiceDate!,
       amount,
       invoiced: contribution,
       pledged: contribution > toEnd ? contribution - toEnd : 0n,

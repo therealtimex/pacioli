@@ -679,6 +679,21 @@ test('#96 the bank-line payment settles it; paid reads posted payments only', as
     ['paid', '0.00'],
     'the payment posted: paid, nothing owed'
   );
+  // Bookkeeper v0.4.6 S4: the default answer (status open) hides a
+  // claimant with nothing open, so it says how many paid claims it hid.
+  const open = await read('get_expense_claims', {
+    volunteer: VOL,
+    payableAccount: PAYABLE,
+  });
+  t.deepEqual(
+    [
+      open.employees.length,
+      open.paidClaimsHidden,
+      open.note.endsWith('. (1 paid claim hidden: status all)'),
+    ],
+    [0, 1, true],
+    'status open: the paid claim hidden, and said so'
+  );
 
   // Verifier r130 note 1: a cancelled payment no longer pays it.
   const req = await write('request_approval', {
@@ -705,6 +720,107 @@ test('#96 the bank-line payment settles it; paid reads posted payments only', as
     (await state(VOL, 'VC-2026-01')).slice(0, 2),
     ['posted', '150.00'],
     'the payment cancelled: posted again, 150.00 owed'
+  );
+});
+
+test('#96 Q4 suggest_matches: a journal entry on the payable for a claimant owed exactly the line', async (t) => {
+  // VC-2026-01 is posted and its payment cancelled: 150.00 owed to VOL.
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: 'PayPal',
+      parentAccount: 'Bank Accounts',
+      rootType: 'Asset',
+      isGroup: false,
+      accountType: 'Bank',
+    })
+    .sync();
+  await write('import_bank_statement', {
+    account: a.bank,
+    content: [
+      'Date,Description,Amount',
+      '2026-07-01,Zelle payment to Volunteer A (sample) Conf# q4zelle1,-150.00',
+      '2026-07-01,Zelle payment to Volunteer A (sample) Conf# q4zelle2,-100.00',
+      '2026-07-01,Zelle payment from Volunteer A (sample) Conf# q4zelle3,150.00',
+    ].join('\r\n'),
+    mapping: { date: 'Date', description: 'Description', amount: 'Amount' },
+  });
+  await write('import_bank_statement', {
+    account: 'PayPal',
+    layout: 'paypal',
+    content: [
+      '"Date","Time","TimeZone","Name","Type","Status","Currency","Gross","Fee","Net","From Email Address","To Email Address","Transaction ID","Item Title","Reference Txn ID","Balance","Subject","Note","Balance Impact"',
+      '"07/02/2026","10:00:00","PST","Volunteer A (sample)","General Payment","Completed","USD","-150.00","0.00","-150.00","club@example.org","volunteer.a@example.com","7VC00000000000001","","","850.00","Festival claim","","Debit"',
+    ].join('\n'),
+  });
+  const lineOf = async (account: string, amount: number, text = '') =>
+    (
+      (await fyo.db.getAllRaw('BankStatementLine', {
+        fields: ['name', 'account', 'amount', 'description'],
+      })) as Any[]
+    ).find(
+      (l) =>
+        l.account === account &&
+        Number(l.amount) === amount &&
+        String(l.description ?? '').includes(text)
+    )!.name as string;
+  const suggest = async (line: string) => {
+    const s = await read('suggest_matches', { line });
+    return [s.partyMatch, s.candidates.length, s.suggestedDraft];
+  };
+  const zelle = await lineOf(a.bank, -150, 'q4zelle1');
+  const paypal = await lineOf('PayPal', -150);
+  const je = { type: 'JournalEntry', account: PAYABLE, party: VOL };
+  const payment = { type: 'Payment', party: VOL };
+  t.deepEqual(
+    await suggest(zelle),
+    [VOL, 0, je],
+    'Zelle, 150.00 out, 150.00 owed on the payable: the journal entry on it'
+  );
+  t.deepEqual(
+    await suggest(paypal),
+    [VOL, 0, je],
+    'a PayPal-layout line (the export’s Name), 150.00 out: the same'
+  );
+  t.deepEqual(
+    await suggest(await lineOf(a.bank, -100, 'q4zelle2')),
+    [VOL, 0, payment],
+    '100.00 out, 150.00 owed: not exactly, the Payment as before'
+  );
+  t.deepEqual(
+    await suggest(await lineOf(a.bank, 150, 'q4zelle3')),
+    [VOL, 0, payment],
+    '150.00 in from the claimant: the Payment as before'
+  );
+
+  // The suggestion passes straight to create_draft_from_bank_line.
+  const pay = await write('create_draft_from_bank_line', {
+    line: zelle,
+    ...je,
+  });
+  t.deepEqual(
+    [lines(pay.draft).sort(), pay.warnings],
+    [
+      [
+        [a.bank, -150, null],
+        [PAYABLE, 150, VOL],
+      ],
+      undefined,
+    ],
+    'drafted as suggested: Dr the payable (the volunteer) / Cr the bank, no warning'
+  );
+  t.deepEqual(
+    await suggest(paypal),
+    [VOL, 0, payment],
+    'with that draft, nothing is left owed (posted less draft payments): the Payment'
+  );
+  await write('discard_draft', {
+    schemaName: 'JournalEntry',
+    name: pay.draft.name,
+  });
+  t.deepEqual(
+    await suggest(paypal),
+    [VOL, 0, je],
+    'the draft discarded: 150.00 owed again, the journal entry again'
   );
 });
 

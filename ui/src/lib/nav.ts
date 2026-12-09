@@ -8,6 +8,7 @@
 import { computed, onUnmounted, ref, watchEffect } from 'vue';
 import { useRoute } from 'vue-router';
 import { session } from './session';
+import { isUs } from './donors';
 import { isIndia } from './gst';
 
 /** #71 (task 71): which side of the books a page is on. */
@@ -28,6 +29,8 @@ export interface Link {
   also?: string[];
   /** r40 (#24): shown only for an India company (the GST register). */
   india?: boolean;
+  /** #91 (task 91b): shown only for a US company (Donors). */
+  us?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
   approverOnly?: boolean;
 }
@@ -53,7 +56,7 @@ const REPORTS: Link[] = [
   // #93: projects (events) compared across years.
   { to: '/budgets/projects', key: 'nav.projectComparison' },
   // #91: donors, acknowledgment letters and the quid pro quo check.
-  { to: '/donors', key: 'nav.donors' },
+  { to: '/donors', key: 'nav.donors', us: true },
 ];
 // #71 (task 71, the sections round): quotes, orders and a new invoice,
 // by side (#47's orders are one page for both, by ?side=). Customers and
@@ -222,6 +225,7 @@ export function useNav() {
     links.filter(
       (l) =>
         (!l.india || isIndia(session.companyView?.country)) &&
+        (!l.us || isUs(session.companyView?.country)) &&
         (!l.approverOnly || session.role !== 'cashier')
     );
   const active = (g: Group) =>

@@ -8,7 +8,7 @@
  */
 import { reactive, watch } from 'vue';
 import type { Lang } from './money';
-import { translate, translateCount } from './i18n';
+import { TABLES, translate, translateCount } from './i18n';
 import { isLang, langFor } from '../locales';
 
 const SESSION_KEY = 'pacioli.approver.session';
@@ -207,7 +207,19 @@ export function setLang(lang: Lang) {
 }
 
 export function t(key: string, params: Record<string, string | number> = {}) {
-  return translate(session.lang, key, params);
+  return translate(session.lang, packKey(key), params);
+}
+
+/**
+ * #89: the one switch for a reporting pack's words. A company set up with
+ * the US nonprofit chart (`reportingPack` "us-nonprofit") reads `np.<key>`
+ * where the locales have it (the statements' names, net assets, change in
+ * net assets); every other key, and every other company, reads the key.
+ */
+export function packKey(key: string): string {
+  if (session.companyView?.reportingPack !== 'us-nonprofit') return key;
+  const own = `np.${key}`;
+  return own in TABLES.en ? own : key;
 }
 
 /** A count with its noun, pluralised for the language: tn('count.batch', 2). */

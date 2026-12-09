@@ -1,6 +1,7 @@
 /**
  * Read-only agent tools. They never write and need no idempotency key.
  */
+import { reportingPack } from 'models/statements/packWords';
 import { getPeriodLock } from 'models/closing/periodLock';
 import {
   companyCountryTimeZones,
@@ -112,7 +113,7 @@ export const getCompanyContext: ReadTool = {
   name: 'get_company_context',
   kind: 'read',
   description:
-    'Company currency (with its minor unit: currencyDecimals), fiscal year, time zone, relevant settings, leaf accounts that take new drafts (with root and account type; disabled ones are left out, see get_chart_of_accounts), tax templates and payment methods. Use it to pick valid account, tax and payment-method names. #84: timeZone is the company\'s IANA zone for times (an approval decided at, a till closed at); timeZoneSource says whether the owner set it ("set"), it comes from the country ("country"), or the country has several zones and none was chosen, or has none ("fallback": UTC; ask the owner). countryTimeZones lists the zones of the company\'s country, to offer first. Posting, due and other calendar dates have no time zone.',
+    'Company currency (with its minor unit: currencyDecimals), fiscal year, reportingPack (#89: "us-nonprofit" when the company was set up with the US nonprofit chart: its statements are the Statement of Activities and of Financial Position, in net assets; else null), time zone, relevant settings, leaf accounts that take new drafts (with root and account type; disabled ones are left out, see get_chart_of_accounts), tax templates and payment methods. Use it to pick valid account, tax and payment-method names. #84: timeZone is the company\'s IANA zone for times (an approval decided at, a till closed at); timeZoneSource says whether the owner set it ("set"), it comes from the country ("country"), or the country has several zones and none was chosen, or has none ("fallback": UTC; ask the owner). countryTimeZones lists the zones of the company\'s country, to offer first. Posting, due and other calendar dates have no time zone.',
   input: companyContextInput,
   async run(ctx) {
     const { fyo } = ctx;
@@ -146,6 +147,8 @@ export const getCompanyContext: ReadTool = {
       fiscalYearEnd: dateToISO(acc.fiscalYearEnd),
       // Spike 08 r3 (#35): nothing dated on or before it posts.
       lockDate: (await getPeriodLock(fyo)).lockDate,
+      // #89: the reporting pack chosen at setup ("us-nonprofit"), else null.
+      reportingPack: await reportingPack(fyo),
       // #84: the zone times are shown in (never applied to calendar dates).
       ...(await companyTimeZone(fyo)),
       // #84 (lead core2 r105 item 2): the country's own zones, its own first.

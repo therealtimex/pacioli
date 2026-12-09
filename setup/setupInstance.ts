@@ -31,7 +31,7 @@ import { getRandomString } from 'utils';
 import { getDefaultLocations, getDefaultUOMs } from 'utils/defaults';
 import { getCountryCodeFromCountry, getCountryInfo } from 'utils/misc';
 import { CountryInfo } from 'utils/types';
-import { CreateCOA } from './createCOA';
+import { COAPack, CreateCOA, getAccountName } from './createCOA';
 import { SetupWizardOptions } from './types';
 
 export default async function setupInstance(
@@ -189,24 +189,42 @@ async function createAccountRecords(
 ) {
   const createCOA = new CreateCOA(chartOfAccounts, fyo);
   const pack = await createCOA.run();
+  // #89: a reporting pack's chart is stored on the company, once.
+  if (pack.reportingPack) {
+    await fyo.singles.AccountingSettings!.setAndSync(
+      'reportingPack',
+      pack.reportingPack
+    );
+  }
   if (pack.createBankAccount === false) {
     await createDiscountAccount(fyo);
-    await setDefaultAccounts(fyo);
+    await setDefaultAccounts(fyo, pack);
     return;
   }
 
   const parentAccount = await getBankAccountParentName(country, fyo);
+  // #89 v2: a pack may number the bank account ("1021 - Bank").
+  const number = pack.bankAccountNumber;
   const bankAccountDoc = {
-    name: await bankAccountName(fyo, bankName, String(parentAccount)),
+    name: await bankAccountName(
+      fyo,
+      getAccountName(
+        bankName,
+        number,
+        pack.accountNameFormat === 'number-first'
+      ),
+      String(parentAccount)
+    ),
     rootType: AccountRootTypeEnum.Asset,
     parentAccount,
     accountType: 'Bank',
     isGroup: false,
+    ...(number ? { accountNumber: number } : {}),
   };
 
   await checkAndCreateDoc('Account', bankAccountDoc, fyo);
   await createDiscountAccount(fyo);
-  await setDefaultAccounts(fyo);
+  await setDefaultAccounts(fyo, pack);
 }
 
 /**
@@ -270,7 +288,23 @@ export async function createDiscountAccount(fyo: Fyo) {
   );
 }
 
-async function setDefaultAccounts(fyo: Fyo) {
+async function setDefaultAccounts(fyo: Fyo, pack?: COAPack) {
+  // #89: a pack naming its defaults by number (the US nonprofit chart has
+  // no "Write Off", "Round Off" or "Indirect Income") sets them so; a pack
+  // without them keeps the Standard names below.
+  if (pack?.defaults) {
+    for (const [key, number] of Object.entries(pack.defaults)) {
+      const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        filters: { accountNumber: number, isGroup: false },
+      })) as { name: string }[];
+      if (rows.length === 1) {
+        await fyo.singles.AccountingSettings!.setAndSync(key, rows[0].name);
+      }
+    }
+    await setTillDefaults(fyo, pack);
+    return;
+  }
   await setDefaultAccount('writeOffAccount', fyo.t`Write Off`, fyo);
   const isSet = await setDefaultAccount(
     'roundOffAccount',
@@ -280,6 +314,25 @@ async function setDefaultAccounts(fyo: Fyo) {
 
   if (!isSet) {
     await setDefaultAccount('roundOffAccount', fyo.t`Round Off`, fyo);
+  }
+}
+
+/**
+ * #89 v2: the till's over/short accounts a pack names by number; the
+ * till's own setup (ensureTillOverShortAccounts) then keeps them.
+ */
+async function setTillDefaults(fyo: Fyo, pack: COAPack) {
+  const update: Record<string, string> = {};
+  for (const [key, number] of Object.entries(pack.tillDefaults ?? {})) {
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name'],
+      filters: { accountNumber: number, isGroup: false },
+    })) as { name: string }[];
+    if (rows.length === 1) update[key] = rows[0].name;
+  }
+  if (Object.keys(update).length) {
+    await fyo.db.update(ModelNameEnum.POSSettings, update);
+    await fyo.singles.POSSettings?.load();
   }
 }
 

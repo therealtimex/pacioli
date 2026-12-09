@@ -33,7 +33,7 @@ import {
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import { formatAddress } from '../addressFormat';
 import { AmountStyle, amountStyle } from './numberFormat';
-import { PrintLanguage, printLanguage } from './language';
+import { PrintLanguage, printLanguage, taxIdLabel } from './language';
 import { getCountryInfo } from 'utils/misc';
 import { dateToISO, moneyToString } from '../money';
 import {
@@ -102,6 +102,8 @@ export interface PrintModel {
    * receipt and the statement PDF choose it.
    */
   language: PrintLanguage;
+  /** 91b v3: the tax id's label, by the company's country (`taxIdLabel`). */
+  taxIdLabel?: string;
   status: 'draft' | 'submitted' | 'cancelled';
   /** `DRAFT` or `CANCELLED` across the page; null for a submitted document. */
   watermark: 'DRAFT' | 'CANCELLED' | null;
@@ -308,6 +310,7 @@ export async function printModel(
     name: doc.name as string,
     title: titleOf(schemaName, doc),
     language: printLanguage(country, language),
+    taxIdLabel: taxIdLabel(country, printLanguage(country, language)),
     status,
     watermark:
       status === 'draft'

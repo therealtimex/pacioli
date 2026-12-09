@@ -263,9 +263,11 @@ export default language({
       'Enter an amount of 0 or more, with at most 2 decimals.',
     'donors.value.reason': 'Value in return, set on the Donors page',
     'donors.value.done': 'Value in return saved for {document}.',
+    'donors.inLetter': 'In the letter',
+    'donors.netReceived': 'Net received in {year}: {amount}',
     'donors.adjustments': 'Adjustments',
     'donors.adjustmentsHelp':
-      'Refunds and gifts returned in full, netted into the totals. A credit note made against a gift’s invoice is taken off that gift, in the letter too.',
+      'Refunds and gifts returned in full are taken off Net received. A credit note in the gift’s own year is taken off that gift, in the letter too; one in a later year isn’t, and is listed here.',
     'donors.notInLetter': 'Not in the letter: check with your tax preparer.',
     'donors.pledgedHelp':
       'Invoiced but not paid by the year’s end. A letter counts only what was received.',
@@ -276,11 +278,33 @@ export default language({
     'donors.returnedInFull': 'returned in full:',
     'donors.inKind.title': 'In-kind contributions',
     'donors.inKind.help':
-      'Gifts of goods or services are described in a letter, not valued. Letters for them are not ready yet.',
+      'Letters for gifts of goods come later. They describe the gift without a value.',
     'donors.inKind.notChecked':
       'In-kind contributions are not in this check yet.',
-    'donors.unattributed':
-      '{count} entries on contribution accounts name no donor ({total}). Add the donor to the line to include them.',
+    // Task 91b: Product/UX's follow-up round.
+    'donors.notUs':
+      'Donors and their letters are for a company in the United States.',
+    'donors.check.needsAckAndDisclosure':
+      'needs a letter with a disclosure of the {value} given in return',
+    'donors.acknowledged.changed': 'Made for {amount}, changed since',
+    'donors.value.editFor': 'Value in return, {document}',
+    'donors.value.overGift': 'More than the gift',
+    'donors.missing.address':
+      "The letters are missing the company's address. Ask your agent to set it.",
+    'donors.missing.ein':
+      "The letters are missing the company's EIN. Ask your agent to set it.",
+    'donors.missing.both':
+      "The letters are missing the company's address and EIN. Ask your agent to set them.",
+    'donors.laterCreditNote':
+      ', a credit note on {gift} (a {year} gift). The {year} letter isn’t changed: check with your tax preparer.',
+    'donors.status.madeNothingNow':
+      'Letter made {date} for {amount}; nothing received now',
+    'donors.unattributed.one':
+      '{count} entry on contribution accounts names no donor ({total}):',
+    'donors.unattributed.other':
+      '{count} entries on contribution accounts name no donor ({total}):',
+    'donors.unattributedHow':
+      'Ask your agent to reverse it and enter it again with the donor on the line.',
     'contacts.statement': 'Statement',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'What posts to the ledger',
@@ -1624,6 +1648,9 @@ export default language({
     'setup.country': 'Country',
     'setup.currency': 'Currency',
     'setup.chart': 'Chart of accounts',
+    // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
+    'setup.chartNonprofitHelp':
+      'Nonprofit (net assets): for an association or charity. Net assets instead of equity, and the Statement of activities and Statement of financial position. The chart can’t be changed later.',
     'setup.fiscalYear': 'Fiscal year',
     'setup.who': 'Who creates it',
     'setup.token': 'Approver key',
@@ -3468,5 +3495,74 @@ export default language({
     'zone.city.Europe/Paris': 'Paris',
     'zone.city.America/New_York': 'New York',
     'zone.city.America/Los_Angeles': 'Los Angeles',
+    // #89: the US nonprofit pack (reportingPack "us-nonprofit"): t() reads
+    // np.<key> first for a pack company (ui/src/lib/session.ts).
+    'np.nav.profitAndLoss': 'Statement of activities',
+    'np.nav.balanceSheet': 'Financial position',
+    'np.pl.title': 'Statement of activities',
+    'np.pl.netProfit': 'Change in net assets',
+    'np.bs.title': 'Statement of financial position',
+    'np.bs.balanced':
+      'Balanced: assets {assets} = liabilities and net assets {both}.',
+    'np.bs.unbalanced':
+      'Not balanced: assets {assets}, liabilities and net assets {both}.',
+    'np.bs.equity': 'Net assets',
+    'np.bs.totalEquity': 'Total net assets',
+    'np.bs.totalLiabilityAndEquity': 'Total liabilities and net assets',
+    'np.bs.profitBroughtForward': 'Change in net assets brought forward',
+    'np.bs.profitForPeriod': 'Change in net assets for the period',
+    'np.chart.range':
+      '{from} to {to}, in {currency}. From the statement of activities and the bank ledgers.',
+    'np.chart.netByMonth': 'Change in net assets by month',
+    'np.chart.netHint': 'Above the line: net assets grew. Below it: they fell.',
+    'np.chart.net': 'Change in net assets',
+    'np.statement.openPl':
+      '{amount}: the statement of activities behind it, {column}',
+    'np.pl.withClosingEntries':
+      'Closing entries are counted here, as the statement of financial position counts them.',
+    'np.nav.changesInEquity': 'Changes in net assets',
+    'np.cf.method':
+      'Indirect method: from the change in net assets, adjusted for non-cash items, gains and deficits whose cash is shown under investing or financing, and working capital.',
+    'np.cf.netProfit': 'Change in net assets for the period',
+    'np.cf.line.disposalGainLoss':
+      'Gain or deficit on disposal of fixed assets',
+    'np.cf.line.otherEquity': 'Other net asset movements',
+    'np.cf.line.ownerContributions':
+      'Entries made directly to net assets: increases',
+    'np.cf.line.distributions':
+      'Entries made directly to net assets: decreases',
+    'np.cf.basis.accounts':
+      'Financial position accounts and their lines: {count}',
+    'np.cf.source.equity': 'A net assets account',
+    'np.cf.source.equityRoot': 'Under net assets',
+    'np.ce.title': 'Statement of changes in net assets',
+    'np.ce.col.capital': 'Contributed net assets',
+    'np.ce.col.sharePremium': 'Other contributed net assets',
+    'np.ce.col.otherEquity': 'With donor restrictions',
+    'np.ce.col.retainedEarnings': 'Without donor restrictions',
+    'np.ce.col.unclosedProfit': 'Change in net assets not yet closed',
+    'np.ce.row.profit': 'Change in net assets',
+    'np.ce.row.contributions': 'Entries made directly to net assets: increases',
+    'np.ce.row.distributions': 'Entries made directly to net assets: decreases',
+    'np.ce.row.profitClosed': 'Closed to net assets without donor restrictions',
+    'np.ce.basis.title': 'How the net assets accounts are classified',
+    'np.ce.basis.accounts': 'Net assets accounts: {count}',
+    'np.forms.statement.profitAndLoss': 'statement of activities',
+    'np.forms.statement.balanceSheet': 'statement of financial position',
+    'np.forms.statement.changesInEquity': 'changes in net assets',
+    'np.budgets.help':
+      'Actual is the ledger’s movement in each month, in the account’s own direction (expense and asset: debit − credit; revenue, liability and net assets: credit − debit). Variance = actual − budget: above zero is over budget, below zero under budget. A group is the sum of its accounts. Year-end closing entries are left out of revenue and expense, as in the statement of activities.',
+    'np.budgets.balanceSheetNote':
+      'For financial position accounts (assets, liabilities, net assets), actual is the net movement in the period, not the balance.',
+    'np.budgets.root.Equity': 'Net assets',
+    // #89 v2 (Product/UX S4 1, 2, 4).
+    'np.chart.incomeExpense': 'Revenue and support and expenses by month',
+    'np.chart.income': 'Revenue and support',
+    'np.pl.totalIncome': 'Total revenue and support',
+    'np.pl.totalExpense': 'Total expenses',
+    'np.ce.basis.chart':
+      'Chart: United States - Nonprofit (net assets). Closing entries in the period: {count}.',
+    'np.cf.basis.chart':
+      'Chart: United States - Nonprofit (net assets). Cash accounts: {cash}.',
   },
 });

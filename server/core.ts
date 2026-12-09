@@ -32,7 +32,11 @@ import { DocValueMap } from 'fyo/core/types';
 import { timeZoneName, timeZoneRefusal } from 'models/companyTimeZone';
 import { registerPostingGate } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
-import { SetupWizard } from 'models/baseModels/SetupWizard/SetupWizard';
+import {
+  findCOA,
+  SetupWizard,
+} from 'models/baseModels/SetupWizard/SetupWizard';
+import { getCountryInfo } from 'utils/misc';
 import { cloneDeep } from 'lodash';
 import path from 'path';
 import SetupWizardSchema from 'schemas/app/SetupWizard.json';
@@ -306,6 +310,24 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   }
 }
 
+/**
+ * #89: the chart setup stores for a chart given by name or by a pack's id
+ * ("us-nonprofit"). A pack's chart belongs to its country: given for
+ * another, it is refused. Any other value is passed on as before (the
+ * wizard's list refuses an unknown one).
+ */
+export function setupChartName(country: string, chart: string): string {
+  const coa = findCOA(chart);
+  if (!coa?.pack) return chart;
+  const code = getCountryInfo()[country]?.code;
+  if (code !== coa.countryCode) {
+    throw new SetupInputError(
+      `chartOfAccounts: "${chart}" is a chart for ${coa.countryCode.toUpperCase()} companies, not for ${country}`
+    );
+  }
+  return coa.name;
+}
+
 export async function resolveSetupWizardOptions(
   fyo: Fyo,
   input: NewCompanyOptions
@@ -333,7 +355,9 @@ export async function resolveSetupWizardOptions(
   };
 
   if (input.currency) values.currency = input.currency;
-  if (input.chartOfAccounts) values.chartOfAccounts = input.chartOfAccounts;
+  if (input.chartOfAccounts) {
+    values.chartOfAccounts = setupChartName(country, input.chartOfAccounts);
+  }
   await doc.set(values);
 
   // Pacioli (core-task r8, ui-verify r17 note 1): a stated fiscal year is

@@ -1182,6 +1182,12 @@ const settingsInput = s.object({
       "India (#24): the company's GSTIN, checked (state code, PAN, check character); its state tells inter-state supplies from intra-state in the GST returns. null clears it."
     )
   ),
+  ein: s.optional(
+    s.nullable(
+      s.string({ max: 20 }),
+      "United States (#91): the company's EIN, 9 digits, with or without the hyphen (stored as XX-XXXXXXX); a donor acknowledgment letter prints it. null clears it."
+    )
+  ),
   defaultExportType: s.optional(
     s.nullable(
       s.enum(
@@ -1299,7 +1305,7 @@ export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked); #52: defaultExportType (WPAY / WOPAY / null) and exportLuts (the LUTs filed, ARN and dates, replacing the list). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them. #53: not the purchase order sign-off threshold (purchaseOrderApprovalAbove): it is the approver\'s setting, set on the approver surface (POST /api/approvals/settings); given here it is refused (BUSINESS_RULE_VIOLATION) and nothing changes. get_order shows it (signOff.threshold).',
+    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). United States (#91): ein, the company’s EIN (9 digits, stored XX-XXXXXXX; null clears it), which donor acknowledgment letters print; #52: defaultExportType (WPAY / WOPAY / null) and exportLuts (the LUTs filed, ARN and dates, replacing the list). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them. #53: not the purchase order sign-off threshold (purchaseOrderApprovalAbove): it is the approver\'s setting, set on the approver surface (POST /api/approvals/settings); given here it is refused (BUSINESS_RULE_VIOLATION) and nothing changes. get_order shows it (signOff.threshold).',
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
@@ -1315,6 +1321,7 @@ export const updateAccountingSettings: WriteTool = {
       ...EXCHANGE_FIELDS.filter((f) => input[f] !== undefined),
       ...TERM_FIELDS.filter((f) => input[f] !== undefined),
       ...(input.gstin !== undefined ? ['gstin'] : []),
+      ...(input.ein !== undefined ? ['ein'] : []),
       ...(input.defaultExportType !== undefined ? ['defaultExportType'] : []),
       ...(input.exportLuts !== undefined ? ['exportLuts'] : []),
     ];
@@ -1352,6 +1359,28 @@ export const updateAccountingSettings: WriteTool = {
       }
       const problem = input.gstin === null ? null : gstinProblem(input.gstin);
       if (problem) throw fieldError('gstin', problem);
+    }
+    // #91 (task 91b): a US company's EIN (AccountingSettings.taxId).
+    const us = fyo.singles.SystemSettings?.countryCode === 'us';
+    let ein: string | null | undefined = undefined;
+    if (input.ein !== undefined) {
+      if (!us || !hasField(fyo, 'AccountingSettings', 'taxId')) {
+        throw fieldError(
+          'ein',
+          'an EIN is for a company in the United States'
+        );
+      }
+      if (input.ein === null) ein = null;
+      else {
+        const digits = /^(\d{2})-?(\d{7})$/.exec(input.ein.trim());
+        if (!digits) {
+          throw fieldError(
+            'ein',
+            'an EIN is 9 digits, e.g. "12-3456789" (the hyphen is optional)'
+          );
+        }
+        ein = `${digits[1]}-${digits[2]}`;
+      }
     }
     if (!given.length) {
       throw fieldError(
@@ -1393,6 +1422,13 @@ export const updateAccountingSettings: WriteTool = {
           Number(fyo.singles.AccountingSettings?.[f] ?? 0) || null,
         ])
       ),
+      ...(us
+        ? {
+            ein:
+              (fyo.singles.AccountingSettings?.taxId as string | undefined) ||
+              null,
+          }
+        : {}),
       ...(india
         ? {
             gstin:
@@ -1445,6 +1481,12 @@ export const updateAccountingSettings: WriteTool = {
           await fyo.db.delete('AccountingSettings', 'gstin');
         }
       }
+    }
+    if (ein !== undefined && (before.ein ?? null) !== ein) {
+      await settings.set('taxId', ein);
+      changed = true;
+      // A Single's field set to null keeps its stored row: delete it.
+      if (ein === null) await fyo.db.delete('AccountingSettings', 'taxId');
     }
     // #52: the default export type (null deletes the Single's row, as for
     // the GSTIN) and the LUTs, replaced as a list.

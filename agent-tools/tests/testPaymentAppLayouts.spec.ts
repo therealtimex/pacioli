@@ -521,6 +521,52 @@ test('venmo: business statement', async (t) => {
     'the instant transfer: 98.25 reaches the bank, 1.75 fee'
   );
   t.deepEqual(r.totals.net, '-52.39', '100.00 + net = 47.61');
+
+  // Task 92 v3 S4 (verifier v3 note 1): an overlapping re-export, the same
+  // file with one newer row. Venmo gives no balance per row, so the new
+  // statement takes no balances, and the note says why.
+  const rows = VENMO.split('\n');
+  const end = rows.findIndex((l) => l.startsWith(',,,,,,,,,,,,,,,,,,$47.61'));
+  const again = await tool('import_bank_statement', {
+    account: 'Venmo',
+    layout: 'venmo',
+    content: [
+      ...rows.slice(0, end),
+      ',4000000000000000006,2026-02-08T09:00:00,Payment,Complete,Workshop seat,Example Customer F,Example Business,+ $20.00,,,- $0.88,+ $19.12,,,,Venmo balance,,,,Venmo,,',
+      ...rows.slice(end),
+    ].join('\n'),
+  });
+  t.deepEqual(
+    [
+      again.created,
+      again.rows.imported,
+      again.rows.duplicateRows,
+      again.feeAccountSource,
+      again.openingBalance,
+      again.closingBalance,
+    ],
+    [2, 1, [5, 6, 9], 'remembered', null, null],
+    'the new row only (gross and fee); the three imported rows counted as duplicates; no balances'
+  );
+  t.match(
+    again.balanceNote,
+    /rows 5, 6, 9 were imported before/,
+    'the note names the rows imported before'
+  );
+  const stored = (await fyo.db.get('BankStatement', again.statement, [
+    'hasBalances',
+  ])) as Any;
+  t.equal(!!stored.hasBalances, false, 'stored without balances');
+  t.deepEqual(
+    pick(await linesOf('Venmo'))
+      .map((l) => l.slice(0, 2))
+      .slice(-2),
+    [
+      ['Gross', '20.00'],
+      ['Fee', '-0.88'],
+    ],
+    'the new row: 20.00 gross, 0.88 fee'
+  );
 });
 
 test('eventbrite: orders, both fees, tax on fees, payout, reserve', async (t) => {

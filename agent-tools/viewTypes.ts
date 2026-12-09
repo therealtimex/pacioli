@@ -956,6 +956,10 @@ export interface StatementComparative {
 }
 
 interface ProfitAndLossHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   periodicity: StatementPeriodicity;
@@ -1002,6 +1006,10 @@ export interface ProfitAndLossByDimensionSection {
 }
 
 interface ProfitAndLossByDimensionHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   groupBy: 'costCenter' | 'project';
@@ -1073,6 +1081,10 @@ export interface BalanceSheetComparative extends BalanceSheetTotals {
 }
 
 interface BalanceSheetHead extends BalanceSheetTotals {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   date: string;
   periodStart: string;
   currency: string;
@@ -1311,7 +1323,7 @@ export interface CashFlowOpeningEntryDetail {
 
 /** The cash flow's `basis`. */
 export interface CashFlowBasis {
-  chart: 'TT133' | 'Standard';
+  chart: 'TT133' | 'Standard' | 'US-Nonprofit';
   cashAccounts: string[];
   accounts: CashFlowBasisAccount[];
   unclassified: string[];
@@ -1325,6 +1337,10 @@ export interface CashFlowBasis {
 }
 
 interface CashFlowHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   periodicity: StatementPeriodicity;
@@ -1401,12 +1417,16 @@ export interface ChangesInEquityComparative extends ChangesInEquityPeriod {
 
 /** The changes in equity `basis`. */
 export interface ChangesInEquityBasis {
-  chart: 'TT133' | 'Standard';
+  chart: 'TT133' | 'Standard' | 'US-Nonprofit';
   accounts: EquityBasisAccount[];
   settings: CompanySetting[];
 }
 
 interface ChangesInEquityHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   currency: string;
