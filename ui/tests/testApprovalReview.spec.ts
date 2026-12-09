@@ -18,6 +18,14 @@
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
+// The real modules other specs mock, listed in this spec's own mocks: the
+// pages mounted here first bind them (a batch's opened documents load
+// SourceViewer and lib/download; ApprovalDetail lib/focusHeading). Bound to
+// the shared mock object, a later spec's recorder still reaches them
+// (sfc.ts page mocks).
+import * as agentAccess from '../src/lib/agentAccess';
+import * as download from '../src/lib/download';
+import * as focusHeading from '../src/lib/focusHeading';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { allNodes, mountPage, settle, textOf } from './sfc';
@@ -381,6 +389,9 @@ async function mount(file: string, id: string, api: object, lang: Lang = 'en') {
           e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
       },
       'lib/build': { checkBuild: async () => false },
+      'lib/download': { ...download },
+      'lib/focusHeading': { ...focusHeading },
+      'lib/agentAccess': { ...agentAccess },
     },
   });
 }
