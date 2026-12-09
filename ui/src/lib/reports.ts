@@ -822,12 +822,14 @@ export function tieLines(
     t: (k: string, p?: Record<string, string | number>) => string;
     amt: (v: string) => string;
     columnLabel: (key: string) => string;
+    /** ui r143 (Product/UX S4-4): a line by its name, "TC (Total)". */
+    lineLabel?: (code: string) => string;
   }
 ): string[] {
   return problems.map((p) =>
     p.left.column !== p.right.column
       ? deps.t('forms.tie.columns', {
-          line: p.left.code,
+          line: deps.lineLabel?.(p.left.code) ?? p.left.code,
           leftColumn: deps.columnLabel(p.left.column),
           leftAmount: deps.amt(p.left.amount),
           rightColumn: deps.columnLabel(p.right.column),

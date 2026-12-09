@@ -51,7 +51,11 @@ import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import SetupTimeZone from '../components/SetupTimeZone.vue';
 import { checkZoneField, zoneWords } from '../lib/zone';
-import { typeOptionText, typeWords } from '../lib/organizationType';
+import {
+  typeOptionText,
+  typesLater,
+  typeWords,
+} from '../lib/organizationType';
 
 const router = useRouter();
 const status = ref<SetupStatus | null>(null);
@@ -403,8 +407,9 @@ const zoneShown = computed(() => {
           <FieldError v-if="issue('country')" field="country">{{
             issue('country')
           }}</FieldError>
-          <HelpText v-if="country?.currency">{{
-            t('setup.countryHelp')
+          <!-- ui r143 (Product/UX S4-2): with types, no chart to change. -->
+          <HelpText v-if="country?.currency" data-test="setup-country-help">{{
+            t(types.length ? 'setup.countryHelpTypes' : 'setup.countryHelp')
           }}</HelpText>
           <HelpText v-else-if="country">{{ t('setup.noCurrency') }}</HelpText>
         </div>
@@ -456,6 +461,11 @@ const zoneShown = computed(() => {
               >{{
                 t('setup.chartOfType', { chart: form.chartOfAccounts })
               }}</HelpText
+            >
+            <HelpText
+              v-if="typesLater(types, t)"
+              data-test="setup-types-later"
+              >{{ typesLater(types, t) }}</HelpText
             >
             <FieldError
               v-if="issue('organizationType')"

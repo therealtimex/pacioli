@@ -67,10 +67,11 @@
 # with #114 round 3's spec (tools r132); 320 with ui r142's spec; 321 with
 # testVnNotesForms (#108 part 2, core2 r121); 322 with testUsPayrollRound1
 # (#103 round 1, core r97); 323 with #109 part 3's testCitReturn (agent
-# r184); 324 with testUsPayrollRound2 (#103 round 2, core r98).
+# r184); 324 with testUiR143 (ui r143); 325 with testUsPayrollRound2 (#103
+# round 2, core r98).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=324
+MIN_SPEC_FILES=325
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
