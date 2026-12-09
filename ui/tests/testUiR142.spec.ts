@@ -361,11 +361,12 @@ for (const lang of LANGS) {
         opts[0].text === m['orgType.tt133'],
         `the type in ${lang} (${opts[0].text})`
       );
+      // ui r143 (Product/UX S4-1): "not available yet", its issue under
+      // the field (testUiR143 3d).
       t.ok(
         opts[1].text.includes(m['orgType.tt99']) &&
-          opts[1].text.includes('110') &&
           !opts[1].text.includes('#110'),
-        `one without a pack names its issue (${opts[1].text})`
+        `one without a pack says so (${opts[1].text})`
       );
       t.equal(
         flat(page.one('setup-chart-of-type')),
@@ -376,9 +377,11 @@ for (const lang of LANGS) {
 
       await choose(page.root, 'setup-country', 'United States');
       t.deepEqual(
-        options(page.root, 'setup-org-type').map((o) => o.value),
-        US_TYPES.map((x) => x.value),
-        'the United States: its own five'
+        options(page.root, 'setup-org-type')
+          .map((o) => o.value)
+          .sort(),
+        US_TYPES.map((x) => x.value).sort(),
+        'the United States: its own five (ui r143: the available first)'
       );
       await choose(page.root, 'setup-org-type', 'nonprofit');
       t.equal(
@@ -495,14 +498,17 @@ for (const lang of LANGS) {
       m['settings.orgType.state'].replace('{type}', m['orgType.c-corp']),
       'the type now, in words'
     );
+    // ui r143 (Product/UX S4-1): the available first; "not available yet".
     t.deepEqual(
       options(page.root, 'org-type-new').map((o) => [o.value, o.disabled]),
-      US_TYPES.map((x) => [x.value, !x.available]),
+      [...US_TYPES]
+        .sort((a, b) => Number(b.available) - Number(a.available))
+        .map((x) => [x.value, !x.available]),
       'the country’s types, those without a pack disabled'
     );
     t.ok(
-      options(page.root, 'org-type-new')[2].text.includes('101'),
-      'one without a pack names its issue'
+      options(page.root, 'org-type-new')[4].text.includes(m['orgType.s-corp']),
+      'one without a pack says so'
     );
     await choose(page.root, 'org-type-new', 'nonprofit');
     await page.click('org-type-change');
@@ -519,11 +525,12 @@ for (const lang of LANGS) {
       ),
       'the confirmation names the new type'
     );
+    // ui r143 (Product/UX S3-2): which chart, not "if" (testUiR143 3c).
     t.ok(
       flat(page.one('settings-confirm')).includes(
-        m['settings.orgType.confirmWhat']
+        m['settings.orgType.chartChanges'].replace('{chart}', NONPROFIT)
       ),
-      'and says the chart is replaced only while nothing uses it'
+      'and says the chart changes, to which'
     );
     await page.click('settings-send');
     t.deepEqual(
