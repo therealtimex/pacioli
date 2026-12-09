@@ -999,15 +999,17 @@ test('6d. r94 (Product/UX S3 1, S4-2): read-log rows say what was read; backgrou
     '/api/session',
     '/api/approvals/whoami',
     '/api/approvals?limit=20&offset=0',
+    '/api/view/company',
   ])
     t.equal((await call('GET', p, v.token)).status, 200, `read ${p}`);
 
-  const all = (await call('GET', `${base}?limit=6`, ownerKey)).json;
-  t.equal(all.total - before, 6, 'all six recorded; total counts them');
+  const all = (await call('GET', `${base}?limit=7`, ownerKey)).json;
+  t.equal(all.total - before, 7, 'all seven recorded; total counts them');
   t.equal(all.hidden, 0, 'hidden: 0 when shown');
   t.deepEqual(
     all.reads.map((r: Any) => r.kind),
     [
+      { view: 'company', params: {}, background: true },
       { view: 'approvals', params: {}, background: false },
       { view: 'whoami', params: {}, background: true },
       { view: 'session', params: {}, background: true },
@@ -1064,6 +1066,18 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
   const batchId = batchReq.batch.id as string;
   const batchD = await decideAs(treasurer.token, batchId);
   t.equal(batchD.status, 200, `the treasurer approves batch ${batchId}`);
+  // r94 (ui-dev's contract E): the list says before the revoke what it
+  // would lapse, the same ids in the same order; a viewer's is empty.
+  const listedBefore = (
+    await call('GET', '/api/approvals/credentials', ownerKey)
+  ).json.credentials as Any[];
+  const wouldLapse = listedBefore.find((c) => c.id === treasurer.id)
+    ?.openApprovals as string[] | undefined;
+  t.deepEqual(
+    listedBefore.find((c) => c.id === viewerA.id)?.openApprovals,
+    [],
+    "openApprovals: a viewer's is empty"
+  );
   const r = await call(
     'POST',
     `/api/approvals/credentials/${treasurer.id}/revoke`,
@@ -1072,6 +1086,20 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
   );
   t.equal(r.status, 200, 'revoked');
   const lapsedIds = (r.json.lapsed as Any[]).map((l) => l.id);
+  t.deepEqual(
+    wouldLapse,
+    lapsedIds,
+    `openApprovals before the revoke = what it lapsed (${lapsedIds.join(', ')})`
+  );
+  t.ok(lapsedIds.includes(batchId), 'a batch among them');
+  t.deepEqual(
+    (
+      (await call('GET', '/api/approvals/credentials', ownerKey)).json
+        .credentials as Any[]
+    ).find((c) => c.id === treasurer.id)?.openApprovals,
+    [],
+    'revoked: empty'
+  );
   const postedView = await call(
     'GET',
     `/api/approvals/${postedApproval}`,
