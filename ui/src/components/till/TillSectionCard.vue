@@ -57,6 +57,20 @@ onMounted(async () => {
   }
 });
 const notes = computed(() => props.denominations ?? loadedNotes.value);
+/**
+ * #97 v2 (Product/UX S4 3): the counts' disclosure says what it holds: "The
+ * count" when both were counted as a total, and a total's amount isn't
+ * repeated under it.
+ */
+const lines = computed(() => ({
+  opening: countLines(s.value.openingCount, notes.value),
+  closing: countLines(s.value.closingCount, notes.value),
+}));
+const onlyTotal = (l: ReturnType<typeof countLines>) =>
+  l.length === 1 && l[0].kind === 'total';
+const allTotals = computed(
+  () => onlyTotal(lines.value.opening) && onlyTotal(lines.value.closing)
+);
 const cur = computed(() => s.value.currency);
 const problems = computed(() => sectionProblems(s.value));
 const openingLine = computed(() =>
@@ -315,13 +329,21 @@ const cashTaken = computed(() =>
 
     <details class="text-sm">
       <summary class="link cursor-pointer">
-        {{ t('till.section.counts') }}
+        {{ t(allTotals ? 'till.section.countsTotal' : 'till.section.counts') }}
       </summary>
       <div class="grid gap-4 sm:grid-cols-2 mt-2">
         <table
           v-for="c in [
-            { key: 'till.section.opening', count: s.openingCount },
-            { key: 'till.section.closing', count: s.closingCount },
+            {
+              key: 'till.section.opening',
+              count: s.openingCount,
+              lines: lines.opening,
+            },
+            {
+              key: 'till.section.closing',
+              count: s.closingCount,
+              lines: lines.closing,
+            },
           ]"
           :key="c.key"
           class="tbl"
@@ -333,7 +355,7 @@ const cashTaken = computed(() =>
           </caption>
           <tbody>
             <tr
-              v-for="(d, i) in countLines(c.count, notes)"
+              v-for="(d, i) in c.lines"
               :key="i"
               :data-test="
                 d.kind === 'total' ? 'till-section-count-total' : undefined
@@ -347,7 +369,7 @@ const cashTaken = computed(() =>
               </td>
             </tr>
           </tbody>
-          <tfoot>
+          <tfoot v-if="!onlyTotal(c.lines)">
             <tr>
               <td class="tnum font-medium">
                 {{ amt(countTotal(c.count), cur) }}

@@ -15,6 +15,7 @@
 import { computed, ref, watch } from 'vue';
 import { isNamedApprover, session, t } from '../../lib/session';
 import { ownerRunSeen, storeOwnerRunSeen } from '../../lib/ownerRunSeen';
+import { focusAfter } from '../../lib/focusHeading';
 import Alert from '../ui/Alert.vue';
 import Button from '../ui/Button.vue';
 
@@ -26,6 +27,11 @@ watch(company, (c) => (seen.value = ownerRunSeen(c)));
 function dismiss() {
   seen.value = true;
   storeOwnerRunSeen(company.value);
+}
+/** #97 v2 (Product/UX S4 1): "Got it" sends the focus to the scan field. */
+function gotIt() {
+  dismiss();
+  void focusAfter('#till-scan');
 }
 </script>
 
@@ -54,7 +60,7 @@ function dismiss() {
         variant="outline"
         size="sm"
         data-test="till-owner-dismiss"
-        @click="dismiss"
+        @click="gotIt"
         >{{ t('till.ownerRunDismiss') }}</Button
       >
     </div>

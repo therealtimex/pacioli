@@ -2319,6 +2319,14 @@ export default language({
     'till.count.asTotal': 'Policzono jako sumę: {amount}',
     'till.ownerRunAddCashier': 'Dodaj kasjera',
     'till.ownerRunDismiss': 'Rozumiem',
+    'till.clear': 'Wyczyść sprzedaż',
+    'till.total.needCustomer': 'Wybierz klienta, aby zobaczyć sumę.',
+    'till.total.fixLines':
+      'Popraw zaznaczone wyżej pozycje, aby zobaczyć sumę.',
+    'till.total.retry':
+      'Nie udało się obliczyć sumy. Naciśnij Suma (F4), aby spróbować ponownie.',
+    'till.count.totalDigits': 'Wpisz same cyfry, np. 1180000.',
+    'till.section.countsTotal': 'Liczenie',
     'till.count.whole': 'Liczba sztuk musi być liczbą całkowitą.',
     'till.scan.label': 'Zeskanuj lub wyszukaj towar',
     'till.scan.results': 'Znalezione towary',

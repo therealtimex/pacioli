@@ -2206,6 +2206,13 @@ export default language({
     'till.count.asTotal': 'Counted as a total: {amount}',
     'till.ownerRunAddCashier': 'Add a cashier',
     'till.ownerRunDismiss': 'Got it',
+    'till.clear': 'Clear sale',
+    'till.total.needCustomer': 'Choose a customer to see the total.',
+    'till.total.fixLines': 'Fix the lines marked above to see the total.',
+    'till.total.retry':
+      'The total couldn’t be worked out. Press Total (F4) to try again.',
+    'till.count.totalDigits': 'Type digits only, like 1180000.',
+    'till.section.countsTotal': 'The count',
     'till.count.whole': 'Counts are whole numbers.',
     'till.scan.label': 'Scan or search an item',
     'till.scan.results': 'Items found',

@@ -22,6 +22,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   countBody,
+  countReady,
   countTotal,
   methodLabel,
   minus,
@@ -143,8 +144,14 @@ function body() {
   };
 }
 
+/** #97 v2: a count by total is checked only with a valid total. */
+const countOk = computed(() =>
+  till.value
+    ? countReady(till.value.denominations, counts.value, till.value.currency)
+    : false
+);
 async function check() {
-  if (!sess.value || cashOutIssue.value) return;
+  if (!sess.value || cashOutIssue.value || !countOk.value) return;
   error.value = '';
   checking.value = true;
   try {
@@ -164,7 +171,7 @@ const closer = send.sender('close', (b: Record<string, unknown>) =>
   api.till.close(token(), sess.value?.name ?? '', b)
 );
 async function close() {
-  if (!sess.value || !preview.value) return;
+  if (!sess.value || !preview.value || !countOk.value) return;
   error.value = '';
   // One dialog at a time: a "Not recorded" block replaces this one.
   confirming.value = false;
@@ -414,7 +421,7 @@ async function close() {
             variant="outline"
             type="submit"
             :loading="checking"
-            :disabled="Boolean(cashOutIssue)"
+            :disabled="Boolean(cashOutIssue) || !countOk"
             data-test="till-close-check"
             >{{ t('till.close.check') }}</Button
           >

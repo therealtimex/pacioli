@@ -2161,6 +2161,14 @@ export default language({
     'till.count.asTotal': 'Đếm theo tổng: {amount}',
     'till.ownerRunAddCashier': 'Thêm thu ngân',
     'till.ownerRunDismiss': 'Đã hiểu',
+    'till.clear': 'Xóa lượt bán',
+    'till.total.needCustomer': 'Hãy chọn khách hàng để xem tổng tiền.',
+    'till.total.fixLines':
+      'Hãy sửa các dòng được đánh dấu ở trên để xem tổng tiền.',
+    'till.total.retry':
+      'Chưa tính được tổng tiền. Nhấn Tính tiền (F4) để thử lại.',
+    'till.count.totalDigits': 'Chỉ nhập chữ số, ví dụ 1180000.',
+    'till.section.countsTotal': 'Số đếm',
     'till.count.whole': 'Số tờ/xu phải là số nguyên.',
     'till.scan.label': 'Quét mã hoặc tìm hàng',
     'till.scan.results': 'Hàng tìm được',

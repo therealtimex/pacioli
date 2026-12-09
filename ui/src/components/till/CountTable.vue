@@ -22,7 +22,7 @@ import {
 } from '../../lib/till';
 import { t } from '../../lib/session';
 import { amt } from '../../lib/format';
-import { toUnits, unitsToString } from '../../lib/money';
+import { currencyDecimals, toUnits, unitsToString } from '../../lib/money';
 import Button from '../ui/Button.vue';
 
 const props = defineProps<{
@@ -124,7 +124,11 @@ function next(i: number, e: KeyboardEvent) {
         <span :data-test="`${idPrefix}-total`">{{ amt(total, currency) }}</span>
       </p>
       <p v-if="badTotal" class="text-sm text-status-danger-fg" role="alert">
-        {{ t('till.count.totalBad') }}
+        {{
+          currencyDecimals(currency) === 0
+            ? t('till.count.totalDigits')
+            : t('till.count.totalBad')
+        }}
       </p>
     </div>
 

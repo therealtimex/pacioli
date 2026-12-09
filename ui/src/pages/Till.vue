@@ -34,6 +34,7 @@ import {
   customerRequiredText,
   countBody,
   countTotal,
+  countReady,
   countTyped,
   differenceWords,
   magnitude,
@@ -269,6 +270,12 @@ const openDiff = computed(() =>
  * show (not "244.00 less" in amber before the first note is typed).
  */
 const openTyped = computed(() => countTyped(openCounts.value));
+/** #97 v2: a count by total opens only with a valid total. */
+const openReady = computed(() =>
+  till.value
+    ? countReady(till.value.denominations, openCounts.value, till.value.currency)
+    : false
+);
 /** The Open screen's first line: what the count is compared with. */
 const openIntro = computed(() => {
   const lc = lastClose.value;
@@ -310,7 +317,7 @@ const opener = send.sender('open', (b: Record<string, unknown>) =>
   api.till.open(token(), b)
 );
 async function openTill() {
-  if (!till.value) return;
+  if (!till.value || !openReady.value) return;
   refused.value = '';
   sending.value = true;
   try {
@@ -387,12 +394,29 @@ const saleKey = computed(() =>
 );
 const pricedFor = ref('');
 const stale = computed(() => !!priced.value && pricedFor.value !== saleKey.value);
+/** #97 item 4: the non-cash methods tapped open, and the one holding the rest. */
+const shownOther = ref<string[]>([]);
+const restOf = ref<string | null>(null);
+/**
+ * #97 v2 (Product/UX S2): the payment of the sale on screen only. An
+ * emptied cart (lines removed, Clear sale) leaves no amount, no "the rest"
+ * and no opened method for the next customer: an abandoned sale's cash
+ * must never be recorded on another.
+ */
+function clearPayment() {
+  paid.value = {};
+  shownOther.value = [];
+  restOf.value = null;
+}
 let priceTimer: ReturnType<typeof setTimeout> | null = null;
+/** A pricing waits for its pause (reactive, for the words). */
+const priceWaiting = ref(false);
 /** The last pricing asked; an answer to an earlier one is dropped. */
 let priceSeq = 0;
 function cancelPricing() {
   if (priceTimer) clearTimeout(priceTimer);
   priceTimer = null;
+  priceWaiting.value = false;
 }
 watch(saleKey, () => {
   cancelPricing();
@@ -401,22 +425,48 @@ watch(saleKey, () => {
     priced.value = null;
     pricing.value = false;
     issues.value = [];
+    clearPayment();
     return;
   }
+  priceWaiting.value = true;
   priceTimer = setTimeout(() => {
     priceTimer = null;
+    priceWaiting.value = false;
     void price('auto');
   }, PRICE_PAUSE_MS);
 });
+/**
+ * #97 v2 (Product/UX S3 2): why there's no current total. Updating while a
+ * pricing waits or runs; otherwise what stops it (no customer, a line to
+ * fix, the customer refused, the pricing refused), never "Updating"
+ * forever. '' when the total shown is current.
+ */
+const totalWhy = computed(() => {
+  if (!cart.value.length) return '';
+  if (pricing.value || priceWaiting.value) return t('till.updating');
+  if (priced.value && !stale.value) return '';
+  if (!customer.value.trim()) return t('till.total.needCustomer');
+  if (issues.value.length) return t('till.total.fixLines');
+  if (customerError.value) return customerError.value;
+  return t('till.total.retry');
+});
+const updating = computed(() => pricing.value || priceWaiting.value);
+/** #97 v2: Clear sale, for a customer who walks away. */
+function clearSale() {
+  cart.value = [];
+  coupon.value = '';
+  points.value = '';
+  paper.value = { on: false, number: '', soldAt: '' };
+  customer.value = till.value?.customer ?? '';
+  saleError.value = '';
+  customerError.value = '';
+  clearPayment();
+  focusScan();
+}
 onUnmounted(cancelPricing);
-/** #97 item 4: the non-cash methods tapped open, and the one holding the rest. */
-const shownOther = ref<string[]>([]);
-const restOf = ref<string | null>(null);
 watch(till, (v) => {
   customer.value = v?.customer ?? '';
-  paid.value = {};
-  shownOther.value = [];
-  restOf.value = null;
+  clearPayment();
 });
 
 function focusScan() {
@@ -456,6 +506,7 @@ async function search(q: string) {
 }
 function add(item: TillItem, quantity = '1', clear = true) {
   lastSale.value = null;
+  saleError.value = '';
   addToCart(cart.value, item, quantity);
   // A scanned code's field was emptied when Enter was pressed, and the next
   // code may already be on its way into it: leave it alone.
@@ -663,6 +714,7 @@ async function sell(print: boolean) {
   if (!canSell.value) return;
   saleError.value = '';
   sending.value = true;
+  let sold = false;
   try {
     const out = await send.run(
       seller,
@@ -689,17 +741,15 @@ async function sell(print: boolean) {
     cart.value = [];
     coupon.value = '';
     points.value = '';
-    paid.value = {};
-    shownOther.value = [];
-    restOf.value = null;
+    clearPayment();
     paper.value = { on: false, number: '', soldAt: '' };
     customer.value = till.value.customer ?? '';
+    sold = true;
     await loadSession();
     if (print) {
       await nextTick();
       void receipt.value?.print();
     }
-    focusScan();
   } catch (err) {
     saleError.value = handleError(err);
     // The total moved since it was shown (a price, a coupon's use, points):
@@ -711,6 +761,9 @@ async function sell(print: boolean) {
   } finally {
     sending.value = false;
   }
+  // #97 v2 (S3 4): the scan field again, once it's enabled (it is disabled
+  // while sending), whether Sale was clicked or F8 pressed.
+  if (sold) focusScan();
 }
 
 // ------------------------------------------------------------ discard
@@ -808,6 +861,20 @@ const canSell = computed(
     !pay.value.problem &&
     !sending.value
 );
+/** The done line's words (a sale or a return), for the phone bar too. */
+const doneWords = computed(() => {
+  const s = lastSale.value;
+  if (!s) return '';
+  return s.isReturn
+    ? t('till.doneReturn', {
+        invoice: s.invoice,
+        refund: amt(refundOf(s), cur.value),
+      })
+    : t('till.done', {
+        invoice: s.invoice,
+        change: amt(s.change ?? '0', cur.value),
+      });
+});
 /** The pay line's words: still to pay, a problem, or the change. */
 const payWords = computed(() => {
   const p = pay.value;
@@ -964,9 +1031,13 @@ const payWords = computed(() => {
       <Alert v-if="refused" tone="error" data-test="till-refused">{{
         refused
       }}</Alert>
-      <Button type="submit" :loading="sending" data-test="till-open-send">{{
-        t('till.open.send')
-      }}</Button>
+      <Button
+        type="submit"
+        :loading="sending"
+        :disabled="!openReady"
+        data-test="till-open-send"
+        >{{ t('till.open.send') }}</Button
+      >
     </Card>
 
     <template v-if="till && till.openSession && sess">
@@ -1302,12 +1373,21 @@ const payWords = computed(() => {
           <!-- #97 item 1: shown while the sale has lines; the total is live. -->
           <template v-if="cart.length">
             <p
-              v-if="pricing || stale"
+              v-if="updating"
               class="text-sm text-text-muted"
               role="status"
               data-test="till-updating"
             >
               <Icon name="spinner" /> {{ t('till.updating') }}
+            </p>
+            <!-- #97 v2 (S3 2): why there's no current total. -->
+            <p
+              v-else-if="totalWhy"
+              class="text-sm text-status-warn-fg"
+              role="status"
+              data-test="till-total-why"
+            >
+              {{ totalWhy }}
             </p>
             <dl
               v-if="priced"
@@ -1502,6 +1582,14 @@ const payWords = computed(() => {
                 @click="sell(true)"
                 >{{ t('till.sellPrint') }}</Button
               >
+              <!-- #97 v2: a customer who walks away. -->
+              <Button
+                variant="ghost"
+                :disabled="sending"
+                data-test="till-clear"
+                @click="clearSale"
+                >{{ t('till.clear') }}</Button
+              >
             </div>
             <HelpText>{{ t('till.draftsOnly') }}</HelpText>
           </template>
@@ -1511,30 +1599,69 @@ const payWords = computed(() => {
         </Card>
       </div>
       <!-- #97 item 2: on a phone, the total and Sale stay at the bottom
-           while the cart scrolls (hidden from 48 rem). -->
+           while the cart scrolls (shown while the till is one column).
+           v2 (S3 1): after a sale, its done line (or the error) stays
+           here until the next scan. -->
       <div
-        v-if="!cashierOnly && cart.length"
+        v-if="!cashierOnly && (cart.length || lastSale || saleError)"
         class="till-paybar"
         data-test="till-paybar"
       >
-        <div class="min-w-0">
-          <div class="text-xs text-text-muted">
-            {{ t('till.receipt.total') }}
+        <template v-if="cart.length">
+          <div class="min-w-0">
+            <div class="text-xs text-text-muted">
+              {{ t('till.receipt.total') }}
+            </div>
+            <div
+              v-if="priced && !(totalWhy && !updating)"
+              class="text-lg font-semibold tnum"
+            >
+              {{ amt(priced.grandTotal, cur) }}
+              <Icon v-if="updating" name="spinner" />
+            </div>
+            <div
+              v-else
+              class="text-sm text-status-warn-fg"
+              data-test="till-paybar-why"
+            >
+              <Icon v-if="updating" name="spinner" /> {{ totalWhy }}
+            </div>
+            <div v-if="pay && priced && !totalWhy" class="text-xs tnum">
+              {{ payWords }}
+            </div>
+            <div
+              v-if="saleError"
+              class="text-xs text-status-danger-fg"
+              role="alert"
+              data-test="till-paybar-error"
+            >
+              {{ saleError }}
+            </div>
           </div>
-          <div class="text-lg font-semibold tnum">
-            <template v-if="priced">{{ amt(priced.grandTotal, cur) }}</template>
-            <template v-else>…</template>
-            <Icon v-if="pricing || stale" name="spinner" />
-          </div>
-          <div v-if="pay" class="text-xs tnum">{{ payWords }}</div>
-        </div>
-        <Button
-          :disabled="!canSell"
-          :loading="sending"
-          data-test="till-paybar-sell"
-          @click="sell(false)"
-          >{{ t('till.sell') }}</Button
+          <Button
+            :disabled="!canSell"
+            :loading="sending"
+            data-test="till-paybar-sell"
+            @click="sell(false)"
+            >{{ t('till.sell') }}</Button
+          >
+        </template>
+        <p
+          v-else-if="lastSale"
+          class="text-sm font-semibold"
+          role="status"
+          data-test="till-paybar-done"
         >
+          {{ doneWords }}
+        </p>
+        <p
+          v-else
+          class="text-sm text-status-danger-fg"
+          role="alert"
+          data-test="till-paybar-error"
+        >
+          {{ saleError }}
+        </p>
       </div>
 
       <Card
@@ -1710,7 +1837,9 @@ const payWords = computed(() => {
   border-radius: var(--radius-md);
   background: var(--color-bg);
 }
-@media (min-width: 48rem) {
+/* #97 v2 (S4 4): wherever the till is one column (the grid's own
+   breakpoint, 60 rem of content), not only on a phone. */
+@container content (min-width: 60rem) {
   .till-paybar {
     display: none;
   }
