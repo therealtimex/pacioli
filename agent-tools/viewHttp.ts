@@ -41,6 +41,13 @@
  *   GET /api/view/allocations?asOf
  *                                                get_changes_in_equity
  *   GET /api/view/vat-invoices?kind&from&to      get_vat_invoice_list
+ *   GET /api/view/vat-return?period&carriedForwardIn&adjustmentDown
+ *       &adjustmentUp&takenOver&investmentOffset&refundRequested
+ *                                                get_vat_return (#109)
+ *   GET /api/view/pit-return?period&runs&pitAccount
+ *                                                get_pit_return (#109; runs as JSON)
+ *   GET /api/view/cit-quarters?year&annualEstimate&annualFinalised&citAccount
+ *                                                get_cit_quarters (#109)
  *   GET /api/view/bank                           each bank account: balances, latest
  *                                                statement, unreconciled lines
  *   GET /api/view/bank/lines?account&status&from&to&limit
@@ -332,6 +339,10 @@ export const VIEW_ROUTES = [
   'allocations',
   'document',
   'vat-invoices',
+  // #109 (lead r182 addendum): the VAT, PIT and CIT pages.
+  'vat-return',
+  'pit-return',
+  'cit-quarters',
   'gst-register',
   'gstr-1',
   'sales-tax',
@@ -1018,6 +1029,32 @@ const formQuery = s.object({
 const vatQuery = s.object({
   kind: s.enum(['sales', 'purchase'] as const),
   ...periodQuery,
+});
+// #109 (lead r182 addendum): the tools' own inputs, as text.
+const amountParam = (what: string) =>
+  s.optional(s.string({ max: 40, description: what }));
+const vatReturnQuery = s.object({
+  period: s.string({ max: 7, description: 'YYYY-MM or YYYY-Qn.' }),
+  carriedForwardIn: amountParam('[22]'),
+  adjustmentDown: amountParam('[37]'),
+  adjustmentUp: amountParam('[38]'),
+  takenOver: amountParam('[39a]'),
+  investmentOffset: amountParam('[40b]'),
+  refundRequested: amountParam('[42]'),
+});
+const pitReturnQuery = s.object({
+  period: s.string({ max: 7, description: 'YYYY-Qn.' }),
+  runs: s.string({
+    max: 500_000,
+    description: 'The payroll runs, as JSON (get_pit_return `runs`).',
+  }),
+  pitAccount: s.optional(s.string({ max: 40 })),
+});
+const citQuartersQuery = s.object({
+  year: s.string({ max: 4, description: 'YYYY.' }),
+  annualEstimate: s.string({ max: 40 }),
+  annualFinalised: amountParam('03/TNDN, once known.'),
+  citAccount: s.optional(s.string({ max: 40 })),
 });
 // #24: India's GST register and GSTR-1.
 const gstRegisterQuery = s.object({
@@ -2044,6 +2081,54 @@ const ROUTES: Record<
         fromDate: q.from,
         toDate: q.to,
       }),
+    };
+  },
+
+  // #109 (lead r182 addendum): the tools' answers as they are; a refusal is
+  // the tool's envelope, details.reason with it.
+  async 'vat-return'(fyo, query) {
+    const q = parse<InferShape<typeof vatReturnQuery.shape>>(
+      vatReturnQuery,
+      query
+    );
+    return { vatReturn: await read(fyo, 'get_vat_return', defined(q)) };
+  },
+
+  async 'pit-return'(fyo, query) {
+    const q = parse<InferShape<typeof pitReturnQuery.shape>>(
+      pitReturnQuery,
+      query
+    );
+    let runs: unknown;
+    try {
+      runs = JSON.parse(q.runs);
+    } catch {
+      throw validationError([
+        { field: 'runs', message: 'must be the payroll runs as JSON' },
+      ]);
+    }
+    return {
+      pitReturn: await read(
+        fyo,
+        'get_pit_return',
+        defined({ period: q.period, runs, pitAccount: q.pitAccount })
+      ),
+    };
+  },
+
+  async 'cit-quarters'(fyo, query) {
+    const q = parse<InferShape<typeof citQuartersQuery.shape>>(
+      citQuartersQuery,
+      query
+    );
+    if (!/^\d{4}$/.test(q.year))
+      throw validationError([{ field: 'year', message: 'must be YYYY' }]);
+    return {
+      citQuarters: await read(
+        fyo,
+        'get_cit_quarters',
+        defined({ ...q, year: Number(q.year) })
+      ),
     };
   },
 

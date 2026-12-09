@@ -155,24 +155,44 @@ export interface ApprovalsRequest {
 }
 
 const decideSpec = s.object({
-  decision: s.enum(['approve', 'reject'] as const, 'approve posts become possible; reject is final for this content.'),
-  approverId: s.string({ max: 200, description: 'Who decides (a person, or a Delegate id).' }),
+  decision: s.enum(
+    ['approve', 'reject'] as const,
+    'approve posts become possible; reject is final for this content.'
+  ),
+  approverId: s.string({
+    max: 200,
+    description: 'Who decides (a person, or a Delegate id).',
+  }),
   approverKind: s.enum(['human', 'delegate'] as const),
-  reason: s.string({ max: 2000, description: 'Why; stored with the decision.' }),
+  reason: s.string({
+    max: 2000,
+    description: 'Why; stored with the decision.',
+  }),
 });
 
 export const PERIOD_LOCK_ID = 'period-lock';
 
 const periodLockSpec = s.object({
   lockDate: s.nullable(
-    s.date('The last closed day: nothing dated on or before it posts. null removes the lock (a reopening).')
+    s.date(
+      'The last closed day: nothing dated on or before it posts. null removes the lock (a reopening).'
+    )
   ),
   reopen: s.optional(
-    s.boolean('Required (true) to move the lock back or remove it: that reopens a closed period.')
+    s.boolean(
+      'Required (true) to move the lock back or remove it: that reopens a closed period.'
+    )
   ),
-  approverId: s.string({ max: 200, description: 'Who closes or reopens (a person, or a Delegate id).' }),
+  approverId: s.string({
+    max: 200,
+    description: 'Who closes or reopens (a person, or a Delegate id).',
+  }),
   approverKind: s.enum(['human', 'delegate'] as const),
-  reason: s.string({ max: 2000, description: 'Why; recorded in the audit log. At least 10 characters to reopen.' }),
+  reason: s.string({
+    max: 2000,
+    description:
+      'Why; recorded in the audit log. At least 10 characters to reopen.',
+  }),
 });
 
 async function handlePeriodLock(
@@ -187,9 +207,15 @@ async function handlePeriodLock(
     return { status: 200, payload: { success: true, periodLock: out } };
   }
   if (request.method !== 'POST') {
-    throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use GET to read the period lock, POST to change it');
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      'Use GET to read the period lock, POST to change it'
+    );
   }
-  const input = parse<InferShape<typeof periodLockSpec.shape>>(periodLockSpec, request.body);
+  const input = parse<InferShape<typeof periodLockSpec.shape>>(
+    periodLockSpec,
+    request.body
+  );
   const out = await serialized(async () => {
     const result = await setPeriodLock(fyo, {
       lockDate: input.lockDate,
@@ -399,7 +425,9 @@ function selfApprovedFilter(q: Record<string, string | undefined> | undefined) {
 }
 
 const listSpec = s.object({
-  status: s.optional(s.enum(['pending', 'approved', 'rejected', 'superseded'] as const)),
+  status: s.optional(
+    s.enum(['pending', 'approved', 'rejected', 'superseded'] as const)
+  ),
   schemaName: s.optional(s.enum(POSTABLE_SCHEMAS)),
   name: s.optional(s.string({ max: 200 })),
   limit: s.optional(s.int({ min: 1, max: 1000 })),
@@ -454,7 +482,13 @@ export function shownStatusOf(r: {
 
 const allSpec = s.object({
   order: s.optional(s.enum(['asc', 'desc'] as const)),
-  limit: s.optional(s.int({ min: 0, max: 500, description: 'Default 50; 0 gives the counts only.' })),
+  limit: s.optional(
+    s.int({
+      min: 0,
+      max: 500,
+      description: 'Default 50; 0 gives the counts only.',
+    })
+  ),
   offset: s.optional(s.int({ min: 0, max: 1_000_000 })),
   // Task 70 (lead's decisions): the Decided tab's one filter.
   status: s.optional(
@@ -525,16 +559,25 @@ async function listAll(
   const waiting = flagOf(q.waiting);
   const decided = flagOf(q.decided);
   const issues: FieldIssue[] = [];
-  if (waiting === null) issues.push({ field: 'waiting', message: 'must be 1, 0, true or false' });
-  if (decided === null) issues.push({ field: 'decided', message: 'must be 1, 0, true or false' });
+  if (waiting === null)
+    issues.push({ field: 'waiting', message: 'must be 1, 0, true or false' });
+  if (decided === null)
+    issues.push({ field: 'decided', message: 'must be 1, 0, true or false' });
   if (waiting && decided)
-    issues.push({ field: 'decided', message: 'ask for waiting or decided, not both' });
+    issues.push({
+      field: 'decided',
+      message: 'ask for waiting or decided, not both',
+    });
   if (issues.length) throw validationError(issues);
   const opts = parse<InferShape<typeof allSpec.shape>>(allSpec, {
     ...(q.order ? { order: q.order } : {}),
     // verifier-2 r101 note 2: an empty value is no value (not 0).
-    ...(q.limit !== undefined && q.limit !== '' ? { limit: Number(q.limit) } : {}),
-    ...(q.offset !== undefined && q.offset !== '' ? { offset: Number(q.offset) } : {}),
+    ...(q.limit !== undefined && q.limit !== ''
+      ? { limit: Number(q.limit) }
+      : {}),
+    ...(q.offset !== undefined && q.offset !== ''
+      ? { offset: Number(q.offset) }
+      : {}),
     ...(q.status ? { status: q.status } : {}),
     ...(q.action ? { action: q.action } : {}),
   });
@@ -551,7 +594,14 @@ async function listAll(
       !opts.status &&
       !opts.action
     ) {
-      return { count: 0, total: waitingCount, waitingCount, offset, limit, requests: [] };
+      return {
+        count: 0,
+        total: waitingCount,
+        waitingCount,
+        offset,
+        limit,
+        requests: [],
+      };
     }
     type Row = {
       id: string;
@@ -643,7 +693,8 @@ async function listAll(
       kept = out;
     }
     const requests = [];
-    for (const r of kept.slice(offset, offset + limit)) requests.push(await r.describe());
+    for (const r of kept.slice(offset, offset + limit))
+      requests.push(await r.describe());
     return {
       count: requests.length,
       total: kept.length,
@@ -699,6 +750,10 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'allocations',
   'document',
   'vat-invoices',
+  // #109 (lead r182 addendum): the tax pages read like the VAT lists.
+  'vat-return',
+  'pit-return',
+  'cit-quarters',
   'gst-register',
   'gstr-1',
   'bank',
@@ -897,7 +952,10 @@ export function authorizeTill(
   return { kind: 'approver' };
 }
 
-function parse<T>(spec: { parse: (v: unknown, p: string, i: FieldIssue[]) => unknown }, value: unknown): T {
+function parse<T>(
+  spec: { parse: (v: unknown, p: string, i: FieldIssue[]) => unknown },
+  value: unknown
+): T {
   const issues: FieldIssue[] = [];
   const out = spec.parse(value ?? {}, '', issues);
   if (!out || issues.length) {
@@ -1004,7 +1062,10 @@ export async function handleApprovalsRequest(
     }
     const fyo = await options.getFyo();
     if (!fyo) {
-      throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
+      throw new AgentToolError(
+        'SERVICE_UNAVAILABLE',
+        'No company database is open yet'
+      );
     }
     // #95 (lead r93 answer 3): a viewer's or a named approver's read is
     // recorded before it is answered.
@@ -1073,14 +1134,30 @@ export async function handleApprovalsRequest(
       return { status: 200, payload: { success: true, ...out } };
     }
 
-    if (request.method === 'GET' && !request.id && request.query?.kind === 'all') {
-      return { status: 200, payload: { success: true, ...(await listAll(fyo, request.query)) } };
+    if (
+      request.method === 'GET' &&
+      !request.id &&
+      request.query?.kind === 'all'
+    ) {
+      return {
+        status: 200,
+        payload: { success: true, ...(await listAll(fyo, request.query)) },
+      };
     }
 
-    if (request.method === 'GET' && !request.id && request.query?.kind === 'batch') {
+    if (
+      request.method === 'GET' &&
+      !request.id &&
+      request.query?.kind === 'batch'
+    ) {
       const status = request.query.status;
       if (status && !['pending', 'approved', 'rejected'].includes(status)) {
-        throw validationError([{ field: 'status', message: 'must be one of pending, approved, rejected' }]);
+        throw validationError([
+          {
+            field: 'status',
+            message: 'must be one of pending, approved, rejected',
+          },
+        ]);
       }
       const batches = await serialized(async () => {
         const out = [];
@@ -1111,9 +1188,15 @@ export async function handleApprovalsRequest(
 
     if (request.action === 'decide') {
       if (request.method !== 'POST') {
-        throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST to decide an approval');
+        throw new AgentToolError(
+          'METHOD_NOT_ALLOWED',
+          'Use POST to decide an approval'
+        );
       }
-      const input = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
+      const input = parse<InferShape<typeof decideSpec.shape>>(
+        decideSpec,
+        request.body
+      );
       const id = request.id!;
       const out = await serialized(() =>
         decideApproval(fyo, id, input, token, credentialOf(who))
@@ -1131,14 +1214,21 @@ export async function handleApprovalsRequest(
     }
 
     if (request.method !== 'GET') {
-      throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use GET to read approvals');
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        'Use GET to read approvals'
+      );
     }
 
     if (request.id) {
       const id = request.id;
       const record = await serialized(() => getApproval(fyo, id));
       if (!record) {
-        throw new AgentToolError('NOT_FOUND', `Approval "${id}" does not exist`, { field: 'id' });
+        throw new AgentToolError(
+          'NOT_FOUND',
+          `Approval "${id}" does not exist`,
+          { field: 'id' }
+        );
       }
       return {
         status: 200,
@@ -1148,7 +1238,11 @@ export async function handleApprovalsRequest(
             approval: await serialized(async () => ({
               ...(await describeApproval(fyo, record)),
               // #96: a claim's lines without a receipt; outside what is signed.
-              claimReceipts: await claimReceiptsOf(fyo, record.schemaName, record.name),
+              claimReceipts: await claimReceiptsOf(
+                fyo,
+                record.schemaName,
+                record.name
+              ),
             })),
           }),
         },
@@ -1214,7 +1308,12 @@ export async function handleApprovalsRequest(
     const e = toAgentToolError(err);
     return {
       status: httpStatusFor(e.code),
-      payload: { success: false, error: e.message, code: e.code, details: e.details ?? null },
+      payload: {
+        success: false,
+        error: e.message,
+        code: e.code,
+        details: e.details ?? null,
+      },
     };
   }
 }
@@ -1317,71 +1416,73 @@ async function handleDrafting(
   };
   // One write queue turn and one transaction for both (lead r58, agent-dev's
   // note 3): if the second write fails, the first is undone with it.
-  const out = await serialized(() => withDbTransaction(fyo, async () => {
-    const second =
-      input.requireSecondApprover === undefined
-        ? null
-        : await setRequireSecondApprover(fyo, {
-            value: input.requireSecondApprover,
-            ...who,
-          });
-    const threshold =
-      input.purchaseOrderApprovalAbove === undefined
-        ? null
-        : await setPurchaseOrderApprovalAbove(fyo, {
-            value: input.purchaseOrderApprovalAbove,
-            ...who,
-          });
-    const zone =
-      timeZone === undefined
-        ? null
-        : await setCompanyTimeZone(fyo, { value: timeZone, ...who });
-    const ownerName =
-      input.ownerApproverName === undefined
-        ? null
-        : await setOwnerApproverName(fyo, {
-            value: input.ownerApproverName,
-            ...who,
-          });
-    const draftsFor =
-      input.agentDraftsFor === undefined
-        ? null
-        : await setAgentDraftsFor(fyo, {
-            value: input.agentDraftsFor,
-            ...who,
-          });
-    return {
-      settings: {
-        requireSecondApprover: await requiresSecondApprover(fyo),
-        purchaseOrderApprovalAbove: await purchaseOrderApprovalAbove(fyo),
-        ...(await companyTimeZone(fyo)),
-        ownerApproverName: await ownerApproverName(fyo),
-        agentDraftsFor: await agentDraftsFor(fyo),
-      },
-      changed: Boolean(
-        second?.changed ||
-          threshold?.changed ||
-          zone?.changed ||
-          ownerName?.changed ||
-          draftsFor?.changed
-      ),
-      // The first action recorded (as before when only one is given).
-      actionId:
-        second?.actionId ??
-        threshold?.actionId ??
-        zone?.actionId ??
-        ownerName?.actionId ??
-        draftsFor?.actionId ??
-        null,
-      actionIds: [
-        second?.actionId,
-        threshold?.actionId,
-        zone?.actionId,
-        ownerName?.actionId,
-        draftsFor?.actionId,
-      ].filter((id): id is string => Boolean(id)),
-    };
-  }));
+  const out = await serialized(() =>
+    withDbTransaction(fyo, async () => {
+      const second =
+        input.requireSecondApprover === undefined
+          ? null
+          : await setRequireSecondApprover(fyo, {
+              value: input.requireSecondApprover,
+              ...who,
+            });
+      const threshold =
+        input.purchaseOrderApprovalAbove === undefined
+          ? null
+          : await setPurchaseOrderApprovalAbove(fyo, {
+              value: input.purchaseOrderApprovalAbove,
+              ...who,
+            });
+      const zone =
+        timeZone === undefined
+          ? null
+          : await setCompanyTimeZone(fyo, { value: timeZone, ...who });
+      const ownerName =
+        input.ownerApproverName === undefined
+          ? null
+          : await setOwnerApproverName(fyo, {
+              value: input.ownerApproverName,
+              ...who,
+            });
+      const draftsFor =
+        input.agentDraftsFor === undefined
+          ? null
+          : await setAgentDraftsFor(fyo, {
+              value: input.agentDraftsFor,
+              ...who,
+            });
+      return {
+        settings: {
+          requireSecondApprover: await requiresSecondApprover(fyo),
+          purchaseOrderApprovalAbove: await purchaseOrderApprovalAbove(fyo),
+          ...(await companyTimeZone(fyo)),
+          ownerApproverName: await ownerApproverName(fyo),
+          agentDraftsFor: await agentDraftsFor(fyo),
+        },
+        changed: Boolean(
+          second?.changed ||
+            threshold?.changed ||
+            zone?.changed ||
+            ownerName?.changed ||
+            draftsFor?.changed
+        ),
+        // The first action recorded (as before when only one is given).
+        actionId:
+          second?.actionId ??
+          threshold?.actionId ??
+          zone?.actionId ??
+          ownerName?.actionId ??
+          draftsFor?.actionId ??
+          null,
+        actionIds: [
+          second?.actionId,
+          threshold?.actionId,
+          zone?.actionId,
+          ownerName?.actionId,
+          draftsFor?.actionId,
+        ].filter((id): id is string => Boolean(id)),
+      };
+    })
+  );
   return {
     status: 200,
     payload: { success: true, ...out },
@@ -1415,9 +1516,15 @@ async function handleBatch(
   }
   if (request.action === 'decide') {
     if (request.method !== 'POST') {
-      throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST to decide an approval batch');
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        'Use POST to decide an approval batch'
+      );
     }
-    const input = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
+    const input = parse<InferShape<typeof decideSpec.shape>>(
+      decideSpec,
+      request.body
+    );
     const out = await serialized(() =>
       decideBatch(fyo, id, input, token, credential)
     );
@@ -1434,10 +1541,18 @@ async function handleBatch(
   }
 
   if (request.method !== 'GET') {
-    throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use GET to read an approval batch');
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      'Use GET to read an approval batch'
+    );
   }
   const batch = await serialized(() => getBatch(fyo, id));
-  if (!batch) throw new AgentToolError('NOT_FOUND', `Approval batch "${id}" does not exist`, { field: 'id' });
+  if (!batch)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `Approval batch "${id}" does not exist`,
+      { field: 'id' }
+    );
   const flag = (v: string | undefined) => v === '1' || v === 'true';
   const snapshots = flag(request.query?.snapshots);
   return {
@@ -1445,20 +1560,20 @@ async function handleBatch(
     payload: {
       success: true,
       ...answer<BatchDetailAnswer>({
-      batch: await serialized(async () =>
-        withImportSources(
-          fyo,
-          await describeBatch(fyo, batch, {
-            items: snapshots || flag(request.query?.items),
-            snapshots,
-            checkCurrent: batch.status === 'pending',
-            // agent-dev's 8220d3d2 review (lead r42): an approved batch is
-            // where Post would stop at a disabled account; name it first.
-            checkDisabled:
-              batch.status === 'pending' || batch.status === 'approved',
-          })
-        )
-      ),
+        batch: await serialized(async () =>
+          withImportSources(
+            fyo,
+            await describeBatch(fyo, batch, {
+              items: snapshots || flag(request.query?.items),
+              snapshots,
+              checkCurrent: batch.status === 'pending',
+              // agent-dev's 8220d3d2 review (lead r42): an approved batch is
+              // where Post would stop at a disabled account; name it first.
+              checkDisabled:
+                batch.status === 'pending' || batch.status === 'approved',
+            })
+          )
+        ),
       }),
     },
   };
@@ -1484,6 +1599,10 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
     );
   // #96: a claim document's lines without a receipt (not signed either).
   for (const item of items)
-    (item as Record<string, unknown>).claimReceipts = await claimReceiptsOf(fyo, item.schemaName, item.name);
+    (item as Record<string, unknown>).claimReceipts = await claimReceiptsOf(
+      fyo,
+      item.schemaName,
+      item.name
+    );
   return described;
 }
