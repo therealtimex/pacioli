@@ -238,8 +238,10 @@ async function send() {
         confirming.value = false;
         issues.value = new Map([['token', t(key ?? 'setup.refused.token')]]);
       } else {
+        // ui r141 (Product/UX on r140): our words alone; a code only with
+        // the server's own message.
         sendError.value = key
-          ? `${t(key)} (${err.code})`
+          ? t(key)
           : t('setup.failed', { message: `${err.code}: ${err.message}` });
       }
     } else {

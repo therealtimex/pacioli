@@ -1,0 +1,187 @@
+<script setup lang="ts">
+/**
+ * issue 109 part 1 (ui r141): Vietnam's VAT return 01/GTGT (deduction method,
+ * the Circular 89/2026 form, periods from 2026-07), a read-only preview
+ * from `GET /api/view/vat-return` (agent-tools get_vat_return). The form's
+ * indicators in its own order, by its numbers and printed labels; lines
+ * from a secondary source marked; what the books don't tell listed; the
+ * tie to 33311 and 1331, each difference named with its entry. The
+ * preview sentence is always on top: Pacioli never files or submits a
+ * return. Print is the browser's (a print sheet keeps only the form); the
+ * CSV is plain, in the form's order.
+ */
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { t } from '../lib/session';
+import { today } from '../lib/format';
+import { api, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import {
+  declaresOf,
+  lastPeriod,
+  periodFrom,
+  periodParts,
+  switchDeclares,
+  VAT_RETURN_FIRST_YEAR,
+  vatPeriodOf,
+  vatReturnCsv,
+  vatReturnFileName,
+  vatReturnRefusalKey,
+  type Declares,
+  type VatReturn,
+} from '../lib/vatReturn';
+import Alert from '../components/ui/Alert.vue';
+import Button from '../components/ui/Button.vue';
+import Label from '../components/ui/Label.vue';
+import Select from '../components/ui/Select.vue';
+import CsvButton from '../components/CsvButton.vue';
+import VatReturnSheet from '../components/VatReturnSheet.vue';
+
+const route = useRoute();
+const router = useRouter();
+
+/** The address's period, else the month just ended. */
+const period = computed(
+  () => vatPeriodOf(route.query.period) ?? lastPeriod(today(), 'monthly')
+);
+const declares = computed<Declares>(() => declaresOf(period.value));
+const parts = computed(() => periodParts(period.value));
+
+const years = computed(() => {
+  const last = Math.max(Number(today().slice(0, 4)), Number(parts.value.year));
+  const out: string[] = [];
+  for (let y = last; y >= VAT_RETURN_FIRST_YEAR; y--) out.push(String(y));
+  return out;
+});
+const MONTHS = Array.from({ length: 12 }, (_, i) =>
+  String(i + 1).padStart(2, '0')
+);
+const QUARTERS = ['1', '2', '3', '4'];
+
+function go(p: string | null) {
+  if (!p || p === period.value) return;
+  void router.replace({ query: { ...route.query, period: p } });
+}
+const setDeclares = (d: string) =>
+  go(switchDeclares(period.value, d === 'quarterly' ? 'quarterly' : 'monthly'));
+const setYear = (y: string) =>
+  go(periodFrom(declares.value, y, parts.value.part));
+const setPart = (p: string) =>
+  go(periodFrom(declares.value, parts.value.year, p));
+
+type Answer = { ret: VatReturn } | { refused: string };
+const view = useLoad<Answer>(async () => {
+  try {
+    const out = await api.view<{ vatReturn: VatReturn }>(
+      token(),
+      'vat-return',
+      { period: period.value }
+    );
+    return { ret: out.vatReturn };
+  } catch (err) {
+    // The form's own refusals are said in words, not as an error.
+    const refused = vatReturnRefusalKey(err);
+    if (refused) return { refused };
+    throw err;
+  }
+});
+const ret = computed(() =>
+  view.data.value && 'ret' in view.data.value ? view.data.value.ret : null
+);
+const refused = computed(() =>
+  view.data.value && 'refused' in view.data.value
+    ? view.data.value.refused
+    : null
+);
+
+async function csv() {
+  return ret.value ? vatReturnCsv(ret.value) : undefined;
+}
+/** The browser's print, of the form only (VatReturnSheet's print sheet). */
+const PRINTING = 'vat-return-printing';
+const donePrinting = () => document.body.classList.remove(PRINTING);
+function print() {
+  document.body.classList.add(PRINTING);
+  window.addEventListener('afterprint', donePrinting, { once: true });
+  window.print();
+}
+onBeforeUnmount(donePrinting);
+
+onMounted(view.load);
+watch(period, () => void view.load());
+</script>
+
+<template>
+  <main
+    class="vat-return mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
+    data-test="vat-return"
+  >
+    <h1 class="text-2xl font-semibold">{{ t('vatReturn.title') }}</h1>
+    <Alert tone="warn" data-test="vat-return-preview">{{
+      t('vatReturn.preview')
+    }}</Alert>
+
+    <div class="vat-return-controls flex flex-wrap items-end gap-4">
+      <div class="space-y-1">
+        <Label for="vat-return-declares">{{ t('vatReturn.declares') }}</Label>
+        <Select
+          id="vat-return-declares"
+          :model-value="declares"
+          data-test="vat-return-declares"
+          @update:model-value="setDeclares"
+        >
+          <option value="monthly">{{ t('vatReturn.monthly') }}</option>
+          <option value="quarterly">{{ t('vatReturn.quarterly') }}</option>
+        </Select>
+      </div>
+      <div class="space-y-1">
+        <Label for="vat-return-year">{{ t('vatReturn.year') }}</Label>
+        <Select
+          id="vat-return-year"
+          :model-value="parts.year"
+          data-test="vat-return-year"
+          @update:model-value="setYear"
+        >
+          <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+        </Select>
+      </div>
+      <div class="space-y-1">
+        <Label for="vat-return-part">{{
+          declares === 'monthly' ? t('vatReturn.month') : t('vatReturn.quarter')
+        }}</Label>
+        <Select
+          id="vat-return-part"
+          :model-value="parts.part"
+          data-test="vat-return-part"
+          @update:model-value="setPart"
+        >
+          <template v-if="declares === 'monthly'">
+            <option v-for="m in MONTHS" :key="m" :value="m">{{ m }}</option>
+          </template>
+          <template v-else>
+            <option v-for="q in QUARTERS" :key="q" :value="q">
+              {{ t('vatReturn.quarterN', { n: q }) }}
+            </option>
+          </template>
+        </Select>
+      </div>
+      <span v-if="ret" class="inline-flex flex-wrap gap-2">
+        <CsvButton :fetch-csv="csv" :file-name="vatReturnFileName(ret)" />
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="vat-return-print"
+          @click="print"
+          >{{ t('vatReturn.print') }}</Button
+        >
+      </span>
+    </div>
+
+    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
+    <Alert v-if="refused" tone="info" data-test="vat-return-refused">{{
+      t(refused)
+    }}</Alert>
+
+    <VatReturnSheet v-if="ret" :ret="ret" />
+  </main>
+</template>

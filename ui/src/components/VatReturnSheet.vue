@@ -1,0 +1,356 @@
+<script setup lang="ts">
+/**
+ * issue 109 part 1 (ui r141): one VAT return 01/GTGT as the view gives it (see
+ * pages/VatReturn.vue): the period, the form's indicators in its own order
+ * with their numbers and printed Vietnamese labels (en/pl words under
+ * them), the lines from a secondary source marked, what the books don't
+ * tell listed, the tie to 33311 and 1331 with each difference named by its
+ * entry, and what to look at. On paper (the page's Print) the preview
+ * sentence heads it.
+ */
+import { computed } from 'vue';
+import { session, t } from '../lib/session';
+import { amt, day } from '../lib/format';
+import {
+  accountCode,
+  bracketIds,
+  indicatorKey,
+  isSecondary,
+  notFilledKey,
+  type VatReturn,
+  type VatReturnIndicator,
+  type VatReturnIssue,
+} from '../lib/vatReturn';
+import Badge from './ui/Badge.vue';
+import Card from './ui/Card.vue';
+
+const props = defineProps<{ ret: VatReturn }>();
+
+/** The indicator's value: an amount, or [21]'s tick. */
+function shown(i: VatReturnIndicator) {
+  if (typeof i.value === 'boolean')
+    return i.value ? t('vatReturn.ticked') : t('vatReturn.notTicked');
+  return amt(i.value, props.ret.currency);
+}
+/** The printed label's words in the session's language (vi: none). */
+const translated = (i: VatReturnIndicator) =>
+  session.lang === 'vi' ? '' : t(indicatorKey(i.id));
+/** A source worth saying: [22] from the ledger or stated, [37]–[42] stated. */
+function sourceWords(i: VatReturnIndicator) {
+  if (i.source === 'ledger') return t('vatReturn.source.ledger');
+  if (i.source === 'stated')
+    return i.fromLedger !== undefined
+      ? t('vatReturn.source.statedOver', {
+          amount: amt(i.fromLedger, props.ret.currency),
+        })
+      : t('vatReturn.source.stated');
+  return '';
+}
+const secondary = computed(() =>
+  props.ret.indicators.filter(isSecondary).map((i) => `[${i.id}]`)
+);
+/** A not-filled entry in the session's words (the server's, if new). */
+function whyWords(n: { ids: string[]; why: string }) {
+  const key = notFilledKey(n.ids);
+  const words = t(key);
+  return words === key ? n.why : words;
+}
+/** An issue in the session's words (the server's, if new). */
+function issueWords(i: VatReturnIssue) {
+  if (i.code === 'SALES_WITHOUT_VAT_CATEGORY')
+    return t('vatReturn.issue.noCategory', {
+      invoices: (i.invoices ?? []).join(', '),
+      net: amt(i.net, props.ret.currency),
+    });
+  if (i.code === 'LEDGER_DIFFERS') return t('vatReturn.issue.ledgerDiffers');
+  return i.message;
+}
+</script>
+
+<template>
+  <div class="vat-return-sheet space-y-4" data-test="vat-return-sheet">
+    <header class="space-y-1">
+      <p class="font-semibold" data-test="vat-return-form">
+        <span lang="vi">{{ ret.form }} · {{ ret.periodLabel }}</span>
+      </p>
+      <p class="text-sm text-text-muted">
+        {{
+          t('vatReturn.period', {
+            declares: t(`vatReturn.${ret.declares}`),
+            from: day(ret.fromDate),
+            to: day(ret.toDate),
+            currency: ret.currency,
+          })
+        }}
+      </p>
+      <p class="vat-return-print-only text-sm">
+        {{ t('vatReturn.preview') }}
+      </p>
+    </header>
+
+    <Card as="div" class="overflow-x-auto">
+      <table class="tbl tbl-statement" data-test="vat-return-lines">
+        <thead>
+          <tr>
+            <th scope="col">{{ t('vatReturn.col.indicator') }}</th>
+            <th scope="col">{{ t('vatReturn.col.label') }}</th>
+            <th scope="col" class="num">{{ t('vatReturn.col.value') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="i in ret.indicators"
+            :key="i.id"
+            :data-indicator="i.id"
+            :data-secondary="isSecondary(i) ? 'true' : undefined"
+          >
+            <th
+              scope="row"
+              class="vat-return-id whitespace-nowrap font-semibold"
+            >
+              [{{ i.id }}]
+            </th>
+            <td>
+              <span lang="vi">{{ i.label }}</span>
+              <span
+                v-if="translated(i)"
+                class="block text-sm text-text-muted"
+                >{{ translated(i) }}</span
+              >
+              <span
+                v-if="i.formula"
+                class="block text-xs text-text-muted"
+                data-test="formula"
+                >{{ i.formula }}</span
+              >
+              <span
+                v-if="sourceWords(i)"
+                class="block text-xs text-text-muted"
+                data-test="source"
+                >{{ sourceWords(i) }}</span
+              >
+              <Badge
+                v-if="isSecondary(i)"
+                variant="warning"
+                size="compact"
+                class="mt-1"
+                data-test="secondary"
+                >{{ t('vatReturn.secondary') }}</Badge
+              >
+            </td>
+            <td class="num whitespace-nowrap" data-test="value">
+              {{ shown(i) }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </Card>
+
+    <section
+      v-if="secondary.length && ret.reducedRate"
+      class="space-y-1"
+      data-test="vat-return-secondary"
+    >
+      <h2 class="text-lg font-semibold">
+        {{ t('vatReturn.secondaryTitle') }}
+      </h2>
+      <p class="text-sm">
+        {{
+          t('vatReturn.secondaryWhy', {
+            lines: secondary.join(', '),
+            net: amt(ret.reducedRate.net, ret.currency),
+            vat: amt(ret.reducedRate.vat, ret.currency),
+          })
+        }}
+      </p>
+    </section>
+
+    <section
+      v-if="ret.notFilled.length"
+      class="space-y-1"
+      data-test="vat-return-not-filled"
+    >
+      <h2 class="text-lg font-semibold">
+        {{ t('vatReturn.notFilledTitle') }}
+      </h2>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li
+          v-for="n in ret.notFilled"
+          :key="n.ids.join()"
+          :data-ids="n.ids.join(' ')"
+        >
+          <span class="font-semibold">{{ bracketIds(n.ids) }}</span>
+          {{ whyWords(n) }}
+        </li>
+      </ul>
+    </section>
+
+    <section class="space-y-2" data-test="vat-return-ledger">
+      <h2 class="text-lg font-semibold">{{ t('vatReturn.ledgerTitle') }}</h2>
+      <p class="flex flex-wrap items-center gap-2 text-sm">
+        <Badge
+          :variant="ret.ledger.ties ? 'success' : 'warning'"
+          data-test="vat-return-ties"
+          >{{
+            ret.ledger.ties ? t('vatReturn.ties') : t('vatReturn.differs')
+          }}</Badge
+        >
+      </p>
+      <Card as="div" class="overflow-x-auto">
+        <!-- Transposed (an account a column): fits 390 px without a scroll. -->
+        <table class="tbl tbl-statement" data-test="vat-return-tie">
+          <thead>
+            <tr>
+              <th scope="col">
+                <span class="sr-only">{{ t('vatReturn.col.account') }}</span>
+              </th>
+              <th scope="col" class="num" data-side="output">
+                <span :title="ret.ledger.outputVat.account">{{
+                  accountCode(ret.ledger.outputVat.account)
+                }}</span>
+                · [28]
+              </th>
+              <th scope="col" class="num" data-side="input">
+                <span :title="ret.ledger.inputVat.account">{{
+                  accountCode(ret.ledger.inputVat.account)
+                }}</span>
+                · [24]
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-row="ledger">
+              <th scope="row">{{ t('vatReturn.col.ledger') }}</th>
+              <td class="num">
+                {{ amt(ret.ledger.outputVat.ledger, ret.currency) }}
+              </td>
+              <td class="num">
+                {{ amt(ret.ledger.inputVat.ledger, ret.currency) }}
+              </td>
+            </tr>
+            <tr data-row="declared">
+              <th scope="row">{{ t('vatReturn.col.declared') }}</th>
+              <td class="num">
+                {{ amt(ret.ledger.outputVat.declared28, ret.currency) }}
+              </td>
+              <td class="num">
+                {{ amt(ret.ledger.inputVat.declared24, ret.currency) }}
+              </td>
+            </tr>
+            <tr data-row="difference">
+              <th scope="row">{{ t('vatReturn.col.difference') }}</th>
+              <td class="num" data-test="tie-difference">
+                {{ amt(ret.ledger.outputVat.difference, ret.currency) }}
+              </td>
+              <td class="num" data-test="tie-difference">
+                {{ amt(ret.ledger.inputVat.difference, ret.currency) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
+      <div v-if="ret.ledger.differences.length" class="space-y-1">
+        <h3 class="font-semibold">{{ t('vatReturn.differencesTitle') }}</h3>
+        <ul
+          class="list-disc space-y-1 pl-5 text-sm"
+          data-test="vat-return-differences"
+        >
+          <li
+            v-for="d in ret.ledger.differences"
+            :key="`${d.schemaName}/${d.name}`"
+          >
+            <router-link
+              :to="{
+                name: 'document',
+                params: { schemaName: d.schemaName, name: d.name },
+              }"
+              class="link wrap-anywhere"
+              data-test="vat-return-entry"
+              >{{ d.name }}</router-link
+            >{{ ' ' }}–
+            {{
+              t('vatReturn.difference', {
+                output: amt(d.outputVat, ret.currency),
+                input: amt(d.inputVat, ret.currency),
+              })
+            }}
+          </li>
+        </ul>
+      </div>
+      <div v-if="ret.ledger.settlementsLeftOut.length" class="space-y-1">
+        <h3 class="font-semibold">{{ t('vatReturn.settlementsTitle') }}</h3>
+        <ul
+          class="list-disc space-y-1 pl-5 text-sm"
+          data-test="vat-return-settlements"
+        >
+          <li
+            v-for="d in ret.ledger.settlementsLeftOut"
+            :key="`${d.schemaName}/${d.name}`"
+          >
+            <router-link
+              :to="{
+                name: 'document',
+                params: { schemaName: d.schemaName, name: d.name },
+              }"
+              class="link wrap-anywhere"
+              data-test="vat-return-entry"
+              >{{ d.name }}</router-link
+            >{{ ' ' }}–
+            {{
+              d.kind === 'offset'
+                ? t('vatReturn.settlement.offset')
+                : t('vatReturn.settlement.payment')
+            }}
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section
+      v-if="ret.issues.length"
+      class="space-y-1"
+      data-test="vat-return-issues"
+    >
+      <h2 class="text-lg font-semibold">{{ t('vatReturn.issuesTitle') }}</h2>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li v-for="i in ret.issues" :key="i.code" :data-code="i.code">
+          {{ issueWords(i) }}
+        </li>
+      </ul>
+    </section>
+  </div>
+</template>
+
+<style>
+/* The form's numbers as printed ([32a], not the table's capitals). */
+.vat-return-sheet th.vat-return-id {
+  text-transform: none;
+}
+.vat-return-print-only {
+  display: none;
+}
+/* Print: the browser's, the form alone (the preview sentence, the period,
+   the lines in the form's order, the notes and the tie), without the app
+   around it or the page's controls. */
+@media print {
+  body.vat-return-printing * {
+    visibility: hidden;
+  }
+  body.vat-return-printing .vat-return-sheet,
+  body.vat-return-printing .vat-return-sheet * {
+    visibility: visible;
+  }
+  body.vat-return-printing .vat-return-sheet {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+  body.vat-return-printing .vat-return-print-only {
+    display: block;
+  }
+  body.vat-return-printing .vat-return-sheet tr {
+    break-inside: avoid;
+  }
+}
+</style>

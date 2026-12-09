@@ -12,6 +12,7 @@ import { isUs } from './donors';
 import { isIndia } from './gst';
 import { OWNER_PAGES, viewerMayOpen } from './credentials';
 import { keepsRestrictions } from './restrictions';
+import { isVietnam } from './vatReturn';
 
 /** #71 (task 71): which side of the books a page is on. */
 export type Side = 'sales' | 'purchase';
@@ -31,6 +32,8 @@ export interface Link {
   also?: string[];
   /** r40 (#24): shown only for an India company (the GST register). */
   india?: boolean;
+  /** issue 109: shown only for a Vietnamese company (the VAT return). */
+  vietnam?: boolean;
   /** #91 (task 91b): shown only for a US company (Donors). */
   us?: boolean;
   /** #90: shown only for a company on the US nonprofit pack. */
@@ -53,6 +56,8 @@ const REPORTS: Link[] = [
   // r15: #32, #27, the country's own forms.
   { to: '/forms', key: 'nav.statutoryForms' },
   { to: '/vat', key: 'nav.vat' },
+  // issue 109 (ui r141): the VAT return 01/GTGT, for a Vietnamese company only.
+  { to: '/vat-return', key: 'nav.vatReturn', vietnam: true },
   // r40 (#24): India's GST register, for an India company only.
   { to: '/gst', key: 'nav.gst', india: true },
   // #43: budgets against actuals.
@@ -256,6 +261,7 @@ export function useNav() {
       (l) =>
         (!l.india || isIndia(session.companyView?.country)) &&
         (!l.us || isUs(session.companyView?.country)) &&
+        (!l.vietnam || isVietnam(session.companyView?.country)) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.approverOnly || session.role !== 'cashier') &&
         mayOpen(l.to)
@@ -307,6 +313,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   document: 'page.document',
   bank: 'bank.title',
   vat: 'vat.title',
+  'vat-return': 'vatReturn.title',
   activity: 'activity.title',
   'agent-key': 'agentKey.title',
   'cash-flow': 'cf.title',
@@ -375,6 +382,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   ledger: 'full',
   'stock-ledger': 'full',
   vat: 'full',
+  'vat-return': 'full',
   'gst-register': 'full',
   'statutory-forms': 'full',
   budgets: 'full',

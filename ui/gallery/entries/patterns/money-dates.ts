@@ -80,7 +80,7 @@ export default defineEntry({
                 h('td', { class: 'num' }, amt('-13650.25', 'USD')),
               ]),
               h('tr', { class: 'bg-surface-subtle font-bold' }, [
-                h('td', null, 'Net loss'),
+                h('td', null, 'Net profit'),
                 h('td', { class: 'num' }, amt('-1250.25', 'USD')),
               ]),
             ]),

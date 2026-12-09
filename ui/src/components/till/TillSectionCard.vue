@@ -16,6 +16,7 @@ import {
   openingLineOf,
   plus,
   sectionProblems,
+  magnitude,
   sign,
   tillLabel,
   type TillSection,
@@ -300,7 +301,7 @@ const cashTaken = computed(() =>
             ? 'till.section.entryOver'
             : 'till.section.entryShort',
           {
-            amount: amt(s.overShort.amount, cur),
+            amount: amt(magnitude(s.overShort.amount), cur),
             account: s.overShort.account,
           }
         )
