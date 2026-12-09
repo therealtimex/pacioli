@@ -56,6 +56,10 @@ import {
   partyAddressSnapshotFormula,
 } from './addressSnapshot';
 import {
+  assertCancellableEInvoice,
+  einvoiceSnapshotFormula,
+} from 'models/einvoice/einvoiceBlock';
+import {
   discountAccountFormula,
   loyaltyExpenseAccountFormula,
 } from './postedAccounts';
@@ -156,6 +160,8 @@ export abstract class Invoice extends Transactional {
   // Pacioli (#50): addressSnapshot.ts.
   partyAddressSnapshot?: string | null;
   companyAddressSnapshot?: string | null;
+  /** #114 round 2: the VN e-invoice snapshot (models/einvoice/einvoiceBlock.ts). */
+  einvoiceSnapshot?: string | null;
   // Pacioli: postedAccounts.ts.
   discountAccount?: string | null;
   loyaltyExpenseAccount?: string | null;
@@ -2257,6 +2263,13 @@ export abstract class Invoice extends Transactional {
     companyAddressSnapshot: {
       formula: async () => await companyAddressSnapshotFormula(this),
     },
+    // Pacioli (#114 round 2): what a Vietnamese e-invoice prints from master
+    // data, re-read on a draft's every save and fixed once posted, as the
+    // addresses are (models/einvoice/einvoiceBlock.ts). The field exists on
+    // Vietnamese sales invoices only; elsewhere fyo does not run this.
+    einvoiceSnapshot: {
+      formula: async () => await einvoiceSnapshotFormula(this),
+    },
     // Pacioli: the master-data accounts it posts to (postedAccounts.ts).
     discountAccount: {
       formula: async () => await discountAccountFormula(this),
@@ -2892,6 +2905,8 @@ export abstract class Invoice extends Transactional {
     await assertNotSettledByJournalEntry(this);
     // Pacioli (#38): not while a schedule spreading it has posted allocations.
     await assertNoPostedAllocations(this);
+    // Pacioli (#114 round 2): not while its e-invoice is issued or may be.
+    await assertCancellableEInvoice(this);
   }
 
   async beforeDelete(): Promise<void> {

@@ -60,7 +60,7 @@
 # (ui r139); 307 with testTrialBalanceRootOrder (core2 r119); 310 with
 # #109's and #114's specs (agent r181, tools r131); 311 with
 # testUiFollowupsR140 (ui r140); 312 with #107/#98's testOrganizationType
-# (core r95).
+# (core r95); 313 with #114's testEInvoiceBlock (core r96).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
 MIN_SPEC_FILES=313

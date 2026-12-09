@@ -27,6 +27,7 @@ import { GroupAccountError } from 'models/Transactional/groupAccounts';
 import { ExportError } from 'models/regionalModels/in/exports';
 import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
+import { EInvoiceCancelError } from 'models/einvoice/einvoiceBlock';
 
 /**
  * #42 P4: `${table}[${line}].${field}` of a line's DimensionError, else
@@ -429,6 +430,17 @@ export function toAgentToolError(err: unknown): AgentToolError {
         ? 'NOT_FOUND'
         : 'VALIDATION_ERROR';
     return new AgentToolError(code, said, details);
+  }
+
+  // #114 round 2: a sales invoice whose e-invoice is issued, or may be, is
+  // not cancelled (models/einvoice/einvoiceBlock.ts); `reason` says which.
+  if (err instanceof EInvoiceCancelError) {
+    return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+      ...core,
+      field: 'name',
+      reason: err.code,
+      einvoice: err.einvoice,
+    });
   }
 
   if (err instanceof NotFoundError) {
