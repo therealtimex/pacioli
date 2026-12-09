@@ -16,6 +16,8 @@ export const COMPANY: CompanyView = {
   fiscalYearEnd: '2026-12-31',
   lockDate: null,
   reportingPack: null,
+  // Issues 107 and 98 (core r95): a US company on the Standard chart.
+  organizationType: 'c-corp',
   settings: {
     enablePartialPayment: true,
     enableInventory: true,

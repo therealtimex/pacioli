@@ -78,6 +78,8 @@ function readNewCompanyOptions(env: NodeJS.ProcessEnv): NewCompanyOptions {
     ['fiscalYearStart', 'PACIOLI_FISCAL_YEAR_START'],
     ['fiscalYearEnd', 'PACIOLI_FISCAL_YEAR_END'],
     ['chartOfAccounts', 'PACIOLI_CHART_OF_ACCOUNTS'],
+    // #107/#98 (core r95): the organization's type; it decides the chart.
+    ['organizationType', 'PACIOLI_ORGANIZATION_TYPE'],
   ];
 
   for (const [key, name] of map) {
