@@ -7,7 +7,10 @@
  *    page is made, and each time the period came back as a new object with
  *    the same values. Pages watch the period's values now; one read on
  *    open, after sign-in and on reload.
- * 2. The PIT (05/KK-TNCN) and CIT quarters pages (#109, agent r182/r183).
+ * 2. The PIT (05/KK-TNCN) and CIT quarters pages (#109, agent r182/r183):
+ *    the PIT return a POST view, its runs pasted on the page (never stored
+ *    or sent beyond its columns); the CIT quarters' question in the
+ *    address, one read; the deadline unconfirmed; the caveat.
  * 3. r142's follow-ups: Product/UX S3-1 (F01 in English at 1280), S3-2
  *    (Settings names the chart a type brings), its S4 words; verifier-2's
  *    three unpinned edges (r99 S4 1–3).
@@ -817,6 +820,493 @@ test('ui r143 3f: verifier-2’s edges: Change only for another type; a type req
     [g.organizationType, g.chartOfAccounts],
     ['nonprofit', NONPROFIT],
     'the server’s default, though it isn’t the first with a pack'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 2. The PIT return 05/KK-TNCN and the CIT quarters (issue 109)       */
+/* ------------------------------------------------------------------ */
+
+const PASTED = [
+  'month\tcode\tname\tgrossPay\tdependants\tresident',
+  '2026-07\tNV001\tSample Person A\t15,000,000\t1\tyes',
+  '7\tEXP-01\tSample Person B\t20.000.000\t0\tno',
+  '2026-08\tNV001\tSample Person A\t15000000\t1\t',
+].join('\n');
+
+test('ui r143 2a: the PIT return’s quarter, and the pasted runs read for the view', async (t) => {
+  const p = await import('../src/lib/pitReturn');
+  t.equal(p.pitQuarterOf('2026-Q3'), '2026-Q3', 'a quarter from 2026-Q3');
+  t.equal(p.pitQuarterOf('2026-Q2'), null, 'before the form: none');
+  t.equal(p.pitQuarterOf('2026-09'), null, 'a month: none');
+  t.equal(p.lastQuarter('2026-12-09'), '2026-Q3', 'the quarter just ended');
+  t.equal(p.lastQuarter('2026-08-01'), '2026-Q3', 'never before the form');
+  t.deepEqual(p.quarterMonths('2026-Q4'), ['2026-10', '2026-11', '2026-12']);
+  t.deepEqual(
+    p.pitQuarters('2027-02-01'),
+    ['2027-Q1', '2026-Q4', '2026-Q3'],
+    'the quarters to choose, latest first'
+  );
+  const out = p.parseRuns(PASTED, '2026-Q3', 'I');
+  t.deepEqual(out.problems, [], 'a sheet pasted from a spreadsheet: read');
+  t.deepEqual(
+    out.runs,
+    [
+      {
+        period: '2026-07',
+        region: 'I',
+        employees: [
+          { code: 'NV001', grossPay: '15000000', dependants: 1 },
+          {
+            code: 'EXP-01',
+            grossPay: '20000000',
+            dependants: 0,
+            resident: false,
+          },
+        ],
+      },
+      {
+        period: '2026-08',
+        region: 'I',
+        employees: [{ code: 'NV001', grossPay: '15000000', dependants: 1 }],
+      },
+    ],
+    'one run a month, amounts in whole đồng, a non-resident said; the name column never read'
+  );
+  t.notOk(
+    JSON.stringify(out.runs).includes('Sample Person'),
+    'no name in what is sent'
+  );
+  const csv = p.parseRuns(p.runsTemplate('2026-Q3'), '2026-Q3', 'II');
+  t.deepEqual(
+    [csv.problems, csv.runs.map((r) => r.period)],
+    [[], ['2026-07', '2026-08', '2026-09']],
+    'the template reads back: a CSV with commas'
+  );
+  const bad = p.parseRuns(
+    [
+      'month,code,grossPay,dependants',
+      '2026-10,NV001,1000,0',
+      '2026-07,079123456789,1000,0',
+      '2026-07,NV002,lots,0',
+      '2026-07,NV003,1000,0',
+      '2026-07,NV003,1000,0',
+    ].join('\n'),
+    '2026-Q3',
+    ''
+  );
+  t.deepEqual(
+    bad.problems.map((x) => [x.line, x.key]),
+    [
+      [0, 'pitReturn.problem.region'],
+      [2, 'pitReturn.problem.month'],
+      [3, 'pitReturn.problem.code'],
+      [4, 'pitReturn.problem.amount'],
+      [6, 'pitReturn.problem.twice'],
+    ],
+    'each problem at its line: the region, a month of another quarter, a personal ID, an amount, a code twice'
+  );
+  t.deepEqual(bad.runs, [], 'and nothing to send');
+  t.deepEqual(
+    p
+      .parseRuns('code,grossPay\nNV001,1', '2026-Q3', 'I')
+      .problems.map((x) => [x.key, x.params?.columns]),
+    [['pitReturn.problem.columns', 'month, dependants']],
+    'a header without the needed columns'
+  );
+  t.equal(
+    p.pitReturnRefusalKey({
+      details: { reason: 'PIT_RETURN_FORM_NOT_VERIFIED' },
+    }),
+    'pitReturn.refused.beforeForm'
+  );
+  t.equal(
+    p.pitReturnRefusalKey({
+      code: 'BUSINESS_RULE_VIOLATION',
+      details: { field: 'region' },
+    }),
+    'pitReturn.refused.notVietnam'
+  );
+  const sample = await import('../gallery/sample/pitReturn');
+  const text = p.pitReturnCsv(sample.PIT_RETURN_Q3);
+  t.ok(
+    text.startsWith('form,05/KK-TNCN\r\n'),
+    'the CSV: plain, the form first'
+  );
+  t.ok(
+    /\r\n\[35\],.*,9750000\.00,VNĐ,\r\n/.test(text),
+    'an indicator: number, label, value, unit'
+  );
+  t.ok(
+    /\r\nEXP-01,no,2026-08 2026-09,45000000\.00/.test(text),
+    'the people by code'
+  );
+  t.equal(p.pitReturnFileName(sample.PIT_RETURN_Q3), '05KKTNCN-2026-Q3.csv');
+  t.end();
+});
+
+test('ui r143 2b: the CIT quarters’ inputs: checked, and the view’s query', async (t) => {
+  const c = await import('../src/lib/citQuarters');
+  t.deepEqual(
+    c.citQuery({
+      year: '2026',
+      annualEstimate: '300,000,000',
+      annualFinalised: '',
+      priorYearInQ1: '',
+    }),
+    { query: { year: '2026', annualEstimate: '300000000' } },
+    'the year and the estimate, in whole đồng; nothing empty sent'
+  );
+  t.deepEqual(
+    c.citQuery({
+      year: '2025',
+      annualEstimate: '',
+      annualFinalised: 'x',
+      priorYearInQ1: '',
+    }),
+    {
+      problems: {
+        year: 'citQuarters.problem.year',
+        annualEstimate: 'citQuarters.problem.estimate',
+        annualFinalised: 'citQuarters.problem.amount',
+      },
+    },
+    'each problem at its field'
+  );
+  const sample = await import('../gallery/sample/pitReturn');
+  const text = c.citQuartersCsv(sample.CIT_2026_SHORT);
+  t.ok(text.startsWith('year,2026\r\n'), 'the CSV: plain');
+  t.ok(
+    text.includes('\r\ndeadline,unconfirmed\r\n'),
+    'the deadline unconfirmed, no date'
+  );
+  t.ok(
+    text.includes(
+      '\r\n2026-Q3,2026-07-01,2026-09-30,70000000.00,,50000000.00,0.00,20000000.00\r\n'
+    ),
+    'a quarter'
+  );
+  t.end();
+});
+
+function pitMocks(calls: Any[], answer: () => Promise<Any>) {
+  return apiMocks({
+    view: async (_tk: string, name: string, q: Any) => {
+      calls.push(['GET', name, q]);
+      return {};
+    },
+    viewPost: async (_tk: string, name: string, body: Any) => {
+      calls.push(['POST', name, body]);
+      return answer();
+    },
+  });
+}
+
+for (const lang of LANGS) {
+  test(`ui r143 2c: the PIT page in ${lang}: nothing read on open; the runs pasted, sent as a POST; the return shown`, async (t) => {
+    const m = words(lang);
+    asOwner(lang);
+    const calls: Any[] = [];
+    const sample = await import('../gallery/sample/pitReturn');
+    const page = await mountPage(path.join(pages, 'PitReturn.vue'), {
+      route: '/pit-return?period=2026-Q3',
+      mocks: pitMocks(calls, async () => ({ pitReturn: sample.PIT_RETURN_Q3 })),
+    });
+    try {
+      await settle(6);
+      t.deepEqual(calls, [], 'nothing read on open (it needs the runs)');
+      t.equal(
+        flat(page.one('pit-return-preview')),
+        m['vatReturn.preview'],
+        'the preview sentence on top'
+      );
+      t.equal(
+        flat(page.one('pit-return-runs-from')),
+        m['pitReturn.runsFrom'],
+        'where the runs come from, said plainly'
+      );
+      await page.click('pit-return-show');
+      t.deepEqual(calls, [], 'no region, no runs: nothing sent');
+      t.ok(
+        flat(page.one('pit-return-problems')).includes(
+          m['pitReturn.problem.region']
+        ),
+        'said: the region'
+      );
+      await choose(page.root, 'pit-return-region', 'I');
+      fill(page.one('pit-return-runs'), PASTED);
+      await page.click('pit-return-show');
+      await settle(6);
+      t.deepEqual(
+        calls.map((c) => [
+          c[0],
+          c[1],
+          c[2].period,
+          c[2].runs.length,
+          'pitAccount' in c[2],
+        ]),
+        [['POST', 'pit-return', '2026-Q3', 2, false]],
+        'one POST read: the quarter and its two months’ runs'
+      );
+      t.notOk(
+        JSON.stringify(calls).includes('Sample Person'),
+        'the pasted names never sent'
+      );
+      t.ok(page.one('pit-return-sheet'), 'the return shown');
+      t.ok(
+        page.one('pit-return-print') && page.one('csv'),
+        'Print and CSV, as the VAT return'
+      );
+      t.ok(
+        flat(page.one('pit-return-sheet')).includes(
+          lang === 'vi' ? '3 người' : lang === 'pl' ? '3 osoby' : '3 people'
+        ),
+        'people as a count'
+      );
+      t.notOk(/\{\w+\}/.test(flat(page.root)), 'every word filled');
+      await choose(page.root, 'pit-return-quarter', '2026-Q4');
+      await settle(4);
+      t.notOk(
+        page.one('pit-return-sheet'),
+        'another quarter: the last answer goes'
+      );
+      t.equal(calls.length, 1, 'and nothing read for it until asked');
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('ui r143 2d: the PIT page: the view’s refusal in words', async (t) => {
+  const m = words('en');
+  asOwner('en');
+  const page = await mountPage(path.join(pages, 'PitReturn.vue'), {
+    route: '/pit-return?period=2026-Q3&region=II',
+    mocks: pitMocks([], async () => {
+      throw new ApiError(
+        422,
+        'BUSINESS_RULE_VIOLATION',
+        '2026-Q2 is before 2026-Q3 …',
+        {
+          field: 'period',
+          reason: 'PIT_RETURN_FORM_NOT_VERIFIED',
+        }
+      );
+    }),
+  });
+  try {
+    await settle(6);
+    fill(page.one('pit-return-runs'), PASTED);
+    await page.click('pit-return-show');
+    await settle(6);
+    t.equal(
+      flat(page.one('pit-return-refused')),
+      m['pitReturn.refused.beforeForm'],
+      'in words, no code'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+for (const how of ['reload', 'sign-in'] as const) {
+  test(`ui r143 2e: the CIT page opened with its question (${how}): one read; the deadline unconfirmed, the caveat`, async (t) => {
+    const arrive = opening(how);
+    const calls: Any[] = [];
+    const sample = await import('../gallery/sample/pitReturn');
+    const page = await mountPage(path.join(pages, 'CitQuarters.vue'), {
+      route: '/cit-quarters?year=2026&annualEstimate=300000000',
+      mocks: apiMocks({
+        view: async (_tk: string, name: string, q: Any) => {
+          calls.push([name, q]);
+          return { citQuarters: sample.CIT_2026_SHORT };
+        },
+      }),
+    });
+    try {
+      await settle(6);
+      await arrive();
+      t.deepEqual(
+        calls,
+        [['cit-quarters', { year: '2026', annualEstimate: '300000000' }]],
+        'one read, of the question in the address'
+      );
+      const m = words('en');
+      t.equal(
+        flat(page.one('cit-quarters-preview')),
+        m['vatReturn.preview'],
+        'the preview on top'
+      );
+      t.equal(
+        flat(page.one('cit-quarters-deadline')),
+        m['citQuarters.deadline'],
+        'the deadline: unconfirmed, no date'
+      );
+      t.equal(
+        flat(page.one('cit-quarters-caveat')),
+        m['citQuarters.priorYearCaveat'],
+        'no earlier year stated: the caveat'
+      );
+      t.ok(page.one('cit-quarters-print'), 'Print');
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('ui r143 2f: the CIT page: nothing read without the estimate; Show sends the question to the address; the caveat goes once stated', async (t) => {
+  asOwner('en');
+  const calls: Any[] = [];
+  const sample = await import('../gallery/sample/pitReturn');
+  const page = await mountPage(path.join(pages, 'CitQuarters.vue'), {
+    route: '/cit-quarters',
+    mocks: apiMocks({
+      view: async (_tk: string, name: string, q: Any) => {
+        calls.push([name, q]);
+        return {
+          citQuarters: q.priorYearInQ1
+            ? sample.CIT_2026_STATED
+            : sample.CIT_2026_SHORT,
+        };
+      },
+    }),
+  });
+  try {
+    await settle(6);
+    t.deepEqual(calls, [], 'no estimate: nothing read');
+    await page.click('cit-quarters-show');
+    t.deepEqual(calls, [], 'still nothing');
+    t.equal(
+      page.one('cit-quarters-annualEstimate')?.props['aria-invalid'],
+      true,
+      'the estimate asked for at its field'
+    );
+    fill(page.one('cit-quarters-annualEstimate'), '300.000.000');
+    fill(page.one('cit-quarters-priorYearInQ1'), '10000000');
+    await page.click('cit-quarters-show');
+    await settle(8);
+    t.equal(calls.length, 1, 'one read');
+    t.equal(
+      calls[0][1].priorYearInQ1,
+      '10000000',
+      'with the earlier year’s tax'
+    );
+    t.equal(
+      page.router.currentRoute.value.query.annualEstimate,
+      '300000000',
+      'the question in the address'
+    );
+    t.notOk(page.one('cit-quarters-caveat'), 'stated: no caveat');
+    t.ok(
+      flat(page.one('cit-quarters-prior')).length > 0,
+      'the earlier year said'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r143 2g: Reports → Vietnam: both pages, for a Vietnamese company; titles, widths, a viewer’s, the read log', async (t) => {
+  const nav = fs.readFileSync(path.join(src, 'lib/nav.ts'), 'utf8');
+  for (const [to, key] of [
+    ['/pit-return', 'nav.pitReturn'],
+    ['/cit-quarters', 'nav.citQuarters'],
+  ])
+    t.ok(
+      new RegExp(`to: '${to}', key: '${key}', vietnam: true`).test(nav),
+      `${to}: a report link, Vietnam only`
+    );
+  const n = await import('../src/lib/nav');
+  t.deepEqual(
+    [
+      n.ROUTE_TITLES['pit-return'],
+      n.ROUTE_TITLES['cit-quarters'],
+      n.PAGE_WIDTHS['pit-return'],
+      n.PAGE_WIDTHS['cit-quarters'],
+    ],
+    ['pitReturn.title', 'citQuarters.title', 'full', 'full']
+  );
+  const c = await import('../src/lib/credentials');
+  t.ok(
+    c.VIEWER_PAGES.has('pit-return') && c.VIEWER_PAGES.has('cit-quarters'),
+    'a viewer opens both (VIEWER_VIEWS has them)'
+  );
+  const m = words('en');
+  const tr = (k: string, p: Record<string, string | number> = {}) =>
+    (m[k] ?? k).replace(/\{(\w+)\}/g, (x, k2: string) =>
+      k2 in p ? String(p[k2]) : x
+    );
+  t.equal(
+    c.readText(tr, {
+      route: 'pit-return',
+      path: '/api/view/pit-return',
+      query: {},
+    } as Any),
+    m['nav.pitReturn'],
+    'the PIT read: its kind (the runs are never logged)'
+  );
+  t.equal(
+    c.readText(tr, {
+      route: 'cit-quarters',
+      path: '/api/view/cit-quarters',
+      query: { year: '2026', annualEstimate: '1' },
+    } as Any),
+    `${m['nav.citQuarters']}, 2026`,
+    'the CIT read: by its year'
+  );
+  const router = fs.readFileSync(path.join(src, 'router.ts'), 'utf8');
+  t.ok(
+    /name: 'pit-return', component: PitReturn/.test(router) &&
+      /name: 'cit-quarters', component: CitQuarters/.test(router),
+    'routed'
+  );
+  for (const id of ['PitReturnSheet', 'CitQuartersSheet'])
+    t.ok(
+      fs.existsSync(path.resolve(src, `../gallery/entries/${id}.ts`)),
+      `a gallery entry: ${id}`
+    );
+  t.end();
+});
+
+test('ui r143 2h: api.viewPost: a POST with the JSON body, the token in its header', async (t) => {
+  const { createApi } = await import('../src/lib/api');
+  const seen: Any[] = [];
+  const api = createApi('/', (async (url: string, init: Any) => {
+    seen.push([
+      url,
+      init.method,
+      init.headers['content-type'],
+      JSON.parse(init.body),
+      init.headers.authorization,
+    ]);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, pitReturn: { form: '05/KK-TNCN' } }),
+    };
+  }) as Any);
+  const out = await api.viewPost<Any>('synthetic-key', 'pit-return', {
+    period: '2026-Q3',
+    runs: [],
+  });
+  t.deepEqual(seen, [
+    [
+      '/api/view/pit-return',
+      'POST',
+      'application/json',
+      { period: '2026-Q3', runs: [] },
+      'Bearer synthetic-key',
+    ],
+  ]);
+  t.deepEqual(
+    out,
+    { pitReturn: { form: '05/KK-TNCN' } },
+    'the answer unwrapped'
   );
   t.end();
 });
