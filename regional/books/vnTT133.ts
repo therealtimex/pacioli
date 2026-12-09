@@ -102,7 +102,7 @@ export const VN_S03B_DNN: AccountingBookDefinition = {
   basis: BASIS,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} One section per level-1 account (TK cấp 1) with an opening balance or a movement, its sub-accounts' rows in it. The opening and closing balances go in Nợ or Có by their side, as the method says. Column E (the journal's page) is blank, Pacioli has no pages; G is the row's line in S03a-DNN for the same period. A row that is its entry's only one on its side is split by contra account (H), each line with the contra row's amount; otherwise H lists the contra accounts. Months follow the form: each month's total, closing balance and the total from the start of the quarter (quarters from the fiscal year's start).`,
+  statusNote: `${SECONDARY} One section per level-1 account (TK cấp 1) with an opening balance or a movement, its sub-accounts' rows in it. The opening and closing balances go in Nợ or Có by their side, as the method says. Column E (the journal's page) is blank, Pacioli has no pages; G is the row's line in S03a-DNN for the same period. A row that is its entry's only one on its side is split by contra account (H), each line with the contra row's amount; otherwise H lists the contra accounts. Months follow the form: each month's total, closing balance and the total from the start of the quarter (quarters from the fiscal year's start). A year never closed through 911 keeps its income and expense balances, so the next year's "Số dư đầu năm" shows them as the ledger holds them; closing the year (911, then 4212) clears them.`,
   reads: { kind: 'accounts', accounts: [], sectionBy: 'level1' },
   columns: [
     postingDate,

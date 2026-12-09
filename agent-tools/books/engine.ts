@@ -21,6 +21,7 @@
  */
 import { Fyo } from 'fyo';
 import {
+  disposalRemark,
   fixedAssetRegister,
   fixedAssets,
   linesOf,
@@ -173,6 +174,19 @@ const byCode = (
   const kb = b.code ?? `~${b.name}`;
   return ka < kb ? -1 : ka > kb ? 1 : a.name.localeCompare(b.name);
 };
+
+/**
+ * An account in a heading: its code once, then its name. A chart's name
+ * often carries the code already ("131 - Phải thu của khách hàng"), so that
+ * prefix is not repeated (verifier-2 r122 S4 3).
+ */
+export function accountWords(code: string | null, name: string): string {
+  if (!code) return name;
+  const own = name.startsWith(`${code} `)
+    ? name.slice(code.length).replace(/^\s*[-–]\s*/, '')
+    : name;
+  return `${code} – ${own || name}`;
+}
 
 const DOCUMENT_WORDS: Record<string, string> = {
   SalesInvoice: 'Bán hàng',
@@ -580,9 +594,10 @@ async function ledgerBook(
     bookCredit = bookCredit.add(credit);
     const headingWords = [
       def.headings.account
-        ? `${def.headings.account.local}: ${[chart.code(account), account]
-            .filter(Boolean)
-            .join(' – ')}`
+        ? `${def.headings.account.local}: ${accountWords(
+            chart.code(account),
+            account
+          )}`
         : '',
       def.headings.party && reads.sectionBy === 'party'
         ? `${def.headings.party.local}: ${party || '(không có đối tượng)'}`
@@ -753,23 +768,7 @@ async function assetBook(
   const assets = (await fixedAssets(fyo)).sort((x, y) =>
     x.name.localeCompare(y.name)
   );
-  // The increase voucher when no line names the asset: a live ledger row
-  // debiting its account with exactly its cost, on or before it is put in
-  // use (the latest such), each row taken once.
-  const taken = new Set<number>();
-  const debitsOn = new Map<string, LedgerEntry[]>();
-  for (const account of new Set(assets.map((a) => a.assetAccount))) {
-    debitsOn.set(
-      account,
-      (await ledgerRows(fyo, { account }, undefined, args.toDate)).filter((e) =>
-        fyo
-          .pesa(0)
-          .add(e.debit ?? 0)
-          .sub(e.credit ?? 0)
-          .isPositive()
-      )
-    );
-  }
+  const vouchers = await increaseVouchers(fyo, assets);
   for (const a of assets) {
     const start = a.openingDate ?? a.inServiceDate;
     const d = disposals.get(a.name);
@@ -779,36 +778,7 @@ async function assetBook(
       !(chart.lineages.get(a.assetAccount) ?? []).includes(filterAccount)
     )
       continue;
-    const lines = await linesOf(fyo, a.name);
-    const increase = lines
-      .filter(
-        (l) =>
-          l.submitted &&
-          l.account === a.assetAccount &&
-          l.debit.sub(l.credit).isPositive()
-      )
-      .sort(
-        (x, y) => x.date.localeCompare(y.date) || x.entry.localeCompare(y.entry)
-      )[0];
-    let voucher = increase ? { no: increase.entry, date: increase.date } : null;
-    if (!voucher && !a.openingDate) {
-      const match = (debitsOn.get(a.assetAccount) ?? [])
-        .filter(
-          (e) =>
-            !taken.has(e.name) &&
-            day(e) <= a.inServiceDate &&
-            fyo
-              .pesa(0)
-              .add(e.debit ?? 0)
-              .sub(e.credit ?? 0)
-              .eq(a.cost)
-        )
-        .pop();
-      if (match) {
-        taken.add(match.name);
-        voucher = { no: match.referenceName, date: day(match) };
-      }
-    }
+    const voucher = vouchers.get(a.name) ?? null;
     const months = a.usefulLifeMonths;
     const annual =
       months > 0
@@ -818,6 +788,9 @@ async function assetBook(
       seq: '',
       voucherNo: voucher?.no ?? '',
       voucherDate: voucher?.date ?? '',
+      // The increase voucher's date, else the month in use (an asset with
+      // no voucher does not sort first: verifier-2 r122 S4 2).
+      sortDate: voucher?.date ?? a.openingDate ?? a.inServiceDate,
       assetName: a.assetName,
       madeIn: '',
       inServiceMonth: `${a.inServiceDate.slice(5, 7)}/${a.inServiceDate.slice(
@@ -832,7 +805,9 @@ async function assetBook(
       depreciationToDecrease: d ? money(d.accumulatedRemoved) : '',
       decreaseVoucherNo: d?.entry ?? '',
       decreaseVoucherDate: d?.date ?? '',
-      decreaseReason: d ? remarks.get(d.entry) ?? '' : '',
+      // L: the company's own words only; Pacioli's disposal remark is not
+      // a reason (verifier-2 r122 S4 4).
+      decreaseReason: d ? ownRemark(remarks.get(d.entry), a) : '',
     };
     byAccount.set(a.assetAccount, [
       ...(byAccount.get(a.assetAccount) ?? []),
@@ -857,7 +832,7 @@ async function assetBook(
         .get(name)!
         .sort(
           (x, y) =>
-            x.voucherDate.localeCompare(y.voucherDate) ||
+            x.sortDate.localeCompare(y.sortDate) ||
             x.assetCode.localeCompare(y.assetCode)
         )
         .map((c, i) => ({ ...c, seq: String(i + 1) }));
@@ -879,9 +854,10 @@ async function assetBook(
         key: name,
         account: { name, code },
         party: null,
-        heading: `${def.headings.account?.local ?? ''}: ${[code, name]
-          .filter(Boolean)
-          .join(' – ')}`,
+        heading: `${def.headings.account?.local ?? ''}: ${accountWords(
+          code,
+          name
+        )}`,
         rows: [
           ...assets.map((c) => ({
             kind: 'entry' as const,
@@ -923,6 +899,97 @@ async function assetBook(
       },
     ],
   };
+}
+
+/** The disposal entry's remark when the company wrote it, else blank. */
+function ownRemark(
+  remark: string | undefined,
+  asset: { name: string; assetName: string }
+): string {
+  const words = (remark ?? '').trim();
+  return words && words !== disposalRemark(asset) ? words : '';
+}
+
+/**
+ * Each asset's increase voucher (S09-DNN B, C): the first live entry line
+ * that names the asset on its asset account; else, for an asset not
+ * brought in with an opening balance, a live ledger row debiting its
+ * account with exactly its cost on or before it was put in use.
+ *
+ * Every asset is matched once, whatever the period or account a book is
+ * read for, so a book's rows never depend on what it shows. Assets are
+ * taken from the last put in use back (then by name, backwards), each
+ * taking the latest row not yet taken: two assets of the same cost take
+ * the entries in their own order, never crossed, and no row twice
+ * (verifier-2 r122 S3 1: K4, K5, K18).
+ */
+async function increaseVouchers(
+  fyo: Fyo,
+  assets: Awaited<ReturnType<typeof fixedAssets>>
+): Promise<Map<string, { no: string; date: string }>> {
+  const out = new Map<string, { no: string; date: string }>();
+  // A match is on or before the asset's day in use: the last such day
+  // bounds every row read.
+  const last = assets.reduce(
+    (x, a) => (a.inServiceDate > x ? a.inServiceDate : x),
+    ''
+  );
+  const debitsOn = new Map<string, LedgerEntry[]>();
+  for (const account of new Set(assets.map((a) => a.assetAccount))) {
+    debitsOn.set(
+      account,
+      (await ledgerRows(fyo, { account }, undefined, last)).filter((e) =>
+        fyo
+          .pesa(0)
+          .add(e.debit ?? 0)
+          .sub(e.credit ?? 0)
+          .isPositive()
+      )
+    );
+  }
+  const taken = new Set<number>();
+  const order = [...assets].sort(
+    (x, y) =>
+      y.inServiceDate.localeCompare(x.inServiceDate) ||
+      y.name.localeCompare(x.name)
+  );
+  const unnamed: typeof assets = [];
+  for (const a of order) {
+    const increase = (await linesOf(fyo, a.name))
+      .filter(
+        (l) =>
+          l.submitted &&
+          l.account === a.assetAccount &&
+          l.debit.sub(l.credit).isPositive()
+      )
+      .sort(
+        (x, y) => x.date.localeCompare(y.date) || x.entry.localeCompare(y.entry)
+      )[0];
+    if (increase) out.set(a.name, { no: increase.entry, date: increase.date });
+    else if (!a.openingDate) unnamed.push(a);
+  }
+  // A row an asset names is its own: never another's by amount.
+  const named = new Set([...out.values()].map((v) => v.no));
+  for (const a of unnamed) {
+    const match = (debitsOn.get(a.assetAccount) ?? [])
+      .filter(
+        (e) =>
+          !taken.has(e.name) &&
+          !named.has(e.referenceName) &&
+          day(e) <= a.inServiceDate &&
+          fyo
+            .pesa(0)
+            .add(e.debit ?? 0)
+            .sub(e.credit ?? 0)
+            .eq(a.cost)
+      )
+      .pop();
+    if (match) {
+      taken.add(match.name);
+      out.set(a.name, { no: match.referenceName, date: day(match) });
+    }
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
