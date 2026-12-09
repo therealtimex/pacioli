@@ -27,7 +27,7 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { createHash } from 'crypto';
-import { einvoiceSettings, originalRequest } from './request';
+import { einvoiceSettings, EInvoiceSettings, originalRequest } from './request';
 import type {
   EInvoiceProvider,
   IssueOutcome,
@@ -175,6 +175,51 @@ async function update(
   return { ...rec, ...values, events } as IssueRecord;
 }
 
+/** Why a sales invoice is not one to issue (round 3: the status tool too). */
+export type NotIssuedReason =
+  | 'einvoicing-off'
+  | 'draft'
+  | 'cancelled'
+  | 'no-date'
+  | 'before-einvoice-from'
+  | 'credit-note'
+  | 'till-sale'
+  | 'has-series';
+
+/** The SalesInvoice fields whyNotIssued reads. */
+export const SWEEP_FIELDS = [
+  'name',
+  'date',
+  'submitted',
+  'cancelled',
+  'returnAgainst',
+  'invoiceSeries',
+  'invoiceNumber',
+  'tillSession',
+];
+
+/**
+ * Why this sales invoice is not one to issue, or null when it is: posted, not
+ * cancelled, dated from einvoiceFrom, an original (not a credit note), not a
+ * till sale (plan §0 c), and with no series or number already (issued
+ * elsewhere: imported from XML).
+ */
+export function whyNotIssued(
+  r: Record<string, unknown>,
+  settings: EInvoiceSettings | null
+): NotIssuedReason | null {
+  if (!settings) return 'einvoicing-off';
+  if (!r.submitted) return 'draft';
+  if (r.cancelled) return 'cancelled';
+  const date = storedCalendarDate(r.date as string);
+  if (!date) return 'no-date';
+  if (date < settings.from) return 'before-einvoice-from';
+  if (r.returnAgainst) return 'credit-note';
+  if (r.tillSession) return 'till-sale';
+  if (r.invoiceSeries || r.invoiceNumber) return 'has-series';
+  return null;
+}
+
 /**
  * The posted sales invoices to issue that have no record yet: queued, each
  * with its request stored (and its SHA-256), in date then name order.
@@ -183,14 +228,7 @@ export async function sweep(fyo: Fyo): Promise<string[]> {
   const settings = await einvoiceSettings(fyo);
   if (!settings) return [];
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-    fields: [
-      'name',
-      'date',
-      'returnAgainst',
-      'invoiceSeries',
-      'invoiceNumber',
-      'tillSession',
-    ],
+    fields: SWEEP_FIELDS,
     filters: { submitted: true, cancelled: false },
     orderBy: 'date',
     order: 'asc',
@@ -205,17 +243,7 @@ export async function sweep(fyo: Fyo): Promise<string[]> {
   const queued: string[] = [];
   for (const r of rows) {
     const name = String(r.name);
-    const date = storedCalendarDate(r.date as string);
-    if (
-      have.has(name) ||
-      !date ||
-      date < settings.from ||
-      r.returnAgainst ||
-      r.tillSession ||
-      r.invoiceSeries ||
-      r.invoiceNumber
-    )
-      continue;
+    if (have.has(name) || whyNotIssued(r, settings)) continue;
     const req = await originalRequest(fyo, name, settings);
     const request = JSON.stringify(req);
     await fyo.doc
