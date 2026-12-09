@@ -20,8 +20,10 @@ import {
   RESTRICTION_STATUSES,
   keepsRestrictions,
   readRestrictions,
+  releaseId,
   restrictionStatus,
 } from '../lib/restrictions';
+import { focusAfter } from '../lib/focusHeading';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -90,6 +92,14 @@ function onSaved(out: NonNullable<typeof saved.value>) {
   saved.value = out;
   releasing.value = '';
   void data.load({ keep: true });
+  // ui r140 (Product/UX S3, #90 at 390): a release saved from a lower card
+  // leaves the notice and "Approve and post" far above: focus goes there.
+  void focusAfter('[data-test="release-saved"]');
+}
+/** ui r140: Cancel closes the form and returns to the card's Release. */
+function onCancel(name: string) {
+  releasing.value = '';
+  void focusAfter(`#${releaseId(name, 'open')}`);
 }
 
 onMounted(() => {
@@ -213,7 +223,7 @@ watch([asOf, status, pack], () => {
             :send="sendRelease"
             :describe="handleError"
             @saved="onSaved"
-            @cancel="releasing = ''"
+            @cancel="onCancel(r.name)"
           />
         </RestrictionCard>
 

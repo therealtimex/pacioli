@@ -2,7 +2,7 @@ import { h } from 'vue';
 import TillReceipt from '../../../src/components/till/TillReceipt.vue';
 import { RECEIPT } from '../../sample/till';
 import { defineEntry } from '../../types';
-import { LONG_SENTENCE } from '../../demo';
+import { LONG, LONG_WORD } from '../../demo';
 
 export default defineEntry({
   id: 'till-receipt',
@@ -65,12 +65,15 @@ export default defineEntry({
     {
       id: 'long',
       kind: 'long',
-      label: 'A long item name (it wraps)',
+      // ui r140: an unbroken name too (task 77 S3: it pushed 390 and 560).
+      label: 'A long item, company and customer name, one unbroken (it wraps)',
       render: () =>
         h(TillReceipt, {
           receipt: {
             ...RECEIPT,
-            lines: [{ ...RECEIPT.lines[0], itemName: LONG_SENTENCE }],
+            company: { ...RECEIPT.company, name: LONG_WORD },
+            customer: LONG_WORD,
+            lines: [{ ...RECEIPT.lines[0], itemName: LONG }],
           },
         }),
     },

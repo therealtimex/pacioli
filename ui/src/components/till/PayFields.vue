@@ -14,7 +14,8 @@ import Button from '../ui/Button.vue';
 import Input from '../ui/Input.vue';
 import Label from '../ui/Label.vue';
 
-defineProps<{
+withDefaults(
+  defineProps<{
   /** The amount fields shown: cash, and the methods opened or typed in. */
   methods: TillMethod[];
   /** What is typed for each method, by its name. */
@@ -36,7 +37,15 @@ defineProps<{
   canSell: boolean;
   /** A sale is being sent. */
   sending: boolean;
-}>();
+  /**
+   * ui r140 (task 77 S4): the fields' ids are <idPrefix>-<i>; the till
+   * focuses till-pay-<i> (the default). The gallery shows several at once,
+   * each with its own prefix, so no two fields share an id.
+   */
+  idPrefix?: string;
+}>(),
+  { idPrefix: 'till-pay' }
+);
 const emit = defineEmits<{
   /** An amount typed into a method's field. */
   (e: 'type', method: string, value: string): void;
@@ -59,7 +68,7 @@ const emit = defineEmits<{
     <div v-for="(m, i) in methods" :key="m.name" class="space-y-2">
       <div class="flex flex-wrap items-end gap-2">
         <div class="space-y-1 grow">
-          <Label :for="`till-pay-${i}`">{{
+          <Label :for="`${idPrefix}-${i}`">{{
             m.type === 'Cash'
               ? t('till.pay.cashReceived', {
                   method: methodLabel(m.name),
@@ -67,7 +76,7 @@ const emit = defineEmits<{
               : methodLabel(m.name)
           }}</Label>
           <Input
-            :id="`till-pay-${i}`"
+            :id="`${idPrefix}-${i}`"
             :model-value="paid[m.name] ?? ''"
             size="sm"
             class="tnum text-right"

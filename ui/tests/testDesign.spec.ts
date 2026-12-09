@@ -625,11 +625,6 @@ const PENDING: Record<string, string> = {
   // CsvButton's do.
   'till/ReceiptPrint.vue': 'T1 (#73 till; errors through useApi)',
   'till/ReturnForm.vue': 'T1 (#73 till; errors through useApi)',
-  // #77 v2, at the rebase: #97 has the card read the tills view through
-  // lib/useApi when it isn't given the notes; due once its callers pass
-  // them and the read goes.
-  'till/TillSectionCard.vue':
-    'T1 (#97 till; reads the tills view through useApi)',
 };
 
 /**

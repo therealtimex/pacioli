@@ -14,18 +14,20 @@
  * other failure (`describe`): the component itself calls no API, so the
  * gallery shows it without a server.
  */
-import { nextTick, ref } from 'vue';
+import { nextTick, onMounted, ref } from 'vue';
 import { saveKey } from '../lib/draftForm';
 import { amt, today } from '../lib/format';
 import {
   releaseBody,
   releaseField,
+  releaseId,
   releaseIssues,
   restrictionRefusal,
   type DonorRestriction,
   type ReleaseForm,
   type ReleaseIssue,
 } from '../lib/restrictions';
+import { focusAfter } from '../lib/focusHeading';
 import { session, t } from '../lib/session';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
@@ -79,8 +81,9 @@ const issueAt = (field: ReleaseIssue['field']) =>
   issues.value.find((i) => i.field === field);
 const issueText = (i: ReleaseIssue | undefined) =>
   i ? (i.key ? t(i.key, i.params ?? {}) : i.message ?? '') : '';
-const id = (f: string) =>
-  `rr-${f}-${props.restriction.name.replace(/[^\w-]+/g, '-')}`;
+const id = (f: string) => releaseId(props.restriction.name, f);
+/** ui r140 (Product/UX, #90 at 390): opened, the form starts at Amount. */
+onMounted(() => void focusAfter(`#${id('amount')}`));
 
 async function focusFirst() {
   await nextTick();

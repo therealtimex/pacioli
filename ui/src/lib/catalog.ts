@@ -164,7 +164,7 @@ export interface EnteredUnit extends InUnit {
 function plainDecimal(v: unknown): string | null {
   const text = typeof v === 'number' ? String(v) : v;
   if (typeof text !== 'string') return null;
-  const m = /^\s*(-?)(\d+)(?:\.(\d*))?\s*$/.exec(text);
+  const m = /^\s*([-\u2212]?)(\d+)(?:\.(\d*))?\s*$/.exec(text);
   if (!m) return null;
   const int = m[2].replace(/^0+(?=\d)/, '');
   const frac = (m[3] ?? '').replace(/0+$/, '');

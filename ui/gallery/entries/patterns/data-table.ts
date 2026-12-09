@@ -140,7 +140,7 @@ export default defineEntry({
     {
       id: 'group-total',
       kind: 'other',
-      label: 'A statement: group rows and the total, a negative total',
+      label: 'A statement: group rows and the total, the true minus in it',
       render: () => statement(1),
     },
     {

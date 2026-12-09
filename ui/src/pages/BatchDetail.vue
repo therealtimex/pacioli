@@ -58,6 +58,7 @@ import LapsedNote from '../components/LapsedNote.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
 import { tillSectionOf } from '../lib/till';
+import { useTillNotes } from '../lib/useTillNotes';
 import ReviewLayout from '../components/ReviewLayout.vue';
 import VerificationDetails from '../components/VerificationDetails.vue';
 import AfterDecision from '../components/AfterDecision.vue';
@@ -68,6 +69,10 @@ import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 const props = defineProps<{ id: string }>();
 
 const batch = ref<Batch | null>(null);
+/** ui r140: the till's notes for its section (the card reads nothing). */
+const tillNotes = useTillNotes(() =>
+  batch.value ? tillSectionOf(batch.value.summary)?.till : null
+);
 /** #95 P2: an agent's request, whom it was drafted for (as the owner said). */
 const draftedFor = useDraftedFor(
   () => batch.value,
@@ -616,6 +621,7 @@ const typeName = (
           :section="tillSectionOf(batch.summary)!"
           source="stored"
           opening
+          :denominations="tillNotes"
         />
 
         <Card class="p-4 sm:p-6 space-y-2" data-test="review-documents">

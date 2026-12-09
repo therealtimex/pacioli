@@ -8,7 +8,7 @@
  * page (lib/till.ts sectionProblems): a section that doesn't add up is
  * shown with a warning, never corrected.
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed } from 'vue';
 import {
   countLines,
   countTotal,
@@ -18,10 +18,8 @@ import {
   sectionProblems,
   sign,
   tillLabel,
-  type Till,
   type TillSection,
 } from '../../lib/till';
-import { api, token } from '../../lib/useApi';
 import { t, tn } from '../../lib/session';
 import { amt, when } from '../../lib/format';
 import Alert from '../ui/Alert.vue';
@@ -38,25 +36,15 @@ const props = defineProps<{
   opening?: boolean;
   /**
    * #97 (lead): the till's notes, to tell a count by total from a count by
-   * note. Not given: read from the tills view; unreadable: a count of one
-   * row counted once reads as a total (lib/till.ts countLines).
+   * note. The page reads them (lib/useTillNotes; ui r140: the card reads
+   * nothing, so the gallery draws it). Not given or unreadable: a count of
+   * one row counted once reads as a total (lib/till.ts countLines).
    */
   denominations?: string[] | null;
 }>();
 
 const s = computed(() => props.section);
-const loadedNotes = ref<string[] | null>(null);
-onMounted(async () => {
-  if (props.denominations) return;
-  try {
-    const tills = (await api.view<{ tills: Till[] }>(token(), 'tills')).tills;
-    loadedNotes.value =
-      tills.find((x) => x.name === s.value.till)?.denominations ?? null;
-  } catch {
-    // Not readable here: countLines' rule without the notes.
-  }
-});
-const notes = computed(() => props.denominations ?? loadedNotes.value);
+const notes = computed(() => props.denominations ?? null);
 /**
  * #97 v2 (Product/UX S4 3): the counts' disclosure says what it holds: "The
  * count" when both were counted as a total, and a total's amount isn't

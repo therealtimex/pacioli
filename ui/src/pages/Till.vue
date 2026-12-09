@@ -1677,9 +1677,7 @@ const payWords = computed(() => {
 .till-qty {
   width: 6rem;
 }
-/* #97 item 2: the phone's pay bar, at the bottom of the screen while the
-   cart scrolls; from 48 rem the pay box beside or under the cart is in
-   view and the bar is hidden. */
+/* A line discount's percent field. */
 .till-pct {
   width: 4.5rem;
 }

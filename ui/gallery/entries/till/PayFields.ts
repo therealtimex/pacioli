@@ -37,6 +37,8 @@ function payWords(
  * page keeps them (type, a quick amount, "the rest", another method),
  * against the server's total.
  */
+/** ui r140: each drawing's fields have ids of their own (idPrefix). */
+let drawn = 0;
 const fields = (
   start: Record<string, string>,
   o: {
@@ -47,11 +49,14 @@ const fields = (
     sending?: boolean;
     /** The total is stale or being priced: no quick amounts to press. */
     stale?: boolean;
+    /** The fields' id prefix (default: one of this drawing's own). */
+    idPrefix?: string;
   } = {}
 ) =>
   h(
     defineComponent({
       setup() {
+        const idPrefix = o.idPrefix ?? `gallery-pay-${++drawn}`;
         const total = o.total ?? GRAND_TOTAL;
         const currency = o.currency ?? 'USD';
         const methods = o.methods ?? METHODS;
@@ -84,6 +89,7 @@ const fields = (
         return () =>
           h('div', { class: 'space-y-2', style: 'max-width: 28rem' }, [
             h(PayFields, {
+              idPrefix,
               methods: shown.value,
               paid: paid.value,
               priced: true,
@@ -128,8 +134,8 @@ export default defineEntry({
       id: 'focus',
       kind: 'focus',
       label: 'Focus on the cash received (F4 at the till)',
-      focus: '#till-pay-0',
-      render: () => fields({}),
+      focus: '#gallery-pay-focus-0',
+      render: () => fields({}, { idPrefix: 'gallery-pay-focus' }),
     },
     {
       id: 'change',

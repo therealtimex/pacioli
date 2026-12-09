@@ -26,7 +26,8 @@ export function toUnits(value: unknown): bigint | null {
     return null;
   }
 
-  const m = /^\s*(-?)(\d*)(?:\.(\d*))?\s*$/.exec(text);
+  // A typed or pasted true minus (U+2212) reads as "-" (ui r140).
+  const m = /^\s*([-\u2212]?)(\d*)(?:\.(\d*))?\s*$/.exec(text);
   if (!m || (m[2] === '' && (m[3] ?? '') === '')) {
     return null;
   }
@@ -37,7 +38,7 @@ export function toUnits(value: unknown): bigint | null {
   }
 
   const units = BigInt(m[2] || '0') * TEN_SCALE + BigInt(frac.slice(0, SCALE));
-  return m[1] === '-' ? -units : units;
+  return m[1] ? -units : units;
 }
 
 /** Units back to a plain decimal string with at least `minDecimals` places. */
@@ -121,7 +122,12 @@ export function formatAmount(
     int.length < 3 + minimumGroupingDigits
       ? int
       : int.replace(/\B(?=(\d{3})+(?!\d))/g, group);
-  return `${negative ? '-' : ''}${grouped}${frac ? `${decimal}${frac}` : ''}`;
+  // ui r140 (lead, Product/UX): on screen a negative has the true minus
+  // (U+2212), as #93 did for Projects compared; the value sent or put in a
+  // CSV stays plain (unitsToString, the view's own strings).
+  return `${negative ? '\u2212' : ''}${grouped}${
+    frac ? `${decimal}${frac}` : ''
+  }`;
 }
 
 /** A rate or quantity: exact, grouped, no forced decimals. */
