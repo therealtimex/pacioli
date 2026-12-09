@@ -3,7 +3,7 @@
  * #95 (lead ui r138, core-dev's contract at issue/95-viewers a1f0112d):
  * Settings → Sign-ins, the owner's only (the company's approver key).
  * - The owner's name: what the owner key decides under as a Human
- *   (`ownerApproverName`; core-dev wires it into the settings in P1).
+ *   (`ownerApproverName`, a setting).
  * - The list (GET /api/approvals/credentials), oldest first: name, kind,
  *   when made and by whom, and a revoked one's when, by whom and why.
  *   Never a token.
@@ -13,9 +13,14 @@
  * - Revoke (POST …/revoke) with a reason; a named approver's approved,
  *   unposted requests lapse, and the page lists them, each linked.
  * - Reads (GET …/reads): what a sign-in read, newest first, 100 a page.
+ * - Whom the agent drafts for (`agentDraftsFor`, P2; core-dev 0cd70773):
+ *   the owner or a live named approver, or not said; warned when a second
+ *   approver is required and it isn't said.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
+  draftsForChoices,
+  draftsForUnsaid,
   lapsedLink,
   nameIssue,
   NAME_MAX,
@@ -110,6 +115,81 @@ async function saveName() {
     nameError.value = handleError(err);
   } finally {
     nameSending.value = false;
+  }
+}
+
+// ------------------------------------------------- whom the agent drafts for
+/** Undefined: an older server that doesn't have the setting (not shown). */
+const draftsFor = computed(() => settings.data.value?.agentDraftsFor);
+const draftsForWarn = computed(
+  () => !!settings.data.value && draftsForUnsaid(settings.data.value)
+);
+const choices = computed(() => {
+  const out = draftsForChoices(credentials.value);
+  // The one said, though revoked since: kept, so the form shows it.
+  if (draftsFor.value && !out.includes(draftsFor.value))
+    out.push(draftsFor.value);
+  return out;
+});
+const credentialById = (id: string) =>
+  credentials.value.find((c) => c.id === id) ?? null;
+/** "You (the owner)", or a named approver's name and id. */
+function choiceText(id: string): string {
+  if (id === 'owner') return t('credentials.draftsFor.owner');
+  const c = credentialById(id);
+  return c ? `${c.fullName} (${id})` : id;
+}
+/** The same inside a sentence ("for you, the owner"). */
+const choiceInline = (id: string) =>
+  id === 'owner' ? t('credentials.draftsFor.ownerInline') : choiceText(id);
+const draftsForText = computed(() => {
+  const v = draftsFor.value;
+  if (!v) return t('credentials.draftsFor.unset');
+  const c = v === 'owner' ? null : credentialById(v);
+  const said = t('credentials.draftsFor.is', { who: choiceInline(v) });
+  return c?.revokedAt
+    ? `${said} ${t('credentials.draftsFor.revoked', { at: when(c.revokedAt) })}`
+    : said;
+});
+const draftsEditing = ref(false);
+/** '' is "not said" (null to the server). */
+const draftsDraft = ref('');
+const draftsReason = ref('');
+const draftsTried = ref(false);
+const draftsSending = ref(false);
+const draftsError = ref('');
+function editDraftsFor() {
+  draftsDraft.value = draftsFor.value ?? '';
+  draftsReason.value = '';
+  draftsTried.value = false;
+  draftsError.value = '';
+  draftsEditing.value = true;
+  void focusAfter('[data-test="credentials-drafts-for-form"] input');
+}
+async function saveDraftsFor() {
+  draftsTried.value = true;
+  draftsError.value = '';
+  if (!draftsReason.value.trim()) {
+    void focusAfter('#credentials-drafts-for-reason');
+    return;
+  }
+  draftsSending.value = true;
+  try {
+    const value = draftsDraft.value || null;
+    await api.setApprovalSettings(token(), {
+      agentDraftsFor: value,
+      ...ownerAct(session.name, draftsReason.value),
+    });
+    draftsEditing.value = false;
+    notice.value = value
+      ? t('credentials.draftsFor.saved', { who: choiceInline(value) })
+      : t('credentials.draftsFor.cleared');
+    await settings.load();
+    void focusAfter('[data-test="credentials-notice"]');
+  } catch (err) {
+    draftsError.value = handleError(err);
+  } finally {
+    draftsSending.value = false;
   }
 }
 
@@ -533,6 +613,113 @@ const queryText = (q: Record<string, unknown> | null) =>
           </tr>
         </tbody>
       </table>
+    </Card>
+
+    <!-- #95 P2: whom the agent drafts for (the owner's statement). -->
+    <Card
+      v-if="draftsFor !== undefined"
+      class="p-4 sm:p-6 space-y-3"
+      data-test="credentials-drafts-for"
+    >
+      <h2 class="font-semibold text-lg">
+        {{ t('credentials.draftsFor.title') }}
+      </h2>
+      <p class="text-sm text-text-muted">
+        {{ t('credentials.draftsFor.intro') }}
+      </p>
+      <Alert
+        v-if="draftsForWarn"
+        tone="warn"
+        data-test="credentials-drafts-for-warn"
+        >{{ t('credentials.draftsFor.warn') }}</Alert
+      >
+      <template v-if="!draftsEditing">
+        <p
+          class="break-words"
+          :data-value="draftsFor ?? ''"
+          data-test="credentials-drafts-for-is"
+        >
+          {{ draftsForText }}
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="credentials-drafts-for-edit"
+          @click="editDraftsFor"
+          >{{ t('credentials.draftsFor.change') }}</Button
+        >
+      </template>
+      <form
+        v-else
+        class="space-y-3"
+        novalidate
+        data-test="credentials-drafts-for-form"
+        @submit.prevent="saveDraftsFor"
+      >
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium mb-1">
+            {{ t('credentials.draftsFor.title') }}
+          </legend>
+          <label v-for="id in choices" :key="id" class="radio break-words">
+            <input
+              v-model="draftsDraft"
+              type="radio"
+              :value="id"
+              autocomplete="off"
+              data-test="credentials-drafts-for-choice"
+            />
+            {{ choiceText(id) }}
+          </label>
+          <label class="radio">
+            <input
+              v-model="draftsDraft"
+              type="radio"
+              value=""
+              autocomplete="off"
+              data-test="credentials-drafts-for-choice"
+            />
+            {{ t('credentials.draftsFor.none') }}
+          </label>
+        </fieldset>
+        <div class="space-y-1">
+          <Label for="credentials-drafts-for-reason">{{
+            t('companies.act.reason')
+          }}</Label>
+          <Textarea
+            id="credentials-drafts-for-reason"
+            v-model="draftsReason"
+            rows="2"
+            :aria-invalid="draftsTried && !draftsReason.trim()"
+            data-test="credentials-drafts-for-reason"
+          />
+          <FieldError
+            v-if="draftsTried && !draftsReason.trim()"
+            field="draftsForReason"
+            >{{ t('credentials.reasonRequired') }}</FieldError
+          >
+        </div>
+        <Alert
+          v-if="draftsError"
+          tone="error"
+          data-test="credentials-drafts-for-error"
+          >{{ draftsError }}</Alert
+        >
+        <div class="flex flex-wrap gap-2">
+          <Button
+            type="submit"
+            :loading="draftsSending"
+            data-test="credentials-drafts-for-save"
+            >{{ t('credentials.draftsFor.save') }}</Button
+          >
+          <Button
+            variant="outline"
+            :disabled="draftsSending"
+            data-test="credentials-drafts-for-cancel"
+            @click="draftsEditing = false"
+            >{{ t('decide.cancel') }}</Button
+          >
+        </div>
+      </form>
     </Card>
 
     <Card

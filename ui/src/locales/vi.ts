@@ -1218,6 +1218,31 @@ export default language({
     'credentials.reads.older': 'Cũ hơn',
     'credentials.reads.page': 'Trang {page}/{pages}',
     'credentials.reads.close': 'Đóng',
+    // #95 P2 (core-dev 0cd70773): whom the agent drafts for.
+    'approval.draftedFor.owner':
+      'Agent soạn cho chủ sở hữu (theo cài đặt của chủ sở hữu).',
+    'approval.draftedFor.person':
+      'Agent soạn cho {id} (theo cài đặt của chủ sở hữu).',
+    'approval.draftedFor.unknown':
+      'Agent soạn; Pacioli không biết soạn cho ai.',
+    'credentials.draftsFor.title': 'Agent của bạn soạn cho ai',
+    'credentials.draftsFor.intro':
+      'Mã của agent là của công ty, không phải của một người. Hãy cho biết agent soạn việc cho ai: khi người đó duyệt một yêu cầu của agent là họ tự duyệt việc của mình, điều này bị từ chối khi bắt buộc có người duyệt thứ hai. Đây là lời bạn khai; Pacioli không kiểm tra được.',
+    'credentials.draftsFor.warn':
+      'Công ty bắt buộc có người duyệt thứ hai, nhưng bạn chưa cho biết agent soạn cho ai. Cho đến khi bạn cho biết, một người có thể duyệt chính những gì họ đã nhờ agent soạn.',
+    'credentials.draftsFor.is': 'Agent của bạn soạn cho {who}.',
+    'credentials.draftsFor.unset':
+      'Chưa cho biết: Pacioli không biết agent của bạn soạn cho ai.',
+    'credentials.draftsFor.revoked':
+      'Đăng nhập đó đã bị thu hồi {at}: hãy chọn lại.',
+    'credentials.draftsFor.owner': 'Bạn (chủ sở hữu)',
+    'credentials.draftsFor.ownerInline': 'bạn, chủ sở hữu',
+    'credentials.draftsFor.none': 'Không cho biết',
+    'credentials.draftsFor.change': 'Đổi',
+    'credentials.draftsFor.save': 'Lưu',
+    'credentials.draftsFor.saved': 'Từ nay agent của bạn soạn cho {who}.',
+    'credentials.draftsFor.cleared':
+      'Đã bỏ: Pacioli không biết agent của bạn soạn cho ai.',
     'settings.title': 'Cài đặt',
     'settings.on': 'Bật',
     'settings.off': 'Tắt',

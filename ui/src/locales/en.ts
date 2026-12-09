@@ -1238,6 +1238,31 @@ export default language({
     'credentials.reads.older': 'Older',
     'credentials.reads.page': 'Page {page} of {pages}',
     'credentials.reads.close': 'Close',
+    // #95 P2 (core-dev 0cd70773): whom the agent drafts for.
+    'approval.draftedFor.owner':
+      'Drafted by the agent for the owner (as the owner set it).',
+    'approval.draftedFor.person':
+      'Drafted by the agent for {id} (as the owner set it).',
+    'approval.draftedFor.unknown':
+      'Drafted by the agent; Pacioli doesn’t know for whom.',
+    'credentials.draftsFor.title': 'Whom your agent drafts for',
+    'credentials.draftsFor.intro':
+      'Your agent’s key is the company’s, not a person’s. Say whose work it drafts: that person approving an agent’s request is then approving their own work, which is refused when a second approver is required. This is your statement; Pacioli can’t check it.',
+    'credentials.draftsFor.warn':
+      'A second approver is required, but you haven’t said whom your agent drafts for. Until you do, a person can approve what they had the agent draft.',
+    'credentials.draftsFor.is': 'Your agent drafts for {who}.',
+    'credentials.draftsFor.unset':
+      'Not said: Pacioli doesn’t know whom your agent drafts for.',
+    'credentials.draftsFor.revoked':
+      'That sign-in was revoked {at}: choose again.',
+    'credentials.draftsFor.owner': 'You (the owner)',
+    'credentials.draftsFor.ownerInline': 'you, the owner',
+    'credentials.draftsFor.none': 'Not said',
+    'credentials.draftsFor.change': 'Change',
+    'credentials.draftsFor.save': 'Save',
+    'credentials.draftsFor.saved': 'Your agent now drafts for {who}.',
+    'credentials.draftsFor.cleared':
+      'Not said any more: Pacioli doesn’t know whom your agent drafts for.',
     'settings.title': 'Settings',
     'settings.on': 'On',
     'settings.off': 'Off',

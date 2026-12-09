@@ -1013,7 +1013,8 @@ export const TILL_CUSTOMER_CODES: readonly string[] = [
  * server's CUSTOMER_REQUIRED say the same.
  */
 export function customerRequiredText(
-  role: 'approver' | 'cashier',
+  // #95: a viewer never opens the till (the router); said as a cashier.
+  role: 'approver' | 'cashier' | 'viewer',
   tillDefault?: string | null
 ): string {
   const name = tillDefault?.trim();
@@ -1034,7 +1035,7 @@ export function customerRequiredText(
  */
 export function customerRefusalText(
   err: unknown,
-  role: 'approver' | 'cashier',
+  role: 'approver' | 'cashier' | 'viewer',
   tillDefault?: string | null
 ): string | null {
   if (!(err instanceof ApiError) || !TILL_CUSTOMER_CODES.includes(err.code))

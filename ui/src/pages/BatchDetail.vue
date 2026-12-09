@@ -5,6 +5,7 @@
  * Loaded with ?snapshots=1: everything shown comes from what was hashed.
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { draftedForText } from '../lib/credentials';
 import {
   batchApproveBlockers,
   contentOf,
@@ -62,6 +63,10 @@ import { tillSectionOf } from '../lib/till';
 const props = defineProps<{ id: string }>();
 
 const batch = ref<Batch | null>(null);
+/** #95 P2: an agent's request, whom it was drafted for (as the owner said). */
+const draftedFor = computed(() =>
+  batch.value ? draftedForText(batch.value) : null
+);
 const error = ref('');
 const loading = ref(false);
 const notice = ref('');
@@ -381,6 +386,14 @@ const typeName = (
                 batch.requestedBy.startsWith('till:')
             )
           }}
+        </p>
+        <p
+          v-if="draftedFor"
+          class="text-text-muted"
+          :data-for="batch.draftedFor ?? ''"
+          data-test="drafted-for"
+        >
+          {{ t(draftedFor.key, draftedFor.params) }}
         </p>
         <p class="break-words">
           <span class="text-text-muted"

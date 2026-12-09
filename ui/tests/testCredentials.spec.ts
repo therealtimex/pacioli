@@ -1,13 +1,15 @@
 /**
  * #95 (lead ui r138): named approvers and viewers, the owner's pages,
  * rendered with the server mocked (core-dev's contract, issue/95-viewers
- * a1f0112d), on synthetic data only (shared rule 9: no real token; every
+ * a1f0112d and its changes at 0cd70773), on synthetic data only (shared rule 9: no real token; every
  * token here is made of zeros and a test's own letters).
  * - Settings → Sign-ins (Credentials.vue): the list oldest first; make an
  *   approver or a viewer, its token shown once with the words; revoke with
  *   a reason and the requests it lapsed, each linked; the reads, 100 a
- *   page; the owner's name.
- * - Sign-in by kind: a person's token asks whoami, never a name; a viewer
+ *   page; the owner's name; whom the agent drafts for (P2), warned when a
+ *   second approver is required and it isn't said.
+ * - An agent's request: whom it was drafted for (P2, `draftedFor`).
+ * - Sign-in by kind: the session's person says who; a person's token asks no name; a viewer
  *   lands on the approvals list, reads only (no decide, post, new, print),
  *   with the banner; a named approver decides as a Human under their own
  *   name (no Delegate), and doesn't open the owner's pages.
@@ -27,6 +29,9 @@ import {
   credentialOf,
   credentialRefusalKey,
   CREDENTIAL_REFUSALS,
+  draftedForText,
+  draftsForChoices,
+  draftsForUnsaid,
   isCredentialTokenInvalid,
   lapsedLink,
   nameIssue,
@@ -155,7 +160,14 @@ const read = (i: number): CredentialRead => ({
 
 type Call = { what: string; args: Any[] };
 const calls: Call[] = [];
-function credentialsApi(opts: { ownerName?: string | null } = {}) {
+function credentialsApi(
+  opts: {
+    ownerName?: string | null;
+    requireSecond?: boolean;
+    /** Absent: an older server, without the setting. Default null. */
+    draftsFor?: string | null | 'absent';
+  } = {}
+) {
   let list = [
     // Given newest first: the page lists oldest first.
     cred('CRED-0003', 'approver', 'Sample Approver', '2026-12-03T01:00:00Z'),
@@ -166,20 +178,26 @@ function credentialsApi(opts: { ownerName?: string | null } = {}) {
     }),
     cred('CRED-0002', 'viewer', 'Sample Auditor', '2026-12-02T01:00:00Z'),
   ];
-  let ownerName = opts.ownerName ?? null;
+  // core-dev 0cd70773: the settings say both #95 keys.
+  const settings: Record<string, unknown> = {
+    requireSecondApprover: opts.requireSecond ?? false,
+    ownerApproverName: opts.ownerName ?? null,
+    ...(opts.draftsFor === 'absent'
+      ? {}
+      : { agentDraftsFor: opts.draftsFor ?? null }),
+  };
   const note = (what: string, ...args: Any[]) => calls.push({ what, args });
   return {
     credentials: async (...a: Any[]) => {
       note('credentials', ...a);
       return { credentials: list };
     },
-    approvalSettings: async () => ({
-      settings: { requireSecondApprover: false, ownerApproverName: ownerName },
-    }),
+    approvalSettings: async () => ({ settings: { ...settings } }),
     setApprovalSettings: async (...a: Any[]) => {
       note('setApprovalSettings', ...a);
-      ownerName = a[1].ownerApproverName;
-      return { settings: { ownerApproverName: ownerName } };
+      for (const k of ['ownerApproverName', 'agentDraftsFor'])
+        if (k in a[1]) settings[k] = a[1][k];
+      return { settings: { ...settings } };
     },
     newCredential: async (...a: Any[]) => {
       note('newCredential', ...a);
@@ -612,10 +630,10 @@ test('#95: Settings links to the sign-ins', async (t) => {
   t.end();
 });
 
-test('#95: a person’s sign-in asks whoami, not a name', async (t) => {
+test('#95: a sign-in says who it is (the session’s person); a person gives no name', async (t) => {
   ses().signOut();
   const asked: string[] = [];
-  const who = {
+  const person = {
     [VIEWER_TOKEN]: {
       kind: 'viewer',
       name: 'Sample Viewer',
@@ -626,26 +644,30 @@ test('#95: a person’s sign-in asks whoami, not a name', async (t) => {
       name: 'Sample Approver',
       credential: 'CRED-0003',
     },
+    [OWNER_TOKEN]: { kind: 'owner', name: null, credential: 'owner' },
   } as Record<string, Any>;
   const api = {
-    whoami: async (tk: string) => {
-      asked.push('whoami');
-      if (!who[tk])
-        throw new ApiError(401, 'VIEWER_TOKEN_INVALID', 'revoked', null);
-      return who[tk];
-    },
-    session: async () => {
+    // core-dev 0cd70773: the session answers every sign-in but a revoked
+    // one (the company resolution's lowercase envelope).
+    session: async (tk: string) => {
       asked.push('session');
-      throw new ApiError(403, 'VIEWER_NOT_ALLOWED', 'x');
+      const p = person[tk];
+      if (!p) throw new ApiError(401, 'viewer_token_invalid', 'revoked', null);
+      return {
+        company: null,
+        role: p.kind === 'viewer' ? 'viewer' : 'approver',
+        person: p,
+      };
     },
     check: async () => asked.push('check'),
   };
   const out: Any[] = [];
-  for (const [tk, next] of [
-    [VIEWER_TOKEN, '/settings'],
-    [VIEWER_TOKEN, '/tb'],
-    [APPROVER_TOKEN, '/settings'],
-    [`pacioli-viewer-${'0'.repeat(63)}f`, '/'],
+  for (const [tk, next, typed] of [
+    [VIEWER_TOKEN, '/settings', ''],
+    [VIEWER_TOKEN, '/tb', ''],
+    [APPROVER_TOKEN, '/settings', ''],
+    [`pacioli-viewer-${'0'.repeat(63)}f`, '/', ''],
+    [OWNER_TOKEN, '/settings', 'Sample Owner'],
   ] as const) {
     ses().signOut();
     asked.length = 0;
@@ -656,11 +678,13 @@ test('#95: a person’s sign-in asks whoami, not a name', async (t) => {
     try {
       fire(page.where('id', 'token')[0] ?? page.one('token') ?? undefined, tk);
       await settle();
-      const person = page.one('signin-person');
+      const shown = page.one('signin-person');
       const nameField = page.byTest('name').length;
+      if (typed) fire(page.one('name') ?? undefined, typed);
+      await settle();
       await submit(page.one('signin'));
       out.push({
-        kind: person?.props['data-kind'],
+        kind: shown?.props['data-kind'],
         nameField,
         asked: [...asked],
         role: ses().session.role,
@@ -679,14 +703,14 @@ test('#95: a person’s sign-in asks whoami, not a name', async (t) => {
     {
       kind: 'viewer',
       nameField: 0,
-      asked: ['whoami'],
+      asked: ['session'],
       role: 'viewer',
       name: 'Sample Viewer',
       credential: 'CRED-0001',
       at: 'list',
       error: '',
     },
-    'a viewer: no name asked; lands on the approvals list, not settings'
+    'a viewer: no name asked, one session call; lands on the approvals list, not settings'
   );
   t.equal(
     out[1].at,
@@ -694,14 +718,33 @@ test('#95: a person’s sign-in asks whoami, not a name', async (t) => {
     'a viewer opens a statement it asked for'
   );
   t.deepEqual(
-    [out[2].role, out[2].name, out[2].credential, out[2].at],
-    ['approver', 'Sample Approver', 'CRED-0003', 'home'],
+    [out[2].role, out[2].name, out[2].credential, out[2].at, out[2].asked],
+    ['approver', 'Sample Approver', 'CRED-0003', 'home', ['session']],
     'a named approver under its own name; not settings: Home'
   );
   t.deepEqual(
     [out[3].role, out[3].name, out[3].error],
     ['approver', null, en['credentials.refused.viewerTokenInvalid']],
     'a revoked viewer sign-in: refused in words, not signed in'
+  );
+  t.deepEqual(
+    [
+      out[4].kind,
+      out[4].role,
+      out[4].name,
+      out[4].credential,
+      out[4].at,
+      out[4].asked,
+    ],
+    [
+      undefined,
+      'approver',
+      'Sample Owner',
+      'owner',
+      'settings',
+      ['session', 'check'],
+    ],
+    'the owner: the name typed, credential "owner" from the session; opens settings'
   );
   ses().signOut();
   t.end();
@@ -984,7 +1027,7 @@ test('#95: a decision’s sign-in, and a lapse when it was revoked', async (t) =
   t.deepEqual(
     await record(null, null),
     [null, '', ''],
-    'an older decision: nothing'
+    'a server before #95 (no credential said): nothing'
   );
 
   const lapse = async (code: string) => {
@@ -1109,6 +1152,352 @@ test('#95: the refusals in words; a revoked sign-in signs out', async (t) => {
       `${code}: signed out, back to the sign-in with its words`
     );
   }
+  t.end();
+});
+
+test('#95 P2: whom the agent drafted for, in words', (t) => {
+  t.deepEqual(draftedForText({ draftedBy: null, draftedFor: 'owner' }), {
+    key: 'approval.draftedFor.owner',
+    params: {},
+  });
+  t.deepEqual(draftedForText({ draftedBy: null, draftedFor: 'CRED-0003' }), {
+    key: 'approval.draftedFor.person',
+    params: { id: 'CRED-0003' },
+  });
+  t.deepEqual(draftedForText({ draftedBy: null, draftedFor: null }), {
+    key: 'approval.draftedFor.unknown',
+    params: {},
+  });
+  t.equal(
+    draftedForText({ draftedBy: 'Sample Owner', draftedFor: null }),
+    null,
+    'a UI draft names its drafter instead'
+  );
+  t.equal(
+    draftedForText({ draftedBy: null }),
+    null,
+    'an older server: nothing'
+  );
+  const list = [
+    cred('CRED-0003', 'approver', 'Sample Approver', '2026-12-03T01:00:00Z'),
+    cred('CRED-0005', 'viewer', 'Sample Viewer', '2026-12-01T01:00:00Z'),
+    cred('CRED-0006', 'approver', 'Sample Gone', '2026-12-01T01:00:00Z', {
+      at: '2026-12-02T01:00:00Z',
+      reason: 'Left (synthetic)',
+    }),
+  ];
+  t.deepEqual(
+    draftsForChoices(list),
+    ['owner', 'CRED-0003'],
+    'the owner and live named approvers: no viewer, no revoked one'
+  );
+  t.equal(
+    draftsForUnsaid({ requireSecondApprover: true, agentDraftsFor: null }),
+    true
+  );
+  t.equal(
+    draftsForUnsaid({ requireSecondApprover: true, agentDraftsFor: 'owner' }),
+    false
+  );
+  t.equal(
+    draftsForUnsaid({ requireSecondApprover: false, agentDraftsFor: null }),
+    false
+  );
+  t.equal(
+    draftsForUnsaid({ requireSecondApprover: true }),
+    false,
+    'an older server (no setting): no warning'
+  );
+  t.end();
+});
+
+test('#95 P2: an agent’s request says whom it was drafted for', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    const seen = async (
+      extra: Record<string, unknown>,
+      page_ = 'ApprovalDetail'
+    ) => {
+      as('owner', lang, 'Sample Owner');
+      // An agent's request: no drafter in the UI (the gallery sample names one).
+      const approval = { ...WAITING_JOURNAL, draftedBy: null, ...extra };
+      const page = await mountPage(path.join(pages, `${page_}.vue`), {
+        route: '/a/APR-0007',
+        props: { id: 'APR-0007' },
+        mocks: mocks({
+          getApproval: async () => ({ approval }),
+          approvalSettings: async () => ({
+            settings: { requireSecondApprover: false },
+          }),
+          view: async () => ({}),
+        }),
+      });
+      for (let i = 0; i < 40 && !flat(page.root).includes('JV-1007'); i++)
+        await settle(2);
+      const n = page.one('drafted-for');
+      const out = n ? [n.props['data-for'], flat(n)] : null;
+      page.unmount();
+      return out;
+    };
+    t.deepEqual(
+      await seen({ draftedFor: 'owner' }),
+      ['owner', m['approval.draftedFor.owner']],
+      `${lang}: for the owner`
+    );
+    t.deepEqual(
+      await seen({ draftedFor: 'CRED-0003' }),
+      ['CRED-0003', fill(m['approval.draftedFor.person'], { id: 'CRED-0003' })],
+      `${lang}: for a named approver, by id`
+    );
+    t.deepEqual(
+      await seen({ draftedFor: null }),
+      ['', m['approval.draftedFor.unknown']],
+      `${lang}: not said`
+    );
+    if (lang === 'en') {
+      t.equal(
+        await seen({ draftedBy: 'Sample Owner', draftedFor: null }),
+        null,
+        'a UI draft: its drafter, not this line'
+      );
+      const older: Record<string, unknown> = {
+        ...WAITING_JOURNAL,
+        draftedBy: null,
+      };
+      delete older.draftedFor;
+      as('owner');
+      const page = await mountPage(path.join(pages, 'ApprovalDetail.vue'), {
+        route: '/a/APR-0007',
+        props: { id: 'APR-0007' },
+        mocks: mocks({
+          getApproval: async () => ({ approval: older }),
+          approvalSettings: async () => ({
+            settings: { requireSecondApprover: false },
+          }),
+          view: async () => ({}),
+        }),
+      });
+      for (let i = 0; i < 40 && !flat(page.root).includes('JV-1007'); i++)
+        await settle(2);
+      t.ok(flat(page.root).includes('JV-1007'), 'the older request shows');
+      t.equal(
+        page.byTest('drafted-for').length,
+        0,
+        'an older server: nothing said'
+      );
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('#95 P2: a batch says whom the agent drafted it for', async (t) => {
+  as('owner');
+  const en = words('en');
+  const src = fs.readFileSync(path.join(pages, 'BatchDetail.vue'), 'utf8');
+  // The batch page's line is the approval page's (one helper, one key set).
+  t.ok(
+    /const draftedFor = computed\(\(\) =>\s*batch\.value \? draftedForText\(batch\.value\) : null\s*\);/.test(
+      src
+    ),
+    'BatchDetail reads draftedForText(batch)'
+  );
+  t.ok(
+    /<p\s+v-if="draftedFor"[\s\S]*?data-test="drafted-for"[\s\S]*?t\(draftedFor\.key, draftedFor\.params\)/.test(
+      src
+    ),
+    'and shows it as ApprovalDetail does'
+  );
+  t.ok(en['approval.draftedFor.person'].includes('{id}'));
+  t.end();
+});
+
+test('#95 P2: Sign-ins says whom the agent drafts for, and warns when unsaid', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    as('owner', lang, 'Sample Owner');
+    calls.length = 0;
+    const page = await mountPage(path.join(pages, 'Credentials.vue'), {
+      route: '/settings/sign-ins',
+      mocks: mocks(credentialsApi({ requireSecond: true, draftsFor: null })),
+    });
+    const byId = (id: string) => page.where('id', id)[0];
+    try {
+      for (
+        let i = 0;
+        i < 40 && !page.byTest('credentials-drafts-for-is').length;
+        i++
+      )
+        await settle(2);
+      t.equal(
+        page.text('credentials-drafts-for-warn'),
+        m['credentials.draftsFor.warn'],
+        `${lang}: a second approver required, the agent's person unsaid: warned`
+      );
+      t.equal(
+        page.text('credentials-drafts-for-is'),
+        m['credentials.draftsFor.unset'],
+        `${lang}: not said`
+      );
+      await page.click('credentials-drafts-for-edit');
+      const choices = page
+        .byTest('credentials-drafts-for-choice')
+        .map((n) => n.props.value);
+      t.deepEqual(
+        choices,
+        ['owner', 'CRED-0003', ''],
+        `${lang}: the owner, the one live approver (no viewer, no revoked), not said`
+      );
+      t.ok(
+        flat(page.one('credentials-drafts-for-form')).includes(
+          'Sample Approver (CRED-0003)'
+        ),
+        `${lang}: the approver by name and id`
+      );
+      // No reason: refused at the field, nothing sent.
+      const pick = (v: string) => {
+        const n = page
+          .byTest('credentials-drafts-for-choice')
+          .find((x) => x.props.value === v);
+        const h = n?.props['onUpdate:modelValue'] ?? n?.props.onChange;
+        for (const f of Array.isArray(h) ? h : [h])
+          if (typeof f === 'function')
+            (f as (x: unknown) => unknown)(
+              n?.props['onUpdate:modelValue']
+                ? v
+                : { target: { value: v, checked: true } }
+            );
+      };
+      pick('CRED-0003');
+      await settle();
+      await submit(page.one('credentials-drafts-for-form'));
+      t.equal(
+        calls.filter((c) => c.what === 'setApprovalSettings').length,
+        0,
+        `${lang}: no reason, nothing sent`
+      );
+      t.equal(
+        page.where('data-field', 'draftsForReason').length,
+        1,
+        `${lang}: the reason's field says why`
+      );
+      fire(
+        byId('credentials-drafts-for-reason'),
+        'Sample Approver runs the agent (synthetic)'
+      );
+      await settle();
+      await submit(page.one('credentials-drafts-for-form'));
+      const set = calls.find((c) => c.what === 'setApprovalSettings');
+      t.deepEqual(
+        set && [
+          set.args[1].agentDraftsFor,
+          set.args[1].reason,
+          'ownerApproverName' in set.args[1],
+        ],
+        ['CRED-0003', 'Sample Approver runs the agent (synthetic)', false],
+        `${lang}: sent as agentDraftsFor, with the reason, nothing else set`
+      );
+      t.equal(
+        page.text('credentials-drafts-for-is'),
+        fill(m['credentials.draftsFor.is'], {
+          who: 'Sample Approver (CRED-0003)',
+        }),
+        `${lang}: now said`
+      );
+      t.equal(
+        page.byTest('credentials-drafts-for-warn').length,
+        0,
+        `${lang}: the warning goes`
+      );
+      t.equal(
+        page.text('credentials-notice'),
+        fill(m['credentials.draftsFor.saved'], {
+          who: 'Sample Approver (CRED-0003)',
+        })
+      );
+      // Back to not said: null, not ''.
+      calls.length = 0;
+      await page.click('credentials-drafts-for-edit');
+      pick('');
+      fire(
+        byId('credentials-drafts-for-reason'),
+        'Not known any more (synthetic)'
+      );
+      await settle();
+      await submit(page.one('credentials-drafts-for-form'));
+      const cleared = calls.find((c) => c.what === 'setApprovalSettings');
+      t.equal(
+        cleared?.args[1].agentDraftsFor,
+        null,
+        `${lang}: not said is null`
+      );
+      t.equal(
+        page.text('credentials-notice'),
+        m['credentials.draftsFor.cleared']
+      );
+      t.equal(
+        page.byTest('credentials-drafts-for-warn').length,
+        1,
+        `${lang}: warned again`
+      );
+      // The owner, said inside the sentence.
+      await page.click('credentials-drafts-for-edit');
+      pick('owner');
+      fire(
+        byId('credentials-drafts-for-reason'),
+        'The owner runs the agent (synthetic)'
+      );
+      await settle();
+      await submit(page.one('credentials-drafts-for-form'));
+      t.equal(
+        page.text('credentials-drafts-for-is'),
+        fill(m['credentials.draftsFor.is'], {
+          who: m['credentials.draftsFor.ownerInline'],
+        }),
+        `${lang}: for the owner`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  // A revoked approver still said: named, and marked.
+  as('owner');
+  const gone = await mountPage(path.join(pages, 'Credentials.vue'), {
+    route: '/settings/sign-ins',
+    mocks: mocks(credentialsApi({ draftsFor: 'CRED-0005' })),
+  });
+  for (
+    let i = 0;
+    i < 40 && !gone.byTest('credentials-drafts-for-is').length;
+    i++
+  )
+    await settle(2);
+  t.ok(
+    /^Your agent drafts for Sample Viewer \(CRED-0005\)\. That sign-in was revoked 2026-12-02 .+: choose again\.$/.test(
+      gone.text('credentials-drafts-for-is')
+    ),
+    `a revoked one still said: ${gone.text('credentials-drafts-for-is')}`
+  );
+  t.equal(
+    gone.byTest('credentials-drafts-for-warn').length,
+    0,
+    'no second approver: no warning'
+  );
+  gone.unmount();
+  // An older server: no card.
+  const older = await mountPage(path.join(pages, 'Credentials.vue'), {
+    route: '/settings/sign-ins',
+    mocks: mocks(credentialsApi({ requireSecond: true, draftsFor: 'absent' })),
+  });
+  for (let i = 0; i < 40 && !older.byTest('credentials-owner-name').length; i++)
+    await settle(2);
+  t.ok(older.byTest('credentials-owner-name').length, 'the page shows');
+  t.equal(
+    older.byTest('credentials-drafts-for').length,
+    0,
+    'an older server: no card, no warning'
+  );
+  older.unmount();
   t.end();
 });
 

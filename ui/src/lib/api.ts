@@ -446,11 +446,17 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         company: import('./companies').SessionCompany;
         /**
          * #65: who the token is; a cashier's carries their id and name.
-         * #95: `viewer` (asked of core-dev: today the session refuses a
-         * viewer, VIEWER_NOT_ALLOWED).
+         * #95: `viewer` for a viewer's sign-in; `approver` for the owner and
+         * a named approver, told apart by `person`.
          */
         role?: 'approver' | 'cashier' | 'viewer';
         cashier?: { id: string; fullName: string };
+        /**
+         * #95: who signed in (not for a cashier): the owner's is `{ kind:
+         * "owner", name: null, credential: "owner" }`; a named approver's or
+         * viewer's has their name and `APC-…`. Absent from an older server.
+         */
+        person?: import('./credentials').Whoami;
       }>(token, 'GET', 'api/session'),
     /** #65: the company's cashiers (its approver only), never a digest. */
     cashiers: (token: string) =>
@@ -477,16 +483,6 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         'POST',
         `api/till/cashiers/${encodeURIComponent(id)}/revoke`,
         body
-      ),
-    /**
-     * #95: who this sign-in is: the owner (the company's approver key), a
-     * named approver, or a viewer, with the name it decides or reads as.
-     */
-    whoami: (token: string) =>
-      call<import('./credentials').Whoami>(
-        token,
-        'GET',
-        'api/approvals/whoami'
       ),
     /** #95: the company's named approvers and viewers, oldest first. */
     credentials: (token: string) =>
@@ -900,6 +896,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         timeZone?: string | null;
         /** #95: the owner key's name as Human; null clears it. */
         ownerApproverName?: string | null;
+        /**
+         * #95 P2: whom the agent drafts for: `owner` or a live named
+         * approver's `APC-…`; null: unknown (as before #95).
+         */
+        agentDraftsFor?: string | null;
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -1028,10 +1029,14 @@ export interface ApprovalSettings {
   timeZoneSource?: 'set' | 'country' | 'fallback';
   /**
    * #95: the name the owner's approver key decides under as Human; null
-   * until the owner sets it. Not yet in core-dev's settings answer (P1):
-   * read when given.
+   * until the owner sets it. Absent from an older server.
    */
   ownerApproverName?: string | null;
+  /**
+   * #95 P2: whom the owner said the agent drafts for (`owner` or a named
+   * approver's `APC-…`); null: not said. Absent from an older server.
+   */
+  agentDraftsFor?: string | null;
 }
 
 /** One approver action (#11): a recorded change of an approval setting. */

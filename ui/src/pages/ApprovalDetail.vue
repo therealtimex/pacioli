@@ -5,6 +5,7 @@ import { focusAfter } from '../lib/focusHeading';
  * decision, and (r36) what it signed it posts, checked against the draft.
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
+import { draftedForText } from '../lib/credentials';
 import { RouterLink } from 'vue-router';
 import {
   approvalApproveBlockers,
@@ -51,6 +52,10 @@ import OrderConfirmCard from '../components/OrderConfirmCard.vue';
 const props = defineProps<{ id: string }>();
 
 const approval = ref<Approval | null>(null);
+/** #95 P2: an agent's request, whom it was drafted for (as the owner said). */
+const draftedFor = computed(() =>
+  approval.value ? draftedForText(approval.value) : null
+);
 const error = ref('');
 const loading = ref(false);
 const notice = ref('');
@@ -307,6 +312,14 @@ usePageTitle(() =>
         </p>
         <p v-if="approval.draftedBy" class="font-medium" data-test="drafted-by">
           {{ t('own.draftedBy', { name: approval.draftedBy }) }}
+        </p>
+        <p
+          v-if="draftedFor"
+          class="text-text-muted"
+          :data-for="approval.draftedFor ?? ''"
+          data-test="drafted-for"
+        >
+          {{ t(draftedFor.key, draftedFor.params) }}
         </p>
         <p class="break-words">
           <span class="text-text-muted"

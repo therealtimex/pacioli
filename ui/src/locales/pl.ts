@@ -1302,6 +1302,31 @@ export default language({
     'credentials.reads.older': 'Starsze',
     'credentials.reads.page': 'Strona {page} z {pages}',
     'credentials.reads.close': 'Zamknij',
+    // #95 P2 (core-dev 0cd70773): whom the agent drafts for.
+    'approval.draftedFor.owner':
+      'Przygotowane przez agenta dla właściciela (tak ustawił właściciel).',
+    'approval.draftedFor.person':
+      'Przygotowane przez agenta dla {id} (tak ustawił właściciel).',
+    'approval.draftedFor.unknown':
+      'Przygotowane przez agenta; Pacioli nie wie, dla kogo.',
+    'credentials.draftsFor.title': 'Dla kogo pracuje twój agent',
+    'credentials.draftsFor.intro':
+      'Klucz agenta należy do firmy, nie do osoby. Powiedz, czyją pracę agent przygotowuje: gdy ta osoba zatwierdza prośbę agenta, zatwierdza własną pracę, co jest odrzucane, gdy wymagany jest drugi zatwierdzający. To twoje oświadczenie; Pacioli nie może go sprawdzić.',
+    'credentials.draftsFor.warn':
+      'Wymagany jest drugi zatwierdzający, ale nie powiedziałeś, dla kogo pracuje twój agent. Dopóki tego nie zrobisz, osoba może zatwierdzić to, co sama zleciła agentowi.',
+    'credentials.draftsFor.is': 'Twój agent pracuje dla {who}.',
+    'credentials.draftsFor.unset':
+      'Nie ustawiono: Pacioli nie wie, dla kogo pracuje twój agent.',
+    'credentials.draftsFor.revoked':
+      'To logowanie odwołano {at}: wybierz ponownie.',
+    'credentials.draftsFor.owner': 'Ty (właściciel)',
+    'credentials.draftsFor.ownerInline': 'ciebie, właściciela',
+    'credentials.draftsFor.none': 'Nie ustawiono',
+    'credentials.draftsFor.change': 'Zmień',
+    'credentials.draftsFor.save': 'Zapisz',
+    'credentials.draftsFor.saved': 'Twój agent pracuje teraz dla {who}.',
+    'credentials.draftsFor.cleared':
+      'Usunięto: Pacioli nie wie, dla kogo pracuje twój agent.',
     'settings.title': 'Ustawienia',
     'settings.on': 'Włączone',
     'settings.off': 'Wyłączone',

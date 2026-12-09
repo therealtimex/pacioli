@@ -2,7 +2,8 @@
  * #95 (lead ui r138, core-dev's contract at issue/95-viewers a1f0112d):
  * named approvers and viewers, each with a sign-in of their own, made by
  * the owner (the company's approver key).
- * - Who signed in (`GET /api/approvals/whoami`): the owner, a named
+ * - Who signed in (`GET /api/session`'s `person`, as `GET
+ *   /api/approvals/whoami` says it): the owner, a named
  *   approver (decides as their own name, never the owner's pages) or a
  *   viewer (reads the books, changes nothing).
  * - The pages a viewer opens: those whose views the server lets a viewer
@@ -24,7 +25,10 @@ export interface Credential {
   revokeReason: string | null;
 }
 
-/** `GET /api/approvals/whoami`. `name` is null for an owner with none set. */
+/**
+ * `GET /api/approvals/whoami`, and `GET /api/session`'s `person` (core-dev
+ * 0cd70773). `name` is null for the owner.
+ */
 export interface Whoami {
   kind: 'owner' | 'approver' | 'viewer';
   name: string | null;
@@ -170,6 +174,46 @@ export function nameIssue(value: string): string | null {
     return 'credentials.make.nameBad';
   return null;
 }
+
+/**
+ * #95 P2: an agent's request, whom the owner said it was drafted for, as an
+ * i18n key and its params; null when there's nothing to say (a UI draft,
+ * whose drafter is named, or an older server that doesn't say).
+ */
+export function draftedForText(r: {
+  draftedBy?: string | null;
+  draftedFor?: string | null;
+}): { key: string; params: Record<string, string> } | null {
+  if (r.draftedBy || r.draftedFor === undefined) return null;
+  if (r.draftedFor === null)
+    return { key: 'approval.draftedFor.unknown', params: {} };
+  if (r.draftedFor === 'owner')
+    return { key: 'approval.draftedFor.owner', params: {} };
+  return { key: 'approval.draftedFor.person', params: { id: r.draftedFor } };
+}
+
+/**
+ * #95 P2: whom the agent may be said to draft for: the owner, or a live
+ * named approver (the server refuses a viewer or a revoked one).
+ */
+export function draftsForChoices(credentials: readonly Credential[]): string[] {
+  return [
+    'owner',
+    ...credentials
+      .filter((c) => c.kind === 'approver' && !c.revokedAt)
+      .map((c) => c.id),
+  ];
+}
+
+/**
+ * #95 P2: a second approver is required, but the owner hasn't said whom the
+ * agent drafts for: a person can then approve what they had it draft.
+ * Nothing on an older server (which doesn't say the setting).
+ */
+export const draftsForUnsaid = (s: {
+  requireSecondApprover?: boolean;
+  agentDraftsFor?: string | null;
+}) => s.requireSecondApprover === true && s.agentDraftsFor === null;
 
 /** A decision's credential: `owner`, a named approver's id, or none. */
 export function credentialOf(

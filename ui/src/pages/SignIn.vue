@@ -56,7 +56,7 @@ const focusMarked = () =>
 const cashierToken = computed(() => isCashierToken(tokenInput.value));
 /**
  * #95: a named approver's or a viewer's own sign-in: no name asked (the
- * owner gave it; the server says it: whoami).
+ * owner gave it; the server says it: the session's `person`).
  */
 const personToken = computed(() => personShapeOf(tokenInput.value));
 /** Where to go after signing in: `next` when this sign-in may open it. */
@@ -89,24 +89,25 @@ async function submit() {
         : '/';
     // #65: the session says who the token is. A cashier signs in under the
     // name the approver gave and opens the till; an approver as before.
+    const who = await api.session(token);
     // #95: a named approver or a viewer: who they are comes from the
-    // sign-in itself; the name can't be changed here.
-    if (personToken.value) {
-      const me = await api.whoami(token);
-      if (me.kind === 'viewer') {
-        signIn(token, me.name ?? '', 'viewer', null, me.credential);
-        tokenInput.value = '';
-        await router.replace(
-          landing(next, viewerMayOpen) ?? { name: VIEWER_HOME }
-        );
-        return;
-      }
+    // sign-in itself (the session's `person`); the name can't be changed
+    // here.
+    const me = who.person;
+    if (me && (me.kind === 'viewer' || who.role === 'viewer')) {
+      signIn(token, me.name ?? '', 'viewer', null, me.credential);
+      tokenInput.value = '';
+      await router.replace(
+        landing(next, viewerMayOpen) ?? { name: VIEWER_HOME }
+      );
+      return;
+    }
+    if (me && me.kind === 'approver') {
       signIn(token, me.name ?? '', 'approver', null, me.credential);
       tokenInput.value = '';
       await router.replace(landing(next, (n) => !OWNER_PAGES.has(n)) ?? '/');
       return;
     }
-    const who = await api.session(token);
     if (who.role === 'cashier' && who.cashier) {
       signIn(token, who.cashier.fullName, 'cashier', who.cashier);
       tokenInput.value = '';
@@ -120,9 +121,8 @@ async function submit() {
       return;
     }
     await api.check(token);
-    // #95: the owner's key says so (an older server has no whoami: still
-    // the owner, as before).
-    const me = await api.whoami(token).catch(() => null);
+    // #95: the owner's key says so (an older server doesn't: still the
+    // owner, as before).
     signIn(token, name.value.trim(), 'approver', null, me?.credential ?? null);
     tokenInput.value = '';
     await router.replace(next);
