@@ -212,7 +212,7 @@ test('on: each invoice not to issue says why; a posted one waits for the sweep',
   });
   n.posted = await invoice('2026-05-05');
   const rows: Any[] = [];
-  for (const x of [n.before, n.draft, n.series, n.posted])
+  for (const x of [n.before, n.draft, n.series, n.off, n.posted])
     rows.push(await status({ invoice: x }));
   t.deepEqual(
     rows.map((r) => [r.invoice, r.state, r.reason, !!r.reasonText]),
@@ -220,9 +220,10 @@ test('on: each invoice not to issue says why; a posted one waits for the sweep',
       [n.before, 'not-issued', 'before-einvoice-from', true],
       [n.draft, 'not-issued', 'draft', true],
       [n.series, 'not-issued', 'has-series', true],
+      [n.off, 'not-issued', 'not-signed', true],
       [n.posted, 'not-queued-yet', null, false],
     ],
-    'before the start day, a draft, a series already: not issued, with the reason; posted: not queued yet'
+    'before the start day, a draft, a series already, posted while off (its approval signed no e-invoice): not issued, with the reason; posted: not queued yet'
   );
   t.deepEqual(
     rows[0].einvoicing,
@@ -244,8 +245,8 @@ test('on: each invoice not to issue says why; a posted one waits for the sweep',
       list.invoices.map((e: Any) => e.invoice),
       list.counts['not-queued-yet'],
     ],
-    [2, [n.off, n.posted], 2],
-    'the list: the posted ones waiting (the one posted while off included), not the excluded ones'
+    [1, [n.posted], 1],
+    'the list: the posted one waiting; not the one posted while off (not-signed, core-dev S3-1), nor the excluded ones'
   );
 });
 
@@ -261,12 +262,8 @@ test('cancelled: posted, then cancelled before the sweep: not-issued (cancelled)
       [p.wouldIssue, p.reason],
       list.invoices.map((e: Any) => e.invoice),
     ],
-    [
-      ['not-issued', 'cancelled', true],
-      [false, 'cancelled'],
-      [n.off, n.posted],
-    ],
-    'not issued, reason cancelled; the preview would not issue it; the list still holds only the two waiting'
+    [['not-issued', 'cancelled', true], [false, 'cancelled'], [n.posted]],
+    'not issued, reason cancelled; the preview would not issue it; the list still holds only the one waiting'
   );
 });
 
@@ -335,7 +332,11 @@ test('preview: a draft and a posted one; the posted one is exactly what the swee
 
 test('after the worker: issued and refused; the list filtered, counted and limited', async (t) => {
   await runWorker(fyo, deps);
-  fake.script('refused:BUYER_TAXCODE');
+  // verifier-2 r96b S3: the provider's words name the account; the
+  // read-only test below finds it in no answer (stored masked).
+  fake.script(
+    `refused:BUYER_TAXCODE:the buyer's tax code isn't registered (account ${CREDS.username})`
+  );
   n.refused = await invoice('2026-05-06');
   await sweep(fyo);
   await runWorker(fyo, deps);
@@ -376,14 +377,13 @@ test('after the worker: issued and refused; the list filtered, counted and limit
     ],
     [
       [
-        [n.off, 'issued'],
         [n.posted, 'issued'],
         [n.refused, 'refused'],
       ],
-      [2, 1, 0],
+      [1, 1, 0],
       [n.refused],
       [n.posted],
-      [3, true, 1],
+      [2, true, 1],
     ],
     'by date; counts; by state; by dates; a limit says it was cut'
   );
