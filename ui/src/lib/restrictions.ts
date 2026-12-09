@@ -93,18 +93,22 @@ export interface ReleaseForm {
   /** Required (contract correction, 12-08): no default, no prefill. */
   amount: string;
   date: string;
-  reason: string;
+  /**
+   * An optional note, sent as `userRemark`. No `reason`: the route sets it
+   * (second contract correction, 2026-12-08).
+   */
+  remark: string;
 }
 
 export interface ReleaseIssue {
-  field: 'amount' | 'date' | 'reason' | 'restriction' | 'form';
+  field: 'amount' | 'date' | 'remark' | 'restriction' | 'form';
   key?: string;
   params?: Record<string, string>;
   message?: string;
 }
 
 /**
- * What the page checks before sending: a date, a reason, and an amount,
+ * What the page checks before sending: a date and an amount,
  * which is required (contract correction, 2026-12-08: nothing that moves
  * money has a default), a positive figure within what's left.
  */
@@ -141,25 +145,26 @@ export function releaseIssues(
         },
       });
   }
-  if (!form.reason.trim())
-    out.push({ field: 'reason', key: 'restrictions.release.needReason' });
   return out;
 }
 
 /**
  * The body for POST /api/ui/drafts/restriction-release: the amount as
- * typed (required; releaseIssues refuses a blank one before this).
+ * typed (required; releaseIssues refuses a blank one before this), the
+ * note as `userRemark` when there is one, and never a `reason` (the route
+ * sets it and refuses one sent).
  */
 export function releaseBody(
   form: ReleaseForm,
   draftedBy: string,
   idempotencyKey: string
 ): Record<string, unknown> {
+  const remark = form.remark.trim();
   return {
     restriction: form.restriction,
     amount: form.amount.trim(),
     date: form.date,
-    reason: form.reason.trim(),
+    ...(remark ? { userRemark: remark } : {}),
     draftedBy,
     idempotencyKey,
   };
@@ -224,7 +229,7 @@ export function releaseField(details: unknown): ReleaseIssue['field'] {
     return 'amount';
   if (d.field === 'date' || d.reason === 'RESTRICTION_NOT_YET_AVAILABLE')
     return 'date';
-  if (d.field === 'reason') return 'reason';
+  if (d.field === 'userRemark') return 'remark';
   return 'restriction';
 }
 

@@ -47,7 +47,7 @@ export default defineEntry({
                 left: '3800.00',
               },
             },
-            { field: 'reason', key: 'restrictions.release.needReason' },
+            { field: 'date', key: 'restrictions.release.needDate' },
           ],
         }),
     },

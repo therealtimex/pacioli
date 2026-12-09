@@ -3568,7 +3568,7 @@ export default language({
     'restrictions.release.amount': 'Amount',
     'restrictions.release.amountHint': 'Left: {left}.',
     'restrictions.release.date': 'Date',
-    'restrictions.release.reason': 'What it was spent on',
+    'restrictions.release.remark': 'Note (optional): what it was spent on',
     'restrictions.release.save': 'Save release draft',
     'restrictions.release.saving': 'Saving…',
     'restrictions.release.cancel': 'Cancel',
@@ -3580,7 +3580,6 @@ export default language({
     'restrictions.release.needAmount': 'Enter the amount to release.',
     'restrictions.release.needDate': 'Enter the date.',
     'restrictions.release.badAmount': 'Enter an amount above 0.',
-    'restrictions.release.needReason': 'Say what it was spent on.',
     'restrictions.refusal.RESTRICTION_EXCEEDED':
       'A release of {amount} from "{restriction}" is more than is left on {date} ({left}).',
     'restrictions.refusal.RESTRICTION_NOT_YET_AVAILABLE':

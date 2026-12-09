@@ -78,7 +78,7 @@ const saved = ref<{
   name: string;
   amount: string;
   restriction: string;
-  reason: string;
+  remark: string;
 } | null>(null);
 const sendRelease = (body: Record<string, unknown>) =>
   api.createDraft(token(), 'restriction-release', body);
@@ -161,7 +161,11 @@ watch([asOf, status], () => {
         <OwnDraftActions
           schema-name="JournalEntry"
           :name="saved.name"
-          :summary="`${saved.restriction}: ${saved.reason}`"
+          :summary="
+            saved.remark
+              ? `${saved.restriction}: ${saved.remark}`
+              : saved.restriction
+          "
         />
       </template>
       <Skeleton

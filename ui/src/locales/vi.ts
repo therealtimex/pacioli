@@ -3489,7 +3489,7 @@ export default language({
     'restrictions.release.amount': 'Số tiền',
     'restrictions.release.amountHint': 'Còn lại: {left}.',
     'restrictions.release.date': 'Ngày',
-    'restrictions.release.reason': 'Đã chi cho việc gì',
+    'restrictions.release.remark': 'Ghi chú (không bắt buộc): đã chi cho việc gì',
     'restrictions.release.save': 'Lưu bản nháp giải phóng',
     'restrictions.release.saving': 'Đang lưu…',
     'restrictions.release.cancel': 'Hủy',
@@ -3501,7 +3501,6 @@ export default language({
     'restrictions.release.needAmount': 'Nhập số tiền cần giải phóng.',
     'restrictions.release.needDate': 'Nhập ngày.',
     'restrictions.release.badAmount': 'Nhập số tiền lớn hơn 0.',
-    'restrictions.release.needReason': 'Ghi rõ đã chi cho việc gì.',
     'restrictions.refusal.RESTRICTION_EXCEEDED':
       'Khoản giải phóng {amount} từ "{restriction}" lớn hơn phần còn lại vào ngày {date} ({left}).',
     'restrictions.refusal.RESTRICTION_NOT_YET_AVAILABLE':

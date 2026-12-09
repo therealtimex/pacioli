@@ -3738,7 +3738,7 @@ export default language({
     'restrictions.release.amount': 'Kwota',
     'restrictions.release.amountHint': 'Zostało: {left}.',
     'restrictions.release.date': 'Data',
-    'restrictions.release.reason': 'Na co wydano',
+    'restrictions.release.remark': 'Uwaga (opcjonalnie): na co wydano',
     'restrictions.release.save': 'Zapisz szkic zwolnienia',
     'restrictions.release.saving': 'Zapisywanie…',
     'restrictions.release.cancel': 'Anuluj',
@@ -3750,7 +3750,6 @@ export default language({
     'restrictions.release.needAmount': 'Podaj kwotę do zwolnienia.',
     'restrictions.release.needDate': 'Podaj datę.',
     'restrictions.release.badAmount': 'Podaj kwotę większą od 0.',
-    'restrictions.release.needReason': 'Napisz, na co wydano.',
     'restrictions.refusal.RESTRICTION_EXCEEDED':
       'Zwolnienie {amount} z „{restriction}” to więcej, niż zostało na {date} ({left}).',
     'restrictions.refusal.RESTRICTION_NOT_YET_AVAILABLE':

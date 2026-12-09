@@ -61,7 +61,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   (
     e: 'saved',
-    out: { name: string; amount: string; restriction: string; reason: string }
+    out: { name: string; amount: string; restriction: string; remark: string }
   ): void;
   (e: 'cancel'): void;
 }>();
@@ -70,7 +70,7 @@ const form = ref<ReleaseForm>({
   restriction: props.restriction.name,
   amount: '',
   date: props.date || today(),
-  reason: '',
+  remark: '',
 });
 const issues = ref<ReleaseIssue[]>([...props.initialIssues]);
 const saving = ref(false);
@@ -112,7 +112,7 @@ async function save() {
       name: String(d.journalEntry?.name ?? d.name ?? ''),
       amount: String(d.amount ?? form.value.amount),
       restriction: r.name,
-      reason: form.value.reason.trim(),
+      remark: form.value.remark.trim(),
     });
   } catch (err) {
     // A refusal at a field: the core's `details` (reason, field).
@@ -200,20 +200,20 @@ async function save() {
           issueText(issueAt('date'))
         }}</FieldError>
       </div>
-      <div class="space-y-1 sm:col-span-2" data-field="reason">
-        <Label :for="id('reason')">{{
-          t('restrictions.release.reason')
+      <div class="space-y-1 sm:col-span-2" data-field="remark">
+        <Label :for="id('remark')">{{
+          t('restrictions.release.remark')
         }}</Label>
         <Textarea
-          :id="id('reason')"
-          v-model="form.reason"
+          :id="id('remark')"
+          v-model="form.remark"
           rows="2"
           maxlength="2000"
-          :aria-invalid="Boolean(issueAt('reason'))"
-          data-test="release-reason"
+          :aria-invalid="Boolean(issueAt('remark'))"
+          data-test="release-remark"
         />
-        <FieldError v-if="issueAt('reason')" field="reason">{{
-          issueText(issueAt('reason'))
+        <FieldError v-if="issueAt('remark')" field="remark">{{
+          issueText(issueAt('remark'))
         }}</FieldError>
       </div>
     </fieldset>
