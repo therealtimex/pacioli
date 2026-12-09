@@ -38,7 +38,8 @@ import { ReadTool, ToolContext } from '../types';
 import { requireVietnam } from './payroll';
 import { TAX_RETURN_PREVIEW_NOTE } from './pitReturn';
 import { getCitQuartersTool } from './citQuarters';
-import { readStatutoryForm } from './forms';
+import { findForm } from 'regional/forms';
+import { assertFormForCompany, readStatutoryForm } from './forms';
 import { getTrialBalance } from './trialBalance';
 import { taxMoney as money } from './taxLedger';
 
@@ -240,11 +241,20 @@ export const getCitReturnTool: ReadTool = {
   name: 'get_cit_return',
   kind: 'read',
   description:
-    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (rates secondary); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell, `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK when the year’s net revenue is at most 50 billion đồng and no rate is stated (lower rates may apply; secondary); CIT_MAY_BE_EXEMPT when the prior year’s total revenue (B02-DNN 10 + 21 + 31) is at most 1 billion đồng (Decree 141/2026 Art. 2, `exemption`, basis "reproduction"): the tax is not changed, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. Vietnamese VND companies only; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY.',
+    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (rates secondary); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell, `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK when the year’s net revenue is at most 50 billion đồng and no rate is stated (lower rates may apply; secondary); CIT_MAY_BE_EXEMPT when the prior year’s total revenue (B02-DNN 10 + 21 + 31) is at most 1 billion đồng (Decree 141/2026 Art. 2, `exemption`, basis "reproduction"): the tax is not changed, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. Vietnamese VND companies only; a company on Circular 99 (organization type tt99, #110) is refused until its own B02-DN: BUSINESS_RULE_VIOLATION, details.reason FORM_NOT_FOR_ORGANIZATION_TYPE; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY.',
   input: citReturn,
   async run(ctx, args: CitReturnArgs) {
     const { fyo } = ctx;
     await requireVietnam(fyo);
+    // #110: A1 is B02-DNN's line 50, a Circular 133 form: a Circular 99
+    // company is refused, as get_statutory_form refuses it the form.
+    const b02def = findForm('VN-B02-DNN');
+    if (b02def)
+      await assertFormForCompany(
+        fyo,
+        b02def,
+        'get_cit_return (A1 is B02-DNN line 50)'
+      );
     const y = args.year;
     if (y < 2026)
       throw new AgentToolError(

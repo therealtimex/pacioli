@@ -46,6 +46,8 @@ const PACK_MISMATCHES: Record<string, number> = {
   sg: 0,
   fr: 0,
   vn: 0,
+  // #110: the Circular 99 chart (its own file, by pack id).
+  'vn-tt99': 0,
   // #89: the US nonprofit chart (its own file, by pack id).
   'us-nonprofit': 0,
 };
