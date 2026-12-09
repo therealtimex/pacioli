@@ -584,6 +584,47 @@ function sidewaysBoxes(): string[] {
     );
 }
 
+/**
+ * #77 G2 (Product/UX S2 on v1): a money cell (`.num`, `.tnum`) never shows
+ * more decimals than its currency has: 2 unless the nearest
+ * `[data-currency]` says otherwise (VND 0, by Intl, as lib/money does),
+ * read with the page language's decimal separator. In the page.
+ */
+function moneyDecimals(): string[] {
+  const lang = document.documentElement.lang || 'en';
+  const dec =
+    new Intl.NumberFormat(lang)
+      .formatToParts(1.5)
+      .find((p) => p.type === 'decimal')?.value ?? '.';
+  const sep = dec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const out: string[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>('.num, .tnum')) {
+    if (!el.getClientRects().length) continue;
+    const code = el.closest('[data-currency]')?.getAttribute('data-currency');
+    let max = 2;
+    if (code)
+      try {
+        max =
+          new Intl.NumberFormat('en', {
+            style: 'currency',
+            currency: code,
+          }).resolvedOptions().maximumFractionDigits ?? 2;
+      } catch {
+        max = 2;
+      }
+    for (const m of (el.textContent ?? '').matchAll(
+      new RegExp(`\\d${sep}(\\d+)`, 'g')
+    ))
+      if (m[1].length > max)
+        out.push(
+          `${el.tagName.toLowerCase()} "${m[0]}" (${m[1].length} decimals, ${
+            code ?? 'its currency'
+          } has ${max})`
+        );
+  }
+  return [...new Set(out)];
+}
+
 /** How much wider than the window the page is (0: none). In the page. */
 function pageWider(): number {
   const d = document.documentElement;
@@ -914,6 +955,7 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
       focusStates += e.states.filter((x) => x.focus).length;
     const focus: string[] = [];
     const codes: string[] = [];
+    const money: string[] = [];
     let views = 0;
     const darkBg = new Set<string>();
     const lightBg = new Set<string>();
@@ -956,6 +998,9 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
             );
             if (code) codes.push(`${entry.id}/${scenario}: ${code}`);
           }
+          if (scenario !== 'all' && frameWidth === 1280)
+            for (const m of await page.evaluate(moneyDecimals))
+              money.push(`${entry.id}/${scenario}: ${m}`);
           if (state?.focus && frameWidth === 1280) {
             const ok = await page.evaluate((sel) => {
               const a = document.activeElement;
@@ -1055,6 +1100,11 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
       codes,
       [],
       'every error state is in words, with no code (#77 G2, Product/UX)'
+    );
+    t.deepEqual(
+      money,
+      [],
+      'no money cell shows more decimals than its currency has (#77 G2, Product/UX S2 on v1)'
     );
     t.deepEqual(
       aloneLinks,
