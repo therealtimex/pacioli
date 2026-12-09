@@ -412,19 +412,37 @@ test('#90: the helpers', (t) => {
     restriction: GRANT,
     amount: '400.00',
     date: '2026-12-08',
-    reason: 'Deposit for the stage',
+    remark: 'Deposit for the stage',
   };
+  // Second contract correction (2026-12-08): the body has no `reason` (the
+  // route sets it, and refuses one sent); the note goes as `userRemark`.
   t.deepEqual(
     releaseBody(form, 'Sample treasurer', 'rr-1'),
     {
       restriction: GRANT,
       amount: '400.00',
       date: '2026-12-08',
-      reason: 'Deposit for the stage',
+      userRemark: 'Deposit for the stage',
       draftedBy: 'Sample treasurer',
       idempotencyKey: 'rr-1',
     },
-    'the amount as typed'
+    'the amount as typed, the note as userRemark, no reason'
+  );
+  t.deepEqual(
+    releaseBody({ ...form, remark: '  ' }, 'Sample treasurer', 'rr-2'),
+    {
+      restriction: GRANT,
+      amount: '400.00',
+      date: '2026-12-08',
+      draftedBy: 'Sample treasurer',
+      idempotencyKey: 'rr-2',
+    },
+    'no note: no userRemark, and still no reason'
+  );
+  t.deepEqual(
+    releaseIssues({ ...form, remark: '' }, '3800.00'),
+    [],
+    'the note is optional'
   );
   t.deepEqual(releaseIssues(form, '3800.00'), [], 'a valid release');
   // Contract correction (2026-12-08): the amount is required, no default.
@@ -442,10 +460,10 @@ test('#90: the helpers', (t) => {
     ['restrictions.release.badAmount']
   );
   t.deepEqual(
-    releaseIssues({ ...form, reason: ' ', date: '' }, '3800.00').map(
+    releaseIssues({ ...form, amount: '', date: '' }, '3800.00').map(
       (i) => i.field
     ),
-    ['date', 'reason']
+    ['date', 'amount']
   );
   t.deepEqual(
     restrictionRefusal(
@@ -706,9 +724,9 @@ test('#90: a release is a draft that waits for approval', async (t) => {
     'the amount starts empty'
   );
   t.notOk(amountInput?.props.placeholder, 'with no figure suggested in it');
-  await setValue(
-    inField(page, 'reason', 'release-reason'),
-    'Deposit for the stage'
+  t.notOk(
+    page.where('data-field', 'reason').length || page.one('release-reason'),
+    'the form has no reason field (the route sets it)'
   );
   await (
     page.one('release-form')!.props.onSubmit as (e: unknown) => Promise<void>
@@ -730,7 +748,7 @@ test('#90: a release is a draft that waits for approval', async (t) => {
   );
   await setValue(inField(page, 'amount', 'release-amount'), '400.00');
   await setValue(
-    inField(page, 'reason', 'release-reason'),
+    inField(page, 'remark', 'release-remark'),
     'Deposit for the stage'
   );
   const form = page.one('release-form')!;
@@ -742,7 +760,8 @@ test('#90: a release is a draft that waits for approval', async (t) => {
   t.ok(sent, 'POSTs a restriction-release draft');
   t.equal(sent?.args.restriction, GRANT);
   t.equal(sent?.args.amount, '400.00');
-  t.equal(sent?.args.reason, 'Deposit for the stage');
+  t.notOk('reason' in (sent?.args ?? {}), 'no reason in the request');
+  t.equal(sent?.args.userRemark, 'Deposit for the stage', 'the note');
   t.equal(sent?.args.draftedBy, 'Sample treasurer', 'as the signed-in name');
   t.ok(String(sent?.args.idempotencyKey).length > 4, 'with an idempotency key');
   t.notOk(
@@ -807,7 +826,6 @@ test('#90: a refused release says why at its field', async (t) => {
     });
     await page.clickWhere('data-release', PLEDGE);
     await setValue(inField(page, 'amount', 'release-amount'), '400.00');
-    await setValue(inField(page, 'reason', 'release-reason'), 'Lanterns');
     const date = inField(page, 'date', 'release-date');
     await setValue(date, '2026-12-08');
     await (
