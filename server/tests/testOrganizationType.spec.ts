@@ -220,7 +220,33 @@ async function chartState(fyo: Fyo) {
       parent: ModelNameEnum.AccountingSettings,
     })
   )[0]?.value;
-  return { accounts, named: named.sort(), reportingPack: pack ?? null };
+  // core-verify r58 S2-1: setup's regional records too (Vietnam's 12 VAT
+  // templates name the chart's accounts).
+  const taxes = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Tax, {
+      fields: ['name'],
+    })) as { name: string }[]
+  )
+    .map((r) => r.name)
+    .sort();
+  const taxLines = (
+    (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
+      fields: ['parent', 'account', 'payment_account', 'rate'],
+    })) as Record<string, unknown>[]
+  )
+    .map((r) =>
+      [r.parent, r.account ?? '', r.payment_account ?? '', String(r.rate)].join(
+        ' | '
+      )
+    )
+    .sort();
+  return {
+    accounts,
+    named: named.sort(),
+    reportingPack: pack ?? null,
+    taxes,
+    taxLines,
+  };
 }
 
 async function leaf(fyo: Fyo, filters: Record<string, unknown>) {
@@ -754,6 +780,49 @@ test('3f. Vietnam: only tt133 has a pack; the others are refused with their issu
     );
   }
   t.equal(await stored(fyo), 'tt133', 'still tt133');
+});
+
+// core-verify r58 S2-1: a Vietnamese company on the Standard chart (type
+// none) set to tt133 with nothing recorded gets what a TT133 setup makes:
+// the chart, its account settings and Vietnam's VAT templates.
+test("3g. Vietnam on the Standard chart → tt133: a fresh TT133 setup's chart, settings and VAT templates", async (t) => {
+  const fyo = await company({ country: 'Vietnam', chartOfAccounts: STANDARD });
+  t.equal(await stored(fyo), null, 'type none on the Standard chart');
+  const freshTT133 = await chartState(await company({ country: 'Vietnam' }));
+  t.ok(
+    freshTT133.taxes.length > 0,
+    `a fresh TT133 setup has VAT templates (${freshTT133.taxes.length})`
+  );
+
+  const out = await change(fyo, 'tt133');
+  t.equal(
+    out.status,
+    200,
+    `changed (${JSON.stringify(out.payload.error ?? '')})`
+  );
+  t.equal(await stored(fyo), 'tt133', 'stored tt133');
+  const after = await chartState(fyo);
+  t.deepEqual(
+    after.accounts,
+    freshTT133.accounts,
+    "the accounts: a fresh TT133 setup's"
+  );
+  t.deepEqual(
+    after.named,
+    freshTT133.named,
+    "the account settings: a fresh TT133 setup's (round off, write off, exchange accounts)"
+  );
+  t.deepEqual(
+    after.taxes,
+    freshTT133.taxes,
+    "the VAT templates: a fresh TT133 setup's"
+  );
+  t.deepEqual(
+    after.taxLines,
+    freshTT133.taxLines,
+    "their lines and accounts: a fresh TT133 setup's"
+  );
+  t.deepEqual(after, freshTT133, 'all of it');
 });
 
 test('cleanup', async (t) => {
