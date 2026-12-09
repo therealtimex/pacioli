@@ -1385,6 +1385,10 @@ const AMOUNTS_READ: [string, string][] = [
   ['25.000.000', '25000000'],
   ['25000000.0', '25000000'],
   ['25000000', '25000000'],
+  // verifier-2's r100 rows.
+  ['15.000.000', '15000000'],
+  ['15,000,000.00', '15000000'],
+  ['15.000.000,00', '15000000'],
 ];
 const AMOUNTS_REFUSED = [
   '25.000.000,50',
@@ -1394,6 +1398,7 @@ const AMOUNTS_REFUSED = [
   '12,34,567',
   '1,0000',
   '25.000,000',
+  '15000000.5',
 ];
 
 test('ui r143 4a: an amount is whole đồng: groups of three, a final .00 or ,00 dropped, anything else refused (PIT and CIT)', async (t) => {
@@ -1685,6 +1690,65 @@ for (const lang of LANGS) {
     t.end();
   });
 }
+
+test('ui r143 4e: the CIT page: the view’s refusal of an earlier year’s tax above Q1 lands at its field, in words (verifier-2 r100 S3 1)', async (t) => {
+  const m = words('en');
+  asOwner('en');
+  const calls: Any[] = [];
+  const page = await mountPage(path.join(pages, 'CitQuarters.vue'), {
+    route:
+      '/cit-quarters?year=2026&annualEstimate=300000000&priorYearInQ1=999999999999',
+    mocks: apiMocks({
+      view: async (_tk: string, name: string, q: Any) => {
+        calls.push([name, q]);
+        throw new ApiError(
+          400,
+          'VALIDATION_ERROR',
+          'priorYearInQ1 is more than Q1 set aside',
+          { field: 'priorYearInQ1' }
+        );
+      },
+    }),
+  });
+  try {
+    await settle(8);
+    t.equal(calls.length, 1, 'one read');
+    t.equal(
+      page.one('cit-quarters-priorYearInQ1')?.props['aria-invalid'],
+      true,
+      'the field marked'
+    );
+    t.ok(
+      flat(page.root).includes(m['citQuarters.problem.priorAboveQ1']),
+      'its words at the field'
+    );
+    t.notOk(page.one('cit-quarters-refused'), 'not a page refusal');
+    t.notOk(page.one('cit-quarters-sheet'), 'no sheet');
+    t.notOk(flat(page.root).includes('VALIDATION_ERROR'), 'no code shown');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r143 4f: the PIT runs: dependants from 0 to 20, 21 named at its line (verifier-2 r100 S4 1)', async (t) => {
+  const p = await import('../src/lib/pitReturn');
+  const run = (dep: string) =>
+    p.parseRuns(
+      ['month\tcode\tgrossPay\tdependants', `2026-07\tNV001\t1\t${dep}`].join(
+        '\n'
+      ),
+      '2026-Q3',
+      'I'
+    );
+  t.equal(run('20').runs[0]?.employees[0]?.dependants, 20, '20 read');
+  t.deepEqual(
+    run('21').problems.map((x) => [x.line, x.key, x.params?.value]),
+    [[2, 'pitReturn.problem.dependants', '21']],
+    '21 named at its line, nothing sent'
+  );
+  t.end();
+});
 
 test('ui r143: teardown', (t) => {
   if (shared && saved) Object.assign(shared.session, saved);
