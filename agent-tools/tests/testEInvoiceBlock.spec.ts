@@ -472,10 +472,17 @@ test("awaiting the tax authority's code: issued, refused", async (t) => {
 });
 
 test('e-invoicing switched off since: an issued e-invoice still exists, refused', async (t) => {
-  await setSettings({ einvoiceFrom: null });
+  // r184 (verify r138 S4): setAndSync with null leaves einvoiceFrom as it
+  // was; an empty provider really switches e-invoicing off.
+  await setSettings({ einvoiceProvider: '' });
+  t.equal(
+    await fyo.getValue('AccountingSettings', 'einvoiceProvider'),
+    '',
+    'switched off'
+  );
   const e = await refusal(cancel(issued));
   t.equal(e?.details?.reason, 'EINVOICE_ISSUED', e?.message);
-  await setSettings({ einvoiceFrom: '2026-04-01' });
+  await setSettings({ einvoiceProvider: 'fake' });
 });
 
 test('queued, sending or unknown: may be issued, refused (EINVOICE_PENDING)', async (t) => {
