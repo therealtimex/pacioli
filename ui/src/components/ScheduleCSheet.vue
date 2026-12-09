@@ -53,6 +53,33 @@ const DIFF_KEYS: Record<string, string> = {
   unmapped: 'scheduleC.diff.unmapped',
 };
 const preparerKey = (item: string) => `scheduleC.preparer.${item}`;
+/** v2 (Product/UX S2): accounts on no line: line 31 isn't final. */
+const unplaced = computed(() => props.sc.tie.unplaced);
+const cents = (v: string) => BigInt(Math.round(Number(v) * 100));
+const fromCents = (c: bigint) => {
+  const neg = c < 0n;
+  const a = neg ? -c : c;
+  return `${neg ? '-' : ''}${a / 100n}.${String(a % 100n).padStart(2, '0')}`;
+};
+/** S4-5: which way line 31 differs from the P&L's net profit. */
+const direction = computed(() => {
+  const d = cents(props.sc.tie.line31) - cents(props.sc.tie.profitAndLoss);
+  if (d === 0n) return '';
+  return t(d > 0n ? 'scheduleC.above' : 'scheduleC.below', {
+    amount: money(fromCents(d > 0n ? d : -d)),
+  });
+});
+/** S3-2: how far the 1099s received are above line 1. */
+const overBy = computed(() =>
+  props.sc.received1099.overLine1
+    ? money(
+        fromCents(
+          cents(props.sc.received1099.total) -
+            cents(props.sc.received1099.line1)
+        )
+      )
+    : ''
+);
 </script>
 
 <template>
@@ -117,6 +144,14 @@ const preparerKey = (item: string) => `scheduleC.preparer.${item}`;
                     data-test="note"
                     >{{ noteWords(l) }}</span
                   >
+                  <span
+                    v-if="l.line === '31' && unplaced"
+                    class="block text-sm font-semibold text-status-warn-fg"
+                    data-test="not-final"
+                    ><a href="#schedule-c-unmapped" class="underline">{{
+                      t('scheduleC.notFinal', { n: unplaced.accounts })
+                    }}</a></span
+                  >
                   <ul
                     v-if="l.accounts.length"
                     class="mt-1 space-y-0.5 text-xs font-normal"
@@ -165,6 +200,9 @@ const preparerKey = (item: string) => `scheduleC.preparer.${item}`;
           })
         }}
       </p>
+      <p v-if="direction" class="text-sm" data-test="schedule-c-direction">
+        {{ direction }}
+      </p>
       <ul
         v-if="sc.tie.differences.length"
         class="list-disc space-y-1 pl-5 text-sm"
@@ -177,10 +215,28 @@ const preparerKey = (item: string) => `scheduleC.preparer.${item}`;
               percent: 100 - sc.meals.percent,
             })
           }}
-          <span class="block text-xs text-text-muted">{{ d.why }}</span>
+          <span
+            v-if="d.kind === 'outside'"
+            class="block text-xs text-text-muted"
+            >{{ d.why }}</span
+          >
         </li>
       </ul>
       <p
+        v-if="unplaced"
+        class="text-sm font-semibold text-status-warn-fg"
+        data-ties="unplaced"
+        data-test="schedule-c-ties"
+      >
+        <a href="#schedule-c-unmapped" class="underline">{{
+          t('scheduleC.unplaced', {
+            n: unplaced.accounts,
+            amount: money(unplaced.amount),
+          })
+        }}</a>
+      </p>
+      <p
+        v-else
         class="text-sm font-semibold"
         :data-ties="sc.tie.ties ? 'true' : 'false'"
         data-test="schedule-c-ties"
@@ -195,6 +251,7 @@ const preparerKey = (item: string) => `scheduleC.preparer.${item}`;
 
     <section
       v-if="sc.unmapped.length"
+      id="schedule-c-unmapped"
       class="space-y-1"
       data-test="schedule-c-unmapped"
     >
@@ -231,7 +288,12 @@ const preparerKey = (item: string) => `scheduleC.preparer.${item}`;
           <template v-if="p.amount !== null">
             ·
             {{
-              t('scheduleC.onLine', { line: p.line, amount: money(p.amount) })
+              p.item === 'meals-80-percent'
+                ? t('scheduleC.mealsBefore', { amount: money(p.amount) })
+                : t('scheduleC.onLine', {
+                    line: p.line,
+                    amount: money(p.amount),
+                  })
             }}</template
           >
           <span class="block text-xs text-text-muted">{{ p.note }}</span>
@@ -278,6 +340,13 @@ const preparerKey = (item: string) => `scheduleC.preparer.${item}`;
             line1: money(sc.received1099.line1),
           })
         }}
+      </p>
+      <p
+        v-if="overBy"
+        class="text-sm font-semibold text-status-warn-fg"
+        data-test="over-line-1"
+      >
+        {{ t('scheduleC.overLine1', { amount: overBy }) }}
       </p>
       <p class="text-xs text-text-muted">
         {{ t('scheduleC.received1099Why') }}

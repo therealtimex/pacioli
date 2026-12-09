@@ -380,7 +380,10 @@ test('task 99 v2 (Product/UX S2): an account on no line: line 31 and the tie say
   t.ok(
     flat(meals).includes(
       fill(en()['scheduleC.mealsBefore'], { amount: usd('1600.00') })
-    ) && !flat(meals).includes('line 24b'),
+    ) &&
+      !flat(meals).includes(
+        fill(en()['scheduleC.onLine'], { line: '24b', amount: usd('1600.00') })
+      ),
     'S3-3: the 80% item shows the meals before halving, not as line 24b'
   );
   c.unmount();

@@ -13,6 +13,7 @@ import type { ScheduleC } from '../../src/lib/scheduleC';
 
 export const SCHEDULE_C_CONSULTANT: ScheduleC = {
   status: 'preview',
+  complete: true,
   statusNote: 'Preview: review with a US preparer. Not a filing.',
   year: '2026',
   fromDate: '2026-01-01',
@@ -439,6 +440,7 @@ export const SCHEDULE_C_CONSULTANT: ScheduleC = {
     ],
     ties: true,
     difference: '0.00',
+    unplaced: null,
     note: 'line 31 = the year’s P&L net profit (closing entries left out) plus each difference',
   },
   outside: [],
@@ -493,6 +495,7 @@ export const SCHEDULE_C_CONSULTANT: ScheduleC = {
 
 export const SCHEDULE_C_SHOP: ScheduleC = {
   status: 'preview',
+  complete: false,
   statusNote: 'Preview: review with a US preparer. Not a filing.',
   year: '2026',
   fromDate: '2026-01-01',
@@ -862,7 +865,7 @@ export const SCHEDULE_C_SHOP: ScheduleC = {
       label: 'Net profit or (loss)',
       kind: 'total',
       amount: '26900.00',
-      note: 'line 29 less line 30, with line 30 not taken: the preparer enters it',
+      note: 'Not final: 1 account on no line (unmapped), 700.00 in all, is left out of line 31 until it is placed. line 29 less line 30, with line 30 not taken: the preparer enters it',
       accounts: [],
     },
     {
@@ -946,7 +949,8 @@ export const SCHEDULE_C_SHOP: ScheduleC = {
     ],
     ties: true,
     difference: '0.00',
-    note: 'line 31 = the year’s P&L net profit (closing entries left out) plus each difference',
+    unplaced: { accounts: 1, amount: '700.00' },
+    note: 'Not final: line 31 leaves out 1 account on no line (unmapped), 700.00 in all; place each, then read again. line 31 = the year’s P&L net profit (closing entries left out) plus each difference',
   },
   outside: [
     {

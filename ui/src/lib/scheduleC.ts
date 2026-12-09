@@ -30,6 +30,8 @@ export interface ScheduleCLine {
 }
 export interface ScheduleC {
   status: 'preview';
+  /** v2: false while any account is on no line. */
+  complete: boolean;
   statusNote: string;
   year: string;
   fromDate: string;
@@ -57,6 +59,8 @@ export interface ScheduleC {
     }[];
     ties: boolean;
     difference: string;
+    /** v2: accounts on no line and what line 31 leaves out; null: none. */
+    unplaced: { accounts: number; amount: string } | null;
     note: string;
   };
   outside: {

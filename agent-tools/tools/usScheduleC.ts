@@ -222,6 +222,8 @@ export interface ScheduleCLineOut {
 
 export interface ScheduleCSummary {
   status: 'preview';
+  /** v2: false while any account is on no line (line 31 isn't final). */
+  complete: boolean;
   statusNote: string;
   year: string;
   fromDate: string;
@@ -249,6 +251,11 @@ export interface ScheduleCSummary {
     }[];
     ties: boolean;
     difference: string;
+    /**
+     * v2 (Product/UX S2): the accounts on no line, and how much line 31
+     * leaves out because of them; null when every account is placed.
+     */
+    unplaced: { accounts: number; amount: string } | null;
     note: string;
   };
   outside: {
@@ -480,6 +487,28 @@ export async function scheduleCSummary(
     });
   const explained = differences.reduce((a, d) => a + toCents(d.amount), 0n);
   const gap = l31 - (plNet + explained);
+  // v2 (Product/UX S2): an account on no line explains the tie's arithmetic
+  // but leaves line 31 unfinished: say so on the tie and on line 31.
+  const unplacedCents = unmapped.reduce((a, x) => a + signed(x), 0n);
+  const unplaced = unmapped.length
+    ? { accounts: unmapped.length, amount: fromCents(unplacedCents) }
+    : null;
+  const tieNote =
+    'line 31 = the year’s P&L net profit (closing entries left out) plus each difference';
+  if (unplaced) {
+    const n = `${unplaced.accounts} account${
+      unplaced.accounts === 1 ? '' : 's'
+    }`;
+    const l31Line = lines.find((l) => l.line === '31');
+    if (l31Line)
+      l31Line.note = `Not final: ${n} on no line (unmapped), ${
+        unplaced.amount
+      } in all, ${
+        unplaced.accounts === 1 ? 'is' : 'are'
+      } left out of line 31 until ${
+        unplaced.accounts === 1 ? 'it is' : 'each is'
+      } placed.${l31Line.note ? ` ${l31Line.note}` : ''}`;
+  }
 
   const received = (args.received1099 ?? []).map((x) => ({
     form: x.form,
@@ -493,6 +522,7 @@ export async function scheduleCSummary(
   const currency = String(fyo.singles.SystemSettings?.currency ?? '');
   return {
     status: 'preview',
+    complete: !unplaced,
     statusNote: SCHEDULE_C_PREVIEW_NOTE,
     year: String(table.year),
     fromDate,
@@ -519,7 +549,14 @@ export async function scheduleCSummary(
       differences,
       ties: gap === 0n,
       difference: fromCents(gap),
-      note: 'line 31 = the year’s P&L net profit (closing entries left out) plus each difference',
+      unplaced,
+      note: unplaced
+        ? `Not final: line 31 leaves out ${unplaced.accounts} account${
+            unplaced.accounts === 1 ? '' : 's'
+          } on no line (unmapped), ${
+            unplaced.amount
+          } in all; place each, then read again. ${tieNote}`
+        : tieNote,
     },
     outside,
     unmapped,
@@ -626,7 +663,7 @@ export function scheduleCCsv(r: ScheduleCSummary): string {
 export const getScheduleCSummary: ReadTool = {
   name: 'get_schedule_c_summary',
   kind: 'read',
-  description: `United States sole proprietors and single-member LLCs (#99, preview): the year's books on Schedule C (Form 1040), Profit or Loss From Business. Only for a US company of organization type "sole-proprietor" (BUSINESS_RULE_VIOLATION, details.reason SCHEDULE_C_NOT_A_SOLE_PROPRIETOR, otherwise), and only for a tax year in Pacioli's dated table (2026, from the IRS's 2026 form and instructions; VALIDATION_ERROR on year otherwise). The calendar year. \`lines\`: Part I (1 to 7), Part II (8 to 31, as printed: 16a/16b/16c, 20a/20b, 24a/24b, 27a/27b) and Part III (35, 36-39 together, 40 to 42), each with its amount and its accounts; an account's \`by\` says why it is there: "company" (set with set_account_schedule_c_line, or on a group above it, \`from\`), "type" (cost of goods sold and stock types on 4, depreciation on 13), "standard" (the Standard chart's own accounts by name) or "name" (words in a company's own account's name). Line 2 takes income accounts' debits (returns); line 30 is listed, never computed (amount null), and line 31 is before it. \`meals\`: line 24b at the year's percent (50%), the total, the deductible and the other half, with the rule and source. \`tie\`: line 31 against the year's P&L net profit (closing entries left out), each difference named (the meals not deductible, accounts \`outside\` Schedule C such as entertainment and the owner's own health insurance, \`unmapped\` accounts), \`ties\` and \`difference\`. \`unmapped\`: income and expense accounts with figures on no line, by name and amount (never guessed). \`draws\`: the owner's draws (equity), never on Schedule C. \`forThePreparer\`: the home office (line 30), the vehicle method (with the year's standard mileage rates, never applied), depreciation (the books' figure is the book figure), self-employment tax (Schedule SE) and the 80% meals exception: listed, never decided. \`received1099\`: the 1099-NEC and 1099-K amounts from the forms the owner received, given in the call (the books record none), listed against line 1. Amounts are decimal strings in dollars. ${SCHEDULE_C_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  description: `United States sole proprietors and single-member LLCs (#99, preview): the year's books on Schedule C (Form 1040), Profit or Loss From Business. Only for a US company of organization type "sole-proprietor" (BUSINESS_RULE_VIOLATION, details.reason SCHEDULE_C_NOT_A_SOLE_PROPRIETOR, otherwise), and only for a tax year in Pacioli's dated table (2026, from the IRS's 2026 form and instructions; VALIDATION_ERROR on year otherwise). The calendar year. \`lines\`: Part I (1 to 7), Part II (8 to 31, as printed: 16a/16b/16c, 20a/20b, 24a/24b, 27a/27b) and Part III (35, 36-39 together, 40 to 42), each with its amount and its accounts; an account's \`by\` says why it is there: "company" (set with set_account_schedule_c_line, or on a group above it, \`from\`), "type" (cost of goods sold and stock types on 4, depreciation on 13), "standard" (the Standard chart's own accounts by name) or "name" (words in a company's own account's name). Line 2 takes income accounts' debits (returns); line 30 is listed, never computed (amount null), and line 31 is before it. \`meals\`: line 24b at the year's percent (50%), the total, the deductible and the other half, with the rule and source. \`tie\`: line 31 against the year's P&L net profit (closing entries left out), each difference named (the meals not deductible, accounts \`outside\` Schedule C such as entertainment and the owner's own health insurance, \`unmapped\` accounts), \`ties\` and \`difference\`; \`tie.unplaced\` ({accounts, amount}, null when none) and \`complete\` false while any account is on no line: line 31 then isn't final (its note and the tie's say so), and \`ties\` only means the arithmetic holds. \`unmapped\`: income and expense accounts with figures on no line, by name and amount (never guessed). \`draws\`: the owner's draws (equity), never on Schedule C. \`forThePreparer\`: the home office (line 30), the vehicle method (with the year's standard mileage rates, never applied), depreciation (the books' figure is the book figure), self-employment tax (Schedule SE) and the 80% meals exception: listed, never decided. \`received1099\`: the 1099-NEC and 1099-K amounts from the forms the owner received, given in the call (the books record none), listed against line 1. Amounts are decimal strings in dollars. ${SCHEDULE_C_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await scheduleCSummary(ctx, args);
