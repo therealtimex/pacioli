@@ -714,6 +714,9 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // its donors. GET only; #91's approver POSTs stay refused.
   'donors',
   'donor-check',
+  // #90 (lead core2-task r117 item 4): and its donor restrictions, what's
+  // left of each. GET only; the release draft stays refused.
+  'donor-restrictions',
   // Approvals
   'approvals',
   'approvals/:id',

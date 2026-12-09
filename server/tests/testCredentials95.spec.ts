@@ -547,6 +547,11 @@ test('3. reads recorded before they are answered; a failing record refuses the r
     ),
     `a viewer reads donors (${donors.status} ${String(codeOf(donors) ?? '')}), donor-check (${check.status} ${String(codeOf(check) ?? '')}) and donor-restrictions (${restrictions.status} ${String(codeOf(restrictions) ?? '')})`
   );
+  t.deepEqual(
+    [restrictions.status, codeOf(restrictions), restrictions.text.includes('PACK_REQUIRED')],
+    [400, 'VALIDATION_ERROR', true],
+    "donor-restrictions reaches the tool: this company isn't on the US nonprofit chart (PACK_REQUIRED)"
+  );
   t.equal(
     (await reads(viewerB.id)).total - donorsBefore,
     3,
