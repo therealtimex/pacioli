@@ -35,6 +35,7 @@ import { getApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { einvoicingOf } from 'models/einvoice/einvoiceBlock';
 import { FakeEInvoiceProvider } from '../einvoice/fakeProvider';
 import { issueOf, runWorker, sweep, WorkerDeps } from '../einvoice/issues';
 import { accountName, setupVnTestFyo } from './vnFixture';
@@ -479,6 +480,11 @@ test('e-invoicing switched off since: an issued e-invoice still exists, refused'
     await fyo.getValue('AccountingSettings', 'einvoiceProvider'),
     '',
     'switched off'
+  );
+  t.equal(
+    await einvoicingOf(fyo),
+    null,
+    'e-invoicing is off (verify r60 S4-2)'
   );
   const e = await refusal(cancel(issued));
   t.equal(e?.details?.reason, 'EINVOICE_ISSUED', e?.message);
