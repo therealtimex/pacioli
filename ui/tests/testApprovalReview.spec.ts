@@ -277,7 +277,7 @@ const paymentSingle = () =>
     settles: SETTLES,
   });
 
-const cancelSingle = () =>
+const cancelSingle = (o: Record<string, unknown> = {}) =>
   single({
     id: 'APR-0303',
     schemaName: 'SalesInvoice',
@@ -308,6 +308,7 @@ const cancelSingle = () =>
       total: '301.00',
       currency: 'USD',
     },
+    ...o,
   });
 
 /** An inbox row for Next (the inbox's shape). */
@@ -376,7 +377,13 @@ function fakeApi(opts: {
   return { api, decided, inboxAsked };
 }
 
-async function mount(file: string, id: string, api: object, lang: Lang = 'en') {
+async function mount(
+  file: string,
+  id: string,
+  api: object,
+  lang: Lang = 'en',
+  extra: Record<string, Record<string, unknown>> = {}
+) {
   useSession(lang);
   return mountPage(path.join(pages, file), {
     route: `/a/${id}`,
@@ -392,6 +399,7 @@ async function mount(file: string, id: string, api: object, lang: Lang = 'en') {
       'lib/download': { ...download },
       'lib/focusHeading': { ...focusHeading },
       'lib/agentAccess': { ...agentAccess },
+      ...extra,
     },
   });
 }
@@ -673,7 +681,9 @@ test('70b item 3: nothing else waiting: "You’re all caught up"', async (t) => 
       signatureValid: true,
     },
   });
-  const { api } = fakeApi({ approval: () => decided, waiting: [] });
+  // v2 (verifier M3): the inbox still lists this request first; it is
+  // never its own Next.
+  const { api } = fakeApi({ approval: () => decided, waiting: [decided] });
   const m = await mount('ApprovalDetail.vue', 'APR-0301', api);
   try {
     await until(() => Boolean(m.one('caught-up')));
@@ -877,6 +887,386 @@ test('70b: the new words in en, vi and pl', (t) => {
   ];
   for (const lang of ['en', 'vi', 'pl'] as Lang[])
     for (const k of keys) {
+      const w = translate(lang, k);
+      t.ok(w && w !== k, `${lang} ${k}`);
+    }
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* v2 (Product/UX on v1, lead's v2 section; verifier v1 notes)          */
+/* ------------------------------------------------------------------ */
+
+const approvedDecision = (o: Record<string, unknown> = {}) => ({
+  decision: 'approve',
+  approverId: 'Lan Sample',
+  approverKind: 'human',
+  reason: 'Checked against the source documents',
+  decidedAt: '2026-06-04T09:52:00.000Z',
+  signatureValid: true,
+  ...o,
+});
+/** A cancel request in each of its states. */
+const CANCEL_STATES: Record<string, () => Any> = {
+  waiting: () => cancelSingle(),
+  approved: () =>
+    cancelSingle({
+      status: 'approved',
+      effectiveStatus: 'approved',
+      decision: approvedDecision(),
+    }),
+  cancelled: () =>
+    cancelSingle({
+      status: 'approved',
+      effectiveStatus: 'posted',
+      documentStatus: 'Cancelled',
+      posted: { at: '2026-06-04T10:00:00.000Z', by: 'sample-agent' },
+      decision: approvedDecision(),
+    }),
+  kept: () =>
+    cancelSingle({
+      status: 'rejected',
+      effectiveStatus: 'rejected',
+      decision: approvedDecision({
+        decision: 'reject',
+        reason: 'Keep the invoice: it shouldn’t be cancelled',
+      }),
+    }),
+};
+
+test('70b v2 S2: a cancel request reads by its state: To cancel, Cancelled, Kept; the danger panel only while it waits', async (t) => {
+  const seen: Record<string, unknown[]> = {};
+  for (const [state, make] of Object.entries(CANCEL_STATES)) {
+    const { api } = fakeApi({ approval: make, waiting: [] });
+    const m = await mount('ApprovalDetail.vue', 'APR-0303', api);
+    try {
+      await until(() => Boolean(m.one('cancel-compare')));
+      const card = m.byTest('compare-card-cancelled')[0];
+      seen[state] = [
+        m.byTest('cancel-danger').length,
+        m.text('compare-label-cancelled'),
+        card?.props['data-state'],
+        String(card?.props.class ?? '').includes('danger'),
+        m.text('action-cancel'),
+        m.one('decision-status') ? m.text('decision-status') : '',
+      ];
+    } finally {
+      m.unmount();
+    }
+  }
+  const line = (x: unknown) => String(x);
+  t.deepEqual(
+    seen.waiting,
+    [1, 'To cancel', 'toCancel', true, 'Cancel request', ''],
+    'waiting: the danger panel, "To cancel", the badge "Cancel request"'
+  );
+  t.deepEqual(
+    seen.approved.slice(0, 5),
+    [0, 'To cancel', 'toCancel', true, 'Cancel request'],
+    'approved, not cancelled yet: "To cancel", no danger panel'
+  );
+  t.ok(
+    /^Approved by you at .+ · Your agent cancels it next$/.test(
+      line(seen.approved[5])
+    ),
+    `approved: ${line(seen.approved[5])}`
+  );
+  t.deepEqual(
+    seen.cancelled.slice(0, 5),
+    [0, 'Cancelled', 'cancelled', true, 'Cancel request'],
+    'cancelled: "Cancelled", no danger panel'
+  );
+  t.deepEqual(
+    seen.kept.slice(0, 5),
+    [0, 'Kept', 'kept', false, 'Cancel request'],
+    'kept: "Kept", neutral, no danger panel'
+  );
+  t.ok(
+    /^You kept the invoice at .+ \(the cancellation was rejected\)$/.test(
+      line(seen.kept[5])
+    ),
+    `kept: ${line(seen.kept[5])}`
+  );
+  t.end();
+});
+
+test('70b v2 S4 7 and S3 5: a done cancel’s badge reads Cancelled; no "CANCEL:" lines', async (t) => {
+  for (const state of ['waiting', 'cancelled']) {
+    const { api } = fakeApi({ approval: CANCEL_STATES[state], waiting: [] });
+    const m = await mount('ApprovalDetail.vue', 'APR-0303', api);
+    try {
+      await until(() => Boolean(m.one('cancel-compare')));
+      const badge = m.where(
+        'data-status',
+        state === 'waiting' ? 'pending' : 'cancelled'
+      )[0];
+      t.ok(badge, `${state}: the header badge by its state`);
+      if (state === 'cancelled')
+        t.equal(
+          flat(badge),
+          'Cancelled',
+          'a done cancel reads Cancelled, not Posted'
+        );
+      t.notOk(
+        /CANCEL/.test(flat(m.root)),
+        `${state}: no "CANCEL" in capitals on the page`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+  t.end();
+});
+
+test('70b v2 S4 3 and verifier M7: the reasons on a cancel say which button they belong to', async (t) => {
+  const { api, decided } = fakeApi({ approval: CANCEL_STATES.waiting });
+  const m = await mount('ApprovalDetail.vue', 'APR-0303', api);
+  try {
+    await until(() => m.byTest('quick-reason-keep').length > 0);
+    await m.click('quick-reason-keep');
+    await m.click('approve');
+    t.deepEqual(
+      [
+        m.byTest('confirm-send').length,
+        flat(m.where('data-field', 'reason')[0]),
+      ],
+      [0, 'That reason is for keeping the invoice.'],
+      'Approve the cancellation with the Keep reason: refused at the field, saying so'
+    );
+    await m.click('quick-reason');
+    await m.click('reject');
+    t.deepEqual(
+      [
+        m.byTest('confirm-send').length,
+        flat(m.where('data-field', 'reason')[0]),
+      ],
+      [0, 'Say in your own words why you keep the invoice.'],
+      'Keep the invoice with the approve reason: refused, in the keep’s words'
+    );
+    t.equal(decided.length, 0, 'nothing sent');
+  } finally {
+    m.unmount();
+  }
+  t.end();
+});
+
+test('70b v2 S4 1: one-tap reasons by request kind; none when Approve isn’t offered', async (t) => {
+  const reasonsOn = async (file: string, id: string, opts: Any) => {
+    const { api } = fakeApi(opts);
+    const m = await mount(file, id, api);
+    try {
+      await until(() => Boolean(m.one('decide')));
+      return [
+        m.byTest('quick-reason').map((n) => flat(n)),
+        m.byTest('quick-reason-keep').length,
+      ];
+    } finally {
+      m.unmount();
+    }
+  };
+  t.deepEqual(
+    await reasonsOn('ApprovalDetail.vue', 'APR-0301', {
+      approval: () => single(),
+    }),
+    [['Checked against the source documents'], 0],
+    'a journal entry: Checked against the source documents only'
+  );
+  t.deepEqual(
+    await reasonsOn('ApprovalDetail.vue', 'APR-0302', {
+      approval: paymentSingle,
+    }),
+    [['Checked against the source documents', 'Matches the bank statement'], 0],
+    'a payment: and Matches the bank statement'
+  );
+  t.deepEqual(
+    await reasonsOn('BatchDetail.vue', 'APB-0201', { batch: () => batch() }),
+    [['Checked against the source documents', 'Matches the bank statement'], 0],
+    'a batch with a payment: both'
+  );
+  t.deepEqual(
+    await reasonsOn('ApprovalDetail.vue', 'APR-0303', {
+      approval: CANCEL_STATES.waiting,
+    }),
+    [['Checked against the source documents'], 1],
+    'a cancel: Checked … for Approve, and the Keep reason'
+  );
+  t.deepEqual(
+    await reasonsOn('ApprovalDetail.vue', 'APR-0301', {
+      approval: () =>
+        single({
+          current: false,
+          effectiveStatus: 'stale',
+          currentContentHash: 'x',
+        }),
+    }),
+    [[], 0],
+    'Approve not offered (the draft changed): no approve reasons'
+  );
+  t.end();
+});
+
+test('70b v2 S3 3: focus goes to the Human choice, and back to the link', async (t) => {
+  const focused: string[] = [];
+  const { api } = fakeApi({ batch: () => batch() });
+  const m = await mount('BatchDetail.vue', 'APB-0201', api, 'en', {
+    'lib/focusHeading': {
+      ...focusHeading,
+      focusAfter: async (sel: string) => {
+        focused.push(sel);
+        return true;
+      },
+    },
+  });
+  try {
+    await until(() => Boolean(m.one('decide')));
+    await m.click('deciding-for-other');
+    await m.click('decide-as-myself');
+    t.deepEqual(
+      focused,
+      ['[data-test="as-human"]', '[data-test="deciding-for-other"]'],
+      'opening: the Human radio; Decide as myself: back to the link'
+    );
+  } finally {
+    m.unmount();
+  }
+  t.end();
+});
+
+test('70b v2 S4 4: the confirmation says "As <name>", no "Human:"', async (t) => {
+  const { api } = fakeApi({ approval: () => single() });
+  const m = await mount('ApprovalDetail.vue', 'APR-0301', api);
+  try {
+    await until(() => m.byTest('quick-reason').length > 0);
+    await m.click('quick-reason');
+    await m.click('approve');
+    await until(() => m.byTest('confirm-as').length > 0);
+    t.equal(m.text('confirm-as'), 'As Lan Sample', 'As Lan Sample');
+  } finally {
+    m.unmount();
+  }
+  t.end();
+});
+
+test('70b v2 S4 5: Next names a cancel request as one', async (t) => {
+  const nextCancel = {
+    ...cancelSingle({ id: 'APR-0501' }),
+    overview: overview({
+      kind: 'cancel',
+      byType: [
+        {
+          schemaName: 'SalesInvoice',
+          isReturn: false,
+          paymentType: null,
+          count: 1,
+          total: '310.00',
+          currency: 'USD',
+        },
+      ],
+      total: { amount: '310.00', currency: 'USD' },
+    }),
+  };
+  const decided = single({
+    status: 'rejected',
+    effectiveStatus: 'rejected',
+    decision: approvedDecision({ decision: 'reject', reason: 'Wrong month' }),
+  });
+  const { api } = fakeApi({ approval: () => decided, waiting: [nextCancel] });
+  const m = await mount('ApprovalDetail.vue', 'APR-0301', api);
+  try {
+    await until(() => Boolean(m.one('next-request')));
+    t.equal(
+      m.text('next-request'),
+      'Next: cancel Sales invoice SINV-1012 · 310.00 USD',
+      'Next: cancel …'
+    );
+  } finally {
+    m.unmount();
+  }
+  t.end();
+});
+
+test('70b v2 S3 4: a posted payment reads This payment and Still owed', async (t) => {
+  const posted = paymentSingle();
+  posted.settles = [
+    {
+      ...SETTLES[0],
+      paymentPosted: true,
+      outstandingNow: '300.00',
+      outstandingAfter: '300.00',
+    },
+  ];
+  const { api } = fakeApi({ approval: () => posted });
+  const m = await mount('ApprovalDetail.vue', 'APR-0302', api);
+  try {
+    await until(() => Boolean(m.one('payment-settles')));
+    t.deepEqual(
+      [
+        m.byTest('settles-now').length,
+        m.text('settles-this'),
+        m.text('settles-still'),
+      ],
+      [0, '200.00 USD', '300.00 USD'],
+      'no Owed now / Owed after pair once it posted: This payment, Still owed'
+    );
+  } finally {
+    m.unmount();
+  }
+  t.end();
+});
+
+test('70b v2 S4 8 and verifier note 1: the words', async (t) => {
+  const { api } = fakeApi({
+    approval: () => cancelSingle({ replacement: null }),
+  });
+  const m = await mount('ApprovalDetail.vue', 'APR-0303', api);
+  try {
+    await until(() => Boolean(m.one('compare-none')));
+    t.equal(
+      m.text('compare-none'),
+      'No replacement is linked to this request.',
+      'no replacement linked'
+    );
+  } finally {
+    m.unmount();
+  }
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const review = require('../src/lib/review') as Any;
+  const tr = (k: string, p: Any = {}) => translate('en', k, p);
+  t.deepEqual(
+    [
+      review.postingWords(tr, {
+        action: 'confirm',
+        batch: false,
+        posted: 0,
+        documents: 1,
+        effectiveStatus: 'approved',
+      }),
+      review.postingWords(tr, {
+        action: 'confirm',
+        batch: false,
+        posted: 1,
+        documents: 1,
+        effectiveStatus: 'posted',
+      }),
+    ],
+    ['Your agent confirms the order next', 'Confirmed'],
+    'an order confirmation confirms, never posts'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    for (const k of [
+      'cancel.toCancel',
+      'cancel.kept',
+      'status.cancelled',
+      'action.cancelRequest',
+      'after.keptByYou',
+      'after.keptBy',
+      'after.agentConfirmNext',
+      'after.confirmedOne',
+      'after.nextCancel',
+      'settles.stillOwed',
+      'decide.needKeepReason',
+      'decide.keepReasonOnApprove',
+    ]) {
       const w = translate(lang, k);
       t.ok(w && w !== k, `${lang} ${k}`);
     }
