@@ -81,6 +81,14 @@ const einvoiceShown = computed(() =>
 );
 onMounted(doc.load);
 onMounted(einvoice.load);
+// ui-dev's reading S3-1: on a reload the company view may come after the
+// page mounts; read the e-invoice once it says Vietnam.
+watch(
+  () => session.companyView?.country ?? null,
+  (country, before) => {
+    if (country !== before) void einvoice.load();
+  }
+);
 watch(
   () => [props.schemaName, props.name],
   () => {

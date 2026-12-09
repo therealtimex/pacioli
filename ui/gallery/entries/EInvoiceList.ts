@@ -3,11 +3,7 @@ import EInvoiceList from '../../src/components/EInvoiceList.vue';
 import type { EInvoiceList as List } from '../../src/lib/einvoices';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
-import {
-  EINV_LIST,
-  EINV_LIST_EMPTY,
-  EINV_REFUSED,
-} from '../sample/einvoices';
+import { EINV_LIST, EINV_LIST_EMPTY, EINV_REFUSED } from '../sample/einvoices';
 
 const list = (l: List, state: string | null = null) =>
   h(EInvoiceList, { list: l, state: state as never });
@@ -25,7 +21,7 @@ const LONG: List = {
 export default defineEntry({
   id: 'einvoice-list',
   title: 'E-invoices list',
-  group: 'Statements',
+  group: 'Sales',
   source: 'EInvoiceList.vue',
   about:
     'Vietnam’s e-invoices (issue 114): the counts by state, each a filter, and one row per invoice with its state in words and, once issued, its series and number. An invoice Pacioli doesn’t issue isn’t listed; one line says where its reason is.',
@@ -33,7 +29,8 @@ export default defineEntry({
     {
       id: 'default',
       kind: 'default',
-      label: 'Every state once: issued, awaiting the code, queued, sending, refused (twice), not known, next in line',
+      label:
+        'Every state once: issued, awaiting the code, queued, sending, refused (twice), not known, next in line',
       render: () => list(EINV_LIST),
     },
     {
@@ -46,7 +43,8 @@ export default defineEntry({
     {
       id: 'filtered',
       kind: 'other',
-      label: 'Filtered on refused',
+      label:
+        'Filtered on refused: every count stays, so another state is one tap',
       render: () =>
         list(
           {
@@ -63,6 +61,12 @@ export default defineEntry({
       kind: 'other',
       label: 'Nothing issued yet',
       render: () => list(EINV_LIST_EMPTY),
+    },
+    {
+      id: 'empty-dates',
+      kind: 'other',
+      label: 'Nothing for these dates',
+      render: () => h(EInvoiceList, { list: EINV_LIST_EMPTY, dated: true }),
     },
     {
       id: 'long',
