@@ -712,6 +712,12 @@ function switchCompany() {
       >
       <Card class="p-4 space-y-3">
         <h2 class="font-semibold">{{ t('companies.list') }}</h2>
+        <!-- #76 S3-8 (lead's answer to the task 76 PLAN): the one rule for
+             showing a key again, said once. It is the server's own rule
+             (server/companyArchive.ts): this page shows nothing more. -->
+        <p class="text-sm text-text-muted" data-test="companies-key-rule">
+          {{ t('companies.keyRule') }}
+        </p>
         <!-- lead r113 (Product/UX S4-4): on a 72 rem page (nav.ts), the
              workspace column has a floor and the buttons a cap, so a flag
              reads in a few lines at 1280 px, not seven. -->
@@ -1310,28 +1316,41 @@ function switchCompany() {
             t(issues.companyName)
           }}</FieldError>
         </div>
-        <div class="space-y-1" data-field="id">
-          <Label for="companies-id">{{ t('companies.new.id') }}</Label>
-          <Input
-            id="companies-id"
-            :model-value="form.id"
-            autocomplete="off"
-            spellcheck="false"
-            class="font-mono"
-            :aria-invalid="!!issues.id"
-            data-test="companies-new-id"
-            @update:model-value="
-              (v) => {
-                idTouched = true;
-                form.id = v;
-              }
-            "
-          />
-          <HelpText>{{ t('companies.new.idHelp') }}</HelpText>
-          <FieldError v-if="issues.id" field="id">{{
-            t(issues.id)
-          }}</FieldError>
-        </div>
+        <!-- #76 S3-8: the id is filled from the name; it waits behind
+             Advanced, open by itself when it was typed or is refused. -->
+        <details
+          class="text-sm"
+          :open="idTouched || !!issues.id"
+          data-test="companies-advanced"
+        >
+          <summary class="link cursor-pointer w-fit">
+            {{ t('companies.new.advanced') }}
+          </summary>
+          <div class="pt-2">
+            <div class="space-y-1" data-field="id">
+              <Label for="companies-id">{{ t('companies.new.id') }}</Label>
+              <Input
+                id="companies-id"
+                :model-value="form.id"
+                autocomplete="off"
+                spellcheck="false"
+                class="font-mono"
+                :aria-invalid="!!issues.id"
+                data-test="companies-new-id"
+                @update:model-value="
+                  (v) => {
+                    idTouched = true;
+                    form.id = v;
+                  }
+                "
+              />
+              <HelpText>{{ t('companies.new.idHelp') }}</HelpText>
+              <FieldError v-if="issues.id" field="id">{{
+                t(issues.id)
+              }}</FieldError>
+            </div>
+          </div>
+        </details>
         <div class="space-y-1" data-field="country">
           <Label for="companies-country">{{ t('setup.country') }}</Label>
           <!-- #64: the server's countries; an older server: typed. -->

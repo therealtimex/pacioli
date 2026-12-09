@@ -1,0 +1,12 @@
+{
+  "name": "AccountingSettings",
+  "fields": [
+    {
+      "fieldname": "taxId",
+      "label": "EIN",
+      "fieldtype": "Data",
+      "placeholder": "12-3456789",
+      "section": "Default"
+    }
+  ]
+}

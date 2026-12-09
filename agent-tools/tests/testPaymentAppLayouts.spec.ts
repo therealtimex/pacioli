@@ -106,6 +106,8 @@ test('setup: United States company, app and bank accounts', async (t) => {
   await setupInstance(':memory:', options, fyo);
   await account('PayPal', 'Bank Accounts', 'Bank');
   await account('PayPal Two', 'Bank Accounts', 'Bank');
+  await account('PayPal Three', 'Bank Accounts', 'Bank');
+  await account('PayPal Four', 'Bank Accounts', 'Bank');
   await account('Venmo', 'Bank Accounts', 'Bank');
   await account('Eventbrite', 'Bank Accounts', 'Bank');
   await account('Checking', 'Bank Accounts', 'Bank');
@@ -390,6 +392,104 @@ test('paypal: another currency', async (t) => {
   );
 });
 
+// v3 (agent-dev N1): an overlapping re-export makes a statement of its new
+// rows only, so its balances are the ones around those rows. Opening 140.00;
+// -40.00 on 02/01, +10.00 and +20.00 on 02/02, +5.00 on 02/03.
+test('paypal: an overlapping re-export takes the balances around its new rows', async (t) => {
+  const z = row(
+    '02/01/2026',
+    '09:00:00',
+    '3CC00000000000000',
+    '-40.00',
+    '100.00'
+  );
+  const a = row(
+    '02/02/2026',
+    '09:00:00',
+    '3CC00000000000001',
+    '10.00',
+    '110.00'
+  );
+  const b = row(
+    '02/02/2026',
+    '12:00:00',
+    '3CC00000000000002',
+    '20.00',
+    '130.00'
+  );
+  const c = row(
+    '02/03/2026',
+    '09:00:00',
+    '3CC00000000000003',
+    '5.00',
+    '135.00'
+  );
+  const load = (account: string, rows: string[]) =>
+    tool('import_bank_statement', {
+      account,
+      layout: 'paypal',
+      content: [HEAD, ...rows].join('\n'),
+    });
+  const stored = async (statement: string) => {
+    const s = (await fyo.db.get('BankStatement', statement, [
+      'openingBalance',
+      'closingBalance',
+      'hasBalances',
+    ])) as Any;
+    const money = (v: Any) =>
+      (v && typeof v === 'object' ? v : fyo.pesa(v ?? 0)).round(2);
+    return [money(s.openingBalance), money(s.closingBalance), !!s.hasBalances];
+  };
+  const shape = (r: Any) => [
+    r.created,
+    r.rows.duplicateRows,
+    r.openingBalance,
+    r.closingBalance,
+    r.balanceNote,
+  ];
+
+  const first = await load('PayPal Three', [a, b]);
+  t.deepEqual(
+    shape(first),
+    [2, [], '100.00', '130.00', null],
+    'the first file'
+  );
+
+  const later = await load('PayPal Three', [a, b, c]);
+  t.deepEqual(
+    shape(later),
+    [1, [2, 3], '130.00', '135.00', null],
+    "newer rows added: the statement runs 130.00 to 135.00, not from the file's 100.00"
+  );
+  t.deepEqual(
+    await stored(later.statement),
+    ['130.00', '135.00', true],
+    'stored so'
+  );
+
+  const earlier = await load('PayPal Three', [c, b, a, z]);
+  t.deepEqual(
+    shape(earlier),
+    [1, [2, 3, 4], '140.00', '100.00', null],
+    "an older row added, newest first: 140.00 to 100.00, not to the file's 135.00"
+  );
+  t.deepEqual(await stored(earlier.statement), ['140.00', '100.00', true]);
+
+  await load('PayPal Four', [b]);
+  const gap = await load('PayPal Four', [a, b, c]);
+  t.deepEqual(
+    shape(gap).slice(0, 4),
+    [2, [3], null, null],
+    'new rows on both sides of an imported one: no balances'
+  );
+  t.match(
+    gap.balanceNote,
+    /rows 3 were imported before/,
+    'and the note says why'
+  );
+  t.deepEqual(await stored(gap.statement), ['0.00', '0.00', false]);
+});
+
 test('venmo: business statement', async (t) => {
   const r = await tool('import_bank_statement', {
     account: 'Venmo',
@@ -421,6 +521,52 @@ test('venmo: business statement', async (t) => {
     'the instant transfer: 98.25 reaches the bank, 1.75 fee'
   );
   t.deepEqual(r.totals.net, '-52.39', '100.00 + net = 47.61');
+
+  // Task 92 v3 S4 (verifier v3 note 1): an overlapping re-export, the same
+  // file with one newer row. Venmo gives no balance per row, so the new
+  // statement takes no balances, and the note says why.
+  const rows = VENMO.split('\n');
+  const end = rows.findIndex((l) => l.startsWith(',,,,,,,,,,,,,,,,,,$47.61'));
+  const again = await tool('import_bank_statement', {
+    account: 'Venmo',
+    layout: 'venmo',
+    content: [
+      ...rows.slice(0, end),
+      ',4000000000000000006,2026-02-08T09:00:00,Payment,Complete,Workshop seat,Example Customer F,Example Business,+ $20.00,,,- $0.88,+ $19.12,,,,Venmo balance,,,,Venmo,,',
+      ...rows.slice(end),
+    ].join('\n'),
+  });
+  t.deepEqual(
+    [
+      again.created,
+      again.rows.imported,
+      again.rows.duplicateRows,
+      again.feeAccountSource,
+      again.openingBalance,
+      again.closingBalance,
+    ],
+    [2, 1, [5, 6, 9], 'remembered', null, null],
+    'the new row only (gross and fee); the three imported rows counted as duplicates; no balances'
+  );
+  t.match(
+    again.balanceNote,
+    /rows 5, 6, 9 were imported before/,
+    'the note names the rows imported before'
+  );
+  const stored = (await fyo.db.get('BankStatement', again.statement, [
+    'hasBalances',
+  ])) as Any;
+  t.equal(!!stored.hasBalances, false, 'stored without balances');
+  t.deepEqual(
+    pick(await linesOf('Venmo'))
+      .map((l) => l.slice(0, 2))
+      .slice(-2),
+    [
+      ['Gross', '20.00'],
+      ['Fee', '-0.88'],
+    ],
+    'the new row: 20.00 gross, 0.88 fee'
+  );
 });
 
 test('eventbrite: orders, both fees, tax on fees, payout, reserve', async (t) => {
@@ -454,6 +600,28 @@ test('eventbrite: orders, both fees, tax on fees, payout, reserve', async (t) =>
     'the payout'
   );
   t.equal(r.totals.net, '2.73');
+
+  // v3 (agent-dev N2): the tax on fees went to Fee Tax. Made the newest fee
+  // line (lines of one import share their created time), the fee account
+  // remembered is still the fee account.
+  const tax = (await linesOf('Eventbrite')).find(
+    (l: Any) => l.counterAccount === 'Fee Tax'
+  );
+  await fyo.db.update('BankStatementLine', {
+    name: tax.name,
+    created: new Date('2099-01-01T00:00:00Z'),
+  });
+  const again = await tool('import_bank_statement', {
+    account: 'Eventbrite',
+    layout: 'eventbrite',
+    content: EVENTBRITE,
+    dryRun: true,
+  });
+  t.deepEqual(
+    [again.feeAccount, again.feeAccountSource],
+    ['Payment App Fees', 'remembered'],
+    'remembered: the fee account, not the tax-on-fees account'
+  );
 });
 
 test('zelle: the counterparty feeds suggest_matches', async (t) => {
@@ -477,6 +645,36 @@ test('zelle: the counterparty feeds suggest_matches', async (t) => {
       'Example Customer D',
       { type: 'Payment', party: 'Example Customer D' },
     ]
+  );
+
+  // v3 (agent-dev N3): the party is looked up by the name's longest word
+  // first; a name that differs only by accents still matches.
+  await fyo.doc
+    .getNewDoc('Party', { name: 'José García-López', role: 'Customer' })
+    .sync();
+  await tool('import_bank_statement', {
+    account: 'Checking',
+    content:
+      'date,amount,description\n2026-01-13,42.00,Zelle payment from JOSE GARCIA LOPEZ Conf# ab12cd36\n2026-01-13,43.00,Zelle payment from Example Customer Zed Conf# ab12cd35\n',
+    mapping: { date: 'date', amount: 'amount', description: 'description' },
+  });
+  const byAmount = async (amount: string) =>
+    (await linesOf('Checking')).find((l: Any) => l.amount === amount);
+  const accented = await tool('suggest_matches', {
+    line: (await byAmount('42.00')).name,
+  });
+  t.deepEqual(
+    [accented.counterparty, accented.partyMatch],
+    ['JOSE GARCIA LOPEZ', 'José García-López'],
+    'case, accents and the hyphen ignored'
+  );
+  const none = await tool('suggest_matches', {
+    line: (await byAmount('43.00')).name,
+  });
+  t.deepEqual(
+    [none.counterparty, none.partyMatch, none.suggestedDraft],
+    ['Example Customer Zed', null, null],
+    'no party of that name: none'
   );
 });
 

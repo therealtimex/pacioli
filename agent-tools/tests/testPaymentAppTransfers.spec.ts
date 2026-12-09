@@ -27,6 +27,7 @@ const WRITES = [
   'import_bank_statement',
   'create_draft_from_bank_line',
   'reconcile_bank_line',
+  'unreconcile_bank_line',
 ];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -209,6 +210,34 @@ test('PayPal first: the payout drafts the transfer; the bank line matches it', a
     [again.code, again.details?.bankCode],
     ['CONFLICT', 'BANK_DOCUMENT_ALREADY_RECONCILED'],
     'a third line on Checking cannot clear it again'
+  );
+
+  // v3 (core-dev observation 1, agent-dev N4): cleared on both sides, the
+  // journal entry can't be cancelled until both lines are unreconciled.
+  const cancel = async () => {
+    try {
+      await (await fyo.doc.getDoc('JournalEntry', je)).cancel();
+      return null;
+    } catch (e) {
+      return (e as Error).message;
+    }
+  };
+  const named = (message: string | null) =>
+    [payout.name, bank.name].filter((n) => message?.includes(n));
+  const both = await cancel();
+  t.equal(named(both).length, 1, `refused, naming one line: ${both}`);
+  await tool('unreconcile_bank_line', { line: named(both)[0] });
+  const one = await cancel();
+  t.deepEqual(
+    named(one),
+    [payout.name, bank.name].filter((n) => n !== named(both)[0]),
+    `one side unreconciled: still refused, naming the other: ${one}`
+  );
+  await tool('unreconcile_bank_line', { line: named(one)[0] });
+  t.equal(await cancel(), null, 'both unreconciled: cancelled');
+  t.ok(
+    (await fyo.db.get('JournalEntry', je, ['cancelled'])).cancelled,
+    'the journal entry is cancelled'
   );
 });
 

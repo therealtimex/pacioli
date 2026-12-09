@@ -55,9 +55,16 @@ export default language({
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Approver key or cashier sign-in',
+    'signin.token': 'Paste your sign-in key',
     'signin.name': 'Your name',
     'signin.nameHelp': 'Recorded with every decision you make.',
+    'signin.where.line':
+      'The owner’s approver key is kept on the computer that runs Pacioli.',
+    'signin.where.title': 'Where is it?',
+    'signin.cashierLabel':
+      'Cashier? Paste the sign-in key the owner gave you; no name needed.',
+    'signin.as': 'Signing in as {name}',
+    'signin.notYou': 'Not you?',
     'signin.submit': 'Sign in',
     'signin.checking': 'Checking…',
     'signin.session':
@@ -256,9 +263,11 @@ export default language({
       'Enter an amount of 0 or more, with at most 2 decimals.',
     'donors.value.reason': 'Value in return, set on the Donors page',
     'donors.value.done': 'Value in return saved for {document}.',
+    'donors.inLetter': 'In the letter',
+    'donors.netReceived': 'Net received in {year}: {amount}',
     'donors.adjustments': 'Adjustments',
     'donors.adjustmentsHelp':
-      'Refunds and gifts returned in full, netted into the totals. A credit note made against a gift’s invoice is taken off that gift, in the letter too.',
+      'Refunds and gifts returned in full are taken off Net received. A credit note in the gift’s own year is taken off that gift, in the letter too; one in a later year isn’t, and is listed here.',
     'donors.notInLetter': 'Not in the letter: check with your tax preparer.',
     'donors.pledgedHelp':
       'Invoiced but not paid by the year’s end. A letter counts only what was received.',
@@ -269,11 +278,33 @@ export default language({
     'donors.returnedInFull': 'returned in full:',
     'donors.inKind.title': 'In-kind contributions',
     'donors.inKind.help':
-      'Gifts of goods or services are described in a letter, not valued. Letters for them are not ready yet.',
+      'Letters for gifts of goods come later. They describe the gift without a value.',
     'donors.inKind.notChecked':
       'In-kind contributions are not in this check yet.',
-    'donors.unattributed':
-      '{count} entries on contribution accounts name no donor ({total}). Add the donor to the line to include them.',
+    // Task 91b: Product/UX's follow-up round.
+    'donors.notUs':
+      'Donors and their letters are for a company in the United States.',
+    'donors.check.needsAckAndDisclosure':
+      'needs a letter with a disclosure of the {value} given in return',
+    'donors.acknowledged.changed': 'Made for {amount}, changed since',
+    'donors.value.editFor': 'Value in return, {document}',
+    'donors.value.overGift': 'More than the gift',
+    'donors.missing.address':
+      "The letters are missing the company's address. Ask your agent to set it.",
+    'donors.missing.ein':
+      "The letters are missing the company's EIN. Ask your agent to set it.",
+    'donors.missing.both':
+      "The letters are missing the company's address and EIN. Ask your agent to set them.",
+    'donors.laterCreditNote':
+      ', a credit note on {gift} (a {year} gift). The {year} letter isn’t changed: check with your tax preparer.',
+    'donors.status.madeNothingNow':
+      'Letter made {date} for {amount}; nothing received now',
+    'donors.unattributed.one':
+      '{count} entry on contribution accounts names no donor ({total}):',
+    'donors.unattributed.other':
+      '{count} entries on contribution accounts name no donor ({total}):',
+    'donors.unattributedHow':
+      'Ask your agent to reverse it and enter it again with the donor on the line.',
     'contacts.statement': 'Statement',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'What this approval posts',
@@ -713,6 +744,10 @@ export default language({
     'bs.totalLiabilityAndEquity': 'Total liabilities and equity',
     'bs.profitBroughtForward': 'Profit brought forward',
     'bs.profitForPeriod': 'Profit for the period',
+    'chart.empty': 'Nothing is booked this year yet.',
+    'chart.emptyNext':
+      'Ask your agent to record your invoices and bills; they show here once you approve them.',
+    'chart.emptyLink': 'Open Approvals',
     'chart.title': 'This fiscal year',
     'chart.range':
       '{from} to {to}, in {currency}. From the profit and loss and the bank ledgers.',
@@ -794,9 +829,9 @@ export default language({
     'home.waitingCountChanged':
       '{what} waiting, {changed} of them changed since the request',
     'home.bankHidden.one':
-      '{count} bank account with no balance, no statement and no lines is not listed here.',
+      '{count} bank account with nothing in it yet isn’t shown.',
     'home.bankHidden.other':
-      '{count} bank accounts with no balance, no statement and no lines are not listed here.',
+      '{count} bank accounts with nothing in them yet aren’t shown.',
     'list.and': ' and ',
     'count.batch.one': '{count} batch',
     'count.batch.other': '{count} batches',
@@ -1135,8 +1170,7 @@ export default language({
     'settings.second.what':
       'When it is on, nobody approves a draft they made in the approval UI: someone else must. Drafts an agent makes are not affected; they always need an approver.',
     'settings.second.state': 'Now: {state}',
-    'settings.second.turnOn': 'Turn it on',
-    'settings.second.turnOff': 'Turn it off',
+    'settings.second.switch': 'Ask a second person to approve',
     'settings.reason': 'Reason (required, stored with the change)',
     'settings.reasonHelp': 'Recorded as an approver action by {name} (Human).',
     'settings.changed':
@@ -1228,6 +1262,10 @@ export default language({
       'Nothing dated on or before {date}, in this period or any earlier one, can be posted or cancelled until an approver reopens it.',
     'close.confirm.stillOpen':
       'Still open in this period: {count}. Once closed, those drafts and approvals cannot post until it is reopened.',
+    'close.confirm.openList': 'What stays open:',
+    'close.reviewOpen.one': 'Review the {count} open item',
+    'close.reviewOpen.other': 'Review the {count} open items',
+    'close.closeAnyway': 'Close anyway…',
     'close.confirm.closeSend': 'Yes, close the books',
     'close.confirm.moveTitle': 'Reopen: closed up to {date} only?',
     'close.confirm.moveWhat':
@@ -2698,6 +2736,9 @@ export default language({
     'companies.new.title': 'New company',
     'companies.new.intro':
       'A company of its own on this installation, with its own books and keys.',
+    'companies.new.advanced': 'Advanced',
+    'companies.keyRule':
+      'Any open company’s agent key and a further company’s approver key can be shown again here; each showing is recorded. Your own approver key and a cashier’s sign-in key are never shown again.',
     'companies.new.id': 'Its id',
     'companies.new.idHelp':
       'Lowercase letters, digits and hyphens, at most 40; it names the company’s folder.',
@@ -2898,6 +2939,12 @@ export default language({
     'dims.col.project': 'Project',
     'dims.col.party': 'Party',
     'dims.col.status': 'Status',
+    'dims.col.income': 'Income',
+    'dims.col.cost': 'Cost',
+    'dims.ytd': 'This year to date, {from} – {to}',
+    'dims.toPl': 'Profit and loss by cost centre',
+    'dims.unassigned':
+      'Not assigned to a centre: income {income} · cost {cost}',
     'dims.open': 'open',
     'dims.closed': 'closed',
     'cashiers.refused.tokenInvalid':
@@ -3163,9 +3210,9 @@ export default language({
     'companies.link': 'Link to a workspace',
     'companies.act.title.replaceKey': 'Replace {name}’s agent key',
     'companies.act.what.replaceKey':
-      '{name} gets a new agent key, shown once on this page. The old key is refused from the next call, wherever it is. Its workspace link stays. Recorded in your log.',
+      '{name} gets a new agent key, shown now; you can show it again here, and each time is recorded. The old key is refused from the next call, wherever it is. Its workspace link stays. Recorded in your log.',
     'companies.act.what.replaceKeyUnlinked':
-      '{name} gets a new agent key, shown once on this page. The old key is refused from the next call, wherever it is. It isn’t linked to a workspace yet. Recorded in your log.',
+      '{name} gets a new agent key, shown now; you can show it again here, and each time is recorded. The old key is refused from the next call, wherever it is. It isn’t linked to a workspace yet. Recorded in your log.',
     'companies.act.then.replaceKey':
       'Then put the new key in workspace {slug}’s secret in RealTimeX (Settings → Secrets), in place of the old one.',
     'companies.act.then.replaceKeyUnlinked':
@@ -3173,7 +3220,7 @@ export default language({
     'companies.act.send.replaceKey': 'Replace it',
     'companies.act.title.unlink': 'Unlink {name} from {slug}',
     'companies.act.what.unlink':
-      '{name} is no longer linked to workspace {slug}, and gets a new agent key, shown once on this page, so the old workspace stops working. Recorded in your log.',
+      '{name} is no longer linked to workspace {slug}, and gets a new agent key, so the old workspace stops working. The new key is shown now; you can show it again here, and each time is recorded. Recorded in your log.',
     'companies.act.then.unlink':
       'Then put the new key in the secret of the workspace that keeps {name}’s books from now on (RealTimeX, Settings → Secrets), and delete the old workspace’s secret.',
     'companies.act.send.unlink': 'Unlink',

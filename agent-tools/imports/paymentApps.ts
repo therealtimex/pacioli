@@ -94,6 +94,12 @@ export interface AppStatement {
   closingBalance: string | null;
   /** Why the balances were not taken, when they were not. */
   balanceNote: string | null;
+  /**
+   * PayPal, when the balances were taken: each imported row's balance
+   * before and after it, oldest first. bank.ts takes an overlapping
+   * re-export's balances from its new rows (#92 N1).
+   */
+  rowBalances?: { row: number; before: string; after: string }[];
   /** Eventbrite: net sales imported less payouts imported. */
   reserveHeld: string | null;
 }
@@ -331,7 +337,11 @@ class Builder {
     header: { row: number; columns: Record<string, number> },
     extra: Pick<
       AppStatement,
-      'openingBalance' | 'closingBalance' | 'balanceNote' | 'reserveHeld'
+      | 'openingBalance'
+      | 'closingBalance'
+      | 'balanceNote'
+      | 'reserveHeld'
+      | 'rowBalances'
     >
   ): AppStatement {
     const d = this.decimals;
@@ -684,6 +694,7 @@ export function parsePaypal(
   let openingBalance: string | null = null;
   let closingBalance: string | null = null;
   let balanceNote: string | null = null;
+  let rowBalances: AppStatement['rowBalances'];
   if (heldSkipped) {
     balanceNote =
       "held rows were skipped and they move PayPal's available balance, so the Balance column was not used";
@@ -697,11 +708,13 @@ export function parsePaypal(
     if ('note' in ends) {
       balanceNote = ends.note;
     } else {
-      openingBalance = fromMinor(
-        ends.oldest.bal - ends.oldest.net,
-        options.decimals
-      );
-      closingBalance = fromMinor(ends.newest.bal, options.decimals);
+      rowBalances = ends.ordered.map((r) => ({
+        row: r.row,
+        before: fromMinor(r.bal - r.net, options.decimals),
+        after: fromMinor(r.bal, options.decimals),
+      }));
+      openingBalance = rowBalances[0].before;
+      closingBalance = rowBalances[rowBalances.length - 1].after;
     }
   }
   return b.result(header, {
@@ -709,11 +722,12 @@ export function parsePaypal(
     closingBalance,
     balanceNote,
     reserveHeld: null,
+    ...(rowBalances ? { rowBalances } : {}),
   });
 }
 
 /**
- * v2 (agent-dev reading P1): the oldest and newest imported rows, whichever
+ * v2 (agent-dev reading P1): the imported rows oldest first, whichever
  * way the export lists them. A day's export can list every row on one date,
  * so the date alone can't tell. In order:
  * 1. PayPal's running Balance: oldest first, each row's Balance is the one
@@ -724,12 +738,7 @@ export function parsePaypal(
 function oldestAndNewest(
   rows: PaypalRow[],
   decimals: number
-):
-  | {
-      oldest: { bal: bigint; net: bigint };
-      newest: { bal: bigint; net: bigint };
-    }
-  | { note: string } {
+): { ordered: { row: number; bal: bigint; net: bigint }[] } | { note: string } {
   const bals = rows.map((r) =>
     r.balance ? cellMinor(r.balance, decimals) : null
   );
@@ -738,9 +747,16 @@ function oldestAndNewest(
       note: 'a row has no Balance, so the Balance column was not used; give openingBalance and closingBalance',
     };
   }
-  const at = (i: number) => ({ bal: bals[i]!.units, net: rows[i].net });
+  const at = (i: number) => ({
+    row: rows[i].row,
+    bal: bals[i]!.units,
+    net: rows[i].net,
+  });
   const n = rows.length;
-  if (n === 1) return { oldest: at(0), newest: at(0) };
+  const listed = rows.map((_, i) => at(i));
+  const asListed = { ordered: listed };
+  const reversed = { ordered: [...listed].reverse() };
+  if (n === 1) return asListed;
   let ascending = true;
   let descending = true;
   for (let i = 1; i < n; i++) {
@@ -748,21 +764,15 @@ function oldestAndNewest(
     if (at(i - 1).bal !== at(i).bal + at(i - 1).net) descending = false;
   }
   if (ascending !== descending) {
-    return ascending
-      ? { oldest: at(0), newest: at(n - 1) }
-      : { oldest: at(n - 1), newest: at(0) };
+    return ascending ? asListed : reversed;
   }
   const stamp = (r: PaypalRow) => `${r.date} ${r.time.padStart(8, '0')}`;
   const [first, last] = [stamp(rows[0]), stamp(rows[n - 1])];
   if (first !== last && rows[0].time && rows[n - 1].time) {
-    return first < last
-      ? { oldest: at(0), newest: at(n - 1) }
-      : { oldest: at(n - 1), newest: at(0) };
+    return first < last ? asListed : reversed;
   }
   if (rows[0].date !== rows[n - 1].date) {
-    return rows[0].date < rows[n - 1].date
-      ? { oldest: at(0), newest: at(n - 1) }
-      : { oldest: at(n - 1), newest: at(0) };
+    return rows[0].date < rows[n - 1].date ? asListed : reversed;
   }
   return {
     note: "the rows' order (oldest or newest first) can't be told from the Balance column or the dates and times, so the Balance column was not used; give openingBalance and closingBalance",
@@ -1089,7 +1099,7 @@ export function parseEventbrite(
         'Fee',
         -tax.units,
         date,
-        `Eventbrite tax on fees: ${what}`,
+        `${EVENTBRITE_FEE_TAX}: ${what}`,
         '',
         'feeTax'
       ),
@@ -1153,6 +1163,12 @@ export function zelleCounterparty(description: string): string | null {
     .trim();
   return name || null;
 }
+
+/**
+ * How an Eventbrite tax-on-fees line's description starts. bank.ts reads it
+ * to keep the tax account out of the remembered fee account (#92 N2).
+ */
+export const EVENTBRITE_FEE_TAX = 'Eventbrite tax on fees';
 
 /** A name compared without case, punctuation or extra spaces. */
 export function nameKey(name: string): string {

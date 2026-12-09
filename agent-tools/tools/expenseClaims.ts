@@ -2106,7 +2106,7 @@ export const claimsInput = s.object({
   status: s.optional(
     s.enum(
       ['open', 'all'] as const,
-      'open (default): employees with an open advance, an amount owed, a draft, a claim not yet posted or a salary deduction not yet paid; all: every employee with a claim, advance or reimbursement.'
+      'open (default): employees with an open advance, an amount owed, a draft, a claim not yet posted or a salary deduction not yet paid (the paid claims of everyone else are counted in paidClaimsHidden and the note); all: every employee with a claim, advance or reimbursement.'
     )
   ),
   asOf: s.optional(s.date('Balances as of this date (default: all posted).')),
@@ -2292,6 +2292,7 @@ export const getExpenseClaimsTool: ReadTool = {
     const wanted = (input.employee ?? input.volunteer)?.normalize('NFC').trim();
     const drafts = await draftJournalLines(fyo, accounts);
     const employees: Record<string, unknown>[] = [];
+    let paidHidden = 0;
     for (const name of [...names].sort()) {
       if (wanted && name !== wanted) continue;
       const adv = advance
@@ -2372,7 +2373,12 @@ export const getExpenseClaimsTool: ReadTool = {
         cl.some(
           (c) => c.state === 'awaiting approval' || c.state === 'incomplete'
         );
-      if (input.status !== 'all' && !open) continue;
+      if (input.status !== 'all' && !open) {
+        // Bookkeeper v0.4.6: a claim paid this week is gone from the
+        // default answer; say how many, and how to see them.
+        paidHidden += cl.filter((c) => c.state === 'paid').length;
+        continue;
+      }
       employees.push({
         employee: name,
         openAdvance: show(fyo, adv < ZERO ? ZERO : adv),
@@ -2388,7 +2394,14 @@ export const getExpenseClaimsTool: ReadTool = {
       advanceAccount: advance,
       payableAccount: payable,
       employees,
-      note: 'Balances are the ledger’s posted rows for each employee (party) on the two accounts; inDraft is what drafts not yet posted would add. A cancelled claim’s reference can be filed again. A claim with VAT invoices is “awaiting settlement” once they are posted: settle_expense_claim drafts its second entry.',
+      paidClaimsHidden: paidHidden,
+      note: `Balances are the ledger’s posted rows for each employee (party) on the two accounts; inDraft is what drafts not yet posted would add. A cancelled claim’s reference can be filed again. A claim with VAT invoices is “awaiting settlement” once they are posted: settle_expense_claim drafts its second entry.${
+        paidHidden
+          ? ` (${paidHidden} paid claim${
+              paidHidden === 1 ? '' : 's'
+            } hidden: status all)`
+          : ''
+      }`,
     };
     if (input.format !== 'csv') return result;
     const header = [
