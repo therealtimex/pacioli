@@ -1138,7 +1138,7 @@ export default language({
       'Lô này không thể ghi sổ: mã đăng nhập đã duyệt lô đã bị thu hồi.',
     'lapsed.revokedRecord': 'Đã ghi:',
     'lapsed.revoked':
-      '{document} được duyệt bằng mã của một người duyệt có tên, mã này đã bị thu hồi trước khi ghi sổ ({at}). Chứng từ không ghi sổ cho đến khi được duyệt lại.',
+      '{document} được duyệt bằng mã của một người duyệt có tên, mã này đã bị thu hồi trước khi ghi sổ ({at}). Chứng từ không được ghi sổ. Hãy yêu cầu duyệt lại: một người duyệt khác sẽ quyết định yêu cầu mới.',
     'settings.signIns.title': 'Mã đăng nhập cho người khác',
     'settings.signIns.intro':
       'Người duyệt có tên duyệt, ghi sổ và lập nháp dưới tên của mình; người xem xem sổ sách. Tạo hoặc thu hồi mã, và xem mỗi mã đã xem những gì.',

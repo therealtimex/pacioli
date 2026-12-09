@@ -1217,7 +1217,7 @@ export default language({
       'Ten pakiet nie może już zaksięgować: login, którym go zatwierdzono, został cofnięty.',
     'lapsed.revokedRecord': 'Zapisano:',
     'lapsed.revoked':
-      '{document} zatwierdzono loginem zatwierdzającego z nazwiskiem, który cofnięto przed zaksięgowaniem ({at}). Nic nie zaksięguje, dopóki nie zostanie ponownie zatwierdzony.',
+      '{document} zatwierdzono loginem zatwierdzającego z nazwiskiem, który cofnięto przed zaksięgowaniem ({at}). Nic nie zaksięguje. Poproś o zatwierdzenie ponownie: nową prośbę rozstrzygnie inny zatwierdzający.',
     'settings.signIns.title': 'Loginy dla innych osób',
     'settings.signIns.intro':
       'Zatwierdzający z nazwiskiem zatwierdzają, księgują i tworzą szkice pod własnym nazwiskiem; przeglądający czytają księgi. Twórz i cofaj loginy i sprawdzaj, co każdy czytał.',

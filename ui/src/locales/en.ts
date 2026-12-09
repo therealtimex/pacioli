@@ -1159,7 +1159,7 @@ export default language({
       'This batch cannot post: the sign-in that approved it was revoked.',
     'lapsed.revokedRecord': 'Recorded:',
     'lapsed.revoked':
-      '{document} was approved with a named approver’s sign-in that was revoked before it posted ({at}). It posts nothing until it is decided again.',
+      '{document} was approved with a named approver’s sign-in that was revoked before it posted ({at}). It posts nothing. Ask for it again: another approver decides the new request.',
     'settings.signIns.title': 'Sign-ins for other people',
     'settings.signIns.intro':
       'Named approvers decide, post and draft under their own name; viewers read the books. Make or revoke a sign-in, and see what each one read.',
