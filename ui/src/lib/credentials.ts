@@ -95,6 +95,7 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'ledger',
   'statutory-forms',
   'vat',
+  'vat-return',
   'gst-register',
   'budgets',
   'project-comparison',
@@ -299,6 +300,7 @@ const VIEW_WORDS: Record<string, string> = {
   'project-comparison': 'nav.projectComparison',
   'fixed-assets': 'nav.assets',
   'vat-invoices': 'nav.vat',
+  'vat-return': 'nav.vatReturn',
   'gst-register': 'nav.gst',
   bank: 'nav.bank',
   'stock-ledger': 'nav.stockLedger',
@@ -353,6 +355,17 @@ export function readText(
   if (k.view === 'ledger' && p.account)
     return `${tr('credentials.read.ledger', { account: p.account })}${range}`;
   if (k.view === 'document') return docOf(tr, r.path, 'document') ?? r.route;
+  // ui r142 (core2 r120): a statutory form, and its PDF, by the form's id.
+  if (
+    (k.view === 'statutory-form' || k.view === 'statutory-form.pdf') &&
+    p.form
+  )
+    return `${tr(
+      k.view === 'statutory-form'
+        ? 'credentials.read.form'
+        : 'credentials.read.formPdf',
+      { form: p.form }
+    )}${range}`;
   if (k.view === 'sources') {
     const doc = docOf(tr, r.path, 'sources');
     return doc ? tr('credentials.read.sources', { doc }) : r.route;

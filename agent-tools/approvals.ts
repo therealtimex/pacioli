@@ -24,6 +24,8 @@
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
 import { assertNotClearedByBankLine } from 'models/bank/errors';
+import { assertCancellableEInvoice } from 'models/einvoice/einvoiceBlock';
+import { einvoiceChanges, einvoiceMovedWords, einvoiceStatusOf } from './einvoiceApproval';
 import { getPeriodLock } from 'models/closing/periodLock';
 import {
   disabledAccountsMessage,
@@ -1079,9 +1081,17 @@ export async function describeApproval(
   // up since the request (pricingDrift, the posting check's own words).
   // Same reach as postsToDisabled: the details, not the lists.
   let drift: DriftLine[] = [];
+  // #114 round 2 (D): the signed e-invoice block, and what moved since.
+  const signedEInvoice = (documentContentOf(a.snapshot ?? {})?.einvoice ?? null) as Record<string, unknown> | null;
+  let einvoiceMoved: string[] = [];
+  let liveEInvoice: unknown = null;
   if (await fyo.db.exists(a.schemaName, a.name)) {
     const doc = await loadProjected(fyo, a.schemaName, a.name);
     const content = approvalContent(doc, a.action);
+    // The projection re-reads the block's master data, as the posting's
+    // save does: what it would print now.
+    liveEInvoice = documentContentOf(content)?.einvoice ?? null;
+    einvoiceMoved = einvoiceChanges(signedEInvoice, liveEInvoice);
     currentContentHash = contentHashOf(content);
     current = contentMatches(a, content);
     documentStatus = documentStatusOf(doc);
@@ -1201,6 +1211,19 @@ export async function describeApproval(
         }
       : {}),
     unused,
+    // #114 round 2 (D): only for an invoice issued as an e-invoice (signed
+    // or now), so every other approval reads as before. `signed` is the
+    // block as signed; `moved` what differs now; `status` the e-invoice's
+    // record (unsigned, never hashed).
+    ...(signedEInvoice || liveEInvoice
+      ? {
+          einvoice: {
+            signed: signedEInvoice,
+            moved: einvoiceMoved,
+            status: await einvoiceStatusOf(fyo, a.name),
+          },
+        }
+      : {}),
     postingChecked: checkPosting && Boolean(a.posting),
     // What the approver would approve does not balance: warn, never hide it.
     imbalance: a.action === 'confirm' ? null : journalImbalance(documentContentOf(a.snapshot) ?? {}),
@@ -1502,6 +1525,9 @@ export async function requestApproval(
     // core's beforeCancel refuses it, BANK_DOCUMENT_RECONCILED): say so now
     // rather than ask an approver for a cancel that cannot happen.
     await assertNotClearedByBankLine(doc);
+    // #114 round 2 (D): an issued, or maybe issued, e-invoice: the core's
+    // cancel refuses it (EINVOICE_ISSUED / EINVOICE_PENDING), so say so now.
+    await assertCancellableEInvoice(doc);
   }
 
   const content = approvalContent(doc, action);
@@ -1817,12 +1843,20 @@ export async function decideApproval(
   }
   const currentHash = contentHashOf(currentContent);
   if (input.decision === 'approve' && !contentMatches(approval, currentContent)) {
+    // #114 round 2 (D): name the e-invoice field that moved, when one did.
+    const moved = signedEInvoiceChanges(approval.snapshot, documentContentOf(currentContent)?.einvoice);
     throw new AgentToolError(
       'APPROVAL_STALE',
-      `${approval.schemaName} ${approval.name} changed after approval ${id} was requested (requested content ${approval.contentHash.slice(0, 12)}…, now ${currentHash.slice(0, 12)}…). Nothing was approved; the agent must request a new approval for the current content.`,
-      { field: 'id', approvalContentHash: approval.contentHash, currentContentHash: currentHash }
+      `${approval.schemaName} ${approval.name} changed after approval ${id} was requested (requested content ${approval.contentHash.slice(0, 12)}…, now ${currentHash.slice(0, 12)}…).${einvoiceMovedSentence(moved)} Nothing was approved; the agent must request a new approval for the current content.`,
+      {
+        field: 'id',
+        approvalContentHash: approval.contentHash,
+        currentContentHash: currentHash,
+        ...(moved.length ? { einvoiceMoved: moved } : {}),
+      }
     );
   }
+
 
   // Lead r13 item 1: and it still posts what was requested, so the
   // approver approves what posts.
@@ -1901,6 +1935,16 @@ export async function decideApproval(
   });
 
   return { record: (await getApproval(fyo, id))!, replayed: false };
+}
+
+/** #114 round 2 (D): the signed block against `now` (paths that moved). */
+function signedEInvoiceChanges(snapshot: Record<string, unknown> | null | undefined, now: unknown): string[] {
+  return einvoiceChanges(documentContentOf(snapshot ?? {})?.einvoice, now);
+}
+
+/** " The e-invoice block moved: …" ('' when nothing did: words as before). */
+function einvoiceMovedSentence(moved: string[]): string {
+  return moved.length ? ` What its e-invoice prints moved: ${einvoiceMovedWords(moved)}.` : '';
 }
 
 /**
@@ -2154,10 +2198,18 @@ export async function findCurrentApproval(
   }
 
   const stale = approvals.find((a) => a.status === 'approved' || a.status === 'pending') ?? approvals[0];
+  // #114 round 2 (D): name the e-invoice field that moved, when one did.
+  const einvoiceMoved = signedEInvoiceChanges(stale.snapshot, documentContentOf(currentContent)?.einvoice);
   throw new AgentToolError(
     'APPROVAL_STALE',
-    `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${stale.status}) covers: the approval is for content ${stale.contentHash.slice(0, 12)}…, the document as it would post now is ${currentHash.slice(0, 12)}… (the draft was edited, or master data such as a Tax template changed). Call request_approval again for the current content. ${nothing}`,
-    { ...base, approvalId: stale.id, approvalStatus: stale.status, approvalContentHash: stale.contentHash }
+    `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${stale.status}) covers: the approval is for content ${stale.contentHash.slice(0, 12)}…, the document as it would post now is ${currentHash.slice(0, 12)}… (the draft was edited, or master data such as a Tax template changed).${einvoiceMovedSentence(einvoiceMoved)} Call request_approval again for the current content. ${nothing}`,
+    {
+      ...base,
+      approvalId: stale.id,
+      approvalStatus: stale.status,
+      approvalContentHash: stale.contentHash,
+      ...(einvoiceMoved.length ? { einvoiceMoved } : {}),
+    }
   );
 }
 

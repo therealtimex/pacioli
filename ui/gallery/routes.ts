@@ -24,6 +24,7 @@ export const APP_ROUTES: readonly (readonly [string, string])[] = [
   ['/doc/:schemaName/:name', 'document'],
   ['/bank', 'bank'],
   ['/vat', 'vat'],
+  ['/vat-return', 'vat-return'],
   ['/activity', 'activity'],
   ['/agent-key', 'agent-key'],
   ['/cf', 'cash-flow'],

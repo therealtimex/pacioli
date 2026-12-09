@@ -32,6 +32,11 @@
  *    accounts it posts to (`discountAccount`, `loyaltyExpenseAccount`);
  * 4. + the source files it was recorded from (`sourceFiles`, #36), on
  *    invoices, journal entries and payments alike.
+ * 6. (#114 round 2) a Vietnamese sales invoice Pacioli issues an e-invoice
+ *    for: + `einvoice`, what the e-invoice prints from master data
+ *    (models/einvoice/einvoiceBlock.ts). Only when set, not shaped: every
+ *    other invoice, and every approval stored before, hash as before; an
+ *    approval that didn't sign a block never matches content that has one.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -39,6 +44,7 @@
 import { createHash } from 'crypto';
 import type { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
+import { einvoiceBlockOf } from 'models/einvoice/einvoiceBlock';
 import { sourceFilesOf } from 'models/sourceFiles';
 import { ModelNameEnum } from 'models/types';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
@@ -253,7 +259,16 @@ function invoiceContent(doc: Doc): PostingContent {
     // Pacioli (#36): the source files the document was recorded from,
     // sorted by sha256. Shape 4, always present ([] when none).
     sourceFiles: sourceFilesOf(doc),
+    // Pacioli (#114 round 2, shape 6): what its e-invoice prints from master
+    // data, only when the invoice has a snapshot (einvoiceBlock.ts). Not a
+    // shaped field, so a block set, changed or cleared always shows.
+    ...einvoiceOf(doc),
   };
+}
+
+function einvoiceOf(doc: Doc): PostingContent {
+  const block = einvoiceBlockOf(doc);
+  return block ? { einvoice: block } : {};
 }
 
 /** The pricing rule recorded for the line's item (pricingRuleDetail), or null. */

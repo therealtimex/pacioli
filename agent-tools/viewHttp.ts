@@ -46,10 +46,13 @@
  *   GET /api/view/vat-return?period&carriedForwardIn&adjustmentDown
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
- *   GET /api/view/pit-return?period&runs&pitAccount
- *                                                get_pit_return (#109; runs as JSON)
+ *   POST /api/view/pit-return {period, runs, pitAccount?}
+ *                                                get_pit_return (#109; a read
+ *                                                with a JSON body: GET refused)
  *   GET /api/view/cit-quarters?year&annualEstimate&annualFinalised&citAccount
  *                                                get_cit_quarters (#109)
+ *   GET /api/view/einvoices?invoice&state&from&to&limit
+ *                                                get_einvoice_status (#114)
  *   GET /api/view/bank                           each bank account: balances, latest
  *                                                statement, unreconciled lines
  *   GET /api/view/bank/lines?account&status&from&to&limit
@@ -188,6 +191,7 @@ import { toCalendarDate } from 'utils/dates';
 import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalReference';
 import { configAuditsFor } from './auditLog';
 import { ROOT_TYPES } from './tools/chart';
+import { EINVOICE_STATES } from './tools/einvoice';
 import { SERIES_TYPES } from './tools/numberSeries';
 import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
@@ -345,6 +349,8 @@ export const VIEW_ROUTES = [
   'vat-return',
   'pit-return',
   'cit-quarters',
+  // #114 round 3: e-invoices (a viewer reads it too: VIEWER_VIEWS).
+  'einvoices',
   'gst-register',
   'gstr-1',
   'sales-tax',
@@ -412,7 +418,18 @@ export interface ViewRequest {
   headers: IncomingMessage['headers'];
   /** #95: the request's path, for the read record. */
   path?: string;
+  /** r183: the JSON body of a view that reads with POST (BODY_VIEWS). */
+  body?: unknown;
 }
+
+/**
+ * r183 (lead r183 item 1, verifier r137 S3-4): views that read with a JSON
+ * body, because their input (a quarter's payroll runs) is too long for a
+ * URL and is personal pay. POST only (GET is refused, saying so); the
+ * same door as the GET views; nothing is written; the read record keeps
+ * the view's kind only, never the body.
+ */
+export const BODY_VIEWS: readonly ViewRoute[] = ['pit-return'];
 
 type Payload = Record<string, unknown>;
 
@@ -783,7 +800,15 @@ export async function handleViewRequest(
     } else {
       who = authorizeReader(request.headers, request.route).who;
     }
-    if (request.method !== 'GET') {
+    const bodyView = BODY_VIEWS.includes(request.route);
+    if (bodyView && request.method !== 'POST') {
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        `${request.route} reads with POST: send {period, runs, pitAccount?} as a JSON body. GET is refused so that pay amounts never travel in a URL or in the read log. It reads only: nothing is written.`,
+        { reason: 'USE_POST', route: request.route }
+      );
+    }
+    if (!bodyView && request.method !== 'GET') {
       throw new AgentToolError(
         'METHOD_NOT_ALLOWED',
         'The view API is read-only: use GET'
@@ -801,13 +826,15 @@ export async function handleViewRequest(
       await recordReadBy(fyo, who, {
         route: request.route,
         path: request.path ?? `/api/view/${request.route}`,
-        query,
+        // r183: a body view's record is its kind only, never the body.
+        query: bodyView ? null : query,
       });
     const payload = await ROUTES[request.route](
       fyo,
       query,
       request.params ?? {},
-      cred
+      cred,
+      bodyView ? request.body : undefined
     );
     return { status: 200, payload: { success: true, ...payload } };
   } catch (err) {
@@ -1028,6 +1055,14 @@ const formQuery = s.object({
   to: s.optional(s.date()),
   format: s.optional(s.enum(['json', 'csv'] as const)),
 });
+// #114 round 3.
+const einvoicesQuery = s.object({
+  invoice: s.optional(s.string({ max: 140 })),
+  state: s.optional(s.enum(EINVOICE_STATES)),
+  from: s.optional(s.date('First invoice date (inclusive).')),
+  to: s.optional(s.date('Last invoice date (inclusive).')),
+  limit: s.optional(s.int({ min: 1, max: 1000 })),
+});
 const vatQuery = s.object({
   kind: s.enum(['sales', 'purchase'] as const),
   ...periodQuery,
@@ -1044,18 +1079,11 @@ const vatReturnQuery = s.object({
   investmentOffset: amountParam('[40b]'),
   refundRequested: amountParam('[42]'),
 });
-const pitReturnQuery = s.object({
-  period: s.string({ max: 7, description: 'YYYY-Qn.' }),
-  runs: s.string({
-    max: 500_000,
-    description: 'The payroll runs, as JSON (get_pit_return `runs`).',
-  }),
-  pitAccount: s.optional(s.string({ max: 40 })),
-});
 const citQuartersQuery = s.object({
   year: s.string({ max: 4, description: 'YYYY.' }),
   annualEstimate: s.string({ max: 40 }),
   annualFinalised: amountParam('03/TNDN, once known.'),
+  priorYearInQ1: amountParam('An earlier year’s tax booked in Q1 (r183).'),
   citAccount: s.optional(s.string({ max: 40 })),
 });
 // #24: India's GST register and GSTR-1.
@@ -1247,7 +1275,9 @@ const ROUTES: Record<
     query: Record<string, string | undefined>,
     params: Record<string, string | undefined>,
     /** #65 P2: who asks (a till view may be a cashier's). */
-    cred: TillCredential
+    cred: TillCredential,
+    /** r183: a BODY_VIEWS view's JSON body. */
+    body?: unknown
   ) => Promise<Payload>
 > = {
   async accounts(fyo, query) {
@@ -2074,6 +2104,28 @@ const ROUTES: Record<
     return serialized(() => documentView(fyo, schemaName, name, q.asOf));
   },
 
+  async einvoices(fyo, query) {
+    const q = parse<InferShape<typeof einvoicesQuery.shape>>(
+      einvoicesQuery,
+      query,
+      ['limit']
+    );
+    if (q.from && q.to) period(q.from, q.to);
+    return {
+      einvoices: await read(
+        fyo,
+        'get_einvoice_status',
+        defined({
+          invoice: q.invoice,
+          state: q.state,
+          from: q.from,
+          to: q.to,
+          limit: q.limit,
+        })
+      ),
+    };
+  },
+
   async 'vat-invoices'(fyo, query) {
     const q = parse<InferShape<typeof vatQuery.shape>>(vatQuery, query);
     period(q.from, q.to);
@@ -2096,24 +2148,21 @@ const ROUTES: Record<
     return { vatReturn: await read(fyo, 'get_vat_return', defined(q)) };
   },
 
-  async 'pit-return'(fyo, query) {
-    const q = parse<InferShape<typeof pitReturnQuery.shape>>(
-      pitReturnQuery,
-      query
-    );
-    let runs: unknown;
-    try {
-      runs = JSON.parse(q.runs);
-    } catch {
+  // r183: the input is the JSON body (POST); get_pit_return checks it.
+  async 'pit-return'(fyo, _query, _params, _cred, body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body))
       throw validationError([
-        { field: 'runs', message: 'must be the payroll runs as JSON' },
+        {
+          field: 'body',
+          message: 'must be a JSON object {period, runs, pitAccount?}',
+        },
       ]);
-    }
+    const b = body as Record<string, unknown>;
     return {
       pitReturn: await read(
         fyo,
         'get_pit_return',
-        defined({ period: q.period, runs, pitAccount: q.pitAccount })
+        defined({ period: b.period, runs: b.runs, pitAccount: b.pitAccount })
       ),
     };
   },

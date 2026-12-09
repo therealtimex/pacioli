@@ -16,10 +16,11 @@
  * [32] 100,600,000 = 40,600,000 + 60,000,000; [35] = [42] 16,820,000 =
  * 4,820,000 + 12,000,000.
  *
- * CIT 2026: Q1 10,000,000 set aside, paid by its deadline; Q2 10,000,000
- * paid late; Q3 10,000,000 unpaid, then paid; Q4 nothing. Short of 80% of
- * the estimate 50,000,000, then in full against 36,000,000; a stray entry
- * on 3334 named.
+ * CIT 2026: Q1 10,000,000 set aside and paid; Q2 10,000,000 paid; Q3
+ * 10,000,000 unpaid, then paid; Q4 nothing. Short of 80% of the estimate
+ * 50,000,000, then in full against 36,000,000; a stray entry on 3334
+ * named. r183: no deadline date (S3-3); 2027, the verifier's case of an
+ * earlier year's tax booked in Q1 (S3-2), and a payment after the year.
  */
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
@@ -297,6 +298,94 @@ test('get_pit_return: refusals', async (t) => {
   );
 });
 
+test('r183 S3-1: a withholding counts in its payroll period, and a late posting is named', async (t) => {
+  // September's payroll, paid and posted on 5 October.
+  const sep = await run('create_draft_vn_payroll_entry', {
+    idempotencyKey: k('pay'),
+    ...who,
+    ...runOf('2026-09'),
+    payrollDate: '2026-10-05',
+    expenseAccount: '6421',
+    referenceNumber: 'BL-2026-09',
+  });
+  t.equal(sep.journalEntry.date, '2026-10-05', 'posted in October');
+  // A hand-made withholding (no payroll call): its posting month.
+  const extra = await journal('2026-08-25', [
+    { account: '3341', debit: '100000' },
+    { account: '3335', credit: '100000' },
+  ]);
+  t.equal(
+    await post([
+      { schemaName: 'JournalEntry', name: sep.journalEntry.name },
+      extra,
+    ]),
+    2,
+    'posted'
+  );
+
+  const q3 = await run('get_pit_return', {
+    period: '2026-Q3',
+    runs: [...Q3_RUNS, runOf('2026-09')],
+  });
+  const m = Object.fromEntries(
+    q3.ledger.months.map((x: Any) => [x.month, [x.fromRuns, x.ledger]])
+  );
+  t.deepEqual(
+    m['2026-09'],
+    ['8410000.00', '8410000.00'],
+    'September ties: its October posting counts in September'
+  );
+  t.deepEqual(
+    m['2026-08'],
+    ['8410000.00', '8510000.00'],
+    'August: the hand-made 100,000 counts by its posting month'
+  );
+  const sepRow = q3.ledger.withholdings.find(
+    (w: Any) => w.name === sep.journalEntry.name
+  );
+  t.deepEqual(
+    [sepRow.month, sepRow.monthFrom, sepRow.postedIn],
+    ['2026-09', 'payrollPeriod', '2026-10'],
+    'the payroll period, from the call that drafted it'
+  );
+  const extraRow = q3.ledger.withholdings.find(
+    (w: Any) => w.name === extra.name
+  );
+  t.equal(extraRow.monthFrom, 'postingDate', 'no payroll call: posting date');
+  t.deepEqual(
+    q3.ledger.latePostings.map((w: Any) => w.name),
+    [sep.journalEntry.name],
+    'the late posting named'
+  );
+  const late = q3.issues.find((i: Any) => i.code === 'PIT_POSTED_LATE');
+  t.ok(
+    late.message.includes(sep.journalEntry.name) &&
+      late.message.includes('payroll 2026-09, posted 2026-10-05'),
+    'in words'
+  );
+
+  // Q4: the September entry is posted there but isn't Q4's.
+  const q4 = await run('get_pit_return', {
+    period: '2026-Q4',
+    runs: [runOf('2026-10')],
+  });
+  t.deepEqual(
+    q4.ledger.otherQuarter.map((w: Any) => [w.name, w.month]),
+    [[sep.journalEntry.name, '2026-09']],
+    'Q4 names it as another quarter’s and leaves it out'
+  );
+  const oct = q4.ledger.months.find((x: Any) => x.month === '2026-10');
+  t.deepEqual(
+    [oct.fromRuns, oct.ledger, oct.ties],
+    ['8410000.00', '0.00', false],
+    'October’s own payroll isn’t posted: no false tie'
+  );
+  t.ok(
+    q4.issues.some((i: Any) => i.code === 'PIT_OTHER_QUARTER'),
+    'PIT_OTHER_QUARTER'
+  );
+});
+
 test('get_cit_quarters: paid short of 80%, then in full', async (t) => {
   const docs = [
     await journal('2026-03-31', [
@@ -311,7 +400,6 @@ test('get_cit_quarters: paid short of 80%, then in full', async (t) => {
       { account: '821', debit: '10000000' },
       { account: '3334', credit: '10000000' },
     ]),
-    // Q2's deadline is 31 July: paid late.
     await journal('2026-08-05', [
       { account: '3334', debit: '10000000' },
       { account: '1121-02', credit: '10000000' },
@@ -331,19 +419,38 @@ test('get_cit_quarters: paid short of 80%, then in full', async (t) => {
   t.deepEqual(
     r.quarters.map((q: Any) => [
       q.quarter,
-      q.deadline,
       q.setAside,
-      q.paidByDeadline,
-      q.paidLate,
+      q.paid,
+      q.paidAfterYearEnd,
       q.unpaid,
     ]),
     [
-      ['2026-Q1', '2026-04-30', '10000000.00', '10000000.00', '0.00', '0.00'],
-      ['2026-Q2', '2026-07-31', '10000000.00', '0.00', '10000000.00', '0.00'],
-      ['2026-Q3', '2026-10-31', '10000000.00', '0.00', '0.00', '10000000.00'],
-      ['2026-Q4', '2027-01-31', '0.00', '0.00', '0.00', '0.00'],
+      ['2026-Q1', '10000000.00', '10000000.00', '0.00', '0.00'],
+      ['2026-Q2', '10000000.00', '10000000.00', '0.00', '0.00'],
+      ['2026-Q3', '10000000.00', '0.00', '0.00', '10000000.00'],
+      ['2026-Q4', '0.00', '0.00', '0.00', '0.00'],
     ],
-    'each quarter: set aside, paid by its deadline, late, unpaid'
+    'each quarter: set aside, paid, paid after the year, unpaid'
+  );
+  // S3-3: the deadline is unconfirmed; no date, nothing "on time".
+  t.deepEqual(
+    [r.deadline.confirmed, r.deadline.date],
+    [false, null],
+    'deadline: unconfirmed, no date'
+  );
+  t.ok(/unconfirmed/.test(r.deadline.note), 'in words');
+  t.ok(
+    r.quarters.every((q: Any) => !('deadline' in q)),
+    'no deadline per quarter'
+  );
+  const text = JSON.stringify(r);
+  t.notOk(
+    /paidByDeadline|paidLate|paidBy"|on time:|by deadline/i.test(text),
+    'nothing says paid by (or after) a deadline'
+  );
+  t.notOk(
+    /2026-0[47]-3[01]|2026-10-3[01]|2027-01-3[01]/.test(text),
+    'no deadline date anywhere'
   );
   t.equal(r.yearTotals.provisionalPaid, '20000000.00');
   t.equal(r.yearTotals.provisionalPaidPercent, 40);
@@ -369,7 +476,7 @@ test('get_cit_quarters: paid short of 80%, then in full', async (t) => {
     annualEstimate: '50000000',
     annualFinalised: '36000000',
   });
-  t.equal(full.quarters[2].paidByDeadline, '10000000.00', 'Q3 paid in time');
+  t.equal(full.quarters[2].paid, '10000000.00', 'Q3 paid');
   t.equal(full.yearTotals.provisionalPaid, '30000000.00');
   t.equal(full.yearTotals.requiredShare.of, 'annualFinalised');
   t.equal(full.yearTotals.requiredShare.amount, '28800000.00', '80% of 36m');
@@ -399,6 +506,145 @@ test('get_cit_quarters: the tie mismatch is named', async (t) => {
   const issue = r.issues.find((i: Any) => i.code === 'LEDGER_DIFFERS');
   t.ok(issue.message.includes(stray.name), 'in the issue');
   t.equal(r.quarters[3].setAside, '0.00', 'not counted as Q4');
+});
+
+test('r183 S3-2: an earlier year’s tax booked in Q1 is named; priorYearInQ1 leaves it out', async (t) => {
+  // The verifier's probe, in 2027: 5,000,000 of 2026's finalisation
+  // shortfall booked in Q1 and paid; Q2 1,000,000 paid; Q4 2,000,000.
+  const prior = await journal('2027-03-20', [
+    { account: '821', debit: '5000000' },
+    { account: '3334', credit: '5000000' },
+  ]);
+  const docs = [
+    prior,
+    await journal('2027-03-25', [
+      { account: '3334', debit: '5000000' },
+      { account: '1121-02', credit: '5000000' },
+    ]),
+    await journal('2027-06-30', [
+      { account: '821', debit: '1000000' },
+      { account: '3334', credit: '1000000' },
+    ]),
+    await journal('2027-07-31', [
+      { account: '3334', debit: '1000000' },
+      { account: '1121-02', credit: '1000000' },
+    ]),
+    await journal('2027-12-15', [
+      { account: '821', debit: '2000000' },
+      { account: '3334', credit: '2000000' },
+    ]),
+  ];
+  t.equal(await post(docs), 5, 'posted');
+
+  const bare = await run('get_cit_quarters', {
+    year: 2027,
+    annualEstimate: '7000000',
+  });
+  t.equal(bare.yearTotals.meetsShare, true, 'unstated: 6,000,000 meets 80%');
+  t.ok(
+    /earlier year’s tax/.test(bare.yearTotals.requiredShare.caveat),
+    'the 80% line carries the caveat'
+  );
+  const named = bare.issues.find(
+    (i: Any) => i.code === 'CIT_Q1_MAY_INCLUDE_PRIOR_YEAR'
+  );
+  t.deepEqual(named.entries, [prior.name], 'Q1’s set-aside named');
+  t.ok(/priorYearInQ1/.test(named.message), 'saying how to state it');
+  t.equal(bare.priorYearInQ1, null, 'none stated');
+
+  const stated = await run('get_cit_quarters', {
+    year: 2027,
+    annualEstimate: '7000000',
+    priorYearInQ1: '5000000',
+  });
+  t.deepEqual(
+    [
+      stated.quarters[0].setAside,
+      stated.quarters[0].ofWhichPriorYear,
+      stated.quarters[0].paid,
+      stated.quarters[0].unpaid,
+    ],
+    ['5000000.00', '5000000.00', '0.00', '0.00'],
+    'Q1: all of it last year’s'
+  );
+  t.deepEqual(
+    [stated.priorYearInQ1.amount, stated.priorYearInQ1.paid],
+    ['5000000.00', '5000000.00'],
+    'the March payment settles last year’s tax'
+  );
+  t.deepEqual(
+    [
+      stated.yearTotals.setAside,
+      stated.yearTotals.provisionalPaid,
+      stated.yearTotals.requiredShare.priorYearLeftOut,
+      stated.yearTotals.meetsShare,
+    ],
+    ['3000000.00', '1000000.00', '5000000.00', false],
+    'this year: 3,000,000 set aside, 1,000,000 paid, short of 80%'
+  );
+  const short = stated.issues.find(
+    (i: Any) => i.code === 'CIT_PROVISIONAL_SHORT'
+  );
+  t.deepEqual(
+    [short.required, short.shortfall],
+    ['5600000.00', '4600000.00'],
+    'the warning the verifier found missing'
+  );
+  t.notOk(
+    stated.issues.some((i: Any) => i.code === 'CIT_Q1_MAY_INCLUDE_PRIOR_YEAR'),
+    'stated: no Q1 issue'
+  );
+  t.equal(stated.ledger.ties, true, 'the ledger still ties');
+  t.equal(stated.ledger.setAside, '8000000.00', 'the ledger counts it all');
+
+  const tooMuch = await refusal('get_cit_quarters', {
+    year: 2027,
+    annualEstimate: '7000000',
+    priorYearInQ1: '5000001',
+  });
+  t.equal(tooMuch?.details?.field, 'priorYearInQ1', 'more than Q1: refused');
+
+  // S3-3: a payment after the year settles its open amounts only.
+  const jan = await journal('2028-01-20', [
+    { account: '3334', debit: '3000000' },
+    { account: '1121-02', credit: '3000000' },
+  ]);
+  t.equal(await post([jan]), 1, 'posted');
+  const after = await run('get_cit_quarters', {
+    year: 2027,
+    annualEstimate: '7000000',
+    annualFinalised: '3500000',
+    priorYearInQ1: '5000000',
+  });
+  t.deepEqual(
+    [after.quarters[3].paid, after.quarters[3].paidAfterYearEnd],
+    ['2000000.00', '2000000.00'],
+    'Q4 paid after 31 December'
+  );
+  const row = after.ledger.payments.find((p: Any) => p.name === jan.name);
+  t.deepEqual(
+    [row.afterYearEnd, row.settles],
+    [true, { Q4: '2000000.00', notThisYear: '1000000.00' }],
+    'the rest is not this year’s'
+  );
+  t.deepEqual(
+    [
+      after.yearTotals.provisionalPaid,
+      after.yearTotals.paidInYear,
+      after.yearTotals.paidAfterYearEnd,
+      after.yearTotals.paidAhead,
+    ],
+    ['3000000.00', '1000000.00', '2000000.00', '0.00'],
+    'paid: in the year and after it'
+  );
+  t.equal(after.ledger.paidInYear, '6000000.00', 'the tie: the year only');
+  const needs = after.issues.find(
+    (i: Any) => i.code === 'CIT_SHARE_NEEDS_DEADLINE'
+  );
+  t.ok(
+    needs && /unconfirmed/.test(needs.message),
+    '80% of 3,500,000 reached only after 31 December: the deadline is named unconfirmed'
+  );
 });
 
 test('get_cit_quarters: refusals', async (t) => {

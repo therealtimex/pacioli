@@ -29,6 +29,8 @@ import {
   setupBody,
   setupField,
   setupIssues,
+  typesOf,
+  withOrganizationType,
   type ClaimedToken,
   type SetupForm,
   type SetupStatus,
@@ -49,6 +51,7 @@ import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import SetupTimeZone from '../components/SetupTimeZone.vue';
 import { checkZoneField, zoneWords } from '../lib/zone';
+import { typeOptionText, typeWords } from '../lib/organizationType';
 
 const router = useRouter();
 const status = ref<SetupStatus | null>(null);
@@ -135,6 +138,14 @@ watch(
     if (next) form.value = formFor(next, today(), form.value.companyName);
   }
 );
+
+/** issue 107/98 (core r95): the country's organization types ([] for most). */
+const types = computed(() => typesOf(country.value));
+/** A type chosen brings its chart. */
+function chooseType(v: string) {
+  if (form.value && country.value)
+    form.value = withOrganizationType(form.value, country.value, v);
+}
 
 // Either day of the fiscal year fills the other (one year apart).
 function setStart(v: string) {
@@ -238,8 +249,10 @@ async function send() {
         confirming.value = false;
         issues.value = new Map([['token', t(key ?? 'setup.refused.token')]]);
       } else {
+        // ui r141 (Product/UX on r140): our words alone; a code only with
+        // the server's own message.
         sendError.value = key
-          ? `${t(key)} (${err.code})`
+          ? t(key)
           : t('setup.failed', { message: `${err.code}: ${err.message}` });
       }
     } else {
@@ -411,7 +424,46 @@ const zoneShown = computed(() => {
               issue('currency')
             }}</FieldError>
           </div>
-          <div class="space-y-1" data-field="chartOfAccounts">
+          <!-- issue 107/98 (core r95): a country with types: the type decides
+               the chart; one without a pack names its issue, disabled. -->
+          <div
+            v-if="types.length"
+            class="space-y-1 sm:col-span-2"
+            data-field="organizationType"
+          >
+            <Label for="setup-org-type">{{ t('setup.orgType') }}</Label>
+            <Select
+              id="setup-org-type"
+              :model-value="form.organizationType ?? ''"
+              class="w-full max-w-full"
+              :aria-invalid="!!issue('organizationType')"
+              aria-describedby="setup-chart-of-type"
+              data-test="setup-org-type"
+              @update:model-value="(v) => chooseType(String(v))"
+            >
+              <option
+                v-for="o in types"
+                :key="o.value"
+                :value="o.value"
+                :disabled="!o.available"
+              >
+                {{ typeOptionText(o, t) }}
+              </option>
+            </Select>
+            <HelpText
+              id="setup-chart-of-type"
+              data-test="setup-chart-of-type"
+              >{{
+                t('setup.chartOfType', { chart: form.chartOfAccounts })
+              }}</HelpText
+            >
+            <FieldError
+              v-if="issue('organizationType')"
+              field="organizationType"
+              >{{ issue('organizationType') }}</FieldError
+            >
+          </div>
+          <div v-else class="space-y-1" data-field="chartOfAccounts">
             <Label for="setup-chart">{{ t('setup.chart') }}</Label>
             <Select
               id="setup-chart"
@@ -565,6 +617,12 @@ const zoneShown = computed(() => {
         <div class="flex gap-2">
           <dt class="text-text-muted">{{ t('setup.country') }}:</dt>
           <dd>{{ form.country }} · {{ form.currency.trim() }}</dd>
+        </div>
+        <div v-if="form.organizationType" class="flex gap-2">
+          <dt class="text-text-muted">{{ t('setup.orgType') }}:</dt>
+          <dd data-test="setup-confirm-type">
+            {{ typeWords(form.organizationType, t) }}
+          </dd>
         </div>
         <div class="flex gap-2">
           <dt class="text-text-muted">{{ t('setup.chart') }}:</dt>

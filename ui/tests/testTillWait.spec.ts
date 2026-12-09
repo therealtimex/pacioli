@@ -1511,8 +1511,8 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
     );
     t.equal(
       tillRefusalText(customerRefusal('CUSTOMER_UNKNOWN', 'Sample both party')),
-      `${cashier[1]} (CUSTOMER_UNKNOWN)`,
-      'elsewhere on the page (a sale): the same words with the code'
+      cashier[1],
+      'elsewhere on the page (a sale): the same words (ui r141: without the code)'
     );
     // Lead r132: CUSTOMER_REQUIRED at a till with a default names it, for
     // both roles; without one (null or blank), the role's own words; other
@@ -1538,14 +1538,14 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         requiredWords.cashier[lang],
         requiredWords.approver[lang],
         cashier[1],
-        `${dw} (CUSTOMER_REQUIRED)`,
+        dw,
       ],
-      `lead r132: CUSTOMER_REQUIRED at a till with a default: "${dw}" for both roles; without one, each role's words; CUSTOMER_UNKNOWN unchanged; on a sale, with the code`
+      `lead r132: CUSTOMER_REQUIRED at a till with a default: "${dw}" for both roles; without one, each role's words; CUSTOMER_UNKNOWN unchanged; on a sale, the same words (ui r141: no code)`
     );
     mocks(lang, {}, 'approver');
     t.equal(
       tillRefusalText(customerRefusal('CUSTOMER_UNKNOWN', 'Sample both party')),
-      `${owner[1]} (CUSTOMER_UNKNOWN)`,
+      owner[1],
       'and for the owner signed in, the owner’s'
     );
     t.end();
