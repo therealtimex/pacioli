@@ -39,7 +39,6 @@ import {
   isZero,
   pricedAddsUp,
   pricedPartShown,
-  methodLabel,
   returnNotFoundText,
   unitLabel,
   scanQuantity,
@@ -81,6 +80,7 @@ import NotRecorded from '../components/till/NotRecorded.vue';
 import SalesList from '../components/till/SalesList.vue';
 import ReturnForm from '../components/till/ReturnForm.vue';
 import TillReceipt from '../components/till/TillReceipt.vue';
+import PayFields from '../components/till/PayFields.vue';
 import ReceiptPrint from '../components/till/ReceiptPrint.vue';
 
 /** The core's till refusals in words; anything else as usual. */
@@ -1240,54 +1240,16 @@ const canSell = computed(
               }}</Alert
             >
 
-            <fieldset class="space-y-2" :disabled="sending">
-              <legend class="font-semibold">{{ t('till.pay.title') }}</legend>
-              <div
-                v-for="(m, i) in payMethods"
-                :key="m.name"
-                class="flex flex-wrap items-end gap-2"
-              >
-                <div class="space-y-1 grow">
-                  <Label :for="`till-pay-${i}`">{{
-                    methodLabel(m.name)
-                  }}</Label>
-                  <Input
-                    :id="`till-pay-${i}`"
-                    :model-value="paid[m.name] ?? ''"
-                    size="sm"
-                    class="tnum text-right"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    :data-method="m.name"
-                    data-test="till-pay"
-                    @update:model-value="paid = { ...paid, [m.name]: $event }"
-                    @keydown.enter.prevent="sell(false)"
-                  />
-                </div>
-                <Button variant="outline" size="sm" @click="exact(m.name)">{{
-                  t('till.pay.rest')
-                }}</Button>
-              </div>
-            </fieldset>
-            <p
-              v-if="pay"
-              class="text-lg font-semibold tnum"
-              role="status"
-              data-test="till-change"
-            >
-              <template v-if="pay.problem === 'short'">{{
-                t('till.pay.due', { amount: amt(pay.due, cur) })
-              }}</template>
-              <template v-else-if="pay.problem === 'nonCashOver'">{{
-                t('till.pay.nonCashOver')
-              }}</template>
-              <template v-else-if="pay.problem === 'amount'">{{
-                t('till.pay.badAmount')
-              }}</template>
-              <template v-else>{{
-                t('till.pay.change', { amount: amt(pay.change, cur) })
-              }}</template>
-            </p>
+            <PayFields
+              :methods="payMethods"
+              :paid="paid"
+              :pay="pay"
+              :currency="cur"
+              :disabled="sending"
+              @update:paid="paid = $event"
+              @rest="exact"
+              @enter="sell(false)"
+            />
             <div class="flex flex-wrap gap-2">
               <Button
                 :disabled="!canSell"
