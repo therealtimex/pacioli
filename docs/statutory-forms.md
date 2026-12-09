@@ -384,7 +384,7 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
   - 4, 5, 6d, 7d and 10c have no account in the pack and say so. 10a–c stay empty until a sales-of-inventory account exists (9100 Cost of goods sold would be 10b).
   - 4800 (net assets released from restrictions, #90) is not revenue: a release debits and credits it, so it nets to zero; the coverage leaves it out.
   - **Line GR** is gross receipts as the IRS counts them, 12 + 8b + 9b (6b, 7b and 10b have no account). The summary's `partVIII.check` compares it with `grossReceipts` from the books. An income account no line takes (a company's own 4500) is in `partVIII.unmapped` and `leftOut`, and the check shows the difference.
-- **Part IX, Statement of Functional Expenses** is in the summary (`partIX`), not a form: the engine's columns are dates, not functions. The column is the account's group: 5xxx (B) program services, 6xxx (C) management and general, 7xxx (D) fundraising; (A) is their total. The line is by account: x100 salaries and benefits on 7 (lines 5, 8 and 9 need a split the pack doesn't have), 6200 on 11g, 5200 and 7200 on 13, 5300 and 6300 on 16, 6400 on 22, and 5400, 7300 and 69xx on 24e. An expense account no line names goes on 24e under its column and is listed in `unmappedToLine`. Left out, in `notInPartIX` with where they go: 81xx–84xx (Part VIII 8b, 9b), 9100 (10b), 9200 and 9300 (stock), 6960 (exchange differences, which the preparer places). `partIX.check` ties line 25 to the year's expenses less those. Only Form 990 needs Part IX (`requiredFor: ["990"]`); it is always given, as information.
+- **Part IX, Statement of Functional Expenses** is in the summary (`partIX`), not a form: the engine's columns are dates, not functions. The column is the account's group: 5xxx (B) program services, 6xxx (C) management and general, 7xxx (D) fundraising; (A) is their total. The line is by account: x100 salaries and benefits on 7 (lines 5, 8 and 9 need a split the pack doesn't have), the payroll taxes 5110, 6110 and 7110 (#103) on 10, 6200 on 11g, 5200 and 7200 on 13, 5300 and 6300 on 16, 6400 on 22, and 5400, 7300 and 69xx on 24e. An expense account no line names goes on 24e under its column and is listed in `unmappedToLine`. Left out, in `notInPartIX` with where they go: 81xx–84xx (Part VIII 8b, 9b), 9100 (10b), 9200 and 9300 (stock), 6960 (exchange differences, which the preparer places). `partIX.check` ties line 25 to the year's expenses less those. Only Form 990 needs Part IX (`requiredFor: ["990"]`); it is always given, as information.
 - **The CSV** (`format: "csv"`): the summary as `key,value` rows with the preview line first, then Part VIII (`part,line,label,amount,accounts,note`; an empty line has no amount and says why) and Part IX (`part,line,label,total,program,management,fundraising,accounts`), then any unmapped accounts and those left out of Part IX.
 - **Not built yet:** the UI page (ui-dev); 990-EZ's own line layout; schedules (A, G), e-filing and state returns.
 - **Status: preview, needs local review** (a US preparer, through the Human).
@@ -410,7 +410,7 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
   - `declares` and `periodLabel` follow from `period`. Pacioli keeps no setting for it yet.
 - **The 8% rate, secondary sources only.** The form has no 8% line.
   - **The rate itself:** Resolution 204/2025/QH15 and Decree 174/2025/NĐ-CP put 10% goods at 8% from 01/07/2025 to 31/12/2026. Neither text was read; this comes from secondary write-ups.
-  - **On the return:** MISA's help (helpact.misa.vn/?p=30845) says 8% sales go on [32]/[33] with the reduced tax, together with the decree's reduction appendix. That page dates from the Resolution 101/2023 period.
+  - **On the return:** secondary practitioner guidance (not the signed text) says 8% sales go on [32]/[33] with the reduced tax, together with the decree's reduction appendix. That guidance dates from the Resolution 101/2023 period.
   - Pacioli does this, marks [32]/[33] `basis: "secondary"` when there are 8% sales, and gives the 10% and 8% parts in `reducedRate`. It does not produce the reduction appendix.
 
 ### The indicator map
@@ -587,7 +587,7 @@ None of the appendices is filled from the books: an accountant prepares each one
 | VAT % on revenue, by group: goods 1%, services 5%, production, transport and construction with materials 3%, other 2% | Circular 69/2025/TT-BTC Art. 9.6(a) → VAT Law Art. 12.2(b) and Appendix I. In force 1 July 2025 (Art. 10.1). | The Công báo copy (No. 923+924, 18 July 2025) on vnuf.edu.vn |
 | VAT base: the whole revenue before the taxes; a net price grossed up; an unsplit contract at the highest rate (construction with materials, or machinery with a service, at 3%) | Circular 69/2025 Art. 9.4–9.6 | Same |
 | CIT % on revenue (below) | Decree 320/2025/NĐ-CP Art. 12.3(a)–(k), signed 15 December 2025, applying from the 2025 CIT period (Art. 24.1). Decree 141/2026 amends Art. 4 only. | luatnguyen.vn |
-| CIT base: the whole revenue before the taxes, the VAT included; a net price grossed up; an unsplit machinery-and-service contract at 2% | Circular 20/2026/TT-BTC Art. 7.3–7.5, in force 12 March 2026 | expertis.vn |
+| CIT base: the whole revenue the contractor receives, before CIT and VAT are taken out; a net price grossed up; an unsplit machinery-and-service contract at 2% | Circular 20/2026/TT-BTC Art. 7.3–7.5, in force 12 March 2026 | expertis.vn |
 
 The CIT rates by line, from Decree 320/2025 Art. 12.3:
 
@@ -631,7 +631,7 @@ The CIT rates by line, from Decree 320/2025 Art. 12.3:
 - [20] the assessable income;
 - [21] the tax withheld.
 
-The totals by code are [26]–[35]. The non-residents' annex 05-2 isn't built.
+The totals by code are [26]–[35]. [15] is the person's highest number of dependants in any run of the year, so a change in the middle of the year shows the larger number; the accountant corrects it where the registration says otherwise. The non-residents' annex 05-2 isn't built.
 
 **The ties:**
 - **The quarters:** each quarter's tax from the runs is compared with `filedQuarters`, the [42] figures as filed (`QUARTER_DIFFERS`). From 2026-Q3 the figure is `get_pit_return`'s [42]. Q1–Q2 2026 were declared on the earlier form.
@@ -657,6 +657,10 @@ A contractor missing any of them is listed in `undecided` (`FCT_UNDECIDED`) with
   - when it excludes them, it's the money paid, grossed up once.
 - **The VAT and the CIT:** (8) and (11) are the rates; (9) and (13) are the taxes, rounded to whole đồng.
 - **The treaty and the total:** (12) is the treaty relief; (14) = (9) + (13).
+
+**Every named contractor is listed.** One with nothing on its payable in the month shows at zero, with `movement: false`, rather than being dropped (v2).
+
+**An entry settling several contractors** (one payment for two invoices from different contractors, say) gives each its share of the money paid and of the 3331/3334 credits, in proportion to its payable line, in whole đồng with the remainder to the last. The row says `shared: true`, and `FCT_SHARED_ENTRY` names the entry: one contractor per entry keeps each one's figures exact (v2).
 
 **The tie.** Per contractor, the credits on 3331 and 3334 are compared with (9) and (13) (`LEDGER_DIFFERS`). A 3334 credit in a journal entry that names no contractor and isn't against 821 is listed in `unattributed` (`FCT_TAX_UNATTRIBUTED`).
 

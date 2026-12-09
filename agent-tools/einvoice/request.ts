@@ -7,13 +7,18 @@
  * template, the series, the seller's name, tax code and email, and the
  * buyer's tax code and email. A party or a setting edited after posting
  * doesn't change what is sent.
+ *
+ * Round 6a (contract-114-6a §5): a credit note's adjusting request, the same
+ * way, plus the `original` its approval signed (adjusting.ts) and its
+ * amounts as a decrease: negative.
  */
 import type { Fyo } from 'fyo';
 import { currentEInvoiceBlock } from 'models/einvoice/einvoiceBlock';
 import { ModelNameEnum } from 'models/types';
 import { dateToISO, moneyToString, sumMoney } from '../money';
 import { printModel, PrintParty } from '../print/printModel';
-import { clientRefOf, IssueParty, IssueRequest } from './provider';
+import { signedAdjustingOf } from './adjusting';
+import { clientRefOf, IssueKind, IssueParty, IssueRequest } from './provider';
 
 export interface EInvoiceSettings {
   provider: string;
@@ -97,10 +102,60 @@ async function rateOf(
  * tax code and email are the block's; `settings` and master data are read
  * only for an invoice without one (a preview of one that isn't issued).
  */
-export async function originalRequest(
+export function originalRequest(
   fyo: Fyo,
   invoice: string,
   settings: EInvoiceSettings
+): Promise<IssueRequest> {
+  return buildRequest(fyo, invoice, settings, 'original');
+}
+
+/** A positive amount as a decrease ("-…"); zero and a negative as they are. */
+function decrease(amount: string): string {
+  const a = amount.trim();
+  return a.startsWith('-') || Number(a) === 0 ? a : `-${a}`;
+}
+
+/**
+ * The request for the adjusting e-invoice of posted credit note
+ * `creditNote` (contract-114-6a §5): `kind: 'adjusting'`, its own clientRef,
+ * the template, series, seller and buyer from its signed block as an
+ * original's are, `original` as its approval signed it (from the original's
+ * record, C2: its template and date from the original invoice), and the
+ * amounts negative: each line's amount, the VAT rows and the totals.
+ * `original` is null-free only when the block is an adjusting one; a preview
+ * of a credit note without one has no `original`.
+ */
+export async function adjustingRequest(
+  fyo: Fyo,
+  creditNote: string,
+  settings: EInvoiceSettings
+): Promise<IssueRequest> {
+  const req = await buildRequest(fyo, creditNote, settings, 'adjusting');
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['einvoiceSnapshot'],
+    filters: { name: creditNote },
+  })) as { einvoiceSnapshot?: unknown }[];
+  const original = signedAdjustingOf(row?.einvoiceSnapshot);
+  return {
+    ...req,
+    lines: req.lines.map((l) => ({ ...l, amount: decrease(l.amount) })),
+    vat: req.vat.map((v) => ({ ...v, amount: decrease(v.amount) })),
+    totals: {
+      beforeVat: decrease(req.totals.beforeVat),
+      vat: decrease(req.totals.vat),
+      total: decrease(req.totals.total),
+    },
+    ...(original ? { original } : {}),
+    adjustment: 'decrease',
+  };
+}
+
+async function buildRequest(
+  fyo: Fyo,
+  invoice: string,
+  settings: EInvoiceSettings,
+  kind: IssueKind
 ): Promise<IssueRequest> {
   const m = await printModel(fyo, ModelNameEnum.SalesInvoice, invoice);
   const instanceId = str(fyo.singles.SystemSettings?.instanceId) ?? 'unknown';
@@ -138,8 +193,8 @@ export async function originalRequest(
     )
   );
   return {
-    clientRef: clientRefOf(instanceId, invoice, 'original'),
-    kind: 'original',
+    clientRef: clientRefOf(instanceId, invoice, kind),
+    kind,
     invoice,
     template: block ? block.template : settings.template,
     series: block ? block.series : settings.series,
