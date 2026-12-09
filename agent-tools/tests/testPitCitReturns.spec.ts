@@ -297,6 +297,94 @@ test('get_pit_return: refusals', async (t) => {
   );
 });
 
+test('r183 S3-1: a withholding counts in its payroll period, and a late posting is named', async (t) => {
+  // September's payroll, paid and posted on 5 October.
+  const sep = await run('create_draft_vn_payroll_entry', {
+    idempotencyKey: k('pay'),
+    ...who,
+    ...runOf('2026-09'),
+    payrollDate: '2026-10-05',
+    expenseAccount: '6421',
+    referenceNumber: 'BL-2026-09',
+  });
+  t.equal(sep.journalEntry.date, '2026-10-05', 'posted in October');
+  // A hand-made withholding (no payroll call): its posting month.
+  const extra = await journal('2026-08-25', [
+    { account: '3341', debit: '100000' },
+    { account: '3335', credit: '100000' },
+  ]);
+  t.equal(
+    await post([
+      { schemaName: 'JournalEntry', name: sep.journalEntry.name },
+      extra,
+    ]),
+    2,
+    'posted'
+  );
+
+  const q3 = await run('get_pit_return', {
+    period: '2026-Q3',
+    runs: [...Q3_RUNS, runOf('2026-09')],
+  });
+  const m = Object.fromEntries(
+    q3.ledger.months.map((x: Any) => [x.month, [x.fromRuns, x.ledger]])
+  );
+  t.deepEqual(
+    m['2026-09'],
+    ['8410000.00', '8410000.00'],
+    'September ties: its October posting counts in September'
+  );
+  t.deepEqual(
+    m['2026-08'],
+    ['8410000.00', '8510000.00'],
+    'August: the hand-made 100,000 counts by its posting month'
+  );
+  const sepRow = q3.ledger.withholdings.find(
+    (w: Any) => w.name === sep.journalEntry.name
+  );
+  t.deepEqual(
+    [sepRow.month, sepRow.monthFrom, sepRow.postedIn],
+    ['2026-09', 'payrollPeriod', '2026-10'],
+    'the payroll period, from the call that drafted it'
+  );
+  const extraRow = q3.ledger.withholdings.find(
+    (w: Any) => w.name === extra.name
+  );
+  t.equal(extraRow.monthFrom, 'postingDate', 'no payroll call: posting date');
+  t.deepEqual(
+    q3.ledger.latePostings.map((w: Any) => w.name),
+    [sep.journalEntry.name],
+    'the late posting named'
+  );
+  const late = q3.issues.find((i: Any) => i.code === 'PIT_POSTED_LATE');
+  t.ok(
+    late.message.includes(sep.journalEntry.name) &&
+      late.message.includes('payroll 2026-09, posted 2026-10-05'),
+    'in words'
+  );
+
+  // Q4: the September entry is posted there but isn't Q4's.
+  const q4 = await run('get_pit_return', {
+    period: '2026-Q4',
+    runs: [runOf('2026-10')],
+  });
+  t.deepEqual(
+    q4.ledger.otherQuarter.map((w: Any) => [w.name, w.month]),
+    [[sep.journalEntry.name, '2026-09']],
+    'Q4 names it as another quarter’s and leaves it out'
+  );
+  const oct = q4.ledger.months.find((x: Any) => x.month === '2026-10');
+  t.deepEqual(
+    [oct.fromRuns, oct.ledger, oct.ties],
+    ['8410000.00', '0.00', false],
+    'October’s own payroll isn’t posted: no false tie'
+  );
+  t.ok(
+    q4.issues.some((i: Any) => i.code === 'PIT_OTHER_QUARTER'),
+    'PIT_OTHER_QUARTER'
+  );
+});
+
 test('get_cit_quarters: paid short of 80%, then in full', async (t) => {
   const docs = [
     await journal('2026-03-31', [
