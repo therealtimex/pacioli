@@ -346,6 +346,9 @@ const UNREACHED_TOOLS = [
   'get_statutory_form (form)',
   // #108: the form's PDF, as get_statutory_form.
   'print_statutory_form (form)',
+  // #108 part 3: the accounting books, as the forms.
+  'get_accounting_book (book)',
+  'print_accounting_book (book)',
   // #109 part 2: the PIT return takes the quarter's payroll runs.
   'get_pit_return (runs)',
   'suggest_matches (line)',
