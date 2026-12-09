@@ -35990,12 +35990,18 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       ],
       'S3 1 on the server: /api/session gives the zone; a real cashier (no company view) reads the same time as the owner'
     );
+    // #77 G2: the shell's template lives in AppShell.vue; App.vue passes
+    // the page (router-view) in as its slot.
+    const shellSrc = fs.readFileSync(
+      path.join(root, 'ui/src/components/AppShell.vue'),
+      'utf8'
+    );
     const appSrc = fs.readFileSync(path.join(root, 'ui/src/App.vue'), 'utf8');
     t.ok(
       // #95: the page (and a viewer's banner above it) in the v-else.
-      /v-if="session\.token && session\.zoneLoading"[\s\S]*?<template v-else>[\s\S]*?<router-view \/>\s*<\/template>/.test(
-        appSrc
-      ),
+      /v-if="session\.token && session\.zoneLoading"[\s\S]*?<template v-else>[\s\S]*?<slot \/>\s*<\/template>/.test(
+        shellSrc
+      ) && /<AppShell[\s\S]*?>\s*<router-view \/>\s*<\/AppShell>/.test(appSrc),
       'App.vue shows the page only once the zone is known (or given up on)'
     );
     ses.signIn(APPROVER_TOKEN, 'Zone Owner');

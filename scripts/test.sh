@@ -57,10 +57,12 @@
 # testRestrictedCashFlow and #89's testStatementAccountOrder (core2 r117).
 # 304 with #94's view-routes spec (tools r129); 305 with #97's
 # testTillSelling97 (task 97); 306 with #95's testCredentialsFollowups
-# (ui r139); 307 with #107/#98's testOrganizationType (core r95).
+# (ui r139); 307 with testTrialBalanceRootOrder (core2 r119); 309 with
+# #107/#98's testOrganizationType (core r95), on 73be0b61's 308 (one came
+# in without a raise).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=307
+MIN_SPEC_FILES=309
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

@@ -246,7 +246,7 @@ test('the third tax year: the three-year and two-year rules both run unless firs
         'undetermined',
         [
           '990-N or 990-EZ: gross receipts 38,500 in 2026 and total assets 10,000 are under the 990-EZ limits; the normally test’s rule is the preparer’s question',
-          'Its third tax year: the three-year rule (2024, 2025, 2026, limit 50,000) is over; the two-year rule (its first two tax years 2024 and 2025, limit 60,000) is within. Appendix B of the Instructions for Form 990 goes by age: “between 1 and 3 years old”, the first two tax years; “three years old or more”, the three years ending with this one. If it was formed after the first day of 2024, it is under three years old at the end of 2026, and Appendix B doesn’t say on which date the age counts: a question for the preparer, not chosen here. If it existed on the first day of 2024, give firstTaxYearShort: false (the three-year rule).',
+          'Its third tax year: the three-year rule (2024, 2025, 2026, limit 50,000) is over the limit; the two-year rule (its first two tax years 2024 and 2025, limit 60,000) is within the limit. Appendix B of the Instructions for Form 990 goes by age: “between 1 and 3 years old”, the first two tax years; “three years old or more”, the three years ending with this one. If it was formed after the first day of 2024, it is under three years old at the end of 2026, and Appendix B doesn’t say on which date the age counts: a question for the preparer, not chosen here. If it existed on the first day of 2024, give firstTaxYearShort: false (the three-year rule).',
         ],
       ],
       [true, false, 'three-year', true],
@@ -259,6 +259,40 @@ test('the third tax year: the three-year and two-year rules both run unless firs
       null,
     ],
     'the rules differ: undetermined, both results and why, never chosen; they agree: decided, saying so; false: the three-year rule; only the third tax year asks'
+  );
+  t.end();
+});
+
+// r130 (Product/UX S4): "is can't be decided yet" read as two verbs, and
+// three missing items read "a and b and c".
+test('r130: the reasons’ grammar: a rule not yet decided, and a list of what is missing', (t) => {
+  const thirdOpen = normallyTest(
+    2026,
+    2024,
+    known([2024, '60000.00', 'stated'], [2025, '55000.00', 'stated'])
+  );
+  const none = decideReturn({
+    fiscalYear: 2026,
+    grossReceipts: toCents('38500.00'),
+    grossReceiptsComplete: true,
+    totalAssets: toCents('10000.00'),
+    normally: normallyTest(2026, null, known()),
+  });
+  const note = thirdOpen.ageQuestion?.note ?? '';
+  t.deepEqual(
+    [
+      /the three-year rule \(2024, 2025, 2026, limit 50,000\) can’t be decided yet; the two-year rule \(its first two tax years 2024 and 2025, limit 60,000\) is within the limit\./.test(
+        note
+      ),
+      /\bis can’t\b|\bis can't\b/.test(note),
+      none.reasons[0].split('; ')[1],
+    ],
+    [
+      true,
+      false,
+      'the normally test needs firstTaxYear (the organization’s first tax year), gross receipts for 2024 (statedGrossReceipts), gross receipts for 2025 (statedGrossReceipts) and gross receipts for 2026 (statedGrossReceipts)',
+    ],
+    'a rule not yet decided "can’t be decided yet", a decided one "is within/over the limit"; a list of what is missing joined "a, b and c"'
   );
   t.end();
 });

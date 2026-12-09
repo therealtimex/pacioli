@@ -1,16 +1,14 @@
 import { t } from 'fyo';
 import { ValueError } from 'fyo/utils/errors';
 import { DateTime } from 'luxon';
-import {
-  AccountRootType,
-  AccountRootTypeEnum,
-} from 'models/baseModels/Account/types';
+import { AccountRootType } from 'models/baseModels/Account/types';
 import {
   AccountReport,
   ACC_BAL_WIDTH,
   ACC_NAME_WIDTH,
   convertAccountRootNodesToAccountList,
   getFiscalEndpoints,
+  READER_ROOT_ORDER,
 } from 'reports/AccountReport';
 import {
   Account,
@@ -43,14 +41,9 @@ export class TrialBalance extends AccountReport {
 
   accountMap?: Record<string, Account>;
 
+  /** Lead core2-task r119: equity before income and expenses. */
   get rootTypes(): AccountRootType[] {
-    return [
-      AccountRootTypeEnum.Asset,
-      AccountRootTypeEnum.Liability,
-      AccountRootTypeEnum.Income,
-      AccountRootTypeEnum.Expense,
-      AccountRootTypeEnum.Equity,
-    ];
+    return [...READER_ROOT_ORDER];
   }
 
   async setReportData(filter?: string, force?: boolean) {

@@ -472,6 +472,8 @@ test('gallery #77 (lead r114, Product/UX S2-1): `yarn gallery:preview` serves th
 interface ManifestEntry {
   id: string;
   source: string;
+  /** In the repository (#77 G2: a pattern's file is under ui/src). */
+  path: string;
   states: { id: string; kind: string; focus: string | null; alone: boolean }[];
   missing: string[];
 }
@@ -545,6 +547,92 @@ test('gallery #77 G1b: the Pages workflow builds the gallery on master pushes th
   );
   t.end();
 });
+
+/**
+ * Product/UX G1 review S3-2 (lead r114): a box inside the page that scrolls
+ * or cuts its content sideways counts too (a dialog's body with a long
+ * word), not only the page. A form control scrolling its own value is how
+ * controls work, and text for screen readers only is clipped to 1 px on
+ * purpose. Runs in the page (page.evaluate).
+ *
+ * #77 G2 (lead, DONE v1): two cuts the app makes on purpose are left out,
+ * each as the element's own overflow only; the page's own sideways check
+ * (its scrollWidth) still runs on that page:
+ * - a name that gives way with an ellipsis (`truncate`: the bar's company,
+ *   the account's name);
+ * - a statement's own scroll frame, only with all three of role=region,
+ *   tabindex and aria-label (it says it scrolls and is reached by keyboard).
+ *   A frame missing any one is still a finding (pinned below).
+ */
+function sidewaysBoxes(): string[] {
+  return [...document.querySelectorAll<HTMLElement>('body *')]
+    .filter((el) => {
+      if (!el.getClientRects().length) return false;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return false;
+      if (el.getBoundingClientRect().width <= 1) return false;
+      // verifier r1 note 2: a cut with an ellipsis, and only one that cuts.
+      const cs = getComputedStyle(el);
+      if (cs.textOverflow === 'ellipsis' && cs.overflowX === 'hidden')
+        return false;
+      if (el.matches('.overflow-x-auto[role=region][tabindex][aria-label]'))
+        return false;
+      const ox = getComputedStyle(el).overflowX;
+      return ox !== 'visible' && el.scrollWidth - el.clientWidth > 1;
+    })
+    .map(
+      (el) =>
+        `${el.tagName.toLowerCase()}.${[...el.classList]
+          .slice(0, 2)
+          .join('.')} ${el.scrollWidth - el.clientWidth}px`
+    );
+}
+
+/**
+ * #77 G2 (Product/UX S2 on v1): a money cell (`.num`, `.tnum`) never shows
+ * more decimals than its currency has: 2 unless the nearest
+ * `[data-currency]` says otherwise (VND 0, by Intl, as lib/money does),
+ * read with the page language's decimal separator. In the page.
+ */
+function moneyDecimals(): string[] {
+  const lang = document.documentElement.lang || 'en';
+  const dec =
+    new Intl.NumberFormat(lang)
+      .formatToParts(1.5)
+      .find((p) => p.type === 'decimal')?.value ?? '.';
+  const sep = dec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const out: string[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>('.num, .tnum')) {
+    if (!el.getClientRects().length) continue;
+    const code = el.closest('[data-currency]')?.getAttribute('data-currency');
+    let max = 2;
+    if (code)
+      try {
+        max =
+          new Intl.NumberFormat('en', {
+            style: 'currency',
+            currency: code,
+          }).resolvedOptions().maximumFractionDigits ?? 2;
+      } catch {
+        max = 2;
+      }
+    for (const m of (el.textContent ?? '').matchAll(
+      new RegExp(`\\d${sep}(\\d+)`, 'g')
+    ))
+      if (m[1].length > max)
+        out.push(
+          `${el.tagName.toLowerCase()} "${m[0]}" (${m[1].length} decimals, ${
+            code ?? 'its currency'
+          } has ${max})`
+        );
+  }
+  return [...new Set(out)];
+}
+
+/** How much wider than the window the page is (0: none). In the page. */
+function pageWider(): number {
+  const d = document.documentElement;
+  return d.scrollWidth - d.clientWidth;
+}
 
 test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 1024, 560 and 390, light and dark: no sideways scroll, no console error, focus where the scenario says; the review bar keeps the choice in the address', async (t) => {
   // A Chromium as the approve-flow smoke finds one (testApprovalUi, ui
@@ -750,11 +838,8 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
     t.deepEqual(
       [
         manifest
-          .filter(
-            (e) =>
-              !fs.existsSync(path.join(root, 'ui/src/components', e.source))
-          )
-          .map((e) => e.source),
+          .filter((e) => !fs.existsSync(path.join(root, e.path)))
+          .map((e) => e.path),
         /^## Gallery$/m.test(
           fs.readFileSync(path.join(root, 'docs/design.md'), 'utf8')
         ),
@@ -872,6 +957,8 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
     for (const e of manifest)
       focusStates += e.states.filter((x) => x.focus).length;
     const focus: string[] = [];
+    const codes: string[] = [];
+    const money: string[] = [];
     let views = 0;
     const darkBg = new Set<string>();
     const lightBg = new Set<string>();
@@ -903,6 +990,20 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
               if (link !== want)
                 aloneLinks.push(`${entry.id}/${st.id}: ${link}`);
             }
+          // #77 G2 (Product/UX): an error state says what went wrong in
+          // the person's words, never a code (VIEWER_NOT_ALLOWED).
+          if (state?.kind === 'error' && frameWidth === 1280) {
+            const code = await page.evaluate(
+              () =>
+                /\b[A-Z]{2,}(?:_[A-Z]+)+\b/.exec(
+                  document.body.innerText
+                )?.[0] ?? null
+            );
+            if (code) codes.push(`${entry.id}/${scenario}: ${code}`);
+          }
+          if (scenario !== 'all' && frameWidth === 1280)
+            for (const m of await page.evaluate(moneyDecimals))
+              money.push(`${entry.id}/${scenario}: ${m}`);
           if (state?.focus && frameWidth === 1280) {
             const ok = await page.evaluate((sel) => {
               const a = document.activeElement;
@@ -947,10 +1048,7 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
                     box
                   )}`
                 );
-              const over = await page.evaluate(() => {
-                const d = document.documentElement;
-                return d.scrollWidth - d.clientWidth;
-              });
+              const over = await page.evaluate(pageWider);
               if (over > 0)
                 scroll.push(
                   `${entry.id}/${scenario} ${theme} ${width}: ${over}px wider`
@@ -960,25 +1058,7 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
               // dialog's body with a long word), not only the page. A form
               // control scrolling its own value is how controls work, and
               // text for screen readers only is clipped to 1 px on purpose.
-              const boxes = await page.evaluate(() =>
-                [...document.querySelectorAll<HTMLElement>('body *')]
-                  .filter((el) => {
-                    if (!el.getClientRects().length) return false;
-                    if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
-                      return false;
-                    if (el.getBoundingClientRect().width <= 1) return false;
-                    const ox = getComputedStyle(el).overflowX;
-                    return (
-                      ox !== 'visible' && el.scrollWidth - el.clientWidth > 1
-                    );
-                  })
-                  .map(
-                    (el) =>
-                      `${el.tagName.toLowerCase()}.${[...el.classList]
-                        .slice(0, 2)
-                        .join('.')} ${el.scrollWidth - el.clientWidth}px`
-                  )
-              );
+              const boxes = await page.evaluate(sidewaysBoxes);
               for (const b of boxes)
                 scroll.push(`${entry.id}/${scenario} ${theme} ${width}: ${b}`);
               // verifier-2 r84 note 1 (lead r117): a dialog is fixed, and its
@@ -1012,13 +1092,23 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
             }
           }
         }
-    t.ok(views >= 15 * 2 * 2 * 5, `${views} views drawn`);
+    t.ok(views >= 50 * 2 * 2 * 5, `${views} views drawn`);
     t.deepEqual(
       scroll,
       [],
       'no sideways scroll at any width, either theme: neither the page nor a box inside it'
     );
     t.deepEqual(focus, [], 'focus where each scenario says');
+    t.deepEqual(
+      codes,
+      [],
+      'every error state is in words, with no code (#77 G2, Product/UX)'
+    );
+    t.deepEqual(
+      money,
+      [],
+      'no money cell shows more decimals than its currency has (#77 G2, Product/UX S2 on v1)'
+    );
     t.deepEqual(
       aloneLinks,
       [],
@@ -1059,6 +1149,50 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
       drawn,
       ['1024: cards', '1280: table'],
       'the content rules apply in the frame: cards at 1024 (sidebar open), a table at 1280'
+    );
+    // Lead (DONE v1): the two exemptions are narrow. A statement frame
+    // missing any one of role=region, tabindex and aria-label is still a
+    // finding; a truncating name is left out as a box, but a page it makes
+    // wider still is.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(
+      `${base}/index.html?frame=1&page=card&scenario=default&theme=light&width=390`
+    );
+    await page.waitForSelector('body[data-gallery-ready]');
+    const pinned = await page.evaluate(() => {
+      const main = document.querySelector('[data-gallery-frame]')!;
+      const frame = (id: string, attrs: Record<string, string>) => {
+        const d = document.createElement('div');
+        d.className = 'overflow-x-auto';
+        d.id = id;
+        for (const [k, v] of Object.entries(attrs)) d.setAttribute(k, v);
+        d.innerHTML = '<div style="width: 2000px">wide statement</div>';
+        main.append(d);
+      };
+      const all = { role: 'region', tabindex: '0', 'aria-label': 'Statement' };
+      frame('g-pin-all', all);
+      frame('g-pin-no-role', { tabindex: '0', 'aria-label': 'Statement' });
+      frame('g-pin-no-tab', { role: 'region', 'aria-label': 'Statement' });
+      frame('g-pin-no-label', { role: 'region', tabindex: '0' });
+      return null;
+    });
+    const framesFlagged = (await page.evaluate(sidewaysBoxes)).length;
+    const cleanPage = await page.evaluate(pageWider);
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('[id^=g-pin-]')) el.remove();
+      const s = document.createElement('span');
+      s.className = 'truncate';
+      s.style.display = 'block';
+      s.style.width = '1600px';
+      s.textContent = 'A name that gives way '.repeat(40);
+      document.querySelector('[data-gallery-frame]')!.append(s);
+    });
+    const truncBoxes = await page.evaluate(sidewaysBoxes);
+    const truncPage = await page.evaluate(pageWider);
+    t.deepEqual(
+      [pinned, framesFlagged, cleanPage, truncBoxes, truncPage > 0],
+      [null, 3, 0, [], true],
+      'a statement frame missing role=region, tabindex or aria-label is still flagged (3 of 4; the one with all three is not); a truncating name is no box finding, but a page it makes wider still is'
     );
     const [light] = [...lightBg];
     const [dark] = [...darkBg];

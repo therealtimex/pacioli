@@ -1,0 +1,134 @@
+/**
+ * #77 G2: who is signed in, for the shell's and the till's entries. The
+ * shell's components read the app's one session (lib/session) and the
+ * waiting count (lib/waiting), as in the app. A state sets them as it is
+ * drawn, in memory only: the sign-in functions aren't used, so nothing is
+ * stored. One page draws one session, so a state that signs in someone
+ * other than its entry's default is `alone` (drawn on its own).
+ */
+import { defineComponent, h } from 'vue';
+import { useRouter } from 'vue-router';
+import type { VNodeChild } from 'vue';
+import { session } from '../src/lib/session';
+import type { Role } from '../src/lib/session';
+import { waiting } from '../src/lib/waiting';
+import type { Lang } from '../src/lib/money';
+import { COMPANY, PARTIES } from './sample/company';
+
+export interface SampleSession {
+  name: string;
+  role: Role;
+  /** `owner`, or a named approver's or viewer's APC-…. */
+  credential: string | null;
+  owner: boolean;
+  /** How many requests wait; null: not known (nothing shown). */
+  waiting: number | null;
+  lang?: Lang;
+  zoneLoading?: boolean;
+  signedOut?: boolean;
+  /** The page this sign-in is on (a viewer has no Home: Approvals). */
+  route?: string;
+  /** The company's name, if not the sample's (a long one). */
+  companyName?: string;
+  /** The company's id, if not 'sample' (per-company device flags). */
+  companyId?: string;
+  /** The company's time zone, if not the sample's. */
+  timeZone?: string;
+}
+
+const OWNER: SampleSession = {
+  name: PARTIES.owner,
+  role: 'approver',
+  credential: 'owner',
+  owner: true,
+  waiting: 3,
+};
+
+/** The sample sign-ins (names made up, as the sample company is). */
+export const SIGNED_IN: Record<
+  'owner' | 'cashier' | 'viewer' | 'namedApprover',
+  SampleSession
+> = {
+  owner: OWNER,
+  cashier: {
+    name: 'Jo Park (sample cashier)',
+    role: 'cashier',
+    credential: null,
+    owner: false,
+    waiting: null,
+  },
+  viewer: {
+    name: 'Ana Silva (sample viewer)',
+    role: 'viewer',
+    credential: 'APC-0001',
+    owner: false,
+    waiting: 5,
+    route: '/approvals',
+  },
+  namedApprover: {
+    name: 'Lee Chen (sample approver)',
+    role: 'approver',
+    credential: 'APC-0002',
+    owner: false,
+    waiting: 2,
+  },
+};
+
+/** The state drawn with this sign-in (and language) in the app's session. */
+export function as(who: SampleSession, render: () => VNodeChild): VNodeChild {
+  return h(
+    defineComponent({
+      setup() {
+        Object.assign(session, {
+          token: who.signedOut ? null : 'gallery-sample',
+          name: who.signedOut ? '' : who.name,
+          role: who.role,
+          credential: who.credential,
+          owner: who.owner,
+          cashier:
+            who.role === 'cashier'
+              ? { id: 'sample-login', fullName: who.name }
+              : null,
+          company: who.signedOut
+            ? null
+            : {
+                id: who.companyId ?? 'sample',
+                name: who.companyName ?? COMPANY.companyName,
+                currency: COMPANY.currency,
+                timeZone: who.timeZone ?? COMPANY.timeZone,
+                timeZoneSource: 'set',
+              },
+          companyView: COMPANY,
+          zoneLoading: Boolean(who.zoneLoading),
+          lang: who.lang ?? 'en',
+        });
+        if (typeof document !== 'undefined')
+          document.documentElement.lang = session.lang;
+        waiting.count = who.waiting;
+        // v0.4.7: a viewer lands on Approvals (no Home); the menu marks it.
+        const router = useRouter();
+        if (who.route) void router.replace(who.route);
+        else if (router.currentRoute.value.path !== '/')
+          void router.replace('/');
+        return render;
+      },
+    })
+  );
+}
+
+/** The state with a click on `selector` once drawn (a disclosure opened). */
+export function clicked(
+  selector: string,
+  render: () => VNodeChild
+): VNodeChild {
+  return h(
+    defineComponent({
+      mounted() {
+        (this.$el as Element | null)?.parentElement
+          ?.querySelector<HTMLElement>(selector)
+          ?.click();
+      },
+      render: () => h('div', null, [render()]),
+    })
+  );
+}

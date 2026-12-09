@@ -11,7 +11,7 @@ import Label from '../src/components/ui/Label.vue';
 import Select from '../src/components/ui/Select.vue';
 import { ALL, ENTRIES, readChoice, writeChoice } from './registry';
 import type { Choice } from './registry';
-import { STATE_KINDS, THEMES, WIDTHS } from './types';
+import { sourcePath, STATE_KINDS, THEMES, WIDTHS } from './types';
 
 /**
  * Where a visitor reads more (lead r114, Product/UX G1 S3-5): the
@@ -24,8 +24,7 @@ const LINKS = {
   docs: `${REPO}/blob/master/docs/design.md#gallery`,
   issue: `${REPO}/issues/77`,
 };
-const sourceUrl = (source: string) =>
-  `${REPO}/blob/master/ui/src/components/${source}`;
+const sourceUrl = (path: string) => `${REPO}/blob/master/${path}`;
 
 const choice = reactive<Choice>(readChoice(window.location.hash));
 const entry = computed(() => ENTRIES.find((e) => e.id === choice.page));
@@ -144,11 +143,9 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', fromAddress));
           {{ entry.about }}
           <a
             class="text-accent-text underline"
-            :href="sourceUrl(entry.source)"
+            :href="sourceUrl(sourcePath(entry))"
             data-test="g-source"
-            ><code class="font-mono"
-              >ui/src/components/{{ entry.source }}</code
-            ></a
+            ><code class="font-mono">{{ sourcePath(entry) }}</code></a
           >
         </p>
         <div v-if="notApplicable.length">
