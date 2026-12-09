@@ -144,6 +144,8 @@ import {
 } from './tools/vnReports';
 import { getVatReturnTool } from './tools/vatReturn';
 import { getPitReturnTool } from './tools/pitReturn';
+import { getPitFinalisationTool } from './tools/pitFinalisation';
+import { getFctReturnTool } from './tools/fctReturn';
 import { getCitQuartersTool } from './tools/citQuarters';
 import { getCitReturnTool } from './tools/citReturn';
 import { getEInvoiceStatusTool, previewEInvoiceTool } from './tools/einvoice';
@@ -459,6 +461,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getVatInvoiceListTool,
     getVatReturnTool,
     getPitReturnTool,
+    getPitFinalisationTool,
+    getFctReturnTool,
     getCitQuartersTool,
     getCitReturnTool,
     // #114 round 3: e-invoices, read-only.

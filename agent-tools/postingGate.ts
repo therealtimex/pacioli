@@ -58,7 +58,7 @@ import {
   uncheckableWords,
 } from './approvals';
 import type { SignatureCheck } from './approvals';
-import { findBatchItemFor } from './batches';
+import { currentSubmittingBatch, findBatchItemFor } from './batches';
 import { AgentToolError } from './errors';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
@@ -280,7 +280,9 @@ export const approvalsPostingGate: PostingGate = {
               request.name
             } (till session ${session}) is in batch ${batch.lapsed.join(
               ', '
-            )}, which lapsed ${batchLapseWhy(batch)}; it posts nothing. The cashier requests till session ${session}'s batch again (closing). Nothing was posted.`,
+            )}, which lapsed ${batchLapseWhy(
+              batch
+            )}; it posts nothing. The cashier requests till session ${session}'s batch again (closing). Nothing was posted.`,
             {
               field: 'name',
               schemaName: request.schemaName,
@@ -363,6 +365,25 @@ export const approvalsPostingGate: PostingGate = {
           request,
           postsDifferentlyError(request, batch.postsDifferently)
         );
+      }
+      // verify r139 S4: under submit_batch, the words name the batch being
+      // submitted, read again with only its items; outside it, the
+      // document's batches as before.
+      const submittingBatch = currentSubmittingBatch();
+      if (submittingBatch) {
+        try {
+          batch = await findBatchItemFor(fyo, {
+            schemaName: request.schemaName,
+            name: request.name,
+            currentContent,
+            postingNow: () => postingOf(request.doc),
+            batchId: submittingBatch,
+          });
+        } catch (batchError) {
+          if (batchError instanceof AgentToolError)
+            return deny(request, batchError);
+          throw batchError;
+        }
       }
       return deny(request, batchRefusal(error, batch, currentHash));
     }
@@ -475,7 +496,9 @@ function batchRefusal(
       'APPROVAL_REQUIRED',
       `${label} is in approval batch ${batch.lapsed.join(
         ', '
-      )}, which lapsed ${batchLapseWhy(batch)}; it posts nothing. Request a new batch (request_batch_approval) or a single approval${
+      )}, which lapsed ${batchLapseWhy(
+        batch
+      )}; it posts nothing. Request a new batch (request_batch_approval) or a single approval${
         batch.approverRevoked?.length ? ': another approver decides it' : ''
       }. Nothing was posted.`,
       {
@@ -588,6 +611,8 @@ function batchLapseWhy(batch: {
   if (revoked.length && revoked.length === batch.lapsed.length)
     return 'because the named approver who approved it was revoked before it posted (APPROVER_REVOKED)';
   if (revoked.length)
-    return `when one of its drafts was discarded after a refused submit, or its named approver was revoked before it posted (${revoked.join(', ')})`;
+    return `when one of its drafts was discarded after a refused submit, or its named approver was revoked before it posted (${revoked.join(
+      ', '
+    )})`;
   return 'when one of its drafts was discarded after a refused submit';
 }
