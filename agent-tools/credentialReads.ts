@@ -22,6 +22,7 @@ export interface ReadingPerson {
 }
 
 const QUERY_MAX = 500;
+let readSeq = 0;
 
 export async function recordCredentialRead(
   fyo: Fyo,
@@ -39,7 +40,14 @@ export async function recordCredentialRead(
     ? JSON.stringify(query).slice(0, QUERY_MAX)
     : null;
   const readAt = new Date();
-  const name = `CRD-${readAt.getTime()}-${randomBytes(4).toString('hex')}`;
+  // Newest first is by name: the time (13 digits), then this process's
+  // count (two reads in one millisecond keep their order), then a random
+  // tail (another process in the same millisecond).
+  readSeq = (readSeq + 1) % 1_000_000;
+  const name = `CRD-${readAt.getTime()}-${String(readSeq).padStart(
+    6,
+    '0'
+  )}-${randomBytes(4).toString('hex')}`;
   try {
     await serialized(() =>
       fyo.doc
@@ -90,7 +98,7 @@ export async function listCredentialReads(
       'query',
     ],
     filters: { credential },
-    orderBy: 'readAt',
+    orderBy: 'name',
     order: 'desc',
   })) as Record<string, unknown>[];
   const offset = opts.offset ?? 0;
