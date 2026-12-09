@@ -1311,6 +1311,33 @@ test('ui r143 2h: api.viewPost: a POST with the JSON body, the token in its head
   t.end();
 });
 
+test('ui r143 2i: the sheets’ row headings keep their case (a quarter, a code, “Non-resident”, a badge), as the live run showed', (t) => {
+  // .tbl th sets small capitals for column headings; a row heading in the
+  // PIT and CIT sheets is a label or a sentence, and read in capitals it was
+  // "NON-RESIDENT" and "SECONDARY SOURCE". A utility class alone loses to
+  // `.tbl th`, so the rule is `.tbl th.th-row`.
+  const css = fs.readFileSync(path.join(src, 'styles.css'), 'utf8');
+  const rule = /\.tbl th\.th-row \{([^}]*)\}/.exec(css)?.[1] ?? '';
+  t.ok(
+    /normal-case/.test(rule) &&
+      /tracking-normal/.test(rule) &&
+      /font-normal/.test(rule),
+    `.tbl th.th-row: normal case, tracking and weight (${rule.trim()})`
+  );
+  for (const f of ['PitReturnSheet.vue', 'CitQuartersSheet.vue']) {
+    const s = fs.readFileSync(path.join(src, 'components', f), 'utf8');
+    const rows = s.match(/<th\s+scope="row"[^>]*>/g) ?? [];
+    const plain = rows.filter(
+      (r) => !/\bth-row\b/.test(r) && !/\btax-id\b/.test(r)
+    );
+    t.ok(
+      rows.length > 0 && plain.length === 0,
+      `${f}: every row heading is a th-row (${plain.join(' ')})`
+    );
+  }
+  t.end();
+});
+
 test('ui r143: teardown', (t) => {
   if (shared && saved) Object.assign(shared.session, saved);
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
