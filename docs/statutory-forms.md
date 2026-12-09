@@ -471,7 +471,7 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 
 `get_cit_return` gives 03/TNDN for a calendar year from 2026, by the form's indicators (Circular 89/2026, pp. 270–273, read), from the books:
 - **A1**, the accounting profit before tax: B02-DNN line 50.
-- **B4**, non-deductible expenses: the year's amounts on the accounts named in `nonDeductibleAccounts`. The chart marks none, so a company opens sub-accounts (for example of 811 for fines) and names them.
+- **B4**, non-deductible expenses: the year's amounts on the accounts named in `nonDeductibleAccounts`. The chart marks none, so a company opens sub-accounts (for example of 811 for fines) and names them. A code takes its sub-accounts; an account under two named codes (811 and 8111) counts once, and the later code says so (`alreadyCounted`).
 - **B13 = A1 + B1 − B8**, all in B14 (real estate isn't told apart). **C4** is the taxable income; a loss gives 0, with `loss` for 03-2 in the following years.
 - **The rate** (secondary): the general 20% in C7/C7a, or a stated `rate` in C8/C8a. `CIT_RATE_CHECK` is raised when net revenue is at most 50 billion đồng and no rate is stated.
 - **C9 = C17 = E1 = E**, the tax.

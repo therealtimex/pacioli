@@ -184,7 +184,7 @@ const citReturn = s.object({
     s.array(s.string({ max: 40 }), {
       max: 50,
       description:
-        'Expense account codes whose year’s amounts are non-deductible (B4), e.g. a sub-account of 811 for fines. The chart marks none by itself.',
+        'Expense account codes whose year’s amounts are non-deductible (B4), e.g. a sub-account of 811 for fines. A code takes its sub-accounts; an account under two codes (811 and 8111) counts once. The chart marks none by itself.',
     })
   ),
   priorYearInQ1: s.optional(
@@ -287,13 +287,20 @@ export const getCitReturnTool: ReadTool = {
     const named = [...new Set(args.nonDeductibleAccounts ?? [])];
     const b4Rows: Record<string, unknown>[] = [];
     let b4 = ZERO;
+    const counted = new Set<string>();
     if (named.length) {
       const tb = (await getTrialBalance.run(ctx, {
         fromDate: from,
         toDate: to,
         excludeClosingEntries: true,
         closingAccounts: ['911'],
-      })) as { accounts: Any[] };
+      })) as {
+        accounts: {
+          accountNumber?: unknown;
+          debit?: unknown;
+          credit?: unknown;
+        }[];
+      };
       for (const [i, code] of named.entries()) {
         const acc = await getAccountByCode(fyo, code);
         if (!acc)
@@ -307,10 +314,18 @@ export const getCitReturnTool: ReadTool = {
             `nonDeductibleAccounts[${i}]`,
             `${code} is not an expense account`
           );
-        const rows = tb.accounts.filter(
-          (r) => r.accountNumber && String(r.accountNumber).startsWith(code)
-        );
-        const amount = rows.reduce(
+        // verify r139 S2-1: a parent and its sub-account (811 and 8111)
+        // both match 8111; each account counts once, under the first code
+        // that names it, whatever the order.
+        const rows = tb.accounts
+          .map((r) => ({ ...r, number: String(r.accountNumber ?? '') }))
+          .filter((r) => r.number && r.number.startsWith(code));
+        const fresh = rows.filter((r) => !counted.has(r.number));
+        const already = rows
+          .filter((r) => counted.has(r.number))
+          .map((r) => r.number);
+        for (const r of fresh) counted.add(r.number);
+        const amount = fresh.reduce(
           (a, r) => a + u(r.debit) - u(r.credit),
           ZERO
         );
@@ -318,7 +333,15 @@ export const getCitReturnTool: ReadTool = {
         b4Rows.push({
           code,
           amount: money(amount),
-          accounts: rows.map((r) => r.accountNumber),
+          accounts: fresh.map((r) => r.number),
+          ...(already.length
+            ? {
+                alreadyCounted: already,
+                note: `${already.join(
+                  ', '
+                )} already counted under an earlier code: once in B4.`,
+              }
+            : {}),
         });
       }
     }

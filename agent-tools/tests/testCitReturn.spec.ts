@@ -294,6 +294,46 @@ test('get_cit_return: refusals', async (t) => {
   );
 });
 
+test('get_cit_return: overlapping codes count each account once, in either order (verify r139 S2-1)', async (t) => {
+  const b4Of = async (codes: string[]) => {
+    const r = await run('get_cit_return', {
+      year: 2026,
+      nonDeductibleAccounts: codes,
+    });
+    const b4 = r.indicators.find((i: Any) => i.id === 'B4');
+    return { v: ind(r), rows: b4.accounts as Any[] };
+  };
+  const once = await b4Of(['642']);
+  t.deepEqual(
+    [once.v.B4, once.v.C9],
+    ['600000000.00', '198000000.00'],
+    '642 alone: 600,000,000 on 64227; tax (390m + 600m) × 20%'
+  );
+  for (const codes of [
+    ['642', '6422'],
+    ['6422', '642'],
+    ['6422', '64227'],
+    ['64227', '6422'],
+    ['642', '6422', '64227'],
+  ]) {
+    const { v, rows } = await b4Of(codes);
+    t.deepEqual(
+      [v.B4, v.B13, v.C9],
+      ['600000000.00', '990000000.00', '198000000.00'],
+      `${codes.join(' + ')}: 64227 counted once`
+    );
+    t.deepEqual(rows[0].accounts, ['64227'], `${codes[0]} counts 64227`);
+    for (const later of rows.slice(1))
+      t.deepEqual(
+        [later.amount, later.accounts, later.alreadyCounted],
+        ['0.00', [], ['64227']],
+        `${later.code} names 64227 as already counted, adds 0`
+      );
+  }
+  const both = await b4Of(['811', '642', '64227']);
+  t.equal(both.v.B4, '610000000.00', 'disjoint codes still add: 811 + 642');
+});
+
 test('get_cit_return: a fiscal year not starting 1 January is refused', async (t) => {
   const s = await fyo.doc.getDoc('AccountingSettings', 'AccountingSettings', {
     skipDocumentCache: true,
