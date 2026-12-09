@@ -2104,6 +2104,7 @@ export default language({
     'nav.tillSessions': 'Các ca bán hàng',
     'till.title': 'Quầy bán hàng',
     'till.ownerRun': 'Bất kỳ ai đứng ở màn hình này đều có thể phê duyệt.',
+    'till.ownerRunNamed': 'Đăng nhập với tên {name}.',
     'till.ownerRunHelp':
       'Quầy này đăng nhập bằng mã người duyệt, nên ngoài bán hàng còn có thể phê duyệt và ghi sổ. Chỉ dùng ở cửa hàng do chủ trực tiếp đứng quầy, và đăng xuất trước khi rời quầy.',
     'till.toClose': 'Đóng ca',

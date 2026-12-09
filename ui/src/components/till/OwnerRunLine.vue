@@ -7,14 +7,18 @@
  * #97 item 6: shown once per company on this device, with "Add a cashier"
  * (the cashiers page). "Got it" or the link: not shown again. A preference
  * of the device (lib/ownerRunSeen.ts): nothing but a flag.
- * The words stay as they are (#95 S3 3 is ui-dev's r139).
+ * The help words stay as they are (#95 S3 3 is ui-dev's r139).
+ * Lead (Product/UX's #95 recheck): a named approver's lead is "Signed in as
+ * <name>." (not "Anyone at this screen can approve", said again below), and
+ * "Add a cashier" is the owner's (cashiers are the owner's to make).
  */
 import { computed, ref, watch } from 'vue';
-import { session, t } from '../../lib/session';
+import { isNamedApprover, session, t } from '../../lib/session';
 import { ownerRunSeen, storeOwnerRunSeen } from '../../lib/ownerRunSeen';
 import Alert from '../ui/Alert.vue';
 import Button from '../ui/Button.vue';
 
+const named = computed(() => isNamedApprover());
 const company = computed(() => session.company?.id ?? null);
 const seen = ref(ownerRunSeen(company.value));
 // The company is known after sign-in: read its own flag then.
@@ -31,10 +35,15 @@ function dismiss() {
     tone="warn"
     data-test="till-owner-run"
   >
-    <strong>{{ t('till.ownerRun') }}</strong>
+    <strong data-test="till-owner-run-lead">{{
+      named
+        ? t('till.ownerRunNamed', { name: session.name })
+        : t('till.ownerRun')
+    }}</strong>
     {{ t('till.ownerRunHelp') }}
     <div class="mt-2 flex flex-wrap items-center gap-3">
       <router-link
+        v-if="!named"
         class="link"
         :to="{ name: 'till-cashiers' }"
         data-test="till-owner-add-cashier"

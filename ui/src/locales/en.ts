@@ -2148,6 +2148,7 @@ export default language({
     'nav.tillSessions': 'Till sessions',
     'till.title': 'Till',
     'till.ownerRun': 'Anyone at this screen can approve.',
+    'till.ownerRunNamed': 'Signed in as {name}.',
     'till.ownerRunHelp':
       'This till is signed in with the approver key, so it can approve and post as well as sell. Use it only in a shop the owner runs, and sign out before leaving it.',
     'till.toClose': 'Close the till',

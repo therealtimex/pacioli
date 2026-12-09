@@ -2259,6 +2259,7 @@ export default language({
     'nav.tillSessions': 'Zmiany kasowe',
     'till.title': 'Kasa',
     'till.ownerRun': 'Każdy przy tym ekranie może zatwierdzać.',
+    'till.ownerRunNamed': 'Zalogowano jako {name}.',
     'till.ownerRunHelp':
       'Ta kasa jest zalogowana kluczem zatwierdzającego, więc oprócz sprzedaży może też zatwierdzać i księgować. Używaj jej tylko w sklepie prowadzonym przez właściciela i wyloguj się przed odejściem.',
     'till.toClose': 'Zamknij kasę',
