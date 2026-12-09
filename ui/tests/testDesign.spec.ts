@@ -291,9 +291,10 @@ test('design: the switch (ui/Switch.vue) is 3:1 or more against the card, off an
   const offEdge = /\.ui-switch \{[^}]*border:[^;]*var\(--color-([\w-]+)\)/.exec(
     sw
   )?.[1];
-  const onFill = /\.ui-switch\[aria-checked='true'\] \{[^}]*background: var\(--color-([\w-]+)\)/.exec(
-    sw
-  )?.[1];
+  const onFill =
+    /\.ui-switch\[aria-checked='true'\] \{[^}]*background: var\(--color-([\w-]+)\)/.exec(
+      sw
+    )?.[1];
   t.ok(offEdge && onFill, `read: off edge ${offEdge}, on fill ${onFill}`);
   for (const [mode, sel] of [
     ['light', ":root[data-theme='light']"],
@@ -582,12 +583,6 @@ const STATE_KINDS = [
  * Gallery), and one that gets its entry leaves this list in that change.
  */
 const PENDING: Record<string, string> = {
-  'AccountMenu.vue': 'A1 (shell)',
-  'MenuDrawer.vue': 'A1 (shell)',
-  'NavBar.vue': 'A1 (shell)',
-  'ShellNav.vue': 'A1 (shell)',
-  'ThemeSwitch.vue': 'A1 (shell)',
-  'StatusBadge.vue': 'A1 (inbox row)',
   'DecidePanel.vue': 'A2–A3 (review and decide)',
   'DeciderLabel.vue': 'A2–A3 (review and decide)',
   'DecisionRecord.vue': 'A2–A3 (review and decide)',
@@ -618,15 +613,70 @@ const PENDING: Record<string, string> = {
   'FormTieAlert.vue': 'R2 (#72 statements)',
   'Gstr1Tables.vue': 'R2 (#72 statements)',
   'BankAccounts.vue': 'S1',
-  'till/CashierMark.vue': 'T1 (#73 till)',
-  'till/CountTable.vue': 'T1 (#73 till)',
-  'till/NotRecorded.vue': 'T1 (#73 till)',
-  'till/OwnerRunLine.vue': 'T1 (#73 till)',
-  'till/ReceiptPrint.vue': 'T1 (#73 till)',
-  'till/ReturnForm.vue': 'T1 (#73 till)',
-  'till/SalesList.vue': 'T1 (#73 till)',
-  'till/TillReceipt.vue': 'T1 (#73 till)',
-  'till/TillSectionCard.vue': 'T1 (#73 till)',
+  // #77 G2: their errors come through lib/useApi (the API client), as
+  // CsvButton's do.
+  'till/ReceiptPrint.vue': 'T1 (#73 till; errors through useApi)',
+  'till/ReturnForm.vue': 'T1 (#73 till; errors through useApi)',
+};
+
+/**
+ * #77 G2 (task 77): the shell (part 2), the general patterns (part 3) and
+ * the till (part 7). Their entries show every state kind or say why not,
+ * as the base components' do.
+ */
+const G2_GROUP = /\bgroup:\s*'(Shell|Patterns|Till)'/;
+const G2_COMPONENTS = [
+  'AppShell.vue',
+  'ShellNav.vue',
+  'NavBar.vue',
+  'MenuDrawer.vue',
+  'AccountMenu.vue',
+  'ThemeSwitch.vue',
+  'StatusBadge.vue',
+  'till/PayFields.vue',
+  'till/CountTable.vue',
+  'till/TillSectionCard.vue',
+  'till/SalesList.vue',
+  'till/TillReceipt.vue',
+  'till/CashierMark.vue',
+  'till/OwnerRunLine.vue',
+  'till/NotRecorded.vue',
+];
+/**
+ * The patterns (ui/gallery/entries/patterns/): not one component but the
+ * app's shared classes and helpers; `source` is their file under ui/src.
+ */
+const G2_PATTERNS = [
+  'money-dates',
+  'badges',
+  'agent-note-facts',
+  'notices',
+  'data-table',
+  'states',
+];
+/**
+ * The states Product/UX asked for (G2 plan input) and the roles the brief
+ * names, by entry file: each a regression picture.
+ */
+const G2_STATES: Record<string, string[]> = {
+  'AppShell.ts': [
+    'owner',
+    'sidebar-hidden',
+    'menu-open',
+    'cashier',
+    'viewer',
+    'named-approver',
+    'pl-new',
+    'new-build',
+    'zone-loading',
+    'widths',
+  ],
+  'StatusBadge.ts': ['every-status', 'pl-long'],
+  'till/CountTable.ts': ['vnd-large'],
+  'till/PayFields.ts': ['focus', 'disabled', 'change', 'short'],
+  'patterns/money-dates.ts': ['usd', 'vnd', 'minus-total', 'company-zone'],
+  'patterns/data-table.ts': ['cards', 'group-total', 'statement-scroll'],
+  'patterns/states.ts': ['loading', 'error', 'empty'],
 };
 
 /** Each entry file's own facts, read from its text. */
@@ -646,7 +696,7 @@ function entryFacts(text: string) {
 function entryProblems(
   rel: string,
   text: string,
-  base = rel.startsWith('ui/')
+  base = rel.startsWith('ui/') || G2_GROUP.test(text)
 ): string[] {
   const f = entryFacts(text);
   const out: string[] = [];
@@ -712,9 +762,12 @@ test('design #77: every component has a gallery entry with its states; a new one
     .filter((f) => f.endsWith('.ts'))
     .map((f) => path.relative(entriesDir, f).split(path.sep).join('/'));
   t.deepEqual(
-    entryFiles.filter((e) => !vue.includes(e.replace(/\.ts$/, '.vue'))),
+    entryFiles.filter(
+      (e) =>
+        !e.startsWith('patterns/') && !vue.includes(e.replace(/\.ts$/, '.vue'))
+    ),
     [],
-    'each entry file is named after its component'
+    'each entry file is named after its component (patterns/ aside)'
   );
   const problems = withEntry.flatMap((rel) =>
     entryProblems(rel, fs.readFileSync(entryOf(rel), 'utf8'))
@@ -747,6 +800,63 @@ test('design #77: every component has a gallery entry with its states; a new one
     entryProblems('ui/Card.vue', `source: 'ui/Badge.vue'`).length,
     2 + STATE_KINDS.length,
     'a wrong source, a missing import and no states: each caught'
+  );
+
+  // #77 G2: the shell, the patterns and the till.
+  t.deepEqual(
+    G2_COMPONENTS.filter((rel) => !withEntry.includes(rel)),
+    [],
+    `G2: the ${G2_COMPONENTS.length} shell and till components have entries`
+  );
+  const patternFiles = G2_PATTERNS.map((p) =>
+    path.join(entriesDir, 'patterns', `${p}.ts`)
+  );
+  t.deepEqual(
+    patternFiles
+      .filter((f) => !fs.existsSync(f))
+      .map((f) => path.relative(ui, f)),
+    [],
+    `G2: the ${G2_PATTERNS.length} patterns have entries`
+  );
+  const patternProblems = patternFiles
+    .filter((f) => fs.existsSync(f))
+    .flatMap((f) => {
+      const text = fs.readFileSync(f, 'utf8');
+      const where = path.relative(ui, f);
+      const facts = entryFacts(text);
+      const out: string[] = [];
+      if (!/\bgroup:\s*'Patterns'/.test(text))
+        out.push(`${where}: group should be 'Patterns'`);
+      if (!facts.source || !fs.existsSync(path.join(src, facts.source)))
+        out.push(
+          `${where}: source '${facts.source}' is not a file under ui/src`
+        );
+      for (const k of STATE_KINDS)
+        if (!facts.kinds.has(k) && !facts.notApplicable.has(k))
+          out.push(
+            `${where}: no '${k}' state; add one (kind: '${k}') or say why in notApplicable.${k}`
+          );
+      return out;
+    });
+  t.deepEqual(
+    patternProblems,
+    [],
+    'each pattern names its real file under ui/src and shows every state kind, or says why not'
+  );
+  const stateIds = (text: string) =>
+    new Set([...text.matchAll(/\bid:\s*'([a-z0-9-]+)'/g)].map((m) => m[1]));
+  t.deepEqual(
+    Object.entries(G2_STATES).flatMap(([rel, ids]) => {
+      const f = path.join(entriesDir, rel);
+      const have = fs.existsSync(f)
+        ? stateIds(fs.readFileSync(f, 'utf8'))
+        : new Set<string>();
+      return ids
+        .filter((id) => !have.has(id))
+        .map((id) => `ui/gallery/entries/${rel}: no '${id}' state`);
+    }),
+    [],
+    "the states Product/UX asked for: each role's shell, pl at the bar and the badges, USD and VND, the true minus in a total row, a company zone, the count by note in VND"
   );
   t.end();
 });
