@@ -302,9 +302,16 @@ export const getCitQuartersTool: ReadTool = {
       },
       annualFinalisation: {
         produced: false,
-        form: '03/TNDN (Circular 89/2026, Appendix II; not read this round)',
-        fromTheBooks:
-          'The finalisation needs from the books: the year’s accounting profit before tax (the income statement, B02); the adjustments up and down to taxable income (non-deductible expenses, exempt income, items its appendices list); losses carried forward by year; the provisional payments by quarter (this tool); and CIT paid abroad or allocated to other provinces where it applies.',
+        form: '03/TNDN, Circular 89/2026 (the form itself not read this round)',
+        dossier:
+          'Appendix I point 6.2(b), pp. 205–207 (read): 03/TNDN with 03-2/TNDN losses carried forward; 03-3A/3C/3D incentives; 03-4 tax paid abroad; 03-5 real-estate transfers; 03-6 the science and technology fund; 03-8/8A/8B/8C allocation to provinces; 03-9 the provisional payments made; plus the year’s financial statements.',
+        fromTheBooks: [
+          'the year’s accounting profit before tax (the income statement, B02)',
+          'the adjustments to taxable income: non-deductible expenses and exempt income, which the books don’t mark yet',
+          '03-2: each earlier year’s loss and what is left of it',
+          '03-9: the provisional payments by quarter, with their payment vouchers (this tool’s payments)',
+          '03-4, 03-5, 03-8: tax paid abroad, real-estate income apart, and the split by province, where they apply',
+        ],
       },
       issues,
       note: `From 3334 in the ledger, 1 January to ${windowTo}. ${TAX_RETURN_PREVIEW_NOTE}`,
