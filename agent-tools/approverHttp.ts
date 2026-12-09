@@ -717,6 +717,9 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'pit-return',
   'cit-quarters',
   'cit-return',
+  // #109 part 4 (task 109q): read with a body, as pit-return.
+  'pit-finalisation',
+  'fct-return',
   'gst-register',
   'gstr-1',
   'bank',

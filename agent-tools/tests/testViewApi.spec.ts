@@ -1015,6 +1015,65 @@ test('#109 (r182 addendum): vat-return, pit-return and cit-quarters are the tool
   t.equal(badYear.body.details.field, 'year', 'a year that is not YYYY');
 });
 
+test('#109 part 4 (task 109q): pit-finalisation and fct-return are the tools, read with POST', async (t) => {
+  const runs = pitRuns(2);
+  const fin = await apiPost('/api/view/pit-finalisation', {
+    year: 2026,
+    runs,
+  });
+  t.equal(fin.status, 200);
+  t.deepEqual(
+    fin.body.pitFinalisation,
+    await run('get_pit_finalisation', { year: 2026, runs }),
+    'pit-finalisation = get_pit_finalisation'
+  );
+  const early = await apiPost('/api/view/pit-finalisation', {
+    year: 2025,
+    runs: [{ ...runs[0], period: '2025-08' }],
+  });
+  t.deepEqual(
+    [early.status, early.body.details.reason],
+    [422, 'PIT_FINALISATION_FORM_NOT_VERIFIED'],
+    'before 2026: refused with its reason'
+  );
+
+  const fct = await apiPost('/api/view/fct-return', {
+    period: '2026-08',
+    contractors: [{ party: 'Nobody here (synthetic)' }],
+  });
+  t.deepEqual(
+    [fct.status, fct.body.details.field],
+    [400, 'contractors[0].party'],
+    'fct-return: the tool’s own refusal, by field'
+  );
+  const quarter = await apiPost('/api/view/fct-return', {
+    period: '2026-Q3',
+    contractors: [{ party: 'Nobody here (synthetic)' }],
+  });
+  t.equal(
+    quarter.body.details.reason,
+    'FCT_RETURN_MONTHLY_ONLY',
+    'a quarter: monthly only'
+  );
+
+  for (const route of ['pit-finalisation', 'fct-return']) {
+    const get = await api(`/api/view/${route}`);
+    t.deepEqual(
+      [get.status, get.body.details.reason],
+      [405, 'USE_POST'],
+      `GET ${route}: 405 USE_POST`
+    );
+    const agent = await apiPost(`/api/view/${route}`, {}, AGENT_TOKEN);
+    t.equal(agent.status, 403, `${route}: agent key 403`);
+    const notObject = await apiPost(`/api/view/${route}`, '[1,2]');
+    t.deepEqual(
+      [notObject.status, notObject.body.details.field],
+      [400, 'body'],
+      `${route}: a JSON array, field body`
+    );
+  }
+});
+
 test('r183: pit-return reads with POST, at the same door, and GET says so', async (t) => {
   // S3-4: 40 employees over three months was 414 as a GET query.
   const big = pitRuns(40);
@@ -1577,6 +1636,22 @@ test('no route writes anything', async (t) => {
       token
     );
   await api('/api/view/pit-return?period=2026-Q3');
+  // #109 part 4: and so do pit-finalisation and fct-return.
+  for (const token of [APPROVER_TOKEN, AGENT_TOKEN, null]) {
+    await apiPost(
+      '/api/view/pit-finalisation',
+      { year: 2026, runs: pitRuns(2) },
+      token
+    );
+    await apiPost(
+      '/api/view/fct-return',
+      {
+        period: '2026-08',
+        contractors: [{ party: 'Nobody here (synthetic)' }],
+      },
+      token
+    );
+  }
   t.equal(await dbHash(), before, 'every table is as it was');
 });
 
