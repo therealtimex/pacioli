@@ -95,7 +95,9 @@ function onSaved(out: NonNullable<typeof saved.value>) {
 onMounted(() => {
   if (pack.value) void data.load();
 });
-watch([asOf, status], () => {
+// v3 (live run): opened directly (a reload), the company view arrives
+// after mount; read the list once it says this is a nonprofit pack company.
+watch([asOf, status, pack], () => {
   if (pack.value) void data.load();
 });
 </script>
