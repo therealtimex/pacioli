@@ -19,7 +19,9 @@
  * - **Lines 5f, 8, 9, 11:** 0, not from the books (a Section 3121(q)
  *   notice, third-party sick pay, uncollected tips taxes, Form 8974).
  * - **Line 13:** the deposits that cleared this quarter's taxes, whenever
- *   made. An overpayment applied from a prior quarter isn't in the books.
+ *   made, and what a deposit paid beyond them (line 15a shows it). A deposit
+ *   clears its own quarter or earlier ones, never a later one. An
+ *   overpayment applied from a prior quarter isn't in the books.
  * - **Line 16:** under $2,500; the month's liabilities (monthly); or the
  *   day's, for Schedule B (semiweekly).
  *
@@ -180,7 +182,8 @@ export async function usForm941Preview(
   // Deposits and line 13.
   const yd = depositsForYear(l, q.year, y, q.stated ?? null);
   const mine = yd.dues.filter((d) => d.quarter === qq);
-  const l13 = mine.reduce((s, d) => s + d.paid, 0n);
+  const l13 =
+    mine.reduce((s, d) => s + d.paid, 0n) + (yd.overpaid.get(qq) ?? 0n);
   const l14 = l12 > l13 ? l12 - l13 : 0n;
   const l15 = l13 > l12 ? l13 - l12 : 0n;
 
@@ -242,14 +245,6 @@ export async function usForm941Preview(
       : `Line 7 can't be told from rounding: ${lacking.join(
           ', '
         )} lack a basis column.`,
-  });
-  ties.push({
-    tie: 'line_16',
-    ok: total16 === l12,
-    expected: toAmount(l12),
-    actual: toAmount(total16),
-    difference: toAmount(total16 - l12),
-    note: "Line 16's total liability for the quarter must equal line 12.",
   });
   const outside = all941.events.filter((e) => !e.run);
   ties.push({
@@ -326,7 +321,7 @@ export async function usForm941Preview(
       '12': toAmount(l12),
       '13': toAmount(l13),
       '14': toAmount(l14),
-      '15': toAmount(l15),
+      '15a': toAmount(l15),
     },
     line16: { box, months, days, total: toAmount(total16) },
     schedule: yd.schedule,

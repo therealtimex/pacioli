@@ -88,9 +88,10 @@ Publication 15 §11, for Form 941's taxes. **Taxes are dated by pay date**: an i
 - **Monthly:** by the 15th of the next month.
 - **Semiweekly:** Wednesday to Friday pay dates by the following Wednesday; Saturday to Tuesday by the following Friday. That's the third business day after the period ends, so a legal holiday adds a day. A period across two quarters is two deposits.
 - **Not a business day** (a weekend, or a District of Columbia legal holiday from the year's Publication 15): the next business day. A year whose holidays aren't in the table is moved past weekends only, and says so.
-- **$100,000 next day:** taxes reaching $100,000 in a deposit period are due the next business day. A monthly depositor becomes semiweekly for the rest of the year and the next.
-- **$2,500:** a quarter whose taxes, or the prior quarter's, are under $2,500, with no next-day deposit, may be paid with the return (by April 30, July 31, October 31 or January 31).
-- **Late flags:** deposits clear the dues in order. Each due shows what cleared it and when: `paid`, `late` (with its days), `short` or `unpaid` (days past due as of `asOf`), or `open`. No penalty is computed, and the accuracy-of-deposits rule ($100 or 2%) isn't applied: that's the preparer's call.
+- **$100,000 next day:** taxes reaching $100,000 in a deposit period are due the next business day. A monthly depositor becomes semiweekly for the rest of the year and the next (one already semiweekly by its lookback carries nothing into the next year).
+- **$2,500:** a quarter whose taxes, or the prior quarter's, are under $2,500, with no next-day deposit, may be paid with the return (by April 30, July 31, October 31 or January 31). A prior quarter with no taxes isn't counted as under $2,500; the schedule says so when that decides it.
+- **Deposits clear the dues in order,** each its own quarter's or earlier ones, never a later quarter's. What a deposit pays beyond them is its quarter's overpayment (941 line 15a).
+- **Late flags:** Each due shows what cleared it and when: `paid`, `late` (with its days), `short` or `unpaid` (days past due as of `asOf`), or `open`. No penalty is computed, and the accuracy-of-deposits rule ($100 or 2%) isn't applied: that's the preparer's call.
 
 ## Form 941, a preview (`models/payroll/us/form941.ts`, `usForm941Preview`)
 
@@ -111,6 +112,5 @@ For a quarter, by pay date, under the Instructions for Form 941 (Rev. March 2026
 
 - line 3 against the runs' `fit_withheld`;
 - line 7 within rounding (2 cents per employee per run);
-- line 16's total against line 12;
 - postings to the 941 accounts outside an imported run, named;
 - runs missing a basis column, named.

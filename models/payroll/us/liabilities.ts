@@ -24,14 +24,16 @@ import { storedCalendarDate } from 'utils/dates';
 import { postedPayrollRuns, PayrollRunRecord } from '../payrollRun';
 import { FoundPayrollAccounts, usPayrollAccountsOf } from './accounts';
 import { ledgerCents, toAmount } from './money';
-import { usPayrollYear, UsPayrollYear } from './rates';
+import { usLegalHolidays, usPayrollYear, UsPayrollYear } from './rates';
 import {
   BusinessDays,
   daysBetween,
   DepositSchedule,
   Due,
   duesFor,
+  previousQuarter,
   quarterBounds,
+  quarterOf,
 } from './schedule';
 
 export const PREVIEW_WORDS =
@@ -358,9 +360,13 @@ export interface YearDeposits {
   year: number;
   schedule: ScheduleBasis;
   dues: (Due & { paid: bigint; paidOn: string | null })[];
+  /** Deposits beyond the dues they could clear, by quarter (941 line 15a). */
+  overpaid: Map<string, bigint>;
   nextDay: string[];
   becameSemiweekly: string | null;
   holidaysUnknown: number[];
+  /** The year's quarters a covered prior quarter without taxes kept from the $2,500 rule. */
+  priorQuarterZero: string[];
   liabilities: VoucherEvent[];
   deposits: VoucherEvent[];
 }
@@ -441,7 +447,10 @@ export function depositsForYear(
       };
     if (yr > firstYear) {
       const prev = duesOf(yr - 1);
-      if (prev.nextDay.length)
+      // Pub 15 §11: the following year follows a monthly depositor's
+      // switch (core-verify r62 S4-5), not a next-day deposit by one
+      // already semiweekly.
+      if (prev.becameSemiweekly)
         s = {
           ...s,
           value: 'semiweekly',
@@ -485,23 +494,30 @@ export function depositsForYear(
     }))
   );
   all.sort((a, b) => (a.due + a.from).localeCompare(b.due + b.from));
-  let i = 0;
+  // A deposit clears the dues of its own quarter or earlier ones, first
+  // due first; what's left is an overpayment of the quarter of the last due
+  // it cleared, or of its own date's quarter (core-verify r62 S2-1: Form
+  // 941's line 13 counts it, 15a shows it). It never pays a later quarter:
+  // applying an overpayment to the next return is the employer's choice.
+  const overpaid = new Map<string, bigint>();
   for (const dep of deposits) {
+    const depQuarter = quarterOf(dep.ledgerDate);
     let left = dep.amount;
-    while (left > 0n && i < all.length) {
-      const d = all[i];
+    let last: string | null = null;
+    for (const d of all) {
+      if (left <= 0n) break;
+      if (d.quarter > depQuarter) continue;
       const need = d.amount - d.paid;
-      if (need <= 0n) {
-        i++;
-        continue;
-      }
+      if (need <= 0n) continue;
       const take = left < need ? left : need;
       d.paid += take;
       left -= take;
-      if (d.paid === d.amount) {
-        d.paidOn = dep.ledgerDate;
-        i++;
-      }
+      last = d.quarter;
+      if (d.paid === d.amount) d.paidOn = dep.ledgerDate;
+    }
+    if (left > 0n) {
+      const q = last ?? depQuarter;
+      overpaid.set(q, (overpaid.get(q) ?? 0n) + left);
     }
   }
   const mine = duesOf(year);
@@ -509,9 +525,26 @@ export function depositsForYear(
     year,
     schedule,
     dues: all.filter((d) => d.from.startsWith(`${year}-`)),
+    overpaid,
     nextDay: mine.nextDay,
     becameSemiweekly: mine.becameSemiweekly,
-    holidaysUnknown: [...days.unknownYears].sort(),
+    // Only the years the asked year's due dates fall in (core-verify r62
+    // S4-3): other years are read only to put the deposits in order.
+    holidaysUnknown: [
+      ...new Set(mine.dues.map((d) => Number(d.due.slice(0, 4)))),
+    ]
+      .filter((yr) => !usLegalHolidays(yr))
+      .sort(),
+    priorQuarterZero: [1, 2, 3, 4]
+      .map((n) => `${year}-Q${n}`)
+      .filter((q) => {
+        const of = mine.dues.filter((d) => d.quarter === q);
+        return (
+          of.length > 0 &&
+          !of.some((d) => d.kind === 'with-return' || d.kind === 'next-day') &&
+          quarterTotal(previousQuarter(q)) === 0n
+        );
+      }),
     liabilities,
     deposits,
   };
@@ -593,6 +626,12 @@ export async function usDepositSchedule(
       `${yd.holidaysUnknown.join(
         ', '
       )}'s legal holidays aren't in Pacioli yet: a due date then is moved past weekends only, and may be a day early.`
+    );
+  for (const q of yd.priorQuarterZero)
+    notes.push(
+      `${q}: the prior quarter (${previousQuarter(
+        q
+      )}) had no taxes. Pacioli doesn't count a quarter without taxes as under $2,500 for paying with the return (the instructions don't settle it). If the preparer does, ${q}'s taxes may be paid with the return and its late flags fall away.`
     );
   notes.push(
     "Pub 15's accuracy-of-deposits rule (a shortfall up to $100 or 2%, made up by its date) isn't applied, and no penalty is computed: that's the preparer's call."
