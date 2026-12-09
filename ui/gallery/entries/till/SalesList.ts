@@ -1,0 +1,59 @@
+import { h } from 'vue';
+import SalesList from '../../../src/components/till/SalesList.vue';
+import { as, SIGNED_IN } from '../../as';
+import { SALES } from '../../sample/till';
+import { defineEntry } from '../../types';
+import { LONG_WORD } from '../../demo';
+
+const list = (open: boolean, sales = SALES) =>
+  h(SalesList, { sales, currency: 'USD', open });
+
+export default defineEntry({
+  id: 'till-sales-list',
+  title: 'Sales in the session',
+  group: 'Till',
+  source: 'till/SalesList.vue',
+  about:
+    'The session’s sales and returns (#73): each with its time, customer, total and how it was paid; a sale undone is marked; while the session is open a sale can be discarded.',
+  states: [
+    {
+      id: 'open',
+      kind: 'default',
+      label: 'The session open: Discard on each sale',
+      render: () => as(SIGNED_IN.cashier, () => list(true)),
+    },
+    {
+      id: 'focus',
+      kind: 'focus',
+      label: 'Focus on the first Discard',
+      focus: 'button',
+      render: () => as(SIGNED_IN.cashier, () => list(true)),
+    },
+    {
+      id: 'closed',
+      kind: 'other',
+      label: 'Closed: read only',
+      render: () => as(SIGNED_IN.cashier, () => list(false)),
+    },
+    {
+      id: 'empty',
+      kind: 'other',
+      label: 'No sales yet',
+      render: () => as(SIGNED_IN.cashier, () => list(true, [])),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'A long customer name',
+      render: () =>
+        as(SIGNED_IN.cashier, () =>
+          list(true, [{ ...SALES[1], customer: LONG_WORD }])
+        ),
+    },
+  ],
+  notApplicable: {
+    disabled: 'a sale that can’t be discarded has no Discard (closed)',
+    loading: 'shown with the session, which loads first',
+    error: 'a discard that fails is said by the page (Not recorded)',
+  },
+});

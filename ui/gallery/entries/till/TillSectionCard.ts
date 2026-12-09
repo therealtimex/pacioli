@@ -1,0 +1,78 @@
+import { h } from 'vue';
+import TillSectionCard from '../../../src/components/till/TillSectionCard.vue';
+import { SECTION } from '../../sample/till';
+import { defineEntry } from '../../types';
+import { LONG_WORD } from '../../demo';
+
+export default defineEntry({
+  id: 'till-section-card',
+  title: 'Till session summary',
+  group: 'Till',
+  source: 'till/TillSectionCard.vue',
+  about:
+    'A closed till session on its approval and the batch page (#73): sales and returns, each method, the cash expected and counted, over or short and where it is booked.',
+  states: [
+    {
+      id: 'short',
+      kind: 'default',
+      label: 'On the approval: 0.05 short',
+      render: () => h(TillSectionCard, { section: SECTION, source: 'stored' }),
+    },
+    {
+      id: 'preview-opening',
+      kind: 'other',
+      label: 'Before the request, with the opening against the last close',
+      render: () =>
+        h(TillSectionCard, {
+          section: SECTION,
+          source: 'preview',
+          opening: true,
+        }),
+    },
+    {
+      id: 'even',
+      kind: 'other',
+      label: 'Even: counted what was expected',
+      render: () =>
+        h(TillSectionCard, {
+          section: {
+            ...SECTION,
+            closingCount: [
+              ...SECTION.closingCount.filter((c) => c.denomination !== '0.25'),
+              { denomination: '0.25', count: 1 },
+              { denomination: '0.05', count: 1 },
+            ],
+            closingTotal: '254.30',
+            difference: '0.00',
+            overShort: null,
+          },
+          source: 'stored',
+        }),
+    },
+    {
+      id: 'error',
+      kind: 'error',
+      label: 'Figures that don’t add up: said, not hidden',
+      render: () =>
+        h(TillSectionCard, {
+          section: { ...SECTION, expectedCash: '260.00' },
+          source: 'stored',
+        }),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'A long till and cashier name',
+      render: () =>
+        h(TillSectionCard, {
+          section: { ...SECTION, till: LONG_WORD, cashier: LONG_WORD },
+          source: 'stored',
+        }),
+    },
+  ],
+  notApplicable: {
+    focus: 'it is read; nothing in it takes focus',
+    disabled: 'it is read, not used',
+    loading: 'shown with its approval, which loads first',
+  },
+});
