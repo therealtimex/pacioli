@@ -1213,3 +1213,174 @@ test('ui r144 2g: the 03/TNDN page: a link to another question clears the last o
   }
   t.end();
 });
+
+/**
+ * 3. Product/UX on r144 (team/ui-dev/PRODUCTUX-r144.md): S2, [B4] offered
+ * 821, the CIT expense, which [A1] (profit before tax) never deducted, so
+ * ticking it added tax that isn't owed; S3-1, an earlier year's tax above
+ * Q1's set-aside was a raw error and the return went; S3-2, CIT by quarter
+ * still said 03/TNDN isn't made here.
+ */
+const CHART_821 = {
+  ...CHART,
+  chart: {
+    accounts: [
+      ...CHART.chart.accounts,
+      {
+        name: 'Chi phí thuế thu nhập doanh nghiệp',
+        accountNumber: '821',
+        level: 1,
+        isGroup: true,
+      },
+      { name: 'Chi phí thuế TNDN hiện hành', accountNumber: '8211', level: 2 },
+      { name: 'Chi phí thuế TNDN hoãn lại', accountNumber: '8212', level: 2 },
+    ],
+  },
+};
+
+test('ui r144 3a: [B4] leaves out 821, the CIT expense, and its sub-accounts (Product/UX S2)', async (t) => {
+  asOwner('en');
+  const calls: Any[] = [];
+  const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+    route: '/cit-return?year=2026',
+    mocks: apiMocks({
+      view: async (_tk: string, name: string, q: Any) => {
+        calls.push([name, q]);
+        if (name === 'accounts') return CHART_821;
+        const s = await import('../gallery/sample/citReturn');
+        return { citReturn: s.CIT_RETURN_PAYABLE };
+      },
+    }),
+  });
+  try {
+    await settle(8);
+    const codes = page
+      .byTest('cit-return-account')
+      .map((b) => b.props['data-code']);
+    t.deepEqual(
+      codes,
+      ['6', '642', '6428', '811', '811-01'],
+      'the expense accounts, without 821 and the accounts under it'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r144 3b: an earlier year’s tax above Q1’s set-aside: said at the field in words, the last return kept (Product/UX S3-1)', async (t) => {
+  const c = await import('../src/lib/citReturn');
+  const over = new ApiError(
+    422,
+    'VALIDATION_ERROR',
+    'priorYearInQ1: 40000000.00 is more than Q1’s set-aside, 30000000.00',
+    { field: 'priorYearInQ1' }
+  );
+  t.deepEqual(
+    c.citReturnFieldProblem(over, { year: '2026', priorYearInQ1: '40000000' }),
+    { field: 'priorYearInQ1', key: 'citQuarters.problem.priorAboveQ1' },
+    'the lib: priorYearInQ1, in the CIT quarters’ words'
+  );
+  asOwner('en');
+  const m = words('en');
+  const calls: Any[] = [];
+  const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+    route: '/cit-return?year=2026',
+    mocks: returnMocks(calls, (q) => (q.priorYearInQ1 ? over : null)),
+  });
+  try {
+    await settle(8);
+    t.ok(page.one('cit-return-sheet'), 'the return for 2026');
+    fill(page.one('cit-return-priorYearInQ1'), '40000000');
+    await settle(2);
+    await page.click('cit-return-show');
+    await settle(8);
+    t.equal(returnReads(calls).length, 2, 'read once more');
+    t.equal(
+      page.one('cit-return-priorYearInQ1')?.props['aria-invalid'],
+      true,
+      'the field marked'
+    );
+    const all = flat(page.root);
+    t.ok(
+      all.includes(m['citQuarters.problem.priorAboveQ1']),
+      'said in words at the field'
+    );
+    t.notOk(all.includes('VALIDATION_ERROR'), 'no raw error');
+    t.ok(page.one('cit-return-sheet'), 'the last return kept');
+    fill(page.one('cit-return-priorYearInQ1'), '');
+    await settle(2);
+    await page.click('cit-return-show');
+    await settle(8);
+    t.notOk(
+      page.one('cit-return-priorYearInQ1')?.props['aria-invalid'],
+      'emptied: the field clear'
+    );
+    t.ok(page.one('cit-return-sheet'), 'and the return shown');
+  } finally {
+    page.unmount();
+  }
+  // Opened on that address, there is no return to keep.
+  const calls2: Any[] = [];
+  const page2 = await mountPage(path.join(pages, 'CitReturn.vue'), {
+    route: '/cit-return?year=2026&priorYearInQ1=40000000',
+    mocks: returnMocks(calls2, () => over),
+  });
+  try {
+    await settle(8);
+    t.equal(
+      page2.one('cit-return-priorYearInQ1')?.props['aria-invalid'],
+      true,
+      'opened on it: the field marked'
+    );
+    t.notOk(page2.one('cit-return-sheet'), 'and no return');
+  } finally {
+    page2.unmount();
+  }
+  t.end();
+});
+
+for (const lang of LANGS) {
+  test(`ui r144 3c: CIT by quarter in ${lang}: 03/TNDN is in Reports → CIT return, linked for the year (Product/UX S3-2)`, async (t) => {
+    asOwner(lang);
+    const m = words(lang);
+    const sample = await import('../gallery/sample/pitReturn');
+    const page = await mountPage(path.join(pages, 'CitQuarters.vue'), {
+      route: '/cit-quarters?year=2026&annualEstimate=300000000',
+      mocks: apiMocks({
+        view: async () => ({ citQuarters: sample.CIT_2026_SHORT }),
+      }),
+    });
+    try {
+      await settle(8);
+      const link = page.one('cit-quarters-return-link');
+      t.ok(link, 'a link to the return');
+      const a = link && [link, ...allNodes(link)].find((n) => n.props.href);
+      t.equal(
+        a?.props.href,
+        '/cit-return?year=2026',
+        'to the CIT return for the same year'
+      );
+      t.equal(
+        flat(link),
+        `${m['nav.reports']} → ${m['nav.citReturn']}`,
+        'named by where it is'
+      );
+      const said = flat(page.one('cit-quarters-finalisation'));
+      t.ok(said.includes('03/TNDN'), 'names the form');
+      for (const no of [
+        'isn’t made here',
+        'chưa được lập',
+        'nie jest tu jeszcze',
+      ])
+        t.notOk(said.includes(no), `not "${no}"`);
+      t.ok(
+        m['citQuarters.finalisedHelp'].includes('[E]'),
+        'the finalised field’s help points to the return’s [E]'
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
