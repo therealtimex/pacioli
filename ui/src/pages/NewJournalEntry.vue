@@ -7,6 +7,9 @@
  *   same tool and checks as the agent's). The page checks what it can first
  *   (lib/draftForm.ts) and shows the core's own field errors at the fields.
  *   Once saved, the form is locked: what is approved is what was saved.
+ * - #90: a pack company's income and net assets lines name a donor
+ *   restriction (components/LineRestrictionPicker.vue); the core's refusal
+ *   is said in words at the picker.
  * - Then components/OwnDraftActions.vue: Approve and post (request, a
  *   confirmation showing the request's stored content, decide as the Human,
  *   post), or Ask for approval for someone else to approve.
@@ -38,6 +41,14 @@ import Label from '../components/ui/Label.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
 import LineDimensionPicker from '../components/LineDimensionPicker.vue';
+import LineRestrictionPicker from '../components/LineRestrictionPicker.vue';
+import {
+  keepsRestrictions,
+  offersRestriction,
+  readRestrictions,
+  restrictionOptions,
+  restrictionRefusal,
+} from '../lib/restrictions';
 
 const today = localToday();
 const form = ref(newJournalForm(today));
@@ -89,6 +100,32 @@ onMounted(async () => {
 });
 const issueOf = (field: string) => issueText(issueAt(field));
 
+/**
+ * #90: a pack company's restrictions (all statuses: a refund may name a
+ * released one), offered on a line whose account is income or net assets.
+ */
+const restrictions = ref<string[]>([]);
+const pack = computed(() => keepsRestrictions(session.companyView));
+const rootTypeOf = (account: string) =>
+  session.companyView?.accounts?.find((a) => a.name === account.trim())
+    ?.rootType ?? null;
+const offersOn = (account: string) =>
+  pack.value && offersRestriction(rootTypeOf(account));
+onMounted(async () => {
+  if (!pack.value) return;
+  try {
+    restrictions.value = restrictionOptions(
+      readRestrictions(
+        await api.view<Record<string, unknown>>(token(), 'donor-restrictions', {
+          status: 'all',
+        })
+      )
+    );
+  } catch {
+    /* none offered: the core still checks the line */
+  }
+});
+
 function addLine() {
   form.value.lines.push(emptyLine());
 }
@@ -120,13 +157,36 @@ async function save() {
     const d = out.draft as { name?: string; journalEntry?: { name?: string } };
     saved.value = { name: String(d.journalEntry?.name ?? d.name ?? '') };
   } catch (err) {
-    if (err instanceof ApiError && err.status === 400) {
+    if (
+      err instanceof ApiError &&
+      // #90: a restriction past its balance is a BUSINESS_RULE_VIOLATION
+      // with its line's field, said there too.
+      (err.status === 400 ||
+        Boolean((err.details as { field?: unknown } | null)?.field))
+    ) {
       issues.value = serverIssues(
         err.details,
         sentLines(form.value),
         'lines',
         err.message
       );
+      // #90: a restriction refusal, in words, with the line's restriction.
+      const at = /^lines\[(\d+)\]\.?(\w*)/.exec(issues.value[0]?.field ?? '');
+      const line = at ? form.value.lines[Number(at[1])] : undefined;
+      const words = restrictionRefusal(err.details, {
+        restriction: line?.donorRestriction,
+        // v3 (live run): a line past what is left names its figure and the
+        // entry's date; the words are the line's, not a release's.
+        amount:
+          at?.[2] === 'debit' || at?.[2] === 'credit'
+            ? String(line?.[at[2]] ?? '').trim() || undefined
+            : undefined,
+        date: form.value.date,
+      });
+      if (words?.key === 'restrictions.refusal.RESTRICTION_EXCEEDED')
+        words.key = 'restrictions.refusal.lineExceeded';
+      if (words && issues.value.length === 1)
+        issues.value = [{ ...issues.value[0], ...words }];
       if (!issues.value.length) refused.value = t('draft.refused', { message: err.message });
       return focusFirstIssue();
     }
@@ -310,6 +370,14 @@ function startAnother() {
               :prefix="`lines[${i}]`"
               :id-base="`je-${i}`"
               :options="dimOptions"
+              :issue="issueOf"
+            />
+            <LineRestrictionPicker
+              v-if="offersOn(l.account) || l.donorRestriction"
+              v-model="l.donorRestriction"
+              :prefix="`lines[${i}]`"
+              :id-base="`je-${i}`"
+              :options="restrictions"
               :issue="issueOf"
             />
           </fieldset>

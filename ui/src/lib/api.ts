@@ -978,7 +978,12 @@ export interface ApproverAction {
   at: string | null;
 }
 
-export type DraftKind = 'journal-entry' | 'sales-invoice' | 'purchase-invoice';
+/** #90: `restriction-release`, a release of a donor restriction (a journal entry). */
+export type DraftKind =
+  | 'journal-entry'
+  | 'sales-invoice'
+  | 'purchase-invoice'
+  | 'restriction-release';
 
 export type Api = ReturnType<typeof createApi>;
 

@@ -3573,5 +3573,80 @@ export default language({
       'Chart: United States - Nonprofit (net assets). Closing entries in the period: {count}.',
     'np.cf.basis.chart':
       'Chart: United States - Nonprofit (net assets). Cash accounts: {cash}.',
+    // #90 (task 90ui): donor restrictions on the owner's pages.
+    'statement.columns.netAssetClass': 'By donor restriction',
+    'pl.class.withoutDonorRestrictions': 'Without donor restrictions',
+    'pl.class.withDonorRestrictions': 'With donor restrictions',
+    'pl.groupedNote.netAssetClass':
+      'Two columns, without donor restrictions and with them (a row that names a restriction), then the total. A release moves an amount from with to without: its line reads + in one column and − in the other, 0 in the total.',
+    'bs.netAssets.withoutDonorRestrictions':
+      'Of which without donor restrictions',
+    'bs.netAssets.withDonorRestrictions': 'Of which with donor restrictions',
+    'nav.restrictions': 'Donor restrictions',
+    'restrictions.title': 'Donor restrictions',
+    'restrictions.intro':
+      'Gifts a donor restricted to a purpose or a time: what came in, what has been released, and what is left. A release is a draft: it posts only once approved.',
+    'restrictions.asOf': 'As of',
+    'restrictions.status': 'Show',
+    'restrictions.status.open': 'Open (something left)',
+    'restrictions.status.released': 'Fully released',
+    'restrictions.status.all': 'All',
+    'restrictions.kind.Purpose': 'Purpose',
+    'restrictions.kind.Time': 'Time',
+    'restrictions.availableFrom': 'Can be released from {date}',
+    'restrictions.donor': 'Donor',
+    'restrictions.noDonor': 'No donor named',
+    'restrictions.retired': 'Retired',
+    'restrictions.due': 'Due for release',
+    'restrictions.contributed': 'Received',
+    'restrictions.released': 'Released',
+    'restrictions.otherAmount': 'Other (refunds, opening)',
+    'restrictions.left': 'Left',
+    'restrictions.pendingTitle': 'Waiting for approval',
+    'restrictions.pending': 'Release drafts: {count}, {amount}',
+    'restrictions.entries': 'Entries ({count})',
+    'restrictions.entry.gift': 'Gift',
+    'restrictions.entry.release': 'Release',
+    'restrictions.entry.opening': 'Opening balance',
+    'restrictions.entry.adjusted': 'Other',
+    'restrictions.totals': 'All shown',
+    'restrictions.none':
+      'No open restrictions. Your agent records a restricted gift by naming its restriction on the income line.',
+    'restrictions.noneAll': 'No donor restrictions here.',
+    'restrictions.release': 'Release',
+    'restrictions.releaseLabel': 'Release from “{restriction}”',
+    'restrictions.release.title': 'Release from “{restriction}”',
+    'restrictions.release.amount': 'Amount',
+    'restrictions.release.amountHint': 'Left: {left}.',
+    'restrictions.release.date': 'Date',
+    'restrictions.release.remark': 'Note (optional): what it was spent on',
+    'restrictions.release.save': 'Save release draft',
+    'restrictions.release.saving': 'Saving…',
+    'restrictions.release.cancel': 'Cancel',
+    'restrictions.release.waitsNote':
+      'This makes a draft. It waits for approval and posts only once approved.',
+    'restrictions.release.saved':
+      'Release draft {name} saved ({amount}). It waits for approval: nothing posts until it is approved.',
+    'restrictions.release.openDraft': 'Open the draft',
+    'restrictions.release.needAmount': 'Enter the amount to release.',
+    'restrictions.release.needDate': 'Enter the date.',
+    'restrictions.release.badAmount': 'Enter an amount above 0.',
+    'restrictions.refusal.RESTRICTION_EXCEEDED':
+      'A release of {amount} from "{restriction}" is more than is left on {date} ({left}).',
+    'restrictions.refusal.lineExceeded':
+      'Taking {amount} from "{restriction}" is more than is left on {date} ({left}).',
+    'restrictions.refusal.RESTRICTION_NOT_YET_AVAILABLE':
+      '"{restriction}" can be released from {availableFrom}.',
+    'restrictions.refusal.RESTRICTION_NOT_ALLOWED':
+      'Only an income line or net assets with donor restrictions can name a restriction.',
+    'restrictions.refusal.RESTRICTION_REQUIRED':
+      'Net assets with donor restrictions need the restriction they belong to.',
+    'restrictions.refusal.RESTRICTION_DISABLED': '"{restriction}" is retired.',
+    'restrictions.refusal.RESTRICTION_NOT_FOUND':
+      '"{restriction}" doesn\'t exist.',
+    'restrictions.refusal.PACK_REQUIRED':
+      'Donor restrictions are for a company on the US nonprofit chart.',
+    'draft.col.donorRestriction': 'Donor restriction',
+    'draft.restrictionNone': 'Without donor restrictions',
   },
 });

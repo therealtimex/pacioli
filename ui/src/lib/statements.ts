@@ -87,6 +87,12 @@ export interface BalanceSection extends WithTotalAccount {
   comparativeTotal?: string;
 }
 
+/** #90 (the "#90 contract" §5): net assets without and with donor restrictions. */
+export interface NetAssets {
+  withoutDonorRestrictions: string;
+  withDonorRestrictions: string;
+}
+
 export interface BalanceSheet {
   date: string;
   periodStart: string;
@@ -105,7 +111,10 @@ export interface BalanceSheet {
       profitForPeriod?: string;
       total?: string;
       profitAndLoss?: LedgerQuery;
+      netAssets?: NetAssets;
     } | null;
+    /** #90: a pack company's net assets by class (they add up to the total). */
+    netAssets?: NetAssets;
   };
   totalAsset: string;
   totalLiability: string;
@@ -450,7 +459,8 @@ export function plRows(pl: ProfitAndLoss): StatementRow[] {
 /* ------------------------------------------------------------------ */
 
 export interface BalanceRow {
-  kind: 'section' | 'account' | 'profit' | 'total' | 'grand';
+  /** `netAssets`: #90's split of the total by class (no ledger behind it). */
+  kind: 'section' | 'account' | 'profit' | 'total' | 'grand' | 'netAssets';
   label: string;
   labelKey?: boolean;
   level: number;
@@ -558,6 +568,22 @@ export function bsRows(bs: BalanceSheet): BalanceRow[] {
       : {}),
   });
   total('bs.totalEquity', bs.totalEquity, bs.comparative?.totalEquity);
+  // #90: of which without and with donor restrictions (a pack company).
+  const na = bs.equity.netAssets;
+  if (na)
+    for (const k of [
+      'withoutDonorRestrictions',
+      'withDonorRestrictions',
+    ] as const)
+      rows.push({
+        kind: 'netAssets',
+        label: `bs.netAssets.${k}`,
+        labelKey: true,
+        level: 1,
+        isGroup: false,
+        balance: na[k],
+        comparative: cmp ? ec?.netAssets?.[k] ?? '' : '',
+      });
   total(
     'bs.totalLiabilityAndEquity',
     bs.totalLiabilityAndEquity,
@@ -610,7 +636,8 @@ export function csvFileName(
  * account's `amounts` per column and `total`. Same tree as the P&L.
  */
 export interface GroupedProfitAndLoss {
-  by: 'costCenter' | 'project';
+  /** #90: `netAssetClass`, a pack company's without/with donor restrictions. */
+  by: 'costCenter' | 'project' | 'netAssetClass';
   fromDate: string;
   toDate: string;
   columns: { key: string | null; label: string; ledger?: LedgerQuery }[];
@@ -627,20 +654,30 @@ export interface GroupedProfitAndLoss {
   netProfit: PeriodAmounts;
 }
 
+/** #90: whether the grouped answer is by net asset class. */
+export const isByClass = (g: GroupedProfitAndLoss) =>
+  g.by === 'netAssetClass' ||
+  (g as { groupBy?: string }).groupBy === 'netAssetClass';
+
 /** Whether the view's answer is the grouped one. */
 export const isGrouped = (
   pl: ProfitAndLoss | GroupedProfitAndLoss
 ): pl is GroupedProfitAndLoss =>
   Array.isArray((pl as GroupedProfitAndLoss).columns);
 
-/** Its columns: each name, Unassigned (an i18n key), then the total. */
+/**
+ * Its columns: each name, Unassigned (an i18n key), then the total. #90: by
+ * class, each column's words come from its key (`pl.class.<key>`), not the
+ * server's English label.
+ */
 export function groupedPlColumns(g: GroupedProfitAndLoss): StatementColumn[] {
+  const byClass = isByClass(g);
   return [
     ...g.columns.map((c, i) => ({
       key: `g${i}`,
-      label: c.key ?? 'pl.unassigned',
-      labelKey: c.key === null,
-      plain: c.key !== null,
+      label: byClass && c.key ? `pl.class.${c.key}` : c.key ?? 'pl.unassigned',
+      labelKey: c.key === null || byClass,
+      plain: c.key !== null && !byClass,
       comparative: false,
       ledger: c.ledger,
     })),
