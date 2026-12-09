@@ -850,4 +850,102 @@ test('agent r186: get_cit_quarters 2026: CIT withheld for a party is not set asi
   );
 });
 
+// verify2 r119 M1: a party's payable in the document isn't enough.
+const NCC = 'NCC Mẫu C (synthetic)';
+test('verify2 r119 M1: the company’s own CIT beside a supplier’s payable is a difference, not a contractor’s; a combined FCT voucher can be named; fctPayments refuses a 3334 debit against 821', async (t) => {
+  await run('create_party', {
+    idempotencyKey: k('party'),
+    ...who,
+    name: NCC,
+    role: 'Supplier',
+    defaultAccount: accountName('331'),
+  });
+  const before = await run('get_cit_quarters', { year: 2026 });
+  // The company's own Q1 CIT set aside, in one entry that pays a supplier.
+  const own = await journal('2026-03-31', [
+    { account: '821', debit: '10000000' },
+    { account: '3334', credit: '10000000' },
+    { account: '331', debit: '30000000', party: NCC },
+    { account: '1121-02', credit: '30000000' },
+  ]);
+  // The company's own CIT paid, on one voucher with a supplier payment.
+  const ownPaid = await journal('2026-04-20', [
+    { account: '3334', debit: '10000000' },
+    { account: '331', debit: '20000000', party: NCC },
+    { account: '1121-02', credit: '30000000' },
+  ]);
+  // A contractor's withheld CIT paid with what it is still owed.
+  const combined = await journal('2026-09-15', [
+    { account: '3334', debit: '1000000' },
+    { account: '331', debit: '4000000', party: GAMMA },
+    { account: '1121-02', credit: '5000000' },
+  ]);
+  // The company's own CIT reduced (Dr 3334 / Cr 821): never an FCT payment.
+  const reduced = await journal('2026-10-05', [
+    { account: '3334', debit: '2000000' },
+    { account: '821', credit: '2000000' },
+  ]);
+  t.equal(await post([own, ownPaid, combined, reduced]), 4, 'posted');
+
+  const r = await run('get_cit_quarters', { year: 2026, fctPayments: [] });
+  const withheld = (r.ledger.fct.withheld as Any[]).map((w) => w.name);
+  t.deepEqual(
+    [withheld.includes(own.name), withheld.includes(ownPaid.name)],
+    [false, false],
+    'neither is read as withheld for a party'
+  );
+  t.equal(
+    r.ledger.fctWithheld,
+    before.ledger.fctWithheld,
+    'the FCT withheld is unchanged'
+  );
+  const diff = (name: string) =>
+    (r.ledger.differences as Any[]).find((d) => d.name === name);
+  for (const [doc, what] of [
+    [own, 'the set-aside beside a supplier payment'],
+    [ownPaid, 'the payment beside a supplier payment'],
+    [combined, 'an unnamed combined voucher'],
+  ] as const)
+    t.ok(
+      diff(doc.name) && /party's payable/.test(diff(doc.name).why),
+      `${what}: a difference, and the words say why`
+    );
+  t.equal(r.ledger.ties, false, 'the tie says to look');
+  t.ok(codes(r).includes('LEDGER_DIFFERS'), 'LEDGER_DIFFERS');
+
+  const named = await run('get_cit_quarters', {
+    year: 2026,
+    fctPayments: [combined.name],
+  });
+  t.deepEqual(
+    [
+      (named.ledger.fct.payments as Any[]).map((x) => x.name),
+      named.ledger.fctPaidInYear,
+      Boolean(
+        (named.ledger.differences as Any[]).find(
+          (d) => d.name === combined.name
+        )
+      ),
+    ],
+    [[combined.name], '1000000.00', false],
+    'the combined voucher named: an FCT payment of its 3334 debit'
+  );
+  t.ok(
+    (named.ledger.fct.withheld as Any[]).every((w) => w.side === 'credit'),
+    'nothing withheld is a debit (never negative)'
+  );
+
+  for (const name of [reduced.name, own.name]) {
+    const e = await refusal('get_cit_quarters', {
+      year: 2026,
+      fctPayments: [name],
+    });
+    t.equal(
+      e?.details?.field,
+      'fctPayments[0]',
+      `${name}: not a payment of a contractor's CIT, refused`
+    );
+  }
+});
+
 closeTestFyo(fyo, __filename);
