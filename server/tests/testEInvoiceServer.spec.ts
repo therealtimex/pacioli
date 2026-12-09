@@ -355,6 +355,18 @@ test('2b. round 3: the view per caller; the agent tools over HTTP', async (t) =>
     [200, owner.json.einvoices],
     'a viewer reads one invoice’s state as the owner does'
   );
+  // tools r138 (task 114p, round 6a): the row's new fields reach a viewer.
+  t.deepEqual(
+    [
+      viewerOne.json.einvoices.kind,
+      viewerOne.json.einvoices.adjusts,
+      viewerOne.json.einvoices.invoiceCancelled,
+      viewerOne.json.einvoices.waitingFor,
+      viewerOne.json.einvoices.adjustments,
+    ],
+    ['original', null, false, null, []],
+    'a viewer reads kind, adjusts, invoiceCancelled, waitingFor and adjustments'
+  );
   const read = [viewer, named, owner, viewerOne].map((r) =>
     JSON.stringify(r.json)
   );

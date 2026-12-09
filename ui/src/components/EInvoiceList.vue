@@ -27,6 +27,8 @@ const props = defineProps<{
   state?: EInvoiceState | null;
   /** The address's other filters, kept by the count links. */
   query?: Record<string, string>;
+  /** The list is limited by dates (its empty words say so). */
+  dated?: boolean;
 }>();
 
 const counts = computed(() => countsShown(props.list.counts));
@@ -67,12 +69,18 @@ const number = (series: string | null, n: string | null) =>
         :data-state="c.state"
         data-test="einvoice-count"
         >{{ stateWords(c.state) }}
-        <span class="tabular-nums font-semibold">{{ c.count }}</span></router-link
+        <span class="tabular-nums font-semibold">{{
+          c.count
+        }}</span></router-link
       >
     </nav>
 
     <EmptyState v-if="!rows.length" data-test="einvoice-empty">{{
-      state ? t('einv.noneInState') : t('einv.none')
+      state
+        ? t('einv.noneInState')
+        : dated
+        ? t('einv.noneForDates')
+        : t('einv.none')
     }}</EmptyState>
     <div v-else class="overflow-x-auto">
       <table class="tbl tbl-cards tbl-cards-wide" role="table">
@@ -120,9 +128,11 @@ const number = (series: string | null, n: string | null) =>
               {{ amt(r.grandTotal, r.currency) }}
             </td>
             <td role="cell" :data-label="t('einv.col.state')">
-              <Badge :variant="einvoiceTone(r.state)" data-test="einvoice-state">{{
-                stateWords(r.state)
-              }}</Badge>
+              <Badge
+                :variant="einvoiceTone(r.state)"
+                data-test="einvoice-state"
+                >{{ stateWords(r.state) }}</Badge
+              >
               <span
                 v-if="hasNumber(r)"
                 class="block text-sm break-all"

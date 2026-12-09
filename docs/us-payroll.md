@@ -1,8 +1,8 @@
 # US payroll taxes (#103)
 
-Pacioli doesn't calculate US withholding. A payroll provider does that, and Pacioli imports its run (#39's import), holds what's owed on liability accounts by agency, checks the run's figures, and (from round 2) shows 941, 940 and W-2/W-3 totals as previews for a US preparer. Pacioli never files.
+Pacioli doesn't calculate US withholding. A payroll provider does that, and Pacioli imports its run (#39's import), holds what's owed on liability accounts by agency, checks the run's figures, and shows what's owed and when, a Form 941 preview (round 2), and 940 and W-2/W-3 totals (round 3), each a preview for a US preparer. Pacioli never files.
 
-**Round 1** (core r97) adds the parts below. The import's `us-payroll` preset and its `basis` columns come in agent-dev's next round.
+**Round 1** (core r97) adds the rates, the accounts, the run record and its checks. **Round 2** (core r98) adds the liabilities by agency, the deposit schedule and the Form 941 preview. The import's `us-payroll` preset and its `basis` columns come in agent-dev's round F. The agent tools and the page come in round 4.
 
 ## The rates, by year (`models/payroll/us/rates.ts`)
 
@@ -53,6 +53,8 @@ There are no employee codes, no rows and no personal data. The sheet itself stay
 
 **Who reads it:** readers take a run only while its journal entry is posted. A draft, a discarded run or a cancelled one doesn't count.
 
+**Deleting its entries:** deleting a run's draft accrual removes the run; deleting its draft net-pay entry clears `netPayment` and keeps the run (`JournalEntry.beforeDelete`). A posted entry can't be deleted; cancel it first.
+
 ## The checks on a run (`models/payroll/us/checks.ts`)
 
 They're **listed, never refused**: the provider's figures stand. The tolerance is a cent per employee in the run.
@@ -66,3 +68,50 @@ They're **listed, never refused**: the provider's figures stand. The tolerance i
 - federal wages are at most gross pay, and Social Security wages at most Medicare wages.
 
 **Not checked,** and said so: the checks that need a person's year-to-date (the wage base, Additional Medicare's $200,000, FUTA's $7,000). Per-employee totals are kept only if the company chooses, which comes later.
+
+## What's owed, by agency (`models/payroll/us/liabilities.ts`)
+
+`usPayrollLiabilities(fyo, { from, to })` gives, for the IRS (Form 941: federal withholding, Social Security, Medicare), the IRS (Form 940: FUTA), each state (unemployment and withholding) and each locality:
+
+- the balance at the start;
+- what accrued and what was paid in the period;
+- the balance at the end;
+- the deposits: entries that debit these accounts from a bank or cash account.
+
+A debit without a bank or cash account (a correction) lowers the liability; it isn't a deposit.
+
+## When it's due (`models/payroll/us/schedule.ts`, `usDepositSchedule`)
+
+Publication 15 §11, for Form 941's taxes. **Taxes are dated by pay date**: an imported run's, or the entry's own date.
+
+- **Monthly or semiweekly:** from the lookback period's taxes in the books (July 1 two years back to June 30 last year): at or under $50,000 is monthly, over it semiweekly. Where the books don't go back to July 1 two years back, the company states it (`stated`); until then no due date or late flag is given.
+- **Monthly:** by the 15th of the next month.
+- **Semiweekly:** Wednesday to Friday pay dates by the following Wednesday; Saturday to Tuesday by the following Friday. That's the third business day after the period ends, so a legal holiday adds a day. A period across two quarters is two deposits.
+- **Not a business day** (a weekend, or a District of Columbia legal holiday from the year's Publication 15): the next business day. A year whose holidays aren't in the table is moved past weekends only, and says so.
+- **$100,000 next day:** taxes reaching $100,000 in a deposit period are due the next business day. A monthly depositor becomes semiweekly for the rest of the year and the next (one already semiweekly by its lookback carries nothing into the next year).
+- **$2,500:** a quarter whose taxes, or the prior quarter's, are under $2,500, with no next-day deposit, may be paid with the return (by April 30, July 31, October 31 or January 31). A prior quarter with no taxes isn't counted as under $2,500; the schedule says so when that decides it.
+- **Deposits clear the dues in order,** each its own quarter's or earlier ones, never a later quarter's. What a deposit pays beyond them is its quarter's overpayment (941 line 15a).
+- **Late flags:** Each due shows what cleared it and when: `paid`, `late` (with its days), `short` or `unpaid` (days past due as of `asOf`), or `open`. No penalty is computed, and the accuracy-of-deposits rule ($100 or 2%) isn't applied: that's the preparer's call.
+
+## Form 941, a preview (`models/payroll/us/form941.ts`, `usForm941Preview`)
+
+For a quarter, by pay date, under the Instructions for Form 941 (Rev. March 2026):
+
+| Line                   | From                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 1                      | the largest run for the quarter's third month (runs are kept by month, not pay period; said when there are several) |
+| 2, 5a to 5d (column 1) | the runs' bases: `fit_wages`, `ss_wages`, `ss_tips`, `medicare_wages`, `addl_medicare_wages`                        |
+| 5a to 5d (column 2)    | 12.4%, 12.4%, 2.9%, 0.9% of column 1                                                                                |
+| 3                      | the ledger's federal income tax withheld                                                                            |
+| 7                      | fractions of cents: the ledger's Social Security and Medicare less line 5e                                          |
+| 5f, 8, 9, 11           | 0: not in the books                                                                                                 |
+| 13                     | the deposits that cleared this quarter's taxes, whenever made, plus what a deposit paid beyond them                 |
+| 14, 15a                | the balance due, or the overpayment                                                                                 |
+| 16                     | under $2,500; the months (monthly); or the days, for Schedule B (semiweekly)                                        |
+
+**Ties:**
+
+- line 3 against the runs' `fit_withheld`;
+- line 7 within rounding (2 cents per employee per run);
+- postings to the 941 accounts outside an imported run, named;
+- runs missing a basis column, named.

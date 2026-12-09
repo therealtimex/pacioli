@@ -70,11 +70,13 @@
 # r184); 324 with testUiR143 (ui r143); 325 with testVnAccountingBooks (#108
 # part 3, core2 r122); 326 with #103 F's testUsPayrollImport (agent r185); 327
 # with testPitFinalisationFct (task 109q); 328 with the e-invoices page's
-# spec (task 114p); 329 with the TT99 pack's spec (tools r137); 331 with
-# #112's testHousehold112 and testHouseholdPage (task 112).
+# spec (task 114p); 329 with the TT99 pack's spec (tools r137); 330 with
+# testUsPayrollRound2 (#103 round 2, core r98); 331 with #114 6a-tools'
+# spec (tools r138); 333 with #112's testHousehold112 and
+# testHouseholdPage (task 112).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=331
+MIN_SPEC_FILES=333
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
