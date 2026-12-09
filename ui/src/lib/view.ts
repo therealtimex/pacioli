@@ -104,6 +104,8 @@ export interface BatchItem {
    * signed, not part of what is approved), or null.
    */
   importSource?: import('./imports').ImportSource | null;
+  /** #96: a claim document's receipt lines (not signed). */
+  claimReceipts?: ClaimReceipts | null;
 }
 
 /**
@@ -309,6 +311,17 @@ export interface Approval {
    * (`effectiveStatus: 'unused'`). It authorises nothing.
    */
   unused?: Unused | null;
+  /** #96: an expense claim's receipt lines (the detail only; not signed). */
+  claimReceipts?: ClaimReceipts | null;
+}
+
+/** #96: a claim document's receipt lines, and how many have no receipt. */
+export interface ClaimReceipts {
+  claimant: 'employee' | 'volunteer';
+  party: string;
+  reference: string;
+  lines: number;
+  withoutReceipt: number;
 }
 
 export interface Unused {

@@ -386,6 +386,177 @@ async function receive(
     );
   });
 
+  // 91b v3 (Product/UX S3): a US company's tax id is "EIN" in every
+  // language, on the statement, the invoice and the payment receipt.
+  test('91b v3/v4: US prints in vi and pl name the EIN in brackets', async (t) => {
+    await fyo.singles.AccountingSettings?.setAndSync({ taxId: '12-3456789' });
+    const { printModel } = await import('../print/printModel');
+    const { pdfLibEngine } = await import('../print/pdfEngine');
+    const invoice = (
+      (await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['name'],
+        filters: { submitted: true },
+        limit: 1,
+      })) as Any[]
+    )[0].name;
+    const payment = (
+      (await fyo.db.getAllRaw('Payment', {
+        fields: ['name'],
+        filters: { submitted: true },
+        limit: 1,
+      })) as Any[]
+    )[0].name;
+    // 91b v4: the rule, each country in each language.
+    const { taxIdLabel } = await import('../print/language');
+    t.deepEqual(
+      (['United States', 'Vietnam', 'Poland', 'India'] as const).map((c) =>
+        (['en', 'vi', 'pl'] as const).map((l) => taxIdLabel(c, l))
+      ),
+      [
+        ['EIN', 'Mã số thuế (EIN)', 'Numer podatkowy (EIN)'],
+        ['Tax code (MST)', 'MST', 'Numer podatkowy (MST)'],
+        ['Tax ID (NIP)', 'Mã số thuế (NIP)', 'NIP'],
+        ['Tax ID', 'MST', 'NIP'],
+      ],
+      'the local name alone in its own language, in brackets elsewhere'
+    );
+    // 91b v4: the print language's word, EIN in brackets.
+    const label = { vi: 'Mã số thuế (EIN)', pl: 'Numer podatkowy (EIN)' };
+    for (const language of ['vi', 'pl'] as const) {
+      const ein = `${label[language]}: 12-3456789`;
+      const out = await read('print_party_statement', {
+        party: 'Acme Test',
+        fromDate: '2026-02-01',
+        toDate: '2026-03-31',
+        language,
+      });
+      const texts = (await renderStatement(out.statement)).texts;
+      t.ok(texts.includes(ein), `statement ${language}: ${ein}`);
+      t.notOk(
+        texts.some((x) => /^(Tax ID|MST|NIP):/.test(x)),
+        `statement ${language}: no other label`
+      );
+      for (const [schemaName, name] of [
+        ['SalesInvoice', invoice],
+        ['Payment', payment],
+      ]) {
+        const m = await printModel(
+          fyo,
+          schemaName as Any,
+          name,
+          'name',
+          language
+        );
+        t.equal(
+          (m as Any).taxIdLabel,
+          label[language],
+          `${schemaName} ${language}: ${label[language]}`
+        );
+        const drawn = (await pdfLibEngine.render(m, { fontDirs: [] })).texts;
+        t.ok(drawn.includes(ein), `${schemaName} ${language}: drawn ${ein}`);
+      }
+    }
+    await fyo.singles.AccountingSettings?.setAndSync({ taxId: null });
+  });
+
+  // r178 (Product/UX S4 on task 91b v3): the customer's tax id is labelled
+  // by the customer's country (its address), the company's by the
+  // company's. No country: the print language's word.
+  test("r178: the customer's tax id takes the customer's country's label", async (t) => {
+    await fyo.singles.AccountingSettings?.setAndSync({ taxId: '12-3456789' });
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Abroad Test',
+        role: 'Customer',
+        taxId: 'BN-123-RT0001',
+      })
+      .sync();
+    await sale(fyo, 'Abroad Test', 'Widget', '2026-03-10', 40, 'Debtors');
+    const { printModel } = await import('../print/printModel');
+    const { pdfLibEngine } = await import('../print/pdfEngine');
+    const [invoice] = (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['name'],
+      filters: { party: 'Abroad Test', submitted: true },
+    })) as Any[];
+    let seq = 0;
+    const setCountry = (country: string | null) =>
+      invokeAgentTool(fyo, 'set_party_contact', {
+        idempotencyKey: `r178-country-${++seq}`,
+        agentId: 'print-test',
+        reason: 'r178 party tax id label',
+        party: 'Abroad Test',
+        address: country
+          ? { addressLine1: '1 Test Road', city: 'Test City', country }
+          : null,
+      });
+    /** [the model's party label, the statement's line, the A4 print's line]. */
+    const printed = async (language: 'en' | 'vi') => {
+      const out = await read('print_party_statement', {
+        party: 'Abroad Test',
+        fromDate: '2026-03-01',
+        toDate: '2026-03-31',
+        language,
+      });
+      const st = (await renderStatement(out.statement)).texts;
+      const m = await printModel(
+        fyo,
+        'SalesInvoice',
+        invoice.name,
+        'name',
+        language
+      );
+      const a4 = (await pdfLibEngine.render(m, { fontDirs: [] })).texts;
+      const line = (texts: string[], id: string) =>
+        texts.filter((x) => x.endsWith(`: ${id}`));
+      return [
+        (m.party as Any)?.taxIdLabel,
+        line(st, 'BN-123-RT0001'),
+        line(a4, 'BN-123-RT0001'),
+        // The company's own line keeps the company's label.
+        line(st, '12-3456789'),
+        line(a4, '12-3456789'),
+      ];
+    };
+    const expect = (label: string, company = 'EIN') => [
+      label,
+      [`${label}: BN-123-RT0001`],
+      [`${label}: BN-123-RT0001`],
+      [`${company}: 12-3456789`],
+      [`${company}: 12-3456789`],
+    ];
+
+    t.deepEqual(
+      await printed('en'),
+      expect('Tax ID'),
+      'no country: the print language\'s word, "Tax ID", not the company\'s "EIN"'
+    );
+    await setCountry('Canada');
+    t.deepEqual(
+      await printed('en'),
+      expect('Tax ID'),
+      'a Canadian customer of a US company: "Tax ID", not "EIN"'
+    );
+    await setCountry('Poland');
+    t.deepEqual(
+      await printed('en'),
+      expect('Tax ID (NIP)'),
+      'a Polish customer, printed in en: the en word, NIP in brackets'
+    );
+    t.deepEqual(
+      await printed('vi'),
+      expect('Mã số thuế (NIP)', 'Mã số thuế (EIN)'),
+      'printed in vi: "Mã số thuế (NIP)"; the company "Mã số thuế (EIN)"'
+    );
+    await setCountry('United States');
+    t.deepEqual(
+      await printed('en'),
+      expect('EIN'),
+      'a domestic customer: "EIN", as before'
+    );
+    await setCountry(null);
+    await fyo.singles.AccountingSettings?.setAndSync({ taxId: null });
+  });
+
   closeTestFyo(fyo, `${__filename}-US`);
 }
 

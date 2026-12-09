@@ -899,15 +899,17 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
   // #11 adds request, post and settings: approver token only, like decide.
   t.deepEqual(
     decide.map((r) => r.pattern).sort(),
-    // #11's routes, and #35's period lock (Spike 08 r3): all approver token
-    // only, like decide.
+    // #11's routes, #35's period lock (Spike 08 r3) and #91's donor value
+    // and letter: all approver token only, like decide.
     // #95: the owner's sign-ins (made and revoked on the owner key only,
     // testCredentials95).
     [
       '/api/approvals/:id/decide',
       '/api/approvals/:id/post',
+      '/api/approvals/contribution-value',
       '/api/approvals/credentials',
       '/api/approvals/credentials/:id/revoke',
+      '/api/approvals/donor-letter',
       '/api/approvals/period-lock',
       '/api/approvals/request',
       '/api/approvals/settings',
@@ -18048,6 +18050,9 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       pc.signedAmount('-0.00', (v) => v),
       pc.changeCell({ amount: '1440.00', percent: '20.0' }, amt),
       pc.changeCell({ amount: '-500.00', percent: null }, amt),
+      pc.amountText('-1440.00', amt),
+      pc.amountText('1440.00', amt),
+      pc.amountText('-1440.00', (v) => formatAmount(v, 2, 'pl')),
       pc.andList(['Events 2025', 'Events 2025 (revised)']),
       pc.budgetsText({
         project: 'F',
@@ -18096,10 +18101,13 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       '0.00',
       `+${amt('1440.00')} · +20.0%`,
       `−${amt('500.00')}`,
+      `−${amt('1440.00')}`,
+      amt('1440.00'),
+      `−${formatAmount('1440.00', 2, 'pl')}`,
       'Events 2025 and Events 2025 (revised)',
       'E 2024 (2024) + R 2025 (2025)',
     ],
-    'the lib: the address’s projects in order, moving, the percentages (the language’s decimal mark, a true minus), the view’s query (a JSON array), the 409; v2: one pick per overlap (S2-1), signed amounts (S3 2), one change cell (S2-2), the budgets joined with +'
+    'the lib: the address’s projects in order, moving, the percentages (the language’s decimal mark, a true minus), the view’s query (a JSON array), the 409; v2: one pick per overlap (S2-1), signed amounts (S3 2), one change cell (S2-2), the budgets joined with +; ui r137: a figure’s minus is a true one (−), en and pl'
   );
   // v3: where the frame opens (S3 1), the page CSV's last row (S3 2), the
   // Budgets link's address (S4 4).
@@ -18335,6 +18343,42 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       ],
     ],
     'the page: the projects in order, the view’s budget, actual and %; v2 (S2-2): one Change column per later project, amount and %, headed “Change from” the one before; the net row'
+  );
+  // ui r137 (the bookkeeper's v0.4.5 check, lead r137 item 2): the net row
+  // read "-1,440.00" with a hyphen; its figures now have a true minus, as
+  // the change and % columns do. The events only spend, so the net is
+  // negative on each.
+  const netRow = page
+    .byTest('projects-row')
+    .find((n) => n.props['data-total'] === 'net');
+  const netCells = (id: string) =>
+    netRow
+      ? allNodes(netRow)
+          .filter((n) => n.props['data-test'] === id)
+          .map((n) => textOf(n).replace(/\s+/g, ' ').trim())
+      : [];
+  const minusOf = (v: string | null) =>
+    v === null
+      ? translate('en', 'projects.noBudget')
+      : v.startsWith('-')
+      ? `−${amt(v.slice(1))}`
+      : amt(v);
+  t.deepEqual(
+    [
+      view.net.projects.every((f) => f.actual.startsWith('-')),
+      netCells('projects-budget-cell'),
+      netCells('projects-actual-cell'),
+      [...netCells('projects-budget-cell'), ...netCells('projects-actual-cell')]
+        .join(' ')
+        .includes('-'),
+    ],
+    [
+      true,
+      view.net.projects.map((f) => minusOf(f.budget)),
+      view.net.projects.map((f) => minusOf(f.actual)),
+      false,
+    ],
+    'ui r137: the net row’s budget and actual with a true minus (−), never a hyphen'
   );
   // v2 (S2-3): on a phone, each account a card, its lines grouped by project.
   const card = page
@@ -18773,7 +18817,8 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
         ],
         [
           translate('en', 'nav.reports'),
-          reports.children!.filter((l) => !l.india).map((l) => l.to),
+          // Task 91b: Donors is a US company's (this one isn't).
+          reports.children!.filter((l) => !l.india && !l.us).map((l) => l.to),
           ['/pl'],
         ],
       ],
@@ -19845,6 +19890,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       ],
       'r103 S4 9–12 in Chromium: Menu names the panel only while it is open; open at 390, no id twice and every aria-labelledby found; the page behind locked, unlocked after Escape; at 1280 one row filled (the current page), Reports open and bold without the fill'
     );
+    const PL_YEAR_BY_MONTH =
+      '/pl?from=2026-01-01&to=2026-12-31&periodicity=monthly';
     // r95 (#71): page widths in a wide window, 1920 with the sidebar and
     // 1440 with it hidden: each capped page's main is no wider than its cap
     // and starts at the content's left edge; a full page fills the content;
@@ -19860,14 +19907,27 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       '/settings': 48,
       '/month-end': 48,
       // #72 R1: one column is the P&L's default now; by month is asked.
-      '/pl?periodicity=monthly': 0,
+      // ui r137 (the r95 clock failure): a fixed year, twelve months. The
+      // default period is the year to date, which at 1 January has one
+      // month and at 31 March three: four figure columns or fewer, so the
+      // page is rightly capped at 48 rem (S2 1 below; pinned on its own
+      // after the walk).
+      [PL_YEAR_BY_MONTH]: 0,
       '/gl': 0,
+    };
+    // ui r137 (core-verify r51 note 3): a statement's width depends on its
+    // table (the cap reads its columns), so measure once the table has rows,
+    // not after only the heading.
+    const tableOf: Record<string, string> = {
+      '/bs': '[data-test=bs-table] tbody tr',
+      [PL_YEAR_BY_MONTH]: '[data-test=pl-table] tbody tr',
+      '/gl': '[data-test=gl-table] tbody tr',
     };
     const wideWalk = async () => {
       const out: Record<string, unknown> = {};
       for (const [route, cap] of Object.entries(capOf)) {
         await page.goto(`${server!.url}/#${route}`);
-        await page.waitForSelector('main h1');
+        await page.waitForSelector(tableOf[route] ?? 'main h1');
         const m = await page.evaluate(() => {
           const c = document
             .querySelector('[data-test=content]')!
@@ -19916,8 +19976,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
           Math.abs(box.clientWidth - tbl.getBoundingClientRect().width) <= 2
         );
       });
-      await page.goto(`${server!.url}/#/pl?periodicity=monthly`);
-      await page.waitForSelector('[data-test=pl-table]');
+      await page.goto(`${server!.url}/#${PL_YEAR_BY_MONTH}`);
+      await page.waitForSelector('[data-test=pl-table] tbody tr');
       out.plMonthlyUncapped = (await capPx('[data-test=pl-table]')) !== '768px';
       await page.goto(`${server!.url}/#/gl`);
       await page.waitForSelector('[data-test=gl-table]');
@@ -19958,6 +20018,55 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       [at1920, at1440],
       [allTrue, allTrue],
       'r95 in Chromium at 1920 (sidebar) and 1440 (hidden): a document within 56 rem, Approvals (r103) and review and decide within 72, the balance sheet (r103), settings and month end within 48, each from the content’s left edge; the P&L by month and the general ledger fill it; the balance sheet’s table within 48 rem (capped; the P&L by month not), its box as wide as it (r103); the general ledger’s table as wide as its columns; no sideways scroll'
+    );
+
+    // ui r137 (the r95 clock failure, lead r137 item 1): what the walk met
+    // at 1 January (one month) and 31 March (three), pinned at any clock.
+    // The P&L by month is the account, a column per month and the total:
+    // January to March is five cells, so the page and its table are capped
+    // at 48 rem (S2 1: four figure columns or fewer); January to April is
+    // six, so the page fills the content and the table is not capped.
+    const plEdge = async (to: string, cells: number) => {
+      // Through another page, so the P&L is mounted afresh with its range.
+      await page.goto(`${server!.url}/#/gl`);
+      await page.waitForSelector('[data-test=gl-table]');
+      await page.goto(
+        `${server!.url}/#/pl?from=2026-01-01&to=${to}&periodicity=monthly`
+      );
+      await page.waitForFunction(
+        (n) =>
+          document.querySelector('[data-test=pl-table] tbody tr')?.children
+            .length === n,
+        cells
+      );
+      return page.evaluate(() => {
+        const c = document
+          .querySelector('[data-test=content]')!
+          .getBoundingClientRect();
+        const main = document.querySelector('main')!.getBoundingClientRect();
+        const rem = parseFloat(
+          getComputedStyle(document.documentElement).fontSize
+        );
+        return {
+          page:
+            Math.abs(main.width - c.width) <= 1
+              ? 'fills'
+              : main.width <= 48 * rem + 0.5
+              ? '48 rem'
+              : `${main.width} px`,
+          table: getComputedStyle(
+            document.querySelector('[data-test=pl-table]')!
+          ).maxWidth,
+        };
+      });
+    };
+    t.deepEqual(
+      [await plEdge('2026-03-31', 5), await plEdge('2026-04-30', 6)],
+      [
+        { page: '48 rem', table: '768px' },
+        { page: 'fills', table: '100%' },
+      ],
+      'ui r137 in Chromium at 1440: the P&L by month for January to March (three months and the total) is capped at 48 rem, page and table; January to April (four and the total) fills the page, its table only within its box (what the r95 walk met at the 1 January and 31 March clocks)'
     );
 
     // lead r103 (Product/UX U1 review S2 2, S2 3): with the sidebar open at
@@ -20565,6 +20674,76 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         })
         .catch(() => undefined);
     }
+    // #76 (task 76): the owner pages it changed (sign-in, Cost centres,
+    // Companies, Month end, Settings, Home) at 390, 768 and 1280 px, light
+    // and dark, with no sideways scroll; the pages' content is checked in
+    // ui/tests/testOwnerPages76.
+    const p76 = await browser.newPage({
+      viewport: { width: 1280, height: 800 },
+    });
+    const sideways76: string[] = [];
+    const seen76: string[] = [];
+    const sweep76 = async (name: string) => {
+      for (const width of [390, 768, 1280]) {
+        await p76.setViewportSize({ width, height: 800 });
+        for (const th of ['light', 'dark']) {
+          await p76.evaluate(
+            (x) => document.documentElement.setAttribute('data-theme', x),
+            th
+          );
+          await p76.evaluate(() => document.fonts.ready);
+          await p76.waitForTimeout(50);
+          const wide = await p76.evaluate(() => {
+            const d = document.documentElement;
+            return d.scrollWidth > d.clientWidth;
+          });
+          if (wide) sideways76.push(`${name} ${width} ${th}`);
+        }
+      }
+      seen76.push(name);
+    };
+    try {
+      await p76.goto(`${server!.url}/`);
+      await p76.waitForSelector('[data-test=signin-where]');
+      await p76.click('[data-test=signin-where] summary');
+      await sweep76('sign-in');
+      await p76.setViewportSize({ width: 1280, height: 800 });
+      await p76.fill('[data-test=token]', APPROVER_TOKEN);
+      if (await p76.locator('[data-test=name]').count())
+        await p76.fill('[data-test=name]', 'Smoke Owner');
+      await p76.click('button[type=submit]');
+      await p76.waitForSelector('[data-test=nav]', { state: 'attached' });
+      for (const [name, hash, ready] of [
+        ['cost centres', 'dimensions', 'dims-cost-centers'],
+        ['companies', 'companies', 'companies'],
+        ['month end', 'month-end', 'check-items'],
+        ['settings', 'settings', 'second-switch'],
+        ['home', '', 'home-charts'],
+      ]) {
+        await p76.goto(`${server!.url}/#/${hash}`);
+        await p76.waitForSelector(`[data-test=${ready}]`, {
+          state: 'attached',
+        });
+        await sweep76(name);
+      }
+    } finally {
+      await p76.close();
+    }
+    t.deepEqual(
+      [seen76, sideways76],
+      [
+        [
+          'sign-in',
+          'cost centres',
+          'companies',
+          'month end',
+          'settings',
+          'home',
+        ],
+        [],
+      ],
+      '#76 in Chromium: sign-in ("Where is it?" open), Cost centres, Companies, Month end, Settings and Home at 390, 768 and 1280, light and dark: no sideways scroll'
+    );
   } finally {
     await browser.close();
     if (wasDir === undefined) delete process.env.PACIOLI_UI_DIR;
@@ -23856,6 +24035,297 @@ test('tools r119 (lead r118 “then”, Product/UX on 54959bc4): Companies is ca
   t.end();
 });
 
+test('tools r125 (follow-ups S4 1–3): in a tie the tie line comes first and the other refusals follow under “Earlier:”; an alert counts only the reason it names; the receipt names its zone as the pages do', async (t) => {
+  const ses = await import('../src/lib/session');
+  const { ZONE_CITIES } = await import('../../agent-tools/print/receipt');
+  type N = import('./sfc').TestNode;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const FIRST = '2026-12-05T02:00:00.000Z';
+  const TIED = '2026-12-05T03:00:00.000Z';
+  const LATER = '2026-12-06T04:00:00.000Z';
+  type R = import('../src/lib/companies').CompanyWorkspaceRefusal;
+  const refusal = (tied: boolean): R => ({
+    reason: 'workspace_has_company' as const,
+    count: 4,
+    firstAt: FIRST,
+    lastAt: LATER,
+    tied,
+    reasons: [
+      ...(tied
+        ? [
+            {
+              reason: 'workspace_has_company' as const,
+              count: 3,
+              firstAt: FIRST,
+              lastAt: TIED,
+              tied: true,
+            },
+          ]
+        : []),
+      {
+        reason: 'workspace_required' as const,
+        count: tied ? 1 : 4,
+        firstAt: LATER,
+        lastAt: LATER,
+        tied: false,
+      },
+    ],
+  });
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany>
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {}),
+      row('synth-v', 'Synth V (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-v', with: ['synth-w'] },
+        workspaceRefusal: refusal(true),
+      }),
+      row('synth-w', 'Synth W (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-v', with: ['synth-v'] },
+      }),
+      row('synth-k', 'Synth K (sample)', { workspaceRefusal: refusal(false) }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const rowOf = (m: Awaited<ReturnType<typeof mountApp>>, id: string) =>
+    m.byTest('companies-row').find((n) => n.props['data-company'] === id);
+  /** The row's notes in page order, by data-test. */
+  const order = (n: N | undefined) =>
+    (n ? allNodes(n) : [])
+      .map((x) => String(x.props['data-test'] ?? ''))
+      .filter((x) =>
+        [
+          'companies-workspace-contest',
+          'companies-workspace-refused',
+          'companies-workspace-refused-earlier',
+        ].includes(x)
+      );
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp(
+      'Companies.vue',
+      '/companies',
+      {},
+      {
+        'lib/useApi': {
+          api: { ...api, companies: async () => view },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    await until(() => page.byTest('companies-row').length === 4);
+    const v = rowOf(page, 'synth-v');
+    const earlier = (n: N | undefined) =>
+      (n ? allNodes(n) : [])
+        .filter(
+          (x) => x.props['data-test'] === 'companies-workspace-refused-earlier'
+        )
+        .map(flat);
+    t.deepEqual(
+      [order(v), earlier(v), order(rowOf(page, 'synth-k'))],
+      [
+        [
+          'companies-workspace-contest',
+          'companies-workspace-refused',
+          'companies-workspace-refused-earlier',
+        ],
+        [ses.t('companies.workspace.refusedEarlier')],
+        ['companies-workspace-refused'],
+      ],
+      'S4 1: in a tie the tie line is first, the other refusals after it under “Earlier:”; outside a tie no heading'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  // S4 2: the alert names the tie, so it counts the tie's 3 calls (since
+  // the first of them), not the 5 of every reason.
+  const reasonRow = (
+    reason: string,
+    count: number,
+    firstAt: string,
+    lastAt: string,
+    lastTied: boolean,
+    companyId: string | null = null
+  ) => ({
+    code: reason,
+    reason,
+    companyId,
+    count,
+    firstAt,
+    lastAt,
+    lastTool: null,
+    lastTied,
+  });
+  const alerts = agentAccessLib.openAlerts({
+    owner: false,
+    company: {
+      id: 'synth-v',
+      open: true,
+      count: 6,
+      firstAt: '2026-12-01T00:00:00.000Z',
+      last: {
+        at: LATER,
+        code: 'workspace_required',
+        reason: 'workspace_required',
+        tool: null,
+        companyId: null,
+      },
+      byReason: [
+        reasonRow('workspace_has_company', 3, FIRST, TIED, true),
+        reasonRow(
+          'workspace_has_company',
+          2,
+          '2026-12-01T00:00:00.000Z',
+          '2026-12-02T00:00:00.000Z',
+          false,
+          'synth-z'
+        ),
+        reasonRow('workspace_required', 1, LATER, LATER, false),
+      ],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+    },
+  } as never);
+  t.deepEqual(
+    alerts.map((a) => [a.reason, a.tied, a.count, a.firstAt]),
+    [['workspace_has_company', true, 3, FIRST]],
+    'S4 2: a tie alert counts its tied calls only (3, since the first of them), not the 6 of every reason'
+  );
+  // verifier-2 r88: an installation alert names one company, so it counts
+  // that company's calls only (the installation keeps a bucket per company).
+  const inst = agentAccessLib.openAlerts({
+    owner: true,
+    company: {
+      open: false,
+      count: 0,
+      firstAt: null,
+      last: null,
+      byReason: [],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+    },
+    installation: {
+      open: true,
+      count: 4,
+      firstAt: FIRST,
+      last: {
+        at: LATER,
+        code: 'COMPANY_ARCHIVED',
+        reason: 'archived_company',
+        tool: null,
+        companyId: 'synth-y',
+      },
+      byReason: [
+        reasonRow('archived_company', 3, FIRST, TIED, false, 'synth-x'),
+        reasonRow('archived_company', 1, LATER, LATER, false, 'synth-y'),
+      ],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+      companies: [
+        { id: 'synth-x', name: 'Synth X (sample)', archived: true },
+        { id: 'synth-y', name: 'Synth Y (sample)', archived: true },
+      ],
+    },
+  } as never);
+  t.deepEqual(
+    inst.map((a) => [a.scope, a.reason, a.count, a.firstAt]),
+    [['installation', 'archived_company', 1, LATER]],
+    'verifier-2 r88: the installation’s alert names Y, so it counts Y’s 1 call since its own first, not X’s 3 too'
+  );
+  // verifier-2 r88 note 1: the agent key page words a tied alert as Home
+  // does (two companies set to the workspace), not as one keeping another's.
+  const tiedView = {
+    owner: false,
+    company: {
+      id: 'synth-v',
+      open: true,
+      count: 3,
+      firstAt: FIRST,
+      last: {
+        at: TIED,
+        code: 'WORKSPACE_HAS_COMPANY',
+        reason: 'workspace_has_company',
+        tool: null,
+        companyId: null,
+        tied: true,
+      },
+      byReason: [reasonRow('workspace_has_company', 3, FIRST, TIED, true)],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+      settledAt: null,
+    },
+  };
+  ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+  try {
+    const { when } = await import('../src/lib/format');
+    const ak = await mountApp(
+      'AgentKey.vue',
+      '/agent-key',
+      {},
+      {
+        'lib/useApi': {
+          api: { ...api, agentAccess: async () => tiedView },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    await until(() => ak.byTest('agent-key-alert').length > 0);
+    const words = flat(ak.byTest('agent-key-alert')[0]);
+    ak.unmount();
+    t.ok(
+      words.startsWith(
+        ses.t('agentAccess.reason.workspace_tied', { at: when(TIED) })
+      ),
+      `the agent key page words a tied alert as Home does: “${words}”`
+    );
+  } finally {
+    ses.signOut();
+  }
+  // S4 3 (#84): the receipt's zone names are the pages' own.
+  t.deepEqual(
+    ZONE_CITIES,
+    Object.fromEntries(
+      (['en', 'vi', 'pl'] as const).map((l) => [
+        l,
+        Object.fromEntries(
+          Object.entries(TABLES[l] as Record<string, string>)
+            .filter(([k]) => k.startsWith('zone.city.'))
+            .map(([k, v]) => [k.slice('zone.city.'.length), v])
+        ),
+      ])
+    ),
+    'the printed receipt’s zone names (agent-tools/print/receipt.ts) are the locales’ zone.city.* in en, vi and pl'
+  );
+  t.end();
+});
+
 test('tools r124 (lead r122, Product/UX S3 and S4 on f0b5a91b): Archive says “workspace {slug} is free for another company” only when the company is linked; in a tie of two it says the other is then linked (a tie of three adds nothing); the notice says so after it; a company linked that way says “when you archived {other}” (or “the other company”), headed “Before it was linked:”', async (t) => {
   const ses = await import('../src/lib/session');
   const { when } = await import('../src/lib/format');
@@ -24307,7 +24777,8 @@ test('tools r116 (Product/UX, lead r116 (1)): a person reads "approver key", nev
     [
       [],
       [],
-      'Approver key or cashier sign-in',
+      // #76 S2-4 (task 76): the field asks for the key in the person's words.
+      'Paste your sign-in key',
       'Approver key',
       'That key was refused.',
       'Your key was refused; sign in again.',
@@ -27372,11 +27843,17 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
     for (const f of Array.isArray(onInput) ? onInput : [onInput])
       if (typeof f === 'function')
         (f as (x: unknown) => unknown)({ target: { value: '2026-06-30' } });
-    await until(
-      () =>
+    // #76 v2 (verifier-76 follow-up 1): while the Ledger reloads, the parts
+    // can be absent for a moment; wait for them, not read nothing (it
+    // flaked on the farm on c225655a, 0c345333 and 405971ff).
+    await until(() => {
+      const parts = cp.byTest('ledger-filter-parts')[0];
+      return (
         cp.route().query.to === '2026-06-30' &&
-        !textOf(cp.byTest('ledger-filter-parts')[0]).includes('(in the cash')
-    );
+        !!parts &&
+        !textOf(parts).includes('(in the cash')
+      );
+    });
     for (let i = 0; i < 10; i++) await settle(2);
     const half = await ledgerOf({
       ...withoutOrigin(cLink.query),
@@ -31027,9 +31504,10 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
           acc.REPLACE_KEY_DOC,
           0,
         ],
-        [['approver_key', 'FORBIDDEN', FIRST, 4, 'agent-key']],
+        // tools r125 (lead r126): its own count (1), not the run's 4.
+        [['approver_key', 'FORBIDDEN', FIRST, 1, 'agent-key']],
       ],
-      'the approver key’s alert: How to replace it; when the agent connects, “Connected: … Now replace your approver key.”, the alert and its link kept; a mixed run tells the approver key’s'
+      'the approver key’s alert: How to replace it; when the agent connects, “Connected: … Now replace your approver key.”, the alert and its link kept; a mixed run tells the approver key’s, with its own count'
     );
     t.deepEqual(
       (['en', 'vi', 'pl'] as const).filter(
@@ -31108,13 +31586,15 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         ),
       ],
       [
-        [['workspace_mismatch', AT, 2, 'companies']],
-        [['workspace_has_company', AT, 2, 'companies']],
+        // tools r125 (lead r126, follow-up S4 2): the count is the told
+        // reason's own (1 each here), no longer the run's.
+        [['workspace_mismatch', AT, 1, 'companies']],
+        [['workspace_has_company', AT, 1, 'companies']],
         [['workspace_required', WS_LATER, 1, 'companies']],
-        [['workspace_mismatch', AT, 3, 'companies']],
-        [['approver_key', FIRST, 2, 'agent-key']],
+        [['workspace_mismatch', AT, 1, 'companies']],
+        [['approver_key', FIRST, 1, 'agent-key']],
       ],
-      'lead r123: another workspace, then a call with none: the alert tells another workspace (its time, the run’s count); a workspace with another company likewise; none alone tells none; of the two worse ones, the later; a leaked approver key still wins'
+      'lead r123: another workspace, then a call with none: the alert tells another workspace (its time; tools r125: its own count, not the run’s); a workspace with another company likewise; none alone tells none; of the two worse ones, the later; a leaked approver key still wins'
     );
     const [mismatchHome] = await home(mismatchThenNone);
     t.deepEqual(
@@ -31122,10 +31602,10 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       [
         'workspace_mismatch',
         ses.t('agentAccess.reason.workspace_mismatch', { at: when(AT) }),
-        ses.tn('agentAccess.count', 2, { first: when(FIRST) }),
+        ses.tn('agentAccess.count', 1, { first: when(AT) }),
         '/companies?company=main',
       ],
-      'lead r123 on Home: Pearl Street’s run (another workspace, then none) shows another workspace’s words, “2 refused calls”, Open Companies without the agents step'
+      'lead r123 on Home: Pearl Street’s run (another workspace, then none) shows another workspace’s words, tools r125: “1 refused call since” its own first (not the run’s 2), Open Companies without the agents step'
     );
 
     // 9h. ui-dev r108: left before the first read answers, no reads after.
@@ -33579,6 +34059,251 @@ test('lead r174 (Product/UX r173 S4s): an owner\'s till batch without the raw "t
   t.end();
 });
 
+test("#96 (lead r175): a claim's lines without a receipt, on the approval card and the batch page; en, vi and pl", async (t) => {
+  const { session } = await import('../src/lib/session');
+  const note = path.join(root, 'ui/src/components/ClaimReceiptsNote.vue');
+  const said = async (claim: unknown) =>
+    (await renderSfc(note, { claim }))
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+  const words = {
+    en: [
+      '2 of 4 lines have no receipt (the remark says why).',
+      '1 of 4 lines has no receipt (the remark says why).',
+      '5 of 8 lines have no receipt (the remark says why).',
+      'Its only line has no receipt (the remark says why).',
+    ],
+    vi: [
+      '2 trong 4 dòng không có hóa đơn, biên lai (lý do ghi ở diễn giải).',
+      '1 trong 4 dòng không có hóa đơn, biên lai (lý do ghi ở diễn giải).',
+      '5 trong 8 dòng không có hóa đơn, biên lai (lý do ghi ở diễn giải).',
+      'Dòng duy nhất không có hóa đơn, biên lai (lý do ghi ở diễn giải).',
+    ],
+    pl: [
+      '2 z 4 pozycji nie mają dowodu zakupu (powód w uwagach).',
+      '1 z 4 pozycji nie ma dowodu zakupu (powód w uwagach).',
+      '5 z 8 pozycji nie ma dowodu zakupu (powód w uwagach).',
+      'Jedyna pozycja nie ma dowodu zakupu (powód w uwagach).',
+    ],
+  };
+  const beforeLang = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      t.deepEqual(
+        [
+          await said({ lines: 4, withoutReceipt: 2 }),
+          await said({ lines: 4, withoutReceipt: 1 }),
+          await said({ lines: 8, withoutReceipt: 5 }),
+          await said({ lines: 1, withoutReceipt: 1 }),
+          await said({ lines: 3, withoutReceipt: 0 }),
+          await said(null),
+        ],
+        [...words[lang], '', ''],
+        `${lang}: two, one, five of eight, its only line; nothing when every line has one`
+      );
+    }
+  } finally {
+    session.lang = beforeLang;
+  }
+
+  // On the pages: the server's claimReceipts, shown under the files.
+  const claim = {
+    claimant: 'volunteer',
+    party: 'Volunteer A (sample)',
+    reference: 'VC-2026-01',
+    lines: 4,
+    withoutReceipt: 2,
+  };
+  // A journal entry's approval with a remark (r176: the line sits under it).
+  let single: { id: string } | null = null;
+  for (const a of (await api.listApprovals(APPROVER_TOKEN)).approvals) {
+    if (a.schemaName !== 'JournalEntry' || a.action !== 'submit') continue;
+    const full = (await api.getApproval(APPROVER_TOKEN, a.id)).approval;
+    const content = full.snapshot as Record<string, unknown> | undefined;
+    if (content?.userRemark) {
+      single = a;
+      break;
+    }
+  }
+  if (!single) throw new Error('no journal entry approval with a remark');
+  const ap = await mountApp(
+    'ApprovalDetail.vue',
+    `/a/${single.id}`,
+    { id: single.id },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          getApproval: async (tk: string, id: string) => {
+            const out = await api.getApproval(tk, id);
+            return { approval: { ...out.approval, claimReceipts: claim } };
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !ap.byTest('claim-without-receipt').length; i++)
+    await settle(2);
+  const onCard = ap.byTest('claim-without-receipt');
+  t.deepEqual(
+    onCard.map((n) => [
+      textOf(n).trim(),
+      n.props['data-without'],
+      n.props['data-lines'],
+    ]),
+    [[words.en[0], 2, 4]],
+    `the approval card (${single.id}): "${words.en[0]}"`
+  );
+  // Product/UX r175 S3 1 (lead r176): just under the Remark it points to,
+  // above the lines and the decision.
+  const order = allNodes(ap.root);
+  const at = (f: (n: TestNode) => boolean) => order.findIndex(f);
+  const remarkAt = at(
+    (n) =>
+      n.props['data-test'] === 'doc-field' &&
+      n.props['data-field'] === 'field.remark'
+  );
+  const noteAt = at((n) => n.props['data-test'] === 'claim-without-receipt');
+  const decideAt = at((n) => n.props['data-test'] === 'decide');
+  const lastField = order.reduce(
+    (m, n, i) => (n.props['data-test'] === 'doc-field' ? i : m),
+    -1
+  );
+  t.ok(
+    remarkAt >= 0 &&
+      lastField < noteAt &&
+      noteAt - lastField < 12 &&
+      decideAt > noteAt,
+    `the line comes right after the fields, the Remark among them (${remarkAt} ≤ ${lastField} < ${noteAt}), before the decision (${decideAt})`
+  );
+  ap.unmount();
+
+  const [batch] = (await api.listBatches(APPROVER_TOKEN)).batches;
+  const withClaim = <T extends { batch: { items?: unknown[] } }>(out: T) => ({
+    ...out,
+    batch: {
+      ...out.batch,
+      items: (out.batch.items ?? []).map((it, i) =>
+        i === 0 ? { ...(it as object), claimReceipts: claim } : it
+      ),
+    },
+  });
+  const bp = await mountApp(
+    'BatchDetail.vue',
+    `/a/${batch.id}`,
+    { id: batch.id },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          getBatch: async (tk: string, id: string) =>
+            withClaim(await api.getBatch(tk, id)),
+          getBatchItems: async (tk: string, id: string) =>
+            withClaim(await api.getBatchItems(tk, id)),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !bp.byTest('claim-without-receipt').length; i++)
+    await settle(2);
+  t.deepEqual(
+    bp.byTest('claim-without-receipt').map((n) => textOf(n).trim()),
+    [words.en[0]],
+    `the batch page (${batch.id}): its first item's line`
+  );
+  // Product/UX r175 S3 2 (lead r176): the summary above the decision says
+  // how many claims have lines without a receipt.
+  const summary = bp.byTest('batch-claims-without-receipt');
+  const order2 = allNodes(bp.root);
+  t.ok(
+    summary.length === 1 &&
+      textOf(summary[0]).trim() ===
+        '1 claim has lines without a receipt (see the documents below).' &&
+      order2.indexOf(summary[0]) <
+        order2.findIndex(
+          (n) => n.props['data-test'] === 'claim-without-receipt'
+        ),
+    `the batch summary: "1 claim has lines without a receipt (see the documents below)." above the documents`
+  );
+  bp.unmount();
+  // Verifier r131 note 1: no summary when no claim has such a line: the same
+  // batch with the claim's lines all receipted, and with no claim at all.
+  for (const [label, claimReceipts] of [
+    ['a claim with every line receipted', { ...claim, withoutReceipt: 0 }],
+    ['no claim', undefined],
+  ] as const) {
+    const plain = <T extends { batch: { items?: unknown[] } }>(out: T) => ({
+      ...out,
+      batch: {
+        ...out.batch,
+        items: (out.batch.items ?? []).map((it) => ({
+          ...(it as object),
+          claimReceipts,
+        })),
+      },
+    });
+    const pp = await mountApp(
+      'BatchDetail.vue',
+      `/a/${batch.id}`,
+      { id: batch.id },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            getBatch: async (tk: string, id: string) =>
+              plain(await api.getBatch(tk, id)),
+            getBatchItems: async (tk: string, id: string) =>
+              plain(await api.getBatchItems(tk, id)),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    for (let i = 0; i < 40 && !pp.byTest('summary').length; i++)
+      await settle(2);
+    t.deepEqual(
+      [
+        pp.byTest('summary').length,
+        pp.byTest('batch-claims-without-receipt').length,
+      ],
+      [1, 0],
+      `the batch page with ${label}: no "claims have lines without a receipt" summary`
+    );
+    pp.unmount();
+  }
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((lang) =>
+      [1, 2, 5].map((n) => translateCount(lang, 'claimReceipts.batch', n))
+    ),
+    [
+      [
+        '1 claim has lines without a receipt (see the documents below).',
+        '2 claims have lines without a receipt (see the documents below).',
+        '5 claims have lines without a receipt (see the documents below).',
+      ],
+      [
+        '1 đề nghị thanh toán có dòng không có hóa đơn, biên lai (xem các chứng từ bên dưới).',
+        '2 đề nghị thanh toán có dòng không có hóa đơn, biên lai (xem các chứng từ bên dưới).',
+        '5 đề nghị thanh toán có dòng không có hóa đơn, biên lai (xem các chứng từ bên dưới).',
+      ],
+      [
+        '1 rozliczenie ma pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
+        '2 rozliczenia mają pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
+        '5 rozliczeń ma pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
+      ],
+    ],
+    'the batch summary line, en/vi/pl: one, two, five'
+  );
+});
+
 test('#87 S4-1 (lead r171): "Asked again" takes over only a state waiting on a request; posted, unused, lapsed and rejected keep their word', async (t) => {
   const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
   const shownOf = async (effectiveStatus: string) =>
@@ -34179,9 +34904,16 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         .map((n) => `${n.props['data-field']} ${flat(n)}`),
       sent.length,
     ];
-    const refusedDialog = await choose(sp, 'Etc/GMT+7', 'r133: an offset');
-    const refused = sp.text('settings-error');
-    await sp.click('settings-cancel');
+    // ui r136 (Product/UX S3 1): an offset is said at the field, in the
+    // page's words; nothing opens and nothing is sent.
+    fire(sp.one('zone-name') ?? undefined, 'Etc/GMT+7');
+    await sp.click('zone-set');
+    await settle();
+    // The dialog's box is on the page only while it is open.
+    const refusedOpen = sp.byTest('settings-confirm').length > 0;
+    const refused = sp
+      .byTest('field-error')
+      .map((n) => `${n.props['data-field']} ${flat(n)}`);
     const setDialog = await choose(
       sp,
       'Asia/Ho_Chi_Minh',
@@ -34200,12 +34932,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
     const actions = (await api.approverActions(APPROVER_TOKEN, 5)).actions;
     const setAt = actions.find((a) => a.id === setRow.id)?.at ?? '';
     t.deepEqual(
-      [
-        fallbackCard,
-        empty,
-        refusedDialog.includes('Show this company’s times in Etc/GMT+7?'),
-        zl.zoneWords('Etc/GMT+7', 'en'),
-      ],
+      [fallbackCard, empty, refusedOpen, zl.zoneWords('Etc/GMT+7', 'en')],
       [
         {
           source: 'fallback',
@@ -34214,15 +34941,17 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
           country: 0,
         },
         [['timeZone Give a time zone, e.g. Asia/Ho_Chi_Minh.'], 0],
-        true,
+        false,
         'Etc/GMT+7',
       ],
-      'Settings, fallback: "Now: UTC" and why; no "use the country’s"; an empty name said at the field, nothing sent; an Etc/ name asked about as it is (never "GMT+7", whose sign reads the wrong way)'
+      'Settings, fallback: "Now: UTC" and why; no "use the country’s"; an empty name said at the field, nothing sent; an Etc/ name is shown as it is (never "GMT+7", whose sign reads the wrong way), and (ui r136) typed, it opens no confirmation'
     );
-    t.ok(
-      refused.startsWith('Not changed: ') &&
-        refused.includes('"Etc/GMT+7" is an offset, not a place'),
-      `a refused name: the server's words, as given (${refused})`
+    t.deepEqual(
+      refused,
+      [
+        'timeZone “Etc/GMT+7” is an offset, not a place. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.',
+      ],
+      'ui r136 (S3 1): an offset typed is said at the field before any confirmation (the server is never asked)'
     );
     t.deepEqual(
       [
@@ -34236,7 +34965,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         setRow.at,
       ],
       [
-        ['Etc/GMT+7', 'Asia/Ho_Chi_Minh'],
+        ['Asia/Ho_Chi_Minh'],
         true,
         'Times are now shown in Ho Chi Minh (Asia/Ho_Chi_Minh). Recorded as APA-….',
         {
@@ -34374,7 +35103,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
           .map((m) => m[1])
           .slice(0, 2),
         plain(asks).includes(
-          'United States has no single time zone. Pick the company’s (optional)'
+          'United States has several time zones. Pick the company’s (optional)'
         ),
         plain(older),
       ],
@@ -34386,7 +35115,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         true,
         '',
       ],
-      'setup: the country’s zone said; a country with no single one asks (its zones suggested, optional); nothing from an older server'
+      'setup: the country’s zone said; a country with several asks (its zones suggested, optional; ui r136: "several"); nothing from an older server'
     );
     const us = country({
       name: 'United States',
@@ -34802,11 +35531,11 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
         HCM,
         HCM,
         'Europe/Warsaw',
-        null,
+        LA,
         null,
         null,
       ],
-      'a typed place or another spelling is the list’s name; an alias or an unknown place is left as typed (the server says why)'
+      'a typed place or another spelling is the list’s name; (ui r136) an alias as the browser reads it; an unknown place matches nothing'
     );
     t.deepEqual(
       [
@@ -35120,6 +35849,7 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       at: AT,
     }));
     let fakeLog = false;
+    let refuseZone = false;
     const mocks = {
       'lib/useApi': {
         api: {
@@ -35141,6 +35871,15 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
             body: Parameters<typeof api.setApprovalSettings>[1]
           ) => {
             sent.push({ ...body });
+            // ui r136: a refusal the page can't foresee (a server that
+            // knows fewer zones than the browser), synthetic: typed names
+            // the page doesn't know no longer reach the server.
+            if (refuseZone && typeof body.timeZone === 'string')
+              throw new ApiError(
+                400,
+                'VALIDATION_ERROR',
+                `timeZone: "${body.timeZone}" is not known to this server (synthetic)`
+              );
             return api.setApprovalSettings(tk, body);
           },
         },
@@ -35177,13 +35916,20 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
     const typedDialog = flat(sp.one('settings-confirm') ?? undefined);
     const typedField = sp.one('zone-name')?.props.value;
     await sp.click('settings-cancel');
+    // ui r136 (S3 1): an alias, as the browser reads it, in the confirmation.
+    fire(sp.one('zone-name') ?? undefined, 'US/Pacific');
+    await sp.click('zone-set');
+    const aliasDialog = flat(sp.one('settings-confirm') ?? undefined);
+    await sp.click('settings-cancel');
     // A refused name: the server's words from the quoted name on; after
     // Go back, kept under the field, which describes itself with them and
     // takes focus.
-    fire(sp.one('zone-name') ?? undefined, 'US/Pacific');
+    refuseZone = true;
+    fire(sp.one('zone-name') ?? undefined, 'America/Chicago');
     await sp.click('zone-set');
     void (sp.one('settings-send')?.props.onClick as () => unknown)();
     await until(() => sp.byTest('settings-error').length > 0);
+    refuseZone = false;
     const refusedWords = sp.text('settings-error');
     const beforeBack = focusedAfter.length;
     await sp.click('settings-cancel');
@@ -35194,9 +35940,10 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       invalid: sp.one('zone-name')?.props['aria-invalid'],
       describedBy: sp.one('zone-name')?.props['aria-describedby'],
       focused: focusedAfter.slice(beforeBack),
-      dialog: sp.byTest('settings-confirm').some((n) => n.props.open === true),
+      // ui r136: the dialog's box is on the page only while it is open.
+      dialog: sp.byTest('settings-confirm').length > 0,
     };
-    fire(sp.one('zone-name') ?? undefined, 'America/Chicago');
+    fire(sp.one('zone-name') ?? undefined, 'America/New_York');
     await until(() => sp.byTest('zone-refused').length === 0);
     const clearedOnEdit = sp.byTest('zone-refused').length;
     sp.unmount();
@@ -35228,13 +35975,18 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       ],
       'S3 4: ?focus=zone lands on the zone field; S4 5: the country and its case named; S3 5: this computer’s zone in one tap, a typed place in the list’s spelling, in the field and the confirmation (S4 4)'
     );
+    t.ok(
+      aliasDialog.includes(
+        'Show this company’s times in Los Angeles (America/Los_Angeles)?'
+      ) && !aliasDialog.includes('US/Pacific'),
+      'ui r136 (S3 1): "US/Pacific" confirmed as the zone the browser reads it as'
+    );
     t.deepEqual(
       [refusedWords, kept, clearedOnEdit],
       [
-        'Not changed: "US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)',
+        'Not changed: "America/Chicago" is not known to this server (synthetic)',
         {
-          words:
-            '"US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)',
+          words: '"America/Chicago" is not known to this server (synthetic)',
           id: 'zone-refused',
           invalid: true,
           describedBy: 'zone-help zone-refused',
@@ -35283,7 +36035,7 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
           offerWhenSet,
           backDialog.includes('Show this company’s times in UTC again?'),
           backDialog.includes(
-            'United States has no single time zone, so times are in UTC until you pick one.'
+            'United States has several time zones, so times are in UTC until you pick one.'
           ),
           sent.at(-1)?.timeZone,
           notice.replace(/APA-[^\s.]+/, 'APA-…'),
@@ -35298,7 +36050,7 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
           'Times are now shown in UTC (none picked). Recorded as APA-….',
           ['UTC', 'UTC'],
         ],
-        'S3 2: "Go back to UTC" and why, for a country with no single zone; S4 3: one pair of brackets; the session’s company and its view agree after the change'
+        'S3 2: "Go back to UTC" and why, for a country with several zones (ui r136 S4 1: "several"); S4 3: one pair of brackets; the session’s company and its view agree after the change'
       );
     } finally {
       await api.setApprovalSettings(APPROVER_TOKEN, {
@@ -35479,6 +36231,844 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
     ses.session.companyView = was.view;
     ses.session.lang = was.lang;
     ses.session.role = was.role;
+  }
+  t.end();
+});
+
+test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation, in the page’s language; an alias as the browser reads it; older names; "several time zones" and the country in vi and pl; no "Go back to UTC" on UTC; focus where the page asks', async (t) => {
+  const ses = await import('../src/lib/session');
+  const zl = await import('../src/lib/zone');
+  const cn = await import('../src/lib/countryName');
+  type N = import('./sfc').TestNode;
+  const flat = (n: N | undefined | null) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const fire = (n: N | undefined | null, value: string) => {
+    for (const hd of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(hd) ? hd : [hd])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const HCM = 'Asia/Ho_Chi_Minh';
+  const LA = 'America/Los_Angeles';
+  const US_ZONES = ['America/New_York', 'America/Chicago', LA];
+  const unknownEn = (name: string) =>
+    `Pacioli doesn’t know “${name}” as a time zone. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.`;
+  const offsetEn = (name: string) =>
+    `“${name}” is an offset, not a place. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.`;
+  const estEn = (name: string) =>
+    `“${name}” is Panama’s time all year, with no daylight saving, not US Eastern time. For US Eastern time type New York (America/New_York).`;
+  const mstEn = (name: string) =>
+    `“${name}” is Phoenix’s time all year, with no daylight saving, not US Mountain time. For US Mountain time type Denver (America/Denver).`;
+  const wasTZ = process.env.TZ;
+  const was = {
+    company: ses.session.company,
+    view: ses.session.companyView,
+    lang: ses.session.lang,
+  };
+  process.env.TZ = LA;
+  ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+  ses.session.lang = 'en';
+  try {
+    // 1. zone.ts: Product/UX's six names, aliases, older names, offsets.
+    const choices = zl.zoneChoices(US_ZONES);
+    const read = (s: string, lang = 'en') => {
+      const r = zl.readZone(s, choices, lang);
+      return !r ? null : 'zone' in r ? r.zone : r.refused;
+    };
+    t.deepEqual(
+      ['hanoi', 'Vietnam', 'Saigon', 'Springfield', 'pacific', 'GMT+7'].map(
+        (x) => read(x)
+      ),
+      ['unknown', 'unknown', HCM, 'unknown', 'unknown', 'offset'],
+      'S3 1: Product/UX’s six: "Saigon" is Ho Chi Minh (S4 5); "GMT+7" an offset; the other four match nothing'
+    );
+    t.deepEqual(
+      [
+        read('US/Pacific'),
+        read('us/pacific'),
+        read('GMT'),
+        read('Etc/UTC'),
+        read('calcutta'),
+        read('Kiev'),
+        read('Hồ Chí Minh', 'vi'),
+        read('Nowy Jork', 'pl'),
+        read('+07:00'),
+        read('UTC-05:00'),
+        read('Etc/GMT+7'),
+        read('Asia/Atlantis'),
+        read('   '),
+      ],
+      [
+        LA,
+        LA,
+        'UTC',
+        'UTC',
+        'Asia/Kolkata',
+        'Europe/Kyiv',
+        HCM,
+        'America/New_York',
+        'offset',
+        'offset',
+        'offset',
+        'unknown',
+        null,
+      ],
+      'S3 1: an alias as the browser reads it (US/Pacific → Los Angeles, GMT → UTC); S4 5: older names alone (Calcutta, Kiev); a place in vi with its accents, in pl in its own name; an offset in any spelling; nothing typed is no read'
+    );
+    // Each language's example places are ones the page takes, in that language.
+    const examples = (['en', 'vi', 'pl'] as const).map((l) => {
+      const m = /\(([^,()]+), ([^()]+)\)/.exec(translate(l, 'zone.unknown'));
+      return m
+        ? [m[1], m[2]].map((x) => zl.matchZone(x, choices, l) !== null)
+        : [];
+    });
+    t.deepEqual(
+      examples,
+      [
+        [true, true],
+        [true, true],
+        [true, true],
+      ],
+      'the cities the words suggest are read as zones, in en, vi and pl'
+    );
+    // Verifier r28 R1: EST and MST are refused at the field, naming the
+    // zone meant, never confirmed as Panama or Phoenix (the server's rule,
+    // models/companyTimeZone.ts); HST is Hawaii's own time, so Honolulu.
+    t.deepEqual(
+      [
+        read('EST'),
+        read('est'),
+        read(' Est '),
+        read('MST'),
+        read('mst'),
+        read('HST'),
+        read('EST5EDT'),
+        read('pst8pdt'),
+        read('US/Eastern'),
+        read('America/Panama'),
+      ],
+      [
+        'est',
+        'est',
+        'est',
+        'mst',
+        'mst',
+        'Pacific/Honolulu',
+        'America/New_York',
+        LA,
+        'America/New_York',
+        'America/Panama',
+      ],
+      'verifier r28 R1: "EST"/"MST" in any case are refused at the field, not read as Panama/Phoenix; HST is Honolulu; the rule names (EST5EDT, pst8pdt) are their place on every runtime; US/Eastern is New York; Panama typed by its name is Panama'
+    );
+    const fieldWords = (['en', 'vi', 'pl'] as const).map((l) =>
+      ['EST', 'mst'].map((x) => {
+        const r = zl.checkZoneField(x, US_ZONES, l, (k, v) =>
+          translate(l, k, v)
+        );
+        return 'issue' in r
+          ? [
+              r.issue.includes(
+                `(${x === 'EST' ? 'America/New_York' : 'America/Denver'})`
+              ),
+              /Panam|Phoenix/.test(r.issue),
+              r.issue.includes(x),
+            ]
+          : r.zone;
+      })
+    );
+    t.deepEqual(
+      fieldWords,
+      [0, 0, 0].map(() => [
+        [true, true, true],
+        [true, true, true],
+      ]),
+      'verifier r28 R1: setup and New company say it at the field in en, vi and pl, naming the zone to type (New York, Denver), the place the name is (Panama, Phoenix) and the name typed; nothing to send'
+    );
+    t.deepEqual(
+      [
+        zl.checkZoneField('EST', US_ZONES, 'en', (k, v) =>
+          translate('en', k, v)
+        ),
+      ],
+      [{ issue: estEn('EST') }],
+      'verifier r28 R1: the words for EST in English'
+    );
+    t.deepEqual(
+      (['vi', 'pl'] as const).map(
+        (l) =>
+          [
+            'zone.unknown',
+            'zone.offset',
+            'zone.est',
+            'zone.mst',
+            'settings.zone.confirmUtcWhatSeveral',
+            'setup.timeZoneAskSeveral',
+          ].filter((k) => !(k in TABLES[l])).length
+      ),
+      [0, 0],
+      'the r136 words in vi and pl'
+    );
+
+    // S4 2: the country's name from its code, in vi and pl.
+    t.deepEqual(
+      [
+        cn.countryName('United States', 'vi'),
+        cn.countryName('United States', 'pl'),
+        cn.countryName('United States', 'en'),
+        cn.countryName('Russian Federation', 'pl'),
+        cn.countryName('Vietnam', 'pl', 'vn'),
+        cn.countryName('Nowhere (sample)', 'vi'),
+        cn.countryName('', 'pl'),
+      ],
+      [
+        'Hoa Kỳ',
+        'Stany Zjednoczone',
+        'United States',
+        'Rosja',
+        'Wietnam',
+        'Nowhere (sample)',
+        '',
+      ],
+      'S4 2: a country in vi and pl by its code (given, or the list’s); English and an unknown name as given'
+    );
+    const info = JSON.parse(
+      fs.readFileSync(path.join(root, 'fixtures/countryInfo.json'), 'utf8')
+    ) as Record<string, { code?: string; timezones?: string[] } | null>;
+    t.deepEqual(
+      cn.COUNTRY_CODES,
+      Object.fromEntries(
+        Object.entries(info)
+          .filter(([, i]) => i?.code && (i.timezones ?? []).length !== 1)
+          .map(([n, i]) => [n, i!.code])
+      ),
+      'the code list is countryInfo’s countries with several zones or none, each with its code'
+    );
+
+    // Verifier r27 note 1: a try that never answers counts as no answer
+    // after the limit: three tries, then the browser's zone; the page is
+    // never held for good.
+    const cl = await import('../src/lib/companyLoad');
+    const fmt = await import('../src/lib/format');
+    const never = () => new Promise<never>(() => undefined);
+    // Without the limit these calls never end: the guard makes that a
+    // failure here instead of a hung spec.
+    const guard = <T>(p: Promise<T>) =>
+      Promise.race([
+        p,
+        new Promise<'held for good'>((res) =>
+          setTimeout(() => res('held for good'), 2000).unref()
+        ),
+      ]);
+    let stalled = 0;
+    const stalledEnd = await guard(
+      cl.retried(
+        () => {
+          stalled++;
+          return never();
+        },
+        cl.RETRY_WAITS,
+        async () => undefined,
+        20
+      )
+    ).catch((e: Error) => e.message);
+    ses.signIn('synthetic-token-stall', 'Zone Cashier', 'cashier');
+    const started = Date.now();
+    await guard(
+      cl.loadCompany(
+        'synthetic-token-stall',
+        {
+          session: never,
+          companies: never,
+          companyView: never,
+        },
+        { sleep: async () => undefined, limit: 20 }
+      )
+    );
+    const held = [
+      ses.session.zoneLoading,
+      fmt.zone(),
+      Date.now() - started < 2000,
+    ];
+    ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+    t.deepEqual(
+      [stalledEnd, stalled, held, cl.TRY_LIMIT],
+      ['no answer after 20 ms', 3, [false, LA, true], 5000],
+      'verifier r27 note 1: a server that takes the call and never answers: each try ends at the limit (5 s), three tries, then the browser’s zone; the page isn’t held'
+    );
+
+    // 2. Settings on the suite's company (United States, UTC).
+    const real = (
+      await api.view<{ company: import('../src/lib/views').CompanyView }>(
+        APPROVER_TOKEN,
+        'company'
+      )
+    ).company;
+    const withZones = (v: import('../src/lib/views').CompanyView) => ({
+      ...v,
+      countryTimeZones: v.countryTimeZones ?? US_ZONES,
+    });
+    const sent: Record<string, unknown>[] = [];
+    const mocks = {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: async (tk: string, route: string, q?: unknown) => {
+            const out = await (
+              api.view as (
+                ...a: unknown[]
+              ) => Promise<{ company: import('../src/lib/views').CompanyView }>
+            )(tk, route, q);
+            return route === 'company'
+              ? { ...out, company: withZones(out.company) }
+              : out;
+          },
+          setApprovalSettings: async (
+            tk: string,
+            body: Parameters<typeof api.setApprovalSettings>[1]
+          ) => {
+            sent.push({ ...body });
+            return api.setApprovalSettings(tk, body);
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    };
+    const zoneErrors = (sp: Awaited<ReturnType<typeof mountApp>>) =>
+      sp
+        .byTest('field-error')
+        .filter((n) => n.props['data-field'] === 'timeZone')
+        .map((n) => flat(n));
+    // The dialog's box is on the page only while it is open.
+    const isOpen = (sp: Awaited<ReturnType<typeof mountApp>>) =>
+      sp.byTest('settings-confirm').length > 0;
+    ses.session.company = { id: 'synth', name: 'Synth', currency: 'USD' };
+    ses.session.companyView = withZones(real);
+    const sp = await mountApp('Settings.vue', '/settings', {}, mocks);
+    await until(() => sp.byTest('time-zone').length > 0);
+    // S4 4: one tap with no reason: focus to the Reason field, nothing opens.
+    let mark = focusedAfter.length;
+    await sp.click('zone-computer');
+    await until(() => focusedAfter.length > mark);
+    const tapNoReason = {
+      focus: focusedAfter.slice(mark),
+      open: isOpen(sp),
+      invalid: sp.one('zone-reason')?.props['aria-invalid'],
+    };
+    fire(sp.one('zone-reason'), 'r136: names');
+    const six: Record<string, unknown>[] = [];
+    for (const name of [
+      'hanoi',
+      'Vietnam',
+      'Springfield',
+      'pacific',
+      'GMT+7',
+      'EST',
+      'mst',
+    ]) {
+      fire(sp.one('zone-name'), name);
+      mark = focusedAfter.length;
+      await sp.click('zone-set');
+      await until(() => focusedAfter.length > mark);
+      six.push({
+        name,
+        open: isOpen(sp),
+        words: zoneErrors(sp),
+        focus: focusedAfter.slice(mark),
+        invalid: sp.one('zone-name')?.props['aria-invalid'],
+        describedBy: sp.one('zone-name')?.props['aria-describedby'],
+      });
+    }
+    fire(sp.one('zone-name'), 'Saigon');
+    await settle();
+    const clearedOnEdit = zoneErrors(sp).length;
+    await sp.click('zone-set');
+    const saigon = [
+      isOpen(sp),
+      flat(sp.one('settings-confirm')).includes(
+        'Show this company’s times in Ho Chi Minh (Asia/Ho_Chi_Minh)?'
+      ),
+      sp.one('zone-name')?.props.value,
+    ];
+    await sp.click('settings-cancel');
+    sp.unmount();
+    t.deepEqual(
+      tapNoReason,
+      { focus: ['#zone-reason'], open: false, invalid: true },
+      'S4 4: this computer’s zone in one tap with no reason: the Reason field is red and takes focus; nothing opens'
+    );
+    t.deepEqual(
+      six,
+      ['hanoi', 'Vietnam', 'Springfield', 'pacific']
+        .map((name) => ({
+          name,
+          open: false,
+          words: [unknownEn(name)],
+          focus: ['#zone-name'],
+          invalid: true,
+          describedBy: 'zone-help zone-issue',
+        }))
+        .concat([
+          {
+            name: 'GMT+7',
+            open: false,
+            words: [offsetEn('GMT+7')],
+            focus: ['#zone-name'],
+            invalid: true,
+            describedBy: 'zone-help zone-issue',
+          },
+          ...[
+            ['EST', estEn('EST')],
+            ['mst', mstEn('mst')],
+          ].map(([name, words]) => ({
+            name,
+            open: false,
+            words: [words],
+            focus: ['#zone-name'],
+            invalid: true,
+            describedBy: 'zone-help zone-issue',
+          })),
+        ]),
+      'S3 1: a name the list doesn’t have is said at the field (its description, focus in it) and no confirmation opens'
+    );
+    t.deepEqual(
+      [clearedOnEdit, saigon, sent.length],
+      [0, [true, true, HCM], 0],
+      'editing the name clears the words; "Saigon" is confirmed as Ho Chi Minh; nothing was sent'
+    );
+
+    // vi and pl: the words at the field, the country named, "several".
+    const inLang: Record<string, unknown>[] = [];
+    for (const lang of ['vi', 'pl'] as const) {
+      ses.session.lang = lang;
+      const p = await mountApp('Settings.vue', '/settings', {}, mocks);
+      await until(() => p.byTest('time-zone').length > 0);
+      fire(p.one('zone-reason'), 'r136');
+      fire(p.one('zone-name'), 'hanoi');
+      mark = focusedAfter.length;
+      await p.click('zone-set');
+      await until(() => focusedAfter.length > mark);
+      inLang.push({
+        lang,
+        source: p.text('zone-source'),
+        words: zoneErrors(p),
+      });
+      p.unmount();
+      const home = await mountApp('Home.vue', '/', {}, mocks);
+      await until(() => home.byTest('home-zone-fallback').length > 0);
+      inLang.push({ lang, home: home.text('home-zone-fallback') });
+      home.unmount();
+    }
+    ses.session.lang = 'en';
+    t.deepEqual(
+      inLang,
+      [
+        {
+          lang: 'vi',
+          source: 'Dùng UTC cho đến khi bạn chọn: Hoa Kỳ có nhiều múi giờ.',
+          words: [
+            'Pacioli không biết múi giờ “hanoi”. Nhập tên thành phố đặt tên cho múi giờ (Hồ Chí Minh, New York) hoặc chọn trong danh sách.',
+          ],
+        },
+        {
+          lang: 'vi',
+          home: 'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty: Hoa Kỳ có nhiều múi giờ. Chọn múi giờ',
+        },
+        {
+          lang: 'pl',
+          source:
+            'UTC, dopóki nie wybierzesz strefy: kraj firmy, Stany Zjednoczone, ma kilka stref czasowych.',
+          words: [
+            'Pacioli nie zna strefy czasowej „hanoi”. Wpisz miasto, od którego strefa ma nazwę (Warszawa, Nowy Jork), albo wybierz ją z listy.',
+          ],
+        },
+        {
+          lang: 'pl',
+          home: 'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: kraj firmy, Stany Zjednoczone, ma kilka stref czasowych. Wybierz strefę czasową',
+        },
+      ],
+      'S3 1 in vi and pl: the words at the field in the page’s language; S4 2: the country in the page’s language, pl worded so number doesn’t matter'
+    );
+
+    // S4 3: picked UTC: no "Go back to UTC" (it would change nothing).
+    // Verifier r27 note 2: this computer's zone (Los Angeles) isn't offered
+    // when it is already the company's.
+    const byZone: Record<string, unknown> = {};
+    for (const zone of ['UTC', HCM, LA]) {
+      await api.setApprovalSettings(APPROVER_TOKEN, {
+        timeZone: zone,
+        approverId: 'Zone Owner',
+        approverKind: 'human',
+        reason: `r136: ${zone}`,
+      });
+      ses.session.companyView = withZones({
+        ...real,
+        timeZone: zone,
+        timeZoneSource: 'set',
+      });
+      const p = await mountApp('Settings.vue', '/settings', {}, mocks);
+      await until(() => p.byTest('time-zone').length > 0);
+      byZone[zone] = [
+        p.one('time-zone')?.props['data-source'],
+        p.byTest('zone-country').length,
+        p.byTest('zone-computer').length,
+      ];
+      p.unmount();
+    }
+    await api.setApprovalSettings(APPROVER_TOKEN, {
+      timeZone: null,
+      approverId: 'Zone Owner',
+      approverKind: 'human',
+      reason: 'r136: back',
+    });
+    ses.session.companyView = withZones(real);
+    t.deepEqual(
+      byZone,
+      { UTC: ['set', 0, 1], [HCM]: ['set', 1, 1], [LA]: ['set', 1, 0] },
+      'S4 3: UTC picked: no "Go back to UTC"; another zone picked: offered; verifier r27 note 2: this computer’s zone offered only when it isn’t the company’s'
+    );
+
+    // 3. Setup's field: one tap keeps focus in the field (S3 2); a name
+    // nothing matches said when the field is left (S3 1); "several" and
+    // the country in the page's language (S4 1, S4 2).
+    const usCountry: SetupCountry = {
+      name: 'United States',
+      code: 'us',
+      currency: 'USD',
+      fiscalYearStart: null,
+      dateFormat: 'MM/dd/yyyy',
+      charts: [],
+      defaultChart: null,
+      timeZone: null,
+      timeZones: US_ZONES,
+    };
+    const fieldFile = path.join(root, 'ui/src/components/SetupTimeZone.vue');
+    const focused: string[] = [];
+    const fieldMocks = {
+      '../lib/focusHeading': {
+        focusAfter: async (sel: string) => {
+          focused.push(sel);
+          return true;
+        },
+      },
+    };
+    const emitted: string[] = [];
+    const onUpdate = (v: string) => emitted.push(v);
+    const tap = mountSfc(
+      fieldFile,
+      {
+        country: usCountry,
+        modelValue: '',
+        id: 'z',
+        'onUpdate:modelValue': onUpdate,
+      },
+      fieldMocks
+    );
+    tap.click('setup-zone-computer');
+    await settle();
+    tap.unmount();
+    const tapped = [[...emitted], [...focused]];
+    emitted.length = 0;
+    const left: Record<string, unknown>[] = [];
+    for (const name of ['hanoi', 'saigon']) {
+      const f = mountSfc(
+        fieldFile,
+        {
+          country: usCountry,
+          modelValue: name,
+          id: 'z',
+          'onUpdate:modelValue': onUpdate,
+        },
+        fieldMocks
+      );
+      fire(f.byTest('setup-zone'), name);
+      await settle();
+      left.push({
+        name,
+        words: allNodes(f.root)
+          .filter((n) => n.props['data-test'] === 'field-error')
+          .map((n) => flat(n)),
+        invalid: f.byTest('setup-zone')?.props['aria-invalid'],
+        emitted: emitted.splice(0),
+      });
+      f.unmount();
+    }
+    t.deepEqual(
+      tapped,
+      [[LA], ['#z']],
+      'S3 2: setup’s one tap puts this computer’s zone in the field and focus stays in it'
+    );
+    t.deepEqual(
+      left,
+      [
+        {
+          name: 'hanoi',
+          words: [unknownEn('hanoi')],
+          invalid: true,
+          emitted: ['hanoi'],
+        },
+        { name: 'saigon', words: [], invalid: false, emitted: ['saigon', HCM] },
+      ],
+      'S3 1 on setup: a name nothing matches is said at the field when it is left; an older name becomes the list’s'
+    );
+    const help = async (c: SetupCountry, lang: 'en' | 'vi' | 'pl') => {
+      ses.session.lang = lang;
+      const html = await renderSfc(fieldFile, {
+        country: c,
+        modelValue: '',
+        id: 'z',
+      });
+      ses.session.lang = 'en';
+      return (
+        /data-test="setup-zone-help"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+      )
+        .replace(/<[^>]*>/g, '')
+        .trim();
+    };
+    const none = { ...usCountry, name: 'Taiwan', code: 'tw', timeZones: [] };
+    t.deepEqual(
+      [
+        await help(usCountry, 'en'),
+        await help(usCountry, 'vi'),
+        await help(usCountry, 'pl'),
+        await help(none, 'en'),
+      ].map((s) => s.split('.')[0]),
+      [
+        'United States has several time zones',
+        'Hoa Kỳ có nhiều múi giờ',
+        'Kraj firmy, Stany Zjednoczone, ma kilka stref czasowych',
+        'Taiwan has no single time zone',
+      ],
+      'S4 1, S4 2: setup says "several" for a country with several, the country in the page’s language; "no single" for one with none'
+    );
+
+    // 4. New company (Companies): checked before sending.
+    const made: Record<string, unknown>[] = [];
+    const co = await mountApp(
+      'Companies.vue',
+      '/companies',
+      {},
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            companies: async () => ({
+              owner: true,
+              companies: [],
+              broken: [],
+              archived: [],
+              countries: [usCountry],
+            }),
+            newCompany: async (_tk: string, body: Record<string, unknown>) => {
+              made.push(body);
+              throw new ApiError(
+                400,
+                'VALIDATION_ERROR',
+                'r136: stop here (synthetic)'
+              );
+            },
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    await until(() => co.byTest('companies-new').length > 0);
+    fire(co.where('id', 'companies-name')[0], 'R136 Zone Co (sample)');
+    fire(co.where('id', 'companies-id')[0], 'r136-zone-co');
+    fire(co.where('id', 'companies-country')[0], 'United States');
+    await settle();
+    const submit = async () => {
+      await (
+        co.byTest('companies-new')[0]?.props.onSubmit as (
+          e: unknown
+        ) => Promise<unknown>
+      )({ preventDefault() {} });
+      await settle();
+    };
+    fire(co.where('id', 'companies-zone')[0], 'hanoi');
+    // Typed, then sent a moment later (the field's watcher has run).
+    await settle();
+    mark = focusedAfter.length;
+    await submit();
+    const coRefused = [
+      made.length,
+      co
+        .byTest('field-error')
+        .filter((n) => n.props['data-field'] === 'timeZone')
+        .map((n) => flat(n)),
+      focusedAfter.slice(mark),
+    ];
+    fire(co.where('id', 'companies-zone')[0], 'US/Pacific');
+    await settle();
+    await submit();
+    co.unmount();
+    t.deepEqual(
+      [coRefused, made.map((b) => b.timeZone)],
+      [[0, [unknownEn('hanoi')], ['#companies-zone']], [LA]],
+      'S3 1 on New company: "hanoi" said at the field, focus there, nothing sent; "US/Pacific" sent as America/Los_Angeles'
+    );
+  } finally {
+    if (wasTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = wasTZ;
+    ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+    ses.session.company = was.company;
+    ses.session.companyView = was.view;
+    ses.session.lang = was.lang;
+  }
+  t.end();
+});
+
+test('ui r136 (#84, Product/UX S3 1): the setup page checks the zone name before its confirmation, in the page’s language', async (t) => {
+  const file = path.join(root, 'ui', 'src', 'pages', 'SetupCompany.vue');
+  const ses = await import('../src/lib/session');
+  const us: SetupCountry = {
+    name: 'United States',
+    code: 'us',
+    currency: 'USD',
+    fiscalYearStart: '01-01',
+    dateFormat: 'MM/dd/yyyy',
+    charts: [],
+    defaultChart: null,
+    timeZone: null,
+    timeZones: ['America/New_York', 'America/Chicago', 'America/Los_Angeles'],
+  };
+  const created: Record<string, unknown>[] = [];
+  // Dialog shows its slots when open (no document for its focus handling).
+  const DialogStub = {
+    default: {
+      props: ['open', 'dismissal'],
+      setup(
+        p: { open: boolean },
+        {
+          slots,
+          attrs,
+        }: {
+          slots: Record<string, (() => unknown) | undefined>;
+          attrs: Record<string, unknown>;
+        }
+      ) {
+        return () =>
+          p.open
+            ? h('div', { 'data-test': attrs['data-test'] }, [
+                slots.title?.(),
+                slots.description?.(),
+                slots.default?.(),
+                slots.footer?.(),
+              ] as never)
+            : null;
+      },
+    },
+  };
+  const mocks = {
+    'vue-router': { useRouter: () => ({ replace: async () => undefined }) },
+    '../lib/useApi': {
+      api: {
+        setupStatus: async () => ({
+          setupNeeded: true,
+          mode: 'page',
+          claim: { required: false, done: false },
+          countries: [us],
+        }),
+        createCompany: async (_tk: string, body: Record<string, unknown>) => {
+          created.push(body);
+          return { created: true, company: {} };
+        },
+      },
+    },
+    '../lib/session': {
+      session: { token: '', name: '', lang: 'en' },
+      signIn: () => undefined,
+      t: ses.t,
+    },
+    '../lib/setupGate': { setupFinished: () => undefined },
+    '../components/ui/Dialog.vue': DialogStub,
+  };
+  const g = globalThis as Record<string, unknown>;
+  const before = {
+    document: g.document,
+    setInterval: g.setInterval,
+    clearInterval: g.clearInterval,
+  };
+  Object.assign(g, {
+    document: { querySelector: () => null },
+    setInterval: () => 1,
+    clearInterval: () => undefined,
+  });
+  const flush = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  };
+  const type = (v: ReturnType<typeof mountSfc>, id: string, value: string) =>
+    (v.byTest(id)!.props.onInput as (e: unknown) => void)({
+      target: { value },
+    });
+  const submit = (v: ReturnType<typeof mountSfc>) =>
+    (
+      allNodes(v.root).find((n) => n.tag === 'form')!.props.onSubmit as (
+        e: unknown
+      ) => void
+    )({ preventDefault() {} });
+  const zoneError = (v: ReturnType<typeof mountSfc>) =>
+    allNodes(v.root)
+      .filter(
+        (n) =>
+          n.props['data-test'] === 'field-error' &&
+          n.props['data-field'] === 'timeZone'
+      )
+      .map((n) => textOf(n).replace(/\s+/g, ' ').trim());
+  const wasLang = ses.session.lang;
+  ses.session.lang = 'en';
+  try {
+    const v = mountSfc(file, {}, mocks);
+    await flush();
+    type(v, 'setup-company-name', 'R136 Zone Co (sample)');
+    type(v, 'setup-person', 'Sample Owner');
+    type(v, 'setup-token', 'r136-synthetic-token-'.padEnd(48, 'x'));
+    // Typed, not left: the page checks it when asked to create.
+    type(v, 'setup-zone', 'hanoi');
+    await flush();
+    submit(v);
+    await flush();
+    const refused = [!!v.byTest('setup-confirm'), zoneError(v), created.length];
+    type(v, 'setup-zone', 'US/Pacific');
+    await flush();
+    submit(v);
+    await flush();
+    const asked = [
+      !!v.byTest('setup-confirm'),
+      v.byTest('setup-zone')?.props.value,
+      textOf(v.byTest('setup-confirm-zone')!).replace(/\s+/g, ' ').trim(),
+    ];
+    v.click('setup-send');
+    await flush();
+    v.unmount();
+    t.deepEqual(
+      [refused, asked, created.map((b) => b.timeZone)],
+      [
+        [
+          false,
+          [
+            'Pacioli doesn’t know “hanoi” as a time zone. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.',
+          ],
+          0,
+        ],
+        [
+          true,
+          'America/Los_Angeles',
+          'Time zone:Los Angeles (America/Los_Angeles)',
+        ],
+        ['America/Los_Angeles'],
+      ],
+      'S3 1 on the setup page: "hanoi" is said at the field and no confirmation opens; "US/Pacific" is confirmed and sent as America/Los_Angeles'
+    );
+  } finally {
+    Object.assign(g, before);
+    ses.session.lang = wasLang;
   }
   t.end();
 });

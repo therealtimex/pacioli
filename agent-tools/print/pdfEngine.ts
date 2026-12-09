@@ -302,7 +302,11 @@ const fillIn = (template: string, values: Record<string, string>) =>
   template.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '');
 
 /** The labels for a model (en for a model from before #59). */
-const labelsOf = (m: PrintModel) => A4_LABELS[m.language ?? 'en'];
+// 91b v3: the tax id's label is the company country's when the model has one.
+const labelsOf = (m: PrintModel): A4Labels => {
+  const t = A4_LABELS[m.language ?? 'en'];
+  return m.taxIdLabel ? { ...t, taxId: m.taxIdLabel } : t;
+};
 
 /** Every label string a print in this language may draw. */
 function labelTexts(t: A4Labels): string[] {
@@ -325,6 +329,7 @@ function modelTexts(m: PrintModel): { text: string; field: string }[] {
     if (!p) return;
     add(p.name, `${field}.name`);
     add(p.taxId, `${field}.taxId`);
+    add(p.taxIdLabel, `${field}.taxIdLabel`);
     add(p.email, `${field}.email`);
     add(p.phone, `${field}.phone`);
     p.address?.lines.forEach((l, i) => add(l, `${field}.address.lines[${i}]`));
@@ -599,7 +604,8 @@ function partyBlock(
     }
   }
   for (const [label, value] of [
-    [t.taxId, p.taxId],
+    // r178: the party's label is its own country's; the company's is t's.
+    [p.taxIdLabel ?? t.taxId, p.taxId],
     [t.email, p.email],
     [t.phone, p.phone],
   ] as const) {

@@ -33,6 +33,7 @@ import { loadDoc } from '../helpers';
 import { moneyToString } from '../money';
 import { printModel } from './printModel';
 import { ReceiptLanguage, ReceiptModel, receiptLanguage } from './receipt';
+import { taxIdLabel } from './language';
 
 const SALES_INVOICE = 'SalesInvoice';
 
@@ -302,6 +303,7 @@ export async function tillReceiptModel(
   return {
     status: pm.status === 'submitted' ? 'submitted' : 'draft',
     language: receiptLanguage(country, options.language),
+    taxIdLabel: taxIdLabel(country, receiptLanguage(country, options.language)),
     company: {
       name: pm.company.name,
       address: pm.company.address?.lines ?? [],

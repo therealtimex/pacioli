@@ -115,6 +115,22 @@ export interface ParsedBankLine {
   amount: string;
   description: string;
   reference: string;
+  /**
+   * Pacioli (#92): payment-app lines only (imports from the paypal, venmo
+   * and eventbrite layouts). Stored on the line; not part of its identity
+   * (lineKey), so a bank line's hash is unchanged.
+   */
+  extra?: BankLineExtra;
+}
+
+export interface BankLineExtra {
+  kind: 'Gross' | 'Fee' | 'Transfer';
+  /** The service's transaction id. */
+  externalId: string;
+  /** Fee line: the fee account; transfer line: the bank account. */
+  counterAccount?: string | null;
+  counterparty?: string | null;
+  layout: string;
 }
 
 export function parseBankCsv(

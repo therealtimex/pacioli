@@ -33,7 +33,7 @@ import {
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import { formatAddress } from '../addressFormat';
 import { AmountStyle, amountStyle } from './numberFormat';
-import { PrintLanguage, printLanguage } from './language';
+import { PrintLanguage, printLanguage, taxIdLabel } from './language';
 import { getCountryInfo } from 'utils/misc';
 import { dateToISO, moneyToString } from '../money';
 import {
@@ -66,6 +66,13 @@ export interface PrintParty {
    * issued (#50), or `current`, the contact's address now.
    */
   addressSource: 'snapshot' | 'current' | null;
+  /**
+   * r178 (Product/UX, task 91b v3 S4): the party's tax id labelled by the
+   * party's own country, from its address (`taxIdLabel`): a US company's
+   * Canadian customer prints "Tax ID", not "EIN". With no country, the print
+   * language's word. Set on the party only; the company's is the model's.
+   */
+  taxIdLabel?: string;
 }
 
 export interface PrintLine {
@@ -102,6 +109,8 @@ export interface PrintModel {
    * receipt and the statement PDF choose it.
    */
   language: PrintLanguage;
+  /** 91b v3: the tax id's label, by the company's country (`taxIdLabel`). */
+  taxIdLabel?: string;
   status: 'draft' | 'submitted' | 'cancelled';
   /** `DRAFT` or `CANCELLED` across the page; null for a submitted document. */
   watermark: 'DRAFT' | 'CANCELLED' | null;
@@ -261,7 +270,11 @@ async function companyOf(fyo: Fyo, doc: Doc): Promise<PrintParty> {
   };
 }
 
-async function partyOf(fyo: Fyo, doc: Doc): Promise<PrintParty | null> {
+async function partyOf(
+  fyo: Fyo,
+  doc: Doc,
+  language: PrintLanguage
+): Promise<PrintParty | null> {
   const name = str(doc.party);
   if (!name) return null;
   const contact = await partyContact(fyo, name, 'party');
@@ -278,6 +291,7 @@ async function partyOf(fyo: Fyo, doc: Doc): Promise<PrintParty | null> {
     phone: contact.phone,
     address,
     addressSource: source,
+    taxIdLabel: taxIdLabel(address?.country, language),
   };
 }
 
@@ -308,6 +322,7 @@ export async function printModel(
     name: doc.name as string,
     title: titleOf(schemaName, doc),
     language: printLanguage(country, language),
+    taxIdLabel: taxIdLabel(country, printLanguage(country, language)),
     status,
     watermark:
       status === 'draft'
@@ -318,7 +333,7 @@ export async function printModel(
     date: dateToISO(doc.date),
     dueDate: dateToISO(doc.dueDate),
     company: await companyOf(fyo, doc),
-    party: await partyOf(fyo, doc),
+    party: await partyOf(fyo, doc, printLanguage(country, language)),
     terms: str(doc.terms),
     contentHash: (ORDERS as readonly string[]).includes(schemaName)
       ? null

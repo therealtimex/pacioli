@@ -533,3 +533,13 @@ Signed in, the UI also shows the books, read-only, from the `/api/view/…` rout
 | Agent activity: newest first, paged, each action linking to what it touched | `#/activity` | `agent-actions` |
 
 Balances, totals and differences are shown as the API returns them. The only arithmetic in the browser is a consistency check of a ledger against itself: the opening, plus every line, must give each running balance and the closing, in the company currency and on a foreign account in its own. If it doesn't, the page shows a warning. The approvals list moved from `#/` to `#/approvals`.
+
+## Donor values and letters (#91)
+
+Two approver-token POSTs for the Donors page. Neither posts nor changes an approval; both leave an `AuditRecord`.
+
+- `POST /api/approvals/contribution-value` `{ schemaName, name, row?, value, description?, approverId, approverKind, reason }`: a contribution line's value in return, as `set_contribution_value`. Answers `{ contributionValue }`.
+- `POST /api/approvals/donor-letter` `{ party, year, approverId, approverKind, reason }`: the donor's letter for the year, as `print_donor_letter`, recorded as produced. Answers `{ letter }` (`pdfBase64`, `fileName`, `sha256`, `acknowledgment`, `covered`).
+
+The agent token is refused (403), as on every approver route.
+

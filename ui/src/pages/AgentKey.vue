@@ -27,7 +27,7 @@ import {
   AGENT_POLL_MS,
   keyedSince,
   openAlerts,
-  reasonKey,
+  alertReasonKey,
   REPLACE_KEY_DOC,
   type AgentAccessView,
 } from '../lib/agentAccess';
@@ -196,9 +196,10 @@ onBeforeUnmount(clear);
         {{
           alert.agentConnected
             ? t('agentAccess.reason.approver_key_connected')
-            : t(reasonKey(alert.reason)!, {
+            : t(alertReasonKey(alert)!, {
                 at: when(alert.at),
                 name: alert.name,
+                linkedAt: alert.settledAt ? when(alert.settledAt) : '',
               })
         }}
       </p>

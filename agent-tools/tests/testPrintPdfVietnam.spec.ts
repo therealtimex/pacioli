@@ -228,12 +228,18 @@ test('#59: labels in the company language (vi), English or Polish when asked', a
     'DRAFT',
   ])
     t.ok(enTexts.includes(s), `en: ${s}`);
-
   const pl = await run('print_document', {
     schemaName: 'SalesInvoice',
     name: d.name,
     language: 'pl',
   });
+  // 91b v4 (lead, from Product/UX): a VN company's tax id is "MST" in vi,
+  // and the print language's word with MST in brackets in en and pl.
+  t.deepEqual(
+    [vi.print.taxIdLabel, en.print.taxIdLabel, pl.print.taxIdLabel],
+    ['MST', 'Tax code (MST)', 'Numer podatkowy (MST)'],
+    'a VN company: MST, Tax code (MST), Numer podatkowy (MST)'
+  );
   const plTexts = (await getPdfEngine().render(pl.print, { fontDirs: [] }))
     .texts;
   for (const s of [

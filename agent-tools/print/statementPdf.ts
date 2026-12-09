@@ -39,6 +39,7 @@ import {
   RenderOptions,
 } from './pdfEngine';
 import { RECEIPT_LANGUAGES, ReceiptLanguage, receiptLanguage } from './receipt';
+import { taxIdLabel } from './language';
 
 export const STATEMENT_LANGUAGES = RECEIPT_LANGUAGES;
 export type StatementLanguage = ReceiptLanguage;
@@ -46,8 +47,16 @@ type Bucket = typeof BUCKETS[number];
 
 export interface StatementPrintModel {
   language: StatementLanguage;
+  /** 91b v3: the tax id's label, by the company's country. */
+  taxIdLabel?: string;
   company: { name: string; address: string[]; taxId: string | null };
-  party: { name: string; address: string[]; taxId: string | null };
+  /** r178: `taxIdLabel` is the party's own country's (see printModel). */
+  party: {
+    name: string;
+    address: string[];
+    taxId: string | null;
+    taxIdLabel?: string;
+  };
   side: Side;
   currency: string;
   fromDate: string;
@@ -283,6 +292,7 @@ export async function statementPrintModel(
     );
   return {
     language: receiptLanguage(country, input.language),
+    taxIdLabel: taxIdLabel(country, receiptLanguage(country, input.language)),
     company: {
       name: company.companyName ?? '',
       address: company.address?.lines ?? [],
@@ -294,6 +304,10 @@ export async function statementPrintModel(
       name: st.party,
       address: party.address?.lines ?? [],
       taxId: str(partyRow.gstin) ?? str(partyRow.taxId),
+      taxIdLabel: taxIdLabel(
+        party.address?.country,
+        receiptLanguage(country, input.language)
+      ),
     },
     side: st.side,
     currency: st.currency,
@@ -484,7 +498,12 @@ function lay(m: StatementPrintModel, l: StatementLayout) {
   // name or address neither runs into the other block nor off the page.
   const block = (
     heading: string,
-    p: { name: string; address: string[]; taxId: string | null },
+    p: {
+      name: string;
+      address: string[];
+      taxId: string | null;
+      taxIdLabel?: string;
+    },
     x: number,
     width: number
   ) => {
@@ -502,7 +521,9 @@ function lay(m: StatementPrintModel, l: StatementLayout) {
       }
     if (p.taxId)
       for (const part of l.wrap(
-        fill(t.taxId, { taxId: p.taxId }),
+        p.taxIdLabel ?? m.taxIdLabel
+          ? `${p.taxIdLabel ?? m.taxIdLabel}: ${p.taxId}`
+          : fill(t.taxId, { taxId: p.taxId }),
         8.5,
         width
       )) {
@@ -673,6 +694,9 @@ function statementTexts(m: StatementPrintModel) {
       text: x,
       field: `party.address[${i}]`,
     })),
+    // 91b/r178: the tax-id labels, so a fallback font must have them too.
+    { text: m.taxIdLabel ?? '', field: 'taxIdLabel' },
+    { text: m.party.taxIdLabel ?? '', field: 'party.taxIdLabel' },
     ...m.lines.flatMap((l, i) => [
       { text: l.document, field: `lines[${i}].document` },
       { text: l.against ?? '', field: `lines[${i}].against` },

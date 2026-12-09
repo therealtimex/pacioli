@@ -230,6 +230,15 @@ export abstract class AccountReport extends LedgerReport {
           'accountType',
           'accountNumber',
         ],
+        // #89 v2 (Product/UX S3 1): the chart's own order. The default
+        // (`created` descending) listed lines backwards, and setup makes a
+        // whole chart within a few milliseconds, so ties fell anywhere:
+        // Indirect before Direct Income, Retained Earnings before Capital
+        // Stock. Setup creates a chart depth first in its file's order,
+        // so insertion order (rowid) is that order; accountOrder then puts
+        // numbered siblings in number order.
+        orderBy: 'rowid',
+        order: 'asc',
       })
     ).map((rv) => ({
       name: rv.name as string,
@@ -240,8 +249,9 @@ export abstract class AccountReport extends LedgerReport {
       accountNumber: (rv.accountNumber as string) || null,
     }));
 
-    this.accountMap = getMapFromList(accountList, 'name');
-    return this.accountMap;
+    const accountMap = getMapFromList(accountOrder(accountList), 'name');
+    this.accountMap = accountMap;
+    return accountMap;
   }
 
   _getRangeMapKey(entry: LedgerEntry): DateRange | null {
@@ -642,6 +652,30 @@ function updateParentAccountWithChildValues(
   }
 
   return parentAccount.parentAccount!;
+}
+
+/**
+ * #89 v2: accounts in the statements' order. A statement lists each
+ * group's children in the order they come here. Accounts with a number
+ * come in number order (digit runs compared as numbers: "4800" after
+ * "4340", "1021" after "1020"), before those without one; accounts
+ * without a number keep the order given (the chart's, by insertion).
+ */
+export function accountOrder<T extends { accountNumber?: string | null }>(
+  accounts: T[]
+): T[] {
+  const at = new Map(accounts.map((a, i) => [a, i]));
+  return [...accounts].sort((a, b) => {
+    if (a.accountNumber && b.accountNumber) {
+      const c = a.accountNumber.localeCompare(b.accountNumber, 'en', {
+        numeric: true,
+      });
+      if (c) return c;
+    } else if (a.accountNumber || b.accountNumber) {
+      return a.accountNumber ? -1 : 1;
+    }
+    return at.get(a)! - at.get(b)!;
+  });
 }
 
 function setChildrenOnAccountTreeNodes(accountTree: AccountTree) {

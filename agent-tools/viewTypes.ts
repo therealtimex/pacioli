@@ -343,6 +343,20 @@ export interface ApprovalView {
   replacement?: ReplacementView | null;
   /** #70 B: a payment's invoices (the detail only). */
   settles?: PaymentSettleView[];
+  /** #96: an expense claim's receipt lines (the detail only). */
+  claimReceipts?: ClaimReceiptsView | null;
+}
+
+/**
+ * #96: an expense claim document's receipt lines, and how many are marked
+ * as having no receipt; read from the claim's records, never signed.
+ */
+export interface ClaimReceiptsView {
+  claimant: 'employee' | 'volunteer';
+  party: string;
+  reference: string;
+  lines: number;
+  withoutReceipt: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -441,6 +455,8 @@ export interface BatchItemView extends DocumentFacts {
     number: string | null;
     importedAt: string | null;
   } | null;
+  /** #96: an expense claim's receipt lines (the approver's detail only). */
+  claimReceipts?: ClaimReceiptsView | null;
 }
 
 export interface BatchView {
@@ -961,6 +977,10 @@ export interface StatementComparative {
 }
 
 interface ProfitAndLossHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   periodicity: StatementPeriodicity;
@@ -1007,6 +1027,10 @@ export interface ProfitAndLossByDimensionSection {
 }
 
 interface ProfitAndLossByDimensionHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   groupBy: 'costCenter' | 'project';
@@ -1078,6 +1102,10 @@ export interface BalanceSheetComparative extends BalanceSheetTotals {
 }
 
 interface BalanceSheetHead extends BalanceSheetTotals {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   date: string;
   periodStart: string;
   currency: string;
@@ -1316,7 +1344,7 @@ export interface CashFlowOpeningEntryDetail {
 
 /** The cash flow's `basis`. */
 export interface CashFlowBasis {
-  chart: 'TT133' | 'Standard';
+  chart: 'TT133' | 'Standard' | 'US-Nonprofit';
   cashAccounts: string[];
   accounts: CashFlowBasisAccount[];
   unclassified: string[];
@@ -1330,6 +1358,10 @@ export interface CashFlowBasis {
 }
 
 interface CashFlowHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   periodicity: StatementPeriodicity;
@@ -1406,12 +1438,16 @@ export interface ChangesInEquityComparative extends ChangesInEquityPeriod {
 
 /** The changes in equity `basis`. */
 export interface ChangesInEquityBasis {
-  chart: 'TT133' | 'Standard';
+  chart: 'TT133' | 'Standard' | 'US-Nonprofit';
   accounts: EquityBasisAccount[];
   settings: CompanySetting[];
 }
 
 interface ChangesInEquityHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   currency: string;

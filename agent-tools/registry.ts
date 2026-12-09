@@ -87,6 +87,12 @@ import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
 import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
+import {
+  getDonorAcknowledgmentCheckTool,
+  getDonorContributionsTool,
+  printDonorLetterTool,
+  setContributionValueTool,
+} from './tools/donors';
 import { getSetupStatusTool } from './tools/setupStatus';
 import {
   calculateVnPayrollTool,
@@ -133,6 +139,7 @@ import {
   getChartOfAccountsTool,
   renameAccountTool,
   setAccountDisabledTool,
+  setAccountContributionTool,
   listAccountTypeMismatchesTool,
 } from './tools/chart';
 import { getNumberSeriesTool, setNumberSeriesTool } from './tools/numberSeries';
@@ -268,6 +275,10 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setPartyGst,
     setShippingBill,
     setParty1099,
+    getDonorContributionsTool,
+    getDonorAcknowledgmentCheckTool,
+    setContributionValueTool,
+    printDonorLetterTool,
     createItem,
     updateItem,
     updateAccountingSettings,
@@ -276,6 +287,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createAccountTool,
     renameAccountTool,
     setAccountDisabledTool,
+    setAccountContributionTool,
     changeAccountTypeTool,
     deleteAccountTool,
     getNumberSeriesTool,

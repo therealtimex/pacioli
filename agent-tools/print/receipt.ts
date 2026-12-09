@@ -50,6 +50,8 @@ export interface ReceiptLine {
 
 export interface ReceiptModel {
   language: ReceiptLanguage;
+  /** 91b v3: the tax id's label, by the company's country. */
+  taxIdLabel?: string;
   company: { name: string; address: string[]; taxId: string | null };
   /** The invoice draft's own name: the number that posts. */
   number: string;
@@ -179,8 +181,78 @@ const isZero = (v: string) => /^-?0*(\.0*)?$/.test(v.trim());
 const negate = (v: string) =>
   v.trim().startsWith('-') ? v.trim().slice(1) : `-${v.trim()}`;
 
+/**
+ * #84 (Product/UX S4, tools r125): a zone's name for people on a printed
+ * receipt, as the pages show it (ui/src/lib/zone.ts `zoneLabel` with the
+ * locales' `zone.city.*`): the language's own name, else the IANA name's
+ * last part with spaces; "UTC" for UTC; an Etc/ zone as given. The table
+ * is the locales' own, copied (the server doesn't load the UI's files);
+ * ui/tests/testApprovalUi (tools r125) pins that they stay the same.
+ */
+export const ZONE_CITIES: Readonly<
+  Record<PrintLanguage, Readonly<Record<string, string>>>
+> = {
+  en: {
+    'Asia/Ho_Chi_Minh': 'Ho Chi Minh',
+    'Asia/Saigon': 'Ho Chi Minh',
+    'Asia/Kolkata': 'Kolkata',
+    'Asia/Calcutta': 'Kolkata',
+    'Asia/Tokyo': 'Tokyo',
+    'Asia/Shanghai': 'Shanghai',
+    'Asia/Singapore': 'Singapore',
+    'Europe/Zurich': 'Zurich',
+    'Europe/Warsaw': 'Warsaw',
+    'Europe/London': 'London',
+    'Europe/Paris': 'Paris',
+    'America/New_York': 'New York',
+    'America/Los_Angeles': 'Los Angeles',
+  },
+  vi: {
+    'Asia/Ho_Chi_Minh': 'Việt Nam',
+    'Asia/Saigon': 'Việt Nam',
+    'Asia/Kolkata': 'Kolkata',
+    'Asia/Calcutta': 'Kolkata',
+    'Asia/Tokyo': 'Tokyo',
+    'Asia/Shanghai': 'Thượng Hải',
+    'Asia/Singapore': 'Singapore',
+    'Europe/Zurich': 'Zurich',
+    'Europe/Warsaw': 'Warsaw',
+    'Europe/London': 'Luân Đôn',
+    'Europe/Paris': 'Paris',
+    'America/New_York': 'New York',
+    'America/Los_Angeles': 'Los Angeles',
+  },
+  pl: {
+    'Asia/Ho_Chi_Minh': 'Ho Chi Minh',
+    'Asia/Saigon': 'Ho Chi Minh',
+    'Asia/Kolkata': 'Kalkuta',
+    'Asia/Calcutta': 'Kalkuta',
+    'Asia/Tokyo': 'Tokio',
+    'Asia/Shanghai': 'Szanghaj',
+    'Asia/Singapore': 'Singapur',
+    'Europe/Zurich': 'Zurych',
+    'Europe/Warsaw': 'Warszawa',
+    'Europe/London': 'Londyn',
+    'Europe/Paris': 'Paryż',
+    'America/New_York': 'Nowy Jork',
+    'America/Los_Angeles': 'Los Angeles',
+  },
+};
+
+export function printZoneLabel(zone: string, language: PrintLanguage): string {
+  const own = ZONE_CITIES[language][zone] ?? ZONE_CITIES.en[zone];
+  if (own) return own;
+  if (/^(Etc\/)?(UTC|UCT|Universal|Zulu)$/i.test(zone)) return 'UTC';
+  if (/^Etc\//i.test(zone)) return zone;
+  return (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
+}
+
 /** "2026-07-15T14:32:05" → "2026-07-15 14:32" (as recorded, no zone shift). */
-export function receiptTime(at: string, timeZone?: string): string {
+export function receiptTime(
+  at: string,
+  timeZone?: string,
+  language: PrintLanguage = 'en'
+): string {
   // #84 (lead core2 r105 item 3): an instant (it carries `Z` or an offset)
   // in the company's zone, the zone named, so nobody reads it as theirs.
   if (
@@ -190,7 +262,12 @@ export function receiptTime(at: string, timeZone?: string): string {
     const d = new Date(at);
     if (!Number.isNaN(d.getTime())) {
       const wall = wallClockIn(d, timeZone);
-      return `${wall.slice(0, 10)} ${wall.slice(11, 16)} ${timeZone}`;
+      // tools r125 (Product/UX S4 on #84): named as the pages do,
+      // "(Los Angeles)", not the IANA id.
+      return `${wall.slice(0, 10)} ${wall.slice(11, 16)} (${printZoneLabel(
+        timeZone,
+        language
+      )})`;
     }
   }
   const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/.exec(at);
@@ -341,7 +418,12 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
     l.para(part, { size: 10, bold: true, center: true });
   for (const line of m.company.address) l.para(line, { center: true });
   if (m.company.taxId)
-    l.para(fill(t.taxId, { taxId: m.company.taxId }), { center: true });
+    l.para(
+      m.taxIdLabel
+        ? `${m.taxIdLabel}: ${m.company.taxId}`
+        : fill(t.taxId, { taxId: m.company.taxId }),
+      { center: true }
+    );
   l.gap(6);
   l.para(m.isReturn ? t.returnTitle : t.title, {
     size: 11,
@@ -349,7 +431,7 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
     center: true,
   });
   l.para(fill(t.number, { number: m.number }), { center: true, bold: true });
-  l.para(receiptTime(m.at, m.timeZone), { center: true });
+  l.para(receiptTime(m.at, m.timeZone, m.language), { center: true });
   l.para(
     fill(m.till ? t.session : t.sessionOnly, {
       session: m.session,

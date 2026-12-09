@@ -35,6 +35,8 @@ export class AccountingSettings extends Doc {
   enableitemGroup?: boolean;
   requirePostingApproval?: boolean;
   lockDate?: Date | string | null;
+  /** #89: the reporting pack set at setup ("us-nonprofit"), else empty. */
+  reportingPack?: string | null;
 
   static filters: FiltersMap = {
     writeOffAccount: () => ({

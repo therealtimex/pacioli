@@ -6,6 +6,18 @@
  * ui/tests/testApprovalUi.spec.ts).
  */
 
+/**
+ * #89 v2 (Product/UX S3 2): the US nonprofit chart, as the server lists it
+ * (models/baseModels/SetupWizard getCOAList). A country that offers it
+ * (the United States) gets a help line under the chart field, on the setup
+ * page and on New company, since the chart can't be changed later.
+ */
+export const NONPROFIT_CHART = 'United States - Nonprofit (net assets)';
+
+export function offersNonprofitChart(charts: string[] | undefined): boolean {
+  return !!charts?.includes(NONPROFIT_CHART);
+}
+
 export interface SetupCountry {
   name: string;
   code: string;

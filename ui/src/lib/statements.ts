@@ -5,6 +5,7 @@
  * them; nothing is summed or re-paired here.
  */
 import type { StatementLedgerQuery } from '../../../agent-tools/viewTypes';
+import { packKey } from './session';
 
 /**
  * #72 R2: the query a column's `ledger` carries; with the row's account it
@@ -570,12 +571,26 @@ export function bsRows(bs: BalanceSheet): BalanceRow[] {
 /* CSV download                                                         */
 /* ------------------------------------------------------------------ */
 
+/**
+ * #89: a pack company's statements, by their own names in a file name too
+ * (the words are packKey's, in session.ts).
+ */
+const NONPROFIT_FILE_KINDS: Record<string, string> = {
+  'profit-and-loss': 'statement-of-activities',
+  'balance-sheet': 'statement-of-financial-position',
+  'changes-in-equity': 'changes-in-net-assets',
+};
+
 /** A file name for a statement's CSV: its kind and its dates, nothing else. */
 export function csvFileName(
   kind: string,
   ...dates: (string | null | undefined)[]
 ): string {
-  const parts = [kind, ...dates.filter(Boolean)].map((p) =>
+  const named =
+    packKey('pl.title') === 'np.pl.title'
+      ? NONPROFIT_FILE_KINDS[kind] ?? kind
+      : kind;
+  const parts = [named, ...dates.filter(Boolean)].map((p) =>
     String(p)
       .replace(/[^A-Za-z0-9._-]+/g, '-')
       .replace(/-{2,}/g, '-')

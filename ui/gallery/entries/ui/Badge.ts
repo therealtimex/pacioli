@@ -20,19 +20,24 @@ export default defineEntry({
       label: 'Default and outline',
       render: () =>
         row(
-          h(Badge, null, () => 'Draft'),
+          h(Badge, null, () => 'Closed'),
           h(Badge, { variant: 'outline' }, () => 'JournalEntry')
         ),
     },
     {
       id: 'status',
       kind: 'other',
-      label: 'Statuses',
+      // #76 S4-3: the status set every page uses (lib/statusTone for a
+      // document, StatusBadge for an approval).
+      label: 'Statuses: Draft, Waiting, Posted, Cancelled, Not used',
       render: () =>
         row(
-          h(Badge, { variant: 'info' }, () => 'Waiting'),
+          h(Badge, { variant: 'outline' }, () => 'Draft'),
+          h(Badge, { variant: 'warning' }, () => 'Waiting'),
           h(Badge, { variant: 'success' }, () => 'Posted'),
-          h(Badge, { variant: 'warning' }, () => 'Changed')
+          h(Badge, { variant: 'danger' }, () => 'Cancelled'),
+          h(Badge, { variant: 'default' }, () => 'Not used'),
+          h(Badge, { variant: 'info' }, () => 'Confirmed')
         ),
     },
     {

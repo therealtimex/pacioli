@@ -252,13 +252,29 @@ export function openAlerts(v: AgentAccessView | null): AccessAlert[] {
     if (!s?.open || !last || !isReason(last.reason)) return;
     const tied = last.reason === 'workspace_has_company' && last.tied === true;
     const settled = scope === 'company' ? v.company.settledAt ?? null : null;
+    // tools r125 (follow-up S4 2): the count and its "since" are the named
+    // reason's (a tie's: its tied runs only), not every reason's.
+    const named = (s.byReason ?? []).filter(
+      (b) =>
+        b.reason === last.reason &&
+        // verifier-2 r88: an installation alert names one company; its
+        // buckets are per company (a company scope's are all null).
+        (b.companyId ?? null) === (last.companyId ?? null) &&
+        (last.reason !== 'workspace_has_company' ||
+          (b.lastTied === true) === tied)
+    );
     out.push({
       scope,
       reason: last.reason,
       code: last.code,
       at: last.at,
-      firstAt: s.firstAt ?? last.at,
-      count: s.count,
+      firstAt: named.length
+        ? named.reduce(
+            (m, b) => (Date.parse(b.firstAt) < Date.parse(m) ? b.firstAt : m),
+            named[0].firstAt
+          )
+        : s.firstAt ?? last.at,
+      count: named.length ? named.reduce((n, b) => n + b.count, 0) : s.count,
       name: refusedName(last.companyId, companies),
       action: reasonAction(last.reason),
       agentConnected:
