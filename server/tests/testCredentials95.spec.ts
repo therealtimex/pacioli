@@ -368,6 +368,8 @@ const VIEWER_ALLOWED = new Set([
     // lead note 3 (after r54): a nonprofit's board reads Donors.
     'donors',
     'donor-check',
+    // #90 (lead core2-task r117 item 4): and its donor restrictions.
+    'donor-restrictions',
   ].map((v) => `GET /api/view/${v}`),
 ]);
 
@@ -533,29 +535,43 @@ test('3. reads recorded before they are answered; a failing record refuses the r
   const donorsBefore = (await reads(viewerB.id)).total as number;
   const donors = await call('GET', '/api/view/donors?year=2026', viewerB.token);
   const check = await call('GET', '/api/view/donor-check', viewerB.token);
+  // #90 (lead core2-task r117 item 4): the donor restrictions too.
+  const restrictions = await call(
+    'GET',
+    '/api/view/donor-restrictions',
+    viewerB.token
+  );
   t.ok(
-    ![donors, check].some(
+    ![donors, check, restrictions].some(
       (a) => a.status === 403 || a.status === 401 || codeOf(a) === 'VIEWER_NOT_ALLOWED'
     ),
-    `a viewer reads donors (${donors.status} ${String(codeOf(donors) ?? '')}) and donor-check (${check.status} ${String(codeOf(check) ?? '')})`
+    `a viewer reads donors (${donors.status} ${String(codeOf(donors) ?? '')}), donor-check (${check.status} ${String(codeOf(check) ?? '')}) and donor-restrictions (${restrictions.status} ${String(codeOf(restrictions) ?? '')})`
   );
   t.equal(
     (await reads(viewerB.id)).total - donorsBefore,
-    2,
-    'both reads recorded'
+    3,
+    'the three reads recorded'
   );
   const letter = await call('POST', '/api/approvals/donor-letter', viewerB.token, {});
   const value = await call('POST', '/api/approvals/contribution-value', viewerB.token, {});
+  const release = await call(
+    'POST',
+    '/api/ui/drafts/restriction-release',
+    viewerB.token,
+    {}
+  );
   t.deepEqual(
     [
       [letter.status, codeOf(letter)],
       [value.status, codeOf(value)],
+      [release.status, codeOf(release)],
     ],
     [
       [403, 'VIEWER_NOT_ALLOWED'],
       [403, 'VIEWER_NOT_ALLOWED'],
+      [403, 'VIEWER_NOT_ALLOWED'],
     ],
-    "#91's approver POSTs stay refused to a viewer"
+    "#91's approver POSTs and #90's release draft stay refused to a viewer"
   );
 
   const approverBefore = (await reads(treasurer.id)).total as number;
