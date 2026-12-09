@@ -10,6 +10,12 @@
  *    (queued again, recorded as ApproverAction einvoice_retry). The worker
  *    looks it up: issued, with no second send and one invoice (#114 Done
  *    when). Missing approverId/reason: 400; an issued one: 409.
+ * 2b. Round 3: GET /api/view/einvoices per caller: no key 401, the agent
+ *    key 403; a viewer (lead's answer to r132), a named approver and the
+ *    owner 200. No reader's answer holds the provider's account or its
+ *    environment keys, and the settings shown are exactly the company's
+ *    (provider, environment, template, series, start day). The agent tools
+ *    over /api/agent-tools.
  * 3. The provider account (PACIOLI_EINVOICE_MAIN_USER/_PASSWORD) reached
  *    the provider, and is in no file of the data folder and no console line.
  *
@@ -323,7 +329,7 @@ test('2b. round 3: the view per caller; the agent tools over HTTP', async (t) =>
     [
       none.status,
       agent.status,
-      [viewer.status, codeOf(viewer)],
+      [viewer.status, viewer.json.einvoices?.total],
       [named.status, named.json.einvoices?.total],
       [
         owner.status,
@@ -331,14 +337,43 @@ test('2b. round 3: the view per caller; the agent tools over HTTP', async (t) =>
         owner.json.einvoices?.issue?.number,
       ],
     ],
-    [
-      401,
-      403,
-      [403, 'VIEWER_NOT_ALLOWED'],
-      [200, 1],
-      [200, 'issued', fake.issued[0].number],
-    ],
-    'no key 401, agent 403, a viewer 403 (not a viewer’s view), a named approver and the owner 200'
+    [401, 403, [200, 1], [200, 1], [200, 'issued', fake.issued[0].number]],
+    'no key 401, agent 403; a viewer, a named approver and the owner 200'
+  );
+  const viewerOne = await call(
+    'GET',
+    `${p}?invoice=${encodeURIComponent(invoice)}`,
+    people.viewer
+  );
+  t.deepEqual(
+    [viewerOne.status, viewerOne.json.einvoices],
+    [200, owner.json.einvoices],
+    'a viewer reads one invoice’s state as the owner does'
+  );
+  const read = [viewer, named, owner, viewerOne].map((r) =>
+    JSON.stringify(r.json)
+  );
+  t.deepEqual(
+    read.map((text) => [
+      text.includes(CREDS.username),
+      text.includes(CREDS.password),
+      text.includes('PACIOLI_EINVOICE'),
+    ]),
+    read.map(() => [false, false, false]),
+    'no reader’s answer holds the provider’s account or its keys'
+  );
+  t.deepEqual(
+    [viewer, viewerOne].map((r) => Object.keys(r.json.einvoices.einvoicing)),
+    [viewer, viewerOne].map(() => [
+      'on',
+      'provider',
+      'providerInstalled',
+      'environment',
+      'template',
+      'series',
+      'from',
+    ]),
+    'the settings a viewer sees: the company’s, nothing of the provider’s account'
   );
   const status = await readTool('get_einvoice_status', { invoice });
   const preview = await readTool('preview_einvoice', { invoice });

@@ -370,6 +370,8 @@ const VIEWER_ALLOWED = new Set([
     'donor-check',
     // #90 (lead core2-task r117 item 4): and its donor restrictions.
     'donor-restrictions',
+    // #114 round 3 (lead answer to tools r132): e-invoice states.
+    'einvoices',
   ].map((v) => `GET /api/view/${v}`),
 ]);
 

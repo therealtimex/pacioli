@@ -9,11 +9,15 @@
  *   not-issued, each with its reason (the sweep's own rule); a posted one:
  *   not-queued-yet, and its preview is byte for byte the request the sweep
  *   then stores (the same SHA-256).
+ * - Cancelled (verifier-2 r96 S3 1): posted, then cancelled before the
+ *   sweep: not-issued (cancelled), and not in the list as waiting.
  * - After the worker: issued (series, number, codes), refused (the
  *   provider's code); the list by date, filtered by state and dates, with
  *   counts and a limit; the stored request once a record exists.
  * - Read-only: nothing sent, queued or written; no credential in any answer.
  * - The view: the same answer for the owner; a bad state 400.
+ * - A preview for a company outside Vietnam is refused (verifier-2 r96
+ *   S3 2): BUSINESS_RULE_VIOLATION, EINVOICE_NOT_VIETNAM.
  *
  * Synthetic names only (rule 9).
  */
@@ -81,12 +85,13 @@ const view = (query: Record<string, string>) =>
     { getFyo: () => fyo }
   ) as Promise<{ status: number; payload: Any }>;
 
-async function post(name: string) {
+async function post(name: string, action: 'submit' | 'cancel' = 'submit') {
   const req = await run('request_approval', {
     idempotencyKey: k('r'),
     ...who,
     schemaName: 'SalesInvoice',
     name,
+    ...(action === 'cancel' ? { action } : {}),
   });
   const out = await handleApprovalsRequest(
     {
@@ -104,7 +109,7 @@ async function post(name: string) {
     { getFyo: () => fyo }
   );
   if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
-  await run('submit_document', {
+  await run(action === 'cancel' ? 'cancel_document' : 'submit_document', {
     idempotencyKey: k('s'),
     ...who,
     schemaName: 'SalesInvoice',
@@ -241,6 +246,27 @@ test('on: each invoice not to issue says why; a posted one waits for the sweep',
     ],
     [2, [n.off, n.posted], 2],
     'the list: the posted ones waiting (the one posted while off included), not the excluded ones'
+  );
+});
+
+test('cancelled: posted, then cancelled before the sweep: not-issued (cancelled), not in the list', async (t) => {
+  n.cancelled = await invoice('2026-05-02');
+  await post(n.cancelled, 'cancel');
+  const s = await status({ invoice: n.cancelled });
+  const p = await preview(n.cancelled);
+  const list = await status();
+  t.deepEqual(
+    [
+      [s.state, s.reason, !!s.reasonText],
+      [p.wouldIssue, p.reason],
+      list.invoices.map((e: Any) => e.invoice),
+    ],
+    [
+      ['not-issued', 'cancelled', true],
+      [false, 'cancelled'],
+      [n.off, n.posted],
+    ],
+    'not issued, reason cancelled; the preview would not issue it; the list still holds only the two waiting'
   );
 });
 
@@ -398,6 +424,20 @@ test('refusals: an unknown invoice; a bad state', async (t) => {
       'VALIDATION_ERROR',
     ],
     'NOT_FOUND; VALIDATION_ERROR'
+  );
+  const acc = fyo.singles.AccountingSettings as Any;
+  const country = acc.country;
+  acc.country = 'United States';
+  let outside;
+  try {
+    outside = await refusal('preview_einvoice', { invoice: n.posted });
+  } finally {
+    acc.country = country;
+  }
+  t.deepEqual(
+    outside,
+    { code: 'BUSINESS_RULE_VIOLATION', reason: 'EINVOICE_NOT_VIETNAM' },
+    'a preview for a company outside Vietnam: EINVOICE_NOT_VIETNAM'
   );
 });
 
