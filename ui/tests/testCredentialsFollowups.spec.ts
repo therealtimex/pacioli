@@ -432,6 +432,14 @@ test('#95 r139 S3 3: the till’s line names a named approver', async (t) => {
       ) && !flat(named.root).includes(m['till.ownerRunHelp']),
       `${lang}: "signed in as Sam Rivera (sample), an approver", not "the approver key"`
     );
+    // Lead (Product/UX, with #97's bold "Signed in as {name}."): the help
+    // starts at what the till can do, so "signed in as" is said once. The
+    // name shows twice: the lead, and "acts as {name}".
+    t.equal(
+      flat(named.root).split('Sam Rivera (sample)').length - 1,
+      2,
+      `${lang}: the name twice (the lead, and "acts as"), not three times`
+    );
     named.unmount();
     as('owner', lang, 'Sample Owner');
     const owner = await mountPage(path.join(parts, 'till/OwnerRunLine.vue'), {
@@ -443,10 +451,36 @@ test('#95 r139 S3 3: the till’s line names a named approver', async (t) => {
     );
     owner.unmount();
   }
-  t.equal(
-    words('en')['till.ownerRunHelpNamed'],
-    'This till is signed in as {name}, an approver: it can approve and post as well as sell. Anyone at this screen acts as {name}: sign out before leaving it.'
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as Lang[]).map(
+      (l) => words(l)['till.ownerRunHelpNamed']
+    ),
+    [
+      'This till can approve and post as well as sell. Anyone at this screen acts as {name}: sign out before leaving it.',
+      'Quầy này ngoài bán hàng còn có thể phê duyệt và ghi sổ. Ai đứng ở màn hình này cũng thao tác dưới tên {name}: hãy đăng xuất trước khi rời quầy.',
+      'Ta kasa oprócz sprzedaży może też zatwierdzać i księgować. Każdy przy tym ekranie działa jako {name}: wyloguj się przed odejściem.',
+    ],
+    'en, vi, pl: the named help starts at what the till can do'
   );
+  t.end();
+});
+
+test('#95 r139: an approver’s sign-in is a key in vi and pl, one word app-wide (lead)', (t) => {
+  // decision.credential.* say khóa / kluczem; the owner-key refusal and a
+  // lapse by a revoked sign-in said mã / loginem.
+  const keys = ['credentials.refused.nameMismatch', 'lapsed.revoked'];
+  for (const k of keys) {
+    const vi = words('vi')[k] ?? '<none>';
+    const pl = words('pl')[k] ?? '<none>';
+    t.ok(
+      vi.includes('khóa') && !vi.split(/[\s,.:;()]+/).includes('mã'),
+      `vi ${k}: khóa, not mã`
+    );
+    t.ok(
+      pl.includes('kluczem') && !pl.includes('loginem'),
+      `pl ${k}: kluczem, not loginem`
+    );
+  }
   t.end();
 });
 
