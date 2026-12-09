@@ -53,6 +53,7 @@ A form never reads the ledger its own way:
 | | `comparative` | the same date a year earlier (a month's last day stays its last day) |
 | period (`fromDate`, `toDate`) | `current` | the period |
 | | `comparative` | the same dates a year earlier (*Năm trước*); the period can be at most a year |
+| period, a movement table (#108) | `periodOpening`, `increase`, `decrease`, `periodClosing` | all the period: the balance at its start, the movements on the account's increasing and decreasing sides, the balance at its end. Its terms take measure `byColumn` |
 
 A statement line in a position column reads its statement for the fiscal year up to that date. The balance sheet is read at the date.
 
@@ -74,6 +75,9 @@ A statement line in a position column reads its statement for the fiscal year up
   | `openingBalance` | the balance at the start of the column's period |
   | `movement` | the period's debits − credits |
   | `debitMovement`, `creditMovement` | the period's gross debits or credits (always positive; side `net`) |
+  | `byColumn` (#108) | a movement table's column: the balance at the start (`periodOpening`) or the end (`periodClosing`), or the gross movement on the term's `nature` side (`increase`: debits for `nature: "debit"`, the default, credits for `"credit"`) or the other side (`decrease`). Balances are signed so the nature is positive (depreciation's 214 shows positive with `nature: "credit"`). Side `net` |
+
+  With `byColumn`, `groupNet: true` nets the term's accounts first and puts the net in `increase` if positive, in `decrease` if negative: the year's profit not yet closed is one increase of retained earnings, not the gross income and expense (B09-DNN V.13).
 
   | `side` | |
   |---|---|
@@ -96,6 +100,8 @@ A statement line in a position column reads its statement for the fiscal year up
 - **`top`** marks a total no other line refers to (B01a's 200 and 500, B02's 60).
 - **`memo`** marks a line shown for information ("of which").
 - **`checkOnly`** (#108) marks a figure only a check reads (B03-DNN's `K110`, B01a-DNN's 110 to compare 70 with): it is in the result with `checkOnly: true`, and the CSV and the PDF leave it out.
+- **`onlyColumns`** (#108) fills a line in those columns only; in the others it is zero, its trace says `none: "not on this column"`, and the CSV and the PDF leave the cell blank (B09-DNN V.5's net book value: at the start and the end, not its movements).
+- **`layout: "transposed"`** (#108, on the form) prints the lines as columns and the columns as rows in the CSV and the PDF, as B09-DNN V.13 is laid out; the result keeps lines × columns.
 - **`level`** is the display indent.
 - **`note`** is the form's notes column (*thuyết minh*), when it prints one.
 - **`checks`** declares the ties the form must hold: `{ id, label, lines: [a, b] }`, two lines whose amounts must be equal in every column. B01a declares `assets-equal-sources`, `200 = 500`. A page shows any form's checks from the result, with no rule of its own.
@@ -130,6 +136,7 @@ A form that is a table of accounts rather than lines (Vietnam's F01-DNN) is an `
 - `columns`: the six, `openingDebit`, `openingCredit`, `periodDebit`, `periodCredit`, `closingDebit`, `closingCredit`;
 - `checks`: two columns of the total that must be equal, `{ id, label, lines: ["TC", "TC"], columns: [debit, credit], ties, difference, byColumn: [{ column, against, ties, difference }] }`;
 - `form.layout: "accountTable"`, and the same in `list_statutory_forms`.
+- `bothSides` (#108, r121): accounts not netted across objects, as B01a-DNN takes them: `byParty` (131, 331: each party's balance on its own side) and `byAccount` (1388, 333, 334, 338: each account under the code on its own side). A parent row sums its children's sides; the total sums the level-1 rows. The others net as the trial balance does.
 
 Its CSV is the account number, the name and the six amounts, the total last.
 
@@ -142,7 +149,8 @@ Its CSV is the account number, the name and the six amounts, the total last.
 - every line is reachable (a formula refers to it, or it is `top`, `memo` or `checkOnly`);
 - terms choose accounts;
 - a gross measure takes side `net`;
-- a position form takes balances only.
+- a position form takes balances only;
+- a movement table (#108) has the four movement columns only, including `periodClosing`; its terms are `byColumn` with side `net`, and `byColumn`, `nature` and `groupNet` are used nowhere else; `onlyColumns` names the form's columns;
 - each check names two different lines the form has, and no check id is used twice;
 - a `cashFlow` line is on a period form, and its terms filter sections only (a figure takes no lines, codes or side).
 
@@ -165,7 +173,7 @@ A form is one part of a country pack; [`adding-a-country.md`](adding-a-country.m
 
 The engine's own behaviour is tested on synthetic forms that use every source kind (`agent-tools/tests/testFormEngine.spec.ts`).
 
-## Vietnam: B01a-DNN, B02-DNN, B03-DNN and F01-DNN (#27, #108), preview
+## Vietnam: B01a-DNN, B01b-DNN, B02-DNN, B03-DNN, B09-DNN and F01-DNN (#27, #108), preview
 
 `regional/forms/vnTT133.ts`, for a TT133 chart (with 911 and 4212):
 - **B01a-DNN** (*Báo cáo tình hình tài chính*, at a date: *Số cuối năm*, *Số đầu năm*):
@@ -191,8 +199,18 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
   - **its checks:** `50 = K50` (the cash flow statement's net cash from activities, so every line of #28 lands somewhere) and `70 = K110` (B01a-DNN's 110, 111 + 112, at the period's end), both `checkOnly`.
   - The direct method, B03-DNN's other layout, is not built: #28 is indirect.
 - **F01-DNN** (*Bảng cân đối tài khoản*, for a period; #108): an account table (see above) from `get_trial_balance_tt133`, levels 1 and 2, closing entries included. Columns *Số dư đầu năm*, *Số phát sinh trong năm*, *Số dư cuối năm*, each *Nợ* and *Có*, and the total (*Tổng cộng*). **Its checks:** debits equal credits in each of the three pairs. The instructions (Điều 83) head columns 3–4 "Số phát sinh trong tháng" while describing the year's movements; the form says *trong năm*.
-- **Sources for B03-DNN and F01-DNN:** TT133 Điều 81 §2.4 and Điều 83, read on a published copy of the circular's text (caselaw.vn), a secondary source. The printed forms in Phụ lục 1 were not readable there, so the review should check the labels against them.
-- **Not built yet:** the signature block, the notes (B09-DNN), B01b-DNN, the HTKK/eTax XML, B03-DNN's direct method, and the gross receipts and payments on 23/24, 31/32 and 33/34.
+  - **Two-sided accounts** (r121): 131 and 331 show each party's balance on its own side (a customer who owes on *Nợ*, one who paid in advance on *Có*), and 1388, 333, 334 and 338 each account's, as B01a-DNN takes them. Điều 83 says nothing on it; the accounts' own rules do: Điều 17.2 (131) and Điều 40.2 (331, and the same for 333, 334, 338, 138) take the balance per object "để ghi cả hai chỉ tiêu", and Điều 73.5 offsets an asset and a liability only for the same object. The other accounts net as the trial balance nets them.
+- **B01b-DNN** (*Báo cáo tình hình tài chính*, the short- and long-term layout; r121): the layout a going-concern SME may use instead of B01a-DNN (Điều 71.1), assets and liabilities split into short and long term (Điều 73.3), lines 100 to 600 from Điều 81 mục 2.2.2. Each line takes B01a-DNN's matching line's accounts, so **300 = B01a's 200 and 600 = B01a's 500** (tested). Pacioli keeps no term (a due date or maturity) on a balance, so the long-term lines that need one (211, 212, 214, 215, 253, 260, 421, 422, 424, 425, 426) are empty with the reason and their balances are on the short-term lines; 213 (1361), 220 (211, 214 without 2147), 230 (217, 2147), 240 (241), 251 (228), 252 (2292), 423 (3361) and 427 (356) are long-term by account. **Its check:** 300 = 600.
+- **B09-DNN** (*Bản thuyết minh báo cáo tài chính*; r121): the notes. **VN-B09-DNN** is the outline, every section a heading that says whether Pacioli fills it (and which form) or the accountant writes it: I–IV, V.14–16, VII and VIII are narrative; V.1, V.2, V.4, V.6–8 and V.12 are tables Pacioli does not fill yet. The tables it fills are forms of their own:
+  - **V03** receivables (at a date: *Cuối năm*, *Đầu năm*): a) customers (131 by party, debit), b) advances to suppliers (331 by party, debit), c) other (as B01a's 134), d) shortages (1381); related parties and bad debts (đ) are for the accountant;
+  - **V05** fixed asset movements (a movement table): A tangible (2111, 2141), B intangible (2113, 2143), C finance-leased (2112, 2142), each cost, accumulated depreciation and net book value (at the start and the end only). Increases and decreases are the period's debits and credits on cost, credits and debits on depreciation, whatever the entry. **Its checks:** cost A + B + C = 211, depreciation A + B + C = 214 without 2147, in every column;
+  - **V09** payables: a) suppliers (331 by party, credit), b) advances from customers (131 by party, credit), c) other (as B01a's 315); related parties and overdue debts (d) are for the accountant;
+  - **V10** taxes (a movement table, the form's *Đầu năm*, *Số phải nộp trong năm*, *Số đã thực nộp trong năm*, *Cuối năm*): 3331 to 3339, each credits payable and debits paid, so VAT offset against 133 counts as paid. **Its check:** the total = 333;
+  - **V11** borrowings (*Cuối năm*, *Tăng*, *Giảm*, *Đầu năm*, the form's order): a) 3411, b) long-term empty (no term), c) 3412. **Its check:** the total = 341;
+  - **V13** owners' equity, *Bảng đối chiếu biến động của vốn chủ sở hữu* (transposed: the components across, *Số dư đầu năm*, *Tăng*, *Giảm*, *Số dư cuối năm* down): 4111, 4112, 4118, 419, 413, and 421 + 418 with the year's profit as one increase (or a loss one decrease), closing entries left out. A transfer between 4211 and 4212 shows as both an increase and a decrease. Its total equals B01a's 400 at both ends (tested);
+  - **VI** the income statement's notes (*Năm nay*, *Năm trước*): revenue per 5111, 5112, 5113, 5118; deductions, cost of sales, financial income and expense, other income and expense, and current CIT as B02-DNN's 02, 11, 21, 22, 31, 32, 51; business administration as 6422 (a) and 6421 (b). TT133 has no accounts for the deductions' kinds or interest, so those are their totals or empty. **Its checks:** revenue = B02's 01, administration = B02's 24.
+- **Sources:** B03-DNN and F01-DNN: TT133 Điều 81 §2.4 and Điều 83; B01b-DNN: Điều 71, 73 and 81 mục 2.2.2; F01's two-sided accounts: Điều 17.2, 40.2 and 73.5; all read on a published copy of the circular's text (caselaw.vn), a secondary source. The printed forms in Phụ lục 1 were not readable there. B09-DNN's table layouts come from a copy of the printed form (Phụ lục 2) on an accounting training site (ketoanthienung.net), also secondary: the circular's text (mục 2.5) gives the sections, not the tables. The review should check every label and layout against the Ministry's forms.
+- **Not built yet:** the signature block, B09-DNN's other tables (V.1, V.2, V.4, V.6–8, V.12) and its related-party and bad-debt lines, the HTKK/eTax XML, B03-DNN's direct method, the gross receipts and payments on 23/24, 31/32 and 33/34, and the books (S03a/S03b, cash, bank, party detail, the fixed-asset register), next round.
 - **Status: preview, needs local review.** The accountant's review goes through the Human.
 
 ## India: Schedule III, Division I (#33), preview
