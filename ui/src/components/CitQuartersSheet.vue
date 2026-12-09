@@ -146,8 +146,11 @@ const lists = computed(() =>
             <th scope="row" class="th-row">
               <span class="font-semibold">{{ q.quarter }}</span>
               <span class="block text-xs text-text-muted"
-                ><span class="whitespace-nowrap">{{ day(q.fromDate) }} –</span>
-                <span class="whitespace-nowrap">{{ day(q.toDate) }}</span></span
+                ><span class="whitespace-nowrap">{{ day(q.fromDate) }} –</span
+                >{{ ' '
+                }}<span class="whitespace-nowrap">{{
+                  day(q.toDate)
+                }}</span></span
               >
             </th>
             <td class="num">

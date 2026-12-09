@@ -1341,13 +1341,17 @@ test('ui r143 2i: the sheets’ row headings keep their case (a quarter, a code,
     'utf8'
   );
   t.ok(
-    /<span class="whitespace-nowrap">\{\{ day\(q\.fromDate\) \}\} –<\/span>/.test(
+    /<span class="whitespace-nowrap">\{\{ day\(q\.fromDate\) \}\} –<\/span\s*>/.test(
       cit
     ) &&
       /<span class="whitespace-nowrap">\{\{\s*day\(q\.toDate\)\s*\}\}<\/span>/.test(
         cit
       ),
     'a quarter’s two dates each on one line'
+  );
+  t.ok(
+    /–<\/span\s*>\{\{\s*' '\s*\}\}<span class="whitespace-nowrap">/.test(cit),
+    'with a real space between them (a newline alone is dropped)'
   );
   // The gallery's pass found the PIT sheet's frame scrolling at 560 px
   // without saying so: each frame is a labelled region, reached by keyboard,
@@ -1359,7 +1363,7 @@ test('ui r143 2i: the sheets’ row headings keep their case (a quarter, a code,
       (c) =>
         !/role="region"/.test(c) ||
         !/tabindex="0"/.test(c) ||
-        !/:aria-label="t\('statement\.frame'/.test(c)
+        !/:aria-label="\s*t\('statement\.frame'/.test(c)
     );
     t.ok(
       frames.length > 0 && bare.length === 0,
