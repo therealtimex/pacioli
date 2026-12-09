@@ -1,0 +1,173 @@
+/**
+ * issue 112: a household business's page, as GET /api/view/household gives
+ * it, for a made-up café (synthetic: no real company's figures). The duty
+ * and rule words are the server's (regional/vnHousehold.ts), shortened.
+ */
+import type {
+  HouseholdThreshold,
+  HouseholdView,
+  RevenueBook,
+} from '../../src/lib/household';
+
+const RULE = {
+  en: "Near: revenue for the year to date at 80 % of the threshold or more (Pacioli's own warning, not a rule of law).",
+  vi: 'Sắp đến ngưỡng: doanh thu từ đầu năm đạt từ 80 % ngưỡng trở lên (cảnh báo của Pacioli, không phải quy định pháp luật).',
+  pl: 'Blisko progu: przychód od początku roku wynosi co najmniej 80 % progu (ostrzeżenie Pacioli, nie przepis prawa).',
+};
+const DUTY = {
+  en: "Revenue over 1 billion đồng a year: issue e-invoices with the tax authority's code, or e-invoices generated from a cash register connected to the tax authority. A household under 1 billion last year that passes it this year registers within 30 days of the last day of the tax period in which it passed (Decree 141/2026 Art. 1(2)).",
+  vi: 'Doanh thu trên 01 tỷ đồng/năm: sử dụng hóa đơn điện tử có mã của cơ quan thuế, hoặc hóa đơn điện tử khởi tạo từ máy tính tiền có kết nối chuyển dữ liệu với cơ quan thuế. Đăng ký trong thời gian 30 ngày kể từ ngày cuối cùng của kỳ tính thuế có doanh thu vượt (Nghị định 141/2026, Điều 1 khoản 2).',
+  pl: 'Przychód powyżej 1 mld đồng rocznie: e-faktury z kodem urzędu skarbowego albo z kasy fiskalnej połączonej z urzędem. Rejestracja w ciągu 30 dni od ostatniego dnia okresu podatkowego, w którym przekroczono próg (Dekret 141/2026 art. 1 ust. 2).',
+};
+const TABLE: HouseholdThreshold['table'] = [
+  {
+    amount: '500000000.00',
+    from: '2026-01-01',
+    inForce: false,
+    basis: 'Decree 68/2026/NĐ-CP as issued (Art. 3 and others)',
+    url: '',
+    note: 'Replaced from 1 January 2026 by Decree 141/2026.',
+  },
+  {
+    amount: '1000000000.00',
+    from: '2026-01-01',
+    inForce: true,
+    basis: 'Decree 141/2026/NĐ-CP Art. 1(1), in force from 1 January 2026 (Art. 3)',
+    url: '',
+    note: 'Replaces "500 triệu đồng" with "01 tỷ đồng" in Decree 68/2026.',
+  },
+];
+
+const threshold = (
+  over: Partial<HouseholdThreshold>
+): HouseholdThreshold => ({
+  asOf: '2026-08-31',
+  year: 2026,
+  currency: 'VND',
+  revenueToDate: '800000000.00',
+  threshold: { ...TABLE[1] },
+  table: TABLE,
+  checked: { from: '2026-01-01', through: '2026-12-31' },
+  remaining: '200000000.00',
+  percentOfThreshold: 80,
+  nearAt: '800000000.00',
+  status: 'near',
+  crossedOn: null,
+  priorYear: { year: 2025, revenue: '0.00', over: false },
+  months: [],
+  rule: RULE,
+  duty: { applies: false, words: DUTY },
+  preview: true,
+  note: 'Read-only preview.',
+  ...over,
+});
+
+const book = (
+  rows: [string, string, string][],
+  total: string
+): RevenueBook => ({
+  book: {
+    id: 'VN-S1a-HKD',
+    name: { local: 'Sổ doanh thu bán hàng hóa, dịch vụ', en: 'Sales revenue book' },
+    status: 'preview',
+    statusNote:
+      'Layout read from Circular 152/2025 as reproduced by two hosts: secondary. Q-112-3 is open: till takings are one line per day.',
+  },
+  fromDate: '2026-08-01',
+  toDate: '2026-08-31',
+  currency: 'VND',
+  columns: [
+    { key: 'postingDate', code: 'A', label: { local: 'Ngày tháng', en: 'Date' }, amount: false },
+    { key: 'description', code: 'B', label: { local: 'Diễn giải', en: 'Description' }, amount: false },
+    { key: 'amount', code: '1', label: { local: 'Số tiền', en: 'Amount' }, amount: true },
+  ],
+  sections: [
+    {
+      key: 'location',
+      heading: 'Địa điểm kinh doanh: Café Mẫu',
+      rows: [
+        ...rows.map(([postingDate, description, amount]) => ({
+          kind: 'entry',
+          cells: { postingDate, description, amount },
+        })),
+        {
+          kind: 'total',
+          cells: { postingDate: '', description: 'Tổng cộng', amount: total },
+        },
+      ],
+    },
+  ],
+  checks: [
+    {
+      id: 'revenue-equals-ledger',
+      label: { local: 'Tổng doanh thu = số phát sinh tài khoản doanh thu', en: 'The revenue = the ledger' },
+      ties: true,
+      differences: [],
+    },
+  ],
+});
+
+/** August: near the threshold (800 million, 80 %). */
+export const HOUSEHOLD_NEAR: HouseholdView = {
+  from: '2026-08-01',
+  to: '2026-08-31',
+  threshold: threshold({}),
+  thresholdRefusal: null,
+  taxStatus: {
+    asOf: '2026-08-31',
+    status: 'notSubject',
+    effectiveFrom: '2026-01-01',
+    words: {
+      en: 'Not subject to VAT or PIT',
+      vi: 'Không phải nộp thuế GTGT, thuế TNCN',
+      pl: 'Niepodlegające VAT ani PIT',
+      books: ['VN-S1a-HKD'],
+    },
+    history: [],
+  },
+  cash: {
+    in: '100000000.00',
+    out: '12500000.00',
+    net: '87500000.00',
+    note: 'Cash and bank (111, 112), per document.',
+  },
+  book: book(
+    [
+      ['2026-08-15', 'Bán hàng tại quầy ngày 15/08/2026 (2 hóa đơn)', '100000000.00'],
+    ],
+    '100000000.00'
+  ),
+};
+
+/** November: over it since 15 November, the duty in words. */
+export const HOUSEHOLD_CROSSED: HouseholdView = {
+  ...HOUSEHOLD_NEAR,
+  from: '2026-11-01',
+  to: '2026-11-30',
+  threshold: threshold({
+    asOf: '2026-11-30',
+    revenueToDate: '1100000000.00',
+    remaining: '0.00',
+    percentOfThreshold: 110,
+    status: 'crossed',
+    crossedOn: '2026-11-15',
+    duty: { applies: true, words: DUTY },
+  }),
+  taxStatus: { ...HOUSEHOLD_NEAR.taxStatus, status: null, words: null, effectiveFrom: null },
+  book: book(
+    [
+      ['2026-11-15', 'Bán hàng tại quầy ngày 15/11/2026 (2 hóa đơn)', '100000000.00'],
+    ],
+    '100000000.00'
+  ),
+};
+
+/** 2025: a year the threshold table lacks; a long description; no revenue. */
+export const HOUSEHOLD_NO_YEAR: HouseholdView = {
+  ...HOUSEHOLD_NEAR,
+  from: '2025-01-01',
+  to: '2025-12-31',
+  threshold: null,
+  thresholdRefusal: 'asOf: 2025 is not in the household threshold table.',
+  book: book([], '0.00'),
+};

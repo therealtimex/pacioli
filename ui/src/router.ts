@@ -32,6 +32,7 @@ import VatReturn from './pages/VatReturn.vue';
 import PitReturn from './pages/PitReturn.vue';
 import CitQuarters from './pages/CitQuarters.vue';
 import EInvoices from './pages/EInvoices.vue';
+import Household from './pages/Household.vue';
 import EInvoice from './pages/EInvoice.vue';
 import MonthEnd from './pages/MonthEnd.vue';
 import FixedAssets from './pages/FixedAssets.vue';
@@ -123,6 +124,8 @@ export const router = createRouter({
     // CIT by quarter, previews.
     { path: '/pit-return', name: 'pit-return', component: PitReturn },
     { path: '/cit-quarters', name: 'cit-quarters', component: CitQuarters },
+    // issue 112: a household business's page (hộ kinh doanh).
+    { path: '/household', name: 'household', component: Household },
     // issue 114 (task 114p): Vietnam's e-invoices, and one invoice's.
     { path: '/einvoices', name: 'einvoices', component: EInvoices },
     {

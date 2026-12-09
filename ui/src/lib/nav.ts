@@ -13,6 +13,7 @@ import { isIndia } from './gst';
 import { OWNER_PAGES, viewerMayOpen } from './credentials';
 import { keepsRestrictions } from './restrictions';
 import { isVietnam } from './vatReturn';
+import { isHousehold } from './household';
 
 /** #71 (task 71): which side of the books a page is on. */
 export type Side = 'sales' | 'purchase';
@@ -38,6 +39,8 @@ export interface Link {
   us?: boolean;
   /** #90: shown only for a company on the US nonprofit pack. */
   pack?: boolean;
+  /** issue 112: shown only for a household business (hộ kinh doanh). */
+  household?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
   approverOnly?: boolean;
 }
@@ -46,6 +49,8 @@ export interface Group extends Link {
 }
 
 const REPORTS: Link[] = [
+  // issue 112: a household business's own page, first among its reports.
+  { to: '/household', key: 'nav.household', household: true },
   { to: '/tb', key: 'nav.trialBalance' },
   { to: '/pl', key: 'nav.profitAndLoss' },
   { to: '/bs', key: 'nav.balanceSheet' },
@@ -268,6 +273,7 @@ export function useNav() {
         (!l.us || isUs(session.companyView?.country)) &&
         (!l.vietnam || isVietnam(session.companyView?.country)) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
+        (!l.household || isHousehold(session.companyView)) &&
         (!l.approverOnly || session.role !== 'cashier') &&
         mayOpen(l.to)
     );
@@ -321,6 +327,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'vat-return': 'vatReturn.title',
   'pit-return': 'pitReturn.title',
   'cit-quarters': 'citQuarters.title',
+  household: 'household.title',
   einvoices: 'einv.title',
   einvoice: 'einv.title',
   activity: 'activity.title',
@@ -421,6 +428,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   dimensions: '72',
   'csv-imports': '72',
   einvoices: '72',
+  household: '72',
   prices: '72',
   pricing: '72',
   loyalty: '72',
