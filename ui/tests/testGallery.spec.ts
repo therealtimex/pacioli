@@ -548,6 +548,48 @@ test('gallery #77 G1b: the Pages workflow builds the gallery on master pushes th
   t.end();
 });
 
+/**
+ * Product/UX G1 review S3-2 (lead r114): a box inside the page that scrolls
+ * or cuts its content sideways counts too (a dialog's body with a long
+ * word), not only the page. A form control scrolling its own value is how
+ * controls work, and text for screen readers only is clipped to 1 px on
+ * purpose. Runs in the page (page.evaluate).
+ *
+ * #77 G2 (lead, DONE v1): two cuts the app makes on purpose are left out,
+ * each as the element's own overflow only; the page's own sideways check
+ * (its scrollWidth) still runs on that page:
+ * - a name that gives way with an ellipsis (`truncate`: the bar's company,
+ *   the account's name);
+ * - a statement's own scroll frame, only with all three of role=region,
+ *   tabindex and aria-label (it says it scrolls and is reached by keyboard).
+ *   A frame missing any one is still a finding (pinned below).
+ */
+function sidewaysBoxes(): string[] {
+  return [...document.querySelectorAll<HTMLElement>('body *')]
+    .filter((el) => {
+      if (!el.getClientRects().length) return false;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return false;
+      if (el.getBoundingClientRect().width <= 1) return false;
+      if (getComputedStyle(el).textOverflow === 'ellipsis') return false;
+      if (el.matches('.overflow-x-auto[role=region][tabindex][aria-label]'))
+        return false;
+      const ox = getComputedStyle(el).overflowX;
+      return ox !== 'visible' && el.scrollWidth - el.clientWidth > 1;
+    })
+    .map(
+      (el) =>
+        `${el.tagName.toLowerCase()}.${[...el.classList]
+          .slice(0, 2)
+          .join('.')} ${el.scrollWidth - el.clientWidth}px`
+    );
+}
+
+/** How much wider than the window the page is (0: none). In the page. */
+function pageWider(): number {
+  const d = document.documentElement;
+  return d.scrollWidth - d.clientWidth;
+}
+
 test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 1024, 560 and 390, light and dark: no sideways scroll, no console error, focus where the scenario says; the review bar keeps the choice in the address', async (t) => {
   // A Chromium as the approve-flow smoke finds one (testApprovalUi, ui
   // #58): PACIOLI_CHROMIUM; else, on Linux, Playwright's headless shell;
@@ -958,10 +1000,7 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
                     box
                   )}`
                 );
-              const over = await page.evaluate(() => {
-                const d = document.documentElement;
-                return d.scrollWidth - d.clientWidth;
-              });
+              const over = await page.evaluate(pageWider);
               if (over > 0)
                 scroll.push(
                   `${entry.id}/${scenario} ${theme} ${width}: ${over}px wider`
@@ -971,38 +1010,7 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
               // dialog's body with a long word), not only the page. A form
               // control scrolling its own value is how controls work, and
               // text for screen readers only is clipped to 1 px on purpose.
-              const boxes = await page.evaluate(() =>
-                [...document.querySelectorAll<HTMLElement>('body *')]
-                  .filter((el) => {
-                    if (!el.getClientRects().length) return false;
-                    if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
-                      return false;
-                    if (el.getBoundingClientRect().width <= 1) return false;
-                    // #77 G2: two cuts the app makes on purpose. A name
-                    // that gives way with an ellipsis ("truncate": the
-                    // bar's company, the account's name), and a statement's
-                    // own scroll frame, which says it scrolls and is
-                    // reached by keyboard (a labelled region, tabindex).
-                    if (getComputedStyle(el).textOverflow === 'ellipsis')
-                      return false;
-                    if (
-                      el.matches(
-                        '.overflow-x-auto[role=region][tabindex][aria-label]'
-                      )
-                    )
-                      return false;
-                    const ox = getComputedStyle(el).overflowX;
-                    return (
-                      ox !== 'visible' && el.scrollWidth - el.clientWidth > 1
-                    );
-                  })
-                  .map(
-                    (el) =>
-                      `${el.tagName.toLowerCase()}.${[...el.classList]
-                        .slice(0, 2)
-                        .join('.')} ${el.scrollWidth - el.clientWidth}px`
-                  )
-              );
+              const boxes = await page.evaluate(sidewaysBoxes);
               for (const b of boxes)
                 scroll.push(`${entry.id}/${scenario} ${theme} ${width}: ${b}`);
               // verifier-2 r84 note 1 (lead r117): a dialog is fixed, and its
@@ -1088,6 +1096,50 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
       drawn,
       ['1024: cards', '1280: table'],
       'the content rules apply in the frame: cards at 1024 (sidebar open), a table at 1280'
+    );
+    // Lead (DONE v1): the two exemptions are narrow. A statement frame
+    // missing any one of role=region, tabindex and aria-label is still a
+    // finding; a truncating name is left out as a box, but a page it makes
+    // wider still is.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(
+      `${base}/index.html?frame=1&page=card&scenario=default&theme=light&width=390`
+    );
+    await page.waitForSelector('body[data-gallery-ready]');
+    const pinned = await page.evaluate(() => {
+      const main = document.querySelector('[data-gallery-frame]')!;
+      const frame = (id: string, attrs: Record<string, string>) => {
+        const d = document.createElement('div');
+        d.className = 'overflow-x-auto';
+        d.id = id;
+        for (const [k, v] of Object.entries(attrs)) d.setAttribute(k, v);
+        d.innerHTML = '<div style="width: 2000px">wide statement</div>';
+        main.append(d);
+      };
+      const all = { role: 'region', tabindex: '0', 'aria-label': 'Statement' };
+      frame('g-pin-all', all);
+      frame('g-pin-no-role', { tabindex: '0', 'aria-label': 'Statement' });
+      frame('g-pin-no-tab', { role: 'region', 'aria-label': 'Statement' });
+      frame('g-pin-no-label', { role: 'region', tabindex: '0' });
+      return null;
+    });
+    const framesFlagged = (await page.evaluate(sidewaysBoxes)).length;
+    const cleanPage = await page.evaluate(pageWider);
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('[id^=g-pin-]')) el.remove();
+      const s = document.createElement('span');
+      s.className = 'truncate';
+      s.style.display = 'block';
+      s.style.width = '1600px';
+      s.textContent = 'A name that gives way '.repeat(40);
+      document.querySelector('[data-gallery-frame]')!.append(s);
+    });
+    const truncBoxes = await page.evaluate(sidewaysBoxes);
+    const truncPage = await page.evaluate(pageWider);
+    t.deepEqual(
+      [pinned, framesFlagged, cleanPage, truncBoxes, truncPage > 0],
+      [null, 3, 0, [], true],
+      'a statement frame missing role=region, tabindex or aria-label is still flagged (3 of 4; the one with all three is not); a truncating name is no box finding, but a page it makes wider still is'
     );
     const [light] = [...lightBg];
     const [dark] = [...darkBg];
