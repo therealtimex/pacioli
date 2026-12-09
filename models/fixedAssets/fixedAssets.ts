@@ -264,7 +264,7 @@ export async function fixedAssets(fyo: Fyo): Promise<FixedAssetRow[]> {
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-interface AssetLine {
+export interface AssetLine {
   entry: string;
   date: string;
   submitted: boolean;
@@ -275,7 +275,7 @@ interface AssetLine {
 }
 
 /** Journal lines naming the asset, in entries not cancelled. */
-async function linesOf(fyo: Fyo, asset: string): Promise<AssetLine[]> {
+export async function linesOf(fyo: Fyo, asset: string): Promise<AssetLine[]> {
   const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
     fields: ['parent', 'account', 'debit', 'credit'],
     filters: { fixedAsset: asset },

@@ -346,8 +346,14 @@ const UNREACHED_TOOLS = [
   'get_statutory_form (form)',
   // #108: the form's PDF, as get_statutory_form.
   'print_statutory_form (form)',
+  // #108 part 3: the accounting books, as the forms.
+  'get_accounting_book (book)',
+  'print_accounting_book (book)',
   // #109 part 2: the PIT return takes the quarter's payroll runs.
   'get_pit_return (runs)',
+  // #109 part 4: the year's runs; the named contractors.
+  'get_pit_finalisation (runs)',
+  'get_fct_return (contractors)',
   'suggest_matches (line)',
   'get_bank_reconciliation (statement)',
   'calculate_vn_payroll (employees)',

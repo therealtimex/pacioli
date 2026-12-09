@@ -99,6 +99,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'pit-return',
   'cit-quarters',
   'cit-return',
+  'einvoices',
+  'einvoice',
   'gst-register',
   'budgets',
   'project-comparison',

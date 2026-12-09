@@ -36,6 +36,11 @@
  *                                                get_statutory_form
  *   GET /api/view/statutory-form.pdf?form&asOf|from&to
  *                                                print_statutory_form (#108)
+ *   GET /api/view/accounting-books               list_accounting_books (#108)
+ *   GET /api/view/accounting-book?book&from&to&account&party&format
+ *                                                get_accounting_book
+ *   GET /api/view/accounting-book.pdf?book&from&to&account&party
+ *                                                print_accounting_book
  *   GET /api/view/cash-flow?from&to&periodicity&compare&format
  *                                                get_cash_flow_statement
  *   GET /api/view/changes-in-equity?from&to&compare&format
@@ -49,6 +54,12 @@
  *   POST /api/view/pit-return {period, runs, pitAccount?}
  *                                                get_pit_return (#109; a read
  *                                                with a JSON body: GET refused)
+ *   POST /api/view/pit-finalisation {year, runs, filedQuarters?, pitAccount?}
+ *                                                get_pit_finalisation (#109
+ *                                                part 4; POST, as pit-return)
+ *   POST /api/view/fct-return {period, contractors, vatAccount?, citAccount?}
+ *                                                get_fct_return (#109 part 4;
+ *                                                POST, as pit-return)
  *   GET /api/view/cit-quarters?year&annualEstimate&annualFinalised&citAccount
  *                                                get_cit_quarters (#109)
  *   GET /api/view/einvoices?invoice&state&from&to&limit
@@ -339,6 +350,9 @@ export const VIEW_ROUTES = [
   'period-close',
   'statutory-forms',
   'statutory-form',
+  // #108 part 3: the accounting books (sổ kế toán).
+  'accounting-books',
+  'accounting-book',
   'cash-flow',
   'changes-in-equity',
   'fixed-assets',
@@ -351,6 +365,9 @@ export const VIEW_ROUTES = [
   'cit-quarters',
   // #109 part 3 (agent r184): 03/TNDN.
   'cit-return',
+  // #109 part 4 (task 109q): 05/QTT-TNCN and 01/NTNN, read with a body.
+  'pit-finalisation',
+  'fct-return',
   // #114 round 3: e-invoices (a viewer reads it too: VIEWER_VIEWS).
   'einvoices',
   'gst-register',
@@ -431,9 +448,23 @@ export interface ViewRequest {
  * same door as the GET views; nothing is written; the read record keeps
  * the view's kind only, never the body.
  */
-export const BODY_VIEWS: readonly ViewRoute[] = ['pit-return'];
+export const BODY_VIEWS: readonly ViewRoute[] = [
+  'pit-return',
+  // #109 part 4 (task 109q): the year's runs; the contractors' terms.
+  'pit-finalisation',
+  'fct-return',
+];
 
 type Payload = Record<string, unknown>;
+
+/** #109 part 4: a body view's JSON object, or a refusal naming its shape. */
+function bodyObject(body: unknown, shape: string): Record<string, unknown> {
+  if (!body || typeof body !== 'object' || Array.isArray(body))
+    throw validationError([
+      { field: 'body', message: `must be a JSON object ${shape}` },
+    ]);
+  return body as Record<string, unknown>;
+}
 
 function parse<T>(
   spec: { parse: (v: unknown, p: string, i: FieldIssue[]) => unknown },
@@ -1055,6 +1086,15 @@ const formQuery = s.object({
   asOf: s.optional(s.date()),
   from: s.optional(s.date()),
   to: s.optional(s.date()),
+  format: s.optional(s.enum(['json', 'csv'] as const)),
+});
+// #108 part 3: an accounting book.
+const bookQuery = s.object({
+  book: s.string({ max: 100 }),
+  from: s.date(),
+  to: s.date(),
+  account: s.optional(s.string({ max: 200 })),
+  party: s.optional(s.string({ max: 200 })),
   format: s.optional(s.enum(['json', 'csv'] as const)),
 });
 // #114 round 3.
@@ -1842,6 +1882,31 @@ const ROUTES: Record<
     };
   },
 
+  // #108 part 3: the accounting books, read like the statutory forms.
+  async 'accounting-books'(fyo, query) {
+    parse(noQuery, query);
+    return { accountingBooks: await read(fyo, 'list_accounting_books', {}) };
+  },
+
+  async 'accounting-book'(fyo, query) {
+    const q = parse<InferShape<typeof bookQuery.shape>>(bookQuery, query);
+    period(q.from, q.to);
+    return {
+      accountingBook: await read(
+        fyo,
+        'get_accounting_book',
+        defined({
+          book: q.book,
+          fromDate: q.from,
+          toDate: q.to,
+          account: q.account,
+          party: q.party,
+          format: q.format,
+        })
+      ),
+    };
+  },
+
   async 'period-close'(fyo, query) {
     const q = parse<InferShape<typeof closeQuery.shape>>(closeQuery, query);
     period(q.from, q.to);
@@ -2173,6 +2238,43 @@ const ROUTES: Record<
         fyo,
         'get_pit_return',
         defined({ period: b.period, runs: b.runs, pitAccount: b.pitAccount })
+      ),
+    };
+  },
+
+  // #109 part 4 (task 109q): JSON bodies, as pit-return; the tools check
+  // them.
+  async 'pit-finalisation'(fyo, _query, _params, _cred, body) {
+    const b = bodyObject(body, '{year, runs, filedQuarters?, pitAccount?}');
+    return {
+      pitFinalisation: await read(
+        fyo,
+        'get_pit_finalisation',
+        defined({
+          year: b.year,
+          runs: b.runs,
+          filedQuarters: b.filedQuarters,
+          pitAccount: b.pitAccount,
+        })
+      ),
+    };
+  },
+
+  async 'fct-return'(fyo, _query, _params, _cred, body) {
+    const b = bodyObject(
+      body,
+      '{period, contractors, vatAccount?, citAccount?}'
+    );
+    return {
+      fctReturn: await read(
+        fyo,
+        'get_fct_return',
+        defined({
+          period: b.period,
+          contractors: b.contractors,
+          vatAccount: b.vatAccount,
+          citAccount: b.citAccount,
+        })
       ),
     };
   },
@@ -3175,6 +3277,105 @@ export async function handleStatutoryFormPdfRequest(
       fyo,
       'print_statutory_form',
       defined({ form: q.form, asOf: q.asOf, fromDate: q.from, toDate: q.to })
+    )) as { pdfBase64: string; fileName: string };
+    const body = Buffer.from(out.pdfBase64, 'base64');
+    return {
+      status: 200,
+      headers: {
+        'content-type': 'application/pdf',
+        'content-length': String(body.length),
+        'content-disposition': `inline; filename="${out.fileName.replace(
+          /["\\]/g,
+          '_'
+        )}"`,
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'no-store',
+        'cross-origin-resource-policy': 'same-origin',
+      },
+      body,
+    };
+  } catch (err) {
+    const e = toAgentToolError(err);
+    return {
+      status: httpStatusFor(e.code),
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+      body: Buffer.from(
+        JSON.stringify({
+          success: false,
+          error: e.message,
+          code: e.code,
+          details: e.details ?? null,
+        })
+      ),
+    };
+  }
+}
+
+const bookPdfQuery = s.object({
+  book: s.string({ max: 100 }),
+  from: s.date(),
+  to: s.date(),
+  account: s.optional(s.string({ max: 200 })),
+  party: s.optional(s.string({ max: 200 })),
+});
+
+/**
+ * #108 part 3: GET /api/view/accounting-book.pdf?book&from&to&account&party:
+ * an accounting book as a PDF (print_accounting_book), as a form's PDF:
+ * approver token only, the read recorded before the PDF is made, served as
+ * application/pdf (inline, never cached); errors are the view API's JSON
+ * envelope.
+ */
+export async function handleAccountingBookPdfRequest(
+  request: {
+    method: string;
+    query: Record<string, string | undefined>;
+    headers: ViewRequest['headers'];
+  },
+  options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
+): Promise<SourceFileResponse> {
+  try {
+    const { who } = authorizeApproverWho(
+      request.headers,
+      'accounting-book.pdf'
+    );
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        'The view API is read-only: use GET'
+      );
+    }
+    const fyo = await options.getFyo();
+    if (!fyo) {
+      throw new AgentToolError(
+        'SERVICE_UNAVAILABLE',
+        'No company database is open yet'
+      );
+    }
+    const q = parse<InferShape<typeof bookPdfQuery.shape>>(
+      bookPdfQuery,
+      request.query
+    );
+    period(q.from, q.to);
+    await recordReadBy(fyo, who, {
+      route: 'accounting-book.pdf',
+      path: '/api/view/accounting-book.pdf',
+      query: request.query,
+    });
+    // invokeAgentTool serializes it (as every view read).
+    const out = (await read(
+      fyo,
+      'print_accounting_book',
+      defined({
+        book: q.book,
+        fromDate: q.from,
+        toDate: q.to,
+        account: q.account,
+        party: q.party,
+      })
     )) as { pdfBase64: string; fileName: string };
     const body = Buffer.from(out.pdfBase64, 'base64');
     return {

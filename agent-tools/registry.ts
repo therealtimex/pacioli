@@ -88,6 +88,11 @@ import {
   listStatutoryFormsTool,
   printStatutoryFormTool,
 } from './tools/forms';
+import {
+  getAccountingBookTool,
+  listAccountingBooksTool,
+  printAccountingBookTool,
+} from './tools/books';
 import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
@@ -139,6 +144,8 @@ import {
 } from './tools/vnReports';
 import { getVatReturnTool } from './tools/vatReturn';
 import { getPitReturnTool } from './tools/pitReturn';
+import { getPitFinalisationTool } from './tools/pitFinalisation';
+import { getFctReturnTool } from './tools/fctReturn';
 import { getCitQuartersTool } from './tools/citQuarters';
 import { getCitReturnTool } from './tools/citReturn';
 import { getEInvoiceStatusTool, previewEInvoiceTool } from './tools/einvoice';
@@ -447,9 +454,15 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listStatutoryFormsTool,
     getStatutoryFormTool,
     printStatutoryFormTool,
+    // #108 part 3: the accounting books (sổ kế toán), read-only.
+    listAccountingBooksTool,
+    getAccountingBookTool,
+    printAccountingBookTool,
     getVatInvoiceListTool,
     getVatReturnTool,
     getPitReturnTool,
+    getPitFinalisationTool,
+    getFctReturnTool,
     getCitQuartersTool,
     getCitReturnTool,
     // #114 round 3: e-invoices, read-only.
