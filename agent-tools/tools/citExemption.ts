@@ -5,7 +5,7 @@
  *
  * Source: Decree 141/2026/NĐ-CP (29 April 2026), Art. 2, which adds clause
  * 15 to Art. 4 of Decree 320/2025/NĐ-CP; Art. 4.3: from the 2026 tax
- * period. Read in the Vietnamese text as reproduced on a private host, not the
+ * period. Read in the Vietnamese text as reproduced on expertis.vn, not the
  * gazette (team/tools-dev/sources-wave3.md), so `basis: 'reproduction'`.
  * - point a: "tổng doanh thu năm" is revenue from goods and services net of
  *   deductions, financial revenue and other income, from the immediately
@@ -30,7 +30,7 @@ export const CIT_EXEMPTION_THRESHOLD = '1000000000';
 export const CIT_EXEMPTION_SOURCE = {
   text: 'Decree 141/2026/NĐ-CP, Art. 2 (adds clause 15 to Art. 4 of Decree 320/2025/NĐ-CP), from the 2026 tax period (Art. 4.3)',
   basis: 'reproduction',
-  note: 'Read in the Vietnamese text as reproduced on a private host, not the official gazette.',
+  note: 'Read in the Vietnamese text as reproduced on a private site (expertis.vn), not the official gazette.',
 };
 
 const money = (u: Units) => formatUnits(u, 0);

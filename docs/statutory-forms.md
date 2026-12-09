@@ -209,7 +209,7 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
   - **V11** borrowings (*Cuối năm*, *Tăng*, *Giảm*, *Đầu năm*, the form's order): a) 3411, b) long-term empty (no term), c) 3412. **Its check:** the total = 341;
   - **V13** owners' equity, *Bảng đối chiếu biến động của vốn chủ sở hữu* (transposed: the components across, *Số dư đầu năm*, *Tăng*, *Giảm*, *Số dư cuối năm* down): 4111, 4112, 4118, 419, 413, and 421 + 418 with the year's profit as one increase (or a loss one decrease), closing entries left out. A transfer between 4211 and 4212 shows as both an increase and a decrease. Its total equals B01a's 400 at both ends (tested);
   - **VI** the income statement's notes (*Năm nay*, *Năm trước*): revenue per 5111, 5112, 5113, 5118; deductions, cost of sales, financial income and expense, other income and expense, and current CIT as B02-DNN's 02, 11, 21, 22, 31, 32, 51; business administration as 6422 (a) and 6421 (b). TT133 has no accounts for the deductions' kinds or interest, so those are their totals or empty. **Its checks:** revenue = B02's 01, administration = B02's 24.
-- **Sources:** B03-DNN and F01-DNN: TT133 Điều 81 §2.4 and Điều 83; B01b-DNN: Điều 71, 73 and 81 mục 2.2.2; F01's two-sided accounts: Điều 17.2, 40.2 and 73.5; all read on a published copy of the circular's text (caselaw.vn), a secondary source. The printed forms in Phụ lục 1 were not readable there. B09-DNN's table layouts come from a copy of the printed form (Phụ lục 2) on a private training site, also secondary: the circular's text (mục 2.5) gives the sections, not the tables. The review should check every label and layout against the Ministry's forms.
+- **Sources:** B03-DNN and F01-DNN: TT133 Điều 81 §2.4 and Điều 83; B01b-DNN: Điều 71, 73 and 81 mục 2.2.2; F01's two-sided accounts: Điều 17.2, 40.2 and 73.5; all read on a published copy of the circular's text (caselaw.vn), a secondary source. The printed forms in Phụ lục 1 were not readable there. B09-DNN's table layouts come from a copy of the printed form (Phụ lục 2) on an accounting training site (ketoanthienung.net), also secondary: the circular's text (mục 2.5) gives the sections, not the tables. The review should check every label and layout against the Ministry's forms.
 - **Not built yet:** the signature block, B09-DNN's other tables (V.1, V.2, V.4, V.6–8, V.12) and its related-party and bad-debt lines, the HTKK/eTax XML, B03-DNN's direct method, the gross receipts and payments on 23/24, 31/32 and 33/34, and the books (S03a/S03b, cash, bank, party detail, the fixed-asset register), next round.
 - **Status: preview, needs local review.** The accountant's review goes through the Human.
 
@@ -508,7 +508,7 @@ Read in the signed text of **Circular 89/2026/TT-BTC** (the same PDF as part 1, 
 
   The circular states no share. No quarterly CIT return is filed in the general case.
 - **Appendix I point 6.2(b), pp. 205–207:** the 03/TNDN dossier and its appendices (below).
-- **Secondary**, Decree 252/2026 not read (practitioner summaries, July 2026):
+- **Secondary**, Decree 252/2026 not read (KPMG, EY and Crowe summaries, July 2026):
   - Art. 24.3(a): the four quarters' provisional payments must reach 80% of the finalised tax;
   - Art. 24.3(b): late-payment interest on the shortfall.
 - **Unconfirmed** (r183): the quarterly payment deadline. No primary text has been read for it, and the secondary sources differ on the day of the next quarter's first month. The tool gives no date and says nothing about payments being on time.
@@ -563,7 +563,7 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 Every other indicator is in `notFilled`, with the reason; none of the appendices is filled. `provisional` carries `get_cit_quarters`' 80% check against E. A year before 2026 is refused (`CIT_RETURN_FORM_NOT_VERIFIED`), and so is a fiscal year that doesn't start on 1 January (`CIT_RETURN_CALENDAR_YEAR_ONLY`).
 
 **Decree 141/2026's exemption, a note only (r185).** Decree 141/2026/NĐ-CP Art. 2 adds clause 15 to Art. 4 of Decree 320/2025. From the 2026 tax period (its Art. 4.3), an enterprise whose total revenue for the preceding year was at most 1 billion đồng is exempt from CIT.
-- **The text:** read in the Vietnamese as reproduced on a private host, not the gazette, so `basis: "reproduction"`.
+- **The text:** read in the Vietnamese as reproduced on a private site (expertis.vn), not the gazette, so `basis: "reproduction"`.
 - **Total revenue (point a):** goods and services net of deductions, plus financial revenue, plus other income. From the books, that's the prior year's B02-DNN lines 10 + 21 + 31.
 - **What the tools give:** `get_cit_quarters` and `get_cit_return` give it as `exemption`, with the issue `CIT_MAY_BE_EXEMPT` when the total is at or below 1 billion. When the prior year has nothing booked, the issue is `CIT_EXEMPTION_CHECK` instead: a company new in the year goes by its expected revenue (point c).
 - **The tax isn't changed.** A subsidiary or linked company whose linked enterprise doesn't qualify is excluded (point d), and only the owner knows that. A prior year shorter than 12 months is annualised (point b), which the books don't tell. The company and its accountant decide.
@@ -617,10 +617,10 @@ Every Vietnamese tax preview answers a tt99 company (pinned in `server/tests/tes
 
 | Rule | Text | Read in |
 |---|---|---|
-| VAT % on revenue, by group: goods 1%, services 5%, production, transport and construction with materials 3%, other 2% | Circular 69/2025/TT-BTC Art. 9.6(a) → VAT Law Art. 12.2(b) and Appendix I. In force 1 July 2025 (Art. 10.1). | The Công báo copy (No. 923+924, 18 July 2025), on a private host |
+| VAT % on revenue, by group: goods 1%, services 5%, production, transport and construction with materials 3%, other 2% | Circular 69/2025/TT-BTC Art. 9.6(a) → VAT Law Art. 12.2(b) and Appendix I. In force 1 July 2025 (Art. 10.1). | The Công báo copy (No. 923+924, 18 July 2025) on vnuf.edu.vn |
 | VAT base: the whole revenue before the taxes; a net price grossed up; an unsplit contract at the highest rate (construction with materials, or machinery with a service, at 3%) | Circular 69/2025 Art. 9.4–9.6 | Same |
-| CIT % on revenue (below) | Decree 320/2025/NĐ-CP Art. 12.3(a)–(k), signed 15 December 2025, applying from the 2025 CIT period (Art. 24.1). Decree 141/2026 amends Art. 4 only. | A private host |
-| CIT base: the whole revenue the contractor receives, before CIT and VAT are taken out; a net price grossed up; an unsplit machinery-and-service contract at 2% | Circular 20/2026/TT-BTC Art. 7.3–7.5, in force 12 March 2026 | A private host |
+| CIT % on revenue (below) | Decree 320/2025/NĐ-CP Art. 12.3(a)–(k), signed 15 December 2025, applying from the 2025 CIT period (Art. 24.1). Decree 141/2026 amends Art. 4 only. | luatnguyen.vn |
+| CIT base: the whole revenue the contractor receives, before CIT and VAT are taken out; a net price grossed up; an unsplit machinery-and-service contract at 2% | Circular 20/2026/TT-BTC Art. 7.3–7.5, in force 12 March 2026 | expertis.vn |
 
 The CIT rates by line, from Decree 320/2025 Art. 12.3:
 
