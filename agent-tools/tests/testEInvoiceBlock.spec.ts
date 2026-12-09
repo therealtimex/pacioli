@@ -442,6 +442,10 @@ test('an issued e-invoice: a plain cancel is refused, in words (EINVOICE_ISSUED)
   t.ok(
     String(e?.message).includes(`series ${rec.series}, number ${rec.number}`) &&
       String(e?.message).includes('adjusting or a replacing e-invoice') &&
+      // 6a-core (core r99): how, now that a credit note is issued as one.
+      String(e?.message).includes(
+        'post a credit note against it, which Pacioli issues as an adjusting e-invoice'
+      ) &&
       String(e?.message).includes('Nothing was cancelled.'),
     'the words name the e-invoice and say how it is corrected'
   );
