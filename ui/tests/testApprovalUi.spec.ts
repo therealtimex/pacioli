@@ -9132,8 +9132,9 @@ test('ui r15: the report and list views through the UI client, on a real server'
       ['IN-SCH3-BS', 'preview', false],
       ['IN-SCH3-PL', 'preview', false],
       ['IN-GSTR-3B', 'preview', false],
+      ['US-990-PVIII', 'preview', false],
     ],
-    'the forms list: Vietnam’s two and India’s three (#33, #24), previews, not for this US company'
+    'the forms list: Vietnam’s two, India’s three and the US nonprofit Part VIII (#33, #24, #94), previews, not for this US company'
   );
 
   // Tax templates: one added and changed, with its history.
@@ -24670,6 +24671,20 @@ test('tools r124 (lead r122, Product/UX S3 and S4 on f0b5a91b): Archive says “
       ],
     ],
     'the row’s third wording in en, vi and pl as Product/UX gave it; the linked dialog names the workspace, the other one doesn’t'
+  );
+  // tools r127 (Product/UX on r124 and r126): in vi the workspace is "left
+  // empty" (để trống) for another company, not "given back" (trả lại).
+  t.deepEqual(
+    [
+      (TABLES.vi as Record<string, string>)[
+        'companies.act.what.archiveLinked'
+      ].includes('không gian làm việc {slug} được để trống cho công ty khác.'),
+      Object.values(TABLES.vi as Record<string, string>).some((v) =>
+        v.includes('được trả lại cho công ty khác')
+      ),
+    ],
+    [true, false],
+    'vi: “…không gian làm việc {slug} được để trống cho công ty khác”, and “được trả lại cho công ty khác” nowhere'
   );
   t.end();
 });

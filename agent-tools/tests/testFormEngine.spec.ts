@@ -675,8 +675,10 @@ test('the tools: listed, evaluated, refused', async (t) => {
       ['IN-SCH3-BS', false, 'preview'],
       ['IN-SCH3-PL', false, 'preview'],
       ['IN-GSTR-3B', false, 'preview'],
+      // #94: the US nonprofit chart's Part VIII, not the Standard chart's.
+      ['US-990-PVIII', false, 'preview'],
     ],
-    "Vietnam's and India's forms are listed, and do not apply to a US company"
+    "Vietnam's, India's and the US nonprofit forms are listed, and do not apply to a US company on the Standard chart"
   );
   const refused = async (input: Record<string, unknown>) => {
     try {

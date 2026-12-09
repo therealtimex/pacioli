@@ -304,6 +304,9 @@ function valueFor(
     asOf: '2026-12-31',
     asOfDate: '2026-12-31',
     year: 2026,
+    // #94: get_form_990_summary (these companies have no nonprofit pack,
+    // so it answers with its refusal, swept like any answer).
+    fiscalYear: '2026',
   };
   if (field in pool) return pool[field];
   if (Array.isArray(spec.enum) && spec.enum.length) return spec.enum[0];

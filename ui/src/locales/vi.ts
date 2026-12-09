@@ -2780,7 +2780,7 @@ export default language({
     'companies.act.what.archive':
       '{name} sẽ đóng: các mã truy cập ngừng hoạt động và công ty không còn mở. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
     'companies.act.what.archiveLinked':
-      '{name} sẽ đóng: các mã truy cập ngừng hoạt động, công ty không còn mở và không gian làm việc {slug} được trả lại cho công ty khác. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
+      '{name} sẽ đóng: các mã truy cập ngừng hoạt động, công ty không còn mở và không gian làm việc {slug} được để trống cho công ty khác. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
     'companies.act.what.unarchive':
       '{name} được sao lưu trước, rồi mở lại với các mã truy cập của chính nó, chưa liên kết với không gian làm việc nào.',
     'companies.act.what.reveal':
