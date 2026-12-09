@@ -919,6 +919,52 @@ test('#95 r139: BatchDetail’s "drafted for" line, rendered', async (t) => {
   t.end();
 });
 
+test('#95 r139 (contract A): a decision’s sign-in by name', async (t) => {
+  const record = async (lang: Lang, name: string | null | undefined) => {
+    as('owner', lang, 'Sample Owner');
+    const page = await mountPage(path.join(parts, 'DecisionRecord.vue'), {
+      props: {
+        decision: {
+          decision: 'approve',
+          approverId: 'Sam Rivera (sample)',
+          approverKind: 'human',
+          reason: 'Checked (synthetic)',
+          decidedAt: '2026-12-07T03:00:00.000Z',
+          signatureValid: true,
+          approverCredential: 'APC-0003',
+          ...(name !== undefined ? { approverCredentialName: name } : {}),
+          credentialRevokedAt: null,
+        },
+      },
+      mocks: mocks({}),
+    });
+    const out = page.text('decision-credential');
+    page.unmount();
+    return out;
+  };
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    t.equal(
+      await record(lang, 'Sam Rivera (sample)'),
+      fill(m['decision.credential.named'] ?? '<no words>', {
+        name: 'Sam Rivera (sample)',
+        id: 'APC-0003',
+      }),
+      `${lang}: the name on the sign-in, then its id`
+    );
+    t.equal(
+      await record(lang, undefined),
+      fill(m['decision.credential.person'], { id: 'APC-0003' }),
+      `${lang}: an older server: the id, as before`
+    );
+  }
+  t.equal(
+    words('en')['decision.credential.named'],
+    'Decided with {name}’s own approver sign-in, {id}.'
+  );
+  t.end();
+});
+
 test('#95 r139: teardown', (t) => {
   if (shared && saved) {
     const { decider, ...rest } = saved as Any;
