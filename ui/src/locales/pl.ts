@@ -1292,7 +1292,7 @@ export default language({
     'credentials.refused.readNotRecorded':
       'Nie udało się zapisać tego odczytu, więc nie ma odpowiedzi: każdy odczyt przeglądającego lub zatwierdzającego z nazwiskiem jest zapisywany. Spróbuj ponownie; jeśli to się powtarza, powiedz właścicielowi.',
     'credentials.refused.nameMismatch':
-      'Klucz zatwierdzającego właściciela zatwierdza jako {name} (tak ustawił właściciel), nie jako {given}. Zatwierdź jako {name} albo jako Delegate; inna osoba zatwierdza własnym loginem zatwierdzającego. Nic nie zostało zatwierdzone.',
+      'Klucz zatwierdzającego właściciela zatwierdza jako {name} (tak ustawił właściciel), nie jako {given}. Zatwierdź jako {name} albo jako Delegate; inna osoba zatwierdza własnym kluczem zatwierdzającego. Nic nie zostało zatwierdzone.',
     'credentials.refused.viewerTokenInvalid':
       'Ten login przeglądającego został cofnięty albo jest nieznany: poproś właściciela o nowy.',
     'credentials.refused.approverTokenInvalid':
@@ -1310,7 +1310,7 @@ export default language({
       'Ten pakiet nie może już zaksięgować: login, którym go zatwierdzono, został cofnięty.',
     'lapsed.revokedRecord': 'Zapisano:',
     'lapsed.revoked':
-      '{document} zatwierdzono loginem zatwierdzającego z nazwiskiem, który cofnięto przed zaksięgowaniem ({at}). Nic nie zaksięguje. Poproś o zatwierdzenie ponownie: nową prośbę rozstrzygnie inny zatwierdzający.',
+      '{document} zatwierdzono kluczem zatwierdzającego z nazwiskiem, który cofnięto przed zaksięgowaniem ({at}). Nic nie zaksięguje. Poproś o zatwierdzenie ponownie: nową prośbę rozstrzygnie inny zatwierdzający.',
     'settings.signIns.title': 'Loginy dla innych osób',
     'settings.signIns.intro':
       'Zatwierdzający z nazwiskiem zatwierdzają, księgują i tworzą szkice pod własnym nazwiskiem; przeglądający czytają księgi. Twórz i cofaj loginy i sprawdzaj, co każdy czytał.',
@@ -1466,7 +1466,7 @@ export default language({
     'inbox.tab.waitingAllCount':
       'Oczekujące ({count})',
     'till.ownerRunHelpNamed':
-      'Ta kasa jest zalogowana jako {name}, osoba zatwierdzająca: oprócz sprzedaży może też zatwierdzać i księgować. Każdy przy tym ekranie działa jako {name}: wyloguj się przed odejściem.',
+      'Ta kasa oprócz sprzedaży może też zatwierdzać i księgować. Każdy przy tym ekranie działa jako {name}: wyloguj się przed odejściem.',
     'credentials.draftsFor.title': 'Dla kogo pracuje twój agent',
     'credentials.draftsFor.intro':
       'Klucz agenta należy do firmy, nie do osoby. Powiedz, czyją pracę agent przygotowuje: gdy ta osoba zatwierdza prośbę agenta, zatwierdza własną pracę, co jest odrzucane, gdy wymagany jest drugi zatwierdzający. To twoje oświadczenie; Pacioli nie może go sprawdzić.',

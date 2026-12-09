@@ -1390,7 +1390,7 @@ export default language({
     'inbox.tab.waitingAllCount':
       'Waiting ({count})',
     'till.ownerRunHelpNamed':
-      'This till is signed in as {name}, an approver: it can approve and post as well as sell. Anyone at this screen acts as {name}: sign out before leaving it.',
+      'This till can approve and post as well as sell. Anyone at this screen acts as {name}: sign out before leaving it.',
     'credentials.draftsFor.title': 'Whom your agent drafts for',
     'credentials.draftsFor.intro':
       'Your agent’s key is the company’s, not a person’s. Say whose work it drafts: that person approving an agent’s request is then approving their own work, which is refused when a second approver is required. This is your statement; Pacioli can’t check it.',

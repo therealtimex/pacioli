@@ -1206,7 +1206,7 @@ export default language({
     'credentials.refused.readNotRecorded':
       'Không ghi lại được lần xem này nên chưa có kết quả: mọi lần xem của người xem hoặc người duyệt có tên đều được ghi lại. Hãy thử lại; nếu vẫn lỗi, hãy báo chủ sở hữu.',
     'credentials.refused.nameMismatch':
-      'Khóa người duyệt của chủ sở hữu duyệt dưới tên {name} (do chủ sở hữu đặt), không phải {given}. Hãy duyệt dưới tên {name}, hoặc với tư cách Delegate; người khác duyệt bằng mã người duyệt của riêng họ. Chưa có gì được duyệt.',
+      'Khóa người duyệt của chủ sở hữu duyệt dưới tên {name} (do chủ sở hữu đặt), không phải {given}. Hãy duyệt dưới tên {name}, hoặc với tư cách Delegate; người khác duyệt bằng khóa người duyệt của riêng họ. Chưa có gì được duyệt.',
     'credentials.refused.viewerTokenInvalid':
       'Mã đăng nhập người xem này đã bị thu hồi hoặc không rõ: hãy xin chủ sở hữu mã mới.',
     'credentials.refused.approverTokenInvalid':
@@ -1224,7 +1224,7 @@ export default language({
       'Lô này không thể ghi sổ: mã đăng nhập đã duyệt lô đã bị thu hồi.',
     'lapsed.revokedRecord': 'Đã ghi:',
     'lapsed.revoked':
-      '{document} được duyệt bằng mã của một người duyệt có tên, mã này đã bị thu hồi trước khi ghi sổ ({at}). Chứng từ không được ghi sổ. Hãy yêu cầu duyệt lại: một người duyệt khác sẽ quyết định yêu cầu mới.',
+      '{document} được duyệt bằng khóa của một người duyệt có tên, khóa này đã bị thu hồi trước khi ghi sổ ({at}). Chứng từ không được ghi sổ. Hãy yêu cầu duyệt lại: một người duyệt khác sẽ quyết định yêu cầu mới.',
     'settings.signIns.title': 'Mã đăng nhập cho người khác',
     'settings.signIns.intro':
       'Người duyệt có tên duyệt, ghi sổ và lập nháp dưới tên của mình; người xem xem sổ sách. Tạo hoặc thu hồi mã, và xem mỗi mã đã xem những gì.',
@@ -1363,7 +1363,7 @@ export default language({
     'inbox.tab.waitingAllCount':
       'Đang chờ ({count})',
     'till.ownerRunHelpNamed':
-      'Quầy này đăng nhập với tên {name}, một người duyệt: ngoài bán hàng còn có thể phê duyệt và ghi sổ. Ai đứng ở màn hình này cũng thao tác dưới tên {name}: hãy đăng xuất trước khi rời quầy.',
+      'Quầy này ngoài bán hàng còn có thể phê duyệt và ghi sổ. Ai đứng ở màn hình này cũng thao tác dưới tên {name}: hãy đăng xuất trước khi rời quầy.',
     'credentials.draftsFor.title': 'Agent của bạn soạn cho ai',
     'credentials.draftsFor.intro':
       'Mã của agent là của công ty, không phải của một người. Hãy cho biết agent soạn việc cho ai: khi người đó duyệt một yêu cầu của agent là họ tự duyệt việc của mình, điều này bị từ chối khi bắt buộc có người duyệt thứ hai. Đây là lời bạn khai; Pacioli không kiểm tra được.',
