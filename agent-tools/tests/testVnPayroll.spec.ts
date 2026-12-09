@@ -371,14 +371,22 @@ test('calculate_vn_payroll: refusals name the field', async (t) => {
       { ...NV001, code: '012-345-678-901' },
       { ...NV001, code: '012_345_678_901' },
       { ...NV001, code: 'NV-0123-4567-8' },
+      { ...NV001, code: '012--345--678--901' },
+      { ...NV001, code: '012-_345-_678' },
       { ...NV001, code: 'NV-2026-07' },
       { ...NV001, code: '1234-5678' },
     ],
   });
   t.deepEqual(
     fields(e),
-    ['employees[0].code', 'employees[1].code', 'employees[2].code'],
-    'a citizen ID with "-" or "_" and 9 digits split by "-" refused; NV-2026-07 and 8 digits taken'
+    [
+      'employees[0].code',
+      'employees[1].code',
+      'employees[2].code',
+      'employees[3].code',
+      'employees[4].code',
+    ],
+    'a citizen ID with "-" or "_" (one or several) and 9 digits split by "-" refused; NV-2026-07 and 8 digits taken'
   );
   t.ok(/even with "-" or "_"/.test(e.message), 'the words say so');
   const direct = calculateVnPayroll({
