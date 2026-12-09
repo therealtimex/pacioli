@@ -976,6 +976,51 @@ test('#95: a named approver decides as a Human, under its own name', async (t) =
   t.end();
 });
 
+test('#95: a rejection’s sign-in line doesn’t say approved (vi, pl; Product/UX r139 S2)', async (t) => {
+  // The line names the sign-in that decided, whichever way: "Decided
+  // with …". vi and pl said "approved" (Đã duyệt / Zatwierdzono), wrong
+  // on a rejection.
+  const said = async (lang: Lang, approverCredential: string) => {
+    as('owner', lang);
+    const page = await mountPage(path.join(parts, 'DecisionRecord.vue'), {
+      props: {
+        decision: {
+          decision: 'reject',
+          approverId: 'Sample Approver',
+          approverKind: 'human',
+          reason: 'Wrong account (synthetic)',
+          decidedAt: '2026-12-07T03:00:00.000Z',
+          signatureValid: true,
+          approverCredential,
+          credentialRevokedAt: null,
+        },
+      },
+      mocks: mocks({}),
+    });
+    const out = page.text('decision-credential');
+    page.unmount();
+    return out;
+  };
+  t.deepEqual(
+    [await said('vi', 'owner'), await said('vi', 'CRED-0003')],
+    [
+      'Quyết định bằng khóa người duyệt của chủ sở hữu.',
+      'Quyết định bằng mã người duyệt riêng của họ, CRED-0003.',
+    ],
+    'vi: "Quyết định bằng …", for the owner’s key and a named sign-in'
+  );
+  t.deepEqual(
+    [await said('pl', 'owner'), await said('pl', 'CRED-0003')],
+    [
+      'Decyzję podjęto kluczem zatwierdzającego właściciela.',
+      'Decyzję podjęto własnym loginem zatwierdzającego, CRED-0003.',
+    ],
+    'pl: "Decyzję podjęto …", for the owner’s key and a named sign-in'
+  );
+  as('owner');
+  t.end();
+});
+
 test('#95: a decision’s sign-in, and a lapse when it was revoked', async (t) => {
   as('owner');
   const en = words('en');
