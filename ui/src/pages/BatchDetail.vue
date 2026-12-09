@@ -5,6 +5,7 @@
  * Loaded with ?snapshots=1: everything shown comes from what was hashed.
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { draftedForText } from '../lib/credentials';
 import {
   batchApproveBlockers,
   contentOf,
@@ -67,6 +68,10 @@ import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 const props = defineProps<{ id: string }>();
 
 const batch = ref<Batch | null>(null);
+/** #95 P2: an agent's request, whom it was drafted for (as the owner said). */
+const draftedFor = computed(() =>
+  batch.value ? draftedForText(batch.value) : null
+);
 const error = ref('');
 const loading = ref(false);
 /** Task 70b: the decision just sent was already recorded (a replay). */
@@ -224,9 +229,14 @@ const askedAgainText = computed(() => {
 const posting = computed(() =>
   batch.value && !batch.value.draftedBy ? postingNotice(batch.value) : null
 );
+/**
+ * #95: a viewer's sign-in reads the request and changes nothing: no
+ * decide panel, Post or Ask again (absent, not disabled).
+ */
+const reader = computed(() => session.role === 'viewer');
 const ownPost = computed(() => {
   const b = batch.value;
-  return Boolean(b?.draftedBy && postingNotice(b));
+  return Boolean(!reader.value && b?.draftedBy && postingNotice(b));
 });
 const postingOwn = ref(false);
 const postError = ref('');
@@ -287,7 +297,9 @@ const asked = new Set<string>();
 const REASON_REQUESTS = 4;
 async function loadReasons() {
   const b = batch.value;
-  if (!b) return;
+  // #95: the agent's actions are no view of a viewer's (VIEWER_VIEWS): the
+  // snapshot's own line.
+  if (!b || reader.value) return;
   const wanted = (b.items ?? []).filter(
     (i) =>
       i.schemaName === 'JournalEntry' &&
@@ -579,6 +591,14 @@ const typeName = (
           <p v-if="batch.draftedBy" class="font-medium" data-test="drafted-by">
             {{ draftedByText(batch.draftedBy, atTill) }}
           </p>
+          <p
+            v-if="draftedFor"
+            class="text-text-muted"
+            :data-for="batch.draftedFor ?? ''"
+            data-test="drafted-for"
+          >
+            {{ t(draftedFor.key, draftedFor.params) }}
+          </p>
           <p class="break-words">
             <span class="text-text-muted"
               >{{
@@ -854,9 +874,12 @@ const typeName = (
             :replayed="replayed"
             :next="next"
           />
+          <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
           <DecidePanel
             v-else-if="
-              !batch.supersededBy && batch.effectiveStatus !== 'superseded'
+              !reader &&
+              !batch.supersededBy &&
+              batch.effectiveStatus !== 'superseded'
             "
             :id="batch.id"
             :status="batch.status"

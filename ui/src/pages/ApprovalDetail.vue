@@ -5,6 +5,7 @@ import { focusAfter } from '../lib/focusHeading';
  * decision, and (r36) what it signed it posts, checked against the draft.
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { draftedForText } from '../lib/credentials';
 import { RouterLink } from 'vue-router';
 import {
   approvalApproveBlockers,
@@ -59,6 +60,10 @@ import { day } from '../lib/format';
 const props = defineProps<{ id: string }>();
 
 const approval = ref<Approval | null>(null);
+/** #95 P2: an agent's request, whom it was drafted for (as the owner said). */
+const draftedFor = computed(() =>
+  approval.value ? draftedForText(approval.value) : null
+);
 const error = ref('');
 const loading = ref(false);
 const notice = ref('');
@@ -209,10 +214,16 @@ onUnmounted(stopPolling);
  * #11: approved, not posted, drafted in the UI: posted from here (the core's
  * post route and posting gate), by the signed-in person.
  */
+/**
+ * #95: a viewer's sign-in reads the request and changes nothing: no
+ * decide panel, Post or Ask again (absent, not disabled).
+ */
+const reader = computed(() => session.role === 'viewer');
 const ownPost = computed(() => {
   const a = approval.value;
   return Boolean(
-    a?.draftedBy &&
+    !reader.value &&
+      a?.draftedBy &&
       // r36: it would be refused at posting (SignedPosting says why).
       !a.postsDifferently &&
       // r39: an unused approval authorises nothing.
@@ -254,7 +265,7 @@ async function postOwn() {
  * key replaced since: asked for again from here (canRequestOwnAgain).
  */
 const ownAgain = computed(() =>
-  approval.value ? canRequestOwnAgain(approval.value) : false
+  approval.value && !reader.value ? canRequestOwnAgain(approval.value) : false
 );
 const askingAgain = ref(false);
 const askAgainError = ref('');
@@ -512,6 +523,14 @@ usePageTitle(() =>
           >
             {{ t('own.draftedBy', { name: approval.draftedBy }) }}
           </p>
+          <p
+            v-if="draftedFor"
+            class="text-text-muted"
+            :data-for="approval.draftedFor ?? ''"
+            data-test="drafted-for"
+          >
+            {{ t(draftedFor.key, draftedFor.params) }}
+          </p>
           <p class="break-words">
             <span class="text-text-muted"
               >{{
@@ -708,8 +727,9 @@ usePageTitle(() =>
             :replayed="replayed"
             :next="next"
           />
+          <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
           <DecidePanel
-            v-else
+            v-else-if="!reader"
             :id="approval.id"
             :status="approval.status"
             :blockers="blockers"

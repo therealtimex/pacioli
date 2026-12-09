@@ -279,7 +279,7 @@ export const approvalsPostingGate: PostingGate = {
               request.name
             } (till session ${session}) is in batch ${batch.lapsed.join(
               ', '
-            )}, which lapsed when one of its drafts was discarded after a refused submit; it posts nothing. The cashier requests till session ${session}'s batch again (closing). Nothing was posted.`,
+            )}, which lapsed ${batchLapseWhy(batch)}; it posts nothing. The cashier requests till session ${session}'s batch again (closing). Nothing was posted.`,
             {
               field: 'name',
               schemaName: request.schemaName,
@@ -409,6 +409,7 @@ function batchRefusal(
     uncheckable?: { batchId: string; check: SignatureCheck }[];
     stale: string[];
     lapsed: string[];
+    approverRevoked?: string[];
     unedited?: {
       batchId: string;
       difference: {
@@ -472,8 +473,17 @@ function batchRefusal(
       'APPROVAL_REQUIRED',
       `${label} is in approval batch ${batch.lapsed.join(
         ', '
-      )}, which lapsed when one of its drafts was discarded after a refused submit; it posts nothing. Request a new batch (request_batch_approval) or a single approval. Nothing was posted.`,
-      { ...details, batchIds: batch.lapsed, lapsed: true }
+      )}, which lapsed ${batchLapseWhy(batch)}; it posts nothing. Request a new batch (request_batch_approval) or a single approval${
+        batch.approverRevoked?.length ? ': another approver decides it' : ''
+      }. Nothing was posted.`,
+      {
+        ...details,
+        batchIds: batch.lapsed,
+        lapsed: true,
+        ...(batch.approverRevoked?.length
+          ? { approverRevoked: batch.approverRevoked }
+          : {}),
+      }
     );
   }
   // agent-dev N1: the draft wasn't edited; what it posts moved (a stock
@@ -555,4 +565,17 @@ export function refusalFor(doc: Doc, error: unknown): unknown {
     if (own && own.code === error.code) return own;
   }
   return error;
+}
+
+/** #95: why a batch lapsed, in words (a discard, or a revoked approver). */
+function batchLapseWhy(batch: {
+  lapsed: string[];
+  approverRevoked?: string[];
+}): string {
+  const revoked = batch.approverRevoked ?? [];
+  if (revoked.length && revoked.length === batch.lapsed.length)
+    return 'because the named approver who approved it was revoked before it posted (APPROVER_REVOKED)';
+  if (revoked.length)
+    return `when one of its drafts was discarded after a refused submit, or its named approver was revoked before it posted (${revoked.join(', ')})`;
+  return 'when one of its drafts was discarded after a refused submit';
 }

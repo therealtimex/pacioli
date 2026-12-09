@@ -295,6 +295,9 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
         // core2 r106: setup stores no zone that wasn't given).
         timeZone: 'Asia/Ho_Chi_Minh',
         timeZoneSource: 'country',
+        // #95: the owner's name and whom the agent drafts for, unset.
+        ownerApproverName: null,
+        agentDraftsFor: null,
       },
     ],
     'GET: both settings and the time zone (#84)'

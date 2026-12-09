@@ -11,6 +11,8 @@
 import type { ApiError, BatchStop } from './api';
 import { documentTypeName } from './docTypes';
 import { tillSectionOf } from './till';
+import { credentialRefusalKey, nameMismatchParams } from './credentials';
+import { session } from './session';
 
 /** The page's translator (lib/session's t), passed in: no session here. */
 type Translate = (
@@ -66,6 +68,11 @@ export function refusalWords(
   details: unknown,
   t: Translate
 ): string | null {
+  // #95: a viewer's, a named approver's or the owner key's refusals (their
+  // codes are core-dev's issue/95-viewers, not yet in the server's list).
+  const person = credentialRefusalKey(code);
+  if (person)
+    return `${t(person, nameMismatchParams(details, session.name))} (${code})`;
   const key = refusalKey(code);
   if (!key) return null;
   if (code === 'PERIOD_LOCKED') {

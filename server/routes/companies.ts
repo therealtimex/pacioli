@@ -24,9 +24,14 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { currentCompany, MAIN_COMPANY } from '../../agent-tools/companyContext';
 import {
-  authorizeApprover,
+  authorizeCredential,
+  authorizeOwner,
   authorizeTill,
+  credentialOf,
+  recordReadBy,
 } from '../../agent-tools/approverHttp';
+import { isCashierShaped } from '../../agent-tools/cashierCredential';
+import { bearerOf } from '../../agent-tools/http';
 import { AgentToolError, httpStatusFor } from '../../agent-tools/errors';
 import { CompanyError, companies, mainCompany } from '../companies';
 import {
@@ -163,14 +168,37 @@ async function describeWithZone(id: string, fyo: Fyo | null) {
 async function session(ctx: RouteContext) {
   try {
     // #65: a cashier signs in too; the role decides what the page offers.
-    const who = authorizeTill(ctx.req.headers);
+    if (isCashierShaped(bearerOf(ctx.req.headers))) {
+      const who = authorizeTill(ctx.req.headers);
+      if (who.kind === 'cashier') {
+        const c = company();
+        return {
+          company: await describeWithZone(c.id, c.fyo()),
+          role: 'cashier',
+          cashier: who.cashier,
+        };
+      }
+    }
+    // #95: the owner, a named approver, or a viewer (whose read of the
+    // session is recorded, as every read of theirs is). `person` says who;
+    // the owner's is { kind: "owner", credential: "owner" }.
+    const { who } = authorizeCredential(ctx.req.headers);
     const c = company();
+    const fyo = c.fyo();
+    if (fyo && who.kind !== 'owner')
+      await recordReadBy(fyo, who, { route: 'session', path: ctx.path });
     // #84 (lead core2 r105): the zone the pages show times in, from the one
     // source `get_company_context` reads.
-    const described = await describeWithZone(c.id, c.fyo());
-    return who.kind === 'cashier'
-      ? { company: described, role: 'cashier', cashier: who.cashier }
-      : { company: described, role: 'approver' };
+    const described = await describeWithZone(c.id, fyo);
+    return {
+      company: described,
+      role: who.kind === 'viewer' ? 'viewer' : 'approver',
+      person: {
+        kind: who.kind,
+        name: who.kind === 'owner' ? null : who.fullName,
+        credential: credentialOf(who),
+      },
+    };
   } catch (e) {
     throw asHttp(e);
   }
@@ -178,7 +206,7 @@ async function session(ctx: RouteContext) {
 
 async function list(ctx: RouteContext) {
   try {
-    authorizeApprover(ctx.req.headers);
+    authorizeOwner(ctx.req.headers, 'companies');
     const c = company();
     if (c.id !== MAIN_COMPANY)
       return {
@@ -228,7 +256,7 @@ const FIELDS = [
 
 async function create(ctx: RouteContext) {
   try {
-    authorizeApprover(ctx.req.headers);
+    authorizeOwner(ctx.req.headers, 'companies');
     if (company().id !== MAIN_COMPANY)
       throw new HttpError(
         403,
@@ -285,7 +313,7 @@ async function create(ctx: RouteContext) {
 
 /** The owner's request: main's approver token, else 403 owner_only. */
 function assertOwner(ctx: RouteContext): void {
-  authorizeApprover(ctx.req.headers);
+  authorizeOwner(ctx.req.headers, 'companies');
   if (company().id !== MAIN_COMPANY)
     throw new HttpError(
       403,

@@ -119,12 +119,15 @@ export async function loadCompany(
     // #65: a cashier reaches the session and the till only; the rest
     // would be refused (CASHIER_NOT_ALLOWED).
     if (session.role === 'cashier' || !current()) return;
-    try {
-      const list = await api.companies(token);
-      if (current()) session.owner = list.owner;
-    } catch {
-      /* not the owner, as far as this page knows */
-    }
+    // #95: a viewer reads no company list (VIEWER_NOT_ALLOWED): never the
+    // owner.
+    if (session.role !== 'viewer')
+      try {
+        const list = await api.companies(token);
+        if (current()) session.owner = list.owner;
+      } catch {
+        /* not the owner, as far as this page knows */
+      }
     // The company's own decimals and fiscal year (WP4 view route); and its
     // zone from an older server. Optional.
     try {

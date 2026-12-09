@@ -11,6 +11,7 @@ import * as approvals from './approvals';
 import * as cashiers from './cashiers';
 import * as companies from './companies';
 import * as companySetup from './companySetup';
+import * as credentials from './credentials';
 import * as health from './health';
 import * as localApp from './localApp';
 import * as setup from './setup';
@@ -24,6 +25,9 @@ export function registerRoutes(router: Router) {
   localApp.register(router);
   agentTools.register(router);
   agentAccess.register(router);
+  // #95: before approvals, whose /api/approvals/:id would read "whoami"
+  // and "credentials" as ids.
+  credentials.register(router);
   approvals.register(router);
   companies.register(router);
   till.register(router);

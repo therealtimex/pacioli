@@ -41,6 +41,12 @@ import DocumentHistory from '../components/DocumentHistory.vue';
 import StockLinksCard from '../components/StockLinksCard.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
+/**
+ * #95: a viewer's sign-in: no Print (not a view a viewer reads) and no
+ * links to pages a viewer doesn't open (quotes, orders, contacts, price
+ * lists): their names as text.
+ */
+const reader = computed(() => session.role === 'viewer');
 const props = defineProps<{ schemaName: string; name: string }>();
 
 const doc = useLoad(() =>
@@ -157,7 +163,7 @@ usePageTitle(() =>
         }}</Badge>
       </header>
       <PrintButton
-        v-if="canPrint(d.schemaName, state)"
+        v-if="!reader && canPrint(d.schemaName, state)"
         :schema-name="d.schemaName"
         :name="d.name"
         :draft="state === 'draft'"
@@ -171,28 +177,32 @@ usePageTitle(() =>
 
       <Card class="p-4">
         <p
-          v-if="quote || order || priceList || contactParty"
+          v-if="quote || order || priceList || (contactParty && !reader)"
           class="text-sm mb-3 flex flex-wrap gap-x-4 gap-y-1"
           data-test="doc-origin"
         >
           <span v-if="quote"
             >{{ t('docPage.fromQuote') }}{{ ' '
             }}<router-link
+              v-if="!reader"
               :to="{ name: 'quote', params: { name: quote } }"
               class="link id"
               >{{ quote }}</router-link
-            ></span
+            ><span v-else class="id">{{ quote }}</span></span
           >
           <span v-if="order"
             >{{ t('docPage.fromOrder') }}{{ ' '
             }}<router-link
+              v-if="!reader"
               :to="{ name: 'order', params: { name: order } }"
               class="link id"
               data-test="doc-order"
               >{{ order }}</router-link
-            ></span
+            ><span v-else class="id" data-test="doc-order">{{
+              order
+            }}</span></span
           >
-          <span v-if="contactParty"
+          <span v-if="contactParty && !reader"
             ><router-link
               :to="{ name: 'contacts', query: { party: contactParty } }"
               class="link"
@@ -203,10 +213,11 @@ usePageTitle(() =>
           <span v-if="priceList"
             >{{ t('quotes.priceList') }}:{{ ' '
             }}<router-link
+              v-if="!reader"
               :to="{ name: 'price-list', params: { name: priceList } }"
               class="link"
               >{{ priceList }}</router-link
-            ></span
+            ><span v-else>{{ priceList }}</span></span
           >
         </p>
         <DocumentContent

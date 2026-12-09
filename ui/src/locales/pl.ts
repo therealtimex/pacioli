@@ -1276,6 +1276,148 @@ export default language({
       'Szkic zmienił się po zatwierdzeniu. Poproś o zatwierdzenie ponownie. Nic nie zostało zaksięgowane.',
     'own.refused.invalid':
       'Podpis zatwierdzenia się nie weryfikuje. Nic nie zostało zaksięgowane; powiadom osobę, która prowadzi ten serwer.',
+    // #95 (ui r138): named approvers and viewers, their sign-ins and refusals.
+    'signin.person.approver':
+      'To login zatwierdzającego z nazwiskiem: zatwierdzasz, księgujesz i tworzysz szkice pod nazwiskiem nadanym przez właściciela. Nie wpisujesz nazwiska.',
+    'signin.person.viewer':
+      'To login osoby przeglądającej: czytasz księgi pod nazwiskiem nadanym przez właściciela. Nie wpisujesz nazwiska.',
+    'viewer.banner':
+      'Zalogowano jako {name}, przeglądanie: możesz czytać księgi, nie możesz ich zmieniać.',
+    'app.role.viewer': 'Przeglądający',
+    'app.role.namedApprover': 'Zatwierdzający (własny login)',
+    'credentials.refused.viewerNotAllowed':
+      'Login przeglądającego służy tylko do czytania ksiąg: sprawozdań, ksiąg rachunkowych, budżetów i listy zatwierdzeń. Zatwierdzanie, księgowanie, szkice i ustawienia wymagają zatwierdzającego.',
+    'credentials.refused.ownerOnly':
+      'Robi to tylko właściciel (klucz zatwierdzającego firmy): tworzenie i cofanie loginów, ustawienia, blokada okresu, firmy, klucz agenta i kasjerzy. Twój login zatwierdzającego służy do zatwierdzania, księgowania i szkiców.',
+    'credentials.refused.readNotRecorded':
+      'Nie udało się zapisać tego odczytu, więc nie ma odpowiedzi: każdy odczyt przeglądającego lub zatwierdzającego z nazwiskiem jest zapisywany. Spróbuj ponownie; jeśli to się powtarza, powiedz właścicielowi.',
+    'credentials.refused.nameMismatch':
+      'Klucz zatwierdzającego właściciela zatwierdza jako {name} (tak ustawił właściciel), nie jako {given}. Zatwierdź jako {name} albo jako Delegate; inna osoba zatwierdza własnym loginem zatwierdzającego. Nic nie zostało zatwierdzone.',
+    'credentials.refused.viewerTokenInvalid':
+      'Ten login przeglądającego został cofnięty albo jest nieznany: poproś właściciela o nowy.',
+    'credentials.refused.approverTokenInvalid':
+      'Ten login zatwierdzającego został cofnięty albo jest nieznany: poproś właściciela o nowy.',
+    'decision.credential.owner':
+      'Zatwierdzono kluczem zatwierdzającego właściciela.',
+    'decision.credential.person':
+      'Zatwierdzono własnym loginem zatwierdzającego, {id}.',
+    'decision.credential.revoked': '(login cofnięty {date})',
+    'lapsed.revokedTitle':
+      'To zatwierdzenie nie może już zaksięgować: login, którym je zatwierdzono, został cofnięty.',
+    'lapsed.revokedBatchTitle':
+      'Ten pakiet nie może już zaksięgować: login, którym go zatwierdzono, został cofnięty.',
+    'lapsed.revokedRecord': 'Zapisano:',
+    'lapsed.revoked':
+      '{document} zatwierdzono loginem zatwierdzającego z nazwiskiem, który cofnięto przed zaksięgowaniem ({at}). Nic nie zaksięguje. Poproś o zatwierdzenie ponownie: nową prośbę rozstrzygnie inny zatwierdzający.',
+    'settings.signIns.title': 'Loginy dla innych osób',
+    'settings.signIns.intro':
+      'Zatwierdzający z nazwiskiem zatwierdzają, księgują i tworzą szkice pod własnym nazwiskiem; przeglądający czytają księgi. Twórz i cofaj loginy i sprawdzaj, co każdy czytał.',
+    'settings.signIns.open': 'Otwórz loginy',
+    'credentials.title': 'Loginy',
+    'credentials.intro':
+      'Osoby z własnym loginem. Zatwierdzający z nazwiskiem zatwierdza, księguje i tworzy szkice pod własnym nazwiskiem; przeglądający czyta księgi i niczego nie zmienia. Tworzy je i cofa tylko właściciel, czyli ty.',
+    'credentials.reasonRequired': 'Podaj powód.',
+    'credentials.owner.title': 'Twoje nazwisko jako właściciela',
+    'credentials.owner.intro':
+      'Klucz zatwierdzającego zatwierdza jako Człowiek pod tym nazwiskiem. Gdy jest ustawione, decyzja kluczem pod innym nazwiskiem jest odrzucana; Delegate zatwierdza pod własnym identyfikatorem.',
+    'credentials.owner.is': 'Klucz zatwierdzającego zatwierdza jako {name}.',
+    'credentials.owner.unset':
+      'Nie ustawiono: klucz zatwierdzającego zatwierdza pod nazwiskiem wpisanym przy logowaniu.',
+    'credentials.owner.change': 'Zmień nazwisko',
+    'credentials.owner.set': 'Ustaw nazwisko',
+    'credentials.owner.name': 'Imię i nazwisko',
+    'credentials.owner.save': 'Zapisz nazwisko',
+    'credentials.owner.saved':
+      'Klucz zatwierdzającego zatwierdza teraz jako {name}.',
+    'credentials.make.title': 'Utwórz login',
+    'credentials.make.kind': 'Co robi ta osoba',
+    'credentials.kind.approver': 'Zatwierdzający',
+    'credentials.kind.viewer': 'Przeglądający',
+    'credentials.kindHelp.approver':
+      'Zatwierdza, księguje i tworzy szkice pod własnym nazwiskiem. Bez ustawień, loginów, firm, kasjerów i klucza agenta. To, co czyta, jest zapisywane.',
+    'credentials.kindHelp.viewer':
+      'Czyta sprawozdania, księgi, budżety i listę zatwierdzeń i niczego nie zmienia. To, co czyta, jest zapisywane.',
+    'credentials.make.name': 'Imię i nazwisko',
+    'credentials.make.nameHelp':
+      'Osoba, dla której jest login: jej decyzje i odczyty są zapisywane pod tym nazwiskiem.',
+    'credentials.make.nameRequired': 'Wpisz imię i nazwisko tej osoby.',
+    'credentials.make.nameBad': 'Od 1 do 140 znaków, w jednym wierszu.',
+    'credentials.make.send.approver': 'Utwórz login zatwierdzającego',
+    'credentials.make.send.viewer': 'Utwórz login przeglądającego',
+    'credentials.made.title.approver': 'Login zatwierdzającego: {name}',
+    'credentials.made.title.viewer': 'Login przeglądającego: {name}',
+    'credentials.made.once':
+      'Pokazujemy go tylko raz. Nie da się go pokazać ponownie: jeśli zginie, cofnij go i utwórz nowy.',
+    'credentials.made.token': 'Login',
+    'credentials.made.tokenHelp.approver':
+      'Przekaż go tej osobie, nigdy agentowi. Każdy, kto go ma, zatwierdza pod jej nazwiskiem.',
+    'credentials.made.tokenHelp.viewer':
+      'Przekaż go tej osobie. Każdy, kto go ma, czyta księgi pod jej nazwiskiem.',
+    'credentials.made.added.approver':
+      '{name} może się teraz logować jako zatwierdzający.',
+    'credentials.made.added.viewer':
+      '{name} może się teraz logować jako przeglądający.',
+    'credentials.agentNow':
+      'Od teraz twój agent potrzebuje klucza agenta tej firmy także na tym komputerze: loguje się tu osoba z własnym loginem. Bez klucza jego wywołania są odrzucane.',
+    'credentials.list': 'Kto ma login',
+    'credentials.none':
+      'Nie ma jeszcze zatwierdzających z nazwiskiem ani przeglądających.',
+    'credentials.col.name': 'Imię i nazwisko',
+    'credentials.col.kind': 'Rodzaj',
+    'credentials.col.made': 'Utworzono',
+    'credentials.col.state': 'Stan',
+    'credentials.madeBy': '{at}, przez {by}',
+    'credentials.active': 'Aktywny',
+    'credentials.revokedAt': 'Cofnięty {at} przez {by}: {reason}',
+    'credentials.revoke': 'Cofnij',
+    'credentials.revokeTitle': 'Cofnąć login: {name}?',
+    'credentials.revokeWhat.approver':
+      'Od następnego kroku login jest odrzucany. Zatwierdzone przez tę osobę i niezaksięgowane wnioski wygasają: każdy wymaga nowej decyzji. Jej decyzje zostają zapisane. Nie da się tego odwrócić.',
+    'credentials.revokeWhat.viewer':
+      'Od następnego kroku login jest odrzucany. To, co ta osoba czytała, zostaje zapisane. Nie da się tego odwrócić.',
+    'credentials.revoked': 'Login cofnięty: {name}.',
+    'credentials.lapsed':
+      'Te wnioski wymagają nowej decyzji: zatwierdził je {name}, a nie zostały zaksięgowane.',
+    'credentials.reads.open': 'Odczyty',
+    'credentials.reads.title': 'Co czytał(a): {name}',
+    'credentials.reads.intro':
+      'Najnowsze najpierw, po 100. Każdy odczyt zapisano, zanim udzielono odpowiedzi.',
+    'credentials.reads.total.one': 'Zapisano {count} odczyt',
+    'credentials.reads.total.few': 'Zapisano {count} odczyty',
+    'credentials.reads.total.many': 'Zapisano {count} odczytów',
+    'credentials.reads.total.other': 'Zapisano {count} odczytu',
+    'credentials.reads.none': 'Jeszcze nic nie czytano.',
+    'credentials.reads.col.at': 'Kiedy',
+    'credentials.reads.col.what': 'Co',
+    'credentials.reads.newer': 'Nowsze',
+    'credentials.reads.older': 'Starsze',
+    'credentials.reads.page': 'Strona {page} z {pages}',
+    'credentials.reads.close': 'Zamknij',
+    // #95 P2 (core-dev 0cd70773): whom the agent drafts for.
+    'approval.draftedFor.owner':
+      'Przygotowane przez agenta dla właściciela (tak ustawił właściciel).',
+    'approval.draftedFor.person':
+      'Przygotowane przez agenta dla {id} (tak ustawił właściciel).',
+    'approval.draftedFor.unknown':
+      'Przygotowane przez agenta; Pacioli nie wie, dla kogo.',
+    'credentials.draftsFor.title': 'Dla kogo pracuje twój agent',
+    'credentials.draftsFor.intro':
+      'Klucz agenta należy do firmy, nie do osoby. Powiedz, czyją pracę agent przygotowuje: gdy ta osoba zatwierdza prośbę agenta, zatwierdza własną pracę, co jest odrzucane, gdy wymagany jest drugi zatwierdzający. To twoje oświadczenie; Pacioli nie może go sprawdzić.',
+    'credentials.draftsFor.warn':
+      'Wymagany jest drugi zatwierdzający, ale nie powiedziałeś, dla kogo pracuje twój agent. Dopóki tego nie zrobisz, osoba może zatwierdzić to, co sama zleciła agentowi.',
+    'credentials.draftsFor.is': 'Twój agent pracuje dla {who}.',
+    'credentials.draftsFor.unset':
+      'Nie ustawiono: Pacioli nie wie, dla kogo pracuje twój agent.',
+    'credentials.draftsFor.revoked':
+      'To logowanie odwołano {at}: wybierz ponownie.',
+    'credentials.draftsFor.owner': 'Ty (właściciel)',
+    'credentials.draftsFor.ownerInline': 'ciebie, właściciela',
+    'credentials.draftsFor.none': 'Nie ustawiono',
+    'credentials.draftsFor.change': 'Zmień',
+    'credentials.draftsFor.save': 'Zapisz',
+    'credentials.draftsFor.saved': 'Twój agent pracuje teraz dla {who}.',
+    'credentials.draftsFor.cleared':
+      'Usunięto: Pacioli nie wie, dla kogo pracuje twój agent.',
     'settings.title': 'Ustawienia',
     'settings.on': 'Włączone',
     'settings.off': 'Wyłączone',
@@ -3259,6 +3401,8 @@ export default language({
     // #68 P2 (S1-1, S3-8, S3-11): odrzucone wywołania agenta i jego klucz.
     'agentAccess.reason.cashier_sign_ins':
       'Twój agent został odrzucony o {at}. Ta firma ma logowania kasjerów, więc twój agent potrzebuje teraz swojego klucza także na tym komputerze.',
+    'agentAccess.reason.person_sign_ins':
+      'Twój agent został odrzucony o {at}. Ta firma ma logowania zatwierdzających lub przeglądających, więc twój agent potrzebuje teraz swojego klucza także na tym komputerze.',
     'agentAccess.reason.approver_key':
       'Twój agent wysłał o {at} twój klucz zatwierdzającego. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może zatwierdzać. Usuń go z agenta, daj agentowi jego klucz agenta i wymień swój klucz zatwierdzającego.',
     'agentAccess.reason.remote_bad_key':
@@ -3273,6 +3417,8 @@ export default language({
       'Agent firmy {name} został odrzucony o {at}: folder jego firmy się nie otworzył (zobacz Firmy).',
     'agentAccess.short.cashier_sign_ins':
       'Brak klucza agenta: ta firma ma logowania kasjerów',
+    'agentAccess.short.person_sign_ins':
+      'Brak klucza agenta: ta firma ma logowania zatwierdzających lub przeglądających',
     'agentAccess.short.approver_key': 'Agent wysłał klucz zatwierdzającego',
     'agentAccess.short.remote_bad_key':
       'Z innego komputera: brak klucza albo klucz błędny',

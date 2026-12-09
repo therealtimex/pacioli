@@ -53,7 +53,7 @@ import {
   type InboxListRow,
   type InboxTab,
 } from '../lib/inbox';
-import { t, tn } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { isCashierWho, requesterText } from '../lib/cashierNames';
 import { amt, day, daysAgo, whenParts } from '../lib/format';
 import { focusAfter } from '../lib/focusHeading';
@@ -369,7 +369,9 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
         >
           {{ t('inbox.reviewOldest') }}
         </Button>
+        <!-- #95: a viewer drafts nothing: no New at all. -->
         <div
+          v-if="session.role !== 'viewer'"
           class="inbox-new"
           data-test="new-box"
           @keydown="onNewKey"
@@ -639,6 +641,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                 class="text-sm text-text-muted"
                 data-test="row-decided-by"
                 >{{ decidedBy(r)!.words
+
 
                 }}<template v-if="decidedBy(r)!.name"
                   >{{ ' '

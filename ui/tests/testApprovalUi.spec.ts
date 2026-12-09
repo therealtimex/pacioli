@@ -901,10 +901,14 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
     decide.map((r) => r.pattern).sort(),
     // #11's routes, #35's period lock (Spike 08 r3) and #91's donor value
     // and letter: all approver token only, like decide.
+    // #95: the owner's sign-ins (made and revoked on the owner key only,
+    // testCredentials95).
     [
       '/api/approvals/:id/decide',
       '/api/approvals/:id/post',
       '/api/approvals/contribution-value',
+      '/api/approvals/credentials',
+      '/api/approvals/credentials/:id/revoke',
       '/api/approvals/donor-letter',
       '/api/approvals/period-lock',
       '/api/approvals/request',
@@ -9132,8 +9136,9 @@ test('ui r15: the report and list views through the UI client, on a real server'
       ['IN-SCH3-BS', 'preview', false],
       ['IN-SCH3-PL', 'preview', false],
       ['IN-GSTR-3B', 'preview', false],
+      ['US-990-PVIII', 'preview', false],
     ],
-    'the forms list: Vietnam’s two and India’s three (#33, #24), previews, not for this US company'
+    'the forms list: Vietnam’s two, India’s three and the US nonprofit Part VIII (#33, #24, #94), previews, not for this US company'
   );
 
   // Tax templates: one added and changed, with its history.
@@ -24671,6 +24676,20 @@ test('tools r124 (lead r122, Product/UX S3 and S4 on f0b5a91b): Archive says “
     ],
     'the row’s third wording in en, vi and pl as Product/UX gave it; the linked dialog names the workspace, the other one doesn’t'
   );
+  // tools r127 (Product/UX on r124 and r126): in vi the workspace is "left
+  // empty" (để trống) for another company, not "given back" (trả lại).
+  t.deepEqual(
+    [
+      (TABLES.vi as Record<string, string>)[
+        'companies.act.what.archiveLinked'
+      ].includes('không gian làm việc {slug} được để trống cho công ty khác.'),
+      Object.values(TABLES.vi as Record<string, string>).some((v) =>
+        v.includes('được trả lại cho công ty khác')
+      ),
+    ],
+    [true, false],
+    'vi: “…không gian làm việc {slug} được để trống cho công ty khác”, and “được trả lại cho công ty khác” nowhere'
+  );
   t.end();
 });
 
@@ -29605,7 +29624,9 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
       // The page-wide handler says them too (a till view on any page: the
       // session page's load), and asks before the refused-token check
       // (#79: a till view's FORBIDDEN is never a refused token).
-      /const wait = tillWaitOf\(err\);\s*if \(wait\) return wait\.words;\s*if \(isTokenRefusal\(err\)\)/.test(
+      // (#95: a person's sign-in refused, signed out with its own words,
+      // between the two: still after the till's.)
+      /const wait = tillWaitOf\(err\);\s*if \(wait\) return wait\.words;\s*(?:\/\/[^\n]*\n\s*)*if \(isCredentialTokenInvalid\(err\.code\)\) \{[\s\S]*?return words;\s*\}\s*if \(isTokenRefusal\(err\)\)/.test(
         useApiSrc
       ),
       [
@@ -30605,6 +30626,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         null,
         [
           ['cashier_sign_ins', 'agent-key'],
+          ['person_sign_ins', 'agent-key'],
           ['approver_key', 'agent-key'],
           ['remote_bad_key', 'agent-key'],
           ['no_key', 'companies'],
@@ -35970,7 +35992,8 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
     );
     const appSrc = fs.readFileSync(path.join(root, 'ui/src/App.vue'), 'utf8');
     t.ok(
-      /v-if="session\.token && session\.zoneLoading"[\s\S]*?<router-view v-else \/>/.test(
+      // #95: the page (and a viewer's banner above it) in the v-else.
+      /v-if="session\.token && session\.zoneLoading"[\s\S]*?<template v-else>[\s\S]*?<router-view \/>\s*<\/template>/.test(
         appSrc
       ),
       'App.vue shows the page only once the zone is known (or given up on)'

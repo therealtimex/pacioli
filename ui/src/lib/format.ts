@@ -96,6 +96,17 @@ export function when(iso: string | null | undefined) {
 }
 
 /**
+ * #95: an ISO timestamp's date in the company's time zone (#84), as `day`
+ * writes it: "the sign-in revoked 2026-12-08".
+ */
+export function zonedDay(iso: string | null | undefined) {
+  if (!iso) return '';
+  if (CALENDAR_DATE.test(iso)) return day(iso);
+  const p = zonedParts(iso, zone());
+  return p ? day(p.date) : iso;
+}
+
+/**
  * Task 70: `when` in two pieces, for a line that keeps each whole and may
  * break between them: the date and time, then the zone's words ("(Ho Chi
  * Minh)", vi "(giờ Hồ Chí Minh)"). A language whose words don't start with

@@ -98,8 +98,11 @@ import {
 } from './approvals';
 import {
   TillCredential,
-  authorizeApprover,
+  authorizeApproverWho,
+  authorizeReader,
   authorizeTill,
+  recordReadBy,
+  type ReaderWho,
 } from './approverHttp';
 import {
   assertSessionVisible,
@@ -333,6 +336,7 @@ export const VIEW_ROUTES = [
   'gstr-1',
   'sales-tax',
   '1099-totals',
+  'form-990-summary',
   'bank',
   'bank-lines',
   'agent-actions',
@@ -393,6 +397,8 @@ export interface ViewRequest {
   params?: Record<string, string | undefined>;
   query?: Record<string, string | undefined>;
   headers: IncomingMessage['headers'];
+  /** #95: the request's path, for the read record. */
+  path?: string;
 }
 
 type Payload = Record<string, unknown>;
@@ -752,9 +758,18 @@ export async function handleViewRequest(
   options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
 ): Promise<{ status: number; payload: unknown }> {
   try {
-    const cred: TillCredential = TILL_VIEWS.includes(request.route)
-      ? authorizeTill(request.headers)
-      : (authorizeApprover(request.headers), { kind: 'approver' });
+    // #95 (plan-95 §2): a viewer reads only VIEWER_VIEWS (the till's
+    // views are never among them); a named approver reads every view the
+    // owner does. Both reads are recorded below, before the answer.
+    let cred: TillCredential = { kind: 'approver' };
+    let who: ReaderWho | null = null;
+    if (TILL_VIEWS.includes(request.route)) {
+      cred = authorizeTill(request.headers);
+      if (cred.kind === 'approver')
+        who = authorizeApproverWho(request.headers, request.route).who;
+    } else {
+      who = authorizeReader(request.headers, request.route).who;
+    }
     if (request.method !== 'GET') {
       throw new AgentToolError(
         'METHOD_NOT_ALLOWED',
@@ -769,6 +784,12 @@ export async function handleViewRequest(
       );
     }
     const query = request.query ?? {};
+    if (who)
+      await recordReadBy(fyo, who, {
+        route: request.route,
+        path: request.path ?? `/api/view/${request.route}`,
+        query,
+      });
     const payload = await ROUTES[request.route](
       fyo,
       query,
@@ -1030,6 +1051,26 @@ const form1099Query = s.object({
   format: s.optional(s.enum(['json', 'csv'] as const)),
   ...Object.fromEntries(
     BOX_KEYS.map((k) => [`t.${k}`, s.optional(s.money({}))])
+  ),
+});
+// #94: the Form 990 summary. Stated years as `stated.2025=31000.00`
+// (their source reads "stated on the page").
+const form990Query = s.object({
+  fiscalYear: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a year, e.g. 2026',
+  }),
+  firstTaxYear: s.optional(
+    s.string({ pattern: /^\d{4}$/, patternHint: 'a year, e.g. 2024' })
+  ),
+  firstTaxYearShort: s.optional(s.enum(['true', 'false'] as const)),
+  format: s.optional(s.enum(['json', 'csv'] as const)),
+  /** Account numbers whose dues go on Part VIII line 1b, separated by commas. */
+  duesOnLine1b: s.optional(
+    s.string({
+      pattern: /^\d{3,10}(,\d{3,10})*$/,
+      patternHint: 'account numbers separated by commas, e.g. 4220',
+    })
   ),
 });
 // #91: donor contributions and the acknowledgment check, per calendar year.
@@ -2046,6 +2087,37 @@ const ROUTES: Record<
     };
   },
 
+  async 'form-990-summary'(fyo, query) {
+    const stated = Object.entries(query)
+      .filter(([k]) => /^stated\.\d{4}$/.test(k))
+      .map(([k, v]) => ({
+        fiscalYear: k.slice('stated.'.length),
+        amount: v,
+        source: 'stated on the page',
+      }));
+    const rest = Object.fromEntries(
+      Object.entries(query).filter(([k]) => !k.startsWith('stated.'))
+    );
+    const q = parse<InferShape<typeof form990Query.shape>>(form990Query, rest);
+    return {
+      form990: await read(
+        fyo,
+        'get_form_990_summary',
+        defined({
+          fiscalYear: q.fiscalYear,
+          firstTaxYear: q.firstTaxYear,
+          firstTaxYearShort:
+            q.firstTaxYearShort === undefined
+              ? undefined
+              : q.firstTaxYearShort === 'true',
+          format: q.format,
+          statedGrossReceipts: stated.length ? stated : undefined,
+          duesOnLine1b: q.duesOnLine1b?.split(','),
+        })
+      ),
+    };
+  },
+
   async '1099-totals'(fyo, query) {
     const q = parse<Record<string, string | undefined>>(form1099Query, query);
     const thresholds = Object.fromEntries(
@@ -2787,7 +2859,7 @@ export async function handleSourceFileRequest(
     body: Buffer.from(JSON.stringify(payload)),
   });
   try {
-    authorizeApprover(request.headers);
+    const { who } = authorizeApproverWho(request.headers, 'source-file');
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       throw new AgentToolError(
         'METHOD_NOT_ALLOWED',
@@ -2802,6 +2874,12 @@ export async function handleSourceFileRequest(
       );
     }
     const sha = (request.params.sha256 ?? '').toLowerCase();
+    // #95 S3-2 (agent-dev's reading, lead): a named approver's read is
+    // recorded before any byte is sent; a refused record is 503.
+    await recordReadBy(fyo, who, {
+      route: 'source-file',
+      path: `/api/view/source-file/${sha}`,
+    });
     const records = await linksWithHash(fyo, sha);
     // Lead tools-task r8: also the version a live approval signed, after the
     // draft's file was replaced, so the approver can compare the two.
@@ -2890,7 +2968,10 @@ export async function handlePartyStatementPdfRequest(
   options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
 ): Promise<SourceFileResponse> {
   try {
-    authorizeApprover(request.headers);
+    const { who } = authorizeApproverWho(
+      request.headers,
+      'party-statement.pdf'
+    );
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       throw new AgentToolError(
         'METHOD_NOT_ALLOWED',
@@ -2909,6 +2990,13 @@ export async function handlePartyStatementPdfRequest(
       request.query
     );
     period(q.from, q.to);
+    // #95 S3-2: recorded before the PDF is made or sent; a refused record
+    // is 503.
+    await recordReadBy(fyo, who, {
+      route: 'party-statement.pdf',
+      path: '/api/view/party-statement.pdf',
+      query: request.query,
+    });
     const out = await serialized(() =>
       statementPdf(fyo, {
         party: q.party,

@@ -16,6 +16,13 @@ import {
   cashierRefusalKey,
   isCashierToken,
 } from '../lib/cashiers';
+import {
+  credentialRefusalKey,
+  OWNER_PAGES,
+  personShapeOf,
+  VIEWER_HOME,
+  viewerMayOpen,
+} from '../lib/credentials';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -59,6 +66,16 @@ const focusMarked = () =>
   focusAfter(errorField.value === 'name' ? '#signin-name' : '#signin-token');
 /** #65: a cashier's sign-in: no name asked (the approver gave theirs). */
 const cashierToken = computed(() => isCashierToken(tokenInput.value));
+/**
+ * #95: a named approver's or a viewer's own sign-in: no name asked (the
+ * owner gave it; the server says it: the session's `person`).
+ */
+const personToken = computed(() => personShapeOf(tokenInput.value));
+/** Where to go after signing in: `next` when this sign-in may open it. */
+function landing(next: string, may: (name: string) => boolean) {
+  const name = String(router.resolve(next).name ?? '');
+  return may(name) ? next : null;
+}
 
 async function submit() {
   error.value = '';
@@ -70,7 +87,7 @@ async function submit() {
     void focusMarked();
     return;
   }
-  if (!cashierToken.value && !name.value.trim()) {
+  if (!cashierToken.value && !personToken.value && !name.value.trim()) {
     askName.value = true;
     error.value = t('signin.needName');
     errorField.value = 'name';
@@ -86,6 +103,24 @@ async function submit() {
     // #65: the session says who the token is. A cashier signs in under the
     // name the approver gave and opens the till; an approver as before.
     const who = await api.session(token);
+    // #95: a named approver or a viewer: who they are comes from the
+    // sign-in itself (the session's `person`); the name can't be changed
+    // here.
+    const me = who.person;
+    if (me && (me.kind === 'viewer' || who.role === 'viewer')) {
+      signIn(token, me.name ?? '', 'viewer', null, me.credential);
+      tokenInput.value = '';
+      await router.replace(
+        landing(next, viewerMayOpen) ?? { name: VIEWER_HOME }
+      );
+      return;
+    }
+    if (me && me.kind === 'approver') {
+      signIn(token, me.name ?? '', 'approver', null, me.credential);
+      tokenInput.value = '';
+      await router.replace(landing(next, (n) => !OWNER_PAGES.has(n)) ?? '/');
+      return;
+    }
     if (who.role === 'cashier' && who.cashier) {
       signIn(token, who.cashier.fullName, 'cashier', who.cashier);
       tokenInput.value = '';
@@ -100,13 +135,17 @@ async function submit() {
       return;
     }
     await api.check(token);
-    signIn(token, name.value.trim());
+    // #95: the owner's key says so (an older server doesn't: still the
+    // owner, as before).
+    signIn(token, name.value.trim(), 'approver', null, me?.credential ?? null);
     rememberName(name.value);
     tokenInput.value = '';
     await router.replace(next);
   } catch (err) {
     const cashierWords =
-      err instanceof ApiError ? cashierRefusalKey(err.code) : null;
+      err instanceof ApiError
+        ? cashierRefusalKey(err.code) ?? credentialRefusalKey(err.code)
+        : null;
     if (cashierWords) {
       error.value = t(cashierWords);
       errorField.value = 'token';
@@ -181,6 +220,14 @@ async function submit() {
       </p>
       <p v-if="cashierToken" class="text-sm" data-test="signin-cashier">
         {{ t('signin.cashier') }}
+      </p>
+      <p
+        v-else-if="personToken"
+        class="text-sm"
+        :data-kind="personToken"
+        data-test="signin-person"
+      >
+        {{ t(`signin.person.${personToken}`) }}
       </p>
       <p
         v-else-if="!askName"

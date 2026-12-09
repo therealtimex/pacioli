@@ -12,8 +12,8 @@
  * cancel request: a destructive Approve the cancellation and a safe Keep the
  * invoice (a rejection), with its own one-tap reason.
  */
-import { computed, nextTick, onMounted, ref } from 'vue';
-import { session, t, tn } from '../lib/session';
+import { computed, nextTick, onMounted, ref, watchEffect } from 'vue';
+import { isNamedApprover, session, t, tn } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { amt } from '../lib/format';
 import {
@@ -67,7 +67,14 @@ const emit = defineEmits<{ (e: 'decided', replayed: boolean): void }>();
 const reason = ref('');
 // Kept for this tab's session with the Delegate's id and authority, so
 // deciding a run of batches (or reloading) keeps the choice whole.
+/** #95: a named approver's sign-in (lib/session isNamedApprover). */
+const named = computed(() => isNamedApprover());
 const decider = session.decider;
+// ... and only as a Human (the server refuses a Delegate from it): a choice
+// kept from before can't carry over.
+watchEffect(() => {
+  if (named.value && decider.kind !== 'human') decider.kind = 'human';
+});
 const choice = ref<'approve' | 'reject' | null>(null);
 /**
  * Task 70b (S3-3): the Delegate choice, shown once asked for ("Deciding for
@@ -311,7 +318,9 @@ async function send() {
               t('decide.signedInName', { name: deciderName() })
             }}</span>
           </label>
-          <label class="radio">
+          <!-- #95: a named approver's sign-in decides as its own name, a
+               Human; a Delegate decides with the owner's key. -->
+          <label v-if="!named" class="radio">
             <input
               v-model="decider.kind"
               type="radio"

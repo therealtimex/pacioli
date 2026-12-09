@@ -32,6 +32,7 @@ import {
 } from '../batches';
 import { approverToken, assertApproverCompany } from '../approvals';
 import { lapseOf } from '../approvalEvents';
+import { credentialRevokedAt } from '../personCredential';
 import { recordSubmitRefusal } from '../lapse';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
 import { loadDoc } from '../helpers';
@@ -229,17 +230,30 @@ export async function postApprovedBatch(
       { field: 'batchId', batchId: batch.id, status: batch.status }
     );
   }
-  // Lead's discard rule: a lapsed batch posts nothing.
-  const lapse = await lapseOf(fyo, batch.id);
+  // Lead's discard rule: a lapsed batch posts nothing. #95 S3-1: nor one
+  // decided with a named approver's sign-in revoked since (as a revoke
+  // lapse, recorded or not).
+  const revokedAt = await credentialRevokedAt(fyo, batch.approverCredential);
+  const lapse =
+    (await lapseOf(fyo, batch.id)) ??
+    (revokedAt ? { code: 'APPROVER_REVOKED', schemaName: '', name: '' } : null);
   if (lapse) {
     throw new AgentToolError(
       'APPROVAL_REQUIRED',
-      `Approval batch ${batch.id} lapsed when ${lapse.schemaName} ${
-        lapse.name
-      } was discarded after a refused submit (${String(
-        lapse.code
-      )}); it posts nothing. Request a new batch for its other drafts. Nothing was posted.`,
-      { field: 'batchId', batchId: batch.id, lapsed: true }
+      // #95: a named approver revoked before it posted, or a discard.
+      lapse.code === 'APPROVER_REVOKED'
+        ? `Approval batch ${batch.id} lapsed: the named approver who approved it was revoked before it posted (APPROVER_REVOKED); it posts nothing. Request a new batch: another approver decides it. Nothing was posted.`
+        : `Approval batch ${batch.id} lapsed when ${lapse.schemaName} ${
+            lapse.name
+          } was discarded after a refused submit (${String(
+            lapse.code
+          )}); it posts nothing. Request a new batch for its other drafts. Nothing was posted.`,
+      {
+        field: 'batchId',
+        batchId: batch.id,
+        lapsed: true,
+        ...(lapse.code === 'APPROVER_REVOKED' ? { lapseCode: lapse.code } : {}),
+      }
     );
   }
   const items = await getBatchItems(fyo, batch.id);
