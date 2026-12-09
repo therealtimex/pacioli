@@ -1308,4 +1308,20 @@ test('teardown: approver token for this file', (t) => {
   t.end();
 });
 
+// #114 tools r133: get_einvoice_status reads einvoiceSnapshot (a Vietnamese
+// field) only while e-invoicing is on; this company isn't Vietnamese.
+test('#114 get_einvoice_status outside Vietnam: off, an empty list, no error', async (t) => {
+  const [inv] = (await fyo.db.getAllRaw('SalesInvoice', {
+    fields: ['name'],
+    filters: { submitted: true },
+  })) as { name: string }[];
+  const one = await run('get_einvoice_status', { invoice: inv.name });
+  const list = await run('get_einvoice_status', {});
+  t.deepEqual(
+    [one.einvoicing, one.state, one.reason, list.einvoicing, list.total],
+    [{ on: false }, 'not-issued', 'einvoicing-off', { on: false }, 0],
+    `${inv.name}: not issued, einvoicing-off; the list empty`
+  );
+});
+
 closeTestFyo(fyo, __filename);

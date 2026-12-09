@@ -16,6 +16,11 @@
  *    environment keys, and the settings shown are exactly the company's
  *    (provider, environment, template, series, start day). The agent tools
  *    over /api/agent-tools.
+ * 2c. tools r133: a refusal whose words name the provider account is
+ *    stored masked, so a viewer's `?invoice=` answer never holds it
+ *    (verifier-2 r96b S3). Its invoice, cancelled in the books (allowed:
+ *    nothing was issued), is then never retried: the owner's retry 409,
+ *    nothing queued (core-dev's reading S3-3).
  * 3. The provider account (PACIOLI_EINVOICE_MAIN_USER/_PASSWORD) reached
  *    the provider, and is in no file of the data folder and no console line.
  *
@@ -381,6 +386,70 @@ test('2b. round 3: the view per caller; the agent tools over HTTP', async (t) =>
     [status.state, preview.source, preview.requestSha256.length],
     ['issued', 'stored', 64],
     'get_einvoice_status and preview_einvoice through /api/agent-tools'
+  );
+});
+
+test('2c. r133: a refusal’s words masked for a viewer; its invoice cancelled, never retried', async (t) => {
+  const fyo = companyFyo()!;
+  const d = await tool('create_draft_sales_invoice', {
+    party: PARTY,
+    date: '2026-05-06',
+    items: [{ item: ITEM, quantity: 1, rate: '2000000', tax: 'VAT-10-OUT' }],
+  });
+  const decide = async (action?: 'cancel') => {
+    const req = await tool('request_approval', {
+      schemaName: 'SalesInvoice',
+      name: d.name,
+      ...(action ? { action } : {}),
+    });
+    const r = await call(
+      'POST',
+      `/api/approvals/${req.approval.id}/decide`,
+      OWNER_KEY,
+      { decision: 'approve', ...ownerAct() }
+    );
+    if (r.status !== 200) throw new Error(JSON.stringify(r.json));
+  };
+  await decide();
+  await tool('submit_document', { schemaName: 'SalesInvoice', name: d.name });
+  fake.script(
+    `refused:ACCOUNT_TEMPLATE:account ${CREDS.username} may not use template 1`
+  );
+  await wakeAll();
+  const p = `/api/view/einvoices?invoice=${encodeURIComponent(d.name)}`;
+  const seen = await call('GET', p, people.viewer);
+  t.deepEqual(
+    [
+      seen.status,
+      seen.json.einvoices?.state,
+      seen.json.einvoices?.issue?.errorMessage,
+      JSON.stringify(seen.json).includes(CREDS.username),
+    ],
+    [200, 'refused', 'account *** may not use template 1', false],
+    'refused: the provider’s words, the account masked, in the viewer’s answer'
+  );
+  await decide('cancel');
+  await tool('cancel_document', { schemaName: 'SalesInvoice', name: d.name });
+  const sendsBefore = fake.sends.length;
+  const retried = await call(
+    'POST',
+    `/api/einvoices/${encodeURIComponent(d.name)}/retry`,
+    OWNER_KEY,
+    ownerAct()
+  );
+  await wakeAll();
+  const rec = (await issueOf(fyo, d.name))!;
+  t.deepEqual(
+    [
+      retried.status,
+      codeOf(retried),
+      /cancelled in the books/.test(JSON.stringify(retried.json)),
+      rec.status,
+      rec.events.map((e) => e.event),
+      fake.sends.length - sendsBefore,
+    ],
+    [409, 'CONFLICT', true, 'refused', ['queued', 'sending', 'refused'], 0],
+    'cancelled in the books: the owner’s retry 409 in words; nothing queued or sent'
   );
 });
 

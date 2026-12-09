@@ -13,6 +13,17 @@
  *   duplicate; down; concurrent; interrupted (a server stopped mid-send).
  * - Retried only by `retryIssue` (the owner's route), which looks up first.
  * - No credential in any record, event or message.
+ * - tools r133 (core-dev's reading of r131; verifier-2 r96b):
+ *   - S3-1: an invoice posted while e-invoicing was off, then on: its
+ *     approval signed no e-invoice block, so it is never swept;
+ *   - S3-2: what is sent is what was signed: a party, the company's tax
+ *     code, the series and template edited after posting change nothing;
+ *   - S3-3: a cancelled invoice is never retried, and one queued then
+ *     cancelled (under the core) is never sent;
+ *   - a refusal's words are stored masked, as an error's are.
+ * - tools r135 (verifier-2 r97 S4): a refusal's code holding the account is
+ *   masked; the seller's name is the signed one after a rename; a code
+ *   check's refusal stores no provider words.
  *
  * Synthetic names only (rule 9).
  */
@@ -28,6 +39,7 @@ import { FakeEInvoiceProvider } from '../einvoice/fakeProvider';
 import {
   issueOf,
   listIssues,
+  maskProviderText,
   retryIssue,
   RetryRefused,
   runWorker,
@@ -72,12 +84,17 @@ const run = async (
   input: Record<string, unknown>
 ): Promise<Any> => (await invokeAgentTool(fyo, tool, input)).result;
 
-async function post(schemaName: string, name: string) {
+async function post(
+  schemaName: string,
+  name: string,
+  action: 'submit' | 'cancel' = 'submit'
+) {
   const req = await run('request_approval', {
     idempotencyKey: k('r'),
     ...who,
     schemaName,
     name,
+    ...(action === 'cancel' ? { action } : {}),
   });
   const out = await handleApprovalsRequest(
     {
@@ -95,7 +112,7 @@ async function post(schemaName: string, name: string) {
     { getFyo: () => fyo }
   );
   if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
-  return run('submit_document', {
+  return run(action === 'cancel' ? 'cancel_document' : 'submit_document', {
     idempotencyKey: k('s'),
     ...who,
     schemaName,
@@ -662,6 +679,226 @@ test('the retry: only a refused or unknown record; an unknown invoice is NOT_FOU
     [await refuse(issued.invoice), await refuse('SINV-NOPE')],
     ['CONFLICT', 'NOT_FOUND'],
     'issued: CONFLICT; none: NOT_FOUND'
+  );
+});
+
+test('r133 S3-1: posted before e-invoicing covered it, then einvoiceFrom moved back: its approval signed none, never swept', async (t) => {
+  // core-dev's case: posted while its date was before einvoiceFrom, then
+  // einvoiceFrom set to a day on or before it.
+  await setSettings({ einvoiceFrom: '2026-05-01' });
+  const name = await invoice('2026-04-20');
+  await setSettings({ einvoiceFrom: '2026-04-01' });
+  const row = (await fyo.db.get(ModelNameEnum.SalesInvoice, name)) as Any;
+  const queued = await sweepAndRun();
+  t.deepEqual(
+    [
+      row.einvoiceSnapshot ?? null,
+      queued.includes(name),
+      await issueOf(fyo, name),
+    ],
+    [null, false, null],
+    'no signed block: not queued, no record (issued in the provider’s software, plan §5 item 6)'
+  );
+});
+
+test('r133 S3-2: what is sent is what was signed; a party and settings edited after posting change nothing', async (t) => {
+  const name = await invoice('2026-04-21');
+  const party = await fyo.doc.getDoc('Party', PARTY, {
+    skipDocumentCache: true,
+  });
+  const was = { taxId: party.taxId, email: party.email ?? null };
+  await party.setAndSync({ taxId: '0399999999', email: 'moi@example.vn' });
+  await setSettings({
+    taxId: '0108888888',
+    einvoiceSeries: '1C26TZZ',
+    einvoiceTemplate: '2',
+  });
+  await sweep(fyo);
+  const rec = (await issueOf(fyo, name))!;
+  const row = (await fyo.db.get(ModelNameEnum.EInvoiceIssue, rec.name)) as Any;
+  const req = JSON.parse(row.request) as IssueRequest;
+  await party.setAndSync({ taxId: was.taxId, email: was.email } as never);
+  await setSettings({
+    taxId: '0109999999',
+    einvoiceSeries: '1C26TAA',
+    einvoiceTemplate: '1',
+  });
+  await runWorker(fyo, deps);
+  const sent = fake.issued.find((i) => i.clientRef === rec.clientRef)!;
+  t.deepEqual(
+    [
+      req.template,
+      req.series,
+      [req.seller.name, req.seller.taxId],
+      [req.buyer.name, req.buyer.taxId, req.buyer.email],
+      [sent.request.series, sent.request.buyer.taxId],
+    ],
+    [
+      '1',
+      '1C26TAA',
+      ['Công ty TNHH Mẫu Thử', '0109999999'],
+      [PARTY, '0312345678', was.email],
+      ['1C26TAA', '0312345678'],
+    ],
+    'the template, series, seller’s and buyer’s tax codes and the buyer’s email as approved, not as edited since'
+  );
+});
+
+test('r133 S3-3: a cancelled invoice is never retried; one queued, then cancelled, is never sent', async (t) => {
+  fake.script('refused:BUYER_TAX_ID');
+  const name = await invoice('2026-04-22');
+  await sweepAndRun();
+  // Round 2 lets a refused e-invoice's invoice be cancelled: nothing issued.
+  await post('SalesInvoice', name, 'cancel');
+  let refused: { code: string; message: string } | null = null;
+  try {
+    await retryIssue(fyo, name, {
+      approverId: 'Example Owner',
+      approverKind: 'human',
+      reason: 'try again',
+    });
+  } catch (e) {
+    if (e instanceof RetryRefused)
+      refused = { code: e.code, message: e.message };
+  }
+  const a = (await issueOf(fyo, name))!;
+  t.deepEqual(
+    [
+      refused?.code,
+      /cancelled in the books/.test(refused?.message ?? ''),
+      a.status,
+      a.events.map((e) => e.event),
+    ],
+    ['CONFLICT', true, 'refused', ['queued', 'sending', 'refused']],
+    'cancelled in the books: the retry is refused in words; nothing queued'
+  );
+  // The core refuses to cancel a queued one (EINVOICE_PENDING); written
+  // under it, the worker still reads it before sending.
+  const queuedName = await invoice('2026-04-23');
+  await sweep(fyo);
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: queuedName,
+    cancelled: true,
+  });
+  await runWorker(fyo, deps);
+  // Put back, so the books stay sound for the spec's closing check.
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: queuedName,
+    cancelled: false,
+  });
+  const b = (await issueOf(fyo, queuedName))!;
+  t.deepEqual(
+    [
+      b.status,
+      b.errorCode,
+      b.attempts,
+      sendsOf(b.clientRef),
+      b.events.map((e) => e.event),
+    ],
+    ['refused', 'PACIOLI_NOT_POSTED', 0, 0, ['queued', 'not-sent']],
+    'queued, then cancelled: not sent, said so'
+  );
+});
+
+test('r133 (verifier-2 r96b): a refusal’s words are stored masked, as an error’s are', async (t) => {
+  fake.script(
+    `refused:ACCOUNT_TEMPLATE:account ${CREDS.username} (${CREDS.password}) may not use template 1\nsecond line`
+  );
+  const name = await invoice('2026-04-24');
+  await sweepAndRun();
+  const r = (await issueOf(fyo, name))!;
+  t.deepEqual(
+    [
+      r.status,
+      r.errorCode,
+      r.errorMessage,
+      maskProviderText('x'.repeat(400), CREDS).length,
+    ],
+    [
+      'refused',
+      'ACCOUNT_TEMPLATE',
+      'account *** (***) may not use template 1',
+      300,
+    ],
+    'the first line, the account masked, at most 300 characters'
+  );
+});
+
+test('r135 (verifier-2 r97 S4 1): a refusal whose code holds the account is stored masked too', async (t) => {
+  fake.script(`refused:USER_${CREDS.username}:locked`);
+  const name = await invoice('2026-04-25');
+  await sweepAndRun();
+  const r = (await issueOf(fyo, name))!;
+  const row = JSON.stringify(
+    await fyo.db.get(ModelNameEnum.EInvoiceIssue, r.name)
+  );
+  t.deepEqual(
+    [r.status, r.errorCode, row.includes(CREDS.username)],
+    ['refused', 'USER_***', false],
+    'the stored code shows *** in place of the account, and the record holds it nowhere'
+  );
+});
+
+test('r135 (verifier-2 r97 S4 2): the seller’s name is the one signed; renaming the company after posting changes nothing', async (t) => {
+  const print = await fyo.doc.getDoc(
+    ModelNameEnum.PrintSettings,
+    ModelNameEnum.PrintSettings,
+    { skipDocumentCache: true }
+  );
+  const was = (print.companyName as string | null) ?? null;
+  const name = await invoice('2026-04-26');
+  await print.setAndSync({ companyName: 'Công ty Đổi Tên Sau' } as never);
+  await setSettings({ companyName: 'Công ty Đổi Tên Sau' });
+  await sweepAndRun();
+  const rec = (await issueOf(fyo, name))!;
+  const row = (await fyo.db.get(ModelNameEnum.EInvoiceIssue, rec.name)) as Any;
+  const req = JSON.parse(row.request) as IssueRequest;
+  const sent = fake.issued.find((i) => i.clientRef === rec.clientRef)!;
+  await print.setAndSync({ companyName: was } as never);
+  await setSettings({ companyName: 'Công ty TNHH Mẫu Thử' });
+  t.deepEqual(
+    [req.seller.name, sent.request.seller.name],
+    ['Công ty TNHH Mẫu Thử', 'Công ty TNHH Mẫu Thử'],
+    'stored and sent: the name as approved, not as renamed'
+  );
+});
+
+test('r135 (verifier-2 r97 S4 3): a code check answering with the account’s words stores none of them', async (t) => {
+  fake.script('ok-code-later');
+  const name = await invoice('2026-04-27');
+  const real = fake.authorityCode.bind(fake);
+  let asked = 0;
+  fake.authorityCode = async () => {
+    asked += 1;
+    await Promise.resolve();
+    return {
+      status: 'refused',
+      code: `USER_${CREDS.username}`,
+      message: `account ${CREDS.username} (${CREDS.password}) is locked`,
+    };
+  };
+  try {
+    await sweepAndRun();
+    await runWorker(fyo, deps);
+  } finally {
+    fake.authorityCode = real;
+  }
+  const a = (await issueOf(fyo, name))!;
+  const row = JSON.stringify(
+    await fyo.db.get(ModelNameEnum.EInvoiceIssue, a.name)
+  );
+  await runWorker(fyo, deps);
+  const b = (await issueOf(fyo, name))!;
+  t.deepEqual(
+    [
+      asked > 0,
+      a.status,
+      [a.errorCode, a.errorMessage],
+      [row.includes(CREDS.username), row.includes(CREDS.password)],
+      [b.status, !!b.authorityCode],
+    ],
+    [true, 'awaiting-code', [null, null], [false, false], ['issued', true]],
+    'it waits for the next check with no provider words stored; a later check gives the code'
   );
 });
 
