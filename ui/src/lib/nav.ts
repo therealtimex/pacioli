@@ -69,6 +69,8 @@ const REPORTS: Link[] = [
   { to: '/budgets/projects', key: 'nav.projectComparison' },
   // #91: donors, acknowledgment letters and the quid pro quo check.
   { to: '/donors', key: 'nav.donors', us: true },
+  // issue 103 round 4 (task 103p): US payroll taxes, a preview.
+  { to: '/payroll-taxes', key: 'nav.payrollTaxes', us: true },
   // #90: donor restrictions, for a company on the US nonprofit pack only.
   { to: '/restrictions', key: 'nav.restrictions', pack: true },
 ];
@@ -321,6 +323,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'vat-return': 'vatReturn.title',
   'pit-return': 'pitReturn.title',
   'cit-quarters': 'citQuarters.title',
+  'payroll-taxes': 'payrollTaxes.title',
   einvoices: 'einv.title',
   einvoice: 'einv.title',
   activity: 'activity.title',
@@ -394,6 +397,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'vat-return': 'full',
   'pit-return': 'full',
   'cit-quarters': 'full',
+  'payroll-taxes': 'full',
   'gst-register': 'full',
   'statutory-forms': 'full',
   budgets: 'full',

@@ -98,6 +98,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'vat-return',
   'pit-return',
   'cit-quarters',
+  // task 103p (lead's acceptance of PLAN): nothing per person on it.
+  'payroll-taxes',
   'einvoices',
   'einvoice',
   'gst-register',
@@ -307,6 +309,7 @@ const VIEW_WORDS: Record<string, string> = {
   'vat-return': 'nav.vatReturn',
   'pit-return': 'nav.pitReturn',
   'cit-quarters': 'nav.citQuarters',
+  'payroll-liabilities': 'payrollTaxes.read.liabilities',
   einvoices: 'nav.einvoices',
   'gst-register': 'nav.gst',
   bank: 'nav.bank',
@@ -381,6 +384,16 @@ export function readText(
   // its kind only: the runs are never logged).
   if (k.view === 'cit-quarters' && p.year)
     return `${tr('nav.citQuarters')}, ${p.year}`;
+  // task 103p: Form 941 and the deposit schedule by their quarter or year.
+  if (k.view === 'form-941' && p.year && p.quarter)
+    return tr('payrollTaxes.read.form941', { year: p.year, quarter: p.quarter });
+  if (k.view === 'deposit-schedule' && p.year)
+    return p.quarter
+      ? tr('payrollTaxes.read.scheduleQuarter', {
+          year: p.year,
+          quarter: p.quarter,
+        })
+      : tr('payrollTaxes.read.schedule', { year: p.year });
   // task 114p v2 (Product/UX S3 10): one invoice's e-invoice by its name.
   if (k.view === 'einvoices' && p.invoice)
     return tr('credentials.read.einvoice', { invoice: p.invoice });

@@ -31,6 +31,7 @@ import Vat from './pages/Vat.vue';
 import VatReturn from './pages/VatReturn.vue';
 import PitReturn from './pages/PitReturn.vue';
 import CitQuarters from './pages/CitQuarters.vue';
+import PayrollTaxes from './pages/PayrollTaxes.vue';
 import EInvoices from './pages/EInvoices.vue';
 import EInvoice from './pages/EInvoice.vue';
 import MonthEnd from './pages/MonthEnd.vue';
@@ -123,6 +124,8 @@ export const router = createRouter({
     // CIT by quarter, previews.
     { path: '/pit-return', name: 'pit-return', component: PitReturn },
     { path: '/cit-quarters', name: 'cit-quarters', component: CitQuarters },
+    // issue 103 round 4 (task 103p): US payroll taxes, a preview.
+    { path: '/payroll-taxes', name: 'payroll-taxes', component: PayrollTaxes },
     // issue 114 (task 114p): Vietnam's e-invoices, and one invoice's.
     { path: '/einvoices', name: 'einvoices', component: EInvoices },
     {

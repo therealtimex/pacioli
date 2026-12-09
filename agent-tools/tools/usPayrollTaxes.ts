@@ -68,7 +68,7 @@ const year = s.int({
   min: 1900,
   max: 9999,
   description:
-    "The calendar year, by pay date. Only a year in the rates table (2025, 2026); another is refused, nothing guessed.",
+    'The calendar year, by pay date. Only a year in the rates table (2025, 2026); another is refused, nothing guessed.',
 });
 const quarter = s.int({ min: 1, max: 4, description: 'The quarter, 1 to 4.' });
 const stated = s.enum(
@@ -96,7 +96,9 @@ export const getPayrollLiabilitiesTool: ReadTool = {
     await assertUs(ctx.fyo);
     if (args.to < args.from)
       throw fieldError('to', `${args.to} is before from (${args.from})`);
-    await mapped('from', async () => usPayrollYear(Number(args.from.slice(0, 4))));
+    await mapped('from', async () =>
+      usPayrollYear(Number(args.from.slice(0, 4)))
+    );
     await mapped('to', async () => usPayrollYear(Number(args.to.slice(0, 4))));
     return mapped('from', () =>
       usPayrollLiabilities(ctx.fyo, { from: args.from, to: args.to })

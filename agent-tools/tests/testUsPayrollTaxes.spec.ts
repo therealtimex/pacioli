@@ -198,7 +198,12 @@ async function deposit(
   );
 }
 
-const MONTH = { wages: '10000.00', fit: '1000.00', ss: '620.00', med: '145.00' };
+const MONTH = {
+  wages: '10000.00',
+  fit: '1000.00',
+  ss: '620.00',
+  med: '145.00',
+};
 const MONTH_DEPOSIT = { fit: '1000.00', ss: '620.00', med: '145.00' };
 // One day's 111,200 of taxes: Pub 15's $100,000 next-day rule.
 const BIG = {
@@ -335,7 +340,9 @@ test('3. get_deposit_schedule: the $100,000 day, then semiweekly; a quarter keep
   t.ok(
     s.dues.some(
       (d: Any) =>
-        d.kind === 'next-day' && d.from === '2026-05-15' && d.due === '2026-05-18'
+        d.kind === 'next-day' &&
+        d.from === '2026-05-15' &&
+        d.due === '2026-05-18'
     ),
     'the $100,000 day is due the next business day (Monday the 18th)'
   );
@@ -404,10 +411,12 @@ test('4. get_payroll_liabilities: by agency, with deposits and corrections', asy
   t.deepEqual(
     [irs.accrued, irs.paid, irs.closing],
     ['7590.00', '5070.00', '2520.00'],
-    "the IRS (941): 7,590 accrued; 5,060 deposited in Q1 plus the 10 correction; 2,520 owed"
+    'the IRS (941): 7,590 accrued; 5,060 deposited in Q1 plus the 10 correction; 2,520 owed'
   );
   t.ok(
-    l.agencies.some((a: Any) => a.agency === 'State: CA' && a.accrued === '100.00'),
+    l.agencies.some(
+      (a: Any) => a.agency === 'State: CA' && a.accrued === '100.00'
+    ),
     'the state: CA unemployment'
   );
   t.equal(irs.deposits.length, 2, 'two deposits in the period');
@@ -431,7 +440,11 @@ test('5. refused: outside the US, a year the table lacks, a bad input', async (t
   for (const [tool, input, field] of [
     ['get_form_941', { year: 2024, quarter: 1 }, 'year'],
     ['get_deposit_schedule', { year: 2027 }, 'year'],
-    ['get_payroll_liabilities', { from: '2024-01-01', to: '2026-03-31' }, 'from'],
+    [
+      'get_payroll_liabilities',
+      { from: '2024-01-01', to: '2026-03-31' },
+      'from',
+    ],
   ] as const) {
     const e = await refusal(ex.fyo, tool, input as Any);
     t.deepEqual(
@@ -469,7 +482,11 @@ test('6. the views: owner reads each; the agent key is refused; no key 401', asy
     t.ok((VIEW_ROUTES as readonly string[]).includes(route), `${route} listed`);
     const owner = await view(ex.fyo, route, query);
     t.equal(owner.status, 200, `${route}: owner 200`);
-    t.equal(owner.payload[key]?.preview, true, `${route}: { ${key} }, a preview`);
+    t.equal(
+      owner.payload[key]?.preview,
+      true,
+      `${route}: { ${key} }, a preview`
+    );
     const agent = await view(ex.fyo, route, query, AGENT);
     t.deepEqual(
       [agent.status, agent.payload.code],
@@ -508,10 +525,12 @@ test("7. lead's condition: nothing per person in any of the three views", async 
       `${route}: no per-employee or memo field`
     );
   }
-  const l = (await view(ex.fyo, 'payroll-liabilities', {
-    from: '2026-01-01',
-    to: '2026-03-31',
-  })).payload.payrollLiabilities;
+  const l = (
+    await view(ex.fyo, 'payroll-liabilities', {
+      from: '2026-01-01',
+      to: '2026-03-31',
+    })
+  ).payload.payrollLiabilities;
   const irs = l.agencies.find((a: Any) => a.form === '941');
   t.deepEqual(
     irs.deposits.map((d: Any) => Object.keys(d).sort()),
@@ -537,7 +556,11 @@ test('8. the reads write nothing', async (t) => {
     from: '2026-01-01',
     to: '2026-12-31',
   });
-  t.equal(await count(), before, 'no tool-call rows: read tools are never logged');
+  t.equal(
+    await count(),
+    before,
+    'no tool-call rows: read tools are never logged'
+  );
 });
 
 test('cleanup', async () => {
