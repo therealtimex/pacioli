@@ -357,6 +357,8 @@ export const VIEW_ROUTES = [
   'vat-return',
   'pit-return',
   'cit-quarters',
+  // #109 part 3 (agent r184): 03/TNDN.
+  'cit-return',
   // #114 round 3: e-invoices (a viewer reads it too: VIEWER_VIEWS).
   'einvoices',
   'gst-register',
@@ -1101,6 +1103,14 @@ const citQuartersQuery = s.object({
   annualEstimate: s.string({ max: 40 }),
   annualFinalised: amountParam('03/TNDN, once known.'),
   priorYearInQ1: amountParam('An earlier year’s tax booked in Q1 (r183).'),
+  citAccount: s.optional(s.string({ max: 40 })),
+});
+// #109 part 3 (agent r184): 03/TNDN; nonDeductibleAccounts comma-separated.
+const citReturnQuery = s.object({
+  year: s.string({ max: 4, description: 'YYYY.' }),
+  rate: s.optional(s.string({ max: 6 })),
+  nonDeductibleAccounts: s.optional(s.string({ max: 1000 })),
+  priorYearInQ1: amountParam('An earlier year’s tax booked in Q1.'),
   citAccount: s.optional(s.string({ max: 40 })),
 });
 // #24: India's GST register and GSTR-1.
@@ -2221,6 +2231,30 @@ const ROUTES: Record<
         fyo,
         'get_cit_quarters',
         defined({ ...q, year: Number(q.year) })
+      ),
+    };
+  },
+
+  async 'cit-return'(fyo, query) {
+    const q = parse<InferShape<typeof citReturnQuery.shape>>(
+      citReturnQuery,
+      query
+    );
+    if (!/^\d{4}$/.test(q.year))
+      throw validationError([{ field: 'year', message: 'must be YYYY' }]);
+    const accounts = q.nonDeductibleAccounts
+      ?.split(',')
+      .map((a) => a.trim())
+      .filter(Boolean);
+    return {
+      citReturn: await read(
+        fyo,
+        'get_cit_return',
+        defined({
+          ...q,
+          year: Number(q.year),
+          nonDeductibleAccounts: accounts?.length ? accounts : undefined,
+        })
       ),
     };
   },

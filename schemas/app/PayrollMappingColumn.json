@@ -18,7 +18,8 @@
         { "value": "gross", "label": "Gross pay" },
         { "value": "deduction", "label": "Deduction withheld" },
         { "value": "employer", "label": "Employer contribution" },
-        { "value": "net", "label": "Net pay" }
+        { "value": "net", "label": "Net pay" },
+        { "value": "basis", "label": "Basis (not posted)" }
       ],
       "required": true
     },

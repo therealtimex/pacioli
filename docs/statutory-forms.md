@@ -513,7 +513,19 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 - **An earlier year's tax in Q1** (r183): a finalisation shortfall is usually booked Dr 821 / Cr 3334 in Q1. It isn't this year's provisional tax, but its payment would count toward the 80%. State it as `priorYearInQ1` to leave it out. Otherwise the 80% line carries a `caveat`, and `CIT_Q1_MAY_INCLUDE_PRIOR_YEAR` names Q1's set-asides.
 - **The tie:** opening + set aside − paid = closing. Any other entry on 3334 is named (`LEDGER_DIFFERS`) and left out of the quarters.
 
-### 03/TNDN, the finalisation (not this round)
+### 03/TNDN, the finalisation (r184)
+
+`get_cit_return` gives 03/TNDN for a calendar year from 2026, by the form's indicators (Circular 89/2026, pp. 270–273, read), from the books:
+- **A1**, the accounting profit before tax: B02-DNN line 50.
+- **B4**, non-deductible expenses: the year's amounts on the accounts named in `nonDeductibleAccounts`. The chart marks none, so a company opens sub-accounts (for example of 811 for fines) and names them. A code takes its sub-accounts; an account under two named codes (811 and 8111) counts once, and the later code says so (`alreadyCounted`).
+- **B13 = A1 + B1 − B8**, all in B14 (real estate isn't told apart). **C4** is the taxable income; a loss gives 0, with `loss` for 03-2 in the following years.
+- **The rate** (secondary): the general 20% in C7/C7a, or a stated `rate` in C8/C8a. `CIT_RATE_CHECK` is raised when net revenue is at most 50 billion đồng and no rate is stated.
+- **C9 = C17 = E1 = E**, the tax.
+- **G1**, an overpayment on 3334 at 1 January.
+- **G2**, the provisional payments for the year, up to 31 March of the next year. That cutoff is the form's note 3, "từ ngày 01/01/2026 đến hết ngày 31/3/2027". The payments come from `get_cit_quarters`, settling the year's own amounts. A later one is named (`CIT_PAID_AFTER_FILING_DEADLINE`).
+- **I1 = E1 + E5 − G1 − G2**, giving `result`: payable, overpaid or settled.
+
+Every other indicator is in `notFilled`, with the reason; none of the appendices is filled. `provisional` carries `get_cit_quarters`' 80% check against E. A year before 2026 is refused (`CIT_RETURN_FORM_NOT_VERIFIED`), and so is a fiscal year that doesn't start on 1 January (`CIT_RETURN_CALENDAR_YEAR_ONLY`).
 
 The dossier, from Appendix I 6.2(b) (pp. 205–207):
 - 03/TNDN itself;
@@ -523,16 +535,11 @@ The dossier, from Appendix I 6.2(b) (pp. 205–207):
 - 03-5 real-estate transfers;
 - 03-6 the science and technology fund;
 - 03-8, 8A, 8B, 8C allocation to provinces;
-- 03-9 the provisional payments made;
+- 03-9 the provisional tax on real estate collected by progress (p. 298; r182 had it wrong as the year's provisional payments);
 - the year's financial statements.
 
-What it needs from the books:
-- the accounting profit before tax (B02);
-- the adjustments to taxable income (non-deductible expenses and exempt income, which the books don't mark yet);
-- each earlier year's loss and what is left of it (03-2);
-- the provisional payments with their vouchers (03-9, from `get_cit_quarters`);
-- where they apply: tax paid abroad, real-estate income apart, and the split by province.
+None of the appendices is filled from the books: an accountant prepares each one where it applies.
 
 ### Views
 
-`GET /api/view/vat-return`, `POST /api/view/pit-return` (a JSON body, r183) and `GET /api/view/cit-quarters` answer `{ vatReturn }`, `{ pitReturn }` and `{ citQuarters }`, each the tool's own answer. See [VIEW.md](../agent-tools/VIEW.md).
+`GET /api/view/vat-return`, `POST /api/view/pit-return` (a JSON body, r183), `GET /api/view/cit-quarters` and `GET /api/view/cit-return` (r184) answer `{ vatReturn }`, `{ pitReturn }`, `{ citQuarters }` and `{ citReturn }`, each the tool's own answer. See [VIEW.md](../agent-tools/VIEW.md).

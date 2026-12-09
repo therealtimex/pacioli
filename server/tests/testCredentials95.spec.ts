@@ -364,6 +364,7 @@ const VIEWER_ALLOWED = new Set([
     'vat-return',
     'pit-return',
     'cit-quarters',
+    'cit-return',
     'gst-register',
     'gstr-1',
     'bank',
