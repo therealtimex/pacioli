@@ -365,6 +365,9 @@ const VIEWER_ALLOWED = new Set([
     'pit-return',
     'cit-quarters',
     'cit-return',
+    // #109 part 4 (task 109q).
+    'pit-finalisation',
+    'fct-return',
     'gst-register',
     'gstr-1',
     'bank',
@@ -384,6 +387,9 @@ const VIEWER_ALLOWED = new Set([
   ].map((v) => `GET /api/view/${v}`),
   // r183: pit-return reads with a JSON body (its GET answers USE_POST).
   'POST /api/view/pit-return',
+  // #109 part 4 (task 109q): and so do these two.
+  'POST /api/view/pit-finalisation',
+  'POST /api/view/fct-return',
 ]);
 
 /** Routes that answer without a company (pages, health, setup's own token). */

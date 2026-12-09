@@ -40,6 +40,9 @@ import PaymentsCredits from '../components/PaymentsCredits.vue';
 import DocumentHistory from '../components/DocumentHistory.vue';
 import StockLinksCard from '../components/StockLinksCard.vue';
 import StatusBadge from '../components/StatusBadge.vue';
+import EInvoiceCard from '../components/EInvoiceCard.vue';
+import { isVietnam } from '../lib/vatReturn';
+import type { EInvoiceOne } from '../lib/einvoices';
 
 /**
  * #95: a viewer's sign-in: no Print (not a view a viewer reads) and no
@@ -57,10 +60,33 @@ const doc = useLoad(() =>
     )}`
   )
 );
+/**
+ * issue 114 (task 114p): a Vietnamese sales invoice's e-invoice state
+ * (a card, with a link to its page) while e-invoicing is on. Its read
+ * failing hides the card: the document itself is still shown.
+ */
+const einvoice = useLoad<EInvoiceOne | null>(async () => {
+  if (
+    props.schemaName !== 'SalesInvoice' ||
+    !isVietnam(session.companyView?.country)
+  )
+    return null;
+  const out = await api.view<{ einvoices: EInvoiceOne }>(token(), 'einvoices', {
+    invoice: props.name,
+  });
+  return out.einvoices;
+});
+const einvoiceShown = computed(() =>
+  einvoice.data.value?.einvoicing.on ? einvoice.data.value : null
+);
 onMounted(doc.load);
+onMounted(einvoice.load);
 watch(
   () => [props.schemaName, props.name],
-  () => void doc.load()
+  () => {
+    void doc.load();
+    void einvoice.load();
+  }
 );
 
 const d = computed(() => doc.data.value?.document ?? null);
@@ -243,6 +269,8 @@ usePageTitle(() =>
       <!-- #22: outside the document's card: read from the import record,
            never signed, never what is approved. -->
       <ImportSourceNote v-if="d.importSource" :source="d.importSource" />
+
+      <EInvoiceCard v-if="einvoiceShown" :entry="einvoiceShown" />
 
       <StockLinksCard v-if="links" :links="links" :schema-name="d.schemaName" />
 
