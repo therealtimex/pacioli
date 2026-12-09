@@ -43,9 +43,23 @@ export interface GalleryEntry {
   /** In the address. */
   id: string;
   title: string;
-  /** Base components (ui/), or the app's own (#72 R1: Statements; #69 D1: Document; #84: Setup). */
-  group: 'Base components' | 'Statements' | 'Document' | 'Setup';
-  /** The component, relative to ui/src/components (ui/Button.vue). */
+  /**
+   * Base components (ui/), or the app's own (#72 R1: Statements; #69 D1:
+   * Document; #84: Setup; #77 G2: Shell, Patterns, Till).
+   */
+  group:
+    | 'Base components'
+    | 'Statements'
+    | 'Document'
+    | 'Setup'
+    | 'Shell'
+    | 'Patterns'
+    | 'Till';
+  /**
+   * The component, relative to ui/src/components (ui/Button.vue). A
+   * pattern (#77 G2) is the app's shared classes or helpers: its file,
+   * relative to ui/src (styles.css, lib/format.ts).
+   */
   source: string;
   /** One line: what it is for. */
   about: string;
@@ -53,6 +67,12 @@ export interface GalleryEntry {
   /** A required state this component can't have, and why. */
   notApplicable?: Partial<Record<StateKind, string>>;
 }
+
+/** The entry's source as a path in the repository. */
+export const sourcePath = (e: Pick<GalleryEntry, 'group' | 'source'>) =>
+  e.group === 'Patterns'
+    ? `ui/src/${e.source}`
+    : `ui/src/components/${e.source}`;
 
 /** Keeps an entry file's object typed. */
 export const defineEntry = (e: GalleryEntry): GalleryEntry => e;

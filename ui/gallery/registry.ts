@@ -3,7 +3,7 @@
  * build time, so an entry can't be left out of a hand-kept list.
  */
 import type { GalleryEntry } from './types';
-import { STATE_KINDS, THEMES, WIDTHS } from './types';
+import { sourcePath, STATE_KINDS, THEMES, WIDTHS } from './types';
 import type { GalleryTheme } from './types';
 
 const files = import.meta.glob<{ default: GalleryEntry }>('./entries/**/*.ts', {
@@ -61,6 +61,8 @@ export function manifest(entries = ENTRIES) {
   return entries.map((e) => ({
     id: e.id,
     source: e.source,
+    /** In the repository (#77 G2: a pattern's file is under ui/src). */
+    path: sourcePath(e),
     states: e.states.map((s) => ({
       id: s.id,
       kind: s.kind,

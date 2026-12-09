@@ -417,7 +417,8 @@ test('#97 item 2: on a phone the total and Sale stay in a bar at the bottom', as
       page.one('till-paybar-sell')?.props.disabled,
       'paid: Sale on in the bar'
     );
-    const css = fs.readFileSync(path.join(pages, 'Till.vue'), 'utf8');
+    // #77 G2: the bar and its styles are till/PayBar.vue (from Till.vue).
+    const css = fs.readFileSync(path.join(components, 'PayBar.vue'), 'utf8');
     t.ok(
       /\.till-paybar\s*\{[^}]*position:\s*sticky[^}]*bottom:\s*0/.test(css),
       'sticky at the bottom'
@@ -1354,7 +1355,8 @@ test('#97 v2 S4 3: the card’s disclosure says "The count" for totals, and the 
 });
 
 test('#97 v2 S4 4: the bar shows wherever the till is one column', (t) => {
-  const css = fs.readFileSync(path.join(pages, 'Till.vue'), 'utf8');
+  // #77 G2: the bar and its styles are till/PayBar.vue (from Till.vue).
+  const css = fs.readFileSync(path.join(components, 'PayBar.vue'), 'utf8');
   t.ok(
     /@container content \(min-width: 60rem\)\s*\{\s*\.till-paybar\s*\{\s*display:\s*none/.test(
       css
