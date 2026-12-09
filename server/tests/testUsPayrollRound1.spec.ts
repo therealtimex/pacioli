@@ -136,11 +136,8 @@ test('the rates table: 2025 and 2026, each with its sources', (t) => {
   );
   t.deepEqual(
     [usPayrollYear(2025).futaCreditReductions, y.futaCreditReductions],
-    [
-      { CA: '0.012', VI: '0.045' },
-      { CA: '0.015', VI: '0.048' },
-    ],
-    "DOL's credit reductions: 2025, and 2026's final list"
+    [{ CA: '0.012', VI: '0.045' }, { CA: '0.015' }],
+    "DOL's credit reductions: 2025, and 2026's final list (the Virgin Islands repaid before November 10, 2026: none; core-verify r61 S2-1)"
   );
   t.deepEqual(
     y.deposit,
@@ -334,6 +331,54 @@ test("FUTA: 0.6%; a credit-reduction state's rate; none owed by a nonprofit", (t
     'a nonprofit run with FUTA: listed, none owed'
   );
   t.ok(np.futa_nonprofit.note?.includes('501(c)(3)'), np.futa_nonprofit.note);
+  t.end();
+});
+
+test('the Virgin Islands: 0.6% in 2026 (repaid), 5.1% in 2025 (core-verify r61 S2-1)', (t) => {
+  const vi = (payDate: string, futa: string) =>
+    byCheck(
+      usRunChecks({
+        payDate,
+        employees: 2,
+        columns: [
+          col('futa_wages', 'basis', '14000.00'),
+          col('futa', 'employer', futa),
+          col('suta_VI', 'employer', '10.00'),
+        ],
+        nonprofit: false,
+      })
+    ).futa;
+  const y26 = vi('2026-03-31', '84.00');
+  t.deepEqual(
+    [y26.ok, y26.expected],
+    [true, '84.00'],
+    '2026: 0.6% of 14,000, no reduction'
+  );
+  const y25 = vi('2025-03-31', '714.00');
+  t.deepEqual(
+    [y25.ok, y25.expected],
+    [true, '714.00'],
+    "2025: 0.6% + the Virgin Islands' 4.5% = 5.1%"
+  );
+  t.end();
+});
+
+test('a total finer than a cent is refused, naming its column (core-verify r61 S4)', (t) => {
+  let e: Any = null;
+  try {
+    usRunChecks({
+      payDate: '2026-03-31',
+      employees: 1,
+      columns: [
+        col('ss_wages', 'basis', '1000.005'),
+        col('ss_employer', 'employer', '62.00'),
+      ],
+      nonprofit: false,
+    });
+  } catch (err) {
+    e = err;
+  }
+  t.ok(String(e?.message).includes('ss_wages'), `refused: ${e?.message}`);
   t.end();
 });
 
@@ -805,6 +850,25 @@ test('PayrollRun: refused when malformed; no checks outside the US', async (t) =
     journalEntry: je.name as string,
   });
   t.deepEqual(r.checks, [], 'a Vietnamese run: stored, with no US checks');
+  // core-verify r61 S4: "_" in a label is a LIKE wildcard; numbering
+  // counts this label's records only.
+  const other = await recordPayrollRun(vn, {
+    ...base,
+    runLabel: 'aXb',
+    mapping: map,
+    journalEntry: je.name as string,
+  });
+  const under = await recordPayrollRun(vn, {
+    ...base,
+    runLabel: 'a_b',
+    mapping: map,
+    journalEntry: je.name as string,
+  });
+  t.deepEqual(
+    [other.name, under.name],
+    ['PRUN-2026-03-aXb-1', 'PRUN-2026-03-a_b-1'],
+    "a label with '_' numbers its own records only"
+  );
 });
 
 /* ------------------------------------------------------------------ */
