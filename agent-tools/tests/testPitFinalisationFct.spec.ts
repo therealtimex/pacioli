@@ -565,9 +565,10 @@ test('get_fct_return: a difference and an unattributed entry on 3334 are named',
   const diff = r.issues.find((i: Any) => i.code === 'LEDGER_DIFFERS');
   t.ok(diff, 'named');
   t.ok(
-    new RegExp(`${ALPHA}: CIT credited 5000000.00 against 10000000.00`).test(
-      diff.message
-    )
+    diff.message.includes(
+      `${ALPHA}: CIT credited 5000000.00 against 10000000.00`
+    ),
+    'the contractor and both figures'
   );
   t.deepEqual(
     r.ledger.unattributed.map((d: Any) => [d.name, d.amount]),

@@ -1,0 +1,662 @@
+/**
+ * Pacioli (#109 part 4, task 109q, preview): `get_fct_return`, Vietnam's
+ * foreign contractor tax return, Mẫu số 01/NTNN Part I: the VAT and CIT the
+ * Vietnamese party withholds and pays for a foreign contractor (the direct
+ * method), for a month, from the payments to the contractors the caller
+ * names, tied to 3331 and 3334. Read-only; Pacioli never files or submits it.
+ *
+ * The form and the procedure: Circular 89/2026/TT-BTC (in force 1 July
+ * 2026), read in the signed text:
+ * - Art. 30.2(a), pp. 72–73: under the direct method the Vietnamese party
+ *   withholds and declares on each payment, or by month when it pays a
+ *   contractor several times in a month;
+ * - Appendix I point 15.2 (p. 229): the dossier is 01/NTNN;
+ * - 01/NTNN, pp. 475–477: [01a] a payment or [01b] a month; Part I columns
+ *   (1)–(14), one row per contractor and business line (note (*));
+ * - Art. 99.3(b), p. 197: Circular 103/2014 (the old FCT circular, with its
+ *   rate tables) is repealed.
+ *
+ * The rates, read in reproductions of the texts (the Công báo copy of
+ * Circular 69/2025 on vnuf.edu.vn; Decree 320/2025 on luatnguyen.vn;
+ * Circular 20/2026 on expertis.vn), not the gazette itself:
+ * - VAT % on revenue: Circular 69/2025/TT-BTC Art. 9.6(a) → VAT Law Art.
+ *   12.2(b) and Appendix I: groups 1% / 5% / 3% / 2%;
+ * - CIT % on revenue: Decree 320/2025/NĐ-CP Art. 12.3 (a)–(k), applied by
+ *   Circular 20/2026/TT-BTC Art. 7.5;
+ * - the base: the whole revenue before the taxes (Circular 69 Art. 9.4(a);
+ *   Circular 20 Art. 7.3), so both taxes have one base. A price that
+ *   excludes the taxes is grossed up once: base = net / (1 − VAT% − CIT%),
+ *   the one amount that satisfies Circular 69 Art. 9.5(a) and Circular 20
+ *   Art. 7.4(a) together.
+ *
+ * The books can't tell who is a foreign contractor, its business line,
+ * whether its price includes the taxes, or a treaty relief, so the caller
+ * names each contractor with them; a contractor missing any is listed in
+ * `undecided` with no figures, and an unnamed supplier in a foreign
+ * currency that was paid in the month in `possibleContractors`.
+ *
+ * Per contractor, from the posted documents dated in the month that debit
+ * its payable (a line with the contractor as party on a Payable account):
+ * - a payment: the document also credits bank or cash; (5) is the money
+ *   paid, (6) its date;
+ * - a withholding: the document credits 3331 (and sub-accounts) or 3334;
+ *   that credit is the contractor's tax in the ledger.
+ * The base is the payable settled (payments and withholdings) for a price
+ * that includes the taxes, and the money paid, grossed up, for one that
+ * excludes them.
+ */
+import type { Fyo } from 'fyo';
+import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
+import {
+  AgentToolError,
+  fieldError,
+  FieldIssue,
+  validationError,
+} from '../errors';
+import { InferShape, s } from '../spec';
+import { ReadTool } from '../types';
+import { requireVietnam } from './payroll';
+import { TAX_RETURN_PREVIEW_NOTE } from './pitReturn';
+import { accountKinds, taxMoney as money } from './taxLedger';
+import { vatPeriod } from './vatReturn';
+import { companyCurrency } from '../helpers';
+import { ledgerDateToISO } from '../money';
+
+export const FCT_RETURN_FORM_FROM = '2026-07-01';
+
+/** A dated rate: `from` the first day it applies. */
+interface Rate {
+  from: string;
+  percent: number;
+  source: string;
+  read: string;
+}
+
+const VAT_READ =
+  'read in the Công báo copy of Circular 69/2025/TT-BTC (Số 923+924, 18 July 2025), a reproduction on a private host (vnuf.edu.vn), not the gazette; in force 1 July 2025 (Art. 10.1)';
+const CIT_READ =
+  'read in a reproduction of Decree 320/2025/NĐ-CP (15 December 2025) on a private host (luatnguyen.vn), not the gazette; it applies from the 2025 CIT period (Art. 24.1); Circular 20/2026/TT-BTC Art. 7.5(a) (expertis.vn reproduction) applies it to foreign contractors';
+
+/**
+ * Circular 69/2025 Appendix I: the groups of VAT Law Art. 12.2(b), and the
+ * case where VAT under this tax doesn't apply (Art. 9.2), for the
+ * accountant to choose.
+ */
+export const FCT_VAT_RATES: Record<string, Rate[]> = {
+  goods: [
+    {
+      from: '2025-07-01',
+      percent: 1,
+      source: 'Circular 69/2025/TT-BTC, Appendix I, group 1',
+      read: VAT_READ,
+    },
+  ],
+  services: [
+    {
+      from: '2025-07-01',
+      percent: 5,
+      source: 'Circular 69/2025/TT-BTC, Appendix I, group 2',
+      read: VAT_READ,
+    },
+  ],
+  productionTransportConstructionWithMaterials: [
+    {
+      from: '2025-07-01',
+      percent: 3,
+      source:
+        'Circular 69/2025/TT-BTC, Appendix I, group 3 (and Art. 9.6(b)–(c): an unsplit construction or machinery-with-service contract is 3%)',
+      read: VAT_READ,
+    },
+  ],
+  other: [
+    {
+      from: '2025-07-01',
+      percent: 2,
+      source: 'Circular 69/2025/TT-BTC, Appendix I, group 4',
+      read: VAT_READ,
+    },
+  ],
+  notSubject: [
+    {
+      from: '2025-07-01',
+      percent: 0,
+      source:
+        'Circular 69/2025/TT-BTC, Art. 9.2 (cases outside this VAT) or a VAT-exempt supply: the accountant’s reading',
+      read: VAT_READ,
+    },
+  ],
+};
+
+const cit = (percent: number, point: string, what: string): Rate[] => [
+  {
+    from: '2025-01-01',
+    percent,
+    source: `Decree 320/2025/NĐ-CP, Art. 12.3(${point}): ${what}`,
+    read: CIT_READ,
+  },
+];
+
+/** Decree 320/2025 Art. 12.3, (a)–(k). */
+export const FCT_CIT_RATES: Record<string, Rate[]> = {
+  services: cit(5, 'a', 'services'),
+  hotelRestaurantCasinoManagement: cit(
+    10,
+    'a',
+    'management of restaurants, hotels, casinos'
+  ),
+  servicesWithGoodsUnsplit: cit(
+    2,
+    'a',
+    'services with goods, the values not split'
+  ),
+  goods: cit(
+    1,
+    'b',
+    'goods supplied and distributed in Vietnam (on-the-spot import or export, Incoterms)'
+  ),
+  royalties: cit(10, 'c', 'royalties'),
+  aircraftShipLease: cit(
+    2,
+    'd',
+    'leasing aircraft, helicopters, gliders (engines, parts), ships'
+  ),
+  machineryLease: cit(
+    5,
+    'đ',
+    'leasing drilling rigs, machinery, equipment, vehicles'
+  ),
+  interest: cit(5, 'e', 'loan interest'),
+  securitiesReinsurance: cit(
+    0.1,
+    'g',
+    'securities transfers; reinsurance ceded abroad'
+  ),
+  derivatives: cit(2, 'h', 'derivative financial services'),
+  capitalTransfer: cit(2, 'i', 'capital transfers'),
+  constructionTransportOther: cit(
+    2,
+    'k',
+    'construction, transport and other activities'
+  ),
+  notSubject: cit(
+    0,
+    'a–k',
+    'none: income outside this CIT (Decree 320/2025 Art. 2), the accountant’s reading'
+  ),
+};
+
+const rateOn = (table: Rate[], date: string) => {
+  let found: Rate | undefined;
+  for (const r of table) if (r.from <= date) found = r;
+  return found;
+};
+
+const VAT_GROUPS = Object.keys(FCT_VAT_RATES) as [string, ...string[]];
+const CIT_LINES = Object.keys(FCT_CIT_RATES) as [string, ...string[]];
+
+const contractorSpec = s.object({
+  party: s.string({
+    min: 1,
+    max: 140,
+    description:
+      'The foreign contractor: an existing Party, by its exact name.',
+  }),
+  vatGroup: s.optional(
+    s.enum(
+      VAT_GROUPS,
+      'The VAT group of what it supplies (Circular 69/2025 Appendix I): goods 1%, services 5%, productionTransportConstructionWithMaterials 3%, other 2%; notSubject when VAT under this tax doesn’t apply (Art. 9.2) or the supply is exempt. A contract whose activities aren’t split takes the highest (Art. 9.6(b)). Missing: undecided.'
+    )
+  ),
+  citLine: s.optional(
+    s.enum(
+      CIT_LINES,
+      'The CIT line (Decree 320/2025 Art. 12.3): services 5%, hotelRestaurantCasinoManagement 10%, servicesWithGoodsUnsplit 2%, goods 1%, royalties 10%, aircraftShipLease 2%, machineryLease 5%, interest 5%, securitiesReinsurance 0.1%, derivatives 2%, capitalTransfer 2%, constructionTransportOther 2%; notSubject when none applies. Missing: undecided.'
+    )
+  ),
+  priceIncludesTax: s.optional(
+    s.boolean(
+      'Whether the contract price includes the Vietnamese taxes (the contractor bears them), or not (the company bears them, so the price is grossed up). Missing: undecided.'
+    )
+  ),
+  treatyCitReliefPercent: s.optional(
+    s.int({
+      min: 0,
+      max: 100,
+      description:
+        'The share of the CIT relieved under a double tax treaty (0 for none; 100 for a full exemption), as notified on 01/HTQT (Circular 89/2026 Art. 62 ff.). Missing: undecided.',
+    })
+  ),
+});
+
+const input = s.object({
+  period: s.string({
+    max: 7,
+    description:
+      'The month declared, "YYYY-MM" (the form’s [01b]; a contractor paid once in the month reads its one payment row as [01a]). From 2026-07.',
+  }),
+  contractors: s.array(contractorSpec, {
+    min: 1,
+    max: 200,
+    description:
+      'The foreign contractors the company withholds for, with what the books can’t decide.',
+  }),
+  vatAccount: s.optional(
+    s.string({
+      max: 40,
+      description:
+        'The VAT withheld: this account and its sub-accounts by code; default 3331.',
+    })
+  ),
+  citAccount: s.optional(
+    s.string({
+      max: 40,
+      description: 'The CIT withheld: default 3334.',
+    })
+  ),
+});
+type Args = InferShape<typeof input.shape>;
+type Contractor = Args['contractors'][number];
+const DECIDED = [
+  'vatGroup',
+  'citLine',
+  'priceIncludesTax',
+  'treatyCitReliefPercent',
+] as const;
+
+const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
+/** A percent as parts per million (0.1% → 1,000). */
+const ppm = (percent: number) => BigInt(Math.round(percent * 10_000));
+/** v × percent, to whole đồng, half away from zero. */
+const pct = (v: Units, percent: number) =>
+  roundHalfAwayFromZero((v * ppm(percent)) / 1_000_000n);
+/** v / (1 − percent), to whole đồng, half away from zero. */
+const grossUp = (v: Units, percent: number) =>
+  roundHalfAwayFromZero((v * 1_000_000n) / ppm(100 - percent));
+
+interface Ale {
+  account: string;
+  party: string | null;
+  debit: unknown;
+  credit: unknown;
+  referenceType: string;
+  referenceName: string;
+  date: unknown;
+}
+
+export const getFctReturnTool: ReadTool = {
+  name: 'get_fct_return',
+  kind: 'read',
+  description:
+    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). `totals` (9), (12), (13), (14). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese VND companies only; a quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
+  input,
+  async run(ctx, args: Args) {
+    const { fyo } = ctx;
+    await requireVietnam(fyo);
+    if (/^\d{4}(-Q[1-4])?$/.test(args.period))
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `${
+          args.period
+        } is not a month: 01/NTNN declares a payment ([01a]) or, for a company paying a contractor several times in a month, the month ([01b]) (Circular 89/2026 Art. 30.2(a)). Ask for a month, e.g. ${args.period.slice(
+          0,
+          4
+        )}-08.`,
+        {
+          field: 'period',
+          reason: 'FCT_RETURN_MONTHLY_ONLY',
+          preview: TAX_RETURN_PREVIEW_NOTE,
+        }
+      );
+    const p = vatPeriod(args.period);
+    if (p.kind !== 'month')
+      throw fieldError('period', `${args.period} is not a month "YYYY-MM"`);
+    if (p.fromDate < FCT_RETURN_FORM_FROM)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `${args.period} is before 2026-07: its return uses the forms in force before Circular 89/2026 (Art. 100.1), with Circular 103/2014 (repealed by Art. 99.3(b)), which Pacioli has not checked against their text, so it gives no return for it.`,
+        {
+          field: 'period',
+          reason: 'FCT_RETURN_FORM_NOT_VERIFIED',
+          preview: TAX_RETURN_PREVIEW_NOTE,
+        }
+      );
+
+    // The contractors, as named.
+    const issues: FieldIssue[] = [];
+    const named = new Map<string, Contractor>();
+    for (const [i, c] of args.contractors.entries()) {
+      if (named.has(c.party)) {
+        issues.push({
+          field: `contractors[${i}].party`,
+          message: `${c.party} is named twice; one contractor, one line (give the line of the contract’s main activity, or its highest rate when they aren’t split)`,
+        });
+        continue;
+      }
+      if (!(await fyo.db.exists('Party', c.party))) {
+        issues.push({
+          field: `contractors[${i}].party`,
+          message: `no party "${c.party}"`,
+        });
+        continue;
+      }
+      named.set(c.party, c);
+    }
+    if (issues.length) throw validationError(issues);
+
+    // The accounts.
+    const accounts = (await fyo.db.getAllRaw('Account', {
+      fields: ['name', 'accountNumber', 'accountType', 'rootType'],
+    })) as {
+      name: string;
+      accountNumber?: string;
+      accountType?: string;
+      rootType?: string;
+    }[];
+    const vatCode = args.vatAccount ?? '3331';
+    const citCode = args.citAccount ?? '3334';
+    const byCode = (code: string, withSubs: boolean) =>
+      new Set(
+        accounts
+          .filter((a) =>
+            withSubs
+              ? (a.accountNumber ?? '').startsWith(code)
+              : a.accountNumber === code
+          )
+          .map((a) => a.name)
+      );
+    const vatAccounts = byCode(vatCode, true);
+    const citAccounts = byCode(citCode, false);
+    if (!vatAccounts.size)
+      throw fieldError(
+        'vatAccount',
+        `no account ${vatCode} in this company's chart`,
+        'NOT_FOUND'
+      );
+    if (!citAccounts.size)
+      throw fieldError(
+        'citAccount',
+        `no account ${citCode} in this company's chart`,
+        'NOT_FOUND'
+      );
+    const payables = new Set(
+      accounts.filter((a) => a.accountType === 'Payable').map((a) => a.name)
+    );
+    const citExpense = byCode('821', true);
+    const kinds = await accountKinds(fyo);
+
+    // The month's ledger, by document.
+    const rows = (
+      (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+        fields: [
+          'account',
+          'party',
+          'debit',
+          'credit',
+          'referenceType',
+          'referenceName',
+          'date',
+        ],
+        filters: { reverted: false },
+      })) as unknown as Ale[]
+    ).filter((r) => {
+      const d = ledgerDateToISO(r.date) ?? '';
+      return d >= p.fromDate && d <= p.toDate;
+    });
+    const docs = new Map<string, { date: string; rows: Ale[] }>();
+    for (const r of rows) {
+      const key = `${r.referenceType}\u0000${r.referenceName}`;
+      const d = docs.get(key) ?? {
+        date: ledgerDateToISO(r.date) ?? '',
+        rows: [],
+      };
+      d.rows.push(r);
+      docs.set(key, d);
+    }
+
+    interface Seen {
+      payments: Record<string, unknown>[];
+      withholdings: Record<string, unknown>[];
+      settled: Units;
+      paid: Units;
+      vatLedger: Units;
+      citLedger: Units;
+    }
+    const seen = new Map<string, Seen>();
+    const at = (party: string) => {
+      const s0 = seen.get(party) ?? {
+        payments: [],
+        withholdings: [],
+        settled: ZERO,
+        paid: ZERO,
+        vatLedger: ZERO,
+        citLedger: ZERO,
+      };
+      seen.set(party, s0);
+      return s0;
+    };
+    const unattributed: Record<string, unknown>[] = [];
+    const sorted = [...docs.entries()].sort(
+      ([ka, a], [kb, b]) => a.date.localeCompare(b.date) || ka.localeCompare(kb)
+    );
+    for (const [, doc] of sorted) {
+      const ref = doc.rows[0];
+      const sum = (pred: (r: Ale) => boolean, side: 'debit' | 'credit') =>
+        doc.rows
+          .filter(pred)
+          .reduce(
+            (a, r) =>
+              a +
+              (side === 'credit'
+                ? u(r.credit) - u(r.debit)
+                : u(r.debit) - u(r.credit)),
+            ZERO
+          );
+      const money_ = sum((r) => kinds.money.has(r.account), 'credit');
+      const vat = sum((r) => vatAccounts.has(r.account), 'credit');
+      const citC = sum((r) => citAccounts.has(r.account), 'credit');
+      const parties = new Set(
+        doc.rows
+          .filter((r) => r.party && payables.has(r.account))
+          .map((r) => r.party as string)
+      );
+      for (const party of parties) {
+        const settled = sum(
+          (r) => r.party === party && payables.has(r.account),
+          'debit'
+        );
+        if (settled <= ZERO) continue;
+        const row = {
+          schemaName: ref.referenceType,
+          name: ref.referenceName,
+          date: doc.date,
+          settled: money(settled),
+        };
+        const s0 = at(party);
+        if (money_ > ZERO) {
+          s0.paid += money_;
+          s0.settled += settled;
+          s0.payments.push({ ...row, paid: money(money_) });
+        }
+        if (vat > ZERO || citC > ZERO) {
+          if (money_ <= ZERO) s0.settled += settled;
+          s0.vatLedger += vat;
+          s0.citLedger += citC;
+          s0.withholdings.push({ ...row, vat: money(vat), cit: money(citC) });
+        }
+      }
+      if (
+        !parties.size &&
+        citC > ZERO &&
+        ref.referenceType === 'JournalEntry' &&
+        !doc.rows.some((r) => citExpense.has(r.account))
+      )
+        unattributed.push({
+          schemaName: ref.referenceType,
+          name: ref.referenceName,
+          date: doc.date,
+          amount: money(citC),
+          account: citCode,
+        });
+    }
+
+    // The return, per contractor.
+    const contractors: Record<string, unknown>[] = [];
+    const undecided: Record<string, unknown>[] = [];
+    const differs: string[] = [];
+    let t9 = ZERO;
+    let t12 = ZERO;
+    let t13 = ZERO;
+    for (const c of named.values()) {
+      const s0 = seen.get(c.party);
+      if (!s0) continue;
+      const missing = DECIDED.filter((k) => c[k] === undefined);
+      if (missing.length) {
+        undecided.push({
+          party: c.party,
+          missing,
+          paid: money(s0.paid),
+          payments: s0.payments,
+          withholdings: s0.withholdings,
+        });
+        continue;
+      }
+      const vatRate = rateOn(FCT_VAT_RATES[c.vatGroup!], p.fromDate)!;
+      const citRate = rateOn(FCT_CIT_RATES[c.citLine!], p.fromDate)!;
+      const base = c.priceIncludesTax
+        ? s0.settled
+        : grossUp(s0.paid, vatRate.percent + citRate.percent);
+      const vat = pct(base, vatRate.percent);
+      const citGross = pct(base, citRate.percent);
+      const relief = pct(citGross, c.treatyCitReliefPercent!);
+      const citNet = citGross - relief;
+      t9 += vat;
+      t12 += relief;
+      t13 += citNet;
+      const ties = s0.vatLedger === vat && s0.citLedger === citNet;
+      if (!ties) {
+        const parts: string[] = [];
+        if (s0.vatLedger !== vat)
+          parts.push(
+            `VAT credited ${money(s0.vatLedger)} against ${money(vat)}`
+          );
+        if (s0.citLedger !== citNet)
+          parts.push(
+            `CIT credited ${money(s0.citLedger)} against ${money(citNet)}`
+          );
+        differs.push(`${c.party}: ${parts.join(', ')}`);
+      }
+      contractors.push({
+        party: c.party,
+        vatGroup: c.vatGroup,
+        citLine: c.citLine,
+        priceIncludesTax: c.priceIncludesTax,
+        grossUp: c.priceIncludesTax
+          ? null
+          : `net / (1 − ${vatRate.percent}% − ${citRate.percent}%)`,
+        columns: {
+          '5': money(s0.paid),
+          '7': money(base),
+          '8': vatRate.percent,
+          '9': money(vat),
+          '10': money(base),
+          '11': citRate.percent,
+          '12': money(relief),
+          '13': money(citNet),
+          '14': money(vat + citNet),
+        },
+        vatRate,
+        citRate,
+        payments: s0.payments,
+        withholdings: s0.withholdings,
+        ledger: {
+          vat: money(s0.vatLedger),
+          cit: money(s0.citLedger),
+          ties,
+        },
+      });
+    }
+
+    // Suppliers in a foreign currency, paid and not named.
+    const company = companyCurrency(fyo);
+    const possibleContractors: Record<string, unknown>[] = [];
+    for (const [party, s0] of seen) {
+      if (named.has(party) || s0.paid <= ZERO) continue;
+      const currency = (await fyo.getValue('Party', party, 'currency')) as
+        | string
+        | undefined;
+      if (currency && currency !== company)
+        possibleContractors.push({
+          party,
+          currency,
+          paid: money(s0.paid),
+          payments: s0.payments,
+        });
+    }
+
+    const out: Record<string, unknown>[] = [];
+    if (undecided.length)
+      out.push({
+        code: 'FCT_UNDECIDED',
+        parties: undecided.map((x) => x.party),
+        message: `Not in the return until the accountant decides: ${undecided
+          .map(
+            (x) => `${String(x.party)} (${(x.missing as string[]).join(', ')})`
+          )
+          .join('; ')}.`,
+      });
+    if (differs.length)
+      out.push({
+        code: 'LEDGER_DIFFERS',
+        message: `The ledger differs from the return: ${differs.join('; ')}.`,
+      });
+    if (unattributed.length)
+      out.push({
+        code: 'FCT_TAX_UNATTRIBUTED',
+        entries: unattributed.map((d) => d.name),
+        message: `Credited to ${citCode} in ${
+          args.period
+        } with no contractor on the entry and not against 821: ${unattributed
+          .map(
+            (d) => `${String(d.name)} (${String(d.date)}, ${String(d.amount)})`
+          )
+          .join(
+            '; '
+          )}. If it is a contractor’s tax, put the contractor’s payable on the entry.`,
+      });
+
+    return {
+      preview: TAX_RETURN_PREVIEW_NOTE,
+      form: '01/NTNN',
+      part: 'I',
+      method: 'direct',
+      source: {
+        form: 'Mẫu số 01/NTNN, Circular 89/2026/TT-BTC (30/06/2026), Appendix II',
+        inForceFrom: FCT_RETURN_FORM_FROM,
+        read: 'the signed text: Art. 30.2(a) pp. 72–73 (direct method, per payment or by month); Appendix I point 15.2 p. 229; the form pp. 475–477; Art. 99.3(b) p. 197 (Circular 103/2014 repealed)',
+        rates: `VAT: ${VAT_READ}. CIT: ${CIT_READ}.`,
+      },
+      period: args.period,
+      periodLabel: p.label,
+      fromDate: p.fromDate,
+      toDate: p.toDate,
+      currency: 'VND',
+      contractors,
+      totals: {
+        9: money(t9),
+        12: money(t12),
+        13: money(t13),
+        14: money(t9 + t13),
+      },
+      undecided,
+      possibleContractors,
+      ledger: {
+        vatAccount: vatCode,
+        citAccount: citCode,
+        ties: !differs.length && !unattributed.length,
+        unattributed,
+      },
+      issues: out,
+      note: `From the named contractors and the ledger. ${TAX_RETURN_PREVIEW_NOTE}`,
+    };
+  },
+};
