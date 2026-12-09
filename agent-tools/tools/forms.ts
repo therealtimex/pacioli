@@ -7,12 +7,29 @@
  * on its CSV's first line.
  */
 import { Fyo } from 'fyo';
-import { findForm, STATUTORY_FORMS } from 'regional/forms';
-import type { FormDefinition } from 'regional/forms/types';
+import {
+  ACCOUNT_TABLE_FORMS,
+  ALL_FORM_IDS,
+  findAccountTable,
+  findForm,
+  STATUTORY_FORMS,
+} from 'regional/forms';
+import type {
+  AccountTableDefinition,
+  FormDefinition,
+} from 'regional/forms/types';
 import { fieldError } from '../errors';
+import {
+  EvaluatedAccountTable,
+  evaluateAccountTable,
+  TOTAL_CODE,
+} from '../forms/accountTable';
 import { evaluateForm, EvaluatedForm } from '../forms/engine';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
+import { createHash } from 'crypto';
+import { formPrintModel, renderForm } from '../print/formPdf';
+import { dataFontDirs } from './print';
 import { csvLine } from './vnReports';
 
 export const STATUTORY_FORM_CSV_LAYOUT = [
@@ -22,7 +39,10 @@ export const STATUTORY_FORM_CSV_LAYOUT = [
   '<one row per line: label, code, note, the amounts>',
 ] as const;
 
-async function applies(fyo: Fyo, def: FormDefinition): Promise<boolean> {
+async function applies(
+  fyo: Fyo,
+  def: Pick<FormDefinition, 'appliesTo'>
+): Promise<boolean> {
   const country = (await fyo.getValue('AccountingSettings', 'country')) as
     | string
     | undefined;
@@ -44,12 +64,12 @@ export const listStatutoryFormsTool: ReadTool = {
   name: 'list_statutory_forms',
   kind: 'read',
   description:
-    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN and B02-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart). Read one with get_statutory_form.',
+    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN, B02-DNN, B03-DNN and F01-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart). Read one with get_statutory_form.',
   input: s.object({}),
   async run(ctx) {
-    const forms = [];
+    const entries = new Map<string, Record<string, unknown>>();
     for (const def of STATUTORY_FORMS) {
-      forms.push({
+      entries.set(def.id, {
         id: def.id,
         country: def.country,
         name: def.name,
@@ -69,6 +89,31 @@ export const listStatutoryFormsTool: ReadTool = {
         applies: await applies(ctx.fyo, def),
       });
     }
+    // #108: the account tables (F01-DNN): checks compare two columns.
+    for (const def of ACCOUNT_TABLE_FORMS) {
+      entries.set(def.id, {
+        id: def.id,
+        country: def.country,
+        name: def.name,
+        basis: def.basis,
+        kind: def.kind,
+        layout: 'accountTable',
+        columns: def.columns.map((c) => ({
+          key: c,
+          label: def.columnLabels[c],
+        })),
+        status: def.status,
+        statusNote: def.statusNote ?? null,
+        checks: def.checks.map((c) => ({
+          id: c.id,
+          label: c.label,
+          lines: [TOTAL_CODE, TOTAL_CODE],
+          columns: c.columns,
+        })),
+        applies: await applies(ctx.fyo, def),
+      });
+    }
+    const forms = ALL_FORM_IDS.map((id) => entries.get(id)!);
     return { count: forms.length, forms };
   },
 };
@@ -116,64 +161,171 @@ export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
       def.csvHeaders.note,
       ...out.columns.map((c) => c.label?.local ?? c.key),
     ]),
+    ...out.lines
+      .filter((l) => !l.checkOnly)
+      .map((l) =>
+        csvLine([
+          l.label.local,
+          l.code,
+          l.note ?? '',
+          ...out.columns.map((c) =>
+            l.source.kind === 'none' ? '' : l.amounts[c.key]
+          ),
+        ])
+      ),
+  ];
+  return `${lines.join('\n')}\n`;
+}
+
+/**
+ * #108: an account table (F01-DNN) as CSV in its own columns: the account's
+ * number and name, then the six amounts; the total last.
+ */
+export function accountTableCsv(
+  def: AccountTableDefinition,
+  out: EvaluatedAccountTable
+): string {
+  const lines = [
+    csvLine([
+      `${def.name.local}${
+        def.status === 'preview'
+          ? ' (BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW)'
+          : ''
+      }`,
+    ]),
+    csvLine([
+      `Từ ngày ${out.columns[0].fromDate} đến ngày ${out.columns[0].toDate}; ${out.currency}`,
+    ]),
+    csvLine([
+      def.csvHeaders.code,
+      def.csvHeaders.name,
+      ...def.columns.map((c) => def.columnLabels[c].local),
+    ]),
     ...out.lines.map((l) =>
       csvLine([
-        l.label.local,
-        l.code,
-        l.note ?? '',
-        ...out.columns.map((c) =>
-          l.source.kind === 'none' ? '' : l.amounts[c.key]
-        ),
+        l.code === TOTAL_CODE ? l.label.local : l.code,
+        l.code === TOTAL_CODE ? '' : l.label.local,
+        ...def.columns.map((c) => l.amounts[c]),
       ])
     ),
   ];
   return `${lines.join('\n')}\n`;
 }
 
+/** The form read for get_statutory_form and print_statutory_form. */
+export async function readStatutoryForm(
+  ctx: Parameters<ReadTool['run']>[0],
+  args: { form: string; asOf?: string; fromDate?: string; toDate?: string }
+): Promise<
+  | { def: FormDefinition; out: EvaluatedForm; table?: undefined }
+  | { def: AccountTableDefinition; out: EvaluatedAccountTable; table: true }
+> {
+  const table = findAccountTable(args.form);
+  const def = table ?? findForm(args.form);
+  if (!def) {
+    throw fieldError(
+      'form',
+      `unknown form "${args.form}"; one of ${ALL_FORM_IDS.join(', ')}`,
+      'NOT_FOUND'
+    );
+  }
+  if (def.kind === 'position' && (args.fromDate || args.toDate)) {
+    throw fieldError(
+      'fromDate',
+      `${def.id} is at a date: give asOf, not fromDate/toDate`
+    );
+  }
+  if (def.kind === 'period' && args.asOf) {
+    throw fieldError(
+      'asOf',
+      `${def.id} is for a period: give fromDate and toDate, not asOf`
+    );
+  }
+  if (def.kind === 'position' && !args.asOf)
+    throw fieldError('asOf', 'is required for this form');
+  if (def.kind === 'period' && (!args.fromDate || !args.toDate)) {
+    throw fieldError(
+      args.fromDate ? 'toDate' : 'fromDate',
+      'is required for this form'
+    );
+  }
+  if (table) {
+    return {
+      def: table,
+      table: true,
+      out: await evaluateAccountTable(ctx, table, {
+        fromDate: args.fromDate ?? '',
+        toDate: args.toDate ?? '',
+      }),
+    };
+  }
+  const form = def as FormDefinition;
+  const formArgs =
+    form.kind === 'position'
+      ? { asOf: args.asOf ?? '' }
+      : { fromDate: args.fromDate ?? '', toDate: args.toDate ?? '' };
+  return { def: form, out: await evaluateForm(ctx, form, formArgs) };
+}
+
 export const getStatutoryFormTool: ReadTool = {
   name: 'get_statutory_form',
   kind: 'read',
   description:
-    'Evaluate a statutory form (list_statutory_forms) from the live ledger: for a position form give asOf, for a period form fromDate and toDate. Its columns follow the form (Vietnam B01a: Số cuối năm at asOf, Số đầu năm at the previous fiscal year\'s end; B02: Năm nay, Năm trước = the same dates a year earlier). Every line has its code, labels (local and English), note, the amount per column, its `source` as the form defines it (accounts by code with a measure and side, a formula over other lines, a statement tool\'s figure, or none with the reason), and `trace`: per column, the accounts (and parties) and amounts it was built from, so an accountant can check the mapping. Account figures come from get_trial_balance (live rows, company currency; by party for accounts split by sign; without closing entries for a period form that says so), statement figures from the statement tools. `checks` holds the ties the form declares (e.g. B01a 200 = 500: total assets = total sources), each with `ties` (every column), `difference` (lines[0] − lines[1], current column) and `byColumn`; a page shows them as they are, and a check that does not tie points at `leftOut` or `coverage`. `coverage` lists the chart accounts no line takes (`unmapped`), takes twice on the same side (`overlapping`) or on one side only (`oneSided`); `leftOut` the unmapped ones with figures in a column. `form.status` is "preview" until a local accountant has reviewed it. format "csv": the form in its own layout and language.',
+    'Evaluate a statutory form (list_statutory_forms) from the live ledger: for a position form give asOf, for a period form fromDate and toDate. Its columns follow the form (Vietnam B01a: Số cuối năm at asOf, Số đầu năm at the previous fiscal year\'s end; B02: Năm nay, Năm trước = the same dates a year earlier). Every line has its code, labels (local and English), note, the amount per column, its `source` as the form defines it (accounts by code with a measure and side, a formula over other lines, a statement tool\'s figure, or none with the reason), and `trace`: per column, the accounts (and parties) and amounts it was built from, so an accountant can check the mapping. Account figures come from get_trial_balance (live rows, company currency; by party for accounts split by sign; without closing entries for a period form that says so), statement figures from the statement tools, and cash flow figures (B03-DNN) from get_cash_flow_statement\'s lines and accounts; a line only a check reads has checkOnly: true and is not printed. An account table (VN-F01-DNN, form.layout "accountTable") has one line per account (code = the account number) from get_trial_balance_tt133, levels 1 and 2, then the total TC, in six columns (openingDebit, openingCredit, periodDebit, periodCredit, closingDebit, closingCredit); its checks compare two columns of TC (`columns`). `checks` holds the ties the form declares (e.g. B01a 200 = 500: total assets = total sources), each with `ties` (every column), `difference` (lines[0] − lines[1], current column) and `byColumn`; a page shows them as they are, and a check that does not tie points at `leftOut` or `coverage`. `coverage` lists the chart accounts no line takes (`unmapped`), takes twice on the same side (`overlapping`) or on one side only (`oneSided`); `leftOut` the unmapped ones with figures in a column. `form.status` is "preview" until a local accountant has reviewed it. format "csv": the form in its own layout and language.',
   input: formInput,
   async run(ctx, args: InferShape<typeof formInput.shape>) {
-    const def = findForm(args.form);
-    if (!def) {
-      throw fieldError(
-        'form',
-        `unknown form "${args.form}"; one of ${STATUTORY_FORMS.map(
-          (f) => f.id
-        ).join(', ')}`,
-        'NOT_FOUND'
-      );
-    }
-    if (def.kind === 'position' && (args.fromDate || args.toDate)) {
-      throw fieldError(
-        'fromDate',
-        `${def.id} is at a date: give asOf, not fromDate/toDate`
-      );
-    }
-    if (def.kind === 'period' && args.asOf) {
-      throw fieldError(
-        'asOf',
-        `${def.id} is for a period: give fromDate and toDate, not asOf`
-      );
-    }
-    const formArgs =
-      def.kind === 'position'
-        ? { asOf: args.asOf ?? '' }
-        : { fromDate: args.fromDate ?? '', toDate: args.toDate ?? '' };
-    if (def.kind === 'position' && !args.asOf)
-      throw fieldError('asOf', 'is required for this form');
-    if (def.kind === 'period' && (!args.fromDate || !args.toDate)) {
-      throw fieldError(
-        args.fromDate ? 'toDate' : 'fromDate',
-        'is required for this form'
-      );
-    }
-    const out = await evaluateForm(ctx, def, formArgs);
-    if (args.format !== 'csv') return out;
-    const { lines, ...rest } = out;
-    return { ...rest, rowCount: lines.length, csv: formCsv(def, out) };
+    const read = await readStatutoryForm(ctx, args);
+    if (args.format !== 'csv') return read.out;
+    const { lines, ...rest } = read.out;
+    const csv = read.table
+      ? accountTableCsv(read.def, read.out)
+      : formCsv(read.def, read.out);
+    return { ...rest, rowCount: lines.length, csv };
+  },
+};
+
+/**
+ * #108: a statutory form as a PDF (print_statutory_form and
+ * GET /api/view/statutory-form.pdf): the form get_statutory_form gives,
+ * drawn in its own columns (formPdf.ts).
+ */
+export async function statutoryFormPdf(
+  ctx: Parameters<ReadTool['run']>[0],
+  args: { form: string; asOf?: string; fromDate?: string; toDate?: string }
+) {
+  const read = await readStatutoryForm(ctx, args);
+  const model = await formPrintModel(ctx.fyo, read);
+  const out = await renderForm(model, { fontDirs: dataFontDirs(ctx.fyo) });
+  const buffer = Buffer.from(out.bytes);
+  const when = args.asOf ?? `${String(args.fromDate)}-${String(args.toDate)}`;
+  return {
+    fileName: `${read.def.id}-${when}.pdf`,
+    contentType: 'application/pdf',
+    bytes: buffer.length,
+    pages: out.pages,
+    sha256: createHash('sha256').update(buffer).digest('hex'),
+    fonts: out.fonts,
+    pdfBase64: buffer.toString('base64'),
+    form: read.out.form,
+    checks: read.out.checks.map((c) => ({ id: c.id, ties: c.ties })),
+    model,
+  };
+}
+
+const printFormInput = s.object({
+  form: formInput.shape.form,
+  asOf: formInput.shape.asOf,
+  fromDate: formInput.shape.fromDate,
+  toDate: formInput.shape.toDate,
+});
+
+export const printStatutoryFormTool: ReadTool = {
+  name: 'print_statutory_form',
+  kind: 'read',
+  description:
+    "A statutory form (list_statutory_forms) as a PDF, in its own columns and language: the figures get_statutory_form gives for the same form and dates, unchanged, drawn with the company, the form's name, \"BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW\" while it is a preview, the period or date and the currency, the table (label, code, note and the form's columns; for an account table such as F01-DNN the account number, name and the six balance and movement columns; its header on every page; lines read only by a check left out, as in the CSV), then its checks (tied, or the difference). A4, landscape when it has more than three amount columns. Returns pdfBase64 with fileName, bytes, pages and sha256, the form and its checks, and the print model. Nothing is stored or posted. Refusals as get_statutory_form's, and FONT_MISSING for text the fonts cannot draw.",
+  input: printFormInput,
+  async run(ctx, args: InferShape<typeof printFormInput.shape>) {
+    return statutoryFormPdf(ctx, args);
   },
 };

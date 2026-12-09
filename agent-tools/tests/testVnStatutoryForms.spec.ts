@@ -279,6 +279,9 @@ test('the forms are listed for this company, as previews', async (t) => {
     [
       ['VN-B01a-DNN', true, 'preview'],
       ['VN-B02-DNN', true, 'preview'],
+      // #108
+      ['VN-B03-DNN', true, 'preview'],
+      ['VN-F01-DNN', true, 'preview'],
       ['IN-SCH3-BS', false, 'preview'],
       ['IN-SCH3-PL', false, 'preview'],
       ['IN-GSTR-3B', false, 'preview'],
@@ -291,6 +294,22 @@ test('the forms are listed for this company, as previews', async (t) => {
     [
       ['VN-B01a-DNN', [['200', '500']]],
       ['VN-B02-DNN', []],
+      [
+        'VN-B03-DNN',
+        [
+          ['50', 'K50'],
+          ['70', 'K110'],
+        ],
+      ],
+      // F01-DNN's checks compare columns of its total (TC).
+      [
+        'VN-F01-DNN',
+        [
+          ['TC', 'TC'],
+          ['TC', 'TC'],
+          ['TC', 'TC'],
+        ],
+      ],
       ['IN-SCH3-BS', [['I.T', 'II.T']]],
       ['IN-SCH3-PL', [['XV', 'PL']]],
       ['IN-GSTR-3B', []],

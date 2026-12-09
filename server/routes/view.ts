@@ -5,6 +5,7 @@
 import {
   handlePartyStatementPdfRequest,
   handleSourceFileRequest,
+  handleStatutoryFormPdfRequest,
   handleViewRequest,
   ViewRoute,
 } from '../../agent-tools/viewHttp';
@@ -124,6 +125,19 @@ export function register(router: Router) {
   }
   router.get('/api/view/party-statement.pdf', async (ctx: RouteContext) => {
     const out = await handlePartyStatementPdfRequest(
+      {
+        method: ctx.method,
+        query: Object.fromEntries(ctx.query),
+        headers: ctx.req.headers,
+      },
+      options
+    );
+    ctx.res.writeHead(out.status, out.headers);
+    ctx.res.end(ctx.method === 'HEAD' ? undefined : out.body);
+  });
+  // #108: a statutory form as a PDF.
+  router.get('/api/view/statutory-form.pdf', async (ctx: RouteContext) => {
+    const out = await handleStatutoryFormPdfRequest(
       {
         method: ctx.method,
         query: Object.fromEntries(ctx.query),

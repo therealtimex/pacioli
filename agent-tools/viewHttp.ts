@@ -34,6 +34,8 @@
  *   GET /api/view/statutory-forms                list_statutory_forms
  *   GET /api/view/statutory-form?form&asOf|from&to&format
  *                                                get_statutory_form
+ *   GET /api/view/statutory-form.pdf?form&asOf|from&to
+ *                                                print_statutory_form (#108)
  *   GET /api/view/cash-flow?from&to&periodicity&compare&format
  *                                                get_cash_flow_statement
  *   GET /api/view/changes-in-equity?from&to&compare&format
@@ -2952,6 +2954,95 @@ const statementPdfQuery = s.object({
   side: s.optional(s.enum(['receivable', 'payable'] as const)),
   language: s.optional(s.enum(STATEMENT_LANGUAGES)),
 });
+
+const formPdfQuery = s.object({
+  form: s.string({ max: 100 }),
+  asOf: s.optional(s.date()),
+  from: s.optional(s.date()),
+  to: s.optional(s.date()),
+});
+
+/**
+ * #108: GET /api/view/statutory-form.pdf?form&asOf|from&to: a statutory
+ * form as a PDF (print_statutory_form), as the party statement's PDF:
+ * approver token only, the read recorded before the PDF is made, served as
+ * application/pdf (inline, never cached); errors are the view API's JSON
+ * envelope.
+ */
+export async function handleStatutoryFormPdfRequest(
+  request: {
+    method: string;
+    query: Record<string, string | undefined>;
+    headers: ViewRequest['headers'];
+  },
+  options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
+): Promise<SourceFileResponse> {
+  try {
+    const { who } = authorizeApproverWho(request.headers, 'statutory-form.pdf');
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        'The view API is read-only: use GET'
+      );
+    }
+    const fyo = await options.getFyo();
+    if (!fyo) {
+      throw new AgentToolError(
+        'SERVICE_UNAVAILABLE',
+        'No company database is open yet'
+      );
+    }
+    const q = parse<InferShape<typeof formPdfQuery.shape>>(
+      formPdfQuery,
+      request.query
+    );
+    if (q.from && q.to) period(q.from, q.to);
+    await recordReadBy(fyo, who, {
+      route: 'statutory-form.pdf',
+      path: '/api/view/statutory-form.pdf',
+      query: request.query,
+    });
+    // invokeAgentTool serializes it (as every view read).
+    const out = (await read(
+      fyo,
+      'print_statutory_form',
+      defined({ form: q.form, asOf: q.asOf, fromDate: q.from, toDate: q.to })
+    )) as { pdfBase64: string; fileName: string };
+    const body = Buffer.from(out.pdfBase64, 'base64');
+    return {
+      status: 200,
+      headers: {
+        'content-type': 'application/pdf',
+        'content-length': String(body.length),
+        'content-disposition': `inline; filename="${out.fileName.replace(
+          /["\\]/g,
+          '_'
+        )}"`,
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'no-store',
+        'cross-origin-resource-policy': 'same-origin',
+      },
+      body,
+    };
+  } catch (err) {
+    const e = toAgentToolError(err);
+    return {
+      status: httpStatusFor(e.code),
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+      body: Buffer.from(
+        JSON.stringify({
+          success: false,
+          error: e.message,
+          code: e.code,
+          details: e.details ?? null,
+        })
+      ),
+    };
+  }
+}
 
 /**
  * GET /api/view/party-statement.pdf?party&from&to[&side&language]: the

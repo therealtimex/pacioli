@@ -83,7 +83,7 @@ async function core<T>(f: () => Promise<T>): Promise<T> {
  * which it orders by name (Chi phí, Nợ phải trả, Tài sản, …): here the
  * blocks are put in code order, 111 … 911, as the CĐSPS lists them.
  */
-function inCodeOrder(rows: TrialBalanceRow[]): TrialBalanceRow[] {
+export function inCodeOrder(rows: TrialBalanceRow[]): TrialBalanceRow[] {
   const blocks: TrialBalanceRow[][] = [];
   for (const r of rows) {
     if (r.level === 1 || !blocks.length) blocks.push([r]);

@@ -29,6 +29,7 @@ import { VN_CHART } from 'tests/vietnam';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { renderForm } from '../print/formPdf';
 import { handleStatutoryFormPdfRequest } from '../viewHttp';
 import { setupVnTestFyo } from './vnFixture';
 
@@ -242,9 +243,9 @@ test('F01-DNN: each column balances; the rows are the TT133 trial balance; 2026 
     rows.map((r) => [
       r.accountNumber,
       r.level,
-      r.openingDebit,
-      r.periodCredit,
-      r.closingCredit,
+      `${r.openingDebit}.00`,
+      `${r.periodCredit}.00`,
+      `${r.closingCredit}.00`,
     ]),
     "every row is get_trial_balance_tt133's, levels 1 and 2, in its order"
   );
@@ -306,8 +307,8 @@ test('B03-DNN 2026: each line as worked out; its checks tie', async (t) => {
     '30': M(-120),
     '31': M(0),
     '32': M(0),
-    '33': M(200),
-    '34': M(-50),
+    '33': M(150),
+    '34': M(0),
     '35': M(-5),
     '40': M(145),
     '50': M(71),
@@ -318,7 +319,7 @@ test('B03-DNN 2026: each line as worked out; its checks tie', async (t) => {
   t.deepEqual(
     Object.fromEntries(Object.keys(want).map((c) => [c, cur(f, c)])),
     want,
-    '01 profit before tax 40; 03 depreciation 24; 10 −30, 11 −10, 12 +25, 16 tax paid −3; 20 = 46; 21 −120; 33 +200, 34 −50, 35 −5; 50 = 71; 60 825; 70 896 (millions)'
+    '01 profit before tax 40; 03 depreciation 24; 10 −30, 11 −10, 12 +25, 16 tax paid −3; 20 = 46; 21 −120; 33 +150 (the loan’s net: #28 gives each account’s net, so 34 is 0), 35 −5; 50 = 71; 60 825; 70 896 (millions)'
   );
   t.deepEqual(
     ['07', '15', '25'].map((c) => line(f, c)?.source.kind),
@@ -394,9 +395,12 @@ test('CSV and PDF in the form’s own columns', async (t) => {
       bytes.subarray(0, 5).toString() === '%PDF-' && pdf.pages >= 1,
       `${id}: a PDF (${pdf.pages} page(s))`
     );
+    const drawn = await renderForm(pdf.model);
     t.ok(
-      (pdf.texts as string[]).some((x) => x.includes('BẢN XEM TRƯỚC')),
-      `${id}: it says it is a preview`
+      drawn.texts.some((x) => x.includes('BẢN XEM TRƯỚC')) &&
+        drawn.texts.includes(id === 'VN-F01-DNN' ? 'Tổng cộng' : '70') &&
+        !drawn.texts.includes('K110'),
+      `${id}: it says it is a preview, with its total; no check-only line`
     );
   }
   const viaView = await handleStatutoryFormPdfRequest(
