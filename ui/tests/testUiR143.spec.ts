@@ -1792,6 +1792,48 @@ test('ui r145 a: useLoad waits while the company loads (zone, then fiscal year),
   t.end();
 });
 
+test('ui r145 c: loadCompany: the company is loading until its view (fiscal year) is read; the shell holds the page meanwhile', async (t) => {
+  const s = ses();
+  const { loadCompany } = await import('../src/lib/companyLoad');
+  s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, { company: null, companyView: null });
+  let answerView: (v: Any) => void = () => {};
+  const view = new Promise((r) => (answerView = r));
+  const done = loadCompany(TOKEN, {
+    session: async () => ({ company: COMPANY('Vietnam') as Any }),
+    companies: async () => ({ owner: true }),
+    companyView: () => view as Any,
+  });
+  t.equal(
+    (s.session as Any).companyLoading,
+    true,
+    'from the start (App’s watch runs it before any page)'
+  );
+  await settle(4);
+  t.equal(s.session.zoneLoading, false, 'the zone is known');
+  t.equal(
+    (s.session as Any).companyLoading,
+    true,
+    'the company is still loading: its fiscal year isn’t known'
+  );
+  answerView(COMPANY_VIEW('Vietnam'));
+  await done;
+  t.equal((s.session as Any).companyLoading, false, 'then known');
+  const shell = fs.readFileSync(
+    path.join(src, 'components', 'AppShell.vue'),
+    'utf8'
+  );
+  t.ok(
+    /session\.token && \(session\.zoneLoading \|\| session\.companyLoading\)/.test(
+      shell
+    ),
+    'the shell holds the page meanwhile'
+  );
+  s.signOut();
+  t.equal((s.session as Any).companyLoading, false, 'signed out: not loading');
+  t.end();
+});
+
 /** A fiscal year from April: the default period differs at any hour. */
 const FROM_APRIL = (country: string) => ({
   ...COMPANY_VIEW(country),
