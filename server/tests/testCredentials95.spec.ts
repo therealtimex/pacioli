@@ -36,6 +36,7 @@ import { createHash } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { serialized } from 'agent-tools/invoke';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 
@@ -62,6 +63,7 @@ const treasurer = { id: '', token: '' };
 const bookkeeper = { id: '', token: '' };
 const viewerA = { id: '', token: '' };
 const viewerB = { id: '', token: '' };
+const approverD = { id: '', token: '' };
 
 async function restart(key: string): Promise<void> {
   if (running) {
@@ -1016,6 +1018,179 @@ test('8b. verifier r54 note 1: the agent tools on loopback need the agent key wh
     [again.status, again.json.details?.reason],
     [401, 'person_sign_ins'],
     'and the agent tools need the key on loopback again'
+  );
+});
+
+test("8c. agent-dev S3-2: a named approver's source-file and statement-PDF reads are recorded, or refused (503)", async (t) => {
+  const made = await call(
+    'POST',
+    '/api/approvals/credentials',
+    ownerKey,
+    ownerAct({ kind: 'approver', fullName: 'Example Approver D' })
+  );
+  madeTokens.push(made.json.token);
+  Object.assign(approverD, { id: made.json.credential.id, token: made.json.token });
+  const readsOf = async () =>
+    (
+      await call(
+        'GET',
+        `/api/approvals/credentials/${approverD.id}/reads?limit=1000`,
+        ownerKey
+      )
+    ).json;
+  const before = (await readsOf()).total as number;
+  const file = `/api/view/source-file/${sha('no such file')}`;
+  const pdf =
+    '/api/view/party-statement.pdf?party=Example%20Party&from=2026-01-01&to=2026-12-31';
+  const answers = [
+    await call('GET', file, approverD.token),
+    await call('HEAD', file, approverD.token),
+    await call('GET', pdf, approverD.token),
+  ];
+  const after = await readsOf();
+  // The router serves these two on GET only: HEAD is 405 before the
+  // handler, so it reads nothing (the handler records HEAD too, if a
+  // router ever sends it).
+  t.equal(answers[1].status, 405, 'HEAD: 405, nothing read');
+  t.equal(
+    after.total - before,
+    2,
+    `the source file and the statement PDF: each GET recorded (${answers.map((a) => a.status).join(', ')})`
+  );
+  t.deepEqual(
+    (after.reads as Any[])
+      .slice(0, 2)
+      .map((r) => r.route)
+      .sort(),
+    ['party-statement.pdf', 'source-file'],
+    'under their routes'
+  );
+
+  const db = sqlite();
+  db.exec(
+    "CREATE TRIGGER cred95_fail2 BEFORE INSERT ON CredentialRead BEGIN SELECT RAISE(ABORT, 'injected'); END;"
+  );
+  db.close();
+  try {
+    const refused = [
+      await call('GET', file, approverD.token),
+      await call('GET', pdf, approverD.token),
+    ];
+    t.deepEqual(
+      refused.map((r) => [r.status, codeOf(r)]),
+      [
+        [503, 'READ_NOT_RECORDED'],
+        [503, 'READ_NOT_RECORDED'],
+      ],
+      'the record fails: both refused, 503 READ_NOT_RECORDED, no bytes'
+    );
+  } finally {
+    const db2 = sqlite();
+    db2.exec('DROP TRIGGER cred95_fail2');
+    db2.close();
+  }
+});
+
+test('8d. agent-dev S3-1: a decide queued behind the revoke is refused, and nothing posts', async (t) => {
+  const je = await agentDraft();
+  const approval = await agentRequest(je);
+  // Hold the company's queue, as a long submit_batch would.
+  let release!: () => void;
+  const hold = serialized(
+    () => new Promise<void>((resolve) => (release = resolve))
+  );
+  const pause = () => new Promise((r) => setTimeout(r, 300));
+  const revokeAnswer = call(
+    'POST',
+    `/api/approvals/credentials/${approverD.id}/revoke`,
+    ownerKey,
+    ownerAct({ reason: 'S3-1 race' })
+  );
+  await pause();
+  // The sign-in is still live in memory: the decide passes the door and
+  // queues behind the revoke.
+  const decideAnswer = decideAs(approverD.token, approval);
+  await pause();
+  release();
+  await hold;
+  const [revoked, decided] = await Promise.all([revokeAnswer, decideAnswer]);
+  t.equal(revoked.status, 200, 'the revoke runs first');
+  t.deepEqual(
+    [decided.status, codeOf(decided)],
+    [401, 'APPROVER_TOKEN_INVALID'],
+    `the queued decide is refused (${decided.text.slice(0, 200)})`
+  );
+  const view = await call('GET', `/api/approvals/${approval}`, ownerKey);
+  const record = view.json.approval ?? view.json;
+  t.notEqual(record.status, 'approved', `${approval} isn't approved (${record.status})`);
+  const posted = await call('POST', '/api/agent-tools/submit_document', AGENT, {
+    idempotencyKey: `cred95-${++seq}`,
+    agentId: 'cred95-agent',
+    reason: '#95 test',
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  t.equal(posted.json.success, false, 'and nothing posts');
+});
+
+test('8e. agent-dev S3-1, post time: an approval or batch decided under a sign-in revoked since posts nothing, lapse recorded or not', async (t) => {
+  const made = await call(
+    'POST',
+    '/api/approvals/credentials',
+    ownerKey,
+    ownerAct({ kind: 'approver', fullName: 'Example Approver E' })
+  );
+  madeTokens.push(made.json.token);
+  const e = { id: made.json.credential.id as string, token: made.json.token as string };
+  const je = await agentDraft();
+  const approval = await agentRequest(je);
+  t.equal((await decideAs(e.token, approval)).status, 200, `E approves ${approval}`);
+  const b1 = await agentDraft();
+  const batchReq = await tool('request_batch_approval', {
+    documents: [{ schemaName: 'JournalEntry', name: b1 }],
+  });
+  const batchId = batchReq.batch.id as string;
+  t.equal((await decideAs(e.token, batchId)).status, 200, `E approves batch ${batchId}`);
+  // Revoked in the file with no lapse recorded: any path the queue check
+  // didn't cover.
+  const db = sqlite();
+  db.prepare('UPDATE ApproverCredential SET revokedAt = ? WHERE name = ?').run(
+    '2026-12-09T00:00:00.000Z',
+    e.id
+  );
+  db.close();
+  const posted = await call('POST', '/api/agent-tools/submit_document', AGENT, {
+    idempotencyKey: `cred95-${++seq}`,
+    agentId: 'cred95-agent',
+    reason: '#95 test',
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  t.ok(
+    posted.json.success === false &&
+      /APPROVER_REVOKED/.test(posted.json.error ?? ''),
+    `the approval posts nothing, in words (${String(posted.json.error).slice(0, 200)})`
+  );
+  const batchPost = await call('POST', '/api/agent-tools/submit_batch', AGENT, {
+    idempotencyKey: `cred95-${++seq}`,
+    agentId: 'cred95-agent',
+    reason: '#95 test',
+    batchId,
+  });
+  const words = JSON.stringify(batchPost.json);
+  t.ok(
+    /APPROVER_REVOKED/.test(words) && !/"posted":\s*\[\s*\{/.test(words),
+    `the batch posts nothing (${words.slice(0, 300)})`
+  );
+  const submitted = sqlite();
+  const rows = submitted
+    .prepare('SELECT name, submitted FROM JournalEntry WHERE name IN (?, ?)')
+    .all(je, b1) as { submitted: number }[];
+  submitted.close();
+  t.deepEqual(
+    rows.map((r) => r.submitted),
+    [0, 0],
+    'neither draft is posted'
   );
 });
 
