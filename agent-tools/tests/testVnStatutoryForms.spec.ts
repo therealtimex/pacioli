@@ -291,13 +291,17 @@ test('the forms are listed for this company, as previews', async (t) => {
       ['VN-B09-DNN-V11', true, 'preview'],
       ['VN-B09-DNN-V13', true, 'preview'],
       ['VN-B09-DNN-VI', true, 'preview'],
+      // #110 part 2 (core2 r123): Circular 99's, not for a TT133 company.
+      ['VN-B01-DN', false, 'preview'],
+      ['VN-B02-DN', false, 'preview'],
+      ['VN-B03-DN', false, 'preview'],
       ['VN-F01-DNN', true, 'preview'],
       ['IN-SCH3-BS', false, 'preview'],
       ['IN-SCH3-PL', false, 'preview'],
       ['IN-GSTR-3B', false, 'preview'],
       ['US-990-PVIII', false, 'preview'],
     ],
-    "Vietnam's apply to a TT133 company, all previews; India's and the US nonprofit form (#94) do not"
+    "Vietnam's TT133 forms apply to a TT133 company, all previews; Circular 99's, India's and the US nonprofit form (#94) do not"
   );
   t.deepEqual(
     list.forms.map((f: Any) => [f.id, f.checks.map((c: Any) => c.lines)]),
@@ -331,6 +335,16 @@ test('the forms are listed for this company, as previews', async (t) => {
         [
           ['1', 'K01'],
           ['6', 'K24'],
+        ],
+      ],
+      // #110 part 2: B01-DN 280 = 440; B03-DN 50 = #28, 70 = B01-DN 110.
+      ['VN-B01-DN', [['280', '440']]],
+      ['VN-B02-DN', []],
+      [
+        'VN-B03-DN',
+        [
+          ['50', 'K50'],
+          ['70', 'K110'],
         ],
       ],
       // F01-DNN's checks compare columns of its total (TC).

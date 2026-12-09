@@ -9150,13 +9150,17 @@ test('ui r15: the report and list views through the UI client, on a real server'
       ['VN-B09-DNN-V11', 'preview', false],
       ['VN-B09-DNN-V13', 'preview', false],
       ['VN-B09-DNN-VI', 'preview', false],
+      // #110 part 2 (core2 r123): Circular 99's B01-DN, B02-DN, B03-DN.
+      ['VN-B01-DN', 'preview', false],
+      ['VN-B02-DN', 'preview', false],
+      ['VN-B03-DN', 'preview', false],
       ['VN-F01-DNN', 'preview', false],
       ['IN-SCH3-BS', 'preview', false],
       ['IN-SCH3-PL', 'preview', false],
       ['IN-GSTR-3B', 'preview', false],
       ['US-990-PVIII', 'preview', false],
     ],
-    'the forms list: Vietnam’s thirteen, India’s three and the US nonprofit Part VIII (#33, #24, #94, #108), previews, not for this US company'
+    'the forms list: Vietnam’s sixteen, India’s three and the US nonprofit Part VIII (#33, #24, #94, #108), previews, not for this US company'
   );
 
   // Tax templates: one added and changed, with its history.
