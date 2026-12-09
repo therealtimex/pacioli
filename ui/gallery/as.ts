@@ -102,3 +102,20 @@ export function as(who: SampleSession, render: () => VNodeChild): VNodeChild {
     })
   );
 }
+
+/** The state with a click on `selector` once drawn (a disclosure opened). */
+export function clicked(
+  selector: string,
+  render: () => VNodeChild
+): VNodeChild {
+  return h(
+    defineComponent({
+      mounted() {
+        (this.$el as Element | null)?.parentElement
+          ?.querySelector<HTMLElement>(selector)
+          ?.click();
+      },
+      render: () => h('div', null, [render()]),
+    })
+  );
+}
