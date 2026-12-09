@@ -3048,6 +3048,7 @@ export default language({
       'To zamówienie zakupu jest w obcej walucie i nie ma kursu: ustaw kurs, aby porównać sumę z progiem zatwierdzenia.',
     'dims.costCenter': 'Centrum kosztów: {name}',
     'dims.project': 'Projekt: {name}',
+    'dims.donorRestriction': 'Ograniczenie darczyńcy: {name}',
     'nav.dimensions': 'Centra kosztów i projekty',
     'dims.title': 'Centra kosztów i projekty',
     'dims.intro':

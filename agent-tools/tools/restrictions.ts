@@ -33,11 +33,12 @@ import {
   centsToString,
   toCents,
 } from 'models/regionalModels/us/donorAcknowledgment';
+import { calendarDateString } from 'models/posting/postingContent';
 import { reportingPack, US_NONPROFIT } from 'models/statements/packWords';
 import { ModelNameEnum } from 'models/types';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
-import { loadDoc, serializeJournalEntry } from '../helpers';
+import { loadDoc, loadRaw, serializeJournalEntry } from '../helpers';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { parseUnits } from '../decimal';
@@ -524,7 +525,7 @@ const releaseInput = s.object({
     s.string({
       max: 2000,
       description:
-        'Why it is released, e.g. "the stage program ran in August". Default: the reason.',
+        'Why it is released, e.g. "the stage program ran in August". Default: the reason (from the approval UI, none: the remark is then "Release from restriction "R"" alone).',
     })
   ),
 });
@@ -537,6 +538,34 @@ export const createDraftRestrictionReleaseTool: WriteTool = {
   input: releaseInput,
   async run(ctx, input: InferShape<typeof releaseInput.shape>, call) {
     const { fyo } = ctx;
+    // #90 P3 (lead core2-task r116): a call resumed after its draft was
+    // attached answers with that draft, as create_draft_journal_entry
+    // does, and drafts no second release.
+    if (
+      call.reference?.schemaName === JOURNAL_ENTRY &&
+      (await loadRaw(fyo, JOURNAL_ENTRY, call.reference.name))
+    ) {
+      const doc = await loadDoc(
+        fyo,
+        JOURNAL_ENTRY,
+        call.reference.name,
+        'idempotencyKey'
+      );
+      const line = (
+        (doc as unknown as { accounts?: Record<string, unknown>[] }).accounts ??
+        []
+      ).find((r) => r.donorRestriction && toCents(r.debit) > 0n);
+      return {
+        result: await releaseAnswer(
+          fyo,
+          call.reference.name,
+          String(line?.donorRestriction ?? input.restriction),
+          toCents(line?.debit ?? input.amount),
+          calendarDateString(doc.date) ?? input.date
+        ),
+        reference: call.reference,
+      };
+    }
     await assertPack(fyo);
     const record = await restrictionRecord(fyo, input.restriction);
     if (!record)
@@ -563,9 +592,7 @@ export const createDraftRestrictionReleaseTool: WriteTool = {
         entryType: 'Journal Entry',
         referenceNumber: null,
         referenceDate: null,
-        userRemark: `Release from restriction "${record.name}": ${
-          input.userRemark?.trim() || input.reason
-        }`,
+        userRemark: releaseRemark(record.name, input),
         lines: [
           { account, amount: amountUnits, donorRestriction: record.name },
           { account, amount: -amountUnits },
@@ -593,19 +620,47 @@ export const createDraftRestrictionReleaseTool: WriteTool = {
       throw e;
     }
     await call.attach(JOURNAL_ENTRY, name);
-    const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
-    const rows =
-      (await restrictionRows(fyo, [record.name])).get(record.name) ?? [];
-    // What's left on its date once it posts (posted rows only: it's a draft).
-    const leftAfter = leftOf(rows, input.date) - cents;
     return {
-      result: {
-        journalEntry: await serializeJournalEntry(fyo, doc),
-        restriction: record.name,
-        amount: centsToString(cents),
-        leftAfter: centsToString(leftAfter),
-      },
+      result: await releaseAnswer(fyo, name, record.name, cents, input.date),
       reference: { schemaName: JOURNAL_ENTRY, name },
     };
   },
 };
+
+/**
+ * #90 P4 (lead core2-task r116): the release's remark. The approval UI
+ * sends no reason of its own (the route words one, "Drafted in the approval
+ * UI by …", recorded with the call), so without a remark it says only what
+ * the entry is; an agent's reason stands in for a remark, as before.
+ */
+function releaseRemark(
+  restriction: string,
+  input: { userRemark?: string | null; reason: string; agentId: string }
+): string {
+  const head = `Release from restriction "${restriction}"`;
+  const why =
+    input.userRemark?.trim() ||
+    (input.agentId.startsWith('human:') ? '' : input.reason);
+  return why ? `${head}: ${why}` : head;
+}
+
+/** The release tool's answer for its draft `name`. */
+async function releaseAnswer(
+  fyo: Fyo,
+  name: string,
+  restriction: string,
+  cents: bigint,
+  date: string
+) {
+  const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+  const rows =
+    (await restrictionRows(fyo, [restriction])).get(restriction) ?? [];
+  // What's left on its date once it posts (posted rows only: it's a draft).
+  const leftAfter = leftOf(rows, date) - cents;
+  return {
+    journalEntry: await serializeJournalEntry(fyo, doc),
+    restriction,
+    amount: centsToString(cents),
+    leftAfter: centsToString(leftAfter),
+  };
+}

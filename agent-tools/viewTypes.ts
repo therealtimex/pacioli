@@ -66,6 +66,8 @@ export interface PostingLine {
   /** #42 P4: only when set. */
   costCenter?: string;
   project?: string;
+  /** #90: only when set. */
+  donorRestriction?: string;
 }
 
 /** The decision on a request, once decided. */
@@ -282,6 +284,7 @@ export interface ApprovalView {
     party: string | null;
     costCenter?: string;
     project?: string;
+    donorRestriction?: string;
     approved: string;
     now: string;
   } | null;

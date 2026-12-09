@@ -303,6 +303,12 @@ test('P1: a release previews as two 4800 rows, one naming the restriction; the s
     'a row in words names its restriction'
   );
   await decideApproval(fyo, req.approval.id, HUMAN, APPROVER_TOKEN);
+  // LIBRARY has 50 to give, so the switched draft saves (the core's own
+  // check at save) and only the approval can catch it.
+  const out = await write('submit_batch', {
+    batchId: await approveBatch([await gift('2026-03-01', '50.00', LIBRARY)]),
+  });
+  t.equal(out.posted, 1, 'a gift of 50 for LIBRARY posted');
   await setRestriction(r.journalEntry.name, 0, LIBRARY);
   let stale: AgentToolError | null = null;
   try {

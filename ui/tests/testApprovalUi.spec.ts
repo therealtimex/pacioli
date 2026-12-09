@@ -26386,8 +26386,17 @@ test('core-dev-2 r116 (#90 P1): the card shows a line’s donor restriction, as 
       date: '2026-03-10',
       userRemark: `Release from restriction "${camp}"`,
       accounts: [
-        { account: '4800 - Net assets released', debit: '30.00', credit: '0.00', donorRestriction: camp },
-        { account: '4800 - Net assets released', debit: '0.00', credit: '30.00' },
+        {
+          account: '4800 - Net assets released',
+          debit: '30.00',
+          credit: '0.00',
+          donorRestriction: camp,
+        },
+        {
+          account: '4800 - Net assets released',
+          debit: '0.00',
+          credit: '30.00',
+        },
       ],
     },
   });
@@ -26399,9 +26408,27 @@ test('core-dev-2 r116 (#90 P1): the card shows a line’s donor restriction, as 
     approval: {
       action: 'submit',
       posting: [
-        { account: '4800 - Net assets released', party: null, debit: '0.00', credit: '30.00' },
-        { account: '4800 - Net assets released', party: null, debit: '30.00', credit: '0.00', donorRestriction: camp },
-        { account: '4110 - Contributions', party: null, debit: '0.00', credit: '5.00', costCenter: 'East', donorRestriction: camp },
+        {
+          account: '4800 - Net assets released',
+          party: null,
+          debit: '0.00',
+          credit: '30.00',
+        },
+        {
+          account: '4800 - Net assets released',
+          party: null,
+          debit: '30.00',
+          credit: '0.00',
+          donorRestriction: camp,
+        },
+        {
+          account: '4110 - Contributions',
+          party: null,
+          debit: '0.00',
+          credit: '5.00',
+          costCenter: 'East',
+          donorRestriction: camp,
+        },
       ],
       postsDifferently: null,
       postingChecked: false,
@@ -26419,12 +26446,25 @@ test('core-dev-2 r116 (#90 P1): the card shows a line’s donor restriction, as 
   );
   // 3. Pinned to the core: the signed content and the stored posting both
   // carry it (models/posting/postingContent.ts, agent-tools/postingPreview.ts).
-  const pc = fs.readFileSync(path.join(root, 'models/posting/postingContent.ts'), 'utf8');
-  const je = /function journalEntryContent\(doc: Doc\): PostingContent \{([\s\S]*?)\n\}/.exec(pc)?.[1] ?? '';
-  const pp = fs.readFileSync(path.join(root, 'agent-tools/postingPreview.ts'), 'utf8');
-  const line = /export interface PostingLine \{([\s\S]*?)\n\}/.exec(pp)?.[1] ?? '';
+  const pc = fs.readFileSync(
+    path.join(root, 'models/posting/postingContent.ts'),
+    'utf8'
+  );
+  const je =
+    /function journalEntryContent\(doc: Doc\): PostingContent \{([\s\S]*?)\n\}/.exec(
+      pc
+    )?.[1] ?? '';
+  const pp = fs.readFileSync(
+    path.join(root, 'agent-tools/postingPreview.ts'),
+    'utf8'
+  );
+  const line =
+    /export interface PostingLine \{([\s\S]*?)\n\}/.exec(pp)?.[1] ?? '';
   t.deepEqual(
-    [/row\.donorRestriction \?/.test(je), /donorRestriction\?: string;/.test(line)],
+    [
+      /row\.donorRestriction\s*\?/.test(je),
+      /donorRestriction\?: string;/.test(line),
+    ],
     [true, true],
     'the core signs a journal line’s donorRestriction, and the stored posting keeps it: what the card reads'
   );

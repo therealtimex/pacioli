@@ -2863,6 +2863,7 @@ export default language({
       'Đơn mua hàng này bằng ngoại tệ và chưa có tỷ giá: hãy đặt tỷ giá để so tổng với ngưỡng phê duyệt.',
     'dims.costCenter': 'Trung tâm chi phí: {name}',
     'dims.project': 'Dự án: {name}',
+    'dims.donorRestriction': 'Hạn chế của nhà tài trợ: {name}',
     'nav.dimensions': 'Trung tâm chi phí & dự án',
     'dims.title': 'Trung tâm chi phí và dự án',
     'dims.intro':
