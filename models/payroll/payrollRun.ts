@@ -164,3 +164,29 @@ export async function postedPayrollRuns(
       (r) => posted.has(r.journalEntry) && r.payDate >= from && r.payDate <= to
     );
 }
+
+/**
+ * A journal entry's delete releases the runs that point to it (agent-dev's
+ * r185 ask, contract r97 C): a run whose accrual is deleted goes with it;
+ * a run whose net-pay entry is deleted keeps its record, without it. The
+ * Links are foreign keys with ON DELETE RESTRICT, so without this neither
+ * draft could be discarded. Called from JournalEntry.beforeDelete, inside
+ * the delete's transaction; a posted entry is refused before it runs.
+ */
+export async function releasePayrollRunsOf(
+  fyo: Fyo,
+  entry: string
+): Promise<void> {
+  const of = (field: 'journalEntry' | 'netPayment') =>
+    fyo.db.getAllRaw(ModelNameEnum.PayrollRun, {
+      fields: ['name'],
+      filters: { [field]: entry },
+    }) as Promise<{ name: string }[]>;
+  for (const r of await of('journalEntry'))
+    await fyo.db.delete(ModelNameEnum.PayrollRun, r.name);
+  for (const r of await of('netPayment'))
+    await fyo.db.update(ModelNameEnum.PayrollRun, {
+      name: r.name,
+      netPayment: null,
+    });
+}
