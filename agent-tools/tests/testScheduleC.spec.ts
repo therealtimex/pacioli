@@ -20,9 +20,11 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { ModelNameEnum } from 'models/types';
 import {
+  SCHEDULE_C_LINE_VALUES,
   SCHEDULE_C_PREVIEW_NOTE,
   SCHEDULE_C_YEARS,
 } from 'regional/forms/usScheduleC';
+import usAccount from 'schemas/regional/us/Account.json';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { handleViewRequest } from '../viewHttp';
@@ -224,7 +226,13 @@ test("the issue's example: 96,000 − 4,200 − 800 = 91,000 on line 31", async 
       r.tie.ties,
       r.tie.difference,
     ],
-    ['90200.00', '91000.00', [['meals-not-deductible', '800.00']], true, '0.00'],
+    [
+      '90200.00',
+      '91000.00',
+      [['meals-not-deductible', '800.00']],
+      true,
+      '0.00',
+    ],
     "line 31 ties to the year's P&L (90,200) with the meals' other half"
   );
   t.deepEqual(
@@ -297,7 +305,11 @@ test('set_account_schedule_c_line: a company line wins, is audited and posts not
     [true, '18', '27b', 'company', 'string', false, null],
     'set, then the same again changes nothing'
   );
-  t.deepEqual(after, before, 'no ledger row and no journal entry: it posts nothing');
+  t.deepEqual(
+    after,
+    before,
+    'no ledger row and no journal entry: it posts nothing'
+  );
   t.deepEqual(
     [
       ...amounts(r, ['18', '27b', '31']),
@@ -337,7 +349,7 @@ test('outside Schedule C, unmapped, stock and the received 1099s', async (t) => 
   await ownAccount(shop, 'Owner Health Insurance', 'Indirect Expenses');
   await ownAccount(shop, 'Gizmo Costs', 'Indirect Expenses');
   await ownAccount(shop, 'Sales Returns', 'Direct Income');
-  await post(shop, '2026-01-01', [
+  await post(shop, '2025-12-31', [
     ['Stock In Hand', 5000, 0],
     ['Opening Balance Equity', 0, 5000],
   ]);
@@ -362,7 +374,7 @@ test('outside Schedule C, unmapped, stock and the received 1099s', async (t) => 
     ['Entertainment Expenses', 500, 0],
     ['Gizmo Costs', 700, 0],
     ['Depreciation', 1200, 0],
-    ['Cash', 0, 4400],
+    ['Cash', 0, 5400],
   ]);
   const r = await summary(shop, {
     year: '2026',
@@ -444,6 +456,15 @@ test('outside Schedule C, unmapped, stock and the received 1099s', async (t) => 
         '1200.00',
     'the book depreciation is shown as the book figure'
   );
+});
+
+test('the schema field takes exactly the table’s account lines and outside', (t) => {
+  t.deepEqual(
+    usAccount.fields[0].options.map((o) => o.value),
+    ['', ...SCHEDULE_C_LINE_VALUES],
+    'Account.scheduleCLine: empty (the default), each account line, outside'
+  );
+  t.end();
 });
 
 test('the view and the CSV', async (t) => {

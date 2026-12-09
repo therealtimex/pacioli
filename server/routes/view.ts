@@ -92,6 +92,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'sales-tax': '/api/view/sales-tax',
   '1099-totals': '/api/view/1099-totals',
   'form-990-summary': '/api/view/form-990-summary',
+  'schedule-c-summary': '/api/view/schedule-c-summary',
   bank: '/api/view/bank',
   'bank-lines': '/api/view/bank/lines',
   'agent-actions': '/api/view/agent-actions',

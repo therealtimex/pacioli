@@ -8,7 +8,9 @@
  *   partnership, s-corp, c-corp, nonprofit. Other countries: none.
  * - **A type without a pack yet is refused**, naming the issue that brings
  *   its pack, so no company is half set up. tt133 (the TT133 chart), c-corp
- *   (the Standard chart) and nonprofit (the US nonprofit chart, #89) have one.
+ *   (the Standard chart), sole-proprietor (the Standard chart too, #99; the
+ *   chart still reads as c-corp) and nonprofit (the US nonprofit chart, #89)
+ *   have one.
  * - **Companies made before** read as their chart says: Vietnam on TT133 as
  *   tt133, the US Standard chart as c-corp, the US nonprofit chart as
  *   nonprofit. The migration writes that one setting and nothing else.
@@ -67,6 +69,8 @@ const US_TYPES = [
 const WITH_PACK: Record<string, string> = {
   tt133: VN_CHART,
   'c-corp': STANDARD,
+  // #99 (task 99): the sole proprietor's pack is the Standard chart.
+  'sole-proprietor': STANDARD,
   nonprofit: US_NONPROFIT_CHART,
 };
 /** The types without one, and the issue that brings it. */
@@ -75,7 +79,6 @@ const PACK_ISSUE: Record<string, number> = {
   micro: 116,
   household: 112,
   cooperative: 113,
-  'sole-proprietor': 99,
   partnership: 100,
   's-corp': 101,
 };
@@ -682,7 +685,6 @@ test('3c. a type without a pack, or of another country, is refused; nothing chan
   const before = await chartState(fyo);
   for (const [type, issue] of [
     ['s-corp', 101],
-    ['sole-proprietor', 99],
     ['partnership', 100],
   ] as [string, number][]) {
     const out = await change(fyo, type);
@@ -706,6 +708,31 @@ test('3c. a type without a pack, or of another country, is refused; nothing chan
     0,
     'no action recorded'
   );
+});
+
+test('3h. #99: c-corp ↔ sole-proprietor keeps the Standard chart, so posted entries never stop it', async (t) => {
+  const fyo = await company({ country: 'United States' });
+  await journal(fyo, true);
+  const before = await chartState(fyo);
+  const out = await change(fyo, 'sole-proprietor');
+  t.equal(
+    out.status,
+    200,
+    `changed (${JSON.stringify(out.payload.error ?? '')})`
+  );
+  t.equal(await stored(fyo), 'sole-proprietor', 'stored');
+  t.deepEqual(await chartState(fyo), before, 'the chart untouched');
+  const action = (await actions(fyo)).find(
+    (a) => a.action === 'set_organization_type'
+  );
+  t.deepEqual(
+    [action?.detail?.from, action?.detail?.to, action?.detail?.chart],
+    ['c-corp', 'sole-proprietor', undefined],
+    'recorded, with no chart replaced'
+  );
+  const back = await change(fyo, 'c-corp');
+  t.equal(back.status, 200, 'and back to c-corp');
+  t.deepEqual(await chartState(fyo), before, 'the chart still untouched');
 });
 
 test('3d. refused once there are posted entries, when the chart would change; says why', async (t) => {

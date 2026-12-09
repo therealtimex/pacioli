@@ -1,0 +1,138 @@
+{
+  "name": "Account",
+  "fields": [
+    {
+      "fieldname": "scheduleCLine",
+      "label": "Schedule C Line",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "",
+          "label": "Default (by type and name)"
+        },
+        {
+          "value": "1",
+          "label": "1 Gross receipts or sales"
+        },
+        {
+          "value": "2",
+          "label": "2 Returns and allowances"
+        },
+        {
+          "value": "4",
+          "label": "4 Cost of goods sold (from line 42)"
+        },
+        {
+          "value": "6",
+          "label": "6 Other income"
+        },
+        {
+          "value": "8",
+          "label": "8 Advertising"
+        },
+        {
+          "value": "9",
+          "label": "9 Car and truck expenses"
+        },
+        {
+          "value": "10",
+          "label": "10 Commissions and fees"
+        },
+        {
+          "value": "11",
+          "label": "11 Contract labor"
+        },
+        {
+          "value": "12",
+          "label": "12 Depletion"
+        },
+        {
+          "value": "13",
+          "label": "13 Depreciation and section 179 expense deduction"
+        },
+        {
+          "value": "14",
+          "label": "14 Employee benefit programs (other than on line 19)"
+        },
+        {
+          "value": "15",
+          "label": "15 Insurance (other than health)"
+        },
+        {
+          "value": "16a",
+          "label": "16a Interest: mortgage (paid to banks, etc.)"
+        },
+        {
+          "value": "16b",
+          "label": "16b Interest: vehicle loan"
+        },
+        {
+          "value": "16c",
+          "label": "16c Interest: other"
+        },
+        {
+          "value": "17",
+          "label": "17 Legal and professional services"
+        },
+        {
+          "value": "18",
+          "label": "18 Office expense"
+        },
+        {
+          "value": "19",
+          "label": "19 Pension and profit-sharing plans"
+        },
+        {
+          "value": "20a",
+          "label": "20a Rent or lease: vehicles, machinery, and equipment"
+        },
+        {
+          "value": "20b",
+          "label": "20b Rent or lease: other business property"
+        },
+        {
+          "value": "21",
+          "label": "21 Repairs and maintenance"
+        },
+        {
+          "value": "22",
+          "label": "22 Supplies (not included in Part III)"
+        },
+        {
+          "value": "23",
+          "label": "23 Taxes and licenses"
+        },
+        {
+          "value": "24a",
+          "label": "24a Travel"
+        },
+        {
+          "value": "24b",
+          "label": "24b Deductible meals"
+        },
+        {
+          "value": "25",
+          "label": "25 Utilities"
+        },
+        {
+          "value": "26",
+          "label": "26 Wages (less employment credits)"
+        },
+        {
+          "value": "27a",
+          "label": "27a Energy efficient commercial buildings deduction (Form 7205)"
+        },
+        {
+          "value": "27b",
+          "label": "27b Other expenses (from line 48)"
+        },
+        {
+          "value": "outside",
+          "label": "Not on Schedule C"
+        }
+      ],
+      "section": "Schedule C",
+      "description": "#99 (US sole proprietors): the Schedule C (Form 1040) line this income or expense account goes on, for get_schedule_c_summary. Empty: the default by its type and name. A group's line applies to its sub-accounts that have none. Set by set_account_schedule_c_line."
+    }
+  ]
+}

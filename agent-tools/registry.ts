@@ -93,6 +93,10 @@ import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
 import { getForm990Summary } from './tools/us990';
 import {
+  getScheduleCSummary,
+  setAccountScheduleCLineTool,
+} from './tools/usScheduleC';
+import {
   getDonorAcknowledgmentCheckTool,
   getDonorContributionsTool,
   printDonorLetterTool,
@@ -291,6 +295,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setPartyGst,
     setShippingBill,
     setParty1099,
+    // #99: an account's Schedule C line (master data, posts nothing).
+    setAccountScheduleCLineTool,
     getDonorContributionsTool,
     getDonorAcknowledgmentCheckTool,
     setContributionValueTool,
@@ -460,6 +466,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getSalesTaxLiabilityTool,
     get1099Totals,
     getForm990Summary,
+    // #99: the Schedule C summary (preview).
+    getScheduleCSummary,
     listAgentActions,
     importBankStatement,
     listUnreconciledBankLinesTool,
