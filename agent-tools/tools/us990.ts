@@ -30,6 +30,7 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { storedCalendarDate } from 'utils/dates';
 import {
   decideReturn,
   DUES_DEFAULT_ACCOUNT,
@@ -74,13 +75,17 @@ async function fiscalYearRange(
   fyo: Fyo,
   year: number
 ): Promise<{ fromDate: string; toDate: string }> {
-  const v = await fyo.getValue('AccountingSettings', 'fiscalYearStart');
+  // r129: the stored calendar day, not the cached Date. Local getters on a
+  // Date gave the day before west of UTC, and a Date made in one zone reads
+  // as another day in the next (as budgets.ts reads it).
+  const [stored] = await fyo.db.getSingleValues({
+    fieldname: 'fiscalYearStart',
+    parent: 'AccountingSettings',
+  });
+  const v = stored?.value;
   const iso =
     v instanceof Date
-      ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(
-          2,
-          '0'
-        )}-${String(v.getDate()).padStart(2, '0')}`
+      ? storedCalendarDate(v) ?? ''
       : String(v ?? '').slice(0, 10);
   const monthDay = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.slice(5) : '01-01';
   const fromDate = `${year}-${monthDay}`;
@@ -100,11 +105,7 @@ async function booksFrom(fyo: Fyo): Promise<string | null> {
   })) as { date?: Date | string }[];
   const d = rows[0]?.date;
   if (!d) return null;
-  return d instanceof Date
-    ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-        d.getDate()
-      ).padStart(2, '0')}`
-    : String(d).slice(0, 10);
+  return d instanceof Date ? storedCalendarDate(d) : String(d).slice(0, 10);
 }
 
 async function incomeOf(

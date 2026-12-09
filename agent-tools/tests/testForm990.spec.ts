@@ -663,6 +663,32 @@ test('books from June: without firstTaxYear, 2026 is not wholly in them, so its 
   ]);
 });
 
+// r129: the year's first day and the books' first day are calendar days, the
+// same on a machine in any zone. Local getters gave the day before west of
+// UTC (2025-12-31 for 2026-01-01 in Los Angeles). Pinned here, whatever TZ
+// the suite runs under.
+test('r129: the fiscal year and the books’ first day are the same in Los Angeles and at UTC+14', async (t) => {
+  const hadTz = Object.prototype.hasOwnProperty.call(process.env, 'TZ');
+  const tz = process.env.TZ;
+  const days = async () => {
+    const r = await summary({ fiscalYear: '2026', firstTaxYear: '2026' });
+    return [r.fromDate, r.toDate, r.booksFrom, r.grossReceipts.complete];
+  };
+  try {
+    for (const zone of ['America/Los_Angeles', 'Pacific/Kiritimati']) {
+      process.env.TZ = zone;
+      t.deepEqual(
+        await days(),
+        ['2026-01-01', '2026-12-31', '2026-01-01', true],
+        `${zone}: 2026 runs 2026-01-01 to 2026-12-31, the books from 2026-01-01, the whole year in them`
+      );
+    }
+  } finally {
+    if (hadTz) process.env.TZ = tz;
+    else delete process.env.TZ;
+  }
+});
+
 test('the festival, its first tax year: gross receipts 38,500, 990-N', async (t) => {
   const r = await summary({ fiscalYear: '2026', firstTaxYear: '2026' });
   t.deepEqual(
