@@ -1624,6 +1624,8 @@ export interface DonorRestrictionView {
   kind: 'Purpose' | 'Time';
   availableFrom: string | null;
   donor: string | null;
+  /** #90 r117: restricted to long-lived assets (financing on the cash flow). */
+  longLivedAssets: boolean;
   disabled: boolean;
   contributed: string;
   released: string;

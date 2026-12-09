@@ -79,6 +79,19 @@
  *   and the gain or loss, which is in the profit, is taken out of
  *   operating as an adjustment. Each period's lines still add up to the
  *   change in cash.
+ * - Cash received with a donor restriction for long-lived assets (#90,
+ *   lead core2-task r117; ASC 958-230-45, ASC 230-10-45-14 c): a gift to
+ *   buy, build or improve them (its restriction marked `longLivedAssets`)
+ *   is financing, not operating. Per journal entry (not an opening or a
+ *   revaluation): its income rows naming such a restriction (the release
+ *   account 4800 left out, whose rows net to zero and bring no cash)
+ *   against the cash the entry took in, of the same sign, the smaller of
+ *   the two. That much is moved, not changed: onto the
+ *   `restrictedLongLivedReceipts` line in financing, per income account,
+ *   and off operating by the `restrictedLongLivedContributions`
+ *   adjustment. A refund moves back the same way. A pledge (a receivable,
+ *   no cash in its entry) moves nothing: it stays in the change in net
+ *   assets and its receivable's line, as before.
  */
 import type { Fyo } from 'fyo';
 import {
@@ -93,6 +106,10 @@ import {
   closingEntriesOf,
 } from 'models/statements/closingEntries';
 import { postedDisposals } from 'models/fixedAssets/fixedAssets';
+import {
+  longLivedRestrictions,
+  releaseAccount,
+} from 'models/baseModels/DonorRestriction/restrictions';
 import { rateString } from 'models/baseModels/Invoice/foreignInvoice';
 import {
   companyCurrency,
@@ -450,6 +467,81 @@ export async function cashFlowData(
     });
   }
 
+  // #90 r117 (see the header): cash received for long-lived assets, moved
+  // off operating and onto financing.
+  const longLivedReceipts = new Map<string, Money[]>();
+  const longLivedAdjustment = new Map<string, Money[]>();
+  const longLived = await longLivedRestrictions(fyo);
+  if (longLived.size) {
+    const release = await releaseAccount(fyo);
+    const entries = new Map<
+      string,
+      { date: string; cash: Money; restricted: Map<string, Money> }
+    >();
+    for (const r of rows) {
+      if (!isJE(r) || revaluation.has(r.referenceName)) continue;
+      let e = entries.get(r.referenceName);
+      if (!e)
+        entries.set(
+          r.referenceName,
+          (e = { date: r.date, cash: fyo.pesa(0), restricted: new Map() })
+        );
+      if (isCash(r.account)) e.cash = e.cash.add(r.debit.sub(r.credit));
+      else if (
+        r.donorRestriction &&
+        longLived.has(r.donorRestriction) &&
+        classOf(r.account)?.rootType === 'Income' &&
+        r.account !== release
+      )
+        e.restricted.set(
+          r.account,
+          (e.restricted.get(r.account) ?? fyo.pesa(0)).add(
+            r.credit.sub(r.debit)
+          )
+        );
+    }
+    const sameSign = (a: Money, b: Money) =>
+      !a.isZero() && !b.isZero() && a.isPositive() === b.isPositive();
+    for (const [entry, e] of entries) {
+      const restricted = [...e.restricted.values()].reduce(
+        (a, v) => a.add(v),
+        fyo.pesa(0)
+      );
+      if (!sameSign(restricted, e.cash)) continue;
+      // The cash received for it: no more than either.
+      let left = restricted.abs().lte(e.cash.abs()) ? restricted : e.cash;
+      const parts: [string, Money][] = [];
+      for (const account of [...e.restricted.keys()].sort()) {
+        const v = e.restricted.get(account)!;
+        if (!sameSign(v, left)) continue;
+        const take = v.abs().lte(left.abs()) ? v : left;
+        parts.push([account, take]);
+        left = left.sub(take);
+      }
+      periods.forEach((p, i) => {
+        if (e.date < p.fromDate || e.date > p.toDate) return;
+        // #85: an opening entry that opens the period moves nothing in it.
+        if (
+          opensSpan(
+            {
+              date: e.date,
+              referenceType: ModelNameEnum.JournalEntry,
+              referenceName: entry,
+            },
+            p,
+            opening,
+            starts
+          )
+        )
+          return;
+        for (const [account, v] of parts) {
+          into(longLivedReceipts, account, i, v);
+          into(longLivedAdjustment, account, i, v.neg());
+        }
+      });
+    }
+  }
+
   // Lines from the accounts' classification.
   const lines = new Map<string, CashFlowLineData>();
   const lineFor = (key: string, section: ActivitySection) => {
@@ -494,6 +586,8 @@ export async function cashFlowData(
     ['realisedExchange', 'operating', realised],
     ['fixedAssetDisposals', 'investing', proceeds],
     ['disposalGainLoss', 'operating', gainLoss],
+    ['restrictedLongLivedContributions', 'operating', longLivedAdjustment],
+    ['restrictedLongLivedReceipts', 'financing', longLivedReceipts],
   ] as const) {
     const accounts = [...m.keys()].sort((a, b) => a.localeCompare(b));
     const total = zero();

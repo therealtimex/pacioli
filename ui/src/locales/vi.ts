@@ -1410,6 +1410,10 @@ export default language({
       'Chênh lệch tỷ giá đã thực hiện của các khoản vay, cho vay và đầu tư',
     'cf.line.realisedExchangeOnCash': 'Chênh lệch tỷ giá đã thực hiện của tiền',
     'cf.line.disposalGainLoss': 'Lãi, lỗ thanh lý, nhượng bán TSCĐ',
+    'cf.line.restrictedLongLivedContributions':
+      'Khoản tài trợ hạn chế cho tài sản dài hạn',
+    'cf.line.restrictedLongLivedReceipts':
+      'Tiền thu từ khoản tài trợ hạn chế cho tài sản dài hạn',
     'cf.line.receivables': 'Phải thu khách hàng',
     'cf.line.otherReceivables': 'Phải thu khác, tạm ứng và ký quỹ',
     'cf.line.inventories': 'Hàng tồn kho',
