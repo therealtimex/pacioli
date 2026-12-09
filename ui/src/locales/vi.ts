@@ -676,9 +676,21 @@ export default language({
     'cancel.danger': 'Phê duyệt sẽ hủy {name}. Các bút toán của nó được đảo ngược và không dùng lại được.',
     'cancel.cancelled': 'Bị hủy',
     'cancel.replacement': 'Thay thế',
-    'cancel.noReplacement': 'Agent không nêu chứng từ thay thế.',
+    'cancel.noReplacement': 'Yêu cầu này không gắn chứng từ thay thế nào.',
     'cancel.replacementGone': 'Chứng từ này không còn tồn tại.',
     'batch.actionTill': 'Phê duyệt sẽ ghi sổ mọi chứng từ dưới đây, đúng như đã ghi tại quầy.',
+    'cancel.toCancel': 'Sẽ hủy',
+    'cancel.kept': 'Giữ lại',
+    'status.cancelled': 'Đã hủy',
+    'action.cancelRequest': 'Yêu cầu hủy',
+    'after.keptByYou': 'Bạn đã giữ hóa đơn lúc {at} (từ chối hủy)',
+    'after.keptBy': '{who} đã giữ hóa đơn lúc {at} (từ chối hủy)',
+    'after.agentConfirmNext': 'Agent của bạn sẽ xác nhận đơn hàng tiếp',
+    'after.confirmedOne': 'Đã xác nhận',
+    'after.nextCancel': 'Tiếp theo: hủy {what}',
+    'settles.stillOwed': 'Vẫn còn nợ',
+    'decide.needKeepReason': 'Hãy tự viết lý do giữ hóa đơn.',
+    'decide.keepReasonOnApprove': 'Lý do này là để giữ hóa đơn.',
     'decision.title': 'Quyết định',
     'decision.approve': 'Đã phê duyệt',
     'decision.reject': 'Đã từ chối',
@@ -860,11 +872,8 @@ export default language({
     'count.single.other': '{count} yêu cầu đơn lẻ',
     'count.document.other': '{count} chứng từ',
     'posting.next': 'Đã phê duyệt. Agent sẽ ghi sổ ở bước tiếp theo ({tool}).',
-    'posting.nextCancel':
-      'Đã phê duyệt. Agent sẽ hủy chứng từ ở bước tiếp theo ({tool}).',
     'posting.advancing':
       'Đã ghi sổ {posted}/{documents}. Agent ghi sổ phần còn lại ({tool}).',
-    'posting.check': 'Kiểm tra lại',
     'summary.cancel': 'hủy',
     'summary.agentReason': 'Agent: {reason}',
     'summary.agentReasonHint':
@@ -2848,8 +2857,6 @@ export default language({
     'action.confirm': 'XÁC NHẬN ĐƠN',
     'doc.confirm':
       'Duyệt thì đơn mua hàng này được xác nhận đúng như hiển thị. Không ghi sổ gì.',
-    'posting.nextConfirm':
-      'Đã duyệt. Tác tử sẽ xác nhận đơn tiếp theo ({tool}).',
     'list.actionFilter': 'Thao tác',
     'list.action.all': 'Mọi thao tác',
     'list.action.submit': 'Ghi sổ',

@@ -29,7 +29,10 @@ export async function fetchNextRequest(current: string): Promise<NextRequest> {
         : '';
     return {
       id: r.id,
-      words: t('after.next', { what: total ? `${what} · ${total}` : what }),
+      // v2 (Product/UX S4 5): a cancel request is named as one.
+      words: t(r.action === 'cancel' ? 'after.nextCancel' : 'after.next', {
+        what: total ? `${what} · ${total}` : what,
+      }),
     };
   } catch {
     return null;

@@ -4,10 +4,15 @@
  * does; the invoice cancelled and the replacement the agent names (read
  * live, unsigned) side by side, each linked, one under the other when
  * narrow. No replacement named: said so.
+ *
+ * v2 (Product/UX S2 on v1): the invoice's card is headed by where the
+ * request stands: To cancel (waiting, or approved until the agent cancels),
+ * Cancelled, or Kept (neutral) after Keep the invoice. The danger panel
+ * only while the request waits.
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
-import { money } from '../lib/review';
+import { money, type CancelState } from '../lib/review';
 import { day } from '../lib/format';
 import { documentTypeName } from '../lib/docTypes';
 import type { DocumentFacts, Replacement } from '../lib/view';
@@ -16,10 +21,18 @@ import Alert from './ui/Alert.vue';
 const props = defineProps<{
   cancels: DocumentFacts & { schemaName: string; name: string };
   replacement: Replacement | null;
+  state: CancelState;
+  /** Still waiting for a decision: the danger panel says what approving does. */
+  waiting: boolean;
 }>();
 
+const LABEL: Record<CancelState, string> = {
+  toCancel: 'cancel.toCancel',
+  cancelled: 'cancel.cancelled',
+  kept: 'cancel.kept',
+};
 const sides = computed(() => [
-  { key: 'cancelled', label: t('cancel.cancelled'), doc: props.cancels },
+  { key: 'cancelled', label: t(LABEL[props.state]), doc: props.cancels },
   ...(props.replacement
     ? [
         {
@@ -33,7 +46,7 @@ const sides = computed(() => [
 </script>
 
 <template>
-  <Alert tone="error" data-test="cancel-danger">
+  <Alert v-if="waiting" tone="error" data-test="cancel-danger">
     <p class="font-semibold">
       {{ t('cancel.danger', { name: cancels.name }) }}
     </p>
@@ -44,12 +57,19 @@ const sides = computed(() => [
       :key="s.key"
       class="rounded-md border p-3 space-y-1 min-w-0"
       :class="
-        s.key === 'cancelled'
+        s.key === 'cancelled' && state !== 'kept'
           ? 'border-status-danger-border bg-status-danger-surface'
           : 'border-border'
       "
+      :data-state="s.key === 'cancelled' ? state : undefined"
+      :data-test="`compare-card-${s.key}`"
     >
-      <h3 class="text-sm font-semibold text-text-muted">{{ s.label }}</h3>
+      <h3
+        class="text-sm font-semibold text-text-muted"
+        :data-test="`compare-label-${s.key}`"
+      >
+        {{ s.label }}
+      </h3>
       <p class="font-medium break-words">
         {{
           documentTypeName(t, s.doc.schemaName, { isReturn: s.doc.isReturn })

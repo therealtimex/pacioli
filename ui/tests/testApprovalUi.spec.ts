@@ -26219,7 +26219,12 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
       /^(confirm\.|settings\.threshold\.|orders\.signOff\.|list\.action)/.test(
         k
       ) ||
-      ['action.confirm', 'doc.confirm', 'posting.nextConfirm'].includes(k) ||
+      [
+        'action.confirm',
+        'doc.confirm',
+        'after.agentConfirmNext',
+        'after.confirmedOne',
+      ].includes(k) ||
       ord.SIGN_OFF_REFUSALS.some((c) => k === `orders.refusal.${c}`)
   );
   t.deepEqual(

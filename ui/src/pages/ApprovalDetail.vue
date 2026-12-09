@@ -53,7 +53,7 @@ import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import CancelCompare from '../components/CancelCompare.vue';
 import { checkBuild } from '../lib/build';
-import { money } from '../lib/review';
+import { cancelState, money, quickApproveFor } from '../lib/review';
 import { day } from '../lib/format';
 
 const props = defineProps<{ id: string }>();
@@ -298,26 +298,44 @@ async function requestOwnAgain() {
   }
 }
 
-/** Approved, not done yet: the agent's step (submit_document or cancel_document). */
+/**
+ * Approved, not done yet: the agent's step is still to come, so the page
+ * polls (the status line's words are AfterDecision's; v2, verifier note 5).
+ */
 const posting = computed(() => {
   const a = approval.value;
-  if (a?.draftedBy) return null;
+  if (!a || a.draftedBy) return false;
   // r36: posting would be refused: no "the agent posts it next".
-  if (a?.postsDifferently) return null;
-  const n = a && postingNotice({
+  if (a.postsDifferently) return false;
+  return Boolean(
+    postingNotice({
       decision: a.decision,
       posted: a.posted ? 1 : 0,
       documents: 1,
       effectiveStatus: a.effectiveStatus,
       lapsed: a.lapsed,
-    });
-  if (!a || !n) return null;
-  return a.action === 'cancel'
-    ? { key: 'posting.nextCancel', tool: 'cancel_document' }
-    : a.action === 'confirm'
-    ? { key: 'posting.nextConfirm', tool: 'confirm_order' }
-    : { key: 'posting.next', tool: 'submit_document' };
+    })
+  );
 });
+
+/** v2 (Product/UX S2): where a cancel request stands; null for any other. */
+const cancelStands = computed(() => {
+  const a = approval.value;
+  return a?.action === 'cancel' ? cancelState(a) : null;
+});
+/** S4 7: a done cancel's badge reads Cancelled, not Posted. */
+const badgeEffective = computed(() =>
+  cancelStands.value === 'cancelled'
+    ? 'cancelled'
+    : approval.value?.effectiveStatus
+);
+/** S4 1: the one-tap reasons for this request. */
+const quickReasons = computed(() =>
+  quickApproveFor({
+    approveOffered: blockers.value.length === 0,
+    moneyMoved: approval.value?.schemaName === 'Payment',
+  })
+);
 
 onMounted(async () => {
   await load();
@@ -355,11 +373,15 @@ usePageTitle(() =>
           </h1>
           <StatusBadge
             :status="approval.status"
-            :effective-status="approval.effectiveStatus"
+            :effective-status="badgeEffective"
             :asked-again-as="newerRequest"
           />
-          <Badge v-if="approval.action === 'cancel'" variant="danger">
-            {{ t('action.cancel') }}
+          <Badge
+            v-if="approval.action === 'cancel'"
+            variant="danger"
+            data-test="action-cancel"
+          >
+            {{ t('action.cancelRequest') }}
           </Badge>
           <Badge
             v-else-if="approval.action === 'confirm'"
@@ -469,13 +491,10 @@ usePageTitle(() =>
             {{ typeName(approval.schemaName, contentOf(approval.snapshot)) }}
             <span class="id whitespace-nowrap">{{ approval.name }}</span>
           </p>
-          <p class="font-medium">
+          <!-- v2 (Product/UX S3 5): a cancel's words are its panel's. -->
+          <p v-if="approval.action !== 'cancel'" class="font-medium">
             {{
-              approval.action === 'cancel'
-                ? t('doc.cancel')
-                : approval.action === 'confirm'
-                ? t('doc.confirm')
-                : t('doc.post')
+              approval.action === 'confirm' ? t('doc.confirm') : t('doc.post')
             }}
           </p>
           <p class="text-text-muted" data-test="requested">
@@ -503,9 +522,11 @@ usePageTitle(() =>
           </p>
           <!-- #70 S2-5: a cancel: the danger panel and the replacement. -->
           <CancelCompare
-            v-if="approval.action === 'cancel' && approval.cancels"
+            v-if="cancelStands && approval.cancels"
             :cancels="approval.cancels"
             :replacement="approval.replacement ?? null"
+            :state="cancelStands"
+            :waiting="!approval.decision && approval.status === 'pending'"
           />
         </Card>
 
@@ -585,6 +606,7 @@ usePageTitle(() =>
               :warning="imbalance"
               :entered="entered"
               :lines="!approval.posting?.length"
+              :cancel-note="false"
               entered-on-approval
             >
               <!-- #96 (Product/UX r175 S3 1): just under the Remark it points
@@ -693,6 +715,7 @@ usePageTitle(() =>
             :blockers="blockers"
             :drafted-by="approval.draftedBy"
             :cancel="approval.action === 'cancel'"
+            :quick-reasons="quickReasons"
             :confirm="{
               kind: 'single',
               schemaName: approval.schemaName,

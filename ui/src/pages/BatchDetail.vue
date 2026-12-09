@@ -61,6 +61,7 @@ import ReviewLayout from '../components/ReviewLayout.vue';
 import VerificationDetails from '../components/VerificationDetails.vue';
 import AfterDecision from '../components/AfterDecision.vue';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
+import { quickApproveFor } from '../lib/review';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 
 const props = defineProps<{ id: string }>();
@@ -102,6 +103,15 @@ async function load() {
 const issue = computed(() => (batch.value ? summaryBalanceIssue(batch.value.summary) : null));
 const warnings = computed(() => (batch.value ? unbalancedDocuments(batch.value) : new Map()));
 const blockers = computed(() => (batch.value ? batchApproveBlockers(batch.value) : []));
+/** Task 70b v2 (Product/UX S4 1): the one-tap reasons for this batch. */
+const quickReasons = computed(() =>
+  quickApproveFor({
+    approveOffered: blockers.value.length === 0,
+    moneyMoved: (batch.value?.items ?? []).some(
+      (i) => i.schemaName === 'Payment'
+    ),
+  })
+);
 /**
  * #96 (Product/UX r175 S3 2): how many of the batch's claims have lines
  * without a receipt, said in the summary above the decision (the lines
@@ -851,6 +861,7 @@ const typeName = (
             :id="batch.id"
             :status="batch.status"
             :blockers="blockers"
+            :quick-reasons="quickReasons"
             :drafted-by="batch.draftedBy"
             :confirm="{
               kind: 'batch',

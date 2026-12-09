@@ -39,6 +39,11 @@ const props = withDefaults(
      * document page, when its Payments and credits card says Still owed).
      */
     hideOutstanding?: boolean;
+    /**
+     * Task 70b v2 (Product/UX S3 5): leave out the "CANCEL: …" line where a
+     * cancel request's own panel says it (the approval page).
+     */
+    cancelNote?: boolean;
   }>(),
   {
     warning: null,
@@ -46,6 +51,7 @@ const props = withDefaults(
     entered: null,
     enteredOnApproval: false,
     hideOutstanding: false,
+    cancelNote: true,
   }
 );
 
@@ -124,7 +130,9 @@ const typeName = (
 
 <template>
   <div class="space-y-3" data-test="document">
-    <Alert v-if="view.cancel" tone="error">{{ t('doc.cancel') }}</Alert>
+    <Alert v-if="view.cancel && cancelNote" tone="error">{{
+      t('doc.cancel')
+    }}</Alert>
 
     <Alert v-if="warning" tone="error" data-test="doc-unbalanced">
       <strong>{{

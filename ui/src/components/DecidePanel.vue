@@ -27,6 +27,7 @@ import { ApiError, isTokenRefusal } from '../lib/api';
 import { ownDraftNote, refusalText } from '../lib/ownDraft';
 import { deciderName } from '../lib/decider';
 import { QUICK_APPROVE, QUICK_KEEP, isQuickApproveReason } from '../lib/review';
+import { focusAfter } from '../lib/focusHeading';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
@@ -54,6 +55,11 @@ const props = defineProps<{
   draftedBy?: string | null;
   /** Task 70b: a cancel request (Approve the cancellation, Keep the invoice). */
   cancel?: boolean;
+  /**
+   * v2 (Product/UX S4 1): Approve's one-tap reasons for this request
+   * (quickApproveFor); left out: all of them while Approve is offered.
+   */
+  quickReasons?: string[];
 }>();
 
 const emit = defineEmits<{ (e: 'decided', replayed: boolean): void }>();
@@ -68,18 +74,28 @@ const choice = ref<'approve' | 'reject' | null>(null);
  * someone else?"), or when this tab already decides as a Delegate.
  */
 const showOther = ref(decider.kind === 'delegate');
+/**
+ * v2 (Product/UX S3 3): each link removes itself, so focus moves on: to the
+ * Human choice on opening, back to the link on Decide as myself.
+ */
+function decideForOther() {
+  showOther.value = true;
+  void focusAfter('[data-test="as-human"]');
+}
 function decideAsMyself() {
   decider.kind = 'human';
   showOther.value = false;
+  void focusAfter('[data-test="deciding-for-other"]');
 }
-/** The one-tap reasons offered: Approve's, and a cancel's Keep the invoice. */
-const quickApprove = QUICK_APPROVE;
 function tap(key: string) {
   reason.value = t(key);
   edited('reason');
 }
-/** S3-4: Reject asked with only an Approve phrase: a reason of one's own. */
-const ownReasonNeeded = ref(false);
+/**
+ * S3-4: a one-tap reason given to the other button: the error's key
+ * (Reject or Keep with an Approve phrase; Approve with Keep's), else ''.
+ */
+const ownReasonNeeded = ref('');
 const sending = ref(false);
 const error = ref('');
 /** Required fields left empty at the last Approve or Reject. */
@@ -88,6 +104,10 @@ type Focusable = { focus(): void } | null;
 const fieldRefs: Partial<Record<Field, Focusable>> = {};
 
 const canApprove = computed(() => props.blockers.length === 0);
+/** The one-tap reasons offered: Approve's (none when it isn't offered). */
+const quickApprove = computed(() =>
+  canApprove.value ? props.quickReasons ?? QUICK_APPROVE : []
+);
 /**
  * The draft changed after the request (stale; a batch's item not current):
  * approving would be refused, so Approve is not offered at all. Reject
@@ -158,11 +178,17 @@ async function ask(decision: 'approve' | 'reject') {
   // S3-4: a rejection is said in the decider's own words (a cancel's Keep
   // the invoice may take its own one-tap reason); an approval isn't given
   // Keep the invoice's.
-  ownReasonNeeded.value =
-    !fields.has('reason') &&
-    (decision === 'reject'
-      ? isQuickApproveReason(t, reason.value)
-      : reason.value.trim() === t(QUICK_KEEP));
+  ownReasonNeeded.value = fields.has('reason')
+    ? ''
+    : decision === 'reject'
+    ? isQuickApproveReason(t, reason.value)
+      ? props.cancel
+        ? 'decide.needKeepReason'
+        : 'decide.needRejectReason'
+      : ''
+    : reason.value.trim() === t(QUICK_KEEP)
+    ? 'decide.keepReasonOnApprove'
+    : '';
   if (ownReasonNeeded.value) fields.add('reason');
   missing.value = fields;
   if (missing.value.size || !input.value) {
@@ -179,7 +205,7 @@ async function ask(decision: 'approve' | 'reject') {
 }
 
 function edited(f: Field) {
-  if (f === 'reason') ownReasonNeeded.value = false;
+  if (f === 'reason') ownReasonNeeded.value = '';
   if (!missing.value.has(f)) return;
   const next = new Set(missing.value);
   next.delete(f);
@@ -258,7 +284,7 @@ async function send() {
           size="sm"
           :disabled="Boolean(choice) || sending"
           data-test="deciding-for-other"
-          @click="showOther = true"
+          @click="decideForOther"
           >{{ t('decide.forSomeoneElse') }}</Button
         >
       </p>
@@ -391,7 +417,7 @@ async function send() {
             :key="k"
             variant="outline"
             size="sm"
-            class="whitespace-normal text-left"
+            class="quick-chip"
             :disabled="Boolean(choice) || sending"
             data-test="quick-reason"
             @click="tap(k)"
@@ -401,7 +427,7 @@ async function send() {
             v-if="cancel"
             variant="outline"
             size="sm"
-            class="whitespace-normal text-left"
+            class="quick-chip"
             :disabled="Boolean(choice) || sending"
             data-test="quick-reason-keep"
             @click="tap(QUICK_KEEP)"
@@ -421,7 +447,7 @@ async function send() {
           @input="edited('reason')"
         />
         <FieldError v-if="missing.has('reason')" field="reason">{{
-          t(ownReasonNeeded ? 'decide.needRejectReason' : FIELD_ERROR.reason)
+          t(ownReasonNeeded || FIELD_ERROR.reason)
         }}</FieldError>
       </div>
 
@@ -493,12 +519,16 @@ async function send() {
         </template>
         <div class="space-y-2">
           <p class="font-semibold" data-test="confirm-as">
+            <!-- v2 (Product/UX S4 4): "As Mai Tran"; a Delegate by kind. -->
             {{
               t('decide.confirmAs', {
-                label: t('decision.label', {
-                  kind: t(`approverKind.${input?.approverKind ?? 'human'}`),
-                  id: input?.approverId ?? '',
-                }),
+                label:
+                  input?.approverKind === 'delegate'
+                    ? t('decision.label', {
+                        kind: t('approverKind.delegate'),
+                        id: input.approverId,
+                      })
+                    : input?.approverId ?? '',
               })
             }}
           </p>
@@ -549,6 +579,15 @@ async function send() {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+.quick-chip.ui-btn[data-size='sm'] {
+  /* v2 (Product/UX S4 2): a long phrase wraps and the chip grows. */
+  height: auto;
+  min-height: 2.25rem;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+  white-space: normal;
+  text-align: left;
 }
 .radio input {
   width: 1rem;

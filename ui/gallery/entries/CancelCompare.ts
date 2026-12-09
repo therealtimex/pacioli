@@ -2,6 +2,7 @@ import { h } from 'vue';
 import CancelCompare from '../../src/components/CancelCompare.vue';
 import { LONG_WORD } from '../demo';
 import type { Replacement } from '../../src/lib/view';
+import type { CancelState } from '../../src/lib/review';
 import { defineEntry } from '../types';
 
 const doc = (name: string, total: string, party = 'Blue Door Café') => ({
@@ -15,14 +16,18 @@ const doc = (name: string, total: string, party = 'Blue Door Café') => ({
 });
 const cmp = (
   replacement: Record<string, unknown> | null,
-  cancels = doc('SINV-1012', '310.00')
+  cancels = doc('SINV-1012', '310.00'),
+  state: CancelState = 'toCancel'
 ) =>
   h('div', { class: 'space-y-3' }, [
     h(CancelCompare, {
       cancels,
       replacement: replacement as Replacement | null,
+      state,
+      waiting: state === 'toCancel',
     }),
   ]);
+const REPLACEMENT = { ...doc('SINV-1013', '301.00'), status: 'Submitted' };
 
 export default defineEntry({
   id: 'cancel-compare',
@@ -30,7 +35,7 @@ export default defineEntry({
   group: 'Document',
   source: 'CancelCompare.vue',
   about:
-    'A cancel request (#70 S2-5): a danger panel saying what approving does, and the invoice cancelled beside the replacement the agent names (read live, unsigned).',
+    'A cancel request (#70 S2-5): while it waits, a danger panel saying what approving does; the invoice, headed To cancel, Cancelled or Kept, beside the replacement the agent names (read live, unsigned).',
   states: [
     {
       id: 'default',
@@ -44,6 +49,18 @@ export default defineEntry({
       label: 'Focus on the replacement link',
       render: () => cmp({ ...doc('SINV-1013', '301.00'), status: 'Submitted' }),
       focus: '[data-test="compare-replacement"]',
+    },
+    {
+      id: 'kept',
+      kind: 'other',
+      label: 'Kept: the invoice stays',
+      render: () => cmp(REPLACEMENT, undefined, 'kept'),
+    },
+    {
+      id: 'cancelled',
+      kind: 'other',
+      label: 'Cancelled',
+      render: () => cmp(REPLACEMENT, undefined, 'cancelled'),
     },
     {
       id: 'none',

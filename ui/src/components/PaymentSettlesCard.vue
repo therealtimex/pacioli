@@ -38,7 +38,27 @@ defineProps<{ settles: PaymentSettle[]; compact?: boolean }>();
             >{{ s.name }}</router-link
           ><template v-if="s.party">{{ ' · ' }}{{ s.party }}</template>
         </p>
-        <dl class="settles-figures tnum">
+        <!-- v2 (Product/UX S3 4): once the payment posted, what is owed now
+             already counts it: This payment, then Still owed. -->
+        <dl v-if="s.paymentPosted" class="settles-figures posted tnum">
+          <div>
+            <dt class="text-text-muted">{{ t('settles.this') }}</dt>
+            <dd data-test="settles-this">
+              {{ money(s.thisPayment, s.currency) }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-text-muted">{{ t('settles.stillOwed') }}</dt>
+            <dd class="font-semibold" data-test="settles-still">
+              {{
+                s.outstandingNow === null
+                  ? '—'
+                  : money(s.outstandingNow, s.currency)
+              }}
+            </dd>
+          </div>
+        </dl>
+        <dl v-else class="settles-figures tnum">
           <div>
             <dt class="text-text-muted">{{ t('settles.now') }}</dt>
             <dd data-test="settles-now">
@@ -85,11 +105,15 @@ defineProps<{ settles: PaymentSettle[]; compact?: boolean }>();
   gap: 0.25rem 1rem;
   margin-top: 0.25rem;
 }
+.settles-figures.posted {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .settles-figures dt {
   font-size: 0.75rem;
 }
 @media (max-width: 420px) {
-  .settles-figures {
+  .settles-figures,
+  .settles-figures.posted {
     grid-template-columns: minmax(0, 1fr);
   }
   .settles-figures > div {

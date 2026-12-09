@@ -36,7 +36,13 @@ const props = defineProps<{
 }>();
 
 const line = computed(() => {
-  const who = decidedWords(t, props.decision, deciderName(), when);
+  const who = decidedWords(
+    t,
+    props.decision,
+    deciderName(),
+    when,
+    props.action
+  );
   const posting =
     props.decision.decision === 'approve'
       ? postingWords(t, {
