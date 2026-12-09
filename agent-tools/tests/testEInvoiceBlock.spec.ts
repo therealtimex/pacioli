@@ -35,6 +35,7 @@ import { getApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { einvoicingOf } from 'models/einvoice/einvoiceBlock';
 import { FakeEInvoiceProvider } from '../einvoice/fakeProvider';
 import { issueOf, runWorker, sweep, WorkerDeps } from '../einvoice/issues';
 import { accountName, setupVnTestFyo } from './vnFixture';
@@ -472,10 +473,22 @@ test("awaiting the tax authority's code: issued, refused", async (t) => {
 });
 
 test('e-invoicing switched off since: an issued e-invoice still exists, refused', async (t) => {
-  await setSettings({ einvoiceFrom: null });
+  // r184 (verify r138 S4): setAndSync with null leaves einvoiceFrom as it
+  // was; an empty provider really switches e-invoicing off.
+  await setSettings({ einvoiceProvider: '' });
+  t.equal(
+    await fyo.getValue('AccountingSettings', 'einvoiceProvider'),
+    '',
+    'switched off'
+  );
+  t.equal(
+    await einvoicingOf(fyo),
+    null,
+    'e-invoicing is off (verify r60 S4-2)'
+  );
   const e = await refusal(cancel(issued));
   t.equal(e?.details?.reason, 'EINVOICE_ISSUED', e?.message);
-  await setSettings({ einvoiceFrom: '2026-04-01' });
+  await setSettings({ einvoiceProvider: 'fake' });
 });
 
 test('queued, sending or unknown: may be issued, refused (EINVOICE_PENDING)', async (t) => {

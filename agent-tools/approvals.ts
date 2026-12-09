@@ -1938,12 +1938,12 @@ export async function decideApproval(
 }
 
 /** #114 round 2 (D): the signed block against `now` (paths that moved). */
-function signedEInvoiceChanges(snapshot: Record<string, unknown> | null | undefined, now: unknown): string[] {
+export function signedEInvoiceChanges(snapshot: Record<string, unknown> | null | undefined, now: unknown): string[] {
   return einvoiceChanges(documentContentOf(snapshot ?? {})?.einvoice, now);
 }
 
 /** " The e-invoice block moved: …" ('' when nothing did: words as before). */
-function einvoiceMovedSentence(moved: string[]): string {
+export function einvoiceMovedSentence(moved: string[]): string {
   return moved.length ? ` What its e-invoice prints moved: ${einvoiceMovedWords(moved)}.` : '';
 }
 
