@@ -367,6 +367,7 @@ test('monthly: each in its month; flagging the spring season moves its gift too'
     name: SPRING,
     longLivedAssets: false,
   });
+  delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();
 });
 
