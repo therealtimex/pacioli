@@ -14,6 +14,11 @@
  * - Every total is the server's (POST …/price saves nothing). The page
  *   adds only a count and the change. A total that moved since it was
  *   shown is refused (PRICE_CHANGED): the page prices it again.
+ * - #97: the total is live from the first item: each change to the sale is
+ *   priced after a short pause, the last request winning; Sale waits for
+ *   the current total (never a stale one). Quick cash amounts from the
+ *   till's notes; cash first, the other methods one tap away with the
+ *   rest; on a phone the total and Sale stay in a bar at the bottom.
  * - The receipt prints tools-dev's PDF (components/till/TillReceipt.vue).
  * - No answer to a send blocks the page ("Not recorded"); Try again sends
  *   the same request under the same key. Nothing is kept in storage.
@@ -29,10 +34,12 @@ import {
   customerRequiredText,
   countBody,
   countTotal,
+  countTyped,
   differenceWords,
   magnitude,
   minus,
   parseScan,
+  quickCash,
   paymentsBody,
   paymentState,
   plus,
@@ -58,6 +65,7 @@ import { tillRefusalText, useTillSend } from '../lib/useTillSend';
 import { session, t, tn } from '../lib/session';
 import { amt, when } from '../lib/format';
 import { ApiError } from '../lib/api';
+import { currencyDecimals, toUnits, unitsToString } from '../lib/money';
 import { api, handleError as baseError, token } from '../lib/useApi';
 import { tillWaitOf } from '../lib/tillWait';
 import { focusAfter } from '../lib/focusHeading';
@@ -242,7 +250,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
 // ------------------------------------------------------------ opening
 const openCounts = ref<Record<string, string>>({});
 const openTotal = computed(() =>
-  till.value ? countTotal(countBody(till.value.denominations, openCounts.value)) : '0'
+  till.value ? countTotal(
+        countBody(till.value.denominations, openCounts.value, till.value.currency)
+      ) : '0'
 );
 /**
  * #73 (lead r125, Product/UX S2-1): the opening is measured against what
@@ -258,9 +268,7 @@ const openDiff = computed(() =>
  * #73 (lead r130, Product/UX S3): nothing counted yet, so no difference to
  * show (not "244.00 less" in amber before the first note is typed).
  */
-const openTyped = computed(() =>
-  Object.values(openCounts.value).some((v) => String(v ?? '').trim() !== '')
-);
+const openTyped = computed(() => countTyped(openCounts.value));
 /** The Open screen's first line: what the count is compared with. */
 const openIntro = computed(() => {
   const lc = lastClose.value;
@@ -311,7 +319,11 @@ async function openTill() {
       {
         till: till.value.name,
         openedBy: session.name,
-        openingCount: countBody(till.value.denominations, openCounts.value),
+        openingCount: countBody(
+          till.value.denominations,
+          openCounts.value,
+          till.value.currency
+        ),
       },
       'open'
     );
@@ -359,16 +371,52 @@ const receipt = ref<InstanceType<typeof ReceiptPrint> | null>(null);
 const refundOf = (s: SaleResult) =>
   s.payments.reduce((a, p) => plus(a, p.amount), '0');
 
-watch(
-  [cart, customer, coupon, points],
-  () => {
-    priced.value = null;
-  },
-  { deep: true }
+/**
+ * #97 item 1: the live total. What the sale is now (its lines, customer,
+ * coupon, points), and what the shown total was priced for: they differ
+ * while a change waits for its pricing (`stale`), and Sale waits.
+ */
+const PRICE_PAUSE_MS = 300;
+const saleKey = computed(() =>
+  JSON.stringify([
+    customer.value.trim(),
+    coupon.value.trim(),
+    points.value.trim(),
+    cart.value.map((l) => [l.item.item, l.quantity, l.rate, l.discountPercent]),
+  ])
 );
+const pricedFor = ref('');
+const stale = computed(() => !!priced.value && pricedFor.value !== saleKey.value);
+let priceTimer: ReturnType<typeof setTimeout> | null = null;
+/** The last pricing asked; an answer to an earlier one is dropped. */
+let priceSeq = 0;
+function cancelPricing() {
+  if (priceTimer) clearTimeout(priceTimer);
+  priceTimer = null;
+}
+watch(saleKey, () => {
+  cancelPricing();
+  if (!cart.value.length) {
+    priceSeq++;
+    priced.value = null;
+    pricing.value = false;
+    issues.value = [];
+    return;
+  }
+  priceTimer = setTimeout(() => {
+    priceTimer = null;
+    void price('auto');
+  }, PRICE_PAUSE_MS);
+});
+onUnmounted(cancelPricing);
+/** #97 item 4: the non-cash methods tapped open, and the one holding the rest. */
+const shownOther = ref<string[]>([]);
+const restOf = ref<string | null>(null);
 watch(till, (v) => {
   customer.value = v?.customer ?? '';
   paid.value = {};
+  shownOther.value = [];
+  restOf.value = null;
 });
 
 function focusScan() {
@@ -467,21 +515,33 @@ function removeLine(i: number) {
 const issueAt = (line: number, field: string) =>
   issues.value.find((x) => x.line === line && x.field === field);
 
-async function price() {
+/**
+ * Price the sale. `now` (Total, F4): as before, its refusals take the
+ * focus, and the cursor goes to Cash after. `auto` (#97, after each change):
+ * the same words, without moving the focus; nothing sent while the
+ * customer or a line isn't valid yet.
+ */
+async function price(mode: 'auto' | 'now' = 'now') {
   if (!sess.value || !till.value) return;
+  const auto = mode === 'auto';
+  if (!auto) cancelPricing();
   saleError.value = '';
   customerError.value = '';
   const name = customer.value.trim();
   if (!name) {
     // Lead r132: said by whether the till has a default (it was cleared).
-    await customerFailed(customerRequiredText(session.role, till.value.customer));
+    const words = customerRequiredText(session.role, till.value.customer);
+    if (auto) customerError.value = words;
+    else await customerFailed(words);
     return;
   }
   issues.value = cartIssues(cart.value);
   if (issues.value.length) return;
+  const key = saleKey.value;
+  const seq = ++priceSeq;
   pricing.value = true;
   try {
-    priced.value = (
+    const out = (
       await api.till.price(token(), sess.value.name, {
         customer: name,
         coupon: coupon.value.trim() || undefined,
@@ -489,17 +549,27 @@ async function price() {
         lines: cartBody(cart.value, till.value.canChangeRate),
       })
     ).priced;
-    await nextTick();
-    document.getElementById('till-pay-0')?.focus();
+    if (seq !== priceSeq) return;
+    priced.value = out;
+    pricedFor.value = key;
+    // The method holding the rest follows the new total.
+    if (restOf.value) exact(restOf.value);
+    if (!auto) {
+      await nextTick();
+      document.getElementById('till-pay-0')?.focus();
+    }
   } catch (err) {
+    if (seq !== priceSeq) return;
     // #80 (lead r161): the customer refusals by code (details.field
     // 'customer'): no such customer, no receivable account, none chosen.
     // Their guidance stays at Customer, worded for who asks.
     const words = customerRefusalText(err, session.role, till.value?.customer);
-    if (words && customer.value.trim() === name) await customerFailed(words);
-    else saleError.value = handleError(err);
+    if (words && customer.value.trim() === name) {
+      if (auto) customerError.value = words;
+      else await customerFailed(words);
+    } else saleError.value = handleError(err);
   } finally {
-    pricing.value = false;
+    if (seq === priceSeq) pricing.value = false;
   }
 }
 
@@ -514,6 +584,48 @@ const payMethods = computed(() => {
     ...all.filter((m) => m.type !== 'Cash'),
   ];
 });
+/**
+ * #97 item 4: cash first; the other methods are one tap away (shown once
+ * tapped or holding an amount). A till without a cash method shows all.
+ */
+const cashMethods = computed(() =>
+  payMethods.value.filter((m) => m.type === 'Cash')
+);
+const shownMethods = computed(() =>
+  cashMethods.value.length
+    ? payMethods.value.filter(
+        (m) =>
+          m.type === 'Cash' ||
+          shownOther.value.includes(m.name) ||
+          (paid.value[m.name] ?? '').trim() !== ''
+      )
+    : payMethods.value
+);
+const otherMethods = computed(() =>
+  payMethods.value.filter((m) => !shownMethods.value.includes(m))
+);
+function payOther(method: string) {
+  shownOther.value = [...shownOther.value, method];
+  exact(method);
+  void nextTick(() => {
+    const i = shownMethods.value.findIndex((m) => m.name === method);
+    document.getElementById(`till-pay-${i}`)?.focus();
+  });
+}
+function typed(method: string, v: string) {
+  paid.value = { ...paid.value, [method]: v };
+  if (restOf.value === method) restOf.value = null;
+}
+/** #97 item 3: quick cash amounts from the till's notes (none while stale). */
+const quick = computed(() =>
+  priced.value && till.value && cashMethods.value.length
+    ? quickCash(priced.value.grandTotal, till.value.denominations)
+    : []
+);
+function quickPay(amount: string) {
+  const m = cashMethods.value[0]?.name;
+  if (m) typed(m, amount);
+}
 const paidList = computed(() =>
   payMethods.value.map((m) => ({
     method: m.name,
@@ -531,15 +643,24 @@ function exact(method: string) {
     .filter((p) => p.method !== method)
     .reduce((a, p) => plus(a, p.amount.trim() || '0'), '0');
   const left = minus(priced.value.grandTotal, others);
-  paid.value = { ...paid.value, [method]: sign(left) > 0 ? left : '' };
+  // #97: as a cashier types it (245000 in VND, 12.50 in USD).
+  paid.value = {
+    ...paid.value,
+    [method]:
+      sign(left) > 0
+        ? unitsToString(toUnits(left) ?? 0n, currencyDecimals(cur.value))
+        : '',
+  };
+  restOf.value = method;
 }
 
 const seller = send.sender('sale', (b: Record<string, unknown>) =>
   api.till.sale(token(), sess.value?.name ?? '', b)
 );
 async function sell(print: boolean) {
+  // #97: never on a stale total: Sale waits for the current pricing.
   if (!sess.value || !till.value || !priced.value || !pay.value) return;
-  if (pay.value.problem) return;
+  if (!canSell.value) return;
   saleError.value = '';
   sending.value = true;
   try {
@@ -569,6 +690,8 @@ async function sell(print: boolean) {
     coupon.value = '';
     points.value = '';
     paid.value = {};
+    shownOther.value = [];
+    restOf.value = null;
     paper.value = { on: false, number: '', soldAt: '' };
     customer.value = till.value.customer ?? '';
     await loadSession();
@@ -581,8 +704,10 @@ async function sell(print: boolean) {
     saleError.value = handleError(err);
     // The total moved since it was shown (a price, a coupon's use, points):
     // the customer is shown the new one before anything is recorded.
-    if (err instanceof ApiError && err.code === 'PRICE_CHANGED')
+    if (err instanceof ApiError && err.code === 'PRICE_CHANGED') {
       priced.value = null;
+      void price('auto');
+    }
   } finally {
     sending.value = false;
   }
@@ -675,8 +800,23 @@ function onKey(e: KeyboardEvent) {
   }
 }
 const canSell = computed(
-  () => !!priced.value && !!pay.value && !pay.value.problem && !sending.value
+  () =>
+    !!priced.value &&
+    !stale.value &&
+    !pricing.value &&
+    !!pay.value &&
+    !pay.value.problem &&
+    !sending.value
 );
+/** The pay line's words: still to pay, a problem, or the change. */
+const payWords = computed(() => {
+  const p = pay.value;
+  if (!p) return '';
+  if (p.problem === 'short') return t('till.pay.due', { amount: amt(p.due, cur.value) });
+  if (p.problem === 'nonCashOver') return t('till.pay.nonCashOver');
+  if (p.problem === 'amount') return t('till.pay.badAmount');
+  return t('till.pay.change', { amount: amt(p.change, cur.value) });
+});
 </script>
 
 <template>
@@ -1159,8 +1299,22 @@ const canSell = computed(
             >{{ t('till.price') }}</Button
           >
 
-          <template v-if="priced">
-            <dl class="text-sm tnum space-y-1" data-test="till-priced">
+          <!-- #97 item 1: shown while the sale has lines; the total is live. -->
+          <template v-if="cart.length">
+            <p
+              v-if="pricing || stale"
+              class="text-sm text-text-muted"
+              role="status"
+              data-test="till-updating"
+            >
+              <Icon name="spinner" /> {{ t('till.updating') }}
+            </p>
+            <dl
+              v-if="priced"
+              class="text-sm tnum space-y-1"
+              :class="{ 'opacity-60': stale }"
+              data-test="till-priced"
+            >
               <!-- The parts only when they add up to the server's total
                    (pricedAddsUp); the total always. -->
               <template v-if="pricedAddsUp(priced)">
@@ -1229,7 +1383,7 @@ const canSell = computed(
               </div>
             </dl>
             <Alert
-              v-if="priced.coupon && !priced.coupon.applied"
+              v-if="priced && priced.coupon && !priced.coupon.applied"
               tone="warn"
               data-test="till-coupon-refused"
               >{{
@@ -1243,30 +1397,86 @@ const canSell = computed(
             <fieldset class="space-y-2" :disabled="sending">
               <legend class="font-semibold">{{ t('till.pay.title') }}</legend>
               <div
-                v-for="(m, i) in payMethods"
+                v-for="(m, i) in shownMethods"
                 :key="m.name"
-                class="flex flex-wrap items-end gap-2"
+                class="space-y-2"
               >
-                <div class="space-y-1 grow">
-                  <Label :for="`till-pay-${i}`">{{
-                    methodLabel(m.name)
-                  }}</Label>
-                  <Input
-                    :id="`till-pay-${i}`"
-                    :model-value="paid[m.name] ?? ''"
+                <div class="flex flex-wrap items-end gap-2">
+                  <div class="space-y-1 grow">
+                    <Label :for="`till-pay-${i}`">{{
+                      m.type === 'Cash'
+                        ? t('till.pay.cashReceived', {
+                            method: methodLabel(m.name),
+                          })
+                        : methodLabel(m.name)
+                    }}</Label>
+                    <Input
+                      :id="`till-pay-${i}`"
+                      :model-value="paid[m.name] ?? ''"
+                      size="sm"
+                      class="tnum text-right"
+                      inputmode="decimal"
+                      autocomplete="off"
+                      :data-method="m.name"
+                      data-test="till-pay"
+                      @update:model-value="typed(m.name, $event)"
+                      @keydown.enter.prevent="sell(false)"
+                    />
+                  </div>
+                  <Button
+                    variant="outline"
                     size="sm"
-                    class="tnum text-right"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    :data-method="m.name"
-                    data-test="till-pay"
-                    @update:model-value="paid = { ...paid, [m.name]: $event }"
-                    @keydown.enter.prevent="sell(false)"
-                  />
+                    :disabled="!priced"
+                    @click="exact(m.name)"
+                    >{{ t('till.pay.rest') }}</Button
+                  >
                 </div>
-                <Button variant="outline" size="sm" @click="exact(m.name)">{{
-                  t('till.pay.rest')
-                }}</Button>
+                <!-- #97 item 3: quick amounts, into the first cash field. -->
+                <div
+                  v-if="m.name === cashMethods[0]?.name && quick.length"
+                  class="flex flex-wrap gap-2"
+                  role="group"
+                  :aria-label="t('till.pay.quick')"
+                >
+                  <Button
+                    v-for="(a, n) in quick"
+                    :key="a"
+                    variant="secondary"
+                    size="sm"
+                    class="tnum"
+                    :disabled="stale || pricing"
+                    :data-amount="a"
+                    :aria-label="
+                      t('till.pay.quickLabel', { amount: amt(a, cur) })
+                    "
+                    data-test="till-quick"
+                    @click="quickPay(a)"
+                    >{{
+                      n === 0
+                        ? t('till.pay.exact', { amount: amt(a, cur) })
+                        : amt(a, cur)
+                    }}</Button
+                  >
+                </div>
+              </div>
+              <!-- #97 item 4: the other methods, one tap, with the rest. -->
+              <div
+                v-if="otherMethods.length"
+                class="flex flex-wrap items-center gap-2 text-sm"
+                data-test="till-pay-others"
+              >
+                <span class="text-text-muted">{{ t('till.pay.another') }}</span>
+                <Button
+                  v-for="m in otherMethods"
+                  :key="m.name"
+                  variant="outline"
+                  size="sm"
+                  :disabled="!priced"
+                  :data-method="m.name"
+                  data-test="till-pay-other"
+                  @click="payOther(m.name)"
+                  >{{ methodLabel(m.name) }}</Button
+                >
               </div>
             </fieldset>
             <p
@@ -1275,18 +1485,7 @@ const canSell = computed(
               role="status"
               data-test="till-change"
             >
-              <template v-if="pay.problem === 'short'">{{
-                t('till.pay.due', { amount: amt(pay.due, cur) })
-              }}</template>
-              <template v-else-if="pay.problem === 'nonCashOver'">{{
-                t('till.pay.nonCashOver')
-              }}</template>
-              <template v-else-if="pay.problem === 'amount'">{{
-                t('till.pay.badAmount')
-              }}</template>
-              <template v-else>{{
-                t('till.pay.change', { amount: amt(pay.change, cur) })
-              }}</template>
+              {{ payWords }}
             </p>
             <div class="flex flex-wrap gap-2">
               <Button
@@ -1310,6 +1509,32 @@ const canSell = computed(
             saleError
           }}</Alert>
         </Card>
+      </div>
+      <!-- #97 item 2: on a phone, the total and Sale stay at the bottom
+           while the cart scrolls (hidden from 48 rem). -->
+      <div
+        v-if="!cashierOnly && cart.length"
+        class="till-paybar"
+        data-test="till-paybar"
+      >
+        <div class="min-w-0">
+          <div class="text-xs text-text-muted">
+            {{ t('till.receipt.total') }}
+          </div>
+          <div class="text-lg font-semibold tnum">
+            <template v-if="priced">{{ amt(priced.grandTotal, cur) }}</template>
+            <template v-else>…</template>
+            <Icon v-if="pricing || stale" name="spinner" />
+          </div>
+          <div v-if="pay" class="text-xs tnum">{{ payWords }}</div>
+        </div>
+        <Button
+          :disabled="!canSell"
+          :loading="sending"
+          data-test="till-paybar-sell"
+          @click="sell(false)"
+          >{{ t('till.sell') }}</Button
+        >
       </div>
 
       <Card
@@ -1468,6 +1693,27 @@ const canSell = computed(
 }
 .till-qty {
   width: 6rem;
+}
+/* #97 item 2: the phone's pay bar, at the bottom of the screen while the
+   cart scrolls; from 48 rem the pay box beside or under the cart is in
+   view and the bar is hidden. */
+.till-paybar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+@media (min-width: 48rem) {
+  .till-paybar {
+    display: none;
+  }
 }
 .till-pct {
   width: 4.5rem;

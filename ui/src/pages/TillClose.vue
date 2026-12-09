@@ -107,7 +107,9 @@ watch(name, load);
 const cur = computed(() => sess.value?.currency ?? null);
 const counts = ref<Record<string, string>>({});
 const counted = computed(() =>
-  till.value ? countTotal(countBody(till.value.denominations, counts.value)) : '0'
+  till.value ? countTotal(
+        countBody(till.value.denominations, counts.value, till.value.currency)
+      ) : '0'
 );
 const cashOutAccount = ref('');
 const cashOutAmount = ref('');
@@ -129,7 +131,11 @@ const cashOutIssue = computed(() => {
 });
 function body() {
   return {
-    closingCount: countBody(till.value?.denominations ?? [], counts.value),
+    closingCount: countBody(
+      till.value?.denominations ?? [],
+      counts.value,
+      till.value?.currency
+    ),
     cashOut:
       cashOutAmount.value.trim() && cashOutAccount.value
         ? { account: cashOutAccount.value, amount: cashOutAmount.value.trim() }
@@ -433,6 +439,7 @@ async function close() {
             v-if="preview.section"
             :section="preview.section"
             source="preview"
+            :denominations="till?.denominations ?? null"
           />
           <Card
             v-else

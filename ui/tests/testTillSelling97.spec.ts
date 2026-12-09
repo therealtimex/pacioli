@@ -92,6 +92,8 @@ const pricedAt = (grandTotal: string) => ({
 });
 const same = (a: string[], b: string[]) =>
   a.length === b.length && a.every((x, i) => toUnits(x) === toUnits(b[i]));
+/** An amount as the page reads (page.text collapses spaces, NBSP too). */
+const A = (v: string) => amt(v, 'VND').replace(/\s+/g, ' ').trim();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function deferred<T>() {
@@ -154,7 +156,7 @@ function withWindow() {
     g.window = before;
   };
 }
-function fire(node: TestNode | undefined, event: string, arg: object) {
+function fire(node: TestNode | undefined, event: string, arg: unknown) {
   const handlers = node?.props[event];
   for (const fn of Array.isArray(handlers) ? handlers : [handlers])
     if (typeof fn === 'function') fn(arg);
@@ -328,11 +330,7 @@ test('#97 item 1: a live total from the first item, the last pricing wins, Sale 
     t.ok(page.one('till-sell')?.props.disabled, 'Sale waits while pricing');
     asked[0].d.resolve(pricedAt('115000'));
     await settle();
-    t.equal(
-      page.text('till-grand-total'),
-      amt('115000', 'VND'),
-      'the total shows'
-    );
+    t.equal(page.text('till-grand-total'), A('115000'), 'the total shows');
     // A second scan: priced again; answers out of order, the last wins.
     await scanTea(page);
     t.ok(
@@ -355,11 +353,11 @@ test('#97 item 1: a live total from the first item, the last pricing wins, Sale 
     await settle();
     t.equal(
       page.text('till-grand-total'),
-      amt('345000', 'VND'),
+      A('345000'),
       'a late answer to an earlier cart is dropped'
     );
     t.notOk(page.one('till-updating'), 'up to date');
-    fire(payOf(page, 'Cash'), 'onUpdate:modelValue', '345000');
+    fire(payOf(page, 'Cash'), 'onInput', { target: { value: '345000' } });
     await settle();
     t.notOk(
       page.one('till-sell')?.props.disabled,
@@ -392,13 +390,10 @@ test('#97 item 2: on a phone the total and Sale stay in a bar at the bottom', as
       String(bar?.props.class ?? '').includes('till-paybar'),
       'the sticky bar class (CSS: bottom, under 48rem)'
     );
-    t.ok(
-      page.text('till-paybar').includes(amt('345000', 'VND')),
-      'it shows the total'
-    );
+    t.ok(page.text('till-paybar').includes(A('345000')), 'it shows the total');
     t.ok(page.one('till-paybar-sell'), 'and Sale');
     t.ok(page.one('till-paybar-sell')?.props.disabled, 'Sale off until paid');
-    fire(payOf(page, 'Cash'), 'onUpdate:modelValue', '345000');
+    fire(payOf(page, 'Cash'), 'onInput', { target: { value: '345000' } });
     await settle();
     t.notOk(
       page.one('till-paybar-sell')?.props.disabled,
@@ -439,22 +434,19 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       );
       await page.clickWhere('data-amount', '500000');
       t.equal(
-        payOf(page, 'Cash')?.props.modelValue,
+        payOf(page, 'Cash')?.props.value,
         '500000',
         'Cash received is the note'
       );
       const change = { en: 'Change', vi: 'Tiền thối', pl: 'Reszta' }[lang];
       t.ok(page.text('till-change').includes(change), 'the change, in words');
       t.ok(
-        page.text('till-change').includes(amt('155000', 'VND')),
+        page.text('till-change').includes(A('155000')),
         'the right change: 155,000'
       );
-      fire(payOf(page, 'Cash'), 'onUpdate:modelValue', '350000');
+      fire(payOf(page, 'Cash'), 'onInput', { target: { value: '350000' } });
       await settle();
-      t.ok(
-        page.text('till-change').includes(amt('5000', 'VND')),
-        'typing stays'
-      );
+      t.ok(page.text('till-change').includes(A('5000')), 'typing stays');
     } finally {
       page.unmount();
       restore();
@@ -486,7 +478,7 @@ test('#97 item 4: cash first, the other methods one tap away with the rest fille
       ['Card', 'Transfer'],
       'the other methods one tap away'
     );
-    fire(payOf(page, 'Cash'), 'onUpdate:modelValue', '100000');
+    fire(payOf(page, 'Cash'), 'onInput', { target: { value: '100000' } });
     await settle();
     const card = page
       .byTest('till-pay-other')
@@ -495,12 +487,8 @@ test('#97 item 4: cash first, the other methods one tap away with the rest fille
       preventDefault() {},
     });
     await settle();
-    t.equal(
-      payOf(page, 'Card')?.props.modelValue,
-      '245000',
-      'Card has the rest'
-    );
-    t.ok(page.text('till-change').includes(amt('0', 'VND')), 'no change');
+    t.equal(payOf(page, 'Card')?.props.value, '245000', 'Card has the rest');
+    t.ok(page.text('till-change').includes(A('0')), 'no change');
     t.notOk(page.one('till-sell')?.props.disabled, 'Sale on');
   } finally {
     page.unmount();
@@ -553,7 +541,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       // The last close's line is an amount, never "1 × …".
       t.equal(
         page.text('till-open-expected'),
-        amt('3456000', 'VND'),
+        A('3456000'),
         'the last close as an amount'
       );
       t.notOk(textOf(page.root).includes('×'), 'no "× 1" on the Open screen');
@@ -565,7 +553,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       await settle();
       t.equal(
         page.text('till-open-total'),
-        amt('3456000', 'VND'),
+        A('3456000'),
         'the count is the total'
       );
       t.ok(
@@ -685,7 +673,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       en: 'Counted as a total: {amount}',
       vi: 'Đếm theo tổng: {amount}',
       pl: 'Policzono jako sumę: {amount}',
-    }[lang].replace('{amount}', amt('3111000', 'VND'));
+    }[lang].replace('{amount}', A('3111000'));
     for (const denominations of [VND, undefined]) {
       const card = mountSfc(path.join(components, 'TillSectionCard.vue'), {
         section,
@@ -699,12 +687,9 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
           text.includes(words),
           `${denominations ? 'notes given' : 'notes unknown'}: ${words}`
         );
-        t.notOk(
-          text.includes(`${amt('3111000', 'VND')} × 1`),
-          'never "3,111,000 × 1"'
-        );
+        t.notOk(text.includes(`${A('3111000')} × 1`), 'never "3,111,000 × 1"');
         t.ok(
-          text.includes(`${amt('500000', 'VND')} × 6`),
+          text.includes(`${A('500000')} × 6`),
           'a count by note stays by note'
         );
       } finally {
@@ -752,7 +737,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         allNodes(first.root).some(
           (n) =>
             n.props['data-test'] === 'till-owner-add-cashier' &&
-            JSON.stringify(n.props.to ?? '').includes('till-cashiers')
+            String(n.props.href ?? '').includes('/till/cashiers')
         ),
         'it goes to the cashiers page'
       );
