@@ -1,0 +1,205 @@
+/**
+ * Pacioli (#108 part 3, lead core2-task r122): accounting books (sổ kế toán)
+ * as data, evaluated by one engine (agent-tools/books/engine.ts) as views
+ * over the live ledger, or over the fixed asset register.
+ *
+ * A book is a definition in a regional pack: which rows it reads (every
+ * ledger row, entry by entry; the rows of some accounts, in sections per
+ * account or per party; or the fixed assets, per asset account), and its
+ * columns in the circular's own order, letters and words. The engine fills
+ * each column from a fixed vocabulary (BookColumn), so a new circular's
+ * book is a new definition, not new code, as long as its columns are in
+ * the vocabulary. Accounts are named by code (a code takes its
+ * sub-accounts), so a company on a chart with those codes, a hidden one
+ * included, reads the same books.
+ */
+import type { FormDefinition, Label } from '../forms/types';
+
+/**
+ * What a column holds. Each is filled the same way in every book:
+ * - `postingDate`: the row's date (ngày ghi sổ); `voucherDate`: the
+ *   document's date (the same in Pacioli: a document posts on its date);
+ * - `voucherNo`: the document's number; `receiptNo` / `paymentNo`: the
+ *   same, in the receipt or the payment column by the row's side;
+ * - `description`: the entry's remark, else the kind of document and the
+ *   party;
+ * - `postedToLedger`: "x" (every live row is in the ledger);
+ *   `journalPage`: blank (Pacioli has no pages); `journalLine`: the row's
+ *   line in the general journal for the same period;
+ * - `account`: the row's own account code; `contraAccount`: the accounts on
+ *   the other side of the entry (one per line when the row is its side's
+ *   only one: the row is split by contra account);
+ * - `discountTerm`: blank (Pacioli keeps no early-payment discount term);
+ * - `debit` / `credit`: the amounts; `inflow` / `outflow`: the same, as
+ *   money in and out; `balance`: the running balance (debit − credit),
+ *   after each row or (`balanceEach: 'day'`) at each day's end;
+ *   `balanceDebit` / `balanceCredit`: the running balance on its side;
+ * - `note`: blank, for the accountant;
+ * - the fixed asset register's: `seq`, `assetName`, `madeIn` (blank: not
+ *   kept), `inServiceMonth` (MM/YYYY), `assetCode`, `cost`,
+ *   `depreciationRate` (% a year), `annualDepreciation`,
+ *   `depreciationToDecrease`, `decreaseVoucherNo`, `decreaseVoucherDate`,
+ *   `decreaseReason`.
+ */
+export type BookColumn =
+  | 'postingDate'
+  | 'voucherNo'
+  | 'voucherDate'
+  | 'receiptNo'
+  | 'paymentNo'
+  | 'description'
+  | 'postedToLedger'
+  | 'journalPage'
+  | 'journalLine'
+  | 'account'
+  | 'contraAccount'
+  | 'discountTerm'
+  | 'debit'
+  | 'credit'
+  | 'inflow'
+  | 'outflow'
+  | 'balance'
+  | 'balanceDebit'
+  | 'balanceCredit'
+  | 'note'
+  | 'seq'
+  | 'assetName'
+  | 'madeIn'
+  | 'inServiceMonth'
+  | 'assetCode'
+  | 'cost'
+  | 'depreciationRate'
+  | 'annualDepreciation'
+  | 'depreciationToDecrease'
+  | 'decreaseVoucherNo'
+  | 'decreaseVoucherDate'
+  | 'decreaseReason';
+
+/** The columns that hold money (right-aligned; formatted in the PDF). */
+export const BOOK_AMOUNT_COLUMNS: readonly BookColumn[] = [
+  'debit',
+  'credit',
+  'inflow',
+  'outflow',
+  'balance',
+  'balanceDebit',
+  'balanceCredit',
+  'cost',
+  'annualDepreciation',
+  'depreciationToDecrease',
+];
+
+/** The columns only a ledger book fills (rows of accounts). */
+export const LEDGER_BOOK_COLUMNS: readonly BookColumn[] = [
+  'postingDate',
+  'voucherNo',
+  'voucherDate',
+  'receiptNo',
+  'paymentNo',
+  'description',
+  'postedToLedger',
+  'journalPage',
+  'journalLine',
+  'account',
+  'contraAccount',
+  'discountTerm',
+  'debit',
+  'credit',
+  'inflow',
+  'outflow',
+  'balance',
+  'balanceDebit',
+  'balanceCredit',
+  'note',
+];
+
+/** The columns the fixed asset register fills. */
+export const ASSET_BOOK_COLUMNS: readonly BookColumn[] = [
+  'seq',
+  'voucherNo',
+  'voucherDate',
+  'assetName',
+  'madeIn',
+  'inServiceMonth',
+  'assetCode',
+  'cost',
+  'depreciationRate',
+  'annualDepreciation',
+  'depreciationToDecrease',
+  'decreaseVoucherNo',
+  'decreaseVoucherDate',
+  'decreaseReason',
+];
+
+export interface BookColumnSpec {
+  key: BookColumn;
+  /** The column's letter or number on the form (A, B, 1, 2, …). */
+  code: string;
+  label: Label;
+  /** The header over it, when the form groups columns ("Chứng từ"). */
+  group?: Label;
+}
+
+/**
+ * What a book reads:
+ * - `journal`: every live ledger row of the period, entry by entry (debit
+ *   rows first), one section (S03a-DNN);
+ * - `accounts`: the rows of the accounts named (codes, each taking its
+ *   sub-accounts; none: every account; `exclude` leaves some out), in sections: one per level-1
+ *   account (`level1`, S03b-DNN), per leaf account (`account`: each cash
+ *   fund, each bank account), or per account and party (`party`, S12-DNN);
+ *   with an opening balance, the period's rows and the closing balance;
+ * - `fixedAssets`: the fixed asset register, one section per asset account
+ *   (S09-DNN).
+ */
+export type BookReads =
+  | { kind: 'journal' }
+  | {
+      kind: 'accounts';
+      accounts: string[];
+      exclude?: string[];
+      sectionBy: 'level1' | 'account' | 'party';
+    }
+  | { kind: 'fixedAssets' };
+
+export interface AccountingBookDefinition {
+  /** Stable id, e.g. "VN-S03a-DNN". */
+  id: string;
+  country: string;
+  name: Label;
+  /** The rule it follows, e.g. "Thông tư 133/2016/TT-BTC, Phụ lục 4". */
+  basis: string;
+  /**
+   * Where the layout was read, and whether that is the signed text
+   * (`primary`) or a copy (`secondary`, said in the status note too).
+   */
+  source: { text: string; url: string; kind: 'primary' | 'secondary' };
+  /** `preview` until a local accountant has reviewed the book. */
+  status: 'preview' | 'reviewed';
+  statusNote: string;
+  reads: BookReads;
+  columns: BookColumnSpec[];
+  /**
+   * The form's fixed rows, in its words: the opening balance, the
+   * movements' heading, the movements' total and the closing balance. A
+   * book prints those it names (a journal: the total only).
+   */
+  rows: {
+    opening?: Label;
+    /** When the period starts a fiscal year (S03b-DNN: "Số dư đầu năm"). */
+    openingOfYear?: Label;
+    movements?: Label;
+    total: Label;
+    closing?: Label;
+  };
+  /**
+   * S03b-DNN: per month, the month's total, its closing balance and the
+   * total from the start of the quarter (`quarterToDate`), in these words.
+   */
+  monthly?: { total: Label; closing: Label; quarterToDate: Label };
+  /** `day`: the balance column only on a day's last row (S04a-DNN). */
+  balanceEach?: 'row' | 'day';
+  /** The section heading's words ("Tài khoản", "Đối tượng", "Loại quỹ"). */
+  headings: { account?: Label; party?: Label };
+  appliesTo: FormDefinition['appliesTo'];
+}

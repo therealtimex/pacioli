@@ -88,6 +88,11 @@ import {
   listStatutoryFormsTool,
   printStatutoryFormTool,
 } from './tools/forms';
+import {
+  getAccountingBookTool,
+  listAccountingBooksTool,
+  printAccountingBookTool,
+} from './tools/books';
 import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
@@ -449,6 +454,10 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listStatutoryFormsTool,
     getStatutoryFormTool,
     printStatutoryFormTool,
+    // #108 part 3: the accounting books (sổ kế toán), read-only.
+    listAccountingBooksTool,
+    getAccountingBookTool,
+    printAccountingBookTool,
     getVatInvoiceListTool,
     getVatReturnTool,
     getPitReturnTool,

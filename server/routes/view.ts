@@ -7,6 +7,7 @@ import {
   handlePartyStatementPdfRequest,
   handleSourceFileRequest,
   handleStatutoryFormPdfRequest,
+  handleAccountingBookPdfRequest,
   handleViewRequest,
   ViewRoute,
 } from '../../agent-tools/viewHttp';
@@ -53,6 +54,9 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'period-close': '/api/view/period-close',
   'statutory-forms': '/api/view/statutory-forms',
   'statutory-form': '/api/view/statutory-form',
+  // #108 part 3: the accounting books.
+  'accounting-books': '/api/view/accounting-books',
+  'accounting-book': '/api/view/accounting-book',
   'cash-flow': '/api/view/cash-flow',
   'changes-in-equity': '/api/view/changes-in-equity',
   'fixed-assets': '/api/view/fixed-assets',
@@ -152,6 +156,19 @@ export function register(router: Router) {
   // #108: a statutory form as a PDF.
   router.get('/api/view/statutory-form.pdf', async (ctx: RouteContext) => {
     const out = await handleStatutoryFormPdfRequest(
+      {
+        method: ctx.method,
+        query: Object.fromEntries(ctx.query),
+        headers: ctx.req.headers,
+      },
+      options
+    );
+    ctx.res.writeHead(out.status, out.headers);
+    ctx.res.end(ctx.method === 'HEAD' ? undefined : out.body);
+  });
+  // #108 part 3: an accounting book as a PDF.
+  router.get('/api/view/accounting-book.pdf', async (ctx: RouteContext) => {
+    const out = await handleAccountingBookPdfRequest(
       {
         method: ctx.method,
         query: Object.fromEntries(ctx.query),

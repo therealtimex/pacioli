@@ -657,6 +657,39 @@ test('3. reads recorded before they are answered; a failing record refuses the r
     [200, 'statutory-form.pdf', 'VN-B02-DNN'],
     "a named approver's form PDF: 200, recorded as statutory-form.pdf"
   );
+  // #108 part 3 (lead core2-task r122): the accounting books are read and
+  // recorded as the forms are; a viewer is refused them (not in plan-95's
+  // list).
+  const bookJson = await call(
+    'GET',
+    '/api/view/accounting-book?book=VN-S03a-DNN&from=2026-01-01&to=2026-12-31',
+    treasurer.token
+  );
+  const bookRead = (await reads(treasurer.id)).reads[0];
+  const bookPdf = await call(
+    'GET',
+    '/api/view/accounting-book.pdf?book=VN-S12-DNN&from=2026-01-01&to=2026-12-31',
+    treasurer.token
+  );
+  const bookPdfRead = (await reads(treasurer.id)).reads[0];
+  const viewerBook = await call(
+    'GET',
+    '/api/view/accounting-book?book=VN-S03a-DNN&from=2026-01-01&to=2026-12-31',
+    viewerB.token
+  );
+  t.deepEqual(
+    [
+      [bookJson.status, bookRead?.route, bookRead?.query?.book],
+      [bookPdf.status, bookPdfRead?.route, bookPdfRead?.query?.book],
+      [viewerBook.status, codeOf(viewerBook)],
+    ],
+    [
+      [200, 'accounting-book', 'VN-S03a-DNN'],
+      [200, 'accounting-book.pdf', 'VN-S12-DNN'],
+      [403, 'VIEWER_NOT_ALLOWED'],
+    ],
+    "a named approver's book and its PDF: 200, recorded; a viewer: refused"
+  );
   const ownerRows = sqlite()
     .prepare(
       "SELECT COUNT(*) AS n FROM CredentialRead WHERE credential = 'owner'"

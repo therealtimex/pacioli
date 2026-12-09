@@ -1,0 +1,313 @@
+/**
+ * #108 part 3 (lead core2-task r122): accounting books (sổ kế toán) for
+ * agents and the view API: list_accounting_books, get_accounting_book
+ * (json or csv) and print_accounting_book (a PDF, drawn by the statutory
+ * forms' renderer). The books are data in the regional packs
+ * (regional/books), read by one engine (agent-tools/books/engine.ts) from
+ * the live ledger or the fixed asset register. Read-only: nothing is
+ * stored or posted. A preview says so in its result, on its CSV's first
+ * line and on the PDF.
+ */
+import { createHash } from 'crypto';
+import { Fyo } from 'fyo';
+import { ACCOUNTING_BOOKS, findBook } from 'regional/books';
+import type { AccountingBookDefinition } from 'regional/books/types';
+import { getCountryInfo } from 'utils/misc';
+import { evaluateBook, EvaluatedBook } from '../books/engine';
+import { fieldError } from '../errors';
+import {
+  FORM_PREVIEW_BANNER,
+  FormPrintModel,
+  renderForm,
+} from '../print/formPdf';
+import { amountStyle, formatAmount } from '../print/numberFormat';
+import { InferShape, s } from '../spec';
+import { ReadTool } from '../types';
+import { dataFontDirs } from './print';
+import { csvLine } from './vnReports';
+
+export const ACCOUNTING_BOOK_CSV_LAYOUT = [
+  '<title: the book name, and "preview" while it is one>',
+  '<the period, and the currency>',
+  '<header: one column per book column, in the book language (with its group)>',
+  "<the columns' letters and numbers (A, B, 1, …)>",
+  '<per section: its heading (when it has one), then its rows>',
+] as const;
+
+async function applies(
+  fyo: Fyo,
+  def: Pick<AccountingBookDefinition, 'appliesTo'>
+): Promise<boolean> {
+  const country = (await fyo.getValue('AccountingSettings', 'country')) as
+    | string
+    | undefined;
+  if (def.appliesTo.country && def.appliesTo.country !== country) return false;
+  for (const name of def.appliesTo.accountNames ?? []) {
+    if (!(await fyo.db.exists('Account', name))) return false;
+  }
+  for (const code of def.appliesTo.accountCodes ?? []) {
+    const rows = await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { accountNumber: code },
+    });
+    if (!rows.length) return false;
+  }
+  return true;
+}
+
+export const listAccountingBooksTool: ReadTool = {
+  name: 'list_accounting_books',
+  kind: 'read',
+  description:
+    'The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán)): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form\'s letter or number, label, group), status ("preview" until a local accountant has reviewed it, with the note), and whether it applies to this company. Read one with get_accounting_book.',
+  input: s.object({}),
+  async run(ctx) {
+    const books = [];
+    for (const def of ACCOUNTING_BOOKS) {
+      books.push({
+        id: def.id,
+        country: def.country,
+        name: def.name,
+        basis: def.basis,
+        source: def.source,
+        reads: def.reads,
+        columns: def.columns.map((c) => ({
+          key: c.key,
+          code: c.code,
+          label: c.label,
+          group: c.group ?? null,
+        })),
+        status: def.status,
+        statusNote: def.statusNote,
+        applies: await applies(ctx.fyo, def),
+      });
+    }
+    return { count: books.length, books };
+  },
+};
+
+const bookInput = s.object({
+  book: s.string({
+    max: 100,
+    description: 'The book id, e.g. "VN-S03a-DNN" (see list_accounting_books).',
+  }),
+  fromDate: s.date('The first day (inclusive).'),
+  toDate: s.date('The last day (inclusive).'),
+  account: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Only this account\'s sections (a name or a code; a group takes the accounts under it), e.g. "131" in S12-DNN or "112" in S03b-DNN.',
+    })
+  ),
+  party: s.optional(
+    s.string({
+      max: 200,
+      description: "Only this party's rows (a party book such as S12-DNN).",
+    })
+  ),
+  format: s.optional(
+    s.enum(
+      ['json', 'csv'] as const,
+      '"json" (default): the sections and their rows. "csv": the book in its own columns and language in `csv`, instead of `sections`.'
+    )
+  ),
+});
+
+type BookToolArgs = InferShape<typeof bookInput.shape>;
+
+/** The book read for get_accounting_book and print_accounting_book. */
+export async function readAccountingBook(
+  ctx: Parameters<ReadTool['run']>[0],
+  args: Omit<BookToolArgs, 'format'>
+): Promise<{ def: AccountingBookDefinition; out: EvaluatedBook }> {
+  const def = findBook(args.book);
+  if (!def) {
+    throw fieldError(
+      'book',
+      `unknown book "${args.book}"; one of ${ACCOUNTING_BOOKS.map(
+        (b) => b.id
+      ).join(', ')}`,
+      'NOT_FOUND'
+    );
+  }
+  if (args.toDate < args.fromDate)
+    throw fieldError('toDate', 'must be on or after fromDate');
+  if (
+    args.party !== undefined &&
+    !(await ctx.fyo.db.exists('Party', args.party))
+  )
+    throw fieldError(
+      'party',
+      `Party "${args.party}" does not exist`,
+      'NOT_FOUND'
+    );
+  return {
+    def,
+    out: await evaluateBook(ctx, def, {
+      fromDate: args.fromDate,
+      toDate: args.toDate,
+      ...(args.account !== undefined ? { account: args.account } : {}),
+      ...(args.party !== undefined ? { party: args.party } : {}),
+    }),
+  };
+}
+
+const headerText = (c: EvaluatedBook['columns'][number]) =>
+  c.group ? `${c.group.local}: ${c.label.local}` : c.label.local;
+
+/** Where a section's heading is written: the description, else the asset's name. */
+const headingColumn = (out: EvaluatedBook) => {
+  const i = out.columns.findIndex(
+    (c) => c.key === 'description' || c.key === 'assetName'
+  );
+  return i < 0 ? 0 : i;
+};
+
+const title = (def: AccountingBookDefinition) =>
+  `${def.name.local} (${def.id.replace(/^VN-/, 'Mẫu số ')})${
+    def.status === 'preview'
+      ? ' (BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW)'
+      : ''
+  }`;
+
+/** A book as CSV in its own columns (ACCOUNTING_BOOK_CSV_LAYOUT). */
+export function accountingBookCsv(
+  def: AccountingBookDefinition,
+  out: EvaluatedBook
+): string {
+  const at = headingColumn(out);
+  const lines = [
+    csvLine([title(def)]),
+    csvLine([
+      `Từ ngày ${out.fromDate} đến ngày ${out.toDate}; ${out.currency}`,
+    ]),
+    csvLine(out.columns.map(headerText)),
+    csvLine(out.columns.map((c) => c.code)),
+  ];
+  for (const s of out.sections) {
+    if (s.heading)
+      lines.push(
+        csvLine(out.columns.map((_, i) => (i === at ? s.heading : '')))
+      );
+    for (const r of s.rows)
+      lines.push(csvLine(out.columns.map((c) => r.cells[c.key] ?? '')));
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+export const getAccountingBookTool: ReadTool = {
+  name: 'get_accounting_book',
+  kind: 'read',
+  description:
+    "Read an accounting book (list_accounting_books) for fromDate..toDate (both inclusive), from the live ledger (a cancelled document and its reversal both left out) or, for the fixed asset register, from the fixed assets: `sections` (one per account, per account and party, per cash fund or bank account, or per asset account, as the book says; a journal has one), each with its heading, `rows` (`kind`: the form's fixed rows, opening, movements, monthTotal, monthClosing, quarterToDate, total, closing, in its words in the description column; and `entry`, with its document in `reference`), and the section's opening, debits, credits and closing. Every row has one `cells` value per column (keys as `columns`), '' when blank; amounts are exact decimal strings in the company currency. A row that is its entry's only one on its side is split by contra account, each line with the contra row's amount; otherwise the contra column lists the accounts. `checks`: the journal's debits = its credits = the trial balance's movements; each section's opening, movements and closing = get_trial_balance's for the same account (and party); the register's cost and depreciation = the accounts' balances. Optional `account` and `party` narrow the sections. `book.status` is \"preview\" until a local accountant has reviewed it; `book.source` says where its layout was read. format \"csv\": the book in its own columns and language. Read-only.",
+  input: bookInput,
+  async run(ctx, args: BookToolArgs) {
+    const { format, ...rest } = args;
+    const read = await readAccountingBook(ctx, rest);
+    if (format !== 'csv') return read.out;
+    const { sections, ...head } = read.out;
+    return {
+      ...head,
+      rowCount: sections.reduce((a, s) => a + s.rows.length, 0),
+      csv: accountingBookCsv(read.def, read.out),
+    };
+  },
+};
+
+/** A book's print model (formPdf.ts draws it, as a statutory form). */
+export async function accountingBookPrintModel(
+  fyo: Fyo,
+  def: AccountingBookDefinition,
+  out: EvaluatedBook
+): Promise<FormPrintModel> {
+  const country = (await fyo.getValue('AccountingSettings', 'country')) as
+    | string
+    | undefined;
+  const locale = (country && getCountryInfo()[country]?.locale) || 'en-US';
+  const companyName =
+    ((await fyo.getValue('AccountingSettings', 'companyName')) as string) || '';
+  const style = amountStyle(locale, out.currency);
+  const at = headingColumn(out);
+  const wide = new Set(['description', 'assetName', 'decreaseReason']);
+  const rows: FormPrintModel['rows'] = [];
+  for (const s of out.sections) {
+    if (s.heading)
+      rows.push({
+        cells: out.columns.map((_, i) => (i === at ? s.heading : '')),
+        bold: true,
+        indent: 0,
+      });
+    for (const r of s.rows)
+      rows.push({
+        cells: out.columns.map((c) => {
+          const v = r.cells[c.key] ?? '';
+          return c.amount && v !== '' && v !== 'x' ? formatAmount(v, style) : v;
+        }),
+        bold: r.kind !== 'entry',
+        indent: 0,
+      });
+  }
+  return {
+    companyName,
+    title: `${def.name.local} (${def.id.replace(/^VN-/, 'Mẫu số ')})`,
+    banner: def.status === 'preview' ? FORM_PREVIEW_BANNER : null,
+    when: `Từ ngày ${out.fromDate} đến ngày ${out.toDate}; Đơn vị tính / Currency: ${out.currency}`,
+    landscape: true,
+    columns: out.columns.map((c) => ({
+      text: `${headerText(c)} (${c.code})`,
+      amount: c.amount,
+      weight: wide.has(c.key) ? 3 : c.amount ? 1.6 : 1.1,
+    })),
+    rows,
+    checks: out.checks.map(
+      (c) =>
+        `${c.label.local}: ${
+          c.ties ? 'khớp / ties' : `lệch / differs: ${c.differences.join('; ')}`
+        }`
+    ),
+    pageLabel: 'Trang / Page',
+  };
+}
+
+/** print_accounting_book and GET /api/view/accounting-book.pdf. */
+export async function accountingBookPdf(
+  ctx: Parameters<ReadTool['run']>[0],
+  args: Omit<BookToolArgs, 'format'>
+) {
+  const { def, out } = await readAccountingBook(ctx, args);
+  const model = await accountingBookPrintModel(ctx.fyo, def, out);
+  const rendered = await renderForm(model, { fontDirs: dataFontDirs(ctx.fyo) });
+  const buffer = Buffer.from(rendered.bytes);
+  return {
+    fileName: `${def.id}-${args.fromDate}-${args.toDate}.pdf`,
+    contentType: 'application/pdf',
+    bytes: buffer.length,
+    pages: rendered.pages,
+    sha256: createHash('sha256').update(buffer).digest('hex'),
+    fonts: rendered.fonts,
+    pdfBase64: buffer.toString('base64'),
+    book: out.book,
+    checks: out.checks.map((c) => ({ id: c.id, ties: c.ties })),
+    model,
+  };
+}
+
+const printBookInput = s.object({
+  book: bookInput.shape.book,
+  fromDate: bookInput.shape.fromDate,
+  toDate: bookInput.shape.toDate,
+  account: bookInput.shape.account,
+  party: bookInput.shape.party,
+});
+
+export const printAccountingBookTool: ReadTool = {
+  name: 'print_accounting_book',
+  kind: 'read',
+  description:
+    "An accounting book (list_accounting_books) as a PDF, in its own columns and language: the rows get_accounting_book gives for the same book, dates, account and party, unchanged, drawn with the company, the book's name and form number, \"BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW\" while it is a preview, the period and the currency, the table (each column's words and its letter or number; the header on every page; each section's heading and its fixed rows in bold), then its checks (tied, or what differs). A4 landscape. Returns pdfBase64 with fileName, bytes, pages and sha256, the book and its checks, and the print model. Nothing is stored or posted. Refusals as get_accounting_book's, and FONT_MISSING for text the fonts cannot draw. Also GET /api/view/accounting-book.pdf (approver token).",
+  input: printBookInput,
+  async run(ctx, args: InferShape<typeof printBookInput.shape>) {
+    return accountingBookPdf(ctx, args);
+  },
+};
