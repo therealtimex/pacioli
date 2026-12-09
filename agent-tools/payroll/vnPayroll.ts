@@ -89,11 +89,14 @@ export type AmountKey = typeof AMOUNT_KEYS[number];
 /**
  * An employee code: letters, digits, "-" and "_", no spaces (so no name),
  * and no run of 9 or more digits (so no citizen ID, tax code or account
- * number). Verifier-2 r9 note 1.
+ * number). Verifier-2 r9 note 1. Agent r186 (ui r143): the run counts
+ * across a single "-" or "_" between digits, so a 12-digit citizen ID
+ * written 012-345-678-901 is refused too.
  */
-export const EMPLOYEE_CODE_PATTERN = /^(?!.*\d{9})[A-Za-z0-9_-]{1,40}$/;
+export const EMPLOYEE_CODE_PATTERN =
+  /^(?!.*\d(?:[-_]?\d){8})[A-Za-z0-9_-]{1,40}$/;
 export const EMPLOYEE_CODE_HINT =
-  'must be an anonymous code such as "NV001": letters, digits, "-" and "_", no spaces, no run of 9 or more digits (never a name, personal ID or bank detail)';
+  'must be an anonymous code such as "NV001": letters, digits, "-" and "_", no spaces, no run of 9 or more digits, even with "-" or "_" between them (never a name, personal ID or bank detail)';
 
 /** The rule tables, replaceable in tests (a rule change mid-year). */
 export interface PayrollRules {

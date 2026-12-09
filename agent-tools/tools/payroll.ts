@@ -42,7 +42,7 @@ export const employeeSpec = s.object({
     pattern: EMPLOYEE_CODE_PATTERN,
     patternHint: EMPLOYEE_CODE_HINT,
     description:
-      'An anonymous employee code, e.g. "NV001": letters, digits, "-" and "_", no spaces, no run of 9 or more digits. Never a name, personal ID or bank detail.',
+      'An anonymous employee code, e.g. "NV001": letters, digits, "-" and "_", no spaces, no run of 9 or more digits (even with "-" or "_" between them, so not 012-345-678-901). Never a name, personal ID or bank detail.',
   }),
   grossPay: s.money({
     description: 'Gross pay for the month, whole đồng (lương + phụ cấp).',
