@@ -587,6 +587,64 @@ test('lead r118 (#78 with r117): a EUR loan repaid at a loss and at a gain in th
       `${periodicity}: the periods add up to the year`
     );
   }
+  t.end();
+});
+
+test("lead r119 (verifier-2 r118 shape C): a roof refund paid from the EUR bank below its book rate and partly off a pledge moves the cash paid at the day's rate", async (t) => {
+  const EUR_BANK = 'EUR Bank (sample)';
+  // A 2,000 roof pledge.
+  await post('2029-02-01', [
+    { account: acc('1150'), debit: '2000.00', party: DONOR },
+    { account: acc('4110'), credit: '2000.00', donorRestriction: ROOF },
+  ]);
+  // A 1,420 roof refund: EUR 1,000 from the EUR bank at 1.00 (1,000 paid;
+  // the bank's book 1,100, so its own 100 loss) and 420 off the pledge.
+  await post('2029-03-01', [
+    { account: acc('4110'), debit: '1420.00', donorRestriction: ROOF },
+    { account: EUR_BANK, foreignCredit: '1000', exchangeRate: '1.00' },
+    { account: acc('1150'), credit: '420.00', party: DONOR },
+  ]);
+  const year = { fromDate: '2029-01-01', toDate: '2029-12-31' };
+  const cf = await cashFlow(year);
+  const adj = (key: string) =>
+    lineOf(cf.operating.adjustments, key)?.total ?? null;
+  t.deepEqual(
+    {
+      netProfit: cf.operating.netProfit.total,
+      onCash: adj('realisedExchangeOnCash'),
+      longLivedAdj: adj('restrictedLongLivedContributions'),
+      operating: cf.operating.total.total,
+      longLived: lineOf(cf.financing.lines, 'restrictedLongLivedReceipts')
+        ?.total,
+      exchangeEffect: cf.exchangeEffect.total,
+      netChange: cf.netChange.total,
+    },
+    {
+      netProfit: '480.00',
+      onCash: '100.00',
+      longLivedAdj: '1000.00',
+      operating: '0.00',
+      longLived: '-1000.00',
+      exchangeEffect: '-100.00',
+      netChange: '-1100.00',
+    },
+    "2029: the refund's cash at the 1,000 paid (not the bank's book 1,100, nor 1,200 with its loss read as a gain); the pledge's 420 no cash; operating 0"
+  );
+  const m = await cashFlow({ ...year, periodicity: 'monthly' });
+  t.deepEqual(
+    {
+      longLived: lineOf(
+        m.financing.lines,
+        'restrictedLongLivedReceipts'
+      )?.amounts.slice(0, 3),
+      operating: m.operating.total.amounts.slice(0, 3),
+    },
+    {
+      longLived: ['0.00', '0.00', '-1000.00'],
+      operating: ['0.00', '0.00', '0.00'],
+    },
+    'by month: the pledge moves nothing; March −1,000; operating 0'
+  );
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();
 });
