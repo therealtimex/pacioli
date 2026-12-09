@@ -5,6 +5,11 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **Vietnam: household businesses (hộ kinh doanh), part 1: the type, the tax status, the revenue book and the 1-billion threshold** ([#112](https://github.com/therealtimex/pacioli/issues/112), task 112; preview). A Vietnamese company can now be set up as a household business under Circular 152/2025; it keeps TT133's chart underneath, hidden.
+  - **Tax status:** the owner says, with a date, whether the household is not subject to tax, pays as a % of revenue, or pays income tax on its profit. Each change is kept and recorded, and a change in the middle of the year counts from its own date. Agents can read it but not set it.
+  - **The revenue books:** S1a-HKD gives the takings, a line per day at the till and one per other document. S2a-HKD's revenue part groups them by the business line you give each item. Its tax rows say the rates aren't confirmed yet (Decree 68/2026 hasn't been read), so no tax is worked out. Both check that their total equals the revenue in the ledger, and equals the till's posted sales plus the other revenue.
+  - **The threshold:** `get_household_threshold` compares the year's revenue so far with 1 billion đồng (Decree 141/2026, from 1 January 2026). It warns from 80 % (Pacioli's own rule) and gives the day the revenue went over. Once over, it says in words what's required: e-invoices with the tax authority's code or from a connected cash register, and registering within 30 days after the tax period. Years other than 2026 are refused until the table is checked for them.
+  - **The page:** Reports → Household books, for a household business only, in plain Vietnamese first: money in and out, the threshold, the tax status and the revenue book with its PDF.
 - **United States: importing a payroll run with the US preset** ([#103](https://github.com/therealtimex/pacioli/issues/103), agent r185). `set_payroll_mapping` takes `preset: "us-payroll"` for a US company, with the states and localities it pays in.
   - **Columns and accounts:** it gives a US provider's columns, and makes the payroll accounts the company lacks, naming them in the result and the audit record.
   - **The nonprofit chart:** no FUTA, and the employer taxes go to the program, administrative or fundraising account the company chooses.

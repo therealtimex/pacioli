@@ -241,6 +241,16 @@ A book is data: what it reads (every row; the rows of accounts named by code, in
 - the revenue and VAT books (TT58's S1, S2a, S3a, S3b; TT152's S1a-HKD, S2a-HKD) need two additions to the engine: a **side** on the rows read (511's credits, 3331's movements) and **grouping by business line** (an item's group, #112); #116's "an entry no book takes is listed" is one more check over S03a's rows;
 - S2c-DNSN and S2d-HKD (inventory, with TT152's own weighted average) need the stock ledger, not the general ledger: a new `reads` kind.
 
+### Vietnam: household businesses' revenue books under TT152 (#112 part 1), preview
+
+`regional/books/vnTT152.ts`, for a company of organization type `household` (`appliesTo.organizationTypes`; TT133's chart underneath). The engine's new `reads` kind **`revenue`** (`agent-tools/books/revenue.ts`) reads the revenue accounts (511 and under it): credits − debits, so a return reduces it.
+- **Lines:** `lines: 'tillDay'` gives one line a day for the till's sales (the invoices of till sessions) and one per other document. Q-112-3 is open: one line per day, or per till session.
+- **Groups:** `groupBy: 'businessLine'` gives one section per business line (`Item.businessLine`, free text). An invoice's revenue is shared by its lines' amounts; revenue with no item, such as a journal entry, is "(chưa phân ngành nghề)".
+- **S1a-HKD** (Art. 4): A Ngày tháng, B Diễn giải, 1 Số tiền, with one section per business location (one today: the company) and "Tổng cộng".
+- **S2a-HKD, the revenue part** (Art. 5): A Số hiệu, B Ngày tháng, C Diễn giải, 1 Số tiền, in groups "1. Ngành nghề: …". Each group has "Tổng cộng (1)", "Thuế GTGT" and "Thuế TNCN", and the book ends with the totals payable. Each tax row says "Chưa xác nhận thuế suất (Nghị định 68/2026)" and holds no figure.
+- **Checks:** `revenue-equals-ledger` (the total = the trial balance's 511 credits − debits) and `revenue-equals-till-plus-other` (the total = the till's posted sales, read from the invoices' net totals, + the other revenue), with `tie: {till, other, total}`.
+- **Not built:** S2b–S2e and S3a (taxable income, other taxes), the business location, and tax amounts (Decree 68/2026 not read).
+
 ## India: Schedule III, Division I (#33), preview
 
 `regional/forms/inScheduleIII.ts`, for the India chart of accounts (its root groups "Application of Funds (Assets)" and "Source of Funds (Liabilities)"). The chart has no codes, so every line chooses accounts by **group**; line codes follow the schedule's numbering (`I.1.a` is I (1)(a)).
