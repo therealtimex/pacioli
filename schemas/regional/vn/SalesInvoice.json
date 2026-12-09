@@ -1,0 +1,14 @@
+{
+  "name": "SalesInvoice",
+  "fields": [
+    {
+      "fieldname": "einvoiceSnapshot",
+      "label": "E-invoice Snapshot",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "hidden": true,
+      "section": "References",
+      "description": "#114: what the e-invoice prints from master data (template, series, the seller's and the buyer's tax codes and emails), as the invoice was approved and posted. Set only when e-invoicing is on and the invoice is one Pacioli issues; signed by its approval."
+    }
+  ]
+}
