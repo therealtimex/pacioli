@@ -261,6 +261,17 @@ test('setup: a tt99 company with a year of entries; a tt133 company', async (t) 
     ['3411', 50],
     ['1121', -50],
   ]);
+  // verifier-2 r123b M1 and S3 2: a stake in another entity contributed as
+  // capital (2281, on 263), and a provision for it against the revaluation
+  // reserve (2292 on 264, 412's debit on 416), all without cash.
+  await journal(f, '2026-12-15', [
+    ['2281', 30],
+    ['41111', -30],
+  ]);
+  await journal(f, '2026-12-20', [
+    ['412', 2],
+    ['2292', -2],
+  ]);
   t.pass('posted');
 });
 
@@ -373,6 +384,8 @@ test('B01-DN: the year end, line by line; 280 = 440', async (t) => {
       '100',
       '110',
       '111',
+      '120',
+      '125',
       '130',
       '131',
       '132',
@@ -385,6 +398,9 @@ test('B01-DN: the year end, line by line; 280 = 440', async (t) => {
       '221',
       '222',
       '223',
+      '260',
+      '263',
+      '264',
       '280',
       '300',
       '310',
@@ -398,6 +414,7 @@ test('B01-DN: the year end, line by line; 280 = 440', async (t) => {
       '411',
       '411a',
       '411b',
+      '416',
       '420',
       '420a',
       '420b',
@@ -407,6 +424,8 @@ test('B01-DN: the year end, line by line; 280 = 440', async (t) => {
       ['100', M(1095)],
       ['110', M(960)],
       ['111', M(960)],
+      ['120', M(0)],
+      ['125', M(0)],
       ['130', M(109)],
       ['131', M(105)],
       ['132', M(4)],
@@ -414,12 +433,15 @@ test('B01-DN: the year end, line by line; 280 = 440', async (t) => {
       ['141', M(20)],
       ['160', M(6)],
       ['162', M(6)],
-      ['200', M(118)],
+      ['200', M(146)],
       ['220', M(118)],
       ['221', M(118)],
       ['222', M(120)],
       ['223', M(-2)],
-      ['280', M(1213)],
+      ['260', M(28)],
+      ['263', M(30)],
+      ['264', M(-2)],
+      ['280', M(1241)],
       ['300', M(186)],
       ['310', M(186)],
       ['311', M(0)],
@@ -428,14 +450,15 @@ test('B01-DN: the year end, line by line; 280 = 440', async (t) => {
       ['314', M(12)],
       ['315', M(2)],
       ['321', M(150)],
-      ['400', M(1027)],
-      ['411', M(1000)],
-      ['411a', M(1000)],
+      ['400', M(1055)],
+      ['411', M(1030)],
+      ['411a', M(1030)],
       ['411b', M(0)],
+      ['416', M(-2)],
       ['420', M(27)],
       ['420a', M(-6)],
       ['420b', M(33)],
-      ['440', M(1213)],
+      ['440', M(1241)],
     ],
     'each line from its accounts; the year not closed is in 420b'
   );
