@@ -479,6 +479,49 @@ test('a batch: decideBatch and submit_batch name the moved e-invoice block', asy
   t.equal(Number(await fyo.getValue(SI, n, 'submitted')), 1, 'back: posted');
 });
 
+// agent r185 (verify r139 S4): with an older batch still pending, the gate's
+// words under submit_batch name the batch being submitted, and only what
+// moved since it was signed.
+test('submit_batch names the batch being submitted, not an older pending one', async (t) => {
+  const n = await draft('2026-06-05');
+  const batchOf = async () =>
+    (
+      await run('request_batch_approval', {
+        documents: [{ schemaName: SI, name: n }],
+      })
+    ).batch.id as string;
+  const b1 = await batchOf(); // left pending, never decided
+  await setParty({ email: 'mua3@example.vn' }); // b1 is stale from here
+  const b2 = await batchOf();
+  await decideBatch(
+    fyo,
+    b2,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    TOKEN
+  );
+  await setSettings({ einvoiceSeries: '1C26TDD' });
+  const out = await run('submit_batch', { batchId: b2 });
+  const st = out.stoppedAt;
+  t.deepEqual(
+    [st?.code, st?.details?.einvoiceMoved],
+    ['APPROVAL_STALE', ['einvoice.series']],
+    `only what moved since b2 was signed: ${st?.error}`
+  );
+  t.ok(
+    String(st?.error).includes(b2) && !String(st?.error).includes(b1),
+    `it names ${b2}, the batch submitted, not the older ${b1}`
+  );
+  t.equal(Number(await fyo.getValue(SI, n, 'submitted')), 0, 'not posted');
+  await setSettings({ einvoiceSeries: '1C26TAA' });
+  await run('submit_batch', { batchId: b2 });
+  t.equal(Number(await fyo.getValue(SI, n, 'submitted')), 1, 'back: posted');
+});
+
 test('cleanup', async () => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await closeTestFyo(fyo, __filename);
