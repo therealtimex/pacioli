@@ -6,6 +6,7 @@
  * dates are calendar days, both ends inclusive).
  */
 import type { Fyo } from 'fyo';
+import { accountOrder } from 'reports/AccountReport';
 import { GeneralLedger } from 'reports/GeneralLedger/GeneralLedger';
 import type { Money } from 'pesa';
 
@@ -19,6 +20,53 @@ export interface StatementRow {
   referenceName: string;
   /** #90: the row's donor restriction, when it names one. */
   donorRestriction?: string | null;
+}
+
+/**
+ * #89 S4-2 (lead core2-task r117): each account's place in the chart's
+ * order, as the balance sheet and the P&L list them since task 89 v2: the
+ * chart walked depth first, each group's children by insertion (setup
+ * makes a chart in its file's order) then accountOrder (numbered accounts
+ * in number order, before unnumbered ones). An account added later sits
+ * under its parent, as on the balance sheet. The trial balance, the cash
+ * flow's accounts and changes in equity's sort by it, so every statement
+ * reads in one order (a Standard company's unnumbered chart included, no
+ * longer by name).
+ */
+export async function chartOrderIndex(fyo: Fyo): Promise<Map<string, number>> {
+  const rows = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber', 'parentAccount'],
+    orderBy: 'rowid',
+    order: 'asc',
+  })) as {
+    name: string;
+    accountNumber: string | null;
+    parentAccount: string | null;
+  }[];
+  const names = new Set(rows.map((a) => a.name));
+  const children = new Map<string | null, typeof rows>();
+  for (const a of accountOrder(rows)) {
+    const parent =
+      a.parentAccount && names.has(a.parentAccount) ? a.parentAccount : null;
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent)!.push(a);
+  }
+  const index = new Map<string, number>();
+  const walk = (parent: string | null) => {
+    for (const a of children.get(parent) ?? []) {
+      if (index.has(a.name)) continue; // a parent cycle: placed once
+      index.set(a.name, index.size);
+      walk(a.name);
+    }
+  };
+  walk(null);
+  return index;
+}
+
+/** Compares two account names by `index` (chartOrderIndex), then by name. */
+export function byChartOrder(index: Map<string, number>) {
+  const at = (a: string) => index.get(a) ?? Number.MAX_SAFE_INTEGER;
+  return (a: string, b: string) => at(a) - at(b) || a.localeCompare(b);
 }
 
 /** Every live row up to and including toDate, oldest first. */
