@@ -397,7 +397,7 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
   - `declares` and `periodLabel` follow from `period`. Pacioli keeps no setting for it yet.
 - **The 8% rate, secondary sources only.** The form has no 8% line.
   - **The rate itself:** Resolution 204/2025/QH15 and Decree 174/2025/NĐ-CP put 10% goods at 8% from 01/07/2025 to 31/12/2026. Neither text was read; this comes from secondary write-ups.
-  - **On the return:** MISA's help (helpact.misa.vn/?p=30845) says 8% sales go on [32]/[33] with the reduced tax, together with the decree's reduction appendix. That page dates from the Resolution 101/2023 period.
+  - **On the return:** secondary practitioner guidance (not the signed text) says 8% sales go on [32]/[33] with the reduced tax, together with the decree's reduction appendix. That guidance dates from the Resolution 101/2023 period.
   - Pacioli does this, marks [32]/[33] `basis: "secondary"` when there are 8% sales, and gives the 10% and 8% parts in `reducedRate`. It does not produce the reduction appendix.
 
 ### The indicator map
