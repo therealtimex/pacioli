@@ -379,6 +379,18 @@ test('S03b-DNN: 131 by month, split by contra account; ties', async (t) => {
     ],
     'a month: the opening of the period; the quarter from 1 January'
   );
+  const mar = await book('VN-S03b-DNN', {
+    fromDate: '2026-03-01',
+    toDate: '2026-03-31',
+    account: '112',
+  });
+  t.deepEqual(
+    mar.sections[0].rows
+      .filter((r: Any) => r.kind === 'quarterToDate')
+      .map((r: Any) => [r.cells.debit, r.cells.credit]),
+    [[M(307), M(145)]],
+    "March's 112: the quarter's total counts January's rows, before the period"
+  );
   t.end();
 });
 
@@ -667,6 +679,23 @@ test('CSV and PDF: the form in its own columns; refusals', async (t) => {
     ],
     ['NOT_FOUND', 'VALIDATION_ERROR'],
     'an unknown book: NOT_FOUND; dates backwards: refused'
+  );
+  t.end();
+});
+
+test('S09-DNN: depreciation posted without naming the asset does not tie', async (t) => {
+  await je('2027-01-31', 'KH-TAY', [
+    ['64224', 2],
+    ['2141', -2],
+  ]);
+  const r = await book('VN-S09-DNN', {
+    fromDate: '2027-01-01',
+    toDate: '2027-12-31',
+  });
+  t.deepEqual(
+    [r.checks[0].ties, r.checks[0].differences.length],
+    [false, 1],
+    "the register's 2141 differs from the ledger's: said, not hidden"
   );
   t.end();
 });
