@@ -6,12 +6,35 @@ import type { AccountTableDefinition, FormDefinition } from './types';
 import { IN_GSTR_3B } from './inGstr3b';
 import { IN_SCHEDULE_III_BS, IN_SCHEDULE_III_PL } from './inScheduleIII';
 import { US_990_PVIII } from './us990';
-import { VN_B01A_DNN, VN_B02_DNN, VN_B03_DNN, VN_F01_DNN } from './vnTT133';
+import {
+  VN_B01A_DNN,
+  VN_B01B_DNN,
+  VN_B02_DNN,
+  VN_B03_DNN,
+  VN_B09_DNN,
+  VN_B09_DNN_V03,
+  VN_B09_DNN_V05,
+  VN_B09_DNN_V09,
+  VN_B09_DNN_V10,
+  VN_B09_DNN_V11,
+  VN_B09_DNN_V13,
+  VN_B09_DNN_VI,
+  VN_F01_DNN,
+} from './vnTT133';
 
 export const STATUTORY_FORMS: readonly FormDefinition[] = [
   VN_B01A_DNN,
+  VN_B01B_DNN,
   VN_B02_DNN,
   VN_B03_DNN,
+  VN_B09_DNN,
+  VN_B09_DNN_V03,
+  VN_B09_DNN_V05,
+  VN_B09_DNN_V09,
+  VN_B09_DNN_V10,
+  VN_B09_DNN_V11,
+  VN_B09_DNN_V13,
+  VN_B09_DNN_VI,
   IN_SCHEDULE_III_BS,
   IN_SCHEDULE_III_PL,
   IN_GSTR_3B,

@@ -24,6 +24,7 @@ import {
   evaluateAccountTable,
   TOTAL_CODE,
 } from '../forms/accountTable';
+import { formWhen, printedCell } from '../forms/cells';
 import { evaluateForm, EvaluatedForm } from '../forms/engine';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -139,40 +140,47 @@ const formInput = s.object({
 });
 
 export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
-  const when = out.columns
-    .map((c) => {
-      const range =
-        'date' in c ? c.date : `${String(c.fromDate)}..${String(c.toDate)}`;
-      return `${c.label?.local ?? c.key}: ${String(range)}`;
-    })
-    .join('; ');
+  const title = csvLine([
+    `${def.name.local}${
+      def.status === 'preview'
+        ? ' (BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW)'
+        : ''
+    }`,
+  ]);
+  const when = csvLine([`${formWhen(out)}; ${out.currency}`]);
+  const printed = out.lines.filter((l) => !l.checkOnly);
+  if (def.layout === 'transposed') {
+    // #108: B09-DNN's equity table: the lines across, the columns down.
+    return `${[
+      title,
+      when,
+      csvLine([def.csvHeaders.label, ...printed.map((l) => l.label.local)]),
+      csvLine([def.csvHeaders.code, ...printed.map((l) => l.code)]),
+      ...out.columns.map((c) =>
+        csvLine([
+          c.label?.local ?? c.key,
+          ...printed.map((l) => printedCell(l, c.key)),
+        ])
+      ),
+    ].join('\n')}\n`;
+  }
   const lines = [
-    csvLine([
-      `${def.name.local}${
-        def.status === 'preview'
-          ? ' (BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW)'
-          : ''
-      }`,
-    ]),
-    csvLine([`${when}; ${out.currency}`]),
+    title,
+    when,
     csvLine([
       def.csvHeaders.label,
       def.csvHeaders.code,
       def.csvHeaders.note,
       ...out.columns.map((c) => c.label?.local ?? c.key),
     ]),
-    ...out.lines
-      .filter((l) => !l.checkOnly)
-      .map((l) =>
-        csvLine([
-          l.label.local,
-          l.code,
-          l.note ?? '',
-          ...out.columns.map((c) =>
-            l.source.kind === 'none' ? '' : l.amounts[c.key]
-          ),
-        ])
-      ),
+    ...printed.map((l) =>
+      csvLine([
+        l.label.local,
+        l.code,
+        l.note ?? '',
+        ...out.columns.map((c) => printedCell(l, c.key)),
+      ])
+    ),
   ];
   return `${lines.join('\n')}\n`;
 }

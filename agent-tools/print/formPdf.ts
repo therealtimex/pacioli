@@ -26,6 +26,7 @@ import { getCountryInfo } from 'utils/misc';
 import { AgentToolError } from '../errors';
 import type { EvaluatedAccountTable } from '../forms/accountTable';
 import { TOTAL_CODE } from '../forms/accountTable';
+import { formWhen, printedCell } from '../forms/cells';
 import type { EvaluatedForm } from '../forms/engine';
 import { AmountStyle, amountStyle, formatAmount } from './numberFormat';
 import {
@@ -132,14 +133,42 @@ export async function formPrintModel(
   }
 
   const { def, out } = read;
-  const when = out.columns
-    .map((c) => `${c.label?.local ?? c.key}: ${range(c as never)}`)
-    .join('; ');
+  const when = `${formWhen(out)}; ${PREVIEW_WORDS.unit}: ${out.currency}`;
+  const printed = out.lines.filter((l) => !l.checkOnly);
+  const cell = (l: typeof printed[number], column: string) => {
+    const v = printedCell(l, column);
+    return v === '' ? '' : amount(v);
+  };
+  if (def.layout === 'transposed') {
+    // #108: B09-DNN's equity table: the lines across, the columns down.
+    return {
+      companyName,
+      title: def.name.local,
+      banner,
+      when,
+      landscape: printed.length > 3,
+      columns: [
+        { text: def.csvHeaders.label, amount: false, weight: 3 },
+        ...printed.map((l) => ({
+          text: `${l.label.local} (${l.code})`,
+          amount: true,
+          weight: 1.8,
+        })),
+      ],
+      rows: out.columns.map((c) => ({
+        cells: [c.label?.local ?? c.key, ...printed.map((l) => cell(l, c.key))],
+        bold: c.key === 'periodClosing' || c.key === 'periodOpening',
+        indent: 0,
+      })),
+      checks,
+      pageLabel: PREVIEW_WORDS.page,
+    };
+  }
   return {
     companyName,
     title: def.name.local,
     banner,
-    when: `${when}; ${PREVIEW_WORDS.unit}: ${out.currency}`,
+    when,
     landscape: out.columns.length > 3,
     columns: [
       { text: def.csvHeaders.label, amount: false, weight: 5 },
@@ -151,20 +180,16 @@ export async function formPrintModel(
         weight: 1.8,
       })),
     ],
-    rows: out.lines
-      .filter((l) => !l.checkOnly)
-      .map((l) => ({
-        cells: [
-          l.label.local,
-          l.code,
-          l.note ?? '',
-          ...out.columns.map((c) =>
-            l.source.kind === 'none' ? '' : amount(l.amounts[c.key])
-          ),
-        ],
-        bold: l.level === 0,
-        indent: Math.max(0, l.level - 1),
-      })),
+    rows: printed.map((l) => ({
+      cells: [
+        l.label.local,
+        l.code,
+        l.note ?? '',
+        ...out.columns.map((c) => cell(l, c.key)),
+      ],
+      bold: l.level === 0,
+      indent: Math.max(0, l.level - 1),
+    })),
     checks,
     pageLabel: PREVIEW_WORDS.page,
   };

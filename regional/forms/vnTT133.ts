@@ -909,6 +909,13 @@ export const VN_F01_DNN: import('./types').AccountTableDefinition = {
   kind: 'period',
   table: 'tt133TrialBalance',
   maxLevel: 2,
+  // TT133 Điều 17.2 (131), Điều 40.2 (331), and 333, 334, 338, 138: their
+  // balances by object, on both sides; Điều 73.5: no offsetting between
+  // objects. As B01a-DNN takes them (131 and 312; 132 and 311; …).
+  bothSides: {
+    byParty: ['131', '331'],
+    byAccount: ['1388', '333', '334', '338'],
+  },
   columns: [
     'openingDebit',
     'openingCredit',
@@ -952,6 +959,1207 @@ export const VN_F01_DNN: import('./types').AccountTableDefinition = {
         'Closing balances: debits equal credits'
       ),
       columns: ['closingDebit', 'closingCredit'],
+    },
+  ],
+};
+
+/* ------------------------------------------------------------------ */
+/* B01b-DNN, the statement of financial position, short and long term  */
+/* (#108, r121)                                                        */
+/* ------------------------------------------------------------------ */
+
+const NO_TERM =
+  'Pacioli keeps no term (due date or maturity) on a balance, so it cannot tell a long-term amount from a short-term one: the whole balance is on the short-term line. Move the long-term part here by hand, or keep it in a sub-account the review maps.';
+const longTerm = (code: string, local: string, en: string): FormLine => ({
+  code,
+  label: L(local, en),
+  level: 2,
+  source: { kind: 'none', reason: NO_TERM },
+});
+
+/**
+ * B01b-DNN, Báo cáo tình hình tài chính (Mẫu số B01b-DNN), the layout a
+ * going-concern SME may choose instead of B01a-DNN (TT133 Điều 71.1): assets
+ * and liabilities split into short and long term (Điều 73.3). Codes, labels
+ * and accounts are TT133 Điều 81 mục 2.2.2, read on a published copy of the
+ * circular's text (caselaw.vn, secondary); the printed form in Phụ lục 1
+ * was not read.
+ *
+ * Each line takes the accounts B01a-DNN's matching line takes, so B01b's
+ * totals are B01a's (300 = B01a 200, 600 = B01a 500), and:
+ * - the lines that need a term (a receivable, a deposit, a loan, a prepaid
+ *   cost due after 12 months: 211, 212, 214, 215, 253, 260, 421, 422, 424,
+ *   425, 426) are empty, with the reason; their balances are on the
+ *   short-term lines;
+ * - 1281 deposits of up to 3 months (cash equivalents, in 110) are not told
+ *   apart from the rest of 128 (123), as B01a-DNN;
+ * - 515 (exchange differences) takes 413, as B01a-DNN's 415.
+ */
+export const VN_B01B_DNN: FormDefinition = {
+  id: 'VN-B01b-DNN',
+  country: 'Vietnam',
+  name: L(
+    'Báo cáo tình hình tài chính (Mẫu số B01b-DNN)',
+    'Statement of financial position, short and long term (form B01b-DNN)'
+  ),
+  basis:
+    'Thông tư 133/2016/TT-BTC, Điều 71.1, Điều 81 mục 2.2.2 và Phụ lục 1, Mẫu số B01b-DNN',
+  status: 'preview',
+  statusNote: `${PREVIEW_NOTE} B01b-DNN: read from the circular's instructions (Điều 81 mục 2.2.2), not its printed form. Pacioli keeps no term on a balance, so every amount is on its short-term line and the long-term lines are empty.`,
+  kind: 'position',
+  columns: ['current', 'opening'],
+  columnLabels: {
+    current: L('Số cuối năm', 'End of year'),
+    opening: L('Số đầu năm', 'Beginning of year'),
+  },
+  csvHeaders: { label: 'CHỈ TIÊU', code: 'Mã số', note: 'Thuyết minh' },
+  coverage: {
+    rootTypes: ['Asset', 'Liability', 'Equity', 'Income', 'Expense'],
+  },
+  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  lines: [
+    sum(
+      '100',
+      'A. TÀI SẢN NGẮN HẠN (100 = 110 + 120 + 130 + 140 + 150)',
+      'A. CURRENT ASSETS',
+      '110 + 120 + 130 + 140 + 150',
+      { level: 0 }
+    ),
+    acc(
+      '110',
+      'I. Tiền và các khoản tương đương tiền',
+      'I. Cash and cash equivalents',
+      [net(['111', '112'])],
+      1
+    ),
+    sum(
+      '120',
+      'II. Đầu tư tài chính ngắn hạn',
+      'II. Short-term financial investments',
+      '121 + 122 + 123'
+    ),
+    acc('121', '1. Chứng khoán kinh doanh', '1. Trading securities', [
+      net(['121']),
+    ]),
+    acc(
+      '122',
+      '2. Dự phòng giảm giá chứng khoán kinh doanh (*)',
+      '2. Provision for trading securities (*)',
+      [net(['2291'])]
+    ),
+    acc(
+      '123',
+      '3. Đầu tư nắm giữ đến ngày đáo hạn ngắn hạn',
+      '3. Short-term held-to-maturity investments',
+      [net(['128'])]
+    ),
+    sum(
+      '130',
+      'III. Các khoản phải thu ngắn hạn',
+      'III. Short-term receivables',
+      '131 + 132 + 133 + 134 + 135'
+    ),
+    acc(
+      '131',
+      '1. Phải thu ngắn hạn của khách hàng',
+      '1. Short-term receivables from customers',
+      [side(['131'], 'debit', true)]
+    ),
+    acc(
+      '132',
+      '2. Trả trước cho người bán ngắn hạn',
+      '2. Short-term advances to suppliers',
+      [side(['331'], 'debit', true)]
+    ),
+    acc('133', '3. Phải thu ngắn hạn khác', '3. Other short-term receivables', [
+      net(['1368', '1386', '141']),
+      side(['1388'], 'debit'),
+      side(['334'], 'debit'),
+      side(['338'], 'debit'),
+    ]),
+    acc(
+      '134',
+      '4. Tài sản thiếu chờ xử lý',
+      '4. Shortages awaiting resolution',
+      [net(['1381'])]
+    ),
+    acc(
+      '135',
+      '5. Dự phòng phải thu ngắn hạn khó đòi (*)',
+      '5. Provision for short-term doubtful receivables (*)',
+      [net(['2293'])]
+    ),
+    sum('140', 'IV. Hàng tồn kho', 'IV. Inventories', '141 + 142'),
+    acc('141', '1. Hàng tồn kho', '1. Inventories', [
+      net(['151', '152', '153', '154', '155', '156', '157']),
+    ]),
+    acc(
+      '142',
+      '2. Dự phòng giảm giá hàng tồn kho (*)',
+      '2. Provision for inventory write-down (*)',
+      [net(['2294'])]
+    ),
+    sum(
+      '150',
+      'V. Tài sản ngắn hạn khác',
+      'V. Other current assets',
+      '151 + 152'
+    ),
+    acc('151', '1. Thuế GTGT được khấu trừ', '1. Deductible VAT', [
+      net(['133']),
+    ]),
+    acc('152', '2. Tài sản ngắn hạn khác', '2. Other current assets', [
+      net(['242']),
+      side(['333'], 'debit'),
+    ]),
+    sum(
+      '200',
+      'B. TÀI SẢN DÀI HẠN (200 = 210 + 220 + 230 + 240 + 250 + 260)',
+      'B. NON-CURRENT ASSETS',
+      '210 + 220 + 230 + 240 + 250 + 260',
+      { level: 0 }
+    ),
+    sum(
+      '210',
+      'I. Các khoản phải thu dài hạn',
+      'I. Long-term receivables',
+      '211 + 212 + 213 + 214 + 215'
+    ),
+    longTerm(
+      '211',
+      '1. Phải thu dài hạn của khách hàng',
+      '1. Long-term receivables from customers'
+    ),
+    longTerm(
+      '212',
+      '2. Trả trước cho người bán dài hạn',
+      '2. Long-term advances to suppliers'
+    ),
+    acc(
+      '213',
+      '3. Vốn kinh doanh ở đơn vị trực thuộc',
+      '3. Capital in dependent units',
+      [net(['1361'])]
+    ),
+    longTerm(
+      '214',
+      '4. Phải thu dài hạn khác',
+      '4. Other long-term receivables'
+    ),
+    longTerm(
+      '215',
+      '5. Dự phòng phải thu dài hạn khó đòi (*)',
+      '5. Provision for long-term doubtful receivables (*)'
+    ),
+    sum('220', 'II. Tài sản cố định', 'II. Fixed assets', '221 + 222'),
+    acc('221', '- Nguyên giá', '- Cost', [net(['211'])]),
+    acc(
+      '222',
+      '- Giá trị hao mòn lũy kế (*)',
+      '- Accumulated depreciation (*)',
+      [net(['2141', '2142', '2143'])]
+    ),
+    sum(
+      '230',
+      'III. Bất động sản đầu tư',
+      'III. Investment property',
+      '231 + 232'
+    ),
+    acc('231', '- Nguyên giá', '- Cost', [net(['217'])]),
+    acc(
+      '232',
+      '- Giá trị hao mòn lũy kế (*)',
+      '- Accumulated depreciation (*)',
+      [net(['2147'])]
+    ),
+    acc(
+      '240',
+      'IV. Xây dựng cơ bản dở dang',
+      'IV. Construction in progress',
+      [net(['241'])],
+      1
+    ),
+    sum(
+      '250',
+      'V. Đầu tư tài chính dài hạn',
+      'V. Long-term financial investments',
+      '251 + 252 + 253'
+    ),
+    acc(
+      '251',
+      '1. Đầu tư góp vốn vào đơn vị khác',
+      '1. Investments in other entities',
+      [net(['228'])]
+    ),
+    acc(
+      '252',
+      '2. Dự phòng tổn thất đầu tư vào đơn vị khác (*)',
+      '2. Provision for losses on investments in other entities (*)',
+      [net(['2292'])]
+    ),
+    longTerm(
+      '253',
+      '3. Đầu tư nắm giữ đến ngày đáo hạn dài hạn',
+      '3. Long-term held-to-maturity investments'
+    ),
+    {
+      ...longTerm(
+        '260',
+        'VI. Tài sản dài hạn khác',
+        'VI. Other non-current assets'
+      ),
+      level: 1,
+    },
+    sum(
+      '300',
+      'TỔNG CỘNG TÀI SẢN (300 = 100 + 200)',
+      'TOTAL ASSETS',
+      '100 + 200',
+      { level: 0, top: true }
+    ),
+    sum(
+      '400',
+      'C. NỢ PHẢI TRẢ (400 = 410 + 420)',
+      'C. LIABILITIES',
+      '410 + 420',
+      { level: 0 }
+    ),
+    sum(
+      '410',
+      'I. Nợ ngắn hạn',
+      'I. Current liabilities',
+      '411 + 412 + 413 + 414 + 415 + 416 + 417 + 418'
+    ),
+    acc(
+      '411',
+      '1. Phải trả người bán ngắn hạn',
+      '1. Short-term payables to suppliers',
+      [side(['331'], 'credit', true)]
+    ),
+    acc(
+      '412',
+      '2. Người mua trả tiền trước ngắn hạn',
+      '2. Short-term advances from customers',
+      [side(['131'], 'credit', true)]
+    ),
+    acc(
+      '413',
+      '3. Thuế và các khoản phải nộp Nhà nước',
+      '3. Taxes and amounts payable to the State',
+      [side(['333'], 'credit')]
+    ),
+    acc('414', '4. Phải trả người lao động', '4. Payables to employees', [
+      side(['334'], 'credit'),
+    ]),
+    acc('415', '5. Phải trả ngắn hạn khác', '5. Other short-term payables', [
+      net(['335', '3368'], -1),
+      side(['338'], 'credit'),
+      side(['1388'], 'credit'),
+    ]),
+    acc(
+      '416',
+      '6. Vay và nợ thuê tài chính ngắn hạn',
+      '6. Short-term borrowings and finance lease liabilities',
+      [net(['341'], -1)]
+    ),
+    acc('417', '7. Dự phòng phải trả ngắn hạn', '7. Short-term provisions', [
+      net(['352'], -1),
+    ]),
+    acc('418', '8. Quỹ khen thưởng, phúc lợi', '8. Bonus and welfare fund', [
+      net(['353'], -1),
+    ]),
+    sum(
+      '420',
+      'II. Nợ dài hạn',
+      'II. Long-term liabilities',
+      '421 + 422 + 423 + 424 + 425 + 426 + 427'
+    ),
+    longTerm(
+      '421',
+      '1. Phải trả người bán dài hạn',
+      '1. Long-term payables to suppliers'
+    ),
+    longTerm(
+      '422',
+      '2. Người mua trả tiền trước dài hạn',
+      '2. Long-term advances from customers'
+    ),
+    acc(
+      '423',
+      '3. Phải trả nội bộ về vốn kinh doanh',
+      '3. Internal payables for business capital',
+      [net(['3361'], -1)]
+    ),
+    longTerm('424', '4. Phải trả dài hạn khác', '4. Other long-term payables'),
+    longTerm(
+      '425',
+      '5. Vay và nợ thuê tài chính dài hạn',
+      '5. Long-term borrowings and finance lease liabilities'
+    ),
+    longTerm('426', '6. Dự phòng phải trả dài hạn', '6. Long-term provisions'),
+    acc(
+      '427',
+      '7. Quỹ phát triển khoa học và công nghệ',
+      '7. Science and technology development fund',
+      [net(['356'], -1)]
+    ),
+    sum(
+      '500',
+      'D. VỐN CHỦ SỞ HỮU (500 = 511 + 512 + ... + 517)',
+      "D. OWNERS' EQUITY",
+      '511 + 512 + 513 + 514 + 515 + 516 + 517',
+      { level: 0 }
+    ),
+    acc('511', '1. Vốn góp của chủ sở hữu', "1. Owners' contributed capital", [
+      net(['4111'], -1),
+    ]),
+    acc('512', '2. Thặng dư vốn cổ phần', '2. Share premium', [
+      net(['4112'], -1),
+    ]),
+    acc('513', '3. Vốn khác của chủ sở hữu', "3. Other owners' capital", [
+      net(['4118'], -1),
+    ]),
+    acc('514', '4. Cổ phiếu quỹ (*)', '4. Treasury shares (*)', [
+      net(['419'], -1),
+    ]),
+    acc('515', '5. Chênh lệch tỷ giá hối đoái', '5. Exchange differences', [
+      net(['413'], -1),
+    ]),
+    acc(
+      '516',
+      '6. Các quỹ thuộc vốn chủ sở hữu',
+      "6. Funds within owners' equity",
+      [net(['418'], -1)]
+    ),
+    acc(
+      '517',
+      '7. Lợi nhuận sau thuế chưa phân phối',
+      '7. Undistributed profit after tax',
+      [
+        net(['421', '911'], -1),
+        // The profit not yet closed, as B01a-DNN's 417.
+        {
+          rootTypes: ['Income', 'Expense'],
+          measure: 'balance',
+          side: 'net',
+          sign: -1,
+        },
+      ]
+    ),
+    sum(
+      '600',
+      'TỔNG CỘNG NGUỒN VỐN (600 = 400 + 500)',
+      'TOTAL SOURCES OF FUNDS',
+      '400 + 500',
+      { level: 0, top: true }
+    ),
+  ],
+  checks: [
+    {
+      id: 'assets-equal-sources',
+      label: L(
+        'Tổng cộng tài sản = Tổng cộng nguồn vốn (300 = 600)',
+        'Total assets = total sources of funds (300 = 600)'
+      ),
+      lines: ['300', '600'],
+    },
+  ],
+};
+
+/* ------------------------------------------------------------------ */
+/* B09-DNN, the notes: the tables the books fill (#108, r121)          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * B09-DNN, Bản thuyết minh báo cáo tài chính (TT133 Điều 81 mục 2.5 and
+ * Phụ lục 2). The circular's text (mục 2.5, read on caselaw.vn) gives the
+ * sections and how to write them, but not the tables; their layout is the
+ * printed form in Phụ lục 2, read on a secondary copy only (an accounting
+ * training site, ketoanthienung.net, whose copy names Mẫu số B09-DNN under
+ * TT133). The review should check every table against the Ministry's form.
+ *
+ * Pacioli fills the tables the books can: V.3 receivables, V.5 fixed asset
+ * movements, V.9 payables, V.10 taxes, V.11 borrowings, V.13 owners'
+ * equity, and VI's revenue and expense details. VN-B09-DNN itself lists
+ * every section: the narrative ones (I–IV, VII, VIII, V.14–16) are headings
+ * for the accountant to write, and so are the tables Pacioli does not fill
+ * yet (V.1, V.2, V.4, V.6–8, V.12).
+ */
+const B09_BASIS =
+  'Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN';
+const B09_NOTE = `${PREVIEW_NOTE} B09-DNN: the table's layout was read on a secondary copy of the printed form (Phụ lục 2), not the Ministry's.`;
+const MOVEMENT: FormDefinition['columns'] = [
+  'periodOpening',
+  'increase',
+  'decrease',
+  'periodClosing',
+];
+/** A movement table's term: what the column asks, in the account's nature. */
+const byCol = (
+  prefixes: string[],
+  nature: 'debit' | 'credit' = 'debit',
+  extra: Partial<AccountTerm> = {}
+): AccountTerm => ({
+  prefixes,
+  measure: 'byColumn',
+  side: 'net',
+  nature,
+  ...extra,
+});
+const heading = (
+  code: string,
+  local: string,
+  en: string,
+  reason: string,
+  level = 1
+): FormLine => ({
+  code,
+  label: L(local, en),
+  level,
+  memo: true,
+  source: { kind: 'none', reason },
+});
+const NARRATIVE =
+  'Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it.';
+const NOT_YET =
+  'Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant.';
+const filledBy = (id: string) =>
+  `Pacioli lập bảng này: ${id} (get_statutory_form). Pacioli fills this table: ${id}.`;
+const RELATED =
+  'Pacioli does not know which parties are related: for the accountant.';
+
+export const VN_B09_DNN: FormDefinition = {
+  id: 'VN-B09-DNN',
+  country: 'Vietnam',
+  name: L(
+    'Bản thuyết minh báo cáo tài chính (Mẫu số B09-DNN)',
+    'Notes to the financial statements (form B09-DNN)'
+  ),
+  basis: B09_BASIS,
+  status: 'preview',
+  statusNote: `${B09_NOTE} This is the notes' outline: each section says whether Pacioli fills it (and which form) or the accountant writes it.`,
+  kind: 'period',
+  columns: ['current', 'comparative'],
+  columnLabels: {
+    current: L('Năm nay', 'This year'),
+    comparative: L('Năm trước', 'Last year'),
+  },
+  csvHeaders: { label: 'Nội dung', code: 'Mục', note: 'Ghi chú' },
+  coverage: { rootTypes: [] },
+  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  lines: [
+    heading(
+      'I',
+      'I. Đặc điểm hoạt động của doanh nghiệp',
+      'I. The business',
+      NARRATIVE,
+      0
+    ),
+    heading(
+      'II',
+      'II. Kỳ kế toán, đơn vị tiền tệ sử dụng trong kế toán',
+      'II. Accounting period and currency',
+      NARRATIVE,
+      0
+    ),
+    heading(
+      'III',
+      'III. Chuẩn mực và Chế độ kế toán áp dụng',
+      'III. Standards and regime applied',
+      NARRATIVE,
+      0
+    ),
+    heading(
+      'IV',
+      'IV. Các chính sách kế toán áp dụng',
+      'IV. Accounting policies',
+      NARRATIVE,
+      0
+    ),
+    heading(
+      'V',
+      'V. Thông tin bổ sung cho các khoản mục trình bày trong Báo cáo tình hình tài chính',
+      'V. Notes to the statement of financial position',
+      'Section heading.',
+      0
+    ),
+    heading(
+      'V.1',
+      '1. Tiền và tương đương tiền',
+      '1. Cash and cash equivalents',
+      NOT_YET
+    ),
+    heading(
+      'V.2',
+      '2. Các khoản đầu tư tài chính',
+      '2. Financial investments',
+      NOT_YET
+    ),
+    heading(
+      'V.3',
+      '3. Các khoản phải thu',
+      '3. Receivables',
+      filledBy('VN-B09-DNN-V03')
+    ),
+    heading('V.4', '4. Hàng tồn kho', '4. Inventories', NOT_YET),
+    heading(
+      'V.5',
+      '5. Tăng, giảm tài sản cố định',
+      '5. Fixed asset movements',
+      filledBy('VN-B09-DNN-V05')
+    ),
+    heading(
+      'V.6',
+      '6. Tăng, giảm bất động sản đầu tư',
+      '6. Investment property movements',
+      NOT_YET
+    ),
+    heading(
+      'V.7',
+      '7. Xây dựng cơ bản dở dang',
+      '7. Construction in progress',
+      NOT_YET
+    ),
+    heading('V.8', '8. Tài sản khác', '8. Other assets', NOT_YET),
+    heading(
+      'V.9',
+      '9. Các khoản phải trả',
+      '9. Payables',
+      filledBy('VN-B09-DNN-V09')
+    ),
+    heading(
+      'V.10',
+      '10. Thuế và các khoản phải nộp nhà nước',
+      '10. Taxes payable to the State',
+      filledBy('VN-B09-DNN-V10')
+    ),
+    heading(
+      'V.11',
+      '11. Vay và nợ thuê tài chính',
+      '11. Borrowings and finance lease liabilities',
+      filledBy('VN-B09-DNN-V11')
+    ),
+    heading('V.12', '12. Dự phòng phải trả', '12. Provisions', NOT_YET),
+    heading(
+      'V.13',
+      '13. Vốn chủ sở hữu',
+      "13. Owners' equity",
+      filledBy('VN-B09-DNN-V13')
+    ),
+    heading(
+      'V.14',
+      '14. Các khoản mục ngoài Báo cáo tình hình tài chính',
+      '14. Off-balance-sheet items',
+      NARRATIVE
+    ),
+    heading(
+      'V.15',
+      '15. Thuyết minh về các bên liên quan',
+      '15. Related parties',
+      NARRATIVE
+    ),
+    heading(
+      'V.16',
+      '16. Ngoài các nội dung đã trình bày trên, các doanh nghiệp được giải trình, thuyết minh các thông tin khác nếu thấy cần thiết',
+      '16. Other information',
+      NARRATIVE
+    ),
+    heading(
+      'VI',
+      'VI. Thông tin bổ sung cho các khoản mục trình bày trong Báo cáo kết quả hoạt động kinh doanh',
+      'VI. Notes to the income statement',
+      filledBy('VN-B09-DNN-VI'),
+      0
+    ),
+    heading(
+      'VII',
+      'VII. Thông tin bổ sung cho các khoản mục trình bày trong Báo cáo lưu chuyển tiền tệ',
+      'VII. Notes to the cash flow statement',
+      NARRATIVE,
+      0
+    ),
+    heading(
+      'VIII',
+      'VIII. Những thông tin khác',
+      'VIII. Other information',
+      NARRATIVE,
+      0
+    ),
+  ],
+};
+
+/** B09-DNN V.3, Các khoản phải thu (as B01b-DNN's 131–134). */
+export const VN_B09_DNN_V03: FormDefinition = {
+  id: 'VN-B09-DNN-V03',
+  country: 'Vietnam',
+  name: L(
+    'Thuyết minh BCTC (B09-DNN) V.3: Các khoản phải thu',
+    'Notes (B09-DNN) V.3: receivables'
+  ),
+  basis: B09_BASIS,
+  status: 'preview',
+  statusNote: `${B09_NOTE} V.3: no line for related parties or bad debts (Pacioli knows neither).`,
+  kind: 'position',
+  columns: ['current', 'opening'],
+  columnLabels: {
+    current: L('Cuối năm', 'End of year'),
+    opening: L('Đầu năm', 'Beginning of year'),
+  },
+  csvHeaders: { label: 'Nội dung', code: 'Mã', note: 'Ghi chú' },
+  coverage: { rootTypes: [] },
+  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  lines: [
+    acc('3a', 'a) Phải thu của khách hàng', 'a) Receivables from customers', [
+      side(['131'], 'debit', true),
+    ]),
+    heading(
+      '3a1',
+      '- Trong đó: Phải thu các bên liên quan',
+      '- Of which: related parties',
+      RELATED,
+      3
+    ),
+    acc('3b', 'b) Trả trước cho người bán', 'b) Advances to suppliers', [
+      side(['331'], 'debit', true),
+    ]),
+    heading(
+      '3b1',
+      '- Trong đó: Trả trước cho các bên liên quan',
+      '- Of which: related parties',
+      RELATED,
+      3
+    ),
+    acc('3c', 'c) Phải thu khác', 'c) Other receivables', [
+      net(['1368', '1386', '141']),
+      side(['1388'], 'debit'),
+      side(['334'], 'debit'),
+      side(['338'], 'debit'),
+    ]),
+    acc(
+      '3d',
+      'd) Tài sản thiếu chờ xử lý',
+      'd) Shortages awaiting resolution',
+      [net(['1381'])]
+    ),
+    heading(
+      '3dd',
+      'đ) Nợ xấu',
+      'đ) Bad debts',
+      'Pacioli does not classify debts as bad (overdue and doubtful): for the accountant; the provision is B01b-DNN line 135.'
+    ),
+    sum('3T', 'Cộng', 'Total', '3a + 3b + 3c + 3d', { level: 0, top: true }),
+  ],
+};
+
+/** B09-DNN V.5, Tăng, giảm tài sản cố định: 211's and 214's movements. */
+export const VN_B09_DNN_V05: FormDefinition = {
+  id: 'VN-B09-DNN-V05',
+  country: 'Vietnam',
+  name: L(
+    'Thuyết minh BCTC (B09-DNN) V.5: Tăng, giảm tài sản cố định',
+    'Notes (B09-DNN) V.5: fixed asset movements'
+  ),
+  basis: B09_BASIS,
+  status: 'preview',
+  statusNote: `${B09_NOTE} V.5: increases and decreases are the period's debits and credits on 211 (cost) and credits and debits on 214 (depreciation), whatever the entry (a purchase, a disposal, a correction).`,
+  kind: 'period',
+  columns: MOVEMENT,
+  columnLabels: {
+    periodOpening: L('Số dư đầu năm', 'Opening balance'),
+    increase: L('Tăng trong năm', 'Increases'),
+    decrease: L('Giảm trong năm', 'Decreases'),
+    periodClosing: L('Số dư cuối năm', 'Closing balance'),
+  },
+  csvHeaders: { label: 'Khoản mục', code: 'Mã', note: 'Ghi chú' },
+  coverage: { rootTypes: [] },
+  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  lines: [
+    heading(
+      'A',
+      'A. TSCĐ hữu hình',
+      'A. Tangible fixed assets',
+      'Section heading.',
+      0
+    ),
+    acc('A1', '- Nguyên giá', '- Cost', [byCol(['2111'])]),
+    acc('A2', '- Giá trị hao mòn lũy kế', '- Accumulated depreciation', [
+      byCol(['2141'], 'credit'),
+    ]),
+    sum('A3', '- Giá trị còn lại', '- Net book value', 'A1 - A2', {
+      level: 2,
+      top: true,
+      onlyColumns: ['periodOpening', 'periodClosing'],
+    }),
+    heading(
+      'B',
+      'B. TSCĐ vô hình',
+      'B. Intangible fixed assets',
+      'Section heading.',
+      0
+    ),
+    acc('B1', '- Nguyên giá', '- Cost', [byCol(['2113'])]),
+    acc('B2', '- Giá trị hao mòn lũy kế', '- Accumulated amortisation', [
+      byCol(['2143'], 'credit'),
+    ]),
+    sum('B3', '- Giá trị còn lại', '- Net book value', 'B1 - B2', {
+      level: 2,
+      top: true,
+      onlyColumns: ['periodOpening', 'periodClosing'],
+    }),
+    heading(
+      'C',
+      'C. TSCĐ thuê tài chính',
+      'C. Finance-leased fixed assets',
+      'Section heading.',
+      0
+    ),
+    acc('C1', '- Nguyên giá', '- Cost', [byCol(['2112'])]),
+    acc('C2', '- Giá trị hao mòn lũy kế', '- Accumulated depreciation', [
+      byCol(['2142'], 'credit'),
+    ]),
+    sum('C3', '- Giá trị còn lại', '- Net book value', 'C1 - C2', {
+      level: 2,
+      top: true,
+      onlyColumns: ['periodOpening', 'periodClosing'],
+    }),
+    {
+      ...sum(
+        'KNG',
+        'Kiểm tra: nguyên giá A + B + C',
+        'Check: cost A + B + C',
+        'A1 + B1 + C1'
+      ),
+      checkOnly: true,
+    },
+    {
+      ...acc('K211', 'Kiểm tra: TK 211', 'Check: account 211', [
+        byCol(['211']),
+      ]),
+      checkOnly: true,
+    },
+    {
+      ...sum(
+        'KHM',
+        'Kiểm tra: hao mòn A + B + C',
+        'Check: depreciation A + B + C',
+        'A2 + B2 + C2'
+      ),
+      checkOnly: true,
+    },
+    {
+      ...acc(
+        'K214',
+        'Kiểm tra: TK 214 (trừ 2147)',
+        'Check: account 214 (not 2147)',
+        [byCol(['214'], 'credit', { exclude: ['2147'] })]
+      ),
+      checkOnly: true,
+    },
+  ],
+  checks: [
+    {
+      id: 'cost-equals-211',
+      label: L('Nguyên giá A + B + C = TK 211', 'Cost A + B + C = account 211'),
+      lines: ['KNG', 'K211'],
+    },
+    {
+      id: 'depreciation-equals-214',
+      label: L(
+        'Hao mòn A + B + C = TK 214 (trừ 2147)',
+        'Depreciation A + B + C = account 214 (not 2147)'
+      ),
+      lines: ['KHM', 'K214'],
+    },
+  ],
+};
+
+/** B09-DNN V.9, Các khoản phải trả (as B01b-DNN's 411, 412, 415). */
+export const VN_B09_DNN_V09: FormDefinition = {
+  ...VN_B09_DNN_V03,
+  id: 'VN-B09-DNN-V09',
+  name: L(
+    'Thuyết minh BCTC (B09-DNN) V.9: Các khoản phải trả',
+    'Notes (B09-DNN) V.9: payables'
+  ),
+  statusNote: `${B09_NOTE} V.9: no line for related parties or overdue debts (Pacioli knows neither); c) is the total of other payables, not its sub-items.`,
+  lines: [
+    acc('9a', 'a) Phải trả người bán', 'a) Payables to suppliers', [
+      side(['331'], 'credit', true),
+    ]),
+    heading(
+      '9a1',
+      '- Trong đó: Phải trả các bên liên quan',
+      '- Of which: related parties',
+      RELATED,
+      3
+    ),
+    acc('9b', 'b) Người mua trả tiền trước', 'b) Advances from customers', [
+      side(['131'], 'credit', true),
+    ]),
+    acc('9c', 'c) Phải trả khác', 'c) Other payables', [
+      net(['335', '3368'], -1),
+      side(['338'], 'credit'),
+      side(['1388'], 'credit'),
+    ]),
+    heading(
+      '9d',
+      'd) Nợ quá hạn chưa thanh toán',
+      'd) Overdue debts',
+      'Pacioli does not classify payables as overdue here: for the accountant (get_aged_payables lists them).'
+    ),
+    sum('9T', 'Cộng', 'Total', '9a + 9b + 9c', { level: 0, top: true }),
+  ],
+};
+
+/** B09-DNN V.10, Thuế và các khoản phải nộp nhà nước: 333 by tax. */
+const tax = (code: string, local: string, en: string): FormLine =>
+  acc(`10.${code}`, local, en, [byCol([code], 'credit')]);
+export const VN_B09_DNN_V10: FormDefinition = {
+  ...VN_B09_DNN_V05,
+  id: 'VN-B09-DNN-V10',
+  name: L(
+    'Thuyết minh BCTC (B09-DNN) V.10: Thuế và các khoản phải nộp nhà nước',
+    'Notes (B09-DNN) V.10: taxes payable to the State'
+  ),
+  statusNote: `${B09_NOTE} V.10: "payable in the year" is the year's credits on each 333 account and "paid" its debits, so VAT offset against input VAT (133) counts as paid; a balance owed by the State is negative.`,
+  columnLabels: {
+    periodOpening: L('Đầu năm', 'Beginning of year'),
+    increase: L('Số phải nộp trong năm', 'Payable in the year'),
+    decrease: L('Số đã thực nộp trong năm', 'Paid in the year'),
+    periodClosing: L('Cuối năm', 'End of year'),
+  },
+  csvHeaders: { label: 'Chỉ tiêu', code: 'TK', note: 'Ghi chú' },
+  lines: [
+    tax('3331', '- Thuế giá trị gia tăng', '- VAT'),
+    tax('3332', '- Thuế tiêu thụ đặc biệt', '- Special consumption tax'),
+    tax('3333', '- Thuế xuất, nhập khẩu', '- Import and export duties'),
+    tax('3334', '- Thuế thu nhập doanh nghiệp', '- Corporate income tax'),
+    tax('3335', '- Thuế thu nhập cá nhân', '- Personal income tax'),
+    tax('3336', '- Thuế tài nguyên', '- Natural resources tax'),
+    tax('3337', '- Thuế nhà đất, tiền thuê đất', '- Land tax and land rent'),
+    tax(
+      '3338',
+      '- Thuế bảo vệ môi trường và các loại thuế khác',
+      '- Environmental protection and other taxes'
+    ),
+    tax(
+      '3339',
+      '- Phí, lệ phí và các khoản phải nộp khác',
+      '- Fees, charges and other amounts'
+    ),
+    sum(
+      '10T',
+      'Cộng',
+      'Total',
+      '10.3331 + 10.3332 + 10.3333 + 10.3334 + 10.3335 + 10.3336 + 10.3337 + 10.3338 + 10.3339',
+      { level: 0, top: true }
+    ),
+    {
+      ...acc('K333', 'Kiểm tra: TK 333', 'Check: account 333', [
+        byCol(['333'], 'credit'),
+      ]),
+      checkOnly: true,
+    },
+  ],
+  checks: [
+    {
+      id: 'taxes-equal-333',
+      label: L('Cộng = TK 333', 'Total = account 333'),
+      lines: ['10T', 'K333'],
+    },
+  ],
+};
+
+/** B09-DNN V.11, Vay và nợ thuê tài chính: 341. */
+export const VN_B09_DNN_V11: FormDefinition = {
+  ...VN_B09_DNN_V05,
+  id: 'VN-B09-DNN-V11',
+  name: L(
+    'Thuyết minh BCTC (B09-DNN) V.11: Vay và nợ thuê tài chính',
+    'Notes (B09-DNN) V.11: borrowings and finance lease liabilities'
+  ),
+  statusNote: `${B09_NOTE} V.11: Pacioli keeps no term on a loan, so every loan (3411) is on a) and b) is empty; no line for related parties.`,
+  columns: ['periodClosing', 'increase', 'decrease', 'periodOpening'],
+  columnLabels: {
+    periodClosing: L('Cuối năm', 'End of year'),
+    increase: L('Trong năm: Tăng', 'In the year: increases'),
+    decrease: L('Trong năm: Giảm', 'In the year: decreases'),
+    periodOpening: L('Đầu năm', 'Beginning of year'),
+  },
+  csvHeaders: { label: 'Chỉ tiêu', code: 'Mã', note: 'Ghi chú' },
+  lines: [
+    acc('11a', 'a) Vay ngắn hạn', 'a) Short-term borrowings', [
+      byCol(['3411'], 'credit'),
+    ]),
+    {
+      ...longTerm('11b', 'b) Vay dài hạn', 'b) Long-term borrowings'),
+      level: 1,
+    },
+    acc('11c', 'c) Nợ gốc thuê tài chính', 'c) Finance lease principal', [
+      byCol(['3412'], 'credit'),
+    ]),
+    sum('11T', 'Cộng', 'Total', '11a + 11b + 11c', { level: 0, top: true }),
+    {
+      ...acc('K341', 'Kiểm tra: TK 341', 'Check: account 341', [
+        byCol(['341'], 'credit'),
+      ]),
+      checkOnly: true,
+    },
+  ],
+  checks: [
+    {
+      id: 'borrowings-equal-341',
+      label: L('Cộng = TK 341', 'Total = account 341'),
+      lines: ['11T', 'K341'],
+    },
+  ],
+};
+
+/**
+ * B09-DNN V.13 a), Bảng đối chiếu biến động của vốn chủ sở hữu: the equity
+ * accounts' movements, printed with the components across (transposed).
+ * Without closing entries: the year's profit is one increase (or a loss
+ * one decrease) of column 6, from the income and expense accounts netted
+ * (groupNet), rather than the transfer through 911.
+ */
+export const VN_B09_DNN_V13: FormDefinition = {
+  ...VN_B09_DNN_V05,
+  id: 'VN-B09-DNN-V13',
+  name: L(
+    'Thuyết minh BCTC (B09-DNN) V.13: Bảng đối chiếu biến động của vốn chủ sở hữu',
+    "Notes (B09-DNN) V.13: reconciliation of owners' equity"
+  ),
+  statusNote: `${B09_NOTE} V.13: increases and decreases are the year's credits and debits on each equity account, closing entries left out; the year's profit (or loss) is one figure in column 6. A transfer between 4211 and 4212 shows as both an increase and a decrease of column 6.`,
+  columnLabels: {
+    periodOpening: L('Số dư đầu năm', 'Opening balance'),
+    increase: L('Tăng vốn trong năm', 'Increases in the year'),
+    decrease: L('Giảm vốn trong năm', 'Decreases in the year'),
+    periodClosing: L('Số dư cuối năm', 'Closing balance'),
+  },
+  excludeClosingEntries: true,
+  closingAccounts: ['911'],
+  csvHeaders: { label: 'Nội dung', code: 'Mã', note: 'Ghi chú' },
+  layout: 'transposed',
+  lines: [
+    acc(
+      '1',
+      'Vốn góp của chủ sở hữu',
+      "Owners' contributed capital",
+      [byCol(['4111'], 'credit')],
+      1
+    ),
+    acc(
+      '2',
+      'Thặng dư vốn cổ phần',
+      'Share premium',
+      [byCol(['4112'], 'credit')],
+      1
+    ),
+    acc(
+      '3',
+      'Vốn khác của chủ sở hữu',
+      "Other owners' capital",
+      [byCol(['4118'], 'credit')],
+      1
+    ),
+    acc('4', 'Cổ phiếu quỹ', 'Treasury shares', [byCol(['419'], 'credit')], 1),
+    acc(
+      '5',
+      'Chênh lệch tỷ giá',
+      'Exchange differences',
+      [byCol(['413'], 'credit')],
+      1
+    ),
+    acc(
+      '6',
+      'LNST chưa phân phối và các quỹ',
+      'Undistributed profit after tax and funds',
+      [
+        byCol(['421', '418'], 'credit'),
+        byCol(['911'], 'credit', { groupNet: true }),
+        {
+          rootTypes: ['Income', 'Expense'],
+          measure: 'byColumn',
+          side: 'net',
+          nature: 'credit',
+          groupNet: true,
+        },
+      ],
+      1
+    ),
+    sum('7', 'Cộng', 'Total', '1 + 2 + 3 + 4 + 5 + 6', { level: 0, top: true }),
+  ],
+  checks: [],
+};
+
+/** B09-DNN VI, the income statement's notes (as B02-DNN's lines). */
+const credits = (prefixes: string[]): AccountTerm => ({
+  prefixes,
+  measure: 'creditMovement',
+  side: 'net',
+});
+export const VN_B09_DNN_VI: FormDefinition = {
+  ...VN_B02_DNN,
+  id: 'VN-B09-DNN-VI',
+  name: L(
+    'Thuyết minh BCTC (B09-DNN) VI: Thông tin bổ sung cho Báo cáo kết quả hoạt động kinh doanh',
+    'Notes (B09-DNN) VI: notes to the income statement'
+  ),
+  basis: B09_BASIS,
+  statusNote: `${B09_NOTE} VI: from the accounts as B02-DNN reads them (closing entries left out). TT133 has no accounts for the sub-items of deductions, cost of sales, financial income and expense, or other income and expense, so those are their totals; interest is not separated.`,
+  csvHeaders: { label: 'Chỉ tiêu', code: 'Mã', note: 'Ghi chú' },
+  coverage: { rootTypes: [] },
+  lines: [
+    acc('1.1', '- Doanh thu bán hàng hóa', '- Sales of goods', [
+      credits(['5111']),
+    ]),
+    acc('1.2', '- Doanh thu bán thành phẩm', '- Sales of finished products', [
+      credits(['5112']),
+    ]),
+    acc('1.3', '- Doanh thu cung cấp dịch vụ', '- Services', [
+      credits(['5113']),
+    ]),
+    acc('1.4', '- Doanh thu khác', '- Other revenue', [credits(['5118'])]),
+    sum(
+      '1',
+      '1. Tổng doanh thu bán hàng và cung cấp dịch vụ',
+      '1. Total revenue from sales and services',
+      '1.1 + 1.2 + 1.3 + 1.4',
+      { top: true }
+    ),
+    heading(
+      '1b',
+      '- Doanh thu từ các bên liên quan',
+      '- Revenue from related parties',
+      RELATED,
+      2
+    ),
+    {
+      ...acc(
+        '2',
+        '2. Các khoản giảm trừ doanh thu',
+        '2. Revenue deductions',
+        [{ prefixes: ['511'], measure: 'debitMovement', side: 'net' }],
+        1
+      ),
+      top: true,
+    },
+    heading(
+      '2.1',
+      '- Chiết khấu thương mại; giảm giá hàng bán; hàng bán bị trả lại',
+      '- Trade discounts; allowances; returns',
+      'TT133 has no account per kind of deduction: they are one figure (2), as B02-DNN line 02.',
+      2
+    ),
+    {
+      ...acc(
+        '3',
+        '3. Giá vốn hàng bán',
+        '3. Cost of goods sold',
+        [moved(['632'])],
+        1
+      ),
+      top: true,
+    },
+    {
+      ...acc(
+        '4',
+        '4. Doanh thu hoạt động tài chính',
+        '4. Financial income',
+        [moved(['515'], -1)],
+        1
+      ),
+      top: true,
+    },
+    {
+      ...acc(
+        '5',
+        '5. Chi phí tài chính',
+        '5. Financial expenses',
+        [moved(['635'])],
+        1
+      ),
+      top: true,
+    },
+    heading('5.1', '- Lãi tiền vay', '- Interest', INTEREST, 2),
+    acc(
+      '6.1',
+      'a) Các khoản chi phí quản lý doanh nghiệp phát sinh trong kỳ',
+      'a) Administration expenses',
+      [moved(['6422'])]
+    ),
+    acc(
+      '6.2',
+      'b) Các khoản chi phí bán hàng phát sinh trong kỳ',
+      'b) Selling expenses',
+      [moved(['6421'])]
+    ),
+    sum(
+      '6',
+      '6. Chi phí quản lý kinh doanh',
+      '6. Business administration expenses',
+      '6.1 + 6.2',
+      { top: true }
+    ),
+    {
+      ...acc(
+        '7',
+        '7. Thu nhập khác',
+        '7. Other income',
+        [moved(['711'], -1)],
+        1
+      ),
+      top: true,
+    },
+    {
+      ...acc('8', '8. Chi phí khác', '8. Other expenses', [moved(['811'])], 1),
+      top: true,
+    },
+    {
+      ...acc(
+        '9',
+        '9. Chi phí thuế thu nhập doanh nghiệp hiện hành',
+        '9. Current corporate income tax expense',
+        [moved(['821'])],
+        1
+      ),
+      top: true,
+    },
+    {
+      ...acc(
+        'K01',
+        'Kiểm tra: B02-DNN mã số 01 (TK 511)',
+        'Check: B02-DNN line 01 (account 511)',
+        [credits(['511'])]
+      ),
+      checkOnly: true,
+    },
+    {
+      ...acc(
+        'K24',
+        'Kiểm tra: B02-DNN mã số 24 (TK 642)',
+        'Check: B02-DNN line 24 (account 642)',
+        [moved(['642'])]
+      ),
+      checkOnly: true,
+    },
+  ],
+  checks: [
+    {
+      id: 'revenue-equals-b02',
+      label: L(
+        'Tổng doanh thu (1) = B02-DNN mã số 01',
+        'Total revenue (1) = B02-DNN line 01'
+      ),
+      lines: ['1', 'K01'],
+    },
+    {
+      id: 'administration-equals-b02',
+      label: L(
+        'Chi phí quản lý kinh doanh (6) = B02-DNN mã số 24',
+        'Business administration expenses (6) = B02-DNN line 24'
+      ),
+      lines: ['6', 'K24'],
     },
   ],
 };
