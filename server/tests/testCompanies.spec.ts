@@ -298,7 +298,9 @@ test('companies: the owner makes a second company; its folder and tokens are pri
     t.deepEqual(
       [typed.status, code(typed), String(error.message).includes(words)],
       [400, 'company_fields', true],
-      `organizationType ${organizationType}: 400 company_fields (${String(error.message)})`
+      `organizationType ${organizationType}: 400 company_fields (${String(
+        error.message
+      )})`
     );
     t.notOk(
       fs.existsSync(path.join(dir, 'companies', 'acme-typed')),

@@ -80,7 +80,11 @@ async function storeOrganizationType(
 ) {
   const code = getCountryCodeFromCountry(country);
   const { organizationType: type, chartOfAccounts: chart } =
-    setupOrganizationType({ name: country, code }, organizationType, chartOfAccounts);
+    setupOrganizationType(
+      { name: country, code },
+      organizationType,
+      chartOfAccounts
+    );
   if (chart !== chartOfAccounts) {
     throw new Error(
       `chartOfAccounts: "${chartOfAccounts}" is not the chart of organization type "${String(

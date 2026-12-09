@@ -113,7 +113,9 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
 ];
 
 /** The types a country has (by its code), in order; [] for most. */
-export function organizationTypesOf(countryCode: string): OrganizationTypeDef[] {
+export function organizationTypesOf(
+  countryCode: string
+): OrganizationTypeDef[] {
   return ORGANIZATION_TYPES.filter((x) => x.countryCode === countryCode);
 }
 
@@ -130,7 +132,9 @@ export function chartOfType(def: OrganizationTypeDef): string | null {
   if (!def.chart) return null;
   if (def.chart === 'standard') return standardChart();
   if (def.chart === 'vn')
-    return getCOAList().find((c) => c.countryCode === 'vn' && !c.pack)?.name ?? null;
+    return (
+      getCOAList().find((c) => c.countryCode === 'vn' && !c.pack)?.name ?? null
+    );
   return findCOA(def.chart)?.name ?? null;
 }
 
@@ -205,9 +209,9 @@ export function checkOrganizationType(
     throw new OrganizationTypeRefusal(
       'organizationType',
       'UNKNOWN_TYPE',
-      `"${String(value)}" is not an organization type for ${
-        country.name
-      } (${own.map((x) => x.value).join(', ')}). ${nothing}`
+      `"${String(value)}" is not an organization type for ${country.name} (${own
+        .map((x) => x.value)
+        .join(', ')}). ${nothing}`
     );
   if (!def.chart)
     throw new OrganizationTypeRefusal(
@@ -291,5 +295,8 @@ export async function ensureOrganizationType(fyo: Fyo): Promise<void> {
   if (await storedOrganizationType(fyo)) return;
   const type = await typeOfCompanyChart(fyo);
   if (!type) return;
-  await fyo.singles.AccountingSettings!.setAndSync(ORGANIZATION_TYPE_FIELD, type);
+  await fyo.singles.AccountingSettings!.setAndSync(
+    ORGANIZATION_TYPE_FIELD,
+    type
+  );
 }

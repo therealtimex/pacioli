@@ -53,7 +53,10 @@ export async function organizationTypeSettings(fyo: Fyo) {
  * nonprofit pack, Vietnam's TT133 (911 and 4212), else the Standard chart
  * for a US company; null when it is none of a type's.
  */
-async function currentChart(fyo: Fyo, type: string | null): Promise<string | null> {
+async function currentChart(
+  fyo: Fyo,
+  type: string | null
+): Promise<string | null> {
   const def = type ? organizationTypeDef(type) : undefined;
   if (def?.chart) return chartOfType(def);
   const code = await companyCountryCode(fyo);
@@ -88,31 +91,45 @@ export async function setOrganizationType(
     throw e;
   }
   const before = await storedOrganizationType(fyo);
-  if (before === def.value) return { value: def.value, changed: false, actionId: null };
+  if (before === def.value)
+    return { value: def.value, changed: false, actionId: null };
 
   const from = await currentChart(fyo, before);
   const to = chartOfType(def)!;
   const chartChanges = from !== to;
 
   if (chartChanges) {
-    const posted = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-      fields: ['name'],
-      limit: 1,
-    })) as unknown[];
+    const posted = (await fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['name'],
+        limit: 1,
+      }
+    )) as unknown[];
     const fromWords = from ?? "the company's own chart";
     if (posted.length)
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
-        `The organization type can't change from ${before ?? 'none'} to ${def.value}: the chart would change (${fromWords} → ${to}), and this company has posted entries, which stay on the accounts they were posted to. ${NOTHING}`,
-        { field: ORGANIZATION_TYPE_FIELD, reason: 'POSTED_ENTRIES', chart: { from, to } }
+        `The organization type can't change from ${before ?? 'none'} to ${
+          def.value
+        }: the chart would change (${fromWords} → ${to}), and this company has posted entries, which stay on the accounts they were posted to. ${NOTHING}`,
+        {
+          field: ORGANIZATION_TYPE_FIELD,
+          reason: 'POSTED_ENTRIES',
+          chart: { from, to },
+        }
       );
     const users = await accountUsers(fyo);
     if (users.length)
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
-        `The organization type can't change from ${before ?? 'none'} to ${def.value}: the chart would change (${fromWords} → ${to}), and its accounts are in use (${users
+        `The organization type can't change from ${before ?? 'none'} to ${
+          def.value
+        }: the chart would change (${fromWords} → ${to}), and its accounts are in use (${users
           .map((u) => `${u.count} ${u.label}`)
-          .join(', ')}). Pacioli replaces a chart only while nothing uses it. ${NOTHING}`,
+          .join(
+            ', '
+          )}). Pacioli replaces a chart only while nothing uses it. ${NOTHING}`,
         {
           field: ORGANIZATION_TYPE_FIELD,
           reason: 'ACCOUNTS_IN_USE',
@@ -124,7 +141,10 @@ export async function setOrganizationType(
 
   const actionId = await withDbTransaction(fyo, async () => {
     const replaced = chartChanges ? await replaceChart(fyo, to) : null;
-    await fyo.singles.AccountingSettings!.setAndSync(ORGANIZATION_TYPE_FIELD, def.value);
+    await fyo.singles.AccountingSettings!.setAndSync(
+      ORGANIZATION_TYPE_FIELD,
+      def.value
+    );
     return recordApproverAction(fyo, {
       action: 'set_organization_type',
       approverId: input.approverId,

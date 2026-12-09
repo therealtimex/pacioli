@@ -56,7 +56,13 @@ const US_NONPROFIT_CHART = 'United States - Nonprofit (net assets)';
 const STANDARD = 'Standard Chart of Accounts';
 
 const VN_TYPES = ['tt133', 'tt99', 'micro', 'household', 'cooperative'];
-const US_TYPES = ['sole-proprietor', 'partnership', 's-corp', 'c-corp', 'nonprofit'];
+const US_TYPES = [
+  'sole-proprietor',
+  'partnership',
+  's-corp',
+  'c-corp',
+  'nonprofit',
+];
 /** The types with a pack today, and the chart each gets. */
 const WITH_PACK: Record<string, string> = {
   tt133: VN_CHART,
@@ -99,9 +105,7 @@ async function stored(fyo: Fyo): Promise<unknown> {
   return rows[0]?.value ?? null;
 }
 
-async function refusedAtSetup(
-  input: Record<string, unknown>
-): Promise<string> {
+async function refusedAtSetup(input: Record<string, unknown>): Promise<string> {
   const fyo = getTestFyo();
   try {
     await resolveSetupWizardOptions(fyo, {
@@ -196,10 +200,16 @@ async function chartState(fyo: Fyo) {
   for (const schema of Object.values(fyo.schemaMap)) {
     if (!schema?.isSingle) continue;
     for (const f of schema.fields) {
-      if (f.fieldtype !== 'Link' || (f as { target?: string }).target !== 'Account')
+      if (
+        f.fieldtype !== 'Link' ||
+        (f as { target?: string }).target !== 'Account'
+      )
         continue;
       const v = (
-        await fyo.db.getSingleValues({ fieldname: f.fieldname, parent: schema.name })
+        await fyo.db.getSingleValues({
+          fieldname: f.fieldname,
+          parent: schema.name,
+        })
       )[0]?.value;
       named.push(`${schema.name}.${f.fieldname}=${String(v ?? '')}`);
     }
@@ -280,10 +290,20 @@ test('1b. setup: a type without a pack yet is refused, naming its issue', async 
       message.startsWith('organizationType:') && message.includes(`#${issue}`),
       `${country} ${type}: refused, naming #${issue} (${message})`
     );
-    t.ok(/Nothing was set up/.test(message), `${type}: says nothing was set up`);
+    t.ok(
+      /Nothing was set up/.test(message),
+      `${type}: says nothing was set up`
+    );
     const page = refusedOnPage({ country, organizationType: type });
-    t.equal(page.field, 'organizationType', `${type}: the page names the field`);
-    t.ok(page.message.includes(`#${issue}`), `${type}: the page names #${issue}`);
+    t.equal(
+      page.field,
+      'organizationType',
+      `${type}: the page names the field`
+    );
+    t.ok(
+      page.message.includes(`#${issue}`),
+      `${type}: the page names #${issue}`
+    );
   }
 });
 
@@ -308,14 +328,14 @@ test('1c. setup: a type of the other country, or for a country with none, is ref
     );
   }
   t.ok(
-    (await refusedAtSetup({ country: 'India', organizationType: 'c-corp' })).includes(
-      'India has no organization types'
-    ),
+    (
+      await refusedAtSetup({ country: 'India', organizationType: 'c-corp' })
+    ).includes('India has no organization types'),
     'India: says it has none'
   );
 });
 
-test('1d. setup: a chart that is not the type\'s is refused; the matching one is fine', async (t) => {
+test("1d. setup: a chart that is not the type's is refused; the matching one is fine", async (t) => {
   const message = await refusedAtSetup({
     country: 'United States',
     organizationType: 'nonprofit',
@@ -346,12 +366,19 @@ test('1e. setup: without a type, the chart decides it, as before', async (t) => 
   for (const [input, type] of [
     [{ country: 'Vietnam' }, 'tt133'],
     [{ country: 'United States' }, 'c-corp'],
-    [{ country: 'United States', chartOfAccounts: 'us-nonprofit' }, 'nonprofit'],
+    [
+      { country: 'United States', chartOfAccounts: 'us-nonprofit' },
+      'nonprofit',
+    ],
     [{ country: 'Vietnam', chartOfAccounts: STANDARD }, null],
     [{ country: 'India' }, null],
   ] as [Record<string, unknown>, string | null][]) {
     const fyo = await company(input);
-    t.equal(await stored(fyo), type, `${JSON.stringify(input)}: ${String(type)}`);
+    t.equal(
+      await stored(fyo),
+      type,
+      `${JSON.stringify(input)}: ${String(type)}`
+    );
     const ctx = (await invokeAgentTool(fyo, 'get_company_context', {}))
       .result as Json;
     t.equal(
@@ -381,7 +408,10 @@ test('1f. the setup page offers each country its types, with and without a pack'
   t.equal(vn.defaultOrganizationType, 'tt133', 'Vietnam defaults to tt133');
   t.equal(us.defaultOrganizationType, 'c-corp', 'the US defaults to c-corp');
   t.equal(india.defaultOrganizationType, null, 'India: no default');
-  for (const x of [...(vn.organizationTypes ?? []), ...(us.organizationTypes ?? [])]) {
+  for (const x of [
+    ...(vn.organizationTypes ?? []),
+    ...(us.organizationTypes ?? []),
+  ]) {
     t.equal(
       x.available,
       x.value in WITH_PACK,
@@ -410,7 +440,9 @@ function dump(file: string): Record<string, string> {
   const db = new Database(file, { readonly: true });
   const out: Record<string, string> = {};
   const tables = db
-    .prepare("select name from sqlite_master where type = 'table' order by name")
+    .prepare(
+      "select name from sqlite_master where type = 'table' order by name"
+    )
     .all() as { name: string }[];
   for (const { name } of tables) {
     out[name] = JSON.stringify(db.prepare(`select * from "${name}"`).all());
@@ -458,7 +490,11 @@ test('2b. the migration writes the one setting and nothing else', async (t) => {
     await fyo.close();
     const after = dump(file);
     const changed = Object.keys(after).filter((k) => after[k] !== before[k]);
-    t.deepEqual(changed, ['SingleValue'], `${fixture}: only SingleValue changes`);
+    t.deepEqual(
+      changed,
+      ['SingleValue'],
+      `${fixture}: only SingleValue changes`
+    );
     // Misc.openCount counts every open (fyo's own); it isn't the books.
     const rows = (s: string) =>
       (JSON.parse(s) as Record<string, unknown>[])
@@ -481,12 +517,18 @@ test('2b. the migration writes the one setting and nothing else', async (t) => {
 
 test('2c. made before r95: the nonprofit chart reads nonprofit; Vietnam on the Standard chart reads none', async (t) => {
   for (const [input, type] of [
-    [{ country: 'United States', chartOfAccounts: 'us-nonprofit' }, 'nonprofit'],
+    [
+      { country: 'United States', chartOfAccounts: 'us-nonprofit' },
+      'nonprofit',
+    ],
     [{ country: 'United States' }, 'c-corp'],
     [{ country: 'Vietnam', chartOfAccounts: STANDARD }, null],
     [{ country: 'India' }, null],
   ] as [Record<string, unknown>, string | null][]) {
-    const file = path.join(tmp, `old-${Object.values(input).join('-')}.books.db`);
+    const file = path.join(
+      tmp,
+      `old-${Object.values(input).join('-')}.books.db`
+    );
     const fyo = getTestFyo();
     const options = await resolveSetupWizardOptions(fyo, {
       companyName: 'Old Co',
@@ -497,7 +539,11 @@ test('2c. made before r95: the nonprofit chart reads nonprofit; Vietnam on the S
     await fyo.close();
     forget(file);
     const again = await openCompanyFyo(file);
-    t.equal(await stored(again), type, `${JSON.stringify(input)}: ${String(type)}`);
+    t.equal(
+      await stored(again),
+      type,
+      `${JSON.stringify(input)}: ${String(type)}`
+    );
     await again.close();
   }
 });
@@ -508,7 +554,11 @@ test('2c. made before r95: the nonprofit chart reads nonprofit; Vietnam on the S
 
 test('3a. agents cannot change it: the agent token and the agent tool are refused', async (t) => {
   const fyo = await company({ country: 'United States' });
-  t.equal((await change(fyo, 'nonprofit', AGENT_TOKEN)).status, 403, 'agent token: 403');
+  t.equal(
+    (await change(fyo, 'nonprofit', AGENT_TOKEN)).status,
+    403,
+    'agent token: 403'
+  );
   t.equal((await change(fyo, 'nonprofit', '')).status, 401, 'no token: 401');
   let code = '';
   try {
@@ -521,19 +571,27 @@ test('3a. agents cannot change it: the agent token and the agent tool are refuse
   } catch (e) {
     code = e instanceof AgentToolError ? e.code : String(e);
   }
-  t.equal(code, 'VALIDATION_ERROR', 'update_accounting_settings refuses organizationType');
+  t.equal(
+    code,
+    'VALIDATION_ERROR',
+    'update_accounting_settings refuses organizationType'
+  );
   t.equal(await stored(fyo), 'c-corp', 'still c-corp');
   const got = await settings(fyo, undefined);
   t.equal(got.status, 200);
-  t.equal(got.payload.settings.organizationType, 'c-corp', 'GET settings: c-corp');
+  t.equal(
+    got.payload.settings.organizationType,
+    'c-corp',
+    'GET settings: c-corp'
+  );
   t.deepEqual(
     (got.payload.settings.organizationTypes ?? []).map((x: Json) => x.value),
     US_TYPES,
-    'GET settings: the country\'s types'
+    "GET settings: the country's types"
   );
 });
 
-test('3b. nothing recorded yet: the approver changes it, the chart becomes the type\'s as setup makes it, recorded', async (t) => {
+test("3b. nothing recorded yet: the approver changes it, the chart becomes the type's as setup makes it, recorded", async (t) => {
   const fyo = await company({ country: 'United States' });
   const freshNonprofit = await chartState(
     await company({ country: 'United States', organizationType: 'nonprofit' })
@@ -541,16 +599,31 @@ test('3b. nothing recorded yet: the approver changes it, the chart becomes the t
   const freshStandard = await chartState(fyo);
 
   const out = await change(fyo, 'nonprofit');
-  t.equal(out.status, 200, `changed (${JSON.stringify(out.payload.error ?? '')})`);
-  t.equal(out.payload.settings?.organizationType, 'nonprofit', 'settings say nonprofit');
+  t.equal(
+    out.status,
+    200,
+    `changed (${JSON.stringify(out.payload.error ?? '')})`
+  );
+  t.equal(
+    out.payload.settings?.organizationType,
+    'nonprofit',
+    'settings say nonprofit'
+  );
   t.equal(out.payload.changed, true, 'changed: true');
   t.ok(out.payload.actionId, 'an approver action id');
   t.equal(await stored(fyo), 'nonprofit', 'stored');
-  t.deepEqual(await chartState(fyo), freshNonprofit, 'the chart and its settings: a fresh nonprofit setup\'s');
-  const ctx = (await invokeAgentTool(fyo, 'get_company_context', {})).result as Json;
+  t.deepEqual(
+    await chartState(fyo),
+    freshNonprofit,
+    "the chart and its settings: a fresh nonprofit setup's"
+  );
+  const ctx = (await invokeAgentTool(fyo, 'get_company_context', {}))
+    .result as Json;
   t.equal(ctx.reportingPack, 'us-nonprofit', 'reportingPack us-nonprofit');
 
-  const action = (await actions(fyo)).find((a) => a.action === 'set_organization_type');
+  const action = (await actions(fyo)).find(
+    (a) => a.action === 'set_organization_type'
+  );
   t.ok(action, 'recorded as set_organization_type');
   t.equal(action?.approverId, 'Jo Park', 'by the approver');
   t.equal(action?.detail?.from, 'c-corp', 'from c-corp');
@@ -561,13 +634,18 @@ test('3b. nothing recorded yet: the approver changes it, the chart becomes the t
     'the chart it replaced, and with what'
   );
   t.ok(
-    Number(action?.detail?.accountsRemoved) > 0 && Number(action?.detail?.accountsAdded) > 0,
+    Number(action?.detail?.accountsRemoved) > 0 &&
+      Number(action?.detail?.accountsAdded) > 0,
     'how many accounts went and came'
   );
 
   const back = await change(fyo, 'c-corp');
   t.equal(back.status, 200, 'and back to c-corp');
-  t.deepEqual(await chartState(fyo), freshStandard, 'the Standard chart again, as setup makes it');
+  t.deepEqual(
+    await chartState(fyo),
+    freshStandard,
+    'the Standard chart again, as setup makes it'
+  );
   const again = await change(fyo, 'c-corp');
   t.equal(again.payload.changed, false, 'the same type again: changed false');
   t.equal(again.payload.actionId ?? null, null, 'and no action recorded');
@@ -583,15 +661,22 @@ test('3c. a type without a pack, or of another country, is refused; nothing chan
   ] as [string, number][]) {
     const out = await change(fyo, type);
     t.equal(out.status, 400, `${type}: 400`);
-    t.ok(String(out.payload.error).includes(`#${issue}`), `${type}: names #${issue}`);
-    t.ok(/Nothing was changed/.test(String(out.payload.error)), `${type}: says nothing changed`);
+    t.ok(
+      String(out.payload.error).includes(`#${issue}`),
+      `${type}: names #${issue}`
+    );
+    t.ok(
+      /Nothing was changed/.test(String(out.payload.error)),
+      `${type}: says nothing changed`
+    );
   }
   const vn = await change(fyo, 'tt133');
   t.equal(vn.status, 400, 'tt133 for a US company: 400');
   t.equal(await stored(fyo), 'c-corp', 'still c-corp');
   t.deepEqual(await chartState(fyo), before, 'the chart untouched');
   t.equal(
-    (await actions(fyo)).filter((a) => a.action === 'set_organization_type').length,
+    (await actions(fyo)).filter((a) => a.action === 'set_organization_type')
+      .length,
     0,
     'no action recorded'
   );
@@ -604,7 +689,11 @@ test('3d. refused once there are posted entries, when the chart would change; sa
   const out = await change(fyo, 'nonprofit');
   t.equal(out.status, 422, `refused: ${out.status}`);
   t.equal(out.payload.code, 'BUSINESS_RULE_VIOLATION');
-  t.equal(out.payload.details?.reason, 'POSTED_ENTRIES', 'reason POSTED_ENTRIES');
+  t.equal(
+    out.payload.details?.reason,
+    'POSTED_ENTRIES',
+    'reason POSTED_ENTRIES'
+  );
   const words = String(out.payload.error);
   t.ok(
     words.includes('posted entries') &&
@@ -630,16 +719,27 @@ test('3e. refused while anything uses the accounts (a draft, an item), with what
   const before = await chartState(fyo);
   const out = await change(fyo, 'nonprofit');
   t.equal(out.status, 422, `refused: ${out.status}`);
-  t.equal(out.payload.details?.reason, 'ACCOUNTS_IN_USE', 'reason ACCOUNTS_IN_USE');
+  t.equal(
+    out.payload.details?.reason,
+    'ACCOUNTS_IN_USE',
+    'reason ACCOUNTS_IN_USE'
+  );
   const words = String(out.payload.error);
-  t.ok(/Journal Entr/i.test(words) && /Item/.test(words), `names what uses them (${words})`);
+  t.ok(
+    /Journal Entr/i.test(words) && /Item/.test(words),
+    `names what uses them (${words})`
+  );
   t.ok(/Nothing was changed/.test(words), 'says nothing changed');
   t.deepEqual(await chartState(fyo), before, 'the chart untouched');
 });
 
 test('3f. Vietnam: only tt133 has a pack; the others are refused with their issue', async (t) => {
   const fyo = await company({ country: 'Vietnam' });
-  t.equal((await change(fyo, 'tt133')).payload.changed, false, 'tt133 again: changed false');
+  t.equal(
+    (await change(fyo, 'tt133')).payload.changed,
+    false,
+    'tt133 again: changed false'
+  );
   for (const [type, issue] of [
     ['tt99', 110],
     ['micro', 116],
@@ -648,7 +748,10 @@ test('3f. Vietnam: only tt133 has a pack; the others are refused with their issu
   ] as [string, number][]) {
     const out = await change(fyo, type);
     t.equal(out.status, 400, `${type}: 400`);
-    t.ok(String(out.payload.error).includes(`#${issue}`), `${type}: names #${issue}`);
+    t.ok(
+      String(out.payload.error).includes(`#${issue}`),
+      `${type}: names #${issue}`
+    );
   }
   t.equal(await stored(fyo), 'tt133', 'still tt133');
 });

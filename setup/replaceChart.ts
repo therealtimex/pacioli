@@ -15,13 +15,22 @@ import { ModelNameEnum } from 'models/types';
 import { createAccountRecords, updateInventorySettings } from './setupInstance';
 
 /** Each Link to Account in the schemas: [schema, field, single]. */
-function accountLinks(fyo: Fyo): { schema: string; field: string; single: boolean }[] {
+function accountLinks(
+  fyo: Fyo
+): { schema: string; field: string; single: boolean }[] {
   const out: { schema: string; field: string; single: boolean }[] = [];
   for (const schema of Object.values(fyo.schemaMap)) {
     if (!schema || schema.name === ModelNameEnum.Account) continue;
     for (const f of schema.fields) {
-      if (f.fieldtype === 'Link' && (f as { target?: string }).target === ModelNameEnum.Account)
-        out.push({ schema: schema.name, field: f.fieldname, single: !!schema.isSingle });
+      if (
+        f.fieldtype === 'Link' &&
+        (f as { target?: string }).target === ModelNameEnum.Account
+      )
+        out.push({
+          schema: schema.name,
+          field: f.fieldname,
+          single: !!schema.isSingle,
+        });
     }
   }
   return out;
@@ -45,7 +54,11 @@ export async function accountUsers(
   for (const [schema, fields] of bySchema) {
     const child = !!fyo.schemaMap[schema]?.isChild;
     const rows = (await fyo.db.getAllRaw(schema, {
-      fields: ['name', ...fields, ...(child ? ['parent', 'parentSchemaName'] : [])],
+      fields: [
+        'name',
+        ...fields,
+        ...(child ? ['parent', 'parentSchemaName'] : []),
+      ],
     })) as Record<string, unknown>[];
     for (const r of rows) {
       if (!fields.some((f) => r[f])) continue;
@@ -86,7 +99,10 @@ export async function replaceChart(
   const singles = new Set<string>([ModelNameEnum.AccountingSettings]);
   for (const l of accountLinks(fyo)) {
     if (!l.single) continue;
-    await fyo.db.deleteAll('SingleValue', { parent: l.schema, fieldname: l.field });
+    await fyo.db.deleteAll('SingleValue', {
+      parent: l.schema,
+      fieldname: l.field,
+    });
     singles.add(l.schema);
   }
   await fyo.db.deleteAll('SingleValue', {
@@ -95,9 +111,9 @@ export async function replaceChart(
   });
   for (const schema of singles) {
     await (await fyo.doc.getDoc(schema)).load();
-    await (fyo.singles as Record<string, { load(): Promise<void> } | undefined>)[
-      schema
-    ]?.load();
+    await (
+      fyo.singles as Record<string, { load(): Promise<void> } | undefined>
+    )[schema]?.load();
   }
   const settings = fyo.singles.AccountingSettings!;
 
@@ -110,12 +126,14 @@ export async function replaceChart(
   while (left.length) {
     const parents = new Set(left.map((r) => r.parentAccount).filter(Boolean));
     const leaves = left.filter((r) => !parents.has(r.name)).map((r) => r.name);
-    if (!leaves.length) throw new Error('replaceChart: the accounts form a cycle');
+    if (!leaves.length)
+      throw new Error('replaceChart: the accounts form a cycle');
     await fyo.db.deleteAll(ModelNameEnum.Account, { name: ['in', leaves] });
     left = left.filter((r) => !leaves.includes(r.name));
   }
   const names = rows.map((r) => r.name);
-  for (const name of names) fyo.doc.removeFromCache(ModelNameEnum.Account, name);
+  for (const name of names)
+    fyo.doc.removeFromCache(ModelNameEnum.Account, name);
 
   const country = String(settings.country);
   const bankName = String(settings.bankName ?? '') || fyo.t`Bank`;

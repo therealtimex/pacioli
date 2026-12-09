@@ -475,7 +475,9 @@ export function typedChart(
     throw new SetupInputError(
       `chartOfAccounts: "${chart}" is not the chart of organization type "${String(
         out.organizationType
-      )}" (${out.chartOfAccounts}); give the type alone, or its own chart. Nothing was set up.`
+      )}" (${
+        out.chartOfAccounts
+      }); give the type alone, or its own chart. Nothing was set up.`
     );
   return out as { organizationType: string; chartOfAccounts: string };
 }
