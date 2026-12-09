@@ -1,0 +1,221 @@
+<script setup lang="ts">
+/**
+ * issue 109 part 2 (ui r143): Vietnam's provisional corporate income tax by
+ * quarter for a year, a read-only preview from `GET /api/view/cit-quarters`
+ * (agent-tools get_cit_quarters, agent r183). The year's estimate is the
+ * owner's (the books don't know it), with the finalised tax once known and
+ * an earlier year's tax booked in Q1 when there is one; they live in the
+ * address, so a reload reads the same once. No deadline date: it is
+ * unconfirmed. The preview sentence is always on top; Print and CSV as
+ * the VAT return.
+ */
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { t } from '../lib/session';
+import { today } from '../lib/format';
+import { api, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import { ApiError } from '../lib/api';
+import {
+  CIT_FIRST_YEAR,
+  citInputsOf,
+  citQuartersCsv,
+  citQuartersFileName,
+  citQuery,
+  citRefusalKey,
+  type CitInputs,
+  type CitQuarters,
+} from '../lib/citQuarters';
+import Alert from '../components/ui/Alert.vue';
+import Button from '../components/ui/Button.vue';
+import FieldError from '../components/ui/FieldError.vue';
+import HelpText from '../components/ui/HelpText.vue';
+import Input from '../components/ui/Input.vue';
+import Label from '../components/ui/Label.vue';
+import Select from '../components/ui/Select.vue';
+import CsvButton from '../components/CsvButton.vue';
+import CitQuartersSheet from '../components/CitQuartersSheet.vue';
+
+const route = useRoute();
+const router = useRouter();
+
+/** The last year ended, else this one (2026 at the earliest). */
+const defaultYear = () =>
+  String(Math.max(CIT_FIRST_YEAR, Number(today().slice(0, 4)) - 1));
+const years = computed(() => {
+  const out: string[] = [];
+  for (let y = Number(today().slice(0, 4)); y >= CIT_FIRST_YEAR; y--)
+    out.push(String(y));
+  return out;
+});
+
+/** What the address asks for: the view's query, once the estimate is in. */
+const asked = computed(() => {
+  const i = citInputsOf(route.query);
+  const q = citQuery({ ...i, year: i.year || defaultYear() });
+  return 'query' in q ? q.query : null;
+});
+/** The form, from the address; sent to it by "Show". */
+const form = ref<CitInputs>({
+  ...citInputsOf(route.query),
+  year: citInputsOf(route.query).year || defaultYear(),
+});
+const problems = ref<Partial<Record<keyof CitInputs, string>>>({});
+
+const view = useLoad<{ cit: CitQuarters } | { refused: string }>(async () => {
+  if (!asked.value) return { refused: '' };
+  try {
+    const out = await api.view<{ citQuarters: CitQuarters }>(
+      token(),
+      'cit-quarters',
+      asked.value
+    );
+    return { cit: out.citQuarters };
+  } catch (err) {
+    const refused = citRefusalKey(err);
+    if (refused) return { refused };
+    // The view's own field refusal (the prior year above Q1's set-aside).
+    const field = (err as ApiError | null)?.details as
+      | { field?: unknown }
+      | undefined;
+    if (
+      err instanceof ApiError &&
+      err.code === 'VALIDATION_ERROR' &&
+      field?.field === 'priorYearInQ1'
+    ) {
+      problems.value = { priorYearInQ1: 'citQuarters.problem.priorAboveQ1' };
+      return { refused: '' };
+    }
+    throw err;
+  }
+});
+const cit = computed(() =>
+  view.data.value && 'cit' in view.data.value ? view.data.value.cit : null
+);
+const refused = computed(() =>
+  view.data.value && 'refused' in view.data.value
+    ? view.data.value.refused
+    : ''
+);
+
+/** Check the form; send it to the address (which reads), or say why not. */
+async function show() {
+  const q = citQuery(form.value);
+  if ('problems' in q) {
+    problems.value = q.problems;
+    await nextTick();
+    document
+      .querySelector<HTMLElement>('[data-test=cit-quarters-form] [aria-invalid=true]')
+      ?.focus();
+    return;
+  }
+  problems.value = {};
+  if (JSON.stringify(q.query) === JSON.stringify(asked.value))
+    return void view.load();
+  void router.replace({ query: q.query });
+}
+
+/** One read per question: on open with one in the address, then by value. */
+watch(
+  () => JSON.stringify(asked.value),
+  () => {
+    if (asked.value) void view.load();
+    else view.data.value = null;
+  },
+  { immediate: true }
+);
+
+async function csv() {
+  return cit.value ? citQuartersCsv(cit.value) : undefined;
+}
+const PRINTING = 'cit-quarters-printing';
+const donePrinting = () => document.body.classList.remove(PRINTING);
+function print() {
+  document.body.classList.add(PRINTING);
+  window.addEventListener('afterprint', donePrinting, { once: true });
+  window.print();
+}
+onBeforeUnmount(donePrinting);
+const fields = [
+  ['annualEstimate', 'citQuarters.estimate', 'citQuarters.estimateHelp'],
+  ['annualFinalised', 'citQuarters.finalised', 'citQuarters.finalisedHelp'],
+  ['priorYearInQ1', 'citQuarters.priorYearField', 'citQuarters.priorYearHelp'],
+] as const;
+</script>
+
+<template>
+  <main
+    class="cit-quarters mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
+    data-test="cit-quarters"
+  >
+    <h1 class="text-2xl font-semibold">{{ t('citQuarters.title') }}</h1>
+    <Alert tone="warn" data-test="cit-quarters-preview">{{
+      t('vatReturn.preview')
+    }}</Alert>
+
+    <form
+      class="grid gap-4 sm:grid-cols-2"
+      data-test="cit-quarters-form"
+      novalidate
+      @submit.prevent="show"
+    >
+      <div class="space-y-1">
+        <Label for="cit-quarters-year">{{ t('vatReturn.year') }}</Label>
+        <Select
+          id="cit-quarters-year"
+          v-model="form.year"
+          data-test="cit-quarters-year-input"
+        >
+          <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+        </Select>
+      </div>
+      <div
+        v-for="[k, label, help] in fields"
+        :key="k"
+        class="space-y-1"
+        :data-field="k"
+      >
+        <Label :for="`cit-quarters-${k}`">{{ t(label) }}</Label>
+        <Input
+          :id="`cit-quarters-${k}`"
+          v-model="form[k]"
+          inputmode="numeric"
+          autocomplete="off"
+          :aria-invalid="!!problems[k]"
+          :aria-describedby="`cit-quarters-${k}-help`"
+          :data-test="`cit-quarters-${k}`"
+          @input="problems = { ...problems, [k]: undefined }"
+        />
+        <HelpText :id="`cit-quarters-${k}-help`">{{ t(help) }}</HelpText>
+        <FieldError v-if="problems[k]" :field="k">{{
+          t(problems[k]!)
+        }}</FieldError>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 sm:col-span-2">
+        <Button type="button" data-test="cit-quarters-show" @click="show">{{
+          t('citQuarters.show')
+        }}</Button>
+        <span v-if="cit" class="inline-flex flex-wrap gap-2">
+          <CsvButton :fetch-csv="csv" :file-name="citQuartersFileName(cit)" />
+          <Button
+            variant="outline"
+            size="sm"
+            data-test="cit-quarters-print"
+            @click="print"
+            >{{ t('vatReturn.print') }}</Button
+          >
+        </span>
+      </div>
+    </form>
+
+    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
+    <Alert v-if="refused" tone="info" data-test="cit-quarters-refused">{{
+      t(refused)
+    }}</Alert>
+    <p v-if="view.loading.value && !cit" class="text-text-muted">
+      {{ t('app.loading') }}
+    </p>
+
+    <CitQuartersSheet v-if="cit" :cit="cit" />
+  </main>
+</template>

@@ -1,0 +1,428 @@
+<script setup lang="ts">
+/**
+ * issue 109 part 2 (ui r143): Vietnam's provisional CIT by quarter, as the
+ * view gives it (see pages/CitQuarters.vue): the deadline unconfirmed (no
+ * date, nothing said to be on time), what each quarter set aside on 3334
+ * and what was paid for it, the year against its estimate and the 80% the
+ * four quarters must reach (secondary), with the caveat on an earlier
+ * year's tax booked in Q1 when it isn't stated, the tie to 3334 with each
+ * entry named, and what to look at. On paper (the page's Print) the
+ * preview sentence heads it.
+ */
+import { computed } from 'vue';
+import { t } from '../lib/session';
+import { amt, day } from '../lib/format';
+import { accountCode } from '../lib/vatReturn';
+import type { CitQuarters } from '../lib/citQuarters';
+import type { TaxLedgerRow } from '../lib/pitReturn';
+import Badge from './ui/Badge.vue';
+import Card from './ui/Card.vue';
+
+const props = defineProps<{ cit: CitQuarters }>();
+
+const money = (v: string | null | undefined) =>
+  v === null || v === undefined ? '' : amt(v, props.cit.currency);
+const percent = (v: number | null) =>
+  v === null ? '' : t('citQuarters.percent', { percent: v });
+const isZero = (v: string) => Number(v) === 0;
+const y = computed(() => props.cit.yearTotals);
+/** "80% of the estimate" or "of the finalised tax". */
+const shareOf = computed(() =>
+  t(
+    y.value.requiredShare.of === 'annualFinalised'
+      ? 'citQuarters.shareOfFinalised'
+      : 'citQuarters.shareOfEstimate',
+    {
+      percent: y.value.requiredShare.percent,
+      amount: money(y.value.requiredShare.amount),
+    }
+  )
+);
+/** An issue in the session's words (the server's, if new). */
+function issueWords(i: CitQuarters['issues'][number]) {
+  if (i.code === 'CIT_PROVISIONAL_SHORT')
+    return t(
+      i.against === 'annualFinalised'
+        ? 'citQuarters.issue.shortFinalised'
+        : 'citQuarters.issue.shortEstimate',
+      {
+        paid: money(i.paid),
+        required: money(i.required),
+        shortfall: money(i.shortfall),
+      }
+    );
+  if (i.code === 'CIT_SHARE_NEEDS_DEADLINE')
+    return t('citQuarters.issue.needsDeadline', {
+      required: money(i.required),
+      after: money(i.paidAfterYearEnd),
+    });
+  const key = `citQuarters.issue.${i.code}`;
+  const w = t(key);
+  return w === key ? i.message : w;
+}
+/** What a payment settles: "Q1 1,000,000; Q2 500,000". */
+function settles(d: TaxLedgerRow) {
+  return Object.entries(d.settles ?? {})
+    .map(([k, v]) => `${t(`citQuarters.settles.${k}`)} ${money(v)}`)
+    .join('; ');
+}
+function rowWords(
+  kind: 'entries' | 'payments' | 'differences',
+  d: TaxLedgerRow
+) {
+  const amount = money(d.amount);
+  const date = day(d.date);
+  if (kind === 'payments')
+    return t(
+      d.afterYearEnd
+        ? 'citQuarters.ledger.paidAfter'
+        : 'citQuarters.ledger.paid',
+      { date, amount, settles: settles(d) }
+    );
+  if (kind === 'differences')
+    return t('citQuarters.ledger.difference', { date, amount });
+  return t(
+    d.kind === 'reduced'
+      ? 'citQuarters.ledger.reduced'
+      : 'citQuarters.ledger.setAside',
+    { date, amount, quarter: d.quarter ?? '' }
+  );
+}
+const lists = computed(() =>
+  (
+    [
+      ['entries', 'citQuarters.ledger.entriesTitle'],
+      ['payments', 'citQuarters.ledger.paymentsTitle'],
+      ['differences', 'citQuarters.ledger.differencesTitle'],
+    ] as const
+  )
+    .map(([k, title]) => ({ k, title, rows: props.cit.ledger[k] }))
+    .filter((x) => x.rows.length)
+);
+</script>
+
+<template>
+  <div class="cit-quarters-sheet space-y-4" data-test="cit-quarters-sheet">
+    <header class="space-y-1">
+      <p class="font-semibold" data-test="cit-quarters-year">
+        {{ t('citQuarters.heading', { year: cit.year }) }}
+      </p>
+      <p class="text-sm text-text-muted">
+        {{ t('citQuarters.what', { currency: cit.currency }) }}
+      </p>
+      <p class="tax-print-only text-sm">{{ t('vatReturn.preview') }}</p>
+    </header>
+
+    <p
+      v-if="!cit.deadline.confirmed"
+      class="text-sm"
+      data-test="cit-quarters-deadline"
+    >
+      {{ t('citQuarters.deadline') }}
+    </p>
+
+    <Card
+      as="div"
+      class="overflow-x-auto"
+      tabindex="0"
+      role="region"
+      :aria-label="t('statement.frame', { title: t('citQuarters.title') })"
+    >
+      <table class="tbl tbl-statement" data-test="cit-quarters-table">
+        <thead>
+          <tr>
+            <th scope="col">{{ t('citQuarters.col.quarter') }}</th>
+            <th scope="col" class="num">{{ t('citQuarters.col.setAside') }}</th>
+            <th scope="col" class="num">{{ t('citQuarters.col.paid') }}</th>
+            <th scope="col" class="num">{{ t('citQuarters.col.unpaid') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="q in cit.quarters"
+            :key="q.quarter"
+            :data-quarter="q.quarter"
+          >
+            <th scope="row" class="th-row">
+              <span class="font-semibold">{{ q.quarter }}</span>
+              <span class="block text-xs text-text-muted"
+                ><span class="whitespace-nowrap">{{ day(q.fromDate) }} –</span
+                >{{ ' '
+                }}<span class="whitespace-nowrap">{{
+                  day(q.toDate)
+                }}</span></span
+              >
+            </th>
+            <td class="num">
+              {{ money(q.setAside) }}
+              <span
+                v-if="q.ofWhichPriorYear !== undefined"
+                class="block text-xs text-text-muted"
+                data-test="cit-quarters-prior-of"
+                >{{
+                  t('citQuarters.ofWhichPriorYear', {
+                    amount: money(q.ofWhichPriorYear),
+                  })
+                }}</span
+              >
+            </td>
+            <td class="num">
+              {{ money(q.paid) }}
+              <span
+                v-if="!isZero(q.paidAfterYearEnd)"
+                class="block text-xs text-text-muted"
+                data-test="cit-quarters-after"
+                >{{
+                  t('citQuarters.ofWhichAfter', {
+                    amount: money(q.paidAfterYearEnd),
+                  })
+                }}</span
+              >
+            </td>
+            <td class="num">{{ money(q.unpaid) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </Card>
+    <p
+      v-if="!isZero(cit.openingOwed.amount)"
+      class="text-sm"
+      data-test="cit-quarters-opening"
+    >
+      {{
+        t('citQuarters.opening', {
+          amount: money(cit.openingOwed.amount),
+          paid: money(cit.openingOwed.paid),
+        })
+      }}
+    </p>
+    <p v-if="cit.priorYearInQ1" class="text-sm" data-test="cit-quarters-prior">
+      {{
+        t('citQuarters.priorYear', {
+          amount: money(cit.priorYearInQ1.amount),
+          paid: money(cit.priorYearInQ1.paid),
+          unpaid: money(cit.priorYearInQ1.unpaid),
+        })
+      }}
+    </p>
+    <p class="text-sm text-text-muted">{{ t('citQuarters.perQuarter') }}</p>
+
+    <section class="space-y-2" data-test="cit-quarters-year-totals">
+      <h2 class="text-lg font-semibold">{{ t('citQuarters.yearTitle') }}</h2>
+      <Card
+        as="div"
+        class="overflow-x-auto"
+        tabindex="0"
+        role="region"
+        :aria-label="
+          t('statement.frame', { title: t('citQuarters.yearTitle') })
+        "
+      >
+        <table class="tbl tbl-statement">
+          <tbody>
+            <tr>
+              <th scope="row" class="th-row">
+                {{ t('citQuarters.estimate') }}
+              </th>
+              <td class="num">{{ money(y.annualEstimate) }}</td>
+            </tr>
+            <tr v-if="y.annualFinalised !== null">
+              <th scope="row" class="th-row">
+                {{ t('citQuarters.finalised') }}
+              </th>
+              <td class="num">{{ money(y.annualFinalised) }}</td>
+            </tr>
+            <tr>
+              <th scope="row" class="th-row">
+                {{ t('citQuarters.setAside') }}
+                <span
+                  v-if="y.setAsidePercentOfEstimate !== null"
+                  class="block text-xs text-text-muted"
+                  >{{
+                    t('citQuarters.ofEstimate', {
+                      percent: percent(y.setAsidePercentOfEstimate),
+                    })
+                  }}</span
+                >
+              </th>
+              <td class="num">{{ money(y.setAside) }}</td>
+            </tr>
+            <tr>
+              <th scope="row" class="th-row">
+                {{ t('citQuarters.paid') }}
+                <span
+                  v-if="y.provisionalPaidPercent !== null"
+                  class="block text-xs text-text-muted"
+                  >{{
+                    t(
+                      y.requiredShare.of === 'annualFinalised'
+                        ? 'citQuarters.ofFinalised'
+                        : 'citQuarters.ofEstimate',
+                      { percent: percent(y.provisionalPaidPercent) }
+                    )
+                  }}</span
+                >
+                <span
+                  v-if="!isZero(y.paidAfterYearEnd)"
+                  class="block text-xs text-text-muted"
+                  >{{
+                    t('citQuarters.ofWhichAfter', {
+                      amount: money(y.paidAfterYearEnd),
+                    })
+                  }}</span
+                >
+              </th>
+              <td class="num">{{ money(y.provisionalPaid) }}</td>
+            </tr>
+            <tr v-if="!isZero(y.paidAhead)">
+              <th scope="row" class="th-row">
+                {{ t('citQuarters.ahead') }}
+              </th>
+              <td class="num">{{ money(y.paidAhead) }}</td>
+            </tr>
+            <tr data-test="cit-quarters-share">
+              <th scope="row" class="th-row">
+                {{ shareOf }}
+                <Badge
+                  variant="warning"
+                  size="compact"
+                  class="ml-1"
+                  data-test="secondary"
+                  >{{ t('vatReturn.secondary') }}</Badge
+                >
+              </th>
+              <td class="num">
+                <Badge
+                  :variant="y.meetsShare ? 'success' : 'warning'"
+                  data-test="cit-quarters-meets"
+                  >{{
+                    y.meetsShare
+                      ? t('citQuarters.meets')
+                      : t('citQuarters.short')
+                  }}</Badge
+                >
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
+      <p class="text-sm text-text-muted">{{ t('citQuarters.shareWhy') }}</p>
+      <p
+        v-if="!cit.priorYearInQ1"
+        class="text-sm"
+        data-test="cit-quarters-caveat"
+      >
+        {{ t('citQuarters.priorYearCaveat') }}
+      </p>
+    </section>
+
+    <section class="space-y-2" data-test="cit-quarters-ledger">
+      <h2 class="text-lg font-semibold">
+        {{
+          t('citQuarters.ledgerTitle', {
+            account: accountCode(cit.ledger.account),
+          })
+        }}
+      </h2>
+      <p class="flex flex-wrap items-center gap-2 text-sm">
+        <Badge
+          :variant="cit.ledger.ties ? 'success' : 'warning'"
+          data-test="cit-quarters-ties"
+          >{{
+            cit.ledger.ties ? t('vatReturn.ties') : t('vatReturn.differs')
+          }}</Badge
+        >
+        <span data-test="cit-quarters-check">{{
+          t('citQuarters.ledgerCheck', {
+            opening: money(cit.ledger.opening),
+            setAside: money(cit.ledger.setAside),
+            paid: money(cit.ledger.paidInYear),
+            closing: money(cit.ledger.closing),
+          })
+        }}</span>
+      </p>
+      <div
+        v-for="l in lists"
+        :key="l.k"
+        class="space-y-1"
+        :data-test="`cit-quarters-${l.k}`"
+      >
+        <h3 class="font-semibold">{{ t(l.title) }}</h3>
+        <ul class="list-disc space-y-1 pl-5 text-sm">
+          <li v-for="d in l.rows" :key="`${d.schemaName}/${d.name}`">
+            <router-link
+              :to="{
+                name: 'document',
+                params: { schemaName: d.schemaName, name: d.name },
+              }"
+              class="link wrap-anywhere"
+              data-test="cit-quarters-entry"
+              >{{ d.name }}</router-link
+            >{{ ' ' }}– {{ rowWords(l.k, d) }}
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <p class="text-sm" data-test="cit-quarters-finalisation">
+      {{ t('citQuarters.finalisation') }}
+    </p>
+
+    <section
+      v-if="cit.issues.length"
+      class="space-y-1"
+      data-test="cit-quarters-issues"
+    >
+      <h2 class="text-lg font-semibold">{{ t('vatReturn.issuesTitle') }}</h2>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li v-for="i in cit.issues" :key="i.code" :data-code="i.code">
+          {{ issueWords(i) }}
+          <span
+            v-if="i.entries?.length"
+            class="mt-1 flex flex-wrap gap-x-3 gap-y-1"
+          >
+            <router-link
+              v-for="e in i.entries"
+              :key="e"
+              :to="{
+                name: 'document',
+                params: { schemaName: 'JournalEntry', name: e },
+              }"
+              class="link wrap-anywhere"
+              >{{ e }}</router-link
+            >
+          </span>
+        </li>
+      </ul>
+    </section>
+  </div>
+</template>
+
+<style>
+.cit-quarters-sheet .tax-print-only {
+  display: none;
+}
+/* Print: the browser's, the quarters alone, headed by the preview sentence
+   (as the VAT return's). */
+@media print {
+  body.cit-quarters-printing * {
+    visibility: hidden;
+  }
+  body.cit-quarters-printing .cit-quarters-sheet,
+  body.cit-quarters-printing .cit-quarters-sheet * {
+    visibility: visible;
+  }
+  body.cit-quarters-printing .cit-quarters-sheet {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+  body.cit-quarters-printing .cit-quarters-sheet .tax-print-only {
+    display: block;
+  }
+  body.cit-quarters-printing .cit-quarters-sheet tr {
+    break-inside: avoid;
+  }
+}
+</style>

@@ -105,6 +105,13 @@ a {
 .tbl td {
   @apply px-2 py-2 border-b border-border-subtle align-top;
 }
+/* A row heading that is a label or a sentence (a quarter, an employee's
+   code, "Non-resident", a badge; ui r143): in its own case, as body text.
+   `.tbl th` sets column headings in small capitals and wins over a utility
+   class alone, so this is a rule of its own. */
+.tbl th.th-row {
+  @apply text-sm font-normal normal-case tracking-normal text-text;
+}
 /* Free text in a table cell (a bank line's description): shown in full,
    wrapped (also inside a long word or reference), its own line breaks kept,
    and wide enough to read before the table scrolls sideways. */
