@@ -17,6 +17,7 @@
  *   the same dates a year earlier ("Năm trước").
  */
 import { Money } from 'pesa';
+import { MOVEMENT_COLUMNS } from 'regional/forms/types';
 import type {
   AccountTerm,
   CashFlowTerm,
@@ -29,6 +30,8 @@ import { AgentToolError, fieldError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { addDays, moneyToString } from '../money';
 import {
+  CashFlowBody,
+  CashFlowLine,
   getCashFlowStatementTool,
   getChangesInEquityTool,
 } from '../tools/cashFlowEquity';
@@ -117,6 +120,8 @@ export async function columnSpans(
   const out: ColumnSpan[] = [];
   for (const c of def.columns) {
     if (c === 'current') out.push({ key: c, ...args });
+    // #108: a movement table's columns are all the period.
+    if (MOVEMENT_COLUMNS.includes(c)) out.push({ key: c, ...args });
     if (c === 'comparative') {
       const cmp = comparisonRange(args.fromDate, args.toDate, 'previousYear');
       if (cmp.toDate >= args.fromDate) {
@@ -148,9 +153,25 @@ interface TbRow {
   closingCredit: string;
 }
 
-function rowValue(ctx: ToolContext, row: TbRow, term: AccountTerm): Money {
+function rowValue(
+  ctx: ToolContext,
+  row: TbRow,
+  term: AccountTerm,
+  column: FormColumn
+): Money {
   const p = (v: string) => ctx.fyo.pesa(v);
   let v: Money;
+  if (term.measure === 'byColumn') {
+    // #108: the column says which figure; the nature makes it positive.
+    const credit = term.nature === 'credit';
+    if (column === 'increase') return p(credit ? row.credit : row.debit);
+    if (column === 'decrease') return p(credit ? row.debit : row.credit);
+    const balance =
+      column === 'periodOpening' || column === 'opening'
+        ? p(row.openingDebit).sub(row.openingCredit)
+        : p(row.closingDebit).sub(row.closingCredit);
+    return credit ? balance.neg() : balance;
+  }
   switch (term.measure) {
     case 'balance':
       v = p(row.closingDebit).sub(row.closingCredit);
@@ -194,7 +215,7 @@ export function pick(value: Any, path: string): Any {
  * and account (the account's code from `codeOf`), or the figure.
  */
 export function cashFlowTermValue(
-  cf: Any,
+  cf: CashFlowBody,
   term: CashFlowTerm,
   codeOf: (account: string) => string | null,
   pesa: (v: string) => Money
@@ -202,36 +223,37 @@ export function cashFlowTermValue(
   value: Money;
   parts: { line: string; account: string | null; amount: string }[];
 } {
-  const FIGURES: Record<string, Any> = {
-    netProfit: cf.operating?.netProfit,
+  const FIGURES: Partial<Record<CashFlowTerm['from'], { total: string }>> = {
+    netProfit: cf.operating.netProfit,
     exchangeEffect: cf.exchangeEffect,
     openingCash: cf.openingCash,
     openingBalances: cf.openingBalances,
     closingCash: cf.closingCash,
     netCashFromActivities: cf.netCashFromActivities,
   };
-  if (term.from in FIGURES) {
-    const value = pesa(String(FIGURES[term.from]?.total ?? 0));
+  const figure = FIGURES[term.from];
+  if (figure) {
+    const value = pesa(figure.total);
     return {
       value,
       parts: [{ line: term.from, account: null, amount: moneyToString(value) }],
     };
   }
-  const lines: { line: string; total: string; accounts: Any[] }[] =
+  const lines: Pick<CashFlowLine, 'line' | 'accounts' | 'total'>[] =
     term.from === 'adjustments'
-      ? cf.operating?.adjustments ?? []
+      ? cf.operating.adjustments
       : term.from === 'workingCapital'
-      ? cf.operating?.workingCapital ?? []
+      ? cf.operating.workingCapital
       : term.from === 'investing'
-      ? cf.investing?.lines ?? []
+      ? cf.investing.lines
       : term.from === 'financing'
-      ? cf.financing?.lines ?? []
+      ? cf.financing.lines
       : [
           {
             line: 'unclassified',
             // The section's total is its figures ({amounts, total}).
-            total: cf.unclassified?.total?.total ?? '0',
-            accounts: cf.unclassified?.accounts ?? [],
+            total: cf.unclassified.total.total,
+            accounts: cf.unclassified.accounts,
           },
         ];
   let value = pesa('0');
@@ -239,8 +261,8 @@ export function cashFlowTermValue(
   for (const l of lines) {
     if (term.lines && !term.lines.includes(l.line)) continue;
     if (term.excludeLines?.includes(l.line)) continue;
-    const own: { account: string | null; total: string }[] = l.accounts?.length
-      ? l.accounts.map((a: Any) => ({ account: a.account, total: a.total }))
+    const own: { account: string | null; total: string }[] = l.accounts.length
+      ? l.accounts.map((a) => ({ account: a.account, total: a.total }))
       : [{ account: null, total: l.total }];
     for (const p of own) {
       const code = p.account ? codeOf(p.account) : null;
@@ -250,7 +272,7 @@ export function cashFlowTermValue(
       )
         continue;
       if (code && term.exclude?.some((x) => code.startsWith(x))) continue;
-      const v = pesa(String(p.total ?? 0));
+      const v = pesa(p.total);
       if (term.side === 'in' && !v.isPositive()) continue;
       if (term.side === 'out' && !v.isNegative()) continue;
       if (v.isZero()) continue;
@@ -276,6 +298,8 @@ export interface EvaluatedLine {
   trace: Any[];
   /** #108: read by a check only; not printed (CSV, PDF). */
   checkOnly?: true;
+  /** #108: filled in these columns only; blank (CSV, PDF) in the others. */
+  onlyColumns?: FormColumn[];
 }
 
 export async function evaluateForm(
@@ -298,7 +322,8 @@ export async function evaluateForm(
   // Trial balances, by column and by party or not.
   const tbCache = new Map<string, TbRow[]>();
   const trialBalance = async (span: ColumnSpan, byParty: boolean) => {
-    const key = `${span.key}|${byParty ? 1 : 0}`;
+    // By dates: a movement table's four columns read one trial balance.
+    const key = `${span.fromDate}|${span.toDate}|${byParty ? 1 : 0}`;
     if (!tbCache.has(key)) {
       const out = (await getTrialBalance.run(ctx, {
         fromDate: span.fromDate,
@@ -401,7 +426,10 @@ export async function evaluateForm(
     const trace: Any[] = [];
     for (const span of spans) {
       let total = zero();
-      if (src.kind === 'accounts') {
+      if (line.onlyColumns && !line.onlyColumns.includes(span.key)) {
+        // #108: blank in this column (e.g. net book value's movements).
+        trace.push({ column: span.key, none: 'not on this column' });
+      } else if (src.kind === 'accounts') {
         const terms = [];
         for (const term of src.terms) {
           const rows = await trialBalance(span, !!term.byParty);
@@ -416,10 +444,22 @@ export async function evaluateForm(
           );
           const sign = term.sign ?? 1;
           const parts = [];
+          // #108: groupNet nets the accounts' movements first, then the net
+          // is an increase or a decrease.
+          const grouped =
+            term.measure === 'byColumn' &&
+            term.groupNet &&
+            (span.key === 'increase' || span.key === 'decrease');
+          let groupNet = zero();
           for (const r of taken) {
-            const v = rowValue(ctx, r, term);
+            const v = grouped
+              ? rowValue(ctx, r, term, 'increase').sub(
+                  rowValue(ctx, r, term, 'decrease')
+                )
+              : rowValue(ctx, r, term, span.key);
             if (v.isZero()) continue;
-            total = sign === 1 ? total.add(v) : total.sub(v);
+            if (grouped) groupNet = groupNet.add(v);
+            else total = sign === 1 ? total.add(v) : total.sub(v);
             const mappedAs = formNumber(r.account, r.accountNumber);
             parts.push({
               account: r.account,
@@ -431,7 +471,23 @@ export async function evaluateForm(
               amount: moneyToString(v),
             });
           }
-          terms.push({ term, accounts: parts });
+          if (grouped) {
+            const v =
+              span.key === 'increase'
+                ? groupNet.isPositive()
+                  ? groupNet
+                  : zero()
+                : groupNet.isNegative()
+                ? groupNet.neg()
+                : zero();
+            total = sign === 1 ? total.add(v) : total.sub(v);
+            terms.push({
+              term,
+              accounts: parts,
+              groupNet: moneyToString(groupNet),
+              value: moneyToString(v),
+            });
+          } else terms.push({ term, accounts: parts });
         }
         trace.push({ column: span.key, terms });
       } else if (src.kind === 'formula') {
@@ -441,7 +497,7 @@ export async function evaluateForm(
         }
         trace.push({ column: span.key, formula: src.expression });
       } else if (src.kind === 'cashFlow') {
-        const cf = await statement(span, 'cashFlow');
+        const cf = (await statement(span, 'cashFlow')) as CashFlowBody;
         const terms = [];
         for (const term of src.terms) {
           const { value, parts } = cashFlowTermValue(
@@ -567,10 +623,10 @@ export async function evaluateForm(
       lines: [a, b],
       /** Every column ties. */
       ties: byColumn.every((x) => x.ties),
-      /** lines[0] − lines[1] in the current column. */
+      /** lines[0] − lines[1] in the current (else the first) column. */
       difference:
-        byColumn.find((x) => x.column === 'current')?.difference ??
-        moneyToString(zero()),
+        (byColumn.find((x) => x.column === 'current') ?? byColumn[0])
+          ?.difference ?? moneyToString(zero()),
       byColumn,
     };
   });
@@ -586,6 +642,7 @@ export async function evaluateForm(
     ),
     trace: traces.get(l.code) ?? [],
     ...(l.checkOnly ? { checkOnly: true as const } : {}),
+    ...(l.onlyColumns ? { onlyColumns: l.onlyColumns } : {}),
   }));
 
   return {

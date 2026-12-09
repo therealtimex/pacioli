@@ -637,6 +637,19 @@ test('3. reads recorded before they are answered; a failing record refuses the r
     1,
     "a named approver's read is recorded too"
   );
+  // #108 (r121, verifier-2 r120 S3): the statutory form PDF is recorded
+  // under its own route, before it is read.
+  const pdf = await call(
+    'GET',
+    '/api/view/statutory-form.pdf?form=VN-B02-DNN&from=2026-01-01&to=2026-12-31',
+    treasurer.token
+  );
+  const pdfRead = (await reads(treasurer.id)).reads[0];
+  t.deepEqual(
+    [pdf.status, pdfRead?.route, pdfRead?.query?.form],
+    [200, 'statutory-form.pdf', 'VN-B02-DNN'],
+    "a named approver's form PDF: 200, recorded as statutory-form.pdf"
+  );
   const ownerRows = sqlite()
     .prepare(
       "SELECT COUNT(*) AS n FROM CredentialRead WHERE credential = 'owner'"

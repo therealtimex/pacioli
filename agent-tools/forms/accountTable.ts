@@ -27,6 +27,9 @@ import {
   TrialBalanceAmounts,
 } from 'reports/vn/trialBalanceTT133';
 import { ValidationError } from 'fyo/utils/errors';
+import { Money } from 'pesa';
+import { getTrialBalance } from '../tools/trialBalance';
+import { accountLineages, formAccountNumbers } from './validate';
 
 export const TOTAL_CODE = 'TC';
 
@@ -58,6 +61,21 @@ export async function evaluateAccountTable(
       def.columns.map((c) => [c, moneyToString(ctx.fyo.pesa(r[c]))])
     ) as Record<AccountTableColumn, string>;
   const rows = inCodeOrder(report.rows).filter((r) => r.level <= def.maxLevel);
+  if (def.bothSides) {
+    const split = await bothSides(ctx, def.bothSides, args);
+    for (const r of rows) {
+      const s = split.get(r.account);
+      if (s) Object.assign(r, s);
+    }
+    // The total is the level-1 rows', as the trial balance's.
+    for (const c of def.columns) {
+      if (!c.startsWith('opening') && !c.startsWith('closing')) continue;
+      report.totals[c] = rows
+        .filter((r) => r.level === 1)
+        .reduce((a, r) => a.add(r[c]), ctx.fyo.pesa(0))
+        .round(2);
+    }
+  }
   const trace = (code: string, amounts: Record<string, string>) =>
     def.columns.map((c) => ({
       column: c,
@@ -137,3 +155,109 @@ export async function evaluateAccountTable(
 export type EvaluatedAccountTable = Awaited<
   ReturnType<typeof evaluateAccountTable>
 >;
+
+/**
+ * #108 (r121): the opening and closing balances of every account with a
+ * two-sided account under it, Nợ and Có apart: each object of a two-sided
+ * account (a party of 131 or 331; an account under 1388, 333, 334, 338) on
+ * its own side, the rest netted as the trial balance nets them. Keyed by
+ * account name; rows with no two-sided account under them are not in it.
+ */
+async function bothSides(
+  ctx: ToolContext,
+  sides: NonNullable<AccountTableDefinition['bothSides']>,
+  args: { fromDate: string; toDate: string }
+): Promise<
+  Map<
+    string,
+    Pick<
+      TrialBalanceAmounts,
+      'openingDebit' | 'openingCredit' | 'closingDebit' | 'closingCredit'
+    >
+  >
+> {
+  const tb = (await getTrialBalance.run(ctx, {
+    fromDate: args.fromDate,
+    toDate: args.toDate,
+    byParty: true,
+  })) as {
+    accounts: {
+      account: string;
+      party?: string | null;
+      accountNumber: string | null;
+      openingDebit: string;
+      openingCredit: string;
+      closingDebit: string;
+      closingCredit: string;
+    }[];
+  };
+  const chart = (await ctx.fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber', 'parentAccount'],
+  })) as {
+    name: string;
+    accountNumber: string | null;
+    parentAccount: string | null;
+  }[];
+  const plain = chart.map((a) => ({
+    name: String(a.name),
+    accountNumber: (a.accountNumber as string) || null,
+    parentAccount: (a.parentAccount as string) || null,
+  }));
+  const numbers = formAccountNumbers(plain);
+  const lineages = accountLineages(plain);
+  const p = (v: string) => ctx.fyo.pesa(v);
+  const starts = (code: string | null, list: string[]) =>
+    !!code && list.some((x) => code.startsWith(x));
+
+  // Per ancestor: the pooled net, and the two-sided objects' nets.
+  type Acc = { pooled: Money; objects: Map<string, Money> };
+  const at = (key: 'opening' | 'closing') => {
+    const out = new Map<string, Acc>();
+    for (const r of tb.accounts) {
+      const code = r.accountNumber || numbers.get(r.account) || null;
+      const net = p(r[`${key}Debit`]).sub(r[`${key}Credit`]);
+      const object = starts(code, sides.byParty)
+        ? `${r.account}|${r.party ?? ''}`
+        : starts(code, sides.byAccount)
+        ? r.account
+        : null;
+      for (const a of lineages.get(r.account) ?? [r.account]) {
+        const acc: Acc = out.get(a) ?? {
+          pooled: p('0'),
+          objects: new Map<string, Money>(),
+        };
+        if (object === null) acc.pooled = acc.pooled.add(net);
+        else
+          acc.objects.set(object, (acc.objects.get(object) ?? p('0')).add(net));
+        out.set(a, acc);
+      }
+    }
+    return out;
+  };
+  const opening = at('opening');
+  const closing = at('closing');
+  const split = (acc: Acc) => {
+    let debit = p('0');
+    let credit = p('0');
+    for (const v of [acc.pooled, ...acc.objects.values()]) {
+      if (v.isPositive()) debit = debit.add(v);
+      else credit = credit.sub(v);
+    }
+    return [debit.round(2), credit.round(2)];
+  };
+  const out = new Map<
+    string,
+    Pick<
+      TrialBalanceAmounts,
+      'openingDebit' | 'openingCredit' | 'closingDebit' | 'closingCredit'
+    >
+  >();
+  for (const [name, o] of opening) {
+    const c = closing.get(name)!;
+    if (!o.objects.size && !c.objects.size) continue;
+    const [openingDebit, openingCredit] = split(o);
+    const [closingDebit, closingCredit] = split(c);
+    out.set(name, { openingDebit, openingCredit, closingDebit, closingCredit });
+  }
+  return out;
+}

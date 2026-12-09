@@ -12,6 +12,7 @@
  * side (`overlapping`), or that are taken on one side only (`oneSided`: a
  * receivable's debit balances mapped and its credit balances not).
  */
+import { MOVEMENT_COLUMNS } from 'regional/forms/types';
 import type {
   AccountTerm,
   FormDefinition,
@@ -71,9 +72,14 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
     byCode.set(line.code, line);
   }
 
+  // #108: a period form's movement table (B09-DNN) has the four movement
+  // columns, not current.
+  const movement = def.columns.some((c) => MOVEMENT_COLUMNS.includes(c));
   const allowed =
     def.kind === 'position'
       ? ['current', 'opening', 'comparative']
+      : movement
+      ? [...MOVEMENT_COLUMNS]
       : ['current', 'comparative'];
   for (const c of def.columns) {
     if (!allowed.includes(c)) {
@@ -83,8 +89,12 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
       issues.push({ problem: `column "${c}" has no label` });
     }
   }
-  if (!def.columns.includes('current')) {
-    issues.push({ problem: 'the form has no current column' });
+  if (!def.columns.includes(movement ? 'periodClosing' : 'current')) {
+    issues.push({
+      problem: movement
+        ? 'the movement table has no periodClosing column'
+        : 'the form has no current column',
+    });
   }
 
   const checkIds = new Set<string>();
@@ -102,6 +112,16 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
       if (!byCode.has(code)) {
         issues.push({
           problem: `check "${check.id}" refers to line ${code}, which the form does not have`,
+        });
+      }
+    }
+  }
+  for (const line of def.lines) {
+    for (const c of line.onlyColumns ?? []) {
+      if (!def.columns.includes(c)) {
+        issues.push({
+          code: line.code,
+          problem: `onlyColumns names "${c}", which the form does not have`,
         });
       }
     }
@@ -161,6 +181,30 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
           issues.push({
             code: line.code,
             problem: `a position form takes balances; ${term.measure} is a period measure`,
+          });
+        }
+        // #108: byColumn reads the movement columns; nature and groupNet
+        // mean nothing elsewhere.
+        if (term.measure === 'byColumn' && (!movement || term.side !== 'net')) {
+          issues.push({
+            code: line.code,
+            problem:
+              'byColumn is for a movement table (periodOpening, increase, decrease, periodClosing), with side net',
+          });
+        }
+        if (
+          term.measure !== 'byColumn' &&
+          (term.nature !== undefined || term.groupNet !== undefined)
+        ) {
+          issues.push({
+            code: line.code,
+            problem: 'nature and groupNet go with measure byColumn',
+          });
+        }
+        if (movement && term.measure !== 'byColumn') {
+          issues.push({
+            code: line.code,
+            problem: `a movement table's terms are byColumn; ${term.measure} would read the same figure in every column`,
           });
         }
       }

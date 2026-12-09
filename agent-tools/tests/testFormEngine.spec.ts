@@ -467,6 +467,127 @@ test('formulas parse; broken definitions are refused with the reason', (t) => {
     wrongKind.some((p) => p.problem.includes('a position form takes balances')),
     'a position form takes balances only'
   );
+  // #108 (r121, verifier-2 r120 S3): a cash flow term with both lists.
+  const bothLists = validateDefinition({
+    ...PERIOD,
+    lines: [
+      {
+        code: 'CF',
+        label: L('cf'),
+        top: true,
+        source: {
+          kind: 'cashFlow',
+          terms: [{ from: 'investing', lines: ['a'], excludeLines: ['b'] }],
+        },
+      },
+    ],
+  }).map((p) => `${p.code ?? ''}: ${p.problem}`);
+  t.ok(
+    bothLists.includes(
+      'CF: a cash flow term takes lines or excludeLines, not both'
+    ),
+    'a cash flow term takes lines or excludeLines, not both'
+  );
+  // #108 (r121): a movement table's columns and terms.
+  const movementTerm = (extra = {}) => ({
+    kind: 'accounts' as const,
+    terms: [
+      {
+        prefixes: ['211'],
+        measure: 'byColumn' as const,
+        side: 'net' as const,
+        ...extra,
+      },
+    ],
+  });
+  const MOVE: FormDefinition = {
+    ...PERIOD,
+    columns: ['periodOpening', 'increase', 'decrease', 'periodClosing'],
+    columnLabels: {
+      periodOpening: L('Opening'),
+      increase: L('Increases'),
+      decrease: L('Decreases'),
+      periodClosing: L('Closing'),
+    },
+    lines: [
+      { code: 'M', label: L('m'), top: true, source: movementTerm() },
+      {
+        code: 'N',
+        label: L('n'),
+        top: true,
+        onlyColumns: ['periodOpening', 'periodClosing'],
+        source: { kind: 'formula', expression: 'M' },
+      },
+    ],
+    checks: [],
+  };
+  t.deepEqual(validateDefinition(MOVE), [], 'a movement table is valid');
+  const moveProblems = validateDefinition({
+    ...MOVE,
+    columns: ['periodOpening', 'increase', 'current'],
+    lines: [
+      {
+        code: 'M',
+        label: L('m'),
+        top: true,
+        onlyColumns: ['comparative'],
+        source: {
+          kind: 'accounts',
+          terms: [
+            { prefixes: ['211'], measure: 'movement', side: 'net' },
+            {
+              prefixes: ['211'],
+              measure: 'byColumn',
+              side: 'debit',
+              nature: 'credit',
+            },
+          ],
+        },
+      },
+    ],
+  }).map((p) => `${p.code ?? ''}: ${p.problem}`);
+  for (const expected of [
+    ': column "current" does not fit a period form',
+    ': the movement table has no periodClosing column',
+    'M: onlyColumns names "comparative", which the form does not have',
+    "M: a movement table's terms are byColumn; movement would read the same figure in every column",
+    'M: byColumn is for a movement table (periodOpening, increase, decrease, periodClosing), with side net',
+  ]) {
+    t.ok(moveProblems.includes(expected), expected);
+  }
+  t.ok(
+    validateDefinition({
+      ...PERIOD,
+      lines: [
+        {
+          code: 'P',
+          label: L('p'),
+          top: true,
+          source: {
+            kind: 'accounts',
+            terms: [
+              {
+                prefixes: ['4'],
+                measure: 'movement',
+                side: 'net',
+                nature: 'credit',
+              },
+            ],
+          },
+        },
+      ],
+    }).some(
+      (p) => p.problem === 'nature and groupNet go with measure byColumn'
+    ),
+    'nature and groupNet go with measure byColumn only'
+  );
+  t.ok(
+    validateDefinition({
+      ...PERIOD,
+      lines: [{ code: 'Q', label: L('q'), top: true, source: movementTerm() }],
+    }).some((p) => p.problem.startsWith('byColumn is for a movement table')),
+    'byColumn outside a movement table: refused'
+  );
   t.end();
 });
 
@@ -671,9 +792,19 @@ test('the tools: listed, evaluated, refused', async (t) => {
     list.forms.map((f: Any) => [f.id, f.applies, f.status]),
     [
       ['VN-B01a-DNN', false, 'preview'],
+      // #108 (r121): B01b-DNN.
+      ['VN-B01b-DNN', false, 'preview'],
       ['VN-B02-DNN', false, 'preview'],
-      // #108: B03-DNN and F01-DNN.
+      // #108: B03-DNN and F01-DNN; (r121) B09-DNN's outline and tables.
       ['VN-B03-DNN', false, 'preview'],
+      ['VN-B09-DNN', false, 'preview'],
+      ['VN-B09-DNN-V03', false, 'preview'],
+      ['VN-B09-DNN-V05', false, 'preview'],
+      ['VN-B09-DNN-V09', false, 'preview'],
+      ['VN-B09-DNN-V10', false, 'preview'],
+      ['VN-B09-DNN-V11', false, 'preview'],
+      ['VN-B09-DNN-V13', false, 'preview'],
+      ['VN-B09-DNN-VI', false, 'preview'],
       ['VN-F01-DNN', false, 'preview'],
       ['IN-SCH3-BS', false, 'preview'],
       ['IN-SCH3-PL', false, 'preview'],
