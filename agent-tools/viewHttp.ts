@@ -1138,17 +1138,20 @@ const vatReturnQuery = s.object({
   investmentOffset: amountParam('[40b]'),
   refundRequested: amountParam('[42]'),
 });
-// agent r186: comma-separated; present and empty says there are none.
+// agent r186: comma-separated; "none" says there are none (an empty value
+// is dropped, as for every view).
 const fctPaymentsParam = s.optional(
   s.string({
     max: 10000,
     description:
-      'Payments from 3334 that pay a foreign contractor’s CIT, comma-separated; empty for none.',
+      'Payments from 3334 that pay a foreign contractor’s CIT, comma-separated; "none" for none.',
   })
 );
 const listParam = (v: string | undefined) =>
   v === undefined
     ? undefined
+    : v.trim() === 'none'
+    ? []
     : v
         .split(',')
         .map((x) => x.trim())

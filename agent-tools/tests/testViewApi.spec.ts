@@ -958,6 +958,23 @@ test('#109 (r182 addendum): vat-return, pit-return and cit-quarters are the tool
     await run('get_cit_quarters', { year: 2026 }),
     'cit-quarters without an estimate = the tool'
   );
+  // agent r186: fctPayments comma-separated; "none" says none.
+  const citNone = await api(
+    '/api/view/cit-quarters?year=2026&fctPayments=none'
+  );
+  t.deepEqual(
+    citNone.body.citQuarters,
+    await run('get_cit_quarters', { year: 2026, fctPayments: [] }),
+    'fctPayments=none is an empty list'
+  );
+  const citBad = await api(
+    '/api/view/cit-quarters?year=2026&fctPayments=JV-none,%20JV-other'
+  );
+  t.deepEqual(
+    [citBad.status, citBad.body.details?.field],
+    [400, 'fctPayments[0]'],
+    'names are split and checked'
+  );
   t.equal(
     citPrior.body.citQuarters.deadline.confirmed,
     false,

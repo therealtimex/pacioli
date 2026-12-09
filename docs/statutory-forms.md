@@ -531,7 +531,7 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 - **CIT withheld for a foreign contractor** (agent r186, the 109q reading's S3-3): 3334 credited in a document with a party on a payable line is the contractor's tax, declared on 01/NTNN. It is listed in `ledger.fct.withheld` and never set aside.
   - **Its payment to the state** is Dr 3334 / Cr bank, like the company's own CIT, so the ledger can't tell them apart. `fctPayments` names those payments by document. They are then left out of the quarters, the 80% and 03/TNDN's G2, and listed in `ledger.fct.payments`. An empty list says none of the payments is one.
   - **Unstated:** while the year withholds and `fctPayments` isn't given, `CIT_FCT_PAYMENTS_UNSTATED` says the payments may include the contractor's tax. 03/TNDN carries the issue in `provisional`.
-  - **The views** take `fctPayments` comma-separated, and an empty value means none.
+  - **The views** take `fctPayments` comma-separated, and `none` means none. An empty value is dropped, as it is for every view.
 - **The tie:** opening + set aside + FCT withheld − paid − FCT paid = closing. Any other entry on 3334 is named (`LEDGER_DIFFERS`) and left out of the quarters.
 
 ### 03/TNDN, the finalisation (r184)
