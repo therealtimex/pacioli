@@ -19,6 +19,14 @@ import { Doc } from 'fyo/model/doc';
 import { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
+import { recordPayrollRun } from 'models/payroll/payrollRun';
+import {
+  ensureUsPayrollAccounts,
+  PayrollAccountsError,
+  UsPayrollAccounts,
+} from 'models/payroll/us/accounts';
+import { usRunChecks } from 'models/payroll/us/checks';
+import { reportingPack, US_NONPROFIT } from 'models/statements/packWords';
 import { VN_PAYROLL_ACCOUNTS } from 'regional/payroll/vnRules';
 import {
   configAuditName,
@@ -95,6 +103,7 @@ function toMapping(doc: Record<string, unknown>): MappingOut {
     payableAccount: doc.payableAccount as string,
     expenseAccount: doc.expenseAccount as string,
     bankAccount: (doc.bankAccount as string) || null,
+    preset: (doc.preset as string) || null,
     columns,
     sheetHeader: [CODE_COLUMN, ...columns.map((c) => c.column)],
   };
@@ -105,7 +114,13 @@ export async function getPayrollMapping(
   name: string
 ): Promise<MappingOut | null> {
   const [doc] = (await fyo.db.getAllRaw(PAYROLL_MAPPING, {
-    fields: ['name', 'payableAccount', 'expenseAccount', 'bankAccount'],
+    fields: [
+      'name',
+      'payableAccount',
+      'expenseAccount',
+      'bankAccount',
+      'preset',
+    ],
     filters: { name },
   })) as Record<string, unknown>[];
   if (!doc) return null;
@@ -168,6 +183,9 @@ async function checkAccount(
 /* set_payroll_mapping                                                 */
 /* ------------------------------------------------------------------ */
 
+const PRESETS = ['vn-tt133', 'us-payroll'] as const;
+type Preset = typeof PRESETS[number];
+
 const columnInput = s.object({
   column: s.string({
     min: 1,
@@ -178,7 +196,7 @@ const columnInput = s.object({
   }),
   kind: s.enum(
     COLUMN_KINDS,
-    'gross: pay earned (Dr expense / Cr payable). deduction: withheld from pay (Dr payable / Cr account), e.g. employee insurance or income tax. employer: the employer’s cost on top (Dr expense / Cr account). net: what is paid out; one column, checked as gross − deductions on every row.'
+    'gross: pay earned (Dr expense / Cr payable). deduction: withheld from pay (Dr payable / Cr account), e.g. employee insurance or income tax. employer: the employer’s cost on top (Dr expense / Cr account). net: what is paid out; one column, checked as gross − deductions on every row. basis: a wage base the provider reports (e.g. Social Security wages), totalled for the run’s checks and never posted; takes no account.'
   ),
   account: s.optional(
     s.string({
@@ -206,9 +224,49 @@ const setInput = s.object({
   }),
   preset: s.optional(
     s.enum(
-      ['vn-tt133'] as const,
-      'vn-tt133: the columns calculate_vn_payroll returns, on the TT133 accounts create_draft_vn_payroll_entry uses (3341; 3383, 3384, 3385 for BHXH, BHYT, BHTN; 3335 for income tax; 3382 for KPCĐ). Instead of `columns`.'
+      PRESETS,
+      'vn-tt133: the columns calculate_vn_payroll returns, on the TT133 accounts create_draft_vn_payroll_entry uses (3341; 3383, 3384, 3385 for BHXH, BHYT, BHTN; 3335 for income tax; 3382 for KPCĐ). us-payroll (#103, a US company): a US provider’s columns (gross_pay; fit_withheld, ss_employee, medicare_employee, state_withheld_ST, local_withheld_CODE; ss_employer, medicare_employer, futa, suta_ST; net_pay; and the wage bases fit_wages, ss_wages, ss_tips, medicare_wages, addl_medicare_wages, addl_medicare, futa_wages, suta_wages_ST, state_wages_ST, local_wages_CODE), on payroll accounts it makes when missing (named in the audit record). No futa columns on the US nonprofit chart (a 501(c)(3) owes no FUTA). Its runs are dated on the pay date. Instead of `columns`.'
     )
+  ),
+  states: s.optional(
+    s.array(
+      s.string({
+        max: 2,
+        description: 'A state code, two capital letters, e.g. "CA".',
+      }),
+      {
+        max: 20,
+        description:
+          'us-payroll only: the states the company withholds income tax and pays unemployment tax in; each gets its columns (state_withheld_ST, suta_ST, state_wages_ST, suta_wages_ST) and accounts.',
+      }
+    )
+  ),
+  localities: s.optional(
+    s.array(
+      s.string({
+        max: 20,
+        description: 'A locality code, e.g. "NYC".',
+      }),
+      {
+        max: 20,
+        description:
+          'us-payroll only: local income tax codes; each gets local_withheld_CODE and local_wages_CODE and an account.',
+      }
+    )
+  ),
+  payrollTaxExpenseAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'us-payroll only: the expense account debited for the employer’s taxes (ss_employer, medicare_employer, futa, suta_ST). Standard chart: default "Payroll Tax Expense". US nonprofit chart: required, the company’s choice of 5110 (program), 6110 (administrative) or 7110 (fundraising).',
+    })
+  ),
+  extraColumns: s.optional(
+    s.array(columnInput, {
+      max: 20,
+      description:
+        'With `preset`: the company’s own further columns, e.g. a 401(k) deduction, under the same rules as `columns`. Added after the preset’s.',
+    })
   ),
   payableAccount: s.optional(
     s.string({
@@ -242,11 +300,10 @@ const setInput = s.object({
 });
 type SetArgs = InferShape<typeof setInput.shape> & Who;
 
-function presetColumns(
-  preset: 'vn-tt133'
-): InferShape<typeof columnInput.shape>[] {
+type ColumnIn = InferShape<typeof columnInput.shape>;
+
+function vnColumns(): ColumnIn[] {
   const a = VN_PAYROLL_ACCOUNTS;
-  void preset;
   return [
     { column: 'grossPay', kind: 'gross' },
     { column: 'employeeBhxh', kind: 'deduction', account: a.bhxh },
@@ -261,15 +318,108 @@ function presetColumns(
   ];
 }
 
-async function resolveMapping(fyo: Fyo, input: SetArgs): Promise<Mapping> {
+/**
+ * #103 F: the us-payroll preset's columns (contract r97, "The preset"), on
+ * the accounts ensureUsPayrollAccounts gave. `taxExpense` is the employer
+ * taxes' expense account. No futa columns where `accounts.futa` is null
+ * (the nonprofit chart).
+ */
+function usColumns(
+  accounts: UsPayrollAccounts,
+  taxExpense: string,
+  states: string[],
+  localities: string[]
+): ColumnIn[] {
+  const er = (column: string, account: string): ColumnIn => ({
+    column,
+    kind: 'employer',
+    account,
+    expenseAccount: taxExpense,
+  });
+  const basis = (column: string): ColumnIn => ({ column, kind: 'basis' });
+  return [
+    { column: 'gross_pay', kind: 'gross' },
+    {
+      column: 'fit_withheld',
+      kind: 'deduction',
+      account: accounts.fitWithheld,
+    },
+    { column: 'ss_employee', kind: 'deduction', account: accounts.ssEmployee },
+    {
+      column: 'medicare_employee',
+      kind: 'deduction',
+      account: accounts.medicareEmployee,
+    },
+    ...states.map(
+      (st): ColumnIn => ({
+        column: `state_withheld_${st}`,
+        kind: 'deduction',
+        account: accounts.stateWithheld[st],
+      })
+    ),
+    ...localities.map(
+      (code): ColumnIn => ({
+        column: `local_withheld_${code}`,
+        kind: 'deduction',
+        account: accounts.localWithheld[code],
+      })
+    ),
+    er('ss_employer', accounts.ssEmployer),
+    er('medicare_employer', accounts.medicareEmployer),
+    ...(accounts.futa ? [er('futa', accounts.futa)] : []),
+    ...states.map((st) => er(`suta_${st}`, accounts.suta[st])),
+    { column: 'net_pay', kind: 'net' },
+    basis('fit_wages'),
+    basis('ss_wages'),
+    basis('ss_tips'),
+    basis('medicare_wages'),
+    basis('addl_medicare_wages'),
+    basis('addl_medicare'),
+    ...(accounts.futa ? [basis('futa_wages')] : []),
+    ...states.map((st) => basis(`suta_wages_${st}`)),
+    ...states.map((st) => basis(`state_wages_${st}`)),
+    ...localities.map((code) => basis(`local_wages_${code}`)),
+  ];
+}
+
+/** What a preset gives resolveMapping: its columns and payable. */
+interface PresetParts {
+  preset: Preset;
+  columns: ColumnIn[];
+  payable: string;
+}
+
+/** The input checks that need no account read (before any write). */
+function checkSetShape(input: SetArgs) {
   if (input.preset && input.columns)
     throw fieldError('columns', 'give `preset` or `columns`, not both');
   if (!input.preset && !input.columns)
     throw fieldError('columns', 'is required (or give `preset`)');
-  const columnsIn = input.columns ?? presetColumns(input.preset!);
-  const payableIn =
-    input.payableAccount ??
-    (input.preset ? VN_PAYROLL_ACCOUNTS.payable : undefined);
+  if (input.extraColumns && !input.preset)
+    throw fieldError(
+      'extraColumns',
+      'goes with `preset`; without one, give every column in `columns`'
+    );
+  if (input.preset !== 'us-payroll')
+    for (const f of [
+      'states',
+      'localities',
+      'payrollTaxExpenseAccount',
+    ] as const)
+      if (input[f] !== undefined)
+        throw fieldError(f, 'is for `preset: "us-payroll"` only');
+}
+
+async function resolveMapping(
+  fyo: Fyo,
+  input: SetArgs,
+  parts: PresetParts | null
+): Promise<Mapping> {
+  const presetCount = parts?.columns.length ?? 0;
+  const columnsIn = parts
+    ? [...parts.columns, ...(input.extraColumns ?? [])]
+    : input.columns!;
+  const payableIn = input.payableAccount ?? parts?.payable;
   if (!payableIn) throw fieldError('payableAccount', 'is required');
 
   const payable = await checkAccount(
@@ -289,7 +439,11 @@ async function resolveMapping(fyo: Fyo, input: SetArgs): Promise<Mapping> {
     : null;
 
   const field = (i: number, f: string) =>
-    input.columns ? `columns[${i}].${f}` : 'preset';
+    input.columns
+      ? `columns[${i}].${f}`
+      : i < presetCount
+      ? 'preset'
+      : `extraColumns[${i - presetCount}].${f}`;
   const columns: MappingColumn[] = [];
   const seen = new Map<string, number>();
   for (const [i, c] of columnsIn.entries()) {
@@ -319,6 +473,12 @@ async function resolveMapping(fyo: Fyo, input: SetArgs): Promise<Mapping> {
         throw fieldError(
           field(i, c.account ? 'account' : 'expenseAccount'),
           'net pay takes no account: it stays on the payable account until paid'
+        );
+    } else if (c.kind === 'basis') {
+      if (c.account || c.expenseAccount)
+        throw fieldError(
+          field(i, c.account ? 'account' : 'expenseAccount'),
+          'a basis column is a wage base, never posted: it takes no account'
         );
     } else if (c.kind === 'gross') {
       if (c.expenseAccount)
@@ -376,11 +536,83 @@ async function resolveMapping(fyo: Fyo, input: SetArgs): Promise<Mapping> {
     payableAccount: payable.name,
     expenseAccount: expense.name,
     bankAccount: bank?.name ?? null,
+    preset: parts?.preset ?? null,
     columns,
   };
 }
 
+const ACCOUNTS_FIELD: Record<string, string> = {
+  NOT_US: 'preset',
+  CHART_UNKNOWN: 'preset',
+  BAD_STATE: 'states',
+  BAD_LOCALITY: 'localities',
+  TOO_MANY: 'states',
+};
+
+/**
+ * #103 F: the us-payroll preset's parts. Makes the missing payroll accounts
+ * (core's ensureUsPayrollAccounts, inside the caller's transaction, so a
+ * later refusal rolls them back with the mapping). Refused while a planned
+ * account clashes with one of another meaning, naming each, so a mapping
+ * never points at it.
+ */
+async function usPreset(
+  fyo: Fyo,
+  input: SetArgs
+): Promise<{ parts: PresetParts; created: string[] }> {
+  const states = [...new Set(input.states ?? [])];
+  const localities = [...new Set(input.localities ?? [])];
+  let made: Awaited<ReturnType<typeof ensureUsPayrollAccounts>>;
+  try {
+    made = await ensureUsPayrollAccounts(fyo, { states, localities });
+  } catch (e) {
+    if (!(e instanceof PayrollAccountsError)) throw e;
+    // The core's words name their own field ("states: …"); keep one.
+    throw fieldError(
+      ACCOUNTS_FIELD[e.code] ?? 'preset',
+      e.message.replace(/^(states|localities): /, '')
+    );
+  }
+  if (made.clashes.length)
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `preset: the us-payroll accounts can't be set: ${made.clashes
+        .map((c) => `"${c.account}" (planned as ${c.planned}) ${c.why}`)
+        .join(
+          '; '
+        )}. Rename or move that account, then set the mapping again. Nothing was made.`,
+      {
+        field: 'preset',
+        reason: 'PAYROLL_ACCOUNT_CLASH',
+        clashes: made.clashes,
+      }
+    );
+  const a = made.accounts;
+  const given =
+    input.payrollTaxExpenseAccount ??
+    (a.chart === 'standard' ? a.taxExpense[0] : undefined);
+  if (!given)
+    throw fieldError(
+      'payrollTaxExpenseAccount',
+      `is required on the US nonprofit chart: the employer's payroll taxes go to ${a.taxExpense
+        .map((t) => `"${t}"`)
+        .join(', ')} by function, and which is the company's choice`
+    );
+  const taxExpense = (
+    await checkAccount(fyo, given, 'payrollTaxExpenseAccount', 'expense')
+  ).name;
+  return {
+    parts: {
+      preset: 'us-payroll',
+      columns: usColumns(a, taxExpense, states, localities),
+      payable: a.payable,
+    },
+    created: made.created,
+  };
+}
+
 const forAudit = (m: Mapping) => ({
+  preset: m.preset,
   payableAccount: m.payableAccount,
   expenseAccount: m.expenseAccount,
   bankAccount: m.bankAccount,
@@ -393,7 +625,7 @@ export const setPayrollMappingTool: WriteTool = {
   name: 'set_payroll_mapping',
   kind: 'write',
   description:
-    "Set a company's payroll mapping (#39), once: which payroll sheet column is gross pay, which are deductions withheld and employer contributions and the liability each is credited to, which is net pay, plus the payable, default expense and (optional) bank account. A recorded configuration change, no approval: it posts nothing. Imports post per account, never per employee (no employee enters the ledger). `preset: \"vn-tt133\"` gives calculate_vn_payroll's columns on the TT133 accounts. A name that exists is replaced (only later imports read it). Refused: no net column or two, no gross column, a deduction or employer column without its liability, the payable account as a column's account, a column named code/expenseAccount or like personal data, and accounts that are groups, disabled, in another currency or of the wrong kind (expense, liability, bank/cash); each refusal names the field. Leaves an AuditRecord (PayrollMappingAdded / PayrollMappingChanged). The same mapping again: changed false.",
+    "Set a company's payroll mapping (#39), once: which payroll sheet column is gross pay, which are deductions withheld and employer contributions and the liability each is credited to, which is net pay, plus the payable, default expense and (optional) bank account. A recorded configuration change, no approval: it posts nothing. Imports post per account, never per employee (no employee enters the ledger). `preset: \"vn-tt133\"` gives calculate_vn_payroll's columns on the TT133 accounts. `preset: \"us-payroll\"` (#103, a US company, with `states` and `localities`) gives a US provider's columns, makes the payroll accounts it lacks (listed in `accountsCreated` and the audit record) and dates its runs on the pay date; refused (PAYROLL_ACCOUNT_CLASH, naming each) while an account it plans exists with another meaning, and then nothing is made. `extraColumns` adds the company's own columns to a preset's (e.g. a 401(k) deduction). basis columns are wage bases, totalled for the run's checks, never posted. A name that exists is replaced (only later imports read it). Refused: no net column or two, no gross column, a deduction or employer column without its liability, the payable account as a column's account, a column named code/expenseAccount or like personal data, an account on a basis column, and accounts that are groups, disabled, in another currency or of the wrong kind (expense, liability, bank/cash); each refusal names the field. Leaves an AuditRecord (PayrollMappingAdded / PayrollMappingChanged). The same mapping again: changed false.",
   input: setInput,
   async run(ctx, input: SetArgs, call) {
     const { fyo } = ctx;
@@ -415,21 +647,31 @@ export const setPayrollMappingTool: WriteTool = {
         reference: call.reference,
       };
     }
-    const mapping = await resolveMapping(fyo, input);
-    const before = await getPayrollMapping(fyo, name);
-    if (before && same(before, mapping)) {
-      return {
-        result: { mapping: before, changed: false, auditRecord: null },
-        reference: { schemaName: PAYROLL_MAPPING, name },
+    checkSetShape(input);
+    // One transaction: the us-payroll accounts, the mapping and its audit
+    // record are kept together, and any refusal leaves none of them.
+    const outcome = await withDbTransaction(fyo, async () => {
+      let parts: PresetParts | null = null;
+      let created: string[] = [];
+      if (input.preset === 'vn-tt133')
+        parts = {
+          preset: 'vn-tt133',
+          columns: vnColumns(),
+          payable: VN_PAYROLL_ACCOUNTS.payable,
+        };
+      else if (input.preset === 'us-payroll')
+        ({ parts, created } = await usPreset(fyo, input));
+      const mapping = await resolveMapping(fyo, input, parts);
+      const before = await getPayrollMapping(fyo, name);
+      if (before && same(before, mapping) && !created.length)
+        return { before, auditRecord: null };
+      const values = {
+        payableAccount: mapping.payableAccount,
+        expenseAccount: mapping.expenseAccount,
+        bankAccount: mapping.bankAccount,
+        preset: mapping.preset,
       };
-    }
-    const values = {
-      payableAccount: mapping.payableAccount,
-      expenseAccount: mapping.expenseAccount,
-      bankAccount: mapping.bankAccount,
-    };
-    const rows = mapping.columns.map((c) => ({ ...c }));
-    const auditRecord = await withDbTransaction(fyo, async () => {
+      const rows = mapping.columns.map((c) => ({ ...c }));
       let doc: Doc;
       if (before) {
         doc = await fyo.doc.getDoc(PAYROLL_MAPPING, name, {
@@ -456,16 +698,32 @@ export const setPayrollMappingTool: WriteTool = {
         targetType: PAYROLL_MAPPING,
         targetName: name,
         before: before ? forAudit(before) : null,
-        after: forAudit(mapping),
+        // #103 F (contract r97): the accounts made for the preset, by name
+        // (the core writes no audit record of its own).
+        after: {
+          ...forAudit(mapping),
+          ...(input.preset === 'us-payroll'
+            ? { accountsCreated: created }
+            : {}),
+        },
       });
       await call.attach(PAYROLL_MAPPING, name);
-      return record;
+      return { before: null, auditRecord: record, created };
     });
+    if (!outcome.auditRecord)
+      return {
+        result: { mapping: outcome.before, changed: false, auditRecord: null },
+        reference: { schemaName: PAYROLL_MAPPING, name },
+      };
+    const auditRecord = outcome.auditRecord;
     return {
       result: {
         mapping: await getPayrollMapping(fyo, name),
         changed: true,
         auditRecord,
+        ...(input.preset === 'us-payroll'
+          ? { accountsCreated: outcome.created ?? [] }
+          : {}),
       },
       reference: { schemaName: PAYROLL_MAPPING, name },
     };
@@ -657,12 +915,55 @@ function logPayrollRequest(input: Record<string, unknown>) {
   };
 }
 
+/**
+ * PayrollRun keeps totals at cents at most (core's recordPayrollRun), so a
+ * company whose currency has three decimals (e.g. KWD) has no run record;
+ * its import says so (`payrollRun: null`). Its drafts are unchanged.
+ */
+const runRecordable = (decimals: number) => decimals <= 2;
+
+/** A dry run's checks, as recordPayrollRun would store them. */
+async function previewChecks(
+  fyo: Fyo,
+  payDate: string,
+  employees: number,
+  columns: {
+    column: string;
+    kind: string;
+    account: string | null;
+    total: string;
+  }[]
+) {
+  if (fyo.singles.SystemSettings?.countryCode !== 'us') return [];
+  return usRunChecks({
+    payDate,
+    employees,
+    columns,
+    nonprofit: (await reportingPack(fyo)) === US_NONPROFIT,
+  });
+}
+
+/** The run recorded with this accrual (a duplicate import's answer). */
+async function runOf(fyo: Fyo, journalEntry: string) {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.PayrollRun, {
+    fields: ['name', 'checks'],
+    filters: { journalEntry },
+    orderBy: 'created',
+    order: 'desc',
+  })) as { name: string; checks: string | null }[];
+  if (!row) return null;
+  return {
+    name: row.name,
+    checks: JSON.parse(row.checks || '[]') as unknown[],
+  };
+}
+
 export const importPayrollRunTool: WriteTool = {
   name: 'import_payroll_run',
   kind: 'write',
   logRequest: logPayrollRequest,
   description:
-    "Import a payroll run (#39) from a CSV sheet, one row per anonymous employee code, read with a payroll mapping (set_payroll_mapping), and DRAFT its journal entry per account, never per employee (per-employee posting is not offered: it would put employees in the ledger): Dr expense / Cr payable the gross pay; Dr expense / Cr each liability the employer contributions; Dr payable / Cr each liability the deductions withheld. The payable is left with the net pay, and a second DRAFT journal entry pays it (Dr payable / Cr bank) unless netPayment is false. Every row must add up (gross − deductions = net); the rows that do not are refused by line and code. The entry equals the run's totals by column (returned). The same sheet again creates nothing (duplicate true, the same drafts, and `optionsIgnored` naming any date, referenceNumber, netPayment, paymentDate or bankAccount that differs from the first import), whatever the idempotency key; a different sheet for the same mapping, period and runLabel is a CONFLICT (PAYROLL_RUN_CONFLICT) while the first draft exists. Names, IDs and bank details are refused before anything is recorded, and the tool-call log keeps the sheet only as its SHA-256. Employee codes are payroll codes such as NV001, never names. Posts nothing: request_batch_approval for the drafts, then submit_document.",
+    "Import a payroll run (#39) from a CSV sheet, one row per anonymous employee code, read with a payroll mapping (set_payroll_mapping), and DRAFT its journal entry per account, never per employee (per-employee posting is not offered: it would put employees in the ledger): Dr expense / Cr payable the gross pay; Dr expense / Cr each liability the employer contributions; Dr payable / Cr each liability the deductions withheld. The payable is left with the net pay, and a second DRAFT journal entry pays it (Dr payable / Cr bank) unless netPayment is false. Every row must add up (gross − deductions = net); the rows that do not are refused by line and code. The entry equals the run's totals by column (returned). The same sheet again creates nothing (duplicate true, the same drafts, and `optionsIgnored` naming any date, referenceNumber, netPayment, paymentDate or bankAccount that differs from the first import), whatever the idempotency key; a different sheet for the same mapping, period and runLabel is a CONFLICT (PAYROLL_RUN_CONFLICT) while the first draft exists. Names, IDs and bank details are refused before anything is recorded, as is a code shaped like a US Social Security, taxpayer or employer number (123-45-6789, 12-3456789), and the tool-call log keeps the sheet only as its SHA-256. basis columns are totalled and never posted. A us-payroll mapping's entry is dated on the pay date (paymentDate; a different date is refused). The run's totals by column are recorded as a PayrollRun beside the drafts (`payrollRun`: its name and, for a US company, its checks against the year's rates, listed and never refused; a dry run returns the checks with name null; null for a three-decimal currency). Employee codes are payroll codes such as NV001, never names. Posts nothing: request_batch_approval for the drafts, then submit_document.",
   input: importInput,
   async run(ctx, input: ImportArgs, call) {
     const { fyo } = ctx;
@@ -707,7 +1008,23 @@ export const importPayrollRunTool: WriteTool = {
     if (!built.ok) throw validationError(built.issues);
     const entry = built.entry;
 
-    const date = input.date ?? lastDay(input.period);
+    // #103 F (contract r97 §C): a us-payroll run's accrual is dated on its
+    // pay date, as the 941 counts wages when paid. Other mappings keep the
+    // period's last day.
+    const payDated = mapping.preset === 'us-payroll';
+    if (
+      payDated &&
+      input.date &&
+      input.paymentDate &&
+      input.date !== input.paymentDate
+    )
+      throw fieldError(
+        'date',
+        `mapping "${mapping.name}" is a us-payroll mapping: its entry is dated on the pay date (${input.paymentDate}), as wages count when paid; give paymentDate only, or the same day`
+      );
+    const date = payDated
+      ? input.paymentDate ?? input.date ?? lastDay(input.period)
+      : input.date ?? lastDay(input.period);
     const paymentDate = input.paymentDate ?? date;
     const wantsNet = input.netPayment !== false && entry.totals.net > 0n;
     let bank: string | null = null;
@@ -744,6 +1061,12 @@ export const importPayrollRunTool: WriteTool = {
       date,
       ...entryOut(entry, decimals),
     };
+    const runColumns = entry.columns.map((c) => ({
+      column: c.column,
+      kind: c.kind,
+      account: c.account,
+      total: show(c.total, decimals),
+    }));
 
     const done = await existing(fyo, SOURCE_RUN, hash);
     if (done) {
@@ -782,6 +1105,7 @@ export const importPayrollRunTool: WriteTool = {
           date: first.date ?? summary.date,
           journalEntry: docs.out[0],
           netPayment: net ? docs.out[1] : null,
+          payrollRun: await runOf(fyo, done.name),
           drafts: docs.drafts,
           created: false,
           duplicate: true,
@@ -813,6 +1137,17 @@ export const importPayrollRunTool: WriteTool = {
           dryRun: true,
           lines: linesOut(entry.lines, decimals),
           netPaymentLines: linesOut(netLines, decimals),
+          payrollRun: runRecordable(decimals)
+            ? {
+                name: null,
+                checks: await previewChecks(
+                  fyo,
+                  paymentDate,
+                  entry.employees,
+                  runColumns
+                ),
+              }
+            : null,
           drafts: [],
           created: false,
           duplicate: false,
@@ -862,8 +1197,23 @@ export const importPayrollRunTool: WriteTool = {
           name: net,
         });
       }
+      // #103 F (contract r97 §C): the run's totals by column, beside its
+      // drafts, in this transaction. Its journal entry stays the truth.
+      const run = runRecordable(decimals)
+        ? await recordPayrollRun(fyo, {
+            mapping: mapping.name,
+            period: input.period,
+            runLabel: label,
+            payDate: paymentDate,
+            employees: entry.employees,
+            columns: runColumns,
+            journalEntry: accrual,
+            netPayment: net,
+            sheetSha256: hash,
+          })
+        : null;
       await call.attach(JOURNAL_ENTRY, accrual);
-      return { accrual, net };
+      return { accrual, net, run };
     });
     const docs = await documentsOut(fyo, [names.accrual, names.net]);
     return {
@@ -871,6 +1221,7 @@ export const importPayrollRunTool: WriteTool = {
         ...summary,
         journalEntry: docs.out[0],
         netPayment: names.net ? docs.out[1] : null,
+        payrollRun: names.run ?? null,
         drafts: docs.drafts,
         created: true,
         duplicate: false,
