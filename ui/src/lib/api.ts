@@ -508,6 +508,17 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         `api/till/cashiers/${encodeURIComponent(id)}/revoke`,
         body
       ),
+    /**
+     * issue 114 (task 114p): the owner's retry of a refused or unknown
+     * e-invoice (queued again; the next send looks it up first).
+     */
+    retryEInvoice: (token: string, invoice: string, body: OwnerActBody) =>
+      call<{ issue: import('./einvoices').EInvoiceIssue }>(
+        token,
+        'POST',
+        `api/einvoices/${encodeURIComponent(invoice)}/retry`,
+        body
+      ),
     /** #95: the company's named approvers and viewers, oldest first. */
     credentials: (token: string) =>
       call<{ credentials: import('./credentials').Credential[] }>(

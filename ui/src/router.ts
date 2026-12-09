@@ -29,6 +29,8 @@ import BalanceSheet from './pages/BalanceSheet.vue';
 import GeneralLedger from './pages/GeneralLedger.vue';
 import Vat from './pages/Vat.vue';
 import VatReturn from './pages/VatReturn.vue';
+import EInvoices from './pages/EInvoices.vue';
+import EInvoice from './pages/EInvoice.vue';
 import MonthEnd from './pages/MonthEnd.vue';
 import FixedAssets from './pages/FixedAssets.vue';
 import Schedules from './pages/Schedules.vue';
@@ -115,6 +117,14 @@ export const router = createRouter({
     { path: '/vat', name: 'vat', component: Vat },
     // issue 109 (ui r141): Vietnam's VAT return 01/GTGT, a preview.
     { path: '/vat-return', name: 'vat-return', component: VatReturn },
+    // issue 114 (task 114p): Vietnam's e-invoices, and one invoice's.
+    { path: '/einvoices', name: 'einvoices', component: EInvoices },
+    {
+      path: '/einvoices/:invoice',
+      name: 'einvoice',
+      component: EInvoice,
+      props: true,
+    },
     { path: '/activity', name: 'activity', component: Activity },
     // #68: connect your agent: its key, shown on purpose, and where it goes.
     { path: '/agent-key', name: 'agent-key', component: AgentKey },

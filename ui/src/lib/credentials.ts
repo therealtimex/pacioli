@@ -96,6 +96,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'statutory-forms',
   'vat',
   'vat-return',
+  'einvoices',
+  'einvoice',
   'gst-register',
   'budgets',
   'project-comparison',

@@ -76,6 +76,8 @@ const SALES: Link[] = [
   { to: '/quotes', key: 'nav.quotes' },
   { to: '/orders', key: 'nav.orders', side: 'sales' },
   { to: '/new/sales-invoice', key: 'draft.sales.title' },
+  // issue 114 (task 114p): e-invoices, for a Vietnamese company only.
+  { to: '/einvoices', key: 'nav.einvoices', vietnam: true },
 ];
 const PURCHASES: Link[] = [
   { to: '/orders?side=purchase', key: 'nav.orders', side: 'purchase' },
@@ -314,6 +316,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   bank: 'bank.title',
   vat: 'vat.title',
   'vat-return': 'vatReturn.title',
+  einvoices: 'einv.title',
+  einvoice: 'einv.title',
   activity: 'activity.title',
   'agent-key': 'agentKey.title',
   'cash-flow': 'cf.title',
@@ -409,6 +413,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'group-accounts': '72',
   dimensions: '72',
   'csv-imports': '72',
+  einvoices: '72',
   prices: '72',
   pricing: '72',
   loyalty: '72',
@@ -426,6 +431,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   list: '72',
   // 56 rem: one document.
   document: '56',
+  einvoice: '56',
   order: '56',
   quote: '56',
   'price-list': '56',
