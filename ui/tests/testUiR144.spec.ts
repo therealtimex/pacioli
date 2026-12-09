@@ -1100,6 +1100,12 @@ test('ui r144 2e: the 03/TNDN sheet: a loss said once, overpaid, a late payment�
           flat(page.one('cit-return-provisional')).includes('11,040,000'),
           'short of the 80%, by how much'
         );
+        t.notOk(
+          flat(page.one('cit-return-provisional')).includes(
+            m['citReturn.provisional.short'].split('{')[0]
+          ),
+          'said once: the shortfall, not also “don’t reach”'
+        );
         t.notOk(page.one('cit-return-issues'), 'nothing else to look at');
       },
     ],
