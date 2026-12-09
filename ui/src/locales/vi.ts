@@ -3503,6 +3503,8 @@ export default language({
     'restrictions.release.badAmount': 'Nhập số tiền lớn hơn 0.',
     'restrictions.refusal.RESTRICTION_EXCEEDED':
       'Khoản giải phóng {amount} từ "{restriction}" lớn hơn phần còn lại vào ngày {date} ({left}).',
+    'restrictions.refusal.lineExceeded':
+      'Lấy {amount} từ "{restriction}" là nhiều hơn phần còn lại vào ngày {date} ({left}).',
     'restrictions.refusal.RESTRICTION_NOT_YET_AVAILABLE':
       'Chỉ có thể giải phóng "{restriction}" từ ngày {availableFrom}.',
     'restrictions.refusal.RESTRICTION_NOT_ALLOWED':

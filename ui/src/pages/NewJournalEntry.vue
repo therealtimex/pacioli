@@ -171,12 +171,20 @@ async function save() {
         err.message
       );
       // #90: a restriction refusal, in words, with the line's restriction.
-      const at = /^lines\[(\d+)\]/.exec(issues.value[0]?.field ?? '');
+      const at = /^lines\[(\d+)\]\.?(\w*)/.exec(issues.value[0]?.field ?? '');
+      const line = at ? form.value.lines[Number(at[1])] : undefined;
       const words = restrictionRefusal(err.details, {
-        restriction: at
-          ? form.value.lines[Number(at[1])]?.donorRestriction
-          : undefined,
+        restriction: line?.donorRestriction,
+        // v3 (live run): a line past what is left names its figure and the
+        // entry's date; the words are the line's, not a release's.
+        amount:
+          at?.[2] === 'debit' || at?.[2] === 'credit'
+            ? String(line?.[at[2]] ?? '').trim() || undefined
+            : undefined,
+        date: form.value.date,
       });
+      if (words?.key === 'restrictions.refusal.RESTRICTION_EXCEEDED')
+        words.key = 'restrictions.refusal.lineExceeded';
       if (words && issues.value.length === 1)
         issues.value = [{ ...issues.value[0], ...words }];
       if (!issues.value.length) refused.value = t('draft.refused', { message: err.message });

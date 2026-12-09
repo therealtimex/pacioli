@@ -3582,6 +3582,8 @@ export default language({
     'restrictions.release.badAmount': 'Enter an amount above 0.',
     'restrictions.refusal.RESTRICTION_EXCEEDED':
       'A release of {amount} from "{restriction}" is more than is left on {date} ({left}).',
+    'restrictions.refusal.lineExceeded':
+      'Taking {amount} from "{restriction}" is more than is left on {date} ({left}).',
     'restrictions.refusal.RESTRICTION_NOT_YET_AVAILABLE':
       '"{restriction}" can be released from {availableFrom}.',
     'restrictions.refusal.RESTRICTION_NOT_ALLOWED':

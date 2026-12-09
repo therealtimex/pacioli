@@ -222,13 +222,17 @@ export function restrictionRefusal(
   return { key, params };
 }
 
-/** The release form's field a refusal is about (`amount`, `date`, else the restriction). */
+/**
+ * The release form's field a refusal is about (`amount`, `date`, else the
+ * restriction). The code first: the route names `amount` for "not yet
+ * available" too (live run, v3), but it's the date that is early.
+ */
 export function releaseField(details: unknown): ReleaseIssue['field'] {
   const d = (details ?? {}) as { field?: unknown; reason?: unknown };
-  if (d.field === 'amount' || d.reason === 'RESTRICTION_EXCEEDED')
-    return 'amount';
-  if (d.field === 'date' || d.reason === 'RESTRICTION_NOT_YET_AVAILABLE')
-    return 'date';
+  if (d.reason === 'RESTRICTION_NOT_YET_AVAILABLE') return 'date';
+  if (d.reason === 'RESTRICTION_EXCEEDED') return 'amount';
+  if (d.field === 'amount') return 'amount';
+  if (d.field === 'date') return 'date';
   if (d.field === 'userRemark') return 'remark';
   return 'restriction';
 }

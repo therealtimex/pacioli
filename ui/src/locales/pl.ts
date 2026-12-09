@@ -3752,6 +3752,8 @@ export default language({
     'restrictions.release.badAmount': 'Podaj kwotę większą od 0.',
     'restrictions.refusal.RESTRICTION_EXCEEDED':
       'Zwolnienie {amount} z „{restriction}” to więcej, niż zostało na {date} ({left}).',
+    'restrictions.refusal.lineExceeded':
+      'Pobranie {amount} z „{restriction}” to więcej, niż zostało na {date} ({left}).',
     'restrictions.refusal.RESTRICTION_NOT_YET_AVAILABLE':
       '„{restriction}” można zwolnić od {availableFrom}.',
     'restrictions.refusal.RESTRICTION_NOT_ALLOWED':
