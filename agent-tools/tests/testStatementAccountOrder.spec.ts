@@ -116,6 +116,24 @@ test('a Standard company: statements list accounts in the chart order', async (t
       'the balance sheet lists the same asset and equity accounts in the same order'
     );
 
+    // The chart walked depth first: the audio equipment, made after setup,
+    // sits with Fixed Assets, before Temporary Accounts' Temporary Opening
+    // (made by setup), not after every account setup made.
+    const all = await read('get_trial_balance', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      includeZeroAccounts: true,
+    });
+    const assets = (all.accounts as Any[])
+      .filter((a) => a.rootType === 'Asset')
+      .map((a) => a.account);
+    const from = assets.indexOf('Accumulated Depreciation');
+    t.deepEqual(
+      assets.slice(from, from + 3),
+      ['Accumulated Depreciation', AUDIO, 'Temporary Opening'],
+      'with includeZeroAccounts: the account added to Fixed Assets after setup comes after its siblings, before the next group'
+    );
+
     const cf = await read('get_cash_flow_statement', {
       fromDate: '2026-01-01',
       toDate: '2026-12-31',

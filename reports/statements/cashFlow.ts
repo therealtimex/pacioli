@@ -120,6 +120,8 @@ import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import {
   bookStartOpenings,
+  byChartOrder,
+  chartOrderIndex,
   liveRowsUpTo,
   openingEntriesOf,
   opensSpan,
@@ -568,7 +570,9 @@ export async function cashFlowData(
     return l;
   };
   const unclassified: CashFlowData['unclassified'] = [];
-  const names = [...effects.keys()].sort((a, b) => a.localeCompare(b));
+  // #89 S4-2 (r117): accounts in the chart's order, as the statements.
+  const order = byChartOrder(await chartOrderIndex(fyo));
+  const names = [...effects.keys()].sort(order);
   for (const account of names) {
     const amounts = effects.get(account)!;
     if (amounts.every((a) => a.isZero())) continue;
@@ -589,7 +593,7 @@ export async function cashFlowData(
     ['restrictedLongLivedContributions', 'operating', longLivedAdjustment],
     ['restrictedLongLivedReceipts', 'financing', longLivedReceipts],
   ] as const) {
-    const accounts = [...m.keys()].sort((a, b) => a.localeCompare(b));
+    const accounts = [...m.keys()].sort(order);
     const total = zero();
     for (const account of accounts) {
       m.get(account)!.forEach((v, i) => (total[i] = total[i].add(v)));
@@ -606,7 +610,7 @@ export async function cashFlowData(
       if (own) own.amounts = own.amounts.map((v, i) => v.add(amounts[i]));
       else line.accounts.push({ account, amounts });
     }
-    line.accounts.sort((a, b) => a.account.localeCompare(b.account));
+    line.accounts.sort((a, b) => order(a.account, b.account));
     line.amounts = line.amounts.map((v, i) => v.add(total[i]));
   }
   if (exchangeOnCash.some((v) => !v.isZero())) {
@@ -626,7 +630,7 @@ export async function cashFlowData(
   const cashAccounts = [...classification.accounts.values()]
     .filter((a) => a.cashFlow?.section === 'cash' && !a.isGroup)
     .map((a) => a.account)
-    .sort((a, b) => a.localeCompare(b));
+    .sort(order);
 
   return {
     classification,
