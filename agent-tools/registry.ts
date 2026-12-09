@@ -137,6 +137,7 @@ import {
   getTrialBalanceTT133Tool,
   getVatInvoiceListTool,
 } from './tools/vnReports';
+import { getVatReturnTool } from './tools/vatReturn';
 import {
   changeAccountTypeTool,
   createAccountTool,
@@ -443,6 +444,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getStatutoryFormTool,
     printStatutoryFormTool,
     getVatInvoiceListTool,
+    getVatReturnTool,
     getGstRegisterTool,
     getGstr1Tool,
     getSalesTaxLiabilityTool,

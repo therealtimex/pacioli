@@ -122,12 +122,14 @@ export function niceTicks(values: number[], count = 4): number[] {
   return ticks;
 }
 
-/** A short tick label: "20M", "1,5 Tr", "-500K". */
+/** A short tick label: "20M", "1,5 Tr", "−500K" (the true minus, ui r140). */
 export function compactNumber(value: number, lang: string): string {
   return new Intl.NumberFormat(pack(lang).locale, {
     notation: 'compact',
     maximumFractionDigits: 1,
-  }).format(value);
+  })
+    .format(value)
+    .replace(/^-/, '\u2212');
 }
 
 /** One series of a chart (ChartSvg.vue). */

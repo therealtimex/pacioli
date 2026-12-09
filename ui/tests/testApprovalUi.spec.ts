@@ -2280,7 +2280,8 @@ test('ui #23 i18n: plurals, numbers and dates follow the locale; a missing key f
   for (const v of ['1234.5', '12345.5', '1234567.89', '-98765.4', '999.99'])
     t.equal(
       formatAmount(v, 2, 'pl'),
-      intl(Number(v)).replace('−', '-'),
+      // ui r140: the true minus on screen (Intl's Polish may write either).
+      intl(Number(v)).replace(/^[-\u2212]/, '\u2212'),
       `pl ${v} → ${formatAmount(v, 2, 'pl')}`
     );
   t.deepEqual(
@@ -4340,7 +4341,11 @@ test('ui money: exact, grouped, in the currency decimals', (t) => {
     '0.5',
     'a non-zero fraction is never rounded away'
   );
-  t.equal(formatAmount('-30492000.00', 0), '-30,492,000');
+  t.equal(
+    formatAmount('-30492000.00', 0),
+    '−30,492,000',
+    'the true minus (ui r140)'
+  );
   t.equal(
     formatAmount('0.00', 0, 'en', { blankZero: true }),
     '',
@@ -17997,7 +18002,7 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
       ],
       true,
       '0.00',
-      '-100.00',
+      '−100.00',
       true,
     ],
     'the page: the group, its own row (labelled, not budgeted), the child; Running total asks the view (cumulative=true): December −100, not 0'
@@ -18835,7 +18840,9 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
           translate('en', 'nav.reports'),
           // Task 91b: Donors is a US company's (this one isn't); #90: Donor
           // restrictions is a nonprofit pack company's only.
-          reports.children!.filter((l) => !l.india && !l.us && !l.pack).map((l) => l.to),
+          reports
+            .children!.filter((l) => !l.india && !l.us && !l.pack)
+            .map((l) => l.to),
           ['/pl'],
         ],
       ],
@@ -29389,7 +29396,8 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
           // server's own words.
           const u = src('lib/useApi.ts');
           const at = u.search(
-            /const words = cashierRefusalKey\(err\.code\);\s*if \(words\) return `\$\{t\(words\)\} \(\$\{err\.code\}\)`;/
+            // ui r140: the words alone, no "(CODE)" after them.
+            /const words = cashierRefusalKey\(err\.code\);(\s*\/\/[^\n]*)*\s*if \(words\) return t\(words\);/
           );
           return (
             at > u.indexOf('if (isTokenRefusal(err))') &&
@@ -35993,12 +36001,18 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       ],
       'S3 1 on the server: /api/session gives the zone; a real cashier (no company view) reads the same time as the owner'
     );
+    // #77 G2: the shell's template lives in AppShell.vue; App.vue passes
+    // the page (router-view) in as its slot.
+    const shellSrc = fs.readFileSync(
+      path.join(root, 'ui/src/components/AppShell.vue'),
+      'utf8'
+    );
     const appSrc = fs.readFileSync(path.join(root, 'ui/src/App.vue'), 'utf8');
     t.ok(
       // #95: the page (and a viewer's banner above it) in the v-else.
-      /v-if="session\.token && session\.zoneLoading"[\s\S]*?<template v-else>[\s\S]*?<router-view \/>\s*<\/template>/.test(
-        appSrc
-      ),
+      /v-if="session\.token && session\.zoneLoading"[\s\S]*?<template v-else>[\s\S]*?<slot \/>\s*<\/template>/.test(
+        shellSrc
+      ) && /<AppShell[\s\S]*?>\s*<router-view \/>\s*<\/AppShell>/.test(appSrc),
       'App.vue shows the page only once the zone is known (or given up on)'
     );
     ses.signIn(APPROVER_TOKEN, 'Zone Owner');

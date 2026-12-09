@@ -32,7 +32,7 @@ import SourceFiles from '../components/SourceFiles.vue';
 import ImportSourceNote from '../components/ImportSourceNote.vue';
 import { SOURCE_DOCUMENTS } from '../lib/sources';
 import { canPrint } from '../lib/print';
-import { orderOf } from '../lib/orders';
+import { orderOf, orderStatusKey } from '../lib/orders';
 import { isStockSchema, stockLinks } from '../lib/stock';
 import { documentTone } from '../lib/statusTone';
 import SettlesList from '../components/SettlesList.vue';
@@ -127,8 +127,17 @@ const tone = {
 } as const;
 /** A document's status in words; one the views don't list, as given. */
 const statusWords = (s: string) => {
-  const k = documentStatusKey(s);
+  // ui r140: an order's own states ('draft', 'confirmed', …) in its words.
+  const k = documentStatusKey(s) ?? orderStatusKey(s);
   return k ? t(k) : s;
+};
+/**
+ * ui r140: a state with its own colour (an order's 'confirmed' is blue, as
+ * on the order's page); the rest by draft, posted or cancelled.
+ */
+const statusTone = (s: string, st: keyof typeof tone) => {
+  const own = documentTone(s);
+  return own === 'default' ? tone[st] : own;
 };
 /** A document's type in words (r23, lib/docTypes); unnamed: as given. */
 const typeName = (
@@ -158,7 +167,7 @@ usePageTitle(() =>
           {{ typeName(d.schemaName, d) }}
           <span class="id whitespace-nowrap">{{ d.name }}</span>
         </h1>
-        <Badge :variant="tone[state]" data-test="doc-status">{{
+        <Badge :variant="statusTone(d.status, state)" data-test="doc-status">{{
           statusWords(d.status)
         }}</Badge>
       </header>

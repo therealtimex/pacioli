@@ -377,8 +377,11 @@ export interface DocumentViewPayload {
 export function documentState(
   status: string
 ): 'draft' | 'posted' | 'cancelled' {
-  if (status === 'Draft') return 'draft';
-  if (status === 'Cancelled') return 'cancelled';
+  // ui r140 (the bookkeeper's v0.4.7 check): an order's view says 'draft'
+  // and 'cancelled' in lower case; it was read as posted (green).
+  const s = String(status ?? '').toLowerCase();
+  if (s === 'draft') return 'draft';
+  if (s === 'cancelled') return 'cancelled';
   return 'posted';
 }
 

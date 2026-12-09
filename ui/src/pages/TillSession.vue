@@ -39,6 +39,7 @@ import OwnerRunLine from '../components/till/OwnerRunLine.vue';
 import CashierMark from '../components/till/CashierMark.vue';
 import SalesList from '../components/till/SalesList.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
+import { useTillNotes } from '../lib/useTillNotes';
 
 const props = defineProps<{ name: string }>();
 usePageTitle(() => t('till.session.title', { session: props.name }));
@@ -53,6 +54,8 @@ const s = useLoad(
     ).session,
   () => props.name
 );
+/** ui r140: the till's notes for its section (the card reads nothing). */
+const tillNotes = useTillNotes(() => s.data.value?.section?.till);
 onMounted(s.load);
 watch(() => props.name, () => void s.load());
 /**
@@ -374,6 +377,7 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
         v-if="s.data.value.section"
         :section="s.data.value.section"
         source="stored"
+        :denominations="tillNotes"
       />
 
       <Card class="p-4 space-y-3">

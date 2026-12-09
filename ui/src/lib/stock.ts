@@ -165,7 +165,7 @@ export function stockPostedTotal(c: Record<string, unknown>): string | null {
 
 /** A ledger entry's quantity, signed: "+100" in, "−30" out. */
 export function signedQuantity(q: number): string {
-  return q > 0 ? `+${q}` : String(q);
+  return q > 0 ? `+${q}` : String(q).replace(/^-/, '\u2212');
 }
 
 /** The tie's difference as the view gives it, and whether it is zero. */

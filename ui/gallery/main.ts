@@ -9,6 +9,7 @@ import '../src/styles.css';
 import Frame from './Frame.vue';
 import Gallery from './Gallery.vue';
 import { manifest } from './registry';
+import { APP_ROUTES } from './routes';
 
 // Every page and scenario, as data, for the headless pass
 // (ui/tests/testGallery.spec.ts) and anyone scripting a review.
@@ -22,14 +23,14 @@ if (new URLSearchParams(window.location.search).has('frame')) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      // #69 D1: the document and approval links of the Document entries,
-      // by the app's own route names (ui/src/router.ts).
-      {
-        path: '/doc/:schemaName/:name',
-        name: 'document',
+      // #69 D1, #77 G2: every app route by its own path and name
+      // (ui/src/router.ts), so the Document entries' links and the shell's
+      // menus resolve as in the app.
+      ...APP_ROUTES.map(([path, name]) => ({
+        path,
+        name,
         component: { render: () => null },
-      },
-      { path: '/a/:id', name: 'detail', component: { render: () => null } },
+      })),
       { path: '/:any(.*)*', component: { render: () => null } },
     ],
   });

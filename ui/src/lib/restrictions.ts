@@ -60,6 +60,13 @@ export const keepsRestrictions = (
   view: { reportingPack?: string | null } | null | undefined
 ) => view?.reportingPack === 'us-nonprofit';
 
+/**
+ * The release form's field ids, and the card's Release button
+ * (`releaseId(name, 'open')`), so focus can come back to it (ui r140).
+ */
+export const releaseId = (restriction: string, field: string) =>
+  `rr-${field}-${restriction.replace(/[^\w-]+/g, '-')}`;
+
 /** The status in the address, or `open` (the view's default). */
 export const restrictionStatus = (v: unknown): RestrictionStatus =>
   (RESTRICTION_STATUSES as readonly unknown[]).includes(v)

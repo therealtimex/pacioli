@@ -1,0 +1,54 @@
+{
+  "name": "EInvoiceIssue",
+  "label": "E-invoice Issue",
+  "naming": "manual",
+  "isSingle": false,
+  "create": false,
+  "description": "Pacioli (#114): one e-invoice sent, or to be sent, to the company's e-invoice provider for a posted sales invoice, and what came back. Not a posting: the invoice posted on its own approval; this records its issuing, which follows. The provider's credentials are never stored here.",
+  "fields": [
+    { "fieldname": "name", "label": "Id", "fieldtype": "Data", "required": true, "readOnly": true },
+    { "fieldname": "invoice", "label": "Sales Invoice", "fieldtype": "Link", "target": "SalesInvoice", "required": true, "readOnly": true },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        { "value": "original", "label": "Original" },
+        { "value": "adjusting", "label": "Adjusting" },
+        { "value": "replacing", "label": "Replacing" }
+      ]
+    },
+    { "fieldname": "provider", "label": "Provider", "fieldtype": "Data", "required": true, "readOnly": true },
+    { "fieldname": "clientRef", "label": "Client Reference", "fieldtype": "Data", "required": true, "readOnly": true },
+    { "fieldname": "request", "label": "Request", "fieldtype": "Text", "required": true, "readOnly": true },
+    { "fieldname": "requestSha256", "label": "Request SHA-256", "fieldtype": "Data", "required": true, "readOnly": true },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        { "value": "queued", "label": "Queued" },
+        { "value": "sending", "label": "Sending" },
+        { "value": "issued", "label": "Issued" },
+        { "value": "awaiting-code", "label": "Awaiting the tax authority's code" },
+        { "value": "refused", "label": "Refused" },
+        { "value": "unknown", "label": "Unknown" }
+      ]
+    },
+    { "fieldname": "attempts", "label": "Sends", "fieldtype": "Int", "readOnly": true },
+    { "fieldname": "series", "label": "Series (Ký hiệu)", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "number", "label": "Number (Số hóa đơn)", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "issuedAt", "label": "Issued At", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "lookupCode", "label": "Lookup Code (Mã tra cứu)", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "authorityCode", "label": "Tax Authority Code (Mã CQT)", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "providerRef", "label": "Provider Reference", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "errorCode", "label": "Provider Code", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "errorMessage", "label": "Provider Message", "fieldtype": "Text", "readOnly": true },
+    { "fieldname": "events", "label": "Events", "fieldtype": "Text", "readOnly": true }
+  ],
+  "keywordFields": ["invoice", "status"]
+}

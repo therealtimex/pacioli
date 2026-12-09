@@ -329,3 +329,82 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
 - **The CSV** (`format: "csv"`): the summary as `key,value` rows with the preview line first, then Part VIII (`part,line,label,amount,accounts,note`; an empty line has no amount and says why) and Part IX (`part,line,label,total,program,management,fundraising,accounts`), then any unmapped accounts and those left out of Part IX.
 - **Not built yet:** the UI page (ui-dev); 990-EZ's own line layout; schedules (A, G), e-filing and state returns.
 - **Status: preview, needs local review** (a US preparer, through the Human).
+
+## Vietnam: VAT return 01/GTGT (#109 part 1), preview
+
+`get_vat_return {period, carriedForwardIn?, adjustmentDown?, adjustmentUp?, takenOver?, investmentOffset?, refundRequested?}` (`agent-tools/tools/vatReturn.ts`). This is the VAT return for the deduction method (*phương pháp khấu trừ*), read-only, for a month (`"2026-10"`) or a quarter (`"2026-Q4"`).
+- **Pacioli never files or submits it.** Every answer starts with "Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return." The refusals carry the same sentence in `details.preview`.
+- **No page this round:** ui-dev adds one later.
+
+### Sources
+
+- **The form, read:** Mẫu số 01/GTGT, Appendix II of **Circular 89/2026/TT-BTC** (30/06/2026). I read the signed text (the Ministry of Finance's signature, 15/07/2026), pp. 241–243: the form and its notes 1–7. The copy is hosted by a commercial site (luatvietnam.vn's PDF of the official text), because the government portals (vbpl.vn, datafiles.chinhphu.vn) had no copy we could reach.
+- **In force from 01/07/2026:**
+  - Art. 99.1: in force from that date.
+  - Art. 99.3: it repeals Circular 80/2021 and its amendments (94/2025, 21/2026).
+  - Art. 100.1: returns for tax periods before 01/07/2026 keep the forms in force then.
+- **Periods before 2026-07 are refused.** The earlier form (Circular 80 as amended) was not read from a primary source, so those periods get `BUSINESS_RULE_VIOLATION`, `details.reason: VAT_RETURN_FORM_NOT_VERIFIED`.
+- **Monthly or quarterly**, Art. 19.1:
+  - monthly is the rule;
+  - quarterly is the company's choice when the previous year's revenue was 50 billion đồng or less;
+  - one form for both, through [01b] "Tháng … /Quý …".
+  - `declares` and `periodLabel` follow from `period`. Pacioli keeps no setting for it yet.
+- **The 8% rate, secondary sources only.** The form has no 8% line.
+  - **The rate itself:** Resolution 204/2025/QH15 and Decree 174/2025/NĐ-CP put 10% goods at 8% from 01/07/2025 to 31/12/2026. Neither text was read; this comes from secondary write-ups.
+  - **On the return:** MISA's help (helpact.misa.vn/?p=30845) says 8% sales go on [32]/[33] with the reduced tax, together with the decree's reduction appendix. That page dates from the Resolution 101/2023 period.
+  - Pacioli does this, marks [32]/[33] `basis: "secondary"` when there are 8% sales, and gives the 10% and 8% parts in `reducedRate`. It does not produce the reduction appendix.
+
+### The indicator map
+
+| Indicator | Label (as printed) | Pacioli |
+|---|---|---|
+| [21] | Không phát sinh hoạt động mua, bán trong kỳ | `true` when the period has no sales and no purchase invoice. |
+| [22] | Thuế GTGT còn được khấu trừ kỳ trước chuyển sang | `carriedForwardIn` (the last return's [43]). Else from the ledger: 1331's balance less 33311's on the day before the period, when more than zero (`source: "ledger"`). With a stated figure, the ledger's is shown beside it (`fromLedger`). |
+| [23] / [24] | Giá trị và thuế GTGT của hàng hóa, dịch vụ mua vào | Every purchase invoice in the period's purchase VAT list (`get_vat_invoice_list kind purchase`, by posting date), every category. The VAT is what the invoices posted to 1331. |
+| [23a] / [24a] | Trong đó: hàng hóa nhập khẩu | Not filled (`notFilled`): the books don't mark imports. VAT paid at customs (33312 → 1331) is on no purchase invoice, so it shows as a ledger difference. |
+| [25] | Thuế GTGT … được khấu trừ kỳ này | = [24]. The books carry input VAT on 1331 only when it is deducted. VAT kept in the cost (an invoice with no VAT template) is in [23] but not [24]; `purchasesWithoutVat` lists those purchases by category. |
+| [26] | … không chịu thuế GTGT | KCT sales. |
+| [29] | … thuế suất 0% | 0% sales. |
+| [30] / [31] | … thuế suất 5% | 5% sales and their VAT. |
+| [32] / [33] | … thuế suất 10% | 10% sales and their VAT, **plus 8%** with its reduced VAT (secondary, above). |
+| [32a] | … không kê khai tính nộp thuế | KKKNT sales. |
+| [32b] | … không tính vào giá tính thuế GTGT | Not filled (note 3): the books don't tell these apart; 0 in [27]. |
+| [27] / [28] | … chịu thuế GTGT | [27]=[29]+[30]+[32]+[32a]-[32b]; [28]=[31]+[33], as printed. |
+| [34a] | … không thuộc phạm vi điều chỉnh của pháp luật thuế GTGT | Not filled (note 4, Decree 181/2025 Art. 40.2); 0 in [34]. |
+| [34] / [35] | Tổng doanh thu và thuế GTGT … bán ra | [34]=[26]+[27]+[34a]; [35]=[28]. |
+| [36] | Thuế GTGT phát sinh trong kỳ | [35]-[25]. |
+| [37] / [38] | Điều chỉnh giảm / tăng | `adjustmentDown` / `adjustmentUp` (note 5). Else 0, and listed in `notFilled`. |
+| [39a] | Thuế GTGT nhận bàn giao được khấu trừ trong kỳ | `takenOver` (note 6: an investment project, a closed branch, a division or merger). Else 0, listed. |
+| [40a] | … phải nộp của hoạt động sản xuất kinh doanh | ([36]-[22]+[37]-[38]-[39a]) when ≥ 0. |
+| [40b] | … dự án đầu tư được bù trừ | `investmentOffset` (note 7, from 02/GTGT), at most [40a] (refused beyond). Else 0, listed. |
+| [40] | Thuế GTGT còn phải nộp trong kỳ | [40a]-[40b]. |
+| [41] | Thuế GTGT chưa khấu trừ hết kỳ này | The same expression when ≤ 0, **given as a positive amount**. The form prints it as "≤ 0", yet it also requires [42] ≤ [41] and [43]=[41]-[42]. |
+| [42] | Thuế GTGT đề nghị hoàn | `refundRequested`, at most [41] (refused beyond). Else 0. |
+| [43] | … còn được khấu trừ chuyển kỳ sau | [41]-[42]. |
+
+### The ledger tie and issues
+
+- **`ledger`** compares the period's movement on 33311 with [28], and on 1331 with [24].
+  - **Left out and listed** (`settlementsLeftOut`): entries that only settle VAT. That is 33311 debited against 1331 (the offset, `kind: "offset"`), or against a bank or cash account (the payment, `"payment"`).
+  - **Named as a difference** (`differences`): any other entry on either account, for example import VAT, or a journal entry posting VAT by hand. `ties` is then `false`, and `issues` has `LEDGER_DIFFERS`.
+  - **The return itself still comes from the VAT lists.**
+- **`issues`** also has `SALES_WITHOUT_VAT_CATEGORY`: sales lines with no VAT template, left out of every line and named.
+- **[22] from the ledger assumes** the earlier returns' payable was offset or paid before the period starts. If it wasn't, state `carriedForwardIn`.
+
+### HTKK XML (not this round)
+
+- The tax portal checks the XML that HTKK exports against an XSD. Its error is "Tờ khai không đúng định dạng với XSD" (secondary: dhtaxlaw.com.vn).
+- HTKK 5.8.4 updated 01/GTGT and 02/GTGT, and is required from 19/11/2026 (Tạp chí Thuế–Hải quan, the Ministry of Finance's magazine).
+- No published schema, version or element names were found. They would have to come from the HTKK install package or a file it exports.
+
+### Not built yet, and status
+
+- **Not built yet:**
+  - the page (ui-dev);
+  - the HTKK XML;
+  - the reduction appendix for 8%;
+  - attachments 01-2, 01-3, 01-6, 01-7 and 01-8/GTGT;
+  - the forms before 2026-07;
+  - a setting for monthly or quarterly;
+  - marking a purchase as imported or as not deductible.
+- **Status: preview, needs local review** (a Vietnamese accountant, through the Human).

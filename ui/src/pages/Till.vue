@@ -47,7 +47,6 @@ import {
   isZero,
   pricedAddsUp,
   pricedPartShown,
-  methodLabel,
   returnNotFoundText,
   unitLabel,
   scanQuantity,
@@ -91,6 +90,8 @@ import SalesList from '../components/till/SalesList.vue';
 import ReturnForm from '../components/till/ReturnForm.vue';
 import TillReceipt from '../components/till/TillReceipt.vue';
 import ReceiptPrint from '../components/till/ReceiptPrint.vue';
+import PayFields from '../components/till/PayFields.vue';
+import PayBar from '../components/till/PayBar.vue';
 
 /** The core's till refusals in words; anything else as usual. */
 const handleError = (err: unknown) =>
@@ -1474,123 +1475,25 @@ const payWords = computed(() => {
               }}</Alert
             >
 
-            <fieldset class="space-y-2" :disabled="sending">
-              <legend class="font-semibold">{{ t('till.pay.title') }}</legend>
-              <div
-                v-for="(m, i) in shownMethods"
-                :key="m.name"
-                class="space-y-2"
-              >
-                <div class="flex flex-wrap items-end gap-2">
-                  <div class="space-y-1 grow">
-                    <Label :for="`till-pay-${i}`">{{
-                      m.type === 'Cash'
-                        ? t('till.pay.cashReceived', {
-                            method: methodLabel(m.name),
-                          })
-                        : methodLabel(m.name)
-                    }}</Label>
-                    <Input
-                      :id="`till-pay-${i}`"
-                      :model-value="paid[m.name] ?? ''"
-                      size="sm"
-                      class="tnum text-right"
-                      inputmode="decimal"
-                      autocomplete="off"
-                      :data-method="m.name"
-                      data-test="till-pay"
-                      @update:model-value="typed(m.name, $event)"
-                      @keydown.enter.prevent="sell(false)"
-                    />
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    :disabled="!priced"
-                    @click="exact(m.name)"
-                    >{{ t('till.pay.rest') }}</Button
-                  >
-                </div>
-                <!-- #97 item 3: quick amounts, into the first cash field. -->
-                <div
-                  v-if="m.name === cashMethods[0]?.name && quick.length"
-                  class="flex flex-wrap gap-2"
-                  role="group"
-                  :aria-label="t('till.pay.quick')"
-                >
-                  <Button
-                    v-for="(a, n) in quick"
-                    :key="a"
-                    variant="secondary"
-                    size="sm"
-                    class="tnum"
-                    :disabled="stale || pricing"
-                    :data-amount="a"
-                    :aria-label="
-                      t('till.pay.quickLabel', { amount: amt(a, cur) })
-                    "
-                    data-test="till-quick"
-                    @click="quickPay(a)"
-                    >{{
-                      n === 0
-                        ? t('till.pay.exact', { amount: amt(a, cur) })
-                        : amt(a, cur)
-                    }}</Button
-                  >
-                </div>
-              </div>
-              <!-- #97 item 4: the other methods, one tap, with the rest. -->
-              <div
-                v-if="otherMethods.length"
-                class="flex flex-wrap items-center gap-2 text-sm"
-                data-test="till-pay-others"
-              >
-                <span class="text-text-muted">{{ t('till.pay.another') }}</span>
-                <Button
-                  v-for="m in otherMethods"
-                  :key="m.name"
-                  variant="outline"
-                  size="sm"
-                  :disabled="!priced"
-                  :data-method="m.name"
-                  data-test="till-pay-other"
-                  @click="payOther(m.name)"
-                  >{{ methodLabel(m.name) }}</Button
-                >
-              </div>
-            </fieldset>
-            <p
-              v-if="pay"
-              class="text-lg font-semibold tnum"
-              role="status"
-              data-test="till-change"
-            >
-              {{ payWords }}
-            </p>
-            <div class="flex flex-wrap gap-2">
-              <Button
-                :disabled="!canSell"
-                :loading="sending"
-                data-test="till-sell"
-                @click="sell(false)"
-                >{{ t('till.sell') }}</Button
-              >
-              <Button
-                variant="outline"
-                :disabled="!canSell"
-                data-test="till-sell-print"
-                @click="sell(true)"
-                >{{ t('till.sellPrint') }}</Button
-              >
-              <!-- #97 v2: a customer who walks away. -->
-              <Button
-                variant="ghost"
-                :disabled="sending"
-                data-test="till-clear"
-                @click="clearSale"
-                >{{ t('till.clear') }}</Button
-              >
-            </div>
+            <PayFields
+              :methods="shownMethods"
+              :paid="paid"
+              :priced="!!priced"
+              :quick-for="cashMethods[0]?.name ?? null"
+              :quick="quick"
+              :quick-disabled="stale || pricing"
+              :others="otherMethods"
+              :status="pay ? payWords : null"
+              :currency="cur"
+              :can-sell="canSell"
+              :sending="sending"
+              @type="typed"
+              @rest="exact"
+              @quick="quickPay"
+              @other="payOther"
+              @sell="sell"
+              @clear="clearSale"
+            />
             <HelpText>{{ t('till.draftsOnly') }}</HelpText>
           </template>
           <Alert v-if="saleError" tone="error" data-test="till-sale-error">{{
@@ -1602,67 +1505,20 @@ const payWords = computed(() => {
            while the cart scrolls (shown while the till is one column).
            v2 (S3 1): after a sale, its done line (or the error) stays
            here until the next scan. -->
-      <div
+      <PayBar
         v-if="!cashierOnly && (cart.length || lastSale || saleError)"
-        class="till-paybar"
-        data-test="till-paybar"
-      >
-        <template v-if="cart.length">
-          <div class="min-w-0">
-            <div class="text-xs text-text-muted">
-              {{ t('till.receipt.total') }}
-            </div>
-            <div
-              v-if="priced && !(totalWhy && !updating)"
-              class="text-lg font-semibold tnum"
-            >
-              {{ amt(priced.grandTotal, cur) }}
-              <Icon v-if="updating" name="spinner" />
-            </div>
-            <div
-              v-else
-              class="text-sm text-status-warn-fg"
-              data-test="till-paybar-why"
-            >
-              <Icon v-if="updating" name="spinner" /> {{ totalWhy }}
-            </div>
-            <div v-if="pay && priced && !totalWhy" class="text-xs tnum">
-              {{ payWords }}
-            </div>
-            <div
-              v-if="saleError"
-              class="text-xs text-status-danger-fg"
-              role="alert"
-              data-test="till-paybar-error"
-            >
-              {{ saleError }}
-            </div>
-          </div>
-          <Button
-            :disabled="!canSell"
-            :loading="sending"
-            data-test="till-paybar-sell"
-            @click="sell(false)"
-            >{{ t('till.sell') }}</Button
-          >
-        </template>
-        <p
-          v-else-if="lastSale"
-          class="text-sm font-semibold"
-          role="status"
-          data-test="till-paybar-done"
-        >
-          {{ doneWords }}
-        </p>
-        <p
-          v-else
-          class="text-sm text-status-danger-fg"
-          role="alert"
-          data-test="till-paybar-error"
-        >
-          {{ saleError }}
-        </p>
-      </div>
+        :has-cart="cart.length > 0"
+        :total="priced ? priced.grandTotal : null"
+        :currency="cur"
+        :updating="updating"
+        :why="totalWhy"
+        :status="pay ? payWords : null"
+        :sale-error="saleError"
+        :done="lastSale ? doneWords : null"
+        :can-sell="canSell"
+        :sending="sending"
+        @sell="sell(false)"
+      />
 
       <Card
         v-if="lastSale && !cashierOnly"
@@ -1821,29 +1677,7 @@ const payWords = computed(() => {
 .till-qty {
   width: 6rem;
 }
-/* #97 item 2: the phone's pay bar, at the bottom of the screen while the
-   cart scrolls; from 48 rem the pay box beside or under the cart is in
-   view and the bar is hidden. */
-.till-paybar {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
-}
-/* #97 v2 (S4 4): wherever the till is one column (the grid's own
-   breakpoint, 60 rem of content), not only on a phone. */
-@container content (min-width: 60rem) {
-  .till-paybar {
-    display: none;
-  }
-}
+/* A line discount's percent field. */
 .till-pct {
   width: 4.5rem;
 }

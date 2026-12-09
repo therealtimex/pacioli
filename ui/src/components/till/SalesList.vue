@@ -75,8 +75,10 @@ defineEmits<{ (e: 'discard', sale: TillSale): void }>();
           <td class="tnum" role="cell" :data-label="t('till.col.time')">
             {{ when(s.at) }}
           </td>
+          <!-- ui r140 (task 77 S3): break-words doesn't narrow a table
+               cell; anywhere does, so a long name wraps at 390 and 560. -->
           <td
-            class="break-words"
+            class="wrap-anywhere"
             role="cell"
             :data-label="t('till.col.customer')"
           >

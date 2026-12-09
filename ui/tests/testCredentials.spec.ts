@@ -1181,8 +1181,8 @@ test('#95: the refusals in words; a revoked sign-in signs out', async (t) => {
     `${fill(en['credentials.refused.nameMismatch'], {
       name: 'Sample Owner',
       given: 'Somebody',
-    })} (APPROVER_NAME_MISMATCH)`,
-    'the name the key decides as, and the name given'
+    })}`,
+    'the name the key decides as, and the name given (ui r140: no code after the words)'
   );
   for (const [code, key] of [
     ['VIEWER_NOT_ALLOWED', 'credentials.refused.viewerNotAllowed'],
@@ -1193,7 +1193,7 @@ test('#95: the refusals in words; a revoked sign-in signs out', async (t) => {
       real.handleError(
         new ApiError(code === 'READ_NOT_RECORDED' ? 503 : 403, code, 'x')
       ),
-      `${en[key]} (${code})`,
+      en[key],
       code
     );
   }
