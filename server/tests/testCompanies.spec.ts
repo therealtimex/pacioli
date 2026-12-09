@@ -282,6 +282,31 @@ test('companies: the owner makes a second company; its folder and tokens are pri
     [400, 'company_id'],
     'the id "main" is refused'
   );
+  // #107/#98 (core r95): a type without a pack yet, or of another country,
+  // is refused before the company's folder is made.
+  for (const [organizationType, words] of [
+    ['micro', '#116'],
+    ['c-corp', 'not an organization type for Vietnam'],
+  ]) {
+    const typed = await call('POST', '/api/companies', MAIN_TOKEN, {
+      id: 'acme-typed',
+      companyName: 'Vi Mô',
+      country: 'Vietnam',
+      organizationType,
+    });
+    const error = (typed.json.error ?? {}) as { message?: string };
+    t.deepEqual(
+      [typed.status, code(typed), String(error.message).includes(words)],
+      [400, 'company_fields', true],
+      `organizationType ${organizationType}: 400 company_fields (${String(
+        error.message
+      )})`
+    );
+    t.notOk(
+      fs.existsSync(path.join(dir, 'companies', 'acme-typed')),
+      `organizationType ${organizationType}: no folder left behind`
+    );
+  }
   const made = await call('POST', '/api/companies', MAIN_TOKEN, {
     id: 'acme-vn',
     companyName: 'Công ty Tách Biệt',
@@ -1104,15 +1129,18 @@ test("companies (#64): the owner's list gives countries; archive refuses non-own
         'currency',
         'dateFormat',
         'defaultChart',
+        // #107/#98 (core r95).
+        'defaultOrganizationType',
         'fiscalYearStart',
         'name',
+        'organizationTypes',
         'timeZone',
         'timeZones',
       ],
       ['vn', 'VND', true],
       [],
     ],
-    "the owner's list: countries as the setup page offers them (name, code, currency, fiscal year start, date format, charts, default chart, time zone and the country's zones #84); none archived"
+    "the owner's list: countries as the setup page offers them (name, code, currency, fiscal year start, date format, charts, default chart, time zone and the country's zones #84, organization types #107/#98); none archived"
   );
   const asAcme = await call('GET', '/api/companies', acme.approverToken);
   t.notOk(

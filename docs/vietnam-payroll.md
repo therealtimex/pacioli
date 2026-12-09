@@ -37,6 +37,9 @@ VND (`BUSINESS_RULE_VIOLATION`).
   - `taxExemptPay` (optional): the part of the gross pay exempt from income
     tax, such as an allowance within its limit.
   - `dependants`: registered dependants (người phụ thuộc).
+  - `resident` (optional, default `true`): `false` for a non-resident, taxed
+    at the flat non-resident rate (20%) on the taxable income, with no
+    family deduction (r182, #109).
   - `expenseAccount` (draft only, optional): this employee's expense
     account, instead of the run's.
 
@@ -127,8 +130,10 @@ It drafts the same entry as `create_draft_vn_payroll_entry` (the same amount on 
 
 ## Not handled
 
-- The flat 10% withholding for contracts under three months, and
-  non-resident employees (20%).
+- The flat 10% withholding for contracts under three months. (Non-residents
+  are handled since r182: `resident: false`, 20% of the taxable income with
+  no family deduction, Luật Thuế TNCN Art. 25; the rule row is pending
+  review under the 2025 law.)
 - The state sector, where BHTN is capped at 20 × the base salary.
 - The reduced 0.3% occupational-accident rate a company may be granted.
 - Tax on bonuses paid in another month, the year-end tax finalisation

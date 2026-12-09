@@ -63,6 +63,7 @@ import {
 } from '../selfApproval';
 import { setPeriodLock } from 'models/closing/periodLock';
 import { accountName, setupVnTestFyo } from './vnFixture';
+import { offeredOrganizationTypes } from 'models/organizationType';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -298,6 +299,10 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
         // #95: the owner's name and whom the agent drafts for, unset.
         ownerApproverName: null,
         agentDraftsFor: null,
+        // #107/#98 (core r95): a Vietnam company on TT133, and the
+        // country's types.
+        organizationType: 'tt133',
+        organizationTypes: offeredOrganizationTypes('vn'),
       },
     ],
     'GET: both settings and the time zone (#84)'
