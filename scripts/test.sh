@@ -56,10 +56,11 @@
 # (core r93); 301 with #95's testCredentials (ui r138); 303 with #90's
 # testRestrictedCashFlow and #89's testStatementAccountOrder (core2 r117).
 # 304 with #94's view-routes spec (tools r129); 305 with #97's
-# testTillSelling97 (task 97).
+# testTillSelling97 (task 97); 306 with #95's testCredentialsFollowups
+# (ui r139).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=305
+MIN_SPEC_FILES=306
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

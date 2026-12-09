@@ -286,7 +286,9 @@ async function send() {
         <span class="font-medium" data-test="deciding-as">{{
           t('decide.decidingAs', { name: deciderName() })
         }}</span>
+        <!-- #95 r139: a named approver decides as their own name only. -->
         <Button
+          v-if="!named"
           variant="link"
           size="sm"
           :disabled="Boolean(choice) || sending"

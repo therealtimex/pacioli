@@ -1206,7 +1206,7 @@ export default language({
     'own.refused.selfApproval':
       'A Delegate cannot approve a draft the same principal made. A Human, or another approver, must decide it. Nothing was decided.',
     'own.refused.secondApprover':
-      'This company requires a second approver: someone other than the drafter must approve it. Nothing was approved or posted.',
+      'This company requires a second approver: you can’t approve what you drafted, or what the agent drafted for you. Nothing was approved or posted.',
     'own.refused.agentsRequest':
       'An agent asked for this approval, so the agent posts it. The approval UI posts only drafts a person made here. Nothing was posted.',
     'own.refused.pending': 'It is not approved yet. Nothing was posted.',
@@ -1239,6 +1239,8 @@ export default language({
     'decision.credential.owner': 'Decided with the owner’s approver key.',
     'decision.credential.person':
       'Decided with their own approver sign-in, {id}.',
+    'decision.credential.named':
+      'Decided with {name}’s own approver sign-in, {id}.',
     'decision.credential.revoked': '(sign-in revoked {date})',
     'lapsed.revokedTitle':
       'This approval cannot post: the sign-in that approved it was revoked.',
@@ -1332,6 +1334,63 @@ export default language({
       'Drafted by the agent for {id} (as the owner set it).',
     'approval.draftedFor.unknown':
       'Drafted by the agent; Pacioli doesn’t know for whom.',
+    // #95 r139: Product/UX's look at r138.
+    'approval.draftedFor.named':
+      'Drafted by the agent for {name} ({id}), as the owner set it.',
+    'credentials.read.approvals':
+      'Approvals list',
+    'credentials.read.approval':
+      'Approval {id}',
+    'credentials.read.batch':
+      'Batch {id}',
+    'credentials.read.ledger':
+      'Ledger of {account}',
+    'credentials.read.sources':
+      'Source files of {doc}',
+    'credentials.read.sourceFile':
+      'A source file',
+    'credentials.read.statement':
+      'A party statement (PDF)',
+    'credentials.read.accounts':
+      'Chart of accounts',
+    'credentials.read.session':
+      'Signed in',
+    'credentials.read.whoami':
+      'Checked who’s signed in',
+    'credentials.read.company':
+      'The company’s details',
+    'credentials.read.counts':
+      'The count of waiting requests',
+    'credentials.read.times':
+      '×{count}',
+    'credentials.reads.hidden.one':
+      '{count} of the app’s own reads hidden (signing in, the company’s details, the menu’s count).',
+    'credentials.reads.hidden.other':
+      '{count} of the app’s own reads hidden (signing in, the company’s details, the menu’s count).',
+    'credentials.reads.showAll':
+      'Show all',
+    'credentials.reads.hideBackground':
+      'Hide the app’s own reads',
+    'credentials.revokeLapses.one':
+      'If you revoke it, {count} request {name} approved lapses before it posts: {ids}.',
+    'credentials.revokeLapses.other':
+      'If you revoke it, {count} requests {name} approved lapse before they post: {ids}.',
+    'credentials.revokeLapsesNone':
+      'Nothing {name} approved is waiting to post: nothing lapses.',
+    'credentials.revokeLapsesLookup':
+      'Looked up on this page in the approvals list. When you revoke, the server decides what lapses and says so.',
+    'sources.viewer':
+      'Source files aren’t shown to a viewer.',
+    'route.blocked.owner':
+      'That page is for the owner.',
+    'route.blocked.viewer':
+      'That page isn’t for a viewer: a viewer reads the books.',
+    'inbox.tab.waitingAll':
+      'Waiting',
+    'inbox.tab.waitingAllCount':
+      'Waiting ({count})',
+    'till.ownerRunHelpNamed':
+      'This till can approve and post as well as sell. Anyone at this screen acts as {name}: sign out before leaving it.',
     'credentials.draftsFor.title': 'Whom your agent drafts for',
     'credentials.draftsFor.intro':
       'Your agent’s key is the company’s, not a person’s. Say whose work it drafts: that person approving an agent’s request is then approving their own work, which is refused when a second approver is required. This is your statement; Pacioli can’t check it.',

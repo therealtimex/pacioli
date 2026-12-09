@@ -339,7 +339,10 @@ const tabs = computed(() => [
     value: 'waiting',
     label:
       waitingCount.value === null
-        ? t('inbox.tab.waiting')
+        ? t(session.role === 'viewer' ? 'inbox.tab.waitingAll' : 'inbox.tab.waiting')
+        : // #95 r139 (S4 1): a viewer decides nothing: nothing waits for them.
+        session.role === 'viewer'
+        ? t('inbox.tab.waitingAllCount', { count: waitingCount.value })
         : t('inbox.tab.waitingCount', { count: waitingCount.value }),
     attrs: { 'data-tab': 'waiting' },
   },

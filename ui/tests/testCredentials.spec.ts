@@ -47,7 +47,7 @@ import {
 import type { Credential, CredentialRead } from '../src/lib/credentials';
 import fs from 'fs';
 import { WAITING_JOURNAL } from '../gallery/sample/inbox';
-import { allNodes, mountPage, settle, textOf } from './sfc';
+import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
 const src = path.resolve(__dirname, '../src');
@@ -153,9 +153,10 @@ const read = (i: number): CredentialRead => ({
   credential: 'CRED-0001',
   credentialKind: 'viewer',
   at: '2026-12-08T03:00:00.000Z',
-  route: 'view',
-  path: '/api/view/trial-balance',
-  query: i === 0 ? { to: '2026-11-30' } : null,
+  // r139: each its own request (consecutive alike reads fold into one row).
+  route: 'approvals/:id',
+  path: `/api/approvals/APR-${String(i + 1).padStart(4, '0')}`,
+  query: null,
 });
 
 type Call = { what: string; args: Any[] };
@@ -980,7 +981,11 @@ test('#95: a rejection’s sign-in line doesn’t say approved (vi, pl; Product/
   // The line names the sign-in that decided, whichever way: "Decided
   // with …". vi and pl said "approved" (Đã duyệt / Zatwierdzono), wrong
   // on a rejection.
-  const said = async (lang: Lang, approverCredential: string) => {
+  const said = async (
+    lang: Lang,
+    approverCredential: string,
+    approverCredentialName?: string
+  ) => {
     as('owner', lang);
     const page = await mountPage(path.join(parts, 'DecisionRecord.vue'), {
       props: {
@@ -992,6 +997,7 @@ test('#95: a rejection’s sign-in line doesn’t say approved (vi, pl; Product/
           decidedAt: '2026-12-07T03:00:00.000Z',
           signatureValid: true,
           approverCredential,
+          ...(approverCredentialName ? { approverCredentialName } : {}),
           credentialRevokedAt: null,
         },
       },
@@ -1002,20 +1008,30 @@ test('#95: a rejection’s sign-in line doesn’t say approved (vi, pl; Product/
     return out;
   };
   t.deepEqual(
-    [await said('vi', 'owner'), await said('vi', 'CRED-0003')],
+    [
+      await said('vi', 'owner'),
+      await said('vi', 'CRED-0003'),
+      await said('vi', 'CRED-0003', 'Sam Rivera (sample)'),
+    ],
     [
       'Quyết định bằng khóa người duyệt của chủ sở hữu.',
-      'Quyết định bằng mã người duyệt riêng của họ, CRED-0003.',
+      'Quyết định bằng khóa người duyệt riêng của họ, CRED-0003.',
+      'Quyết định bằng khóa người duyệt riêng của Sam Rivera (sample), CRED-0003.',
     ],
-    'vi: "Quyết định bằng …", for the owner’s key and a named sign-in'
+    'vi: "Quyết định bằng khóa …", for the owner’s key, a sign-in, and a sign-in by name'
   );
   t.deepEqual(
-    [await said('pl', 'owner'), await said('pl', 'CRED-0003')],
+    [
+      await said('pl', 'owner'),
+      await said('pl', 'CRED-0003'),
+      await said('pl', 'CRED-0003', 'Sam Rivera (sample)'),
+    ],
     [
       'Decyzję podjęto kluczem zatwierdzającego właściciela.',
-      'Decyzję podjęto własnym loginem zatwierdzającego, CRED-0003.',
+      'Decyzję podjęto własnym kluczem zatwierdzającego, CRED-0003.',
+      'Decyzję podjęto własnym kluczem zatwierdzającego: Sam Rivera (sample), CRED-0003.',
     ],
-    'pl: "Decyzję podjęto …", for the owner’s key and a named sign-in'
+    'pl: "Decyzję podjęto … kluczem …", for the owner’s key, a sign-in, and a sign-in by name'
   );
   as('owner');
   t.end();
@@ -1336,26 +1352,8 @@ test('#95 P2: an agent’s request says whom it was drafted for', async (t) => {
   t.end();
 });
 
-test('#95 P2: a batch says whom the agent drafted it for', async (t) => {
-  as('owner');
-  const en = words('en');
-  const src = fs.readFileSync(path.join(pages, 'BatchDetail.vue'), 'utf8');
-  // The batch page's line is the approval page's (one helper, one key set).
-  t.ok(
-    /const draftedFor = computed\(\(\) =>\s*batch\.value \? draftedForText\(batch\.value\) : null\s*\);/.test(
-      src
-    ),
-    'BatchDetail reads draftedForText(batch)'
-  );
-  t.ok(
-    /<p\s+v-if="draftedFor"[\s\S]*?data-test="drafted-for"[\s\S]*?t\(draftedFor\.key, draftedFor\.params\)/.test(
-      src
-    ),
-    'and shows it as ApprovalDetail does'
-  );
-  t.ok(en['approval.draftedFor.person'].includes('{id}'));
-  t.end();
-});
+// #95 P2's batch line: rendered in testCredentialsFollowups (r139: a
+// render pin, not a source pin).
 
 test('#95 P2: Sign-ins says whom the agent drafts for, and warns when unsaid', async (t) => {
   for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
@@ -1573,5 +1571,9 @@ test('#95: teardown', (t) => {
   }
   if (addedNavigator) delete (globalThis as Any).navigator;
   if (addedWindow) delete (globalThis as Any).window;
+  // ui r139 (verifier-2's r93 note): the pages compiled here bound the
+  // real modules this file doesn't mock (lib/download…); a later spec
+  // compiles its own, so the suite passes in any order.
+  t.ok(forgetCompiled() > 0, 'the pages compiled here are forgotten');
   t.end();
 });

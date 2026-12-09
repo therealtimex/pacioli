@@ -13,6 +13,10 @@
  * - Revoke (POST …/revoke) with a reason; a named approver's approved,
  *   unposted requests lapse, and the page lists them, each linked.
  * - Reads (GET …/reads): what a sign-in read, newest first, 100 a page.
+ *   r139 (Product/UX S3 1): each in words, per view; alike reads in a row
+ *   one line; the app's own reads (sign-in, the company, the menu's count)
+ *   hidden until asked for. The record stays complete.
+ * - Revoke: r139 (S4 4) names what would lapse before you confirm.
  * - Whom the agent drafts for (`agentDraftsFor`, P2; core-dev 0cd70773):
  *   the owner or a live named approver, or not said; warned when a second
  *   approver is required and it isn't said.
@@ -21,11 +25,16 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
   draftsForChoices,
   draftsForUnsaid,
+  foldReads,
+  LAPSE_STATUSES,
   lapsedLink,
+  lapsesOf,
   nameIssue,
   NAME_MAX,
   READS_PAGE,
+  readKindOf,
   readsPages,
+  readText,
   type Credential,
   type CredentialRead,
   type LapsedRequest,
@@ -288,11 +297,63 @@ const revokeSending = ref(false);
 const revokeError = ref('');
 /** What the last revoke lapsed: each needs a new decision. */
 const lapsed = ref<{ name: string; requests: LapsedRequest[] } | null>(null);
+/**
+ * r139 (Product/UX S4 4): what this revoke would lapse, said before you
+ * confirm: r94's list on the row, or (an older server) looked up in the
+ * inbox, and said to be a look-up. Null: nothing to say (a viewer), or the
+ * look-up failed.
+ */
+const revokeLapses = ref<{ ids: string[]; lookup: boolean } | null>(null);
+let lapsesAsk = 0;
+async function loadLapses(c: Credential) {
+  const ask = ++lapsesAsk;
+  revokeLapses.value = null;
+  if (c.kind !== 'approver') return;
+  if (c.openApprovals) {
+    revokeLapses.value = { ids: [...c.openApprovals].sort(), lookup: false };
+    return;
+  }
+  try {
+    const pages = await Promise.all(
+      LAPSE_STATUSES.map((status) =>
+        api.listInbox(token(), {
+          waiting: false,
+          order: 'desc',
+          status,
+          limit: 500,
+          offset: 0,
+        })
+      )
+    );
+    if (ask !== lapsesAsk) return;
+    revokeLapses.value = {
+      ids: lapsesOf(
+        c.id,
+        pages.flatMap((p) => p.requests)
+      ),
+      lookup: true,
+    };
+  } catch {
+    // Not known: the dialog's general words stand.
+  }
+}
+const lapsesText = computed(() => {
+  const c = revoking.value;
+  const l = revokeLapses.value;
+  if (!c || !l) return '';
+  return l.ids.length
+    ? tn('credentials.revokeLapses', l.ids.length, {
+        name: c.fullName,
+        ids: l.ids.join(', '),
+      })
+    : t('credentials.revokeLapsesNone', { name: c.fullName });
+});
 function askRevoke(c: Credential) {
   revoking.value = c;
   revokeReason.value = '';
   revokeTried.value = false;
   revokeError.value = '';
+  void loadLapses(c);
 }
 async function sendRevoke() {
   const c = revoking.value;
@@ -333,7 +394,14 @@ const requestText = (r: LapsedRequest) =>
 // ------------------------------------------------------------------ reads
 const reading = ref<Credential | null>(null);
 const readsOffset = ref(0);
-const reads = ref<{ total: number; reads: CredentialRead[] } | null>(null);
+const reads = ref<{
+  total: number;
+  /** r94: the app's own reads the server left out; undefined: older. */
+  hidden?: number;
+  reads: CredentialRead[];
+} | null>(null);
+/** r139 (S3 1): the app's own reads hidden (the default) or shown. */
+const readsBackground = ref<'hide' | 'show'>('hide');
 const readsLoading = ref(false);
 const readsError = ref('');
 async function loadReads() {
@@ -346,10 +414,11 @@ async function loadReads() {
       token(),
       c.id,
       readsOffset.value,
-      READS_PAGE
+      READS_PAGE,
+      readsBackground.value
     );
     if (reading.value?.id === c.id)
-      reads.value = { total: r.total, reads: r.reads };
+      reads.value = { total: r.total, hidden: r.hidden, reads: r.reads };
   } catch (err) {
     readsError.value = handleError(err);
   } finally {
@@ -359,9 +428,33 @@ async function loadReads() {
 function openReads(c: Credential) {
   reading.value = c;
   readsOffset.value = 0;
+  readsBackground.value = 'hide';
   reads.value = null;
   void loadReads();
 }
+function showBackground(show: boolean) {
+  readsBackground.value = show ? 'show' : 'hide';
+  readsOffset.value = 0;
+  void loadReads();
+}
+/**
+ * What the table lists: the server's page, the app's own reads left out
+ * here too when an older server sent them anyway, alike reads in a row
+ * folded. `hidden`: how many of the app's own are left out.
+ */
+const readRows = computed(() => {
+  const r = reads.value;
+  if (!r) return { rows: [], hidden: 0 };
+  const hiding = readsBackground.value === 'hide';
+  const own = hiding && r.hidden === undefined
+    ? r.reads.filter((x) => readKindOf(x).background)
+    : [];
+  const shown = own.length ? r.reads.filter((x) => !own.includes(x)) : r.reads;
+  return {
+    rows: foldReads(shown),
+    hidden: hiding ? (r.hidden ?? 0) + own.length : 0,
+  };
+});
 function closeReads() {
   reading.value = null;
   reads.value = null;
@@ -872,6 +965,20 @@ const queryText = (q: Record<string, unknown> | null) =>
         <p>
           {{ revoking ? t(`credentials.revokeWhat.${revoking.kind}`) : '' }}
         </p>
+        <p
+          v-if="lapsesText"
+          class="font-medium break-words"
+          data-test="credentials-revoke-lapses"
+        >
+          {{ lapsesText }}
+        </p>
+        <p
+          v-if="lapsesText && revokeLapses?.lookup"
+          class="text-sm text-text-muted"
+          data-test="credentials-revoke-lapses-lookup"
+        >
+          {{ t('credentials.revokeLapsesLookup') }}
+        </p>
       </template>
       <div class="space-y-1">
         <Label for="credentials-revoke-reason">{{
@@ -940,10 +1047,41 @@ const queryText = (q: Record<string, unknown> | null) =>
           :lines="3"
         />
         <template v-if="reads">
+          <!-- r139: every read recorded, the hidden ones too (r94's total
+               with background=hide leaves them out). -->
           <p class="text-sm" data-test="credentials-reads-total">
-            {{ tn('credentials.reads.total', reads.total) }}
+            {{
+              tn('credentials.reads.total', reads.total + (reads.hidden ?? 0))
+            }}
           </p>
-          <EmptyState v-if="!reads.reads.length" icon="folder-open">{{
+          <p
+            v-if="readRows.hidden"
+            class="text-sm text-text-muted"
+            data-test="credentials-reads-hidden"
+          >
+            {{ tn('credentials.reads.hidden', readRows.hidden) }}
+            <Button
+              variant="link"
+              size="sm"
+              data-test="credentials-reads-show-all"
+              @click="showBackground(true)"
+              >{{ t('credentials.reads.showAll') }}</Button
+            >
+          </p>
+          <p
+            v-else-if="readsBackground === 'show'"
+            class="text-sm"
+            data-test="credentials-reads-shown-all"
+          >
+            <Button
+              variant="link"
+              size="sm"
+              data-test="credentials-reads-hide-background"
+              @click="showBackground(false)"
+              >{{ t('credentials.reads.hideBackground') }}</Button
+            >
+          </p>
+          <EmptyState v-if="!readRows.rows.length" icon="folder-open">{{
             t('credentials.reads.none')
           }}</EmptyState>
           <table
@@ -964,7 +1102,7 @@ const queryText = (q: Record<string, unknown> | null) =>
             </thead>
             <tbody role="rowgroup">
               <tr
-                v-for="r in reads.reads"
+                v-for="{ read: r, times } in readRows.rows"
                 :key="r.id"
                 role="row"
                 :data-id="r.id"
@@ -982,11 +1120,24 @@ const queryText = (q: Record<string, unknown> | null) =>
                   class="break-words"
                   :data-label="t('credentials.reads.col.what')"
                 >
-                  <span class="id">{{ r.path }}</span>
+                  <span data-test="credentials-read-what">{{
+                    readText(t, r)
+                  }}</span>
                   <span
-                    v-if="r.query && Object.keys(r.query).length"
+                    v-if="times > 1"
+                    class="text-text-muted"
+                    data-test="credentials-read-times"
+                    >{{ ' ' }}{{
+                      t('credentials.read.times', { count: times })
+                    }}</span
+                  >
+                  <span
                     class="block text-xs text-text-muted id"
-                    >{{ queryText(r.query) }}</span
+                    data-test="credentials-read-raw"
+                    >{{ r.path
+                    }}<template v-if="r.query && Object.keys(r.query).length">
+                      · {{ queryText(r.query) }}</template
+                    ></span
                   >
                 </td>
               </tr>

@@ -14,6 +14,10 @@
  * are said to be part of what is approved; a snapshot without them (made
  * before files were signed) lists the draft's files now, labelled as not
  * signed.
+ *
+ * #95 r139 (Product/UX S3 2): a viewer's sign-in can't read source files
+ * (the server refuses `sources` and `source-file` to it): nothing is asked,
+ * and the section is one neutral line, not a red refusal.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { ApiError, isTokenRefusal } from '../lib/api';
@@ -28,7 +32,7 @@ import {
   type SourceFile,
   type SourceHistory,
 } from '../lib/sources';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 import { num, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from './ui/Alert.vue';
@@ -51,8 +55,11 @@ const props = withDefaults(
 const live = ref<SourceFile[] | null>(null);
 const history = ref<SourceHistory[]>([]);
 const loadError = ref('');
+/** A viewer's sign-in: source files aren't theirs to read. */
+const viewer = computed(() => session.role === 'viewer');
 async function load() {
   loadError.value = '';
+  if (viewer.value) return;
   try {
     const out = await api.view<{
       sources: SourceFile[];
@@ -206,7 +213,19 @@ const who = (f: SourceFile) => {
 
 <template>
   <section
-    v-if="files.length || removed.length || loadError || changedSince"
+    v-if="viewer"
+    class="space-y-2"
+    :class="boxed ? 'ui-card p-4 sm:p-6' : ''"
+    data-test="sources"
+    :aria-label="t('sources.title')"
+  >
+    <h2 class="font-semibold text-lg">{{ t('sources.title') }}</h2>
+    <p class="text-text-muted" data-test="sources-viewer">
+      {{ t('sources.viewer') }}
+    </p>
+  </section>
+  <section
+    v-else-if="files.length || removed.length || loadError || changedSince"
     class="space-y-2"
     :class="boxed ? 'ui-card p-4 sm:p-6' : ''"
     data-test="sources"

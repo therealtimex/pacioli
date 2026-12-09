@@ -125,6 +125,12 @@ export const session = reactive({
   credential: (stored?.credential ?? null) as string | null,
   /** Why the last session ended, shown on the sign-in screen. */
   notice: '' as string,
+  /**
+   * #95 r139 (Product/UX S4 2): why the router sent this sign-in elsewhere
+   * (an i18n key, lib/credentials blockedNoticeFor), shown in one line until
+   * the next page; '' when it didn't.
+   */
+  blocked: '' as string,
   lang: readLang(),
   /**
    * #46: the company this token is for (GET /api/session), loaded after
@@ -209,6 +215,7 @@ export function signOut(notice = '') {
   session.companyView = null;
   session.zoneLoading = false;
   session.owner = false;
+  session.blocked = '';
   Object.assign(session.decider, HUMAN);
   session.notice = notice;
   try {
