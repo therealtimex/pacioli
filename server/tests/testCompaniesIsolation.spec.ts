@@ -311,6 +311,9 @@ function valueFor(
     // #94: get_form_990_summary (these companies have no nonprofit pack,
     // so it answers with its refusal, swept like any answer).
     fiscalYear: '2026',
+    // #109: get_vat_return (these companies aren't Vietnamese, so it
+    // answers with its refusal, swept like any answer).
+    period: '2026-10',
   };
   if (field in pool) return pool[field];
   if (Array.isArray(spec.enum) && spec.enum.length) return spec.enum[0];
