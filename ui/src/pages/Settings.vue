@@ -62,7 +62,12 @@ import {
   zoneWords,
 } from '../lib/zone';
 import { countryName } from '../lib/countryName';
-import { typeOptionText, typeWords } from '../lib/organizationType';
+import {
+  chartChange,
+  typeOptionText,
+  typeWords,
+} from '../lib/organizationType';
+import { availableFirst } from '../lib/setup';
 import type { OrganizationTypeOption } from '../lib/setup';
 import Select from '../components/ui/Select.vue';
 import { toUnits } from '../lib/money';
@@ -189,7 +194,7 @@ async function load() {
       : null;
     keepZone(s.settings);
     orgType.value = s.settings.organizationType ?? null;
-    orgTypes.value = s.settings.organizationTypes ?? [];
+    orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
     actions.value = a.actions;
@@ -293,6 +298,27 @@ async function askType() {
   pending.value = { kind: 'orgType', value: otNew.value };
   confirming.value = true;
 }
+/**
+ * ui r143 (Product/UX S3-2): the notice says the chart too: once the type
+ * changed, the company's chart is the type's (replaced, or already it).
+ */
+function typeChanged(value: string | null | undefined, id: string) {
+  const type = typeWords(value, t);
+  const chart = orgTypes.value.find((x) => x.value === value)?.chartOfAccounts;
+  return chart
+    ? t('settings.orgType.changedChart', { type, chart, id })
+    : t('settings.orgType.changed', { type, id });
+}
+/** The chart the type chosen in the card brings, said under it. */
+const otChart = computed(
+  () => orgTypes.value.find((x) => x.value === otNew.value)?.chartOfAccounts
+);
+/** What the pending change does to the chart, for the confirmation. */
+const otChartChange = computed(() =>
+  pending.value.kind === 'orgType'
+    ? chartChange(orgType.value, pending.value.value, orgTypes.value)
+    : null
+);
 /** A record type in words (the refusal's "in use"): ours, else its name. */
 function schemaWord(schema: string): string {
   for (const key of [`docType.${schema}`, `groupRefs.schema.${schema}`]) {
@@ -455,10 +481,7 @@ async function send() {
           id: out.actionId ?? '',
         })
       : p.kind === 'orgType'
-      ? t('settings.orgType.changed', {
-          type: typeWords(out.settings.organizationType, t),
-          id: out.actionId ?? '',
-        })
+      ? typeChanged(out.settings.organizationType, out.actionId ?? '')
       : p.kind === 'zone'
       ? t('settings.zone.changed', {
           zone: zoneState(out.settings.timeZone, out.settings.timeZoneSource),
@@ -830,6 +853,9 @@ function zoneChange(a: ApproverAction): string {
             {{ typeOptionText(o, t) }}
           </option>
         </Select>
+        <HelpText v-if="otChart" data-test="org-type-chart">{{
+          t('setup.chartOfType', { chart: otChart })
+        }}</HelpText>
       </div>
       <div class="space-y-2">
         <Label for="org-type-reason">{{ t('settings.reason') }}</Label>
@@ -998,7 +1024,9 @@ function zoneChange(a: ApproverAction): string {
             pending.kind === 'threshold'
               ? t('settings.threshold.confirmWhat')
               : pending.kind === 'orgType'
-              ? t('settings.orgType.confirmWhat')
+              ? otChartChange
+                ? t(otChartChange.key, { chart: otChartChange.chart })
+                : t('settings.orgType.confirmWhat')
               : pending.kind === 'zone' && pending.value === null && backToUtc
               ? t(
                   countryCase === 'several'

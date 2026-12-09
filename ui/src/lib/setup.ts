@@ -180,8 +180,21 @@ export function formFor(
 }
 
 /** issue 107/98: a country's types ([] for most, and from an older server). */
+/**
+ * ui r143 (Product/UX S4-1): the types that can be chosen first, each group
+ * in the server's order (the United States listed three not yet available
+ * above its two).
+ */
+export function availableFirst<T extends { available: boolean }>(
+  types: readonly T[]
+): T[] {
+  return [
+    ...types.filter((x) => x.available),
+    ...types.filter((x) => !x.available),
+  ];
+}
 export const typesOf = (country: SetupCountry | null | undefined) =>
-  country?.organizationTypes ?? [];
+  availableFirst(country?.organizationTypes ?? []);
 
 /** The country's default type when it has a pack, else its first that has. */
 function defaultTypeOf(country: SetupCountry): string {

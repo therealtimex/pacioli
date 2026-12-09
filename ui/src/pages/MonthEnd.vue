@@ -108,13 +108,17 @@ const reviewOpen = () => {
 /** Close anyway: to the reason and the close button (the lock card). */
 const closeAnyway = () => void focusAfter('#close-reason');
 
-onMounted(async () => {
-  await loadLock();
-  await check.load();
-});
-watch(period, (p, old) => {
-  if (p && (p.from !== old?.from || p.to !== old?.to)) void check.load();
-});
+/**
+ * ui r143: the check once its period is known (from the address at once,
+ * else when the lock arrives), and again only when the dates change. Loading
+ * it on open as well, after the lock, read it twice.
+ */
+onMounted(loadLock);
+watch(
+  () => (period.value ? `${period.value.from} ${period.value.to}` : ''),
+  (key) => key && void check.load(),
+  { immediate: true }
+);
 
 // ---- Changing the lock: close to the period's end, or reopen. ----
 type Mode = 'close' | 'reopen';

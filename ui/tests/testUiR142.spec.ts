@@ -437,7 +437,10 @@ test('ui r142 1c: New company has the type field too', async (t) => {
         o.value,
         o.disabled,
       ]),
-      US_TYPES.map((x) => [x.value, !x.available]),
+      // ui r143 (Product/UX S4-1): the available first.
+      [...US_TYPES]
+        .sort((a, b) => Number(b.available) - Number(a.available))
+        .map((x) => [x.value, !x.available]),
       'the country’s types, those without a pack disabled'
     );
     t.ok(page.one('companies-chart-of-type'), 'the type’s chart said');
