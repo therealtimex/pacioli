@@ -29624,7 +29624,9 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
       // The page-wide handler says them too (a till view on any page: the
       // session page's load), and asks before the refused-token check
       // (#79: a till view's FORBIDDEN is never a refused token).
-      /const wait = tillWaitOf\(err\);\s*if \(wait\) return wait\.words;\s*if \(isTokenRefusal\(err\)\)/.test(
+      // (#95: a person's sign-in refused, signed out with its own words,
+      // between the two: still after the till's.)
+      /const wait = tillWaitOf\(err\);\s*if \(wait\) return wait\.words;\s*(?:\/\/[^\n]*\n\s*)*if \(isCredentialTokenInvalid\(err\.code\)\) \{[\s\S]*?return words;\s*\}\s*if \(isTokenRefusal\(err\)\)/.test(
         useApiSrc
       ),
       [
@@ -35990,7 +35992,8 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
     );
     const appSrc = fs.readFileSync(path.join(root, 'ui/src/App.vue'), 'utf8');
     t.ok(
-      /v-if="session\.token && session\.zoneLoading"[\s\S]*?<router-view v-else \/>/.test(
+      // #95: the page (and a viewer's banner above it) in the v-else.
+      /v-if="session\.token && session\.zoneLoading"[\s\S]*?<template v-else>[\s\S]*?<router-view \/>\s*<\/template>/.test(
         appSrc
       ),
       'App.vue shows the page only once the zone is known (or given up on)'

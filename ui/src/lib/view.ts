@@ -45,6 +45,14 @@ export interface Decision {
    * (stored by the approval core and covered by its signature).
    */
   selfApproved?: boolean;
+  /**
+   * #95: the sign-in that decided: `owner` (the company's approver key,
+   * every decision before #95 included) or a named approver's `APC-…`.
+   * Absent from an older server.
+   */
+  approverCredential?: string;
+  /** #95: when that named approver's sign-in was revoked, if it was. */
+  credentialRevokedAt?: string | null;
 }
 
 export interface Imbalance {
@@ -147,6 +155,12 @@ export interface Lapse {
   discarded: { schemaName: string; name: string };
   /** Who discarded the draft (the agent's id). */
   by: string | null;
+  /**
+   * #95: the lapse in the server's words; with `APPROVER_REVOKED` (the
+   * named approver who approved it was revoked before it posted) it says
+   * whose sign-in, by whom and why, and `discarded` names the document.
+   */
+  message?: string | null;
 }
 
 /** A submit under the approval that a core or tool rule refused. */
@@ -189,6 +203,12 @@ export interface Batch {
    * the core); null or absent for an agent's request.
    */
   draftedBy?: string | null;
+  /**
+   * #95 P2: an agent's request, whom the owner said the agent drafts for
+   * (`owner` or a named approver's `APC-…`; signed with the decision); null
+   * when not said, or a UI draft. Absent from an older server.
+   */
+  draftedFor?: string | null;
   /**
    * #87 S3 (lead r173): a till session's newer batch: who asked, for whose
    * draft, the batch it replaced; null for a first request.
@@ -268,6 +288,12 @@ export interface Approval {
    * the core); null or absent for an agent's request.
    */
   draftedBy?: string | null;
+  /**
+   * #95 P2: an agent's request, whom the owner said the agent drafts for
+   * (`owner` or a named approver's `APC-…`; signed with the decision); null
+   * when not said, or a UI draft. Absent from an older server.
+   */
+  draftedFor?: string | null;
   /** #87 (Product/UX r168): who pressed in the approval UI. */
   askedBy?: string | null;
   /** #87: asked for again in the UI after an earlier request. */

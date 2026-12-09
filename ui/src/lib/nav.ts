@@ -6,10 +6,11 @@
  * the browser tab (S4-1).
  */
 import { computed, onUnmounted, ref, watchEffect } from 'vue';
-import { useRoute } from 'vue-router';
-import { session } from './session';
+import { useRoute, useRouter } from 'vue-router';
+import { isNamedApprover, session } from './session';
 import { isUs } from './donors';
 import { isIndia } from './gst';
+import { OWNER_PAGES, viewerMayOpen } from './credentials';
 import { keepsRestrictions } from './restrictions';
 
 /** #71 (task 71): which side of the books a page is on. */
@@ -202,6 +203,19 @@ const pathOf = (to: string) => to.split('?')[0];
  */
 export function useNav() {
   const route = useRoute();
+  const router = useRouter();
+  /**
+   * #95: whether this sign-in opens a link's page: a viewer only the pages
+   * it reads (lib/credentials VIEWER_PAGES), a named approver anything but
+   * the owner's own pages; anyone else, every page.
+   */
+  const mayOpen = (to: string) => {
+    if (session.role !== 'viewer' && !isNamedApprover()) return true;
+    const name = String(router.resolve(to).name ?? '');
+    return session.role === 'viewer'
+      ? viewerMayOpen(name)
+      : !OWNER_PAGES.has(name);
+  };
   const under = (to: string) =>
     route.path === to || route.path.startsWith(`${to}/`);
   /** The address's side (?side=purchase), else the page's, else sales. */
@@ -212,9 +226,20 @@ export function useNav() {
     ((l.exact ? route.path === pathOf(l.to) : under(pathOf(l.to))) ||
       (l.also ?? []).some(under)) &&
     (!l.side || l.side === side.value);
-  const groups = computed(() =>
-    session.role === 'cashier' ? GROUPS.filter((g) => g.to === '/till') : GROUPS
-  );
+  const groups = computed(() => {
+    if (session.role === 'cashier')
+      return GROUPS.filter((g) => g.to === '/till');
+    if (session.role !== 'viewer' && !isNamedApprover()) return GROUPS;
+    // #95: the sections with a page this sign-in opens, each opening on
+    // its first such page when its own isn't one (a viewer's Lists:
+    // Cost centres and projects).
+    return GROUPS.flatMap((g): Group[] => {
+      if (!g.children) return mayOpen(g.to) ? [g] : [];
+      const kids = g.children.filter((l) => mayOpen(l.to));
+      if (!kids.length) return [];
+      return [mayOpen(g.to) ? g : { ...g, to: kids[0].to }];
+    });
+  });
   /**
    * The group the current page belongs to, if any: one of its pages, else
    * (#71 v2) a page of its own kind (a sales invoice's page: Sales).
@@ -232,7 +257,8 @@ export function useNav() {
         (!l.india || isIndia(session.companyView?.country)) &&
         (!l.us || isUs(session.companyView?.country)) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
-        (!l.approverOnly || session.role !== 'cashier')
+        (!l.approverOnly || session.role !== 'cashier') &&
+        mayOpen(l.to)
     );
   const active = (g: Group) =>
     g.children
@@ -270,6 +296,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'new-sales-invoice': 'draft.sales.title',
   'new-purchase-invoice': 'draft.purchase.title',
   settings: 'settings.title',
+  credentials: 'credentials.title',
   companies: 'nav.companies',
   detail: 'list.title',
   'trial-balance': 'tb.title',
@@ -405,5 +432,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   settings: '48',
   'month-end': '48',
   'till-cashiers': '48',
+  // #95: the sign-ins list (name, kind, made, state) and its reads.
+  credentials: '72',
   'agent-key': '48',
 };

@@ -1,6 +1,11 @@
 /** The API bound to the session; a refused token ends the session. */
 import { ApiError, createApi, isTokenRefusal } from './api';
 import { cashierRefusalKey } from './cashiers';
+import {
+  credentialRefusalKey,
+  isCredentialTokenInvalid,
+  nameMismatchParams,
+} from './credentials';
 import { tillWaitOf } from './tillWait';
 import { session, signOut, t } from './session';
 import { router } from '../router';
@@ -21,6 +26,14 @@ export function handleError(err: unknown): string {
     // is told why. So it is asked first.
     const wait = tillWaitOf(err);
     if (wait) return wait.words;
+    // #95: a named approver's or viewer's sign-in revoked or unknown (either
+    // envelope): signed out, with its words on the sign-in page.
+    if (isCredentialTokenInvalid(err.code)) {
+      const words = t(credentialRefusalKey(err.code) ?? '');
+      signOut(words);
+      void router.push({ name: 'signin' });
+      return words;
+    }
     if (isTokenRefusal(err)) {
       signOut(t('signin.expired', { message: err.message }));
       void router.push({ name: 'signin' });
@@ -30,6 +43,13 @@ export function handleError(err: unknown): string {
     // #65: a cashier's refusals (e.g. a page only the approver opens).
     const words = cashierRefusalKey(err.code);
     if (words) return `${t(words)} (${err.code})`;
+    // #95: a viewer or a named approver at a route not theirs, a read that
+    // couldn't be recorded, the owner key's recorded name: in words.
+    const person = credentialRefusalKey(err.code);
+    if (person)
+      return `${t(person, nameMismatchParams(err.details, session.name))} (${
+        err.code
+      })`;
     return `${err.code}: ${err.message}`;
   }
   return err instanceof Error ? err.message : String(err);

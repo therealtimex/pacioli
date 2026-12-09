@@ -1190,6 +1190,143 @@ export default language({
       'Chứng từ đã thay đổi sau khi được duyệt. Hãy gửi xin duyệt lại. Chưa có gì được ghi sổ.',
     'own.refused.invalid':
       'Chữ ký của quyết định duyệt không hợp lệ. Chưa có gì được ghi sổ; hãy báo người vận hành máy chủ.',
+    // #95 (ui r138): named approvers and viewers, their sign-ins and refusals.
+    'signin.person.approver':
+      'Đây là mã đăng nhập của người duyệt có tên: bạn duyệt, ghi sổ và lập nháp dưới tên chủ sở hữu đã đặt. Không cần nhập tên.',
+    'signin.person.viewer':
+      'Đây là mã đăng nhập của người xem: bạn xem sổ sách dưới tên chủ sở hữu đã đặt. Không cần nhập tên.',
+    'viewer.banner':
+      'Đăng nhập là {name}, người xem: bạn xem được sổ sách, không thay đổi được.',
+    'app.role.viewer': 'Người xem',
+    'app.role.namedApprover': 'Người duyệt (mã riêng)',
+    'credentials.refused.viewerNotAllowed':
+      'Mã của người xem chỉ để xem sổ sách: báo cáo tài chính, sổ cái, ngân sách và danh sách phê duyệt. Duyệt, ghi sổ, lập nháp và cài đặt cần người duyệt.',
+    'credentials.refused.ownerOnly':
+      'Chỉ chủ sở hữu (khóa người duyệt của công ty) làm được việc này: tạo hoặc thu hồi mã đăng nhập, cài đặt, khóa kỳ, công ty, mã agent và thu ngân. Mã người duyệt của bạn dùng để duyệt, ghi sổ và lập nháp.',
+    'credentials.refused.readNotRecorded':
+      'Không ghi lại được lần xem này nên chưa có kết quả: mọi lần xem của người xem hoặc người duyệt có tên đều được ghi lại. Hãy thử lại; nếu vẫn lỗi, hãy báo chủ sở hữu.',
+    'credentials.refused.nameMismatch':
+      'Khóa người duyệt của chủ sở hữu duyệt dưới tên {name} (do chủ sở hữu đặt), không phải {given}. Hãy duyệt dưới tên {name}, hoặc với tư cách Delegate; người khác duyệt bằng mã người duyệt của riêng họ. Chưa có gì được duyệt.',
+    'credentials.refused.viewerTokenInvalid':
+      'Mã đăng nhập người xem này đã bị thu hồi hoặc không rõ: hãy xin chủ sở hữu mã mới.',
+    'credentials.refused.approverTokenInvalid':
+      'Mã đăng nhập người duyệt này đã bị thu hồi hoặc không rõ: hãy xin chủ sở hữu mã mới.',
+    'decision.credential.owner':
+      'Đã duyệt bằng khóa người duyệt của chủ sở hữu.',
+    'decision.credential.person':
+      'Đã duyệt bằng mã người duyệt riêng của họ, {id}.',
+    'decision.credential.revoked': '(mã đăng nhập đã thu hồi ngày {date})',
+    'lapsed.revokedTitle':
+      'Phê duyệt này không thể ghi sổ: mã đăng nhập đã duyệt nó đã bị thu hồi.',
+    'lapsed.revokedBatchTitle':
+      'Lô này không thể ghi sổ: mã đăng nhập đã duyệt lô đã bị thu hồi.',
+    'lapsed.revokedRecord': 'Đã ghi:',
+    'lapsed.revoked':
+      '{document} được duyệt bằng mã của một người duyệt có tên, mã này đã bị thu hồi trước khi ghi sổ ({at}). Chứng từ không được ghi sổ. Hãy yêu cầu duyệt lại: một người duyệt khác sẽ quyết định yêu cầu mới.',
+    'settings.signIns.title': 'Mã đăng nhập cho người khác',
+    'settings.signIns.intro':
+      'Người duyệt có tên duyệt, ghi sổ và lập nháp dưới tên của mình; người xem xem sổ sách. Tạo hoặc thu hồi mã, và xem mỗi mã đã xem những gì.',
+    'settings.signIns.open': 'Mở mã đăng nhập',
+    'credentials.title': 'Mã đăng nhập',
+    'credentials.intro':
+      'Những người có mã đăng nhập riêng. Người duyệt có tên duyệt, ghi sổ và lập nháp dưới tên của mình; người xem xem sổ sách và không thay đổi gì. Chỉ bạn, chủ sở hữu, tạo và thu hồi được.',
+    'credentials.reasonRequired': 'Hãy ghi lý do.',
+    'credentials.owner.title': 'Tên của bạn với tư cách chủ sở hữu',
+    'credentials.owner.intro':
+      'Khóa người duyệt duyệt với tư cách Người dưới tên này. Khi đã đặt, một quyết định bằng khóa dưới tên khác sẽ bị từ chối; Delegate duyệt dưới mã định danh của nó.',
+    'credentials.owner.is': 'Khóa người duyệt duyệt dưới tên {name}.',
+    'credentials.owner.unset':
+      'Chưa đặt: khóa người duyệt duyệt dưới tên nhập khi đăng nhập.',
+    'credentials.owner.change': 'Đổi tên',
+    'credentials.owner.set': 'Đặt tên',
+    'credentials.owner.name': 'Họ và tên',
+    'credentials.owner.save': 'Lưu tên',
+    'credentials.owner.saved': 'Từ nay khóa người duyệt duyệt dưới tên {name}.',
+    'credentials.make.title': 'Tạo mã đăng nhập',
+    'credentials.make.kind': 'Người này làm gì',
+    'credentials.kind.approver': 'Người duyệt',
+    'credentials.kind.viewer': 'Người xem',
+    'credentials.kindHelp.approver':
+      'Duyệt, ghi sổ và lập nháp dưới tên của mình. Không có cài đặt, mã đăng nhập, công ty, thu ngân hay mã agent. Những gì họ xem đều được ghi lại.',
+    'credentials.kindHelp.viewer':
+      'Xem báo cáo tài chính, sổ cái, ngân sách và danh sách phê duyệt, không thay đổi gì. Những gì họ xem đều được ghi lại.',
+    'credentials.make.name': 'Họ và tên',
+    'credentials.make.nameHelp':
+      'Người được cấp mã: quyết định và những lần xem của họ được ghi dưới tên này.',
+    'credentials.make.nameRequired': 'Hãy nhập họ và tên của người này.',
+    'credentials.make.nameBad': 'Dùng từ 1 đến 140 ký tự, trên một dòng.',
+    'credentials.make.send.approver': 'Tạo mã người duyệt',
+    'credentials.make.send.viewer': 'Tạo mã người xem',
+    'credentials.made.title.approver': 'Mã người duyệt của {name}',
+    'credentials.made.title.viewer': 'Mã người xem của {name}',
+    'credentials.made.once':
+      'Mã chỉ hiện một lần. Không thể hiện lại: nếu bị mất, hãy thu hồi và tạo mã mới.',
+    'credentials.made.token': 'Mã đăng nhập',
+    'credentials.made.tokenHelp.approver':
+      'Hãy đưa cho chính người đó, không bao giờ cho agent. Ai có mã này đều duyệt được dưới tên họ.',
+    'credentials.made.tokenHelp.viewer':
+      'Hãy đưa cho chính người đó. Ai có mã này đều xem được sổ sách dưới tên họ.',
+    'credentials.made.added.approver':
+      'Từ nay {name} đăng nhập được với tư cách người duyệt.',
+    'credentials.made.added.viewer':
+      'Từ nay {name} đăng nhập được với tư cách người xem.',
+    'credentials.agentNow':
+      'Từ nay agent của bạn cần mã agent của công ty này cả trên máy này: có người đăng nhập ở đây bằng mã riêng. Không có mã, các lệnh gọi của nó bị từ chối.',
+    'credentials.list': 'Ai có mã đăng nhập',
+    'credentials.none': 'Chưa có người duyệt có tên hay người xem nào.',
+    'credentials.col.name': 'Tên',
+    'credentials.col.kind': 'Loại',
+    'credentials.col.made': 'Tạo',
+    'credentials.col.state': 'Trạng thái',
+    'credentials.madeBy': '{at}, bởi {by}',
+    'credentials.active': 'Đang dùng',
+    'credentials.revokedAt': 'Đã thu hồi {at} bởi {by}: {reason}',
+    'credentials.revoke': 'Thu hồi',
+    'credentials.revokeTitle': 'Thu hồi mã đăng nhập của {name}?',
+    'credentials.revokeWhat.approver':
+      'Từ thao tác tiếp theo, mã bị từ chối. Các yêu cầu họ đã duyệt mà chưa ghi sổ sẽ hết hiệu lực: mỗi yêu cầu cần quyết định mới. Các quyết định của họ vẫn được giữ như đã ghi. Không thể hoàn tác.',
+    'credentials.revokeWhat.viewer':
+      'Từ thao tác tiếp theo, mã bị từ chối. Những gì họ đã xem vẫn được ghi lại. Không thể hoàn tác.',
+    'credentials.revoked': 'Đã thu hồi mã đăng nhập của {name}.',
+    'credentials.lapsed':
+      'Các yêu cầu này cần quyết định mới: {name} đã duyệt chúng và chúng chưa được ghi sổ.',
+    'credentials.reads.open': 'Lịch sử xem',
+    'credentials.reads.title': 'Những gì {name} đã xem',
+    'credentials.reads.intro':
+      'Mới nhất trước, mỗi lần 100 dòng. Mỗi lần xem được ghi lại trước khi có kết quả.',
+    'credentials.reads.total.other': 'Đã ghi {count} lần xem',
+    'credentials.reads.none': 'Chưa xem gì.',
+    'credentials.reads.col.at': 'Thời điểm',
+    'credentials.reads.col.what': 'Nội dung',
+    'credentials.reads.newer': 'Mới hơn',
+    'credentials.reads.older': 'Cũ hơn',
+    'credentials.reads.page': 'Trang {page}/{pages}',
+    'credentials.reads.close': 'Đóng',
+    // #95 P2 (core-dev 0cd70773): whom the agent drafts for.
+    'approval.draftedFor.owner':
+      'Agent soạn cho chủ sở hữu (theo cài đặt của chủ sở hữu).',
+    'approval.draftedFor.person':
+      'Agent soạn cho {id} (theo cài đặt của chủ sở hữu).',
+    'approval.draftedFor.unknown':
+      'Agent soạn; Pacioli không biết soạn cho ai.',
+    'credentials.draftsFor.title': 'Agent của bạn soạn cho ai',
+    'credentials.draftsFor.intro':
+      'Mã của agent là của công ty, không phải của một người. Hãy cho biết agent soạn việc cho ai: khi người đó duyệt một yêu cầu của agent là họ tự duyệt việc của mình, điều này bị từ chối khi bắt buộc có người duyệt thứ hai. Đây là lời bạn khai; Pacioli không kiểm tra được.',
+    'credentials.draftsFor.warn':
+      'Công ty bắt buộc có người duyệt thứ hai, nhưng bạn chưa cho biết agent soạn cho ai. Cho đến khi bạn cho biết, một người có thể duyệt chính những gì họ đã nhờ agent soạn.',
+    'credentials.draftsFor.is': 'Agent của bạn soạn cho {who}.',
+    'credentials.draftsFor.unset':
+      'Chưa cho biết: Pacioli không biết agent của bạn soạn cho ai.',
+    'credentials.draftsFor.revoked':
+      'Đăng nhập đó đã bị thu hồi {at}: hãy chọn lại.',
+    'credentials.draftsFor.owner': 'Bạn (chủ sở hữu)',
+    'credentials.draftsFor.ownerInline': 'bạn, chủ sở hữu',
+    'credentials.draftsFor.none': 'Không cho biết',
+    'credentials.draftsFor.change': 'Đổi',
+    'credentials.draftsFor.save': 'Lưu',
+    'credentials.draftsFor.saved': 'Từ nay agent của bạn soạn cho {who}.',
+    'credentials.draftsFor.cleared':
+      'Đã bỏ: Pacioli không biết agent của bạn soạn cho ai.',
     'settings.title': 'Cài đặt',
     'settings.on': 'Bật',
     'settings.off': 'Tắt',

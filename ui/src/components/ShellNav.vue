@@ -20,6 +20,10 @@ const role = computed(() =>
   t(
     session.role === 'cashier'
       ? 'app.role.cashier'
+      : session.role === 'viewer'
+      ? 'app.role.viewer'
+      : session.credential && session.credential !== 'owner'
+      ? 'app.role.namedApprover'
       : session.owner
       ? 'app.role.owner'
       : 'app.role.approver'

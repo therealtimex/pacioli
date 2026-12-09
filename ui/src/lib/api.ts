@@ -444,9 +444,19 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     session: (token: string) =>
       call<{
         company: import('./companies').SessionCompany;
-        /** #65: who the token is; a cashier's carries their id and name. */
-        role?: 'approver' | 'cashier';
+        /**
+         * #65: who the token is; a cashier's carries their id and name.
+         * #95: `viewer` for a viewer's sign-in; `approver` for the owner and
+         * a named approver, told apart by `person`.
+         */
+        role?: 'approver' | 'cashier' | 'viewer';
         cashier?: { id: string; fullName: string };
+        /**
+         * #95: who signed in (not for a cashier): the owner's is `{ kind:
+         * "owner", name: null, credential: "owner" }`; a named approver's or
+         * viewer's has their name and `APC-…`. Absent from an older server.
+         */
+        person?: import('./credentials').Whoami;
       }>(token, 'GET', 'api/session'),
     /** #65: the company's cashiers (its approver only), never a digest. */
     cashiers: (token: string) =>
@@ -473,6 +483,52 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         'POST',
         `api/till/cashiers/${encodeURIComponent(id)}/revoke`,
         body
+      ),
+    /** #95: the company's named approvers and viewers, oldest first. */
+    credentials: (token: string) =>
+      call<{ credentials: import('./credentials').Credential[] }>(
+        token,
+        'GET',
+        'api/approvals/credentials'
+      ),
+    /**
+     * #95: a new sign-in; the answer's token is shown once and kept
+     * nowhere. The first person sign-in adds agentTokenNowRequired and its
+     * note (as a cashier's, #65).
+     */
+    newCredential: (
+      token: string,
+      body: OwnerActBody & { kind: 'approver' | 'viewer'; fullName: string }
+    ) =>
+      call<{
+        credential: import('./credentials').Credential;
+        token: string;
+        agentTokenNowRequired?: boolean;
+        agentTokenNote?: string;
+      }>(token, 'POST', 'api/approvals/credentials', body),
+    /** #95: revoke one; a named approver's approved, unposted requests lapse. */
+    revokeCredential: (token: string, id: string, body: OwnerActBody) =>
+      call<{
+        credential: import('./credentials').Credential;
+        lapsed: import('./credentials').LapsedRequest[];
+      }>(
+        token,
+        'POST',
+        `api/approvals/credentials/${encodeURIComponent(id)}/revoke`,
+        body
+      ),
+    /** #95: what a sign-in read, newest first, a page at a time. */
+    credentialReads: (token: string, id: string, offset = 0, limit = 100) =>
+      call<{
+        credential: import('./credentials').Credential;
+        total: number;
+        reads: import('./credentials').CredentialRead[];
+      }>(
+        token,
+        'GET',
+        `api/approvals/credentials/${encodeURIComponent(
+          id
+        )}/reads?limit=${limit}&offset=${offset}`
       ),
     /** #46: the owner's every company (and broken folders); else its own. */
     companies: (token: string) =>
@@ -838,6 +894,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         purchaseOrderApprovalAbove?: string | null;
         /** #84: the company's IANA time zone; null: the country's again. */
         timeZone?: string | null;
+        /** #95: the owner key's name as Human; null clears it. */
+        ownerApproverName?: string | null;
+        /**
+         * #95 P2: whom the agent drafts for: `owner` or a live named
+         * approver's `APC-…`; null: unknown (as before #95).
+         */
+        agentDraftsFor?: string | null;
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -964,6 +1027,16 @@ export interface ApprovalSettings {
   /** #84: the company's IANA time zone, and where it came from. */
   timeZone?: string;
   timeZoneSource?: 'set' | 'country' | 'fallback';
+  /**
+   * #95: the name the owner's approver key decides under as Human; null
+   * until the owner sets it. Absent from an older server.
+   */
+  ownerApproverName?: string | null;
+  /**
+   * #95 P2: whom the owner said the agent drafts for (`owner` or a named
+   * approver's `APC-…`); null: not said. Absent from an older server.
+   */
+  agentDraftsFor?: string | null;
 }
 
 /** One approver action (#11): a recorded change of an approval setting. */

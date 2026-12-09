@@ -4,10 +4,12 @@
  * that shows approvals or the books is rendered.
  */
 import { createRouter, createWebHashHistory } from 'vue-router';
-import { session } from './lib/session';
+import { isNamedApprover, session } from './lib/session';
 import { setupNeeded } from './lib/setupGate';
 import { cashierMayOpen } from './lib/cashiers';
+import { redirectFor, VIEWER_HOME } from './lib/credentials';
 import Cashiers from './pages/Cashiers.vue';
+import Credentials from './pages/Credentials.vue';
 import Activity from './pages/Activity.vue';
 import AgentKey from './pages/AgentKey.vue';
 import ApprovalList from './pages/ApprovalList.vue';
@@ -210,6 +212,12 @@ export const router = createRouter({
     },
     // #65: the company's cashiers (the approver only).
     { path: '/till/cashiers', name: 'till-cashiers', component: Cashiers },
+    // #95: named approvers and viewers (the owner only), from Settings.
+    {
+      path: '/settings/sign-ins',
+      name: 'credentials',
+      component: Credentials,
+    },
     // #22: the CSV mappings and imports (in Lists).
     { path: '/csv-imports', name: 'csv-imports', component: CsvImports },
     // #43: budgets against actuals (in Reports), read-only.
@@ -241,8 +249,23 @@ router.beforeEach(async (to) => {
     };
   }
   if (session.token && to.name === 'signin') {
-    return { name: session.role === 'cashier' ? 'till' : 'home' };
+    return {
+      name:
+        session.role === 'cashier'
+          ? 'till'
+          : session.role === 'viewer'
+          ? VIEWER_HOME
+          : 'home',
+    };
   }
+  // #95: a viewer reads the pages whose views a viewer may read, and
+  // nothing else; a named approver never the owner's own pages.
+  const instead = redirectFor(
+    session.role,
+    isNamedApprover(),
+    String(to.name ?? '')
+  );
+  if (instead) return { name: instead };
   // #65: a cashier reaches the till's own pages only (lib/cashiers).
   if (session.role === 'cashier' && !cashierMayOpen(to.path)) {
     return { name: 'till' };

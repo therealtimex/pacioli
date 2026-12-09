@@ -25,6 +25,7 @@ import ShellNav from './components/ShellNav.vue';
 import Button from './components/ui/Button.vue';
 import Skeleton from './components/ui/Skeleton.vue';
 import Badge from './components/ui/Badge.vue';
+import Alert from './components/ui/Alert.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -297,7 +298,19 @@ onBeforeUnmount(() => {
         >
           <Skeleton :label="t('app.loading')" :lines="3" />
         </div>
-        <router-view v-else />
+        <template v-else>
+          <!-- #95: a viewer reads the books and changes nothing: said on
+               every page, above it. -->
+          <div
+            v-if="session.role === 'viewer'"
+            class="px-3 sm:px-6 pt-3 sm:pt-4"
+          >
+            <Alert tone="info" data-test="viewer-banner">{{
+              t('viewer.banner', { name: session.name })
+            }}</Alert>
+          </div>
+          <router-view />
+        </template>
       </div>
     </div>
     <MenuDrawer

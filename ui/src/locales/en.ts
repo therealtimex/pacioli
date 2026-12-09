@@ -1215,6 +1215,141 @@ export default language({
       'The draft changed after it was approved. Ask for approval again. Nothing was posted.',
     'own.refused.invalid':
       'The approval’s signature does not verify. Nothing was posted; tell whoever runs this server.',
+    // #95 (ui r138): named approvers and viewers, their sign-ins and refusals.
+    'signin.person.approver':
+      'This is a named approver’s sign-in: you decide, post and draft under the name the owner gave it. No name to type.',
+    'signin.person.viewer':
+      'This is a viewer’s sign-in: you read the books under the name the owner gave it. No name to type.',
+    'viewer.banner':
+      'Signed in as {name}, viewer: you can read the books, not change them.',
+    'app.role.viewer': 'Viewer',
+    'app.role.namedApprover': 'Approver (own sign-in)',
+    'credentials.refused.viewerNotAllowed':
+      'A viewer sign-in only reads the books: statements, ledgers, budgets and the approvals list. Deciding, posting, drafting and settings need an approver.',
+    'credentials.refused.ownerOnly':
+      'Only the owner (the company’s approver key) does this: making or revoking sign-ins, settings, the period lock, companies, the agent key and cashiers. Your approver sign-in decides, posts and drafts.',
+    'credentials.refused.readNotRecorded':
+      'This read could not be recorded, so it was not answered: every read by a viewer or a named approver is recorded. Try again; if it keeps failing, tell the owner.',
+    'credentials.refused.nameMismatch':
+      'The owner’s approver key decides as {name} (as the owner set it), not as {given}. Decide as {name}, or as a Delegate; another person decides with their own approver sign-in. Nothing was decided.',
+    'credentials.refused.viewerTokenInvalid':
+      'This viewer sign-in was revoked or isn’t known: ask the owner for a new one.',
+    'credentials.refused.approverTokenInvalid':
+      'This approver sign-in was revoked or isn’t known: ask the owner for a new one.',
+    'decision.credential.owner': 'Decided with the owner’s approver key.',
+    'decision.credential.person':
+      'Decided with their own approver sign-in, {id}.',
+    'decision.credential.revoked': '(sign-in revoked {date})',
+    'lapsed.revokedTitle':
+      'This approval cannot post: the sign-in that approved it was revoked.',
+    'lapsed.revokedBatchTitle':
+      'This batch cannot post: the sign-in that approved it was revoked.',
+    'lapsed.revokedRecord': 'Recorded:',
+    'lapsed.revoked':
+      '{document} was approved with a named approver’s sign-in that was revoked before it posted ({at}). It posts nothing. Ask for it again: another approver decides the new request.',
+    'settings.signIns.title': 'Sign-ins for other people',
+    'settings.signIns.intro':
+      'Named approvers decide, post and draft under their own name; viewers read the books. Make or revoke a sign-in, and see what each one read.',
+    'settings.signIns.open': 'Open sign-ins',
+    'credentials.title': 'Sign-ins',
+    'credentials.intro':
+      'People with a sign-in of their own. A named approver decides, posts and drafts under their own name; a viewer reads the books and changes nothing. Only you, the owner, make and revoke them.',
+    'credentials.reasonRequired': 'Say why.',
+    'credentials.owner.title': 'Your name as the owner',
+    'credentials.owner.intro':
+      'The approver key decides as a Human under this name. Once it’s set, a decision with the key under another name is refused; a Delegate decides under its own id.',
+    'credentials.owner.is': 'The approver key decides as {name}.',
+    'credentials.owner.unset':
+      'Not set: the approver key decides under the name typed at sign-in.',
+    'credentials.owner.change': 'Change the name',
+    'credentials.owner.set': 'Set the name',
+    'credentials.owner.name': 'Full name',
+    'credentials.owner.save': 'Save the name',
+    'credentials.owner.saved': 'The approver key now decides as {name}.',
+    'credentials.make.title': 'Make a sign-in',
+    'credentials.make.kind': 'What the person does',
+    'credentials.kind.approver': 'Approver',
+    'credentials.kind.viewer': 'Viewer',
+    'credentials.kindHelp.approver':
+      'Decides, posts and drafts, under their own name. Not settings, sign-ins, companies, cashiers or the agent key. What they read is recorded.',
+    'credentials.kindHelp.viewer':
+      'Reads the statements, ledgers, budgets and the approvals list, and changes nothing. What they read is recorded.',
+    'credentials.make.name': 'Full name',
+    'credentials.make.nameHelp':
+      'The person the sign-in is for: their decisions and reads are recorded under this name.',
+    'credentials.make.nameRequired': 'Enter the person’s full name.',
+    'credentials.make.nameBad': 'Use 1 to 140 characters, on one line.',
+    'credentials.make.send.approver': 'Make the approver sign-in',
+    'credentials.make.send.viewer': 'Make the viewer sign-in',
+    'credentials.made.title.approver': '{name}’s approver sign-in',
+    'credentials.made.title.viewer': '{name}’s viewer sign-in',
+    'credentials.made.once':
+      'This is shown once. It can’t be shown again: if it’s lost, revoke it and make a new one.',
+    'credentials.made.token': 'The sign-in',
+    'credentials.made.tokenHelp.approver':
+      'Give it to the person, never to an agent. Anyone with it decides under their name.',
+    'credentials.made.tokenHelp.viewer':
+      'Give it to the person. Anyone with it reads the books under their name.',
+    'credentials.made.added.approver': '{name} can now sign in as an approver.',
+    'credentials.made.added.viewer': '{name} can now sign in as a viewer.',
+    'credentials.agentNow':
+      'From now on your agent needs this company’s agent key on this computer too: a person signs in here with their own sign-in. Without the key, its calls are refused.',
+    'credentials.list': 'Who has a sign-in',
+    'credentials.none': 'No named approvers or viewers yet.',
+    'credentials.col.name': 'Name',
+    'credentials.col.kind': 'Kind',
+    'credentials.col.made': 'Made',
+    'credentials.col.state': 'State',
+    'credentials.madeBy': '{at}, by {by}',
+    'credentials.active': 'Active',
+    'credentials.revokedAt': 'Revoked {at} by {by}: {reason}',
+    'credentials.revoke': 'Revoke',
+    'credentials.revokeTitle': 'Revoke {name}’s sign-in?',
+    'credentials.revokeWhat.approver':
+      'From their next step it’s refused. Requests they approved that haven’t posted lapse: each needs a new decision. Their decisions stay as recorded. This can’t be undone.',
+    'credentials.revokeWhat.viewer':
+      'From their next step it’s refused. What they read stays recorded. This can’t be undone.',
+    'credentials.revoked': '{name}’s sign-in is revoked.',
+    'credentials.lapsed':
+      'These requests need a new decision: {name} approved them, and they hadn’t posted.',
+    'credentials.reads.open': 'Reads',
+    'credentials.reads.title': 'What {name} read',
+    'credentials.reads.intro':
+      'Newest first, 100 at a time. Each read was recorded before it was answered.',
+    'credentials.reads.total.one': '{count} read recorded',
+    'credentials.reads.total.other': '{count} reads recorded',
+    'credentials.reads.none': 'Nothing read yet.',
+    'credentials.reads.col.at': 'When',
+    'credentials.reads.col.what': 'What',
+    'credentials.reads.newer': 'Newer',
+    'credentials.reads.older': 'Older',
+    'credentials.reads.page': 'Page {page} of {pages}',
+    'credentials.reads.close': 'Close',
+    // #95 P2 (core-dev 0cd70773): whom the agent drafts for.
+    'approval.draftedFor.owner':
+      'Drafted by the agent for the owner (as the owner set it).',
+    'approval.draftedFor.person':
+      'Drafted by the agent for {id} (as the owner set it).',
+    'approval.draftedFor.unknown':
+      'Drafted by the agent; Pacioli doesn’t know for whom.',
+    'credentials.draftsFor.title': 'Whom your agent drafts for',
+    'credentials.draftsFor.intro':
+      'Your agent’s key is the company’s, not a person’s. Say whose work it drafts: that person approving an agent’s request is then approving their own work, which is refused when a second approver is required. This is your statement; Pacioli can’t check it.',
+    'credentials.draftsFor.warn':
+      'A second approver is required, but you haven’t said whom your agent drafts for. Until you do, a person can approve what they had the agent draft.',
+    'credentials.draftsFor.is': 'Your agent drafts for {who}.',
+    'credentials.draftsFor.unset':
+      'Not said: Pacioli doesn’t know whom your agent drafts for.',
+    'credentials.draftsFor.revoked':
+      'That sign-in was revoked {at}: choose again.',
+    'credentials.draftsFor.owner': 'You (the owner)',
+    'credentials.draftsFor.ownerInline': 'you, the owner',
+    'credentials.draftsFor.none': 'Not said',
+    'credentials.draftsFor.change': 'Change',
+    'credentials.draftsFor.save': 'Save',
+    'credentials.draftsFor.saved': 'Your agent now drafts for {who}.',
+    'credentials.draftsFor.cleared':
+      'Not said any more: Pacioli doesn’t know whom your agent drafts for.',
     'settings.title': 'Settings',
     'settings.on': 'On',
     'settings.off': 'Off',
