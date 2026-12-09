@@ -18046,6 +18046,9 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       pc.signedAmount('-0.00', (v) => v),
       pc.changeCell({ amount: '1440.00', percent: '20.0' }, amt),
       pc.changeCell({ amount: '-500.00', percent: null }, amt),
+      pc.amountText('-1440.00', amt),
+      pc.amountText('1440.00', amt),
+      pc.amountText('-1440.00', (v) => formatAmount(v, 2, 'pl')),
       pc.andList(['Events 2025', 'Events 2025 (revised)']),
       pc.budgetsText({
         project: 'F',
@@ -18094,10 +18097,13 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       '0.00',
       `+${amt('1440.00')} · +20.0%`,
       `−${amt('500.00')}`,
+      `−${amt('1440.00')}`,
+      amt('1440.00'),
+      `−${formatAmount('1440.00', 2, 'pl')}`,
       'Events 2025 and Events 2025 (revised)',
       'E 2024 (2024) + R 2025 (2025)',
     ],
-    'the lib: the address’s projects in order, moving, the percentages (the language’s decimal mark, a true minus), the view’s query (a JSON array), the 409; v2: one pick per overlap (S2-1), signed amounts (S3 2), one change cell (S2-2), the budgets joined with +'
+    'the lib: the address’s projects in order, moving, the percentages (the language’s decimal mark, a true minus), the view’s query (a JSON array), the 409; v2: one pick per overlap (S2-1), signed amounts (S3 2), one change cell (S2-2), the budgets joined with +; ui r137: a figure’s minus is a true one (−), en and pl'
   );
   // v3: where the frame opens (S3 1), the page CSV's last row (S3 2), the
   // Budgets link's address (S4 4).
@@ -18333,6 +18339,42 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       ],
     ],
     'the page: the projects in order, the view’s budget, actual and %; v2 (S2-2): one Change column per later project, amount and %, headed “Change from” the one before; the net row'
+  );
+  // ui r137 (the bookkeeper's v0.4.5 check, lead r137 item 2): the net row
+  // read "-1,440.00" with a hyphen; its figures now have a true minus, as
+  // the change and % columns do. The events only spend, so the net is
+  // negative on each.
+  const netRow = page
+    .byTest('projects-row')
+    .find((n) => n.props['data-total'] === 'net');
+  const netCells = (id: string) =>
+    netRow
+      ? allNodes(netRow)
+          .filter((n) => n.props['data-test'] === id)
+          .map((n) => textOf(n).replace(/\s+/g, ' ').trim())
+      : [];
+  const minusOf = (v: string | null) =>
+    v === null
+      ? translate('en', 'projects.noBudget')
+      : v.startsWith('-')
+      ? `−${amt(v.slice(1))}`
+      : amt(v);
+  t.deepEqual(
+    [
+      view.net.projects.every((f) => f.actual.startsWith('-')),
+      netCells('projects-budget-cell'),
+      netCells('projects-actual-cell'),
+      [...netCells('projects-budget-cell'), ...netCells('projects-actual-cell')]
+        .join(' ')
+        .includes('-'),
+    ],
+    [
+      true,
+      view.net.projects.map((f) => minusOf(f.budget)),
+      view.net.projects.map((f) => minusOf(f.actual)),
+      false,
+    ],
+    'ui r137: the net row’s budget and actual with a true minus (−), never a hyphen'
   );
   // v2 (S2-3): on a phone, each account a card, its lines grouped by project.
   const card = page
@@ -19844,6 +19886,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       ],
       'r103 S4 9–12 in Chromium: Menu names the panel only while it is open; open at 390, no id twice and every aria-labelledby found; the page behind locked, unlocked after Escape; at 1280 one row filled (the current page), Reports open and bold without the fill'
     );
+    const PL_YEAR_BY_MONTH =
+      '/pl?from=2026-01-01&to=2026-12-31&periodicity=monthly';
     // r95 (#71): page widths in a wide window, 1920 with the sidebar and
     // 1440 with it hidden: each capped page's main is no wider than its cap
     // and starts at the content's left edge; a full page fills the content;
@@ -19859,14 +19903,27 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       '/settings': 48,
       '/month-end': 48,
       // #72 R1: one column is the P&L's default now; by month is asked.
-      '/pl?periodicity=monthly': 0,
+      // ui r137 (the r95 clock failure): a fixed year, twelve months. The
+      // default period is the year to date, which at 1 January has one
+      // month and at 31 March three: four figure columns or fewer, so the
+      // page is rightly capped at 48 rem (S2 1 below; pinned on its own
+      // after the walk).
+      [PL_YEAR_BY_MONTH]: 0,
       '/gl': 0,
+    };
+    // ui r137 (core-verify r51 note 3): a statement's width depends on its
+    // table (the cap reads its columns), so measure once the table has rows,
+    // not after only the heading.
+    const tableOf: Record<string, string> = {
+      '/bs': '[data-test=bs-table] tbody tr',
+      [PL_YEAR_BY_MONTH]: '[data-test=pl-table] tbody tr',
+      '/gl': '[data-test=gl-table] tbody tr',
     };
     const wideWalk = async () => {
       const out: Record<string, unknown> = {};
       for (const [route, cap] of Object.entries(capOf)) {
         await page.goto(`${server!.url}/#${route}`);
-        await page.waitForSelector('main h1');
+        await page.waitForSelector(tableOf[route] ?? 'main h1');
         const m = await page.evaluate(() => {
           const c = document
             .querySelector('[data-test=content]')!
@@ -19915,8 +19972,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
           Math.abs(box.clientWidth - tbl.getBoundingClientRect().width) <= 2
         );
       });
-      await page.goto(`${server!.url}/#/pl?periodicity=monthly`);
-      await page.waitForSelector('[data-test=pl-table]');
+      await page.goto(`${server!.url}/#${PL_YEAR_BY_MONTH}`);
+      await page.waitForSelector('[data-test=pl-table] tbody tr');
       out.plMonthlyUncapped = (await capPx('[data-test=pl-table]')) !== '768px';
       await page.goto(`${server!.url}/#/gl`);
       await page.waitForSelector('[data-test=gl-table]');
@@ -19957,6 +20014,55 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       [at1920, at1440],
       [allTrue, allTrue],
       'r95 in Chromium at 1920 (sidebar) and 1440 (hidden): a document within 56 rem, Approvals (r103) and review and decide within 72, the balance sheet (r103), settings and month end within 48, each from the content’s left edge; the P&L by month and the general ledger fill it; the balance sheet’s table within 48 rem (capped; the P&L by month not), its box as wide as it (r103); the general ledger’s table as wide as its columns; no sideways scroll'
+    );
+
+    // ui r137 (the r95 clock failure, lead r137 item 1): what the walk met
+    // at 1 January (one month) and 31 March (three), pinned at any clock.
+    // The P&L by month is the account, a column per month and the total:
+    // January to March is five cells, so the page and its table are capped
+    // at 48 rem (S2 1: four figure columns or fewer); January to April is
+    // six, so the page fills the content and the table is not capped.
+    const plEdge = async (to: string, cells: number) => {
+      // Through another page, so the P&L is mounted afresh with its range.
+      await page.goto(`${server!.url}/#/gl`);
+      await page.waitForSelector('[data-test=gl-table]');
+      await page.goto(
+        `${server!.url}/#/pl?from=2026-01-01&to=${to}&periodicity=monthly`
+      );
+      await page.waitForFunction(
+        (n) =>
+          document.querySelector('[data-test=pl-table] tbody tr')?.children
+            .length === n,
+        cells
+      );
+      return page.evaluate(() => {
+        const c = document
+          .querySelector('[data-test=content]')!
+          .getBoundingClientRect();
+        const main = document.querySelector('main')!.getBoundingClientRect();
+        const rem = parseFloat(
+          getComputedStyle(document.documentElement).fontSize
+        );
+        return {
+          page:
+            Math.abs(main.width - c.width) <= 1
+              ? 'fills'
+              : main.width <= 48 * rem + 0.5
+              ? '48 rem'
+              : `${main.width} px`,
+          table: getComputedStyle(
+            document.querySelector('[data-test=pl-table]')!
+          ).maxWidth,
+        };
+      });
+    };
+    t.deepEqual(
+      [await plEdge('2026-03-31', 5), await plEdge('2026-04-30', 6)],
+      [
+        { page: '48 rem', table: '768px' },
+        { page: 'fills', table: '100%' },
+      ],
+      'ui r137 in Chromium at 1440: the P&L by month for January to March (three months and the total) is capped at 48 rem, page and table; January to April (four and the total) fills the page, its table only within its box (what the r95 walk met at the 1 January and 31 March clocks)'
     );
 
     // lead r103 (Product/UX U1 review S2 2, S2 3): with the sidebar open at

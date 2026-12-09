@@ -33,6 +33,7 @@ import {
   changeCell,
   changePercentText,
   comparisonCsvName,
+  amountText,
   comparisonParams,
   frameStart,
   MAX_PROJECTS,
@@ -246,8 +247,10 @@ const empty = computed(
 );
 /** Columns per project: budget, actual, % (and the change, from the 2nd). */
 const spanOf = (i: number) => (i === 0 ? 3 : 4);
+/** ui r137: a figure, a negative with a true minus (as the change column). */
+const figure = (v: string) => amountText(v, (x) => amt(x));
 const budgetText = (f: ProjectFigures) =>
-  f.budget === null ? t('projects.noBudget') : amt(f.budget);
+  f.budget === null ? t('projects.noBudget') : figure(f.budget);
 const dash = '—';
 const pct = (f: ProjectFigures) =>
   percentText(f.percentOfBudget, session.lang) ?? dash;
@@ -257,10 +260,10 @@ const change = (f: ProjectFigures) =>
 /** S2-3: a card's lines; no budget and no % are said, not dashed. */
 const cardFigures = (f: ProjectFigures) =>
   f.budget === null
-    ? t('projects.figuresNoBudget', { actual: amt(f.actual) })
+    ? t('projects.figuresNoBudget', { actual: figure(f.actual) })
     : t('projects.figuresLine', {
-        budget: amt(f.budget),
-        actual: amt(f.actual),
+        budget: figure(f.budget),
+        actual: figure(f.actual),
         percent: pct(f),
       });
 const cardChange = (
@@ -638,7 +641,7 @@ watch(
                     >
                   </td>
                   <td role="cell" class="num" data-test="projects-actual-cell">
-                    {{ amt(f.actual) }}
+                    {{ figure(f.actual) }}
                   </td>
                   <td role="cell" class="num" data-test="projects-percent-cell">
                     {{ pct(f) }}
@@ -672,7 +675,7 @@ watch(
                     >
                   </td>
                   <td role="cell" class="num" data-test="projects-actual-cell">
-                    {{ amt(f.actual) }}
+                    {{ figure(f.actual) }}
                   </td>
                   <td role="cell" class="num">{{ pct(f) }}</td>
                   <td v-if="i > 0" role="cell" class="num whitespace-nowrap">
