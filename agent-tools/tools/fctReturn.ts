@@ -45,7 +45,6 @@
  * that includes the taxes, and the money paid, grossed up, for one that
  * excludes them.
  */
-import type { Fyo } from 'fyo';
 import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
 import {
   AgentToolError,
