@@ -16,8 +16,16 @@
  * `source`, its key: without one every load counts as the same source, and
  * a different document would show the previous one's wait until answered.
  * `keep` is about the data, `source` about the wait: they don't interact.
+ *
+ * ui r142 (verifier-2, ui-verify2 r98): a load runs only while the route is
+ * the one the page was made on. Leaving a report page whose period is in
+ * the address emptied the query first, so its watcher read once more, for
+ * the default period: a read nobody made, in #95's read log. A page that
+ * serves several routes (NewInvoice) changes route while mounted, so it
+ * must not use useLoad (pinned in testUiR142). Outside a router: no guard.
  */
-import { ref } from 'vue';
+import { getCurrentInstance, inject, ref } from 'vue';
+import { routeLocationKey } from 'vue-router';
 import type { Ref } from 'vue';
 import { handleError } from './useApi';
 import { tillWaitOf } from './tillWait';
@@ -31,7 +39,10 @@ export function useLoad<T>(fn: () => Promise<T>, source?: () => unknown) {
   const loading = ref(false);
   let latest = 0;
   let previousSource: unknown;
+  const route = getCurrentInstance() ? inject(routeLocationKey, null) : null;
+  const ownRoute = route?.name;
   async function load(opts?: { keep?: boolean }) {
+    if (route && route.name !== ownRoute) return;
     const seq = ++latest;
     const currentSource = source?.();
     loading.value = true;

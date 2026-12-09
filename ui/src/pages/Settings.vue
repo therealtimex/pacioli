@@ -62,6 +62,9 @@ import {
   zoneWords,
 } from '../lib/zone';
 import { countryName } from '../lib/countryName';
+import { typeOptionText, typeWords } from '../lib/organizationType';
+import type { OrganizationTypeOption } from '../lib/setup';
+import Select from '../components/ui/Select.vue';
 import { toUnits } from '../lib/money';
 import { api, handleError, token } from '../lib/useApi';
 import { focusAfter } from '../lib/focusHeading';
@@ -120,12 +123,22 @@ const computer = computerZone();
 const offerComputer = computed(
   () => !!tz.value && !sameZone(computer, tz.value.timeZone)
 );
+/**
+ * issue 107/98 (core r95): the organization's type (null: none yet) and the
+ * country's list ([]: no card); the type picked, and the reason.
+ */
+const orgType = ref<string | null>(null);
+const orgTypes = ref<OrganizationTypeOption[]>([]);
+const otNew = ref('');
+const otReason = ref('');
+const otReasonMissing = ref(false);
 const route = useRoute();
-/** What the confirmation is for: the second approver, the threshold or the zone. */
+/** What the confirmation is for: the second approver, the threshold, the zone or the type. */
 const pending = ref<
   | { kind: 'second' }
   | { kind: 'threshold'; value: string | null }
   | { kind: 'zone'; value: string | null }
+  | { kind: 'orgType'; value: string }
 >({ kind: 'second' });
 const companyCurrency = computed(
   () => session.companyView?.currency ?? session.company?.currency ?? ''
@@ -175,6 +188,10 @@ async function load() {
         }
       : null;
     keepZone(s.settings);
+    orgType.value = s.settings.organizationType ?? null;
+    orgTypes.value = s.settings.organizationTypes ?? [];
+    otNew.value =
+      orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
     actions.value = a.actions;
     more.value = a.actions.length >= shown.value;
   } catch (err) {
@@ -264,6 +281,73 @@ async function askZone(country: boolean) {
   };
   confirming.value = true;
 }
+/** issue 107/98: change the type (one with a pack; the server checks the chart). */
+async function askType() {
+  sendError.value = '';
+  notice.value = '';
+  otReasonMissing.value = !otReason.value.trim();
+  if (otReasonMissing.value) {
+    await focusAfter('#org-type-reason');
+    return;
+  }
+  pending.value = { kind: 'orgType', value: otNew.value };
+  confirming.value = true;
+}
+/** A record type in words (the refusal's "in use"): ours, else its name. */
+function schemaWord(schema: string): string {
+  for (const key of [`docType.${schema}`, `groupRefs.schema.${schema}`]) {
+    const w = t(key);
+    if (w !== key) return w;
+  }
+  return schema;
+}
+/**
+ * issue 107/98: a refusal of the type in the session's words, by its reason
+ * (details.reason); null for one the page doesn't know.
+ */
+function typeRefusal(err: ApiError): string | null {
+  const d = (err.details ?? {}) as {
+    reason?: string;
+    issue?: number;
+    chart?: { from?: string | null; to?: string | null };
+    inUse?: { schemaName: string; count: number }[];
+  };
+  const key = `settings.orgType.refused.${d.reason ?? ''}`;
+  if (!d.reason || t(key) === key) return null;
+  const value = pending.value.kind === 'orgType' ? pending.value.value : '';
+  return t(key, {
+    type: typeWords(
+      value,
+      t,
+      orgTypes.value.find((x) => x.value === value)?.label
+    ),
+    issue: String(d.issue ?? ''),
+    from: d.chart?.from ?? t('settings.orgType.ownChart'),
+    to: d.chart?.to ?? '',
+    inUse: (d.inUse ?? [])
+      .map((u) => `${u.count} × ${schemaWord(u.schemaName)}`)
+      .join(', '),
+  });
+}
+/** issue 107/98: a type change in the log, with the chart when it was replaced. */
+function typeChange(a: ApproverAction): string {
+  const d = (a.detail ?? {}) as {
+    from?: string | null;
+    to?: string | null;
+    chart?: { from?: string | null; to?: string | null };
+  };
+  const none = t('settings.orgType.none');
+  const words = t('settings.orgType.log', {
+    from: typeWords(d.from, t) || none,
+    to: typeWords(d.to, t) || none,
+  });
+  return d.chart
+    ? `${words} ${t('settings.orgType.logChart', {
+        from: d.chart.from ?? t('settings.orgType.ownChart'),
+        to: d.chart.to ?? '',
+      })}`
+    : words;
+}
 /** ui r135 (S3 5.1): this computer's zone into the field, then the confirmation. */
 function useComputer() {
   tzName.value = computer;
@@ -313,6 +397,8 @@ const activeReason = computed(() =>
     ? reason.value
     : pending.value.kind === 'zone'
     ? tzReason.value
+    : pending.value.kind === 'orgType'
+    ? otReason.value
     : thReason.value
   ).trim()
 );
@@ -339,6 +425,8 @@ async function send() {
         ? { requireSecondApprover: next.value, ...who }
         : p.kind === 'zone'
         ? { timeZone: p.value, ...who }
+        : p.kind === 'orgType'
+        ? { organizationType: p.value, ...who }
         : { purchaseOrderApprovalAbove: p.value, ...who }
     );
     confirming.value = false;
@@ -347,6 +435,11 @@ async function send() {
       tzReason.value = '';
       tzName.value = '';
       tzRefused.value = '';
+    } else if (p.kind === 'orgType') {
+      otReason.value = '';
+      // The session's company has the new type at once (as the zone).
+      if (session.companyView && out.settings.organizationType !== undefined)
+        session.companyView.organizationType = out.settings.organizationType;
     } else {
       thReason.value = '';
       thAmount.value = '';
@@ -359,6 +452,11 @@ async function send() {
           state: t(
             out.settings.requireSecondApprover ? 'settings.on' : 'settings.off'
           ),
+          id: out.actionId ?? '',
+        })
+      : p.kind === 'orgType'
+      ? t('settings.orgType.changed', {
+          type: typeWords(out.settings.organizationType, t),
           id: out.actionId ?? '',
         })
       : p.kind === 'zone'
@@ -381,8 +479,16 @@ async function send() {
     // ui r135 (S4 1): from the quoted name on, without "VALIDATION_ERROR:
     // timeZone:"; kept at the field too (S3 3).
     tzRefused.value = zoneRefused ? zoneRefusal((err as ApiError).message) : '';
+    const typeRefused =
+      pending.value.kind === 'orgType' &&
+      err instanceof ApiError &&
+      !isTokenRefusal(err)
+        ? typeRefusal(err)
+        : null;
     sendError.value = zoneRefused
       ? t('settings.refused', { message: tzRefused.value })
+      : typeRefused
+      ? typeRefused
       : err instanceof ApiError && !isTokenRefusal(err)
       ? refusalText(err, 'settings.refused', t)
       : handleError(err);
@@ -682,6 +788,79 @@ function zoneChange(a: ApproverAction): string {
       </div>
     </Card>
 
+    <!-- issue 107/98 (core r95): the organization's type; it decides the chart. -->
+    <Card
+      v-if="current !== null && orgTypes.length"
+      class="p-4 sm:p-6 space-y-4"
+      data-test="org-type"
+    >
+      <div class="space-y-1">
+        <h2 class="font-semibold text-lg">
+          {{ t('settings.orgType.title') }}
+        </h2>
+        <p>{{ t('settings.orgType.what') }}</p>
+        <p class="font-semibold" data-test="org-type-state">
+          {{
+            t('settings.orgType.state', {
+              type: orgType
+                ? typeWords(
+                    orgType,
+                    t,
+                    orgTypes.find((x) => x.value === orgType)?.label
+                  )
+                : t('settings.orgType.none'),
+            })
+          }}
+        </p>
+      </div>
+      <div class="space-y-1" data-field="organizationType">
+        <Label for="org-type-new">{{ t('settings.orgType.new') }}</Label>
+        <Select
+          id="org-type-new"
+          v-model="otNew"
+          class="w-full max-w-md"
+          data-test="org-type-new"
+        >
+          <option
+            v-for="o in orgTypes"
+            :key="o.value"
+            :value="o.value"
+            :disabled="!o.available"
+          >
+            {{ typeOptionText(o, t) }}
+          </option>
+        </Select>
+      </div>
+      <div class="space-y-2">
+        <Label for="org-type-reason">{{ t('settings.reason') }}</Label>
+        <Textarea
+          id="org-type-reason"
+          v-model="otReason"
+          rows="2"
+          maxlength="2000"
+          :aria-invalid="otReasonMissing"
+          data-test="org-type-reason"
+          @input="otReasonMissing = false"
+        />
+        <FieldError
+          v-if="otReasonMissing"
+          field="orgTypeReason"
+          data-test="org-type-reason-missing"
+          >{{ t('decide.needReason') }}</FieldError
+        >
+        <HelpText>{{
+          t('settings.reasonHelp', { name: session.name })
+        }}</HelpText>
+      </div>
+      <Button
+        :disabled="!otNew || otNew === orgType"
+        data-test="org-type-change"
+        @click="askType"
+      >
+        {{ t('settings.orgType.change') }}
+      </Button>
+    </Card>
+
     <!-- #95: who else signs in: named approvers and viewers (their page). -->
     <Card class="p-4 sm:p-6 space-y-2" data-test="settings-sign-ins">
       <h2 class="font-semibold text-lg">{{ t('settings.signIns.title') }}</h2>
@@ -750,6 +929,8 @@ function zoneChange(a: ApproverAction): string {
                   ? zoneChange(a)
                   : a.action === 'approver_key_replaced'
                   ? keyChange(a)
+                  : a.action === 'set_organization_type'
+                  ? typeChange(a)
                   : actionWords(a)
               }}
             </td>
@@ -794,6 +975,10 @@ function zoneChange(a: ApproverAction): string {
                   : 'settings.threshold.confirmSet',
                 { state: thresholdWords(pending.value) }
               )
+            : pending.kind === 'orgType'
+            ? t('settings.orgType.confirm', {
+                type: typeWords(pending.value, t),
+              })
             : pending.kind === 'zone'
             ? pending.value === null
               ? t(
@@ -812,6 +997,8 @@ function zoneChange(a: ApproverAction): string {
           {{
             pending.kind === 'threshold'
               ? t('settings.threshold.confirmWhat')
+              : pending.kind === 'orgType'
+              ? t('settings.orgType.confirmWhat')
               : pending.kind === 'zone' && pending.value === null && backToUtc
               ? t(
                   countryCase === 'several'

@@ -7637,8 +7637,9 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
     [
       {
         column: 'current',
-        left: { code: '200', amount: '85000000.00' },
-        right: { code: '500', amount: '565000000.00' },
+        // ui r142: each side names its column (F01-DNN's differ).
+        left: { code: '200', amount: '85000000.00', column: 'current' },
+        right: { code: '500', amount: '565000000.00', column: 'current' },
         difference: '-480000000.00',
       },
     ],
@@ -25554,7 +25555,16 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
       await settle();
       return [
         byId('companies-currency')?.props.value,
-        byId('companies-chart')?.props.value ?? null,
+        // ui r142 (issue 107/98): a country with types shows the type, and
+        // the type's chart, instead of a chart to choose.
+        byId('companies-chart')?.props.value ??
+          (byId('companies-org-type')
+            ? listed
+                .countries!.find((x) => x.name === name)!
+                .organizationTypes!.find(
+                  (o) => o.value === byId('companies-org-type')?.props.value
+                )?.chartOfAccounts
+            : null),
         byId('companies-fy')?.props.value,
         byId('companies-fy-end')?.props.value,
       ];

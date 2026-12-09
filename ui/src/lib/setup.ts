@@ -18,6 +18,19 @@ export function offersNonprofitChart(charts: string[] | undefined): boolean {
   return !!charts?.includes(NONPROFIT_CHART);
 }
 
+/**
+ * issue 107/98 (core r95): one of a country's organization types, as
+ * `GET /api/setup/company` lists it: with its chart, or `available: false`
+ * and the issue that brings its pack.
+ */
+export interface OrganizationTypeOption {
+  value: string;
+  label: string;
+  available: boolean;
+  chartOfAccounts: string | null;
+  issue: number | null;
+}
+
 export interface SetupCountry {
   name: string;
   code: string;
@@ -35,6 +48,10 @@ export interface SetupCountry {
   timeZones?: string[];
   charts: string[];
   defaultChart: string | null;
+  /** issue 107/98: the country's types ([] for most); absent from an older server. */
+  organizationTypes?: OrganizationTypeOption[];
+  /** issue 107/98: the type of the country's default chart; null when none. */
+  defaultOrganizationType?: string | null;
 }
 
 export interface SetupStatus {
@@ -55,6 +72,11 @@ export interface SetupForm {
   chartOfAccounts: string;
   /** #84: the zone picked for a country with no single one ('' for none). */
   timeZone: string;
+  /**
+   * issue 107/98: the organization type ('' or absent: none, for a country
+   * with none).
+   */
+  organizationType?: string;
 }
 
 /** `POST /api/setup/claim`: the approver token, shown once (plugin mode). */
@@ -143,7 +165,7 @@ export function formFor(
   companyName = ''
 ): SetupForm {
   const fy = fiscalYearFor(country.fiscalYearStart, today);
-  return {
+  const form: SetupForm = {
     companyName,
     country: country.name,
     currency: country.currency ?? '',
@@ -151,6 +173,43 @@ export function formFor(
     fiscalYearEnd: fy.end,
     chartOfAccounts: country.defaultChart ?? country.charts[0] ?? '',
     timeZone: '',
+  };
+  // issue 107/98: a country with types starts on its default one.
+  const type = defaultTypeOf(country);
+  return type ? withOrganizationType(form, country, type) : form;
+}
+
+/** issue 107/98: a country's types ([] for most, and from an older server). */
+export const typesOf = (country: SetupCountry | null | undefined) =>
+  country?.organizationTypes ?? [];
+
+/** The country's default type when it has a pack, else its first that has. */
+function defaultTypeOf(country: SetupCountry): string {
+  const types = typesOf(country).filter((x) => x.available);
+  return (
+    types.find((x) => x.value === country.defaultOrganizationType)?.value ??
+    types[0]?.value ??
+    ''
+  );
+}
+
+/**
+ * issue 107/98: a type chosen, and the chart it brings (the server takes a
+ * chart given with a type only when it is the type's). '' leaves the chart.
+ */
+export function withOrganizationType<F extends SetupForm>(
+  form: F,
+  country: SetupCountry,
+  value: string
+): F {
+  const type = typesOf(country).find((x) => x.value === value);
+  return {
+    ...form,
+    organizationType: value,
+    chartOfAccounts:
+      type?.available && type.chartOfAccounts
+        ? type.chartOfAccounts
+        : form.chartOfAccounts,
   };
 }
 
@@ -213,6 +272,13 @@ export function setupIssues(
     out.push({ field: 'fiscalYearEnd', key: 'setup.issue.end' });
   if (c && c.charts.length && !c.charts.includes(form.chartOfAccounts))
     out.push({ field: 'chartOfAccounts', key: 'setup.issue.chart' });
+  // issue 107/98: a country with types takes one that has a pack.
+  const types = typesOf(c);
+  const type = types.find((x) => x.value === form.organizationType);
+  if (types.length && !type)
+    out.push({ field: 'organizationType', key: 'setup.issue.typeRequired' });
+  else if (type && !type.available)
+    out.push({ field: 'organizationType', key: 'setup.issue.typeNoPack' });
   return out;
 }
 
@@ -227,6 +293,10 @@ export function setupBody(form: SetupForm) {
     ...(form.chartOfAccounts ? { chartOfAccounts: form.chartOfAccounts } : {}),
     // #84: only when picked; without one the server takes the country's.
     ...(form.timeZone.trim() ? { timeZone: form.timeZone.trim() } : {}),
+    // issue 107/98: only for a country with types; it decides the chart.
+    ...(form.organizationType
+      ? { organizationType: form.organizationType }
+      : {}),
   };
 }
 
@@ -254,6 +324,7 @@ export function setupField(field: string | undefined): keyof SetupForm | null {
       'fiscalYearEnd',
       'chartOfAccounts',
       'timeZone',
+      'organizationType',
     ] as const
   ).includes(field as keyof SetupForm)
     ? (field as keyof SetupForm)

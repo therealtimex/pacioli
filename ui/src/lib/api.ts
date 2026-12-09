@@ -18,7 +18,12 @@ import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
 import type { DonorLetterOut } from './donors';
 import { dispositionName, sourceState } from './sources';
-import type { ClaimedToken, CreatedCompany, SetupStatus } from './setup';
+import type {
+  ClaimedToken,
+  CreatedCompany,
+  OrganizationTypeOption,
+  SetupStatus,
+} from './setup';
 import type {
   ClosePreview,
   CloseResult,
@@ -188,6 +193,27 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   async function statementPdf(
     token: string,
     params: Record<string, string | null | undefined>
+  ) {
+    return viewPdf(token, 'party-statement.pdf', params);
+  }
+
+  /**
+   * ui r142 (core2 r120, issue 108): a statutory form as a PDF (`GET
+   * /api/view/statutory-form.pdf?form&asOf|from&to`), for an approver
+   * only (the owner or a named approver; a viewer is refused).
+   */
+  async function formPdf(
+    token: string,
+    params: Record<string, string | null | undefined>
+  ) {
+    return viewPdf(token, 'statutory-form.pdf', params);
+  }
+
+  /** A view's PDF: the bytes, the token in the Authorization header. */
+  async function viewPdf(
+    token: string,
+    route: string,
+    params: Record<string, string | null | undefined>
   ): Promise<{
     bytes: Uint8Array;
     mediaType: string;
@@ -198,15 +224,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       if (v !== null && v !== undefined && v !== '') qs.set(k, v);
     let res: Response;
     try {
-      res = await fetchImpl(
-        `${base}api/view/party-statement.pdf?${qs.toString()}`,
-        {
-          method: 'GET',
-          headers: { authorization: `Bearer ${token}` },
-          cache: 'no-store',
-          credentials: 'omit',
-        }
-      );
+      res = await fetchImpl(`${base}api/view/${route}?${qs.toString()}`, {
+        method: 'GET',
+        headers: { authorization: `Bearer ${token}` },
+        cache: 'no-store',
+        credentials: 'omit',
+      });
     } catch (err) {
       throw new ApiError(
         0,
@@ -387,6 +410,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   return {
     sourceFile,
     statementPdf,
+    formPdf,
     createCompany,
     till,
     /**
@@ -913,6 +937,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * approver's `APC-…`; null: unknown (as before #95).
          */
         agentDraftsFor?: string | null;
+        /** issue 107/98: the organization's type; the owner's approval. */
+        organizationType?: string;
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -1049,6 +1075,12 @@ export interface ApprovalSettings {
    * approver's `APC-…`); null: not said. Absent from an older server.
    */
   agentDraftsFor?: string | null;
+  /**
+   * issue 107/98 (core r95): the organization's type (null: none, e.g. Vietnam
+   * on the Standard chart), and the country's list ([] for most).
+   */
+  organizationType?: string | null;
+  organizationTypes?: OrganizationTypeOption[];
 }
 
 /** One approver action (#11): a recorded change of an approval setting. */
