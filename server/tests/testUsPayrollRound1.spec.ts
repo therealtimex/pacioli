@@ -869,6 +869,32 @@ test('PayrollRun: refused when malformed; no checks outside the US', async (t) =
     ['PRUN-2026-03-aXb-1', 'PRUN-2026-03-a_b-1'],
     "a label with '_' numbers its own records only"
   );
+  let fine: Any = null;
+  try {
+    await recordPayrollRun(vn, {
+      ...base,
+      mapping: map,
+      journalEntry: je.name as string,
+      columns: [col('ss_wages', 'basis', '1000.005')],
+    });
+  } catch (err) {
+    fine = err;
+  }
+  t.ok(
+    String(fine?.message).startsWith('columns: ss_wages'),
+    `a total finer than a cent, refused by column: ${fine?.message}`
+  );
+  const caseOther = await recordPayrollRun(vn, {
+    ...base,
+    runLabel: 'AXB',
+    mapping: map,
+    journalEntry: je.name as string,
+  });
+  t.equal(
+    caseOther.name,
+    'PRUN-2026-03-AXB-1',
+    "LIKE ignores case; the numbering doesn't"
+  );
 });
 
 /* ------------------------------------------------------------------ */
