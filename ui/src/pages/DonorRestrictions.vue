@@ -82,6 +82,10 @@ const saved = ref<{
 } | null>(null);
 const sendRelease = (body: Record<string, unknown>) =>
   api.createDraft(token(), 'restriction-release', body);
+/** v3 (live run): approved and posted from here, so the figures changed. */
+function onPosted() {
+  void data.load({ keep: true });
+}
 function onSaved(out: NonNullable<typeof saved.value>) {
   saved.value = out;
   releasing.value = '';
@@ -166,6 +170,7 @@ watch([asOf, status], () => {
               ? `${saved.restriction}: ${saved.remark}`
               : saved.restriction
           "
+          @posted="onPosted"
         />
       </template>
       <Skeleton
