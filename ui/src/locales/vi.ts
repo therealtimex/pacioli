@@ -1212,9 +1212,9 @@ export default language({
     'credentials.refused.approverTokenInvalid':
       'Mã đăng nhập người duyệt này đã bị thu hồi hoặc không rõ: hãy xin chủ sở hữu mã mới.',
     'decision.credential.owner':
-      'Đã duyệt bằng khóa người duyệt của chủ sở hữu.',
+      'Quyết định bằng khóa người duyệt của chủ sở hữu.',
     'decision.credential.person':
-      'Đã duyệt bằng mã người duyệt riêng của họ, {id}.',
+      'Quyết định bằng mã người duyệt riêng của họ, {id}.',
     'decision.credential.named':
       'Đã duyệt bằng mã người duyệt riêng của {name}, {id}.',
     'decision.credential.revoked': '(mã đăng nhập đã thu hồi ngày {date})',
@@ -1602,6 +1602,10 @@ export default language({
       'Chênh lệch tỷ giá đã thực hiện của các khoản vay, cho vay và đầu tư',
     'cf.line.realisedExchangeOnCash': 'Chênh lệch tỷ giá đã thực hiện của tiền',
     'cf.line.disposalGainLoss': 'Lãi, lỗ thanh lý, nhượng bán TSCĐ',
+    'cf.line.restrictedLongLivedContributions':
+      'Khoản tài trợ hạn chế cho tài sản dài hạn',
+    'cf.line.restrictedLongLivedReceipts':
+      'Tiền thu từ khoản tài trợ hạn chế cho tài sản dài hạn',
     'cf.line.receivables': 'Phải thu khách hàng',
     'cf.line.otherReceivables': 'Phải thu khác, tạm ứng và ký quỹ',
     'cf.line.inventories': 'Hàng tồn kho',

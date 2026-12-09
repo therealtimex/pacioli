@@ -41,7 +41,11 @@ import { moneyString } from 'models/posting/postingContent';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError } from './errors';
-import { livePersonNames, loadPersonCredentials } from './personCredential';
+import {
+  credentialNameOf,
+  livePersonNames,
+  loadPersonCredentials,
+} from './personCredential';
 
 export type PostingOrigin = 'agent' | 'approver';
 
@@ -108,12 +112,20 @@ export async function selfApprovalOf(
   if (input.decision !== 'approve') return false;
   if (draftedForSelf(record, input, credential)) {
     if (await requiresSecondApprover(fyo)) {
+      // #95 r94 (Product/UX S3 4, lead item 5): one sentence for both
+      // cases; whose draft it was is in the details.
       throw new AgentToolError(
         'SECOND_APPROVER_REQUIRED',
-        `${record.id} was drafted by the agent for ${draftedForWords(
-          record.draftedFor ?? null
-        )} (as the owner set it), and this company requires a second approver (Require a Second Approver is on): someone other than the person the agent drafts for must approve it. Nothing was decided.`,
-        { field: 'approverId', draftedFor: record.draftedFor ?? null }
+        SECOND_APPROVER_WORDS,
+        {
+          field: 'approverId',
+          approvalId: record.id,
+          draftedFor: record.draftedFor ?? null,
+          draftedForName: await credentialNameOf(
+            fyo,
+            record.draftedFor ?? null
+          ),
+        }
       );
     }
     return true;
@@ -135,15 +147,20 @@ export async function selfApprovalOf(
   if (await requiresSecondApprover(fyo)) {
     throw new AgentToolError(
       'SECOND_APPROVER_REQUIRED',
-      `${record.id} was drafted by ${
-        record.draftedBy ?? '?'
-      }, and this company requires a second approver (Require a Second Approver is on): someone other than the drafter must approve it. Nothing was decided.`,
-      { field: 'approverId', draftedBy: record.draftedBy }
+      SECOND_APPROVER_WORDS,
+      { field: 'approverId', approvalId: record.id, draftedBy: record.draftedBy }
     );
   }
 
   return true;
 }
+
+/**
+ * #95 r94 (Product/UX S3 4): a decision refused under Require a Second
+ * Approver, in the words the decide panel shows.
+ */
+export const SECOND_APPROVER_WORDS =
+  "This company requires a second approver: you can't approve what you drafted, or what the agent drafted for you. Nothing was approved or posted.";
 
 /** The gate's check: a self-approved posting while the setting is on. */
 export async function assertSelfApprovalAllowed(
@@ -531,11 +548,6 @@ export function draftedForSelf(
     input.approverKind === 'human' &&
     record.draftedFor === credential
   );
-}
-
-/** "the owner", or the named approver's id (the name is shown by the pages). */
-export function draftedForWords(draftedFor: string | null): string {
-  return draftedFor === 'owner' ? 'the owner' : draftedFor ?? 'nobody known';
 }
 
 export async function setAgentDraftsFor(

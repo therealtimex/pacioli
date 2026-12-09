@@ -1298,9 +1298,9 @@ export default language({
     'credentials.refused.approverTokenInvalid':
       'Ten login zatwierdzającego został cofnięty albo jest nieznany: poproś właściciela o nowy.',
     'decision.credential.owner':
-      'Zatwierdzono kluczem zatwierdzającego właściciela.',
+      'Decyzję podjęto kluczem zatwierdzającego właściciela.',
     'decision.credential.person':
-      'Zatwierdzono własnym loginem zatwierdzającego, {id}.',
+      'Decyzję podjęto własnym loginem zatwierdzającego, {id}.',
     'decision.credential.named':
       'Zatwierdzono własnym loginem zatwierdzającego: {name}, {id}.',
     'decision.credential.revoked': '(login cofnięty {date})',
@@ -1723,6 +1723,10 @@ export default language({
     'cf.line.realisedExchangeOnCash':
       'Zrealizowane różnice kursowe od środków pieniężnych',
     'cf.line.disposalGainLoss': 'Zysk (strata) ze zbycia środków trwałych',
+    'cf.line.restrictedLongLivedContributions':
+      'Darowizny z ograniczeniem na aktywa trwałe',
+    'cf.line.restrictedLongLivedReceipts':
+      'Wpływy z darowizn z ograniczeniem na aktywa trwałe',
     'cf.line.receivables': 'Należności z tytułu dostaw',
     'cf.line.otherReceivables': 'Pozostałe należności, zaliczki i kaucje',
     'cf.line.inventories': 'Zapasy',

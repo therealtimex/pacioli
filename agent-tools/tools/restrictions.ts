@@ -38,7 +38,12 @@ import { reportingPack, US_NONPROFIT } from 'models/statements/packWords';
 import { ModelNameEnum } from 'models/types';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
-import { loadDoc, loadRaw, serializeJournalEntry } from '../helpers';
+import {
+  companyCurrency,
+  loadDoc,
+  loadRaw,
+  serializeJournalEntry,
+} from '../helpers';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { parseUnits } from '../decimal';
@@ -109,6 +114,11 @@ const createInput = s.object({
   donor: s.optional(
     s.string({ max: 200, description: 'The donor (a party), when one.' })
   ),
+  longLivedAssets: s.optional(
+    s.boolean(
+      'The donor restricted it to buying, building or improving long-lived assets (a capital campaign, a building fund): the cash received for it is financing on the cash flow statement, not operating (ASC 958-230-45). Default false.'
+    )
+  ),
 });
 
 async function donorName(fyo: Fyo, donor?: string): Promise<string | null> {
@@ -123,7 +133,7 @@ export const createDonorRestrictionTool: WriteTool = {
   name: 'create_donor_restriction',
   kind: 'write',
   description:
-    '#90, a US nonprofit pack company only: add a donor restriction (what a donor asked a gift be used for, or when). A recorded configuration change: posts nothing, no approval; leaves an AuditRecord (DonorRestrictionAdded). Then a restricted gift is a journal line naming it (create_draft_journal_entry, lines[].donorRestriction, on an Income account) and a release is create_draft_restriction_release. Refused: a company without the pack (VALIDATION_ERROR, details.reason PACK_REQUIRED); a name taken, letter case ignored (CONFLICT on name); kind "Time" without availableFrom (VALIDATION_ERROR on availableFrom); a donor that doesn\'t exist (NOT_FOUND on donor).',
+    '#90, a US nonprofit pack company only: add a donor restriction (what a donor asked a gift be used for, or when). A recorded configuration change: posts nothing, no approval; leaves an AuditRecord (DonorRestrictionAdded). Then a restricted gift is a journal line naming it (create_draft_journal_entry, lines[].donorRestriction, on an Income account) and a release is create_draft_restriction_release. Refused: a company without the pack (VALIDATION_ERROR, details.reason PACK_REQUIRED); a name taken, letter case ignored (CONFLICT on name); kind "Time" without availableFrom (VALIDATION_ERROR on availableFrom); a donor that doesn\'t exist (NOT_FOUND on donor). longLivedAssets true marks a restriction to buying or building long-lived assets: the cash its gifts bring in is financing on the cash flow statement (get_cash_flow_statement line restrictedLongLivedReceipts), not operating.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape>, call) {
     const { fyo } = ctx;
@@ -172,6 +182,7 @@ export const createDonorRestrictionTool: WriteTool = {
             kind,
             availableFrom: input.availableFrom ?? null,
             donor,
+            longLivedAssets: input.longLivedAssets ?? false,
           })
           .sync();
         const record = await recordConfigAudit(fyo, {
@@ -215,13 +226,18 @@ const updateInput = s.object({
       'Retire it (true): no new line names it (refused at save); posted entries keep it. Back with false.'
     )
   ),
+  longLivedAssets: s.optional(
+    s.boolean(
+      'The donor restricted it to buying, building or improving long-lived assets (a capital campaign, a building fund): the cash received for it is financing on the cash flow statement, not operating (ASC 958-230-45). Default false.'
+    )
+  ),
 });
 
 export const updateDonorRestrictionTool: WriteTool = {
   name: 'update_donor_restriction',
   kind: 'write',
   description:
-    "#90: change a donor restriction's purpose, release day or donor, or retire it (disabled). A recorded configuration change: posts nothing, no approval; leaves an AuditRecord (DonorRestrictionChanged) with before and after. Its kind and name stay. Refused: one that doesn't exist (NOT_FOUND on name); a time restriction left without availableFrom.",
+    "#90: change a donor restriction's purpose, release day or donor, mark it for long-lived assets (longLivedAssets: its gifts' cash is financing on the cash flow, for every period, posted gifts included), or retire it (disabled). A recorded configuration change: posts nothing, no approval; leaves an AuditRecord (DonorRestrictionChanged) with before and after. Its kind and name stay. Refused: one that doesn't exist (NOT_FOUND on name); a time restriction left without availableFrom.",
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
@@ -240,6 +256,8 @@ export const updateDonorRestrictionTool: WriteTool = {
     if (input.donor !== undefined)
       changes.donor = await donorName(fyo, input.donor);
     if (input.disabled !== undefined) changes.disabled = input.disabled;
+    if (input.longLivedAssets !== undefined)
+      changes.longLivedAssets = input.longLivedAssets;
     const same = Object.entries(changes).every(
       ([k, v]) =>
         (before as unknown as Record<string, unknown>)[k] === (v ?? null)
@@ -371,9 +389,8 @@ export async function listDonorRestrictions(
   await assertPack(fyo);
   const asOf = input.asOf ?? (await companyToday(fyo));
   const status = input.status ?? 'open';
-  const currency = String(
-    (await fyo.getValue(ModelNameEnum.AccountingSettings, 'currency')) ?? ''
-  );
+  // verifier-2 r117 note 1: the company's currency is SystemSettings'.
+  const currency = companyCurrency(fyo);
   const records = await allRestrictions(fyo);
   const rows = await restrictionRows(fyo);
   const pending = await pendingReleases(fyo);
@@ -498,7 +515,7 @@ export const listDonorRestrictionsTool: ReadTool = {
   name: 'list_donor_restrictions',
   kind: 'read',
   description:
-    '#90, a US nonprofit pack company only: the donor restrictions and what\'s left of each, from the live ledger up to asOf. Each: name, purpose, kind (Purpose or Time), availableFrom, donor, disabled; contributed (gifts: credits on income lines naming it), released (debits on 4800 naming it), other (refunds −, openings on 3200 +; a year-end close nets 0), left = contributed − released + other; due (a Time restriction whose day has come with something left); pendingReleases (open release drafts naming it: count and amount); entries (each posted entry naming it: date, kind contribution, release, opening or other, its net amount). status "open" (default) lists those with something left. Amounts are decimal strings in the company currency.',
+    '#90, a US nonprofit pack company only: the donor restrictions and what\'s left of each, from the live ledger up to asOf. Each: name, purpose, kind (Purpose or Time), availableFrom, donor, longLivedAssets (its gifts\' cash is financing on the cash flow), disabled; contributed (gifts: credits on income lines naming it), released (debits on 4800 naming it), other (refunds −, openings on 3200 +; a year-end close nets 0), left = contributed − released + other; due (a Time restriction whose day has come with something left); pendingReleases (open release drafts naming it: count and amount); entries (each posted entry naming it: date, kind contribution, release, opening or other, its net amount). status "open" (default) lists those with something left. Amounts are decimal strings in the company currency.',
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     return listDonorRestrictions(ctx.fyo, input);

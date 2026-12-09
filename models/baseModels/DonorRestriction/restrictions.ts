@@ -179,8 +179,24 @@ export interface RestrictionRecord {
   kind: 'Purpose' | 'Time';
   availableFrom: string | null;
   donor: string | null;
+  /**
+   * #90 r117: restricted to long-lived assets (a capital campaign): its
+   * cash received is financing on the cash flow (ASC 958-230-45). False
+   * when unset, as in a file made before it.
+   */
+  longLivedAssets: boolean;
   disabled: boolean;
 }
+
+const RECORD_FIELDS = [
+  'name',
+  'purpose',
+  'kind',
+  'availableFrom',
+  'donor',
+  'longLivedAssets',
+  'disabled',
+];
 
 export async function restrictionRecord(
   fyo: Fyo,
@@ -188,7 +204,7 @@ export async function restrictionRecord(
 ): Promise<RestrictionRecord | null> {
   const row = (
     (await fyo.db.getAllRaw(ModelNameEnum.DonorRestriction, {
-      fields: ['name', 'purpose', 'kind', 'availableFrom', 'donor', 'disabled'],
+      fields: RECORD_FIELDS,
       filters: { name },
     })) as Raw[]
   )[0];
@@ -202,6 +218,7 @@ function toRecord(row: Raw): RestrictionRecord {
     kind: row.kind === 'Time' ? 'Time' : 'Purpose',
     availableFrom: calendarDateString(row.availableFrom),
     donor: (row.donor as string) || null,
+    longLivedAssets: Boolean(Number(row.longLivedAssets ?? 0)),
     disabled: Boolean(Number(row.disabled)),
   };
 }
@@ -209,11 +226,26 @@ function toRecord(row: Raw): RestrictionRecord {
 export async function allRestrictions(fyo: Fyo): Promise<RestrictionRecord[]> {
   return (
     (await fyo.db.getAllRaw(ModelNameEnum.DonorRestriction, {
-      fields: ['name', 'purpose', 'kind', 'availableFrom', 'donor', 'disabled'],
+      fields: RECORD_FIELDS,
       orderBy: 'name',
       order: 'asc',
     })) as Raw[]
   ).map(toRecord);
+}
+
+/**
+ * #90 r117: the restrictions marked for long-lived assets, whose cash
+ * received the cash flow shows in financing.
+ */
+export async function longLivedRestrictions(fyo: Fyo): Promise<Set<string>> {
+  return new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.DonorRestriction, {
+        fields: ['name'],
+        filters: { longLivedAssets: true },
+      })) as Raw[]
+    ).map((r) => String(r.name))
+  );
 }
 
 /** A restriction's live ledger row. */

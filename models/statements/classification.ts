@@ -123,6 +123,14 @@ export const CASH_FLOW_LINES: {
     label: 'Gain or loss on disposal of fixed assets',
   },
   {
+    // #90 r117: moved off operating onto restrictedLongLivedReceipts
+    // (cashFlow.ts); a US nonprofit pack company's only.
+    key: 'restrictedLongLivedContributions',
+    section: 'operating',
+    kind: 'adjustment',
+    label: 'Contributions restricted to long-lived assets',
+  },
+  {
     key: 'receivables',
     section: 'operating',
     kind: 'workingCapital',
@@ -197,6 +205,13 @@ export const CASH_FLOW_LINES: {
     key: 'loansGiven',
     section: 'investing',
     label: 'Loans and advances given',
+  },
+  {
+    // #90 r117 (ASC 958-230-45): cash received with a donor restriction
+    // for long-lived assets (cashFlow.ts).
+    key: 'restrictedLongLivedReceipts',
+    section: 'financing',
+    label: 'Collections of contributions restricted to long-lived assets',
   },
   { key: 'borrowings', section: 'financing', label: 'Borrowings' },
   {

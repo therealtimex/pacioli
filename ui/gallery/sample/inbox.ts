@@ -27,6 +27,7 @@ export const WAITING_JOURNAL: ApprovalView = {
   requestedAt: '2026-10-31T16:05:00.000Z',
   draftedBy: PARTIES.agent,
   draftedFor: null,
+  draftedForName: null,
   askedBy: null,
   askedAgain: null,
   askedAgainAs: null,

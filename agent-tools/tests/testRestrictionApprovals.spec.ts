@@ -547,6 +547,59 @@ const FIXTURE = path.join(
 const OLD_TOKEN = 'fixture-approver-token-acv3-0123456789';
 let old: Fyo;
 
+/* ------------------------------------------------------------------ */
+/* r180 (#90 follow-up 7): the batch summary's byDimension             */
+/* ------------------------------------------------------------------ */
+
+test("r180: a batch's summary lists the restricted rows in byDimension, a release's too", async (t) => {
+  const CHOIR = 'Choir (sample)';
+  await write('create_donor_restriction', {
+    name: CHOIR,
+    purpose: `For ${CHOIR}`,
+  });
+  const first = await gift('2026-04-01', '80.00', CHOIR);
+  await approveOne(first);
+  t.equal(await submit(first), 'posted', 'a gift of 80 for CHOIR posted');
+
+  const release = await write('create_draft_restriction_release', {
+    restriction: CHOIR,
+    amount: '25.00',
+    date: '2026-04-10',
+  });
+  const second = await gift('2026-04-11', '40.00', CHOIR);
+  const plain = await gift('2026-04-12', '15.00');
+  const req = await write('request_batch_approval', {
+    documents: [release.journalEntry.name, second, plain].map((name) => ({
+      schemaName: 'JournalEntry',
+      name,
+    })),
+  });
+  const rows = [
+    {
+      account: acc('4110'),
+      costCenter: null,
+      project: null,
+      donorRestriction: CHOIR,
+      debit: '0.00',
+      credit: '40.00',
+    },
+    {
+      account: acc('4800'),
+      costCenter: null,
+      project: null,
+      donorRestriction: CHOIR,
+      debit: '25.00',
+      credit: '0.00',
+    },
+  ].sort((a, b) => a.account.localeCompare(b.account));
+  t.deepEqual(
+    req.batch.summary.byDimension,
+    rows,
+    "the gift's 4110 credit and the release's 4800 debit, each naming CHOIR; the rows with no restriction (bank, the release's other 4800 row, the plain gift) are not listed"
+  );
+  t.end();
+});
+
 test('a pre-#90 approval (a file made at 1d7ef9b6): still current, and it posts its unchanged draft', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = OLD_TOKEN;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-dr-approvals-'));

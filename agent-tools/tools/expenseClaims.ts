@@ -27,6 +27,7 @@ import { createHash } from 'crypto';
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { withDbTransaction } from 'models/dbTransaction';
+import { companyToday } from 'models/companyTimeZone';
 import { VAT_CATEGORIES } from 'regional/vn';
 import { listApprovalRecords, describeApproval } from '../approvals';
 import {
@@ -2107,7 +2108,12 @@ export const claimsInput = s.object({
   status: s.optional(
     s.enum(
       ['open', 'all'] as const,
-      'open (default): employees with an open advance, an amount owed, a draft, a claim not yet posted or a salary deduction not yet paid (the paid claims of everyone else are counted in paidClaimsHidden and the note); all: every employee with a claim, advance or reimbursement.'
+      'open (default): employees with an open advance, an amount owed, a draft, a claim not yet posted or a salary deduction not yet paid, and (r180) employees with a claim paid on or after paidFrom (the paid claims of everyone else are counted in paidClaimsHidden and the note); all: every employee with a claim, advance or reimbursement.'
+    )
+  ),
+  paidFrom: s.optional(
+    s.date(
+      "r180: with status open, also list employees with a claim paid on or after this date (paidOn). Default: the first day of asOf's month, or of the company's today's month without asOf."
     )
   ),
   asOf: s.optional(s.date('Balances as of this date (default: all posted).')),
@@ -2159,7 +2165,7 @@ export const getExpenseClaimsTool: ReadTool = {
   name: 'get_expense_claims',
   kind: 'read',
   description:
-    "#44: employee expense claims, per employee: the open advance (the advance account's posted balance for them, VN 141), what the company owes them (the reimbursement payable's, VN 3388), what drafts would change on each, their claims (reference, claimant employee or volunteer (#96), date, receipts and how many have none (withoutReceipt), the cash collected netted, state: awaiting approval / awaiting settlement (its VAT invoices posted: settle_expense_claim) / posted / paid (#96: posted, and the payments posted to the payable for them cover it, oldest claim first; drafts never count) / cancelled / incomplete, each document with its status and latest approval) and the salary deductions still to be taken off a salary payment (REDUCE_NEXT_SALARY_PAYMENT). Read from the ledger by (account, party). status open (default) or all; asOf for balances; format csv: one row per employee. Amounts are exact decimal strings in the company currency.",
+    "#44: employee expense claims, per employee: the open advance (the advance account's posted balance for them, VN 141), what the company owes them (the reimbursement payable's, VN 3388), what drafts would change on each, their claims (reference, claimant employee or volunteer (#96), date, receipts and how many have none (withoutReceipt), the cash collected netted, state: awaiting approval / awaiting settlement (its VAT invoices posted: settle_expense_claim) / posted / paid (#96: posted, and the payments posted to the payable for them cover it, oldest claim first; drafts never count) / cancelled / incomplete, each document with its status and latest approval) and the salary deductions still to be taken off a salary payment (REDUCE_NEXT_SALARY_PAYMENT). Read from the ledger by (account, party). status open (default: what is still open, and the claims paid this month, see paidFrom) or all; each paid claim gives paidOn, the day its payments covered it; asOf for balances; format csv: one row per employee. Amounts are exact decimal strings in the company currency.",
   input: claimsInput,
   async run(ctx, input: ClaimsArgs) {
     const { fyo } = ctx;
@@ -2294,6 +2300,9 @@ export const getExpenseClaimsTool: ReadTool = {
     const drafts = await draftJournalLines(fyo, accounts);
     const employees: Record<string, unknown>[] = [];
     let paidHidden = 0;
+    // r180: the period whose paid claims the default answer still lists.
+    const paidFrom =
+      input.paidFrom ?? `${(asOf ?? (await companyToday(fyo))).slice(0, 7)}-01`;
     for (const name of [...names].sort()) {
       if (wanted && name !== wanted) continue;
       const adv = advance
@@ -2320,14 +2329,21 @@ export const getExpenseClaimsTool: ReadTool = {
       // for this claimant cover it, the oldest claim first. Posted rows
       // only: a draft payment never makes a claim paid.
       if (payable) {
-        let paidOut = ZERO;
+        // r180: by date, so each paid claim gets the day it was covered.
+        const payments: { date: string; amount: Units }[] = [];
         for (const row of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
           fields: ['date', 'debit'],
           filters: { account: payable, party: name, reverted: false },
         })) as { date: unknown; debit: unknown }[]) {
-          if (asOf && (ledgerDateToISO(row.date) ?? '') > asOf) continue;
-          paidOut += parseUnits(String(row.debit ?? 0)) ?? ZERO;
+          const date = ledgerDateToISO(row.date) ?? '';
+          if (asOf && date > asOf) continue;
+          const amount = parseUnits(String(row.debit ?? 0)) ?? ZERO;
+          if (amount > ZERO) payments.push({ date, amount });
         }
+        payments.sort((x, y) =>
+          x.date < y.date ? -1 : x.date > y.date ? 1 : 0
+        );
+        const paidOut = payments.reduce((a, p) => a + p.amount, ZERO);
         let covered = ZERO;
         for (const c of cl) {
           const owes = c.onPayable as Units;
@@ -2336,6 +2352,14 @@ export const getExpenseClaimsTool: ReadTool = {
           if (covered <= paidOut) {
             c.state = 'paid';
             c.next = null;
+            let sum = ZERO;
+            for (const p of payments) {
+              sum += p.amount;
+              if (sum >= covered) {
+                c.paidOn = p.date;
+                break;
+              }
+            }
           }
         }
       }
@@ -2374,9 +2398,11 @@ export const getExpenseClaimsTool: ReadTool = {
         cl.some(
           (c) => c.state === 'awaiting approval' || c.state === 'incomplete'
         );
-      if (input.status !== 'all' && !open) {
-        // Bookkeeper v0.4.6: a claim paid this week is gone from the
-        // default answer; say how many, and how to see them.
+      // r180 (bookkeeper v0.4.6): a claim paid in the period still shows.
+      const paidInPeriod = cl.some(
+        (c) => c.state === 'paid' && (c.paidOn as string) >= paidFrom
+      );
+      if (input.status !== 'all' && !open && !paidInPeriod) {
         paidHidden += cl.filter((c) => c.state === 'paid').length;
         continue;
       }
@@ -2395,12 +2421,13 @@ export const getExpenseClaimsTool: ReadTool = {
       advanceAccount: advance,
       payableAccount: payable,
       employees,
+      paidFrom: input.status === 'all' ? null : paidFrom,
       paidClaimsHidden: paidHidden,
       note: `Balances are the ledger’s posted rows for each employee (party) on the two accounts; inDraft is what drafts not yet posted would add. A cancelled claim’s reference can be filed again. A claim with VAT invoices is “awaiting settlement” once they are posted: settle_expense_claim drafts its second entry.${
         paidHidden
-          ? ` (${paidHidden} paid claim${
+          ? ` (${paidHidden} claim${
               paidHidden === 1 ? '' : 's'
-            } hidden: status all)`
+            } paid before ${paidFrom} hidden: status all, or an earlier paidFrom)`
           : ''
       }`,
     };

@@ -108,6 +108,8 @@ import { canonical } from './store';
 import {
   assertCredentialLive,
   credentialRevokedAt,
+  credentialNameOf,
+  credentialRecordOf,
 } from './personCredential';
 import {
   PostingLine,
@@ -370,8 +372,7 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     // Only a UI batch can be self-approved: a batch-1 row's flag is not signed.
     // #95 P2: or an agent's batch drafted for someone (signed with it).
     selfApproved:
-      checked(row.selfApproved) &&
-      Boolean(row.draftedBy || row.draftedFor),
+      checked(row.selfApproved) && Boolean(row.draftedBy || row.draftedFor),
     till: parseTill(row.till),
     supersededBy: (row.supersededBy as string) || null,
   };
@@ -522,14 +523,15 @@ export interface BatchSummary {
   /** Documents whose ledger effect the summary shows only in part (see note). */
   partial: { schemaName: string; name: string; note: string }[];
   /**
-   * #42 P4: the rows with a cost centre or project, per account and
-   * dimension (from the stored postings), only when there are any.
-   * `accounts` stays per account.
+   * #42 P4: the rows with a cost centre, project or (#90, r180) donor
+   * restriction, per account and dimension (from the stored postings),
+   * only when there are any. `accounts` stays per account.
    */
   byDimension?: {
     account: string;
     costCenter: string | null;
     project: string | null;
+    donorRestriction: string | null;
     debit: string;
     credit: string;
   }[];
@@ -649,6 +651,7 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
       account: string;
       costCenter: string | null;
       project: string | null;
+      donorRestriction: string | null;
       debit: Units;
       credit: Units;
     }
@@ -679,14 +682,15 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
       : ledgerEffectOf(item.snapshot);
     if (!effect.itemised) unitemised = true;
     for (const l of item.posting ?? []) {
-      if (!l.costCenter && !l.project) continue;
+      if (!l.costCenter && !l.project && !l.donorRestriction) continue;
       const key = `${l.account}\u0000${l.costCenter ?? ''}\u0000${
         l.project ?? ''
-      }`;
+      }\u0000${l.donorRestriction ?? ''}`;
       const d = perDimension.get(key) ?? {
         account: l.account,
         costCenter: l.costCenter ?? null,
         project: l.project ?? null,
+        donorRestriction: l.donorRestriction ?? null,
         debit: ZERO,
         credit: ZERO,
       };
@@ -758,12 +762,16 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
               (a, b) =>
                 a.account.localeCompare(b.account) ||
                 (a.costCenter ?? '').localeCompare(b.costCenter ?? '') ||
-                (a.project ?? '').localeCompare(b.project ?? '')
+                (a.project ?? '').localeCompare(b.project ?? '') ||
+                (a.donorRestriction ?? '').localeCompare(
+                  b.donorRestriction ?? ''
+                )
             )
             .map((d) => ({
               account: d.account,
               costCenter: d.costCenter,
               project: d.project,
+              donorRestriction: d.donorRestriction,
               debit: formatUnits(d.debit),
               credit: formatUnits(d.credit),
             })),
@@ -1217,6 +1225,28 @@ export async function requestBatchApproval(
   // interrupted request completes this batch instead of starting another.
   await args.onCreate?.(id);
   await writeMissingItems(fyo, id, planned);
+  // #95 r94 (agent-dev's reading S4-1, lead): the agent asked again for
+  // the same drafts after the owner changed whom it drafts for. The newer
+  // batch stands, as a single approval's newer request does; the older
+  // pending one is superseded, so deciding it is refused (SUPERSEDED,
+  // "decide <newer> instead") and the inbox lists one.
+  if (!draftedBy && !till) {
+    for (const b of await listBatches(fyo, { status: 'pending' }))
+      if (
+        b.id !== id &&
+        b.batchHash === batchHash &&
+        !b.draftedBy &&
+        !b.till &&
+        !b.supersededBy &&
+        (b.draftedFor ?? null) !== draftedFor
+      ) {
+        await fyo.db.update(AGENT_APPROVAL_BATCH, {
+          name: b.id,
+          supersededBy: id,
+        });
+        fyo.doc.removeFromCache(AGENT_APPROVAL_BATCH, b.id);
+      }
+  }
 
   return {
     batch: (await getBatch(fyo, id))!,
@@ -1449,6 +1479,8 @@ export async function describeBatch(
       }
     : null;
 
+  // #95 r94: who decided, by the name on their sign-in, and its revoke.
+  const decider = await credentialRecordOf(fyo, batch.approverCredential);
   return {
     id: batch.id,
     kind: 'batch',
@@ -1483,6 +1515,8 @@ export async function describeBatch(
     requestedAt: batch.requestedAt,
     draftedBy: batch.draftedBy,
     draftedFor: batch.draftedFor,
+    // #95 r94 (contract-r94-r139-95 A): the person's name beside the id.
+    draftedForName: await credentialNameOf(fyo, batch.draftedFor),
     askedAgain: await batchAskedAgain(fyo, batch, token),
     selfApproved: batch.selfApproved,
     ...(batch.supersededBy ? { supersededBy: batch.supersededBy } : {}),
@@ -1498,10 +1532,8 @@ export async function describeBatch(
           signatureValid: signatureValidOf(signatureCheck),
           signatureCheck,
           approverCredential: batch.approverCredential ?? 'owner',
-          credentialRevokedAt: await credentialRevokedAt(
-            fyo,
-            batch.approverCredential
-          ),
+          approverCredentialName: decider?.fullName ?? null,
+          credentialRevokedAt: decider?.revokedAt ?? null,
         }
       : null,
     lapsed: events.lapsed,

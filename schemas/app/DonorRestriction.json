@@ -4,7 +4,14 @@
   "naming": "manual",
   "isSingle": false,
   "keywordFields": ["name", "purpose", "donor"],
-  "quickEditFields": ["purpose", "kind", "availableFrom", "donor", "disabled"],
+  "quickEditFields": [
+    "purpose",
+    "kind",
+    "availableFrom",
+    "donor",
+    "longLivedAssets",
+    "disabled"
+  ],
   "fields": [
     {
       "fieldname": "name",
@@ -41,6 +48,13 @@
       "label": "Donor",
       "fieldtype": "Link",
       "target": "Party"
+    },
+    {
+      "fieldname": "longLivedAssets",
+      "label": "For Long-Lived Assets",
+      "fieldtype": "Check",
+      "default": false,
+      "description": "The donor restricted it to buying, building or improving long-lived assets (a capital campaign): the cash received is a financing inflow on the cash flow statement (ASC 958-230-45). Unset (false) in a file made before it (#90 r117)."
     },
     {
       "fieldname": "disabled",

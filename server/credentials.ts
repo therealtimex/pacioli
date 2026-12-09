@@ -91,14 +91,30 @@ const FIELDS = [
   'revokeReason',
 ];
 
-/** The company's credentials, oldest first: never a digest. */
-export async function listCredentials(fyo: Fyo): Promise<CredentialRow[]> {
+/**
+ * The company's credentials, oldest first: never a digest. #95 r94
+ * (ui-dev's contract E, Product/UX S4 4): each row says what would lapse
+ * if it were revoked now (`openApprovals`, the ids revokeCredential would
+ * lapse, in its order); a viewer's and a revoked one's are empty.
+ */
+export async function listCredentials(
+  fyo: Fyo
+): Promise<(CredentialRow & { openApprovals: string[] })[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
     fields: FIELDS,
     orderBy: 'name',
     order: 'asc',
   })) as Record<string, unknown>[];
-  return rows.map(rowOf);
+  const out: (CredentialRow & { openApprovals: string[] })[] = [];
+  for (const row of rows.map(rowOf))
+    out.push({
+      ...row,
+      openApprovals:
+        row.kind === 'approver' && !row.revokedAt
+          ? (await openApprovalsOf(fyo, row.id)).map((a) => a.id)
+          : [],
+    });
+  return out;
 }
 
 export async function getCredential(
