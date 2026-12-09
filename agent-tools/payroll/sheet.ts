@@ -25,7 +25,18 @@ import { parseCsv } from 'models/bank/csv';
 
 export const CODE_COLUMN = 'code';
 export const EXPENSE_COLUMN = 'expenseAccount';
-export const COLUMN_KINDS = ['gross', 'deduction', 'employer', 'net'] as const;
+/**
+ * basis (#103 F): a wage base the provider reports (e.g. Social Security
+ * wages), read and totalled for the run's checks; never posted, and outside
+ * gross − deductions = net.
+ */
+export const COLUMN_KINDS = [
+  'gross',
+  'deduction',
+  'employer',
+  'net',
+  'basis',
+] as const;
 export type ColumnKind = typeof COLUMN_KINDS[number];
 
 /** A column name: an identifier, as calculate_vn_payroll's columns are. */
@@ -44,6 +55,18 @@ const MAX_LISTED = 20;
 
 export function personalColumn(name: string): boolean {
   return PERSONAL_COLUMN.test(name);
+}
+
+/**
+ * #103 F (core r97 contract; agent-dev's r97 answer 1): a code shaped like
+ * a US Social Security or individual taxpayer number (123-45-6789,
+ * 123 45 6789, 123456789) or an employer identification number
+ * (12-3456789). EMPLOYEE_CODE_PATTERN refuses only a run of 9 digits, so
+ * the dashed forms passed it.
+ */
+const US_TAX_NUMBER = /^(\d{3}[- ]?\d{2}[- ]?\d{4}|\d{2}-?\d{7})$/;
+export function usTaxNumberShape(code: string): boolean {
+  return US_TAX_NUMBER.test(code);
 }
 
 export interface SheetRow {
@@ -144,7 +167,11 @@ export function parsePayrollSheet(
     for (const [i, name] of header.entries()) {
       const cell = cells[i];
       if (name === CODE_COLUMN) {
-        if (!EMPLOYEE_CODE_PATTERN.test(cell))
+        if (usTaxNumberShape(cell))
+          problems.push(
+            `line ${line}, ${CODE_COLUMN}: is shaped like a US Social Security, taxpayer or employer identification number (nine digits, grouped 3-2-4 or 2-7); use an anonymous payroll code such as "E001": the books never hold it`
+          );
+        else if (!EMPLOYEE_CODE_PATTERN.test(cell))
           problems.push(`line ${line}, ${CODE_COLUMN}: ${EMPLOYEE_CODE_HINT}`);
         else if (codes.has(cell))
           problems.push(
@@ -231,6 +258,10 @@ export interface Mapping {
   payableAccount: string;
   expenseAccount: string;
   bankAccount: string | null;
+  /** The preset the mapping was set from (vn-tt133, us-payroll), or null
+   *  for one given by columns. A us-payroll run's accrual is dated on its
+   *  pay date (#103 F). */
+  preset: string | null;
   columns: MappingColumn[];
 }
 
@@ -244,7 +275,8 @@ export interface PayrollEntry {
   employees: number;
   columns: (MappingColumn & { total: Units })[];
   totals: { gross: Units; deductions: Units; employer: Units; net: Units };
-  /** The payroll entry, per account, never per employee. */
+  /** The payroll entry, per account, never per employee. Basis columns
+   *  are totalled in `columns` and never posted. */
   lines: EntryLine[];
 }
 
@@ -348,9 +380,10 @@ export function payrollEntry(
         totals.employer += v;
         add(employerBy, c.expenseAccount ?? own ?? mapping.expenseAccount, v);
         add(employerCredit, c.account as string, v);
-      } else {
+      } else if (c.kind === 'net') {
         totals.net += v;
       }
+      // basis: totalled above (columnTotals), never posted.
     }
   }
   if (totals.gross === ZERO)

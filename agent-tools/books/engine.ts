@@ -1,0 +1,959 @@
+/**
+ * #108 part 3 (lead core2-task r122): the accounting books engine. A book
+ * (regional/books/types.ts) is read from the live ledger (reports'
+ * GeneralLedger selection: live rows, a cancelled document and its
+ * reversal both left out) or from the fixed asset register, and given in
+ * the book's own columns:
+ *
+ * - `sections`: one per account, party or asset account as the book says
+ *   (a journal has one), each with its heading, its rows (the fixed rows in
+ *   the form's words, and the entries), and its opening, movements and
+ *   closing as money strings;
+ * - `checks`: what the book must tie to, computed another way: a journal's
+ *   debits = its credits = the trial balance's movements; each ledger
+ *   section's opening, movements and closing = get_trial_balance's for the
+ *   same account (and party); the asset register's cost and depreciation =
+ *   the ledger's balances of the asset accounts (get_fixed_asset_register's
+ *   ties).
+ *
+ * Every cell is a string, blank when the column has nothing for the row;
+ * amounts are exact decimal strings in the company currency.
+ */
+import { Fyo } from 'fyo';
+import {
+  fixedAssetRegister,
+  fixedAssets,
+  linesOf,
+  postedDisposals,
+} from 'models/fixedAssets/fixedAssets';
+import { Money } from 'pesa';
+import {
+  AccountingBookDefinition,
+  ASSET_BOOK_COLUMNS,
+  BOOK_AMOUNT_COLUMNS,
+  BookColumn,
+  LEDGER_BOOK_COLUMNS,
+} from 'regional/books/types';
+import type { Label } from 'regional/forms/types';
+import { LedgerEntry } from 'reports/types';
+import { companyCurrency } from '../helpers';
+import { accountRows, remarksOf, resolveAccount } from '../ledgerAccounts';
+import { addDays, moneyToString } from '../money';
+import { accountLineages, formAccountNumbers } from '../forms/validate';
+import { fiscalYearStartOf, ledgerRows } from '../tools/statements';
+import { getTrialBalance } from '../tools/trialBalance';
+import type { ToolContext } from '../types';
+
+export type BookRowKind =
+  | 'opening'
+  | 'movements'
+  | 'entry'
+  | 'monthTotal'
+  | 'monthClosing'
+  | 'quarterToDate'
+  | 'total'
+  | 'closing';
+
+export interface BookRow {
+  kind: BookRowKind;
+  /** One per column of the book, '' when blank. */
+  cells: Record<string, string>;
+  /** An entry's document. */
+  reference?: { referenceType: string; referenceName: string };
+}
+
+export interface BookSection {
+  key: string;
+  /** The heading's parts: the account (code, name), the party. */
+  account: { name: string; code: string | null } | null;
+  party: string | null;
+  /** The heading as one line, in the book's words. */
+  heading: string;
+  rows: BookRow[];
+  opening: string;
+  debit: string;
+  credit: string;
+  closing: string;
+}
+
+export interface BookCheck {
+  id: string;
+  label: Label;
+  ties: boolean;
+  /** What did not tie, one line each. */
+  differences: string[];
+}
+
+export interface BookArgs {
+  fromDate: string;
+  toDate: string;
+  /** Only the sections of this account (a name or a code, with what is under it). */
+  account?: string;
+  /** Only this party's sections (a party book). */
+  party?: string;
+}
+
+export interface EvaluatedBook {
+  book: {
+    id: string;
+    country: string;
+    name: Label;
+    basis: string;
+    source: AccountingBookDefinition['source'];
+    status: AccountingBookDefinition['status'];
+    statusNote: string;
+  };
+  fromDate: string;
+  toDate: string;
+  currency: string;
+  columns: {
+    key: BookColumn;
+    code: string;
+    label: Label;
+    group: Label | null;
+    amount: boolean;
+  }[];
+  filters: { account: string | null; party: string | null };
+  sections: BookSection[];
+  totals: { debit: string; credit: string };
+  checks: BookCheck[];
+}
+
+/* ------------------------------------------------------------------ */
+
+interface ChartRow {
+  name: string;
+  accountNumber: string | null;
+  parentAccount: string | null;
+}
+
+/** The chart: each account's code (its own or its nearest ancestor's), lineage and level-1 account. */
+async function chartOf(fyo: Fyo) {
+  const rows = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name', 'accountNumber', 'parentAccount'],
+    })) as Record<string, unknown>[]
+  ).map(
+    (a): ChartRow => ({
+      name: String(a.name),
+      accountNumber: (a.accountNumber as string) || null,
+      parentAccount: (a.parentAccount as string) || null,
+    })
+  );
+  const own = new Map(rows.map((r) => [r.name, r.accountNumber]));
+  const codes = formAccountNumbers(rows);
+  const lineages = accountLineages(rows);
+  /** The highest numbered account in the lineage (TK cấp 1). */
+  const level1 = (name: string): string => {
+    const line = lineages.get(name) ?? [name];
+    for (let i = line.length - 1; i >= 0; i--)
+      if (own.get(line[i])) return line[i];
+    return name;
+  };
+  const code = (name: string): string | null => codes.get(name) ?? null;
+  return { code, level1, lineages };
+}
+
+const takes = (
+  code: string | null,
+  accounts: string[],
+  exclude: string[] | undefined
+): boolean => {
+  if (!code) return accounts.length === 0;
+  if (exclude?.some((x) => code.startsWith(x))) return false;
+  return !accounts.length || accounts.some((x) => code.startsWith(x));
+};
+
+/** Code order for sections and accounts: by the code, then the name. */
+const byCode = (
+  a: { code: string | null; name: string },
+  b: { code: string | null; name: string }
+) => {
+  const ka = a.code ?? `~${a.name}`;
+  const kb = b.code ?? `~${b.name}`;
+  return ka < kb ? -1 : ka > kb ? 1 : a.name.localeCompare(b.name);
+};
+
+const DOCUMENT_WORDS: Record<string, string> = {
+  SalesInvoice: 'Bán hàng',
+  PurchaseInvoice: 'Mua hàng',
+  Payment: 'Thanh toán',
+  JournalEntry: 'Bút toán',
+  StockMovement: 'Nhập xuất kho',
+  Shipment: 'Xuất kho',
+  PurchaseReceipt: 'Nhập kho',
+};
+
+const day = (e: LedgerEntry) => e.date!.toISOString().slice(0, 10);
+const voucherOf = (e: LedgerEntry) =>
+  `${e.referenceType}\u0000${e.referenceName}`;
+
+/* ------------------------------------------------------------------ */
+
+/** Evaluate a book for fromDate..toDate (both inclusive). */
+export async function evaluateBook(
+  ctx: ToolContext,
+  def: AccountingBookDefinition,
+  args: BookArgs
+): Promise<EvaluatedBook> {
+  const { fyo } = ctx;
+  const head = {
+    book: {
+      id: def.id,
+      country: def.country,
+      name: def.name,
+      basis: def.basis,
+      source: def.source,
+      status: def.status,
+      statusNote: def.statusNote,
+    },
+    fromDate: args.fromDate,
+    toDate: args.toDate,
+    currency: companyCurrency(fyo),
+    columns: def.columns.map((c) => ({
+      key: c.key,
+      code: c.code,
+      label: c.label,
+      group: c.group ?? null,
+      amount: AMOUNT.has(c.key),
+    })),
+    filters: { account: args.account ?? null, party: args.party ?? null },
+  };
+  const body =
+    def.reads.kind === 'fixedAssets'
+      ? await assetBook(fyo, def, args)
+      : await ledgerBook(ctx, def, args);
+  return { ...head, ...body };
+}
+
+const AMOUNT: ReadonlySet<string> = new Set(BOOK_AMOUNT_COLUMNS);
+
+/* ------------------------------------------------------------------ */
+/* Ledger books: the journal and the books of accounts                 */
+/* ------------------------------------------------------------------ */
+
+interface Part {
+  /** The book row's amount, signed: + debit, − credit. */
+  net: Money;
+  contra: string;
+}
+
+async function ledgerBook(
+  ctx: ToolContext,
+  def: AccountingBookDefinition,
+  args: BookArgs
+): Promise<Pick<EvaluatedBook, 'sections' | 'totals' | 'checks'>> {
+  const { fyo } = ctx;
+  const zero = () => fyo.pesa(0);
+  const chart = await chartOf(fyo);
+  const codeOrName = (a: string) => chart.code(a) ?? a;
+  const all = await ledgerRows(fyo, {}, undefined, args.toDate);
+  const inPeriod = all.filter((e) => day(e) >= args.fromDate);
+  const netOf = (e: LedgerEntry) =>
+    fyo
+      .pesa(0)
+      .add(e.debit ?? 0)
+      .sub(e.credit ?? 0);
+
+  // The journal's order: entry by entry, debit rows first, a line each.
+  const vouchers = new Map<string, LedgerEntry[]>();
+  for (const e of inPeriod) {
+    const k = `${day(e)}\u0000${voucherOf(e)}`;
+    vouchers.set(k, [...(vouchers.get(k) ?? []), e]);
+  }
+  const journal: LedgerEntry[] = [];
+  for (const rows of vouchers.values()) {
+    journal.push(
+      ...rows.filter((e) => !netOf(e).isNegative()),
+      ...rows.filter((e) => netOf(e).isNegative())
+    );
+  }
+  const lineOf = new Map(journal.map((e, i) => [e.name, i + 1]));
+
+  const remarks = await remarksOf(
+    fyo,
+    inPeriod.map((e) => ({
+      referenceType: e.referenceType,
+      referenceName: e.referenceName,
+    }))
+  );
+  const describe = (e: LedgerEntry) =>
+    remarks.get(`${e.referenceType}:${e.referenceName}`) ??
+    [DOCUMENT_WORDS[e.referenceType] ?? e.referenceType, e.party || '']
+      .filter(Boolean)
+      .join(' – ');
+
+  const split = def.columns.some((c) => c.key === 'contraAccount');
+  /** A row's lines: split by contra account when it is its side's only row. */
+  const partsOf = (e: LedgerEntry): Part[] => {
+    const net = netOf(e);
+    const rows = vouchers.get(`${day(e)}\u0000${voucherOf(e)}`) ?? [e];
+    const debitSide = !net.isNegative();
+    const same = rows.filter(
+      (r) => !netOf(r).isZero() && !netOf(r).isNegative() === debitSide
+    );
+    const other = rows.filter(
+      (r) => !netOf(r).isZero() && !netOf(r).isNegative() !== debitSide
+    );
+    const contraCodes = [...new Set(other.map((r) => codeOrName(r.account)))];
+    if (!split || same.length !== 1 || other.length < 1) {
+      return [{ net, contra: split ? contraCodes.join(', ') : '' }];
+    }
+    const byContra = new Map<string, Money>();
+    for (const r of other) {
+      const c = codeOrName(r.account);
+      byContra.set(c, (byContra.get(c) ?? zero()).sub(netOf(r)));
+    }
+    const total = [...byContra.values()].reduce((a, v) => a.add(v), zero());
+    if (!total.eq(net)) return [{ net, contra: contraCodes.join(', ') }];
+    return [...byContra].map(([contra, v]) => ({ net: v, contra }));
+  };
+
+  const blank = (): Record<string, string> =>
+    Object.fromEntries(def.columns.map((c) => [c.key, '']));
+  const has = (k: BookColumn) => def.columns.some((c) => c.key === k);
+  const money = (v: Money) => moneyToString(v);
+
+  /** An entry's cells, without the balance. */
+  const entryCells = (e: LedgerEntry, part: Part): Record<string, string> => {
+    const c = blank();
+    const date = day(e);
+    const inflow = !part.net.isNegative();
+    const amount = part.net.abs();
+    c.postingDate = date;
+    c.voucherDate = date;
+    c.voucherNo = e.referenceName;
+    if (has('receiptNo') && inflow) c.receiptNo = e.referenceName;
+    if (has('paymentNo') && !inflow) c.paymentNo = e.referenceName;
+    c.description = describe(e);
+    c.postedToLedger = 'x';
+    c.journalLine = String(lineOf.get(e.name) ?? '');
+    c.account = codeOrName(e.account);
+    c.contraAccount = part.contra;
+    if (inflow) {
+      c.debit = money(amount);
+      c.inflow = money(amount);
+    } else {
+      c.credit = money(amount);
+      c.outflow = money(amount);
+    }
+    return pick(def, c);
+  };
+
+  /* The journal: one section, every row. */
+  if (def.reads.kind === 'journal') {
+    let debit = zero();
+    let credit = zero();
+    const rows: BookRow[] = journal.map((e) => {
+      const net = netOf(e);
+      if (net.isNegative()) credit = credit.sub(net);
+      else debit = debit.add(net);
+      return {
+        kind: 'entry',
+        cells: entryCells(e, { net, contra: '' }),
+        reference: {
+          referenceType: e.referenceType,
+          referenceName: e.referenceName,
+        },
+      };
+    });
+    const total = blank();
+    total.description = def.rows.total.local;
+    total.debit = money(debit);
+    total.credit = money(credit);
+    if (has('postedToLedger')) total.postedToLedger = 'x';
+    if (has('journalLine')) total.journalLine = 'x';
+    if (has('account')) total.account = 'x';
+    rows.push({ kind: 'total', cells: pick(def, total) });
+    const tb = await trialBalanceRows(ctx, args, false);
+    const tbDebit = tb.reduce((a, r) => a.add(r.debit), zero());
+    const tbCredit = tb.reduce((a, r) => a.add(r.credit), zero());
+    const differences: string[] = [];
+    if (!debit.eq(credit))
+      differences.push(`debits ${money(debit)} ≠ credits ${money(credit)}`);
+    if (!debit.eq(tbDebit) || !credit.eq(tbCredit))
+      differences.push(
+        `trial balance movements ${money(tbDebit)} | ${money(
+          tbCredit
+        )}, journal ${money(debit)} | ${money(credit)}`
+      );
+    return {
+      sections: [
+        {
+          key: 'journal',
+          account: null,
+          party: null,
+          heading: '',
+          rows,
+          opening: money(zero()),
+          debit: money(debit),
+          credit: money(credit),
+          closing: money(zero()),
+        },
+      ],
+      totals: { debit: money(debit), credit: money(credit) },
+      checks: [
+        {
+          id: 'journal-balances-and-equals-trial-balance',
+          label: {
+            local: 'Tổng phát sinh Nợ = Có = Bảng cân đối tài khoản',
+            en: "Debits = credits = the trial balance's movements",
+          },
+          ties: !differences.length,
+          differences,
+        },
+      ],
+    };
+  }
+
+  /* Books of accounts: sections. */
+  const reads = def.reads as Extract<
+    AccountingBookDefinition['reads'],
+    { kind: 'accounts' }
+  >;
+  const filterAccount = args.account
+    ? await resolveFilterAccount(fyo, args.account)
+    : null;
+  const sectionKey = (e: LedgerEntry): string | null => {
+    if (!takes(chart.code(e.account), reads.accounts, reads.exclude))
+      return null;
+    if (
+      filterAccount &&
+      !(chart.lineages.get(e.account) ?? [e.account]).includes(filterAccount)
+    )
+      return null;
+    if (args.party !== undefined && (e.party || '') !== args.party) return null;
+    if (reads.sectionBy === 'account') return e.account;
+    const l1 = chart.level1(e.account);
+    return reads.sectionBy === 'level1' ? l1 : `${l1}\u0000${e.party || ''}`;
+  };
+
+  const groups = new Map<
+    string,
+    { before: LedgerEntry[]; period: LedgerEntry[] }
+  >();
+  for (const e of all) {
+    const k = sectionKey(e);
+    if (k === null) continue;
+    const g = groups.get(k) ?? { before: [], period: [] };
+    (day(e) < args.fromDate ? g.before : g.period).push(e);
+    groups.set(k, g);
+  }
+
+  const fyStart = await fiscalYearStartOf(fyo, args.fromDate);
+  const quarterStart = (date: string) => {
+    const fy = fiscalYearOf(fyStart, date);
+    const months =
+      (Number(date.slice(0, 4)) - Number(fy.slice(0, 4))) * 12 +
+      Number(date.slice(5, 7)) -
+      Number(fy.slice(5, 7));
+    return addMonths(fy, Math.floor(months / 3) * 3);
+  };
+
+  const sections: BookSection[] = [];
+  let bookDebit = zero();
+  let bookCredit = zero();
+  for (const [key, g] of groups) {
+    const opening = g.before.reduce((a, e) => a.add(netOf(e)), zero());
+    if (opening.isZero() && !g.period.length) continue;
+    const [account, party] = key.split('\u0000');
+    const rows: BookRow[] = [];
+    const balanceCells = (c: Record<string, string>, v: Money) => {
+      c.balance = money(v);
+      if (v.isNegative()) c.balanceCredit = money(v.neg());
+      else c.balanceDebit = money(v);
+    };
+    const fixedRow = (
+      kind: BookRowKind,
+      label: Label,
+      fill?: (c: Record<string, string>) => void
+    ) => {
+      const c = blank();
+      c.description = label.local;
+      fill?.(c);
+      rows.push({ kind, cells: pick(def, c) });
+    };
+    const sideCells = (c: Record<string, string>, v: Money) => {
+      if (v.isNegative()) c.credit = money(v.neg());
+      else c.debit = money(v);
+    };
+    const balanceRow = (c: Record<string, string>, v: Money) => {
+      // A book with a balance column puts a balance there; else in Nợ or Có.
+      if (has('balance') || has('balanceDebit')) balanceCells(c, v);
+      else sideCells(c, v);
+    };
+    const openingLabel =
+      def.rows.openingOfYear && args.fromDate === fyStart
+        ? def.rows.openingOfYear
+        : def.rows.opening;
+    if (openingLabel)
+      fixedRow('opening', openingLabel, (c) => balanceRow(c, opening));
+
+    let running = opening;
+    let debit = zero();
+    let credit = zero();
+    let month = '';
+    let monthDebit = zero();
+    let monthCredit = zero();
+    const closeMonth = () => {
+      if (!def.monthly || !month) return;
+      fixedRow('monthTotal', def.monthly.total, (c) => {
+        c.debit = money(monthDebit);
+        c.credit = money(monthCredit);
+      });
+      fixedRow('monthClosing', def.monthly.closing, (c) =>
+        balanceRow(c, running)
+      );
+      // From the quarter's start, rows before the period included.
+      const qs = quarterStart(`${month}-01`);
+      const end = monthEndOf(month);
+      let qd = zero();
+      let qc = zero();
+      for (const e of [...g.before, ...g.period]) {
+        const d = day(e);
+        if (d < qs || d > end) continue;
+        const n = netOf(e);
+        if (n.isNegative()) qc = qc.sub(n);
+        else qd = qd.add(n);
+      }
+      fixedRow('quarterToDate', def.monthly.quarterToDate, (c) => {
+        c.debit = money(qd);
+        c.credit = money(qc);
+      });
+    };
+    if (def.rows.movements && !def.monthly)
+      fixedRow('movements', def.rows.movements);
+    const entries: BookRow[] = [];
+    g.period.forEach((e, i) => {
+      const m = day(e).slice(0, 7);
+      if (def.monthly && m !== month) {
+        if (entries.length) closeMonth();
+        month = m;
+        monthDebit = zero();
+        monthCredit = zero();
+        if (def.rows.movements)
+          fixedRow('movements', {
+            local: `${def.rows.movements.local} ${m.slice(5)}/${m.slice(0, 4)}`,
+            en: `${def.rows.movements.en} ${m}`,
+          });
+      }
+      let last: BookRow | null = null;
+      for (const part of partsOf(e)) {
+        const c = entryCells(e, part);
+        running = running.add(part.net);
+        if (part.net.isNegative()) {
+          credit = credit.sub(part.net);
+          monthCredit = monthCredit.sub(part.net);
+        } else {
+          debit = debit.add(part.net);
+          monthDebit = monthDebit.add(part.net);
+        }
+        if (def.balanceEach !== 'day') balanceCells(c, running);
+        const row: BookRow = {
+          kind: 'entry',
+          cells: pick(def, c),
+          reference: {
+            referenceType: e.referenceType,
+            referenceName: e.referenceName,
+          },
+        };
+        rows.push(row);
+        entries.push(row);
+        last = row;
+      }
+      // S04a-DNN: the cash at the day's end, on the day's last row.
+      const lastOfDay =
+        i === g.period.length - 1 || day(g.period[i + 1]) !== day(e);
+      if (def.balanceEach === 'day' && lastOfDay && last && has('balance'))
+        last.cells.balance = money(running);
+    });
+    if (entries.length) closeMonth();
+    fixedRow('total', def.rows.total, (c) => {
+      c.debit = money(debit);
+      c.credit = money(credit);
+      c.inflow = money(debit);
+      c.outflow = money(credit);
+    });
+    if (def.rows.closing)
+      fixedRow('closing', def.rows.closing, (c) => balanceRow(c, running));
+    bookDebit = bookDebit.add(debit);
+    bookCredit = bookCredit.add(credit);
+    const headingWords = [
+      def.headings.account
+        ? `${def.headings.account.local}: ${[chart.code(account), account]
+            .filter(Boolean)
+            .join(' – ')}`
+        : '',
+      def.headings.party && reads.sectionBy === 'party'
+        ? `${def.headings.party.local}: ${party || '(không có đối tượng)'}`
+        : '',
+    ].filter(Boolean);
+    sections.push({
+      key: key.replace('\u0000', '|'),
+      account: { name: account, code: chart.code(account) },
+      party: reads.sectionBy === 'party' ? party || null : null,
+      heading: headingWords.join('; '),
+      rows,
+      opening: money(opening),
+      debit: money(debit),
+      credit: money(credit),
+      closing: money(running),
+    });
+  }
+  sections.sort(
+    (a, b) =>
+      byCode(
+        { code: a.account!.code, name: a.account!.name },
+        { code: b.account!.code, name: b.account!.name }
+      ) || (a.party ?? '').localeCompare(b.party ?? '')
+  );
+
+  // Each section against get_trial_balance (by party for a party book).
+  const tb = await trialBalanceRows(ctx, args, reads.sectionBy === 'party');
+  const differences: string[] = [];
+  for (const s of sections) {
+    let o = zero();
+    let d = zero();
+    let c = zero();
+    let cl = zero();
+    for (const r of tb) {
+      const lineage = chart.lineages.get(r.account) ?? [r.account];
+      const same =
+        reads.sectionBy === 'account'
+          ? r.account === s.account!.name
+          : lineage.includes(s.account!.name) &&
+            (reads.sectionBy !== 'party' ||
+              (r.party ?? '') === (s.party ?? ''));
+      if (!same) continue;
+      o = o.add(r.opening);
+      d = d.add(r.debit);
+      c = c.add(r.credit);
+      cl = cl.add(r.closing);
+    }
+    const mine = [s.opening, s.debit, s.credit, s.closing];
+    const theirs = [o, d, c, cl].map(money);
+    if (mine.some((v, i) => !fyo.pesa(v).eq(theirs[i])))
+      differences.push(
+        `${s.heading}: book ${mine.join(' | ')}, trial balance ${theirs.join(
+          ' | '
+        )}`
+      );
+  }
+  return {
+    sections,
+    totals: { debit: money(bookDebit), credit: money(bookCredit) },
+    checks: [
+      {
+        id: 'sections-equal-trial-balance',
+        label: {
+          local: 'Số dư và số phát sinh = Bảng cân đối tài khoản',
+          en: "Each section's balances and movements = the trial balance's",
+        },
+        ties: !differences.length,
+        differences,
+      },
+    ],
+  };
+}
+
+/** Only the book's own columns. */
+function pick(def: AccountingBookDefinition, c: Record<string, string>) {
+  return Object.fromEntries(def.columns.map((x) => [x.key, c[x.key] ?? '']));
+}
+
+async function resolveFilterAccount(fyo: Fyo, value: string): Promise<string> {
+  return (await resolveAccount(fyo, value, await accountRows(fyo))).name;
+}
+
+/** get_trial_balance's rows as money: net opening and closing, movements. */
+async function trialBalanceRows(
+  ctx: ToolContext,
+  args: BookArgs,
+  byParty: boolean
+) {
+  const out = (await getTrialBalance.run(ctx, {
+    fromDate: args.fromDate,
+    toDate: args.toDate,
+    ...(byParty ? { byParty: true } : {}),
+  })) as {
+    accounts: {
+      account: string;
+      party?: string | null;
+      openingDebit: string;
+      openingCredit: string;
+      debit: string;
+      credit: string;
+      closingDebit: string;
+      closingCredit: string;
+    }[];
+  };
+  const p = (v: string) => ctx.fyo.pesa(v);
+  return out.accounts.map((r) => ({
+    account: r.account,
+    party: r.party ?? null,
+    opening: p(r.openingDebit).sub(r.openingCredit),
+    debit: p(r.debit),
+    credit: p(r.credit),
+    closing: p(r.closingDebit).sub(r.closingCredit),
+  }));
+}
+
+/** The fiscal year's start for a date, given one fiscal year's start. */
+function fiscalYearOf(fyStart: string, date: string): string {
+  const md = fyStart.slice(5);
+  const same = `${date.slice(0, 4)}-${md}`;
+  return same <= date ? same : `${Number(date.slice(0, 4)) - 1}-${md}`;
+}
+
+function addMonths(date: string, months: number): string {
+  const y = Number(date.slice(0, 4));
+  const m = Number(date.slice(5, 7)) - 1 + months;
+  const yy = y + Math.floor(m / 12);
+  const mm = ((m % 12) + 12) % 12;
+  return `${yy}-${String(mm + 1).padStart(2, '0')}-${date.slice(8, 10)}`;
+}
+
+function monthEndOf(month: string): string {
+  return addDays(addMonths(`${month}-01`, 1), -1);
+}
+
+/* ------------------------------------------------------------------ */
+/* The fixed asset register (S09-DNN)                                  */
+/* ------------------------------------------------------------------ */
+
+async function assetBook(
+  fyo: Fyo,
+  def: AccountingBookDefinition,
+  args: BookArgs
+): Promise<Pick<EvaluatedBook, 'sections' | 'totals' | 'checks'>> {
+  const zero = () => fyo.pesa(0);
+  const money = (v: Money) => moneyToString(v);
+  const chart = await chartOf(fyo);
+  const disposals = new Map(
+    (await postedDisposals(fyo, args.toDate)).map((d) => [d.asset, d])
+  );
+  const remarks = new Map(
+    (
+      (await fyo.db.getAllRaw('JournalEntry', {
+        fields: ['name', 'userRemark'],
+        filters: {
+          name: ['in', [...[...disposals.values()].map((d) => d.entry), '']],
+        } as never,
+      })) as Record<string, unknown>[]
+    ).map((r) => [String(r.name), String(r.userRemark ?? '')])
+  );
+  const filterAccount = args.account
+    ? await resolveFilterAccount(fyo, args.account)
+    : null;
+  const byAccount = new Map<string, Record<string, string>[]>();
+  const sums = new Map<
+    string,
+    { cost: Money; annual: Money; removed: Money }
+  >();
+  const assets = (await fixedAssets(fyo)).sort((x, y) =>
+    x.name.localeCompare(y.name)
+  );
+  // The increase voucher when no line names the asset: a live ledger row
+  // debiting its account with exactly its cost, on or before it is put in
+  // use (the latest such), each row taken once.
+  const taken = new Set<number>();
+  const debitsOn = new Map<string, LedgerEntry[]>();
+  for (const account of new Set(assets.map((a) => a.assetAccount))) {
+    debitsOn.set(
+      account,
+      (await ledgerRows(fyo, { account }, undefined, args.toDate)).filter((e) =>
+        fyo
+          .pesa(0)
+          .add(e.debit ?? 0)
+          .sub(e.credit ?? 0)
+          .isPositive()
+      )
+    );
+  }
+  for (const a of assets) {
+    const start = a.openingDate ?? a.inServiceDate;
+    const d = disposals.get(a.name);
+    if (start > args.toDate || (d && d.date < args.fromDate)) continue;
+    if (
+      filterAccount &&
+      !(chart.lineages.get(a.assetAccount) ?? []).includes(filterAccount)
+    )
+      continue;
+    const lines = await linesOf(fyo, a.name);
+    const increase = lines
+      .filter(
+        (l) =>
+          l.submitted &&
+          l.account === a.assetAccount &&
+          l.debit.sub(l.credit).isPositive()
+      )
+      .sort(
+        (x, y) => x.date.localeCompare(y.date) || x.entry.localeCompare(y.entry)
+      )[0];
+    let voucher = increase ? { no: increase.entry, date: increase.date } : null;
+    if (!voucher && !a.openingDate) {
+      const match = (debitsOn.get(a.assetAccount) ?? [])
+        .filter(
+          (e) =>
+            !taken.has(e.name) &&
+            day(e) <= a.inServiceDate &&
+            fyo
+              .pesa(0)
+              .add(e.debit ?? 0)
+              .sub(e.credit ?? 0)
+              .eq(a.cost)
+        )
+        .pop();
+      if (match) {
+        taken.add(match.name);
+        voucher = { no: match.referenceName, date: day(match) };
+      }
+    }
+    const months = a.usefulLifeMonths;
+    const annual =
+      months > 0
+        ? fyo.pesa(a.cost.sub(a.residualValue).mul(12).div(months).round(2))
+        : zero();
+    const c: Record<string, string> = {
+      seq: '',
+      voucherNo: voucher?.no ?? '',
+      voucherDate: voucher?.date ?? '',
+      assetName: a.assetName,
+      madeIn: '',
+      inServiceMonth: `${a.inServiceDate.slice(5, 7)}/${a.inServiceDate.slice(
+        0,
+        4
+      )}`,
+      assetCode: a.name,
+      cost: money(a.cost),
+      depreciationRate:
+        months > 0 ? String(Number((1200 / months).toFixed(2))) : '',
+      annualDepreciation: money(annual),
+      depreciationToDecrease: d ? money(d.accumulatedRemoved) : '',
+      decreaseVoucherNo: d?.entry ?? '',
+      decreaseVoucherDate: d?.date ?? '',
+      decreaseReason: d ? remarks.get(d.entry) ?? '' : '',
+    };
+    byAccount.set(a.assetAccount, [
+      ...(byAccount.get(a.assetAccount) ?? []),
+      c,
+    ]);
+    const s = sums.get(a.assetAccount) ?? {
+      cost: zero(),
+      annual: zero(),
+      removed: zero(),
+    };
+    sums.set(a.assetAccount, {
+      cost: s.cost.add(a.cost),
+      annual: s.annual.add(annual),
+      removed: d ? s.removed.add(d.accumulatedRemoved) : s.removed,
+    });
+  }
+  const sections: BookSection[] = [...byAccount.keys()]
+    .map((name) => ({ name, code: chart.code(name) }))
+    .sort(byCode)
+    .map(({ name, code }) => {
+      const assets = byAccount
+        .get(name)!
+        .sort(
+          (x, y) =>
+            x.voucherDate.localeCompare(y.voucherDate) ||
+            x.assetCode.localeCompare(y.assetCode)
+        )
+        .map((c, i) => ({ ...c, seq: String(i + 1) }));
+      const s = sums.get(name)!;
+      const total: Record<string, string> = {
+        ...Object.fromEntries(def.columns.map((x) => [x.key, ''])),
+        assetName: def.rows.total.local,
+        madeIn: 'x',
+        inServiceMonth: 'x',
+        assetCode: 'x',
+        cost: money(s.cost),
+        annualDepreciation: money(s.annual),
+        depreciationToDecrease: money(s.removed),
+        decreaseVoucherNo: 'x',
+        decreaseVoucherDate: 'x',
+        decreaseReason: 'x',
+      };
+      return {
+        key: name,
+        account: { name, code },
+        party: null,
+        heading: `${def.headings.account?.local ?? ''}: ${[code, name]
+          .filter(Boolean)
+          .join(' – ')}`,
+        rows: [
+          ...assets.map((c) => ({
+            kind: 'entry' as const,
+            cells: pick(def, c),
+          })),
+          { kind: 'total' as const, cells: pick(def, total) },
+        ],
+        opening: money(zero()),
+        debit: money(s.cost),
+        credit: money(zero()),
+        closing: money(zero()),
+      };
+    });
+  const register = await fixedAssetRegister(fyo, args.toDate);
+  const differences = [
+    ...register.ledger.assetAccounts,
+    ...register.ledger.accumulatedAccounts,
+  ]
+    .filter((r) => !r.balance.eq(r.register))
+    .map(
+      (r) =>
+        `${r.account}: register ${money(r.register)}, ledger ${money(
+          r.balance
+        )}`
+    );
+  const cost = [...sums.values()].reduce((a, s) => a.add(s.cost), zero());
+  return {
+    sections,
+    totals: { debit: money(cost), credit: money(zero()) },
+    checks: [
+      {
+        id: 'register-equals-ledger',
+        label: {
+          local: 'Nguyên giá và hao mòn = số dư tài khoản',
+          en: "The register's cost and depreciation = the accounts' balances",
+        },
+        ties: !differences.length,
+        differences,
+      },
+    ],
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* A definition's own checks                                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * What is wrong with a book's definition, one line each (none: it is
+ * sound): a column twice, a letter twice, a column the engine does not
+ * fill for what the book reads, a ledger book with no amount column, a
+ * day's balance without a balance column.
+ */
+export function bookIssues(def: AccountingBookDefinition): string[] {
+  const out: string[] = [];
+  const keys = def.columns.map((c) => c.key);
+  const codes = def.columns.map((c) => c.code);
+  const twice = (xs: string[]) => [
+    ...new Set(xs.filter((x, i) => xs.indexOf(x) !== i)),
+  ];
+  for (const k of twice(keys)) out.push(`column ${k} is there twice`);
+  for (const c of twice(codes)) out.push(`letter ${c} is there twice`);
+  const allowed: readonly string[] =
+    def.reads.kind === 'fixedAssets' ? ASSET_BOOK_COLUMNS : LEDGER_BOOK_COLUMNS;
+  for (const k of keys)
+    if (!allowed.includes(k))
+      out.push(`column ${k} is not filled for a ${def.reads.kind} book`);
+  if (def.reads.kind !== 'fixedAssets' && !keys.some((k) => AMOUNT.has(k)))
+    out.push('a ledger book needs an amount column');
+  if (def.balanceEach === 'day' && !keys.includes('balance'))
+    out.push("balanceEach 'day' needs the balance column");
+  if (def.monthly && def.reads.kind !== 'accounts')
+    out.push('monthly rows are for a book of accounts');
+  return out;
+}

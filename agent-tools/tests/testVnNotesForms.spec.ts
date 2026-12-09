@@ -612,4 +612,95 @@ test('CSV and PDF: blank where a line is not filled', async (t) => {
   t.end();
 });
 
+/*
+ * verifier-2's core2-verify r121 S4 (lead core2-task r122): three cases the
+ * company above lacked. They post last, so the tests above read the books
+ * as they were. 2026 closed: 5111 130, 5113-05 20 and 711 15 into 911;
+ * 911 into 632 30, 6421 6, 64224 34, 811 12 and 821 4; 911's 79 (2025's
+ * 20 and 2026's 59) into 4212. 2027: 2147's depreciation 1 (to 632) and
+ * an expense of 4 accrued to 3388-05: a loss of 5, and nothing on 211/2141.
+ */
+const je = (date: string, ref: string, lines: [string, number][]) =>
+  post(
+    date,
+    ref,
+    lines.map(([account, v]) =>
+      v > 0 ? { account, debit: m(v) } : { account, credit: m(-v) }
+    )
+  );
+
+test('S4 3: 2026 closed through 911 into 4212; V.13 reads as before', async (t) => {
+  const before = await form('VN-B09-DNN-V13', Y26);
+  await je('2026-12-31', 'KC-DT', [
+    ['5111', 130],
+    ['5113-05', 20],
+    ['711', 15],
+    ['911', -165],
+  ]);
+  await je('2026-12-31', 'KC-CP', [
+    ['911', 86],
+    ['632', -30],
+    ['6421', -6],
+    ['64224', -34],
+    ['811', -12],
+    ['821', -4],
+  ]);
+  await je('2026-12-31', 'KC-LN', [
+    ['911', 79],
+    ['4212', -79],
+  ]);
+  const f = await form('VN-B09-DNN-V13', Y26);
+  t.deepEqual(
+    moves(f, '6'),
+    [20, 59, 5, 74].map(M),
+    "row 6 still 20 | +59 −5 | 74: the close's entries are not movements"
+  );
+  t.deepEqual(
+    f.lines.map((l: Any) => [l.code, l.amounts]),
+    before.lines.map((l: Any) => [l.code, l.amounts]),
+    'every line as before the close'
+  );
+  const a26 = await form('VN-B01a-DNN', END26);
+  t.equal(
+    line(f, '7').amounts.periodClosing,
+    line(a26, '400').amounts.current,
+    "closing still B01a-DNN's 400"
+  );
+  t.end();
+});
+
+test('S4 1 and 2: 2027 makes a loss, and 2147 moves; V.13 and V.5', async (t) => {
+  await je('2027-06-30', 'KH-BDS', [
+    ['632', 1],
+    ['2147', -1],
+  ]);
+  await je('2027-06-30', 'CP-TRICH', [
+    ['64224', 4],
+    ['3388-05', -4],
+  ]);
+  const Y27 = { fromDate: '2027-01-01', toDate: '2027-12-31' };
+  const v13 = await form('VN-B09-DNN-V13', Y27);
+  t.deepEqual(
+    moves(v13, '6'),
+    [74, 0, 5, 69].map(M),
+    'row 6: the loss of 5 is a decrease, the increase 0'
+  );
+  t.deepEqual(moves(v13, '7'), [874, 0, 5, 869].map(M), 'total 874 → 869');
+  const v05 = await form('VN-B09-DNN-V05', Y27);
+  t.deepEqual(
+    moves(v05, 'A2'),
+    [26, 0, 0, 26].map(M),
+    "depreciation: 2147's 1 is not 214's here"
+  );
+  t.deepEqual(
+    v05.checks.map((c: Any) => [c.id, c.ties]),
+    [
+      ['cost-equals-211', true],
+      ['depreciation-equals-214', true],
+    ],
+    'its checks still tie'
+  );
+  t.end();
+});
+
 closeTestFyo(fyo, __filename);

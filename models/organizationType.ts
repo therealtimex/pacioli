@@ -24,6 +24,9 @@ import { US_NONPROFIT, reportingPack } from 'models/statements/packWords';
 
 export const ORGANIZATION_TYPE_FIELD = 'organizationType';
 
+/** #110: the Circular 99/2025 chart's pack id (fixtures/verified/vn-tt99.json). */
+export const VN_TT99 = 'vn-tt99';
+
 export interface OrganizationTypeDef {
   value: string;
   label: string;
@@ -33,7 +36,7 @@ export interface OrganizationTypeDef {
    * The chart it is set up with, by its pack id ('standard' for the
    * Standard chart); null: no pack yet.
    */
-  chart: 'standard' | 'vn' | typeof US_NONPROFIT | null;
+  chart: 'standard' | 'vn' | typeof VN_TT99 | typeof US_NONPROFIT | null;
   /** The issue that brings its pack, when it has none yet. */
   issue: number | null;
 }
@@ -51,8 +54,8 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
     value: 'tt99',
     label: 'Enterprise on Circular 99/2025',
     countryCode: 'vn',
-    chart: null,
-    issue: 110,
+    chart: VN_TT99,
+    issue: null,
   },
   {
     value: 'micro',
@@ -268,7 +271,8 @@ export async function companyCountryCode(fyo: Fyo): Promise<string> {
 /**
  * A company made before r95: the type its chart is for. Vietnam: a chart
  * with 911 and 4212 (the TT133 pack, as the year-end close recognises it)
- * is tt133; the Standard chart has no Vietnamese type. The United States:
+ * is tt133, or tt99 when it also has 332 (#110: Circular 99's own level-1
+ * account, which TT133 has not); the Standard chart has no Vietnamese type. The United States:
  * the nonprofit pack is nonprofit; the only other US chart, the Standard
  * one, is c-corp.
  */
@@ -277,9 +281,14 @@ export async function typeOfCompanyChart(fyo: Fyo): Promise<string | null> {
   if (code === 'vn') {
     const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
       fields: ['accountNumber'],
-      filters: { isGroup: false, accountNumber: ['in', ['911', '4212']] },
+      filters: {
+        isGroup: false,
+        accountNumber: ['in', ['911', '4212', '332']],
+      },
     })) as { accountNumber: string }[];
-    return rows.length === 2 ? 'tt133' : null;
+    const has = new Set(rows.map((r) => r.accountNumber));
+    if (!has.has('911') || !has.has('4212')) return null;
+    return has.has('332') ? 'tt99' : 'tt133';
   }
   if (code === 'us')
     return (await reportingPack(fyo)) === US_NONPROFIT ? 'nonprofit' : 'c-corp';

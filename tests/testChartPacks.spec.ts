@@ -24,15 +24,25 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { Fyo } from 'fyo';
+import { getCountryInfo } from 'utils/misc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 
 async function company(fyo: Fyo, chartOfAccounts: string) {
+  // #110: a pack's chart (its own file by pack id, e.g. vn-tt99) belongs to
+  // its country, and setup refuses it for another; set it up there.
+  const coa = getCOAList().find((c) => c.name === chartOfAccounts);
+  const country = coa?.pack
+    ? Object.keys(getCountryInfo()).find(
+        (name) => getCountryInfo()[name]?.code === coa.countryCode
+      )
+    : undefined;
   const options = await resolveSetupWizardOptions(fyo, {
     companyName: 'Pack Test Co',
     chartOfAccounts,
     fiscalYearStart: '2026-01-01',
+    ...(country ? { country } : {}),
   } as never);
   await setupInstance(':memory:', options, fyo);
 }
@@ -72,6 +82,11 @@ const INVENTORY: Record<string, [string | null, string | null]> = {
   ],
   'Guatemala - Cuentas': ['Mercadería (Mercancías) - 1.7.2', 'Costo de Ventas'],
   'Vietnam - Hệ thống tài khoản TT133': [
+    '1561 - Giá mua hàng hóa',
+    '632 - Giá vốn hàng bán',
+  ],
+  // #110: the same accounts on the Circular 99 chart.
+  'Vietnam - Hệ thống tài khoản TT99': [
     '1561 - Giá mua hàng hóa',
     '632 - Giá vốn hàng bán',
   ],
