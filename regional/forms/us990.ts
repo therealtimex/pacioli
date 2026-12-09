@@ -10,8 +10,10 @@
  *   organization's age, not on how long its books have been in Pacioli
  *   (`normallyTest`). A year the test needs and nobody has is never taken as
  *   zero: the answer names it.
- * - 990-EZ: this year's gross receipts under $200,000 and total assets at
- *   the year's end under $500,000. Otherwise 990.
+ * - Otherwise 990-EZ: this year's gross receipts under $200,000 and total
+ *   assets at the year's end under $500,000. Else 990. Assets never take
+ *   990-N away (Instructions for Form 990, General Instruction A); receipts
+ *   of $200,000 or more can never pass the normally test.
  *
  * The limits are data (FORM_990_THRESHOLDS), dated and sourced, so a change
  * is a data edit and a test. Every answer says it is a preview, to review
@@ -59,7 +61,7 @@ export const FORM_990_THRESHOLDS: readonly Threshold990[] = [
   },
   {
     returnType: '990-EZ',
-    when: 'gross receipts under 200,000 and total assets at the end of the year under 500,000',
+    when: 'not 990-N, gross receipts under 200,000 and total assets at the end of the year under 500,000',
     limits: { grossReceipts: '200000.00', totalAssets: '500000.00' },
     effectiveFrom: '2010-01-01',
     source: 'Instructions for Form 990-EZ, "Who must file"',
@@ -67,7 +69,7 @@ export const FORM_990_THRESHOLDS: readonly Threshold990[] = [
   },
   {
     returnType: '990',
-    when: 'gross receipts 200,000 or more, or total assets 500,000 or more',
+    when: 'gross receipts 200,000 or more; or total assets 500,000 or more when gross receipts are not normally 50,000 or less (990-N stays open whatever the assets)',
     limits: {},
     effectiveFrom: '2010-01-01',
     source: 'Instructions for Form 990, "Who must file"',
@@ -242,10 +244,12 @@ const usd = (c: bigint) => {
 };
 
 /**
- * The return: 990 when this year's gross receipts or total assets reach the
- * 990-EZ limits (whatever the normally test says); else 990-N when gross
- * receipts are normally within the limit, 990-EZ when not; undetermined
- * when the normally test can't be decided.
+ * The return (Instructions for Form 990, General Instruction A): 990 when
+ * this year's gross receipts reach 200,000. Else 990-N when gross receipts
+ * are normally within the limit, whatever the assets: the 500,000 assets
+ * limit only separates 990-EZ from 990 (an organization eligible for 990-N
+ * is excepted from it). Else 990 when total assets reach 500,000, 990-EZ
+ * when not; undetermined when the normally test can't be decided.
  * `grossReceiptsComplete`: false when this year isn't wholly in the books
  * and nobody stated it, so its figure is only a floor (it can still prove
  * 990, never less).
@@ -266,20 +270,21 @@ export function decideReturn(input: {
     totalAssets: a,
     normally: n,
   } = input;
-  if (g >= gLimit || a >= aLimit) {
+  const atLeast = input.grossReceiptsComplete ? '' : ' (at least)';
+  if (g >= gLimit) {
     return {
       returnType: '990',
       threshold: row('990'),
       mayInstead: [],
       reasons: [
-        g >= gLimit
-          ? `gross receipts ${usd(g)} in ${y}${
-              input.grossReceiptsComplete ? '' : ' (at least)'
-            } are 200,000 or more`
-          : `total assets ${usd(a)} at the end of ${y} are 500,000 or more`,
+        `gross receipts ${usd(g)} in ${y}${atLeast} are 200,000 or more`,
       ],
     };
   }
+  const bigAssets = a >= aLimit;
+  const assetsWords = `total assets ${usd(
+    a
+  )} at the end of ${y} are 500,000 or more`;
   if (!input.grossReceiptsComplete || !n.decided) {
     const lacks = n.missing.map((m) =>
       m === 'firstTaxYear'
@@ -291,13 +296,19 @@ export function decideReturn(input: {
       threshold: null,
       mayInstead: [],
       reasons: [
-        `990-N or 990-EZ: gross receipts ${usd(g)} in ${y}${
-          input.grossReceiptsComplete ? '' : ' (at least)'
-        } and total assets ${usd(
-          a
-        )} are under the 990-EZ limits; the normally test needs ${lacks.join(
-          ' and '
-        )}`,
+        bigAssets
+          ? `990-N or 990: gross receipts ${usd(
+              g
+            )} in ${y}${atLeast} are under 200,000 and ${assetsWords}, so not 990-EZ; the normally test needs ${lacks.join(
+              ' and '
+            )}`
+          : `990-N or 990-EZ: gross receipts ${usd(
+              g
+            )} in ${y}${atLeast} and total assets ${usd(
+              a
+            )} are under the 990-EZ limits; the normally test needs ${lacks.join(
+              ' and '
+            )}`,
       ],
     };
   }
@@ -315,8 +326,24 @@ export function decideReturn(input: {
     return {
       returnType: '990-N',
       threshold: row('990-N'),
-      mayInstead: ['990-EZ', '990'],
-      reasons: [`gross receipts normally ${avg}: ${ruleWords}, so 990-N`],
+      mayInstead: bigAssets ? ['990'] : ['990-EZ', '990'],
+      reasons: [
+        `gross receipts normally ${avg}: ${ruleWords}, so 990-N`,
+        ...(bigAssets
+          ? [`${assetsWords}, so it may file 990 instead, not 990-EZ`]
+          : []),
+      ],
+    };
+  }
+  if (bigAssets) {
+    return {
+      returnType: '990',
+      threshold: row('990'),
+      mayInstead: [],
+      reasons: [
+        `gross receipts normally ${avg}: ${ruleWords}, over it, so not 990-N`,
+        `${assetsWords}, so 990`,
+      ],
     };
   }
   return {

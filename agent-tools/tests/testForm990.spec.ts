@@ -158,7 +158,7 @@ test('the normally test never guesses: a missing year or no firstTaxYear leaves 
   t.end();
 });
 
-test('the return: 990 at 200,000 receipts or 500,000 assets whatever the test; else 990-N or 990-EZ by the test; undetermined when the test is', (t) => {
+test('the return: 990 at 200,000 receipts; else 990-N within the test whatever the assets; else 990 at 500,000 assets, 990-EZ under; undetermined when the test is', (t) => {
   const within = normallyTest(2026, 2026, known([2026, '38500.00', 'books']));
   const over = normallyTest(
     2026,
@@ -188,6 +188,11 @@ test('the return: 990 at 200,000 receipts or 500,000 assets whatever the test; e
       // prove 990, never 990-N.
       decide('38500.00', '10000.00', within, false),
       decide('250000.00', '10000.00', within, false),
+      // Assets of 500,000 or more never take 990-N away (Instructions for
+      // Form 990, General Instruction A); they only rule out 990-EZ.
+      decide('38500.00', '500000.00', over),
+      decide('38500.00', '500000.00', undecided),
+      decide('38500.00', '500000.00', within, false),
     ],
     [
       '990-N',
@@ -195,13 +200,60 @@ test('the return: 990 at 200,000 receipts or 500,000 assets whatever the test; e
       '990-EZ',
       '990',
       '990-N',
-      '990',
+      '990-N',
       'undetermined',
       '990',
       'undetermined',
       '990',
+      '990',
+      'undetermined',
+      'undetermined',
     ],
-    '990-N within the test; 990-EZ over it under 200,000/500,000; 990 at either limit; undetermined without the test unless a limit is reached; a partial year proves only 990'
+    '990-N within the test, at any assets; 990-EZ over it under 200,000/500,000; 990 at 200,000 receipts, or at 500,000 assets over the test; undetermined without the test unless receipts reach 200,000; a partial year proves only 990'
+  );
+  const full = (a: string, n: ReturnType<typeof normallyTest>) => {
+    const d = decideReturn({
+      fiscalYear: 2026,
+      grossReceipts: toCents('38500.00'),
+      grossReceiptsComplete: true,
+      totalAssets: toCents(a),
+      normally: n,
+    });
+    return [d.returnType, d.mayInstead, d.reasons.length, d.reasons.at(-1)];
+  };
+  t.deepEqual(
+    [
+      full('499999.99', within),
+      full('500000.00', within),
+      full('500000.00', over),
+      full('500000.00', undecided).slice(0, 3),
+      /^990-N or 990: .* so not 990-EZ; the normally test needs firstTaxYear/.test(
+        full('500000.00', undecided)[3] as string
+      ),
+    ],
+    [
+      [
+        '990-N',
+        ['990-EZ', '990'],
+        1,
+        'gross receipts normally 38,500: in 2026, its first tax year (limit 75,000), so 990-N',
+      ],
+      [
+        '990-N',
+        ['990'],
+        2,
+        'total assets 500,000 at the end of 2026 are 500,000 or more, so it may file 990 instead, not 990-EZ',
+      ],
+      [
+        '990',
+        [],
+        2,
+        'total assets 500,000 at the end of 2026 are 500,000 or more, so 990',
+      ],
+      ['undetermined', [], 1],
+      true,
+    ],
+    'at 500,000 assets: 990-N may instead be only 990; over the test, 990; undecided, "990-N or 990" and what is missing'
   );
   t.deepEqual(
     FORM_990_THRESHOLDS.map((r) => [r.returnType, r.limits, r.checkedOn]),
@@ -750,7 +802,7 @@ test('an income account the mapping misses is listed, and the check says by how 
   ]);
 });
 
-test('assets: 500,000 at the year’s end makes it 990, whatever the receipts', async (t) => {
+test('assets: 500,000 at the year’s end leaves 990-N within the test; it may file 990 instead, not 990-EZ', async (t) => {
   await post('2026-12-30', [
     ['1010', 490500, 0],
     ['2700', 0, 490500],
@@ -762,10 +814,10 @@ test('assets: 500,000 at the year’s end makes it 990, whatever the receipts', 
       r.returnType,
       r.threshold?.returnType,
       r.mayInstead,
-      /total assets 500,000 at the end of 2026/.test(r.reasons[0]),
+      /total assets 500,000 at the end of 2026/.test(r.reasons[1]),
     ],
-    ['500000.00', '990', '990', [], true],
-    'total assets 500,000.00: 990'
+    ['500000.00', '990-N', '990-N', ['990'], true],
+    'total assets 500,000.00, receipts 39,500 in the first year: 990-N, or 990 instead'
   );
 });
 
@@ -798,7 +850,7 @@ test('the CSV and the view', async (t) => {
       lines.some((l) => /^VIII,10c,[^,]*,,,no sales-of-inventory/.test(l)),
     ],
     [
-      '990',
+      '990-N',
       'key,value,source,note',
       `status,${FORM_990_PREVIEW_NOTE}`,
       true,
@@ -824,7 +876,7 @@ test('the CSV and the view', async (t) => {
   const ok = await view({
     fiscalYear: '2026',
     firstTaxYear: '2020',
-    'stated.2024': '30000.00',
+    'stated.2024': '120000.00',
     'stated.2025': '1000.00',
     duesOnLine1b: '4220',
   });
@@ -833,16 +885,22 @@ test('the CSV and the view', async (t) => {
     [
       ok.status,
       f.returnType,
+      f.mayInstead,
+      f.normally.average,
+      f.reasons[1],
       f.normally.years.map((y: Any) => y.statedSource ?? y.source),
       f.partVIII.duesOnLine1b,
     ],
     [
       200,
       '990',
+      [],
+      '53500.00',
+      'total assets 500,000 at the end of 2026 are 500,000 or more, so 990',
       ['stated on the page', 'stated on the page', 'books'],
       ['4220'],
     ],
-    'the view is the tool: stated years and dues on 1b by query'
+    'the view is the tool: stated years and dues on 1b by query; normally 53,500 over the limit with assets 500,000: 990'
   );
   t.equal((await view({ fiscalYear: 'x' })).status, 400, 'a bad year: 400');
   t.equal(
