@@ -87,6 +87,20 @@ The app's tax template has one account per line, used by sales and purchases ali
 - **An invoice-level discount before tax is refused** for a Vietnam company (`VN_INVOICE_DISCOUNT_BEFORE_TAX`). Upstream computes VAT on the line amounts before such a discount, so the VAT would be wrong. Discount each line instead, or set `discountAfterTax`.
 - **A line discount** reduces the line's amount. For a Vietnam company it is netted into the line's income (or expense) account, with no separate discount row, as Vietnamese invoices show net revenue. `discountAccount` is needed only for a discount after tax. Other countries post the discount to `discountAccount`, as upstream.
 
+### Issuing e-invoices (#114): what the approval signs, and cancelling
+
+E-invoicing is off until the company sets a provider and `einvoiceFrom` (tools r131; `agent-tools/einvoice/`). Once it's on:
+
+- **What the approval signs.** A sales invoice that Pacioli will issue carries `einvoice` in its posting content: the template and series, the seller's name, tax code and email, the buyer's tax code and email, and each line's stock unit. "Will issue" means dated from `einvoiceFrom`, not a credit note, not a till sale, and with no series or number of its own.
+  - The values are kept on the invoice (`einvoiceSnapshot`). A draft re-reads them on every save; once posted, they're fixed.
+  - A change to any of them after approval makes the approval stale at posting (`APPROVAL_STALE`).
+  - Every other invoice's content, and every approval stored before, is unchanged. An approval given before e-invoicing was switched on is asked for again once.
+  - Code: `models/einvoice/einvoiceBlock.ts`.
+- **Cancelling.** A sales invoice whose e-invoice was issued isn't cancelled in the books (`EINVOICE_ISSUED`): it's corrected by an adjusting or a replacing e-invoice (a later round of #114).
+  - One being sent, or whose fate isn't known yet, waits (`EINVOICE_PENDING`).
+  - One the provider refused issued nothing, so it can be cancelled.
+  - The refusal holds even after e-invoicing is switched off.
+
 ### Default accounts
 
 - Round off and write off: 811.
