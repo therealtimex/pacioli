@@ -62,10 +62,11 @@
 # testUiFollowupsR140 (ui r140); 312 with #107/#98's testOrganizationType
 # (core r95); 313 with #109 part 2's testPitCitReturns (agent r182);
 # 314 with testVnYearEndForms (#108, core2 r120); 315 with
-# testVatReturnPage (ui r141); 316 with #114's testEInvoiceBlock (core r96).
+# testVatReturnPage (ui r141); 316 with #114's testEInvoiceBlock (core r96);
+# 318 with testEInvoiceApprovals and testEInvoiceGolden (agent r183).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=316
+MIN_SPEC_FILES=318
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

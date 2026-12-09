@@ -106,9 +106,11 @@ export function overviewOf(
   let from: string | null = null;
   let to: string | null = null;
   let postedCount = 0;
+  let einvoices = 0;
   for (const e of entries) {
     const c = e.content;
     if (e.posted) postedCount++;
+    if (c.einvoice) einvoices++;
     const date = text(c.date);
     if (date) {
       if (!from || date < from) from = date;
@@ -183,6 +185,7 @@ export function overviewOf(
       more: Math.max(0, parties.length - 1),
     },
     dateRange: { from, to },
+    ...(einvoices ? { einvoice: { documents: einvoices } } : {}),
   };
 }
 

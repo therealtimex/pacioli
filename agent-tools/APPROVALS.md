@@ -81,6 +81,18 @@ The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, 
 
 - **Not a posting: issuing e-invoices** (#114, round 1; not switched on for any company yet). A Vietnamese company with `einvoiceFrom` set has its posted sales invoices issued through its e-invoice provider. That follows the posting: a server sweep finds posted invoices, so only what an approval let post is ever sent. No posting path calls it, and the gate is unchanged. A refused or unknown issue leaves the invoice posted and not issued; only the owner retries it. See [README.md](README.md#e-invoices-114-round-1).
 
+- **Content shape 6: the e-invoice block** (#114 round 2; core-dev r96 built it in the content, agent-dev r183 built what approvers and agents see; contract `team/core-dev/contract-r96-114-einvoice-block.md`).
+  - **Which invoices carry it.** A sales invoice that Pacioli would issue an e-invoice for carries `einvoice` in its content: `kind`, `template`, `series`, `seller` (`name`, `taxId`, `email`), `buyer` (`taxId`, `email`), and `units` (one per line, in `items` order, `null` for a line with no stock unit). That means a Vietnamese company with a provider and `einvoiceFrom`, the invoice dated from then, not a credit note, not a till sale, and with no series or number of its own. Its approval signs what the e-invoice will print.
+  - **Every other approval is byte-identical.** Any other invoice and any other company has no `einvoice` key, so its content, hash, view, overview and posting are as before. This is pinned against master 41916a46 for a US company (`testEInvoiceGolden.spec.ts`) and a Vietnamese one with e-invoicing off (`testEInvoiceApprovals.spec.ts`).
+  - **When the block moves, the approval is stale.** The approval reads its document projected for posting, which reads the block's master data again. So if the buyer's tax id or email, the company's name, tax id or email, the template, the series, a unit, or e-invoicing itself changes after the request, the content differs, even without a save of the draft. The approval is `APPROVAL_STALE` at the decision and at posting. The words name what moved, e.g. "What its e-invoice prints moved: einvoice.buyer.taxId (the buyer's tax id)", and `details.einvoiceMoved` lists the paths. A new request signs the new values. An approval made while e-invoicing was off, of an invoice that now qualifies, goes stale once in the same way.
+  - **The view.** `get_approval`, the approval page and the lists answer `einvoice: { signed, moved, status }`, for an e-invoicing invoice only:
+    - `signed` is the block as signed;
+    - `moved` is the paths that differ now (the approval then reads `stale`);
+    - `status` is the e-invoice's latest record (`record`, `status`, `series`, `number`), or null. It is unsigned and never hashed.
+
+    The overview counts them: `einvoice: { documents }`, only when one does.
+  - **The cancel.** A sales invoice whose e-invoice is issued (`issued`, `awaiting-code`) or may be (`queued`, `sending`, `unknown`) is refused at `request_approval { action: "cancel" }`, before anyone approves a cancel that can't happen. The refusal is `BUSINESS_RULE_VIOLATION` with `details.reason` `EINVOICE_ISSUED` or `EINVOICE_PENDING` and `details.einvoice`. The core's cancel refuses it on every path too. An e-invoice the provider refused issued nothing, so its invoice is cancelled as before.
+
 ## Batch approval (Spike 04)
 
 Importing a year of journal entries one approval at a time would mean thousands of decisions. A batch lets one decision cover many drafts without weakening what each posting needs.

@@ -28,12 +28,19 @@
  *   record no exempt tax, [36]–[41]);
  * - [23], [24]–[28], [36]–[41], [45]: not in the books (`notFilled`).
  *
- * The ledger tie: each month's tax from the runs against 3335's credits
- * from the month's withholding entries (3335 credited in an entry on
- * 3341: the payroll entry).
+ * The ledger tie (r183, verifier r137 S3-1: by payroll period, not posting
+ * month): each month's tax from the runs against 3335's credits from the
+ * withholding entries (3335 credited in an entry on 3341: the payroll
+ * entry) of that payroll period. An entry's period is the one its payroll
+ * call (create_draft_vn_payroll_entry, import_payroll_run) was given, from
+ * the tool-call log; an entry no payroll call made counts in its posting
+ * month. One posted after its period is named (`latePostings`); one posted
+ * in the quarter for another quarter's period is named and left out
+ * (`otherQuarter`).
  * Payments (Dr 3335 against bank or cash alone) are left out and listed;
  * any other entry on 3335 is a difference, named.
  */
+import type { Fyo } from 'fyo';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { VN_PAYROLL_ACCOUNTS } from 'regional/payroll/vnRules';
 import { parseUnits, Units, ZERO } from '../decimal';
@@ -55,6 +62,47 @@ import {
   taxMoney as money,
 } from './taxLedger';
 import { VAT_RETURN_PREVIEW_NOTE, vatPeriod } from './vatReturn';
+import { AGENT_TOOL_CALL } from '../store';
+
+/** The tools that draft a payroll entry, with its `period` (#40, #39). */
+const PAYROLL_TOOLS = new Set([
+  'create_draft_vn_payroll_entry',
+  'import_payroll_run',
+]);
+
+/**
+ * r183 (S3-1): the payroll period (YYYY-MM) a journal entry was drafted
+ * for, from the payroll call that drafted it; null when none did.
+ */
+export async function payrollPeriodOf(
+  fyo: Fyo,
+  journalEntry: string
+): Promise<string | null> {
+  const rows = (await fyo.db.getAllRaw(AGENT_TOOL_CALL, {
+    fields: ['tool', 'request'],
+    filters: { referenceType: 'JournalEntry', referenceName: journalEntry },
+  })) as { tool: string; request: unknown }[];
+  for (const r of rows) {
+    if (!PAYROLL_TOOLS.has(r.tool)) continue;
+    let req: unknown = r.request;
+    if (typeof req === 'string')
+      try {
+        req = JSON.parse(req);
+      } catch {
+        continue;
+      }
+    const period = (req as { period?: unknown } | null)?.period;
+    if (typeof period === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(period))
+      return period;
+  }
+  return null;
+}
+
+/** "2026-09-30" plus or minus days. */
+const shift = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 
 /** The same sentence as the VAT return's. */
 export const TAX_RETURN_PREVIEW_NOTE = VAT_RETURN_PREVIEW_NOTE;
@@ -111,7 +159,7 @@ export const getPitReturnTool: ReadTool = {
   name: 'get_pit_return',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the return of personal income tax withheld from wages, 05/KK-TNCN (Circular 89/2026/TT-BTC form), for a quarter "YYYY-Qn" from 2026-Q3 (the form and Art. 22.1(a) allow a quarter only; a month is refused with details.reason PIT_RETURN_QUARTERLY_ONLY). Read-only, from the quarter’s payroll `runs` (calculate_vn_payroll inputs, recalculated here; `resident` false for a non-resident) and the ledger. `indicators` by the form’s numbers with the Vietnamese label: [15] people paid, [16] residents; [17]=[18]+[19] people withheld from, resident and not; [20]=[21]+[22] taxable income; [29]=[30]+[31] taxable income of those withheld from (basis "secondary"); [32]=[33]+[34] assessable income; [35] tax to withhold; [42]=[43]+[44] tax withheld. `notFilled` names what the books don’t tell ([23], [24]–[28], [36]–[41], [45]). `people`: per anonymous code, resident or not, the months, taxable and assessable income and tax. `ledger` ties each month’s tax to the credits on 3335 from withholding entries (3335 credited in an entry on 3341, as the payroll entry), leaving out payments (bank or cash; listed) and naming any other entry and any month that differs (`ties` false, issue LEDGER_DIFFERS). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese VND companies only; a quarter before 2026-Q3: BUSINESS_RULE_VIOLATION, details.reason PIT_RETURN_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the return of personal income tax withheld from wages, 05/KK-TNCN (Circular 89/2026/TT-BTC form), for a quarter "YYYY-Qn" from 2026-Q3 (the form and Art. 22.1(a) allow a quarter only; a month is refused with details.reason PIT_RETURN_QUARTERLY_ONLY). Read-only, from the quarter’s payroll `runs` (calculate_vn_payroll inputs, recalculated here; `resident` false for a non-resident) and the ledger. `indicators` by the form’s numbers with the Vietnamese label: [15] people paid, [16] residents; [17]=[18]+[19] people withheld from, resident and not; [20]=[21]+[22] taxable income; [29]=[30]+[31] taxable income of those withheld from (basis "secondary"); [32]=[33]+[34] assessable income; [35] tax to withhold; [42]=[43]+[44] tax withheld. `notFilled` names what the books don’t tell ([23], [24]–[28], [36]–[41], [45]). `people`: per anonymous code, resident or not, the months, taxable and assessable income and tax. `ledger` ties each month’s tax to the credits on 3335 from that payroll period’s withholding entries (the period from the payroll call that drafted each entry, else its posting month; one posted late is named in `latePostings`, issue PIT_POSTED_LATE; one posted in the quarter for another quarter’s payroll in `otherQuarter`, left out) (3335 credited in an entry on 3341, as the payroll entry), leaving out payments (bank or cash; listed) and naming any other entry and any month that differs (`ties` false, issue LEDGER_DIFFERS). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese VND companies only; a quarter before 2026-Q3: BUSINESS_RULE_VIOLATION, details.reason PIT_RETURN_FORM_NOT_VERIFIED.',
   input: pitReturnInput,
   async run(ctx, args: PitReturnArgs) {
     const { fyo } = ctx;
@@ -297,9 +345,25 @@ export const getPitReturnTool: ReadTool = {
       );
     const payable = await getAccountByCode(fyo, VN_PAYROLL_ACCOUNTS.payable);
     const kinds = await accountKinds(fyo);
-    const docs = await taxDocs(fyo, account.name, p.fromDate, p.toDate);
+    // r183 (S3-1): a quarter's withholdings may be posted after it (a
+    // September payroll posted in October), so read around the quarter.
+    const docs = await taxDocs(
+      fyo,
+      account.name,
+      shift(p.fromDate, -92),
+      shift(p.toDate, 183)
+    );
+    const inQuarter = (d: string) => d >= p.fromDate && d <= p.toDate;
+    const quarterMonths = new Set(
+      [0, 1, 2].map((i) => {
+        const m = Number(p.fromDate.slice(5, 7)) + i;
+        return `${p.fromDate.slice(0, 4)}-${String(m).padStart(2, '0')}`;
+      })
+    );
     const ledgerByMonth = new Map<string, Units>();
     const withholdings: Record<string, unknown>[] = [];
+    const latePostings: Record<string, unknown>[] = [];
+    const otherQuarter: Record<string, unknown>[] = [];
     const payments: Record<string, unknown>[] = [];
     const differences: Record<string, unknown>[] = [];
     for (const doc of docs) {
@@ -309,10 +373,27 @@ export const getPitReturnTool: ReadTool = {
       const on3341 =
         !!payable && (doc.other.get(payable.name) ?? ZERO) !== ZERO;
       if (doc.owed > ZERO && on3341) {
-        const m = doc.date.slice(0, 7);
-        ledgerByMonth.set(m, (ledgerByMonth.get(m) ?? ZERO) + doc.owed);
-        withholdings.push(docRow(doc, { month: m }));
-      } else if (doc.owed < ZERO && onlyAgainst(doc, kinds.money))
+        const posted = doc.date.slice(0, 7);
+        const period =
+          doc.schemaName === 'JournalEntry'
+            ? await payrollPeriodOf(fyo, doc.name)
+            : null;
+        const m = period ?? posted;
+        const row = docRow(doc, {
+          month: m,
+          monthFrom: period ? 'payrollPeriod' : 'postingDate',
+          postedIn: posted,
+        });
+        if (quarterMonths.has(m)) {
+          ledgerByMonth.set(m, (ledgerByMonth.get(m) ?? ZERO) + doc.owed);
+          withholdings.push(row);
+          if (posted > m) latePostings.push(row);
+        } else if (inQuarter(doc.date)) otherQuarter.push(row);
+        continue;
+      }
+      // Payments and other entries: by posting date, in the quarter.
+      if (!inQuarter(doc.date)) continue;
+      if (doc.owed < ZERO && onlyAgainst(doc, kinds.money))
         payments.push(docRow(doc, { kind: 'payment' }));
       else
         differences.push(
@@ -340,6 +421,33 @@ export const getPitReturnTool: ReadTool = {
     );
     const ties = differences.length === 0 && months.every((m) => m.ties);
     const out: Record<string, unknown>[] = [];
+    const named = (rows: Record<string, unknown>[]) =>
+      rows
+        .map(
+          (d) =>
+            `${String(d.name)} (payroll ${String(d.month)}, posted ${String(
+              d.date
+            )})`
+        )
+        .join('; ');
+    if (latePostings.length)
+      out.push({
+        code: 'PIT_POSTED_LATE',
+        entries: latePostings.map((d) => d.name),
+        message: `Counted in their payroll month, though posted later: ${named(
+          latePostings
+        )}. The return takes the tax in the payroll month; an accountant confirms the month the pay was paid in.`,
+      });
+    if (otherQuarter.length)
+      out.push({
+        code: 'PIT_OTHER_QUARTER',
+        entries: otherQuarter.map((d) => d.name),
+        message: `Posted in ${
+          args.period
+        } but for another quarter's payroll, so left out: ${named(
+          otherQuarter
+        )}.`,
+      });
     if (!ties)
       out.push({
         code: 'LEDGER_DIFFERS',
@@ -388,6 +496,8 @@ export const getPitReturnTool: ReadTool = {
         declared42: money(v35),
         months,
         withholdings,
+        latePostings,
+        otherQuarter,
         differences,
         paymentsLeftOut: payments,
       },

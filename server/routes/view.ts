@@ -3,6 +3,7 @@
  * the approver token as Bearer, agent credentials refused.
  */
 import {
+  BODY_VIEWS,
   handlePartyStatementPdfRequest,
   handleSourceFileRequest,
   handleStatutoryFormPdfRequest,
@@ -28,6 +29,7 @@ function respond(route: ViewRoute) {
         query: Object.fromEntries(ctx.query.entries()),
         headers: ctx.req.headers,
         path: ctx.path,
+        body: ctx.body,
       },
       options
     );
@@ -126,6 +128,9 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
 export function register(router: Router) {
   for (const [route, path] of Object.entries(VIEW_PATHS)) {
     router.get(path, respond(route as ViewRoute));
+    // r183: a body view also takes POST (its GET answers USE_POST).
+    if (BODY_VIEWS.includes(route as ViewRoute))
+      router.post(path, respond(route as ViewRoute));
   }
   router.get('/api/view/party-statement.pdf', async (ctx: RouteContext) => {
     const out = await handlePartyStatementPdfRequest(
