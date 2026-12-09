@@ -225,6 +225,23 @@ export function blockedNoticeFor(
   return role === 'viewer' ? 'route.blocked.viewer' : null;
 }
 
+/**
+ * The blocked line on each navigation: said when this one is sent
+ * elsewhere, kept on the page it was sent to (the redirect), gone on the
+ * next.
+ */
+export function nextBlocked(
+  role: 'approver' | 'cashier' | 'viewer',
+  named: boolean,
+  to: string,
+  redirected: boolean,
+  current: string
+): string {
+  if (redirectFor(role, named, to))
+    return blockedNoticeFor(role, named, to) ?? '';
+  return redirected ? current : '';
+}
+
 // --------------------------------------------------------------- read log
 
 /** r94 (core-dev's contract B): what a read was, by the server. */
