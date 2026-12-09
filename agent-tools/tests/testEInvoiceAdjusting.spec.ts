@@ -22,6 +22,11 @@
  *   not-signed, original-not-issued-here, original-pending,
  *   original-refused); an original's `adjustments`.
  * - No credential in any record, request or answer.
+ * - tools r139 (verifier-2 r99 S3 1): an unsigned credit note reads
+ *   `original-pending` while its original's e-invoice is queued, sending or
+ *   awaiting the code (not only before it has a record), and nothing is
+ *   queued for it; a cancelled credit note leaves its original's
+ *   `adjustments`.
  *
  * **The seam (tools r138):** 6a-core isn't on master yet, so a posted credit
  * note's adjusting block is written by `signAdjusting` below, in the shape
@@ -571,6 +576,65 @@ test('a credit note’s reasons: original-not-issued-here, original-pending', as
     'each says why; listed as not-issued; the sweep queues the original only'
   );
   await runWorker(fyo, deps);
+});
+
+test('r139 (verifier-2 r99 S3 1): original-pending while queued, sending or awaiting-code; a cancelled credit note leaves adjustments', async (t) => {
+  n.j = await invoice('2026-06-17');
+  await sweep(fyo);
+  n.j1 = await creditNote(n.j, '2026-06-18');
+  const recJ = (await issueOf(fyo, n.j))!;
+  const reason = async () => (await status({ invoice: n.j1 })).reason;
+  const queued = [recJ.status, await reason()];
+  // Under the core: a send in flight (no worker runs here).
+  await fyo.db.update(ModelNameEnum.EInvoiceIssue, {
+    name: recJ.name,
+    status: 'sending',
+  });
+  const sending = [(await issueOf(fyo, n.j))!.status, await reason()];
+  await fyo.db.update(ModelNameEnum.EInvoiceIssue, {
+    name: recJ.name,
+    status: 'queued',
+  });
+  fake.script('ok-code-later');
+  await runWorker(fyo, noCodeDeps);
+  const awaiting = [(await issueOf(fyo, n.j))!.status, await reason()];
+  const sweptMeanwhile = await sweep(fyo);
+  await runWorker(fyo, deps);
+  const issued = [(await issueOf(fyo, n.j))!.status, await reason()];
+  t.deepEqual(
+    [queued, sending, awaiting, sweptMeanwhile, await issueOf(fyo, n.j1)],
+    [
+      ['queued', 'original-pending'],
+      ['sending', 'original-pending'],
+      ['awaiting-code', 'original-pending'],
+      [],
+      null,
+    ],
+    'original-pending while its original is queued, sending or awaiting the code; nothing queued for the credit note'
+  );
+  t.deepEqual(
+    issued,
+    ['issued', 'not-signed'],
+    'once the original is issued: not-signed (posted before 6a)'
+  );
+  const before = (await status({ invoice: n.j })).adjustments.map((a: Any) => [
+    a.creditNote,
+    a.state,
+  ]);
+  await post(n.j1, 'cancel');
+  const after = await status({ invoice: n.j });
+  const listed = (await status()).invoices.find((e: Any) => e.invoice === n.j);
+  const cn = await status({ invoice: n.j1 });
+  t.deepEqual(
+    [
+      before,
+      after.adjustments,
+      listed.adjustments,
+      [cn.state, cn.reason, cn.invoiceCancelled],
+    ],
+    [[[n.j1, 'not-issued']], [], [], ['not-issued', 'cancelled', true]],
+    'posted: in adjustments; cancelled: gone from adjustments (one invoice and the list), its own row cancelled'
+  );
 });
 
 test('no credential in any record, request or answer', async (t) => {
