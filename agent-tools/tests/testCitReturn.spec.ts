@@ -1,0 +1,314 @@
+/**
+ * Pacioli #109 part 3 (agent r184): get_cit_return, the annual CIT
+ * finalisation 03/TNDN (Circular 89/2026, pp. 270–273), on a synthetic TT133
+ * company (rule 9: every code and amount made up).
+ *
+ * 2026: revenue 1,000,000,000; expenses 600,000,000; a fine of 10,000,000
+ * on 811 (named non-deductible). A1 = 390,000,000; B4 = 10,000,000;
+ * B13 = 400,000,000; at 20% the tax is 80,000,000. Provisional: 15,000,000
+ * set aside each quarter; Q1 and Q2 paid in the year, Q3 on 2027-02-10 (by
+ * 31 March: G2), Q4 on 2027-04-15 (after it: named, not in G2). G2 =
+ * 45,000,000, I1 = 35,000,000 payable. At a stated 17%: C8/C8a, tax
+ * 68,000,000. 2027: a loss year; 2028: an overpayment carried in (G1).
+ */
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideBatch } from '../batches';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { TAX_RETURN_PREVIEW_NOTE } from '../tools/pitReturn';
+import { setupVnTestFyo } from './vnFixture';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const APPROVER_TOKEN = 'test-approver-token-cit-return-012345';
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(fyo, __filename, { fiscalYear: 2026 });
+
+const who = { agentId: 'cit-return-agent', reason: 'CIT return test' };
+let seq = 0;
+const k = (label: string) => `cit-ret-${label}-${++seq}`;
+async function run(tool: string, input: Record<string, unknown>): Promise<Any> {
+  return (await invokeAgentTool(fyo, tool, input)).result;
+}
+async function refusal(tool: string, input: Record<string, unknown>) {
+  try {
+    await run(tool, input);
+    return null;
+  } catch (e) {
+    return e as AgentToolError;
+  }
+}
+async function post(documents: Any[]) {
+  const req = await run('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents,
+  });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  const out = await run('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: req.batch.id,
+  });
+  return out.posted as number;
+}
+async function journal(date: string, lines: Record<string, string>[]) {
+  const je = await run('create_draft_journal_entry', {
+    idempotencyKey: k('je'),
+    ...who,
+    date,
+    lines,
+  });
+  return {
+    schemaName: 'JournalEntry',
+    name: (je.name ?? je.draft?.name) as string,
+  };
+}
+const pair = (date: string, dr: string, cr: string, amount: string) =>
+  journal(date, [
+    { account: dr, debit: amount },
+    { account: cr, credit: amount },
+  ]);
+const ind = (r: Any): Record<string, Any> =>
+  Object.fromEntries(r.indicators.map((i: Any) => [i.id, i.value]));
+const BANK = '1121-02';
+
+test('setup: the approver token', (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.end();
+});
+
+let q4Pay = '';
+test('2026: revenue, expenses, a fine, CIT set aside and paid', async (t) => {
+  const docs = [
+    await pair('2026-03-10', BANK, '5113-05', '1000000000'),
+    await pair('2026-05-12', '64227', BANK, '600000000'),
+    await pair('2026-06-01', '811', BANK, '10000000'),
+  ];
+  for (const [d, pay] of [
+    ['2026-03-31', '2026-04-20'],
+    ['2026-06-30', '2026-07-30'],
+    ['2026-09-30', '2027-02-10'],
+    ['2026-12-31', '2027-04-15'],
+  ]) {
+    docs.push(await pair(d, '821', '3334', '15000000'));
+    const p = await pair(pay, '3334', BANK, '15000000');
+    docs.push(p);
+    if (pay === '2027-04-15') q4Pay = p.name;
+  }
+  t.equal(await post(docs), 11, 'posted');
+});
+
+test('get_cit_return 2026: the form’s indicators from the books', async (t) => {
+  const r = await run('get_cit_return', {
+    year: 2026,
+    nonDeductibleAccounts: ['811'],
+  });
+  t.equal(r.preview, TAX_RETURN_PREVIEW_NOTE, 'the preview sentence');
+  t.equal(r.form, '03/TNDN');
+  const v = ind(r);
+  t.deepEqual(
+    [v.A1, v.B4, v.B1, v.B8, v.B13, v.B14, v.C1, v.C4, v.C6],
+    [
+      '390000000.00',
+      '10000000.00',
+      '10000000.00',
+      '0.00',
+      '400000000.00',
+      '400000000.00',
+      '400000000.00',
+      '400000000.00',
+      '400000000.00',
+    ],
+    'A1 from B02-DNN line 50; B4 the fine; B13 = A1 + B1 − B8'
+  );
+  t.deepEqual(
+    [v.C7, v.C7a, v.C8, v.C8a, v.C9, v.C17, v.E1, v.E],
+    [
+      '400000000.00',
+      20,
+      '0.00',
+      null,
+      '80000000.00',
+      '80000000.00',
+      '80000000.00',
+      '80000000.00',
+    ],
+    'at the general 20%: C7/C7a; C9 = C17 = E1 = E'
+  );
+  t.deepEqual(
+    [v.G1, v.G2, v.G, v.H1, v.I1, v.I],
+    [
+      '0.00',
+      '45000000.00',
+      '45000000.00',
+      '35000000.00',
+      '35000000.00',
+      '35000000.00',
+    ],
+    'G2: paid for the year by 31 March 2027; I1 = E1 − G1 − G2'
+  );
+  t.deepEqual(r.result, { kind: 'payable', amount: '35000000.00' });
+  const g2 = r.indicators.find((i: Any) => i.id === 'G2');
+  t.deepEqual(
+    g2.payments.map((p: Any) => p.date),
+    ['2026-04-20', '2026-07-30', '2027-02-10'],
+    'G2’s payments'
+  );
+  t.equal(g2.window.to, '2027-03-31', 'the form’s note 3');
+  const late = r.issues.find(
+    (i: Any) => i.code === 'CIT_PAID_AFTER_FILING_DEADLINE'
+  );
+  t.deepEqual(late.entries, [q4Pay], 'Q4 paid in April 2027: named, not in G2');
+  t.ok(
+    r.issues.some((i: Any) => i.code === 'CIT_RATE_CHECK'),
+    'revenue under 50 billion, no rate stated: CIT_RATE_CHECK'
+  );
+  t.deepEqual(
+    r.provisional.issues.map((i: Any) => [i.code, i.required]),
+    [['CIT_PROVISIONAL_SHORT', '64000000.00']],
+    'get_cit_quarters’ 80% against E: 60,000,000 of 64,000,000'
+  );
+  const nf = r.notFilled.map((n: Any) => n.id);
+  for (const id of [
+    'B2',
+    'B5',
+    'B6',
+    'B15',
+    'C2',
+    'C3',
+    'C5',
+    'C10',
+    'D',
+    'G5',
+  ])
+    t.ok(nf.includes(id), `${id} not filled`);
+  t.equal(r.appendices.length, 7, 'seven appendices listed');
+  t.ok(
+    r.appendices.every((a: Any) => a.filled === false),
+    'none filled from the books'
+  );
+  t.ok(
+    r.appendices.some((a: Any) => /03-9.*real estate/.test(a.form)),
+    '03-9 is the real-estate progress-payment list (p. 298)'
+  );
+});
+
+test('get_cit_return 2026 at a stated 17%: C8/C8a', async (t) => {
+  const r = await run('get_cit_return', {
+    year: 2026,
+    nonDeductibleAccounts: ['811'],
+    rate: '17',
+  });
+  const v = ind(r);
+  t.deepEqual(
+    [v.C7, v.C7a, v.C8, v.C8a, v.C9, v.I1],
+    ['0.00', 20, '400000000.00', 17, '68000000.00', '23000000.00'],
+    'C8 × 17% = 68,000,000; I1 = 23,000,000'
+  );
+  t.notOk(
+    r.issues.some((i: Any) => i.code === 'CIT_RATE_CHECK'),
+    'a stated rate: no rate check'
+  );
+  const none = await run('get_cit_return', { year: 2026 });
+  t.deepEqual(
+    [ind(none).B4, ind(none).C9],
+    ['0.00', '78000000.00'],
+    'no accounts named: B4 0, the fine is deducted'
+  );
+});
+
+test('2027: a loss year; 2028: an overpayment carried in (G1)', async (t) => {
+  const docs = [
+    await pair('2027-05-05', '64227', BANK, '20000000'),
+    await pair('2027-11-01', '3334', BANK, '5000000'),
+  ];
+  t.equal(await post(docs), 2, 'posted');
+  const r = await run('get_cit_return', { year: 2027 });
+  const v = ind(r);
+  t.deepEqual(
+    [v.A1, v.B13, v.C4, v.C9, r.loss],
+    ['-20000000.00', '-20000000.00', '0.00', '0.00', '20000000.00'],
+    'a loss: no tax, the loss named for 03-2'
+  );
+  t.ok(
+    r.issues.some((i: Any) => i.code === 'CIT_LOSS_YEAR'),
+    'CIT_LOSS_YEAR'
+  );
+  t.deepEqual(
+    [v.G2, r.result],
+    ['5000000.00', { kind: 'overpaid', amount: '5000000.00' }],
+    'the November payment beyond 2026’s balance is 2027’s: overpaid'
+  );
+  const r28 = await run('get_cit_return', { year: 2028 });
+  t.deepEqual(
+    [ind(r28).G1, ind(r28).I1, r28.result.kind],
+    ['5000000.00', '-5000000.00', 'overpaid'],
+    'G1: 3334 overpaid on 1 January 2028'
+  );
+});
+
+test('get_cit_return: refusals', async (t) => {
+  const early = await refusal('get_cit_return', { year: 2025 });
+  t.deepEqual(
+    [early?.code, early?.details?.reason, Boolean(early?.details?.preview)],
+    ['BUSINESS_RULE_VIOLATION', 'CIT_RETURN_FORM_NOT_VERIFIED', true],
+    'before 2026: the form isn’t Circular 89’s'
+  );
+  for (const rate of ['0', '60', 'abc'])
+    t.equal(
+      (await refusal('get_cit_return', { year: 2026, rate }))?.details?.field,
+      'rate',
+      `rate "${rate}"`
+    );
+  const notExpense = await refusal('get_cit_return', {
+    year: 2026,
+    nonDeductibleAccounts: ['3334'],
+  });
+  t.equal(
+    notExpense?.details?.field,
+    'nonDeductibleAccounts[0]',
+    'not an expense account'
+  );
+  const missing = await refusal('get_cit_return', {
+    year: 2026,
+    nonDeductibleAccounts: ['811', '9999'],
+  });
+  t.deepEqual(
+    [missing?.code, missing?.details?.field],
+    ['NOT_FOUND', 'nonDeductibleAccounts[1]'],
+    'no such account'
+  );
+});
+
+test('get_cit_return: a fiscal year not starting 1 January is refused', async (t) => {
+  const s = await fyo.doc.getDoc('AccountingSettings', 'AccountingSettings', {
+    skipDocumentCache: true,
+  });
+  const before = s.fiscalYearStart;
+  await s.setAndSync({
+    fiscalYearStart: new Date('2026-04-01T00:00:00'),
+  } as never);
+  const e = await refusal('get_cit_return', { year: 2026 });
+  t.equal(e?.details?.reason, 'CIT_RETURN_CALENDAR_YEAR_ONLY', e?.message);
+  await s.setAndSync({ fiscalYearStart: before } as never);
+  t.ok(await run('get_cit_return', { year: 2026 }), 'restored: answered');
+});
+
+test('cleanup', async () => {
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  await closeTestFyo(fyo, __filename);
+});
