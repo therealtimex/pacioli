@@ -1553,8 +1553,16 @@ export async function requestApproval(
   } catch {
     token = null;
   }
+  // #95 (lead r93 answer 1): an approval that lapsed (its named approver
+  // revoked before it posted) posts nothing, so it doesn't stand for this
+  // request: asking again makes a new one for another approver.
+  const lapsedIds = new Set<string>();
+  for (const a of sameContent)
+    if (a.status === 'approved' && (await lapseOf(fyo, a.id)))
+      lapsedIds.add(a.id);
   const open = sameContent.find(
     (a) =>
+      !lapsedIds.has(a.id) &&
       // #95 P2: a pending request stands only if drafted for the same one.
       (a.status === 'pending' && (a.draftedFor ?? null) === draftedFor) ||
       (a.status === 'approved' &&

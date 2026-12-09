@@ -1161,14 +1161,23 @@ export async function requestBatchApproval(
   const stands = (b: BatchRecord) =>
     b.status === 'pending' ||
     !(token && passedOverOnRequest(batchSignatureCheck(token, b)));
+  // #95 (lead r93 answer 1): a lapsed batch (its named approver revoked
+  // before it posted) posts nothing, so it doesn't stand either.
+  const lapsedBatch = async (b: BatchRecord) =>
+    b.status === 'approved' && Boolean(await lapseOf(fyo, b.id));
   for (const status of ['pending', 'approved'] as const) {
-    const same = (await listBatches(fyo, { status })).find(
-      (b) =>
+    let same: BatchRecord | undefined;
+    for (const b of await listBatches(fyo, { status }))
+      if (
         b.batchHash === batchHash &&
         sameOrigin(b) &&
         !b.supersededBy &&
-        stands(b)
-    );
+        stands(b) &&
+        !(await lapsedBatch(b))
+      ) {
+        same = b;
+        break;
+      }
     if (same) {
       const items = await getBatchItems(fyo, same.id);
       if (items.length === same.itemCount)
