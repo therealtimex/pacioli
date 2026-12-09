@@ -5,6 +5,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **Vietnam: Circular 99's statements B01-DN, B02-DN and B03-DN, as previews** ([#110](https://github.com/therealtimex/pacioli/issues/110) part 2, core2 r123). A company on Circular 99/2025 (`tt99`) gets its own annual statements on the form engine, with CSV and PDF: the statement of financial position B01-DN (the printed form's 126 lines, 280 = 440), the income statement B02-DN (641 and 642 apart, 521 in 02) and the cash flow statement B03-DN, indirect (50 = the cash flow statement, 70 = B01-DN's 110). Long-term lines that need a term on the balance are empty with the reason. A TT133 company is refused them, and a tt99 company refused TT133's, each told its own forms. Read from secondary reproductions of Appendix IV, so they need a Vietnamese accountant's review.
 - **United States: importing a payroll run with the US preset** ([#103](https://github.com/therealtimex/pacioli/issues/103), agent r185). `set_payroll_mapping` takes `preset: "us-payroll"` for a US company, with the states and localities it pays in.
   - **Columns and accounts:** it gives a US provider's columns, and makes the payroll accounts the company lacks, naming them in the result and the audit record.
   - **The nonprofit chart:** no FUTA, and the employer taxes go to the program, administrative or fundraising account the company chooses.

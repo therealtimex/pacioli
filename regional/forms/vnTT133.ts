@@ -33,7 +33,7 @@ import type { AccountTerm, FormDefinition, FormLine } from './types';
  * Circular 133's forms: a Vietnamese chart with 911 and 4212 (the TT133
  * pack), but not a company on Circular 99 (#110, tt99): its chart has the
  * same two accounts, and accounts these forms don't read (521, 641, 621–627).
- * Its own forms (B01-DN, B02-DN, B03-DN) come in a later round of #110.
+ * Its own forms are B01-DN, B02-DN and B03-DN (vnTT99.ts, #110 part 2).
  */
 const TT133_APPLIES: FormDefinition['appliesTo'] = {
   country: 'Vietnam',

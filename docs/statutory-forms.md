@@ -161,7 +161,7 @@ Its CSV is the account number, the name and the six amounts, the total last.
 A form is one part of a country pack; [`adding-a-country.md`](adding-a-country.md) lists the others.
 
 1. **Write the definition** in `regional/forms/<country>.ts` (types from `regional/forms/types.ts`). Take each line's code and label from the official form, and its accounts from the official instructions for that code. Keep `status: 'preview'` and a `statusNote` until someone who practises in that country has reviewed it.
-2. **Register it** in `regional/forms/index.ts`. Set `appliesTo` (the country, and the account codes, or for a chart without codes the account names, the chart must have), so `list_statutory_forms` says when it applies.
+2. **Register it** in `regional/forms/index.ts`. Set `appliesTo` (the country, and the account codes, or for a chart without codes the account names, the chart must have), so `list_statutory_forms` says when it applies. `exceptOrganizationTypes` keeps a form from companies of those organization types, and `organizationTypes` (#110) gives the only types it is for (a company with no stored type is refused it too); `get_statutory_form` and `print_statutory_form` refuse the others with `FORM_NOT_FOR_ORGANIZATION_TYPE`, naming the company's own forms.
 3. **Test it on a synthetic company** with that chart (see `agent-tools/tests/testVnStatutoryForms.spec.ts`):
    - `validateDefinition` returns no issue;
    - the coverage lists only the accounts you expect;
@@ -212,6 +212,19 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
 - **Sources:** B03-DNN and F01-DNN: TT133 Điều 81 §2.4 and Điều 83; B01b-DNN: Điều 71, 73 and 81 mục 2.2.2; F01's two-sided accounts: Điều 17.2, 40.2 and 73.5; all read on a published copy of the circular's text (caselaw.vn), a secondary source. The printed forms in Phụ lục 1 were not readable there. B09-DNN's table layouts come from a copy of the printed form (Phụ lục 2) on an accounting training site (ketoanthienung.net), also secondary: the circular's text (mục 2.5) gives the sections, not the tables. The review should check every label and layout against the Ministry's forms.
 - **Not built yet:** the signature block, B09-DNN's other tables (V.1, V.2, V.4, V.6–8, V.12) and its related-party and bad-debt lines, the HTKK/eTax XML, B03-DNN's direct method, the gross receipts and payments on 23/24, 31/32 and 33/34, and the books (S03a/S03b, cash, bank, party detail, the fixed-asset register), next round.
 - **Status: preview, needs local review.** The accountant's review goes through the Human.
+
+## Vietnam: Circular 99, B01-DN, B02-DN and B03-DN (#110), preview
+
+`regional/forms/vnTT99.ts`, for a company on Circular 99/2025/TT-BTC (organization type `tt99`, with 911 and 4212), the annual statements of an enterprise meeting the going-concern assumption (Art. 17, Appendix IV). A TT133 company is refused them, and a tt99 company is refused TT133's.
+- **B01-DN** (*Báo cáo tình hình tài chính*, at a date: *Số cuối năm*, *Số đầu năm*): the printed form's 126 Mã số in order, from 100 to 440 with 411a/411b and 420a/420b, each line's accounts from the appendix's method text. **Its check:** 280 = 440.
+  - Pacioli keeps no term on a balance, so every amount is on its short-term line, and the long-term lines that need a term (211, 212, 214–216, 236–238, 251, 263, 265, 266, 271, 273, 274, 331–334, 336–339, 343) are empty with the reason, as B01b-DNN.
+  - 112 (cash equivalents) is empty: deposits of up to 3 months are not told from the rest of 128, which is on 123. 2292 is on 264. 341 (preference shares as a liability) is empty; 41112 is on 411b.
+  - 420b takes 4212, 911 and the year not yet closed.
+- **B02-DN** (*Báo cáo kết quả hoạt động kinh doanh*, for a period: *Năm nay*, *Năm trước*; closing entries left out): 01 = 511's credits, 02 = 521 and 511's debits, 11 = 632, 22/23 = 515/635, 25/26 = 641/642, 31/32 = 711/811, 51 = 8211, 52 = 8212, and the form's sums (30 = 20 + 21 + 22 − (23 + 25 + 26), 60 = 50 − 51 − 52). 21 (investment property sold), 24 (interest), 70 and 71 (earnings per share) are empty with their reasons.
+- **B03-DN** (*Báo cáo lưu chuyển tiền tệ, phương pháp gián tiếp*): #28's cash flow statement in B03-DNN's lines, under B03-DN's codes. 08 = 01 + … + 07 and 20 = 08 + … + 17; investing splits loans and debt instruments (23/24) from equity investments in 221, 222 and 228 (25/26); 35 is finance lease principal (3412); 36 is dividends paid, those through 332 included. 06, 14 and 27 are empty. **Its checks:** 50 = the cash flow statement's net change; 70 = B01-DN's 110.
+- **Sources (secondary):** Appendix IV's printed forms and method text, as reproduced on a private legal host, not the Official Gazette.
+- **Not built yet:** B09-DN, the direct method, the statements for an enterprise not meeting the going-concern assumption (B01/CDHĐ-DN and the rest), the interim statements, and the term of a balance.
+- **Status: preview, needs local review.**
 
 ## Vietnam: accounting books (sổ kế toán) under TT133 (#108 part 3), preview
 
