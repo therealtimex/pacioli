@@ -706,6 +706,10 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'stock-value-tie',
   'overdue',
   'received-not-billed',
+  // #91 (lead, core-r93-95-calls-answer note 3): a nonprofit's board reads
+  // its donors. GET only; #91's approver POSTs stay refused.
+  'donors',
+  'donor-check',
   // Approvals
   'approvals',
   'approvals/:id',
