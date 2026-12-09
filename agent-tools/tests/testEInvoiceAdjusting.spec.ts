@@ -361,7 +361,13 @@ test('C: queued, sending, unknown, awaiting-code: pending; refused: not issued',
     'awaiting-code': "waiting for the tax authority's code",
   };
   for (const status of ['queued', 'sending', 'unknown', 'awaiting-code']) {
-    await setIssue(o1, { status });
+    // Awaiting the code, an e-invoice has its series and number already.
+    await setIssue(
+      o1,
+      status === 'awaiting-code'
+        ? { status, series: '1C26TAA', number: '0000001' }
+        : { status }
+    );
     t.deepEqual(
       await check(cn1),
       {
@@ -383,7 +389,12 @@ test('C: queued, sending, unknown, awaiting-code: pending; refused: not issued',
     );
     t.ok(String(e?.message).includes(words[status]), `${status}: said`);
   }
-  await setIssue(o1, { status: 'refused', errorCode: 'BAD_TAX_ID' });
+  await setIssue(o1, {
+    status: 'refused',
+    errorCode: 'BAD_TAX_ID',
+    series: null,
+    number: null,
+  });
   t.deepEqual(
     (await check(cn1)).reason,
     'original-refused',
