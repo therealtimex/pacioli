@@ -890,6 +890,71 @@ test('refused: a year the table lacks, a quarter that is not one, a company outs
   t.equal(v2?.code, 'NOT_US', v2?.message);
 });
 
+test("deleting a run's draft entry releases the run (agent-dev's r185 ask: no RESTRICT on discard)", async (t) => {
+  const b = await books('2024-06-30');
+  const runs = async () =>
+    (await b.fyo.db.getAllRaw(ModelNameEnum.PayrollRun, {
+      fields: ['name', 'journalEntry', 'netPayment'],
+      orderBy: 'name',
+      order: 'asc',
+    })) as Any[];
+  const draft = async (date: string) => {
+    const d = b.fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+      entryType: 'Journal Entry',
+      date,
+      accounts: [
+        { account: 'Salary', debit: b.fyo.pesa(100) },
+        { account: 'Payroll Payable', credit: b.fyo.pesa(100) },
+      ],
+    });
+    await d.sync();
+    return d;
+  };
+  const record = (entry: string, netPayment: string | null) =>
+    recordPayrollRun(b.fyo, {
+      mapping: b.mapping,
+      period: '2026-03',
+      runLabel: `del${++label}`,
+      payDate: '2026-03-31',
+      employees: 1,
+      columns: [
+        { column: 'gross_pay', kind: 'gross', account: null, total: '100.00' },
+      ],
+      journalEntry: entry,
+      netPayment,
+      sheetSha256: SHA,
+    });
+
+  const accrual = await draft('2026-03-31');
+  const net = await draft('2026-03-31');
+  const r1 = await record(accrual.name as string, net.name as string);
+  await net.delete();
+  t.deepEqual(
+    (await runs()).map((r) => [r.name, r.netPayment]),
+    [[r1.name, null]],
+    'the net-pay draft deleted: the run stays, its netPayment cleared'
+  );
+  await accrual.delete();
+  t.deepEqual(
+    await runs(),
+    [],
+    'the accrual draft deleted: its run goes with it'
+  );
+
+  const posted = await draft('2026-03-31');
+  await posted.submit();
+  await record(posted.name as string, null);
+  await posted.delete(); // Doc.canDelete is false once posted: nothing happens
+  t.ok(
+    await b.fyo.db.exists(ModelNameEnum.JournalEntry, posted.name as string),
+    "a posted entry isn't deleted"
+  );
+  t.equal((await runs()).length, 1, 'and its run stays');
+  await posted.cancel();
+  await posted.delete();
+  t.deepEqual(await runs(), [], 'cancelled, then deleted: its run goes');
+});
+
 function dump(file: string): Record<string, string> {
   const db = new Database(file, { readonly: true });
   const out: Record<string, string> = {};
