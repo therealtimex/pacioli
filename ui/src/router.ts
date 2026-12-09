@@ -43,6 +43,7 @@ import Dimensions from './pages/Dimensions.vue';
 import PartyStatement from './pages/PartyStatement.vue';
 import Overdue from './pages/Overdue.vue';
 import Donors from './pages/Donors.vue';
+import DonorRestrictions from './pages/DonorRestrictions.vue';
 import Quotes from './pages/Quotes.vue';
 import QuoteDetail from './pages/QuoteDetail.vue';
 import Orders from './pages/Orders.vue';
@@ -123,6 +124,12 @@ export const router = createRouter({
     { path: '/overdue', name: 'overdue', component: Overdue },
     // #91: donors and their acknowledgment letters.
     { path: '/donors', name: 'donors', component: Donors },
+    // #90: donor restrictions, their balances and a release (a draft).
+    {
+      path: '/restrictions',
+      name: 'restrictions',
+      component: DonorRestrictions,
+    },
     // #35: the pre-close check, closing and reopening the books.
     { path: '/month-end', name: 'month-end', component: MonthEnd },
     // r20: #37 and #38.

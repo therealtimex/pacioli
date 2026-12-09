@@ -18825,8 +18825,9 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
         ],
         [
           translate('en', 'nav.reports'),
-          // Task 91b: Donors is a US company's (this one isn't).
-          reports.children!.filter((l) => !l.india && !l.us).map((l) => l.to),
+          // Task 91b: Donors is a US company's (this one isn't); #90: Donor
+          // restrictions is a nonprofit pack company's only.
+          reports.children!.filter((l) => !l.india && !l.us && !l.pack).map((l) => l.to),
           ['/pl'],
         ],
       ],

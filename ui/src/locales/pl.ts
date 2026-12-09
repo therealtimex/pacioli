@@ -3748,5 +3748,80 @@ export default language({
       'Plan kont: United States - Nonprofit (net assets). Zapisy zamykające w okresie: {count}.',
     'np.cf.basis.chart':
       'Plan kont: United States - Nonprofit (net assets). Rachunki pieniężne: {cash}.',
+    // #90 (task 90ui): donor restrictions on the owner's pages.
+    'statement.columns.netAssetClass': 'Według ograniczeń darczyńców',
+    'pl.class.withoutDonorRestrictions': 'Bez ograniczeń darczyńców',
+    'pl.class.withDonorRestrictions': 'Z ograniczeniami darczyńców',
+    'pl.groupedNote.netAssetClass':
+      'Dwie kolumny: bez ograniczeń darczyńców i z ograniczeniami (wiersz, który wskazuje ograniczenie), potem suma. Zwolnienie przenosi kwotę z kolumny „z ograniczeniami” do „bez ograniczeń”: jego wiersz pokazuje + w jednej kolumnie i − w drugiej, 0 w sumie.',
+    'bs.netAssets.withoutDonorRestrictions': 'W tym bez ograniczeń darczyńców',
+    'bs.netAssets.withDonorRestrictions': 'W tym z ograniczeniami darczyńców',
+    'nav.restrictions': 'Ograniczenia darczyńców',
+    'restrictions.title': 'Ograniczenia darczyńców',
+    'restrictions.intro':
+      'Darowizny, które darczyńca ograniczył do celu lub czasu: ile wpłynęło, ile zwolniono i ile zostało. Zwolnienie to szkic: księguje się dopiero po zatwierdzeniu.',
+    'restrictions.asOf': 'Na dzień',
+    'restrictions.status': 'Pokaż',
+    'restrictions.status.open': 'Otwarte (coś zostało)',
+    'restrictions.status.released': 'Całkowicie zwolnione',
+    'restrictions.status.all': 'Wszystkie',
+    'restrictions.kind.Purpose': 'Cel',
+    'restrictions.kind.Time': 'Czas',
+    'restrictions.availableFrom': 'Można zwolnić od {date}',
+    'restrictions.donor': 'Darczyńca',
+    'restrictions.noDonor': 'Bez wskazanego darczyńcy',
+    'restrictions.retired': 'Wycofane',
+    'restrictions.due': 'Do zwolnienia',
+    'restrictions.contributed': 'Otrzymano',
+    'restrictions.released': 'Zwolniono',
+    'restrictions.otherAmount': 'Inne (zwroty, otwarcie)',
+    'restrictions.left': 'Zostało',
+    'restrictions.pendingTitle': 'Czeka na zatwierdzenie',
+    'restrictions.pending': 'Szkice zwolnień: {count}, {amount}',
+    'restrictions.entries': 'Zapisy ({count})',
+    'restrictions.entry.gift': 'Darowizna',
+    'restrictions.entry.release': 'Zwolnienie',
+    'restrictions.entry.opening': 'Stan otwarcia',
+    'restrictions.entry.adjusted': 'Inne',
+    'restrictions.totals': 'Razem pokazane',
+    'restrictions.none':
+      'Brak otwartych ograniczeń. Agent zapisuje darowiznę z ograniczeniem, wskazując ograniczenie w wierszu przychodu.',
+    'restrictions.noneAll': 'Brak tu ograniczeń darczyńców.',
+    'restrictions.release': 'Zwolnij',
+    'restrictions.releaseLabel': 'Zwolnienie z „{restriction}”',
+    'restrictions.release.title': 'Zwolnienie z „{restriction}”',
+    'restrictions.release.amount': 'Kwota',
+    'restrictions.release.amountHint': 'Zostało: {left}.',
+    'restrictions.release.date': 'Data',
+    'restrictions.release.remark': 'Uwaga (opcjonalnie): na co wydano',
+    'restrictions.release.save': 'Zapisz szkic zwolnienia',
+    'restrictions.release.saving': 'Zapisywanie…',
+    'restrictions.release.cancel': 'Anuluj',
+    'restrictions.release.waitsNote':
+      'To tworzy szkic. Czeka on na zatwierdzenie i księguje się dopiero po zatwierdzeniu.',
+    'restrictions.release.saved':
+      'Zapisano szkic zwolnienia {name} ({amount}). Czeka na zatwierdzenie: nic nie zostanie zaksięgowane przed zatwierdzeniem.',
+    'restrictions.release.openDraft': 'Otwórz szkic',
+    'restrictions.release.needAmount': 'Podaj kwotę do zwolnienia.',
+    'restrictions.release.needDate': 'Podaj datę.',
+    'restrictions.release.badAmount': 'Podaj kwotę większą od 0.',
+    'restrictions.refusal.RESTRICTION_EXCEEDED':
+      'Zwolnienie {amount} z „{restriction}” to więcej, niż zostało na {date} ({left}).',
+    'restrictions.refusal.lineExceeded':
+      'Pobranie {amount} z „{restriction}” to więcej, niż zostało na {date} ({left}).',
+    'restrictions.refusal.RESTRICTION_NOT_YET_AVAILABLE':
+      '„{restriction}” można zwolnić od {availableFrom}.',
+    'restrictions.refusal.RESTRICTION_NOT_ALLOWED':
+      'Ograniczenie może wskazać tylko wiersz przychodu albo aktywów netto z ograniczeniami darczyńców.',
+    'restrictions.refusal.RESTRICTION_REQUIRED':
+      'Aktywa netto z ograniczeniami darczyńców muszą wskazywać ograniczenie, do którego należą.',
+    'restrictions.refusal.RESTRICTION_DISABLED':
+      '„{restriction}” jest wycofane.',
+    'restrictions.refusal.RESTRICTION_NOT_FOUND':
+      '„{restriction}” nie istnieje.',
+    'restrictions.refusal.PACK_REQUIRED':
+      'Ograniczenia darczyńców są dla firmy na amerykańskim planie kont US nonprofit.',
+    'draft.col.donorRestriction': 'Ograniczenie darczyńcy',
+    'draft.restrictionNone': 'Bez ograniczeń darczyńców',
   },
 });

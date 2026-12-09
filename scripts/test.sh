@@ -51,11 +51,12 @@
 # #76's testOwnerPages76 (task 76); 294 with #89's testUsNonprofit and
 # testNonprofitWords (task 89); 295 with #70's testApprovalReview (task
 # 70b); 297 with #90's testDonorRestrictions and testRestrictionApprovals
-# (core2 r115/r116); 298 with #90's testRestrictedCashFlow (core2 r117);
-# 299 with #89's testStatementAccountOrder (core2 r117).
+# (core2 r115/r116); 298 with #90's pages spec (task 90ui); 300 with
+# #90's testRestrictedCashFlow and #89's testStatementAccountOrder (core2
+# r117).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=299
+MIN_SPEC_FILES=300
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

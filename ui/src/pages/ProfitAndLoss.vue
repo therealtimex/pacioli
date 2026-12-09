@@ -6,6 +6,10 @@
  * account tree indented, groups in bold. A table from 640 px; labelled
  * cards below.
  *
+ * #90: a company on the US nonprofit pack may show its Statement of
+ * Activities by class (`groupBy=netAssetClass`): without and with donor
+ * restrictions, the release line +X / −X, the total.
+ *
  * #72 R1: one bar (Period, Compare with, Columns), applied at once. With
  * no dates in the address the view picks the year to date and the bar
  * shows its dates; one column by default. R2: every figure opens its
@@ -31,6 +35,7 @@ import {
   type DimensionQuery,
 } from '../lib/dimensions';
 import { t } from '../lib/session';
+import { keepsRestrictions } from '../lib/restrictions';
 import { amt, day, isIsoDate, periodText, today } from '../lib/format';
 import { defaultPeriod } from '../lib/views';
 import { session } from '../lib/session';
@@ -52,6 +57,8 @@ const PERIODICITY = ['none', 'monthly', 'quarterly', 'yearly'] as const;
 const COMPARE = ['none', 'previousPeriod', 'previousYear'] as const;
 /** #42 P4 step 4: columns by period, or by cost centre or project. */
 const GROUP_BY = ['none', 'costCenter', 'project'] as const;
+/** #90: by net asset class, for a pack company only. */
+const byClassOffered = computed(() => keepsRestrictions(session.companyView));
 /** A date in the address, or '' (then the view picks it). */
 const dateQ = (k: string) => {
   const v = route.query[k];
@@ -88,7 +95,8 @@ const compare = computed(() =>
     : 'none'
 );
 const groupBy = computed(() =>
-  (GROUP_BY as readonly string[]).includes(String(route.query.groupBy))
+  (GROUP_BY as readonly string[]).includes(String(route.query.groupBy)) ||
+  (byClassOffered.value && route.query.groupBy === 'netAssetClass')
     ? String(route.query.groupBy)
     : 'none'
 );
@@ -149,11 +157,11 @@ const dimOptions = ref<ReturnType<typeof filterOptions>>({
 const hasDims = computed(
   () => dimOptions.value.costCenters.length + dimOptions.value.projects.length > 0
 );
-const columnOptions = computed(() =>
-  hasDims.value
-    ? [...PERIODICITY, 'costCenter', 'project']
-    : [...PERIODICITY]
-);
+const columnOptions = computed(() => [
+  ...PERIODICITY,
+  ...(byClassOffered.value ? ['netAssetClass'] : []),
+  ...(hasDims.value ? ['costCenter', 'project'] : []),
+]);
 onMounted(async () => {
   try {
     dimOptions.value = filterOptions(
@@ -191,7 +199,10 @@ async function csv() {
 }
 function setBar(key: string, value: string) {
   if (key === 'columns') {
-    const g = value === 'costCenter' || value === 'project';
+    const g =
+      value === 'costCenter' ||
+      value === 'project' ||
+      value === 'netAssetClass';
     void router.replace({
       query: {
         ...route.query,
