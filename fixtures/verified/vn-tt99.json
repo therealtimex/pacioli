@@ -25,7 +25,7 @@
   ],
   "questions": {
     "Q-110-1": "customary: TT99 publishes no level 2 for 111, 112, 156, 334, 413 or 511; section B lets an enterprise open detail accounts (e.g. 156, 511, 521) and Art. 29(1) lets the detail of 111 and 112 be re-cut. The pack keeps the level-2 accounts the TT133 pack ships for them, which Pacioli's defaults use (1121 banks, 1561 stock, 4131 revaluation). To confirm with an accountant.",
-    "3524": "Dự phòng phải trả khác: section B of Appendix II gives 3524 (\"Tài khoản 352 có 4 tài khoản cấp 2\", 3521–3524), the section A table 3525. The pack uses 3524, as section B, TT200 and the TT133 pack do. To confirm."
+    "3525": "Dự phòng phải trả khác: the pack follows the table of Appendix II (section A), 3525. Section B of the same appendix explains it as 3524 (\"Tài khoản 352 có 4 tài khoản cấp 2\", 3521–3524), as TT200 numbered it; accounting software lists 3525 with the table. To confirm with an accountant."
   },
   "tree": {
     "Tài sản": {
@@ -441,7 +441,7 @@
           "accountNumber": "3523"
         },
         "Dự phòng phải trả khác": {
-          "accountNumber": "3524"
+          "accountNumber": "3525"
         }
       },
       "Quỹ khen thưởng, phúc lợi": {

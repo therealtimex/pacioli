@@ -704,6 +704,142 @@ test('4b. an edited template, or one a record names, still counts', async (t) =>
   );
 });
 
+// verifier-2 r98 S3 1: the other three shapes of an edited template.
+test('4c. a template with a second line, a payment account, or another account counts too', async (t) => {
+  const edits: [string, (fyo: Fyo, tax: Json) => Promise<void>][] = [
+    [
+      'a second line',
+      async (fyo, tax) => {
+        tax.append('details', {
+          account: await acc(fyo, '33311'),
+          rate: 1,
+        });
+      },
+    ],
+    [
+      'a payment account',
+      async (fyo, tax) => {
+        (tax.details as Json[])[0].payment_account = await acc(fyo, '1111');
+      },
+    ],
+    [
+      'another account',
+      async (fyo, tax) => {
+        (tax.details as Json[])[0].account = await acc(fyo, '33312');
+      },
+    ],
+  ];
+  for (const [what, edit] of edits) {
+    const fyo = await company({ country: 'Vietnam' });
+    const tax = await fyo.doc.getDoc(ModelNameEnum.Tax, 'VAT-10-OUT');
+    await edit(fyo, tax);
+    await tax.sync();
+    t.notOk(
+      (await setupOwnVatTemplates(fyo)).includes('VAT-10-OUT'),
+      `${what}: VAT-10-OUT is not setup's own`
+    );
+    t.deepEqual(
+      (await accountUsers(fyo)).map((u) => [u.schema, u.count]),
+      [['Tax', 1]],
+      `${what}: one Tax uses the accounts`
+    );
+    const out = await change(fyo, 'tt99');
+    t.equal(
+      out.payload.details?.reason,
+      'ACCOUNTS_IN_USE',
+      `${what}: the change is refused`
+    );
+    t.equal(await stored(fyo), 'tt133', `${what}: still tt133`);
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* 6. verifier-2 r98 S2: Circular 133's forms are not a tt99 company's */
+/* ------------------------------------------------------------------ */
+
+async function refusal(fyo: Fyo, tool: string, input: Json) {
+  try {
+    await invokeAgentTool(fyo, tool, input);
+  } catch (e) {
+    const err = e as { code?: string; message?: string; details?: Json };
+    return {
+      code: err.code,
+      reason: err.details?.reason,
+      message: String(err.message),
+    };
+  }
+  return { code: 'accepted', reason: null, message: '' };
+}
+
+test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they and 03/TNDN refuse", async (t) => {
+  // tt99 (from 1a and 2): 521 4… and 6418 moved in 2026.
+  t.equal(
+    await balance(tt99, '4212'),
+    `-${profit}`,
+    '(the tt99 company of 2b)'
+  );
+  const listed = (
+    (await invokeAgentTool(tt99, 'list_statutory_forms', {})).result as Json
+  ).forms as Json[];
+  const vn = listed.filter((f) => f.country === 'Vietnam');
+  t.ok(vn.length >= 5, `Vietnam's forms listed (${vn.length})`);
+  t.deepEqual(
+    vn.filter((f) => f.applies).map((f) => f.id),
+    [],
+    'none applies to the tt99 company'
+  );
+  for (const [tool, input] of [
+    [
+      'get_statutory_form',
+      { form: 'VN-B02-DNN', fromDate: '2026-01-01', toDate: '2026-12-31' },
+    ],
+    ['get_statutory_form', { form: 'VN-B01a-DNN', asOf: '2026-12-31' }],
+    [
+      'get_statutory_form',
+      { form: 'VN-F01-DNN', fromDate: '2026-01-01', toDate: '2026-12-31' },
+    ],
+    [
+      'print_statutory_form',
+      { form: 'VN-B02-DNN', fromDate: '2026-01-01', toDate: '2026-12-31' },
+    ],
+    ['get_cit_return', { year: 2026 }],
+  ] as [string, Json][]) {
+    const out = await refusal(tt99, tool, input);
+    t.deepEqual(
+      [out.code, out.reason],
+      ['BUSINESS_RULE_VIOLATION', 'FORM_NOT_FOR_ORGANIZATION_TYPE'],
+      `${tool} ${String(input.form ?? input.year)}: refused`
+    );
+    t.ok(
+      /Circular 99/.test(out.message) && /#110/.test(out.message),
+      `${tool}: names Circular 99 and #110 (${out.message})`
+    );
+  }
+
+  const tt133 = await company({ country: 'Vietnam' });
+  const own = (
+    (await invokeAgentTool(tt133, 'list_statutory_forms', {})).result as Json
+  ).forms as Json[];
+  t.deepEqual(
+    own.filter((f) => f.country === 'Vietnam' && !f.applies).map((f) => f.id),
+    [],
+    'a tt133 company: every Vietnamese form still applies'
+  );
+  const b02 = (
+    await invokeAgentTool(tt133, 'get_statutory_form', {
+      form: 'VN-B02-DNN',
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    })
+  ).result as Json;
+  t.equal(b02.form?.id, 'VN-B02-DNN', 'and B02-DNN is read');
+  t.equal(
+    (await refusal(tt133, 'get_cit_return', { year: 2026 })).code,
+    'accepted',
+    'and 03/TNDN'
+  );
+});
+
 /* ------------------------------------------------------------------ */
 /* 5. TT133's closing: byte-identical to before                        */
 /* ------------------------------------------------------------------ */
