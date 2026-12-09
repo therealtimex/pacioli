@@ -1047,8 +1047,12 @@ const queryText = (q: Record<string, unknown> | null) =>
           :lines="3"
         />
         <template v-if="reads">
+          <!-- r139: every read recorded, the hidden ones too (r94's total
+               with background=hide leaves them out). -->
           <p class="text-sm" data-test="credentials-reads-total">
-            {{ tn('credentials.reads.total', reads.total) }}
+            {{
+              tn('credentials.reads.total', reads.total + (reads.hidden ?? 0))
+            }}
           </p>
           <p
             v-if="readRows.hidden"
