@@ -14,6 +14,7 @@
  */
 
 import { documentTypeName } from './docTypes';
+import { bookCode } from './accountingBooks';
 
 /** One sign-in, as `GET /api/approvals/credentials` lists it (never a token). */
 export interface Credential {
@@ -94,6 +95,7 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'general-ledger',
   'ledger',
   'statutory-forms',
+  'accounting-books',
   'vat',
   'vat-return',
   'pit-return',
@@ -297,6 +299,7 @@ const VIEW_WORDS: Record<string, string> = {
   'cash-flow': 'nav.cashFlow',
   'changes-in-equity': 'nav.changesInEquity',
   'statutory-forms': 'nav.statutoryForms',
+  'accounting-books': 'nav.accountingBooks',
   dimensions: 'nav.dimensions',
   budgets: 'nav.budgets',
   'project-comparison': 'nav.projectComparison',
@@ -369,6 +372,18 @@ export function readText(
         ? 'credentials.read.form'
         : 'credentials.read.formPdf',
       { form: p.form }
+    )}${range}`;
+  // task 108b (core2 r122): an accounting book, and its PDF, by the
+  // book's form code ("S12-DNN").
+  if (
+    (k.view === 'accounting-book' || k.view === 'accounting-book.pdf') &&
+    p.book
+  )
+    return `${tr(
+      k.view === 'accounting-book'
+        ? 'credentials.read.book'
+        : 'credentials.read.bookPdf',
+      { book: bookCode(p.book) }
     )}${range}`;
   if (k.view === 'sources') {
     const doc = docOf(tr, r.path, 'sources');

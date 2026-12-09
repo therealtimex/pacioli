@@ -61,6 +61,8 @@ const REPORTS: Link[] = [
   // issue 109 part 2 (ui r143): the PIT return and CIT by quarter, Vietnam only.
   { to: '/pit-return', key: 'nav.pitReturn', vietnam: true },
   { to: '/cit-quarters', key: 'nav.citQuarters', vietnam: true },
+  // task 108b (issue 108): TT133's accounting books, Vietnam only.
+  { to: '/books', key: 'nav.accountingBooks', vietnam: true },
   // r40 (#24): India's GST register, for an India company only.
   { to: '/gst', key: 'nav.gst', india: true },
   // #43: budgets against actuals.
@@ -324,6 +326,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'cash-flow': 'cf.title',
   'changes-in-equity': 'ce.title',
   'statutory-forms': 'forms.title',
+  'accounting-books': 'books.title',
   'tax-templates': 'tax.title',
   contacts: 'contacts.title',
   'party-statement': 'statement.title',
@@ -392,6 +395,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'cit-quarters': 'full',
   'gst-register': 'full',
   'statutory-forms': 'full',
+  'accounting-books': 'full',
   budgets: 'full',
   'project-comparison': 'full',
   quotes: 'full',

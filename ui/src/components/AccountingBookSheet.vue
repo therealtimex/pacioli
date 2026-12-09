@@ -1,0 +1,379 @@
+<script setup lang="ts">
+/**
+ * Task 108b (issue 108): one accounting book as `accounting-book` gives
+ * it, in the book's own columns: the group row (Chứng từ, Số phát sinh …),
+ * each column's Vietnamese words (always: an accountant reads them) with
+ * the reader's language under them (en, pl), and the letters row (A, B,
+ * 1 …). Then each section: its heading, the form's fixed rows (bold) and
+ * the entries, each opening its document. The book's self-check: an alert
+ * above the book when it doesn't tie, and a card after it saying each
+ * check plainly. Presentational: the page reads the book.
+ *
+ * Nothing scrolls sideways (#77): a book wider than its panel (S09 has
+ * sixteen columns; S12 ten, too many beside the sidebar) becomes one card
+ * per row, each cell named by its column, the way the app's ledgers do
+ * under a width. Measured, not a breakpoint: the books' widths differ.
+ */
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue';
+import { session, t } from '../lib/session';
+import { amt } from '../lib/format';
+import {
+  checkKey,
+  hasGroups,
+  headerGroups,
+  localWords,
+  wordKey,
+  type AccountingBook,
+  type BookCheck,
+  type BookColumn,
+  type BookLabel,
+} from '../lib/accountingBooks';
+import Alert from './ui/Alert.vue';
+import Card from './ui/Card.vue';
+
+const props = defineProps<{ book: AccountingBook }>();
+
+const columns = computed(() => props.book.columns);
+const grouped = computed(() => hasGroups(columns.value));
+const groups = computed(() => headerGroups(columns.value));
+const byKey = computed(
+  () => new Map(columns.value.map((c) => [c.key, c] as const))
+);
+const failing = computed(() => props.book.checks.filter((c) => !c.ties));
+
+/**
+ * The words under the Vietnamese, in the reader's language: none in
+ * Vietnamese (said once), the page's own words when it has them, else the
+ * server's English.
+ */
+function readerWords(label: BookLabel): string {
+  if (session.lang === 'vi') return '';
+  const key = wordKey(label.en);
+  const w = key ? t(key) : '';
+  return w && w !== key ? w : label.en;
+}
+const columnOf = (key: string) => byKey.value.get(key) as BookColumn;
+/** A card's name for a cell: "Số phát sinh Nợ (Movements Debit)". */
+function cellLabel(c: BookColumn) {
+  const local = [c.group ? localWords(c.group) : '', localWords(c.label)]
+    .filter(Boolean)
+    .join(' ');
+  const reader = [c.group ? readerWords(c.group) : '', readerWords(c.label)]
+    .filter(Boolean)
+    .join(' ');
+  return reader ? `${local} (${reader})` : local;
+}
+
+/** Cards when the table, as a table, is wider than its panel. */
+const table = shallowRef<HTMLElement | null>(null);
+const cards = ref(false);
+let needed = 0;
+const panelWidth = () => table.value?.parentElement?.clientWidth ?? 0;
+function fit() {
+  const w = panelWidth();
+  cards.value = needed > 0 && w > 0 && needed > w + 1;
+}
+/** The table's own width, drawn as a table (again for a new book). */
+async function measure() {
+  cards.value = false;
+  await nextTick();
+  needed = table.value?.scrollWidth ?? 0;
+  fit();
+}
+let observer: ResizeObserver | null = null;
+/** A resize: as a table, its width again (a font arriving widens it). */
+function resized() {
+  if (!cards.value) needed = table.value?.scrollWidth ?? 0;
+  fit();
+}
+onMounted(() => {
+  void measure();
+  const panel = table.value?.parentElement;
+  if (typeof ResizeObserver !== 'undefined' && panel && table.value) {
+    observer = new ResizeObserver(resized);
+    observer.observe(panel);
+    observer.observe(table.value);
+  }
+  // The web font draws wider than the fallback the first measure used.
+  if (typeof document !== 'undefined' && document.fonts?.ready)
+    void document.fonts.ready.then(() => measure());
+});
+onBeforeUnmount(() => observer?.disconnect());
+watch(() => [props.book, session.lang], () => void measure());
+
+/** A cell: an amount grouped in the reader's way, else as the server says. */
+function cell(c: BookColumn & { amount?: boolean }, v: string | undefined) {
+  if (!v) return '';
+  return c.amount ? amt(v, props.book.currency) : v;
+}
+function checkWords(c: BookCheck) {
+  const key = checkKey(c.id);
+  const w = t(key);
+  if (w !== key) return w;
+  return session.lang === 'vi' ? localWords(c.label) : c.label.en;
+}
+</script>
+
+<template>
+  <div class="space-y-4" data-test="book-sheet">
+    <!-- A check that doesn't tie: said before the book. -->
+    <Alert v-if="failing.length" tone="error" data-test="book-check-alert">
+      <p class="font-semibold">{{ t('books.check.alertTitle') }}</p>
+      <p class="mt-1">{{ t('books.check.why') }}</p>
+      <ul class="mt-1 list-disc pl-5">
+        <li v-for="c in failing" :key="c.id">{{ checkWords(c) }}</li>
+      </ul>
+    </Alert>
+
+    <Card
+      tabindex="0"
+      as="div"
+      class="overflow-x-auto"
+      :class="{ 'px-4': cards }"
+      data-test="book-panel"
+    >
+      <table
+        ref="table"
+        class="tbl book-table"
+        :class="{ 'book-cards': cards }"
+        role="table"
+        data-test="book-table"
+        :data-cards="cards ? 'yes' : 'no'"
+      >
+        <thead role="rowgroup" data-test="book-head">
+          <tr role="row">
+            <template v-for="g in groups" :key="g.first">
+              <th
+                v-if="g.group"
+                role="columnheader"
+                scope="colgroup"
+                :colspan="g.span"
+                class="book-group"
+              >
+                <span class="th-wrap block" lang="vi">{{
+                  localWords(g.group)
+                }}</span>
+                <span
+                  v-if="readerWords(g.group)"
+                  class="th-wrap block text-xs font-normal"
+                  >{{ readerWords(g.group) }}</span
+                >
+              </th>
+              <th
+                v-else
+                role="columnheader"
+                scope="col"
+                :rowspan="grouped ? 2 : 1"
+                :class="{ num: columnOf(g.first).amount }"
+              >
+                <span class="th-wrap block" lang="vi">{{
+                  localWords(columnOf(g.first).label)
+                }}</span>
+                <span
+                  v-if="readerWords(columnOf(g.first).label)"
+                  class="th-wrap block text-xs font-normal"
+                  >{{ readerWords(columnOf(g.first).label) }}</span
+                >
+              </th>
+            </template>
+          </tr>
+          <tr v-if="grouped" role="row">
+            <template v-for="c in columns" :key="c.key">
+              <th
+                v-if="c.group"
+                role="columnheader"
+                scope="col"
+                :class="{ num: c.amount }"
+              >
+                <span class="th-wrap block" lang="vi">{{
+                  localWords(c.label)
+                }}</span>
+                <span
+                  v-if="readerWords(c.label)"
+                  class="th-wrap block text-xs font-normal"
+                  >{{ readerWords(c.label) }}</span
+                >
+              </th>
+            </template>
+          </tr>
+          <tr role="row" class="book-letters" data-test="book-letters">
+            <!-- A space between the letters: read as "A B C", not "ABC". -->
+            <th
+              v-for="(c, i) in columns"
+              :key="c.key"
+              role="columnheader"
+              scope="col"
+              class="text-center text-xs font-normal"
+              data-test="book-letter"
+            >
+              {{ i ? ` ${c.code}` : c.code }}
+            </th>
+          </tr>
+        </thead>
+        <tbody
+          v-for="s in book.sections"
+          :key="s.key"
+          role="rowgroup"
+          :data-section="s.key"
+        >
+          <tr v-if="s.heading" role="row" data-test="book-section">
+            <th
+              role="rowheader"
+              scope="colgroup"
+              :colspan="columns.length"
+              class="book-section-heading"
+              lang="vi"
+            >
+              {{ s.heading }}
+            </th>
+          </tr>
+          <tr
+            v-for="(r, i) in s.rows"
+            :key="i"
+            role="row"
+            :class="{ 'font-semibold': r.kind !== 'entry' }"
+            data-test="book-row"
+            :data-kind="r.kind"
+          >
+            <td
+              v-for="c in columns"
+              :key="c.key"
+              role="cell"
+              :data-label="cellLabel(c)"
+              :class="{
+                'cell-none': !r.cells[c.key],
+                num: c.amount,
+                'whitespace-nowrap': c.key.endsWith('Date') || c.amount,
+                'book-text': c.key === 'description' || c.key === 'assetName',
+              }"
+              :lang="c.key === 'description' ? 'vi' : undefined"
+            >
+              <router-link
+                v-if="r.reference && c.key === 'voucherNo' && r.cells[c.key]"
+                class="link id"
+                :to="{
+                  name: 'document',
+                  params: {
+                    schemaName: r.reference.referenceType,
+                    name: r.reference.referenceName,
+                  },
+                }"
+                data-test="book-doc"
+                >{{ r.cells[c.key] }}</router-link
+              >
+              <template v-else>{{ cell(c, r.cells[c.key]) }}</template>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </Card>
+
+    <!-- The book's own checks, each said plainly. -->
+    <Card class="p-4 space-y-2" data-test="book-checks">
+      <h2 class="font-semibold text-lg">{{ t('books.check.title') }}</h2>
+      <ul class="space-y-2">
+        <li
+          v-for="c in book.checks"
+          :key="c.id"
+          data-test="book-check"
+          :data-ties="c.ties ? 'yes' : 'no'"
+          class="text-sm"
+        >
+          <p>
+            <span class="font-semibold">{{ checkWords(c) }}:</span>{{ ' '
+            }}<span
+              :class="
+                c.ties ? 'text-status-success-fg' : 'text-status-danger-fg'
+              "
+              >{{
+                c.ties ? t('books.check.ties') : t('books.check.differs')
+              }}</span
+            >
+          </p>
+          <ul v-if="c.differences.length" class="list-disc pl-5">
+            <li
+              v-for="(d, k) in c.differences"
+              :key="k"
+              class="break-words tnum"
+              data-test="book-difference"
+            >
+              {{ d }}
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </Card>
+  </div>
+</template>
+
+<style>
+.book-table th {
+  vertical-align: bottom;
+}
+.book-table .book-group {
+  text-align: center;
+}
+.book-table .book-letters th {
+  vertical-align: top;
+}
+.book-table .book-section-heading {
+  text-align: left;
+  background: var(--color-surface-subtle);
+}
+.book-table .book-text {
+  min-width: 12rem;
+  overflow-wrap: anywhere;
+}
+/* A book wider than its panel: one card per row (the app's card rules,
+   styles.css, as a class the sheet sets when it measures the table too
+   wide, not at a width). */
+.book-cards thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.book-cards,
+.book-cards tbody,
+.book-cards tr,
+.book-cards th,
+.book-cards td {
+  display: block;
+}
+.book-cards tr {
+  border-bottom: 1px solid var(--color-border-subtle);
+  padding: 0.5rem 0;
+}
+.book-cards td {
+  border: 0;
+  padding: 0.125rem 0;
+  text-align: left;
+  min-width: 0;
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.book-cards td.cell-none {
+  display: none;
+}
+.book-cards td[data-label]::before {
+  content: attr(data-label) ': ';
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.book-cards .book-section-heading {
+  padding: 0.5rem;
+  overflow-wrap: anywhere;
+}
+</style>

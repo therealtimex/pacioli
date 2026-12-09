@@ -441,9 +441,10 @@ test('task 108b 4: the book in its own columns and letters, the Vietnamese headi
         `${lang}: the rows, the fixed ones in their places`
       );
       const links = page.byTest('book-doc');
+      // The anchor's href (a RouterLink's `to` is its prop, not the a's).
       t.deepEqual(
-        links.map((n) => (n.props.to as Any)?.params?.name),
-        ['SINV-1001', 'PAY-1001'],
+        links.map((n) => n.props.href),
+        ['/doc/SalesInvoice/SINV-1001', '/doc/Payment/PAY-1001'],
         `${lang}: each entry opens its document`
       );
       t.ok(page.one('book-preview'), `${lang}: the preview said`);

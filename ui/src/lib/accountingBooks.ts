@@ -1,0 +1,226 @@
+/**
+ * Task 108b (issue 108, core2 r122): the accounting books (sổ kế toán) as
+ * the views give them: `accounting-books` (list_accounting_books) and
+ * `accounting-book` (get_accounting_book). A book's columns, letters and
+ * fixed rows are the server's, in the circular's words; this file only
+ * says which narrowing a book has, groups the header and finds each
+ * column's words in the reader's language.
+ */
+
+export interface BookLabel {
+  local: string;
+  en: string;
+}
+
+export type BookReads =
+  | { kind: 'journal' }
+  | {
+      kind: 'accounts';
+      accounts: string[];
+      exclude?: string[];
+      sectionBy: 'level1' | 'account' | 'party';
+    }
+  | { kind: 'fixedAssets' };
+
+export interface BookColumn {
+  key: string;
+  code: string;
+  label: BookLabel;
+  group: BookLabel | null;
+  /** On a book (not the list): the column holds money. */
+  amount?: boolean;
+}
+
+export interface BookSource {
+  text: string;
+  url: string;
+  kind: 'primary' | 'secondary';
+}
+
+/** One book in `list_accounting_books`. */
+export interface BookSummary {
+  id: string;
+  country: string;
+  name: BookLabel;
+  basis: string;
+  source: BookSource;
+  reads: BookReads;
+  columns: BookColumn[];
+  status: 'preview' | 'reviewed';
+  statusNote: string;
+  applies: boolean;
+}
+
+export type BookRowKind =
+  | 'opening'
+  | 'movements'
+  | 'entry'
+  | 'monthTotal'
+  | 'monthClosing'
+  | 'quarterToDate'
+  | 'total'
+  | 'closing';
+
+export interface BookRow {
+  kind: BookRowKind;
+  cells: Record<string, string>;
+  reference?: { referenceType: string; referenceName: string };
+}
+
+export interface BookSection {
+  key: string;
+  account: { name: string; code: string | null } | null;
+  party: string | null;
+  heading: string;
+  rows: BookRow[];
+  opening: string;
+  debit: string;
+  credit: string;
+  closing: string;
+}
+
+export interface BookCheck {
+  id: string;
+  label: BookLabel;
+  ties: boolean;
+  differences: string[];
+}
+
+/** `get_accounting_book` (json). */
+export interface AccountingBook {
+  book: {
+    id: string;
+    country: string;
+    name: BookLabel;
+    basis: string;
+    source: BookSource;
+    status: 'preview' | 'reviewed';
+    statusNote: string;
+  };
+  fromDate: string;
+  toDate: string;
+  currency: string;
+  columns: (BookColumn & { amount: boolean })[];
+  filters: { account: string | null; party: string | null };
+  sections: BookSection[];
+  totals: { debit: string; credit: string };
+  checks: BookCheck[];
+}
+
+/**
+ * A label's Vietnamese (the circular's) words. Read by destructuring: the
+ * gallery's published bundle may name no `….local` (check.cjs reads one as
+ * a local host name).
+ */
+export const localWords = ({ local }: BookLabel) => local;
+
+/** The form's own code: "VN-S03a-DNN" → "S03a-DNN". */
+export const bookCode = (id: string) => id.replace(/^[A-Z]{2}-/, '');
+
+/**
+ * The narrowing a book has: an account for a book of accounts (S03b,
+ * S04a, S04b, S05, S12), a party for a book per party (S12).
+ */
+export function narrowing(reads: BookReads | null | undefined): {
+  account: boolean;
+  party: boolean;
+} {
+  if (!reads || reads.kind !== 'accounts')
+    return { account: false, party: false };
+  return { account: true, party: reads.sectionBy === 'party' };
+}
+
+/** The header's group row: each group over its columns (a gap: none). */
+export function headerGroups(
+  columns: readonly BookColumn[]
+): { group: BookLabel | null; span: number; first: string }[] {
+  const out: { group: BookLabel | null; span: number; first: string }[] = [];
+  for (const c of columns) {
+    const last = out[out.length - 1];
+    if (
+      last &&
+      last.group &&
+      c.group &&
+      localWords(last.group) === localWords(c.group)
+    )
+      last.span++;
+    else out.push({ group: c.group, span: 1, first: c.key });
+  }
+  return out;
+}
+
+/** Whether the book's header has a group row at all. */
+export const hasGroups = (columns: readonly BookColumn[]) =>
+  columns.some((c) => c.group);
+
+/**
+ * A column's or group's words in the reader's language, by its English
+ * (the server's): the locale key, or null for words the books don't use
+ * yet (the English is shown then).
+ */
+const WORD_KEYS: Record<string, string> = {
+  'Posting date': 'books.col.postingDate',
+  Number: 'books.col.number',
+  Date: 'books.col.date',
+  Description: 'books.col.description',
+  'Posted to the ledger': 'books.col.postedToLedger',
+  Line: 'books.col.journalLine',
+  Page: 'books.col.journalPage',
+  Account: 'books.col.account',
+  'Contra account': 'books.col.contraAccount',
+  'Discount term': 'books.col.discountTerm',
+  Debit: 'books.col.debit',
+  Credit: 'books.col.credit',
+  'Voucher date': 'books.col.voucherDate',
+  Receipt: 'books.col.receipt',
+  Payment: 'books.col.payment',
+  In: 'books.col.in',
+  Out: 'books.col.out',
+  'In (deposited)': 'books.col.deposited',
+  'Out (withdrawn)': 'books.col.withdrawn',
+  Balance: 'books.col.balance',
+  Note: 'books.col.note',
+  'No.': 'books.col.seq',
+  Asset: 'books.col.assetName',
+  'Country of manufacture': 'books.col.madeIn',
+  'In use from': 'books.col.inServiceMonth',
+  'Asset code': 'books.col.assetCode',
+  Cost: 'books.col.cost',
+  'Rate (%)': 'books.col.depreciationRate',
+  'A year': 'books.col.annualDepreciation',
+  'Depreciation to the decrease': 'books.col.depreciationToDecrease',
+  Reason: 'books.col.decreaseReason',
+  // Groups over columns.
+  Voucher: 'books.group.voucher',
+  'Voucher number': 'books.group.voucherNumber',
+  Movements: 'books.group.movements',
+  Amount: 'books.group.amount',
+  'General journal': 'books.group.generalJournal',
+  Depreciation: 'books.group.depreciation',
+  'Increase: voucher': 'books.group.increase',
+  'Decrease: voucher': 'books.group.decrease',
+};
+export const wordKey = (en: string): string | null => WORD_KEYS[en] ?? null;
+
+/** The keys of the books the page has its own line for (what it is). */
+export const aboutKey = (id: string) => `books.about.${id}`;
+/** A check's words, by its id (the server's label when unknown). */
+export const checkKey = (id: string) => `books.check.${id}`;
+
+/** The view's query for a book (empty narrowing left out). */
+export function bookParams(q: {
+  book: string;
+  from: string;
+  to: string;
+  account?: string | null;
+  party?: string | null;
+}): Record<string, string> {
+  const out: Record<string, string> = {
+    book: q.book,
+    from: q.from,
+    to: q.to,
+  };
+  if (q.account) out.account = q.account;
+  if (q.party) out.party = q.party;
+  return out;
+}

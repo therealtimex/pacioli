@@ -5,6 +5,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **Vietnam: an Accounting books page** ([#108](https://github.com/therealtimex/pacioli/issues/108), task 108b). Under Reports, a Vietnamese company now has Circular 133's seven accounting books (the general journal, the general ledger, the two cash books, the bank book, the fixed asset register and the book of what each customer and supplier owes), each with a line saying what it is. Open one for a period, and narrow it to an account, or to a customer or supplier where the book is kept per party. The book is shown in its own columns and letters, the Vietnamese headings kept and the reader's language under them, each entry opening its document. Its check against the trial balance is said plainly: it ties, or it doesn't and where. CSV for everyone; Save as PDF for the owner and a named approver, not a viewer. Statutory forms links to the books, and back. It's a preview, read-only.
 - **United States: importing a payroll run with the US preset** ([#103](https://github.com/therealtimex/pacioli/issues/103), agent r185). `set_payroll_mapping` takes `preset: "us-payroll"` for a US company, with the states and localities it pays in.
   - **Columns and accounts:** it gives a US provider's columns, and makes the payroll accounts the company lacks, naming them in the result and the audit record.
   - **The nonprofit chart:** no FUTA, and the employer taxes go to the program, administrative or fundraising account the company chooses.

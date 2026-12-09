@@ -209,6 +209,18 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     return viewPdf(token, 'statutory-form.pdf', params);
   }
 
+  /**
+   * Task 108b (issue 108, core2 r122): an accounting book as a PDF (`GET
+   * /api/view/accounting-book.pdf?book&from&to&account&party`), for an
+   * approver only (the owner or a named approver; a viewer is refused).
+   */
+  async function bookPdf(
+    token: string,
+    params: Record<string, string | null | undefined>
+  ) {
+    return viewPdf(token, 'accounting-book.pdf', params);
+  }
+
   /** A view's PDF: the bytes, the token in the Authorization header. */
   async function viewPdf(
     token: string,
@@ -411,6 +423,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     sourceFile,
     statementPdf,
     formPdf,
+    bookPdf,
     createCompany,
     till,
     /**
