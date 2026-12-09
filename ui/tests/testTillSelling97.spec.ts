@@ -771,3 +771,66 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
     await settle();
   });
 }
+
+// Lead (Product/UX's #95 recheck): a named approver's till doesn't say
+// "Anyone at this screen" twice: its lead is "Signed in as <name>.", and
+// "Add a cashier" is the owner's alone.
+for (const lang of ['en', 'vi', 'pl'] as const) {
+  test(`#97 lead ${lang}: a named approver's owner line leads with "Signed in as <name>."`, async (t) => {
+    const restore = withWindow();
+    store.clear();
+    try {
+      const lead = {
+        en: 'Signed in as Sample treasurer.',
+        vi: 'Đăng nhập với tên Sample treasurer.',
+        pl: 'Zalogowano jako Sample treasurer.',
+      }[lang];
+      const owner = {
+        en: 'Anyone at this screen can approve.',
+        vi: 'Bất kỳ ai đứng ở màn hình này đều có thể phê duyệt.',
+        pl: 'Każdy przy tym ekranie może zatwierdzać.',
+      }[lang];
+      const m = mocks(lang, {}, 'approver');
+      Object.assign(shared.session, {
+        name: 'Sample treasurer',
+        credential: 'APC-0001',
+      });
+      const named = await mountPage(path.join(components, 'OwnerRunLine.vue'), {
+        route: '/till',
+        mocks: m,
+      });
+      t.equal(named.text('till-owner-run-lead'), lead, lead);
+      t.notOk(
+        named.text('till-owner-run').includes(owner),
+        'not "Anyone at this screen can approve" as well'
+      );
+      t.notOk(
+        named.one('till-owner-add-cashier'),
+        'no "Add a cashier": cashiers are the owner’s'
+      );
+      t.ok(named.one('till-owner-dismiss'), 'still shown once');
+      named.unmount();
+      store.clear();
+      const m2 = mocks(lang, {}, 'approver');
+      Object.assign(shared.session, {
+        name: 'Sample owner',
+        credential: 'owner',
+      });
+      const own = await mountPage(path.join(components, 'OwnerRunLine.vue'), {
+        route: '/till',
+        mocks: m2,
+      });
+      t.equal(
+        own.text('till-owner-run-lead'),
+        owner,
+        'the owner keeps the bold lead'
+      );
+      t.ok(own.one('till-owner-add-cashier'), 'and "Add a cashier"');
+      own.unmount();
+    } finally {
+      Object.assign(shared.session, { credential: null });
+      restore();
+    }
+    await settle();
+  });
+}
