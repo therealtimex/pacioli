@@ -190,7 +190,7 @@ function rowWords(k: string, d: TaxLedgerRow) {
           </thead>
           <tbody>
             <tr v-for="p in ret.people" :key="p.code" :data-code="p.code">
-              <th scope="row" class="font-normal">
+              <th scope="row" class="th-row">
                 <span class="wrap-anywhere">{{ p.code }}</span>
                 <span
                   v-if="!p.resident"
@@ -255,7 +255,7 @@ function rowWords(k: string, d: TaxLedgerRow) {
               :data-month="m.month"
               :data-ties="m.ties ? 'true' : 'false'"
             >
-              <th scope="row" class="font-normal">{{ m.month }}</th>
+              <th scope="row" class="th-row">{{ m.month }}</th>
               <td class="num">{{ amt(m.fromRuns, ret.currency) }}</td>
               <td class="num">{{ amt(m.ledger, ret.currency) }}</td>
               <td class="num" :class="{ 'font-semibold': !m.ties }">

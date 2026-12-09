@@ -137,7 +137,7 @@ const lists = computed(() =>
             :key="q.quarter"
             :data-quarter="q.quarter"
           >
-            <th scope="row" class="font-normal">
+            <th scope="row" class="th-row">
               <span class="font-semibold">{{ q.quarter }}</span>
               <span class="block text-xs text-text-muted"
                 >{{ day(q.fromDate) }} – {{ day(q.toDate) }}</span
@@ -203,19 +203,19 @@ const lists = computed(() =>
         <table class="tbl tbl-statement">
           <tbody>
             <tr>
-              <th scope="row" class="font-normal">
+              <th scope="row" class="th-row">
                 {{ t('citQuarters.estimate') }}
               </th>
               <td class="num">{{ money(y.annualEstimate) }}</td>
             </tr>
             <tr v-if="y.annualFinalised !== null">
-              <th scope="row" class="font-normal">
+              <th scope="row" class="th-row">
                 {{ t('citQuarters.finalised') }}
               </th>
               <td class="num">{{ money(y.annualFinalised) }}</td>
             </tr>
             <tr>
-              <th scope="row" class="font-normal">
+              <th scope="row" class="th-row">
                 {{ t('citQuarters.setAside') }}
                 <span
                   v-if="y.setAsidePercentOfEstimate !== null"
@@ -230,7 +230,7 @@ const lists = computed(() =>
               <td class="num">{{ money(y.setAside) }}</td>
             </tr>
             <tr>
-              <th scope="row" class="font-normal">
+              <th scope="row" class="th-row">
                 {{ t('citQuarters.paid') }}
                 <span
                   v-if="y.provisionalPaidPercent !== null"
@@ -257,13 +257,13 @@ const lists = computed(() =>
               <td class="num">{{ money(y.provisionalPaid) }}</td>
             </tr>
             <tr v-if="!isZero(y.paidAhead)">
-              <th scope="row" class="font-normal">
+              <th scope="row" class="th-row">
                 {{ t('citQuarters.ahead') }}
               </th>
               <td class="num">{{ money(y.paidAhead) }}</td>
             </tr>
             <tr data-test="cit-quarters-share">
-              <th scope="row" class="font-normal">
+              <th scope="row" class="th-row">
                 {{ shareOf }}
                 <Badge
                   variant="warning"
