@@ -454,7 +454,7 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
 
 ### FCT VAT in [23]/[24]/[25] (agent r186), secondary
 
-**Circular 89/2026's notes to 01/GTGT (pp. 241–243) were not read for this.** What is built rests on secondary sources: MISA, ketoanthienung and AGS, writing on Circular 80/2021 and on Circular 89/2026. They say [23]/[24] include the tax-payment vouchers (chứng từ nộp thuế). Task 109q read that the VAT withheld for a foreign contractor is deductible input, with the payment voucher (Circular 69/2025 Art. 6). An accountant should confirm the lines and the period against the circular's notes.
+**Circular 89/2026's notes to 01/GTGT (pp. 241–243) were not read for this.** What is built rests on secondary practitioner guidance, not the signed text, written on Circular 80/2021 and on Circular 89/2026. It says [23]/[24] include the tax-payment vouchers (chứng từ nộp thuế). Task 109q read that the VAT withheld for a foreign contractor is deductible input, with the payment voucher (Circular 69/2025 Art. 6). An accountant should confirm the lines and the period against the circular's notes.
 
 - **The input:** `fctContractors`, optional, with the same shape as `get_fct_return`'s `contractors`.
 - **The figures:** for each month of the period, `get_fct_return`'s (7) for each decided contractor with VAT goes into [23], and its (9) into [24] and [25].

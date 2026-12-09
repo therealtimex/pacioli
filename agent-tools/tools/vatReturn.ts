@@ -64,7 +64,7 @@ export const LEDGER_22_CAVEAT =
 
 /** agent r186 (lead's answer B(i)): how FCT VAT reaches [23]/[24]/[25]. */
 export const FCT_INPUT_READ =
-  "Not read in Circular 89/2026: its notes to 01/GTGT (pp. 241–243) weren't read for VAT withheld for a foreign contractor. Secondary sources (MISA, ketoanthienung, AGS, on Circular 80/2021 and 89/2026) say [23]/[24] include the tax payment vouchers (chứng từ nộp thuế), and 109q read the deduction in Circular 69/2025 Art. 6. So [23] takes get_fct_return's (7) and [24]/[25] its (9), in the month withheld.";
+  "Not read in Circular 89/2026: its notes to 01/GTGT (pp. 241–243) weren't read for VAT withheld for a foreign contractor. Secondary practitioner guidance (on Circular 80/2021 and 89/2026), not the signed text, says [23]/[24] include the tax payment vouchers (chứng từ nộp thuế), and 109q read the deduction in Circular 69/2025 Art. 6. So [23] takes get_fct_return's (7) and [24]/[25] its (9), in the month withheld.";
 export const FCT_INPUT_CAVEAT =
   'Deductible only with the voucher for paying that VAT to the state: a withholding not yet paid may belong in a later return. An accountant confirms the period, and the lines, against Circular 89/2026’s notes.';
 
