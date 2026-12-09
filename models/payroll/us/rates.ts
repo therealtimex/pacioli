@@ -108,14 +108,17 @@ export const US_PAYROLL_YEARS: readonly UsPayrollYear[] = [
     ...COMMON,
     // Pub 15 (2026) §9 and Topic 751: "For earnings in 2026, this base limit is $184,500."
     socialSecurityWageBase: '184500',
-    // DOL final_credit_states_2026.xlsx: California 1.5% (its BCR add-on
-    // waived), Virgin Islands 4.8%.
-    futaCreditReductions: { CA: '0.015', VI: '0.048' },
+    // DOL final_credit_states_2026.xlsx, column "Final 2026 FUTA Credit
+    // Reduction": California 1.5% (its BCR add-on waived). The Virgin
+    // Islands repaid all outstanding advances before November 10, 2026,
+    // so its final reduction is 0 (its 4.8% "due to outstanding advance"
+    // doesn't apply; core-verify r61 S2-1).
+    futaCreditReductions: { CA: '0.015' },
     sources: [
       `${PUB15_2026}, §9, §11, §14`,
       TOPIC_751,
       TOPIC_560,
-      `${DOL_FUTA} (final 2026: California 1.5%, Virgin Islands 4.8%)`,
+      `${DOL_FUTA} (final 2026: California 1.5%; the Virgin Islands repaid before November 10, so none)`,
     ],
   },
 ];

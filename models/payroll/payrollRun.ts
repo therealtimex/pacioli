@@ -72,11 +72,16 @@ export async function recordPayrollRun(
     : [];
 
   const prefix = `PRUN-${run.period}-${run.runLabel}-`;
+  // core-verify r61 S4: "_" in a label is a LIKE wildcard, so the LIKE
+  // only narrows; the count is of this label's own records.
   const taken = (
     (await fyo.db.getAllRaw(ModelNameEnum.PayrollRun, {
       fields: ['name'],
       filters: { name: ['like', `${prefix}%`] },
     })) as { name: string }[]
+  ).filter(
+    (r) =>
+      r.name.startsWith(prefix) && /^\d+$/.test(r.name.slice(prefix.length))
   ).length;
   const name = `${prefix}${taken + 1}`;
   await fyo.doc

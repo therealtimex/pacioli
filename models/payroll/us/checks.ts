@@ -117,7 +117,14 @@ export function usRunChecks(run: {
 
   const total = (c: string): bigint | null => {
     const col = run.columns.find((x) => x.column === c);
-    return col ? cents(col.total) : null;
+    if (!col) return null;
+    try {
+      return cents(col.total);
+    } catch {
+      throw new Error(
+        `columns: ${c}: ${col.total} isn't an amount in cents (at most two decimals)`
+      );
+    }
   };
   const tol = BigInt(Math.max(run.employees, 1));
   const out: RunCheck[] = [];
