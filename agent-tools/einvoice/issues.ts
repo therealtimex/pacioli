@@ -9,8 +9,13 @@
  * - **Which invoices:** a Vietnamese company with `einvoiceFrom` and a
  *   provider set (`einvoiceSettings`); an original (not a credit note), dated
  *   on or after `einvoiceFrom`; not a till sale (the till waits on plan §0 c);
- *   and never one with a series or number already (imported from XML: it was
- *   issued elsewhere).
+ *   never one with a series or number already (imported from XML: it was
+ *   issued elsewhere); and only one whose approval signed an e-invoice block
+ *   (`einvoiceSnapshot`, #114 round 2; core-dev's reading S3-1). One posted
+ *   before that is issued in the provider's software (plan §5 item 6).
+ * - **What is sent is what was signed** (S3-2): the seller, the buyer's tax
+ *   code and email, the template and series come from the invoice's signed
+ *   block, not from master data at the sweep (request.ts).
  * - **One send at a time per company file** (a worker per Fyo): Viettel says
  *   two concurrent sends with one id make two invoices.
  * - **Never two invoices:** an `unknown` outcome (a timeout, a dropped
@@ -19,9 +24,12 @@
  *   `not-found` sends again, with the same clientRef.
  * - **Retried only on the owner's action** (`retryIssue`): a refused or
  *   unknown record waits. Only the first send and the authority-code check
- *   of an issued invoice run on their own.
+ *   of an issued invoice run on their own. Never for an invoice cancelled in
+ *   the books (S3-3): the retry refuses it, and a send re-reads it first.
  * - **Credentials** come from `deps.credentials` (the environment) at each
- *   send and are never stored, logged or put in a message.
+ *   send and are never stored, logged or put in a message. A provider's own
+ *   words (an error, or a refusal's message) are stored masked: first line,
+ *   300 characters at most, the account's values as `***` (verifier-2 r96b).
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
@@ -184,9 +192,13 @@ export type NotIssuedReason =
   | 'before-einvoice-from'
   | 'credit-note'
   | 'till-sale'
-  | 'has-series';
+  | 'has-series'
+  | 'not-signed';
 
-/** The SalesInvoice fields whyNotIssued reads. */
+/**
+ * The SalesInvoice fields whyNotIssued reads, but `einvoiceSnapshot`: a
+ * Vietnamese field, read only while e-invoicing is on (`sweepFields`).
+ */
 export const SWEEP_FIELDS = [
   'name',
   'date',
@@ -199,10 +211,20 @@ export const SWEEP_FIELDS = [
 ];
 
 /**
+ * The fields whyNotIssued reads with these settings: with e-invoicing on (so
+ * a Vietnamese company), the signed block's `einvoiceSnapshot` too.
+ */
+export function sweepFields(settings: EInvoiceSettings | null): string[] {
+  return settings ? [...SWEEP_FIELDS, 'einvoiceSnapshot'] : SWEEP_FIELDS;
+}
+
+/**
  * Why this sales invoice is not one to issue, or null when it is: posted, not
  * cancelled, dated from einvoiceFrom, an original (not a credit note), not a
- * till sale (plan §0 c), and with no series or number already (issued
- * elsewhere: imported from XML).
+ * till sale (plan §0 c), with no series or number already (issued
+ * elsewhere: imported from XML), and approved with an e-invoice block
+ * (`einvoiceSnapshot`: `not-signed` when its approval signed none, e.g.
+ * posted before e-invoicing covered it). `r` holds `sweepFields(settings)`.
  */
 export function whyNotIssued(
   r: Record<string, unknown>,
@@ -217,6 +239,8 @@ export function whyNotIssued(
   if (r.returnAgainst) return 'credit-note';
   if (r.tillSession) return 'till-sale';
   if (r.invoiceSeries || r.invoiceNumber) return 'has-series';
+  if (typeof r.einvoiceSnapshot !== 'string' || !r.einvoiceSnapshot.trim())
+    return 'not-signed';
   return null;
 }
 
@@ -228,7 +252,7 @@ export async function sweep(fyo: Fyo): Promise<string[]> {
   const settings = await einvoiceSettings(fyo);
   if (!settings) return [];
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-    fields: SWEEP_FIELDS,
+    fields: sweepFields(settings),
     filters: { submitted: true, cancelled: false },
     orderBy: 'date',
     order: 'asc',
@@ -268,6 +292,23 @@ export async function sweep(fyo: Fyo): Promise<string[]> {
 }
 
 /**
+ * A provider's words as stored and shown: the first line, at most 300
+ * characters, with the account's values masked (`***`). An error's and a
+ * refusal's message alike (verifier-2 r96b S3: a viewer reads them).
+ */
+export function maskProviderText(
+  text: unknown,
+  creds: ProviderCredentials | null
+): string {
+  let msg = String(text ?? '')
+    .split('\n')[0]
+    .slice(0, 300);
+  for (const secret of [creds?.password, creds?.username])
+    if (secret) msg = msg.split(secret).join('***');
+  return msg;
+}
+
+/**
  * A provider's error, as a message that names no credential: its code and
  * first line only, with the account's values masked.
  */
@@ -276,11 +317,7 @@ export function safeError(
   creds: ProviderCredentials | null
 ): string {
   const err = e as { code?: unknown; message?: unknown };
-  let msg = String(err?.message ?? e)
-    .split('\n')[0]
-    .slice(0, 300);
-  for (const secret of [creds?.password, creds?.username])
-    if (secret) msg = msg.split(secret).join('***');
+  const msg = maskProviderText(err?.message ?? e, creds);
   const code = typeof err?.code === 'string' ? `${err.code}: ` : '';
   return `${code}${msg}`;
 }
@@ -312,9 +349,13 @@ async function call<T extends IssueOutcome | LookupOutcome>(
   }
 }
 
-/** The record's values for an outcome. */
+/**
+ * The record's values for an outcome. A refusal's code and message are the
+ * provider's words, masked as an error's are.
+ */
 function valuesOf(
-  o: IssueOutcome | { status: 'not-found' }
+  o: IssueOutcome | { status: 'not-found' },
+  creds: ProviderCredentials | null
 ): Partial<IssueRecord> {
   switch (o.status) {
     case 'issued':
@@ -343,8 +384,8 @@ function valuesOf(
     case 'refused':
       return {
         status: 'refused',
-        errorCode: o.code,
-        errorMessage: o.message,
+        errorCode: maskProviderText(o.code, creds),
+        errorMessage: maskProviderText(o.message, creds),
       };
     default:
       return {
@@ -461,6 +502,15 @@ async function contextFor(
   };
 }
 
+/** Whether sales invoice `invoice` is posted now: submitted, not cancelled. */
+async function postedNow(fyo: Fyo, invoice: string): Promise<boolean> {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['submitted', 'cancelled'],
+    filters: { name: invoice },
+  })) as { submitted?: unknown; cancelled?: unknown }[];
+  return Boolean(row?.submitted) && !row?.cancelled;
+}
+
 async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
   const c = await contextFor(fyo, queued, deps);
   if (!c) return;
@@ -471,6 +521,22 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
   // still counts, and the next one looks up first.
   const lookupFirst = queued.attempts > 0;
   const started = await deps.enqueue(async () => {
+    // core-dev's reading S3-3: an invoice cancelled in the books is never
+    // sent, whatever queued it. Read in the step that marks it sending.
+    if (!(await postedNow(fyo, queued.invoice))) {
+      await update(
+        fyo,
+        queued,
+        {
+          status: 'refused',
+          errorCode: 'PACIOLI_NOT_POSTED',
+          errorMessage: `Sales invoice ${queued.invoice} is cancelled in the books (or no longer posted): nothing was sent.`,
+        },
+        'not-sent',
+        { code: 'PACIOLI_NOT_POSTED' }
+      );
+      return null;
+    }
     const raw = (await fyo.db.get(ISSUE, queued.name)) as { request: string };
     const rec = await update(
       fyo,
@@ -482,6 +548,7 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
     );
     return { rec, request: JSON.parse(raw.request) as IssueRequest };
   });
+  if (!started) return;
   const { request } = started;
   let { rec } = started;
 
@@ -527,7 +594,7 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
     update(
       fyo,
       done,
-      valuesOf(final),
+      valuesOf(final, ctx.credentials),
       final.status === 'unknown' ? 'unknown' : final.status,
       { sent, ...(lookupFirst ? { lookedUp: true } : {}) }
     )
@@ -551,7 +618,9 @@ async function checkCode(fyo: Fyo, rec: IssueRecord, deps: WorkerDeps) {
   );
   // Only a code moves it on; anything else waits for the next check.
   if (o.status === 'issued' && o.authorityCode)
-    await deps.enqueue(() => update(fyo, rec, valuesOf(o), 'authority-code'));
+    await deps.enqueue(() =>
+      update(fyo, rec, valuesOf(o, credentials), 'authority-code')
+    );
 }
 
 export class RetryRefused extends Error {
@@ -580,6 +649,14 @@ export async function retryIssue(
     throw new RetryRefused(
       'CONFLICT',
       `${invoice}'s e-invoice is ${rec.status}: only a refused or unknown one is retried.`
+    );
+  // core-dev's reading S3-3: a refused e-invoice's invoice may be cancelled
+  // (round 2: nothing was issued). A retry then would issue an e-invoice for
+  // a cancelled invoice.
+  if (!(await postedNow(fyo, invoice)))
+    throw new RetryRefused(
+      'CONFLICT',
+      `${invoice} is cancelled in the books: there is nothing to issue, so its ${rec.status} e-invoice isn't retried. Nothing was queued.`
     );
   return update(
     fyo,

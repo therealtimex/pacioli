@@ -7,6 +7,7 @@
  * | ok              | issues: series, number, lookup and authority code    |
  * | ok-code-later   | issues; the authority's code comes on authorityCode()|
  * | refused:<CODE>  | refuses; nothing issued                              |
+ * | refused:<CODE>:<words> | refuses with the provider's own words         |
  * | timeout-before  | never answers; nothing issued                        |
  * | timeout-after   | issues, then never answers (the lost reply)          |
  * | down            | connection refused at once; nothing issued           |
@@ -153,14 +154,17 @@ export class FakeEInvoiceProvider implements EInvoiceProvider {
     if (this.dedupe && this.invoices.has(req.clientRef))
       return { status: 'duplicate' };
     if (script === 'timeout-before') return hang();
-    if (script.startsWith('refused:'))
+    if (script.startsWith('refused:')) {
+      // refused:<CODE> or refused:<CODE>:<the provider's own message>
+      const [code, ...words] = script.slice('refused:'.length).split(':');
       return {
         status: 'refused',
-        code: script.slice('refused:'.length),
-        message: `The fake provider refused it (${script.slice(
-          'refused:'.length
-        )}).`,
+        code,
+        message: words.length
+          ? words.join(':')
+          : `The fake provider refused it (${code}).`,
       };
+    }
     const inv = this.create(req, script !== 'ok-code-later');
     if (script === 'timeout-after') return hang();
     return this.outcomeOf(inv);
