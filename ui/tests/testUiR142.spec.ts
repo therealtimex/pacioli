@@ -813,9 +813,261 @@ test('ui r142 4: a CSV download starts with a UTF-8 BOM, once; other files and t
   t.end();
 });
 
+/* ------------------------------------------------------------------ */
+/* 2. The Statutory forms page, for core2 r120's forms                 */
+/* ------------------------------------------------------------------ */
+
+const F01_COLUMNS = [
+  ['openingDebit', 'Số dư đầu năm - Nợ'],
+  ['openingCredit', 'Số dư đầu năm - Có'],
+  ['periodDebit', 'Số phát sinh trong năm - Nợ'],
+  ['periodCredit', 'Số phát sinh trong năm - Có'],
+  ['closingDebit', 'Số dư cuối năm - Nợ'],
+  ['closingCredit', 'Số dư cuối năm - Có'],
+];
+/** F01-DNN as get_statutory_form gives it (core2 r120): an account table. */
+function f01(ties: boolean) {
+  const tc: Record<string, string> = {
+    openingDebit: '100000000.00',
+    openingCredit: ties ? '100000000.00' : '90000000.00',
+    periodDebit: '5000000.00',
+    periodCredit: '5000000.00',
+    closingDebit: '105000000.00',
+    closingCredit: ties ? '105000000.00' : '95000000.00',
+  };
+  const check = (id: string, debit: string, credit: string) => {
+    const difference = (
+      (Number(tc[debit]) - Number(tc[credit])) as number
+    ).toFixed(2);
+    return {
+      id,
+      label: { local: 'Nợ = Có', en: 'Debit = credit' },
+      lines: ['TC', 'TC'] as [string, string],
+      columns: [debit, credit],
+      ties: difference === '0.00',
+      difference,
+      byColumn: [
+        {
+          column: debit,
+          against: credit,
+          ties: difference === '0.00',
+          difference,
+        },
+      ],
+    };
+  };
+  return {
+    form: {
+      id: 'VN-F01-DNN',
+      country: 'Vietnam',
+      name: { local: 'Bảng cân đối tài khoản', en: 'Trial balance' },
+      basis: 'TT133 Điều 83',
+      kind: 'period',
+      status: 'preview',
+      statusNote: null,
+      layout: 'accountTable',
+    },
+    currency: 'VND',
+    columns: F01_COLUMNS.map(([key, local]) => ({
+      key,
+      label: { local, en: key },
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    })),
+    lines: [
+      {
+        code: '111',
+        label: { local: 'Tiền mặt', en: 'Cash' },
+        level: 1,
+        note: null,
+        source: { kind: 'trialBalance', account: '111' },
+        amounts: { ...tc },
+        trace: [],
+      },
+      {
+        code: 'TC',
+        label: { local: 'Tổng cộng', en: 'Total' },
+        level: 1,
+        note: null,
+        source: { kind: 'none', reason: 'total' },
+        amounts: tc,
+        trace: [],
+      },
+    ],
+    checks: [
+      check('opening', 'openingDebit', 'openingCredit'),
+      check('period', 'periodDebit', 'periodCredit'),
+      check('closing', 'closingDebit', 'closingCredit'),
+    ],
+    coverage: { unmapped: [], overlapping: [], oneSided: [] },
+    leftOut: [],
+    warnings: [],
+  };
+}
+
+test('ui r142 2a: F01’s ties read its column checks: debit against credit', async (t) => {
+  const r = await import('../src/lib/reports');
+  const problems = r.formTieProblems(f01(false) as Any);
+  t.deepEqual(
+    problems.map((p) => [
+      p.left.code,
+      p.left.column,
+      p.left.amount,
+      p.right.code,
+      p.right.column,
+      p.right.amount,
+      p.difference,
+    ]),
+    [
+      [
+        'TC',
+        'openingDebit',
+        '100000000.00',
+        'TC',
+        'openingCredit',
+        '90000000.00',
+        '10000000.00',
+      ],
+      [
+        'TC',
+        'closingDebit',
+        '105000000.00',
+        'TC',
+        'closingCredit',
+        '95000000.00',
+        '10000000.00',
+      ],
+    ],
+    'each failing pair: the total’s debit against its credit (was: the same column twice)'
+  );
+  t.deepEqual(r.formTieProblems(f01(true) as Any), [], 'tied: nothing');
+  const m = words('en');
+  const lines = r.tieLines(problems, {
+    t: (k, p = {}) =>
+      m[k].replace(/\{(\w+)\}/g, (x, n: string) => (n in p ? String(p[n]) : x)),
+    amt: (v) => v,
+    columnLabel: (k) => `<${k}>`,
+  });
+  t.equal(
+    lines[0],
+    m['forms.tie.columns']
+      .replace('{line}', 'TC')
+      .replace('{leftColumn}', '<openingDebit>')
+      .replace('{leftAmount}', '100000000.00')
+      .replace('{rightColumn}', '<openingCredit>')
+      .replace('{rightAmount}', '90000000.00')
+      .replace('{difference}', '10000000.00'),
+    'said with both columns'
+  );
+  t.end();
+});
+
+test('ui r142 2b: the words: the TT133 trial balance, and a form’s reads', async (t) => {
+  const c = await import('../src/lib/credentials');
+  for (const lang of LANGS) {
+    const m = words(lang);
+    t.ok(
+      m['forms.statement.trialBalanceTT133'],
+      `${lang}: the TT133 trial balance as a source`
+    );
+    const tr = (k: string, p: Record<string, string | number> = {}) =>
+      (m[k] ?? k).replace(/\{(\w+)\}/g, (x, n: string) =>
+        n in p ? String(p[n]) : x
+      );
+    const read = (route: string) =>
+      c.readText(tr, {
+        route,
+        path: `/api/view/${route}`,
+        query: { form: 'VN-F01-DNN', from: '2026-01-01', to: '2026-12-31' },
+      } as Any);
+    t.equal(
+      read('statutory-form.pdf'),
+      `${tr('credentials.read.formPdf', {
+        form: 'VN-F01-DNN',
+      })}, 2026-01-01 – 2026-12-31`,
+      `${lang}: the form’s PDF read, in words`
+    );
+    t.equal(
+      read('statutory-form'),
+      `${tr('credentials.read.form', {
+        form: 'VN-F01-DNN',
+      })}, 2026-01-01 – 2026-12-31`,
+      `${lang}: the form read, in words`
+    );
+  }
+  t.end();
+});
+
+for (const role of ['owner', 'named approver', 'viewer'] as const) {
+  test(`ui r142 2c: the form’s PDF for ${
+    role === 'viewer' ? 'no viewer' : `the ${role}`
+  }`, async (t) => {
+    const s = asOwner('en');
+    if (role !== 'owner') s.role = role === 'viewer' ? 'viewer' : 'approver';
+    if (role !== 'owner') s.credential = 'APC-0003';
+    const asked: Any[] = [];
+    const saved: Any[] = [];
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-F01-DNN&from=2026-01-01&to=2026-12-31',
+      mocks: {
+        ...apiMocks({
+          view: async (_tk: string, name: string) =>
+            name === 'statutory-forms'
+              ? {
+                  statutoryForms: {
+                    count: 1,
+                    forms: [{ ...f01(true).form, columns: [], applies: true }],
+                  },
+                }
+              : { statutoryForm: f01(true) },
+          formPdf: async (_tk: string, q: Any) => {
+            asked.push(q);
+            return {
+              bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]),
+              mediaType: 'application/pdf',
+              fileName: 'F01-DNN-2026.pdf',
+            };
+          },
+        }),
+        'lib/download': {
+          downloadBytes: (b: Uint8Array, name: string) =>
+            saved.push([b.length, name]),
+          downloadText: () => {},
+          fileText: (x: string) => x,
+        },
+      },
+    });
+    await settle(8);
+    try {
+      if (role === 'viewer') {
+        t.notOk(
+          page.one('form-pdf'),
+          'a viewer: no PDF (the server refuses one)'
+        );
+      } else {
+        t.ok(page.one('form-pdf'), 'offered');
+        await page.click('form-pdf');
+        await settle(4);
+        t.deepEqual(
+          asked,
+          [{ form: 'VN-F01-DNN', from: '2026-01-01', to: '2026-12-31' }],
+          'the form shown, for its period'
+        );
+        t.deepEqual(
+          saved,
+          [[4, 'F01-DNN-2026.pdf']],
+          'saved under the server’s name'
+        );
+      }
+    } finally {
+      page.unmount();
+    }
+  });
+}
+
 test('ui r142: words in en, vi and pl', (t) => {
   const keys = Object.keys(words('en')).filter((k) =>
-    /^(orgType\.|settings\.orgType\.|setup\.(orgType|chartOfType|issue\.type))/.test(
+    /^(orgType\.|settings\.orgType\.|setup\.(orgType|chartOfType|issue\.type)|forms\.statement\.trialBalanceTT133|forms\.tie\.columns|forms\.pdf|credentials\.read\.form)/.test(
       k
     )
   );
