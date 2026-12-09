@@ -21,6 +21,12 @@
  * build on these (cash flow, changes in equity, Vietnam's B01a/B02-DNN):
  * each account row carries its rootType, accountType and accountNumber.
  */
+import {
+  packCode,
+  packHead,
+  packText,
+  reportingPack,
+} from 'models/statements/packWords';
 import { Fyo } from 'fyo';
 import { isPesa } from 'fyo/utils';
 import { DateTime } from 'luxon';
@@ -260,6 +266,10 @@ export interface StatementComparative {
 }
 
 interface ProfitAndLossHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   periodicity: StatementPeriodicity;
@@ -306,6 +316,10 @@ export interface ProfitAndLossByDimensionSection {
 }
 
 interface ProfitAndLossByDimensionHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   groupBy: 'costCenter' | 'project';
@@ -377,6 +391,10 @@ export interface BalanceSheetComparative extends BalanceSheetTotals {
 }
 
 interface BalanceSheetHead extends BalanceSheetTotals {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   date: string;
   periodStart: string;
   currency: string;
@@ -803,7 +821,10 @@ export const getProfitAndLossTool: ReadTool = {
       for (const a of sec.accounts) a.label = labelOf(labels, a.account);
     }
 
+    // #89: a pack company's statement name and words (packWords.ts).
+    const pack = await reportingPack(fyo);
     const head = {
+      ...packHead(pack, 'profitAndLoss'),
       fromDate: args.fromDate,
       toDate: args.toDate,
       periodicity,
@@ -848,8 +869,18 @@ export const getProfitAndLossTool: ReadTool = {
         a.isGroup ? 1 : 0,
         ...values(a),
       ]);
-    const totalRow = (section: string, label: string, v: Row) =>
-      csvLine([section, label, label, '', '', '', ...values(v)]);
+    const totalRow = (section: string, generic: string, v: Row) => {
+      const label = packText(pack, generic);
+      return csvLine([
+        packCode(pack, section),
+        label,
+        label,
+        '',
+        '',
+        '',
+        ...values(v),
+      ]);
+    };
     const lines = [
       csvLine([
         ...PROFIT_AND_LOSS_CSV_COLUMNS.slice(0, 6),
@@ -1077,7 +1108,10 @@ export const getBalanceSheetTool: ReadTool = {
       ...equityOf(bs.columns[cur]),
       ...(prev === null ? {} : { comparative: equityOf(bs.columns[prev]) }),
     };
+    // #89: a pack company's statement name and words (packWords.ts).
+    const pack = await reportingPack(fyo);
     const head = {
+      ...packHead(pack, 'balanceSheet'),
       date: args.date,
       periodStart,
       currency: companyCurrency(fyo),
@@ -1125,11 +1159,12 @@ export const getBalanceSheetTool: ReadTool = {
       ]);
     const totalRow = (
       section: string,
-      label: string,
+      generic: string,
       pick: (c: BalanceSheetColumn) => Money
-    ) =>
-      csvLine([
-        section,
+    ) => {
+      const label = packText(pack, generic);
+      return csvLine([
+        packCode(pack, section),
         label,
         label,
         '',
@@ -1140,6 +1175,7 @@ export const getBalanceSheetTool: ReadTool = {
           prev === null ? undefined : money(pick(bs.columns[prev]))
         ),
       ]);
+    };
     const lines = [
       csvLine([
         ...BALANCE_SHEET_CSV_COLUMNS,
@@ -1149,7 +1185,7 @@ export const getBalanceSheetTool: ReadTool = {
       totalRow('asset', 'Total Asset', (c) => c.totalAsset),
       ...liability.accounts.map((a) => row('liability', a)),
       totalRow('liability', 'Total Liability', (c) => c.totalLiability),
-      ...equity.accounts.map((a) => row('equity', a)),
+      ...equity.accounts.map((a) => row(packCode(pack, 'equity'), a)),
       totalRow(
         'equity',
         'Profit Brought Forward',
@@ -1500,7 +1536,9 @@ async function groupedProfitAndLoss(
   for (const sec of [pl.income, pl.expense])
     for (const a of sec.accounts)
       (a as { label?: string }).label = labelOf(labels, a.account);
+  const pack = await reportingPack(fyo);
   const head = {
+    ...packHead(pack, 'profitAndLoss'),
     fromDate: args.fromDate,
     toDate: args.toDate,
     groupBy: by,
@@ -1538,8 +1576,19 @@ async function groupedProfitAndLoss(
       ...a.amounts,
       a.total,
     ]);
-  const totalRow = (section: string, label: string, v: Row) =>
-    csvLine([section, label, label, '', '', '', ...v.amounts, v.total]);
+  const totalRow = (section: string, generic: string, v: Row) => {
+    const label = packText(pack, generic);
+    return csvLine([
+      packCode(pack, section),
+      label,
+      label,
+      '',
+      '',
+      '',
+      ...v.amounts,
+      v.total,
+    ]);
+  };
   const lines = [
     csvLine([
       ...PROFIT_AND_LOSS_CSV_COLUMNS.slice(0, 6),

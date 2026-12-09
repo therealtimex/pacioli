@@ -1582,6 +1582,9 @@ export default language({
     'setup.country': 'Country',
     'setup.currency': 'Currency',
     'setup.chart': 'Chart of accounts',
+    // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
+    'setup.chartNonprofitHelp':
+      'Nonprofit (net assets): for an association or charity. Net assets instead of equity, and the Statement of activities and Statement of financial position. The chart can’t be changed later.',
     'setup.fiscalYear': 'Fiscal year',
     'setup.who': 'Who creates it',
     'setup.token': 'Approver key',
@@ -3426,5 +3429,74 @@ export default language({
     'zone.city.Europe/Paris': 'Paris',
     'zone.city.America/New_York': 'New York',
     'zone.city.America/Los_Angeles': 'Los Angeles',
+    // #89: the US nonprofit pack (reportingPack "us-nonprofit"): t() reads
+    // np.<key> first for a pack company (ui/src/lib/session.ts).
+    'np.nav.profitAndLoss': 'Statement of activities',
+    'np.nav.balanceSheet': 'Financial position',
+    'np.pl.title': 'Statement of activities',
+    'np.pl.netProfit': 'Change in net assets',
+    'np.bs.title': 'Statement of financial position',
+    'np.bs.balanced':
+      'Balanced: assets {assets} = liabilities and net assets {both}.',
+    'np.bs.unbalanced':
+      'Not balanced: assets {assets}, liabilities and net assets {both}.',
+    'np.bs.equity': 'Net assets',
+    'np.bs.totalEquity': 'Total net assets',
+    'np.bs.totalLiabilityAndEquity': 'Total liabilities and net assets',
+    'np.bs.profitBroughtForward': 'Change in net assets brought forward',
+    'np.bs.profitForPeriod': 'Change in net assets for the period',
+    'np.chart.range':
+      '{from} to {to}, in {currency}. From the statement of activities and the bank ledgers.',
+    'np.chart.netByMonth': 'Change in net assets by month',
+    'np.chart.netHint': 'Above the line: net assets grew. Below it: they fell.',
+    'np.chart.net': 'Change in net assets',
+    'np.statement.openPl':
+      '{amount}: the statement of activities behind it, {column}',
+    'np.pl.withClosingEntries':
+      'Closing entries are counted here, as the statement of financial position counts them.',
+    'np.nav.changesInEquity': 'Changes in net assets',
+    'np.cf.method':
+      'Indirect method: from the change in net assets, adjusted for non-cash items, gains and deficits whose cash is shown under investing or financing, and working capital.',
+    'np.cf.netProfit': 'Change in net assets for the period',
+    'np.cf.line.disposalGainLoss':
+      'Gain or deficit on disposal of fixed assets',
+    'np.cf.line.otherEquity': 'Other net asset movements',
+    'np.cf.line.ownerContributions':
+      'Entries made directly to net assets: increases',
+    'np.cf.line.distributions':
+      'Entries made directly to net assets: decreases',
+    'np.cf.basis.accounts':
+      'Financial position accounts and their lines: {count}',
+    'np.cf.source.equity': 'A net assets account',
+    'np.cf.source.equityRoot': 'Under net assets',
+    'np.ce.title': 'Statement of changes in net assets',
+    'np.ce.col.capital': 'Contributed net assets',
+    'np.ce.col.sharePremium': 'Other contributed net assets',
+    'np.ce.col.otherEquity': 'With donor restrictions',
+    'np.ce.col.retainedEarnings': 'Without donor restrictions',
+    'np.ce.col.unclosedProfit': 'Change in net assets not yet closed',
+    'np.ce.row.profit': 'Change in net assets',
+    'np.ce.row.contributions': 'Entries made directly to net assets: increases',
+    'np.ce.row.distributions': 'Entries made directly to net assets: decreases',
+    'np.ce.row.profitClosed': 'Closed to net assets without donor restrictions',
+    'np.ce.basis.title': 'How the net assets accounts are classified',
+    'np.ce.basis.accounts': 'Net assets accounts: {count}',
+    'np.forms.statement.profitAndLoss': 'statement of activities',
+    'np.forms.statement.balanceSheet': 'statement of financial position',
+    'np.forms.statement.changesInEquity': 'changes in net assets',
+    'np.budgets.help':
+      'Actual is the ledger’s movement in each month, in the account’s own direction (expense and asset: debit − credit; revenue, liability and net assets: credit − debit). Variance = actual − budget: above zero is over budget, below zero under budget. A group is the sum of its accounts. Year-end closing entries are left out of revenue and expense, as in the statement of activities.',
+    'np.budgets.balanceSheetNote':
+      'For financial position accounts (assets, liabilities, net assets), actual is the net movement in the period, not the balance.',
+    'np.budgets.root.Equity': 'Net assets',
+    // #89 v2 (Product/UX S4 1, 2, 4).
+    'np.chart.incomeExpense': 'Revenue and support and expenses by month',
+    'np.chart.income': 'Revenue and support',
+    'np.pl.totalIncome': 'Total revenue and support',
+    'np.pl.totalExpense': 'Total expenses',
+    'np.ce.basis.chart':
+      'Chart: United States - Nonprofit (net assets). Closing entries in the period: {count}.',
+    'np.cf.basis.chart':
+      'Chart: United States - Nonprofit (net assets). Cash accounts: {cash}.',
   },
 });

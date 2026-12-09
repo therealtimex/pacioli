@@ -1659,6 +1659,9 @@ export default language({
     'setup.country': 'Kraj',
     'setup.currency': 'Waluta',
     'setup.chart': 'Plan kont',
+    // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
+    'setup.chartNonprofitHelp':
+      'Nonprofit (net assets): dla stowarzyszenia lub organizacji charytatywnej. Aktywa netto zamiast kapitału własnego oraz Sprawozdanie z działalności i Sprawozdanie z sytuacji finansowej. Planu kont nie można później zmienić.',
     'setup.fiscalYear': 'Rok obrotowy',
     'setup.who': 'Kto zakłada',
     'setup.token': 'Klucz zatwierdzającego',
@@ -3592,5 +3595,75 @@ export default language({
     'zone.city.Europe/Paris': 'Paryż',
     'zone.city.America/New_York': 'Nowy Jork',
     'zone.city.America/Los_Angeles': 'Los Angeles',
+    // #89: the US nonprofit pack (reportingPack "us-nonprofit"): t() reads
+    // np.<key> first for a pack company (ui/src/lib/session.ts).
+    'np.nav.profitAndLoss': 'Sprawozdanie z działalności',
+    'np.nav.balanceSheet': 'Sytuacja finansowa',
+    'np.pl.title': 'Sprawozdanie z działalności',
+    'np.pl.netProfit': 'Zmiana aktywów netto',
+    'np.bs.title': 'Sprawozdanie z sytuacji finansowej',
+    'np.bs.balanced':
+      'Bilansuje się: aktywa {assets} = zobowiązania i aktywa netto {both}.',
+    'np.bs.unbalanced':
+      'Nie bilansuje się: aktywa {assets}, zobowiązania i aktywa netto {both}.',
+    'np.bs.equity': 'Aktywa netto',
+    'np.bs.totalEquity': 'Aktywa netto razem',
+    'np.bs.totalLiabilityAndEquity': 'Zobowiązania i aktywa netto razem',
+    'np.bs.profitBroughtForward': 'Zmiana aktywów netto z lat ubiegłych',
+    'np.bs.profitForPeriod': 'Zmiana aktywów netto w okresie',
+    'np.chart.range':
+      '{from} – {to}, w {currency}. Ze sprawozdania z działalności i ksiąg bankowych.',
+    'np.chart.netByMonth': 'Zmiana aktywów netto w miesiącach',
+    'np.chart.netHint': 'Nad linią: aktywa netto wzrosły. Pod linią: spadły.',
+    'np.chart.net': 'Zmiana aktywów netto',
+    'np.statement.openPl':
+      '{amount}: sprawozdanie z działalności za tą kwotą, {column}',
+    'np.pl.withClosingEntries':
+      'Zapisy zamknięcia są tu uwzględnione, tak jak w sprawozdaniu z sytuacji finansowej.',
+    'np.nav.changesInEquity': 'Zmiany w aktywach netto',
+    'np.cf.method':
+      'Metoda pośrednia: od zmiany aktywów netto, skorygowanej o pozycje niepieniężne, nadwyżki i niedobory, których przepływy wykazano w działalności inwestycyjnej lub finansowej, oraz środki obrotowe netto.',
+    'np.cf.netProfit': 'Zmiana aktywów netto w okresie',
+    'np.cf.line.disposalGainLoss':
+      'Nadwyżka lub niedobór ze zbycia środków trwałych',
+    'np.cf.line.otherEquity': 'Pozostałe zmiany aktywów netto',
+    'np.cf.line.ownerContributions':
+      'Zapisy bezpośrednio w aktywach netto: zwiększenia',
+    'np.cf.line.distributions':
+      'Zapisy bezpośrednio w aktywach netto: zmniejszenia',
+    'np.cf.basis.accounts': 'Konta sytuacji finansowej i ich pozycje: {count}',
+    'np.cf.source.equity': 'Konto aktywów netto',
+    'np.cf.source.equityRoot': 'W aktywach netto',
+    'np.ce.title': 'Zestawienie zmian w aktywach netto',
+    'np.ce.col.capital': 'Wniesione aktywa netto',
+    'np.ce.col.sharePremium': 'Pozostałe wniesione aktywa netto',
+    'np.ce.col.otherEquity': 'Z ograniczeniami darczyńców',
+    'np.ce.col.retainedEarnings': 'Bez ograniczeń darczyńców',
+    'np.ce.col.unclosedProfit': 'Zmiana aktywów netto jeszcze niezamknięta',
+    'np.ce.row.profit': 'Zmiana aktywów netto',
+    'np.ce.row.contributions':
+      'Zapisy bezpośrednio w aktywach netto: zwiększenia',
+    'np.ce.row.distributions':
+      'Zapisy bezpośrednio w aktywach netto: zmniejszenia',
+    'np.ce.row.profitClosed': 'Przeniesione do aktywów netto bez ograniczeń',
+    'np.ce.basis.title': 'Jak sklasyfikowano konta aktywów netto',
+    'np.ce.basis.accounts': 'Konta aktywów netto: {count}',
+    'np.forms.statement.profitAndLoss': 'sprawozdanie z działalności',
+    'np.forms.statement.balanceSheet': 'sprawozdanie z sytuacji finansowej',
+    'np.forms.statement.changesInEquity': 'zmiany w aktywach netto',
+    'np.budgets.help':
+      'Wykonanie to obroty w księdze w danym miesiącu, w kierunku samego konta (koszty i aktywa: Wn − Ma; przychody, zobowiązania i aktywa netto: Ma − Wn). Odchylenie = wykonanie − budżet: powyżej zera to przekroczenie budżetu, poniżej zera wykonanie poniżej budżetu. Grupa to suma jej kont. Zapisy zamknięcia roku są pominięte w przychodach i kosztach, jak w sprawozdaniu z działalności.',
+    'np.budgets.balanceSheetNote':
+      'Dla kont sytuacji finansowej (aktywa, zobowiązania, aktywa netto) wykonanie to obroty netto w okresie, nie saldo.',
+    'np.budgets.root.Equity': 'Aktywa netto',
+    // #89 v2 (Product/UX S4 1, 2, 4).
+    'np.chart.incomeExpense': 'Przychody, wsparcie i koszty według miesięcy',
+    'np.chart.income': 'Przychody i wsparcie',
+    'np.pl.totalIncome': 'Przychody i wsparcie razem',
+    'np.pl.totalExpense': 'Koszty razem',
+    'np.ce.basis.chart':
+      'Plan kont: United States - Nonprofit (net assets). Zapisy zamykające w okresie: {count}.',
+    'np.cf.basis.chart':
+      'Plan kont: United States - Nonprofit (net assets). Rachunki pieniężne: {cash}.',
   },
 });

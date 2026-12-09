@@ -32,6 +32,7 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { reportingPack, US_NONPROFIT } from './packWords';
 
 export const CASH_FLOW_SECTIONS = [
   'cash',
@@ -355,6 +356,33 @@ const EQUITY_BY_NUMBER: Record<string, EquityClass> = {
   '911': eq('retainedEarnings', 'other'),
 };
 
+/**
+ * #89: the US nonprofit chart (fixtures/verified/us-nonprofit.json), by
+ * account number prefix. Net assets without donor restrictions take the
+ * year's result (the retained earnings column, worded by the pack); with
+ * donor restrictions are other equity (#90 adds their releases).
+ */
+const US_NONPROFIT_CASH_FLOW_BY_NUMBER: Record<string, CashFlowClass> = {
+  '10': cf('cash'),
+  '11': cf('operating', 'receivables'),
+  '12': cf('operating', 'prepaid'),
+  '13': cf('operating', 'inventories'),
+  '15': cf('investing', 'fixedAssets'),
+  '159': cf('operating', 'depreciation'),
+  '19': cf('operating', 'temporary'),
+  '20': cf('operating', 'payables'),
+  '21': cf('operating', 'accruals'),
+  '22': cf('operating', 'employees'),
+  '23': cf('operating', 'taxes'),
+  '24': cf('operating', 'otherPayables'),
+  '27': cf('financing', 'borrowings'),
+};
+
+const US_NONPROFIT_EQUITY_BY_NUMBER: Record<string, EquityClass> = {
+  '31': eq('retainedEarnings', 'other'),
+  '32': eq('otherEquity', 'other'),
+};
+
 /** The line an equity account's movements take in the cash flow statement. */
 export const EQUITY_CASH_FLOW_LINE: Record<EquityMovement, string> = {
   contributions: 'ownerContributions',
@@ -432,10 +460,12 @@ function byLongestPrefix<T>(
   return null;
 }
 
+export type ChartRules = 'TT133' | 'Standard' | 'US-Nonprofit';
+
 export interface Classification {
   accounts: Map<string, AccountClassification>;
   settings: CompanySetting[];
-  chart: 'TT133' | 'Standard';
+  chart: ChartRules;
 }
 
 /** Every account's cash flow and equity classification for this company. */
@@ -460,6 +490,25 @@ export async function loadClassification(fyo: Fyo): Promise<Classification> {
   }));
   const byName = new Map(accounts.map((a) => [a.name, a]));
   const tt133 = isTT133(accounts);
+  // #89: the pack stored at setup, not a guess from the accounts.
+  const chart: ChartRules =
+    (await reportingPack(fyo)) === US_NONPROFIT
+      ? 'US-Nonprofit'
+      : tt133
+      ? 'TT133'
+      : 'Standard';
+  const equityRule = (n: AccountInfo) =>
+    chart === 'US-Nonprofit'
+      ? byLongestPrefix(US_NONPROFIT_EQUITY_BY_NUMBER, n.accountNumber)
+      : chart === 'TT133'
+      ? byLongestPrefix(EQUITY_BY_NUMBER, n.accountNumber)
+      : EQUITY_BY_NAME[n.name];
+  const cashFlowRule = (n: AccountInfo) =>
+    chart === 'US-Nonprofit'
+      ? byLongestPrefix(US_NONPROFIT_CASH_FLOW_BY_NUMBER, n.accountNumber)
+      : chart === 'TT133'
+      ? byLongestPrefix(CASH_FLOW_BY_NUMBER, n.accountNumber)
+      : CASH_FLOW_BY_NAME[n.name];
   const settings = await companySettings(fyo);
   const cashSetting = new Map<string, CashFlowClass>();
   const equitySetting = new Map<string, EquityClass>();
@@ -492,9 +541,7 @@ export async function loadClassification(fyo: Fyo): Promise<Classification> {
     for (const n of chain(a)) {
       const own = equitySetting.get(n.name);
       if (own) return { ...own, source: 'company' as const, from: n.name };
-      const rule = tt133
-        ? byLongestPrefix(EQUITY_BY_NUMBER, n.accountNumber)
-        : EQUITY_BY_NAME[n.name];
+      const rule = equityRule(n);
       if (rule) return { ...rule, source: 'chart' as const, from: n.name };
     }
     if (a.rootType === 'Equity') {
@@ -515,9 +562,7 @@ export async function loadClassification(fyo: Fyo): Promise<Classification> {
     for (const n of chain(a)) {
       const own = cashSetting.get(n.name);
       if (own) return { ...own, source: 'company', from: n.name };
-      const rule = tt133
-        ? byLongestPrefix(CASH_FLOW_BY_NUMBER, n.accountNumber)
-        : CASH_FLOW_BY_NAME[n.name];
+      const rule = cashFlowRule(n);
       if (rule) return { ...rule, source: 'chart', from: n.name };
       const byType = n.accountType ? CASH_FLOW_BY_TYPE[n.accountType] : null;
       if (byType) return { ...byType, source: 'accountType', from: n.name };
@@ -548,5 +593,5 @@ export async function loadClassification(fyo: Fyo): Promise<Classification> {
       cashFlow: cashFlowOf(a, equity),
     });
   }
-  return { accounts: out, settings, chart: tt133 ? 'TT133' : 'Standard' };
+  return { accounts: out, settings, chart };
 }

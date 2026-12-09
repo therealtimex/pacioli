@@ -67,7 +67,11 @@ import {
   type MadeCompany,
   type NewCompanyForm,
 } from '../lib/companies';
-import { fiscalYearEnd, fiscalYearStartFrom } from '../lib/setup';
+import {
+  fiscalYearEnd,
+  fiscalYearStartFrom,
+  offersNonprofitChart,
+} from '../lib/setup';
 import SetupTimeZone from '../components/SetupTimeZone.vue';
 import { checkZoneField } from '../lib/zone';
 import { today, when, whenBare, zoned } from '../lib/format';
@@ -1409,12 +1413,22 @@ function switchCompany() {
               id="companies-chart"
               v-model="form.chartOfAccounts"
               class="w-full max-w-full"
+              :aria-describedby="
+                offersNonprofitChart(chosen.charts)
+                  ? 'companies-chart-help'
+                  : undefined
+              "
               data-test="companies-new-chart"
             >
               <option v-for="c in chosen.charts" :key="c" :value="c">
                 {{ c }}
               </option>
             </Select>
+            <HelpText
+              v-if="offersNonprofitChart(chosen.charts)"
+              id="companies-chart-help"
+              >{{ t('setup.chartNonprofitHelp') }}</HelpText
+            >
             <FieldError v-if="issues.chartOfAccounts" field="chartOfAccounts">{{
               t(issues.chartOfAccounts)
             }}</FieldError>
