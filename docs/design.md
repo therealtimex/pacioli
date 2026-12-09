@@ -108,8 +108,11 @@ The Pacioli design gallery (`ui/gallery/`, #77) draws the real components from `
 **The rule: a new component lands with its gallery entry, its states and its sample data, in the same change.**
 
 - **An entry** is `ui/gallery/entries/<the component's path>.ts` (for `ui/src/components/ui/Button.vue`, `entries/ui/Button.ts`). It names its `source`, imports the component and lists its states. The gallery finds every entry by itself.
+- **A pattern** (#77 G2) is how the app uses its shared classes and helpers, not one component: `ui/gallery/entries/patterns/<name>.ts`, group Patterns, its `source` the real file under `ui/src` (`styles.css`, `lib/format.ts`). It uses the real classes and helpers, never a copy, and shows the same states.
+- **Who is signed in:** the shell's and the till's components read the app's session. A state sets a sample sign-in in memory (`ui/gallery/as.ts`, nothing stored); one page draws one session, so a state that signs in someone other than its entry's default is shown `alone`. The gallery's router has the app's routes by path and name (`ui/gallery/routes.ts`, checked against `router.ts`), with no page behind them.
 - **A base component** (`components/ui/`) shows default, focus, disabled, loading, error and long text, or says in `notApplicable` why it can't. "Long" is the longest a real page puts there: a sentence that wraps, and one unbroken word that must not push the page sideways at 390 px.
 - **A state with `focus`** names the element that has focus when it starts. A modal dialog is shown `alone`.
+- **An error state** says what went wrong in the person's words, never a code (the headless pass checks it).
 - **Prototype pages** (`ui/gallery/pages/`, from G5) use only components that have an entry, and sample data: a closed set.
 - **The checks:**
   - `ui/tests/testDesign.spec.ts`: every component has an entry with its states (components from before the gallery are listed with the round they're due in, and that list only shrinks); the closed set; sample data is pure data; no storage or fetch in the gallery.
