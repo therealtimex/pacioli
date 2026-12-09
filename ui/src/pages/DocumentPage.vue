@@ -34,6 +34,7 @@ import { SOURCE_DOCUMENTS } from '../lib/sources';
 import { canPrint } from '../lib/print';
 import { orderOf } from '../lib/orders';
 import { isStockSchema, stockLinks } from '../lib/stock';
+import { documentTone } from '../lib/statusTone';
 import SettlesList from '../components/SettlesList.vue';
 import PaymentsCredits from '../components/PaymentsCredits.vue';
 import DocumentHistory from '../components/DocumentHistory.vue';
@@ -112,11 +113,11 @@ const priceList = computed(() =>
 );
 /** #47: the order an invoice or a transfer was made from. */
 const order = computed(() => orderOf(d.value));
-/** A document's state, in the status colours: a draft waits, posted is done. */
+/** A document's state, in the status colours (#76 S4-3: lib/statusTone). */
 const tone = {
-  draft: 'warning',
-  posted: 'success',
-  cancelled: 'default',
+  draft: documentTone('draft'),
+  posted: documentTone('posted'),
+  cancelled: documentTone('cancelled'),
 } as const;
 /** A document's status in words; one the views don't list, as given. */
 const statusWords = (s: string) => {

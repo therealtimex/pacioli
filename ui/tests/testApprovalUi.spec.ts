@@ -18772,7 +18772,8 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
         ],
         [
           translate('en', 'nav.reports'),
-          reports.children!.filter((l) => !l.india).map((l) => l.to),
+          // Task 91b: Donors is a US company's (this one isn't).
+          reports.children!.filter((l) => !l.india && !l.us).map((l) => l.to),
           ['/pl'],
         ],
       ],
@@ -20564,6 +20565,76 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         })
         .catch(() => undefined);
     }
+    // #76 (task 76): the owner pages it changed (sign-in, Cost centres,
+    // Companies, Month end, Settings, Home) at 390, 768 and 1280 px, light
+    // and dark, with no sideways scroll; the pages' content is checked in
+    // ui/tests/testOwnerPages76.
+    const p76 = await browser.newPage({
+      viewport: { width: 1280, height: 800 },
+    });
+    const sideways76: string[] = [];
+    const seen76: string[] = [];
+    const sweep76 = async (name: string) => {
+      for (const width of [390, 768, 1280]) {
+        await p76.setViewportSize({ width, height: 800 });
+        for (const th of ['light', 'dark']) {
+          await p76.evaluate(
+            (x) => document.documentElement.setAttribute('data-theme', x),
+            th
+          );
+          await p76.evaluate(() => document.fonts.ready);
+          await p76.waitForTimeout(50);
+          const wide = await p76.evaluate(() => {
+            const d = document.documentElement;
+            return d.scrollWidth > d.clientWidth;
+          });
+          if (wide) sideways76.push(`${name} ${width} ${th}`);
+        }
+      }
+      seen76.push(name);
+    };
+    try {
+      await p76.goto(`${server!.url}/`);
+      await p76.waitForSelector('[data-test=signin-where]');
+      await p76.click('[data-test=signin-where] summary');
+      await sweep76('sign-in');
+      await p76.setViewportSize({ width: 1280, height: 800 });
+      await p76.fill('[data-test=token]', APPROVER_TOKEN);
+      if (await p76.locator('[data-test=name]').count())
+        await p76.fill('[data-test=name]', 'Smoke Owner');
+      await p76.click('button[type=submit]');
+      await p76.waitForSelector('[data-test=nav]', { state: 'attached' });
+      for (const [name, hash, ready] of [
+        ['cost centres', 'dimensions', 'dims-cost-centers'],
+        ['companies', 'companies', 'companies'],
+        ['month end', 'month-end', 'check-items'],
+        ['settings', 'settings', 'second-switch'],
+        ['home', '', 'home-charts'],
+      ]) {
+        await p76.goto(`${server!.url}/#/${hash}`);
+        await p76.waitForSelector(`[data-test=${ready}]`, {
+          state: 'attached',
+        });
+        await sweep76(name);
+      }
+    } finally {
+      await p76.close();
+    }
+    t.deepEqual(
+      [seen76, sideways76],
+      [
+        [
+          'sign-in',
+          'cost centres',
+          'companies',
+          'month end',
+          'settings',
+          'home',
+        ],
+        [],
+      ],
+      '#76 in Chromium: sign-in ("Where is it?" open), Cost centres, Companies, Month end, Settings and Home at 390, 768 and 1280, light and dark: no sideways scroll'
+    );
   } finally {
     await browser.close();
     if (wasDir === undefined) delete process.env.PACIOLI_UI_DIR;
@@ -24611,7 +24682,8 @@ test('tools r116 (Product/UX, lead r116 (1)): a person reads "approver key", nev
     [
       [],
       [],
-      'Approver key or cashier sign-in',
+      // #76 S2-4 (task 76): the field asks for the key in the person's words.
+      'Paste your sign-in key',
       'Approver key',
       'That key was refused.',
       'Your key was refused; sign in again.',
@@ -27676,11 +27748,17 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
     for (const f of Array.isArray(onInput) ? onInput : [onInput])
       if (typeof f === 'function')
         (f as (x: unknown) => unknown)({ target: { value: '2026-06-30' } });
-    await until(
-      () =>
+    // #76 v2 (verifier-76 follow-up 1): while the Ledger reloads, the parts
+    // can be absent for a moment; wait for them, not read nothing (it
+    // flaked on the farm on c225655a, 0c345333 and 405971ff).
+    await until(() => {
+      const parts = cp.byTest('ledger-filter-parts')[0];
+      return (
         cp.route().query.to === '2026-06-30' &&
-        !textOf(cp.byTest('ledger-filter-parts')[0]).includes('(in the cash')
-    );
+        !!parts &&
+        !textOf(parts).includes('(in the cash')
+      );
+    });
     for (let i = 0; i < 10; i++) await settle(2);
     const half = await ledgerOf({
       ...withoutOrigin(cLink.query),
@@ -34059,6 +34137,52 @@ test("#96 (lead r175): a claim's lines without a receipt, on the approval card a
     `the batch summary: "1 claim has lines without a receipt (see the documents below)." above the documents`
   );
   bp.unmount();
+  // Verifier r131 note 1: no summary when no claim has such a line: the same
+  // batch with the claim's lines all receipted, and with no claim at all.
+  for (const [label, claimReceipts] of [
+    ['a claim with every line receipted', { ...claim, withoutReceipt: 0 }],
+    ['no claim', undefined],
+  ] as const) {
+    const plain = <T extends { batch: { items?: unknown[] } }>(out: T) => ({
+      ...out,
+      batch: {
+        ...out.batch,
+        items: (out.batch.items ?? []).map((it) => ({
+          ...(it as object),
+          claimReceipts,
+        })),
+      },
+    });
+    const pp = await mountApp(
+      'BatchDetail.vue',
+      `/a/${batch.id}`,
+      { id: batch.id },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            getBatch: async (tk: string, id: string) =>
+              plain(await api.getBatch(tk, id)),
+            getBatchItems: async (tk: string, id: string) =>
+              plain(await api.getBatchItems(tk, id)),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    for (let i = 0; i < 40 && !pp.byTest('summary').length; i++)
+      await settle(2);
+    t.deepEqual(
+      [
+        pp.byTest('summary').length,
+        pp.byTest('batch-claims-without-receipt').length,
+      ],
+      [1, 0],
+      `the batch page with ${label}: no "claims have lines without a receipt" summary`
+    );
+    pp.unmount();
+  }
   t.deepEqual(
     (['en', 'vi', 'pl'] as const).map((lang) =>
       [1, 2, 5].map((n) => translateCount(lang, 'claimReceipts.batch', n))

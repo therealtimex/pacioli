@@ -35,6 +35,11 @@ export interface DonorContribution {
   pledged?: string;
   /** v3: the whole value in return, across the years it is paid in. */
   valueInReturnTotal?: string;
+  /**
+   * 91b (Product/UX v2 S4 3): the latest letter that listed this gift at
+   * another amount or value, when none covers it as it is now.
+   */
+  madeFor?: { acknowledgment: string; amount: string } | null;
 }
 
 export interface DonorReturn {
@@ -59,7 +64,11 @@ export interface Donor {
     inLetter: false;
     returnedInFull: boolean;
     returns?: DonorReturn[];
+    /** 91b v2: a credit note in a later year than its gift. */
+    laterYear?: { gift: string; giftYear: number; creditNotes: DonorReturn[] };
   }[];
+  /** 91b v3: the letter's totals (the contributions, no adjustments). */
+  letter?: { total: string; valueInReturn: string; deductible: string };
   total: string;
   valueInReturn: string;
   deductible: string;
@@ -73,7 +82,8 @@ export interface Donor {
     invoiced: string;
     pledged: string;
   }[];
-  lastAcknowledgment: { name: string; date: string } | null;
+  /** 91b v2: total, what the letter said was received. */
+  lastAcknowledgment: { name: string; date: string; total?: string } | null;
 }
 
 export interface DonorsView {
@@ -82,7 +92,20 @@ export interface DonorsView {
   status: 'preview';
   contributionAccounts: { account: string; kind: string }[];
   donors: Donor[];
-  unattributed: { count: number; total: string; note: string };
+  unattributed: {
+    count: number;
+    total: string;
+    note: string;
+    /** 91b (Product/UX S3 6): the entries, to open and correct. */
+    entries?: {
+      schemaName: string;
+      name: string;
+      date: string;
+      amount: string;
+    }[];
+  };
+  /** 91b (Product/UX S3 8): what the letter needs and the company lacks. */
+  letterMissing?: ('address' | 'ein')[];
   note: string;
 }
 
@@ -112,6 +135,39 @@ export interface DonorLetterOut {
   sha256: string;
   acknowledgment: string;
 }
+
+/**
+ * 91b (Product/UX S3 4): Donors is a US company's page (IRS Publication
+ * 1771), as the GST register is India's.
+ */
+export const isUs = (country: string | null | undefined) =>
+  country === 'United States';
+
+/**
+ * 91b (Product/UX S4 1): the check's rows, one per contribution: a letter,
+ * a disclosure, or a letter with a disclosure.
+ */
+export function checkRows(
+  check: DonorCheck | null
+): (DonorCheckItem & { what: 'ack' | 'disclosure' | 'ack-disclosure' })[] {
+  if (!check) return [];
+  const key = (x: DonorCheckItem) => `${x.schemaName}\u0000${x.name}`;
+  const disclosures = new Map(check.missingDisclosures.map((x) => [key(x), x]));
+  const out: (DonorCheckItem & {
+    what: 'ack' | 'disclosure' | 'ack-disclosure';
+  })[] = check.missingAcknowledgments.map((x) => ({
+    ...x,
+    what: disclosures.has(key(x)) ? 'ack-disclosure' : 'ack',
+  }));
+  const acks = new Set(check.missingAcknowledgments.map(key));
+  for (const x of check.missingDisclosures)
+    if (!acks.has(key(x))) out.push({ ...x, what: 'disclosure' });
+  return out;
+}
+
+/** 91b (Product/UX S4 5): a value in return above its line's amount. */
+export const overGift = (value: string, amount: string) =>
+  validValue(value) && Number(value) > Number(amount);
 
 /** The year in the address, or this year: four digits only. */
 export function donorYear(raw: unknown, today: string): string {

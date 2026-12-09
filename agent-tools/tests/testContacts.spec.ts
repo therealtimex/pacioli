@@ -467,6 +467,43 @@ test('the invoice document view shows both contacts; the view route and history'
   t.equal(unknown.status, 400);
 });
 
+// 91b v3 (Product/UX S4): null cleared only the cached settings; the
+// stored row came back on the next read, so it answered and changed nothing.
+test('set_company_contact: null clears the address and the phone, stored', async (t) => {
+  const stored = async (fieldname: string) =>
+    (await fyo.db.getSingleValues({ fieldname, parent: 'PrintSettings' }))[0]
+      ?.value ?? null;
+  t.ok(await stored('address'), 'an address is stored before');
+  const out = await run('set_company_contact', {
+    idempotencyKey: k('cclear'),
+    ...who,
+    address: null,
+    phone: null,
+  });
+  t.deepEqual(out.changed, ['phone', 'address']);
+  t.equal(out.address, null);
+  t.ok(out.auditRecord, 'recorded');
+  t.equal(await stored('address'), null, 'no address row is stored');
+  t.equal(await stored('phone'), null, 'no phone row is stored');
+  fyo.doc.removeFromCache('PrintSettings', 'PrintSettings');
+  const read = await run('get_contacts', {});
+  t.deepEqual(
+    [read.company.address, read.company.phone],
+    [null, null],
+    'read again from the file: cleared'
+  );
+  const again = await run('set_company_contact', {
+    idempotencyKey: k('cclear2'),
+    ...who,
+    address: null,
+  });
+  t.deepEqual(
+    [again.changed, again.auditRecord],
+    [[], null],
+    'clearing it again: nothing to change'
+  );
+});
+
 test('the agent tools manifest lists the contact tools', async (t) => {
   const { listAgentToolsManifest } = await import('../registry');
   const names = listAgentToolsManifest().tools.map((x) => x.name);

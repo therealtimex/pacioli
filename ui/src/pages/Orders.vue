@@ -23,6 +23,7 @@ import { amt, day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
+import { documentTone, orderStateTone } from '../lib/statusTone';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
@@ -70,14 +71,12 @@ function shown(o: OrderListRow) {
   const k = orderShownKey(o);
   return k ? t(k) : '';
 }
+/**
+ * #76 S4-3: the documents' status colours (lib/statusTone); a confirmed
+ * order's progress as on its page (orderStateTone, #76 v2).
+ */
 const tone = (o: OrderListRow) =>
-  o.status === 'cancelled' || o.status === 'closed'
-    ? 'default'
-    : o.status === 'draft'
-    ? 'warning'
-    : o.state === 'completed'
-    ? 'success'
-    : 'outline';
+  o.status === 'confirmed' ? orderStateTone(o.state) : documentTone(o.status);
 </script>
 
 <template>

@@ -417,6 +417,10 @@ test('create_draft_payment: partial gating, retry after failure, approve, post',
   t.equal((await counts()).payments, 0, 'refused payment created nothing');
 
   await run('update_accounting_settings', { idempotencyKey: k('settings'), ...who, enablePartialPayment: true });
+  // #91 (task 91b): an EIN is a US company's; this one is in India.
+  const ein = await fails('update_accounting_settings', { idempotencyKey: k('ein'), ...who, ein: '12-3456789' });
+  t.equal(ein.details!.field, 'ein', 'an EIN is refused outside the US');
+  t.ok(ein.message.includes('United States'), `in words (${ein.message})`);
 
   const before = await counts();
   const drafted = await invokeAgentTool(fyo, 'create_draft_payment', input);

@@ -55,6 +55,8 @@ export interface DonorLetterModel {
   donor: { name: string; address: string[] };
   /** The letter's date, as printed. */
   date: string;
+  /** 91b: the same date as YYYY-MM-DD, for the PDF's fixed dates. */
+  isoDate?: string;
   year: number;
   currency: string;
   subject: string;
@@ -96,6 +98,9 @@ export const LETTER_WORDS = {
   subject: 'Re: Your contributions in {year}',
   intro:
     'Thank you for your support of {org}. This letter acknowledges the cash contributions we received from you in {year}, listed below. Amounts are in {currency}.',
+  /** 91b (Product/UX S4 4): amounts already carry the dollar sign. */
+  introDollars:
+    'Thank you for your support of {org}. This letter acknowledges the cash contributions we received from you in {year}, listed below.',
   columns: {
     date: 'Date',
     document: 'Reference',
@@ -123,8 +128,11 @@ export function donorLetterModel(input: {
   organization: { name: string; address: string[]; ein: string | null };
   donor: { name: string; address: string[] };
   date: string;
+  isoDate?: string;
   year: number;
   currency: string;
+  /** The amounts carry the currency's sign ($): no "Amounts are in". */
+  currencyShown?: boolean;
   contributions: LetterContribution[];
   totals: { received: string; value: string; deductible: string };
 }): DonorLetterModel {
@@ -159,10 +167,11 @@ export function donorLetterModel(input: {
     organization: input.organization,
     donor: input.donor,
     date: input.date,
+    ...(input.isoDate ? { isoDate: input.isoDate } : {}),
     year: input.year,
     currency: input.currency,
     subject: fill(w.subject, { year: String(input.year) }),
-    intro: fill(w.intro, {
+    intro: fill(input.currencyShown ? w.introDollars : w.intro, {
       org: input.organization.name,
       year: String(input.year),
       currency: input.currency,
@@ -461,7 +470,7 @@ export async function renderDonorLetter(
   pdf.setProducer('Pacioli');
   pdf.setCreator('Pacioli');
   // A fixed date: the same letter gives the same bytes.
-  const at = new Date(`${m.date}T00:00:00Z`);
+  const at = new Date(`${m.isoDate ?? m.date}T00:00:00Z`);
   if (!Number.isNaN(+at)) {
     pdf.setCreationDate(at);
     pdf.setModificationDate(at);

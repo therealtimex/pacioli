@@ -302,7 +302,11 @@ const fillIn = (template: string, values: Record<string, string>) =>
   template.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '');
 
 /** The labels for a model (en for a model from before #59). */
-const labelsOf = (m: PrintModel) => A4_LABELS[m.language ?? 'en'];
+// 91b v3: the tax id's label is the company country's when the model has one.
+const labelsOf = (m: PrintModel): A4Labels => {
+  const t = A4_LABELS[m.language ?? 'en'];
+  return m.taxIdLabel ? { ...t, taxId: m.taxIdLabel } : t;
+};
 
 /** Every label string a print in this language may draw. */
 function labelTexts(t: A4Labels): string[] {

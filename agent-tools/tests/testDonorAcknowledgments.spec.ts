@@ -690,6 +690,12 @@ test('v2 S2: refunds net all three totals; a credit note against the gift nets i
   const refund = iota.adjustments.find((a: Any) => a.name === D.iotaRefund);
   t.equal(refund?.amount, '-60.00', 'the journal refund is an adjustment');
   t.equal(refund?.inLetter, false, 'not in the letter: the card says so');
+  // 91b v3 (Product/UX, v0.4.6 check): the card's headline is the letter's.
+  t.deepEqual(
+    iota.letter,
+    { total: '260.00', valueInReturn: '0.00', deductible: '260.00' },
+    'Iota: in the letter 260 / 0 / 260; the refund stays an adjustment'
+  );
 
   const kappa = donor(r, 'Donor Kappa');
   const k = contribution(r, 'Donor Kappa', D.kappa);
@@ -709,6 +715,11 @@ test('v2 S2: refunds net all three totals; a credit note against the gift nets i
     [kappa.total, kappa.valueInReturn, kappa.deductible],
     ['300.00', '40.00', '260.00'],
     'and the card adds up'
+  );
+  t.deepEqual(
+    kappa.letter,
+    { total: '300.00', valueInReturn: '40.00', deductible: '260.00' },
+    'Kappa: the credit note is in the letter, so letter = net (v3)'
   );
 
   const lk = await write('print_donor_letter', {
@@ -1187,6 +1198,201 @@ test('v3: a refund (Pay) on a credit note is money out (verifier M11)', async (t
     [donor(r, 'Donor Kappa').total, donor(r, 'Donor Kappa').deductible],
     ['300.00', '260.00'],
     'Kappa still 300 / 260'
+  );
+});
+
+test("91b item 6: a later year's credit note against an earlier gift is an adjustment there, not 0 (lead)", async (t) => {
+  await write('create_party', { name: 'Donor Tau', role: 'Customer' });
+  const inv = await write('create_draft_sales_invoice', {
+    party: 'Donor Tau',
+    date: '2026-03-01',
+    items: [
+      { item: 'Festival Sponsorship', quantity: 4, rate: '100.00', tax: null },
+    ],
+  });
+  await post([{ schemaName: 'SalesInvoice', name: inv.name }]);
+  await pay(inv.name, '2026-03-01', '400.00');
+  const cn = await write('create_draft_credit_note', {
+    invoiceType: 'SalesInvoice',
+    invoice: inv.name,
+    date: '2027-02-01',
+    lines: [{ item: 'Festival Sponsorship', quantity: 1 }],
+  });
+  await post([{ schemaName: 'SalesInvoice', name: cn.name }]);
+
+  const r26 = await read('get_donor_contributions', {
+    year: 2026,
+    party: 'Donor Tau',
+  });
+  t.equal(
+    contribution(r26, 'Donor Tau', inv.name)?.amount,
+    '400.00',
+    '2026 keeps the 400 received'
+  );
+  const r27 = await read('get_donor_contributions', {
+    year: 2027,
+    party: 'Donor Tau',
+  });
+  const o = donor(r27, 'Donor Tau');
+  t.equal(o?.contributions.length, 0, '2027: no contribution');
+  const a = o?.adjustments.find((x: Any) => x.name === inv.name);
+  t.deepEqual(
+    [a?.amount, a?.inLetter, a?.returnedInFull, a?.date],
+    ['-100.00', false, false, '2027-02-01'],
+    '2027: -100.00, an adjustment on the credit note date, not in the letter'
+  );
+  // 91b v2 (Product/UX S3 1): the row names the credit note, and the gift
+  // and its year it is on.
+  t.deepEqual(
+    [
+      a?.laterYear?.gift,
+      a?.laterYear?.giftYear,
+      a?.laterYear?.creditNotes?.map((x: Any) => [x.name, x.date, x.amount]),
+    ],
+    [inv.name, 2026, [[cn.name, '2027-02-01', '-100.00']]],
+    'a credit note on the 2026 gift, named, dated and linked'
+  );
+  t.deepEqual(
+    [o?.total, o?.deductible],
+    ['-100.00', '0.00'],
+    'the card nets it'
+  );
+  const c27 = await read('get_donor_acknowledgment_check', { year: 2027 });
+  t.notOk(
+    listed(
+      [...c27.missingAcknowledgments, ...c27.missingDisclosures],
+      inv.name
+    ),
+    'in no check'
+  );
+});
+
+test('91b item 7: P1 compares the account too (verifier v3m3)', async (t) => {
+  const je = await gift('Donor Beta', '2026-08-01', '25.00');
+  const posted = await fyo.doc.getDoc('JournalEntry', je, {
+    skipDocumentCache: true,
+  });
+  await ((posted.accounts as Any[])[1] as Any).set(
+    'account',
+    'Gift Shop Sales'
+  );
+  const edited = await posted.sync().then(
+    () => null,
+    (e: Error) => e
+  );
+  fyo.doc.removeFromCache('JournalEntry', je);
+  const stored = (await fyo.db.getAllRaw('JournalEntryAccount', {
+    fields: ['account'],
+    filters: { parent: je, party: 'Donor Beta' },
+  })) as Any[];
+  t.ok(
+    edited?.message?.includes('a party is allowed only on'),
+    `a posted gift line moved in place to Gift Shop Sales, party kept, is refused (${
+      edited?.message ?? 'saved'
+    })`
+  );
+  t.equal(stored[0]?.account, 'Individual Gifts', 'the stored line is kept');
+});
+
+test('91b items 3, 4 and v2 S4 1, 3: entries with no donor, what the letter misses, pledges, made for', async (t) => {
+  const r = await read('get_donor_contributions', { year: 2026 });
+  // Item 3: the entries with no donor, by name.
+  t.equal(
+    r.unattributed.entries?.length,
+    r.unattributed.count,
+    'each entry with no donor is listed'
+  );
+  t.ok(
+    r.unattributed.entries?.every(
+      (e: Any) =>
+        e.schemaName === 'JournalEntry' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(e.date) &&
+        typeof e.amount === 'string' &&
+        typeof e.name === 'string'
+    ),
+    'with document, date and amount'
+  );
+  // v2 S4 1: a part-paid invoice's pledge names its invoice.
+  const l = donor(r, 'Donor Lambda');
+  t.ok(
+    l.pledges.some((x: Any) => x.name === D.lambda && x.pledged === '400.00'),
+    'the part-paid invoice is named with its 400 pledged'
+  );
+  // v2 S4 3: a letter made for an earlier amount.
+  const cn2 = await write('create_draft_credit_note', {
+    invoiceType: 'SalesInvoice',
+    invoice: D.kappa,
+    date: '2026-06-01',
+    lines: [{ item: 'Festival Sponsorship', quantity: 1 }],
+  });
+  await post([{ schemaName: 'SalesInvoice', name: cn2.name }]);
+  const k = contribution(
+    await read('get_donor_contributions', { year: 2026, party: 'Donor Kappa' }),
+    'Donor Kappa',
+    D.kappa
+  );
+  t.deepEqual(
+    [k?.amount, k?.acknowledged, k?.madeFor?.amount],
+    ['200.00', false, '300.00'],
+    'Kappa: 200 now, made for 300, changed since'
+  );
+
+  // Item 4: the letter needs the address and the EIN.
+  t.deepEqual(
+    r.letterMissing,
+    ['ein'],
+    'an address, no EIN: the EIN is missing'
+  );
+  const bad = await fails('update_accounting_settings', { ein: '12-345678' });
+  t.equal(bad.details?.field, 'ein', 'an EIN is 9 digits');
+  const set = await write('update_accounting_settings', { ein: '123456789' });
+  t.equal(set.after.ein, '12-3456789', 'stored as XX-XXXXXXX');
+  t.ok(set.auditRecord, 'recorded (SettingChanged)');
+  t.deepEqual(
+    (await read('get_donor_contributions', { year: 2026 })).letterMissing,
+    [],
+    'nothing missing'
+  );
+  const letter = await write('print_donor_letter', {
+    party: 'Donor Kappa',
+    year: 2026,
+  });
+  t.equal(letter.letter.organization.ein, '12-3456789', 'the letter has it');
+  // S4 4: a US letter's dates and dollars.
+  t.ok(
+    /^[A-Z][a-z]+ \d{1,2}, \d{4}$/.test(letter.letter.date),
+    `the date as a US letter writes it (${letter.letter.date})`
+  );
+  t.equal(letter.letter.rows[0]?.received, '$200.00', 'dollars, not "200.00"');
+  t.equal(letter.letter.rows[0]?.date, 'May 1, 2026');
+  t.notOk(
+    letter.letter.intro.includes('Amounts are in'),
+    'no "Amounts are in USD"'
+  );
+  const cleared = await write('update_accounting_settings', { ein: null });
+  t.equal(cleared.after.ein, null, 'null clears it');
+  t.deepEqual(
+    (await read('get_donor_contributions', { year: 2026 })).letterMissing,
+    ['ein'],
+    'and it is missing again'
+  );
+  // 91b v4 (verifier note): through the file, not the cache: no taxId row
+  // is stored, and a fresh read still finds it missing.
+  t.notOk(
+    (
+      await fyo.db.getSingleValues({
+        fieldname: 'taxId',
+        parent: 'AccountingSettings',
+      })
+    ).length,
+    'no taxId row is stored'
+  );
+  fyo.doc.removeFromCache('AccountingSettings', 'AccountingSettings');
+  await fyo.doc.getDoc('AccountingSettings');
+  t.deepEqual(
+    (await read('get_donor_contributions', { year: 2026 })).letterMissing,
+    ['ein'],
+    'read again from the file: still missing'
   );
 });
 

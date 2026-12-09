@@ -63,9 +63,11 @@ import {
 } from '../imports/bankLayouts';
 import {
   APP_DATE_FORMATS,
+  AppLine,
   AppStatement,
   PAYMENT_APP_LAYOUTS,
   PaymentAppLayout,
+  EVENTBRITE_FEE_TAX,
   nameKey,
   parsePaymentApp,
   zelleCounterparty,
@@ -108,21 +110,31 @@ const BANK_LINE = 'BankStatementLine';
  * `target` names the reconcile input (payment / journalEntry) for errors about
  * the document.
  */
-async function bankCall<T>(run: () => Promise<T>, target?: 'payment' | 'journalEntry'): Promise<T> {
+async function bankCall<T>(
+  run: () => Promise<T>,
+  target?: 'payment' | 'journalEntry'
+): Promise<T> {
   try {
     return await run();
   } catch (error) {
     if (error instanceof BankError) {
       const field = BANK_CODES[error.code]?.field;
-      throw bankToolError(error, target && field === 'payment' ? target : undefined);
+      throw bankToolError(
+        error,
+        target && field === 'payment' ? target : undefined
+      );
     }
 
     if (error instanceof ValidationError && /^CSV/.test(error.message)) {
       const field = /^CSV mapping/.test(error.message) ? 'mapping' : 'content';
-      throw new AgentToolError('VALIDATION_ERROR', `${field}: ${error.message}`, {
-        field,
-        issues: [{ field, message: error.message }],
-      });
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `${field}: ${error.message}`,
+        {
+          field,
+          issues: [{ field, message: error.message }],
+        }
+      );
     }
 
     throw error;
@@ -173,25 +185,57 @@ export function serializeLine(fyo: Fyo, line: BankLine) {
 /* import_bank_statement                                               */
 /* ------------------------------------------------------------------ */
 
-const DATE_FORMATS = ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY', 'DD.MM.YYYY'] as const;
+const DATE_FORMATS = [
+  'YYYY-MM-DD',
+  'DD/MM/YYYY',
+  'MM/DD/YYYY',
+  'DD.MM.YYYY',
+] as const;
 
 const mappingSpec = s.object(
   {
     date: s.column('Column with the line date.'),
     amount: s.optional(
-      s.column('One signed amount column: + money in, - money out. Give this, or moneyIn and/or moneyOut.')
+      s.column(
+        'One signed amount column: + money in, - money out. Give this, or moneyIn and/or moneyOut.'
+      )
     ),
-    moneyIn: s.optional(s.column('Unsigned money-in column (used when there is no signed amount column).')),
-    moneyOut: s.optional(s.column('Unsigned money-out column (used when there is no signed amount column).')),
+    moneyIn: s.optional(
+      s.column(
+        'Unsigned money-in column (used when there is no signed amount column).'
+      )
+    ),
+    moneyOut: s.optional(
+      s.column(
+        'Unsigned money-out column (used when there is no signed amount column).'
+      )
+    ),
     description: s.optional(s.column('Description / narrative column.')),
-    reference: s.optional(s.column('Bank reference column (matched against payment referenceId / journal entry referenceNumber).')),
+    reference: s.optional(
+      s.column(
+        'Bank reference column (matched against payment referenceId / journal entry referenceNumber).'
+      )
+    ),
     dateFormat: s.optional(s.enum(DATE_FORMATS, 'Default YYYY-MM-DD.')),
     decimalSeparator: s.optional(
-      s.enum(['.', ','] as const, 'Default ".". Thousands separators (space, apostrophe, the other separator) are ignored.')
+      s.enum(
+        ['.', ','] as const,
+        'Default ".". Thousands separators (space, apostrophe, the other separator) are ignored.'
+      )
     ),
-    delimiter: s.optional(s.enum([',', ';', '\t', '|'] as const, 'Field delimiter. Default ",".')),
-    hasHeader: s.optional(s.boolean('Whether the first row is a header. Default true. Without a header, columns are 0-based indexes.')),
-    invertSign: s.optional(s.boolean('Negate the signed amount column (for banks that show withdrawals as positive). Default false.')),
+    delimiter: s.optional(
+      s.enum([',', ';', '\t', '|'] as const, 'Field delimiter. Default ",".')
+    ),
+    hasHeader: s.optional(
+      s.boolean(
+        'Whether the first row is a header. Default true. Without a header, columns are 0-based indexes.'
+      )
+    ),
+    invertSign: s.optional(
+      s.boolean(
+        'Negate the signed amount column (for banks that show withdrawals as positive). Default false.'
+      )
+    ),
   },
   'Which CSV column holds what. A column is a header name (case-insensitive) or a 0-based index.'
 );
@@ -206,7 +250,8 @@ const importInput = s.object({
   content: s.string({
     compose: false,
     max: 900_000,
-    description: 'The statement as CSV text (RFC 4180: quoted fields, "" inside quotes, CRLF or LF).',
+    description:
+      'The statement as CSV text (RFC 4180: quoted fields, "" inside quotes, CRLF or LF).',
   }),
   mapping: s.optional(mappingSpec),
   layout: s.optional(
@@ -249,8 +294,18 @@ const importInput = s.object({
         "The statement's currency (ISO code, e.g. \"USD\"), if known; refused unless it is the account's (bankCode BANK_CURRENCY_MISMATCH). A vcb statement states its own currency. Amounts and balances are always read in the account's currency.",
     })
   ),
-  dryRun: s.optional(s.boolean('Read and check the statement, import nothing; returns the lines read (default false).')),
-  source: s.optional(s.string({ max: 200, description: 'Where the file came from, e.g. the file name. Stored on the statement.' })),
+  dryRun: s.optional(
+    s.boolean(
+      'Read and check the statement, import nothing; returns the lines read (default false).'
+    )
+  ),
+  source: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Where the file came from, e.g. the file name. Stored on the statement.',
+    })
+  ),
   openingBalance: s.optional(
     s.money({
       signed: true,
@@ -273,21 +328,47 @@ function mappingOf(args: ImportArgs): BankCsvMapping {
   const m = args.mapping;
   if (!m) throw fieldError('mapping', 'give a mapping, or a layout');
   const issues: FieldIssue[] = [];
-  if (m.amount === undefined && m.moneyIn === undefined && m.moneyOut === undefined) {
-    issues.push({ field: 'mapping.amount', message: 'give an amount column, or moneyIn and/or moneyOut columns' });
+  if (
+    m.amount === undefined &&
+    m.moneyIn === undefined &&
+    m.moneyOut === undefined
+  ) {
+    issues.push({
+      field: 'mapping.amount',
+      message: 'give an amount column, or moneyIn and/or moneyOut columns',
+    });
   }
-  if (m.amount !== undefined && (m.moneyIn !== undefined || m.moneyOut !== undefined)) {
-    issues.push({ field: 'mapping.amount', message: 'give either amount, or moneyIn/moneyOut, not both' });
+  if (
+    m.amount !== undefined &&
+    (m.moneyIn !== undefined || m.moneyOut !== undefined)
+  ) {
+    issues.push({
+      field: 'mapping.amount',
+      message: 'give either amount, or moneyIn/moneyOut, not both',
+    });
   }
   if (m.hasHeader === false) {
-    for (const key of ['date', 'amount', 'moneyIn', 'moneyOut', 'description', 'reference'] as const) {
+    for (const key of [
+      'date',
+      'amount',
+      'moneyIn',
+      'moneyOut',
+      'description',
+      'reference',
+    ] as const) {
       if (typeof m[key] === 'string') {
-        issues.push({ field: `mapping.${key}`, message: 'without a header row, columns must be 0-based indexes' });
+        issues.push({
+          field: `mapping.${key}`,
+          message: 'without a header row, columns must be 0-based indexes',
+        });
       }
     }
   }
   if (m.invertSign && m.amount === undefined) {
-    issues.push({ field: 'mapping.invertSign', message: 'applies only to a signed amount column' });
+    issues.push({
+      field: 'mapping.invertSign',
+      message: 'applies only to a signed amount column',
+    });
   }
   if (issues.length) throw validationError(issues);
 
@@ -310,7 +391,7 @@ export const importBankStatement: WriteTool = {
   name: 'import_bank_statement',
   kind: 'write',
   description:
-    "Import a bank statement from CSV text into a Bank or Cash account, with a column mapping (date; a signed amount column or moneyIn/moneyOut; optional description and reference). Every row is checked first; if any row is invalid nothing is imported and the error lists the bad rows. Each line is identified by its account, date, amount, description, reference and how many identical lines precede it in the file, so importing the same lines again creates nothing: they are returned as duplicates (a new statement is created only for new lines). The same lines with other balances are refused (CONFLICT, bankCode BANK_STATEMENT_CONFLICT). A statement for a foreign-currency account (e.g. a USD 1122-xx) is read in that currency: its lines keep `currency` and `foreignAmount` (their `amount` is 0; the VND value is fixed when each line is booked, at the rate on the bank advice) and its balances are in that currency. Posts nothing to the ledger. Then: list_unreconciled_bank_lines, suggest_matches, reconcile_bank_line.",
+    'Import a bank statement from CSV text into a Bank or Cash account, with a column mapping (date; a signed amount column or moneyIn/moneyOut; optional description and reference). Every row is checked first; if any row is invalid nothing is imported and the error lists the bad rows. Each line is identified by its account, date, amount, description, reference and how many identical lines precede it in the file, so importing the same lines again creates nothing: they are returned as duplicates (a new statement is created only for new lines). The same lines with other balances are refused (CONFLICT, bankCode BANK_STATEMENT_CONFLICT). A statement for a foreign-currency account (e.g. a USD 1122-xx) is read in that currency: its lines keep `currency` and `foreignAmount` (their `amount` is 0; the VND value is fixed when each line is booked, at the rate on the bank advice) and its balances are in that currency. Posts nothing to the ledger. Then: list_unreconciled_bank_lines, suggest_matches, reconcile_bank_line.',
   input: importInput,
   async run(ctx, args: ImportArgs) {
     const { fyo } = ctx;
@@ -441,7 +522,9 @@ export const importBankStatement: WriteTool = {
         ...layoutInfo,
         postedToLedger: false,
       },
-      reference: result.statement ? { schemaName: BANK_STATEMENT, name: result.statement } : null,
+      reference: result.statement
+        ? { schemaName: BANK_STATEMENT, name: result.statement }
+        : null,
     };
   },
 };
@@ -461,8 +544,6 @@ async function leafAccount(fyo: Fyo, field: string, value: string) {
   return res.name;
 }
 
-const FEE_TAX_PREFIX = 'Eventbrite tax on fees';
-
 /**
  * The fee account used at the last import with this layout (any app
  * account): the default the tool remembers. Read from the fee lines
@@ -480,9 +561,54 @@ async function rememberedFeeAccount(
     limit: 50,
   })) as { counterAccount?: string; description?: string }[];
   const row = rows.find(
-    (r) => !(r.description ?? '').startsWith(FEE_TAX_PREFIX)
+    (r) => !(r.description ?? '').startsWith(EVENTBRITE_FEE_TAX)
   );
   return row?.counterAccount ?? null;
+}
+
+/**
+ * #92 N1: an overlapping re-export. The statement holds only the rows not
+ * imported before, so its balances are the ones around those rows (from
+ * PayPal's running Balance), not the whole file's. When the new rows are
+ * not one unbroken run of the file, or the file has no per-row balances
+ * (Venmo, Eventbrite), no balances are taken and the note says why.
+ */
+function freshBalances(
+  parsed: AppStatement,
+  fresh: AppLine[],
+  duplicateRows: number[]
+): Pick<AppStatement, 'openingBalance' | 'closingBalance' | 'balanceNote'> {
+  const whole = {
+    openingBalance: parsed.openingBalance,
+    closingBalance: parsed.closingBalance,
+    balanceNote: parsed.balanceNote,
+  };
+  if (!duplicateRows.length || !fresh.length || whole.openingBalance === null) {
+    return whole;
+  }
+  const rows = new Set(fresh.map((l) => l.row));
+  const chain = parsed.rowBalances ?? [];
+  const at = chain.flatMap((r, i) => (rows.has(r.row) ? [i] : []));
+  const first = at[0];
+  const last = at[at.length - 1];
+  if (at.length === rows.size && at.length && last - first + 1 === at.length) {
+    return {
+      openingBalance: chain[first].before,
+      closingBalance: chain[last].after,
+      balanceNote: null,
+    };
+  }
+  return {
+    openingBalance: null,
+    closingBalance: null,
+    balanceNote: `rows ${duplicateRows.join(
+      ', '
+    )} were imported before, and the file's balances (${
+      whole.openingBalance
+    } to ${
+      whole.closingBalance ?? '?'
+    }) are not this statement's, which holds only the new rows; give openingBalance and closingBalance`,
+  };
 }
 
 /** Transaction ids already imported on the account. */
@@ -533,6 +659,11 @@ async function importPaymentApp(
     .flatMap((id) => parsed.rowsById.get(id) ?? [])
     .sort((a, b) => a - b);
   const fresh = parsed.lines.filter((l) => !seen.has(l.externalId));
+  const { openingBalance, closingBalance, balanceNote } = freshBalances(
+    parsed,
+    fresh,
+    duplicateRows
+  );
 
   // Fee and transfer accounts.
   const freshFees = fresh.some((l) => l.kind === 'Fee');
@@ -617,9 +748,9 @@ async function importPaymentApp(
     feeTaxAccount: parsed.hasFeeTax ? feeTaxAccount : null,
     transferAccount,
     converted: parsed.converted,
-    openingBalance: parsed.openingBalance,
-    closingBalance: parsed.closingBalance,
-    balanceNote: parsed.balanceNote,
+    openingBalance,
+    closingBalance,
+    balanceNote,
     ...(layout === 'eventbrite' ? { reserveHeld: parsed.reserveHeld } : {}),
   };
 
@@ -671,8 +802,8 @@ async function importPaymentApp(
       lines,
       source: args.source,
       currency: accountCurrency,
-      openingBalance: args.openingBalance ?? parsed.openingBalance ?? undefined,
-      closingBalance: args.closingBalance ?? parsed.closingBalance ?? undefined,
+      openingBalance: args.openingBalance ?? openingBalance ?? undefined,
+      closingBalance: args.closingBalance ?? closingBalance ?? undefined,
     })
   );
   const kinds = new Map<string, string>();
@@ -687,7 +818,8 @@ async function importPaymentApp(
       currency: accountCurrency,
       linesInFile: parsed.lines.length,
       created: result.created.length,
-      duplicates: result.duplicates.length + (parsed.lines.length - lines.length),
+      duplicates:
+        result.duplicates.length + (parsed.lines.length - lines.length),
       createdLines: result.created.map((name) => ({
         name,
         kind: kinds.get(name),
@@ -754,7 +886,9 @@ export const listUnreconciledBankLinesTool: ReadTool = {
           'statement',
           `statement ${input.statement} is for account "${String(
             statement.account
-          )}", not "${filters.account}"; give one of them, or both for the same account`,
+          )}", not "${
+            filters.account
+          }"; give one of them, or both for the same account`,
           'VALIDATION_ERROR',
           { account: filters.account, statementAccount: statement.account }
         );
@@ -787,29 +921,58 @@ export const listUnreconciledBankLinesTool: ReadTool = {
 const suggestInput = s.object({
   line: s.string({ max: 200, description: 'Bank line name, e.g. "BSL-…".' }),
   windowDays: s.optional(
-    s.int({ min: 0, max: 31, description: `Days either side of the line date to search. Default ${MATCH_WINDOW_DAYS}.` })
+    s.int({
+      min: 0,
+      max: 31,
+      description: `Days either side of the line date to search. Default ${MATCH_WINDOW_DAYS}.`,
+    })
   ),
 });
+
+/**
+ * The Party whose name is `counterparty`, case, accents and punctuation
+ * ignored (nameKey). #92 N3: first only the parties whose name contains the
+ * counterparty's longest word (SQL LIKE, so case-blind for ASCII); every
+ * party is read only when that finds none, so a name that differs by an
+ * accent ("José" for "Jose") still matches.
+ */
+async function partyNamed(fyo: Fyo, counterparty: string) {
+  const key = nameKey(counterparty);
+  if (!key) return null;
+  const word = key.split(' ').reduce((a, b) => (b.length > a.length ? b : a));
+  const named = (rows: { name: string }[]) =>
+    rows.find((p) => nameKey(p.name) === key)?.name ?? null;
+  const near = (await fyo.db.getAllRaw('Party', {
+    fields: ['name'],
+    filters: { name: ['like', `%${word}%`] },
+  })) as { name: string }[];
+  return (
+    named(near) ??
+    named(
+      (await fyo.db.getAllRaw('Party', { fields: ['name'] })) as {
+        name: string;
+      }[]
+    )
+  );
+}
 
 export const suggestMatchesTool: ReadTool = {
   name: 'suggest_matches',
   kind: 'read',
-  description: `Posted Payments and JournalEntries a bank line can be reconciled to: same bank account, same signed amount (on a foreign-currency account, the same signed foreign amount: the line's foreignAmount against what the document posted to the account in its currency, foreignDebit - foreignCredit; only journal entries post to a foreign account), dated within windowDays (default ${MATCH_WINDOW_DAYS}) of the line, not cleared by another line on this account. Best first: reference matches, then the line's party (partyMatches), then nearest date. counterparty is the other party's name: from a payment-app export (PayPal Name, Venmo From/To), or read from a Zelle line's description ("Zelle payment from …", "ZELLE TO … ON 01/15", "Zelle Transfer Conf# …; …"); partyMatch is the Party with that name (case and punctuation ignored), else null; with no candidate and a partyMatch, suggestedDraft is a Payment for that party. A document dated earlier (e.g. a cheque cleared weeks later) can still be reconciled: look wider with windowDays. Empty: post the missing payment (create_draft_payment against the invoice, or create_draft_from_bank_line), then reconcile.`,
+  description: `Posted Payments and JournalEntries a bank line can be reconciled to: same bank account, same signed amount (on a foreign-currency account, the same signed foreign amount: the line's foreignAmount against what the document posted to the account in its currency, foreignDebit - foreignCredit; only journal entries post to a foreign account), dated within windowDays (default ${MATCH_WINDOW_DAYS}) of the line, not cleared by another line on this account. Best first: reference matches, then the line's party (partyMatches), then nearest date. counterparty is the other party's name: from a payment-app export (PayPal Name, Venmo From/To), or read from a Zelle line's description ("Zelle payment from …", "ZELLE TO … ON 01/15", "Zelle Transfer Conf# …; …"); partyMatch is the Party with that name (case and punctuation ignored), else null; with no candidate and a partyMatch, suggestedDraft is a Payment for that party, or (#96), for money out to a claimant the company owes exactly the line's amount on one untyped liability (a claims payable such as 3388 or "Volunteer Reimbursements": posted, less draft payments), a JournalEntry { type, account: that payable, party } to pass to create_draft_from_bank_line. A document dated earlier (e.g. a cheque cleared weeks later) can still be reconciled: look wider with windowDays. Empty: post the missing payment (create_draft_payment against the invoice, or create_draft_from_bank_line), then reconcile.`,
   input: suggestInput,
   async run(ctx, input: InferShape<typeof suggestInput.shape>) {
     const line = await bankCall(() => getBankLine(ctx.fyo, input.line));
     const windowDays = input.windowDays ?? MATCH_WINDOW_DAYS;
-    const candidates = await bankCall(() => suggestMatches(ctx.fyo, line.name, windowDays));
+    const candidates = await bankCall(() =>
+      suggestMatches(ctx.fyo, line.name, windowDays)
+    );
     // #92: the other party, from the export or a Zelle description.
-    const counterparty = line.counterparty || zelleCounterparty(line.description);
-    let partyMatch: string | null = null;
-    if (counterparty) {
-      const key = nameKey(counterparty);
-      const parties = (await ctx.fyo.db.getAllRaw('Party', {
-        fields: ['name'],
-      })) as { name: string }[];
-      partyMatch = parties.find((p) => nameKey(p.name) === key)?.name ?? null;
-    }
+    const counterparty =
+      line.counterparty || zelleCounterparty(line.description);
+    const partyMatch = counterparty
+      ? await partyNamed(ctx.fyo, counterparty)
+      : null;
     const ranked = candidates
       .map((c, i) => ({ c, i, party: !!partyMatch && c.party === partyMatch }))
       .sort(
@@ -818,15 +981,24 @@ export const suggestMatchesTool: ReadTool = {
           Number(b.party) - Number(a.party) ||
           a.i - b.i
       );
+    let suggestedDraft: Record<string, string> | null = null;
+    if (
+      !candidates.length &&
+      partyMatch &&
+      line.kind !== 'Fee' &&
+      line.kind !== 'Transfer'
+    ) {
+      const payable = await claimantPayable(ctx.fyo, line, partyMatch);
+      suggestedDraft = payable
+        ? { type: JOURNAL_ENTRY, account: payable, party: partyMatch }
+        : { type: PAYMENT, party: partyMatch };
+    }
     return {
       line: serializeLine(ctx.fyo, line),
       windowDays,
       counterparty: counterparty ?? null,
       partyMatch,
-      suggestedDraft:
-        !candidates.length && partyMatch && line.kind !== 'Fee' && line.kind !== 'Transfer'
-          ? { type: PAYMENT, party: partyMatch }
-          : null,
+      suggestedDraft,
       candidates: ranked.map(({ c, party }) => ({
         schemaName: c.schemaName,
         name: c.name,
@@ -845,7 +1017,10 @@ export const suggestMatchesTool: ReadTool = {
 };
 
 const reconciliationInput = s.object({
-  statement: s.string({ max: 200, description: 'Statement name from import_bank_statement, e.g. "BST-…".' }),
+  statement: s.string({
+    max: 200,
+    description: 'Statement name from import_bank_statement, e.g. "BST-…".',
+  }),
 });
 
 export const getBankReconciliationTool: ReadTool = {
@@ -857,9 +1032,13 @@ export const getBankReconciliationTool: ReadTool = {
   async run(ctx, input: InferShape<typeof reconciliationInput.shape>) {
     const { fyo } = ctx;
     if (!(await loadRaw(fyo, BANK_STATEMENT, input.statement))) {
-      throw new AgentToolError('NOT_FOUND', `statement: ${BANK_STATEMENT} "${input.statement}" does not exist`, {
-        field: 'statement',
-      });
+      throw new AgentToolError(
+        'NOT_FOUND',
+        `statement: ${BANK_STATEMENT} "${input.statement}" does not exist`,
+        {
+          field: 'statement',
+        }
+      );
     }
     const r = await getBankReconciliation(fyo, input.statement);
     return {
@@ -870,21 +1049,34 @@ export const getBankReconciliationTool: ReadTool = {
       foreign: r.foreign,
       ledgerBalance: moneyToString(r.ledgerBalance),
       baseLedgerBalance: moneyToString(r.baseLedgerBalance),
-      statementBalance: r.statementBalance ? moneyToString(r.statementBalance) : null,
+      statementBalance: r.statementBalance
+        ? moneyToString(r.statementBalance)
+        : null,
       difference: r.difference ? moneyToString(r.difference) : null,
       reconciled: r.difference ? r.difference.isZero() : null,
       openingDifference: r.openingDifference
         ? {
             date: r.openingDifference.date,
             ledgerBefore: moneyToString(r.openingDifference.ledgerBefore),
-            statementOpening: moneyToString(r.openingDifference.statementOpening),
+            statementOpening: moneyToString(
+              r.openingDifference.statementOpening
+            ),
             clearedSince: moneyToString(r.openingDifference.clearedSince),
             amount: moneyToString(r.openingDifference.amount),
-            candidates: r.openingDifference.candidates.map((d) => ({ ...d, amount: moneyToString(d.amount) })),
+            candidates: r.openingDifference.candidates.map((d) => ({
+              ...d,
+              amount: moneyToString(d.amount),
+            })),
           }
         : null,
-      unreconciledLines: r.unreconciledLines.map((l) => ({ ...l, amount: moneyToString(l.amount) })),
-      unclearedDocuments: r.unclearedDocuments.map((d) => ({ ...d, amount: moneyToString(d.amount) })),
+      unreconciledLines: r.unreconciledLines.map((l) => ({
+        ...l,
+        amount: moneyToString(l.amount),
+      })),
+      unclearedDocuments: r.unclearedDocuments.map((d) => ({
+        ...d,
+        amount: moneyToString(d.amount),
+      })),
     };
   },
 };
@@ -896,8 +1088,19 @@ export const getBankReconciliationTool: ReadTool = {
 const reconcileInput = s.object({
   ...writeFields,
   line: s.string({ max: 200, description: 'Bank line name, e.g. "BSL-…".' }),
-  payment: s.optional(s.string({ max: 200, description: 'A posted Payment to reconcile the line to. Give payment or journalEntry, not both.' })),
-  journalEntry: s.optional(s.string({ max: 200, description: 'A posted JournalEntry to reconcile the line to.' })),
+  payment: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'A posted Payment to reconcile the line to. Give payment or journalEntry, not both.',
+    })
+  ),
+  journalEntry: s.optional(
+    s.string({
+      max: 200,
+      description: 'A posted JournalEntry to reconcile the line to.',
+    })
+  ),
 });
 
 export const reconcileBankLineTool: WriteTool = {
@@ -908,7 +1111,12 @@ export const reconcileBankLineTool: WriteTool = {
   async run(ctx, input: InferShape<typeof reconcileInput.shape>) {
     const { fyo } = ctx;
     if (!!input.payment === !!input.journalEntry) {
-      throw validationError([{ field: 'payment', message: 'give exactly one of payment or journalEntry' }]);
+      throw validationError([
+        {
+          field: 'payment',
+          message: 'give exactly one of payment or journalEntry',
+        },
+      ]);
     }
 
     const result = await bankCall(
@@ -938,7 +1146,10 @@ export const reconcileBankLineTool: WriteTool = {
 
 const unreconcileInput = s.object({
   ...writeFields,
-  line: s.string({ max: 200, description: 'A Reconciled bank line name, e.g. "BSL-…".' }),
+  line: s.string({
+    max: 200,
+    description: 'A Reconciled bank line name, e.g. "BSL-…".',
+  }),
 });
 
 export const unreconcileBankLineTool: WriteTool = {
@@ -950,13 +1161,18 @@ export const unreconcileBankLineTool: WriteTool = {
   async run(ctx, input: InferShape<typeof unreconcileInput.shape>) {
     const { fyo } = ctx;
     const result = await bankCall(() =>
-      unreconcileBankLine(fyo, input.line, { by: input.agentId, reason: input.reason })
+      unreconcileBankLine(fyo, input.line, {
+        by: input.agentId,
+        reason: input.reason,
+      })
     );
     const line = await getBankLine(fyo, result.line);
     return {
       result: {
         line: serializeLine(fyo, line),
-        unreconciledFrom: result.schemaName ? { schemaName: result.schemaName, name: result.name } : null,
+        unreconciledFrom: result.schemaName
+          ? { schemaName: result.schemaName, name: result.name }
+          : null,
         changed: result.changed,
         auditRecord: result.auditRecord,
         postedToLedger: false,
@@ -972,7 +1188,10 @@ export const unreconcileBankLineTool: WriteTool = {
 
 const draftInput = s.object({
   ...writeFields,
-  line: s.string({ max: 200, description: 'An Unreconciled bank line name, e.g. "BSL-…".' }),
+  line: s.string({
+    max: 200,
+    description: 'An Unreconciled bank line name, e.g. "BSL-…".',
+  }),
   type: s.enum(
     [PAYMENT, JOURNAL_ENTRY] as const,
     'Payment: money from a customer / to a supplier, on account (not against an invoice; to pay an invoice use create_draft_payment instead); company-currency lines only. JournalEntry: any other movement (bank charges, interest, transfers), against `account`; the only type for a line on a foreign-currency account.'
@@ -981,17 +1200,22 @@ const draftInput = s.object({
     s.string({
       max: 200,
       description:
-        'type Payment: the customer (money in) or supplier (money out); required. type JournalEntry: the party on the `account` line, when `account` is receivable or payable (131, 331): it then counts in the party\'s outstanding; or an untyped asset or liability leaf such as an employee advance (141) or 3388 (#44: any role, read per party in the ledger, in no outstanding).',
+        "type Payment: the customer (money in) or supplier (money out); required. type JournalEntry: the party on the `account` line, when `account` is receivable or payable (131, 331): it then counts in the party's outstanding; or an untyped asset or liability leaf such as an employee advance (141) or 3388 (#44: any role, read per party in the ledger, in no outstanding).",
     })
   ),
   partyAccount: s.optional(
     s.string({
       max: 200,
       description:
-        "type Payment: the Receivable/Payable account, by name or TT133 code (e.g. \"131\"). Default: the party's default.",
+        'type Payment: the Receivable/Payable account, by name or TT133 code (e.g. "131"). Default: the party\'s default.',
     })
   ),
-  paymentMethod: s.optional(s.string({ max: 200, description: 'type Payment: e.g. "Bank", "Transfer".' })),
+  paymentMethod: s.optional(
+    s.string({
+      max: 200,
+      description: 'type Payment: e.g. "Bank", "Transfer".',
+    })
+  ),
   account: s.optional(
     s.string({
       max: 200,
@@ -999,7 +1223,12 @@ const draftInput = s.object({
         'type JournalEntry: the other side of the bank movement (an expense, income, or another bank account), by name or TT133 code (e.g. "64227"). Required for JournalEntry. An account that does not exist or is a group is refused (bankCode BANK_ACCOUNT_NOT_FOUND / BANK_ACCOUNT_INVALID).',
     })
   ),
-  entryType: s.optional(s.string({ max: 100, description: 'type JournalEntry: default "Bank Entry".' })),
+  entryType: s.optional(
+    s.string({
+      max: 100,
+      description: 'type JournalEntry: default "Bank Entry".',
+    })
+  ),
   exchangeRate: s.optional(
     s.money({
       description:
@@ -1036,11 +1265,21 @@ async function checkDraftArgs(
       issues.push({ field: 'party', message: 'required for type Payment' });
     } else {
       const party = await loadRaw(fyo, 'Party', args.party);
-      if (!party) issues.push({ field: 'party', message: `Party "${args.party}" does not exist` });
+      if (!party)
+        issues.push({
+          field: 'party',
+          message: `Party "${args.party}" does not exist`,
+        });
       else assertCompanyCurrency(fyo, party.currency, 'party');
     }
-    if (args.paymentMethod && !(await loadRaw(fyo, 'PaymentMethod', args.paymentMethod))) {
-      issues.push({ field: 'paymentMethod', message: `PaymentMethod "${args.paymentMethod}" does not exist` });
+    if (
+      args.paymentMethod &&
+      !(await loadRaw(fyo, 'PaymentMethod', args.paymentMethod))
+    ) {
+      issues.push({
+        field: 'paymentMethod',
+        message: `PaymentMethod "${args.paymentMethod}" does not exist`,
+      });
     }
   } else if (args.party && !(await loadRaw(fyo, 'Party', args.party))) {
     issues.push({
@@ -1052,10 +1291,15 @@ async function checkDraftArgs(
   // #92: a payment-app fee or transfer line names its own account (the fee
   // account, the bank payouts go to); an `account` given still wins.
   const ledgerAccount =
-    args.type === PAYMENT ? args.partyAccount : args.account ?? lineAccount ?? undefined;
+    args.type === PAYMENT
+      ? args.partyAccount
+      : args.account ?? lineAccount ?? undefined;
   const ledgerField = args.type === PAYMENT ? 'partyAccount' : 'account';
   if (args.type === JOURNAL_ENTRY && !ledgerAccount) {
-    issues.push({ field: 'account', message: 'required for type JournalEntry' });
+    issues.push({
+      field: 'account',
+      message: 'required for type JournalEntry',
+    });
   }
   let resolved: string | undefined;
   let bankCode: string | undefined;
@@ -1083,6 +1327,39 @@ async function checkDraftArgs(
 }
 
 /**
+ * #96 Q4: for money out to a claimant, the one untyped liability (3388, a
+ * reimbursement payable: the accounts moreThanOwed reads) on which the
+ * company owes them exactly the line's amount, posted less draft payments.
+ * None, or two that each owe it: null (suggest_matches keeps the Payment).
+ * A line on a foreign-currency account is never one: its amount is 0 and
+ * its draft needs a rate.
+ */
+async function claimantPayable(
+  fyo: Fyo,
+  line: BankLine,
+  party: string
+): Promise<string | null> {
+  if (line.currency) return null;
+  const out = -(parseUnits(moneyToString(line.amount)) ?? ZERO);
+  if (out <= ZERO) return null;
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account'],
+    filters: { party, reverted: false },
+  })) as { account: string }[];
+  const found: string[] = [];
+  for (const account of [...new Set(rows.map((r) => r.account))].sort()) {
+    const acc = (await loadRaw(fyo, 'Account', account)) as {
+      rootType?: string;
+      accountType?: string | null;
+    } | null;
+    if (acc?.rootType !== 'Liability' || acc.accountType) continue;
+    if ((await owedToEmployee(fyo, account, party)) === out)
+      found.push(account);
+  }
+  return found.length === 1 ? found[0] : null;
+}
+
+/**
  * #96: a journal entry drafted from a bank line that pays a claimant more
  * than the claims payable holds for them (posted, less other draft
  * payments) says so. A warning, never a refusal: such an account may hold
@@ -1098,7 +1375,10 @@ async function moreThanOwed(fyo: Fyo, entry: string, party: string) {
   for (const row of rows) {
     const debit = parseUnits(String(row.debit ?? 0)) ?? ZERO;
     if (debit <= ZERO) continue;
-    const acc = (await loadRaw(fyo, 'Account', row.account)) as { rootType?: string; accountType?: string | null } | null;
+    const acc = (await loadRaw(fyo, 'Account', row.account)) as {
+      rootType?: string;
+      accountType?: string | null;
+    } | null;
     if (acc?.rootType !== 'Liability' || acc.accountType) continue;
     const owed = await owedToEmployee(fyo, row.account, party, [entry]);
     if (debit <= owed) continue;
@@ -1108,7 +1388,12 @@ async function moreThanOwed(fyo: Fyo, entry: string, party: string) {
       party,
       amount: show(fyo, debit),
       owed: show(fyo, owed),
-      message: `the draft pays ${party} ${show(fyo, debit)} on ${row.account}, more than is owed to them there (${show(fyo, owed)}, posted, less other draft payments): check the claim before requesting approval`,
+      message: `the draft pays ${party} ${show(fyo, debit)} on ${
+        row.account
+      }, more than is owed to them there (${show(
+        fyo,
+        owed
+      )}, posted, less other draft payments): check the claim before requesting approval`,
     });
   }
   return out;
@@ -1116,25 +1401,34 @@ async function moreThanOwed(fyo: Fyo, entry: string, party: string) {
 
 async function describeDraft(fyo: Fyo, schemaName: string, name: string) {
   const doc = await loadDoc(fyo, schemaName, name, 'line');
-  return schemaName === PAYMENT ? await draftResult(fyo, doc) : await serializeJournalEntry(fyo, doc);
+  return schemaName === PAYMENT
+    ? await draftResult(fyo, doc)
+    : await serializeJournalEntry(fyo, doc);
 }
 
 export const createDraftFromBankLineTool: WriteTool = {
   name: 'create_draft_from_bank_line',
   kind: 'write',
   description:
-    'For a bank line nothing matches: create a DRAFT Payment (type Payment, on account, for a party) or JournalEntry (type JournalEntry, bank against `account`, with `party` on a receivable or payable account, or on an untyped asset or liability account such as 141) for the line\'s date and amount. A line on a foreign-currency account takes type JournalEntry only (BANK_FOREIGN_LINE_NEEDS_JOURNAL), with the `exchangeRate` printed on the bank advice (BANK_EXCHANGE_RATE_REQUIRED; Pacioli never picks one) and a company-currency `account` (BANK_COUNTER_ACCOUNT_FOREIGN: book a transfer between foreign accounts with create_draft_journal_entry and reconcile the line to it); a company-currency line takes no rate (BANK_EXCHANGE_RATE_NOT_ALLOWED). Posts nothing; the line becomes Drafted. To finish: request_approval for the draft, the approver approves it, submit_document, then reconcile_bank_line { line, payment | journalEntry }. A line that already has a draft returns that draft (created: false); asking for a different kind of draft is refused (CONFLICT). #96: a journal entry paying a claimant on an untyped liability (3388, a reimbursement payable) more than is owed to them there (posted, less other draft payments) comes with a MORE_THAN_OWED warning; it is still drafted.',
+    "For a bank line nothing matches: create a DRAFT Payment (type Payment, on account, for a party) or JournalEntry (type JournalEntry, bank against `account`, with `party` on a receivable or payable account, or on an untyped asset or liability account such as 141) for the line's date and amount. A line on a foreign-currency account takes type JournalEntry only (BANK_FOREIGN_LINE_NEEDS_JOURNAL), with the `exchangeRate` printed on the bank advice (BANK_EXCHANGE_RATE_REQUIRED; Pacioli never picks one) and a company-currency `account` (BANK_COUNTER_ACCOUNT_FOREIGN: book a transfer between foreign accounts with create_draft_journal_entry and reconcile the line to it); a company-currency line takes no rate (BANK_EXCHANGE_RATE_NOT_ALLOWED). Posts nothing; the line becomes Drafted. To finish: request_approval for the draft, the approver approves it, submit_document, then reconcile_bank_line { line, payment | journalEntry }. A line that already has a draft returns that draft (created: false); asking for a different kind of draft is refused (CONFLICT). #96: a journal entry paying a claimant on an untyped liability (3388, a reimbursement payable) more than is owed to them there (posted, less other draft payments) comes with a MORE_THAN_OWED warning; it is still drafted.",
   input: draftInput,
   async run(ctx, args: DraftArgs, call) {
     const { fyo } = ctx;
 
-    if (call.reference && (await loadRaw(fyo, call.reference.schemaName, call.reference.name))) {
+    if (
+      call.reference &&
+      (await loadRaw(fyo, call.reference.schemaName, call.reference.name))
+    ) {
       const line = await getBankLine(fyo, args.line);
       return {
         result: {
           line: serializeLine(fyo, line),
           created: false,
-          draft: await describeDraft(fyo, call.reference.schemaName, call.reference.name),
+          draft: await describeDraft(
+            fyo,
+            call.reference.schemaName,
+            call.reference.name
+          ),
         },
         reference: call.reference,
       };
@@ -1168,7 +1462,12 @@ export const createDraftFromBankLineTool: WriteTool = {
         if (mismatch) {
           throw conflict(
             `line: bank line ${existing.name} already has draft ${schemaName} ${name}; ${mismatch}. Nothing was created.`,
-            { field: 'line', bankCode: 'BANK_LINE_ALREADY_DRAFTED', schemaName, name }
+            {
+              field: 'line',
+              bankCode: 'BANK_LINE_ALREADY_DRAFTED',
+              schemaName,
+              name,
+            }
           );
         }
       }
@@ -1179,7 +1478,12 @@ export const createDraftFromBankLineTool: WriteTool = {
         fyo,
         args.line,
         args.type === PAYMENT
-          ? { type: 'Payment', party: args.party!, account: ledgerAccount, paymentMethod: args.paymentMethod }
+          ? {
+              type: 'Payment',
+              party: args.party!,
+              account: ledgerAccount,
+              paymentMethod: args.paymentMethod,
+            }
           : {
               type: 'JournalEntry',
               account: ledgerAccount!,
@@ -1192,7 +1496,9 @@ export const createDraftFromBankLineTool: WriteTool = {
     await call.attach(result.schemaName, result.name);
     const line = await getBankLine(fyo, result.line);
     const warnings =
-      result.schemaName === JOURNAL_ENTRY && args.party ? await moreThanOwed(fyo, result.name, args.party) : [];
+      result.schemaName === JOURNAL_ENTRY && args.party
+        ? await moreThanOwed(fyo, result.name, args.party)
+        : [];
 
     return {
       result: {
@@ -1223,7 +1529,9 @@ async function assertTransferNotDrafted(
   line: BankLine,
   counterAccount: string
 ) {
-  const type = (await fyo.db.get('Account', counterAccount, ['accountType'])) as {
+  const type = (await fyo.db.get('Account', counterAccount, [
+    'accountType',
+  ])) as {
     accountType?: string;
   };
   if (!['Bank', 'Cash'].includes(type.accountType ?? '')) return;
@@ -1246,7 +1554,9 @@ async function assertTransferNotDrafted(
           : acc.add((r.debit ?? 0) as string).sub((r.credit ?? 0) as string),
       fyo.pesa(0)
     );
-    return sum.eq(line.currency ? line.foreignAmount ?? fyo.pesa(0) : line.amount);
+    return sum.eq(
+      line.currency ? line.foreignAmount ?? fyo.pesa(0) : line.amount
+    );
   };
 
   const posted: MatchCandidate[] = await suggestMatches(fyo, line.name);
@@ -1280,8 +1590,12 @@ async function assertTransferNotDrafted(
     if (days > MATCH_WINDOW_DAYS) continue;
     if (!(await movesHere(other.journalEntry))) continue;
     throw conflict(
-      `line: this transfer is already drafted as JournalEntry ${other.journalEntry} from bank line ${other.name} on ${counterAccount}; ${
-        je.submitted ? 'it is posted' : 'post it (request_approval, submit_document)'
+      `line: this transfer is already drafted as JournalEntry ${
+        other.journalEntry
+      } from bank line ${other.name} on ${counterAccount}; ${
+        je.submitted
+          ? 'it is posted'
+          : 'post it (request_approval, submit_document)'
       }, then reconcile this line to it with reconcile_bank_line. Nothing was created.`,
       {
         field: 'line',
@@ -1298,7 +1612,8 @@ async function assertTransferNotDrafted(
 /** The bankCode for an account name or code that resolves to no leaf. */
 function accountRefCode(reason: AccountRefReason): string {
   if (reason === 'ambiguous') return 'BANK_ACCOUNT_AMBIGUOUS';
-  if (reason === 'group' || reason === 'disabled') return 'BANK_ACCOUNT_INVALID';
+  if (reason === 'group' || reason === 'disabled')
+    return 'BANK_ACCOUNT_INVALID';
   return 'BANK_ACCOUNT_NOT_FOUND';
 }
 
