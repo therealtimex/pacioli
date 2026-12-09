@@ -60,10 +60,12 @@
 # (ui r139); 307 with testTrialBalanceRootOrder (core2 r119); 310 with
 # #109's and #114's specs (agent r181, tools r131); 311 with
 # testUiFollowupsR140 (ui r140); 312 with #107/#98's testOrganizationType
-# (core r95); 313 with #114's testEInvoiceBlock (core r96).
+# (core r95); 313 with #114's testEInvoiceBlock (core r96); 316 with
+# master's 313, testEInvoiceBlock, and testEInvoiceApprovals and
+# testEInvoiceGolden (agent r183).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=313
+MIN_SPEC_FILES=316
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
