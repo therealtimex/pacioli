@@ -1138,6 +1138,21 @@ const vatReturnQuery = s.object({
   investmentOffset: amountParam('[40b]'),
   refundRequested: amountParam('[42]'),
 });
+// agent r186: comma-separated; present and empty says there are none.
+const fctPaymentsParam = s.optional(
+  s.string({
+    max: 10000,
+    description:
+      'Payments from 3334 that pay a foreign contractor’s CIT, comma-separated; empty for none.',
+  })
+);
+const listParam = (v: string | undefined) =>
+  v === undefined
+    ? undefined
+    : v
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean);
 const citQuartersQuery = s.object({
   year: s.string({ max: 4, description: 'YYYY.' }),
   annualEstimate: amountParam(
@@ -1146,6 +1161,7 @@ const citQuartersQuery = s.object({
   annualFinalised: amountParam('03/TNDN, once known.'),
   priorYearInQ1: amountParam('An earlier year’s tax booked in Q1 (r183).'),
   citAccount: s.optional(s.string({ max: 40 })),
+  fctPayments: fctPaymentsParam,
 });
 // #109 part 3 (agent r184): 03/TNDN; nonDeductibleAccounts comma-separated.
 const citReturnQuery = s.object({
@@ -1154,6 +1170,7 @@ const citReturnQuery = s.object({
   nonDeductibleAccounts: s.optional(s.string({ max: 1000 })),
   priorYearInQ1: amountParam('An earlier year’s tax booked in Q1.'),
   citAccount: s.optional(s.string({ max: 40 })),
+  fctPayments: fctPaymentsParam,
 });
 // #24: India's GST register and GSTR-1.
 const gstRegisterQuery = s.object({
@@ -2309,7 +2326,11 @@ const ROUTES: Record<
       citQuarters: await read(
         fyo,
         'get_cit_quarters',
-        defined({ ...q, year: Number(q.year) })
+        defined({
+          ...q,
+          year: Number(q.year),
+          fctPayments: listParam(q.fctPayments),
+        })
       ),
     };
   },
@@ -2333,6 +2354,7 @@ const ROUTES: Record<
           ...q,
           year: Number(q.year),
           nonDeductibleAccounts: accounts?.length ? accounts : undefined,
+          fctPayments: listParam(q.fctPayments),
         })
       ),
     };

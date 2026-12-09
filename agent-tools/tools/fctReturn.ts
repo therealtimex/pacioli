@@ -57,7 +57,7 @@ import { ReadTool } from '../types';
 import { requireVietnam } from './payroll';
 import { TAX_RETURN_PREVIEW_NOTE } from './pitReturn';
 import { accountKinds, taxMoney as money } from './taxLedger';
-import { vatPeriod } from './vatReturn';
+import { vatPeriod } from './taxPeriod';
 import { companyCurrency } from '../helpers';
 import { ledgerDateToISO } from '../money';
 
@@ -193,7 +193,7 @@ const rateOn = (table: Rate[], date: string) => {
 const VAT_GROUPS = Object.keys(FCT_VAT_RATES) as [string, ...string[]];
 const CIT_LINES = Object.keys(FCT_CIT_RATES) as [string, ...string[]];
 
-const contractorSpec = s.object({
+export const contractorSpec = s.object({
   party: s.string({
     min: 1,
     max: 140,

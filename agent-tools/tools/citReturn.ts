@@ -197,6 +197,13 @@ const citReturn = s.object({
   citAccount: s.optional(
     s.string({ max: 40, description: 'The CIT payable account; default 3334.' })
   ),
+  fctPayments: s.optional(
+    s.array(s.string({ min: 1, max: 140 }), {
+      max: 500,
+      description:
+        'As get_cit_quarters (agent r186): the payments from 3334 that pay a foreign contractor’s CIT withheld, left out of G2; an empty list says there are none.',
+    })
+  ),
 });
 type CitReturnArgs = InferShape<typeof citReturn.shape>;
 
@@ -370,6 +377,9 @@ export const getCitReturnTool: ReadTool = {
         ? { priorYearInQ1: args.priorYearInQ1 }
         : {}),
       ...(args.citAccount !== undefined ? { citAccount: args.citAccount } : {}),
+      ...(args.fctPayments !== undefined
+        ? { fctPayments: args.fctPayments }
+        : {}),
     })) as Any;
     const opening = u(quarters.openingOwed.amount);
     const g1 = opening < ZERO ? -opening : ZERO;
@@ -585,7 +595,11 @@ export const getCitReturnTool: ReadTool = {
         share: quarters.yearTotals.requiredShare,
         meetsShare: quarters.yearTotals.meetsShare,
         issues: (quarters.issues as Any[]).filter((i) =>
-          ['CIT_PROVISIONAL_SHORT', 'CIT_SHARE_NEEDS_DEADLINE'].includes(i.code)
+          [
+            'CIT_PROVISIONAL_SHORT',
+            'CIT_SHARE_NEEDS_DEADLINE',
+            'CIT_FCT_PAYMENTS_UNSTATED',
+          ].includes(i.code)
         ),
       },
       issues,
