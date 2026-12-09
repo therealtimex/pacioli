@@ -278,27 +278,59 @@ test('the forms are listed for this company, as previews', async (t) => {
     list.forms.map((f: Any) => [f.id, f.applies, f.status]),
     [
       ['VN-B01a-DNN', true, 'preview'],
+      // #108 (r121)
+      ['VN-B01b-DNN', true, 'preview'],
       ['VN-B02-DNN', true, 'preview'],
       // #108
       ['VN-B03-DNN', true, 'preview'],
+      ['VN-B09-DNN', true, 'preview'],
+      ['VN-B09-DNN-V03', true, 'preview'],
+      ['VN-B09-DNN-V05', true, 'preview'],
+      ['VN-B09-DNN-V09', true, 'preview'],
+      ['VN-B09-DNN-V10', true, 'preview'],
+      ['VN-B09-DNN-V11', true, 'preview'],
+      ['VN-B09-DNN-V13', true, 'preview'],
+      ['VN-B09-DNN-VI', true, 'preview'],
       ['VN-F01-DNN', true, 'preview'],
       ['IN-SCH3-BS', false, 'preview'],
       ['IN-SCH3-PL', false, 'preview'],
       ['IN-GSTR-3B', false, 'preview'],
       ['US-990-PVIII', false, 'preview'],
     ],
-    "both apply to a TT133 company, both previews; India's and the US nonprofit form (#94) do not"
+    "Vietnam's apply to a TT133 company, all previews; India's and the US nonprofit form (#94) do not"
   );
   t.deepEqual(
     list.forms.map((f: Any) => [f.id, f.checks.map((c: Any) => c.lines)]),
     [
       ['VN-B01a-DNN', [['200', '500']]],
+      ['VN-B01b-DNN', [['300', '600']]],
       ['VN-B02-DNN', []],
       [
         'VN-B03-DNN',
         [
           ['50', 'K50'],
           ['70', 'K110'],
+        ],
+      ],
+      // #108 (r121): B09-DNN's tables tie to their accounts and B02-DNN.
+      ['VN-B09-DNN', []],
+      ['VN-B09-DNN-V03', []],
+      [
+        'VN-B09-DNN-V05',
+        [
+          ['KNG', 'K211'],
+          ['KHM', 'K214'],
+        ],
+      ],
+      ['VN-B09-DNN-V09', []],
+      ['VN-B09-DNN-V10', [['10T', 'K333']]],
+      ['VN-B09-DNN-V11', [['11T', 'K341']]],
+      ['VN-B09-DNN-V13', []],
+      [
+        'VN-B09-DNN-VI',
+        [
+          ['1', 'K01'],
+          ['6', 'K24'],
         ],
       ],
       // F01-DNN's checks compare columns of its total (TC).

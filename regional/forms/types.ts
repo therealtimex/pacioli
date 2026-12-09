@@ -29,7 +29,29 @@
  */
 
 export type FormKind = 'position' | 'period';
-export type FormColumn = 'current' | 'comparative' | 'opening';
+/**
+ * A form's columns. A position form: `current` (at asOf), `opening` (the
+ * previous fiscal year's end), `comparative` (a year earlier). A period
+ * form: `current` and `comparative` (the period, and a year earlier); and
+ * (#108, B09-DNN's movement tables) `periodOpening`, `increase`, `decrease`
+ * and `periodClosing`, all over the period, for terms measured `byColumn`.
+ */
+export type FormColumn =
+  | 'current'
+  | 'comparative'
+  | 'opening'
+  | 'periodOpening'
+  | 'increase'
+  | 'decrease'
+  | 'periodClosing';
+
+/** #108: the period form's movement columns (one period, four figures). */
+export const MOVEMENT_COLUMNS: readonly FormColumn[] = [
+  'periodOpening',
+  'increase',
+  'decrease',
+  'periodClosing',
+];
 
 export interface Label {
   /** In the form's own language. */
@@ -44,14 +66,21 @@ export interface Label {
  *   column's period);
  * - `openingBalance`: the balance at the start of the column's period;
  * - `movement`: the period's debits − credits;
- * - `debitMovement` / `creditMovement`: the period's gross debits / credits.
+ * - `debitMovement` / `creditMovement`: the period's gross debits / credits;
+ * - `byColumn` (#108): what the column asks, in the term's `nature`: the
+ *   balance at the period's start (`periodOpening`) or end
+ *   (`periodClosing`, and `current`), the movements on the nature's side
+ *   (`increase`: debits for a debit-natured account, credits for a
+ *   credit-natured one) and on the other (`decrease`). Balances are signed
+ *   so the nature is positive.
  */
 export type Measure =
   | 'balance'
   | 'openingBalance'
   | 'movement'
   | 'debitMovement'
-  | 'creditMovement';
+  | 'creditMovement'
+  | 'byColumn';
 
 /**
  * Which side of a balance or movement counts:
@@ -88,6 +117,18 @@ export interface AccountTerm {
   byParty?: boolean;
   /** −1 to subtract it (a contra line shown in brackets). Default 1. */
   sign?: 1 | -1;
+  /**
+   * #108, with measure `byColumn`: the side an increase is on. `debit`
+   * (default) for assets, `credit` for depreciation, liabilities, equity.
+   */
+  nature?: 'debit' | 'credit';
+  /**
+   * #108, with measure `byColumn`: in `increase` and `decrease`, the term's
+   * accounts are netted first (their movements in the nature), and the net
+   * is an increase or a decrease: the year's profit not yet closed, from
+   * the income and expense accounts, is one figure, not their gross sums.
+   */
+  groupNet?: boolean;
 }
 
 export type StatementName =
@@ -176,6 +217,11 @@ export interface FormLine {
    * 110): in the result, flagged, but not printed (CSV, PDF).
    */
   checkOnly?: boolean;
+  /**
+   * #108: the columns the line is filled in; blank in the others (B09-DNN's
+   * net book value: at the period's start and end, not its movements).
+   */
+  onlyColumns?: FormColumn[];
   source: LineSource;
 }
 
@@ -233,6 +279,12 @@ export interface FormDefinition {
   lines: FormLine[];
   /** Ties the form must hold (see FormCheck). */
   checks?: FormCheck[];
+  /**
+   * #108: `transposed` prints the lines as columns and the columns as rows
+   * (CSV, PDF), as B09-DNN's owners' equity table is laid out; the result
+   * keeps lines × columns.
+   */
+  layout?: 'transposed';
 }
 
 /* ------------------------------------------------------------------ */
@@ -268,6 +320,13 @@ export interface AccountTableDefinition {
   table: 'tt133TrialBalance';
   /** The deepest account level shown (1: 111, 112; 2: 1111, 1121). */
   maxLevel: number;
+  /**
+   * #108 (r121): accounts whose balances are not netted across objects: an
+   * object's debit balance goes to Nợ and another's credit balance to Có.
+   * `byParty`: per party (131, 331); `byAccount`: per account below the
+   * code (1388, 333, 334, 338). The others net as the trial balance does.
+   */
+  bothSides?: { byParty: string[]; byAccount: string[] };
   columns: AccountTableColumn[];
   columnLabels: Record<AccountTableColumn, Label>;
   totalLabel: Label;

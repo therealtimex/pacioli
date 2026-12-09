@@ -64,10 +64,11 @@
 # 314 with testVnYearEndForms (#108, core2 r120); 315 with
 # testVatReturnPage (ui r141); 316 with #114's testEInvoiceBlock (core r96);
 # 318 with testEInvoiceApprovals and testEInvoiceGolden (agent r183); 319
-# with #114 round 3's spec (tools r132); 320 with ui r142's spec.
+# with #114 round 3's spec (tools r132); 320 with ui r142's spec; 321 with
+# testVnNotesForms (#108 part 2, core2 r121).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=320
+MIN_SPEC_FILES=321
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
