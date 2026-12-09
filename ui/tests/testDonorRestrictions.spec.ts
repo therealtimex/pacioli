@@ -350,7 +350,33 @@ function mocks(lang: Lang, pack = true) {
                 : { name: 'JV-2011', journalEntry: { name: 'JV-2011' } },
           };
         },
-        approvalSettings: async () => ({ settings: {} }),
+        approvalSettings: async () => ({
+          settings: { requireSecondApprover: false },
+        }),
+        // v3: the page's own Approve and post (OwnDraftActions).
+        requestApproval: async (_tk: string, body: Any) => {
+          calls.push({ what: 'request', args: body });
+          return {
+            approval: {
+              id: 'APR-0002',
+              status: 'pending',
+              schemaName: body.schemaName,
+              name: body.name,
+              contentHash: 'c'.repeat(64),
+            },
+          };
+        },
+        decide: async (_tk: string, id: string, body: Any) => {
+          calls.push({ what: `approve:${id}`, args: body });
+          return { approval: { id, status: 'approved' } };
+        },
+        postApproval: async (_tk: string, id: string) => {
+          calls.push({ what: `post:${id}`, args: {} });
+          return {
+            replayed: false,
+            approval: { id, status: 'approved', posted: { by: 'x' } },
+          };
+        },
       },
       token: () => 'synthetic-token',
       handleError: (e: unknown) =>
@@ -778,6 +804,24 @@ test('#90: a release is a draft that waits for approval', async (t) => {
       })
     ),
     `it says the draft waits for approval: ${saved}`
+  );
+  // v3 (live run): once the owner approves and posts it from here, the
+  // figures are read again (released, left, waiting).
+  const before = calls.filter(
+    (c) => c.what === 'view:donor-restrictions'
+  ).length;
+  await page.click('own-approve-post');
+  await settle();
+  await setValue(page.one('own-confirm-reason'), 'Stage deposit paid');
+  await page.click('own-confirm-send');
+  await settle();
+  t.ok(
+    calls.some((c) => c.what === 'post:APR-0002'),
+    'approved and posted from the page'
+  );
+  t.ok(
+    calls.filter((c) => c.what === 'view:donor-restrictions').length > before,
+    'and the restrictions are read again'
   );
   page.unmount();
   t.end();
