@@ -16,9 +16,11 @@
  *   progressive brackets, rounded to the đồng;
  * - net pay = gross − employee contributions − tax.
  *
- * For a resident employee on a labour contract of three months or more.
- * Not handled: the flat 10% withholding (short contracts), non-residents,
- * the state-sector BHTN cap, the reduced 0.3% occupational-accident rate.
+ * For a resident employee on a labour contract of three months or more;
+ * a non-resident (`resident: false`, r182) pays a flat rate on the taxable
+ * income, with no deduction. Not handled: the flat 10% withholding (short
+ * contracts), the state-sector BHTN cap, the reduced 0.3%
+ * occupational-accident rate.
  */
 import {
   formatUnits,
@@ -36,6 +38,7 @@ import {
   FAMILY_DEDUCTIONS,
   inForce,
   INSURANCE_RATES,
+  NON_RESIDENT_PIT_RATE,
   PIT_BRACKETS,
   Region,
   REGIONAL_MINIMUM_WAGE,
@@ -51,6 +54,8 @@ export interface PayrollEmployeeInput {
   /** Pay exempt from income tax (e.g. allowances within their limits). */
   taxExemptPay?: string;
   dependants: number;
+  /** Tax resident (default true); false: the non-resident flat rate. */
+  resident?: boolean;
   /** The expense account the gross pay and employer costs go to. */
   expenseAccount?: string;
 }
@@ -97,6 +102,7 @@ export interface PayrollRules {
   insuranceRates: typeof INSURANCE_RATES;
   familyDeductions: typeof FAMILY_DEDUCTIONS;
   pitBrackets: Effective<Bracket[]>[];
+  nonResidentPitRate?: Effective<number>[];
 }
 
 export const VN_PAYROLL_RULES: PayrollRules = {
@@ -105,6 +111,7 @@ export const VN_PAYROLL_RULES: PayrollRules = {
   insuranceRates: INSURANCE_RATES,
   familyDeductions: FAMILY_DEDUCTIONS,
   pitBrackets: PIT_BRACKETS,
+  nonResidentPitRate: NON_RESIDENT_PIT_RATE,
 };
 
 const u = (n: number | string) => parseUnits(String(n)) as Units;
@@ -162,6 +169,7 @@ export type PayrollCalculation =
 
 export interface PayrollRow {
   code: string;
+  resident: boolean;
   dependants: number;
   expenseAccount: string | null;
   bases: { bhxhBhyt: string; bhtn: string };
@@ -219,7 +227,18 @@ export function calculateVnPayroll(
   const rates = pick(rules.insuranceRates, 'insurance rate');
   const deductions = pick(rules.familyDeductions, 'family deduction');
   const brackets = pick(rules.pitBrackets, 'income tax bracket');
-  if (!base || !regional || !rates || !deductions || !brackets) {
+  const anyNonResident = input.employees.some((e) => e.resident === false);
+  const nonResident = anyNonResident
+    ? pick(rules.nonResidentPitRate ?? [], 'non-resident income tax rate')
+    : undefined;
+  if (
+    !base ||
+    !regional ||
+    !rates ||
+    !deductions ||
+    !brackets ||
+    (anyNonResident && !nonResident)
+  ) {
     return { ok: false, issues };
   }
 
@@ -283,12 +302,21 @@ export function calculateVnPayroll(
     const employeeInsurance =
       amounts.employeeBhxh + amounts.employeeBhyt + amounts.employeeBhtn;
     const taxable = gross - exempt;
-    const familyDeduction =
-      u(deductions.value.personal) +
-      u(deductions.value.perDependant) * BigInt(e.dependants);
-    let assessable = taxable - employeeInsurance - familyDeduction;
+    const resident = e.resident !== false;
+    // A non-resident: the flat rate on the taxable income, no deduction.
+    const familyDeduction = resident
+      ? u(deductions.value.personal) +
+        u(deductions.value.perDependant) * BigInt(e.dependants)
+      : ZERO;
+    let assessable = resident
+      ? taxable - employeeInsurance - familyDeduction
+      : taxable;
     if (assessable < ZERO) assessable = ZERO;
-    amounts.pit = dong(progressiveTax(assessable, brackets.value));
+    amounts.pit = dong(
+      resident
+        ? progressiveTax(assessable, brackets.value)
+        : mul(assessable, u(nonResident!.value))
+    );
     amounts.netPay = gross - employeeInsurance - amounts.pit;
 
     const warnings: string[] = [];
@@ -318,6 +346,7 @@ export function calculateVnPayroll(
     for (const k of AMOUNT_KEYS) totals[k] += amounts[k];
     rows.push({
       code,
+      resident,
       dependants: e.dependants,
       expenseAccount: e.expenseAccount?.trim() || null,
       bases: { bhxhBhyt: fmt(bhxhBase), bhtn: fmt(bhtnBase) },
@@ -356,6 +385,9 @@ export function calculateVnPayroll(
         insuranceRates: ruleRow(rates),
         familyDeductions: ruleRow(deductions),
         incomeTaxBrackets: ruleRow(brackets),
+        ...(nonResident
+          ? { nonResidentIncomeTaxRate: ruleRow(nonResident) }
+          : {}),
         caps: { bhxhBhyt: fmt(capBhxh), bhtn: fmt(capBhtn) },
       },
       columns: AMOUNT_KEYS,

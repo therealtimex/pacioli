@@ -314,6 +314,8 @@ function valueFor(
     // #109: get_vat_return (these companies aren't Vietnamese, so it
     // answers with its refusal, swept like any answer).
     period: '2026-10',
+    // #109 part 2: get_cit_quarters (swept like get_vat_return).
+    annualEstimate: '0',
   };
   if (field in pool) return pool[field];
   if (Array.isArray(spec.enum) && spec.enum.length) return spec.enum[0];
@@ -344,6 +346,8 @@ const UNREACHED_TOOLS = [
   'get_statutory_form (form)',
   // #108: the form's PDF, as get_statutory_form.
   'print_statutory_form (form)',
+  // #109 part 2: the PIT return takes the quarter's payroll runs.
+  'get_pit_return (runs)',
   'suggest_matches (line)',
   'get_bank_reconciliation (statement)',
   'calculate_vn_payroll (employees)',

@@ -138,6 +138,18 @@ const ROUTES = [
   '/api/view/ledger?account=1121-02&from=2026-01-01&to=2026-12-31',
   '/api/view/document/JournalEntry/JV-9999',
   '/api/view/vat-invoices?kind=sales&from=2026-01-01&to=2026-12-31',
+  // #109 (lead r182 addendum): the VAT, PIT and CIT pages.
+  '/api/view/vat-return?period=2026-Q3',
+  `/api/view/pit-return?period=2026-Q3&runs=${encodeURIComponent(
+    JSON.stringify([
+      {
+        period: '2026-07',
+        region: 'I',
+        employees: [{ code: 'NV001', grossPay: '20000000', dependants: 0 }],
+      },
+    ])
+  )}`,
+  '/api/view/cit-quarters?year=2026&annualEstimate=0',
   '/api/view/bank',
   '/api/view/bank/lines',
   '/api/view/agent-actions',
@@ -181,7 +193,10 @@ test('setup: a synthetic VND company on the headless server', async (t) => {
   });
   const fyo = getFyo();
   // #81: the history auth check must exercise a successful registered view.
-  t.ok(await fyo.db.exists('NumberSeries', 'JV-'), 'history auth matrix uses an existing series');
+  t.ok(
+    await fyo.db.exists('NumberSeries', 'JV-'),
+    'history auth matrix uses an existing series'
+  );
   for (const [code, parent, name] of [
     ...VN_SUB_ACCOUNTS,
     ['1122-01', '1122', 'Ngân hàng C (USD)'],
@@ -840,6 +855,94 @@ test('views that are the agent tools: the same answers', async (t) => {
   );
 });
 
+test('#109 (r182 addendum): vat-return, pit-return and cit-quarters are the tools', async (t) => {
+  const vat = await api(
+    '/api/view/vat-return?period=2026-Q3&carriedForwardIn=1000000&refundRequested=0'
+  );
+  t.equal(vat.status, 200);
+  t.deepEqual(
+    vat.body.vatReturn,
+    await run('get_vat_return', {
+      period: '2026-Q3',
+      carriedForwardIn: '1000000',
+      refundRequested: '0',
+    }),
+    'vat-return = get_vat_return, stated inputs passed'
+  );
+  const runs = [
+    {
+      period: '2026-08',
+      region: 'I',
+      employees: [
+        { code: 'NV001', grossPay: '40000000', dependants: 0 },
+        {
+          code: 'NN01',
+          grossPay: '30000000',
+          insuranceSalary: '0',
+          dependants: 0,
+          resident: false,
+        },
+      ],
+    },
+  ];
+  const pit = await api(
+    `/api/view/pit-return?period=2026-Q3&runs=${encodeURIComponent(
+      JSON.stringify(runs)
+    )}`
+  );
+  t.equal(pit.status, 200);
+  t.deepEqual(
+    pit.body.pitReturn,
+    await run('get_pit_return', { period: '2026-Q3', runs }),
+    'pit-return = get_pit_return'
+  );
+  const cit = await api(
+    '/api/view/cit-quarters?year=2026&annualEstimate=50000000&annualFinalised=40000000'
+  );
+  t.equal(cit.status, 200);
+  t.deepEqual(
+    cit.body.citQuarters,
+    await run('get_cit_quarters', {
+      year: 2026,
+      annualEstimate: '50000000',
+      annualFinalised: '40000000',
+    }),
+    'cit-quarters = get_cit_quarters'
+  );
+
+  // Refusals: the tool's envelope, with details.reason.
+  const early = await api('/api/view/vat-return?period=2026-06');
+  t.deepEqual(
+    [
+      early.status,
+      early.body.success,
+      early.body.code,
+      early.body.details.reason,
+    ],
+    [422, false, 'BUSINESS_RULE_VIOLATION', 'VAT_RETURN_FORM_NOT_VERIFIED'],
+    'vat-return before 2026-07: the envelope and its reason'
+  );
+  t.ok(early.body.details.preview, 'with the preview sentence');
+  const month = await api(
+    `/api/view/pit-return?period=2026-08&runs=${encodeURIComponent(
+      JSON.stringify(runs)
+    )}`
+  );
+  t.equal(
+    month.body.details.reason,
+    'PIT_RETURN_QUARTERLY_ONLY',
+    'pit-return for a month'
+  );
+  const badJson = await api('/api/view/pit-return?period=2026-Q3&runs=%7Bnope');
+  t.deepEqual(
+    [badJson.status, badJson.body.details.field],
+    [400, 'runs'],
+    'runs that are not JSON'
+  );
+  const badYear = await api('/api/view/cit-quarters?year=26&annualEstimate=0');
+  t.equal(badYear.body.details.field, 'year', 'a year that is not YYYY');
+});
+
 test('the bank view and its lines', async (t) => {
   const bank = (await api('/api/view/bank')).body.accounts;
   const vnd = bank.find((a: Any) => a.account === names['1121-02']);
@@ -1254,17 +1357,36 @@ test('#81: HTTP series history explains a discard without a document or ledger e
   ]);
   const before = await getFyo().db.count('AccountingLedgerEntry');
   await write('discard_draft', { schemaName: 'JournalEntry', name });
-  const response = await api('/api/view/number-series-history?schemaName=JournalEntry&prefix=JV-&from=2026-03-31&to=2026-03-31');
+  const response = await api(
+    '/api/view/number-series-history?schemaName=JournalEntry&prefix=JV-&from=2026-03-31&to=2026-03-31'
+  );
   t.equal(response.status, 200, 'the history route is registered');
-  const gone = response.body.numberSeriesHistory.numbers.find((r: Any) => r.name === name);
-  t.deepEqual([gone.status, gone.discarded.by, gone.discarded.reason], ['discarded', who.agentId, who.reason]);
-  t.equal((await api(`/api/view/document/JournalEntry/${name}`)).status, 404, 'the discarded number is not a document');
-  t.equal(await getFyo().db.count('AccountingLedgerEntry'), before, 'no ledger rows were posted');
+  const gone = response.body.numberSeriesHistory.numbers.find(
+    (r: Any) => r.name === name
+  );
+  t.deepEqual(
+    [gone.status, gone.discarded.by, gone.discarded.reason],
+    ['discarded', who.agentId, who.reason]
+  );
+  t.equal(
+    (await api(`/api/view/document/JournalEntry/${name}`)).status,
+    404,
+    'the discarded number is not a document'
+  );
+  t.equal(
+    await getFyo().db.count('AccountingLedgerEntry'),
+    before,
+    'no ledger rows were posted'
+  );
   const next = await je('2026-03-31', 'SERIES-NEXT', [
     { account: '64227', debit: '10' },
     { account: '1121-02', credit: '10' },
   ]);
-  t.equal(Number(next.slice(3)), Number(name.slice(3)) + 1, 'the next document takes the following number');
+  t.equal(
+    Number(next.slice(3)),
+    Number(name.slice(3)) + 1,
+    'the next document takes the following number'
+  );
 });
 
 test('no route writes anything', async (t) => {

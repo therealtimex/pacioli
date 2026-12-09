@@ -462,6 +462,52 @@ test('Q4 as a quarterly declarer; then a stray entry on 1331: the tie names it',
   t.ok(after.preview === VAT_RETURN_PREVIEW_NOTE, 'the preview sentence');
 });
 
+test('r182 (verifier r136 S3-1, S3-2): a refund received is a settlement; [22] from the ledger says when it is not the last [43]', async (t) => {
+  // A refund received: 1331 credited against the bank alone.
+  const refund = await journal('2026-12-10', [
+    { account: '1121-02', debit: '4000000' },
+    { account: '1331', credit: '4000000' },
+  ]);
+  // Not a refund: the bank's debit doesn't cover 1331's credit alone.
+  const mixed = await journal('2026-12-11', [
+    { account: '1121-02', debit: '300000' },
+    { account: '1331', credit: '200000' },
+    { account: '711', credit: '100000' },
+  ]);
+  t.equal(await post([refund, mixed]), 2, 'posted');
+  const q = await vatReturn({ period: '2026-Q4' });
+  t.deepEqual(
+    [
+      q.ledger.settlementsLeftOut
+        .filter((x: Any) => x.name === refund.name)
+        .map((x: Any) => [x.kind, x.inputVat]),
+      q.ledger.differences.map((x: Any) => x.name).includes(mixed.name),
+      q.ledger.differences.map((x: Any) => x.name).includes(refund.name),
+    ],
+    [[['refund', '-4000000.00']], true, false],
+    'the refund left out as kind "refund"; the mixed entry named a difference'
+  );
+  const dec = await vatReturn({ period: '2026-12' });
+  const l22 = dec.indicators.find((i: Any) => i.id === '22');
+  t.deepEqual(
+    [l22.source, typeof l22.caveat],
+    ['ledger', 'string'],
+    '[22] from the ledger carries its caveat'
+  );
+  t.ok(
+    /refund asked for/.test(l22.caveat) &&
+      /still unpaid/.test(l22.caveat) &&
+      /carriedForwardIn/.test(l22.caveat),
+    'it names the refund asked for and the older payable, and says to state carriedForwardIn'
+  );
+  const stated = await vatReturn({ period: '2026-12', carriedForwardIn: '0' });
+  t.equal(
+    'caveat' in stated.indicators.find((i: Any) => i.id === '22'),
+    false,
+    'stated: no caveat'
+  );
+});
+
 test('refusals: before 2026-07, a bad period, [42] beyond [41], [40b] beyond [40a]', async (t) => {
   const early = await refusal({ period: '2026-06' });
   t.deepEqual(

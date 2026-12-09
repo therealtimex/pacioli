@@ -1,0 +1,398 @@
+/**
+ * Pacioli (#109 part 2, agent r182, preview): `get_pit_return`, Vietnam's
+ * return of personal income tax withheld from wages, Mẫu số 05/KK-TNCN, for
+ * a quarter, from the period's payroll runs (#40), tied to 3335. Read-only;
+ * Pacioli never files or submits it.
+ *
+ * The form: Circular 89/2026/TT-BTC, Appendix II, Mẫu số 05/KK-TNCN, read
+ * in the signed text (pp. 307–309: [01]–[45] and the notes). Its period is
+ * "[01] Kỳ tính thuế: Quý … năm …": a quarter only. Art. 22.1(a) (p. 49):
+ * payers of wages declare the tax withheld by quarter ("khai theo quý"),
+ * and Appendix I point 7.1(a.1) (p. 207) lists 05/KK-TNCN under the
+ * quarterly dossier. So a month is refused (PIT_RETURN_QUARTERLY_ONLY), and
+ * so is a quarter before 2026-Q3 (the earlier forms were not read).
+ *
+ * The books post payroll per account, never per employee, so the people
+ * come from the runs, passed as calculate_vn_payroll takes them and
+ * recalculated here (amounts are never taken from the caller). Per person
+ * (an anonymous code) over the quarter:
+ * - [15] everyone paid; [16] the residents (on a labour contract of three
+ *   months or more: the only kind #40 calculates);
+ * - [17]=[18]+[19] those with tax withheld, residents and non-residents;
+ * - [20]=[21]+[22] taxable income (gross − taxExemptPay);
+ * - [29]=[30]+[31] the taxable income of those with tax withheld
+ *   (`basis: "secondary"`: the form doesn't define "thuộc diện phải khấu
+ *   trừ thuế"; read here as the people withheld from);
+ * - [32]=[33]+[34] assessable income (thu nhập tính thuế);
+ * - [35] tax to withhold; [42]=[43]+[44] tax withheld (= [35]: the books
+ *   record no exempt tax, [36]–[41]);
+ * - [23], [24]–[28], [36]–[41], [45]: not in the books (`notFilled`).
+ *
+ * The ledger tie: each month's tax from the runs against 3335's credits
+ * from the month's withholding entries (3335 credited in an entry on
+ * 3341: the payroll entry).
+ * Payments (Dr 3335 against bank or cash alone) are left out and listed;
+ * any other entry on 3335 is a difference, named.
+ */
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { VN_PAYROLL_ACCOUNTS } from 'regional/payroll/vnRules';
+import { parseUnits, Units, ZERO } from '../decimal';
+import {
+  AgentToolError,
+  fieldError,
+  FieldIssue,
+  validationError,
+} from '../errors';
+import { calculateVnPayroll, PayrollRun } from '../payroll/vnPayroll';
+import { InferShape, s } from '../spec';
+import { ReadTool } from '../types';
+import { employeeSpec, requireVietnam, runFields } from './payroll';
+import {
+  accountKinds,
+  docRow,
+  onlyAgainst,
+  taxDocs,
+  taxMoney as money,
+} from './taxLedger';
+import { VAT_RETURN_PREVIEW_NOTE, vatPeriod } from './vatReturn';
+
+/** The same sentence as the VAT return's. */
+export const TAX_RETURN_PREVIEW_NOTE = VAT_RETURN_PREVIEW_NOTE;
+
+export const PIT_RETURN_FORM_FROM = '2026-07-01';
+
+export const PIT_RETURN_SOURCE = {
+  form: 'Mẫu số 05/KK-TNCN, Circular 89/2026/TT-BTC (30/06/2026), Appendix II',
+  inForceFrom: PIT_RETURN_FORM_FROM,
+  read: 'the signed text: the form pp. 307–309 ([01] a quarter only, [15]–[45], notes); Art. 22.1(a) p. 49 (wages: declared by quarter, finalised yearly); Appendix I point 7.1(a.1) p. 207 (05/KK-TNCN in the quarterly dossier)',
+  secondary:
+    '[29]–[31] read as the people withheld from; the non-resident rate (20%, Luật Thuế TNCN Art. 25) is #40’s rule row, pending review under the 2025 law',
+};
+
+const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
+
+const runSpec = s.object({
+  ...runFields,
+  employees: s.array(employeeSpec, { min: 1, max: 1000 }),
+});
+
+const pitReturnInput = s.object({
+  period: s.string({
+    max: 7,
+    description:
+      'The quarter declared, "YYYY-Qn" (the form’s [01] is a quarter only: Circular 89/2026 Art. 22.1(a)). From 2026-Q3.',
+  }),
+  runs: s.array(runSpec, {
+    min: 1,
+    max: 36,
+    description:
+      'The quarter’s payroll runs, each as calculate_vn_payroll takes it (period YYYY-MM inside the quarter, region, employees with anonymous codes, `resident` false for a non-resident). Recalculated here; the same code in two runs is the same person.',
+  }),
+  pitAccount: s.optional(
+    s.string({
+      max: 40,
+      description: 'The account the tax withheld is credited to; default 3335.',
+    })
+  ),
+});
+type PitReturnArgs = InferShape<typeof pitReturnInput.shape>;
+
+interface Person {
+  code: string;
+  resident: boolean;
+  months: Set<string>;
+  taxable: Units;
+  assessable: Units;
+  exempt: Units;
+  pit: Units;
+}
+
+export const getPitReturnTool: ReadTool = {
+  name: 'get_pit_return',
+  kind: 'read',
+  description:
+    'Vietnam (#109, preview): the return of personal income tax withheld from wages, 05/KK-TNCN (Circular 89/2026/TT-BTC form), for a quarter "YYYY-Qn" from 2026-Q3 (the form and Art. 22.1(a) allow a quarter only; a month is refused with details.reason PIT_RETURN_QUARTERLY_ONLY). Read-only, from the quarter’s payroll `runs` (calculate_vn_payroll inputs, recalculated here; `resident` false for a non-resident) and the ledger. `indicators` by the form’s numbers with the Vietnamese label: [15] people paid, [16] residents; [17]=[18]+[19] people withheld from, resident and not; [20]=[21]+[22] taxable income; [29]=[30]+[31] taxable income of those withheld from (basis "secondary"); [32]=[33]+[34] assessable income; [35] tax to withhold; [42]=[43]+[44] tax withheld. `notFilled` names what the books don’t tell ([23], [24]–[28], [36]–[41], [45]). `people`: per anonymous code, resident or not, the months, taxable and assessable income and tax. `ledger` ties each month’s tax to the credits on 3335 from withholding entries (3335 credited in an entry on 3341, as the payroll entry), leaving out payments (bank or cash; listed) and naming any other entry and any month that differs (`ties` false, issue LEDGER_DIFFERS). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese VND companies only; a quarter before 2026-Q3: BUSINESS_RULE_VIOLATION, details.reason PIT_RETURN_FORM_NOT_VERIFIED.',
+  input: pitReturnInput,
+  async run(ctx, args: PitReturnArgs) {
+    const { fyo } = ctx;
+    await requireVietnam(fyo);
+    const p = vatPeriod(args.period);
+    if (p.kind === 'month')
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `${
+          args.period
+        } is a month: 05/KK-TNCN declares a quarter ("[01] Kỳ tính thuế: Quý … năm …"), and Circular 89/2026 Art. 22.1(a) has payers of wages declare the tax withheld by quarter. Ask for its quarter, e.g. ${p.fromDate.slice(
+          0,
+          4
+        )}-Q${Math.ceil(Number(p.fromDate.slice(5, 7)) / 3)}.`,
+        {
+          field: 'period',
+          reason: 'PIT_RETURN_QUARTERLY_ONLY',
+          preview: TAX_RETURN_PREVIEW_NOTE,
+        }
+      );
+    if (p.fromDate < PIT_RETURN_FORM_FROM)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `${args.period} is before 2026-Q3: its return uses the forms in force before Circular 89/2026 (Art. 100.1), which Pacioli has not checked against their text, so it gives no return for it.`,
+        {
+          field: 'period',
+          reason: 'PIT_RETURN_FORM_NOT_VERIFIED',
+          preview: TAX_RETURN_PREVIEW_NOTE,
+        }
+      );
+
+    // The runs, recalculated.
+    const issues: FieldIssue[] = [];
+    const runs: { index: number; run: PayrollRun }[] = [];
+    for (const [i, input] of args.runs.entries()) {
+      const month = `${input.period}-01`;
+      if (
+        !/^\d{4}-\d{2}$/.test(input.period) ||
+        month < p.fromDate ||
+        month > p.toDate
+      ) {
+        issues.push({
+          field: `runs[${i}].period`,
+          message: `${input.period} is not a month of ${args.period}`,
+        });
+        continue;
+      }
+      const out = calculateVnPayroll(input);
+      if (!out.ok)
+        for (const x of out.issues)
+          issues.push({ field: `runs[${i}].${x.field}`, message: x.message });
+      else runs.push({ index: i, run: out.run });
+    }
+    const people = new Map<string, Person>();
+    const byMonth = new Map<string, Units>();
+    for (const { index, run } of runs) {
+      byMonth.set(
+        run.period,
+        (byMonth.get(run.period) ?? ZERO) + u(run.totals.pit)
+      );
+      for (const [j, row] of run.rows.entries()) {
+        const p0 = people.get(row.code);
+        if (p0 && p0.resident !== row.resident) {
+          issues.push({
+            field: `runs[${index}].employees[${j}].resident`,
+            message: `${row.code} is ${
+              p0.resident ? 'a resident' : 'a non-resident'
+            } in another run of the quarter; a person is one or the other for the return`,
+          });
+          continue;
+        }
+        const person = p0 ?? {
+          code: row.code,
+          resident: row.resident,
+          months: new Set<string>(),
+          taxable: ZERO,
+          assessable: ZERO,
+          exempt: ZERO,
+          pit: ZERO,
+        };
+        person.months.add(run.period);
+        person.taxable += u(row.taxableIncome);
+        person.assessable += u(row.assessableIncome);
+        person.exempt += u(row.amounts.grossPay) - u(row.taxableIncome);
+        person.pit += u(row.amounts.pit);
+        people.set(row.code, person);
+      }
+    }
+    if (issues.length) throw validationError(issues);
+
+    // The indicators.
+    const all = [...people.values()];
+    const res = all.filter((x) => x.resident);
+    const non = all.filter((x) => !x.resident);
+    const withheld = (xs: Person[]) => xs.filter((x) => x.pit > ZERO);
+    const total = (
+      xs: Person[],
+      k: 'taxable' | 'assessable' | 'pit' | 'exempt'
+    ) => xs.reduce((a, x) => a + x[k], ZERO);
+    const count = (id: string, label: string, n: number, extra = {}) => ({
+      id,
+      label,
+      unit: 'Người',
+      value: n,
+      ...extra,
+    });
+    const amount = (id: string, label: string, v: Units, extra = {}) => ({
+      id,
+      label,
+      unit: 'VNĐ',
+      value: money(v),
+      ...extra,
+    });
+    const v35 = total(all, 'pit');
+    const indicators = [
+      count('15', 'Tổng số người lao động', all.length),
+      count('16', 'Trong đó: Cá nhân cư trú có hợp đồng lao động', res.length),
+      count('17', 'Tổng số cá nhân đã khấu trừ thuế', withheld(all).length, {
+        formula: '[18]+[19]',
+      }),
+      count('18', 'Cá nhân cư trú', withheld(res).length),
+      count('19', 'Cá nhân không cư trú', withheld(non).length),
+      amount(
+        '20',
+        'Tổng thu nhập chịu thuế trả cho cá nhân',
+        total(all, 'taxable'),
+        {
+          formula: '[21]+[22]',
+        }
+      ),
+      amount('21', 'Cá nhân cư trú', total(res, 'taxable')),
+      amount('22', 'Cá nhân không cư trú', total(non, 'taxable')),
+      amount(
+        '29',
+        'Tổng thu nhập chịu thuế trả cho cá nhân thuộc diện phải khấu trừ thuế',
+        total(withheld(all), 'taxable'),
+        { formula: '[30]+[31]', basis: 'secondary' }
+      ),
+      amount('30', 'Cá nhân cư trú', total(withheld(res), 'taxable'), {
+        basis: 'secondary',
+      }),
+      amount('31', 'Cá nhân không cư trú', total(withheld(non), 'taxable'), {
+        basis: 'secondary',
+      }),
+      amount('32', 'Thu nhập tính thuế', total(all, 'assessable'), {
+        formula: '[33]+[34]',
+      }),
+      amount('33', 'Cá nhân cư trú', total(res, 'assessable')),
+      amount('34', 'Cá nhân không cư trú', total(non, 'assessable')),
+      amount('35', 'Số thuế thu nhập cá nhân phải khấu trừ trong kỳ', v35),
+      amount('42', 'Tổng số thuế thu nhập cá nhân đã khấu trừ', v35, {
+        formula: '[43]+[44]',
+      }),
+      amount('43', 'Cá nhân cư trú', total(res, 'pit')),
+      amount('44', 'Cá nhân không cư trú', total(non, 'pit')),
+    ];
+    const exemptPay = total(all, 'exempt');
+    const notFilled = [
+      {
+        ids: ['23', '45'],
+        why: 'Life and other non-compulsory insurance bought from insurers not set up in Vietnam: the runs don’t carry it; 0.',
+      },
+      {
+        ids: ['24', '25', '26', '27', '28'],
+        why: `Exempt income by kind: the runs don’t tell it. Their taxExemptPay (${money(
+          exemptPay
+        )} this quarter) is left out of [20]; the accountant says whether any of it is exempt income for [24]–[28].`,
+      },
+      {
+        ids: ['36', '37', '38', '39', '40', '41'],
+        why: 'Tax exempted (high-tech and digital-industry staff, others; note on [38], [40]: Decree 253/2026 Art. 41–42): not in the runs; 0, so [42] = [35].',
+      },
+    ];
+
+    // The ledger tie: 3335.
+    const code = args.pitAccount ?? VN_PAYROLL_ACCOUNTS.pit;
+    const account = await getAccountByCode(fyo, code);
+    if (!account)
+      throw fieldError(
+        'pitAccount',
+        `no account ${code} in this company's chart`,
+        'NOT_FOUND'
+      );
+    const payable = await getAccountByCode(fyo, VN_PAYROLL_ACCOUNTS.payable);
+    const kinds = await accountKinds(fyo);
+    const docs = await taxDocs(fyo, account.name, p.fromDate, p.toDate);
+    const ledgerByMonth = new Map<string, Units>();
+    const withholdings: Record<string, unknown>[] = [];
+    const payments: Record<string, unknown>[] = [];
+    const differences: Record<string, unknown>[] = [];
+    for (const doc of docs) {
+      // A withholding: 3335 credited in an entry that posts to 3341 (the
+      // payroll entry, where 3341 nets to the net pay, or a separate
+      // Dr 3341 / Cr 3335).
+      const on3341 =
+        !!payable && (doc.other.get(payable.name) ?? ZERO) !== ZERO;
+      if (doc.owed > ZERO && on3341) {
+        const m = doc.date.slice(0, 7);
+        ledgerByMonth.set(m, (ledgerByMonth.get(m) ?? ZERO) + doc.owed);
+        withholdings.push(docRow(doc, { month: m }));
+      } else if (doc.owed < ZERO && onlyAgainst(doc, kinds.money))
+        payments.push(docRow(doc, { kind: 'payment' }));
+      else
+        differences.push(
+          docRow(doc, {
+            why: 'on 3335 but neither a withholding (in an entry on 3341) nor a payment (against bank or cash alone)',
+          })
+        );
+    }
+    const months = [...new Set([...byMonth.keys(), ...ledgerByMonth.keys()])]
+      .sort()
+      .map((m) => {
+        const runsTax = byMonth.get(m) ?? ZERO;
+        const ledger = ledgerByMonth.get(m) ?? ZERO;
+        return {
+          month: m,
+          fromRuns: money(runsTax),
+          ledger: money(ledger),
+          difference: money(ledger - runsTax),
+          ties: ledger === runsTax,
+        };
+      });
+    const ledgerTotal = [...ledgerByMonth.values()].reduce(
+      (a, b) => a + b,
+      ZERO
+    );
+    const ties = differences.length === 0 && months.every((m) => m.ties);
+    const out: Record<string, unknown>[] = [];
+    if (!ties)
+      out.push({
+        code: 'LEDGER_DIFFERS',
+        months: months.filter((m) => !m.ties).map((m) => m.month),
+        entries: differences.map((d) => d.name),
+        message: `The ledger differs from the runs: ${[
+          ...months
+            .filter((m) => !m.ties)
+            .map(
+              (m) =>
+                `${m.month}: ${code} withheld ${m.ledger} against the runs' ${m.fromRuns}`
+            ),
+          ...differences.map(
+            (d) =>
+              `${String(d.name)} (${String(
+                d.date
+              )}) is on ${code} but is neither a withholding nor a payment`
+          ),
+        ].join('; ')}.`,
+      });
+
+    return {
+      preview: TAX_RETURN_PREVIEW_NOTE,
+      form: '05/KK-TNCN',
+      source: PIT_RETURN_SOURCE,
+      period: args.period,
+      declares: 'quarterly',
+      periodLabel: p.label,
+      fromDate: p.fromDate,
+      toDate: p.toDate,
+      currency: 'VND',
+      indicators,
+      notFilled,
+      people: all.map((x) => ({
+        code: x.code,
+        resident: x.resident,
+        months: [...x.months].sort(),
+        taxableIncome: money(x.taxable),
+        assessableIncome: money(x.assessable),
+        taxWithheld: money(x.pit),
+      })),
+      ledger: {
+        account: code,
+        ties,
+        withheld: money(ledgerTotal),
+        declared42: money(v35),
+        months,
+        withholdings,
+        differences,
+        paymentsLeftOut: payments,
+      },
+      issues: out,
+      note: `From the runs (recalculated by #40's rules; each run's status is preview) and the ledger. ${TAX_RETURN_PREVIEW_NOTE}`,
+    };
+  },
+};

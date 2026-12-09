@@ -78,6 +78,10 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'till-items': '/api/view/till-items',
   'till-return-source': '/api/view/till-return-source',
   'vat-invoices': '/api/view/vat-invoices',
+  // #109 (lead r182 addendum): the VAT, PIT and CIT pages.
+  'vat-return': '/api/view/vat-return',
+  'pit-return': '/api/view/pit-return',
+  'cit-quarters': '/api/view/cit-quarters',
   'gst-register': '/api/view/gst-register',
   'gstr-1': '/api/view/gstr-1',
   // r129 (milestone v0.4.7 S2-3): listed and implemented, but 404 until now.
