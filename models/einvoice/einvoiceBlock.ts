@@ -34,6 +34,24 @@
  * The check reads the `EInvoiceIssue` records whatever the settings say
  * now: an issued e-invoice exists even once e-invoicing is off. A `refused`
  * one issued nothing, so its invoice can be cancelled.
+ *
+ * **The credit note (round 6a-core, contract-114-6a.md §1–§3 with core-dev's
+ * C1 and C2).** A sales credit note against an invoice whose e-invoice
+ * Pacioli issued signs an `adjusting` block: the company's template and
+ * series, the seller and buyer as for an original, and `original`, the
+ * original's e-invoice as issued (series, number and the tax authority's
+ * code from its `EInvoiceIssue` record; template and date from the original
+ * invoice's own signed block and date). `adjustingEInvoiceOf` says whether,
+ * or why not. Any other credit note keeps null, and hashes as before.
+ *
+ * `assertAdjustableEInvoice` (Invoice.beforeSubmit, every path that posts)
+ * refuses a credit note whose original's e-invoice isn't issued yet
+ * (EINVOICE_PENDING: posted and waiting for the sweep, queued, sending,
+ * unknown, awaiting-code) or was refused (EINVOICE_ORIGINAL_NOT_ISSUED): an
+ * adjusting e-invoice names the original's number.
+ *
+ * The credit note's own cancel is round 2's check: its adjusting record's
+ * `invoice` is the credit note.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -42,13 +60,49 @@ import { storedCalendarDateToDate, toCalendarDate } from 'utils/dates';
 
 /** The e-invoice block of an invoice's posting content (contract r96 §2). */
 export interface EInvoiceBlock {
-  kind: 'original';
+  kind: 'original' | 'adjusting';
   template: string | null;
   series: string | null;
   seller: { name: string | null; taxId: string | null; email: string | null };
   buyer: { taxId: string | null; email: string | null };
   units: (string | null)[];
+  /** Only when `kind` is 'adjusting': the e-invoice it adjusts. */
+  original?: EInvoiceOriginalRef;
 }
+
+/**
+ * The original e-invoice an adjusting one names (contract-114-6a §2, C2):
+ * `series`, `number` and `authorityCode` from the original's record as
+ * issued; `template` from the original invoice's signed block (what it was
+ * issued under; null only if the company had no template then); `date`, the
+ * original invoice's calendar day.
+ */
+export interface EInvoiceOriginalRef {
+  invoice: string;
+  template: string | null;
+  series: string;
+  number: string;
+  date: string;
+  authorityCode: string | null;
+}
+
+export type AdjustingReason =
+  | 'not-a-credit-note'
+  | 'einvoicing-off'
+  | 'before-einvoicing'
+  | 'till-sale'
+  | 'issued-elsewhere'
+  | 'original-not-issued-here'
+  | 'original-pending'
+  | 'original-refused';
+
+export type AdjustingCheck =
+  | { issues: true; original: EInvoiceOriginalRef }
+  | {
+      issues: false;
+      reason: AdjustingReason;
+      record?: { name: string; status: string };
+    };
 
 const str = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
@@ -127,6 +181,96 @@ export function issuesEInvoice(doc: Doc, on: { from: string } | null): boolean {
   );
 }
 
+/**
+ * Whether sales credit note `doc` gets an adjusting e-invoice block, or why
+ * not (contract-114-6a §1, with C1). Reads only. In order:
+ * - not a sales credit note; e-invoicing off; dated before `einvoiceFrom`; a
+ *   till sale; a series or number of its own: as `issuesEInvoice`;
+ * - the original's newest `original` record: `issued` gives the block;
+ *   `refused` is original-refused; any other status (queued, sending,
+ *   unknown, awaiting-code, or one this core doesn't know) is
+ *   original-pending;
+ * - no record: original-pending when the original signed an `original`
+ *   block (posted, waiting for the sweep: C1), else original-not-issued-here
+ *   (posted before e-invoicing, imported, or issued elsewhere).
+ */
+export async function adjustingEInvoiceOf(
+  fyo: Fyo,
+  doc: Doc
+): Promise<AdjustingCheck> {
+  const no = (reason: AdjustingReason): AdjustingCheck => ({
+    issues: false,
+    reason,
+  });
+  const against = str(doc.returnAgainst);
+  if (doc.schemaName !== ModelNameEnum.SalesInvoice || !against) {
+    return no('not-a-credit-note');
+  }
+  const on = await einvoicingOf(fyo);
+  if (!on) return no('einvoicing-off');
+  const date = calendarDay(doc.date);
+  if (!date || date < on.from) return no('before-einvoicing');
+  if (doc.tillSession) return no('till-sale');
+  if (str(doc.invoiceSeries) || str(doc.invoiceNumber)) {
+    return no('issued-elsewhere');
+  }
+
+  const [original] = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['date', 'einvoiceSnapshot'],
+    filters: { name: against },
+  })) as Record<string, unknown>[];
+  const signed = parseSnapshot(original?.einvoiceSnapshot);
+  const records = fyo.schemaMap[ModelNameEnum.EInvoiceIssue]
+    ? ((await fyo.db.getAllRaw(ModelNameEnum.EInvoiceIssue, {
+        fields: ['name', 'status', 'series', 'number', 'authorityCode'],
+        filters: { invoice: against, kind: 'original' },
+        orderBy: 'created',
+        order: 'desc',
+      })) as Record<string, unknown>[])
+    : [];
+  const rec = records[0];
+  if (!rec) {
+    return no(
+      signed?.kind === 'original'
+        ? 'original-pending'
+        : 'original-not-issued-here'
+    );
+  }
+  const status = String(rec.status);
+  const series = str(rec.series);
+  const number = str(rec.number);
+  const originalDate = calendarDay(original?.date);
+  if (status === 'issued' && series && number && originalDate) {
+    return {
+      issues: true,
+      original: {
+        invoice: against,
+        template: str(signed?.template),
+        series,
+        number,
+        date: originalDate,
+        authorityCode: str(rec.authorityCode),
+      },
+    };
+  }
+  return {
+    issues: false,
+    reason: status === 'refused' ? 'original-refused' : 'original-pending',
+    record: { name: String(rec.name), status },
+  };
+}
+
+function parseSnapshot(raw: unknown): Record<string, unknown> | null {
+  const text = str(raw);
+  if (!text) return null;
+  try {
+    const v = JSON.parse(text) as unknown;
+    return v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function storedSubmitted(doc: Doc): Promise<boolean> {
   if (!doc.name || !(await doc.fyo.db.exists(doc.schemaName, doc.name))) {
     return false;
@@ -145,7 +289,15 @@ async function storedSubmitted(doc: Doc): Promise<boolean> {
 async function snapshotNow(doc: Doc): Promise<string | null> {
   const fyo = doc.fyo;
   const on = await einvoicingOf(fyo);
-  if (!on || !issuesEInvoice(doc, on)) return null;
+  if (!on) return null;
+  let original: EInvoiceOriginalRef | null = null;
+  if (doc.schemaName === ModelNameEnum.SalesInvoice && str(doc.returnAgainst)) {
+    const check = await adjustingEInvoiceOf(fyo, doc);
+    if (!check.issues) return null;
+    original = check.original;
+  } else if (!issuesEInvoice(doc, on)) {
+    return null;
+  }
 
   const print = await singleValues(fyo, ModelNameEnum.PrintSettings, [
     'companyName',
@@ -164,7 +316,7 @@ async function snapshotNow(doc: Doc): Promise<string | null> {
     : {};
   // Keys in a fixed order: the stored text is the same for the same values.
   return JSON.stringify({
-    kind: 'original',
+    kind: original ? 'adjusting' : 'original',
     template: on.template,
     series: on.series,
     seller: {
@@ -173,6 +325,8 @@ async function snapshotNow(doc: Doc): Promise<string | null> {
       email: str(print.email),
     },
     buyer: { taxId: str(party.taxId), email: str(party.email) },
+    // Last, and only for an adjusting block: an original's text is as before.
+    ...(original ? { original } : {}),
   });
 }
 
@@ -231,6 +385,20 @@ function blockFrom(raw: string | null, doc: Doc): EInvoiceBlock | null {
     buyer: { taxId: s.buyer?.taxId ?? null, email: s.buyer?.email ?? null },
     // One per line, in items order: null for a line with no stock unit.
     units: items.map((row) => str(row.unit)),
+    // agent-dev's D1: the adjusting block's `original`, so a comparison of
+    // the stored and the current block sees it move.
+    ...(s.kind === 'adjusting' && s.original
+      ? {
+          original: {
+            invoice: s.original.invoice,
+            template: s.original.template ?? null,
+            series: s.original.series,
+            number: s.original.number,
+            date: s.original.date,
+            authorityCode: s.original.authorityCode ?? null,
+          },
+        }
+      : {}),
   };
 }
 
@@ -313,6 +481,100 @@ export async function assertCancellableEInvoice(invoice: Doc): Promise<void> {
   throw new EInvoiceCancelError(
     'EINVOICE_PENDING',
     `${label} can't be cancelled yet: ${why}, so cancelling it now could leave an issued e-invoice for a cancelled invoice. Once the provider answers: refused, and it can be cancelled; issued, and it's ${correct}. Nothing was cancelled.`,
+    einvoice
+  );
+}
+
+export type EInvoiceAdjustCode =
+  | 'EINVOICE_PENDING'
+  | 'EINVOICE_ORIGINAL_NOT_ISSUED';
+
+/**
+ * A credit note's posting the core refused because the e-invoice it would
+ * adjust isn't issued (contract-114-6a §3). `invoice` is the original;
+ * `einvoice` its record, null while it has none yet (C1).
+ */
+export class EInvoiceAdjustError extends Error {
+  constructor(
+    readonly code: EInvoiceAdjustCode,
+    message: string,
+    readonly invoice: string,
+    readonly einvoice: {
+      name: string;
+      status: string;
+      series: string | null;
+      number: string | null;
+    } | null
+  ) {
+    super(message);
+    this.name = 'EInvoiceAdjustError';
+  }
+}
+
+/**
+ * Refuses to post sales credit note `doc` while the e-invoice of the
+ * invoice it reduces isn't issued yet (EINVOICE_PENDING) or was refused
+ * (EINVOICE_ORIGINAL_NOT_ISSUED). A no-op for anything else, and for a
+ * credit note `adjustingEInvoiceOf` lets through (issued, or no e-invoice to
+ * adjust). Reads the same check as the snapshot, so the two never disagree.
+ */
+export async function assertAdjustableEInvoice(doc: Doc): Promise<void> {
+  if (
+    doc.schemaName !== ModelNameEnum.SalesInvoice ||
+    !str(doc.returnAgainst)
+  ) {
+    return;
+  }
+  const check = await adjustingEInvoiceOf(doc.fyo, doc);
+  if (check.issues) return;
+  if (
+    check.reason !== 'original-pending' &&
+    check.reason !== 'original-refused'
+  ) {
+    return;
+  }
+  const original = String(doc.returnAgainst);
+  let einvoice: EInvoiceAdjustError['einvoice'] = null;
+  if (check.record) {
+    const [rec] = (await doc.fyo.db.getAllRaw(ModelNameEnum.EInvoiceIssue, {
+      fields: ['name', 'status', 'series', 'number'],
+      filters: { name: check.record.name },
+    })) as Record<string, unknown>[];
+    einvoice = {
+      name: check.record.name,
+      status: check.record.status,
+      series: str(rec?.series),
+      number: str(rec?.number),
+    };
+  }
+  const label = `Credit note ${String(doc.name ?? '(new)')}`;
+  const of = `the e-invoice of ${original}, which it reduces,`;
+
+  if (check.reason === 'original-refused') {
+    throw new EInvoiceAdjustError(
+      'EINVOICE_ORIGINAL_NOT_ISSUED',
+      `${label} can't be posted: the provider refused the e-invoice of ${original}, so there's nothing to adjust. Cancel ${original} (nothing was issued) and draft it again, or have the owner retry its e-invoice, then post the credit note. Nothing was posted.`,
+      original,
+      einvoice
+    );
+  }
+  const status = check.record?.status;
+  const why =
+    status === undefined
+      ? `${of} isn't sent to the provider yet`
+      : status === 'queued'
+      ? `${of} is queued to be sent to the provider`
+      : status === 'sending'
+      ? `${of} is being sent to the provider`
+      : status === 'awaiting-code'
+      ? `${of} was issued and is waiting for the tax authority's code`
+      : status === 'unknown'
+      ? `whether the e-invoice of ${original} (which it reduces) was issued isn't known yet: the owner's retry looks it up with the provider first`
+      : `${of} isn't issued yet (${status})`;
+  throw new EInvoiceAdjustError(
+    'EINVOICE_PENDING',
+    `${label} can't be posted yet: ${why}. An adjusting e-invoice names the original's number, so post the credit note once the original's e-invoice is issued. Nothing was posted.`,
+    original,
     einvoice
   );
 }

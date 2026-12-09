@@ -165,6 +165,9 @@ const SELLER = {
 const BUYER = { taxId: '0312345678', email: null };
 
 let offOriginal = '';
+// Two more posted while off, after the golden record (it names no other).
+let offB = '';
+let offC = '';
 
 test('setup: a customer with a tax code, a service, a print email', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
@@ -228,6 +231,8 @@ test("e-invoicing off: a credit note's approval byte for byte as before 6a", asy
     '01d145fcc94cb0122cb502776cde4222b7b0c1e3038bb748b2046b74b04889a6',
     'the whole record as at 86696cad: hashes, snapshots, view keys, overview, posting, content'
   );
+  offB = await posted('2026-03-21');
+  offC = await posted('2026-03-22');
 });
 
 test('switching e-invoicing on: a provider and einvoiceFrom', async (t) => {
@@ -255,7 +260,7 @@ test('A: no block, and why: each of the reasons before the original', async (t) 
     true,
     'issuesEInvoice: still the originals rule, sync'
   );
-  const before = await creditNote(offOriginal, '2026-03-28');
+  const before = await creditNote(offB, '2026-03-28');
   t.deepEqual(
     await check(before),
     { issues: false, reason: 'before-einvoicing' },
@@ -264,7 +269,7 @@ test('A: no block, and why: each of the reasons before the original', async (t) 
   const till = fyo.doc.getNewDoc(SI, {
     party: PARTY,
     date: '2026-04-02',
-    returnAgainst: offOriginal,
+    returnAgainst: offB,
     tillSession: 'TILL-SYNTH-1',
   });
   t.deepEqual(
@@ -275,7 +280,7 @@ test('A: no block, and why: each of the reasons before the original', async (t) 
   const own = fyo.doc.getNewDoc(SI, {
     party: PARTY,
     date: '2026-04-02',
-    returnAgainst: offOriginal,
+    returnAgainst: offB,
     invoiceSeries: '1C26TXX',
     invoiceNumber: '0000042',
   });
@@ -288,7 +293,7 @@ test('A: no block, and why: each of the reasons before the original', async (t) 
 
 let notHere = '';
 test('A: an original Pacioli never issued (posted while off): no block, posted as before', async (t) => {
-  notHere = await creditNote(offOriginal, '2026-04-03');
+  notHere = await creditNote(offC, '2026-04-03');
   t.deepEqual(
     await check(notHere),
     { issues: false, reason: 'original-not-issued-here' },
