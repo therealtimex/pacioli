@@ -24,12 +24,30 @@
  * serves several routes (NewInvoice) changes route while mounted, so it
  * must not use useLoad (pinned in testUiR142). Outside a router: no guard.
  */
-import { getCurrentInstance, inject, ref } from 'vue';
+import {
+  getCurrentInstance,
+  getCurrentScope,
+  inject,
+  onScopeDispose,
+  ref,
+  watch,
+} from 'vue';
 import { routeLocationKey } from 'vue-router';
 import type { Ref } from 'vue';
+import { session } from './session';
 import { handleError } from './useApi';
 import { tillWaitOf } from './tillWait';
 import type { TillWait } from './tillWait';
+
+/**
+ * ui r145 (milestone-verify v0.4.8 r2, R2): the company is still being
+ * loaded after a sign-in or a reload: its zone (so today), then its view
+ * (so the fiscal year). A page's default period or date taken meanwhile is
+ * the browser's: near New Year another year, read and then read again in
+ * the company's (#95's read log).
+ */
+export const companyPending = () =>
+  session.zoneLoading || session.companyLoading;
 
 export function useLoad<T>(fn: () => Promise<T>, source?: () => unknown) {
   const data = ref<T | null>(null) as Ref<T | null>;
@@ -41,8 +59,44 @@ export function useLoad<T>(fn: () => Promise<T>, source?: () => unknown) {
   let previousSource: unknown;
   const route = getCurrentInstance() ? inject(routeLocationKey, null) : null;
   const ownRoute = route?.name;
+  // ui r145: a load asked for while the company is pending waits, and runs
+  // once when it is in, with what the page asks for then. A page whose
+  // period changed as the company arrived asks again itself, first: the
+  // waiting load then has nothing left to do. One read, of the company's
+  // period.
+  const scope = getCurrentScope();
+  let waiting: { keep?: boolean } | null = null;
+  let stopWait: (() => void) | null = null;
+  // The page gone (its scope stopped): no load waits on for it.
+  let gone = false;
+  if (scope)
+    onScopeDispose(() => {
+      gone = true;
+      stopWait?.();
+      stopWait = null;
+    });
+  function waitForCompany(opts?: { keep?: boolean }) {
+    waiting = opts?.keep === true ? { keep: true } : {};
+    loading.value = true;
+    if (stopWait) return;
+    const make = () =>
+      watch(companyPending, (pending) => {
+        if (pending) return;
+        stopWait?.();
+        stopWait = null;
+        void Promise.resolve().then(() => {
+          const o = waiting;
+          waiting = null;
+          if (o) void load(o);
+        });
+      });
+    stopWait = (scope ? scope.run(make) : make()) ?? null;
+  }
   async function load(opts?: { keep?: boolean }) {
     if (route && route.name !== ownRoute) return;
+    if (gone) return;
+    if (companyPending()) return waitForCompany(opts);
+    waiting = null;
     const seq = ++latest;
     const currentSource = source?.();
     loading.value = true;
