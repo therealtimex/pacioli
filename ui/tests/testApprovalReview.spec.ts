@@ -79,7 +79,9 @@ const sinv = (name: string, party: string, total: string) => ({
   currency: 'USD',
   grandTotal: total,
   account: 'Debtors',
-  items: [{ item: 'Coffee beans (sample)', quantity: 1, rate: total, amount: total }],
+  items: [
+    { item: 'Coffee beans (sample)', quantity: 1, rate: total, amount: total },
+  ],
 });
 const pay = {
   schemaName: 'Payment',
@@ -91,7 +93,11 @@ const pay = {
   account: 'Debtors',
   paymentAccount: 'Cash',
   for: [
-    { referenceType: 'SalesInvoice', referenceName: 'SINV-2001', amount: '200.00' },
+    {
+      referenceType: 'SalesInvoice',
+      referenceName: 'SINV-2001',
+      amount: '200.00',
+    },
   ],
 };
 const SETTLES = [
@@ -253,7 +259,12 @@ const paymentSingle = () =>
     snapshot: pay,
     posting: [
       { account: 'Cash', party: null, debit: '200.00', credit: '0.00' },
-      { account: 'Debtors', party: 'Green Fig', debit: '0.00', credit: '200.00' },
+      {
+        account: 'Debtors',
+        party: 'Green Fig',
+        debit: '0.00',
+        credit: '200.00',
+      },
     ],
     settles: SETTLES,
   });
@@ -329,7 +340,10 @@ function fakeApi(opts: {
     getBatchItems: async () => ({ batch: opts.batch!() }),
     getApproval: async () => ({ approval: opts.approval!() }),
     approvalSettings: async () => ({
-      settings: { requireSecondApprover: false, purchaseOrderApprovalAbove: null },
+      settings: {
+        requireSecondApprover: false,
+        purchaseOrderApprovalAbove: null,
+      },
     }),
     view: async () => ({ rows: [], actions: [] }),
     decide: async (_tk: string, id: string, body: Any) => {
@@ -468,7 +482,11 @@ test('70b item 1: a batch reads summary, documents, what posts, then Verificatio
   } finally {
     m.unmount();
   }
-  const s = await mount('ApprovalDetail.vue', 'APR-0301', fakeApi({ approval: () => single() }).api);
+  const s = await mount(
+    'ApprovalDetail.vue',
+    'APR-0301',
+    fakeApi({ approval: () => single() }).api
+  );
   try {
     await until(() => Boolean(s.one('review-layout')));
     t.ok(
@@ -504,7 +522,11 @@ test('70b item 1: Verification opens itself when something doesn’t match', asy
   const m = await mount('BatchDetail.vue', 'APB-0201', api);
   try {
     await until(() => Boolean(m.one('verification')));
-    t.equal(Boolean(m.one('verification')?.props.open), true, 'open on a mismatch');
+    t.equal(
+      Boolean(m.one('verification')?.props.open),
+      true,
+      'open on a mismatch'
+    );
   } finally {
     m.unmount();
   }
@@ -516,7 +538,11 @@ test('70b item 2: Deciding as <name>; the Delegate behind "Deciding for someone 
   const m = await mount('BatchDetail.vue', 'APB-0201', api);
   try {
     await until(() => Boolean(m.one('decide')));
-    t.equal(m.text('deciding-as'), 'Deciding as Lan Sample', 'the decider by name');
+    t.equal(
+      m.text('deciding-as'),
+      'Deciding as Lan Sample',
+      'the decider by name'
+    );
     t.deepEqual(
       [m.byTest('as-delegate').length, m.byTest('delegate-id').length],
       [0, 0],
@@ -534,7 +560,9 @@ test('70b item 2: Deciding as <name>; the Delegate behind "Deciding for someone 
 test('70b item 2: deciderName() is the one place the name comes from', async (t) => {
   useSession();
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const decider = require('../src/lib/decider') as { deciderName: () => string };
+  const decider = require('../src/lib/decider') as {
+    deciderName: () => string;
+  };
   t.equal(decider.deciderName(), 'Lan Sample', 'the sign-in’s name');
   sharedSession!.session.name = 'Mai Sample';
   t.equal(decider.deciderName(), 'Mai Sample', 'follows the session');
@@ -605,7 +633,11 @@ test('70b items 2–3: a one-tap reason, recorded word for word; then one status
       'Next: the oldest other waiting request, with its total'
     );
     state = 'posted';
-    for (let i = 0; i < 80 && !m.text('decision-status').includes('3 of 3'); i++)
+    for (
+      let i = 0;
+      i < 80 && !m.text('decision-status').includes('3 of 3');
+      i++
+    )
       await new Promise((r) => setTimeout(r, 100));
     t.ok(
       m.text('decision-status').endsWith('Posted 3 of 3'),
@@ -654,10 +686,7 @@ test('70b item 2: Reject still needs a typed reason (a one-tap approve reason is
     await m.click('quick-reason');
     await m.click('reject');
     t.deepEqual(
-      [
-        m.byTest('confirm-send').length,
-        m.where('data-field', 'reason').length,
-      ],
+      [m.byTest('confirm-send').length, m.where('data-field', 'reason').length],
       [0, 1],
       'no confirmation; the reason field asks for a reason'
     );
@@ -667,7 +696,11 @@ test('70b item 2: Reject still needs a typed reason (a one-tap approve reason is
     await until(() => m.byTest('confirm-send').length > 0);
     await m.click('confirm-send');
     await until(() => decided.length > 0);
-    t.equal(decided[0]?.reason, 'Wrong month (sample)', 'a typed reason rejects');
+    t.equal(
+      decided[0]?.reason,
+      'Wrong month (sample)',
+      'a typed reason rejects'
+    );
   } finally {
     m.unmount();
   }
@@ -680,10 +713,7 @@ test('70b item 4: a payment says what it settles: the invoice, owed now, owed af
   try {
     await until(() => Boolean(m.one('payment-settles')));
     const card = m.one('payment-settles');
-    t.ok(
-      flat(card).startsWith('What this payment settles'),
-      'its heading'
-    );
+    t.ok(flat(card).startsWith('What this payment settles'), 'its heading');
     const row = within(card, 'settles-row')[0];
     t.deepEqual(
       [
@@ -742,7 +772,12 @@ test('70b item 5: a cancel: the danger panel, the replacement beside it, Approve
     const approve = m.one('approve');
     const keep = m.one('reject');
     t.deepEqual(
-      [flat(approve), approve?.props['data-variant'], flat(keep), keep?.props['data-variant']],
+      [
+        flat(approve),
+        approve?.props['data-variant'],
+        flat(keep),
+        keep?.props['data-variant'],
+      ],
       [
         'Approve the cancellation',
         'destructive',
@@ -790,7 +825,8 @@ test('70b item 6: ledger lines once ("What posts to the ledger"); a till batch "
     m.unmount();
   }
   const { api: tapi } = fakeApi({
-    batch: () => batch({ requestedBy: 'till:cashier-1', draftedBy: 'Mai Sample' }),
+    batch: () =>
+      batch({ requestedBy: 'till:cashier-1', draftedBy: 'Mai Sample' }),
   });
   const b = await mount('BatchDetail.vue', 'APB-0201', tapi);
   try {

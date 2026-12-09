@@ -14,6 +14,14 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - **Home**: a year with nothing booked yet shows what to do next instead of empty charts.
   - **Status colours** are the same everywhere: Draft a plain outline, Waiting amber, Posted green, Rejected or Cancelled red, Not used grey. An order's progress ("To bill") has the same colour on the list and on its page.
   - **The Settings switch** is easy to see when off, in light and dark.
+- **Reviewing and deciding a request** ([#70](https://github.com/therealtimex/pacioli/issues/70), part 2, task 70b).
+  - **One layout for a batch and a single approval.** The page reads in order: the summary, then the documents, then what posts to the ledger. Each document shows its number (linked to its page), date, party and amount, with its lines on demand or **Show every line**. The decision sits beside the review on a wide screen and stays in view; on a narrow one it comes last.
+  - **Hashes, signatures and checks are under Verification**, closed unless something doesn't match. Tool names are gone from the page. Ledger lines show once, as "What posts to the ledger".
+  - **Deciding as you:** the panel says "Deciding as <your name>". The Delegate's fields are behind **Deciding for someone else?**. A reason is still required, but you can tap one ("Checked against the source documents"), and it's recorded word for word. To reject, write your own reason.
+  - **After deciding,** one line says who decided and when, and how far posting got ("Posted 3 of 5"), updating by itself. Then comes **Next:** with the oldest other request waiting and its total, or "You're all caught up". Check again, the four status boxes and "Already decided" are gone.
+  - **A payment** says what it settles: each invoice, linked, with what's owed now, this payment, and what's owed after.
+  - **A cancel request** has a red panel ("Approving cancels SINV-1012"), the invoice and its replacement side by side, a red **Approve the cancellation** and a plain **Keep the invoice**, which rejects the request and has its own one-tap reason.
+  - **A till session's batch** says "as recorded at the till".
 
 ### Fixed
 - **PayPal, Venmo and Eventbrite imports** ([#92](https://github.com/therealtimex/pacioli/issues/92), task 92 follow-ups): **A re-export that overlaps an earlier import** makes a statement of its new rows only, with the opening and closing balance around those rows (from PayPal's running Balance), not the whole file's. When the new rows aren't one unbroken run, or the file has no running balance, no balances are taken and `balanceNote` says why.

@@ -1,0 +1,98 @@
+import { h } from 'vue';
+import PaymentSettlesCard from '../../src/components/PaymentSettlesCard.vue';
+import { LONG_WORD } from '../demo';
+import { defineEntry } from '../types';
+
+const row = (o: Record<string, unknown> = {}) => ({
+  schemaName: 'SalesInvoice',
+  name: 'SINV-1001',
+  party: 'Blue Door Café',
+  date: '2026-06-01',
+  grandTotal: '500.00',
+  currency: 'USD',
+  status: 'Submitted' as const,
+  paymentPosted: false,
+  outstandingNow: '500.00',
+  thisPayment: '200.00',
+  outstandingAfter: '300.00',
+  overpayment: null,
+  ...o,
+});
+
+export default defineEntry({
+  id: 'payment-settles-card',
+  title: 'Payment settles',
+  group: 'Document',
+  source: 'PaymentSettlesCard.vue',
+  about:
+    'A payment approval’s invoices (#70 S2-5): each linked, with what it owes now, this payment, and what it owes after (read live, not signed).',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label: 'Part of one invoice',
+      render: () => h(PaymentSettlesCard, { settles: [row()] }),
+    },
+    {
+      id: 'focus',
+      kind: 'focus',
+      label: 'Focus on the invoice link',
+      render: () => h(PaymentSettlesCard, { settles: [row()] }),
+      focus: '[data-test="settles-invoice"]',
+    },
+    {
+      id: 'over',
+      kind: 'other',
+      label: 'Two invoices, one overpaid',
+      render: () =>
+        h(PaymentSettlesCard, {
+          settles: [
+            row(),
+            row({
+              name: 'SINV-1002',
+              outstandingNow: '50.00',
+              thisPayment: '80.00',
+              outstandingAfter: '0.00',
+              overpayment: '30.00',
+            }),
+          ],
+        }),
+    },
+    {
+      id: 'draft',
+      kind: 'other',
+      label: 'An invoice not posted yet',
+      render: () =>
+        h(PaymentSettlesCard, {
+          settles: [
+            row({
+              status: 'Draft',
+              outstandingNow: null,
+              outstandingAfter: null,
+            }),
+          ],
+        }),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'A long party name, large figures',
+      render: () =>
+        h(PaymentSettlesCard, {
+          settles: [
+            row({
+              party: LONG_WORD,
+              outstandingNow: '123456789.00',
+              thisPayment: '23456789.00',
+              outstandingAfter: '100000000.00',
+            }),
+          ],
+        }),
+    },
+  ],
+  notApplicable: {
+    disabled: 'Nothing to act on but links.',
+    loading: 'Shown with the page’s data, never on its own.',
+    error: 'The page shows its own errors.',
+  },
+});
