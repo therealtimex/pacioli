@@ -189,11 +189,39 @@ const ties = computed(() =>
   form.data.value ? formTieProblems(form.data.value) : []
 );
 const tieText = computed(() =>
-  tieLines(ties.value, { t, amt, columnLabel: (k) => columnLabel(k) })
+  tieLines(ties.value, {
+    t,
+    amt,
+    columnLabel: (k) => columnLabel(k),
+    lineLabel: (code) => lineLabel(code),
+  })
 );
+/**
+ * ui r143 (Product/UX S3-1): all columns of one period (F01-DNN's six):
+ * the period is the page's From and To, so not under every heading (eight
+ * lines tall at 1280 in English).
+ */
+const sharedPeriod = computed(
+  () => new Set((form.data.value?.columns ?? []).map(columnText)).size <= 1
+);
+/**
+ * A column in a tie line: its local label, in English too outside
+ * Vietnamese (S4-4), and its dates only when the columns' differ.
+ */
 const columnLabel = (key: string) => {
   const c = form.data.value?.columns.find((x) => x.key === key);
-  return c ? `${c.label.local} (${columnText(c)})` : key;
+  if (!c) return key;
+  const more = [
+    session.lang !== 'vi' && c.label.en !== c.label.local ? c.label.en : '',
+    sharedPeriod.value ? '' : columnText(c),
+  ].filter(Boolean);
+  return more.length ? `${c.label.local} (${more.join(', ')})` : c.label.local;
+};
+/** A line by its code and name: "TC (Total)", "TC (Tổng cộng)". */
+const lineLabel = (code: string) => {
+  const l = form.data.value?.lines.find((x) => x.code === code);
+  const name = l ? (session.lang === 'vi' ? l.label.local : l.label.en) : '';
+  return name ? `${code} (${name})` : code;
 };
 /** Scroll to and focus the figures left out (or the coverage report). */
 function showLeftOut() {
@@ -208,16 +236,19 @@ const amountOf = (l: FormLine, key: string) => {
   return v === null || v === undefined ? '' : amt(v);
 };
 
-onMounted(async () => {
-  await list.load();
-  await form.load();
-});
-watch([chosen, period], (n, o) => {
-  if (n[0]?.id !== o[0]?.id || n[1].from !== o[1].from || n[1].to !== o[1].to) {
+/**
+ * ui r143: the list on open; the form when the list has chosen it, and
+ * again only when the form or its dates change (by value). Loading it on
+ * open as well read it twice (#95's read log).
+ */
+onMounted(() => void list.load());
+watch(
+  () => `${chosen.value?.id ?? ''} ${period.value.from} ${period.value.to}`,
+  () => {
     open.value = new Set();
     void form.load();
   }
-});
+);
 </script>
 
 <template>
@@ -447,9 +478,11 @@ watch([chosen, period], (n, o) => {
                   lang="en"
                   >{{ c.label.en }}</span
                 >
-                <span class="th-wrap block text-xs font-normal">{{
-                  columnText(c)
-                }}</span>
+                <span
+                  v-if="!sharedPeriod"
+                  class="th-wrap block text-xs font-normal"
+                  >{{ columnText(c) }}</span
+                >
               </th>
               <th role="columnheader">
                 <span class="sr-only">{{ t('forms.col.trace') }}</span>

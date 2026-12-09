@@ -464,6 +464,26 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       return unwrapView<T>(json);
     },
 
+    /**
+     * issue 109 (ui r143): a read-only view that takes a JSON body (`POST
+     * /api/view/<route>`): `pit-return`, whose runs hit 414 in a URL (agent
+     * r183). It reads only, through the same door as the GET views; the
+     * read record keeps its kind, never the body.
+     */
+    viewPost: async <T>(
+      token: string,
+      route: string,
+      body: Record<string, unknown>
+    ): Promise<T> =>
+      unwrapView<T>(
+        await call<Record<string, unknown>>(
+          token,
+          'POST',
+          `api/view/${route}`,
+          body
+        )
+      ),
+
     /** #46: the company this approver token is for. */
     session: (token: string) =>
       call<{

@@ -1,0 +1,211 @@
+/**
+ * issue 109 part 2 (ui r143): Vietnam's provisional corporate income tax
+ * by quarter for a year, as `GET /api/view/cit-quarters` gives it
+ * (agent-tools get_cit_quarters, agent r182/r183): what each quarter set
+ * aside on 3334, what was paid for it, against the year's estimate and the
+ * 80% the four quarters must reach (secondary). A read-only preview: no
+ * quarterly return (Circular 89/2026 Art. 21.1(a)), and no deadline date
+ * (unconfirmed, r183). This file checks the page's inputs, says the
+ * view's answer and refusals in words and writes the plain CSV.
+ */
+import { csvCell } from './vatReturn';
+import { wholeDong } from './pitReturn';
+import type { TaxLedgerRow } from './pitReturn';
+
+export interface CitQuarter {
+  quarter: string;
+  fromDate: string;
+  toDate: string;
+  setAside: string;
+  /** Q1 only, when an earlier year's tax booked in Q1 was stated. */
+  ofWhichPriorYear?: string;
+  paid: string;
+  paidAfterYearEnd: string;
+  unpaid: string;
+}
+
+export interface CitQuarters {
+  preview: string;
+  year: number;
+  currency: string;
+  deadline: { confirmed: boolean; date: string | null; note: string };
+  quarters: CitQuarter[];
+  openingOwed: { amount: string; paid: string; note: string };
+  priorYearInQ1: {
+    amount: string;
+    paid: string;
+    unpaid: string;
+    note: string;
+  } | null;
+  yearTotals: {
+    annualEstimate: string;
+    annualFinalised: string | null;
+    setAside: string;
+    setAsidePercentOfEstimate: number | null;
+    provisionalPaid: string;
+    paidInYear: string;
+    paidAfterYearEnd: string;
+    paidAhead: string;
+    provisionalPaidPercent: number | null;
+    requiredShare: {
+      percent: number;
+      basis: string;
+      of: 'annualEstimate' | 'annualFinalised';
+      amount: string;
+      cite: string;
+      priorYearLeftOut: string;
+      caveat: string;
+    };
+    meetsShare: boolean;
+    perQuarter: string;
+  };
+  ledger: {
+    account: string;
+    ties: boolean;
+    opening: string;
+    setAside: string;
+    paidInYear: string;
+    closing: string;
+    entries: TaxLedgerRow[];
+    payments: TaxLedgerRow[];
+    differences: TaxLedgerRow[];
+  };
+  annualFinalisation: { produced: boolean; form: string };
+  issues: {
+    code: string;
+    message: string;
+    entries?: string[];
+    paid?: string;
+    required?: string;
+    shortfall?: string;
+    paidAfterYearEnd?: string;
+    against?: string;
+  }[];
+  note?: string;
+}
+
+/** The first year: the first finalised under Circular 89/2026. */
+export const CIT_FIRST_YEAR = 2026;
+
+/** The page's inputs, as the address keeps them. */
+export interface CitInputs {
+  year: string;
+  annualEstimate: string;
+  annualFinalised: string;
+  priorYearInQ1: string;
+}
+
+/**
+ * Whole đồng as digits, or null: the PIT runs' rule (Product/UX S2 on
+ * r143): groups of three, a final .00 or ,00 dropped, nothing else.
+ */
+export function dongOf(v: string): string | null {
+  return wholeDong(v, 18);
+}
+
+/**
+ * The view's query from the inputs, or the fields that aren't right (i18n
+ * keys by field): the year from 2026, the estimate needed, every amount
+ * whole đồng of 0 or more.
+ */
+export function citQuery(
+  i: CitInputs
+):
+  | { query: Record<string, string> }
+  | { problems: Partial<Record<keyof CitInputs, string>> } {
+  const problems: Partial<Record<keyof CitInputs, string>> = {};
+  const query: Record<string, string> = {};
+  if (!/^\d{4}$/.test(i.year) || Number(i.year) < CIT_FIRST_YEAR)
+    problems.year = 'citQuarters.problem.year';
+  else query.year = i.year;
+  if (!i.annualEstimate.trim())
+    problems.annualEstimate = 'citQuarters.problem.estimate';
+  for (const k of [
+    'annualEstimate',
+    'annualFinalised',
+    'priorYearInQ1',
+  ] as const) {
+    const v = i[k].trim();
+    if (!v) continue;
+    const d = dongOf(v);
+    if (d === null) problems[k] = 'citQuarters.problem.amount';
+    else query[k] = d;
+  }
+  return Object.keys(problems).length ? { problems } : { query };
+}
+
+/** The inputs from the address (strings; '' where not given). */
+export function citInputsOf(q: Record<string, unknown>): CitInputs {
+  const s = (k: string) => (typeof q[k] === 'string' ? (q[k] as string) : '');
+  return {
+    year: s('year'),
+    annualEstimate: s('annualEstimate'),
+    annualFinalised: s('annualFinalised'),
+    priorYearInQ1: s('priorYearInQ1'),
+  };
+}
+
+/** A refusal's words (an i18n key), or null for another error. */
+export function citRefusalKey(err: unknown): string | null {
+  const e = err as {
+    code?: unknown;
+    details?: { field?: unknown };
+  } | null;
+  if (e?.code === 'BUSINESS_RULE_VIOLATION' && e.details?.field === 'region')
+    return 'citQuarters.refused.notVietnam';
+  return null;
+}
+
+/**
+ * The quarters as a CSV: the year and what it was measured against, then
+ * one row per quarter, then the year's totals. Plain values, as the view
+ * gives them.
+ */
+export function citQuartersCsv(c: CitQuarters): string {
+  const y = c.yearTotals;
+  const rows: string[][] = [
+    ['year', String(c.year)],
+    ['currency', c.currency],
+    ['preview', c.preview],
+    ['deadline', c.deadline.confirmed ? c.deadline.date ?? '' : 'unconfirmed'],
+    [],
+    [
+      'quarter',
+      'fromDate',
+      'toDate',
+      'setAside',
+      'ofWhichPriorYear',
+      'paid',
+      'paidAfterYearEnd',
+      'unpaid',
+    ],
+    ...c.quarters.map((q) => [
+      q.quarter,
+      q.fromDate,
+      q.toDate,
+      q.setAside,
+      q.ofWhichPriorYear ?? '',
+      q.paid,
+      q.paidAfterYearEnd,
+      q.unpaid,
+    ]),
+    [],
+    ['openingOwed', c.openingOwed.amount],
+    ['priorYearInQ1', c.priorYearInQ1?.amount ?? ''],
+    ['annualEstimate', y.annualEstimate],
+    ['annualFinalised', y.annualFinalised ?? ''],
+    ['setAside', y.setAside],
+    ['provisionalPaid', y.provisionalPaid],
+    ['paidAfterYearEnd', y.paidAfterYearEnd],
+    [
+      `requiredShare (${y.requiredShare.percent}%, ${y.requiredShare.basis})`,
+      y.requiredShare.amount,
+    ],
+    ['meetsShare', y.meetsShare ? 'yes' : 'no'],
+  ];
+  return `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+/** "CIT-quarters-2026.csv". */
+export const citQuartersFileName = (c: CitQuarters) =>
+  `CIT-quarters-${c.year}.csv`;
