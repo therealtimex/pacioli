@@ -33,6 +33,12 @@
       "target": "Account"
     },
     {
+      "fieldname": "preset",
+      "label": "Preset",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
       "fieldname": "columns",
       "label": "Columns",
       "fieldtype": "Table",

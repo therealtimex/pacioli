@@ -334,6 +334,74 @@ test('get_cit_return: overlapping codes count each account once, in either order
   t.equal(both.v.B4, '610000000.00', 'disjoint codes still add: 811 + 642');
 });
 
+// agent r185 (lead item 3): Decree 141/2026 Art. 2, the ≤ 1 billion đồng
+// prior-year revenue exemption, as a note: the figures never change.
+test('Decree 141/2026 Art. 2: the exemption is a note, never applied', async (t) => {
+  const codes = (r: Any) => (r.issues as Any[]).map((i) => i.code);
+  // 2026: 2025 has nothing on the books.
+  const r26 = await run('get_cit_return', {
+    year: 2026,
+    nonDeductibleAccounts: ['811'],
+  });
+  t.deepEqual(
+    [r26.exemption.priorYear, r26.exemption.withinThreshold],
+    [2025, null],
+    '2026: nothing booked for 2025, so not judged'
+  );
+  t.ok(codes(r26).includes('CIT_EXEMPTION_CHECK'), 'and point c is named');
+  t.equal(
+    r26.exemption.source.basis,
+    'reproduction',
+    'the source is a reproduction'
+  );
+  t.equal(ind(r26).C9, '80000000.00', 'the tax is unchanged');
+
+  // 2027: 2026's revenue is exactly 1,000,000,000: at most 1 billion.
+  const q27 = await run('get_cit_quarters', { year: 2027, annualEstimate: '0' });
+  t.deepEqual(
+    [q27.exemption.priorYearRevenue.total, q27.exemption.withinThreshold],
+    ['1000000000', true],
+    '2027: 2026 total revenue 1 billion, within (at most)'
+  );
+  const may = (q27.issues as Any[]).find((i) => i.code === 'CIT_MAY_BE_EXEMPT');
+  t.ok(
+    may &&
+      /subsidiary|linked/.test(may.message) &&
+      /not changed/.test(may.message),
+    'CIT_MAY_BE_EXEMPT, naming the linked-company exclusion'
+  );
+  const r27 = await run('get_cit_return', { year: 2027 });
+  t.ok(codes(r27).includes('CIT_MAY_BE_EXEMPT'), '03/TNDN carries it too');
+
+  // 2028: net revenue 700m alone is within; with financial revenue (515)
+  // and other income (711) the total passes 1 billion by 1 đồng.
+  t.equal(
+    await post([
+      await pair('2028-03-01', BANK, '5113-05', '700000000'),
+      await pair('2028-06-01', BANK, '515-05', '200000000'),
+      await pair('2028-09-01', BANK, '711', '100000001'),
+    ]),
+    3,
+    'posted'
+  );
+  const q29 = await run('get_cit_quarters', { year: 2029, annualEstimate: '0' });
+  t.deepEqual(
+    [
+      q29.exemption.priorYearRevenue.netRevenue,
+      q29.exemption.priorYearRevenue.total,
+      q29.exemption.withinThreshold,
+    ],
+    ['700000000', '1000000001', false],
+    'point a: net + financial + other, so 2028 is over'
+  );
+  t.notOk(
+    (q29.issues as Any[]).some((i) =>
+      /^CIT_(MAY_BE_EXEMPT|EXEMPTION_CHECK)$/.test(i.code)
+    ),
+    'and no exemption issue'
+  );
+});
+
 test('get_cit_return: a fiscal year not starting 1 January is refused', async (t) => {
   const s = await fyo.doc.getDoc('AccountingSettings', 'AccountingSettings', {
     skipDocumentCache: true,

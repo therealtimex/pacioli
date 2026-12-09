@@ -29,6 +29,7 @@ import {
   getBatchItems,
   listBatches,
   requestBatchApproval,
+  runInBatch,
 } from '../batches';
 import { approverToken, assertApproverCompany } from '../approvals';
 import { lapseOf } from '../approvalEvents';
@@ -345,7 +346,7 @@ export async function postApprovedBatch(
       await assertPricingCurrent(fyo, doc);
       // #19: a linked receipt or shipment stays within its invoice.
       await assertTransferWithinInvoice(fyo, doc);
-      await postOrRefuse(doc, () => doc.submit());
+      await runInBatch(batch.id, () => postOrRefuse(doc, () => doc.submit()));
     } catch (error) {
       stoppedAt = stop(item, error);
       // Lead's discard rule: a core or tool refusal under the batch is

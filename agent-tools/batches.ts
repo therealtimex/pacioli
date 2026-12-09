@@ -21,6 +21,7 @@
  * Batches approve posting only (`submit`). Cancelling stays one approval per
  * document.
  */
+import { AsyncLocalStorage } from 'async_hooks';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
 import { disabledPostingAccounts } from 'models/posting/disabledAccounts';
@@ -2258,6 +2259,22 @@ function snapshotPostingDifference(
   const b = lines(now);
   if (!a || !b) return null;
   return postingDifference(a, b, (x) => fyo.format(fyo.pesa(x), 'Currency'));
+}
+
+/**
+ * verify r139 S4 (agent r185): the batch whose submit is posting now, so the
+ * gate's refusal names it, not the document's first stale batch. Set by
+ * submit_batch around each post; read only for the refusal words (what the
+ * gate allows doesn't change).
+ */
+const submitting = new AsyncLocalStorage<string>();
+
+export function runInBatch<T>(batchId: string, fn: () => Promise<T>) {
+  return submitting.run(batchId, fn);
+}
+
+export function currentSubmittingBatch(): string | null {
+  return submitting.getStore() ?? null;
 }
 
 export async function findBatchItemFor(
