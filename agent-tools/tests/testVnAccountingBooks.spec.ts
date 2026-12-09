@@ -849,8 +849,10 @@ test('S03b-DNN: a fiscal year from 1 February: its quarters and its opening (K7)
   const settings = fyo.singles.AccountingSettings!;
   const was = [settings.fiscalYearStart, settings.fiscalYearEnd] as Date[];
   await settings.setAndSync({
-    fiscalYearStart: new Date('2026-02-01'),
-    fiscalYearEnd: new Date('2027-01-31'),
+    // As setup stores them: the calendar date, not a UTC midnight (which
+    // reads as 31 January west of UTC: verifier-2 r123 S3 1).
+    fiscalYearStart: '2026-02-01',
+    fiscalYearEnd: '2027-01-31',
   });
   try {
     const mar = await book('VN-S03b-DNN', {
