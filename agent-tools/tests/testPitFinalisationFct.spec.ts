@@ -911,13 +911,13 @@ test('agent r186: get_cit_quarters 2026: CIT withheld for a party is not set asi
   const before = await run('get_cit_quarters', { year: 2026 });
   t.equal(
     before.ledger.fctWithheld,
-    '6250000.00',
-    'Alpha 5,000,000 + Beta 1,250,000'
+    '13750001.00',
+    'Alpha 5,000,000 + Beta 1,250,000 + the shared entries (109q v2) 7,500,000 and 1'
   );
   t.deepEqual(
     (before.ledger.fct.withheld as Any[]).map((w) => w.parties).sort(),
-    [[ALPHA], [BETA]],
-    'each with its party'
+    [[ALPHA], [ALPHA, BETA], [ALPHA, BETA], [BETA]],
+    'each with its party, the shared entries with both'
   );
   const unstated = (before.issues as Any[]).find(
     (i) => i.code === 'CIT_FCT_PAYMENTS_UNSTATED'

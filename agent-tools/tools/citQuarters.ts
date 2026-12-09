@@ -240,7 +240,7 @@ export const getCitQuartersTool: ReadTool = {
         fctWithheld.push(
           docRow(doc, {
             kind: 'withheldForParty',
-            parties: [...doc.payableParties],
+            parties: [...doc.payableParties].sort(),
           })
         );
       } else if (fctNames.has(doc.name)) {
