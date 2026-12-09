@@ -570,7 +570,10 @@ function sidewaysBoxes(): string[] {
       if (!el.getClientRects().length) return false;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return false;
       if (el.getBoundingClientRect().width <= 1) return false;
-      if (getComputedStyle(el).textOverflow === 'ellipsis') return false;
+      // verifier r1 note 2: a cut with an ellipsis, and only one that cuts.
+      const cs = getComputedStyle(el);
+      if (cs.textOverflow === 'ellipsis' && cs.overflowX === 'hidden')
+        return false;
       if (el.matches('.overflow-x-auto[role=region][tabindex][aria-label]'))
         return false;
       const ox = getComputedStyle(el).overflowX;
