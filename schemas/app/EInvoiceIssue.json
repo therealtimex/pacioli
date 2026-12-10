@@ -8,6 +8,7 @@
   "fields": [
     { "fieldname": "name", "label": "Id", "fieldtype": "Data", "required": true, "readOnly": true },
     { "fieldname": "invoice", "label": "Sales Invoice", "fieldtype": "Link", "target": "SalesInvoice", "required": true, "readOnly": true },
+    { "fieldname": "adjusts", "label": "Adjusts (the original invoice)", "fieldtype": "Link", "target": "SalesInvoice", "readOnly": true },
     {
       "fieldname": "kind",
       "label": "Kind",
@@ -50,5 +51,5 @@
     { "fieldname": "errorMessage", "label": "Provider Message", "fieldtype": "Text", "readOnly": true },
     { "fieldname": "events", "label": "Events", "fieldtype": "Text", "readOnly": true }
   ],
-  "keywordFields": ["invoice", "status"]
+  "keywordFields": ["invoice", "adjusts", "status"]
 }

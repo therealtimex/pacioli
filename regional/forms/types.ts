@@ -281,6 +281,12 @@ export interface FormDefinition {
      * whose chart also has 911 and 4212). Such a company is refused it.
      */
     exceptOrganizationTypes?: string[];
+    /**
+     * #110 part 2: the only organization types the form is for (Circular
+     * 99's B01-DN, B02-DN, B03-DN: tt99). Any other company, one with no
+     * stored type included, is refused it.
+     */
+    organizationTypes?: string[];
   };
   lines: FormLine[];
   /** Ties the form must hold (see FormCheck). */

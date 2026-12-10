@@ -946,6 +946,13 @@ export const PART_IX_LINES: readonly PartIXLine[] = [
     prefixes: ['5100', '6100', '7100'],
     note: 'salaries and benefits together: lines 5, 8 and 9 (officers, pensions, benefits) need a split the pack doesn’t have',
   },
+  // core r97 (#103): the employer's payroll taxes, per function (5110
+  // program, 6110 administrative, 7110 fundraising; models/payroll/us).
+  {
+    line: '10',
+    label: 'Payroll taxes',
+    prefixes: ['5110', '6110', '7110'],
+  },
   {
     line: '11g',
     label: 'Fees for services (nonemployees): other',

@@ -1,0 +1,410 @@
+<script setup lang="ts">
+/**
+ * issue 99 (task 99): one Schedule C summary as the view gives it (see
+ * pages/ScheduleC.vue): Parts I, II and III by line, each line's printed
+ * label (English, as on the form) with the session's words under it in
+ * vi and pl, its amount and the accounts on it; 24b's halving; line 30
+ * listed, never computed; the tie of line 31 to the year's P&L with each
+ * difference; the accounts outside Schedule C and those on no line; the
+ * owner's draws; what the preparer decides; the 1099s received. On paper
+ * (the page's Print) the preview sentence heads it.
+ */
+import { computed } from 'vue';
+import { session, t } from '../lib/session';
+import { amt, day } from '../lib/format';
+import {
+  scheduleCByKey,
+  scheduleCLineKey,
+  type ScheduleC,
+  type ScheduleCLine,
+} from '../lib/scheduleC';
+import Badge from './ui/Badge.vue';
+import Card from './ui/Card.vue';
+
+const props = defineProps<{ sc: ScheduleC }>();
+
+const money = (v: string | null) =>
+  v === null ? '' : amt(v, props.sc.currency);
+const PARTS = ['I', 'II', 'III'] as const;
+const linesOf = (part: string) =>
+  props.sc.lines.filter((l) => l.part === part);
+/** Part III only when the company keeps stock or has a cost of goods sold. */
+const showPartIII = computed(() =>
+  linesOf('III').some((l) => l.amount !== null && Number(l.amount) !== 0)
+);
+/** The printed label's words in the session's language (en: none). */
+const translated = (l: ScheduleCLine) =>
+  session.lang === 'en' ? '' : t(scheduleCLineKey(l.line));
+/** A line's own note in the session's words, when the page has them. */
+function noteWords(l: ScheduleCLine) {
+  if (l.line === '24b')
+    return t('scheduleC.mealsLine', {
+      total: money(props.sc.meals.total),
+      percent: props.sc.meals.percent,
+      deductible: money(props.sc.meals.deductible),
+    });
+  const key = `scheduleC.note.${l.line}`;
+  const w = t(key);
+  return w === key ? l.note ?? '' : w;
+}
+const DIFF_KEYS: Record<string, string> = {
+  'meals-not-deductible': 'scheduleC.diff.meals',
+  outside: 'scheduleC.diff.outside',
+  unmapped: 'scheduleC.diff.unmapped',
+};
+const preparerKey = (item: string) => `scheduleC.preparer.${item}`;
+/** v2 (Product/UX S2): accounts on no line: line 31 isn't final. */
+const unplaced = computed(() => props.sc.tie.unplaced);
+const cents = (v: string) => BigInt(Math.round(Number(v) * 100));
+const fromCents = (c: bigint) => {
+  const neg = c < 0n;
+  const a = neg ? -c : c;
+  return `${neg ? '-' : ''}${a / 100n}.${String(a % 100n).padStart(2, '0')}`;
+};
+/**
+ * Product/UX v2 S2: scroll to the accounts on no line and focus them,
+ * on the page (a "#" link leaves it: the app routes by the "#").
+ */
+function showUnplaced() {
+  const el = document.getElementById('schedule-c-unmapped');
+  el?.scrollIntoView({ block: 'start' });
+  el?.focus();
+}
+/** S4-5: which way line 31 differs from the P&L's net profit. */
+const direction = computed(() => {
+  const d = cents(props.sc.tie.line31) - cents(props.sc.tie.profitAndLoss);
+  if (d === 0n) return '';
+  return t(d > 0n ? 'scheduleC.above' : 'scheduleC.below', {
+    amount: money(fromCents(d > 0n ? d : -d)),
+  });
+});
+/** S3-2: how far the 1099s received are above line 1. */
+const overBy = computed(() =>
+  props.sc.received1099.overLine1
+    ? money(
+        fromCents(
+          cents(props.sc.received1099.total) -
+            cents(props.sc.received1099.line1)
+        )
+      )
+    : ''
+);
+</script>
+
+<template>
+  <div class="schedule-c-sheet space-y-4" data-test="schedule-c-sheet">
+    <header class="space-y-1">
+      <p class="font-semibold" data-test="schedule-c-form">
+        {{ t('scheduleC.formYear', { year: sc.year }) }}
+      </p>
+      <p class="text-sm text-text-muted">
+        {{
+          t('scheduleC.period', {
+            from: day(sc.fromDate),
+            to: day(sc.toDate),
+            currency: sc.currency,
+          })
+        }}
+      </p>
+      <p class="schedule-c-print-only text-sm">
+        {{ t('scheduleC.preview') }}
+      </p>
+    </header>
+
+    <template v-for="part in PARTS" :key="part">
+      <section
+        v-if="part !== 'III' || showPartIII"
+        class="space-y-2"
+        :data-part="part"
+      >
+        <h2 class="text-lg font-semibold">{{ t(`scheduleC.part.${part}`) }}</h2>
+        <Card as="div" class="overflow-x-auto">
+          <table
+            class="tbl tbl-statement"
+            :data-test="`schedule-c-part-${part}`"
+          >
+            <thead>
+              <tr>
+                <th scope="col">{{ t('scheduleC.col.line') }}</th>
+                <th scope="col">{{ t('scheduleC.col.label') }}</th>
+                <th scope="col" class="num">{{ t('scheduleC.col.amount') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="l in linesOf(part)"
+                :key="l.line"
+                :data-line="l.line"
+                :class="{ 'font-semibold': l.kind === 'total' }"
+              >
+                <th scope="row" class="schedule-c-id whitespace-nowrap">
+                  {{ l.line }}
+                </th>
+                <td>
+                  <span lang="en">{{ l.label }}</span>
+                  <span
+                    v-if="translated(l)"
+                    class="block text-sm text-text-muted"
+                    >{{ translated(l) }}</span
+                  >
+                  <span
+                    v-if="noteWords(l)"
+                    class="block text-xs text-text-muted"
+                    data-test="note"
+                    >{{ noteWords(l) }}</span
+                  >
+                  <span
+                    v-if="l.line === '31' && unplaced"
+                    class="block text-sm font-semibold text-status-warn-fg"
+                    data-test="not-final"
+                    ><button
+                      type="button"
+                      class="underline text-left"
+                      @click="showUnplaced"
+                    >
+                      {{ t('scheduleC.notFinal', { n: unplaced.accounts }) }}
+                    </button></span
+                  >
+                  <ul
+                    v-if="l.accounts.length"
+                    class="mt-1 space-y-0.5 text-xs font-normal"
+                    data-test="accounts"
+                  >
+                    <li
+                      v-for="a in l.accounts"
+                      :key="a.account"
+                      :data-account="a.account"
+                    >
+                      <span class="wrap-anywhere">{{ a.account }}</span>
+                      · <span class="tabular-nums">{{ money(a.amount) }}</span>
+                      ·
+                      <span class="text-text-muted" data-test="by">{{
+                        a.from
+                          ? t('scheduleC.by.group', { group: a.from })
+                          : t(scheduleCByKey(a.by))
+                      }}</span>
+                    </li>
+                  </ul>
+                </td>
+                <td class="num whitespace-nowrap" data-test="value">
+                  <Badge
+                    v-if="l.listed"
+                    variant="warning"
+                    size="compact"
+                    data-test="listed"
+                    >{{ t('scheduleC.listed') }}</Badge
+                  >
+                  <template v-else>{{ money(l.amount) }}</template>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+      </section>
+    </template>
+
+    <section class="space-y-1" data-test="schedule-c-tie">
+      <h2 class="text-lg font-semibold">{{ t('scheduleC.tieTitle') }}</h2>
+      <p class="text-sm">
+        {{
+          t('scheduleC.tie', {
+            pl: money(sc.tie.profitAndLoss),
+            line31: money(sc.tie.line31),
+          })
+        }}
+      </p>
+      <p v-if="direction" class="text-sm" data-test="schedule-c-direction">
+        {{ direction }}
+      </p>
+      <ul
+        v-if="sc.tie.differences.length"
+        class="list-disc space-y-1 pl-5 text-sm"
+      >
+        <li v-for="(d, i) in sc.tie.differences" :key="i" :data-kind="d.kind">
+          {{
+            t(DIFF_KEYS[d.kind] ?? 'scheduleC.diff.any', {
+              account: d.account ?? '',
+              amount: money(d.amount),
+              percent: 100 - sc.meals.percent,
+            })
+          }}
+          <span
+            v-if="d.kind === 'outside'"
+            class="block text-xs text-text-muted"
+            >{{ d.why }}</span
+          >
+        </li>
+      </ul>
+      <p
+        v-if="unplaced"
+        class="text-sm font-semibold text-status-warn-fg"
+        data-ties="unplaced"
+        data-test="schedule-c-ties"
+      >
+        <button type="button" class="underline text-left" @click="showUnplaced">
+          {{
+            t('scheduleC.unplaced', {
+              n: unplaced.accounts,
+              amount: money(unplaced.amount),
+            })
+          }}
+        </button>
+      </p>
+      <p
+        v-else
+        class="text-sm font-semibold"
+        :data-ties="sc.tie.ties ? 'true' : 'false'"
+        data-test="schedule-c-ties"
+      >
+        {{
+          sc.tie.ties
+            ? t('scheduleC.ties')
+            : t('scheduleC.notTie', { amount: money(sc.tie.difference) })
+        }}
+      </p>
+    </section>
+
+    <section
+      v-if="sc.unmapped.length"
+      id="schedule-c-unmapped"
+      tabindex="-1"
+      class="space-y-1"
+      data-test="schedule-c-unmapped"
+    >
+      <h2 class="text-lg font-semibold">{{ t('scheduleC.unmappedTitle') }}</h2>
+      <p class="text-sm">{{ t('scheduleC.unmappedWhy') }}</p>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li v-for="u in sc.unmapped" :key="u.account" :data-account="u.account">
+          <span class="wrap-anywhere">{{ u.account }}</span> ·
+          {{ money(u.amount) }}
+        </li>
+      </ul>
+    </section>
+
+    <section
+      v-if="sc.outside.length"
+      class="space-y-1"
+      data-test="schedule-c-outside"
+    >
+      <h2 class="text-lg font-semibold">{{ t('scheduleC.outsideTitle') }}</h2>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li v-for="o in sc.outside" :key="o.account" :data-account="o.account">
+          <span class="wrap-anywhere">{{ o.account }}</span> ·
+          {{ money(o.amount) }}
+          <span class="block text-xs text-text-muted">{{ o.why }}</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="space-y-1" data-test="schedule-c-preparer">
+      <h2 class="text-lg font-semibold">{{ t('scheduleC.preparerTitle') }}</h2>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li v-for="p in sc.forThePreparer" :key="p.item" :data-item="p.item">
+          <span class="font-semibold">{{ t(preparerKey(p.item)) }}</span>
+          <template v-if="p.amount !== null">
+            ·
+            {{
+              p.item === 'meals-80-percent'
+                ? t('scheduleC.mealsBefore', { amount: money(p.amount) })
+                : t('scheduleC.onLine', {
+                    line: p.line,
+                    amount: money(p.amount),
+                  })
+            }}</template
+          >
+          <span class="block text-xs text-text-muted">{{ p.note }}</span>
+        </li>
+      </ul>
+    </section>
+
+    <section
+      v-if="sc.draws.length"
+      class="space-y-1"
+      data-test="schedule-c-draws"
+    >
+      <h2 class="text-lg font-semibold">{{ t('scheduleC.drawsTitle') }}</h2>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li v-for="d in sc.draws" :key="d.account">
+          <span class="wrap-anywhere">{{ d.account }}</span> ·
+          {{ money(d.amount) }}
+        </li>
+      </ul>
+      <p class="text-xs text-text-muted">{{ t('scheduleC.drawsWhy') }}</p>
+    </section>
+
+    <section
+      v-if="sc.received1099.forms.length"
+      class="space-y-1"
+      data-test="schedule-c-1099"
+    >
+      <h2 class="text-lg font-semibold">
+        {{ t('scheduleC.received1099Title') }}
+      </h2>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li
+          v-for="(f, i) in sc.received1099.forms"
+          :key="i"
+          :data-form="f.form"
+        >
+          {{ f.form }} · {{ money(f.amount) }}
+        </li>
+      </ul>
+      <p class="text-sm">
+        {{
+          t('scheduleC.received1099Total', {
+            total: money(sc.received1099.total),
+            line1: money(sc.received1099.line1),
+          })
+        }}
+      </p>
+      <p
+        v-if="overBy"
+        class="text-sm font-semibold text-status-warn-fg"
+        data-test="over-line-1"
+      >
+        {{ t('scheduleC.overLine1', { amount: overBy }) }}
+      </p>
+      <p class="text-xs text-text-muted">
+        {{ t('scheduleC.received1099Why') }}
+      </p>
+    </section>
+
+    <p class="text-xs text-text-muted" data-test="schedule-c-source">
+      {{ t('scheduleC.source', { checked: sc.source.checkedOn }) }}
+      <span class="block wrap-anywhere">{{ sc.source.form }}</span>
+      <span class="block wrap-anywhere">{{ sc.source.instructions }}</span>
+    </p>
+  </div>
+</template>
+
+<style>
+/* The form's line numbers as printed (16a, not 16A). */
+.schedule-c-sheet th.schedule-c-id {
+  text-transform: none;
+}
+.schedule-c-print-only {
+  display: none;
+}
+/* Print: the browser's, the summary alone, headed by the preview sentence. */
+@media print {
+  body.schedule-c-printing * {
+    visibility: hidden;
+  }
+  body.schedule-c-printing .schedule-c-sheet,
+  body.schedule-c-printing .schedule-c-sheet * {
+    visibility: visible;
+  }
+  body.schedule-c-printing .schedule-c-sheet {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+  body.schedule-c-printing .schedule-c-print-only {
+    display: block;
+  }
+  body.schedule-c-printing .schedule-c-sheet tr {
+    break-inside: avoid;
+  }
+}
+</style>

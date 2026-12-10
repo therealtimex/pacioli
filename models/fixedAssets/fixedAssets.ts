@@ -492,6 +492,18 @@ export interface DisposalDraft {
   gain: Money;
 }
 
+/**
+ * The remark Pacioli writes on a disposal's entry. The accounting books
+ * (S09-DNN's "Lý do giảm") show an entry's remark only when the company
+ * wrote its own in place of this one.
+ */
+export function disposalRemark(asset: {
+  name: string;
+  assetName: string;
+}): string {
+  return `Disposal of ${asset.name} (${asset.assetName})`;
+}
+
 /** Drafts the disposal of an asset (see the header). */
 export async function draftDisposal(
   fyo: Fyo,
@@ -602,7 +614,7 @@ export async function draftDisposal(
   const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',
     date: parseCalendarDate(date),
-    userRemark: `Disposal of ${asset.name} (${asset.assetName})`,
+    userRemark: disposalRemark(asset),
     accounts: rows,
   } as DocValueMap);
   await entry.sync();

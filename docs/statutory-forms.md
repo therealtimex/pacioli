@@ -161,7 +161,7 @@ Its CSV is the account number, the name and the six amounts, the total last.
 A form is one part of a country pack; [`adding-a-country.md`](adding-a-country.md) lists the others.
 
 1. **Write the definition** in `regional/forms/<country>.ts` (types from `regional/forms/types.ts`). Take each line's code and label from the official form, and its accounts from the official instructions for that code. Keep `status: 'preview'` and a `statusNote` until someone who practises in that country has reviewed it.
-2. **Register it** in `regional/forms/index.ts`. Set `appliesTo` (the country, and the account codes, or for a chart without codes the account names, the chart must have), so `list_statutory_forms` says when it applies.
+2. **Register it** in `regional/forms/index.ts`. Set `appliesTo` (the country, and the account codes, or for a chart without codes the account names, the chart must have), so `list_statutory_forms` says when it applies. `exceptOrganizationTypes` keeps a form from companies of those organization types, and `organizationTypes` (#110) gives the only types it is for (a company with no stored type is refused it too); `get_statutory_form` and `print_statutory_form` refuse the others with `FORM_NOT_FOR_ORGANIZATION_TYPE`, naming the company's own forms.
 3. **Test it on a synthetic company** with that chart (see `agent-tools/tests/testVnStatutoryForms.spec.ts`):
    - `validateDefinition` returns no issue;
    - the coverage lists only the accounts you expect;
@@ -213,9 +213,22 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
 - **Not built yet:** the signature block, B09-DNN's other tables (V.1, V.2, V.4, V.6–8, V.12) and its related-party and bad-debt lines, the HTKK/eTax XML, B03-DNN's direct method, the gross receipts and payments on 23/24, 31/32 and 33/34, and the books (S03a/S03b, cash, bank, party detail, the fixed-asset register), next round.
 - **Status: preview, needs local review.** The accountant's review goes through the Human.
 
+## Vietnam: Circular 99, B01-DN, B02-DN and B03-DN (#110), preview
+
+`regional/forms/vnTT99.ts`, for a company on Circular 99/2025/TT-BTC (organization type `tt99`, with 911 and 4212), the annual statements of an enterprise meeting the going-concern assumption (Art. 17, Appendix IV). A TT133 company is refused them, and a tt99 company is refused TT133's.
+- **B01-DN** (*Báo cáo tình hình tài chính*, at a date: *Số cuối năm*, *Số đầu năm*): the printed form's 126 Mã số in order, from 100 to 440 with 411a/411b and 420a/420b, each line's accounts from the appendix's method text. **Its check:** 280 = 440.
+  - Pacioli keeps no term on a balance, so every amount is on its short-term line, and the long-term lines that need a term (211, 212, 214–216, 236–238, 251, 265, 266, 271, 273, 274, 331–334, 336–339, 343) are empty with the reason, as B01b-DNN.
+  - 112 (cash equivalents) is empty: deposits of up to 3 months are not told from the rest of 128, which is on 123. 2281 is on 263, the line of its name; 125 (its part that is a BCC contract due within 12 months) is empty. 2292 is on 264. 341 (preference shares as a liability) is empty; 41112 is on 411b.
+  - 420b takes 4212, 911 and the year not yet closed.
+- **B02-DN** (*Báo cáo kết quả hoạt động kinh doanh*, for a period: *Năm nay*, *Năm trước*; closing entries left out): 01 = 511's credits, 02 = 521 and 511's debits, 11 = 632, 22/23 = 515/635, 25/26 = 641/642, 31/32 = 711/811, 51 = 8211, 52 = 8212, and the form's sums (30 = 20 + 21 + 22 − (23 + 25 + 26), 60 = 50 − 51 − 52). 21 (investment property sold), 24 (interest), 70 and 71 (earnings per share) are empty with their reasons.
+- **B03-DN** (*Báo cáo lưu chuyển tiền tệ, phương pháp gián tiếp*): #28's cash flow statement in B03-DNN's lines, under B03-DN's codes. 08 = 01 + … + 07 and 20 = 08 + … + 17; investing splits loans and debt instruments (23/24) from equity investments in 221, 222 and 228 (25/26); 35 is finance lease principal (3412); 36 is dividends paid, those through 332 included. 06, 14 and 27 are empty. **Its checks:** 50 = the cash flow statement's net change; 70 = B01-DN's 110.
+- **Sources (secondary):** Appendix IV's printed forms and method text, as reproduced on a private legal host, not the Official Gazette.
+- **Not built yet:** B09-DN, the direct method, the statements for an enterprise not meeting the going-concern assumption (B01/CDHĐ-DN and the rest), the interim statements, and the term of a balance.
+- **Status: preview, needs local review.**
+
 ## Vietnam: accounting books (sổ kế toán) under TT133 (#108 part 3), preview
 
-The books are views over the ledger, not forms: `list_accounting_books`, `get_accounting_book` (json or csv) and `print_accounting_book` (a PDF, drawn by the forms' renderer); views `accounting-books`, `accounting-book` and `accounting-book.pdf` (an approver's read is recorded, #95; a viewer is refused them, as they are not in plan-95's list). Definitions in `regional/books/vnTT133.ts`, one engine in `agent-tools/books/engine.ts`. Read-only: nothing is stored or posted.
+The books are views over the ledger, not forms: `list_accounting_books`, `get_accounting_book` (json or csv) and `print_accounting_book` (a PDF, drawn by the forms' renderer); views `accounting-books`, `accounting-book` and `accounting-book.pdf` (an approver's and a viewer's read is recorded, #95; a viewer reads the two JSON views, as the ledgers and F01 they repeat, lead core2-task r123, but not the PDF). Definitions in `regional/books/vnTT133.ts`, one engine in `agent-tools/books/engine.ts`. Read-only: nothing is stored or posted.
 
 | Book | Reads | Sections | Notes |
 |---|---|---|---|
@@ -224,12 +237,12 @@ The books are views over the ledger, not forms: `list_accounting_books`, `get_ac
 | **S04a-DNN** Sổ quỹ tiền mặt | 1111 | per cash fund | receipt (C) or payment (D) number by side; *Tồn* at each day's end, on the day's last row |
 | **S04b-DNN** Sổ kế toán chi tiết quỹ tiền mặt | 1111 | per cash fund | S04a with the contra account (F), the balance after each row |
 | **S05-DNN** Sổ tiền gửi ngân hàng | 1121 | per bank account | contra (E), *Thu (gửi vào)*, *Chi (rút ra)*, *Còn lại* after each row |
-| **S09-DNN** Sổ tài sản cố định | the fixed asset register | per asset account | the assets in use at some time in the period; B/C the increase entry, 2 and 3 the straight-line rate and charge a year, 4 the depreciation written off at the disposal, I/K/L the disposal's entry, date and remark; E blank |
+| **S09-DNN** Sổ tài sản cố định | the fixed asset register | per asset account | the assets in use at some time in the period; B/C the increase entry, 2 and 3 the straight-line rate and charge a year, 4 the depreciation written off at the disposal, I/K/L the disposal's entry, date and remark (L only in the company's own words: Pacioli's own disposal remark, in English, leaves it blank); E blank; an asset with no increase entry sorts by its month in use |
 | **S12-DNN** Sổ chi tiết thanh toán với người mua (người bán) | 131, 331 | per account and party | contra (E); 1 (discount term) blank; the balance after each row on its side (4 Nợ, 5 Có) |
 
 - **Contra accounts:** a row that is its entry's only one on its side is split by contra account, each line with the contra row's amount (a sale's 131 row reads 5111 and 33311 apart); otherwise the contra column lists the other side's accounts.
 - **Checks:** S03a-DNN's debits = its credits = `get_trial_balance`'s movements; every section of the other ledger books = `get_trial_balance`'s opening, movements and closing for the same account (by party for S12-DNN); S09-DNN = the register's ties to the asset and depreciation accounts (depreciation posted without naming the asset shows as a difference).
-- **S09-DNN's increase entry:** the first posted entry whose line names the asset and debits its account; else the latest live entry debiting its account with exactly its cost on or before it was put in use, each entry taken once (the agent tools' purchases do not name the asset).
+- **S09-DNN's increase entry:** the first posted entry whose line names the asset and debits its account; else a live entry debiting its account with exactly its cost on or before it was put in use (the agent tools' purchases do not name the asset). Every asset is matched once, whatever the period or account read: from the last put in use back, each takes the latest such entry not yet taken and not named by another asset's line, so two assets of one cost take the entries in their own order, never crossed, never shared (r123).
 - **Source: secondary.** The layouts, fixed rows and column letters are from Phụ lục 4 of a consolidated copy of TT133 with its appendices on VCCI's legal database (`vanban.vcci.com.vn`, the .docx), not the Official Gazette; the signed text's body (Điều 88.2, caselaw.vn) names Phụ lục 4. TT133 numbers these books S04a/S04b/S05/S09/S12 (S07, S08 and S21 are other books there).
 - **Not built:** the special journals (S03a1–S03a4: Pacioli keeps none, so every entry is in S03a-DNN), the books in a foreign currency (1112, 1122; S13-DNN), the inventory books (S06–S08), S10, S11, S14–S27, the signature block and page numbering.
 - **Status: preview, needs local review.**
@@ -371,9 +384,23 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
   - 4, 5, 6d, 7d and 10c have no account in the pack and say so. 10a–c stay empty until a sales-of-inventory account exists (9100 Cost of goods sold would be 10b).
   - 4800 (net assets released from restrictions, #90) is not revenue: a release debits and credits it, so it nets to zero; the coverage leaves it out.
   - **Line GR** is gross receipts as the IRS counts them, 12 + 8b + 9b (6b, 7b and 10b have no account). The summary's `partVIII.check` compares it with `grossReceipts` from the books. An income account no line takes (a company's own 4500) is in `partVIII.unmapped` and `leftOut`, and the check shows the difference.
-- **Part IX, Statement of Functional Expenses** is in the summary (`partIX`), not a form: the engine's columns are dates, not functions. The column is the account's group: 5xxx (B) program services, 6xxx (C) management and general, 7xxx (D) fundraising; (A) is their total. The line is by account: x100 salaries and benefits on 7 (lines 5, 8 and 9 need a split the pack doesn't have), 6200 on 11g, 5200 and 7200 on 13, 5300 and 6300 on 16, 6400 on 22, and 5400, 7300 and 69xx on 24e. An expense account no line names goes on 24e under its column and is listed in `unmappedToLine`. Left out, in `notInPartIX` with where they go: 81xx–84xx (Part VIII 8b, 9b), 9100 (10b), 9200 and 9300 (stock), 6960 (exchange differences, which the preparer places). `partIX.check` ties line 25 to the year's expenses less those. Only Form 990 needs Part IX (`requiredFor: ["990"]`); it is always given, as information.
+- **Part IX, Statement of Functional Expenses** is in the summary (`partIX`), not a form: the engine's columns are dates, not functions. The column is the account's group: 5xxx (B) program services, 6xxx (C) management and general, 7xxx (D) fundraising; (A) is their total. The line is by account: x100 salaries and benefits on 7 (lines 5, 8 and 9 need a split the pack doesn't have), the payroll taxes 5110, 6110 and 7110 (#103) on 10, 6200 on 11g, 5200 and 7200 on 13, 5300 and 6300 on 16, 6400 on 22, and 5400, 7300 and 69xx on 24e. An expense account no line names goes on 24e under its column and is listed in `unmappedToLine`. Left out, in `notInPartIX` with where they go: 81xx–84xx (Part VIII 8b, 9b), 9100 (10b), 9200 and 9300 (stock), 6960 (exchange differences, which the preparer places). `partIX.check` ties line 25 to the year's expenses less those. Only Form 990 needs Part IX (`requiredFor: ["990"]`); it is always given, as information.
 - **The CSV** (`format: "csv"`): the summary as `key,value` rows with the preview line first, then Part VIII (`part,line,label,amount,accounts,note`; an empty line has no amount and says why) and Part IX (`part,line,label,total,program,management,fundraising,accounts`), then any unmapped accounts and those left out of Part IX.
 - **Not built yet:** the UI page (ui-dev); 990-EZ's own line layout; schedules (A, G), e-filing and state returns.
+- **Status: preview, needs local review** (a US preparer, through the Human).
+
+## United States: Schedule C summary (#99), preview
+
+`get_schedule_c_summary {year, received1099?, format?}`, `GET /api/view/schedule-c-summary?year&format&nec&k`, `set_account_schedule_c_line {account, line}` and the page Reports → Schedule C (`regional/forms/usScheduleC.ts`, `agent-tools/tools/usScheduleC.ts`). A US sole proprietor's or single-member LLC's year on Schedule C (Form 1040), Profit or Loss From Business. Pacioli files nothing; every answer and the CSV start with "Preview: review with a US preparer. Not a filing."
+
+- **Only a `sole-proprietor` company** (#98's organization type; it has the Standard chart, and a change from `c-corp` keeps the chart). Any other company: `BUSINESS_RULE_VIOLATION`, `SCHEDULE_C_NOT_A_SOLE_PROPRIETOR`.
+- **Only a year in the dated table** (`SCHEDULE_C_YEARS`): 2026, from the [2026 form](https://www.irs.gov/pub/irs-pdf/f1040sc.pdf) and the [2026 instructions](https://www.irs.gov/instructions/i1040sc), checked 2026-12-09. The lines are as that year's form prints them (16a/16b/16c, with 16b vehicle loan interest new for 2026; 27a energy efficient buildings, 27b other expenses). Other expenses are on **27b**: issue #99's text, written before the 2026 form, says 27a. Another year is refused on `year`, naming the years the table has.
+- **Each income and expense account goes on one line:** the company's own (`Account.scheduleCLine`, set by `set_account_schedule_c_line`; a group's line for its sub-accounts), else its default: by type (cost of goods sold and stock types on 4, depreciation on 13), the Standard chart's accounts by name (Office Rent on 20b, Salary on 26, Entertainment Expenses outside), else words in a company's own account's name (meals on 24b, software and subscriptions on 18, …). An account nothing places is listed in `unmapped`, by name and amount, never guessed. `outside`: never on Schedule C (entertainment; the owner's own health insurance, which is Schedule 1 line 17).
+- **Meals** (24b) at the year's percent (50%): the total, the deductible half and the other half are in `meals`; the 80% hours-of-service exception is listed, not applied.
+- **Part III** from the stock accounts: 35 at the year's start, 41 at its end, 42 the line-4 accounts, 36 to 39 together as the difference.
+- **Line 31 ties to the year's P&L** (closing entries left out): `tie.differences` names each gap (the meals not deductible, each account outside, each unmapped account); `ties` and `difference`. `ties` only means the arithmetic holds: while any account is unmapped, `complete` is false and `tie.unplaced` gives the count and the amount line 31 leaves out, and line 31's note and the tie's say it isn't final (Product/UX, task 99 v2).
+- **Listed, never decided:** line 30 (home office; amount null, line 31 is before it), the vehicle method (with the year's standard mileage rates), depreciation (the books' figure is the book figure; Form 4562 elections are the preparer's), self-employment tax (Schedule SE), the meals exception. The owner's draws (equity) are listed as never on Schedule C.
+- **The 1099-NEC and 1099-K forms the owner received** come with the call (`received1099`; the view's `nec` and `k` totals), listed against line 1, never booked.
 - **Status: preview, needs local review** (a US preparer, through the Human).
 
 ## Vietnam: VAT return 01/GTGT (#109 part 1), preview
@@ -409,6 +436,8 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
 | [23] / [24] | Giá trị và thuế GTGT của hàng hóa, dịch vụ mua vào | Every purchase invoice in the period's purchase VAT list (`get_vat_invoice_list kind purchase`, by posting date), every category. The VAT is what the invoices posted to 1331. |
 | [23a] / [24a] | Trong đó: hàng hóa nhập khẩu | Not filled (`notFilled`): the books don't mark imports. VAT paid at customs (33312 → 1331) is on no purchase invoice, so it shows as a ledger difference. |
 | [25] | Thuế GTGT … được khấu trừ kỳ này | = [24]. The books carry input VAT on 1331 only when it is deducted. VAT kept in the cost (an invoice with no VAT template) is in [23] but not [24]; `purchasesWithoutVat` lists those purchases by category. |
+
+**VAT withheld for a foreign contractor** (agent r186, **secondary**; see "FCT VAT in [23]/[24]/[25]" below) is added to [23], [24] and [25] when the caller names the contractors in `fctContractors`.
 | [26] | … không chịu thuế GTGT | KCT sales. |
 | [29] | … thuế suất 0% | 0% sales. |
 | [30] / [31] | … thuế suất 5% | 5% sales and their VAT. |
@@ -435,6 +464,21 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
   - **Named as a difference** (`differences`): any other entry on either account, for example import VAT, or a journal entry posting VAT by hand. `ties` is then `false`, and `issues` has `LEDGER_DIFFERS`.
   - **The return itself still comes from the VAT lists.**
 - **`issues`** also has `SALES_WITHOUT_VAT_CATEGORY`: sales lines with no VAT template, left out of every line and named.
+
+### FCT VAT in [23]/[24]/[25] (agent r186), secondary
+
+**Circular 89/2026's notes to 01/GTGT (pp. 241–243) were not read for this.** What is built rests on secondary practitioner guidance, not the signed text, written on Circular 80/2021 and on Circular 89/2026. It says [23]/[24] include the tax-payment vouchers (chứng từ nộp thuế). Task 109q read that the VAT withheld for a foreign contractor is deductible input, with the payment voucher (Circular 69/2025 Art. 6). An accountant should confirm the lines and the period against the circular's notes.
+
+- **The input:** `fctContractors`, optional, with the same shape as `get_fct_return`'s `contractors`.
+- **The figures:** for each month of the period, `get_fct_return`'s (7) for each decided contractor with VAT goes into [23], and its (9) into [24] and [25].
+  - It goes **in the month the VAT is withheld**. The deduction needs the voucher for paying that VAT to the state, so a withholding not yet paid may belong in a later return. `fctInput.caveat` says so.
+  - Each line shows its FCT part as `ofWhichFct`, with `basis: "secondary"`. `fctInput` gives the rows by month and contractor, the undecided contractors, `read` and `caveat`.
+- **The tie:** a named contractor's entry (a document with the contractor on a payable line) is left out of the 33311 tie, because that VAT is declared on 01/NTNN, not in [28]. Its 1331 stays in the 1331 tie, against [24].
+  - These entries are listed in `ledger.fct`.
+  - `FCT_VAT_NOT_ON_1331` is raised when their 1331 isn't the FCT VAT in [24], meaning the deduction isn't booked as declared.
+  - `FCT_UNDECIDED` names a contractor that isn't decided yet.
+- **Without `fctContractors`:** a withholding stays a ledger difference. When such an entry credits 33311 and has a party on a payable line, `LEDGER_DIFFERS` names it and says to name the contractor.
+- **Booking the deduction:** on an entry with the contractor's payable. For example, reclass the VAT out of the cost: Dr 1331 / Cr 331 (the contractor), Dr 331 (the contractor) / Cr expense.
 - **[22] from the ledger assumes** the earlier returns' VAT was settled before the period starts. The line says so in its `caveat` and names the two cases where it isn't the last return's [43]; state `carriedForwardIn` for them:
   - **A refund asked for ([42]) and not yet received:** 1331 still holds it, so the ledger's figure is too high by it.
   - **An earlier payable still unpaid while a later period ended in credit:** 33311 still holds it, so the figure is too low by it.
@@ -506,12 +550,16 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 ### The CIT quarters
 
 `get_cit_quarters` reads 3334 for the year, and payments up to the end of the next year for the year's open amounts:
-- **Set aside:** 3334 credited against an expense (821), in the entry's quarter. 3334 debited against an expense is a reduction.
+- **Set aside:** 3334 credited against 821, in the entry's quarter. 3334 debited against 821 is a reduction. From agent r186, only 821 counts: an entry against another expense is a difference, because it may be a foreign contractor's CIT that the company bears.
 - **Paid:** 3334 debited against bank or cash alone. Payments settle the oldest amount first: the opening balance, then `priorYearInQ1` when it is given, then Q1, Q2 and so on. Each quarter shows what was paid, what of it after 31 December, and what is still unpaid. A payment after 31 December settles only this year's open amounts; the rest is marked `notThisYear`.
 - **The deadline** (r183): unconfirmed, so there is no date and no "paid on time" (`deadline.confirmed` false).
 - **The year:** the provisional payments against `annualEstimate`, or `annualFinalised` when it is given. Below 80% of it, `CIT_PROVISIONAL_SHORT` cites Decree 252/2026 Art. 24.3 (secondary) and gives the shortfall. When only payments after 31 December reach 80%, `CIT_SHARE_NEEDS_DEADLINE` says they count only if made by the unconfirmed deadline. No fixed share applies per quarter.
 - **An earlier year's tax in Q1** (r183): a finalisation shortfall is usually booked Dr 821 / Cr 3334 in Q1. It isn't this year's provisional tax, but its payment would count toward the 80%. State it as `priorYearInQ1` to leave it out. Otherwise the 80% line carries a `caveat`, and `CIT_Q1_MAY_INCLUDE_PRIOR_YEAR` names Q1's set-asides.
-- **The tie:** opening + set aside − paid = closing. Any other entry on 3334 is named (`LEDGER_DIFFERS`) and left out of the quarters.
+- **CIT withheld for a foreign contractor** (agent r186, the 109q reading's S3-3): 3334 credited in a document with a party's payable line and no 821 line is the contractor's tax, declared on 01/NTNN. It is listed in `ledger.fct.withheld` and never set aside. A party's payable alone isn't enough (verify2 r119 M1): the company's own CIT, or its payment, in one entry with a supplier's is a difference, not the contractor's.
+  - **Its payment to the state** is Dr 3334 / Cr bank, like the company's own CIT, so the ledger can't tell them apart. `fctPayments` names those payments by document: each a debit to 3334 against bank or cash alone, or against bank or cash and the contractor's payable (one voucher settling the contractor and the state). They are then left out of the quarters, the 80% and 03/TNDN's G2, and listed in `ledger.fct.payments`. An empty list says none of the payments is one.
+  - **Unstated:** while the year withholds and `fctPayments` isn't given, `CIT_FCT_PAYMENTS_UNSTATED` says the payments may include the contractor's tax. 03/TNDN carries the issue in `provisional`.
+  - **The views** take `fctPayments` comma-separated, and `none` means none. An empty value is dropped, as it is for every view.
+- **The tie:** opening + set aside + FCT withheld − paid − FCT paid = closing. Any other entry on 3334 is named (`LEDGER_DIFFERS`) and left out of the quarters.
 
 ### 03/TNDN, the finalisation (r184)
 

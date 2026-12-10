@@ -62,11 +62,18 @@ export interface UsPayrollYear {
     /** FUTA owed for a quarter at or under this needn't be deposited yet. */
     futaDepositOver: string;
   };
+  /**
+   * Pub 15 §11 "Legal holiday": the District of Columbia's legal holidays,
+   * the only ones the deposit rules count (as observed), YYYY-MM-DD.
+   */
+  legalHolidays: string[];
   sources: string[];
 }
 
 const PUB15_2026 =
   'IRS Publication 15 (2026), https://www.irs.gov/publications/p15';
+const PUB15_2025 =
+  'IRS Publication 15 (2025), https://www.irs.gov/pub/irs-prior/p15--2025.pdf';
 const TOPIC_751 = 'IRS Topic 751, https://www.irs.gov/taxtopics/tc751';
 const TOPIC_560 = 'IRS Topic 560, https://www.irs.gov/taxtopics/tc560';
 const DOL_FUTA =
@@ -96,8 +103,24 @@ export const US_PAYROLL_YEARS: readonly UsPayrollYear[] = [
     socialSecurityWageBase: '176100',
     // DOL reduced_credit_states_2010-2025.xlsx, CY 2025.
     futaCreditReductions: { CA: '0.012', VI: '0.045' },
+    // Pub 15 (2025) §11 "Legal holidays for 2025 are listed next."
+    legalHolidays: [
+      '2025-01-01', // New Year's Day
+      '2025-01-20', // Birthday of Martin Luther King, Jr./Inauguration Day
+      '2025-02-17', // Washington's Birthday
+      '2025-04-16', // District of Columbia Emancipation Day
+      '2025-05-26', // Memorial Day
+      '2025-06-19', // Juneteenth National Independence Day
+      '2025-07-04', // Independence Day
+      '2025-09-01', // Labor Day
+      '2025-10-13', // Indigenous Peoples' Day (Columbus Day)
+      '2025-11-11', // Veterans Day
+      '2025-11-27', // Thanksgiving Day
+      '2025-12-25', // Christmas Day
+    ],
     sources: [
       `${PUB15_2026}, §12 Table 3 (the 2025 base)`,
+      `${PUB15_2025}, §11 (the 2025 legal holidays)`,
       TOPIC_751,
       TOPIC_560,
       `${DOL_FUTA} (CY 2025: California 1.2%, Virgin Islands 4.5%)`,
@@ -114,6 +137,21 @@ export const US_PAYROLL_YEARS: readonly UsPayrollYear[] = [
     // so its final reduction is 0 (its 4.8% "due to outstanding advance"
     // doesn't apply; core-verify r61 S2-1).
     futaCreditReductions: { CA: '0.015' },
+    // Pub 15 (2026) §11 "Legal holidays for 2026 are listed next."
+    legalHolidays: [
+      '2026-01-01', // New Year's Day
+      '2026-01-19', // Birthday of Martin Luther King, Jr.
+      '2026-02-16', // Washington's Birthday
+      '2026-04-16', // District of Columbia Emancipation Day
+      '2026-05-25', // Memorial Day
+      '2026-06-19', // Juneteenth National Independence Day
+      '2026-07-03', // Independence Day (observed)
+      '2026-09-07', // Labor Day
+      '2026-10-12', // Indigenous Peoples' Day (Columbus Day)
+      '2026-11-11', // Veterans Day
+      '2026-11-26', // Thanksgiving Day
+      '2026-12-25', // Christmas Day
+    ],
     sources: [
       `${PUB15_2026}, §9, §11, §14`,
       TOPIC_751,
@@ -143,4 +181,12 @@ export function usPayrollYear(year: number): UsPayrollYear {
   const y = US_PAYROLL_YEARS.find((e) => e.year === year);
   if (!y) throw new PayrollYearError(year);
   return y;
+}
+
+/**
+ * The year's deposit-rule legal holidays, or null when the table doesn't
+ * hold the year (a due date there is moved past weekends only, and says so).
+ */
+export function usLegalHolidays(year: number): string[] | null {
+  return US_PAYROLL_YEARS.find((e) => e.year === year)?.legalHolidays ?? null;
 }
