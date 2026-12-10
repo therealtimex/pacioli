@@ -12,6 +12,7 @@
  * side (`overlapping`), or that are taken on one side only (`oneSided`: a
  * receivable's debit balances mapped and its credit balances not).
  */
+import { findBook } from 'regional/books';
 import { MOVEMENT_COLUMNS } from 'regional/forms/types';
 import type {
   AccountTerm,
@@ -122,6 +123,18 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
         issues.push({
           code: line.code,
           problem: `onlyColumns names "${c}", which the form does not have`,
+        });
+      }
+    }
+  }
+
+  // #116 (116-4): the books a line names are books Pacioli has.
+  for (const line of def.lines) {
+    for (const b of line.books ?? []) {
+      if (!findBook(b)) {
+        issues.push({
+          code: line.code,
+          problem: `names the book ${b}, which is not built`,
         });
       }
     }

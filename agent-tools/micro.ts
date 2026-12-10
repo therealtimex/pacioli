@@ -45,6 +45,7 @@ import {
   MicroVatMethod,
 } from 'regional/vnMicro';
 import { AgentToolError, fieldError } from './errors';
+import { addDays } from './money';
 import { recordApproverAction } from './selfApproval';
 
 export const MICRO_TAX_GROUP = 'MicroTaxGroup';
@@ -306,5 +307,53 @@ export async function microTaxGroupSettings(fyo: Fyo, today: string) {
       regimeChangeWords: MICRO_REGIME_CHANGE_WORDS,
       history,
     },
+  };
+}
+
+/**
+ * #116 (116-4): when a micro company's B01/B02-DNSN are due, for the tax
+ * group in force at `periodEnd` (TT58 Art. 10(1)): groups 2 and 4 (CIT on
+ * taxable income) submit them within `dueDays` (90) of the fiscal year's
+ * end; groups 1 and 3 (CIT as a % of revenue) submit none, though they
+ * may prepare them and keep them (Art. 10(1)(b)); with no group, it is
+ * not known.
+ */
+export async function microStatementsFiling(
+  fyo: Fyo,
+  form: string,
+  periodEnd: string
+) {
+  const { group } = await microTaxGroupOn(fyo, periodEnd);
+  const yearEnd = addDays(
+    nextFiscalYearStart(await fiscalYearStartOn(fyo, periodEnd)),
+    -1
+  );
+  const due = group?.statements?.forms.includes(form)
+    ? addDays(yearEnd, group.statements.dueDays)
+    : null;
+  return {
+    group: group?.group ?? null,
+    fiscalYearEnd: yearEnd,
+    required: due !== null,
+    due,
+    basis: due
+      ? 'Thông tư 58/2026 Điều 10 khoản 1 điểm a'
+      : group
+      ? 'Thông tư 58/2026 Điều 10 khoản 1 điểm b'
+      : null,
+    words: due
+      ? {
+          local: `Nộp cho cơ quan nhà nước có thẩm quyền trong 90 ngày kể từ ngày kết thúc năm tài chính: hạn ${due}.`,
+          en: `Submitted to the competent authority within 90 days of the fiscal year's end: due ${due}.`,
+        }
+      : group
+      ? {
+          local: `Nhóm ${group.group} không phải nộp báo cáo tài chính (trừ khi luật khác quy định); nếu lập thì lưu tại doanh nghiệp.`,
+          en: `Group ${group.group} submits no financial statements (unless another law requires them); if prepared, they are kept by the company.`,
+        }
+      : {
+          local: 'Chưa chọn nhóm thuế của doanh nghiệp siêu nhỏ cho ngày này.',
+          en: 'No micro tax group is set for this date.',
+        },
   };
 }

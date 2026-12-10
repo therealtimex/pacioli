@@ -304,6 +304,9 @@ test('the forms are listed for this company, as previews', async (t) => {
       ['VN-B09-DN-V19', false, 'preview'],
       ['VN-B09-DN-V27', false, 'preview'],
       ['VN-B09-DN-VII', false, 'preview'],
+      // #116 (116-4): TT58's statements, for a micro company only.
+      ['VN-B01-DNSN', false, 'preview'],
+      ['VN-B02-DNSN', false, 'preview'],
       ['VN-F01-DNN', true, 'preview'],
       ['IN-SCH3-BS', false, 'preview'],
       ['IN-SCH3-PL', false, 'preview'],
@@ -376,6 +379,9 @@ test('the forms are listed for this company, as previews', async (t) => {
       ['VN-B09-DN-V19', [['19aT', 'K333']]],
       ['VN-B09-DN-V27', []],
       ['VN-B09-DN-VII', [['1a', 'K01']]],
+      // #116 (116-4): TT58's statements, for a micro company only.
+      ['VN-B01-DNSN', [['200', '500']]],
+      ['VN-B02-DNSN', []],
       // F01-DNN's checks compare columns of its total (TC).
       [
         'VN-F01-DNN',

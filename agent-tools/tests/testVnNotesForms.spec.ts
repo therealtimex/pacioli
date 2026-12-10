@@ -251,6 +251,9 @@ test('listed for a TT133 company: B01b-DNN and B09-DNN, previews', async (t) => 
       'VN-B09-DN-V19',
       'VN-B09-DN-V27',
       'VN-B09-DN-VII',
+      // #116 (116-4): TT58's statements, for a micro company only.
+      'VN-B01-DNSN',
+      'VN-B02-DNSN',
       'VN-F01-DNN',
     ],
     "Vietnam's forms, in order"
@@ -273,9 +276,10 @@ test('listed for a TT133 company: B01b-DNN and B09-DNN, previews', async (t) => 
   t.ok(
     ids.every(
       (id) =>
-        of(id).status === 'preview' && of(id).applies !== tt99.includes(id)
+        of(id).status === 'preview' &&
+        of(id).applies !== (tt99.includes(id) || /-DNSN$/.test(id))
     ),
-    "every one a preview; Circular 133's apply here, Circular 99's don't"
+    "every one a preview; Circular 133's apply here, Circular 99's and 58's don't"
   );
   t.deepEqual(
     of('VN-B09-DNN-V05').columns.map((c: Any) => c.key),

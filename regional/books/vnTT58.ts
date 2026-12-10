@@ -468,3 +468,222 @@ export const VN_S2C_DNSN: AccountingBookDefinition = {
   },
   appliesTo: APPLIES,
 };
+
+/* ------------------------------------------------------------------ */
+/* #116 (116-4): the optional books S4a–S4d (Art. 9), which every group */
+/* may keep ("có thể sử dụng").                                         */
+/* ------------------------------------------------------------------ */
+
+const SOURCE_9: AccountingBookDefinition['source'] = {
+  ...SOURCE,
+  text: 'Thông tư 58/2026/TT-BTC (25/5/2026), the forms in Art. 9, as reproduced on expertis.vn',
+};
+const OPTIONAL =
+  'Optional: every group may keep it (Art. 9(1), "có thể sử dụng").';
+
+const RECEIVABLE = L('Các khoản nợ phải thu', 'Receivables');
+const PAYABLE = L('Các khoản nợ phải trả', 'Payables');
+const from = (
+  spec: BookColumnSpec,
+  key: BookColumnSpec['key'],
+  accounts: string[]
+): BookColumnSpec => ({ ...spec, from: { key, accounts } });
+
+/** S4a-DNSN, Sổ chi tiết thanh toán công nợ (TT58 Art. 9). */
+export const VN_S4A_DNSN: AccountingBookDefinition = {
+  id: 'VN-S4a-DNSN',
+  country: 'Vietnam',
+  name: L('Sổ chi tiết thanh toán công nợ', 'Receivables and payables book'),
+  basis: `${BASIS}, Điều 9 (Mẫu số S4a-DNSN)`,
+  source: SOURCE_9,
+  status: 'preview',
+  statusNote: `${SECONDARY} ${OPTIONAL} As S12-DNN reads them: 131 (customers) and 331 (suppliers), one section per account and party ("Đối tượng"; rows without a party in a section of their own), each with its opening balance and the balance after each row. A receivable's section fills columns 1–3 (arising, collected, still due: debit − credit), a payable's 4–6 (arising, paid, still owed: credit − debit); a balance on the other side (an advance) is negative there. The form's instructions also name loans, advances, deposits, wages and their contributions and taxes other than VAT and CIT; this book reads 131 and 331 only, as #116's plan sets it (the taxes are in S4c-DNSN). The printed form shows columns A, B, C and 1; its instructions 1 to 6, which this book follows.`,
+  reads: { kind: 'accounts', accounts: ['131', '331'], sectionBy: 'party' },
+  columns: [
+    voucherNo,
+    voucherDate,
+    description,
+    from(
+      col('receivableIn', '1', 'Số phát sinh', 'Arising', RECEIVABLE),
+      'debit',
+      ['131']
+    ),
+    from(
+      col('receivableOut', '2', 'Số đã thu', 'Collected', RECEIVABLE),
+      'credit',
+      ['131']
+    ),
+    from(
+      col('receivableBalance', '3', 'Số còn phải thu', 'Still due', RECEIVABLE),
+      'balance',
+      ['131']
+    ),
+    from(col('payableIn', '4', 'Số phát sinh', 'Arising', PAYABLE), 'credit', [
+      '331',
+    ]),
+    from(col('payableOut', '5', 'Số đã trả', 'Paid', PAYABLE), 'debit', [
+      '331',
+    ]),
+    from(
+      col('payableBalance', '6', 'Số còn phải trả', 'Still owed', PAYABLE),
+      'creditBalance',
+      ['331']
+    ),
+  ],
+  rows: {
+    opening: L('– Số dư đầu kỳ', 'At the start'),
+    movements: L('– Số phát sinh trong kỳ', 'In the period'),
+    total: L('– Cộng số phát sinh trong kỳ', "The period's total"),
+    closing: L('– Số dư cuối kỳ', 'At the end'),
+  },
+  headings: {
+    account: L('Tài khoản', 'Account'),
+    party: L('Đối tượng', 'Party'),
+  },
+  appliesTo: APPLIES,
+};
+
+const INCREASE_VOUCHER = L('Ghi tăng TSCĐ: Chứng từ', 'Increase: voucher');
+const DECREASE_VOUCHER = L('Ghi giảm TSCĐ: Chứng từ', 'Decrease: voucher');
+const DEPRECIATION = L('Khấu hao TSCĐ', 'Depreciation');
+
+/** S4b-DNSN, Sổ tài sản cố định (TT58 Art. 9). */
+export const VN_S4B_DNSN: AccountingBookDefinition = {
+  id: 'VN-S4b-DNSN',
+  country: 'Vietnam',
+  name: L('Sổ tài sản cố định', 'Fixed asset book'),
+  basis: `${BASIS}, Điều 9 (Mẫu số S4b-DNSN)`,
+  source: SOURCE_9,
+  status: 'preview',
+  statusNote: `${SECONDARY} ${OPTIONAL} As S09-DNN reads them: the fixed asset register (create_fixed_asset), one section per asset account ("Loại tài sản"), the assets in use at some time in the period. A and B are the increase voucher as S09-DNN finds it; D the month put in use; 1 the cost; 2 the straight-line rate a year; 3 the depreciation of the period (the accumulated depreciation's growth, to the decrease if any; an asset brought in part-way starts from its opening); 4 the accumulated depreciation at the period's end, or at the decrease; E, G and H the disposal's entry, date and remark. The printed form shows the codes A, B and C; its instructions A–D, 1–4, E, G and H, which this book follows.`,
+  reads: { kind: 'fixedAssets' },
+  columns: [
+    col('voucherNo', 'A', 'Số hiệu', 'Number', INCREASE_VOUCHER),
+    col('voucherDate', 'B', 'Ngày, tháng', 'Date', INCREASE_VOUCHER),
+    col('assetName', 'C', 'Tên, đặc điểm, ký hiệu TSCĐ', 'Asset'),
+    col('inServiceMonth', 'D', 'Tháng, năm đưa vào sử dụng', 'In use from'),
+    col('cost', '1', 'Nguyên giá', 'Cost'),
+    col(
+      'depreciationRate',
+      '2',
+      'Tỷ lệ khấu hao hằng năm (%)',
+      'Rate a year (%)',
+      DEPRECIATION
+    ),
+    col(
+      'periodDepreciation',
+      '3',
+      'Số khấu hao trong năm',
+      'Depreciation of the period',
+      DEPRECIATION
+    ),
+    col(
+      'accumulatedDepreciation',
+      '4',
+      'Số khấu hao lũy kế',
+      'Accumulated depreciation',
+      DEPRECIATION
+    ),
+    col('decreaseVoucherNo', 'E', 'Số hiệu', 'Number', DECREASE_VOUCHER),
+    col(
+      'decreaseVoucherDate',
+      'G',
+      'Ngày, tháng, năm',
+      'Date',
+      DECREASE_VOUCHER
+    ),
+    col('decreaseReason', 'H', 'Lý do giảm TSCĐ', 'Reason for the decrease'),
+  ],
+  rows: { total: L('Cộng', 'Total') },
+  headings: { account: L('Loại tài sản', 'Kind of asset') },
+  appliesTo: APPLIES,
+};
+
+/** S4c-DNSN, Sổ theo dõi nghĩa vụ thuế khác (TT58 Art. 9). */
+export const VN_S4C_DNSN: AccountingBookDefinition = {
+  id: 'VN-S4c-DNSN',
+  country: 'Vietnam',
+  name: L('Sổ theo dõi nghĩa vụ thuế khác', 'Other taxes book'),
+  basis: `${BASIS}, Điều 9 (Mẫu số S4c-DNSN)`,
+  source: SOURCE_9,
+  status: 'preview',
+  statusNote: `${SECONDARY} ${OPTIONAL} The taxes other than VAT and CIT: 333 without output VAT (33311, in S3b-DNSN) and CIT (3334, in S2b-DNSN), one section per tax account ("Loại thuế"), with its opening, each row (the tax owed, a credit; the tax paid or reduced, a debit), the total and the closing (credit − debit). The form's columns 1–11 (the taxable quantity, the absolute rate, the price, the rate, and the tax owed by kind) need a taxable quantity and base Pacioli does not keep; this book is Pacioli's reading: one section per tax instead of a column, its own amount columns 1–3, and the opening and closing rows (the form prints a total only).`,
+  reads: {
+    kind: 'accounts',
+    accounts: ['333'],
+    exclude: ['33311', '3334'],
+    sectionBy: 'account',
+  },
+  columns: [
+    col('postingDate', 'A', 'Ngày tháng ghi sổ', 'Posting date'),
+    col('description', 'B', 'Giao dịch', 'Transaction'),
+    col('credit', '1', 'Số thuế phải nộp', 'Tax owed'),
+    col('debit', '2', 'Số thuế đã nộp, được giảm', 'Tax paid or reduced'),
+    col('creditBalance', '3', 'Số thuế còn phải nộp', 'Tax still owed'),
+  ],
+  rows: {
+    opening: L('Số dư đầu kỳ', 'At the start'),
+    total: L('Tổng cộng', 'Total'),
+    closing: L('Số dư cuối kỳ', 'At the end'),
+  },
+  headings: { account: L('Loại thuế', 'Tax') },
+  appliesTo: APPLIES,
+};
+
+const equityPart = (
+  n: number,
+  accounts: string[],
+  local: string,
+  en: string
+): NonNullable<AccountingBookDefinition['parts']>[number] => ({
+  accounts,
+  heading: L(`${n}. ${local}`, `${n}. ${en}`),
+  rows: {
+    opening: L(`${n}.1. Số dư đầu kỳ`, `${n}.1. At the start`),
+    movements: L(`${n}.2. Phát sinh trong kỳ`, `${n}.2. In the period`),
+    closing: L(`${n}.3. Số dư cuối kỳ`, `${n}.3. At the end`),
+  },
+});
+
+/** S4d-DNSN, Sổ theo dõi vốn chủ sở hữu (TT58 Art. 9). */
+export const VN_S4D_DNSN: AccountingBookDefinition = {
+  id: 'VN-S4d-DNSN',
+  country: 'Vietnam',
+  name: L('Sổ theo dõi vốn chủ sở hữu', "Owner's equity book"),
+  basis: `${BASIS}, Điều 9 (Mẫu số S4d-DNSN)`,
+  source: SOURCE_9,
+  status: 'preview',
+  statusNote: `${SECONDARY} ${OPTIONAL} In the form's three parts: 1. the owner's contributed capital (411), 2. the undistributed profit after tax (421), 3. the funds within equity (418); each part's opening, its rows (an increase is a credit, column 1; a decrease a debit, column 2) and its closing, the balance (credit − debit) in column 3 on those two rows only. The profit is in 421 once the year is closed (create_draft_closing_entries): until then the year's profit is in the income and expense accounts, not here. The printed form shows the codes A, B, C, 1 and 2; its instructions put the balances in column 3, which this book follows.`,
+  reads: {
+    kind: 'accounts',
+    accounts: ['411', '421', '418'],
+    sectionBy: 'level1',
+  },
+  columns: [
+    col('voucherNo', 'A', 'Số hiệu', 'Number', L('Chứng từ', 'Voucher')),
+    col('voucherDate', 'B', 'Ngày, tháng', 'Date', L('Chứng từ', 'Voucher')),
+    description,
+    col('credit', '1', 'Tăng trong kỳ', 'Increase'),
+    col('debit', '2', 'Giảm trong kỳ', 'Decrease'),
+    col('creditBalance', '3', 'Số dư', 'Balance'),
+  ],
+  rows: { total: L('Cộng', 'Total') },
+  balanceEach: 'none',
+  parts: [
+    equityPart(1, ['411'], 'Vốn góp của chủ sở hữu', "Owner's capital"),
+    equityPart(
+      2,
+      ['421'],
+      'Lợi nhuận sau thuế chưa phân phối',
+      'Undistributed profit after tax'
+    ),
+    equityPart(
+      3,
+      ['418'],
+      'Các quỹ thuộc vốn chủ sở hữu',
+      "Funds within owner's equity"
+    ),
+  ],
+  headings: {},
+  appliesTo: APPLIES,
+};
