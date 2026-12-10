@@ -33,6 +33,7 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { toCalendarDate } from 'utils/dates';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
@@ -137,7 +138,7 @@ function helpers(fyo: Fyo, prefix: string) {
     });
     return {
       entryType: doc.entryType,
-      date: new Date(doc.date as Date).toISOString().slice(0, 10),
+      date: toCalendarDate(doc.date as Date) ?? String(doc.date),
       lines: ((doc.accounts ?? []) as Any[]).map((r) => [
         r.account,
         Number(r.debit?.float ?? r.debit ?? 0),
