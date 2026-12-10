@@ -36,7 +36,7 @@
       "fieldname": "einvoiceSeries",
       "label": "E-invoice Series (Ký hiệu)",
       "fieldtype": "Data",
-      "placeholder": "1C26TAA",
+      "placeholder": "C26TAA",
       "section": "E-invoices"
     },
     {

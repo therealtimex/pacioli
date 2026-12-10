@@ -927,14 +927,20 @@ test('ui r149 4f: the micro line says “On {date}” for a day that isn’t tod
     const vars = {
       date: m.asOf,
       group: String(m.group),
-      words: m.groupWords[lang],
+      // tools r148: vi's group words lowered mid-sentence ("nhóm 4 (nộp
+      // thuế …)"), and the group's line comes before the S4 books' line.
+      words:
+        lang === 'vi'
+          ? m.groupWords.vi.charAt(0).toLocaleLowerCase('vi') +
+            m.groupWords.vi.slice(1)
+          : m.groupWords[lang],
       books: m.books.map((b: string) => b.replace(/^VN-/, '')).join(', '),
     };
     t.deepEqual(
       [
-        microBooksLines(m, tt, lang, '2026-12-10').at(-1),
-        microBooksLines(m, tt, lang, m.asOf).at(-1),
-        microBooksLines(m, tt, lang).at(-1),
+        microBooksLines(m, tt, lang, '2026-12-10').at(-2),
+        microBooksLines(m, tt, lang, m.asOf).at(-2),
+        microBooksLines(m, tt, lang).at(-2),
       ],
       [
         tt('books.micro.groupOn', vars),

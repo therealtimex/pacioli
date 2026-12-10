@@ -16,7 +16,9 @@ import { useLoad } from '../lib/useLoad';
 import {
   EINVOICE_LIMIT,
   LIST_STATES,
+  einvoiceSymbol,
   filtersOf,
+  seriesPart,
   stateKey,
   type EInvoiceList as List,
 } from '../lib/einvoices';
@@ -114,7 +116,8 @@ watch(
           t('einv.settings', {
             provider: settings.provider,
             template: settings.template ?? '—',
-            series: settings.series ?? '—',
+            series: seriesPart(settings.template, settings.series) ?? '—',
+            symbol: einvoiceSymbol(settings.template, settings.series) ?? '—',
             from: day(settings.from),
           })
         }}

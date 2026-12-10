@@ -332,10 +332,13 @@ export async function setMicroTaxGroup(
   const { group } = microGroupOf(vat, cit);
   const { inForce } = await microTaxGroupOn(fyo, input.effectiveFrom);
   // The same group already in force from that very day: nothing to add.
+  // tools r148 (verifier-2 r147c S4): the day it applies from, not the one
+  // it was recorded from (a group recorded in a now-refused year applies
+  // from the first allowed day; setting it again from there adds nothing).
   if (
     inForce?.vat === vat &&
     inForce.cit === cit &&
-    inForce.effectiveFrom === input.effectiveFrom
+    inForce.appliesFrom === input.effectiveFrom
   )
     return {
       group,

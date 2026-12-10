@@ -495,7 +495,7 @@ test('tools r144b 1c: Settings: a micro-enterprise’s tax group on the type car
         flat(page.one('settings-notice')),
         fillIn(m, 'settings.microGroup.saved', {
           group: '2',
-          words: GROUPS[1].words[lang as 'en'],
+          words: mid(GROUPS[1].words[lang as 'en'], lang),
           date: D(lang, `${YEAR}-01-01`),
           id: 'APA-0145',
         }),
@@ -505,7 +505,7 @@ test('tools r144b 1c: Settings: a micro-enterprise’s tax group on the type car
         flat(page.one('micro-tax-group-state')),
         fillIn(m, 'settings.microGroup.state', {
           group: '2',
-          words: GROUPS[1].words[lang as 'en'],
+          words: mid(GROUPS[1].words[lang as 'en'], lang),
           date: D(lang, `${YEAR}-01-01`),
         }),
         `${lang}: the card shows it`
@@ -659,6 +659,12 @@ const S1 = {
   statusNote: '',
   applies: true,
 };
+/**
+ * tools r148 (lead's r148 item 2): a group's words inside a sentence: the
+ * vi words' first letter lowered ("nhóm 1 (nộp thuế …)").
+ */
+const mid = (w: string, lang: string) =>
+  lang === 'vi' ? w.charAt(0).toLocaleLowerCase('vi') + w.slice(1) : w;
 /** Group 1 in words, as regional/vnMicro.ts gives them (synthetic copy). */
 const GROUP1 = {
   en: 'VAT and CIT as a % of revenue',
@@ -718,7 +724,7 @@ test('tools r144 2a: Statutory forms for a micro-enterprise: the group’s books
                 fillIn(m, GROUP_LINE, {
                   date: D(lang, `${YEAR}-06-01`),
                   group: '1',
-                  words: GROUP1[lang as 'en'],
+                  words: mid(GROUP1[lang as 'en'], lang),
                   books: 'S1-DNSN',
                 }),
               ],
@@ -797,7 +803,7 @@ test('tools r144 2b: Accounting books for a micro-enterprise: the same lines und
           fillIn(m, GROUP_LINE, {
             date: D(lang, `${YEAR}-06-01`),
             group: '1',
-            words: GROUP1[lang as 'en'],
+            words: mid(GROUP1[lang as 'en'], lang),
             books: 'S1-DNSN',
           }),
         ],
@@ -999,7 +1005,7 @@ test('tools r146 1: the change log in words: a group change, a type change with 
       const g = (n: number) =>
         fillIn(m, 'settings.microGroup.logGroup', {
           group: String(n),
-          words: GROUPS[n - 1].words[lang as 'en'],
+          words: mid(GROUPS[n - 1].words[lang as 'en'], lang),
         });
       const type = (v: string) => m[`orgType.${v}`] ?? v;
       const expected = [
@@ -1286,7 +1292,7 @@ test('tools r147b 1: the card in a Circular 132 year: why none this year, then t
             ? `${why} ${fillIn(m, 'settings.microGroup.next', {
                 date: D(lang, NEXT),
                 group: '1',
-                words: GROUP1[lang as 'en'],
+                words: mid(GROUP1[lang as 'en'], lang),
               })}`
             : `${why} ${
                 lang === 'en'
@@ -1346,7 +1352,7 @@ test('tools r147b 2: Forms and Books in a Circular 132 year: no book this year; 
                   ? fillIn(m, 'books.micro.next', {
                       date: D(lang, NEXT),
                       group: '1',
-                      words: GROUP1[lang as 'en'],
+                      words: mid(GROUP1[lang as 'en'], lang),
                       books: 'S1-DNSN',
                     })
                   : fillIn(m, 'books.micro.noGroupFrom', {
@@ -1413,11 +1419,11 @@ test('tools r147c: a group recorded from an earlier day than it may apply: the c
               })} ${fillIn(m, 'settings.microGroup.next', {
                 date: D(lang, NEXT),
                 group: '1',
-                words: g1,
+                words: mid(g1, lang),
               })} ${recorded}`
             : `${fillIn(m, 'settings.microGroup.state', {
                 group: '1',
-                words: GROUPS[0].words[lang as 'en'],
+                words: mid(GROUPS[0].words[lang as 'en'], lang),
                 date: D(lang, NEXT),
               })}. ${recorded}`,
           `${lang} ${shape}: recorded from ${PREV}, applies from ${NEXT}`
@@ -1594,7 +1600,7 @@ test('tools r147c 3 (Product/UX S2 on r147b): a micro book opened by its address
                   ? fillIn(m, 'books.micro.next', {
                       date: D(lang, NEXT),
                       group: '1',
-                      words: GROUP1[lang as 'en'],
+                      words: mid(GROUP1[lang as 'en'], lang),
                       books: 'S1-DNSN',
                     })
                   : fillIn(m, 'books.micro.noGroupFrom', {
@@ -1756,14 +1762,14 @@ test('tools r146 4, 5: Forms and Books: every group of the year with its days an
                   from: D(lang, `${YEAR}-06-01`),
                   to: D(lang, `${YEAR}-11-30`),
                   group: '1',
-                  words: GROUP1[lang as 'en'],
+                  words: mid(GROUP1[lang as 'en'], lang),
                   books: 'S1-DNSN',
                 }),
                 fillIn(m, 'books.micro.span', {
                   from: D(lang, `${YEAR}-12-01`),
                   to: D(lang, `${YEAR}-12-31`),
                   group: '3',
-                  words: GROUP1[lang as 'en'],
+                  words: mid(GROUP1[lang as 'en'], lang),
                   books: 'S3a-DNSN, S3b-DNSN',
                 }),
               ],
@@ -1814,5 +1820,178 @@ test('cleanup', (t) => {
   // added, so a later spec's own (testOwnerPages76) is the one it reads.
   const w = (globalThis as Any).window;
   for (const k of addedStores.splice(0)) if (w) delete w[k];
+  t.end();
+});
+
+const S4 = ['VN-S4a-DNSN', 'VN-S4b-DNSN', 'VN-S4c-DNSN', 'VN-S4d-DNSN'];
+
+test('tools r148 1 (Product/UX r147c S3): the intro and Forms name S4a–S4d after the group’s books, and not while no group applies', async (t) => {
+  for (const [file, test_] of [
+    ['StatutoryForms.vue', 'forms-micro-books'],
+    ['AccountingBooks.vue', 'books-micro'],
+  ] as const) {
+    for (const lang of LANGS) {
+      const m = words(lang);
+      asOwner(lang, 'micro');
+      const micro = { ...MICRO('TT58', 1), optionalBooks: S4 };
+      const page = await mountPage(path.join(pages, file), {
+        route: file === 'StatutoryForms.vue' ? '/forms' : '/books',
+        mocks: apiMocks({
+          view: async (_tk: string, name: string) =>
+            name === 'accounting-books' ? booksList(micro) : FORM_LIST,
+        }),
+      });
+      try {
+        await settle(8);
+        t.deepEqual(
+          page.byTest(test_).map(flat),
+          [
+            fillIn(m, GROUP_LINE, {
+              date: D(lang, `${YEAR}-06-01`),
+              group: '1',
+              words: mid(GROUP1[lang as 'en'], lang),
+              books: 'S1-DNSN',
+            }),
+            fillIn(m, 'books.micro.optional', {
+              books: 'S4a-DNSN, S4b-DNSN, S4c-DNSN, S4d-DNSN',
+            }),
+          ],
+          `${file} ${lang}: the group’s books, then S4a–S4d`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  const { microBooksLines } = await import('../src/lib/accountingBooks');
+  const m = words('en');
+  const tt = (k: string, v: Record<string, string> = {}) => fillIn(m, k, v);
+  const optional = tt('books.micro.optional', {
+    books: 'S4a-DNSN, S4b-DNSN, S4c-DNSN, S4d-DNSN',
+  });
+  const base = { ...MICRO('TT58', null), optionalBooks: S4 };
+  const waiting = {
+    ...base,
+    regime: 'TT132' as const,
+    earliestFrom: NEXT,
+    asOf: `${YEAR}-06-01`,
+  };
+  const next = {
+    effectiveFrom: NEXT,
+    group: 1,
+    words: GROUP1,
+    books: ['VN-S1-DNSN'],
+  };
+  const has = (x: Any) => microBooksLines(x, tt, 'en').includes(optional);
+  t.deepEqual(
+    [
+      has(base),
+      has({ ...waiting, next: null }),
+      has({ ...waiting, next }),
+      has({ ...base, yearGroups: [YEAR_GROUPS[0], { ...YEAR_GROUPS[0] }] }),
+      has({ ...base, yearGroups: YEAR_GROUPS }),
+      has({ ...MICRO('TT58', 1), optionalBooks: S4 }),
+      has({ ...MICRO('TT58', 1), optionalBooks: [] }),
+    ],
+    [false, false, true, false, true, true, false],
+    'said with a group in force, set for the first day, or in a span; not with none, nor without S4 books from the server'
+  );
+  t.equal(
+    microBooksLines({ ...waiting, next }, tt, 'en').at(-1),
+    optional,
+    'after the group set for the first day'
+  );
+  t.end();
+});
+
+test('tools r148 2 (Product/UX r147c S4s, verifier-2 r108 S4-2): the words', async (t) => {
+  const { groupWordsIn } = await import('../src/lib/accountingBooks');
+  t.deepEqual(
+    LANGS.map((l) => groupWordsIn(GROUP1, l)),
+    LANGS.map((l) =>
+      l === 'vi'
+        ? 'nộp thuế GTGT và thuế TNDN theo tỷ lệ % trên doanh thu'
+        : GROUP1[l as 'en']
+    ),
+    'vi: lowered inside a sentence; en and pl as they are'
+  );
+  t.deepEqual(
+    [groupWordsIn(null, 'vi'), groupWordsIn({ en: 'X' }, 'vi')],
+    ['', 'x'],
+    'none: empty; no vi words: the en ones'
+  );
+  t.ok(
+    words('en')['books.micro.notKeptPeriod'].includes(
+      'this company is in no group that keeps it'
+    ) &&
+      words('pl')['books.micro.notKeptPeriod'].includes(
+        'firma nie jest w żadnej grupie'
+      ),
+    'not kept: "is in no group" (en, pl; vi has no tense)'
+  );
+  t.deepEqual(
+    LANGS.map(
+      (l) => words(l)['vatReturn.notTheirs.microNoGroup'].split(':')[0]
+    ),
+    [
+      'No tax group applies to this period',
+      'Không có nhóm thuế nào áp dụng cho kỳ này',
+      'Do tego okresu nie ma zastosowania żadna grupa podatkowa',
+    ].slice(0, LANGS.length),
+    'VAT return: no group applies (a recorded one may apply later)'
+  );
+  const types = [
+    ...VN_TYPES,
+    {
+      value: 'household',
+      label: 'Household business (Circular 152/2025)',
+      available: true,
+      chartOfAccounts: TT133,
+      issue: null,
+      hiddenChart: true,
+    },
+  ];
+  for (const lang of LANGS) {
+    const m = words(lang);
+    asOwner(lang, 'tt133');
+    const page = await mountPage(path.join(pages, 'Settings.vue'), {
+      route: '/settings',
+      mocks: heldServer([], false, NEXT, types),
+    });
+    try {
+      await settle(6);
+      const ids = () =>
+        String(page.one('org-type-new')?.props['aria-describedby'] ?? '')
+          .split(' ')
+          .filter(Boolean);
+      const shown = (id: string) =>
+        allNodes(page.root).some((n) => n.props?.id === id);
+      const before = ids();
+      await choose(page.root, 'org-type-new', 'household');
+      const after = ids();
+      t.deepEqual(
+        [
+          flat(page.one('org-type-brings')),
+          before.length > 0 && before.every(shown),
+          after,
+          after.every(shown),
+        ],
+        [
+          m['orgType.bringsMade.household'],
+          true,
+          ['org-type-chart', 'org-type-brings'],
+          true,
+        ],
+        `${lang}: household on Settings: the tax status on the Household books page (not "after the company is made"); the select described by its lines`
+      );
+      t.notEqual(
+        m['orgType.bringsMade.household'],
+        m['orgType.brings.household'],
+        `${lang}: Setup keeps its own line`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
   t.end();
 });

@@ -1095,7 +1095,7 @@ export default language({
     'einv.heading': 'E-invoice for',
     'einv.back': 'All e-invoices',
     'einv.off': "Pacioli doesn't issue e-invoices for this company yet: keep issuing them in your provider's software.",
-    'einv.settings': 'Issued through {provider}, template {template}, series {series}, for sales invoices dated from {from}.',
+    'einv.settings': 'Issued through {provider}, template {template}, series {series} (on the invoice: {symbol}), for sales invoices dated from {from}.',
     'einv.sandbox': "This is the provider's test account: nothing issued here is a real invoice.",
     'einv.counts': 'E-invoices by state',
     'einv.all': 'All',
@@ -1191,7 +1191,7 @@ export default language({
     'vatReturn.print': 'Print (or save as PDF)',
     'vatReturn.refused.beforeForm': 'This period is before July 2026. Its return uses the forms in force before Circular 89/2026, which Pacioli hasn’t checked against their text, so it gives no return for it. Choose a period from July 2026.',
     'vatReturn.refused.notVietnam': 'The VAT return 01/GTGT is for a Vietnamese company whose chart has 1331 and 33311 (Circular 133 or Circular 99).',
-    'vatReturn.notTheirs.microNoGroup': 'No tax group is set for this period: groups 1 and 2 pay VAT as a percentage of revenue (04/GTGT), groups 3 and 4 by deduction (01/GTGT, read here). The form names are a preview until an accountant confirms them.',
+    'vatReturn.notTheirs.microNoGroup': 'No tax group applies to this period: groups 1 and 2 pay VAT as a percentage of revenue (04/GTGT), groups 3 and 4 by deduction (01/GTGT, read here). The form names are a preview until an accountant confirms them.',
     'vatReturn.notTheirs.microPercent': 'Tax group {group} pays VAT as a percentage of revenue, so this company files 04/GTGT, not 01/GTGT (the form’s name is a preview until an accountant confirms it). This page reads 01/GTGT, the deduction method’s return.',
     'vatReturn.notTheirs.household': 'A household business doesn’t file 01/GTGT: it declares VAT on 01/CNKD (the form’s name is a preview until an accountant confirms it). This page reads 01/GTGT, the deduction method’s return.',
     'vatReturn.ticked': 'Yes (ticked)',
@@ -1367,6 +1367,7 @@ export default language({
     'orgType.tt99': 'Enterprise on Circular 99/2025',
     'orgType.brings.tt99': 'Circular 99/2025 brings its own chart of accounts and its statements: B01-DN, B02-DN and B03-DN. Moving from Circular 200/2014? Ask your agent to prepare the opening entry from your last TT200 trial balance: it drafts it for you to look over and approve, and nothing posts until you do.',
     'orgType.brings.household': 'Circular 152/2025: the revenue book (S1a-HKD or S2a-HKD, by your tax status) and the 1-billion threshold, on the Household books page. You choose the tax status there after the company is made.',
+    'orgType.bringsMade.household': 'Circular 152/2025: the revenue book (S1a-HKD or S2a-HKD, by your tax status) and the 1-billion threshold, on the Household books page, where you choose the tax status.',
     'orgType.brings.nonprofit': 'Nonprofit: for a 501(c)(3) organization. Net assets instead of equity, and the Statement of activities and Statement of financial position. Payroll computes no FUTA, which a 501(c)(3) organization doesn’t owe; another kind of 501(c) organization owes FUTA and isn’t supported yet.',
     'orgType.brings.micro': 'Circular 58/2026: the books, and for tax groups 2 and 4 the statements B01-DNSN and B02-DNSN, by your tax group (the VAT method and the CIT method). A fiscal year that began before 1 July 2026 is on Circular 132/2018.',
     'setup.typeBrings': 'What it brings',
@@ -4601,12 +4602,14 @@ export default language({
       'No tax group is set from {date} yet: the group (the VAT and CIT methods) decides which of Circular 58’s books the company keeps (Art. 4(1)). The owner sets it in Settings, on the organization type card.',
     'books.micro.from':
       'From {date}',
+    'books.micro.optional':
+      'Every tax group may also keep {books} (Circular 58/2026 Art. 9(1)).',
     'books.micro.noGroupYet':
       'No tax group yet',
     'books.micro.notKeptBy':
       'Not kept by tax group {group}',
     'books.micro.notKeptPeriod':
-      'Nothing to show: {book} is kept in tax group {groups} (Circular 58/2026), and from {from} to {to} this company was in no group that keeps it.',
+      'Nothing to show: {book} is kept in tax group {groups} (Circular 58/2026), and from {from} to {to} this company is in no group that keeps it.',
     'books.notOwn.micro': '{book} is a Circular 133/2016 book. A micro-enterprise keeps Circular 58/2026’s books instead (for a fiscal year that began before 1 July 2026, Circular 132/2018’s).',
     'books.noneYet': 'None of this company’s own books is in Pacioli yet.',
     'books.notApplies': 'Doesn’t apply to this company',

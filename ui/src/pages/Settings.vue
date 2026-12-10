@@ -57,6 +57,7 @@ import {
 import { refusalText } from '../lib/ownDraft';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
+import { groupWordsIn } from '../lib/accountingBooks';
 import { amt, whenBare, zoned } from '../lib/format';
 import {
   computerZone,
@@ -187,11 +188,10 @@ const microGroupLine = computed(() => {
         })}`
       : '';
   if (waits && m.next) {
-    const w = m.next.words as Record<string, string>;
     return `${waits} ${t('settings.microGroup.next', {
       date: m.next.effectiveFrom,
       group: String(m.next.group),
-      words: w[session.lang] ?? w.en ?? '',
+      words: groupWordsIn(m.next.words, session.lang),
     })}${recorded(m.next.recordedFrom, m.next.effectiveFrom)}`;
   }
   if (m.group === null) {
@@ -200,11 +200,10 @@ const microGroupLine = computed(() => {
     return waits ? `${waits} ${ask}` : ask;
   }
   const g = m.groups.find((x) => x.group === m.group);
-  const w = (g?.words ?? {}) as Record<string, string>;
   const applies = m.appliesFrom ?? m.effectiveFrom;
   const state = t('settings.microGroup.state', {
     group: String(m.group),
-    words: w[session.lang] ?? w.en ?? '',
+    words: groupWordsIn(g?.words, session.lang),
     date: applies ?? m.asOf,
   });
   const note = recorded(m.effectiveFrom, applies);
@@ -234,11 +233,10 @@ async function onGroupSaved(out: {
 }) {
   await load();
   const g = microGroup.value?.groups.find((x) => x.group === out.group);
-  const w = (g?.words ?? {}) as Record<string, string>;
   notice.value = out.changed
     ? t('settings.microGroup.saved', {
         group: String(out.group),
-        words: w[session.lang] ?? w.en ?? '',
+        words: groupWordsIn(g?.words, session.lang),
         date: out.effectiveFrom,
         id: out.actionId ?? '',
       })
@@ -526,7 +524,7 @@ const otLater = computed(() => typesLater(orgTypes.value, t));
  * company's own.
  */
 const otBrings = computed(() =>
-  typeBrings(otCanChange.value ? otNew.value : orgType.value, t)
+  typeBrings(otCanChange.value ? otNew.value : orgType.value, t, true)
 );
 /** The chart the type chosen in the card brings, said under it. */
 const otChart = computed(
@@ -552,6 +550,20 @@ const otWhat = computed(() => {
       : t('settings.orgType.whatToday');
   return day ? `${keeps} ${day}` : keeps;
 });
+/**
+ * tools r148 (Product/UX r147c S4): the select is described by the lines
+ * under it (the chart, what the type brings, taking a held change back).
+ */
+const otDescribedBy = computed(
+  () =>
+    [
+      otChart.value ? 'org-type-chart' : '',
+      otBrings.value ? 'org-type-brings' : '',
+      otTakesBack.value && otHeld.value ? 'org-type-take-back' : '',
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined
+);
 /** What the pending change does to the chart, for the confirmation. */
 const otChartChange = computed(() =>
   pending.value.kind === 'orgType'
@@ -645,8 +657,7 @@ function groupChange(a: ApproverAction): string {
   const named = (g: number | undefined) => {
     if (g === undefined) return t('settings.orgType.none');
     const row = microGroup.value?.groups.find((x) => x.group === g);
-    const w = (row?.words ?? {}) as Record<string, string>;
-    const words = w[session.lang] ?? w.en ?? '';
+    const words = groupWordsIn(row?.words, session.lang);
     return words
       ? t('settings.microGroup.logGroup', { group: String(g), words })
       : String(g);
@@ -1150,6 +1161,7 @@ function zoneChange(a: ApproverAction): string {
           id="org-type-new"
           v-model="otNew"
           class="w-full max-w-md"
+          :aria-describedby="otDescribedBy"
           data-test="org-type-new"
         >
           <option
@@ -1161,18 +1173,29 @@ function zoneChange(a: ApproverAction): string {
             {{ typeOptionText(o, t) }}
           </option>
         </Select>
-        <HelpText v-if="otChart" data-test="org-type-chart">{{
-          t('setup.chartOfType', { chart: otChart })
-        }}</HelpText>
-        <HelpText v-if="otBrings" data-test="org-type-brings">{{
-          otBrings
-        }}</HelpText>
-        <HelpText v-if="otTakesBack && otHeld" data-test="org-type-take-back">{{
-          t('settings.orgType.takeBackHelp', {
-            date: otHeld.effectiveFrom,
-            type: typeLabel(otHeld.value),
-          })
-        }}</HelpText>
+        <HelpText
+          v-if="otChart"
+          id="org-type-chart"
+          data-test="org-type-chart"
+          >{{ t('setup.chartOfType', { chart: otChart }) }}</HelpText
+        >
+        <HelpText
+          v-if="otBrings"
+          id="org-type-brings"
+          data-test="org-type-brings"
+          >{{ otBrings }}</HelpText
+        >
+        <HelpText
+          v-if="otTakesBack && otHeld"
+          id="org-type-take-back"
+          data-test="org-type-take-back"
+          >{{
+            t('settings.orgType.takeBackHelp', {
+              date: otHeld.effectiveFrom,
+              type: typeLabel(otHeld.value),
+            })
+          }}</HelpText
+        >
       </div>
       <p v-else-if="otBrings" data-test="org-type-brings">{{ otBrings }}</p>
       <div v-if="otCanChange" class="space-y-2">

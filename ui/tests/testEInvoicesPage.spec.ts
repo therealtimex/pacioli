@@ -307,7 +307,7 @@ test('114p 2: the list: counts by state, filters in the address, cut lists, wher
     page
       .text('einvoices-settings')
       .startsWith(
-        'Issued through fake, template 1, series C26TSA, for sales invoices dated from 2026-10-01.'
+        'Issued through fake, template 1, series C26TSA (on the invoice: 1C26TSA), for sales invoices dated from 2026-10-01.'
       ) && page.text('einvoices-settings').includes(en()['einv.sandbox']),
     'the provider, the series, the start day; the test account said'
   );
@@ -1055,6 +1055,47 @@ test('114p v2 9: the invoice page’s card: a line when refused or not known, "S
   late.unmount();
 });
 
+
+test('tools r148 (issue 114, from core r102): Circular 91/2026 Art. 4: a one-digit template and a six-character series, the template never twice', async (t) => {
+  const { einvoiceSymbol, seriesPart } = await import('../src/lib/einvoices');
+  const cases: [string | null, string | null, string | null, string | null][] =
+    [
+      ['1', 'C26TAA', 'C26TAA', '1C26TAA'],
+      ['1', '1C26TAA', 'C26TAA', '1C26TAA'],
+      ['1', ' 1C26TAA ', 'C26TAA', '1C26TAA'],
+      [null, '1C26TAA', '1C26TAA', '1C26TAA'],
+      ['2', '1C26TAA', '1C26TAA', '1C26TAA'],
+      ['1', 'K26TAA', 'K26TAA', '1K26TAA'],
+      ['1', null, null, null],
+      ['1', '', null, null],
+    ];
+  t.deepEqual(
+    cases.map(([tp, s]) => [seriesPart(tp, s), einvoiceSymbol(tp, s)]),
+    cases.map(([, , p, y]) => [p, y]),
+    'the series part and the printed symbol, for each way a series is stored'
+  );
+  as('owner');
+  reset();
+  const page = await mountPage(LIST_PAGE, {
+    route: '/einvoices?from=2026-10-01&to=2026-10-31',
+    mocks: mocks(() => ({
+      einvoices: {
+        ...EINV_LIST,
+        einvoicing: { ...EINV_LIST.einvoicing, series: '1C26TSA' },
+      },
+    })),
+  });
+  t.ok(
+    page
+      .text('einvoices-settings')
+      .startsWith(
+        'Issued through fake, template 1, series C26TSA (on the invoice: 1C26TSA), for sales invoices'
+      ),
+    'a series stored with its template in front: the page says the 1 once'
+  );
+  page.unmount();
+  t.end();
+});
 test('114p: leave the session as found (a later spec reads the country)', (t) => {
   const s = ses();
   s.signOut();

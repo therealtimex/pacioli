@@ -388,6 +388,8 @@ test('2b. round 3: the view per caller; the agent tools over HTTP', async (t) =>
       'environment',
       'template',
       'series',
+      // tools r148: the symbol as printed (Circular 91/2026 Art. 4).
+      'symbol',
       'from',
     ]),
     'the settings a viewer sees: the company’s, nothing of the provider’s account'
