@@ -19,6 +19,7 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import {
+  isLoyaltyProgramExpiredAndMaxed,
   loyaltyProgramEarningStatus,
   redeemableLoyaltyPoints,
 } from 'models/helpers';
@@ -354,7 +355,7 @@ export const getCustomerLoyaltyTool: ReadTool = {
   name: 'get_customer_loyalty',
   kind: 'read',
   description:
-    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is Party.loyaltyPoints, which keeps expired points. Lists each entry (invoice, date, points earned or redeemed, tier, expiry).",
+    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is the entries' sum, expired points kept (agent r195: no longer Party.loyaltyPoints, which upstream sets to 0 once the program has ended); `programEnded` says the program has ended or reached its use limit, with a note. Lists each entry (invoice, date, points earned or redeemed, tier, expiry).",
   input: s.object({
     party: s.string({ max: 200, description: 'The customer.' }),
     asOf: s.optional(
@@ -381,10 +382,34 @@ export const getCustomerLoyaltyTool: ReadTool = {
       orderBy: 'postingDate',
       order: 'asc',
     })) as Record<string, unknown>[];
+    // Milestone v0.4.9 S3-1 (agent r195): upstream's Party.loyaltyPoints
+    // is 0 once the program has ended or reached its use limit (by today),
+    // though points earned while it ran stay redeemable. `points` is the
+    // entries' sum, by upstream's own rule (an entry counts when its expiry
+    // is not before its posting date: expired points kept).
+    const day = (v: unknown) => dateToISO(v as Date | string) ?? '';
+    const points = entries.reduce(
+      (total, e) =>
+        day(e.expiryDate) >= day(e.postingDate)
+          ? total + Number(e.loyaltyPoints ?? 0)
+          : total,
+      0
+    );
+    const programName = (party.loyaltyProgram as string) || null;
+    const programEnded = programName
+      ? await isLoyaltyProgramExpiredAndMaxed(fyo, programName)
+      : false;
     return {
       party: input.party,
-      program: (party.loyaltyProgram as string) || null,
-      points: Number(party.loyaltyPoints ?? 0),
+      program: programName,
+      points,
+      programEnded,
+      ...(programEnded
+        ? {
+            programEndedNote:
+              'The program has ended (its toDate is past) or reached its use limit: no new points. Points earned while it ran still count in `points` and, until they expire, in `redeemable`.',
+          }
+        : {}),
       asOf,
       earning: party.loyaltyProgram
         ? loyaltyProgramEarningStatus(

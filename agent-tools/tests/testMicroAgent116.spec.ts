@@ -21,6 +21,10 @@ import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { handleApprovalsRequest } from 'agent-tools/approverHttp';
+import {
+  handleStatutoryFormPdfRequest,
+  handleViewRequest,
+} from 'agent-tools/viewHttp';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 
@@ -231,6 +235,101 @@ test('1. print_accounting_book: a TT132 year refused; the read keeps its note; a
   );
 });
 
+test('1b. B01/B02-DNSN: no PDF or CSV for a Circular 132 year (agent r195, Product/UX r149 S2); the read answers with the note', async (t) => {
+  const auth = { authorization: `Bearer ${APPROVER_TOKEN}` };
+  const june = {
+    form: 'VN-B02-DNSN',
+    fromDate: '2026-06-01',
+    toDate: '2026-06-30',
+  };
+  const got = await read(A, 'get_statutory_form', june);
+  t.deepEqual(
+    [
+      got.form.id,
+      got.regime?.tt132?.map((x: Any) => x.fiscalYearStart),
+      /Circular 132/.test(got.regime?.note?.en ?? ''),
+    ],
+    ['VN-B02-DNSN', ['2026-01-01'], true],
+    'get_statutory_form (json): answers, with the TT132 year and its note'
+  );
+  const csv = await refusal(
+    read(A, 'get_statutory_form', { ...june, format: 'csv' })
+  );
+  const pdf = await refusal(read(A, 'print_statutory_form', june));
+  const b01 = await refusal(
+    read(A, 'print_statutory_form', { form: 'VN-B01-DNSN', asOf: '2026-12-31' })
+  );
+  const across = await refusal(
+    read(A, 'print_statutory_form', {
+      form: 'VN-B02-DNSN',
+      fromDate: '2026-12-01',
+      toDate: '2027-01-31',
+    })
+  );
+  t.deepEqual(
+    [csv, pdf, b01, across].map((r) => [r?.code, r?.reason]),
+    Array(4).fill(['BUSINESS_RULE_VIOLATION', 'TT132_YEAR_NOT_PRINTED']),
+    'CSV, PDF (B02 and B01) and a period across the year end: refused'
+  );
+  t.ok(/Q-116-2/.test(pdf?.message ?? ''), 'the refusal names Q-116-2');
+
+  // The /api routes: the PDF route and the CSV view.
+  const routePdf = await handleStatutoryFormPdfRequest(
+    {
+      method: 'GET',
+      query: { form: 'VN-B01-DNSN', asOf: '2026-12-31' },
+      headers: auth,
+    },
+    { getFyo: () => A }
+  );
+  const routeCsv = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'statutory-form',
+      query: {
+        form: 'VN-B02-DNSN',
+        from: '2026-06-01',
+        to: '2026-06-30',
+        format: 'csv',
+      },
+      headers: auth,
+    },
+    { getFyo: () => A }
+  )) as { status: number; payload: Any };
+  t.deepEqual(
+    [
+      routePdf.status >= 400,
+      JSON.parse(routePdf.body.toString()).details?.reason,
+      routeCsv.status >= 400,
+      routeCsv.payload?.details?.reason,
+    ],
+    [true, 'TT132_YEAR_NOT_PRINTED', true, 'TT132_YEAR_NOT_PRINTED'],
+    'GET /api/view/statutory-form.pdf and ?format=csv: refused'
+  );
+
+  // A TT58 year prints; B01's comparative column (2026-12-31, a TT132 year
+  // end) doesn't stop it.
+  const ok02 = await read(A, 'print_statutory_form', {
+    form: 'VN-B02-DNSN',
+    fromDate: '2027-01-01',
+    toDate: '2027-03-31',
+  });
+  const ok01 = await read(A, 'print_statutory_form', {
+    form: 'VN-B01-DNSN',
+    asOf: '2027-03-31',
+  });
+  const okCsv = await read(A, 'get_statutory_form', {
+    form: 'VN-B01-DNSN',
+    asOf: '2027-03-31',
+    format: 'csv',
+  });
+  t.ok(
+    ok02.pages >= 1 && ok01.pages >= 1 && String(okCsv.csv).length > 50,
+    'a TT58 year: B02 and B01 print, the CSV is given'
+  );
+  t.equal(ok01.form.id, 'VN-B01-DNSN');
+});
+
 test('2. get_micro_status: regime, group, books, returns, eligibility and exemption notes', async (t) => {
   const s27 = await read(A, 'get_micro_status', {
     asOf: '2027-02-10',
@@ -275,10 +374,10 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       s27.lastFiscalYear.posted,
       s27.lastFiscalYear.fullYear,
       s27.lastFiscalYear.fullYearBasis,
+      s27.lastFiscalYear.question?.id,
       Number(s27.lastFiscalYear.revenue),
-      Number(s27.eligibility.inputs.revenue),
-      Number(s27.eligibility.inputs.capital),
-      s27.eligibility.inputs.capitalAsOf,
+      s27.eligibility.inputs.revenue,
+      s27.eligibility.inputs.capital,
       s27.eligibility.verdict,
       s27.eligibility.status,
       s27.citExemption.atMostByFigures,
@@ -287,17 +386,58 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       '2026-01-01',
       '2026-12-31',
       true,
-      true,
-      'setupFiscalYear',
+      null,
+      null,
+      'OPERATED_ALL_YEAR',
       500_000_000,
-      500_000_000,
-      500_000_000,
-      '2026-12-31',
-      'meets',
+      null,
+      null,
+      'unknown',
       'preview',
       true,
     ],
-    'A, set up on 2026-01-01, first posting 2026-06-15: a full year by setup (verifier-2 S3 2); its revenue and year-end capital; meets; a preview'
+    'A, set up on 2026-01-01, first posting 2026-06-15: a full year only by setup, so not known (verifier-2 r127 S3-2): a question for the owner, no figures guessed, unknown'
+  );
+  t.ok(
+    /founded|operat/i.test(s27.lastFiscalYear.question?.ask?.en ?? '') &&
+      /operatedAllYear/.test(s27.lastFiscalYear.question?.answerWith ?? ''),
+    'the question asks whether it operated from 2026-01-01, and how to answer'
+  );
+  const yes = await read(A, 'get_micro_status', {
+    asOf: '2027-02-10',
+    sector: 'tradeServices',
+    insuredHeadcount: 5,
+    operatedAllYear: true,
+  });
+  const no = await read(A, 'get_micro_status', {
+    asOf: '2027-02-10',
+    sector: 'tradeServices',
+    insuredHeadcount: 5,
+    operatedAllYear: false,
+  });
+  t.deepEqual(
+    [
+      [
+        yes.lastFiscalYear.fullYear,
+        yes.lastFiscalYear.fullYearBasis,
+        'question' in yes.lastFiscalYear,
+        Number(yes.eligibility.inputs.revenue),
+        yes.eligibility.inputs.capitalAsOf,
+        yes.eligibility.verdict,
+      ],
+      [
+        no.lastFiscalYear.fullYear,
+        no.lastFiscalYear.fullYearBasis,
+        no.eligibility.inputs.revenue,
+        Number(no.eligibility.inputs.capital),
+        no.eligibility.inputs.capitalAsOf,
+      ],
+    ],
+    [
+      [true, 'owner', false, 500_000_000, '2026-12-31', 'meets'],
+      [false, null, null, 500_000_000, '2026-12-31'],
+    ],
+    "the owner's answer: operated all year → a full year (basis owner); not → under a year, capital at the last quarter end"
   );
   t.deepEqual(
     [
@@ -309,17 +449,22 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
     [true, ['VN-B01-DNSN', 'VN-B02-DNSN'], 90, 'get_statutory_form'],
     'group 4: B01/B02-DNSN within 90 days, read with get_statutory_form (S3 5)'
   );
+  // The owner's answer given (agent r195), so the figures are read.
   const over = await read(A, 'get_micro_status', {
     asOf: '2027-02-10',
     sector: 'tradeServices',
     insuredHeadcount: 11,
+    operatedAllYear: true,
   });
   t.equal(
     over.eligibility.verdict,
     'doesNotMeet',
     '11 insured people: does not meet, a note only (the read still answers)'
   );
-  const unknown = await read(A, 'get_micro_status', { asOf: '2027-02-10' });
+  const unknown = await read(A, 'get_micro_status', {
+    asOf: '2027-02-10',
+    operatedAllYear: true,
+  });
   t.deepEqual(
     [unknown.eligibility.verdict, unknown.eligibility.reasons],
     ['unknown', ['missing: sector', 'missing: insuredHeadcount']],
@@ -535,6 +680,50 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     replay.name,
     first.name,
     'the same call again: the same draft, not refused'
+  );
+  // verifier-2 r127 S4 1 (agent r195): an interrupted attempt, the draft
+  // attached, then run again: the tool runs with its own draft as the
+  // reference, and that draft doesn't refuse it.
+  await C2.db.update('AgentToolCall', {
+    name: 'micro-agent-replay-1',
+    status: 'pending',
+    bootId: 'an-earlier-boot',
+    response: null,
+  });
+  const resumed = await read(C2, 'create_draft_opening_from_tt132', same);
+  t.equal(
+    resumed.name,
+    first.name,
+    'an interrupted call run again: its own draft, not refused'
+  );
+  // verifier-2 r127 S3-1 (agent r195): an opening dated BEFORE a live one
+  // is refused too, and the refusal names it with its date.
+  const C3 = await company();
+  const jan5 = await write(C3, 'create_draft_opening_from_tt132', {
+    date: '2027-01-05',
+    balances: [
+      { tt132: '1111', amount: '9000' },
+      { tt132: '4111', amount: '9000' },
+    ],
+  });
+  const earlier = await refusal(
+    write(C3, 'create_draft_opening_from_tt132', {
+      date: '2027-01-01',
+      balances: [
+        { tt132: '1111', amount: '9000' },
+        { tt132: '4111', amount: '9000' },
+      ],
+    })
+  );
+  t.deepEqual(
+    [
+      earlier?.code,
+      earlier?.reason,
+      earlier?.message.includes(jan5.name),
+      /2027-01-05/.test(earlier?.message ?? ''),
+    ],
+    ['CONFLICT', 'OPENING_EXISTS', true, true],
+    'an opening before a live one (2027-01-05): refused, naming it and its date'
   );
   const started = await refusal(
     write(A, 'create_draft_opening_from_tt132', {

@@ -588,6 +588,13 @@ test('a company outside Vietnam: refused, with the preview sentence', async (t) 
       VAT_RETURN_PREVIEW_NOTE,
     ]
   );
+  // agent r195 (Product/UX r148 S4): the words say Circular 133 or 99, as
+  // the page does, not "the TT133 chart".
+  t.ok(
+    /Circular 133 or Circular 99/.test(e?.message ?? '') &&
+      !/TT133 chart/.test(e?.message ?? ''),
+    `the words name both charts: ${e?.message ?? ''}`
+  );
   await fyo.doc
     .getDoc('AccountingSettings')
     .then((s) => s.setAndSync({ country: 'Vietnam' }));
