@@ -25,6 +25,7 @@ import {
   planYearStartOnly,
 } from 'models/closing/yearEnd';
 import { calendarDateString } from 'models/posting/postingContent';
+import { bookStartOpeningRowsOn } from 'reports/statements/ledger';
 import {
   describeApproval,
   listApprovalRecords,
@@ -221,7 +222,7 @@ export const getPeriodCloseCheckTool: ReadTool = {
   name: 'get_period_close_check',
   kind: 'read',
   description:
-    "Before a period is closed (locked): what is still open in fromDate..toDate (both inclusive). `drafts`: unposted sales and purchase invoices, payments and journal entries dated in it. `openApprovals`: single approvals and approval batches still pending, or approved and not posted yet, for documents dated in it. `unreconciledBankLines`: statement lines dated in it not reconciled yet (Unreconciled or Drafted). `trialBalance`: whether get_trial_balance balances for the period, with its totals. `lock`: the books are closed up to `lockDate` (null: not locked), and the last change. When toDate is a fiscal year's last day, `yearEnd` gives its posted closing entries and closing drafts, and `foreignInvoicesNotRevalued`: the open foreign-currency invoices at that day that no revaluation of invoices dated that day has covered yet (schemaName, name, party, currency, owed in its currency), a reminder to run create_draft_revaluation { invoices: true } before the documents dated after it (it does not change `ready`). `ready` is true when nothing is open and the trial balance balances. Lists give at most 500 entries each; the counts are complete. Read-only. Order of the year end: post everything dated in the year, revalue (create_draft_revaluation, with invoices: true for open foreign invoices) before posting documents dated after the year end that settle them, check, close (create_draft_closing_entries), then the approver locks.",
+    "Before a period is closed (locked): what is still open in fromDate..toDate (both inclusive). `drafts`: unposted sales and purchase invoices, payments and journal entries dated in it. `openApprovals`: single approvals and approval batches still pending, or approved and not posted yet, for documents dated in it. `unreconciledBankLines`: statement lines dated in it not reconciled yet (Unreconciled or Drafted). `trialBalance`: whether the ledger balances for the period, as posted (`balanced`), with get_trial_balance's totals as it shows them (an Opening Entry that starts the books on fromDate in the opening, not the period) and `openingEntries`, those entries ({ name, date }); the check and what closing drafts don't depend on that split. `lock`: the books are closed up to `lockDate` (null: not locked), and the last change. When toDate is a fiscal year's last day, `yearEnd` gives its posted closing entries and closing drafts, and `foreignInvoicesNotRevalued`: the open foreign-currency invoices at that day that no revaluation of invoices dated that day has covered yet (schemaName, name, party, currency, owed in its currency), a reminder to run create_draft_revaluation { invoices: true } before the documents dated after it (it does not change `ready`). `ready` is true when nothing is open and the trial balance balances. Lists give at most 500 entries each; the counts are complete. Read-only. Order of the year end: post everything dated in the year, revalue (create_draft_revaluation, with invoices: true for open foreign invoices) before posting documents dated after the year end that settle them, check, close (create_draft_closing_entries), then the approver locks.",
   input: checkInput,
   async run(ctx, args: InferShape<typeof checkInput.shape>) {
     const { fyo } = ctx;
@@ -258,8 +259,29 @@ export const getPeriodCloseCheckTool: ReadTool = {
           ),
         }
       : null;
+    // core2 r133 item 1 (the lead's 12-10 decision): the check stays as
+    // posted (balanced, so ready); what it shows is Trial balance's split,
+    // the Opening Entry that starts the books on fromDate in the opening
+    // (core2 r132), named. Close computes nothing from it.
+    const shown = tb.result
+      ? ((await getTrialBalance.run(ctx, {
+          fromDate: args.fromDate,
+          toDate: args.toDate,
+        })) as Record<string, unknown> | null)
+      : null;
+    const openingEntries = [
+      ...new Set(
+        (await bookStartOpeningRowsOn(fyo, args.fromDate)).map(
+          (r) => r.referenceName as string
+        )
+      ),
+    ].map((name) => ({ name, date: args.fromDate }));
     const trialBalance = tb.result
-      ? { balanced: Boolean(tb.result.balanced), totals: tb.result.totals }
+      ? {
+          balanced: Boolean(tb.result.balanced),
+          totals: (shown ?? tb.result).totals,
+          openingEntries,
+        }
       : null;
     // core r100: Vietnam (TT133, TT99) only: closed years with no year start.
     const pack = (await closingPack(fyo)).kind;

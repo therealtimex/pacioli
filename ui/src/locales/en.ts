@@ -2161,6 +2161,8 @@ export default language({
     'close.tbBalanced': 'The trial balance for the period balances.',
     'close.tbNotBalanced': 'The trial balance for the period does not balance.',
     'close.openTb': 'Open the trial balance',
+    'close.tbSplit': 'Debit balances at the start {opening}, debits in the period {period}, debit balances at the end {closing}.',
+    'close.tbOpeningIncludes': 'As on the trial balance, the start includes the opening entry the books start with:',
     'close.yearEnd':
       "{date} is the fiscal year's last day. Closing entries posted: {posted}. Closing entries in draft: {drafts}.",
     'close.change.title': 'Close or reopen the books',
