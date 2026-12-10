@@ -21,6 +21,7 @@ import {
   VN_B09_DNN_VI,
   VN_F01_DNN,
 } from './vnTT133';
+import { VN_B01_DN, VN_B02_DN, VN_B03_DN } from './vnTT99';
 
 export const STATUTORY_FORMS: readonly FormDefinition[] = [
   VN_B01A_DNN,
@@ -35,6 +36,10 @@ export const STATUTORY_FORMS: readonly FormDefinition[] = [
   VN_B09_DNN_V11,
   VN_B09_DNN_V13,
   VN_B09_DNN_VI,
+  // #110 part 2: Circular 99's statements, for a tt99 company.
+  VN_B01_DN,
+  VN_B02_DN,
+  VN_B03_DN,
   IN_SCHEDULE_III_BS,
   IN_SCHEDULE_III_PL,
   IN_GSTR_3B,

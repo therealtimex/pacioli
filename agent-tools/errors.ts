@@ -27,7 +27,10 @@ import { GroupAccountError } from 'models/Transactional/groupAccounts';
 import { ExportError } from 'models/regionalModels/in/exports';
 import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
-import { EInvoiceCancelError } from 'models/einvoice/einvoiceBlock';
+import {
+  EInvoiceAdjustError,
+  EInvoiceCancelError,
+} from 'models/einvoice/einvoiceBlock';
 
 /**
  * #42 P4: `${table}[${line}].${field}` of a line's DimensionError, else
@@ -440,6 +443,19 @@ export function toAgentToolError(err: unknown): AgentToolError {
       field: 'name',
       reason: err.code,
       einvoice: err.einvoice,
+    });
+  }
+
+  // #114 round 6a: a credit note whose original's e-invoice isn't issued
+  // (pending, or refused) isn't posted (models/einvoice/einvoiceBlock.ts).
+  // `invoice` is the original; `einvoice` its record, null before it has one.
+  if (err instanceof EInvoiceAdjustError) {
+    return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+      ...core,
+      field: 'returnAgainst',
+      reason: err.code,
+      einvoice: err.einvoice,
+      invoice: err.invoice,
     });
   }
 
