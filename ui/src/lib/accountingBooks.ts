@@ -67,7 +67,24 @@ export type BookRowKind =
   | 'monthClosing'
   | 'quarterToDate'
   | 'total'
-  | 'closing';
+  | 'closing'
+  // ui r149 (issue 116, issue 112): the micro and household books' fixed
+  // rows, as agent-tools/books/engine.ts names them.
+  | 'totalIn'
+  | 'totalOut'
+  | 'openingCarried'
+  | 'openingPayable'
+  | 'payable'
+  | 'paid'
+  | 'refunded'
+  | 'closingCarried'
+  | 'closingPayable'
+  | 'groupTotal'
+  | 'groupVat'
+  | 'groupPit'
+  | 'payableVat'
+  | 'payablePit'
+  | 'priceDifference';
 
 export interface BookRow {
   kind: BookRowKind;
@@ -81,6 +98,11 @@ export interface BookSection {
   party: string | null;
   heading: string;
   rows: BookRow[];
+  /**
+   * ui r149: documents a section reads beyond its rows (the server's
+   * BookSection, agent-tools/books/engine.ts); not shown by the sheet.
+   */
+  alsoReads?: { referenceType: string; referenceName: string }[];
   opening: string;
   debit: string;
   credit: string;
@@ -110,6 +132,21 @@ export interface AccountingBook {
   currency: string;
   columns: (BookColumn & { amount: boolean })[];
   filters: { account: string | null; party: string | null };
+  /**
+   * ui r149 (issue 116): a Circular 58 book's days, each with its regime
+   * (a TT132 year's note: figures shown, Q-116-2), and a note when the
+   * book is kept for part of the period only (agent-tools MicroBookScope).
+   */
+  micro?: {
+    spans: {
+      fromDate: string;
+      toDate: string;
+      groups: number[];
+      regime: 'TT132' | 'TT58';
+      regimeNote: { en: string; vi: string; pl: string } | null;
+    }[];
+    note: BookLabel | null;
+  };
   sections: BookSection[];
   totals: { debit: string; credit: string };
   checks: BookCheck[];
@@ -172,6 +209,28 @@ export interface MicroYearGroup {
 }
 
 /**
+ * ui r149 (issue 116): a Circular 58 book's own notes, in the reader's
+ * language: each TT132 span's (with its days), then the part-period note.
+ */
+export function microBookNotes(
+  b: Pick<AccountingBook, 'micro'>,
+  lang: string
+): string[] {
+  const m = b.micro;
+  if (!m) return [];
+  const out: string[] = [];
+  for (const x of m.spans)
+    if (x.regime === 'TT132' && x.regimeNote)
+      out.push(
+        `${x.fromDate} – ${x.toDate}: ${
+          x.regimeNote[lang as 'en' | 'vi' | 'pl'] ?? x.regimeNote.en
+        }`
+      );
+  if (m.note) out.push(lang === 'vi' ? localWords(m.note) : m.note.en);
+  return out;
+}
+
+/**
  * tools r146 (Product/UX S4 on r144b): whether a group is missing for any
  * of the fiscal year's micro days, so the pages link to Settings' card.
  */
@@ -199,7 +258,13 @@ function waitsForGroups(m: MicroBooksToday): boolean {
 export function microBooksLines(
   m: MicroBooksToday,
   t: (key: string, vars?: Record<string, string>) => string,
-  lang: string
+  lang: string,
+  /**
+   * ui r149 (Product/UX r149 recheck S3 1): the company's today. The pages
+   * read the list on the period's last day, so a day that isn't today
+   * reads "On {date}:", not "Today, {date}:". Left out: as before.
+   */
+  today?: string
 ): string[] {
   const lines: string[] = [];
   // tools r147b (Product/UX S2 on r147): a Circular 132 year (or before the
@@ -251,17 +316,22 @@ export function microBooksLines(
   lines.push(
     m.group === null || !m.books.length
       ? t('books.micro.noGroup')
-      : t('books.micro.group', {
-          // tools r145 (verifier-2 r144 S4 3): the day the line is about
-          // (the pages read the list without asOf: today).
-          date: m.asOf,
-          group: String(m.group),
-          words:
-            m.groupWords?.[lang as 'en' | 'vi' | 'pl'] ??
-            m.groupWords?.en ??
-            '',
-          books: m.books.map(bookCode).join(', '),
-        })
+      : t(
+          today && m.asOf !== today
+            ? 'books.micro.groupOn'
+            : 'books.micro.group',
+          {
+            // tools r145 (verifier-2 r144 S4 3): the day the line is about
+            // (the pages read the list without asOf: today).
+            date: m.asOf,
+            group: String(m.group),
+            words:
+              m.groupWords?.[lang as 'en' | 'vi' | 'pl'] ??
+              m.groupWords?.en ??
+              '',
+            books: m.books.map(bookCode).join(', '),
+          }
+        )
   );
   return lines;
 }

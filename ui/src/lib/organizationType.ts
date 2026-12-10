@@ -93,10 +93,16 @@ export const HIDDEN_CHART_TYPES: readonly string[] = ['micro', 'household'];
 /** The company's type when it keeps TT133's chart hidden, else null. */
 export const hiddenChartType = (
   cv: CompanyView | null | undefined
+): string | null => hiddenChartTypeOf(cv?.organizationType);
+
+/**
+ * ui r149 (112b follow-up 8): the same for a type by itself: the one in
+ * force on a period's last day, as the lists answer it (asOf).
+ */
+export const hiddenChartTypeOf = (
+  type: string | null | undefined
 ): string | null =>
-  cv?.organizationType && HIDDEN_CHART_TYPES.includes(cv.organizationType)
-    ? cv.organizationType
-    : null;
+  type && HIDDEN_CHART_TYPES.includes(type) ? type : null;
 
 /**
  * ui r148a (Product/UX 112b S2): the server's refusal of a form for the

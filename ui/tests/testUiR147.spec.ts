@@ -44,31 +44,50 @@ const LANGS: Lang[] = ['en', 'vi', 'pl'];
 const BOOKS = path.join(pages, 'AccountingBooks.vue');
 
 let shared: typeof import('../src/lib/session') | null = null;
+/**
+ * ui r149 (verifier-2 r107 S4-1): what ses() added to the process, so the
+ * cleanup test takes back exactly that, and the next spec in the shard
+ * (testOwnerPages76) finds neither this spec's store nor its session.
+ */
+const added = {
+  navigator: false,
+  window: false,
+  localStorage: false,
+  sessionStorage: false,
+  lang: '',
+};
 function ses() {
   if (!shared) {
     const g = globalThis as Any;
-    if (typeof navigator === 'undefined')
+    if (typeof navigator === 'undefined') {
       Object.defineProperty(globalThis, 'navigator', {
         configurable: true,
         value: { language: 'en', clipboard: { writeText: async () => {} } },
       });
-    if (!g.window)
+      added.navigator = true;
+    }
+    if (!g.window) {
       g.window = {
         addEventListener() {},
         removeEventListener() {},
         matchMedia: () => ({ matches: false }),
       };
+      added.window = true;
+    }
     const memory = new Map<string, string>();
     const store = {
       getItem: (k: string) => memory.get(k) ?? null,
       setItem: (k: string, v: string) => void memory.set(k, String(v)),
       removeItem: (k: string) => void memory.delete(k),
     };
+    added.localStorage = !g.window.localStorage;
+    added.sessionStorage = !g.window.sessionStorage;
     g.window.localStorage ??= store;
     g.window.sessionStorage ??= store;
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     shared =
       require('../src/lib/session') as typeof import('../src/lib/session');
+    added.lang = shared.session.lang;
   }
   return shared;
 }
@@ -1049,6 +1068,39 @@ test('ui r147 4: testApprovalUi’s r94 U1 waits for the heading’s focus after
       block
     ),
     'reload, then wait for the heading’s focus, then Menu'
+  );
+  t.end();
+});
+
+test('cleanup: signed out; the globals this spec added taken back (verifier-2 r107 S4-1)', (t) => {
+  const g = globalThis as Any;
+  if (shared) {
+    shared.signOut();
+    shared.session.lang = added.lang as Lang;
+    t.deepEqual(
+      [
+        shared.session.token,
+        shared.session.company,
+        shared.session.companyView,
+      ],
+      [null, null, null],
+      'signed out: no token, company or view'
+    );
+  }
+  if (added.window) delete g.window;
+  else if (g.window) {
+    if (added.localStorage) delete g.window.localStorage;
+    if (added.sessionStorage) delete g.window.sessionStorage;
+  }
+  if (added.navigator) delete g.navigator;
+  t.ok(
+    (!added.window || g.window === undefined) &&
+      (!added.navigator || typeof navigator === 'undefined') &&
+      (added.window ||
+        !g.window ||
+        ((!added.localStorage || g.window.localStorage === undefined) &&
+          (!added.sessionStorage || g.window.sessionStorage === undefined))),
+    'window, navigator and the stores: as before this spec'
   );
   t.end();
 });

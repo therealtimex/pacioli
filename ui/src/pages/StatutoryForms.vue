@@ -8,7 +8,7 @@
  * statement figure it was built from. Then the coverage report. While the
  * mapping is a preview, a banner says it needs local review. Read-only.
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   coverageCount,
@@ -32,10 +32,11 @@ import {
   isGstForm,
   isIndia,
 } from '../lib/gst';
-import { amt, day } from '../lib/format';
+import { amt, day, today } from '../lib/format';
+import { typesFor } from '../lib/typeHistory';
 import { isVietnam } from '../lib/vatReturn';
 import { ApiError } from '../lib/api';
-import { hiddenChartType, typeWords } from '../lib/organizationType';
+import { hiddenChartTypeOf, typeWords } from '../lib/organizationType';
 import {
   microBooksLines,
   microNeedsGroup,
@@ -62,14 +63,32 @@ const router = useRouter();
 const INDENT = ['pl-0', 'pl-0', 'pl-4', 'pl-8', 'pl-12'];
 const period = usePeriod();
 
-const list = useLoad(
-  async () =>
-    (
-      await api.view<{ statutoryForms: { count: number; forms: FormSummary[] } }>(
-        token(),
-        'statutory-forms'
-      )
-    ).statutoryForms.forms
+/**
+ * ui r149 (112b follow-up 8): the forms that apply on the period's last
+ * day (asOf), with the organization type in force then: a company that
+ * changed type reads each year by the type it had. Read again when the
+ * period's end moves.
+ */
+const listType = ref<string | null | undefined>(undefined);
+const list = useLoad(async () => {
+  const out = (
+    await api.view<{
+      statutoryForms: {
+        count: number;
+        forms: FormSummary[];
+        organizationType?: string | null;
+      };
+    }>(token(), 'statutory-forms', { asOf: period.value.to })
+  ).statutoryForms;
+  listType.value =
+    out.organizationType === undefined ? undefined : out.organizationType;
+  return out.forms;
+});
+/** The type in force on the period's last day, else today's. */
+const dayType = computed(() =>
+  listType.value !== undefined
+    ? listType.value
+    : session.companyView?.organizationType ?? null
 );
 /**
  * r40 (#24): the GST forms only for an India company (hidden elsewhere);
@@ -113,7 +132,7 @@ const otherType = computed<FormSummary | null>(() => {
  * tt99 company's), so the page says where its books are instead of
  * offering a form.
  */
-const hidden = computed(() => hiddenChartType(session.companyView));
+const hidden = computed(() => hiddenChartTypeOf(dayType.value));
 /**
  * tools r144 (issue 116, Product/UX): a micro-enterprise's books today, from the
  * books list (`micro`), so the notice names them, or says why none is kept,
@@ -124,22 +143,60 @@ const microToday = useLoad(async () =>
     ? (
         await api.view<{ accountingBooks?: { micro?: MicroBooksToday } }>(
           token(),
-          'accounting-books'
+          'accounting-books',
+          { asOf: period.value.to }
         )
       ).accountingBooks?.micro ?? null
     : null
 );
+/**
+ * Product/UX r149 S2-2: a Circular 58 statement (B01-DNSN, B02-DNSN) over
+ * a period in a fiscal year still on Circular 132 (the books list's regime
+ * on the period's last day): shown, never printed, as the books are (the
+ * server's TT132_YEAR_NOT_PRINTED; this page doesn't wait for a refusal).
+ */
+const tt132Form = computed(
+  () =>
+    hidden.value === 'micro' &&
+    microToday.data.value?.regime === 'TT132' &&
+    !!chosen.value &&
+    formTypeOf(chosen.value) === 'micro'
+);
+/**
+ * Product/UX r149 recheck S3 2: a household business that was a type with
+ * Circular 133's statements earlier in the period (the type history,
+ * lib/typeHistory): one line saying until when, with a link that reads a
+ * period ending that day (the forms that applied then).
+ */
+const earlierType = computed(() => {
+  if (hidden.value !== 'household') return null;
+  const h = typesFor(session.company?.id);
+  const p = period.value;
+  const s = [...(h?.types ?? [])]
+    .reverse()
+    .find((x) => x.dnnForms && x.to && x.to >= p.from && x.to < p.to);
+  if (!s || !s.to) return null;
+  return {
+    to: s.to,
+    // The period's own start: only its end moves (a statement's year
+    // starts on the fiscal year's first day, not the books' first entry).
+    from: p.from,
+    type: typeWords(s.organizationType, t),
+  };
+});
 const microLines = computed(() =>
-  microToday.data.value ? microBooksLines(microToday.data.value, t, session.lang) : []
+  microToday.data.value ? microBooksLines(microToday.data.value, t, session.lang, today()) : []
 );
 /** Why a form is another type's, in words; '' for a form of no type. */
 function otherTypeText(f: FormSummary): string {
   const type = formTypeOf(f);
   if (!type) return '';
-  const own = session.companyView?.organizationType ?? null;
-  if (own && own === hidden.value)
+  const own = dayType.value;
+  // A hidden-chart type opening Circular 133's form: its own words.
+  if (own && own === hidden.value && type === 'tt133')
     return t(`forms.otherType.${own}`, { form: f.name.local });
-  return t(`forms.otherType.${type}`, {
+  // ui r149: a micro-enterprise's DNSN statement, on another type.
+  return t(type === 'micro' ? 'forms.otherType.tt58' : `forms.otherType.${type}`, {
     form: f.name.local,
     type: own ? typeWords(own, t) : t('forms.otherType.noType'),
   });
@@ -153,6 +210,21 @@ function refusedForType(err: unknown, f: FormSummary): string | null {
   const d = err.details as { reason?: unknown } | null | undefined;
   if (d?.reason !== 'FORM_NOT_FOR_ORGANIZATION_TYPE') return null;
   return otherTypeText(f) || null;
+}
+/**
+ * ui r149 (issue 116): a DNSN statement's filing, in the page's words:
+ * groups 2 and 4 submit it within 90 days of the year's end (Circular 58
+ * Art. 10(1)(a)); groups 1 and 3 don't (Art. 10(1)(b)); no group: unknown.
+ */
+function filingWords(f: NonNullable<StatutoryForm['filing']>): string {
+  // Product/UX r149 S2-1: no group set: not known (the server says
+  // required false then too, which isn't "the group doesn't submit").
+  if (f.group === null || f.group === undefined) return t('forms.filing.unknown');
+  if (f.required === true && f.due)
+    return t('forms.filing.due', { date: f.due });
+  if (f.required === false)
+    return t('forms.filing.none', { group: String(f.group ?? '') });
+  return t('forms.filing.unknown');
 }
 const isGstr1 = computed(() => chosen.value?.id === GSTR1_ID);
 /** The form's own language for its local name (India's are English). */
@@ -332,7 +404,71 @@ function showLeftOut() {
   el?.scrollIntoView({ block: 'start' });
   el?.focus();
 }
+/**
+ * A line's cell, as the CSV and PDF print it (agent-tools/forms/cells.ts):
+ * ui r149 (bookkeeper's v0.4.9 check, item 2): a line with no source says
+ * who fills it in its first column, in words (B09's narrative rows), not
+ * 0; a column outside the line's own is blank.
+ */
+/** The server's fill words the page has its own words for (Polish). */
+const FILL_KEYS: Record<string, string> = {
+  'The accountant writes this note.': 'forms.fill.writes',
+  'The accountant prepares this table; Pacioli does not fill it yet.':
+    'forms.fill.prepares',
+};
+/**
+ * ui r149 (Product/UX r149 S3, S4): a fill line in the reader's words:
+ * a pointer ("See VN-B09-DNN-V03.") names the note as the list does
+ * ("See note V.3 (receivables)") and opens it; the known lines in en and
+ * pl from the page's words; vi as the server writes it.
+ */
+function fillWords(l: FormLine): { text: string; form?: string } | null {
+  if (l.source.kind !== 'none' || !l.fill) return null;
+  const see = /^See (\S+?)\.$/.exec(l.fill.en);
+  const target = see && (list.data.value ?? []).find((x) => x.id === see[1]);
+  if (see && target) {
+    // Product/UX r149 recheck S4: the notes' names in Polish too (the list
+    // has vi and en); vi as the list writes it.
+    const own = `forms.noteName.${target.id}`;
+    const name =
+      session.lang === 'vi'
+        ? target.name.local
+        : t(own) !== own
+        ? t(own)
+        : target.name.en;
+    const m = /\)\s*([^:]+):\s*(.+)$/.exec(name);
+    if (m)
+      return {
+        text: t('forms.fill.see', { note: m[1].trim(), what: m[2].trim() }),
+        form: target.id,
+      };
+  }
+  if (session.lang === 'vi') return { text: l.fill.local };
+  const k = FILL_KEYS[l.fill.en];
+  return { text: k ? t(k) : l.fill.en };
+}
+const firstColumn = (key: string) => key === form.data.value?.columns[0]?.key;
+const fillOf = (l: FormLine, key: string) =>
+  (firstColumn(key) && fillWords(l)?.text) || '';
+/**
+ * Product/UX r149 recheck S4: after a pointer is followed, focus is on the
+ * form's choice, as after choosing a form there.
+ */
+let pointerFollowed = false;
+watch(
+  () => chosen.value?.id,
+  () => {
+    if (!pointerFollowed) return;
+    pointerFollowed = false;
+    void nextTick(() => document.getElementById('form-choice')?.focus());
+  }
+);
+/** The form a pointer row opens, in its first column only. */
+const fillLink = (l: FormLine, key: string) =>
+  (firstColumn(key) && fillWords(l)?.form) || '';
 const amountOf = (l: FormLine, key: string) => {
+  if (l.source.kind === 'none') return fillOf(l, key);
+  if (l.onlyColumns && !l.onlyColumns.includes(key)) return '';
   const v = l.amounts[key];
   return v === null || v === undefined ? '' : amt(v);
 };
@@ -346,6 +482,17 @@ onMounted(() => {
   void list.load();
   if (hidden.value === 'micro') void microToday.load();
 });
+// ui r149: the period's end moved: the forms and the type then.
+watch(
+  () => period.value.to,
+  () => void list.load()
+);
+watch(
+  () => `${hidden.value ?? ''} ${period.value.to}`,
+  () => {
+    if (hidden.value === 'micro') void microToday.load();
+  }
+);
 watch(
   () => `${chosen.value?.id ?? ''} ${period.value.from} ${period.value.to}`,
   () => {
@@ -392,6 +539,21 @@ watch(
         }}</router-link
       >
     </Alert>
+    <!-- Product/UX r149 recheck S3 2: the earlier type's forms, by period. -->
+    <p v-if="earlierType" class="text-sm" data-test="forms-earlier-type">
+      {{ t('forms.earlierTypeLine', { to: earlierType.to, type: earlierType.type })
+      }}{{ ' ' }}<router-link
+        class="link"
+        :to="{
+          name: 'statutory-forms',
+          query: { ...route.query, from: earlierType.from, to: earlierType.to },
+        }"
+        data-test="forms-earlier-type-link"
+        >{{
+          t('forms.earlierTypeLink', { from: earlierType.from, to: earlierType.to })
+        }}</router-link
+      >
+    </p>
     <!-- task 108b (issue 108): a Vietnamese company's accounting books;
       core2 r131b: a Circular 99 company's are Circular 99's. -->
     <p v-if="vietnam && !hidden" class="text-text-muted">
@@ -401,7 +563,7 @@ watch(
         data-test="forms-books-link"
         >{{
           t(
-            session.companyView?.organizationType === 'tt99'
+            dayType === 'tt99'
               ? 'forms.booksLink.tt99'
               : 'forms.booksLink'
           )
@@ -416,7 +578,7 @@ watch(
     />
 
     <div
-      v-if="list.data.value && !hidden"
+      v-if="list.data.value && (hidden ? hidden === 'micro' && forms.length : true)"
       class="flex flex-wrap items-end gap-4"
     >
       <div class="space-y-1 min-w-0 max-w-full">
@@ -474,7 +636,7 @@ watch(
         :file-name="formFileName('csv')"
       />
       <Button
-        v-if="chosen && !isGstr1 && canPdf"
+        v-if="chosen && !isGstr1 && canPdf && !tt132Form"
         variant="outline"
         size="sm"
         :loading="pdfBusy"
@@ -509,6 +671,21 @@ watch(
           {{ form.data.value.form.statusNote }}
         </p>
       </Alert>
+
+      <!-- Product/UX r149 S2-2: a DNSN statement over a Circular 132 year:
+           the figures on screen, not printed, in the books' words; no
+           Circular 58 filing line. -->
+      <p v-if="tt132Form" class="text-sm" data-test="form-tt132">
+        {{ t('forms.tt132NotPrinted') }}
+      </p>
+      <!-- ui r149 (issue 116): who submits a DNSN statement, and by when. -->
+      <p
+        v-else-if="form.data.value.filing"
+        class="text-sm"
+        data-test="form-filing"
+      >
+        {{ filingWords(form.data.value.filing) }}
+      </p>
 
       <!-- r40 (#24): what the preparer should check before filing
            (GSTR-3B: journal entries on the GST accounts, not in the return;
@@ -703,12 +880,27 @@ watch(
                 <td
                   v-for="c in form.data.value.columns"
                   :key="c.key"
-                  class="num"
-                  :class="{ 'cell-none': amountOf(l, c.key) === '' }"
+                  :class="{
+                    num: !fillOf(l, c.key),
+                    'cell-none': amountOf(l, c.key) === '',
+                    'text-sm min-w-[12rem]': !!fillOf(l, c.key),
+                  }"
                   role="cell"
                   :data-label="c.label.local"
+                  :data-test="fillOf(l, c.key) ? 'form-line-fill' : undefined"
                 >
-                  {{ amountOf(l, c.key) }}
+                  <router-link
+                    v-if="fillLink(l, c.key)"
+                    class="link"
+                    :to="{
+                      name: 'statutory-forms',
+                      query: { ...route.query, form: fillLink(l, c.key) },
+                    }"
+                    data-test="form-line-see"
+                    @click="pointerFollowed = true"
+                    >{{ amountOf(l, c.key) }}</router-link
+                  >
+                  <template v-else>{{ amountOf(l, c.key) }}</template>
                 </td>
               </tr>
               <!-- Where the figure comes from, column by column. -->
