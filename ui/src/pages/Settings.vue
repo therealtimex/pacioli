@@ -177,16 +177,21 @@ const microGroupLine = computed(() => {
     date: m.effectiveFrom ?? m.asOf,
   });
 });
-/** The form's first day: the stretch's start with no group yet, else the day shown. */
+/**
+ * The form's first day: with no group yet, where the micro period starts
+ * (micro since setup: this fiscal year's start, tools r146); else the day
+ * shown. tools r147: never before the first day a group may apply from (a
+ * Circular 132 year, or before the books start, is refused).
+ */
 const microGroupFrom = computed(() => {
   const m = microGroup.value;
   if (!m) return '';
-  if (m.group !== null) return m.asOf;
-  // tools r146 (Product/UX S3 2 on r144b): a first group starts where the
-  // micro period does (micro since setup: this fiscal year's start), so
-  // the months before today aren't left without a group and its books.
   const yearStart = thisYearStart.value ?? m.asOf;
-  return m.stretchFrom ?? (yearStart <= m.asOf ? yearStart : m.asOf);
+  const day =
+    m.group !== null
+      ? m.asOf
+      : m.stretchFrom ?? (yearStart <= m.asOf ? yearStart : m.asOf);
+  return m.earliestFrom && m.earliestFrom > day ? m.earliestFrom : day;
 });
 async function onGroupSaved(out: {
   group: number;

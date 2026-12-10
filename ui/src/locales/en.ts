@@ -1427,6 +1427,10 @@ export default language({
     'settings.microGroup.required': 'Choose a group.',
     'settings.microGroup.save': 'Set the tax group',
     'settings.microGroup.saved': 'Tax group {group} ({words}) from {date}. Recorded as {id}.',
+    'settings.microGroup.refused.TT132_YEAR':
+      'The tax group applies from {date}: Circular 58/2026’s tax groups start with this company’s first fiscal year under it, and {from} is in a Circular 132/2018 year. Nothing was changed.',
+    'settings.microGroup.refused.BEFORE_BOOKS_START':
+      'The tax group applies from {date}: {from} is before this company’s books start (Circular 58/2026). Nothing was changed.',
     'settings.microGroup.ownerOnly': 'Only the owner sets the tax group.',
     'settings.orgType.refused.CHANGE_PENDING': 'The type is already set to change to {held} from {date}. Take that change back first (choose {now}). Nothing was changed.',
     'forms.statement.trialBalanceTT133': 'trial balance (TT133)',

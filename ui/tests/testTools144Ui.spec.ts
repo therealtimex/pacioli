@@ -33,6 +33,8 @@ const D = (lang: Lang, iso: string) =>
 
 let shared: typeof import('../src/lib/session') | null = null;
 let saved: Record<string, unknown> | null = null;
+/** tools r147 (verifier-2 r146b S4 2): the stores this spec put on window. */
+const addedStores: string[] = [];
 function ses() {
   if (!shared) {
     const g = globalThis as Any;
@@ -53,8 +55,11 @@ function ses() {
       setItem: (k: string, v: string) => void memory.set(k, String(v)),
       removeItem: (k: string) => void memory.delete(k),
     };
-    g.window.localStorage ??= store;
-    g.window.sessionStorage ??= store;
+    for (const k of ['localStorage', 'sessionStorage'])
+      if (!g.window[k]) {
+        g.window[k] = store;
+        addedStores.push(k);
+      }
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     shared =
       require('../src/lib/session') as typeof import('../src/lib/session');
@@ -352,6 +357,10 @@ function microServer(
     stretchFrom?: string | null;
     actions?: Any[];
     thisFiscalYearStart?: string;
+    /** tools r147: the first day a group may apply from. */
+    earliestFrom?: string;
+    /** tools r147: the setter refuses with these details. */
+    refuse?: { reason: string; earliestFrom: string };
   } = {}
 ) {
   let group: Any = null;
@@ -366,6 +375,7 @@ function microServer(
     microTaxGroup: {
       asOf: `${YEAR}-12-10`,
       stretchFrom: 'stretchFrom' in opts ? opts.stretchFrom : `${YEAR}-01-01`,
+      ...(opts.earliestFrom ? { earliestFrom: opts.earliestFrom } : {}),
       group: group?.group ?? null,
       ...(group
         ? {}
@@ -388,6 +398,17 @@ function microServer(
     approverActions: async () => ({ actions: opts.actions ?? [] }),
     setApprovalSettings: async (_tk: string, body: Any) => {
       sent.push(body);
+      if (opts.refuse)
+        throw new ApiError(
+          422,
+          'BUSINESS_RULE_VIOLATION',
+          'The server’s own words',
+          {
+            field: 'microTaxGroup.effectiveFrom',
+            effectiveFrom: body.microTaxGroup.effectiveFrom,
+            ...opts.refuse,
+          }
+        );
       const g = GROUPS.find(
         (x) =>
           x.vat === body.microTaxGroup.vat && x.cit === body.microTaxGroup.cit
@@ -1106,6 +1127,86 @@ test('tools r146b (verifier-2 S2-1): a company set up a year before: "this fisca
   t.end();
 });
 
+/* tools r147: a group's From, no earlier than it may apply */
+
+async function saveFirstGroup(page: Any) {
+  const choices = page.byTest('micro-tax-group-choice');
+  for (const h of [choices[0].props.onChange].flat())
+    if (typeof h === 'function') h({ target: { checked: true } });
+  fill(page.one('micro-tax-group-reason'), 'Synthetic: first group');
+  for (const h of [page.one('micro-tax-group-form')!.props.onSubmit].flat())
+    if (typeof h === 'function')
+      await h({ preventDefault() {}, stopPropagation() {} });
+  await settle(8);
+}
+
+test('tools r147 1: the card’s From is never before the first day a group may apply from', async (t) => {
+  const PREV = `${Number(YEAR) - 1}-01-01`;
+  for (const [earliestFrom, expected, why] of [
+    [NEXT, NEXT, 'this year is Circular 132’s: the first Circular 58 year'],
+    [
+      PREV,
+      `${YEAR}-01-01`,
+      'an earlier first day: this year’s start, as before',
+    ],
+  ] as const) {
+    asOwner('en', 'micro');
+    const sent: Any[] = [];
+    const page = await mountPage(path.join(pages, 'Settings.vue'), {
+      route: '/settings',
+      mocks: microServer(sent, { stretchFrom: null, earliestFrom }),
+    });
+    try {
+      await settle(6);
+      await saveFirstGroup(page);
+      t.deepEqual(
+        sent.map((b) => b.microTaxGroup.effectiveFrom),
+        [expected],
+        `earliestFrom ${earliestFrom}: ${why}`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('tools r147 1: a From the group can’t apply from is refused in the session’s words', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    for (const reason of [
+      'TT132_YEAR',
+      'BEFORE_BOOKS_START',
+      'SOMETHING_ELSE',
+    ]) {
+      asOwner(lang, 'micro');
+      const page = await mountPage(path.join(pages, 'Settings.vue'), {
+        route: '/settings',
+        mocks: microServer([], {
+          refuse: { reason, earliestFrom: NEXT },
+        }),
+      });
+      try {
+        await settle(6);
+        await saveFirstGroup(page);
+        t.equal(
+          flat(page.one('micro-tax-group-error')),
+          reason === 'SOMETHING_ELSE'
+            ? 'BUSINESS_RULE_VIOLATION: The server’s own words'
+            : fillIn(m, `settings.microGroup.refused.${reason}`, {
+                date: D(lang, NEXT),
+                from: D(lang, `${YEAR}-01-01`),
+              }),
+          `${lang} ${reason}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  t.end();
+});
+
 const YEAR_GROUPS = [
   {
     fromDate: `${YEAR}-01-01`,
@@ -1219,5 +1320,9 @@ const page_lines = (p: Any) => p.byTest('books-micro').length;
 
 test('cleanup', (t) => {
   if (shared && saved) Object.assign(shared.session, saved);
+  // tools r147 (verifier-2 r146b S4 2): take away the stores this spec
+  // added, so a later spec's own (testOwnerPages76) is the one it reads.
+  const w = (globalThis as Any).window;
+  for (const k of addedStores.splice(0)) if (w) delete w[k];
   t.end();
 });

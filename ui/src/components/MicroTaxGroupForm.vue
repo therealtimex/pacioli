@@ -12,6 +12,7 @@
 import { nextTick, ref } from 'vue';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
+import { ApiError } from '../lib/api';
 import { ownerAct } from '../lib/companies';
 import type { MicroTaxGroupOption } from '../lib/api';
 import Alert from './ui/Alert.vue';
@@ -54,6 +55,22 @@ function groupWords(g: MicroTaxGroupOption): string {
   return w[session.lang] ?? w.en ?? '';
 }
 
+/**
+ * tools r147: a From the tax group can't apply from, in the session's
+ * words by its reason (details.reason); null for any other refusal.
+ */
+function groupRefusal(err: unknown): string | null {
+  if (!(err instanceof ApiError)) return null;
+  const d = (err.details ?? {}) as {
+    reason?: string;
+    effectiveFrom?: string;
+    earliestFrom?: string;
+  };
+  const key = `settings.microGroup.refused.${d.reason ?? ''}`;
+  if (!d.reason || !d.earliestFrom || t(key) === key) return null;
+  return t(key, { date: d.earliestFrom, from: d.effectiveFrom ?? from.value });
+}
+
 async function save() {
   tried.value = true;
   error.value = '';
@@ -84,7 +101,7 @@ async function save() {
       actionId: out.actionId,
     });
   } catch (err) {
-    error.value = handleError(err);
+    error.value = groupRefusal(err) ?? handleError(err);
   } finally {
     sending.value = false;
   }

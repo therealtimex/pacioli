@@ -46,13 +46,23 @@ const VN_CHART = 'Vietnam - Hệ thống tài khoản TT133';
 
 const opened: Fyo[] = [];
 
-async function company(organizationType = 'micro'): Promise<Fyo> {
+async function company(
+  organizationType = 'micro',
+  /** tools r147: a fiscal year's first day (default 1 January). */
+  fiscalYearStart?: string
+): Promise<Fyo> {
   const fyo = getTestFyo();
   const options = await resolveSetupWizardOptions(fyo, {
     companyName: 'Vi Mô Test Co',
     bankName: 'Test Bank',
     country: 'Vietnam',
     organizationType,
+    ...(fiscalYearStart
+      ? {
+          fiscalYearStart,
+          fiscalYearEnd: `${Number(fiscalYearStart.slice(0, 4)) + 1}-06-30`,
+        }
+      : {}),
   } as NewCompanyOptions);
   await setupInstance(':memory:', options, fyo);
   opened.push(fyo);
@@ -119,6 +129,13 @@ const nextYear = (date: string) =>
   `${Number(date.slice(0, 4)) + 1}${date.slice(4)}`;
 
 /** The company's today and its fiscal year's start (by the year's month-day). */
+/** tools r147: the July fiscal year that holds today (Vietnam's zone). */
+const JULY = (() => {
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const y = Number(today.slice(0, 4));
+  return today >= `${y}-07-01` ? `${y}-07-01` : `${y - 1}-07-01`;
+})();
+
 async function days(fyo: Fyo) {
   const today = await companyToday(fyo);
   const value = await fyo.getValue('AccountingSettings', 'fiscalYearStart');
@@ -699,7 +716,9 @@ test('3d. micro → tt133 is the regime choice too: with something posted, it wa
 
 test('4a. the group changes mid-year on its own day; the books switch with it; history kept', async (t) => {
   const { microTaxGroupOn } = await micro();
-  const fyo = await company('micro');
+  // tools r147: a group applies only in a Circular 58 year (one starting on
+  // or after 2026-07-01): a July year that holds today.
+  const fyo = await company('micro', JULY);
   const { yearStart } = await days(fyo);
   const mid = addDays(yearStart, 160);
   const first = await setGroup(
@@ -819,7 +838,8 @@ test('4e. a change into micro taken back leaves its group rows applying to no da
 test('4f. a group set in an undone micro stretch doesn’t carry into the next one; GET asks for a group (verifier-2 r101 S3 2, steps 2 → 3 → 4)', async (t) => {
   const { microTaxGroupOn } = await micro();
   const { typeStretchStartOn } = await model();
-  const fyo = await company('tt133');
+  // tools r147: a July year, Circular 58's, so a group may apply today.
+  const fyo = await company('tt133', JULY);
   const { today, yearStart, nextYearStart } = await days(fyo);
   // Step 1: nothing posted → micro from this year's start.
   const m1 = await setType(fyo, 'micro');
@@ -903,7 +923,8 @@ test('4f. a group set in an undone micro stretch doesn’t carry into the next o
 
 test('4g. micro since set-up: one stretch, every group row counts', async (t) => {
   const { typeStretchStartOn } = await model();
-  const fyo = await company('micro');
+  // tools r147: a July year (Circular 58's), where a group may apply.
+  const fyo = await company('micro', JULY);
   const { today, yearStart } = await days(fyo);
   await setGroup(fyo, 'revenuePercent', 'revenuePercent', yearStart);
   const got = await settings(fyo, undefined);

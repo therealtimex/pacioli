@@ -1167,6 +1167,8 @@ export interface MicroTaxGroupSettings {
   asOf: string;
   /** The first day of the micro stretch in force; null: micro since setup. */
   stretchFrom: string | null;
+  /** tools r147: the first day a group may apply from (earlier is refused). */
+  earliestFrom?: string;
   group: number | null;
   /** No group for the stretch: the words asking for one. */
   missing?: { en: string; vi: string; pl: string };

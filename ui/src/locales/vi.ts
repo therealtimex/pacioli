@@ -1402,6 +1402,10 @@ export default language({
     'settings.microGroup.required': 'Hãy chọn một nhóm.',
     'settings.microGroup.save': 'Chọn nhóm thuế',
     'settings.microGroup.saved': 'Nhóm {group} ({words}) từ {date}. Đã ghi nhận: {id}.',
+    'settings.microGroup.refused.TT132_YEAR':
+      'Nhóm thuế áp dụng từ {date}: nhóm thuế theo Thông tư 58/2026 bắt đầu từ năm tài chính đầu tiên doanh nghiệp áp dụng Thông tư này, còn {from} thuộc năm theo Thông tư 132/2018. Không có gì thay đổi.',
+    'settings.microGroup.refused.BEFORE_BOOKS_START':
+      'Nhóm thuế áp dụng từ {date}: {from} trước khi sổ sách của doanh nghiệp bắt đầu (Thông tư 58/2026). Không có gì thay đổi.',
     'settings.microGroup.ownerOnly': 'Chỉ chủ doanh nghiệp chọn nhóm thuế.',
     'settings.orgType.refused.CHANGE_PENDING': 'Loại hình đã được đặt chuyển sang {held} từ {date}. Hãy hủy thay đổi đó trước (chọn {now}). Không có gì thay đổi.',
     'forms.statement.trialBalanceTT133': 'bảng cân đối tài khoản (TT133)',

@@ -24,9 +24,7 @@ import type { AccountingBookDefinition } from 'regional/books/types';
 import { companyToday } from 'models/companyTimeZone';
 import { getCountryInfo } from 'utils/misc';
 import { evaluateBook, EvaluatedBook } from '../books/engine';
-import { groupsKeeping, isMicroBook } from '../books/microSpans';
-import { microTaxGroupOn } from '../micro';
-import type { MicroGroup } from 'regional/vnMicro';
+import { isMicroBook } from '../books/microSpans';
 import { AgentToolError, fieldError } from '../errors';
 import {
   AppliesAt,
@@ -139,22 +137,26 @@ export const listAccountingBooksTool: ReadTool = {
   async run(ctx, input: InferShape<typeof listBooksInput.shape>) {
     const at: AppliesAt = input.asOf ? { asOf: input.asOf } : {};
     const books = [];
-    // agent r192: the micro group on the day (asOf, else today) says which
-    // DNSN books the company keeps; null when it isn't micro that day.
-    let group: MicroGroup | null | undefined;
+    // tools r144: which of them a micro-enterprise keeps, or why none;
+    // tools r145: on asOf when given (the type and the group then), else
+    // today.
+    const day = input.asOf ?? (await companyToday(ctx.fyo));
+    const micro =
+      (await hiddenChartType(ctx.fyo, day)) === 'micro'
+        ? {
+            ...(await microBooksOn(ctx.fyo, day)),
+            yearGroups: await microYearGroups(ctx.fyo, day),
+          }
+        : null;
+    // agent r192, tools r147: kept on each DNSN book reads the same answer
+    // as `micro` (agent-dev's rule: false with no group or on a day the
+    // company isn't micro; the optional S4a–S4d kept by every group).
+    const keeps = (id: string) =>
+      micro !== null &&
+      micro.group !== null &&
+      (micro.books.includes(id) || micro.optionalBooks.includes(id));
     for (const def of ACCOUNTING_BOOKS) {
-      let kept: { kept: boolean } | undefined;
-      if (isMicroBook(def.id)) {
-        if (group === undefined)
-          group =
-            (
-              await microTaxGroupOn(
-                ctx.fyo,
-                input.asOf ?? (await companyToday(ctx.fyo))
-              )
-            ).group?.group ?? null;
-        kept = { kept: !!group && groupsKeeping(def.id).includes(group) };
-      }
+      const kept = isMicroBook(def.id) ? { kept: keeps(def.id) } : undefined;
       books.push({
         id: def.id,
         country: def.country,
@@ -174,17 +176,6 @@ export const listAccountingBooksTool: ReadTool = {
         ...kept,
       });
     }
-    // tools r144: which of them a micro-enterprise keeps, or why none;
-    // tools r145: on asOf when given (the type and the group then), else
-    // today.
-    const day = input.asOf ?? (await companyToday(ctx.fyo));
-    const micro =
-      (await hiddenChartType(ctx.fyo, day)) === 'micro'
-        ? {
-            ...(await microBooksOn(ctx.fyo, day)),
-            yearGroups: await microYearGroups(ctx.fyo, day),
-          }
-        : null;
     const microPart = micro ? { micro } : {};
     if (!input.asOf) return { count: books.length, books, ...microPart };
     return {

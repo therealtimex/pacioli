@@ -42,7 +42,12 @@ interface Co {
   refusal: (tool: string, input: Record<string, unknown>) => Promise<string>;
 }
 
-async function company(name: string, year: number): Promise<Co> {
+async function company(
+  name: string,
+  year: number,
+  /** tools r147: the fiscal year's first day (default 1 January). */
+  start = `${year}-01-01`
+): Promise<Co> {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
   opened.push(fyo);
   await setupInstance(
@@ -53,8 +58,14 @@ async function company(name: string, year: number): Promise<Co> {
       country: 'Vietnam',
       currency: 'VND',
       bankName: 'Ngân hàng Mẫu',
-      fiscalYearStart: `${year}-01-01`,
-      fiscalYearEnd: `${year}-12-31`,
+      fiscalYearStart: start,
+      // The day before the next year's start.
+      fiscalYearEnd: new Date(
+        Date.parse(`${Number(start.slice(0, 4)) + 1}${start.slice(4)}`) -
+          86400_000
+      )
+        .toISOString()
+        .slice(0, 10),
       chartOfAccounts: VN_CHART,
       organizationType: 'tt133',
     },
@@ -325,22 +336,36 @@ const keptOf = (out: Any) =>
   );
 
 test('agent r192 item 1: kept on each DNSN book, by the micro group on the day', async (t) => {
+  // tools r147: a tax group applies only in a Circular 58 year (one that
+  // starts on or after 2026-07-01), so this test's own company on a July
+  // fiscal year: tt133 last year (booked), micro from this year's start.
+  const julyStart =
+    vnToday() >= `${year}-07-01` ? `${year}-07-01` : `${year - 1}-07-01`;
+  const julyYear = Number(julyStart.slice(0, 4));
+  const lastYearEnd = `${julyYear}-06-30`;
+  const thisYearEnd = `${julyYear + 1}-06-30`;
+  const micro = await company(
+    'Công ty Giữ Sổ Năm Tháng Bảy Thử',
+    julyYear - 1,
+    `${julyYear - 1}-07-01`
+  );
+  await je(micro, `${julyYear - 1}-09-15`);
+  t.equal(
+    (await changeType(micro.fyo, 'micro')).payload.settings?.organizationType,
+    'micro',
+    'tt133 → micro from this year’s start'
+  );
   const none = await micro.read('list_accounting_books');
   t.ok(
     Object.values(keptOf(none)).length > 0 &&
       Object.values(keptOf(none)).every((k) => k === false),
     'micro, no group set yet: every DNSN book kept false'
   );
-  const r = await setGroup(
-    micro.fyo,
-    'deduction',
-    'revenuePercent',
-    `${year}-01-01`
-  );
+  const r = await setGroup(micro.fyo, 'deduction', 'revenuePercent', julyStart);
   t.equal(
     r.status,
     200,
-    `group 3 from ${year}-01-01 (${String(r.payload?.error ?? '')})`
+    `group 3 from ${julyStart} (${String(r.payload?.error ?? '')})`
   );
   const today = await micro.read('list_accounting_books');
   const kept = keptOf(today);

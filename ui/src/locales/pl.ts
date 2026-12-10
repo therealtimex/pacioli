@@ -1483,6 +1483,10 @@ export default language({
     'settings.microGroup.required': 'Wybierz grupę.',
     'settings.microGroup.save': 'Ustaw grupę podatkową',
     'settings.microGroup.saved': 'Grupa podatkowa {group} ({words}) od {date}. Zapisano jako {id}.',
+    'settings.microGroup.refused.TT132_YEAR':
+      'Grupa podatkowa obowiązuje od {date}: grupy podatkowe z okólnika 58/2026 zaczynają się od pierwszego roku obrotowego spółki według niego, a {from} przypada na rok według okólnika 132/2018. Nic nie zmieniono.',
+    'settings.microGroup.refused.BEFORE_BOOKS_START':
+      'Grupa podatkowa obowiązuje od {date}: {from} jest przed początkiem ksiąg spółki (okólnik 58/2026). Nic nie zmieniono.',
     'settings.microGroup.ownerOnly': 'Grupę podatkową ustawia tylko właściciel.',
     'settings.orgType.refused.CHANGE_PENDING': 'Zmiana na {held} od {date} jest już ustawiona. Najpierw ją cofnij (wybierz {now}). Nic nie zmieniono.',
     'forms.statement.trialBalanceTT133': 'zestawienie obrotów i sald (TT133)',

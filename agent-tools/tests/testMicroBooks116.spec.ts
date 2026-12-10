@@ -154,12 +154,25 @@ const docs: Record<string, string> = {};
 
 test('setup: company A, group 4 from 2026-06-01', async (t) => {
   A = await company();
+  // tools r147: the owner can no longer set a group in a Circular 132
+  // year (it's refused, TT132_YEAR). A's row is one recorded before that
+  // rule, as a company may already hold: written as the setter wrote it,
+  // so the reads below still pin how such a row reads.
   const g = await setGroup(A, 'deduction', 'taxableIncome', '2026-06-01');
   t.equal(
-    g.status,
-    200,
-    `group 4 set: ${JSON.stringify(g.payload).slice(0, 200)}`
+    g.payload.details?.reason,
+    'TT132_YEAR',
+    'the setter now refuses it (tools r147)'
   );
+  await A.doc
+    .getNewDoc('MicroTaxGroup', {
+      vat: 'deduction',
+      cit: 'taxableIncome',
+      effectiveFrom: '2026-06-01',
+      approverId: 'Chủ DN Mẫu',
+      reason: 'group deduction/taxableIncome from 2026-06-01 (before r147)',
+    })
+    .sync();
   docs.capital = await journal(A, '2026-06-10', 'Góp vốn (synthetic)', [
     ['1111', 50],
     ['1121', 200],

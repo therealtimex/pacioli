@@ -43,7 +43,9 @@ import {
   microRegimeOf,
   MicroRegimeRow,
   MicroVatMethod,
+  TT58_FIRST_FISCAL_YEAR_START,
 } from 'regional/vnMicro';
+import { booksStartDate } from 'reports/statements/ledger';
 import { AgentToolError, fieldError } from './errors';
 import { addDays } from './money';
 import { recordApproverAction } from './selfApproval';
@@ -164,6 +166,66 @@ export async function microTaxGroupOn(fyo: Fyo, asOf: string) {
   };
 }
 
+/**
+ * tools r147 (lead, on verifier-2's r146 probe): the first day a tax group
+ * may apply from, and why. Circular 58's groups apply from the company's
+ * first fiscal year under it (one starting on or after 2026-07-01; before,
+ * the year is Circular 132's), and not before its books: the start of the
+ * fiscal year that holds the earlier of its first live ledger row and the
+ * fiscal year it was set up for (a group from that year's first day keeps
+ * a mid-year start's months, as the Settings card offers).
+ */
+export async function microGroupEarliestFrom(fyo: Fyo): Promise<{
+  from: string;
+  tt58From: string;
+  booksFrom: string;
+}> {
+  const holding = await fiscalYearStartOn(fyo, TT58_FIRST_FISCAL_YEAR_START);
+  const tt58From =
+    holding < TT58_FIRST_FISCAL_YEAR_START
+      ? nextFiscalYearStart(holding)
+      : holding;
+  const setup =
+    toCalendarDate(
+      (await fyo.getValue('AccountingSettings', 'fiscalYearStart')) as
+        | Date
+        | string
+    ) ?? tt58From;
+  const posted = await booksStartDate(fyo);
+  const booksFrom = await fiscalYearStartOn(
+    fyo,
+    posted !== null && posted < setup ? posted : setup
+  );
+  return {
+    from: booksFrom > tt58From ? booksFrom : tt58From,
+    tt58From,
+    booksFrom,
+  };
+}
+
+/** Refused when `from` is before the first day a group may apply from. */
+async function requireGroupFromInRange(fyo: Fyo, from: string) {
+  const e = await microGroupEarliestFrom(fyo);
+  if (from >= e.from) return;
+  const tt132 = from < e.tt58From;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    tt132
+      ? `The tax group applies from ${
+          e.from
+        }: ${from} is in a fiscal year under Circular 132/2018 (it began before ${TT58_FIRST_FISCAL_YEAR_START}), and Circular 58/2026's tax groups apply from this company's first fiscal year under it${
+          e.from === e.tt58From ? '' : ` and its books, which start then`
+        }. ${NOTHING}`
+      : `The tax group applies from ${e.from}: ${from} is before this company's books start (the fiscal year from ${e.booksFrom}), Circular 58/2026. ${NOTHING}`,
+    {
+      field: 'microTaxGroup.effectiveFrom',
+      reason: tt132 ? 'TT132_YEAR' : 'BEFORE_BOOKS_START',
+      effectiveFrom: from,
+      earliestFrom: e.from,
+    }
+  );
+}
+
 export async function setMicroTaxGroup(
   fyo: Fyo,
   input: {
@@ -183,6 +245,7 @@ export async function setMicroTaxGroup(
   actionId: string | null;
 }> {
   await requireMicroOn(fyo, input.effectiveFrom, NOTHING);
+  await requireGroupFromInRange(fyo, input.effectiveFrom);
   if (!(MICRO_VAT_METHODS as readonly string[]).includes(input.vat))
     throw fieldError(
       'microTaxGroup.vat',
@@ -315,6 +378,9 @@ export async function microTaxGroupSettings(fyo: Fyo, today: string) {
     microTaxGroup: {
       asOf,
       stretchFrom,
+      // tools r147: the first day a group may apply from (a From before
+      // it is refused: a Circular 132 year, or before the books start).
+      earliestFrom: (await microGroupEarliestFrom(fyo)).from,
       group: group?.group ?? null,
       // No group for this stretch: ask for one (tools r143); "doesn't
       // carry over" only when an earlier stretch had one (tools r144).
