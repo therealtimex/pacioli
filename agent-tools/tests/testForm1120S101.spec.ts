@@ -663,6 +663,17 @@ test('R, the AAA rolled forward: unknown until stated, then 2025’s line 8 open
     ],
     '2026 refused in words'
   );
+  // A negative AAA: distributions don't take it lower (I-1120S, M-2).
+  await distribute(R, '2026-03-01', A, 1000);
+  await settings(R, {
+    sCorpOpeningAAA: { fiscalYear: '2026', amount: '-5000' },
+  });
+  const neg = await aaaFor(R, 2026, withYear(2026));
+  t.deepEqual(
+    [neg.lines['6'], neg.lines['7'], neg.lines['8'], neg.beyond],
+    [-300000n, 0n, -300000n, 100000n],
+    '−5,000 + 2,000 = −3,000: line 7 is 0, line 8 −3,000; the 1,000 is beyond the AAA'
+  );
   t.end();
 });
 
