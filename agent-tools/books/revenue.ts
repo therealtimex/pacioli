@@ -15,6 +15,7 @@
  */
 import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
+import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
 import { LedgerEntry } from 'reports/types';
 import { formAccountNumbers } from '../forms/validate';
 import { ledgerRows } from '../tools/statements';
@@ -54,7 +55,10 @@ export async function accountCodes(
 /**
  * The revenue of fromDate..toDate (both inclusive; fromDate undefined:
  * from the start), one voucher per document and day, in date order; a
- * document whose revenue rows net to zero is left out.
+ * document whose revenue rows net to zero is left out. Closing entries
+ * (a Closing Entry, or a close through TT133's 911) are not revenue: they
+ * are left out by the P&L's rule (closingEntryNamesForStatements; verifier
+ * v1 S2).
  */
 export async function revenueVouchers(
   fyo: Fyo,
@@ -63,8 +67,10 @@ export async function revenueVouchers(
   accounts: string[] = ['511']
 ): Promise<RevenueVoucher[]> {
   const code = await accountCodes(fyo);
+  const closes = await closingEntryNamesForStatements(fyo);
   const rows = (await ledgerRows(fyo, {}, undefined, toDate)).filter((e) => {
     if (fromDate && dayOf(e) < fromDate) return false;
+    if (closes.has(e.referenceName)) return false;
     const c = code(e.account);
     return !!c && accounts.some((a) => c.startsWith(a));
   });
@@ -79,9 +85,7 @@ export async function revenueVouchers(
       net: fyo.pesa(0),
       tillSession: null,
     };
-    v.net = v.net
-      .add(e.credit ?? 0)
-      .sub(e.debit ?? 0);
+    v.net = v.net.add(e.credit ?? 0).sub(e.debit ?? 0);
     byVoucher.set(k, v);
   }
   const out = [...byVoucher.values()].filter((v) => !v.net.isZero());
@@ -127,7 +131,10 @@ export async function businessLineShares(
         .map((v) => v.referenceName)
     ),
   ];
-  const linesOf = new Map<string, { item: string; amount: Money; account: string }[]>();
+  const linesOf = new Map<
+    string,
+    { item: string; amount: Money; account: string }[]
+  >();
   if (invoices.length) {
     for (const r of (await fyo.db.getAllRaw('SalesInvoiceItem', {
       fields: ['parent', 'item', 'amount', 'account', 'idx'],
@@ -147,7 +154,12 @@ export async function businessLineShares(
     }
   }
   const items = [
-    ...new Set([...linesOf.values()].flat().map((l) => l.item).filter(Boolean)),
+    ...new Set(
+      [...linesOf.values()]
+        .flat()
+        .map((l) => l.item)
+        .filter(Boolean)
+    ),
   ];
   const lineOfItem = new Map<string, string>();
   if (items.length)
@@ -160,7 +172,10 @@ export async function businessLineShares(
     }
   const code = await accountCodes(fyo);
   for (const v of vouchers) {
-    const all = v.referenceType === 'SalesInvoice' ? linesOf.get(v.referenceName) ?? [] : [];
+    const all =
+      v.referenceType === 'SalesInvoice'
+        ? linesOf.get(v.referenceName) ?? []
+        : [];
     const onRevenue = all.filter((l) => {
       const c = code(l.account);
       return !!c && accounts.some((a) => c.startsWith(a));

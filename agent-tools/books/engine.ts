@@ -705,12 +705,14 @@ async function resolveFilterAccount(fyo: Fyo, value: string): Promise<string> {
 async function trialBalanceRows(
   ctx: ToolContext,
   args: BookArgs,
-  byParty: boolean
+  byParty: boolean,
+  excludeClosingEntries = false
 ) {
   const out = (await getTrialBalance.run(ctx, {
     fromDate: args.fromDate,
     toDate: args.toDate,
     ...(byParty ? { byParty: true } : {}),
+    ...(excludeClosingEntries ? { excludeClosingEntries: true } : {}),
   })) as {
     accounts: {
       account: string;
@@ -1229,9 +1231,10 @@ async function revenueBook(
     );
   }
 
-  // The total against the trial balance's revenue accounts.
+  // The total against the trial balance's revenue accounts, closing
+  // entries left out as revenueVouchers leaves them (task 112 v2).
   const chart = await chartOf(fyo);
-  const tb = await trialBalanceRows(ctx, args, false);
+  const tb = await trialBalanceRows(ctx, args, false, true);
   const ledger = tb
     .filter((r) => {
       const c = chart.code(r.account);
