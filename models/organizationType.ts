@@ -17,8 +17,20 @@
  * at setup and as a change, naming the issue that brings it (lead r95: no
  * company half set up). Companies made before r95 read as their chart says
  * (`typeOfChart`), stored once when they are opened (`ensureOrganizationType`).
+ *
+ * #116 (116-1, tools r142): **the type is dated.** Each change made by an
+ * approver adds an OrganizationTypeChange row (effectiveFrom, from, to);
+ * the type on a day is the last row recorded that is in force on it
+ * (`organizationTypeOn`), so a later decision overrides an earlier one
+ * from its own date. A change into or out of `micro` (Circular 58/2026
+ * Art. 4(3)–(4): the regime is kept for a whole fiscal year) takes effect
+ * at the next fiscal year's start, or at this one's when nothing is posted
+ * in it yet (agent-tools/organizationType.ts). A company with no row reads
+ * its stored field, as before.
  */
 import type { Fyo } from 'fyo';
+import { companyToday } from 'models/companyTimeZone';
+import { toCalendarDate } from 'utils/dates';
 import { findCOA, getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
 import { ModelNameEnum } from 'models/types';
 import { US_NONPROFIT, reportingPack } from 'models/statements/packWords';
@@ -46,6 +58,13 @@ export interface OrganizationTypeDef {
    * chart, which stays the C corporation's.
    */
   sharesChart?: true;
+  /**
+   * #116 (and #112's household, the same flag): the chart is kept
+   * underneath and is not the owner's to work in: a micro-enterprise keeps
+   * Circular 58's books, which are views of TT133's ledger. The flag only
+   * says so; the setup page and the pages read it.
+   */
+  hiddenChart?: boolean;
 }
 
 /**
@@ -72,8 +91,12 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
     value: 'micro',
     label: 'Micro-enterprise (Circular 58/2026)',
     countryCode: 'vn',
-    chart: null,
-    issue: 116,
+    // #116 (116-1): TT133's chart underneath, hidden; the chart still reads
+    // as tt133 (typeOfChart), so tt133 ↔ micro never changes the chart.
+    chart: 'vn',
+    issue: null,
+    sharesChart: true,
+    hiddenChart: true,
   },
   {
     value: 'household',
@@ -263,14 +286,127 @@ export function setupOrganizationType(
   return { organizationType: def.value, chartOfAccounts: chartOfType(def)! };
 }
 
-/** The type stored on the company, or null (none, or not set yet). */
-export async function storedOrganizationType(fyo: Fyo): Promise<string | null> {
+/** The field as stored: the type set at setup or by the last immediate change. */
+async function storedField(fyo: Fyo): Promise<string | null> {
   const rows = await fyo.db.getSingleValues({
     fieldname: ORGANIZATION_TYPE_FIELD,
     parent: ModelNameEnum.AccountingSettings,
   });
   const value = rows[0]?.value;
   return typeof value === 'string' && value ? value : null;
+}
+
+/**
+ * The company's type today (in its time zone), or null (none, or not set
+ * yet): the stored field, or (#116) the dated changes' type on that day.
+ */
+export async function storedOrganizationType(fyo: Fyo): Promise<string | null> {
+  return organizationTypeOn(fyo, await companyToday(fyo));
+}
+
+/* ------------------------------------------------------------------ */
+/* #116: the dated type                                                */
+/* ------------------------------------------------------------------ */
+
+export const ORGANIZATION_TYPE_CHANGE = 'OrganizationTypeChange';
+
+export interface OrganizationTypeChangeRow {
+  effectiveFrom: string;
+  fromType: string | null;
+  toType: string;
+  approverId: string;
+  reason: string;
+  actionId: string | null;
+  /** The order it was recorded in (1, 2, …). */
+  seq: number;
+}
+
+const dateString = (v: unknown) =>
+  toCalendarDate(v as Date | string) ?? String(v ?? '').slice(0, 10);
+
+/** Every change, in the order recorded. */
+export async function organizationTypeHistory(
+  fyo: Fyo
+): Promise<OrganizationTypeChangeRow[]> {
+  const rows = (await fyo.db.getAllRaw(ORGANIZATION_TYPE_CHANGE, {
+    fields: [
+      'name',
+      'effectiveFrom',
+      'fromType',
+      'toType',
+      'approverId',
+      'reason',
+      'actionId',
+    ],
+  })) as Record<string, unknown>[];
+  return rows
+    .map((r) => ({
+      effectiveFrom: dateString(r.effectiveFrom),
+      fromType: (r.fromType as string) || null,
+      toType: String(r.toType),
+      approverId: String(r.approverId ?? ''),
+      reason: String(r.reason ?? ''),
+      actionId: (r.actionId as string) || null,
+      seq: Number(r.name),
+    }))
+    .sort((a, b) => a.seq - b.seq);
+}
+
+/**
+ * The type on a day: the last change recorded that is in force on it
+ * (effectiveFrom on or before it); before every change, the first one's
+ * "from"; with none recorded, the stored field.
+ */
+export async function organizationTypeOn(
+  fyo: Fyo,
+  asOf: string
+): Promise<string | null> {
+  const history = await organizationTypeHistory(fyo);
+  if (!history.length) return storedField(fyo);
+  const inForce = history.filter((h) => h.effectiveFrom <= asOf).pop();
+  if (inForce) return inForce.toType;
+  const first = [...history].sort(
+    (a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.seq - b.seq
+  )[0];
+  return first.fromType;
+}
+
+/** The change recorded for a later day than `today`, if one is waiting. */
+export async function pendingOrganizationType(
+  fyo: Fyo,
+  today: string
+): Promise<OrganizationTypeChangeRow | null> {
+  const history = await organizationTypeHistory(fyo);
+  const later = history.filter((h) => h.effectiveFrom > today).pop();
+  if (!later) return null;
+  // One that leaves the type as it is today (a change taken back) waits for
+  // nothing.
+  return (await organizationTypeOn(fyo, later.effectiveFrom)) ===
+    (await organizationTypeOn(fyo, today))
+    ? null
+    : later;
+}
+
+/** The first day of the fiscal year that contains `date`. */
+export async function fiscalYearStartOn(
+  fyo: Fyo,
+  date: string
+): Promise<string> {
+  const value = await fyo.getValue(
+    ModelNameEnum.AccountingSettings,
+    'fiscalYearStart'
+  );
+  const monthDay = toCalendarDate(value as Date | string)?.slice(5) ?? '01-01';
+  const year = Number(date.slice(0, 4));
+  const sameYear = `${year}-${monthDay}`;
+  return sameYear <= date ? sameYear : `${year - 1}-${monthDay}`;
+}
+
+/** The first day of the next fiscal year. */
+export function nextFiscalYearStart(fiscalYearStart: string): string {
+  return `${Number(fiscalYearStart.slice(0, 4)) + 1}${fiscalYearStart.slice(
+    4
+  )}`;
 }
 
 /** The company's country code (SystemSettings.countryCode). */
@@ -315,7 +451,7 @@ export async function typeOfCompanyChart(fyo: Fyo): Promise<string | null> {
  * it is unset and the chart has a type; nothing else moves.
  */
 export async function ensureOrganizationType(fyo: Fyo): Promise<void> {
-  if (await storedOrganizationType(fyo)) return;
+  if (await storedField(fyo)) return;
   const type = await typeOfCompanyChart(fyo);
   if (!type) return;
   await fyo.singles.AccountingSettings!.setAndSync(

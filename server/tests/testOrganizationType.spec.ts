@@ -72,11 +72,12 @@ const WITH_PACK: Record<string, string> = {
   'c-corp': STANDARD,
   // #99 (task 99): the sole proprietor's pack is the Standard chart.
   'sole-proprietor': STANDARD,
+  // #116 (116-1): the micro-enterprise keeps TT133's chart, hidden.
+  micro: VN_CHART,
   nonprofit: US_NONPROFIT_CHART,
 };
 /** The types without one, and the issue that brings it. */
 const PACK_ISSUE: Record<string, number> = {
-  micro: 116,
   household: 112,
   cooperative: 113,
   partnership: 100,
@@ -786,7 +787,7 @@ test('3e. refused while anything uses the accounts (a draft, an item), with what
   t.deepEqual(await chartState(fyo), before, 'the chart untouched');
 });
 
-test('3f. Vietnam: tt133 and tt99 have a pack (#110); the others are refused with their issue', async (t) => {
+test('3f. Vietnam: tt133, tt99 and micro have a pack (#110, #116); the others are refused with their issue', async (t) => {
   const fyo = await company({ country: 'Vietnam' });
   t.equal(
     (await change(fyo, 'tt133')).payload.changed,
@@ -794,7 +795,6 @@ test('3f. Vietnam: tt133 and tt99 have a pack (#110); the others are refused wit
     'tt133 again: changed false'
   );
   for (const [type, issue] of [
-    ['micro', 116],
     ['household', 112],
     ['cooperative', 113],
   ] as [string, number][]) {
