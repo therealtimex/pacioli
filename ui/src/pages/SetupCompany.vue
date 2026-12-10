@@ -156,6 +156,22 @@ const chartHidden = computed(
       ?.hiddenChart ===
     true
 );
+/**
+ * ui r148 (Product/UX r102b S4): the type field is described by every line
+ * under it: the chart (or, for a hidden chart, what the type brings), what
+ * the type brings, and when the chart can still change.
+ */
+const typeHelpIds = computed(() =>
+  [
+    'setup-chart-of-type',
+    !chartHidden.value && typeBrings(form.value?.organizationType, t)
+      ? 'setup-type-brings'
+      : '',
+    'setup-chart-later',
+  ]
+    .filter(Boolean)
+    .join(' ')
+);
 /** A type chosen brings its chart. */
 function chooseType(v: string) {
   if (form.value && country.value)
@@ -453,7 +469,7 @@ const zoneShown = computed(() => {
               :model-value="form.organizationType ?? ''"
               class="w-full max-w-full"
               :aria-invalid="!!issue('organizationType')"
-              aria-describedby="setup-chart-of-type"
+              :aria-describedby="typeHelpIds"
               data-test="setup-org-type"
               @update:model-value="(v) => chooseType(String(v))"
             >
@@ -477,9 +493,13 @@ const zoneShown = computed(() => {
             >
             <HelpText
               v-if="!chartHidden && typeBrings(form.organizationType, t)"
+              id="setup-type-brings"
               data-test="setup-type-brings"
               >{{ typeBrings(form.organizationType, t) }}</HelpText
             >
+            <HelpText id="setup-chart-later" data-test="setup-chart-later">{{
+              t('setup.chartLater')
+            }}</HelpText>
             <HelpText
               v-if="typesLater(types, t)"
               data-test="setup-types-later"

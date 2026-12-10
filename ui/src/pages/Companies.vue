@@ -1428,7 +1428,11 @@ function switchCompany() {
               :model-value="form.organizationType ?? ''"
               class="w-full max-w-full"
               :aria-invalid="!!issues.organizationType"
-              aria-describedby="companies-chart-of-type"
+              :aria-describedby="
+                typeBrings(form.organizationType, t)
+                  ? 'companies-chart-of-type companies-type-brings companies-chart-later'
+                  : 'companies-chart-of-type companies-chart-later'
+              "
               data-test="companies-new-org-type"
               @update:model-value="(v) => chooseType(String(v))"
             >
@@ -1450,8 +1454,15 @@ function switchCompany() {
             >
             <HelpText
               v-if="typeBrings(form.organizationType, t)"
+              id="companies-type-brings"
               data-test="companies-type-brings"
               >{{ typeBrings(form.organizationType, t) }}</HelpText
+            >
+            <!-- ui r148 (Product/UX r102b S4): when the chart can still change. -->
+            <HelpText
+              id="companies-chart-later"
+              data-test="companies-chart-later"
+              >{{ t('setup.chartLater') }}</HelpText
             >
             <HelpText
               v-if="typesLater(types, t)"
