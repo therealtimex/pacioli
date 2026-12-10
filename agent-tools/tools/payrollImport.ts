@@ -927,10 +927,10 @@ function logPayrollRequest(input: Record<string, unknown>) {
 }
 
 /**
- * PayrollRun keeps totals at cents in the US and up to three decimals
- * elsewhere (core's recordPayrollRun, core r101), so a run is recorded for
- * a KWD company too; finer than that, the import says so (`payrollRun:
- * null`). Its drafts are unchanged.
+ * PayrollRun keeps totals at cents, or at the company currency's own minor
+ * unit when that is finer (KWD three decimals; core's payrollRunDecimals,
+ * core r101), so a run is recorded for a KWD company too; finer than that,
+ * the import says so (`payrollRun: null`). Its drafts are unchanged.
  */
 const runRecordable = (fyo: Fyo, decimals: number) =>
   decimals <= payrollRunDecimals(fyo);
