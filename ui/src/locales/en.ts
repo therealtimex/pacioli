@@ -4538,7 +4538,7 @@ export default language({
     'books.intro.micro': 'The books Circular 58/2026 asks a micro-enterprise to keep, by its tax group, read from the ledger in the circular’s own columns. Circular 133’s books are not listed: they are not a micro-enterprise’s. A preview: Pacioli never files.',
     'books.micro.tt132': 'This fiscal year began on {date}, before 1 July 2026, so it is on Circular 132/2018, not Circular 58/2026 (Art. 12). Pacioli has no Circular 132 books: Circular 58’s show the figures only.',
     'books.micro.noGroup': 'No tax group is set, so none of Circular 58’s books is kept yet: the group (the VAT and CIT methods) decides which (Art. 4(1)). The owner sets it in Settings, on the organization type card.',
-    'books.micro.group': 'Tax group {group} ({words}): this company keeps {books}.',
+    'books.micro.group': 'Today, {date}: tax group {group} ({words}); this company keeps {books}.',
     'books.notOwn.micro': '{book} is a Circular 133/2016 book. A micro-enterprise keeps Circular 58/2026’s books instead (for a fiscal year that began before 1 July 2026, Circular 132/2018’s).',
     'books.noneYet': 'None of this company’s own books is in Pacioli yet.',
     'books.notApplies': 'Doesn’t apply to this company',

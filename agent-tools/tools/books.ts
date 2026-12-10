@@ -24,8 +24,10 @@ import {
   AppliesAt,
   hiddenChartType,
   isHiddenChartType,
+  notMicroOverPeriodWords,
   notOnHiddenChartWords,
   typeAt,
+  typesOverPeriod,
 } from '../hiddenChartRefusal';
 import {
   exportFileName,
@@ -36,7 +38,7 @@ import {
 import { amountStyle, formatAmount } from '../print/numberFormat';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
-import { microBooksToday } from '../micro';
+import { microBooksOn } from '../micro';
 import { dataFontDirs } from './print';
 import { csvLine } from './vnReports';
 
@@ -93,7 +95,7 @@ export const listAccountingBooksTool: ReadTool = {
   name: 'list_accounting_books',
   kind: 'read',
   description:
-    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused); a household under Circular 152, #112: S1a-HKD and S2a-HKD): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). A micro-enterprise also gets `micro` (tools r144): today's fiscal year's regime (TT132 for one that began before 2026-07-01, with regimeNote: Pacioli has no Circular 132 books; TT58 after), the tax group in force with its words (groupWords; null, with `missing` words asking the owner for one, when none is set) and the group's books (books; optionalBooks S4a–S4d any group may keep). Read one with get_accounting_book.",
+    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused, and one the company is micro on no day of is refused as not for its type, BOOK_NOT_FOR_ORGANIZATION_TYPE); a household under Circular 152, #112: S1a-HKD and S2a-HKD): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). A company that is micro on the day (asOf, else today) also gets `micro` (tools r144, r145): that day's fiscal year's regime (TT132 for one that began before 2026-07-01, with regimeNote: Pacioli has no Circular 132 books; TT58 after), the tax group in force that day with its words (groupWords; null, with `missing` words asking the owner for one, when none is set) and the group's books (books; optionalBooks S4a–S4d any group may keep). Read one with get_accounting_book.",
   input: listBooksInput,
   async run(ctx, input: InferShape<typeof listBooksInput.shape>) {
     const at: AppliesAt = input.asOf ? { asOf: input.asOf } : {};
@@ -117,10 +119,13 @@ export const listAccountingBooksTool: ReadTool = {
         applies: await bookApplies(ctx.fyo, def, at),
       });
     }
-    // tools r144: which of them a micro-enterprise keeps today, or why none.
+    // tools r144: which of them a micro-enterprise keeps, or why none;
+    // tools r145: on asOf when given (the type and the group then), else
+    // today.
+    const day = input.asOf ?? (await companyToday(ctx.fyo));
     const micro =
-      (await hiddenChartType(ctx.fyo)) === 'micro'
-        ? await microBooksToday(ctx.fyo, await companyToday(ctx.fyo))
+      (await hiddenChartType(ctx.fyo, day)) === 'micro'
+        ? await microBooksOn(ctx.fyo, day)
         : null;
     const microPart = micro ? { micro } : {};
     if (!input.asOf) return { count: books.length, books, ...microPart };
@@ -180,11 +185,26 @@ export async function assertBookForCompany(
    * task 112b v2 (core-dev's S2): the book's last day: the type in force
    * then decides. Not given: today's.
    */
-  day?: string
+  day?: string,
+  /**
+   * tools r145 (core-dev's S3-3): the book's first day. A book for some
+   * types only that is Circular 58's (micro) is refused when the company
+   * is that type on no day from it to `day`; a period that crosses the
+   * change reads its micro days (microBook's spans).
+   */
+  fromDate?: string
 ): Promise<void> {
   let type: string | null = null;
   let words = '';
-  if (def.appliesTo.exceptHiddenChart) {
+  const only = def.appliesTo.organizationTypes ?? [];
+  if (only.includes('micro') && fromDate && day) {
+    const types = await typesOverPeriod(fyo, fromDate, day);
+    if (!types.some((x) => x !== null && only.includes(x))) {
+      type = types[types.length - 1] ?? null;
+      words = notMicroOverPeriodWords(what, def.id, fromDate, day, types);
+    }
+  }
+  if (!words && def.appliesTo.exceptHiddenChart) {
     type = await hiddenChartType(fyo, day);
     if (type) words = notOnHiddenChartWords(what, def.id, 'book', type);
   }
@@ -222,7 +242,13 @@ export async function readAccountingBook(
       'NOT_FOUND'
     );
   }
-  await assertBookForCompany(ctx.fyo, def, def.id, args.toDate);
+  await assertBookForCompany(
+    ctx.fyo,
+    def,
+    def.id,
+    args.toDate,
+    args.fromDate
+  );
   if (args.toDate < args.fromDate)
     throw fieldError('toDate', 'must be on or after fromDate');
   if (

@@ -499,6 +499,58 @@ test('tools r144b 1c: Settings: a micro-enterprise’s tax group on the type car
   t.end();
 });
 
+test('tools r145 1e (verifier-2 r144b S3 1, S4 1): the day the owner chooses is the day posted; no reason, nothing posted', async (t) => {
+  asOwner('en', 'micro');
+  const sent: Any[] = [];
+  const page = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks: microServer(sent),
+  });
+  const submit = async () => {
+    for (const h of [page.one('micro-tax-group-form')!.props.onSubmit].flat())
+      if (typeof h === 'function')
+        await h({ preventDefault() {}, stopPropagation() {} });
+    await settle(8);
+  };
+  try {
+    await settle(6);
+    const choices = page.byTest('micro-tax-group-choice');
+    for (const h of [choices[2].props.onChange].flat())
+      if (typeof h === 'function') h({ target: { checked: true } });
+    // Typed into the date field, as the owner would.
+    fill(page.one('micro-tax-group-from'), `${YEAR}-03-15`);
+    await settle(2);
+    await submit();
+    t.deepEqual(
+      [sent.length, !!page.one('micro-tax-group-form')],
+      [0, true],
+      'no reason: nothing posted, the form stays'
+    );
+    t.ok(
+      flat(page.one('micro-tax-group-form')).includes(
+        words('en')['credentials.reasonRequired']
+      ),
+      'and it says a reason is needed'
+    );
+    fill(page.one('micro-tax-group-reason'), 'Synthetic: methods changed');
+    await submit();
+    t.deepEqual(
+      sent.map((b) => b.microTaxGroup),
+      [
+        {
+          vat: 'deduction',
+          cit: 'revenuePercent',
+          effectiveFrom: `${YEAR}-03-15`,
+        },
+      ],
+      'group 3 from the day typed, not the default'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
 test('tools r144b 1d: Settings: the confirmation says a change into micro waits for a fiscal year’s start (Product/UX S3 1)', async (t) => {
   const m = words('en');
   asOwner('en', 'tt133');
@@ -611,6 +663,7 @@ test('tools r144 2a: Statutory forms for a micro-enterprise: the group’s books
             ? [tt132, m['books.micro.noGroup']]
             : [
                 fillIn(m, 'books.micro.group', {
+                  date: D(lang, `${YEAR}-06-01`),
                   group: '1',
                   words: GROUP1[lang as 'en'],
                   books: 'S1-DNSN',
@@ -689,6 +742,7 @@ test('tools r144 2b: Accounting books for a micro-enterprise: the same lines und
         [
           fillIn(m, 'books.micro.tt132', { date: D(lang, `${YEAR}-01-01`) }),
           fillIn(m, 'books.micro.group', {
+            date: D(lang, `${YEAR}-06-01`),
             group: '1',
             words: GROUP1[lang as 'en'],
             books: 'S1-DNSN',

@@ -167,7 +167,12 @@ const PL_ROOTS = ['Income', 'Expense'];
 /* Fiscal year                                                         */
 /* ------------------------------------------------------------------ */
 
-async function fiscalYearStartMonthDay(fyo: Fyo): Promise<string> {
+/**
+ * The fiscal year's first month and day (MM-DD). tools r145 (core-dev's
+ * S4 on 116-1): exported, the one definition models/organizationType's
+ * fiscalYearStartOn reads too.
+ */
+export async function fiscalYearStartMonthDay(fyo: Fyo): Promise<string> {
   const value = await fyo.getValue(
     ModelNameEnum.AccountingSettings,
     'fiscalYearStart'
