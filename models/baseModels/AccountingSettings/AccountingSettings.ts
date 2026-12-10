@@ -12,7 +12,11 @@ import { validateEmail } from 'fyo/model/validationFunction';
 import { DocValue } from 'fyo/core/types';
 import { paymentTermDaysProblem } from 'models/baseModels/Invoice/dueDate';
 import { periodLockWritePermitted } from 'models/closing/periodLock';
-import { einvoiceSymbolOf } from 'models/einvoice/symbol';
+import {
+  einvoiceSymbolOf,
+  SYMBOL_ISSUE_CODE,
+  SymbolIssue,
+} from 'models/einvoice/symbol';
 import { InventorySettings } from 'models/inventory/InventorySettings';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
@@ -167,34 +171,34 @@ export class AccountingSettings extends Doc {
 
     // A series with no template yet: not set yet, while e-invoicing is off
     // (the series itself is still checked).
-    const issue = einvoiceSymbolOf(template, series).issues.filter(
+    const issues = einvoiceSymbolOf(template, series).issues.filter(
       (i) => on || i !== 'templateMissing'
-    )[0];
-    if (issue === 'templateMissing') {
-      throw new ValidationError(
+    );
+    if (!issues.length) return;
+    const words: Record<SymbolIssue, () => string> = {
+      templateMissing: () =>
         this.fyo
-          .t`No e-invoice template (mẫu số) is set: while e-invoicing is on, it must be one digit from 1 to 9 (Circular 91/2026 Art. 4). The symbol is the template, then the six-character series, such as 1 and C26TAA (printed 1C26TAA).`
-      );
-    }
-    if (issue === 'template') {
-      throw new ValidationError(
+          .t`No e-invoice template (mẫu số) is set: while e-invoicing is on, it must be one digit from 1 to 9 (Circular 91/2026 Art. 4). The symbol is the template, then the six-character series, such as 1 and C26TAA (printed 1C26TAA).`,
+      template: () =>
         this.fyo
-          .t`The e-invoice template (mẫu số) must be one digit from 1 to 9 (Circular 91/2026 Art. 4): the symbol is the template, then the six-character series, such as 1 and C26TAA (printed 1C26TAA).`
-      );
-    }
-    if (issue === 'templateDigit') {
-      const first = series![0];
-      throw new ValidationError(
+          .t`The e-invoice template (mẫu số) must be one digit from 1 to 9 (Circular 91/2026 Art. 4): the symbol is the template, then the six-character series, such as 1 and C26TAA (printed 1C26TAA).`,
+      templateDigit: () =>
+        this.fyo.t`The e-invoice series starts with ${
+          series![0]
+        } but the template is ${template!}. Under Circular 91/2026 Art. 4 the symbol is a one-digit template, then a six-character series: enter the series without the digit in front (such as C26TAA), or check both with your provider.`,
+      seriesLength: () =>
         this.fyo
-          .t`The e-invoice series starts with ${first} but the template is ${template!}. Under Circular 91/2026 Art. 4 the symbol is a one-digit template, then a six-character series: enter the series without the digit in front (such as C26TAA), or check both with your provider.`
-      );
-    }
-    if (issue === 'seriesLength') {
-      throw new ValidationError(
-        this.fyo
-          .t`The e-invoice series (ký hiệu) must be six characters, such as C26TAA (Circular 91/2026 Art. 4). A series kept with its template digit in front, such as 1C26TAA beside template 1, is accepted too.`
-      );
-    }
+          .t`The e-invoice series (ký hiệu) must be six characters, such as C26TAA (Circular 91/2026 Art. 4). A series kept with its template digit in front, such as 1C26TAA beside template 1, is accepted too.`,
+    };
+    // core r108 (Product/UX r107 S4-1 and recheck S4): every issue at once,
+    // in words and as codes (`issues`; `code` the first), for a page.
+    throw Object.assign(
+      new ValidationError(issues.map((i) => words[i]()).join(' ')),
+      {
+        code: SYMBOL_ISSUE_CODE[issues[0]],
+        issues: issues.map((i) => SYMBOL_ISSUE_CODE[i]),
+      }
+    );
   }
 
   static lists: ListsMap = {

@@ -822,6 +822,92 @@ test('core r107 (#114, tools r149): Settings refuse a template/series pair that 
   t.end();
 });
 
+test('core r108 (Product/UX r107 S4-1): each Settings refusal of the pair carries its issue as a code, so a page can word it (details.coreCode for the agent)', async (t) => {
+  const { toAgentToolError } = await import('../errors');
+  const refused = async (values: Record<string, unknown>) => {
+    try {
+      await setSettings(values);
+      return null;
+    } catch (e) {
+      return e;
+    }
+  };
+  const codes: [string, Record<string, unknown>, string][] = [
+    [
+      'a two-digit template',
+      { einvoiceTemplate: '12' },
+      'EINVOICE_TEMPLATE_INVALID',
+    ],
+    [
+      'no template while on',
+      { einvoiceTemplate: null },
+      'EINVOICE_TEMPLATE_MISSING',
+    ],
+    [
+      'template 2 beside 1C26TBB',
+      { einvoiceTemplate: '2' },
+      'EINVOICE_TEMPLATE_DIGIT',
+    ],
+    [
+      'a five-character series',
+      { einvoiceSeries: 'C26TB' },
+      'EINVOICE_SERIES_LENGTH',
+    ],
+  ];
+  for (const [what, values, code] of codes) {
+    const e = await refused(values);
+    t.equal((e as { code?: unknown } | null)?.code, code, `${what}: ${code}`);
+    const tool = toAgentToolError(e);
+    t.deepEqual(
+      [tool.code, (tool.details as { coreCode?: unknown }).coreCode],
+      ['BUSINESS_RULE_VIOLATION', code],
+      `${what}: the agent gets it as details.coreCode`
+    );
+  }
+
+  // Product/UX r107 recheck S4: two faults at once are both named, and
+  // `issues` lists both codes, so one save shows the owner both.
+  const both: [string, Record<string, unknown>, string[], RegExp[]][] = [
+    [
+      'no template and a five-character series (on)',
+      { einvoiceTemplate: null, einvoiceSeries: 'C26TB' },
+      ['EINVOICE_TEMPLATE_MISSING', 'EINVOICE_SERIES_LENGTH'],
+      [/No e-invoice template \(mẫu số\) is set/, /must be six characters/],
+    ],
+    [
+      'template 12 and a five-character series',
+      { einvoiceTemplate: '12', einvoiceSeries: 'C26TB' },
+      ['EINVOICE_TEMPLATE_INVALID', 'EINVOICE_SERIES_LENGTH'],
+      [/must be one digit from 1 to 9/, /must be six characters/],
+    ],
+  ];
+  for (const [what, values, codes, words] of both) {
+    const e = (await refused(values)) as {
+      code?: unknown;
+      issues?: unknown;
+      message?: string;
+    } | null;
+    t.deepEqual(
+      [e?.code, e?.issues],
+      [codes[0], codes],
+      `${what}: code the first, issues both`
+    );
+    t.ok(
+      words.every((w) => w.test(e?.message ?? '')),
+      `${what}: both in words (${e?.message})`
+    );
+  }
+  const one = (await refused({ einvoiceSeries: 'C26TB' })) as {
+    issues?: unknown;
+  } | null;
+  t.deepEqual(
+    one?.issues,
+    ['EINVOICE_SERIES_LENGTH'],
+    'one fault: issues has it alone'
+  );
+  t.end();
+});
+
 test('teardown', async (t) => {
   uninstallProvider('fake');
   t.pass('done');

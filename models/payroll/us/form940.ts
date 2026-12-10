@@ -224,6 +224,7 @@ export async function usForm940Preview(
   // accrue, paid late, then clears that year's form and isn't counted
   // again in the next. Each year is floored at 0 on its own (r105 item
   // 2): one year's over-accrual doesn't stand in for another's shortfall.
+  const days = new BusinessDays();
   const earlierYears = new Set<number>(
     US_PAYROLL_YEARS.filter((e) => e.year < q.year).map((e) => e.year)
   );
@@ -245,10 +246,23 @@ export async function usForm940Preview(
       return {
         year: yr,
         left: owed > 0n ? owed : 0n,
+        /** What it owed in all: its form's line 12, or its postings. */
+        form: owed > 0n ? owed : 0n,
         /** The form's line 12 above FUTA Payable's postings that year. */
         shortfall: py && owed > posted ? owed - posted : 0n,
-        /** What deposits made from this year's January 1 paid it. */
-        took: 0n,
+        /** Its own FUTA Payable postings not yet paid (paid first). */
+        own: posted > 0n ? posted : 0n,
+        /**
+         * Its Form 940's due date: January 31 next, or the next business
+         * day (weekends, and the legal holidays of the rates table's years).
+         */
+        due: returnDue(`${yr}-Q4`, days),
+        /**
+         * What was paid it by its due date and isn't named: a deposit
+         * before this year's January 1, and one from then as far as it paid
+         * its own postings (core r108b, Product/UX r108 S3).
+         */
+        paid: 0n,
       };
     });
   const owedYear = liabilities.filter((e) => e.date >= from && e.date <= to);
@@ -262,13 +276,19 @@ export async function usForm940Preview(
   // Line 13 is what cleared this year's form (line 12, not FUTA Payable's
   // postings: verifier r67 R1), whenever made, plus what a deposit made by
   // the fourth quarter's due date paid beyond it (line 15).
-  const days = new BusinessDays();
   const q4Due = returnDue(`${q.year}-Q4`, days);
   let left = l12;
   let early = 0n;
   let l13 = 0n;
   const applied: { date: string; amount: bigint }[] = [];
-  /** What deposits made from January 1 paid earlier years, oldest first. */
+  /**
+   * What deposits made from January 1 paid earlier years, oldest first, as
+   * named (core r108, the lead's rule): a deposit made by an earlier year's
+   * Form 940 due date pays that year's own FUTA Payable postings first, and
+   * that part is its normal deposit, named nowhere; only what it paid
+   * beyond them (a credit reduction the books didn't accrue) is named.
+   * One made after the due date is named in full.
+   */
   const diverted: { date: string; amount: bigint; year: number }[] = [];
   for (const d of deposits) {
     let amt = d.amount;
@@ -277,9 +297,17 @@ export async function usForm940Preview(
       const take = amt < e.left ? amt : e.left;
       e.left -= take;
       amt -= take;
-      if (d.ledgerDate >= from) e.took += take;
-      if (d.ledgerDate >= from && take > 0n)
-        diverted.push({ date: d.ledgerDate, amount: take, year: e.year });
+      const ownPart = take < e.own ? take : e.own;
+      e.own -= ownPart;
+      const named = d.ledgerDate <= e.due ? take - ownPart : take;
+      // Paid by the due date and not named: before January 1 in full
+      // (named shares start then), from January 1 the own part. A deposit
+      // before January 1 but after the due date (a year two back) is
+      // neither: it isn't counted as paid on time.
+      if (d.ledgerDate <= e.due)
+        e.paid += d.ledgerDate < from ? take : take - named;
+      if (d.ledgerDate >= from && named > 0n)
+        diverted.push({ date: d.ledgerDate, amount: named, year: e.year });
     }
     if (amt <= 0n) continue;
     if (d.ledgerDate < from) {
@@ -307,35 +335,6 @@ export async function usForm940Preview(
     );
   const l14 = l12 > l13 ? l12 - l13 : 0n;
   const l15 = l13 > l12 ? l13 - l12 : 0n;
-  // r105 item 1 (verifier r67b S3): an earlier year whose form is above
-  // its postings (a credit reduction not accrued) is owed first, so this
-  // year's deposits may have paid it. Named when this year shows a balance
-  // due, with up to how much it took (at most that year's shortfall: the
-  // rest it took may be that year's own deposits, made in January).
-  for (const e of earlier) {
-    const took = e.took < e.shortfall ? e.took : e.shortfall;
-    if (took > 0n && l14 > 0n)
-      n.add(
-        'f940_earlier_year_first',
-        {
-          year: e.year,
-          shortfall: toAmount(e.shortfall),
-          took: toAmount(took),
-        },
-        `${e.year}'s Form 940 is ${toAmount(
-          e.shortfall
-        )} more than FUTA Payable's ${
-          e.year
-        } postings (a credit reduction the books didn't accrue). FUTA is paid oldest first, so up to ${toAmount(
-          took
-        )} of the deposits made from ${from} went to ${
-          e.year
-        } before this year, and line 13 here is lower by as much. If ${
-          e.year
-        }'s was paid outside FUTA Payable, record that payment against FUTA Payable and line 13 here rises by it.`
-      );
-  }
-
   // The deposits due: a quarter's FUTA plus what was carried, over $500,
   // by the last day of the next month; the deposits applied in date order.
   const over = cents(y.deposit.futaDepositOver);
@@ -412,10 +411,13 @@ export async function usForm940Preview(
       ? cents(x.amountDue) - cents(x.paid)
       : 0n
   );
+  /** What the quarters' notes name, by the year it went to. */
+  const named = new Map<number, bigint>();
   for (const v of diverted) {
     const i = owing.findIndex((o) => o > 0n);
     if (i < 0) break;
     owing[i] -= v.amount;
+    named.set(v.year, (named.get(v.year) ?? 0n) + v.amount);
     const qn = payrollNotes();
     const x = quarters[i];
     qn.add(
@@ -431,6 +433,48 @@ export async function usForm940Preview(
     );
     x.notes = [...(x.notes ?? []), ...qn.notes];
     x.noteCodes = [...(x.noteCodes ?? []), ...qn.noteCodes];
+  }
+
+  // r105 item 1 (verifier r67b S3): an earlier year whose form is above
+  // its postings (a credit reduction not accrued) is owed first, so this
+  // year's deposits may have paid it. Named when this year shows a balance
+  // due. core r108 (Product/UX r107 S3): with what went to it as the
+  // quarters' notes name it (their sum), never "up to" a cap, so the year
+  // and its quarters never disagree. core r108b (Product/UX r108 S3): its
+  // reason covers the whole amount: the year's whole 940, the credit
+  // reduction inside it, and what of it was paid by its due date (left
+  // out when nothing was), then what went.
+  for (const e of earlier) {
+    const took = named.get(e.year) ?? 0n;
+    if (e.shortfall > 0n && took > 0n && l14 > 0n)
+      n.add(
+        'f940_earlier_year_first',
+        {
+          year: e.year,
+          form: toAmount(e.form),
+          shortfall: toAmount(e.shortfall),
+          paid: toAmount(e.paid),
+          due: e.due,
+          took: toAmount(took),
+        },
+        `${e.year}'s Form 940 is ${toAmount(e.form)} (${toAmount(
+          e.shortfall
+        )} more than FUTA Payable's ${
+          e.year
+        } postings: a credit reduction the books didn't accrue)${
+          e.paid > 0n
+            ? `, and ${toAmount(e.paid)} of it was paid by its due date (${
+                e.due
+              })`
+            : ''
+        }. FUTA is paid oldest first, so ${toAmount(
+          took
+        )} of the deposits made from ${from} went to ${
+          e.year
+        } before this year, and line 13 here is lower by as much. If ${
+          e.year
+        }'s was paid outside FUTA Payable, record that payment against FUTA Payable and line 13 here rises by it.`
+      );
   }
 
   // Ties.

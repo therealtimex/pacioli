@@ -97,3 +97,15 @@ export function einvoiceSymbolOf(
   if (issues.length) return { symbol: null, issue: issues[0], issues };
   return { symbol: joined ? s : `${t}${s}`, issue: null, issues };
 }
+
+/**
+ * core r108 (Product/UX r107 S4-1): each issue as the code Settings'
+ * refusal of the pair carries (`error.code`; the agent's details.coreCode),
+ * so a page or tool words it in its own language.
+ */
+export const SYMBOL_ISSUE_CODE: Record<SymbolIssue, string> = {
+  templateMissing: 'EINVOICE_TEMPLATE_MISSING',
+  template: 'EINVOICE_TEMPLATE_INVALID',
+  templateDigit: 'EINVOICE_TEMPLATE_DIGIT',
+  seriesLength: 'EINVOICE_SERIES_LENGTH',
+};
