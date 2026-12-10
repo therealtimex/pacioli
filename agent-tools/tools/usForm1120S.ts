@@ -303,6 +303,20 @@ async function entryParties(
   return out;
 }
 
+/**
+ * `n / d × 100` rounded half up to 4 places, as a string: the same figure
+ * draft_shareholder_distribution gives (agent r203b2's percentOf, Product/UX
+ * r203b S4-1: 11,000 of 41,000 is 26.8293%, not a truncated 26.8292%).
+ * Use the shared one once r203b2 is in master.
+ */
+function percentHalfUp(n: bigint, d: bigint): string {
+  if (d <= 0n) return '0.0000';
+  const neg = n < 0n;
+  const q = ((neg ? -n : n) * 2_000_000n + d) / (2n * d);
+  const str = q.toString().padStart(5, '0');
+  return `${neg && q > 0n ? '-' : ''}${str.slice(0, -4)}.${str.slice(-4)}`;
+}
+
 /* ---- Schedule M-1 (tools r154, on core2 r139's book-to-tax items) ---- */
 
 type M1ItemLine = '3' | '3b' | '5' | '5a';
@@ -1216,7 +1230,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
     ]);
     for (const party of [...parties].sort()) {
       const paid = named.get(party) ?? 0n;
-      const paidPct = Number((paid * 1000000n) / namedTotal) / 10000;
+      const paidPct = Number(percentHalfUp(paid, namedTotal));
       const sharePct = Number(
         year.shareholders.find((x) => x.party === party)?.percent ?? '0'
       );

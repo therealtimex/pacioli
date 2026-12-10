@@ -1052,6 +1052,52 @@ test('V, distributions through a payable (core2 r139’s settledBy): settled in 
   t.end();
 });
 
+test('out-of-proportion: the percentage rounds half up (11,000 of 41,000 is 26.8293%), as draft_shareholder_distribution says (Product/UX r203b S4-1)', async (t) => {
+  const H = await company('Form 1120-S Half Up Inc');
+  await post(
+    H,
+    '2025-01-01',
+    [
+      ['Cash', 50000, 0],
+      ['Capital Stock', 0, 50000],
+    ],
+    'Opening Entry'
+  );
+  for (const party of [A, B])
+    t.equal(
+      (
+        await settings(H, {
+          shareholding: {
+            kind: 'issued',
+            date: '2025-01-01',
+            party,
+            shares: 50,
+          },
+        })
+      ).status,
+      200,
+      `H: 50 shares issued to ${party}`
+    );
+  for (const [party, amount] of [
+    [A, 11000],
+    [B, 30000],
+  ] as [string, number][])
+    await post(H, '2025-11-30', [
+      [DIST, amount, 0, party],
+      ['Cash', 0, amount],
+    ]);
+  const r = await summary(H);
+  const a = r.checks.find(
+    (c: Any) => c.check === 'out-of-proportion' && c.shareholder === A
+  );
+  t.match(
+    a?.note ?? '',
+    /received 26\.8293% of the year's distributions to named shareholders and holds 50\.0000% of its share-days/,
+    'A: 26.8293%, rounded half up, not 26.8292%'
+  );
+  t.end();
+});
+
 test('T, tax-exempt interest (core2 r139’s key): K 16a and box 16 A, in neither line 18 nor the AAA; M-1 5a and line 3; total assets at the M-3 limit', async (t) => {
   const T = await company('Form 1120-S Tax Exempt Inc');
   for (const [name, parent] of [
