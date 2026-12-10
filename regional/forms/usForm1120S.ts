@@ -110,6 +110,8 @@ export const OUTSIDE_WHY_1120S = {
     'set outside Form 1120-S for this company (set_account_form_1120s_line)',
 } as const;
 
+const TAX_EXEMPT = `tax-exempt interest: Schedule K line 16a, in neither line 18 nor the AAA; it goes to the other adjustments account, Schedule M-2 column (d) (${I2025}, Schedule M-2, Column (d)), and on Schedule M-1 line 5a`;
+
 const NONDEDUCTIBLE = `not deductible: Schedule K line 16c, Nondeductible expenses (${I2025}), which also reduces the AAA (Schedule M-2 line 5)`;
 
 export const FORM_1120S_YEARS: readonly Form1120SYear[] = [
@@ -237,6 +239,7 @@ export const FORM_1120S_YEARS: readonly Form1120SYear[] = [
         why: `${SEPARATE}; the books don't hold the holding period: a short-term part goes on line 7, the preparer's`,
       },
       charity: { schedule: 'K', line: '12a', why: SEPARATE },
+      taxExemptInterest: { schedule: 'K', line: '16a', why: TAX_EXEMPT },
       finesPenalties: { schedule: 'K', line: '16c', why: NONDEDUCTIBLE },
       entertainment: { schedule: 'K', line: '16c', why: NONDEDUCTIBLE },
       federalIncomeTax: { outside: OUTSIDE_WHY_1120S.federalIncomeTax },
