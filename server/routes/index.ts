@@ -8,6 +8,7 @@ import type { Router } from '../http';
 import * as agentAccess from './agentAccess';
 import * as agentTools from './agentTools';
 import * as approvals from './approvals';
+import * as cardClearing from './cardClearing';
 import * as cashiers from './cashiers';
 import * as einvoice from './einvoice';
 import * as companies from './companies';
@@ -40,4 +41,5 @@ export function registerRoutes(router: Router) {
   companySetup.register(router);
   ui.register(router);
   uiDrafts.register(router);
+  cardClearing.register(router);
 }

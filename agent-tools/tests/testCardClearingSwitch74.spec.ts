@@ -334,6 +334,28 @@ test('refusals save nothing: on false, a blank method, a method that is not a ca
     'a blank method name: refused on cardClearing.method'
   );
 
+  // agent r203c: fees with no fee account named, and none card clearing
+  // made (it isn't on here): refused on feeAccount, saying how.
+  const noFee = (await invokeAgentTool(fyo, 'draft_card_payout', {
+    idempotencyKey: `card-switch-74-${++seq}`,
+    agentId: 'card-agent',
+    reason: 'issue 74 test',
+    clearingAccount: 'Nowhere Clearing',
+    bankAccount: 'Nowhere Bank',
+    date: '2026-01-02',
+    net: '1.00',
+    fees: '0.10',
+  }).catch((e) => e)) as Any;
+  const feeIssue = (noFee.details?.issues ?? []).find(
+    (i: Any) => i.field === 'feeAccount'
+  );
+  t.ok(
+    feeIssue && String(feeIssue.message).includes('turn card clearing on'),
+    `no fee account there: refused on feeAccount, saying how (${String(
+      feeIssue?.message
+    )})`
+  );
+
   // agent r202 (the lead's decision on verifier r146 S3-1): a card method
   // only. The setup methods and any cash method: refused, nothing made.
   for (const [method, why] of [
