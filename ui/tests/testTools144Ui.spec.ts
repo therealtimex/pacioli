@@ -1688,11 +1688,28 @@ test('tools r147c 4 (the bookkeeper’s v0.4.9 check, item 3): on a posted TT133
           `${keeps} ${fillIn(m, 'settings.orgType.confirmWaitsNext', {
             date: D(lang, NEXT),
           })}`,
-          `${keeps} ${m['settings.orgType.whatToday']}`,
+          // ui r153 (the bookkeeper's v0.4.10 check; Product/UX r153 S3): today.
+          `${keeps} ${m['settings.orgType.householdToday']}`,
           m['settings.orgType.what'],
           m['settings.orgType.what'],
         ],
-        `${lang}: as it is; micro (kept chart, next year’s day); household (kept chart, today); TT99 (replaced: the rule); back`
+        `${lang}: as it is; micro (kept chart, next year’s day); household (kept chart, today; Circular 133’s books stop); TT99 (replaced: the rule); back`
+      );
+      // ui r153: the confirmation says it too, before "Yes"; micro's doesn't.
+      const finalLine: string[] = [];
+      for (const v of ['household', 'micro']) {
+        await choose(page.root, 'org-type-new', v);
+        fill(page.one('org-type-reason'), 'Synthetic reason');
+        await page.click('org-type-change');
+        await settle(2);
+        finalLine.push(flat(page.one('settings-confirm-household')));
+        await page.click('settings-cancel');
+        await settle(2);
+      }
+      t.deepEqual(
+        finalLine,
+        [m['settings.orgType.householdToday'], ''],
+        `${lang}: the confirmation: household’s change takes effect today; micro’s waits (its own line)`
       );
       t.equal(
         page.one('org-type-what')?.props['aria-live'],

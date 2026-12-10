@@ -96,6 +96,7 @@ import {
 import { getOrganizationTypesInForceTool } from './tools/typesInForce';
 import { getMicroStatusTool } from './tools/microStatus';
 import { createDraftOpeningFromTt132Tool } from './tools/microOpening';
+import { draftCardPayoutTool, getCardClearingTool } from './tools/cardClearing';
 import {
   getHouseholdTaxStatusTool,
   getHouseholdThresholdTool,
@@ -108,6 +109,7 @@ import {
   getScheduleCSummary,
   setAccountScheduleCLineTool,
 } from './tools/usScheduleC';
+import { getShareholders } from './tools/shareholders';
 import {
   getForm1120Summary,
   setAccountForm1120LineTool,
@@ -490,6 +492,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #116 116-5 (agent r193): a micro-enterprise's status and its TT132 opening.
     getMicroStatusTool,
     createDraftOpeningFromTt132Tool,
+    // #74 A1 part 1 (agent r200): card takings on a clearing account.
+    getCardClearingTool,
+    draftCardPayoutTool,
     // #112 part 1: a household business's threshold and tax status, read-only.
     getHouseholdThresholdTool,
     getHouseholdTaxStatusTool,
@@ -510,6 +515,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getForm990Summary,
     // #99: the Schedule C summary (preview).
     getScheduleCSummary,
+    getShareholders,
     // #102 part 1: the Form 1120 summary (preview).
     getForm1120Summary,
     // #103 round 4 (task 103p): US payroll taxes, previews.

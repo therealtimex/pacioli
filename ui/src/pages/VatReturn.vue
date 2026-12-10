@@ -118,18 +118,34 @@ onBeforeUnmount(donePrinting);
  * force on the period's last day (the books list's `micro`, by asOf).
  */
 const hidden = computed(() => hiddenChartType(session.companyView));
-const microGroup = useLoad<number | null | undefined>(async () => {
+const microGroup = useLoad<
+  | {
+      group: number | null;
+      next: { group: number; effectiveFrom: string } | null;
+    }
+  | undefined
+>(async () => {
   if (hidden.value !== 'micro') return undefined;
   // The period's last day, future ones too: a held change of group (it
   // takes effect on a later day) is in force then.
   const asOf = vatPeriodTo(period.value) || today();
   const out = await api.view<{
-    accountingBooks?: { micro?: { group: number | null } | null };
+    accountingBooks?: {
+      micro?: {
+        group: number | null;
+        next?: { group: number; effectiveFrom: string } | null;
+      } | null;
+    };
   }>(token(), 'accounting-books', { asOf });
-  return out.accountingBooks?.micro?.group ?? null;
+  const micro = out.accountingBooks?.micro;
+  return { group: micro?.group ?? null, next: micro?.next ?? null };
 });
 const notTheirs = computed(() =>
-  vatNotTheirsKey(hidden.value, microGroup.data.value)
+  vatNotTheirsKey(
+    hidden.value,
+    microGroup.data.value?.group,
+    microGroup.data.value?.next
+  )
 );
 onMounted(() => {
   void view.load();
@@ -151,7 +167,14 @@ watch(period, () => {
       t('vatReturn.preview')
     }}</Alert>
     <Alert v-if="notTheirs" tone="info" data-test="vat-return-not-theirs">{{
-      t(notTheirs, { group: String(microGroup.data.value ?? '') })
+      t(notTheirs, {
+        group: String(
+          microGroup.data.value?.group ??
+            microGroup.data.value?.next?.group ??
+            ''
+        ),
+        date: microGroup.data.value?.next?.effectiveFrom ?? '',
+      })
     }}</Alert>
 
     <div class="vat-return-controls flex flex-wrap items-end gap-4">

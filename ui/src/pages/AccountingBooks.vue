@@ -145,12 +145,29 @@ const all = computed(() => list.data.value ?? []);
  */
 const split = computed(() => ownAndOtherBooks(all.value, hidden.value));
 const books = computed(() => [...split.value.own, ...split.value.others]);
+/**
+ * ui r153 (bookkeeper, v0.4.10): the Book choice lists the books in force,
+ * not the other circulars' (they could never be chosen): the company's
+ * own, then a household's books that apply but no status of its keeps
+ * this year, under their heading.
+ */
+const choiceOthers = computed(() =>
+  split.value.others.filter((b) => b.applies)
+);
 /** Such a company's address naming a book that isn't its own (a DNN book). */
 const notOwn = computed<BookSummary | null>(() => {
   if (!hidden.value) return null;
   const id = String(route.query.book ?? '');
   return all.value.find((b) => b.id === id && !b.applies) ?? null;
 });
+/** A book in the Book choice: its code, local name, the reader's name, a kept note. */
+function choiceWords(b: BookSummary): string {
+  const reader = readerBookName(b, session.lang, t);
+  const kept = bookKeptNote(b, microToday.value, t);
+  return `${bookCode(b.id)} · ${b.name.local}${reader ? ` (${reader})` : ''}${
+    kept ? ` (${kept})` : ''
+  }`;
+}
 /** The book in the address, when the list has it and it applies. */
 const chosen = computed<BookSummary | null>(() => {
   const id = String(route.query.book ?? '');
@@ -618,25 +635,20 @@ watch(
             data-test="book-choice"
             @update:model-value="setBook"
           >
-            <option
-              v-for="b in books"
-              :key="b.id"
-              :value="b.id"
-              :disabled="!b.applies"
-            >
-              {{ bookCode(b.id) }} · {{ b.name.local
-              }}{{
-                readerBookName(b, session.lang, t)
-                  ? ` (${readerBookName(b, session.lang, t)})`
-                  : ''
-              }}{{
-                b.applies
-                  ? bookKeptNote(b, microToday, t)
-                    ? ` (${bookKeptNote(b, microToday, t)})`
-                    : ''
-                  : ` (${t('books.notApplies')})`
-              }}
+            <option v-for="b in split.own" :key="b.id" :value="b.id">
+              {{ choiceWords(b) }}
             </option>
+            <optgroup
+              v-if="choiceOthers.length"
+              :label="
+                t('books.others.household', { n: String(choiceOthers.length) })
+              "
+              data-test="book-choice-others"
+            >
+              <option v-for="b in choiceOthers" :key="b.id" :value="b.id">
+                {{ choiceWords(b) }}
+              </option>
+            </optgroup>
           </Select>
         </div>
         <PeriodPicker :from="period.from" :to="period.to" />

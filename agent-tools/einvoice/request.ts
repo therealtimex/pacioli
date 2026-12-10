@@ -61,6 +61,29 @@ export const SYMBOL_ISSUE_TEXT: Record<SymbolIssue, string> = {
     'The series (ký hiệu) isn’t six characters (Circular 91/2026 Art. 4).',
 };
 
+/**
+ * tools r151 (Product/UX r150 S4): two faults (a template one, then the
+ * series' length: the only pair `issues` can hold) in one sentence, the
+ * rule cited once.
+ */
+const SYMBOL_TWO_FAULTS_TEXT: Record<'templateMissing' | 'template', string> = {
+  templateMissing:
+    'No template (mẫu số) is set and the series (ký hiệu) isn’t six characters (Circular 91/2026 Art. 4: a one-digit template, then a six-character series).',
+  template:
+    'The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t six characters (Circular 91/2026 Art. 4).',
+};
+
+/** The issues in words, then whom to check with; null for none. */
+export function symbolIssueText(issues: SymbolIssue[]): string | null {
+  if (!issues.length) return null;
+  const first = issues[0];
+  const faults =
+    issues.length === 2 && (first === 'templateMissing' || first === 'template')
+      ? SYMBOL_TWO_FAULTS_TEXT[first]
+      : issues.map((i) => SYMBOL_ISSUE_TEXT[i]).join(' ');
+  return `${faults} ${SYMBOL_CHECK_TEXT}`;
+}
+
 /** tools r150: said once after the issues: whom to ask, and where they are set. */
 export const SYMBOL_CHECK_TEXT =
   'Check the template and series with your provider before invoices are approved. They are Pacioli’s e-invoice settings (Accounting Settings, set with e-invoicing); no owner page or agent tool changes them yet.';

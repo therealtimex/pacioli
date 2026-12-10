@@ -41,6 +41,7 @@ import {
   offeredOrganizationTypes,
   organizationTypeDef,
   OrganizationTypeDef,
+  organizationTypeHistory,
   organizationTypeOn,
   OrganizationTypeRefusal,
   ORGANIZATION_TYPE_CHANGE,
@@ -57,6 +58,35 @@ import { AgentToolError } from './errors';
 import { recordApproverAction } from './selfApproval';
 
 const NOTHING = 'Nothing was changed.';
+
+/**
+ * #101 r152b (Product/UX r152 S2-1, the lead's decision): an S election
+ * takes effect from the first day of a tax year, so a change into S
+ * corporation is held to a fiscal year's start, this one's or the next,
+ * as the owner chooses (`organizationTypeFrom`). IRC §1362(b); Instructions
+ * for Form 2553 (12/2020), "When To Make the Election": "No more than 2
+ * months and 15 days after the beginning of the tax year the election is
+ * to take effect, or … At any time during the tax year preceding"; Item E:
+ * "the beginning date of the first tax year". Whether the IRS accepts an
+ * election for this year (a late one needs relief for reasonable cause) is
+ * the preparer's. A change out of S corporation keeps today.
+ */
+export const S_CORP_TYPE = 's-corp';
+export const S_ELECTION_FROM = ['thisFiscalYear', 'nextFiscalYear'] as const;
+export type SElectionFrom = typeof S_ELECTION_FROM[number];
+export const S_ELECTION_RULE =
+  'An S election takes effect from the first day of a tax year (IRC §1362(b); Instructions for Form 2553, "When To Make the Election" and Item E).';
+export const S_ELECTION_LATE =
+  'A late election for this year is recorded the same way; whether the IRS accepts it for that year is your preparer’s matter (Form 2553 is due no more than 2 months and 15 days after the year begins; a later one needs relief for reasonable cause).';
+
+/** The two days an S election can be recorded from, as of `today`. */
+export async function sElectionDays(fyo: Fyo, today: string) {
+  const thisFiscalYear = await fiscalYearStartOn(fyo, today);
+  return {
+    thisFiscalYear,
+    nextFiscalYear: nextFiscalYearStart(thisFiscalYear),
+  };
+}
 
 /**
  * The settings' answer: the type today, and the country's list; #116: with
@@ -81,6 +111,11 @@ export async function organizationTypeSettings(fyo: Fyo) {
           microChangeFrom: await regimeChangeDay(fyo, today),
           thisFiscalYearStart: await fiscalYearStartOn(fyo, today),
         }
+      : {}),
+    // #101 r152b: the two days a change into S corporation can take
+    // effect from (the owner chooses), where it is a type (the US).
+    ...(organizationTypes.some((x) => x.value === S_CORP_TYPE)
+      ? { sElectionFrom: await sElectionDays(fyo, today) }
       : {}),
     ...(await heldOrganizationTypeChange(fyo)),
   };
@@ -170,6 +205,8 @@ export async function setOrganizationType(
   fyo: Fyo,
   input: {
     value: string;
+    /** #101 r152b: into S corporation only, the fiscal year it starts with. */
+    from?: string;
     approverId: string;
     approverKind: 'human' | 'delegate';
     reason: string;
@@ -207,6 +244,56 @@ export async function setOrganizationType(
   const today = await companyToday(fyo);
   const before = await organizationTypeOn(fyo, today);
   const pending = await pendingOrganizationType(fyo, today);
+  // #101 r152b: the start an S election takes effect from, the owner's
+  // choice, asked for in words; refused on any other change.
+  if (input.from !== undefined && def.value !== S_CORP_TYPE)
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `organizationTypeFrom: a fiscal year's start is chosen for a change into S corporation only; leave it out for ${def.label}. ${NOTHING}`,
+      { field: 'organizationTypeFrom', reason: 'S_ELECTION_FROM_NOT_HERE' }
+    );
+  if (
+    def.value === S_CORP_TYPE &&
+    before !== S_CORP_TYPE &&
+    !pending &&
+    !(S_ELECTION_FROM as readonly string[]).includes(input.from ?? '')
+  ) {
+    const days = await sElectionDays(fyo, today);
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `organizationTypeFrom: ${S_ELECTION_RULE} Choose the start of this fiscal year (${days.thisFiscalYear}, organizationTypeFrom "thisFiscalYear") or of the next (${days.nextFiscalYear}, "nextFiscalYear"): the one the IRS accepted the election for. ${NOTHING}`,
+      {
+        field: 'organizationTypeFrom',
+        reason: 'S_ELECTION_FROM_NEEDED',
+        choices: days,
+      }
+    );
+  }
+  // An election from this year's start can't go back over a type change
+  // already recorded inside the year (the history would read wrong).
+  if (
+    def.value === S_CORP_TYPE &&
+    before !== S_CORP_TYPE &&
+    !pending &&
+    input.from === 'thisFiscalYear'
+  ) {
+    const { thisFiscalYear } = await sElectionDays(fyo, today);
+    const inYear = (await organizationTypeHistory(fyo)).filter(
+      (h) => h.effectiveFrom > thisFiscalYear && h.effectiveFrom <= today
+    );
+    if (inYear.length) {
+      const last = inYear[inYear.length - 1];
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `organizationTypeFrom: this fiscal year already has a change of type, on ${last.effectiveFrom}, so an S election can't go back to ${thisFiscalYear} over it. Record it from the next fiscal year's start ("nextFiscalYear"), or ask your preparer how the year is split. ${NOTHING}`,
+        {
+          field: 'organizationTypeFrom',
+          reason: 'TYPE_CHANGED_THIS_YEAR',
+          changedOn: last.effectiveFrom,
+        }
+      );
+    }
+  }
   if (pending) {
     if (pending.toType === def.value)
       return {
@@ -332,6 +419,12 @@ export async function setOrganizationType(
   let effectiveFrom = today;
   if (before === 'micro' || def.value === 'micro')
     effectiveFrom = await regimeChangeDay(fyo, today);
+  // #101 r152b: into S corporation, the fiscal year's start the owner
+  // chose (this one's may be before today: no chart changes).
+  if (def.value === S_CORP_TYPE)
+    effectiveFrom = (await sElectionDays(fyo, today))[
+      input.from as SElectionFrom
+    ];
 
   const actionId = await withDbTransaction(fyo, async () => {
     const replaced = chartChanges ? await replaceChart(fyo, to) : null;
@@ -396,6 +489,14 @@ export async function organizationTypeRequestWords(
     words = `The change waiting for ${r.effectiveFrom!} is taken back: the type stays ${label(
       r.now
     )}.`;
+  else if (r.value === S_CORP_TYPE && r.changed)
+    words = `${r.held ? 'Set to change' : 'Changed'} to ${label(
+      r.value
+    )} from ${r.effectiveFrom!}, the start of ${
+      r.held ? 'the next' : 'this'
+    } fiscal year. ${S_ELECTION_RULE} ${S_ELECTION_LATE}${
+      r.held ? ` Until then the type stays ${label(r.now)}.` : ''
+    }`;
   else if (r.held && r.changed)
     words = `Set to change to ${label(
       r.value

@@ -324,9 +324,11 @@ export async function microBook(
     scope.tt132 = {
       days: tt132,
       note: {
-        en: `From ${first}: the days before (${days}) are in a fiscal year under Circular 132 (begun before 2026-07-01) and are not in this book.`,
-        vi: `Từ ngày ${first}: những ngày trước đó (${days}) thuộc năm tài chính áp dụng Thông tư 132 (bắt đầu trước ngày 01/07/2026) và không có trong sổ này.`,
-        pl: `Od ${first}: dni wcześniejsze (${days}) należą do roku obrotowego objętego okólnikiem 132 (rozpoczętego przed 2026-07-01) i nie ma ich w tej księdze.`,
+        // tools r151 (Product/UX r150b S4s): a sentence of its own, and
+        // one date form (ISO) in every language.
+        en: `This book starts on ${first}. The days before it (${days}) are in a fiscal year still on Circular 132 (it began before 2026-07-01), so they are not in this book.`,
+        vi: `Sổ này bắt đầu từ ngày ${first}. Những ngày trước đó (${days}) thuộc năm tài chính vẫn áp dụng Thông tư 132 (bắt đầu trước ngày 2026-07-01), nên không có trong sổ này.`,
+        pl: `Ta księga zaczyna się ${first}. Dni wcześniejsze (${days}) należą do roku obrotowego wciąż objętego okólnikiem 132 (rozpoczętego przed 2026-07-01), więc nie ma ich w tej księdze.`,
       },
     };
   }

@@ -15,7 +15,12 @@
 import { computed, nextTick, onMounted, ref, watchEffect } from 'vue';
 import { isNamedApprover, session, t, tn } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
-import { amt } from '../lib/format';
+import { amt, today, zone } from '../lib/format';
+import {
+  alreadyDecidedOf,
+  alreadyDecidedWords,
+  type AlreadyDecided,
+} from '../lib/alreadyDecided';
 import {
   decisionInput,
   looksLikeAgentId,
@@ -105,6 +110,20 @@ function tap(key: string) {
 const ownReasonNeeded = ref('');
 const sending = ref(false);
 const error = ref('');
+/**
+ * ui r153 (issue 70): the request was already decided, on another screen
+ * or by someone else: said in words, and the dialog's one way on is
+ * "Show the decision" (nothing else can be sent from it).
+ */
+const decidedElsewhere = ref<AlreadyDecided | null>(null);
+/** Reread the request and the waiting count; the dialog closes. */
+function showDecision() {
+  decidedElsewhere.value = null;
+  error.value = '';
+  choice.value = null;
+  api.approvalsChangedElsewhere?.();
+  emit('decided', false);
+}
 /** Required fields left empty at the last Approve or Reject. */
 const missing = ref<Set<Field>>(new Set());
 type Focusable = { focus(): void } | null;
@@ -254,10 +273,13 @@ async function send() {
     choice.value = null;
     emit('decided', out.replayed);
   } catch (err) {
-    error.value =
-      err instanceof ApiError && !isTokenRefusal(err)
-        ? refusalText(err, 'decide.refused', t)
-        : handleError(err);
+    const elsewhere = alreadyDecidedOf(err, zone());
+    decidedElsewhere.value = elsewhere;
+    error.value = elsewhere
+      ? alreadyDecidedWords(elsewhere, t, session.lang, today())
+      : err instanceof ApiError && !isTokenRefusal(err)
+      ? refusalText(err, 'decide.refused', t)
+      : handleError(err);
   } finally {
     sending.value = false;
   }
@@ -498,11 +520,15 @@ async function send() {
         data-test="confirm"
       >
         <template #title>
+          <!-- ui r154 (Product/UX r153 S4-2): no "Confirm: Approve …?"
+               once it is decided. -->
           {{
-            t('decide.confirmTitle', {
-              decision: t(choiceWords),
-              id,
-            })
+            decidedElsewhere
+              ? t('decide.already.title')
+              : t('decide.confirmTitle', {
+                  decision: t(choiceWords),
+                  id,
+                })
           }}
         </template>
         <template #description>
@@ -563,21 +589,31 @@ async function send() {
         </div>
         <template #footer>
           <Button
-            variant="outline"
-            :disabled="sending"
-            data-test="confirm-cancel"
-            @click="choice = null"
+            v-if="decidedElsewhere"
+            variant="primary"
+            data-test="show-decision"
+            @click="showDecision"
           >
-            {{ t('decide.cancel') }}
+            {{ t('decide.already.show') }}
           </Button>
-          <Button
-            :variant="confirmDanger ? 'destructive' : 'primary'"
-            data-test="confirm-send"
-            :loading="sending"
-            @click="send"
-          >
-            {{ sending ? t('decide.sending') : t(confirmWords) }}
-          </Button>
+          <template v-else>
+            <Button
+              variant="outline"
+              :disabled="sending"
+              data-test="confirm-cancel"
+              @click="choice = null"
+            >
+              {{ t('decide.cancel') }}
+            </Button>
+            <Button
+              :variant="confirmDanger ? 'destructive' : 'primary'"
+              data-test="confirm-send"
+              :loading="sending"
+              @click="send"
+            >
+              {{ sending ? t('decide.sending') : t(confirmWords) }}
+            </Button>
+          </template>
         </template>
       </Dialog>
     </template>

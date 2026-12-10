@@ -13,12 +13,20 @@ const props = defineProps<{
   fetchCsv: () => Promise<string | undefined>;
   fileName: string;
 }>();
+/**
+ * ui r153 (Product/UX r152 S4-1): a page with another refusal beside this
+ * one (Statutory forms' PDF) shows one alert: `run` tells it a new try
+ * started, `clearError` takes this one's away when the other's starts.
+ */
+const emit = defineEmits<{ (e: 'run'): void }>();
 const busy = ref(false);
 const error = ref('');
+defineExpose({ clearError: () => void (error.value = '') });
 
 async function run() {
   busy.value = true;
   error.value = '';
+  emit('run');
   try {
     const csv = await props.fetchCsv();
     if (!csv) throw new Error(t('csv.empty'));
