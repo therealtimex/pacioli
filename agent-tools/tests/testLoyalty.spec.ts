@@ -379,4 +379,34 @@ test('milestone v0.4.9 S3-1 (agent r195): points earned while a program ran stil
   );
 });
 
+test("agent r196 item 2 (verifier agent-verify r142 S3 N6): an entry whose expiry is its own day counts in points (>=, upstream's rule)", async (t) => {
+  // expiryDays 0: the points expire on the invoice's own day, so the
+  // entry's expiry equals its posting date (and the day read below).
+  await write('create_loyalty_program', {
+    name: 'Same Day Club',
+    fromDate: '2026-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.01,
+    expiryDays: 0,
+    expenseAccount: expense,
+  });
+  await write('create_party', { name: 'Same Day Customer', role: 'Customer' });
+  await write('set_customer_loyalty_program', {
+    party: 'Same Day Customer',
+    program: 'Same Day Club',
+  });
+  const inv = await draft('Same Day Customer', '300.00');
+  await post(inv.name);
+  const l = await run('get_customer_loyalty', {
+    party: 'Same Day Customer',
+    asOf: '2026-10-05',
+  });
+  t.deepEqual(
+    [l.entries.map((e: Any) => [e.date, e.expiryDate, e.points]), l.points],
+    [[['2026-10-05', '2026-10-05', 300]], 300],
+    'expiry = posting = the day read: the 300 points count in points (>=, not >)'
+  );
+});
+
 closeTestFyo(fyo, __filename);
