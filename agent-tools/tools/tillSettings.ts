@@ -16,6 +16,12 @@ import { Doc } from 'fyo/model/doc';
 import { withDbTransaction } from 'models/dbTransaction';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import {
+  CARD_METHOD,
+  CardClearingError,
+  CardClearingResult,
+  ensureCardClearingAccounts,
+} from 'models/cardClearing/accounts';
+import {
   tillCashAccount,
   unpostedSessionsOf,
 } from 'models/inventory/Point of Sale/tillSessionCore';
@@ -282,14 +288,68 @@ const tillInput = s.object({
       { min: 1, max: 20 }
     )
   ),
+  cardClearing: s.optional(
+    s.object({
+      method: s.optional(
+        s.string({
+          min: 1,
+          max: 60,
+          description: `The card method's name (default "${CARD_METHOD}"); a second processor is a second method, e.g. "${CARD_METHOD} (Processor B)", with its own clearing account.`,
+        })
+      ),
+      on: s.boolean(
+        'true: card takings wait on a clearing account until the payout reaches the bank. Makes the clearing account, the fee account and the method the company lacks; reuses what is there.'
+      ),
+    })
+  ),
 });
 
 type TillInput = InferShape<typeof tillInput.shape>;
 
+/**
+ * #74 (agent r201b): what turning card clearing on did, in the owner's
+ * words: the accounts and the method, made or found, and what to know.
+ */
+function cardClearingAnswer(r: CardClearingResult) {
+  const notes: string[] = [];
+  if (r.chart === 'vn-tt99' && r.clearing.accountNumber === '113')
+    notes.push(
+      `${r.clearing.name} already has the type Bank, so it is the card clearing account itself: card takings wait on it, and no sub-account was made under it.`
+    );
+  if (r.clearing.parentMadeGroup)
+    notes.push(
+      `${r.clearing.parentMadeGroup} had no postings of its own, so it is now a heading, with ${r.clearing.name} under it.`
+    );
+  if (!r.method.onClearing)
+    notes.push(
+      `The method "${r.method.name}" was already there and posts to ${
+        r.method.account ?? 'no account'
+      }; it was left as it is. To take card sales on ${
+        r.clearing.name
+      }, set paymentMethods [{ method: "${r.method.name}", account: "${
+        r.clearing.name
+      }" }] (refused while a till session holds its draft payments).`
+    );
+  if (r.chart === 'us-nonprofit')
+    notes.push(
+      `Card fees post to ${r.fees.name}. Fees on donations may be fundraising costs: your preparer can reclassify them when preparing the Form 990.`
+    );
+  notes.push(
+    'Card takings from before stay on the account they posted to; moving them is a journal entry, if you want one.'
+  );
+  return {
+    on: true,
+    method: r.method,
+    clearingAccount: r.clearing,
+    feeAccount: r.fees,
+    notes,
+  };
+}
+
 export const setTillSettingsTool: WriteTool = {
   name: 'set_till_settings',
   kind: 'write',
-  description: `#21: the till's settings a shop needs, without touching the database: its default customer and location (on the till's POS profile: the one there is, or a new "${MAIN_TILL}"), the weight-barcode format, its cash and over/short accounts, and each payment method's account. Each is checked (a Customer with a receivable account; a Location; leaf, enabled accounts of the right type) and nothing is saved if one fails. A first profile is refused while the company's unnamed till has a session not posted (close and post it first). Audited (SettingChanged). Returns the till as the tills view shows it.`,
+  description: `#21: the till's settings a shop needs, without touching the database: its default customer and location (on the till's POS profile: the one there is, or a new "${MAIN_TILL}"), the weight-barcode format, its cash and over/short accounts, each payment method's account, and card clearing (#74, agent r201b: \`cardClearing: { on: true, method? }\` makes the card clearing account, the fee account and the "${CARD_METHOD}" method the company lacks, per its chart, and reuses what is there; an existing method is never moved, and the answer says where it posts). Each is checked (a Customer with a receivable account; a Location; leaf, enabled accounts of the right type) and nothing is saved if one fails. A first profile is refused while the company's unnamed till has a session not posted (close and post it first). Audited (SettingChanged). Returns the till as the tills view shows it.`,
   input: tillInput,
   async run(ctx, input: TillInput, call) {
     const { fyo } = ctx;
@@ -313,6 +373,23 @@ export const setTillSettingsTool: WriteTool = {
       );
     }
     const creating = !profiles.includes(till);
+    // #74 (agent r201b): card clearing alone, in a company with no till
+    // profile yet, makes none (a profile needs a location): the company's
+    // unnamed till offers the method as it offers every other.
+    const cardMethod = input.cardClearing?.method ?? CARD_METHOD;
+    const noProfile =
+      creating &&
+      !!input.cardClearing &&
+      ([
+        'till',
+        'customer',
+        'location',
+        'weightBarcode',
+        'cashAccount',
+        'cashSurplusAccount',
+        'cashShortageAccount',
+        'paymentMethods',
+      ] as (keyof TillInput)[]).every((k) => input[k] === undefined);
 
     // Check everything first.
     if (input.customer) {
@@ -463,6 +540,16 @@ export const setTillSettingsTool: WriteTool = {
         });
       else methods.push({ method: m.method, account: res.name });
     }
+    // #74 (agent r201b): card clearing is turned on, not off. Its account
+    // keeps the takings until they are paid out, so there is no switch
+    // back: the card method is moved with paymentMethods.
+    if (input.cardClearing && !input.cardClearing.on)
+      issues.push({
+        field: 'cardClearing.on',
+        message: `card clearing isn't turned off here: its account keeps the card takings until they are paid out (draft_card_payout). To take card sales somewhere else, move the card method with paymentMethods [{ method: "${
+          input.cardClearing.method ?? CARD_METHOD
+        }", account }] (refused while a till session holds its draft payments).`,
+      });
     if (issues.length) throw validationError(issues);
     // #74 (agent r200, plan §5): a method's account re-pointed while a till
     // session holds draft payments with it would leave that session's
@@ -503,7 +590,7 @@ export const setTillSettingsTool: WriteTool = {
           }
         );
     }
-    if (creating && !input.till) {
+    if (creating && !input.till && !noProfile) {
       const open = await unpostedSessionsOf(fyo, null);
       if (open.length)
         throw new AgentToolError(
@@ -513,11 +600,51 @@ export const setTillSettingsTool: WriteTool = {
         );
     }
 
+    let card: CardClearingResult | null = null;
     const auditRecord = await withDbTransaction(fyo, async () => {
       const before: Record<string, unknown> = {};
       const after: Record<string, unknown> = {};
+      // #74 (agent r201b): card clearing, in this transaction, so a refusal
+      // later saves nothing. An existing method is left as it is.
+      if (input.cardClearing?.on) {
+        const method = cardMethod;
+        const was = (await fyo.db.exists(ModelNameEnum.PaymentMethod, method))
+          ? ((await fyo.getValue(
+              ModelNameEnum.PaymentMethod,
+              method,
+              'account'
+            )) as string | null) || null
+          : null;
+        try {
+          card = await ensureCardClearingAccounts(fyo, method);
+        } catch (e) {
+          if (!(e instanceof CardClearingError)) throw e;
+          if (e.code === 'BAD_METHOD')
+            throw fieldError('cardClearing.method', e.message);
+          throw new AgentToolError('BUSINESS_RULE_VIOLATION', e.message, {
+            field: 'cardClearing',
+            reason: e.code,
+            ...(e.account ? { account: e.account } : {}),
+          });
+        }
+        before.cardClearing = { method, account: was };
+        after.cardClearing = {
+          method: card.method.name,
+          account: card.method.account,
+          clearingAccount: card.clearing.name,
+          feeAccount: card.fees.name,
+          made: [
+            ...(card.clearing.created ? [card.clearing.name] : []),
+            ...(card.fees.created ? [card.fees.name] : []),
+            ...(card.method.created ? [`method ${card.method.name}`] : []),
+          ],
+        };
+      }
       // The profile: customer and location.
-      if (creating || input.customer !== undefined || input.location) {
+      if (
+        !noProfile &&
+        (creating || input.customer !== undefined || input.location)
+      ) {
         const profile: Doc = creating
           ? fyo.doc.getNewDoc(ModelNameEnum.POSProfile, { name: till })
           : await fyo.doc.getDoc(ModelNameEnum.POSProfile, till, {
@@ -598,8 +725,10 @@ export const setTillSettingsTool: WriteTool = {
         key: call.key,
         agentId: input.agentId,
         reason: input.reason,
-        targetType: ModelNameEnum.POSProfile,
-        targetName: till,
+        targetType: noProfile
+          ? ModelNameEnum.PaymentMethod
+          : ModelNameEnum.POSProfile,
+        targetName: noProfile ? cardMethod : till,
         before,
         after,
       });
@@ -607,11 +736,15 @@ export const setTillSettingsTool: WriteTool = {
     const { tills } = await tillsView(fyo);
     return {
       result: {
-        till: tills.find((x) => x.name === till) ?? null,
-        created: creating,
+        till:
+          tills.find((x) => x.name === (noProfile ? null : till)) ?? null,
+        created: creating && !noProfile,
+        ...(card ? { cardClearing: cardClearingAnswer(card) } : {}),
         auditRecord,
       },
-      reference: { schemaName: ModelNameEnum.POSProfile, name: till },
+      reference: noProfile
+        ? { schemaName: ModelNameEnum.PaymentMethod, name: cardMethod }
+        : { schemaName: ModelNameEnum.POSProfile, name: till },
     };
   },
 };
