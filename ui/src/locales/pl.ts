@@ -2483,6 +2483,7 @@ export default language({
     'forms.interim.period.Q2': "II kwartał",
     'forms.interim.period.Q3': "III kwartał",
     'forms.interim.period.Q4': "IV kwartał",
+    'forms.interim.period.Q5': "V kwartał",
     'forms.interim.period.H1': "Pierwsze półrocze",
     'forms.interim.choosePeriod': "{form} to sprawozdanie śródroczne, za jeden kwartał roku obrotowego (także czwarty) lub za jego pierwsze półrocze. Wybierz jeden z okresów powyżej.",
     'forms.interim.reads': "Sprawozdanie śródroczne za {period}: {from} – {to}.",
@@ -2491,6 +2492,7 @@ export default language({
     'forms.interim.periodIn.Q2': 'II kwartał',
     'forms.interim.periodIn.Q3': 'III kwartał',
     'forms.interim.periodIn.Q4': 'IV kwartał',
+    'forms.interim.periodIn.Q5': "V kwartał",
     'forms.interim.periodIn.H1': 'pierwsze półrocze',
     // core2 r136b: the set, beside the form's Vietnamese name.
     'forms.interim.set.full': 'pełne',
@@ -2501,6 +2503,8 @@ export default language({
     'forms.interim.reading.financialAndOther': "Pytanie do Twojego księgowego: pozycja 31 skróconego B02b-DN to „przychody finansowe i pozostałe przychody”. Pacioli bierze razem pozycje 22 (przychody finansowe) i 31 (pozostałe przychody) z B02-DN.",
     'forms.interim.reading.reclassified62': "Pytanie do Twojego księgowego: pozycji 62 z B03b-DN (skutek przeklasyfikowania ekwiwalentów środków pieniężnych na koniec okresu) nie ma w rocznym B03-DN. Pacioli zostawia ją pustą: nie odróżnia ekwiwalentów środków pieniężnych od innych lokat.",
     'forms.interim.reading.numberingB09a': "Pytanie do Twojego księgowego: wydrukowany B09a-DN przechodzi od części IV do VI, bez części V. Pacioli zachowuje numerację jak na druku.",
+    // core2 r137: a fiscal year, or the one before, not 12 months (Q-110-11).
+    'forms.interim.reading.longYear': "Pytanie do Twojego księgowego: ten rok obrotowy albo poprzedni nie trwa 12 miesięcy (pierwszy rok może trwać do 15 miesięcy). Okólnik 99 liczy kwartały od pierwszego dnia roku, ale nie mówi, czym jest piąty kwartał ani z czym porównać kolumny poprzedniego roku. Pacioli liczy kwartały do końca roku i pomija dane poprzedniego roku tam, gdzie te dni należą do bieżącego roku.",
     'forms.otherType.tt99': '{form} to sprawozdanie według okólnika 99/2025, dla firmy tego typu. Typ tej firmy: {type}. Jej formularze są na liście.',
     'forms.otherType.tt58': '{form} to sprawozdanie według okólnika 58/2026, dla mikroprzedsiębiorstwa. Typ tej firmy: {type}. Jej formularze są na liście.',
     'forms.filing.unknown': 'Na ten rok nie ustawiono grupy podatkowej, więc nie wiadomo, czy się je składa: grupy 2 i 4 składają, 1 i 3 nie.',

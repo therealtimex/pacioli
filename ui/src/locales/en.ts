@@ -2391,6 +2391,7 @@ export default language({
     'forms.interim.period.Q2': "Q2",
     'forms.interim.period.Q3': "Q3",
     'forms.interim.period.Q4': "Q4",
+    'forms.interim.period.Q5': "Q5",
     'forms.interim.period.H1': "First half",
     'forms.interim.choosePeriod': "{form} is an interim statement, for one quarter of the fiscal year (the fourth too) or its first half. Choose one of the periods above.",
     'forms.interim.reads': "An interim statement for {period}: {from} – {to}.",
@@ -2399,6 +2400,7 @@ export default language({
     'forms.interim.periodIn.Q2': 'Q2',
     'forms.interim.periodIn.Q3': 'Q3',
     'forms.interim.periodIn.Q4': 'Q4',
+    'forms.interim.periodIn.Q5': "Q5",
     'forms.interim.periodIn.H1': 'the first half',
     // core2 r136b: the set, beside the form's Vietnamese name.
     'forms.interim.set.full': 'full',
@@ -2409,6 +2411,8 @@ export default language({
     'forms.interim.reading.financialAndOther': "A question for your accountant: the condensed B02b-DN's 31 reads \"financial income and other income\". Pacioli takes B02-DN's 22 (financial income) and 31 (other income) together.",
     'forms.interim.reading.reclassified62': "A question for your accountant: B03b-DN's 62 (the effect of reclassifying cash equivalents at the period's end) isn't on the annual B03-DN. Pacioli leaves it empty: it doesn't tell cash equivalents from other deposits.",
     'forms.interim.reading.numberingB09a': "A question for your accountant: the printed B09a-DN goes from section IV to VI, with no V. Pacioli keeps the numbering as printed.",
+    // core2 r137: a fiscal year, or the one before, not 12 months (Q-110-11).
+    'forms.interim.reading.longYear': "A question for your accountant: this fiscal year, or the one before it, isn't 12 months long (a first year may run up to 15 months). Circular 99 counts quarters from the year's first day, but doesn't say what a fifth quarter is or what last year's columns compare with. Pacioli counts quarters to the year's end, and leaves last year's figures out where those days fall in this year.",
     'forms.otherType.tt99': '{form} is a Circular 99/2025 statement, for a company of that type. This company’s type: {type}. Its own forms are in the list.',
     'forms.otherType.tt58': '{form} is a Circular 58/2026 statement, for a micro-enterprise. This company’s type: {type}. Its own forms are in the list.',
     'forms.filing.unknown': 'No tax group is set for this year, so whether it is submitted isn’t known: tax groups 2 and 4 submit it, 1 and 3 don’t.',

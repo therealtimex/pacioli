@@ -375,8 +375,11 @@ export interface FormDefinition {
     readings: {
       question: string;
       words: Label;
-      /** Said only for this kind of period (the first half's columns). */
-      on?: 'quarter' | 'half';
+      /**
+       * Said only for this kind of period (the first half's columns), or
+       * (core2 r137) when the fiscal year or the one before isn't 12 months.
+       */
+      on?: 'quarter' | 'half' | 'longYear';
     }[];
     /** core2 r136b: the set it belongs to (Art. 16(1)); none for B09a. */
     set?: 'full' | 'condensed';

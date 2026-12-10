@@ -2360,6 +2360,7 @@ export default language({
     'forms.interim.period.Q2': "Quý II",
     'forms.interim.period.Q3': "Quý III",
     'forms.interim.period.Q4': "Quý IV",
+    'forms.interim.period.Q5': "Quý V",
     'forms.interim.period.H1': "6 tháng đầu năm",
     'forms.interim.choosePeriod': "{form} là báo cáo giữa niên độ, lập cho một quý của năm tài chính (kể cả quý IV) hoặc 6 tháng đầu năm. Hãy chọn một kỳ ở trên.",
     'forms.interim.reads': "Báo cáo giữa niên độ cho {period}: {from} – {to}.",
@@ -2368,6 +2369,7 @@ export default language({
     'forms.interim.periodIn.Q2': 'quý II',
     'forms.interim.periodIn.Q3': 'quý III',
     'forms.interim.periodIn.Q4': 'quý IV',
+    'forms.interim.periodIn.Q5': "quý V",
     'forms.interim.periodIn.H1': '6 tháng đầu năm',
     // core2 r136b: the set, beside the form's Vietnamese name.
     'forms.interim.set.full': 'dạng đầy đủ',
@@ -2378,6 +2380,8 @@ export default language({
     'forms.interim.reading.financialAndOther': "Câu hỏi cho kế toán của bạn: mã số 31 của B02b-DN là \"Doanh thu hoạt động tài chính và thu nhập khác\". Pacioli lấy tổng mã số 22 (doanh thu hoạt động tài chính) và 31 (thu nhập khác) của B02-DN.",
     'forms.interim.reading.reclassified62': "Câu hỏi cho kế toán của bạn: mã số 62 của B03b-DN (ảnh hưởng của việc tái phân loại các khoản tương đương tiền cuối kỳ) không có trên mẫu năm B03-DN. Pacioli để trống: Pacioli không phân biệt các khoản tương đương tiền với các khoản tiền gửi khác.",
     'forms.interim.reading.numberingB09a': "Câu hỏi cho kế toán của bạn: mẫu B09a-DN in từ mục IV sang mục VI, không có mục V. Pacioli giữ cách đánh số như mẫu in.",
+    // core2 r137: a fiscal year, or the one before, not 12 months (Q-110-11).
+    'forms.interim.reading.longYear': "Câu hỏi cho kế toán của bạn: năm tài chính này, hoặc năm trước đó, không phải 12 tháng (năm tài chính đầu tiên có thể đến 15 tháng). Thông tư 99 tính quý từ ngày đầu năm, nhưng không nói quý thứ năm là gì, cũng không nói cột năm trước so với kỳ nào. Pacioli tính quý đến hết năm, và để trống số liệu năm trước nếu những ngày đó thuộc năm nay.",
     'forms.otherType.tt99': '{form} là báo cáo theo Thông tư 99/2025, dành cho công ty thuộc loại hình đó. Loại hình của công ty này: {type}. Các mẫu của công ty có trong danh sách.',
     'forms.otherType.tt58': '{form} là báo cáo theo Thông tư 58/2026, dành cho doanh nghiệp siêu nhỏ. Loại hình của công ty này: {type}. Các mẫu của công ty có trong danh sách.',
     'forms.filing.unknown': 'Năm này chưa đặt nhóm thuế, nên chưa biết có phải nộp không: nhóm 2 và nhóm 4 phải nộp, nhóm 1 và nhóm 3 thì không.',
