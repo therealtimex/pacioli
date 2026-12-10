@@ -62,8 +62,9 @@ export function alreadyDecidedOf(
 
 /**
  * In words: "Already approved by Lan at 07:31 (Ho Chi Minh), on another
- * screen. Decisions are final." The date too when it isn't today; the
- * agent's part only when someone else decided.
+ * screen. Decisions are final." ("by you" for this sign-in's own). The
+ * date too when it isn't today; the agent's part only when someone else
+ * decided.
  */
 export function alreadyDecidedWords(
   a: AlreadyDecided,
@@ -72,11 +73,15 @@ export function alreadyDecidedWords(
   today: string
 ): string {
   const on = a.date && a.date !== today ? 'On' : '';
-  const line = t(`decide.already.${a.decision}${on}`, {
+  // ui r154 (Product/UX r153 S4-1): the same sign-in's own decision is
+  // "by you", as the status line after says "You approved …".
+  const you = a.sameSignIn ? 'You' : '';
+  const line = t(`decide.already.${a.decision}${on}${you}`, {
     name: a.name,
     date: a.date,
-    time: a.time,
-    zone: zoneLabel(a.zone, lang),
+    // ui r154 (Product/UX r153 S4-3): the time and zone as `when` writes
+    // them on the status line (vi "07:31 (giờ Việt Nam)").
+    when: t('time.zoned', { time: a.time, zone: zoneLabel(a.zone, lang) }),
   });
   return a.sameSignIn ? line : `${line} ${t('decide.already.askAgent')}`;
 }

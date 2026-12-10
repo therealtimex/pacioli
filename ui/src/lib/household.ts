@@ -219,7 +219,9 @@ export const localText = ({ local }: { local: string }) => local;
 export function notHouseholdWords(
   err: unknown,
   t: (key: string, vars?: Record<string, string>) => string,
-  typeWordsOf: (type: string | null | undefined) => string
+  typeWordsOf: (type: string | null | undefined) => string,
+  /** ui r154: the first day after `asOf` the company is one, when known. */
+  householdFrom: (asOf: string) => string | null = () => null
 ): string | null {
   const e = err as { code?: unknown; details?: unknown } | null;
   const d = (e?.details ?? null) as {
@@ -232,7 +234,9 @@ export function notHouseholdWords(
     typeof d.organizationType === 'string' && d.organizationType
       ? typeWordsOf(d.organizationType)
       : t('forms.otherType.noType');
-  return typeof d.asOf === 'string'
-    ? t('household.notHouseholdOn', { date: d.asOf, type })
-    : t('household.notHousehold', { type });
+  if (typeof d.asOf !== 'string') return t('household.notHousehold', { type });
+  const from = householdFrom(d.asOf);
+  return from
+    ? t('household.notHouseholdUntil', { date: d.asOf, type, from })
+    : t('household.notHouseholdOn', { date: d.asOf, type });
 }

@@ -163,6 +163,8 @@ const HALF_EN =
 const HALF_VI =
   'Câu hỏi cho kế toán của bạn: mẫu in cột của quý và cột lũy kế từ đầu năm; với 6 tháng đầu năm, Pacioli hiển thị cả hai cặp cột, cùng số liệu của 6 tháng. Nếu báo cáo bán niên chỉ cần một cặp cột, cặp thứ hai sẽ được bỏ.';
 /** get_statutory_form's answer for an interim form over a period. */
+/** ui r154: the form's source note, as the server gives one (TT99's is English). */
+let NOTE: string | null = null;
 const READ = (id: string, q: Any) => {
   const p = PERIODS.find((x) => x.fromDate === q.from && x.toDate === q.to)!;
   return {
@@ -174,7 +176,7 @@ const READ = (id: string, q: Any) => {
         basis: B99,
         kind: 'period',
         status: 'preview',
-        statusNote: null,
+        statusNote: NOTE,
       },
       currency: 'VND',
       columns: [
@@ -414,6 +416,50 @@ test('r135: a Circular 133 company is never offered the interim statements', asy
     );
   } finally {
     page.unmount();
+  }
+  t.end();
+});
+
+test('ui r154 4 (Product/UX on core2 r135): an interim statement’s English source note is folded on vi and pl pages, as r153 folds the preview’s', async (t) => {
+  NOTE =
+    'Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC (sample).';
+  try {
+    for (const lang of LANGS) {
+      asOwner(lang, 'tt99');
+      const m = words(lang);
+      const { page } = await open(
+        `/forms?form=VN-B02a-DN&from=${Y}-04-01&to=${Y}-06-30`
+      );
+      try {
+        const banner = page.one('form-preview');
+        const folded = page.one('form-preview-note');
+        const en = allNodes(banner ?? page.root).find(
+          (n) => n.props.lang === 'en'
+        );
+        if (lang === 'en')
+          t.deepEqual(
+            [!!folded, flat(banner).includes(NOTE)],
+            [false, true],
+            'en: the note as it is'
+          );
+        else
+          t.deepEqual(
+            [
+              !!folded,
+              flat(en),
+              allNodes(folded ?? page.root).some(
+                (n) => n.tag === 'summary' && flat(n) === m['forms.layoutNotes']
+              ),
+            ],
+            [true, NOTE, true],
+            `${lang}: folded under “${m['forms.layoutNotes']}”, marked as English`
+          );
+      } finally {
+        page.unmount();
+      }
+    }
+  } finally {
+    NOTE = null;
   }
   t.end();
 });

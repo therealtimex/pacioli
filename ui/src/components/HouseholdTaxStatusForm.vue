@@ -17,6 +17,7 @@ import {
   notHouseholdWords,
 } from '../lib/household';
 import { typeWords } from '../lib/organizationType';
+import { householdFromAfter, typesFor } from '../lib/typeHistory';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import DateField from './ui/DateField.vue';
@@ -60,8 +61,14 @@ async function save() {
     emit('saved');
   } catch (err) {
     // ui r153: the server's NOT_HOUSEHOLD (a day it wasn't one) in words.
+    // ui r154 (Product/UX r153 S4-4): the day it becomes one, when known.
     error.value =
-      notHouseholdWords(err, t, (x) => typeWords(x, t)) ?? handleError(err);
+      notHouseholdWords(
+        err,
+        t,
+        (x) => typeWords(x, t),
+        (asOf) => householdFromAfter(typesFor(session.company?.id), asOf)
+      ) ?? handleError(err);
   } finally {
     sending.value = false;
   }
