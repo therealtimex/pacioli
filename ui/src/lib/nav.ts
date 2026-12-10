@@ -48,6 +48,11 @@ export interface Link {
    * (household, micro): none of the forms is its own.
    */
   notHiddenChart?: boolean;
+  /**
+   * ui r148a (Product/UX 112b S2): not shown for a household business,
+   * which doesn't file corporate income tax (the CIT pages).
+   */
+  notHousehold?: boolean;
   /** issue 99: shown only for a US sole proprietor (Schedule C). */
   soleProprietor?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
@@ -76,9 +81,19 @@ const REPORTS: Link[] = [
   { to: '/vat-return', key: 'nav.vatReturn', vietnam: true },
   // issue 109 part 2 (ui r143): the PIT return and CIT by quarter, Vietnam only.
   { to: '/pit-return', key: 'nav.pitReturn', vietnam: true },
-  { to: '/cit-quarters', key: 'nav.citQuarters', vietnam: true },
+  {
+    to: '/cit-quarters',
+    key: 'nav.citQuarters',
+    vietnam: true,
+    notHousehold: true,
+  },
   // issue 109 part 3 (ui r144): the CIT return 03/TNDN, Vietnam only.
-  { to: '/cit-return', key: 'nav.citReturn', vietnam: true },
+  {
+    to: '/cit-return',
+    key: 'nav.citReturn',
+    vietnam: true,
+    notHousehold: true,
+  },
   // task 108b (issue 108): TT133's accounting books, Vietnam only.
   { to: '/books', key: 'nav.accountingBooks', vietnam: true },
   // issue 99 (task 99): Schedule C, for a US sole proprietor only.
@@ -295,6 +310,7 @@ export function useNav() {
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
         (!l.notHiddenChart || !hiddenChartType(session.companyView)) &&
+        (!l.notHousehold || !isHousehold(session.companyView)) &&
         (!l.approverOnly || session.role !== 'cashier') &&
         mayOpen(l.to)
     );

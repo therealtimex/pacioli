@@ -1232,7 +1232,8 @@ test('ui r143 2g: Reports → Vietnam: both pages, for a Vietnamese company; tit
     ['/cit-quarters', 'nav.citQuarters'],
   ])
     t.ok(
-      new RegExp(`to: '${to}', key: '${key}', vietnam: true`).test(nav),
+      // ui r148a: the entry may span lines (notHousehold added).
+      new RegExp(`to: '${to}',\\s*key: '${key}',\\s*vietnam: true`).test(nav),
       `${to}: a report link, Vietnam only`
     );
   const n = await import('../src/lib/nav');
