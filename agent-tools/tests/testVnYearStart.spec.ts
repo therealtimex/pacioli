@@ -485,6 +485,14 @@ test('TT99 pin 2: the second year, a dividend to 332, its close; 420a and 420b a
     ['1700000.00', '0.00'],
     'in the new year: 420a 1,700,000; 420b 0'
   );
+  // core-dev-2's day-one reading (reply-core-dev-r100-day-one.md, AGREE):
+  // the year start is a Closing Entry, not an Opening Entry, so the opening
+  // column (the year before's end) keeps last year's profit on 420b.
+  t.deepEqual(
+    [next.a.opening, next.b.opening],
+    ['500000.00', '1200000.00'],
+    'the opening column: 420a 500,000, 420b 1,200,000, as last year’s closing column'
+  );
 });
 
 test('yearStartTransfer(fyo, year): what the year start of a fiscal year is', async (t) => {

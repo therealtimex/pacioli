@@ -75,10 +75,11 @@
 # spec (tools r138); 333 with #99's testScheduleC and its page's
 # testScheduleCPage (task 99); 334 with testTt200Opening (#110-4, agent
 # r186); 335 with testVnTT99Forms (#110 part 2, core2 r123); 336 with
-# testEInvoiceAdjustingCore (#114 6a-core, core r99).
+# testEInvoiceAdjustingCore (#114 6a-core, core r99); 337 with
+# testVnYearStart (#110 year start, core r100).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=336
+MIN_SPEC_FILES=337
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
