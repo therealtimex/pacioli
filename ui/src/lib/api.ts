@@ -1006,6 +1006,17 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         householdTaxStatus?: { status: string; effectiveFrom: string };
         /** tools r144b (issue 116): a micro-enterprise's tax group, from a day. */
         microTaxGroup?: { vat: string; cit: string; effectiveFrom: string };
+        /**
+         * issue 101 (ui r156): an S corporation's shareholders, the owner's
+         * only: an issue or a transfer, dated.
+         */
+        shareholding?: ShareholdingWrite;
+        /** issue 101 (ui r156): withdraw the latest change, by its id. */
+        withdrawShareholding?: { change: string };
+        /** issue 101 (ui r156): the opening AAA of a fiscal year, stated. */
+        sCorpOpeningAAA?: { fiscalYear: string; amount: string | null };
+        /** issue 101 (ui r156): a shareholder's payroll code, stated. */
+        shareholderPayrollCode?: { party: string; payrollCode: string | null };
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -1017,6 +1028,21 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         actionId: string | null;
         /** tools r144: what a type request did (only when one was sent). */
         organizationTypeRequest?: OrganizationTypeRequest;
+        /** issue 101 (ui r156): what an S corporation write did. */
+        shareholdingRequest?: { changed: boolean; actionId: string | null };
+        withdrawShareholdingRequest?: {
+          changed: boolean;
+          actionId: string | null;
+        };
+        sCorpOpeningAAARequest?: {
+          changed: boolean;
+          actionId: string | null;
+          fiscalYearStart?: string;
+        };
+        shareholderPayrollCodeRequest?: {
+          changed: boolean;
+          actionId: string | null;
+        };
       }>(token, 'POST', 'api/approvals/settings', body),
 
     /** #11: the approver actions (the settings' audit log), newest first. */
@@ -1123,6 +1149,60 @@ export interface BatchStop {
   details: unknown;
 }
 
+/** issue 101 (ui r156): an issue or a transfer of shares, as the owner records it. */
+export type ShareholdingWrite =
+  | { kind: 'issued'; date: string; party: string; shares: number }
+  | {
+      kind: 'transferred';
+      date: string;
+      from: string;
+      to: string;
+      shares: number;
+    };
+/** One stored row: one party's count from a day (agent-tools/shareholding.ts). */
+export interface ShareholdingRowView {
+  party: string;
+  shares: number;
+  effectiveFrom: string;
+  kind: 'issued' | 'transferred' | 'correction';
+  changeDate: string;
+  approverId: string;
+  reason: string;
+  actionId: string | null;
+  withdrawn?: boolean;
+}
+export interface ShareholdingSettings {
+  asOf: string;
+  shareholders: { party: string; shares: number }[];
+  totalShares: number;
+  /** Every row, sorted by the day it counts from, then as recorded. */
+  history: ShareholdingRowView[];
+  /** The changes in force, latest first; a transfer's parties seller first. */
+  changes: {
+    change: string;
+    kind: 'issued' | 'transferred' | 'correction';
+    changeDate: string;
+    effectiveFrom: string;
+    parties: string[];
+    words: string;
+    withdrawable: boolean;
+  }[];
+}
+export interface SCorpStatedFigures {
+  openingAAA: {
+    fiscalYearStart: string;
+    amount: string;
+    approverId: string;
+    actionId: string | null;
+  }[];
+  payrollCodes: {
+    party: string;
+    payrollCode: string;
+    approverId: string;
+    actionId: string | null;
+  }[];
+}
+
 /** issue 101 (tools r152b): which fiscal year's start an S election is from. */
 export type SElectionFrom = 'thisFiscalYear' | 'nextFiscalYear';
 
@@ -1171,6 +1251,18 @@ export interface ApprovalSettings {
    * and the next's (IRC §1362(b)). The owner chooses one.
    */
   sElectionFrom?: { thisFiscalYear: string; nextFiscalYear: string };
+  /**
+   * issue 101 (tools r152, r152b; ui r156): an S corporation's shareholders:
+   * today's (`asOf`), every row recorded (withdrawn ones marked), and the
+   * changes in force, latest first, with which can be withdrawn now.
+   * Absent unless the company is an S corporation today or has rows.
+   */
+  shareholding?: ShareholdingSettings;
+  /**
+   * issue 101 (tools r153; ui r156): the figures the owner stated for Form
+   * 1120-S: each fiscal year's opening AAA, and shareholders' payroll codes.
+   */
+  sCorpStatedFigures?: SCorpStatedFigures;
   /**
    * issue 116 (tools r144b on the page): a micro-enterprise's tax group, today
    * or from the day micro takes effect (`asOf`); absent for any other
