@@ -713,9 +713,14 @@ test('r125: F01-DNN, B: the day-one Opening Entry is its Số dư đầu năm; t
   const tb = await read(B, 'get_trial_balance_tt133', YEAR);
   const r111 = tb.rows.find((r: Any) => r.accountNumber === '111');
   t.deepEqual(
-    [Number(r111?.openingDebit), Number(r111?.periodDebit)],
-    [0, 20000000],
-    'get_trial_balance_tt133 unchanged: there the opening entry is the period’s'
+    [
+      Number(r111?.openingDebit),
+      Number(r111?.periodDebit),
+      Number(r111?.periodCredit),
+      Number(r111?.closingDebit),
+    ],
+    [20000000, 0, 5000000, 15000000],
+    'core2 r127: get_trial_balance_tt133 follows B01 too: the opening entry is its opening, the day-one expense the year’s'
   );
   t.end();
 });
@@ -817,6 +822,51 @@ test('r125: the books, C: an Opening Entry after earlier rows stays a row of the
     ],
     [[M(0), M(10), M(10)], [M(100), M(0), M(100)], true],
     '111: the Opening Entry’s 10 is a row of the year; 112: 100 from 2025'
+  );
+  t.end();
+});
+
+test('r127: B09’s movement tables follow B01: the day-one Opening Entry is the opening column, not an increase', async (t) => {
+  const v13 = await read(B, 'get_statutory_form', {
+    form: 'VN-B09-DNN-V13',
+    ...YEAR,
+  });
+  t.deepEqual(
+    line(v13, '1').amounts,
+    {
+      periodOpening: M(200),
+      increase: M(0),
+      decrease: M(0),
+      periodClosing: M(200),
+    },
+    'B, TT133 V.13: capital 200 opens the year (as B01a’s opening), no increase'
+  );
+  const c13 = await read(C, 'get_statutory_form', {
+    form: 'VN-B09-DNN-V13',
+    ...YEAR,
+  });
+  t.deepEqual(
+    line(c13, '1').amounts,
+    {
+      periodOpening: M(100),
+      increase: M(10),
+      decrease: M(0),
+      periodClosing: M(110),
+    },
+    'C: an Opening Entry after earlier rows stays an increase'
+  );
+  const v27 = await read(A, 'get_statutory_form', {
+    form: 'VN-B09-DN-V27',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [
+      line(v27, '1').amounts.periodOpening,
+      line(v27, '1').amounts.increase,
+      line(v27, '1').amounts.periodClosing,
+    ],
+    [M(300), M(0), M(300)],
+    'A, tt99 V.27: the TT200 opening is the opening column (300), as B01-DN’s'
   );
   t.end();
 });
