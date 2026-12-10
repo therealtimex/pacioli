@@ -21,6 +21,7 @@ import os from 'os';
 import path from 'path';
 import { companyToday } from 'models/companyTimeZone';
 import { companyFyo } from 'server/companies';
+import { recordConfigAudit } from 'agent-tools/auditLog';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 
@@ -619,6 +620,52 @@ test('agent r204 (ui r157): a card method with no account, and one never put on 
     name: 'Card',
     account: 'Card Clearing',
   });
+  t.end();
+});
+
+test('agent r205 (verifier r153 S4-1): the latest switch record for a method is the one read', async (t) => {
+  const fyo = companyFyo()!;
+  // Card Three posts to the bank. An earlier record says its clearing
+  // account was the bank; a later one says Card Clearing: the later wins,
+  // so it is not on clearing.
+  const record = (key: string, clearingAccount: string) =>
+    recordConfigAudit(fyo, {
+      tool: 'set_till_settings',
+      kind: 'SettingChanged',
+      key,
+      agentId: 'human:Card Owner Example',
+      reason: 'synthetic',
+      targetType: 'PaymentMethod',
+      targetName: 'Card Three',
+      before: {},
+      after: { cardClearing: { method: 'Card Three', clearingAccount } },
+    });
+  // Audit records are insert-only: "later" is inserted later (a pause
+  // between, so their created times differ).
+  const pause = () => new Promise((r) => setTimeout(r, 25));
+  await record('r205-early', n.bank);
+  await pause();
+  await record('r205-late', 'Card Clearing');
+  const read = async () =>
+    (
+      (await call('GET', '/api/view/card-clearing', OWNER_KEY)).json
+        .methods as Any[]
+    ).find((m) => m.name === 'Card Three');
+  const three = await read();
+  t.deepEqual(
+    [three.onClearing, three.clearingAccount],
+    [false, 'Card Clearing'],
+    'the later record (Card Clearing) is read, not the earlier (the bank)'
+  );
+  // A third record, the bank again, is now the latest.
+  await pause();
+  await record('r205-latest', n.bank);
+  const again = await read();
+  t.deepEqual(
+    [again.onClearing, again.clearingAccount],
+    [true, n.bank],
+    'a later record for the bank: it is read'
+  );
   t.end();
 });
 

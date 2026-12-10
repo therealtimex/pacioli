@@ -58,6 +58,7 @@
  * There is no loopback exemption, the agent token is refused, and the
  * agent-tools surface refuses the approver token (see agent-tools/http.ts).
  */
+import { einvoiceSettings, setEInvoiceSymbol } from './einvoiceSettings';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import {
@@ -559,6 +560,18 @@ const settingsSpec = s.object({
       payrollCode: s.nullable(
         s.string({ max: 40 }),
         'Their anonymous employee code from the payroll sheet (never a name), for the no-wages check on get_form_1120s_summary. null clears it.'
+      ),
+    })
+  ),
+  // #114 (agent r205): the e-invoice template and series (Vietnam), the
+  // owner's path: any time, e-invoicing on or off.
+  einvoice: s.optional(
+    s.object({
+      template: s.optional(
+        s.nullable(s.string({ max: 1 }), 'The template (mẫu số), one digit 1–9. null clears it.')
+      ),
+      series: s.optional(
+        s.nullable(s.string({ max: 7 }), 'The series (ký hiệu), six characters such as C26TAA. null clears it.')
       ),
     })
   ),
@@ -1521,6 +1534,8 @@ async function handleDrafting(
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
           ...(await shareholdingSettings(fyo, await companyToday(fyo))),
           ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
+          // #114 (agent r205): null outside Vietnam.
+          einvoice: await einvoiceSettings(fyo),
         })),
       },
     };
@@ -1547,11 +1562,12 @@ async function handleDrafting(
     input.shareholding === undefined &&
     input.withdrawShareholding === undefined &&
     input.sCorpOpeningAAA === undefined &&
-    input.shareholderPayrollCode === undefined
+    input.shareholderPayrollCode === undefined &&
+    input.einvoice === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, sCorpOpeningAAA or shareholderPayrollCode',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, sCorpOpeningAAA, shareholderPayrollCode or einvoice',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1660,6 +1676,11 @@ async function handleDrafting(
             ...input.shareholderPayrollCode,
             ...who,
           });
+    // #114 (agent r205): the owner's e-invoice template and series.
+    const einvoice =
+      input.einvoice === undefined
+        ? null
+        : await setEInvoiceSymbol(fyo, input.einvoice, { kind: 'owner', ...who });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -1672,6 +1693,8 @@ async function handleDrafting(
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
         ...(await shareholdingSettings(fyo, await companyToday(fyo))),
         ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
+        // #114 (agent r205): null outside Vietnam.
+        einvoice: await einvoiceSettings(fyo),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -1688,6 +1711,7 @@ async function handleDrafting(
       ...(withdrawn ? { withdrawShareholdingRequest: withdrawn } : {}),
       ...(openingAAA ? { sCorpOpeningAAARequest: openingAAA } : {}),
       ...(payrollCode ? { shareholderPayrollCodeRequest: payrollCode } : {}),
+      ...(einvoice ? { einvoiceRequest: einvoice } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -1700,7 +1724,8 @@ async function handleDrafting(
           shares?.changed ||
           withdrawn?.changed ||
           openingAAA?.changed ||
-          payrollCode?.changed
+          payrollCode?.changed ||
+          einvoice?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:

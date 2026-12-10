@@ -315,6 +315,13 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
           fyo,
           await companyToday(fyo)
         ),
+        // #114 (agent r205): the e-invoice template and series, unset.
+        einvoice: {
+          template: null,
+          series: null,
+          symbol: null,
+          einvoicing: 'off',
+        },
       },
     ],
     'GET: both settings and the time zone (#84)'
