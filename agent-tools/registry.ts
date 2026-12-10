@@ -98,6 +98,7 @@ import { getMicroStatusTool } from './tools/microStatus';
 import { createDraftOpeningFromTt132Tool } from './tools/microOpening';
 import { draftCardPayoutTool, getCardClearingTool } from './tools/cardClearing';
 import { draftShareholderDistributionTool } from './tools/shareholderDistribution';
+import { setEInvoiceSettingsTool } from './tools/einvoiceSettings';
 import {
   getHouseholdTaxStatusTool,
   getHouseholdThresholdTool,
@@ -569,6 +570,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     updatePartyAccountTool,
     updatePartyPaymentTerms,
     setTillSettingsTool,
+    // #114 (agent r205): the e-invoice template and series, while off.
+    setEInvoiceSettingsTool,
     createDraftClosingEntriesTool,
     getPeriodCloseCheckTool,
     createDraftSettlementTool,
