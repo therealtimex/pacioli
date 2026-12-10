@@ -18,12 +18,16 @@ import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import {
-  creditReductionShort,
   FORM_940_LINES,
   FORM_940_PART5,
+  nothingDue,
   payrollYearCsv,
   payrollYearFileName,
+  NOTE_PLACES,
+  NOTES_SAID,
+  shownNotes,
   w3TieBox,
+  w3TiesInOrder,
 } from '../src/lib/payrollYear';
 import {
   PAYROLL_YEAR_CA,
@@ -163,6 +167,7 @@ async function sheetOf(year: Any, lang: Lang = 'en', nonprofit = false) {
     m,
     byTest,
     text: (id: string) => byTest(id).map(flat).join(' '),
+    one: (id: string) => byTest(id)[0] ?? null,
     where: (k: string, v: unknown) => all().filter((n) => n.props[k] === v),
     all: () => flat(m.root),
   };
@@ -170,48 +175,17 @@ async function sheetOf(year: Any, lang: Lang = 'en', nonprofit = false) {
 
 /* ------------------------------------------------------------------ */
 
-test('r150 a: the likeliest tie: FUTA Payable short by exactly line 11', (t) => {
-  t.equal(
-    creditReductionShort(PAYROLL_YEAR_CA.form940),
-    PAYROLL_YEAR_CA.form940.lines!['11'],
-    'California at 0.6% only: the credit reduction is the amount to accrue'
-  );
-  t.equal(
-    creditReductionShort(PAYROLL_YEAR_LATE.form940),
-    '2100.00',
-    'the late year too: short by its line 11'
-  );
-  const paid = {
-    ...PAYROLL_YEAR_CA.form940,
-    ties: PAYROLL_YEAR_CA.form940.ties.map((x) =>
-      x.tie === 'futa_account' ? { ...x, ok: true, difference: '0.00' } : x
-    ),
-  };
-  t.equal(creditReductionShort(paid), null, 'a clean tie: nothing to accrue');
-  const other = {
-    ...PAYROLL_YEAR_CA.form940,
-    ties: PAYROLL_YEAR_CA.form940.ties.map((x) =>
-      x.tie === 'futa_account' ? { ...x, difference: '-10.00' } : x
-    ),
-  };
-  t.equal(
-    creditReductionShort(other),
-    null,
-    'short by something else: not called the credit reduction'
-  );
-  const over = {
-    ...PAYROLL_YEAR_CA.form940,
-    ties: PAYROLL_YEAR_CA.form940.ties.map((x) =>
-      x.tie === 'futa_account'
-        ? { ...x, difference: PAYROLL_YEAR_CA.form940.lines!['11'] }
-        : x
-    ),
-  };
-  t.equal(creditReductionShort(over), null, 'over by line 11 is not short');
-  t.equal(
-    creditReductionShort(PAYROLL_YEAR_NONPROFIT.form940),
-    null,
-    'no Form 940: nothing'
+test('r150 a: the likeliest tie, coded by core r105: FUTA Payable short by exactly line 11', (t) => {
+  const tie = PAYROLL_YEAR_CA.form940.ties.find(
+    (x) => x.tie === 'futa_account'
+  )!;
+  t.deepEqual(
+    [tie.code, tie.params],
+    [
+      'f940_futa_short_by_credit_reduction',
+      { amount: PAYROLL_YEAR_CA.form940.lines!['11'] },
+    ],
+    'California at 0.6% only: the code and the amount to accrue (line 11)'
   );
   t.deepEqual(
     ['box_1', 'box_4', 'box_2_runs', 'states'].map(w3TieBox),
@@ -231,8 +205,9 @@ test('r150 b: the CSV holds the year, and nothing per person', (t) => {
       `line ${l} has its row`
     );
   t.ok(
-    rows.includes('4,') && rows.includes('5,'),
-    'lines 4 and 5: empty, never 0'
+    rows.some((r) => /^4,,not in the books: /.test(r)) &&
+      rows.some((r) => /^5,,"not in the books: [^"]*\$7,000\)"$/.test(r)),
+    'lines 4 and 5: empty, never 0, with the reason (Product/UX S4)'
   );
   t.ok(
     rows.some((r) => r.startsWith('scheduleA,CA,')),
@@ -246,12 +221,23 @@ test('r150 b: the CSV holds the year, and nothing per person', (t) => {
     rows.some((r) => r.startsWith('futa_account,no,')),
     'the ties, the one off said no'
   );
-  t.ok(rows.includes('c,'), 'box c not known: empty');
+  t.ok(
+    rows.includes('c,,not known: the company keeps no employee totals'),
+    'box c not known: empty, with the reason'
+  );
   t.ok(
     rows.some((r) => r.startsWith('state,CA,')),
     'the W-3’s state row'
   );
-  t.notOk(/employee/i.test(csv), 'no employee column or row');
+  t.notOk(
+    rows.some((r) => /employee/i.test(r.split(',')[0])) ||
+      /employee/i.test(
+        rows
+          .filter((r) => /^(line|tie|w3 box|quarter|scheduleA),/.test(r))
+          .join()
+      ),
+    'no employee column or row (a reason may name the employee’s year)'
+  );
   t.equal(payrollYearFileName(PAYROLL_YEAR_CA), 'Payroll-taxes-2026-year.csv');
   const np = payrollYearCsv(PAYROLL_YEAR_NONPROFIT).split('\r\n');
   t.ok(np.includes('form940Applies,no'), 'a nonprofit: no Form 940');
@@ -269,7 +255,7 @@ test('r150 b: the CSV holds the year, and nothing per person', (t) => {
 test('r150 c: every new word in en, vi and pl, and not left in English', (t) => {
   const en = words('en');
   const keys = Object.keys(en).filter((k) =>
-    /^payrollTaxes\.(f940\.|w3\.|part\.|yearHeading$|previewYear$|status\.carried$)/.test(
+    /^payrollTaxes\.(f940\.|w3\.|part\.|note\.|yearHeading$|previewYear$|status\.carried$)/.test(
       k
     )
   );
@@ -312,8 +298,14 @@ test('r150 d: Form 940 by line; lines 4 and 5 said, never 0', async (t) => {
       const line = (l: string) => flat(s.where('data-line', l)[0]);
       for (const l of ['4', '5']) {
         t.ok(
-          line(l).includes(m['payrollTaxes.f940.notInBooks']),
-          `${lang}: line ${l} says it needs each employee’s year`
+          line(l).includes(
+            m[
+              l === '4'
+                ? 'payrollTaxes.f940.notInBooks'
+                : 'payrollTaxes.f940.asLine4'
+            ]
+          ),
+          `${lang}: line ${l} said (line 5 "as line 4", Product/UX S4)`
         );
         t.notOk(/\b0[.,]00\b/.test(line(l)), `${lang}: line ${l} not 0`);
       }
@@ -464,8 +456,8 @@ test('r150 g: the ties in plain words; the short one says what to do', async (t)
       s.where('data-tie', 'states').find((n) => n.tag === 'li') as TestNode
     );
     t.ok(
-      /PRUN-2026-08-y26-1 \(CA, NV\)/.test(states),
-      'the states tie names the run and its states'
+      /PRUN-2026-08-y26-1, with 3,000\.00 of FUTA wages/.test(states),
+      'the states tie names the run and its FUTA wages (core r105’s code)'
     );
     t.ok(
       /PRUN-2026-08-y26-1/.test(s.text('payroll-year-unallocated')) &&
@@ -713,6 +705,381 @@ test('r150 l: 2027 refused in words', async (t) => {
     t.equal(page.byTest('payroll-year-sheet').length, 0, 'no sheet');
   } finally {
     page.unmount();
+  }
+  t.end();
+});
+
+test('r150b m: the lib: coded notes placed, ties in box order, nothing due', (t) => {
+  const f = PAYROLL_YEAR_CA.form940;
+  t.deepEqual(
+    f.noteCodes!.map((c) => c.code),
+    [
+      'f940_lines_4_5',
+      'f940_lines_9_10',
+      'f940_credit_reduction',
+      'holidays_unknown',
+    ],
+    'the sample’s codes, as core r105 gives them'
+  );
+  t.deepEqual(
+    shownNotes(f.notes, f.noteCodes, 'form').map((n) => [n.place, n.code]),
+    [
+      ['scheduleA', 'f940_credit_reduction'],
+      ['due', 'holidays_unknown'],
+    ],
+    'lines 4/5 and 9/10 already said; the credit reduction by Schedule A; the holidays by Due'
+  );
+  t.deepEqual(
+    shownNotes(
+      ['a', 'b', 'c', 'd'],
+      [
+        {
+          code: 'f940_early_deposits',
+          params: { amount: '300.00', before: '2026-01-01' },
+        },
+        {
+          code: 'f940_earlier_year_first',
+          params: { year: 2025, shortfall: '12.00', took: '12.00' },
+        },
+        { code: 'something_new', params: {} },
+        { code: 'f940_part5_blank', params: { over: '500' } },
+      ],
+      'form'
+    ).map((n) => [n.place, n.code, n.text]),
+    [
+      ['line13', 'f940_early_deposits', 'a'],
+      ['line13', 'f940_earlier_year_first', 'b'],
+      ['form', null, 'c'],
+    ],
+    'line 13’s two notes beside it; an unknown code in English under the form; Part 5 blank not repeated'
+  );
+  t.deepEqual(
+    shownNotes(['x'], undefined, 'w3').map((n) => [n.place, n.code]),
+    [['w3', null]],
+    'a note with no code: in English, under its table'
+  );
+  t.deepEqual(
+    shownNotes(
+      PAYROLL_YEAR_CA.w2Totals.notes,
+      PAYROLL_YEAR_CA.w2Totals.noteCodes,
+      'w3'
+    ),
+    [],
+    'the W-2 notes the sheet already says'
+  );
+  t.ok(
+    [...NOTES_SAID].every((c) => !(c in NOTE_PLACES)),
+    'a note is either said already or placed, not both'
+  );
+  for (const lang of LANGS)
+    t.deepEqual(
+      Object.keys(NOTE_PLACES).filter(
+        (c) => !words(lang)[`payrollTaxes.note.${c}`]
+      ),
+      [],
+      `${lang}: every placed code has words`
+    );
+  t.deepEqual(
+    w3TiesInOrder(PAYROLL_YEAR_CA.w2Totals.ties).map((x) => x.tie),
+    [
+      'box_1',
+      'box_2',
+      'box_2_runs',
+      'box_3',
+      'box_4',
+      'box_5',
+      'box_6',
+      'box_7',
+    ],
+    'the W-3 ties by box, box 2’s runs after box 2'
+  );
+  const q = (liability: string, carriedIn: string, paid: string) =>
+    nothingDue({
+      ...PAYROLL_YEAR_CA.form940.quarters[0],
+      liability,
+      carriedIn,
+      paid,
+    });
+  t.deepEqual(
+    [
+      q('0.00', '0.00', '0.00'),
+      q('0.00', '210.00', '0.00'),
+      q('18.00', '0.00', '0.00'),
+      q('0.00', '0.00', '5.00'),
+    ],
+    [true, false, false, false],
+    'nothing due: no liability, nothing carried in, nothing paid'
+  );
+  t.end();
+});
+
+test('r150b n: Product/UX r150 on the sheet', async (t) => {
+  const li = (n: TestNode | null) =>
+    allNodes(n as TestNode).find(
+      (x) => x.props['data-test'] === 'payroll-year-note'
+    );
+  let s = await sheetOf(PAYROLL_YEAR_LATE);
+  try {
+    const heads = allNodes(s.one('payroll-year-deposit-table') as TestNode)
+      .filter((n) => n.tag === 'th' && n.props.scope === 'col')
+      .map(flat);
+    t.equal(
+      heads.indexOf(words('en')['payrollTaxes.col.state']),
+      1,
+      'the status column second, visible at 390 (S3-1)'
+    );
+    const q2 = s.byTest('payroll-year-deposit')[1];
+    t.equal(
+      q2.props['data-status'],
+      'nothing',
+      'Q2: no liability, nothing carried, nothing paid'
+    );
+    t.ok(
+      flat(q2).includes(words('en')['payrollTaxes.f940.nothingDue']) &&
+        flat(
+          allNodes(q2).find((n) => n.props['data-test'] === 'payroll-year-due')
+        ) === '—',
+      '“Nothing due”, with no due date (S3-2)'
+    );
+    t.equal(
+      s.byTest('payroll-year-deposit')[2].props['data-status'],
+      'carried',
+      'Q3’s 18.00: carried'
+    );
+    t.ok(
+      s
+        .text('payroll-year-unallocated')
+        .includes(words('en')['payrollTaxes.f940.unallocatedDo']) &&
+        !/needs each run’s one state/.test(s.text('payroll-year-unallocated')),
+      'the runs not given a state: what to do (S3-4)'
+    );
+  } finally {
+    s.m.unmount();
+  }
+  for (const [lang, pct] of [
+    ['en', '1.5%'],
+    ['vi', '1,5%'],
+    ['pl', '1,5%'],
+  ] as const) {
+    s = await sheetOf(PAYROLL_YEAR_CA, lang);
+    try {
+      t.ok(
+        s.text('payroll-year-schedule-a').includes(`× ${pct} =`),
+        `${lang}: the rate ${pct} (S4)`
+      );
+      const sched = s.one('payroll-year-notes-schedule-a');
+      const dep = s.one('payroll-year-notes-deposits');
+      const m = words(lang);
+      t.ok(
+        li(sched)?.props['data-code'] === 'f940_credit_reduction' &&
+          li(sched)?.props.lang === undefined &&
+          flat(sched) ===
+            m['payrollTaxes.note.f940_credit_reduction']
+              .replace('{rates}', `CA ${pct}`)
+              .replace('{year}', '2026'),
+        `${lang}: the credit reduction’s source by Schedule A, in ${lang} (S3-3)`
+      );
+      t.ok(
+        li(dep)?.props['data-code'] === 'holidays_unknown' &&
+          li(dep)?.props.lang === undefined &&
+          flat(dep) ===
+            m['payrollTaxes.note.holidays_unknown'].replace('{years}', '2027'),
+        `${lang}: the 2027 holiday caveat by the due dates, in ${lang} (S3-3)`
+      );
+      t.equal(
+        s.byTest('payroll-year-notes-form').length,
+        0,
+        `${lang}: nothing else for the form`
+      );
+      t.equal(
+        s.byTest('payroll-year-notes-w3').length,
+        0,
+        `${lang}: the W-2 notes already said`
+      );
+      t.notOk(
+        /Lines 4 and 5 need/.test(s.all()),
+        `${lang}: lines 4/5’s note not repeated`
+      );
+      t.deepEqual(
+        s
+          .where('data-tie', 'box_1')
+          .concat(
+            ...[
+              'box_2',
+              'box_2_runs',
+              'box_3',
+              'box_4',
+              'box_5',
+              'box_6',
+              'box_7',
+            ].map((k) => s.where('data-tie', k))
+          )
+          .filter((n) => n.tag === 'li').length,
+        8,
+        `${lang}: eight W-3 ties`
+      );
+    } finally {
+      s.m.unmount();
+    }
+  }
+  const order = await sheetOf(PAYROLL_YEAR_CA);
+  try {
+    const ties = allNodes(order.one('payroll-year-w3') as TestNode)
+      .filter((n) => n.tag === 'li' && n.props['data-tie'])
+      .map((n) => n.props['data-tie']);
+    t.deepEqual(
+      ties,
+      [
+        'box_1',
+        'box_2',
+        'box_2_runs',
+        'box_3',
+        'box_4',
+        'box_5',
+        'box_6',
+        'box_7',
+      ],
+      'the W-3 ties in box order on the sheet (S4)'
+    );
+  } finally {
+    order.m.unmount();
+  }
+  // core r105's line 13 notes (r67b R1 and P2) and codes the page lacks.
+  const extra = {
+    ...PAYROLL_YEAR_CA,
+    form940: {
+      ...PAYROLL_YEAR_CA.form940,
+      notes: [
+        ...PAYROLL_YEAR_CA.form940.notes,
+        'early (English)',
+        'earlier (English)',
+        'A new note.',
+      ],
+      noteCodes: [
+        ...PAYROLL_YEAR_CA.form940.noteCodes!,
+        {
+          code: 'f940_early_deposits',
+          params: { amount: '300.00', before: '2026-01-01' },
+        },
+        {
+          code: 'f940_earlier_year_first',
+          params: { year: 2025, shortfall: '12.00', took: '12.00' },
+        },
+        { code: 'something_new', params: {} },
+      ],
+    },
+    w2Totals: {
+      ...PAYROLL_YEAR_CA.w2Totals,
+      notes: ['runs (English)', 'A new W-2 note.'],
+      noteCodes: [
+        {
+          code: 'w2_runs_without_totals',
+          params: { kept: 1, total: 3, without: ['PRUN-A', 'PRUN-B'] },
+        },
+        { code: 'w2_something_new', params: {} },
+      ],
+    },
+  };
+  s = await sheetOf(extra, 'pl');
+  try {
+    const m = words('pl');
+    const row13 = s.where('data-line', '13')[0];
+    const by13 = allNodes(row13).filter(
+      (n) => n.props['data-test'] === 'payroll-year-note'
+    );
+    t.deepEqual(
+      by13.map((n) => [n.props['data-code'], n.props.lang]),
+      [
+        ['f940_early_deposits', undefined],
+        ['f940_earlier_year_first', undefined],
+      ],
+      'line 13’s two notes beside line 13, in Polish'
+    );
+    t.ok(
+      flat(by13[0]).startsWith(
+        m['payrollTaxes.note.f940_early_deposits'].split('{')[0]
+      ) &&
+        /300,00/.test(flat(by13[0])) &&
+        /01\.01\.2026/.test(flat(by13[0])),
+      'the deposit before January 1: its amount and day, the Polish way'
+    );
+    t.ok(
+      /2025/.test(flat(by13[1])) &&
+        /12,00/.test(flat(by13[1])) &&
+        !/\{/.test(flat(by13[1])),
+      'the earlier year’s shortfall: year and amounts filled'
+    );
+    const form = s.one('payroll-year-notes-form');
+    t.ok(
+      flat(form) === 'A new note.' &&
+        li(form)?.props.lang === 'en' &&
+        li(form)?.props['data-code'] === '',
+      'a code the page has no words for: in English (lang en) under the form'
+    );
+    const w3 = allNodes(s.one('payroll-year-notes-w3') as TestNode).filter(
+      (n) => n.props['data-test'] === 'payroll-year-note'
+    );
+    t.deepEqual(
+      w3.map((n) => [n.props['data-code'], n.props.lang]),
+      [
+        ['w2_runs_without_totals', undefined],
+        ['', 'en'],
+      ],
+      'the W-2 notes under the W-3: the coded one in Polish, the new one in English'
+    );
+    t.ok(
+      /PRUN-A, PRUN-B/.test(flat(w3[0])) &&
+        /\b1\b/.test(flat(w3[0])) &&
+        /\b3\b/.test(flat(w3[0])),
+      'the runs without totals named, with their count'
+    );
+  } finally {
+    s.m.unmount();
+  }
+  // Ortiz Studio's Q4 (Product/UX S3-2): due 2027-02-01, nothing owed or paid.
+  const quiet = {
+    ...PAYROLL_YEAR_LATE,
+    form940: {
+      ...PAYROLL_YEAR_LATE.form940,
+      quarters: PAYROLL_YEAR_LATE.form940.quarters.map((q) =>
+        q.quarter.endsWith('Q4')
+          ? {
+              ...q,
+              liability: '0.00',
+              carriedIn: '0.00',
+              amountDue: '0.00',
+              paid: '0.00',
+              status: 'paid' as const,
+            }
+          : q
+      ),
+    },
+  };
+  s = await sheetOf(quiet);
+  try {
+    const q4 = s.byTest('payroll-year-deposit')[3];
+    t.ok(
+      q4.props['data-status'] === 'nothing' &&
+        flat(
+          allNodes(q4).find((n) => n.props['data-test'] === 'payroll-year-due')
+        ) === '—' &&
+        !/2027/.test(flat(q4)) &&
+        !flat(q4).includes(words('en')['payrollTaxes.status.paid']),
+      'a zero Q4 with a due date: “Nothing due”, no date, not “Paid on time”'
+    );
+  } finally {
+    s.m.unmount();
+  }
+  s = await sheetOf(PAYROLL_YEAR_NONPROFIT, 'en', true);
+  try {
+    t.notOk(
+      ['form', 'schedule-a', 'deposits'].some(
+        (k) => s.byTest(`payroll-year-notes-${k}`).length
+      ),
+      'a nonprofit: the 501(c)(3) note not repeated'
+    );
+  } finally {
+    s.m.unmount();
   }
   t.end();
 });

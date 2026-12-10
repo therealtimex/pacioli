@@ -46,6 +46,8 @@ export interface Form940 {
   quarters: Form940Quarter[];
   ties: Tie[];
   notes: string[];
+  /** core r105: each note's code and params, index by index. */
+  noteCodes?: PayrollNote[];
 }
 
 export interface W2Totals {
@@ -63,6 +65,8 @@ export interface W2Totals {
   };
   ties: Tie[];
   notes: string[];
+  /** core r105: each note's code and params, index by index. */
+  noteCodes?: PayrollNote[];
 }
 
 export interface PayrollYear {
@@ -104,16 +108,86 @@ export const FORM_940_NOT_MONEY = new Set(['1a', '1b', '2']);
 export const W3_BOXES = ['1', '2', '3', '4', '5', '6', '7'] as const;
 
 /**
- * The tie the owner is likeliest to meet: FUTA Payable short by exactly
- * line 11 (the provider accrued 0.6% only, not the credit reduction).
- * The amount to accrue by a journal entry, or null.
+ * ui r150b (Product/UX S3-2): a quarter with no liability, nothing carried
+ * in and nothing paid has nothing due (the view says carried or paid).
  */
-export function creditReductionShort(f: Form940): string | null {
-  const x = f.ties.find((t) => t.tie === 'futa_account');
-  const l11 = f.lines?.['11'];
-  if (!x || x.ok || !l11 || Number(l11) === 0 || x.difference === null)
-    return null;
-  return Math.abs(Number(x.difference) + Number(l11)) < 0.005 ? l11 : null;
+export const nothingDue = (q: Form940Quarter) =>
+  [q.liability, q.carriedIn, q.paid].every((v) => Number(v) === 0);
+
+/** A note as core r105 codes it: index by index with the English `notes`. */
+export interface PayrollNote {
+  code: string;
+  params: Record<string, string | number | string[]>;
+}
+
+/** Where a note shows: beside the figure it qualifies. */
+export type NotePlace = 'line13' | 'scheduleA' | 'due' | 'form' | 'w3';
+
+/**
+ * The notes the sheet already says in the reader's language (Product/UX
+ * r150: don't show them twice): lines 4 and 5, 9 and 10, Part 5 left
+ * blank, no FUTA (the page's words), and the W-2's per person, boxes 8–14
+ * and box c.
+ */
+export const NOTES_SAID = new Set([
+  'us_nonprofit_no_futa',
+  'f940_no_futa_account',
+  'f940_lines_4_5',
+  'f940_lines_9_10',
+  'f940_part5_blank',
+  'w2_no_employee_totals',
+  'w2_boxes_8_14',
+  'w2_box_c_null',
+]);
+/** The coded notes the page words (`payrollTaxes.note.<code>`), and where. */
+export const NOTE_PLACES: Record<string, NotePlace> = {
+  f940_early_deposits: 'line13',
+  f940_earlier_year_first: 'line13',
+  f940_credit_reduction: 'scheduleA',
+  holidays_unknown: 'due',
+  w2_runs_without_totals: 'w3',
+};
+
+/** A note to show: worded by its code, or (an unknown code) in English. */
+export interface ShownNote {
+  place: NotePlace;
+  /** Null: no words for it here; show `text`, in English (lang="en"). */
+  code: string | null;
+  params: PayrollNote['params'];
+  text: string;
+}
+
+/**
+ * The view's notes the sheet shows, each by its code beside its figure;
+ * a note with no code, or one the page has no words for, shows in English
+ * where `fallback` says (under its table).
+ */
+export function shownNotes(
+  notes: string[],
+  codes: PayrollNote[] | undefined,
+  fallback: 'form' | 'w3'
+): ShownNote[] {
+  const out: ShownNote[] = [];
+  notes.forEach((text, i) => {
+    const c = codes?.[i];
+    if (c && NOTES_SAID.has(c.code)) return;
+    const place = c ? NOTE_PLACES[c.code] : undefined;
+    out.push(
+      place && c
+        ? { place, code: c.code, params: c.params, text }
+        : { place: fallback, code: null, params: {}, text }
+    );
+  });
+  return out;
+}
+
+/** The W-3 ties in box order; a box's own tie before its runs' tie. */
+export function w3TiesInOrder(ties: Tie[]): Tie[] {
+  const key = (x: Tie) => {
+    const m = /^box_(\d+)(_.*)?$/.exec(x.tie);
+    return m ? Number(m[1]) + (m[2] ? 0.5 : 0) : 99;
+  };
+  return [...ties].sort((x, z) => key(x) - key(z));
 }
 
 /** A W-3 tie's box ('box_4' → '4'); null for the runs' tie. */
@@ -133,12 +207,12 @@ export function payrollYearCsv(p: PayrollYear): string {
     ['year', String(f.year)],
     ['form940Applies', f.applies ? 'yes' : 'no'],
     [],
-    ['line', 'value'],
+    ['line', 'value', 'note'],
     ...(f.lines
-      ? [...FORM_940_LINES, ...FORM_940_PART5].map((l) => [
-          l,
-          f.lines?.[l] ?? '',
-        ])
+      ? [...FORM_940_LINES, ...FORM_940_PART5].map((l) => {
+          const v = f.lines?.[l] ?? null;
+          return [l, v ?? '', v === null ? CSV_BLANK[l] ?? '' : ''];
+        })
       : []),
     [],
     ['scheduleA', 'state', 'futaWages', 'reduction', 'amount'],
@@ -190,12 +264,22 @@ export function payrollYearCsv(p: PayrollYear): string {
     [],
     ['w3 box', 'value'],
     ...W3_BOXES.map((b) => [b, w.w3[b]]),
-    ['c', w.w3.c === null ? '' : String(w.w3.c)],
+    w.w3.c === null ? ['c', '', CSV_BLANK.c] : ['c', String(w.w3.c)],
     ...w.w3.states.map((s) => ['state', s.state, s['16'], s['17']]),
     ...w.w3.localities.map((l) => ['locality', l.locality, l['18'], l['19']]),
   ];
   return `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
+
+/**
+ * ui r150b (Product/UX S4): why a CSV cell is blank, as the page says it.
+ * Plain English, as the file's other values are the views'.
+ */
+const CSV_BLANK: Record<string, string> = {
+  '4': "not in the books: needs each employee's year (exempt payments)",
+  '5': "not in the books: needs each employee's year (what passed $7,000)",
+  c: 'not known: the company keeps no employee totals',
+};
 
 /** "Payroll-taxes-2026-year.csv". */
 export const payrollYearFileName = (p: PayrollYear) =>

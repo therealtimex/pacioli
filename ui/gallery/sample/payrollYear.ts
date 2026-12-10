@@ -1,9 +1,10 @@
 /**
- * ui r150 (issue 103, core r104): synthetic US payroll years in the views’
- * shapes (form-940, w2-totals), for the gallery and ui/tests. Read through
- * handleViewRequest from synthetic companies built as
- * server/tests/testUsPayrollYear.spec.ts builds them (rule 9: made-up
- * figures, five anonymous employees, no person), at fe65f313.
+ * ui r150 (issue 103, core r104 + r105): synthetic US payroll years in the
+ * views’ shapes (form-940, w2-totals, with core r105’s noteCodes), for the
+ * gallery and ui/tests. Read through handleViewRequest from synthetic
+ * companies built as server/tests/testUsPayrollYear.spec.ts builds them
+ * (rule 9: made-up figures, five anonymous employees, no person), at
+ * core r105 39bcfbdb.
  */
 import type { PayrollYear } from '../../src/lib/payrollYear';
 
@@ -77,6 +78,10 @@ export const PAYROLL_YEAR_CA: PayrollYear = {
       {
         tie: 'futa_account',
         ok: false,
+        code: 'f940_futa_short_by_credit_reduction',
+        params: {
+          amount: '525.00',
+        },
         expected: '735.00',
         actual: '210.00',
         difference: '-525.00',
@@ -158,6 +163,30 @@ export const PAYROLL_YEAR_CA: PayrollYear = {
       'Lines 9 and 10 are 0: Pacioli assumes every FUTA wage was subject to state unemployment tax and the state tax was paid on time; it holds no state returns. The preparer confirms it.',
       "Credit reduction (Schedule A): CA 1.5% in 2026, from the Department of Labor's list. It's owed with the fourth quarter's deposit and counted in Part 5's fourth quarter.",
       "2027's legal holidays aren't in Pacioli yet: a due date then is moved past weekends only.",
+    ],
+    noteCodes: [
+      {
+        code: 'f940_lines_4_5',
+        params: {},
+      },
+      {
+        code: 'f940_lines_9_10',
+        params: {},
+      },
+      {
+        code: 'f940_credit_reduction',
+        params: {
+          year: 2026,
+          states: ['CA'],
+          reductions: ['0.015'],
+        },
+      },
+      {
+        code: 'holidays_unknown',
+        params: {
+          years: ['2027'],
+        },
+      },
     ],
   },
   w2Totals: {
@@ -270,10 +299,24 @@ export const PAYROLL_YEAR_CA: PayrollYear = {
       "Boxes 8 to 14 (allocated tips, dependent care, nonqualified plans, box 12 codes, box 13, box 14) need each employee's benefits, which the runs don't hold: they're the provider's.",
       "The W-3's box c (how many W-2s) needs employee totals, so it's null.",
     ],
+    noteCodes: [
+      {
+        code: 'w2_no_employee_totals',
+        params: {},
+      },
+      {
+        code: 'w2_boxes_8_14',
+        params: {},
+      },
+      {
+        code: 'w2_box_c_null',
+        params: {},
+      },
+    ],
   },
 };
 
-/** The first quarter’s FUTA over $500 deposited 4 days late, and a run naming CA and NV (no state given); read on 2026-12-01. */
+/** The first quarter’s FUTA over $500 deposited 4 days late, and a run that paid SUTA in no state named (no state given); read on 2026-12-01. */
 export const PAYROLL_YEAR_LATE: PayrollYear = {
   form940: {
     preview: true,
@@ -295,7 +338,7 @@ export const PAYROLL_YEAR_LATE: PayrollYear = {
       {
         run: 'PRUN-2026-08-y26-1',
         futaWages: '3000.00',
-        states: ['CA', 'NV'],
+        states: [],
       },
     ],
     part5Required: true,
@@ -349,6 +392,10 @@ export const PAYROLL_YEAR_LATE: PayrollYear = {
       {
         tie: 'futa_account',
         ok: false,
+        code: 'f940_futa_short_by_credit_reduction',
+        params: {
+          amount: '2100.00',
+        },
         expected: '2958.00',
         actual: '858.00',
         difference: '-2100.00',
@@ -384,7 +431,12 @@ export const PAYROLL_YEAR_LATE: PayrollYear = {
         expected: null,
         actual: null,
         difference: null,
-        note: "Schedule A needs each state's FUTA wages; these runs name PRUN-2026-08-y26-1: CA, NV, so their FUTA wages (3000.00) aren't given a state, and line 11 leaves them out.",
+        note: "Schedule A needs each state's FUTA wages; these runs paid in PRUN-2026-08-y26-1: no state named, so their FUTA wages (3000.00) aren't given a state, and line 11 leaves them out. Import such a run as one run per state, or give your preparer each state's FUTA wages for Schedule A.",
+        code: 'f940_runs_unallocated',
+        params: {
+          runs: ['PRUN-2026-08-y26-1'],
+          futaWages: '3000.00',
+        },
       },
     ],
     applies: true,
@@ -417,6 +469,30 @@ export const PAYROLL_YEAR_LATE: PayrollYear = {
       'Lines 9 and 10 are 0: Pacioli assumes every FUTA wage was subject to state unemployment tax and the state tax was paid on time; it holds no state returns. The preparer confirms it.',
       "Credit reduction (Schedule A): CA 1.5% in 2026, from the Department of Labor's list. It's owed with the fourth quarter's deposit and counted in Part 5's fourth quarter.",
       "2027's legal holidays aren't in Pacioli yet: a due date then is moved past weekends only.",
+    ],
+    noteCodes: [
+      {
+        code: 'f940_lines_4_5',
+        params: {},
+      },
+      {
+        code: 'f940_lines_9_10',
+        params: {},
+      },
+      {
+        code: 'f940_credit_reduction',
+        params: {
+          year: 2026,
+          states: ['CA'],
+          reductions: ['0.015'],
+        },
+      },
+      {
+        code: 'holidays_unknown',
+        params: {
+          years: ['2027'],
+        },
+      },
     ],
   },
   w2Totals: {
@@ -516,6 +592,20 @@ export const PAYROLL_YEAR_LATE: PayrollYear = {
       "Boxes 8 to 14 (allocated tips, dependent care, nonqualified plans, box 12 codes, box 13, box 14) need each employee's benefits, which the runs don't hold: they're the provider's.",
       "The W-3's box c (how many W-2s) needs employee totals, so it's null.",
     ],
+    noteCodes: [
+      {
+        code: 'w2_no_employee_totals',
+        params: {},
+      },
+      {
+        code: 'w2_boxes_8_14',
+        params: {},
+      },
+      {
+        code: 'w2_box_c_null',
+        params: {},
+      },
+    ],
   },
 };
 
@@ -540,6 +630,12 @@ export const PAYROLL_YEAR_NONPROFIT: PayrollYear = {
     notes: [
       "FUTA isn't computed: Pacioli's US nonprofit chart is for 501(c)(3) organizations, which owe no FUTA (IRC §3306(c)(8); Pub 15 §15, \"Exempt organizations\"). Another 501(c) organization owes FUTA, and Pacioli doesn't support it yet.",
     ],
+    noteCodes: [
+      {
+        code: 'us_nonprofit_no_futa',
+        params: {},
+      },
+    ],
   },
   w2Totals: {
     preview: true,
@@ -557,13 +653,7 @@ export const PAYROLL_YEAR_NONPROFIT: PayrollYear = {
       '5': '0.00',
       '6': '0.00',
       '7': '0.00',
-      states: [
-        {
-          '16': '0.00',
-          '17': '0.00',
-          state: 'CA',
-        },
-      ],
+      states: [],
       localities: [],
       c: null,
     },
@@ -637,6 +727,20 @@ export const PAYROLL_YEAR_NONPROFIT: PayrollYear = {
       "No W-2 per employee: the company keeps no employee totals (it chooses that on its payroll mapping, keepEmployeeTotals; the codes stay anonymous). The W-3's totals come from the runs and the ledger; the W-2s themselves are the provider's.",
       "Boxes 8 to 14 (allocated tips, dependent care, nonqualified plans, box 12 codes, box 13, box 14) need each employee's benefits, which the runs don't hold: they're the provider's.",
       "The W-3's box c (how many W-2s) needs employee totals, so it's null.",
+    ],
+    noteCodes: [
+      {
+        code: 'w2_no_employee_totals',
+        params: {},
+      },
+      {
+        code: 'w2_boxes_8_14',
+        params: {},
+      },
+      {
+        code: 'w2_box_c_null',
+        params: {},
+      },
     ],
   },
 };

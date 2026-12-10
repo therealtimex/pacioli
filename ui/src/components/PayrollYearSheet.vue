@@ -15,15 +15,19 @@
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
-import { amt, day } from '../lib/format';
+import { amt, day, num } from '../lib/format';
 import type { Tie } from '../lib/payrollTaxes';
 import {
-  creditReductionShort,
   FORM_940_LINES,
   FORM_940_NOT_MONEY,
   FORM_940_PART5,
+  nothingDue,
   W3_BOXES,
   w3TieBox,
+  w3TiesInOrder,
+  shownNotes,
+  type NotePlace,
+  type ShownNote,
   type Form940Quarter,
   type PayrollYear,
 } from '../lib/payrollYear';
@@ -46,8 +50,13 @@ const lines = computed(() => f.value.lines ?? {});
 /** A Form 940 line's value in words where it isn't money. */
 function lineText(l: string): string {
   const v = lines.value[l];
-  if (l === '4' || l === '5')
-    return v === null || v === undefined ? t('payrollTaxes.f940.notInBooks') : money(v);
+  if (l === '4' || l === '5') {
+    if (v !== null && v !== undefined) return money(v);
+    // Product/UX S4: line 5 doesn't repeat line 4's sentence.
+    return l === '5' && (lines.value['4'] ?? null) === null
+      ? t('payrollTaxes.f940.asLine4')
+      : t('payrollTaxes.f940.notInBooks');
+  }
   if (l === '2')
     return v === 'credit-reduction' ? t('payrollTaxes.f940.line2Yes') : '';
   if (l === '1b') return v ? t('payrollTaxes.f940.line1bYes') : '';
@@ -68,6 +77,7 @@ const balance = computed(() => {
 const quarterName = (q: string) =>
   t('payrollTaxes.quarterName', { quarter: q.slice(-1) });
 function status(q: Form940Quarter) {
+  if (nothingDue(q)) return t('payrollTaxes.f940.nothingDue');
   return t(`payrollTaxes.status.${q.status}`, {
     days: q.daysLate ?? 0,
     paid: money(q.paid),
@@ -75,33 +85,95 @@ function status(q: Form940Quarter) {
   });
 }
 const tone = (q: Form940Quarter) =>
-  q.status === 'paid'
+  nothingDue(q)
+    ? 'outline'
+    : q.status === 'paid'
     ? 'success'
     : q.status === 'open' || q.status === 'none' || q.status === 'carried'
     ? 'outline'
     : 'warning';
 
-/** The credit reduction the books didn't accrue (the likeliest tie off). */
-const short = computed(() => creditReductionShort(f.value));
+/** A param as a list ('' when absent). */
+const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+/** A param as an amount ('' when absent). */
+const moneyOf = (v: unknown) =>
+  typeof v === 'string' || typeof v === 'number' ? money(v) : '';
 
+/** Core r105's tie codes and the words they take here. */
+const TIE_CODE_KEYS: Record<string, string> = {
+  f940_futa_short_by_credit_reduction:
+    'payrollTaxes.f940.tie.futa_account.short',
+  f940_runs_unallocated: 'payrollTaxes.f940.tie.states.off',
+};
 /** A Form 940 tie, said plainly; the server's note where no words. */
 function tie940(x: Tie) {
+  const coded = x.code ? TIE_CODE_KEYS[x.code] : undefined;
+  const runs = x.params?.runs
+    ? list(x.params.runs)
+    : f.value.unallocated.map((u) => u.run);
   const p = {
     expected: money(x.expected),
     actual: money(x.actual),
     difference: money(x.difference),
-    amount: money(short.value),
-    runs: f.value.unallocated
-      .map((u) => `${u.run} (${u.states.join(', ') || '—'})`)
-      .join('; '),
+    amount: moneyOf(x.params?.amount),
+    runs: runs.join(', '),
+    wages: x.params?.futaWages
+      ? moneyOf(x.params.futaWages)
+      : money(
+          f.value.unallocated
+            .reduce((s, u) => s + Number(u.futaWages), 0)
+            .toFixed(2)
+        ),
   };
-  const key =
-    x.tie === 'futa_account' && !x.ok && short.value
-      ? 'payrollTaxes.f940.tie.futa_account.short'
-      : `payrollTaxes.f940.tie.${x.tie}.${x.ok ? 'ok' : 'off'}`;
+  const key = coded ?? `payrollTaxes.f940.tie.${x.tie}.${x.ok ? 'ok' : 'off'}`;
   const words = t(key, p);
   return words === key ? x.note : words;
 }
+
+/** The notes the sheet shows, by core r105's codes (see shownNotes). */
+const notes = computed(() => [
+  ...shownNotes(f.value.notes, f.value.noteCodes, 'form').map((n) =>
+    // Schedule A's note goes under the form when there's no Schedule A.
+    n.place === 'scheduleA' && !f.value.scheduleA.length
+      ? { ...n, place: 'form' as const }
+      : n
+  ),
+  ...shownNotes(w.value.notes, w.value.noteCodes, 'w3'),
+]);
+const notesAt = (place: NotePlace) =>
+  notes.value.filter((n) => n.place === place);
+/** A coded note in the reader's words; an unknown one as the view says it. */
+function noteText(n: ShownNote) {
+  if (!n.code) return n.text;
+  const q = n.params;
+  const reductions = list(q.reductions);
+  const key = `payrollTaxes.note.${n.code}`;
+  const words = t(key, {
+    year: String(q.year ?? ''),
+    amount: moneyOf(q.amount),
+    // A day: t() writes it the reader's way.
+    before: String(q.before ?? ''),
+    shortfall: moneyOf(q.shortfall),
+    took: moneyOf(q.took),
+    rates: list(q.states)
+      .map((st, i) => `${st} ${rate(reductions[i] ?? '0')}`)
+      .join(', '),
+    years: list(q.years).join(', '),
+    kept: String(q.kept ?? ''),
+    total: String(q.total ?? ''),
+    runs: list(q.without).join(', '),
+  });
+  return words === key ? n.text : words;
+}
+/** English (lang="en") when the note isn't worded here. */
+const noteLang = (n: ShownNote) =>
+  n.code && t(`payrollTaxes.note.${n.code}`) !== `payrollTaxes.note.${n.code}`
+    ? undefined
+    : 'en';
+const w3Ties = computed(() => w3TiesInOrder(w.value.ties));
+/** "1.5%", the reader's way ("1,5%" in vi and pl). */
+const rate = (r: string) => `${num((Number(r) * 100).toFixed(1))}%`;
+
 /** A W-3 tie, said plainly. */
 function tieW3(x: Tie) {
   const box = w3TieBox(x.tie);
@@ -187,6 +259,17 @@ function tieW3(x: Tie) {
                     data-test="payroll-year-940-line910"
                     >{{ t('payrollTaxes.f940.line910Here') }}</span
                   >
+                  <template v-if="l === '13'">
+                    <span
+                      v-for="n in notesAt('line13')"
+                      :key="n.text"
+                      class="block text-xs text-text-muted"
+                      :lang="noteLang(n)"
+                      :data-code="n.code ?? ''"
+                      data-test="payroll-year-note"
+                      >{{ noteText(n) }}</span
+                    >
+                  </template>
                 </th>
                 <td
                   :class="
@@ -204,6 +287,21 @@ function tieW3(x: Tie) {
         <p class="text-sm font-semibold" data-test="payroll-year-balance">
           {{ balance }}
         </p>
+        <ul
+          v-if="notesAt('form').length"
+          class="list-disc space-y-1 pl-5 text-xs text-text-muted"
+          data-test="payroll-year-notes-form"
+        >
+          <li
+            v-for="n in notesAt('form')"
+            :key="n.text"
+            :lang="noteLang(n)"
+            :data-code="n.code ?? ''"
+            data-test="payroll-year-note"
+          >
+            {{ noteText(n) }}
+          </li>
+        </ul>
 
         <div
           v-if="f.scheduleA.length"
@@ -217,10 +315,25 @@ function tieW3(x: Tie) {
                 t('payrollTaxes.f940.scheduleARow', {
                   state: s.state,
                   wages: money(s.futaWages),
-                  rate: `${(Number(s.reduction) * 100).toFixed(1)}%`,
+                  rate: rate(s.reduction),
                   amount: money(s.amount),
                 })
               }}
+            </li>
+          </ul>
+          <ul
+            v-if="notesAt('scheduleA').length"
+            class="list-disc space-y-1 pl-5 text-xs text-text-muted"
+            data-test="payroll-year-notes-schedule-a"
+          >
+            <li
+              v-for="n in notesAt('scheduleA')"
+              :key="n.text"
+              :lang="noteLang(n)"
+              :data-code="n.code ?? ''"
+              data-test="payroll-year-note"
+            >
+              {{ noteText(n) }}
             </li>
           </ul>
         </div>
@@ -230,6 +343,7 @@ function tieW3(x: Tie) {
           data-test="payroll-year-unallocated"
         >
           <p>{{ t('payrollTaxes.f940.unallocated') }}</p>
+          <p class="mt-1">{{ t('payrollTaxes.f940.unallocatedDo') }}</p>
           <ul class="mt-1 list-disc pl-5">
             <li v-for="u in f.unallocated" :key="u.run">
               {{
@@ -289,6 +403,7 @@ function tieW3(x: Tie) {
             <thead>
               <tr>
                 <th scope="col">{{ t('payrollTaxes.quarter') }}</th>
+                <th scope="col">{{ t('payrollTaxes.col.state') }}</th>
                 <th scope="col" class="num">
                   {{ t('payrollTaxes.f940.col.liability') }}
                 </th>
@@ -299,32 +414,46 @@ function tieW3(x: Tie) {
                 <th scope="col" class="num">
                   {{ t('payrollTaxes.f940.col.amountDue') }}
                 </th>
-                <th scope="col">{{ t('payrollTaxes.col.state') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr
                 v-for="q in f.quarters"
                 :key="q.quarter"
-                :data-status="q.status"
+                :data-status="nothingDue(q) ? 'nothing' : q.status"
                 data-test="payroll-year-deposit"
               >
                 <th scope="row" class="th-row">{{ quarterName(q.quarter) }}</th>
-                <td class="num">{{ money(q.liability) }}</td>
-                <td class="num">{{ money(q.carriedIn) }}</td>
-                <td class="whitespace-nowrap">
-                  {{ q.due ? day(q.due) : '—' }}
-                </td>
-                <td class="num">{{ money(q.amountDue) }}</td>
                 <td>
                   <Badge :variant="tone(q)" data-test="payroll-year-status">{{
                     status(q)
                   }}</Badge>
                 </td>
+                <td class="num">{{ money(q.liability) }}</td>
+                <td class="num">{{ money(q.carriedIn) }}</td>
+                <td class="whitespace-nowrap" data-test="payroll-year-due">
+                  {{ q.due && !nothingDue(q) ? day(q.due) : '—' }}
+                </td>
+                <td class="num">{{ money(q.amountDue) }}</td>
               </tr>
             </tbody>
           </table>
         </Card>
+        <ul
+          v-if="notesAt('due').length"
+          class="list-disc space-y-1 pl-5 text-xs text-text-muted"
+          data-test="payroll-year-notes-deposits"
+        >
+          <li
+            v-for="n in notesAt('due')"
+            :key="n.text"
+            :lang="noteLang(n)"
+            :data-code="n.code ?? ''"
+            data-test="payroll-year-note"
+          >
+            {{ noteText(n) }}
+          </li>
+        </ul>
       </section>
 
       <section class="space-y-2" data-test="payroll-year-940-ties">
@@ -429,7 +558,7 @@ function tieW3(x: Tie) {
       <h3 class="font-semibold">{{ t('payrollTaxes.w3.tiesTitle') }}</h3>
       <ul class="space-y-2 text-sm">
         <li
-          v-for="x in w.ties"
+          v-for="x in w3Ties"
           :key="x.tie"
           class="flex flex-wrap items-start gap-2"
           :data-tie="x.tie"
@@ -451,6 +580,21 @@ function tieW3(x: Tie) {
       <p class="text-sm text-text-muted" data-test="payroll-year-w3-boxes8to14">
         {{ t('payrollTaxes.w3.boxes8to14') }}
       </p>
+      <ul
+        v-if="notesAt('w3').length"
+        class="list-disc space-y-1 pl-5 text-xs text-text-muted"
+        data-test="payroll-year-notes-w3"
+      >
+        <li
+          v-for="n in notesAt('w3')"
+          :key="n.text"
+          :lang="noteLang(n)"
+          :data-code="n.code ?? ''"
+          data-test="payroll-year-note"
+        >
+          {{ noteText(n) }}
+        </li>
+      </ul>
     </section>
   </div>
 </template>
