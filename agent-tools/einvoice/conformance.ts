@@ -261,7 +261,6 @@ async function within<T>(
   let timer: NodeJS.Timeout | undefined;
   const t = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new NoAnswer()), ms);
-    timer.unref?.();
   });
   try {
     return await Promise.race([p(), t]);

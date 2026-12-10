@@ -194,15 +194,23 @@ function replayHarness(
   };
 }
 
-/** The reference HTTP adapter over real HTTP to the fake on 127.0.0.1. */
-function loopbackHarness(): ConformanceHarness {
+/**
+ * The reference HTTP adapter over real HTTP to the fake on 127.0.0.1: one
+ * server, a fresh fake behind it for each scenario.
+ */
+function loopbackHarness(
+  server: { url: string },
+  current: {
+    fake: FakeEInvoiceProvider | null;
+  }
+): ConformanceHarness {
   return {
     name: 'fake-http (127.0.0.1)',
     supports: ALL,
     timeoutMs: 1000,
     async start(s): Promise<ConformanceService> {
       const fake = newFake(s);
-      const server = await listenFakeHttp(fake);
+      current.fake = fake;
       const faults = new FaultTransport(
         fetchTransport(server.url, { timeoutMs: 3000 })
       );
@@ -212,10 +220,6 @@ function loopbackHarness(): ConformanceHarness {
         wrongCtx,
         fault: (f) => faults.fault(f),
         issued: () => fake.issued.length,
-        async finish() {
-          await server.close();
-          return [];
-        },
       };
     },
   };
@@ -238,7 +242,7 @@ const blindResend = (p: EInvoiceProvider): EInvoiceProvider => ({
   issue: async (req, c) => {
     const first = await Promise.race([
       p.issue(req, c).catch(() => null),
-      new Promise<null>((r) => setTimeout(() => r(null), 50).unref()),
+      new Promise<null>((r) => setTimeout(() => r(null), 50)),
     ]);
     return first ?? p.issue(req, c);
   },
@@ -395,8 +399,14 @@ test('the kit: the reference HTTP adapter replayed from the recordings (how CI r
 });
 
 test('the kit: the reference HTTP adapter over real HTTP on 127.0.0.1 (fetchTransport)', async (t) => {
-  const r = await runConformance(loopbackHarness());
-  t.deepEqual(failed(r), [], 'all pass');
+  const current: { fake: FakeEInvoiceProvider | null } = { fake: null };
+  const server = await listenFakeHttp(() => current.fake!);
+  try {
+    const r = await runConformance(loopbackHarness(server, current));
+    t.deepEqual(failed(r), [], 'all pass');
+  } finally {
+    await server.close();
+  }
   t.end();
 });
 
@@ -451,6 +461,21 @@ test('the kit fails an adapter that drops the original from an adjusting invoice
     problemsOf(r, 'adjusting').join('; '),
     /the adjusting invoice: expected issued, got refused/,
     'adjusting fails'
+  );
+  t.end();
+});
+
+test('on replay, a request that differs from the recording only in its body fails: the adjusting invoice without its original', async (t) => {
+  const r = await runConformance(replayHarness(forgetsOriginal));
+  t.match(
+    problemsOf(r, 'adjusting').join('; '),
+    /the adjusting invoice: expected issued, got unknown; .*sent 1 request\(s\) the recording doesn't hold; .*left 1 recorded request\(s\) unsent/,
+    'adjusting fails on replay: same method and path, another body'
+  );
+  t.deepEqual(
+    failed(r).map((x) => x.split(':')[0]),
+    ['adjusting', 'adjusting-unknown-original'],
+    'only the two adjusting scenarios differ'
   );
   t.end();
 });

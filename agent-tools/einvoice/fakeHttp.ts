@@ -116,9 +116,13 @@ export function fakeHttpTransport(fake: FakeEInvoiceProvider): Transport {
   };
 }
 
-/** The fake over real HTTP on 127.0.0.1, on the first free port of 7480–7489. */
+/**
+ * The fake over real HTTP on 127.0.0.1, on the first free port of 7480–7489.
+ * Pass a function to change the fake behind one server (a client's
+ * keep-alive connection to a closed server fails its next request).
+ */
 export async function listenFakeHttp(
-  fake: FakeEInvoiceProvider
+  fake: FakeEInvoiceProvider | (() => FakeEInvoiceProvider)
 ): Promise<{ url: string; close(): Promise<void> }> {
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -127,7 +131,7 @@ export async function listenFakeHttp(
       const headers: Record<string, string> = {};
       for (const [k, v] of Object.entries(req.headers))
         if (typeof v === 'string') headers[k] = v;
-      handleFakeHttp(fake, {
+      handleFakeHttp(typeof fake === 'function' ? fake() : fake, {
         method: (req.method ?? 'GET') as HttpRequest['method'],
         path: req.url ?? '/',
         headers,
