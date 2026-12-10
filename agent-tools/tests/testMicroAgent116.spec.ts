@@ -361,7 +361,8 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       s27.lastFiscalYear.question?.id,
       Number(s27.lastFiscalYear.revenue),
       s27.eligibility.inputs.revenue,
-      s27.eligibility.inputs.capital,
+      Number(s27.eligibility.inputs.capital),
+      s27.eligibility.inputs.capitalAsOf,
       s27.eligibility.verdict,
       s27.eligibility.status,
       s27.citExemption.atMostByFigures,
@@ -370,17 +371,18 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       '2026-01-01',
       '2026-12-31',
       true,
-      null,
+      false,
       null,
       'OPERATED_ALL_YEAR',
       500_000_000,
       null,
-      null,
-      'unknown',
+      500_000_000,
+      '2026-12-31',
+      'meets',
       'preview',
       true,
     ],
-    'A, set up on 2026-01-01, first posting 2026-06-15: a full year only by setup, so not known (verifier-2 r127 S3-2): a question for the owner, no figures guessed, unknown'
+    'A, set up on 2026-01-01, first posting 2026-06-15 (founded mid-year, as far as Pacioli knows): not a full year (agent r196 item 4: by the first posting, not setup); capital alone at the last quarter end; meets; the owner may still say it operated all year'
   );
   t.ok(
     /founded|operat/i.test(s27.lastFiscalYear.question?.ask?.en ?? '') &&
