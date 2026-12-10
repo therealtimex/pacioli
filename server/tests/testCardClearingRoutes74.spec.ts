@@ -210,11 +210,26 @@ test('2. the owner turns card clearing on; the agent key, a viewer and a named a
     'off: refused in words'
   );
 
+  const approvalsBefore = await companyFyo()!.db.getAllRaw('AgentApproval', {
+    fields: ['name', 'status'],
+  });
   const on = await call(
     'POST',
     '/api/approvals/card-clearing',
     OWNER_KEY,
     body
+  );
+  // r203c2 (lead): the switch decides nothing: no approval is made or
+  // changed, and its answer carries none.
+  t.deepEqual(
+    [
+      await companyFyo()!.db.getAllRaw('AgentApproval', {
+        fields: ['name', 'status'],
+      }),
+      'approval' in (on.json ?? {}),
+    ],
+    [approvalsBefore, false],
+    'the switch decides nothing: no approval made or changed'
   );
   t.deepEqual(
     [
