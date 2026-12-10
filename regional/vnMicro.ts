@@ -271,16 +271,27 @@ export const MICRO_GROUP_CHANGE_WORDS: MicroWords = {
 /**
  * No group set for the micro stretch in force (tools r143): the settings ask
  * for one. A group set for an earlier micro stretch, since undone or ended,
- * doesn't carry over.
+ * doesn't carry over: said only when there was one (`earlierGroup`; tools
+ * r144, verifier-2 r102 S4 2: on a first stretch it would only puzzle).
  */
-export function microGroupMissingWords(from: string | null): MicroWords {
+export function microGroupMissingWords(
+  from: string | null,
+  earlierGroup = false
+): MicroWords {
   const en = from ? ` (from ${from})` : '';
   const vi = from ? ` (từ ngày ${from})` : '';
   const pl = from ? ` (od ${from})` : '';
+  const carry = (words: string) => (earlierGroup ? ` ${words}` : '');
   return {
-    en: `No tax group is set for this micro-enterprise period${en}. Set one: the VAT method (revenuePercent or deduction) and the CIT method (revenuePercent or taxableIncome) the company uses under tax law (Circular 58/2026 Art. 4(1)). A group set for an earlier period doesn’t carry over.`,
-    vi: `Chưa chọn nhóm cho giai đoạn áp dụng chế độ kế toán doanh nghiệp siêu nhỏ này${vi}. Hãy chọn phương pháp tính thuế GTGT (tỷ lệ % trên doanh thu hoặc khấu trừ) và phương pháp tính thuế TNDN (tỷ lệ % trên doanh thu hoặc thu nhập tính thuế) mà doanh nghiệp áp dụng theo pháp luật thuế (Thông tư 58/2026 Điều 4 khoản 1). Nhóm đã chọn cho giai đoạn trước không được chuyển sang.`,
-    pl: `Dla tego okresu mikroprzedsiębiorstwa${pl} nie ustawiono grupy podatkowej. Ustaw ją: metodę VAT (revenuePercent lub deduction) i metodę CIT (revenuePercent lub taxableIncome), które spółka stosuje według prawa podatkowego (okólnik 58/2026 art. 4 ust. 1). Grupa ustawiona dla wcześniejszego okresu nie przechodzi dalej.`,
+    en: `No tax group is set for this micro-enterprise period${en}. Set one: the VAT method (revenuePercent or deduction) and the CIT method (revenuePercent or taxableIncome) the company uses under tax law (Circular 58/2026 Art. 4(1)).${carry(
+      'A group set for an earlier period doesn’t carry over.'
+    )}`,
+    vi: `Chưa chọn nhóm cho giai đoạn áp dụng chế độ kế toán doanh nghiệp siêu nhỏ này${vi}. Hãy chọn phương pháp tính thuế GTGT (tỷ lệ % trên doanh thu hoặc khấu trừ) và phương pháp tính thuế TNDN (tỷ lệ % trên doanh thu hoặc thu nhập tính thuế) mà doanh nghiệp áp dụng theo pháp luật thuế (Thông tư 58/2026 Điều 4 khoản 1).${carry(
+      'Nhóm đã chọn cho giai đoạn trước không được chuyển sang.'
+    )}`,
+    pl: `Dla tego okresu mikroprzedsiębiorstwa${pl} nie ustawiono grupy podatkowej. Ustaw ją: metodę VAT (revenuePercent lub deduction) i metodę CIT (revenuePercent lub taxableIncome), które spółka stosuje według prawa podatkowego (okólnik 58/2026 art. 4 ust. 1).${carry(
+      'Grupa ustawiona dla wcześniejszego okresu nie przechodzi dalej.'
+    )}`,
   };
 }
 

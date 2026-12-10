@@ -47,7 +47,12 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { ApiError, isTokenRefusal, type ApproverAction } from '../lib/api';
+import {
+  ApiError,
+  isTokenRefusal,
+  type ApproverAction,
+  type OrganizationTypeRequest,
+} from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
 import { session, t } from '../lib/session';
 import { amt, whenBare, zoned } from '../lib/format';
@@ -137,6 +142,12 @@ const offerComputer = computed(
 const orgType = ref<string | null>(null);
 const orgTypes = ref<OrganizationTypeOption[]>([]);
 const otNew = ref('');
+/**
+ * tools r144 (#116): a change into or out of micro waiting for its day (a
+ * fiscal year's start), from the settings' `organizationTypeChange`; null
+ * when none waits.
+ */
+const otHeld = ref<{ value: string; effectiveFrom: string } | null>(null);
 const otReason = ref('');
 const otReasonMissing = ref(false);
 const route = useRoute();
@@ -206,6 +217,7 @@ async function load() {
       : null;
     keepZone(s.settings);
     orgType.value = s.settings.organizationType ?? null;
+    otHeld.value = s.settings.organizationTypeChange ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
@@ -314,6 +326,40 @@ async function askType() {
  * ui r143 (Product/UX S3-2): the notice says the chart too: once the type
  * changed, the company's chart is the type's (replaced, or already it).
  */
+/** A type in words, with the server's label when the page has none. */
+function typeLabel(value: string | null | undefined) {
+  return value
+    ? typeWords(value, t, orgTypes.value.find((x) => x.value === value)?.label)
+    : t('settings.orgType.none');
+}
+/**
+ * tools r144 (#116): what the type request did, when the server says
+ * (`organizationTypeRequest`): held for a day, already set for it, taken
+ * back; else null (changed today: typeChanged).
+ */
+function typeRequestWords(
+  r: OrganizationTypeRequest | undefined,
+  id: string
+): string | null {
+  if (!r) return null;
+  const date = r.effectiveFrom ?? '';
+  if (r.takenBack)
+    return t('settings.orgType.takenBack', { date, now: typeLabel(r.now), id });
+  if (r.held && r.changed)
+    return t('settings.orgType.heldSet', {
+      type: typeLabel(r.value),
+      date,
+      now: typeLabel(r.now),
+      id,
+    });
+  if (r.held)
+    return t('settings.orgType.heldAlready', {
+      type: typeLabel(r.value),
+      date,
+      now: typeLabel(r.now),
+    });
+  return null;
+}
 function typeChanged(value: string | null | undefined, id: string) {
   const type = typeWords(value, t);
   const chart = orgTypes.value.find((x) => x.value === value)?.chartOfAccounts;
@@ -328,6 +374,13 @@ function typeChanged(value: string | null | undefined, id: string) {
  */
 const otCanChange = computed(() =>
   orgTypes.value.some((x) => x.available && x.value !== orgType.value)
+);
+/**
+ * tools r144: with a change held, choosing today's type takes it back (the
+ * server's take-back), so Change is offered for it.
+ */
+const otTakesBack = computed(
+  () => otHeld.value !== null && otNew.value === orgType.value
 );
 const otLater = computed(() => typesLater(orgTypes.value, t));
 /**
@@ -366,6 +419,7 @@ function typeRefusal(err: ApiError): string | null {
     issue?: number;
     chart?: { from?: string | null; to?: string | null };
     inUse?: { schemaName: string; count: number }[];
+    pending?: { value?: string; effectiveFrom?: string };
   };
   const key = `settings.orgType.refused.${d.reason ?? ''}`;
   if (!d.reason || t(key) === key) return null;
@@ -377,6 +431,9 @@ function typeRefusal(err: ApiError): string | null {
       orgTypes.value.find((x) => x.value === value)?.label
     ),
     issue: String(d.issue ?? ''),
+    held: typeLabel(d.pending?.value),
+    date: d.pending?.effectiveFrom ?? '',
+    now: typeLabel(orgType.value),
     from: d.chart?.from ?? t('settings.orgType.ownChart'),
     to: d.chart?.to ?? '',
     inUse: (d.inUse ?? [])
@@ -500,7 +557,13 @@ async function send() {
       thAmount.value = '';
     }
     await load();
-    notice.value = !out.changed
+    const typeRequest =
+      p.kind === 'orgType'
+        ? typeRequestWords(out.organizationTypeRequest, out.actionId ?? '')
+        : null;
+    notice.value = typeRequest
+      ? typeRequest
+      : !out.changed
       ? t('settings.unchanged')
       : p.kind === 'second'
       ? t('settings.changed', {
@@ -869,6 +932,17 @@ function zoneChange(a: ApproverAction): string {
             })
           }}
         </p>
+        <p v-if="otHeld" class="font-semibold" data-test="org-type-held">
+          {{
+            t('settings.orgType.held', {
+              date: otHeld.effectiveFrom,
+              type: typeLabel(otHeld.value),
+            })
+          }}
+        </p>
+        <p v-if="otHeld" class="text-sm text-text-muted">
+          {{ t('settings.orgType.heldWhy') }}
+        </p>
       </div>
       <p v-if="!otCanChange && otLater" data-test="org-type-later">
         {{ otLater }}
@@ -896,6 +970,12 @@ function zoneChange(a: ApproverAction): string {
         <HelpText v-if="otBrings" data-test="org-type-brings">{{
           otBrings
         }}</HelpText>
+        <HelpText v-if="otTakesBack && otHeld" data-test="org-type-take-back">{{
+          t('settings.orgType.takeBackHelp', {
+            date: otHeld.effectiveFrom,
+            type: typeLabel(otHeld.value),
+          })
+        }}</HelpText>
       </div>
       <p v-else-if="otBrings" data-test="org-type-brings">{{ otBrings }}</p>
       <div v-if="otCanChange" class="space-y-2">
@@ -921,7 +1001,7 @@ function zoneChange(a: ApproverAction): string {
       </div>
       <Button
         v-if="otCanChange"
-        :disabled="!otNew || otNew === orgType"
+        :disabled="!otNew || (otNew === orgType && !otHeld)"
         data-test="org-type-change"
         @click="askType"
       >
@@ -1044,9 +1124,14 @@ function zoneChange(a: ApproverAction): string {
                 { state: thresholdWords(pending.value) }
               )
             : pending.kind === 'orgType'
-            ? t('settings.orgType.confirm', {
-                type: typeWords(pending.value, t),
-              })
+            ? otHeld && pending.value === orgType
+              ? t('settings.orgType.confirmTakeBack', {
+                  type: typeLabel(otHeld.value),
+                  date: otHeld.effectiveFrom,
+                })
+              : t('settings.orgType.confirm', {
+                  type: typeWords(pending.value, t),
+                })
             : pending.kind === 'zone'
             ? pending.value === null
               ? t(

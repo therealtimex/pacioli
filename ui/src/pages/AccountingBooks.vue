@@ -21,9 +21,11 @@ import { hiddenChartType } from '../lib/organizationType';
 import {
   bookCode,
   bookParams,
+  microBooksLines,
   narrowing,
   type AccountingBook,
   type BookSummary,
+  type MicroBooksToday,
 } from '../lib/accountingBooks';
 import { csvFileName } from '../lib/statements';
 import { api, handleError, token } from '../lib/useApi';
@@ -45,14 +47,21 @@ const route = useRoute();
 const router = useRouter();
 const period = usePeriod();
 
-const list = useLoad(
-  async () =>
-    (
-      await api.view<{
-        accountingBooks: { count: number; books: BookSummary[] };
-      }>(token(), 'accounting-books')
-    ).accountingBooks.books
-);
+/** tools r144: the list, and a micro-enterprise's books today (`micro`). */
+const microToday = ref<MicroBooksToday | null>(null);
+const list = useLoad(async () => {
+  const out = (
+    await api.view<{
+      accountingBooks: {
+        count: number;
+        books: BookSummary[];
+        micro?: MicroBooksToday;
+      };
+    }>(token(), 'accounting-books')
+  ).accountingBooks;
+  microToday.value = out.micro ?? null;
+  return out.books;
+});
 const hidden = computed(() => hiddenChartType(session.companyView));
 const all = computed(() => list.data.value ?? []);
 /** The books offered: for a hidden-chart type, only those that apply. */
@@ -190,6 +199,15 @@ watch(
     <h1 class="text-2xl font-semibold">{{ t('books.title') }}</h1>
     <p v-if="hidden" class="text-text-muted max-w-3xl">
       {{ t(`books.intro.${hidden}`) }}
+      <template v-if="hidden === 'micro' && microToday">
+        <span
+          v-for="(line, i) in microBooksLines(microToday, t)"
+          :key="i"
+          data-test="books-micro"
+        >
+          {{ line }}</span
+        >
+      </template>
       <router-link
         v-if="hidden === 'household'"
         class="link"

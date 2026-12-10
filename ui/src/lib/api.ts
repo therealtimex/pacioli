@@ -995,6 +995,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         settings: ApprovalSettings;
         changed: boolean;
         actionId: string | null;
+        /** tools r144: what a type request did (only when one was sent). */
+        organizationTypeRequest?: OrganizationTypeRequest;
       }>(token, 'POST', 'api/approvals/settings', body),
 
     /** #11: the approver actions (the settings' audit log), newest first. */
@@ -1128,6 +1130,26 @@ export interface ApprovalSettings {
    */
   organizationType?: string | null;
   organizationTypes?: OrganizationTypeOption[];
+  /**
+   * #116 (tools r144 on the page): a change into or out of micro waiting
+   * for its day, a fiscal year's start; absent when none waits.
+   */
+  organizationTypeChange?: { value: string; effectiveFrom: string };
+}
+
+/**
+ * tools r144 (#116): what a request for the type did. `held`: it waits for
+ * `effectiveFrom` and the type stays `now`; asked again, `changed` is false.
+ * `takenBack`: a held change taken back.
+ */
+export interface OrganizationTypeRequest {
+  value: string;
+  changed: boolean;
+  held: boolean;
+  takenBack: boolean;
+  effectiveFrom: string | null;
+  now: string | null;
+  words: string;
 }
 
 /** One approver action (#11): a recorded change of an approval setting. */

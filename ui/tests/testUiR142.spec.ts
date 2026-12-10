@@ -1077,8 +1077,8 @@ for (const role of ['owner', 'named approver', 'viewer'] as const) {
         );
         t.deepEqual(
           saved,
-          [[4, 'F01-DNN-2026.pdf']],
-          'saved under the server’s name'
+          [[4, 'VN-F01-DNN_2026-01-01_2026-12-31.pdf']],
+          'saved under the CSV’s name, with .pdf (tools r144: one rule)'
         );
       }
     } finally {

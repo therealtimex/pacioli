@@ -118,6 +118,44 @@ export const localWords = ({ local }: BookLabel) => local;
 export const bookCode = (id: string) => id.replace(/^[A-Z]{2}-/, '');
 
 /**
+ * tools r144 (#116): a micro-enterprise's books today, as
+ * `accounting-books` gives them (`micro`): the fiscal year's regime
+ * (TT132 for one that began before 2026-07-01: Pacioli has no Circular 132
+ * books), the tax group in force (null: none set) and its books.
+ */
+export interface MicroBooksToday {
+  asOf: string;
+  regime: 'TT132' | 'TT58';
+  fiscalYearStart: string;
+  group: number | null;
+  books: string[];
+  optionalBooks?: string[];
+}
+
+/**
+ * The micro words for the books and forms pages, in the session's
+ * language: the TT132 year when it is one, then the group's books or why
+ * none is kept (no group set).
+ */
+export function microBooksLines(
+  m: MicroBooksToday,
+  t: (key: string, vars?: Record<string, string>) => string
+): string[] {
+  const lines: string[] = [];
+  if (m.regime === 'TT132')
+    lines.push(t('books.micro.tt132', { date: m.fiscalYearStart }));
+  lines.push(
+    m.group === null || !m.books.length
+      ? t('books.micro.noGroup')
+      : t('books.micro.group', {
+          group: String(m.group),
+          books: m.books.map(bookCode).join(', '),
+        })
+  );
+  return lines;
+}
+
+/**
  * The narrowing a book has: an account for a book of accounts (S03b,
  * S04a, S04b, S05, S12), a party for a book per party (S12).
  */

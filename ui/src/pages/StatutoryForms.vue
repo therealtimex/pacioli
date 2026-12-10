@@ -36,6 +36,10 @@ import { amt, day } from '../lib/format';
 import { isVietnam } from '../lib/vatReturn';
 import { ApiError } from '../lib/api';
 import { hiddenChartType, typeWords } from '../lib/organizationType';
+import {
+  microBooksLines,
+  type MicroBooksToday,
+} from '../lib/accountingBooks';
 import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
 import { useLoad } from '../lib/useLoad';
@@ -109,6 +113,24 @@ const otherType = computed<FormSummary | null>(() => {
  * offering a form.
  */
 const hidden = computed(() => hiddenChartType(session.companyView));
+/**
+ * tools r144 (#116, Product/UX): a micro-enterprise's books today, from the
+ * books list (`micro`), so the notice names them, or says why none is kept,
+ * and links to the books only when there are some.
+ */
+const microToday = useLoad(async () =>
+  hidden.value === 'micro'
+    ? (
+        await api.view<{ accountingBooks?: { micro?: MicroBooksToday } }>(
+          token(),
+          'accounting-books'
+        )
+      ).accountingBooks?.micro ?? null
+    : null
+);
+const microLines = computed(() =>
+  microToday.data.value ? microBooksLines(microToday.data.value, t) : []
+);
 /** Why a form is another type's, in words; '' for a form of no type. */
 function otherTypeText(f: FormSummary): string {
   const type = formTypeOf(f);
@@ -204,6 +226,20 @@ async function csv() {
 const canPdf = computed(() => session.role === 'approver');
 const pdfBusy = ref(false);
 const pdfError = ref('');
+/**
+ * tools r144 (the bookkeeper's v0.4.8 check): one name for the form's CSV
+ * and PDF, as the server's (exportFileName) and the books page's:
+ * "VN-F01-DNN_2026-01-01_2026-12-31.csv" and the same with ".pdf".
+ */
+function formFileName(ext: 'csv' | 'pdf'): string {
+  const f = chosen.value;
+  if (!f) return `form.${ext}`;
+  return csvFileName(
+    f.id,
+    f.kind === 'period' ? period.value.from : null,
+    period.value.to
+  ).replace(/\.csv$/, `.${ext}`);
+}
 async function savePdf() {
   if (!chosen.value) return;
   pdfBusy.value = true;
@@ -214,7 +250,7 @@ async function savePdf() {
       form: f.id,
       ...formParams(f.kind, period.value.from, period.value.to),
     });
-    downloadBytes(p.bytes, p.fileName ?? `${chosen.value.id}.pdf`);
+    downloadBytes(p.bytes, formFileName('pdf'));
   } catch (err) {
     pdfError.value =
       (chosen.value && refusedForType(err, chosen.value)) ||
@@ -305,7 +341,10 @@ const amountOf = (l: FormLine, key: string) => {
  * again only when the form or its dates change (by value). Loading it on
  * open as well read it twice (#95's read log).
  */
-onMounted(() => void list.load());
+onMounted(() => {
+  void list.load();
+  if (hidden.value === 'micro') void microToday.load();
+});
 watch(
   () => `${chosen.value?.id ?? ''} ${period.value.from} ${period.value.to}`,
   () => {
@@ -324,7 +363,11 @@ watch(
     <!-- task 112b: a hidden-chart type's books, not these forms. -->
     <Alert v-if="hidden" tone="info" data-test="forms-hidden-chart">
       {{ t(`forms.hiddenChart.${hidden}`) }}
+      <span v-for="(line, i) in microLines" :key="i" data-test="forms-micro-books">
+        {{ line }}</span
+      >
       <router-link
+        v-if="hidden !== 'micro' || !!microToday.data.value?.books.length"
         class="link"
         :to="{ name: hidden === 'household' ? 'household' : 'accounting-books' }"
         data-test="forms-hidden-chart-link"
@@ -409,13 +452,7 @@ watch(
       <CsvButton
         v-if="chosen && !isGstr1"
         :fetch-csv="csv"
-        :file-name="
-          csvFileName(
-            chosen.id,
-            chosen.kind === 'period' ? period.from : null,
-            period.to
-          )
-        "
+        :file-name="formFileName('csv')"
       />
       <Button
         v-if="chosen && !isGstr1 && canPdf"

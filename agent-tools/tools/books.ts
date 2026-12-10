@@ -16,11 +16,13 @@ import {
 } from 'models/organizationType';
 import { ACCOUNTING_BOOKS, findBook } from 'regional/books';
 import type { AccountingBookDefinition } from 'regional/books/types';
+import { companyToday } from 'models/companyTimeZone';
 import { getCountryInfo } from 'utils/misc';
 import { evaluateBook, EvaluatedBook } from '../books/engine';
 import { AgentToolError, fieldError } from '../errors';
 import { hiddenChartType, notOnHiddenChartWords } from '../hiddenChartRefusal';
 import {
+  exportFileName,
   FORM_PREVIEW_BANNER,
   FormPrintModel,
   renderForm,
@@ -28,6 +30,7 @@ import {
 import { amountStyle, formatAmount } from '../print/numberFormat';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
+import { microBooksToday } from '../micro';
 import { dataFontDirs } from './print';
 import { csvLine } from './vnReports';
 
@@ -75,7 +78,7 @@ export const listAccountingBooksTool: ReadTool = {
   name: 'list_accounting_books',
   kind: 'read',
   description:
-    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused); a household under Circular 152, #112: S1a-HKD and S2a-HKD): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). Read one with get_accounting_book.",
+    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused); a household under Circular 152, #112: S1a-HKD and S2a-HKD): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). A micro-enterprise also gets `micro` (tools r144): today's fiscal year's regime (TT132 for one that began before 2026-07-01, with regimeNote: Pacioli has no Circular 132 books; TT58 after), the tax group in force (null, with `missing` words asking the owner for one, when none is set) and the group's books (books; optionalBooks S4a–S4d any group may keep). Read one with get_accounting_book.",
   input: s.object({}),
   async run(ctx) {
     const books = [];
@@ -98,7 +101,12 @@ export const listAccountingBooksTool: ReadTool = {
         applies: await applies(ctx.fyo, def),
       });
     }
-    return { count: books.length, books };
+    // tools r144: which of them a micro-enterprise keeps today, or why none.
+    const micro =
+      (await hiddenChartType(ctx.fyo)) === 'micro'
+        ? await microBooksToday(ctx.fyo, await companyToday(ctx.fyo))
+        : null;
+    return { count: books.length, books, ...(micro ? { micro } : {}) };
   },
 };
 
@@ -343,7 +351,8 @@ export async function accountingBookPdf(
   const rendered = await renderForm(model, { fontDirs: dataFontDirs(ctx.fyo) });
   const buffer = Buffer.from(rendered.bytes);
   return {
-    fileName: `${def.id}-${args.fromDate}-${args.toDate}.pdf`,
+    // tools r144: the CSV's name with .pdf (exportFileName).
+    fileName: exportFileName(def.id, [args.fromDate, args.toDate], 'pdf'),
     contentType: 'application/pdf',
     bytes: buffer.length,
     pages: rendered.pages,
