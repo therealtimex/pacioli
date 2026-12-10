@@ -302,7 +302,7 @@ test('setup: the household type is set up on the TT133 chart, hidden underneath'
   );
   await masters(cafe);
   const item = await cafe.fyo.doc.getDoc('Item', 'Cà Phê Thử');
-  t.equal(item.businessLine, 'Đồ uống', "an item keeps its business line");
+  t.equal(item.businessLine, 'Đồ uống', 'an item keeps its business line');
 });
 
 test('the café: a till session on the 15th of every month of 2026', async (t) => {
@@ -319,8 +319,7 @@ test('the café: a till session on the 15th of every month of 2026', async (t) =
 });
 
 test('threshold, crossing mid-year: under, near at 80 %, not over at exactly 1 billion, crossed on 15 November', async (t) => {
-  const at = (asOf: string) =>
-    cafe.read('get_household_threshold', { asOf });
+  const at = (asOf: string) => cafe.read('get_household_threshold', { asOf });
   const jul = await at('2026-07-31');
   t.deepEqual(
     [jul.year, jul.revenueToDate, jul.threshold.amount, jul.status],
@@ -391,7 +390,10 @@ test('S1a-HKD for Q4: one line per day of till takings, the total = the ledger a
     'its columns: A Ngày tháng, B Diễn giải, 1 Số tiền'
   );
   t.equal(b.book.status, 'preview', 'a preview');
-  t.ok(/Q-112-3/.test(b.book.statusNote), 'the statusNote says Q-112-3 is open');
+  t.ok(
+    /Q-112-3/.test(b.book.statusNote),
+    'the statusNote says Q-112-3 is open'
+  );
   const rows = b.sections.flatMap((s: Any) => s.rows);
   t.deepEqual(
     rows.map((r: Any) => [r.kind, r.cells.postingDate, r.cells.amount]),
@@ -431,7 +433,10 @@ test('S2a-HKD (revenue part) for Q4: by business line, no tax amounts', async (t
   );
   const groups = (b.sections as Any[]).filter((s) => s.key !== 'payable');
   t.deepEqual(
-    groups.map((s) => [s.heading, s.rows.find((r: Any) => r.kind === 'groupTotal').cells.amount]),
+    groups.map((s) => [
+      s.heading,
+      s.rows.find((r: Any) => r.kind === 'groupTotal').cells.amount,
+    ]),
     [
       ['1. Ngành nghề: Bánh ngọt', M(120)],
       ['2. Ngành nghề: Đồ uống', M(180)],
@@ -440,14 +445,22 @@ test('S2a-HKD (revenue part) for Q4: by business line, no tax amounts', async (t
   );
   const taxCells = (b.sections as Any[])
     .flatMap((s) => s.rows)
-    .filter((r: Any) => ['groupVat', 'groupPit', 'payableVat', 'payablePit'].includes(r.kind))
+    .filter((r: Any) =>
+      ['groupVat', 'groupPit', 'payableVat', 'payablePit'].includes(r.kind)
+    )
     .map((r: Any) => r.cells.amount);
   t.equal(taxCells.length, 6, 'two tax rows per group, two payable rows');
   t.ok(
-    taxCells.every((v: string) => /Nghị định 68\/2026/.test(v) && !/\d{4,}/.test(v.replace('68/2026', ''))),
+    taxCells.every(
+      (v: string) =>
+        /Nghị định 68\/2026/.test(v) && !/\d{4,}/.test(v.replace('68/2026', ''))
+    ),
     `no tax amount, the words instead: ${taxCells[0]}`
   );
-  t.ok(/free text/i.test(b.book.statusNote), 'the statusNote says the business line is free text');
+  t.ok(
+    /free text/i.test(b.book.statusNote),
+    'the statusNote says the business line is free text'
+  );
 });
 
 test('under the threshold, with other revenue: the book = till + invoice + journal entry', async (t) => {
@@ -458,7 +471,9 @@ test('under the threshold, with other revenue: the book = till + invoice + journ
   const inv = await tiem.write('create_draft_sales_invoice', {
     party: CUSTOMER,
     date: '2026-03-20',
-    items: [{ item: 'Giao Hàng Thử', quantity: 1000, rate: '50000', tax: null }],
+    items: [
+      { item: 'Giao Hàng Thử', quantity: 1000, rate: '50000', tax: null },
+    ],
   });
   await post(tiem, [{ schemaName: 'SalesInvoice', name: inv.name }]);
   await je(tiem, '2026-03-25', [
@@ -489,9 +504,15 @@ test('under the threshold, with other revenue: the book = till + invoice + journ
     ],
     'till days, the invoice and the journal entry, each a line'
   );
-  const tie = b.checks.find((c: Any) => c.id === 'revenue-equals-till-plus-other');
+  const tie = b.checks.find(
+    (c: Any) => c.id === 'revenue-equals-till-plus-other'
+  );
   t.ok(tie.ties, `till 300 + other 70 = 370: ${tie.differences.join('; ')}`);
-  t.deepEqual(b.tie, { till: M(300), other: M(70), total: M(370) }, 'the tie in figures');
+  t.deepEqual(
+    b.tie,
+    { till: M(300), other: M(70), total: M(370) },
+    'the tie in figures'
+  );
   const s2a = await tiem.read('get_accounting_book', {
     book: 'VN-S2a-HKD',
     fromDate: '2026-01-01',
@@ -527,18 +548,98 @@ test('over it all year: last year over 1 billion', async (t) => {
   );
 });
 
+// task 112 v2 (verifier v1 S2): a close through 911 (TT133, the chart
+// underneath) is not revenue going down. The threshold and both books
+// leave closing entries out, as the P&L does, and so does the book's tie.
+test('a close through 911 mid-year: the threshold, S1a-HKD and S2a-HKD stay as before', async (t) => {
+  const dong = await company('Quán Đóng Sổ Thử');
+  await masters(dong);
+  for (let m = 1; m <= 11; m++)
+    await tillDay(dong, `2026-${String(m).padStart(2, '0')}-15`, CAFE_DAY);
+  // Dr 5111 / Cr 911: the first half's revenue closed on 30 June.
+  await je(dong, '2026-06-30', [
+    ['5111', 600],
+    ['911', -600],
+  ]);
+  const sep = await dong.read('get_household_threshold', {
+    asOf: '2026-09-30',
+  });
+  t.deepEqual(
+    [sep.revenueToDate, sep.status],
+    [M(900), 'near'],
+    '30 September: 900 million, near (the close is not revenue)'
+  );
+  const nov = await dong.read('get_household_threshold', {
+    asOf: '2026-11-30',
+  });
+  t.deepEqual(
+    [nov.revenueToDate, nov.status, nov.crossedOn, nov.duty.applies],
+    [M(1100), 'crossed', '2026-11-15', true],
+    '30 November: crossed on 15 November, the duty applies'
+  );
+  const range = { fromDate: '2026-01-01', toDate: '2026-11-30' };
+  const s1a = await dong.read('get_accounting_book', {
+    book: 'VN-S1a-HKD',
+    ...range,
+  });
+  const s1aRows = (s1a.sections as Any[]).flatMap((s) => s.rows);
+  t.deepEqual(
+    [
+      s1aRows.filter((r: Any) => r.kind === 'entry').length,
+      s1aRows.find((r: Any) => r.kind === 'total').cells.amount,
+    ],
+    [11, M(1100)],
+    'S1a-HKD: the 11 till days, no close line, 1.1 billion'
+  );
+  t.deepEqual(
+    s1a.checks.map((c: Any) => [c.id, c.ties]),
+    [
+      ['revenue-equals-ledger', true],
+      ['revenue-equals-till-plus-other', true],
+    ],
+    "S1a-HKD: both checks tie (the ledger's revenue without the close)"
+  );
+  const s2a = await dong.read('get_accounting_book', {
+    book: 'VN-S2a-HKD',
+    ...range,
+  });
+  t.deepEqual(
+    (s2a.sections as Any[])
+      .filter((s) => s.key !== 'payable')
+      .map((s) => [
+        s.heading,
+        s.rows.find((r: Any) => r.kind === 'groupTotal').cells.amount,
+      ]),
+    [
+      ['1. Ngành nghề: Bánh ngọt', M(440)],
+      ['2. Ngành nghề: Đồ uống', M(660)],
+    ],
+    'S2a-HKD: two business lines, no "(chưa phân ngành nghề)" group for the close'
+  );
+  t.ok(
+    s2a.checks.every((c: Any) => c.ties),
+    'S2a-HKD: both checks tie'
+  );
+});
+
 test('refusals: a year the table lacks; a company that is not a household', async (t) => {
   t.ok(
-    /2025/.test(await cafe.refusal('get_household_threshold', { asOf: '2025-06-30' })),
+    /2025/.test(
+      await cafe.refusal('get_household_threshold', { asOf: '2025-06-30' })
+    ),
     'before 2026: refused'
   );
   t.ok(
-    /2027/.test(await cafe.refusal('get_household_threshold', { asOf: '2027-01-31' })),
+    /2027/.test(
+      await cafe.refusal('get_household_threshold', { asOf: '2027-01-31' })
+    ),
     'after the table is checked: refused'
   );
   const sme = await company('Công ty Thử', 'tt133');
   t.ok(
-    /household/.test(await sme.refusal('get_household_threshold', { asOf: '2026-03-31' })),
+    /household/.test(
+      await sme.refusal('get_household_threshold', { asOf: '2026-03-31' })
+    ),
     'a TT133 company: not a household'
   );
 });
@@ -555,9 +656,13 @@ test('the tax status: dated, the owner sets it, audited, a change mid-year from 
   t.equal(a.status, 200, 'set: not subject from 1 January');
   const b = await set('revenuePercent', '2026-11-15', 'qua 1 tỷ');
   t.equal(b.status, 200, 'changed mid-year: % of revenue from 15 November');
-  const got = await cafe.read('get_household_tax_status', { asOf: '2026-11-14' });
+  const got = await cafe.read('get_household_tax_status', {
+    asOf: '2026-11-14',
+  });
   t.equal(got.status, 'notSubject', 'on 14 November: not subject');
-  const later = await cafe.read('get_household_tax_status', { asOf: '2026-11-15' });
+  const later = await cafe.read('get_household_tax_status', {
+    asOf: '2026-11-15',
+  });
   t.equal(later.status, 'revenuePercent', 'from 15 November: % of revenue');
   t.deepEqual(
     (later.history as Any[]).map((h) => [h.status, h.effectiveFrom]),
@@ -585,7 +690,11 @@ test('the tax status: dated, the owner sets it, audited, a change mid-year from 
     'each change is an approver action on record'
   );
   const bad = await set('lumpSum', '2026-12-01');
-  t.equal(bad.status, 400, `an unknown status is refused (${bad.payload.error})`);
+  t.equal(
+    bad.status,
+    400,
+    `an unknown status is refused (${bad.payload.error})`
+  );
   const sme = await company('Công ty Thử 2', 'tt133');
   const refused = await settings(sme.fyo, {
     householdTaxStatus: { status: 'notSubject', effectiveFrom: '2026-01-01' },
@@ -608,7 +717,7 @@ test('the tax status: dated, the owner sets it, audited, a change mid-year from 
   );
 });
 
-test('the owner\'s page in one read: threshold, tax status, money in and out, S1a-HKD', async (t) => {
+test("the owner's page in one read: threshold, tax status, money in and out, S1a-HKD", async (t) => {
   const view = (fyo: Fyo, query: Record<string, string>) =>
     handleViewRequest(
       {
@@ -640,7 +749,11 @@ test('the owner\'s page in one read: threshold, tax status, money in and out, S1
   );
   const old = await view(cafe.fyo, { from: '2025-01-01', to: '2025-12-31' });
   t.deepEqual(
-    [old.status, old.payload.household.threshold, /2025/.test(old.payload.household.thresholdRefusal)],
+    [
+      old.status,
+      old.payload.household.threshold,
+      /2025/.test(old.payload.household.thresholdRefusal),
+    ],
     [200, null, true],
     'a year the threshold table lacks: said, not refused'
   );
