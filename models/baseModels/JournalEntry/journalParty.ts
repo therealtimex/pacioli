@@ -55,6 +55,7 @@ import { contributionKindOf } from 'models/regionalModels/us/donorAcknowledgment
 import { referencedJournalAmounts } from './journalReference';
 import {
   ORGANIZATION_TYPES,
+  organizationTypeHistory,
   organizationTypeOn,
 } from 'models/organizationType';
 import { SHAREHOLDER_DISTRIBUTIONS } from 'models/sCorp/accounts';
@@ -100,12 +101,28 @@ async function distributionLine(
   if (!day) return false;
   const type = await organizationTypeOn(fyo, day);
   if (type !== 's-corp') {
+    // core r109b (Product/UX r109 S4-1): the type in words, and the day
+    // the company became an S corporation when one is recorded after.
+    const typeLabel = ORGANIZATION_TYPES.find((x) => x.value === type)?.label;
+    const was = typeLabel
+      ? `${/^[AEIOU]/i.test(typeLabel) ? 'an' : 'a'} ${
+          /^[A-Z][a-z]/.test(typeLabel)
+            ? typeLabel[0].toLowerCase() + typeLabel.slice(1)
+            : typeLabel
+        }`
+      : 'not an S corporation';
+    const election = (await organizationTypeHistory(fyo))
+      .filter((h) => h.toType === 's-corp' && h.effectiveFrom > day)
+      .map((h) => h.effectiveFrom)
+      .sort()[0];
     throw new JournalPartyError(
       'JOURNAL_PARTY_NOT_ALLOWED',
       `${label}: a party on this equity account is allowed only for an S ` +
-        `corporation's shareholder, and on ${day} the company's type is ${
-          ORGANIZATION_TYPES.find((x) => x.value === type)?.label ?? 'not set'
-        }. Leave the party off, or date the entry on or after the S election.`,
+        `corporation's shareholder, and the company was ${was} on ${day}. ` +
+        (election
+          ? `Date the entry on or after ${election}, when it became an S ` +
+            `corporation, or leave the party off.`
+          : `Leave the party off: no S election is recorded after that day.`),
       'NOT_S_CORPORATION'
     );
   }
@@ -113,8 +130,8 @@ async function distributionLine(
     throw new JournalPartyError(
       'JOURNAL_PARTY_NOT_ALLOWED',
       `${label}: a distribution names a shareholder, and ${party} holds no ` +
-        `shares on ${day} as recorded. Record their shares first, or name ` +
-        `the shareholder of that day.`,
+        `shares on ${day} as recorded. The owner records their shares in ` +
+        `Settings first, or name the shareholder of that day.`,
       'NOT_A_SHAREHOLDER'
     );
   }
