@@ -802,12 +802,19 @@ test("940 (core r105 item 1): an earlier year's unaccrued credit reduction took 
     p.noteCodes[i],
     {
       code: 'f940_earlier_year_first',
-      params: { year: 2025, shortfall: '12.00', took: '12.00' },
+      params: {
+        year: 2025,
+        form: '18.00',
+        shortfall: '12.00',
+        paid: '6.00',
+        due: '2026-02-02',
+        took: '12.00',
+      },
     },
     'named as a code: the year, its shortfall and what it took'
   );
   t.ok(
-    /2025's Form 940 is 12\.00 more than FUTA Payable's 2025 postings[\s\S]*oldest first, so 12\.00 of the deposits made from 2026-01-01 went to 2025/.test(
+    /2025's Form 940 is 18\.00 \(12\.00 more than FUTA Payable's 2025 postings[^)]*\), and 6\.00 of it was paid by its due date \(2026-02-02\)\. FUTA is paid oldest first, so 12\.00 of the deposits made from 2026-01-01 went to 2025/.test(
       p.notes[i]
     ),
     p.notes[i]
@@ -940,7 +947,14 @@ test('940 (verifier r68 W8, W9): what earlier years took counts from January 1, 
   );
   t.deepEqual(
     p.noteCodes.find((x: Any) => x.code === 'f940_earlier_year_first')?.params,
-    { year: 2025, shortfall: '12.00', took: '18.00' },
+    {
+      year: 2025,
+      form: '18.00',
+      shortfall: '12.00',
+      paid: '0.00',
+      due: '2026-02-02',
+      took: '18.00',
+    },
     // core r108 (the lead's rule): the deposit is after 2025's due date
     // (2026-02-02), so all it paid 2025 is named: 2025's own 6.00 too, as
     // line 13 is 210.00 less 18.00 (the "up to 12.00" cap understated it).
@@ -1092,12 +1106,30 @@ test("940 (core r108, Product/UX r107 S3 and S4, the lead's rule): the year's no
   );
   t.deepEqual(
     yearNote(p),
-    { year: 2025, shortfall: '1008.00', took: '504.00' },
+    {
+      year: 2025,
+      form: '1512.00',
+      shortfall: '1008.00',
+      paid: '0.00',
+      due: '2026-02-02',
+      took: '504.00',
+    },
     'the year: 504.00 too, not "up to" the shortfall'
   );
   t.notOk(
     p.notes.some((x: string) => /up to/.test(x)),
     'no "up to" in the words'
+  );
+  // Product/UX r108 S3: the reason covers the whole amount: the form's
+  // total first, then the credit reduction inside it; nothing was paid by
+  // the due date, so that clause is left out.
+  t.ok(
+    p.notes.some((x: string) =>
+      x.startsWith(
+        "2025's Form 940 is 1512.00 (1008.00 more than FUTA Payable's 2025 postings: a credit reduction the books didn't accrue). FUTA is paid oldest first, so 504.00 of the deposits made from 2026-01-01 went to 2025 before this year"
+      )
+    ),
+    'the words: the whole 940, then "so 504.00"'
   );
 
   // 2025: 6.00 posted, 12.00 CA reduction not accrued. 2026-01-31 is a
@@ -1132,8 +1164,8 @@ test("940 (core r108, Product/UX r107 S3 and S4, the lead's rule): the year's no
     "on the due date (Saturday's next business day): only what it paid beyond 2025's own postings"
   );
   t.deepEqual(
-    [yearNote(onDue)?.took, onDue.lines!['13']],
-    ['12.00', '496.00'],
+    [yearNote(onDue)?.paid, yearNote(onDue)?.took, onDue.lines!['13']],
+    ['6.00', '12.00', '496.00'],
     "the year: 12.00, the sum of its quarters' notes"
   );
   const after = await shape('2026-02-03');
@@ -1148,6 +1180,19 @@ test("940 (core r108, Product/UX r107 S3 and S4, the lead's rule): the year's no
     'a day after the due date: named in full'
   );
   t.equal(yearNote(after)?.took, '18.00', 'the year: 18.00, as its quarters');
+  t.equal(
+    yearNote(after)?.paid,
+    '0.00',
+    'late: nothing of 2025 was paid by its due date'
+  );
+  t.ok(
+    onDue.notes.some((x: string) =>
+      x.includes(
+        "2025's Form 940 is 18.00 (12.00 more than FUTA Payable's 2025 postings: a credit reduction the books didn't accrue), and 6.00 of it was paid by its due date (2026-02-02). FUTA is paid oldest first, so 12.00 of the deposits"
+      )
+    ),
+    'on time: 18.00, 6.00 of it paid by the due date, so 12.00 (18 − 6)'
+  );
 
   // Two deposits by the due date: 3.00, then 7.00. 2025's own 6.00 is
   // paid by the first and 3.00 of the second; only its last 4.00 is named.
@@ -1181,6 +1226,33 @@ test("940 (core r108, Product/UX r107 S3 and S4, the lead's rule): the year's no
       '12.00',
     ],
     "two deposits by the due date: 2025's own 6.00 across both, unnamed; 4.00 beyond it named"
+  );
+
+  // A deposit in 2025 itself (10.00 on 2025-12-20) paid 2025 by its due
+  // date in full, its credit reduction too: 18.00, 10.00 paid, so 8.00.
+  const e = await books();
+  await payRun(e, {
+    payDate: '2025-11-25',
+    employees: 1,
+    each: 1000,
+    futaEach: 1000,
+  });
+  await futaDeposit(e, '2025-12-20', '10.00');
+  await payRun(e, {
+    payDate: '2026-08-25',
+    employees: 12,
+    each: 7000,
+    futaEach: 7000,
+  });
+  await futaDeposit(e, '2026-10-30', '504.00');
+  const before = await usForm940Preview(e.fyo, {
+    year: 2026,
+    asOf: '2026-12-01',
+  });
+  t.deepEqual(
+    [yearNote(before)?.form, yearNote(before)?.paid, yearNote(before)?.took],
+    ['18.00', '10.00', '8.00'],
+    'paid in 2025: counted as paid by the due date in full (18 − 10 = 8)'
   );
   t.end();
 });

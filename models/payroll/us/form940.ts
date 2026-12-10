@@ -246,6 +246,8 @@ export async function usForm940Preview(
       return {
         year: yr,
         left: owed > 0n ? owed : 0n,
+        /** What it owed in all: its form's line 12, or its postings. */
+        form: owed > 0n ? owed : 0n,
         /** The form's line 12 above FUTA Payable's postings that year. */
         shortfall: py && owed > posted ? owed - posted : 0n,
         /** Its own FUTA Payable postings not yet paid (paid first). */
@@ -255,6 +257,12 @@ export async function usForm940Preview(
          * day (weekends, and the legal holidays of the rates table's years).
          */
         due: returnDue(`${yr}-Q4`, days),
+        /**
+         * What was paid it by its due date and isn't named: a deposit
+         * before this year's January 1, and one from then as far as it paid
+         * its own postings (core r108b, Product/UX r108 S3).
+         */
+        paid: 0n,
       };
     });
   const owedYear = liabilities.filter((e) => e.date >= from && e.date <= to);
@@ -292,6 +300,12 @@ export async function usForm940Preview(
       const ownPart = take < e.own ? take : e.own;
       e.own -= ownPart;
       const named = d.ledgerDate <= e.due ? take - ownPart : take;
+      // Paid by the due date and not named: before January 1 in full
+      // (named shares start then), from January 1 the own part. A deposit
+      // before January 1 but after the due date (a year two back) is
+      // neither: it isn't counted as paid on time.
+      if (d.ledgerDate <= e.due)
+        e.paid += d.ledgerDate < from ? take : take - named;
       if (d.ledgerDate >= from && named > 0n)
         diverted.push({ date: d.ledgerDate, amount: named, year: e.year });
     }
@@ -426,7 +440,10 @@ export async function usForm940Preview(
   // year's deposits may have paid it. Named when this year shows a balance
   // due. core r108 (Product/UX r107 S3): with what went to it as the
   // quarters' notes name it (their sum), never "up to" a cap, so the year
-  // and its quarters never disagree.
+  // and its quarters never disagree. core r108b (Product/UX r108 S3): its
+  // reason covers the whole amount: the year's whole 940, the credit
+  // reduction inside it, and what of it was paid by its due date (left
+  // out when nothing was), then what went.
   for (const e of earlier) {
     const took = named.get(e.year) ?? 0n;
     if (e.shortfall > 0n && took > 0n && l14 > 0n)
@@ -434,14 +451,23 @@ export async function usForm940Preview(
         'f940_earlier_year_first',
         {
           year: e.year,
+          form: toAmount(e.form),
           shortfall: toAmount(e.shortfall),
+          paid: toAmount(e.paid),
+          due: e.due,
           took: toAmount(took),
         },
-        `${e.year}'s Form 940 is ${toAmount(
+        `${e.year}'s Form 940 is ${toAmount(e.form)} (${toAmount(
           e.shortfall
         )} more than FUTA Payable's ${
           e.year
-        } postings (a credit reduction the books didn't accrue). FUTA is paid oldest first, so ${toAmount(
+        } postings: a credit reduction the books didn't accrue)${
+          e.paid > 0n
+            ? `, and ${toAmount(e.paid)} of it was paid by its due date (${
+                e.due
+              })`
+            : ''
+        }. FUTA is paid oldest first, so ${toAmount(
           took
         )} of the deposits made from ${from} went to ${
           e.year
