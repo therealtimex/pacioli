@@ -393,6 +393,12 @@ test('E, the issue’s example: line 22 is 80,000; box 1 60,000 / 20,000; intere
     'M-2 (a): stated 5,000 + 80,000 + 1,000 − 1,500 − 40,000'
   );
   t.equal(r.scheduleM2.opening.by, 'stated', 'line 1 as stated');
+  t.match(
+    r.scheduleM2.opening.note,
+    /^As stated by /,
+    'as stated (Product/UX r153 S3-3)'
+  );
+  t.doesNotMatch(r.scheduleM2.opening.note, /as filed/, 'not "as filed"');
   t.ok(
     r.scheduleM2.lines.every(
       (l: Any) =>
@@ -605,8 +611,52 @@ test('R, the AAA rolled forward: unknown until stated, then 2025’s line 8 open
   t.match(before.k1Note, /No shareholders are recorded/, before.k1Note);
   t.match(
     before.scheduleM2.opening.note,
-    /sCorpOpeningAAA/,
-    'says what to state'
+    /The owner states it for 2025 in Settings: 2024's closing figure.*If 2025 is the company's first year, the AAA starts at 0: state 0\./,
+    'names the year to state, and 0 for a first year (Product/UX r153 S3-2)'
+  );
+  t.deepEqual(
+    before.scheduleM2.opening.toState,
+    { setting: 'sCorpOpeningAAA', fiscalYear: '2025' },
+    'and, for an agent, the setting'
+  );
+  const early = await settings(R, {
+    sCorpOpeningAAA: { fiscalYear: '2024', amount: '5000' },
+  });
+  t.deepEqual(
+    [early.status, early.payload.details?.reason],
+    [400, 'OPENING_AAA_BEFORE_THE_BOOKS'],
+    String(early.payload.error ?? early.payload.message)
+  );
+  t.match(
+    String(early.payload.error ?? early.payload.message),
+    /state 2024's closing AAA as the opening for fiscal year 2025/,
+    'a year before the books: refused, naming the year to state'
+  );
+  // S4-3: a code stated, but no payroll in the books.
+  await settings(R, {
+    shareholderPayrollCode: { party: A, payrollCode: 'E005' },
+  });
+  const noRuns = await summary(R);
+  t.match(
+    noRuns.checks.find((c: Any) => c.check === 'no-wages').note,
+    /no payroll runs for 2025 are in the books/,
+    'no payroll at all: said so'
+  );
+  // S4-1, S4-4: the CSV has a header per section and no tool or key names.
+  const csv = (await summary(R, '2025', 'csv')).csv as string;
+  t.deepEqual(
+    [
+      csv.includes(
+        'tie,net income per books,Schedule K line 18,not explained,ties'
+      ),
+      csv.includes('preparer,item,line,amount,note'),
+      csv.includes('check,check,shareholder,status,amount,note'),
+      /sCorpOpeningAAA|shareholderPayrollCode|keepEmployeeTotals|set_account_form_1120s_line|approver surface/.test(
+        csv
+      ),
+    ],
+    [true, true, true, false],
+    'headers per section; owner words, no tool names'
   );
 
   await settings(R, {
@@ -686,8 +736,13 @@ test('F, a C corporation that elects S from 2026: 2025 refused; 2026’s AAA sta
   );
   t.match(
     String(no?.[2]),
-    /on 2025-01-01 this company was a C corporation/,
-    'in words'
+    /on 2025-01-01 this company was a C corporation\. It is an S corporation from 2026-01-01: the summary is for the tax years from then\./,
+    'in words, naming the S start (Product/UX r153 S3-1)'
+  );
+  t.doesNotMatch(
+    String(no?.[2]),
+    /short tax years/,
+    'no two short years for an election'
   );
   const y = await aaaFor(F, 2026, withYear(2026));
   t.deepEqual(
@@ -714,8 +769,8 @@ test('set_account_form_1120s_line: K lines, outside, Schedule L by the 1120-S nu
   const dist = await setLine(E, DIST, 'L24');
   const stored = (await E.doc.getDoc('Account', DIST)).scheduleLLine;
   t.deepEqual(
-    [dist.after.line, stored],
-    ['L24', '25'],
+    [dist.after.line, dist.after.own, dist.after.storedScheduleLLine, stored],
+    ['L24', 'L24', '25', '25'],
     'L24 (retained earnings) is stored by meaning, as the 1120’s 25'
   );
   t.deepEqual(
@@ -811,8 +866,13 @@ test('a property distribution: in 16d at the books’ value, listed for its fair
   );
   t.match(
     item('property-distributions').note,
-    /fair market value on the date of distribution/,
-    'in words'
+    /property given in the distribution's own entry.*fair market value on the date of distribution.*declared to a payable and settled with something other than cash isn't counted here/,
+    'in words, and what it covers (Product/UX r153 new S3)'
+  );
+  t.match(
+    item('distributions-not-named').note,
+    /Name the shareholder on the entry’s distributions line once the books accept it \(until then, on a payable line\)\./,
+    'the release condition’s words: a payable line until core r109'
   );
   t.end();
 });
