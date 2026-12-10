@@ -20,7 +20,10 @@
 import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { withDbTransaction } from 'models/dbTransaction';
-import { storedOrganizationType } from 'models/organizationType';
+import {
+  organizationTypeOn,
+  storedOrganizationType,
+} from 'models/organizationType';
 import {
   HOUSEHOLD_EINVOICE_DUTY,
   HOUSEHOLD_NEAR_RULE,
@@ -81,6 +84,29 @@ export async function requireHousehold(fyo: Fyo, nothing = ''): Promise<void> {
       nothing ? ` ${nothing}` : ''
     }`,
     { reason: 'NOT_HOUSEHOLD', organizationType: type }
+  );
+}
+
+/**
+ * Refused unless the company is a household business on `asOf` (the dated
+ * type, #116 116-1): a tax status is the household's own, from a day it was
+ * one (core r101, as MicroTaxGroup's requireMicroOn).
+ */
+export async function requireHouseholdOn(
+  fyo: Fyo,
+  asOf: string,
+  nothing = ''
+): Promise<void> {
+  const type = await organizationTypeOn(fyo, asOf);
+  if (type === 'household') return;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `This company is not a household business on ${asOf} (organizationType: ${
+      type ?? 'none'
+    }); the tax status is for a Vietnamese household business (household, Circular 152/2025) only, from a day it is one.${
+      nothing ? ` ${nothing}` : ''
+    }`,
+    { reason: 'NOT_HOUSEHOLD', organizationType: type, asOf }
   );
 }
 
@@ -153,7 +179,7 @@ export async function setHouseholdTaxStatus(
   changed: boolean;
   actionId: string | null;
 }> {
-  await requireHousehold(fyo, 'Nothing was changed.');
+  await requireHouseholdOn(fyo, input.effectiveFrom, 'Nothing was changed.');
   if (!(HOUSEHOLD_TAX_STATUSES as readonly string[]).includes(input.status))
     throw fieldError(
       'householdTaxStatus.status',
