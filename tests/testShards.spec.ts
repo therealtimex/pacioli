@@ -1,0 +1,261 @@
+/**
+ * core r103 (brief 10, H1): scripts/test.sh in shards (scripts/testShards.js).
+ *
+ * - The plan: every file in exactly one shard, the slow ones spread out.
+ * - The joined TAP: numbered again from 1, one plan and one footer; a shard
+ *   killed by a signal, or failing with no failing test, is a failing test
+ *   of its own that names its files.
+ * - The real test.sh with `--shards 2` over spec files of this test's own
+ *   (in a temp folder): one summary, a deliberately failing test named and
+ *   the run failed; a shard whose process is killed fails the run.
+ * - The floor still stops a full run before anything starts.
+ */
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import test from 'tape';
+
+const ROOT = path.join(__dirname, '..');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const shards = require(path.join(ROOT, 'scripts', 'testShards.js')) as {
+  plan: (
+    files: string[],
+    n: number,
+    times: Record<string, number>
+  ) => { files: string[]; seconds: number }[];
+  joinTap: (
+    results: {
+      index: number;
+      shard: { files: string[] };
+      code: number | null;
+      signal: string | null;
+      tap: string;
+    }[]
+  ) => { text: string; failed: number; crashed: number };
+};
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-shards-'));
+const spec = (name: string, body: string) => {
+  const f = path.join(dir, name);
+  // Plain CommonJS: a spec outside the repo can't resolve tape by name, and
+  // isn't type-checked.
+  fs.writeFileSync(
+    f,
+    `const test = require(${JSON.stringify(
+      path.join(ROOT, 'node_modules', 'tape')
+    )});\n${body}\n`
+  );
+  return f;
+};
+
+/** scripts/test.sh as the team runs it, without the parent run's timing. */
+function testSh(
+  args: string[],
+  script = path.join(ROOT, 'scripts', 'test.sh')
+) {
+  const env = { ...process.env };
+  delete env.PACIOLI_TEST_TIMES;
+  delete env.PACIOLI_TEST_SHARDS;
+  delete env.PACIOLI_TEST_RECORD_TIMES;
+  const out = spawnSync('sh', [script, ...args], {
+    cwd: ROOT,
+    env,
+    encoding: 'utf8',
+    timeout: 240000,
+  });
+  // tap-spec colours its lines.
+  const strip = (s: string) => String(s ?? '').replace(/\u001b\[[0-9;]*m/g, '');
+  return {
+    status: out.status,
+    stdout: strip(out.stdout),
+    stderr: strip(out.stderr),
+  };
+}
+
+test('the plan: each file once; the slow ones in different shards', (t) => {
+  const files = ['a', 'b', 'c', 'd', 'e', 'f', 'slow1', 'slow2'];
+  const p = shards.plan(files, 2, { slow1: 60, slow2: 50 });
+  t.deepEqual(
+    p.flatMap((s) => s.files).sort(),
+    [...files].sort(),
+    'every file, once'
+  );
+  t.notOk(
+    p.some((s) => s.files.includes('slow1') && s.files.includes('slow2')),
+    'the two slow files apart'
+  );
+  t.deepEqual(
+    p.map((s) => s.seconds).sort((a, b) => a - b),
+    [60, 62],
+    'balanced: 50 + 5 x 2 against 60 + 2 (2 s for a file not measured)'
+  );
+  t.equal(shards.plan(['x'], 4, {}).length, 1, 'no empty shard');
+  t.end();
+});
+
+test('the joined TAP: numbered again; a crashed shard is a failing test', (t) => {
+  const tap = (asserts: string[], footer = true) =>
+    [
+      'TAP version 13',
+      '# a test',
+      ...asserts.map((a, i) => `${a} ${i + 1} ${a === 'ok' ? 'fine' : 'bad'}`),
+      ...(footer ? [`1..${asserts.length}`, '# tests 1', '# ok'] : []),
+    ].join('\n');
+  const j = shards.joinTap([
+    {
+      index: 0,
+      shard: { files: ['one'] },
+      code: 0,
+      signal: null,
+      tap: tap(['ok', 'ok']),
+    },
+    {
+      index: 1,
+      shard: { files: ['two'] },
+      code: 1,
+      signal: null,
+      tap: tap(['ok', 'not ok']),
+    },
+    {
+      index: 2,
+      shard: { files: ['three', 'four'] },
+      code: null,
+      signal: 'SIGKILL',
+      tap: tap(['ok'], false),
+    },
+  ]);
+  const lines = j.text.split('\n');
+  t.deepEqual(
+    lines
+      .filter((l) => /^(not )?ok \d+/.test(l))
+      .map((l) => l.split(' ').slice(0, 3).join(' ')),
+    [
+      'ok 1 fine',
+      'ok 2 fine',
+      'ok 3 fine',
+      'not ok 4',
+      'ok 5 fine',
+      'not ok 6',
+    ],
+    'numbered 1 to 6 across the shards'
+  );
+  t.deepEqual(
+    [
+      lines.filter((l) => l === 'TAP version 13').length,
+      lines.filter((l) => /^\d+\.\.\d+$/.test(l)),
+    ],
+    [1, ['1..6']],
+    'one header, one plan'
+  );
+  t.ok(
+    lines.includes(
+      'not ok 6 shard 3 crashed (signal SIGKILL) before finishing its files'
+    ) && lines.includes('    at: shard 3 (three, four)'),
+    'the killed shard: a failing test naming its files'
+  );
+  t.deepEqual(
+    [j.failed, j.crashed],
+    [2, 1],
+    'two failing, one of them a crash'
+  );
+  const failedQuietly = shards.joinTap([
+    {
+      index: 0,
+      shard: { files: ['x'] },
+      code: 134,
+      signal: null,
+      tap: tap(['ok']),
+    },
+  ]);
+  t.deepEqual(
+    [failedQuietly.failed, failedQuietly.crashed],
+    [1, 1],
+    'exit 134 (out of memory) with no failing test: a crash'
+  );
+  t.end();
+});
+
+test('test.sh --shards 2: one summary; a deliberately failing test is named, and fails the run', (t) => {
+  const ok = spec(
+    'ok.spec.cjs',
+    "test('passes', (t) => { t.ok(true, 'fine'); t.end(); });"
+  );
+  const bad = spec(
+    'bad.spec.cjs',
+    "test('fails on purpose', (t) => { t.equal(1, 2, 'a deliberately failing check'); t.end(); });"
+  );
+  const out = testSh(['--shards', '2', ok, bad]);
+  t.equal(out.status, 1, 'exit 1');
+  t.ok(/2 shards \(as asked\)/.test(out.stderr), 'the plan is printed');
+  t.deepEqual(
+    [
+      /^\s*total:\s+2$/m.test(out.stdout),
+      /^\s*passing:\s+1$/m.test(out.stdout),
+      /^\s*failing:\s+1$/m.test(out.stdout),
+    ],
+    [true, true, true],
+    'one summary: total 2, passing 1, failing 1'
+  );
+  t.ok(
+    out.stdout.includes('a deliberately failing check') &&
+      out.stdout.includes('fails on purpose'),
+    'the failure is named'
+  );
+  t.end();
+});
+
+test('test.sh --shards 2: a shard whose process is killed fails the run', (t) => {
+  const ok = spec(
+    'ok2.spec.cjs',
+    "test('passes', (t) => { t.ok(true, 'fine'); t.end(); });"
+  );
+  const killed = spec(
+    'killed.spec.cjs',
+    "test('dies', () => { process.kill(process.pid, 'SIGKILL'); });"
+  );
+  const out = testSh(['--shards', '2', ok, killed]);
+  t.equal(out.status, 1, 'exit 1');
+  t.ok(
+    /shard \d crashed/.test(out.stdout),
+    `named: ${/not ok.*crashed.*/.exec(out.stdout)?.[0] ?? ''}`
+  );
+  t.ok(
+    /^\s*passing:\s+1$/m.test(out.stdout),
+    "the other shard's test still counted"
+  );
+  t.end();
+});
+
+test('test.sh: --shards takes a whole number; the floor still stops a full run first', (t) => {
+  const zero = testSh(['--shards', '0', 'x.spec.ts']);
+  t.deepEqual(
+    [zero.status, /--shards must be a whole number/.test(zero.stderr)],
+    [1, true],
+    '--shards 0: refused'
+  );
+  const copy = path.join(dir, 'test.sh');
+  fs.writeFileSync(
+    copy,
+    fs
+      .readFileSync(path.join(ROOT, 'scripts', 'test.sh'), 'utf8')
+      .replace(/^MIN_SPEC_FILES=.*$/m, 'MIN_SPEC_FILES=99999')
+  );
+  const floor = testSh([], copy);
+  t.deepEqual(
+    [
+      floor.status,
+      /fewer than the 99999 expected/.test(floor.stderr),
+      /type-checking/.test(floor.stdout),
+      /shards/.test(floor.stderr),
+    ],
+    [1, true, false, false],
+    'below the floor: exit 1, before the type-check and the shards'
+  );
+  t.end();
+});
+
+test('cleanup', (t) => {
+  fs.rmSync(dir, { recursive: true, force: true });
+  t.end();
+});

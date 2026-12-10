@@ -1,0 +1,9 @@
+{
+  "agent-tools/tests/testPartyStatementPdf.spec.ts": 20.3,
+  "agent-tools/tests/testPostingTools.spec.ts": 53.4,
+  "agent-tools/tests/testRtaBackfill.spec.ts": 52.7,
+  "agent-tools/tests/testRtaCheck.spec.ts": 38.4,
+  "server/tests/testPluginStart.spec.ts": 64.2,
+  "ui/tests/testApprovalUi.spec.ts": 73.7,
+  "ui/tests/testGallery.spec.ts": 17.2
+}

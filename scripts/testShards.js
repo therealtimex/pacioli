@@ -1,0 +1,401 @@
+#!/usr/bin/env node
+/**
+ * core r103 (brief 10, H1): scripts/test.sh's run in N shards.
+ *
+ * Each shard is its own tape process over a group of the spec files, so
+ * no process holds the whole suite (the macOS legs died of "JavaScript heap
+ * out of memory" with one). test.sh has already checked MIN_SPEC_FILES
+ * and the count; it calls this only for more than one shard.
+ *
+ * - **Groups** are balanced by each file's measured time
+ *   (tests/shardTimes.json; a file not in it counts as DEFAULT_SECONDS):
+ *   the longest first, each into the shard with the least so far.
+ * - **The shards run in parallel**, each as test.sh runs one
+ *   (`scripts/runner.sh tape -r tests/harness/isolate.ts <files>`), with
+ *   its own PTY holder folder (`REALTIMEX_PTY_HOLDER_DIR`) and
+ *   `PACIOLI_TEST_SHARD`. Ports are each spec's own (port 0) and temp
+ *   folders the harness's own per process (pacioli-run-*), as before.
+ * - **One summary:** the shards' TAP is joined into one stream, its tests
+ *   numbered again, and given to tap-spec, so the `total:`, `passing:` and
+ *   `failing:` lines and the failures' names read as with one process.
+ * - **A shard that crashes or is killed** (a signal, or an exit without a
+ *   failing test, or no closing plan) is a failing test of its own,
+ *   `shard N crashed`, naming its files; the run exits non-zero.
+ * - Each shard's time and peak memory (its process tree's resident memory,
+ *   sampled every 2 s) are printed after the run, on stderr.
+ *
+ * `PACIOLI_TEST_RECORD_TIMES=1` writes each file's time to
+ * tests/shardTimes.json after a run that passed (tests/harness/isolate.ts
+ * measures it).
+ */
+'use strict';
+const { spawn, execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const ROOT = process.cwd();
+const TIMES_FILE = path.join(ROOT, 'tests', 'shardTimes.json');
+const DEFAULT_SECONDS = 2;
+const GB = 2 ** 30;
+/** About what one shard takes at its peak (brief 10: 0.8–2.3 GB). */
+const MEMORY_PER_SHARD = 2 * GB;
+const MAX_DEFAULT_SHARDS = 4;
+
+const log = (m) => process.stderr.write(`scripts/test.sh: ${m}\n`);
+
+/* ------------------------------------------------------------------ */
+/* How many shards                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Memory a new process could have. Linux: Node's freemem is MemAvailable.
+ * macOS: its freemem leaves out inactive and purgeable pages, which the
+ * system gives back on demand, so vm_stat's are added.
+ */
+function availableMemory() {
+  if (process.platform !== 'darwin') return os.freemem();
+  try {
+    const out = execFileSync('vm_stat', { encoding: 'utf8' });
+    const page = Number(/page size of (\d+) bytes/.exec(out)?.[1] ?? 4096);
+    const pages = (name) =>
+      Number(new RegExp(`Pages ${name}:\\s+(\\d+)`).exec(out)?.[1] ?? 0);
+    return (
+      (pages('free') +
+        pages('inactive') +
+        pages('speculative') +
+        pages('purgeable')) *
+      page
+    );
+  } catch {
+    return os.freemem();
+  }
+}
+
+/** `--shards N` / PACIOLI_TEST_SHARDS, else min(4, cores), lowered for memory. */
+function shardCount(asked) {
+  if (asked) return { n: asked, why: 'as asked' };
+  const cores = os.availableParallelism?.() ?? os.cpus().length;
+  const mem = availableMemory();
+  const byMemory = Math.max(1, Math.floor(mem / MEMORY_PER_SHARD));
+  const n = Math.max(1, Math.min(MAX_DEFAULT_SHARDS, cores, byMemory));
+  const why = `${cores} cores, ${(mem / GB).toFixed(1)} GB available (about ${
+    MEMORY_PER_SHARD / GB
+  } GB a shard), at most ${MAX_DEFAULT_SHARDS}`;
+  return { n, why };
+}
+
+/* ------------------------------------------------------------------ */
+/* The groups                                                          */
+/* ------------------------------------------------------------------ */
+
+function specFiles(args) {
+  // As tape itself resolves a pattern, from its own folder (test.sh counts
+  // with the same glob).
+  const glob = require('module').createRequire(require.resolve('tape'))('glob');
+  const files = [];
+  for (const a of args)
+    if (glob.hasMagic(a)) files.push(...glob.sync(a));
+    else if (fs.existsSync(a)) files.push(a);
+  const norm = (f) => path.relative(ROOT, path.resolve(ROOT, f));
+  return [...new Set(files.map(norm))].sort();
+}
+
+function readTimes() {
+  try {
+    return JSON.parse(fs.readFileSync(TIMES_FILE, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+/** Longest first, each into the lightest shard; each shard's files sorted. */
+function plan(files, n, times) {
+  const weight = (f) =>
+    typeof times[f] === 'number' ? times[f] : DEFAULT_SECONDS;
+  const shards = Array.from({ length: n }, () => ({ files: [], seconds: 0 }));
+  const byWeight = [...files].sort(
+    (a, b) => weight(b) - weight(a) || a.localeCompare(b)
+  );
+  for (const f of byWeight) {
+    const s = shards.reduce((a, b) => (b.seconds < a.seconds ? b : a));
+    s.files.push(f);
+    s.seconds += weight(f);
+  }
+  for (const s of shards) s.files.sort();
+  return shards.filter((s) => s.files.length);
+}
+
+/* ------------------------------------------------------------------ */
+/* Running                                                             */
+/* ------------------------------------------------------------------ */
+
+const children = new Set();
+
+/** The resident memory of a process and everything under it, in bytes. */
+function treeRss(rootPid) {
+  try {
+    const out = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,rss='], {
+      encoding: 'utf8',
+    });
+    const rows = out
+      .trim()
+      .split('\n')
+      .map((l) => l.trim().split(/\s+/).map(Number));
+    const kids = new Map();
+    for (const [pid, ppid] of rows) {
+      if (!kids.has(ppid)) kids.set(ppid, []);
+      kids.get(ppid).push(pid);
+    }
+    const rss = new Map(rows.map(([pid, , kb]) => [pid, kb * 1024]));
+    let sum = 0;
+    const stack = [rootPid];
+    while (stack.length) {
+      const p = stack.pop();
+      sum += rss.get(p) ?? 0;
+      stack.push(...(kids.get(p) ?? []));
+    }
+    return sum;
+  } catch {
+    return 0;
+  }
+}
+
+function runShard(index, shard, timesFile) {
+  return new Promise((resolve) => {
+    const pty = fs.mkdtempSync(
+      path.join(os.tmpdir(), `pacioli-shard${index + 1}-pty-`)
+    );
+    const env = {
+      ...process.env,
+      PACIOLI_TEST_SHARD: String(index + 1),
+      REALTIMEX_PTY_HOLDER_DIR: pty,
+      PACIOLI_TEST_TIMES: timesFile,
+    };
+    const started = Date.now();
+    const child = spawn(
+      './scripts/runner.sh',
+      [
+        './node_modules/.bin/tape',
+        '-r',
+        './tests/harness/isolate.ts',
+        ...shard.files,
+      ],
+      { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true }
+    );
+    children.add(child);
+    const out = [];
+    child.stdout.on('data', (b) => out.push(b));
+    // stderr as it comes, each line named by its shard.
+    let partial = '';
+    child.stderr.on('data', (b) => {
+      const text = partial + b.toString('utf8');
+      const lines = text.split('\n');
+      partial = lines.pop();
+      for (const l of lines)
+        process.stderr.write(`[shard ${index + 1}] ${l}\n`);
+    });
+    let peak = 0;
+    const sampler = setInterval(() => {
+      peak = Math.max(peak, treeRss(child.pid));
+    }, 2000);
+    child.on('close', (code, signal) => {
+      clearInterval(sampler);
+      children.delete(child);
+      if (partial) process.stderr.write(`[shard ${index + 1}] ${partial}\n`);
+      fs.rmSync(pty, { recursive: true, force: true });
+      const seconds = (Date.now() - started) / 1000;
+      log(
+        `shard ${index + 1} finished (${
+          signal ? `signal ${signal}` : `exit ${code}`
+        }) in ${seconds.toFixed(0)} s`
+      );
+      resolve({
+        index,
+        shard,
+        code,
+        signal,
+        tap: Buffer.concat(out).toString('utf8'),
+        seconds,
+        peak,
+      });
+    });
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* One TAP stream                                                      */
+/* ------------------------------------------------------------------ */
+
+const ASSERT = /^(not ok|ok)\s+\d+(.*)$/;
+const PLAN = /^\d+\.\.\d+$/;
+const FOOTER = /^# (tests|pass|fail) +\d+$|^# ok$/;
+
+/** The shards' TAP as one stream, numbered again; and what it counted. */
+function joinTap(results) {
+  const lines = ['TAP version 13'];
+  let n = 0;
+  let failed = 0;
+  let crashed = 0;
+  for (const r of results) {
+    let sawPlan = false;
+    let sawFail = false;
+    let inYaml = false;
+    for (const line of r.tap.split('\n')) {
+      if (line === '  ---') inYaml = true;
+      else if (line === '  ...') inYaml = false;
+      if (line === 'TAP version 13' || FOOTER.test(line)) continue;
+      if (PLAN.test(line)) {
+        sawPlan = true;
+        continue;
+      }
+      const m = ASSERT.exec(line);
+      if (m) {
+        n += 1;
+        if (m[1] === 'not ok') {
+          failed += 1;
+          sawFail = true;
+        }
+        lines.push(`${m[1]} ${n}${m[2]}`);
+        continue;
+      }
+      if (line !== '') lines.push(line);
+    }
+    // A shard that died inside a failure's block: close it.
+    if (inYaml) lines.push('  ...');
+    // A shard ended by a signal, or one that failed with no failing test
+    // to show for it, or never closed its plan: it crashed.
+    const crash =
+      r.signal !== null ||
+      (r.code !== 0 && !sawFail) ||
+      (!sawPlan && r.code === 0);
+    if (crash) {
+      n += 1;
+      failed += 1;
+      crashed += 1;
+      const how = r.signal ? `signal ${r.signal}` : `exit code ${r.code}`;
+      lines.push(`# shard ${r.index + 1} crashed`);
+      lines.push(
+        `not ok ${n} shard ${
+          r.index + 1
+        } crashed (${how}) before finishing its files`
+      );
+      // tap-spec prints a failure only from a block like tape's own.
+      lines.push('  ---');
+      lines.push('    operator: crash');
+      lines.push('    expected: 0');
+      lines.push(`    actual:   ${r.signal ?? r.code}`);
+      lines.push(`    at: shard ${r.index + 1} (${r.shard.files.join(', ')})`);
+      lines.push('  ...');
+    }
+  }
+  lines.push(`1..${n}`, `# tests ${n}`, `# pass  ${n - failed}`);
+  lines.push(failed ? `# fail  ${failed}` : '# ok');
+  return { text: lines.join('\n') + '\n', failed, crashed };
+}
+
+function summarise(results, times) {
+  for (const r of results) {
+    log(
+      `shard ${r.index + 1}: ${r.shard.files.length} files, ${r.seconds.toFixed(
+        0
+      )} s (planned ${r.shard.seconds.toFixed(0)} s), peak ${(
+        r.peak / GB
+      ).toFixed(2)} GB`
+    );
+  }
+  if (process.env.PACIOLI_TEST_RECORD_TIMES === '1') {
+    const old = readTimes();
+    const merged = { ...old, ...times };
+    const sorted = Object.fromEntries(
+      Object.keys(merged)
+        .sort()
+        .map((k) => [k, merged[k]])
+    );
+    fs.writeFileSync(TIMES_FILE, JSON.stringify(sorted, null, 2) + '\n');
+    log(
+      `wrote ${Object.keys(times).length} files' times to tests/shardTimes.json`
+    );
+  }
+}
+
+function readRunTimes(file) {
+  const out = {};
+  if (!fs.existsSync(file)) return out;
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line) continue;
+    try {
+      const { file: f, seconds } = JSON.parse(line);
+      // The repo's own spec files only (a spec may run test.sh on files
+      // of its own, outside it).
+      if (path.isAbsolute(f) || f.startsWith('..')) continue;
+      out[f] = Math.round(seconds * 10) / 10;
+    } catch {
+      // a torn line: skip it
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+
+function stopAll(signal) {
+  for (const c of children) {
+    try {
+      process.kill(-c.pid, 'SIGTERM');
+    } catch {
+      // gone already
+    }
+  }
+  log(`stopped by ${signal}: the shards are killed`);
+  process.exit(130);
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const asked = Number(process.env.PACIOLI_TEST_SHARDS_ASKED || 0);
+  const files = specFiles(args);
+  const { n, why } = shardCount(asked);
+  const shards = plan(files, Math.min(n, files.length), readTimes());
+  log(`${shards.length} shards (${why}):`);
+  for (const [i, s] of shards.entries())
+    log(
+      `  shard ${i + 1}: ${s.files.length} files, about ${s.seconds.toFixed(
+        0
+      )} s`
+    );
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'])
+    process.on(sig, () => stopAll(sig));
+
+  const timesFile = path.join(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-shard-times-')),
+    'times.jsonl'
+  );
+  const results = await Promise.all(
+    shards.map((s, i) => runShard(i, s, timesFile))
+  );
+  const joined = joinTap(results);
+  const times = readRunTimes(timesFile);
+  fs.rmSync(path.dirname(timesFile), { recursive: true, force: true });
+
+  const spec = spawn('./node_modules/.bin/tap-spec', [], {
+    cwd: ROOT,
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+  spec.stdin.end(joined.text);
+  const specCode = await new Promise((r) => spec.on('close', (c) => r(c)));
+
+  summarise(results, joined.failed === 0 ? times : {});
+  if (joined.crashed) log(`${joined.crashed} shard(s) crashed: the run fails`);
+  const shardFailed = results.some((r) => r.code !== 0 || r.signal);
+  process.exit(joined.failed || shardFailed || specCode ? 1 : 0);
+}
+
+module.exports = { plan, joinTap, shardCount };
+
+if (require.main === module) {
+  main().catch((e) => {
+    log(String(e?.stack ?? e));
+    process.exit(1);
+  });
+}

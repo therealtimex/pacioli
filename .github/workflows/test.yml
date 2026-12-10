@@ -50,8 +50,9 @@ jobs:
       - name: Install dependencies
         run: yarn install --frozen-lockfile
 
-      # core r103 (brief 10, H2): the typecheck job below type-checks once
-      # for the run, so the legs skip test.sh's own step.
+      # core r103 (brief 10): test.sh runs the suite in shards (min(4,
+      # cores), fewer when memory is short), each its own tape process, and
+      # transpile-only: the typecheck job below type-checks once for the run.
       - name: Run tests
         env:
           TZ: ${{ matrix.tz }}
