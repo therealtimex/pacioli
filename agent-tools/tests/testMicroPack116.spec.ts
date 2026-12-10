@@ -168,6 +168,37 @@ async function journal(
   if (cancel) await je.cancel();
 }
 
+/** A posted journal entry on `date`: debit `dr`, credit `cr`, by code. */
+async function entry(
+  fyo: Fyo,
+  date: string,
+  entryType: string,
+  dr: string,
+  cr: string,
+  amount: number
+): Promise<string> {
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType,
+    date,
+    userRemark: 'micro 116 test',
+    accounts: [
+      {
+        account: await accountOf(fyo, dr),
+        debit: fyo.pesa(amount),
+        credit: fyo.pesa(0),
+      },
+      {
+        account: await accountOf(fyo, cr),
+        debit: fyo.pesa(0),
+        credit: fyo.pesa(amount),
+      },
+    ],
+  });
+  await je.sync();
+  await je.submit();
+  return je.name as string;
+}
+
 const model = () => import('models/organizationType');
 const micro = () => import('agent-tools/micro');
 
@@ -314,6 +345,26 @@ test('1d. the rates (VAT Law 48/2024 Art. 12(2)(b), Decree 320 Art. 12(4)), the 
     ['0.3', '1.2', '1.5', '4', '4', '0.5'],
     'CIT: 0.3, 1.2, 1.5, 4, 4, 0.5 %'
   );
+  const cit = pack.MICRO_CIT_REVENUE_RATES;
+  t.deepEqual(
+    cit.rows.map((r) => [r.percent, !!r.unconfirmed]),
+    [
+      ['0.3', false],
+      ['1.2', false],
+      ['1.5', true],
+      ['4', false],
+      ['4', false],
+      ['0.5', false],
+    ],
+    'r143 re-read: "Hoạt động khác" 0.5% settled; (c)’s 1.5% unconfirmed (the reproductions differ)'
+  );
+  t.ok(
+    cit.checkedAgainst?.reading.en.includes('0,5%') &&
+      cit.checkedAgainst.reading.vi.includes('0,5%') &&
+      cit.checkedAgainst.reading.pl.includes('0,5%') &&
+      cit.rows[2].unconfirmed?.vi.includes('5%'),
+    'the reading quotes the text, in en, vi and pl'
+  );
   t.ok(
     pack.MICRO_CIT_REVENUE_RATES.appliesTo.en.includes('3 billion'),
     'CIT %: only up to 3 billion, costs undeterminable'
@@ -334,10 +385,13 @@ test('1d. the rates (VAT Law 48/2024 Art. 12(2)(b), Decree 320 Art. 12(4)), the 
     pack.MICRO_VAT_REVENUE_RATES.source,
     pack.MICRO_CIT_REVENUE_RATES.source,
     pack.TT132_TO_TT133_OPENING.source,
+    cit.checkedAgainst!.source,
   ];
   for (const src of sources)
     t.ok(
-      ['expertis.vn', 'english.luatvietnam.vn'].includes(new URL(src.url).host),
+      ['expertis.vn', 'english.luatvietnam.vn', 'now.ac.vn'].includes(
+        new URL(src.url).host
+      ) && ['reproduction', 'translation'].includes(src.kind),
       `${src.text}: an allowed host (${new URL(src.url).host})`
     );
   t.end();
@@ -561,7 +615,7 @@ test('3c. tt133 → micro with something posted this year waits for the next fis
   );
 });
 
-test('3e. the year’s own opening entry is not the year’s activity; an ordinary entry on that day is (core-dev S3-1)', async (t) => {
+test('3e. the year’s own opening entry and its year start (4212 → 4211) are not the year’s activity; an ordinary entry on that day is (core-dev S3-1)', async (t) => {
   const m = await model();
   const opened = await company('tt133');
   const { yearStart, nextYearStart } = await days(opened);
@@ -578,6 +632,43 @@ test('3e. the year’s own opening entry is not the year’s activity; an ordina
     await m.organizationTypeOn(opened, yearStart),
     'micro',
     `from ${yearStart}`
+  );
+
+  // Vietnam's year start (core r100): last year's profit left on 4212 moves
+  // to 4211 on this year's first day. It is the year's start, not activity
+  // (verifier-2 r101 S4 1, r100's yearStartEntryNames).
+  const { yearStartEntryNames } = await import('models/closing/yearEnd');
+  const closed = await company('tt133');
+  await entry(
+    closed,
+    addDays(yearStart, -20),
+    'Journal Entry',
+    '1111',
+    '4212',
+    500000
+  );
+  const ys = await entry(
+    closed,
+    yearStart,
+    'Closing Entry',
+    '4212',
+    '4211',
+    500000
+  );
+  t.deepEqual(
+    await yearStartEntryNames(closed, { date: yearStart }),
+    [ys],
+    'the year start is posted on the year’s first day'
+  );
+  const fromStart = await setType(closed, 'micro');
+  t.deepEqual(
+    [
+      fromStart.payload.settings.organizationType,
+      'organizationTypeChange' in fromStart.payload.settings,
+      await m.organizationTypeOn(closed, yearStart),
+    ],
+    ['micro', false, 'micro'],
+    'a year start only: micro from this year’s start, nothing waits'
   );
 
   const active = await company('tt133');
@@ -723,6 +814,89 @@ test('4e. a change into micro taken back leaves its group rows applying to no da
   t.equal(after.group, null, 'no group on a day the company is not micro');
   t.equal(after.history.length, 1, 'the row stays in the history');
   t.notOk('microTaxGroup' in back.payload.settings, 'settings: no micro group');
+});
+
+test('4f. a group set in an undone micro stretch doesn’t carry into the next one; GET asks for a group (verifier-2 r101 S3 2, steps 2 → 3 → 4)', async (t) => {
+  const { microTaxGroupOn } = await micro();
+  const { typeStretchStartOn } = await model();
+  const fyo = await company('tt133');
+  const { today, yearStart, nextYearStart } = await days(fyo);
+  // Step 1: nothing posted → micro from this year's start.
+  const m1 = await setType(fyo, 'micro');
+  t.equal(m1.payload.settings.organizationType, 'micro', 'step 1: micro now');
+  const fresh = m1.payload.settings.microTaxGroup;
+  t.deepEqual(
+    [fresh.group, fresh.stretchFrom, typeof fresh.missing?.vi],
+    [null, yearStart, 'string'],
+    'no group yet: GET asks for one, for the stretch from this year’s start'
+  );
+  // Step 2: a group from today.
+  const g1 = await setGroup(fyo, 'revenuePercent', 'revenuePercent', today);
+  t.equal(g1.status, 200, 'step 2: group 1 from today');
+  t.equal(g1.payload.settings.microTaxGroup.group, 1, 'group 1 in force');
+  t.notOk('missing' in g1.payload.settings.microTaxGroup, 'nothing asked');
+  // Step 3: nothing posted → back to tt133 from this year's start.
+  const back = await setType(fyo, 'tt133');
+  t.equal(back.payload.settings.organizationType, 'tt133', 'step 3: tt133');
+  // Step 4: something posted this year → micro waits for the next year.
+  await journal(fyo, today);
+  const waits = await setType(fyo, 'micro');
+  t.deepEqual(
+    waits.payload.settings.organizationTypeChange,
+    { value: 'micro', effectiveFrom: nextYearStart },
+    'step 4: micro waits for the next fiscal year'
+  );
+  const shown = waits.payload.settings.microTaxGroup;
+  t.deepEqual(
+    [
+      shown.asOf,
+      shown.stretchFrom,
+      shown.group,
+      shown.vat,
+      shown.effectiveFrom,
+      shown.books,
+      shown.history.length,
+    ],
+    [nextYearStart, nextYearStart, null, null, null, [], 1],
+    'the next stretch: step 2’s group isn’t shown (kept in the history)'
+  );
+  t.ok(
+    shown.missing.en.includes(nextYearStart) &&
+      shown.missing.vi.includes(nextYearStart) &&
+      shown.missing.pl.includes(nextYearStart),
+    'GET asks for a group from that day, in en, vi and pl'
+  );
+  t.equal(
+    await typeStretchStartOn(fyo, nextYearStart),
+    nextYearStart,
+    'the stretch starts at the next fiscal year'
+  );
+  t.equal(
+    (await microTaxGroupOn(fyo, nextYearStart)).group,
+    null,
+    'no group in force on its first day'
+  );
+  // The owner sets one for the new stretch.
+  const g4 = await setGroup(fyo, 'deduction', 'taxableIncome', nextYearStart);
+  t.equal(g4.payload.settings.microTaxGroup.group, 4, 'group 4 from then');
+  t.notOk('missing' in g4.payload.settings.microTaxGroup, 'nothing asked');
+});
+
+test('4g. micro since set-up: one stretch, every group row counts', async (t) => {
+  const { typeStretchStartOn } = await model();
+  const fyo = await company('micro');
+  const { today, yearStart } = await days(fyo);
+  await setGroup(fyo, 'revenuePercent', 'revenuePercent', yearStart);
+  const got = await settings(fyo, undefined);
+  t.deepEqual(
+    [
+      await typeStretchStartOn(fyo, today),
+      got.payload.settings.microTaxGroup.stretchFrom,
+      got.payload.settings.microTaxGroup.group,
+    ],
+    [null, null, 1],
+    'no change recorded: no stretch start; the group set at the year’s start is in force'
+  );
 });
 
 test('4d. agents cannot set it: the agent token, no token, the agent tool; no agent tool sets it', async (t) => {

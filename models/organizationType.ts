@@ -371,6 +371,40 @@ export async function organizationTypeOn(
   return first.fromType;
 }
 
+/** The calendar day before `day` (YYYY-MM-DD). */
+function dayBefore(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+}
+
+/**
+ * The first day of the unbroken stretch in which the company has the type
+ * it has on `asOf`: the latest day, on or before `asOf`, that a change took
+ * effect while the day before had another type. Null when it has had that
+ * type since before every change recorded (or none is recorded). For micro,
+ * that day is a fiscal year's start (a change into micro takes effect at
+ * one). tools r143 (the lead's call on verifier-2 r101 S3 2): what was set
+ * for an earlier stretch doesn't carry into a later one.
+ */
+export async function typeStretchStartOn(
+  fyo: Fyo,
+  asOf: string
+): Promise<string | null> {
+  const history = await organizationTypeHistory(fyo);
+  const type = await organizationTypeOn(fyo, asOf);
+  const days = [
+    ...new Set(
+      history.map((h) => h.effectiveFrom).filter((day) => day <= asOf)
+    ),
+  ]
+    .sort()
+    .reverse();
+  for (const day of days) {
+    if ((await organizationTypeOn(fyo, dayBefore(day))) !== type) return day;
+  }
+  return null;
+}
+
 /** The change recorded for a later day than `today`, if one is waiting. */
 export async function pendingOrganizationType(
   fyo: Fyo,
