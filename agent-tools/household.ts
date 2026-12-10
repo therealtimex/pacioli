@@ -21,6 +21,8 @@ import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
+  fiscalYearStartOn,
+  nextFiscalYearStart,
   organizationTypeOn,
   storedOrganizationType,
 } from 'models/organizationType';
@@ -67,10 +69,17 @@ export const HOUSEHOLD_TAX_STATUS_WORDS: Record<
     en: 'VAT as a % of revenue, PIT on taxable income',
     vi: 'Thuế GTGT theo tỷ lệ % trên doanh thu, thuế TNCN trên thu nhập tính thuế',
     pl: 'VAT jako % przychodu, PIT od dochodu do opodatkowania',
-    // S2b–S2e are not built yet (#112's later part).
-    books: [],
+    // r131 (#112): Art. 6's four books, S2b-HKD first (the page's).
+    books: ['VN-S2b-HKD', 'VN-S2c-HKD', 'VN-S2d-HKD', 'VN-S2e-HKD'],
   },
 };
+
+/**
+ * r131 (#112): Circular 152 Art. 7's book, kept on top of the status's
+ * books by a household with other taxes (excise, export and import,
+ * resource, environmental protection, land use), whatever its status.
+ */
+export const HOUSEHOLD_OTHER_TAXES_BOOKS = ['VN-S3a-HKD'];
 
 /** Refused unless the company is a household business. */
 export async function requireHousehold(fyo: Fyo, nothing = ''): Promise<void> {
@@ -202,6 +211,47 @@ export function householdStatusSpans(
     spans.push({ from: d, to: toDate, status });
   }
   return spans;
+}
+
+/**
+ * core2 r131b (Product/UX S2-1, S3): the HKD books a household keeps in the
+ * fiscal year that contains `day`, by the tax statuses in force in it, and
+ * the days a status's book is kept on: that status's last span in the year
+ * (a book read over the whole year would mix days under other statuses: a
+ * status from 12-01 has its PIT base, S2c-HKD's line 3, from 12-01 only).
+ * S3a-HKD (Art. 7, other taxes) is kept on top of any status, all year
+ * (`days` null). A status book no status in the year keeps: not kept,
+ * `days` null.
+ */
+export async function householdBooksInYear(
+  fyo: Fyo,
+  day: string
+): Promise<
+  Map<string, { kept: boolean; days: { from: string; to: string } | null }>
+> {
+  const from = await fiscalYearStartOn(fyo, day);
+  const to = dayBefore(nextFiscalYearStart(from));
+  const spans = householdStatusSpans(
+    await householdTaxStatusHistory(fyo),
+    from,
+    to
+  );
+  const out = new Map<
+    string,
+    { kept: boolean; days: { from: string; to: string } | null }
+  >();
+  for (const status of HOUSEHOLD_TAX_STATUSES) {
+    for (const book of HOUSEHOLD_TAX_STATUS_WORDS[status].books) {
+      const last = spans.filter((sp) => sp.status === status).pop();
+      out.set(book, {
+        kept: !!last,
+        days: last ? { from: last.from, to: last.to } : null,
+      });
+    }
+  }
+  for (const book of HOUSEHOLD_OTHER_TAXES_BOOKS)
+    out.set(book, { kept: true, days: null });
+  return out;
 }
 
 function dayBefore(d: string): string {

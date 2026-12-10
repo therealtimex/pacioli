@@ -186,7 +186,8 @@ export async function vatBook(
     docs.map(({ e }) => ({
       referenceType: e.referenceType,
       referenceName: e.referenceName,
-    }))
+    })),
+    { bookWords: true }
   );
   const describe = (e: LedgerEntry) =>
     remarks.get(`${e.referenceType}:${e.referenceName}`) ??
@@ -314,7 +315,7 @@ export async function vatBook(
         label: {
           local:
             'Số dư đầu kỳ và cuối kỳ (133 − 33311) = Bảng cân đối tài khoản',
-          en: "The opening and closing position (133 − 33311) = the trial balance's",
+          en: 'The opening and closing position (133 − 33311) = the trial balance’s',
         },
         ties: !differences.length,
         differences,
@@ -500,7 +501,7 @@ export async function taxDue(
       label: {
         local:
           'Số thuế còn phải nộp đầu kỳ và cuối kỳ = Bảng cân đối tài khoản',
-        en: "The tax due at the start and at the end = the trial balance's",
+        en: 'The tax due at the start and at the end = the trial balance’s',
       },
       ties: !differences.length,
       differences,

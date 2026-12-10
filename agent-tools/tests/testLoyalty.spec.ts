@@ -339,4 +339,44 @@ test('update_loyalty_program, lists and views', async (t) => {
   t.deepEqual([out2.before, out2.program], ['Beans Club', null], 'taken out');
 });
 
+test('milestone v0.4.9 S3-1 (agent r195): points earned while a program ran still count once it has ended', async (t) => {
+  // A program that ended on 2026-10-31; its points posted after that
+  // (today, or any pinned clock), when upstream's Party.loyaltyPoints is 0.
+  await write('create_loyalty_program', {
+    name: 'Autumn Club',
+    fromDate: '2026-01-01',
+    toDate: '2026-10-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.01,
+    expiryDays: 365,
+    expenseAccount: expense,
+  });
+  await write('create_party', { name: 'Autumn Customer', role: 'Customer' });
+  await write('set_customer_loyalty_program', {
+    party: 'Autumn Customer',
+    program: 'Autumn Club',
+  });
+  const inv = await draft('Autumn Customer', '400.00');
+  await post(inv.name);
+  const stored = Number(
+    (await fyo.db.get('Party', 'Autumn Customer', ['loyaltyPoints']))
+      .loyaltyPoints ?? 0
+  );
+  const l = await run('get_customer_loyalty', {
+    party: 'Autumn Customer',
+    asOf: '2026-10-10',
+  });
+  t.deepEqual(
+    [
+      stored,
+      l.entries.map((e: Any) => e.points),
+      l.points,
+      l.redeemable,
+      l.programEnded,
+    ],
+    [0, [400], 400, 400, true],
+    "upstream's stored balance is 0 after the end; points is the entries' 400, redeemable on 2026-10-10 the same, programEnded true"
+  );
+});
+
 closeTestFyo(fyo, __filename);

@@ -1366,7 +1366,7 @@ export default language({
     'orgType.tt133': 'Small or medium enterprise (Circular 133/2016)',
     'orgType.tt99': 'Enterprise on Circular 99/2025',
     'orgType.brings.tt99': 'Circular 99/2025 brings its own chart of accounts and its statements: B01-DN, B02-DN and B03-DN. Moving from Circular 200/2014? Ask your agent to prepare the opening entry from your last TT200 trial balance: it drafts it for you to look over and approve, and nothing posts until you do.',
-    'orgType.brings.household': 'Circular 152/2025: the revenue book (S1a-HKD or S2a-HKD, by your tax status) and the 1-billion threshold, on the Household books page. You choose the tax status there after the company is made.',
+    'orgType.brings.household': 'Circular 152/2025: the books for your tax status (S1a-HKD, S2a-HKD, or S2b-HKD to S2e-HKD; S3a-HKD for other taxes) on the Accounting books page, and the revenue book and the 1-billion threshold on the Household books page. You choose the tax status there after the company is made.',
     'orgType.brings.nonprofit': 'Nonprofit: for a 501(c)(3) organization. Net assets instead of equity, and the Statement of activities and Statement of financial position. Payroll computes no FUTA, which a 501(c)(3) organization doesn’t owe; another kind of 501(c) organization owes FUTA and isn’t supported yet.',
     'orgType.brings.micro': 'Circular 58/2026: the books, and for tax groups 2 and 4 the statements B01-DNSN and B02-DNSN, by your tax group (the VAT method and the CIT method). A fiscal year that began before 1 July 2026 is on Circular 132/2018.',
     'setup.typeBrings': 'What it brings',
@@ -1395,6 +1395,10 @@ export default language({
     'setup.issue.typeRequired': 'Choose the organization type.',
     'settings.orgType.title': 'Organization type',
     'settings.orgType.what': 'It decides the chart of accounts. A change replaces the chart with the type’s, only while nothing is posted and no record uses its accounts.',
+    'settings.orgType.whatKeeps':
+      'This type keeps the chart of accounts, {chart}, underneath: no account is replaced, and posted entries stay where they are.',
+    'settings.orgType.whatToday':
+      'The change takes effect today.',
     'settings.orgType.state': 'Now: {type}',
     'settings.orgType.none': 'none set',
     'settings.orgType.new': 'Type',
@@ -1429,12 +1433,24 @@ export default language({
     'settings.microGroup.title': 'Tax group (Circular 58/2026)',
     'settings.microGroup.what': 'A micro-enterprise keeps Circular 58’s books by its tax group: its VAT method and its CIT method under tax law (Art. 4(1)). The group changes on the day the methods do.',
     'settings.microGroup.state': 'Tax group {group} ({words}), from {date}',
+    'settings.microGroup.tt132Wait':
+      'This fiscal year began on {start}, on Circular 132/2018, so it has no tax group: Circular 58’s groups start with {date}.',
+    'settings.microGroup.notYet':
+      'Circular 58’s tax groups apply for this company from {date}.',
+    'settings.microGroup.next':
+      'From {date}: tax group {group} ({words}).',
+    'settings.microGroup.recorded':
+      'Recorded from {recorded}; applies from {date}, when Circular 58’s books start.',
     'settings.microGroup.choose': 'The tax group',
     'settings.microGroup.option': 'Group {group}: {words}',
     'settings.microGroup.from': 'From',
     'settings.microGroup.required': 'Choose a group.',
     'settings.microGroup.save': 'Set the tax group',
     'settings.microGroup.saved': 'Tax group {group} ({words}) from {date}. Recorded as {id}.',
+    'settings.microGroup.refused.TT132_YEAR':
+      'The tax group applies from {date}: Circular 58/2026’s tax groups start with this company’s first fiscal year under it, and {from} is in a Circular 132/2018 year. Nothing was changed.',
+    'settings.microGroup.refused.BEFORE_BOOKS_START':
+      'The tax group applies from {date}: {from} is before this company’s books start (Circular 58/2026). Nothing was changed.',
     'settings.microGroup.ownerOnly': 'Only the owner sets the tax group.',
     'settings.orgType.refused.CHANGE_PENDING': 'The type is already set to change to {held} from {date}. Take that change back first (choose {now}). Nothing was changed.',
     'forms.statement.trialBalanceTT133': 'trial balance (TT133)',
@@ -1568,8 +1584,10 @@ export default language({
     'household.taxStatusName.taxableIncome': 'VAT as a % of revenue, PIT on taxable income',
     'household.taxStatusNone': 'no status chosen',
     'household.partSpan': '{from} – {to}',
+    'household.otherBooks': 'This status’s other books, for these days (on Accounting books):',
     'household.bookNote.VN-S1a-HKD': 'One line for each day of till sales, and one for each other document (an invoice outside the till, a journal entry). A return reduces the revenue.',
     'household.bookNote.VN-S2a-HKD': 'Revenue by business line: the line is the item’s, in the words you gave it. Revenue with no item, or an item with no line, is under “(chưa phân ngành nghề)”. No tax amounts yet: the rates (Decree 68/2026) are not confirmed.',
+    'household.bookNote.VN-S2b-HKD': 'Revenue by business line, as in S2a-HKD, with only the VAT for each line: the PIT is worked out on your income, in S2c-HKD (Accounting books). No tax amounts yet: the rates (Decree 68/2026) are not confirmed.',
     'household.technicalNote': 'Notes on the layout',
     'household.taxStatusRequired': 'Choose a status.',
     'household.taxStatusFrom': 'Takes effect from',
@@ -1578,7 +1596,7 @@ export default language({
     'household.revenueLines': 'Revenue in the period',
     'household.bookNeedsStatusOwner': 'Choose the tax status first: it decides which book the household keeps (S1a-HKD or S2a-HKD). Until then, these are the period’s revenue lines.',
     'household.bookNeedsStatusOther': 'No tax status yet. The owner chooses it, and it decides which book the household keeps (S1a-HKD or S2a-HKD). These are the period’s revenue lines.',
-    'household.bookLater': 'This status’s books (S2b–S2e) come in a later part: none here yet. These are the period’s revenue lines.',
+    'household.bookLater': 'Pacioli has no book for this status here: these are the period’s revenue lines.',
     'household.statusChanged': 'The tax status changed on {day}: {status} from then. Each status has its own book below, for its own days.',
     'citQuarters.show': 'Show the quarters',
     'citQuarters.estimate': 'The year’s estimated CIT',
@@ -4563,11 +4581,13 @@ export default language({
     'books.title': 'Accounting books',
     'books.intro':
       'The books Circular 133 asks a small or medium company to keep, read from the ledger in the circular’s own columns. A preview: Pacioli never files.',
+    'books.intro.tt99': 'The books Circular 99/2025 asks an enterprise to keep, read from the ledger in the forms’ own columns (the circular gives its forms for reference: a company may design its own). A preview: Pacioli never files.',
     'books.formsLink': 'The statutory forms',
     'forms.booksLink': 'Accounting books (Circular 133)',
+    'forms.booksLink.tt99': 'Accounting books (Circular 99)',
     'books.all': 'All books',
     'books.unknown': 'There is no book {book} to open here.',
-    'books.intro.household': 'The books Circular 152/2025 asks a household business to keep, read from the ledger in the circular’s own columns: S1a-HKD or S2a-HKD, by its tax status. A household is not an enterprise, so Circular 133’s books are not listed. A preview: Pacioli never files.',
+    'books.intro.household': 'The books Circular 152/2025 asks a household business to keep, read from the ledger in the circular’s own columns: S1a-HKD, S2a-HKD, or S2b-HKD to S2e-HKD, by its tax status, and S3a-HKD for other taxes. A household is not an enterprise, so Circular 133’s books are not listed. A preview: Pacioli never files.',
     'books.notOwn.household': '{book} is a Circular 133/2016 book for an enterprise. A household business is not one: its books are below.',
     'books.intro.micro': 'The books Circular 58/2026 asks a micro-enterprise to keep, by its tax group, read from the ledger in the circular’s own columns. Circular 133’s books are not listed: they are not a micro-enterprise’s. A preview: Pacioli never files.',
     'books.micro.tt132': 'This fiscal year began on {date}, before 1 July 2026, so it is on Circular 132/2018, not Circular 58/2026 (Art. 12). Pacioli has no Circular 132 books: Circular 58’s show the figures only.',
@@ -4575,9 +4595,28 @@ export default language({
     'books.micro.noGroup': 'No tax group is set, so none of Circular 58’s books is kept yet: the group (the VAT and CIT methods) decides which (Art. 4(1)). The owner sets it in Settings, on the organization type card.',
     'books.micro.group': 'Today, {date}: tax group {group} ({words}); this company keeps {books}.',
     'books.micro.groupOn': 'On {date}: tax group {group} ({words}); this company keeps {books}.',
+    'books.micro.tt132Wait':
+      'This fiscal year began on {date}, before 1 July 2026, so it is on Circular 132/2018 (Art. 12). Pacioli has no Circular 132 books, and Circular 58’s tax groups start with {first}, so no book is shown for this year.',
+    'books.micro.notYet':
+      'Circular 58’s tax groups apply for this company from {first}, so no book is shown before then.',
+    'books.micro.next':
+      'From {date}: tax group {group} ({words}); this company keeps {books}.',
+    'books.micro.noGroupFrom':
+      'No tax group is set from {date} yet: the group (the VAT and CIT methods) decides which of Circular 58’s books the company keeps (Art. 4(1)). The owner sets it in Settings, on the organization type card.',
+    'books.micro.from':
+      'From {date}',
+    'books.micro.noGroupYet':
+      'No tax group yet',
+    'books.micro.notKeptBy':
+      'Not kept by tax group {group}',
+    'books.micro.notKeptPeriod':
+      'Nothing to show: {book} is kept in tax group {groups} (Circular 58/2026), and from {from} to {to} this company was in no group that keeps it.',
     'books.notOwn.micro': '{book} is a Circular 133/2016 book. A micro-enterprise keeps Circular 58/2026’s books instead (for a fiscal year that began before 1 July 2026, Circular 132/2018’s).',
     'books.noneYet': 'None of this company’s own books is in Pacioli yet.',
     'books.notApplies': 'Doesn’t apply to this company',
+    'books.others': 'Other circulars’ books ({n}): they don’t apply to this company',
+    'books.others.household': 'Books no tax status of yours keeps this fiscal year ({n})',
+    'books.statusDays': 'Opened on the days your tax status keeps this book this fiscal year, {from} to {to}: another status’s days would mix in its figures. Choose another period above.',
     'books.choose': 'Book',
     'books.account': 'Account',
     'books.accountHint': 'e.g. {code}',
@@ -4617,7 +4656,7 @@ export default language({
     'books.layout.VN-S04a-DNN': 'Cash in đồng (1111), one section per cash fund. Column 3 is the cash at each day’s end, on the day’s last row. Foreign currency cash (1112) isn’t in this book.',
     'books.layout.VN-S03b-DNN': 'One section per level-1 account with a balance or a movement, its sub-accounts’ rows in it, by month: each month’s total, its closing balance and the total from the quarter’s start. Balances sit in Debit or Credit by their side. Column E (the journal’s page) is blank; G is the row’s line in S03a-DNN. A year not closed through 911 carries its income and expenses into the next year’s opening.',
     'books.layout.VN-S03a-DNN': 'Every entry of the period, row by row, debit rows first, one row per account; column H is the row’s own account. Pacioli keeps no special journals, so every entry is here, and it has no pages: “Cộng” is the period’s total.',
-    'books.sourceSecondary': 'Its layout is read from a copy of Circular 133’s Phụ lục 4 in a legal database, not from the Official Gazette:',
+    'books.sourceSecondary': 'Its layout is read from a copy of the circular’s forms in a legal database, not from the Official Gazette:',
     'books.layoutTitle': 'How this book is read',
     'books.problem.party': 'No party named “{party}”: choose one from the list.',
     'books.problem.accountOnly': '{book} shows {accounts} only.',

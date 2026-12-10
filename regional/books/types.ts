@@ -412,6 +412,15 @@ export interface AccountingBookDefinition {
     total: Label;
     costsTotal: Label;
     outside: Label;
+    /**
+     * r131 (#112, S2c-HKD): "3. Chênh lệch {(3) = (1) – (2)}", the
+     * revenue less the costs, and "4. Tổng số thuế TNCN phải nộp {(4) =
+     * (3) x thuế suất}", whose rate (Decree 68/2026) is unread, so its
+     * amount is `taxNotConfirmed` instead of a figure.
+     */
+    difference?: Label;
+    tax?: Label;
+    taxNotConfirmed?: Label;
   };
   /**
    * #116 (116-3), a stock book (S2c-DNSN): the row with the difference
@@ -443,7 +452,10 @@ export interface AccountingBookDefinition {
     /** The group's tax rows; #116: S2a-DNSN has VAT only, S3a-DNSN CIT only. */
     vat?: Label;
     pit?: Label;
-    /** The payable rows; not with `taxDue`, whose rows are the ledger's. */
+    /**
+     * The payable rows; not with `taxDue`, whose rows are the ledger's.
+     * r131: S2b-HKD has the VAT row only (no PIT row).
+     */
     payableHeading?: Label;
     payableVat?: Label;
     payablePit?: Label;

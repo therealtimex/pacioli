@@ -13,6 +13,12 @@
  * chart hidden (a household business, a micro-enterprise) keeps its own
  * circular's books. Circular 133's DNN books don't apply to it, so they
  * aren't listed for it; asked for by address, the page says so in words.
+ *
+ * core2 r131b (Product/UX r131 S2-1, S2-2): the company's own books first,
+ * the others folded under one line (a household's: the HKD books no tax
+ * status of the year keeps); a household status book opens on its
+ * status's days when the address has no period; a Circular 99 company is
+ * told of Circular 99's books.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -24,9 +30,12 @@ import {
   bookCode,
   bookFieldRefusal,
   bookParams,
+  bookKeptNote,
+  bookNotKeptLines,
   microBooksLines,
   microNeedsGroup,
   narrowing,
+  ownAndOtherBooks,
   readerBookName,
   sectionAccounts,
   sectionParties,
@@ -38,8 +47,9 @@ import { csvFileName } from '../lib/statements';
 import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
 import { useLoad } from '../lib/useLoad';
-import { usePeriod } from '../lib/period';
-import { today } from '../lib/format';
+import { steady, usePeriod } from '../lib/period';
+import { defaultPeriod, periodFrom } from '../lib/views';
+import { day, today } from '../lib/format';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -54,7 +64,12 @@ import AccountingBookSheet from '../components/AccountingBookSheet.vue';
 
 const route = useRoute();
 const router = useRouter();
-const period = usePeriod();
+/**
+ * The list's period (ui r149): the address's, else the fiscal year; the
+ * list is read on its last day. A book opened reads `period` below: the
+ * same, except a household status book opened without one (core2 r131b).
+ */
+const listPeriod = usePeriod();
 
 /**
  * tools r144: the list, and a micro-enterprise's books (`micro`). ui r149
@@ -72,26 +87,29 @@ const list = useLoad(async () => {
         micro?: MicroBooksToday;
         organizationType?: string | null;
       };
-    }>(token(), 'accounting-books', { asOf: period.value.to })
+    }>(token(), 'accounting-books', { asOf: listPeriod.value.to })
   ).accountingBooks;
   microToday.value = out.micro ?? null;
   listType.value =
     out.organizationType === undefined ? undefined : out.organizationType;
   return out.books;
 });
-/** The type in force on the period's last day, else today's. */
-const hidden = computed(() =>
-  hiddenChartTypeOf(
-    listType.value !== undefined
-      ? listType.value
-      : session.companyView?.organizationType
-  )
+/** The type in force on the period's last day, else today's (ui r149). */
+const dayType = computed(() =>
+  listType.value !== undefined
+    ? listType.value
+    : session.companyView?.organizationType
 );
+const hidden = computed(() => hiddenChartTypeOf(dayType.value));
+/** core2 r131b (Product/UX S2-2): a Circular 99 company's own words. */
+const tt99 = computed(() => dayType.value === 'tt99');
 const all = computed(() => list.data.value ?? []);
-/** The books offered: for a hidden-chart type, only those that apply. */
-const books = computed(() =>
-  hidden.value ? all.value.filter((b) => b.applies) : all.value
-);
+/**
+ * The company's own books, then the others (folded on the list): for a
+ * hidden-chart type only those that apply (core2 r131b).
+ */
+const split = computed(() => ownAndOtherBooks(all.value, hidden.value));
+const books = computed(() => [...split.value.own, ...split.value.others]);
 /** Such a company's address naming a book that isn't its own (a DNN book). */
 const notOwn = computed<BookSummary | null>(() => {
   if (!hidden.value) return null;
@@ -103,6 +121,17 @@ const chosen = computed<BookSummary | null>(() => {
   const id = String(route.query.book ?? '');
   return books.value.find((b) => b.id === id && b.applies) ?? null;
 });
+/**
+ * The period: the address's; without one, a household status book's own
+ * days (core2 r131b, Product/UX S2-1: its status's, in the year), else
+ * the fiscal year.
+ */
+const period = steady(() =>
+  periodFrom(
+    route.query,
+    chosen.value?.days ?? defaultPeriod(session.companyView, today())
+  )
+);
 const narrow = computed(() => narrowing(chosen.value?.reads));
 /** The narrowing in the address, only where the book has it. */
 const q = (k: string) => {
@@ -156,6 +185,11 @@ const hasProblem = computed(
   () => !!(problems.value.account || problems.value.party)
 );
 
+/**
+ * tools r147c (Product/UX S2 on r147b): a micro book no group keeping it is
+ * in force for over the period, in words (the server's BOOK_NOT_KEPT).
+ */
+const notKept = ref<string[] | null>(null);
 /** The last book read, kept on screen under a refusal at a field. */
 let lastBook: AccountingBook | null = null;
 /**
@@ -168,6 +202,7 @@ const tt132Book = computed(
   () => !!book.data.value?.micro?.spans.some((x) => x.regime === 'TT132')
 );
 const book = useLoad(async () => {
+  notKept.value = null;
   if (!chosen.value) return null;
   const same = lastBook?.book.id === chosen.value.id ? lastBook : null;
   if (outside.value) return same;
@@ -183,6 +218,17 @@ const book = useLoad(async () => {
     refused.value = {};
     return b;
   } catch (err) {
+    const words = bookNotKeptLines(
+      err,
+      microToday.value,
+      period.value,
+      t,
+      session.lang
+    );
+    if (words) {
+      notKept.value = words;
+      return null;
+    }
     const at = bookFieldRefusal(err);
     if (!at) throw err;
     refused.value = {
@@ -327,7 +373,7 @@ function applyNarrowing() {
  */
 onMounted(() => void list.load());
 watch(
-  () => period.value.to,
+  () => listPeriod.value.to,
   () => void list.load()
 );
 let lastId = '';
@@ -360,7 +406,7 @@ watch(
     <h1 class="text-2xl font-semibold">{{ t('books.title') }}</h1>
     <p v-if="hidden" class="text-text-muted max-w-3xl">
       {{ t(`books.intro.${hidden}`) }}
-      <template v-if="hidden === 'micro' && microToday">
+      <template v-if="hidden === 'micro' && microToday && !notKept">
         <template
           v-for="(line, i) in microBooksLines(
             microToday,
@@ -391,7 +437,7 @@ watch(
       >
     </p>
     <p v-else class="text-text-muted max-w-3xl">
-      {{ t('books.intro') }}
+      {{ t(tt99 ? 'books.intro.tt99' : 'books.intro') }}
       <router-link
         class="link"
         :to="{ name: 'statutory-forms' }"
@@ -424,7 +470,32 @@ watch(
       >
         {{ t('books.noneYet') }}
       </p>
-      <AccountingBookList :books="books" :query="keep" />
+      <AccountingBookList
+        :books="split.own"
+        :query="keep"
+        :micro="microToday"
+      />
+      <details v-if="split.others.length" data-test="books-others">
+        <summary class="cursor-pointer link w-fit">
+          {{
+            t(
+              hidden === 'household'
+                ? 'books.others.household'
+                : 'books.others',
+              {
+                n: split.others.length,
+              }
+            )
+          }}
+        </summary>
+        <div class="mt-3">
+          <AccountingBookList
+            :books="split.others"
+            :query="keep"
+            :micro="microToday"
+          />
+        </div>
+      </details>
     </template>
 
     <template v-if="chosen">
@@ -457,19 +528,42 @@ watch(
                 readerBookName(b, session.lang, t)
                   ? ` (${readerBookName(b, session.lang, t)})`
                   : ''
-              }}{{ b.applies ? '' : ` (${t('books.notApplies')})` }}
+              }}{{
+                b.applies
+                  ? bookKeptNote(b, microToday, t)
+                    ? ` (${bookKeptNote(b, microToday, t)})`
+                    : ''
+                  : ` (${t('books.notApplies')})`
+              }}
             </option>
           </Select>
         </div>
         <PeriodPicker :from="period.from" :to="period.to" />
+        <!-- core2 r131c: only while the period is the status's days. -->
+        <p
+          v-if="
+            chosen.days &&
+            period.from === chosen.days.from &&
+            period.to === chosen.days.to
+          "
+          class="text-sm text-text-muted max-w-md"
+          data-test="book-status-days"
+        >
+          {{
+            t('books.statusDays', {
+              from: day(chosen.days.from),
+              to: day(chosen.days.to),
+            })
+          }}
+        </p>
         <!-- Not while a field is refused: the file would be another book's. -->
         <CsvButton
-          v-if="!hasProblem"
+          v-if="!hasProblem && !notKept"
           :fetch-csv="csv"
           :file-name="bookFileName('csv')"
         />
         <Button
-          v-if="canPdf && !hasProblem && !tt132Book"
+          v-if="canPdf && !hasProblem && !tt132Book && !notKept"
           variant="outline"
           size="sm"
           :loading="pdfBusy"
@@ -553,6 +647,20 @@ watch(
       }}</Alert>
 
       <Alert v-if="book.error.value" tone="error">{{ book.error.value }}</Alert>
+      <Alert v-if="notKept" tone="info" data-test="book-not-kept">
+        <template v-for="(line, i) in notKept" :key="i"
+          >{{ i ? ' ' : '' }}{{ line }}</template
+        ><template
+          v-if="isOwnerSignIn() && microToday && microNeedsGroup(microToday)"
+          >{{ ' '
+          }}<router-link
+            class="link"
+            :to="{ name: 'settings', query: { focus: 'tax-group' } }"
+            data-test="book-not-kept-set-group"
+            >{{ t('books.micro.setGroup') }}</router-link
+          ></template
+        >
+      </Alert>
       <Skeleton
         v-if="book.loading.value && !book.data.value"
         :label="t('app.loading')"

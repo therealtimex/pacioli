@@ -154,12 +154,25 @@ const docs: Record<string, string> = {};
 
 test('setup: company A, group 4 from 2026-06-01', async (t) => {
   A = await company();
+  // tools r147: the owner can no longer set a group in a Circular 132
+  // year (it's refused, TT132_YEAR). A's row is one recorded before that
+  // rule, as a company may already hold: written as the setter wrote it,
+  // so the reads below still pin how such a row reads.
   const g = await setGroup(A, 'deduction', 'taxableIncome', '2026-06-01');
   t.equal(
-    g.status,
-    200,
-    `group 4 set: ${JSON.stringify(g.payload).slice(0, 200)}`
+    g.payload.details?.reason,
+    'TT132_YEAR',
+    'the setter now refuses it (tools r147)'
   );
+  await A.doc
+    .getNewDoc('MicroTaxGroup', {
+      vat: 'deduction',
+      cit: 'taxableIncome',
+      effectiveFrom: '2026-06-01',
+      approverId: 'Chủ DN Mẫu',
+      reason: 'group deduction/taxableIncome from 2026-06-01 (before r147)',
+    })
+    .sync();
   docs.capital = await journal(A, '2026-06-10', 'Góp vốn (synthetic)', [
     ['1111', 50],
     ['1121', 200],
@@ -224,8 +237,11 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
     'VN-S4d-DNSN',
   ])
     t.deepEqual(bookIssues(findBook(id)!), [], `${id}: no issues`);
-  const listed = (await invokeAgentTool(A, 'list_accounting_books', {}))
-    .result as Any;
+  // tools r147c: A's group 4 (recorded from 2026-06-01) applies from
+  // 2027-01-01, its first Circular 58 year: read on a day it applies.
+  const listed = (
+    await invokeAgentTool(A, 'list_accounting_books', { asOf: '2027-03-31' })
+  ).result as Any;
   const of = (id: string) => listed.books.find((b: Any) => b.id === id);
   t.deepEqual(
     [of('VN-S2d-DNSN')?.applies, of('VN-S3b-DNSN')?.applies],
@@ -425,40 +441,29 @@ test('S3b-DNSN: input against output; the deduction in no column; paid and refun
   t.end();
 });
 
-test('2026: kept from 2026-06-01 only, on Circular 132 (Q-116-2); before it, refused', async (t) => {
-  const b = await book(A, 'VN-S2d-DNSN', '2026-01-01', '2026-12-31');
-  const tt132 = MICRO_REGIMES.find((r) => r.regime === 'TT132')!;
-  t.deepEqual(
-    [
-      b.micro.spans.map((s: Any) => [s.fromDate, s.toDate, s.groups, s.regime]),
-      b.micro.spans[0].regimeNote,
-      b.sections.map((s: Any) => s.heading.split(';')[0]),
-    ],
-    [
-      [['2026-06-01', '2026-12-31', [4], 'TT132']],
-      tt132.note,
-      [
-        'Từ ngày 2026-06-01 đến ngày 2026-12-31',
-        'Từ ngày 2026-06-01 đến ngày 2026-12-31',
-      ],
-    ],
-    'the span, its TT132 note, dated headings'
-  );
-  t.ok(
-    b.micro.note?.local.includes('2026-06-01 – 2026-12-31'),
-    'the note names the days'
-  );
+test('2026 (tools r147c, the lead’s call): the group recorded from 2026-06-01 applies from 2027-01-01, A’s first Circular 58 year', async (t) => {
   let err: Any = null;
   try {
-    await book(A, 'VN-S3b-DNSN', '2026-01-01', '2026-05-31');
+    await book(A, 'VN-S2d-DNSN', '2026-01-01', '2026-12-31');
   } catch (e) {
     err = e;
   }
-  t.ok(err instanceof AgentToolError, 'refused');
+  t.ok(err instanceof AgentToolError, '2026: refused');
   t.deepEqual(
     [err?.code, err?.details?.reason, err?.details?.groups],
-    ['BUSINESS_RULE_VIOLATION', 'BOOK_NOT_KEPT', [3, 4]],
-    'not kept before group 4: groups 3 and 4 keep S3b'
+    ['BUSINESS_RULE_VIOLATION', 'BOOK_NOT_KEPT', [2, 4]],
+    'not kept in 2026: no group applies in a Circular 132 year'
+  );
+  const across = await book(A, 'VN-S2d-DNSN', '2026-06-01', '2027-03-31');
+  t.deepEqual(
+    across.micro.spans.map((s: Any) => [
+      s.fromDate,
+      s.toDate,
+      s.groups,
+      s.regime,
+    ]),
+    [['2027-01-01', '2027-03-31', [4], 'TT58']],
+    'a period from the recorded day: read from 2027-01-01 only'
   );
   t.end();
 });
@@ -1901,6 +1906,124 @@ test('116-4 (verifier-2 r128 S3 2): S2b over a closed year still reads its reven
       ],
     ],
     'the closing entries (911) are no revenue or cost: 30 and 20, not 0'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* r131 (lead): verifier-2 r128's S4 pins                               */
+/* ------------------------------------------------------------------ */
+
+test('r131 (verifier-2 r128 S4 1, Q3): a cost shared over three credits, the shares rounding; the last takes the rest', async (t) => {
+  const Q = await company();
+  await setGroup(Q, 'deduction', 'taxableIncome', '2027-01-01');
+  // 100,000 of cost and 10,000 of input VAT against three credits of
+  // 37,000, 37,000 and 36,000: the cost's share of each is 100/110 of it,
+  // 33,636.36…, 33,636.36… and 32,727.27…; whole đồng, the last the rest.
+  const v = await journal(Q, '2027-02-10', 'Chi phí chia ba', [
+    ['6422', 100],
+    ['1331', 10],
+    ['334', -37],
+    ['2141', -37],
+    ['331', -36],
+  ]);
+  const b = await book(Q, 'VN-S2b-DNSN', '2027-01-01', '2027-12-31');
+  const kind = (k: string) =>
+    b.sections
+      .find((x: Any) => x.key === `cost|${k}`)
+      .rows.filter((r: Any) => r.kind === 'entry')
+      .map((r: Any) => [r.cells.voucherNo, r.cells.amount]);
+  t.deepEqual(
+    [kind('b'), kind('c'), kind('d'), ties(b)],
+    [
+      [[v, '33636.00']],
+      [[v, '33636.00']],
+      [[v, '32728.00']],
+      [
+        ['revenue-equals-ledger', true],
+        ['costs-equal-ledger', true],
+        ['tax-due-equals-trial-balance', true],
+      ],
+    ],
+    'wages 33,636 (b), depreciation 33,636 (c), the supplier the rest, 32,728 (d): 100,000 in all'
+  );
+  t.end();
+});
+
+test('r131 (verifier-2 r128 S4 2): a stock row with a value and no quantity is read as a price difference', async (t) => {
+  const P = await company();
+  await setGroup(P, 'deduction', 'taxableIncome', '2027-01-01');
+  await P.singles.AccountingSettings!.setAndSync('enableInventory', true);
+  await P.doc
+    .getNewDoc(ModelNameEnum.Item, {
+      name: 'Đường',
+      rate: 30000,
+      trackItem: true,
+      unit: 'Unit',
+      incomeAccount: await leaf(P, '5111'),
+      expenseAccount: await leaf(P, '632'),
+    })
+    .sync();
+  const d = P.doc.getNewDoc(ModelNameEnum.StockMovement, {
+    movementType: 'MaterialReceipt',
+    date: new Date('2027-03-01T10:00:00'),
+  });
+  await d.append('items', {
+    item: 'Đường',
+    toLocation: 'Stores',
+    quantity: 10,
+    rate: 30000,
+  });
+  await d.sync();
+  await d.submit();
+  // No document writes one today; a landed cost would. Written by hand: a
+  // stock ledger row of 5,000 with no quantity, and its journal entry.
+  const je = await journal(P, '2027-03-05', 'Chi phí vận chuyển nhập kho', [
+    ['1561', 5],
+    ['331', -5],
+  ]);
+  await P.db.insert(ModelNameEnum.StockLedgerEntry, {
+    name: 'SLE-VALUE-ONLY-131',
+    date: new Date('2027-03-05T10:00:00'),
+    item: 'Đường',
+    location: 'Stores',
+    quantity: 0,
+    rate: 0,
+    value: 5000,
+    referenceType: 'JournalEntry',
+    referenceName: je,
+    created: new Date('2027-03-05T10:00:00'),
+    createdBy: 'Administrator',
+    modified: new Date('2027-03-05T10:00:00'),
+    modifiedBy: 'Administrator',
+  });
+  const b = await book(P, 'VN-S2c-DNSN', '2027-03-01', '2027-03-31');
+  t.deepEqual(
+    [
+      b.sections[0].rows.map((r: Any) => [
+        r.kind,
+        r.cells.voucherNo,
+        r.cells.inQuantity,
+        r.cells.inValue,
+        r.cells.outQuantity,
+        r.cells.outValue,
+        r.cells.balanceQuantity,
+        r.cells.balanceValue,
+      ]),
+      ties(b),
+    ],
+    [
+      [
+        ['opening', '', '', '', '', '', '0', '0.00'],
+        ['entry', d.name, '10', '300000.00', '', '', '10', '300000.00'],
+        ['entry', je, '', '', '0', '0.00', '10', '300000.00'],
+        ['total', '', '10', '300000.00', '0', '0.00', '', ''],
+        ['priceDifference', '', '', '', '', '5000.00', '', ''],
+        ['closing', '', '', '', '', '', '10', '300000.00'],
+      ],
+      [['stock-value-equals-trial-balance', true]],
+    ],
+    "today's reading, kept (verifier-2's note): the row goes out 0 at 0.00, and its 5,000 is the difference row's, so the book still ties"
   );
   t.end();
 });

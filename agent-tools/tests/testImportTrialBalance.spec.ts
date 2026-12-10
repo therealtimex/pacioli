@@ -10,6 +10,7 @@ import { parseCsv } from 'models/bank/csv';
 import path from 'path';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import {
@@ -591,6 +592,69 @@ test('import_opening_balances: one draft entry, rounded, idempotent, approved', 
   });
   t.equal(after.created, false, 're-import after posting creates nothing');
   t.deepEqual(after.drafts, [], 'and offers no drafts');
+
+  // verifier-2 r127 S3-1 (agent r195): an opening on an EARLIER day than
+  // the live one is refused too, naming it and its date.
+  const earlier = await refusal('import_opening_balances', {
+    idempotencyKey: k('ob'),
+    ...who,
+    content: TB,
+    date: '2025-12-31',
+    foreignBalances: USD_OPENING,
+    dryRun: true,
+  });
+  t.deepEqual(
+    [
+      earlier.code,
+      earlier.message.includes(out.document),
+      /2026-01-01/.test(earlier.message),
+    ],
+    ['CONFLICT', true, true],
+    'an opening on an earlier day while one is live: refused, naming it and its date'
+  );
+
+  // verifier-2 r127 S4 2: a cancelled opening doesn't count.
+  const creq = await run('request_approval', {
+    idempotencyKey: k('creq'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: out.document,
+    action: 'cancel',
+  });
+  const decided = (await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: creq.approval.id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'cancel the opening in test',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as { status: number };
+  t.equal(decided.status, 200, 'the cancel approved');
+  await run('cancel_document', {
+    idempotencyKey: k('cdoc'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: out.document,
+  });
+  const afterCancel = await run('import_opening_balances', {
+    idempotencyKey: k('ob'),
+    ...who,
+    content: TB,
+    date: '2026-02-01',
+    foreignBalances: USD_OPENING,
+    dryRun: true,
+  });
+  t.ok(
+    afterCancel && !('code' in afterCancel),
+    'the opening cancelled: another opening is no longer refused'
+  );
 });
 
 test('import_opening_balances: unbalanced file refused', async (t) => {

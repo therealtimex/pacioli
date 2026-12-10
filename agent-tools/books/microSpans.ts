@@ -104,9 +104,11 @@ export async function microSpans(
   for (const h of await organizationTypeHistory(fyo))
     if (h.effectiveFrom > fromDate && h.effectiveFrom <= toDate)
       changes.add(h.effectiveFrom);
+  // tools r147c: a group changes on the day it applies from (a row
+  // recorded before the first day a group may apply applies from then).
   for (const h of await microTaxGroupHistory(fyo))
-    if (h.effectiveFrom > fromDate && h.effectiveFrom <= toDate)
-      changes.add(h.effectiveFrom);
+    if (h.appliesFrom > fromDate && h.appliesFrom <= toDate)
+      changes.add(h.appliesFrom);
   const starts = [fromDate, ...[...changes].sort()];
   const spans: MicroSpan[] = [];
   for (let i = 0; i < starts.length; i++) {

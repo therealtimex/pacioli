@@ -1341,7 +1341,7 @@ export default language({
     'orgType.tt133': 'Doanh nghiệp nhỏ và vừa (Thông tư 133/2016)',
     'orgType.tt99': 'Doanh nghiệp theo Thông tư 99/2025',
     'orgType.brings.tt99': 'Thông tư 99/2025 có hệ thống tài khoản và các báo cáo riêng: B01-DN, B02-DN và B03-DN. Chuyển từ Thông tư 200/2014? Hãy nhờ agent của bạn lập bút toán số dư đầu kỳ từ bảng cân đối tài khoản TT200 cuối cùng: agent lập bản nháp để bạn xem và duyệt, và chưa có gì được ghi sổ cho đến khi bạn duyệt.',
-    'orgType.brings.household': 'Thông tư 152/2025: sổ doanh thu (S1a-HKD hoặc S2a-HKD theo tình trạng thuế) và theo dõi ngưỡng 1 tỷ đồng, trên trang Sổ thu chi hộ kinh doanh. Bạn chọn tình trạng thuế ở đó sau khi tạo.',
+    'orgType.brings.household': 'Thông tư 152/2025: các sổ theo tình trạng thuế (S1a-HKD, S2a-HKD, hoặc S2b-HKD đến S2e-HKD; S3a-HKD cho thuế khác) trên trang Sổ kế toán, sổ doanh thu và theo dõi ngưỡng 1 tỷ đồng trên trang Sổ thu chi hộ kinh doanh. Bạn chọn tình trạng thuế ở đó sau khi tạo.',
     'orgType.brings.nonprofit': 'Nonprofit: cho tổ chức 501(c)(3). Tài sản thuần thay cho vốn chủ sở hữu, cùng Báo cáo hoạt động và Báo cáo tình hình tài chính. Bảng lương không tính FUTA, vì tổ chức 501(c)(3) không phải nộp; tổ chức 501(c) loại khác phải nộp FUTA và chưa được hỗ trợ.',
     'orgType.brings.micro': 'Thông tư 58/2026: sổ kế toán, và với nhóm 2 và nhóm 4 là báo cáo B01-DNSN và B02-DNSN, theo nhóm thuế của doanh nghiệp (phương pháp tính thuế GTGT và thuế TNDN). Năm tài chính bắt đầu trước ngày 01/7/2026 theo Thông tư 132/2018.',
     'setup.typeBrings': 'Gồm',
@@ -1370,6 +1370,10 @@ export default language({
     'setup.issue.typeRequired': 'Hãy chọn loại hình tổ chức.',
     'settings.orgType.title': 'Loại hình tổ chức',
     'settings.orgType.what': 'Loại hình quyết định hệ thống tài khoản. Khi đổi, hệ thống tài khoản được thay bằng của loại hình mới, chỉ khi chưa ghi sổ gì và chưa có bản ghi nào dùng tài khoản.',
+    'settings.orgType.whatKeeps':
+      'Loại hình này giữ hệ thống tài khoản {chart} bên dưới: không tài khoản nào bị thay, các bút toán đã ghi sổ giữ nguyên.',
+    'settings.orgType.whatToday':
+      'Thay đổi có hiệu lực từ hôm nay.',
     'settings.orgType.state': 'Hiện tại: {type}',
     'settings.orgType.none': 'chưa đặt',
     'settings.orgType.new': 'Loại hình',
@@ -1404,12 +1408,24 @@ export default language({
     'settings.microGroup.title': 'Nhóm thuế (Thông tư 58/2026)',
     'settings.microGroup.what': 'Doanh nghiệp siêu nhỏ mở sổ theo Thông tư 58, tùy nhóm thuế: phương pháp tính thuế GTGT và thuế TNDN theo pháp luật thuế (Điều 4 khoản 1). Nhóm thay đổi từ ngày phương pháp thay đổi.',
     'settings.microGroup.state': 'Nhóm {group} ({words}), từ {date}',
+    'settings.microGroup.tt132Wait':
+      'Năm tài chính này bắt đầu ngày {start}, áp dụng Thông tư 132/2018, nên không có nhóm thuế: nhóm theo Thông tư 58 bắt đầu từ ngày {date}.',
+    'settings.microGroup.notYet':
+      'Nhóm thuế theo Thông tư 58 áp dụng cho doanh nghiệp này từ ngày {date}.',
+    'settings.microGroup.next':
+      'Từ ngày {date}: nhóm {group} ({words}).',
+    'settings.microGroup.recorded':
+      'Ghi nhận từ ngày {recorded}; áp dụng từ ngày {date}, khi bắt đầu mở sổ theo Thông tư 58.',
     'settings.microGroup.choose': 'Nhóm thuế',
     'settings.microGroup.option': 'Nhóm {group}: {words}',
     'settings.microGroup.from': 'Từ ngày',
     'settings.microGroup.required': 'Hãy chọn một nhóm.',
     'settings.microGroup.save': 'Chọn nhóm thuế',
     'settings.microGroup.saved': 'Nhóm {group} ({words}) từ {date}. Đã ghi nhận: {id}.',
+    'settings.microGroup.refused.TT132_YEAR':
+      'Nhóm thuế áp dụng từ {date}: nhóm thuế theo Thông tư 58/2026 bắt đầu từ năm tài chính đầu tiên doanh nghiệp áp dụng Thông tư này, còn {from} thuộc năm theo Thông tư 132/2018. Không có gì thay đổi.',
+    'settings.microGroup.refused.BEFORE_BOOKS_START':
+      'Nhóm thuế áp dụng từ {date}: {from} trước khi sổ sách của doanh nghiệp bắt đầu (Thông tư 58/2026). Không có gì thay đổi.',
     'settings.microGroup.ownerOnly': 'Chỉ chủ doanh nghiệp chọn nhóm thuế.',
     'settings.orgType.refused.CHANGE_PENDING': 'Loại hình đã được đặt chuyển sang {held} từ {date}. Hãy hủy thay đổi đó trước (chọn {now}). Không có gì thay đổi.',
     'forms.statement.trialBalanceTT133': 'bảng cân đối tài khoản (TT133)',
@@ -1542,8 +1558,10 @@ export default language({
     'household.taxStatusName.taxableIncome': 'Thuế GTGT theo tỷ lệ % trên doanh thu, thuế TNCN trên thu nhập tính thuế',
     'household.taxStatusNone': 'chưa chọn tình trạng thuế',
     'household.partSpan': '{from} – {to}',
+    'household.otherBooks': 'Các sổ khác của tình trạng này, cho những ngày này (trên trang Sổ kế toán):',
     'household.bookNote.VN-S1a-HKD': 'Mỗi ngày bán tại quầy là một dòng, mỗi chứng từ khác (hóa đơn ngoài quầy, bút toán) là một dòng. Hàng bán bị trả lại làm giảm doanh thu.',
     'household.bookNote.VN-S2a-HKD': 'Doanh thu theo ngành nghề: ngành nghề là của mặt hàng, theo tên bạn đặt. Doanh thu không có mặt hàng, hoặc mặt hàng chưa có ngành nghề, nằm ở “(chưa phân ngành nghề)”. Chưa có số thuế: thuế suất (Nghị định 68/2026) chưa được xác nhận.',
+    'household.bookNote.VN-S2b-HKD': 'Doanh thu theo ngành nghề, như sổ S2a-HKD, mỗi ngành nghề chỉ có thuế GTGT: thuế TNCN tính trên thu nhập, ở sổ S2c-HKD (trang Sổ kế toán). Chưa có số thuế: thuế suất (Nghị định 68/2026) chưa được xác nhận.',
     'household.technicalNote': 'Ghi chú về mẫu sổ',
     'household.taxStatusRequired': 'Hãy chọn một tình trạng.',
     'household.taxStatusFrom': 'Áp dụng từ ngày',
@@ -1552,7 +1570,7 @@ export default language({
     'household.revenueLines': 'Doanh thu trong kỳ',
     'household.bookNeedsStatusOwner': 'Hãy chọn tình trạng thuế trước: tình trạng thuế quyết định hộ ghi sổ nào (S1a-HKD hoặc S2a-HKD). Trong lúc chờ, đây là các dòng doanh thu trong kỳ.',
     'household.bookNeedsStatusOther': 'Chưa có tình trạng thuế. Chủ hộ chọn, và tình trạng thuế quyết định hộ ghi sổ nào (S1a-HKD hoặc S2a-HKD). Đây là các dòng doanh thu trong kỳ.',
-    'household.bookLater': 'Các sổ của tình trạng này (S2b–S2e) sẽ có ở phần sau: chưa có ở đây. Đây là các dòng doanh thu trong kỳ.',
+    'household.bookLater': 'Pacioli chưa có sổ cho tình trạng này ở đây: đây là các dòng doanh thu trong kỳ.',
     'household.statusChanged': 'Tình trạng thuế thay đổi ngày {day}: từ đó là {status}. Mỗi tình trạng có sổ riêng bên dưới, cho đúng những ngày của nó.',
     'citQuarters.show': 'Xem các quý',
     'citQuarters.estimate': 'Thuế TNDN ước tính của năm',
@@ -4481,11 +4499,13 @@ export default language({
     'books.title': 'Sổ kế toán',
     'books.intro':
       'Các sổ kế toán Thông tư 133 yêu cầu doanh nghiệp nhỏ và vừa mở, đọc từ sổ cái theo đúng các cột của thông tư. Bản xem trước: Pacioli không bao giờ nộp.',
+    'books.intro.tt99': 'Các sổ kế toán Thông tư 99/2025 hướng dẫn doanh nghiệp mở, đọc từ sổ cái theo đúng các cột của mẫu sổ (thông tư đưa ra các mẫu để tham khảo: doanh nghiệp có thể tự thiết kế). Bản xem trước: Pacioli không bao giờ nộp.',
     'books.formsLink': 'Mẫu báo cáo theo quy định',
     'forms.booksLink': 'Sổ kế toán (Thông tư 133)',
+    'forms.booksLink.tt99': 'Sổ kế toán (Thông tư 99)',
     'books.all': 'Tất cả các sổ',
     'books.unknown': 'Không có sổ {book} để mở.',
-    'books.intro.household': 'Các sổ Thông tư 152/2025 yêu cầu hộ kinh doanh ghi, đọc từ sổ cái theo đúng cột của thông tư: S1a-HKD hoặc S2a-HKD, theo tình trạng thuế. Hộ kinh doanh không phải doanh nghiệp, nên sổ theo Thông tư 133 không có trong danh sách. Bản xem trước: Pacioli không nộp hồ sơ.',
+    'books.intro.household': 'Các sổ Thông tư 152/2025 yêu cầu hộ kinh doanh ghi, đọc từ sổ cái theo đúng cột của thông tư: S1a-HKD, S2a-HKD, hoặc S2b-HKD đến S2e-HKD, theo tình trạng thuế, và S3a-HKD cho thuế khác. Hộ kinh doanh không phải doanh nghiệp, nên sổ theo Thông tư 133 không có trong danh sách. Bản xem trước: Pacioli không nộp hồ sơ.',
     'books.notOwn.household': '{book} là sổ theo Thông tư 133/2016, dành cho doanh nghiệp. Hộ kinh doanh không phải doanh nghiệp: sổ của hộ ở bên dưới.',
     'books.intro.micro': 'Các sổ Thông tư 58/2026 yêu cầu doanh nghiệp siêu nhỏ ghi, theo nhóm thuế, đọc từ sổ cái theo đúng cột của thông tư. Sổ theo Thông tư 133 không có trong danh sách: đó không phải sổ của doanh nghiệp siêu nhỏ. Bản xem trước: Pacioli không nộp hồ sơ.',
     'books.micro.tt132': 'Năm tài chính này bắt đầu ngày {date}, trước ngày 01/7/2026, nên áp dụng Thông tư 132/2018, không phải Thông tư 58/2026 (Điều 12). Pacioli không có sổ theo Thông tư 132: sổ theo Thông tư 58 chỉ hiển thị số liệu.',
@@ -4493,9 +4513,28 @@ export default language({
     'books.micro.noGroup': 'Chưa chọn nhóm thuế nên chưa có sổ nào theo Thông tư 58 được mở: nhóm (phương pháp tính thuế GTGT và TNDN) quyết định sổ nào (Điều 4 khoản 1). Chủ doanh nghiệp chọn nhóm trong Cài đặt, ở thẻ Loại hình tổ chức.',
     'books.micro.group': 'Hôm nay, {date}: nhóm {group} ({words}); doanh nghiệp mở {books}.',
     'books.micro.groupOn': 'Ngày {date}: nhóm {group} ({words}); doanh nghiệp mở {books}.',
+    'books.micro.tt132Wait':
+      'Năm tài chính này bắt đầu ngày {date}, trước ngày 01/7/2026, nên áp dụng Thông tư 132/2018 (Điều 12). Pacioli không có sổ theo Thông tư 132, và nhóm thuế theo Thông tư 58 bắt đầu từ ngày {first}, nên năm này không hiển thị sổ nào.',
+    'books.micro.notYet':
+      'Nhóm thuế theo Thông tư 58 áp dụng cho doanh nghiệp này từ ngày {first}, nên trước ngày đó không hiển thị sổ nào.',
+    'books.micro.next':
+      'Từ ngày {date}: nhóm {group} ({words}); doanh nghiệp mở {books}.',
+    'books.micro.noGroupFrom':
+      'Chưa chọn nhóm thuế từ ngày {date}: nhóm (phương pháp tính thuế GTGT và TNDN) quyết định doanh nghiệp mở sổ nào theo Thông tư 58 (Điều 4 khoản 1). Chủ doanh nghiệp chọn nhóm trong Cài đặt, ở thẻ Loại hình tổ chức.',
+    'books.micro.from':
+      'Từ ngày {date}',
+    'books.micro.noGroupYet':
+      'Chưa có nhóm thuế',
+    'books.micro.notKeptBy':
+      'Nhóm thuế {group} không mở sổ này',
+    'books.micro.notKeptPeriod':
+      'Không có gì để hiển thị: {book} được mở theo nhóm thuế {groups} (Thông tư 58/2026), và từ ngày {from} đến ngày {to} công ty không thuộc nhóm nào mở sổ này.',
     'books.notOwn.micro': '{book} là sổ theo Thông tư 133/2016. Doanh nghiệp siêu nhỏ ghi sổ theo Thông tư 58/2026 (năm tài chính bắt đầu trước ngày 01/7/2026: Thông tư 132/2018).',
     'books.noneYet': 'Pacioli chưa có sổ nào của công ty này.',
     'books.notApplies': 'Không áp dụng cho công ty này',
+    'books.others': 'Sổ của các thông tư khác ({n}): không áp dụng cho công ty này',
+    'books.others.household': 'Các sổ không tình trạng thuế nào của bạn trong năm tài chính này phải mở ({n})',
+    'books.statusDays': 'Mở theo những ngày tình trạng thuế của bạn phải ghi sổ này trong năm tài chính, từ {from} đến {to}: ngày của tình trạng khác sẽ trộn số liệu vào. Chọn kỳ khác ở trên.',
     'books.choose': 'Sổ',
     'books.account': 'Tài khoản',
     'books.accountHint': 'ví dụ {code}',
@@ -4535,7 +4574,7 @@ export default language({
     'books.layout.VN-S04a-DNN': 'Tiền mặt bằng đồng (1111), mỗi quỹ một phần. Cột 3 là tồn quỹ cuối mỗi ngày, ở dòng cuối của ngày. Tiền mặt ngoại tệ (1112) không có trong sổ này.',
     'books.layout.VN-S03b-DNN': 'Mỗi tài khoản cấp 1 có số dư hoặc phát sinh là một phần, gồm các dòng của tài khoản cấp dưới, theo tháng: cộng phát sinh tháng, số dư cuối tháng và lũy kế từ đầu quý. Số dư ghi bên Nợ hoặc Có theo bên của nó. Cột E (trang nhật ký chung) để trống; G là dòng trong S03a-DNN. Năm chưa kết chuyển qua 911 mang doanh thu và chi phí sang số dư đầu năm sau.',
     'books.layout.VN-S03a-DNN': 'Mọi bút toán trong kỳ, từng dòng, dòng Nợ trước, mỗi tài khoản một dòng; cột H là tài khoản của chính dòng đó. Pacioli không dùng sổ nhật ký đặc biệt nên mọi bút toán đều ở đây, và không chia trang: “Cộng” là tổng của kỳ.',
-    'books.sourceSecondary': 'Mẫu sổ được đọc từ một bản hợp nhất Phụ lục 4 của Thông tư 133 trên cơ sở dữ liệu pháp luật, không phải từ Công báo:',
+    'books.sourceSecondary': 'Mẫu sổ được đọc từ một bản sao các mẫu của thông tư trên cơ sở dữ liệu pháp luật, không phải từ Công báo:',
     'books.layoutTitle': 'Cách đọc sổ này',
     'books.problem.party': 'Không có đối tượng tên “{party}”: hãy chọn một đối tượng trong danh sách.',
     'books.problem.accountOnly': '{book} chỉ ghi {accounts}.',

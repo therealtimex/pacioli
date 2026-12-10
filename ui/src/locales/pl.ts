@@ -1422,7 +1422,7 @@ export default language({
     'orgType.tt133': 'Małe lub średnie przedsiębiorstwo (okólnik 133/2016)',
     'orgType.tt99': 'Przedsiębiorstwo według okólnika 99/2025',
     'orgType.brings.tt99': 'Okólnik 99/2025 wnosi własny plan kont i własne sprawozdania: B01-DN, B02-DN i B03-DN. Przechodzisz z okólnika 200/2014? Poproś swojego agenta o przygotowanie zapisu otwarcia z ostatniego zestawienia obrotów i sald TT200: przygotuje szkic do przejrzenia i zatwierdzenia, a nic nie zostanie zaksięgowane, dopóki go nie zatwierdzisz.',
-    'orgType.brings.household': 'Okólnik 152/2025: księga przychodów (S1a-HKD lub S2a-HKD, zależnie od statusu podatkowego) i próg 1 mld, na stronie Księgi gospodarstwa. Status podatkowy wybierasz tam po utworzeniu firmy.',
+    'orgType.brings.household': 'Okólnik 152/2025: księgi według statusu podatkowego (S1a-HKD, S2a-HKD albo S2b-HKD do S2e-HKD; S3a-HKD przy innych podatkach) na stronie Księgi rachunkowe, a księga przychodów i próg 1 mld na stronie Księgi gospodarstwa. Status podatkowy wybierasz tam po utworzeniu firmy.',
     'orgType.brings.nonprofit': 'Nonprofit: dla organizacji 501(c)(3). Aktywa netto zamiast kapitału własnego oraz Sprawozdanie z działalności i Sprawozdanie z sytuacji finansowej. Płace nie naliczają FUTA, którego organizacja 501(c)(3) nie płaci; inna organizacja 501(c) płaci FUTA i nie jest jeszcze obsługiwana.',
     'orgType.brings.micro': 'Okólnik 58/2026: księgi, a dla grup podatkowych 2 i 4 sprawozdania B01-DNSN i B02-DNSN, według grupy podatkowej firmy (metody VAT i metody CIT). Rok obrotowy rozpoczęty przed 1 lipca 2026 podlega okólnikowi 132/2018.',
     'setup.typeBrings': 'Co obejmuje',
@@ -1451,6 +1451,10 @@ export default language({
     'setup.issue.typeRequired': 'Wybierz rodzaj organizacji.',
     'settings.orgType.title': 'Rodzaj organizacji',
     'settings.orgType.what': 'Od niego zależy plan kont. Zmiana zastępuje plan kont planem nowego rodzaju, tylko gdy nic nie zaksięgowano i żaden zapis nie używa jego kont.',
+    'settings.orgType.whatKeeps':
+      'Ten rodzaj zachowuje plan kont {chart} pod spodem: żadne konto nie jest zastępowane, a zaksięgowane zapisy zostają bez zmian.',
+    'settings.orgType.whatToday':
+      'Zmiana obowiązuje od dziś.',
     'settings.orgType.state': 'Teraz: {type}',
     'settings.orgType.none': 'nie ustawiono',
     'settings.orgType.new': 'Rodzaj',
@@ -1485,12 +1489,24 @@ export default language({
     'settings.microGroup.title': 'Grupa podatkowa (okólnik 58/2026)',
     'settings.microGroup.what': 'Mikroprzedsiębiorstwo prowadzi księgi okólnika 58 według grupy podatkowej: metody VAT i CIT według prawa podatkowego (art. 4 ust. 1). Grupa zmienia się w dniu zmiany metod.',
     'settings.microGroup.state': 'Grupa podatkowa {group} ({words}), od {date}',
+    'settings.microGroup.tt132Wait':
+      'Ten rok obrotowy zaczął się {start} i obowiązuje w nim okólnik 132/2018, więc nie ma grupy podatkowej: grupy okólnika 58 zaczynają się od {date}.',
+    'settings.microGroup.notYet':
+      'Grupy podatkowe okólnika 58 obowiązują tę firmę od {date}.',
+    'settings.microGroup.next':
+      'Od {date}: grupa podatkowa {group} ({words}).',
+    'settings.microGroup.recorded':
+      'Zapisano od {recorded}; obowiązuje od {date}, gdy zaczynają się księgi okólnika 58.',
     'settings.microGroup.choose': 'Grupa podatkowa',
     'settings.microGroup.option': 'Grupa {group}: {words}',
     'settings.microGroup.from': 'Od',
     'settings.microGroup.required': 'Wybierz grupę.',
     'settings.microGroup.save': 'Ustaw grupę podatkową',
     'settings.microGroup.saved': 'Grupa podatkowa {group} ({words}) od {date}. Zapisano jako {id}.',
+    'settings.microGroup.refused.TT132_YEAR':
+      'Grupa podatkowa obowiązuje od {date}: grupy podatkowe z okólnika 58/2026 zaczynają się od pierwszego roku obrotowego spółki według niego, a {from} przypada na rok według okólnika 132/2018. Nic nie zmieniono.',
+    'settings.microGroup.refused.BEFORE_BOOKS_START':
+      'Grupa podatkowa obowiązuje od {date}: {from} jest przed początkiem ksiąg spółki (okólnik 58/2026). Nic nie zmieniono.',
     'settings.microGroup.ownerOnly': 'Grupę podatkową ustawia tylko właściciel.',
     'settings.orgType.refused.CHANGE_PENDING': 'Zmiana na {held} od {date} jest już ustawiona. Najpierw ją cofnij (wybierz {now}). Nic nie zmieniono.',
     'forms.statement.trialBalanceTT133': 'zestawienie obrotów i sald (TT133)',
@@ -1626,8 +1642,10 @@ export default language({
     'household.taxStatusName.taxableIncome': 'VAT jako % przychodu, PIT od dochodu do opodatkowania',
     'household.taxStatusNone': 'status nie wybrany',
     'household.partSpan': '{from} – {to}',
+    'household.otherBooks': 'Pozostałe księgi tego statusu, za te dni (na stronie Księgi rachunkowe):',
     'household.bookNote.VN-S1a-HKD': 'Jeden wiersz na każdy dzień sprzedaży w kasie i jeden na każdy inny dokument (faktura poza kasą, polecenie księgowania). Zwrot zmniejsza przychód.',
     'household.bookNote.VN-S2a-HKD': 'Przychód według rodzaju działalności: rodzaj to ten z towaru, nazwany przez Ciebie. Przychód bez towaru albo z towarem bez rodzaju jest w „(chưa phân ngành nghề)”. Bez kwot podatku: stawki (Dekret 68/2026) nie są potwierdzone.',
+    'household.bookNote.VN-S2b-HKD': 'Przychód według rodzaju działalności, jak w S2a-HKD, przy każdym rodzaju tylko VAT: PIT liczony jest od dochodu, w S2c-HKD (Księgi rachunkowe). Bez kwot podatku: stawki (Dekret 68/2026) nie są potwierdzone.',
     'household.technicalNote': 'Uwagi o wzorze księgi',
     'household.taxStatusRequired': 'Wybierz status.',
     'household.taxStatusFrom': 'Obowiązuje od',
@@ -1636,7 +1654,7 @@ export default language({
     'household.revenueLines': 'Przychód w okresie',
     'household.bookNeedsStatusOwner': 'Najpierw wybierz status podatkowy: od niego zależy, którą księgę prowadzi gospodarstwo (S1a-HKD lub S2a-HKD). Do tego czasu to są wiersze przychodu z okresu.',
     'household.bookNeedsStatusOther': 'Brak statusu podatkowego. Wybiera go właściciel, a od niego zależy, którą księgę prowadzi gospodarstwo (S1a-HKD lub S2a-HKD). To są wiersze przychodu z okresu.',
-    'household.bookLater': 'Księgi dla tego statusu (S2b–S2e) pojawią się w późniejszej części: jeszcze ich tu nie ma. To są wiersze przychodu z okresu.',
+    'household.bookLater': 'Pacioli nie ma tu księgi dla tego statusu: to są wiersze przychodu z okresu.',
     'household.statusChanged': 'Status podatkowy zmienił się {day}: od tego dnia {status}. Każdy status ma poniżej własną księgę, za swoje dni.',
     'citQuarters.show': 'Pokaż kwartały',
     'citQuarters.estimate': 'Szacowany CIT za rok',
@@ -4754,11 +4772,13 @@ export default language({
     'books.title': 'Księgi rachunkowe',
     'books.intro':
       'Księgi, które okólnik 133 każe prowadzić małej lub średniej firmie, odczytane z księgi głównej w kolumnach samego okólnika. Podgląd: Pacioli niczego nie składa.',
+    'books.intro.tt99': 'Księgi, które okólnik 99/2025 każe prowadzić przedsiębiorstwu, odczytane z księgi głównej w kolumnach samych wzorów (okólnik podaje wzory do wglądu: firma może zaprojektować własne). Podgląd: Pacioli niczego nie składa.',
     'books.formsLink': 'Formularze ustawowe',
     'forms.booksLink': 'Księgi rachunkowe (okólnik 133)',
+    'forms.booksLink.tt99': 'Księgi rachunkowe (okólnik 99)',
     'books.all': 'Wszystkie księgi',
     'books.unknown': 'Nie ma tu księgi {book} do otwarcia.',
-    'books.intro.household': 'Księgi, które okólnik 152/2025 każe prowadzić gospodarstwu domowemu prowadzącemu działalność, odczytane z księgi głównej we własnych kolumnach okólnika: S1a-HKD lub S2a-HKD, według statusu podatkowego. Gospodarstwo nie jest przedsiębiorstwem, więc księgi okólnika 133 nie są wymienione. Podgląd: Pacioli niczego nie składa.',
+    'books.intro.household': 'Księgi, które okólnik 152/2025 każe prowadzić gospodarstwu domowemu prowadzącemu działalność, odczytane z księgi głównej we własnych kolumnach okólnika: S1a-HKD, S2a-HKD albo S2b-HKD do S2e-HKD, według statusu podatkowego, oraz S3a-HKD przy innych podatkach. Gospodarstwo nie jest przedsiębiorstwem, więc księgi okólnika 133 nie są wymienione. Podgląd: Pacioli niczego nie składa.',
     'books.notOwn.household': '{book} to księga według okólnika 133/2016, dla przedsiębiorstwa. Gospodarstwo domowe prowadzące działalność nim nie jest: jego księgi są poniżej.',
     'books.intro.micro': 'Księgi, które okólnik 58/2026 każe prowadzić mikroprzedsiębiorstwu, zależnie od grupy podatkowej, odczytane z księgi głównej we własnych kolumnach okólnika. Księgi okólnika 133 nie są wymienione: nie są księgami mikroprzedsiębiorstwa. Podgląd: Pacioli niczego nie składa.',
     'books.micro.tt132': 'Ten rok obrotowy zaczął się {date}, przed 1 lipca 2026, więc obowiązuje okólnik 132/2018, nie 58/2026 (art. 12). Pacioli nie ma ksiąg według okólnika 132: księgi okólnika 58 pokazują tylko liczby.',
@@ -4766,9 +4786,28 @@ export default language({
     'books.micro.noGroup': 'Nie ustawiono grupy podatkowej, więc żadna księga okólnika 58 nie jest jeszcze prowadzona: o tym, które, decyduje grupa (metody VAT i CIT) (art. 4 ust. 1). Właściciel ustawia ją w Ustawieniach, na karcie rodzaju organizacji.',
     'books.micro.group': 'Dziś, {date}: grupa podatkowa {group} ({words}); ta firma prowadzi {books}.',
     'books.micro.groupOn': 'W dniu {date}: grupa podatkowa {group} ({words}); ta firma prowadzi {books}.',
+    'books.micro.tt132Wait':
+      'Ten rok obrotowy zaczął się {date}, przed 1 lipca 2026, więc obowiązuje okólnik 132/2018 (art. 12). Pacioli nie ma ksiąg według okólnika 132, a grupy podatkowe okólnika 58 zaczynają się od {first}, więc za ten rok nie pokazuje się żadnej księgi.',
+    'books.micro.notYet':
+      'Grupy podatkowe okólnika 58 obowiązują tę firmę od {first}, więc wcześniej nie pokazuje się żadnej księgi.',
+    'books.micro.next':
+      'Od {date}: grupa podatkowa {group} ({words}); ta firma prowadzi {books}.',
+    'books.micro.noGroupFrom':
+      'Nie ustawiono jeszcze grupy podatkowej od {date}: o tym, które księgi okólnika 58 firma prowadzi, decyduje grupa (metody VAT i CIT) (art. 4 ust. 1). Właściciel ustawia ją w Ustawieniach, na karcie rodzaju organizacji.',
+    'books.micro.from':
+      'Od {date}',
+    'books.micro.noGroupYet':
+      'Brak grupy podatkowej',
+    'books.micro.notKeptBy':
+      'Grupa podatkowa {group} nie prowadzi tej księgi',
+    'books.micro.notKeptPeriod':
+      'Brak danych: {book} prowadzi się w grupie podatkowej {groups} (okólnik 58/2026), a od {from} do {to} firma nie była w żadnej grupie, która ją prowadzi.',
     'books.notOwn.micro': '{book} to księga według okólnika 133/2016. Mikroprzedsiębiorstwo prowadzi księgi według okólnika 58/2026 (w roku obrotowym rozpoczętym przed 1 lipca 2026: okólnika 132/2018).',
     'books.noneYet': 'Żadnej z własnych ksiąg tej firmy nie ma jeszcze w Pacioli.',
     'books.notApplies': 'Nie dotyczy tej firmy',
+    'books.others': 'Księgi innych okólników ({n}): nie dotyczą tej firmy',
+    'books.others.household': 'Księgi, których żaden Twój status podatkowy w tym roku obrotowym nie wymaga ({n})',
+    'books.statusDays': 'Otwarta na dni, w których Twój status podatkowy wymaga tej księgi w tym roku obrotowym, od {from} do {to}: dni innego statusu wmieszałyby jego kwoty. Wybierz inny okres powyżej.',
     'books.choose': 'Księga',
     'books.account': 'Konto',
     'books.accountHint': 'np. {code}',
@@ -4808,7 +4847,7 @@ export default language({
     'books.layout.VN-S04a-DNN': 'Gotówka w đồng (1111), jedna część na kasę. Kolumna 3 to gotówka na koniec każdego dnia, w ostatnim wierszu dnia. Gotówki w walucie obcej (1112) nie ma w tej księdze.',
     'books.layout.VN-S03b-DNN': 'Jedna część na konto 1. poziomu z saldem lub obrotem, z wierszami jego kont podrzędnych, miesiącami: suma miesiąca, saldo na koniec miesiąca i suma od początku kwartału. Salda stoją po stronie Winien lub Ma. Kolumna E (strona dziennika) jest pusta; G to wiersz w S03a-DNN. Rok niezamknięty przez 911 przenosi przychody i koszty do salda otwarcia następnego roku.',
     'books.layout.VN-S03a-DNN': 'Każdy zapis okresu, wiersz po wierszu, najpierw wiersze Winien, jeden wiersz na konto; kolumna H to konto danego wiersza. Pacioli nie prowadzi dzienników specjalnych, więc są tu wszystkie zapisy, i nie dzieli na strony: „Cộng” to suma okresu.',
-    'books.sourceSecondary': 'Układ odczytano z kopii załącznika 4 (Phụ lục 4) okólnika 133 w bazie prawnej, nie z dziennika urzędowego:',
+    'books.sourceSecondary': 'Układ odczytano z kopii wzorów okólnika w bazie prawnej, nie z dziennika urzędowego:',
     'books.layoutTitle': 'Jak czytać tę księgę',
     'books.problem.party': 'Nie ma kontrahenta o nazwie „{party}”: wybierz go z listy.',
     'books.problem.accountOnly': '{book} pokazuje tylko {accounts}.',

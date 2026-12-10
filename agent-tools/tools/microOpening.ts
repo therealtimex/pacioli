@@ -12,7 +12,7 @@ import { TT132_TO_TT133_OPENING, Tt132OpeningRow } from 'regional/vnMicro';
 import { AgentToolError, FieldIssue, validationError } from '../errors';
 import { microRegimeOn, requireMicroOn } from '../micro';
 import { booksStartDate } from 'reports/statements/ledger';
-import { liveOpeningOnOrBefore } from './trialBalanceImports';
+import { liveOpening, liveOpeningWords } from './trialBalanceImports';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { createDraftJournalEntryTool } from './journal';
@@ -143,7 +143,7 @@ export const createDraftOpeningFromTt132Tool: WriteTool = {
   name: 'create_draft_opening_from_tt132',
   kind: 'write',
   description:
-    "Vietnam (#116, agent r193, preview): DRAFT the Opening Entry of a micro-enterprise moving from Circular 132 to Circular 58, from its TT132 closing balances (`balances`: tt132 code, amount on the account's own side, optional tt133 and party). Each TT132 account opens on the TT133 account under it in 116-1's map (TT58 Art. 11(1) names the TT58 book; the TT133 account is Pacioli's reading until an accountant answers Q-116-7): the map's first by default, or `tt133` among its candidates (1521 → 152 or 153, 1526 → 1561 or 155, 211 → 2111 or 2113, 3312 by fund, 33138 by tax; split a balance over several lines). A TT132 account the map doesn't name is refused (VALIDATION_ERROR on `balances`, all of them listed), as is a tt133 not among its candidates. The company must be micro on `date` (NOT_MICRO), in a fiscal year on Circular 58 (TT132_YEAR), and the entry must start the books: live entries dated before `date` refuse it (BOOKS_ALREADY_STARTED), and so does another Opening Entry, draft or posted and not cancelled, on or before `date` (CONFLICT, details.reason OPENING_EXISTS; agent r194), since either would add the balances a second time. Each balance is on the side the map gives its account; one on the other side (an overpaid payable, a negative 4118) can't be entered here: open it with create_draft_journal_entry. Debits must equal credits. It drafts through create_draft_journal_entry (entryType Opening Entry) and posts nothing: request_approval, then submit. Returns the draft and `tt132` (the map's status, question and note, and each line's TT132 account, TT133 account, side, the TT58 book it opens, the map's note, and `alsoNeeds`: S2c-DNSN (1521, 1524, 1526) also needs the opening stock per item in the stock ledger, and S4b-DNSN (211) each asset in the register, create_fixed_asset after this entry posts).",
+    "Vietnam (#116, agent r193, preview): DRAFT the Opening Entry of a micro-enterprise moving from Circular 132 to Circular 58, from its TT132 closing balances (`balances`: tt132 code, amount on the account's own side, optional tt133 and party). Each TT132 account opens on the TT133 account under it in 116-1's map (TT58 Art. 11(1) names the TT58 book; the TT133 account is Pacioli's reading until an accountant answers Q-116-7): the map's first by default, or `tt133` among its candidates (1521 → 152 or 153, 1526 → 1561 or 155, 211 → 2111 or 2113, 3312 by fund, 33138 by tax; split a balance over several lines). A TT132 account the map doesn't name is refused (VALIDATION_ERROR on `balances`, all of them listed), as is a tt133 not among its candidates. The company must be micro on `date` (NOT_MICRO), in a fiscal year on Circular 58 (TT132_YEAR), and the entry must start the books: live entries dated before `date` refuse it (BOOKS_ALREADY_STARTED), and so does any other Opening Entry, draft or posted and not cancelled, whatever its date (CONFLICT, details.reason OPENING_EXISTS with document and documentDate; agent r194/r195), since either would add the balances a second time. Each balance is on the side the map gives its account; one on the other side (an overpaid payable, a negative 4118) can't be entered here: open it with create_draft_journal_entry. Debits must equal credits. It drafts through create_draft_journal_entry (entryType Opening Entry) and posts nothing: request_approval, then submit. Returns the draft and `tt132` (the map's status, question and note, and each line's TT132 account, TT133 account, side, the TT58 book it opens, the map's note, and `alsoNeeds`: S2c-DNSN (1521, 1524, 1526) also needs the opening stock per item in the stock ledger, and S4b-DNSN (211) each asset in the register, create_fixed_asset after this entry posts).",
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;
@@ -172,19 +172,24 @@ export const createDraftOpeningFromTt132Tool: WriteTool = {
       );
     const { issues, lines, mapping } = tt132OpeningLines(args);
     if (issues.length) throw validationError(issues);
-    // agent r194 (verifier-2 r126 S3 1): no second opening on or before
-    // the day while one is live (its own draft, on a replay, excepted).
+    // agent r194/r195 (verifier-2 r126 S3 1, r127 S3-1): no second live
+    // opening, whatever its date. Its own draft is excepted: an interrupted
+    // attempt run again has it as the call's reference.
     const own = call.reference?.name;
-    const other = await liveOpeningOnOrBefore(
-      fyo,
-      args.date,
-      new Set(own ? [own] : [])
-    );
+    const other = await liveOpening(fyo, new Set(own ? [own] : []));
     if (other)
       throw new AgentToolError(
         'CONFLICT',
-        `An opening entry on or before ${args.date} already exists (${other}): a second would put the balances in twice once both are approved. Cancel or delete it first. Nothing was drafted.`,
-        { field: 'date', reason: 'OPENING_EXISTS', document: other }
+        `${
+          liveOpeningWords(other).charAt(0).toUpperCase() +
+          liveOpeningWords(other).slice(1)
+        }. Nothing was drafted.`,
+        {
+          field: 'date',
+          reason: 'OPENING_EXISTS',
+          document: other.name,
+          documentDate: other.date,
+        }
       );
     const out = await createDraftJournalEntryTool.run(
       ctx,
