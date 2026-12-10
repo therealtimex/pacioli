@@ -4,7 +4,7 @@ Pacioli has two version numbers in `package.json`:
 
 | Field | Value | What it is |
 |---|---|---|
-| `pacioliVersion` | `0.4.10` | Pacioli's release. It is the version in the changelog, the git tag, `GET /api/health` (`version`) and `rtx-manifest.json`. |
+| `pacioliVersion` | `0.4.11` | Pacioli's release. It is the version in the changelog, the git tag, `GET /api/health` (`version`) and `rtx-manifest.json`. |
 | `version` | `0.37.0` | The internal version, inherited from Frappe Books v0.37.0. It decides which patches a company file runs. **Don't change it** for a release. |
 
 `GET /health` shows both, with the version stored in the open file: `pacioliVersion`, `appVersion` (internal) and `dbVersion` (stored).
