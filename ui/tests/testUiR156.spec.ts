@@ -1049,6 +1049,49 @@ test('ui r156 8: the list opens on the company’s today, not the process’s', 
   t.end();
 });
 
+/** Product/UX r156 S2: how a new shareholder becomes a party, in each language. */
+const ASK_AGENT: Record<Lang, string> = {
+  en: 'ask it to add them (with this exact name)',
+  vi: 'hãy nhờ agent thêm họ (đúng tên này)',
+  pl: 'poproś agenta o dodanie go (pod dokładnie tą nazwą)',
+};
+
+test('ui r156 10: a new shareholder: the help line and the “isn’t a party” refusal say to ask the agent (Product/UX S2)', async (t) => {
+  for (const lang of LANGS) {
+    signIn(lang);
+    const { mocks } = server([], {
+      refuse: {
+        status: 404,
+        code: 'NOT_FOUND',
+        details: { field: 'shareholding.party' },
+      },
+    });
+    const page = await settingsPage(mocks);
+    try {
+      const help = flat(page.one('s-corp-party-help'));
+      t.ok(help.includes(ASK_AGENT[lang]), `${lang}: the help line: ${help}`);
+      t.equal(
+        page.one('s-corp-party')?.props['aria-describedby'],
+        's-corp-party-help',
+        `${lang}: the name field is described by it`
+      );
+      fill(page.one('s-corp-party'), 'Nobody Sample');
+      fill(page.one('s-corp-shares'), '10');
+      fill(page.one('s-corp-date'), '2026-08-01');
+      fill(page.one('s-corp-reason'), 'Synthetic');
+      await submit(page, 's-corp-record');
+      const said = flat(page.one('s-corp-record-error'));
+      t.ok(
+        said.includes('Nobody Sample') && said.includes(ASK_AGENT[lang]),
+        `${lang}: the refusal: ${said}`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('ui r156 9: every new word in en, vi and pl, with the same placeholders', (t) => {
   const keys = Object.keys(words('en')).filter((k) => k.startsWith('sCorp.'));
   t.equal(keys.length, 71, 'seventy-one words');

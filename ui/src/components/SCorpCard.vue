@@ -510,6 +510,7 @@ const statedCodes = computed(() =>
           list="s-corp-parties"
           autocomplete="off"
           :aria-invalid="tried && issues.party"
+          aria-describedby="s-corp-party-help"
           data-test="s-corp-party"
         />
         <FieldError v-if="tried && issues.party" field="sCorpParty">{{
@@ -525,6 +526,7 @@ const statedCodes = computed(() =>
             list="s-corp-parties"
             autocomplete="off"
             :aria-invalid="tried && issues.from"
+            aria-describedby="s-corp-party-help"
             data-test="s-corp-from"
           />
           <FieldError v-if="tried && issues.from" field="sCorpFrom">{{
@@ -539,6 +541,7 @@ const statedCodes = computed(() =>
             list="s-corp-parties"
             autocomplete="off"
             :aria-invalid="tried && issues.to"
+            aria-describedby="s-corp-party-help"
             data-test="s-corp-to"
           />
           <FieldError v-if="tried && issues.to" field="sCorpTo">{{
@@ -548,7 +551,9 @@ const statedCodes = computed(() =>
           }}</FieldError>
         </div>
       </template>
-      <HelpText>{{ t('sCorp.record.partyHelp') }}</HelpText>
+      <HelpText id="s-corp-party-help" data-test="s-corp-party-help">{{
+        t('sCorp.record.partyHelp')
+      }}</HelpText>
       <div class="space-y-1 max-w-xs">
         <Label for="s-corp-shares">{{ t('sCorp.record.shares') }}</Label>
         <Input
