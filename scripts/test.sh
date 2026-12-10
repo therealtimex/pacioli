@@ -115,10 +115,11 @@
 # testFirstYear137 (#110, core2 r137); 381 with testSCorp101 (#101, tools
 # r152); 382 with testTestDbSync (brief 10 H4′, core r107); 383 with
 # testUiR155b (#101, ui r155b); 384 with testForm1120102 (#102, core2
-# r138); 385 with testSCorpDistributionParty101 (#101, core r109).
+# r138); 385 with testSCorpDistributionParty101 (#101, core r109); 386
+# with testShareholderDistribution101 (#101, agent r203b).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=385
+MIN_SPEC_FILES=386
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
