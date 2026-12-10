@@ -10,8 +10,9 @@
  *   on 2026-01-01. 2026: sale 7 and cost 2 (Q1), sale 11 and expense 3
  *   (Q2), sale 13 (Q3), sale 17 (Q4).
  * - B, tt99: the books start on 2026-05-01 with an Opening Entry (cash
- *   150, capital 100, 4212 50: the year's profit before Pacioli), then a
- *   sale of 9 on 05-20.
+ *   150, capital 100, 4212 20 closed before Pacioli, and the year's
+ *   revenue 80 and cost 50 to that day, unclosed), then a sale of 9 on
+ *   05-20.
  * - C, tt99, fiscal year 2026-04-01..2027-03-31: its quarters count from
  *   April.
  * - D, Circular 133: not offered the interim statements.
@@ -196,7 +197,10 @@ test('setup: A, B, C (tt99) and D (Circular 133)', async (t) => {
     [
       ['1111', 150],
       ['41111', -100],
-      ['4212', -50],
+      ['4212', -20],
+      // The year's income and expense to 05-01, brought in unclosed.
+      ['5111', -80],
+      ['632', 50],
     ],
     'Opening Entry'
   );
@@ -629,15 +633,30 @@ test('r135: books that start in May: the opening entry is brought in, not the qu
   t.deepEqual(
     [
       ['420', '420a', '420b'].map((c) => amount(b01a, c, 'current')),
-      ['01', '60'].map((c) => amount(b02a, c, 'current')),
       ['01', '60', '70'].map((c) => amount(b03a, c, 'ytd')),
     ],
     [
       [M(59), M(50), M(9)],
-      [M(9), M(9)],
       [M(9), M(150), M(159)],
     ],
-    'Q2: 420b the sale (9), not the 50 brought in; B02a 9; B03a (first half): 60 the opening 150, 70 159'
+    'Q2: 420b the sale (9), not the 50 brought in (20 on 4212, 30 unclosed); B03a (first half): 01 the sale, 60 the opening 150, 70 159'
+  );
+  // B02a reads the span as B02-DN does (an opening inside the span on
+  // income and expense is the year's, kept: core2 r127's rule).
+  const b02 = await read(B, 'get_statutory_form', {
+    form: 'VN-B02-DN',
+    ...Q.Q2,
+  });
+  t.deepEqual(
+    [
+      b02a.lines.map((l: Any) => [l.code, l.amounts.current]),
+      [amount(b02a, '01', 'current'), amount(b02a, '60', 'current')],
+    ],
+    [
+      b02.lines.map((l: Any) => [l.code, l.amounts.current]),
+      [M(89), M(39)],
+    ],
+    'B02a’s quarter = B02-DN over Q2 (01 89, 60 39)'
   );
   t.end();
 });
