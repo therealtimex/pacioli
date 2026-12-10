@@ -31,12 +31,14 @@ import {
   sweepFields,
   whyNotIssued,
 } from '../einvoice/issues';
-import { providerById } from '../einvoice/registry';
+import { providerById, providerName } from '../einvoice/registry';
 import {
   adjustingRequest,
   einvoiceSettings,
   EInvoiceSettings,
+  einvoiceSymbolOf,
   originalRequest,
+  SYMBOL_ISSUE_TEXT,
 } from '../einvoice/request';
 import { AgentToolError } from '../errors';
 import { moneyToString, toMoney } from '../money';
@@ -96,16 +98,32 @@ const UNLISTED: (NotIssuedReason | null)[] = [
   'before-einvoice-from',
 ];
 
+/** tools r149: the symbol, or why there is none (Product/UX r148 S3-2). */
+function symbolView(template: string | null, series: string | null) {
+  const { symbol, issue } = einvoiceSymbolOf(template, series);
+  return {
+    symbol,
+    symbolIssue: issue,
+    ...(issue ? { symbolIssueText: SYMBOL_ISSUE_TEXT[issue] } : {}),
+  };
+}
+
 /** The company's e-invoice settings as shown: never the account. */
 function settingsView(settings: EInvoiceSettings | null) {
   return settings
     ? {
         on: true,
         provider: settings.provider,
+        // tools r149 (Product/UX r148 S4): its name, not only its id.
+        providerName: providerName(settings.provider),
         providerInstalled: !!providerById(settings.provider),
         environment: settings.environment,
         template: settings.template,
         series: settings.series,
+        // tools r148 (issue 114): the symbol as printed (Circular 91/2026
+        // Art. 4), never the template twice. r149: none for a pair that
+        // breaks the rule, with why.
+        ...symbolView(settings.template, settings.series),
         from: settings.from,
       }
     : { on: false };
@@ -239,7 +257,7 @@ export const getEInvoiceStatusTool: ReadTool = {
   name: 'get_einvoice_status',
   kind: 'read',
   description:
-    "Vietnam (#114): where a sales invoice's e-invoice stands, read-only. `einvoicing`: on or off, and the provider, environment, template, series and start day (`from`); never the provider's account. With `invoice`: that invoice's `state`: issued (with `issue.series`, `number`, `lookupCode`, `authorityCode`), awaiting-code (issued, the tax authority's code not back yet), queued, sending, refused (approved, not issued: `issue.errorCode`/`errorMessage`; only the owner retries it), unknown (we can't tell whether the provider issued it; the next try looks it up first; only the owner retries it), not-queued-yet (the next sweep, within a minute, takes it), or not-issued with `reason` (einvoicing-off, draft, cancelled, before-einvoice-from, till-sale, has-series, not-signed: posted before e-invoicing covered it, so its approval signed no e-invoice; a credit note's original-not-issued-here, original-pending, original-refused) and `reasonText`. Each row has `kind` (original, or adjusting for a credit note: its adjusting e-invoice), `adjusts` (a credit note's original), `invoiceCancelled` (cancelled in the books: a refused one then cancelled stays refused and isn't retried), `waitingFor` (an adjusting one queued behind its original) and, for an original, `adjustments` (its posted credit notes: creditNote, date, state, series, number, total). Without `invoice`, `invoices`: every invoice with an e-invoice record, every posted one waiting for the sweep, and every posted one from the start day that won't be issued (not-issued, with why), by date then name, filtered by `state`, `from`, `to`, at most `limit` (200), and `counts` by state over the filtered list. Nothing is sent or changed. NOT_FOUND for an invoice that doesn't exist.",
+    "Vietnam (#114): where a sales invoice's e-invoice stands, read-only. `einvoicing`: on or off, and the provider (its id, and `providerName`), environment, template, series, `symbol` (the template then the six-character series, as the invoice prints them, Circular 91/2026 Art. 4: template \"1\" and series \"C26TAA\" print 1C26TAA, and a series stored as \"1C26TAA\" doesn't add the 1 again; null, with `symbolIssue` and `symbolIssueText`, when the pair breaks the rule: `template` not one digit 1–9, `templateDigit` a seven-character series beginning with another digit, `seriesLength` not six characters; what is sent is still the stored template and series, as approved) and start day (`from`); never the provider's account. With `invoice`: that invoice's `state`: issued (with `issue.series`, `number`, `lookupCode`, `authorityCode`), awaiting-code (issued, the tax authority's code not back yet), queued, sending, refused (approved, not issued: `issue.errorCode`/`errorMessage`; only the owner retries it), unknown (we can't tell whether the provider issued it; the next try looks it up first; only the owner retries it), not-queued-yet (the next sweep, within a minute, takes it), or not-issued with `reason` (einvoicing-off, draft, cancelled, before-einvoice-from, till-sale, has-series, not-signed: posted before e-invoicing covered it, so its approval signed no e-invoice; a credit note's original-not-issued-here, original-pending, original-refused) and `reasonText`. Each row has `kind` (original, or adjusting for a credit note: its adjusting e-invoice), `adjusts` (a credit note's original), `invoiceCancelled` (cancelled in the books: a refused one then cancelled stays refused and isn't retried), `waitingFor` (an adjusting one queued behind its original) and, for an original, `adjustments` (its posted credit notes: creditNote, date, state, series, number, total). Without `invoice`, `invoices`: every invoice with an e-invoice record, every posted one waiting for the sweep, and every posted one from the start day that won't be issued (not-issued, with why), by date then name, filtered by `state`, `from`, `to`, at most `limit` (200), and `counts` by state over the filtered list. Nothing is sent or changed. NOT_FOUND for an invoice that doesn't exist.",
   input: statusInput,
   async run(ctx, args: StatusArgs) {
     const { fyo } = ctx;

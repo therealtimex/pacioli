@@ -755,8 +755,15 @@ test('PayrollRun: written with its checks, totals only; read while its entry is 
     ).filter(
       (f) => /code|row|employee(?!s)|ssn|name$/i.test(f) && f !== 'name'
     ),
-    [],
-    'no field for a code, a row or a person'
+    // core r104 (plan §1d): the one per-employee field, by the company's
+    // choice only: anonymous codes' W-2 totals, never a person.
+    ['employeeTotals'],
+    'no field for a row or a person; codes only in employeeTotals'
+  );
+  t.equal(
+    row.employeeTotals ?? null,
+    null,
+    'and without the choice it stays empty'
   );
   t.deepEqual(
     await postedPayrollRuns(us, '2026-01-01', '2026-12-31'),

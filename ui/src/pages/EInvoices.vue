@@ -18,6 +18,7 @@ import {
   LIST_STATES,
   filtersOf,
   stateKey,
+  symbolOf,
   type EInvoiceList as List,
 } from '../lib/einvoices';
 import Alert from '../components/ui/Alert.vue';
@@ -73,6 +74,13 @@ const on = computed(() => list.value?.einvoicing.on === true);
 const settings = computed(() =>
   list.value && list.value.einvoicing.on ? list.value.einvoicing : null
 );
+/**
+ * tools r148/r149 (Product/UX r148 S3-2): the series, the symbol as printed
+ * (Circular 91/2026 Art. 4), or why the pair makes none.
+ */
+const symbol = computed(() =>
+  symbolOf(settings.value?.template, settings.value?.series)
+);
 
 function set(key: 'state' | 'from' | 'to', value: string) {
   const query = { ...route.query } as Record<string, string>;
@@ -111,10 +119,11 @@ watch(
     <template v-if="list && on && settings">
       <p class="text-text-muted" data-test="einvoices-settings">
         {{
-          t('einv.settings', {
-            provider: settings.provider,
+          t(symbol.symbol ? 'einv.settings' : 'einv.settingsNoSymbol', {
+            provider: settings.providerName ?? settings.provider,
             template: settings.template ?? '—',
-            series: settings.series ?? '—',
+            series: symbol.series ?? '—',
+            symbol: symbol.symbol ?? '',
             from: day(settings.from),
           })
         }}
@@ -122,6 +131,12 @@ watch(
           t('einv.sandbox')
         }}</span>
       </p>
+      <Alert
+        v-if="symbol.issue"
+        tone="warn"
+        data-test="einvoices-symbol-issue"
+        >{{ t(`einv.symbolIssue.${symbol.issue}`) }}</Alert
+      >
       <Alert
         v-if="!settings.providerInstalled"
         tone="warn"

@@ -28,6 +28,7 @@
  * Pay dates decide the quarter: "wages paid" (Pub 15 §11's cash basis).
  */
 import type { Fyo } from 'fyo';
+import { companyToday } from 'models/companyTimeZone';
 import { RunColumnTotal } from './checks';
 import { plus, fraction, times, toAmount, cents } from './money';
 import { usPayrollYear } from './rates';
@@ -49,6 +50,13 @@ export interface Tie {
   actual: string | null;
   difference: string | null;
   note: string;
+  /**
+   * core r105 item 4: when the note's words depend on the case, its code
+   * and params, so a page words it itself (else the tie's name and ok
+   * say it).
+   */
+  code?: string;
+  params?: Record<string, string | number | string[]>;
 }
 
 export interface Form941Preview {
@@ -88,8 +96,9 @@ const columnOf = (cols: RunColumnTotal[], c: string) =>
 /**
  * The Form 941 preview for `year`'s `quarter` (1 to 4). `stated` is the
  * company's deposit schedule where the books don't cover the lookback;
- * `asOf` (default today) dates the late flags. Refused for a year the
- * rates table doesn't hold, and outside the US.
+ * `asOf` (default the company's today, #84; core r105) dates the late
+ * flags. Refused for a year the rates table doesn't hold, and outside the
+ * US.
  */
 export async function usForm941Preview(
   fyo: Fyo,
@@ -98,14 +107,16 @@ export async function usForm941Preview(
     quarter: number;
     stated?: DepositSchedule | null;
     asOf?: string;
-  }
+  },
+  /** The clock, for a pin (core r105 item 3); the company's today from it. */
+  now: Date = new Date()
 ): Promise<Form941Preview> {
   if (![1, 2, 3, 4].includes(q.quarter))
     throw new Error(`quarter: ${q.quarter} isn't 1, 2, 3 or 4`);
   const y = usPayrollYear(q.year);
   const qq = `${q.year}-Q${q.quarter}`;
   const { from, to } = quarterBounds(qq);
-  const asOf = q.asOf ?? new Date().toISOString().slice(0, 10);
+  const asOf = q.asOf ?? (await companyToday(fyo, now));
   const l = await readPayrollLedger(fyo);
   const a = l.accounts;
   const notes: string[] = [];

@@ -4,7 +4,7 @@
   "naming": "manual",
   "isSingle": false,
   "create": false,
-  "description": "Pacioli (#103): one imported payroll run's totals by column, its pay date and how many employees it paid, written by the payroll import beside the run's journal entries. Totals and a count only: no employee codes, rows or personal data. Not a posting: the run's journal entry posts on its own approval, and readers skip a run whose entry isn't posted.",
+  "description": "Pacioli (#103): one imported payroll run's totals by column, its pay date and how many employees it paid, written by the payroll import beside the run's journal entries. Totals and a count only: no employee codes, rows or personal data, unless the company chose to keep each anonymous code's W-2 totals (the mapping's keepEmployeeTotals, plan §1d): wage bases and taxes withheld, never a name or ID. Not a posting: the run's journal entry posts on its own approval, and readers skip a run whose entry isn't posted.",
   "fields": [
     {
       "fieldname": "name",
@@ -68,6 +68,12 @@
       "fieldtype": "Link",
       "target": "JournalEntry",
       "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "employeeTotals",
+      "label": "Totals by Employee Code",
+      "fieldtype": "Text",
       "readOnly": true
     },
     {
