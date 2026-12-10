@@ -717,6 +717,36 @@ test('tools r147c (the lead’s call): a group recorded in a now-refused year, a
   t.end();
 });
 
+test('tools r148 (verifier-2 r147c S4): the same group again from the day a recorded one applies from adds no row; another group does', async (t) => {
+  const co = await company('Công ty Nhóm Đặt Lại Thử', 2025, 'micro');
+  // As r146 stored it: group 1 recorded from 2026-01-01 (Circular 132's
+  // year), so it applies from 2027-01-01.
+  await co.fyo.doc
+    .getNewDoc('MicroTaxGroup', {
+      vat: 'revenuePercent',
+      cit: 'revenuePercent',
+      effectiveFrom: '2026-01-01',
+      approverId: 'Chủ Doanh Nghiệp',
+      reason: 'set under r146',
+    })
+    .sync();
+  const rows = async () =>
+    (await co.fyo.db.getAllRaw('MicroTaxGroup', { fields: ['name'] })).length;
+  const same = await groupFrom(co.fyo, 1, '2027-01-01');
+  t.deepEqual(
+    [same.status, same.payload.changed, same.payload.actionId, await rows()],
+    [200, false, null, 1],
+    'group 1 from 2027-01-01, the day it applies from: nothing new'
+  );
+  const other = await groupFrom(co.fyo, 3, '2027-01-01');
+  t.deepEqual(
+    [other.status, other.payload.changed, await rows()],
+    [200, true, 2],
+    'group 3 from that day: recorded'
+  );
+  t.end();
+});
+
 test('tools r147 7: kept on each DNSN book is microBooksOn’s answer, for every group and none', async (t) => {
   const co = await company('Công ty Giữ Sổ Thử', 2027, 'micro');
   const dnsn = (out: Any) =>

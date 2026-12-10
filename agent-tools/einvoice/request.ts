@@ -37,6 +37,23 @@ const str = (v: unknown): string | null =>
  * Vietnamese company, or no `einvoiceFrom` or provider set. Read as stored
  * (a date as its calendar day in any zone, lead r129).
  */
+/**
+ * tools r148 (issue 114, from core r102): the symbol as the invoice prints
+ * it. Circular 91/2026 Art. 4: the template symbol (ký hiệu mẫu số) is one
+ * digit and the invoice symbol (ký hiệu) six characters, printed together
+ * ("1" and "C26TAA": 1C26TAA). A seven-character series was stored with
+ * its template already in front ("1C26TAA" beside template "1"), so it is
+ * the symbol as it is: the template is never added twice.
+ */
+export function einvoiceSymbol(
+  template: string | null | undefined,
+  series: string | null | undefined
+): string | null {
+  const s = series?.trim() ?? '';
+  if (!s) return null;
+  return s.length === 7 ? s : `${template?.trim() ?? ''}${s}`;
+}
+
 export async function einvoiceSettings(
   fyo: Fyo
 ): Promise<EInvoiceSettings | null> {

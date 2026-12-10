@@ -250,6 +250,37 @@ export function microNeedsGroup(
  * language: the TT132 year when it is one, then the group's books or why
  * none is kept (no group set).
  */
+/**
+ * tools r148 (verifier-2 r108 / lead's r148 item 2): a group's words inside
+ * a sentence, "nhóm 1 (nộp thuế …)": the server's vi words begin a
+ * sentence ("Nộp thuế …"), so in Vietnamese the first letter is lowered.
+ * en and pl begin with VAT, kept as is.
+ */
+export function groupWordsIn(
+  w: Partial<Record<string, string>> | null | undefined,
+  lang: string
+): string {
+  const s = w?.[lang] ?? w?.en ?? '';
+  return lang === 'vi' && s
+    ? s.charAt(0).toLocaleLowerCase('vi') + s.slice(1)
+    : s;
+}
+
+/**
+ * tools r148 (Product/UX S3 on r147c): every group may also keep S4a–S4d
+ * (Art. 9(1)), and the list opens them once a group applies, so the intro
+ * (and Forms') names them after the group's own books.
+ */
+function optionalLine(
+  m: MicroBooksToday,
+  t: (key: string, vars?: Record<string, string>) => string
+): string[] {
+  const o = m.optionalBooks ?? [];
+  return o.length
+    ? [t('books.micro.optional', { books: o.map(bookCode).join(', ') })]
+    : [];
+}
+
 /** tools r147b: no group today, and none may apply before a later day. */
 function waitsForGroups(m: MicroBooksToday): boolean {
   return m.group === null && !!m.earliestFrom && m.earliestFrom > m.asOf;
@@ -285,17 +316,17 @@ export function microBooksLines(
         ? t('books.micro.next', {
             date: n.effectiveFrom,
             group: String(n.group),
-            words: n.words[lang as 'en' | 'vi' | 'pl'] ?? n.words.en,
+            words: groupWordsIn(n.words, lang),
             books: n.books.map(bookCode).join(', '),
           })
         : t('books.micro.noGroupFrom', { date: m.earliestFrom! })
     );
-    return lines;
+    return n ? [...lines, ...optionalLine(m, t)] : lines;
   }
   if (m.regime === 'TT132')
     lines.push(t('books.micro.tt132', { date: m.fiscalYearStart }));
   const words = (w: { en: string; vi: string; pl: string } | null) =>
-    w?.[lang as 'en' | 'vi' | 'pl'] ?? w?.en ?? '';
+    groupWordsIn(w, lang);
   // tools r146 (Product/UX S3 5 on r144b): the group changes inside the
   // year: every group's books, each with its days.
   if ((m.yearGroups?.length ?? 0) > 1) {
@@ -311,7 +342,9 @@ export function microBooksLines(
               books: g.books.map(bookCode).join(', '),
             })
       );
-    return lines;
+    return m.yearGroups!.some((g) => g.group !== null && g.books.length)
+      ? [...lines, ...optionalLine(m, t)]
+      : lines;
   }
   lines.push(
     m.group === null || !m.books.length
@@ -325,15 +358,14 @@ export function microBooksLines(
             // (the pages read the list without asOf: today).
             date: m.asOf,
             group: String(m.group),
-            words:
-              m.groupWords?.[lang as 'en' | 'vi' | 'pl'] ??
-              m.groupWords?.en ??
-              '',
+            words: groupWordsIn(m.groupWords, lang),
             books: m.books.map(bookCode).join(', '),
           }
         )
   );
-  return lines;
+  return m.group === null || !m.books.length
+    ? lines
+    : [...lines, ...optionalLine(m, t)];
 }
 
 /**

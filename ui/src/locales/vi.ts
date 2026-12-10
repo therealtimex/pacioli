@@ -1070,7 +1070,7 @@ export default language({
     'einv.heading': 'Hóa đơn điện tử của',
     'einv.back': 'Tất cả hóa đơn điện tử',
     'einv.off': 'Pacioli chưa phát hành hóa đơn điện tử cho công ty này: hãy tiếp tục phát hành trên phần mềm của nhà cung cấp.',
-    'einv.settings': 'Phát hành qua {provider}, mẫu số {template}, ký hiệu {series}, cho hóa đơn bán hàng lập từ ngày {from}.',
+    'einv.settings': 'Phát hành qua {provider}, mẫu số {template}, ký hiệu {series} (trên hóa đơn: {symbol}), cho hóa đơn bán hàng lập từ ngày {from}.',
     'einv.sandbox': 'Đây là tài khoản thử nghiệm của nhà cung cấp: không hóa đơn nào phát hành ở đây là hóa đơn thật.',
     'einv.counts': 'Hóa đơn điện tử theo trạng thái',
     'einv.all': 'Tất cả',
@@ -1166,7 +1166,7 @@ export default language({
     'vatReturn.print': 'In (hoặc lưu PDF)',
     'vatReturn.refused.beforeForm': 'Kỳ này trước tháng 07/2026. Tờ khai của kỳ này theo mẫu trước Thông tư 89/2026, Pacioli chưa đối chiếu với văn bản nên không lập. Hãy chọn kỳ từ tháng 07/2026.',
     'vatReturn.refused.notVietnam': 'Tờ khai thuế GTGT 01/GTGT dành cho công ty Việt Nam có tài khoản 1331 và 33311 trong hệ thống tài khoản (Thông tư 133 hoặc Thông tư 99).',
-    'vatReturn.notTheirs.microNoGroup': 'Kỳ này chưa đặt nhóm thuế: nhóm 1 và nhóm 2 nộp thuế GTGT theo tỷ lệ % trên doanh thu (04/GTGT), nhóm 3 và nhóm 4 theo phương pháp khấu trừ (01/GTGT, đọc ở đây). Tên các mẫu là bản xem trước, cần kế toán xác nhận.',
+    'vatReturn.notTheirs.microNoGroup': 'Không có nhóm thuế nào áp dụng cho kỳ này: nhóm 1 và nhóm 2 nộp thuế GTGT theo tỷ lệ % trên doanh thu (04/GTGT), nhóm 3 và nhóm 4 theo phương pháp khấu trừ (01/GTGT, đọc ở đây). Tên các mẫu là bản xem trước, cần kế toán xác nhận.',
     'vatReturn.notTheirs.microPercent': 'Nhóm thuế {group} nộp thuế GTGT theo tỷ lệ % trên doanh thu, nên công ty này kê khai theo mẫu 04/GTGT, không phải 01/GTGT (tên mẫu là bản xem trước, cần kế toán xác nhận). Trang này đọc tờ khai 01/GTGT của phương pháp khấu trừ.',
     'vatReturn.notTheirs.household': 'Hộ kinh doanh không kê khai theo mẫu 01/GTGT mà kê khai thuế GTGT theo mẫu 01/CNKD (tên mẫu là bản xem trước, cần kế toán xác nhận). Trang này đọc tờ khai 01/GTGT của phương pháp khấu trừ.',
     'vatReturn.ticked': 'Có (đánh dấu)',
@@ -1342,6 +1342,7 @@ export default language({
     'orgType.tt99': 'Doanh nghiệp theo Thông tư 99/2025',
     'orgType.brings.tt99': 'Thông tư 99/2025 có hệ thống tài khoản và các báo cáo riêng: B01-DN, B02-DN và B03-DN. Chuyển từ Thông tư 200/2014? Hãy nhờ agent của bạn lập bút toán số dư đầu kỳ từ bảng cân đối tài khoản TT200 cuối cùng: agent lập bản nháp để bạn xem và duyệt, và chưa có gì được ghi sổ cho đến khi bạn duyệt.',
     'orgType.brings.household': 'Thông tư 152/2025: các sổ theo tình trạng thuế (S1a-HKD, S2a-HKD, hoặc S2b-HKD đến S2e-HKD; S3a-HKD cho thuế khác) trên trang Sổ kế toán, sổ doanh thu và theo dõi ngưỡng 1 tỷ đồng trên trang Sổ thu chi hộ kinh doanh. Bạn chọn tình trạng thuế ở đó sau khi tạo.',
+    'orgType.bringsMade.household': 'Thông tư 152/2025: các sổ theo tình trạng thuế (S1a-HKD, S2a-HKD, hoặc S2b-HKD đến S2e-HKD; S3a-HKD cho thuế khác) trên trang Sổ kế toán, sổ doanh thu và theo dõi ngưỡng 1 tỷ đồng trên trang Sổ thu chi hộ kinh doanh, nơi bạn chọn tình trạng thuế.',
     'orgType.brings.nonprofit': 'Nonprofit: cho tổ chức 501(c)(3). Tài sản thuần thay cho vốn chủ sở hữu, cùng Báo cáo hoạt động và Báo cáo tình hình tài chính. Bảng lương không tính FUTA, vì tổ chức 501(c)(3) không phải nộp; tổ chức 501(c) loại khác phải nộp FUTA và chưa được hỗ trợ.',
     'orgType.brings.micro': 'Thông tư 58/2026: sổ kế toán, và với nhóm 2 và nhóm 4 là báo cáo B01-DNSN và B02-DNSN, theo nhóm thuế của doanh nghiệp (phương pháp tính thuế GTGT và thuế TNDN). Năm tài chính bắt đầu trước ngày 01/7/2026 theo Thông tư 132/2018.',
     'setup.typeBrings': 'Gồm',
@@ -4523,6 +4524,8 @@ export default language({
       'Chưa chọn nhóm thuế từ ngày {date}: nhóm (phương pháp tính thuế GTGT và TNDN) quyết định doanh nghiệp mở sổ nào theo Thông tư 58 (Điều 4 khoản 1). Chủ doanh nghiệp chọn nhóm trong Cài đặt, ở thẻ Loại hình tổ chức.',
     'books.micro.from':
       'Từ ngày {date}',
+    'books.micro.optional':
+      'Mọi nhóm thuế cũng có thể mở {books} (Thông tư 58/2026 Điều 9 khoản 1).',
     'books.micro.noGroupYet':
       'Chưa có nhóm thuế',
     'books.micro.notKeptBy':

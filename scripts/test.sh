@@ -103,10 +103,11 @@
 # 362 with testUiR148 (#110, ui r148); 363 with testLeakPairs (core r102b,
 # verifier r66); 364 with testUiR149 (#116, ui r149); 365 with testBooks131
 # (#112 #110, core2 r131); 366 with testBooks131bPage (#112 #110, core2
-# r131b); 367 with testUsPayrollYear (#103, core r104).
+# r131b); 367 with testUsPayrollYear (#103, core r104); 368 with
+# testUiR150 (#103, ui r150).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=367
+MIN_SPEC_FILES=368
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

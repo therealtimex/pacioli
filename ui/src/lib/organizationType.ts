@@ -25,8 +25,21 @@ export function typeWords(
  * chosen (Circular 99/2025: its chart and statements, and the TT200
  * opening through an agent); '' for a type with nothing more to say.
  */
-export function typeBrings(value: string | null | undefined, t: T): string {
+export function typeBrings(
+  value: string | null | undefined,
+  t: T,
+  /**
+   * tools r148 (Product/UX r147c S4): said on Settings, where the company
+   * is already made: a type's own words for that, if it has any.
+   */
+  made = false
+): string {
   if (!value) return '';
+  if (made) {
+    const k = `orgType.bringsMade.${value}`;
+    const w = t(k);
+    if (w !== k) return w;
+  }
   const key = `orgType.brings.${value}`;
   const w = t(key);
   return w !== key ? w : '';

@@ -250,6 +250,9 @@ test('on: each invoice not to issue says why; a posted one waits for the sweep',
       environment: 'sandbox',
       template: '1',
       series: '1C26TBB',
+      // tools r148 (issue 114, core r102): the series already holds the
+      // template in front, so the printed symbol doesn't double the 1.
+      symbol: '1C26TBB',
       from: '2026-05-01',
     },
     'the settings as shown (never the account)'
@@ -534,6 +537,22 @@ test('the view: the tool’s answer for the owner; a bad query 400', async (t) =
     ],
     'GET /api/view/einvoices: { einvoices } as get_einvoice_status returns it'
   );
+});
+
+test('tools r148 (issue 114, from core r102): the symbol as printed, Circular 91/2026 Art. 4: the template once', async (t) => {
+  const { einvoiceSymbol } = await import('../einvoice/request');
+  t.deepEqual(
+    [
+      einvoiceSymbol('1', 'C26TBB'),
+      einvoiceSymbol('1', '1C26TBB'),
+      einvoiceSymbol('2', '1C26TBB'),
+      einvoiceSymbol(null, '1C26TBB'),
+      einvoiceSymbol('1', null),
+    ],
+    ['1C26TBB', '1C26TBB', '1C26TBB', '1C26TBB', null],
+    'six characters: the template in front; seven that begin with it: as stored; none: null'
+  );
+  t.end();
 });
 
 test('teardown', async (t) => {

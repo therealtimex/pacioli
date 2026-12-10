@@ -305,6 +305,35 @@ export function einvoiceTone(s: unknown): DocumentTone | 'warning' {
 /** The owner retries a refused or unknown one (the route's rule). */
 export const retryable = (s: unknown) => s === 'refused' || s === 'unknown';
 
+/**
+ * tools r148 (issue 114, from core r102): Circular 91/2026 Art. 4: the
+ * template symbol (ký hiệu mẫu số) is one digit, the invoice symbol (ký
+ * hiệu) six characters, printed together ("1" and "C26TAA": 1C26TAA). A
+ * series stored with its template in front ("1C26TAA" beside template
+ * "1") is the two joined: its own part is the last six, so the line never
+ * shows the template twice. The server's agent-tools/einvoice/request.ts
+ * has the same rule (the UI imports nothing from agent-tools).
+ */
+export function seriesPart(
+  template: string | null | undefined,
+  series: string | null | undefined
+): string | null {
+  const s = series?.trim() ?? '';
+  if (!s) return null;
+  const t = template?.trim() ?? '';
+  return s.length === 7 && /^[1-9]$/.test(t) && s[0] === t ? s.slice(1) : s;
+}
+
+/** The symbol as the invoice prints it: the template, then the series. */
+export function einvoiceSymbol(
+  template: string | null | undefined,
+  series: string | null | undefined
+): string | null {
+  const p = seriesPart(template, series);
+  if (!p) return null;
+  return p.length === 7 ? p : `${template?.trim() ?? ''}${p}`;
+}
+
 /** Issued with its number (series and number, or awaiting the code). */
 export const hasNumber = (e: EInvoiceEntry) =>
   !!e.issue && !!(e.issue.series || e.issue.number);

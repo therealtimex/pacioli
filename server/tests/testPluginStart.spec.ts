@@ -792,8 +792,12 @@ test('#68 (lead r99): the approver-key alert closes on a key the launcher made, 
   const data = path.join(scratch, 'dev-r99');
   fs.mkdirSync(data, { recursive: true, mode: 0o700 });
   const keyFile = (dir: string) => path.join(dir, 'approver.token');
-  const startDev = async (dir: string, extra: Record<string, string> = {}) => {
-    const port = await freePort();
+  const startDev = async (
+    dir: string,
+    extra: Record<string, string> = {},
+    port?: number
+  ) => {
+    port ??= await freePort();
     const child = spawn(process.execPath, ['local-app/start.js'], {
       cwd: root,
       env: {
@@ -803,10 +807,44 @@ test('#68 (lead r99): the approver-key alert closes on a key the launcher made, 
       },
     });
     let out = '';
-    child.stdout?.on('data', (d: Buffer) => (out += d.toString()));
-    child.stderr?.on('data', (d: Buffer) => (out += d.toString()));
+    let exited = false;
+    // brief 10 H3b: waits are told by the child (its output, its exit),
+    // not polled every 50–500 ms.
+    const waiters = new Set<() => void>();
+    const wake = () => [...waiters].forEach((w) => w());
+    const onData = (d: Buffer) => {
+      out += d.toString();
+      wake();
+    };
+    child.stdout?.on('data', onData);
+    child.stderr?.on('data', onData);
+    child.on('exit', () => {
+      exited = true;
+      wake();
+    });
+    /** True once `re` is in the output; false on exit or after `ms`. */
+    const until = (re: RegExp, ms: number) =>
+      new Promise<boolean>((resolve) => {
+        const check = () => {
+          if (re.test(out)) done(true);
+          else if (exited) done(false);
+        };
+        const timer = setTimeout(() => done(re.test(out)), ms);
+        const done = (v: boolean) => {
+          clearTimeout(timer);
+          waiters.delete(check);
+          resolve(v);
+        };
+        waiters.add(check);
+        check();
+      });
     const base = `http://127.0.0.1:${port}`;
-    const up = (await healthy(base)) !== null;
+    // The server says when it listens (server/index.ts); then one health
+    // read, not a 500 ms poll.
+    const up =
+      (await until(/\[pacioli\] listening on /, 120_000)) &&
+      (await get(`${base}/api/health`).catch(() => ({ status: 0 }))).status ===
+        200;
     const key = fs.readFileSync(keyFile(dir), 'utf8').trim();
     const auth = { authorization: `Bearer ${key}` };
     return {
@@ -814,11 +852,7 @@ test('#68 (lead r99): the approver-key alert closes on a key the launcher made, 
       output: () => out,
       // lead, from agent-dev r169: the state can be read before the line
       // arrives (dgx), so wait for it, up to 10 s.
-      saw: async (re: RegExp) => {
-        for (let end = Date.now() + 10_000; !re.test(out) && Date.now() < end; )
-          await new Promise((r) => setTimeout(r, 50));
-        return re.test(out);
-      },
+      saw: (re: RegExp) => until(re, 10_000),
       leak: async () =>
         (
           await get(
@@ -835,6 +869,7 @@ test('#68 (lead r99): the approver-key alert closes on a key the launcher made, 
       },
       stop: () =>
         new Promise<void>((resolve) => {
+          if (exited) return resolve();
           child.on('exit', () => resolve());
           child.kill('SIGTERM');
         }),
@@ -853,45 +888,63 @@ test('#68 (lead r99): the approver-key alert closes on a key the launcher made, 
       await run.state(),
     ]);
     await run.stop();
-    // A restart, nothing changed; a new-key time handed in from outside is
-    // the launcher's to set, so it's ignored.
-    run = await startDev(data, {
-      PACIOLI_APPROVER_TOKEN_CREATED_AT: new Date(
-        Date.now() + 3600_000
-      ).toISOString(),
-    });
-    steps.push(['restart', await run.state(), closedSays.test(run.output())]);
-    await run.stop();
-    // The key file touched (newer than the refusal), same key.
-    const later = new Date(Date.now() + 60_000);
-    fs.utimesSync(keyFile(data), later, later);
-    run = await startDev(data);
-    steps.push(['touch', await run.state(), closedSays.test(run.output())]);
-    await run.stop();
-    // The data folder copied without its times, started from the copy.
+    // brief 10 H3b: one start for every change that must leave it up, so
+    // four starts, not six (two of them at once: three boots' time). The data folder copied without its times (cp
+    // -R), its key file then touched (newer than the refusal, same key),
+    // started again with a new-key time handed in from outside (the
+    // launcher's to set, so ignored). The server closes the alert only on
+    // the launcher's own new-key time and never reads a key file's times
+    // (server/agentRefusals.ts, approverKeyCreatedAt), so none of these can
+    // hide another: any one closing it shows here as closed.
     const copy = path.join(scratch, 'dev-r99-copy');
     const cp = spawnSync('cp', ['-R', data, copy]);
-    run = await startDev(copy);
-    steps.push([
-      'cp -R',
-      cp.status,
-      await run.state(),
-      closedSays.test(run.output()),
-    ]);
-    await run.stop();
+    const later = new Date(Date.now() + 60_000);
+    fs.utimesSync(keyFile(copy), later, later);
+    const sameKey =
+      fs.readFileSync(keyFile(copy), 'utf8') ===
+      fs.readFileSync(keyFile(data), 'utf8');
     // A real replacement: the key moved aside, the launcher makes a new one.
+    // brief 10 H3b: started beside the copy's (another folder, another
+    // port), so the two boots overlap.
     const oldKey = fs.readFileSync(keyFile(data), 'utf8');
     fs.renameSync(keyFile(data), `${keyFile(data)}.old`);
-    run = await startDev(data);
-    steps.push([
-      'replaced',
-      /created approver token/.test(run.output()),
-      fs.readFileSync(keyFile(data), 'utf8') !== oldKey,
-      await run.state(),
-      await run.saw(closedSays),
-      run.output().includes(oldKey.trim()),
+    const ports = [await freePort()];
+    while (ports.length < 2) {
+      const p = await freePort();
+      if (!ports.includes(p)) ports.push(p);
+    }
+    const [kept, replaced] = await Promise.all([
+      startDev(
+        copy,
+        {
+          PACIOLI_APPROVER_TOKEN_CREATED_AT: new Date(
+            Date.now() + 3600_000
+          ).toISOString(),
+        },
+        ports[0]
+      ),
+      startDev(data, {}, ports[1]),
     ]);
-    await run.stop();
+    try {
+      steps.push([
+        'cp -R, touched, outside time',
+        cp.status,
+        sameKey,
+        kept.up,
+        await kept.state(),
+        closedSays.test(kept.output()),
+      ]);
+      steps.push([
+        'replaced',
+        /created approver token/.test(replaced.output()),
+        fs.readFileSync(keyFile(data), 'utf8') !== oldKey,
+        await replaced.state(),
+        await replaced.saw(closedSays),
+        replaced.output().includes(oldKey.trim()),
+      ]);
+    } finally {
+      await Promise.all([kept.stop(), replaced.stop()]);
+    }
     // And it stays closed on the next start (no new key made then).
     run = await startDev(data);
     steps.push(['after', await run.state(), closedSays.test(run.output())]);
@@ -901,13 +954,18 @@ test('#68 (lead r99): the approver-key alert closes on a key the launcher made, 
       steps,
       [
         ['first', true, true, 403, [200, true, null]],
-        ['restart', [200, true, null], false],
-        ['touch', [200, true, null], false],
-        ['cp -R', 0, [200, true, null], false],
+        [
+          'cp -R, touched, outside time',
+          0,
+          true,
+          true,
+          [200, true, null],
+          false,
+        ],
         ['replaced', true, true, [200, false, 'key_replaced'], true, false],
         ['after', [200, false, 'key_replaced'], false],
       ],
-      'the agent sends the approver key: up; a restart (a new-key time from outside ignored), a touched key file and a copy without times (cp -R) leave it up; the key moved aside and made again by the launcher closes it (key_replaced), and it stays closed; the old key is never printed'
+      'the agent sends the approver key: up; a start again from a copy without times (cp -R), its key file touched and a new-key time from outside (ignored), leaves it up; the key moved aside and made again by the launcher closes it (key_replaced), and it stays closed; the old key is never printed'
     );
   }
 });
