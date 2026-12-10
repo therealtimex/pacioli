@@ -228,7 +228,12 @@ export async function usForm940Preview(
       const pt = `${yr}-12-31`;
       const posted = ledgerIn(pf, pt);
       const py = US_PAYROLL_YEARS.find((e) => e.year === yr);
-      const owed = py ? futaLines(l, py, pf, pt).l12 : posted;
+      // A rates-table year owes the larger of its form's line 12 and its
+      // postings (verifier r68 R1): FUTA journalled outside the runs is
+      // owed too, but a credit reduction accrued by journal (as the
+      // futa_account tie asks) is already in line 12, so it isn't added.
+      const l12y = py ? futaLines(l, py, pf, pt).l12 : posted;
+      const owed = l12y > posted ? l12y : posted;
       return {
         year: yr,
         left: owed > 0n ? owed : 0n,

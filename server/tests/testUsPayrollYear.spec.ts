@@ -132,6 +132,8 @@ interface Run {
    * zero where the run paid none (core r105 item 0). Default: `states`.
    */
   mapped?: string[];
+  /** The mapping's localities: local_wages_CODE columns, all zero. */
+  localities?: string[];
   /** Keep each code's totals (plan §1d). */
   keep?: boolean;
   /** Override an employee's month (code → gross), for a high earner. */
@@ -230,6 +232,7 @@ async function payRun(b: Books, r: Run): Promise<string> {
     ...((r.mapped ?? states).includes('CA')
       ? []
       : [col('state_wages_CA', 'basis', g)]),
+    ...(r.localities ?? []).map((k) => col(`local_wages_${k}`, 'basis', 0)),
     ...(aw
       ? [
           col('addl_medicare_wages', 'basis', aw),
@@ -638,8 +641,18 @@ test('940 (core r105 item 0, Product/UX r150 S2): a CA+NY mapping; each run coun
 
 test('W-3 (core r105 item 0): a state mapped but never paid in gets no row', async (t) => {
   const b = await books();
-  await year(b, { states: ['CA'], mapped: ['CA', 'NY'], keep: true });
+  await year(b, {
+    states: ['CA'],
+    mapped: ['CA', 'NY'],
+    localities: ['NYC'],
+    keep: true,
+  });
   const w = await usW2Totals(b.fyo, { year: 2026 });
+  t.deepEqual(
+    w.w3.localities,
+    [],
+    'no NYC row of 0.00 either (verifier r68 W4)'
+  );
   t.deepEqual(
     w.w3.states.map((x: Any) => x.state),
     ['CA'],
@@ -851,6 +864,107 @@ test('940 (core r105 item 2): each earlier year floored on its own', async (t) =
     [p.lines!['13'], p.lines!['14'], p.lines!['15']],
     ['735.00', '0.00', '0.00'],
     "2025's 18.00 clears 2025, not this year: no 18.00 overpayment"
+  );
+  t.end();
+});
+
+test('940 (verifier r68 R1): an earlier year owes what its books posted when that is more than its form', async (t) => {
+  const b = await books();
+  // 2025: FUTA by journal only (no imported run), paid in January.
+  await je(b.fyo, '2025-12-31', [
+    [b.a.taxExpense[0], 'debit', '42.00'],
+    [b.a.futa, 'credit', '42.00'],
+  ]);
+  await futaDeposit(b, '2026-01-20', '42.00');
+  await year(b, { futaRate: 0.021 });
+  await futaDeposit(b, '2027-01-29', '700.00');
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2027-03-01' });
+  t.deepEqual(
+    [p.lines!['13'], p.lines!['14'], p.lines!['15'], p.quarters[3].status],
+    ['700.00', '35.00', '0.00', 'short'],
+    "2025's journalled 42.00 took the January deposit: 2026 is 35.00 short"
+  );
+  t.end();
+});
+
+test('940 (verifier r68 R1): a credit reduction accrued by journal is owed once', async (t) => {
+  const b = await books();
+  // 2025: the runs accrued 0.6% (42.00); the owner journalled CA's 1.2%
+  // (84.00), as the futa_account tie asks: 2025 owes 126.00, not 210.00.
+  await payRun(b, {
+    payDate: '2025-11-25',
+    employees: 1,
+    each: 8000,
+    futaEach: 7000,
+  });
+  await je(b.fyo, '2025-12-31', [
+    [b.a.taxExpense[0], 'debit', '84.00'],
+    [b.a.futa, 'credit', '84.00'],
+  ]);
+  await futaDeposit(b, '2026-01-20', '126.00');
+  await year(b, { futaRate: 0.021 });
+  await futaDeposit(b, '2027-01-29', '735.00');
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2027-03-01' });
+  t.deepEqual(
+    [p.lines!['13'], p.lines!['14'], p.lines!['15']],
+    ['735.00', '0.00', '0.00'],
+    '2026 paid in full: 2025 took 126.00, not 210.00'
+  );
+  t.end();
+});
+
+test('940 (verifier r68 W8, W9): what earlier years took counts from January 1, oldest year first', async (t) => {
+  const b = await books();
+  // 2024 (no rates): 30.00 journalled. 2025: CA wages 1,000.00, 6.00
+  // accrued, 18.00 owed by its form. A 30.00 deposit in mid-2025 pays
+  // 2024 first (oldest first), so 2025's 18.00 comes out of 2026's
+  // deposits, and the note says so.
+  await je(b.fyo, '2024-06-30', [
+    [b.a.taxExpense[0], 'debit', '30.00'],
+    [b.a.futa, 'credit', '30.00'],
+  ]);
+  await futaDeposit(b, '2025-06-30', '30.00');
+  await payRun(b, {
+    payDate: '2025-11-25',
+    employees: 1,
+    each: 1000,
+    futaEach: 1000,
+  });
+  await year(b);
+  await futaDeposit(b, '2027-01-29', '210.00');
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2027-03-01' });
+  t.deepEqual(
+    [p.lines!['13'], p.lines!['14']],
+    ['192.00', '543.00'],
+    "2025's 18.00 came out of 2026's deposit"
+  );
+  t.deepEqual(
+    p.noteCodes.find((x: Any) => x.code === 'f940_earlier_year_first')?.params,
+    { year: 2025, shortfall: '12.00', took: '12.00' },
+    "named: 2025's shortfall, taken from 2026's deposits"
+  );
+
+  // The same, but 2025 paid in full in December 2025: nothing taken from
+  // 2026's deposits, so no note though 2026 is short.
+  const c = await books();
+  await payRun(c, {
+    payDate: '2025-11-25',
+    employees: 1,
+    each: 1000,
+    futaEach: 1000,
+  });
+  await futaDeposit(c, '2025-12-30', '18.00');
+  await year(c);
+  await futaDeposit(c, '2027-01-29', '210.00');
+  const q = await usForm940Preview(c.fyo, { year: 2026, asOf: '2027-03-01' });
+  t.deepEqual(
+    [q.lines!['13'], q.lines!['14']],
+    ['210.00', '525.00'],
+    'line 13 210.00'
+  );
+  t.notOk(
+    q.noteCodes.some((x: Any) => x.code === 'f940_earlier_year_first'),
+    'a deposit before January 1 paid 2025: not named'
   );
   t.end();
 });
