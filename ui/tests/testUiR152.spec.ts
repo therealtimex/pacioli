@@ -355,6 +355,178 @@ for (const lang of LANGS) {
   });
 }
 
+test('ui r153 2: a refused PDF after a refused CSV shows one alert, the latest try’s (Product/UX r152 S4-1)', async (t) => {
+  const err = () => refusal('SOME_NEW_REASON');
+  const { page, asked } = await formsPage('en', LATER, {
+    regimeTo: 'TT58',
+    csvErr: err,
+    pdfErr: err,
+  });
+  const shown = () => ({
+    csv: allNodes(page.one('csv')?.parent ?? page.root).filter(
+      (n) => n.props.role === 'alert'
+    ).length,
+    pdf: page.byTest('form-pdf-error').length,
+  });
+  try {
+    await click(page.one('csv'));
+    t.deepEqual(shown(), { csv: 1, pdf: 0 }, 'the CSV refused: its alert');
+    await click(page.one('form-pdf'));
+    t.deepEqual(
+      shown(),
+      { csv: 0, pdf: 1 },
+      'then the PDF refused: its alert alone'
+    );
+    await click(page.one('csv'));
+    t.deepEqual(shown(), { csv: 1, pdf: 0 }, 'the CSV again: its alone');
+    t.deepEqual(asked, { csv: 2, pdf: 1 }, 'each try asked once');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+for (const lang of LANGS) {
+  test(`ui r153 3 (${lang}): the household page’s own refusal and the TT58 preview’s source note, in the reader’s words (verifier-2 r113 S4-2)`, async (t) => {
+    const m = words(lang);
+    const english =
+      'This company is not a household business (organizationType: micro)';
+    asOwner(lang, 'micro');
+    const hh = await mountPage(path.join(pages, 'Household.vue'), {
+      route: '/household?from=2026-01-01&to=2026-12-31',
+      mocks: apiMocks({
+        view: async () => {
+          throw new ApiError(
+            422,
+            'BUSINESS_RULE_VIOLATION',
+            `${english}; this is for a Vietnamese household business only.`,
+            {
+              reason: 'NOT_HOUSEHOLD',
+              organizationType: 'micro',
+            }
+          );
+        },
+      }),
+    });
+    try {
+      await settle(10);
+      const text = allNodes(hh.root).map(flat).join(' ');
+      t.ok(
+        text.includes(
+          fillIn(m['household.notHousehold'], { type: m['orgType.micro'] })
+        ),
+        'the refusal in words, naming the company’s type'
+      );
+      t.notOk(
+        /BUSINESS_RULE_VIOLATION|organizationType/.test(text),
+        'no code, no server English'
+      );
+    } finally {
+      hh.unmount();
+    }
+    const note =
+      'Layout read from a reproduction of TT58 (sample), not from the Official Gazette: secondary.';
+    asOwner(lang, 'micro');
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: LATER,
+      mocks: apiMocks({
+        view: async (_tk: string, name: string) => {
+          if (name === 'statutory-forms')
+            return { statutoryForms: { count: 0, forms: formsFor('micro') } };
+          if (name === 'accounting-books')
+            return {
+              accountingBooks: {
+                ...R149.microBooks2027,
+                micro: { ...R149.microBooks2027.micro, regime: 'TT58' },
+              },
+            };
+          if (name === 'statutory-form')
+            return {
+              statutoryForm: {
+                ...R149.b02Dnsn,
+                form: {
+                  ...R149.b02Dnsn.form,
+                  status: 'preview',
+                  statusNote: note,
+                },
+              },
+            };
+          return {};
+        },
+      }),
+    });
+    try {
+      await settle(10);
+      const banner = page.one('form-preview');
+      const folded = page.one('form-preview-note');
+      const enNode = allNodes(banner ?? page.root).find(
+        (n) => n.props.lang === 'en'
+      );
+      if (lang === 'en')
+        t.deepEqual(
+          [!!folded, flat(banner).includes(note)],
+          [false, true],
+          'en: the note as it is, in the banner'
+        );
+      else
+        t.deepEqual(
+          [
+            !!folded,
+            flat(enNode),
+            allNodes(folded ?? page.root).some(
+              (n) => n.tag === 'summary' && flat(n) === m['forms.layoutNotes']
+            ),
+          ],
+          [true, note, true],
+          `${lang}: under “${m['forms.layoutNotes']}”, marked as English`
+        );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('ui r153 3b: the tax status’s NOT_HOUSEHOLD on a day: its own words', (t) => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { notHouseholdWords } =
+    require('../src/lib/household') as typeof import('../src/lib/household');
+  const m = words('en');
+  const tr = (k: string, v: Record<string, string> = {}) => fillIn(m[k], v);
+  const err = (d: Any) => new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'x', d);
+  t.equal(
+    notHouseholdWords(
+      err({
+        reason: 'NOT_HOUSEHOLD',
+        organizationType: 'tt133',
+        asOf: '2026-03-01',
+      }),
+      tr,
+      (x) => m[`orgType.${x}`]
+    ),
+    fillIn(m['household.notHouseholdOn'], {
+      date: '2026-03-01',
+      type: m['orgType.tt133'],
+    }),
+    'a day: that day, the type then'
+  );
+  t.equal(
+    notHouseholdWords(
+      err({ reason: 'NOT_HOUSEHOLD', organizationType: null }),
+      tr,
+      () => 'x'
+    ),
+    fillIn(m['household.notHousehold'], { type: m['forms.otherType.noType'] }),
+    'no type set: “not set”'
+  );
+  t.equal(
+    notHouseholdWords(err({ reason: 'OTHER' }), tr, () => 'x'),
+    null,
+    'another refusal: not this'
+  );
+  t.end();
+});
+
 test('ui r152 2: no internal question id (Q-116-…) or “open question” in what owners read (Product/UX v0.4.10 S4)', (t) => {
   for (const lang of LANGS) {
     const shown = Object.entries(words(lang)).filter(([, v]) =>

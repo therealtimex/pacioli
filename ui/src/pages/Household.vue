@@ -25,7 +25,9 @@ import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
+import { notHouseholdWords } from '../lib/household';
 import type { HouseholdPart, HouseholdView } from '../lib/household';
+import { typeWords } from '../lib/organizationType';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
@@ -35,13 +37,22 @@ import HouseholdTaxStatusForm from '../components/HouseholdTaxStatusForm.vue';
 
 const period = usePeriod();
 
+/** ui r153: the server's NOT_HOUSEHOLD in words; else as handleError says. */
+const refusal = (err: unknown) =>
+  notHouseholdWords(err, t, (x) => typeWords(x, t)) ?? handleError(err);
 const view = useLoad<HouseholdView>(async () => {
-  const out = await api.view<{ household: HouseholdView }>(
-    token(),
-    'household',
-    { from: period.value.from, to: period.value.to }
-  );
-  return out.household;
+  try {
+    const out = await api.view<{ household: HouseholdView }>(
+      token(),
+      'household',
+      { from: period.value.from, to: period.value.to }
+    );
+    return out.household;
+  } catch (err) {
+    const words = notHouseholdWords(err, t, (x) => typeWords(x, t));
+    if (words) throw new Error(words);
+    throw err;
+  }
 });
 watch(
   () => [period.value.from, period.value.to],
@@ -75,7 +86,7 @@ async function savePdf(part: HouseholdPart) {
     });
     downloadBytes(p.bytes, p.fileName ?? `${part.book}.pdf`);
   } catch (err) {
-    pdfError.value = { from: part.from, text: handleError(err) };
+    pdfError.value = { from: part.from, text: refusal(err) };
   } finally {
     pdfBusy.value = '';
   }

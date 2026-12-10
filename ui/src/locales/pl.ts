@@ -692,6 +692,12 @@ export default language({
     'decide.recorded': 'Zapisano: {decision}, {who} ({kind}).',
     'decide.replayed': 'To już zostało rozstrzygnięte; nic się nie zmieniło.',
     'decide.refused': 'Serwer odrzucił decyzję: {message}',
+    'decide.already.show': 'Pokaż decyzję',
+    'decide.already.askAgent': 'Jeśli dokument trzeba rozważyć ponownie, poproś agenta o nowy wniosek o zatwierdzenie.',
+    'decide.already.rejectedOn': 'Już odrzucone przez: {name}, {date} o {time} ({zone}), na innym ekranie. Decyzje są ostateczne.',
+    'decide.already.rejected': 'Już odrzucone przez: {name}, o {time} ({zone}), na innym ekranie. Decyzje są ostateczne.',
+    'decide.already.approvedOn': 'Już zatwierdzone przez: {name}, {date} o {time} ({zone}), na innym ekranie. Decyzje są ostateczne.',
+    'decide.already.approved': 'Już zatwierdzone przez: {name}, o {time} ({zone}), na innym ekranie. Decyzje są ostateczne.',
     'decide.already': 'Już rozstrzygnięte; nie można tu rozstrzygnąć ponownie.',
     'decide.notPending':
       'Status tego wniosku: {status}; rozstrzygnąć można tylko oczekujący wniosek.',
@@ -1464,6 +1470,7 @@ export default language({
       'Ten rodzaj zachowuje plan kont {chart} pod spodem: żadne konto nie jest zastępowane, a zaksięgowane zapisy zostają bez zmian.',
     'settings.orgType.whatToday':
       'Zmiana obowiązuje od dziś.',
+    'settings.orgType.householdToday': 'Zmiana obowiązuje od dziś: od dziś księgi i formularze okólnika 133 przestają dotyczyć tej firmy, a zamiast nich prowadzi ona księgi działalności gospodarstwa domowego okólnika 152.',
     'settings.orgType.state': 'Teraz: {type}',
     'settings.orgType.none': 'nie ustawiono',
     'settings.orgType.new': 'Rodzaj',
@@ -1656,6 +1663,8 @@ export default language({
     'household.bookNote.VN-S2a-HKD': 'Przychód według rodzaju działalności: rodzaj to ten z towaru, nazwany przez Ciebie. Przychód bez towaru albo z towarem bez rodzaju jest w „(chưa phân ngành nghề)”. Bez kwot podatku: stawki (Dekret 68/2026) nie są potwierdzone.',
     'household.bookNote.VN-S2b-HKD': 'Przychód według rodzaju działalności, jak w S2a-HKD, przy każdym rodzaju tylko VAT: PIT liczony jest od dochodu, w S2c-HKD (Księgi rachunkowe). Bez kwot podatku: stawki (Dekret 68/2026) nie są potwierdzone.',
     'household.technicalNote': 'Uwagi o wzorze księgi',
+    'household.notHouseholdOn': 'Dnia {date} ta firma nie była działalnością gospodarstwa domowego (jej typ: {type}), więc od tego dnia nie może mieć statusu podatkowego takiej działalności. Wybierz dzień, od którego nią jest.',
+    'household.notHousehold': 'Ta firma nie jest działalnością gospodarstwa domowego (jej typ: {type}), więc nie ma ksiąg działalności gospodarstwa domowego. Właściciel ustawia typ w Ustawieniach, na karcie typu organizacji.',
     'household.taxStatusRequired': 'Wybierz status.',
     'household.taxStatusFrom': 'Obowiązuje od',
     'household.taxStatusSave': 'Zapisz status podatkowy',
@@ -2522,6 +2531,7 @@ export default language({
     'forms.asOf': 'Na dzień',
     'forms.preview':
       'Wersja wstępna, wymaga lokalnej weryfikacji: przed złożeniem sprawdź każdą kwotę z jej źródłem.',
+    'forms.layoutNotes': 'Uwagi o wzorze formularza (po angielsku)',
     'forms.col.line': 'Pozycja',
     'forms.col.code': 'Kod',
     'forms.col.note': 'Nota',

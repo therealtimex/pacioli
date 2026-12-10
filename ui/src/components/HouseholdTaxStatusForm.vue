@@ -14,7 +14,9 @@ import { ownerAct } from '../lib/companies';
 import {
   HOUSEHOLD_TAX_STATUSES,
   type HouseholdTaxStatusValue,
+  notHouseholdWords,
 } from '../lib/household';
+import { typeWords } from '../lib/organizationType';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import DateField from './ui/DateField.vue';
@@ -57,7 +59,9 @@ async function save() {
     tried.value = false;
     emit('saved');
   } catch (err) {
-    error.value = handleError(err);
+    // ui r153: the server's NOT_HOUSEHOLD (a day it wasn't one) in words.
+    error.value =
+      notHouseholdWords(err, t, (x) => typeWords(x, t)) ?? handleError(err);
   } finally {
     sending.value = false;
   }

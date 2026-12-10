@@ -374,10 +374,13 @@ function formFileName(ext: 'csv' | 'pdf'): string {
     period.value.to
   ).replace(/\.csv$/, `.${ext}`);
 }
+/** ui r153 (Product/UX r152 S4-1): one refusal shown, the latest try's. */
+const csvButton = ref<{ clearError: () => void } | null>(null);
 async function savePdf() {
   if (!chosen.value) return;
   pdfBusy.value = true;
   pdfError.value = '';
+  csvButton.value?.clearError();
   try {
     const f = chosen.value;
     const p = await api.formPdf(token(), {
@@ -723,7 +726,9 @@ watch(
       </form>
       <CsvButton
         v-if="chosen && !isGstr1 && !tt132Form && !printWaits && !interimOff"
+        ref="csvButton"
         :fetch-csv="csv"
+        @run="pdfError = ''"
         :file-name="formFileName('csv')"
       />
       <Button
@@ -783,9 +788,22 @@ watch(
         data-test="form-preview"
       >
         <p class="font-semibold">{{ t('forms.preview') }}</p>
-        <p v-if="form.data.value.form.statusNote" class="mt-1">
-          {{ form.data.value.form.statusNote }}
-        </p>
+        <!-- ui r153 (verifier-2 r113 S4-2): the server's source note is
+             English; on a vi or pl page it sits under "Notes on the
+             layout", marked as English, as the household page's. -->
+        <template v-if="form.data.value.form.statusNote">
+          <p v-if="session.lang === 'en'" class="mt-1">
+            {{ form.data.value.form.statusNote }}
+          </p>
+          <details v-else class="mt-1 text-sm" data-test="form-preview-note">
+            <summary class="cursor-pointer">
+              {{ t('forms.layoutNotes') }}
+            </summary>
+            <p class="mt-1" lang="en">
+              {{ form.data.value.form.statusNote }}
+            </p>
+          </details>
+        </template>
       </Alert>
 
       <!-- core2 r135 (issue 110): the interim period read, and where the

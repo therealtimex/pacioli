@@ -394,6 +394,86 @@ function booksApi(
 const S12 = '/books?book=VN-S12-DNN&from=2026-01-01&to=2026-12-31';
 const bookReads = (reads: Any[]) => reads.filter((r) => !r.format);
 
+test('ui r153 5a: the Book choice lists the books in force, not the 25 others; a household’s books not kept this year under their heading (bookkeeper v0.4.10)', async (t) => {
+  VN('en');
+  const m = words('en');
+  const other = (id: string, o: Any = {}) => ({
+    ...summary(Object.keys(NAMES)[0]),
+    id,
+    applies: false,
+    ...o,
+  });
+  const lists: Any[] = [
+    {
+      accountingBooks: {
+        count: 6,
+        organizationType: 'tt133',
+        books: [
+          ...LIST.accountingBooks.books,
+          other('VN-S03a-DN'),
+          other('VN-S31-DN'),
+        ],
+      },
+    },
+    {
+      accountingBooks: {
+        count: 6,
+        organizationType: 'household',
+        books: [
+          ...LIST.accountingBooks.books,
+          other('VN-S1a-HKD', { applies: true, kept: false }),
+          other('VN-S2a-HKD', { applies: true, kept: false }),
+        ],
+      },
+    },
+  ];
+  const ids = (xs: { value: unknown }[]) => xs.map((o) => String(o.value));
+  for (const [i, list] of lists.entries()) {
+    const { api } = booksApi();
+    const page = await mountPage(BOOKS, {
+      route: S12,
+      mocks: apiMocks({
+        ...api,
+        view: async (tk: string, name: string, q: Any = {}) =>
+          name === 'accounting-books' ? list : api.view(tk, name, q),
+      }),
+    });
+    try {
+      await settle(8);
+      const opts = options(page.root, 'book-choice');
+      const group = page.one('book-choice-others');
+      if (i === 0) {
+        t.deepEqual(
+          [ids(opts), opts.some((o) => o.disabled), !!group],
+          [Object.keys(NAMES), false, false],
+          'TT133: only its own books; no other circular’s, none disabled, no group'
+        );
+        t.notOk(
+          opts.some((o) => o.text.includes(m['books.notApplies'])),
+          'no “Doesn’t apply”'
+        );
+      } else {
+        const inGroup = group
+          ? allNodes(group)
+              .filter((n) => n.tag === 'option')
+              .map((n) => String(n.props.value))
+          : [];
+        t.deepEqual(
+          [inGroup, group?.props.label],
+          [
+            ['VN-S1a-HKD', 'VN-S2a-HKD'],
+            fillIn(m['books.others.household'], { n: '2' }),
+          ],
+          'household: the books it doesn’t keep this year, choosable, under their heading'
+        );
+      }
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('ui r147 1a: the books choice says each book in the reader’s language too, not in Vietnamese (Product/UX 108b S4-3)', async (t) => {
   for (const lang of LANGS) {
     VN(lang);

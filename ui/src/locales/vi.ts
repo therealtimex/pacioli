@@ -633,6 +633,12 @@ export default language({
     'decide.recorded': 'Đã ghi nhận: {decision} bởi {who} ({kind}).',
     'decide.replayed': 'Yêu cầu này đã được quyết định; không có gì thay đổi.',
     'decide.refused': 'Máy chủ từ chối quyết định: {message}',
+    'decide.already.show': 'Xem quyết định',
+    'decide.already.askAgent': 'Nếu cần xem xét lại chứng từ, hãy đề nghị agent gửi yêu cầu phê duyệt mới.',
+    'decide.already.rejectedOn': 'Đã bị {name} từ chối ngày {date} lúc {time} ({zone}), trên một màn hình khác. Quyết định là cuối cùng.',
+    'decide.already.rejected': 'Đã bị {name} từ chối lúc {time} ({zone}), trên một màn hình khác. Quyết định là cuối cùng.',
+    'decide.already.approvedOn': 'Đã được {name} phê duyệt ngày {date} lúc {time} ({zone}), trên một màn hình khác. Quyết định là cuối cùng.',
+    'decide.already.approved': 'Đã được {name} phê duyệt lúc {time} ({zone}), trên một màn hình khác. Quyết định là cuối cùng.',
     'decide.already': 'Đã quyết định; không thể quyết định lại ở đây.',
     'decide.notPending':
       'Yêu cầu đang ở trạng thái {status}; chỉ yêu cầu chờ duyệt mới quyết định được.',
@@ -1383,6 +1389,7 @@ export default language({
       'Loại hình này giữ hệ thống tài khoản {chart} bên dưới: không tài khoản nào bị thay, các bút toán đã ghi sổ giữ nguyên.',
     'settings.orgType.whatToday':
       'Thay đổi có hiệu lực từ hôm nay.',
+    'settings.orgType.householdToday': 'Thay đổi này có hiệu lực từ hôm nay: từ hôm nay, sổ sách và biểu mẫu theo Thông tư 133 không còn áp dụng cho công ty này, thay vào đó công ty ghi sổ hộ kinh doanh theo Thông tư 152.',
     'settings.orgType.state': 'Hiện tại: {type}',
     'settings.orgType.none': 'chưa đặt',
     'settings.orgType.new': 'Loại hình',
@@ -1572,6 +1579,8 @@ export default language({
     'household.bookNote.VN-S2a-HKD': 'Doanh thu theo ngành nghề: ngành nghề là của mặt hàng, theo tên bạn đặt. Doanh thu không có mặt hàng, hoặc mặt hàng chưa có ngành nghề, nằm ở “(chưa phân ngành nghề)”. Chưa có số thuế: thuế suất (Nghị định 68/2026) chưa được xác nhận.',
     'household.bookNote.VN-S2b-HKD': 'Doanh thu theo ngành nghề, như sổ S2a-HKD, mỗi ngành nghề chỉ có thuế GTGT: thuế TNCN tính trên thu nhập, ở sổ S2c-HKD (trang Sổ kế toán). Chưa có số thuế: thuế suất (Nghị định 68/2026) chưa được xác nhận.',
     'household.technicalNote': 'Ghi chú về mẫu sổ',
+    'household.notHouseholdOn': 'Ngày {date} công ty này chưa phải hộ kinh doanh (loại hình: {type}), nên không thể có tình trạng thuế hộ kinh doanh từ ngày đó. Hãy chọn một ngày mà công ty đã là hộ kinh doanh.',
+    'household.notHousehold': 'Công ty này không phải hộ kinh doanh (loại hình: {type}), nên không có sổ thu chi hộ kinh doanh. Chủ doanh nghiệp đặt loại hình trong Cài đặt, ở thẻ loại hình tổ chức.',
     'household.taxStatusRequired': 'Hãy chọn một tình trạng.',
     'household.taxStatusFrom': 'Áp dụng từ ngày',
     'household.taxStatusSave': 'Lưu tình trạng thuế',
@@ -2399,6 +2408,7 @@ export default language({
     'forms.asOf': 'Tại ngày',
     'forms.preview':
       'Bản xem trước, cần kế toán rà soát: đối chiếu từng số với nguồn của nó trước khi nộp.',
+    'forms.layoutNotes': 'Ghi chú về mẫu biểu (bằng tiếng Anh)',
     'forms.col.line': 'Chỉ tiêu',
     'forms.col.code': 'Mã số',
     'forms.col.note': 'Thuyết minh',

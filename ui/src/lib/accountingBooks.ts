@@ -146,6 +146,16 @@ export interface AccountingBook {
       regimeNote: { en: string; vi: string; pl: string } | null;
     }[];
     note: BookLabel | null;
+    /**
+     * ui r153 (tools r150b; Product/UX r150b S3): the period's days the
+     * company was micro on in a fiscal year still on Circular 132, which
+     * no Circular 58 book holds, and words saying so; null when none (an
+     * older server gives nothing).
+     */
+    tt132?: {
+      days: { fromDate: string; toDate: string }[];
+      note: { en: string; vi: string; pl: string };
+    } | null;
   };
   sections: BookSection[];
   totals: { debit: string; credit: string };
@@ -227,6 +237,10 @@ export function microBookNotes(
         }`
       );
   if (m.note) out.push(lang === 'vi' ? localWords(m.note) : m.note.en);
+  // ui r153 (Product/UX r150b S3): why the kept days skip the Circular 132
+  // ones, under the group's line, so an owner doesn't hunt for a group.
+  if (m.tt132?.note)
+    out.push(m.tt132.note[lang as 'en' | 'vi' | 'pl'] ?? m.tt132.note.en);
   return out;
 }
 
