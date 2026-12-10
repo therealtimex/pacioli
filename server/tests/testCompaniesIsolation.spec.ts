@@ -318,6 +318,9 @@ function valueFor(
     annualEstimate: '0',
     // #103 round 4 (task 103p): get_form_941.
     quarter: 1,
+    // #102 (core2 r138): get_form_1120_summary (these companies aren't
+    // US C corporations, so it answers with its refusal, swept like any).
+    taxYear: '2025',
   };
   if (field in pool) return pool[field];
   if (Array.isArray(spec.enum) && spec.enum.length) return spec.enum[0];

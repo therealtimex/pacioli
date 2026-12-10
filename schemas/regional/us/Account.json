@@ -134,6 +134,262 @@
       ],
       "section": "Schedule C",
       "description": "#99 (US sole proprietors): the Schedule C (Form 1040) line this income or expense account goes on, for get_schedule_c_summary. Empty: the default by its type and name. A group's line applies to its sub-accounts that have none. Set by set_account_schedule_c_line."
+    },
+    {
+      "fieldname": "form1120Line",
+      "label": "Form 1120 Line",
+      "fieldtype": "Select",
+      "hidden": true,
+      "options": [
+        {
+          "value": "",
+          "label": "Default (by type and name)"
+        },
+        {
+          "value": "1a",
+          "label": "1a Gross receipts or sales"
+        },
+        {
+          "value": "1b",
+          "label": "1b Returns and allowances"
+        },
+        {
+          "value": "2",
+          "label": "2 Cost of goods sold (attach Form 1125-A)"
+        },
+        {
+          "value": "4",
+          "label": "4 Dividends and inclusions (Schedule C, line 23)"
+        },
+        {
+          "value": "5",
+          "label": "5 Interest"
+        },
+        {
+          "value": "6",
+          "label": "6 Gross rents"
+        },
+        {
+          "value": "7",
+          "label": "7 Gross royalties"
+        },
+        {
+          "value": "8",
+          "label": "8 Capital gain net income (attach Schedule D (Form 1120))"
+        },
+        {
+          "value": "9",
+          "label": "9 Net gain or (loss) from Form 4797, Part II, line 17 (attach Form 4797)"
+        },
+        {
+          "value": "10",
+          "label": "10 Other income (see instructions—attach statement)"
+        },
+        {
+          "value": "12",
+          "label": "12 Compensation of officers (see instructions—attach Form 1125-E)"
+        },
+        {
+          "value": "13",
+          "label": "13 Salaries and wages (less employment credits)"
+        },
+        {
+          "value": "14",
+          "label": "14 Repairs and maintenance"
+        },
+        {
+          "value": "15",
+          "label": "15 Bad debts"
+        },
+        {
+          "value": "16",
+          "label": "16 Rents"
+        },
+        {
+          "value": "17",
+          "label": "17 Taxes and licenses"
+        },
+        {
+          "value": "18",
+          "label": "18 Interest (see instructions)"
+        },
+        {
+          "value": "19",
+          "label": "19 Charitable contributions"
+        },
+        {
+          "value": "20",
+          "label": "20 Depreciation from Form 4562 not claimed on Form 1125-A or elsewhere on return (attach Form 4562)"
+        },
+        {
+          "value": "21",
+          "label": "21 Depletion"
+        },
+        {
+          "value": "22",
+          "label": "22 Advertising"
+        },
+        {
+          "value": "23",
+          "label": "23 Pension, profit-sharing, etc., plans"
+        },
+        {
+          "value": "24",
+          "label": "24 Employee benefit programs"
+        },
+        {
+          "value": "25",
+          "label": "25 Energy efficient commercial buildings deduction (attach Form 7205)"
+        },
+        {
+          "value": "26",
+          "label": "26 Other deductions (attach statement)"
+        },
+        {
+          "value": "meals",
+          "label": "26 Meals (deductible at the year’s share)"
+        },
+        {
+          "value": "outside",
+          "label": "Outside Form 1120 page 1"
+        }
+      ]
+    },
+    {
+      "fieldname": "scheduleLLine",
+      "label": "Schedule L Line (Form 1120, 1120-S)",
+      "fieldtype": "Select",
+      "hidden": true,
+      "options": [
+        {
+          "value": "",
+          "label": "Default (by type, name and group)"
+        },
+        {
+          "value": "1",
+          "label": "1 Cash"
+        },
+        {
+          "value": "2a",
+          "label": "2a Trade notes and accounts receivable"
+        },
+        {
+          "value": "2b",
+          "label": "2b Less allowance for bad debts"
+        },
+        {
+          "value": "3",
+          "label": "3 Inventories"
+        },
+        {
+          "value": "4",
+          "label": "4 U.S. government obligations"
+        },
+        {
+          "value": "5",
+          "label": "5 Tax-exempt securities (see instructions)"
+        },
+        {
+          "value": "6",
+          "label": "6 Other current assets (attach statement)"
+        },
+        {
+          "value": "7",
+          "label": "7 Loans to shareholders"
+        },
+        {
+          "value": "8",
+          "label": "8 Mortgage and real estate loans"
+        },
+        {
+          "value": "9",
+          "label": "9 Other investments (attach statement)"
+        },
+        {
+          "value": "10a",
+          "label": "10a Buildings and other depreciable assets"
+        },
+        {
+          "value": "10b",
+          "label": "10b Less accumulated depreciation"
+        },
+        {
+          "value": "11a",
+          "label": "11a Depletable assets"
+        },
+        {
+          "value": "11b",
+          "label": "11b Less accumulated depletion"
+        },
+        {
+          "value": "12",
+          "label": "12 Land (net of any amortization)"
+        },
+        {
+          "value": "13a",
+          "label": "13a Intangible assets (amortizable only)"
+        },
+        {
+          "value": "13b",
+          "label": "13b Less accumulated amortization"
+        },
+        {
+          "value": "14",
+          "label": "14 Other assets (attach statement)"
+        },
+        {
+          "value": "16",
+          "label": "16 Accounts payable"
+        },
+        {
+          "value": "17",
+          "label": "17 Mortgages, notes, bonds payable in less than 1 year"
+        },
+        {
+          "value": "18",
+          "label": "18 Other current liabilities (attach statement)"
+        },
+        {
+          "value": "19",
+          "label": "19 Loans from shareholders"
+        },
+        {
+          "value": "20",
+          "label": "20 Mortgages, notes, bonds payable in 1 year or more"
+        },
+        {
+          "value": "21",
+          "label": "21 Other liabilities (attach statement)"
+        },
+        {
+          "value": "22a",
+          "label": "22a Capital stock: Preferred stock"
+        },
+        {
+          "value": "22b",
+          "label": "22b Capital stock: Common stock"
+        },
+        {
+          "value": "23",
+          "label": "23 Additional paid-in capital"
+        },
+        {
+          "value": "24",
+          "label": "24 Retained earnings—Appropriated (attach statement)"
+        },
+        {
+          "value": "25",
+          "label": "25 Retained earnings—Unappropriated"
+        },
+        {
+          "value": "26",
+          "label": "26 Adjustments to shareholders’ equity (attach statement)"
+        },
+        {
+          "value": "27",
+          "label": "27 Less cost of treasury stock"
+        }
+      ]
     }
   ]
 }

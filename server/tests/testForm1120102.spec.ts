@@ -1,0 +1,764 @@
+/**
+ * #102 part 1 (core2 r138; plan team/core-dev-2/plan-102-form1120.md):
+ * get_form_1120_summary (page 1, Schedule L, Schedule M-2, which schedules)
+ * and set_account_form_1120_line, on synthetic C corporations (rule 9).
+ *
+ * - A, calendar 2025: the issue's example. Book net income 100,000 after
+ *   18,000 of federal income tax expense, 3,000 of meals and a 500 penalty:
+ *   line 28 is 120,000 (the M-1 of part 2 adds the same back). Books start
+ *   2025-01-01 with an Opening Entry; a 30,000 cash dividend in December.
+ *   Then an account no default places: unmapped, then set on line 26.
+ * - S, calendar 2025, small: receipts and assets under 250,000 (Schedule K
+ *   question 13), a property dividend and a stock dividend.
+ * - J, a July fiscal year: taxYear 2025 is 2025-07-01..2026-06-30; assets
+ *   of 10,000,000 or more (Schedule M-3), receipts of 500,000 or more
+ *   (Form 1125-E).
+ * - P, a sole proprietor: refused.
+ */
+import test from 'tape';
+import type { Fyo } from 'fyo';
+import { ModelNameEnum } from 'models/types';
+import setupInstance from 'setup/setupInstance';
+import { getTestFyo } from 'tests/helpers';
+import { invokeAgentTool } from 'agent-tools/invoke';
+import { AgentToolError } from 'agent-tools/errors';
+import { closeCore, resolveSetupWizardOptions } from 'server/core';
+import { parseCalendarDate } from 'utils/dates';
+import {
+  defaultCorpKey,
+  defaultLKey,
+  smallCorporationTest,
+} from 'regional/forms/usCorpLines';
+import {
+  FORM_1120_LINE_VALUES,
+  FORM_1120_YEARS,
+  SCHEDULE_L_LINE_VALUES,
+} from 'regional/forms/usForm1120';
+import usAccount from 'schemas/regional/us/Account.json';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const opened: Fyo[] = [];
+let seq = 0;
+
+async function company(
+  name: string,
+  organizationType: string,
+  fiscalYearStart = '2025-01-01'
+): Promise<Fyo> {
+  const fyo = getTestFyo();
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(fyo, {
+      country: 'United States',
+      companyName: name,
+      fiscalYearStart,
+      organizationType,
+    } as Any),
+    fyo
+  );
+  opened.push(fyo);
+  return fyo;
+}
+
+async function own(f: Fyo, name: string, parentAccount: string) {
+  const parent = await f.doc.getDoc('Account', parentAccount);
+  await f.doc
+    .getNewDoc('Account', {
+      name,
+      parentAccount,
+      rootType: parent.rootType as string,
+      isGroup: false,
+    })
+    .sync();
+}
+
+async function post(
+  f: Fyo,
+  date: string,
+  rows: [string, number, number][],
+  entryType = 'Journal Entry'
+) {
+  const je = f.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType,
+    date: parseCalendarDate(date),
+    userRemark: `synthetic ${entryType} ${date}`,
+  });
+  for (const [account, debit, credit] of rows)
+    await je.append('accounts', {
+      account,
+      debit: f.pesa(debit),
+      credit: f.pesa(credit),
+    } as Any);
+  await je.sync();
+  await je.submit();
+}
+
+const summary = async (f: Fyo, taxYear = '2025') =>
+  (await invokeAgentTool(f, 'get_form_1120_summary', { taxYear }))
+    .result as Any;
+const setLine = async (f: Fyo, account: string, line: string | null) =>
+  (
+    await invokeAgentTool(f, 'set_account_form_1120_line', {
+      idempotencyKey: `form1120-key-${++seq}`,
+      agentId: 'f1120-agent',
+      reason: 'form 1120 test',
+      account,
+      line,
+    })
+  ).result as Any;
+async function refusal(p: Promise<unknown>) {
+  try {
+    await p;
+    return null;
+  } catch (e) {
+    const err = e as AgentToolError;
+    return [
+      err.code,
+      (err.details as Any)?.reason ?? (err.details as Any)?.field,
+      err.message,
+    ];
+  }
+}
+const p1 = (r: Any, lines: string[]) =>
+  lines.map((l) => [l, r.page1.find((x: Any) => x.line === l).amount]);
+/** Schedule L's lines with a figure: [line, beginning, end, net?]. */
+const lFigures = (r: Any) =>
+  r.scheduleL.lines
+    .filter((l: Any) => l.beginning !== '0.00' || l.end !== '0.00')
+    .map((l: Any) =>
+      l.net
+        ? [l.line, l.beginning, l.end, l.net.beginning, l.net.end]
+        : [l.line, l.beginning, l.end]
+    );
+const m2 = (r: Any) => r.scheduleM2.lines.map((l: Any) => [l.line, l.amount]);
+
+let A: Fyo;
+let S: Fyo;
+let J: Fyo;
+let P: Fyo;
+
+test('setup: A (the issue), S (small), J (July year, large), P (sole proprietor)', async (t) => {
+  A = await company('Synthetic Widgets Inc', 'c-corp');
+  await own(A, 'Federal Income Tax Expense', 'Indirect Expenses');
+  await own(A, 'Business Meals', 'Indirect Expenses');
+  await own(A, 'Tax Penalties', 'Indirect Expenses');
+  await post(
+    A,
+    '2025-01-01',
+    [
+      ['Cash', 50000, 0],
+      ['Capital Stock', 0, 40000],
+      ['Retained Earnings', 0, 10000],
+    ],
+    'Opening Entry'
+  );
+  await post(A, '2025-03-10', [
+    ['Cash', 300000, 0],
+    ['Sales', 0, 300000],
+  ]);
+  for (const [account, amount] of [
+    ['Salary', 150000],
+    ['Office Rent', 28500],
+    ['Business Meals', 3000],
+    ['Tax Penalties', 500],
+    ['Federal Income Tax Expense', 18000],
+  ] as [string, number][])
+    await post(A, '2025-06-30', [
+      [account, amount, 0],
+      ['Cash', 0, amount],
+    ]);
+  await post(A, '2025-12-15', [
+    ['Dividends Paid', 30000, 0],
+    ['Cash', 0, 30000],
+  ]);
+
+  S = await company('Synthetic Small Corp', 'c-corp');
+  await own(S, 'Marketable Securities', 'Investments');
+  await post(
+    S,
+    '2025-01-01',
+    [
+      ['Cash', 20000, 0],
+      ['Marketable Securities', 15000, 0],
+      ['Capital Stock', 0, 25000],
+      ['Retained Earnings', 0, 10000],
+    ],
+    'Opening Entry'
+  );
+  await post(S, '2025-04-01', [
+    ['Cash', 200000, 0],
+    ['Service', 0, 200000],
+  ]);
+  await post(S, '2025-04-02', [
+    ['Office Maintenance Expenses', 190000, 0],
+    ['Cash', 0, 190000],
+  ]);
+  // A property dividend (investments at book value) and a stock dividend.
+  await post(S, '2025-11-01', [
+    ['Dividends Paid', 5000, 0],
+    ['Marketable Securities', 0, 5000],
+  ]);
+  await post(S, '2025-11-02', [
+    ['Retained Earnings', 2000, 0],
+    ['Capital Stock', 0, 2000],
+  ]);
+
+  J = await company('Synthetic July Holdings', 'c-corp', '2025-07-01');
+  await post(
+    J,
+    '2025-07-01',
+    [
+      ['Cash', 10000000, 0],
+      ['Capital Stock', 0, 10000000],
+    ],
+    'Opening Entry'
+  );
+  await post(J, '2026-03-01', [
+    ['Cash', 600000, 0],
+    ['Sales', 0, 600000],
+  ]);
+  await post(J, '2026-07-01', [
+    ['Cash', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+
+  P = await company('Synthetic Sole Studio', 'sole-proprietor');
+  t.pass('four companies');
+  t.end();
+});
+
+test('#102: the issue’s example: line 28 is 120,000 from book net income of 100,000', async (t) => {
+  const r = await summary(A);
+  t.deepEqual(
+    [
+      r.status,
+      r.complete,
+      r.taxYear,
+      r.fromDate,
+      r.toDate,
+      r.months,
+      p1(r, ['1a', '1c', '3', '11', '13', '16', '26', '27', '28']),
+      r.meals,
+      r.page1.find((l: Any) => l.line === '30').amount,
+    ],
+    [
+      'preview',
+      true,
+      '2025',
+      '2025-01-01',
+      '2025-12-31',
+      12,
+      [
+        ['1a', '300000.00'],
+        ['1c', '300000.00'],
+        ['3', '300000.00'],
+        ['11', '300000.00'],
+        ['13', '150000.00'],
+        ['16', '28500.00'],
+        ['26', '1500.00'],
+        ['27', '180000.00'],
+        ['28', '120000.00'],
+      ],
+      {
+        line: '26',
+        total: '3000.00',
+        percent: 50,
+        deductible: '1500.00',
+        notDeductible: '1500.00',
+        source:
+          'Instructions for Form 1120 (2025), https://www.irs.gov/instructions/i1120, Line 26, Meals',
+      },
+      null,
+    ],
+    'page 1: sales, salary, rent and half the meals; 29a onward the preparer’s'
+  );
+  t.deepEqual(
+    [
+      r.tie.netIncomePerBooks,
+      r.tie.differences.map((d: Any) => [d.kind, d.account ?? null, d.amount]),
+      r.tie.ties,
+      r.outside.map((o: Any) => [
+        o.account,
+        o.amount,
+        o.by,
+        o.why.split(':')[0],
+      ]),
+      r.unmapped,
+    ],
+    [
+      '100000.00',
+      [
+        ['outside', 'Federal Income Tax Expense', '18000.00'],
+        ['outside', 'Tax Penalties', '500.00'],
+        ['meals-not-deductible', null, '1500.00'],
+      ],
+      true,
+      [
+        [
+          'Federal Income Tax Expense',
+          '18000.00',
+          'name',
+          'federal income tax',
+        ],
+        [
+          'Tax Penalties',
+          '500.00',
+          'name',
+          'a fine or similar penalty paid to a government',
+        ],
+      ],
+      [],
+    ],
+    '100,000 + 18,000 + 500 + 1,500 = 120,000: each difference named'
+  );
+  t.ok(
+    r.statusNote.includes('check with a US preparer') &&
+      !r.page1.some((l: Any) => l.line === '31' && l.amount !== null),
+    'a preview; no tax computed'
+  );
+  t.end();
+});
+
+test('#102: A’s Schedule L ties to the books, and M-2 to line 25', async (t) => {
+  const r = await summary(A);
+  t.deepEqual(
+    lFigures(r),
+    [
+      ['1', '50000.00', '120000.00'],
+      ['15', '50000.00', '120000.00'],
+      ['22b', '40000.00', '40000.00'],
+      ['25', '10000.00', '80000.00'],
+      ['28', '50000.00', '120000.00'],
+    ],
+    'the Opening Entry of the first day in the beginning column; the year’s profit not yet closed in line 25'
+  );
+  t.deepEqual(
+    [r.scheduleL.tie.ties, r.scheduleL.tie.totalAssets, r.scheduleL.unmapped],
+    [true, { beginning: '50000.00', end: '120000.00' }, []],
+    'line 15 is the books’ total assets, and equals line 28'
+  );
+  t.deepEqual(
+    [
+      m2(r),
+      r.scheduleM2.items.map((i: Any) => [i.line, i.date, i.account, i.amount]),
+      r.scheduleM2.tie.ties,
+    ],
+    [
+      [
+        ['1', '10000.00'],
+        ['2', '100000.00'],
+        ['3', '0.00'],
+        ['4', '110000.00'],
+        ['5a', '30000.00'],
+        ['5b', '0.00'],
+        ['5c', '0.00'],
+        ['6', '0.00'],
+        ['7', '30000.00'],
+        ['8', '80000.00'],
+      ],
+      [['5a', '2025-12-15', 'Dividends Paid', '30000.00']],
+      true,
+    ],
+    'M-2: 10,000 + 100,000 − 30,000 cash dividends = 80,000 = L 25'
+  );
+  t.deepEqual(
+    [r.schedules.L, r.schedules.M1, r.schedules.M2, r.schedules.M3],
+    ['required', 'required', 'required', 'notRequired'],
+    'receipts of 300,000: L, M-1 and M-2 required'
+  );
+  t.end();
+});
+
+test('#102: an account no default places is listed, never guessed; the company sets its line', async (t) => {
+  await own(A, 'Quixotic Outlays', 'Indirect Expenses');
+  await post(A, '2025-06-01', [
+    ['Quixotic Outlays', 700, 0],
+    ['Cash', 0, 700],
+  ]);
+  const before = await summary(A);
+  t.deepEqual(
+    [
+      before.complete,
+      before.unmapped.map((u: Any) => [u.account, u.amount]),
+      p1(before, ['28']),
+      before.tie.ties,
+      before.statusNote.includes('Not final: 1 account is on no line.'),
+    ],
+    [
+      false,
+      [['Quixotic Outlays', '700.00']],
+      [['28', '120000.00']],
+      true,
+      true,
+    ],
+    'unmapped: line 28 leaves it out, the tie names it'
+  );
+  const set = await setLine(A, 'Quixotic Outlays', '26');
+  const again = await setLine(A, 'Quixotic Outlays', '26');
+  const after = await summary(A);
+  t.deepEqual(
+    [
+      [set.changed, set.before.line, set.after.line, set.after.by],
+      [again.changed, again.auditRecord],
+      after.complete,
+      p1(after, ['26', '28']),
+      after.page1
+        .find((l: Any) => l.line === '26')
+        .accounts.map((a: Any) => [a.account, a.by]),
+    ],
+    [
+      [true, null, '26', 'company'],
+      [false, null],
+      true,
+      [
+        ['26', '2200.00'],
+        ['28', '119300.00'],
+      ],
+      [
+        ['Business Meals', 'name'],
+        ['Quixotic Outlays', 'company'],
+      ],
+    ],
+    'set on 26 by the company: recorded once, on the line'
+  );
+  t.ok(set.auditRecord, 'an audit record');
+  t.end();
+});
+
+test('#102: set_account_form_1120_line refuses a line of the wrong kind', async (t) => {
+  const r = await Promise.all([
+    refusal(setLine(A, 'Sales', '13')),
+    refusal(setLine(A, 'Salary', '1a')),
+    refusal(setLine(A, 'Cash', '16')),
+    refusal(setLine(A, 'Cash', '1a')),
+    refusal(setLine(A, 'Creditors', '22b')),
+    refusal(setLine(P, 'Salary', '13')),
+  ]);
+  t.deepEqual(
+    r.map((x) => x && [x[0], x[1]]),
+    [
+      ['VALIDATION_ERROR', 'line'],
+      ['VALIDATION_ERROR', 'line'],
+      ['VALIDATION_ERROR', 'line'],
+      ['VALIDATION_ERROR', 'line'],
+      ['VALIDATION_ERROR', 'line'],
+      ['BUSINESS_RULE_VIOLATION', 'FORM_1120_NOT_A_C_CORPORATION'],
+    ],
+    'income on an expense line, an expense on an income line, an asset on a liability line, a page-1 line on an asset, a liability on equity; a sole proprietor'
+  );
+  t.deepEqual(
+    [r[2]?.[2], r[3]?.[2]],
+    [
+      'line: Schedule L line 16 is for liabilities; "Cash" is Asset',
+      'line: "Cash" is Asset: it takes a Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27); 1a is not one',
+    ],
+    'the words'
+  );
+  t.end();
+});
+
+test('#102: S is small (question 13): L, M-1 and M-2 not required; its distributions by what was given', async (t) => {
+  const r = await summary(S);
+  t.deepEqual(
+    [
+      r.schedules.smallCorporation,
+      [r.schedules.L, r.schedules.M1, r.schedules.M2, r.schedules.M3],
+      r.schedules.distributions,
+    ],
+    [
+      {
+        small: true,
+        totalReceipts: '200000.00',
+        totalAssets: '40000.00',
+        limit: '250000.00',
+        source:
+          'Form 1120 (2025), https://www.irs.gov/pub/irs-pdf/f1120.pdf (Created 9/26/25), Schedule K, question 13; Instructions for Form 1120 (2025), https://www.irs.gov/instructions/i1120, Schedule L',
+        question13: true,
+      },
+      ['notRequired', 'notRequired', 'notRequired', 'notRequired'],
+      { cash: '0.00', property: '5000.00' },
+    ],
+    'receipts 200,000 and assets 40,000: question 13 Yes, with the property distributed'
+  );
+  t.deepEqual(
+    [m2(r), lFigures(r), r.scheduleM2.tie.ties, r.scheduleL.tie.ties],
+    [
+      [
+        ['1', '10000.00'],
+        ['2', '10000.00'],
+        ['3', '0.00'],
+        ['4', '20000.00'],
+        ['5a', '0.00'],
+        ['5b', '2000.00'],
+        ['5c', '5000.00'],
+        ['6', '0.00'],
+        ['7', '7000.00'],
+        ['8', '13000.00'],
+      ],
+      [
+        ['1', '20000.00', '30000.00'],
+        ['9', '15000.00', '10000.00'],
+        ['15', '35000.00', '40000.00'],
+        ['22b', '25000.00', '27000.00'],
+        ['25', '10000.00', '13000.00'],
+        ['28', '35000.00', '40000.00'],
+      ],
+      true,
+      true,
+    ],
+    'still shown: a stock dividend (5b) and a property dividend (5c); M-2 ties to L 25'
+  );
+  t.end();
+});
+
+test('#102: a Schedule L line set on a group: its accounts take it, `from` the group', async (t) => {
+  const before = await summary(S);
+  const set = await setLine(S, 'Investments', '4');
+  const after = await summary(S);
+  const on = (r: Any, l: string) =>
+    r.scheduleL.lines
+      .find((x: Any) => x.line === l)
+      .accounts.map((a: Any) => [a.account, a.by, a.from ?? null]);
+  t.deepEqual(
+    [on(before, '9'), [set.changed, set.after], on(after, '4'), on(after, '9')],
+    [
+      [['Marketable Securities', 'group', null]],
+      [true, { own: '4', line: '4', by: 'company' }],
+      [['Marketable Securities', 'company', 'Investments']],
+      [],
+    ],
+    'by the Standard group (9), then the company’s line on the group (4)'
+  );
+  await setLine(S, 'Investments', null);
+  t.end();
+});
+
+test('#102: after the year-end close, S’s page 1, Schedule L and M-2 read the same', async (t) => {
+  const before = await summary(S);
+  // The year's income and expense closed to Retained Earnings on its last
+  // day (#49 recognises a close by its rows and date).
+  await post(S, '2025-12-31', [
+    ['Service', 200000, 0],
+    ['Office Maintenance Expenses', 0, 190000],
+    ['Retained Earnings', 0, 10000],
+  ]);
+  const after = await summary(S);
+  const view = (r: Any) => [
+    p1(r, ['1a', '14', '28']),
+    r.tie.netIncomePerBooks,
+    lFigures(r),
+    m2(r),
+    r.scheduleM2.items.map((i: Any) => [i.line, i.account, i.amount]),
+    r.scheduleL.lines
+      .find((l: Any) => l.line === '25')
+      .accounts.map((a: Any) => [a.account, a.end]),
+  ];
+  t.deepEqual(view(after).slice(0, 5), view(before).slice(0, 5), 'the same');
+  t.deepEqual(
+    [view(before)[5], view(after)[5]],
+    [
+      [
+        ['Dividends Paid', '-5000.00'],
+        ['Income and expense not yet closed', '10000.00'],
+        ['Retained Earnings', '8000.00'],
+      ],
+      [
+        ['Dividends Paid', '-5000.00'],
+        ['Retained Earnings', '18000.00'],
+      ],
+    ],
+    'line 25 the same: the year’s profit is in Retained Earnings after the close'
+  );
+  t.end();
+});
+
+test('#102: J’s July year: the fiscal year that begins in 2025; M-3 at 10 million; Form 1125-E listed', async (t) => {
+  const r = await summary(J);
+  t.deepEqual(
+    [
+      r.fromDate,
+      r.toDate,
+      p1(r, ['1a', '28']),
+      [r.schedules.M1, r.schedules.M3],
+      r.forThePreparer.map((x: Any) => x.item),
+      lFigures(r).filter((l: Any) => l[0] === '15'),
+    ],
+    [
+      '2025-07-01',
+      '2026-06-30',
+      [
+        ['1a', '600000.00'],
+        ['28', '600000.00'],
+      ],
+      ['M3Instead', 'required'],
+      ['lines-29a-36', 'form-1125-e'],
+      [['15', '10000000.00', '10600000.00']],
+    ],
+    'the 2026-07-01 sale is the next year’s; assets of 10.6 million: M-3 instead of M-1'
+  );
+  t.end();
+});
+
+test('#102: refused: a year Pacioli has no form for, a year the IRS hasn’t published, a sole proprietor', async (t) => {
+  t.deepEqual(
+    [
+      await refusal(summary(A, '2026')),
+      await refusal(summary(A, '2024')),
+      await refusal(summary(P)),
+    ],
+    [
+      [
+        'VALIDATION_ERROR',
+        'taxYear',
+        "taxYear: The IRS hasn't published the 2026 Form 1120 yet; Pacioli will add it when it does.",
+      ],
+      [
+        'VALIDATION_ERROR',
+        'taxYear',
+        "taxYear: Pacioli has Form 1120 for 2025 only (the form's lines and rules come from that year's IRS form and instructions); 2024 isn't in its table, so there is no summary for it.",
+      ],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'FORM_1120_NOT_A_C_CORPORATION',
+        'The Form 1120 summary is for a US C corporation (organization type "c-corp") on the tax year\'s last day, 2025-12-31; this company is of type "sole-proprietor". An S corporation files Form 1120-S, a sole proprietor Schedule C.',
+      ],
+    ],
+    'in words'
+  );
+  t.end();
+});
+
+test('#102: the Standard chart’s defaults, pinned one by one', async (t) => {
+  const accounts = (await A.db.getAllRaw('Account', {
+    fields: ['name', 'rootType', 'accountType', 'isGroup', 'parentAccount'],
+  })) as Any[];
+  const parents = (name: string) => {
+    const out: string[] = [];
+    let at = accounts.find((a) => a.name === name)?.parentAccount;
+    while (at) {
+      out.push(at);
+      at = accounts.find((a) => a.name === at)?.parentAccount;
+    }
+    return out;
+  };
+  const y = FORM_1120_YEARS[0];
+  const placed = (a: Any) => {
+    if (a.rootType === 'Income' || a.rootType === 'Expense') {
+      const d = defaultCorpKey(a);
+      if (!d) return 'unmapped';
+      const w = y.places[d.key];
+      return 'outside' in w ? 'outside' : w.line;
+    }
+    const d = defaultLKey({ ...a, parents: parents(a.name) });
+    return d
+      ? `L${y.scheduleL.find((l) => l.keys?.includes(d.key))?.line}`
+      : 'unmapped';
+  };
+  const own = new Set([
+    'Federal Income Tax Expense',
+    'Business Meals',
+    'Tax Penalties',
+    'Quixotic Outlays',
+  ]);
+  const got = Object.fromEntries(
+    accounts
+      .filter((a) => !a.isGroup && !own.has(a.name))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((a) => [a.name, placed(a)])
+  );
+  t.deepEqual(
+    got,
+    {
+      'Accumulated Depreciation': 'L10b',
+      'Administrative Expenses': '26',
+      Bank: 'L1',
+      'Bank Overdraft Account': 'L17',
+      Buildings: 'L10a',
+      'Capital Equipments': 'L10a',
+      'Capital Stock': 'L22b',
+      Cash: 'L1',
+      'Cash Over/Short': '26',
+      'Commission on Sales': '26',
+      'Cost of Goods Sold': '2',
+      Creditors: 'L16',
+      Debtors: 'L2a',
+      Depreciation: '20',
+      Discounts: '1b',
+      'Dividends Paid': 'L25',
+      'Earnest Money': 'L6',
+      'Electronic Equipments': 'L10a',
+      'Entertainment Expenses': 'outside',
+      'Exchange Gain/Loss': '26',
+      'Expenses Included In Valuation': '2',
+      'Freight and Forwarding Charges': '26',
+      'Furnitures and Fixtures': 'L10a',
+      'Gain/Loss on Asset Disposal': 'outside',
+      'Legal Expenses': '26',
+      'Marketing Expenses': '22',
+      'Miscellaneous Expenses': '26',
+      'Office Equipments': 'L10a',
+      'Office Maintenance Expenses': '14',
+      'Office Rent': '16',
+      'Opening Balance Equity': 'L26',
+      'Payroll Payable': 'L18',
+      'Plants and Machineries': 'L10a',
+      'Postal Expenses': '26',
+      'Print and Stationery': '26',
+      'Retained Earnings': 'L25',
+      'Round Off': '26',
+      Salary: '13',
+      Sales: '1a',
+      'Sales Expenses': '26',
+      'Secured Loans': 'L20',
+      Service: '1a',
+      Softwares: 'L10a',
+      'Stock Adjustment': '2',
+      'Stock In Hand': 'L3',
+      'Stock Received But Not Billed': 'L18',
+      'Telephone Expenses': '26',
+      'Temporary Opening': 'L14',
+      'Travel Expenses': '26',
+      'Unsecured Loans': 'L20',
+      'Utility Expenses': '26',
+      'Write Off': '15',
+    },
+    'every leaf account of the US Standard chart on its 2025 line (Duties and Taxes, Investments, Loans and Advances, Tax Assets are groups there: their accounts take the group’s default)'
+  );
+  t.end();
+});
+
+test('#102: the schema’s options are the table’s values; the small-corporation test is strict', async (t) => {
+  const options = (field: string) =>
+    (usAccount.fields.find((f) => f.fieldname === field) as Any).options
+      .map((o: Any) => o.value)
+      .filter(Boolean);
+  t.deepEqual(
+    [options('form1120Line'), options('scheduleLLine')],
+    [[...FORM_1120_LINE_VALUES], [...SCHEDULE_L_LINE_VALUES]],
+    'Account.form1120Line and Account.scheduleLLine'
+  );
+  const limit = FORM_1120_YEARS[0].limits[0];
+  t.deepEqual(
+    [
+      smallCorporationTest(
+        { totalReceipts: 24999999n, totalAssets: 24999999n },
+        limit
+      ).small,
+      smallCorporationTest({ totalReceipts: 25000000n, totalAssets: 0n }, limit)
+        .small,
+      smallCorporationTest({ totalReceipts: 0n, totalAssets: 25000000n }, limit)
+        .small,
+    ],
+    [true, false, false],
+    'both under 250,000.00; 250,000.00 itself is not under'
+  );
+  t.end();
+});
+
+test('close', async (t) => {
+  for (const f of opened) await f.close().catch(() => undefined);
+  await closeCore();
+  t.end();
+});
