@@ -1547,6 +1547,73 @@ test("116-3 S2c-DNSN: per item, issues at the period's weighted average; the dif
     ],
     "Feb: opens at the ledger's value (1,500,000), not January's book closing"
   );
+  // March: 8 in at 140, then 10 out. The average takes the opening:
+  // (1,500,000 + 1,120,000) / (12 + 8) = 131,000; FIFO costs the 10 at
+  // 2 × 100 + 8 × 130 = 1,240,000.
+  e.marIn = await stockMove(E, 'MaterialReceipt', '2027-03-05', 8, 140000);
+  e.marOut = await stockMove(E, 'MaterialIssue', '2027-03-10', 10, 0);
+  const mar = await book(E, 'VN-S2c-DNSN', '2027-03-01', '2027-03-31');
+  t.deepEqual(
+    [stockRows(mar), ties(mar)],
+    [
+      [
+        [
+          HEADING_E,
+          [
+            ['opening', '', '', '', '', '', '', '', '12', V(1500000)],
+            [
+              'entry',
+              e.marIn,
+              'Unit',
+              V(140000),
+              '8',
+              V(1120000),
+              '',
+              '',
+              '20',
+              V(2620000),
+            ],
+            [
+              'entry',
+              e.marOut,
+              'Unit',
+              V(131000),
+              '',
+              '',
+              '10',
+              V(1310000),
+              '10',
+              V(1310000),
+            ],
+            ['total', '', '', '', '8', V(1120000), '10', V(1310000), '', ''],
+            ['priceDifference', '', '', '', '', '', '', V(70000), '', ''],
+            ['closing', '', '', '', '', '', '', '', '10', V(1310000)],
+          ],
+        ],
+      ],
+      [['stock-value-equals-trial-balance', true]],
+    ],
+    'Mar: the average takes the opening (131,000); 1,310,000 out against FIFO 1,240,000: 70,000 on its own line'
+  );
+  // April: stock bought by journal entry alone is not in the stock
+  // ledger, so the book can't hold it; the tie says so.
+  const direct = await journal(E, '2027-04-02', 'Mua hàng ghi thẳng 1561', [
+    ['1561', 7],
+    ['1111', -7],
+  ]);
+  const apr = await book(E, 'VN-S2c-DNSN', '2027-04-01', '2027-04-30');
+  t.deepEqual(
+    [
+      apr.checks.map((c: Any) => [c.id, c.ties]),
+      /book 1380000\.00, stock accounts 1387000\.00/.test(
+        apr.checks[0].differences[0] ?? ''
+      ),
+    ],
+    [[['stock-value-equals-trial-balance', false]], true],
+    'Apr: 1561 holds 7,000 more than the stock ledger; the tie says so'
+  );
+  // Cancelled, so the books end sound (the harness's R5).
+  await (await E.doc.getDoc(ModelNameEnum.JournalEntry, direct)).cancel();
   t.end();
 });
 
