@@ -98,6 +98,7 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'vat-return',
   'pit-return',
   'cit-quarters',
+  'cit-return',
   'einvoices',
   'einvoice',
   // task 99 v2 (lead's decision): Schedule C reads like the tax pages.
@@ -309,6 +310,7 @@ const VIEW_WORDS: Record<string, string> = {
   'vat-return': 'nav.vatReturn',
   'pit-return': 'nav.pitReturn',
   'cit-quarters': 'nav.citQuarters',
+  'cit-return': 'nav.citReturn',
   einvoices: 'nav.einvoices',
   'schedule-c-summary': 'nav.scheduleC',
   'gst-register': 'nav.gst',
@@ -384,6 +386,9 @@ export function readText(
   // its kind only: the runs are never logged).
   if (k.view === 'cit-quarters' && p.year)
     return `${tr('nav.citQuarters')}, ${p.year}`;
+  // ui r144: the CIT return by its year too.
+  if (k.view === 'cit-return' && p.year)
+    return `${tr('nav.citReturn')}, ${p.year}`;
   // task 114p v2 (Product/UX S3 10): one invoice's e-invoice by its name.
   if (k.view === 'einvoices' && p.invoice)
     return tr('credentials.read.einvoice', { invoice: p.invoice });

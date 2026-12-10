@@ -10,6 +10,9 @@
  * - `session.zoneLoading` is on until the zone is known, the tries are
  *   used up, or the token changes: pages wait meanwhile (App.vue), so no
  *   time is shown in the browser's zone first and then changed.
+ * - ui r144: `session.companyLoading` likewise until the company view (its
+ *   fiscal year) is read or given up: a report's default period is then
+ *   the company's year from its first read.
  * - A call that fails for want of a server (no answer, 5xx such as the
  *   boot window's 503 core_not_ready) is tried again after a short wait; a
  *   refusal (4xx) is not. After the last try, the browser's zone, named.
@@ -107,6 +110,7 @@ export async function loadCompany(
   const tries = <T>(fn: () => Promise<T>) =>
     retried(fn, opts.waits, opts.sleep, opts.limit);
   session.zoneLoading = true;
+  session.companyLoading = true;
   try {
     try {
       const c = (await tries(() => api.session(token))).company;
@@ -137,6 +141,9 @@ export async function loadCompany(
       /* Intl decimals and the calendar year are used instead */
     }
   } finally {
-    if (current()) session.zoneLoading = false;
+    if (current()) {
+      session.zoneLoading = false;
+      session.companyLoading = false;
+    }
   }
 }

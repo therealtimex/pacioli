@@ -153,7 +153,14 @@ async function invoice(date: string): Promise<string> {
   return d.name;
 }
 
-/** A posted credit note returning one of the two. */
+/**
+ * A posted credit note returning one of the two, as one posted before
+ * 6a-core: unsigned, whatever its original's e-invoice says. 6a-core (core
+ * r99) signs a credit note's block at its approval and refuses one whose
+ * original isn't issued (testEInvoiceAdjustingCore.spec.ts), so this seam
+ * posts it with e-invoicing briefly off; `signAdjusting` signs it where a
+ * test needs a block.
+ */
 async function creditNote(of: string, date: string): Promise<string> {
   const cn = await run('create_draft_credit_note', {
     idempotencyKey: k('cn'),
@@ -163,7 +170,15 @@ async function creditNote(of: string, date: string): Promise<string> {
     date,
     lines: [{ item: ITEM, quantity: 1 }],
   });
-  await post(cn.name);
+  const s = await fyo.doc.getDoc('AccountingSettings', 'AccountingSettings', {
+    skipDocumentCache: true,
+  });
+  await s.setAndSync({ einvoiceProvider: '' } as never);
+  try {
+    await post(cn.name);
+  } finally {
+    await s.setAndSync({ einvoiceProvider: 'fake' } as never);
+  }
   return cn.name;
 }
 

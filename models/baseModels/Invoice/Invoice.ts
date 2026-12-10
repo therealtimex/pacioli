@@ -56,6 +56,7 @@ import {
   partyAddressSnapshotFormula,
 } from './addressSnapshot';
 import {
+  assertAdjustableEInvoice,
   assertCancellableEInvoice,
   einvoiceSnapshotFormula,
 } from 'models/einvoice/einvoiceBlock';
@@ -521,6 +522,10 @@ export abstract class Invoice extends Transactional {
         t`Returns of invoices that redeemed loyalty points are not supported yet.`
       );
     }
+
+    // Pacioli (#114 round 6a): a sales credit note isn't posted while the
+    // e-invoice it would adjust isn't issued (models/einvoice/einvoiceBlock.ts).
+    await assertAdjustableEInvoice(this);
 
     this._submitting = true;
     const partyDoc = (await this.fyo.doc.getDoc(
