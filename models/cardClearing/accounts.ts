@@ -61,7 +61,8 @@ export type CardClearingCode =
   | 'ACCOUNT_CLOSED'
   | 'NOT_A_CLEARING_ACCOUNT'
   | 'NOT_A_FEE_ACCOUNT'
-  | 'PARENT_HAS_POSTINGS';
+  | 'PARENT_HAS_POSTINGS'
+  | 'PARENT_IS_CLEARING';
 
 export class CardClearingError extends Error {
   constructor(
@@ -286,7 +287,9 @@ async function make(
   fyo: Fyo,
   rows: Row[],
   p: Planned,
-  accountType: 'Bank' | null
+  accountType: 'Bank' | null,
+  /** Card on Circular 99: typing 113 Bank keeps card takings on it. */
+  typeBankHint = false
 ): Promise<{ name: string; parentMadeGroup?: string }> {
   const parent = p.code
     ? rows.find((r) => r.accountNumber === p.parent) ??
@@ -310,9 +313,11 @@ async function make(
         'PARENT_HAS_POSTINGS',
         `${plannedName(p)} goes under ${
           parent.name
-        }, which has postings of its own, so it can't hold a sub-account. Give ${
-          parent.name
-        } the type Bank in the chart of accounts to keep card takings on it, or ask your accountant. Nothing was made.`,
+        }, which has postings of its own, so it can't hold a sub-account. ${
+          typeBankHint
+            ? `Give ${parent.name} the type Bank in the chart of accounts to keep card takings on it, or ask your accountant.`
+            : 'Ask your accountant where these card takings should go.'
+        } Nothing was made.`,
         parent.name
       );
   }
@@ -391,7 +396,36 @@ export async function ensureCardClearingAccounts(
         created: false,
       };
     } else {
-      const made = await make(fyo, rows, want, 'Bank');
+      // tools r151b (verify2 r151 S3-1): a Circular 99 113 kept as one
+      // Bank account (Card's clearing account, as above) can't take a
+      // second processor's under it: it would become a group, and
+      // createSubAccount would move what named it (Card's method too) to
+      // the new account.
+      const leaf113 = chart.clearingAlso
+        ? rows.find((r) => r.accountNumber === chart.clearingAlso)
+        : undefined;
+      if (
+        name !== CARD_METHOD &&
+        leaf113 &&
+        !leaf113.isGroup &&
+        leaf113.accountType === 'Bank'
+      )
+        throw new CardClearingError(
+          'PARENT_IS_CLEARING',
+          `${
+            leaf113.name
+          } is kept as one account of type Bank, where card takings go, so ${plannedName(
+            want
+          )} for "${name}" can't go under it. Ask your accountant where a second processor's card takings should go. Nothing was made.`,
+          leaf113.name
+        );
+      const made = await make(
+        fyo,
+        rows,
+        want,
+        'Bank',
+        name === CARD_METHOD && !!chart.clearingAlso
+      );
       clearing = { name: made.name, accountNumber: want.code, created: true };
       if (made.parentMadeGroup) clearing.parentMadeGroup = made.parentMadeGroup;
       rows = await accountRows(fyo);

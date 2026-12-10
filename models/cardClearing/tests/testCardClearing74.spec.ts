@@ -20,6 +20,7 @@ import {
   ensureCardClearingAccounts,
 } from 'models/cardClearing/accounts';
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
+import { invokeAgentTool } from 'agent-tools/invoke';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -394,6 +395,85 @@ test('Circular 99: a 113 the owner typed Bank is used; a 1131 already there is u
   t.end();
 });
 
+// tools r151b (verify2 r151 S3-1): a second processor when Circular 99's
+// 113 is itself Card's clearing account (typed Bank by the owner).
+test('Circular 99, 113 typed Bank and Card on it: a second processor is refused; 113 stays a leaf and Card stays on it', async (t) => {
+  for (const posted of [false, true]) {
+    const fyo = await company('Vietnam', 'tt99');
+    const n113 = (await byNumber(fyo, '113'))!;
+    const d = await fyo.doc.getDoc(ModelNameEnum.Account, n113);
+    await d.setAndSync('accountType', 'Bank');
+    const card = await ensureCardClearingAccounts(fyo);
+    if (posted) await journal(fyo, n113, (await byNumber(fyo, '1111'))!);
+    const count = await accountCount(fyo);
+    const b = await refusal(
+      ensureCardClearingAccounts(fyo, 'Card (Processor B)')
+    );
+    t.deepEqual(
+      [
+        card.clearing.name,
+        b?.isCardError,
+        b?.code,
+        b?.account,
+        /is kept as one account of type Bank/.test(b?.message ?? ''),
+        /Give .* the type Bank/.test(b?.message ?? ''),
+        /Nothing was made\.$/.test(b?.message ?? ''),
+        (await account(fyo, n113))?.group,
+        (await methods(fyo)).find((m) => m[0] === 'Card')?.[2],
+        (await methods(fyo)).some((m) => m[0] === 'Card (Processor B)'),
+        await accountCount(fyo),
+      ],
+      [
+        n113,
+        true,
+        'PARENT_IS_CLEARING',
+        n113,
+        true,
+        false,
+        true,
+        false,
+        n113,
+        false,
+        count,
+      ],
+      `${
+        posted ? 'with' : 'without'
+      } postings on 113: PARENT_IS_CLEARING in words; nothing made, 113 a leaf, Card on 113`
+    );
+  }
+
+  // An untyped 113 with postings: Card is told it may type 113 Bank; a
+  // second processor isn't (that would only bring the refusal above).
+  const fyo = await company('Vietnam', 'tt99');
+  await journal(
+    fyo,
+    (await byNumber(fyo, '113'))!,
+    (await byNumber(fyo, '1111'))!
+  );
+  const c = await refusal(ensureCardClearingAccounts(fyo));
+  const p = await refusal(
+    ensureCardClearingAccounts(fyo, 'Card (Processor B)')
+  );
+  t.deepEqual(
+    [
+      [c?.code, /Give .* the type Bank/.test(c?.message ?? '')],
+      [
+        p?.code,
+        /Give .* the type Bank/.test(p?.message ?? ''),
+        /Ask your accountant where these card takings should go\./.test(
+          p?.message ?? ''
+        ),
+      ],
+    ],
+    [
+      ['PARENT_HAS_POSTINGS', true],
+      ['PARENT_HAS_POSTINGS', false, true],
+    ],
+    'an untyped 113 with postings: Card may type it Bank; a second processor is sent to the accountant'
+  );
+  t.end();
+});
+
 test('refusals in words, and a refusal makes nothing', async (t) => {
   // 113 with postings of its own can't hold 1131.
   const posted = await company('Vietnam', 'tt99');
@@ -529,6 +609,34 @@ test('a Card method that is already there is left as it is', async (t) => {
     [r.clearing.created, r.method],
     [true, { name: 'Card', account: bank, created: false, onClearing: false }],
     'the accounts are made; the method keeps its account (re-pointing it is the switch’s)'
+  );
+  t.end();
+});
+
+// tools r151b (core-dev-2's reading S3): the nonprofit's 6210 "Merchant
+// fees" is on Form 990 Part IX line 24e, not left for the preparer.
+test('US nonprofit with card clearing on: Form 990 Part IX puts 6210 on 24e (management); nothing unmapped', async (t) => {
+  const fyo = await company('United States', 'nonprofit');
+  const r = await ensureCardClearingAccounts(fyo);
+  await journal(fyo, r.fees.name, r.clearing.name);
+  const out = (
+    await invokeAgentTool(fyo, 'get_form_990_summary', {
+      fiscalYear: '2026',
+      firstTaxYear: '2026',
+    })
+  ).result as Any;
+  const line = (l: string) =>
+    (out.partIX.lines as Any[]).find((x) => x.line === l);
+  t.deepEqual(
+    [
+      r.fees.accountNumber,
+      out.partIX.unmappedToLine,
+      [line('24e')?.total, line('24e')?.management],
+      line('11g')?.total,
+      out.partIX.check.ties,
+    ],
+    ['6210', [], ['1000.00', '1000.00'], '0.00', true],
+    '6210 on 24e in the management column; unmappedToLine empty; not on 11g; the check ties'
   );
   t.end();
 });

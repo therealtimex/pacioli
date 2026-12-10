@@ -106,10 +106,11 @@
 # r131b); 367 with testUsPayrollYear (#103, core r104); 368 with
 # testUiR150 (#103, ui r150); 369 with testUiR151 (#116 #103, ui r151);
 # 370 with testCheckInvariants (#108, core2 r133); 371 with testUiR152
-# (#116, ui r152); 372 with testAlreadyDecided70 (#70, agent r197).
+# (#116, ui r152); 372 with testAlreadyDecided70 (#70, agent r197); 373
+# with testCardClearing74 (#74, tools r151).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=372
+MIN_SPEC_FILES=373
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

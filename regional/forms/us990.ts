@@ -968,6 +968,10 @@ export const PART_IX_LINES: readonly PartIXLine[] = [
   {
     line: '24e',
     label: 'All other expenses',
-    prefixes: ['5400', '7300', '69'],
+    // tools r151b (#74, core-dev-2's reading S3): 6210 "Merchant fees",
+    // made on first use beside 6200 by card clearing
+    // (models/cardClearing/accounts.ts): card processing fees aren't
+    // fees for services (11g).
+    prefixes: ['5400', '7300', '6210', '69'],
   },
 ];
