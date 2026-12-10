@@ -208,8 +208,15 @@ export async function usForm941Preview(
     .sort(([x], [z]) => x.localeCompare(z))
     .map(([date, v]) => ({ date, liability: toAmount(v) }));
   const under = mine.some((d) => d.kind === 'with-return');
+  // Line 16's boxes: monthly "for the entire quarter", semiweekly "for any
+  // part of this quarter" (task 103p, FINDING-line16): a monthly depositor
+  // whose taxes reached $100,000 is semiweekly from the next day (Pub 15
+  // §11). A next-day deposit already rules out under-2500 (no with-return
+  // due in such a quarter, schedule.ts).
   const box: Form941Preview['line16']['box'] = under
     ? 'under-2500'
+    : yd.becameSemiweekly && yd.becameSemiweekly <= to
+    ? 'semiweekly'
     : yd.schedule.value;
   const total16 = all941.total;
 

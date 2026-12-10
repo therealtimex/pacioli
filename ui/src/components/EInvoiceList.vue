@@ -6,6 +6,9 @@
  * number. Each invoice opens its e-invoice's own page. Below 640 px, one
  * card per row. An invoice Pacioli doesn't issue isn't listed (the view
  * holds records only): one line says where its reason is.
+ *
+ * ui r146 (tools r138): a credit note's row says which invoice it adjusts
+ * and, queued behind it, that it waits for that one.
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
@@ -108,6 +111,12 @@ const number = (series: string | null, n: string | null) =>
                 data-test="einvoice-open"
                 >{{ r.invoice }}</router-link
               >
+              <span
+                v-if="r.kind === 'adjusting' && r.adjusts"
+                class="block text-sm text-text-muted break-all"
+                data-test="einvoice-row-adjusts"
+                >{{ t('einv.list.adjusts', { invoice: r.adjusts }) }}</span
+              >
             </td>
             <td
               role="cell"
@@ -138,6 +147,12 @@ const number = (series: string | null, n: string | null) =>
                 class="block text-sm break-all"
                 data-test="einvoice-number"
                 >{{ number(r.issue!.series, r.issue!.number) }}</span
+              >
+              <span
+                v-if="r.waitingFor"
+                class="block text-sm break-all"
+                data-test="einvoice-row-waiting"
+                >{{ t('einv.list.waiting', { invoice: r.waitingFor }) }}</span
               >
             </td>
           </tr>

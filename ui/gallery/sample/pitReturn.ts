@@ -414,7 +414,7 @@ export const CIT_2026_STATED: CitQuarters = {
     paidAfterYearEnd: '60000000.00',
     provisionalPaidPercent: 90,
     requiredShare: {
-      ...CIT_2026_SHORT.yearTotals.requiredShare,
+      ...CIT_2026_SHORT.yearTotals.requiredShare!,
       priorYearLeftOut: '10000000.00',
     },
     meetsShare: true,

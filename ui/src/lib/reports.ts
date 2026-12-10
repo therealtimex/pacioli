@@ -466,6 +466,31 @@ export interface FormSummary {
   applies: boolean;
 }
 
+/**
+ * ui r146 (issue 110-5): the organization type a Vietnamese form is for, by
+ * the circular it follows (its basis): Circular 133/2016's forms are
+ * tt133's, Circular 99/2025's (B01-DN, B02-DN, B03-DN) tt99's; null for
+ * any other form.
+ */
+export function formTypeOf(
+  f: Pick<FormSummary, 'country' | 'basis'>
+): 'tt133' | 'tt99' | null {
+  if (f.country !== 'Vietnam') return null;
+  if (/\b99\/2025\/TT-BTC/.test(f.basis)) return 'tt99';
+  if (/\b133\/2016\/TT-BTC/.test(f.basis)) return 'tt133';
+  return null;
+}
+
+/**
+ * Another organization type's form, in this company's own country: not
+ * offered to it. A form of another country isn't another type's: it stays
+ * as before (listed, "not for this company").
+ */
+export const isOtherTypeForm = (
+  f: FormSummary,
+  country: string | null | undefined
+) => !f.applies && f.country === country && formTypeOf(f) !== null;
+
 export interface FormTerm {
   prefixes?: string[];
   accounts?: string[];

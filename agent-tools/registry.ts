@@ -106,6 +106,11 @@ import {
   setAccountScheduleCLineTool,
 } from './tools/usScheduleC';
 import {
+  getDepositScheduleTool,
+  getForm941Tool,
+  getPayrollLiabilitiesTool,
+} from './tools/usPayrollTaxes';
+import {
   getDonorAcknowledgmentCheckTool,
   getDonorContributionsTool,
   printDonorLetterTool,
@@ -489,6 +494,10 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getForm990Summary,
     // #99: the Schedule C summary (preview).
     getScheduleCSummary,
+    // #103 round 4 (task 103p): US payroll taxes, previews.
+    getPayrollLiabilitiesTool,
+    getDepositScheduleTool,
+    getForm941Tool,
     listAgentActions,
     importBankStatement,
     listUnreconciledBankLinesTool,

@@ -148,7 +148,7 @@ const CASES: Case[] = [
       ],
     ],
     retained: (a) => a('4212'),
-    closingDrafts: 3,
+    closingDrafts: 4, // core r100: and the year start
     profit: '25600000.00',
   },
   {
@@ -200,6 +200,7 @@ for (const c of CASES) {
   const H = helpers(c.fyo, c.label.slice(0, 2));
   const code = (x: string) => (c.label === 'TT133' ? accountName(x) : x);
   let drafts: string[] = [];
+  let inYear: string[] = [];
 
   test(`${c.label}: a year, closed and posted`, async (t) => {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -212,6 +213,11 @@ for (const c of CASES) {
     await H.post(names);
     const out = await H.write('create_draft_closing_entries', { toDate: c.to });
     drafts = out.drafts.map((d: Any) => d.name);
+    // core r100: a VN close also drafts the year start, dated the next
+    // fiscal year's first day: posted with them, outside this year's reads.
+    inYear = (out.entries as Any[])
+      .filter((e) => e.purpose !== 'yearStart')
+      .map((e) => e.journalEntry.name as string);
     t.deepEqual(
       [out.profit, drafts.length, out.retainedEarningsAccount],
       [c.profit, c.closingDrafts, c.retained(code)],
@@ -230,7 +236,7 @@ for (const c of CASES) {
     });
     t.deepEqual(
       (ce.closingEntries as Any[]).map((e) => [e.name, e.recognisedBy]).sort(),
-      drafts.map((d) => [d, 'entryType']).sort(),
+      inYear.map((d) => [d, 'entryType']).sort(),
       'the closing entries, recognised by their type'
     );
     const row = (key: string) => (ce.rows as Any[]).find((r) => r.row === key);
@@ -296,7 +302,7 @@ for (const c of CASES) {
     );
     t.deepEqual(
       (cf.basis.closingEntries as Any[]).map((e) => e.name).sort(),
-      [...drafts].sort(),
+      [...inYear].sort(),
       'it recognises the closing entries'
     );
   });

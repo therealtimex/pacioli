@@ -53,6 +53,12 @@ export default defineEntry({
       render: () => card(EINV_UNKNOWN),
     },
     {
+      id: 'refused-cancelled',
+      kind: 'other',
+      label: 'Refused, then cancelled in the books: nothing to do (ui r146)',
+      render: () => card({ ...EINV_REFUSED, invoiceCancelled: true }),
+    },
+    {
       id: 'not-signed',
       kind: 'other',
       label: 'Not issued, with the reason',

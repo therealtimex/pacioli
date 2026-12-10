@@ -210,8 +210,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   }
 
   /**
-   * issue 112: an accounting book as a PDF (`GET
-   * /api/view/accounting-book.pdf?book&from&to`), approver only.
+   * Task 108b (issue 108, core2 r122): an accounting book as a PDF (`GET
+   * /api/view/accounting-book.pdf?book&from&to&account&party`), for an
+   * approver only (the owner or a named approver; a viewer is refused).
+   * Issue 112's household page prints its book with it too.
    */
   async function bookPdf(
     token: string,

@@ -645,6 +645,26 @@ test('C: allowed for an original (not a credit note) and for an issued original'
   t.pass('no refusal for an original, or a credit note it allows');
 });
 
+test('the start day (verify2 r63 S4-1): an original and its credit note both dated einvoiceFrom', async (t) => {
+  const o = await posted('2026-04-01');
+  await sweep(fyo);
+  await runWorker(fyo, deps);
+  const rec = (await issueOf(fyo, o))!;
+  t.equal(
+    rec.status,
+    'issued',
+    `the original issued as ${rec.series} ${rec.number}`
+  );
+  const cn = await creditNote(o, '2026-04-01');
+  const got = await check(cn);
+  t.deepEqual(
+    [got.issues, got.reason ?? null, got.original?.invoice, got.original?.date],
+    [true, null, o, '2026-04-01'],
+    'on einvoiceFrom itself: issues, against the original of that day (not before-einvoicing)'
+  );
+  await run('discard_draft', { schemaName: SI, name: cn });
+});
+
 test('cleanup', async () => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await closeTestFyo(fyo, __filename);

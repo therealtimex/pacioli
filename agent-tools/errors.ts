@@ -341,7 +341,9 @@ export function toAgentToolError(err: unknown): AgentToolError {
       err.code === 'CLOSING_DRAFT_EXISTS' ||
       err.code === 'CLOSING_NOTHING_TO_CLOSE'
         ? 'CONFLICT'
-        : err.code === 'CLOSING_ACCOUNT_NOT_MAPPED'
+        : err.code === 'CLOSING_ACCOUNT_NOT_MAPPED' ||
+          // core r100: the VN year start's order, stale amount and lock.
+          err.code.startsWith('CLOSING_YEAR_START_')
         ? 'BUSINESS_RULE_VIOLATION'
         : 'VALIDATION_ERROR';
     return new AgentToolError(code, message, {

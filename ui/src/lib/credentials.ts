@@ -14,6 +14,7 @@
  */
 
 import { documentTypeName } from './docTypes';
+import { bookCode } from './accountingBooks';
 
 /** One sign-in, as `GET /api/approvals/credentials` lists it (never a token). */
 export interface Credential {
@@ -94,11 +95,14 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'general-ledger',
   'ledger',
   'statutory-forms',
+  'accounting-books',
   'vat',
   'vat-return',
   'pit-return',
   'cit-quarters',
   'cit-return',
+  // task 103p (lead's acceptance of PLAN): nothing per person on it.
+  'payroll-taxes',
   'einvoices',
   'einvoice',
   // task 99 v2 (lead's decision): Schedule C reads like the tax pages.
@@ -302,6 +306,7 @@ const VIEW_WORDS: Record<string, string> = {
   'cash-flow': 'nav.cashFlow',
   'changes-in-equity': 'nav.changesInEquity',
   'statutory-forms': 'nav.statutoryForms',
+  'accounting-books': 'nav.accountingBooks',
   dimensions: 'nav.dimensions',
   budgets: 'nav.budgets',
   'project-comparison': 'nav.projectComparison',
@@ -311,6 +316,7 @@ const VIEW_WORDS: Record<string, string> = {
   'pit-return': 'nav.pitReturn',
   'cit-quarters': 'nav.citQuarters',
   'cit-return': 'nav.citReturn',
+  'payroll-liabilities': 'payrollTaxes.read.liabilities',
   einvoices: 'nav.einvoices',
   'schedule-c-summary': 'nav.scheduleC',
   'gst-register': 'nav.gst',
@@ -378,6 +384,18 @@ export function readText(
         : 'credentials.read.formPdf',
       { form: p.form }
     )}${range}`;
+  // task 108b (core2 r122): an accounting book, and its PDF, by the
+  // book's form code ("S12-DNN").
+  if (
+    (k.view === 'accounting-book' || k.view === 'accounting-book.pdf') &&
+    p.book
+  )
+    return `${tr(
+      k.view === 'accounting-book'
+        ? 'credentials.read.book'
+        : 'credentials.read.bookPdf',
+      { book: bookCode(p.book) }
+    )}${range}`;
   if (k.view === 'sources') {
     const doc = docOf(tr, r.path, 'sources');
     return doc ? tr('credentials.read.sources', { doc }) : r.route;
@@ -389,6 +407,19 @@ export function readText(
   // ui r144: the CIT return by its year too.
   if (k.view === 'cit-return' && p.year)
     return `${tr('nav.citReturn')}, ${p.year}`;
+  // task 103p: Form 941 and the deposit schedule by their quarter or year.
+  if (k.view === 'form-941' && p.year && p.quarter)
+    return tr('payrollTaxes.read.form941', {
+      year: p.year,
+      quarter: p.quarter,
+    });
+  if (k.view === 'deposit-schedule' && p.year)
+    return p.quarter
+      ? tr('payrollTaxes.read.scheduleQuarter', {
+          year: p.year,
+          quarter: p.quarter,
+        })
+      : tr('payrollTaxes.read.schedule', { year: p.year });
   // task 114p v2 (Product/UX S3 10): one invoice's e-invoice by its name.
   if (k.view === 'einvoices' && p.invoice)
     return tr('credentials.read.einvoice', { invoice: p.invoice });

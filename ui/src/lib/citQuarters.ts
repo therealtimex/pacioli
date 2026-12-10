@@ -38,7 +38,8 @@ export interface CitQuarters {
     note: string;
   } | null;
   yearTotals: {
-    annualEstimate: string;
+    /** agent r186: optional; null when not given. */
+    annualEstimate: string | null;
     annualFinalised: string | null;
     setAside: string;
     setAsidePercentOfEstimate: number | null;
@@ -47,6 +48,7 @@ export interface CitQuarters {
     paidAfterYearEnd: string;
     paidAhead: string;
     provisionalPaidPercent: number | null;
+    /** null: neither the estimate nor the finalised tax given (agent r186). */
     requiredShare: {
       percent: number;
       basis: string;
@@ -55,8 +57,10 @@ export interface CitQuarters {
       cite: string;
       priorYearLeftOut: string;
       caveat: string;
-    };
-    meetsShare: boolean;
+    } | null;
+    meetsShare: boolean | null;
+    /** The server's words when the 80% isn't measured. */
+    shareNotMeasured?: string;
     perQuarter: string;
   };
   ledger: {
@@ -130,8 +134,9 @@ export function percentOf(part: string, whole: string | null): string | null {
 
 /**
  * The view's query from the inputs, or the fields that aren't right (i18n
- * keys by field): the year from 2026, the estimate needed, every amount
- * whole đồng of 0 or more.
+ * keys by field): the year from 2026, every amount whole đồng of 0 or
+ * more. The estimate is optional (agent r186): without it, or the
+ * finalised tax, the quarters are read and the 80% isn't measured.
  */
 export function citQuery(
   i: CitInputs
@@ -143,8 +148,6 @@ export function citQuery(
   if (!/^\d{4}$/.test(i.year) || Number(i.year) < CIT_FIRST_YEAR)
     problems.year = 'citQuarters.problem.year';
   else query.year = i.year;
-  if (!i.annualEstimate.trim())
-    problems.annualEstimate = 'citQuarters.problem.estimate';
   for (const k of [
     'annualEstimate',
     'annualFinalised',
@@ -217,16 +220,18 @@ export function citQuartersCsv(c: CitQuarters): string {
     [],
     ['openingOwed', c.openingOwed.amount],
     ['priorYearInQ1', c.priorYearInQ1?.amount ?? ''],
-    ['annualEstimate', y.annualEstimate],
+    ['annualEstimate', y.annualEstimate ?? ''],
     ['annualFinalised', y.annualFinalised ?? ''],
     ['setAside', y.setAside],
     ['provisionalPaid', y.provisionalPaid],
     ['paidAfterYearEnd', y.paidAfterYearEnd],
-    [
-      `requiredShare (${y.requiredShare.percent}%, ${y.requiredShare.basis})`,
-      y.requiredShare.amount,
-    ],
-    ['meetsShare', y.meetsShare ? 'yes' : 'no'],
+    y.requiredShare
+      ? [
+          `requiredShare (${y.requiredShare.percent}%, ${y.requiredShare.basis})`,
+          y.requiredShare.amount,
+        ]
+      : ['requiredShare', 'not measured'],
+    ['meetsShare', y.meetsShare === null ? '' : y.meetsShare ? 'yes' : 'no'],
   ];
   return `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }

@@ -71,6 +71,8 @@ const REPORTS: Link[] = [
   { to: '/cit-quarters', key: 'nav.citQuarters', vietnam: true },
   // issue 109 part 3 (ui r144): the CIT return 03/TNDN, Vietnam only.
   { to: '/cit-return', key: 'nav.citReturn', vietnam: true },
+  // task 108b (issue 108): TT133's accounting books, Vietnam only.
+  { to: '/books', key: 'nav.accountingBooks', vietnam: true },
   // issue 99 (task 99): Schedule C, for a US sole proprietor only.
   { to: '/schedule-c', key: 'nav.scheduleC', soleProprietor: true },
   // r40 (#24): India's GST register, for an India company only.
@@ -81,6 +83,8 @@ const REPORTS: Link[] = [
   { to: '/budgets/projects', key: 'nav.projectComparison' },
   // #91: donors, acknowledgment letters and the quid pro quo check.
   { to: '/donors', key: 'nav.donors', us: true },
+  // issue 103 round 4 (task 103p): US payroll taxes, a preview.
+  { to: '/payroll-taxes', key: 'nav.payrollTaxes', us: true },
   // #90: donor restrictions, for a company on the US nonprofit pack only.
   { to: '/restrictions', key: 'nav.restrictions', pack: true },
 ];
@@ -337,6 +341,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'cit-quarters': 'citQuarters.title',
   household: 'household.title',
   'cit-return': 'citReturn.title',
+  'payroll-taxes': 'payrollTaxes.title',
   einvoices: 'einv.title',
   einvoice: 'einv.title',
   'schedule-c': 'scheduleC.title',
@@ -345,6 +350,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'cash-flow': 'cf.title',
   'changes-in-equity': 'ce.title',
   'statutory-forms': 'forms.title',
+  'accounting-books': 'books.title',
   'tax-templates': 'tax.title',
   contacts: 'contacts.title',
   'party-statement': 'statement.title',
@@ -413,8 +419,10 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'cit-quarters': 'full',
   'cit-return': 'full',
   'schedule-c': '72',
+  'payroll-taxes': 'full',
   'gst-register': 'full',
   'statutory-forms': 'full',
+  'accounting-books': 'full',
   budgets: 'full',
   'project-comparison': 'full',
   quotes: 'full',
