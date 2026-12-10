@@ -117,6 +117,12 @@ interface Planned {
   label: string;
   /** The parent: its number, or its name on the Standard chart. */
   parent: string;
+  /**
+   * agent r205 (Product/UX r157 S4): the label a second processor's
+   * account was made with before, "Card Clearing (Card (Processor B))".
+   * Still found, never renamed.
+   */
+  before?: string;
 }
 
 interface ChartPlan {
@@ -212,20 +218,33 @@ async function accountRows(fyo: Fyo): Promise<Row[]> {
 const plannedName = (p: Planned) =>
   p.code ? `${p.code} - ${p.label}` : p.label;
 
-/** A second processor's account: its method's name after the label. */
+/**
+ * A second processor's account: its method's name after the label, with
+ * no brackets inside brackets (agent r205, Product/UX r157 S4): "Card
+ * (Processor B)" makes "Card Clearing: Processor B", any other method M
+ * "Card Clearing: M". An account made before with "Card Clearing (M)" is
+ * still found and kept as it is named.
+ */
 function forMethod(p: Planned, method: string, rows: Row[]): Planned {
   if (method === CARD_METHOD) return p;
-  const label = `${p.label} (${method})`;
-  if (!p.code) return { ...p, label };
+  const processor = /^Card \((.+)\)$/.exec(method)?.[1]?.trim() || method;
+  const label = `${p.label}: ${processor}`;
+  const before = `${p.label} (${method})`;
+  if (!p.code) return { ...p, label, before };
   const base = p.code;
   // Numbered charts: the method's own account, else the next free
   // detail code after the default's (1128-02, 1128-03, …).
   const own = rows.find(
     (r) =>
-      r.name.endsWith(` - ${label}`) &&
+      (r.name.endsWith(` - ${label}`) || r.name.endsWith(` - ${before}`)) &&
       !!r.accountNumber?.startsWith(`${base}-`)
   );
-  if (own) return { ...p, code: own.accountNumber, label };
+  if (own)
+    return {
+      ...p,
+      code: own.accountNumber,
+      label: own.name.endsWith(` - ${before}`) ? before : label,
+    };
   for (let i = 2; i < 100; i++) {
     const code = `${base}-${String(i).padStart(2, '0')}`;
     if (!rows.some((r) => r.accountNumber === code))
@@ -248,7 +267,10 @@ const closed = (r: Row) =>
 function existing(rows: Row[], p: Planned): Row | undefined {
   return (
     (p.code ? rows.find((r) => r.accountNumber === p.code) : undefined) ??
-    rows.find((r) => r.name === plannedName(p))
+    rows.find((r) => r.name === plannedName(p)) ??
+    (p.before
+      ? rows.find((r) => r.name === plannedName({ ...p, label: p.before! }))
+      : undefined)
   );
 }
 
