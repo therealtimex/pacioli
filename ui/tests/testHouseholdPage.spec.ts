@@ -95,7 +95,9 @@ function mocks(answer: (q: Record<string, unknown>) => unknown) {
       return {
         bytes: new Uint8Array([37, 80, 68, 70]),
         mediaType: 'application/pdf',
-        fileName: `${String(params.book)}-${String(params.from)}-${String(params.to)}.pdf`,
+        fileName: `${String(params.book)}-${String(params.from)}-${String(
+          params.to
+        )}.pdf`,
       };
     },
   };
@@ -127,7 +129,11 @@ test('issue 112 1: the page: one read for the period, the preview on top, the PD
     [{ name: 'household', query: { from: '2026-08-01', to: '2026-08-31' } }],
     'reads the household view once, for the address’s period'
   );
-  t.equal(page.text('household-preview'), en()['household.preview'], 'the preview');
+  t.equal(
+    page.text('household-preview'),
+    en()['household.preview'],
+    'the preview'
+  );
   t.ok(page.before('household-preview', 'household-sheet'), 'on top');
   await page.click('household-pdf');
   t.deepEqual(
@@ -144,7 +150,12 @@ test('issue 112 1: the page: one read for the period, the preview on top, the PD
     route: '/household?from=2026-08-01&to=2026-08-31',
     mocks: mocks(
       () =>
-        new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'This company is not a household business', null)
+        new ApiError(
+          422,
+          'BUSINESS_RULE_VIOLATION',
+          'This company is not a household business',
+          null
+        )
     ),
   });
   t.ok(
@@ -184,7 +195,12 @@ test('issue 112 2: near the threshold: money in and out, the status, the rule, n
         .map((n) => flat(n)),
     ]),
     [
-      ['entry', '2026-08-15', 'Bán hàng tại quầy ngày 15/08/2026 (2 hóa đơn)', '100,000,000'],
+      [
+        'entry',
+        '2026-08-15',
+        'Bán hàng tại quầy ngày 15/08/2026 (2 hóa đơn)',
+        '100,000,000',
+      ],
       ['total', '', 'Tổng cộng', '100,000,000'],
     ],
     'S1a-HKD: a till day and the total'
@@ -192,7 +208,11 @@ test('issue 112 2: near the threshold: money in and out, the status, the rule, n
   // #71: the book scrolls in its own frame, focusable and named.
   const frame = s.one('household-book-frame')!;
   t.deepEqual(
-    [frame.props.role, String(frame.props.tabindex), !!frame.props['aria-label']],
+    [
+      frame.props.role,
+      String(frame.props.tabindex),
+      !!frame.props['aria-label'],
+    ],
     ['region', '0', true],
     'the book’s frame: a named region that takes focus'
   );
@@ -201,11 +221,20 @@ test('issue 112 2: near the threshold: money in and out, the status, the rule, n
 
 test('issue 112 3: over it: the duty in the page’s language; no status set; a year the table lacks', async (t) => {
   const vi = await sheet(HOUSEHOLD_CROSSED, 'vi');
-  t.equal(vi.text('household-status'), words('vi')['household.status.crossed'], 'đã vượt ngưỡng');
+  t.equal(
+    vi.text('household-status'),
+    words('vi')['household.status.crossed'],
+    'đã vượt ngưỡng'
+  );
   t.ok(/30 ngày/.test(vi.text('household-duty')), 'the duty, in Vietnamese');
-  t.ok(vi.text('household-crossed-on').includes('15'), 'over it since 15 November');
   t.ok(
-    vi.text('household-tax-status').includes(words('vi')['household.taxStatusUnset']),
+    vi.text('household-crossed-on').includes('15'),
+    'over it since 15 November'
+  );
+  t.ok(
+    vi
+      .text('household-tax-status')
+      .includes(words('vi')['household.taxStatusUnset']),
     'no tax status set: said'
   );
   vi.unmount();
@@ -229,7 +258,16 @@ test('issue 112 4: words in an amount cell stay words; a check that does not tie
         {
           key: 'x',
           heading: '',
-          rows: [{ kind: 'groupVat', cells: { postingDate: '', description: 'Thuế GTGT', amount: words68 } }],
+          rows: [
+            {
+              kind: 'groupVat',
+              cells: {
+                postingDate: '',
+                description: 'Thuế GTGT',
+                amount: words68,
+              },
+            },
+          ],
         },
       ],
       checks: [
@@ -243,8 +281,14 @@ test('issue 112 4: words in an amount cell stay words; a check that does not tie
     },
   };
   const s = await sheet(odd);
-  t.ok(flat(s.one('household-book-table')).includes(words68), 'the words, as they are');
-  t.ok(s.text('household-untied').includes('book 2.00'), 'the difference shown');
+  t.ok(
+    flat(s.one('household-book-table')).includes(words68),
+    'the words, as they are'
+  );
+  t.ok(
+    s.text('household-untied').includes('book 2.00'),
+    'the difference shown'
+  );
   s.unmount();
 });
 
@@ -283,9 +327,15 @@ test('issue 112 6: the words, in en, vi and pl', async (t) => {
     [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
   for (const lang of ['vi', 'pl'] as const) {
     const w = words(lang);
-    t.deepEqual(keys.filter((k) => w[k] === undefined), [], `${lang}: every word`);
     t.deepEqual(
-      keys.filter((k) => w[k] && params(w[k]).join() !== params(en()[k]).join()),
+      keys.filter((k) => w[k] === undefined),
+      [],
+      `${lang}: every word`
+    );
+    t.deepEqual(
+      keys.filter(
+        (k) => w[k] && params(w[k]).join() !== params(en()[k]).join()
+      ),
       [],
       `${lang}: the same placeholders`
     );
@@ -295,6 +345,12 @@ test('issue 112 6: the words, in en, vi and pl', async (t) => {
 });
 
 test('issue 112: teardown', (t) => {
+  // A later spec's nav reads the country and type (testNavSections,
+  // testApprovalUi): leave the session as found.
+  const s = ses();
+  s.signOut();
+  Object.assign(s.session, { company: null, companyView: null, lang: 'en' });
+  t.equal(s.session.companyView, null, 'no company view left behind');
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
 });

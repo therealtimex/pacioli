@@ -40,7 +40,7 @@ export const HOUSEHOLD_TAX_STATUSES = [
   'revenuePercent',
   'taxableIncome',
 ] as const;
-export type HouseholdTaxStatusValue = (typeof HOUSEHOLD_TAX_STATUSES)[number];
+export type HouseholdTaxStatusValue = typeof HOUSEHOLD_TAX_STATUSES[number];
 
 /** Each status's words, and the books Circular 152 gives it. */
 export const HOUSEHOLD_TAX_STATUS_WORDS: Record<
@@ -98,14 +98,23 @@ export interface HouseholdTaxStatusRow {
 }
 
 const dateString = (v: unknown) =>
-  v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '').slice(0, 10);
+  v instanceof Date
+    ? v.toISOString().slice(0, 10)
+    : String(v ?? '').slice(0, 10);
 
 /** Every row, by effectiveFrom, then the order recorded. */
 export async function householdTaxStatusHistory(
   fyo: Fyo
 ): Promise<HouseholdTaxStatusRow[]> {
   const rows = (await fyo.db.getAllRaw(HOUSEHOLD_TAX_STATUS, {
-    fields: ['name', 'status', 'effectiveFrom', 'approverId', 'reason', 'actionId'],
+    fields: [
+      'name',
+      'status',
+      'effectiveFrom',
+      'approverId',
+      'reason',
+      'actionId',
+    ],
   })) as Record<string, unknown>[];
   return rows
     .map((r) => ({
@@ -154,7 +163,10 @@ export async function setHouseholdTaxStatus(
   const status = input.status as HouseholdTaxStatusValue;
   const { inForce } = await householdTaxStatusOn(fyo, input.effectiveFrom);
   // The same status already in force from that very day: nothing to add.
-  if (inForce?.status === status && inForce.effectiveFrom === input.effectiveFrom)
+  if (
+    inForce?.status === status &&
+    inForce.effectiveFrom === input.effectiveFrom
+  )
     return {
       status,
       effectiveFrom: input.effectiveFrom,
@@ -183,13 +195,18 @@ export async function setHouseholdTaxStatus(
       actionId,
     })
     .sync();
-  return { status, effectiveFrom: input.effectiveFrom, changed: true, actionId };
+  return {
+    status,
+    effectiveFrom: input.effectiveFrom,
+    changed: true,
+    actionId,
+  };
 }
 
 /** The settings' answer for a household (null for any other company). */
 export async function householdTaxStatusSettings(fyo: Fyo, asOf: string) {
-  if ((await storedOrganizationType(fyo)) !== 'household')
-    return { householdTaxStatus: null };
+  // Another company's settings stay as they were, without the key.
+  if ((await storedOrganizationType(fyo)) !== 'household') return {};
   const { inForce, history } = await householdTaxStatusOn(fyo, asOf);
   return {
     householdTaxStatus: {
@@ -217,7 +234,12 @@ export async function householdThreshold(fyo: Fyo, asOf: string) {
   if (asOf < checked.from || asOf > checked.through)
     throw fieldError(
       'asOf',
-      `${asOf.slice(0, 4)} is not in the household threshold table, which is checked from ${checked.from} through ${checked.through}; Pacioli refuses a year the table lacks.`,
+      `${asOf.slice(
+        0,
+        4
+      )} is not in the household threshold table, which is checked from ${
+        checked.from
+      } through ${checked.through}; Pacioli refuses a year the table lacks.`,
       'VALIDATION_ERROR',
       { reason: 'YEAR_NOT_IN_TABLE', checked }
     );
@@ -287,9 +309,7 @@ export async function householdThreshold(fyo: Fyo, asOf: string) {
     })),
     checked,
     remaining: money(remaining.isNegative() ? fyo.pesa(0) : remaining),
-    percentOfThreshold: Number(
-      ((ytd.float / row.amount) * 100).toFixed(1)
-    ),
+    percentOfThreshold: Number(((ytd.float / row.amount) * 100).toFixed(1)),
     nearAt: money(nearAt),
     status,
     crossedOn,
@@ -301,7 +321,7 @@ export async function householdThreshold(fyo: Fyo, asOf: string) {
       words: HOUSEHOLD_EINVOICE_DUTY,
     },
     preview: true,
-    note: 'Revenue is the revenue accounts\' (511) credits − debits for the calendar year, a return reducing it. Read-only preview: Pacioli files nothing, and no tax is worked out (Decree 68/2026 not read).',
+    note: "Revenue is the revenue accounts' (511) credits − debits for the calendar year, a return reducing it. Read-only preview: Pacioli files nothing, and no tax is worked out (Decree 68/2026 not read).",
   };
 }
 
@@ -344,6 +364,6 @@ export async function householdCashInOut(
     in: moneyToString(moneyIn),
     out: moneyToString(moneyOut),
     net: moneyToString(moneyIn.sub(moneyOut)),
-    note: "Cash and bank (111, 112), per document; money moved between them is left out.",
+    note: 'Cash and bank (111, 112), per document; money moved between them is left out.',
   };
 }
