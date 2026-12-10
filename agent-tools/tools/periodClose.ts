@@ -17,9 +17,12 @@ import { foreignInvoicesNotRevalued } from 'models/baseModels/JournalEntry/forei
 import { getPeriodLock } from 'models/closing/periodLock';
 import {
   closingEntryNames,
+  closingPack,
   draftClosingEntries,
   isFiscalYearEnd,
+  missingYearStarts,
   planYearEndClosing,
+  planYearStartOnly,
 } from 'models/closing/yearEnd';
 import { calendarDateString } from 'models/posting/postingContent';
 import {
@@ -257,6 +260,18 @@ export const getPeriodCloseCheckTool: ReadTool = {
     const trialBalance = tb.result
       ? { balanced: Boolean(tb.result.balanced), totals: tb.result.totals }
       : null;
+    // core r100: Vietnam (TT133, TT99) only: closed years with no year start.
+    const pack = (await closingPack(fyo)).kind;
+    const yearStart =
+      pack === 'TT133' || pack === 'TT99'
+        ? {
+            missing: (await missingYearStarts(fyo)).map((m) => ({
+              fiscalYearEnd: m.fiscalYearEnd,
+              date: m.date,
+              amount: moneyToString(m.amount),
+            })),
+          }
+        : null;
     const openCount = approvals.singles.length + approvals.batches.length;
     return {
       fromDate: args.fromDate,
@@ -284,6 +299,7 @@ export const getPeriodCloseCheckTool: ReadTool = {
         periodLocked: !!lock.lockDate && args.toDate <= lock.lockDate,
       },
       yearEnd,
+      ...(yearStart ? { yearStart } : {}),
     };
   },
 };
@@ -304,6 +320,11 @@ const closingInput = s.object({
         'Where the result goes: a leaf equity or liability account. Default: 4212 on a TT133 or Circular 99 chart, "Retained Earnings" where the chart has it; otherwise required.',
     })
   ),
+  yearStartOnly: s.optional(
+    s.boolean(
+      "Vietnam (TT133, Circular 99): draft only the year start after the fiscal year ending toDate (4212 → 4211, dated the next day), for a year closed without it. Oldest first: refused while an earlier one is missing (get_period_close_check `yearStart.missing`), when the year isn't closed, or when the day is locked."
+    )
+  ),
 });
 
 export const createDraftClosingEntriesTool: WriteTool = {
@@ -318,11 +339,22 @@ export const createDraftClosingEntriesTool: WriteTool = {
       call.reference?.schemaName === JOURNAL_ENTRY &&
       (await fyo.db.exists(JOURNAL_ENTRY, call.reference.name))
     ) {
-      // Resumed: the drafts this call made (same date, still drafts).
-      const names = await closingEntryNames(fyo, {
-        date: args.toDate,
-        drafts: true,
-      });
+      // Resumed: the drafts this call made (same date, still drafts), and
+      // a VN year start dated the next day (core r100).
+      const next = new Date(`${args.toDate}T00:00:00Z`);
+      next.setUTCDate(next.getUTCDate() + 1);
+      const names = [
+        ...(args.yearStartOnly
+          ? []
+          : await closingEntryNames(fyo, {
+              date: args.toDate,
+              drafts: true,
+            })),
+        ...(await closingEntryNames(fyo, {
+          date: next.toISOString().slice(0, 10),
+          drafts: true,
+        })),
+      ];
       return {
         result: {
           resumed: true,
@@ -333,10 +365,12 @@ export const createDraftClosingEntriesTool: WriteTool = {
       };
     }
 
-    const plan = await planYearEndClosing(fyo, {
-      toDate: args.toDate,
-      retainedEarningsAccount: args.retainedEarningsAccount ?? null,
-    });
+    const plan = args.yearStartOnly
+      ? await planYearStartOnly(fyo, { toDate: args.toDate })
+      : await planYearEndClosing(fyo, {
+          toDate: args.toDate,
+          retainedEarningsAccount: args.retainedEarningsAccount ?? null,
+        });
     const names = await draftClosingEntries(fyo, plan);
     await call.attach(JOURNAL_ENTRY, names[0]);
     const entries = [];
@@ -377,6 +411,25 @@ export const createDraftClosingEntriesTool: WriteTool = {
           account: u.account,
           balance: moneyToString(u.balance),
         })),
+        // core r100: Vietnam only, when 4212 ends the year non-zero.
+        ...(plan.yearStart
+          ? {
+              yearStart: {
+                date: plan.yearStart.date,
+                amount: moneyToString(
+                  plan.yearStart.amount.isNegative()
+                    ? plan.yearStart.amount.neg()
+                    : plan.yearStart.amount
+                ),
+                direction: plan.yearStart.direction,
+                from: plan.yearStart.from,
+                to: plan.yearStart.to,
+                ...(plan.yearStart.skipped
+                  ? { skipped: plan.yearStart.skipped }
+                  : {}),
+              },
+            }
+          : {}),
       },
       reference: { schemaName: JOURNAL_ENTRY, name: names[0] },
     };

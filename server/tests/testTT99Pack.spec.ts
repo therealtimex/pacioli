@@ -573,8 +573,8 @@ test('2b. the year end: production costs go to 154 first; then three drafts to 9
     );
   t.deepEqual(
     plan.drafts.map((d) => d.purpose),
-    ['income', 'expense', 'result'],
-    'three drafts'
+    ['income', 'expense', 'result', 'yearStart'],
+    'three drafts, and the year start (core r100)'
   );
   t.deepEqual(
     lines(0),
@@ -595,7 +595,7 @@ test('2b. the year end: production costs go to 154 first; then three drafts to 9
   t.equal(profit, '4320000', 'profit 9,620,000 − 5,300,000');
   t.ok(
     plan.drafts.map((d) => d.remark).join(' / ') ===
-      'Kết chuyển doanh thu và thu nhập 2026-01-01..2026-12-31 sang 911 / Kết chuyển chi phí 2026-01-01..2026-12-31 sang 911 / Kết chuyển lãi 2026-01-01..2026-12-31 từ 911 sang 4212',
+      'Kết chuyển doanh thu và thu nhập 2026-01-01..2026-12-31 sang 911 / Kết chuyển chi phí 2026-01-01..2026-12-31 sang 911 / Kết chuyển lãi 2026-01-01..2026-12-31 từ 911 sang 4212 / Kết chuyển lãi chưa phân phối từ 4212 sang 4211, đầu năm tài chính 2027-01-01',
     `TT133's words, with the codes (${plan.drafts[2].remark})`
   );
 
@@ -609,7 +609,12 @@ test('2b. the year end: production costs go to 154 first; then three drafts to 9
     pl.map(() => '0'),
     'after posting: income, expense and 911 at zero'
   );
-  t.equal(await balance(fyo, '4212'), `-${profit}`, '4212: the profit, credit');
+  // core r100: the year start (2027-01-01) moved it on to 4211.
+  t.deepEqual(
+    [await balance(fyo, '4212'), await balance(fyo, '4211')],
+    ['0', `-${profit}`],
+    '4212: the profit, credit, moved to 4211 at the next year’s start'
+  );
   t.equal(total(fyo, await ledger(fyo)), '0', 'the ledger balances');
 });
 
@@ -774,9 +779,9 @@ async function refusal(fyo: Fyo, tool: string, input: Json) {
 test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they and 03/TNDN refuse", async (t) => {
   // tt99 (from 1a and 2): 521 4… and 6418 moved in 2026.
   t.equal(
-    await balance(tt99, '4212'),
+    await balance(tt99, '4211'),
     `-${profit}`,
-    '(the tt99 company of 2b)'
+    '(the tt99 company of 2b; on 4211 since its year start, core r100)'
   );
   const listed = (
     (await invokeAgentTool(tt99, 'list_statutory_forms', {})).result as Json
@@ -875,6 +880,12 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
 /** Captured on e892bb52 (before r137), the same entries, the same plan. */
 const TT133_PLAN_BEFORE =
   '{"fromDate":"2026-01-01","toDate":"2026-12-31","pack":"TT133","summaryAccount":"911 - Xác định kết quả kinh doanh","retainedEarningsAccount":"4212 - Lợi nhuận sau thuế chưa phân phối năm nay","profit":"4370000","drafts":[{"purpose":"income","remark":"Kết chuyển doanh thu và thu nhập 2026-01-01..2026-12-31 sang 911","lines":[{"account":"5113 - Doanh thu cung cấp dịch vụ","debit":"10000000","credit":"0"},{"account":"515 - Doanh thu hoạt động tài chính","debit":"120000","credit":"0"},{"account":"711 - Thu nhập khác","debit":"50000","credit":"0"},{"account":"911 - Xác định kết quả kinh doanh","debit":"0","credit":"10170000"}]},{"purpose":"expense","remark":"Kết chuyển chi phí 2026-01-01..2026-12-31 sang 911","lines":[{"account":"6422 - Chi phí quản lý doanh nghiệp","debit":"0","credit":"4000000"},{"account":"811 - Chi phí khác","debit":"0","credit":"800000"},{"account":"821 - Chi phí thuế thu nhập doanh nghiệp","debit":"0","credit":"1000000"},{"account":"911 - Xác định kết quả kinh doanh","debit":"5800000","credit":"0"}]},{"purpose":"result","remark":"Kết chuyển lãi 2026-01-01..2026-12-31 từ 911 sang 4212","lines":[{"account":"911 - Xác định kết quả kinh doanh","debit":"4370000","credit":"0"},{"account":"4212 - Lợi nhuận sau thuế chưa phân phối năm nay","debit":"0","credit":"4370000"}]}],"unclosedBefore":[],"alreadyPosted":[]}';
+// core r100: the same plan, with Vietnam's year start last (4212 → 4211 on
+// the next fiscal year's first day). Everything before it is as above.
+const TT133_PLAN_WITH_YEAR_START = TT133_PLAN_BEFORE.replace(
+  '}]}],"unclosedBefore":[],"alreadyPosted":[]}',
+  '}]},{"purpose":"yearStart","date":"2027-01-01","remark":"Kết chuyển lãi chưa phân phối từ 4212 sang 4211, đầu năm tài chính 2027-01-01","lines":[{"account":"4212 - Lợi nhuận sau thuế chưa phân phối năm nay","debit":"4370000","credit":"0"},{"account":"4211 - Lợi nhuận sau thuế chưa phân phối năm trước","debit":"0","credit":"4370000"}]}],"unclosedBefore":[],"alreadyPosted":[],"yearStart":{"date":"2027-01-01","amount":"4370000","direction":"profit","from":"4212 - Lợi nhuận sau thuế chưa phân phối năm nay","to":"4211 - Lợi nhuận sau thuế chưa phân phối năm trước"}}'
+);
 const TT133_REFUSAL_BEFORE =
   'TT133 closes 511, 515 and 711, and 632, 635, 642, 811 and 821 to 911. 611 - Mua hàng also moved in the year; transfer it (e.g. 611 or 631 to inventory or 632) before closing.';
 
@@ -924,7 +935,11 @@ test("5. TT133's year-end closing: the plan, its words and its refusal, as befor
     ['611', 0, 300000],
   ]);
   const plan = await planYearEndClosing(fyo, { toDate: '2026-12-31' });
-  t.equal(planText(plan), TT133_PLAN_BEFORE, 'the plan, byte for byte');
+  t.equal(
+    planText(plan),
+    TT133_PLAN_WITH_YEAR_START,
+    'the plan, byte for byte (with core r100’s year start)'
+  );
 });
 
 test('cleanup', async (t) => {

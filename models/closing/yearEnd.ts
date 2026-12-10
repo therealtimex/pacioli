@@ -36,6 +36,20 @@
  * earnings has moved by the year's profit. Balances from before the year
  * (an earlier year never closed in Pacioli) are not touched; the plan lists
  * them.
+ *
+ * **The year start (Vietnam; core r100, plan-vn-year-start-4212.md).** At
+ * the start of each fiscal year last year's profit moves from 4212 ("năm
+ * nay") to 4211 ("năm trước"; TT99 "lũy kế đến cuối năm trước"): Circular
+ * 133 Điều 55; Circular 99 Appendix II TK 421 3(e) and Circular 200 Điều
+ * 74.3(e) give the entries, Nợ 4212 / Có 4211 for a profit, Nợ 4211 / Có
+ * 4212 for a loss. It is a "Closing Entry" dated the fiscal year's first
+ * day, on 4211 and 4212 only, of 4212's balance at the end of the year
+ * before; none when that is zero. The close drafts it last (one batch
+ * approval covers it); `yearStartOnly` drafts it alone for a year closed
+ * without it, oldest first. It posts only at 4212's balance as it stands
+ * then (CLOSING_YEAR_START_STALE). While it is posted, the closing entries
+ * of the year before, and any earlier year start, aren't cancelled
+ * (CLOSING_YEAR_START_POSTED). Other charts never get one.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -48,6 +62,7 @@ import {
   US_NONPROFIT_ACCOUNTS,
 } from 'models/statements/packWords';
 import type { Money } from 'pesa';
+import { getPeriodLock } from 'models/closing/periodLock';
 import { calendarDateString } from 'models/posting/postingContent';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 
@@ -301,9 +316,11 @@ export interface ClosingLine {
 }
 
 export interface ClosingDraftPlan {
-  purpose: 'income' | 'expense' | 'result' | 'all';
+  purpose: 'income' | 'expense' | 'result' | 'all' | 'yearStart';
   remark: string;
   lines: ClosingLine[];
+  /** The year start's own date (the next fiscal year's first day). */
+  date?: string;
 }
 
 export interface ClosingPlan {
@@ -328,6 +345,23 @@ export interface ClosingPlan {
   unclosedBefore: { account: string; balance: Money }[];
   /** Closing entries for the year already posted (counted in the amounts). */
   alreadyPosted: string[];
+  /**
+   * Vietnam only (TT133, TT99): the year start drafted with the close, or
+   * why not (`skipped`). Absent when 4212 ends the year at zero, and on
+   * every other chart.
+   */
+  yearStart?: YearStartPlan;
+}
+
+export interface YearStartPlan {
+  date: string;
+  /** 4212's balance moved (credit − debit): positive a profit. */
+  amount: Money;
+  direction: 'profit' | 'loss';
+  from: string;
+  to: string;
+  /** Not drafted, and why: an earlier year start missing, or a locked day. */
+  skipped?: { code: string; message: string };
 }
 
 /** Net debit − credit per account over live rows, by calendar day. */
@@ -446,7 +480,13 @@ export async function planYearEndClosing(
     );
   }
 
-  const drafts = await closingEntryNames(fyo, { date: toDate, drafts: true });
+  const drafts = [
+    ...(await closingEntryNames(fyo, { date: toDate, drafts: true })),
+    ...(await closingEntryNames(fyo, {
+      date: addDays(toDate, 1),
+      drafts: true,
+    })),
+  ];
   if (drafts.length) {
     throw new ClosingError(
       'CLOSING_DRAFT_EXISTS',
@@ -626,6 +666,22 @@ export async function planYearEndClosing(
     });
   }
 
+  // core r100: Vietnam's year start, last, of 4212 after this close.
+  let yearStart: YearStartPlan | null = null;
+  if (pack.kind === 'TT133' || pack.kind === 'TT99') {
+    const ys = await yearStartAccounts(fyo, accounts);
+    if (ys) {
+      yearStart = await planYearStart(fyo, ys, toDate, {
+        // The result line moves 4212 by the year's profit before it.
+        extra: retained === ys.from.name ? profit : zero,
+        inClose: true,
+      });
+      if (yearStart && !yearStart.skipped) {
+        planned.push(yearStartDraft(fyo, yearStart));
+      }
+    }
+  }
+
   return {
     fromDate,
     toDate,
@@ -640,6 +696,7 @@ export async function planYearEndClosing(
       balance,
     })),
     alreadyPosted: await closingEntryNames(fyo, { date: toDate }),
+    ...(yearStart ? { yearStart } : {}),
   };
 }
 
@@ -652,7 +709,7 @@ export async function draftClosingEntries(
   for (const d of plan.drafts) {
     const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
       entryType: CLOSING_ENTRY_TYPE,
-      date: parseCalendarDate(plan.toDate),
+      date: parseCalendarDate(d.date ?? plan.toDate),
       userRemark: d.remark,
       accounts: d.lines.map((l) => ({
         account: l.account,
@@ -682,6 +739,10 @@ export async function validateClosingEntry(doc: Doc): Promise<void> {
   if (doc.entryType !== CLOSING_ENTRY_TYPE) return;
   const fyo = doc.fyo;
   const date = toCalendarDate(doc.date as Date | string);
+  if (date && (await isFiscalYearStart(fyo, date))) {
+    await validateYearStartShape(doc);
+    return;
+  }
   if (!date || !(await isFiscalYearEnd(fyo, date))) {
     throw new ClosingError(
       'CLOSING_ENTRY_INVALID',
@@ -712,5 +773,389 @@ export async function validateClosingEntry(doc: Doc): Promise<void> {
         }.`
       );
     }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* The year start (Vietnam; core r100)                                  */
+/* ------------------------------------------------------------------ */
+
+/** Whether `date` is the first day of a fiscal year of the company. */
+export async function isFiscalYearStart(
+  fyo: Fyo,
+  date: string
+): Promise<boolean> {
+  return date.slice(5) === (await fiscalYearStartMonthDay(fyo));
+}
+
+interface YearStartAccounts {
+  from: AccountInfo;
+  to: AccountInfo;
+}
+
+/** 4212 and 4211 (leaves) on a Vietnamese 421 chart (TT133, TT99); else null. */
+async function yearStartAccounts(
+  fyo: Fyo,
+  accounts?: Map<string, AccountInfo>
+): Promise<YearStartAccounts | null> {
+  accounts ??= await accountInfo(fyo);
+  const pack = await closingPack(fyo, accounts);
+  if (pack.kind !== 'TT133' && pack.kind !== 'TT99') return null;
+  const leaf = (code: string) =>
+    [...accounts!.values()].find((a) => a.accountNumber === code && !a.isGroup);
+  const from = leaf('4212');
+  const to = leaf('4211');
+  return from && to ? { from, to } : null;
+}
+
+/** 4212's balance (credit − debit) from live rows dated before `date`. */
+async function balanceBefore(
+  fyo: Fyo,
+  account: string,
+  date: string
+): Promise<Money> {
+  const m = await movements(fyo, [account], null, addDays(date, -1));
+  return (m.get(account) ?? fyo.pesa(0)).neg();
+}
+
+/** Year starts (Closing Entries dated a fiscal year's first day). */
+export async function yearStartEntryNames(
+  fyo: Fyo,
+  options: { date?: string; drafts?: boolean } = {}
+): Promise<string[]> {
+  const out: string[] = [];
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name', 'date', 'submitted', 'cancelled'],
+    filters: { entryType: CLOSING_ENTRY_TYPE },
+  })) as Record<string, unknown>[];
+  for (const r of rows) {
+    if (r.cancelled) continue;
+    if (options.drafts ? !!r.submitted : !r.submitted) continue;
+    const day = calendarDateString(r.date);
+    if (!day || (options.date && day !== options.date)) continue;
+    if (!(await isFiscalYearStart(fyo, day))) continue;
+    out.push(String(r.name));
+  }
+  return out;
+}
+
+/**
+ * The years closed in Pacioli (posted closing entries on a fiscal year's
+ * last day) whose next fiscal year has no posted year start although 4212
+ * ended them non-zero, oldest first, each with its amount once the earlier
+ * ones are posted.
+ */
+export async function missingYearStarts(
+  fyo: Fyo,
+  options: { before?: string } = {}
+): Promise<{ fiscalYearEnd: string; date: string; amount: Money }[]> {
+  const ys = await yearStartAccounts(fyo);
+  if (!ys) return [];
+  const ends = new Set<string>();
+  for (const name of await closingEntryNames(fyo)) {
+    const [row] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+      fields: ['date'],
+      filters: { name },
+    })) as Record<string, unknown>[];
+    const day = calendarDateString(row?.date);
+    if (day && (await isFiscalYearEnd(fyo, day))) ends.add(day);
+  }
+  const out: { fiscalYearEnd: string; date: string; amount: Money }[] = [];
+  let pending = fyo.pesa(0);
+  for (const end of [...ends].sort()) {
+    const date = addDays(end, 1);
+    if (options.before && date >= options.before) break;
+    if ((await yearStartEntryNames(fyo, { date })).length) continue;
+    const amount = (await balanceBefore(fyo, ys.from.name, date)).sub(pending);
+    if (amount.isZero()) continue;
+    out.push({ fiscalYearEnd: end, date, amount });
+    pending = pending.add(amount);
+  }
+  return out;
+}
+
+/**
+ * The year start after the fiscal year ending `toDate`, or null when 4212
+ * ends it at zero. In the close (`inClose`), an earlier year start missing
+ * or a locked first day leaves it out (`skipped`); alone (yearStartOnly),
+ * they refuse.
+ */
+async function planYearStart(
+  fyo: Fyo,
+  ys: YearStartAccounts,
+  toDate: string,
+  options: { extra: Money; inClose: boolean }
+): Promise<YearStartPlan | null> {
+  const date = addDays(toDate, 1);
+  const balance = (await balanceBefore(fyo, ys.from.name, date)).add(
+    options.extra
+  );
+  if (balance.isZero()) return null;
+  const plan: YearStartPlan = {
+    date,
+    amount: balance,
+    direction: balance.isNegative() ? 'loss' : 'profit',
+    from: ys.from.name,
+    to: ys.to.name,
+  };
+  const refuse = (code: string, message: string, more = {}) => {
+    if (options.inClose) {
+      plan.skipped = { code, message };
+      return plan;
+    }
+    throw new ClosingError(code, message, { field: 'toDate', ...more });
+  };
+
+  const earlier = await missingYearStarts(fyo, { before: date });
+  if (earlier.length) {
+    return refuse(
+      'CLOSING_YEAR_START_EARLIER_MISSING',
+      `The year start of ${date} (4212 → 4211) waits for an earlier one: ${earlier
+        .map((m) => `${m.date} (${m.amount.toString()})`)
+        .join(', ')} ${
+        earlier.length === 1 ? 'is' : 'are'
+      } missing. Draft and post ${
+        earlier.length === 1 ? 'it' : 'them'
+      } first, oldest first (create_draft_closing_entries with yearStartOnly).`,
+      { missing: earlier.map((m) => m.date) }
+    );
+  }
+  const { lockDate } = await getPeriodLock(fyo);
+  if (lockDate && date <= lockDate) {
+    return refuse(
+      'CLOSING_YEAR_START_LOCKED',
+      `The year start is dated ${date}, the fiscal year's first day, and the books are closed up to ${lockDate}: it can't be posted there, and Pacioli doesn't date it elsewhere. An approver can reopen the period, with a reason.`
+    );
+  }
+  return plan;
+}
+
+function yearStartDraft(fyo: Fyo, ys: YearStartPlan): ClosingDraftPlan {
+  const zero = fyo.pesa(0);
+  const abs = ys.amount.isNegative() ? ys.amount.neg() : ys.amount;
+  const profit = ys.direction === 'profit';
+  return {
+    purpose: 'yearStart',
+    date: ys.date,
+    remark: `Kết chuyển ${
+      profit ? 'lãi' : 'lỗ'
+    } chưa phân phối từ 4212 sang 4211, đầu năm tài chính ${ys.date}`,
+    // A profit: Nợ 4212 / Có 4211; a loss: Nợ 4211 / Có 4212.
+    lines: profit
+      ? [
+          { account: ys.from, debit: abs, credit: zero },
+          { account: ys.to, debit: zero, credit: abs },
+        ]
+      : [
+          { account: ys.to, debit: abs, credit: zero },
+          { account: ys.from, debit: zero, credit: abs },
+        ],
+  };
+}
+
+/**
+ * yearStartOnly: the year start after the fiscal year ending `toDate`,
+ * alone, for a year closed without it. Refused when the year isn't closed,
+ * when one exists for that day, when an earlier one is missing, or when the
+ * day is locked; CLOSING_NOTHING_TO_CLOSE when 4212 ended the year at zero.
+ */
+export async function planYearStartOnly(
+  fyo: Fyo,
+  input: { toDate: string }
+): Promise<ClosingPlan> {
+  const { fromDate, toDate } = await fiscalYearEndingOn(fyo, input.toDate);
+  const accounts = await accountInfo(fyo);
+  const ys = await yearStartAccounts(fyo, accounts);
+  if (!ys) {
+    throw new ClosingError(
+      'CLOSING_YEAR_START_NOT_VN',
+      'The year start (4212 → 4211) is for a Vietnamese chart with 4211 and 4212 (TT133, Circular 99); this company has none.',
+      { field: 'yearStartOnly' }
+    );
+  }
+  const date = addDays(toDate, 1);
+  const drafts = [
+    ...(await closingEntryNames(fyo, { date: toDate, drafts: true })),
+    ...(await closingEntryNames(fyo, { date, drafts: true })),
+  ];
+  if (drafts.length) {
+    throw new ClosingError(
+      'CLOSING_DRAFT_EXISTS',
+      `Closing entries for the year ending ${toDate}, or its year start, are already drafted (${drafts.join(
+        ', '
+      )}): post or discard them first.`,
+      { field: 'toDate', drafts }
+    );
+  }
+  const posted = await yearStartEntryNames(fyo, { date });
+  if (posted.length) {
+    throw new ClosingError(
+      'CLOSING_DRAFT_EXISTS',
+      `The year start of ${date} is already posted (${posted.join(', ')}).`,
+      { field: 'toDate', posted }
+    );
+  }
+  if (!(await closingEntryNames(fyo, { date: toDate })).length) {
+    throw new ClosingError(
+      'CLOSING_YEAR_START_NOT_CLOSED',
+      `The year ending ${toDate} has no posted closing entries: close it first. create_draft_closing_entries drafts the year start with the close.`,
+      { field: 'toDate' }
+    );
+  }
+  const plan = await planYearStart(fyo, ys, toDate, {
+    extra: fyo.pesa(0),
+    inClose: false,
+  });
+  if (!plan) {
+    throw new ClosingError(
+      'CLOSING_NOTHING_TO_CLOSE',
+      `4212 ends the year ${fromDate}..${toDate} at zero: there is nothing to move to 4211.`,
+      { field: 'toDate' }
+    );
+  }
+  return {
+    fromDate,
+    toDate,
+    pack: (await closingPack(fyo, accounts)).kind,
+    summaryAccount: null,
+    retainedEarningsAccount: ys.from.name,
+    profit: fyo.pesa(0),
+    drafts: [yearStartDraft(fyo, plan)],
+    unclosedBefore: [],
+    alreadyPosted: await closingEntryNames(fyo, { date: toDate }),
+    yearStart: plan,
+  };
+}
+
+/**
+ * The year start of the fiscal year starting in calendar year `year` (its
+ * first day by the company's fiscal year start): 4212's balance before that
+ * day, with the posted year starts of that day; null on any chart but a
+ * Vietnamese 421 one, and when the balance is zero and none is posted. For
+ * an opening (agent r186's TT200 opening): the same rule.
+ */
+export async function yearStartTransfer(
+  fyo: Fyo,
+  year: number
+): Promise<{
+  date: string;
+  amount: Money;
+  direction: 'profit' | 'loss';
+  from: string;
+  to: string;
+  posted: string[];
+} | null> {
+  const ys = await yearStartAccounts(fyo);
+  if (!ys) return null;
+  const date = `${year}-${await fiscalYearStartMonthDay(fyo)}`;
+  const posted = await yearStartEntryNames(fyo, { date });
+  // Before that day: a posted year start is dated on it, so not in it.
+  const amount = await balanceBefore(fyo, ys.from.name, date);
+  if (amount.isZero() && !posted.length) return null;
+  return {
+    date,
+    amount,
+    direction: amount.isNegative() ? 'loss' : 'profit',
+    from: ys.from.name,
+    to: ys.to.name,
+    posted,
+  };
+}
+
+/**
+ * A year start's shape: only 4211 and 4212 (Equity, so the journal's own
+ * rule already refuses a party on them).
+ */
+async function validateYearStartShape(doc: Doc): Promise<void> {
+  const ys = await yearStartAccounts(doc.fyo);
+  const rows = ((doc.accounts as Doc[] | undefined) ?? []).map((r) =>
+    String(r.account ?? '')
+  );
+  const ok =
+    !!ys &&
+    rows.length > 0 &&
+    rows.every((a) => a === ys.from.name || a === ys.to.name);
+  if (!ok) {
+    throw new ClosingError(
+      'CLOSING_ENTRY_INVALID',
+      'A closing entry is dated on the last day of a fiscal year. On its first day, only the Vietnamese year start is one: 4212 to 4211 (or back, for a loss), on those two accounts alone.'
+    );
+  }
+}
+
+/** The year start's net move out of 4212 (credit − debit on 4212, negated). */
+function movedOutOf4212(doc: Doc, from: string, fyo: Fyo): Money {
+  let net = fyo.pesa(0);
+  for (const r of (doc.accounts as Doc[] | undefined) ?? []) {
+    if (String(r.account) !== from) continue;
+    net = net
+      .add((r.debit as Money | undefined) ?? fyo.pesa(0))
+      .sub((r.credit as Money | undefined) ?? fyo.pesa(0));
+  }
+  return net;
+}
+
+/**
+ * At posting (JournalEntry.beforeSubmit): a year start moves 4212's whole
+ * balance as it stands before its day, and only once every earlier one is
+ * posted. Otherwise CLOSING_YEAR_START_STALE: draft it again.
+ */
+export async function assertYearStartPostable(doc: Doc): Promise<void> {
+  if (doc.entryType !== CLOSING_ENTRY_TYPE) return;
+  const fyo = doc.fyo;
+  const date = toCalendarDate(doc.date as Date | string);
+  if (!date || !(await isFiscalYearStart(fyo, date))) return;
+  const ys = await yearStartAccounts(fyo);
+  if (!ys) return;
+  const balance = await balanceBefore(fyo, ys.from.name, date);
+  const moved = movedOutOf4212(doc, ys.from.name, fyo);
+  const earlier = await missingYearStarts(fyo, { before: date });
+  if (!moved.eq(balance) || earlier.length) {
+    throw new ClosingError(
+      'CLOSING_YEAR_START_STALE',
+      `Year start ${String(
+        doc.name
+      )} moves ${moved.toString()} out of 4212, but 4212 stands at ${balance.toString()} before ${date}${
+        earlier.length
+          ? `, and an earlier year start is missing (${earlier
+              .map((m) => m.date)
+              .join(', ')})`
+          : ''
+      }. Something posted to 4212 since it was drafted: discard it and draft it again (create_draft_closing_entries with yearStartOnly). Nothing was posted.`,
+      { field: 'name' }
+    );
+  }
+}
+
+/**
+ * At a cancel (JournalEntry.beforeCancel): the closing entries of a fiscal
+ * year, and any year start, aren't cancelled while a later year start is
+ * posted: its amount was 4212's balance after them.
+ */
+export async function assertYearStartCancelOrder(doc: Doc): Promise<void> {
+  if (doc.entryType !== CLOSING_ENTRY_TYPE) return;
+  const fyo = doc.fyo;
+  const date = toCalendarDate(doc.date as Date | string);
+  if (!date || !(await yearStartAccounts(fyo))) return;
+  const later: string[] = [];
+  for (const name of await yearStartEntryNames(fyo)) {
+    if (name === doc.name) continue;
+    const [row] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+      fields: ['date'],
+      filters: { name },
+    })) as Record<string, unknown>[];
+    const day = calendarDateString(row?.date);
+    if (day && day > date) later.push(`${name} (${day})`);
+  }
+  if (later.length) {
+    throw new ClosingError(
+      'CLOSING_YEAR_START_POSTED',
+      `${String(
+        doc.name
+      )} (${date}) can't be cancelled while a later year start is posted: ${later.join(
+        ', '
+      )} moved 4212's balance after it. Cancel the later year start first. Nothing was cancelled.`,
+      { field: 'name', yearStarts: later }
+    );
   }
 }
