@@ -598,6 +598,12 @@ export async function usDepositSchedule(
   nextDay: string[];
   becameSemiweekly: string | null;
   notes: string[];
+  /**
+   * The year's quarters whose covered prior quarter had no taxes, which
+   * Pacioli doesn't count as under $2,500 (the note says it in words). A
+   * field so a reader needn't parse the note (core r101, task 103p S4).
+   */
+  priorQuarterZero: string[];
 }> {
   const y = usPayrollYear(q.year);
   const asOf = q.asOf ?? today();
@@ -645,5 +651,6 @@ export async function usDepositSchedule(
     nextDay: yd.nextDay,
     becameSemiweekly: yd.becameSemiweekly,
     notes,
+    priorQuarterZero: [...yd.priorQuarterZero],
   };
 }

@@ -105,23 +105,6 @@ export const getPayrollLiabilitiesTool: ReadTool = {
   },
 };
 
-/**
- * The quarters core's $2,500 note names ("2026-Q1: the prior quarter
- * (2025-Q4) had no taxes. ..."), as a field the page says in its own
- * words. Core gives this only as a note (liabilities.ts); a field from
- * core is a follow-up (task 103p v2), and the spec pins the note's shape.
- */
-function priorQuarterZeroOf(notes: string[]): string[] {
-  return notes
-    .map(
-      (n) =>
-        /^(\d{4}-Q[1-4]): the prior quarter \(\d{4}-Q[1-4]\) had no taxes\./.exec(
-          n
-        )?.[1]
-    )
-    .filter((q): q is string => !!q);
-}
-
 /* ------------------------------------------------------------------ */
 
 const scheduleInput = s.object({
@@ -146,7 +129,8 @@ export const getDepositScheduleTool: ReadTool = {
         asOf: args.asOf,
       })
     );
-    const priorQuarterZero = priorQuarterZeroOf(out.notes);
+    // core's field (core r101): the year's, with or without `quarter`.
+    const { priorQuarterZero } = out;
     if (args.quarter === undefined)
       return { ...out, priorQuarterZero, quarter: null };
     const q = `${args.year}-Q${args.quarter}`;

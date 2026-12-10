@@ -20,6 +20,7 @@ import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 import { ensureUsPayrollAccounts } from 'models/payroll/us/accounts';
+import { usDepositSchedule } from 'models/payroll/us/liabilities';
 import { recordPayrollRun } from 'models/payroll/payrollRun';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -372,6 +373,22 @@ test('3. get_deposit_schedule: the $100,000 day, then semiweekly; a quarter keep
     [['2026-Q1'], ['2026-Q1']],
     '2026-Q1: the prior quarter (2025-Q4) had no taxes, given as a field'
   );
+  // core r101 (task 103p S4): core gives it as a field of its own, so the
+  // tool no longer reads it from the note's words.
+  const core = (await usDepositSchedule(ex.fyo, {
+    year: 2026,
+    asOf: '2026-12-31',
+  })) as Any;
+  t.deepEqual(
+    core.priorQuarterZero,
+    ['2026-Q1'],
+    "core's usDepositSchedule gives priorQuarterZero as a field"
+  );
+  t.deepEqual(
+    Object.keys(s).slice(-3),
+    ['notes', 'priorQuarterZero', 'quarter'],
+    "the tool's keys in the same order as before"
+  );
   // team/task/103p/FINDING-line16.md (lead let task 103p fix it): Form
   // 941's line 16 is the semiweekly box once the company became semiweekly
   // in the quarter (Instructions for Schedule B: "If you became a
@@ -392,6 +409,23 @@ test('3. get_deposit_schedule: the $100,000 day, then semiweekly; a quarter keep
       ],
     ],
     "Q2's 941: the semiweekly box (Schedule B) after May 15's $100,000; the next-day due short, June's unpaid"
+  );
+  // core r101 (task 103p verifier S4): a quarter after the switch with no
+  // taxes. Form 941 instructions (03/2026), line 16: "If line 12 is less
+  // than $2,500 ... and you didn't incur a $100,000 next-day deposit
+  // obligation during the current quarter, check the first box"; Schedule
+  // B instructions (06/2025), Who Must File?: "Don't complete Schedule B if
+  // you have a tax liability on Form 941, line 12, that is less than $2,500
+  // during the quarter." Semiweekly or not: the first box.
+  const q3941 = await read(ex.fyo, 'get_form_941', {
+    year: 2026,
+    quarter: 3,
+    asOf: '2026-12-31',
+  });
+  t.deepEqual(
+    [q3941.lines['12'], q3941.line16.box],
+    ['0.00', 'under-2500'],
+    "Q3's 941, no taxes after the switch: line 12 under $2,500, no next-day: the first box, no Schedule B"
   );
   const q1941 = await read(ex.fyo, 'get_form_941', {
     year: 2026,
@@ -434,8 +468,10 @@ test("3b. core-dev's reading S3-1: a $100,000 day on a quarter's last day", asyn
     ).line16.box;
   t.deepEqual(
     [s.nextDay, s.becameSemiweekly, await box(1), await box(2)],
-    [['2026-03-31'], '2026-04-01', 'monthly', 'semiweekly'],
-    'March 31: due the next day; semiweekly from April 1, so Q1 monthly (box 2), Q2 semiweekly'
+    // core r101: Q2 has no taxes (no run after March 31): the first box
+    // (941 instructions 03/2026, line 16), though semiweekly from April 1.
+    [['2026-03-31'], '2026-04-01', 'monthly', 'under-2500'],
+    'March 31: due the next day; semiweekly from April 1, so Q1 monthly (box 2); Q2, no taxes, the first box'
   );
   t.deepEqual(
     s.dues.map((d: Any) => [d.quarter, d.kind, d.due]),
