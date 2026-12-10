@@ -81,6 +81,16 @@ const settings = computed(() =>
 const symbol = computed(() =>
   symbolOf(settings.value?.template, settings.value?.series)
 );
+/**
+ * tools r150 (Product/UX r149 S4s): every fault (the template's, then the
+ * series'), then whom to check with and where the pair is set.
+ */
+const symbolWarning = computed(() =>
+  [
+    ...symbol.value.issues.map((i) => t(`einv.symbolIssue.${i}`)),
+    t('einv.symbolCheck'),
+  ].join(' ')
+);
 
 function set(key: 'state' | 'from' | 'to', value: string) {
   const query = { ...route.query } as Record<string, string>;
@@ -132,10 +142,10 @@ watch(
         }}</span>
       </p>
       <Alert
-        v-if="symbol.issue"
+        v-if="symbol.issues.length"
         tone="warn"
         data-test="einvoices-symbol-issue"
-        >{{ t(`einv.symbolIssue.${symbol.issue}`) }}</Alert
+        >{{ symbolWarning }}</Alert
       >
       <Alert
         v-if="!settings.providerInstalled"

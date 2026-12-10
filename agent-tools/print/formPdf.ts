@@ -52,6 +52,8 @@ export interface FormPrintModel {
   banner: string | null;
   /** The period or date and the currency, as one line. */
   when: string;
+  /** tools r150: lines under it (a book's days, and why some are left out). */
+  notes?: string[];
   landscape: boolean;
   /** Header cells; `amount` columns are right-aligned. */
   columns: { text: string; amount: boolean; weight: number }[];
@@ -391,6 +393,7 @@ function formTexts(m: FormPrintModel) {
     { text: m.title, field: 'title' },
     { text: m.banner ?? '', field: 'banner' },
     { text: m.when, field: 'when' },
+    ...(m.notes ?? []).map((text, i) => ({ text, field: `notes[${i}]` })),
     ...m.columns.map((c, i) => ({ text: c.text, field: `columns[${i}]` })),
     ...m.rows.flatMap((r, i) =>
       r.cells.map((text, k) => ({ text, field: `rows[${i}][${k}]` }))
@@ -467,6 +470,11 @@ export async function renderForm(
     l.draw(t, MARGIN, l.y - 9, 9);
     l.y -= 12;
   }
+  for (const n of m.notes ?? [])
+    for (const t of l.wrap(n, 9, textWidth)) {
+      l.draw(t, MARGIN, l.y - 9, 9);
+      l.y -= 12;
+    }
   l.y -= 6;
   l.header();
   for (const r of m.rows) l.row(r);
