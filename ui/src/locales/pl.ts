@@ -4729,7 +4729,7 @@ export default language({
     'books.intro.micro': 'Księgi, które okólnik 58/2026 każe prowadzić mikroprzedsiębiorstwu, zależnie od grupy podatkowej, odczytane z księgi głównej we własnych kolumnach okólnika. Księgi okólnika 133 nie są wymienione: nie są księgami mikroprzedsiębiorstwa. Podgląd: Pacioli niczego nie składa.',
     'books.micro.tt132': 'Ten rok obrotowy zaczął się {date}, przed 1 lipca 2026, więc obowiązuje okólnik 132/2018, nie 58/2026 (art. 12). Pacioli nie ma ksiąg według okólnika 132: księgi okólnika 58 pokazują tylko liczby.',
     'books.micro.noGroup': 'Nie ustawiono grupy podatkowej, więc żadna księga okólnika 58 nie jest jeszcze prowadzona: o tym, które, decyduje grupa (metody VAT i CIT) (art. 4 ust. 1). Właściciel ustawia ją w Ustawieniach, na karcie rodzaju organizacji.',
-    'books.micro.group': 'Grupa podatkowa {group} ({words}): ta firma prowadzi {books}.',
+    'books.micro.group': 'Dziś, {date}: grupa podatkowa {group} ({words}); ta firma prowadzi {books}.',
     'books.notOwn.micro': '{book} to księga według okólnika 133/2016. Mikroprzedsiębiorstwo prowadzi księgi według okólnika 58/2026 (w roku obrotowym rozpoczętym przed 1 lipca 2026: okólnika 132/2018).',
     'books.noneYet': 'Żadnej z własnych ksiąg tej firmy nie ma jeszcze w Pacioli.',
     'books.notApplies': 'Nie dotyczy tej firmy',

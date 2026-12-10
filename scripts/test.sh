@@ -88,10 +88,11 @@
 # (#116 round 116-2, core2 r126); 352 with testUiR148a (#112, ui r148a);
 # 354 with testPdfText144 and testTools144Ui (#116 #108, tools r144);
 # 355 with testVatReturnLoyalty (#109, agent r190); 356 with
-# testFormsByTypeInForce (#112 #116, agent r191).
+# testFormsByTypeInForce (#112 #116, agent r191); 357 with
+# testTt58PeriodGate145 (#116, tools r145).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=356
+MIN_SPEC_FILES=357
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

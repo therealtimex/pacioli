@@ -151,6 +151,9 @@ export function microBooksLines(
     m.group === null || !m.books.length
       ? t('books.micro.noGroup')
       : t('books.micro.group', {
+          // tools r145 (verifier-2 r144 S4 3): the day the line is about
+          // (the pages read the list without asOf: today).
+          date: m.asOf,
           group: String(m.group),
           words:
             m.groupWords?.[lang as 'en' | 'vi' | 'pl'] ??
