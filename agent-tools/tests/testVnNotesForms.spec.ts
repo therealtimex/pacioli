@@ -596,8 +596,8 @@ test('r127 item 4 (bookkeeper, v0.4.8): a line the accountant writes says so, in
   ).csv;
   t.equal(
     csv.split('\n').find((r) => r.includes(',I,')),
-    'I. Đặc điểm hoạt động của doanh nghiệp,I,,Kế toán viết phần thuyết minh này.,',
-    'the CSV row says it in its first figure column, the next blank'
+    'I. Đặc điểm hoạt động của doanh nghiệp,I,Kế toán viết phần thuyết minh này.,,',
+    'the CSV row says it under Ghi chú, its figure columns blank (core2 r132, the bookkeeper’s S4)'
   );
   const pdf = await read('print_statutory_form', {
     form: 'VN-B09-DNN',
