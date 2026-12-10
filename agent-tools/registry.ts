@@ -109,6 +109,7 @@ import {
   getScheduleCSummary,
   setAccountScheduleCLineTool,
 } from './tools/usScheduleC';
+import { getShareholders } from './tools/shareholders';
 import {
   getDepositScheduleTool,
   getForm940Tool,
@@ -508,6 +509,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getForm990Summary,
     // #99: the Schedule C summary (preview).
     getScheduleCSummary,
+    getShareholders,
     // #103 round 4 (task 103p): US payroll taxes, previews.
     getPayrollLiabilitiesTool,
     getDepositScheduleTool,
