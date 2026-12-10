@@ -221,8 +221,30 @@ test('listed: seven TT133 books, previews, secondary, applying here', async (t) 
     [
       ['VN-S1a-HKD', false],
       ['VN-S2a-HKD', false],
+      // core2 r131: Art. 6's and Art. 7's.
+      ['VN-S2b-HKD', false],
+      ['VN-S2c-HKD', false],
+      ['VN-S2d-HKD', false],
+      ['VN-S2e-HKD', false],
+      ['VN-S3a-HKD', false],
     ],
     "the household books are listed, and don't apply to a TT133 company"
+  );
+  // core2 r131 (#110): Circular 99's, for a tt99 company only.
+  t.deepEqual(
+    all.books
+      .filter((b: Any) => /-DN$/.test(b.id))
+      .map((b: Any) => [b.id, b.applies]),
+    [
+      ['VN-S03a-DN', false],
+      ['VN-S03b-DN', false],
+      ['VN-S07-DN', false],
+      ['VN-S07a-DN', false],
+      ['VN-S08-DN', false],
+      ['VN-S21-DN', false],
+      ['VN-S31-DN', false],
+    ],
+    "Circular 99's books are listed, and don't apply to a TT133 company"
   );
   // #116 (116-2): so are a micro-enterprise's (TT58).
   t.deepEqual(
@@ -246,7 +268,7 @@ test('listed: seven TT133 books, previews, secondary, applying here', async (t) 
     "the micro books are listed, and don't apply to a TT133 company"
   );
   const list = {
-    books: all.books.filter((b: Any) => !/-(HKD|DNSN)$/.test(b.id)),
+    books: all.books.filter((b: Any) => !/-(HKD|DNSN|DN)$/.test(b.id)),
   };
   t.deepEqual(
     list.books.map((b: Any) => b.id),
