@@ -1,0 +1,1143 @@
+/**
+ * Pacioli (#102 part 1, preview; core2 r138, plan
+ * team/core-dev-2/plan-102-form1120.md): `get_form_1120_summary`, a US C
+ * corporation's tax year on Form 1120's page 1, Schedule L and Schedule
+ * M-2, with which schedules are required; and
+ * `set_account_form_1120_line`, the company's own line for an account.
+ *
+ * - Only a US company of type "c-corp" on the tax year's last day (#98),
+ *   and only a tax year in the dated table (regional/forms/usForm1120.ts).
+ *   The tax year is the company's fiscal year that begins in it, as stated
+ *   (forms/fiscalYear.ts).
+ * - Page 1: each income and expense account on the line the company set
+ *   (`Account.form1120Line`, a group's for its sub-accounts), else its
+ *   default (regional/forms/usCorpLines.ts); else listed unmapped, never
+ *   guessed. Federal income tax, fines and penalties, entertainment and the
+ *   books' gain or loss on an asset sale are outside page 1, each with its
+ *   why. Meals on line 26 at the year's share. Line 28 is tied to the
+ *   books' net income, each difference named; lines 29a onward are the
+ *   preparer's, never computed (no tax figure: lead decision 2).
+ * - Schedule L: the balance sheet at the year's start and end, per books
+ *   (`Account.scheduleLLine`, shared with Form 1120-S, else defaults).
+ * - Schedule M-2: retained earnings from L line 25 at the start to the end,
+ *   tied to L line 25 at the end.
+ *
+ * A preview: every answer and the CSV say to check it with a US preparer.
+ * Reads only; the write tool changes one setting and posts nothing.
+ */
+import type { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
+import {
+  companyCountryCode,
+  organizationTypeOn,
+  storedOrganizationType,
+} from 'models/organizationType';
+import { ModelNameEnum } from 'models/types';
+import {
+  CorpKey,
+  L_CONTRA_KEYS,
+  L_UNPLACED,
+  LKey,
+  PlacedBy,
+  rootOfCorpKey,
+  sideOfLKey,
+  smallCorporationTest,
+  SmallCorporationAnswer,
+} from 'regional/forms/usCorpLines';
+import {
+  form1120Year,
+  Form1120Year,
+  FORM_1120_LINE_VALUES,
+  FORM_1120_PREVIEW_NOTE,
+  FORM_1120_YEARS,
+  fromCents,
+  keyOfLine,
+  limitOf,
+  lKeyOfLine,
+  MEALS,
+  OUTSIDE,
+  OUTSIDE_WHY,
+  SCHEDULE_L_LINE_VALUES,
+  toCents,
+} from 'regional/forms/usForm1120';
+import { configAuditName, recordConfigAudit } from '../auditLog';
+import { AgentToolError, fieldError } from '../errors';
+import { fiscalYearOf } from '../forms/fiscalYear';
+import {
+  CorpChart,
+  corpChart,
+  equityMovements,
+  placeAccount,
+  placeLAccount,
+  scheduleLBalances,
+  trialRows,
+} from '../forms/usLines';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+import { findChartAccount } from './chart';
+import { deductibleMeals } from 'regional/forms/usScheduleC';
+import { csvLine } from './vnReports';
+
+const ACCOUNT = ModelNameEnum.Account;
+const PAGE1_FIELD = 'form1120Line';
+const L_FIELD = 'scheduleLLine';
+const C_CORP = 'c-corp';
+
+/* ------------------------------------------------------------------ */
+/* The gate and the year                                               */
+/* ------------------------------------------------------------------ */
+
+async function assertCCorp(fyo: Fyo, onDay?: string) {
+  const country = await companyCountryCode(fyo);
+  const type = onDay
+    ? await organizationTypeOn(fyo, onDay)
+    : await storedOrganizationType(fyo);
+  if (country === 'us' && type === C_CORP) return;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `The Form 1120 summary is for a US C corporation (organization type "${C_CORP}")${
+      onDay ? ` on the tax year's last day, ${onDay}` : ''
+    }; this company is ${
+      country === 'us'
+        ? `of type ${type ? `"${type}"` : 'none'}`
+        : 'not a US company'
+    }. An S corporation files Form 1120-S, a sole proprietor Schedule C.`,
+    {
+      reason: 'FORM_1120_NOT_A_C_CORPORATION',
+      organizationType: type,
+      countryCode: country,
+    }
+  );
+}
+
+function tableOf(value: string): Form1120Year {
+  const y = form1120Year(Number(value));
+  if (y) return y;
+  const years = FORM_1120_YEARS.map((x) => x.year);
+  const latest = Math.max(...years);
+  throw fieldError(
+    'taxYear',
+    Number(value) > latest
+      ? `The IRS hasn't published the ${value} Form 1120 yet; Pacioli will add it when it does.`
+      : `Pacioli has Form 1120 for ${years.join(
+          ', '
+        )} only (the form's lines and rules come from that year's IRS form and instructions); ${value} isn't in its table, so there is no summary for it.`,
+    'VALIDATION_ERROR',
+    { years: years.map(String) }
+  );
+}
+
+/**
+ * The company's fiscal year that begins in the tax year [I-1120 Period
+ * Covered]: the one holding its 31 December, if it starts in that year.
+ */
+async function taxYearSpan(fyo: Fyo, year: number) {
+  const fy = await fiscalYearOf(fyo, `${year}-12-31`);
+  if (fy.start.slice(0, 4) !== String(year))
+    throw fieldError(
+      'taxYear',
+      `No fiscal year of this company begins in ${year}: the one holding ${year}-12-31 runs ${fy.start} to ${fy.end}. A Form 1120 for ${year} covers the calendar year or a fiscal year that begins in ${year}.`
+    );
+  return fy;
+}
+
+/* ------------------------------------------------------------------ */
+/* The summary                                                         */
+/* ------------------------------------------------------------------ */
+
+const summaryInput = s.object({
+  taxYear: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a tax year, e.g. 2025',
+    description:
+      'The tax year: the calendar year, or the fiscal year that begins in it (the 2025 return covers a fiscal year that begins in 2025). Only a year in the dated table (2025).',
+  }),
+  format: s.optional(
+    s.enum(
+      ['json', 'csv'] as const,
+      '"json" (default). "csv": the summary for a preparer in `csv`, the preview line first.'
+    )
+  ),
+});
+type SummaryInput = InferShape<typeof summaryInput.shape>;
+
+type By = PlacedBy;
+
+export interface Form1120Account {
+  account: string;
+  accountNumber: string | null;
+  amount: string;
+  by: By;
+  from?: string;
+}
+
+export interface Form1120LineOut {
+  line: string;
+  label: string;
+  kind: 'account' | 'total' | 'listed';
+  /** null: listed, the preparer's. */
+  amount: string | null;
+  note: string | null;
+  accounts: Form1120Account[];
+}
+
+export interface ScheduleLOut {
+  line: string;
+  label: string;
+  /** "less" lines: in parentheses in (a)/(c); `net` is (b)/(d). */
+  less: boolean;
+  beginning: string;
+  end: string;
+  net: { beginning: string; end: string } | null;
+  accounts: {
+    account: string;
+    accountNumber: string | null;
+    beginning: string;
+    end: string;
+    by: By | 'unmapped' | 'books';
+    from?: string;
+  }[];
+}
+
+export interface Form1120Summary {
+  status: 'preview';
+  /** false while any account is on no line (line 28 isn't final). */
+  complete: boolean;
+  statusNote: string;
+  taxYear: string;
+  fromDate: string;
+  toDate: string;
+  /** Not 12 months: a short (or long) tax year, the preparer's. */
+  months: number;
+  currency: string;
+  source: { form: string; instructions: string; checkedOn: string };
+  page1: Form1120LineOut[];
+  meals: {
+    line: '26';
+    total: string;
+    percent: number;
+    deductible: string;
+    notDeductible: string;
+    source: string;
+  };
+  tie: {
+    netIncomePerBooks: string;
+    line28: string;
+    differences: {
+      kind: 'outside' | 'meals-not-deductible' | 'unmapped';
+      account?: string;
+      amount: string;
+      why: string;
+    }[];
+    ties: boolean;
+    difference: string;
+    note: string;
+  };
+  outside: {
+    account: string;
+    accountNumber: string | null;
+    rootType: string;
+    amount: string;
+    by: By;
+    why: string;
+  }[];
+  unmapped: {
+    account: string;
+    accountNumber: string | null;
+    rootType: string;
+    amount: string;
+  }[];
+  scheduleL: {
+    lines: ScheduleLOut[];
+    unmapped: {
+      account: string;
+      accountNumber: string | null;
+      rootType: string;
+      line: string;
+      beginning: string;
+      end: string;
+    }[];
+    tie: {
+      totalAssets: { beginning: string; end: string };
+      line15: { beginning: string; end: string };
+      line28: { beginning: string; end: string };
+      ties: boolean;
+      note: string;
+    };
+  };
+  scheduleM2: {
+    lines: { line: string; label: string; amount: string | null }[];
+    items: {
+      line: '3' | '5a' | '5b' | '5c' | '6';
+      date: string;
+      account: string;
+      amount: string;
+      party: string | null;
+      referenceType: string;
+      referenceName: string;
+    }[];
+    tie: {
+      line8: string;
+      scheduleL25: string;
+      ties: boolean;
+      difference: string;
+      note: string;
+    };
+  };
+  schedules: {
+    smallCorporation: SmallCorporationAnswer & { question13: boolean };
+    L: 'required' | 'notRequired';
+    M1: 'required' | 'notRequired' | 'M3Instead';
+    M2: 'required' | 'notRequired';
+    M3: 'required' | 'notRequired';
+    /** Schedule K question 13's ask when it's Yes: from M-2 5a and 5c. */
+    distributions: { cash: string; property: string } | null;
+    note: string;
+    limits: {
+      id: string;
+      when: string;
+      amount: string;
+      source: string;
+      checkedOn: string;
+    }[];
+  };
+  forThePreparer: {
+    item:
+      | 'lines-29a-36'
+      | 'form-1125-a'
+      | 'form-1125-e'
+      | 'charitable-limit'
+      | 'form-4562'
+      | 'meals-exceptions'
+      | 'loans-due-within-a-year'
+      | 'stock-distributions'
+      | 'short-tax-year';
+    line: string;
+    amount: string | null;
+    note: string;
+  }[];
+}
+
+const byName = <T extends { account: string }>(xs: T[]) =>
+  xs.sort((a, b) => a.account.localeCompare(b.account));
+
+/** The key a company's page-1 value stands for this year. */
+const page1KeyOf =
+  (y: Form1120Year) =>
+  (value: string): CorpKey | 'outside' | undefined =>
+    value === OUTSIDE ? 'outside' : keyOfLine(y, value);
+
+export async function form1120Summary(
+  ctx: { fyo: Fyo },
+  args: SummaryInput
+): Promise<Form1120Summary> {
+  const fyo = ctx.fyo;
+  const table = tableOf(args.taxYear);
+  const fy = await taxYearSpan(fyo, table.year);
+  const fromDate = fy.start;
+  const toDate = fy.end;
+  await assertCCorp(fyo, toDate);
+  const chart = await corpChart(fyo, [PAGE1_FIELD, L_FIELD]);
+  const currency = String(
+    (await fyo.getValue('AccountingSettings', 'currency')) ?? 'USD'
+  );
+
+  /* ---- page 1 ---- */
+  const pl = await trialRows(fyo, {
+    fromDate,
+    toDate,
+    bookStartOpening: false,
+    excludeClosingEntries: true,
+  });
+  const sums = new Map<string, bigint>();
+  const accountsOf = new Map<string, Form1120Account[]>();
+  const outside: Form1120Summary['outside'] = [];
+  const unmapped: Form1120Summary['unmapped'] = [];
+  let netIncome = 0n;
+  let mealsTotal = 0n;
+  const keyOf = page1KeyOf(table);
+  for (const r of pl) {
+    if (r.rootType !== 'Income' && r.rootType !== 'Expense') continue;
+    const dr = toCents(r.debit) - toCents(r.credit);
+    const natural = r.rootType === 'Income' ? -dr : dr;
+    if (natural === 0n) continue;
+    netIncome += r.rootType === 'Income' ? natural : -natural;
+    const place = placeAccount(chart, r.account, PAGE1_FIELD, keyOf);
+    if (!place) {
+      unmapped.push({
+        account: r.account,
+        accountNumber: r.accountNumber,
+        rootType: r.rootType,
+        amount: fromCents(natural),
+      });
+      continue;
+    }
+    const where =
+      place.key === 'outside'
+        ? { outside: OUTSIDE_WHY.company }
+        : table.places[place.key as CorpKey];
+    if ('outside' in where) {
+      outside.push({
+        account: r.account,
+        accountNumber: r.accountNumber,
+        rootType: r.rootType,
+        amount: fromCents(natural),
+        by: place.by,
+        why: where.outside,
+      });
+      continue;
+    }
+    // Returns and allowances (1b) are an income account's debits.
+    const onLine = place.key === 'returnsAllowances' ? -natural : natural;
+    if (place.key === 'meals') mealsTotal += onLine;
+    sums.set(where.line, (sums.get(where.line) ?? 0n) + onLine);
+    accountsOf.set(where.line, [
+      ...(accountsOf.get(where.line) ?? []),
+      {
+        account: r.account,
+        accountNumber: r.accountNumber,
+        amount: fromCents(onLine),
+        by: place.by,
+        ...(place.from ? { from: place.from } : {}),
+      },
+    ]);
+  }
+  const mealsLimit = limitOf(table, 'meals');
+  const mealsPercent = Number(mealsLimit.amount);
+  const mealsDeductible = deductibleMeals(mealsTotal, mealsPercent);
+  const of = (l: string) =>
+    l === '26'
+      ? (sums.get('26') ?? 0n) - mealsTotal + mealsDeductible
+      : sums.get(l) ?? 0n;
+  const l1c = of('1a') - of('1b');
+  const l3 = l1c - of('2');
+  const l11 =
+    l3 + ['4', '5', '6', '7', '8', '9', '10'].reduce((t, l) => t + of(l), 0n);
+  const l27 = table.page1
+    .filter(
+      (l) =>
+        l.kind === 'account' && Number(l.line) >= 12 && Number(l.line) <= 26
+    )
+    .reduce((t, l) => t + of(l.line), 0n);
+  const l28 = l11 - l27;
+  const totals: Record<string, bigint> = {
+    '1c': l1c,
+    '3': l3,
+    '11': l11,
+    '27': l27,
+    '28': l28,
+  };
+  const page1: Form1120LineOut[] = table.page1.map((l) => ({
+    line: l.line,
+    label: l.label,
+    kind: l.kind,
+    amount:
+      l.kind === 'listed'
+        ? null
+        : fromCents(l.kind === 'total' ? totals[l.line] : of(l.line)),
+    note:
+      l.kind === 'listed'
+        ? 'The preparer’s: never computed by Pacioli.'
+        : l.line === '26' && mealsTotal !== 0n
+        ? `Includes meals at ${mealsPercent}%: ${fromCents(
+            mealsDeductible
+          )} of ${fromCents(mealsTotal)}.`
+        : null,
+    accounts: byName(accountsOf.get(l.line) ?? []),
+  }));
+
+  const differences: Form1120Summary['tie']['differences'] = [];
+  for (const o of outside)
+    differences.push({
+      kind: 'outside',
+      account: o.account,
+      // An expense outside adds back; income outside takes away.
+      amount: fromCents(
+        o.rootType === 'Expense' ? toCents(o.amount) : -toCents(o.amount)
+      ),
+      why: o.why,
+    });
+  if (mealsTotal !== mealsDeductible)
+    differences.push({
+      kind: 'meals-not-deductible',
+      amount: fromCents(mealsTotal - mealsDeductible),
+      why: `the meals not deductible: ${100 - mealsPercent}% (${
+        mealsLimit.source
+      })`,
+    });
+  for (const u of unmapped)
+    differences.push({
+      kind: 'unmapped',
+      account: u.account,
+      amount: fromCents(
+        u.rootType === 'Expense' ? toCents(u.amount) : -toCents(u.amount)
+      ),
+      why: 'on no line: set its line with set_account_form_1120_line',
+    });
+  const diffSum = differences.reduce((t, d) => t + toCents(d.amount), 0n);
+
+  /* ---- Schedule L ---- */
+  const lb = await scheduleLBalances(
+    fyo,
+    chart,
+    { fromDate, toDate },
+    L_FIELD,
+    lKeyOfLine
+  );
+  const byKey = new Map<LKey, ScheduleLOut['accounts']>();
+  const lUnmapped: Form1120Summary['scheduleL']['unmapped'] = [];
+  const keyLine = new Map<LKey, string>();
+  for (const l of table.scheduleL)
+    for (const k of l.keys ?? []) keyLine.set(k, l.line);
+  const natural = (key: LKey, dr: bigint) => {
+    const n = sideOfLKey(key) === 'asset' ? dr : -dr;
+    return L_CONTRA_KEYS.includes(key) ? -n : n;
+  };
+  const add = (key: LKey, row: ScheduleLOut['accounts'][number]) =>
+    byKey.set(key, [...(byKey.get(key) ?? []), row]);
+  for (const a of lb.accounts) {
+    const side =
+      a.rootType === 'Asset'
+        ? 'asset'
+        : a.rootType === 'Liability'
+        ? 'liability'
+        : 'equity';
+    const key = a.placement?.key ?? L_UNPLACED[side];
+    const row = {
+      account: a.account,
+      accountNumber: a.accountNumber,
+      beginning: fromCents(natural(key, a.beginning)),
+      end: fromCents(natural(key, a.end)),
+      by: a.placement?.by ?? ('unmapped' as const),
+      ...(a.placement?.from ? { from: a.placement.from } : {}),
+    };
+    add(key, row);
+    if (!a.placement)
+      lUnmapped.push({
+        account: a.account,
+        accountNumber: a.accountNumber,
+        rootType: a.rootType,
+        line: keyLine.get(key) ?? '',
+        beginning: row.beginning,
+        end: row.end,
+      });
+  }
+  if (lb.profitNotClosed.beginning !== 0n || lb.profitNotClosed.end !== 0n)
+    add('retained', {
+      account: 'Income and expense not yet closed',
+      accountNumber: null,
+      beginning: fromCents(-lb.profitNotClosed.beginning),
+      end: fromCents(-lb.profitNotClosed.end),
+      by: 'books',
+    });
+  const lineSum = (
+    keys: readonly LKey[] | undefined,
+    at: 'beginning' | 'end'
+  ) =>
+    (keys ?? []).reduce(
+      (t, k) =>
+        t + (byKey.get(k) ?? []).reduce((u, r) => u + toCents(r[at]), 0n),
+      0n
+    );
+  const lValues = new Map<string, { beginning: bigint; end: bigint }>();
+  let assets = { beginning: 0n, end: 0n };
+  let claims = { beginning: 0n, end: 0n };
+  for (const l of table.scheduleL) {
+    if (!l.keys) continue;
+    const v = {
+      beginning: lineSum(l.keys, 'beginning'),
+      end: lineSum(l.keys, 'end'),
+    };
+    lValues.set(l.line, v);
+    const sign = l.less ? -1n : 1n;
+    const side = sideOfLKey(l.keys[0]);
+    const into = side === 'asset' ? assets : claims;
+    const next = {
+      beginning: into.beginning + sign * v.beginning,
+      end: into.end + sign * v.end,
+    };
+    if (side === 'asset') assets = next;
+    else claims = next;
+  }
+  const lLines: ScheduleLOut[] = [];
+  let prev: { beginning: bigint; end: bigint } | null = null;
+  for (const l of table.scheduleL) {
+    const v = l.total
+      ? l.total === 'assets'
+        ? assets
+        : claims
+      : (lValues.get(l.line) as { beginning: bigint; end: bigint });
+    lLines.push({
+      line: l.line,
+      label: l.label,
+      less: !!l.less,
+      beginning: fromCents(v.beginning),
+      end: fromCents(v.end),
+      net:
+        l.less && prev && l.line !== '27'
+          ? {
+              beginning: fromCents(prev.beginning - v.beginning),
+              end: fromCents(prev.end - v.end),
+            }
+          : null,
+      accounts: byName(l.keys ? l.keys.flatMap((k) => byKey.get(k) ?? []) : []),
+    });
+    prev = v;
+  }
+  // The balance sheet's own total assets, from every asset account.
+  const totalAssets = lb.accounts
+    .filter((a) => a.rootType === 'Asset')
+    .reduce(
+      (t, a) => ({ beginning: t.beginning + a.beginning, end: t.end + a.end }),
+      { beginning: 0n, end: 0n }
+    );
+  const lTies =
+    totalAssets.beginning === assets.beginning &&
+    totalAssets.end === assets.end &&
+    assets.beginning === claims.beginning &&
+    assets.end === claims.end;
+
+  /* ---- Schedule M-2 ---- */
+  // Every equity account on line 25, with or without a balance at either
+  // end (a dividend declared and paid in the year still moves).
+  const retainedAccounts = [...chart.values()]
+    .filter(
+      (r) =>
+        !r.isGroup &&
+        r.rootType === 'Equity' &&
+        placeLAccount(chart, r.name, L_FIELD, lKeyOfLine)?.key === 'retained'
+    )
+    .map((r) => r.name);
+  const moves = await equityMovements(fyo, chart, retainedAccounts, {
+    fromDate,
+    toDate,
+  });
+  const items: Form1120Summary['scheduleM2']['items'] = [];
+  const m2 = new Map<string, bigint>();
+  for (const m of moves) {
+    if (m.kind === 'internal') continue;
+    const line =
+      m.side === 'credit'
+        ? '3'
+        : m.kind === 'cash'
+        ? '5a'
+        : m.kind === 'stock'
+        ? '5b'
+        : m.kind === 'property'
+        ? '5c'
+        : '6';
+    m2.set(line, (m2.get(line) ?? 0n) + toCents(m.amount));
+    items.push({
+      line,
+      date: m.date,
+      account: m.account,
+      amount: m.amount,
+      party: m.party,
+      referenceType: m.referenceType,
+      referenceName: m.referenceName,
+    });
+  }
+  const m = (l: string) => m2.get(l) ?? 0n;
+  const l25 = lValues.get('25') ?? { beginning: 0n, end: 0n };
+  const m2l4 = l25.beginning + netIncome + m('3');
+  const m2l7 = m('5a') + m('5b') + m('5c') + m('6');
+  const m2l8 = m2l4 - m2l7;
+  const m2Amounts: Record<string, bigint> = {
+    '1': l25.beginning,
+    '2': netIncome,
+    '3': m('3'),
+    '4': m2l4,
+    '5a': m('5a'),
+    '5b': m('5b'),
+    '5c': m('5c'),
+    '6': m('6'),
+    '7': m2l7,
+    '8': m2l8,
+  };
+
+  /* ---- which schedules ---- */
+  const totalReceipts =
+    of('1a') +
+    ['4', '5', '6', '7', '8', '9', '10'].reduce((t, l) => t + of(l), 0n);
+  const small = smallCorporationTest(
+    { totalReceipts, totalAssets: assets.end },
+    limitOf(table, 'smallCorporation')
+  );
+  const m3Limit = limitOf(table, 'scheduleM3');
+  const m3 = assets.end >= toCents(m3Limit.amount);
+  const e1125Limit = limitOf(table, 'form1125E');
+  const forThePreparer: Form1120Summary['forThePreparer'] = [
+    {
+      item: 'lines-29a-36',
+      line: '29a–36',
+      amount: null,
+      note: 'The net operating loss and special deductions, the tax (Schedule J), payments and credits, any penalty: the preparer’s. Pacioli computes no tax.',
+    },
+  ];
+  if (of('2') !== 0n)
+    forThePreparer.push({
+      item: 'form-1125-a',
+      line: '2',
+      amount: fromCents(of('2')),
+      note: `Cost of goods sold comes from Form 1125-A (${table.instructions}, Line 2); the books' figure is shown.`,
+    });
+  if (totalReceipts >= toCents(e1125Limit.amount))
+    forThePreparer.push({
+      item: 'form-1125-e',
+      line: '12',
+      amount: fromCents(of('12')),
+      note: `Total receipts are ${fromCents(totalReceipts)}, ${
+        e1125Limit.amount
+      } or more: Form 1125-E, Compensation of Officers (${e1125Limit.source}).`,
+    });
+  if (of('19') !== 0n) {
+    const charityLimit = limitOf(table, 'charity');
+    const pct = BigInt(Number(charityLimit.amount));
+    const base = l28 + of('19');
+    forThePreparer.push({
+      item: 'charitable-limit',
+      line: '19',
+      amount: fromCents(of('19')),
+      note: `The books' contributions are on line 19. Generally at most ${
+        charityLimit.amount
+      }% of taxable income figured without them: here ${fromCents(
+        base > 0n ? (base * pct) / 100n : 0n
+      )} before any special deduction or carryover (${
+        charityLimit.source
+      }). Not applied: the preparer's.`,
+    });
+  }
+  if (of('20') !== 0n)
+    forThePreparer.push({
+      item: 'form-4562',
+      line: '20',
+      amount: fromCents(of('20')),
+      note: 'Depreciation on the return comes from Form 4562; the books’ figure is the book figure. Schedule M-1 reconciles the two.',
+    });
+  if (mealsTotal !== 0n)
+    forThePreparer.push({
+      item: 'meals-exceptions',
+      line: '26',
+      amount: fromCents(mealsTotal),
+      note: `Meals at ${mealsPercent}%. Exceptions (section 274(k)(2), 274(n)(2)) aren't applied: the preparer's.`,
+    });
+  const notes = byKey.get('longTermNotes') ?? [];
+  if (notes.some((r) => toCents(r.end) !== 0n))
+    forThePreparer.push({
+      item: 'loans-due-within-a-year',
+      line: '17/20',
+      amount: fromCents(lValues.get('20')?.end ?? 0n),
+      note: 'The books keep no due dates: loans are on line 20. The part due within a year goes on line 17.',
+    });
+  if (m('5b') !== 0n)
+    forThePreparer.push({
+      item: 'stock-distributions',
+      line: 'M-2 5b',
+      amount: fromCents(m('5b')),
+      note: 'Retained earnings moved to stock: shown as a stock distribution. The preparer confirms.',
+    });
+  if (fy.months !== 12)
+    forThePreparer.push({
+      item: 'short-tax-year',
+      line: 'top of page 1',
+      amount: null,
+      note: `This tax year is ${fy.months} months (${fromDate} to ${toDate}), not 12: the preparer decides how it's filed.`,
+    });
+
+  const complete = unmapped.length === 0;
+  return {
+    status: 'preview',
+    complete,
+    statusNote: complete
+      ? FORM_1120_PREVIEW_NOTE
+      : `${FORM_1120_PREVIEW_NOTE} Not final: ${unmapped.length} account${
+          unmapped.length === 1 ? ' is' : 's are'
+        } on no line.`,
+    taxYear: String(table.year),
+    fromDate,
+    toDate,
+    months: fy.months,
+    currency,
+    source: {
+      form: table.form,
+      instructions: table.instructions,
+      checkedOn: table.checkedOn,
+    },
+    page1,
+    meals: {
+      line: '26',
+      total: fromCents(mealsTotal),
+      percent: mealsPercent,
+      deductible: fromCents(mealsDeductible),
+      notDeductible: fromCents(mealsTotal - mealsDeductible),
+      source: mealsLimit.source,
+    },
+    tie: {
+      netIncomePerBooks: fromCents(netIncome),
+      line28: fromCents(l28),
+      differences,
+      ties: netIncome + diffSum === l28,
+      difference: fromCents(l28 - netIncome - diffSum),
+      note: complete
+        ? 'Line 28 is the net income per books plus each difference named.'
+        : 'Line 28 leaves out the unmapped accounts; it is final once each is on a line.',
+    },
+    outside: byName(outside),
+    unmapped: byName(unmapped),
+    scheduleL: {
+      lines: lLines,
+      unmapped: byName(lUnmapped),
+      tie: {
+        totalAssets: {
+          beginning: fromCents(totalAssets.beginning),
+          end: fromCents(totalAssets.end),
+        },
+        line15: {
+          beginning: fromCents(assets.beginning),
+          end: fromCents(assets.end),
+        },
+        line28: {
+          beginning: fromCents(claims.beginning),
+          end: fromCents(claims.end),
+        },
+        ties: lTies,
+        note: 'Schedule L is the books’ balance sheet: line 15 is its total assets, and line 28 equals line 15. Income and expense not yet closed are in retained earnings (line 25).',
+      },
+    },
+    scheduleM2: {
+      lines: table.m2.map((l) => ({
+        line: l.line,
+        label: l.label,
+        amount: fromCents(m2Amounts[l.line]),
+      })),
+      items,
+      tie: {
+        line8: fromCents(m2l8),
+        scheduleL25: fromCents(l25.end),
+        ties: m2l8 === l25.end,
+        difference: fromCents(m2l8 - l25.end),
+        note: 'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
+      },
+    },
+    schedules: {
+      smallCorporation: { ...small, question13: small.small },
+      L: small.small ? 'notRequired' : 'required',
+      M1: small.small ? 'notRequired' : m3 ? 'M3Instead' : 'required',
+      M2: small.small ? 'notRequired' : 'required',
+      M3: m3 ? 'required' : 'notRequired',
+      distributions: small.small
+        ? { cash: fromCents(m('5a')), property: fromCents(m('5c')) }
+        : null,
+      note: small.small
+        ? `Total receipts and total assets at the year's end are both under ${small.limit}: Schedule K question 13 is Yes, and Schedules L, M-1 and M-2 aren't required (shown anyway). Question 13 then asks for the year's cash distributions and the book value of property distributions, in \`distributions\`.`
+        : m3
+        ? `Total assets at the year's end are ${m3Limit.amount} or more: Schedule M-3 is required instead of Schedule M-1. Pacioli doesn't build Schedule M-3.`
+        : 'Schedules L, M-1 and M-2 are required. Schedule M-1 comes in a later version.',
+      limits: table.limits.map((l) => ({
+        id: l.id,
+        when: l.when,
+        amount: l.amount,
+        source: l.source,
+        checkedOn: l.checkedOn,
+      })),
+    },
+    forThePreparer,
+  };
+}
+
+/** The summary for a preparer: the preview line first, `key,value` rows. */
+export function form1120Csv(r: Form1120Summary): string {
+  const nums = (xs: { account: string; accountNumber: string | null }[]) =>
+    xs.map((a) => a.accountNumber ?? a.account).join(' ');
+  return `${[
+    csvLine(['key', 'value', 'source', 'note']),
+    csvLine(['status', r.statusNote]),
+    csvLine(['taxYear', r.taxYear]),
+    csvLine(['fromDate', r.fromDate]),
+    csvLine(['toDate', r.toDate]),
+    csvLine(['currency', r.currency]),
+    csvLine(['form', r.source.form, '', `checked ${r.source.checkedOn}`]),
+    csvLine(['instructions', r.source.instructions]),
+    csvLine(['page1', 'line', 'label', 'amount', 'accounts', 'note']),
+    ...r.page1.map((l) =>
+      csvLine([
+        'page1',
+        l.line,
+        l.label,
+        l.amount ?? '',
+        nums(l.accounts),
+        l.note ?? '',
+      ])
+    ),
+    csvLine(['tie', r.tie.netIncomePerBooks, r.tie.line28, r.tie.difference]),
+    ...r.tie.differences.map((d) =>
+      csvLine(['difference', d.kind, d.account ?? '', d.amount, d.why])
+    ),
+    ...r.outside.map((x) =>
+      csvLine(['outside', x.accountNumber ?? '', x.account, x.amount, x.why])
+    ),
+    ...r.unmapped.map((x) =>
+      csvLine([
+        'unmapped',
+        x.accountNumber ?? '',
+        x.account,
+        x.amount,
+        x.rootType,
+      ])
+    ),
+    csvLine([
+      'scheduleL',
+      'line',
+      'label',
+      'beginning',
+      'end',
+      'net beginning',
+      'net end',
+      'accounts',
+    ]),
+    ...r.scheduleL.lines.map((l) =>
+      csvLine([
+        'scheduleL',
+        l.line,
+        l.label,
+        l.beginning,
+        l.end,
+        l.net?.beginning ?? '',
+        l.net?.end ?? '',
+        nums(l.accounts),
+      ])
+    ),
+    ...r.scheduleL.unmapped.map((x) =>
+      csvLine([
+        'scheduleL-unmapped',
+        x.accountNumber ?? '',
+        x.account,
+        x.line,
+        x.beginning,
+        x.end,
+      ])
+    ),
+    ...r.scheduleM2.lines.map((l) =>
+      csvLine(['scheduleM2', l.line, l.label, l.amount ?? ''])
+    ),
+    ...r.scheduleM2.items.map((x) =>
+      csvLine([
+        'scheduleM2-item',
+        x.line,
+        x.date,
+        x.account,
+        x.amount,
+        x.referenceName,
+      ])
+    ),
+    csvLine([
+      'schedules',
+      `L ${r.schedules.L}`,
+      `M-1 ${r.schedules.M1}`,
+      `M-2 ${r.schedules.M2}`,
+      `M-3 ${r.schedules.M3}`,
+      r.schedules.note,
+    ]),
+    ...r.forThePreparer.map((x) =>
+      csvLine(['preparer', x.item, x.line, x.amount ?? '', x.note])
+    ),
+  ].join('\n')}\n`;
+}
+
+export const getForm1120Summary: ReadTool = {
+  name: 'get_form_1120_summary',
+  kind: 'read',
+  description: `United States C corporations (#102, preview): a tax year's books on Form 1120, U.S. Corporation Income Tax Return: page 1, Schedule L and Schedule M-2, and which schedules are required. Only for a US company of organization type "c-corp" on the tax year's last day (BUSINESS_RULE_VIOLATION, details.reason FORM_1120_NOT_A_C_CORPORATION, otherwise), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't published). \`taxYear\` is the calendar year, or the fiscal year that begins in it, as the company states its year (VALIDATION_ERROR when none begins in it). \`page1\`: lines 1a to 36 as printed; account lines with their accounts and amounts, totals (1c, 3, 11, 27, 28) worked out, 29a–36 listed (amount null: the preparer's; no tax is computed). An account's \`by\`: "company" (set with set_account_form_1120_line, or on a group above it, \`from\`), "type", "standard" (the Standard chart's accounts by name) or "name" (words in a company's own account's name). Line 1b takes income accounts' debits. \`meals\`: line 26 holds meals at the year's 50%. \`outside\`: accounts never on page 1, each with its why (federal income tax, fines and penalties, entertainment, the books' gain or loss on an asset sale, or the company's choice). \`unmapped\`: income and expense accounts on no line, never guessed; \`complete\` false while any. \`tie\`: line 28 against the net income per books (closing entries left out), each difference named. \`scheduleL\`: the books' balance sheet at the year's start (an Opening Entry starting the books on its first day counts there) and end, lines 1–28; "less" lines (2b, 10b, 11b, 13b, 27) positive with \`net\` the (b)/(d) figure; an account's line is the company's (\`Account.scheduleLLine\`, shared with Form 1120-S) or its default by type, Standard name, words or group; \`scheduleL.unmapped\` lists the rest, on line 14, 21 or 26; income and expense not yet closed are in line 25; \`tie\` line 15 against the balance sheet's total assets and line 28. \`scheduleM2\`: retained earnings (line 25) from the start: net income per books, other increases, distributions by what was given (cash, stock, property: the other side of the entry), other decreases, \`items\` each movement; \`tie\` line 8 against L line 25 at the end. \`schedules\`: Schedule K question 13 (total receipts and total assets both under 250,000: L, M-1, M-2 not required, with the year's distributions), M-3 at total assets of 10,000,000 or more, with the dated \`limits\` and sources. \`forThePreparer\`: listed, never decided. Amounts are decimal strings in dollars. ${FORM_1120_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  input: summaryInput,
+  async run(ctx, args: SummaryInput) {
+    const r = await form1120Summary(ctx, args);
+    if (args.format !== 'csv') return r;
+    return {
+      status: r.status,
+      statusNote: r.statusNote,
+      taxYear: r.taxYear,
+      csv: form1120Csv(r),
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* set_account_form_1120_line                                          */
+/* ------------------------------------------------------------------ */
+
+const ALL_VALUES = [
+  ...new Set([...FORM_1120_LINE_VALUES, ...SCHEDULE_L_LINE_VALUES]),
+];
+
+const setInput = s.object({
+  ...writeFields,
+  account: s.string({
+    max: 200,
+    description: 'The account or group, by name or code.',
+  }),
+  line: s.nullable(
+    s.enum(ALL_VALUES as unknown as readonly [string, ...string[]]),
+    'The Form 1120 line. An income or expense account: a page-1 line (income 1a, 1b, 4–10; expense 2, 12–26), "meals" (line 26 at the year’s share) or "outside" (never on page 1). A balance-sheet account: its Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27), shared with Form 1120-S. null: the default again. A group’s line applies to its sub-accounts that have none.'
+  ),
+});
+
+interface Who {
+  idempotencyKey: string;
+  agentId: string;
+  reason: string;
+}
+
+const isPL = (rootType: string) =>
+  rootType === 'Income' || rootType === 'Expense';
+
+async function lineState(fyo: Fyo, name: string) {
+  const chart: CorpChart = await corpChart(fyo, [PAGE1_FIELD, L_FIELD]);
+  const a = chart.get(name);
+  const latest = FORM_1120_YEARS[FORM_1120_YEARS.length - 1];
+  if (!a) return { own: null, line: null, by: null };
+  if (isPL(a.rootType)) {
+    const p = placeAccount(chart, name, PAGE1_FIELD, page1KeyOf(latest));
+    const where =
+      !p || p.key === 'outside' ? null : latest.places[p.key as CorpKey];
+    return {
+      own: a.own[PAGE1_FIELD] || null,
+      line: !p
+        ? null
+        : p.key === 'outside' || (where && 'outside' in where)
+        ? OUTSIDE
+        : p.key === 'meals'
+        ? MEALS
+        : (where as { line: string }).line,
+      by: p?.by ?? null,
+    };
+  }
+  const p = placeLAccount(chart, name, L_FIELD, lKeyOfLine);
+  return {
+    own: a.own[L_FIELD] || null,
+    line: p
+      ? latest.scheduleL.find((l) => l.keys?.includes(p.key))?.line ?? null
+      : null,
+    by: p?.by ?? null,
+  };
+}
+
+export const setAccountForm1120LineTool: WriteTool = {
+  name: 'set_account_form_1120_line',
+  kind: 'write',
+  description:
+    '#102 (US C corporations, preview): the Form 1120 line of an account or group, for get_form_1120_summary. An income or expense account takes a page-1 line, "meals" or "outside" (Account.form1120Line); a balance-sheet account takes a Schedule L line (Account.scheduleLLine, shared with Form 1120-S). Master data: a recorded configuration change, no approval, posts nothing. Only for a US C corporation (BUSINESS_RULE_VIOLATION, FORM_1120_NOT_A_C_CORPORATION). A line of the wrong kind for the account (an income account on an expense line, an asset on a liability line, a page-1 line on a balance-sheet account): VALIDATION_ERROR on line. The same setting again: changed false, no record. Leaves an AuditRecord (AccountForm1120LineChanged). Returns the account, before and after (own setting, the line it goes on, and by what) and the auditRecord.',
+  input: setInput,
+  async run(ctx, input: InferShape<typeof setInput.shape> & Who, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === ACCOUNT &&
+      (await fyo.db.exists(ACCOUNT, call.reference.name))
+    ) {
+      const auditRecord = configAuditName(call.key, call.reference.name);
+      const changed = await fyo.db.exists(
+        ModelNameEnum.AuditRecord,
+        auditRecord
+      );
+      const now = await lineState(fyo, call.reference.name);
+      return {
+        result: {
+          account: call.reference.name,
+          before: now,
+          after: now,
+          changed,
+          auditRecord: changed ? auditRecord : null,
+        },
+        reference: call.reference,
+      };
+    }
+    await assertCCorp(fyo);
+    const account = await findChartAccount(fyo, input.account, 'account');
+    const next = input.line ?? '';
+    const pl = isPL(account.rootType);
+    const field = pl ? PAGE1_FIELD : L_FIELD;
+    if (next) {
+      if (pl) {
+        const latest = FORM_1120_YEARS[FORM_1120_YEARS.length - 1];
+        const key = next === OUTSIDE ? undefined : keyOfLine(latest, next);
+        if (next !== OUTSIDE && !FORM_1120_LINE_VALUES.includes(next))
+          throw fieldError(
+            'line',
+            `"${account.name}" is ${account.rootType}: it takes a page-1 line, "meals" or "outside"; ${next} is a Schedule L line`
+          );
+        if (key && rootOfCorpKey(key) !== account.rootType)
+          throw fieldError(
+            'line',
+            `line ${next} takes ${
+              rootOfCorpKey(key) === 'Income' ? 'income' : 'expense'
+            } accounts; "${account.name}" is ${account.rootType}`
+          );
+      } else {
+        const key = lKeyOfLine(next);
+        const side =
+          account.rootType === 'Asset'
+            ? 'asset'
+            : account.rootType === 'Liability'
+            ? 'liability'
+            : 'equity';
+        if (!key)
+          throw fieldError(
+            'line',
+            `"${account.name}" is ${account.rootType}: it takes a Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27); ${next} is not one`
+          );
+        if (sideOfLKey(key) !== side)
+          throw fieldError(
+            'line',
+            `Schedule L line ${next} is for ${
+              sideOfLKey(key) === 'asset'
+                ? 'assets'
+                : sideOfLKey(key) === 'liability'
+                ? 'liabilities'
+                : 'equity'
+            }; "${account.name}" is ${account.rootType}`
+          );
+      }
+    }
+    const reference = { schemaName: ACCOUNT, name: account.name };
+    const before = await lineState(fyo, account.name);
+    if ((before.own ?? '') === next)
+      return {
+        result: {
+          account: account.name,
+          before,
+          after: before,
+          changed: false,
+          auditRecord: null,
+        },
+        reference,
+      };
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const doc = await fyo.doc.getDoc(ACCOUNT, account.name, {
+        skipDocumentCache: true,
+      });
+      await doc.setAndSync(field, next);
+      const record = await recordConfigAudit(fyo, {
+        tool: 'set_account_form_1120_line',
+        kind: 'AccountForm1120LineChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: ACCOUNT,
+        targetName: account.name,
+        before,
+        after: await lineState(fyo, account.name),
+      });
+      await call.attach(ACCOUNT, account.name);
+      return record;
+    });
+    return {
+      result: {
+        account: account.name,
+        before,
+        after: await lineState(fyo, account.name),
+        changed: true,
+        auditRecord,
+      },
+      reference,
+    };
+  },
+};

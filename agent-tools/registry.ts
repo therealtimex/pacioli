@@ -109,6 +109,10 @@ import {
   setAccountScheduleCLineTool,
 } from './tools/usScheduleC';
 import {
+  getForm1120Summary,
+  setAccountForm1120LineTool,
+} from './tools/usForm1120';
+import {
   getDepositScheduleTool,
   getForm940Tool,
   getForm941Tool,
@@ -319,6 +323,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setParty1099,
     // #99: an account's Schedule C line (master data, posts nothing).
     setAccountScheduleCLineTool,
+    // #102: an account's Form 1120 / Schedule L line (master data).
+    setAccountForm1120LineTool,
     getDonorContributionsTool,
     getDonorAcknowledgmentCheckTool,
     setContributionValueTool,
@@ -504,6 +510,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getForm990Summary,
     // #99: the Schedule C summary (preview).
     getScheduleCSummary,
+    // #102 part 1: the Form 1120 summary (preview).
+    getForm1120Summary,
     // #103 round 4 (task 103p): US payroll taxes, previews.
     getPayrollLiabilitiesTool,
     getDepositScheduleTool,
