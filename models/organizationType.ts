@@ -32,6 +32,7 @@
 import type { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
 import { toCalendarDate } from 'utils/dates';
+import { fiscalYearStartMonthDay } from 'models/closing/yearEnd';
 import { findCOA, getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
 import { ModelNameEnum } from 'models/types';
 import { US_NONPROFIT, reportingPack } from 'models/statements/packWords';
@@ -428,16 +429,15 @@ export async function pendingOrganizationType(
     : later;
 }
 
-/** The first day of the fiscal year that contains `date`. */
+/**
+ * The first day of the fiscal year that contains `date`. tools r145: the
+ * month and day from models/closing/yearEnd (one definition).
+ */
 export async function fiscalYearStartOn(
   fyo: Fyo,
   date: string
 ): Promise<string> {
-  const value = await fyo.getValue(
-    ModelNameEnum.AccountingSettings,
-    'fiscalYearStart'
-  );
-  const monthDay = toCalendarDate(value as Date | string)?.slice(5) ?? '01-01';
+  const monthDay = await fiscalYearStartMonthDay(fyo);
   const year = Number(date.slice(0, 4));
   const sameYear = `${year}-${monthDay}`;
   return sameYear <= date ? sameYear : `${year - 1}-${monthDay}`;

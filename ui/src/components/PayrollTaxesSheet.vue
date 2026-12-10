@@ -10,7 +10,7 @@
  * page's Print) the preview sentence heads it.
  */
 import { computed } from 'vue';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import {
   agencyKey,
@@ -85,9 +85,13 @@ const why = computed(() =>
  * Then: the year's schedule before the switch, for a switched quarter; or
  * the $100,000 day later in the year (or one that switched nothing).
  */
+const lowerFirst = (w: string) =>
+  w ? w.charAt(0).toLocaleLowerCase(session.lang) + w.slice(1) : w;
 const nextDay = computed(() => {
   if (inForce.value.since)
-    return t('payrollTaxes.why.before', { why: yearWhy.value });
+    // "Before that, monthly: …", not "Before that: Monthly: …" (Product/UX
+    // 103p v2 S4-1).
+    return t('payrollTaxes.why.before', { why: lowerFirst(yearWhy.value) });
   if (!s.value.nextDay.length) return '';
   const p = {
     days: s.value.nextDay.map((d) => day(d)).join(', '),

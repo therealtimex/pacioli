@@ -116,6 +116,19 @@ function cell(c: BookColumn & { amount?: boolean }, v: string | undefined) {
   if (!v) return '';
   return c.amount ? amt(v, props.book.currency) : v;
 }
+/** The column a fixed row's words are in: the description, else the asset. */
+const textKey = computed(() =>
+  columns.value.some((c) => c.key === 'description')
+    ? 'description'
+    : 'assetName'
+);
+/** A fixed row's words for a reader of en or pl; none in Vietnamese. */
+function rowWords(kind: string) {
+  if (session.lang === 'vi') return '';
+  const key = `books.row.${kind}`;
+  const w = t(key);
+  return w !== key ? w : '';
+}
 function checkWords(c: BookCheck) {
   const key = checkKey(c.id);
   const w = t(key);
@@ -135,7 +148,10 @@ function checkWords(c: BookCheck) {
       </ul>
     </Alert>
 
+    <!-- An empty book: its line and checks, no empty table (Product/UX
+         108b S4-2). -->
     <Card
+      v-if="book.sections.length"
       tabindex="0"
       as="div"
       class="overflow-x-auto"
@@ -253,7 +269,8 @@ function checkWords(c: BookCheck) {
               :class="{
                 'cell-none': !r.cells[c.key],
                 num: c.amount,
-                'whitespace-nowrap': c.key.endsWith('Date') || c.amount,
+                'whitespace-nowrap':
+                  c.key.endsWith('Date') || c.key === 'voucherNo' || c.amount,
                 'book-text': c.key === 'description' || c.key === 'assetName',
               }"
               :lang="c.key === 'description' ? 'vi' : undefined"
@@ -272,6 +289,20 @@ function checkWords(c: BookCheck) {
                 >{{ r.cells[c.key] }}</router-link
               >
               <template v-else>{{ cell(c, r.cells[c.key]) }}</template>
+              <!-- A fixed row's words in the reader's language, under the
+                   form's (verifier 108b v2 S4: pl read English there). -->
+              <span
+                v-if="
+                  r.kind !== 'entry' &&
+                  c.key === textKey &&
+                  r.cells[c.key] &&
+                  rowWords(r.kind)
+                "
+                class="block text-xs font-normal text-text-muted"
+                :lang="session.lang"
+                data-test="book-row-words"
+                >{{ rowWords(r.kind) }}</span
+              >
             </td>
           </tr>
         </tbody>

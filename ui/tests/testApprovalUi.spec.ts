@@ -19763,6 +19763,13 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     const hidden = [await active(), (await measure()).content];
     await page.reload();
     await page.waitForSelector('main h1');
+    // ui r147 (milestone v0.4.8 N1): focusHeading polls every 100 ms and
+    // takes focus from a nav item too, so a poll landing just after the
+    // Menu click moved it to the heading (once on dgx). Wait for the
+    // heading's focus first: the reload's navigation is then done.
+    await page.waitForFunction(
+      () => document.activeElement === document.querySelector('main h1')
+    );
     const afterReload = [
       (await measure()).sidebar,
       await page.isVisible('[data-test=menu-button]'),

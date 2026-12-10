@@ -265,12 +265,16 @@ export async function setMicroTaxGroup(
  * 132/2018 for one that began before 2026-07-01, with its note: Pacioli
  * has no TT132 books), the tax group in force and its books (none, with
  * the words asking for a group, when none is set).
+ *
+ * tools r145 (core-dev's S3-3, with agent r191's dated lists): on any day,
+ * not only today: the list asked with `asOf` gives that day's (the type
+ * and the group in force then). One helper for both.
  */
-export async function microBooksToday(fyo: Fyo, today: string) {
-  const { stretchFrom, group, history } = await microTaxGroupOn(fyo, today);
-  const regime = await microRegimeOn(fyo, today);
+export async function microBooksOn(fyo: Fyo, day: string) {
+  const { stretchFrom, group, history } = await microTaxGroupOn(fyo, day);
+  const regime = await microRegimeOn(fyo, day);
   return {
-    asOf: today,
+    asOf: day,
     regime: regime.regime,
     fiscalYearStart: regime.fiscalYearStart,
     regimeNote: regime.note,
