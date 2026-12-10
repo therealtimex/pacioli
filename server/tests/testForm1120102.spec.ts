@@ -1111,6 +1111,162 @@ test('#102 part 2 (r139; verifier-2 r138e S3): a federal tax name that says neit
   t.end();
 });
 
+test('#102 part 2 (r139): Schedule M-1 from the books: the issue’s A ties to line 28; each item on its line', async (t) => {
+  const a = await summary(A);
+  // T: tax-exempt interest (7), entertainment (5c), an asset sale's book
+  // gain (7), an expense the company set outside (5), depreciation as
+  // booked (listed for the preparer on 5a/8a).
+  const T = await company('Synthetic Muni Holdings', 'c-corp');
+  await own(T, 'Municipal Bond Interest', 'Indirect Income');
+  await own(T, 'Client Entertainment', 'Indirect Expenses');
+  await own(T, 'Depreciation Expense', 'Indirect Expenses');
+  await own(T, 'Lobbying', 'Indirect Expenses');
+  t.equal(
+    (await setLine(T, 'Lobbying', 'outside')).line ?? 'outside',
+    'outside'
+  );
+  await post(T, '2025-05-01', [
+    ['Cash', 51600, 0],
+    ['Sales', 0, 50000],
+    ['Municipal Bond Interest', 0, 1200],
+    ['Gain/Loss on Asset Disposal', 0, 400],
+  ]);
+  await post(T, '2025-06-01', [
+    ['Client Entertainment', 800, 0],
+    ['Depreciation Expense', 3000, 0],
+    ['Lobbying', 250, 0],
+    ['Cash', 0, 4050],
+  ]);
+  const r = await summary(T);
+  const lines = (x: Any) =>
+    x.scheduleM1.lines.map((l: Any) => [l.line, l.amount]);
+  t.deepEqual(
+    [
+      lines(a),
+      a.scheduleM1.items.map((i: Any) => [i.line, i.key, i.amount]),
+      a.scheduleM1.tie,
+      [a.scheduleM1.state, (await summary(J)).scheduleM1.state],
+    ],
+    [
+      [
+        ['1', '99300.00'],
+        ['2', '18000.00'],
+        ['3', null],
+        ['4', null],
+        ['5', '2000.00'],
+        ['5a', null],
+        ['5b', null],
+        ['5c', '1500.00'],
+        ['6', '119300.00'],
+        ['7', '0.00'],
+        ['8', null],
+        ['8a', null],
+        ['8b', null],
+        ['9', '0.00'],
+        ['10', '119300.00'],
+      ],
+      [
+        ['2', 'federalIncomeTax', '18000.00'],
+        ['5c', 'mealsNotDeducted', '1500.00'],
+        ['5', 'finesPenalties', '500.00'],
+      ],
+      {
+        line10: '119300.00',
+        line28: '119300.00',
+        ties: true,
+        difference: '0.00',
+        note: 'Line 10 equals page 1, line 28. The listed lines count as 0 here; the preparer’s figures change both.',
+      },
+      ['required', 'M3Instead'],
+    ],
+    'A: 99,300 per books + 18,000 federal income tax + 1,500 meals + 500 penalties = 119,300 = line 28'
+  );
+  t.deepEqual(
+    [
+      p1(r, ['5', '20', '28']),
+      r.outside.map((o: Any) => [o.account, o.amount]),
+      lines(r).filter((l: Any) =>
+        ['1', '5', '5c', '6', '7', '9', '10'].includes(l[0])
+      ),
+      r.scheduleM1.items.map((i: Any) => [
+        i.line,
+        i.key,
+        i.amount,
+        i.accounts.map((x: Any) => x.account),
+      ]),
+      r.scheduleM1.tie.ties,
+      r.scheduleM1.lines.find((l: Any) => l.line === '8a').note,
+    ],
+    [
+      [
+        ['5', '0.00'],
+        ['20', '3000.00'],
+        ['28', '47000.00'],
+      ],
+      [
+        ['Client Entertainment', '800.00'],
+        ['Gain/Loss on Asset Disposal', '-400.00'],
+        ['Lobbying', '250.00'],
+        ['Municipal Bond Interest', '1200.00'],
+      ],
+      [
+        ['1', '47550.00'],
+        ['5', '1050.00'],
+        ['5c', '800.00'],
+        ['6', '48600.00'],
+        ['7', '1600.00'],
+        ['9', '1600.00'],
+        ['10', '47000.00'],
+      ],
+      [
+        ['5c', 'entertainment', '800.00', ['Client Entertainment']],
+        ['7', 'assetDisposalBook', '400.00', ['Gain/Loss on Asset Disposal']],
+        ['7', 'taxExemptInterest', '1200.00', ['Municipal Bond Interest']],
+        ['5', 'outsideByCompany', '250.00', ['Lobbying']],
+      ],
+      true,
+      'The preparer’s: the books’ depreciation, 3000.00, is deducted on page 1 as booked; when the tax figure (Form 4562) is more, the difference goes here.',
+    ],
+    'T: municipal bond interest off line 5 and on M-1 7; the book gain on 7; entertainment 5c; Lobbying (company: outside) on 5; 47,550 + 1,050 − 1,600 = 47,000 = line 28'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139): the M-1 in the CSV: header rows, the items with their accounts, the tie', async (t) => {
+  const csv = (
+    (
+      await invokeAgentTool(A, 'get_form_1120_summary', {
+        taxYear: '2025',
+        format: 'csv',
+      })
+    ).result as Any
+  ).csv as string;
+  const rows = csv.split('\n').filter((l) => l.startsWith('scheduleM1'));
+  t.deepEqual(
+    [
+      rows[0],
+      rows.find((l) => l.startsWith('scheduleM1,10,')),
+      rows
+        .filter((l) => l.startsWith('scheduleM1-item,'))
+        .map((l) => l.split(',').slice(0, 5).join(',')),
+      rows[rows.length - 1],
+    ],
+    [
+      'scheduleM1,line,label,amount,note',
+      'scheduleM1,10,"Income (page 1, line 28)—line 6 less line 9",119300.00,',
+      [
+        'scheduleM1-item,line,key,amount,accounts',
+        'scheduleM1-item,2,federalIncomeTax,18000.00,Federal Income Tax Expense',
+        'scheduleM1-item,5c,mealsNotDeducted,1500.00,Business Meals',
+        'scheduleM1-item,5,finesPenalties,500.00,Tax Penalties',
+      ],
+      'scheduleM1-tie,line 10,119300.00,line 28,119300.00,difference,0.00',
+    ],
+    'M-1 rows under their own headers; line 10 = line 28'
+  );
+  t.end();
+});
+
 test('#102: refused: a year Pacioli has no form for, a year the IRS hasn’t published, a sole proprietor', async (t) => {
   t.deepEqual(
     [

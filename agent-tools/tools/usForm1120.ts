@@ -70,12 +70,17 @@ import {
   placeAccount,
   placeLAccount,
   scheduleLBalances,
-  trialRows,
 } from '../forms/usLines';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { findChartAccount } from './chart';
 import { deductibleMeals } from 'regional/forms/usScheduleC';
+import {
+  BookTaxItem,
+  BookTaxKey,
+  bookTaxItems,
+  placedPLRows,
+} from '../forms/usBookTax';
 import { csvLine } from './vnReports';
 
 const ACCOUNT = ModelNameEnum.Account;
@@ -269,6 +274,37 @@ export interface Form1120Summary {
       note: string;
     };
   };
+  /**
+   * core2 r139 (#102 part 2): Schedule M-1 from the books' book-to-tax
+   * items (agent-tools/forms/usBookTax.ts), line 10 tied to page 1 line
+   * 28. Listed lines are the preparer's (amount null; counted as 0).
+   */
+  scheduleM1: {
+    /** As schedules.M1. */
+    state: 'required' | 'notRequired' | 'M3Instead';
+    note: string;
+    lines: {
+      line: string;
+      label: string;
+      kind: 'account' | 'total' | 'listed';
+      amount: string | null;
+      note: string | null;
+    }[];
+    items: {
+      line: '2' | '5' | '5c' | '7';
+      key: BookTaxKey;
+      amount: string;
+      accounts: BookTaxItem['accounts'];
+      rule: string;
+    }[];
+    tie: {
+      line10: string;
+      line28: string;
+      ties: boolean;
+      difference: string;
+      note: string;
+    };
+  };
   scheduleM2: {
     lines: { line: string; label: string; amount: string | null }[];
     items: {
@@ -347,26 +383,24 @@ export async function form1120Summary(
   );
 
   /* ---- page 1 ---- */
-  const pl = await trialRows(fyo, {
-    fromDate,
-    toDate,
-    bookStartOpening: false,
-    excludeClosingEntries: true,
-  });
+  const keyOf = page1KeyOf(table);
+  const pl = await placedPLRows(
+    fyo,
+    chart,
+    { fromDate, toDate },
+    PAGE1_FIELD,
+    keyOf
+  );
   const sums = new Map<string, bigint>();
   const accountsOf = new Map<string, Form1120Account[]>();
   const outside: Form1120Summary['outside'] = [];
   const unmapped: Form1120Summary['unmapped'] = [];
   let netIncome = 0n;
   let mealsTotal = 0n;
-  const keyOf = page1KeyOf(table);
   for (const r of pl) {
-    if (r.rootType !== 'Income' && r.rootType !== 'Expense') continue;
-    const dr = toCents(r.debit) - toCents(r.credit);
-    const natural = r.rootType === 'Income' ? -dr : dr;
-    if (natural === 0n) continue;
+    const natural = r.natural;
     netIncome += r.rootType === 'Income' ? natural : -natural;
-    const place = placeAccount(chart, r.account, PAGE1_FIELD, keyOf);
+    const place = r.place;
     if (!place) {
       unmapped.push({
         account: r.account,
@@ -379,7 +413,7 @@ export async function form1120Summary(
     const where =
       place.key === 'outside'
         ? { outside: OUTSIDE_WHY.company }
-        : table.places[place.key as CorpKey];
+        : table.places[place.key];
     if ('outside' in where) {
       outside.push({
         account: r.account,
@@ -479,6 +513,80 @@ export async function form1120Summary(
       why: 'on no line: set its line with set_account_form_1120_line',
     });
   const diffSum = differences.reduce((t, d) => t + toCents(d.amount), 0n);
+
+  /* ---- Schedule M-1 (core2 r139) ---- */
+  const bookTax = bookTaxItems(pl, { percent: mealsPercent });
+  const m1Line = (b: BookTaxItem): '2' | '5' | '5c' | '7' =>
+    b.side === 'income'
+      ? '7'
+      : b.key === 'federalIncomeTax'
+      ? '2'
+      : b.key === 'mealsNotDeducted' || b.key === 'entertainment'
+      ? '5c'
+      : '5';
+  const m1Items: Form1120Summary['scheduleM1']['items'] = bookTax
+    .filter((b) => !b.listed)
+    .map((b) => ({
+      line: m1Line(b),
+      key: b.key,
+      amount: b.amount,
+      accounts: b.accounts,
+      rule: b.rule,
+    }));
+  const m1Sum = (...lines: string[]) =>
+    m1Items
+      .filter((i) => lines.includes(i.line))
+      .reduce((t, i) => t + toCents(i.amount), 0n);
+  const bookDepreciation = bookTax.find((b) => b.key === 'bookDepreciation');
+  const m1Amounts: Record<string, bigint> = {
+    '1': netIncome,
+    '2': m1Sum('2'),
+    '5': m1Sum('5', '5c'),
+    '5c': m1Sum('5c'),
+    '7': m1Sum('7'),
+  };
+  m1Amounts['6'] = m1Amounts['1'] + m1Amounts['2'] + m1Amounts['5'];
+  m1Amounts['9'] = m1Amounts['7'];
+  m1Amounts['10'] = m1Amounts['6'] - m1Amounts['9'];
+  const m1Notes: Record<string, string> = {
+    '3': 'The preparer’s: Pacioli doesn’t net capital gains and losses (Schedule D).',
+    '4': 'The preparer’s: income taxable this year that the books don’t have.',
+    '5a': bookDepreciation
+      ? `The preparer’s: the books’ depreciation, ${bookDepreciation.amount}, is deducted on page 1 as booked; when the tax figure (Form 4562) is less, the difference goes here.`
+      : 'The preparer’s: when the books’ depreciation is more than the tax figure (Form 4562).',
+    '5b': 'The preparer’s: charitable contributions over the year’s limit.',
+    '8': 'The preparer’s: deductions the books don’t have.',
+    '8a': bookDepreciation
+      ? `The preparer’s: the books’ depreciation, ${bookDepreciation.amount}, is deducted on page 1 as booked; when the tax figure (Form 4562) is more, the difference goes here.`
+      : 'The preparer’s: when the tax depreciation (Form 4562) is more than the books’.',
+    '8b': 'The preparer’s: a carryover of charitable contributions deducted this year.',
+  };
+  const m1Difference = m1Amounts['10'] - l28;
+  const m1Unmapped = unmapped.map((u) => u.account);
+  const scheduleM1: Omit<Form1120Summary['scheduleM1'], 'state' | 'note'> = {
+    lines: table.m1.map((l) => ({
+      line: l.line,
+      label: l.label,
+      kind: l.kind,
+      amount: l.kind === 'listed' ? null : fromCents(m1Amounts[l.line] ?? 0n),
+      note: m1Notes[l.line] ?? null,
+    })),
+    items: m1Items,
+    tie: {
+      line10: fromCents(m1Amounts['10']),
+      line28: fromCents(l28),
+      ties: m1Difference === 0n,
+      difference: fromCents(m1Difference),
+      note:
+        m1Difference === 0n
+          ? 'Line 10 equals page 1, line 28. The listed lines count as 0 here; the preparer’s figures change both.'
+          : `Line 10 differs from page 1, line 28 by ${fromCents(
+              m1Difference
+            )}: accounts on no line (${m1Unmapped.join(
+              '; '
+            )}) are in the books’ income but not on page 1. Set their lines with set_account_form_1120_line.`,
+    },
+  };
 
   /* ---- Schedule L ---- */
   const lb = await scheduleLBalances(
@@ -813,6 +921,15 @@ export async function form1120Summary(
         note: 'Schedule L is the books’ balance sheet: line 15 is its total assets, and line 28 equals line 15. Income and expense not yet closed are in retained earnings (line 25).',
       },
     },
+    scheduleM1: {
+      ...scheduleM1,
+      state: small.small ? 'notRequired' : m3 ? 'M3Instead' : 'required',
+      note: small.small
+        ? 'Not required: Schedule K question 13 is Yes (receipts and assets under the limit). Shown anyway.'
+        : m3
+        ? 'Schedule M-3 is required instead (total assets at the year’s end at the limit or more); Pacioli doesn’t build it. M-1 is shown for its reconciliation.'
+        : 'Required.',
+    },
     scheduleM2: {
       lines: table.m2.map((l) => ({
         line: l.line,
@@ -934,6 +1051,31 @@ export function form1120Csv(r: Form1120Summary): string {
         x.end,
       ])
     ),
+    // core2 r139: M-1, each part under its own header row.
+    csvLine(['scheduleM1', 'line', 'label', 'amount', 'note']),
+    ...r.scheduleM1.lines.map((l) =>
+      csvLine(['scheduleM1', l.line, l.label, l.amount ?? '', l.note ?? ''])
+    ),
+    csvLine(['scheduleM1-item', 'line', 'key', 'amount', 'accounts', 'rule']),
+    ...r.scheduleM1.items.map((x) =>
+      csvLine([
+        'scheduleM1-item',
+        x.line,
+        x.key,
+        x.amount,
+        nums(x.accounts),
+        x.rule,
+      ])
+    ),
+    csvLine([
+      'scheduleM1-tie',
+      'line 10',
+      r.scheduleM1.tie.line10,
+      'line 28',
+      r.scheduleM1.tie.line28,
+      'difference',
+      r.scheduleM1.tie.difference,
+    ]),
     ...r.scheduleM2.lines.map((l) =>
       csvLine(['scheduleM2', l.line, l.label, l.amount ?? ''])
     ),
@@ -964,7 +1106,7 @@ export function form1120Csv(r: Form1120Summary): string {
 export const getForm1120Summary: ReadTool = {
   name: 'get_form_1120_summary',
   kind: 'read',
-  description: `United States C corporations (#102, preview): a tax year's books on Form 1120, U.S. Corporation Income Tax Return: page 1, Schedule L and Schedule M-2, and which schedules are required. Only for a US company of organization type "c-corp" on the tax year's last day (BUSINESS_RULE_VIOLATION, details.reason FORM_1120_NOT_A_C_CORPORATION, otherwise), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't published). \`taxYear\` is the calendar year, or the fiscal year that begins in it, as the company states its year (VALIDATION_ERROR when none begins in it). \`page1\`: lines 1a to 36 as printed; account lines with their accounts and amounts, totals (1c, 3, 11, 27, 28) worked out, 29a–36 listed (amount null: the preparer's; no tax is computed). An account's \`by\`: "company" (set with set_account_form_1120_line, or on a group above it, \`from\`), "type", "standard" (the Standard chart's accounts by name) or "name" (words in a company's own account's name). Line 1b takes income accounts' debits. \`meals\`: line 26 holds meals at the year's 50%. \`outside\`: accounts never on page 1, each with its why (federal income tax, fines and penalties, entertainment, the books' gain or loss on an asset sale, or the company's choice). \`unmapped\`: income and expense accounts on no line, never guessed; \`complete\` false while any. \`tie\`: line 28 against the net income per books (closing entries left out), each difference named. \`scheduleL\`: the books' balance sheet at the year's start (an Opening Entry starting the books on its first day counts there) and end, lines 1–28; "less" lines (2b, 10b, 11b, 13b, 27) positive with \`net\` the (b)/(d) figure; an account's line is the company's (\`Account.scheduleLLine\`, shared with Form 1120-S) or its default by type, Standard name, words or group; \`scheduleL.unmapped\` lists the rest, on line 14, 21 or 26; income and expense not yet closed are in line 25; \`tie\` line 15 against the balance sheet's total assets and line 28. \`scheduleM2\`: retained earnings (line 25) from the start: net income per books, other increases, distributions by what was given (cash, stock, property: the other side of the entry; an entry giving both cash and property split by what each gave), other decreases (an appropriation to another equity line among them), \`items\` each movement; moves among line 25's own accounts (Dividends Paid closed to Retained Earnings) left out; \`tie\` line 8 against L line 25 at the end. \`schedules\`: Schedule K question 13 (total receipts and total assets both under 250,000: L, M-1, M-2 not required, with the year's distributions), M-3 at total assets of 10,000,000 or more, with the dated \`limits\` and sources. \`forThePreparer\`: listed, never decided. Amounts are decimal strings in dollars. ${FORM_1120_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  description: `United States C corporations (#102, preview): a tax year's books on Form 1120, U.S. Corporation Income Tax Return: page 1, Schedule L, Schedule M-1 and Schedule M-2, and which schedules are required. Only for a US company of organization type "c-corp" on the tax year's last day (BUSINESS_RULE_VIOLATION, details.reason FORM_1120_NOT_A_C_CORPORATION, otherwise), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't published). \`taxYear\` is the calendar year, or the fiscal year that begins in it, as the company states its year (VALIDATION_ERROR when none begins in it). \`page1\`: lines 1a to 36 as printed; account lines with their accounts and amounts, totals (1c, 3, 11, 27, 28) worked out, 29a–36 listed (amount null: the preparer's; no tax is computed). An account's \`by\`: "company" (set with set_account_form_1120_line, or on a group above it, \`from\`), "type", "standard" (the Standard chart's accounts by name) or "name" (words in a company's own account's name). Line 1b takes income accounts' debits. \`meals\`: line 26 holds meals at the year's 50%. \`outside\`: accounts never on page 1, each with its why (federal income tax, fines and penalties, entertainment, the books' gain or loss on an asset sale, tax-exempt interest, or the company's choice). \`unmapped\`: income and expense accounts on no line, never guessed; \`complete\` false while any. \`tie\`: line 28 against the net income per books (closing entries left out), each difference named. \`scheduleL\`: the books' balance sheet at the year's start (an Opening Entry starting the books on its first day counts there) and end, lines 1–28; "less" lines (2b, 10b, 11b, 13b, 27) positive with \`net\` the (b)/(d) figure; an account's line is the company's (\`Account.scheduleLLine\`, shared with Form 1120-S) or its default by type, Standard name, words or group; \`scheduleL.unmapped\` lists the rest, on line 14, 21 or 26; income and expense not yet closed are in line 25; \`tie\` line 15 against the balance sheet's total assets and line 28. \`scheduleM1\`: lines 1–10 as printed from the books' book-to-tax items (\`items\`, each with its key, accounts and rule): 1 net income per books; 2 federal income tax; 5 expenses not deducted (5c meals not deducted and entertainment; fines, the books' asset-sale loss and accounts set outside itemized); 7 income not on the return (tax-exempt interest, the books' asset-sale gain); 3, 4, 5a, 5b, 8, 8a, 8b listed for the preparer (amount null: tax depreciation, the charity limit, capital losses, income not on the books), counted as 0; \`tie\` line 10 against page 1 line 28, a difference named by the accounts on no line; \`state\` and \`note\` as \`schedules.M1\`. \`scheduleM2\`: retained earnings (line 25) from the start: net income per books, other increases, distributions by what was given (cash, stock, property: the other side of the entry; an entry giving both cash and property split by what each gave), other decreases (an appropriation to another equity line among them), \`items\` each movement; moves among line 25's own accounts (Dividends Paid closed to Retained Earnings) left out; \`tie\` line 8 against L line 25 at the end. \`schedules\`: Schedule K question 13 (total receipts and total assets both under 250,000: L, M-1, M-2 not required, with the year's distributions), M-3 at total assets of 10,000,000 or more, with the dated \`limits\` and sources. \`forThePreparer\`: listed, never decided. Amounts are decimal strings in dollars. ${FORM_1120_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await form1120Summary(ctx, args);
@@ -1032,8 +1174,7 @@ async function lineState(fyo: Fyo, name: string) {
   if (!a) return { own: null, line: null, by: null };
   if (isPL(a.rootType)) {
     const p = placeAccount(chart, name, PAGE1_FIELD, page1KeyOf(latest));
-    const where =
-      !p || p.key === 'outside' ? null : latest.places[p.key as CorpKey];
+    const where = !p || p.key === 'outside' ? null : latest.places[p.key];
     return {
       own: a.own[PAGE1_FIELD] || null,
       line: !p

@@ -18,6 +18,10 @@ export const CORP_INCOME_KEYS = [
   'returnsAllowances',
   'dividendIncome',
   'interestIncome',
+  // core2 r139 (tools-dev's ask c): interest the books name tax-exempt is
+  // not page-1 income on either form (1120: Schedule K item 9 and M-1
+  // line 7; 1120-S: K 16a and M-1 5a).
+  'taxExemptInterest',
   'rentIncome',
   'royaltyIncome',
   'capitalGains',
@@ -145,6 +149,11 @@ const PL_BY_NAME: readonly [RegExp, CorpKey | null][] = [
   // Income
   [/\b(return|allowance)/i, 'returnsAllowances'],
   [/dividend/i, 'dividendIncome'],
+  // Before the plain interest words (core2 r139).
+  [
+    /tax.?exempt|municipal (bond|interest)|\bmuni(cipal)? bonds?\b/i,
+    'taxExemptInterest',
+  ],
   [/interest/i, 'interestIncome'],
   [/royalt/i, 'royaltyIncome'],
   [/\brent/i, 'rentIncome'],
