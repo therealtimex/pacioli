@@ -26,13 +26,13 @@ import type { AccountTerm, FormDefinition, FormLine } from './types';
 import { VN_B03_DNN } from './vnTT133';
 
 /** Circular 99's forms: a company on Circular 99 only (#110, tt99). */
-const TT99_APPLIES: FormDefinition['appliesTo'] = {
+export const TT99_APPLIES: FormDefinition['appliesTo'] = {
   country: 'Vietnam',
   accountCodes: ['911', '4212'],
   organizationTypes: ['tt99'],
 };
 
-const TT99_NOTE =
+export const TT99_NOTE =
   "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette.";
 
 const L = (local: string, en: string) => ({ local, en });
@@ -103,7 +103,7 @@ const none = (
   source: { kind: 'none', reason },
 });
 
-const NO_TERM =
+export const NO_TERM =
   'Pacioli keeps no term (due date or maturity) on a balance, so it cannot tell a long-term amount from a short-term one: the whole balance is on the short-term line. Move the long-term part here by hand, or keep it in a sub-account the review maps.';
 const longTerm = (code: string, local: string, en: string) =>
   none(code, local, en, NO_TERM);
@@ -823,7 +823,7 @@ export const VN_B01_DN: FormDefinition = {
 /* B02-DN, Báo cáo kết quả hoạt động kinh doanh                        */
 /* ------------------------------------------------------------------ */
 
-const INTEREST_99 =
+export const INTEREST_99 =
   "Circular 99's chart keeps interest inside 635 and 335, with no interest sub-account to read it from. Give the figure from the loan records, or open a sub-account of 635 for interest.";
 
 export const VN_B02_DN: FormDefinition = {
@@ -1386,6 +1386,10 @@ export const VN_B03_DN: FormDefinition = {
         "Opening cash (60) equals B01-DN line 110's beginning of year"
       ),
       lines: ['60', 'K60'],
+      booksStartLateNote: L(
+        'Sổ sách bắt đầu ngày {date}, sau ngày đầu năm: không so sánh được mã số 60 với số đầu năm của B01-DN.',
+        "The books start on {date}, after the year's start: 60 can't be compared with B01-DN's beginning of year."
+      ),
     },
   ],
 };

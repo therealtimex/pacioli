@@ -43,6 +43,11 @@ import { addDays, moneyToString } from '../money';
 import { accountLineages, formAccountNumbers } from '../forms/validate';
 import { fiscalYearStartOf, ledgerRows } from '../tools/statements';
 import { getTrialBalance } from '../tools/trialBalance';
+import {
+  booksStartDate,
+  bookStartOpeningRowsOn,
+  moveBookStartOpening,
+} from 'reports/statements/ledger';
 import type { ToolContext } from '../types';
 
 export type BookRowKind =
@@ -262,7 +267,25 @@ async function ledgerBook(
   const chart = await chartOf(fyo);
   const codeOrName = (a: string) => chart.code(a) ?? a;
   const all = await ledgerRows(fyo, {}, undefined, args.toDate);
-  const inPeriod = all.filter((e) => day(e) >= args.fromDate);
+  // core2 r125 (lead r125 item 2, agreed with core-dev): the books follow
+  // B01. The opening entries that start the books (#85) are the opening of
+  // a range that starts on their day, not its rows or movements.
+  const booksStart = await booksStartDate(fyo);
+  const starters = booksStart
+    ? new Set(
+        (await bookStartOpeningRowsOn(fyo, booksStart)).map(
+          (r) => r.referenceName
+        )
+      )
+    : new Set<string>();
+  const opens = (e: LedgerEntry, first: string) =>
+    first === booksStart &&
+    day(e) === first &&
+    e.referenceType === 'JournalEntry' &&
+    starters.has(e.referenceName);
+  const isBefore = (e: LedgerEntry) =>
+    day(e) < args.fromDate || opens(e, args.fromDate);
+  const inPeriod = all.filter((e) => !isBefore(e));
   const netOf = (e: LedgerEntry) =>
     fyo
       .pesa(0)
@@ -450,7 +473,7 @@ async function ledgerBook(
     const k = sectionKey(e);
     if (k === null) continue;
     const g = groups.get(k) ?? { before: [], period: [] };
-    (day(e) < args.fromDate ? g.before : g.period).push(e);
+    (isBefore(e) ? g.before : g.period).push(e);
     groups.set(k, g);
   }
 
@@ -525,7 +548,7 @@ async function ledgerBook(
       let qc = zero();
       for (const e of [...g.before, ...g.period]) {
         const d = day(e);
-        if (d < qs || d > end) continue;
+        if (d < qs || d > end || opens(e, qs)) continue;
         const n = netOf(e);
         if (n.isNegative()) qc = qc.sub(n);
         else qd = qd.add(n);
@@ -702,6 +725,8 @@ async function trialBalanceRows(
       closingCredit: string;
     }[];
   };
+  // core2 r125: the opening as the book's (B01's).
+  await moveBookStartOpening(ctx.fyo, args.fromDate, out.accounts, byParty);
   const p = (v: string) => ctx.fyo.pesa(v);
   return out.accounts.map((r) => ({
     account: r.account,

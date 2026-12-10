@@ -23,6 +23,7 @@ import { MOVEMENT_COLUMNS } from 'regional/forms/types';
 import type {
   AccountTerm,
   CashFlowTerm,
+  FormCheck,
   FormColumn,
   FormDefinition,
   FormLine,
@@ -45,7 +46,10 @@ import {
 } from '../tools/statements';
 import { getGstr3bFigures } from 'reports/in/gstReturns';
 import { getTrialBalance } from '../tools/trialBalance';
-import { bookStartOpeningRowsOn } from 'reports/statements/ledger';
+import {
+  booksStartDate,
+  bookStartOpeningRowsOn,
+} from 'reports/statements/ledger';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { ToolContext } from '../types';
 import {
@@ -702,16 +706,33 @@ export async function evaluateForm(
 
   // The form's own ties (e.g. B01a 200 = 500), per column: a page shows
   // them without a rule of its own.
+  // core2 r125: when the books start inside a column's period, after its
+  // first day, a check can say so (booksStartLateNote).
+  const booksStart = (def.checks ?? []).some((c) => c.booksStartLateNote)
+    ? await booksStartDate(ctx.fyo)
+    : null;
+  const lateNote = (c: FormCheck, s: ColumnSpan) =>
+    c.booksStartLateNote &&
+    booksStart &&
+    booksStart > s.fromDate &&
+    booksStart <= s.toDate
+      ? {
+          local: c.booksStartLateNote.local.split('{date}').join(booksStart),
+          en: c.booksStartLateNote.en.split('{date}').join(booksStart),
+        }
+      : undefined;
   const checks = (def.checks ?? []).map((c) => {
     const [a, b] = c.lines;
     const byColumn = spans.map((s) => {
       const difference = (values.get(a)?.get(s.key) ?? zero()).sub(
         values.get(b)?.get(s.key) ?? zero()
       );
+      const note = lateNote(c, s);
       return {
         column: s.key,
         ties: difference.isZero(),
         difference: moneyToString(difference),
+        ...(note ? { note } : {}),
       };
     });
     return {

@@ -295,6 +295,15 @@ test('the forms are listed for this company, as previews', async (t) => {
       ['VN-B01-DN', false, 'preview'],
       ['VN-B02-DN', false, 'preview'],
       ['VN-B03-DN', false, 'preview'],
+      ['VN-B09-DN', false, 'preview'],
+      ['VN-B09-DN-V01', false, 'preview'],
+      ['VN-B09-DN-V03', false, 'preview'],
+      ['VN-B09-DN-V09', false, 'preview'],
+      ['VN-B09-DN-V16', false, 'preview'],
+      ['VN-B09-DN-V17', false, 'preview'],
+      ['VN-B09-DN-V19', false, 'preview'],
+      ['VN-B09-DN-V27', false, 'preview'],
+      ['VN-B09-DN-VII', false, 'preview'],
       ['VN-F01-DNN', true, 'preview'],
       ['IN-SCH3-BS', false, 'preview'],
       ['IN-SCH3-PL', false, 'preview'],
@@ -351,6 +360,22 @@ test('the forms are listed for this company, as previews', async (t) => {
           ['60', 'K60'],
         ],
       ],
+      // core2 r125: B09-DN, its outline and tables.
+      ['VN-B09-DN', []],
+      ['VN-B09-DN-V01', [['1T', 'K110']]],
+      ['VN-B09-DN-V03', []],
+      [
+        'VN-B09-DN-V09',
+        [
+          ['KNG', 'KTK'],
+          ['KHM', 'K214'],
+        ],
+      ],
+      ['VN-B09-DN-V16', [['KV', 'K341']]],
+      ['VN-B09-DN-V17', []],
+      ['VN-B09-DN-V19', [['19aT', 'K333']]],
+      ['VN-B09-DN-V27', []],
+      ['VN-B09-DN-VII', [['1a', 'K01']]],
       // F01-DNN's checks compare columns of its total (TC).
       [
         'VN-F01-DNN',
