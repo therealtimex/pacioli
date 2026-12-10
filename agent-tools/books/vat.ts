@@ -1,0 +1,290 @@
+/**
+ * #116 round 116-2 (lead core2-task r126): the VAT book, kind `vat`
+ * (Circular 58's S3b-DNSN, Sổ theo dõi nghĩa vụ thuế GTGT), from the live
+ * ledger of a TT133 chart.
+ *
+ * The position is the input accounts (133) against the output account
+ * (33311), debit − credit: above zero it is carried forward (deductible or
+ * refundable), below zero it is payable. Each live row on those accounts
+ * in the period is one of:
+ * - the deduction: a row whose entry has, on the other side, only the
+ *   other VAT accounts (133 against 33311). It does not change the
+ *   position and is in no column;
+ * - a payment: a debit on the output account whose entry has, besides,
+ *   only money (111, 112);
+ * - a refund: a credit on the input accounts whose entry has, besides,
+ *   only money;
+ * - else input (on 133, debit − credit: a purchase return lowers it) or
+ *   output (on 33311, credit − debit: a sales return lowers it), a row per
+ *   document.
+ * So closing = opening + input − output + paid − refunded, and the check
+ * is that the opening and the closing equal get_trial_balance's (the
+ * book-start opening as B01's, core2 r125).
+ */
+import { Money } from 'pesa';
+import type { AccountingBookDefinition } from 'regional/books/types';
+import {
+  booksStartDate,
+  bookStartOpeningRowsOn,
+  moveBookStartOpening,
+} from 'reports/statements/ledger';
+import { LedgerEntry } from 'reports/types';
+import { remarksOf } from '../ledgerAccounts';
+import { moneyToString } from '../money';
+import { ledgerRows } from '../tools/statements';
+import { getTrialBalance } from '../tools/trialBalance';
+import type { ToolContext } from '../types';
+import {
+  BookArgs,
+  BookRow,
+  BookRowKind,
+  chartOf,
+  DOCUMENT_WORDS,
+  EvaluatedBook,
+  takes,
+} from './engine';
+
+const day = (e: LedgerEntry) => e.date!.toISOString().slice(0, 10);
+
+export async function vatBook(
+  ctx: ToolContext,
+  def: AccountingBookDefinition,
+  args: BookArgs
+): Promise<Pick<EvaluatedBook, 'sections' | 'totals' | 'checks'>> {
+  const { fyo } = ctx;
+  const reads = def.reads as Extract<
+    AccountingBookDefinition['reads'],
+    { kind: 'vat' }
+  >;
+  const words = def.vatRows!;
+  const zero = () => fyo.pesa(0);
+  const money = (v: Money) => moneyToString(v);
+  const chart = await chartOf(fyo);
+  const isIn = (a: string) => takes(chart.code(a), reads.input, undefined);
+  const isOut = (a: string) => takes(chart.code(a), reads.output, undefined);
+  const isMoney = (a: string) => takes(chart.code(a), reads.money, undefined);
+  const isVat = (a: string) => isIn(a) || isOut(a);
+  const netOf = (e: LedgerEntry) =>
+    zero()
+      .add(e.debit ?? 0)
+      .sub(e.credit ?? 0);
+
+  // The book-start opening (#85) is the opening of a range from its day.
+  const all = await ledgerRows(fyo, {}, undefined, args.toDate);
+  const booksStart = await booksStartDate(fyo);
+  const starters = booksStart
+    ? new Set(
+        (await bookStartOpeningRowsOn(fyo, booksStart)).map(
+          (r) => r.referenceName
+        )
+      )
+    : new Set<string>();
+  const isBefore = (e: LedgerEntry) =>
+    day(e) < args.fromDate ||
+    (args.fromDate === booksStart &&
+      day(e) === args.fromDate &&
+      e.referenceType === 'JournalEntry' &&
+      starters.has(e.referenceName));
+
+  let opening = zero();
+  const vouchers = new Map<string, LedgerEntry[]>();
+  for (const e of all) {
+    if (isBefore(e)) {
+      if (isVat(e.account)) opening = opening.add(netOf(e));
+      continue;
+    }
+    const k = `${day(e)}\u0000${e.referenceType}\u0000${e.referenceName}`;
+    vouchers.set(k, [...(vouchers.get(k) ?? []), e]);
+  }
+
+  const deductions: { referenceType: string; referenceName: string }[] = [];
+  interface Doc {
+    e: LedgerEntry;
+    input: Money;
+    output: Money;
+    paid: Money;
+    refunded: Money;
+  }
+  const docs: Doc[] = [];
+  for (const rows of vouchers.values()) {
+    const vat = rows.filter((r) => isVat(r.account) && !netOf(r).isZero());
+    if (!vat.length) continue;
+    const doc: Doc = {
+      e: vat[0],
+      input: zero(),
+      output: zero(),
+      paid: zero(),
+      refunded: zero(),
+    };
+    const others = (keep: (a: string) => boolean) =>
+      rows.filter((r) => !keep(r.account) && !netOf(r).isZero());
+    for (const r of vat) {
+      const net = netOf(r);
+      if (isIn(r.account)) {
+        const o = others(isIn);
+        if (o.length && o.every((x) => isOut(x.account))) continue;
+        if (net.isNegative() && o.length && o.every((x) => isMoney(x.account)))
+          doc.refunded = doc.refunded.sub(net);
+        else doc.input = doc.input.add(net);
+      } else {
+        const o = others(isOut);
+        if (o.length && o.every((x) => isIn(x.account))) continue;
+        if (!net.isNegative() && o.length && o.every((x) => isMoney(x.account)))
+          doc.paid = doc.paid.add(net);
+        else doc.output = doc.output.sub(net);
+      }
+    }
+    if (
+      doc.input.isZero() &&
+      doc.output.isZero() &&
+      doc.paid.isZero() &&
+      doc.refunded.isZero()
+    )
+      deductions.push({
+        referenceType: doc.e.referenceType,
+        referenceName: doc.e.referenceName,
+      });
+    else docs.push(doc);
+  }
+
+  const remarks = await remarksOf(
+    fyo,
+    docs.map(({ e }) => ({
+      referenceType: e.referenceType,
+      referenceName: e.referenceName,
+    }))
+  );
+  const describe = (e: LedgerEntry) =>
+    remarks.get(`${e.referenceType}:${e.referenceName}`) ??
+    [DOCUMENT_WORDS[e.referenceType] ?? e.referenceType, e.party || '']
+      .filter(Boolean)
+      .join(' – ');
+
+  const blank = (): Record<string, string> =>
+    Object.fromEntries(def.columns.map((c) => [c.key, '']));
+  const rows: BookRow[] = [];
+  const fixed = (
+    kind: BookRowKind,
+    label: { local: string },
+    input?: Money,
+    output?: Money
+  ) => {
+    const c = blank();
+    c.description = label.local;
+    if (input) c.vatInput = money(input);
+    if (output) c.vatOutput = money(output);
+    rows.push({ kind, cells: c });
+  };
+  const entry = (e: LedgerEntry, input?: Money, output?: Money) => {
+    const c = blank();
+    c.voucherNo = e.referenceName;
+    c.voucherDate = day(e);
+    c.description = describe(e);
+    if (input) c.vatInput = money(input);
+    if (output) c.vatOutput = money(output);
+    rows.push({
+      kind: 'entry',
+      cells: c,
+      reference: {
+        referenceType: e.referenceType,
+        referenceName: e.referenceName,
+      },
+    });
+  };
+  const sum = (f: (d: Doc) => Money) =>
+    docs.reduce((a, d) => a.add(f(d)), zero());
+  const input = sum((d) => d.input);
+  const output = sum((d) => d.output);
+  const paid = sum((d) => d.paid);
+  const refunded = sum((d) => d.refunded);
+  const closing = opening.add(input).sub(output).add(paid).sub(refunded);
+  const carried = (v: Money) => (v.isNegative() ? zero() : v);
+  const payable = (v: Money) => (v.isNegative() ? v.neg() : zero());
+
+  fixed('opening', words.opening);
+  fixed('openingCarried', words.openingCarried, carried(opening));
+  fixed('openingPayable', words.openingPayable, undefined, payable(opening));
+  fixed('movements', words.movements);
+  for (const d of docs) {
+    if (d.input.isZero() && d.output.isZero()) continue;
+    entry(
+      d.e,
+      d.input.isZero() ? undefined : d.input,
+      d.output.isZero() ? undefined : d.output
+    );
+  }
+  fixed('total', words.total, input, output);
+  const due = output.sub(input);
+  if (due.isNegative()) fixed('payable', words.payable, due.neg());
+  else fixed('payable', words.payable, undefined, due);
+  fixed('paid', words.paid, undefined, paid);
+  for (const d of docs) if (!d.paid.isZero()) entry(d.e, undefined, d.paid);
+  fixed('refunded', words.refunded, refunded);
+  for (const d of docs)
+    if (!d.refunded.isZero()) entry(d.e, d.refunded, undefined);
+  fixed('closing', words.closing);
+  fixed('closingCarried', words.closingCarried, carried(closing));
+  fixed('closingPayable', words.closingPayable, undefined, payable(closing));
+
+  // The check: the opening and the closing = the trial balance's.
+  const tb = (await getTrialBalance.run(ctx, {
+    fromDate: args.fromDate,
+    toDate: args.toDate,
+  })) as {
+    accounts: {
+      account: string;
+      openingDebit: string;
+      openingCredit: string;
+      closingDebit: string;
+      closingCredit: string;
+    }[];
+  };
+  await moveBookStartOpening(fyo, args.fromDate, tb.accounts, false);
+  let tbOpening = zero();
+  let tbClosing = zero();
+  for (const r of tb.accounts) {
+    if (!isVat(r.account)) continue;
+    tbOpening = tbOpening.add(r.openingDebit).sub(r.openingCredit);
+    tbClosing = tbClosing.add(r.closingDebit).sub(r.closingCredit);
+  }
+  const differences: string[] = [];
+  if (!tbOpening.eq(opening))
+    differences.push(
+      `opening: book ${money(opening)}, trial balance ${money(tbOpening)}`
+    );
+  if (!tbClosing.eq(closing))
+    differences.push(
+      `closing: book ${money(closing)}, trial balance ${money(tbClosing)}`
+    );
+  const debit = input.add(paid);
+  const credit = output.add(refunded);
+  return {
+    sections: [
+      {
+        key: 'vat',
+        account: null,
+        party: null,
+        heading: '',
+        rows,
+        ...(deductions.length ? { alsoReads: deductions } : {}),
+        opening: money(opening),
+        debit: money(debit),
+        credit: money(credit),
+        closing: money(closing),
+      },
+    ],
+    totals: { debit: money(debit), credit: money(credit) },
+    checks: [
+      {
+        id: 'vat-position-equals-trial-balance',
+        label: {
+          local:
+            'Số dư đầu kỳ và cuối kỳ (133 − 33311) = Bảng cân đối tài khoản',
+          en: "The opening and closing position (133 − 33311) = the trial balance's",
+        },
+        ties: !differences.length,
+        differences,
+      },
+    ],
+  };
+}

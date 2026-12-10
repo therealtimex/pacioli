@@ -10,6 +10,7 @@
  */
 import { createHash } from 'crypto';
 import { Fyo } from 'fyo';
+import { storedOrganizationType } from 'models/organizationType';
 import { ACCOUNTING_BOOKS, findBook } from 'regional/books';
 import type { AccountingBookDefinition } from 'regional/books/types';
 import { getCountryInfo } from 'utils/misc';
@@ -42,6 +43,14 @@ async function applies(
     | string
     | undefined;
   if (def.appliesTo.country && def.appliesTo.country !== country) return false;
+  // #112 / #110: a book for some organization types only, or not for some.
+  const { organizationTypes, exceptOrganizationTypes } = def.appliesTo;
+  if (organizationTypes || exceptOrganizationTypes) {
+    const type = await storedOrganizationType(fyo);
+    if (organizationTypes && !organizationTypes.includes(type ?? ''))
+      return false;
+    if (type && exceptOrganizationTypes?.includes(type)) return false;
+  }
   for (const name of def.appliesTo.accountNames ?? []) {
     if (!(await fyo.db.exists('Account', name))) return false;
   }

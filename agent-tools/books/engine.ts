@@ -34,6 +34,7 @@ import {
   BOOK_AMOUNT_COLUMNS,
   BookColumn,
   LEDGER_BOOK_COLUMNS,
+  VAT_BOOK_COLUMNS,
 } from 'regional/books/types';
 import type { Label } from 'regional/forms/types';
 import { LedgerEntry } from 'reports/types';
@@ -49,8 +50,20 @@ import {
   moveBookStartOpening,
 } from 'reports/statements/ledger';
 import type { ToolContext } from '../types';
+import { isMicroBook, microBook, MicroBookScope } from './microSpans';
+import { vatBook } from './vat';
 
 export type BookRowKind =
+  // #116 (116-2): S2d-DNSN's money in and out; S3b-DNSN's fixed rows.
+  | 'totalIn'
+  | 'totalOut'
+  | 'openingCarried'
+  | 'openingPayable'
+  | 'payable'
+  | 'paid'
+  | 'refunded'
+  | 'closingCarried'
+  | 'closingPayable'
   | 'opening'
   | 'movements'
   | 'entry'
@@ -76,6 +89,11 @@ export interface BookSection {
   /** The heading as one line, in the book's words. */
   heading: string;
   rows: BookRow[];
+  /**
+   * #116: documents the book read but shows in no row (S3b-DNSN's
+   * deduction, 133 against 33311 alone), so no coverage lists them.
+   */
+  alsoReads?: { referenceType: string; referenceName: string }[];
   opening: string;
   debit: string;
   credit: string;
@@ -120,6 +138,12 @@ export interface EvaluatedBook {
     amount: boolean;
   }[];
   filters: { account: string | null; party: string | null };
+  /**
+   * #116, a micro-enterprise's book (TT58): the days its tax group keeps
+   * it within the period, each span with its group(s), and the regime of
+   * its fiscal year (a TT132 year: figures shown, with the note).
+   */
+  micro?: MicroBookScope;
   sections: BookSection[];
   totals: { debit: string; credit: string };
   checks: BookCheck[];
@@ -134,7 +158,7 @@ interface ChartRow {
 }
 
 /** The chart: each account's code (its own or its nearest ancestor's), lineage and level-1 account. */
-async function chartOf(fyo: Fyo) {
+export async function chartOf(fyo: Fyo) {
   const rows = (
     (await fyo.db.getAllRaw('Account', {
       fields: ['name', 'accountNumber', 'parentAccount'],
@@ -160,7 +184,7 @@ async function chartOf(fyo: Fyo) {
   return { code, level1, lineages };
 }
 
-const takes = (
+export const takes = (
   code: string | null,
   accounts: string[],
   exclude: string[] | undefined
@@ -193,7 +217,7 @@ export function accountWords(code: string | null, name: string): string {
   return `${code} – ${own || name}`;
 }
 
-const DOCUMENT_WORDS: Record<string, string> = {
+export const DOCUMENT_WORDS: Record<string, string> = {
   SalesInvoice: 'Bán hàng',
   PurchaseInvoice: 'Mua hàng',
   Payment: 'Thanh toán',
@@ -238,10 +262,16 @@ export async function evaluateBook(
     })),
     filters: { account: args.account ?? null, party: args.party ?? null },
   };
-  const body =
+  const read = (a: BookArgs) =>
     def.reads.kind === 'fixedAssets'
-      ? await assetBook(fyo, def, args)
-      : await ledgerBook(ctx, def, args);
+      ? assetBook(fyo, def, a)
+      : def.reads.kind === 'vat'
+      ? vatBook(ctx, def, a)
+      : ledgerBook(ctx, def, a);
+  // #116: a micro-enterprise's book, over the days its group keeps it.
+  const body = isMicroBook(def.id)
+    ? await microBook(ctx, def, args, read)
+    : await read(args);
   return { ...head, ...body };
 }
 
@@ -494,6 +524,11 @@ async function ledgerBook(
     const opening = g.before.reduce((a, e) => a.add(netOf(e)), zero());
     if (opening.isZero() && !g.period.length) continue;
     const [account, party] = key.split('\u0000');
+    // #116, S2d-DNSN: the section's part (cash; non-term deposits).
+    const part =
+      def.parts?.find((x) =>
+        takes(chart.code(account), x.accounts, undefined)
+      ) ?? null;
     const rows: BookRow[] = [];
     const balanceCells = (c: Record<string, string>, v: Money) => {
       c.balance = money(v);
@@ -515,14 +550,18 @@ async function ledgerBook(
       else c.debit = money(v);
     };
     const balanceRow = (c: Record<string, string>, v: Money) => {
-      // A book with a balance column puts a balance there; else in Nợ or Có.
-      if (has('balance') || has('balanceDebit')) balanceCells(c, v);
+      // A book with a balance column puts a balance there; a book in parts
+      // (S2d-DNSN, no such column) in its first amount column; else in Nợ
+      // or Có.
+      if (part) c.inflow = money(v);
+      else if (has('balance') || has('balanceDebit')) balanceCells(c, v);
       else sideCells(c, v);
     };
-    const openingLabel =
-      def.rows.openingOfYear && args.fromDate === fyStart
-        ? def.rows.openingOfYear
-        : def.rows.opening;
+    const openingLabel = part
+      ? part.rows.opening
+      : def.rows.openingOfYear && args.fromDate === fyStart
+      ? def.rows.openingOfYear
+      : def.rows.opening;
     if (openingLabel)
       fixedRow('opening', openingLabel, (c) => balanceRow(c, opening));
 
@@ -605,27 +644,38 @@ async function ledgerBook(
         last.cells.balance = money(running);
     });
     if (entries.length) closeMonth();
-    fixedRow('total', def.rows.total, (c) => {
-      c.debit = money(debit);
-      c.credit = money(credit);
-      c.inflow = money(debit);
-      c.outflow = money(credit);
-    });
-    if (def.rows.closing)
-      fixedRow('closing', def.rows.closing, (c) => balanceRow(c, running));
+    if (part) {
+      fixedRow('totalIn', part.rows.totalIn, (c) => {
+        c.inflow = money(debit);
+      });
+      fixedRow('totalOut', part.rows.totalOut, (c) => {
+        c.outflow = money(credit);
+      });
+    } else
+      fixedRow('total', def.rows.total, (c) => {
+        c.debit = money(debit);
+        c.credit = money(credit);
+        c.inflow = money(debit);
+        c.outflow = money(credit);
+      });
+    const closingLabel = part ? part.rows.closing : def.rows.closing;
+    if (closingLabel)
+      fixedRow('closing', closingLabel, (c) => balanceRow(c, running));
     bookDebit = bookDebit.add(debit);
     bookCredit = bookCredit.add(credit);
-    const headingWords = [
-      def.headings.account
-        ? `${def.headings.account.local}: ${accountWords(
-            chart.code(account),
-            account
-          )}`
-        : '',
-      def.headings.party && reads.sectionBy === 'party'
-        ? `${def.headings.party.local}: ${party || '(không có đối tượng)'}`
-        : '',
-    ].filter(Boolean);
+    const headingWords = part
+      ? [`${part.heading.local}: ${accountWords(chart.code(account), account)}`]
+      : [
+          def.headings.account
+            ? `${def.headings.account.local}: ${accountWords(
+                chart.code(account),
+                account
+              )}`
+            : '',
+          def.headings.party && reads.sectionBy === 'party'
+            ? `${def.headings.party.local}: ${party || '(không có đối tượng)'}`
+            : '',
+        ].filter(Boolean);
     sections.push({
       key: key.replace('\u0000', '|'),
       account: { name: account, code: chart.code(account) },
@@ -1037,7 +1087,11 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
   for (const k of twice(keys)) out.push(`column ${k} is there twice`);
   for (const c of twice(codes)) out.push(`letter ${c} is there twice`);
   const allowed: readonly string[] =
-    def.reads.kind === 'fixedAssets' ? ASSET_BOOK_COLUMNS : LEDGER_BOOK_COLUMNS;
+    def.reads.kind === 'fixedAssets'
+      ? ASSET_BOOK_COLUMNS
+      : def.reads.kind === 'vat'
+      ? VAT_BOOK_COLUMNS
+      : LEDGER_BOOK_COLUMNS;
   for (const k of keys)
     if (!allowed.includes(k))
       out.push(`column ${k} is not filled for a ${def.reads.kind} book`);
@@ -1047,5 +1101,11 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
     out.push("balanceEach 'day' needs the balance column");
   if (def.monthly && def.reads.kind !== 'accounts')
     out.push('monthly rows are for a book of accounts');
+  // #116 (116-2).
+  if (def.parts && def.reads.kind !== 'accounts')
+    out.push('parts are for a book of accounts');
+  if (def.parts && def.monthly) out.push('a book in parts has no monthly rows');
+  if (def.reads.kind === 'vat' && !def.vatRows)
+    out.push('a VAT book needs its fixed rows (vatRows)');
   return out;
 }

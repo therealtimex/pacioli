@@ -13,6 +13,7 @@ import {
   VN_S09_DNN,
   VN_S12_DNN,
 } from './vnTT133';
+import { VN_S2D_DNSN, VN_S3B_DNSN } from './vnTT58';
 
 export const ACCOUNTING_BOOKS: readonly AccountingBookDefinition[] = [
   VN_S03A_DNN,
@@ -22,6 +23,9 @@ export const ACCOUNTING_BOOKS: readonly AccountingBookDefinition[] = [
   VN_S05_DNN,
   VN_S09_DNN,
   VN_S12_DNN,
+  // #116 (116-2): a micro-enterprise's books, TT58.
+  VN_S2D_DNSN,
+  VN_S3B_DNSN,
 ];
 
 export function findBook(id: string): AccountingBookDefinition | undefined {

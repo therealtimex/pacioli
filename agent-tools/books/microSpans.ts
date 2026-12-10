@@ -1,0 +1,306 @@
+/**
+ * #116 round 116-2 (lead core2-task r126): a micro-enterprise's books
+ * (Circular 58/2026) over the days its tax group keeps them.
+ *
+ * The group is dated to any day (TT58 Art. 4(1)) and the books switch on
+ * that day, each carrying the last one's closing balance (Art. 11(2)).
+ * Because every book is a view over one ledger, the carry needs nothing:
+ * a book read from the day its group starts keeping it opens at the
+ * ledger's balance on that day.
+ *
+ * - `microBook`: the period cut into the days the book is kept (the
+ *   company is micro, and its group in force lists the book, or the book
+ *   is optional, S4a–S4d); each span read on its own, its sections'
+ *   headings dated when the book is kept for part of the period. A book
+ *   kept on no day of the period is refused, with the groups that keep it.
+ *   A span in a fiscal year on Circular 132 (Q-116-2) carries the note:
+ *   the figures are shown; printing is the print tool's to refuse.
+ * - `microBooksCoverage`: #116's "done when": for each span of one group,
+ *   the group's books (which are built), and every entry of the period
+ *   that none of them takes (no row of it in any of the group's books).
+ */
+import { Fyo } from 'fyo';
+import { organizationTypeHistory } from 'models/organizationType';
+import { findBook } from 'regional/books';
+import type { AccountingBookDefinition } from 'regional/books/types';
+import type { Label } from 'regional/forms/types';
+import {
+  MICRO_GROUPS,
+  MICRO_OPTIONAL_BOOKS,
+  MicroGroup,
+  MicroWords,
+} from 'regional/vnMicro';
+import {
+  booksStartDate,
+  bookStartOpeningRowsOn,
+} from 'reports/statements/ledger';
+import { AgentToolError } from '../errors';
+import { microRegimeOn, microTaxGroupHistory, microTaxGroupOn } from '../micro';
+import { addDays, moneyToString } from '../money';
+import { ledgerRows } from '../tools/statements';
+import type { ToolContext } from '../types';
+import type { BookArgs, BookCheck, EvaluatedBook } from './engine';
+// A cycle (engine reads microBook): used only inside functions, at call time.
+import { evaluateBook } from './engine';
+
+const MICRO_BOOKS: ReadonlySet<string> = new Set([
+  ...MICRO_GROUPS.flatMap((g) => g.books),
+  ...MICRO_OPTIONAL_BOOKS,
+]);
+
+export function isMicroBook(id: string): boolean {
+  return MICRO_BOOKS.has(id);
+}
+
+/** The groups that keep a book (all four for an optional one). */
+export function groupsKeeping(id: string): MicroGroup[] {
+  return MICRO_GROUPS.filter(
+    (g) => g.books.includes(id) || MICRO_OPTIONAL_BOOKS.includes(id)
+  ).map((g) => g.group);
+}
+
+export interface MicroSpan {
+  fromDate: string;
+  toDate: string;
+  /** The group in force; null on days the company is not micro. */
+  group: MicroGroup | null;
+}
+
+export interface MicroBookScope {
+  /** The days the book is kept, each with the group(s) in force then. */
+  spans: {
+    fromDate: string;
+    toDate: string;
+    groups: MicroGroup[];
+    regime: 'TT132' | 'TT58';
+    /** A TT132 year's note (Q-116-2); null on TT58. */
+    regimeNote: MicroWords | null;
+  }[];
+  /** Said when the book is kept for part of the period only. */
+  note: Label | null;
+}
+
+/** The period cut where the organization type or the tax group changes. */
+export async function microSpans(
+  fyo: Fyo,
+  fromDate: string,
+  toDate: string
+): Promise<MicroSpan[]> {
+  const changes = new Set<string>();
+  for (const h of await organizationTypeHistory(fyo))
+    if (h.effectiveFrom > fromDate && h.effectiveFrom <= toDate)
+      changes.add(h.effectiveFrom);
+  for (const h of await microTaxGroupHistory(fyo))
+    if (h.effectiveFrom > fromDate && h.effectiveFrom <= toDate)
+      changes.add(h.effectiveFrom);
+  const starts = [fromDate, ...[...changes].sort()];
+  const spans: MicroSpan[] = [];
+  for (let i = 0; i < starts.length; i++) {
+    const end = i + 1 < starts.length ? addDays(starts[i + 1], -1) : toDate;
+    const group = (await microTaxGroupOn(fyo, starts[i])).group?.group ?? null;
+    const last = spans[spans.length - 1];
+    if (last && last.group === group) last.toDate = end;
+    else spans.push({ fromDate: starts[i], toDate: end, group });
+  }
+  return spans;
+}
+
+type Body = Pick<EvaluatedBook, 'sections' | 'totals' | 'checks'>;
+
+export async function microBook(
+  ctx: ToolContext,
+  def: AccountingBookDefinition,
+  args: BookArgs,
+  read: (a: BookArgs) => Promise<Body>
+): Promise<Body & { micro: MicroBookScope }> {
+  const { fyo } = ctx;
+  const keeping = groupsKeeping(def.id);
+  const kept: { fromDate: string; toDate: string; groups: MicroGroup[] }[] = [];
+  const spans = await microSpans(fyo, args.fromDate, args.toDate);
+  for (const s of spans) {
+    if (s.group === null || !keeping.includes(s.group)) continue;
+    const last = kept[kept.length - 1];
+    if (last && addDays(last.toDate, 1) === s.fromDate) {
+      last.toDate = s.toDate;
+      if (!last.groups.includes(s.group)) last.groups.push(s.group);
+    } else
+      kept.push({ fromDate: s.fromDate, toDate: s.toDate, groups: [s.group] });
+  }
+  if (!kept.length) {
+    const inForce = spans
+      .map(
+        (s) =>
+          `${s.fromDate}..${s.toDate}: ${
+            s.group === null ? 'not a micro-enterprise' : `group ${s.group}`
+          }`
+      )
+      .join('; ');
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `${def.id} is kept by a micro-enterprise in group ${keeping.join(
+        ' or '
+      )} (Circular 58/2026); from ${args.fromDate} to ${
+        args.toDate
+      } this company is ${inForce}. Nothing was read.`,
+      {
+        reason: 'BOOK_NOT_KEPT',
+        book: def.id,
+        groups: keeping,
+        spans,
+      }
+    );
+  }
+
+  const whole =
+    kept.length === 1 &&
+    kept[0].fromDate === args.fromDate &&
+    kept[0].toDate === args.toDate;
+  const out: Body = {
+    sections: [],
+    totals: { debit: '0', credit: '0' },
+    checks: [],
+  };
+  const scope: MicroBookScope = { spans: [], note: null };
+  let debit = fyo.pesa(0);
+  let credit = fyo.pesa(0);
+  const checks = new Map<string, BookCheck>();
+  for (const k of kept) {
+    const regime = await microRegimeOn(fyo, k.fromDate);
+    scope.spans.push({
+      ...k,
+      regime: regime.regime,
+      regimeNote: regime.regime === 'TT132' ? regime.note : null,
+    });
+    const body = await read({
+      ...args,
+      fromDate: k.fromDate,
+      toDate: k.toDate,
+    });
+    const dated = (s: string) =>
+      whole
+        ? s
+        : [`Từ ngày ${k.fromDate} đến ngày ${k.toDate}`, s]
+            .filter(Boolean)
+            .join('; ');
+    for (const s of body.sections)
+      out.sections.push({
+        ...s,
+        key: whole ? s.key : `${k.fromDate}|${s.key}`,
+        heading: dated(s.heading),
+      });
+    debit = debit.add(body.totals.debit);
+    credit = credit.add(body.totals.credit);
+    for (const c of body.checks) {
+      const had = checks.get(c.id);
+      const differences = c.differences.map((d) =>
+        whole ? d : `${k.fromDate}..${k.toDate}: ${d}`
+      );
+      if (!had) checks.set(c.id, { ...c, differences });
+      else {
+        had.ties = had.ties && c.ties;
+        had.differences.push(...differences);
+      }
+    }
+  }
+  out.totals = { debit: moneyToString(debit), credit: moneyToString(credit) };
+  out.checks = [...checks.values()];
+  if (!whole) {
+    const days = kept.map((k) => `${k.fromDate} – ${k.toDate}`).join(', ');
+    scope.note = {
+      local: `Sổ này chỉ mở cho những ngày doanh nghiệp thuộc nhóm ${keeping.join(
+        ' hoặc '
+      )} (Thông tư 58/2026 Điều 4 khoản 1): ${days}. Số dư đầu kỳ của mỗi giai đoạn là số dư chuyển sang (Điều 11 khoản 2).`,
+      en: `This book is kept only on the days the company is in group ${keeping.join(
+        ' or '
+      )} (Circular 58/2026 Art. 4(1)): ${days}. Each span opens at the balance carried in (Art. 11(2)).`,
+    };
+  }
+  return { ...out, micro: scope };
+}
+
+/* ------------------------------------------------------------------ */
+
+export interface MicroCoverage {
+  fromDate: string;
+  toDate: string;
+  spans: (MicroSpan & {
+    books: { id: string; built: boolean }[];
+    /** The entries none of the group's built books takes. */
+    untaken: {
+      date: string;
+      referenceType: string;
+      referenceName: string;
+      accounts: string[];
+    }[];
+  })[];
+}
+
+/**
+ * #116's "done when": per span of one group, the entries that none of the
+ * group's books takes. An opening that starts the books (#85) is a
+ * balance carried in, not an entry, and is not listed. Days the company
+ * is not micro list nothing.
+ */
+export async function microBooksCoverage(
+  ctx: ToolContext,
+  args: { fromDate: string; toDate: string }
+): Promise<MicroCoverage> {
+  const { fyo } = ctx;
+  const spans = await microSpans(fyo, args.fromDate, args.toDate);
+  const all = await ledgerRows(fyo, {}, undefined, args.toDate);
+  const booksStart = await booksStartDate(fyo);
+  const starters = booksStart
+    ? new Set(
+        (await bookStartOpeningRowsOn(fyo, booksStart)).map(
+          (r) => r.referenceName
+        )
+      )
+    : new Set<string>();
+  const out: MicroCoverage = { ...args, spans: [] };
+  for (const s of spans) {
+    const group = MICRO_GROUPS.find((g) => g.group === s.group);
+    const ids = group?.books ?? [];
+    const books = ids.map((id) => ({ id, built: !!findBook(id) }));
+    const taken = new Set<string>();
+    for (const b of books) {
+      if (!b.built) continue;
+      const body = await evaluateBook(ctx, findBook(b.id)!, {
+        fromDate: s.fromDate,
+        toDate: s.toDate,
+      });
+      for (const sec of body.sections)
+        for (const ref of [
+          ...sec.rows.map((r) => r.reference),
+          ...(sec.alsoReads ?? []),
+        ])
+          if (ref) taken.add(`${ref.referenceType}\u0000${ref.referenceName}`);
+    }
+    const untaken = new Map<
+      string,
+      MicroCoverage['spans'][number]['untaken'][number]
+    >();
+    if (group)
+      for (const e of all) {
+        const d = e.date!.toISOString().slice(0, 10);
+        if (d < s.fromDate || d > s.toDate) continue;
+        if (
+          d === booksStart &&
+          e.referenceType === 'JournalEntry' &&
+          starters.has(e.referenceName)
+        )
+          continue;
+        const k = `${e.referenceType}\u0000${e.referenceName}`;
+        if (taken.has(k)) continue;
+        const u = untaken.get(k) ?? {
+          date: d,
+          referenceType: e.referenceType,
+          referenceName: e.referenceName,
+          accounts: [],
+        };
+        if (!u.accounts.includes(e.account)) u.accounts.push(e.account);
+        untaken.set(k, u);
+      }
+    out.spans.push({ ...s, books, untaken: [...untaken.values()] });
+  }
+  return out;
+}
