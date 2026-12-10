@@ -19,6 +19,8 @@ import { LANGUAGES } from '../src/locales';
 import { today } from '../src/lib/format';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -33,11 +35,15 @@ const D = (lang: Lang, iso: string) =>
   lang === 'pl' ? iso.split('-').reverse().join('.') : iso;
 
 let shared: typeof import('../src/lib/session') | null = null;
-let saved: Record<string, unknown> | null = null;
-/** tools r147 (verifier-2 r146b S4 2): the stores this spec put on window. */
-const addedStores: string[] = [];
+/**
+ * What was on globalThis before ses() (tools r150, ui r152: takeBack, as
+ * ui r151's specs; it also takes away the stores this spec put on window,
+ * tools r147's addedStores, so a later spec's own is the one it reads).
+ */
+let before: GlobalsBefore | null = null;
 function ses() {
   if (!shared) {
+    before = globalsNow();
     const g = globalThis as Any;
     if (typeof navigator === 'undefined')
       Object.defineProperty(globalThis, 'navigator', {
@@ -57,14 +63,11 @@ function ses() {
       removeItem: (k: string) => void memory.delete(k),
     };
     for (const k of ['localStorage', 'sessionStorage'])
-      if (!g.window[k]) {
-        g.window[k] = store;
-        addedStores.push(k);
-      }
+      if (!g.window[k]) g.window[k] = store;
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     shared =
       require('../src/lib/session') as typeof import('../src/lib/session');
-    saved = { ...shared.session };
+    before.lang = shared.session.lang;
   }
   return shared;
 }
@@ -1814,15 +1817,6 @@ test('tools r146 4, 5: Forms and Books: every group of the year with its days an
 });
 const page_lines = (p: Any) => p.byTest('books-micro').length;
 
-test('cleanup', (t) => {
-  if (shared && saved) Object.assign(shared.session, saved);
-  // tools r147 (verifier-2 r146b S4 2): take away the stores this spec
-  // added, so a later spec's own (testOwnerPages76) is the one it reads.
-  const w = (globalThis as Any).window;
-  for (const k of addedStores.splice(0)) if (w) delete w[k];
-  t.end();
-});
-
 const S4 = ['VN-S4a-DNSN', 'VN-S4b-DNSN', 'VN-S4c-DNSN', 'VN-S4d-DNSN'];
 
 test('tools r148 1 (Product/UX r147c S3): the intro and Forms name S4a–S4d after the group’s books, and not while no group applies', async (t) => {
@@ -2019,3 +2013,9 @@ test('tools r149 (verifier-2 r148 S4): an acronym at the start of a group’s vi
   );
   t.end();
 });
+
+// tools r150 (ui r152): the last test, after every test that signs in (r148's
+// and r149's had come after the old cleanup, so a Vietnamese owner stayed
+// signed in for testNavSections).
+test('cleanup: signed out; the globals this spec added taken back (tools r150, as ui r151)', (t) =>
+  takeBack(t, before, shared));

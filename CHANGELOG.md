@@ -38,6 +38,12 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - the household and micro tax-group radios keep their words beside them at 390 px;
   - line 13's notes in the payroll year's CSV use the sheet's English words.
 - **United States: the Form 941 and deposit schedule previews date late payments by the company's today** ([#103](https://github.com/therealtimex/pacioli/issues/103), core r105). Without an `asOf`, they used the UTC date, so west of UTC a deposit due today read unpaid in the evening. They now use the company's time zone (#84), as Form 940 does.
+- **Vietnam: the follow-ups to tools r149, ui r152 and agent r195** ([#114](https://github.com/therealtimex/pacioli/issues/114), [#116](https://github.com/therealtimex/pacioli/issues/116), tools r150).
+  - **Printing a Circular 58 book for a Circular 132 year** gives that reason, as the forms do. Before, a micro company with no tax group there (none can be set in such a year) was told the book "isn't kept". The refusal's `spans` are the days the company was micro on in that year; what prints is unchanged.
+  - **Decree 80's micro check:** more than 10 insured people "does not meet" the criteria whatever the revenue and capital are, even when they or the sector are missing; it said "can't tell yet".
+  - **The e-invoice warning:** no template set says so (not "isn't one digit"); a template and series that are both wrong are both named; the warning ends by saying whom to check with and that the pair is set with e-invoicing, with no page to change it yet. `get_einvoice_status` gives every fault in `symbolIssues`. One table of cases now checks the server's rule and the page's.
+  - **A printed Circular 58 book says which days it holds** (PDF and CSV, under the period, in Vietnamese then English): the days its tax group keeps it when that isn't the whole period, and, for a period across the end of a Circular 132 year, "From 2027-01-01: the days before … are in a fiscal year under Circular 132 and are not in this book". Such a period still prints its Circular 58 days; `get_accounting_book` gives those days and words (en/vi/pl) as `micro.tt132`.
+  - **Tests:** a ui spec no longer leaves a Vietnamese owner signed in for the next file.
 
 ## v0.4.10 (preview), 2026-12-10
 

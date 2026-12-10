@@ -1098,25 +1098,22 @@ test('tools r148 (issue 114, from core r102): Circular 91/2026 Art. 4: a one-dig
 });
 test('tools r149 (Product/UX r148 S3-2, S4): a template and series that break Circular 91/2026 Art. 4 are warned of, with no symbol; the provider by its name', async (t) => {
   const { symbolOf, SYMBOL_ISSUES } = await import('../src/lib/einvoices');
+  // tools r150 (verifier-2 r149 S3-1): the table the server's
+  // einvoiceSymbolOf runs too (data only: nothing of agent-tools is loaded).
+  const { SYMBOL_CASES } = await import('../../agent-tools/tests/einvoiceSymbolCases');
   t.deepEqual(
-    [
-      symbolOf('2', '1C26TAA'),
-      symbolOf(null, 'C26TAA'),
-      symbolOf('1', 'C26TA'),
-      symbolOf('1', 'C26TAA'),
-    ],
-    [
-      { series: '1C26TAA', symbol: null, issue: 'templateDigit' },
-      { series: 'C26TAA', symbol: null, issue: 'template' },
-      { series: 'C26TA', symbol: null, issue: 'seriesLength' },
-      { series: 'C26TAA', symbol: '1C26TAA', issue: null },
-    ],
-    'each issue, and none'
+    SYMBOL_CASES.map(([tp, sr]) => [tp, sr, symbolOf(tp, sr)]),
+    SYMBOL_CASES.map(([tp, sr, symbol, issues, series]) => [
+      tp,
+      sr,
+      { series, symbol, issue: issues[0] ?? null, issues },
+    ]),
+    'each pair of the shared table: the series part, the symbol, every issue (the first as issue)'
   );
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       SYMBOL_ISSUES.map((i) => `einv.symbolIssue.${i}`)
-        .concat('einv.settingsNoSymbol')
+        .concat('einv.settingsNoSymbol', 'einv.symbolCheck')
         .filter((k) => !words(lang)[k]),
       [],
       `${lang}: words for each issue and the line without a symbol`
@@ -1139,6 +1136,7 @@ test('tools r149 (Product/UX r148 S3-2, S4): a template and series that break Ci
     ['2', '1C26TSA'],
     ['1', 'C26TS'],
     ['1', 'C26TSA'],
+    [null, 'C26TSAX'],
   ]) {
     const page = await mount({ template, series });
     seen.push([
@@ -1154,15 +1152,25 @@ test('tools r149 (Product/UX r148 S3-2, S4): a template and series that break Ci
     [
       [
         'Issued through fake, template 2, series 1C26TSA,',
-        en()['einv.symbolIssue.templateDigit'],
+        `${en()['einv.symbolIssue.templateDigit']} ${en()['einv.symbolCheck']}`,
       ],
       [
         'Issued through fake, template 1, series C26TS,',
-        en()['einv.symbolIssue.seriesLength'],
+        `${en()['einv.symbolIssue.seriesLength']} ${en()['einv.symbolCheck']}`,
       ],
       ['Issued through fake, template 1, series C26TSA (on the invoice: 1C26TSA),', null],
+      // tools r150 (Product/UX r149 S4-1, S4-2): none set, and two faults.
+      [
+        'Issued through fake, template —, series C26TSAX,',
+        `${en()['einv.symbolIssue.templateMissing']} ${en()['einv.symbolIssue.seriesLength']} ${en()['einv.symbolCheck']}`,
+      ],
     ],
-    'template 2 beside 1C26TSA, and a five-character series: no symbol, a warning naming why; a good pair: the symbol, no warning'
+    'template 2 beside 1C26TSA, and a five-character series: no symbol, a warning naming why, then whom to check with; a good pair: the symbol, no warning; no template and seven letters: both, the template first'
+  );
+  t.ok(
+    /^No template \(mẫu số\) is set/.test(String(seen[3] && (seen[3] as string[])[1])) &&
+      /no page here changes them yet\.$/.test(String((seen[3] as string[])[1])),
+    'the words: none set (not "isn’t one digit"); where the pair is set, last'
   );
   const named = await mount({ providerName: 'Viettel S-Invoice' });
   t.ok(
