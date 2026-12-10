@@ -1249,6 +1249,46 @@ test('W2, Product/UX r154 S3: a shareholder’s own settlement goes to their own
   t.end();
 });
 
+test('entertainment is M-1 line 3b, travel and entertainment (verifier-2 r154 S3-1)', async (t) => {
+  const Q = await company('Form 1120-S Entertainment Inc');
+  await own(Q, 'Client Entertainment', 'Indirect Expenses');
+  await post(
+    Q,
+    '2025-01-01',
+    [
+      ['Cash', 10000, 0],
+      ['Capital Stock', 0, 10000],
+    ],
+    'Opening Entry'
+  );
+  await post(Q, '2025-04-01', [
+    ['Cash', 10000, 0],
+    ['Sales', 0, 10000],
+  ]);
+  await post(Q, '2025-04-02', [
+    ['Client Entertainment', 400, 0],
+    ['Cash', 0, 400],
+  ]);
+  const r = await summary(Q);
+  t.deepEqual(
+    [
+      m1(r).filter((x: Any[]) => ['1', '3', '3b', '8'].includes(x[0])),
+      r.scheduleM1.items.map((i: Any) => [i.line, i.key, i.amount]),
+    ],
+    [
+      [
+        ['1', '9600.00'],
+        ['3', '400.00'],
+        ['3b', '400.00'],
+        ['8', '10000.00'],
+      ],
+      [['3b', 'entertainment', '400.00']],
+    ],
+    'entertainment 400 on 3b (in line 3), line 8 10,000 = K 18'
+  );
+  t.end();
+});
+
 test('T, tax-exempt interest (core2 r139’s key): K 16a and box 16 A, in neither line 18 nor the AAA; M-1 5a and line 3; total assets at the M-3 limit', async (t) => {
   const T = await company('Form 1120-S Tax Exempt Inc');
   for (const [name, parent] of [
