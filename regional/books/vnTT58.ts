@@ -489,6 +489,28 @@ const from = (
   accounts: string[]
 ): BookColumnSpec => ({ ...spec, from: { key, accounts } });
 
+/**
+ * 116-4b (the lead: the circular's text wins over the plan): S4a follows
+ * what TT58's instructions name. Receivables: customers (131), advances
+ * (141), deposits given (1386), other receivables (1388). Payables:
+ * suppliers (331), wages (334) and the contributions on them (3382–3385),
+ * deposits received (3386), other payables (3388), loans (341) and PIT
+ * (3335; the other taxes but VAT and CIT are S4c's).
+ */
+const S4A_RECEIVABLES = ['131', '141', '1386', '1388'];
+const S4A_PAYABLES = [
+  '331',
+  '334',
+  '3335',
+  '3382',
+  '3383',
+  '3384',
+  '3385',
+  '3386',
+  '3388',
+  '341',
+];
+
 /** S4a-DNSN, Sổ chi tiết thanh toán công nợ (TT58 Art. 9). */
 export const VN_S4A_DNSN: AccountingBookDefinition = {
   id: 'VN-S4a-DNSN',
@@ -497,8 +519,12 @@ export const VN_S4A_DNSN: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 9 (Mẫu số S4a-DNSN)`,
   source: SOURCE_9,
   status: 'preview',
-  statusNote: `${SECONDARY} ${OPTIONAL} As S12-DNN reads them: 131 (customers) and 331 (suppliers), one section per account and party ("Đối tượng"; rows without a party in a section of their own), each with its opening balance and the balance after each row. A receivable's section fills columns 1–3 (arising, collected, still due: debit − credit), a payable's 4–6 (arising, paid, still owed: credit − debit); a balance on the other side (an advance) is negative there. The form's instructions also name loans, advances, deposits, wages and their contributions and taxes other than VAT and CIT; this book reads 131 and 331 only, as #116's plan sets it (the taxes are in S4c-DNSN). The printed form shows columns A, B, C and 1; its instructions 1 to 6, which this book follows.`,
-  reads: { kind: 'accounts', accounts: ['131', '331'], sectionBy: 'party' },
+  statusNote: `${SECONDARY} ${OPTIONAL} The debts TT58's instructions name (116-4b): receivables, customers 131, advances 141, deposits given 1386 and other receivables 1388 (columns 1–3: arising, collected, still due, debit − credit); payables, suppliers 331, wages 334 and their contributions 3382–3385, deposits received 3386, other payables 3388, loans 341 and PIT 3335 (columns 4–6: arising, paid, still owed, credit − debit). One section per account and party ("Đối tượng"; rows without a party in a section of their own), each with its opening balance and the balance after each row; a balance on the other side (an advance to a supplier) is negative there. Taxes other than VAT, CIT and PIT are in S4c-DNSN. Loans given are not read: TT133 keeps them in 1288 with other investments held to maturity, which B01-DNSN puts in 150 (Q-116-11). The printed form shows columns A, B, C and 1; its instructions 1 to 6, which this book follows.`,
+  reads: {
+    kind: 'accounts',
+    accounts: [...S4A_RECEIVABLES, ...S4A_PAYABLES],
+    sectionBy: 'party',
+  },
   columns: [
     voucherNo,
     voucherDate,
@@ -506,28 +532,32 @@ export const VN_S4A_DNSN: AccountingBookDefinition = {
     from(
       col('receivableIn', '1', 'Số phát sinh', 'Arising', RECEIVABLE),
       'debit',
-      ['131']
+      S4A_RECEIVABLES
     ),
     from(
       col('receivableOut', '2', 'Số đã thu', 'Collected', RECEIVABLE),
       'credit',
-      ['131']
+      S4A_RECEIVABLES
     ),
     from(
       col('receivableBalance', '3', 'Số còn phải thu', 'Still due', RECEIVABLE),
       'balance',
-      ['131']
+      S4A_RECEIVABLES
     ),
-    from(col('payableIn', '4', 'Số phát sinh', 'Arising', PAYABLE), 'credit', [
-      '331',
-    ]),
-    from(col('payableOut', '5', 'Số đã trả', 'Paid', PAYABLE), 'debit', [
-      '331',
-    ]),
+    from(
+      col('payableIn', '4', 'Số phát sinh', 'Arising', PAYABLE),
+      'credit',
+      S4A_PAYABLES
+    ),
+    from(
+      col('payableOut', '5', 'Số đã trả', 'Paid', PAYABLE),
+      'debit',
+      S4A_PAYABLES
+    ),
     from(
       col('payableBalance', '6', 'Số còn phải trả', 'Still owed', PAYABLE),
       'creditBalance',
-      ['331']
+      S4A_PAYABLES
     ),
   ],
   rows: {
@@ -607,11 +637,12 @@ export const VN_S4C_DNSN: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 9 (Mẫu số S4c-DNSN)`,
   source: SOURCE_9,
   status: 'preview',
-  statusNote: `${SECONDARY} ${OPTIONAL} The taxes other than VAT and CIT: 333 without output VAT (33311, in S3b-DNSN) and CIT (3334, in S2b-DNSN), one section per tax account ("Loại thuế"), with its opening, each row (the tax owed, a credit; the tax paid or reduced, a debit), the total and the closing (credit − debit). The form's columns 1–11 (the taxable quantity, the absolute rate, the price, the rate, and the tax owed by kind) need a taxable quantity and base Pacioli does not keep; this book is Pacioli's reading: one section per tax instead of a column, its own amount columns 1–3, and the opening and closing rows (the form prints a total only).`,
+  statusNote: `${SECONDARY} ${OPTIONAL} The taxes other than VAT, CIT and PIT: 333 without output VAT (33311, in S3b-DNSN), CIT (3334, in S2b-DNSN) and PIT (3335, in S4a-DNSN, as TT58 says), one section per tax account ("Loại thuế"), with its opening, each row (the tax owed, a credit; the tax paid or reduced, a debit), the total and the closing (credit − debit). The form's columns 1–11 (the taxable quantity, the absolute rate, the price, the rate, and the tax owed by kind) need a taxable quantity and base Pacioli does not keep; this book is Pacioli's reading: one section per tax instead of a column, its own amount columns 1–3, and the opening and closing rows (the form prints a total only).`,
   reads: {
     kind: 'accounts',
     accounts: ['333'],
-    exclude: ['33311', '3334'],
+    // 116-4b (the lead): PIT (3335) is S4a's, as TT58 says.
+    exclude: ['33311', '3334', '3335'],
     sectionBy: 'account',
   },
   columns: [

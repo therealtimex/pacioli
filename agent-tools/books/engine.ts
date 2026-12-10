@@ -541,7 +541,15 @@ async function ledgerBook(
     if (args.party !== undefined && (e.party || '') !== args.party) return null;
     if (reads.sectionBy === 'account') return e.account;
     const l1 = chart.level1(e.account);
-    return reads.sectionBy === 'level1' ? l1 : `${l1}\u0000${e.party || ''}`;
+    if (reads.sectionBy === 'level1') return l1;
+    // 116-4b: a party book sections by the highest account its reads take
+    // (S4a's 3335 under 333, 334, 341; S12's 131 and 331, as before), so a
+    // section ties to its own accounts, not the whole level-1 account.
+    const taken = (chart.lineages.get(e.account) ?? [e.account])
+      .map((name) => ({ name, code: chart.code(name) }))
+      .filter((x) => takes(x.code, reads.accounts, reads.exclude))
+      .sort((x, y) => (x.code ?? '').length - (y.code ?? '').length)[0];
+    return `${taken?.name ?? l1}\u0000${e.party || ''}`;
   };
 
   const groups = new Map<

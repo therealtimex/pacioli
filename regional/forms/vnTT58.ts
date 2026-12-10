@@ -190,7 +190,7 @@ export const VN_B01_DNSN: FormDefinition = {
       '320',
       '2. Thuế và các khoản phải nộp Nhà nước',
       '2. Taxes and amounts owed to the State',
-      [B.S2a, B.S3a, B.S3b, B.S2b, B.S4c],
+      [B.S2a, B.S3a, B.S3b, B.S2b, B.S4a, B.S4c],
       [side(['333'], 'credit')]
     ),
     sum('400', 'II. Vốn chủ sở hữu', "II. Owner's equity", '410 + 420 + 430', {
