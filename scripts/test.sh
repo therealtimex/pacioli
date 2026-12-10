@@ -115,10 +115,12 @@
 # testFirstYear137 (#110, core2 r137); 381 with testSCorp101 (#101, tools
 # r152); 382 with testTestDbSync (brief 10 H4′, core r107); 383 with
 # testUiR155b (#101, ui r155b); 384 with testForm1120102 (#102, core2
-# r138); 385 with testForm1120S101 (#101 part 2, tools r153).
+# r138); 385 with testSCorpDistributionParty101 (#101, core r109); 386
+# with server/tests/testCardClearingRoutes74 (#74, agent r203c); 387 with
+# testForm1120S101 (#101 part 2, tools r153).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=385
+MIN_SPEC_FILES=387
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

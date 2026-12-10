@@ -151,7 +151,7 @@ import {
   agentDraftsFor,
   setAgentDraftsFor,
 } from './selfApproval';
-import { serialized } from './invoke';
+import { invokeAgentTool, serialized } from './invoke';
 import type {
   ApprovalDetailAnswer,
   ApprovalsListAnswer,
@@ -261,6 +261,61 @@ const donorLetterSpec = s.object({
   year: s.int({ min: 1900, max: 2999 }),
   ...approverWho,
 });
+
+/* #74 (agent r203c, the lead's decisions on ui-dev's request): the owner
+ * turns card clearing on from Settings, as Settings' other writes go: the
+ * owner only (authorizeOwner), with the owner act; audited (SettingChanged)
+ * by set_till_settings itself, whose answer says what was made or reused.
+ * Its refusals keep their details.reason (METHOD_IN_OPEN_SESSION,
+ * TILL_SESSION_OPEN, NOT_A_CARD_METHOD, the core's). Posts nothing. */
+export const CARD_CLEARING_ID = 'card-clearing';
+
+const cardClearingSpec = s.object({
+  cardClearing: s.object({
+    on: s.boolean('true: card clearing on (off is refused, in words).'),
+    method: s.optional(s.string({ max: 60 })),
+  }),
+  ...approverWho,
+});
+
+async function handleCardClearingWrite(
+  fyo: Fyo,
+  request: ApprovalsRequest
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action) {
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${CARD_CLEARING_ID}/${request.action} does not exist; POST /api/approvals/${CARD_CLEARING_ID}`
+    );
+  }
+  if (request.method !== 'POST') {
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${CARD_CLEARING_ID}; the card clearing view is GET /api/view/card-clearing`
+    );
+  }
+  const input = parse<InferShape<typeof cardClearingSpec.shape>>(
+    cardClearingSpec,
+    request.body
+  );
+  // invokeAgentTool takes the write queue itself.
+  const out = await invokeAgentTool(fyo, 'set_till_settings', {
+    idempotencyKey: approverKey(CARD_CLEARING_ID),
+    agentId: `${input.approverKind}:${input.approverId}`,
+    reason: input.reason,
+    cardClearing: input.cardClearing,
+  });
+  const result = out.result as Record<string, unknown>;
+  return {
+    status: 200,
+    payload: {
+      success: true,
+      cardClearing: result.cardClearing ?? null,
+      till: result.till ?? null,
+      auditRecord: result.auditRecord ?? null,
+    },
+  };
+}
 
 async function handleDonorWrite(
   fyo: Fyo,
@@ -868,6 +923,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'w2-totals',
   'bank',
   'bank-lines',
+  // #74 (agent r203c, the lead's decision): read as bank-lines is.
+  'card-clearing',
   'stock-ledger',
   'stock-balance',
   'stock-value-tie',
@@ -1177,7 +1234,9 @@ export async function handleApprovalsRequest(
     if (
       who.kind === 'approver' &&
       request.method !== 'GET' &&
-      (request.action === 'settings' || request.id === PERIOD_LOCK_ID)
+      (request.action === 'settings' ||
+        request.id === PERIOD_LOCK_ID ||
+        request.id === CARD_CLEARING_ID)
     ) {
       authorizeOwner(request.headers, route);
     }
@@ -1208,6 +1267,10 @@ export async function handleApprovalsRequest(
 
     if (request.id && BATCH_ID.test(request.id)) {
       return await handleBatch(fyo, request, token, credentialOf(who));
+    }
+
+    if (request.id === CARD_CLEARING_ID) {
+      return await handleCardClearingWrite(fyo, request);
     }
 
     if (
