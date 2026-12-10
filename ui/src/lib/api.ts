@@ -16,6 +16,7 @@ import { inboxSearch } from './inbox';
 import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
+import type { CardClearingOn, PayoutAnswer } from './cardClearing';
 import type { DonorLetterOut } from './donors';
 import { dispositionName, sourceState } from './sources';
 import type {
@@ -895,6 +896,36 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
             reason: input.reason,
           }
         )
+      ),
+
+    /**
+     * ui r157 (issue 74, agent r203c): the owner turns card clearing on
+     * (POST /api/approvals/card-clearing, the owner act; audited). Answers
+     * what was made or reused and where the method posts.
+     */
+    setCardClearing: (
+      token: string,
+      body: {
+        cardClearing: { on: true; method?: string };
+        approverId: string;
+        approverKind: 'human';
+        reason: string;
+      }
+    ) =>
+      call<{
+        cardClearing: CardClearingOn | null;
+        till: unknown;
+        auditRecord: unknown;
+      }>(token, 'POST', 'api/approvals/card-clearing', body),
+
+    /**
+     * ui r157 (issue 74, agent r203c): "Draft the payout" from a bank line
+     * (POST /api/card-clearing/payout). Drafts through draft_card_payout
+     * and asks for approval as a UI draft; it never posts.
+     */
+    draftCardPayout: (token: string, body: Record<string, unknown>) =>
+      changing(
+        call<PayoutAnswer>(token, 'POST', 'api/card-clearing/payout', body)
       ),
 
     /**

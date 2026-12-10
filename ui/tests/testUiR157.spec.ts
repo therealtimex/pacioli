@@ -1,0 +1,929 @@
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import {
+  cardRefusal,
+  payoutBody,
+  payoutIssues,
+  waitingDays,
+} from '../src/lib/cardClearing';
+import type { Clearing } from '../src/lib/cardClearing';
+import { VIEWER_PAGES } from '../src/lib/credentials';
+import { allNodes, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+/**
+ * ui r157 (issue 74 U1; agent r203c's routes, agent-tools/VIEW.md "Card
+ * clearing (#74)"), on synthetic data only, with the API mocked:
+ * 1. The lib: the days still waiting, the payout's field checks and body,
+ *    every refusal in words by details.reason (en/vi/pl, no codes).
+ * 2. The page: the balance, what can still be paid out, the oldest's age,
+ *    the waiting days oldest first, the drafted payouts; no method; several.
+ * 3. Draft the payout: asked at the fields first, nothing sent; the body;
+ *    the notice with the approval and, with a second approver required,
+ *    who decides; a refusal in words.
+ * 4. A viewer reads the page: no payout form, no bank or settings read.
+ * 5. The day: the company's today, not the process's (HCM, LA).
+ * 6. Settings: the switch (on only): a reason first; the body; the answer
+ *    in words from its fields; the refusals.
+ * 7. Every new word in en, vi and pl with the same placeholders.
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const pages = path.resolve(__dirname, '../src/pages');
+const TOKEN = 'synthetic-owner-key';
+const LANGS: Lang[] = ['en', 'vi', 'pl'];
+const D = (lang: Lang, iso: string) =>
+  lang === 'pl' ? iso.split('-').reverse().join('.') : iso;
+const M = (lang: Lang, v: string) => (lang === 'en' ? v : v.replace('.', ','));
+/** A link's address (a router-link renders an <a>). */
+const hrefOf = (n: TestNode | null | undefined) =>
+  n
+    ? String([n, ...allNodes(n)].find((x) => x.props.href)?.props.href ?? '')
+    : '';
+const CODES =
+  /[A-Z]{3,}_[A-Z_]{3,}|VALIDATION_ERROR|BUSINESS_RULE|cardClearing\.|bankLine|draftedBy/;
+
+let shared: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
+function ses() {
+  if (!shared) {
+    before = globalsNow();
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!g.window)
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    const memory = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => void memory.set(k, String(v)),
+      removeItem: (k: string) => void memory.delete(k),
+    };
+    for (const k of ['localStorage', 'sessionStorage'])
+      if (!g.window[k]) g.window[k] = store;
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  return shared;
+}
+function signIn(
+  lang: Lang,
+  o: { who?: 'owner' | 'viewer'; zone?: string; type?: string } = {}
+) {
+  const s = ses();
+  if (o.who === 'viewer')
+    s.signIn(TOKEN, 'Sample Viewer', 'viewer', null, 'CRED-0002');
+  else s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, {
+    lang,
+    company: {
+      id: 'sample',
+      name: 'Sample Card Shop (sample)',
+      currency: 'USD',
+      timeZone: o.zone ?? 'America/Los_Angeles',
+      timeZoneSource: 'set',
+    },
+    companyView: {
+      companyName: 'Sample Card Shop (sample)',
+      currency: 'USD',
+      country: 'United States',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+      organizationType: o.type ?? 'c-corp',
+    },
+  });
+  return s.session;
+}
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const fillIn = (
+  m: Record<string, string>,
+  k: string,
+  p: Record<string, string>
+) => m[k].replace(/\{(\w+)\}/g, (x, n: string) => (n in p ? p[n] : x));
+const tr = (lang: Lang) => (k: string, p?: Record<string, string | number>) =>
+  fillIn(
+    words(lang),
+    k,
+    Object.fromEntries(Object.entries(p ?? {}).map(([a, b]) => [a, String(b)]))
+  );
+const handleError = (e: unknown) =>
+  e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
+function fill(n: TestNode | null | undefined, value: string) {
+  const h = n?.props.onInput;
+  for (const f of Array.isArray(h) ? h : [h])
+    if (typeof f === 'function') f({ target: { value } });
+}
+async function choose(n: TestNode | null | undefined, value: string) {
+  for (const f of [n?.props.onChange].flat())
+    if (typeof f === 'function')
+      (f as (e: unknown) => void)({ target: { value } });
+  await settle(6);
+}
+async function submit(page: Any, test: string) {
+  for (const h of [page.one(test)!.props.onSubmit].flat())
+    if (typeof h === 'function')
+      await h({ preventDefault() {}, stopPropagation() {} });
+  await settle(8);
+}
+
+const CLEARING: Clearing = {
+  clearingAccount: 'Card Clearing',
+  asOf: '2026-12-10',
+  balance: '100.00',
+  days: [
+    { date: '2026-11-28', taken: '40.00', waiting: '0.00' },
+    { date: '2026-12-01', taken: '30.00', waiting: '30.00' },
+    { date: '2026-12-03', taken: '50.00', waiting: '50.00' },
+    { date: '2026-12-08', taken: '20.00', waiting: '20.00' },
+  ],
+  oldestWaiting: '2026-12-01',
+  oldestWaitingDays: 9,
+  draftPayouts: [{ name: 'JV-0101', date: '2026-12-09', gross: '12.00' }],
+  availableForPayout: '88.00',
+};
+const LINES = [
+  {
+    name: 'BSL-0001',
+    statement: 'BST-1',
+    account: 'Bank',
+    date: '2026-12-09',
+    currency: 'USD',
+    amount: '75.00',
+    foreignAmount: null,
+    direction: 'in',
+    description: 'Card processor payout',
+    reference: 'PO-1',
+    status: 'Unreconciled',
+    payment: null,
+    journalEntry: null,
+  },
+  {
+    name: 'BSL-0002',
+    statement: 'BST-1',
+    account: 'Bank',
+    date: '2026-12-09',
+    currency: 'USD',
+    amount: '-15.00',
+    foreignAmount: null,
+    direction: 'out',
+    description: 'Rent',
+    reference: null,
+    status: 'Unreconciled',
+    payment: null,
+    journalEntry: null,
+  },
+];
+
+/** The card-clearing routes as agent r203c answers them, with state. */
+function server(
+  o: {
+    methods?: { name: string; account: string | null }[];
+    second?: boolean;
+    refuse?: { status: number; code: string; details: Any } | null;
+  } = {}
+) {
+  const reads: [string, Any][] = [];
+  const sent: [string, Any][] = [];
+  const methods = o.methods ?? [{ name: 'Card', account: 'Card Clearing' }];
+  const api = {
+    view: async (_tk: string, route: string, params: Any = {}) => {
+      reads.push([route, params]);
+      if (route === 'card-clearing') {
+        const method =
+          params.method ?? (methods.length === 1 ? methods[0].name : null);
+        return {
+          methods,
+          method,
+          clearing: method
+            ? { ...CLEARING, asOf: params.asOf ?? CLEARING.asOf }
+            : null,
+        };
+      }
+      if (route === 'bank')
+        return {
+          count: 2,
+          accounts: [
+            { account: 'Bank', currency: 'USD', foreign: false },
+            { account: 'Euro Bank', currency: 'EUR', foreign: true },
+          ],
+        };
+      if (route === 'bank/lines')
+        return { count: 2, total: 2, truncated: false, lines: LINES };
+      throw new Error(`no view ${route}`);
+    },
+    approvalSettings: async () => {
+      reads.push(['approvalSettings', {}]);
+      return {
+        settings: {
+          requireSecondApprover: !!o.second,
+          purchaseOrderApprovalAbove: null,
+          timeZone: 'America/Los_Angeles',
+          timeZoneSource: 'set',
+        },
+      };
+    },
+    approverActions: async () => ({ actions: [] }),
+    draftCardPayout: async (_tk: string, body: Any) => {
+      sent.push(['payout', body]);
+      if (o.refuse) {
+        const r = o.refuse;
+        o.refuse = null;
+        throw new ApiError(r.status, r.code, 'server words', r.details);
+      }
+      return {
+        draftedBy: body.draftedBy,
+        payout: {
+          name: 'JV-0102',
+          payout: {
+            clearingAccount: 'Card Clearing',
+            bankAccount: 'Bank',
+            feeAccount: 'Merchant Fees',
+            date: '2026-12-09',
+            net: '75.00',
+            fees: body.fees ?? '0.00',
+            gross: body.fees ? '78.00' : '75.00',
+            balanceBefore: '100.00',
+            balanceAfter: '22.00',
+            bankLine: body.bankLine,
+          },
+        },
+        approval: {
+          kind: 'approval',
+          created: true,
+          approval: { id: 'APR-0042', status: 'pending' },
+        },
+        replayed: false,
+      };
+    },
+    setCardClearing: async (_tk: string, body: Any) => {
+      sent.push(['switch', body]);
+      if (o.refuse) {
+        const r = o.refuse;
+        o.refuse = null;
+        throw new ApiError(r.status, r.code, 'server words', r.details);
+      }
+      return {
+        cardClearing: {
+          on: true,
+          method: {
+            name: body.cardClearing.method ?? 'Card',
+            account: 'Card Clearing',
+            created: true,
+            onClearing: true,
+          },
+          clearingAccount: {
+            name: 'Card Clearing',
+            accountNumber: null,
+            created: true,
+          },
+          feeAccount: {
+            name: 'Merchant Fees',
+            accountNumber: null,
+            created: false,
+          },
+          notes: ['server note'],
+        },
+        till: null,
+        auditRecord: 'AUD-1',
+      };
+    },
+  };
+  return {
+    reads,
+    sent,
+    mocks: {
+      'lib/focusHeading': { ...focusHeading },
+      'lib/build': { ...build, checkBuild: async () => false },
+      'lib/useApi': { api, token: () => TOKEN, handleError },
+    },
+  };
+}
+async function cardPage(mocks: Any, route = '/card-clearing?asOf=2026-12-10') {
+  const page = await mountPage(path.join(pages, 'CardClearing.vue'), {
+    route,
+    mocks,
+  });
+  await settle(8);
+  return page;
+}
+const todayIn = (zone: string) =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+
+const REFUSALS: {
+  name: string;
+  details: Any;
+  key: string;
+  params: (lang: Lang) => Record<string, string>;
+}[] = [
+  {
+    name: 'PAYOUT_ABOVE_CLEARING',
+    details: {
+      field: 'net',
+      reason: 'PAYOUT_ABOVE_CLEARING',
+      clearingAccount: 'Card Clearing',
+      lowest: '60.00',
+      lowestOn: '2026-12-09',
+      date: '2026-12-09',
+      gross: '200.00',
+      balance: '100.00',
+      drafted: '0.00',
+      available: '60.00',
+    },
+    key: 'cardClearing.refused.aboveClearing',
+    params: (l) => ({
+      gross: M(l, '200.00'),
+      date: D(l, '2026-12-09'),
+      account: 'Card Clearing',
+      available: M(l, '60.00'),
+      balance: M(l, '100.00'),
+      lowest: M(l, '60.00'),
+      lowestOn: D(l, '2026-12-09'),
+    }),
+  },
+  {
+    name: 'PAYOUT_ABOVE_CLEARING with drafted payouts',
+    details: {
+      reason: 'PAYOUT_ABOVE_CLEARING',
+      clearingAccount: 'Card Clearing',
+      lowest: '100.00',
+      lowestOn: '2026-12-10',
+      date: '2026-12-09',
+      gross: '200.00',
+      balance: '100.00',
+      drafted: '12.00',
+      available: '88.00',
+    },
+    key: 'cardClearing.refused.aboveClearingDrafted',
+    params: (l) => ({
+      gross: M(l, '200.00'),
+      date: D(l, '2026-12-09'),
+      account: 'Card Clearing',
+      available: M(l, '88.00'),
+      balance: M(l, '100.00'),
+      lowest: M(l, '100.00'),
+      lowestOn: D(l, '2026-12-10'),
+      drafted: M(l, '12.00'),
+    }),
+  },
+  {
+    name: 'BANK_LINE_NOT_OPEN',
+    details: {
+      field: 'bankLine',
+      reason: 'BANK_LINE_NOT_OPEN',
+      status: 'Reconciled',
+    },
+    key: 'cardClearing.refused.lineNotOpen',
+    params: (l) => ({ status: words(l)['cardClearing.line.reconciled'] }),
+  },
+  {
+    name: 'NOT_A_CARD_METHOD (agent r202)',
+    details: {
+      field: 'cardClearing.method',
+      reason: 'NOT_A_CARD_METHOD',
+      method: 'Bank',
+    },
+    key: 'cardClearing.refused.notCard',
+    params: () => ({ method: 'Bank' }),
+  },
+  {
+    name: 'METHOD_IN_OPEN_SESSION',
+    details: {
+      field: 'paymentMethods',
+      reason: 'METHOD_IN_OPEN_SESSION',
+      method: 'Card',
+      sessions: ['POS-0003', 'POS-0004'],
+    },
+    key: 'cardClearing.refused.methodInSession',
+    params: () => ({ method: 'Card', sessions: 'POS-0003, POS-0004' }),
+  },
+  {
+    name: 'TILL_SESSION_OPEN',
+    details: {
+      field: 'till',
+      reason: 'TILL_SESSION_OPEN',
+      session: 'POS-0003',
+    },
+    key: 'cardClearing.refused.tillOpen',
+    params: () => ({ session: 'POS-0003' }),
+  },
+  ...(
+    [
+      ['ACCOUNT_CLOSED', 'accountClosed'],
+      ['NOT_A_CLEARING_ACCOUNT', 'notClearing'],
+      ['NOT_A_FEE_ACCOUNT', 'notFee'],
+      ['PARENT_HAS_POSTINGS', 'parentHasPostings'],
+      ['PARENT_IS_CLEARING', 'parentIsClearing'],
+      ['CHART_UNKNOWN', 'chartUnknown'],
+    ] as const
+  ).map(([reason, key]) => ({
+    name: reason,
+    details: { field: 'cardClearing', reason, account: '1131 Card Clearing' },
+    key: `cardClearing.refused.${key}`,
+    params: () => ({ account: '1131 Card Clearing' }),
+  })),
+];
+
+test('ui r157 1: the lib: days still waiting, the payout’s checks and body, every refusal in words', async (t) => {
+  t.deepEqual(
+    waitingDays(CLEARING).map((d) => d.date),
+    ['2026-12-01', '2026-12-03', '2026-12-08'],
+    'a day paid out in full is not waiting; oldest first'
+  );
+  t.deepEqual(
+    [
+      payoutIssues({ bankLine: '', fees: '', remark: '' }),
+      payoutIssues({ bankLine: 'BSL-1', fees: '3,00', remark: '' }),
+      payoutIssues({ bankLine: 'BSL-1', fees: '-3', remark: '' }),
+      payoutIssues({ bankLine: 'BSL-1', fees: ' 3.5 ', remark: '' }),
+    ],
+    [['bankLine'], ['fees'], ['fees'], []],
+    'a line first; fees a plain amount, never negative'
+  );
+  t.deepEqual(
+    [
+      payoutBody(
+        'Card',
+        { bankLine: 'BSL-1', fees: '', remark: ' ' },
+        'Sam',
+        'cp-123456789'
+      ),
+      payoutBody(
+        'Card',
+        { bankLine: 'BSL-1', fees: '0.00', remark: '' },
+        'Sam',
+        'cp-123456789'
+      ),
+      payoutBody(
+        'Card (B)',
+        { bankLine: 'BSL-1', fees: '3.00', remark: ' Nov ' },
+        'Sam',
+        'cp-123456789'
+      ),
+    ],
+    [
+      {
+        method: 'Card',
+        bankLine: 'BSL-1',
+        draftedBy: 'Sam',
+        idempotencyKey: 'cp-123456789',
+      },
+      {
+        method: 'Card',
+        bankLine: 'BSL-1',
+        draftedBy: 'Sam',
+        idempotencyKey: 'cp-123456789',
+      },
+      {
+        method: 'Card (B)',
+        bankLine: 'BSL-1',
+        fees: '3.00',
+        remark: 'Nov',
+        draftedBy: 'Sam',
+        idempotencyKey: 'cp-123456789',
+      },
+    ],
+    'the body: no fees when none, the note trimmed, never a reason or a feeAccount'
+  );
+  const { session } = ses();
+  for (const lang of LANGS) {
+    signIn(lang);
+    const fmt = await import('../src/lib/format');
+    for (const r of REFUSALS) {
+      const said = cardRefusal(
+        new ApiError(409, 'CONFLICT', 'server words', r.details),
+        tr(lang),
+        (d) => fmt.day(d),
+        (v) => fmt.amt(v),
+        {}
+      );
+      t.equal(
+        said,
+        fillIn(words(lang), r.key, r.params(lang)),
+        `${lang} ${r.name}`
+      );
+      t.notOk(CODES.test(said ?? ''), `${lang} ${r.name}: no code`);
+    }
+  }
+  t.equal(
+    cardRefusal(
+      new ApiError(400, 'VALIDATION_ERROR', 'x', { reason: 'SOMETHING_NEW' }),
+      tr('en'),
+      (d) => d,
+      (v) => v
+    ),
+    null,
+    'an unknown reason: null (the server’s words then)'
+  );
+  void session;
+  t.end();
+});
+
+test('ui r157 2: the page: balance, what can still be paid out, the oldest’s age, the days, the drafted payouts', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    signIn(lang);
+    const { mocks } = server();
+    const page = await cardPage(mocks);
+    try {
+      t.deepEqual(
+        [
+          flat(page.one('card-clearing-balance')),
+          flat(page.one('card-clearing-available')),
+          flat(page.one('card-clearing-oldest')),
+        ],
+        [
+          M(lang, '100.00'),
+          M(lang, '88.00'),
+          fillIn(m, 'cardClearing.oldest', {
+            date: D(lang, '2026-12-01'),
+            days: '9',
+          }),
+        ],
+        `${lang}: the summary`
+      );
+      t.deepEqual(
+        page
+          .byTest('card-clearing-day')
+          .map((n) => flat(allNodes(n).find((x) => x.tag === 'td'))),
+        ['2026-12-01', '2026-12-03', '2026-12-08'].map((d) => D(lang, d)),
+        `${lang}: the days still waiting, oldest first; a day paid out is not listed`
+      );
+      t.ok(
+        flat(page.one('card-clearing-drafted')).startsWith('JV-0101'),
+        `${lang}: the drafted payout`
+      );
+      t.notOk(
+        CODES.test(flat(page.one('card-clearing'))),
+        `${lang}: no API names`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  signIn('en');
+  const none = await cardPage(server({ methods: [] }).mocks);
+  try {
+    t.deepEqual(
+      [
+        flat(none.one('card-clearing-none')),
+        !!none.one('card-clearing-summary'),
+      ],
+      [words('en')['cardClearing.none'], false],
+      'no card method: says so, points to Settings'
+    );
+  } finally {
+    none.unmount();
+  }
+  const several = server({
+    methods: [
+      { name: 'Card', account: 'Card Clearing' },
+      { name: 'Card (Processor B)', account: 'Card Clearing B' },
+    ],
+  });
+  const many = await cardPage(several.mocks);
+  try {
+    t.deepEqual(
+      [
+        !!many.one('card-clearing-method'),
+        !!many.one('card-clearing-pick'),
+        !!many.one('card-clearing-summary'),
+      ],
+      [true, true, false],
+      'several methods: choose one first'
+    );
+    await choose(many.one('card-clearing-method'), 'Card (Processor B)');
+    t.deepEqual(
+      [
+        many.route().query.method,
+        several.reads.filter((r) => r[0] === 'card-clearing').pop()?.[1].method,
+      ],
+      ['Card (Processor B)', 'Card (Processor B)'],
+      'the method chosen goes in the address and the read'
+    );
+  } finally {
+    many.unmount();
+  }
+  t.end();
+});
+
+test('ui r157 3: draft the payout: the fields first; the body; the notice and the approval; a refusal in words', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    signIn(lang);
+    const s = server({ second: true });
+    const page = await cardPage(s.mocks);
+    try {
+      await choose(page.one('card-payout-bank'), 'Bank');
+      t.deepEqual(
+        page.byTest('card-payout-line-BSL-0001').length +
+          page.byTest('card-payout-line-BSL-0002').length,
+        1,
+        `${lang}: money-in lines only`
+      );
+      t.notOk(
+        flat(page.one('card-payout-bank')).includes('Euro Bank'),
+        `${lang}: a foreign bank account isn’t offered`
+      );
+      fill(page.one('card-payout-fees'), '3,00');
+      await submit(page, 'card-payout-form');
+      const form = flat(page.one('card-payout-form'));
+      t.deepEqual(
+        [
+          form.includes(m['cardClearing.payout.lineMissing']),
+          form.includes(m['cardClearing.payout.feesBad']),
+          s.sent.length,
+        ],
+        [true, true, 0],
+        `${lang}: asked at the fields; nothing sent`
+      );
+      await choose(page.one('card-payout-line-BSL-0001'), 'BSL-0001');
+      fill(page.one('card-payout-fees'), '3.00');
+      fill(page.one('card-payout-remark'), 'Synthetic payout');
+      await submit(page, 'card-payout-form');
+      const body = s.sent[0]?.[1] ?? {};
+      t.deepEqual(
+        [
+          body.method,
+          body.bankLine,
+          body.fees,
+          body.remark,
+          body.draftedBy,
+          /^cp-/.test(body.idempotencyKey),
+          'reason' in body,
+        ],
+        [
+          'Card',
+          'BSL-0001',
+          '3.00',
+          'Synthetic payout',
+          'Sample Owner',
+          true,
+          false,
+        ],
+        `${lang}: the body`
+      );
+      const done = flat(page.one('card-payout-done'));
+      t.ok(
+        done.startsWith(
+          fillIn(m, 'cardClearing.payout.done', {
+            name: 'JV-0102',
+            gross: M(lang, '78.00'),
+            account: 'Card Clearing',
+            net: M(lang, '75.00'),
+            bank: 'Bank',
+            fees: M(lang, '3.00'),
+            date: D(lang, '2026-12-09'),
+          })
+        ) &&
+          done.includes(
+            fillIn(m, 'cardClearing.payout.waits', { id: 'APR-0042' })
+          ),
+        `${lang}: the notice: ${done.slice(0, 80)}`
+      );
+      t.deepEqual(
+        [
+          /\/a\/APR-0042$/.test(hrefOf(page.one('card-payout-approval'))),
+          flat(page.one('card-payout-second')),
+        ],
+        [true, m['cardClearing.payout.second']],
+        `${lang}: the approval’s page; a second approver decides`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  signIn('en');
+  const r = REFUSALS[0];
+  const s = server({
+    refuse: { status: 409, code: 'CONFLICT', details: r.details },
+  });
+  const page = await cardPage(s.mocks);
+  try {
+    await choose(page.one('card-payout-bank'), 'Bank');
+    await choose(page.one('card-payout-line-BSL-0001'), 'BSL-0001');
+    await submit(page, 'card-payout-form');
+    t.equal(
+      flat(page.one('card-payout-refused')),
+      fillIn(words('en'), r.key, r.params('en')),
+      'the refusal in words, under the form'
+    );
+    t.notOk(page.one('card-payout-second'), 'no notice after a refusal');
+  } finally {
+    page.unmount();
+  }
+  const one = server({ second: false });
+  const p2 = await cardPage(one.mocks);
+  try {
+    await choose(p2.one('card-payout-bank'), 'Bank');
+    await choose(p2.one('card-payout-line-BSL-0001'), 'BSL-0001');
+    await submit(p2, 'card-payout-form');
+    t.deepEqual(
+      [
+        !!p2.one('card-payout-done'),
+        !!p2.one('card-payout-second'),
+        'fees' in (one.sent[0]?.[1] ?? {}),
+      ],
+      [true, false, false],
+      'no second approver required: no such line; no fees: none sent'
+    );
+  } finally {
+    p2.unmount();
+  }
+  t.end();
+});
+
+test('ui r157 4: a viewer reads the page: no payout form, no bank or settings read', async (t) => {
+  signIn('en', { who: 'viewer' });
+  const s = server();
+  const page = await cardPage(s.mocks);
+  try {
+    t.deepEqual(
+      [
+        !!page.one('card-clearing-summary'),
+        !!page.one('card-payout'),
+        s.reads.map((r) => r[0]),
+        VIEWER_PAGES.has('card-clearing'),
+      ],
+      [true, false, ['card-clearing'], true],
+      'the summary only; card-clearing is a viewer’s page'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r157 5: the day the page opens on is the company’s today, not the process’s', async (t) => {
+  for (const zone of ['Asia/Ho_Chi_Minh', 'America/Los_Angeles']) {
+    signIn('en', { zone });
+    const s = server();
+    const page = await cardPage(s.mocks, '/card-clearing');
+    try {
+      const shown = page.one('card-clearing-asof');
+      t.deepEqual(
+        [
+          shown?.props.modelValue ?? shown?.props.value,
+          s.reads.find((r) => r[0] === 'card-clearing')?.[1].asOf,
+        ],
+        [todayIn(zone), undefined],
+        `${zone} (process ${
+          process.env.TZ ?? 'local'
+        }): the field shows ${todayIn(zone)}; the server takes its own today`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r157 6: Settings: the switch: a reason first; the body; the answer in words; the refusals', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    signIn(lang);
+    const s = server({ methods: [] });
+    const page = await mountPage(path.join(pages, 'Settings.vue'), {
+      route: '/settings',
+      mocks: s.mocks,
+    });
+    await settle(8);
+    try {
+      t.equal(
+        flat(page.one('card-clearing-methods-none')),
+        m['cardClearing.settings.noMethods'],
+        `${lang}: no card method yet`
+      );
+      await submit(page, 'card-clearing-form');
+      t.deepEqual(
+        [
+          flat(page.one('card-clearing-form')).includes(m['decide.needReason']),
+          s.sent.length,
+        ],
+        [true, 0],
+        `${lang}: a reason first; nothing sent`
+      );
+      fill(page.one('card-clearing-reason'), 'Synthetic: card terminal');
+      await submit(page, 'card-clearing-form');
+      t.deepEqual(
+        s.sent[0]?.[1],
+        {
+          cardClearing: { on: true },
+          approverId: 'Sample Owner',
+          approverKind: 'human',
+          reason: 'Synthetic: card terminal',
+        },
+        `${lang}: on, for "Card" (no method sent), the owner’s act`
+      );
+      const done = flat(page.one('card-clearing-done'));
+      t.deepEqual(
+        [
+          done.includes(
+            fillIn(m, 'cardClearing.settings.done', {
+              method: 'Card',
+              clearing: 'Card Clearing',
+              fees: 'Merchant Fees',
+            })
+          ),
+          done.includes(
+            fillIn(m, 'cardClearing.settings.made', {
+              account: 'Card Clearing',
+            })
+          ),
+          done.includes(
+            fillIn(m, 'cardClearing.settings.used', {
+              account: 'Merchant Fees',
+            })
+          ),
+          done.includes(
+            fillIn(m, 'cardClearing.settings.methodMade', { method: 'Card' })
+          ),
+          done.includes(m['cardClearing.settings.before']),
+          done.includes('server note'),
+        ],
+        [true, true, true, true, true, false],
+        `${lang}: the answer in words from its fields, not the server’s English notes`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  signIn('en');
+  const s = server({
+    methods: [],
+    refuse: {
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      details: REFUSALS[3].details,
+    },
+  });
+  const page = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks: s.mocks,
+  });
+  await settle(8);
+  try {
+    fill(page.one('card-clearing-method-name'), ' Bank ');
+    fill(page.one('card-clearing-reason'), 'Synthetic');
+    await submit(page, 'card-clearing-form');
+    t.deepEqual(
+      [s.sent[0]?.[1].cardClearing, flat(page.one('card-clearing-refused'))],
+      [
+        { on: true, method: 'Bank' },
+        fillIn(words('en'), REFUSALS[3].key, { method: 'Bank' }),
+      ],
+      'a named method is sent trimmed; "Bank" refused in words (agent r202)'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r157 7: every new word in en, vi and pl, with the same placeholders', (t) => {
+  const keys = Object.keys(words('en')).filter(
+    (k) => k.startsWith('cardClearing.') || k === 'nav.cardClearing'
+  );
+  t.equal(keys.length, 67, 'sixty-seven words');
+  const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    for (const k of keys)
+      t.ok(
+        m[k] &&
+          m[k] !== words('en')[k] &&
+          holes(m[k]) === holes(words('en')[k]),
+        `${lang} ${k}`
+      );
+  }
+  t.end();
+});
+
+test('cleanup: signed out; the language and the globals as before this spec', (t) => {
+  takeBack(t, before, shared);
+});

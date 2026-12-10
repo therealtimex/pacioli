@@ -115,6 +115,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'project-comparison',
   'fixed-assets',
   'bank',
+  // ui r157 (issue 74, agent r203c): read as bank-lines is; no payout form.
+  'card-clearing',
   'stock-balance',
   'stock-ledger',
   'stock-tie',

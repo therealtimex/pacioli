@@ -178,6 +178,8 @@ const TILL: Link[] = [
   { to: '/till/sessions', key: 'nav.tillSessions' },
   // #65: the company's cashiers and their sign-ins.
   { to: '/till/cashiers', key: 'nav.tillCashiers', approverOnly: true },
+  // ui r157 (issue 74): card takings waiting on the clearing account.
+  { to: '/card-clearing', key: 'nav.cardClearing', approverOnly: true },
 ];
 export const GROUPS: Group[] = [
   { to: '/', key: 'nav.home', exact: true },
@@ -418,6 +420,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'till-sessions': 'nav.tillSessions',
   'till-session': 'nav.tillSessions',
   'till-cashiers': 'nav.tillCashiers',
+  'card-clearing': 'cardClearing.title',
   'csv-imports': 'csvImports.title',
   budgets: 'nav.budgets',
   'project-comparison': 'nav.projectComparison',
@@ -517,6 +520,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   settings: '48',
   'month-end': '48',
   'till-cashiers': '48',
+  // ui r157 (issue 74): a summary, a short table and the payout form.
+  'card-clearing': '56',
   // #95: the sign-ins list (name, kind, made, state) and its reads.
   credentials: '72',
   'agent-key': '48',

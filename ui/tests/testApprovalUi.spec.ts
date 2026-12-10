@@ -21946,8 +21946,15 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
     ],
     [
       '/till',
-      // #65 P3 (r80): Cashiers, the approver's (signed in as approver here).
-      ['/till', '/till/close', '/till/sessions', '/till/cashiers'],
+      // #65 P3 (r80): Cashiers, the approver's (signed in as approver here);
+      // ui r157 (issue 74): card takings waiting, the approver's too.
+      [
+        '/till',
+        '/till/close',
+        '/till/sessions',
+        '/till/cashiers',
+        '/card-clearing',
+      ],
       ['till', 'till-close', 'till-sessions', 'till-session'],
     ],
     'the Till group in the nav, its pages under it; each till route'
@@ -29462,7 +29469,14 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
         cashierHeader,
       ],
       [
-        ['/till', '/till/close', '/till/sessions', '/till/cashiers'],
+        // ui r157 (issue 74): card takings waiting, not a cashier's.
+        [
+          '/till',
+          '/till/close',
+          '/till/sessions',
+          '/till/cashiers',
+          '/card-clearing',
+        ],
         true,
         { top: ['/till'], sub: ['/till', '/till/close', '/till/sessions'] },
         1,

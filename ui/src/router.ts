@@ -18,6 +18,7 @@ import NewJournalEntry from './pages/NewJournalEntry.vue';
 import Settings from './pages/Settings.vue';
 import Companies from './pages/Companies.vue';
 import Bank from './pages/Bank.vue';
+import CardClearing from './pages/CardClearing.vue';
 import Detail from './pages/Detail.vue';
 import DocumentPage from './pages/DocumentPage.vue';
 import Home from './pages/Home.vue';
@@ -121,6 +122,12 @@ export const router = createRouter({
       props: true,
     },
     { path: '/bank', name: 'bank', component: Bank },
+    // ui r157 (issue 74): card takings waiting for the processor's payout.
+    {
+      path: '/card-clearing',
+      name: 'card-clearing',
+      component: CardClearing,
+    },
     { path: '/vat', name: 'vat', component: Vat },
     // issue 109 (ui r141): Vietnam's VAT return 01/GTGT, a preview.
     { path: '/vat-return', name: 'vat-return', component: VatReturn },

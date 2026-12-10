@@ -630,6 +630,8 @@ const PENDING: Record<string, string> = {
   'HouseholdTaxStatusForm.vue': '#112 task 112b (saves through useApi)',
   // #116 (tools r144b): the micro tax group form, the same way.
   'MicroTaxGroupForm.vue': '#116 tools r144b (saves through useApi)',
+  // issue 74 (ui r157): the card clearing switch, the same way.
+  'CardClearingCard.vue': 'issue 74 ui r157 (saves through useApi)',
 };
 
 /**

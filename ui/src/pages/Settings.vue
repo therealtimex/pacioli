@@ -58,6 +58,7 @@ import {
 import { refusalText } from '../lib/ownDraft';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
+import CardClearingCard from '../components/CardClearingCard.vue';
 import { groupWordsIn } from '../lib/accountingBooks';
 import { amt, whenBare, zoned } from '../lib/format';
 import {
@@ -1431,6 +1432,18 @@ function zoneChange(a: ApproverAction): string {
           {{ t('settings.microGroup.ownerOnly') }}
         </p>
       </section>
+    </Card>
+
+    <!-- ui r157 (issue 74): card clearing, the owner's switch (on only). -->
+    <Card
+      v-if="current !== null"
+      class="p-4 sm:p-6 space-y-3"
+      data-test="card-clearing-card"
+    >
+      <h2 class="font-semibold text-lg">
+        {{ t('cardClearing.settings.title') }}
+      </h2>
+      <CardClearingCard @saved="load" />
     </Card>
 
     <!-- #95: who else signs in: named approvers and viewers (their page). -->

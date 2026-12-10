@@ -118,10 +118,11 @@
 # r138); 385 with testSCorpDistributionParty101 (#101, core r109); 386
 # with server/tests/testCardClearingRoutes74 (#74, agent r203c); 387 with
 # testForm1120S101 (#101 part 2, tools r153); 388 with
-# testShareholderDistribution101 (#101 part 3, agent r203b).
+# testShareholderDistribution101 (#101 part 3, agent r203b); 389 with
+# testUiR157 (#74 U1, ui r157).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=388
+MIN_SPEC_FILES=389
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
