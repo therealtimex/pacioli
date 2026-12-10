@@ -47,12 +47,17 @@ export type ScenarioId =
   | 'timeout-after'
   | 'duplicate'
   | 'down'
+  | 'server-error'
   | 'auth'
   | 'adjusting'
   | 'adjusting-unknown-original';
 
 /** What goes wrong on the way, injected by the harness. */
-export type Fault = 'drop-before' | 'drop-after' | 'refuse-connection';
+export type Fault =
+  | 'drop-before'
+  | 'drop-after'
+  | 'refuse-connection'
+  | 'error-after';
 
 /** What the provider's side must do, arranged by the harness. */
 export type Arrangement = 'refuse-content' | 'code-later';
@@ -106,6 +111,11 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     id: 'down',
     what: 'the connection refused: unknown, never refused; a lookup that fails too is unknown',
+    required: true,
+  },
+  {
+    id: 'server-error',
+    what: 'issued, then a 5xx on the way back (a gateway): unknown, never refused; the lookup finds it; never sent twice',
     required: true,
   },
   {
@@ -443,6 +453,18 @@ async function runScenario(
       want((await issuedNow()) === 0, 'the provider should hold no invoice');
       break;
     }
+    case 'server-error': {
+      svc.fault('error-after');
+      const o = await issue(original);
+      want(
+        o.status === 'unknown',
+        `issue: expected unknown (a 5xx may follow an issue), got ${o.status}`
+      );
+      const l = await lookup(original.clientRef);
+      want(isInvoice(l), `lookup: expected the invoice, got ${l.status}`);
+      want((await issuedNow()) === 1, 'the provider should hold 1 invoice');
+      break;
+    }
     case 'auth': {
       const o = await issue(original, svc.wrongCtx);
       want(o.status === 'refused', `issue: expected refused, got ${o.status}`);
@@ -507,7 +529,8 @@ function never(): Promise<never> {
 /**
  * Wraps a transport. The next call after `fault(f)` goes wrong once:
  * `drop-before` never reaches the provider and never answers; `drop-after`
- * reaches it and the answer is lost; `refuse-connection` throws at once.
+ * reaches it and the answer is lost; `refuse-connection` throws at once;
+ * `error-after` reaches it and a gateway answers 502 in its place.
  */
 export class FaultTransport implements Transport {
   private faults: Fault[] = [];
@@ -525,6 +548,12 @@ export class FaultTransport implements Transport {
       throw new TransportError('ECONNREFUSED', 'the connection failed');
     const reply = await this.inner.send(req);
     if (f === 'drop-after') return never();
+    if (f === 'error-after')
+      return {
+        status: 502,
+        headers: { 'content-type': 'text/html' },
+        body: '<html><body>502 Bad Gateway</body></html>',
+      };
     return reply;
   }
 }

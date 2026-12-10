@@ -102,7 +102,10 @@ function fakeHarness(
           if (f === 'refuse-connection') fake.script('down');
           if (f === 'drop-before') fake.script('timeout-before');
           if (f === 'drop-after') fake.script('timeout-after');
-          return fake.issue(req, c);
+          const o = await fake.issue(req, c);
+          return f === 'error-after'
+            ? { status: 'unknown', why: 'the provider answered 502' }
+            : o;
         },
         async lookup(ref, c) {
           const f = faults.shift();
@@ -306,7 +309,7 @@ test('the kit: every scenario of plan-114 §2, the fake in-process (deduplicatin
   t.deepEqual(
     r.map((x) => [x.id, x.skipped]),
     SCENARIOS.map((s) => [s.id, null]),
-    'all ten ran, none skipped'
+    'all eleven ran, none skipped'
   );
   t.end();
 });
