@@ -374,10 +374,10 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       s27.lastFiscalYear.posted,
       s27.lastFiscalYear.fullYear,
       s27.lastFiscalYear.fullYearBasis,
+      s27.lastFiscalYear.question?.id,
       Number(s27.lastFiscalYear.revenue),
-      Number(s27.eligibility.inputs.revenue),
-      Number(s27.eligibility.inputs.capital),
-      s27.eligibility.inputs.capitalAsOf,
+      s27.eligibility.inputs.revenue,
+      s27.eligibility.inputs.capital,
       s27.eligibility.verdict,
       s27.eligibility.status,
       s27.citExemption.atMostByFigures,
@@ -386,17 +386,58 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       '2026-01-01',
       '2026-12-31',
       true,
-      true,
-      'setupFiscalYear',
+      null,
+      null,
+      'OPERATED_ALL_YEAR',
       500_000_000,
-      500_000_000,
-      500_000_000,
-      '2026-12-31',
-      'meets',
+      null,
+      null,
+      'unknown',
       'preview',
       true,
     ],
-    'A, set up on 2026-01-01, first posting 2026-06-15: a full year by setup (verifier-2 S3 2); its revenue and year-end capital; meets; a preview'
+    'A, set up on 2026-01-01, first posting 2026-06-15: a full year only by setup, so not known (verifier-2 r127 S3-2): a question for the owner, no figures guessed, unknown'
+  );
+  t.ok(
+    /founded|operat/i.test(s27.lastFiscalYear.question?.ask?.en ?? '') &&
+      /operatedAllYear/.test(s27.lastFiscalYear.question?.answerWith ?? ''),
+    'the question asks whether it operated from 2026-01-01, and how to answer'
+  );
+  const yes = await read(A, 'get_micro_status', {
+    asOf: '2027-02-10',
+    sector: 'tradeServices',
+    insuredHeadcount: 5,
+    operatedAllYear: true,
+  });
+  const no = await read(A, 'get_micro_status', {
+    asOf: '2027-02-10',
+    sector: 'tradeServices',
+    insuredHeadcount: 5,
+    operatedAllYear: false,
+  });
+  t.deepEqual(
+    [
+      [
+        yes.lastFiscalYear.fullYear,
+        yes.lastFiscalYear.fullYearBasis,
+        'question' in yes.lastFiscalYear,
+        Number(yes.eligibility.inputs.revenue),
+        yes.eligibility.inputs.capitalAsOf,
+        yes.eligibility.verdict,
+      ],
+      [
+        no.lastFiscalYear.fullYear,
+        no.lastFiscalYear.fullYearBasis,
+        no.eligibility.inputs.revenue,
+        Number(no.eligibility.inputs.capital),
+        no.eligibility.inputs.capitalAsOf,
+      ],
+    ],
+    [
+      [true, 'owner', false, 500_000_000, '2026-12-31', 'meets'],
+      [false, null, null, 500_000_000, '2026-12-31'],
+    ],
+    "the owner's answer: operated all year → a full year (basis owner); not → under a year, capital at the last quarter end"
   );
   t.deepEqual(
     [
@@ -408,17 +449,22 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
     [true, ['VN-B01-DNSN', 'VN-B02-DNSN'], 90, 'get_statutory_form'],
     'group 4: B01/B02-DNSN within 90 days, read with get_statutory_form (S3 5)'
   );
+  // The owner's answer given (agent r195), so the figures are read.
   const over = await read(A, 'get_micro_status', {
     asOf: '2027-02-10',
     sector: 'tradeServices',
     insuredHeadcount: 11,
+    operatedAllYear: true,
   });
   t.equal(
     over.eligibility.verdict,
     'doesNotMeet',
     '11 insured people: does not meet, a note only (the read still answers)'
   );
-  const unknown = await read(A, 'get_micro_status', { asOf: '2027-02-10' });
+  const unknown = await read(A, 'get_micro_status', {
+    asOf: '2027-02-10',
+    operatedAllYear: true,
+  });
   t.deepEqual(
     [unknown.eligibility.verdict, unknown.eligibility.reasons],
     ['unknown', ['missing: sector', 'missing: insuredHeadcount']],
