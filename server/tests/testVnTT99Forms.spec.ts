@@ -512,8 +512,10 @@ test('B03-DN: indirect; 50 = the cash flow statement; 70 = B01-DN 110', async (t
     [
       ['net-cash-equals-cash-flow', true],
       ['closing-cash-equals-b01', true],
+      // core2 r124: 60 = B01-DN's opening 110.
+      ['opening-cash-equals-b01', true],
     ],
-    'every cash flow lands on a line; 70 = B01-DN 110'
+    'every cash flow lands on a line; 70 = B01-DN 110; 60 = its opening 110'
   );
   const printed = (r.lines as Any[])
     .filter((l) => !l.checkOnly)

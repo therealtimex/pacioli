@@ -331,8 +331,10 @@ test('B03-DNN 2026: each line as worked out; its checks tie', async (t) => {
     [
       ['net-cash-equals-cash-flow', true],
       ['closing-cash-equals-b01a', true],
+      // core2 r124: 60 = B01a-DNN's opening 110.
+      ['opening-cash-equals-b01a', true],
     ],
-    'its checks: 50 = the cash flow statement, 70 = B01a-DNN 110'
+    'its checks: 50 = the cash flow statement, 70 = B01a-DNN 110, 60 = its opening 110'
   );
   const b01 = await form('VN-B01a-DNN', { asOf: '2026-12-31' });
   t.deepEqual(
@@ -384,7 +386,9 @@ test('CSV and PDF in the form’s own columns', async (t) => {
     'its line 70'
   );
   t.notOk(
-    rows03.some((r) => r.includes(',K50,') || r.includes(',K110,')),
+    rows03.some(
+      (r) => r.includes(',K50,') || r.includes(',K110,') || r.includes(',K60,')
+    ),
     'the check-only lines are not printed'
   );
 
@@ -399,7 +403,8 @@ test('CSV and PDF in the form’s own columns', async (t) => {
     t.ok(
       drawn.texts.some((x) => x.includes('BẢN XEM TRƯỚC')) &&
         drawn.texts.includes(id === 'VN-F01-DNN' ? 'Tổng cộng' : '70') &&
-        !drawn.texts.includes('K110'),
+        !drawn.texts.includes('K110') &&
+        !drawn.texts.includes('K60'),
       `${id}: it says it is a preview, with its total; no check-only line`
     );
   }
