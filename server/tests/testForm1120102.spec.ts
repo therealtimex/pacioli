@@ -25,7 +25,11 @@ import { AgentToolError } from 'agent-tools/errors';
 import { closeCore, resolveSetupWizardOptions } from 'server/core';
 import { parseCalendarDate } from 'utils/dates';
 import { defaultScheduleCLine } from 'regional/forms/usScheduleC';
-import { splitByWeight } from 'agent-tools/forms/usLines';
+import {
+  corpChart,
+  equityMovements,
+  splitByWeight,
+} from 'agent-tools/forms/usLines';
 import {
   defaultCorpKey,
   defaultLKey,
@@ -1263,6 +1267,128 @@ test('#102 part 2 (r139): the M-1 in the CSV: header rows, the items with their 
       'scheduleM1-tie,line 10,119300.00,line 28,119300.00,difference,0.00',
     ],
     'M-1 rows under their own headers; line 10 = line 28'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139; the lead, tools-dev): a dividend through Dividends Payable is classified by what settled it; settledBy on each', async (t) => {
+  const D = await company('Synthetic Payable Corp', 'c-corp');
+  await own(D, 'Land', 'Fixed Assets');
+  await own(D, 'Dividends Payable', 'Current Liabilities');
+  // 1,000 owed from last year (on the Opening Entry), paid in land in
+  // February: that payment is last year's, not the January declaration's.
+  await post(
+    D,
+    '2025-01-01',
+    [
+      ['Cash', 100000, 0],
+      ['Land', 30000, 0],
+      ['Capital Stock', 0, 50000],
+      ['Retained Earnings', 0, 79000],
+      ['Dividends Payable', 0, 1000],
+    ],
+    'Opening Entry'
+  );
+  await post(D, '2025-01-31', [
+    ['Dividends Paid', 10000, 0],
+    ['Dividends Payable', 0, 10000],
+  ]);
+  await post(D, '2025-02-15', [
+    ['Dividends Payable', 1000, 0],
+    ['Land', 0, 1000],
+  ]);
+  await post(D, '2025-03-20', [
+    ['Dividends Payable', 10000, 0],
+    ['Land', 0, 6000],
+    ['Cash', 0, 4000],
+  ]);
+  // One declaration debiting two equity accounts, paid in June: each row
+  // shares the one settlement, none takes December's.
+  await post(D, '2025-06-01', [
+    ['Dividends Paid', 3000, 0],
+    ['Retained Earnings', 2000, 0],
+    ['Dividends Payable', 0, 5000],
+  ]);
+  await post(D, '2025-06-15', [
+    ['Dividends Payable', 5000, 0],
+    ['Cash', 0, 5000],
+  ]);
+  // Declared in December, 2,000 paid, 3,000 open at the year's end.
+  await post(D, '2025-12-01', [
+    ['Dividends Paid', 5000, 0],
+    ['Dividends Payable', 0, 5000],
+  ]);
+  await post(D, '2025-12-20', [
+    ['Dividends Payable', 2000, 0],
+    ['Cash', 0, 2000],
+  ]);
+  const chart = await corpChart(D, []);
+  const moves = await equityMovements(
+    D,
+    chart,
+    ['Dividends Paid', 'Retained Earnings'],
+    { fromDate: '2025-01-01', toDate: '2025-12-31' }
+  );
+  const r = await summary(D);
+  t.deepEqual(
+    [
+      moves
+        .map((m) => [m.date, m.account, m.kind, m.amount, m.settledBy ?? null])
+        .sort((a, b) =>
+          `${a[0]}${a[1]}${a[2]}`.localeCompare(`${b[0]}${b[1]}${b[2]}`)
+        ),
+      m2(r).filter((l: Any) => ['1', '5a', '5c', '8'].includes(l[0])),
+      r.scheduleM2.tie.ties,
+      r.schedules.distributions,
+    ],
+    [
+      [
+        [
+          '2025-01-31',
+          'Dividends Paid',
+          'cash',
+          '4000.00',
+          { cash: '4000.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '2025-01-31',
+          'Dividends Paid',
+          'property',
+          '6000.00',
+          { cash: '0.00', property: '6000.00', open: '0.00' },
+        ],
+        [
+          '2025-06-01',
+          'Dividends Paid',
+          'cash',
+          '3000.00',
+          { cash: '3000.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '2025-06-01',
+          'Retained Earnings',
+          'cash',
+          '2000.00',
+          { cash: '2000.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '2025-12-01',
+          'Dividends Paid',
+          'cash',
+          '5000.00',
+          { cash: '2000.00', property: '0.00', open: '3000.00' },
+        ],
+      ],
+      [
+        ['1', '79000.00'],
+        ['5a', '14000.00'],
+        ['5c', '6000.00'],
+        ['8', '59000.00'],
+      ],
+      true,
+      { cash: '14000.00', property: '6000.00' },
+    ],
+    'the land that settled the January declaration is 5c; last year’s 1,000 isn’t taken; June’s two equity rows share one settlement; December’s 3,000 still open stays cash with open 3,000'
   );
   t.end();
 });
