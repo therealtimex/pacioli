@@ -19,8 +19,8 @@ import type { GlobalsBefore } from './takeBack';
  *    force per party, withdrawn rows skipped, a transfer counting from the
  *    day after the sale); the percentages.
  * 2. The card: the list on a chosen day, the changes latest first in the
- *    session's words, Withdraw only on the latest; a named approver reads,
- *    with no forms.
+ *    session's words, Withdraw only on the latest; signed in as anyone but
+ *    the owner (a guard: only the owner opens Settings), no forms.
  * 3. Record an issue and a transfer: asked at the fields first, nothing
  *    sent; then the request and the notice.
  * 4. Withdraw with a reason.
@@ -438,7 +438,7 @@ test('ui r156 1: who holds what on a day, as the server reads it; the percentage
   t.end();
 });
 
-test('ui r156 2: the card: the list on a chosen day, the changes latest first in words, Withdraw only on the latest; an approver reads only', async (t) => {
+test('ui r156 2: the card: the list on a chosen day, the changes latest first in words, Withdraw only on the latest; not the owner: no forms (a guard)', async (t) => {
   for (const lang of LANGS) {
     const m = words(lang);
     signIn(lang);
@@ -513,7 +513,7 @@ test('ui r156 2: the card: the list on a chosen day, the changes latest first in
         flat(reader.one('s-corp-owner-only')),
       ],
       [true, false, false, false, 0, words('en')['sCorp.ownerOnly']],
-      'a named approver reads the card; no forms, no Withdraw'
+      'not the owner (a guard): no forms, no Withdraw'
     );
   } finally {
     reader.unmount();

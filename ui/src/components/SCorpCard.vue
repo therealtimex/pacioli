@@ -10,9 +10,10 @@
  * - which payroll employee (the payroll sheet's anonymous code) is which
  *   shareholder, for the no-wages check (tools r153).
  * Every write is the owner's, with a reason, on the audited settings call
- * (POST /api/approvals/settings), as the tax group's form; a named
- * approver reads the card, and a viewer doesn't open Settings (its read,
- * approvals/settings, isn't a viewer's: VIEWER_VIEWS).
+ * (POST /api/approvals/settings), as the tax group's form. Only the owner
+ * opens Settings: a named approver is sent home from it (OWNER_PAGES), and
+ * a viewer's sign-in doesn't read approvals/settings (VIEWER_VIEWS). With
+ * `owner` false the card still shows no forms, as a guard.
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { session, t } from '../lib/session';
