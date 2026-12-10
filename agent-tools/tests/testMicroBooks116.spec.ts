@@ -102,7 +102,8 @@ async function journal(
   fyo: Fyo,
   date: string,
   remark: string,
-  lines: [string, number][]
+  lines: [string, number][],
+  entryType = 'Journal Entry'
 ): Promise<string> {
   const accounts = [];
   for (const [code, v] of lines)
@@ -112,7 +113,7 @@ async function journal(
       credit: fyo.pesa(v < 0 ? -v * 1000 : 0),
     });
   const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
-    entryType: 'Journal Entry',
+    entryType,
     date,
     userRemark: remark,
     accounts,
@@ -851,6 +852,212 @@ test('S2a-DNSN (group 2) and S3a-DNSN (group 3): (1) + (2) − (3) = (4), tied t
       ['2027-04-01', '2027-06-30', 3, ['VN-S3a-DNSN', 'VN-S3b-DNSN'], []],
     ],
     'both spans: every entry is in a built book (the tax and its payment included)'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* core2 r126b (verifier-2 r126 S2 1, S3 1)                             */
+/* ------------------------------------------------------------------ */
+
+const cell = (b: Any, kind: string, key: string) =>
+  b.sections
+    .flatMap((x: Any) => x.rows)
+    .filter((r: Any) => r.kind === kind)
+    .map((r: Any) => r.cells[key]);
+
+test('S3b: one voucher that deducts and pays; a cash purchase return; VAT paid with its late-payment fine', async (t) => {
+  const P = await company();
+  await setGroup(P, 'deduction', 'taxableIncome', '2027-01-01');
+  const buy = await journal(P, '2027-01-05', 'Mua hàng', [
+    ['156', 100],
+    ['1331', 10],
+    ['1121', -110],
+  ]);
+  const sell = await journal(P, '2027-01-10', 'Bán hàng', [
+    ['1111', 330],
+    ['5111', -300],
+    ['33311', -30],
+  ]);
+  const back = await journal(
+    P,
+    '2027-01-20',
+    'Trả lại hàng mua, nhận tiền mặt',
+    [
+      ['1111', 11],
+      ['156', -10],
+      ['1331', -1],
+    ]
+  );
+  const both = await journal(
+    P,
+    '2027-01-31',
+    'Khấu trừ và nộp thuế GTGT tháng 1',
+    [
+      ['33311', 30],
+      ['1331', -9],
+      ['1121', -21],
+    ]
+  );
+  const jan = await book(P, 'VN-S3b-DNSN', '2027-01-01', '2027-01-31');
+  t.deepEqual(
+    [
+      jan.sections[0].rows
+        .filter((r: Any) => r.kind === 'entry')
+        .map((r: Any) => [
+          r.cells.voucherNo,
+          r.cells.vatInput,
+          r.cells.vatOutput,
+        ]),
+      cell(jan, 'total', 'vatInput'),
+      cell(jan, 'total', 'vatOutput'),
+      cell(jan, 'payable', 'vatOutput'),
+      cell(jan, 'paid', 'vatOutput'),
+      cell(jan, 'closingCarried', 'vatInput'),
+      cell(jan, 'closingPayable', 'vatOutput'),
+      ties(jan),
+    ],
+    [
+      [
+        [buy, M(10), ''],
+        [sell, '', M(30)],
+        [back, M(-1), ''],
+        [both, '', M(21)],
+      ],
+      [M(9)],
+      [M(30)],
+      [M(21)],
+      [M(21)],
+      [M(0)],
+      [M(0)],
+      [['vat-position-equals-trial-balance', true]],
+    ],
+    'the cash purchase return lowers input (not a refund); the voucher deducts 9 and pays 21: (2) 21, (3) 21, nothing left'
+  );
+  await journal(P, '2027-02-05', 'Bán hàng tháng 2', [
+    ['1111', 110],
+    ['5111', -100],
+    ['33311', -10],
+  ]);
+  const fine = await journal(
+    P,
+    '2027-02-20',
+    'Nộp thuế GTGT và tiền chậm nộp',
+    [
+      ['33311', 10],
+      ['811', 2],
+      ['1121', -12],
+    ]
+  );
+  const feb = await book(P, 'VN-S3b-DNSN', '2027-02-01', '2027-02-28');
+  t.deepEqual(
+    [
+      cell(feb, 'total', 'vatOutput'),
+      cell(feb, 'payable', 'vatOutput'),
+      cell(feb, 'paid', 'vatOutput'),
+      feb.sections[0].rows
+        .filter((r: Any) => r.kind === 'entry' && r.cells.voucherNo === fine)
+        .map((r: Any) => [r.cells.vatInput, r.cells.vatOutput]),
+      cell(feb, 'closingPayable', 'vatOutput'),
+    ],
+    [[M(10)], [M(10)], [M(10)], [['', M(10)]], [M(0)]],
+    'the VAT paid with its fine (811) is paid 10, its row under (3) only'
+  );
+  t.end();
+});
+
+test('S2a: VAT paid with its fine is paid; a cash sales return lowers the tax payable', async (t) => {
+  const R = await company();
+  await setGroup(R, 'revenuePercent', 'taxableIncome', '2027-01-01');
+  await journal(R, '2027-01-10', 'Dịch vụ', [
+    ['1111', 100],
+    ['5113', -100],
+  ]);
+  await journal(R, '2027-01-31', 'Thuế GTGT tháng 1', [
+    ['6422', 5],
+    ['33311', -5],
+  ]);
+  await journal(R, '2027-02-10', 'Nộp thuế GTGT và tiền chậm nộp', [
+    ['33311', 5],
+    ['811', 1],
+    ['1121', -6],
+  ]);
+  await journal(R, '2027-02-15', 'Khách trả lại dịch vụ, hoàn tiền mặt', [
+    ['5113', 20],
+    ['33311', 1],
+    ['1111', -21],
+  ]);
+  const b = await book(R, 'VN-S2a-DNSN', '2027-01-01', '2027-03-31');
+  t.deepEqual(
+    [
+      cell(b, 'openingPayable', 'amount'),
+      cell(b, 'groupTotal', 'amount'),
+      cell(b, 'payable', 'amount'),
+      cell(b, 'paid', 'amount'),
+      cell(b, 'closingPayable', 'amount'),
+      ties(b),
+    ],
+    [
+      [M(0)],
+      [M(80)],
+      [M(4)],
+      [M(5)],
+      [M(-1)],
+      [
+        ['revenue-equals-ledger', true],
+        ['revenue-equals-till-plus-other', true],
+        ['tax-due-equals-trial-balance', true],
+      ],
+    ],
+    '(2) = 5 − 1 (the return), (3) = 5 (the fine is not tax), (4) = −1'
+  );
+  t.end();
+});
+
+test("S3a and S3b read from the books' first day: the Opening Entry on 33311, 3334 and 1331 is the opening, not a movement", async (t) => {
+  const Y = await company();
+  await setGroup(Y, 'deduction', 'revenuePercent', '2027-01-01');
+  await journal(
+    Y,
+    '2027-01-01',
+    'Số dư đầu kỳ',
+    [
+      ['1111', 50],
+      ['1331', 6],
+      ['33311', -2],
+      ['3334', -3],
+      ['4111', -51],
+    ],
+    'Opening Entry'
+  );
+  await journal(Y, '2027-01-15', 'Dịch vụ', [
+    ['1111', 100],
+    ['5113', -100],
+  ]);
+  const s3a = await book(Y, 'VN-S3a-DNSN', '2027-01-01', '2027-03-31');
+  const s3b = await book(Y, 'VN-S3b-DNSN', '2027-01-01', '2027-03-31');
+  t.deepEqual(
+    [
+      cell(s3a, 'openingPayable', 'amount'),
+      cell(s3a, 'payable', 'amount'),
+      cell(s3a, 'closingPayable', 'amount'),
+      ties(s3a).pop(),
+      cell(s3b, 'openingCarried', 'vatInput'),
+      s3b.sections[0].rows.filter((r: Any) => r.kind === 'entry').length,
+      cell(s3b, 'closingCarried', 'vatInput'),
+      ties(s3b),
+    ],
+    [
+      [M(3)],
+      [M(0)],
+      [M(3)],
+      ['tax-due-equals-trial-balance', true],
+      [M(4)],
+      0,
+      [M(4)],
+      [['vat-position-equals-trial-balance', true]],
+    ],
+    'S3a opens at 3 (CIT), S3b at 6 − 2 = 4 carried; the opening is no row'
   );
   t.end();
 });
