@@ -144,9 +144,13 @@ defineExpose({ focusMenu });
         data-test="content"
       >
         <!-- ui r135 (Product/UX S4 2): the page waits for the company's
-             zone, so its times never show in the browser's zone first. -->
+             zone, so its times never show in the browser's zone first;
+             ui r144: and for its fiscal year, so a report reads its
+             default period once. -->
         <div
-          v-if="session.token && session.zoneLoading"
+          v-if="
+            session.token && (session.zoneLoading || session.companyLoading)
+          "
           class="mx-auto max-w-5xl p-3 sm:p-6"
           data-test="zone-loading"
         >

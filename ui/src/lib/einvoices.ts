@@ -94,8 +94,34 @@ export type EInvoicing =
       from: string;
     };
 
+/**
+ * tools r138: an original's posted credit notes (its adjusting e-invoices),
+ * as the view lists them.
+ */
+export interface EInvoiceAdjustment {
+  creditNote: string;
+  date: string | null;
+  state: EInvoiceState | string;
+  series: string | null;
+  number: string | null;
+  total: string;
+}
+
 export interface EInvoiceEntry {
   invoice: string;
+  /**
+   * tools r138/r139 (round 6a): `original`, or `adjusting` for a credit
+   * note (its adjusting e-invoice, for the invoice it `adjusts`). Optional:
+   * an older server leaves them out.
+   */
+  kind?: 'original' | 'adjusting' | string;
+  adjusts?: string | null;
+  /** Cancelled in the books (a refused one then cancelled stays refused). */
+  invoiceCancelled?: boolean;
+  /** An adjusting one queued behind its original (the original's name). */
+  waitingFor?: string | null;
+  /** An original's posted credit notes. */
+  adjustments?: EInvoiceAdjustment[];
   date: string | null;
   party: string | null;
   grandTotal: string;
@@ -182,12 +208,63 @@ export function unknownCauseKey(message: string | null | undefined): string {
 }
 
 /**
+ * ui r146: why an invoice isn't issued, in the session's words. A credit
+ * note (`kind` adjusting) has its own words where its reason means
+ * something else for it (not-signed: the server's reasonText for a credit
+ * note); a reason the page doesn't know reads as the server's reasonText.
+ */
+export function reasonWords(
+  e: Pick<EInvoiceEntry, 'reason' | 'reasonText' | 'kind'>,
+  t: (key: string) => string
+): string {
+  if (!e.reason) return '';
+  if (e.kind === 'adjusting') {
+    const own = `einv.reasonAdjusting.${e.reason}`;
+    const w = t(own);
+    if (w !== own) return w;
+  }
+  const k = reasonKey(e.reason);
+  return k ? t(k) : e.reasonText ?? e.reason;
+}
+
+/**
+ * ui r146 (Product/UX 114p v2 S3-2, verifier S4-3): the names of this
+ * company's two secrets for the provider's account, as the server reads
+ * them (agent-tools einvoice/registry.ts credentialEnvNames): its id in
+ * capitals, anything but letters and digits as `_`.
+ */
+export function credentialNames(companyId: string | null | undefined): {
+  user: string;
+  password: string;
+} {
+  const key = (companyId || 'main').toUpperCase().replace(/[^A-Z0-9]/g, '_');
+  return {
+    user: `PACIOLI_EINVOICE_${key}_USER`,
+    password: `PACIOLI_EINVOICE_${key}_PASSWORD`,
+  };
+}
+
+/**
+ * ui r146 (Product/UX 114p v2 S3-1): after a retry the page reads again
+ * while the e-invoice is queued or being sent, at these delays (ms) after
+ * the retry, then stops and says to reload.
+ */
+export const RETRY_REREADS_MS = [3000, 10000, 30000];
+/** Still queued or being sent after a retry: the page reads again. */
+export const stillGoing = (s: unknown) => s === 'queued' || s === 'sending';
+
+/**
  * task 114p v2 (Product/UX S3 3): after the owner tries again, what the
- * page read back, in words: issued, refused again, still no answer, or
- * queued.
+ * page read back, in words: issued, refused again, still no answer,
+ * queued, being sent (it reads again) or, once it has stopped reading,
+ * still being sent (reload).
  */
 export function retriedKey(state: unknown): string {
   switch (state) {
+    case 'sending':
+      return 'einv.retry.done.sending';
+    case 'still':
+      return 'einv.retry.done.still';
     case 'issued':
     case 'awaiting-code':
       return 'einv.retry.done.issued';

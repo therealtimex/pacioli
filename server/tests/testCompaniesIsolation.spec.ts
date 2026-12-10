@@ -316,6 +316,8 @@ function valueFor(
     period: '2026-10',
     // #109 part 2: get_cit_quarters (swept like get_vat_return).
     annualEstimate: '0',
+    // #103 round 4 (task 103p): get_form_941.
+    quarter: 1,
   };
   if (field in pool) return pool[field];
   if (Array.isArray(spec.enum) && spec.enum.length) return spec.enum[0];

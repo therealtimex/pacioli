@@ -437,6 +437,8 @@ async function detailOf(
 ) {
   as(who, opts.lang ?? 'en');
   reset();
+  // ui r146: cancelled in the books is the view's invoiceCancelled.
+  if (opts.status === 'Cancelled') entry = { ...entry, invoiceCancelled: true };
   let current = entry;
   const page = await mountPage(ONE_PAGE, {
     route: `/einvoices/${entry.invoice}`,
@@ -461,11 +463,8 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
   const issued = await detailOf(EINV_ISSUED);
   t.deepEqual(
     reads.map((r) => [r.name, r.query]),
-    [
-      ['einvoices', { invoice: 'SINV-1001' }],
-      ['document/SalesInvoice/SINV-1001', {}],
-    ],
-    'reads the invoice’s e-invoice and the invoice (cancelled or not)'
+    [['einvoices', { invoice: 'SINV-1001' }]],
+    'reads the invoice’s e-invoice, which says whether it’s cancelled (ui r146: not the invoice too)'
   );
   t.equal(issued.text('einvoice-state'), 'Issued', 'issued: in words');
   t.equal(
@@ -534,8 +533,13 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
   const own = await detailOf(EINV_NO_CREDENTIALS);
   t.deepEqual(
     [own.text('einvoice-own-code'), own.one('einvoice-provider-words')],
-    [en()['einv.code.PACIOLI_NO_CREDENTIALS'], null],
-    'Pacioli’s own code (nothing sent): in words, not as the provider’s'
+    [
+      en()['einv.code.PACIOLI_NO_CREDENTIALS']
+        .replace('{user}', 'PACIOLI_EINVOICE_SAMPLE_VN_USER')
+        .replace('{password}', 'PACIOLI_EINVOICE_SAMPLE_VN_PASSWORD'),
+      null,
+    ],
+    'Pacioli’s own code (nothing sent): in words, not as the provider’s; this company’s two secrets named (ui r146)'
   );
   own.unmount();
 
@@ -868,10 +872,10 @@ test('114p v2 8: Product/UX’s, ui-dev’s and the verifier’s notes on v1', a
     'S3 5: "not sent to the provider", without the provider’s to-do'
   );
   t.ok(
-    /PACIOLI_EINVOICE_MAIN_USER and PACIOLI_EINVOICE_MAIN_PASSWORD/.test(
+    /PACIOLI_EINVOICE_SAMPLE_VN_USER and PACIOLI_EINVOICE_SAMPLE_VN_PASSWORD/.test(
       own.text('einvoice-own-code')
     ),
-    'S3 5: the two secrets named'
+    'S3 5: the two secrets named (ui r146: this company’s, sample-vn)'
   );
   own.unmount();
 

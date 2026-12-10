@@ -190,6 +190,36 @@ test('2. the sweep: every VIEW_ROUTES entry is served', async (t) => {
   );
 });
 
+test('1c. the US payroll tax views (task 103p): owner, named approver and viewer read them; the agent key 403, no key 401', async (t) => {
+  for (const [p, key] of [
+    ['/api/view/form-941?year=2026&quarter=1', 'form941'],
+    ['/api/view/deposit-schedule?year=2026', 'depositSchedule'],
+    [
+      '/api/view/payroll-liabilities?from=2026-01-01&to=2026-03-31',
+      'payrollLiabilities',
+    ],
+  ] as const) {
+    const answers = await Promise.all(
+      [OWNER_KEY, approver.token, viewer.token, AGENT, null].map((k) =>
+        call('GET', p, k)
+      )
+    );
+    t.deepEqual(
+      answers.map((r, i) =>
+        i < 3 ? [r.status, r.json[key]?.preview] : [r.status, codeOf(r)]
+      ),
+      [
+        [200, true],
+        [200, true],
+        [200, true],
+        [403, 'FORBIDDEN'],
+        [401, 'UNAUTHORIZED'],
+      ],
+      `${p}: owner, approver, viewer 200 (a preview); agent 403; none 401`
+    );
+  }
+});
+
 test('2b. every view VIEW.md documents is served (the S2-3 gap was documented-but-404)', async (t) => {
   const doc = fs.readFileSync(
     path.join(__dirname, '../../agent-tools/VIEW.md'),

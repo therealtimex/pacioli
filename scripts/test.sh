@@ -75,11 +75,15 @@
 # spec (tools r138); 333 with #99's testScheduleC and its page's
 # testScheduleCPage (task 99); 334 with testTt200Opening (#110-4, agent
 # r186); 335 with testVnTT99Forms (#110 part 2, core2 r123); 336 with
-# testEInvoiceAdjustingCore (#114 6a-core, core r99); 337 with
-# testEInvoiceAdjustingAgent (#114 6a-agent, agent r188).
+# testEInvoiceAdjustingCore (#114 6a-core, core r99); 337 with testUiR144
+# (ui r144); 338 with testFormOpeningColumn (core2 r124); 339 with
+# testVnYearStart (#110 year start, core r100); 340 with testUiTask108b
+# (task 108b, the Accounting books page); 341 with testUiR146 (ui r146);
+# 343 with testUsPayrollTaxes and testPayrollTaxesPage (task 103p); 344
+# with testEInvoiceAdjustingAgent (#114 6a-agent, agent r188).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=337
+MIN_SPEC_FILES=344
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

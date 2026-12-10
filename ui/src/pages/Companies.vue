@@ -74,7 +74,11 @@ import {
   typesOf,
   withOrganizationType,
 } from '../lib/setup';
-import { typeOptionText, typesLater } from '../lib/organizationType';
+import {
+  typeBrings,
+  typeOptionText,
+  typesLater,
+} from '../lib/organizationType';
 import SetupTimeZone from '../components/SetupTimeZone.vue';
 import { checkZoneField } from '../lib/zone';
 import { today, when, whenBare, zoned } from '../lib/format';
@@ -1443,6 +1447,11 @@ function switchCompany() {
               >{{
                 t('setup.chartOfType', { chart: form.chartOfAccounts })
               }}</HelpText
+            >
+            <HelpText
+              v-if="typeBrings(form.organizationType, t)"
+              data-test="companies-type-brings"
+              >{{ typeBrings(form.organizationType, t) }}</HelpText
             >
             <HelpText
               v-if="typesLater(types, t)"

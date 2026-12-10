@@ -52,6 +52,7 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import SetupTimeZone from '../components/SetupTimeZone.vue';
 import { checkZoneField, zoneWords } from '../lib/zone';
 import {
+  typeBrings,
   typeOptionText,
   typesLater,
   typeWords,
@@ -461,6 +462,11 @@ const zoneShown = computed(() => {
               >{{
                 t('setup.chartOfType', { chart: form.chartOfAccounts })
               }}</HelpText
+            >
+            <HelpText
+              v-if="typeBrings(form.organizationType, t)"
+              data-test="setup-type-brings"
+              >{{ typeBrings(form.organizationType, t) }}</HelpText
             >
             <HelpText
               v-if="typesLater(types, t)"

@@ -12,7 +12,9 @@
  * Columns:
  * - position form (asOf): `current` = at asOf; `opening` = at the day
  *   before the fiscal year that contains asOf starts (the previous year's
- *   closing, "Số đầu năm"); `comparative` = the same date a year earlier;
+ *   closing, "Số đầu năm"), with the opening entries that start the books
+ *   on the year's first day (core2 r124: a company brought onto Pacioli
+ *   opens on that day); `comparative` = the same date a year earlier;
  * - period form (fromDate..toDate): `current` = the period; `comparative` =
  *   the same dates a year earlier ("Năm trước").
  */
@@ -43,6 +45,7 @@ import {
 } from '../tools/statements';
 import { getGstr3bFigures } from 'reports/in/gstReturns';
 import { getTrialBalance } from '../tools/trialBalance';
+import { bookStartOpeningRowsOn } from 'reports/statements/ledger';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { ToolContext } from '../types';
 import {
@@ -321,6 +324,95 @@ export async function evaluateForm(
 
   // Trial balances, by column and by party or not.
   const tbCache = new Map<string, TbRow[]>();
+  /**
+   * core2 r124: the balances at the end of `date`, as a position form's
+   * opening reads them: with the rows of the opening entries that start
+   * the books the next day (the year's first day), and no other row of
+   * that day.
+   */
+  const openingAt = async (date: string, byParty: boolean) => {
+    const key = `opening|${date}|${byParty ? 1 : 0}`;
+    if (tbCache.has(key)) return tbCache.get(key)!;
+    const base = await trialBalance(
+      { key: 'opening', fromDate: date, toDate: date },
+      byParty
+    );
+    const openers = await bookStartOpeningRowsOn(ctx.fyo, addDays(date, 1));
+    if (!openers.length) {
+      tbCache.set(key, base);
+      return base;
+    }
+    const p = (v: string) => ctx.fyo.pesa(v);
+    const keyOf = (account: string, party?: string | null) =>
+      byParty ? `${account}\u0000${party ?? ''}` : account;
+    const net = new Map<string, Money>();
+    const rowOf = new Map<string, TbRow>();
+    for (const r of base) {
+      const k = keyOf(r.account, r.party);
+      rowOf.set(k, r);
+      net.set(k, p(r.closingDebit).sub(r.closingCredit));
+    }
+    const info = new Map(
+      (
+        (await ctx.fyo.db.getAllRaw('Account', {
+          fields: ['name', 'accountNumber', 'rootType'],
+          filters: {
+            name: ['in', [...new Set(openers.map((o) => o.account))]],
+          },
+        })) as {
+          name: string;
+          accountNumber: string | null;
+          rootType: string;
+        }[]
+      ).map((a) => [a.name, a])
+    );
+    const labels = await accountLabels(ctx.fyo);
+    for (const o of openers) {
+      const k = keyOf(o.account, o.party);
+      if (!rowOf.has(k)) {
+        const a = info.get(o.account);
+        rowOf.set(k, {
+          account: o.account,
+          label: labelOf(labels, o.account),
+          ...(byParty ? { party: o.party } : {}),
+          accountNumber: a?.accountNumber ?? null,
+          rootType: a?.rootType ?? 'Unknown',
+          openingDebit: '0',
+          openingCredit: '0',
+          debit: '0',
+          credit: '0',
+          closingDebit: '0',
+          closingCredit: '0',
+        });
+      }
+      net.set(k, (net.get(k) ?? ctx.fyo.pesa(0)).add(o.debit).sub(o.credit));
+    }
+    // A balance at a date: opening, closing and no movement.
+    const rows = [...rowOf.entries()].map(([k, r]) => {
+      const n = net.get(k)!;
+      const dr = moneyToString(n.isPositive() ? n : ctx.fyo.pesa(0));
+      const cr = moneyToString(n.isNegative() ? n.neg() : ctx.fyo.pesa(0));
+      return {
+        ...r,
+        openingDebit: dr,
+        openingCredit: cr,
+        debit: '0.00',
+        credit: '0.00',
+        closingDebit: dr,
+        closingCredit: cr,
+      };
+    });
+    tbCache.set(key, rows);
+    return rows;
+  };
+  /**
+   * The rows a column reads: a position form's opening column with the
+   * book-start opening entries (openingAt).
+   */
+  const columnRows = (span: ColumnSpan, byParty: boolean) =>
+    def.kind === 'position' && span.key === 'opening'
+      ? openingAt(span.toDate, byParty)
+      : trialBalance(span, byParty);
   const trialBalance = async (span: ColumnSpan, byParty: boolean) => {
     // By dates: a movement table's four columns read one trial balance.
     const key = `${span.fromDate}|${span.toDate}|${byParty ? 1 : 0}`;
@@ -432,7 +524,12 @@ export async function evaluateForm(
       } else if (src.kind === 'accounts') {
         const terms = [];
         for (const term of src.terms) {
-          const rows = await trialBalance(span, !!term.byParty);
+          // core2 r124: openingBalance is the balance at the period's
+          // start as a position form's opening column reads it.
+          const rows =
+            term.measure === 'openingBalance'
+              ? await openingAt(addDays(span.fromDate, -1), !!term.byParty)
+              : await columnRows(span, !!term.byParty);
           const taken = rows.filter((r) =>
             termTakes(term, {
               name: r.account,
@@ -586,7 +683,7 @@ export async function evaluateForm(
     balance: string;
   }[] = [];
   for (const span of spans) {
-    for (const r of await trialBalance(span, false)) {
+    for (const r of await columnRows(span, false)) {
       if (!unmappedNames.has(r.account)) continue;
       const net =
         def.kind === 'position'

@@ -45,7 +45,7 @@
  *   country named in the page's language (S4 1, S4 2); no "Go back to
  *   UTC" while the zone is UTC (S4 3); a missing reason takes focus (S4 4).
  */
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ApiError, isTokenRefusal, type ApproverAction } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
@@ -64,7 +64,9 @@ import {
 import { countryName } from '../lib/countryName';
 import {
   chartChange,
+  typeBrings,
   typeOptionText,
+  typesLater,
   typeWords,
 } from '../lib/organizationType';
 import { availableFirst } from '../lib/setup';
@@ -164,6 +166,16 @@ const error = ref('');
 const reason = ref('');
 const reasonMissing = ref(false);
 const confirming = ref(false);
+/**
+ * ui r144 (verifier-2 r99 S4-4): the server refused what the confirmation
+ * sends (a 4xx, not the token): its words show alone, with Go back, and
+ * no Send that would be refused again. A failure to reach the server (no
+ * answer, 5xx) keeps Send, to try again. Reset each time it opens.
+ */
+const sendRefused = ref(false);
+watch(confirming, (open) => {
+  if (open) sendRefused.value = false;
+});
 const sending = ref(false);
 const sendError = ref('');
 const notice = ref('');
@@ -309,6 +321,23 @@ function typeChanged(value: string | null | undefined, id: string) {
     ? t('settings.orgType.changedChart', { type, chart, id })
     : t('settings.orgType.changed', { type, id });
 }
+/**
+ * ui r144 (Product/UX r142 S4-3): a type to change to. With none (Vietnam
+ * today: only TT133 can be had), the card says the type and the types to
+ * come, and has no list, reason or Change that could do nothing.
+ */
+const otCanChange = computed(() =>
+  orgTypes.value.some((x) => x.available && x.value !== orgType.value)
+);
+const otLater = computed(() => typesLater(orgTypes.value, t));
+/**
+ * ui r146 (issue 110-5): what the type brings (Circular 99: its chart, its
+ * statements, the TT200 opening): the one chosen in the card, else the
+ * company's own.
+ */
+const otBrings = computed(() =>
+  typeBrings(otCanChange.value ? otNew.value : orgType.value, t)
+);
 /** The chart the type chosen in the card brings, said under it. */
 const otChart = computed(
   () => orgTypes.value.find((x) => x.value === otNew.value)?.chartOfAccounts
@@ -508,6 +537,11 @@ async function send() {
       !isTokenRefusal(err)
         ? typeRefusal(err)
         : null;
+    sendRefused.value =
+      err instanceof ApiError &&
+      err.status >= 400 &&
+      err.status < 500 &&
+      !isTokenRefusal(err);
     sendError.value = zoneRefused
       ? t('settings.refused', { message: tzRefused.value })
       : typeRefused
@@ -836,7 +870,10 @@ function zoneChange(a: ApproverAction): string {
           }}
         </p>
       </div>
-      <div class="space-y-1" data-field="organizationType">
+      <p v-if="!otCanChange && otLater" data-test="org-type-later">
+        {{ otLater }}
+      </p>
+      <div v-if="otCanChange" class="space-y-1" data-field="organizationType">
         <Label for="org-type-new">{{ t('settings.orgType.new') }}</Label>
         <Select
           id="org-type-new"
@@ -856,8 +893,12 @@ function zoneChange(a: ApproverAction): string {
         <HelpText v-if="otChart" data-test="org-type-chart">{{
           t('setup.chartOfType', { chart: otChart })
         }}</HelpText>
+        <HelpText v-if="otBrings" data-test="org-type-brings">{{
+          otBrings
+        }}</HelpText>
       </div>
-      <div class="space-y-2">
+      <p v-else-if="otBrings" data-test="org-type-brings">{{ otBrings }}</p>
+      <div v-if="otCanChange" class="space-y-2">
         <Label for="org-type-reason">{{ t('settings.reason') }}</Label>
         <Textarea
           id="org-type-reason"
@@ -879,6 +920,7 @@ function zoneChange(a: ApproverAction): string {
         }}</HelpText>
       </div>
       <Button
+        v-if="otCanChange"
         :disabled="!otNew || otNew === orgType"
         data-test="org-type-change"
         @click="askType"
@@ -1095,7 +1137,12 @@ function zoneChange(a: ApproverAction): string {
         >
           {{ t('decide.cancel') }}
         </Button>
-        <Button :loading="sending" data-test="settings-send" @click="send">
+        <Button
+          v-if="!sendRefused"
+          :loading="sending"
+          data-test="settings-send"
+          @click="send"
+        >
           {{ t('settings.confirm.send') }}
         </Button>
       </template>
