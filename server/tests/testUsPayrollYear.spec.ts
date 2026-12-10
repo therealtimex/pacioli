@@ -809,6 +809,7 @@ test("940 (core r105 item 1): an earlier year's unaccrued credit reduction took 
         paid: '6.00',
         due: '2026-02-02',
         took: '12.00',
+        rest: '0.00',
       },
     },
     'named as a code: the year, its shortfall and what it took'
@@ -954,6 +955,7 @@ test('940 (verifier r68 W8, W9): what earlier years took counts from January 1, 
       paid: '0.00',
       due: '2026-02-02',
       took: '18.00',
+      rest: '0.00',
     },
     // core r108 (the lead's rule): the deposit is after 2025's due date
     // (2026-02-02), so all it paid 2025 is named: 2025's own 6.00 too, as
@@ -1113,6 +1115,7 @@ test("940 (core r108, Product/UX r107 S3 and S4, the lead's rule): the year's no
       paid: '0.00',
       due: '2026-02-02',
       took: '504.00',
+      rest: '0.00',
     },
     'the year: 504.00 too, not "up to" the shortfall'
   );
@@ -1257,7 +1260,7 @@ test("940 (core r108, Product/UX r107 S3 and S4, the lead's rule): the year's no
   t.end();
 });
 
-test('940 (core r109, core-verify r70 S4-1): a share that finds no quarter still owing is named nowhere, and the year says what its quarters say', async (t) => {
+test("940 (core r109, core-verify r70 S4-1; core r110): a share that finds no quarter still owing is named by the year as the rest; the year's took is what its quarters say", async (t) => {
   // 2025 unpaid: 504.00 posted and a 1,008.00 reduction not accrued (its
   // 940 is 1,512.00). 2026 owes 504.00, all in Q3 (Q4 has none). Three
   // 504.00 deposits from October all go to 2025: the first is named on
@@ -1289,11 +1292,30 @@ test('940 (core r109, core-verify r70 S4-1): a share that finds no quarter still
   // The lead's rule (core r108): the year's `took` is what its quarters'
   // notes name, so the two never disagree. Here only Q4 owes (21.00), so
   // the first share is named and the other two (1,008.00) find no quarter.
-  // Whether the year should still name them is asked (core r109 DONE).
   t.deepEqual(
     [shares, yearNote?.params.took, p.lines!['14']],
     [['504.00'], '504.00', '21.00'],
     "the year's took is its quarters' notes' sum, not every share that went"
+  );
+  // core r110 (the lead, on r109's question): the year also names what's
+  // left, so no amount goes unnamed: took + rest = every share that went
+  // to 2025 (the three deposits, 1,512.00).
+  const cents = (v: string) => Math.round(Number(v) * 100);
+  t.deepEqual(
+    [
+      yearNote?.params.rest,
+      cents(yearNote?.params.took) + cents(yearNote?.params.rest),
+    ],
+    ['1008.00', 3 * 50400],
+    'the rest named: 504.00 + 1,008.00 = the 1,512.00 that went back'
+  );
+  t.ok(
+    p.notes.some((x: string) =>
+      x.includes(
+        "so 504.00 of the deposits made from 2026-01-01 went to 2025 before this year, and 1008.00 more went to 2025 beyond what 2026's quarters owe; line 13 here is lower by 1512.00 in all."
+      )
+    ),
+    'the words name the rest and the whole'
   );
   t.end();
 });
