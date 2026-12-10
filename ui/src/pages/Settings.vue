@@ -54,12 +54,15 @@ import {
   type MicroTaxGroupSettings,
   type OrganizationTypeRequest,
   type SElectionFrom,
+  type SCorpStatedFigures,
+  type ShareholdingSettings,
 } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
+import SCorpCard from '../components/SCorpCard.vue';
 import { groupWordsIn } from '../lib/accountingBooks';
-import { amt, whenBare, zoned } from '../lib/format';
+import { amt, today, whenBare, zoned } from '../lib/format';
 import {
   computerZone,
   countryZoneCase,
@@ -171,6 +174,39 @@ const thisYearStart = ref<string | null>(null);
  * (`sElectionFrom`), null where S corporation isn't a type.
  */
 const S_CORP = 's-corp';
+/**
+ * ui r156 (issue 101 part 4a): an S corporation's shareholders and the
+ * figures Form 1120-S takes from the owner (SCorpCard), from the
+ * settings; null before the first. The card shows for an S corporation,
+ * one with an S election held (from its day), or one with rows.
+ */
+const shareholding = ref<ShareholdingSettings | null>(null);
+const sCorpFigures = ref<SCorpStatedFigures | null>(null);
+const sCorpCard = computed(
+  () =>
+    orgType.value === S_CORP ||
+    otHeld.value?.value === S_CORP ||
+    shareholding.value !== null ||
+    sCorpFigures.value !== null
+);
+/** The day the card's list opens on: today, or a held election's day. */
+const sCorpFirstDay = computed(() =>
+  orgType.value !== S_CORP && otHeld.value?.value === S_CORP
+    ? otHeld.value.effectiveFrom
+    : today()
+);
+/**
+ * The year the opening AAA form starts on: the first year a shareholder
+ * counts in, else the held election's, else this one; the owner can type
+ * another.
+ */
+const sCorpFirstYear = computed(
+  () =>
+    (shareholding.value?.history[0]?.effectiveFrom ?? sCorpFirstDay.value).slice(
+      0,
+      4
+    )
+);
 const sElection = ref<{ thisFiscalYear: string; nextFiscalYear: string } | null>(
   null
 );
@@ -411,6 +447,8 @@ async function load() {
     microChangeFrom.value = s.settings.microChangeFrom ?? null;
     thisYearStart.value = s.settings.thisFiscalYearStart ?? null;
     sElection.value = s.settings.sElectionFrom ?? null;
+    shareholding.value = s.settings.shareholding ?? null;
+    sCorpFigures.value = s.settings.sCorpStatedFigures ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
@@ -1431,6 +1469,24 @@ function zoneChange(a: ApproverAction): string {
           {{ t('settings.microGroup.ownerOnly') }}
         </p>
       </section>
+    </Card>
+
+    <!-- ui r156 (issue 101 part 4a): an S corporation's shareholders, its
+         opening AAA and payroll codes; the owner's to record. -->
+    <Card
+      v-if="current !== null && sCorpCard"
+      class="p-4 sm:p-6 space-y-4"
+      data-test="s-corp-card"
+    >
+      <h2 class="font-semibold text-lg">{{ t('sCorp.title') }}</h2>
+      <SCorpCard
+        :shareholding="shareholding"
+        :figures="sCorpFigures"
+        :owner="isOwnerSignIn()"
+        :first-day="sCorpFirstDay"
+        :first-year="sCorpFirstYear"
+        @saved="load"
+      />
     </Card>
 
     <!-- #95: who else signs in: named approvers and viewers (their page). -->
