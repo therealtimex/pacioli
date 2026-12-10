@@ -521,7 +521,7 @@ Read in the signed text of **Circular 89/2026/TT-BTC** (the same PDF as part 1, 
 
   The circular states no share. No quarterly CIT return is filed in the general case.
 - **Appendix I point 6.2(b), pp. 205–207:** the 03/TNDN dossier and its appendices (below).
-- **Secondary**, Decree 252/2026 not read (KPMG, EY and Crowe summaries, July 2026):
+- **Secondary**, Decree 252/2026 not read: secondary practitioner guidance (KPMG, EY and Crowe summaries, July 2026), not the signed text:
   - Art. 24.3(a): the four quarters' provisional payments must reach 80% of the finalised tax;
   - Art. 24.3(b): late-payment interest on the shortfall.
 - **Unconfirmed** (r183): the quarterly payment deadline. No primary text has been read for it, and the secondary sources differ on the day of the next quarter's first month. The tool gives no date and says nothing about payments being on time.
