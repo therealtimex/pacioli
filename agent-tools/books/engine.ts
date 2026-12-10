@@ -36,6 +36,7 @@ import {
   BookColumn,
   LEDGER_BOOK_COLUMNS,
   REVENUE_BOOK_COLUMNS,
+  STOCK_BOOK_COLUMNS,
   VAT_BOOK_COLUMNS,
 } from 'regional/books/types';
 import type { Label } from 'regional/forms/types';
@@ -60,6 +61,8 @@ import {
 import type { ToolContext } from '../types';
 import { isMicroBook, microBook, MicroBookScope } from './microSpans';
 import { taxDue, vatBook } from './vat';
+import { costsBook } from './costs';
+import { stockBook } from './stock';
 
 export type BookRowKind =
   // #116 (116-2): S2d-DNSN's money in and out; S3b-DNSN's fixed rows.
@@ -85,7 +88,10 @@ export type BookRowKind =
   | 'groupVat'
   | 'groupPit'
   | 'payableVat'
-  | 'payablePit';
+  | 'payablePit'
+  // #116 (116-3): S2c-DNSN's weighted-average cost of what went out less
+  // the ledger's.
+  | 'priceDifference';
 
 export interface BookRow {
   kind: BookRowKind;
@@ -288,6 +294,10 @@ export async function evaluateBook(
       ? revenueBook(ctx, def, a)
       : def.reads.kind === 'vat'
       ? vatBook(ctx, def, a)
+      : def.reads.kind === 'costs'
+      ? costsBook(ctx, def, a)
+      : def.reads.kind === 'stock'
+      ? stockBook(ctx, def, a)
       : ledgerBook(ctx, def, a);
   // #116: a micro-enterprise's book, over the days its group keeps it.
   const body = isMicroBook(def.id)
@@ -766,7 +776,7 @@ async function ledgerBook(
 }
 
 /** Only the book's own columns. */
-function pick(def: AccountingBookDefinition, c: Record<string, string>) {
+export function pick(def: AccountingBookDefinition, c: Record<string, string>) {
   return Object.fromEntries(def.columns.map((x) => [x.key, c[x.key] ?? '']));
 }
 
@@ -775,7 +785,7 @@ async function resolveFilterAccount(fyo: Fyo, value: string): Promise<string> {
 }
 
 /** get_trial_balance's rows as money: net opening and closing, movements. */
-async function trialBalanceRows(
+export async function trialBalanceRows(
   ctx: ToolContext,
   args: BookArgs,
   byParty: boolean,
@@ -1411,6 +1421,10 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
       ? REVENUE_BOOK_COLUMNS
       : def.reads.kind === 'vat'
       ? VAT_BOOK_COLUMNS
+      : def.reads.kind === 'stock'
+      ? STOCK_BOOK_COLUMNS
+      : def.reads.kind === 'costs'
+      ? REVENUE_BOOK_COLUMNS
       : LEDGER_BOOK_COLUMNS;
   for (const k of keys)
     if (!allowed.includes(k))
@@ -1429,9 +1443,26 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
     !def.revenueGroups
   )
     out.push('a revenue book by business line needs its group rows');
-  // #116 (116-2): the tax due's rows replace the payable rows.
-  if (def.taxDue && def.reads.kind !== 'revenue')
-    out.push('the tax due is for a revenue book');
+  // #116 (116-2): the tax due's rows replace the payable rows; 116-3: a
+  // costs book (S2b-DNSN) has them too.
+  if (def.taxDue && def.reads.kind !== 'revenue' && def.reads.kind !== 'costs')
+    out.push('the tax due is for a revenue or costs book');
+  // #116 (116-3).
+  if (def.reads.kind === 'costs') {
+    if (!keys.includes('amount'))
+      out.push('a costs book needs the amount column');
+    if (!def.costKinds?.length || !def.costRows)
+      out.push('a costs book needs its kinds and fixed rows');
+  }
+  if (def.reads.kind === 'stock') {
+    for (const k of ['inQuantity', 'inValue', 'outQuantity', 'outValue'])
+      if (!keys.includes(k as BookColumn))
+        out.push(`a stock book needs the ${k} column`);
+    if (!def.stockRows || !def.rows.opening || !def.rows.closing)
+      out.push(
+        'a stock book needs its opening, closing and price difference rows'
+      );
+  }
   if (
     def.revenueGroups &&
     !def.taxDue &&

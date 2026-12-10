@@ -17,6 +17,8 @@ import { VN_S1A_HKD, VN_S2A_HKD } from './vnTT152';
 import {
   VN_S1_DNSN,
   VN_S2A_DNSN,
+  VN_S2B_DNSN,
+  VN_S2C_DNSN,
   VN_S2D_DNSN,
   VN_S3A_DNSN,
   VN_S3B_DNSN,
@@ -36,6 +38,8 @@ export const ACCOUNTING_BOOKS: readonly AccountingBookDefinition[] = [
   // #116 (116-2): a micro-enterprise's books, TT58, in its order.
   VN_S1_DNSN,
   VN_S2A_DNSN,
+  VN_S2B_DNSN,
+  VN_S2C_DNSN,
   VN_S2D_DNSN,
   VN_S3A_DNSN,
   VN_S3B_DNSN,
