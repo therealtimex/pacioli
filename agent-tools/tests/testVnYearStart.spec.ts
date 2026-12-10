@@ -679,6 +679,14 @@ test('other countries: the close, its drafts and its batch byte for byte as befo
     expense: 'Cost of Goods Sold',
     cash: 'Cash',
   });
+  const plan = (await Y.planYearEndClosing(fyo, {
+    toDate: '2026-12-31',
+  })) as Any;
+  t.deepEqual(
+    [plan.drafts.length, 'yearStart' in plan],
+    [1, false],
+    'the model’s plan: its drafts, and no `yearStart` key'
+  );
   const close = await closeTool(U, '2026-12-31');
   const req = await U.write('request_batch_approval', {
     documents: draftNames(close).map((name) => ({
@@ -701,13 +709,6 @@ test('other countries: the close, its drafts and its batch byte for byte as befo
     1
   );
   t.notOk(record.includes('yearStart'), 'no `yearStart` anywhere');
-  const plan = await Y.planYearEndClosing(fyo, { toDate: '2026-12-31' })
-    .then((p: Any) => p)
-    .catch((e: Any) => e);
-  t.notOk(
-    plan && typeof plan === 'object' && 'yearStart' in plan,
-    'the model’s plan: no `yearStart` key either'
-  );
   // Written at master 20889e51, before the year start.
   t.equal(
     createHash('sha256').update(record).digest('hex'),
