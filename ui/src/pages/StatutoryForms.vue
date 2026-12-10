@@ -137,9 +137,11 @@ function otherTypeText(f: FormSummary): string {
   const type = formTypeOf(f);
   if (!type) return '';
   const own = session.companyView?.organizationType ?? null;
-  if (own && own === hidden.value)
+  // A hidden-chart type opening Circular 133's form: its own words.
+  if (own && own === hidden.value && type === 'tt133')
     return t(`forms.otherType.${own}`, { form: f.name.local });
-  return t(`forms.otherType.${type}`, {
+  // ui r149: a micro-enterprise's DNSN statement, on another type.
+  return t(type === 'micro' ? 'forms.otherType.tt58' : `forms.otherType.${type}`, {
     form: f.name.local,
     type: own ? typeWords(own, t) : t('forms.otherType.noType'),
   });
@@ -153,6 +155,18 @@ function refusedForType(err: unknown, f: FormSummary): string | null {
   const d = err.details as { reason?: unknown } | null | undefined;
   if (d?.reason !== 'FORM_NOT_FOR_ORGANIZATION_TYPE') return null;
   return otherTypeText(f) || null;
+}
+/**
+ * ui r149 (issue 116): a DNSN statement's filing, in the page's words:
+ * groups 2 and 4 submit it within 90 days of the year's end (Circular 58
+ * Art. 10(1)(a)); groups 1 and 3 don't (Art. 10(1)(b)); no group: unknown.
+ */
+function filingWords(f: NonNullable<StatutoryForm['filing']>): string {
+  if (f.required === true && f.due)
+    return t('forms.filing.due', { date: f.due });
+  if (f.required === false)
+    return t('forms.filing.none', { group: String(f.group ?? '') });
+  return t('forms.filing.unknown');
 }
 const isGstr1 = computed(() => chosen.value?.id === GSTR1_ID);
 /** The form's own language for its local name (India's are English). */
@@ -409,7 +423,7 @@ watch(
     />
 
     <div
-      v-if="list.data.value && !hidden"
+      v-if="list.data.value && hidden !== 'household'"
       class="flex flex-wrap items-end gap-4"
     >
       <div class="space-y-1 min-w-0 max-w-full">
@@ -502,6 +516,15 @@ watch(
           {{ form.data.value.form.statusNote }}
         </p>
       </Alert>
+
+      <!-- ui r149 (issue 116): who submits a DNSN statement, and by when. -->
+      <p
+        v-if="form.data.value.filing"
+        class="text-sm"
+        data-test="form-filing"
+      >
+        {{ filingWords(form.data.value.filing) }}
+      </p>
 
       <!-- r40 (#24): what the preparer should check before filing
            (GSTR-3B: journal entries on the GST accounts, not in the return;

@@ -239,7 +239,13 @@ async function savePdf() {
     // tools r144b (Product/UX S4): the CSV's name, with .pdf.
     downloadBytes(p.bytes, bookFileName('pdf'));
   } catch (err) {
-    pdfError.value = handleError(err);
+    // ui r149 (issue 116, 116-6): a Circular 58 book over a Circular 132
+    // year is read, not printed: said in words, not the server's code.
+    const d = (err as { details?: { reason?: unknown } } | null)?.details;
+    pdfError.value =
+      d?.reason === 'TT132_YEAR_NOT_PRINTED'
+        ? t('books.micro.tt132NotPrinted')
+        : handleError(err);
   } finally {
     pdfBusy.value = false;
   }
