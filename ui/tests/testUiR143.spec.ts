@@ -981,11 +981,10 @@ test('ui r143 2b: the CIT quarters’ inputs: checked, and the view’s query', 
     {
       problems: {
         year: 'citQuarters.problem.year',
-        annualEstimate: 'citQuarters.problem.estimate',
         annualFinalised: 'citQuarters.problem.amount',
       },
     },
-    'each problem at its field'
+    'each problem at its field (ui r146: the estimate is optional)'
   );
   const sample = await import('../gallery/sample/pitReturn');
   const text = c.citQuartersCsv(sample.CIT_2026_SHORT);
@@ -1190,21 +1189,23 @@ test('ui r143 2f: the CIT page: nothing read without the estimate; Show sends th
   });
   try {
     await settle(6);
-    t.deepEqual(calls, [], 'no estimate: nothing read');
-    await page.click('cit-quarters-show');
-    t.deepEqual(calls, [], 'still nothing');
-    t.equal(
+    // ui r146 (agent r186): the estimate is optional; the year is read.
+    t.deepEqual(
+      calls.map((c) => Object.keys(c[1])),
+      [['year']],
+      'no estimate: the year read, once'
+    );
+    t.notOk(
       page.one('cit-quarters-annualEstimate')?.props['aria-invalid'],
-      true,
-      'the estimate asked for at its field'
+      'nothing asked for at the estimate'
     );
     fill(page.one('cit-quarters-annualEstimate'), '300.000.000');
     fill(page.one('cit-quarters-priorYearInQ1'), '10000000');
     await page.click('cit-quarters-show');
     await settle(8);
-    t.equal(calls.length, 1, 'one read');
+    t.equal(calls.length, 2, 'one more read');
     t.equal(
-      calls[0][1].priorYearInQ1,
+      calls[1][1].priorYearInQ1,
       '10000000',
       'with the earlier year’s tax'
     );
@@ -1539,6 +1540,8 @@ for (const lang of ['en', 'vi'] as Lang[]) {
     });
     try {
       await settle(6);
+      // ui r146: the year alone is read on open (the estimate is optional).
+      const opened = cit.length;
       fill(
         page.one('cit-quarters-annualEstimate'),
         fmt('120,000,000.00', '120.000.000,00')
@@ -1546,14 +1549,14 @@ for (const lang of ['en', 'vi'] as Lang[]) {
       await page.click('cit-quarters-show');
       await settle(8);
       t.equal(
-        cit[0]?.[1]?.annualEstimate,
+        cit[cit.length - 1]?.[1]?.annualEstimate,
         '120000000',
         'CIT: 120,000,000.00 is read as 120000000'
       );
       fill(page.one('cit-quarters-annualEstimate'), fmt('1.5', '1,5'));
       await page.click('cit-quarters-show');
       await settle(6);
-      t.equal(cit.length, 1, 'CIT: 1.5 is not read');
+      t.equal(cit.length, opened + 1, 'CIT: 1.5 is not read');
       t.equal(
         page.one('cit-quarters-annualEstimate')?.props['aria-invalid'],
         true,
