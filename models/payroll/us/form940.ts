@@ -446,6 +446,13 @@ export async function usForm940Preview(
   // out when nothing was), then what went.
   for (const e of earlier) {
     const took = named.get(e.year) ?? 0n;
+    // core r110 (the lead, on core-verify r70 S4-1): what went to that year
+    // beyond what this year's quarters owe finds no quarter's note; the
+    // year names it, so took + rest is every share that went.
+    const rest =
+      diverted
+        .filter((v) => v.year === e.year)
+        .reduce((sum, v) => sum + v.amount, 0n) - took;
     if (e.shortfall > 0n && took > 0n && l14 > 0n)
       n.add(
         'f940_earlier_year_first',
@@ -456,6 +463,7 @@ export async function usForm940Preview(
           paid: toAmount(e.paid),
           due: e.due,
           took: toAmount(took),
+          rest: toAmount(rest),
         },
         `${e.year}'s Form 940 is ${toAmount(e.form)} (${toAmount(
           e.shortfall
@@ -471,7 +479,15 @@ export async function usForm940Preview(
           took
         )} of the deposits made from ${from} went to ${
           e.year
-        } before this year, and line 13 here is lower by as much. If ${
+        } before this year, ${
+          rest > 0n
+            ? `and ${toAmount(rest)} more went to ${e.year} beyond what ${
+                q.year
+              }'s quarters owe; line 13 here is lower by ${toAmount(
+                took + rest
+              )} in all`
+            : 'and line 13 here is lower by as much'
+        }. If ${
           e.year
         }'s was paid outside FUTA Payable, record that payment against FUTA Payable and line 13 here rises by it.`
       );
