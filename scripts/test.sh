@@ -137,6 +137,19 @@ if [ "$default" -eq 1 ] && [ "$count" -lt "$MIN_SPEC_FILES" ]; then
 fi
 
 export IS_TEST=true
+
+# core r103 (brief 10, H2): the full run type-checks once, before the
+# tests: the server, agent-tools, the tests and ui/tests
+# (tsconfig.typecheck.json). A type error fails the run here, once. PACIOLI_TEST_TYPECHECK=0 skips it where a job of its own has
+# done it (CI's typecheck job).
+if [ "$default" -eq 1 ] && [ "${PACIOLI_TEST_TYPECHECK:-1}" != 0 ]; then
+  echo "scripts/test.sh: type-checking (tsc -p tsconfig.typecheck.json)"
+  node ./node_modules/typescript/bin/tsc -p tsconfig.typecheck.json || {
+    echo "scripts/test.sh: the type-check failed: no test was run" >&2
+    exit 1
+  }
+fi
+
 # #55: each spec file runs as if alone in the tape process
 # (tests/harness/isolate.ts): env, umask, cwd and the repo's class methods
 # are put back around every file, and its temp folders removed.
