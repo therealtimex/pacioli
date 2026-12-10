@@ -281,13 +281,7 @@ export async function readAccountingBook(
       'NOT_FOUND'
     );
   }
-  await assertBookForCompany(
-    ctx.fyo,
-    def,
-    def.id,
-    args.toDate,
-    args.fromDate
-  );
+  await assertBookForCompany(ctx.fyo, def, def.id, args.toDate, args.fromDate);
   if (args.toDate < args.fromDate)
     throw fieldError('toDate', 'must be on or after fromDate');
   if (

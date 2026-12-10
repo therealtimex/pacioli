@@ -448,7 +448,10 @@ test('task 108b 4: the book in its own columns and letters, the Vietnamese headi
         `${lang}: each entry opens its document`
       );
       t.ok(page.one('book-preview'), `${lang}: the preview said`);
-      t.ok(page.text('book-preview').includes('secondary'), `${lang}: the server's status note`);
+      // ui r147 (Product/UX 108b S3-3): the preview in one line; the layout
+      // note behind "How this book is read", in the reader's language.
+      t.notOk(page.text('book-preview').includes('secondary'), `${lang}: the preview in one line, without the server's note`);
+      t.ok(page.one('book-layout'), `${lang}: the layout note behind a disclosure`);
     } finally {
       page.unmount();
     }

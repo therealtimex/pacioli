@@ -19,11 +19,17 @@ import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { hiddenChartType } from '../lib/organizationType';
 import {
+  accountOutside,
+  bookAccounts,
   bookCode,
+  bookFieldRefusal,
   bookParams,
   microBooksLines,
   microNeedsGroup,
   narrowing,
+  readerBookName,
+  sectionAccounts,
+  sectionParties,
   type AccountingBook,
   type BookSummary,
   type MicroBooksToday,
@@ -35,6 +41,7 @@ import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
+import FieldError from '../components/ui/FieldError.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
@@ -97,16 +104,90 @@ const params = () =>
     account: account.value,
     party: party.value,
   });
+/** The accounts the chosen book keeps (S12: 131 and 331), or none. */
+const accountList = computed(() => bookAccounts(chosen.value?.reads));
+/**
+ * Product/UX 108b S3-4: an account the book doesn't keep (511 on S12) is
+ * said at its field, and not read (the server would give an empty book
+ * that "ties").
+ */
+const outside = computed(() =>
+  accountOutside(account.value, accountList.value)
+);
+/** "131 and 331", in the reader's language (Intl.ListFormat where there is one). */
+type ListFormat = new (
+  lang: string,
+  opts: { type: 'conjunction' }
+) => { format(xs: readonly string[]): string };
+const listWords = (xs: readonly string[]) => {
+  const LF = (Intl as unknown as { ListFormat?: ListFormat }).ListFormat;
+  return LF
+    ? new LF(session.lang, { type: 'conjunction' }).format(xs)
+    : xs.join(', ');
+};
+/** Product/UX 108b S3-2: the server's refusal of the narrowing, in words. */
+const refused = ref<{ account?: string; party?: string }>({});
+const problems = computed(() => ({
+  account: outside.value
+    ? t('books.problem.accountOnly', {
+        book: bookCode(chosen.value?.id ?? ''),
+        accounts: listWords(accountList.value),
+      })
+    : refused.value.account,
+  party: refused.value.party,
+}));
+const hasProblem = computed(
+  () => !!(problems.value.account || problems.value.party)
+);
+
+/** The last book read, kept on screen under a refusal at a field. */
+let lastBook: AccountingBook | null = null;
 const book = useLoad(async () => {
   if (!chosen.value) return null;
-  return (
-    await api.view<{ accountingBook: AccountingBook }>(
-      token(),
-      'accounting-book',
-      params()
-    )
-  ).accountingBook;
+  const same = lastBook?.book.id === chosen.value.id ? lastBook : null;
+  if (outside.value) return same;
+  try {
+    const b = (
+      await api.view<{ accountingBook: AccountingBook }>(
+        token(),
+        'accounting-book',
+        params()
+      )
+    ).accountingBook;
+    lastBook = b;
+    refused.value = {};
+    return b;
+  } catch (err) {
+    const at = bookFieldRefusal(err);
+    if (!at) throw err;
+    refused.value = {
+      [at.field]:
+        at.field === 'party'
+          ? t('books.problem.party', { party: party.value })
+          : t(
+              at.kind === 'matches'
+                ? 'books.problem.accountMatches'
+                : 'books.problem.account',
+              { account: account.value }
+            ),
+    };
+    return same;
+  }
 });
+/** The choices offered: what the book keeps, and what its sections show. */
+const accountChoices = computed(() => [
+  ...new Set([...accountList.value, ...sectionAccounts(book.data.value)]),
+]);
+const partyChoices = ref<string[]>([]);
+watch(
+  () => book.data.value,
+  (b) => {
+    if (!b || !narrow.value.party) return;
+    partyChoices.value = [
+      ...new Set([...partyChoices.value, ...sectionParties(b)]),
+    ];
+  }
+);
 async function csv() {
   return (
     await api.view<{ accountingBook: AccountingBook & { csv?: string } }>(
@@ -117,6 +198,16 @@ async function csv() {
   ).accountingBook.csv;
 }
 
+/**
+ * The layout note in the reader's language (Product/UX 108b S3-3): the
+ * page's own words for a book it knows, else the server's note.
+ */
+function layoutNote(b: AccountingBook['book']) {
+  const key = `books.layout.${b.id}`;
+  const w = t(key);
+  return w !== key ? w : b.statusNote;
+}
+
 /** The PDF is an approver's (the owner or a named approver), not a viewer's. */
 const canPdf = computed(() => session.role === 'approver');
 const pdfBusy = ref(false);
@@ -125,11 +216,16 @@ const pdfError = ref('');
  * tools r144b (Product/UX S4): one name for the book's CSV and PDF, the
  * book's whole id as the server's PDF has it:
  * "VN-S03a-DNN_2026-01-01_2026-12-31.csv" and the same with ".pdf".
+ * ui r147 (Product/UX 108b S4-4): a narrowed book's name carries its
+ * narrowing after the id ("VN-S12-DNN_131_<party>_…"), so two narrowings
+ * don't share a file name.
  */
 function bookFileName(ext: 'csv' | 'pdf'): string {
   if (!chosen.value) return `book.${ext}`;
   return csvFileName(
     chosen.value.id,
+    account.value,
+    party.value,
     period.value.from,
     period.value.to
   ).replace(/\.csv$/, `.${ext}`);
@@ -184,6 +280,12 @@ function applyNarrowing() {
   else delete next.account;
   if (p && narrow.value.party) next.party = p;
   else delete next.party;
+  // The same narrowing again (a refused one, say): read it again, the book
+  // kept meanwhile, rather than clear what was said without a read.
+  const same =
+    (next.account ?? '') === (route.query.account ?? '') &&
+    (next.party ?? '') === (route.query.party ?? '');
+  if (same) return void book.load({ keep: true });
   void router.replace({ query: next as typeof route.query });
 }
 
@@ -193,6 +295,7 @@ function applyNarrowing() {
  * narrowing change (by value).
  */
 onMounted(() => void list.load());
+let lastId = '';
 watch(
   () =>
     [
@@ -202,7 +305,15 @@ watch(
       account.value,
       party.value,
     ].join('\u0000'),
-  () => void book.load()
+  () => {
+    refused.value = {};
+    // The same book, another period or narrowing: kept on screen meanwhile.
+    const id = chosen.value?.id ?? '';
+    const keep = id !== '' && id === lastId;
+    if (id !== lastId) partyChoices.value = [];
+    lastId = id;
+    void book.load(keep ? { keep: true } : undefined);
+  }
 );
 </script>
 
@@ -302,14 +413,23 @@ watch(
               :disabled="!b.applies"
             >
               {{ bookCode(b.id) }} · {{ b.name.local
+              }}{{
+                readerBookName(b, session.lang, t)
+                  ? ` (${readerBookName(b, session.lang, t)})`
+                  : ''
               }}{{ b.applies ? '' : ` (${t('books.notApplies')})` }}
             </option>
           </Select>
         </div>
         <PeriodPicker :from="period.from" :to="period.to" />
-        <CsvButton :fetch-csv="csv" :file-name="bookFileName('csv')" />
+        <!-- Not while a field is refused: the file would be another book's. -->
+        <CsvButton
+          v-if="!hasProblem"
+          :fetch-csv="csv"
+          :file-name="bookFileName('csv')"
+        />
         <Button
-          v-if="canPdf"
+          v-if="canPdf && !hasProblem"
           variant="outline"
           size="sm"
           :loading="pdfBusy"
@@ -333,9 +453,26 @@ watch(
             v-model="accountInput"
             size="sm"
             class="w-40"
-            :placeholder="t('books.accountHint')"
+            list="book-account-choices"
+            :placeholder="
+              t('books.accountHint', { code: accountList[0] ?? '131' })
+            "
+            :aria-invalid="!!problems.account"
+            :aria-describedby="
+              problems.account ? 'book-account-problem' : undefined
+            "
             data-test="book-account"
           />
+          <datalist id="book-account-choices">
+            <option v-for="a in accountChoices" :key="a" :value="a" />
+          </datalist>
+          <FieldError
+            v-if="problems.account"
+            id="book-account-problem"
+            field="account"
+            data-test="book-account-problem"
+            >{{ problems.account }}</FieldError
+          >
         </div>
         <div v-if="narrow.party" class="space-y-1">
           <Label for="book-party">{{ t('books.party') }}</Label>
@@ -344,8 +481,23 @@ watch(
             v-model="partyInput"
             size="sm"
             class="w-60 max-w-full"
+            list="book-party-choices"
+            :aria-invalid="!!problems.party"
+            :aria-describedby="
+              problems.party ? 'book-party-problem' : undefined
+            "
             data-test="book-party"
           />
+          <datalist id="book-party-choices">
+            <option v-for="p in partyChoices" :key="p" :value="p" />
+          </datalist>
+          <FieldError
+            v-if="problems.party"
+            id="book-party-problem"
+            field="party"
+            data-test="book-party-problem"
+            >{{ problems.party }}</FieldError
+          >
         </div>
         <Button
           variant="outline"
@@ -367,27 +519,38 @@ watch(
         :lines="6"
       />
       <template v-if="book.data.value">
-        <!-- A preview: said first, with where its layout was read. -->
+        <!-- A preview: said first, in one line (Product/UX 108b S3-3). -->
         <Alert
           v-if="book.data.value.book.status === 'preview'"
           tone="warn"
           data-test="book-preview"
         >
           <p class="font-semibold">{{ t('books.preview') }}</p>
-          <p v-if="book.data.value.book.statusNote" class="mt-1">
-            {{ book.data.value.book.statusNote }}
+        </Alert>
+        <!-- How the book is read, in the reader's language, when asked. -->
+        <details class="text-sm" data-test="book-layout">
+          <summary class="cursor-pointer link w-fit">
+            {{ t('books.layoutTitle') }}
+          </summary>
+          <p class="mt-1 max-w-3xl" data-test="book-layout-note">
+            {{ layoutNote(book.data.value.book) }}
           </p>
-          <p class="mt-1 text-sm break-words">
-            {{ t('books.source') }}
+          <p class="mt-1 max-w-3xl break-words">
+            {{
+              book.data.value.book.source.kind === 'secondary'
+                ? t('books.sourceSecondary')
+                : t('books.source')
+            }}
             <a
               class="link"
               :href="book.data.value.book.source.url"
               target="_blank"
               rel="noopener noreferrer"
+              data-test="book-source"
               >{{ book.data.value.book.source.text }}</a
             >
           </p>
-        </Alert>
+        </details>
 
         <header class="space-y-1">
           <h2 class="text-xl font-semibold" lang="vi">
@@ -395,12 +558,7 @@ watch(
             {{ book.data.value.book.name.local }}
           </h2>
           <p v-if="session.lang !== 'vi'" class="text-text-muted">
-            {{
-              t(`books.name.${book.data.value.book.id}`) ===
-              `books.name.${book.data.value.book.id}`
-                ? book.data.value.book.name.en
-                : t(`books.name.${book.data.value.book.id}`)
-            }}
+            {{ readerBookName(book.data.value.book, session.lang, t) }}
           </p>
           <p class="text-sm text-text-muted">
             {{ book.data.value.book.basis }} · {{ book.data.value.currency }}
