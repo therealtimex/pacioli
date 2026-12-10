@@ -33,6 +33,7 @@ import {
   recordClosingCount,
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { ORGANIZATION_TYPES, typeOfChart } from 'models/organizationType';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
@@ -299,6 +300,18 @@ test('setup: the household type is set up on the TT133 chart, hidden underneath'
       .map((x) => [x.available, x.hiddenChart]),
     [[true, true]],
     'offered as available, with its chart hidden'
+  );
+  // core-dev reading v1 S3-1: household shares tt133's chart, so the
+  // chart reads as tt133 whatever the list's order.
+  t.equal(
+    ORGANIZATION_TYPES.find((x) => x.value === 'household')?.sharesChart,
+    true,
+    'household shares the TT133 chart (sharesChart)'
+  );
+  t.equal(
+    typeOfChart('vn', VN_CHART),
+    'tt133',
+    'a TT133 chart with no stored type reads as tt133'
   );
   await masters(cafe);
   const item = await cafe.fyo.doc.getDoc('Item', 'Cà Phê Thử');

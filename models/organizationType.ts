@@ -86,11 +86,13 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
     value: 'household',
     label: 'Household business (Circular 152/2025)',
     countryCode: 'vn',
-    // #112: TT133's chart underneath, hidden. tt133 comes first, so a TT133
-    // chart with no stored type still reads as tt133 (typeOfChart).
+    // #112: TT133's chart underneath, hidden. It shares tt133's chart, so a
+    // TT133 chart with no stored type reads as tt133 (typeOfChart), whatever
+    // the list's order (core-dev reading v1 S3-1).
     chart: 'vn',
     issue: null,
     hiddenChart: true,
+    sharesChart: true,
   },
   {
     value: 'cooperative',
