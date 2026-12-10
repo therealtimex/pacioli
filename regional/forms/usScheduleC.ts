@@ -375,15 +375,15 @@ export interface DefaultLine {
 }
 
 const ENTERTAINMENT =
-  'entertainment: not deductible, never on lines 24a or 24b (Instructions for Schedule C, Line 24b)';
+  'entertainment: not deductible, never on lines 24a or 24b (Instructions for Schedule C (2026), Line 24b)';
 /**
  * core2 r138c (the lead): federal income tax is the owner's, never a
- * Schedule C deduction (Instructions for Schedule C, Line 23: "Do not
+ * Schedule C deduction (Instructions for Schedule C (2026), Line 23: "Do not
  * deduct the following. Federal income taxes, including your
  * self-employment tax.").
  */
 const FEDERAL_INCOME_TAX =
-  'federal income tax, the self-employment tax included: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following")';
+  'federal income tax, the self-employment tax included: not deductible on Schedule C (Instructions for Schedule C (2026), Line 23, "Do not deduct the following")';
 // The federal words are shared with the Form 1120 (usCorpLines): income
 // tax only (core2 r138e; Line 23 deducts "Federal highway use tax." and
 // "Federal unemployment tax paid."), and a federal tax name that says
@@ -394,7 +394,7 @@ const FEDERAL_INCOME_TAX =
  * your self-employment tax"); half of it is deducted on Schedule 1.
  */
 const SELF_EMPLOYMENT_TAX =
-  'self-employment tax: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following. Federal income taxes, including your self-employment tax"); one-half is deducted on Schedule 1 (Form 1040), line 15';
+  'self-employment tax: not deductible on Schedule C (Instructions for Schedule C (2026), Line 23, "Do not deduct the following. Federal income taxes, including your self-employment tax"); one-half is deducted on Schedule 1 (Form 1040), line 15';
 const SELF_EMPLOYMENT_TAX_WORDS = /self.?employment tax|\bSE tax\b/i;
 /**
  * core2 r138d (the lead's question): a state or local tax on net income is
@@ -407,7 +407,7 @@ const STATE_INCOME_TAX =
 const STATE_INCOME_TAX_WORDS =
   /^(?!.*\b(gross|federal)\b).*\b(state|local|city|municipal)\b.*\bincome tax/i;
 const OWNER_HEALTH =
-  'the owner’s own health insurance: Schedule 1 (Form 1040), line 17, not Schedule C (Instructions for Schedule C, Line 14)';
+  'the owner’s own health insurance: Schedule 1 (Form 1040), line 17, not Schedule C (Instructions for Schedule C (2026), Line 14)';
 
 /** By the account's type (the core's accountType). */
 const BY_TYPE: Record<string, string> = {

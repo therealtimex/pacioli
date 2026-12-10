@@ -932,13 +932,13 @@ export const SCHEDULE_C_SHOP: ScheduleC = {
         kind: 'outside',
         account: 'Entertainment Expenses',
         amount: '500.00',
-        why: 'entertainment: not deductible, never on lines 24a or 24b (Instructions for Schedule C, Line 24b)',
+        why: 'entertainment: not deductible, never on lines 24a or 24b (Instructions for Schedule C (2026), Line 24b)',
       },
       {
         kind: 'outside',
         account: 'Owner Health Insurance',
         amount: '3000.00',
-        why: 'the owner’s own health insurance: Schedule 1 (Form 1040), line 17, not Schedule C (Instructions for Schedule C, Line 14)',
+        why: 'the owner’s own health insurance: Schedule 1 (Form 1040), line 17, not Schedule C (Instructions for Schedule C (2026), Line 14)',
       },
       {
         kind: 'unmapped',
@@ -959,7 +959,7 @@ export const SCHEDULE_C_SHOP: ScheduleC = {
       rootType: 'Expense',
       amount: '500.00',
       by: 'standard',
-      why: 'entertainment: not deductible, never on lines 24a or 24b (Instructions for Schedule C, Line 24b)',
+      why: 'entertainment: not deductible, never on lines 24a or 24b (Instructions for Schedule C (2026), Line 24b)',
     },
     {
       account: 'Owner Health Insurance',
@@ -967,7 +967,7 @@ export const SCHEDULE_C_SHOP: ScheduleC = {
       rootType: 'Expense',
       amount: '3000.00',
       by: 'name',
-      why: 'the owner’s own health insurance: Schedule 1 (Form 1040), line 17, not Schedule C (Instructions for Schedule C, Line 14)',
+      why: 'the owner’s own health insurance: Schedule 1 (Form 1040), line 17, not Schedule C (Instructions for Schedule C (2026), Line 14)',
     },
   ],
   unmapped: [
