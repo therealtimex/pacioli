@@ -4538,6 +4538,7 @@ export default language({
     'books.others.household': 'Các sổ không tình trạng thuế nào của bạn trong năm tài chính này phải mở ({n})',
     'books.statusDays': 'Mở theo những ngày tình trạng thuế của bạn phải ghi sổ này trong năm tài chính, từ {from} đến {to}: ngày của tình trạng khác sẽ trộn số liệu vào. Chọn kỳ khác ở trên.',
     'books.statusDaysMixed': 'Tình trạng thuế của bạn phải ghi sổ này từ {from} đến {to}. Kỳ này còn gồm ngày của tình trạng thuế khác, nên số liệu bị trộn lẫn.',
+    'books.statusDaysOutside': 'Tình trạng thuế của bạn phải ghi sổ này từ {from} đến {to}. Kỳ này nằm ngoài những ngày đó: số liệu hiển thị là của những ngày thuộc tình trạng thuế khác.',
     'books.statusDaysLink': 'Mở theo những ngày đó',
     'books.choose': 'Sổ',
     'books.account': 'Tài khoản',

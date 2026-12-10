@@ -20,7 +20,7 @@
  * status's days when the address has no period; a Circular 99 company is
  * told of Circular 99's books.
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { hiddenChartTypeOf } from '../lib/organizationType';
@@ -131,6 +131,35 @@ const period = steady(() =>
     route.query,
     chosen.value?.days ?? defaultPeriod(session.companyView, today())
   )
+);
+/** core2 r131c: the period is a household status book's own days. */
+const onStatusDays = computed(
+  () =>
+    !!chosen.value?.days &&
+    period.value.from === chosen.value.days.from &&
+    period.value.to === chosen.value.days.to
+);
+/**
+ * core2 r132b (Product/UX r132 S3-2, verifier-2 r132 S4-1): a period that
+ * never touches the status's days: every day it shows is another status's.
+ */
+const outsideStatusDays = computed(
+  () =>
+    !!chosen.value?.days &&
+    (period.value.to < chosen.value.days.from ||
+      period.value.from > chosen.value.days.to)
+);
+/**
+ * core2 r132b (Product/UX r132 S4-1): once the same book's period becomes
+ * its status's days ("Open it on those days"), focus goes to the line
+ * that replaces the link, not the page body.
+ */
+watch(
+  () => [chosen.value?.id, onStatusDays.value] as const,
+  ([id, now], [before, was]) => {
+    if (id && id === before && now && !was)
+      void nextTick(() => document.getElementById('book-status-days')?.focus());
+  }
 );
 const narrow = computed(() => narrowing(chosen.value?.reads));
 /** The narrowing in the address, only where the book has it. */
@@ -541,11 +570,9 @@ watch(
         <PeriodPicker :from="period.from" :to="period.to" />
         <!-- core2 r131c: only while the period is the status's days. -->
         <p
-          v-if="
-            chosen.days &&
-            period.from === chosen.days.from &&
-            period.to === chosen.days.to
-          "
+          v-if="onStatusDays"
+          id="book-status-days"
+          tabindex="-1"
           class="text-sm text-text-muted max-w-md"
           data-test="book-status-days"
         >
@@ -566,12 +593,18 @@ watch(
           "
           class="text-sm text-text-muted max-w-md"
           data-test="book-status-days-mixed"
+          :data-outside="outsideStatusDays ? 'yes' : 'no'"
         >
           {{
-            t('books.statusDaysMixed', {
-              from: day(chosen.days.from),
-              to: day(chosen.days.to),
-            })
+            t(
+              outsideStatusDays
+                ? 'books.statusDaysOutside'
+                : 'books.statusDaysMixed',
+              {
+                from: day(chosen.days.from),
+                to: day(chosen.days.to),
+              }
+            )
           }}{{ ' '
           }}<router-link
             class="link"

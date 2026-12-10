@@ -4620,6 +4620,7 @@ export default language({
     'books.others.household': 'Books no tax status of yours keeps this fiscal year ({n})',
     'books.statusDays': 'Opened on the days your tax status keeps this book this fiscal year, {from} to {to}: another status’s days would mix in its figures. Choose another period above.',
     'books.statusDaysMixed': 'Your tax status keeps this book from {from} to {to}. This period also takes in another status’s days, so its figures mix.',
+    'books.statusDaysOutside': 'Your tax status keeps this book from {from} to {to}. This period is outside those days: what it shows is from another status’s days.',
     'books.statusDaysLink': 'Open it on those days',
     'books.choose': 'Book',
     'books.account': 'Account',
