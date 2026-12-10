@@ -703,6 +703,14 @@ test('r135: the first half’s reading (both pairs), said as a question for the 
     'in owner words: no internal id'
   );
   t.deepEqual(
+    [words.en, words.local].map((w: string) => w.split('. ').pop()),
+    [
+      'If it takes only one pair, Pacioli will drop the second.',
+      'Nếu báo cáo chỉ cần một cặp cột, Pacioli sẽ bỏ cặp thứ hai.',
+    ],
+    'r136 (Product/UX r135 S4-3): the reading says who drops the second pair, as the page does'
+  );
+  t.deepEqual(
     [VN_B01A_DN, VN_B02A_DN, VN_B03A_DN, VN_B03_DN].map((d) => [
       d.id,
       d.status,
