@@ -15,6 +15,8 @@
  * 2027 is on TT58; group 4 from 2026-06-01; 500 million of 2026 revenue.
  * Synthetic companies and figures (shared rule 9).
  */
+import { spawnSync } from 'child_process';
+import path from 'path';
 import test from 'tape';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
@@ -857,5 +859,68 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
 
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close();
+  t.end();
+});
+
+// agent r200 item 5 (verifier agent-verify r142 S3-2, N8): the opening's day
+// under a pinned clock east of UTC at 00:30 local, in a child process with
+// tests/clock.cjs (as testClock does), so this spec pins it in every run.
+// At 2027-01-05T00:30+07:00 the instant is still 2027-01-04 in UTC: the
+// day the refusal names (openingDay) is the local 2027-01-05.
+test('N8: under a clock pinned at 00:30 in Ho Chi Minh City, openingDay is the local day', (t) => {
+  const root = path.resolve(__dirname, '..', '..');
+  const clean = { ...process.env };
+  for (const k of [
+    'PACIOLI_TEST_NOW',
+    'PACIOLI_TEST_CLOCK_OFFSET',
+    'NODE_OPTIONS',
+  ])
+    delete clean[k];
+  const code = `
+const { openingDay } = require('agent-tools/tools/trialBalanceImports');
+const now = new Date();
+const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+process.stdout.write(JSON.stringify({
+  utc: now.toISOString().slice(0, 10),
+  now: openingDay(now),
+  midnight: openingDay(midnight),
+}));`;
+  const run = spawnSync(
+    process.execPath,
+    [
+      '--require',
+      path.join(root, 'tests', 'clock.cjs'),
+      '--require',
+      'ts-node/register',
+      '--require',
+      'tsconfig-paths/register',
+      '-e',
+      code,
+    ],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      env: {
+        ...clean,
+        TZ: 'Asia/Ho_Chi_Minh',
+        PACIOLI_TEST_NOW: '2027-01-05T00:30:00+07:00',
+        TS_NODE_COMPILER_OPTIONS: '{"module":"commonjs"}',
+        TS_NODE_TRANSPILE_ONLY: 'true',
+      },
+    }
+  );
+  let out: Record<string, string> | null = null;
+  try {
+    out = JSON.parse(run.stdout) as Record<string, string>;
+  } catch {
+    out = null;
+  }
+  t.deepEqual(
+    out,
+    { utc: '2027-01-04', now: '2027-01-05', midnight: '2027-01-05' },
+    `at 00:30 local the UTC day is the 4th; openingDay gives the 5th (${String(
+      run.stderr
+    ).slice(0, 300)})`
+  );
   t.end();
 });
