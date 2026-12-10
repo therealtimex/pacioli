@@ -143,12 +143,14 @@ async function save() {
           data-test="micro-tax-group-choice"
           @change="group = g.group"
         />
-        {{
+        <!-- ui r152: beside the radio, wrapping in its own box (as the
+             household's). -->
+        <span class="min-w-0 flex-1" data-test="radio-words">{{
           t('settings.microGroup.option', {
             group: String(g.group),
             words: groupWords(g),
           })
-        }}
+        }}</span>
       </label>
       <FieldError v-if="tried && group === null" field="microTaxGroup">{{
         t('settings.microGroup.required')

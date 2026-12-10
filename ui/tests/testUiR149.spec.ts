@@ -215,8 +215,8 @@ for (const lang of LANGS) {
       t.ok(
         basis === m['setup.microEligibilityBasis'] &&
           basis.includes('80/2021') &&
-          basis.includes('Q-116-1'),
-        'its basis: Decree 80/2021, open question Q-116-1'
+          !basis.includes('Q-116'),
+        'its basis: Decree 80/2021, a question for the accountant (ui r152: no internal id)'
       );
       for (const row of MICRO_CRITERIA) {
         t.ok(

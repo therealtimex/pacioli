@@ -31,6 +31,10 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ### Fixed
 - **`get_micro_status`: when a tax group may first apply, and a company founded mid-year** ([#116](https://github.com/therealtimex/pacioli/issues/116), agent r196; preview). Before the first day a group may apply, it gives that day (`earliestFrom`) and the group set from then (`next`), rather than only "no group". Last year is a full year only when the books start by its first day (or the owner says it operated all year), so a company founded mid-year is no longer counted as a full year.
+- **Vietnam: Statutory forms offers no CSV or PDF of a Circular 58 statement for any day of a fiscal year still on Circular 132** ([#116](https://github.com/therealtimex/pacioli/issues/116), ui r152; milestone v0.4.10 S3-1). The page used to read the regime on the period's last day only, so it still offered the CSV for such a year, and the PDF for a period across 1 July 2026. It now reads the form's own `regime`, and its CSV and PDF wait for the figures. A refusal of the form, its CSV or its PDF is worded by its code in the reader's language, never as the server's English. Smaller things in the same round:
+  - the TT132 line and the micro-enterprise basis say "a question for your accountant" instead of an internal question id;
+  - the household and micro tax-group radios keep their words beside them at 390 px;
+  - line 13's notes in the payroll year's CSV use the sheet's English words.
 - **United States: the Form 941 and deposit schedule previews date late payments by the company's today** ([#103](https://github.com/therealtimex/pacioli/issues/103), core r105). Without an `asOf`, they used the UTC date, so west of UTC a deposit due today read unpaid in the evening. They now use the company's time zone (#84), as Form 940 does.
 
 ## v0.4.10 (preview), 2026-12-10

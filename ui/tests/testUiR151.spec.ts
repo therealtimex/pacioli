@@ -446,6 +446,16 @@ test('ui r151 5a: after the earlier type’s link, focus goes to the form choice
         'the period set; the line gone'
       );
       t.ok(f.calls.includes('#form-choice'), 'focus on the form choice');
+      // ui r152 (verifier-2 r112 S4-1): once: the owner's next period, read
+      // again, leaves the focus where it is.
+      f.calls.length = 0;
+      await forms.push('/forms?from=2026-01-01&to=2026-11-30');
+      await settle(10);
+      t.deepEqual(
+        [forms.route().query.to, f.calls],
+        ['2026-11-30', []],
+        'a period set by hand afterwards: no focus moved'
+      );
     } finally {
       forms.unmount();
     }
@@ -466,6 +476,14 @@ test('ui r151 5a: after the earlier type’s link, focus goes to the form choice
       t.ok(
         f.calls.includes('[data-test=book-open]'),
         'focus on the first book'
+      );
+      f.calls.length = 0;
+      await books.push('/books?from=2026-01-01&to=2026-11-30');
+      await settle(10);
+      t.deepEqual(
+        [books.route().query.to, f.calls],
+        ['2026-11-30', []],
+        'Books: a period set by hand afterwards: no focus moved'
       );
     } finally {
       books.unmount();
@@ -569,10 +587,13 @@ test('ui r151 4: the year’s CSV: ties in box order, line 13’s and Schedule A
     ],
     'the W-3’s ties in box order, as the sheet lists them'
   );
+  // ui r152 (Product/UX r151 S4-2): our English words, as the sheet's.
+  const early = fillIn(words('en')['payrollTaxes.note.f940_early_deposits'], {
+    amount: '300.00',
+    before: '2026-01-01',
+  });
   t.ok(
-    rows.some((r) =>
-      /^13,[0-9.]+,Deposits of 300\.00 before 2026-01-01\.$/.test(r)
-    ),
+    rows.some((r) => r.startsWith('13,') && r.includes(early)),
     'line 13’s note in its row’s note column'
   );
   const sched = rows.filter((r) => r.startsWith('scheduleA,'));
