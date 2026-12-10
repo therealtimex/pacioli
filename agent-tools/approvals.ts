@@ -53,6 +53,7 @@ import {
   samePrincipal,
   selfApprovalOf,
   agentDraftsFor,
+  ownerApproverName,
 } from './selfApproval';
 import { eventsView, lapseOf } from './approvalEvents';
 import {
@@ -1798,6 +1799,30 @@ export interface DecideInput {
  * send them to the agent. Still CONFLICT (409): what is refused, and that
  * nothing changes, is as before.
  */
+/**
+ * agent r198: the decider's name for a refusal. A named approver's
+ * approverId is its sign-in's full name; a Delegate's is how the list
+ * labels it. The owner key's Human decision is the owner's recorded name
+ * when it was decided under it, else `the owner`: never an empty name or
+ * whatever id the client sent before the name was set.
+ */
+async function deciderName(
+  fyo: Fyo,
+  rec: {
+    approverId: string | null;
+    approverKind: string | null;
+    approverCredential: string | null;
+  }
+): Promise<string> {
+  const id = (rec.approverId ?? '').trim();
+  if (rec.approverCredential !== null || rec.approverKind === 'delegate')
+    return id || OWNER_WORD;
+  const owner = await ownerApproverName(fyo);
+  return owner !== null && id === owner ? owner : OWNER_WORD;
+}
+
+const OWNER_WORD = 'the owner';
+
 export async function alreadyDecided(
   fyo: Fyo,
   noun: 'Approval' | 'Approval batch',
@@ -1837,9 +1862,11 @@ export async function alreadyDecided(
     decision: rec.status,
     // As the approvals list shows the decider (kind, and approverId as the
     // name: a named approver's is its sign-in's full name). Never the
-    // credential, a key or a token.
+    // credential, a key or a token. agent r198 (verifier r143 S4-1): the
+    // owner key's Human decision before the owner's name was recorded
+    // carries whatever the client sent, so it is named in a plain word.
     decidedBy: {
-      name: rec.approverId,
+      name: await deciderName(fyo, rec),
       approverKind: rec.approverKind,
       approverId: rec.approverId,
     },

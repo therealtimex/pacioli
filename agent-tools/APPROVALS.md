@@ -62,7 +62,7 @@ The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, 
   - Repeating the same decision returns the original and changes nothing; a different decision is `CONFLICT`.
   - **That refusal carries data** (#70, agent r197), for a page whose other tab or screen still showed it waiting. It is still 409 `CONFLICT`, refused as before, and nothing changes. `details`:
     - `reason: ALREADY_DECIDED`, `approval` (its id) and `decision` (`approved` or `rejected`; `status` too, as before);
-    - `decidedBy: { name, approverKind, approverId }`, as the approvals list shows the decider: `name` is the `approverId` the list labels (a named approver's is its sign-in's full name). Never a key, a token or the sign-in's id;
+    - `decidedBy: { name, approverKind, approverId }`, as the approvals list shows the decider: `name` is the `approverId` the list labels (a named approver's is its sign-in's full name; a Delegate's as the list labels it). The owner key's Human decision is named by the owner's recorded name when it was decided under it; otherwise, as before the name was recorded, `the owner`, never what the client sent (agent r198). Never a key, a token or the sign-in's id;
     - `decidedAt` (the ISO instant), and `decidedOn`: its wall clock in the company's zone (`YYYY-MM-DDTHH:mm:ss`), with `timeZone` beside it (#84);
     - `sameSignIn`: the sign-in that decided it is the caller's own (the owner key, or the same named approver).
   - The message stays in its old words for older clients. "Ask the agent to request a new approval…" is left out when `sameSignIn` is true.
