@@ -27,6 +27,7 @@ import {
   type CitReturn,
   type CitReturnInputs,
 } from '../lib/citReturn';
+import { formTypeRefusal, hiddenChartType } from '../lib/organizationType';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -67,9 +68,19 @@ const notAsked = computed(() => {
     return t('citReturn.refused.calendarYearOnly');
   return '';
 });
+/**
+ * ui r148a (Product/UX 112b S2): a household business or a micro-enterprise
+ * isn't read here (03/TNDN reads B02-DNN, a Circular 133 form): said in
+ * the page's words, with no form and no read. `typeRefused` is the same
+ * from the server (the type changed under the page).
+ */
+const typeRefused = ref<string | null>(null);
+const hidden = computed(
+  () => hiddenChartType(session.companyView) ?? typeRefused.value
+);
 /** What the address asks for: the view's query. */
 const asked = computed(() => {
-  if (notAsked.value) return null;
+  if (hidden.value || notAsked.value) return null;
   const q = citReturnQuery(fromAddress());
   return 'query' in q ? q.query : null;
 });
@@ -102,7 +113,7 @@ const chart = useLoad<ExpenseAccount[]>(async () => {
     (a) => a.accountNumber && !isCitExpense(a.accountNumber)
   );
 });
-void chart.load();
+if (!hiddenChartType(session.companyView)) void chart.load();
 const top = computed(() =>
   Math.min(...(chart.data.value ?? []).map((a) => a.level), 0)
 );
@@ -138,8 +149,15 @@ const view = useLoad<{ ret: CitReturn } | { refused: string }>(async () => {
       sent
     );
     lastRet = out.citReturn;
+    typeRefused.value = null;
     return { ret: out.citReturn };
   } catch (err) {
+    const type = formTypeRefusal(err);
+    if (type) {
+      lastRet = null;
+      typeRefused.value = type;
+      return { refused: '' };
+    }
     const refused = citReturnRefusalKey(err);
     if (refused) {
       lastRet = null;
@@ -233,11 +251,32 @@ onBeforeUnmount(donePrinting);
     data-test="cit-return"
   >
     <h1 class="text-2xl font-semibold">{{ t('citReturn.title') }}</h1>
-    <Alert tone="warn" data-test="cit-return-preview">{{
+    <Alert v-if="!hidden" tone="warn" data-test="cit-return-preview">{{
       t('vatReturn.preview')
     }}</Alert>
 
+    <!-- ui r148a: a type this return isn't read for: words, no form. -->
+    <Alert v-if="hidden" tone="info" data-test="cit-return-hidden-chart">
+      {{ t(`cit.hiddenChart.${hidden}`) }}
+      <router-link
+        v-if="hidden !== 'other'"
+        class="link"
+        :to="{
+          name: hidden === 'household' ? 'household' : 'accounting-books',
+        }"
+        data-test="cit-return-hidden-chart-link"
+        >{{
+          t(
+            hidden === 'household'
+              ? 'forms.householdLink'
+              : 'forms.booksLinkPlain'
+          )
+        }}</router-link
+      >
+    </Alert>
+
     <form
+      v-if="!hidden"
       class="grid gap-4 sm:grid-cols-2"
       data-test="cit-return-form"
       novalidate
@@ -389,13 +428,16 @@ onBeforeUnmount(donePrinting);
     </form>
 
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Alert v-if="refused" tone="info" data-test="cit-return-refused">{{
-      refused
-    }}</Alert>
+    <Alert
+      v-if="refused && !hidden"
+      tone="info"
+      data-test="cit-return-refused"
+      >{{ refused }}</Alert
+    >
     <p v-if="view.loading.value && !ret" class="text-text-muted">
       {{ t('app.loading') }}
     </p>
 
-    <CitReturnSheet v-if="ret && !notAsked" :ret="ret" />
+    <CitReturnSheet v-if="ret && !notAsked && !hidden" :ret="ret" />
   </main>
 </template>

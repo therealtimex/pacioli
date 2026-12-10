@@ -97,3 +97,27 @@ export const hiddenChartType = (
   cv?.organizationType && HIDDEN_CHART_TYPES.includes(cv.organizationType)
     ? cv.organizationType
     : null;
+
+/**
+ * ui r148a (Product/UX 112b S2): the server's refusal of a form for the
+ * company's organization type (BUSINESS_RULE_VIOLATION, details.reason
+ * FORM_NOT_FOR_ORGANIZATION_TYPE), which the CIT pages meet through
+ * B02-DNN: the hidden-chart type it names ('household', 'micro'), 'other'
+ * for another type, null for any other error. The page says it in its
+ * own words, never the server's.
+ */
+export function formTypeRefusal(err: unknown): string | null {
+  const e = err as {
+    code?: unknown;
+    details?: { reason?: unknown; organizationType?: unknown } | null;
+  } | null;
+  if (
+    e?.code !== 'BUSINESS_RULE_VIOLATION' ||
+    e.details?.reason !== 'FORM_NOT_FOR_ORGANIZATION_TYPE'
+  )
+    return null;
+  const type = e.details.organizationType;
+  return typeof type === 'string' && HIDDEN_CHART_TYPES.includes(type)
+    ? type
+    : 'other';
+}

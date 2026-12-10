@@ -13,7 +13,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 import { today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -28,6 +28,7 @@ import {
   type CitInputs,
   type CitQuarters,
 } from '../lib/citQuarters';
+import { formTypeRefusal, hiddenChartType } from '../lib/organizationType';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -51,8 +52,19 @@ const years = computed(() => {
   return out;
 });
 
+/**
+ * ui r148a (Product/UX 112b S2): a household business or a micro-enterprise
+ * isn't read here (the quarters read B02-DNN, a Circular 133 form): said in
+ * the page's words, with no form and no read. `typeRefused` is the same
+ * from the server (the type changed under the page).
+ */
+const typeRefused = ref<string | null>(null);
+const hidden = computed(
+  () => hiddenChartType(session.companyView) ?? typeRefused.value
+);
 /** What the address asks for: the view's query (the year is enough). */
 const asked = computed(() => {
+  if (hidden.value) return null;
   const i = citInputsOf(route.query);
   const q = citQuery({ ...i, year: i.year || defaultYear() });
   return 'query' in q ? q.query : null;
@@ -74,6 +86,11 @@ const view = useLoad<{ cit: CitQuarters } | { refused: string }>(async () => {
     );
     return { cit: out.citQuarters };
   } catch (err) {
+    const type = formTypeRefusal(err);
+    if (type) {
+      typeRefused.value = type;
+      return { refused: '' };
+    }
     const refused = citRefusalKey(err);
     if (refused) return { refused };
     // The view's own field refusal (the prior year above Q1's set-aside).
@@ -151,11 +168,31 @@ const fields = [
     data-test="cit-quarters"
   >
     <h1 class="text-2xl font-semibold">{{ t('citQuarters.title') }}</h1>
-    <Alert tone="warn" data-test="cit-quarters-preview">{{
+    <Alert v-if="!hidden" tone="warn" data-test="cit-quarters-preview">{{
       t('vatReturn.preview')
     }}</Alert>
+    <!-- ui r148a: a type these quarters aren't read for: words, no form. -->
+    <Alert v-if="hidden" tone="info" data-test="cit-quarters-hidden-chart">
+      {{ t(`cit.hiddenChart.${hidden}`) }}
+      <router-link
+        v-if="hidden !== 'other'"
+        class="link"
+        :to="{
+          name: hidden === 'household' ? 'household' : 'accounting-books',
+        }"
+        data-test="cit-quarters-hidden-chart-link"
+        >{{
+          t(
+            hidden === 'household'
+              ? 'forms.householdLink'
+              : 'forms.booksLinkPlain'
+          )
+        }}</router-link
+      >
+    </Alert>
 
     <form
+      v-if="!hidden"
       class="grid gap-4 sm:grid-cols-2"
       data-test="cit-quarters-form"
       novalidate
@@ -211,13 +248,16 @@ const fields = [
     </form>
 
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Alert v-if="refused" tone="info" data-test="cit-quarters-refused">{{
-      t(refused)
-    }}</Alert>
+    <Alert
+      v-if="refused && !hidden"
+      tone="info"
+      data-test="cit-quarters-refused"
+      >{{ t(refused) }}</Alert
+    >
     <p v-if="view.loading.value && !cit" class="text-text-muted">
       {{ t('app.loading') }}
     </p>
 
-    <CitQuartersSheet v-if="cit" :cit="cit" />
+    <CitQuartersSheet v-if="cit && !hidden" :cit="cit" />
   </main>
 </template>
