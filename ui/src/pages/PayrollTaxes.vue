@@ -17,6 +17,7 @@ import { t } from '../lib/session';
 import { amt, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
+import { focusAfter } from '../lib/focusHeading';
 import {
   PAYROLL_YEARS,
   pastDueElsewhere,
@@ -117,6 +118,27 @@ watch(
   },
   { immediate: true }
 );
+
+/**
+ * After a past-due quarter's link (Product/UX 103p v2 S4-2): focus goes to
+ * that quarter's heading once it is shown, so a keyboard or screen-reader
+ * user lands on what changed.
+ */
+const focusQuarter = ref<{ q: string; year: string } | null>(null);
+function openPastDue(x: { q: string | number; year: string | number }) {
+  focusQuarter.value = { q: String(x.q), year: String(x.year) };
+}
+watch(taxes, (now) => {
+  const want = focusQuarter.value;
+  if (!want || !now) return;
+  if (
+    String(now.form941.quarter) !== want.q ||
+    String(now.form941.year) !== want.year
+  )
+    return;
+  focusQuarter.value = null;
+  void focusAfter('[data-test=payroll-taxes-heading]');
+});
 
 async function csv() {
   return taxes.value ? payrollTaxesCsv(taxes.value) : undefined;
@@ -246,6 +268,7 @@ onBeforeUnmount(donePrinting);
             }"
             class="underline"
             data-test="payroll-taxes-past-due-link"
+            @click="openPastDue(x)"
             >{{
               t('payrollTaxes.pastDueOpen', {
                 quarter: t('payrollTaxes.heading', {
