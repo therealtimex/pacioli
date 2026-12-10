@@ -176,6 +176,7 @@
         { "value": "AccountContributionChanged", "label": "Account Contribution Changed" },
         { "value": "AccountScheduleCLineChanged", "label": "Account Schedule C Line Changed" },
         { "value": "AccountForm1120LineChanged", "label": "Account Form 1120 Line Changed" },
+        { "value": "AccountForm1120SLineChanged", "label": "Account Form 1120-S Line Changed" },
         { "value": "ContributionValueChanged", "label": "Contribution Value Changed" },
         { "value": "DonorLetterRecorded", "label": "Donor Letter Recorded" },
         { "value": "DonorRestrictionAdded", "label": "Donor Restriction Added" },

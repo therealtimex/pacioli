@@ -256,6 +256,131 @@
       ]
     },
     {
+      "fieldname": "form1120sLine",
+      "label": "Form 1120-S Line",
+      "fieldtype": "Select",
+      "hidden": true,
+      "description": "#101 (US S corporations): the Form 1120-S line this income or expense account goes on, for get_form_1120s_summary: a page-1 line, a Schedule K line (K4, K12a, ...: items an S corporation states separately), \"meals\" or \"outside\". Empty: the default by its type and name. A group's line applies to its sub-accounts that have none. Set by set_account_form_1120s_line.",
+      "options": [
+        {
+          "value": "",
+          "label": "Default (by type and name)"
+        },
+        {
+          "value": "1a",
+          "label": "1a Gross receipts or sales"
+        },
+        {
+          "value": "1b",
+          "label": "1b Less returns and allowances"
+        },
+        {
+          "value": "2",
+          "label": "2 Cost of goods sold"
+        },
+        {
+          "value": "4",
+          "label": "4 Net gain (loss) from Form 4797"
+        },
+        {
+          "value": "5",
+          "label": "5 Other income (loss)"
+        },
+        {
+          "value": "7",
+          "label": "7 Compensation of officers"
+        },
+        {
+          "value": "8",
+          "label": "8 Salaries and wages"
+        },
+        {
+          "value": "9",
+          "label": "9 Repairs and maintenance"
+        },
+        {
+          "value": "10",
+          "label": "10 Bad debts"
+        },
+        {
+          "value": "11",
+          "label": "11 Rents"
+        },
+        {
+          "value": "12",
+          "label": "12 Taxes and licenses"
+        },
+        {
+          "value": "13",
+          "label": "13 Interest"
+        },
+        {
+          "value": "14",
+          "label": "14 Depreciation"
+        },
+        {
+          "value": "15",
+          "label": "15 Depletion"
+        },
+        {
+          "value": "16",
+          "label": "16 Advertising"
+        },
+        {
+          "value": "17",
+          "label": "17 Pension, profit-sharing, etc., plans"
+        },
+        {
+          "value": "18",
+          "label": "18 Employee benefit programs"
+        },
+        {
+          "value": "19",
+          "label": "19 Energy efficient commercial buildings deduction"
+        },
+        {
+          "value": "20",
+          "label": "20 Other deductions"
+        },
+        {
+          "value": "K4",
+          "label": "Schedule K 4 Interest income"
+        },
+        {
+          "value": "K5a",
+          "label": "Schedule K 5a Ordinary dividends"
+        },
+        {
+          "value": "K6",
+          "label": "Schedule K 6 Royalties"
+        },
+        {
+          "value": "K3a",
+          "label": "Schedule K 3a Other gross rental income"
+        },
+        {
+          "value": "K8a",
+          "label": "Schedule K 8a Net long-term capital gain"
+        },
+        {
+          "value": "K12a",
+          "label": "Schedule K 12a Cash charitable contributions"
+        },
+        {
+          "value": "K16c",
+          "label": "Schedule K 16c Nondeductible expenses"
+        },
+        {
+          "value": "meals",
+          "label": "Meals (line 20, at the year’s share)"
+        },
+        {
+          "value": "outside",
+          "label": "Outside Form 1120-S"
+        }
+      ]
+    },
+    {
       "fieldname": "scheduleLLine",
       "label": "Schedule L Line (Form 1120, 1120-S)",
       "fieldtype": "Select",
