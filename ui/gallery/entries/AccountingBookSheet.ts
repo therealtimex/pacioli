@@ -13,7 +13,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'AccountingBookSheet.vue',
   about:
-    'One accounting book of Circular 133 (issue 108), S12-DNN here: its own columns, the Vietnamese headings with the reader’s words under them, the letters row, each party’s section with the form’s fixed rows, entries opening their documents, and the book’s self-check (an alert above the book when it doesn’t tie).',
+    'One accounting book of Circular 133 (issue 108), S12-DNN here: its own columns, the Vietnamese headings with the reader’s words under them, the letters row, each party’s section with the form’s fixed rows (their words in the reader’s language under them), entries opening their documents, and the book’s self-check (an alert above the book when it doesn’t tie).',
   states: [
     {
       id: 'default',
@@ -34,6 +34,13 @@ export default defineEntry({
       label:
         'The self-check doesn’t tie: said above the book, and why under it',
       render: () => sheet(S12_DIFFERS),
+    },
+    {
+      id: 'empty',
+      kind: 'other',
+      label:
+        'Nothing in the book for the period: its checks only, no empty table (ui r147)',
+      render: () => sheet({ ...S12_TIES, sections: [] }),
     },
     {
       id: 'long',

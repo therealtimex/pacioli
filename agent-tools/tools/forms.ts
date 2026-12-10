@@ -24,9 +24,11 @@ import {
 } from 'models/organizationType';
 import { AgentToolError, fieldError } from '../errors';
 import {
+  AppliesAt,
   hiddenChartType,
   isHiddenChartType,
   notOnHiddenChartWords,
+  typeAt,
 } from '../hiddenChartRefusal';
 import {
   EvaluatedAccountTable,
@@ -112,23 +114,6 @@ export async function assertFormForCompany(
       organizationType: type,
     }
   );
-}
-
-/**
- * agent r191 (112b follow-up 8): the type a list judges by: the one in
- * force on `asOf`, else today's; `typeOverride` (the types-in-force read)
- * names it outright.
- */
-export interface AppliesAt {
-  asOf?: string;
-  type?: string | null;
-}
-
-export async function typeAt(fyo: Fyo, at: AppliesAt): Promise<string | null> {
-  if ('type' in at) return at.type ?? null;
-  return at.asOf
-    ? organizationTypeOn(fyo, at.asOf)
-    : storedOrganizationType(fyo);
 }
 
 export async function formApplies(
