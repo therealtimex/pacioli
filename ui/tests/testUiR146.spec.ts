@@ -210,7 +210,10 @@ test('ui r146 1a: the server offers tt99 with its own chart (tools r137): the se
   );
   t.ok(
     /create_draft_opening_from_tt200/.test(
-      fs.readFileSync(path.join(root, 'agent-tools/tools/tt200Opening.ts'), 'utf8')
+      fs.readFileSync(
+        path.join(root, 'agent-tools/tools/tt200Opening.ts'),
+        'utf8'
+      )
     ),
     'the tool the words name is the agent’s (agent r186)'
   );
@@ -250,7 +253,10 @@ for (const lang of LANGS) {
         [false, m['orgType.tt99']],
         'offered, by its name alone'
       );
-      t.notOk(page.one('setup-type-brings'), 'tt133 (the default): nothing more');
+      t.notOk(
+        page.one('setup-type-brings'),
+        'tt133 (the default): nothing more'
+      );
       await choose(page.root, 'setup-org-type', 'tt99');
       t.equal(
         flat(page.one('setup-type-brings')),
@@ -384,12 +390,42 @@ const formsFor = (t99: boolean) => ({
   statutoryForms: {
     count: 7,
     forms: [
-      summary('VN-B01a-DNN', 'Báo cáo tình hình tài chính', B133, 'position', !t99),
-      summary('VN-B02-DNN', 'Báo cáo kết quả hoạt động kinh doanh', B133, 'period', !t99),
+      summary(
+        'VN-B01a-DNN',
+        'Báo cáo tình hình tài chính',
+        B133,
+        'position',
+        !t99
+      ),
+      summary(
+        'VN-B02-DNN',
+        'Báo cáo kết quả hoạt động kinh doanh',
+        B133,
+        'period',
+        !t99
+      ),
       summary('VN-F01-DNN', 'Bảng cân đối tài khoản', B133, 'period', !t99),
-      summary('VN-B01-DN', 'Báo cáo tình hình tài chính (B01-DN)', B99, 'position', t99),
-      summary('VN-B02-DN', 'Báo cáo kết quả hoạt động kinh doanh (B02-DN)', B99, 'period', t99),
-      summary('VN-B03-DN', 'Báo cáo lưu chuyển tiền tệ (B03-DN)', B99, 'period', t99),
+      summary(
+        'VN-B01-DN',
+        'Báo cáo tình hình tài chính (B01-DN)',
+        B99,
+        'position',
+        t99
+      ),
+      summary(
+        'VN-B02-DN',
+        'Báo cáo kết quả hoạt động kinh doanh (B02-DN)',
+        B99,
+        'period',
+        t99
+      ),
+      summary(
+        'VN-B03-DN',
+        'Báo cáo lưu chuyển tiền tệ (B03-DN)',
+        B99,
+        'period',
+        t99
+      ),
       summary(
         'IN-SCHEDULE-III-BS',
         'Balance Sheet',
@@ -708,6 +744,11 @@ async function retry(page: Any) {
   await settle(6);
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Wait for a condition (a busy machine is slow), up to `ms`. */
+async function until(ok: () => boolean, ms = 5000) {
+  for (let waited = 0; !ok() && waited < ms; waited += 25) await sleep(25);
+  await settle(4);
+}
 
 test('ui r146 2a: a credit note’s adjusting e-invoice: the invoice it adjusts, linked; queued behind it, waiting for it; an original lists its credit notes', async (t) => {
   const m = words('en');
@@ -862,7 +903,11 @@ for (const lang of LANGS) {
     );
     t.equal(
       lib.reasonWords(
-        { kind: 'adjusting', reason: 'new-reason', reasonText: 'The server’s.' },
+        {
+          kind: 'adjusting',
+          reason: 'new-reason',
+          reasonText: 'The server’s.',
+        },
         tr
       ),
       'The server’s.',
@@ -967,7 +1012,7 @@ test('ui r146 2e: after a retry the page reads again while it’s being sent, th
   const s = await import('../gallery/sample/einvoices');
   const lib = await import('../src/lib/einvoices');
   const kept = [...lib.RETRY_REREADS_MS];
-  lib.RETRY_REREADS_MS.splice(0, kept.length, 150, 300, 450);
+  lib.RETRY_REREADS_MS.splice(0, kept.length, 400, 800, 1200);
   try {
     t.deepEqual(kept, [3000, 10000, 30000], 'at 3, 10 and 30 s');
     // Never settles: still being sent after the last read.
@@ -981,15 +1026,17 @@ test('ui r146 2e: after a retry the page reads again while it’s being sent, th
         m['einv.retry.done.sending'],
         'being sent: said, and it reads again'
       );
-      await sleep(600);
-      await settle(4);
+      await until(
+        () =>
+          flat(slow.page.one('einvoice-retried')) === m['einv.retry.done.still']
+      );
       t.equal(slow.reads.length, 1 + 1 + 3, 'three more reads, then none');
       t.equal(
         flat(slow.page.one('einvoice-retried')),
         m['einv.retry.done.still'],
         'still being sent: reload to see'
       );
-      await sleep(300);
+      await sleep(900);
       t.equal(slow.reads.length, 5, 'and it has stopped');
     } finally {
       slow.page.unmount();
@@ -1005,13 +1052,17 @@ test('ui r146 2e: after a retry the page reads again while it’s being sent, th
         m['einv.retry.done.queued'],
         'queued again'
       );
-      await sleep(600);
-      await settle(4);
+      await until(
+        () =>
+          flat(done.page.one('einvoice-retried')) ===
+          m['einv.retry.done.issued']
+      );
       t.equal(
         flat(done.page.one('einvoice-retried')),
         m['einv.retry.done.issued'],
         'then issued: said'
       );
+      await sleep(900);
       t.equal(
         flat(done.page.one('einvoice-state')),
         m['einv.state.issued'],
@@ -1027,7 +1078,7 @@ test('ui r146 2e: after a retry the page reads again while it’s being sent, th
     });
     await retry(left.page);
     left.page.unmount();
-    await sleep(600);
+    await sleep(1600);
     t.equal(left.reads.length, 2, 'the page left: no more reads');
   } finally {
     lib.RETRY_REREADS_MS.splice(0, 3, ...kept);
@@ -1331,7 +1382,10 @@ test('ui r146: words in en, vi and pl; no issue number written as a colour', (t)
       [],
       `${lang}: every new key`
     );
-    t.notOk(m['citQuarters.problem.estimate'], `${lang}: the estimate isn’t asked for`);
+    t.notOk(
+      m['citQuarters.problem.estimate'],
+      `${lang}: the estimate isn’t asked for`
+    );
     const params = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
     for (const k of [...keys, 'einv.code.PACIOLI_NO_CREDENTIALS'])
       t.equal(
