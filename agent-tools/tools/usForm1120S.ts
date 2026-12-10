@@ -446,18 +446,25 @@ export interface AAAFigures {
   beyond: bigint | null;
 }
 
-const ADDITION_K = ['3c', '4', '5a', '6', '8a'];
-const REDUCTION_K = ['12a', '16c'];
+/**
+ * Schedule M-2 column (a) (I-1120S, Column (a), and its Example): line 3
+ * adds the separately stated income (Schedule K 2–10, income only); line
+ * 5 takes away their losses, the separately stated deductions (11–12e) and
+ * the nondeductible expenses (16c). Lines Pacioli doesn't compute count 0.
+ */
+const ADDITION_K = ['2', '3c', '4', '5a', '6', '7', '8a', '9', '10'];
+const REDUCTION_K = ['11', '12a', '12b', '12c', '12d', '12e', '16c'];
 
 /** Line 2–8 of column (a) from a year's figures and its opening. */
-function aaaLines(
-  f: YearFigures,
+export function aaaLines(
+  f: { page1: Record<string, bigint>; k: Record<string, bigint> },
   opening: AAAFigures['opening']
 ): Omit<AAAFigures, 'opening'> {
   const l22 = f.page1['22'];
-  const add = ADDITION_K.reduce((t, l) => t + (f.k[l] > 0n ? f.k[l] : 0n), 0n);
+  const kOf = (l: string) => f.k[l] ?? 0n;
+  const add = ADDITION_K.reduce((t, l) => t + (kOf(l) > 0n ? kOf(l) : 0n), 0n);
   const lossK = ADDITION_K.reduce(
-    (t, l) => t + (f.k[l] < 0n ? f.k[l] : 0n),
+    (t, l) => t + (kOf(l) < 0n ? kOf(l) : 0n),
     0n
   );
   const reduce = REDUCTION_K.reduce((t, l) => t + (f.k[l] ?? 0n), 0n);
@@ -894,14 +901,14 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
     };
   });
 
-  /* ---- Schedule B question 11 ---- */
+  /* ---- Schedule B question 11: income or net gain only (I-1120S) ---- */
+  const positive = (v: bigint | undefined) => (v && v > 0n ? v : 0n);
   const totalReceipts =
     (f.page1['1a'] ?? 0n) +
     (f.page1['4'] ?? 0n) +
     (f.page1['5'] ?? 0n) +
     table.totalReceiptsK.reduce(
-      (t, l) =>
-        t + (l === '3a' ? f.sums.get(`${K_PREFIX}3a`) ?? 0n : f.k[l] ?? 0n),
+      (t, l) => t + positive(l === '3a' ? f.sums.get(`${K_PREFIX}3a`) : f.k[l]),
       0n
     );
   const small = smallCorporationTest(
@@ -954,7 +961,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       distributions: fromCents(named.get(sh.party) ?? 0n),
     }));
     k1Note =
-      'Each box is the Schedule K line by share-days (per share, per day; the seller holds on the day of a sale): the boxes add up to the line exactly. Box 16 code D is the shareholder’s own distributions.';
+      'Each box is the Schedule K line by share-days (per share, per day; the seller holds on the day of a sale): the boxes add up to the line exactly. Box 12 holds the cash contributions; its code (A at 60%, B at 30%) is the preparer’s. Box 16 code D is the shareholder’s own distributions.';
   } catch (e) {
     if (!(e instanceof ShareAllocationError)) throw e;
     k1Note =
@@ -1186,7 +1193,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       item: 'distributions-not-named',
       line: 'K 16d',
       amount: fromCents(unnamed),
-      note: 'Distributions with no shareholder on the ledger row: in line 16d, on no K-1 (box 16 code D) and out of the proportion check. Name the shareholder on the entry’s line.',
+      note: 'Distributions with no shareholder on the ledger row: in line 16d, on no K-1 (box 16 code D) and out of the proportion check. Name the shareholder on the entry’s payable line (an equity line takes no party).',
     });
   if (aaa.netNegativeAdjustment && opening.amount !== null)
     forThePreparer.push({
@@ -1279,7 +1286,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         note: opening.note,
       },
       distributions: distributionsOut,
-      note: 'Column (a), the accumulated adjustments account: line 1 is the previous year’s line 8. Additions are line 22’s income and the separately stated income (Schedule K 3c, 4, 5a, 6, 8a); reductions its loss, separately stated losses and deductions (12a) and nondeductible expenses (16c). Distributions reduce it but not below zero; it may be negative at the year’s end. Columns (b)–(d) are the preparer’s.',
+      note: 'Column (a), the accumulated adjustments account: line 1 is the previous year’s line 8. Line 3 is the separately stated income (Schedule K 2–10); line 5 their losses, the separately stated deductions (11–12e) and the nondeductible expenses (16c), as the instructions’ example reads. When the reductions exceed the additions (a net negative adjustment), distributions are figured on the AAA before it. Distributions reduce it but not below zero; it may be negative at the year’s end. Columns (b)–(d) are the preparer’s.',
     },
     schedules: {
       smallCorporation: { ...small, question11: small.small },
@@ -1419,7 +1426,7 @@ export function form1120SCsv(r: Form1120SSummary): string {
 export const getForm1120SSummary: ReadTool = {
   name: 'get_form_1120s_summary',
   kind: 'read',
-  description: `United States S corporations (#101, preview): a tax year's books on Form 1120-S, U.S. Income Tax Return for an S Corporation. Only for a US company that is an S corporation (organization type "${S_CORP}") on every day of the tax year (BUSINESS_RULE_VIOLATION, details.reason FORM_1120S_NOT_AN_S_CORPORATION, otherwise; a year it elected in is the preparer's), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't posted). \`taxYear\` is the calendar year, or the fiscal year that begins in it. \`page1\`: lines 1a to 28 as printed: trade or business items only, totals 1c, 3, 6, 21 and **22 (ordinary business income)** worked out, 23a–28 listed (amount null: the preparer's; no tax is computed). An account goes on the line the company set (set_account_form_1120s_line, or a group's) or its default by type, Standard name or words; \`by\` says which. \`scheduleK\`: line 1 is line 22; interest (4), dividends (5a), royalties (6), rents (3a/3c), capital gains (8a) and cash charitable contributions (12a) are stated separately there, never on page 1; fines, penalties, entertainment and the meals not deductible (line 20 holds 50%) are nondeductible expenses (16c); 16d is the year's distributions (debits to retained-earnings accounts such as Shareholder Distributions against cash or property); 18 the income reconciliation; lines the books don't hold are listed (null). \`outside\`: accounts on neither (federal income tax, the books' gain or loss on an asset sale, or the company's choice), each with its why. \`unmapped\`: on no line, never guessed; \`complete\` false while any. \`tie\`: line 18 against the net income per books, each difference named. \`scheduleL\`: the books' balance sheet at the year's start and end (lines 1–27; the equity lines are the 1120-S's own: 22 capital stock, 23 paid-in capital, 24 retained earnings, 25 adjustments, 26 treasury stock). \`scheduleM2\`: column (a), the AAA: line 1 is the previous year's line 8, as the owner stated it (sCorpOpeningAAA on the approver surface), else Pacioli's own figure for that year, else zero in the first year as an S corporation, else unknown (null, and \`opening.note\` says what to state); distributions reduce it but not below zero; columns (b)–(d) are the preparer's (null). \`k1\`: each shareholder's Schedule K-1: \`shareDays\`, \`percent\`, each box (1 = line 22, and the separately stated lines) by share-days, adding up to the line exactly, and box 16 code D, their own distributions (the ledger row's party); null with \`k1Note\` when the year's shareholders aren't all recorded. \`checks\`, listed, never refused: no-wages (a shareholder with distributions and no W-2 wages for their stated payroll code; "unknown" without a code or employee totals), out-of-proportion (distributions vs share-days, over 1 percentage point), beyond-aaa. \`schedules\`: Schedule B question 11 (total receipts and assets both under 250,000: L and M-1 not required). \`forThePreparer\`: listed, never decided. Schedule M-1 comes in a later version. Amounts are decimal strings in dollars. ${FORM_1120S_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  description: `United States S corporations (#101, preview): a tax year's books on Form 1120-S, U.S. Income Tax Return for an S Corporation. Only for a US company that is an S corporation (organization type "${S_CORP}") on every day of the tax year (BUSINESS_RULE_VIOLATION, details.reason FORM_1120S_NOT_AN_S_CORPORATION, otherwise; a year it elected in is the preparer's), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't posted). \`taxYear\` is the calendar year, or the fiscal year that begins in it. \`page1\`: lines 1a to 28 as printed: trade or business items only, totals 1c, 3, 6, 21 and **22 (ordinary business income)** worked out, 23a–28 listed (amount null: the preparer's; no tax is computed). An account goes on the line the company set (set_account_form_1120s_line, or a group's) or its default by type, Standard name or words; \`by\` says which. \`scheduleK\`: line 1 is line 22; interest (4), dividends (5a), royalties (6), rents (3a/3c), capital gains (8a) and cash charitable contributions (12a) are stated separately there, never on page 1; fines, penalties, entertainment and the meals not deductible (line 20 holds 50%) are nondeductible expenses (16c); 16d is the year's distributions (debits to retained-earnings accounts such as Shareholder Distributions against cash or property); 18 the income reconciliation; lines the books don't hold are listed (null). \`outside\`: accounts on neither (federal income tax, the books' gain or loss on an asset sale, or the company's choice), each with its why. \`unmapped\`: on no line, never guessed; \`complete\` false while any. \`tie\`: line 18 against the net income per books, each difference named. \`scheduleL\`: the books' balance sheet at the year's start and end (lines 1–27; the equity lines are the 1120-S's own: 22 capital stock, 23 paid-in capital, 24 retained earnings, 25 adjustments, 26 treasury stock). \`scheduleM2\`: column (a), the AAA: line 1 is the previous year's line 8, as the owner stated it (sCorpOpeningAAA on the approver surface), else Pacioli's own figure for that year, else zero in the first year as an S corporation, else unknown (null, and \`opening.note\` says what to state); distributions reduce it but not below zero; columns (b)–(d) are the preparer's (null). \`k1\`: each shareholder's Schedule K-1: \`shareDays\`, \`percent\`, each box (1 = line 22, and the separately stated lines) by share-days, adding up to the line exactly, and box 16 code D, their own distributions (the shareholder the entry names on its payable line; an equity line takes no party); null with \`k1Note\` when the year's shareholders aren't all recorded. \`checks\`, listed, never refused: no-wages (a shareholder with distributions and no W-2 wages for their stated payroll code; "unknown" without a code or employee totals), out-of-proportion (distributions vs share-days, over 1 percentage point), beyond-aaa. \`schedules\`: Schedule B question 11 (total receipts and assets both under 250,000: L and M-1 not required). \`forThePreparer\`: listed, never decided. Schedule M-1 comes in a later version. Amounts are decimal strings in dollars. ${FORM_1120S_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await form1120SSummary(ctx, args);

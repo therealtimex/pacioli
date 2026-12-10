@@ -34,7 +34,7 @@ import {
 import usAccount from 'schemas/regional/us/Account.json';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
-import { aaaFor } from '../tools/usForm1120S';
+import { aaaFor, aaaLines } from '../tools/usForm1120S';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -778,6 +778,39 @@ test('payroll codes: refused when taken or not a code', async (t) => {
       [B, 'E009'],
     ],
     'GET settings shows them'
+  );
+  t.end();
+});
+
+test('the AAA: the instructions’ own example (I-1120S, Schedule M-2, Example)', (t) => {
+  // Line 22 10,000; K 2 (3,000); 4 4,000; 5a 16,000; 12a 24,000; 12e 3,000;
+  // 16c 6,000; 16d 65,000; starting balances of zero (dollars, as cents).
+  const c = (d: number) => BigInt(d * 100);
+  const x = aaaLines(
+    {
+      page1: { '22': c(10000) },
+      k: {
+        '2': c(-3000),
+        '4': c(4000),
+        '5a': c(16000),
+        '12a': c(24000),
+        '12e': c(3000),
+        '16c': c(6000),
+        '16d': c(65000),
+      },
+    },
+    { amount: 0n, by: 'stated', note: '' }
+  );
+  t.deepEqual(
+    [
+      ['1', '2', '3', '4', '5', '6', '7', '8'].map(
+        (l) => Number(x.lines[l as keyof typeof x.lines]) / 100
+      ),
+      x.netNegativeAdjustment,
+      Number(x.beyond) / 100,
+    ],
+    [[0, 10000, 20000, 0, -36000, -6000, 0, -6000], true, 65000],
+    'line 3 20,000 (K 4 and 5a); line 5 36,000 (K 2, 12a, 12e, 16c); line 7 zero: distributions can’t reduce the AAA below zero'
   );
   t.end();
 });

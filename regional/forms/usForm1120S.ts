@@ -322,7 +322,7 @@ export const FORM_1120S_YEARS: readonly Form1120SYear[] = [
         label: 'Cash charitable contributions',
         kind: 'keys',
         in18: -1,
-        k1: '12 A',
+        k1: '12',
       },
       {
         line: '12b',
