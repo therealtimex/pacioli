@@ -52,12 +52,14 @@ const spec = (name: string, body: string) => {
 /** scripts/test.sh as the team runs it, without the parent run's timing. */
 function testSh(
   args: string[],
-  script = path.join(ROOT, 'scripts', 'test.sh')
+  script = path.join(ROOT, 'scripts', 'test.sh'),
+  more: Record<string, string> = {}
 ) {
   const env = { ...process.env };
   delete env.PACIOLI_TEST_TIMES;
   delete env.PACIOLI_TEST_SHARDS;
   delete env.PACIOLI_TEST_RECORD_TIMES;
+  Object.assign(env, more);
   const out = spawnSync('sh', [script, ...args], {
     cwd: ROOT,
     env,
@@ -173,6 +175,20 @@ test('the joined TAP: numbered again; a crashed shard is a failing test', (t) =>
     [1, 1],
     'exit 134 (out of memory) with no failing test: a crash'
   );
+  const afterRed = shards.joinTap([
+    {
+      index: 0,
+      shard: { files: ['y'] },
+      code: 134,
+      signal: null,
+      tap: tap(['not ok', 'ok'], false),
+    },
+  ]);
+  t.deepEqual(
+    [afterRed.failed, afterRed.crashed],
+    [2, 1],
+    'no plan after a failing test (verifier-2 r103 S3-1): the failure and a crash'
+  );
   t.end();
 });
 
@@ -251,7 +267,7 @@ test('test.sh --shards 2: a shard whose process is killed fails the run', (t) =>
   t.equal(out.status, 1, 'exit 1');
   t.ok(
     /shard \d crashed/.test(out.stdout),
-    `named: ${/not ok.*crashed.*/.exec(out.stdout)?.[0] ?? ''}`
+    `named: ${/✖ .*crashed.*/.exec(out.stdout)?.[0] ?? ''}`
   );
   t.ok(
     /^\s*passing:\s+1$/m.test(out.stdout),
@@ -262,6 +278,54 @@ test('test.sh --shards 2: a shard whose process is killed fails the run', (t) =>
     'suite has failures',
     "push-gated's checks: not pushed"
   );
+  t.end();
+});
+
+test('test.sh --shards 2: a shard killed after a failing test is still a crash (verifier-2 r103 S3-1)', (t) => {
+  const ok = spec(
+    'ok3.spec.cjs',
+    "test('passes', (t) => { t.ok(true, 'fine'); t.end(); });"
+  );
+  const redThenKilled = spec(
+    'redkilled.spec.cjs',
+    [
+      "test('red', (t) => { t.equal(1, 2, 'a red check'); t.end(); });",
+      "test('dies', () => { process.kill(process.pid, 'SIGKILL'); });",
+    ].join('\n')
+  );
+  const out = testSh(['--shards', '2', ok, redThenKilled]);
+  t.equal(out.status, 1, 'exit 1');
+  t.ok(/a red check/.test(out.stdout), 'the red check named');
+  t.ok(
+    /shard \d crashed/.test(out.stdout),
+    `and the crash named: ${/✖ .*crashed.*/.exec(out.stdout)?.[0] ?? ''}`
+  );
+  t.ok(/^\s*failing:\s+2$/m.test(out.stdout), 'two failing');
+  t.end();
+});
+
+test('test.sh: a named spec that does not exist fails the run, sharded or not (verifier-2 r103 S2-1)', (t) => {
+  const ok = spec(
+    'ok4.spec.cjs',
+    "test('passes', (t) => { t.ok(true, 'fine'); t.end(); });"
+  );
+  const nope = path.join(dir, 'nope.spec.cjs');
+  for (const [how, args, env] of [
+    ['--shards 2', ['--shards', '2', ok, nope], {}],
+    ['PACIOLI_TEST_SHARDS=2', [ok, nope], { PACIOLI_TEST_SHARDS: '2' }],
+    ['one process', [ok, nope], {}],
+  ] as [string, string[], Record<string, string>][]) {
+    const out = testSh(args, undefined, env);
+    t.deepEqual(
+      [
+        out.status,
+        out.stderr.includes(`no such spec file: ${nope}`),
+        /passing:/.test(out.stdout),
+      ],
+      [1, true, false],
+      `${how}: exit 1, the file named, nothing run`
+    );
+  }
   t.end();
 });
 

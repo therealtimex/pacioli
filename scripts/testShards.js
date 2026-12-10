@@ -94,9 +94,19 @@ function specFiles(args) {
   // with the same glob).
   const glob = require('module').createRequire(require.resolve('tape'))('glob');
   const files = [];
+  const missing = [];
   for (const a of args)
     if (glob.hasMagic(a)) files.push(...glob.sync(a));
     else if (fs.existsSync(a)) files.push(a);
+    else missing.push(a);
+  // A named file that isn't there fails the run, as tape fails on it in one
+  // process (verifier-2 r103 S2-1); test.sh refuses it first.
+  if (missing.length) {
+    process.stderr.write(
+      `scripts/test.sh: no such spec file: ${missing.join(', ')}\n`
+    );
+    process.exit(1);
+  }
   const norm = (f) => path.relative(ROOT, path.resolve(ROOT, f));
   return [...new Set(files.map(norm))].sort();
 }
@@ -264,11 +274,9 @@ function joinTap(results) {
     // A shard that died inside a failure's block: close it.
     if (inYaml) lines.push('  ...');
     // A shard ended by a signal, or one that failed with no failing test
-    // to show for it, or never closed its plan: it crashed.
-    const crash =
-      r.signal !== null ||
-      (r.code !== 0 && !sawFail) ||
-      (!sawPlan && r.code === 0);
+    // to show for it, or never closed its plan (tape prints it last), even
+    // after a failing test (verifier-2 r103 S3-1): it crashed.
+    const crash = r.signal !== null || (r.code !== 0 && !sawFail) || !sawPlan;
     if (crash) {
       n += 1;
       failed += 1;

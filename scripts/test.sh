@@ -143,14 +143,23 @@ fi
 
 # The files tape will load: each pattern by tape's own glob (its own copy,
 # so the count can't drift from what tape loads; verifier-2 r37 note 2),
-# each plain argument as itself if it exists.
+# each plain argument as itself. A plain argument that doesn't exist is
+# refused here, so a sharded run can't drop it and go green (verifier-2
+# r103 S2-1; tape itself fails on it in one process).
 count=$(node -e '
   const fs = require("fs");
   // As tape itself resolves it, from its own folder.
   const glob = require("module").createRequire(require.resolve("tape"))("glob");
   let n = 0;
+  const missing = [];
   for (const a of process.argv.slice(1))
-    n += glob.hasMagic(a) ? glob.sync(a).length : fs.existsSync(a) ? 1 : 0;
+    if (glob.hasMagic(a)) n += glob.sync(a).length;
+    else if (fs.existsSync(a)) n += 1;
+    else missing.push(a);
+  if (missing.length) {
+    process.stderr.write("scripts/test.sh: no such spec file: " + missing.join(", ") + "\n");
+    process.exit(1);
+  }
   process.stdout.write(String(n));
 ' "$@") || exit 1
 echo "scripts/test.sh: $count spec file(s)"
