@@ -353,6 +353,24 @@ test('B03-DNN 2026: each line as worked out; its checks tie', async (t) => {
     [M(25), M(800), M(825)],
     'the comparative column is 2025: profit 25, capital 800, cash 825'
   );
+  // core2 r127 item 3 (bookkeeper, v0.4.8): 09 is what the circular adds
+  // under its heading 3, the changes 10 to 18; its English label says so.
+  // The Vietnamese label stays the circular's own words.
+  t.deepEqual(
+    [
+      line(f, '09').label.local,
+      line(f, '09').label.en,
+      cur(f, '09'),
+      cur(f, '20'),
+    ],
+    [
+      '3. Lợi nhuận từ hoạt động kinh doanh trước thay đổi vốn lưu động',
+      '3. Changes in working capital and other operating cash flows (09 = 10 + … + 18)',
+      M(-18),
+      M(46),
+    ],
+    "09: the circular's heading in Vietnamese; in English what it adds (10 to 18), so 20 = 01 + 02 + 09"
+  );
   t.end();
 });
 

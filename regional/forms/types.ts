@@ -213,6 +213,12 @@ export interface FormLine {
   /** Shown for information; no total refers to it (e.g. "of which"). */
   memo?: boolean;
   /**
+   * core2 r127: a line with no source that someone else fills says who,
+   * in words, where its figures would be (the result, the CSV, the PDF):
+   * "The accountant writes this note." (regional/forms/fill.ts).
+   */
+  fill?: Label;
+  /**
    * #108: a figure only a check reads (e.g. B03-DNN's 70 against B01a-DNN's
    * 110): in the result, flagged, but not printed (CSV, PDF).
    */
