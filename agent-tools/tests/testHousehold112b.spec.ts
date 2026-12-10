@@ -567,9 +567,12 @@ test('1. a period spanning a change of tax status: each status its own book', as
     {
       status: 'revenuePercent',
       book: 'VN-S2a-HKD',
-      changes: [{ status: 'revenuePercent', effectiveFrom: '2026-11-15' }],
+      changes: [
+        { status: 'notSubject', effectiveFrom: '2026-06-01' },
+        { status: 'revenuePercent', effectiveFrom: '2026-11-15' },
+      ],
     },
-    'bookFor as before (the status at the end, and the change)'
+    'bookFor as before (the status at the end, and each row taking effect inside the period)'
   );
 
   // No change inside the period: one part, the whole period.

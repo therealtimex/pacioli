@@ -148,6 +148,7 @@ import {
 import {
   HOUSEHOLD_TAX_STATUS_WORDS,
   householdCashInOut,
+  householdStatusSpans,
   requireHousehold,
   type HouseholdTaxStatusValue,
 } from './household';
@@ -2028,6 +2029,33 @@ const ROUTES: Record<
     const own = taxStatus.status
       ? HOUSEHOLD_TAX_STATUS_WORDS[taxStatus.status].books[0] ?? null
       : null;
+    const book = await read(fyo, 'get_accounting_book', {
+      book: own ?? 'VN-S1a-HKD',
+      fromDate: q.from,
+      toDate: q.to,
+    });
+    // task 112b (verifier and Product/UX v2 S3): each status's own book.
+    // The period is cut where the status in force changes; each span is
+    // read as its status's book (none: the revenue lines, S1a's read).
+    const spans = householdStatusSpans(taxStatus.history, q.from, q.to);
+    const parts = [];
+    for (const span of spans) {
+      const spanBook = span.status
+        ? HOUSEHOLD_TAX_STATUS_WORDS[span.status].books[0] ?? null
+        : null;
+      parts.push({
+        ...span,
+        book: spanBook,
+        read:
+          spans.length === 1
+            ? book
+            : await read(fyo, 'get_accounting_book', {
+                book: spanBook ?? 'VN-S1a-HKD',
+                fromDate: span.from,
+                toDate: span.to,
+              }),
+      });
+    }
     return {
       household: {
         from: q.from,
@@ -2044,11 +2072,8 @@ const ROUTES: Record<
             .map((h) => ({ status: h.status, effectiveFrom: h.effectiveFrom })),
         },
         cash: await householdCashInOut(fyo, q.from, q.to),
-        book: await read(fyo, 'get_accounting_book', {
-          book: own ?? 'VN-S1a-HKD',
-          fromDate: q.from,
-          toDate: q.to,
-        }),
+        book,
+        parts,
       },
     };
   },
