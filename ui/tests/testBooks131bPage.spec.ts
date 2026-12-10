@@ -30,6 +30,7 @@ const src = path.resolve(__dirname, '../src');
 const SHEET = path.join(src, 'components/HouseholdSheet.vue');
 const FORMS = path.join(src, 'pages/StatutoryForms.vue');
 const BOOKS = path.join(src, 'pages/AccountingBooks.vue');
+const LEDGER = path.join(src, 'pages/Ledger.vue');
 const TOKEN = 'synthetic-owner-key';
 
 let shared: typeof import('../src/lib/session') | null = null;
@@ -578,6 +579,95 @@ test('r132 item 4 (Product/UX r131b S3): a period that takes in another status�
     'a period inside the status’s days: neither line'
   );
   inside.unmount();
+});
+
+test('r132b item 1 (Product/UX r132 S3-1): the ledger names the Opening Entry in its opening, and marks one in the period', async (t) => {
+  const LEDGER_VIEW = (more: Record<string, unknown>) => ({
+    ledger: {
+      account: '1111 - Tiền Việt Nam',
+      isGroup: false,
+      accounts: ['1111 - Tiền Việt Nam'],
+      rootType: 'Asset',
+      currency: 'VND',
+      foreignCurrency: null,
+      from: '2026-01-01',
+      to: '2026-12-31',
+      openingFrom: null,
+      totals: { debit: '0.00', credit: '5000000.00' },
+      movement: '-5000000.00',
+      closingBalance: '15000000.00',
+      count: 1,
+      ...more,
+    },
+  });
+  const line = (name: string, extra: Record<string, unknown> = {}) => ({
+    date: '2026-01-01',
+    referenceType: 'JournalEntry',
+    referenceName: name,
+    account: '1111 - Tiền Việt Nam',
+    party: null,
+    remark: null,
+    debit: '0.00',
+    credit: '5000000.00',
+    balance: '15000000.00',
+    ...extra,
+  });
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang, 'tt133');
+    const m = words(lang);
+    const page = await mountPage(LEDGER, {
+      route: '/ledger?account=1111&from=2026-01-01&to=2026-12-31',
+      mocks: mocks(() =>
+        LEDGER_VIEW({
+          openingBalance: '20000000.00',
+          openingEntries: [{ name: 'JV-0001', date: '2026-01-01' }],
+          lines: [line('JV-0002')],
+        })
+      ),
+    });
+    await settle(8);
+    const named = page.one('ledger-opening-entries');
+    t.ok(
+      flat(named).includes(m['ledger.openingIncludes']) &&
+        hrefs(named).some((h) => h.endsWith('/JV-0001')),
+      `${lang}: the opening says it includes the Opening Entry, linked`
+    );
+    t.notOk(
+      flat(page.one('ledger-doc')).startsWith(m['ledger.openingEntry']),
+      `${lang}: the day-one expense is a journal entry`
+    );
+    page.unmount();
+
+    const later = await mountPage(LEDGER, {
+      route: '/ledger?account=1111&from=2026-01-01&to=2026-12-31',
+      mocks: mocks(() =>
+        LEDGER_VIEW({
+          openingBalance: '0.00',
+          openingEntries: [],
+          lines: [
+            line('JV-0003', {
+              openingEntry: true,
+              debit: '10000000.00',
+              credit: '0.00',
+              balance: '10000000.00',
+            }),
+          ],
+          totals: { debit: '10000000.00', credit: '0.00' },
+          closingBalance: '10000000.00',
+        })
+      ),
+    });
+    await settle(8);
+    t.deepEqual(
+      [
+        !!later.one('ledger-opening-entries'),
+        flat(later.one('ledger-doc')).startsWith(m['ledger.openingEntry']),
+      ],
+      [false, true],
+      `${lang}: an Opening Entry in the period says so on its line`
+    );
+    later.unmount();
+  }
 });
 
 test('r131b: teardown: the session as found, the globals this file added removed', (t) => {
