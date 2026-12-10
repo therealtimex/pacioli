@@ -620,10 +620,13 @@ test('refusals: a line used twice, a bank line out, no fee account, a non-Bank c
     net: '1.00',
     fees: '0.10',
   });
+  // agent r203c: no feeAccount takes card clearing's fee account (Merchant
+  // Fees here), so this one gets past the fee check and stops at the
+  // balance. The refusal with none there: testCardClearingSwitch74.
   t.deepEqual(
-    [noFee.code, noFee.details?.issues?.map((i: Any) => i.field)],
-    ['VALIDATION_ERROR', ['feeAccount']],
-    'fees without a fee account: refused'
+    [noFee.code, noFee.details?.reason],
+    ['CONFLICT', 'PAYOUT_ABOVE_CLEARING'],
+    'fees without a fee account: Merchant Fees taken; refused only for the balance'
   );
   const notBank = await fails('draft_card_payout', {
     clearingAccount: 'Merchant Fees',
