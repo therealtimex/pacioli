@@ -202,6 +202,14 @@ export const w3TieBox = (tie: string) => /^box_(\d+)$/.exec(tie)?.[1] ?? null;
 export function payrollYearCsv(p: PayrollYear): string {
   const f = p.form940;
   const w = p.w2Totals;
+  // ui r151 (Product/UX r150 recheck S4 2): the notes beside line 13 and
+  // Schedule A on the sheet, in the file's note column (the view's English).
+  const notes = shownNotes(f.notes, f.noteCodes, 'form');
+  const noteAt = (place: NotePlace) =>
+    notes
+      .filter((n) => n.place === place)
+      .map((n) => n.text)
+      .join(' ');
   const rows: string[][] = [
     ['preview', f.words],
     ['year', String(f.year)],
@@ -211,17 +219,25 @@ export function payrollYearCsv(p: PayrollYear): string {
     ...(f.lines
       ? [...FORM_940_LINES, ...FORM_940_PART5].map((l) => {
           const v = f.lines?.[l] ?? null;
-          return [l, v ?? '', v === null ? CSV_BLANK[l] ?? '' : ''];
+          const note =
+            v === null
+              ? CSV_BLANK[l] ?? ''
+              : l === '13'
+              ? noteAt('line13')
+              : '';
+          return [l, v ?? '', note];
         })
       : []),
     [],
-    ['scheduleA', 'state', 'futaWages', 'reduction', 'amount'],
-    ...f.scheduleA.map((s) => [
+    ['scheduleA', 'state', 'futaWages', 'reduction', 'amount', 'note'],
+    ...f.scheduleA.map((s, i) => [
       'scheduleA',
       s.state,
       s.futaWages,
       s.reduction,
       s.amount,
+      // The note once, on the first state's row.
+      i === 0 ? noteAt('scheduleA') : '',
     ]),
     ...f.unallocated.map((u) => [
       'unallocated',
@@ -254,7 +270,8 @@ export function payrollYearCsv(p: PayrollYear): string {
     ]),
     [],
     ['tie', 'ok', 'expected', 'actual', 'difference'],
-    ...[...f.ties, ...w.ties].map((x) => [
+    // Product/UX r150 recheck S4 1: the W-3's ties in box order, as shown.
+    ...[...f.ties, ...w3TiesInOrder(w.ties)].map((x) => [
       x.tie,
       x.ok ? 'yes' : 'no',
       x.expected ?? '',

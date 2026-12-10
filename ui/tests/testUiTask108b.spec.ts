@@ -21,6 +21,8 @@ import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { mountPage, settle, textOf } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -31,8 +33,11 @@ const TOKEN = 'synthetic-owner-key';
 const PAGE = path.join(pages, 'AccountingBooks.vue');
 
 let shared: typeof import('../src/lib/session') | null = null;
+/** What was on globalThis before ses() (ui r151, verifier-2 r108 S4-1). */
+let before: GlobalsBefore | null = null;
 function ses() {
   if (!shared) {
+    before = globalsNow();
     const g = globalThis as Any;
     if (typeof navigator === 'undefined')
       Object.defineProperty(globalThis, 'navigator', {
@@ -56,6 +61,7 @@ function ses() {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     shared =
       require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
   }
   return shared;
 }
@@ -683,3 +689,7 @@ test('task 108b 12: under 640 px of content a book is cards by CSS, at once on a
   t.ok(/const CARD_CLASSES = \['book-cards', 'book-fit'\]/.test(sheet), 'both come off for the width read');
   t.end();
 });
+
+test('cleanup: signed out; the globals this spec added taken back (ui r151, verifier-2 r108 S4-1)', (t) =>
+  takeBack(t, before, shared)
+);

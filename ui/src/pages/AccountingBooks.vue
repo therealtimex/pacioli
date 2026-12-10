@@ -23,7 +23,8 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
-import { hiddenChartTypeOf } from '../lib/organizationType';
+import { hiddenChartTypeOf, typeWords } from '../lib/organizationType';
+import { earlierTypeIn, typesFor } from '../lib/typeHistory';
 import {
   accountOutside,
   bookAccounts,
@@ -101,6 +102,40 @@ const dayType = computed(() =>
     : session.companyView?.organizationType
 );
 const hidden = computed(() => hiddenChartTypeOf(dayType.value));
+/**
+ * ui r151 (Product/UX S4, from r149): a household business that was a
+ * type with Circular 133's books earlier in the period: one line saying
+ * until when, with a link that reads a period ending that day (those
+ * books), as Statutory forms has.
+ */
+const earlierType = computed(() => {
+  if (hidden.value !== 'household') return null;
+  const p = listPeriod.value;
+  const s = earlierTypeIn(typesFor(session.company?.id), p, 'dnnBooks');
+  if (!s) return null;
+  return { to: s.to, from: p.from, type: typeWords(s.organizationType, t) };
+});
+/** After that link, focus goes to the first book once the list is read. */
+let earlierFollowed = false;
+watch(
+  () => list.data.value,
+  (data) => {
+    // ui r151b (verifier-2 r111 S3-1): a read first sets the data to null;
+    // keep the flag until the list is there to focus.
+    if (!earlierFollowed || !data) return;
+    earlierFollowed = false;
+    void nextTick(() =>
+      (
+        document.querySelector('[data-test=book-open]') as HTMLElement | null
+      )?.focus()
+    );
+  }
+);
+/** Statutory forms for this period (ui r151: not a bare link). */
+const periodQuery = computed(() => ({
+  from: listPeriod.value.from,
+  to: listPeriod.value.to,
+}));
 /** core2 r131b (Product/UX S2-2): a Circular 99 company's own words. */
 const tt99 = computed(() => dayType.value === 'tt99');
 const all = computed(() => list.data.value ?? []);
@@ -469,9 +504,32 @@ watch(
       {{ t(tt99 ? 'books.intro.tt99' : 'books.intro') }}
       <router-link
         class="link"
-        :to="{ name: 'statutory-forms' }"
+        :to="{ name: 'statutory-forms', query: periodQuery }"
         data-test="books-forms-link"
         >{{ t('books.formsLink') }}</router-link
+      >
+    </p>
+    <p v-if="earlierType" class="text-sm" data-test="books-earlier-type">
+      {{
+        t('books.earlierTypeLine', {
+          to: earlierType.to,
+          type: earlierType.type,
+        })
+      }}{{ ' '
+      }}<router-link
+        class="link"
+        :to="{
+          name: 'accounting-books',
+          query: { from: earlierType.from, to: earlierType.to },
+        }"
+        data-test="books-earlier-type-link"
+        @click="earlierFollowed = true"
+        >{{
+          t('forms.earlierTypeLink', {
+            from: earlierType.from,
+            to: earlierType.to,
+          })
+        }}</router-link
       >
     </p>
     <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>

@@ -1,0 +1,80 @@
+/**
+ * ui r151 (verifier-2 r108 S4-1): a spec that signs the shared session in
+ * and puts `window`, its stores or `navigator` on globalThis takes them
+ * back at its end, as r149's cleanup tests do. Otherwise a Vietnamese
+ * company stays signed in for the next file (testNavSections then shows
+ * /einvoices). The spec's `ses()` calls `globalsNow()` before it adds
+ * anything and records the language once the session module loads.
+ * Its last test calls `takeBack`.
+ */
+import type test from 'tape';
+
+type Session = typeof import('../src/lib/session');
+
+export interface GlobalsBefore {
+  navigator: boolean;
+  window: boolean;
+  localStorage: boolean;
+  sessionStorage: boolean;
+  /** The session's language when the spec first loaded it. */
+  lang: string | null;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const g = () => globalThis as any;
+
+/** What is on globalThis now, before the spec adds its own. */
+export function globalsNow(): GlobalsBefore {
+  return {
+    navigator: typeof navigator !== 'undefined',
+    window: !!g().window,
+    localStorage: !!g().window?.localStorage,
+    sessionStorage: !!g().window?.sessionStorage,
+    lang: null,
+  };
+}
+
+/** Signed out, the language and the globals as before: the spec's last test. */
+export function takeBack(
+  t: test.Test,
+  before: GlobalsBefore | null,
+  shared: Session | null
+) {
+  if (shared) {
+    shared.signOut();
+    if (before?.lang) shared.session.lang = before.lang as never;
+    t.deepEqual(
+      [
+        shared.session.token,
+        shared.session.company,
+        shared.session.companyView,
+      ],
+      [null, null, null],
+      'signed out: no token, company or view'
+    );
+  }
+  if (before) {
+    if (!before.window) delete g().window;
+    else if (g().window) {
+      if (!before.localStorage) delete g().window.localStorage;
+      if (!before.sessionStorage) delete g().window.sessionStorage;
+    }
+    if (!before.navigator) delete g().navigator;
+    t.deepEqual(
+      [
+        !!g().window,
+        typeof navigator !== 'undefined',
+        !!g().window?.localStorage,
+        !!g().window?.sessionStorage,
+      ],
+      [
+        before.window,
+        before.navigator,
+        before.window && before.localStorage,
+        before.window && before.sessionStorage,
+      ],
+      'window, navigator and the stores: as before this spec'
+    );
+  }
+  t.end();
+}

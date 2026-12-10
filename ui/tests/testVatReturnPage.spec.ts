@@ -29,6 +29,8 @@ import {
 } from '../gallery/sample/vatReturn';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -39,8 +41,11 @@ const SHEET = path.join(src, 'components/VatReturnSheet.vue');
 const OWNER_TOKEN = 'synthetic-owner-key';
 
 let shared: typeof import('../src/lib/session') | null = null;
+/** What was on globalThis before ses() (ui r151, verifier-2 r108 S4-1). */
+let before: GlobalsBefore | null = null;
 function ses() {
   if (!shared) {
+    before = globalsNow();
     const g = globalThis as Any;
     if (typeof navigator === 'undefined')
       Object.defineProperty(globalThis, 'navigator', {
@@ -56,6 +61,7 @@ function ses() {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     shared =
       require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
   }
   return shared;
 }
@@ -788,3 +794,6 @@ test('ui r141: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
 });
+
+test('cleanup: signed out; the globals this spec added taken back (ui r151, verifier-2 r108 S4-1)', (t) =>
+  takeBack(t, before, shared));
