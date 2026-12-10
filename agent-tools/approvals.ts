@@ -99,7 +99,7 @@ import {
   paymentSettles,
   replacementFacts,
 } from './approvalOverview';
-import type { ApprovalView } from './viewTypes';
+import type { ApprovalView, DistributionCheckView } from './viewTypes';
 
 export const AGENT_APPROVAL = 'AgentApproval';
 /**
@@ -493,6 +493,12 @@ export interface ApprovalRecord {
    * none was named.
    */
   replacement: { schemaName: string; name: string } | null;
+  /**
+   * #101 part 3 (agent r203b2): a shareholder distribution's checks as at
+   * the request, display only (not signed, not in contentHash); null for
+   * any other approval.
+   */
+  distributionChecks: DistributionCheckView[] | null;
 }
 
 function toISO(value: unknown): string | null {
@@ -547,7 +553,18 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     consumedBy: (row.consumedBy as string) || null,
     consumedByKey: (row.consumedByKey as string) || null,
     replacement: parseReplacement(row.replacement),
+    distributionChecks: parseDistributionChecks(row.distributionChecks),
   };
+}
+
+function parseDistributionChecks(v: unknown): DistributionCheckView[] | null {
+  if (typeof v !== 'string' || !v) return null;
+  try {
+    const r = JSON.parse(v) as unknown;
+    return Array.isArray(r) ? (r as DistributionCheckView[]) : null;
+  } catch {
+    return null;
+  }
 }
 
 function parseReplacement(v: unknown): { schemaName: string; name: string } | null {
@@ -1240,6 +1257,9 @@ export async function describeApproval(
     postingChecked: checkPosting && Boolean(a.posting),
     // What the approver would approve does not balance: warn, never hide it.
     imbalance: a.action === 'confirm' ? null : journalImbalance(documentContentOf(a.snapshot) ?? {}),
+    // #101 part 3 (agent r203b2): a shareholder distribution's checks as
+    // at the request (display only; absent on any other approval).
+    ...(a.distributionChecks ? { distributionChecks: a.distributionChecks } : {}),
     // #53 (lead r109): a confirm approval's order, as signed, with its
     // status now; only on a confirm, so the other approvals read as before.
     ...(a.action === 'confirm' ? { order: await confirmedOrderOf(fyo, a, documentStatus) } : {}),
@@ -1572,6 +1592,13 @@ export async function requestApproval(
   // Lead r13 item 1: what it posts, signed with the decision and checked at
   // posting (a cancel reverses what was posted, so it stores none).
   const posting = action === 'submit' ? await requestPostingOf(doc) : null;
+  // #101 part 3 (agent r203b2): a shareholder distribution's checks, shown
+  // with the request; null for any other document. Imported here, not at
+  // the top: the tool's module reaches the journal tools, which import this.
+  const distributionChecks =
+    action === 'submit' && args.schemaName === 'JournalEntry'
+      ? await (await import('./tools/shareholderDistribution')).distributionChecksOfEntry(fyo, doc)
+      : null;
   // An approval stored before has no posting and stands as before; one
   // with a posting stands for this request only if it still posts that.
   const samePosting = (a: ApprovalRecord) =>
@@ -1672,6 +1699,10 @@ export async function requestApproval(
           ? { askedBy: args.askedBy.trim() }
           : {}),
         ...(replacement ? { replacement: JSON.stringify(replacement) } : {}),
+        // #101 part 3 (agent r203b2, Product/UX S3-2): a shareholder
+        // distribution's checks, for the owner's card: display only, read
+        // after contentHash and the posting, and outside the signature.
+        ...(distributionChecks ? { distributionChecks: JSON.stringify(distributionChecks) } : {}),
       },
       false
     )
