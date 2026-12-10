@@ -635,6 +635,50 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     first.name,
     'the same call again: the same draft, not refused'
   );
+  // verifier-2 r127 S4 1 (agent r195): an interrupted attempt, the draft
+  // attached, then run again: the tool runs with its own draft as the
+  // reference, and that draft doesn't refuse it.
+  await C2.db.update('AgentToolCall', {
+    name: 'micro-agent-replay-1',
+    status: 'pending',
+    bootId: 'an-earlier-boot',
+    response: null,
+  });
+  const resumed = await read(C2, 'create_draft_opening_from_tt132', same);
+  t.equal(
+    resumed.name,
+    first.name,
+    'an interrupted call run again: its own draft, not refused'
+  );
+  // verifier-2 r127 S3-1 (agent r195): an opening dated BEFORE a live one
+  // is refused too, and the refusal names it with its date.
+  const C3 = await company();
+  const jan5 = await write(C3, 'create_draft_opening_from_tt132', {
+    date: '2027-01-05',
+    balances: [
+      { tt132: '1111', amount: '9000' },
+      { tt132: '4111', amount: '9000' },
+    ],
+  });
+  const earlier = await refusal(
+    write(C3, 'create_draft_opening_from_tt132', {
+      date: '2027-01-01',
+      balances: [
+        { tt132: '1111', amount: '9000' },
+        { tt132: '4111', amount: '9000' },
+      ],
+    })
+  );
+  t.deepEqual(
+    [
+      earlier?.code,
+      earlier?.reason,
+      earlier?.message.includes(jan5.name),
+      /2027-01-05/.test(earlier?.message ?? ''),
+    ],
+    ['CONFLICT', 'OPENING_EXISTS', true, true],
+    'an opening before a live one (2027-01-05): refused, naming it and its date'
+  );
   const started = await refusal(
     write(A, 'create_draft_opening_from_tt132', {
       date: '2027-01-01',
