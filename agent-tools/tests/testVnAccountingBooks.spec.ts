@@ -237,6 +237,11 @@ test('listed: seven TT133 books, previews, secondary, applying here', async (t) 
       ['VN-S2d-DNSN', false],
       ['VN-S3a-DNSN', false],
       ['VN-S3b-DNSN', false],
+      // core2 116-4: the optional books.
+      ['VN-S4a-DNSN', false],
+      ['VN-S4b-DNSN', false],
+      ['VN-S4c-DNSN', false],
+      ['VN-S4d-DNSN', false],
     ],
     "the micro books are listed, and don't apply to a TT133 company"
   );

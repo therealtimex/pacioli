@@ -864,8 +864,11 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
       'VN-B09-DN-V19',
       'VN-B09-DN-V27',
       'VN-B09-DN-VII',
+      // #116 (116-4): Circular 58's, for a micro company only.
+      'VN-B01-DNSN',
+      'VN-B02-DNSN',
     ],
-    "a tt133 company: every Circular 133 form still applies, Circular 99's don't"
+    "a tt133 company: every Circular 133 form still applies, Circular 99's and 58's don't"
   );
   const b02 = (
     await invokeAgentTool(tt133, 'get_statutory_form', {

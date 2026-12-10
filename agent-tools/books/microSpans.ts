@@ -21,12 +21,16 @@
  */
 import { Fyo } from 'fyo';
 import { Money } from 'pesa';
-import { organizationTypeHistory } from 'models/organizationType';
+import {
+  organizationTypeHistory,
+  organizationTypeOn,
+} from 'models/organizationType';
 import { findBook } from 'regional/books';
 import type { AccountingBookDefinition } from 'regional/books/types';
 import type { Label } from 'regional/forms/types';
 import {
   MICRO_GROUPS,
+  microGroupMissingWords,
   MICRO_OPTIONAL_BOOKS,
   MicroGroup,
   MicroWords,
@@ -63,8 +67,17 @@ export function groupsKeeping(id: string): MicroGroup[] {
 export interface MicroSpan {
   fromDate: string;
   toDate: string;
-  /** The group in force; null on days the company is not micro. */
+  /**
+   * The group in force; null on days the company is not micro, or is
+   * micro with no group set (then `missing` says so).
+   */
   group: MicroGroup | null;
+  /**
+   * 116-4 (verifier-2 r145 S3 1): a micro period with no tax group set:
+   * tools-dev's words asking for one (micro.ts, microGroupMissingWords),
+   * so the company is not told it isn't micro.
+   */
+  missing?: MicroWords;
 }
 
 export interface MicroBookScope {
@@ -98,10 +111,24 @@ export async function microSpans(
   const spans: MicroSpan[] = [];
   for (let i = 0; i < starts.length; i++) {
     const end = i + 1 < starts.length ? addDays(starts[i + 1], -1) : toDate;
-    const group = (await microTaxGroupOn(fyo, starts[i])).group?.group ?? null;
+    const on = await microTaxGroupOn(fyo, starts[i]);
+    const group = on.group?.group ?? null;
+    // Micro, with no group in force (the stretch's start is null for a
+    // company micro since before every change recorded).
+    const missing =
+      group === null && (await organizationTypeOn(fyo, starts[i])) === 'micro'
+        ? microGroupMissingWords(on.stretchFrom)
+        : undefined;
     const last = spans[spans.length - 1];
-    if (last && last.group === group) last.toDate = end;
-    else spans.push({ fromDate: starts[i], toDate: end, group });
+    if (last && last.group === group && last.missing?.en === missing?.en)
+      last.toDate = end;
+    else
+      spans.push({
+        fromDate: starts[i],
+        toDate: end,
+        group,
+        ...(missing ? { missing } : {}),
+      });
   }
   return spans;
 }
@@ -132,7 +159,11 @@ export async function microBook(
       .map(
         (s) =>
           `${s.fromDate}..${s.toDate}: ${
-            s.group === null ? 'not a micro-enterprise' : `group ${s.group}`
+            s.missing
+              ? `a micro-enterprise with no tax group set (${s.missing.en})`
+              : s.group === null
+              ? 'not a micro-enterprise'
+              : `group ${s.group}`
           }`
       )
       .join('; ');

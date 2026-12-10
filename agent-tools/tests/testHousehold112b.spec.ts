@@ -327,10 +327,21 @@ const DNSN_BOOKS = [
   'VN-S2d-DNSN',
   'VN-S3a-DNSN',
   'VN-S3b-DNSN',
+  // core2 116-4: the optional books S4a–S4d.
+  'VN-S4a-DNSN',
+  'VN-S4b-DNSN',
+  'VN-S4c-DNSN',
+  'VN-S4d-DNSN',
 ];
 const withoutDnsn = (out: Any) => {
   const books = (out.books as Any[]).filter((b) => !DNSN_BOOKS.includes(b.id));
   return { ...out, count: books.length, books };
+};
+/** core2 116-4: TT58's statements, which apply to a micro company only. */
+const DNSN_FORMS = ['VN-B01-DNSN', 'VN-B02-DNSN'];
+const withoutDnsnForms = (out: Any) => {
+  const forms = (out.forms as Any[]).filter((f) => !DNSN_FORMS.includes(f.id));
+  return { ...out, count: forms.length, forms };
 };
 
 const DNN_BOOKS = [
@@ -490,7 +501,7 @@ test('2c. a TT133 company: its lists and reads are unchanged, byte for byte', as
     ],
     [
       'list_statutory_forms',
-      () => sme.read('list_statutory_forms', {}),
+      async () => withoutDnsnForms(await sme.read('list_statutory_forms', {})),
       '18305debba0c64d576876a4194682cfec40e8ae91c91be846366d65652f1a05f',
     ],
     [
@@ -725,8 +736,8 @@ test('2d. widened (lead): a micro-enterprise, on a hidden TT133 chart too, gets 
   const forms = (await micro.read('list_statutory_forms', {})).forms as Any[];
   t.deepEqual(
     forms.filter((f) => f.country === 'Vietnam' && f.applies).map((f) => f.id),
-    [],
-    'forms: no DNN (or DN) form applies'
+    DNSN_FORMS,
+    "forms: no DNN (or DN) form applies; TT58's B01/B02-DNSN do (116-4)"
   );
   const microWords = (s: string) =>
     /micro-enterprise/.test(s) && /Circular 58\/2026/.test(s);
@@ -771,7 +782,7 @@ test('2e. tt99 unchanged: its lists, byte for byte', async (t) => {
     'tt99 list_accounting_books: sha256 as before'
   );
   t.equal(
-    sha(await tt99.read('list_statutory_forms', {})),
+    sha(withoutDnsnForms(await tt99.read('list_statutory_forms', {}))),
     '843a4ea0147836956fcf6d60a8a4f9fd22aaf399af67945ab9e600d0432b1ae0',
     'tt99 list_statutory_forms: sha256 as before'
   );

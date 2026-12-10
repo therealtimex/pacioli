@@ -52,6 +52,7 @@ import {
   moveBookStartOpening,
 } from 'reports/statements/ledger';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
+import { microStatementsFiling } from '../micro';
 import { ToolContext } from '../types';
 import {
   ChartAccount,
@@ -310,6 +311,8 @@ export interface EvaluatedLine {
   onlyColumns?: FormColumn[];
   /** core2 r127: who fills a line Pacioli leaves empty, in words. */
   fill?: { local: string; en: string };
+  /** #116 (116-4): the books the form reads the line from (B01-DNSN). */
+  books?: string[];
 }
 
 export async function evaluateForm(
@@ -798,7 +801,17 @@ export async function evaluateForm(
     ...(l.checkOnly ? { checkOnly: true as const } : {}),
     ...(l.onlyColumns ? { onlyColumns: l.onlyColumns } : {}),
     ...(l.fill && l.source.kind === 'none' ? { fill: l.fill } : {}),
+    ...(l.books ? { books: l.books } : {}),
   }));
+  // #116 (116-4): when B01/B02-DNSN are due, for the micro tax group at
+  // the period's end.
+  const filing = def.microStatements
+    ? await microStatementsFiling(
+        ctx.fyo,
+        def.id,
+        (spans.find((s) => s.key === 'current') ?? spans[0]).toDate
+      )
+    : null;
 
   return {
     form: {
@@ -830,6 +843,7 @@ export async function evaluateForm(
      * empty for the other forms.
      */
     warnings,
+    ...(filing ? { filing } : {}),
   };
 }
 

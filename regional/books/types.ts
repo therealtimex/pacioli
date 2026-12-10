@@ -34,6 +34,10 @@ import type { FormDefinition, Label } from '../forms/types';
  *   money in and out; `balance`: the running balance (debit − credit),
  *   after each row or (`balanceEach: 'day'`) at each day's end;
  *   `balanceDebit` / `balanceCredit`: the running balance on its side;
+ *   `creditBalance` (#116, S4c/S4d-DNSN): the running balance as credit −
+ *   debit; `receivable…` / `payable…` (S4a-DNSN): the debit, credit and
+ *   balance of a receivable (131) or a payable (331) section, each only
+ *   in its own sections (BookColumnSpec.from);
  * - `note`: blank, for the accountant;
  * - a VAT book's (#116, Circular 58's S3b-DNSN): `vatInput`, the input VAT
  *   (a debit on 133 less a credit there, but a refund); `vatOutput`, the
@@ -42,7 +46,10 @@ import type { FormDefinition, Label } from '../forms/types';
  *   kept), `inServiceMonth` (MM/YYYY), `assetCode`, `cost`,
  *   `depreciationRate` (% a year), `annualDepreciation`,
  *   `depreciationToDecrease`, `decreaseVoucherNo`, `decreaseVoucherDate`,
- *   `decreaseReason`;
+ *   `decreaseReason`; (#116, S4b-DNSN) `periodDepreciation`, the
+ *   accumulated depreciation's growth in the period (to the decrease, if
+ *   any), and `accumulatedDepreciation`, the accumulated depreciation at
+ *   the period's end, or at the decrease;
  * - a revenue book's (#112, Circular 152's S1a-HKD and S2a-HKD): `amount`,
  *   the revenue (credits − debits on the revenue accounts: a return
  *   reduces it), with `postingDate`, `voucherNo`, `voucherDate`,
@@ -93,7 +100,23 @@ export type BookColumn =
   | 'outQuantity'
   | 'outValue'
   | 'balanceQuantity'
-  | 'balanceValue';
+  | 'balanceValue'
+  // #116 (116-4), S4a-DNSN: the receivables (arising, collected, still
+  // due) and the payables (arising, paid, still owed), each column filled
+  // only in the sections of its accounts (BookColumnSpec.from).
+  | 'receivableIn'
+  | 'receivableOut'
+  | 'receivableBalance'
+  | 'payableIn'
+  | 'payableOut'
+  | 'payableBalance'
+  // #116 (116-4), S4c/S4d-DNSN: the running balance as credit − debit
+  // (a tax owed, an owner's equity), negative when it is on the debit side.
+  | 'creditBalance'
+  // #116 (116-4), S4b-DNSN: the depreciation of the period, and the
+  // accumulated depreciation to the period's end or to the decrease.
+  | 'periodDepreciation'
+  | 'accumulatedDepreciation';
 
 /** The columns that hold money (right-aligned; formatted in the PDF). */
 export const BOOK_AMOUNT_COLUMNS: readonly BookColumn[] = [
@@ -114,6 +137,15 @@ export const BOOK_AMOUNT_COLUMNS: readonly BookColumn[] = [
   'inValue',
   'outValue',
   'balanceValue',
+  'receivableIn',
+  'receivableOut',
+  'receivableBalance',
+  'payableIn',
+  'payableOut',
+  'payableBalance',
+  'creditBalance',
+  'periodDepreciation',
+  'accumulatedDepreciation',
 ];
 
 /** The columns only a ledger book fills (rows of accounts). */
@@ -137,6 +169,13 @@ export const LEDGER_BOOK_COLUMNS: readonly BookColumn[] = [
   'balance',
   'balanceDebit',
   'balanceCredit',
+  'creditBalance',
+  'receivableIn',
+  'receivableOut',
+  'receivableBalance',
+  'payableIn',
+  'payableOut',
+  'payableBalance',
   'note',
 ];
 
@@ -163,6 +202,8 @@ export const ASSET_BOOK_COLUMNS: readonly BookColumn[] = [
   'depreciationRate',
   'annualDepreciation',
   'depreciationToDecrease',
+  'periodDepreciation',
+  'accumulatedDepreciation',
   'decreaseVoucherNo',
   'decreaseVoucherDate',
   'decreaseReason',
@@ -201,6 +242,13 @@ export interface BookColumnSpec {
   label: Label;
   /** The header over it, when the form groups columns ("Chứng từ"). */
   group?: Label;
+  /**
+   * #116 (116-4), S4a-DNSN: a column with `key`'s figure (debit, credit,
+   * balance, creditBalance) only in the sections of these accounts (codes,
+   * each taking its sub-accounts), blank in the others: the receivables'
+   * columns for 131, the payables' for 331. Books that read `accounts` only.
+   */
+  from?: { key: BookColumn; accounts: string[] };
 }
 
 /**
@@ -307,8 +355,11 @@ export interface AccountingBookDefinition {
    * total from the start of the quarter (`quarterToDate`), in these words.
    */
   monthly?: { total: Label; closing: Label; quarterToDate: Label };
-  /** `day`: the balance column only on a day's last row (S04a-DNN). */
-  balanceEach?: 'row' | 'day';
+  /**
+   * `day`: the balance column only on a day's last row (S04a-DNN);
+   * `none` (#116, S4d-DNSN): only on the opening and closing rows.
+   */
+  balanceEach?: 'row' | 'day' | 'none';
   /**
    * #116, S2d-DNSN: a book of accounts in parts (cash; non-term deposits),
    * each section in the first part whose accounts take it, with that
@@ -319,7 +370,15 @@ export interface AccountingBookDefinition {
   parts?: {
     accounts: string[];
     heading: Label;
-    rows: { opening: Label; totalIn: Label; totalOut: Label; closing: Label };
+    rows: {
+      opening: Label;
+      /** #116 (116-4), S4d-DNSN: a heading row before the entries. */
+      movements?: Label;
+      /** No total rows when neither is given (S4d-DNSN has none). */
+      totalIn?: Label;
+      totalOut?: Label;
+      closing: Label;
+    };
   }[];
   /**
    * #116, S3b-DNSN: the VAT book's fixed rows, in the form's words. The

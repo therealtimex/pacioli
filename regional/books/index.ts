@@ -22,6 +22,10 @@ import {
   VN_S2D_DNSN,
   VN_S3A_DNSN,
   VN_S3B_DNSN,
+  VN_S4A_DNSN,
+  VN_S4B_DNSN,
+  VN_S4C_DNSN,
+  VN_S4D_DNSN,
 } from './vnTT58';
 
 export const ACCOUNTING_BOOKS: readonly AccountingBookDefinition[] = [
@@ -43,6 +47,10 @@ export const ACCOUNTING_BOOKS: readonly AccountingBookDefinition[] = [
   VN_S2D_DNSN,
   VN_S3A_DNSN,
   VN_S3B_DNSN,
+  VN_S4A_DNSN,
+  VN_S4B_DNSN,
+  VN_S4C_DNSN,
+  VN_S4D_DNSN,
 ];
 
 export function findBook(id: string): AccountingBookDefinition | undefined {
