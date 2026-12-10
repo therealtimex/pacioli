@@ -34,6 +34,8 @@ export const SHAREHOLDING_KINDS = [
 export type ShareholdingKind = typeof SHAREHOLDING_KINDS[number];
 
 export interface ShareholdingRow {
+  /** The row's stored name (zero-padded autoincrement). */
+  name: string;
   seq: number;
   party: string;
   shares: number;
@@ -43,6 +45,11 @@ export interface ShareholdingRow {
   approverId: string;
   reason: string;
   actionId: string | null;
+  /** r152b: withdrawn by the owner (kept, never read as holdings). */
+  withdrawn: boolean;
+  withdrawnBy: string | null;
+  withdrawnReason: string | null;
+  withdrawActionId: string | null;
 }
 
 // The stored calendar day, never a Date's local getters (west of UTC they
@@ -52,9 +59,13 @@ const isoOf = (v: unknown): string =>
     ? storedCalendarDate(v) ?? ''
     : String(v ?? '').slice(0, 10);
 
-/** Every row, oldest day first (then as recorded). */
+/**
+ * The rows in force (withdrawn ones left out), oldest day first, then as
+ * recorded. `withWithdrawn`: every row, withdrawn ones marked.
+ */
 export async function shareholdingHistory(
-  fyo: Fyo
+  fyo: Fyo,
+  withWithdrawn = false
 ): Promise<ShareholdingRow[]> {
   const rows = (await fyo.db.getAllRaw(SHAREHOLDING, {
     fields: [
@@ -67,10 +78,15 @@ export async function shareholdingHistory(
       'approverId',
       'reason',
       'actionId',
+      'withdrawn',
+      'withdrawnBy',
+      'withdrawnReason',
+      'withdrawActionId',
     ],
   })) as Record<string, unknown>[];
   return rows
     .map((r) => ({
+      name: String(r.name),
       seq: Number(r.name),
       party: String(r.party),
       shares: Number(r.shares),
@@ -80,7 +96,12 @@ export async function shareholdingHistory(
       approverId: String(r.approverId ?? ''),
       reason: String(r.reason ?? ''),
       actionId: (r.actionId as string) || null,
+      withdrawn: Boolean(r.withdrawn),
+      withdrawnBy: (r.withdrawnBy as string) || null,
+      withdrawnReason: (r.withdrawnReason as string) || null,
+      withdrawActionId: (r.withdrawActionId as string) || null,
     }))
+    .filter((r) => withWithdrawn || !r.withdrawn)
     .sort(
       (a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.seq - b.seq
     );
@@ -97,7 +118,74 @@ export function shareholdingView(r: ShareholdingRow) {
     approverId: r.approverId,
     reason: r.reason,
     actionId: r.actionId,
+    ...(r.withdrawn
+      ? {
+          withdrawn: true,
+          withdrawnBy: r.withdrawnBy,
+          withdrawnReason: r.withdrawnReason,
+          withdrawActionId: r.withdrawActionId,
+        }
+      : {}),
   };
+}
+
+/**
+ * r152b: one recorded change (an approver action): its rows (a transfer
+ * has two), the day it counts from, and its words.
+ */
+export interface ShareholdingChangeView {
+  change: string;
+  kind: ShareholdingKind;
+  changeDate: string;
+  effectiveFrom: string;
+  parties: string[];
+  words: string;
+}
+
+/**
+ * A change in words. r152b (Product/UX r152 S4-1): a sale is said on the
+ * day the owner entered, with the day it counts from: "the transfer on
+ * 2026-06-30 from A to C (a transfer on 2026-06-30 counts from
+ * 2026-07-01)". A transfer's rows are written seller first.
+ */
+export function changeWords(rows: ShareholdingRow[]): string {
+  const rs = [...rows].sort((a, b) => a.seq - b.seq);
+  const r = rs[0];
+  if (r.kind === 'transferred') {
+    const buyer = rs[1] ?? r;
+    return `the transfer on ${r.changeDate} from ${r.party} to ${buyer.party} (a transfer on ${r.changeDate} counts from ${r.effectiveFrom})`;
+  }
+  if (r.kind === 'issued')
+    return `the issue to ${r.party} on ${r.changeDate} (${r.party} holds ${r.shares} from then)`;
+  return `the correction of ${r.party} to ${r.shares} share${
+    r.shares === 1 ? '' : 's'
+  } from ${r.changeDate}`;
+}
+
+/** The changes in force, latest first (by the day they count from, then as recorded). */
+export function changesLatestFirst(
+  rows: ShareholdingRow[]
+): (ShareholdingChangeView & { rows: ShareholdingRow[]; seq: number })[] {
+  const by = new Map<string, ShareholdingRow[]>();
+  for (const r of rows) {
+    if (r.withdrawn) continue;
+    const key = r.actionId ?? `row-${r.seq}`;
+    by.set(key, [...(by.get(key) ?? []), r]);
+  }
+  return [...by]
+    .map(([change, rs]) => ({
+      change,
+      kind: rs[0].kind,
+      changeDate: rs[0].changeDate,
+      effectiveFrom: rs[0].effectiveFrom,
+      parties: rs.map((x) => x.party),
+      words: changeWords(rs),
+      rows: rs,
+      seq: Math.max(...rs.map((x) => x.seq)),
+    }))
+    .sort(
+      (a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom) || b.seq - a.seq
+    );
 }
 
 /** An ISO day plus n days (UTC arithmetic, no zone). */

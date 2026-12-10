@@ -28,6 +28,7 @@ import {
 } from 'models/organizationType';
 import {
   allocateByShareDays,
+  holdingsOn,
   ShareAllocationError,
   shareDaysOver,
   ShareholdingRow,
@@ -58,6 +59,7 @@ const row = (
   effectiveFrom: string
 ): ShareholdingRow => ({
   seq: ++seq,
+  name: String(seq),
   party,
   shares,
   effectiveFrom,
@@ -66,6 +68,10 @@ const row = (
   approverId: 'x',
   reason: 'x',
   actionId: null,
+  withdrawn: false,
+  withdrawnBy: null,
+  withdrawnReason: null,
+  withdrawActionId: null,
 });
 
 /* ------------------------------------------------------------------ */
@@ -248,6 +254,23 @@ test('days without shareholders: listed by share-days, refused by the allocation
 /* ------------------------------------------------------------------ */
 /* The company: setup, the owner's write, get_shareholders             */
 /* ------------------------------------------------------------------ */
+
+test('the same day twice: the later recorded row wins, whichever count is larger (verifier-2 r152 S3-1)', (t) => {
+  const down = [row(A, 10, '2026-02-01'), row(A, 7, '2026-02-01')];
+  const up = [row(B, 7, '2026-02-01'), row(B, 10, '2026-02-01')];
+  t.deepEqual(
+    [
+      holdingsOn(down, '2026-02-01').get(A),
+      holdingsOn(up, '2026-02-01').get(B),
+      holdingsOn(down, '2026-01-31').get(A),
+      shareDaysOver(down, '2026-02-01', '2026-02-28').shareholders[0]
+        ?.shareDays,
+    ],
+    [7, 10, undefined, 28 * 7],
+    'on 02-01 the later row (7, then 10) is the count'
+  );
+  t.end();
+});
 
 test('setup: the approver token', (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -500,15 +523,28 @@ test('refused in words, nothing changed', async (t) => {
   await settings(fyo, {
     shareholding: { kind: 'issued', date: '2026-06-01', party: A, shares: 3 },
   });
+  // A correction the same day as the issue it puts right (S3-1): the
+  // later recorded row is the count (15 → 14).
+  const sameDay = await settings(fyo, {
+    shareholding: {
+      kind: 'correction',
+      date: '2026-06-01',
+      party: A,
+      shares: 14,
+    },
+  });
+  const onSameDay = (await read(fyo, { asOf: '2026-06-01' })).shareholders;
   const history = (await read(fyo, { asOf: '2026-12-31' })).history;
   const words = (r: Any) => String(r.payload.error ?? '');
   t.deepEqual(
     [
       got,
       [early.status, early.payload.details?.reason],
-      /record changes in date order/.test(words(early)) &&
-        /Nothing was changed\.$/.test(words(early)),
+      // r152b (S2-2): the refusal names the later change and says to
+      // withdraw it first.
+      words(early),
       history.map((h: Any) => [h.party, h.shares, h.effectiveFrom]),
+      [sameDay.status, onSameDay.map((x: Any) => [x.party, x.shares])],
     ],
     [
       [
@@ -519,12 +555,14 @@ test('refused in words, nothing changed', async (t) => {
         [400, 'VALIDATION_ERROR', null],
       ].map((x) => x),
       [422, 'SHAREHOLDING_OUT_OF_ORDER'],
-      true,
+      `${A} already has a change that counts after 2026-04-01: the correction of ${A} to 12 shares from 2026-05-01. Rows are never rewritten: withdraw it (withdrawShareholding), record the change of 2026-04-01, then record it again. Nothing was changed.`,
       [
         [A, 10, '2026-01-01'],
         [A, 12, '2026-05-01'],
         [A, 15, '2026-06-01'],
+        [A, 14, '2026-06-01'],
       ],
+      [200, [[A, 14]]],
     ],
     'more than held, an unknown party, a transfer to oneself, 0 issued, an unknown kind, a change before a later one: refused; only the good rows stand, an issue adding to the holding'
   );
@@ -537,45 +575,356 @@ test('refused in words, nothing changed', async (t) => {
   const r = await refusal(read(cc, { asOf: '2026-06-30' }));
   t.deepEqual(
     [
-      [w.status, w.payload.details?.reason],
+      [w.status, w.payload.details?.reason, w.payload.error],
+      [
+        w.payload.details?.organizationType,
+        w.payload.details?.sCorporationFrom,
+      ],
       [r?.code, r?.reason, /organization type "s-corp"/.test(r?.message ?? '')],
     ],
     [
-      [422, 'NOT_AN_S_CORP'],
+      [
+        422,
+        'NOT_AN_S_CORP',
+        'On 2026-01-01 this company was a C corporation; shareholders are recorded for an S corporation only, from the day it is one. Nothing was changed.',
+      ],
+      ['c-corp', null],
       ['BUSINESS_RULE_VIOLATION', 'SHAREHOLDERS_NOT_AN_S_CORP', true],
     ],
-    'a C corporation: the write and get_shareholders are refused'
+    'a C corporation: the write (the type in words, r152b S3; the id in details) and get_shareholders are refused'
   );
   t.end();
 });
 
-test('a C corporation that elects S status: the type changes on the same chart; a year that isn’t S throughout is refused for share-days', async (t) => {
-  const fyo = await company('c-corp');
-  const change = await settings(fyo, { organizationType: 's-corp' });
-  const today = await companyToday(fyo);
-  const typeToday = await organizationTypeOn(fyo, today);
-  const fy = today.slice(0, 4);
-  const r =
-    today > `${fy}-01-01`
-      ? await refusal(read(fyo, { asOf: today, fiscalYear: fy }))
-      : null;
+test('a C corporation that elects S status: from a fiscal year’s start the owner chooses (IRC §1362(b)), on the same chart (r152b S2-1)', async (t) => {
+  // Each election on its own synthetic company. The company's year runs
+  // with the calendar; the day the test runs decides "this" year.
+  const cc = await company('c-corp');
+  const today = await companyToday(cc);
+  const thisStart = `${today.slice(0, 4)}-01-01`;
+  const nextStart = `${Number(today.slice(0, 4)) + 1}-01-01`;
+  const dayBefore = `${Number(today.slice(0, 4)) - 1}-12-31`;
+
+  // Asked with no day, or a day on a change that isn't into S.
+  const none = await settings(cc, { organizationType: 's-corp' });
+  const notHere = await settings(cc, {
+    organizationType: 'c-corp',
+    organizationTypeFrom: 'thisFiscalYear',
+  });
+
+  // This fiscal year's start: S from then (the day before stays C), and
+  // the year is S throughout, so its share-days are read.
+  const now = await settings(cc, {
+    organizationType: 's-corp',
+    organizationTypeFrom: 'thisFiscalYear',
+  });
+  const issued = await settings(cc, {
+    shareholding: { kind: 'issued', date: thisStart, party: A, shares: 100 },
+  });
+  const year = await read(cc, {
+    asOf: today,
+    fiscalYear: today.slice(0, 4),
+  });
+
+  // The next fiscal year's start: held; C today; shareholders from then.
+  const later = await company('c-corp');
+  const held = await settings(later, {
+    organizationType: 's-corp',
+    organizationTypeFrom: 'nextFiscalYear',
+  });
+  const early = await settings(later, {
+    shareholding: { kind: 'issued', date: today, party: A, shares: 10 },
+  });
+  const fromNext = await settings(later, {
+    shareholding: { kind: 'issued', date: nextStart, party: A, shares: 10 },
+  });
+
   t.deepEqual(
     [
-      change.status,
-      typeToday,
-      // Refused whenever the election falls after the year's first day
-      // (it does, except on a 1 January run).
-      today > `${fy}-01-01`
-        ? [r?.reason, /throughout/.test(r?.message ?? '')]
-        : r,
+      [
+        none.status,
+        none.payload.details?.reason,
+        none.payload.details?.choices,
+      ],
+      /§1362\(b\)/.test(String(none.payload.error)),
+      [notHere.status, notHere.payload.details?.reason],
+      [now.status, now.payload.organizationTypeRequest?.effectiveFrom],
+      [
+        await organizationTypeOn(cc, dayBefore),
+        await organizationTypeOn(cc, thisStart),
+        await organizationTypeOn(cc, today),
+      ],
+      /IRC §1362\(b\)/.test(now.payload.organizationTypeRequest?.words) &&
+        /A late election for this year is recorded the same way/.test(
+          now.payload.organizationTypeRequest?.words
+        ),
+      [issued.status, year.year.shareholders[0]?.percent],
+      [
+        held.status,
+        held.payload.organizationTypeRequest?.held,
+        held.payload.settings.organizationTypeChange,
+        await organizationTypeOn(later, today),
+      ],
+      [
+        early.status,
+        early.payload.error,
+        early.payload.details?.sCorporationFrom,
+      ],
+      fromNext.status,
     ],
     [
+      [
+        400,
+        'S_ELECTION_FROM_NEEDED',
+        { thisFiscalYear: thisStart, nextFiscalYear: nextStart },
+      ],
+      true,
+      [400, 'S_ELECTION_FROM_NOT_HERE'],
+      [200, thisStart],
+      ['c-corp', 's-corp', 's-corp'],
+      true,
+      [200, '100.0000'],
+      [200, true, { value: 's-corp', effectiveFrom: nextStart }, 'c-corp'],
+      [
+        422,
+        `On ${today} this company is a C corporation; it is an S corporation from ${nextStart}. Record shareholders from ${nextStart} or a later day. Nothing was changed.`,
+        nextStart,
+      ],
       200,
-      's-corp',
-      today > `${fy}-01-01` ? ['SHAREHOLDERS_NOT_AN_S_CORP', true] : null,
     ],
-    'the election is a dated type change (no chart change); the year it falls in has two short tax years: refused for share-days'
+    'no day: refused with both starts; this year: S from its first day, the year readable; next year: held, shareholders from its start, the refusal in words'
   );
+
+  // A type change already inside this year: an election can't go back
+  // over it (skipped on a run on the year's first day).
+  if (today > thisStart) {
+    const moved = await company('c-corp');
+    const sole = await settings(moved, { organizationType: 'sole-proprietor' });
+    const back = await settings(moved, {
+      organizationType: 's-corp',
+      organizationTypeFrom: 'thisFiscalYear',
+    });
+    t.deepEqual(
+      [sole.status, back.status, back.payload.details?.reason],
+      [200, 422, 'TYPE_CHANGED_THIS_YEAR'],
+      'a change inside this year already: an election from its start refused'
+    );
+  }
+  t.end();
+});
+
+test('the owner withdraws the latest change, latest first, and records an earlier one (r152b S2-2; Product/UX’s two cases)', async (t) => {
+  const fyo = await company('s-corp');
+  const changes = async () =>
+    (await settings(fyo, { timeZone: 'America/Los_Angeles' })).payload.settings
+      .shareholding.changes as Any[];
+  // Case 1: a count typed wrong (90 for 95), noticed after a transfer.
+  await settings(fyo, {
+    shareholding: { kind: 'issued', date: '2026-03-10', party: A, shares: 90 },
+  });
+  const sale = await settings(fyo, {
+    shareholding: {
+      kind: 'transferred',
+      date: '2026-03-15',
+      from: A,
+      to: B,
+      shares: 10,
+    },
+  });
+  const fix = await settings(fyo, {
+    shareholding: {
+      kind: 'correction',
+      date: '2026-03-10',
+      party: A,
+      shares: 95,
+    },
+  });
+  const list = await changes();
+  const issueId = list.find((c) => c.kind === 'issued').change;
+  const tooEarly = await settings(fyo, {
+    withdrawShareholding: { change: issueId },
+  });
+  const out = await settings(fyo, {
+    withdrawShareholding: { change: sale.payload.actionId },
+  });
+  // Withdrawn: the sale no longer counts (A holds the 90 again).
+  const between = (await read(fyo, { asOf: '2026-03-16' })).shareholders.map(
+    (x: Any) => [x.party, x.shares]
+  );
+  const again = await settings(fyo, {
+    withdrawShareholding: { change: sale.payload.actionId },
+  });
+  const unknown = await settings(fyo, {
+    withdrawShareholding: { change: 'APA-9999' },
+  });
+  const fixed = await settings(fyo, {
+    shareholding: {
+      kind: 'correction',
+      date: '2026-03-10',
+      party: A,
+      shares: 95,
+    },
+  });
+  const resold = await settings(fyo, {
+    shareholding: {
+      kind: 'transferred',
+      date: '2026-03-15',
+      from: A,
+      to: B,
+      shares: 10,
+    },
+  });
+  const action = (
+    (await fyo.db.getAllRaw('ApproverAction', {
+      fields: ['action', 'approverId', 'reason', 'detail'],
+      filters: { name: out.payload.actionId },
+    })) as Any[]
+  )[0];
+  const history = (await read(fyo, { asOf: '2026-12-31' })).history as Any[];
+  t.deepEqual(
+    [
+      [
+        fix.status,
+        fix.payload.details?.reason,
+        fix.payload.details?.withdrawFirst,
+      ],
+      /the transfer on 2026-03-15 from .* \(a transfer on 2026-03-15 counts from 2026-03-16\)/.test(
+        fix.payload.error
+      ),
+      list.map((c: Any) => [c.kind, c.withdrawable]),
+      [tooEarly.status, tooEarly.payload.details?.reason],
+      [
+        out.status,
+        out.payload.changed,
+        out.payload.withdrawShareholdingRequest?.words,
+      ],
+      between,
+      [again.status, again.payload.changed],
+      [unknown.status, unknown.payload.code],
+      [fixed.status, resold.status, resold.payload.shareholdingRequest?.words],
+      [action.action, action.approverId, JSON.parse(action.detail).kind],
+      history.map((h: Any) => [
+        h.party,
+        h.shares,
+        h.effectiveFrom,
+        h.withdrawn ?? false,
+      ]),
+      (await read(fyo, { asOf: '2026-03-16' })).shareholders.map((x: Any) => [
+        x.party,
+        x.shares,
+      ]),
+    ],
+    [
+      [422, 'SHAREHOLDING_OUT_OF_ORDER', [sale.payload.actionId]],
+      true,
+      [
+        ['transferred', true],
+        ['issued', false],
+      ],
+      [422, 'SHAREHOLDING_NOT_LATEST'],
+      [
+        200,
+        true,
+        `Withdrew the transfer on 2026-03-15 from ${A} to ${B} (a transfer on 2026-03-15 counts from 2026-03-16). The rows stay in the history, marked withdrawn.`,
+      ],
+      [[A, 90]],
+      [200, false],
+      [404, 'NOT_FOUND'],
+      [
+        200,
+        200,
+        `Recorded a transfer of 10 shares from ${A} to ${B} on 2026-03-15, which counts from 2026-03-16: the seller holds the shares on the day of the sale. From 2026-03-16 ${A} holds 85 and ${B} 10.`,
+      ],
+      ['withdraw_shareholding', 'Owner (synthetic)', 'transferred'],
+      [
+        [A, 90, '2026-03-10', false],
+        [A, 95, '2026-03-10', false],
+        [A, 80, '2026-03-16', true],
+        [B, 10, '2026-03-16', true],
+        [A, 85, '2026-03-16', false],
+        [B, 10, '2026-03-16', false],
+      ],
+      [
+        [A, 85],
+        [B, 10],
+      ],
+    ],
+    'case 1: the correction refused naming the transfer; withdrawn latest first (recorded, rows kept); then corrected and sold again'
+  );
+
+  // Case 2: an issue remembered late, with an unrelated later change for
+  // another party that doesn't block the withdrawal.
+  const two = await company('s-corp');
+  const on = (body: Any) => settings(two, { shareholding: body });
+  await on({ kind: 'issued', date: '2026-01-01', party: A, shares: 100 });
+  const t2 = await on({
+    kind: 'transferred',
+    date: '2026-06-30',
+    from: A,
+    to: B,
+    shares: 25,
+  });
+  await on({ kind: 'issued', date: '2026-09-01', party: C, shares: 10 });
+  const late = await on({
+    kind: 'issued',
+    date: '2026-03-01',
+    party: A,
+    shares: 20,
+  });
+  const w2 = await settings(two, {
+    withdrawShareholding: { change: t2.payload.actionId },
+  });
+  const ok = await on({
+    kind: 'issued',
+    date: '2026-03-01',
+    party: A,
+    shares: 20,
+  });
+  const re = await on({
+    kind: 'transferred',
+    date: '2026-06-30',
+    from: A,
+    to: B,
+    shares: 25,
+  });
+  const year = await read(two, { asOf: '2026-12-31', fiscalYear: '2026' });
+  t.deepEqual(
+    [
+      [late.status, late.payload.details?.reason],
+      [w2.status, ok.status, re.status],
+      year.year.shareholders.map((x: Any) => [x.party, x.shareDays]),
+    ],
+    [
+      [422, 'SHAREHOLDING_OUT_OF_ORDER'],
+      [200, 200, 200],
+      [
+        [A, 59 * 100 + 122 * 120 + 184 * 95],
+        [B, 184 * 25],
+        [C, 122 * 10],
+      ],
+    ],
+    'case 2: the late issue refused, the transfer withdrawn (C’s later issue doesn’t block it), then both in date order: share-days follow'
+  );
+  t.end();
+});
+
+test('any party may be a shareholder: a Supplier-only or Customer-only party (r152b S4-2)', async (t) => {
+  const fyo = await company('s-corp');
+  const S = 'Shareholder Supplier-role (synthetic)';
+  const K = 'Shareholder Customer-role (synthetic)';
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, { name: S, role: 'Supplier' })
+    .sync();
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, { name: K, role: 'Customer' })
+    .sync();
+  const a = await settings(fyo, {
+    shareholding: { kind: 'issued', date: '2026-01-01', party: S, shares: 1 },
+  });
+  const b = await settings(fyo, {
+    shareholding: { kind: 'issued', date: '2026-01-01', party: K, shares: 1 },
+  });
+  t.deepEqual([a.status, b.status], [200, 200], 'the role is not read');
   t.end();
 });
 

@@ -64,6 +64,31 @@
       "label": "Approver Action",
       "fieldtype": "Data",
       "readOnly": true
+    },
+    {
+      "fieldname": "withdrawn",
+      "label": "Withdrawn",
+      "fieldtype": "Check",
+      "default": false,
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnBy",
+      "label": "Withdrawn By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnReason",
+      "label": "Why Withdrawn",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawActionId",
+      "label": "Withdrawal Action",
+      "fieldtype": "Data",
+      "readOnly": true
     }
   ],
   "quickEditFields": ["party", "shares", "effectiveFrom", "kind"],

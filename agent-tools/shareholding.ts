@@ -20,11 +20,25 @@
  * doesn't exist, a count that isn't a whole number, a seller holding fewer
  * shares than sold, and a change dated before a party's later recorded one
  * (record changes in date order: rows are never rewritten).
+ *
+ * r152b (Product/UX r152 S2-2, the lead's decision): the owner withdraws
+ * a party's latest change (`withdrawShareholding`, recorded; the rows stay,
+ * marked withdrawn, and are no longer read), one at a time, latest first,
+ * so an earlier change can be put in and the later ones recorded again.
+ * Any party may be a shareholder (S4-2): its Customer/Supplier role isn't
+ * read.
  */
 import type { Fyo } from 'fyo';
+import { companyToday } from 'models/companyTimeZone';
 import { withDbTransaction } from 'models/dbTransaction';
-import { organizationTypeOn } from 'models/organizationType';
 import {
+  organizationTypeDef,
+  organizationTypeHistory,
+  organizationTypeOn,
+} from 'models/organizationType';
+import {
+  changesLatestFirst,
+  changeWords,
   holdingsOn,
   SHAREHOLDING,
   SHAREHOLDING_KINDS,
@@ -43,7 +57,39 @@ export const S_CORP = 's-corp';
 /** The most shares one change records (a sanity bound, not a rule). */
 export const MAX_SHARES = 1_000_000_000;
 
-/** Refused unless the company is an S corporation on `day`. */
+/** A type in words ("a C corporation"), the id kept for `details`. */
+export function typeWords(type: string | null): string {
+  if (!type) return 'of no organization type';
+  const label = organizationTypeDef(type)?.label ?? type;
+  return `${/^[AEIOU]/.test(label) ? 'an' : 'a'} ${label}`;
+}
+
+/**
+ * The first day on or after `day` that the company is an S corporation
+ * (a recorded or held change into it), else null.
+ */
+export async function sCorpFromOnOrAfter(
+  fyo: Fyo,
+  day: string
+): Promise<string | null> {
+  if ((await organizationTypeOn(fyo, day)) === S_CORP) return day;
+  const days = [
+    ...new Set(
+      (await organizationTypeHistory(fyo))
+        .map((h) => h.effectiveFrom)
+        .filter((d) => d > day)
+    ),
+  ].sort();
+  for (const d of days)
+    if ((await organizationTypeOn(fyo, d)) === S_CORP) return d;
+  return null;
+}
+
+/**
+ * Refused unless the company is an S corporation on `day`. r152b
+ * (Product/UX r152 S3): the days and the type in words, as ui r154 does
+ * for a household; the ids stay in `details`.
+ */
 export async function requireSCorpOn(
   fyo: Fyo,
   day: string,
@@ -51,14 +97,23 @@ export async function requireSCorpOn(
 ): Promise<void> {
   const type = await organizationTypeOn(fyo, day);
   if (type === S_CORP) return;
+  const sFrom = await sCorpFromOnOrAfter(fyo, day);
+  const today = await companyToday(fyo);
+  const was = day < today ? 'was' : 'is';
+  const then = sFrom
+    ? ` it is an S corporation from ${sFrom}. Record shareholders from ${sFrom} or a later day.`
+    : ' shareholders are recorded for an S corporation only, from the day it is one.';
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
-    `This company is not an S corporation on ${day} (organizationType: ${
-      type ?? 'none'
-    }); shareholders are recorded for a US S corporation (s-corp) only.${
+    `On ${day} this company ${was} ${typeWords(type)};${then}${
       nothing ? ` ${nothing}` : ''
     }`,
-    { reason: 'NOT_AN_S_CORP', organizationType: type, day }
+    {
+      reason: 'NOT_AN_S_CORP',
+      organizationType: type,
+      day,
+      sCorporationFrom: sFrom,
+    }
   );
 }
 
@@ -101,23 +156,39 @@ function requireShares(shares: unknown, min: number): number {
   return shares;
 }
 
-/** A change before a later recorded one for the same party is refused. */
+/**
+ * A change before a later recorded one for the same party is refused.
+ * r152b (S2-2, S4-1): the refusal names the later changes in words, latest
+ * first, and says to withdraw them first.
+ */
 function requireInOrder(
   rows: ShareholdingRow[],
   party: string,
-  effectiveFrom: string
+  effectiveFrom: string,
+  date: string
 ) {
-  const later = rows.find(
-    (r) => r.party === party && r.effectiveFrom > effectiveFrom
+  const later = changesLatestFirst(rows).filter(
+    (c) => c.parties.includes(party) && c.effectiveFrom > effectiveFrom
   );
-  if (later)
+  if (later.length)
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
-      `${party} already has a change recorded from ${later.effectiveFrom} (${later.shares} shares), after ${effectiveFrom}: record changes in date order, so the later one isn't overwritten. ${NOTHING}`,
+      `${party} already has ${
+        later.length === 1 ? 'a change' : 'changes'
+      } that count${
+        later.length === 1 ? 's' : ''
+      } after ${effectiveFrom}: ${later
+        .map((c) => c.words)
+        .join('; ')}. Rows are never rewritten: withdraw ${
+        later.length === 1 ? 'it' : 'them, latest first,'
+      } (withdrawShareholding), record the change of ${date}, then record ${
+        later.length === 1 ? 'it' : 'them'
+      } again. ${NOTHING}`,
       {
         reason: 'SHAREHOLDING_OUT_OF_ORDER',
         party,
-        laterFrom: later.effectiveFrom,
+        laterFrom: later[later.length - 1].effectiveFrom,
+        withdrawFirst: later.map((c) => c.change),
       }
     );
 }
@@ -142,6 +213,8 @@ export async function setShareholding(
   changes: ShareholdingChange[];
   changed: boolean;
   actionId: string | null;
+  /** r152b: what was recorded, in words (S4-1: a sale's day and the day it counts from). */
+  words: string;
 }> {
   if (!(SHAREHOLDING_KINDS as readonly string[]).includes(input.kind))
     throw fieldError(
@@ -184,8 +257,8 @@ export async function setShareholding(
           date: input.date,
         }
       );
-    requireInOrder(rows, from, effectiveFrom);
-    requireInOrder(rows, to, effectiveFrom);
+    requireInOrder(rows, from, effectiveFrom, input.date);
+    requireInOrder(rows, to, effectiveFrom, input.date);
     changes.push(
       {
         party: from,
@@ -205,7 +278,7 @@ export async function setShareholding(
     const shares = requireShares(input.shares, kind === 'issued' ? 1 : 0);
     const effectiveFrom = input.date;
     await requireSCorpOn(fyo, effectiveFrom, NOTHING);
-    requireInOrder(rows, party, effectiveFrom);
+    requireInOrder(rows, party, effectiveFrom, input.date);
     const before = holdingsOn(rows, effectiveFrom).get(party) ?? 0;
     const after = kind === 'issued' ? before + shares : shares;
     if (after > MAX_SHARES) requireShares(after, 0);
@@ -216,6 +289,9 @@ export async function setShareholding(
         changes: [],
         changed: false,
         actionId: null,
+        words: `Nothing changed: ${party} already holds ${after} share${
+          after === 1 ? '' : 's'
+        } from ${effectiveFrom}.`,
       };
     changes.push({ party, before, shares: after, effectiveFrom });
   }
@@ -243,7 +319,151 @@ export async function setShareholding(
         .sync();
     return id;
   });
-  return { kind, date: input.date, changes, changed: true, actionId };
+  return {
+    kind,
+    date: input.date,
+    changes,
+    changed: true,
+    actionId,
+    words: `Recorded ${recordedWords(kind, input.date, changes)}.`,
+  };
+}
+
+/** The change just recorded, in words. */
+function recordedWords(
+  kind: ShareholdingKind,
+  date: string,
+  changes: ShareholdingChange[]
+): string {
+  const [a, b] = changes;
+  if (kind === 'transferred')
+    return `a transfer of ${a.before - a.shares} share${
+      a.before - a.shares === 1 ? '' : 's'
+    } from ${a.party} to ${b.party} on ${date}, which counts from ${
+      a.effectiveFrom
+    }: the seller holds the shares on the day of the sale. From ${
+      a.effectiveFrom
+    } ${a.party} holds ${a.shares} and ${b.party} ${b.shares}`;
+  if (kind === 'issued')
+    return `an issue of ${a.shares - a.before} share${
+      a.shares - a.before === 1 ? '' : 's'
+    } to ${a.party} on ${date}: ${a.party} holds ${a.shares} from ${date}`;
+  return `a correction: ${a.party} holds ${a.shares} share${
+    a.shares === 1 ? '' : 's'
+  } from ${date} (${a.before} before)`;
+}
+
+/** A change still in force, with whether the owner may withdraw it now. */
+export function withdrawableChanges(rows: ShareholdingRow[]) {
+  const changes = changesLatestFirst(rows);
+  return changes.map((c) => ({
+    change: c.change,
+    kind: c.kind,
+    changeDate: c.changeDate,
+    effectiveFrom: c.effectiveFrom,
+    parties: c.parties,
+    words: c.words,
+    // The latest change of every party it touches.
+    withdrawable: c.parties.every(
+      (p) => changes.find((x) => x.parties.includes(p)) === c
+    ),
+  }));
+}
+
+/**
+ * r152b (S2-2): withdraw one change (named by its approver action id, as
+ * GET shows it), only while it is the latest change of every party it
+ * touches. Recorded as approver action `withdraw_shareholding` (who, why,
+ * what); the rows stay, marked withdrawn, and are no longer read.
+ */
+export async function withdrawShareholding(
+  fyo: Fyo,
+  input: {
+    change: string;
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  }
+): Promise<{
+  change: string;
+  changed: boolean;
+  actionId: string | null;
+  words: string;
+}> {
+  const rows = await shareholdingHistory(fyo);
+  const list = withdrawableChanges(rows);
+  const c = list.find((x) => x.change === input.change);
+  if (!c) {
+    const all = await shareholdingHistory(fyo, true);
+    if (all.some((r) => r.actionId === input.change && r.withdrawn))
+      return {
+        change: input.change,
+        changed: false,
+        actionId: null,
+        words: `Nothing changed: ${changeWords(
+          all.filter((r) => r.actionId === input.change)
+        )} was already withdrawn.`,
+      };
+    throw fieldError(
+      'withdrawShareholding.change',
+      `"${input.change}" is not a shareholding change in force (GET settings shareholding.changes lists them, latest first). ${NOTHING}`,
+      'NOT_FOUND'
+    );
+  }
+  if (!c.withdrawable) {
+    const first = list.filter(
+      (x) =>
+        x !== c &&
+        x.parties.some((p) => c.parties.includes(p)) &&
+        (x.effectiveFrom > c.effectiveFrom ||
+          (x.effectiveFrom === c.effectiveFrom &&
+            list.indexOf(x) < list.indexOf(c)))
+    );
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `Changes are withdrawn latest first: ${first
+        .map((x) => x.words)
+        .join('; ')} came after ${c.words}. Withdraw ${
+        first.length === 1 ? 'that' : 'those, latest first,'
+      } first. ${NOTHING}`,
+      {
+        reason: 'SHAREHOLDING_NOT_LATEST',
+        change: c.change,
+        withdrawFirst: first.map((x) => x.change),
+      }
+    );
+  }
+  const own = rows.filter((r) => (r.actionId ?? `row-${r.seq}`) === c.change);
+  const actionId = await withDbTransaction(fyo, async () => {
+    const id = await recordApproverAction(fyo, {
+      action: 'withdraw_shareholding',
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      reason: input.reason,
+      detail: {
+        change: c.change,
+        kind: c.kind,
+        changeDate: c.changeDate,
+        effectiveFrom: c.effectiveFrom,
+        rows: own.map((r) => ({ party: r.party, shares: r.shares })),
+      },
+    });
+    for (const r of own)
+      await fyo.db.update(SHAREHOLDING, {
+        name: r.name,
+        withdrawn: true,
+        withdrawnBy: input.approverId,
+        withdrawnReason: input.reason,
+        withdrawActionId: id,
+      });
+    return id;
+  });
+  return {
+    change: c.change,
+    changed: true,
+    actionId,
+    words: `Withdrew ${c.words}. The rows stay in the history, marked withdrawn.`,
+  };
 }
 
 /** For GET /api/approvals/settings: the shareholders on a day (S corporations only). */
@@ -256,10 +476,12 @@ export async function shareholdingSettings(
     shareholders: { party: string; shares: number }[];
     totalShares: number;
     history: ReturnType<typeof shareholdingView>[];
+    changes: ReturnType<typeof withdrawableChanges>;
   };
 }> {
   const rows = await shareholdingHistory(fyo);
-  if (!rows.length && (await organizationTypeOn(fyo, today)) !== S_CORP)
+  const all = await shareholdingHistory(fyo, true);
+  if (!all.length && (await organizationTypeOn(fyo, today)) !== S_CORP)
     return {};
   const held = holdingsOn(rows, today);
   return {
@@ -267,7 +489,10 @@ export async function shareholdingSettings(
       asOf: today,
       shareholders: [...held].map(([party, shares]) => ({ party, shares })),
       totalShares: [...held.values()].reduce((s, v) => s + v, 0),
-      history: rows.map(shareholdingView),
+      history: all.map(shareholdingView),
+      // r152b: the changes in force, latest first, and which can be
+      // withdrawn now.
+      changes: withdrawableChanges(rows),
     },
   };
 }

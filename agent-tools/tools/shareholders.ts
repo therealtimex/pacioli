@@ -24,7 +24,7 @@ import {
   shareholdingHistory,
   shareholdingView,
 } from 'models/sCorp/shareholding';
-import { S_CORP } from '../shareholding';
+import { S_CORP, typeWords } from '../shareholding';
 import { AgentToolError } from '../errors';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -66,7 +66,8 @@ function notAnSCorp(
     'BUSINESS_RULE_VIOLATION',
     `Shareholders are kept for a US S corporation (organization type "${S_CORP}"); this company ${
       country === 'us'
-        ? `is of type ${type ? `"${type}"` : 'none'} on ${day}`
+        ? // r152b (S3): the type in words; the id stays in details.
+          `is ${typeWords(type)} on ${day}`
         : 'is not a US company'
     }.${extra} The owner sets the type in Settings (organizationType); an S corporation keeps the Standard chart.`,
     {
@@ -81,7 +82,7 @@ function notAnSCorp(
 export const getShareholders: ReadTool = {
   name: 'get_shareholders',
   kind: 'read',
-  description: `United States S corporations (#101, preview): the shareholders, as the owner recorded them (POST /api/approvals/settings shareholding; an agent never writes them, and may say what to record). Only for a US company of organization type "${S_CORP}" (BUSINESS_RULE_VIOLATION, details.reason SHAREHOLDERS_NOT_AN_S_CORP, otherwise). \`shareholders\`: each party's shares on \`asOf\` (default today) and percent of all shares, \`totalShares\`. With \`fiscalYear\` (the company must be an S corporation on every day of it), \`year\`: each shareholder's \`shareDays\` (Σ shares × days held) and \`percent\` of the year's items, per share, per day (4 decimals; they add up to 100.0000 when every day has shareholders, else to the share of the days that had), with \`stretches\` (the days with the same holdings and their total shares) and \`daysWithoutShares\`. The day rule (\`rule\`, with its source): a seller is a shareholder on the day of the sale, so a buyer counts from the next day. \`history\`: every recorded change (party, shares from effectiveFrom, kind issued/transferred/correction, its changeDate, who recorded it and why). No amounts: the K-1 figures come with the Form 1120-S summary. ${SHAREHOLDERS_NOTE}`,
+  description: `United States S corporations (#101, preview): the shareholders, as the owner recorded them (POST /api/approvals/settings shareholding; an agent never writes them, and may say what to record). Only for a US company of organization type "${S_CORP}" (BUSINESS_RULE_VIOLATION, details.reason SHAREHOLDERS_NOT_AN_S_CORP, otherwise). \`shareholders\`: each party's shares on \`asOf\` (default today) and percent of all shares, \`totalShares\`. With \`fiscalYear\` (the company must be an S corporation on every day of it), \`year\`: each shareholder's \`shareDays\` (Σ shares × days held) and \`percent\` of the year's items, per share, per day (4 decimals; they add up to 100.0000 when every day has shareholders, else to the share of the days that had), with \`stretches\` (the days with the same holdings and their total shares) and \`daysWithoutShares\`. The day rule (\`rule\`, with its source): a seller is a shareholder on the day of the sale, so a buyer counts from the next day. \`history\`: every recorded change (party, shares from effectiveFrom, kind issued/transferred/correction, its changeDate, who recorded it and why; r152b: a change the owner withdrew stays, marked withdrawn, with who and why, and is no longer read). No amounts: the K-1 figures come with the Form 1120-S summary. ${SHAREHOLDERS_NOTE}`,
   input,
   async run(ctx, args: Input) {
     const fyo = ctx.fyo;
@@ -141,7 +142,8 @@ export const getShareholders: ReadTool = {
             },
           }
         : {}),
-      history: rows.map(shareholdingView),
+      // r152b: withdrawn rows too, marked (they are no longer read).
+      history: (await shareholdingHistory(fyo, true)).map(shareholdingView),
       rule: SHAREHOLDERS_RULE,
       note: SHAREHOLDERS_NOTE,
     };

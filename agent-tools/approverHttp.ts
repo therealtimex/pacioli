@@ -80,7 +80,11 @@ import {
   timeZoneRefusal,
 } from 'models/companyTimeZone';
 import { microTaxGroupSettings, setMicroTaxGroup } from './micro';
-import { setShareholding, shareholdingSettings } from './shareholding';
+import {
+  setShareholding,
+  shareholdingSettings,
+  withdrawShareholding,
+} from './shareholding';
 import { SHAREHOLDING_KINDS } from 'models/sCorp/shareholding';
 import {
   AGENT_APPROVAL,
@@ -393,8 +397,16 @@ const settingsSpec = s.object({
     s.string({
       max: 40,
       description:
-        "The organization's type: one of the company's country's (GET organizationTypes) that has a pack. A change of chart is refused once anything is posted or uses an account; with nothing recorded, the chart is replaced by the type's. #116: a change into or out of micro (Circular 58/2026 Art. 4(3)–(4)) takes effect at the next fiscal year's start, or this one's when nothing is posted in it yet; until then GET shows it in organizationTypeChange. The reply's organizationTypeRequest says what the request did (tools r144): held (waits for effectiveFrom; the type stays `now`), takenBack, changed, with the words; asking again for the held type changes nothing and says it is already set for that day.",
+        "The organization's type: one of the company's country's (GET organizationTypes) that has a pack. A change of chart is refused once anything is posted or uses an account; with nothing recorded, the chart is replaced by the type's. #116: a change into or out of micro (Circular 58/2026 Art. 4(3)–(4)) takes effect at the next fiscal year's start, or this one's when nothing is posted in it yet; until then GET shows it in organizationTypeChange. #101 r152b: a change into s-corp takes effect from a fiscal year's start, this one's or the next, as organizationTypeFrom says (required there; IRC §1362(b)). The reply's organizationTypeRequest says what the request did (tools r144): held (waits for effectiveFrom; the type stays `now`), takenBack, changed, with the words; asking again for the held type changes nothing and says it is already set for that day.",
     })
+  ),
+  // #101 r152b: into S corporation, the fiscal year's start it takes
+  // effect from (agent-tools/organizationType.ts).
+  organizationTypeFrom: s.optional(
+    s.enum(
+      ['thisFiscalYear', 'nextFiscalYear'] as const,
+      'With organizationType "s-corp" only (required there): an S election takes effect from the first day of a tax year (IRC §1362(b)), so the change is recorded from the start of this fiscal year or of the next (GET sElectionFrom gives both days). Whether the IRS accepts it for that year is the preparer’s matter.'
+    )
   ),
   // #116 (116-1): a micro-enterprise's tax group, dated
   // (agent-tools/micro.ts); the owner's only.
@@ -452,6 +464,17 @@ const settingsSpec = s.object({
         max: 1_000_000_000,
         description:
           'A whole number of shares: issued or transferred (1 or more), or the count held after a correction (0 or more).',
+      }),
+    })
+  ),
+  // r152b (Product/UX r152 S2-2): withdraw a shareholder's latest change
+  // (named by GET shareholding.changes[].change), latest first, recorded.
+  withdrawShareholding: s.optional(
+    s.object({
+      change: s.string({
+        max: 40,
+        description:
+          'The change to withdraw (its approver action id, from GET shareholding.changes). Only the latest change of every party it touches can be withdrawn: withdraw later ones first. The rows stay in the history, marked withdrawn.',
       }),
     })
   ),
@@ -1424,11 +1447,12 @@ async function handleDrafting(
     input.organizationType === undefined &&
     input.microTaxGroup === undefined &&
     input.householdTaxStatus === undefined &&
-    input.shareholding === undefined
+    input.shareholding === undefined &&
+    input.withdrawShareholding === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus or shareholding',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding or withdrawShareholding',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1490,6 +1514,9 @@ async function handleDrafting(
         ? null
         : await setOrganizationType(fyo, {
             value: input.organizationType,
+            ...(input.organizationTypeFrom
+              ? { from: input.organizationTypeFrom }
+              : {}),
             ...who,
           });
     // After the type: a company made micro in the same request may set its
@@ -1513,6 +1540,14 @@ async function handleDrafting(
       input.shareholding === undefined
         ? null
         : await setShareholding(fyo, { ...input.shareholding, ...who });
+    // r152b: a withdrawal, after any change in the same request.
+    const withdrawn =
+      input.withdrawShareholding === undefined
+        ? null
+        : await withdrawShareholding(fyo, {
+            ...input.withdrawShareholding,
+            ...who,
+          });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -1535,6 +1570,9 @@ async function handleDrafting(
             ),
           }
         : {}),
+      // r152b: what the shareholding request did, in words.
+      ...(shares ? { shareholdingRequest: shares } : {}),
+      ...(withdrawn ? { withdrawShareholdingRequest: withdrawn } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -1544,7 +1582,8 @@ async function handleDrafting(
           orgType?.changed ||
           taxGroup?.changed ||
           taxStatus?.changed ||
-          shares?.changed
+          shares?.changed ||
+          withdrawn?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -1557,6 +1596,7 @@ async function handleDrafting(
         taxGroup?.actionId ??
         taxStatus?.actionId ??
         shares?.actionId ??
+        withdrawn?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -1568,6 +1608,7 @@ async function handleDrafting(
         taxGroup?.actionId,
         taxStatus?.actionId,
         shares?.actionId,
+        withdrawn?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));
