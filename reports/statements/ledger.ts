@@ -218,6 +218,47 @@ export async function bookStartOpeningRowsOn(
 }
 
 /**
+ * core2 r125 (lead r125 item 2, agreed with core-dev): F01-DNN and the
+ * accounting books follow B01. For a period starting on `fromDate`, the
+ * book-start opening rows dated that day (bookStartOpeningRowsOn) are its
+ * opening, not its movements: this moves them in a trial balance's rows
+ * (get_trial_balance's shape), by account, or by account and party.
+ * Closing is unchanged.
+ */
+export async function moveBookStartOpening<
+  T extends {
+    account: string;
+    party?: string | null;
+    openingDebit: string;
+    openingCredit: string;
+    debit?: string;
+    credit?: string;
+  }
+>(fyo: Fyo, fromDate: string, rows: T[], byParty: boolean): Promise<T[]> {
+  const openers = await bookStartOpeningRowsOn(fyo, fromDate);
+  if (!openers.length) return rows;
+  const key = (account: string, party?: string | null) =>
+    byParty ? `${account}\u0000${party ?? ''}` : account;
+  const byKey = new Map(rows.map((r) => [key(r.account, r.party), r]));
+  const minor = (v: Money) => v.round(2);
+  for (const o of openers) {
+    const r = byKey.get(key(o.account, o.party));
+    if (!r) continue;
+    const net = fyo
+      .pesa(r.openingDebit)
+      .sub(r.openingCredit)
+      .add(o.debit)
+      .sub(o.credit);
+    r.openingDebit = minor(net.isPositive() ? net : fyo.pesa(0));
+    r.openingCredit = minor(net.isNegative() ? net.neg() : fyo.pesa(0));
+    if (r.debit !== undefined) r.debit = minor(fyo.pesa(r.debit).sub(o.debit));
+    if (r.credit !== undefined)
+      r.credit = minor(fyo.pesa(r.credit).sub(o.credit));
+  }
+  return rows;
+}
+
+/**
  * #85: whether row `r` is an opening balance in `span`, not a movement of
  * it: a row in the span of an opening entry that starts the books
  * (`starts`, bookStartOpenings), wherever it falls in the span. Lead r112
