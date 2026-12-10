@@ -140,9 +140,14 @@ async function accountOf(fyo: Fyo, code: string): Promise<string> {
 }
 
 /** A posted (or posted and cancelled) journal entry on `date`. */
-async function journal(fyo: Fyo, date: string, cancel = false) {
+async function journal(
+  fyo: Fyo,
+  date: string,
+  cancel = false,
+  entryType = 'Journal Entry'
+) {
   const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
-    entryType: 'Journal Entry',
+    entryType,
     date,
     userRemark: 'micro 116 test',
     accounts: [
@@ -442,6 +447,19 @@ test('2a. micro is set up on TT133’s chart, hidden; the chart still reads as t
   );
 });
 
+test('2b. a company with no change recorded reads its stored type on every day; nothing waits (core-dev S4)', async (t) => {
+  const m = await model();
+  const fyo = await company('tt133');
+  const { today, yearStart, nextYearStart } = await days(fyo);
+  t.deepEqual(await m.organizationTypeHistory(fyo), [], 'no change rows');
+  for (const day of [addDays(yearStart, -400), today, nextYearStart])
+    t.equal(await m.organizationTypeOn(fyo, day), 'tt133', `${day}: tt133`);
+  const got = await settings(fyo, undefined);
+  t.equal(got.payload.settings.organizationType, 'tt133');
+  t.notOk('organizationTypeChange' in got.payload.settings, 'nothing waits');
+  t.notOk('microTaxGroup' in got.payload.settings, 'no micro group');
+});
+
 /* ------------------------------------------------------------------ */
 /* 3. The dated type                                                    */
 /* ------------------------------------------------------------------ */
@@ -540,6 +558,35 @@ test('3c. tt133 → micro with something posted this year waits for the next fis
     await m.organizationTypeOn(fyo, nextYearStart),
     'tt133',
     'tt133 next year too'
+  );
+});
+
+test('3e. the year’s own opening entry is not the year’s activity; an ordinary entry on that day is (core-dev S3-1)', async (t) => {
+  const m = await model();
+  const opened = await company('tt133');
+  const { yearStart, nextYearStart } = await days(opened);
+  await journal(opened, yearStart, false, 'Opening Entry');
+  // A company that starts mid-year opens its balances on its first day.
+  await journal(opened, addDays(yearStart, 10), false, 'Opening Entry');
+  const out = await setType(opened, 'micro');
+  t.equal(
+    out.payload.settings.organizationType,
+    'micro',
+    'an Opening Entry only: micro today'
+  );
+  t.equal(
+    await m.organizationTypeOn(opened, yearStart),
+    'micro',
+    `from ${yearStart}`
+  );
+
+  const active = await company('tt133');
+  await journal(active, yearStart);
+  const waits = await setType(active, 'micro');
+  t.deepEqual(
+    waits.payload.settings.organizationTypeChange,
+    { value: 'micro', effectiveFrom: nextYearStart },
+    'an ordinary entry on the same day: waits for the next year'
   );
 });
 
@@ -655,6 +702,27 @@ test('4c. becoming micro next fiscal year: the group may be set from that day, n
     'GET shows the group of that day'
   );
   t.equal(got.payload.settings.microTaxGroup?.group, 2, 'group 2');
+});
+
+test('4e. a change into micro taken back leaves its group rows applying to no day (core-dev S3-2)', async (t) => {
+  const { microTaxGroupOn } = await micro();
+  const fyo = await company('tt133');
+  const { today, nextYearStart } = await days(fyo);
+  await journal(fyo, today);
+  await setType(fyo, 'micro');
+  const set = await setGroup(fyo, 'deduction', 'taxableIncome', nextYearStart);
+  t.equal(set.status, 200, 'the group set for next year');
+  t.equal(
+    (await microTaxGroupOn(fyo, nextYearStart)).group?.group,
+    4,
+    'group 4 while micro waits'
+  );
+  const back = await setType(fyo, 'tt133');
+  t.equal(back.payload.changed, true, 'the change taken back');
+  const after = await microTaxGroupOn(fyo, nextYearStart);
+  t.equal(after.group, null, 'no group on a day the company is not micro');
+  t.equal(after.history.length, 1, 'the row stays in the history');
+  t.notOk('microTaxGroup' in back.payload.settings, 'settings: no micro group');
 });
 
 test('4d. agents cannot set it: the agent token, no token, the agent tool; no agent tool sets it', async (t) => {

@@ -131,10 +131,17 @@ export async function microTaxGroupHistory(
     );
 }
 
-/** The group in force on a day (the latest row from on or before it). */
+/**
+ * The group in force on a day (the latest row from on or before it); none
+ * on a day the company is not micro (core-dev's reading S3-2: a change into
+ * micro taken back leaves the rows set for it, which then apply to no day).
+ */
 export async function microTaxGroupOn(fyo: Fyo, asOf: string) {
   const history = await microTaxGroupHistory(fyo);
-  const inForce = history.filter((h) => h.effectiveFrom <= asOf).pop() ?? null;
+  const micro = (await organizationTypeOn(fyo, asOf)) === 'micro';
+  const inForce = micro
+    ? history.filter((h) => h.effectiveFrom <= asOf).pop() ?? null
+    : null;
   return {
     asOf,
     inForce,
