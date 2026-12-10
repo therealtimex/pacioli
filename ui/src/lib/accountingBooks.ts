@@ -226,7 +226,13 @@ export function microNeedsGroup(
 export function microBooksLines(
   m: MicroBooksToday,
   t: (key: string, vars?: Record<string, string>) => string,
-  lang: string
+  lang: string,
+  /**
+   * ui r149 (Product/UX r149 recheck S3 1): the company's today. The pages
+   * read the list on the period's last day, so a day that isn't today
+   * reads "On {date}:", not "Today, {date}:". Left out: as before.
+   */
+  today?: string
 ): string[] {
   const lines: string[] = [];
   if (m.regime === 'TT132')
@@ -253,17 +259,22 @@ export function microBooksLines(
   lines.push(
     m.group === null || !m.books.length
       ? t('books.micro.noGroup')
-      : t('books.micro.group', {
-          // tools r145 (verifier-2 r144 S4 3): the day the line is about
-          // (the pages read the list without asOf: today).
-          date: m.asOf,
-          group: String(m.group),
-          words:
-            m.groupWords?.[lang as 'en' | 'vi' | 'pl'] ??
-            m.groupWords?.en ??
-            '',
-          books: m.books.map(bookCode).join(', '),
-        })
+      : t(
+          today && m.asOf !== today
+            ? 'books.micro.groupOn'
+            : 'books.micro.group',
+          {
+            // tools r145 (verifier-2 r144 S4 3): the day the line is about
+            // (the pages read the list without asOf: today).
+            date: m.asOf,
+            group: String(m.group),
+            words:
+              m.groupWords?.[lang as 'en' | 'vi' | 'pl'] ??
+              m.groupWords?.en ??
+              '',
+            books: m.books.map(bookCode).join(', '),
+          }
+        )
   );
   return lines;
 }

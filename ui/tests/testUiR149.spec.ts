@@ -667,7 +667,11 @@ for (const lang of LANGS) {
       const v3 = (R149.microForms as Any[]).find(
         (f) => f.id === 'VN-B09-DNN-V03'
       );
-      const v3name = lang === 'vi' ? v3.name.local : v3.name.en;
+      // Product/UX r149 recheck S4: Polish names the note in Polish.
+      const v3name =
+        lang === 'vi'
+          ? v3.name.local
+          : words(lang)['forms.noteName.VN-B09-DNN-V03'];
       const what = /:\s*(.+)$/.exec(v3name)![1];
       t.ok(
         see.some(
@@ -909,6 +913,141 @@ test('ui r149 4e: 01/GTGT reads a micro’s group on a future period’s last da
     );
   } finally {
     page.unmount();
+  }
+  t.end();
+});
+
+test('ui r149 4f: the micro line says “On {date}” for a day that isn’t today, “Today” for today (Product/UX r149 recheck S3 1)', async (t) => {
+  const { microBooksLines } = await import('../src/lib/accountingBooks');
+  const fmt = await import('../src/lib/format');
+  const m = { ...R149.microBooks2027.micro };
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const tt = (k: string, v: Record<string, string> = {}) => fillIn(w[k], v);
+    const vars = {
+      date: m.asOf,
+      group: String(m.group),
+      words: m.groupWords[lang],
+      books: m.books.map((b: string) => b.replace(/^VN-/, '')).join(', '),
+    };
+    t.deepEqual(
+      [
+        microBooksLines(m, tt, lang, '2026-12-10').at(-1),
+        microBooksLines(m, tt, lang, m.asOf).at(-1),
+        microBooksLines(m, tt, lang).at(-1),
+      ],
+      [
+        tt('books.micro.groupOn', vars),
+        tt('books.micro.group', vars),
+        tt('books.micro.group', vars),
+      ],
+      `${lang}: another day “On”; today, or no today given (tools-dev’s callers), “Today”`
+    );
+  }
+  asOwner('en', 'micro');
+  const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+    route: '/forms?from=2027-01-01&to=2027-12-31',
+    mocks: formsMocks('micro', [], () => R149.b01Dnsn),
+  });
+  try {
+    await settle(10);
+    const key =
+      m.asOf === fmt.today() ? 'books.micro.group' : 'books.micro.groupOn';
+    t.ok(
+      page
+        .byTest('forms-micro-books')
+        .map(flat)
+        .some((x) => x.startsWith(words('en')[key].split('{date}')[0])),
+      `the page: ${key}`
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r149 4g: after a change to household, Statutory forms says until when the earlier type’s forms read, with a link that sets that period (Product/UX r149 recheck S3 2)', async (t) => {
+  const th = await import('../src/lib/typeHistory');
+  const history = (to: string) => ({
+    organizationTypes: {
+      booksStart: '2026-01-05',
+      today: '2026-12-20',
+      types: [
+        {
+          organizationType: 'tt133',
+          from: '2026-01-05',
+          to,
+          dnnForms: true,
+          dnnBooks: true,
+        },
+        {
+          organizationType: 'household',
+          from: '2026-12-10',
+          to: null,
+          dnnForms: false,
+          dnnBooks: false,
+        },
+      ],
+      dnnForms: true,
+      dnnBooks: true,
+    },
+  });
+  const look = async (lang: Lang, route: string) => {
+    asOwner(lang, 'household');
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route,
+      mocks: byDayMocks([]),
+    });
+    await settle(10);
+    const line = page.one('forms-earlier-type');
+    const link = page.one('forms-earlier-type-link');
+    const out = {
+      line: line ? flat(line) : '',
+      to: link ? JSON.stringify(link.props.to ?? link.props.href ?? '') : '',
+    };
+    page.unmount();
+    return out;
+  };
+  try {
+    for (const lang of LANGS) {
+      const m = words(lang);
+      th.clearTypeHistory();
+      await th.loadTypeHistory('sample-r149', async () =>
+        history('2026-12-09')
+      );
+      // byDayMocks answers household for asOf from 2027: use a 2027 end.
+      const got = await look(lang, '/forms?from=2026-01-01&to=2027-01-31');
+      const type = m['orgType.tt133'];
+      t.equal(
+        got.line,
+        `${fillIn(m['forms.earlierTypeLine'], {
+          to: D(lang, '2026-12-09'),
+          type,
+        })} ${fillIn(m['forms.earlierTypeLink'], {
+          from: D(lang, '2026-01-01'),
+          to: D(lang, '2026-12-09'),
+        })}`,
+        `${lang}: the line, then its link`
+      );
+      t.ok(
+        got.to.includes('2026-01-01') && got.to.includes('2026-12-09'),
+        `${lang}: the link reads 2026-01-01 – 2026-12-09`
+      );
+    }
+    th.clearTypeHistory();
+    t.equal(
+      (await look('en', '/forms?from=2026-01-01&to=2027-01-31')).line,
+      '',
+      'no history read: no line'
+    );
+    await th.loadTypeHistory('sample-r149', async () => history('2026-12-09'));
+    t.equal(
+      (await look('en', '/forms?from=2027-01-01&to=2027-01-31')).line,
+      '',
+      'a period after the change: no line'
+    );
+  } finally {
+    th.clearTypeHistory();
   }
   t.end();
 });

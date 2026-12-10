@@ -39,6 +39,7 @@ import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
+import { today } from '../lib/format';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -361,7 +362,12 @@ watch(
       {{ t(`books.intro.${hidden}`) }}
       <template v-if="hidden === 'micro' && microToday">
         <template
-          v-for="(line, i) in microBooksLines(microToday, t, session.lang)"
+          v-for="(line, i) in microBooksLines(
+            microToday,
+            t,
+            session.lang,
+            today()
+          )"
           :key="i"
           >{{ ' ' }}<span data-test="books-micro">{{ line }}</span></template
         >

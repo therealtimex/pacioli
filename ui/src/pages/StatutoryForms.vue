@@ -8,7 +8,7 @@
  * statement figure it was built from. Then the coverage report. While the
  * mapping is a preview, a banner says it needs local review. Read-only.
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   coverageCount,
@@ -32,7 +32,8 @@ import {
   isGstForm,
   isIndia,
 } from '../lib/gst';
-import { amt, day } from '../lib/format';
+import { amt, day, today } from '../lib/format';
+import { typesFor } from '../lib/typeHistory';
 import { isVietnam } from '../lib/vatReturn';
 import { ApiError } from '../lib/api';
 import { hiddenChartTypeOf, typeWords } from '../lib/organizationType';
@@ -161,8 +162,30 @@ const tt132Form = computed(
     !!chosen.value &&
     formTypeOf(chosen.value) === 'micro'
 );
+/**
+ * Product/UX r149 recheck S3 2: a household business that was a type with
+ * Circular 133's statements earlier in the period (the type history,
+ * lib/typeHistory): one line saying until when, with a link that reads a
+ * period ending that day (the forms that applied then).
+ */
+const earlierType = computed(() => {
+  if (hidden.value !== 'household') return null;
+  const h = typesFor(session.company?.id);
+  const p = period.value;
+  const s = [...(h?.types ?? [])]
+    .reverse()
+    .find((x) => x.dnnForms && x.to && x.to >= p.from && x.to < p.to);
+  if (!s || !s.to) return null;
+  return {
+    to: s.to,
+    // The period's own start: only its end moves (a statement's year
+    // starts on the fiscal year's first day, not the books' first entry).
+    from: p.from,
+    type: typeWords(s.organizationType, t),
+  };
+});
 const microLines = computed(() =>
-  microToday.data.value ? microBooksLines(microToday.data.value, t, session.lang) : []
+  microToday.data.value ? microBooksLines(microToday.data.value, t, session.lang, today()) : []
 );
 /** Why a form is another type's, in words; '' for a form of no type. */
 function otherTypeText(f: FormSummary): string {
@@ -404,7 +427,15 @@ function fillWords(l: FormLine): { text: string; form?: string } | null {
   const see = /^See (\S+?)\.$/.exec(l.fill.en);
   const target = see && (list.data.value ?? []).find((x) => x.id === see[1]);
   if (see && target) {
-    const name = session.lang === 'vi' ? target.name.local : target.name.en;
+    // Product/UX r149 recheck S4: the notes' names in Polish too (the list
+    // has vi and en); vi as the list writes it.
+    const own = `forms.noteName.${target.id}`;
+    const name =
+      session.lang === 'vi'
+        ? target.name.local
+        : t(own) !== own
+        ? t(own)
+        : target.name.en;
     const m = /\)\s*([^:]+):\s*(.+)$/.exec(name);
     if (m)
       return {
@@ -419,6 +450,19 @@ function fillWords(l: FormLine): { text: string; form?: string } | null {
 const firstColumn = (key: string) => key === form.data.value?.columns[0]?.key;
 const fillOf = (l: FormLine, key: string) =>
   (firstColumn(key) && fillWords(l)?.text) || '';
+/**
+ * Product/UX r149 recheck S4: after a pointer is followed, focus is on the
+ * form's choice, as after choosing a form there.
+ */
+let pointerFollowed = false;
+watch(
+  () => chosen.value?.id,
+  () => {
+    if (!pointerFollowed) return;
+    pointerFollowed = false;
+    void nextTick(() => document.getElementById('form-choice')?.focus());
+  }
+);
 /** The form a pointer row opens, in its first column only. */
 const fillLink = (l: FormLine, key: string) =>
   (firstColumn(key) && fillWords(l)?.form) || '';
@@ -495,6 +539,21 @@ watch(
         }}</router-link
       >
     </Alert>
+    <!-- Product/UX r149 recheck S3 2: the earlier type's forms, by period. -->
+    <p v-if="earlierType" class="text-sm" data-test="forms-earlier-type">
+      {{ t('forms.earlierTypeLine', { to: earlierType.to, type: earlierType.type })
+      }}{{ ' ' }}<router-link
+        class="link"
+        :to="{
+          name: 'statutory-forms',
+          query: { ...route.query, from: earlierType.from, to: earlierType.to },
+        }"
+        data-test="forms-earlier-type-link"
+        >{{
+          t('forms.earlierTypeLink', { from: earlierType.from, to: earlierType.to })
+        }}</router-link
+      >
+    </p>
     <!-- task 108b (issue 108): a Vietnamese company's accounting books. -->
     <p v-if="vietnam && !hidden" class="text-text-muted">
       <router-link
@@ -831,6 +890,7 @@ watch(
                       query: { ...route.query, form: fillLink(l, c.key) },
                     }"
                     data-test="form-line-see"
+                    @click="pointerFollowed = true"
                     >{{ amountOf(l, c.key) }}</router-link
                   >
                   <template v-else>{{ amountOf(l, c.key) }}</template>
