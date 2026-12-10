@@ -186,10 +186,14 @@ export async function costsBook(
     }
   }
 
-  const remarks = await remarksOf(fyo, [
-    ...revenue,
-    ...[...costs.values()].flatMap((m) => [...m.values()]),
-  ] as unknown as Record<string, unknown>[]);
+  const remarks = await remarksOf(
+    fyo,
+    [
+      ...revenue,
+      ...[...costs.values()].flatMap((m) => [...m.values()]),
+    ] as unknown as Record<string, unknown>[],
+    { bookWords: true }
+  );
   const describe = (l: Line) =>
     remarks.get(`${l.referenceType}:${l.referenceName}`) ??
     [DOCUMENT_WORDS[l.referenceType] ?? l.referenceType, l.party]
@@ -283,6 +287,28 @@ export async function costsBook(
       ])
     );
 
+  // r131 (#112, S2c-HKD): the difference (3) = (1) − (2), and the PIT
+  // (4) = (3) × the rate, which Decree 68/2026 sets (unread): its amount
+  // says so instead of a figure.
+  const bookCostsShown = costTotal.add(outside.total);
+  if (words.difference)
+    sections.push(
+      section('difference', words.difference.local, [
+        fixed('groupTotal', words.difference, rev.total.sub(bookCostsShown)),
+      ])
+    );
+  if (words.tax && words.taxNotConfirmed) {
+    const c = blank();
+    c.description = words.tax.local;
+    c.amount = words.taxNotConfirmed.local;
+    sections.push({
+      ...section('tax', words.tax.local, [
+        { kind: 'payablePit', cells: pick(def, c) },
+      ]),
+      credit: words.taxNotConfirmed.local,
+    });
+  }
+
   // The ties: revenue and costs = the trial balance's, closing entries
   // and a book-start opening left out as above.
   const tb = await trialBalanceRows(ctx, args, false, true);
@@ -292,14 +318,14 @@ export async function costsBook(
   const ledgerCosts = tb
     .filter((r) => isExpense(r.account))
     .reduce((a, r) => a.add(r.debit).sub(r.credit), zero());
-  const bookCosts = costTotal.add(outside.total);
+  const bookCosts = bookCostsShown;
   const checks: BookCheck[] = [
     {
       id: 'revenue-equals-ledger',
       label: {
         local:
           'Doanh thu và thu nhập = số phát sinh các tài khoản doanh thu, thu nhập (Bảng cân đối tài khoản)',
-        en: "The book's revenue and income = those accounts' movements (trial balance)",
+        en: 'The book’s revenue and income = those accounts’ movements (trial balance)',
       },
       ties: ledgerRevenue.eq(rev.total),
       differences: ledgerRevenue.eq(rev.total)
@@ -311,7 +337,7 @@ export async function costsBook(
       label: {
         local:
           'Chi phí = số phát sinh các tài khoản chi phí (Bảng cân đối tài khoản)',
-        en: "The book's costs = the cost accounts' movements (trial balance)",
+        en: 'The book’s costs = the cost accounts’ movements (trial balance)',
       },
       ties: ledgerCosts.eq(bookCosts),
       differences: ledgerCosts.eq(bookCosts)

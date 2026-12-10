@@ -13,7 +13,15 @@ import {
   VN_S09_DNN,
   VN_S12_DNN,
 } from './vnTT133';
-import { VN_S1A_HKD, VN_S2A_HKD } from './vnTT152';
+import {
+  VN_S1A_HKD,
+  VN_S2A_HKD,
+  VN_S2B_HKD,
+  VN_S2C_HKD,
+  VN_S2D_HKD,
+  VN_S2E_HKD,
+  VN_S3A_HKD,
+} from './vnTT152';
 import {
   VN_S1_DNSN,
   VN_S2A_DNSN,
@@ -27,6 +35,15 @@ import {
   VN_S4C_DNSN,
   VN_S4D_DNSN,
 } from './vnTT58';
+import {
+  VN_S03A_DN,
+  VN_S03B_DN,
+  VN_S07_DN,
+  VN_S07A_DN,
+  VN_S08_DN,
+  VN_S21_DN,
+  VN_S31_DN,
+} from './vnTT99';
 
 export const ACCOUNTING_BOOKS: readonly AccountingBookDefinition[] = [
   VN_S03A_DNN,
@@ -36,9 +53,22 @@ export const ACCOUNTING_BOOKS: readonly AccountingBookDefinition[] = [
   VN_S05_DNN,
   VN_S09_DNN,
   VN_S12_DNN,
-  // #112: Circular 152's household books (revenue part).
+  // #110 (r131): Circular 99's, for a company on it.
+  VN_S03A_DN,
+  VN_S03B_DN,
+  VN_S07_DN,
+  VN_S07A_DN,
+  VN_S08_DN,
+  VN_S21_DN,
+  VN_S31_DN,
+  // #112: Circular 152's household books, in its order (r131: Art. 6 and 7).
   VN_S1A_HKD,
   VN_S2A_HKD,
+  VN_S2B_HKD,
+  VN_S2C_HKD,
+  VN_S2D_HKD,
+  VN_S2E_HKD,
+  VN_S3A_HKD,
   // #116 (116-2): a micro-enterprise's books, TT58, in its order.
   VN_S1_DNSN,
   VN_S2A_DNSN,

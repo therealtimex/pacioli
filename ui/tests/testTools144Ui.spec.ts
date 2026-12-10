@@ -34,6 +34,8 @@ const D = (lang: Lang, iso: string) =>
 
 let shared: typeof import('../src/lib/session') | null = null;
 let saved: Record<string, unknown> | null = null;
+/** tools r147 (verifier-2 r146b S4 2): the stores this spec put on window. */
+const addedStores: string[] = [];
 function ses() {
   if (!shared) {
     const g = globalThis as Any;
@@ -54,8 +56,11 @@ function ses() {
       setItem: (k: string, v: string) => void memory.set(k, String(v)),
       removeItem: (k: string) => void memory.delete(k),
     };
-    g.window.localStorage ??= store;
-    g.window.sessionStorage ??= store;
+    for (const k of ['localStorage', 'sessionStorage'])
+      if (!g.window[k]) {
+        g.window[k] = store;
+        addedStores.push(k);
+      }
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     shared =
       require('../src/lib/session') as typeof import('../src/lib/session');
@@ -148,7 +153,9 @@ const VN_TYPES = [
 function heldServer(
   sent: Any[],
   heldAtFirst = false,
-  microChangeFrom: string = NEXT
+  microChangeFrom: string = NEXT,
+  /** tools r147c: the types offered (household and TT99 as well). */
+  types: Any[] = VN_TYPES
 ) {
   let held = heldAtFirst;
   const settings = () => ({
@@ -159,7 +166,7 @@ function heldServer(
     timeZone: 'Asia/Ho_Chi_Minh',
     timeZoneSource: 'set',
     organizationType: 'tt133',
-    organizationTypes: VN_TYPES,
+    organizationTypes: types,
     ...(held
       ? { organizationTypeChange: { value: 'micro', effectiveFrom: NEXT } }
       : {}),
@@ -353,9 +360,19 @@ function microServer(
     stretchFrom?: string | null;
     actions?: Any[];
     thisFiscalYearStart?: string;
+    /** tools r147: the first day a group may apply from. */
+    earliestFrom?: string;
+    /** tools r147: the setter refuses with these details. */
+    refuse?: { reason: string; earliestFrom: string };
+    /** tools r147b: the regime of asOf's year, and the group ahead. */
+    regime?: 'TT132' | 'TT58';
+    next?: Any;
+    /** tools r147c: a group in force at first, and the day it applies. */
+    inForce?: Any;
+    appliesFrom?: string;
   } = {}
 ) {
-  let group: Any = null;
+  let group: Any = opts.inForce ?? null;
   const settings = () => ({
     thisFiscalYearStart: opts.thisFiscalYearStart ?? `${YEAR}-01-01`,
     requireSecondApprover: false,
@@ -367,6 +384,11 @@ function microServer(
     microTaxGroup: {
       asOf: `${YEAR}-12-10`,
       stretchFrom: 'stretchFrom' in opts ? opts.stretchFrom : `${YEAR}-01-01`,
+      ...(opts.earliestFrom ? { earliestFrom: opts.earliestFrom } : {}),
+      ...(opts.regime
+        ? { regime: { regime: opts.regime, fiscalYearStart: `${YEAR}-01-01` } }
+        : {}),
+      ...('next' in opts ? { next: opts.next } : {}),
       group: group?.group ?? null,
       ...(group
         ? {}
@@ -380,6 +402,7 @@ function microServer(
       vat: group?.vat ?? null,
       cit: group?.cit ?? null,
       effectiveFrom: group?.effectiveFrom ?? null,
+      ...(opts.appliesFrom ? { appliesFrom: opts.appliesFrom } : {}),
       books: [],
       groups: GROUPS,
     },
@@ -389,6 +412,17 @@ function microServer(
     approverActions: async () => ({ actions: opts.actions ?? [] }),
     setApprovalSettings: async (_tk: string, body: Any) => {
       sent.push(body);
+      if (opts.refuse)
+        throw new ApiError(
+          422,
+          'BUSINESS_RULE_VIOLATION',
+          'The server’s own words',
+          {
+            field: 'microTaxGroup.effectiveFrom',
+            effectiveFrom: body.microTaxGroup.effectiveFrom,
+            ...opts.refuse,
+          }
+        );
       const g = GROUPS.find(
         (x) =>
           x.vat === body.microTaxGroup.vat && x.cit === body.microTaxGroup.cit
@@ -1113,6 +1147,556 @@ test('tools r146b (verifier-2 S2-1): a company set up a year before: "this fisca
   t.end();
 });
 
+/* tools r147: a group's From, no earlier than it may apply */
+
+async function saveFirstGroup(page: Any) {
+  const choices = page.byTest('micro-tax-group-choice');
+  for (const h of [choices[0].props.onChange].flat())
+    if (typeof h === 'function') h({ target: { checked: true } });
+  fill(page.one('micro-tax-group-reason'), 'Synthetic: first group');
+  for (const h of [page.one('micro-tax-group-form')!.props.onSubmit].flat())
+    if (typeof h === 'function')
+      await h({ preventDefault() {}, stopPropagation() {} });
+  await settle(8);
+}
+
+test('tools r147 1: the card’s From is never before the first day a group may apply from', async (t) => {
+  const PREV = `${Number(YEAR) - 1}-01-01`;
+  for (const [earliestFrom, expected, why] of [
+    [NEXT, NEXT, 'this year is Circular 132’s: the first Circular 58 year'],
+    [
+      PREV,
+      `${YEAR}-01-01`,
+      'an earlier first day: this year’s start, as before',
+    ],
+  ] as const) {
+    asOwner('en', 'micro');
+    const sent: Any[] = [];
+    const page = await mountPage(path.join(pages, 'Settings.vue'), {
+      route: '/settings',
+      mocks: microServer(sent, { stretchFrom: null, earliestFrom }),
+    });
+    try {
+      await settle(6);
+      await saveFirstGroup(page);
+      t.deepEqual(
+        sent.map((b) => b.microTaxGroup.effectiveFrom),
+        [expected],
+        `earliestFrom ${earliestFrom}: ${why}`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('tools r147 1: a From the group can’t apply from is refused in the session’s words', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    for (const reason of [
+      'TT132_YEAR',
+      'BEFORE_BOOKS_START',
+      'SOMETHING_ELSE',
+    ]) {
+      asOwner(lang, 'micro');
+      const page = await mountPage(path.join(pages, 'Settings.vue'), {
+        route: '/settings',
+        mocks: microServer([], {
+          refuse: { reason, earliestFrom: NEXT },
+        }),
+      });
+      try {
+        await settle(6);
+        await saveFirstGroup(page);
+        // tools r147b (Product/UX S4 on r147): a refused From is the
+        // field's own error: aria-invalid, described by the words.
+        const input = page.one('micro-tax-group-from')!;
+        const fieldError = allNodes(page.root).find(
+          (n) => n.props.id === 'micro-tax-group-from-error'
+        );
+        const alert = page.one('micro-tax-group-error');
+        t.deepEqual(
+          [
+            fieldError ? flat(fieldError) : null,
+            input.props['aria-invalid'] ?? null,
+            input.props['aria-describedby'] ?? null,
+            alert ? flat(alert) : null,
+          ],
+          reason === 'SOMETHING_ELSE'
+            ? [
+                null,
+                null,
+                null,
+                'BUSINESS_RULE_VIOLATION: The server’s own words',
+              ]
+            : [
+                fillIn(m, `settings.microGroup.refused.${reason}`, {
+                  date: D(lang, NEXT),
+                  from: D(lang, `${YEAR}-01-01`),
+                }),
+                'true',
+                'micro-tax-group-from-error',
+                null,
+              ],
+          `${lang} ${reason}: ${
+            reason === 'SOMETHING_ELSE' ? 'the alert' : 'on the From field'
+          }`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  t.end();
+});
+
+/* tools r147b: before the first day a group may apply (Product/UX S2) */
+
+const NEXT_GROUP = {
+  effectiveFrom: NEXT,
+  group: 1,
+  words: GROUP1,
+  books: ['VN-S1-DNSN'],
+};
+
+test('tools r147b 1: the card in a Circular 132 year: why none this year, then the group set for the first day, or the ask', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    const why = fillIn(m, 'settings.microGroup.tt132Wait', {
+      start: D(lang, `${YEAR}-01-01`),
+      date: D(lang, NEXT),
+    });
+    for (const next of [null, NEXT_GROUP]) {
+      asOwner(lang, 'micro');
+      const page = await mountPage(path.join(pages, 'Settings.vue'), {
+        route: '/settings',
+        mocks: microServer([], {
+          stretchFrom: null,
+          earliestFrom: NEXT,
+          regime: 'TT132',
+          next,
+        }),
+      });
+      try {
+        await settle(6);
+        t.equal(
+          flat(page.one('micro-tax-group-state')),
+          next
+            ? `${why} ${fillIn(m, 'settings.microGroup.next', {
+                date: D(lang, NEXT),
+                group: '1',
+                words: GROUP1[lang as 'en'],
+              })}`
+            : `${why} ${
+                lang === 'en'
+                  ? 'No tax group is set for this micro-enterprise period.'
+                  : lang === 'vi'
+                  ? 'Chưa chọn nhóm.'
+                  : 'Nie ustawiono grupy.'
+              }`,
+          `${lang} ${next ? 'group 1 set for the first day' : 'none set yet'}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  t.end();
+});
+
+test('tools r147b 2: Forms and Books in a Circular 132 year: no book this year; the group set for the first day, and the link only while none is', async (t) => {
+  for (const [file, test_, link] of [
+    ['StatutoryForms.vue', 'forms-micro-books', 'forms-micro-settings'],
+    ['AccountingBooks.vue', 'books-micro', 'books-micro-settings'],
+  ] as const) {
+    for (const lang of LANGS) {
+      const m = words(lang);
+      for (const [regime, next] of [
+        ['TT132', null],
+        ['TT132', NEXT_GROUP],
+        ['TT58', null],
+      ] as const) {
+        asOwner(lang, 'micro');
+        const micro = {
+          ...MICRO(regime, null),
+          earliestFrom: NEXT,
+          next,
+        };
+        const page = await mountPage(path.join(pages, file), {
+          route: file === 'StatutoryForms.vue' ? '/forms' : '/books',
+          mocks: apiMocks({
+            view: async (_tk: string, name: string) =>
+              name === 'accounting-books' ? booksList(micro) : FORM_LIST,
+          }),
+        });
+        try {
+          await settle(8);
+          t.deepEqual(
+            [page.byTest(test_).map(flat), !!page.one(link)],
+            [
+              [
+                regime === 'TT132'
+                  ? fillIn(m, 'books.micro.tt132Wait', {
+                      date: D(lang, `${YEAR}-01-01`),
+                      first: D(lang, NEXT),
+                    })
+                  : fillIn(m, 'books.micro.notYet', { first: D(lang, NEXT) }),
+                next
+                  ? fillIn(m, 'books.micro.next', {
+                      date: D(lang, NEXT),
+                      group: '1',
+                      words: GROUP1[lang as 'en'],
+                      books: 'S1-DNSN',
+                    })
+                  : fillIn(m, 'books.micro.noGroupFrom', {
+                      date: D(lang, NEXT),
+                    }),
+              ],
+              !next,
+            ],
+            `${file} ${lang} ${regime} ${next ? 'group set' : 'none set'}`
+          );
+          t.notOk(
+            page
+              .byTest(test_)
+              .map(flat)
+              .join(' ')
+              .includes(m['books.micro.tt132'].slice(-30)),
+            `${file} ${lang} ${regime}: not "Circular 58’s show the figures only"`
+          );
+        } finally {
+          page.unmount();
+        }
+      }
+    }
+  }
+  t.end();
+});
+
+test('tools r147c: a group recorded from an earlier day than it may apply: the card says both days', async (t) => {
+  const PREV = `${Number(YEAR) - 1}-01-01`;
+  for (const lang of LANGS) {
+    const m = words(lang);
+    const recorded = fillIn(m, 'settings.microGroup.recorded', {
+      recorded: D(lang, PREV),
+      date: D(lang, NEXT),
+    });
+    const g1 = GROUP1[lang as 'en'];
+    for (const shape of ['waiting', 'inForce'] as const) {
+      asOwner(lang, 'micro');
+      const page = await mountPage(path.join(pages, 'Settings.vue'), {
+        route: '/settings',
+        mocks: microServer(
+          [],
+          shape === 'waiting'
+            ? {
+                stretchFrom: null,
+                earliestFrom: NEXT,
+                regime: 'TT132',
+                next: { ...NEXT_GROUP, recordedFrom: PREV },
+              }
+            : {
+                inForce: { ...GROUPS[0], effectiveFrom: PREV },
+                appliesFrom: NEXT,
+              }
+        ),
+      });
+      try {
+        await settle(6);
+        t.equal(
+          flat(page.one('micro-tax-group-state')),
+          shape === 'waiting'
+            ? `${fillIn(m, 'settings.microGroup.tt132Wait', {
+                start: D(lang, `${YEAR}-01-01`),
+                date: D(lang, NEXT),
+              })} ${fillIn(m, 'settings.microGroup.next', {
+                date: D(lang, NEXT),
+                group: '1',
+                words: g1,
+              })} ${recorded}`
+            : `${fillIn(m, 'settings.microGroup.state', {
+                group: '1',
+                words: GROUPS[0].words[lang as 'en'],
+                date: D(lang, NEXT),
+              })}. ${recorded}`,
+          `${lang} ${shape}: recorded from ${PREV}, applies from ${NEXT}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  t.end();
+});
+
+/** tools r147c: micro books as the list gives them, `kept` by the server. */
+const DNSN = (id: string, kept: boolean) => ({ ...S1, id, kept });
+const BOOK_NOT_KEPT = new ApiError(
+  422,
+  'BUSINESS_RULE_VIOLATION',
+  'VN-S1-DNSN is kept by a micro-enterprise in group 1 … Nothing was read.',
+  { reason: 'BOOK_NOT_KEPT', book: 'VN-S1-DNSN', groups: [1], spans: [] }
+);
+
+test('tools r147c 2 (Product/UX S2 on r147b): the Books list opens a micro book only when the group on the day keeps it, and says why not', async (t) => {
+  const cases = [
+    {
+      name: 'TT132, group set from the first day',
+      micro: {
+        ...MICRO('TT132', null),
+        optionalBooks: ['VN-S4a-DNSN'],
+        earliestFrom: NEXT,
+        next: NEXT_GROUP,
+      },
+      kept: { 'VN-S1-DNSN': false, 'VN-S2a-DNSN': false, 'VN-S4a-DNSN': false },
+      notes: (m: Record<string, string>, lang: string) => ({
+        'VN-S1-DNSN': fillIn(m, 'books.micro.from', {
+          date: D(lang as 'en', NEXT),
+        }),
+        'VN-S2a-DNSN': m['books.micro.noGroupYet'],
+        'VN-S4a-DNSN': fillIn(m, 'books.micro.from', {
+          date: D(lang as 'en', NEXT),
+        }),
+      }),
+    },
+    {
+      name: 'TT132, none set',
+      micro: {
+        ...MICRO('TT132', null),
+        optionalBooks: ['VN-S4a-DNSN'],
+        earliestFrom: NEXT,
+        next: null,
+      },
+      kept: { 'VN-S1-DNSN': false, 'VN-S2a-DNSN': false, 'VN-S4a-DNSN': false },
+      notes: (m: Record<string, string>) => ({
+        'VN-S1-DNSN': m['books.micro.noGroupYet'],
+        'VN-S2a-DNSN': m['books.micro.noGroupYet'],
+        'VN-S4a-DNSN': m['books.micro.noGroupYet'],
+      }),
+    },
+    {
+      name: 'TT58, group 2 in force',
+      micro: {
+        ...MICRO('TT58', 2),
+        books: ['VN-S2a-DNSN'],
+        optionalBooks: ['VN-S4a-DNSN'],
+      },
+      kept: { 'VN-S1-DNSN': false, 'VN-S2a-DNSN': true, 'VN-S4a-DNSN': true },
+      notes: (m: Record<string, string>) => ({
+        'VN-S1-DNSN': fillIn(m, 'books.micro.notKeptBy', { group: '2' }),
+        'VN-S2a-DNSN': '',
+        'VN-S4a-DNSN': '',
+      }),
+    },
+  ];
+  for (const c of cases)
+    for (const lang of LANGS) {
+      const m = words(lang);
+      asOwner(lang, 'micro');
+      const page = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
+        route: '/books',
+        mocks: apiMocks({
+          view: async (_tk: string, name: string) =>
+            name === 'accounting-books'
+              ? {
+                  accountingBooks: {
+                    count: 3,
+                    books: Object.entries(c.kept).map(([id, k]) => DNSN(id, k)),
+                    micro: c.micro,
+                  },
+                }
+              : FORM_LIST,
+        }),
+      });
+      try {
+        await settle(8);
+        const notes = c.notes(m, lang) as Record<string, string>;
+        t.deepEqual(
+          page.byTest('book-item').map((li: Any) => {
+            const id = li.props['data-book'];
+            const note = allNodes(li).find(
+              (x: Any) => x.props?.['data-test'] === 'book-kept-note'
+            );
+            return [
+              id,
+              li.props['data-applies'],
+              allNodes(li).some(
+                (x: Any) => x.props?.['data-test'] === 'book-open'
+              ),
+              note ? flat(note) : '',
+            ];
+          }),
+          Object.entries(c.kept).map(([id, k]) => [
+            id,
+            k ? 'yes' : 'no',
+            k,
+            notes[id],
+          ]),
+          `${lang} ${c.name}: opened only when kept; the note`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  t.end();
+});
+
+test('tools r147c 3 (Product/UX S2 on r147b): a micro book opened by its address for a period no group keeping it covers: the words, not the refusal; no CSV or PDF', async (t) => {
+  const cases = [
+    { name: 'TT132, group set', regime: 'TT132', next: NEXT_GROUP },
+    { name: 'TT132, none set', regime: 'TT132', next: null },
+    { name: 'TT58, group 2', regime: 'TT58', next: undefined },
+  ] as const;
+  for (const c of cases)
+    for (const lang of LANGS) {
+      const m = words(lang);
+      asOwner(lang, 'micro');
+      const micro =
+        c.next === undefined
+          ? { ...MICRO('TT58', 2), books: ['VN-S2a-DNSN'] }
+          : { ...MICRO('TT132', null), earliestFrom: NEXT, next: c.next };
+      const reads: string[] = [];
+      const page = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
+        route: `/books?book=VN-S1-DNSN&from=${YEAR}-01-01&to=${YEAR}-12-31`,
+        mocks: apiMocks({
+          view: async (_tk: string, name: string) => {
+            reads.push(name);
+            if (name === 'accounting-book') throw BOOK_NOT_KEPT;
+            return {
+              accountingBooks: {
+                count: 1,
+                books: [DNSN('VN-S1-DNSN', false)],
+                micro,
+              },
+            };
+          },
+        }),
+      });
+      try {
+        await settle(10);
+        const lines =
+          c.next === undefined
+            ? [
+                fillIn(m, 'books.micro.notKeptPeriod', {
+                  book: 'S1-DNSN',
+                  groups: '1',
+                  from: D(lang, `${YEAR}-01-01`),
+                  to: D(lang, `${YEAR}-12-31`),
+                }),
+              ]
+            : [
+                fillIn(m, 'books.micro.tt132Wait', {
+                  date: D(lang, `${YEAR}-01-01`),
+                  first: D(lang, NEXT),
+                }),
+                c.next
+                  ? fillIn(m, 'books.micro.next', {
+                      date: D(lang, NEXT),
+                      group: '1',
+                      words: GROUP1[lang as 'en'],
+                      books: 'S1-DNSN',
+                    })
+                  : fillIn(m, 'books.micro.noGroupFrom', {
+                      date: D(lang, NEXT),
+                    }),
+              ];
+        const said = flat(page.one('book-not-kept'));
+        const link = c.next === null;
+        t.deepEqual(
+          [
+            reads.includes('accounting-book'),
+            said,
+            !!page.one('book-not-kept-set-group'),
+            !!page.one('csv'),
+            !!page.one('book-pdf'),
+            flat(page.root).includes('BUSINESS_RULE_VIOLATION'),
+            page.byTest('books-micro').length,
+          ],
+          [
+            true,
+            link
+              ? `${lines.join(' ')} ${m['books.micro.setGroup']}`
+              : lines.join(' '),
+            link,
+            false,
+            false,
+            false,
+            0,
+          ],
+          `${lang} ${c.name}: the words (once), no CSV, no PDF, no code`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  t.end();
+});
+
+test('tools r147c 4 (the bookkeeper’s v0.4.9 check, item 3): on a posted TT133 company the type card’s words follow the type chosen, before the confirmation', async (t) => {
+  const TT99 = 'Vietnam - Hệ thống tài khoản TT99';
+  const types = [
+    ...VN_TYPES,
+    {
+      value: 'household',
+      label: 'Household business (Circular 152/2025)',
+      available: true,
+      chartOfAccounts: TT133,
+      issue: null,
+      hiddenChart: true,
+    },
+    {
+      value: 'tt99',
+      label: 'Enterprise (Circular 99/2025)',
+      available: true,
+      chartOfAccounts: TT99,
+      issue: null,
+      hiddenChart: false,
+    },
+  ];
+  for (const lang of LANGS) {
+    const m = words(lang);
+    asOwner(lang, 'tt133');
+    // heldServer's company has postings this fiscal year: a change into
+    // micro waits for the next one's start (NEXT).
+    const page = await mountPage(path.join(pages, 'Settings.vue'), {
+      route: '/settings',
+      mocks: heldServer([], false, NEXT, types),
+    });
+    try {
+      await settle(6);
+      const what = () => flat(page.one('org-type-what'));
+      const keeps = fillIn(m, 'settings.orgType.whatKeeps', { chart: TT133 });
+      const seen: string[] = [what()];
+      for (const v of ['micro', 'household', 'tt99', 'tt133']) {
+        await choose(page.root, 'org-type-new', v);
+        seen.push(what());
+      }
+      t.deepEqual(
+        seen,
+        [
+          m['settings.orgType.what'],
+          `${keeps} ${fillIn(m, 'settings.orgType.confirmWaitsNext', {
+            date: D(lang, NEXT),
+          })}`,
+          `${keeps} ${m['settings.orgType.whatToday']}`,
+          m['settings.orgType.what'],
+          m['settings.orgType.what'],
+        ],
+        `${lang}: as it is; micro (kept chart, next year’s day); household (kept chart, today); TT99 (replaced: the rule); back`
+      );
+      t.equal(
+        page.one('org-type-what')?.props['aria-live'],
+        'polite',
+        `${lang}: said as it changes`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 const YEAR_GROUPS = [
   {
     fromDate: `${YEAR}-01-01`,
@@ -1226,5 +1810,9 @@ const page_lines = (p: Any) => p.byTest('books-micro').length;
 
 test('cleanup', (t) => {
   if (shared && saved) Object.assign(shared.session, saved);
+  // tools r147 (verifier-2 r146b S4 2): take away the stores this spec
+  // added, so a later spec's own (testOwnerPages76) is the one it reads.
+  const w = (globalThis as Any).window;
+  for (const k of addedStores.splice(0)) if (w) delete w[k];
   t.end();
 });

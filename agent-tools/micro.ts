@@ -43,7 +43,9 @@ import {
   microRegimeOf,
   MicroRegimeRow,
   MicroVatMethod,
+  TT58_FIRST_FISCAL_YEAR_START,
 } from 'regional/vnMicro';
+import { booksStartDate } from 'reports/statements/ledger';
 import { AgentToolError, fieldError } from './errors';
 import { addDays } from './money';
 import { recordApproverAction } from './selfApproval';
@@ -80,6 +82,28 @@ export async function microRegimeOn(
   return { ...microRegimeOf(fiscalYearStart), fiscalYearStart };
 }
 
+/**
+ * agent r195 (Product/UX r149 S2): the fiscal years from `fromDate` to
+ * `toDate` that are still on Circular 132 (begun before 2026-07-01). No
+ * Circular 58 form or book is printed over any day of one (Q-116-2).
+ */
+export async function tt132YearsIn(
+  fyo: Fyo,
+  fromDate: string,
+  toDate: string
+): Promise<{ fiscalYearStart: string; fiscalYearEnd: string }[]> {
+  const out: { fiscalYearStart: string; fiscalYearEnd: string }[] = [];
+  let start = await fiscalYearStartOn(fyo, fromDate);
+  while (start <= toDate) {
+    const next = nextFiscalYearStart(start);
+    if (microRegimeOf(start).regime === 'TT132')
+      out.push({ fiscalYearStart: start, fiscalYearEnd: addDays(next, -1) });
+    if (next <= start) break;
+    start = next;
+  }
+  return out;
+}
+
 /* ------------------------------------------------------------------ */
 /* The tax group                                                       */
 /* ------------------------------------------------------------------ */
@@ -88,7 +112,15 @@ export interface MicroTaxGroupRow {
   group: MicroGroupRow['group'];
   vat: MicroVatMethod;
   cit: MicroCitMethod;
+  /** The day it was recorded from (the log's; never rewritten). */
   effectiveFrom: string;
+  /**
+   * tools r147c (the lead's call): the day it applies from, the later of
+   * effectiveFrom and the first day a group may apply
+   * (microGroupEarliestFrom). A row recorded from an earlier day (before
+   * r147 refused it, e.g. in a Circular 132 year) applies from then.
+   */
+  appliesFrom: string;
   approverId: string;
   reason: string;
   actionId: string | null;
@@ -114,15 +146,18 @@ export async function microTaxGroupHistory(
       'actionId',
     ],
   })) as Record<string, unknown>[];
+  const earliest = rows.length ? (await microGroupEarliestFrom(fyo)).from : '';
   return rows
     .map((r) => {
       const vat = r.vat as MicroVatMethod;
       const cit = r.cit as MicroCitMethod;
+      const effectiveFrom = dateString(r.effectiveFrom);
       return {
         group: microGroupOf(vat, cit).group,
         vat,
         cit,
-        effectiveFrom: dateString(r.effectiveFrom),
+        effectiveFrom,
+        appliesFrom: effectiveFrom < earliest ? earliest : effectiveFrom,
         approverId: String(r.approverId ?? ''),
         reason: String(r.reason ?? ''),
         actionId: (r.actionId as string) || null,
@@ -135,8 +170,9 @@ export async function microTaxGroupHistory(
 }
 
 /**
- * The group in force on a day: the latest row from on or before it within
- * the day's micro stretch (`stretchFrom`, the day the company last became
+ * The group in force on a day: the latest row applying on or before it
+ * (tools r147c: by appliesFrom, so none before the first day a group may
+ * apply) within the day's micro stretch (`stretchFrom`, the day the company last became
  * micro; null when it has been micro since before every type change).
  * None on a day the company is not micro (core-dev's reading S3-2), and a
  * row set in an earlier micro stretch doesn't carry into a later one (the
@@ -150,7 +186,7 @@ export async function microTaxGroupOn(fyo: Fyo, asOf: string) {
     ? history
         .filter(
           (h) =>
-            h.effectiveFrom <= asOf &&
+            h.appliesFrom <= asOf &&
             (stretchFrom === null || h.effectiveFrom >= stretchFrom)
         )
         .pop() ?? null
@@ -162,6 +198,121 @@ export async function microTaxGroupOn(fyo: Fyo, asOf: string) {
     group: inForce ? microGroupOf(inForce.vat, inForce.cit) : null,
     history,
   };
+}
+
+/**
+ * tools r147 (lead, on verifier-2's r146 probe): the first day a tax group
+ * may apply from, and why. Circular 58's groups apply from the company's
+ * first fiscal year under it (one starting on or after 2026-07-01; before,
+ * the year is Circular 132's), and not before its books: the start of the
+ * fiscal year that holds the earlier of its first live ledger row and the
+ * fiscal year it was set up for (a group from that year's first day keeps
+ * a mid-year start's months, as the Settings card offers).
+ */
+export async function microGroupEarliestFrom(fyo: Fyo): Promise<{
+  from: string;
+  tt58From: string;
+  booksFrom: string;
+}> {
+  const holding = await fiscalYearStartOn(fyo, TT58_FIRST_FISCAL_YEAR_START);
+  const tt58From =
+    holding < TT58_FIRST_FISCAL_YEAR_START
+      ? nextFiscalYearStart(holding)
+      : holding;
+  const setup =
+    toCalendarDate(
+      (await fyo.getValue('AccountingSettings', 'fiscalYearStart')) as
+        | Date
+        | string
+    ) ?? tt58From;
+  const posted = await booksStartDate(fyo);
+  const booksFrom = await fiscalYearStartOn(
+    fyo,
+    posted !== null && posted < setup ? posted : setup
+  );
+  return {
+    from: booksFrom > tt58From ? booksFrom : tt58From,
+    tt58From,
+    booksFrom,
+  };
+}
+
+/** Refused when `from` is before the first day a group may apply from. */
+async function requireGroupFromInRange(fyo: Fyo, from: string) {
+  const e = await microGroupEarliestFrom(fyo);
+  if (from >= e.from) return;
+  const tt132 = from < e.tt58From;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    tt132
+      ? `The tax group applies from ${
+          e.from
+        }: ${from} is in a fiscal year under Circular 132/2018 (it began before ${TT58_FIRST_FISCAL_YEAR_START}), and Circular 58/2026's tax groups apply from this company's first fiscal year under it${
+          e.from === e.tt58From ? '' : ` and its books, which start then`
+        }. ${NOTHING}`
+      : `The tax group applies from ${e.from}: ${from} is before this company's books start (the fiscal year from ${e.booksFrom}), Circular 58/2026. ${NOTHING}`,
+    {
+      field: 'microTaxGroup.effectiveFrom',
+      reason: tt132 ? 'TT132_YEAR' : 'BEFORE_BOOKS_START',
+      effectiveFrom: from,
+      earliestFrom: e.from,
+    }
+  );
+}
+
+/**
+ * tools r147b (Product/UX S2 on r147): on a day before the first day a
+ * group may apply from (a Circular 132 year, or before the books start),
+ * the first group set from that day on, with its day; null with none. The
+ * pages then say it, rather than ask for a group the owner has set.
+ */
+export async function microGroupAhead(
+  fyo: Fyo,
+  asOf: string
+): Promise<{
+  earliestFrom: string;
+  next: {
+    effectiveFrom: string;
+    recordedFrom: string;
+    group: MicroGroupRow['group'];
+    words: MicroGroupRow['words'];
+    books: string[];
+  } | null;
+} | null> {
+  const { from } = await microGroupEarliestFrom(fyo);
+  if (asOf >= from) return null;
+  const { history } = await microTaxGroupOn(fyo, asOf);
+  // tools r147c: by the day each row applies (a row recorded earlier
+  // applies from `from`), with the day it was recorded from.
+  const days = [...new Set(history.map((h) => h.appliesFrom))].sort();
+  for (const day of days) {
+    const on = await microTaxGroupOn(fyo, day);
+    if (on.group && on.inForce)
+      return {
+        earliestFrom: from,
+        next: {
+          effectiveFrom: on.inForce.appliesFrom,
+          recordedFrom: on.inForce.effectiveFrom,
+          group: on.group.group,
+          words: on.group.words,
+          books: [...on.group.books],
+        },
+      };
+  }
+  return { earliestFrom: from, next: null };
+}
+
+/** The words asking for a group: from the first day one may apply, if later. */
+function missingWords(
+  stretchFrom: string | null,
+  history: { effectiveFrom: string }[],
+  ahead: Awaited<ReturnType<typeof microGroupAhead>>
+) {
+  if (ahead) return microGroupMissingWords(ahead.earliestFrom);
+  return microGroupMissingWords(
+    stretchFrom,
+    stretchFrom !== null && history.some((h) => h.effectiveFrom < stretchFrom)
+  );
 }
 
 export async function setMicroTaxGroup(
@@ -183,6 +334,7 @@ export async function setMicroTaxGroup(
   actionId: string | null;
 }> {
   await requireMicroOn(fyo, input.effectiveFrom, NOTHING);
+  await requireGroupFromInRange(fyo, input.effectiveFrom);
   if (!(MICRO_VAT_METHODS as readonly string[]).includes(input.vat))
     throw fieldError(
       'microTaxGroup.vat',
@@ -273,6 +425,9 @@ export async function setMicroTaxGroup(
 export async function microBooksOn(fyo: Fyo, day: string) {
   const { stretchFrom, group, history } = await microTaxGroupOn(fyo, day);
   const regime = await microRegimeOn(fyo, day);
+  // tools r147b: before the first day a group may apply from, that day and
+  // the group set from it (then nothing is asked for).
+  const ahead = group ? null : await microGroupAhead(fyo, day);
   return {
     asOf: day,
     regime: regime.regime,
@@ -283,15 +438,10 @@ export async function microBooksOn(fyo: Fyo, day: string) {
     groupWords: group?.words ?? null,
     books: group?.books ?? [],
     optionalBooks: [...MICRO_OPTIONAL_BOOKS],
-    ...(group
+    ...(ahead ? ahead : {}),
+    ...(group || ahead?.next
       ? {}
-      : {
-          missing: microGroupMissingWords(
-            stretchFrom,
-            stretchFrom !== null &&
-              history.some((h) => h.effectiveFrom < stretchFrom)
-          ),
-        }),
+      : { missing: missingWords(stretchFrom, history, ahead) }),
   };
 }
 
@@ -311,25 +461,28 @@ export async function microTaxGroupSettings(fyo: Fyo, today: string) {
     asOf
   );
   const regime = await microRegimeOn(fyo, asOf);
+  const ahead = group ? null : await microGroupAhead(fyo, asOf);
   return {
     microTaxGroup: {
       asOf,
       stretchFrom,
+      // tools r147: the first day a group may apply from (a From before
+      // it is refused: a Circular 132 year, or before the books start).
+      earliestFrom: (await microGroupEarliestFrom(fyo)).from,
       group: group?.group ?? null,
+      // tools r147b: before that day, the group set from it, if any.
+      ...(ahead ? { next: ahead.next } : {}),
       // No group for this stretch: ask for one (tools r143); "doesn't
-      // carry over" only when an earlier stretch had one (tools r144).
-      ...(group
+      // carry over" only when an earlier stretch had one (tools r144);
+      // tools r147b: from the first day one may apply, and not once set.
+      ...(group || ahead?.next
         ? {}
-        : {
-            missing: microGroupMissingWords(
-              stretchFrom,
-              stretchFrom !== null &&
-                history.some((h) => h.effectiveFrom < stretchFrom)
-            ),
-          }),
+        : { missing: missingWords(stretchFrom, history, ahead) }),
       vat: inForce?.vat ?? null,
       cit: inForce?.cit ?? null,
       effectiveFrom: inForce?.effectiveFrom ?? null,
+      // tools r147c: the day it applies from, when later than recorded.
+      appliesFrom: inForce?.appliesFrom ?? null,
       books: group?.books ?? [],
       optionalBooks: [...MICRO_OPTIONAL_BOOKS],
       statements: group?.statements ?? null,

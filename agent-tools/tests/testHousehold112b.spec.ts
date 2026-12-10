@@ -333,8 +333,25 @@ const DNSN_BOOKS = [
   'VN-S4c-DNSN',
   'VN-S4d-DNSN',
 ];
+/** core2 r131: Circular 99's books and Circular 152's Art. 6–7 books. */
+const R131_BOOKS = [
+  'VN-S03a-DN',
+  'VN-S03b-DN',
+  'VN-S07-DN',
+  'VN-S07a-DN',
+  'VN-S08-DN',
+  'VN-S21-DN',
+  'VN-S31-DN',
+  'VN-S2b-HKD',
+  'VN-S2c-HKD',
+  'VN-S2d-HKD',
+  'VN-S2e-HKD',
+  'VN-S3a-HKD',
+];
 const withoutDnsn = (out: Any) => {
-  const books = (out.books as Any[]).filter((b) => !DNSN_BOOKS.includes(b.id));
+  const books = (out.books as Any[]).filter(
+    (b) => !DNSN_BOOKS.includes(b.id) && !R131_BOOKS.includes(b.id)
+  );
   return { ...out, count: books.length, books };
 };
 /** core2 116-4: TT58's statements, which apply to a micro company only. */
@@ -360,11 +377,13 @@ test('2a. a household: no DNN book or form applies; its HKD books do', async (t)
     books.map((b) => [b.id, b.applies]),
     [
       ...DNN_BOOKS.map((id) => [id, false]),
+      ...R131_BOOKS.filter((id) => id.endsWith('-DN')).map((id) => [id, false]),
       ['VN-S1a-HKD', true],
       ['VN-S2a-HKD', true],
+      ...R131_BOOKS.filter((id) => id.endsWith('-HKD')).map((id) => [id, true]),
       ...DNSN_BOOKS.map((id) => [id, false]),
     ],
-    'books: the seven DNN books do not apply, S1a-HKD and S2a-HKD do'
+    'books: the seven DNN and the seven DN books do not apply, the HKD books do'
   );
   const forms = (await hh.read('list_statutory_forms', {})).forms as Any[];
   const vn = forms.filter((f) => f.country === 'Vietnam');
@@ -776,10 +795,29 @@ test('2d. widened (lead): a micro-enterprise, on a hidden TT133 chart too, gets 
 
 test('2e. tt99 unchanged: its lists, byte for byte', async (t) => {
   const tt99 = await tt99Company('Công ty TT99 Thử 112b');
+  // core2 r131 (#110): Circular 99's books apply to it and Circular 133's
+  // don't; with that undone, the rest is byte for byte as before.
+  const list = await tt99.read('list_accounting_books', {});
+  t.deepEqual(
+    (list.books as Any[])
+      .filter((b) => /-DNN?$/.test(b.id))
+      .map((b) => [b.id, b.applies]),
+    [
+      ...DNN_BOOKS.map((id) => [id, false]),
+      ...R131_BOOKS.filter((id) => id.endsWith('-DN')).map((id) => [id, true]),
+    ],
+    'tt99: the DN books apply, the DNN books not (core2 r131)'
+  );
+  const asBefore = withoutDnsn(list);
   t.equal(
-    sha(withoutDnsn(await tt99.read('list_accounting_books', {}))),
+    sha({
+      ...asBefore,
+      books: (asBefore.books as Any[]).map((b) =>
+        DNN_BOOKS.includes(b.id) ? { ...b, applies: true } : b
+      ),
+    }),
     '7c5e945c51be19cdd74166c83ac75d9801761b5f631b7b3af5a5a1a7ff91cdbd',
-    'tt99 list_accounting_books: sha256 as before'
+    'tt99 list_accounting_books: sha256 as before, but for that'
   );
   t.equal(
     sha(withoutDnsnForms(await tt99.read('list_statutory_forms', {}))),

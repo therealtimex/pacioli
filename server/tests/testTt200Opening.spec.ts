@@ -345,6 +345,31 @@ test('the draft: Art. 29 and 30(3) moves, the rest by code, totals equal; dry ru
     'CONFLICT',
     'an opening on a later day while one is live: CONFLICT'
   );
+  // verifier-2 r127 S3-1 (agent r195): an EARLIER day than a live one is
+  // refused too, named with its date (another tt99 company, its opening on
+  // 2026-01-05, since nothing here may be before 2026-01-01).
+  const t2 = await company('tt99');
+  for (const [name, role] of [
+    [CUSTOMER, 'Customer'],
+    [SUPPLIER, 'Supplier'],
+  ])
+    await run(t2, 'create_party', {
+      idempotencyKey: k('party'),
+      ...who,
+      name,
+      role,
+    });
+  const jan5 = await open(t2, { ...INPUT, date: '2026-01-05' });
+  const earlier = await refusal(t2, INPUT);
+  t.deepEqual(
+    [
+      earlier?.code,
+      String(earlier?.message).includes(jan5.document),
+      /2026-01-05/.test(String(earlier?.message)),
+    ],
+    ['CONFLICT', true, true],
+    'an opening on an earlier day while one is live: CONFLICT, naming it and its date'
+  );
 
   // Through the gate like any other draft.
   const req = await run(tt99, 'request_batch_approval', {

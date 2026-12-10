@@ -38,7 +38,7 @@ export const getHouseholdTaxStatusTool: ReadTool = {
   name: 'get_household_tax_status',
   kind: 'read',
   description:
-    "A Vietnamese household business's tax status (#112) on a day (`asOf`, default today): `status` (notSubject: no VAT or PIT, book S1a-HKD; revenuePercent: VAT and PIT as a % of revenue, S2a-HKD; taxableIncome: VAT as a % of revenue and PIT on taxable income, S2b–S2e, not built yet; null: not set), from `effectiveFrom`, with its words and books, and `history`: every row the owner recorded (status, effectiveFrom, approverId, reason, actionId), none overwritten; a change mid-year takes effect from its own date. Only the owner sets it, on the approver surface (POST /api/approvals/settings householdTaxStatus); no agent tool does. Refused for a company that is not a household.",
+    "A Vietnamese household business's tax status (#112) on a day (`asOf`, default today): `status` (notSubject: no VAT or PIT, book S1a-HKD; revenuePercent: VAT and PIT as a % of revenue, S2a-HKD; taxableIncome: VAT as a % of revenue and PIT on taxable income, S2b-HKD, S2c-HKD, S2d-HKD and S2e-HKD; null: not set; a household with other taxes keeps S3a-HKD too, whatever its status), from `effectiveFrom`, with its words and books, and `history`: every row the owner recorded (status, effectiveFrom, approverId, reason, actionId), none overwritten; a change mid-year takes effect from its own date. Only the owner sets it, on the approver surface (POST /api/approvals/settings householdTaxStatus); no agent tool does. Refused for a company that is not a household.",
   input: asOfInput,
   async run(ctx, args: AsOfArgs) {
     await requireHousehold(ctx.fyo);
