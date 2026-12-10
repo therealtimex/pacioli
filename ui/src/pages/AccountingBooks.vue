@@ -539,8 +539,13 @@ watch(
           </Select>
         </div>
         <PeriodPicker :from="period.from" :to="period.to" />
+        <!-- core2 r131c: only while the period is the status's days. -->
         <p
-          v-if="chosen.days"
+          v-if="
+            chosen.days &&
+            period.from === chosen.days.from &&
+            period.to === chosen.days.to
+          "
           class="text-sm text-text-muted max-w-md"
           data-test="book-status-days"
         >

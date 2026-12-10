@@ -300,6 +300,80 @@ test('r131b 2: the household page lists S2c, S2d and S2e-HKD under S2b-HKD, each
   }
 });
 
+test('r131c (merged with ui r149): the list is read on its period’s last day; a status book’s own days don’t move it', async (t) => {
+  // A household on % of revenue until 06-30, then on taxable income: S2a-HKD
+  // is kept 01-01..06-30, a span that ends before the year does.
+  const listReads = () =>
+    reads.filter((r) => r.name === 'accounting-books').map((r) => r.query.asOf);
+  const bookReads = () =>
+    reads
+      .filter((r) => r.name === 'accounting-book')
+      .map((r) => [r.query.book, r.query.from, r.query.to]);
+  signedIn('en', 'household');
+
+  // The list alone: read once, on the default period's last day.
+  reads = [];
+  const plain = await mountPage(BOOKS, {
+    route: '/books',
+    mocks: mocks(answer(HOUSEHOLD_LIST)),
+  });
+  await settle(10);
+  const yearEnd = listReads();
+  t.equal(yearEnd.length, 1, 'the list is read once');
+  t.equal(typeof yearEnd[0], 'string', 'on a day (asOf, ui r149)');
+  plain.unmount();
+
+  // S2a-HKD by address, no period: read over its status's days; the list
+  // stays on the same day, read once (a status book's days that moved the
+  // list's day would reload the list, drop the book, and read again).
+  reads = [];
+  const bare = await mountPage(BOOKS, {
+    route: '/books?book=VN-S2a-HKD',
+    mocks: mocks(answer(HOUSEHOLD_LIST)),
+  });
+  await settle(12);
+  t.deepEqual(
+    bookReads(),
+    [['VN-S2a-HKD', FIRST.from, FIRST.to]],
+    'S2a-HKD read on the % of revenue days, once'
+  );
+  t.deepEqual(
+    listReads(),
+    yearEnd,
+    'the list read once, on the period’s last day, not the status’s'
+  );
+  t.ok(bare.one('book-status-days'), 'the days are said');
+  bare.unmount();
+
+  // A period in the address: the list on its last day, the book over it.
+  reads = [];
+  const chosen = await mountPage(BOOKS, {
+    route: '/books?book=VN-S2a-HKD&from=2026-01-01&to=2026-03-31',
+    mocks: mocks(answer(HOUSEHOLD_LIST)),
+  });
+  await settle(12);
+  t.deepEqual(listReads(), ['2026-03-31'], 'the list on the period’s end');
+  t.deepEqual(
+    bookReads(),
+    [['VN-S2a-HKD', '2026-01-01', '2026-03-31']],
+    'the period chosen is read'
+  );
+  t.notOk(
+    chosen.one('book-status-days'),
+    'another period: the status’s days aren’t said'
+  );
+  chosen.unmount();
+
+  // Opened from the list (its link carries the status's days): said.
+  const linked = await mountPage(BOOKS, {
+    route: `/books?book=VN-S2a-HKD&from=${FIRST.from}&to=${FIRST.to}`,
+    mocks: mocks(answer(HOUSEHOLD_LIST)),
+  });
+  await settle(12);
+  t.ok(linked.one('book-status-days'), 'the status’s days: said');
+  linked.unmount();
+});
+
 test('r131b 3: a Circular 99 company: its words, its own books first, the others folded; Forms says Circular 99', async (t) => {
   const list = {
     accountingBooks: {
