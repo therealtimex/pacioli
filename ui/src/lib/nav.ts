@@ -14,6 +14,7 @@ import { OWNER_PAGES, viewerMayOpen } from './credentials';
 import { keepsRestrictions } from './restrictions';
 import { isVietnam } from './vatReturn';
 import { isHousehold } from './household';
+import { hiddenChartType } from './organizationType';
 import { isSoleProprietor } from './scheduleC';
 
 /** #71 (task 71): which side of the books a page is on. */
@@ -42,6 +43,11 @@ export interface Link {
   pack?: boolean;
   /** issue 112: shown only for a household business (hộ kinh doanh). */
   household?: boolean;
+  /**
+   * task 112b: not shown for a type that keeps TT133's chart hidden
+   * (household, micro): none of the forms is its own.
+   */
+  notHiddenChart?: boolean;
   /** issue 99: shown only for a US sole proprietor (Schedule C). */
   soleProprietor?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
@@ -62,7 +68,9 @@ const REPORTS: Link[] = [
   { to: '/equity', key: 'nav.changesInEquity' },
   { to: '/gl', key: 'nav.generalLedger' },
   // r15: #32, #27, the country's own forms.
-  { to: '/forms', key: 'nav.statutoryForms' },
+  // task 112b: not for a hidden-chart type (household, micro): no form is
+  // its own; its books are under Accounting books (a household's on its page).
+  { to: '/forms', key: 'nav.statutoryForms', notHiddenChart: true },
   { to: '/vat', key: 'nav.vat' },
   // issue 109 (ui r141): the VAT return 01/GTGT, for a Vietnamese company only.
   { to: '/vat-return', key: 'nav.vatReturn', vietnam: true },
@@ -286,6 +294,7 @@ export function useNav() {
         (!l.soleProprietor || isSoleProprietor(session.companyView)) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
+        (!l.notHiddenChart || !hiddenChartType(session.companyView)) &&
         (!l.approverOnly || session.role !== 'cashier') &&
         mayOpen(l.to)
     );
