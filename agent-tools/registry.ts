@@ -96,6 +96,7 @@ import {
 import { getOrganizationTypesInForceTool } from './tools/typesInForce';
 import { getMicroStatusTool } from './tools/microStatus';
 import { createDraftOpeningFromTt132Tool } from './tools/microOpening';
+import { draftCardPayoutTool, getCardClearingTool } from './tools/cardClearing';
 import {
   getHouseholdTaxStatusTool,
   getHouseholdThresholdTool,
@@ -484,6 +485,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #116 116-5 (agent r193): a micro-enterprise's status and its TT132 opening.
     getMicroStatusTool,
     createDraftOpeningFromTt132Tool,
+    // #74 A1 part 1 (agent r200): card takings on a clearing account.
+    getCardClearingTool,
+    draftCardPayoutTool,
     // #112 part 1: a household business's threshold and tax status, read-only.
     getHouseholdThresholdTool,
     getHouseholdTaxStatusTool,
