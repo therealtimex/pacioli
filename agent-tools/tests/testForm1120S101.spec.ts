@@ -902,8 +902,13 @@ test('a property distribution: in 16d at the books’ value, listed for its fair
   );
   t.match(
     item('property-distributions').note,
-    /property given in the distribution's own entry.*fair market value on the date of distribution.*declared to a payable and settled with something other than cash isn't counted here/,
-    'in words, and what it covers (Product/UX r153 new S3)'
+    /property, given in the distribution's own entry or in payment of a payable it was declared to, are at the books' value here.*fair market value on the date of distribution/,
+    'in words, and what it covers: its own entry or a payable (Product/UX r153 new S3; lead r154 item 2)'
+  );
+  t.doesNotMatch(
+    item('property-distributions').note,
+    /isn't counted here|checks such payables/,
+    'no payable caveat left: core2 r139 reads what settled the payable'
   );
   t.match(
     item('distributions-not-named').note,
@@ -956,6 +961,93 @@ test('core r109: one entry naming the shareholder on the distributions line reac
     ],
     ['2500.00', [[A, '16 D:2500.00']], false],
     'Dr Shareholder Distributions (party A) / Cr Cash: 16d 2,500, all of it on A’s K-1 box 16 code D'
+  );
+  t.end();
+});
+
+test('V, distributions through a payable (core2 r139’s settledBy): settled in property is property; unpaid at the year’s end isn’t this year’s 16d, listed', async (t) => {
+  const V = await company('Form 1120-S Payables Inc');
+  await own(V, 'Marketable Securities', 'Investments');
+  await own(V, PAYABLE, 'Current Liabilities');
+  await post(
+    V,
+    '2025-01-01',
+    [
+      ['Cash', 10000, 0],
+      ['Marketable Securities', 5000, 0],
+      ['Capital Stock', 0, 15000],
+    ],
+    'Opening Entry'
+  );
+  t.equal(
+    (
+      await settings(V, {
+        shareholding: {
+          kind: 'issued',
+          date: '2025-01-01',
+          party: A,
+          shares: 100,
+        },
+      })
+    ).status,
+    200,
+    'V: 100 shares issued to A'
+  );
+  t.equal(
+    (
+      await settings(V, {
+        sCorpOpeningAAA: { fiscalYear: '2025', amount: '0' },
+      })
+    ).status,
+    200,
+    'V: the AAA opens at 0 (stated)'
+  );
+  await post(V, '2025-03-10', [
+    ['Cash', 20000, 0],
+    ['Sales', 0, 20000],
+  ]);
+  // Declared 5,000, then paid with the securities.
+  await post(V, '2025-06-01', [
+    [DIST, 5000, 0],
+    [PAYABLE, 0, 5000, A],
+  ]);
+  await post(V, '2025-07-01', [
+    [PAYABLE, 5000, 0, A],
+    ['Marketable Securities', 0, 5000],
+  ]);
+  // Declared 3,000 on 12-20; 1,000 paid on 12-28, 2,000 still owed.
+  await post(V, '2025-12-20', [
+    [DIST, 3000, 0],
+    [PAYABLE, 0, 3000, A],
+  ]);
+  await post(V, '2025-12-28', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary(V);
+  const item = (id: string) => r.forThePreparer.find((x: Any) => x.item === id);
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      item('property-distributions')?.amount,
+      item('distributions-declared-not-paid')?.amount,
+      k1(r).map((x: Any[]) => [x[0], x[x.length - 1]]),
+    ],
+    ['6000.00', '5000.00', '2000.00', [[A, '16 D:6000.00']]],
+    '16d 6,000 made (5,000 in property through the payable + 1,000 cash); 2,000 declared, unpaid, listed; A’s box 16 D 6,000'
+  );
+  t.deepEqual(
+    m2(r).filter((x: Any[]) => ['7', '8'].includes(x[0])),
+    [
+      ['7', '6000.00'],
+      ['8', '14000.00'],
+    ],
+    'the AAA takes the distributions made, not the one still owed'
+  );
+  t.match(
+    item('distributions-declared-not-paid').note,
+    /^Distributions declared to a payable and not paid, in cash or property, by the year's end \(Shareholder A \(synthetic\) 2025-12-20\): not in this year's line 16d, on no K-1 and out of the AAA\. Line 16d takes the distributions made in the year \(.*Line 16d; IRC §1368\(a\)\), so they count in the year they're paid: the preparer's\.$/,
+    'in words: who, when, why, and whose'
   );
   t.end();
 });

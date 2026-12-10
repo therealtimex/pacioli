@@ -245,6 +245,13 @@ interface YearFigures {
   k: Record<string, bigint>;
   distributions: Distribution[];
   stockMoves: Distribution[];
+  /**
+   * tools r154 (core2 r139's settledBy): the part of a distribution
+   * declared to a payable still unpaid at the year's end. Not this year's
+   * 16d: an S corporation's distribution counts when made (I-1120S line
+   * 16d; IRC §1368(a)).
+   */
+  declaredUnpaid: Distribution[];
 }
 
 interface Distribution {
@@ -513,9 +520,14 @@ async function yearFigures(
   );
   const distributions: Distribution[] = [];
   const stockMoves: Distribution[] = [];
+  const declaredUnpaid: Distribution[] = [];
   for (const m of moves) {
     if (m.kind === 'internal' || m.kind === 'other') continue;
-    const cents = toCents(m.amount) * (m.side === 'debit' ? 1n : -1n);
+    // Declared to a payable, not yet paid at the year's end (core2 r139's
+    // settledBy.open): made in a later year, so not this year's.
+    const open =
+      m.side === 'debit' && m.settledBy ? toCents(m.settledBy.open) : 0n;
+    const cents = toCents(m.amount) * (m.side === 'debit' ? 1n : -1n) - open;
     const d: Distribution = {
       date: m.date,
       account: m.account,
@@ -528,6 +540,8 @@ async function yearFigures(
       referenceType: m.referenceType,
       referenceName: m.referenceName,
     };
+    if (open !== 0n) declaredUnpaid.push({ ...d, amount: open });
+    if (cents === 0n) continue;
     if (m.kind === 'stock') stockMoves.push(d);
     else distributions.push(d);
   }
@@ -550,6 +564,7 @@ async function yearFigures(
     k,
     distributions,
     stockMoves,
+    declaredUnpaid,
   };
 }
 
@@ -1329,7 +1344,24 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       item: 'property-distributions',
       line: 'K 16d',
       amount: fromCents(property.reduce((t, d) => t + d.amount, 0n)),
-      note: `Distributions of property given in the distribution's own entry are at the books' value here; line 16d takes the property's fair market value on the date of distribution, and an appreciated property's gain is recognized (${table.instructions}, Line 16d): the preparer's. A distribution declared to a payable and settled with something other than cash isn't counted here: the preparer checks such payables.`,
+      note: `Distributions of property, given in the distribution's own entry or in payment of a payable it was declared to, are at the books' value here; line 16d takes the property's fair market value on the date of distribution, and an appreciated property's gain is recognized (${table.instructions}, Line 16d): the preparer's.`,
+    });
+  if (f.declaredUnpaid.length)
+    forThePreparer.push({
+      item: 'distributions-declared-not-paid',
+      line: 'K 16d',
+      amount: fromCents(f.declaredUnpaid.reduce((t, d) => t + d.amount, 0n)),
+      note: `Distributions declared to a payable and not paid, in cash or property, by the year's end (${[
+        ...new Set(
+          f.declaredUnpaid.map((d) =>
+            d.party ? `${d.party} ${d.date}` : d.date
+          )
+        ),
+      ].join(
+        '; '
+      )}): not in this year's line 16d, on no K-1 and out of the AAA. Line 16d takes the distributions made in the year (${
+        table.instructions
+      }, Line 16d; IRC §1368(a)), so they count in the year they're paid: the preparer's.`,
     });
   if (f.stockMoves.length)
     forThePreparer.push({
