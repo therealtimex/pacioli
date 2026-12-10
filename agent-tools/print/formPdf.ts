@@ -26,7 +26,7 @@ import { getCountryInfo } from 'utils/misc';
 import { AgentToolError } from '../errors';
 import type { EvaluatedAccountTable } from '../forms/accountTable';
 import { TOTAL_CODE } from '../forms/accountTable';
-import { formWhen, printedCell } from '../forms/cells';
+import { formWhen, printedCell, printedWords } from '../forms/cells';
 import type { EvaluatedForm } from '../forms/engine';
 import { AmountStyle, amountStyle, formatAmount } from './numberFormat';
 import {
@@ -135,9 +135,10 @@ export async function formPrintModel(
   const { def, out } = read;
   const when = `${formWhen(out)}; ${PREVIEW_WORDS.unit}: ${out.currency}`;
   const printed = out.lines.filter((l) => !l.checkOnly);
+  const first = out.columns[0]?.key;
   const cell = (l: typeof printed[number], column: string) => {
-    const v = printedCell(l, column);
-    return v === '' ? '' : amount(v);
+    const v = printedCell(l, column, column === first);
+    return v === '' || printedWords(l) ? v : amount(v);
   };
   if (def.layout === 'transposed') {
     // #108: B09-DNN's equity table: the lines across, the columns down.

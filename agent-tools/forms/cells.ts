@@ -5,12 +5,17 @@
  */
 import type { EvaluatedForm } from './engine';
 
-/** A line's printed figure in a column: blank when it isn't filled there. */
+/**
+ * A line's printed figure in a column: blank when it isn't filled there.
+ * core2 r127: a line someone else fills says who in its first column
+ * (`first`), as words, not a figure (printedWords).
+ */
 export function printedCell(
   l: EvaluatedForm['lines'][number],
-  column: string
+  column: string,
+  first = false
 ): string {
-  if (l.source.kind === 'none') return '';
+  if (l.source.kind === 'none') return first && l.fill ? l.fill.local : '';
   if (l.onlyColumns && !l.onlyColumns.includes(column as never)) return '';
   return l.amounts[column];
 }
@@ -24,4 +29,9 @@ export function formWhen(out: EvaluatedForm): string {
   return out.columns
     .map((c) => `${c.label?.local ?? c.key}: ${range(c)}`)
     .join('; ');
+}
+
+/** core2 r127: whether a printed cell holds words (printedCell's fill). */
+export function printedWords(l: EvaluatedForm['lines'][number]): boolean {
+  return l.source.kind === 'none' && !!l.fill;
 }

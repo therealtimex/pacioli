@@ -16,6 +16,7 @@
  * to write, and so are the tables Pacioli does not fill yet.
  */
 import type { AccountTerm, FormDefinition, FormLine } from './types';
+import { fillFor } from './fill';
 import { INTEREST_99, NO_TERM, TT99_APPLIES, TT99_NOTE } from './vnTT99';
 
 const L = (local: string, en: string) => ({ local, en });
@@ -96,6 +97,7 @@ const heading = (
   level,
   memo: true,
   source: { kind: 'none', reason },
+  ...(fillFor(reason) ? { fill: fillFor(reason) } : {}),
 });
 const check = (line: FormLine): FormLine => ({ ...line, checkOnly: true });
 

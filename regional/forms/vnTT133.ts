@@ -28,6 +28,7 @@
  * its revenue and costs.
  */
 import type { AccountTerm, FormDefinition, FormLine } from './types';
+import { fillFor } from './fill';
 
 /**
  * Circular 133's forms: a Vietnamese chart with 911 and 4212 (the TT133
@@ -1466,6 +1467,7 @@ const heading = (
   level,
   memo: true,
   source: { kind: 'none', reason },
+  ...(fillFor(reason) ? { fill: fillFor(reason) } : {}),
 });
 const NARRATIVE =
   'Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it.';

@@ -308,6 +308,8 @@ export interface EvaluatedLine {
   checkOnly?: true;
   /** #108: filled in these columns only; blank (CSV, PDF) in the others. */
   onlyColumns?: FormColumn[];
+  /** core2 r127: who fills a line Pacioli leaves empty, in words. */
+  fill?: { local: string; en: string };
 }
 
 export async function evaluateForm(
@@ -785,6 +787,7 @@ export async function evaluateForm(
     trace: traces.get(l.code) ?? [],
     ...(l.checkOnly ? { checkOnly: true as const } : {}),
     ...(l.onlyColumns ? { onlyColumns: l.onlyColumns } : {}),
+    ...(l.fill && l.source.kind === 'none' ? { fill: l.fill } : {}),
   }));
 
   return {
