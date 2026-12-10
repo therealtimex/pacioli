@@ -2134,6 +2134,8 @@ export default language({
     'close.tbBalanced': 'Bảng cân đối số phát sinh của kỳ cân.',
     'close.tbNotBalanced': 'Bảng cân đối số phát sinh của kỳ không cân.',
     'close.openTb': 'Mở bảng cân đối số phát sinh',
+    'close.tbSplit': 'Số dư Nợ đầu kỳ {opening}, phát sinh Nợ trong kỳ {period}, số dư Nợ cuối kỳ {closing}.',
+    'close.tbOpeningIncludes': 'Như trên bảng cân đối số phát sinh, số dư đầu kỳ gồm bút toán số dư đầu kỳ mở sổ:',
     'close.yearEnd':
       '{date} là ngày cuối năm tài chính. Bút toán kết chuyển đã ghi sổ: {posted}. Bút toán kết chuyển còn nháp: {drafts}.',
     'close.change.title': 'Khóa hoặc mở lại sổ',

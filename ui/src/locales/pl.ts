@@ -2243,6 +2243,8 @@ export default language({
     'close.tbNotBalanced':
       'Zestawienie obrotów i sald za okres się nie bilansuje.',
     'close.openTb': 'Otwórz zestawienie obrotów i sald',
+    'close.tbSplit': 'Salda Wn na początek {opening}, obroty Wn w okresie {period}, salda Wn na koniec {closing}.',
+    'close.tbOpeningIncludes': 'Jak w zestawieniu obrotów i sald, początek obejmuje zapis bilansu otwarcia, od którego zaczynają się księgi:',
     'close.yearEnd':
       '{date} to ostatni dzień roku obrotowego. Zaksięgowane zapisy zamykające: {posted}. Zapisy zamykające w szkicu: {drafts}.',
     'close.change.title': 'Zamknij lub otwórz księgi',

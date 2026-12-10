@@ -185,15 +185,29 @@ const outsideStatusDays = computed(
       period.value.from > chosen.value.days.to)
 );
 /**
- * core2 r132b (Product/UX r132 S4-1): once the same book's period becomes
- * its status's days ("Open it on those days"), focus goes to the line
- * that replaces the link, not the page body.
+ * core2 r132b (Product/UX r132 S4-1): after "Open it on those days", focus
+ * goes to the line that replaces the link, once. core2 r133 (Product/UX
+ * r132b S4), as ui r151b: the flag set by the link waits for the list. A
+ * period whose end changes rereads the list: the route makes the period the
+ * status's days while the old list still shows, then the reread sets the
+ * data to null and the line goes until it answers. So the flag stays until
+ * the line is there to focus, and goes if the list is back on other days.
  */
+let statusDaysFollowed = false;
 watch(
-  () => [chosen.value?.id, onStatusDays.value] as const,
-  ([id, now], [before, was]) => {
-    if (id && id === before && now && !was)
-      void nextTick(() => document.getElementById('book-status-days')?.focus());
+  () => [list.data.value, onStatusDays.value] as const,
+  ([data, on]) => {
+    if (!statusDaysFollowed || !data) return;
+    if (!on) {
+      statusDaysFollowed = false;
+      return;
+    }
+    void nextTick(() => {
+      const line = document.getElementById('book-status-days');
+      if (!statusDaysFollowed || !line) return;
+      statusDaysFollowed = false;
+      line.focus();
+    });
   }
 );
 const narrow = computed(() => narrowing(chosen.value?.reads));
@@ -676,6 +690,7 @@ watch(
               },
             }"
             data-test="book-status-days-link"
+            @click="statusDaysFollowed = true"
             >{{ t('books.statusDaysLink') }}</router-link
           >
         </p>
