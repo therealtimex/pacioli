@@ -27,6 +27,7 @@
  * lines 5a–5c column 2 (and line 5d), within the 941s' fractions of cents.
  * Every difference is named.
  */
+import { PayrollNote, payrollNotes } from './form940';
 import type { Fyo } from 'fyo';
 import { EmployeeTotals, PayrollRunRecord } from '../payrollRun';
 import { RunColumnTotal } from './checks';
@@ -72,6 +73,8 @@ export interface W2TotalsPreview {
   employees: W2Employee[] | null;
   ties: Tie[];
   notes: string[];
+  /** core r105 item 4: each note as a code and params, as the 940's. */
+  noteCodes: PayrollNote[];
 }
 
 const columnOf = (cols: RunColumnTotal[], c: string) =>
@@ -152,7 +155,7 @@ export async function usW2Totals(
   const to = `${q.year}-12-31`;
   const l = await readPayrollLedger(fyo);
   const a = l.accounts;
-  const notes: string[] = [];
+  const n = payrollNotes();
   const runs: PayrollRunRecord[] = [...l.runsByEntry.values()]
     .filter((r) => r.payDate >= from && r.payDate <= to)
     .sort((x, z) => (x.payDate + x.name).localeCompare(z.payDate + z.name));
@@ -273,7 +276,13 @@ export async function usW2Totals(
         )
       );
     if (kept.length < runs.length)
-      notes.push(
+      n.add(
+        'w2_runs_without_totals',
+        {
+          kept: kept.length,
+          runs: runs.length,
+          without: runs.filter((r) => !r.employeeTotals).map((r) => r.name),
+        },
         `Only ${kept.length} of the year's ${
           runs.length
         } runs kept employee totals (${runs
@@ -284,7 +293,9 @@ export async function usW2Totals(
           )} didn't: they were imported before the company chose it, or by a mapping without it), so the W-2s don't add up to the W-3.`
       );
   } else
-    notes.push(
+    n.add(
+      'w2_no_employee_totals',
+      {},
       "No W-2 per employee: the company keeps no employee totals (it chooses that on its payroll mapping, keepEmployeeTotals; the codes stay anonymous). The W-3's totals come from the runs and the ledger; the W-2s themselves are the provider's."
     );
 
@@ -363,11 +374,15 @@ export async function usW2Totals(
       "Box 2 (the ledger) against the runs' fit_withheld columns: a difference is a posting outside the runs."
     )
   );
-  notes.push(
+  n.add(
+    'w2_boxes_8_14',
+    {},
     "Boxes 8 to 14 (allocated tips, dependent care, nonqualified plans, box 12 codes, box 13, box 14) need each employee's benefits, which the runs don't hold: they're the provider's."
   );
   if (kept.length === 0)
-    notes.push(
+    n.add(
+      'w2_box_c_null',
+      {},
       "The W-3's box c (how many W-2s) needs employee totals, so it's null."
     );
 
@@ -381,6 +396,7 @@ export async function usW2Totals(
     w3: { ...w3Boxes, c: employees ? employees.length : null },
     employees,
     ties,
-    notes,
+    notes: n.notes,
+    noteCodes: n.noteCodes,
   };
 }

@@ -19,6 +19,7 @@
  *   preparer's call, and it says so.
  */
 import type { Fyo } from 'fyo';
+import { companyToday } from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { postedPayrollRuns, PayrollRunRecord } from '../payrollRun';
@@ -583,8 +584,6 @@ export function dueRow(d: YearDeposits['dues'][number], asOf: string): DueRow {
   };
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 /**
  * Form 941's deposit schedule for `year`: monthly or semiweekly and why,
  * each deposit due, what cleared it and when, and the late ones with
@@ -595,7 +594,9 @@ const today = () => new Date().toISOString().slice(0, 10);
  */
 export async function usDepositSchedule(
   fyo: Fyo,
-  q: { year: number; stated?: DepositSchedule | null; asOf?: string }
+  q: { year: number; stated?: DepositSchedule | null; asOf?: string },
+  /** The clock, for a pin (core r105 item 3); the company's today from it. */
+  now: Date = new Date()
 ): Promise<{
   preview: true;
   words: string;
@@ -613,7 +614,8 @@ export async function usDepositSchedule(
   priorQuarterZero: string[];
 }> {
   const y = usPayrollYear(q.year);
-  const asOf = q.asOf ?? today();
+  // core r105 item 3: the company's today (#84), not the machine's UTC.
+  const asOf = q.asOf ?? (await companyToday(fyo, now));
   assertDay('asOf', asOf);
   if (q.stated && q.stated !== 'monthly' && q.stated !== 'semiweekly')
     throw new Error(
