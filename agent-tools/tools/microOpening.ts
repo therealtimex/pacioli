@@ -152,7 +152,7 @@ export const createDraftOpeningFromTt132Tool: WriteTool = {
     if (regime.regime !== 'TT58')
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
-        `${args.date} is in the fiscal year from ${regime.fiscalYearStart}, which began before 2026-07-01 and is still on Circular 132 (Q-116-2): the move to Circular 58's books opens in a fiscal year starting on or after 2026-07-01. Nothing was drafted.`,
+        `${args.date} is in the fiscal year from ${regime.fiscalYearStart}, which began before 2026-07-01 and is still on Circular 132 (a question for your accountant): the move to Circular 58's books opens in a fiscal year starting on or after 2026-07-01. Nothing was drafted.`,
         {
           field: 'date',
           reason: 'TT132_YEAR',
@@ -201,7 +201,7 @@ export const createDraftOpeningFromTt132Tool: WriteTool = {
         entryType: 'Opening Entry',
         userRemark:
           args.userRemark ??
-          'Opening from Circular 132 balances (Circular 58 Art. 11(1); preview, Q-116-7)',
+          'Opening from Circular 132 balances (Circular 58 Art. 11(1)). Preview: the accounts these balances open on are a question for your accountant.',
         lines,
       },
       call

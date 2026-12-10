@@ -775,6 +775,16 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
   );
   const je = await B.doc.getDoc(ModelNameEnum.JournalEntry, draft.name);
   t.equal(je.submitted, false, 'the journal entry is a draft');
+  // agent r198 (Product/UX r152 S4): the remark the owner reads names no
+  // internal question id; plain words.
+  t.deepEqual(
+    [je.userRemark, /Q-\d/.test(String(je.userRemark))],
+    [
+      'Opening from Circular 132 balances (Circular 58 Art. 11(1)). Preview: the accounts these balances open on are a question for your accountant.',
+      false,
+    ],
+    'the remark: plain words, no question id'
+  );
 
   const unmapped = await refusal(
     write(B, 'create_draft_opening_from_tt132', {
@@ -826,6 +836,14 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     [tt132year?.code, tt132year?.reason],
     ['BUSINESS_RULE_VIOLATION', 'TT132_YEAR'],
     'a date in a TT132 year: refused'
+  );
+  t.deepEqual(
+    [
+      /Q-\d/.test(tt132year?.message ?? ''),
+      /a question for your accountant/.test(tt132year?.message ?? ''),
+    ],
+    [false, true],
+    'agent r198: its message names no question id (details.question keeps the code)'
   );
   const other = await company('tt133');
   const notMicro = await refusal(

@@ -14,7 +14,7 @@ import { AGENT_APPROVAL } from '../approvals';
 import { runInCompany } from '../companyContext';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
-import { setCompanyTimeZone } from '../selfApproval';
+import { setCompanyTimeZone, setOwnerApproverName } from '../selfApproval';
 
 const APPROVER_TOKEN = 'test-approver-token-decided70-0123456789';
 const ZONE = 'Asia/Ho_Chi_Minh';
@@ -134,7 +134,7 @@ test('approve on A, then reject on B (the same sign-in): refused with the data, 
       id,
       'approved',
       'approved',
-      { name: 'human-1', approverKind: 'human', approverId: 'human-1' },
+      { name: 'the owner', approverKind: 'human', approverId: 'human-1' },
       ZONE,
       true,
     ],
@@ -180,9 +180,14 @@ test('approve on A, then reject on B (the same sign-in): refused with the data, 
     )) as Any
   ).payload.approval?.decision;
   t.deepEqual(
-    [d.decidedBy.name, d.decidedBy.approverKind],
+    [d.decidedBy.approverId, d.decidedBy.approverKind],
     [listed?.approverId, listed?.approverKind],
-    'decidedBy.name is the name the approvals list shows'
+    'decidedBy: the decider as the approvals list shows it'
+  );
+  t.equal(
+    d.decidedBy.name,
+    'the owner',
+    'agent r198 (verifier r143 S4-1): before the owner’s name is recorded, the owner key’s decision is named "the owner", not what the client sent'
   );
   t.equal(
     b.payload.error,
@@ -246,7 +251,7 @@ test('the owner approved; a named approver then rejects: refused, decided by the
       409,
       'ALREADY_DECIDED',
       'approved',
-      { name: 'human-1', approverKind: 'human', approverId: 'human-1' },
+      { name: 'the owner', approverKind: 'human', approverId: 'human-1' },
       false,
     ],
     'refused: the owner decided it, not this sign-in'
@@ -351,6 +356,97 @@ test('a batch: approve, then reject: refused with the same data', async (t) => {
   );
   t.equal(d.decidedOn, hcmWall(d.decidedAt), 'decidedOn in Ho Chi Minh');
   t.equal(await state(id, 'AgentApprovalBatch'), before, 'unchanged');
+});
+
+test('agent r198 (verifier r143 S3-1): a batch a named approver approved, re-decided by the owner: refused, no "Ask the agent"', async (t) => {
+  const made = await makeCredential(
+    fyo,
+    { kind: 'approver', fullName: 'Example Batch Approver' },
+    { approverId: 'human-1', approverKind: 'human', reason: 'issue 70 test' }
+  );
+  const ctx = {
+    id: 'main',
+    fyo: () => fyo,
+    approverToken: () => APPROVER_TOKEN,
+    agentToken: () => undefined,
+  };
+  const names = [await draftJE('70.08'), await draftJE('70.09')];
+  const req = await run('request_batch_approval', {
+    idempotencyKey: k('b'),
+    ...who,
+    documents: names.map((name) => ({ schemaName: 'JournalEntry', name })),
+  });
+  const id = req.batch.id as string;
+  const a = await runInCompany(ctx, () =>
+    decide(id, 'approve', {
+      token: made.token,
+      approverId: 'Example Batch Approver',
+    })
+  );
+  t.equal(a.status, 200, 'the named approver approves the batch');
+  const before = await state(id, 'AgentApprovalBatch');
+  const b = await decide(id, 'reject');
+  const d = b.payload.details ?? {};
+  t.deepEqual(
+    [b.status, d.reason, d.decidedBy, d.sameSignIn],
+    [
+      409,
+      'ALREADY_DECIDED',
+      {
+        name: 'Example Batch Approver',
+        approverKind: 'human',
+        approverId: 'Example Batch Approver',
+      },
+      false,
+    ],
+    'refused: decided by that person, another sign-in'
+  );
+  t.equal(
+    b.payload.error,
+    `Approval batch ${id} was already approved by Example Batch Approver at ${d.decidedAt}; decisions are final.`,
+    'the batch words as before: no "Ask the agent", whoever decided'
+  );
+  t.equal(await state(id, 'AgentApprovalBatch'), before, 'unchanged');
+});
+
+test('agent r198: once the owner’s name is recorded, the owner key’s decision is named by it', async (t) => {
+  // Decided before the name is recorded, under what the client sent.
+  const early = await requested('70.11');
+  t.equal((await decide(early, 'approve')).status, 200, 'approved as human-1');
+  await setOwnerApproverName(fyo, {
+    value: 'Example Owner',
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'issue 70 test',
+  });
+  const id = await requested('70.10');
+  t.equal(
+    (await decide(id, 'approve', { approverId: 'Example Owner' })).status,
+    200,
+    'the owner approves under their name'
+  );
+  const b = await decide(id, 'reject', { approverId: 'Example Owner' });
+  const d = b.payload.details ?? {};
+  t.deepEqual(
+    [b.status, d.reason, d.decidedBy, d.sameSignIn],
+    [
+      409,
+      'ALREADY_DECIDED',
+      {
+        name: 'Example Owner',
+        approverKind: 'human',
+        approverId: 'Example Owner',
+      },
+      true,
+    ],
+    'decidedBy.name: the owner’s recorded name'
+  );
+  const e = await decide(early, 'reject', { approverId: 'Example Owner' });
+  t.deepEqual(
+    [e.status, e.payload.details?.decidedBy],
+    [409, { name: 'the owner', approverKind: 'human', approverId: 'human-1' }],
+    'one decided before the name was recorded: still "the owner", not the name recorded since'
+  );
 });
 
 closeTestFyo(fyo, __filename);
