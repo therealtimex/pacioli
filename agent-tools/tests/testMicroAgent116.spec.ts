@@ -1,0 +1,498 @@
+/**
+ * Pacioli (#116 round 116-5, agent r193): a micro-enterprise's agent tools.
+ *
+ * 1. print_accounting_book refuses a Circular 58 book over a fiscal year
+ *    still on Circular 132 (begun before 2026-07-01, Q-116-2);
+ *    get_accounting_book shows it with the note; a TT58 year prints.
+ * 2. get_micro_status {asOf}: the type, the regime, the group and its
+ *    books, the returns its tax methods lead to (and whether Pacioli gives
+ *    them), the eligibility note (Decree 80, never a refusal) and Decree
+ *    141's exemption note, on last fiscal year's figures.
+ * 3. create_draft_opening_from_tt132: drafts only, through
+ *    create_draft_journal_entry; unmapped TT132 accounts refused, listed.
+ *
+ * Company A: micro on a calendar fiscal year, so 2026 is a TT132 year and
+ * 2027 is on TT58; group 4 from 2026-06-01; 500 million of 2026 revenue.
+ * Synthetic companies and figures (shared rule 9).
+ */
+import test from 'tape';
+import type { Fyo } from 'fyo';
+import { ModelNameEnum } from 'models/types';
+import setupInstance from 'setup/setupInstance';
+import { getTestFyo } from 'tests/helpers';
+import { handleApprovalsRequest } from 'agent-tools/approverHttp';
+import { invokeAgentTool } from 'agent-tools/invoke';
+import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const APPROVER_TOKEN = 'test-approver-token-micro-agent116-0123456';
+process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+
+const opened: Fyo[] = [];
+let seq = 0;
+
+async function company(organizationType = 'micro'): Promise<Fyo> {
+  const fyo = getTestFyo();
+  const options = await resolveSetupWizardOptions(fyo, {
+    companyName: 'DN Siêu Nhỏ Công Cụ Mẫu (synthetic)',
+    bankName: 'NH Mẫu',
+    country: 'Vietnam',
+    organizationType,
+    fiscalYearStart: '2026-01-01',
+    fiscalYearEnd: '2026-12-31',
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, fyo);
+  opened.push(fyo);
+  return fyo;
+}
+
+const setGroup = (fyo: Fyo, vat: string, cit: string, effectiveFrom: string) =>
+  handleApprovalsRequest(
+    {
+      method: 'POST',
+      action: 'settings',
+      query: {},
+      body: {
+        microTaxGroup: { vat, cit, effectiveFrom },
+        approverId: 'Chủ DN Mẫu',
+        approverKind: 'human',
+        reason: `group ${vat}/${cit} from ${effectiveFrom}`,
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  ) as Promise<{ status: number; payload: Any }>;
+
+async function leaf(fyo: Fyo, code: string): Promise<string> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name'],
+    filters: { accountNumber: code },
+  })) as { name: string }[];
+  let name = rows[0].name;
+  for (;;) {
+    if (!(await fyo.getValue(ModelNameEnum.Account, name, 'isGroup')))
+      return name;
+    const kids = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name'],
+      filters: { parentAccount: name },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[];
+    name = kids[0].name;
+  }
+}
+
+/** A posted journal entry; lines are [code, + debit / − credit, đồng]. */
+async function journal(fyo: Fyo, date: string, lines: [string, number][]) {
+  const accounts = [];
+  for (const [code, v] of lines)
+    accounts.push({
+      account: await leaf(fyo, code),
+      debit: fyo.pesa(v > 0 ? v : 0),
+      credit: fyo.pesa(v < 0 ? -v : 0),
+    });
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date,
+    userRemark: `synthetic ${date}`,
+    accounts,
+  });
+  await je.sync();
+  await je.submit();
+}
+
+const read = async (fyo: Fyo, tool: string, input: Record<string, unknown>) =>
+  (await invokeAgentTool(fyo, tool, input)).result as Any;
+
+const write = (fyo: Fyo, tool: string, input: Record<string, unknown>) =>
+  read(fyo, tool, {
+    idempotencyKey: `micro-agent-${tool}-${++seq}`,
+    agentId: 'micro-agent',
+    reason: 'micro agent tools test',
+    ...input,
+  });
+
+async function refusal(p: Promise<unknown>): Promise<Any> {
+  try {
+    await p;
+  } catch (e) {
+    const x = e as Any;
+    return {
+      code: x.code,
+      reason: x.details?.reason ?? null,
+      field: x.details?.field ?? null,
+      fields: (x.details?.fields ?? x.details?.issues ?? []).map(
+        (i: Any) => i.field
+      ),
+      message: String(x.message),
+    };
+  }
+  return null;
+}
+
+let A: Fyo;
+
+test('setup: company A, micro, group 4 from 2026-06-01, 500 million of 2026 revenue', async (t) => {
+  A = await company();
+  const g = await setGroup(A, 'deduction', 'taxableIncome', '2026-06-01');
+  t.equal(g.status, 200, `group 4 set (${String(g.payload?.error ?? '')})`);
+  await journal(A, '2026-06-15', [
+    ['1111', 500_000_000],
+    ['5111', -500_000_000],
+  ]);
+  t.end();
+});
+
+test('1. print_accounting_book: a TT132 year refused; the read keeps its note; a TT58 year prints', async (t) => {
+  const got = await read(A, 'get_accounting_book', {
+    book: 'VN-S2d-DNSN',
+    fromDate: '2026-06-01',
+    toDate: '2026-06-30',
+  });
+  t.deepEqual(
+    got.micro.spans.map((x: Any) => [x.regime, !!x.regimeNote]),
+    [['TT132', true]],
+    'get: the 2026 span is TT132, with its note'
+  );
+  const r = await refusal(
+    read(A, 'print_accounting_book', {
+      book: 'VN-S2d-DNSN',
+      fromDate: '2026-06-01',
+      toDate: '2026-06-30',
+    })
+  );
+  t.deepEqual(
+    [r?.code, r?.reason, r?.field],
+    ['BUSINESS_RULE_VIOLATION', 'TT132_YEAR_NOT_PRINTED', 'fromDate'],
+    'print: refused, TT132_YEAR_NOT_PRINTED'
+  );
+  t.ok(
+    /2026-06-01\.\.2026-06-30/.test(r?.message ?? '') &&
+      /Q-116-2/.test(r?.message ?? ''),
+    'the refusal names the span and Q-116-2'
+  );
+  const across = await refusal(
+    read(A, 'print_accounting_book', {
+      book: 'VN-S2d-DNSN',
+      fromDate: '2026-12-01',
+      toDate: '2027-01-31',
+    })
+  );
+  t.equal(
+    across?.reason,
+    'TT132_YEAR_NOT_PRINTED',
+    'a period across the year end, partly TT132: refused too'
+  );
+  const pdf = await read(A, 'print_accounting_book', {
+    book: 'VN-S2d-DNSN',
+    fromDate: '2027-01-01',
+    toDate: '2027-01-31',
+  });
+  t.ok(
+    pdf.pages >= 1 && String(pdf.pdfBase64).length > 100,
+    'a TT58 period (2027): printed'
+  );
+});
+
+test('2. get_micro_status: regime, group, books, returns, eligibility and exemption notes', async (t) => {
+  const s27 = await read(A, 'get_micro_status', {
+    asOf: '2027-02-10',
+    sector: 'tradeServices',
+    insuredHeadcount: 5,
+  });
+  t.deepEqual(
+    [
+      s27.organizationType,
+      s27.micro,
+      s27.regime,
+      s27.fiscalYearStart,
+      s27.group,
+      s27.vat,
+      s27.cit,
+      s27.books,
+    ],
+    [
+      'micro',
+      true,
+      'TT58',
+      '2027-01-01',
+      4,
+      'deduction',
+      'taxableIncome',
+      ['VN-S2b-DNSN', 'VN-S2c-DNSN', 'VN-S2d-DNSN', 'VN-S3b-DNSN'],
+    ],
+    '2027-02-10: micro, TT58, group 4 and its books'
+  );
+  t.deepEqual(
+    s27.returns.map((x: Any) => [x.tax, x.form, x.available, x.tools]),
+    [
+      ['VAT', '01/GTGT', true, ['get_vat_return', 'get_vat_invoice_list']],
+      ['CIT', '03/TNDN', false, ['get_cit_quarters']],
+    ],
+    'group 4: 01/GTGT given; 03/TNDN not yet (B02-DNSN), the quarters given'
+  );
+  t.deepEqual(
+    [
+      s27.lastFiscalYear.fromDate,
+      s27.lastFiscalYear.toDate,
+      s27.lastFiscalYear.posted,
+      s27.lastFiscalYear.fullYear,
+      Number(s27.lastFiscalYear.revenue),
+      s27.eligibility.inputs.revenue,
+      Number(s27.eligibility.inputs.capital),
+      s27.eligibility.inputs.capitalAsOf,
+      s27.eligibility.verdict,
+      s27.eligibility.status,
+      s27.citExemption.atMostByFigures,
+    ],
+    [
+      '2026-01-01',
+      '2026-12-31',
+      true,
+      false,
+      500_000_000,
+      null,
+      500_000_000,
+      '2026-12-31',
+      'meets',
+      'preview',
+      true,
+    ],
+    'A, books from 2026-06-15 (under a year): no revenue for the note (Điều 9(2)); capital at the last quarter end; meets; a preview'
+  );
+  const over = await read(A, 'get_micro_status', {
+    asOf: '2027-02-10',
+    sector: 'tradeServices',
+    insuredHeadcount: 11,
+  });
+  t.equal(
+    over.eligibility.verdict,
+    'doesNotMeet',
+    '11 insured people: does not meet, a note only (the read still answers)'
+  );
+  const unknown = await read(A, 'get_micro_status', { asOf: '2027-02-10' });
+  t.deepEqual(
+    [unknown.eligibility.verdict, unknown.eligibility.reasons],
+    ['unknown', ['missing: sector', 'missing: insuredHeadcount']],
+    'no sector or headcount: unknown, the missing inputs named'
+  );
+  const may = await read(A, 'get_micro_status', {
+    asOf: '2026-05-10',
+    sector: 'tradeServices',
+    insuredHeadcount: 5,
+  });
+  t.deepEqual(
+    [may.regime, may.group, !!may.missing, may.returns, may.books],
+    ['TT132', null, true, [], []],
+    '2026-05-10: a TT132 year, no group yet (missing words), no returns'
+  );
+  t.deepEqual(
+    [
+      may.eligibility.inputs.capitalAsOf,
+      may.eligibility.inputs.capital,
+      may.eligibility.verdict,
+    ],
+    ['2026-03-31', null, 'unknown'],
+    'books not started by the last quarter end (2026-03-31): no capital, unknown (tools-dev S3 b)'
+  );
+  const g1 = await setGroup(
+    A,
+    'revenuePercent',
+    'revenuePercent',
+    '2027-03-01'
+  );
+  t.equal(g1.status, 200, 'group 1 from 2027-03-01');
+  const s1 = await read(A, 'get_micro_status', { asOf: '2027-03-05' });
+  t.deepEqual(
+    [s1.group, s1.returns.map((x: Any) => [x.tax, x.form, x.available])],
+    [
+      1,
+      [
+        ['VAT', null, false],
+        ['CIT', null, false],
+      ],
+    ],
+    'group 1: no return in Pacioli for a % of revenue method, and no form named'
+  );
+  const other = await company('tt133');
+  const o = await read(other, 'get_micro_status', {});
+  t.deepEqual(
+    [o.micro, 'regime' in o, 'returns' in o, typeof o.eligibility.verdict],
+    [false, false, false, 'string'],
+    'a tt133 company: not micro, no regime or returns; the eligibility note still given'
+  );
+
+  // A full year: the books start on 2026-01-01.
+  const C = await company();
+  await journal(C, '2026-01-01', [
+    ['1111', 2_000_000_000],
+    ['4111', -2_000_000_000],
+  ]);
+  const ask = {
+    asOf: '2027-02-10',
+    sector: 'tradeServices',
+    insuredHeadcount: 5,
+  };
+  const c0 = await read(C, 'get_micro_status', ask);
+  t.deepEqual(
+    [
+      c0.lastFiscalYear.fullYear,
+      c0.eligibility.inputs.revenue,
+      Number(c0.eligibility.inputs.capital),
+      c0.eligibility.inputs.capitalAsOf,
+      c0.eligibility.verdict,
+      c0.eligibility.reasons.some((r: string) => /no revenue given/.test(r)),
+    ],
+    [true, null, 2_000_000_000, '2026-12-31', 'meets', true],
+    'C, a full year with no 511 revenue: capital alone (tools-dev S3 a), 2 billion ≤ 3: meets'
+  );
+  await journal(C, '2026-03-01', [
+    ['1111', 20_000_000_000],
+    ['5111', -20_000_000_000],
+  ]);
+  const c1 = await read(C, 'get_micro_status', ask);
+  t.deepEqual(
+    [
+      Number(c1.eligibility.inputs.revenue),
+      Number(c1.eligibility.inputs.capital),
+      c1.eligibility.verdict,
+      c1.citExemption.atMostByFigures,
+    ],
+    [20_000_000_000, 22_000_000_000, 'doesNotMeet', false],
+    'C with 20 billion of 511: revenue over 10 billion, capital over 3: does not meet; over 1 billion'
+  );
+});
+
+test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_entry; refusals', async (t) => {
+  // B: micro, nothing posted, so the opening starts the books.
+  const B = await company();
+  const draft = await write(B, 'create_draft_opening_from_tt132', {
+    date: '2027-01-01',
+    balances: [
+      { tt132: '1111', amount: '100000000' },
+      { tt132: '1521', amount: '30000000', tt133: '152' },
+      { tt132: '1521', amount: '20000000', tt133: '153' },
+      { tt132: '4111', amount: '150000000' },
+    ],
+  });
+  t.deepEqual(
+    [
+      draft.entryType,
+      draft.tt132.status,
+      draft.tt132.question,
+      draft.tt132.lines.map((l: Any) => [l.tt132, l.tt133, l.side, l.book]),
+    ],
+    [
+      'Opening Entry',
+      'preview',
+      'Q-116-7',
+      [
+        ['1111', '1111', 'debit', 'VN-S2d-DNSN'],
+        ['1521', '152', 'debit', 'VN-S2c-DNSN'],
+        ['1521', '153', 'debit', 'VN-S2c-DNSN'],
+        ['4111', '4111', 'credit', 'VN-S4d-DNSN'],
+      ],
+    ],
+    'an Opening Entry draft, each line mapped, with the TT58 book it opens'
+  );
+  t.deepEqual(
+    draft.tt132.lines.map((l: Any) =>
+      l.alsoNeeds === null ? null : /stock ledger/.test(l.alsoNeeds)
+    ),
+    [null, true, true, null],
+    'the 1521 lines say S2c also needs the opening stock (core-dev-2)'
+  );
+  const started = await refusal(
+    write(A, 'create_draft_opening_from_tt132', {
+      date: '2027-01-01',
+      balances: [
+        { tt132: '1111', amount: '1000' },
+        { tt132: '4111', amount: '1000' },
+      ],
+    })
+  );
+  t.deepEqual(
+    [started?.code, started?.reason],
+    ['BUSINESS_RULE_VIOLATION', 'BOOKS_ALREADY_STARTED'],
+    'A, books started 2026-06-15: refused, it would add the balances twice (core-dev-2)'
+  );
+  const rows = await B.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['name'],
+    filters: { referenceName: draft.name },
+  });
+  t.equal(
+    rows.length,
+    0,
+    'drafted only: nothing posted (the approval gate is untouched)'
+  );
+  const je = await B.doc.getDoc(ModelNameEnum.JournalEntry, draft.name);
+  t.equal(je.submitted, false, 'the journal entry is a draft');
+
+  const unmapped = await refusal(
+    write(B, 'create_draft_opening_from_tt132', {
+      date: '2027-01-01',
+      balances: [
+        { tt132: '1111', amount: '1000' },
+        { tt132: '1388', amount: '1000' },
+        { tt132: '9999', amount: '1000' },
+      ],
+    })
+  );
+  t.ok(
+    unmapped?.code === 'VALIDATION_ERROR' &&
+      /1388, 9999/.test(unmapped.message),
+    'unmapped TT132 accounts: refused, all listed'
+  );
+  const wrong = await refusal(
+    write(B, 'create_draft_opening_from_tt132', {
+      date: '2027-01-01',
+      balances: [
+        { tt132: '1111', amount: '1000', tt133: '153' },
+        { tt132: '4111', amount: '1000' },
+      ],
+    })
+  );
+  t.ok(
+    wrong?.code === 'VALIDATION_ERROR' &&
+      /not in the map for TT132 1111/.test(wrong.message),
+    'a tt133 not among the candidates: refused'
+  );
+  const unbalanced = await refusal(
+    write(B, 'create_draft_opening_from_tt132', {
+      date: '2027-01-01',
+      balances: [{ tt132: '1111', amount: '1000' }],
+    })
+  );
+  t.equal(
+    unbalanced?.code,
+    'VALIDATION_ERROR',
+    'debits ≠ credits: refused by create_draft_journal_entry'
+  );
+  const tt132year = await refusal(
+    write(B, 'create_draft_opening_from_tt132', {
+      date: '2026-12-31',
+      balances: [{ tt132: '1111', amount: '1000' }],
+    })
+  );
+  t.deepEqual(
+    [tt132year?.code, tt132year?.reason],
+    ['BUSINESS_RULE_VIOLATION', 'TT132_YEAR'],
+    'a date in a TT132 year: refused'
+  );
+  const other = await company('tt133');
+  const notMicro = await refusal(
+    write(other, 'create_draft_opening_from_tt132', {
+      date: '2027-01-01',
+      balances: [{ tt132: '1111', amount: '1000' }],
+    })
+  );
+  t.equal(notMicro?.reason, 'NOT_MICRO', 'a tt133 company: NOT_MICRO');
+});
+
+test('close', async (t) => {
+  for (const fyo of opened) await fyo.close();
+  t.end();
+});
