@@ -24,7 +24,6 @@ import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { ToolContext } from '../types';
 import { storedOrganizationType } from 'models/organizationType';
 import { readStatutoryForm } from './forms';
-import { vnPnlFromLedger } from './vnLedgerPnl';
 
 export const CIT_EXEMPTION_THRESHOLD = '1000000000';
 export const CIT_EXEMPTION_SOURCE = {
@@ -43,28 +42,22 @@ const money = (u: Units) => formatUnits(u, 0);
 export async function citExemptionCheck(ctx: ToolContext, year: number) {
   if (year < 2026) return null;
   const prior = year - 1;
-  // agent r187: a Circular 99 company (tt99) has no B02-DNN; the same
-  // lines are read from the ledger (vnLedgerPnl.ts).
+  // agent r187: a Circular 99 company (tt99) reads its own B02-DN, where
+  // financial income is line 22 (21 is investment property).
   const tt99 = (await storedOrganizationType(ctx.fyo)) === 'tt99';
-  let line: (code: string) => Units;
-  if (tt99) {
-    const pnl = await vnPnlFromLedger(ctx, `${prior}-01-01`, `${prior}-12-31`);
-    line = (code) => pnl.lines[code] ?? ZERO;
-  } else {
-    const b02 = (await readStatutoryForm(ctx, {
-      form: 'VN-B02-DNN',
-      fromDate: `${prior}-01-01`,
-      toDate: `${prior}-12-31`,
-    })) as {
-      out: { lines: { code: string; amounts?: { current?: unknown } }[] };
-    };
-    line = (code) =>
-      parseUnits(
-        b02.out.lines.find((l) => l.code === code)?.amounts?.current
-      ) ?? ZERO;
-  }
+  const financialLine = tt99 ? '22' : '21';
+  const b02 = (await readStatutoryForm(ctx, {
+    form: tt99 ? 'VN-B02-DN' : 'VN-B02-DNN',
+    fromDate: `${prior}-01-01`,
+    toDate: `${prior}-12-31`,
+  })) as {
+    out: { lines: { code: string; amounts?: { current?: unknown } }[] };
+  };
+  const line = (code: string): Units =>
+    parseUnits(b02.out.lines.find((l) => l.code === code)?.amounts?.current) ??
+    ZERO;
   const net = line('10');
-  const financial = line('21');
+  const financial = line(financialLine);
   const other = line('31');
   const total = net + financial + other;
   const threshold = parseUnits(CIT_EXEMPTION_THRESHOLD) as Units;
@@ -81,7 +74,7 @@ export async function citExemptionCheck(ctx: ToolContext, year: number) {
       otherIncome: money(other),
       total: money(total),
       from: tt99
-        ? `${prior}: 511 − 521, 515 and 711 from the ledger (B02’s lines 10 + 21 + 31; point a: goods and services net of deductions, financial revenue, other income); Pacioli has no Circular 99 B02-DN yet`
+        ? `B02-DN ${prior}, lines 10 + 22 + 31 (point a: goods and services net of deductions, financial revenue, other income)`
         : `B02-DNN ${prior}, lines 10 + 21 + 31 (point a: goods and services net of deductions, financial revenue, other income)`,
     },
     threshold: CIT_EXEMPTION_THRESHOLD,

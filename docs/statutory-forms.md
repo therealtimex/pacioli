@@ -564,7 +564,7 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 ### 03/TNDN, the finalisation (r184)
 
 `get_cit_return` gives 03/TNDN for a calendar year from 2026, by the form's indicators (Circular 89/2026, pp. 270–273, read), from the books:
-- **A1**, the accounting profit before tax: B02-DNN line 50. A Circular 99 company: see below.
+- **A1**, the accounting profit before tax: B02-DNN line 50 (B02-DN on a Circular 99 company: see below).
 - **B4**, non-deductible expenses: the year's amounts on the accounts named in `nonDeductibleAccounts`. The chart marks none, so a company opens sub-accounts (for example of 811 for fines) and names them. A code takes its sub-accounts; an account under two named codes (811 and 8111) counts once, and the later code says so (`alreadyCounted`).
 - **B13 = A1 + B1 − B8**, all in B14 (real estate isn't told apart). **C4** is the taxable income; a loss gives 0, with `loss` for 03-2 in the following years.
 - **The rate** (secondary): the general 20% in C7/C7a, or a stated `rate` in C8/C8a. `CIT_RATE_CHECK` is raised when net revenue is at most 50 billion đồng and no rate is stated.
@@ -601,12 +601,8 @@ None of the appendices is filled from the books: an accountant prepares each one
 ### A company on Circular 99 (tt99, agent r187)
 
 Every Vietnamese tax preview answers a tt99 company (pinned in `server/tests/testTt99TaxPreviews.spec.ts`). They read accounts, and Circular 99's chart has them with the same codes: 33311, 1331, 3334, 3335, 3341, 331.
-- **Where a Circular 133 form was read:** 03/TNDN's A1 and its net revenue (line 10, for `CIT_RATE_CHECK`), and the Decree 141 check's prior-year revenue (lines 10 + 21 + 31). For a tt99 company they are B02's lines read from the ledger (`agent-tools/tools/vnLedgerPnl.ts`), until Pacioli has Circular 99's B02-DN (#110-2):
-  - 10 = 511 − 521;
-  - 50 = 10 − 632 + 515 − 635 − 641 − 642 + 711 − 811;
-  - closing entries, and every entry with a row on 911, are left out.
-- **Not counted:** any other income or expense account that moved (except 821, below line 50) is listed in A1's `notCounted`, never added. On Circular 99, 621–627 are production costs carried to 154.
-- **The source is named:** A1's `from`, the exemption's `priorYearRevenue.from` and the note all say the figures are read from the ledger.
+- **Where a form is read:** 03/TNDN's A1 and net revenue are its own B02-DN's lines 50 and 10 (core2 r123), not B02-DNN's.
+- **The Decree 141 check** reads B02-DN's lines 10 + 22 + 31. On B02-DN, financial income is line 22, because line 21 is investment property.
 - **Payroll:** unemployment insurance (BHTN) is 3386 on Circular 99, as on Circular 200; 3385 isn't in its chart. `create_draft_vn_payroll_entry` and the payroll import's `vn-tt133` preset take 3386 on a tt99 company.
 
 ## Vietnam: the PIT finalisation 05/QTT-TNCN and the foreign contractor tax 01/NTNN (#109 part 4), preview

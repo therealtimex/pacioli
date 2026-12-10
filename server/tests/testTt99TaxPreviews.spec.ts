@@ -3,8 +3,8 @@
  * company (organization type tt99): 01/GTGT, 05/KK-TNCN, 05/QTT-TNCN, the
  * CIT quarters, 03/TNDN and 01/NTNN. They read accounts, which Circular
  * 99's chart has with the same codes; where 03/TNDN and the Decree 141
- * check read B02-DNN (a Circular 133 form), a tt99 company's figures come
- * from the ledger by B02's accounts. Synthetic figures only (rule 9).
+ * check read B02-DNN (a Circular 133 form), a tt99 company reads its own
+ * B02-DN (core2 r123). Synthetic figures only (rule 9).
  */
 import test from 'tape';
 import type { Fyo } from 'fyo';
@@ -318,7 +318,7 @@ test('01/NTNN on tt99: Alpha’s VAT and CIT from 3331 and 3334', async (t) => {
   );
 });
 
-test('the CIT quarters on tt99: answered; the Decree 141 check reads the ledger', async (t) => {
+test('the CIT quarters on tt99: answered; the Decree 141 check reads B02-DN', async (t) => {
   const r = await run('get_cit_quarters', {
     year: 2026,
     annualEstimate: '130000000',
@@ -335,40 +335,43 @@ test('the CIT quarters on tt99: answered; the Decree 141 check reads the ledger'
     '0',
     '2025: nothing on the books'
   );
-  t.ok(
-    /from the ledger/.test(r.exemption?.priorYearRevenue?.from ?? '') &&
-      /511 − 521/.test(r.exemption?.priorYearRevenue?.from ?? ''),
-    'read from the ledger by 511 − 521, 515, 711, and says so'
+  t.equal(
+    r.exemption?.priorYearRevenue?.from?.slice(0, 31),
+    'B02-DN 2025, lines 10 + 22 + 31',
+    'read from its own B02-DN (financial income is line 22 there)'
   );
   t.ok(codes(r).includes('CIT_EXEMPTION_CHECK'), 'CIT_EXEMPTION_CHECK');
 });
 
-test('03/TNDN on tt99: A1 and the net revenue from the ledger, by B02’s accounts', async (t) => {
+test('03/TNDN on tt99: A1 and the net revenue are its own B02-DN’s lines 50 and 10', async (t) => {
   const r = await run('get_cit_return', { year: 2026, fctPayments: [] });
   const a1 = ind(r, 'A1');
   t.equal(
     a1.value,
     '416350000.00',
-    'A1: 650,000,000 − Alpha 100,000,000 − payroll 2 × (55,000,000 + 21.5% 11,825,000)'
+    'A1: 650,000,000 − Alpha 100,000,000 − payroll 2 × (55,000,000 + 21.5% 11,825,000); 6277, a production cost, isn’t on B02-DN'
   );
-  t.ok(
-    /ledger/.test(a1.from) && /B02-DN/.test(a1.from),
-    'A1 says it is the ledger, until B02-DN'
-  );
-  t.deepEqual(
-    (a1.notCounted as Any[]).map((x) => [x.account, x.net]),
-    [['6277', '7000000.00']],
-    '627, a production cost, not counted and listed'
-  );
+  t.equal(a1.from, 'B02-DN line 50', 'A1 names its form');
+  const b02 = await run('get_statutory_form', {
+    form: 'VN-B02-DN',
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+  });
+  const line = (code: string) =>
+    (b02.lines as Any[]).find((l) => l.code === code)?.amounts?.current;
+  t.equal(Number(line('50')), Number(a1.value), 'the same as B02-DN line 50');
+  t.equal(Number(line('10')), 1900000000, 'B02-DN line 10: 2,000m − 521 100m');
   t.ok(
     (r.issues as Any[]).some(
       (i) =>
         i.code === 'CIT_RATE_CHECK' &&
-        /line 10\) is 1[.,]?900[.,]?000[.,]?000(\.00)? đồng/.test(i.message)
+        /\(B02-DN line 10\) is 1[.,]?900[.,]?000[.,]?000(\.00)? đồng/.test(
+          i.message
+        )
     ),
-    'the net revenue 2,000m − 521 100m = 1,900m in CIT_RATE_CHECK'
+    'CIT_RATE_CHECK quotes B02-DN line 10'
   );
-  t.ok(/B02 \(from the ledger\)/.test(r.note), 'the note names the source');
+  t.ok(/: B02-DN, 3334/.test(r.note), 'the note names the form');
 });
 
 test('cleanup', async (t) => {
