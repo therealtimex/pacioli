@@ -410,6 +410,26 @@ export async function accountingBookPdf(
   args: Omit<BookToolArgs, 'format'>
 ) {
   const { def, out } = await readAccountingBook(ctx, args);
+  // #116 116-5 (agent r193): a TT58 book over a fiscal year still on
+  // Circular 132 (one that began before 2026-07-01: Q-116-2) is read with
+  // the note, but not printed: a printed TT58 form for a TT132 year would
+  // look filed under the wrong circular.
+  const tt132 = (out.micro?.spans ?? []).filter((x) => x.regime === 'TT132');
+  if (tt132.length)
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `${def.id} is a Circular 58 book, and ${tt132
+        .map((x) => `${x.fromDate}..${x.toDate}`)
+        .join(
+          ', '
+        )} is in a fiscal year that began before 2026-07-01, still on Circular 132 (Q-116-2, for an accountant). Pacioli shows its figures with that note (get_accounting_book) but doesn't print a Circular 58 book for it. Print a period from a fiscal year starting on or after 2026-07-01. Nothing was printed.`,
+      {
+        field: 'fromDate',
+        reason: 'TT132_YEAR_NOT_PRINTED',
+        question: 'Q-116-2',
+        spans: tt132.map((x) => ({ fromDate: x.fromDate, toDate: x.toDate })),
+      }
+    );
   const model = await accountingBookPrintModel(ctx.fyo, def, out);
   const rendered = await renderForm(model, { fontDirs: dataFontDirs(ctx.fyo) });
   const buffer = Buffer.from(rendered.bytes);
@@ -440,7 +460,7 @@ export const printAccountingBookTool: ReadTool = {
   name: 'print_accounting_book',
   kind: 'read',
   description:
-    "An accounting book (list_accounting_books) as a PDF, in its own columns and language: the rows get_accounting_book gives for the same book, dates, account and party, unchanged, drawn with the company, the book's name and form number, \"BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW\" while it is a preview, the period and the currency, the table (each column's words and its letter or number; the header on every page; each section's heading and its fixed rows in bold), then its checks (tied, or what differs). A4 landscape. Returns pdfBase64 with fileName, bytes, pages and sha256, the book and its checks, and the print model. Nothing is stored or posted. Refusals as get_accounting_book's, and FONT_MISSING for text the fonts cannot draw. Also GET /api/view/accounting-book.pdf (approver token).",
+    "An accounting book (list_accounting_books) as a PDF, in its own columns and language: the rows get_accounting_book gives for the same book, dates, account and party, unchanged, drawn with the company, the book's name and form number, \"BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW\" while it is a preview, the period and the currency, the table (each column's words and its letter or number; the header on every page; each section's heading and its fixed rows in bold), then its checks (tied, or what differs). A4 landscape. Returns pdfBase64 with fileName, bytes, pages and sha256, the book and its checks, and the print model. Nothing is stored or posted. Refusals as get_accounting_book's; a Circular 58 (DNSN) book over any day of a fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2) is refused, BUSINESS_RULE_VIOLATION with details.reason TT132_YEAR_NOT_PRINTED (agent r193; get_accounting_book shows it with the note); and FONT_MISSING for text the fonts cannot draw. Also GET /api/view/accounting-book.pdf (approver token).",
   input: printBookInput,
   async run(ctx, args: InferShape<typeof printBookInput.shape>) {
     return accountingBookPdf(ctx, args);
