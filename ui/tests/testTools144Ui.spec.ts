@@ -464,7 +464,11 @@ test('tools r144 2b: Accounting books for a micro-enterprise: the same lines und
 test('tools r144 2c: the static micro words name Circular 132/2018; every new word in en, vi and pl', (t) => {
   for (const lang of LANGS) {
     const m = words(lang);
-    for (const k of ['forms.otherType.micro', 'books.notOwn.micro'])
+    for (const k of [
+      'forms.otherType.micro',
+      'books.notOwn.micro',
+      'cit.hiddenChart.micro',
+    ])
       t.ok(m[k].includes('132/2018'), `${lang} ${k}`);
     t.deepEqual(
       [
