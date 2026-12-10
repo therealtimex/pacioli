@@ -312,6 +312,25 @@ test('3. business-line shares round to the currency minor unit (whole đồng fo
   await inv.delete();
 });
 
+/**
+ * core2 r127: master fb37aff3 merged core2 r126 (#116 116-2) after this
+ * spec was written on b55966c2: list_accounting_books also lists the five
+ * micro books (TT58, `-DNSN`), which apply to a micro company only. The
+ * pins below leave them out, so they still say b55966c2's books are
+ * unchanged, byte for byte.
+ */
+const DNSN_BOOKS = [
+  'VN-S1-DNSN',
+  'VN-S2a-DNSN',
+  'VN-S2d-DNSN',
+  'VN-S3a-DNSN',
+  'VN-S3b-DNSN',
+];
+const withoutDnsn = (out: Any) => {
+  const books = (out.books as Any[]).filter((b) => !DNSN_BOOKS.includes(b.id));
+  return { ...out, count: books.length, books };
+};
+
 const DNN_BOOKS = [
   'VN-S03a-DNN',
   'VN-S03b-DNN',
@@ -330,6 +349,7 @@ test('2a. a household: no DNN book or form applies; its HKD books do', async (t)
       ...DNN_BOOKS.map((id) => [id, false]),
       ['VN-S1a-HKD', true],
       ['VN-S2a-HKD', true],
+      ...DNSN_BOOKS.map((id) => [id, false]),
     ],
     'books: the seven DNN books do not apply, S1a-HKD and S2a-HKD do'
   );
@@ -463,7 +483,7 @@ test('2c. a TT133 company: its lists and reads are unchanged, byte for byte', as
   const pins: [string, () => Promise<unknown>, string][] = [
     [
       'list_accounting_books',
-      () => sme.read('list_accounting_books', {}),
+      async () => withoutDnsn(await sme.read('list_accounting_books', {})),
       '7c5e945c51be19cdd74166c83ac75d9801761b5f631b7b3af5a5a1a7ff91cdbd',
     ],
     [
@@ -744,7 +764,7 @@ test('2d. widened (lead): a micro-enterprise, on a hidden TT133 chart too, gets 
 test('2e. tt99 unchanged: its lists, byte for byte', async (t) => {
   const tt99 = await tt99Company('Công ty TT99 Thử 112b');
   t.equal(
-    sha(await tt99.read('list_accounting_books', {})),
+    sha(withoutDnsn(await tt99.read('list_accounting_books', {}))),
     '7c5e945c51be19cdd74166c83ac75d9801761b5f631b7b3af5a5a1a7ff91cdbd',
     'tt99 list_accounting_books: sha256 as before'
   );
