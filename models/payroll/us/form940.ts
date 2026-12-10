@@ -19,11 +19,14 @@
  *   returns); the notes say so.
  * - **Line 11 and Schedule A:** each credit-reduction state's FUTA wages ×
  *   its reduction (the year's DOL list, rates.ts). A run's FUTA wages are
- *   its state's when it names one (`suta_<ST>`), as the run checks read
- *   them; a run naming none or several is listed, not allocated.
+ *   its state's when it paid in one state (`suta_<ST>` or
+ *   `suta_wages_<ST>` not zero; with none reported, a mapping's only
+ *   state); a run that paid in several, or in none named, is listed, not
+ *   allocated (core r105 item 0).
  * - **Line 12:** 8 + 9 + 10 + 11. **Line 13:** the deposits that cleared
- *   this year's FUTA, whenever made, and what a deposit made by the Q4 due
- *   date paid beyond it. **14** balance due, **15** overpayment.
+ *   this year's line 12 (earlier years' first, each by its own form),
+ *   whenever made, and what a deposit made by the Q4 due date paid beyond
+ *   it. **14** balance due, **15** overpayment.
  * - **Part 5 (16a–16d, 17):** the year's FUTA by quarter of pay date at
  *   0.6%, the credit reduction in the fourth quarter ("the associated
  *   liability should be recorded as being incurred in the fourth
@@ -455,15 +458,29 @@ export async function usForm940Preview(
     actual: null,
     difference: null,
     note: unallocated.length
-      ? `Schedule A needs each state's FUTA wages; these runs name ${unallocated
+      ? `Schedule A needs each state's FUTA wages; these runs paid in ${unallocated
           .map(
             (u) =>
-              `${u.run}: ${u.states.length ? u.states.join(', ') : 'no state'}`
+              `${u.run}: ${
+                u.states.length ? u.states.join(', ') : 'no state named'
+              }`
           )
           .join('; ')}, so their FUTA wages (${toAmount(
           unallocated.reduce((s, u) => s + cents(u.futaWages), 0n)
-        )}) aren't given a state, and line 11 leaves them out.`
+        )}) aren't given a state, and line 11 leaves them out. Import such a run as one run per state, or give your preparer each state's FUTA wages for Schedule A.`
       : "Every run's FUTA wages are one state's.",
+    // core r105 item 4: the runs and their wages, for the page's words.
+    ...(unallocated.length
+      ? {
+          code: 'f940_runs_unallocated',
+          params: {
+            runs: unallocated.map((u) => u.run),
+            futaWages: toAmount(
+              unallocated.reduce((s, u) => s + cents(u.futaWages), 0n)
+            ),
+          },
+        }
+      : {}),
   });
 
   n.add(
@@ -582,9 +599,25 @@ function futaLines(
     if (futa) runFuta += cents(futa.total);
     const qq = quarterOf(r.payDate);
     byQuarter.set(qq, (byQuarter.get(qq) ?? 0n) + w);
-    const states = r.columns
-      .map((c) => /^suta_([A-Z]{2})$/.exec(c.column)?.[1])
-      .filter((s): s is string => Boolean(s));
+    // A run's state is one it paid in: its suta_ST or suta_wages_ST total
+    // isn't zero. A mapping with several states gives every run each
+    // state's columns (core r105 item 0, Product/UX r150 S2). With none
+    // reported, a mapping's only state is still the run's.
+    const named = [
+      ...new Set(
+        r.columns
+          .map((c) => /^suta(?:_wages)?_([A-Z]{2})$/.exec(c.column)?.[1])
+          .filter((s): s is string => Boolean(s))
+      ),
+    ];
+    const paidIn = named.filter((st) =>
+      r.columns.some(
+        (c) =>
+          (c.column === `suta_${st}` || c.column === `suta_wages_${st}`) &&
+          cents(c.total) !== 0n
+      )
+    );
+    const states = paidIn.length ? paidIn : named.length === 1 ? named : [];
     if (states.length === 1)
       byState.set(states[0], (byState.get(states[0]) ?? 0n) + w);
     else if (w !== 0n)

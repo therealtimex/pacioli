@@ -26,6 +26,9 @@ import { EmployeeTotals, recordPayrollRun } from 'models/payroll/payrollRun';
 import { PayrollYearError } from 'models/payroll/us/rates';
 import { usForm940Preview } from 'models/payroll/us/form940';
 import { usW2Totals } from 'models/payroll/us/w2';
+import { usForm941Preview } from 'models/payroll/us/form941';
+import { usDepositSchedule } from 'models/payroll/us/liabilities';
+import { addDays } from 'models/payroll/us/schedule';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -122,8 +125,13 @@ interface Run {
   futaEach: number;
   /** The FUTA rate the provider accrued (0.006, or with CA's 0.015). */
   futaRate?: number;
-  /** The run's state (suta_CA); none, or several, as given. */
+  /** The states the run paid wages in (suta_wages_ST non-zero). */
   states?: string[];
+  /**
+   * The mapping's states: each gets suta_ST and suta_wages_ST columns,
+   * zero where the run paid none (core r105 item 0). Default: `states`.
+   */
+  mapped?: string[];
   /** Keep each code's totals (plan §1d). */
   keep?: boolean;
   /** Override an employee's month (code → gross), for a high earner. */
@@ -199,12 +207,29 @@ async function payRun(b: Books, r: Run): Promise<string> {
     col('ss_employer', 'employer', ss),
     col('medicare_employer', 'employer', med),
     col('futa', 'employer', futa),
-    ...states.map((st) => col(`suta_${st}`, 'employer', 0)),
+    ...(r.mapped ?? states).flatMap((st) => [
+      col(`suta_${st}`, 'employer', 0),
+      col(
+        `suta_wages_${st}`,
+        'basis',
+        states.includes(st) ? Math.round(g / states.length) : 0
+      ),
+    ]),
     col('fit_wages', 'basis', g),
     col('ss_wages', 'basis', g),
     col('medicare_wages', 'basis', g),
     col('futa_wages', 'basis', fw),
-    col('state_wages_CA', 'basis', g),
+    ...(r.mapped ?? states).map((st) =>
+      col(
+        `state_wages_${st}`,
+        'basis',
+        states.includes(st) ? Math.round(g / states.length) : 0
+      )
+    ),
+    // Default fixture: CA's wages even when `states` is given otherwise.
+    ...((r.mapped ?? states).includes('CA')
+      ? []
+      : [col('state_wages_CA', 'basis', g)]),
     ...(aw
       ? [
           col('addl_medicare_wages', 'basis', aw),
@@ -542,10 +567,107 @@ test('940: a quarter over $500 is due the month after; a run with two states is 
   );
   t.equal(tie(p, 'states').ok, false, 'the states tie fails');
   t.ok(/CA, NV/.test(tie(p, 'states').note), tie(p, 'states').note);
+  t.deepEqual(
+    [tie(p, 'states').code, tie(p, 'states').params],
+    ['f940_runs_unallocated', { runs: [p.runs[1]], futaWages: '3000.00' }],
+    'and by code (core r105 item 4)'
+  );
+  t.ok(
+    /Import such a run as one run per state/.test(tie(p, 'states').note),
+    'it says what to do (Product/UX r150)'
+  );
   t.equal(
     p.lines!['11'],
     '2100.00',
     "Schedule A counts only CA's own runs (140,000 × 1.5%)"
+  );
+  t.end();
+});
+
+test('940 (core r105 item 0, Product/UX r150 S2): a CA+NY mapping; each run counts the state it paid in', async (t) => {
+  const b = await books();
+  // Every run carries both states' columns; January's CA run pays CA
+  // only, the NY run NY only.
+  await payRun(b, {
+    payDate: '2026-01-23',
+    employees: 10,
+    each: 4000,
+    futaEach: 4000,
+    states: ['CA'],
+    mapped: ['CA', 'NY'],
+  });
+  await payRun(b, {
+    payDate: '2026-01-23',
+    employees: 2,
+    each: 3000,
+    futaEach: 3000,
+    states: ['NY'],
+    mapped: ['CA', 'NY'],
+  });
+  await payRun(b, {
+    payDate: '2026-02-25',
+    employees: 10,
+    each: 4000,
+    futaEach: 3000,
+    states: ['CA'],
+    mapped: ['CA', 'NY'],
+  });
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2026-12-01' });
+  t.deepEqual(p.unallocated, [], 'no run is unallocated');
+  t.deepEqual(
+    [p.lines!['1a'], p.lines!['1b'], p.lines!['2']],
+    [null, 'multi-state', 'credit-reduction'],
+    'line 1b: CA and NY; line 2: a credit-reduction state'
+  );
+  t.deepEqual(
+    p.scheduleA,
+    [
+      {
+        state: 'CA',
+        futaWages: '70000.00',
+        reduction: '0.015',
+        amount: '1050.00',
+      },
+    ],
+    "Schedule A: CA's 70,000.00 at 1.5%"
+  );
+  t.equal(p.lines!['11'], '1050.00', 'line 11 1,050.00 (not 0.00)');
+  t.equal(tie(p, 'states').ok, true, 'the states tie holds');
+  t.end();
+});
+
+test('W-3 (core r105 item 0): a state mapped but never paid in gets no row', async (t) => {
+  const b = await books();
+  await year(b, { states: ['CA'], mapped: ['CA', 'NY'], keep: true });
+  const w = await usW2Totals(b.fyo, { year: 2026 });
+  t.deepEqual(
+    w.w3.states.map((x: Any) => x.state),
+    ['CA'],
+    'the W-3: CA only, no NY row of 0.00'
+  );
+  t.deepEqual(
+    w.employees![0].boxes.states.map((x: Any) => x.state),
+    ['CA'],
+    'each W-2: CA only'
+  );
+  t.end();
+});
+
+test('940 (core r105 item 0): one state mapped and no SUTA reported still counts that state', async (t) => {
+  const b = await books();
+  await payRun(b, {
+    payDate: '2026-01-23',
+    employees: 1,
+    each: 7000,
+    futaEach: 7000,
+    states: [],
+    mapped: ['CA'],
+  });
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2026-12-01' });
+  t.deepEqual(
+    [p.lines!['1a'], p.lines!['11'], p.unallocated.length],
+    ['CA', '105.00', 0],
+    "the only state named is the run's"
   );
   t.end();
 });
@@ -559,6 +681,11 @@ test('940: the nonprofit chart has none, and says why; 2027 is refused, nothing 
     [p.applies, p.lines, p.notes],
     [false, null, [US_NONPROFIT_NO_FUTA]],
     'no Form 940, in words'
+  );
+  t.deepEqual(
+    p.noteCodes,
+    [{ code: 'us_nonprofit_no_futa', params: {} }],
+    'and as a code (core r105 item 4)'
   );
   const e = await usForm940Preview(ex.fyo, { year: 2027 }).catch((x) => x);
   t.ok(e instanceof PayrollYearError, 'a PayrollYearError');
@@ -632,6 +759,175 @@ test('W-3: the year from the runs and the ledger, tied to the four 941s', async 
     'box_2_runs',
   ])
     t.equal(tie(w, n).ok, true, `${n} ties`);
+  t.end();
+});
+
+test("940 (core r105 item 1): an earlier year's unaccrued credit reduction took this year's deposits first, and is named", async (t) => {
+  const b = await books();
+  // The verifier's P2: 2025 had 1,000 of CA FUTA wages; the books accrued
+  // and paid only the 0.6% (6.00); CA's 2025 reduction (1.2%, 12.00) never
+  // went through FUTA Payable.
+  await payRun(b, {
+    payDate: '2025-11-25',
+    employees: 1,
+    each: 1000,
+    futaEach: 1000,
+  });
+  await futaDeposit(b, '2026-01-20', '6.00');
+  await year(b);
+  await futaDeposit(b, '2027-01-29', '735.00');
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2027-03-01' });
+  t.deepEqual(
+    [p.lines!['12'], p.lines!['13'], p.lines!['14']],
+    ['735.00', '723.00', '12.00'],
+    "2025's 12.00 is paid first, oldest first"
+  );
+  const i = p.noteCodes.findIndex(
+    (x: Any) => x.code === 'f940_earlier_year_first'
+  );
+  t.deepEqual(
+    p.noteCodes[i],
+    {
+      code: 'f940_earlier_year_first',
+      params: { year: 2025, shortfall: '12.00', took: '12.00' },
+    },
+    'named as a code: the year, its shortfall and what it took'
+  );
+  t.ok(
+    /2025's Form 940 is 12\.00 more than FUTA Payable's 2025 postings[\s\S]*up to 12\.00 of the deposits made from 2026-01-01 went to 2025/.test(
+      p.notes[i]
+    ),
+    p.notes[i]
+  );
+  t.equal(p.notes.length, p.noteCodes.length, 'notes and codes index by index');
+  t.end();
+});
+
+test('940 (core r105 item 1): no such note when this year is paid in full', async (t) => {
+  const b = await books();
+  await payRun(b, {
+    payDate: '2025-11-25',
+    employees: 1,
+    each: 1000,
+    futaEach: 1000,
+  });
+  // 2025's 0.6% in January, its credit reduction paid late; 2026 in full.
+  await futaDeposit(b, '2026-01-20', '6.00');
+  await futaDeposit(b, '2026-03-02', '12.00');
+  await year(b);
+  await futaDeposit(b, '2027-01-29', '735.00');
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2027-03-01' });
+  t.deepEqual(
+    [p.lines!['13'], p.lines!['14']],
+    ['735.00', '0.00'],
+    'line 13 735.00'
+  );
+  t.notOk(
+    p.noteCodes.some((x: Any) => x.code === 'f940_earlier_year_first'),
+    "2025's own deposits made in 2026 aren't named"
+  );
+  t.end();
+});
+
+test('940 (core r105 item 2): each earlier year floored on its own', async (t) => {
+  const b = await books();
+  // 2024 (outside the rates table): a FUTA Payable correction with no
+  // accrual, so its postings net -50.00. It mustn't cancel 2025's 18.00.
+  await je(b.fyo, '2024-06-30', [
+    [b.a.futa, 'debit', '50.00'],
+    [b.a.taxExpense[0], 'credit', '50.00'],
+  ]);
+  await payRun(b, {
+    payDate: '2025-11-25',
+    employees: 1,
+    each: 1000,
+    futaEach: 1000,
+  });
+  await futaDeposit(b, '2026-01-20', '18.00');
+  await year(b);
+  await futaDeposit(b, '2027-01-29', '735.00');
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2027-03-01' });
+  t.deepEqual(
+    [p.lines!['13'], p.lines!['14'], p.lines!['15']],
+    ['735.00', '0.00', '0.00'],
+    "2025's 18.00 clears 2025, not this year: no 18.00 overpayment"
+  );
+  t.end();
+});
+
+test("940, 941 and the deposit schedule (core r105 item 3): today is the company's, west of UTC", async (t) => {
+  const b = await books();
+  await year(b);
+  const ss = await b.fyo.doc.getDoc('SystemSettings');
+  await ss.setAndSync('timeZone', 'America/Los_Angeles');
+  // 03:00 UTC on the day after a due is still the due day in Los Angeles.
+  const at = (day: string) => new Date(`${addDays(day, 1)}T03:00:00Z`);
+
+  const q = { year: 2026, quarter: 1, stated: 'monthly' as const };
+  const ref = await usForm941Preview(b.fyo, { ...q, asOf: '2026-01-31' });
+  const due = ref.dues[0].due;
+  const f941 = await usForm941Preview(b.fyo, q, at(due));
+  t.equal(
+    f941.dues[0].status,
+    'open',
+    `941: January's deposit due ${due} is still open in Los Angeles`
+  );
+  const sched = await usDepositSchedule(
+    b.fyo,
+    { year: 2026, stated: 'monthly' },
+    at(due)
+  );
+  t.equal(
+    sched.dues.find((d: Any) => d.due === due)?.status,
+    'open',
+    'the deposit schedule: the same'
+  );
+  const utc = await usForm941Preview(b.fyo, { ...q, asOf: addDays(due, 1) });
+  t.equal(utc.dues[0].status, 'unpaid', "on UTC's date it would be unpaid");
+
+  const f940 = await usForm940Preview(b.fyo, { year: 2026 }, at('2027-02-01'));
+  t.equal(
+    f940.quarters[3].status,
+    'open',
+    '940: Q4 due 2027-02-01 is still open in Los Angeles'
+  );
+  t.end();
+});
+
+test('notes as codes (core r105 item 4): the 940, its tie, and the W-3', async (t) => {
+  const p = await usForm940Preview(ex.fyo, { year: 2026, asOf: '2027-01-15' });
+  t.deepEqual(
+    p.noteCodes.map((x: Any) => x.code),
+    [
+      'f940_lines_4_5',
+      'f940_lines_9_10',
+      'f940_credit_reduction',
+      'holidays_unknown',
+    ],
+    "the main fixture's notes, by code (Q4's due falls in 2027, whose holidays aren't in the table)"
+  );
+  t.deepEqual(
+    p.noteCodes[2].params,
+    { year: 2026, states: ['CA'], reductions: ['0.015'] },
+    'the credit reduction: raw params, no English'
+  );
+  t.deepEqual(
+    p.noteCodes[3].params,
+    { years: ['2027'] },
+    'the year without holidays'
+  );
+  t.deepEqual(
+    [tie(p, 'futa_account').code, tie(p, 'futa_account').params],
+    ['f940_futa_short_by_credit_reduction', { amount: '525.00' }],
+    "the futa_account tie's case, by code"
+  );
+  const w = await usW2Totals(ex.fyo, { year: 2026 });
+  t.deepEqual(
+    w.noteCodes.map((x: Any) => x.code),
+    ['w2_no_employee_totals', 'w2_boxes_8_14', 'w2_box_c_null'],
+    'the W-3 without employee totals, by code'
+  );
+  t.equal(w.notes.length, w.noteCodes.length, 'index by index');
   t.end();
 });
 

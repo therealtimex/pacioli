@@ -110,16 +110,22 @@ function boxesOf(
     '5': toAmount(col('medicare_wages')),
     '6': toAmount(withheld.med),
     '7': toAmount(col('ss_tips')),
-    states: states.map((st) => ({
-      state: st,
-      '16': toAmount(col(`state_wages_${st}`)),
-      '17': toAmount(withheld.state(st)),
-    })),
-    localities: localities.map((k) => ({
-      locality: k,
-      '18': toAmount(col(`local_wages_${k}`)),
-      '19': toAmount(withheld.local(k)),
-    })),
+    // A state or locality with no wages and no tax has no row: a mapping
+    // with several gives every run each one's columns (core r105 item 0).
+    states: states
+      .filter((st) => col(`state_wages_${st}`) || withheld.state(st))
+      .map((st) => ({
+        state: st,
+        '16': toAmount(col(`state_wages_${st}`)),
+        '17': toAmount(withheld.state(st)),
+      })),
+    localities: localities
+      .filter((k) => col(`local_wages_${k}`) || withheld.local(k))
+      .map((k) => ({
+        locality: k,
+        '18': toAmount(col(`local_wages_${k}`)),
+        '19': toAmount(withheld.local(k)),
+      })),
   };
 }
 
