@@ -392,6 +392,8 @@ const VIEWER_ALLOWED = new Set([
     'schedule-c-summary',
     // #102 part 2 (core2 r139e, lead): the Form 1120 summary, as Schedule C's.
     'form-1120-summary',
+    // #101 part 2 (tools r154, lead): the Form 1120-S summary, as the 1120's.
+    'form-1120s-summary',
     // #108 part 3 (lead core2-task r123): the accounting books, as the
     // ledgers and F01 they repeat; the book's PDF stays the approver's.
     'accounting-books',

@@ -32,7 +32,8 @@ import {
   FORM_1120S_YEARS,
 } from 'regional/forms/usForm1120S';
 import usAccount from 'schemas/regional/us/Account.json';
-import { handleApprovalsRequest } from '../approverHttp';
+import { handleApprovalsRequest, VIEWER_VIEWS } from '../approverHttp';
+import { handleViewRequest, VIEW_ROUTES } from '../viewHttp';
 import { invokeAgentTool } from '../invoke';
 import { aaaFor, aaaLines } from '../tools/usForm1120S';
 import { organizationTypeHistory } from 'models/organizationType';
@@ -1466,6 +1467,67 @@ test('the AAA: the instructions’ own example (I-1120S, Schedule M-2, Example)'
     [[0, 10000, 20000, 0, -36000, -6000, 0, -6000], true, 65000],
     'line 3 20,000 (K 4 and 5a); line 5 36,000 (K 2, 12a, 12e, 16c); line 7 zero: distributions can’t reduce the AAA below zero'
   );
+  t.end();
+});
+
+test('GET /api/view/form-1120s-summary, as the Form 1120’s (tools r154, the lead’s ask): the owner reads it (JSON, CSV); the agent key 403; no key 401; refusals as the tool’s', async (t) => {
+  const AGENT = 'test-agent-token-form-1120s-view-0123456789abcdef';
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
+  const view = (
+    f: Fyo,
+    query: Record<string, string>,
+    token: string | null = APPROVER_TOKEN
+  ) =>
+    handleViewRequest(
+      {
+        method: 'GET',
+        route: 'form-1120s-summary',
+        query,
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      } as Any,
+      { getFyo: () => f } as Any
+    ) as Promise<{ status?: number; payload: Any }>;
+  try {
+    const json = await view(E, { taxYear: '2025' });
+    const csv = await view(E, { taxYear: '2025', format: 'csv' });
+    const tool = await summary(E);
+    const toolCsv = (await summary(E, '2025', 'csv')).csv as string;
+    const agent = await view(E, { taxYear: '2025' }, AGENT);
+    const none = await view(E, { taxYear: '2025' }, null);
+    const bad = await view(E, { taxYear: '25' });
+    const c = await view(F, { taxYear: '2025' });
+    t.deepEqual(
+      [
+        [json.status ?? 200, csv.status ?? 200],
+        json.payload.form1120s.scheduleK,
+        json.payload.form1120s.scheduleM1.tie,
+        json.payload.form1120s.k1,
+        String(csv.payload.form1120s.csv).split('\n').slice(0, 2),
+        [agent.status, agent.payload.code],
+        none.status,
+        [bad.status, bad.payload.details?.field],
+        [c.status, c.payload.details?.reason],
+        (VIEW_ROUTES as readonly string[]).includes('form-1120s-summary'),
+        VIEWER_VIEWS.has('form-1120s-summary'),
+      ],
+      [
+        [200, 200],
+        tool.scheduleK,
+        tool.scheduleM1.tie,
+        tool.k1,
+        toolCsv.split('\n').slice(0, 2),
+        [403, 'FORBIDDEN'],
+        401,
+        [400, 'taxYear'],
+        [422, 'FORM_1120S_NOT_AN_S_CORPORATION'],
+        true,
+        true,
+      ],
+      'the tool’s answer under form1120s; refusals as the tool’s; a viewer reads it too'
+    );
+  } finally {
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  }
   t.end();
 });
 

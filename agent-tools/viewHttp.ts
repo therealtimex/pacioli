@@ -400,6 +400,9 @@ export const VIEW_ROUTES = [
   // #102 part 2 (core2 r139e, lead): the Form 1120 summary (preview),
   // as Schedule C's.
   'form-1120-summary',
+  // #101 part 2 (tools r154, lead): the Form 1120-S summary (preview), as
+  // the Form 1120's.
+  'form-1120s-summary',
   // #103 round 4 (task 103p): US payroll taxes, previews.
   'payroll-liabilities',
   'deposit-schedule',
@@ -2782,6 +2785,21 @@ const ROUTES: Record<
       form1120: await read(
         fyo,
         'get_form_1120_summary',
+        defined({ taxYear: q.taxYear, format: q.format })
+      ),
+    };
+  },
+
+  /** #101 part 2 (tools r154, lead): read as get_form_1120s_summary. */
+  async 'form-1120s-summary'(fyo, query) {
+    const q = parse<InferShape<typeof form1120Query.shape>>(
+      form1120Query,
+      query
+    );
+    return {
+      form1120s: await read(
+        fyo,
+        'get_form_1120s_summary',
         defined({ taxYear: q.taxYear, format: q.format })
       ),
     };
