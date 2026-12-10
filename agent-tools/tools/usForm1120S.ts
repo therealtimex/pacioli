@@ -873,10 +873,10 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       amount: fromCents(f.k['16c']),
       why: 'nondeductible expenses (Schedule K line 16c): in the books, not in line 18',
     });
-  if (f.k['16a'] !== 0n)
+  if ((f.k['16a'] ?? 0n) !== 0n)
     differences.push({
       kind: 'taxExempt',
-      amount: fromCents(-f.k['16a']),
+      amount: fromCents(-(f.k['16a'] ?? 0n)),
       why: 'tax-exempt interest (Schedule K line 16a): in the books, not in line 18',
     });
   for (const u of f.unmapped)
@@ -1269,9 +1269,9 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       line: 'M-2 (b)–(d)',
       amount: null,
       note: `Previously taxed income, accumulated earnings and profits (from C corporation years) and the other adjustments account (tax-exempt income and its expenses): the preparer’s.${
-        f.k['16a'] !== 0n
+        (f.k['16a'] ?? 0n) !== 0n
           ? ` This year’s tax-exempt interest, ${fromCents(
-              f.k['16a']
+              f.k['16a'] ?? 0n
             )} (Schedule K line 16a), adds to column (d), never to the AAA.`
           : ''
       }`,
