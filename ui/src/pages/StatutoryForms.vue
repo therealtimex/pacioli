@@ -31,6 +31,7 @@ import {
   isIndia,
 } from '../lib/gst';
 import { amt, day } from '../lib/format';
+import { isVietnam } from '../lib/vatReturn';
 import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
 import { useLoad } from '../lib/useLoad';
@@ -67,6 +68,7 @@ const list = useLoad(
  * form the engine evaluates.
  */
 const india = computed(() => isIndia(session.companyView?.country));
+const vietnam = computed(() => isVietnam(session.companyView?.country));
 const GSTR1: FormSummary = {
   id: GSTR1_ID,
   country: 'India',
@@ -257,6 +259,15 @@ watch(
     data-test="statutory-forms"
   >
     <h1 class="text-2xl font-semibold">{{ t('forms.title') }}</h1>
+    <!-- task 108b (issue 108): a Vietnamese company's accounting books. -->
+    <p v-if="vietnam" class="text-text-muted">
+      <router-link
+        class="link"
+        :to="{ name: 'accounting-books' }"
+        data-test="forms-books-link"
+        >{{ t('forms.booksLink') }}</router-link
+      >
+    </p>
     <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
     <Skeleton
       v-if="list.loading.value && !list.data.value"

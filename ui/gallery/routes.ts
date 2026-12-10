@@ -36,6 +36,7 @@ export const APP_ROUTES: readonly (readonly [string, string])[] = [
   ['/cf', 'cash-flow'],
   ['/equity', 'changes-in-equity'],
   ['/forms', 'statutory-forms'],
+  ['/books', 'accounting-books'],
   ['/tax-templates', 'tax-templates'],
   ['/contacts', 'contacts'],
   ['/statement', 'party-statement'],

@@ -62,6 +62,7 @@ import PriceListDetail from './pages/PriceListDetail.vue';
 import CashFlow from './pages/CashFlow.vue';
 import ChangesInEquity from './pages/ChangesInEquity.vue';
 import StatutoryForms from './pages/StatutoryForms.vue';
+import AccountingBooks from './pages/AccountingBooks.vue';
 import TaxTemplates from './pages/TaxTemplates.vue';
 import Contacts from './pages/Contacts.vue';
 import SetupCompany from './pages/SetupCompany.vue';
@@ -143,6 +144,8 @@ export const router = createRouter({
     { path: '/cf', name: 'cash-flow', component: CashFlow },
     { path: '/equity', name: 'changes-in-equity', component: ChangesInEquity },
     { path: '/forms', name: 'statutory-forms', component: StatutoryForms },
+    // task 108b (issue 108): TT133's accounting books (Vietnam).
+    { path: '/books', name: 'accounting-books', component: AccountingBooks },
     { path: '/tax-templates', name: 'tax-templates', component: TaxTemplates },
     { path: '/contacts', name: 'contacts', component: Contacts },
     // r30 (#45): a party's statement; what is overdue.

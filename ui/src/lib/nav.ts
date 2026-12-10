@@ -66,6 +66,8 @@ const REPORTS: Link[] = [
   { to: '/cit-quarters', key: 'nav.citQuarters', vietnam: true },
   // issue 109 part 3 (ui r144): the CIT return 03/TNDN, Vietnam only.
   { to: '/cit-return', key: 'nav.citReturn', vietnam: true },
+  // task 108b (issue 108): TT133's accounting books, Vietnam only.
+  { to: '/books', key: 'nav.accountingBooks', vietnam: true },
   // issue 99 (task 99): Schedule C, for a US sole proprietor only.
   { to: '/schedule-c', key: 'nav.scheduleC', soleProprietor: true },
   // r40 (#24): India's GST register, for an India company only.
@@ -338,6 +340,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'cash-flow': 'cf.title',
   'changes-in-equity': 'ce.title',
   'statutory-forms': 'forms.title',
+  'accounting-books': 'books.title',
   'tax-templates': 'tax.title',
   contacts: 'contacts.title',
   'party-statement': 'statement.title',
@@ -408,6 +411,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'schedule-c': '72',
   'gst-register': 'full',
   'statutory-forms': 'full',
+  'accounting-books': 'full',
   budgets: 'full',
   'project-comparison': 'full',
   quotes: 'full',
