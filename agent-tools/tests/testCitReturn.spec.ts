@@ -168,6 +168,12 @@ test('get_cit_return 2026: the form’s indicators from the books', async (t) =>
     ['2026-04-20', '2026-07-30', '2027-02-10'],
     'G2’s payments'
   );
+  // agent r188 (ui r144): each names its document type, so a page links it.
+  t.deepEqual(
+    g2.payments.map((p: Any) => p.schemaName),
+    ['JournalEntry', 'JournalEntry', 'JournalEntry'],
+    'G2’s payments carry their schemaName'
+  );
   t.equal(g2.window.to, '2027-03-31', 'the form’s note 3');
   const late = r.issues.find(
     (i: Any) => i.code === 'CIT_PAID_AFTER_FILING_DEADLINE'

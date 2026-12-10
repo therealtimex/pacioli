@@ -414,7 +414,13 @@ export const getCitReturnTool: ReadTool = {
         .filter(([k]) => own.includes(k))
         .reduce((a, [, v]) => a + u(v), ZERO);
       if (forYear === ZERO) continue;
-      const row = { name: p.name, date: p.date, forYear: money(forYear) };
+      // agent r188 (ui r144): the document type, so a page can link it.
+      const row = {
+        schemaName: p.schemaName,
+        name: p.name,
+        date: p.date,
+        forYear: money(forYear),
+      };
       if (p.date <= cutoff) {
         g2 += forYear;
         g2Rows.push(row);
