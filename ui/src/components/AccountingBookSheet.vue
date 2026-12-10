@@ -16,7 +16,6 @@
  */
 import {
   computed,
-  nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
@@ -75,39 +74,39 @@ function cellLabel(c: BookColumn) {
 /** Cards when the table, as a table, is wider than its panel. */
 const table = shallowRef<HTMLElement | null>(null);
 const cards = ref(false);
-let needed = 0;
-const panelWidth = () => table.value?.parentElement?.clientWidth ?? 0;
-function fit() {
-  const w = panelWidth();
-  cards.value = needed > 0 && w > 0 && needed > w + 1;
-}
-/** The table's own width, drawn as a table (again for a new book). */
-async function measure() {
-  cards.value = false;
-  await nextTick();
-  needed = table.value?.scrollWidth ?? 0;
-  fit();
+/**
+ * The table's width as a table, read without ever showing it as one
+ * (verdict 108b v1 S2): the card class comes off the element for one
+ * synchronous read and goes back before the browser can paint, so the
+ * sheet on screen never flips to a table wider than its panel. Only then
+ * is `cards` set, once.
+ */
+function measure() {
+  const el = table.value;
+  const w = el?.parentElement?.clientWidth ?? 0;
+  if (!el || w <= 0) return;
+  const carded = el.classList.contains('book-cards');
+  if (carded) el.classList.remove('book-cards');
+  const needed = el.scrollWidth;
+  if (carded) el.classList.add('book-cards');
+  cards.value = needed > w + 1;
 }
 let observer: ResizeObserver | null = null;
-/** A resize: as a table, its width again (a font arriving widens it). */
-function resized() {
-  if (!cards.value) needed = table.value?.scrollWidth ?? 0;
-  fit();
-}
 onMounted(() => {
-  void measure();
+  measure();
   const panel = table.value?.parentElement;
   if (typeof ResizeObserver !== 'undefined' && panel && table.value) {
-    observer = new ResizeObserver(resized);
+    // A resize, or a font arriving (it draws wider than the fallback).
+    observer = new ResizeObserver(() => measure());
     observer.observe(panel);
     observer.observe(table.value);
   }
-  // The web font draws wider than the fallback the first measure used.
   if (typeof document !== 'undefined' && document.fonts?.ready)
     void document.fonts.ready.then(() => measure());
 });
 onBeforeUnmount(() => observer?.disconnect());
-watch(() => [props.book, session.lang], () => void measure());
+// A new book or language: measured once its rows are drawn, before a paint.
+watch(() => [props.book, session.lang], measure, { flush: 'post' });
 
 /** A cell: an amount grouped in the reader's way, else as the server says. */
 function cell(c: BookColumn & { amount?: boolean }, v: string | undefined) {
@@ -318,6 +317,19 @@ function checkWords(c: BookCheck) {
 .book-table th {
   vertical-align: bottom;
 }
+/* Product/UX S3-1 (task 108b): a book is a table where one fits (S12 at
+   1280 beside the sidebar). Its headings are the form's own words, in
+   their own case, not spaced capitals, and the cells are a little closer:
+   the form's columns are many and narrow. */
+.tbl.book-table th {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.tbl.book-table th,
+.tbl.book-table td {
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}
 .book-table .book-group {
   text-align: center;
 }
@@ -329,7 +341,7 @@ function checkWords(c: BookCheck) {
   background: var(--color-surface-subtle);
 }
 .book-table .book-text {
-  min-width: 12rem;
+  min-width: 9rem;
   overflow-wrap: anywhere;
 }
 /* A book wider than its panel: one card per row (the app's card rules,
