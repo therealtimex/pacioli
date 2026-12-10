@@ -536,6 +536,100 @@ test('issue 112 v2 3: the owner sets the tax status on the page, through the aud
   s.session.credential = 'owner';
 });
 
+test('issue 112 v2 4: Home says when a household is over the threshold, with its page', async (t) => {
+  const homeFor = async (
+    type: string,
+    th: HouseholdView['threshold'],
+    role: 'approver' | 'viewer' = 'approver'
+  ) => {
+    asOwner('vi', type);
+    const s = ses();
+    s.session.role = role;
+    const asked: string[] = [];
+    const company = { ...s.session.companyView };
+    const api = new Proxy(
+      {},
+      {
+        get: (_o, name: string) =>
+          name === 'view'
+            ? async (_tk: string, route: string) => {
+                asked.push(route);
+                if (route === 'company') return { company };
+                if (route === 'household')
+                  return { household: { ...HOUSEHOLD_CROSSED, threshold: th } };
+                if (route === 'bank') return { accounts: [] };
+                return {};
+              }
+            : name === 'agentAccess'
+            ? async () => ({
+                owner: false,
+                company: {
+                  id: 'sample-hkd',
+                  open: false,
+                  count: 0,
+                  firstAt: null,
+                  last: null,
+                  byReason: [],
+                  keyInUseAt: null,
+                  dismissedAt: null,
+                  recent: [],
+                },
+              })
+            : name === 'listBatches'
+            ? async () => ({ batches: [] })
+            : name === 'listApprovals'
+            ? async () => ({ approvals: [] })
+            : name === 'periodLock'
+            ? async () => ({ periodLock: { lockDate: null } })
+            : async () => ({}),
+      }
+    );
+    const home = await mountPage(path.join(src, 'pages/Home.vue'), {
+      route: '/',
+      mocks: {
+        ...mocks(() => ({})),
+        'lib/useApi': { api, token: () => OWNER_TOKEN, handleError },
+      },
+    });
+    for (let i = 0; i < 10; i++) await settle(2);
+    const out = {
+      line: home.text('home-household-threshold'),
+      link: home.one('home-household-open')?.props.href ?? null,
+      read: asked.includes('household'),
+    };
+    home.unmount();
+    s.session.role = 'approver';
+    return out;
+  };
+  const over = await homeFor('household', HOUSEHOLD_CROSSED.threshold);
+  t.ok(
+    over.line.startsWith('Doanh thu đã vượt 1 tỷ đồng') &&
+      over.line.includes('15'),
+    `over it: said on Home, with the day: ${over.line}`
+  );
+  t.equal(over.link, '/household', 'the way to its page');
+  const near = await homeFor('household', HOUSEHOLD_NEAR.threshold);
+  t.ok(/80%/.test(near.line), `near: the percent: ${near.line}`);
+  const under = await homeFor('household', {
+    ...HOUSEHOLD_NEAR.threshold!,
+    status: 'under',
+    percentOfThreshold: 10,
+  });
+  t.equal(under.line, '', 'under: nothing on Home');
+  const sme = await homeFor('tt133', HOUSEHOLD_CROSSED.threshold);
+  t.deepEqual(
+    [sme.read, sme.line],
+    [false, ''],
+    'another company: the household view is not read'
+  );
+  const viewer = await homeFor(
+    'household',
+    HOUSEHOLD_CROSSED.threshold,
+    'viewer'
+  );
+  t.equal(viewer.read, false, 'a viewer: not read (the view refuses one)');
+});
+
 test('issue 112 6: the words, in en, vi and pl', async (t) => {
   const keys = Object.keys(en()).filter(
     (k) => k.startsWith('household.') || k === 'nav.household'
