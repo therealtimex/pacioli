@@ -1300,7 +1300,7 @@ test("940 (core r109, core-verify r70 S4-1; core r110): a share that finds no qu
   // core r110 (the lead, on r109's question): the year also names what's
   // left, so no amount goes unnamed: took + rest = every share that went
   // to 2025 (the three deposits, 1,512.00).
-  const cents = (v: string) => Math.round(Number(v) * 100);
+  const cents = (v: unknown) => Math.round(Number(v) * 100);
   t.deepEqual(
     [
       yearNote?.params.rest,
