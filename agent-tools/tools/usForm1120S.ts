@@ -135,16 +135,30 @@ async function assertSCorpThroughout(
   for (const d of await typeDays(fyo, fromDate, toDate)) {
     const type = await organizationTypeOn(fyo, d);
     if (type === S_CORP) continue;
+    // Product/UX r153 S3-1: an election starts a tax year (IRC §1362(b));
+    // only an S status that ends inside a year splits it (§1362(e)).
+    const ended =
+      d > fromDate && (await organizationTypeOn(fyo, fromDate)) === S_CORP;
+    const sFrom = (await organizationTypeHistory(fyo))
+      .filter((h) => h.toType === S_CORP && h.effectiveFrom > d)
+      .map((h) => h.effectiveFrom)
+      .sort()[0];
+    const next = ended
+      ? ` Its S status ended on ${d}: the year S status ends is two short tax years (IRC §1362(e)), the preparer's.`
+      : sFrom
+      ? ` It is an S corporation from ${sFrom}: the summary is for the tax years from then.`
+      : '';
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
       `The Form 1120-S summary is for a tax year the company is an S corporation throughout (${fromDate} to ${toDate}); on ${d} this company was ${typeWords(
         type
-      )}. A year it elected in has two short tax years: the preparer's. A C corporation files Form 1120 (get_form_1120_summary).`,
+      )}.${next} A C corporation files Form 1120 (get_form_1120_summary).`,
       {
         reason: 'FORM_1120S_NOT_AN_S_CORPORATION',
         organizationType: type,
         day: d,
         countryCode: country,
+        ...(sFrom ? { sCorporationFrom: sFrom } : {}),
       }
     );
   }
@@ -439,7 +453,13 @@ async function yearFigures(
 export type AAAOpeningBy = 'stated' | 'rolled' | 'firstSYear' | 'unknown';
 
 export interface AAAFigures {
-  opening: { amount: bigint | null; by: AAAOpeningBy; note: string };
+  opening: {
+    amount: bigint | null;
+    by: AAAOpeningBy;
+    note: string;
+    /** For an agent: the approver setting that states it (unknown only). */
+    toState?: { setting: 'sCorpOpeningAAA'; fiscalYear: string };
+  };
   lines: Record<'1' | '2' | '3' | '4' | '5' | '6' | '7' | '8', bigint | null>;
   distributions: bigint;
   netNegativeAdjustment: boolean;
@@ -548,9 +568,7 @@ async function aaaOpening(
     return {
       amount: toCents(stated.value),
       by: 'stated',
-      note: `Stated by ${stated.approverId} (${
-        stated.actionId ?? 'recorded'
-      }): the previous year's closing AAA, Schedule M-2 line 8 column (a), as filed.`,
+      note: `As stated by ${stated.approverId}: the AAA at the start of the year (the previous year's closing figure, Schedule M-2 line 8, column (a); 0 in the first year as an S corporation).`,
     };
   const before = dayBefore(start);
   const books = await setupYearStart(fyo);
@@ -591,7 +609,10 @@ async function aaaOpening(
   return {
     amount: null,
     by: 'unknown',
-    note: `The AAA at ${start} isn't known to Pacioli: the books don't hold the S corporation's earlier years. State the previous year's closing AAA (Schedule M-2 line 8, column (a), as filed) with sCorpOpeningAAA on the approver surface; until then lines 1 and 6–8 are empty.`,
+    note: `The AAA at ${start}, the start of fiscal year ${year}, isn't known to Pacioli: the books don't hold the S corporation's earlier years. The owner states it for ${year} in Settings: ${
+      year - 1
+    }'s closing figure, Schedule M-2 line 8, column (a), as filed. If ${year} is the company's first year, the AAA starts at 0: state 0. Until then lines 1 and 6–8 are empty.`,
+    toState: { setting: 'sCorpOpeningAAA', fiscalYear: String(year) },
   };
 }
 
@@ -657,6 +678,8 @@ export interface Form1120SCheck {
   status: 'flag' | 'unknown';
   amount: string | null;
   note: string;
+  /** For an agent: the approver setting that would settle it. */
+  toState?: { setting: 'shareholderPayrollCode'; party: string };
 }
 
 const byName = <T extends { account: string }>(xs: T[]) =>
@@ -750,7 +773,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       amount: fromCents(
         u.rootType === 'Expense' ? toCents(u.amount) : -toCents(u.amount)
       ),
-      why: 'on no line: set its line with set_account_form_1120s_line',
+      why: 'on no line: set its Form 1120-S line',
     });
   const diffSum = differences.reduce((t, d) => t + toCents(d.amount), 0n);
 
@@ -967,7 +990,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
     if (!(e instanceof ShareAllocationError)) throw e;
     k1Note =
       e.code === 'NO_SHAREHOLDERS'
-        ? 'No shareholders are recorded for this year: record them on the approver surface (shareholding); the K-1s come then.'
+        ? 'No shareholders are recorded for this year: the owner records them in Settings; the K-1s come then.'
         : `${e.message} The K-1s come when every day of the year has its shareholders recorded.`;
   }
   const distributionsOut = f.distributions.map((d) => ({
@@ -1007,7 +1030,8 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         amount: fromCents(paid),
         note: `${party} received ${fromCents(
           paid
-        )} in distributions; no payroll code is stated for them, so Pacioli can't tell whether they were paid wages. If they work in the business, state their code (shareholderPayrollCode); otherwise the preparer checks. ${caution}`,
+        )} in distributions; no payroll code is stated for them, so Pacioli can't tell whether they were paid wages. If they work in the business, the owner states their payroll code in Settings; otherwise the preparer checks. ${caution}`,
+        toState: { setting: 'shareholderPayrollCode', party },
       });
       continue;
     }
@@ -1020,9 +1044,11 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         note: `${party} (payroll code ${code}) received ${fromCents(
           paid
         )} in distributions; ${
-          w2
-            ? 'the company keeps no employee totals (keepEmployeeTotals on its payroll mapping), so their wages can’t be read'
-            : `their wages can’t be read: ${w2Why}`
+          !w2
+            ? `their wages can’t be read: ${w2Why}`
+            : w2.runs.length === 0
+            ? `no payroll runs for ${table.year} are in the books, so their W-2 wages can’t be read`
+            : 'the payroll runs keep no totals per employee (a choice on the payroll mapping), so their W-2 wages can’t be read'
         }. The preparer checks. ${caution}`,
       });
       continue;
@@ -1133,7 +1159,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       item: 'm1',
       line: 'M-1',
       amount: null,
-      note: 'Schedule M-1 comes in a later version (the book-to-tax items shared with Form 1120). `tie` shows the books against line 18 now.',
+      note: 'Schedule M-1 comes in a later version (the book-to-tax items shared with Form 1120). The tie shows the books against line 18 now.',
     },
   ];
   if (f.page1['2'] !== 0n)
@@ -1188,7 +1214,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       item: 'property-distributions',
       line: 'K 16d',
       amount: fromCents(property.reduce((t, d) => t + d.amount, 0n)),
-      note: `Distributions of property are at the books' value here; line 16d takes the property's fair market value on the date of distribution, and an appreciated property's gain is recognized (${table.instructions}, Line 16d): the preparer's.`,
+      note: `Distributions of property given in the distribution's own entry are at the books' value here; line 16d takes the property's fair market value on the date of distribution, and an appreciated property's gain is recognized (${table.instructions}, Line 16d): the preparer's. A distribution declared to a payable and settled with something other than cash isn't counted here: the preparer checks such payables.`,
     });
   if (f.stockMoves.length)
     forThePreparer.push({
@@ -1202,7 +1228,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       item: 'distributions-not-named',
       line: 'K 16d',
       amount: fromCents(unnamed),
-      note: 'Distributions with no shareholder on the ledger row: in line 16d, on no K-1 (box 16 code D) and out of the proportion check. Name the shareholder on the entry.',
+      note: 'Distributions with no shareholder on the ledger row: in line 16d, on no K-1 (box 16 code D) and out of the proportion check. Name the shareholder on the entry’s distributions line once the books accept it (until then, on a payable line).',
     });
   if (aaa.netNegativeAdjustment && opening.amount !== null)
     forThePreparer.push({
@@ -1293,6 +1319,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         amount: opening.amount === null ? null : fromCents(opening.amount),
         by: opening.by,
         note: opening.note,
+        ...(opening.toState ? { toState: opening.toState } : {}),
       },
       distributions: distributionsOut,
       note: 'Column (a), the accumulated adjustments account: line 1 is the previous year’s line 8. Line 3 is the separately stated income (Schedule K 2–10); line 5 their losses, the separately stated deductions (11–12e) and the nondeductible expenses (16c), as the instructions’ example reads. When the reductions exceed the additions (a net negative adjustment), distributions are figured on the AAA before it. Distributions reduce it but not below zero; it may be negative at the year’s end. Columns (b)–(d) are the preparer’s.',
@@ -1322,10 +1349,23 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
 
 export type Form1120SSummary = Awaited<ReturnType<typeof form1120SSummary>>;
 
-/** The summary for a preparer: the preview line first, `key,value` rows. */
+/**
+ * The summary for a preparer: the preview line first, then each section
+ * under its own header row (Product/UX r153 S4-1): the first cell names the
+ * section, the rest the columns.
+ */
 export function form1120SCsv(r: Form1120SSummary): string {
   const nums = (xs: { account: string; accountNumber: string | null }[]) =>
     xs.map((a) => a.accountNumber ?? a.account).join('; ');
+  const lineRow = (section: string, l: LineOut) =>
+    csvLine([
+      section,
+      l.line,
+      l.label,
+      l.amount ?? '',
+      nums(l.accounts),
+      l.note ?? '',
+    ]);
   return `${[
     csvLine(['key', 'value', 'source', 'note']),
     csvLine(['status', r.statusNote]),
@@ -1336,30 +1376,28 @@ export function form1120SCsv(r: Form1120SSummary): string {
     csvLine(['form', r.source.form, '', `checked ${r.source.checkedOn}`]),
     csvLine(['instructions', r.source.instructions]),
     csvLine(['page1', 'line', 'label', 'amount', 'accounts', 'note']),
-    ...r.page1.map((l) =>
-      csvLine([
-        'page1',
-        l.line,
-        l.label,
-        l.amount ?? '',
-        nums(l.accounts),
-        l.note ?? '',
-      ])
-    ),
-    ...r.scheduleK.map((l) =>
-      csvLine([
-        'scheduleK',
-        l.line,
-        l.label,
-        l.amount ?? '',
-        nums(l.accounts),
-        l.note ?? '',
-      ])
-    ),
-    csvLine(['tie', r.tie.netIncomePerBooks, r.tie.line18, r.tie.difference]),
+    ...r.page1.map((l) => lineRow('page1', l)),
+    csvLine(['scheduleK', 'line', 'label', 'amount', 'accounts', 'note']),
+    ...r.scheduleK.map((l) => lineRow('scheduleK', l)),
+    csvLine([
+      'tie',
+      'net income per books',
+      'Schedule K line 18',
+      'not explained',
+      'ties',
+    ]),
+    csvLine([
+      'tie',
+      r.tie.netIncomePerBooks,
+      r.tie.line18,
+      r.tie.difference,
+      r.tie.ties ? 'yes' : 'no',
+    ]),
+    csvLine(['difference', 'kind', 'account', 'amount', 'why']),
     ...r.tie.differences.map((d) =>
       csvLine(['difference', d.kind, d.account ?? '', d.amount, d.why])
     ),
+    csvLine(['unmapped', 'account number', 'account', 'amount', 'root type']),
     ...r.unmapped.map((x) =>
       csvLine([
         'unmapped',
@@ -1369,6 +1407,16 @@ export function form1120SCsv(r: Form1120SSummary): string {
         x.rootType,
       ])
     ),
+    csvLine([
+      'scheduleL',
+      'line',
+      'label',
+      'beginning',
+      'end',
+      'net beginning',
+      'net end',
+      'accounts',
+    ]),
     ...r.scheduleL.lines.map((l) =>
       csvLine([
         'scheduleL',
@@ -1381,22 +1429,23 @@ export function form1120SCsv(r: Form1120SSummary): string {
         nums(l.accounts),
       ])
     ),
+    csvLine(['scheduleM2-a', 'line', 'label', 'AAA, column (a)']),
     ...r.scheduleM2.lines.map((l) =>
       csvLine(['scheduleM2-a', l.line, l.label, l.aaa ?? ''])
     ),
+    csvLine(['aaa-opening', 'amount', 'by', 'note']),
     csvLine([
       'aaa-opening',
       r.scheduleM2.opening.amount ?? '',
       r.scheduleM2.opening.by,
       r.scheduleM2.opening.note,
     ]),
+    csvLine(['k1', 'shareholder', 'share-days', 'percent']),
+    ...(r.k1 ?? []).map((x) =>
+      csvLine(['k1', x.shareholder, x.shareDays, `${x.percent}%`])
+    ),
+    csvLine(['k1-box', 'shareholder', 'box', 'amount', 'label']),
     ...(r.k1 ?? []).flatMap((x) => [
-      csvLine([
-        'k1',
-        x.shareholder,
-        `share-days ${x.shareDays}`,
-        `${x.percent}%`,
-      ]),
       ...x.boxes.map((b) =>
         csvLine(['k1-box', x.shareholder, b.box, b.amount, b.label])
       ),
@@ -1409,6 +1458,7 @@ export function form1120SCsv(r: Form1120SSummary): string {
       ]),
     ]),
     csvLine(['k1-note', r.k1Note]),
+    csvLine(['check', 'check', 'shareholder', 'status', 'amount', 'note']),
     ...r.checks.map((c) =>
       csvLine([
         'check',
@@ -1421,11 +1471,19 @@ export function form1120SCsv(r: Form1120SSummary): string {
     ),
     csvLine([
       'schedules',
-      `L ${r.schedules.L}`,
-      `M-1 ${r.schedules.M1}`,
-      `M-2 ${r.schedules.M2}`,
+      'Schedule L',
+      'Schedule M-1',
+      'Schedule M-2',
+      'note',
+    ]),
+    csvLine([
+      'schedules',
+      r.schedules.L,
+      r.schedules.M1,
+      r.schedules.M2,
       r.schedules.note,
     ]),
+    csvLine(['preparer', 'item', 'line', 'amount', 'note']),
     ...r.forThePreparer.map((x) =>
       csvLine(['preparer', x.item, x.line, x.amount ?? '', x.note])
     ),
@@ -1435,7 +1493,7 @@ export function form1120SCsv(r: Form1120SSummary): string {
 export const getForm1120SSummary: ReadTool = {
   name: 'get_form_1120s_summary',
   kind: 'read',
-  description: `United States S corporations (#101, preview): a tax year's books on Form 1120-S, U.S. Income Tax Return for an S Corporation. Only for a US company that is an S corporation (organization type "${S_CORP}") on every day of the tax year (BUSINESS_RULE_VIOLATION, details.reason FORM_1120S_NOT_AN_S_CORPORATION, otherwise; a year it elected in is the preparer's), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't posted). \`taxYear\` is the calendar year, or the fiscal year that begins in it. \`page1\`: lines 1a to 28 as printed: trade or business items only, totals 1c, 3, 6, 21 and **22 (ordinary business income)** worked out, 23a–28 listed (amount null: the preparer's; no tax is computed). An account goes on the line the company set (set_account_form_1120s_line, or a group's) or its default by type, Standard name or words; \`by\` says which. \`scheduleK\`: line 1 is line 22; interest (4), dividends (5a), royalties (6), rents (3a/3c), capital gains (8a) and cash charitable contributions (12a) are stated separately there, never on page 1; fines, penalties, entertainment and the meals not deductible (line 20 holds 50%) are nondeductible expenses (16c); 16d is the year's distributions (debits to retained-earnings accounts such as Shareholder Distributions against cash or property); 18 the income reconciliation; lines the books don't hold are listed (null). \`outside\`: accounts on neither (federal income tax, the books' gain or loss on an asset sale, or the company's choice), each with its why. \`unmapped\`: on no line, never guessed; \`complete\` false while any. \`tie\`: line 18 against the net income per books, each difference named. \`scheduleL\`: the books' balance sheet at the year's start and end (lines 1–27; the equity lines are the 1120-S's own: 22 capital stock, 23 paid-in capital, 24 retained earnings, 25 adjustments, 26 treasury stock). \`scheduleM2\`: column (a), the AAA: line 1 is the previous year's line 8, as the owner stated it (sCorpOpeningAAA on the approver surface), else Pacioli's own figure for that year, else zero in the first year as an S corporation, else unknown (null, and \`opening.note\` says what to state); distributions reduce it but not below zero; columns (b)–(d) are the preparer's (null). \`k1\`: each shareholder's Schedule K-1: \`shareDays\`, \`percent\`, each box (1 = line 22, and the separately stated lines) by share-days, adding up to the line exactly, and box 16 code D, their own distributions (the shareholder named on the distribution line, else the one party the entry's other lines name); null with \`k1Note\` when the year's shareholders aren't all recorded. \`checks\`, listed, never refused: no-wages (a shareholder with distributions and no W-2 wages for their stated payroll code; "unknown" without a code or employee totals), out-of-proportion (distributions vs share-days, over 1 percentage point), beyond-aaa. \`schedules\`: Schedule B question 11 (total receipts and assets both under 250,000: L and M-1 not required). \`forThePreparer\`: listed, never decided. Schedule M-1 comes in a later version. Amounts are decimal strings in dollars. ${FORM_1120S_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  description: `United States S corporations (#101, preview): a tax year's books on Form 1120-S, U.S. Income Tax Return for an S Corporation. Only for a US company that is an S corporation (organization type "${S_CORP}") on every day of the tax year (BUSINESS_RULE_VIOLATION, details.reason FORM_1120S_NOT_AN_S_CORPORATION, otherwise, naming the day it becomes one in details.sCorporationFrom: an election starts a tax year), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't posted). \`taxYear\` is the calendar year, or the fiscal year that begins in it. \`page1\`: lines 1a to 28 as printed: trade or business items only, totals 1c, 3, 6, 21 and **22 (ordinary business income)** worked out, 23a–28 listed (amount null: the preparer's; no tax is computed). An account goes on the line the company set (set_account_form_1120s_line, or a group's) or its default by type, Standard name or words; \`by\` says which. \`scheduleK\`: line 1 is line 22; interest (4), dividends (5a), royalties (6), rents (3a/3c), capital gains (8a) and cash charitable contributions (12a) are stated separately there, never on page 1; fines, penalties, entertainment and the meals not deductible (line 20 holds 50%) are nondeductible expenses (16c); 16d is the year's distributions (debits to retained-earnings accounts such as Shareholder Distributions against cash or property); 18 the income reconciliation; lines the books don't hold are listed (null). \`outside\`: accounts on neither (federal income tax, the books' gain or loss on an asset sale, or the company's choice), each with its why. \`unmapped\`: on no line, never guessed; \`complete\` false while any. \`tie\`: line 18 against the net income per books, each difference named. \`scheduleL\`: the books' balance sheet at the year's start and end (lines 1–27; the equity lines are the 1120-S's own: 22 capital stock, 23 paid-in capital, 24 retained earnings, 25 adjustments, 26 treasury stock). \`scheduleM2\`: column (a), the AAA: line 1 is the previous year's line 8, as the owner stated it (sCorpOpeningAAA on the approver surface), else Pacioli's own figure for that year, else zero in the first year as an S corporation, else unknown (null; \`opening.note\` says what to state and \`opening.toState\` names the setting and fiscalYear); distributions reduce it but not below zero; columns (b)–(d) are the preparer's (null). \`k1\`: each shareholder's Schedule K-1: \`shareDays\`, \`percent\`, each box (1 = line 22, and the separately stated lines) by share-days, adding up to the line exactly, and box 16 code D, their own distributions (the shareholder named on the distribution line, else the one party the entry's other lines name); null with \`k1Note\` when the year's shareholders aren't all recorded. \`checks\`, listed, never refused: no-wages (a shareholder with distributions and no W-2 wages for their stated payroll code; "unknown" without a code, payroll runs or employee totals; \`toState\` names shareholderPayrollCode when the code is missing), out-of-proportion (distributions vs share-days, over 1 percentage point), beyond-aaa. \`schedules\`: Schedule B question 11 (total receipts and assets both under 250,000: L and M-1 not required). \`forThePreparer\`: listed, never decided. Schedule M-1 comes in a later version. Amounts are decimal strings in dollars. ${FORM_1120S_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await form1120SSummary(ctx, args);
@@ -1514,8 +1572,16 @@ async function lineState(fyo: Fyo, name: string) {
   }
   const p = placeLAccount(chart, name, L_FIELD, lKeyOfLine);
   const l = p ? y.scheduleL.find((x) => x.keys?.includes(p.key)) : undefined;
+  // Product/UX r153 S4-2: the own setting in the 1120-S's numbering; the
+  // shared stored value (Form 1120's numbering) beside it.
+  const stored = a.own[L_FIELD] || null;
+  const ownKey = stored ? lKeyOfLine(stored) : undefined;
+  const ownLine = ownKey
+    ? y.scheduleL.find((x) => x.keys?.includes(ownKey))
+    : undefined;
   return {
-    own: a.own[L_FIELD] || null,
+    own: ownLine ? `L${ownLine.line}` : stored,
+    storedScheduleLLine: stored,
     line: l ? `L${l.line}` : null,
     by: p?.by ?? null,
   };
@@ -1627,7 +1693,9 @@ export const setAccountForm1120SLineTool: WriteTool = {
     }
     const reference = { schemaName: ACCOUNT, name: account.name };
     const before = await lineState(fyo, account.name);
-    if ((before.own ?? '') === stored)
+    const storedNow =
+      'storedScheduleLLine' in before ? before.storedScheduleLLine : before.own;
+    if ((storedNow ?? '') === stored)
       return {
         result: {
           account: account.name,

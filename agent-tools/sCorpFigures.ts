@@ -23,6 +23,7 @@ import { AgentToolError, fieldError } from './errors';
 import { fiscalYearOf } from './forms/fiscalYear';
 import { recordApproverAction } from './selfApproval';
 import { requireSCorpOn } from './shareholding';
+import { setupYearStart } from './tools/shareholders';
 
 const NOTHING = 'Nothing was changed.';
 export const S_CORP_STATED_FIGURE = 'SCorpStatedFigure';
@@ -160,6 +161,22 @@ export async function setOpeningAAA(
       `"${input.fiscalYear}" is not a year: give the calendar year the fiscal year begins in, e.g. 2025. ${NOTHING}`
     );
   const start = await fiscalYearStartOf(Number(input.fiscalYear));
+  // Product/UX r153 S3-2: a year before the books is refused, as
+  // get_shareholders does (SHAREHOLDERS_BEFORE_THE_BOOKS).
+  const books = await setupYearStart(fyo);
+  if (books && start < books) {
+    const first = Number(books.slice(0, 4));
+    throw fieldError(
+      'sCorpOpeningAAA.fiscalYear',
+      `Fiscal year ${
+        input.fiscalYear
+      } began (${start}) before this company's books begin, on ${books}. The opening AAA is stated for a year in the books: state ${
+        first - 1
+      }'s closing AAA as the opening for fiscal year ${first} (0 if ${first} is the company's first year). ${NOTHING}`,
+      'VALIDATION_ERROR',
+      { reason: 'OPENING_AAA_BEFORE_THE_BOOKS', booksFrom: books }
+    );
+  }
   if (input.amount !== null && !AMOUNT.test(input.amount))
     throw fieldError(
       'sCorpOpeningAAA.amount',
