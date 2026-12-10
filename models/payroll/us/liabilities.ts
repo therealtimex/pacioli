@@ -619,13 +619,12 @@ export async function usDepositSchedule(
     notes.push(
       `${yd.schedule.note} Until then, no due date or late flag is given.`
     );
-  if (
-    q.stated &&
-    yd.schedule.basis !== 'stated' &&
-    yd.schedule.value !== q.stated
-  )
+  // Both are null only when nothing gives a schedule, and then a stated
+  // one is the basis ('stated'), so this note always has both.
+  const { value: given, basis } = yd.schedule;
+  if (q.stated && given && basis && basis !== 'stated' && given !== q.stated)
     notes.push(
-      `The company states ${q.stated}; the books give ${yd.schedule.value} (${yd.schedule.basis}).`
+      `The company states ${q.stated}; the books give ${given} (${basis}).`
     );
   if (yd.holidaysUnknown.length)
     notes.push(
