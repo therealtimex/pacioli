@@ -38,6 +38,16 @@ import { ReadTool, ToolContext } from '../types';
 import { requireVietnam } from './payroll';
 import { TAX_RETURN_PREVIEW_NOTE } from './pitReturn';
 import { getCitQuartersTool } from './citQuarters';
+
+/**
+ * agent r188 (ui r144): a G2 payment's document type, so a page can link it.
+ * Null when the payment row has none (agent r189, verify2 r121 S4 2), never
+ * "undefined".
+ */
+export function g2SchemaName(payment: unknown): string | null {
+  const v = (payment as { schemaName?: unknown } | null)?.schemaName;
+  return typeof v === 'string' && v ? v : null;
+}
 import { findForm } from 'regional/forms';
 import { storedOrganizationType } from 'models/organizationType';
 import { assertFormForCompany, readStatutoryForm } from './forms';
@@ -422,9 +432,8 @@ export const getCitReturnTool: ReadTool = {
         .filter(([k]) => own.includes(k))
         .reduce((a, [, v]) => a + u(v), ZERO);
       if (forYear === ZERO) continue;
-      // agent r188 (ui r144): the document type, so a page can link it.
       const row = {
-        schemaName: String((p as Record<string, unknown>).schemaName),
+        schemaName: g2SchemaName(p),
         name: p.name,
         date: p.date,
         forYear: money(forYear),
