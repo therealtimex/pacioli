@@ -379,10 +379,13 @@ async function yearFigures(
   }
 
   /* Distributions: the year's movements on retained-earnings accounts */
-  const moves = await equityMovements(fyo, chart, distributionAccounts(chart), {
-    fromDate,
-    toDate,
-  });
+  const moves = await equityMovements(
+    fyo,
+    chart,
+    distributionAccounts(chart),
+    { fromDate, toDate },
+    (name) => placeLAccount(chart, name, L_FIELD, lKeyOfLine)?.key
+  );
   const entryParty = await entryParties(
     fyo,
     moves.filter((m) => !m.party).map((m) => m.referenceName)
