@@ -15,7 +15,6 @@
  *   /api/view routes: approver token only, the payloads the pages read;
  * - money is shown exactly, in the currency's decimals.
  */
-import { execFileSync } from 'child_process';
 import { createHash } from 'crypto';
 import fs from 'fs';
 import net from 'net';
@@ -58,6 +57,7 @@ import {
   samePrincipal,
 } from '../src/lib/ownDraft';
 import { buildAssets, isNewerBuild } from '../src/lib/build';
+import { lastHow, prebuilt } from './prebuilt';
 import * as agentAccessLib from '../src/lib/agentAccess';
 import * as focusLib from '../src/lib/focusHeading';
 import {
@@ -610,17 +610,12 @@ test('ui: build the UI and start a server that serves it', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
   process.env.PACIOLI_UI_DIR = uiDist;
-  execFileSync(
-    process.execPath,
-    [path.join(root, 'ui', 'build.mjs'), '--out', uiDist, '--quiet'],
-    {
-      cwd: root,
-      stdio: ['ignore', 'ignore', 'inherit'],
-    }
-  );
+  // ui r149 (brief 10 H3c): the build made once for these sources, copied
+  // (ui/tests/prebuilt.ts); PACIOLI_PREBUILT=0 builds here, as before.
+  prebuilt('ui', uiDist);
   t.ok(
     fs.existsSync(path.join(uiDist, 'index.html')),
-    'ui/build.mjs wrote index.html'
+    `ui/build.mjs wrote index.html (${lastHow})`
   );
 
   server = await startServer({ port: 0, dbPath, newCompany });
@@ -19534,11 +19529,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
   // failed on a connection closed meanwhile).
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-smoke-'));
   fs.rmdirSync(out);
-  execFileSync(
-    process.execPath,
-    [path.join(root, 'ui/build.mjs'), '--out', out],
-    { cwd: root, stdio: 'pipe' }
-  );
+  // ui r149 (brief 10 H3c): the same build as the suite's first test, copied.
+  prebuilt('ui', out);
   let browser: import('playwright').Browser;
   try {
     browser = await chromium.launch(
