@@ -149,6 +149,65 @@ export function bookStartOpenings(
   );
 }
 
+/** A ledger row of an opening entry, with its party (core2 r124). */
+export interface OpeningEntryRow {
+  account: string;
+  party: string | null;
+  debit: Money;
+  credit: Money;
+  referenceName: string;
+}
+
+/**
+ * core2 r124 (lead; verifier-2 r123b S3 1): the rows of the opening entries
+ * dated `day` that start the books (no live row dated before `day`; #85,
+ * lead r112), with their parties. A position form's opening column, dated
+ * the day before the fiscal year, counts them: a company brought onto
+ * Pacioli opens on the year's first day (agent r186's TT200 opening can't be
+ * dated earlier), and its *Số đầu năm* are those balances. Any other row
+ * dated `day` is the year's, not its opening. Empty when the books start
+ * on another day.
+ */
+export async function bookStartOpeningRowsOn(
+  fyo: Fyo,
+  day: string
+): Promise<OpeningEntryRow[]> {
+  const first = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['date'],
+    filters: { reverted: false },
+    orderBy: 'date',
+    order: 'asc',
+    limit: 1,
+  })) as { date: string }[];
+  if (String(first[0]?.date ?? '').slice(0, 10) !== day) return [];
+  const opening = await openingEntriesOf(fyo);
+  if (!opening.size) return [];
+  const next = new Date(`${day}T00:00:00.000Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'party', 'debit', 'credit', 'referenceName'],
+    filters: {
+      reverted: false,
+      referenceType: 'JournalEntry',
+      referenceName: ['in', [...opening]],
+      date: ['>=', day, '<', next.toISOString().slice(0, 10)],
+    },
+  })) as {
+    account: string;
+    party: string | null;
+    debit: string;
+    credit: string;
+    referenceName: string;
+  }[];
+  return rows.map((r) => ({
+    account: r.account,
+    party: r.party || null,
+    debit: fyo.pesa(r.debit ?? 0).abs(),
+    credit: fyo.pesa(r.credit ?? 0).abs(),
+    referenceName: r.referenceName,
+  }));
+}
+
 /**
  * #85: whether row `r` is an opening balance in `span`, not a movement of
  * it: a row in the span of an opening entry that starts the books

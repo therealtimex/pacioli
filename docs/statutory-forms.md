@@ -49,7 +49,7 @@ A form never reads the ledger its own way:
 | Kind | Column | Dates |
 |---|---|---|
 | position (`asOf`) | `current` | at asOf |
-| | `opening` | at the day before the fiscal year that contains asOf starts: the previous year's closing (TT133's *Số đầu năm*) |
+| | `opening` | at the day before the fiscal year that contains asOf starts: the previous year's closing (TT133's *Số đầu năm*), with the Opening Entries that start the books on the year's first day (core2 r124: a company brought onto Pacioli opens that day; no live row before them, #85's rule; nothing else dated that day) |
 | | `comparative` | the same date a year earlier (a month's last day stays its last day) |
 | period (`fromDate`, `toDate`) | `current` | the period |
 | | `comparative` | the same dates a year earlier (*Năm trước*); the period can be at most a year |
@@ -72,7 +72,7 @@ A statement line in a position column reads its statement for the fiscal year up
   | `measure` | from the trial balance |
   |---|---|
   | `balance` | the closing balance (at the column's date, or at the end of its period) |
-  | `openingBalance` | the balance at the start of the column's period |
+  | `openingBalance` | the balance at the start of the column's period, as a position form's `opening` column reads it (the Opening Entries that start the books on the period's first day included; core2 r124) |
   | `movement` | the period's debits − credits |
   | `debitMovement`, `creditMovement` | the period's gross debits or credits (always positive; side `net`) |
   | `byColumn` (#108) | a movement table's column: the balance at the start (`periodOpening`) or the end (`periodClosing`), or the gross movement on the term's `nature` side (`increase`: debits for `nature: "debit"`, the default, credits for `"credit"`) or the other side (`decrease`). Balances are signed so the nature is positive (depreciation's 214 shows positive with `nature: "credit"`). Side `net` |
@@ -196,7 +196,7 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
   - **21** fixed assets bought, **22** sold, **23** and **24** loans made and investments, paid and recovered; **31** and **32** capital received and returned, **33** and **34** borrowings received and repaid, **35** dividends and profit paid. These split #28's lines by account into receipts and payments, and #28 gives each account's net for the period: a loan of 200 part repaid by 50 in the same year shows 150 on 33 and nothing on 34. The gross amounts need #28 to carry them;
   - **07** and **15** (interest) and **25** (interest and dividends received) are empty, with the reason: interest is not separated within 635 and 335, and #28 keeps what is received in operating;
   - **50 = 20 + 30 + 40**, **60** opening cash, **61** the effect of exchange rates, **70 = 50 + 60 + 61**;
-  - **its checks:** `50 = K50` (the cash flow statement's net cash from activities, so every line of #28 lands somewhere) and `70 = K110` (B01a-DNN's 110, 111 + 112, at the period's end), both `checkOnly`.
+  - **its checks:** `50 = K50` (the cash flow statement's net cash from activities, so every line of #28 lands somewhere) and `70 = K110` (B01a-DNN's 110, 111 + 112, at the period's end), both `checkOnly`; and (core2 r124) `60 = K60`, B01a-DNN's opening 110 (`openingBalance`). It doesn't tie when the books start after the period does: #28 counts that opening in 60, and B01a has no opening.
   - The direct method, B03-DNN's other layout, is not built: #28 is indirect.
 - **F01-DNN** (*Bảng cân đối tài khoản*, for a period; #108): an account table (see above) from `get_trial_balance_tt133`, levels 1 and 2, closing entries included. Columns *Số dư đầu năm*, *Số phát sinh trong năm*, *Số dư cuối năm*, each *Nợ* and *Có*, and the total (*Tổng cộng*). **Its checks:** debits equal credits in each of the three pairs. The instructions (Điều 83) head columns 3–4 "Số phát sinh trong tháng" while describing the year's movements; the form says *trong năm*.
   - **Two-sided accounts** (r121): 131 and 331 show each party's balance on its own side (a customer who owes on *Nợ*, one who paid in advance on *Có*), and 1388, 333, 334 and 338 each account's, as B01a-DNN takes them. Điều 83 says nothing on it; the accounts' own rules do: Điều 17.2 (131) and Điều 40.2 (331, and the same for 333, 334, 338, 138) take the balance per object "để ghi cả hai chỉ tiêu", and Điều 73.5 offsets an asset and a liability only for the same object. The other accounts net as the trial balance nets them.
@@ -221,7 +221,7 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
   - 112 (cash equivalents) is empty: deposits of up to 3 months are not told from the rest of 128, which is on 123. 2281 is on 263, the line of its name; 125 (its part that is a BCC contract due within 12 months) is empty. 2292 is on 264. 341 (preference shares as a liability) is empty; 41112 is on 411b.
   - 420b takes 4212, 911 and the year not yet closed.
 - **B02-DN** (*Báo cáo kết quả hoạt động kinh doanh*, for a period: *Năm nay*, *Năm trước*; closing entries left out): 01 = 511's credits, 02 = 521 and 511's debits, 11 = 632, 22/23 = 515/635, 25/26 = 641/642, 31/32 = 711/811, 51 = 8211, 52 = 8212, and the form's sums (30 = 20 + 21 + 22 − (23 + 25 + 26), 60 = 50 − 51 − 52). 21 (investment property sold), 24 (interest), 70 and 71 (earnings per share) are empty with their reasons.
-- **B03-DN** (*Báo cáo lưu chuyển tiền tệ, phương pháp gián tiếp*): #28's cash flow statement in B03-DNN's lines, under B03-DN's codes. 08 = 01 + … + 07 and 20 = 08 + … + 17; investing splits loans and debt instruments (23/24) from equity investments in 221, 222 and 228 (25/26); 35 is finance lease principal (3412); 36 is dividends paid, those through 332 included. 06, 14 and 27 are empty. **Its checks:** 50 = the cash flow statement's net change; 70 = B01-DN's 110.
+- **B03-DN** (*Báo cáo lưu chuyển tiền tệ, phương pháp gián tiếp*): #28's cash flow statement in B03-DNN's lines, under B03-DN's codes. 08 = 01 + … + 07 and 20 = 08 + … + 17; investing splits loans and debt instruments (23/24) from equity investments in 221, 222 and 228 (25/26); 35 is finance lease principal (3412); 36 is dividends paid, those through 332 included. 06, 14 and 27 are empty. **Its checks:** 50 = the cash flow statement's net change; 70 = B01-DN's 110; 60 = B01-DN's opening 110 (core2 r124).
 - **Sources (secondary):** Appendix IV's printed forms and method text, as reproduced on a private legal host, not the Official Gazette.
 - **Not built yet:** B09-DN, the direct method, the statements for an enterprise not meeting the going-concern assumption (B01/CDHĐ-DN and the rest), the interim statements, and the term of a balance.
 - **Status: preview, needs local review.**

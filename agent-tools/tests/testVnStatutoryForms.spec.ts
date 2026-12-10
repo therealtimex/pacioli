@@ -314,6 +314,8 @@ test('the forms are listed for this company, as previews', async (t) => {
         [
           ['50', 'K50'],
           ['70', 'K110'],
+          // core2 r124: 60 = B01's opening 110.
+          ['60', 'K60'],
         ],
       ],
       // #108 (r121): B09-DNN's tables tie to their accounts and B02-DNN.
@@ -345,6 +347,8 @@ test('the forms are listed for this company, as previews', async (t) => {
         [
           ['50', 'K50'],
           ['70', 'K110'],
+          // core2 r124: 60 = B01's opening 110.
+          ['60', 'K60'],
         ],
       ],
       // F01-DNN's checks compare columns of its total (TC).

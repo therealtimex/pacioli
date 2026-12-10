@@ -1,0 +1,406 @@
+<script setup lang="ts">
+/**
+ * issue 109 part 3 (ui r144): the 03/TNDN return as get_cit_return gives
+ * it: the indicators the books fill, with their Vietnamese labels (and the
+ * session's words beside them outside Vietnamese), where each comes from,
+ * the non-deductible accounts in [B4] and the payments in [G2]; what is
+ * left to pay; the lines and appendices the books don't fill, grouped by
+ * why; the 80% paid during the year; what to look at. Read-only.
+ */
+import { computed } from 'vue';
+import { session, t } from '../lib/session';
+import { amt, day, today } from '../lib/format';
+import { formatAmount } from '../lib/money';
+import {
+  appendixCode,
+  notFilledGroups,
+  type CitReturn,
+  type CitReturnIndicator,
+  type CitReturnIssue,
+} from '../lib/citReturn';
+import Badge from './ui/Badge.vue';
+import Card from './ui/Card.vue';
+
+const props = defineProps<{ ret: CitReturn }>();
+
+const money = (v: string | null | undefined) =>
+  amt(v ?? '0', props.ret.currency);
+const percent = (v: number) =>
+  t('citQuarters.percent', {
+    percent: formatAmount(
+      String(v),
+      String(v).includes('.') ? String(v).split('.')[1].length : 0,
+      session.lang
+    ),
+  });
+/** C7a and C8a are percents; every other indicator an amount. */
+function shown(i: CitReturnIndicator) {
+  if (i.value === null) return '—';
+  if (typeof i.value === 'number') return percent(i.value);
+  return money(i.value);
+}
+const translated = (id: string) => {
+  if (session.lang === 'vi') return '';
+  const key = `citReturn.line.${id}`;
+  const w = t(key);
+  return w === key ? '' : w;
+};
+/** Where a line comes from, said under it ('' for the plain books). */
+function fromWords(i: CitReturnIndicator) {
+  if (i.id === 'A1') return t('citReturn.from.A1');
+  if (i.id === 'G1') return t('citReturn.from.G1');
+  return '';
+}
+const ids = (list: readonly string[]) => list.map((x) => `[${x}]`).join(' ');
+const notOver = computed(() => props.ret.period.to >= today());
+const groups = computed(() => notFilledGroups(props.ret.notFilled));
+function groupWords(g: { group: string | null; why: string }) {
+  return g.group ? t(`citReturn.why.${g.group}`) : g.why;
+}
+function appendixWords(form: string) {
+  const code = appendixCode(form);
+  const key = `citReturn.appendix.${code ?? ''}`;
+  const w = code ? t(key) : key;
+  return w === key ? form : w;
+}
+const resultWords = computed(() =>
+  t(`citReturn.result.${props.ret.result.kind}`, {
+    year: props.ret.year,
+    amount: money(props.ret.result.amount),
+  })
+);
+/** The 80% check against [E], as the quarters say it. */
+function provisionalWords(i: CitReturnIssue) {
+  if (i.code === 'CIT_PROVISIONAL_SHORT')
+    return t('citQuarters.issue.shortFinalised', {
+      paid: money(i.paid as string),
+      required: money(i.required as string),
+      shortfall: money(i.shortfall as string),
+    });
+  if (i.code === 'CIT_SHARE_NEEDS_DEADLINE')
+    return t('citQuarters.issue.needsDeadline', {
+      required: money(i.required as string),
+      after: money(i.paidAfterYearEnd as string),
+    });
+  return i.message;
+}
+/**
+ * What to look at, in the session's words. The loss is said above, with
+ * the result (not again here).
+ */
+const issues = computed(() =>
+  props.ret.issues.filter((i) => i.code !== 'CIT_LOSS_YEAR')
+);
+function issueWords(i: CitReturnIssue) {
+  if (i.code === 'CIT_RATE_CHECK')
+    return t('citReturn.issue.rateCheck', { net: money(i.netRevenue) });
+  if (i.code === 'CIT_PAID_AFTER_FILING_DEADLINE')
+    return t('citReturn.issue.paidLate', {
+      year: props.ret.year,
+      date: day(`${props.ret.year + 1}-03-31`),
+    });
+  const key = `citQuarters.issue.${i.code}`;
+  const w = t(key);
+  return w === key ? i.message : w;
+}
+</script>
+
+<template>
+  <div class="cit-return-sheet space-y-4" data-test="cit-return-sheet">
+    <header class="space-y-1">
+      <p class="font-semibold" data-test="cit-return-form">
+        <span lang="vi">{{ ret.form }} · {{ ret.year }}</span>
+      </p>
+      <p class="text-sm text-text-muted">
+        {{
+          t('citReturn.period', {
+            from: day(ret.period.from),
+            to: day(ret.period.to),
+            currency: ret.currency,
+          })
+        }}
+      </p>
+      <p v-if="notOver" class="text-sm" data-test="cit-return-not-over">
+        {{ t('citReturn.notOver') }}
+      </p>
+      <p class="tax-print-only text-sm">{{ t('vatReturn.preview') }}</p>
+    </header>
+
+    <p
+      class="text-lg font-semibold"
+      :data-kind="ret.result.kind"
+      data-test="cit-return-result"
+    >
+      {{ resultWords }}
+    </p>
+    <p v-if="ret.loss" class="text-sm" data-test="cit-return-loss">
+      {{ t('citReturn.loss', { amount: money(ret.loss) }) }}
+    </p>
+
+    <Card
+      as="div"
+      class="overflow-x-auto"
+      tabindex="0"
+      role="region"
+      :aria-label="t('statement.frame', { title: ret.form })"
+    >
+      <table class="tbl tbl-statement" data-test="cit-return-lines">
+        <thead>
+          <tr>
+            <th scope="col">{{ t('vatReturn.col.indicator') }}</th>
+            <th scope="col">{{ t('vatReturn.col.label') }}</th>
+            <th scope="col" class="num">{{ t('vatReturn.col.value') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="i in ret.indicators"
+            :key="i.id"
+            :data-indicator="i.id"
+            :data-basis="i.basis"
+          >
+            <th scope="row" class="th-row whitespace-nowrap font-semibold">
+              [{{ i.id }}]
+            </th>
+            <td>
+              <span lang="vi">{{ i.label }}</span>
+              <span
+                v-if="translated(i.id)"
+                class="block text-sm text-text-muted"
+                >{{ translated(i.id) }}</span
+              >
+              <span
+                v-if="fromWords(i)"
+                class="block text-xs text-text-muted"
+                data-test="from"
+                >{{ fromWords(i) }}</span
+              >
+              <!-- [B4]: the accounts named, each with its year's amount. -->
+              <template v-if="i.id === 'B4'">
+                <span
+                  v-if="!i.accounts?.length"
+                  class="block text-xs text-text-muted"
+                  data-test="cit-return-b4-none"
+                  >{{ t('citReturn.b4.none') }}</span
+                >
+                <ul
+                  v-else
+                  class="mt-1 space-y-0.5 text-xs"
+                  data-test="cit-return-b4"
+                >
+                  <li v-for="a in i.accounts" :key="a.code" :data-code="a.code">
+                    <span class="whitespace-nowrap"
+                      >{{ a.code }}: {{ money(a.amount) }}</span
+                    >{{ ' ' }}
+                    <span
+                      v-if="a.accounts.length"
+                      class="text-text-muted wrap-anywhere"
+                      >{{
+                        t('citReturn.b4.accounts', {
+                          list: a.accounts.join(', '),
+                        })
+                      }}</span
+                    >
+                    <span
+                      v-if="a.alreadyCounted?.length"
+                      class="block text-text-muted wrap-anywhere"
+                      data-test="cit-return-b4-already"
+                      >{{
+                        t('citReturn.b4.already', {
+                          list: a.alreadyCounted.join(', '),
+                        })
+                      }}</span
+                    >
+                  </li>
+                </ul>
+              </template>
+              <!-- [G2]: the payments counted, and their window. -->
+              <template v-if="i.id === 'G2' && i.window">
+                <span
+                  class="block text-xs text-text-muted"
+                  data-test="cit-return-g2-window"
+                  >{{
+                    t('citReturn.g2.window', {
+                      from: day(i.window.from),
+                      to: day(i.window.to),
+                    })
+                  }}</span
+                >
+                <ul
+                  v-if="i.payments?.length"
+                  class="mt-1 space-y-0.5 text-xs"
+                  data-test="cit-return-g2"
+                >
+                  <li v-for="p in i.payments" :key="p.name">
+                    <span class="wrap-anywhere">{{ p.name }}</span
+                    >{{ ' ' }}
+                    <span class="whitespace-nowrap"
+                      >{{ day(p.date) }}: {{ money(p.forYear) }}</span
+                    >
+                  </li>
+                </ul>
+                <span
+                  v-else
+                  class="block text-xs text-text-muted"
+                  data-test="cit-return-g2-none"
+                  >{{ t('citReturn.g2.none') }}</span
+                >
+              </template>
+              <Badge
+                v-if="i.basis === 'secondary'"
+                variant="warning"
+                size="compact"
+                class="mt-1"
+                data-test="secondary"
+                >{{ t('vatReturn.secondary') }}</Badge
+              >
+              <Badge
+                v-else-if="i.basis === 'stated'"
+                variant="info"
+                size="compact"
+                class="mt-1"
+                data-test="stated"
+                >{{ t('citReturn.stated') }}</Badge
+              >
+            </td>
+            <td class="num whitespace-nowrap" data-test="value">
+              {{ shown(i) }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </Card>
+    <p class="text-xs text-text-muted" data-test="cit-return-source">
+      {{ t('citReturn.source') }}
+    </p>
+
+    <section class="space-y-1" data-test="cit-return-provisional">
+      <h2 class="text-lg font-semibold">
+        {{ t('citReturn.provisionalTitle') }}
+      </h2>
+      <!-- Short of the share with its shortfall below: said there, once. -->
+      <p
+        v-if="ret.provisional.meetsShare || !ret.provisional.issues.length"
+        class="text-sm"
+      >
+        {{
+          t(
+            ret.provisional.meetsShare
+              ? 'citReturn.provisional.meets'
+              : 'citReturn.provisional.short',
+            {
+              percent: percent(ret.provisional.share.percent),
+              amount: money(ret.provisional.share.amount),
+            }
+          )
+        }}
+        <Badge
+          v-if="ret.provisional.share.basis === 'secondary'"
+          variant="warning"
+          size="compact"
+          >{{ t('vatReturn.secondary') }}</Badge
+        >
+      </p>
+      <ul
+        v-if="ret.provisional.issues.length"
+        class="list-disc space-y-1 pl-5 text-sm"
+      >
+        <li
+          v-for="i in ret.provisional.issues"
+          :key="i.code"
+          :data-code="i.code"
+        >
+          {{ provisionalWords(i) }}
+        </li>
+      </ul>
+    </section>
+
+    <section class="space-y-1" data-test="cit-return-not-filled">
+      <h2 class="text-lg font-semibold">
+        {{ t('vatReturn.notFilledTitle') }}
+      </h2>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li v-for="g in groups" :key="g.ids.join()" :data-ids="g.ids.join(' ')">
+          <span class="font-semibold">{{ ids(g.ids) }}</span>
+          {{ groupWords(g) }}
+        </li>
+      </ul>
+    </section>
+
+    <section class="space-y-1" data-test="cit-return-appendices">
+      <h2 class="text-lg font-semibold">
+        {{ t('citReturn.appendicesTitle') }}
+      </h2>
+      <p class="text-sm">{{ t('citReturn.appendicesWhy') }}</p>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li v-for="a in ret.appendices" :key="a.form">
+          {{ appendixWords(a.form) }}
+        </li>
+      </ul>
+    </section>
+
+    <section
+      v-if="issues.length"
+      class="space-y-1"
+      data-test="cit-return-issues"
+    >
+      <h2 class="text-lg font-semibold">{{ t('vatReturn.issuesTitle') }}</h2>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li v-for="i in issues" :key="i.code" :data-code="i.code">
+          {{ issueWords(i) }}
+          <Badge
+            v-if="i.basis === 'secondary'"
+            variant="warning"
+            size="compact"
+            >{{ t('vatReturn.secondary') }}</Badge
+          >
+          <span
+            v-if="i.entries?.length"
+            class="mt-1 flex flex-wrap gap-x-3 gap-y-1"
+          >
+            <router-link
+              v-for="e in i.entries"
+              :key="e"
+              :to="{
+                name: 'document',
+                params: { schemaName: 'JournalEntry', name: e },
+              }"
+              class="link wrap-anywhere"
+              data-test="cit-return-entry"
+              >{{ e }}</router-link
+            >
+          </span>
+        </li>
+      </ul>
+    </section>
+  </div>
+</template>
+
+<style>
+.cit-return-sheet .tax-print-only {
+  display: none;
+}
+/* Print: the browser's, the return alone, headed by the preview sentence
+   (as the VAT return's). */
+@media print {
+  body.cit-return-printing * {
+    visibility: hidden;
+  }
+  body.cit-return-printing .cit-return-sheet,
+  body.cit-return-printing .cit-return-sheet * {
+    visibility: visible;
+  }
+  body.cit-return-printing .cit-return-sheet {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+  body.cit-return-printing .cit-return-sheet .tax-print-only {
+    display: block;
+  }
+  body.cit-return-printing .cit-return-sheet tr {
+    break-inside: avoid;
+  }
+}
+</style>
