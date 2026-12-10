@@ -27,7 +27,7 @@ import { handleApprovalsRequest } from 'agent-tools/approverHttp';
 import { AgentToolError } from 'agent-tools/errors';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { microBooksCoverage } from 'agent-tools/books/microSpans';
-import { bookIssues } from 'agent-tools/books/engine';
+import { bookIssues, evaluateBook } from 'agent-tools/books/engine';
 import { findBook } from 'regional/books';
 import { MICRO_REGIMES } from 'regional/vnMicro';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
@@ -213,6 +213,8 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
   for (const id of [
     'VN-S1-DNSN',
     'VN-S2a-DNSN',
+    'VN-S2b-DNSN',
+    'VN-S2c-DNSN',
     'VN-S2d-DNSN',
     'VN-S3a-DNSN',
     'VN-S3b-DNSN',
@@ -236,6 +238,8 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
     [
       ['VN-S1-DNSN', false],
       ['VN-S2a-DNSN', false],
+      ['VN-S2b-DNSN', false],
+      ['VN-S2c-DNSN', false],
       ['VN-S2d-DNSN', false],
       ['VN-S3a-DNSN', false],
       ['VN-S3b-DNSN', false],
@@ -462,18 +466,15 @@ test("coverage: the entries none of group 4's books takes", async (t) => {
         '2027-03-31',
         4,
         [
-          ['VN-S2b-DNSN', false],
-          ['VN-S2c-DNSN', false],
+          ['VN-S2b-DNSN', true],
+          ['VN-S2c-DNSN', true],
           ['VN-S2d-DNSN', true],
           ['VN-S3b-DNSN', true],
         ],
-        [
-          [docs.gold, '2027-03-04'],
-          [docs.accrual, '2027-03-05'],
-        ],
+        [[docs.gold, '2027-03-04']],
       ],
     ],
-    'the monetary gold (not money in S2d) and the accrual (6422 against 331) are in no book; S2b and S2c are not built yet'
+    'the monetary gold (not money in S2d) is in no book; 116-3: the accrual (6422 against 331) is now in S2b (d)'
   );
   t.end();
 });
@@ -848,7 +849,13 @@ test('S2a-DNSN (group 2) and S3a-DNSN (group 3): (1) + (2) − (3) = (4), tied t
       x.untaken.map((u) => u.referenceName),
     ]),
     [
-      ['2027-01-01', '2027-03-31', 2, ['VN-S2a-DNSN', 'VN-S2d-DNSN'], []],
+      [
+        '2027-01-01',
+        '2027-03-31',
+        2,
+        ['VN-S2a-DNSN', 'VN-S2b-DNSN', 'VN-S2c-DNSN', 'VN-S2d-DNSN'],
+        [],
+      ],
       ['2027-04-01', '2027-06-30', 3, ['VN-S3a-DNSN', 'VN-S3b-DNSN'], []],
     ],
     'both spans: every entry is in a built book (the tax and its payment included)'
@@ -1109,6 +1116,610 @@ test('r127 (verifier-2 r126b S3 1, S3 2): a refund received with interest is ref
       [['vat-position-equals-trial-balance', true]],
     ],
     'the refund with its interest (515) is refunded 10, not a purchase return; the reduction (711) lowers output by 3 and is not paid'
+  );
+  t.end();
+});
+
+test('116-3 (verifier-2 r127 S4 1): a refund with a gain (711) beside it is refunded too', async (t) => {
+  const R = await company();
+  await setGroup(R, 'deduction', 'taxableIncome', '2027-01-01');
+  await journal(R, '2027-01-05', 'Mua hàng', [
+    ['156', 200],
+    ['1331', 20],
+    ['1121', -220],
+  ]);
+  const refund = await journal(
+    R,
+    '2027-01-25',
+    'Nhận hoàn thuế GTGT, chênh lệch thu thêm',
+    [
+      ['1121', 21],
+      ['1331', -20],
+      ['711', -1],
+    ]
+  );
+  const b = await book(R, 'VN-S3b-DNSN', '2027-01-01', '2027-01-31');
+  t.deepEqual(
+    [
+      b.sections[0].rows
+        .filter((r: Any) => r.kind === 'entry' && r.cells.voucherNo === refund)
+        .map((r: Any) => [r.cells.vatInput, r.cells.vatOutput]),
+      cell(b, 'refunded', 'vatInput'),
+      ties(b),
+    ],
+    [[[M(20), '']], [M(20)], [['vat-position-equals-trial-balance', true]]],
+    'the 711 beside it does not make it a purchase return (mutant N1a: isIncome 5xx only)'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 116-3 (core2): S2b-DNSN (kind c, costs in six kinds) and S2c-DNSN   */
+/* (kind d, stock per item at the period's weighted average). Company  */
+/* E: group 4 from 2027-01-01, rice (Gạo) in stock, FIFO underneath.    */
+/* ------------------------------------------------------------------ */
+
+let E: Fyo;
+const e: Record<string, string> = {};
+
+async function stockMove(
+  fyo: Fyo,
+  type: 'MaterialReceipt' | 'MaterialIssue',
+  date: string,
+  quantity: number,
+  rate: number
+): Promise<string> {
+  const d = fyo.doc.getNewDoc(ModelNameEnum.StockMovement, {
+    movementType: type,
+    date: new Date(`${date}T10:00:00`),
+  });
+  await d.append(
+    'items',
+    type === 'MaterialIssue'
+      ? { item: 'Gạo', fromLocation: 'Stores', quantity, rate }
+      : { item: 'Gạo', toLocation: 'Stores', quantity, rate }
+  );
+  await d.sync();
+  await d.submit();
+  return d.name!;
+}
+
+async function stockTransfer(
+  fyo: Fyo,
+  schema: ModelNameEnum.PurchaseReceipt | ModelNameEnum.Shipment,
+  party: string,
+  date: string,
+  quantity: number,
+  rate: number
+): Promise<string> {
+  const d = fyo.doc.getNewDoc(schema, {
+    party,
+    date: new Date(`${date}T10:00:00`),
+  });
+  await d.append('items', { item: 'Gạo', location: 'Stores', quantity, rate });
+  await d.sync();
+  await d.submit();
+  return d.name!;
+}
+
+test('setup: company E, group 4 from 2027-01-01, rice in stock (116-3)', async (t) => {
+  E = await company();
+  const g = await setGroup(E, 'deduction', 'taxableIncome', '2027-01-01');
+  t.equal(g.status, 200, 'group 4 set');
+  await E.singles.AccountingSettings!.setAndSync('enableInventory', true);
+  await E.doc
+    .getNewDoc(ModelNameEnum.Item, {
+      name: 'Gạo',
+      rate: 150000,
+      trackItem: true,
+      unit: 'Unit',
+      incomeAccount: await leaf(E, '5111'),
+      expenseAccount: await leaf(E, '632'),
+    })
+    .sync();
+  await E.doc
+    .getNewDoc(ModelNameEnum.Party, { name: 'Khách Mẫu', role: 'Customer' })
+    .sync();
+  await E.doc
+    .getNewDoc(ModelNameEnum.Party, { name: 'NCC Mẫu', role: 'Supplier' })
+    .sync();
+  e.capital = await journal(E, '2027-01-02', 'Góp vốn', [
+    ['1121', 200],
+    ['4111', -200],
+  ]);
+  // Stock: 10 at 100 and 10 at 130 in; 5 shipped and 3 issued, which
+  // FIFO costs at 100 (800 in all); the period's average is 115 (920).
+  e.receipt = await stockMove(E, 'MaterialReceipt', '2027-01-05', 10, 100000);
+  e.bought = await stockTransfer(
+    E,
+    ModelNameEnum.PurchaseReceipt,
+    'NCC Mẫu',
+    '2027-01-10',
+    10,
+    130000
+  );
+  e.shipped = await stockTransfer(
+    E,
+    ModelNameEnum.Shipment,
+    'Khách Mẫu',
+    '2027-01-15',
+    5,
+    150000
+  );
+  e.issued = await stockMove(E, 'MaterialIssue', '2027-01-20', 3, 0);
+  e.sale = await journal(E, '2027-01-15', 'Bán gạo', [
+    ['1111', 330],
+    ['5111', -300],
+    ['33311', -30],
+  ]);
+  e.interest = await journal(E, '2027-01-16', 'Lãi tiền gửi', [
+    ['1121', 1],
+    ['515', -1],
+  ]);
+  e.wages = await journal(E, '2027-01-25', 'Lương tháng 1', [
+    ['6421', 50],
+    ['334', -50],
+  ]);
+  e.depreciation = await journal(E, '2027-01-31', 'Khấu hao tháng 1', [
+    ['6422', 10],
+    ['2141', -10],
+  ]);
+  e.power = await journal(E, '2027-01-20', 'Tiền điện', [
+    ['6422', 20],
+    ['1331', 2],
+    ['331', -22],
+  ]);
+  e.mixed = await journal(E, '2027-01-26', 'Thuê người bốc vác và xe', [
+    ['6422', 30],
+    ['334', -20],
+    ['331', -10],
+  ]);
+  e.back = await journal(E, '2027-01-27', 'Nhận lại tiền điện thu thừa', [
+    ['1111', 4],
+    ['6422', -4],
+  ]);
+  e.loan = await journal(E, '2027-01-28', 'Trả lãi vay', [
+    ['635', 5],
+    ['1121', -5],
+  ]);
+  e.fine = await journal(E, '2027-01-29', 'Tiền phạt', [
+    ['811', 3],
+    ['1111', -3],
+  ]);
+  e.cit = await journal(E, '2027-01-31', 'Thuế TNDN tạm tính', [
+    ['821', 8],
+    ['3334', -8],
+  ]);
+  e.citPaid = await journal(E, '2027-01-31', 'Nộp thuế TNDN', [
+    ['3334', 6],
+    ['1121', -6],
+  ]);
+  t.end();
+});
+
+const brief = (b: Any) =>
+  b.sections.map((s: Any) => [
+    s.heading,
+    s.rows.map((r: Any) =>
+      r.kind === 'entry'
+        ? [r.kind, r.cells.voucherNo, r.cells.amount]
+        : [r.kind, r.cells.description, r.cells.amount]
+    ),
+  ]);
+const KIND = (k: string) =>
+  ({
+    a: 'a) Chi phí nguyên liệu, vật liệu, nhiên liệu, năng lượng, hàng hóa sử dụng vào sản xuất, kinh doanh',
+    b: 'b) Chi phí tiền lương, tiền công, các khoản phụ cấp, bảo hiểm bắt buộc và các khoản chi trả cho người lao động',
+    c: 'c) Chi phí khấu hao tài sản cố định phục vụ cho hoạt động sản xuất, kinh doanh',
+    d: 'd) Chi phí dịch vụ mua ngoài như điện, nước, điện thoại, internet, vận chuyển, thuê tài sản, sửa chữa, …',
+    đ: 'đ) Chi phí trả lãi tiền vay vốn sản xuất, kinh doanh',
+    e: 'e) Các khoản chi khác phục vụ trực tiếp hoạt động sản xuất, kinh doanh',
+  }[k]!);
+
+test("116-3 S2b-DNSN: revenue and income; costs in six kinds by the posting's other side; CIT due; each ties", async (t) => {
+  const b = await book(E, 'VN-S2b-DNSN', '2027-01-01', '2027-01-31');
+  t.deepEqual(
+    [b.book.status, b.columns.map((c: Any) => [c.key, c.code])],
+    [
+      'preview',
+      [
+        ['voucherNo', 'A'],
+        ['voucherDate', 'B'],
+        ['description', 'C'],
+        ['amount', '1'],
+      ],
+    ],
+    'S2b: A, B, C and 1'
+  );
+  t.deepEqual(
+    [brief(b), ties(b)],
+    [
+      [
+        [
+          '',
+          [
+            ['openingPayable', 'Số thuế TNDN còn phải nộp đầu kỳ (1)', M(0)],
+            ['movements', 'Số phát sinh trong kỳ', ''],
+          ],
+        ],
+        [
+          '1. Doanh thu và thu nhập',
+          [
+            ['entry', e.sale, M(300)],
+            ['entry', e.interest, M(1)],
+            ['groupTotal', 'Cộng', M(301)],
+          ],
+        ],
+        [
+          '2. Chi phí',
+          [['groupTotal', 'Cộng (a + b + c + d + đ + e)', M(614)]],
+        ],
+        [
+          KIND('a'),
+          [
+            ['entry', e.shipped, M(500)],
+            ['groupTotal', 'Cộng', M(500)],
+          ],
+        ],
+        [
+          KIND('b'),
+          [
+            ['entry', e.wages, M(50)],
+            ['entry', e.mixed, M(20)],
+            ['groupTotal', 'Cộng', M(70)],
+          ],
+        ],
+        [
+          KIND('c'),
+          [
+            ['entry', e.depreciation, M(10)],
+            ['groupTotal', 'Cộng', M(10)],
+          ],
+        ],
+        [
+          KIND('d'),
+          [
+            ['entry', e.power, M(20)],
+            ['entry', e.mixed, M(10)],
+            ['entry', e.back, M(-4)],
+            ['groupTotal', 'Cộng', M(26)],
+          ],
+        ],
+        [
+          KIND('đ'),
+          [
+            ['entry', e.loan, M(5)],
+            ['groupTotal', 'Cộng', M(5)],
+          ],
+        ],
+        [
+          KIND('e'),
+          [
+            ['entry', e.fine, M(3)],
+            ['groupTotal', 'Cộng', M(3)],
+          ],
+        ],
+        [
+          '',
+          [
+            ['payable', 'Tổng số thuế TNDN phải nộp trong kỳ (2)', M(8)],
+            ['paid', 'Số thuế TNDN đã nộp trong kỳ (3)', M(6)],
+            [
+              'closingPayable',
+              'Số thuế TNDN còn phải nộp cuối kỳ {(4) = (1) + (2) – (3)}',
+              M(2),
+            ],
+          ],
+        ],
+      ],
+      [
+        ['revenue-equals-ledger', true],
+        ['costs-equal-ledger', true],
+        ['tax-due-equals-trial-balance', true],
+      ],
+    ],
+    'S2b: 301 of revenue and income; 614 of costs (the mixed voucher split 20 b / 10 d; a refund lowers d); CIT 0 + 8 − 6 = 2'
+  );
+  t.end();
+});
+
+const S2C_KEYS = [
+  'voucherNo',
+  'unit',
+  'unitPrice',
+  'inQuantity',
+  'inValue',
+  'outQuantity',
+  'outValue',
+  'balanceQuantity',
+  'balanceValue',
+];
+const stockRows = (b: Any) =>
+  b.sections.map((s: Any) => [
+    s.heading,
+    s.rows.map((r: Any) => [r.kind, ...S2C_KEYS.map((k) => r.cells[k] ?? '')]),
+  ]);
+const HEADING_E = 'Tên vật liệu, dụng cụ, sản phẩm, hàng hóa: Gạo; Kho: Stores';
+
+test("116-3 S2c-DNSN: per item, issues at the period's weighted average; the difference from the ledger on its own line; ties", async (t) => {
+  const jan = await book(E, 'VN-S2c-DNSN', '2027-01-01', '2027-01-31');
+  t.deepEqual(
+    jan.columns.map((c: Any) => [c.key, c.code]),
+    [
+      ['voucherNo', 'A'],
+      ['voucherDate', 'B'],
+      ['description', 'C'],
+      ['unit', 'D'],
+      ['unitPrice', '1'],
+      ['inQuantity', '2'],
+      ['inValue', '3'],
+      ['outQuantity', '4'],
+      ['outValue', '5'],
+      ['balanceQuantity', '6'],
+      ['balanceValue', '7'],
+      ['note', 'E'],
+    ],
+    'S2c: A–D, 1–7 as its instructions number them, and the note'
+  );
+  const V = (n: number) => `${n}.00`;
+  t.deepEqual(
+    [stockRows(jan), ties(jan)],
+    [
+      [
+        [
+          HEADING_E,
+          [
+            ['opening', '', '', '', '', '', '', '', '0', V(0)],
+            [
+              'entry',
+              e.receipt,
+              'Unit',
+              V(100000),
+              '10',
+              V(1000000),
+              '',
+              '',
+              '10',
+              V(1000000),
+            ],
+            [
+              'entry',
+              e.bought,
+              'Unit',
+              V(130000),
+              '10',
+              V(1300000),
+              '',
+              '',
+              '20',
+              V(2300000),
+            ],
+            [
+              'entry',
+              e.shipped,
+              'Unit',
+              V(115000),
+              '',
+              '',
+              '5',
+              V(575000),
+              '15',
+              V(1725000),
+            ],
+            [
+              'entry',
+              e.issued,
+              'Unit',
+              V(115000),
+              '',
+              '',
+              '3',
+              V(345000),
+              '12',
+              V(1380000),
+            ],
+            ['total', '', '', '', '20', V(2300000), '8', V(920000), '', ''],
+            ['priceDifference', '', '', '', '', '', '', V(120000), '', ''],
+            ['closing', '', '', '', '', '', '', '', '12', V(1380000)],
+          ],
+        ],
+      ],
+      [['stock-value-equals-trial-balance', true]],
+    ],
+    "Jan: (0 + 2,300,000) / (0 + 20) = 115,000 a unit; 8 out at 920,000 against the ledger's 800,000 (FIFO): 120,000 on its own line; 1,380,000 + 120,000 = the ledger's 1,500,000"
+  );
+  const feb = await book(E, 'VN-S2c-DNSN', '2027-02-01', '2027-02-28');
+  t.deepEqual(
+    [stockRows(feb), ties(feb)],
+    [
+      [
+        [
+          HEADING_E,
+          [
+            ['opening', '', '', '', '', '', '', '', '12', V(1500000)],
+            ['total', '', '', '', '0', V(0), '0', V(0), '', ''],
+            ['priceDifference', '', '', '', '', '', '', V(0), '', ''],
+            ['closing', '', '', '', '', '', '', '', '12', V(1500000)],
+          ],
+        ],
+      ],
+      [['stock-value-equals-trial-balance', true]],
+    ],
+    "Feb: opens at the ledger's value (1,500,000), not January's book closing"
+  );
+  // March: 8 in at 140, then 10 out. The average takes the opening:
+  // (1,500,000 + 1,120,000) / (12 + 8) = 131,000; FIFO costs the 10 at
+  // 2 × 100 + 8 × 130 = 1,240,000.
+  e.marIn = await stockMove(E, 'MaterialReceipt', '2027-03-05', 8, 140000);
+  e.marOut = await stockMove(E, 'MaterialIssue', '2027-03-10', 10, 0);
+  const mar = await book(E, 'VN-S2c-DNSN', '2027-03-01', '2027-03-31');
+  t.deepEqual(
+    [stockRows(mar), ties(mar)],
+    [
+      [
+        [
+          HEADING_E,
+          [
+            ['opening', '', '', '', '', '', '', '', '12', V(1500000)],
+            [
+              'entry',
+              e.marIn,
+              'Unit',
+              V(140000),
+              '8',
+              V(1120000),
+              '',
+              '',
+              '20',
+              V(2620000),
+            ],
+            [
+              'entry',
+              e.marOut,
+              'Unit',
+              V(131000),
+              '',
+              '',
+              '10',
+              V(1310000),
+              '10',
+              V(1310000),
+            ],
+            ['total', '', '', '', '8', V(1120000), '10', V(1310000), '', ''],
+            ['priceDifference', '', '', '', '', '', '', V(70000), '', ''],
+            ['closing', '', '', '', '', '', '', '', '10', V(1310000)],
+          ],
+        ],
+      ],
+      [['stock-value-equals-trial-balance', true]],
+    ],
+    'Mar: the average takes the opening (131,000); 1,310,000 out against FIFO 1,240,000: 70,000 on its own line'
+  );
+  // April: stock bought by journal entry alone is not in the stock
+  // ledger, so the book can't hold it; the tie says so.
+  const direct = await journal(E, '2027-04-02', 'Mua hàng ghi thẳng 1561', [
+    ['1561', 7],
+    ['1111', -7],
+  ]);
+  const apr = await book(E, 'VN-S2c-DNSN', '2027-04-01', '2027-04-30');
+  t.deepEqual(
+    [
+      apr.checks.map((c: Any) => [c.id, c.ties]),
+      /book 1380000\.00, stock accounts 1387000\.00/.test(
+        apr.checks[0].differences[0] ?? ''
+      ),
+    ],
+    [[['stock-value-equals-trial-balance', false]], true],
+    'Apr: 1561 holds 7,000 more than the stock ledger; the tie says so'
+  );
+  // Cancelled, so the books end sound (the harness's R5).
+  await (await E.doc.getDoc(ModelNameEnum.JournalEntry, direct)).cancel();
+  t.end();
+});
+
+test("116-3: S2b over the books' first span leaves out the opening entry that starts them (core2 r127's one book-start rule)", async (t) => {
+  const F = await company();
+  await setGroup(F, 'deduction', 'taxableIncome', '2027-07-01');
+  // The books start mid-year with an opening that carries the first
+  // half's revenue and wages; then a sale in August.
+  await journal(
+    F,
+    '2027-07-01',
+    'Số dư đầu kỳ',
+    [
+      ['1111', 100],
+      ['6421', 50],
+      ['5111', -150],
+    ],
+    'Opening Entry'
+  );
+  const sale = await journal(F, '2027-08-10', 'Bán hàng', [
+    ['1111', 30],
+    ['5111', -30],
+  ]);
+  const b = await book(F, 'VN-S2b-DNSN', '2027-07-01', '2027-12-31');
+  t.deepEqual(
+    [
+      brief(b).find((x: Any) => x[0] === '1. Doanh thu và thu nhập')[1],
+      brief(b).find((x: Any) => x[0] === '2. Chi phí')[1],
+      ties(b),
+    ],
+    [
+      [
+        ['entry', sale, M(30)],
+        ['groupTotal', 'Cộng', M(30)],
+      ],
+      [['groupTotal', 'Cộng (a + b + c + d + đ + e)', M(0)]],
+      [
+        ['revenue-equals-ledger', true],
+        ['costs-equal-ledger', true],
+        ['tax-due-equals-trial-balance', true],
+      ],
+    ],
+    "the opening's 150 of revenue and 50 of wages are no revenue or cost of July to December"
+  );
+  t.end();
+});
+
+test('116-3: the costs and stock kinds read a household layout too (#112: S2c-HKD five kinds, S2d-HKD)', async (t) => {
+  const s2b = findBook('VN-S2b-DNSN')!;
+  const s2c = findBook('VN-S2c-DNSN')!;
+  const ctx = { fyo: E, store: undefined } as Any;
+  const args = { fromDate: '2027-01-01', toDate: '2027-01-31' };
+  const hkdCosts = await evaluateBook(
+    ctx,
+    {
+      ...s2b,
+      id: 'TEST-S2c-HKD',
+      costKinds: s2b.costKinds!.filter((k) => k.key !== 'e'),
+      taxDue: undefined,
+      appliesTo: { country: 'Vietnam', organizationTypes: ['household'] },
+    },
+    args
+  );
+  t.deepEqual(
+    [
+      hkdCosts.sections.map((x: Any) => [
+        x.heading.slice(0, 2),
+        x.rows.find((r: Any) => r.kind === 'groupTotal')?.cells.amount,
+      ]),
+      ties(hkdCosts),
+    ],
+    [
+      [
+        ['1.', M(301)],
+        ['2.', M(611)],
+        ['a)', M(500)],
+        ['b)', M(70)],
+        ['c)', M(10)],
+        ['d)', M(26)],
+        ['đ)', M(5)],
+        ['Ch', M(3)],
+      ],
+      [
+        ['revenue-equals-ledger', true],
+        ['costs-equal-ledger', true],
+      ],
+    ],
+    'five kinds: the fine (811) is outside them, listed on its own, not lost; no tax rows'
+  );
+  const hkdStock = await evaluateBook(
+    ctx,
+    {
+      ...s2c,
+      id: 'TEST-S2d-HKD',
+      columns: s2c.columns.filter((c) => c.key !== 'note'),
+      appliesTo: { country: 'Vietnam', organizationTypes: ['household'] },
+    },
+    args
+  );
+  t.deepEqual(
+    [stockRows(hkdStock), ties(hkdStock)],
+    [
+      stockRows(await book(E, 'VN-S2c-DNSN', '2027-01-01', '2027-01-31')),
+      [['stock-value-equals-trial-balance', true]],
+    ],
+    'S2d-HKD (the same weighted average) reads the same figures'
   );
   t.end();
 });
