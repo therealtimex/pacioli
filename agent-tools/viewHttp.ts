@@ -118,6 +118,7 @@
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import { getBankLine } from 'models/bank/bankStatement';
+import { findBook } from 'regional/books';
 import {
   describeApproval,
   listApprovalRecords,
@@ -2078,9 +2079,20 @@ const ROUTES: Record<
       const spanBook = span.status
         ? HOUSEHOLD_TAX_STATUS_WORDS[span.status].books[0] ?? null
         : null;
+      // core2 r131b (Product/UX S2-1): the status's other books (S2c,
+      // S2d, S2e-HKD under S2b), each to be read over this part's days.
+      const otherBooks = (
+        span.status ? HOUSEHOLD_TAX_STATUS_WORDS[span.status].books : []
+      )
+        .slice(1)
+        .flatMap((id) => {
+          const def = findBook(id);
+          return def ? [{ id, name: def.name }] : [];
+        });
       parts.push({
         ...span,
         book: spanBook,
+        otherBooks,
         read:
           spans.length === 1
             ? book

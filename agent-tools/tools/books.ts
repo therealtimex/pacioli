@@ -21,6 +21,7 @@ import { getCountryInfo } from 'utils/misc';
 import { evaluateBook, EvaluatedBook } from '../books/engine';
 import { groupsKeeping, isMicroBook } from '../books/microSpans';
 import { microTaxGroupOn } from '../micro';
+import { householdBooksInYear } from '../household';
 import type { MicroGroup } from 'regional/vnMicro';
 import { AgentToolError, fieldError } from '../errors';
 import {
@@ -98,7 +99,7 @@ export const listAccountingBooksTool: ReadTool = {
   name: 'list_accounting_books',
   kind: 'read',
   description:
-    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a company on Circular 99, #110 (organization type tt99, which Circular 133's DNN books don't apply to), core2 r131: S03a-DN, S03b-DN, S07-DN, S07a-DN, S08-DN Sổ tiền gửi không kỳ hạn, S21-DN and S31-DN, each read as its Circular 133 counterpart; a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2b-DNSN Sổ chi tiết doanh thu, chi phí (costs in the form's six kinds, by each posting's other side), S2c-DNSN Sổ chi tiết vật liệu, dụng cụ, sản phẩm, hàng hóa (per item and store, what goes out at the period's weighted average, the difference from the ledger's cost on a row of its own), S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused, and one the company is micro on no day of is refused as not for its type, BOOK_NOT_FOR_ORGANIZATION_TYPE); a household under Circular 152, #112: S1a-HKD and S2a-HKD, and (core2 r131) S2b-HKD, S2c-HKD (revenue, six cost kinds, the difference and the PIT, whose rate is Decree 68/2026's), S2d-HKD, S2e-HKD for PIT on taxable income, and S3a-HKD for other taxes): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). A company that is micro on the day (asOf, else today) also gets `micro` (tools r144, r145): that day's fiscal year's regime (TT132 for one that began before 2026-07-01, with regimeNote: Pacioli has no Circular 132 books; TT58 after), the tax group in force that day with its words (groupWords; null, with `missing` words asking the owner for one, when none is set) and the group's books (books; optionalBooks S4a–S4d any group may keep). On each micro (DNSN) book, `kept` (agent r192): whether the company's TT58 tax group on the day (asOf, else today) keeps it (false on a day the company isn't micro or has no group set; the optional S4a–S4d are kept by every group once a group is set). Read one with get_accounting_book.",
+    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a company on Circular 99, #110 (organization type tt99, which Circular 133's DNN books don't apply to), core2 r131: S03a-DN, S03b-DN, S07-DN, S07a-DN, S08-DN Sổ tiền gửi không kỳ hạn, S21-DN and S31-DN, each read as its Circular 133 counterpart; a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2b-DNSN Sổ chi tiết doanh thu, chi phí (costs in the form's six kinds, by each posting's other side), S2c-DNSN Sổ chi tiết vật liệu, dụng cụ, sản phẩm, hàng hóa (per item and store, what goes out at the period's weighted average, the difference from the ledger's cost on a row of its own), S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused, and one the company is micro on no day of is refused as not for its type, BOOK_NOT_FOR_ORGANIZATION_TYPE); a household under Circular 152, #112: S1a-HKD and S2a-HKD, and (core2 r131) S2b-HKD, S2c-HKD (revenue, six cost kinds, the difference and the PIT, whose rate is Decree 68/2026's), S2d-HKD, S2e-HKD for PIT on taxable income, and S3a-HKD for other taxes): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). A company that is micro on the day (asOf, else today) also gets `micro` (tools r144, r145): that day's fiscal year's regime (TT132 for one that began before 2026-07-01, with regimeNote: Pacioli has no Circular 132 books; TT58 after), the tax group in force that day with its words (groupWords; null, with `missing` words asking the owner for one, when none is set) and the group's books (books; optionalBooks S4a–S4d any group may keep). On each micro (DNSN) book, `kept` (agent r192): whether the company's TT58 tax group on the day (asOf, else today) keeps it (false on a day the company isn't micro or has no group set; the optional S4a–S4d are kept by every group once a group is set). On each household (HKD) book of a company that is a household on the day (asOf, else today), `kept` and `days` (core2 r131b): whether a tax status in force in that day's fiscal year keeps it, and the days it is kept on, that status's last span in the year (the period to read it over: a whole year would mix days under other statuses); S3a-HKD is kept all year by any status (days null), and a book no status in the year keeps has days null. Read one with get_accounting_book.",
   input: listBooksInput,
   async run(ctx, input: InferShape<typeof listBooksInput.shape>) {
     const at: AppliesAt = input.asOf ? { asOf: input.asOf } : {};
@@ -106,8 +107,28 @@ export const listAccountingBooksTool: ReadTool = {
     // agent r192: the micro group on the day (asOf, else today) says which
     // DNSN books the company keeps; null when it isn't micro that day.
     let group: MicroGroup | null | undefined;
+    // core2 r131b: a household's HKD books, kept by its statuses in the
+    // day's fiscal year, each with its status's days; null when the
+    // company isn't a household on the day.
+    let hkd:
+      | Awaited<ReturnType<typeof householdBooksInYear>>
+      | null
+      | undefined;
     for (const def of ACCOUNTING_BOOKS) {
-      let kept: { kept: boolean } | undefined;
+      let kept:
+        | { kept: boolean; days?: { from: string; to: string } | null }
+        | undefined;
+      if (def.id.endsWith('-HKD')) {
+        if (hkd === undefined) {
+          const day = input.asOf ?? (await companyToday(ctx.fyo));
+          hkd =
+            (await hiddenChartType(ctx.fyo, day)) === 'household'
+              ? await householdBooksInYear(ctx.fyo, day)
+              : null;
+        }
+        const k = hkd?.get(def.id);
+        if (k) kept = { kept: k.kept, days: k.days };
+      }
       if (isMicroBook(def.id)) {
         if (group === undefined)
           group =

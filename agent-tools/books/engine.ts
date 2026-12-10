@@ -374,7 +374,8 @@ async function ledgerBook(
     inPeriod.map((e) => ({
       referenceType: e.referenceType,
       referenceName: e.referenceName,
-    }))
+    })),
+    { bookWords: true }
   );
   const describe = (e: LedgerEntry) =>
     remarks.get(`${e.referenceType}:${e.referenceName}`) ??
@@ -513,7 +514,7 @@ async function ledgerBook(
           id: 'journal-balances-and-equals-trial-balance',
           label: {
             local: 'Tổng phát sinh Nợ = Có = Bảng cân đối tài khoản',
-            en: "Debits = credits = the trial balance's movements",
+            en: 'Debits = credits = the trial balance’s movements',
           },
           ties: !differences.length,
           differences,
@@ -806,7 +807,7 @@ async function ledgerBook(
         id: 'sections-equal-trial-balance',
         label: {
           local: 'Số dư và số phát sinh = Bảng cân đối tài khoản',
-          en: "Each section's balances and movements = the trial balance's",
+          en: 'Each section’s balances and movements = the trial balance’s',
         },
         ties: !differences.length,
         differences,
@@ -1067,7 +1068,7 @@ async function assetBook(
         id: 'register-equals-ledger',
         label: {
           local: 'Nguyên giá và hao mòn = số dư tài khoản',
-          en: "The register's cost and depreciation = the accounts' balances",
+          en: 'The register’s cost and depreciation = the accounts’ balances',
         },
         ties: !differences.length,
         differences,
@@ -1219,7 +1220,8 @@ async function revenueBook(
     vouchers.map((v) => ({
       referenceType: v.referenceType,
       referenceName: v.referenceName,
-    }))
+    })),
+    { bookWords: true }
   );
   const describe = (v: NonNullable<RevenueLine['voucher']>) =>
     remarks.get(`${v.referenceType}:${v.referenceName}`) ??
@@ -1432,7 +1434,7 @@ async function revenueBook(
         label: {
           local:
             'Tổng doanh thu = số phát sinh tài khoản doanh thu (Bảng cân đối tài khoản)',
-          en: "The book's revenue = the revenue accounts' movements (trial balance)",
+          en: 'The book’s revenue = the revenue accounts’ movements (trial balance)',
         },
         ties: ledger.eq(bookTotal),
         differences: ledger.eq(bookTotal)
@@ -1444,7 +1446,7 @@ async function revenueBook(
         label: {
           local:
             'Tổng doanh thu = doanh số bán tại quầy đã ghi sổ + doanh thu khác',
-          en: "The book's revenue = the till's posted sales (from its invoices) + the other revenue",
+          en: 'The book’s revenue = the till’s posted sales (from its invoices) + the other revenue',
         },
         ties: tillPlusOther.eq(bookTotal),
         differences: tillPlusOther.eq(bookTotal)

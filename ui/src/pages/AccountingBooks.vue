@@ -13,6 +13,12 @@
  * chart hidden (a household business, a micro-enterprise) keeps its own
  * circular's books. Circular 133's DNN books don't apply to it, so they
  * aren't listed for it; asked for by address, the page says so in words.
+ *
+ * core2 r131b (Product/UX r131 S2-1, S2-2): the company's own books first,
+ * the others folded under one line (a household's: the HKD books no tax
+ * status of the year keeps); a household status book opens on its
+ * status's days when the address has no period; a Circular 99 company is
+ * told of Circular 99's books.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -26,6 +32,7 @@ import {
   bookParams,
   microBooksLines,
   narrowing,
+  ownAndOtherBooks,
   readerBookName,
   sectionAccounts,
   sectionParties,
@@ -37,7 +44,9 @@ import { csvFileName } from '../lib/statements';
 import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
 import { useLoad } from '../lib/useLoad';
-import { usePeriod } from '../lib/period';
+import { steady } from '../lib/period';
+import { defaultPeriod, periodFrom } from '../lib/views';
+import { day, today } from '../lib/format';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -52,7 +61,6 @@ import AccountingBookSheet from '../components/AccountingBookSheet.vue';
 
 const route = useRoute();
 const router = useRouter();
-const period = usePeriod();
 
 /** tools r144: the list, and a micro-enterprise's books today (`micro`). */
 const microToday = ref<MicroBooksToday | null>(null);
@@ -70,11 +78,17 @@ const list = useLoad(async () => {
   return out.books;
 });
 const hidden = computed(() => hiddenChartType(session.companyView));
-const all = computed(() => list.data.value ?? []);
-/** The books offered: for a hidden-chart type, only those that apply. */
-const books = computed(() =>
-  hidden.value ? all.value.filter((b) => b.applies) : all.value
+/** core2 r131b (Product/UX S2-2): a Circular 99 company's own words. */
+const tt99 = computed(
+  () => session.companyView?.organizationType === 'tt99'
 );
+const all = computed(() => list.data.value ?? []);
+/**
+ * The company's own books, then the others (folded on the list): for a
+ * hidden-chart type only those that apply (core2 r131b).
+ */
+const split = computed(() => ownAndOtherBooks(all.value, hidden.value));
+const books = computed(() => [...split.value.own, ...split.value.others]);
 /** Such a company's address naming a book that isn't its own (a DNN book). */
 const notOwn = computed<BookSummary | null>(() => {
   if (!hidden.value) return null;
@@ -86,6 +100,17 @@ const chosen = computed<BookSummary | null>(() => {
   const id = String(route.query.book ?? '');
   return books.value.find((b) => b.id === id && b.applies) ?? null;
 });
+/**
+ * The period: the address's; without one, a household status book's own
+ * days (core2 r131b, Product/UX S2-1: its status's, in the year), else
+ * the fiscal year.
+ */
+const period = steady(() =>
+  periodFrom(
+    route.query,
+    chosen.value?.days ?? defaultPeriod(session.companyView, today())
+  )
+);
 const narrow = computed(() => narrowing(chosen.value?.reads));
 /** The narrowing in the address, only where the book has it. */
 const q = (k: string) => {
@@ -340,7 +365,7 @@ watch(
       >
     </p>
     <p v-else class="text-text-muted max-w-3xl">
-      {{ t('books.intro') }}
+      {{ t(tt99 ? 'books.intro.tt99' : 'books.intro') }}
       <router-link
         class="link"
         :to="{ name: 'statutory-forms' }"
@@ -373,7 +398,24 @@ watch(
       >
         {{ t('books.noneYet') }}
       </p>
-      <AccountingBookList :books="books" :query="keep" />
+      <AccountingBookList :books="split.own" :query="keep" />
+      <details v-if="split.others.length" data-test="books-others">
+        <summary class="cursor-pointer link w-fit">
+          {{
+            t(
+              hidden === 'household'
+                ? 'books.others.household'
+                : 'books.others',
+              {
+                n: split.others.length,
+              }
+            )
+          }}
+        </summary>
+        <div class="mt-3">
+          <AccountingBookList :books="split.others" :query="keep" />
+        </div>
+      </details>
     </template>
 
     <template v-if="chosen">
@@ -411,6 +453,18 @@ watch(
           </Select>
         </div>
         <PeriodPicker :from="period.from" :to="period.to" />
+        <p
+          v-if="chosen.days"
+          class="text-sm text-text-muted max-w-md"
+          data-test="book-status-days"
+        >
+          {{
+            t('books.statusDays', {
+              from: day(chosen.days.from),
+              to: day(chosen.days.to),
+            })
+          }}
+        </p>
         <!-- Not while a field is refused: the file would be another book's. -->
         <CsvButton
           v-if="!hasProblem"

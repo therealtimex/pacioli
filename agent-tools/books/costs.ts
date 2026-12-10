@@ -186,10 +186,14 @@ export async function costsBook(
     }
   }
 
-  const remarks = await remarksOf(fyo, [
-    ...revenue,
-    ...[...costs.values()].flatMap((m) => [...m.values()]),
-  ] as unknown as Record<string, unknown>[]);
+  const remarks = await remarksOf(
+    fyo,
+    [
+      ...revenue,
+      ...[...costs.values()].flatMap((m) => [...m.values()]),
+    ] as unknown as Record<string, unknown>[],
+    { bookWords: true }
+  );
   const describe = (l: Line) =>
     remarks.get(`${l.referenceType}:${l.referenceName}`) ??
     [DOCUMENT_WORDS[l.referenceType] ?? l.referenceType, l.party]
@@ -321,7 +325,7 @@ export async function costsBook(
       label: {
         local:
           'Doanh thu và thu nhập = số phát sinh các tài khoản doanh thu, thu nhập (Bảng cân đối tài khoản)',
-        en: "The book's revenue and income = those accounts' movements (trial balance)",
+        en: 'The book’s revenue and income = those accounts’ movements (trial balance)',
       },
       ties: ledgerRevenue.eq(rev.total),
       differences: ledgerRevenue.eq(rev.total)
@@ -333,7 +337,7 @@ export async function costsBook(
       label: {
         local:
           'Chi phí = số phát sinh các tài khoản chi phí (Bảng cân đối tài khoản)',
-        en: "The book's costs = the cost accounts' movements (trial balance)",
+        en: 'The book’s costs = the cost accounts’ movements (trial balance)',
       },
       ties: ledgerCosts.eq(bookCosts),
       differences: ledgerCosts.eq(bookCosts)

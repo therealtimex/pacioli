@@ -98,7 +98,27 @@ export function treeOf(
 }
 
 /** A line's remark: a journal entry's user remark, a payment's reference. */
-export async function remarksOf(fyo: Fyo, rows: Record<string, unknown>[]) {
+/**
+ * core2 r131b (Product/UX S3): a till session's closing entry carries
+ * Pacioli's English remark ("Till session TILL-0001 closing; cash out
+ * ₫ 100.000.000,00 to 1121 - Tiền Việt Nam", the till's own money format).
+ * A Vietnamese statutory book says it in its own words, the amounts left
+ * to its columns. A remark the company wrote instead is kept.
+ */
+function tillCloseWords(r: Record<string, unknown>): string | null {
+  const session = String(r.tillSession ?? '');
+  if (!session) return null;
+  const remark = String(r.userRemark ?? '');
+  if (remark && !remark.startsWith(`Till session ${session} closing`))
+    return null;
+  return `Kết thúc phiên bán hàng tại quầy ${session}`;
+}
+
+export async function remarksOf(
+  fyo: Fyo,
+  rows: Record<string, unknown>[],
+  opts: { bookWords?: boolean } = {}
+) {
   const out = new Map<string, string>();
   const names = (type: string) => [
     ...new Set(
@@ -110,10 +130,12 @@ export async function remarksOf(fyo: Fyo, rows: Record<string, unknown>[]) {
   const je = names(JOURNAL_ENTRY);
   if (je.length) {
     for (const r of (await fyo.db.getAllRaw(JOURNAL_ENTRY, {
-      fields: ['name', 'userRemark'],
+      fields: ['name', 'userRemark', 'tillSession'],
       filters: { name: ['in', je] } as never,
     })) as Record<string, unknown>[]) {
-      if (r.userRemark)
+      const words = opts.bookWords ? tillCloseWords(r) : null;
+      if (words) out.set(`${JOURNAL_ENTRY}:${String(r.name)}`, words);
+      else if (r.userRemark)
         out.set(`${JOURNAL_ENTRY}:${String(r.name)}`, String(r.userRemark));
     }
   }

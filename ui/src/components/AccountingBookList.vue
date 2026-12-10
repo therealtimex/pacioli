@@ -5,12 +5,14 @@
  * order: each by its form code, its Vietnamese name (an accountant reads
  * it), the name in the reader's language, and one line saying what it is.
  * A book that doesn't apply to the company is shown, not opened.
+ * core2 r131b: a household status book opens on its status's days.
  */
 import { session, t } from '../lib/session';
 import {
   aboutKey,
   bookCode,
   localWords,
+  openQuery,
   type BookSummary,
 } from '../lib/accountingBooks';
 import Card from './ui/Card.vue';
@@ -53,7 +55,7 @@ function readerName(b: BookSummary) {
             class="link"
             :to="{
               name: 'accounting-books',
-              query: { ...(query ?? {}), book: b.id },
+              query: openQuery(b, query ?? {}),
             }"
             data-test="book-open"
             ><span lang="vi">{{ localWords(b.name) }}</span></router-link

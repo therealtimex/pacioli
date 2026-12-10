@@ -382,13 +382,20 @@ watch(
         }}</router-link
       >
     </Alert>
-    <!-- task 108b (issue 108): a Vietnamese company's accounting books. -->
+    <!-- task 108b (issue 108): a Vietnamese company's accounting books;
+      core2 r131b: a Circular 99 company's are Circular 99's. -->
     <p v-if="vietnam && !hidden" class="text-text-muted">
       <router-link
         class="link"
         :to="{ name: 'accounting-books' }"
         data-test="forms-books-link"
-        >{{ t('forms.booksLink') }}</router-link
+        >{{
+          t(
+            session.companyView?.organizationType === 'tt99'
+              ? 'forms.booksLink.tt99'
+              : 'forms.booksLink'
+          )
+        }}</router-link
       >
     </p>
     <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>

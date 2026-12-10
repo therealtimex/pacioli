@@ -49,6 +49,14 @@ export interface BookSummary {
   status: 'preview' | 'reviewed';
   statusNote: string;
   applies: boolean;
+  /**
+   * agent r192: a micro (DNSN) book kept by the tax group on the day;
+   * core2 r131b: a household (HKD) book kept by a tax status in force in
+   * the fiscal year.
+   */
+  kept?: boolean;
+  /** core2 r131b: a household status book's days in the year (its status's). */
+  days?: { from: string; to: string } | null;
 }
 
 export type BookRowKind =
@@ -250,8 +258,65 @@ const WORD_KEYS: Record<string, string> = {
 };
 export const wordKey = (en: string): string | null => WORD_KEYS[en] ?? null;
 
+/**
+ * core2 r131b (Product/UX S2-2): Circular 99's seven books are read as
+ * their Circular 133 counterparts (the same columns), so they say what they
+ * are in the same words.
+ */
+const DN_AS_DNN: Record<string, string> = {
+  'VN-S03a-DN': 'VN-S03a-DNN',
+  'VN-S03b-DN': 'VN-S03b-DNN',
+  'VN-S07-DN': 'VN-S04a-DNN',
+  'VN-S07a-DN': 'VN-S04b-DNN',
+  'VN-S08-DN': 'VN-S05-DNN',
+  'VN-S21-DN': 'VN-S09-DNN',
+  'VN-S31-DN': 'VN-S12-DNN',
+};
 /** The keys of the books the page has its own line for (what it is). */
-export const aboutKey = (id: string) => `books.about.${id}`;
+export const aboutKey = (id: string) => `books.about.${DN_AS_DNN[id] ?? id}`;
+
+/**
+ * core2 r131b (Product/UX S2-1, S2-2): the company's own books first, the
+ * others folded under one line. A type that keeps Circular 133's chart
+ * hidden (household, micro) isn't offered the books that don't apply to it
+ * at all (task 112b); a household's own are those a tax status of the year
+ * keeps, the other HKD books folded (still opened by address). Another
+ * company's own are those that apply; the rest folded, not opened.
+ */
+export function ownAndOtherBooks(
+  all: readonly BookSummary[],
+  hidden: string | null
+): { own: BookSummary[]; others: BookSummary[] } {
+  if (hidden === 'household') {
+    const applying = all.filter((b) => b.applies);
+    return {
+      own: applying.filter((b) => b.kept !== false),
+      others: applying.filter((b) => b.kept === false),
+    };
+  }
+  if (hidden) return { own: all.filter((b) => b.applies), others: [] };
+  return {
+    own: all.filter((b) => b.applies),
+    others: all.filter((b) => !b.applies),
+  };
+}
+
+/**
+ * core2 r131b (Product/UX S2-1): the query a book in the list opens with:
+ * the period the address has; without one, a household status book's own
+ * days (its status's, in the year), so S2c-HKD's line 3 isn't a year's.
+ */
+export function openQuery(
+  b: Pick<BookSummary, 'id' | 'days'>,
+  query: Record<string, string>
+): Record<string, string> {
+  const out: Record<string, string> = { ...query, book: b.id };
+  if (b.days && !query.from && !query.to) {
+    out.from = b.days.from;
+    out.to = b.days.to;
+  }
+  return out;
+}
 /** A check's words, by its id (the server's label when unknown). */
 export const checkKey = (id: string) => `books.check.${id}`;
 

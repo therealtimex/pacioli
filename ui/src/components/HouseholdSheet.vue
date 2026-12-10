@@ -7,6 +7,10 @@
  * S1a-HKD (words in an amount cell, such as "rates not confirmed", stay
  * words). The page puts the PDF button in the `book-actions` slot.
  *
+ * core2 r131b (Product/UX r131 S2-1): under S2b-HKD, the status's other
+ * books (S2c, S2d, S2e-HKD), each linked to Accounting books on the part's
+ * own days.
+ *
  * v2 (Product/UX S2-1, S2-2): the book is the tax status's (`bookFor`):
  * S1a-HKD, S2a-HKD with its business-line groups, or (core2 r131) S2b-HKD
  * for taxable income; with no status, the revenue lines under a plain
@@ -339,6 +343,31 @@ const taxWords = computed(() => {
       >
         {{ ownerNote(p) }}
       </p>
+      <!-- core2 r131b (Product/UX S2-1): the status's other books, each
+        opened on this part's days (not the year's). -->
+      <div
+        v-if="p.otherBooks?.length"
+        class="text-sm space-y-1"
+        data-test="household-other-books"
+      >
+        <p>{{ t('household.otherBooks') }}</p>
+        <ul class="list-disc pl-5 space-y-0.5">
+          <li v-for="b in p.otherBooks" :key="b.id">
+            <router-link
+              class="link"
+              :to="{
+                name: 'accounting-books',
+                query: { book: b.id, from: p.from, to: p.to },
+              }"
+              data-test="household-other-book"
+              :data-book="b.id"
+              ><span lang="vi">{{ localText(b.name) }}</span> ({{
+                b.id.replace(/^VN-/, '')
+              }})</router-link
+            >
+          </li>
+        </ul>
+      </div>
       <details v-if="p.book" class="text-xs text-text-muted">
         <summary class="cursor-pointer">
           {{ t('household.technicalNote') }}
