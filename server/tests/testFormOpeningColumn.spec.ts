@@ -1556,6 +1556,96 @@ const BASE_CLOSING = {
   },
 };
 
+/**
+ * core2 r134 item 0 (verifier-2 r133 S4): get_period_close_check byte for
+ * byte for a US company whose books start with an Opening Entry (the case
+ * testVnYearStart's 20889e51 hash doesn't cover), recorded at a5689b8b.
+ */
+test('r134 item 0: a US company whose books start with an Opening Entry: get_period_close_check byte for byte', async (t) => {
+  const US = await company({
+    country: 'United States',
+    companyName: 'Opening Check Golden Inc',
+    bankName: 'Bank',
+  });
+  await journal(
+    US,
+    '2026-01-01',
+    [
+      ['Cash', 100],
+      ['Retained Earnings', -100],
+    ],
+    'Opening Entry'
+  );
+  await journal(US, '2026-03-10', [
+    ['Cash', 5],
+    ['Sales', -5],
+  ]);
+  const check = await read(US, 'get_period_close_check', YEAR);
+  t.deepEqual(
+    [
+      check.trialBalance.balanced,
+      check.trialBalance.totals.openingDebit,
+      check.trialBalance.totals.debit,
+      check.trialBalance.openingEntries.length,
+    ],
+    [true, '100000000.00', '5000000.00', 1],
+    'the opening is the entry; the year is the sale'
+  );
+  t.equal(
+    JSON.stringify(check),
+    JSON.stringify(US_CLOSE_CHECK),
+    'the whole answer, as recorded at a5689b8b'
+  );
+});
+/** get_period_close_check on that company for 2026, recorded at a5689b8b. */
+const US_CLOSE_CHECK = {
+  fromDate: '2026-01-01',
+  toDate: '2026-12-31',
+  currency: 'USD',
+  ready: true,
+  drafts: {
+    count: 0,
+    documents: [],
+  },
+  openApprovals: {
+    count: 0,
+    approvals: [],
+    batches: [],
+  },
+  unreconciledBankLines: {
+    count: 0,
+    lines: [],
+  },
+  trialBalance: {
+    balanced: true,
+    totals: {
+      openingDebit: '100000000.00',
+      openingCredit: '100000000.00',
+      debit: '5000000.00',
+      credit: '5000000.00',
+      closingDebit: '105000000.00',
+      closingCredit: '105000000.00',
+    },
+    openingEntries: [
+      {
+        name: 'JV-1001',
+        date: '2026-01-01',
+      },
+    ],
+  },
+  lock: {
+    lockDate: null,
+    lastChange: null,
+    periodLocked: false,
+  },
+  yearEnd: {
+    fiscalYearEnd: '2026-12-31',
+    closingEntries: [],
+    closingDrafts: [],
+    foreignInvoicesNotRevalued: [],
+  },
+};
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close().catch(() => undefined);
   await closeCore();
