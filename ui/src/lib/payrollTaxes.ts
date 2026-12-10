@@ -49,6 +49,9 @@ export interface Tie {
   actual: string | null;
   difference: string | null;
   note: string;
+  /** core r105: the case's code and params, for the page's own words. */
+  code?: string;
+  params?: Record<string, string | number | string[]>;
 }
 
 export interface Form941 {

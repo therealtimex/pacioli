@@ -52,6 +52,8 @@ Pacioli doesn't calculate US withholding. A payroll provider does that, and Paci
 
 There are no employee codes, no rows and no personal data. The sheet itself stays only as its SHA-256.
 
+**Per employee, only by the company's choice** (plan §1d, core r104): with `set_payroll_mapping`'s `keepEmployeeTotals: true` (us-payroll only, recorded in the mapping's audit record), each run imported from then on also keeps every anonymous code's totals of the W-2 columns: the wage bases (`fit_wages`, `ss_wages`, `ss_tips`, `medicare_wages`, `addl_medicare_wages`, `futa_wages`, `state_wages_ST`, `suta_wages_ST`, `local_wages_CODE`) and the taxes withheld (`fit_withheld`, `ss_employee`, `medicare_employee`, `addl_medicare`, `state_withheld_ST`, `local_withheld_CODE`). Gross and net pay, employer taxes and other deductions aren't kept, and a code is never a name or an ID. Runs imported before the choice keep none.
+
 **Who reads it:** readers take a run only while its journal entry is posted. A draft, a discarded run or a cancelled one doesn't count.
 
 **Deleting its entries:** deleting a run's draft accrual removes the run; deleting its draft net-pay entry clears `netPayment` and keeps the run (`JournalEntry.beforeDelete`). A posted entry can't be deleted; cancel it first.
@@ -92,7 +94,7 @@ Publication 15 §11, for Form 941's taxes. **Taxes are dated by pay date**: an i
 - **$100,000 next day:** taxes reaching $100,000 in a deposit period are due the next business day. A monthly depositor becomes semiweekly for the rest of the year and the next (one already semiweekly by its lookback carries nothing into the next year).
 - **$2,500:** a quarter whose taxes, or the prior quarter's, are under $2,500, with no next-day deposit, may be paid with the return (by April 30, July 31, October 31 or January 31). A prior quarter with no taxes isn't counted as under $2,500; the schedule says so when that decides it.
 - **Deposits clear the dues in order,** each its own quarter's or earlier ones, never a later quarter's. What a deposit pays beyond them is its quarter's overpayment (941 line 15a).
-- **Late flags:** Each due shows what cleared it and when: `paid`, `late` (with its days), `short` or `unpaid` (days past due as of `asOf`), or `open`. No penalty is computed, and the accuracy-of-deposits rule ($100 or 2%) isn't applied: that's the preparer's call.
+- **Late flags:** Each due shows what cleared it and when: `paid`, `late` (with its days), `short` or `unpaid` (days past due as of `asOf`), or `open`. No penalty is computed, and the accuracy-of-deposits rule ($100 or 2%) isn't applied: that's the preparer's call. `asOf` defaults to the company's today, in its time zone (#84), as for the 940.
 
 ## Form 941, a preview (`models/payroll/us/form941.ts`, `usForm941Preview`)
 
@@ -117,15 +119,49 @@ For a quarter, by pay date, under the Instructions for Form 941 (Rev. March 2026
 - postings to the 941 accounts outside an imported run, named;
 - runs missing a basis column, named.
 
+## Form 940, a preview (`models/payroll/us/form940.ts`, `usForm940Preview`)
+
+A calendar year's Form 940 by pay date, from the runs and FUTA Payable (Instructions for Form 940 (2026)). On the US nonprofit chart there is none: the answer says the chart is for 501(c)(3) organizations, which owe no FUTA.
+
+| Line           | From                                                                                                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1a / 1b, 2     | the states the runs paid in (`suta_ST` or `suta_wages_ST` not zero; with none reported, a mapping's only state): one, or several; a credit-reduction state among them                                          |
+| 3              | the runs' `gross_pay`                                                                                                                                                                                          |
+| 4, 5           | null: they need each employee's year (exempt payments, and what passed $7,000); line 6 is line 3 less line 7                                                                                                   |
+| 7              | the runs' `futa_wages` (the provider stops each employee at $7,000)                                                                                                                                            |
+| 8              | line 7 × 0.6%                                                                                                                                                                                                  |
+| 9, 10          | 0: Pacioli assumes the wages were subject to state unemployment tax, paid on time (it holds no state returns)                                                                                                  |
+| 11, Schedule A | each credit-reduction state's FUTA wages × its reduction (2026: California 1.5%); a run that paid in several states, or in none named, isn't given one and is listed                                           |
+| 12 to 15       | the total; the deposits that cleared this year's line 12 (earlier years' forms first), whenever made, plus what one made by the fourth quarter's due paid beyond it; a credit reduction paid late still counts |
+| 16a–16d, 17    | Part 5, by quarter of pay date at 0.6%, the credit reduction in the fourth quarter; only when line 12 is over $500                                                                                             |
+
+**Deposits:** a quarter's FUTA plus what was carried, when over $500, is due by the last day of the next month (the fourth quarter's, with the credit reduction, by January 31, moved to the next business day: February 1, 2027 for 2026); $500 or less is carried. Each quarter's due is paid, late, short, unpaid, open or carried.
+
+**Ties:** line 12 against FUTA Payable's postings for the year (a gap of exactly the credit reduction is named: the provider accrued 0.6% only); the runs' entries against their `futa` columns; postings outside a run; runs missing `gross_pay` or `futa_wages`; runs whose FUTA wages have no one state.
+
+**Earlier years first:** FUTA is paid oldest first. An earlier year the rates table holds is owed the larger of its form's line 12 and its FUTA Payable postings (FUTA journalled outside the runs is owed; a credit reduction accrued by journal is already in line 12), each year floored at 0 on its own. When an earlier year's form is above its FUTA Payable postings (a credit reduction the books didn't accrue) and this year shows a balance due, a note names the year, its shortfall and up to how much of this year's deposits it took.
+
+**Notes as codes:** the 940's and the W-2's `notes` come with `noteCodes`, index by index: a stable `code` and its `params` (amounts as strings, rates as fractions, years, states, runs), so a page words each note in its own language. A tie whose words depend on the case (`futa_account` short by exactly the credit reduction, `states` with runs listed) carries `code` and `params` too.
+
+## W-2 and W-3 totals, a preview (`models/payroll/us/w2.ts`, `usW2Totals`)
+
+A calendar year's W-3 by pay date (General Instructions for Forms W-2 and W-3 (2026)): boxes 1, 3, 5 and 7 from the runs' bases, boxes 2, 4 and 6 from the ledger's withheld accounts, boxes 16 to 19 by state and locality. Boxes 8 to 14 aren't in the books.
+
+- **The four quarters tie to the W-3:** box 1 to the 941s' line 2, box 2 to line 3, box 3 to line 5a, box 5 to line 5c, box 7 to line 5b (exactly); boxes 4 and 6 to the employee's half of lines 5a–5c (and 5d) within a cent per employee per run. Box 2 is also tied to the runs' `fit_withheld`. Every difference is named.
+- **States and localities:** a row only where there are wages or tax: a mapping with several states gives every run each one's columns.
+- **Each W-2, by anonymous code**, only when the company keeps employee totals, and only from the runs that kept them: boxes 1 to 7 and 16 to 19, the W-3's box c (how many), and per code the checks a W-2 needs (Social Security wages at most the year's base, FUTA wages at most $7,000, Additional Medicare wages over $200,000). The W-2s add up to the W-3, or the runs without codes are named. Never a name, address or SSN: the W-2s themselves stay with the provider.
+
 ## Reading it
 
 Round 4 (task 103p) wires round 2's readers to the agent, the views and a page. Each answer is a read-only **preview** for a US preparer: Pacioli never files a return or pays a tax.
 
-| Agent tool                | View                                                      | Reads                                                               |
-| ------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------- |
-| `get_payroll_liabilities` | `GET /api/view/payroll-liabilities?from&to`               | what's owed by agency over a period, with deposits and corrections  |
-| `get_deposit_schedule`    | `GET /api/view/deposit-schedule?year&quarter&stated&asOf` | a year's (or a quarter's) schedule and why, each due with its state |
-| `get_form_941`            | `GET /api/view/form-941?year&quarter&stated&asOf`         | a quarter's lines, line 16, the quarter's dues, the ties and notes  |
+| Agent tool                | View                                                      | Reads                                                                 |
+| ------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------- |
+| `get_payroll_liabilities` | `GET /api/view/payroll-liabilities?from&to`               | what's owed by agency over a period, with deposits and corrections    |
+| `get_deposit_schedule`    | `GET /api/view/deposit-schedule?year&quarter&stated&asOf` | a year's (or a quarter's) schedule and why, each due with its state   |
+| `get_form_941`            | `GET /api/view/form-941?year&quarter&stated&asOf`         | a quarter's lines, line 16, the quarter's dues, the ties and notes    |
+| `get_form_940`            | `GET /api/view/form-940?year&asOf`                        | a year's Form 940, Schedule A, Part 5, the FUTA deposits and ties     |
+| `get_w2_totals`           | `GET /api/view/w2-totals?year`                            | a year's W-3 totals, tied to the four 941s (the view: no W-2 by code) |
 
 - **US companies only.** Elsewhere: `BUSINESS_RULE_VIOLATION`, `details.reason` `PAYROLL_NOT_US`. For the 941 and the deposit schedule, a year the rates table lacks (2025 and 2026 today): `VALIDATION_ERROR` on the field that gave it, `details.reason` `PAYROLL_YEAR_UNKNOWN`, in core's words. The liabilities read only the ledger, so they read any year.
 - **A stated schedule** (`stated`: monthly or semiweekly) is a call input, used only where the books don't reach the lookback period. It isn't stored.

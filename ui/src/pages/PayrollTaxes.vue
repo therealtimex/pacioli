@@ -39,6 +39,14 @@ import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import CsvButton from '../components/CsvButton.vue';
 import PayrollTaxesSheet from '../components/PayrollTaxesSheet.vue';
+import PayrollYearSheet from '../components/PayrollYearSheet.vue';
+import {
+  payrollYearCsv,
+  payrollYearFileName,
+  type Form940,
+  type PayrollYear,
+  type W2Totals,
+} from '../lib/payrollYear';
 
 const route = useRoute();
 
@@ -56,6 +64,42 @@ const router = useRouter();
 const asked = computed(() => payrollInputsOf(route.query, today()));
 /** The form, from the address; sent to it by "Show". */
 const form = ref<PayrollInputs>({ ...asked.value });
+
+/**
+ * ui r150 (issue 103, core r104): the quarter (Form 941) or the year
+ * (Form 940 and the W-3), from the address (`part=year`). Only the part
+ * shown is read: the year's two views once per year, never on a quarter
+ * change; the quarter's three once per quarter.
+ */
+const part = computed<'quarter' | 'year'>(() =>
+  route.query.part === 'year' ? 'year' : 'quarter'
+);
+function setPart(p: 'quarter' | 'year') {
+  if (p === part.value) return;
+  const q = payrollQueries(form.value).address;
+  void router.replace({ query: p === 'year' ? { ...q, part: 'year' } : q });
+}
+const yearView = useLoad<{ year: PayrollYear } | { refused: string }>(
+  async () => {
+    const q = { year: asked.value.year };
+    try {
+      const [a, b] = await Promise.all([
+        api.view<{ form940: Form940 }>(token(), 'form-940', q),
+        api.view<{ w2Totals: W2Totals }>(token(), 'w2-totals', q),
+      ]);
+      return { year: { form940: a.form940, w2Totals: b.w2Totals } };
+    } catch (err) {
+      const refused = payrollRefusalKey(err);
+      if (refused) return { refused };
+      throw err;
+    }
+  }
+);
+const yearData = computed(() =>
+  yearView.data.value && 'year' in yearView.data.value
+    ? yearView.data.value.year
+    : null
+);
 
 const view = useLoad<{ taxes: PayrollTaxes } | { refused: string }>(
   async () => {
@@ -95,35 +139,52 @@ const taxes = computed(() =>
 const pastDue = computed(() =>
   taxes.value ? pastDueElsewhere(taxes.value) : []
 );
-const refused = computed(() =>
-  view.data.value && 'refused' in view.data.value
-    ? view.data.value.refused
-    : ''
-);
+const refused = computed(() => {
+  const d = part.value === 'year' ? yearView.data.value : view.data.value;
+  return d && 'refused' in d ? d.refused : '';
+});
 /** The books don't cover the lookback and nothing is stated yet. */
 const needsStated = computed(
-  () => taxes.value !== null && taxes.value.schedule.schedule.value === null
+  () =>
+    part.value === 'quarter' &&
+    taxes.value !== null &&
+    taxes.value.schedule.schedule.value === null
 );
 const showStated = computed(
   () =>
-    needsStated.value ||
+    part.value === 'quarter' &&
+    (needsStated.value ||
     !!asked.value.stated ||
-    (taxes.value !== null && !taxes.value.schedule.schedule.lookback.covered)
+      (taxes.value !== null &&
+        !taxes.value.schedule.schedule.lookback.covered))
 );
 
+/** The address for the form's inputs, in the part shown. */
+const addressOf = (i: PayrollInputs) => {
+  const q = payrollQueries(i).address;
+  return part.value === 'year' ? { ...q, part: 'year' } : q;
+};
 function show() {
-  const q = payrollQueries(form.value).address;
-  const now = payrollQueries(asked.value).address;
-  if (JSON.stringify(q) === JSON.stringify(now)) return void view.load();
+  const q = addressOf(form.value);
+  const now = addressOf(asked.value);
+  if (JSON.stringify(q) === JSON.stringify(now))
+    return void (part.value === 'year' ? yearView.load() : view.load());
   void router.replace({ query: q });
 }
 
-/** One read per question: on open, then by value. */
+/**
+ * One read per question: on open, then by value. The quarter's views are
+ * keyed by the quarter's address; the year's by the year alone, so a
+ * quarter change in the address doesn't read the year again.
+ */
 watch(
-  () => JSON.stringify(payrollQueries(asked.value).address),
+  () =>
+    part.value === 'year'
+      ? `year ${asked.value.year}`
+      : JSON.stringify(payrollQueries(asked.value).address),
   () => {
     form.value = { ...asked.value };
-    void view.load();
+    void (part.value === 'year' ? yearView.load() : view.load());
   },
   { immediate: true }
 );
@@ -150,8 +211,30 @@ watch(taxes, (now) => {
 });
 
 async function csv() {
+  if (part.value === 'year')
+    return yearData.value ? payrollYearCsv(yearData.value) : undefined;
   return taxes.value ? payrollTaxesCsv(taxes.value) : undefined;
 }
+const fileName = computed(() =>
+  part.value === 'year'
+    ? yearData.value
+      ? payrollYearFileName(yearData.value)
+      : ''
+    : taxes.value
+    ? payrollTaxesFileName(taxes.value)
+    : ''
+);
+const shown = computed(() =>
+  part.value === 'year' ? !!yearData.value : !!taxes.value
+);
+const loading = computed(() =>
+  part.value === 'year'
+    ? yearView.loading.value && !yearData.value
+    : view.loading.value && !taxes.value
+);
+const loadError = computed(() =>
+  part.value === 'year' ? yearView.error.value : view.error.value
+);
 const PRINTING = 'payroll-taxes-printing';
 const donePrinting = () => document.body.classList.remove(PRINTING);
 function print() {
@@ -169,11 +252,31 @@ onBeforeUnmount(donePrinting);
   >
     <h1 class="text-2xl font-semibold">{{ t('payrollTaxes.title') }}</h1>
     <Alert tone="warn" data-test="payroll-taxes-preview">{{
-      t('payrollTaxes.preview')
+      t(part === 'year' ? 'payrollTaxes.previewYear' : 'payrollTaxes.preview')
     }}</Alert>
     <Alert v-if="nonprofit" tone="info" data-test="payroll-taxes-no-futa">{{
       t('payrollTaxes.noFuta')
     }}</Alert>
+
+    <!-- ui r150: the quarter (Form 941) or the year (Form 940, W-3). -->
+    <div
+      class="flex flex-wrap gap-2"
+      role="group"
+      :aria-label="t('payrollTaxes.part.label')"
+      data-test="payroll-taxes-part"
+    >
+      <Button
+        v-for="p in ['quarter', 'year'] as const"
+        :key="p"
+        type="button"
+        size="sm"
+        :variant="part === p ? 'primary' : 'outline'"
+        :aria-pressed="part === p ? 'true' : 'false'"
+        :data-test="`payroll-taxes-part-${p}`"
+        @click="setPart(p)"
+        >{{ t(`payrollTaxes.part.${p}`) }}</Button
+      >
+    </div>
 
     <form
       class="grid gap-4 sm:grid-cols-3"
@@ -193,7 +296,7 @@ onBeforeUnmount(donePrinting);
           </option>
         </Select>
       </div>
-      <div class="space-y-1">
+      <div v-if="part === 'quarter'" class="space-y-1">
         <Label for="payroll-taxes-quarter">{{
           t('payrollTaxes.quarter')
         }}</Label>
@@ -231,11 +334,8 @@ onBeforeUnmount(donePrinting);
         <Button type="button" data-test="payroll-taxes-show" @click="show">{{
           t('payrollTaxes.show')
         }}</Button>
-        <span v-if="taxes" class="inline-flex flex-wrap gap-2">
-          <CsvButton
-            :fetch-csv="csv"
-            :file-name="payrollTaxesFileName(taxes)"
-          />
+        <span v-if="shown" class="inline-flex flex-wrap gap-2">
+          <CsvButton :fetch-csv="csv" :file-name="fileName" />
           <Button
             variant="outline"
             size="sm"
@@ -247,7 +347,7 @@ onBeforeUnmount(donePrinting);
       </div>
     </form>
 
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
+    <Alert v-if="loadError" tone="error">{{ loadError }}</Alert>
     <Alert v-if="refused" tone="info" data-test="payroll-taxes-refused">{{
       t(refused)
     }}</Alert>
@@ -257,11 +357,15 @@ onBeforeUnmount(donePrinting);
       data-test="payroll-taxes-needs-stated"
       >{{ t('payrollTaxes.needsStated') }}</Alert
     >
-    <p v-if="view.loading.value && !taxes" class="text-text-muted">
+    <p v-if="loading" class="text-text-muted">
       {{ t('app.loading') }}
     </p>
 
-    <Alert v-if="pastDue.length" tone="warn" data-test="payroll-taxes-past-due">
+    <Alert
+      v-if="part === 'quarter' && pastDue.length"
+      tone="warn"
+      data-test="payroll-taxes-past-due"
+    >
       <ul class="space-y-1">
         <li v-for="x in pastDue" :key="x.quarter">
           {{
@@ -294,6 +398,11 @@ onBeforeUnmount(donePrinting);
       </ul>
     </Alert>
 
-    <PayrollTaxesSheet v-if="taxes" :taxes="taxes" />
+    <PayrollTaxesSheet v-if="part === 'quarter' && taxes" :taxes="taxes" />
+    <PayrollYearSheet
+      v-if="part === 'year' && yearData"
+      :year="yearData"
+      :nonprofit="nonprofit"
+    />
   </main>
 </template>

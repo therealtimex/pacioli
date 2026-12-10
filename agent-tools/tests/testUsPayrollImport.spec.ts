@@ -16,6 +16,7 @@ import { getTestFyo } from 'tests/helpers';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
+import { handleViewRequest } from '../viewHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -562,6 +563,169 @@ test('the US nonprofit chart: no FUTA, and the employer tax account is the compa
       .expenseAccount,
     '6110 - Administrative payroll taxes',
     'employer taxes on the account chosen'
+  );
+});
+
+test("#103 §1d (core r104): employee totals by the company's choice: audited, W-2 columns only, the W-2s by code", async (t) => {
+  const fyo = await company({ country: 'United States' });
+  const bank = await bankOf(fyo);
+  const base = {
+    preset: 'us-payroll',
+    states: ['CA'],
+    localities: ['NYC'],
+    expenseAccount: 'Salary',
+    bankAccount: bank,
+  };
+  const off = await call(fyo, 'set_payroll_mapping', { name: 'P', ...base });
+  t.equal(off.mapping.keepEmployeeTotals, false, 'off by default');
+  const h = off.mapping.sheetHeader as string[];
+  const content = sheet(h, [
+    { code: 'E001', ...ROW },
+    { code: 'E002', ...ROW },
+  ]);
+  const plain = await call(fyo, 'import_payroll_run', {
+    mapping: 'P',
+    period: '2026-01',
+    content,
+    paymentDate: '2026-01-30',
+  });
+  const stored = async () =>
+    (await fyo.db.getAllRaw(ModelNameEnum.PayrollRun, {
+      fields: ['name', 'employeeTotals'],
+      orderBy: 'name',
+      order: 'asc',
+    })) as Any[];
+  t.equal(
+    (await stored())[0].employeeTotals ?? null,
+    null,
+    'without the choice: no code is kept'
+  );
+
+  const on = await call(fyo, 'set_payroll_mapping', {
+    name: 'P',
+    ...base,
+    keepEmployeeTotals: true,
+  });
+  t.deepEqual(
+    [on.changed, on.mapping.keepEmployeeTotals],
+    [true, true],
+    'chosen: a change'
+  );
+  const [audit] = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+    fields: ['kind', 'before', 'after'],
+    filters: { name: on.auditRecord },
+  })) as Any[];
+  t.deepEqual(
+    [
+      audit.kind,
+      JSON.parse(audit.before).keepEmployeeTotals,
+      JSON.parse(audit.after).keepEmployeeTotals,
+    ],
+    ['PayrollMappingChanged', undefined, true],
+    'the audit record says it was chosen'
+  );
+
+  const kept = await call(fyo, 'import_payroll_run', {
+    mapping: 'P',
+    period: '2026-02',
+    content,
+    paymentDate: '2026-02-27',
+  });
+  const run = (await stored()).find((r) => r.name === kept.payrollRun.name);
+  const totals = JSON.parse(run.employeeTotals);
+  t.deepEqual(Object.keys(totals), ['E001', 'E002'], 'by anonymous code');
+  t.deepEqual(
+    Object.keys(totals.E001).sort(),
+    [
+      'addl_medicare',
+      'addl_medicare_wages',
+      'fit_wages',
+      'fit_withheld',
+      'futa_wages',
+      'local_wages_NYC',
+      'local_withheld_NYC',
+      'medicare_employee',
+      'medicare_wages',
+      'ss_employee',
+      'ss_tips',
+      'ss_wages',
+      'state_wages_CA',
+      'state_withheld_CA',
+      'suta_wages_CA',
+    ],
+    'the W-2 columns only: no gross or net pay, no employer tax'
+  );
+  t.deepEqual(
+    [totals.E001.fit_wages, totals.E001.fit_withheld],
+    ['5000.00', '500.00'],
+    "E001's month"
+  );
+
+  for (const je of [plain, kept]) {
+    const d = await fyo.doc.getDoc('JournalEntry', je.journalEntry.name);
+    await d.submit();
+  }
+  const w = await read(fyo, 'get_w2_totals', { year: 2026 });
+  t.deepEqual(
+    w.employees.map((e: Any) => [e.code, e.boxes['1'], e.boxes['2']]),
+    [
+      ['E001', '5000.00', '500.00'],
+      ['E002', '5000.00', '500.00'],
+    ],
+    "the W-2s: February only (January's run kept none)"
+  );
+  t.ok(
+    w.notes.some((n: string) => /Only 1 of the year's 2 runs/.test(n)),
+    'and the run without codes is named'
+  );
+  // The view (verifier r67 S3-1): the W-3 only, even when codes are kept.
+  const owner = 'test-owner-token-payroll-import-0123456789abcdef';
+  const was = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = owner;
+  try {
+    const v = (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'w2-totals' as Any,
+        query: { year: '2026' },
+        headers: { authorization: `Bearer ${owner}` },
+      },
+      { getFyo: () => fyo }
+    )) as { status: number; payload: Any };
+    t.equal(v.status, 200, 'the w2-totals view reads');
+    t.deepEqual(
+      [
+        'employees' in v.payload.w2Totals,
+        v.payload.w2Totals.ties.filter((x: Any) => x.tie.startsWith('w2_box_'))
+          .length,
+        v.payload.w2Totals.w3.c,
+      ],
+      [false, 0, 2],
+      "the view: no W-2 by code and none of their ties; box c's count only"
+    );
+    t.notOk(
+      /E00[12]/.test(JSON.stringify(v.payload)),
+      'no code anywhere in the view'
+    );
+  } finally {
+    if (was === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = was;
+  }
+
+  const vn = await refusal(fyo, 'set_payroll_mapping', {
+    name: 'Q',
+    expenseAccount: 'Salary',
+    payableAccount: 'Payroll Payable',
+    columns: [
+      { column: 'gross', kind: 'gross' },
+      { column: 'net', kind: 'net' },
+    ],
+    keepEmployeeTotals: true,
+  });
+  t.equal(
+    vn.details?.field,
+    'keepEmployeeTotals',
+    `us-payroll only: ${vn.message}`
   );
 });
 

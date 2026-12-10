@@ -39,6 +39,14 @@
       "readOnly": true
     },
     {
+      "fieldname": "keepEmployeeTotals",
+      "label": "Keep Totals by Employee Code",
+      "fieldtype": "Check",
+      "default": false,
+      "readOnly": true,
+      "description": "Pacioli (#103, plan §1d): the company's choice to keep each anonymous employee code's W-2 totals (wage bases and taxes withheld) on its runs, for the W-2 totals and the per-employee checks. Never a name or ID. Off by default; set with set_payroll_mapping, recorded in its audit record."
+    },
+    {
       "fieldname": "columns",
       "label": "Columns",
       "fieldtype": "Table",

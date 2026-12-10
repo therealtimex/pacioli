@@ -397,6 +397,9 @@ export const VIEW_ROUTES = [
   'payroll-liabilities',
   'deposit-schedule',
   'form-941',
+  // #103 (core r104): the year's Form 940 and W-3 totals, previews.
+  'form-940',
+  'w2-totals',
   'bank',
   'bank-lines',
   'agent-actions',
@@ -1259,6 +1262,11 @@ const form941Query = s.object({
   ...payrollSchedule,
 });
 const payrollLiabilitiesQuery = s.object(periodQuery);
+const form940Query = s.object({
+  year: payrollYear,
+  asOf: s.optional(s.date('Deposit states measured to this day.')),
+});
+const w2TotalsQuery = s.object({ year: payrollYear });
 const form990Query = s.object({
   fiscalYear: s.string({
     pattern: /^\d{4}$/,
@@ -2637,6 +2645,40 @@ const ROUTES: Record<
           asOf: q.asOf,
         })
       ),
+    };
+  },
+
+  // #103 (core r104): the year's Form 940, as get_form_940 gives it.
+  async 'form-940'(fyo, query) {
+    const q = parse<InferShape<typeof form940Query.shape>>(form940Query, query);
+    return {
+      form940: await read(
+        fyo,
+        'get_form_940',
+        defined({ year: Number(q.year), asOf: q.asOf })
+      ),
+    };
+  },
+
+  // #103 (core r104). Lead's condition for these previews (103p PLAN):
+  // nothing per person. The W-3's totals, their ties and the count of
+  // W-2s; each W-2 by code stays with the agent tool (get_w2_totals).
+  async 'w2-totals'(fyo, query) {
+    const q = parse<InferShape<typeof w2TotalsQuery.shape>>(
+      w2TotalsQuery,
+      query
+    );
+    const out = (await read(fyo, 'get_w2_totals', {
+      year: Number(q.year),
+    })) as Record<string, unknown> & { ties: { tie: string }[] };
+    const w2Totals = Object.fromEntries(
+      Object.entries(out).filter(([k]) => k !== 'employees')
+    );
+    return {
+      w2Totals: {
+        ...w2Totals,
+        ties: out.ties.filter((t) => !t.tie.startsWith('w2_box_')),
+      },
     };
   },
 
