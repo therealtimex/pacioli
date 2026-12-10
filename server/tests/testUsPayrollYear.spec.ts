@@ -575,6 +575,45 @@ test('W-2 per code: a run imported without them leaves the W-2s short, and says 
   t.end();
 });
 
+test('a run keeps only W-2 columns per code, under an anonymous code (recordPayrollRun refuses the rest)', async (t) => {
+  const b = await books();
+  const entry = await je(b.fyo, '2026-03-25', [
+    ['Salary', 'debit', '100.00'],
+    [b.a.payable, 'credit', '100.00'],
+  ]);
+  const run = (employeeTotals: EmployeeTotals) =>
+    recordPayrollRun(b.fyo, {
+      mapping: b.mapping,
+      period: '2026-03',
+      runLabel: `g${++label}`,
+      payDate: '2026-03-25',
+      employees: 1,
+      columns: [
+        { column: 'gross_pay', kind: 'gross', account: null, total: '100.00' },
+        { column: 'net_pay', kind: 'net', account: null, total: '100.00' },
+      ],
+      journalEntry: entry,
+      netPayment: null,
+      sheetSha256: SHA,
+      employeeTotals,
+    }).catch((e: Error) => e);
+  const gross = await run({ E001: { gross_pay: '100.00' } });
+  t.ok(
+    gross instanceof Error && /E001: gross_pay/.test(gross.message),
+    `gross pay isn't a W-2 column: ${String(gross)}`
+  );
+  const ssn = await run({ '123-45-6789': { fit_wages: '100.00' } });
+  t.ok(
+    ssn instanceof Error && /isn't an anonymous code/.test(ssn.message),
+    'an SSN-shaped code is refused'
+  );
+  t.notOk(
+    ssn instanceof Error && ssn.message.includes('123-45-6789'),
+    "and isn't repeated in the refusal"
+  );
+  t.end();
+});
+
 test('W-2: 2027 refused, nothing guessed', async (t) => {
   const e = await usW2Totals(ex.fyo, { year: 2027 }).catch((x) => x);
   t.ok(e instanceof PayrollYearError, 'refused');

@@ -92,9 +92,16 @@ export async function recordPayrollRun(
   for (const c of run.columns)
     if (!KINDS.includes(c.kind) || !amount.test(c.total))
       throw new Error(`columns: ${c.column}: kind ${c.kind}, total ${c.total}`);
-  for (const [code, cols] of Object.entries(run.employeeTotals ?? {})) {
+  for (const [i, [code, cols]] of Object.entries(
+    run.employeeTotals ?? {}
+  ).entries()) {
+    // The code isn't repeated: one shaped like an SSN mustn't reach a log.
     if (!CODE.test(code) || /\d{9}/.test(code.replace(/[-_]/g, '')))
-      throw new Error(`employeeTotals: ${code} isn't an anonymous code`);
+      throw new Error(
+        `employeeTotals: code ${
+          i + 1
+        } isn't an anonymous code (letters, digits, "-" and "_", no run of 9 digits)`
+      );
     for (const [c, v] of Object.entries(cols))
       if (!EMPLOYEE_TOTAL_COLUMN.test(c) || !amount.test(v))
         throw new Error(`employeeTotals: ${code}: ${c} ${v}`);
