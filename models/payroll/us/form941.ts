@@ -207,7 +207,16 @@ export async function usForm941Preview(
   const days = [...byDay.entries()]
     .sort(([x], [z]) => x.localeCompare(z))
     .map(([date, v]) => ({ date, liability: toAmount(v) }));
-  const under = mine.some((d) => d.kind === 'with-return');
+  // Line 16's first box (941 instructions 03/2026): line 12 under $2,500
+  // this quarter, or last quarter (a with-return due), with no $100,000
+  // next-day obligation in the quarter. Semiweekly or not: a quarter after
+  // the switch with little or no tax gets it, and no Schedule B ("Don't
+  // complete Schedule B if ... line 12 ... is less than $2,500", Schedule
+  // B instructions 06/2025; core r101).
+  const nextDayHere = mine.some((d) => d.kind === 'next-day');
+  const under =
+    mine.some((d) => d.kind === 'with-return') ||
+    (l12 < 250000n && !nextDayHere);
   // Line 16's boxes: monthly "for the entire quarter", semiweekly "for any
   // part of this quarter" (task 103p, FINDING-line16): a monthly depositor
   // whose taxes reached $100,000 is semiweekly from the next day (Pub 15

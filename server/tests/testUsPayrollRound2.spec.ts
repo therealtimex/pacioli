@@ -759,8 +759,11 @@ test('$100,000 next day: due the next business day; a monthly depositor becomes 
     ).line16.box;
   t.deepEqual(
     [await box(2025, 2), await box(2025, 3), await box(2025, 4)],
-    ['monthly', 'semiweekly', 'semiweekly'],
-    'line 16: monthly in Q2; semiweekly in Q3 (from August 15) and Q4'
+    // core r101: Q2 and Q4 have no taxes (line 12 0.00, no next-day): the
+    // first box, monthly or semiweekly alike (941 instructions 03/2026,
+    // line 16; Schedule B instructions 06/2025: no Schedule B under $2,500).
+    ['under-2500', 'semiweekly', 'under-2500'],
+    'line 16: Q2 and Q4 without taxes the first box; semiweekly in Q3 (from August 15)'
   );
   await payRun(b, { payDate: '2026-01-07', ...big });
   const s26 = await usDepositSchedule(b.fyo, {

@@ -24,6 +24,7 @@
  * - **Quán Thử** (over all year): 1.5 billion of revenue in 2025 (a
  *   journal entry), and one till session of 100 million in January 2026.
  */
+import { companyToday } from 'models/companyTimeZone';
 import test from 'tape';
 import type { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -724,6 +725,38 @@ test('the tax status: dated, the owner sets it, audited, a change mid-year from 
     refused.status >= 400 && /household/.test(refused.payload.error),
     `a company that is not a household: refused (${refused.payload.error})`
   );
+  // core r101 (core-dev's 112 reading S4-2, now 116-1's dated type is in):
+  // the status needs a household on its own day, as MicroTaxGroup does.
+  const became = await settings(sme.fyo, {
+    organizationType: 'household',
+    approverId: 'x',
+    approverKind: 'human',
+    reason: 'chuyển sang hộ kinh doanh',
+  });
+  t.equal(became.status, 200, 'a TT133 company becomes a household today');
+  const today = await companyToday(sme.fyo);
+  const yesterday = new Date(`${today}T00:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  const dayBefore = yesterday.toISOString().slice(0, 10);
+  const early = await settings(sme.fyo, {
+    householdTaxStatus: { status: 'notSubject', effectiveFrom: dayBefore },
+    approverId: 'x',
+    approverKind: 'human',
+    reason: 'x',
+  });
+  t.ok(
+    early.status >= 400 &&
+      early.payload.details?.reason === 'NOT_HOUSEHOLD' &&
+      early.payload.error.includes(dayBefore),
+    `dated the day before it became one: refused, naming the day (${early.payload.error})`
+  );
+  const fromToday = await settings(sme.fyo, {
+    householdTaxStatus: { status: 'notSubject', effectiveFrom: today },
+    approverId: 'x',
+    approverKind: 'human',
+    reason: 'x',
+  });
+  t.equal(fromToday.status, 200, 'from the day it became one: set');
   t.ok(
     /agent/i.test(
       await cafe.refusal('set_household_tax_status', {

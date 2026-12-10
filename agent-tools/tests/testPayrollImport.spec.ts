@@ -15,6 +15,8 @@
  * below are made up (shared rule 9).
  */
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
@@ -876,6 +878,69 @@ test('set_payroll_mapping: a mapping of its own columns, and refusals', async (t
   t.notOk(await fyo.db.exists('PayrollMapping', 'Bad'), 'nothing saved');
   const none = await refusal('get_payroll_mappings', { name: 'Bad' }, true);
   t.equal(none.code, 'NOT_FOUND');
+});
+
+// core r101 (agent r185 S4): a three-decimal currency (KWD) records its
+// run: PayrollRun keeps up to three decimals outside the US (cents in it).
+test('import_payroll_run: a KWD company (three decimals) records its run', async (t) => {
+  const kw = getTestFyo({ postingGate: approvalsPostingGate });
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(kw, {
+      companyName: 'Synthetic Trading W.L.L.',
+      country: 'Kuwait',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+    } as never),
+    kw
+  );
+  let n = 0;
+  const run = async (tool: string, input: Record<string, unknown>) =>
+    (
+      await invokeAgentTool(kw, tool, {
+        idempotencyKey: `kwd-${tool}-${++n}`,
+        agentId: 'payroll-agent',
+        reason: 'kwd payroll',
+        ...input,
+      })
+    ).result as Record<string, unknown>;
+  await run('set_payroll_mapping', {
+    name: 'KWD',
+    payableAccount: 'Payroll Payable',
+    expenseAccount: 'Salary',
+    bankAccount: 'Cash',
+    columns: [
+      { column: 'basic', kind: 'gross' },
+      { column: 'takeHome', kind: 'net' },
+    ],
+  });
+  const csv = ['code,basic,takeHome', 'K-01,750.125,750.125'].join('\n');
+  const dry = await run('import_payroll_run', {
+    mapping: 'KWD',
+    period: '2026-03',
+    content: csv,
+    dryRun: true,
+  });
+  t.notEqual(dry.payrollRun, null, 'the dry run says a run will be recorded');
+  const imp = await run('import_payroll_run', {
+    mapping: 'KWD',
+    period: '2026-03',
+    content: csv,
+  });
+  const rec = imp.payrollRun as { name: string } | null;
+  t.ok(rec?.name, `recorded: ${String(rec?.name)}`);
+  const [row] = (await kw.db.getAllRaw('PayrollRun', {
+    fields: ['columns'],
+    filters: { name: rec?.name ?? '' },
+  })) as { columns: string }[];
+  t.deepEqual(
+    (JSON.parse(row?.columns ?? '[]') as { total: string }[]).map(
+      (c) => c.total
+    ),
+    ['750.125', '750.125'],
+    'its totals, to the fils'
+  );
+  await kw.close();
 });
 
 closeTestFyo(fyo, __filename);

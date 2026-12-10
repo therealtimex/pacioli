@@ -20,7 +20,10 @@ import { Fyo } from 'fyo';
 import { storedOrganizationType } from 'models/organizationType';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
-import { recordPayrollRun } from 'models/payroll/payrollRun';
+import {
+  payrollRunDecimals,
+  recordPayrollRun,
+} from 'models/payroll/payrollRun';
 import {
   ensureUsPayrollAccounts,
   PayrollAccountsError,
@@ -924,11 +927,13 @@ function logPayrollRequest(input: Record<string, unknown>) {
 }
 
 /**
- * PayrollRun keeps totals at cents at most (core's recordPayrollRun), so a
- * company whose currency has three decimals (e.g. KWD) has no run record;
- * its import says so (`payrollRun: null`). Its drafts are unchanged.
+ * PayrollRun keeps totals at cents, or at the company currency's own minor
+ * unit when that is finer (KWD three decimals; core's payrollRunDecimals,
+ * core r101), so a run is recorded for a KWD company too; finer than that,
+ * the import says so (`payrollRun: null`). Its drafts are unchanged.
  */
-const runRecordable = (decimals: number) => decimals <= 2;
+const runRecordable = (fyo: Fyo, decimals: number) =>
+  decimals <= payrollRunDecimals(fyo);
 
 /** A dry run's checks, as recordPayrollRun would store them. */
 async function previewChecks(
@@ -1145,7 +1150,7 @@ export const importPayrollRunTool: WriteTool = {
           dryRun: true,
           lines: linesOut(entry.lines, decimals),
           netPaymentLines: linesOut(netLines, decimals),
-          payrollRun: runRecordable(decimals)
+          payrollRun: runRecordable(fyo, decimals)
             ? {
                 name: null,
                 checks: await previewChecks(
@@ -1207,7 +1212,7 @@ export const importPayrollRunTool: WriteTool = {
       }
       // #103 F (contract r97 §C): the run's totals by column, beside its
       // drafts, in this transaction. Its journal entry stays the truth.
-      const run = runRecordable(decimals)
+      const run = runRecordable(fyo, decimals)
         ? await recordPayrollRun(fyo, {
             mapping: mapping.name,
             period: input.period,

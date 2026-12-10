@@ -13,6 +13,7 @@
  *   and returned. Other countries' runs store none.
  */
 import type { Fyo } from 'fyo';
+import { getCurrencyMinorUnit } from 'utils/currency';
 import { ModelNameEnum } from 'models/types';
 import { reportingPack, US_NONPROFIT } from 'models/statements/packWords';
 import { storedCalendarDate } from 'utils/dates';
@@ -22,8 +23,15 @@ const KINDS = ['gross', 'deduction', 'employer', 'net', 'basis'];
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const LABEL = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
-// Cents at most, as the checks read them (core-verify r61 S4-2).
-const AMOUNT = /^-?\d+(\.\d{1,2})?$/;
+// Cents at most (core-verify r61 S4-2; the US checks read cents, and USD
+// has two), unless the company's currency has a finer minor unit (KWD, BHD,
+// OMR: three decimals), which a run keeps (core r101, agent r185 S4).
+
+/** The most decimals a run's totals may carry for this company. */
+export function payrollRunDecimals(fyo: Fyo): number {
+  const currency = fyo.singles.SystemSettings?.currency as string | undefined;
+  return Math.max(2, getCurrencyMinorUnit(currency)?.decimals ?? 2);
+}
 const SHA = /^[0-9a-f]{64}$/;
 
 export interface PayrollRunInput {
@@ -58,11 +66,13 @@ export async function recordPayrollRun(
   if (!Number.isInteger(run.employees) || run.employees < 1)
     throw new Error(`employees: not a positive count: ${run.employees}`);
   if (!SHA.test(run.sheetSha256)) throw new Error('sheetSha256: not a SHA-256');
+  const us = fyo.singles.SystemSettings?.countryCode === 'us';
+  const places = payrollRunDecimals(fyo);
+  const amount = new RegExp(`^-?\\d+(\\.\\d{1,${places}})?$`);
   for (const c of run.columns)
-    if (!KINDS.includes(c.kind) || !AMOUNT.test(c.total))
+    if (!KINDS.includes(c.kind) || !amount.test(c.total))
       throw new Error(`columns: ${c.column}: kind ${c.kind}, total ${c.total}`);
 
-  const us = fyo.singles.SystemSettings?.countryCode === 'us';
   const checks = us
     ? usRunChecks({
         payDate: run.payDate,
