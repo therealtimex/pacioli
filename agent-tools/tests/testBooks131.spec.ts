@@ -262,6 +262,11 @@ test('setup: household H, PIT on taxable income from 2026-01-01', async (t) => {
     ['635', 1],
     ['1121', -1],
   ]);
+  // Bank interest received: financial income (515), not line 1's sales.
+  n.LAI_NH = await journal(H, '2026-03-07', 'Lãi tiền gửi', [
+    ['1121', 1],
+    ['515', -1],
+  ]);
   n.PHAT = await journal(H, '2026-03-06', 'Tiền phạt', [
     ['811', 2],
     ['1111', -2],
@@ -453,7 +458,7 @@ test('r131 S2c-HKD: revenue; six kinds of costs; (3) = (1) − (2); the PIT wait
       ['3. Chênh', [['groupTotal', M(-34)]]],
       ['4. Tổng ', [['payablePit', DECREE_68]]],
     ],
-    'the rice used 80 (a), wages 8 (b), power 6 (d), interest 1 (đ); the fine 2 and the two taxes 3 + 4 in e; 70 − 104 = −34, a loss'
+    'the rice used 80 (a), wages 8 (b), power 6 (d), interest 1 (đ); the fine 2 and the two taxes 3 + 4 in e; 70 − 104 = −34, a loss; the bank interest (515) is not line 1’s sales'
   );
   t.deepEqual(
     ties(b),
@@ -541,9 +546,9 @@ test('r131 S2e-HKD: cash, then non-term deposits; in and out; ties', async (t) =
         'Tiền gửi không kỳ hạn',
         [
           ['Tiền gửi đầu kỳ', '0.00'],
-          ['Tổng gửi vào trong kỳ', M(200)],
+          ['Tổng gửi vào trong kỳ', M(200 + 1)],
           ['Tổng tiền rút ra trong kỳ', ''],
-          ['Tiền gửi cuối kỳ', M(200 - 6 - 1)],
+          ['Tiền gửi cuối kỳ', M(200 - 6 - 1 + 1)],
         ],
       ],
     ],
