@@ -18,7 +18,10 @@ import type {
   AccountTableDefinition,
   FormDefinition,
 } from 'regional/forms/types';
-import { storedOrganizationType } from 'models/organizationType';
+import {
+  organizationTypeOn,
+  storedOrganizationType,
+} from 'models/organizationType';
 import { AgentToolError, fieldError } from '../errors';
 import { hiddenChartType, notOnHiddenChartWords } from '../hiddenChartRefusal';
 import {
@@ -50,11 +53,17 @@ export const STATUTORY_FORM_CSV_LAYOUT = [
 export async function assertFormForCompany(
   fyo: Fyo,
   def: Pick<FormDefinition, 'id' | 'appliesTo'>,
-  what = def.id
+  what = def.id,
+  /**
+   * task 112b v2 (core-dev's S2): the read's own day (a position form's
+   * asOf, a period form's toDate): the type in force then decides. Not
+   * given: today's.
+   */
+  day?: string
 ): Promise<void> {
   // task 112b: a type that keeps TT133's chart hidden (household, micro).
   if (def.appliesTo.exceptHiddenChart) {
-    const hidden = await hiddenChartType(fyo);
+    const hidden = await hiddenChartType(fyo, day);
     if (hidden)
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
@@ -70,7 +79,11 @@ export async function assertFormForCompany(
   const except = def.appliesTo.exceptOrganizationTypes ?? [];
   const only = def.appliesTo.organizationTypes ?? [];
   if (!except.length && !only.length) return;
-  const type = await storedOrganizationType(fyo);
+  // core-dev's S4: the same day (a tt99 change can't follow a posting, so
+  // this is today's type in practice).
+  const type = day
+    ? await organizationTypeOn(fyo, day)
+    : await storedOrganizationType(fyo);
   const refused =
     (type && except.includes(type)) ||
     (only.length > 0 && !(type && only.includes(type)));
@@ -303,7 +316,7 @@ export async function readStatutoryForm(
       'NOT_FOUND'
     );
   }
-  await assertFormForCompany(ctx.fyo, def);
+  await assertFormForCompany(ctx.fyo, def, def.id, args.asOf ?? args.toDate);
   if (def.kind === 'position' && (args.fromDate || args.toDate)) {
     throw fieldError(
       'fromDate',

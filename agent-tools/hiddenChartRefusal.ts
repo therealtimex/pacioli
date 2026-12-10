@@ -7,19 +7,31 @@
  * B01–B09-DNN, F01-DNN), marked `exceptHiddenChart`, don't apply to it.
  * Asked for by address, each is refused in these words, the same for the
  * book or form, its CSV and its PDF.
+ *
+ * The type is the one in force on the read's own day (core-dev's S2 on
+ * DONE v1): a company that becomes micro from a year's start still reads
+ * the year before's DNN statements, and an enterprise that becomes a
+ * household mid-year the months before.
  */
 import type { Fyo } from 'fyo';
 import {
   ORGANIZATION_TYPES,
+  organizationTypeOn,
   storedOrganizationType,
 } from 'models/organizationType';
 
 /**
- * The company's type when its chart is hidden (the type's `hiddenChart`),
+ * The company's type on `day` (today when not given: the lists, which
+ * have no period) when its chart is hidden (the type's `hiddenChart`),
  * else null.
  */
-export async function hiddenChartType(fyo: Fyo): Promise<string | null> {
-  const type = await storedOrganizationType(fyo);
+export async function hiddenChartType(
+  fyo: Fyo,
+  day?: string
+): Promise<string | null> {
+  const type = day
+    ? await organizationTypeOn(fyo, day)
+    : await storedOrganizationType(fyo);
   if (!type) return null;
   return ORGANIZATION_TYPES.find((t) => t.value === type)?.hiddenChart
     ? type
@@ -40,6 +52,6 @@ export function notOnHiddenChartWords(
   if (type === 'household')
     return `${what}: ${id} is a Circular 133/2016 ${thing} for an enterprise. This company is a household business (organization type household), which is not an enterprise: it keeps Circular 152/2025's books instead, VN-S1a-HKD or VN-S2a-HKD by its tax status (list_accounting_books; the household page, GET /api/view/household). Nothing was read.`;
   if (type === 'micro')
-    return `${what}: ${id} is a Circular 133/2016 ${thing}. This company is a micro-enterprise (organization type micro), which keeps Circular 58/2026's books and statements instead, by its tax group (list_accounting_books lists those Pacioli has built); its Circular 133 chart is only kept underneath. Nothing was read.`;
+    return `${what}: ${id} is a Circular 133/2016 ${thing}. This company is a micro-enterprise (organization type micro), which keeps Circular 58/2026's books and statements instead (for a fiscal year starting before 1 July 2026, Circular 132/2018's), by its tax group (microTaxGroup, set by the owner in GET/POST /api/approvals/settings; list_accounting_books lists the books Pacioli has built); its Circular 133 chart is only kept underneath. Nothing was read.`;
   return `${what}: ${id} is a Circular 133/2016 ${thing}, and this company's type (${type}) keeps its own books on a hidden Circular 133 chart. Nothing was read.`;
 }

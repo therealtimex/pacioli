@@ -10,7 +10,10 @@
  */
 import { createHash } from 'crypto';
 import { Fyo } from 'fyo';
-import { storedOrganizationType } from 'models/organizationType';
+import {
+  organizationTypeOn,
+  storedOrganizationType,
+} from 'models/organizationType';
 import { ACCOUNTING_BOOKS, findBook } from 'regional/books';
 import type { AccountingBookDefinition } from 'regional/books/types';
 import { getCountryInfo } from 'utils/misc';
@@ -140,17 +143,24 @@ type BookToolArgs = InferShape<typeof bookInput.shape>;
 export async function assertBookForCompany(
   fyo: Fyo,
   def: Pick<AccountingBookDefinition, 'id' | 'appliesTo'>,
-  what = def.id
+  what = def.id,
+  /**
+   * task 112b v2 (core-dev's S2): the book's last day: the type in force
+   * then decides. Not given: today's.
+   */
+  day?: string
 ): Promise<void> {
   let type: string | null = null;
   let words = '';
   if (def.appliesTo.exceptHiddenChart) {
-    type = await hiddenChartType(fyo);
+    type = await hiddenChartType(fyo, day);
     if (type) words = notOnHiddenChartWords(what, def.id, 'book', type);
   }
   const except = def.appliesTo.exceptOrganizationTypes ?? [];
   if (!words && except.length) {
-    const stored = await storedOrganizationType(fyo);
+    const stored = day
+      ? await organizationTypeOn(fyo, day)
+      : await storedOrganizationType(fyo);
     if (stored && except.includes(stored)) {
       type = stored;
       words = `${what}: ${def.id} is not for organization type ${stored}. Nothing was read.`;
@@ -180,7 +190,7 @@ export async function readAccountingBook(
       'NOT_FOUND'
     );
   }
-  await assertBookForCompany(ctx.fyo, def);
+  await assertBookForCompany(ctx.fyo, def, def.id, args.toDate);
   if (args.toDate < args.fromDate)
     throw fieldError('toDate', 'must be on or after fromDate');
   if (
