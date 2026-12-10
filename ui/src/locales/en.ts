@@ -4583,6 +4583,7 @@ export default language({
       'The books Circular 133 asks a small or medium company to keep, read from the ledger in the circular’s own columns. A preview: Pacioli never files.',
     'books.intro.tt99': 'The books Circular 99/2025 asks an enterprise to keep, read from the ledger in the forms’ own columns (the circular gives its forms for reference: a company may design its own). A preview: Pacioli never files.',
     'books.formsLink': 'The statutory forms',
+    'books.earlierTypeLine': 'Until {to}, this company’s type was {type}: its books for those days are read with a period ending by {to}.',
     'forms.booksLink': 'Accounting books (Circular 133)',
     'forms.booksLink.tt99': 'Accounting books (Circular 99)',
     'books.all': 'All books',

@@ -21,6 +21,11 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - **01/GTGT:** a household (01/CNKD) or a micro-enterprise paying VAT as a % of revenue (04/GTGT) is told which form is its own.
 
 ### Changed
+- **Vietnam and the United States: the follow-ups to ui r149 and r150** ([#116](https://github.com/therealtimex/pacioli/issues/116), [#103](https://github.com/therealtimex/pacioli/issues/103), ui r151; Product/UX and verifier-2 on r149–r150).
+  - **The links between Statutory forms and Accounting books keep the period.** A company that became a household mid-year, reading the days before the change, now opens Circular 133's books for those days, not the household's books for the fiscal year.
+  - **Accounting books says until when the earlier type's books read**, with a link that sets that period, as Statutory forms does. After either page's link, focus goes to the form choice or the first book.
+  - **The payroll year's CSV** lists the W-3's ties in box order, as the page does, and carries line 13's and Schedule A's notes in its note column. In Vietnamese, "Carried in" now reads "Chuyển từ quý trước".
+  - **Tests:** five ui specs sign out and take back their globals at their end, so a Vietnamese company no longer stays signed in for the next file. The build cache keeps only the newest three source states of each kind. The gallery's frame-height check measures the review bar's height instead of assuming it.
 - **Vietnam (micro-enterprises): the tax group's follow-ups** ([#116](https://github.com/therealtimex/pacioli/issues/116), tools r146; Product/UX on r144b, verifier-2 on r145).
   - **The change log in words:** a tax group change reads "Tax group: none → 2 (VAT as a % of revenue, CIT on taxable income), from 2026-07-01" instead of `set_micro_tax_group`; a type change says the day it takes effect; a waiting change taken back reads as one ("Taken back: the change to Micro-enterprise from 2027-01-01; the type stays Small or medium enterprise").
   - **A first tax group** on a company that has been micro since setup now starts at the fiscal year's start, not today, so the months before today keep their books.

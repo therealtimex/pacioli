@@ -82,9 +82,57 @@ function buildInto(kind: BuildKind, out: string) {
 }
 
 /** The kept build for these sources, made now if there is none. */
+/**
+ * ui r151 (verifier-2 r108 S4): the cache keeps only the newest few source
+ * states of each kind. A state is newest by when it was last built or used
+ * (a hit touches it), so a worktree switching between two branches keeps
+ * both. The folders being built (`.kind-…`) are never touched.
+ */
+export const KEEP_STATES = 3;
+
+export function evictOld(
+  kind: BuildKind,
+  dir = cacheDir(),
+  keep = KEEP_STATES
+): string[] {
+  let names: string[];
+  try {
+    names = fs.readdirSync(dir).filter((n) => n.startsWith(`${kind}-`));
+  } catch {
+    return [];
+  }
+  const states = names
+    .map((n) => {
+      try {
+        return { n, at: fs.statSync(path.join(dir, n)).mtimeMs };
+      } catch {
+        return null;
+      }
+    })
+    .filter((x): x is { n: string; at: number } => !!x)
+    .sort((a, b) => b.at - a.at || (a.n < b.n ? -1 : 1));
+  const gone = states.slice(keep).map((x) => x.n);
+  for (const n of gone)
+    fs.rmSync(path.join(dir, n), { recursive: true, force: true });
+  return gone;
+}
+
+function touch(dir: string) {
+  const now = new Date();
+  try {
+    fs.utimesSync(dir, now, now);
+  } catch {
+    // Another run evicted it meanwhile: the copy then fails and builds.
+  }
+}
+
 export function cached(kind: BuildKind): string {
   const dir = path.join(cacheDir(), `${kind}-${buildKey(kind)}`);
-  if (fs.existsSync(path.join(dir, 'index.html'))) return dir;
+  if (fs.existsSync(path.join(dir, 'index.html'))) {
+    touch(dir);
+    evictOld(kind);
+    return dir;
+  }
   fs.mkdirSync(cacheDir(), { recursive: true });
   const tmp = fs.mkdtempSync(path.join(cacheDir(), `.${kind}-`));
   const out = path.join(tmp, 'out');
@@ -100,6 +148,8 @@ export function cached(kind: BuildKind): string {
     // Only this call's own folder: empty after the rename, else its build.
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+  touch(dir);
+  evictOld(kind);
   return dir;
 }
 

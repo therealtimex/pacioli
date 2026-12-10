@@ -4774,6 +4774,7 @@ export default language({
       'Księgi, które okólnik 133 każe prowadzić małej lub średniej firmie, odczytane z księgi głównej w kolumnach samego okólnika. Podgląd: Pacioli niczego nie składa.',
     'books.intro.tt99': 'Księgi, które okólnik 99/2025 każe prowadzić przedsiębiorstwu, odczytane z księgi głównej w kolumnach samych wzorów (okólnik podaje wzory do wglądu: firma może zaprojektować własne). Podgląd: Pacioli niczego nie składa.',
     'books.formsLink': 'Formularze ustawowe',
+    'books.earlierTypeLine': 'Do {to} typem tej firmy był: {type}; jej księgi za ten czas odczytuje się dla okresu kończącego się najpóźniej {to}.',
     'forms.booksLink': 'Księgi rachunkowe (okólnik 133)',
     'forms.booksLink.tt99': 'Księgi rachunkowe (okólnik 99)',
     'books.all': 'Wszystkie księgi',
