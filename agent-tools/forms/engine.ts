@@ -49,6 +49,7 @@ import { getTrialBalance } from '../tools/trialBalance';
 import {
   booksStartDate,
   bookStartOpeningRowsOn,
+  moveBookStartOpening,
 } from 'reports/statements/ledger';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { ToolContext } from '../types';
@@ -413,13 +414,25 @@ export async function evaluateForm(
    * The rows a column reads: a position form's opening column with the
    * book-start opening entries (openingAt).
    */
-  const columnRows = (span: ColumnSpan, byParty: boolean) =>
+  const columnRows = (span: ColumnSpan, byParty: boolean, bookStart = false) =>
     def.kind === 'position' && span.key === 'opening'
       ? openingAt(span.toDate, byParty)
-      : trialBalance(span, byParty);
-  const trialBalance = async (span: ColumnSpan, byParty: boolean) => {
+      : trialBalance(span, byParty, bookStart);
+  /**
+   * core2 r127 (the lead's one book-start rule): with `bookStart`, a
+   * movement table (`byColumn`) follows B01: the rows of the opening
+   * entries that start the books on the span's first day are its opening
+   * column, not an increase (moveBookStartOpening). Closing is unchanged.
+   */
+  const trialBalance = async (
+    span: ColumnSpan,
+    byParty: boolean,
+    bookStart = false
+  ) => {
     // By dates: a movement table's four columns read one trial balance.
-    const key = `${span.fromDate}|${span.toDate}|${byParty ? 1 : 0}`;
+    const key = `${span.fromDate}|${span.toDate}|${byParty ? 1 : 0}|${
+      bookStart ? 1 : 0
+    }`;
     if (!tbCache.has(key)) {
       const out = (await getTrialBalance.run(ctx, {
         fromDate: span.fromDate,
@@ -434,6 +447,13 @@ export async function evaluateForm(
             }
           : {}),
       })) as { accounts: TbRow[] };
+      if (bookStart)
+        await moveBookStartOpening(
+          ctx.fyo,
+          span.fromDate,
+          out.accounts,
+          byParty
+        );
       tbCache.set(key, out.accounts);
     }
     return tbCache.get(key)!;
@@ -533,7 +553,11 @@ export async function evaluateForm(
           const rows =
             term.measure === 'openingBalance'
               ? await openingAt(addDays(span.fromDate, -1), !!term.byParty)
-              : await columnRows(span, !!term.byParty);
+              : await columnRows(
+                  span,
+                  !!term.byParty,
+                  term.measure === 'byColumn'
+                );
           const taken = rows.filter((r) =>
             termTakes(term, {
               name: r.account,
