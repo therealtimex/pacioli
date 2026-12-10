@@ -978,6 +978,66 @@ test('#102 r138d (Product/UX r138c): self-employment tax and state income tax ar
   t.end();
 });
 
+test('#102 r138e (verifier-2 r138d S3-1): federal highway use, excise and fuel taxes are taxes (Schedule C 23, 1120 17); only federal income tax is outside', async (t) => {
+  await own(P, 'Federal Highway Use Tax', 'Indirect Expenses');
+  await post(P, '2026-08-31', [
+    ['Federal Highway Use Tax', 550, 0],
+    ['Cash', 0, 550],
+  ]);
+  const r = (
+    await invokeAgentTool(P, 'get_schedule_c_summary', { year: '2026' })
+  ).result as Any;
+  const y = FORM_1120_YEARS[0];
+  t.deepEqual(
+    [
+      r.lines
+        .find((l: Any) => l.line === '23')
+        .accounts.map((a: Any) => [a.account, a.amount, a.by]),
+      r.outside.map((x: Any) => x.account),
+      [
+        'Federal Highway Use Tax',
+        'Federal Excise Tax',
+        'Federal Fuel Tax',
+        'Federal Unemployment Tax',
+        'FUTA',
+        'Federal Income Tax',
+        'Federal Income Taxes',
+        'Federal Income Tax Expense',
+        'Federal and State Income Tax',
+      ].map((name) => {
+        const k = defaultCorpKey({ name, rootType: 'Expense' })?.key;
+        const w = k ? y.places[k] : undefined;
+        return [
+          name,
+          defaultScheduleCLine({ name, rootType: 'Expense' })?.line ?? null,
+          !w ? null : 'outside' in w ? 'outside' : w.line,
+        ];
+      }),
+    ],
+    [
+      [['Federal Highway Use Tax', '550.00', 'name']],
+      ['Federal Income Tax Expense', 'Self-Employment Tax', 'State Income Tax'],
+      [
+        ['Federal Highway Use Tax', '23', '17'],
+        ['Federal Excise Tax', '23', '17'],
+        // Schedule C 9 with the fuel, not 23: "Taxes on gasoline, diesel
+        // fuel, and other motor fuels … are usually included as part of the
+        // cost of the fuel. Don't deduct these taxes as a separate item."
+        // (Pub. 334 (2025), Taxes, "Fuel taxes"). Deducted either way.
+        ['Federal Fuel Tax', '9', '17'],
+        ['Federal Unemployment Tax', '23', '17'],
+        ['FUTA', '23', '17'],
+        ['Federal Income Tax', 'outside', 'outside'],
+        ['Federal Income Taxes', 'outside', 'outside'],
+        ['Federal Income Tax Expense', 'outside', 'outside'],
+        ['Federal and State Income Tax', 'outside', 'outside'],
+      ],
+    ],
+    '[name, Schedule C line, Form 1120 line]: Line 23 deducts "Federal highway use tax."; fuel taxes with the fuel (9); only federal income tax is outside'
+  );
+  t.end();
+});
+
 test('#102: refused: a year Pacioli has no form for, a year the IRS hasn’t published, a sole proprietor', async (t) => {
   t.deepEqual(
     [

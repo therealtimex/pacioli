@@ -145,9 +145,11 @@ const PL_BY_NAME: readonly [RegExp, CorpKey][] = [
     /^(?!.*\bfederal\b).*\b(state|local|city|municipal)\b.*\bincome tax/i,
     'taxesLicenses',
   ],
-  // Then the not-deductible ones.
+  // Then the not-deductible ones. Federal income tax only (core2 r138e,
+  // verifier-2 r138d S3-1): federal highway use, excise and fuel taxes are
+  // line 17 (its exclusions name federal income taxes only).
   [
-    /federal\b.*\btax|income tax(es)? expense|provision for income tax/i,
+    /federal\b.*\bincome tax|income tax(es)? expense|provision for income tax/i,
     'federalIncomeTax',
   ],
   [/penalt|\bfines?\b/i, 'finesPenalties'],
