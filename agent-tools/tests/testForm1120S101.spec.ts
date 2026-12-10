@@ -1047,7 +1047,7 @@ test('V, distributions through a payable (core2 r139’s settledBy): settled in 
   );
   t.match(
     item('distributions-declared-not-paid').note,
-    /^Distributions declared to a payable and not paid, in cash or property, by the year's end \(Shareholder A \(synthetic\) 2000\.00 declared 2025-12-20\): not in this year's line 16d, on no K-1 and out of the AAA\. Line 16d takes the distributions made in the year \(.*Line 16d; IRC §1368\(a\)\), so they count in the year they're paid: the preparer's\.$/,
+    /^Distributions declared to a payable and not paid, in cash or property, by the year's end \(paid oldest first for each shareholder\): Shareholder A \(synthetic\) 2000\.00 declared 2025-12-20\. Not in this year's line 16d, on no K-1 and out of the AAA\. Line 16d takes the distributions made in the year \(.*Line 16d; IRC §1368\(a\)\), so they count in the year they're paid: the preparer's\.$/,
     'in words: who, when, why, and whose'
   );
   t.end();
@@ -1108,6 +1108,7 @@ async function sixtyForty(
   const f = await company(name);
   await own(f, 'Marketable Securities', 'Investments');
   await own(f, PAYABLE, 'Current Liabilities');
+  await own(f, 'Due to Shareholders', 'Current Liabilities');
   await post(f, '2025-01-01', opening, 'Opening Entry');
   for (const [party, shares] of [
     [A, 60],
@@ -1187,13 +1188,44 @@ test('W1, Product/UX r154 S2-1 + S2-2: one declaration with a payable row per sh
   );
   t.match(
     item('distributions-declared-not-paid').note,
-    /\(Shareholder B \(synthetic\) 1200\.00 declared 2025-12-18\)/,
+    /\(paid oldest first for each shareholder\): Shareholder B \(synthetic\) 1200\.00 declared 2025-12-18\. Not/,
     'only B’s 1,200 is owed (Product/UX S4: with its amount)'
+  );
+  t.notOk(
+    item('opening-owed-to-shareholders'),
+    'an opening payable named for distributions is read, so not listed'
   );
   t.match(
     item('distributions-declared-before').note,
     /^Distributions declared before this year and paid in it \(Shareholder B \(synthetic\) 500\.00 paid 2025-03-01\): in this year's line 16d, the K-1s and the AAA, since a distribution counts in the year it is made \(.*Line 16d; IRC §1368\(a\)\)\.$/,
     'in words'
+  );
+  t.end();
+});
+
+test('verifier-2 r154d S4-1: owed to a shareholder at the books’ start on an account not named for distributions is listed, never guessed', async (t) => {
+  const D = await sixtyForty(t, 'Form 1120-S Due To Inc', [
+    ['Cash', 100000, 0],
+    ['Due to Shareholders', 0, 500, B],
+    ['Capital Stock', 0, 99500],
+  ]);
+  await post(D, '2025-03-01', [
+    ['Due to Shareholders', 500, 0, B],
+    ['Cash', 0, 500],
+  ]);
+  const r = await summary(D);
+  const item = r.forThePreparer.find(
+    (x: Any) => x.item === 'opening-owed-to-shareholders'
+  );
+  t.deepEqual(
+    [r.scheduleK.find((l: Any) => l.line === '16d').amount, item?.amount],
+    ['0.00', '500.00'],
+    'not counted in 16d (no guess); listed with its amount'
+  );
+  t.match(
+    item?.note ?? '',
+    /^Owed to shareholders when the books begin, on an account not named for distributions \(Due to Shareholders: Shareholder B \(synthetic\) 500\.00\)\. If it is a distribution declared before the books began, .*line 16d.*if it is a loan from the shareholder, its repayment is line 16e\. The preparer's\. An account named for distributions payable \(such as "Distributions Payable"\) is read\.$/,
+    'in words: which, whose, what it might be, and how to have it read'
   );
   t.end();
 });
@@ -1244,7 +1276,7 @@ test('W2, Product/UX r154 S3: a shareholder’s own settlement goes to their own
   );
   t.match(
     item('distributions-declared-not-paid').note,
-    /\(1000\.00 declared 2025-12-20\)/,
+    /: 1000\.00 declared 2025-12-20\. Not/,
     'the unnamed declaration owes 1,000'
   );
   t.end();
