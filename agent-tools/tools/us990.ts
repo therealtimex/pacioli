@@ -71,7 +71,7 @@ export async function reportingPackOf(fyo: Fyo): Promise<string | null> {
 }
 
 /** The fiscal year that begins in `year`: its first and last day. */
-async function fiscalYearRange(
+export async function fiscalYearRange(
   fyo: Fyo,
   year: number
 ): Promise<{ fromDate: string; toDate: string }> {

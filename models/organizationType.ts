@@ -10,8 +10,9 @@
  *   cooperative (Circular 71/2024, #113).
  * - The United States: the entity type. sole-proprietor (#99: the
  *   Standard chart, as c-corp, which the chart still reads as), partnership
- *   (#100), s-corp (#101), c-corp (today's Standard chart; #102 adds the
- *   1120), nonprofit (the US nonprofit chart, #89).
+ *   (#100), s-corp (#101: the Standard chart, shared), c-corp (today's
+ *   Standard chart; #102 adds the 1120), nonprofit (the US nonprofit
+ *   chart, #89).
  * - Other countries: none (null).
  *
  * The type decides the chart. A type whose pack hasn't landed is refused,
@@ -139,8 +140,13 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
     value: 's-corp',
     label: 'S corporation',
     countryCode: 'us',
-    chart: null,
-    issue: 101,
+    // #101 part 1 (tools r152): the Standard chart, shared with the C
+    // corporation (as #99's sole proprietor), so a C corporation that
+    // elects S status changes type with no chart change; Shareholder
+    // Distributions is made on first use (models/sCorp/accounts.ts).
+    chart: 'standard',
+    issue: null,
+    sharesChart: true,
   },
   {
     value: 'c-corp',

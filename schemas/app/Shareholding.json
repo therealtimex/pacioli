@@ -1,0 +1,71 @@
+{
+  "name": "Shareholding",
+  "label": "Shareholding",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "party",
+      "label": "Shareholder",
+      "fieldtype": "Link",
+      "target": "Party",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "shares",
+      "label": "Shares",
+      "fieldtype": "Int",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "effectiveFrom",
+      "label": "Held From",
+      "fieldtype": "Date",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "Change",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        { "value": "issued", "label": "Issued" },
+        { "value": "transferred", "label": "Transferred" },
+        { "value": "correction", "label": "Correction" }
+      ]
+    },
+    {
+      "fieldname": "changeDate",
+      "label": "Change Date",
+      "fieldtype": "Date",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Set By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["party", "shares", "effectiveFrom", "kind"],
+  "keywordFields": ["party", "kind", "approverId"]
+}

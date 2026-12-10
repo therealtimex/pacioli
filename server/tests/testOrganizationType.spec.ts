@@ -73,6 +73,8 @@ const WITH_PACK: Record<string, string> = {
   'c-corp': STANDARD,
   // #99 (task 99): the sole proprietor's pack is the Standard chart.
   'sole-proprietor': STANDARD,
+  // #101 part 1 (tools r152): the S corporation shares it too.
+  's-corp': STANDARD,
   // #116 (116-1): the micro-enterprise keeps TT133's chart, hidden.
   micro: VN_CHART,
   // #112 (task 112): the household keeps TT133's chart underneath, hidden.
@@ -83,7 +85,6 @@ const WITH_PACK: Record<string, string> = {
 const PACK_ISSUE: Record<string, number> = {
   cooperative: 113,
   partnership: 100,
-  's-corp': 101,
 };
 
 const FIXTURES = path.join(__dirname, '..', '..', 'tests', 'fixtures');
@@ -686,10 +687,7 @@ test("3b. nothing recorded yet: the approver changes it, the chart becomes the t
 test('3c. a type without a pack, or of another country, is refused; nothing changes', async (t) => {
   const fyo = await company({ country: 'United States' });
   const before = await chartState(fyo);
-  for (const [type, issue] of [
-    ['s-corp', 101],
-    ['partnership', 100],
-  ] as [string, number][]) {
+  for (const [type, issue] of [['partnership', 100]] as [string, number][]) {
     const out = await change(fyo, type);
     t.equal(out.status, 400, `${type}: 400`);
     t.ok(

@@ -80,6 +80,8 @@ import {
   timeZoneRefusal,
 } from 'models/companyTimeZone';
 import { microTaxGroupSettings, setMicroTaxGroup } from './micro';
+import { setShareholding, shareholdingSettings } from './shareholding';
+import { SHAREHOLDING_KINDS } from 'models/sCorp/shareholding';
 import {
   AGENT_APPROVAL,
   APPROVAL_ACTIONS,
@@ -423,6 +425,34 @@ const settingsSpec = s.object({
       effectiveFrom: s.date(
         'The day it takes effect; earlier days keep the status before it.'
       ),
+    })
+  ),
+  // #101 part 1 (tools r152): an S corporation's shareholders, dated
+  // (agent-tools/shareholding.ts); the owner's only.
+  shareholding: s.optional(
+    s.object({
+      kind: s.enum(
+        SHAREHOLDING_KINDS,
+        'issued: shares more for party from date; transferred: shares from `from` to `to`, sold on date (the seller holds them on that day, the buyer from the next); correction: party holds exactly shares from date (0: none).'
+      ),
+      date: s.date(
+        'The day of the issue, sale or correction. The company must be an S corporation on the day the new count is held from.'
+      ),
+      party: s.optional(
+        s.string({ max: 140, description: 'The shareholder (issued, correction).' })
+      ),
+      from: s.optional(
+        s.string({ max: 140, description: 'The seller (transferred).' })
+      ),
+      to: s.optional(
+        s.string({ max: 140, description: 'The buyer (transferred).' })
+      ),
+      shares: s.int({
+        min: 0,
+        max: 1_000_000_000,
+        description:
+          'A whole number of shares: issued or transferred (1 or more), or the count held after a correction (0 or more).',
+      }),
     })
   ),
   approverId: s.string({ max: 200 }),
@@ -1370,6 +1400,7 @@ async function handleDrafting(
           ...(await organizationTypeSettings(fyo)),
           ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
+          ...(await shareholdingSettings(fyo, await companyToday(fyo))),
         })),
       },
     };
@@ -1392,11 +1423,12 @@ async function handleDrafting(
     input.agentDraftsFor === undefined &&
     input.organizationType === undefined &&
     input.microTaxGroup === undefined &&
-    input.householdTaxStatus === undefined
+    input.householdTaxStatus === undefined &&
+    input.shareholding === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup or householdTaxStatus',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus or shareholding',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1475,6 +1507,12 @@ async function handleDrafting(
             ...input.householdTaxStatus,
             ...who,
           });
+    // After the type: a company made an S corporation in the same request
+    // may record its shareholders with it.
+    const shares =
+      input.shareholding === undefined
+        ? null
+        : await setShareholding(fyo, { ...input.shareholding, ...who });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -1485,6 +1523,7 @@ async function handleDrafting(
         ...(await organizationTypeSettings(fyo)),
         ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
+        ...(await shareholdingSettings(fyo, await companyToday(fyo))),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -1504,7 +1543,8 @@ async function handleDrafting(
           draftsFor?.changed ||
           orgType?.changed ||
           taxGroup?.changed ||
-          taxStatus?.changed
+          taxStatus?.changed ||
+          shares?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -1516,6 +1556,7 @@ async function handleDrafting(
         orgType?.actionId ??
         taxGroup?.actionId ??
         taxStatus?.actionId ??
+        shares?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -1526,6 +1567,7 @@ async function handleDrafting(
         orgType?.actionId,
         taxGroup?.actionId,
         taxStatus?.actionId,
+        shares?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));
