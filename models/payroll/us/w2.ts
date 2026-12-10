@@ -286,7 +286,7 @@ export async function usW2Totals(
         'w2_runs_without_totals',
         {
           kept: kept.length,
-          runs: runs.length,
+          total: runs.length,
           without: runs.filter((r) => !r.employeeTotals).map((r) => r.name),
         },
         `Only ${kept.length} of the year's ${

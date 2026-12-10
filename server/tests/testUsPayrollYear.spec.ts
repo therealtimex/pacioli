@@ -1036,6 +1036,11 @@ test('W-2 per code: a run imported without them leaves the W-2s short, and says 
     ),
     'the run without them, named'
   );
+  t.deepEqual(
+    w.noteCodes.find((x: Any) => x.code === 'w2_runs_without_totals')?.params,
+    { kept: 1, total: 2, without: [plain] },
+    'and by code (core r105 item 4)'
+  );
   t.end();
 });
 
