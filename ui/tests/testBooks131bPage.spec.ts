@@ -20,7 +20,7 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { HOUSEHOLD_SPLIT } from '../gallery/sample/household';
 import type { HouseholdView } from '../src/lib/household';
-import { allNodes, mountPage, settle, textOf } from './sfc';
+import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -33,23 +33,41 @@ const BOOKS = path.join(src, 'pages/AccountingBooks.vue');
 const TOKEN = 'synthetic-owner-key';
 
 let shared: typeof import('../src/lib/session') | null = null;
+/**
+ * verifier-2 core2-verify r131b (REVISE): what this file adds to the
+ * process (the session as found, the globals it defines) is put back in
+ * its last test, so a later spec in the same process (testDonors,
+ * testDonorRestrictions, testApprovalUi) starts as it would alone.
+ */
+let saved: Record<string, unknown> | null = null;
+let addedNavigator = false;
+let addedWindow = false;
 function ses() {
   if (!shared) {
     const g = globalThis as Any;
-    if (typeof navigator === 'undefined')
+    if (typeof navigator === 'undefined') {
       Object.defineProperty(globalThis, 'navigator', {
         configurable: true,
         value: { language: 'en', clipboard: { writeText: async () => {} } },
       });
-    if (!('window' in g))
+      addedNavigator = true;
+    }
+    if (!('window' in g)) {
       g.window = {
         addEventListener() {},
         removeEventListener() {},
         matchMedia: () => ({ matches: false }),
       };
+      addedWindow = true;
+    }
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     shared =
       require('../src/lib/session') as typeof import('../src/lib/session');
+    const now = shared.session as Any;
+    saved = {
+      ...now,
+      ...(now.decider ? { decider: { ...now.decider } } : {}),
+    };
   }
   return shared;
 }
@@ -181,7 +199,9 @@ test('r131b 1: a household’s own books first, the others folded; a status book
       `${lang}: the books a status of the year keeps, and S3a-HKD`
     );
     t.deepEqual(
-      ids(allNodes(others!).filter((n) => n.props['data-test'] === 'book-item')),
+      ids(
+        allNodes(others!).filter((n) => n.props['data-test'] === 'book-item')
+      ),
       ['VN-S1a-HKD'],
       `${lang}: S1a-HKD folded; no DNN book at all`
     );
@@ -369,5 +389,23 @@ test('r131b 4: the words in en, vi and pl; no issue numbers as "#N"', (t) => {
     );
     t.ok(/99/.test(m['books.intro.tt99']), `${lang}: Circular 99 named`);
   }
+  t.end();
+});
+
+test('r131b: teardown: the session as found, the globals this file added removed', (t) => {
+  if (shared && saved) {
+    const { decider, ...rest } = saved as Any;
+    Object.assign(shared.session, rest);
+    if (decider) Object.assign((shared.session as Any).decider, decider);
+  }
+  if (addedNavigator) delete (globalThis as Any).navigator;
+  if (addedWindow) delete (globalThis as Any).window;
+  t.notEqual(shared?.session.lang, undefined, 'a language left');
+  t.equal(
+    (shared?.session.companyView as Any)?.organizationType ?? null,
+    (saved?.companyView as Any)?.organizationType ?? null,
+    'the company view as found'
+  );
+  t.ok(forgetCompiled() > 0, 'the pages compiled here are forgotten');
   t.end();
 });
