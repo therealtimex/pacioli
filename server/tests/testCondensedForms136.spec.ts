@@ -185,9 +185,15 @@ test('r136: list_statutory_forms offers the condensed set and B09a-DN as the ful
   const pick = async (fyo: Fyo, dates: Record<string, string>) => {
     const out = (await invokeAgentTool(fyo, 'list_statutory_forms', dates))
       .result as Any;
-    return CONDENSED.map((id) => {
+    return [...CONDENSED, 'VN-B02a-DN'].map((id) => {
       const f = out.forms.find((x: Any) => x.id === id);
-      return [id, f?.applies ?? null, f?.interim ?? null, f?.status ?? null];
+      return [
+        id,
+        f?.applies ?? null,
+        f?.interim ?? null,
+        f?.status ?? null,
+        f?.interimSet ?? null,
+      ];
     });
   };
   t.deepEqual(
@@ -196,11 +202,14 @@ test('r136: list_statutory_forms offers the condensed set and B09a-DN as the ful
       await pick(E, { fromDate: '2026-01-01', toDate: '2026-12-31' }),
       await pick(G, Q.Q2),
     ],
-    [
-      CONDENSED.map((id) => [id, true, true, 'preview']),
-      CONDENSED.map((id) => [id, false, true, 'preview']),
-      CONDENSED.map((id) => [id, false, true, 'preview']),
-    ],
+    [true, false, false].map((applies) => [
+      // r136b: the set each belongs to; B09a-DN goes with both.
+      ['VN-B01b-DN', applies, true, 'preview', 'condensed'],
+      ['VN-B02b-DN', applies, true, 'preview', 'condensed'],
+      ['VN-B03b-DN', applies, true, 'preview', 'condensed'],
+      ['VN-B09a-DN', applies, true, 'preview', null],
+      ['VN-B02a-DN', applies, true, 'preview', 'full'],
+    ]),
     'Q2: offered, previews; the year: not this period; Circular 133: not offered'
   );
   t.end();
