@@ -302,6 +302,113 @@ test('a change waiting for next year: today still tt133; next year micro', async
   );
 });
 
+const setGroup = (fyo: Fyo, vat: string, cit: string, effectiveFrom: string) =>
+  handleApprovalsRequest(
+    {
+      method: 'POST',
+      action: 'settings',
+      query: {},
+      body: {
+        microTaxGroup: { vat, cit, effectiveFrom },
+        approverId: 'Chủ Doanh Nghiệp',
+        approverKind: 'human',
+        reason: `group ${vat}/${cit} from ${effectiveFrom}`,
+      },
+      headers: auth(),
+    },
+    { getFyo: () => fyo }
+  ) as Promise<{ status: number; payload: Any }>;
+
+const keptOf = (out: Any) =>
+  Object.fromEntries(
+    out.books.filter((b: Any) => 'kept' in b).map((b: Any) => [b.id, b.kept])
+  );
+
+test('agent r192 item 1: kept on each DNSN book, by the micro group on the day', async (t) => {
+  const none = await micro.read('list_accounting_books');
+  t.ok(
+    Object.values(keptOf(none)).length > 0 &&
+      Object.values(keptOf(none)).every((k) => k === false),
+    'micro, no group set yet: every DNSN book kept false'
+  );
+  const r = await setGroup(
+    micro.fyo,
+    'deduction',
+    'revenuePercent',
+    `${year}-01-01`
+  );
+  t.equal(
+    r.status,
+    200,
+    `group 3 from ${year}-01-01 (${String(r.payload?.error ?? '')})`
+  );
+  const today = await micro.read('list_accounting_books');
+  const kept = keptOf(today);
+  t.deepEqual(
+    [
+      kept['VN-S3a-DNSN'],
+      kept['VN-S3b-DNSN'],
+      kept['VN-S1-DNSN'],
+      kept['VN-S2a-DNSN'],
+    ],
+    [true, true, false, false],
+    'group 3 today: S3a and S3b kept; S1 and S2a not'
+  );
+  t.ok(
+    today.books
+      .filter((b: Any) => !b.id.endsWith('-DNSN'))
+      .every((b: Any) => !('kept' in b)),
+    'only the DNSN books carry kept'
+  );
+  t.deepEqual(
+    today.books.map((b: Any) => [b.id, b.applies]),
+    (
+      await micro.read('list_accounting_books', { asOf: thisYearEnd })
+    ).books.map((b: Any) => [b.id, b.applies]),
+    'applies unchanged by kept'
+  );
+  const then = keptOf(
+    await micro.read('list_accounting_books', { asOf: lastYearEnd })
+  );
+  t.ok(
+    Object.values(then).length > 0 &&
+      Object.values(then).every((k) => k === false),
+    `asOf ${lastYearEnd}: tt133 then, no DNSN book kept`
+  );
+  t.equal(
+    keptOf(await micro.read('list_accounting_books', { asOf: thisYearEnd }))[
+      'VN-S3a-DNSN'
+    ],
+    true,
+    `asOf ${thisYearEnd}: group 3, S3a kept`
+  );
+});
+
+test('agent r192 item 2 (verifier-2 r124 S4 1): a change taken back on the same day: one tt133 stretch', async (t) => {
+  const co = await company('Công ty Đổi Rồi Thôi Thử', year);
+  await je(co, `${year - 1}-06-15`);
+  const a = await changeType(co.fyo, 'micro');
+  const b = await changeType(co.fyo, 'tt133');
+  const rows = (await co.fyo.db.getAllRaw('OrganizationTypeChange', {
+    fields: ['effectiveFrom', 'fromType', 'toType'],
+  })) as Any[];
+  t.deepEqual(
+    [
+      a.status,
+      b.status,
+      rows.map((x) => `${x.effectiveFrom} ${x.fromType}→${x.toType}`).sort(),
+    ],
+    [200, 200, [`${year}-01-01 micro→tt133`, `${year}-01-01 tt133→micro`]],
+    'into micro and straight back: two rows on this year’s start'
+  );
+  const out = await co.read('get_organization_types_in_force');
+  t.deepEqual(
+    out.types.map((x: Any) => [x.organizationType, x.from, x.to]),
+    [['tt133', `${year - 1}-06-15`, null]],
+    'one tt133 stretch from the books’ start: the change never shows'
+  );
+});
+
 test('cleanup', async () => {
   for (const fyo of opened) await fyo.close();
 });

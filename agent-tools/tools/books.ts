@@ -18,6 +18,10 @@ import { ACCOUNTING_BOOKS, findBook } from 'regional/books';
 import type { AccountingBookDefinition } from 'regional/books/types';
 import { getCountryInfo } from 'utils/misc';
 import { evaluateBook, EvaluatedBook } from '../books/engine';
+import { groupsKeeping, isMicroBook } from '../books/microSpans';
+import { microTaxGroupOn } from '../micro';
+import type { MicroGroup } from 'regional/vnMicro';
+import { companyToday } from 'models/companyTimeZone';
 import { AgentToolError, fieldError } from '../errors';
 import {
   hiddenChartType,
@@ -89,12 +93,27 @@ export const listAccountingBooksTool: ReadTool = {
   name: 'list_accounting_books',
   kind: 'read',
   description:
-    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused); a household under Circular 152, #112: S1a-HKD and S2a-HKD): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). Read one with get_accounting_book.",
+    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused); a household under Circular 152, #112: S1a-HKD and S2a-HKD): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE); and on each micro (DNSN) book, `kept` (agent r192): whether the company's TT58 tax group on the day (asOf, else today) keeps it (false on a day the company isn't micro or has no group set; the optional S4a–S4d are kept by every group). Read one with get_accounting_book.",
   input: listBooksInput,
   async run(ctx, input: InferShape<typeof listBooksInput.shape>) {
     const at: AppliesAt = input.asOf ? { asOf: input.asOf } : {};
     const books = [];
+    // agent r192: the micro group on the day (asOf, else today) says which
+    // DNSN books the company keeps; null when it isn't micro that day.
+    let group: MicroGroup | null | undefined;
     for (const def of ACCOUNTING_BOOKS) {
+      let kept: { kept: boolean } | undefined;
+      if (isMicroBook(def.id)) {
+        if (group === undefined)
+          group =
+            (
+              await microTaxGroupOn(
+                ctx.fyo,
+                input.asOf ?? (await companyToday(ctx.fyo))
+              )
+            ).group?.group ?? null;
+        kept = { kept: !!group && groupsKeeping(def.id).includes(group) };
+      }
       books.push({
         id: def.id,
         country: def.country,
@@ -111,6 +130,7 @@ export const listAccountingBooksTool: ReadTool = {
         status: def.status,
         statusNote: def.statusNote,
         applies: await bookApplies(ctx.fyo, def, at),
+        ...kept,
       });
     }
     if (!input.asOf) return { count: books.length, books };

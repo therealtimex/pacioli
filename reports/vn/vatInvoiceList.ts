@@ -28,6 +28,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { getAddedLPWithGrandTotal } from 'models/helpers';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
@@ -248,7 +249,9 @@ export async function getVatInvoiceList(
     }
 
     if (pointsAccount) {
-      gross = gross.add(pointsValue(fyo, invoice, pointsAccount, pointsDebit));
+      gross = gross.add(
+        await pointsValue(fyo, invoice, pointsAccount, pointsDebit)
+      );
     }
     const net = gross.sub(vat);
     const parts = await categoryParts(fyo, invoice, record);
@@ -506,12 +509,12 @@ async function loyaltyAccountAsPosted(
  * taken off, so only the points are added back. Points are refused on a
  * foreign-currency invoice, so these amounts are the company currency's.
  */
-function pointsValue(
+async function pointsValue(
   fyo: Fyo,
   invoice: Invoice,
   pointsAccount: string,
   pointsDebit: Money
-): Money {
+): Promise<Money> {
   const discountAccount =
     (invoice.discountAccount as string | null | undefined) ||
     (fyo.singles.AccountingSettings?.discountAccount as string | undefined);
@@ -520,5 +523,14 @@ function pointsValue(
       ? invoice.getPostedLineAmounts().discount
       : fyo.pesa(0);
   const value = pointsDebit.sub(discount.isPositive() ? discount : 0);
-  return value.isPositive() ? value : fyo.pesa(0);
+  if (!value.isPositive()) return fyo.pesa(0);
+  // agent r192 (verifier-2 r123b S4): never more than the points' own
+  // value, as the posting debits it: a round-off debit on the same account
+  // (round-off account = the program's) merges into that row and stays
+  // out of the net, as it does on a sale whose round-off goes elsewhere.
+  const points = Number(invoice.loyaltyPoints ?? 0);
+  const program = invoice.loyaltyProgram as string | undefined;
+  if (!program || !(points > 0)) return value;
+  const own = await getAddedLPWithGrandTotal(fyo, program, points);
+  return value.gt(own) ? own : value;
 }
