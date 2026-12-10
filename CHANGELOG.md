@@ -5,6 +5,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **Card clearing can be turned on** ([#74](https://github.com/therealtimex/pacioli/issues/74), agent r201b; part 2). `set_till_settings` with `cardClearing: { on: true }` makes the card clearing account, the fee account and the "Card" payment method for the company's chart, or reuses the ones already there, so turning it on twice changes nothing. A Card method that already posts elsewhere is left where it is, and the answer says how to move it. On Circular 99, a 113 already typed Bank is used as the clearing account itself, and the answer says so. A nonprofit is told its preparer may reclassify card fees on donations as fundraising. From then on, card sales at the till wait on the clearing account until the payout.
 - **Vietnam: Circular 99's interim statements, the full set, as previews** ([#110](https://github.com/therealtimex/pacioli/issues/110), core2 r135). A company on Circular 99 gets B01a-DN, B02a-DN and B03a-DN (dạng đầy đủ) for one quarter of its fiscal year (the fourth too) or its first half, as Art. 15(2) says. They carry the annual forms' lines in the printed columns:
   - **B01a-DN** at the quarter's end and the year's start. Its 420b is the period's profit after tax and 420a the rest of 420, as Appendix IV reads them on a quarter's statement.
   - **B02a-DN** has the quarter, the same quarter a year earlier, the year to date and the year to date a year earlier.
