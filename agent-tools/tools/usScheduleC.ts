@@ -42,6 +42,7 @@ import {
   ScheduleCYear,
   scheduleCYear,
   toCents,
+  unmappedWhy,
 } from 'regional/forms/usScheduleC';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { AgentToolError, fieldError } from '../errors';
@@ -271,6 +272,8 @@ export interface ScheduleCSummary {
     accountNumber: string | null;
     rootType: string;
     amount: string;
+    /** core2 r139c: why it's on no line, and the choice when it's a federal tax that doesn't say which. */
+    why: string;
   }[];
   draws: { account: string; amount: string; note: string }[];
   forThePreparer: {
@@ -361,6 +364,7 @@ export async function scheduleCSummary(
         accountNumber: r.accountNumber,
         rootType: r.rootType,
         amount: fromCents(natural),
+        why: unmappedWhy(r.account, r.rootType),
       });
       continue;
     }
@@ -484,7 +488,7 @@ export async function scheduleCSummary(
       kind: 'unmapped',
       account: x.account,
       amount: fromCents(signed(x)),
-      why: 'on no line: set its line with set_account_schedule_c_line',
+      why: x.why,
     });
   const explained = differences.reduce((a, d) => a + toCents(d.amount), 0n);
   const gap = l31 - (plNet + explained);
@@ -649,6 +653,7 @@ export function scheduleCCsv(r: ScheduleCSummary): string {
         x.account,
         x.amount,
         x.rootType,
+        x.why,
       ])
     ),
     ...r.draws.map((x) => csvLine(['draws', '', x.account, x.amount, x.note])),

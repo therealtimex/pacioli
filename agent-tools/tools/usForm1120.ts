@@ -63,6 +63,7 @@ import {
   OUTSIDE,
   OUTSIDE_WHY,
   SCHEDULE_L_LINE_VALUES,
+  unmappedWhy,
   toCents,
 } from 'regional/forms/usForm1120';
 import { configAuditName, recordConfigAudit } from '../auditLog';
@@ -72,6 +73,7 @@ import {
   CorpChart,
   corpChart,
   equityMovements,
+  paidFromOpening,
   placeAccount,
   placeLAccount,
   scheduleLBalances,
@@ -260,6 +262,8 @@ export interface Form1120Summary {
     accountNumber: string | null;
     rootType: string;
     amount: string;
+    /** core2 r139c: why it's on no line, and the choice when it's a federal tax that doesn't say which. */
+    why: string;
   }[];
   scheduleL: {
     lines: ScheduleLOut[];
@@ -361,6 +365,24 @@ export interface Form1120Summary {
       difference: string;
       note: string;
     };
+    /**
+     * core2 r139d: dividends owed at the year's start (declared before it)
+     * and paid in it. Not this year's lines: the book M-2 counts a
+     * dividend when declared. Listed, with what paid them.
+     */
+    paidFromLastYear: {
+      payments: {
+        date: string;
+        account: string;
+        party: string | null;
+        amount: string;
+        kind: 'cash' | 'property';
+        referenceType: string;
+        referenceName: string;
+      }[];
+      total: string;
+      note: string | null;
+    };
   };
   schedules: {
     smallCorporation: SmallCorporationAnswer & { question13: boolean };
@@ -451,6 +473,7 @@ export async function form1120Summary(
         accountNumber: r.accountNumber,
         rootType: r.rootType,
         amount: fromCents(natural),
+        why: unmappedWhy(r.account, r.rootType),
       });
       continue;
     }
@@ -554,7 +577,7 @@ export async function form1120Summary(
       amount: fromCents(
         u.rootType === 'Expense' ? toCents(u.amount) : -toCents(u.amount)
       ),
-      why: 'on no line: set its line with set_account_form_1120_line',
+      why: u.why,
     });
   const diffSum = differences.reduce((t, d) => t + toCents(d.amount), 0n);
 
@@ -628,7 +651,7 @@ export async function form1120Summary(
               m1Difference
             )}: accounts on no line (${m1Unmapped.join(
               '; '
-            )}) are in the books’ income but not on page 1. Set their lines with set_account_form_1120_line.`,
+            )}) are in the books’ income but not on page 1. Choose their lines.`,
     },
   };
 
@@ -772,6 +795,14 @@ export async function form1120Summary(
     retainedAccounts,
     { fromDate, toDate },
     (name) => placeLAccount(chart, name, L_FIELD, lKeyOfLine)?.key
+  );
+  const fromLastYear = await paidFromOpening(fyo, chart, retainedAccounts, {
+    fromDate,
+    toDate,
+  });
+  const fromLastYearTotal = fromLastYear.reduce(
+    (t, p) => t + toCents(p.amount),
+    0n
   );
   const items: Form1120Summary['scheduleM2']['items'] = [];
   const m2 = new Map<string, bigint>();
@@ -958,7 +989,7 @@ export async function form1120Summary(
     total: fromCents(etTotal),
     line: 'Schedule J, line 14',
     note: !etAccounts.length
-      ? 'No account holds the federal income tax payments: set one with set_account_form_1120_line (estimatedTax true). Pacioli doesn’t guess.'
+      ? 'No account holds the federal income tax payments yet: choose the account that holds them. Pacioli doesn’t guess.'
       : `The year’s payments into ${etAccounts
           .map((a) => a.account)
           .join(
@@ -1145,6 +1176,15 @@ export async function form1120Summary(
         difference: fromCents(m2l8 - l25.end),
         note: 'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
       },
+      paidFromLastYear: {
+        payments: fromLastYear,
+        total: fromCents(fromLastYearTotal),
+        note: fromLastYear.length
+          ? `Dividends owed at the year’s start and paid in it: ${fromCents(
+              fromLastYearTotal
+            )}. They were declared before the year, so they reduced retained earnings then (that year’s line 5); paying them now isn’t on this year’s Schedule M-2.`
+          : null,
+      },
     },
     schedules: {
       smallCorporation: { ...small, question13: small.small },
@@ -1211,6 +1251,14 @@ export function form1120Csv(r: Form1120Summary): string {
     ...r.outside.map((x) =>
       csvLine(['outside', x.accountNumber ?? '', x.account, x.amount, x.why])
     ),
+    csvLine([
+      'unmapped',
+      'account number',
+      'account',
+      'amount',
+      'root type',
+      'why',
+    ]),
     ...r.unmapped.map((x) =>
       csvLine([
         'unmapped',
@@ -1218,6 +1266,7 @@ export function form1120Csv(r: Form1120Summary): string {
         x.account,
         x.amount,
         x.rootType,
+        x.why,
       ])
     ),
     csvLine([
@@ -1268,14 +1317,22 @@ export function form1120Csv(r: Form1120Summary): string {
         x.rule,
       ])
     ),
+    // Product/UX r139 S4-1: a header row, ties and the note, as the 1120-S.
     csvLine([
       'scheduleM1-tie',
       'line 10',
-      r.scheduleM1.tie.line10,
       'line 28',
-      r.scheduleM1.tie.line28,
       'difference',
+      'ties',
+      'note',
+    ]),
+    csvLine([
+      'scheduleM1-tie',
+      r.scheduleM1.tie.line10,
+      r.scheduleM1.tie.line28,
       r.scheduleM1.tie.difference,
+      r.scheduleM1.tie.ties ? 'yes' : 'no',
+      r.scheduleM1.tie.note,
     ]),
     ...r.scheduleM2.lines.map((l) =>
       csvLine(['scheduleM2', l.line, l.label, l.amount ?? ''])
@@ -1305,6 +1362,32 @@ export function form1120Csv(r: Form1120Summary): string {
         x.note ?? '',
       ])
     ),
+    ...(r.scheduleM2.paidFromLastYear.payments.length
+      ? [
+          csvLine([
+            'scheduleM2-paid-from-last-year',
+            'date',
+            'account',
+            'party',
+            'amount',
+            'kind',
+            'reference',
+            'note',
+          ]),
+          ...r.scheduleM2.paidFromLastYear.payments.map((x) =>
+            csvLine([
+              'scheduleM2-paid-from-last-year',
+              x.date,
+              x.account,
+              x.party ?? '',
+              x.amount,
+              x.kind,
+              x.referenceName,
+              r.scheduleM2.paidFromLastYear.note ?? '',
+            ])
+          ),
+        ]
+      : []),
     csvLine([
       'schedules',
       `Schedule L ${stateWords(r.schedules.L)}`,
