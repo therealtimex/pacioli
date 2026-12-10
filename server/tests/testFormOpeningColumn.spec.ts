@@ -994,7 +994,14 @@ test('116-3 (verifier-2 r127 S3 1): books that start mid-year inside the span: B
     ...YEAR,
   });
   t.deepEqual(
-    [nonZero(k), k.checks.map((c: Any) => [c.id, c.ties])],
+    [
+      nonZero(k),
+      k.checks.map((c: Any) => [
+        c.id,
+        c.ties,
+        c.byColumn.find((x: Any) => x.column === 'current').note?.en ?? null,
+      ]),
+    ],
     [
       [
         ['01', M(50)],
@@ -1004,9 +1011,14 @@ test('116-3 (verifier-2 r127 S3 1): books that start mid-year inside the span: B
         ['70', M(150)],
       ],
       [
-        ['net-cash-equals-cash-flow', true],
-        ['closing-cash-equals-b01a', true],
-        ['opening-cash-equals-b01a', true],
+        ['net-cash-equals-cash-flow', true, null],
+        ['closing-cash-equals-b01a', true, null],
+        // core2 r125 (the lead's ruling): compared, and says why it can't tie.
+        [
+          'opening-cash-equals-b01a',
+          false,
+          "The books start on 2026-07-01, after the year's start: 60 can't be compared with B01a-DNN's beginning of year.",
+        ],
       ],
     ],
     "K, TT133 B03-DNN over the year: 01 is August's 50 only; 60 brings the opening's 100 in once; 70 = 150 = the cash"
@@ -1020,7 +1032,9 @@ test('116-3 (verifier-2 r127 S3 1): books that start mid-year inside the span: B
       ['01', '60', '70'].map(
         (c) => l2.lines.find((l: Any) => l.code === c)?.amounts.current
       ),
-      l2.checks.every((c: Any) => c.ties),
+      l2.checks
+        .filter((c: Any) => !c.id.startsWith('opening-cash-'))
+        .every((c: Any) => c.ties),
     ],
     [[M(50), M(100), M(150)], true],
     'L2, tt99 B03-DN: the same'

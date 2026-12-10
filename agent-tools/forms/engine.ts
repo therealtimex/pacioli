@@ -453,13 +453,23 @@ export async function evaluateForm(
             }
           : {}),
       })) as { accounts: TbRow[] };
-      if (bookStart)
+      if (bookStart) {
         await moveBookStartOpening(
           ctx.fyo,
           span.fromDate,
           out.accounts,
           byParty
         );
+        // core2 116-3 (verifier-2 r127 S3 1): a cash flow form over a span
+        // the books start inside (after its first day): the opening entry
+        // is brought in (60), so its rows are no movement of the span (01's
+        // profit, 16's tax paid), as the cash flow statement reads them.
+        const start = def.openingBroughtIn
+          ? await booksStartDate(ctx.fyo)
+          : null;
+        if (start && start > span.fromDate && start <= span.toDate)
+          await moveBookStartOpening(ctx.fyo, start, out.accounts, byParty);
+      }
       tbCache.set(key, out.accounts);
     }
     return tbCache.get(key)!;
