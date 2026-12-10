@@ -2880,13 +2880,35 @@ const ROUTES: Record<
 
   // #74 (agent r203c, the lead's decisions on ui-dev's request): the card
   // methods (Bank-type, not the setup's Bank or Transfer), and for one of
-  // them (`method`, or the only one) get_card_clearing's answer. Read as
-  // bank-lines is read (VIEWER_VIEWS).
+  // them (`method`, or the only one on clearing) get_card_clearing's
+  // answer. Read as bank-lines is read (VIEWER_VIEWS).
+  // agent r204 (ui r157's server notes): each method says whether card
+  // clearing is on for it (its account is the clearing account the owner's
+  // switch recorded for it, the latest SettingChanged with cardClearing)
+  // and, when it can't be read, why in words; one such method no longer
+  // fails the view.
   async 'card-clearing'(fyo, query) {
     const q = parse<InferShape<typeof cardClearingQuery.shape>>(
       cardClearingQuery,
       query
     );
+    const switched = new Map<string, string>();
+    for (const r of (await fyo.db.getAllRaw('AuditRecord', {
+      fields: ['after', 'created'],
+      filters: { kind: 'SettingChanged' },
+      orderBy: 'created',
+      order: 'asc',
+    })) as { after: unknown }[]) {
+      let after: Record<string, unknown> | null = null;
+      try {
+        after = JSON.parse(String(r.after ?? 'null')) as Record<string, unknown> | null;
+      } catch {
+        after = null;
+      }
+      const c = after?.cardClearing as { method?: unknown; clearingAccount?: unknown } | undefined;
+      if (c && typeof c.method === 'string' && typeof c.clearingAccount === 'string')
+        switched.set(c.method, c.clearingAccount);
+    }
     const methods = (
       (await fyo.db.getAllRaw('PaymentMethod', {
         fields: ['name', 'type', 'account'],
@@ -2899,16 +2921,43 @@ const ROUTES: Record<
           m.type === 'Bank' &&
           !['bank', 'transfer'].includes(m.name.trim().toLowerCase())
       )
-      .map((m) => ({ name: m.name, account: m.account || null }));
-    const method =
-      q.method ?? (methods.length === 1 ? methods[0].name : undefined);
-    const clearing = method
-      ? await read(fyo, 'get_card_clearing', {
-          method,
-          ...(q.asOf ? { asOf: q.asOf } : {}),
-        })
-      : null;
-    return { methods, method: method ?? null, clearing };
+      .map((m) => {
+        const account = m.account || null;
+        const clearingAccount = switched.get(m.name) ?? null;
+        const onClearing = Boolean(account && clearingAccount && account === clearingAccount);
+        const note = !account
+          ? `"${m.name}" has no account, so nothing can be read for it. Turn card clearing on for it, or give it the account its card takings go to.`
+          : onClearing
+          ? null
+          : clearingAccount
+          ? `"${m.name}" posts to ${account}, not to its clearing account ${clearingAccount}: its card sales don't wait on clearing, so they aren't counted here.`
+          : `Card clearing isn't on for "${m.name}": it posts to ${account}, so its card sales aren't counted here.`;
+        return { name: m.name, account, onClearing, clearingAccount, note };
+      });
+    if (q.method && !methods.some((m) => m.name === q.method))
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `method: "${q.method}" isn't a card payment method${
+          methods.length ? ` (${methods.map((m) => m.name).join(', ')})` : ''
+        }.`,
+        { field: 'method' }
+      );
+    const on = methods.filter((m) => m.onClearing);
+    const method = q.method ?? (on.length === 1 ? on[0].name : undefined);
+    const chosen = methods.find((m) => m.name === method);
+    const clearing =
+      chosen?.onClearing
+        ? await read(fyo, 'get_card_clearing', {
+            method: chosen.name,
+            ...(q.asOf ? { asOf: q.asOf } : {}),
+          })
+        : null;
+    return {
+      methods,
+      method: method ?? null,
+      clearing,
+      note: chosen && !chosen.onClearing ? chosen.note : null,
+    };
   },
 
   async 'agent-actions'(fyo, query) {

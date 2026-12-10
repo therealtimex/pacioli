@@ -761,6 +761,90 @@ test('S3-2: the checks ride with the approval, outside its hash, snapshot and si
   t.end();
 });
 
+test('verifier r151 S3-1 P4: with earlier distributions past the AAA, this one is beyond it by its own amount at most', async (t) => {
+  // Y is ungated: a 1,000,000 distribution to C, posted, takes the AAA to 0.
+  await post(y, '2025-08-01', [
+    [SHAREHOLDER_DISTRIBUTIONS, 1000000, 0, C],
+    [yBank, 0, 1000000],
+  ]);
+  const out = await write(y, 'draft_shareholder_distribution', {
+    party: A,
+    amount: '50.00',
+    date: '2025-08-15',
+    bankAccount: yBank,
+  });
+  const aaa = check(out, 'aaa');
+  t.deepEqual(
+    [aaa.status, aaa.details.aaa, aaa.details.after, aaa.details.beyond],
+    ['listed', '0.00', '0.00', '50.00'],
+    'beyond is this one’s 50, not the year’s whole excess'
+  );
+  t.end();
+});
+
+test('verifier r151 S3-1 P3/P7, S4-1: a return, an entry with two distribution lines and a cancel request carry no checks', async (t) => {
+  const viewOf = async (id: string) =>
+    (
+      (await handleApprovalsRequest(
+        { method: 'GET', id, body: {}, headers: auth },
+        { getFyo: () => s }
+      )) as { payload: Any }
+    ).payload.approval as Any;
+  const ask = async (name: string, action?: string) =>
+    (
+      await write(s, 'request_approval', {
+        schemaName: 'JournalEntry',
+        name,
+        ...(action ? { action } : {}),
+      })
+    ).approval.id as string;
+
+  const ret = await write(s, 'create_draft_journal_entry', {
+    date: '2026-07-10',
+    lines: [
+      { account: bank, debit: '25.00' },
+      { account: SHAREHOLDER_DISTRIBUTIONS, credit: '25.00', party: A },
+    ],
+  });
+  t.equal(
+    'distributionChecks' in (await viewOf(await ask(ret.name))),
+    false,
+    'P3: a return (a credit naming A): no checks'
+  );
+  const two = await write(s, 'create_draft_journal_entry', {
+    date: '2026-07-11',
+    lines: [
+      { account: SHAREHOLDER_DISTRIBUTIONS, debit: '60.00', party: A },
+      { account: SHAREHOLDER_DISTRIBUTIONS, debit: '40.00', party: C },
+      { account: bank, credit: '100.00' },
+    ],
+  });
+  t.equal(
+    'distributionChecks' in (await viewOf(await ask(two.name))),
+    false,
+    'P7: two distribution lines in one entry: no checks (they would be one line’s)'
+  );
+  const one = await write(s, 'draft_shareholder_distribution', {
+    party: A,
+    amount: '10.00',
+    date: '2026-07-12',
+    bankAccount: bank,
+  });
+  const submitId = await ask(one.name);
+  t.equal(
+    Array.isArray((await viewOf(submitId)).distributionChecks),
+    true,
+    'its submit request carries them'
+  );
+  await approveAndSubmit(s, one.name);
+  t.equal(
+    'distributionChecks' in (await viewOf(await ask(one.name, 'cancel'))),
+    false,
+    'S4-1: a cancel request for it carries none'
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close();
   t.end();
