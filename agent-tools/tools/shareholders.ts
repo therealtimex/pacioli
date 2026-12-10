@@ -12,20 +12,23 @@
  * (POST /api/approvals/settings `shareholding`); an agent never writes
  * them, and may only say what to record.
  */
+import type { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
 import {
   companyCountryCode,
+  fiscalYearStartOn,
   organizationTypeHistory,
   organizationTypeOn,
 } from 'models/organizationType';
+import { storedCalendarDate } from 'utils/dates';
 import {
   holdingsOn,
   shareDaysOver,
   shareholdingHistory,
   shareholdingView,
 } from 'models/sCorp/shareholding';
-import { S_CORP, typeWords } from '../shareholding';
-import { AgentToolError } from '../errors';
+import { S_CORP, sCorpFromOnOrAfter, typeWords } from '../shareholding';
+import { AgentToolError, fieldError } from '../errors';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { fiscalYearRange } from './us990';
@@ -56,11 +59,29 @@ const input = s.object({
 });
 type Input = InferShape<typeof input.shape>;
 
+/**
+ * The first day of the fiscal year the company was set up in (the stored
+ * fiscalYearStart, as a calendar day): the books begin there.
+ */
+export async function setupYearStart(fyo: Fyo): Promise<string | null> {
+  const [stored] = await fyo.db.getSingleValues({
+    fieldname: 'fiscalYearStart',
+    parent: 'AccountingSettings',
+  });
+  const v = stored?.value;
+  const iso =
+    v instanceof Date
+      ? storedCalendarDate(v) ?? ''
+      : String(v ?? '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : null;
+}
+
 function notAnSCorp(
   day: string,
   type: string | null,
   country: string,
-  extra = ''
+  extra = '',
+  sCorporationFrom: string | null = null
 ) {
   return new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
@@ -75,6 +96,7 @@ function notAnSCorp(
       organizationType: type,
       countryCode: country,
       day,
+      ...(sCorporationFrom ? { sCorporationFrom } : {}),
     }
   );
 }
@@ -82,19 +104,44 @@ function notAnSCorp(
 export const getShareholders: ReadTool = {
   name: 'get_shareholders',
   kind: 'read',
-  description: `United States S corporations (#101, preview): the shareholders, as the owner recorded them (POST /api/approvals/settings shareholding; an agent never writes them, and may say what to record). Only for a US company of organization type "${S_CORP}" (BUSINESS_RULE_VIOLATION, details.reason SHAREHOLDERS_NOT_AN_S_CORP, otherwise). \`shareholders\`: each party's shares on \`asOf\` (default today) and percent of all shares, \`totalShares\`. With \`fiscalYear\` (the company must be an S corporation on every day of it), \`year\`: each shareholder's \`shareDays\` (Σ shares × days held) and \`percent\` of the year's items, per share, per day (4 decimals; they add up to 100.0000 when every day has shareholders, else to the share of the days that had), with \`stretches\` (the days with the same holdings and their total shares) and \`daysWithoutShares\`. The day rule (\`rule\`, with its source): a seller is a shareholder on the day of the sale, so a buyer counts from the next day. \`history\`: every recorded change (party, shares from effectiveFrom, kind issued/transferred/correction, its changeDate, who recorded it and why; r152b: a change the owner withdrew stays, marked withdrawn, with who and why, and is no longer read). No amounts: the K-1 figures come with the Form 1120-S summary. ${SHAREHOLDERS_NOTE}`,
+  description: `United States S corporations (#101, preview): the shareholders, as the owner recorded them (POST /api/approvals/settings shareholding; an agent never writes them, and may say what to record). Only for a US company of organization type "${S_CORP}" (BUSINESS_RULE_VIOLATION, details.reason SHAREHOLDERS_NOT_AN_S_CORP, otherwise). \`shareholders\`: each party's shares on \`asOf\` (default today) and percent of all shares, \`totalShares\`. With \`fiscalYear\` (the company must be an S corporation on every day of it), \`year\`: each shareholder's \`shareDays\` (Σ shares × days held) and \`percent\` of the year's items, per share, per day (each day's share of that day's shares, summed over the year: when the number of shares changes in the year, percent is not shareDays over the total share-days) (4 decimals; they add up to 100.0000 when every day has shareholders, else to the share of the days that had), with \`stretches\` (the days with the same holdings and their total shares) and \`daysWithoutShares\`. The day rule (\`rule\`, with its source): a seller is a shareholder on the day of the sale, so a buyer counts from the next day. \`history\`: every recorded change (party, shares from effectiveFrom, kind issued/transferred/correction, its changeDate, who recorded it and why; r152b: a change the owner withdrew stays, marked withdrawn, with who and why, and is no longer read). No amounts: the K-1 figures come with the Form 1120-S summary. ${SHAREHOLDERS_NOTE}`,
   input,
   async run(ctx, args: Input) {
     const fyo = ctx.fyo;
     const country = await companyCountryCode(fyo);
     const asOf = args.asOf ?? (await companyToday(fyo));
     const type = await organizationTypeOn(fyo, asOf);
-    if (country !== 'us' || (type !== S_CORP && !args.fiscalYear))
-      throw notAnSCorp(asOf, type, country);
+    if (country !== 'us' || (type !== S_CORP && !args.fiscalYear)) {
+      // tools r153 (Product/UX r152b S4-2): a held election, said with the
+      // year to ask for.
+      const sFrom =
+        country === 'us' ? await sCorpFromOnOrAfter(fyo, asOf) : null;
+      throw notAnSCorp(
+        asOf,
+        type,
+        country,
+        sFrom
+          ? ` It becomes an S corporation on ${sFrom}; ask from that day (fiscalYear ${(
+              await fiscalYearStartOn(fyo, sFrom)
+            ).slice(0, 4)}, or asOf ${sFrom} or later).`
+          : '',
+        sFrom
+      );
+    }
 
     let range: { fromDate: string; toDate: string } | null = null;
     if (args.fiscalYear) {
       range = await fiscalYearRange(fyo, Number(args.fiscalYear));
+      // tools r153 (verifier-2 r152 S4-2): a year before the books begin
+      // isn't read as the company's (its type there is only the setup's).
+      const booksFrom = await setupYearStart(fyo);
+      if (booksFrom && range.toDate < booksFrom)
+        throw fieldError(
+          'fiscalYear',
+          `Fiscal year ${args.fiscalYear} ended (${range.toDate}) before this company's books begin, on ${booksFrom}: Pacioli has no shareholders or type for it.`,
+          'VALIDATION_ERROR',
+          { reason: 'SHAREHOLDERS_BEFORE_THE_BOOKS', booksFrom }
+        );
       // S corporation on every day: at the start, and after every change
       // of type inside the year.
       const days = [

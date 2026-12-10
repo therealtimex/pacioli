@@ -494,9 +494,11 @@ export async function organizationTypeRequestWords(
       r.value
     )} from ${r.effectiveFrom!}, the start of ${
       r.held ? 'the next' : 'this'
-    } fiscal year. ${S_ELECTION_RULE} ${S_ELECTION_LATE}${
-      r.held ? ` Until then the type stays ${label(r.now)}.` : ''
-    }`;
+    } fiscal year. ${S_ELECTION_RULE}${
+      // tools r153 (Product/UX r152b S4-1): the late-election words fit
+      // this year's choice only.
+      r.held ? '' : ` ${S_ELECTION_LATE}`
+    }${r.held ? ` Until then the type stays ${label(r.now)}.` : ''}`;
   else if (r.held && r.changed)
     words = `Set to change to ${label(
       r.value

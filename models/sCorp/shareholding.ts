@@ -145,15 +145,15 @@ export interface ShareholdingChangeView {
 /**
  * A change in words. r152b (Product/UX r152 S4-1): a sale is said on the
  * day the owner entered, with the day it counts from: "the transfer on
- * 2026-06-30 from A to C (a transfer on 2026-06-30 counts from
- * 2026-07-01)". A transfer's rows are written seller first.
+ * 2026-06-30 from A to C (it counts from 2026-07-01)" (tools r153, r152b
+ * S4-3: the date once). A transfer's rows are written seller first.
  */
 export function changeWords(rows: ShareholdingRow[]): string {
   const rs = [...rows].sort((a, b) => a.seq - b.seq);
   const r = rs[0];
   if (r.kind === 'transferred') {
     const buyer = rs[1] ?? r;
-    return `the transfer on ${r.changeDate} from ${r.party} to ${buyer.party} (a transfer on ${r.changeDate} counts from ${r.effectiveFrom})`;
+    return `the transfer on ${r.changeDate} from ${r.party} to ${buyer.party} (it counts from ${r.effectiveFrom})`;
   }
   if (r.kind === 'issued')
     return `the issue to ${r.party} on ${r.changeDate} (${r.party} holds ${r.shares} from then)`;
