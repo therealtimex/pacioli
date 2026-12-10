@@ -16,7 +16,6 @@
  * fallback from `<data>/fonts` for other scripts, else FONT_MISSING.
  */
 import fontkit from '@pdf-lib/fontkit';
-import fs from 'fs';
 import path from 'path';
 import { PDFDocument, PDFFont, rgb } from 'pdf-lib';
 import { wallClockIn } from 'models/companyTimeZone';
@@ -33,6 +32,8 @@ import {
   REGULAR,
   RenderedPdf,
   RenderOptions,
+  embedPdfFont,
+  savePdf,
 } from './pdfEngine';
 
 export const RECEIPT_LANGUAGES = PRINT_LANGUAGES;
@@ -526,8 +527,7 @@ export async function renderReceipt(
   pdf.setTitle(`${m.isReturn ? t.returnTitle : t.title} ${m.number}`);
   pdf.setProducer('Pacioli');
   pdf.setCreator('Pacioli');
-  const embed = (file: string) =>
-    pdf.embedFont(fs.readFileSync(file), { subset: true });
+  const embed = (file: string) => embedPdfFont(pdf, file);
   const regularFile = fallback ?? path.join(BUNDLED_FONT_DIR, REGULAR);
   const boldFile = fallback ?? path.join(BUNDLED_FONT_DIR, BOLD);
   const regular = await embed(regularFile);
@@ -561,7 +561,7 @@ export async function renderReceipt(
       });
     }
   }
-  const bytes = await pdf.save({ useObjectStreams: false });
+  const bytes = await savePdf(pdf);
   return {
     bytes,
     pages: 1,

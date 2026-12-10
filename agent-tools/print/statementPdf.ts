@@ -13,7 +13,6 @@
  */
 import fontkit from '@pdf-lib/fontkit';
 import { Fyo } from 'fyo';
-import fs from 'fs';
 import path from 'path';
 import { PDFDocument, PDFFont, PDFPage, rgb } from 'pdf-lib';
 import { getCountryInfo } from 'utils/misc';
@@ -37,6 +36,8 @@ import {
   REGULAR,
   RenderedPdf,
   RenderOptions,
+  embedPdfFont,
+  savePdf,
 } from './pdfEngine';
 import { RECEIPT_LANGUAGES, ReceiptLanguage, receiptLanguage } from './receipt';
 import { taxIdLabel } from './language';
@@ -723,8 +724,7 @@ export async function renderStatement(
   pdf.setTitle(`${t.title} ${m.party.name} ${m.fromDate}–${m.toDate}`);
   pdf.setProducer('Pacioli');
   pdf.setCreator('Pacioli');
-  const embed = (file: string) =>
-    pdf.embedFont(fs.readFileSync(file), { subset: true });
+  const embed = (file: string) => embedPdfFont(pdf, file);
   const regularFile = fallback ?? path.join(BUNDLED_FONT_DIR, REGULAR);
   const boldFile = fallback ?? path.join(BUNDLED_FONT_DIR, BOLD);
   const regular = await embed(regularFile);
@@ -738,7 +738,7 @@ export async function renderStatement(
     t.page
   );
   lay(m, layout);
-  const bytes = await pdf.save({ useObjectStreams: false });
+  const bytes = await savePdf(pdf);
   return {
     bytes,
     pages: layout.pages,

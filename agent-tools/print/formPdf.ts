@@ -15,7 +15,6 @@
  */
 import fontkit from '@pdf-lib/fontkit';
 import { Fyo } from 'fyo';
-import fs from 'fs';
 import path from 'path';
 import { PDFDocument, PDFFont, PDFPage, rgb } from 'pdf-lib';
 import type {
@@ -39,6 +38,8 @@ import {
   REGULAR,
   RenderedPdf,
   RenderOptions,
+  embedPdfFont,
+  savePdf,
 } from './pdfEngine';
 
 export const FORM_PREVIEW_BANNER =
@@ -398,6 +399,26 @@ function formTexts(m: FormPrintModel) {
   ].filter((x) => x.text);
 }
 
+/**
+ * tools r144 (the bookkeeper's v0.4.8 check): one file name for a form's or
+ * a book's PDF and its CSV, the page's rule (ui/src/lib/statements.ts
+ * `csvFileName`): the id and its dates joined by "_", each part kept to
+ * letters, digits, ".", "_" and "-". "VN-F01-DNN_2026-01-01_2026-12-31.pdf".
+ */
+export function exportFileName(
+  id: string,
+  dates: (string | null | undefined)[],
+  ext: 'pdf' | 'csv'
+): string {
+  const parts = [id, ...dates.filter(Boolean)].map((p) =>
+    String(p)
+      .replace(/[^A-Za-z0-9._-]+/g, '-')
+      .replace(/-{2,}/g, '-')
+      .replace(/^-|-$/g, '')
+  );
+  return `${parts.join('_')}.${ext}`;
+}
+
 export async function renderForm(
   m: FormPrintModel,
   options: RenderOptions = {}
@@ -408,8 +429,7 @@ export async function renderForm(
   pdf.setTitle(`${m.title} ${m.when}`);
   pdf.setProducer('Pacioli');
   pdf.setCreator('Pacioli');
-  const embed = (file: string) =>
-    pdf.embedFont(fs.readFileSync(file), { subset: true });
+  const embed = (file: string) => embedPdfFont(pdf, file);
   const regularFile = fallback ?? path.join(BUNDLED_FONT_DIR, REGULAR);
   const boldFile = fallback ?? path.join(BUNDLED_FONT_DIR, BOLD);
   const regular = await embed(regularFile);
@@ -461,7 +481,7 @@ export async function renderForm(
       }
     }
   }
-  const bytes = await pdf.save({ useObjectStreams: false });
+  const bytes = await savePdf(pdf);
   return {
     bytes,
     pages: l.pages,
