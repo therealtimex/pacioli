@@ -131,6 +131,9 @@ function mocks(
   return {
     'lib/build': { ...build, checkBuild: async () => false },
     'lib/useApi': { api, token: () => TOKEN, handleError },
+    // The invoice page's PrintButton: never the real download, so a later
+    // spec's mock of it isn't bound to this one's (ui-spec order leak).
+    'lib/download': { downloadBytes() {}, downloadText() {} },
   };
 }
 const reset = () => {
@@ -138,7 +141,11 @@ const reset = () => {
   retries = [];
 };
 /** The document view of a sales invoice in this status. */
-const docView = (name: string, status = 'Unpaid', schemaName = 'SalesInvoice') => ({
+const docView = (
+  name: string,
+  status = 'Unpaid',
+  schemaName = 'SalesInvoice'
+) => ({
   document: { schemaName, name, status, items: [] },
   approvals: [],
   batches: [],
@@ -230,16 +237,25 @@ test('114p 2: the list: counts by state, filters in the address, cut lists, wher
     [
       [
         'einvoices',
-        { state: 'refused', from: '2026-10-01', to: '2026-10-31', limit: '200' },
+        {
+          state: 'refused',
+          from: '2026-10-01',
+          to: '2026-10-31',
+          limit: '200',
+        },
+      ],
+      [
+        'einvoices',
+        { state: null, from: '2026-10-01', to: '2026-10-31', limit: '1' },
       ],
     ],
-    'the address’s state and dates go to the view'
+    'the address’s state and dates go to the view (v2: and the counts over every state, read once for these dates)'
   );
   t.deepEqual(
     page.byTest('einvoice-count').map((n) => [n.props['data-state'], flat(n)]),
     [
       ['issued', 'Issued 1'],
-      ['awaiting-code', 'Issued, awaiting the tax code 1'],
+      ['awaiting-code', "Issued, awaiting the tax authority's code 1"],
       ['queued', 'Queued 1'],
       ['sending', 'Sending 1'],
       ['refused', 'Refused 2'],
@@ -251,7 +267,11 @@ test('114p 2: the list: counts by state, filters in the address, cut lists, wher
   const refusedCount = page
     .byTest('einvoice-count')
     .find((n) => n.props['data-state'] === 'refused')!;
-  t.equal(refusedCount.props['aria-current'], 'true', 'the filtered state is current');
+  t.equal(
+    refusedCount.props['aria-current'],
+    'true',
+    'the filtered state is current'
+  );
   t.equal(
     refusedCount.props.href,
     '/einvoices?from=2026-10-01&to=2026-10-31&state=refused',
@@ -284,9 +304,11 @@ test('114p 2: the list: counts by state, filters in the address, cut lists, wher
   );
   t.notOk(page.one('einvoice-truncated'), 'not cut: nothing said');
   t.ok(
-    page.text('einvoices-settings').startsWith(
-      'Issued through fake, series 1 C26TSA, for sales invoices dated from 2026-10-01.'
-    ) && page.text('einvoices-settings').includes(en()['einv.sandbox']),
+    page
+      .text('einvoices-settings')
+      .startsWith(
+        'Issued through fake, template 1, series C26TSA, for sales invoices dated from 2026-10-01.'
+      ) && page.text('einvoices-settings').includes(en()['einv.sandbox']),
     'the provider, the series, the start day; the test account said'
   );
 
@@ -298,12 +320,25 @@ test('114p 2: the list: counts by state, filters in the address, cut lists, wher
     allNodes(sel)
       .filter((n) => n.tag === 'option')
       .map((n) => n.props.value),
-    ['', 'issued', 'awaiting-code', 'queued', 'sending', 'refused', 'unknown', 'not-queued-yet', 'not-issued'],
-    'the state filter: all, or any state'
+    [
+      '',
+      'issued',
+      'awaiting-code',
+      'queued',
+      'sending',
+      'refused',
+      'unknown',
+      'not-queued-yet',
+    ],
+    'the state filter: all, or any state the list holds (v2: not "not issued", which it never holds)'
   );
   await choose(sel, 'issued');
   await page.push(page.route().fullPath);
-  t.equal(page.route().query.state, 'issued', 'choosing a state puts it in the address');
+  t.equal(
+    page.route().query.state,
+    'issued',
+    'choosing a state puts it in the address'
+  );
   t.equal(reads.at(-1)?.query.state, 'issued', 'and reads it');
   page.unmount();
 
@@ -344,7 +379,11 @@ test('114p 3: e-invoicing off: one line saying so and how it’s turned on, noth
       route: '/einvoices',
       mocks: mocks(() => ({ einvoices: EINV_LIST_OFF })),
     });
-    t.equal(page.text('einvoices-off'), words(lang)['einv.off'], `${lang}: the line`);
+    t.equal(
+      page.text('einvoices-off'),
+      words(lang)['einv.off'],
+      `${lang}: the line`
+    );
     t.deepEqual(
       [
         page.one('einvoice-list'),
@@ -356,11 +395,10 @@ test('114p 3: e-invoicing off: one line saying so and how it’s turned on, noth
     );
     page.unmount();
   }
-  t.ok(
-    /turns on once the company's accounting settings name its e-invoice provider and the day e-invoicing starts/.test(
-      en()['einv.off']
-    ),
-    'en: how it’s turned on'
+  t.equal(
+    en()['einv.off'],
+    "Pacioli doesn't issue e-invoices for this company yet: keep issuing them in your provider's software.",
+    'en (v2, Product/UX S3 2): what to do meanwhile; no agent to ask'
   );
   as('owner');
   reset();
@@ -389,7 +427,13 @@ test('114p 3: e-invoicing off: one line saying so and how it’s turned on, noth
 async function detailOf(
   entry: Any,
   who: 'owner' | 'approver' | 'viewer' = 'owner',
-  opts: { status?: string; lang?: Lang; retry?: (i: string, b: Any) => unknown } = {}
+  opts: {
+    status?: string;
+    lang?: Lang;
+    retry?: (i: string, b: Any) => unknown;
+    /** v2: the state read back after a retry (default queued). */
+    afterRetry?: string;
+  } = {}
 ) {
   as(who, opts.lang ?? 'en');
   reset();
@@ -404,7 +448,8 @@ async function detailOf(
           : docView(entry.invoice, opts.status ?? 'Unpaid'),
       (i, b) => {
         const out = opts.retry ? opts.retry(i, b) : { issue: {} };
-        if (!(out instanceof Error)) current = { ...entry, state: 'queued' };
+        if (!(out instanceof Error))
+          current = { ...entry, state: opts.afterRetry ?? 'queued' };
         return out;
       }
     ),
@@ -423,7 +468,11 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
     'reads the invoice’s e-invoice and the invoice (cancelled or not)'
   );
   t.equal(issued.text('einvoice-state'), 'Issued', 'issued: in words');
-  t.equal(issued.text('einvoice-help'), en()['einv.stateHelp.issued'], 'and what it means');
+  t.equal(
+    issued.text('einvoice-help'),
+    en()['einv.stateHelp.issued'],
+    'and what it means'
+  );
   t.deepEqual(
     [
       issued.text('einvoice-number'),
@@ -434,7 +483,8 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
     'its number, lookup code and the tax authority’s code'
   );
   t.ok(
-    issued.one('einvoice-invoice-link')!.props.href === '/doc/SalesInvoice/SINV-1001',
+    issued.one('einvoice-invoice-link')!.props.href ===
+      '/doc/SalesInvoice/SINV-1001',
     'a link to the invoice'
   );
   const events = issued.byTest('einvoice-event').map((n) => flat(n));
@@ -455,7 +505,7 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
   const awaiting = await detailOf(EINV_AWAITING);
   t.deepEqual(
     [awaiting.text('einvoice-state'), awaiting.text('einvoice-authority')],
-    ['Issued, awaiting the tax code', 'Not back yet'],
+    ["Issued, awaiting the tax authority's code", 'Not back yet'],
     'awaiting the code: said, the code "Not back yet"'
   );
   awaiting.unmount();
@@ -474,7 +524,11 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
       'BUYER_TAX_CODE_INVALID: Mã số thuế người mua không hợp lệ (buyer tax code 0100000000 is not valid). Account *** used.',
     'refused: the provider’s code and (masked) words, as stored'
   );
-  t.equal(refused.text('einvoice-todo'), en()['einv.refusedTodo'], 'and what to do');
+  t.equal(
+    refused.text('einvoice-todo'),
+    en()['einv.refusedTodoReader'],
+    'and what to do: for a viewer, what the owner can do (v2)'
+  );
   refused.unmount();
 
   const own = await detailOf(EINV_NO_CREDENTIALS);
@@ -486,27 +540,43 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
   own.unmount();
 
   const unknown = await detailOf(EINV_UNKNOWN);
-  t.ok(
-    unknown.text('einvoice-unknown').includes(
-      'Why: timeout: no answer from the provider within 90 s'
-    ) && unknown.text('einvoice-unknown').includes(en()['einv.unknownTodo']),
-    'not known: why, and that a retry looks it up first'
+  t.deepEqual(
+    [
+      unknown.text('einvoice-unknown-cause'),
+      unknown.text('einvoice-unknown-detail'),
+      unknown.text('einvoice-unknown-todo'),
+    ],
+    [
+      "The provider didn't answer in time.",
+      'timeout: no answer from the provider within 90 s',
+      en()['einv.unknownTodo'],
+    ],
+    'not known: why in words, the server’s text under them, and that trying again looks it up first'
   );
   unknown.unmount();
 
   const lib = await import('../src/lib/einvoices');
-  for (const reason of lib.EINVOICE_REASONS.filter((r) => r !== 'einvoicing-off')) {
+  for (const reason of lib.EINVOICE_REASONS.filter(
+    (r) => r !== 'einvoicing-off'
+  )) {
     const p = await detailOf(notIssued(reason, 'the tool’s words'), 'owner', {
       lang: 'vi',
     });
     t.deepEqual(
       [p.text('einvoice-state'), p.text('einvoice-reason')],
-      [words('vi')['einv.state.not-issued'], words('vi')[`einv.reason.${reason}`]],
+      [
+        words('vi')[
+          reason === 'draft' ? 'einv.state.notYet' : 'einv.state.not-issued'
+        ],
+        words('vi')[`einv.reason.${reason}`],
+      ],
       `not issued (${reason}): the reason in the session’s words (vi)`
     );
     p.unmount();
   }
-  const odd = await detailOf(notIssued('a-new-reason', 'The tool’s own words.'));
+  const odd = await detailOf(
+    notIssued('a-new-reason', 'The tool’s own words.')
+  );
   t.equal(
     odd.text('einvoice-reason'),
     'The tool’s own words.',
@@ -525,7 +595,10 @@ test('114p 5: the retry: the owner’s only, with a reason; a cancelled invoice 
   t.ok(page.one('einvoice-retry'), 'the owner: the retry');
   await page.click('einvoice-retry-send');
   t.deepEqual(
-    [retries.length, flat(page.root).includes(en()['einv.retry.reasonRequired'])],
+    [
+      retries.length,
+      flat(page.root).includes(en()['einv.retry.reasonRequired']),
+    ],
     [0, true],
     'no reason: not sent, and said'
   );
@@ -550,7 +623,7 @@ test('114p 5: the retry: the owner’s only, with a reason; a cancelled invoice 
   );
   t.deepEqual(
     [page.text('einvoice-retried'), page.text('einvoice-state')],
-    [en()['einv.retry.done'], 'Queued'],
+    [en()['einv.retry.done.queued'], 'Queued'],
     'queued again: said, and read again'
   );
   page.unmount();
@@ -564,7 +637,9 @@ test('114p 5: the retry: the owner’s only, with a reason; a cancelled invoice 
       ),
   });
   const r2 = refusedRetry.one('einvoice-retry-reason')!;
-  (r2.props.onInput as (e: unknown) => void)({ target: { value: 'try again' } });
+  (r2.props.onInput as (e: unknown) => void)({
+    target: { value: 'try again' },
+  });
   await refusedRetry.click('einvoice-retry-send');
   t.equal(
     refusedRetry.text('einvoice-retry-error'),
@@ -573,7 +648,9 @@ test('114p 5: the retry: the owner’s only, with a reason; a cancelled invoice 
   );
   refusedRetry.unmount();
 
-  const cancelled = await detailOf(EINV_REFUSED, 'owner', { status: 'Cancelled' });
+  const cancelled = await detailOf(EINV_REFUSED, 'owner', {
+    status: 'Cancelled',
+  });
   t.deepEqual(
     [cancelled.one('einvoice-retry'), cancelled.text('einvoice-cancelled')],
     [null, en()['einv.cancelledNoRetry']],
@@ -612,13 +689,19 @@ test('114p 6: the invoice page: its e-invoice state and a link to it', async (t)
     'a Vietnamese sales invoice: its e-invoice state, and a link to it'
   );
   t.ok(
-    reads.some((r) => r.name === 'einvoices' && r.query.invoice === 'SINV-1005'),
+    reads.some(
+      (r) => r.name === 'einvoices' && r.query.invoice === 'SINV-1005'
+    ),
     'read with ?invoice='
   );
   refused.unmount();
 
   const issued = await docPage('SalesInvoice', 'SINV-1001', one(EINV_ISSUED));
-  t.equal(issued.text('doc-einvoice-number'), 'C26TSA 0000123', 'issued: series and number');
+  t.equal(
+    issued.text('doc-einvoice-number'),
+    'C26TSA 0000123',
+    'issued: series and number'
+  );
   issued.unmount();
 
   const notSigned = await docPage(
@@ -627,7 +710,10 @@ test('114p 6: the invoice page: its e-invoice state and a link to it', async (t)
     one(notIssued('not-signed'))
   );
   t.deepEqual(
-    [notSigned.text('doc-einvoice-state'), notSigned.text('doc-einvoice-reason')],
+    [
+      notSigned.text('doc-einvoice-state'),
+      notSigned.text('doc-einvoice-reason'),
+    ],
     ['Not issued', en()['einv.reason.not-signed']],
     'not issued: why'
   );
@@ -640,7 +726,11 @@ test('114p 6: the invoice page: its e-invoice state and a link to it', async (t)
   t.notOk(off.one('doc-einvoice'), 'e-invoicing off: no card');
   off.unmount();
 
-  const purchase = await docPage('PurchaseInvoice', 'PINV-1001', one(EINV_ISSUED));
+  const purchase = await docPage(
+    'PurchaseInvoice',
+    'PINV-1001',
+    one(EINV_ISSUED)
+  );
   t.deepEqual(
     [purchase.one('doc-einvoice'), reads.some((r) => r.name === 'einvoices')],
     [null, false],
@@ -648,7 +738,12 @@ test('114p 6: the invoice page: its e-invoice state and a link to it', async (t)
   );
   purchase.unmount();
 
-  const us = await docPage('SalesInvoice', 'SINV-1001', one(EINV_ISSUED), 'United States');
+  const us = await docPage(
+    'SalesInvoice',
+    'SINV-1001',
+    one(EINV_ISSUED),
+    'United States'
+  );
   t.deepEqual(
     [us.one('doc-einvoice'), reads.some((r) => r.name === 'einvoices')],
     [null, false],
@@ -671,7 +766,11 @@ test('114p 7: Sales → E-invoices, for a Vietnamese company only; a viewer read
     return link ? flat(link) : null;
   };
   t.deepEqual(
-    [await navFor('Vietnam'), await navFor('United States'), await navFor('Poland')],
+    [
+      await navFor('Vietnam'),
+      await navFor('United States'),
+      await navFor('Poland'),
+    ],
     ['E-invoices', null, null],
     'in Sales for a Vietnamese company only'
   );
@@ -687,4 +786,275 @@ test('114p 7: Sales → E-invoices, for a Vietnamese company only; a viewer read
     [true, true, 'einv.title', 'einv.title'],
     'a viewer opens both; the tab says their title'
   );
+});
+
+test('114p v2 8: Product/UX’s, ui-dev’s and the verifier’s notes on v1', async (t) => {
+  const lib = await import('../src/lib/einvoices');
+  // S3 9: the counts stay over every state while one is filtered.
+  as('owner');
+  reset();
+  const byState = (q: Record<string, unknown>) => {
+    const rows = (EINV_LIST.invoices ?? []).filter(
+      (r) => !q.state || r.state === q.state
+    );
+    const counts = Object.fromEntries(
+      lib.EINVOICE_STATES.map((s) => [
+        s,
+        rows.filter((r) => r.state === s).length,
+      ])
+    );
+    return {
+      einvoices: { ...EINV_LIST, counts, total: rows.length, invoices: rows },
+    };
+  };
+  const page = await mountPage(LIST_PAGE, {
+    route: '/einvoices?state=refused',
+    mocks: mocks((_n, q) => byState(q)),
+  });
+  t.deepEqual(
+    page.byTest('einvoice-count').map((n) => n.props['data-state']),
+    [
+      'issued',
+      'awaiting-code',
+      'queued',
+      'sending',
+      'refused',
+      'unknown',
+      'not-queued-yet',
+    ],
+    'S3 9: on Refused, every state’s count is still there'
+  );
+  t.deepEqual(
+    page.byTest('einvoice-row').map((r) => r.props['data-state']),
+    ['refused', 'refused'],
+    'and the rows are the refused ones'
+  );
+  const before = reads.length;
+  await page.push('/einvoices?state=unknown');
+  t.deepEqual(
+    [
+      reads.length - before,
+      reads.at(-1)?.query.state,
+      page.byTest('einvoice-count').length,
+    ],
+    [1, 'unknown', 7],
+    'another state, same dates: one read (the counts kept)'
+  );
+  page.unmount();
+  reset();
+  const empty = await mountPage(LIST_PAGE, {
+    route: '/einvoices?from=2027-01-01',
+    mocks: mocks(() => ({
+      einvoices: { ...EINV_LIST, counts: {}, total: 0, invoices: [] },
+    })),
+  });
+  t.equal(
+    empty.text('einvoice-empty'),
+    'No e-invoice for these dates.',
+    'S3 9: nothing for these dates says so'
+  );
+  empty.unmount();
+  t.ok(
+    /a cancelled invoice/.test(en()['einv.missing']) &&
+      /approved before e-invoicing covered it/.test(en()['einv.missing']),
+    'S4 10: the missing line names cancelled and not-signed invoices too'
+  );
+
+  // S3 5: Pacioli's own code: not sent, no provider to-do.
+  const own = await detailOf(EINV_NO_CREDENTIALS);
+  t.deepEqual(
+    [own.text('einvoice-help'), own.one('einvoice-todo')],
+    [en()['einv.stateHelp.notSent'], null],
+    'S3 5: "not sent to the provider", without the provider’s to-do'
+  );
+  t.ok(
+    /PACIOLI_EINVOICE_MAIN_USER and PACIOLI_EINVOICE_MAIN_PASSWORD/.test(
+      own.text('einvoice-own-code')
+    ),
+    'S3 5: the two secrets named'
+  );
+  own.unmount();
+
+  // S3 7: the owner's to-do, and the settings case.
+  const ownerRefused = await detailOf(EINV_REFUSED, 'owner');
+  t.ok(
+    ownerRefused.text('einvoice-todo') === en()['einv.refusedTodo'] &&
+      /settings \(the series or the template\), correct them, then cancel/.test(
+        en()['einv.refusedTodo']
+      ),
+    'S3 7: the owner’s to-do covers the account, the settings and the invoice'
+  );
+  ownerRefused.unmount();
+  const readerUnknown = await detailOf(EINV_UNKNOWN, 'approver');
+  t.equal(
+    readerUnknown.text('einvoice-unknown-todo'),
+    en()['einv.unknownTodoReader'],
+    'S3 7 / S4 3: a named approver reads what the owner can do'
+  );
+  readerUnknown.unmount();
+
+  // S3 4 and the verifier's note 1: cancelled: one message, no to-do.
+  for (const entry of [EINV_REFUSED, EINV_UNKNOWN]) {
+    const c = await detailOf(entry, 'owner', { status: 'Cancelled' });
+    t.deepEqual(
+      [
+        c.one('einvoice-help'),
+        c.one('einvoice-todo'),
+        c.one('einvoice-unknown-todo'),
+        c.text('einvoice-cancelled'),
+        !!(c.one('einvoice-provider-words') || c.one('einvoice-unknown-cause')),
+      ],
+      [null, null, null, en()['einv.cancelledNoRetry'], true],
+      `S3 4 (${entry.state}): cancelled replaces the help and the to-do; the provider’s words stay`
+    );
+    c.unmount();
+  }
+
+  // S3 6 and the verifier's note 2: why not known, in words.
+  t.deepEqual(
+    [
+      'timeout: no answer in 300 ms',
+      'ECONNREFUSED: connect ECONNREFUSED (fake provider down)',
+      'the server stopped while sending: whether it was issued is checked with the provider on a retry',
+      'the provider said it has this invoice but its lookup found none',
+      'the provider answered neither issued nor refused',
+      'something new',
+      null,
+    ].map((m) => lib.unknownCauseKey(m)),
+    [
+      'einv.unknownCause.timeout',
+      'einv.unknownCause.unreachable',
+      'einv.unknownCause.interrupted',
+      'einv.unknownCause.lookupNone',
+      'einv.unknownCause.oddAnswer',
+      'einv.unknownCause.unclear',
+      'einv.unknownCause.unclear',
+    ],
+    'S3 6: each worker message by its cause'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      lib.UNKNOWN_CAUSES.filter((c) => !words(lang)[`einv.unknownCause.${c}`]),
+      [],
+      `${lang}: words for every cause`
+    );
+
+  // S3 3: what trying again did, at the top.
+  for (const [after, key] of [
+    ['issued', 'einv.retry.done.issued'],
+    ['unknown', 'einv.retry.done.unknown'],
+    ['refused', 'einv.retry.done.refused'],
+  ] as const) {
+    const p = await detailOf(EINV_UNKNOWN, 'owner', { afterRetry: after });
+    (p.one('einvoice-retry-reason')!.props.onInput as (e: unknown) => void)({
+      target: { value: 'again' },
+    });
+    await p.click('einvoice-retry-send');
+    t.deepEqual(
+      [
+        p.text('einvoice-retried'),
+        p.before('einvoice-retried', 'einvoice-state'),
+      ],
+      [en()[key], true],
+      `S3 3: read back ${after}: said so, above the state`
+    );
+    p.unmount();
+  }
+
+  // S3 8: a draft is "Not issued yet", without the not-issued help.
+  const draft = await detailOf(notIssued('draft'));
+  t.deepEqual(
+    [draft.text('einvoice-state'), draft.one('einvoice-help')],
+    ['Not issued yet', null],
+    'S3 8: a draft: "Not issued yet", no "doesn’t issue" line'
+  );
+  draft.unmount();
+
+  // S3 10: the read log in words.
+  const cred = await import('../src/lib/credentials');
+  const tr = (k: string, p: Record<string, string | number> = {}) =>
+    en()[k].replace(/\{(\w+)\}/g, (_m, x) => String(p[x]));
+  t.deepEqual(
+    [
+      cred.readText(tr, {
+        route: 'einvoices',
+        path: '/api/view/einvoices',
+        query: { invoice: 'SINV-1004' },
+      } as Any),
+      cred.readText(tr, {
+        route: 'einvoices',
+        path: '/api/view/einvoices',
+        query: { from: '2026-10-01', to: '2026-10-31', limit: '200' },
+      } as Any),
+    ],
+    ['E-invoice, SINV-1004', 'E-invoices, 2026-10-01 – 2026-10-31'],
+    'S3 10: one invoice by its name; the list with its dates'
+  );
+});
+
+test('114p v2 9: the invoice page’s card: a line when refused or not known, "See why" for a draft, and a company view that comes late', async (t) => {
+  const docPage = async (name: string, entry: Any) =>
+    mountPage(DOC_PAGE, {
+      route: `/doc/SalesInvoice/${name}`,
+      props: { schemaName: 'SalesInvoice', name },
+      mocks: mocks((view) =>
+        view === 'einvoices' ? { einvoices: entry } : docView(name)
+      ),
+    });
+  as('owner');
+  reset();
+  const refused = await docPage('SINV-1005', one(EINV_REFUSED));
+  t.equal(
+    refused.text('doc-einvoice-line'),
+    en()['einv.card.refused'],
+    'S4 7: refused says so'
+  );
+  refused.unmount();
+  const unknown = await docPage('SINV-1007', one(EINV_UNKNOWN));
+  t.equal(
+    unknown.text('doc-einvoice-line'),
+    en()['einv.card.unknown'],
+    'S4 7: not known says so'
+  );
+  unknown.unmount();
+  const draft = await docPage('SINV-0990', one(notIssued('draft')));
+  t.deepEqual(
+    [draft.text('doc-einvoice-state'), draft.text('doc-einvoice-link')],
+    ['Not issued yet', 'See why'],
+    'S3 8 / S4 7: a draft: not issued yet, "See why"'
+  );
+  draft.unmount();
+
+  // ui-dev S3-1: a reload: the company view arrives after the page.
+  as('owner');
+  const s = ses();
+  const view = s.session.companyView;
+  s.session.companyView = null;
+  reset();
+  const late = await docPage('SINV-1005', one(EINV_REFUSED));
+  t.deepEqual(
+    [late.one('doc-einvoice'), reads.some((r) => r.name === 'einvoices')],
+    [null, false],
+    'no company view yet: no card, nothing read'
+  );
+  s.session.companyView = view;
+  await new Promise((r) => setTimeout(r, 0));
+  await late.push(late.route().fullPath);
+  t.deepEqual(
+    [
+      late.text('doc-einvoice-state'),
+      reads.filter((r) => r.name === 'einvoices').length,
+    ],
+    ['Refused', 1],
+    'ui-dev S3-1: once it says Vietnam, the card is read and shown'
+  );
+  late.unmount();
+});
+
+test('114p: leave the session as found (a later spec reads the country)', (t) => {
+  const s = ses();
+  s.signOut();
+  Object.assign(s.session, { company: null, companyView: null, lang: 'en' });
+  t.equal(s.session.companyView, null, 'no company view left behind');
+  t.end();
 });

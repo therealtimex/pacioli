@@ -22,7 +22,7 @@ const owner = { canRetry: true };
 export default defineEntry({
   id: 'einvoice-detail',
   title: 'E-invoice',
-  group: 'Statements',
+  group: 'Sales',
   source: 'EInvoiceDetail.vue',
   about:
     'One sales invoice’s e-invoice (issue 114): its state in words and what it means; issued, its series, number, lookup code and the tax authority’s code; refused, the provider’s masked words and what to do; not known, why; not issued, the reason. The owner’s retry for a refused or not-known one; a cancelled invoice says there’s nothing to retry.',
@@ -114,12 +114,27 @@ export default defineEntry({
     {
       id: 'retried',
       kind: 'other',
-      label: 'Retried: queued again',
+      label: 'Tried again: issued (said at the top, focused)',
       render: () =>
-        detail(
-          { ...EINV_REFUSED, state: 'queued' },
-          { ...owner, retried: true }
-        ),
+        detail({ ...EINV_ISSUED }, { ...owner, retriedState: 'issued' }),
+    },
+    {
+      id: 'retried-unknown',
+      kind: 'other',
+      label: 'Tried again: still no answer',
+      render: () => detail(EINV_UNKNOWN, { ...owner, retriedState: 'unknown' }),
+    },
+    {
+      id: 'unknown-reader',
+      kind: 'other',
+      label: 'Not known, a viewer or a named approver: the owner can try again',
+      render: () => detail(EINV_UNKNOWN),
+    },
+    {
+      id: 'unknown-cancelled',
+      kind: 'other',
+      label: 'Not known, the invoice cancelled since: nothing to try again',
+      render: () => detail(EINV_UNKNOWN, { ...owner, cancelled: true }),
     },
     {
       id: 'not-signed',
@@ -134,10 +149,10 @@ export default defineEntry({
       render: () => detail(notIssued('before-einvoice-from')),
     },
     {
-      id: 'credit-note',
+      id: 'original-refused',
       kind: 'other',
-      label: 'Not issued: a credit note',
-      render: () => detail(notIssued('credit-note')),
+      label: 'Not issued: a credit note posted while its invoice was refused',
+      render: () => detail(notIssued('original-refused')),
     },
     {
       id: 'till-sale',
@@ -148,7 +163,7 @@ export default defineEntry({
     {
       id: 'draft',
       kind: 'other',
-      label: 'Not issued: a draft',
+      label: 'Not issued yet: a draft',
       render: () => detail(notIssued('draft')),
     },
     {
@@ -172,6 +187,7 @@ export default defineEntry({
     },
   ],
   notApplicable: {
-    disabled: 'The retry is shown only when it can be sent; else it isn’t there.',
+    disabled:
+      'The retry is shown only when it can be sent; else it isn’t there.',
   },
 });

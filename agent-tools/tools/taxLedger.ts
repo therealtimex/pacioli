@@ -13,6 +13,7 @@ const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
 
 interface Row {
   account: string;
+  party?: string | null;
   debit: unknown;
   credit: unknown;
   referenceType: string;
@@ -28,17 +29,31 @@ export interface TaxDoc {
   owed: Units;
   /** The other accounts' net debit − credit, by account. */
   other: Map<string, Units>;
+  /**
+   * agent r186: the parties on the document's payable lines (a supplier or
+   * a foreign contractor), so a tax withheld for one is told apart.
+   */
+  payableParties: Set<string>;
 }
 
 export interface AccountKinds {
   money: Set<string>;
   expense: Set<string>;
+  /** agent r186: Payable accounts (a party's payable). */
+  payable: Set<string>;
+  /** agent r186: 821 and its sub-accounts, the CIT expense. */
+  citExpense: Set<string>;
 }
 
 export async function accountKinds(fyo: Fyo): Promise<AccountKinds> {
   const rows = (await fyo.db.getAllRaw('Account', {
-    fields: ['name', 'accountType', 'rootType'],
-  })) as { name: string; accountType?: string; rootType?: string }[];
+    fields: ['name', 'accountType', 'rootType', 'accountNumber'],
+  })) as {
+    name: string;
+    accountType?: string;
+    rootType?: string;
+    accountNumber?: string;
+  }[];
   return {
     money: new Set(
       rows
@@ -47,6 +62,14 @@ export async function accountKinds(fyo: Fyo): Promise<AccountKinds> {
     ),
     expense: new Set(
       rows.filter((a) => a.rootType === 'Expense').map((a) => a.name)
+    ),
+    payable: new Set(
+      rows.filter((a) => a.accountType === 'Payable').map((a) => a.name)
+    ),
+    citExpense: new Set(
+      rows
+        .filter((a) => (a.accountNumber ?? '').startsWith('821'))
+        .map((a) => a.name)
     ),
   };
 }
@@ -73,7 +96,8 @@ export async function taxDocs(
   fyo: Fyo,
   account: string,
   fromDate: string,
-  toDate: string
+  toDate: string,
+  payables: Set<string> = new Set()
 ): Promise<TaxDoc[]> {
   const docs = new Map<string, TaxDoc>();
   for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
@@ -89,13 +113,14 @@ export async function taxDocs(
       date,
       owed: ZERO,
       other: new Map<string, Units>(),
+      payableParties: new Set<string>(),
     };
     doc.owed += u(r.credit) - u(r.debit);
     docs.set(key, doc);
   }
   for (const doc of docs.values()) {
     for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
-      fields: ['account', 'debit', 'credit'],
+      fields: ['account', 'party', 'debit', 'credit'],
       filters: {
         referenceType: doc.schemaName,
         referenceName: doc.name,
@@ -103,6 +128,7 @@ export async function taxDocs(
       },
     })) as unknown as Row[]) {
       if (r.account === account) continue;
+      if (r.party && payables.has(r.account)) doc.payableParties.add(r.party);
       doc.other.set(
         r.account,
         (doc.other.get(r.account) ?? ZERO) + u(r.debit) - u(r.credit)

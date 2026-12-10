@@ -27,7 +27,7 @@
  * and nothing "paid by deadline": `deadline.confirmed` is false.
  *
  * From the ledger, 3334 in the year, and payments to the end of the next:
- * - set aside: 3334 credited against an expense account (821), by the
+ * - set aside: 3334 credited against 821 (agent r186: only 821), by the
  *   entry's quarter; debited against an expense, a reduction;
  * - paid: 3334 debited against bank or cash alone. Payments settle the
  *   oldest amount first (the opening balance, an earlier year's tax booked
@@ -44,7 +44,7 @@
  * line carries a caveat and Q1's set-aside entries are named.
  */
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
-import { parseUnits, Units, ZERO } from '../decimal';
+import { parseUnits, Units, WHOLE, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -56,6 +56,7 @@ import {
   docRow,
   onlyAgainst,
   owedBefore,
+  TaxDoc,
   taxDocs,
   taxMoney as money,
 } from './taxLedger';
@@ -90,11 +91,13 @@ const cit = s.object({
     description:
       'The tax year (calendar). From 2026, the first year finalised under Circular 89/2026.',
   }),
-  annualEstimate: s.string({
-    max: 40,
-    description:
-      'The year’s estimated CIT, in đồng (0 or more): the quarters are measured against it.',
-  }),
+  annualEstimate: s.optional(
+    s.string({
+      max: 40,
+      description:
+        'The year’s estimated CIT, in đồng (0 or more): the 80% check is measured against it. Optional (agent r186): without it, or annualFinalised, the quarters are read and the 80% isn’t measured.',
+    })
+  ),
   annualFinalised: s.optional(
     s.string({
       max: 40,
@@ -112,6 +115,13 @@ const cit = s.object({
   citAccount: s.optional(
     s.string({ max: 40, description: 'The CIT payable account; default 3334.' })
   ),
+  fctPayments: s.optional(
+    s.array(s.string({ min: 1, max: 140 }), {
+      max: 500,
+      description:
+        "agent r186 (#109): the payments from 3334 (Dr 3334 against bank or cash, by document name, e.g. a journal entry's) that pay a foreign contractor's CIT withheld, not the company's own: left out of the quarters, the 80% and 03/TNDN's G2, and listed. An empty list says there are none. Unstated while the year withholds CIT for a party on 3334: issue CIT_FCT_PAYMENTS_UNSTATED.",
+    })
+  ),
 });
 type CitArgs = InferShape<typeof cit.shape>;
 
@@ -122,6 +132,10 @@ function amountArg(field: string, value: string | undefined): Units | null {
     throw fieldError(field, `"${value}" is not an amount of 0 or more`);
   return v;
 }
+
+/** Up to the next whole đồng (amounts here are 0 or more). */
+const ceilWhole = (v: Units): Units =>
+  v % WHOLE === ZERO ? v : (v / WHOLE + (v > ZERO ? 1n : 0n)) * WHOLE;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const lastDay = (y: number, m: number) =>
@@ -141,12 +155,12 @@ export const getCitQuartersTool: ReadTool = {
   name: 'get_cit_quarters',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against an expense, 821, in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts). The quarterly deadline is unconfirmed (no primary text read): `deadline.confirmed` false, no date, and nothing is said to be paid on time. `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24.3, basis "secondary": interest on the shortfall), and CIT_SHARE_NEEDS_DEADLINE when only payments after 31 December reach it. An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside − paid in the year = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS). `annualFinalisation`: what 03/TNDN would need from the books (not produced). `exemption`: Decree 141/2026 Art. 2 (basis "reproduction"): the prior year’s total revenue (B02-DNN lines 10 + 21 + 31) against 1 billion đồng, issue CIT_MAY_BE_EXEMPT at or below it (CIT_EXEMPTION_CHECK when the prior year has nothing booked); never applied to the figures, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer. Vietnamese VND companies only.',
+    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against 821 in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts). The quarterly deadline is unconfirmed (no primary text read): `deadline.confirmed` false, no date, and nothing is said to be paid on time. `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given; with neither, the 80% isn’t measured: `requiredShare` and `meetsShare` null), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24.3, basis "secondary": interest on the shortfall; with an exemption issue it names it, `exemptionIssue`, since an exempt company owes no provisional tax), and CIT_SHARE_NEEDS_DEADLINE when only payments after 31 December reach it. An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside + FCT withheld − paid in the year − FCT paid = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS; an entry against an expense other than 821 is one). agent r186: CIT withheld for a party (3334 credited in a document with a party’s payable and no 821 line: a foreign contractor’s tax, 01/NTNN) is listed in `ledger.fct.withheld`, never set aside; its payments to the state look like the company’s own, so `fctPayments` names them, each a debit to 3334 against bank or cash alone or against bank or cash and the contractor’s payable (left out of the quarters, the 80% and G2, listed in `ledger.fct.payments`). Any other entry on 3334 with a party’s payable (the company’s own CIT, or its payment, in one entry with a supplier’s) is a difference, and while the year withholds and `fctPayments` is unstated, issue CIT_FCT_PAYMENTS_UNSTATED. `annualFinalisation`: what 03/TNDN would need from the books (not produced). `exemption`: Decree 141/2026 Art. 2 (basis "reproduction"): the prior year’s total revenue (B02-DNN lines 10 + 21 + 31) against 1 billion đồng, issue CIT_MAY_BE_EXEMPT at or below it (CIT_EXEMPTION_CHECK when the prior year has nothing booked); never applied to the figures, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer. Vietnamese VND companies only.',
   input: cit,
   async run(ctx, args: CitArgs) {
     const { fyo } = ctx;
     await requireVietnam(fyo);
-    const estimate = amountArg('annualEstimate', args.annualEstimate)!;
+    const estimate = amountArg('annualEstimate', args.annualEstimate);
     const finalised = amountArg('annualFinalised', args.annualFinalised);
     const code = args.citAccount ?? CIT_ACCOUNT;
     const account = await getAccountByCode(fyo, code);
@@ -166,7 +180,41 @@ export const getCitQuartersTool: ReadTool = {
 
     const kinds = await accountKinds(fyo);
     const opening = await owedBefore(fyo, account.name, yearFrom);
-    const docs = await taxDocs(fyo, account.name, yearFrom, readTo);
+    const docs = await taxDocs(
+      fyo,
+      account.name,
+      yearFrom,
+      readTo,
+      kinds.payable
+    );
+    // agent r186: the payments the caller says pay a contractor's CIT.
+    // verify2 r119 M1: a payment debits 3334 against bank or cash alone,
+    // or, settling a contractor in one voucher, against bank or cash and
+    // the contractor's payable (debited for a party).
+    const fctNames = new Set(args.fctPayments ?? []);
+    const moneyOrPayable = new Set([...kinds.money, ...kinds.payable]);
+    const paysFct = (doc: TaxDoc) =>
+      doc.owed < ZERO &&
+      (onlyAgainst(doc, kinds.money) ||
+        (onlyAgainst(doc, moneyOrPayable) && doc.payableParties.size > 0));
+    for (const [i, n] of (args.fctPayments ?? []).entries()) {
+      const doc = docs.find((d) => d.name === n);
+      if (!doc || !paysFct(doc))
+        throw fieldError(
+          `fctPayments[${i}]`,
+          `${n} is not a payment from ${code} dated ${yearFrom} to ${readTo} (debited against bank or cash alone, or against bank or cash and a contractor's payable)`
+        );
+    }
+    // verify2 r119 M1: withheld for a party only when 3334 is credited, the
+    // document has a party's payable, and nothing in it is 821 (the
+    // company's own CIT). The payable is usually debited: tax withheld on
+    // paying the contractor (Dr 331 / Cr bank, 33311, 3334).
+    const withheldForParty = (doc: TaxDoc) =>
+      doc.owed > ZERO &&
+      doc.payableParties.size > 0 &&
+      [...doc.other.entries()].every(
+        ([a, v]) => v === ZERO || !kinds.citExpense.has(a)
+      );
 
     const setAside = qs.map(() => ZERO);
     const entries: Record<string, unknown>[] = [];
@@ -177,11 +225,34 @@ export const getCitQuartersTool: ReadTool = {
       row: Record<string, unknown>;
     }[] = [];
     const differences: Record<string, unknown>[] = [];
+    // agent r186 (109q reading S3-3): CIT withheld for a party (a foreign
+    // contractor's, on its payable) and the payments named as paying it.
+    const fctWithheld: Record<string, unknown>[] = [];
+    const fctPaid: Record<string, unknown>[] = [];
+    let fctWithheldTotal = ZERO;
+    let fctPaidInYear = ZERO;
     let closing = opening;
     for (const doc of docs) {
       const inYear = doc.date <= yearTo;
       if (inYear) closing += doc.owed;
-      if (inYear && onlyAgainst(doc, kinds.expense) && doc.owed !== ZERO) {
+      if (inYear && withheldForParty(doc)) {
+        fctWithheldTotal += doc.owed;
+        fctWithheld.push(
+          docRow(doc, {
+            kind: 'withheldForParty',
+            parties: [...doc.payableParties].sort(),
+          })
+        );
+      } else if (fctNames.has(doc.name)) {
+        if (inYear) fctPaidInYear += -doc.owed;
+        fctPaid.push(
+          docRow(doc, { kind: 'fctPayment', afterYearEnd: !inYear })
+        );
+      } else if (
+        inYear &&
+        onlyAgainst(doc, kinds.citExpense) &&
+        doc.owed !== ZERO
+      ) {
         const qi = Math.floor((Number(doc.date.slice(5, 7)) - 1) / 3);
         setAside[qi] += doc.owed;
         entries.push(
@@ -201,7 +272,15 @@ export const getCitQuartersTool: ReadTool = {
       } else if (inYear)
         differences.push(
           docRow(doc, {
-            why: `on ${code} but neither a CIT amount set aside or reduced (against an expense) nor a payment (against bank or cash alone)`,
+            why: `on ${code} but neither a CIT amount set aside or reduced (against 821) nor a payment (against bank or cash alone)${
+              onlyAgainst(doc, kinds.expense)
+                ? ': against an expense other than 821, which may be a foreign contractor’s CIT the company bears (put the contractor’s payable on the entry) or a misposting'
+                : doc.payableParties.size
+                ? `: with a party's payable (${[...doc.payableParties].join(
+                    ', '
+                  )}); the company's own CIT or its payment belongs in an entry of its own, and a payment of a foreign contractor's CIT with the contractor's payable is named in fctPayments`
+                : ''
+            }`,
           })
         );
       // After 31 December only payments count (for this year's open
@@ -262,7 +341,7 @@ export const getCitQuartersTool: ReadTool = {
         : {}),
       paid: money(paid[i + 2]),
       paidAfterYearEnd: money(paidAfter[i + 2]),
-      unpaid: money((owed[i + 2] - paid[i + 2]) as Units),
+      unpaid: money(owed[i + 2] - paid[i + 2]),
     }));
 
     // The year against the estimate and the 80% share.
@@ -270,20 +349,32 @@ export const getCitQuartersTool: ReadTool = {
     const paidForYear = sum(paid.slice(2)) + ahead;
     const paidAfterForYear = sum(paidAfter.slice(2));
     const paidInYearForYear = paidForYear - paidAfterForYear;
+    // agent r186: with neither annualEstimate nor annualFinalised, the 80%
+    // isn't measured (required null: no shortfall, no share issue).
     const base = finalised ?? estimate;
-    const required = (base * BigInt(CIT_PROVISIONAL_SHARE.percent)) / 100n;
-    const short = required - paidForYear;
-    const shortInYear = required - paidInYearForYear;
+    // agent r186 (Product/UX on ui r144): the 80% is rounded up to whole
+    // đồng (76,965.6 → 76,966), so a payment of it meets the share.
+    const required =
+      base === null
+        ? null
+        : ceilWhole((base * BigInt(CIT_PROVISIONAL_SHARE.percent)) / 100n);
+    const short = required === null ? ZERO : required - paidForYear;
+    const shortInYear = required === null ? ZERO : required - paidInYearForYear;
     const percentOf = (v: Units) =>
-      base === ZERO ? null : Number((v * 10000n) / base) / 100;
+      base === null || base === ZERO ? null : Number((v * 10000n) / base) / 100;
     const issues: Record<string, unknown>[] = [];
     // Lead r185 item 3: Decree 141/2026 Art. 2, a note only (citExemption.ts).
     const exemptionCheck = await citExemptionCheck(ctx, y);
     if (exemptionCheck?.issue) issues.push(exemptionCheck.issue);
-    if (short > ZERO)
+    // agent r186 (verify r140 S4-1): Decree 141/2026 Art. 2 point c and
+    // Art. 4.2: an exempt company owes no provisional CIT, so the shortfall
+    // names the exemption note when there is one.
+    const exemptionCode = exemptionCheck?.issue?.code;
+    if (required !== null && short > ZERO)
       issues.push({
         code: 'CIT_PROVISIONAL_SHORT',
         basis: 'secondary',
+        ...(exemptionCode ? { exemptionIssue: exemptionCode } : {}),
         against: finalised === null ? 'annualEstimate' : 'annualFinalised',
         paid: money(paidForYear),
         required: money(required),
@@ -296,15 +387,21 @@ export const getCitQuartersTool: ReadTool = {
             : ''
         }, are below 80% of the year's ${
           finalised === null ? 'estimated' : 'finalised'
-        } CIT (${money(required)} of ${money(base)}): short by ${money(
+        } CIT (${money(required)} of ${money(base ?? ZERO)}): short by ${money(
           short
         )}. Decree 252/2026/NĐ-CP Art. 24.3(a) requires the four quarters to reach 80% of the finalised tax, and Art. 24.3(b) charges late-payment interest on the shortfall from the fourth quarter's deadline (secondary: from KPMG, EY and Crowe summaries; Circular 89/2026 Art. 21.3(a) refers to that article). ${
           finalised === null
             ? 'Measured against the estimate: the rule is on the finalised tax.'
             : ''
-        }`.trim(),
+        }${
+          exemptionCode
+            ? ` If the company is exempt under Decree 141/2026 Art. 2 (see ${exemptionCode}), no provisional payment is due for the year, so this shortfall isn't owed (Art. 4.2: a provisional payment already made is offset or refunded).`
+            : ''
+        }`
+          .replace(/\s+/g, ' ')
+          .trim(),
       });
-    if (short <= ZERO && shortInYear > ZERO)
+    if (required !== null && short <= ZERO && shortInYear > ZERO)
       issues.push({
         code: 'CIT_SHARE_NEEDS_DEADLINE',
         basis: 'secondary',
@@ -337,9 +434,25 @@ export const getCitQuartersTool: ReadTool = {
           .map((d) => `${String(d.name)} (${String(d.date)})`)
           .join(', ')} ${
           differences.length === 1 ? 'is' : 'are'
-        } on ${code} but neither a CIT amount set aside (against an expense) nor a payment (against bank or cash alone): the quarters leave ${
+        } on ${code} but neither a CIT amount set aside (against 821) nor a payment (against bank or cash alone): the quarters leave ${
           differences.length === 1 ? 'it' : 'them'
         } out.`,
+      });
+    // agent r186 (lead's answer A(a)): a contractor's CIT payment looks
+    // like the company's own, so ask when the year withholds and nothing
+    // is said.
+    if (fctWithheld.length && args.fctPayments === undefined)
+      issues.push({
+        code: 'CIT_FCT_PAYMENTS_UNSTATED',
+        entries: fctWithheld.map((e) => e.name),
+        withheld: money(fctWithheldTotal),
+        message: `${fctWithheld
+          .map((e) => `${String(e.name)} (${String(e.date)})`)
+          .join(', ')} withh${
+          fctWithheld.length === 1 ? 'olds' : 'old'
+        } CIT on ${code} for a party (a foreign contractor's tax), ${money(
+          fctWithheldTotal
+        )} in the year, left out of the quarters. Paying it to the state is debited to ${code} against bank like the company's own CIT, so the payments here may include it and count toward the 80% (and 03/TNDN's G2). Name those payments in fctPayments, or give an empty list if none of the payments here is one.`,
       });
     const totalSetAside = sum(setAside);
     const thisYearSetAside = totalSetAside - priorYear;
@@ -369,11 +482,11 @@ export const getCitQuartersTool: ReadTool = {
           : {
               amount: money(priorYear),
               paid: money(paid[1]),
-              unpaid: money((priorYear - paid[1]) as Units),
+              unpaid: money(priorYear - paid[1]),
               note: 'Stated as an earlier year’s tax booked in Q1: settled after the opening balance and before Q1, and left out of the 80%.',
             },
       yearTotals: {
-        annualEstimate: money(estimate),
+        annualEstimate: estimate === null ? null : money(estimate),
         annualFinalised: finalised === null ? null : money(finalised),
         setAside: money(thisYearSetAside),
         setAsidePercentOfEstimate: percentOf(thisYearSetAside),
@@ -382,15 +495,24 @@ export const getCitQuartersTool: ReadTool = {
         paidAfterYearEnd: money(paidAfterForYear),
         paidAhead: money(ahead),
         provisionalPaidPercent: percentOf(paidForYear),
-        requiredShare: {
-          ...CIT_PROVISIONAL_SHARE,
-          of: finalised === null ? 'annualEstimate' : 'annualFinalised',
-          amount: money(required),
-          cite: 'Decree 252/2026/NĐ-CP Art. 24.3(a), referred to by Circular 89/2026 Art. 21.3(a)',
-          priorYearLeftOut: money(priorYear),
-          caveat: CIT_PRIOR_YEAR_CAVEAT,
-        },
-        meetsShare: short <= ZERO,
+        requiredShare:
+          required === null
+            ? null
+            : {
+                ...CIT_PROVISIONAL_SHARE,
+                of: finalised === null ? 'annualEstimate' : 'annualFinalised',
+                amount: money(required),
+                cite: 'Decree 252/2026/NĐ-CP Art. 24.3(a), referred to by Circular 89/2026 Art. 21.3(a)',
+                priorYearLeftOut: money(priorYear),
+                caveat: CIT_PRIOR_YEAR_CAVEAT,
+              },
+        meetsShare: required === null ? null : short <= ZERO,
+        ...(required === null
+          ? {
+              shareNotMeasured:
+                'Neither annualEstimate nor annualFinalised was given, so the 80% share isn’t measured (Decree 252/2026/NĐ-CP Art. 24.3(a)). Give one to check it.',
+            }
+          : {}),
         perQuarter:
           'No fixed share per quarter: each quarter’s amount comes from its results (Circular 89/2026 Art. 21.3(b)).',
       },
@@ -400,10 +522,20 @@ export const getCitQuartersTool: ReadTool = {
         opening: money(opening),
         setAside: money(totalSetAside),
         paidInYear: money(paidInYear),
+        fctWithheld: money(fctWithheldTotal),
+        fctPaidInYear: money(fctPaidInYear),
         closing: money(closing),
-        check: 'opening + setAside − paidInYear = closing, when ties',
+        check:
+          'opening + setAside + fctWithheld − paidInYear − fctPaidInYear = closing, when ties',
         entries,
         payments: paymentRows,
+        // agent r186: a party's CIT withheld, and its payments as named.
+        fct: {
+          withheld: fctWithheld,
+          payments: fctPaid,
+          stated: args.fctPayments !== undefined,
+          note: 'CIT withheld on 3334 for a party (on its payable) is a foreign contractor’s tax, declared on 01/NTNN (get_fct_return), not this company’s: left out of the quarters. Its payments are left out only when named in fctPayments.',
+        },
         differences,
       },
       annualFinalisation: {

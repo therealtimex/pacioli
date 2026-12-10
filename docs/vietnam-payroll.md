@@ -28,8 +28,9 @@ VND (`BUSINESS_RULE_VIOLATION`).
 - `employees`: one row per employee:
   - `code`: an anonymous code such as `NV001`. **Never a name, personal ID
     or bank detail.** The code may hold only letters, digits, `-` and `_`,
-    with no spaces (so not a name) and no run of 9 or more digits (so not a
-    citizen ID, tax code or account number); anything else is refused. The
+    with no spaces (so not a name) and no run of 9 or more digits, even with
+    `-` or `_` between them (so not a citizen ID such as `012-345-678-901`,
+    tax code or account number); anything else is refused. The
     code appears in the run and in the tool-call log, never in the entry.
   - `grossPay`: the month's gross pay, whole đồng.
   - `insuranceSalary` (optional): the salary insurance is paid on (tiền

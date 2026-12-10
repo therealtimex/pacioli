@@ -722,6 +722,10 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'fct-return',
   'gst-register',
   'gstr-1',
+  // task 99 v2 (lead's decision, 2026-12-09): the US tax previews read
+  // like the other tax pages.
+  'form-990-summary',
+  'schedule-c-summary',
   'bank',
   'bank-lines',
   'stock-ledger',
@@ -871,6 +875,16 @@ export function authorizeReader(
   headers: IncomingMessage['headers'],
   route: string
 ): { token: string; who: ReaderWho } {
+  // task 99 v2 (verifier note 3): the agent key on a view is told where it
+  // reads, not that it "cannot decide approvals".
+  const agent = agentToken();
+  const bearer = bearerOf(headers);
+  if (agent && bearer && tokensEqual(bearer, agent)) {
+    throw new AgentToolError(
+      'FORBIDDEN',
+      'The agent key does not open views: they are for the owner, approvers and viewers. The agent reads the same figures with the agent tools.'
+    );
+  }
   const out = authorizeCredential(headers);
   if (out.who.kind === 'viewer' && !VIEWER_VIEWS.has(route))
     throw viewerRefused(route);

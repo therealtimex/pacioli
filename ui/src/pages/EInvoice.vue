@@ -50,19 +50,20 @@ usePageTitle(() => `${t('einv.title')} ${props.invoice}`);
 
 const retrying = ref(false);
 const retryError = ref('');
-const retried = ref(false);
+/** v2 (Product/UX S3 3): after a retry, the state read back. */
+const retriedState = ref<string | null>(null);
 async function retry(reason: string) {
   retrying.value = true;
   retryError.value = '';
-  retried.value = false;
+  retriedState.value = null;
   try {
     await api.retryEInvoice(
       token(),
       props.invoice,
       ownerAct(session.name, reason)
     );
-    retried.value = true;
     await view.load({ keep: true });
+    retriedState.value = one.value?.state ?? 'queued';
   } catch (err) {
     retryError.value = handleError(err);
   } finally {
@@ -74,7 +75,7 @@ onMounted(view.load);
 watch(
   () => props.invoice,
   () => {
-    retried.value = false;
+    retriedState.value = null;
     retryError.value = '';
     void view.load();
   }
@@ -110,7 +111,7 @@ watch(
       :owner-name="session.name"
       :retrying="retrying"
       :retry-error="retryError"
-      :retried="retried"
+      :retried-state="retriedState"
       @retry="retry"
     />
   </main>
