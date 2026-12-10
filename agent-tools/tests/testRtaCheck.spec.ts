@@ -29,7 +29,14 @@ function check(dir: string, ...extra: string[]) {
       cwd: ROOT,
       encoding: 'utf8',
       timeout: 300_000,
-      env: { ...process.env, PACIOLI_AGENT_TOOL_TOKEN: '' },
+      env: {
+        ...process.env,
+        PACIOLI_AGENT_TOOL_TOKEN: '',
+        // brief 10 H3a (agent r194): the CLI without ts-node's type check
+        // on each start (tsc checks it once per round; core r103 sets the
+        // same in runner.sh).
+        TS_NODE_TRANSPILE_ONLY: 'true',
+      },
     }
   );
   return { status: run.status, out: `${run.stdout}${run.stderr}` };

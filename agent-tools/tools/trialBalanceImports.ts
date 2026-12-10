@@ -509,7 +509,7 @@ export const importOpeningBalancesTool: WriteTool = {
   name: 'import_opening_balances',
   kind: 'write',
   description:
-    'Create one DRAFT opening journal entry (entry type "Opening Entry") at `date` from a trial balance (CĐSPS layout): one line per leaf row (a row with no sub-account rows in the file) with a balance, its net balance on its own account (closing columns by default, or opening). Parent rows are not posted; their figures are the sum of their children. Each balance is rounded to the company currency (whole đồng for VND) half away from zero; if the entry then no longer balances, the difference goes on the line with the largest rounding remainder; every changed line is listed in `rounding` with before and after. No new account is used: the whole import is refused if an account is missing (run import_chart_from_trial_balance first) or is a group, or if the balances do not add up to zero. Idempotent: the same file and date again creates nothing; a different opening already imported for the date is refused (CONFLICT). Posts nothing: request_batch_approval (or request_approval) for the draft, then submit.',
+    'Create one DRAFT opening journal entry (entry type "Opening Entry") at `date` from a trial balance (CĐSPS layout): one line per leaf row (a row with no sub-account rows in the file) with a balance, its net balance on its own account (closing columns by default, or opening). Parent rows are not posted; their figures are the sum of their children. Each balance is rounded to the company currency (whole đồng for VND) half away from zero; if the entry then no longer balances, the difference goes on the line with the largest rounding remainder; every changed line is listed in `rounding` with before and after. No new account is used: the whole import is refused if an account is missing (run import_chart_from_trial_balance first) or is a group, or if the balances do not add up to zero. Idempotent: the same file and date again creates nothing; a different opening already drafted or posted on or before the date (not cancelled) is refused (CONFLICT): a second would put the balances in twice. Posts nothing: request_batch_approval (or request_approval) for the draft, then submit.',
   input: openingInput,
   async run(ctx, input: InferShape<typeof openingInput.shape>, call) {
     const { fyo } = ctx;
@@ -636,7 +636,7 @@ export const importOpeningBalancesTool: WriteTool = {
       if (other) {
         throw new AgentToolError(
           'CONFLICT',
-          `an opening entry for ${input.date} already exists (${other}); cancel or delete it before importing a different one`,
+          `an opening entry on or before ${input.date} already exists (${other}); a second would put the balances in twice. Cancel or delete it before importing a different one`,
           { document: other }
         );
       }
@@ -869,6 +869,21 @@ export async function otherOpening(
   for (const r of records) {
     if (r.sourceKey === sourceKey) ours.add(r.referenceName);
   }
+  return liveOpeningOnOrBefore(fyo, date, ours);
+}
+
+/**
+ * agent r194 (verifier-2 r126 S3 1): an Opening Entry, draft or submitted
+ * and not cancelled, dated on or before `date`, other than `except`'s. A
+ * second opening the same day or later, while one is live, would put the
+ * balances in twice once both are approved; every opening tool refuses it
+ * (import_opening_balances, create_draft_opening_from_tt200 and _tt132).
+ */
+export async function liveOpeningOnOrBefore(
+  fyo: Fyo,
+  date: string,
+  except: ReadonlySet<string> = new Set()
+): Promise<string | null> {
   const entries = (await fyo.db.getAllRaw(JOURNAL_ENTRY, {
     fields: ['name', 'date', 'cancelled'],
     filters: { entryType: 'Opening Entry' },
@@ -878,7 +893,7 @@ export async function otherOpening(
       typeof e.date === 'string'
         ? e.date.slice(0, 10)
         : e.date.toISOString().slice(0, 10);
-    if (d === date && !e.cancelled && !ours.has(e.name)) return e.name;
+    if (d <= date && !e.cancelled && !except.has(e.name)) return e.name;
   }
   return null;
 }
