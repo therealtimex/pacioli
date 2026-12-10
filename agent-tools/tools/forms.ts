@@ -281,12 +281,17 @@ export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
       def.csvHeaders.note,
       ...out.columns.map((c) => c.label?.local ?? c.key),
     ]),
+    // core2 r132 item 6 (the bookkeeper's v0.4.9 S4): who fills a line
+    // Pacioli leaves empty goes under Ghi chú (after the line's own note),
+    // its figure columns blank; the PDF keeps it in its first column.
     ...printed.map((l) =>
       csvLine([
         l.label.local,
         l.code,
-        l.note ?? '',
-        ...out.columns.map((c, i) => printedCell(l, c.key, i === 0)),
+        [l.note, l.source.kind === 'none' ? l.fill?.local : undefined]
+          .filter(Boolean)
+          .join('; '),
+        ...out.columns.map((c) => printedCell(l, c.key)),
       ])
     ),
   ];
