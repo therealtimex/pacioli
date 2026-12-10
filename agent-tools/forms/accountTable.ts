@@ -29,6 +29,7 @@ import {
 import { ValidationError } from 'fyo/utils/errors';
 import { Money } from 'pesa';
 import { getTrialBalance } from '../tools/trialBalance';
+import { moveBookStartOpening } from 'reports/statements/ledger';
 import { accountLineages, formAccountNumbers } from './validate';
 
 export const TOTAL_CODE = 'TC';
@@ -50,6 +51,8 @@ export async function evaluateAccountTable(
       fromDate: args.fromDate,
       toDate: args.toDate,
       includeZero: false,
+      // core2 r125: F01-DNN's opening follows B01.
+      bookStartOpening: true,
     });
   } catch (e) {
     if (e instanceof ValidationError) throw fieldError('fromDate', e.message);
@@ -191,6 +194,8 @@ async function bothSides(
       closingCredit: string;
     }[];
   };
+  // core2 r125: the opening as F01-DNN's (B01's).
+  await moveBookStartOpening(ctx.fyo, args.fromDate, tb.accounts, true);
   const chart = (await ctx.fyo.db.getAllRaw('Account', {
     fields: ['name', 'accountNumber', 'parentAccount'],
   })) as {

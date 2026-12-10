@@ -236,6 +236,13 @@ export interface FormCheck {
   label: Label;
   /** Two line codes whose amounts must be equal in every column. */
   lines: [string, string];
+  /**
+   * core2 r125 (lead's answer to r124's question 1): said on the check, in
+   * a column whose period the books start inside (their earliest live row
+   * after its first day, on or before its last): `{date}` is that day. The
+   * check still compares; this says why it can't tie.
+   */
+  booksStartLateNote?: Label;
 }
 
 export interface FormDefinition {

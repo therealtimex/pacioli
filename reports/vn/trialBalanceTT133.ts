@@ -19,6 +19,7 @@
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
+import { bookStartOpeningRowsOn } from 'reports/statements/ledger';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { isCalendarDateString } from 'utils/dates';
@@ -28,6 +29,13 @@ export interface TrialBalanceInput {
   toDate: string;
   /** Include accounts with nothing in any column. Default false. */
   includeZero?: boolean;
+  /**
+   * core2 r125: F01-DNN follows B01. When the books start on `fromDate`
+   * with an opening entry (#85's rule), that entry's rows are the opening,
+   * not the period's movements. Default false: get_trial_balance_tt133
+   * reads every row dated in the period as its movement.
+   */
+  bookStartOpening?: boolean;
 }
 
 export interface TrialBalanceAmounts {
@@ -132,10 +140,31 @@ export async function getTrialBalanceTT133(
     return s;
   };
 
+  const openers = input.bookStartOpening
+    ? new Set(
+        (await bookStartOpeningRowsOn(fyo, fromDate)).map(
+          (r) => r.referenceName
+        )
+      )
+    : new Set<string>();
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['account', 'date', 'debit', 'credit'],
+    fields: [
+      'account',
+      'date',
+      'debit',
+      'credit',
+      'referenceType',
+      'referenceName',
+    ],
     filters: { reverted: false },
-  })) as { account: string; date: string; debit: string; credit: string }[];
+  })) as {
+    account: string;
+    date: string;
+    debit: string;
+    credit: string;
+    referenceType: string;
+    referenceName: string;
+  }[];
   for (const row of rows) {
     const day = String(row.date).slice(0, 10);
     if (day > toDate) {
@@ -143,7 +172,11 @@ export async function getTrialBalanceTT133(
     }
 
     const s = sumsOf(row.account);
-    if (day < fromDate) {
+    const opens =
+      day === fromDate &&
+      row.referenceType === ModelNameEnum.JournalEntry &&
+      openers.has(row.referenceName);
+    if (day < fromDate || opens) {
       s.opening = s.opening.add(row.debit ?? 0).sub(row.credit ?? 0);
     } else {
       s.periodDebit = s.periodDebit.add(row.debit ?? 0);

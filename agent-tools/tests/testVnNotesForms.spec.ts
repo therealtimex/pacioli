@@ -242,12 +242,34 @@ test('listed for a TT133 company: B01b-DNN and B09-DNN, previews', async (t) => 
       'VN-B01-DN',
       'VN-B02-DN',
       'VN-B03-DN',
+      'VN-B09-DN',
+      'VN-B09-DN-V01',
+      'VN-B09-DN-V03',
+      'VN-B09-DN-V09',
+      'VN-B09-DN-V16',
+      'VN-B09-DN-V17',
+      'VN-B09-DN-V19',
+      'VN-B09-DN-V27',
+      'VN-B09-DN-VII',
       'VN-F01-DNN',
     ],
     "Vietnam's forms, in order"
   );
   const of = (id: string) => list.forms.find((f: Any) => f.id === id);
-  const tt99 = ['VN-B01-DN', 'VN-B02-DN', 'VN-B03-DN'];
+  const tt99 = [
+    'VN-B01-DN',
+    'VN-B02-DN',
+    'VN-B03-DN',
+    'VN-B09-DN',
+    'VN-B09-DN-V01',
+    'VN-B09-DN-V03',
+    'VN-B09-DN-V09',
+    'VN-B09-DN-V16',
+    'VN-B09-DN-V17',
+    'VN-B09-DN-V19',
+    'VN-B09-DN-V27',
+    'VN-B09-DN-VII',
+  ];
   t.ok(
     ids.every(
       (id) =>
