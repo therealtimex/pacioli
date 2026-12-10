@@ -50,7 +50,6 @@ import {
   rootOfCorpKey,
   sideOfLKey,
   smallCorporationTest,
-  SmallCorporationAnswer,
 } from 'regional/forms/usCorpLines';
 import { FORM_1120_YEARS, lKeyOfLine } from 'regional/forms/usForm1120';
 import {
@@ -314,7 +313,7 @@ async function yearFigures(
     const where =
       place.key === 'outside'
         ? { outside: OUTSIDE_WHY_1120S.company }
-        : table.places[place.key as CorpKey];
+        : table.places[place.key];
     if ('outside' in where) {
       outside.push({
         account: r.account,
@@ -1479,7 +1478,7 @@ async function lineState(fyo: Fyo, name: string) {
   if (!a) return { own: null, line: null, by: null };
   if (isPL(a.rootType)) {
     const p = placeAccount(chart, name, PAGE1_FIELD, page1KeyOf(y));
-    const where = !p || p.key === 'outside' ? null : y.places[p.key as CorpKey];
+    const where = !p || p.key === 'outside' ? null : y.places[p.key];
     return {
       own: a.own[PAGE1_FIELD] || null,
       line: !p
