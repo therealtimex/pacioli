@@ -244,17 +244,29 @@ export const getEInvoiceStatusTool: ReadTool = {
   async run(ctx, args: StatusArgs) {
     const { fyo } = ctx;
     const settings = await einvoiceSettings(fyo);
-    const records = await listIssues(fyo);
+    // One invoice (verifier-2 r99 S4 3): that invoice and its credit notes
+    // only (its `adjustments`), not the whole book.
+    const rows = (
+      args.invoice
+        ? [
+            await invoiceRow(fyo, args.invoice, settings),
+            ...((await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+              fields: invoiceFields(settings),
+              filters: { returnAgainst: args.invoice },
+            })) as Record<string, unknown>[]),
+          ]
+        : ((await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+            fields: invoiceFields(settings),
+            orderBy: 'date',
+            order: 'asc',
+          })) as Record<string, unknown>[])
+    ).sort(byDateThenName);
+    const records = await listIssues(
+      fyo,
+      args.invoice ? { invoice: ['in', rows.map((r) => String(r.name))] } : {}
+    );
     // Oldest first: the newest record of an invoice wins.
     const byInvoice = new Map(records.map((r) => [r.invoice, r]));
-    if (args.invoice) await invoiceRow(fyo, args.invoice, settings);
-    const rows = (
-      (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-        fields: invoiceFields(settings),
-        orderBy: 'date',
-        order: 'asc',
-      })) as Record<string, unknown>[]
-    ).sort(byDateThenName);
     const originals = await originalStates(fyo, rows, settings);
     const entries = rows.map((row) =>
       entryOf(

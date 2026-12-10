@@ -9150,13 +9150,17 @@ test('ui r15: the report and list views through the UI client, on a real server'
       ['VN-B09-DNN-V11', 'preview', false],
       ['VN-B09-DNN-V13', 'preview', false],
       ['VN-B09-DNN-VI', 'preview', false],
+      // #110 part 2 (core2 r123): Circular 99's B01-DN, B02-DN, B03-DN.
+      ['VN-B01-DN', 'preview', false],
+      ['VN-B02-DN', 'preview', false],
+      ['VN-B03-DN', 'preview', false],
       ['VN-F01-DNN', 'preview', false],
       ['IN-SCH3-BS', 'preview', false],
       ['IN-SCH3-PL', 'preview', false],
       ['IN-GSTR-3B', 'preview', false],
       ['US-990-PVIII', 'preview', false],
     ],
-    'the forms list: Vietnam’s thirteen, India’s three and the US nonprofit Part VIII (#33, #24, #94, #108), previews, not for this US company'
+    'the forms list: Vietnam’s sixteen, India’s three and the US nonprofit Part VIII (#33, #24, #94, #108), previews, not for this US company'
   );
 
   // Tax templates: one added and changed, with its history.
@@ -18869,9 +18873,13 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
           translate('en', 'nav.reports'),
           // Task 91b: Donors is a US company's (this one isn't); #90: Donor
           // restrictions is a nonprofit pack company's only; #109 (ui r141):
-          // the VAT return a Vietnamese company's.
+          // the VAT return a Vietnamese company's; issue 99: Schedule C a US
+          // sole proprietor's.
           reports
-            .children!.filter((l) => !l.india && !l.us && !l.pack && !l.vietnam)
+            .children!.filter(
+              (l) =>
+                !l.india && !l.us && !l.pack && !l.vietnam && !l.soleProprietor
+            )
             .map((l) => l.to),
           ['/pl'],
         ],

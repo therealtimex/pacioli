@@ -185,7 +185,7 @@ const citReturn = s.object({
     s.array(s.string({ max: 40 }), {
       max: 50,
       description:
-        'Expense account codes whose year’s amounts are non-deductible (B4), e.g. a sub-account of 811 for fines. A code takes its sub-accounts; an account under two codes (811 and 8111) counts once. The chart marks none by itself.',
+        'Expense account codes whose year’s amounts are non-deductible (B4), e.g. a sub-account of 811 for fines. A code takes its sub-accounts; an account under two codes (811 and 8111) counts once. The chart marks none by itself. 821 (the CIT expense) or a code taking it in is refused: [A1] is the profit before tax, so 821 never reduced it.',
     })
   ),
   priorYearInQ1: s.optional(
@@ -197,6 +197,13 @@ const citReturn = s.object({
   ),
   citAccount: s.optional(
     s.string({ max: 40, description: 'The CIT payable account; default 3334.' })
+  ),
+  fctPayments: s.optional(
+    s.array(s.string({ min: 1, max: 140 }), {
+      max: 500,
+      description:
+        'As get_cit_quarters (agent r186): the payments from 3334 that pay a foreign contractor’s CIT withheld, left out of G2; an empty list says there are none.',
+    })
   ),
 });
 type CitReturnArgs = InferShape<typeof citReturn.shape>;
@@ -312,6 +319,17 @@ export const getCitReturnTool: ReadTool = {
         }[];
       };
       for (const [i, code] of named.entries()) {
+        // agent r186 (Product/UX on ui r143/r144): 821, the CIT expense,
+        // is below [A1] (profit before tax), so it never reduced it; named
+        // here it would add tax that isn't owed. A code covering 821 (82,
+        // 8) is refused too.
+        if (code && (code.startsWith('821') || '821'.startsWith(code)))
+          throw fieldError(
+            `nonDeductibleAccounts[${i}]`,
+            `${code} ${
+              code.startsWith('821') ? 'is' : 'takes in'
+            } 821, the corporate income tax expense: [A1] is the profit before tax, so 821 never reduced it, and adding it back in B4 would add tax that isn't owed. Name the expense accounts that are non-deductible, not 821.`
+          );
         const acc = await getAccountByCode(fyo, code);
         if (!acc)
           throw fieldError(
@@ -380,6 +398,9 @@ export const getCitReturnTool: ReadTool = {
         ? { priorYearInQ1: args.priorYearInQ1 }
         : {}),
       ...(args.citAccount !== undefined ? { citAccount: args.citAccount } : {}),
+      ...(args.fctPayments !== undefined
+        ? { fctPayments: args.fctPayments }
+        : {}),
     })) as Any;
     const opening = u(quarters.openingOwed.amount);
     const g1 = opening < ZERO ? -opening : ZERO;
@@ -595,7 +616,11 @@ export const getCitReturnTool: ReadTool = {
         share: quarters.yearTotals.requiredShare,
         meetsShare: quarters.yearTotals.meetsShare,
         issues: (quarters.issues as Any[]).filter((i) =>
-          ['CIT_PROVISIONAL_SHORT', 'CIT_SHARE_NEEDS_DEADLINE'].includes(i.code)
+          [
+            'CIT_PROVISIONAL_SHORT',
+            'CIT_SHARE_NEEDS_DEADLINE',
+            'CIT_FCT_PAYMENTS_UNSTATED',
+          ].includes(i.code)
         ),
       },
       issues,
