@@ -24,6 +24,7 @@ import { toUnits } from '../src/lib/money';
 import { amt } from '../src/lib/format';
 import { allNodes, mountPage, mountSfc, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
 
 const pages = path.resolve(__dirname, '../src/pages');
 const components = path.resolve(__dirname, '../src/components/till');
@@ -112,6 +113,8 @@ function deferred<T>() {
 }
 
 // Each spec file runs alone in its tape process (#55): the real session.
+// ui r155 (verifier-2 r115 S3-2): what it found, taken back at its end.
+const before = globalsNow();
 if (typeof navigator === 'undefined')
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,
@@ -120,6 +123,7 @@ if (typeof navigator === 'undefined')
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const shared =
   require('../src/lib/session') as typeof import('../src/lib/session');
+before.lang = shared.session.lang;
 const store = new Map<string, string>();
 function mocks(
   lang: Lang,
@@ -1368,4 +1372,10 @@ test('#97 v2 S4 4: the bar shows wherever the till is one column', (t) => {
     'not from 48rem of screen'
   );
   t.end();
+});
+
+// ui r155 (verifier-2 r115 S3-2): signed out, the language and the globals
+// as before, so the next file isn't a cashier's (testNavSections after it).
+test('cleanup: signed out; the language and the globals as before this spec', (t) => {
+  takeBack(t, before, shared);
 });
