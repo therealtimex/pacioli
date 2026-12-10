@@ -14,6 +14,8 @@ import {
   coverageCount,
   formParams,
   formTieProblems,
+  formTypeOf,
+  isOtherTypeForm,
   tieLines,
   hasTrace,
   termParts,
@@ -31,6 +33,8 @@ import {
   isIndia,
 } from '../lib/gst';
 import { amt, day } from '../lib/format';
+import { ApiError } from '../lib/api';
+import { typeWords } from '../lib/organizationType';
 import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
 import { useLoad } from '../lib/useLoad';
@@ -78,12 +82,43 @@ const GSTR1: FormSummary = {
   statusNote: null,
   applies: true,
 };
+/**
+ * ui r146 (issue 110-5): another organization type's forms aren't offered:
+ * a Circular 133 company never sees Circular 99's B01-DN, B02-DN and
+ * B03-DN, and a Circular 99 company never sees Circular 133's.
+ */
 const forms = computed<FormSummary[]>(() => {
   const all = (list.data.value ?? []).filter(
-    (f) => india.value || !isGstForm(f.id)
+    (f) => (india.value || !isGstForm(f.id)) && !isOtherTypeForm(f)
   );
   return india.value ? [...all, GSTR1] : all;
 });
+/** The address names another type's form: said in words, not read. */
+const otherType = computed<FormSummary | null>(() => {
+  const id = String(route.query.form ?? '');
+  const f = (list.data.value ?? []).find((x) => x.id === id);
+  return f && isOtherTypeForm(f) ? f : null;
+});
+/** Why a form is another type's, in words; '' for a form of no type. */
+function otherTypeText(f: FormSummary): string {
+  const type = formTypeOf(f);
+  if (!type) return '';
+  const own = session.companyView?.organizationType ?? null;
+  return t(`forms.otherType.${type}`, {
+    form: f.name.local,
+    type: own ? typeWords(own, t) : t('forms.otherType.noType'),
+  });
+}
+/**
+ * The server's refusal of another type's form (a list read before the
+ * type changed): in the same words; null for any other error.
+ */
+function refusedForType(err: unknown, f: FormSummary): string | null {
+  if (!(err instanceof ApiError)) return null;
+  const d = err.details as { reason?: unknown } | null | undefined;
+  if (d?.reason !== 'FORM_NOT_FOR_ORGANIZATION_TYPE') return null;
+  return otherTypeText(f) || null;
+}
 const isGstr1 = computed(() => chosen.value?.id === GSTR1_ID);
 /** The form's own language for its local name (India's are English). */
 const localLang = computed(() =>
@@ -97,6 +132,7 @@ const warningText = (w: { code: string; message: string }) => {
 const chosen = computed<FormSummary | null>(() => {
   const all = forms.value;
   const id = String(route.query.form ?? '');
+  if (otherType.value) return null;
   return all.find((f) => f.id === id) ?? all.find((f) => f.applies) ?? null;
 });
 const asOf = ref('');
@@ -115,23 +151,37 @@ const params = (format?: string) => {
   };
 };
 const form = useLoad(async () => {
-  if (!chosen.value || chosen.value.id === GSTR1_ID) return null;
-  return (
-    await api.view<{ statutoryForm: StatutoryForm }>(
-      token(),
-      'statutory-form',
-      params()
-    )
-  ).statutoryForm;
+  const f = chosen.value;
+  if (!f || f.id === GSTR1_ID) return null;
+  try {
+    return (
+      await api.view<{ statutoryForm: StatutoryForm }>(
+        token(),
+        'statutory-form',
+        params()
+      )
+    ).statutoryForm;
+  } catch (err) {
+    const words = refusedForType(err, f);
+    if (words) throw new Error(words);
+    throw err;
+  }
 });
 async function csv() {
-  return (
-    await api.view<{ statutoryForm: StatutoryForm }>(
-      token(),
-      'statutory-form',
-      params('csv')
-    )
-  ).statutoryForm.csv;
+  const f = chosen.value!;
+  try {
+    return (
+      await api.view<{ statutoryForm: StatutoryForm }>(
+        token(),
+        'statutory-form',
+        params('csv')
+      )
+    ).statutoryForm.csv;
+  } catch (err) {
+    const words = refusedForType(err, f);
+    if (words) throw new Error(words);
+    throw err;
+  }
 }
 
 /**
@@ -154,7 +204,9 @@ async function savePdf() {
     });
     downloadBytes(p.bytes, p.fileName ?? `${chosen.value.id}.pdf`);
   } catch (err) {
-    pdfError.value = handleError(err);
+    pdfError.value =
+      (chosen.value && refusedForType(err, chosen.value)) ||
+      handleError(err);
   } finally {
     pdfBusy.value = false;
   }
@@ -336,6 +388,9 @@ watch(
       pdfError
     }}</Alert>
 
+    <Alert v-if="otherType" tone="info" data-test="forms-other-type">{{
+      otherTypeText(otherType)
+    }}</Alert>
     <Gstr1Tables v-if="isGstr1" :from="period.from" :to="period.to" />
     <Alert v-if="form.error.value" tone="error">{{ form.error.value }}</Alert>
     <Skeleton

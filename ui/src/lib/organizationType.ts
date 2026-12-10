@@ -20,6 +20,18 @@ export function typeWords(
 }
 
 /**
+ * ui r146 (issue 110-5): what a type brings, said under the field when it's
+ * chosen (Circular 99/2025: its chart and statements, and the TT200
+ * opening through an agent); '' for a type with nothing more to say.
+ */
+export function typeBrings(value: string | null | undefined, t: T): string {
+  if (!value) return '';
+  const key = `orgType.brings.${value}`;
+  const w = t(key);
+  return w !== key ? w : '';
+}
+
+/**
  * An option's text: the name, and for a type without a pack "not available
  * yet" (ui r143, Product/UX S4-1: an owner doesn't know what issue 110 is;
  * the issues are said once, under the field: `typesLater`).

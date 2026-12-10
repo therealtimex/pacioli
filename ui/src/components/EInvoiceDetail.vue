@@ -16,17 +16,25 @@
  * v2 (Product/UX S3 3–8, verifier's notes): Pacioli's own codes say "not
  * sent", without the provider's to-do; the to-do is the owner's (or "the
  * owner can …" for a reader); a draft is "Not issued yet".
+ *
+ * ui r146 (tools r138/r139): a credit note's adjusting e-invoice says which
+ * invoice it adjusts (linked) and, queued behind it, that it waits for that
+ * one; an original lists its credit notes ("Adjusted by"). Cancelled in the
+ * books is the view's `invoiceCancelled`. Pacioli's no-account code names
+ * this company's two secrets (Product/UX S3-2).
  */
 import { computed, nextTick, ref, watch } from 'vue';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 import { amt, day, when } from '../lib/format';
 import {
   codeKey,
+  credentialNames,
   einvoiceTone,
   entryStateKey,
   eventKey,
-  reasonKey,
+  reasonWords as reasonWordsOf,
   retriedKey,
+  stateKey,
   retryable,
   stateHelpKey,
   unknownCauseKey,
@@ -78,19 +86,37 @@ const isDraft = computed(
 const canBeRetried = computed(() => retryable(e.value.state));
 /** Pacioli's own code (nothing was sent) in words; the provider's as given. */
 const ownCode = computed(() => codeKey(issue.value?.errorCode));
+/** Cancelled in the books: the view's `invoiceCancelled`, or the page's. */
+const isCancelled = computed(
+  () => props.cancelled || e.value.invoiceCancelled === true
+);
 /** Cancelled in the books with a refused or unknown record. */
-const cancelledHere = computed(() => props.cancelled && canBeRetried.value);
+const cancelledHere = computed(() => isCancelled.value && canBeRetried.value);
+/** Pacioli's own code in words: no account names this company's secrets. */
+const ownCodeWords = computed(() =>
+  ownCode.value ? t(ownCode.value, credentialNames(session.company?.id)) : ''
+);
+/** A credit note's adjusting e-invoice: the invoice it adjusts. */
+const adjusts = computed(() =>
+  e.value.kind === 'adjusting' ? e.value.adjusts ?? null : null
+);
+/** An original's posted credit notes. */
+const adjustments = computed(() =>
+  e.value.kind === 'adjusting' ? [] : e.value.adjustments ?? []
+);
+const adjustmentState = (s: string) => {
+  const k = stateKey(s);
+  return k ? t(k) : s;
+};
+const numberOf = (series: string | null, n: string | null) =>
+  [series, n].filter(Boolean).join(' ');
 const help = computed(() => {
   if (cancelledHere.value || isDraft.value) return null;
   if (e.value.state === 'refused' && ownCode.value)
     return 'einv.stateHelp.notSent';
   return stateHelpKey(e.value.state);
 });
-const reasonWords = computed(() =>
-  e.value.reason
-    ? words(reasonKey(e.value.reason), e.value.reasonText ?? e.value.reason)
-    : ''
-);
+const reasonWords = computed(() => reasonWordsOf(e.value, t));
 const issuedLike = computed(
   () => e.value.state === 'issued' || e.value.state === 'awaiting-code'
 );
@@ -98,7 +124,7 @@ const unknownCause = computed(() =>
   unknownCauseKey(issue.value?.errorMessage)
 );
 const showRetry = computed(
-  () => props.canRetry && canBeRetried.value && !props.cancelled
+  () => props.canRetry && canBeRetried.value && !isCancelled.value
 );
 
 const reason = ref('');
@@ -159,6 +185,18 @@ const eventWords = (ev: string) => words(eventKey(ev), ev);
         }}</Badge>
       </div>
       <p v-if="help" data-test="einvoice-help">{{ t(help) }}</p>
+      <p v-if="adjusts" data-test="einvoice-adjusts">
+        {{ t('einv.adjusts') }}
+        <router-link
+          :to="{ name: 'einvoice', params: { invoice: adjusts } }"
+          class="link font-medium break-all"
+          data-test="einvoice-adjusts-link"
+          >{{ adjusts }}</router-link
+        >
+      </p>
+      <p v-if="e.waitingFor" class="font-medium" data-test="einvoice-waiting">
+        {{ t('einv.waitingFor', { invoice: e.waitingFor }) }}
+      </p>
 
       <p
         v-if="e.state === 'not-issued'"
@@ -201,7 +239,7 @@ const eventWords = (ev: string) => words(eventKey(ev), ev);
         :tone="cancelledHere ? 'info' : 'error'"
         data-test="einvoice-refused"
       >
-        <p v-if="ownCode" data-test="einvoice-own-code">{{ t(ownCode) }}</p>
+        <p v-if="ownCode" data-test="einvoice-own-code">{{ ownCodeWords }}</p>
         <template v-else>
           <p>{{ t('einv.providerSaid') }}</p>
           <p
@@ -237,8 +275,44 @@ const eventWords = (ev: string) => words(eventKey(ev), ev);
         </p>
       </Alert>
 
-      <!-- Round 6a (contract-114-6a): "Adjusted by …" goes here. -->
       <slot name="adjusted" />
+    </Card>
+
+    <Card
+      v-if="adjustments.length"
+      class="p-4 sm:p-6 space-y-2"
+      data-test="einvoice-adjustments"
+    >
+      <h2 class="font-semibold text-lg">{{ t('einv.adjustedBy') }}</h2>
+      <ul class="space-y-2">
+        <li
+          v-for="a in adjustments"
+          :key="a.creditNote"
+          class="flex flex-wrap items-center gap-x-3 gap-y-1"
+          :data-state="a.state"
+          data-test="einvoice-adjustment"
+        >
+          <router-link
+            :to="{ name: 'einvoice', params: { invoice: a.creditNote } }"
+            class="link font-medium break-all"
+            data-test="einvoice-adjustment-link"
+            >{{ a.creditNote }}</router-link
+          >
+          <span class="whitespace-nowrap text-text-muted">{{
+            day(a.date)
+          }}</span>
+          <span class="tabular-nums">{{ amt(a.total, e.currency) }}</span>
+          <Badge :variant="einvoiceTone(a.state)" size="compact">{{
+            adjustmentState(a.state)
+          }}</Badge>
+          <span
+            v-if="numberOf(a.series, a.number)"
+            class="break-all"
+            data-test="einvoice-adjustment-number"
+            >{{ numberOf(a.series, a.number) }}</span
+          >
+        </li>
+      </ul>
     </Card>
 
     <Card

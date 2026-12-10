@@ -188,15 +188,23 @@ async function show() {
 
 /**
  * One read per question: on open with one in the address, then by value.
- * A new question (Show, or a link to another) puts its own values in the
- * form and clears the last one's refusal at the fields.
+ * Every new address (Show, or a link to another) puts its own values in
+ * the form and clears the last one's refusal at the fields; an address
+ * whose question isn't valid (rate=0) says why at its fields, without a
+ * read (verifier-2 r101 S3-1: it said nothing, and the next such address
+ * didn't refill the form, since `asked` stayed null).
  */
+let lastAsked: string | null = null;
 watch(
-  () => JSON.stringify(asked.value),
+  () => JSON.stringify([route.query, asked.value]),
   () => {
     form.value = fromAddress();
-    problems.value = {};
+    const q = citReturnQuery(form.value);
+    problems.value = !notAsked.value && 'problems' in q ? q.problems : {};
     refusedCode.value = '';
+    const now = JSON.stringify(asked.value);
+    if (now === lastAsked) return;
+    lastAsked = now;
     if (asked.value) void view.load();
     else {
       lastRet = null;

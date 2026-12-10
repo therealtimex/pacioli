@@ -3,13 +3,17 @@
  * issue 114 (task 114p): a Vietnamese sales invoice's e-invoice, on the
  * invoice's own page: its state in words (once issued, its series and
  * number; not issued, why), and a link to the e-invoice's page.
+ *
+ * ui r146 (Product/UX 114p v2 S3-3): refused or not known, then cancelled
+ * in the books (`invoiceCancelled`), says there's nothing to do, not "open
+ * it to see why". A credit note's reason is in its own words.
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
 import {
   einvoiceTone,
   entryStateKey,
-  reasonKey,
+  reasonWords as reasonWordsOf,
   type EInvoiceEntry,
 } from '../lib/einvoices';
 import Badge from './ui/Badge.vue';
@@ -21,19 +25,19 @@ const stateWords = computed(() => {
   const k = entryStateKey(e.value);
   return k ? t(k) : e.value.state;
 });
-const reasonWords = computed(() => {
-  if (!e.value.reason) return '';
-  const k = reasonKey(e.value.reason);
-  return k ? t(k) : e.value.reasonText ?? e.value.reason;
+const reasonWords = computed(() => reasonWordsOf(e.value, t));
+/**
+ * v2 (Product/UX S4 7): refused or not known says so in a line; cancelled
+ * in the books after it, that there's nothing to do (r146, S3-3).
+ */
+const line = computed(() => {
+  const gone = e.value.invoiceCancelled === true;
+  if (e.value.state === 'refused')
+    return gone ? 'einv.card.refusedCancelled' : 'einv.card.refused';
+  if (e.value.state === 'unknown')
+    return gone ? 'einv.card.unknownCancelled' : 'einv.card.unknown';
+  return null;
 });
-/** v2 (Product/UX S4 7): refused or not known says so in a line. */
-const line = computed(() =>
-  e.value.state === 'refused'
-    ? 'einv.card.refused'
-    : e.value.state === 'unknown'
-    ? 'einv.card.unknown'
-    : null
-);
 /** Not issued: "See why" (there's no e-invoice to open). */
 const linkKey = computed(() =>
   e.value.state === 'not-issued' ? 'einv.card.why' : 'einv.card.open'

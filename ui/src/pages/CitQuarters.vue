@@ -3,7 +3,9 @@
  * issue 109 part 2 (ui r143): Vietnam's provisional corporate income tax by
  * quarter for a year, a read-only preview from `GET /api/view/cit-quarters`
  * (agent-tools get_cit_quarters, agent r183). The year's estimate is the
- * owner's (the books don't know it), with the finalised tax once known and
+ * owner's (the books don't know it), and optional (ui r146, agent r186:
+ * without it the quarters are read and the 80% isn't measured), with the
+ * finalised tax once known and
  * an earlier year's tax booked in Q1 when there is one; they live in the
  * address, so a reload reads the same once. No deadline date: it is
  * unconfirmed. The preview sentence is always on top; Print and CSV as
@@ -49,7 +51,7 @@ const years = computed(() => {
   return out;
 });
 
-/** What the address asks for: the view's query, once the estimate is in. */
+/** What the address asks for: the view's query (the year is enough). */
 const asked = computed(() => {
   const i = citInputsOf(route.query);
   const q = citQuery({ ...i, year: i.year || defaultYear() });

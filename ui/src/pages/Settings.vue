@@ -64,6 +64,7 @@ import {
 import { countryName } from '../lib/countryName';
 import {
   chartChange,
+  typeBrings,
   typeOptionText,
   typesLater,
   typeWords,
@@ -329,6 +330,14 @@ const otCanChange = computed(() =>
   orgTypes.value.some((x) => x.available && x.value !== orgType.value)
 );
 const otLater = computed(() => typesLater(orgTypes.value, t));
+/**
+ * ui r146 (issue 110-5): what the type brings (Circular 99: its chart, its
+ * statements, the TT200 opening): the one chosen in the card, else the
+ * company's own.
+ */
+const otBrings = computed(() =>
+  typeBrings(otCanChange.value ? otNew.value : orgType.value, t)
+);
 /** The chart the type chosen in the card brings, said under it. */
 const otChart = computed(
   () => orgTypes.value.find((x) => x.value === otNew.value)?.chartOfAccounts
@@ -884,7 +893,11 @@ function zoneChange(a: ApproverAction): string {
         <HelpText v-if="otChart" data-test="org-type-chart">{{
           t('setup.chartOfType', { chart: otChart })
         }}</HelpText>
+        <HelpText v-if="otBrings" data-test="org-type-brings">{{
+          otBrings
+        }}</HelpText>
       </div>
+      <p v-else-if="otBrings" data-test="org-type-brings">{{ otBrings }}</p>
       <div v-if="otCanChange" class="space-y-2">
         <Label for="org-type-reason">{{ t('settings.reason') }}</Label>
         <Textarea

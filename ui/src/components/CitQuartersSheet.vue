@@ -38,23 +38,30 @@ const percent = (part: string, whole: string | null) => {
 };
 const isZero = (v: string) => Number(v) === 0;
 const y = computed(() => props.cit.yearTotals);
+/**
+ * agent r186: the estimate is optional. With neither it nor the finalised
+ * tax, the 80% isn't measured: the sheet says so in place of the share.
+ */
+const share = computed(() => y.value.requiredShare);
 /** What the provisional payments are measured against. */
 const measuredAgainst = computed(() =>
-  y.value.requiredShare.of === 'annualFinalised'
+  share.value?.of === 'annualFinalised'
     ? y.value.annualFinalised
     : y.value.annualEstimate
 );
 /** "80% of the estimate" or "of the finalised tax". */
 const shareOf = computed(() =>
-  t(
-    y.value.requiredShare.of === 'annualFinalised'
-      ? 'citQuarters.shareOfFinalised'
-      : 'citQuarters.shareOfEstimate',
-    {
-      percent: y.value.requiredShare.percent,
-      amount: money(y.value.requiredShare.amount),
-    }
-  )
+  share.value
+    ? t(
+        share.value.of === 'annualFinalised'
+          ? 'citQuarters.shareOfFinalised'
+          : 'citQuarters.shareOfEstimate',
+        {
+          percent: share.value.percent,
+          amount: money(share.value.amount),
+        }
+      )
+    : ''
 );
 /**
  * ui r144 (Product/UX r143 S4-4): the caveat that Q1 may hold an earlier
@@ -250,7 +257,7 @@ const lists = computed(() =>
       >
         <table class="tbl tbl-statement">
           <tbody>
-            <tr>
+            <tr v-if="y.annualEstimate !== null" data-test="cit-quarters-estimate">
               <th scope="row" class="th-row">
                 {{ t('citQuarters.estimate') }}
               </th>
@@ -269,9 +276,12 @@ const lists = computed(() =>
                   v-if="y.setAsidePercentOfEstimate !== null"
                   class="block text-xs text-text-muted"
                   >{{
-                    t('citQuarters.ofEstimate', {
-                      percent: percent(y.setAside, y.annualEstimate),
-                    })
+                    t(
+                      share?.of === 'annualFinalised'
+                        ? 'citQuarters.ofFinalised'
+                        : 'citQuarters.ofEstimate',
+                      { percent: percent(y.setAside, measuredAgainst) }
+                    )
                   }}</span
                 >
               </th>
@@ -285,7 +295,7 @@ const lists = computed(() =>
                   class="block text-xs text-text-muted"
                   >{{
                     t(
-                      y.requiredShare.of === 'annualFinalised'
+                      share?.of === 'annualFinalised'
                         ? 'citQuarters.ofFinalised'
                         : 'citQuarters.ofEstimate',
                       { percent: percent(y.provisionalPaid, measuredAgainst) }
@@ -310,7 +320,10 @@ const lists = computed(() =>
               </th>
               <td class="num">{{ money(y.paidAhead) }}</td>
             </tr>
-            <tr data-test="cit-quarters-share">
+            <tr v-if="!share" data-test="cit-quarters-not-measured">
+              <td colspan="2">{{ t('citQuarters.notMeasured') }}</td>
+            </tr>
+            <tr v-else data-test="cit-quarters-share">
               <th scope="row" class="th-row">
                 {{ shareOf }}
                 <Badge

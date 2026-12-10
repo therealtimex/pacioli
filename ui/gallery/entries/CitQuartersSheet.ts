@@ -23,6 +23,25 @@ const LONG: CitQuarters = {
   },
 };
 
+/** agent r186: neither the estimate nor the finalised tax given. */
+const NOT_MEASURED: CitQuarters = {
+  ...CIT_2026_SHORT,
+  issues: CIT_2026_SHORT.issues.filter(
+    (i) => i.code !== 'CIT_PROVISIONAL_SHORT'
+  ),
+  yearTotals: {
+    ...CIT_2026_SHORT.yearTotals,
+    annualEstimate: null,
+    annualFinalised: null,
+    setAsidePercentOfEstimate: null,
+    provisionalPaidPercent: null,
+    requiredShare: null,
+    meetsShare: null,
+    shareNotMeasured:
+      'Neither annualEstimate nor annualFinalised was given, so the 80% share isn’t measured.',
+  },
+};
+
 export default defineEntry({
   id: 'cit-quarters-sheet',
   title: 'Provisional CIT by quarter',
@@ -53,6 +72,13 @@ export default defineEntry({
       render: () => sheet(CIT_2026_STATED),
     },
     {
+      id: 'not-measured',
+      kind: 'other',
+      label:
+        'No estimate and no finalised tax: the quarters, and the 80% not measured (agent r186)',
+      render: () => sheet(NOT_MEASURED),
+    },
+    {
       id: 'long',
       kind: 'long',
       label: 'A long, unbroken entry name and a large estimate (they wrap)',
@@ -63,6 +89,6 @@ export default defineEntry({
     disabled: 'Nothing to act on but links to entries.',
     loading: 'Shown once the page has read the quarters, never on its own.',
     error:
-      'The page says what is wrong with the year, the estimate or an amount at its field, and the view’s refusals above the sheet.',
+      'The page says what is wrong with the year or an amount at its field, and the view’s refusals above the sheet.',
   },
 });
