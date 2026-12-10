@@ -346,7 +346,23 @@ function showLeftOut() {
   el?.scrollIntoView({ block: 'start' });
   el?.focus();
 }
+/**
+ * A line's cell, as the CSV and PDF print it (agent-tools/forms/cells.ts):
+ * ui r149 (bookkeeper's v0.4.9 check, item 2): a line with no source says
+ * who fills it in its first column, in words (B09's narrative rows), not
+ * 0; a column outside the line's own is blank.
+ */
+const fillOf = (l: FormLine, key: string) =>
+  l.source.kind === 'none' &&
+  l.fill &&
+  key === form.data.value?.columns[0]?.key
+    ? session.lang === 'vi'
+      ? l.fill.local
+      : l.fill.en
+    : '';
 const amountOf = (l: FormLine, key: string) => {
+  if (l.source.kind === 'none') return fillOf(l, key);
+  if (l.onlyColumns && !l.onlyColumns.includes(key)) return '';
   const v = l.amounts[key];
   return v === null || v === undefined ? '' : amt(v);
 };
@@ -719,10 +735,14 @@ watch(
                 <td
                   v-for="c in form.data.value.columns"
                   :key="c.key"
-                  class="num"
-                  :class="{ 'cell-none': amountOf(l, c.key) === '' }"
+                  :class="{
+                    num: !fillOf(l, c.key),
+                    'cell-none': amountOf(l, c.key) === '',
+                    'text-sm min-w-[12rem]': !!fillOf(l, c.key),
+                  }"
                   role="cell"
                   :data-label="c.label.local"
+                  :data-test="fillOf(l, c.key) ? 'form-line-fill' : undefined"
                 >
                   {{ amountOf(l, c.key) }}
                 </td>
