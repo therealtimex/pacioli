@@ -47,7 +47,8 @@ import {
   unmappedWhy as corpUnmappedWhy,
 } from 'regional/forms/usForm1120';
 import usAccount from 'schemas/regional/us/Account.json';
-import { handleApprovalsRequest } from 'agent-tools/approverHttp';
+import { handleApprovalsRequest, VIEWER_VIEWS } from 'agent-tools/approverHttp';
+import { handleViewRequest, VIEW_ROUTES } from 'agent-tools/viewHttp';
 import { usLegalHolidays } from 'models/payroll/us/rates';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1887,6 +1888,82 @@ test('#102 part 2 (r139d; verifier-2 r139 S2-1, Product/UX r139b S3): a payable 
     ],
     'the CSV: line 14’s total and note, the installments, each payment by what it is'
   );
+  t.end();
+});
+
+test('#102 part 2 (r139e, lead): GET /api/view/form-1120-summary, as Schedule C’s: the owner reads it (JSON, CSV); the agent key 403; no key 401', async (t) => {
+  const OWNER = 'test-approver-token-form1120-view-0123456789abcdef';
+  const AGENT = 'test-agent-token-form1120-view-0123456789abcdef';
+  const was = {
+    approver: process.env.PACIOLI_APPROVER_TOKEN,
+    agent: process.env.PACIOLI_AGENT_TOOL_TOKEN,
+  };
+  process.env.PACIOLI_APPROVER_TOKEN = OWNER;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
+  const view = (
+    f: Fyo,
+    query: Record<string, string>,
+    token: string | null = OWNER
+  ) =>
+    handleViewRequest(
+      {
+        method: 'GET',
+        route: 'form-1120-summary',
+        query,
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      } as Any,
+      { getFyo: () => f } as Any
+    ) as Promise<{ status?: number; payload: Any }>;
+  try {
+    const json = await view(A, { taxYear: '2025' });
+    const csv = await view(A, { taxYear: '2025', format: 'csv' });
+    const tool = await summary(A);
+    const agent = await view(A, { taxYear: '2025' }, AGENT);
+    const none = await view(A, { taxYear: '2025' }, null);
+    const bad = await view(A, { taxYear: '25' });
+    const sole = await view(P, { taxYear: '2025' });
+    t.deepEqual(
+      [
+        [json.status ?? 200, csv.status ?? 200],
+        json.payload.form1120.page1,
+        json.payload.form1120.scheduleM1.tie,
+        String(csv.payload.form1120.csv).split('\n')[0],
+        [agent.status, agent.payload.code],
+        none.status,
+        [bad.status, bad.payload.details?.field],
+        [sole.status, sole.payload.details?.reason],
+        (VIEW_ROUTES as readonly string[]).includes('form-1120-summary'),
+        VIEWER_VIEWS.has('form-1120-summary'),
+      ],
+      [
+        [200, 200],
+        tool.page1,
+        tool.scheduleM1.tie,
+        String(
+          (
+            (
+              await invokeAgentTool(A, 'get_form_1120_summary', {
+                taxYear: '2025',
+                format: 'csv',
+              })
+            ).result as Any
+          ).csv
+        ).split('\n')[0],
+        [403, 'FORBIDDEN'],
+        401,
+        [400, 'taxYear'],
+        [422, 'FORM_1120_NOT_A_C_CORPORATION'],
+        true,
+        true,
+      ],
+      'the tool’s answer under form1120; refusals as the tool’s; a viewer reads it too'
+    );
+  } finally {
+    if (was.approver === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = was.approver;
+    if (was.agent === undefined) delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    else process.env.PACIOLI_AGENT_TOOL_TOKEN = was.agent;
+  }
   t.end();
 });
 

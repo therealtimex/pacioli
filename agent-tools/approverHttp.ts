@@ -911,6 +911,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // like the other tax pages.
   'form-990-summary',
   'schedule-c-summary',
+  // #102 part 2 (core2 r139e, lead): the Form 1120 summary, as Schedule C's.
+  'form-1120-summary',
   // #103 round 4 (task 103p, lead's acceptance of PLAN): US payroll tax
   // previews. No person in any: 941 totals, dues by date, agency balances
   // with deposits by date and amount only (the view drops the voucher).
