@@ -100,7 +100,7 @@ export function uiDraftInput(body: unknown): {
  * #95 (plan-95 §5): a named approver drafts as the person on their sign-in:
  * `draftedBy` is that name, or left out; any other name is refused.
  */
-function ownDraftedBy(body: unknown, fullName: string): unknown {
+export function ownDraftedBy(body: unknown, fullName: string): unknown {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return body;
   const b = { ...(body as Record<string, unknown>) };
   const given = b.draftedBy;

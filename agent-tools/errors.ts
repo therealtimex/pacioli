@@ -361,7 +361,7 @@ export function toAgentToolError(err: unknown): AgentToolError {
     return new AgentToolError(
       JOURNAL_PARTY_CODES[err.code] ?? 'BUSINESS_RULE_VIOLATION',
       message,
-      { ...core, field: 'party' }
+      { ...core, field: 'party', ...(err.reason ? { reason: err.reason } : {}) }
     );
   }
 

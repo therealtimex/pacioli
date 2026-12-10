@@ -21,6 +21,10 @@ import { getBankLine } from 'models/bank/bankStatement';
 import { companyToday } from 'models/companyTimeZone';
 import { withDbTransaction } from 'models/dbTransaction';
 import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
+import {
+  companyCountryCode,
+  typeOfCompanyChart,
+} from 'models/organizationType';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, FieldIssue, validationError } from '../errors';
 import { resolveAccountRef } from '../imports/accounts';
@@ -147,6 +151,28 @@ async function clearingOf(
     `payment method "${m.name}"'s account`,
     issues
   );
+}
+
+/**
+ * agent r203c: the fee account card clearing uses for the company's chart
+ * (models/cardClearing/accounts.ts), when it is there; null otherwise.
+ */
+async function cardFeeAccount(fyo: Fyo): Promise<string | null> {
+  const country = await companyCountryCode(fyo);
+  const type = await typeOfCompanyChart(fyo);
+  const number =
+    country === 'vn' && type === 'tt99'
+      ? '6417'
+      : country === 'vn' && type === 'tt133'
+      ? '6421'
+      : country === 'us' && type === 'nonprofit'
+      ? '6210'
+      : null;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name'],
+    filters: number ? { accountNumber: number } : { name: 'Merchant Fees' },
+  })) as { name: string }[];
+  return rows[0]?.name ?? null;
 }
 
 type Movement = { date: string; debit: Units; credit: Units };
@@ -363,7 +389,7 @@ const writeInput = s.object({
     s.string({
       max: 200,
       description:
-        "The expense account for the processor's fees; needed when fees isn't 0.",
+        "The expense account for the processor's fees, when fees isn't 0. Default: card clearing's fee account for the chart (Circular 99: 6417, Circular 133: 6421, US nonprofit: 6210, otherwise \"Merchant Fees\"), when it is there.",
     })
   ),
   date: s.optional(
@@ -504,13 +530,17 @@ export const draftCardPayoutTool: WriteTool = {
     const fees = args.fees ? u(args.fees) : ZERO;
     let feeAccount: string | null = null;
     if (fees > ZERO) {
-      if (!args.feeAccount)
+      // agent r203c: no feeAccount: the one card clearing set up for the
+      // company's chart, when it is there.
+      const feeRef = args.feeAccount ?? (await cardFeeAccount(fyo));
+      if (!feeRef)
         issues.push({
           field: 'feeAccount',
-          message: 'is required when fees is above 0',
+          message:
+            "is required when fees is above 0 (card clearing's fee account isn't there: turn card clearing on, or name an expense account)",
         });
       else {
-        const res = await resolveAccountRef(fyo, args.feeAccount);
+        const res = await resolveAccountRef(fyo, feeRef);
         const row = res.ok ? await accountRow(fyo, res.name) : null;
         if (!res.ok) issues.push({ field: 'feeAccount', message: res.message });
         else if (
