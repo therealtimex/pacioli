@@ -24,6 +24,7 @@ import { invokeAgentTool } from 'agent-tools/invoke';
 import { AgentToolError } from 'agent-tools/errors';
 import { closeCore, resolveSetupWizardOptions } from 'server/core';
 import { parseCalendarDate } from 'utils/dates';
+import { defaultScheduleCLine } from 'regional/forms/usScheduleC';
 import {
   defaultCorpKey,
   defaultLKey,
@@ -138,6 +139,8 @@ let A: Fyo;
 let S: Fyo;
 let J: Fyo;
 let P: Fyo;
+let W: Fyo;
+let V: Fyo;
 
 test('setup: A (the issue), S (small), J (July year, large), P (sole proprietor)', async (t) => {
   A = await company('Synthetic Widgets Inc', 'c-corp');
@@ -225,6 +228,33 @@ test('setup: A (the issue), S (small), J (July year, large), P (sole proprietor)
   ]);
 
   P = await company('Synthetic Sole Studio', 'sole-proprietor');
+
+  // Product/UX r138 S3-1: the payroll pack's expense account (models/
+  // payroll/us/accounts.ts: "Payroll Tax Expense" under Indirect Expenses).
+  W = await company('Synthetic Payroll Corp', 'c-corp');
+  await own(W, 'Payroll Tax Expense', 'Indirect Expenses');
+  await post(W, '2025-02-01', [
+    ['Cash', 100000, 0],
+    ['Sales', 0, 100000],
+  ]);
+  await post(W, '2025-02-28', [
+    ['Salary', 30000, 0],
+    ['Payroll Tax Expense', 3495, 0],
+    ['Cash', 0, 33495],
+  ]);
+
+  V = getTestFyo();
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(V, {
+      country: 'Vietnam',
+      companyName: 'Công ty TNHH Mẫu Thuế Mỹ',
+      bankName: 'Ngân hàng Mẫu',
+      organizationType: 'tt133',
+    } as Any),
+    V
+  );
+  opened.push(V);
   t.pass('four companies');
   t.end();
 });
@@ -427,6 +457,35 @@ test('#102: an account no default places is listed, never guessed; the company s
   t.end();
 });
 
+test('#102 r138b (Product/UX S3-2, S4-1): the CSV: account names split by "; ", the tie labelled, the schedules in words', async (t) => {
+  const csv = (
+    (
+      await invokeAgentTool(A, 'get_form_1120_summary', {
+        taxYear: '2025',
+        format: 'csv',
+      })
+    ).result as Any
+  ).csv as string;
+  const row = (start: string) =>
+    csv.split('\n').find((l) => l.startsWith(start));
+  t.deepEqual(
+    [row('page1,26,'), row('tie,'), row('schedules,')?.split(',').slice(0, 5)],
+    [
+      'page1,26,Other deductions (attach statement),2200.00,Business Meals; Quixotic Outlays,Includes meals at 50%: 1500.00 of 3000.00.',
+      'tie,net income per books,99300.00,line 28,119300.00,difference,0.00',
+      [
+        'schedules',
+        'Schedule L required',
+        'Schedule M-1 required',
+        'Schedule M-2 required',
+        'Schedule M-3 not required',
+      ],
+    ],
+    'each account apart; every figure named'
+  );
+  t.end();
+});
+
 test('#102: set_account_form_1120_line refuses a line of the wrong kind', async (t) => {
   const r = await Promise.all([
     refusal(setLine(A, 'Sales', '13')),
@@ -451,8 +510,8 @@ test('#102: set_account_form_1120_line refuses a line of the wrong kind', async 
   t.deepEqual(
     [r[2]?.[2], r[3]?.[2]],
     [
-      'line: Schedule L line 16 is for liabilities; "Cash" is Asset',
-      'line: "Cash" is Asset: it takes a Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27); 1a is not one',
+      'line: Schedule L line 16 is for liabilities; "Cash" is an asset account',
+      'line: "Cash" is an asset account: it takes a Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27); 1a is not one',
     ],
     'the words'
   );
@@ -601,12 +660,76 @@ test('#102: J’s July year: the fiscal year that begins in 2025; M-3 at 10 mill
   t.end();
 });
 
+test('#102 r138b (Product/UX S3-1): the employer’s payroll taxes are taxes (1120 line 17, Schedule C 23), not wages', async (t) => {
+  const r = await summary(W);
+  t.deepEqual(
+    [
+      p1(r, ['13', '17', '28']),
+      r.page1
+        .find((l: Any) => l.line === '17')
+        .accounts.map((a: Any) => [a.account, a.amount, a.by]),
+    ],
+    [
+      [
+        ['13', '30000.00'],
+        ['17', '3495.00'],
+        ['28', '66505.00'],
+      ],
+      [['Payroll Tax Expense', '3495.00', 'name']],
+    ],
+    'the payroll pack’s Payroll Tax Expense on 17; wages 30,000 on 13'
+  );
+  const names = [
+    'Payroll Tax Expense',
+    'Payroll Taxes',
+    'Employer FICA',
+    'Employer Social Security',
+    'Employer Medicare Tax',
+    'FUTA Expense',
+    'Federal Unemployment Tax',
+    'SUTA',
+    'State Unemployment Insurance',
+    'Salary',
+    'Wages',
+    'Payroll',
+  ];
+  const y = FORM_1120_YEARS[0];
+  t.deepEqual(
+    names.map((name) => {
+      const k = defaultCorpKey({ name, rootType: 'Expense' })?.key;
+      const w = k ? y.places[k] : undefined;
+      return [
+        name,
+        !w ? null : 'outside' in w ? 'outside' : w.line,
+        defaultScheduleCLine({ name, rootType: 'Expense' })?.line ?? null,
+      ];
+    }),
+    [
+      ['Payroll Tax Expense', '17', '23'],
+      ['Payroll Taxes', '17', '23'],
+      ['Employer FICA', '17', '23'],
+      ['Employer Social Security', '17', '23'],
+      ['Employer Medicare Tax', '17', '23'],
+      ['FUTA Expense', '17', '23'],
+      ['Federal Unemployment Tax', '17', '23'],
+      ['SUTA', '17', '23'],
+      ['State Unemployment Insurance', '17', '23'],
+      ['Salary', '13', '26'],
+      ['Wages', '13', '26'],
+      ['Payroll', '13', '26'],
+    ],
+    '[Form 1120, Schedule C]: payroll taxes 17 / 23; wages 13 / 26; federal unemployment tax is not federal income tax'
+  );
+  t.end();
+});
+
 test('#102: refused: a year Pacioli has no form for, a year the IRS hasn’t published, a sole proprietor', async (t) => {
   t.deepEqual(
     [
       await refusal(summary(A, '2026')),
       await refusal(summary(A, '2024')),
       await refusal(summary(P)),
+      await refusal(summary(V)),
     ],
     [
       [
@@ -623,6 +746,11 @@ test('#102: refused: a year Pacioli has no form for, a year the IRS hasn’t pub
         'BUSINESS_RULE_VIOLATION',
         'FORM_1120_NOT_A_C_CORPORATION',
         'The Form 1120 summary is for a US C corporation (organization type "c-corp") on the tax year\'s last day, 2025-12-31; this company is of type "sole-proprietor". An S corporation files Form 1120-S, a sole proprietor Schedule C.',
+      ],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'FORM_1120_NOT_A_C_CORPORATION',
+        'The Form 1120 summary is for a US C corporation (organization type "c-corp") on the tax year\'s last day, 2025-12-31; this company is not a US company.',
       ],
     ],
     'in words'

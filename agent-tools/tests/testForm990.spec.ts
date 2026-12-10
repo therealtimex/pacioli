@@ -1205,7 +1205,8 @@ test('the CSV and the view', async (t) => {
         'VIII,1c,Fundraising events,12000.00,4320,sponsorships at events (4320)'
       ),
       lines.includes(
-        'VIII,8b,Less: direct expenses (fundraising events),28000.00,8100 8300,'
+        // core2 r138b (Product/UX r138 S3-2): accounts split by "; ".
+        'VIII,8b,Less: direct expenses (fundraising events),28000.00,8100; 8300,'
       ),
       lines.includes(
         'part,line,label,total,program,management,fundraising,accounts'

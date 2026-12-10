@@ -101,7 +101,11 @@ async function assertCCorp(fyo: Fyo, onDay?: string) {
       country === 'us'
         ? `of type ${type ? `"${type}"` : 'none'}`
         : 'not a US company'
-    }. An S corporation files Form 1120-S, a sole proprietor Schedule C.`,
+    }.${
+      country === 'us'
+        ? ' An S corporation files Form 1120-S, a sole proprietor Schedule C.'
+        : ''
+    }`,
     {
       reason: 'FORM_1120_NOT_A_C_CORPORATION',
       organizationType: type,
@@ -848,7 +852,7 @@ export async function form1120Summary(
 /** The summary for a preparer: the preview line first, `key,value` rows. */
 export function form1120Csv(r: Form1120Summary): string {
   const nums = (xs: { account: string; accountNumber: string | null }[]) =>
-    xs.map((a) => a.accountNumber ?? a.account).join(' ');
+    xs.map((a) => a.accountNumber ?? a.account).join('; ');
   return `${[
     csvLine(['key', 'value', 'source', 'note']),
     csvLine(['status', r.statusNote]),
@@ -869,7 +873,15 @@ export function form1120Csv(r: Form1120Summary): string {
         l.note ?? '',
       ])
     ),
-    csvLine(['tie', r.tie.netIncomePerBooks, r.tie.line28, r.tie.difference]),
+    csvLine([
+      'tie',
+      'net income per books',
+      r.tie.netIncomePerBooks,
+      'line 28',
+      r.tie.line28,
+      'difference',
+      r.tie.difference,
+    ]),
     ...r.tie.differences.map((d) =>
       csvLine(['difference', d.kind, d.account ?? '', d.amount, d.why])
     ),
@@ -932,10 +944,10 @@ export function form1120Csv(r: Form1120Summary): string {
     ),
     csvLine([
       'schedules',
-      `L ${r.schedules.L}`,
-      `M-1 ${r.schedules.M1}`,
-      `M-2 ${r.schedules.M2}`,
-      `M-3 ${r.schedules.M3}`,
+      `Schedule L ${stateWords(r.schedules.L)}`,
+      `Schedule M-1 ${stateWords(r.schedules.M1)}`,
+      `Schedule M-2 ${stateWords(r.schedules.M2)}`,
+      `Schedule M-3 ${stateWords(r.schedules.M3)}`,
       r.schedules.note,
     ]),
     ...r.forThePreparer.map((x) =>
@@ -986,6 +998,24 @@ interface Who {
   agentId: string;
   reason: string;
 }
+
+/** An account's root in words: "an expense account" (Product/UX r138 S4-3). */
+const kindOf = (rootType: string) =>
+  ({
+    Income: 'an income account',
+    Expense: 'an expense account',
+    Asset: 'an asset account',
+    Liability: 'a liability account',
+    Equity: 'an equity account',
+  }[rootType] ?? `a ${rootType} account`);
+
+/** A schedule's state in words, for the CSV (Product/UX r138 S4-1). */
+const stateWords = (v: string) =>
+  ({
+    required: 'required',
+    notRequired: 'not required',
+    M3Instead: 'Schedule M-3 instead',
+  }[v] ?? v);
 
 const isPL = (rootType: string) =>
   rootType === 'Income' || rootType === 'Expense';
@@ -1062,14 +1092,16 @@ export const setAccountForm1120LineTool: WriteTool = {
         if (next !== OUTSIDE && !FORM_1120_LINE_VALUES.includes(next))
           throw fieldError(
             'line',
-            `"${account.name}" is ${account.rootType}: it takes a page-1 line, "meals" or "outside"; ${next} is a Schedule L line`
+            `"${account.name}" is ${kindOf(
+              account.rootType
+            )}: it takes a page-1 line, "meals" or "outside"; ${next} is a Schedule L line`
           );
         if (key && rootOfCorpKey(key) !== account.rootType)
           throw fieldError(
             'line',
             `line ${next} takes ${
               rootOfCorpKey(key) === 'Income' ? 'income' : 'expense'
-            } accounts; "${account.name}" is ${account.rootType}`
+            } accounts; "${account.name}" is ${kindOf(account.rootType)}`
           );
       } else {
         const key = lKeyOfLine(next);
@@ -1082,7 +1114,9 @@ export const setAccountForm1120LineTool: WriteTool = {
         if (!key)
           throw fieldError(
             'line',
-            `"${account.name}" is ${account.rootType}: it takes a Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27); ${next} is not one`
+            `"${account.name}" is ${kindOf(
+              account.rootType
+            )}: it takes a Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27); ${next} is not one`
           );
         if (sideOfLKey(key) !== side)
           throw fieldError(
@@ -1093,7 +1127,7 @@ export const setAccountForm1120LineTool: WriteTool = {
                 : sideOfLKey(key) === 'liability'
                 ? 'liabilities'
                 : 'equity'
-            }; "${account.name}" is ${account.rootType}`
+            }; "${account.name}" is ${kindOf(account.rootType)}`
           );
       }
     }

@@ -416,6 +416,16 @@ const BY_NAME: readonly [RegExp, string, 'Income' | 'Expense'][] = [
   [/\b(return|allowance)/i, '2', 'Income'],
   [/\b(interest|dividend|other income|gain|refund|credit)/i, '6', 'Income'],
   [/\b(sales|service|fee|revenue|consult|commission|income)/i, '1', 'Income'],
+  // The employer's payroll taxes are line 23, never 26 (Instructions for
+  // Schedule C, Line 23: "Social security and Medicare taxes paid to match
+  // required withholding from your employees' wages", "Federal
+  // unemployment tax paid", state unemployment fund contributions "if they
+  // are considered taxes under state law"). Product/UX r138 S3-1.
+  [
+    /payroll tax|employer\b.*\b(tax|fica|social security|medicare)|\b(fica|futa|suta|sui)\b|unemployment (tax|insurance)|social security tax|medicare tax/i,
+    '23',
+    'Expense',
+  ],
   [
     /\b(owner|proprietor|self).*(health|medical)|(health|medical).*\b(owner|proprietor|self)/i,
     OUTSIDE,
