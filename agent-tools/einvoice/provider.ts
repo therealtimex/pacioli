@@ -121,6 +121,8 @@ export interface ProviderContext {
 
 export interface EInvoiceProvider {
   id: string;
+  /** tools r149: its name for the pages ("Viettel S-Invoice"); else known by id. */
+  name?: string;
   /** Sends the request; a thrown error or a timeout is `unknown`. */
   issue(req: IssueRequest, ctx: ProviderContext): Promise<IssueOutcome>;
   /** By Pacioli's clientRef: whether the provider has it, and what it is. */

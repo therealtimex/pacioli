@@ -1151,7 +1151,11 @@ export default language({
     'einv.heading': 'E-faktura faktury',
     'einv.back': 'Wszystkie e-faktury',
     'einv.off': 'Pacioli nie wystawia jeszcze e-faktur dla tej firmy: wystawiaj je dalej w programie dostawcy.',
-    'einv.settings': 'Wystawiane przez {provider}, wzór {template}, seria {series}, dla faktur sprzedaży z datą od {from}.',
+    'einv.settings': 'Wystawiane przez {provider}, wzór {template}, seria {series} (na fakturze: {symbol}), dla faktur sprzedaży z datą od {from}.',
+    'einv.settingsNoSymbol': 'Wystawiane przez {provider}, wzór {template}, seria {series}, dla faktur sprzedaży z datą od {from}.',
+    'einv.symbolIssue.template': 'Wzór (mẫu số) nie jest jedną cyfrą od 1 do 9, więc Pacioli nie może podać symbolu drukowanego na fakturach (okólnik 91/2026 art. 4). Sprawdź go u dostawcy, zanim faktury zostaną zatwierdzone.',
+    'einv.symbolIssue.templateDigit': 'Seria zaczyna się inną cyfrą niż wzór: symbol to jednocyfrowy wzór, a po nim sześcioznakowa seria (okólnik 91/2026 art. 4), więc jedno z nich jest błędne. Sprawdź oba u dostawcy, zanim faktury zostaną zatwierdzone.',
+    'einv.symbolIssue.seriesLength': 'Seria (ký hiệu) nie ma sześciu znaków, więc Pacioli nie może podać symbolu drukowanego na fakturach (okólnik 91/2026 art. 4). Sprawdź ją u dostawcy, zanim faktury zostaną zatwierdzone.',
     'einv.sandbox': 'To konto testowe dostawcy: nic, co tu wystawiono, nie jest prawdziwą fakturą.',
     'einv.counts': 'E-faktury według stanu',
     'einv.all': 'Wszystkie',
@@ -1247,7 +1251,7 @@ export default language({
     'vatReturn.print': 'Drukuj (lub zapisz jako PDF)',
     'vatReturn.refused.beforeForm': 'Ten okres jest sprzed lipca 2026. Deklaracja za niego ma wzór sprzed okólnika 89/2026, którego Pacioli nie sprawdził z tekstem, więc jej nie podaje. Wybierz okres od lipca 2026.',
     'vatReturn.refused.notVietnam': 'Deklaracja VAT 01/GTGT jest dla wietnamskiej firmy, której plan kont ma konta 1331 i 33311 (okólnik 133 lub okólnik 99).',
-    'vatReturn.notTheirs.microNoGroup': 'Na ten okres nie ustawiono grupy podatkowej: grupy 1 i 2 płacą VAT jako procent przychodu (04/GTGT), grupy 3 i 4 metodą odliczeń (01/GTGT, odczytywana tutaj). Nazwy formularzy to wersja wstępna do potwierdzenia przez księgowego.',
+    'vatReturn.notTheirs.microNoGroup': 'Do tego okresu nie ma zastosowania żadna grupa podatkowa: grupy 1 i 2 płacą VAT jako procent przychodu (04/GTGT), grupy 3 i 4 metodą odliczeń (01/GTGT, odczytywana tutaj). Nazwy formularzy to wersja wstępna do potwierdzenia przez księgowego.',
     'vatReturn.notTheirs.microPercent': 'Grupa podatkowa {group} płaci VAT jako procent przychodu, więc ta firma składa 04/GTGT, nie 01/GTGT (nazwa formularza to wersja wstępna do potwierdzenia przez księgowego). Ta strona odczytuje 01/GTGT, deklarację metody odliczeń.',
     'vatReturn.notTheirs.household': 'Gospodarstwo domowe prowadzące działalność nie składa 01/GTGT: deklaruje VAT na formularzu 01/CNKD (nazwa formularza to wersja wstępna do potwierdzenia przez księgowego). Ta strona odczytuje 01/GTGT, deklarację metody odliczeń.',
     'vatReturn.ticked': 'Tak (zaznaczone)',
@@ -1423,6 +1427,7 @@ export default language({
     'orgType.tt99': 'Przedsiębiorstwo według okólnika 99/2025',
     'orgType.brings.tt99': 'Okólnik 99/2025 wnosi własny plan kont i własne sprawozdania: B01-DN, B02-DN i B03-DN. Przechodzisz z okólnika 200/2014? Poproś swojego agenta o przygotowanie zapisu otwarcia z ostatniego zestawienia obrotów i sald TT200: przygotuje szkic do przejrzenia i zatwierdzenia, a nic nie zostanie zaksięgowane, dopóki go nie zatwierdzisz.',
     'orgType.brings.household': 'Okólnik 152/2025: księgi według statusu podatkowego (S1a-HKD, S2a-HKD albo S2b-HKD do S2e-HKD; S3a-HKD przy innych podatkach) na stronie Księgi rachunkowe, a księga przychodów i próg 1 mld na stronie Księgi gospodarstwa. Status podatkowy wybierasz tam po utworzeniu firmy.',
+    'orgType.bringsMade.household': 'Okólnik 152/2025: księgi według statusu podatkowego (S1a-HKD, S2a-HKD albo S2b-HKD do S2e-HKD; S3a-HKD przy innych podatkach) na stronie Księgi rachunkowe, a księga przychodów i próg 1 mld na stronie Księgi gospodarstwa, gdzie wybierasz status podatkowy.',
     'orgType.brings.nonprofit': 'Nonprofit: dla organizacji 501(c)(3). Aktywa netto zamiast kapitału własnego oraz Sprawozdanie z działalności i Sprawozdanie z sytuacji finansowej. Płace nie naliczają FUTA, którego organizacja 501(c)(3) nie płaci; inna organizacja 501(c) płaci FUTA i nie jest jeszcze obsługiwana.',
     'orgType.brings.micro': 'Okólnik 58/2026: księgi, a dla grup podatkowych 2 i 4 sprawozdania B01-DNSN i B02-DNSN, według grupy podatkowej firmy (metody VAT i metody CIT). Rok obrotowy rozpoczęty przed 1 lipca 2026 podlega okólnikowi 132/2018.',
     'setup.typeBrings': 'Co obejmuje',
@@ -4797,12 +4802,14 @@ export default language({
       'Nie ustawiono jeszcze grupy podatkowej od {date}: o tym, które księgi okólnika 58 firma prowadzi, decyduje grupa (metody VAT i CIT) (art. 4 ust. 1). Właściciel ustawia ją w Ustawieniach, na karcie rodzaju organizacji.',
     'books.micro.from':
       'Od {date}',
+    'books.micro.optional':
+      'Każda grupa podatkowa może też prowadzić {books} (okólnik 58/2026 art. 9 ust. 1).',
     'books.micro.noGroupYet':
       'Brak grupy podatkowej',
     'books.micro.notKeptBy':
       'Grupa podatkowa {group} nie prowadzi tej księgi',
     'books.micro.notKeptPeriod':
-      'Brak danych: {book} prowadzi się w grupie podatkowej {groups} (okólnik 58/2026), a od {from} do {to} firma nie była w żadnej grupie, która ją prowadzi.',
+      'Brak danych: {book} prowadzi się w grupie podatkowej {groups} (okólnik 58/2026), a od {from} do {to} firma nie jest w żadnej grupie, która ją prowadzi.',
     'books.notOwn.micro': '{book} to księga według okólnika 133/2016. Mikroprzedsiębiorstwo prowadzi księgi według okólnika 58/2026 (w roku obrotowym rozpoczętym przed 1 lipca 2026: okólnika 132/2018).',
     'books.noneYet': 'Żadnej z własnych ksiąg tej firmy nie ma jeszcze w Pacioli.',
     'books.notApplies': 'Nie dotyczy tej firmy',
