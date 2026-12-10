@@ -464,6 +464,27 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
     ['TT132', null, false, [], []],
     "2026-05-10: a TT132 year, no group yet, no returns; nothing asked for, since A's group 4 is already set from 2027-01-01, the first day one may apply (tools r147b)"
   );
+  // agent r196 item 1: before the first day a group may apply, say when
+  // it can (earliestFrom) and the group set from then (next), or what's
+  // missing (tools r147b's microBooksOn).
+  t.deepEqual(
+    [may.earliestFrom, may.next?.group, may.next?.effectiveFrom],
+    ['2027-01-01', 4, '2027-01-01'],
+    '2026-05-10: groups may apply from 2027-01-01; group 4 is set from then'
+  );
+  const none = await company();
+  const n0 = await read(none, 'get_micro_status', { asOf: '2026-05-10' });
+  t.deepEqual(
+    [
+      n0.group,
+      n0.earliestFrom,
+      n0.next,
+      !!n0.missing,
+      /2027-01-01|01\/01\/2027/.test(JSON.stringify(n0.missing ?? '')),
+    ],
+    [null, '2027-01-01', null, true, true],
+    'no group set: from when one may apply (2027-01-01), and the missing words say so'
+  );
   t.deepEqual(
     [
       may.eligibility.inputs.capitalAsOf,
