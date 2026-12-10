@@ -24,6 +24,8 @@ import { invokeAgentTool } from 'agent-tools/invoke';
 import { AgentToolError } from 'agent-tools/errors';
 import { closeCore, resolveSetupWizardOptions } from 'server/core';
 import { parseCalendarDate } from 'utils/dates';
+import { defaultScheduleCLine } from 'regional/forms/usScheduleC';
+import { splitByWeight } from 'agent-tools/forms/usLines';
 import {
   defaultCorpKey,
   defaultLKey,
@@ -138,6 +140,9 @@ let A: Fyo;
 let S: Fyo;
 let J: Fyo;
 let P: Fyo;
+let W: Fyo;
+let R: Fyo;
+let V: Fyo;
 
 test('setup: A (the issue), S (small), J (July year, large), P (sole proprietor)', async (t) => {
   A = await company('Synthetic Widgets Inc', 'c-corp');
@@ -225,6 +230,77 @@ test('setup: A (the issue), S (small), J (July year, large), P (sole proprietor)
   ]);
 
   P = await company('Synthetic Sole Studio', 'sole-proprietor');
+
+  // Product/UX r138 S3-1: the payroll pack's expense account (models/
+  // payroll/us/accounts.ts: "Payroll Tax Expense" under Indirect Expenses).
+  W = await company('Synthetic Payroll Corp', 'c-corp');
+  await own(W, 'Payroll Tax Expense', 'Indirect Expenses');
+  await post(W, '2025-02-01', [
+    ['Cash', 100000, 0],
+    ['Sales', 0, 100000],
+  ]);
+  await post(W, '2025-02-28', [
+    ['Salary', 30000, 0],
+    ['Payroll Tax Expense', 3495, 0],
+    ['Cash', 0, 33495],
+  ]);
+
+  // verifier-2 r138 S3s (r138c): an appropriation, a dividend paid partly
+  // in cash and partly in land, and Dividends Paid closed to Retained
+  // Earnings by an ordinary journal entry.
+  R = await company('Synthetic Retained Corp', 'c-corp');
+  await own(R, 'Land', 'Fixed Assets');
+  const reParent = (await R.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(R, 'Retained Earnings - Appropriated', reParent);
+  await post(
+    R,
+    '2025-01-01',
+    [
+      ['Cash', 50000, 0],
+      ['Land', 20000, 0],
+      ['Capital Stock', 0, 40000],
+      ['Retained Earnings', 0, 30000],
+    ],
+    'Opening Entry'
+  );
+  await post(R, '2025-03-01', [
+    ['Cash', 10000, 0],
+    ['Sales', 0, 10000],
+  ]);
+  await post(R, '2025-06-01', [
+    ['Retained Earnings', 3000, 0],
+    ['Retained Earnings - Appropriated', 0, 3000],
+  ]);
+  await post(R, '2025-09-01', [
+    ['Dividends Paid', 7000, 0],
+    ['Cash', 0, 2000],
+    ['Land', 0, 5000],
+  ]);
+  // Mid-month: no closing entry (models/statements/closingEntries.ts
+  // wants a period's last day), so only the internal skip keeps it off 3
+  // and 6. The rest on the year's last day: a recognised close.
+  await post(R, '2025-12-15', [
+    ['Retained Earnings', 3000, 0],
+    ['Dividends Paid', 0, 3000],
+  ]);
+  await post(R, '2025-12-31', [
+    ['Retained Earnings', 4000, 0],
+    ['Dividends Paid', 0, 4000],
+  ]);
+
+  V = getTestFyo();
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(V, {
+      country: 'Vietnam',
+      companyName: 'Công ty TNHH Mẫu Thuế Mỹ',
+      bankName: 'Ngân hàng Mẫu',
+      organizationType: 'tt133',
+    } as Any),
+    V
+  );
+  opened.push(V);
   t.pass('four companies');
   t.end();
 });
@@ -427,6 +503,35 @@ test('#102: an account no default places is listed, never guessed; the company s
   t.end();
 });
 
+test('#102 r138b (Product/UX S3-2, S4-1): the CSV: account names split by "; ", the tie labelled, the schedules in words', async (t) => {
+  const csv = (
+    (
+      await invokeAgentTool(A, 'get_form_1120_summary', {
+        taxYear: '2025',
+        format: 'csv',
+      })
+    ).result as Any
+  ).csv as string;
+  const row = (start: string) =>
+    csv.split('\n').find((l) => l.startsWith(start));
+  t.deepEqual(
+    [row('page1,26,'), row('tie,'), row('schedules,')?.split(',').slice(0, 5)],
+    [
+      'page1,26,Other deductions (attach statement),2200.00,Business Meals; Quixotic Outlays,Includes meals at 50%: 1500.00 of 3000.00.',
+      'tie,net income per books,99300.00,line 28,119300.00,difference,0.00',
+      [
+        'schedules',
+        'Schedule L required',
+        'Schedule M-1 required',
+        'Schedule M-2 required',
+        'Schedule M-3 not required',
+      ],
+    ],
+    'each account apart; every figure named'
+  );
+  t.end();
+});
+
 test('#102: set_account_form_1120_line refuses a line of the wrong kind', async (t) => {
   const r = await Promise.all([
     refusal(setLine(A, 'Sales', '13')),
@@ -451,8 +556,8 @@ test('#102: set_account_form_1120_line refuses a line of the wrong kind', async 
   t.deepEqual(
     [r[2]?.[2], r[3]?.[2]],
     [
-      'line: Schedule L line 16 is for liabilities; "Cash" is Asset',
-      'line: "Cash" is Asset: it takes a Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27); 1a is not one',
+      'line: Schedule L line 16 is for liabilities; "Cash" is an asset account',
+      'line: "Cash" is an asset account: it takes a Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27); 1a is not one',
     ],
     'the words'
   );
@@ -601,12 +706,285 @@ test('#102: J’s July year: the fiscal year that begins in 2025; M-3 at 10 mill
   t.end();
 });
 
+test('#102 r138b (Product/UX S3-1): the employer’s payroll taxes are taxes (1120 line 17, Schedule C 23), not wages', async (t) => {
+  const r = await summary(W);
+  t.deepEqual(
+    [
+      p1(r, ['13', '17', '28']),
+      r.page1
+        .find((l: Any) => l.line === '17')
+        .accounts.map((a: Any) => [a.account, a.amount, a.by]),
+    ],
+    [
+      [
+        ['13', '30000.00'],
+        ['17', '3495.00'],
+        ['28', '66505.00'],
+      ],
+      [['Payroll Tax Expense', '3495.00', 'name']],
+    ],
+    'the payroll pack’s Payroll Tax Expense on 17; wages 30,000 on 13'
+  );
+  const names = [
+    'Payroll Tax Expense',
+    'Payroll Taxes',
+    'Employer FICA',
+    'Employer Social Security',
+    'Employer Medicare Tax',
+    'FUTA Expense',
+    'Federal Unemployment Tax',
+    'SUTA',
+    'State Unemployment Insurance',
+    'Salary',
+    'Wages',
+    'Payroll',
+  ];
+  const y = FORM_1120_YEARS[0];
+  t.deepEqual(
+    names.map((name) => {
+      const k = defaultCorpKey({ name, rootType: 'Expense' })?.key;
+      const w = k ? y.places[k] : undefined;
+      return [
+        name,
+        !w ? null : 'outside' in w ? 'outside' : w.line,
+        defaultScheduleCLine({ name, rootType: 'Expense' })?.line ?? null,
+      ];
+    }),
+    [
+      ['Payroll Tax Expense', '17', '23'],
+      ['Payroll Taxes', '17', '23'],
+      ['Employer FICA', '17', '23'],
+      ['Employer Social Security', '17', '23'],
+      ['Employer Medicare Tax', '17', '23'],
+      ['FUTA Expense', '17', '23'],
+      ['Federal Unemployment Tax', '17', '23'],
+      ['SUTA', '17', '23'],
+      ['State Unemployment Insurance', '17', '23'],
+      ['Salary', '13', '26'],
+      ['Wages', '13', '26'],
+      ['Payroll', '13', '26'],
+    ],
+    '[Form 1120, Schedule C]: payroll taxes 17 / 23; wages 13 / 26; federal unemployment tax is not federal income tax'
+  );
+  t.end();
+});
+
+test('#102 r138c (verifier-2 r138 S3-1..3): an appropriation on 6, a cash-and-land dividend split 5a/5c, a closing JE skipped', async (t) => {
+  const r = await summary(R);
+  t.deepEqual(
+    [
+      m2(r),
+      r.scheduleM2.items.map((x: Any) => [x.line, x.account, x.amount]),
+      lFigures(r).filter((l: Any) => ['24', '25'].includes(l[0])),
+      r.scheduleM2.tie.ties,
+      r.scheduleL.tie.ties,
+    ],
+    [
+      [
+        ['1', '30000.00'],
+        ['2', '10000.00'],
+        ['3', '0.00'],
+        ['4', '40000.00'],
+        ['5a', '2000.00'],
+        ['5b', '0.00'],
+        ['5c', '5000.00'],
+        ['6', '3000.00'],
+        ['7', '10000.00'],
+        ['8', '30000.00'],
+      ],
+      [
+        ['6', 'Retained Earnings', '3000.00'],
+        ['5a', 'Dividends Paid', '2000.00'],
+        ['5c', 'Dividends Paid', '5000.00'],
+      ],
+      [
+        ['24', '0.00', '3000.00'],
+        ['25', '30000.00', '30000.00'],
+      ],
+      true,
+      true,
+    ],
+    'M-2: appropriation 6 (not 5b); 7,000 split 2,000 cash / 5,000 land by the credits; the Dividends Paid close neither 3 nor 6'
+  );
+  t.end();
+});
+
+test('#102 r138c: a split by weight adds up to the cent (largest remainder; ties cash, property, stock, other)', (t) => {
+  t.deepEqual(
+    [
+      splitByWeight(
+        10000n,
+        new Map([
+          ['property', 6733n],
+          ['cash', 3367n],
+        ])
+      ),
+      splitByWeight(
+        100n,
+        new Map([
+          ['other', 1n],
+          ['stock', 1n],
+          ['cash', 1n],
+        ])
+      ),
+      splitByWeight(
+        700000n,
+        new Map([
+          ['property', 500000n],
+          ['cash', 200000n],
+        ])
+      ),
+    ],
+    [
+      [
+        ['cash', 3334n],
+        ['property', 6666n],
+      ],
+      [
+        ['cash', 34n],
+        ['stock', 33n],
+        ['other', 33n],
+      ],
+      [
+        ['cash', 200000n],
+        ['property', 500000n],
+      ],
+    ],
+    '100.00 by 33.67/67.33: 33.34 + 66.66; 1.00 three ways: 0.34 + 0.33 + 0.33'
+  );
+  t.end();
+});
+
+test('#102 r138c (the lead): on Schedule C, a federal income tax account is outside, with the why and Line 23 as the source', async (t) => {
+  await own(P, 'Federal Income Tax Expense', 'Indirect Expenses');
+  await post(P, '2026-04-15', [
+    ['Federal Income Tax Expense', 1200, 0],
+    ['Cash', 0, 1200],
+  ]);
+  const r = (
+    await invokeAgentTool(P, 'get_schedule_c_summary', { year: '2026' })
+  ).result as Any;
+  const why =
+    'federal income tax, the self-employment tax included: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following")';
+  t.deepEqual(
+    [
+      r.outside.map((x: Any) => [x.account, x.amount, x.why]),
+      r.lines
+        .find((l: Any) => l.line === '23')
+        .accounts.map((a: Any) => a.account),
+      [
+        'Federal Income Tax Expense',
+        'Federal Income Taxes',
+        'Provision for Income Taxes',
+        'Income Tax Expense',
+        'Federal Unemployment Tax',
+        'Property Taxes',
+      ].map((name) => {
+        const d = defaultScheduleCLine({ name, rootType: 'Expense' });
+        return [name, d?.line ?? null, d?.why ?? null];
+      }),
+    ],
+    [
+      [['Federal Income Tax Expense', '1200.00', why]],
+      [],
+      [
+        ['Federal Income Tax Expense', 'outside', why],
+        ['Federal Income Taxes', 'outside', why],
+        ['Provision for Income Taxes', 'outside', why],
+        ['Income Tax Expense', 'outside', why],
+        ['Federal Unemployment Tax', '23', null],
+        ['Property Taxes', '23', null],
+      ],
+    ],
+    'outside Schedule C, never line 23; federal unemployment and property taxes stay on 23'
+  );
+  t.end();
+});
+
+test('#102 r138d (Product/UX r138c): self-employment tax and state income tax are outside Schedule C; a corporation’s state income tax is line 17', async (t) => {
+  await own(P, 'Self-Employment Tax', 'Indirect Expenses');
+  await own(P, 'State Income Tax', 'Indirect Expenses');
+  await post(P, '2026-04-15', [
+    ['Self-Employment Tax', 900, 0],
+    ['State Income Tax', 400, 0],
+    ['Cash', 0, 1300],
+  ]);
+  const r = (
+    await invokeAgentTool(P, 'get_schedule_c_summary', { year: '2026' })
+  ).result as Any;
+  const SE =
+    'self-employment tax: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following. Federal income taxes, including your self-employment tax"); one-half is deducted on Schedule 1 (Form 1040), line 15';
+  const STATE =
+    'state or local income tax: not a Schedule C deduction; Schedule A (Form 1040) if the owner itemizes (Pub. 334 (2025), Taxes, "Income taxes"). A state tax on gross income directly attributable to the business is deductible on line 23';
+  const y = FORM_1120_YEARS[0];
+  t.deepEqual(
+    [
+      r.outside
+        .filter((x: Any) => x.account !== 'Federal Income Tax Expense')
+        .map((x: Any) => [x.account, x.amount, x.why]),
+      r.lines
+        .find((l: Any) => l.line === '23')
+        .accounts.map((a: Any) => a.account),
+      [
+        'Self-Employment Tax',
+        'SE Tax',
+        'Self Employment Taxes',
+        'State Income Tax',
+        'State Income Tax Expense',
+        'Local Income Taxes',
+        'State Gross Receipts Tax',
+        'State Tax on Gross Income',
+        'State Gross Income Tax',
+        'Federal and State Income Tax',
+      ].map((name) => {
+        const d = defaultScheduleCLine({ name, rootType: 'Expense' });
+        const k = defaultCorpKey({ name, rootType: 'Expense' })?.key;
+        const w = k ? y.places[k] : undefined;
+        return [
+          name,
+          d?.line ?? null,
+          d?.why === SE
+            ? 'SE'
+            : d?.why === STATE
+            ? 'STATE'
+            : d?.why
+            ? 'other'
+            : null,
+          !w ? null : 'outside' in w ? 'outside' : w.line,
+        ];
+      }),
+    ],
+    [
+      [
+        ['Self-Employment Tax', '900.00', SE],
+        ['State Income Tax', '400.00', STATE],
+      ],
+      [],
+      [
+        ['Self-Employment Tax', 'outside', 'SE', '17'],
+        ['SE Tax', 'outside', 'SE', '17'],
+        ['Self Employment Taxes', 'outside', 'SE', '17'],
+        ['State Income Tax', 'outside', 'STATE', '17'],
+        ['State Income Tax Expense', 'outside', 'STATE', '17'],
+        ['Local Income Taxes', 'outside', 'STATE', '17'],
+        ['State Gross Receipts Tax', '23', null, '17'],
+        ['State Tax on Gross Income', '23', null, '17'],
+        ['State Gross Income Tax', '23', null, '17'],
+        ['Federal and State Income Tax', 'outside', 'other', 'outside'],
+      ],
+    ],
+    '[name, Schedule C line, its why, Form 1120 line]: SE and state income tax outside Schedule C; a tax on gross income stays on 23; a corporation’s state income tax on 17'
+  );
+  t.end();
+});
+
 test('#102: refused: a year Pacioli has no form for, a year the IRS hasn’t published, a sole proprietor', async (t) => {
   t.deepEqual(
     [
       await refusal(summary(A, '2026')),
       await refusal(summary(A, '2024')),
       await refusal(summary(P)),
+      await refusal(summary(V)),
     ],
     [
       [
@@ -623,6 +1001,11 @@ test('#102: refused: a year Pacioli has no form for, a year the IRS hasn’t pub
         'BUSINESS_RULE_VIOLATION',
         'FORM_1120_NOT_A_C_CORPORATION',
         'The Form 1120 summary is for a US C corporation (organization type "c-corp") on the tax year\'s last day, 2025-12-31; this company is of type "sole-proprietor". An S corporation files Form 1120-S, a sole proprietor Schedule C.',
+      ],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'FORM_1120_NOT_A_C_CORPORATION',
+        'The Form 1120 summary is for a US C corporation (organization type "c-corp") on the tax year\'s last day, 2025-12-31; this company is not a US company.',
       ],
     ],
     'in words'

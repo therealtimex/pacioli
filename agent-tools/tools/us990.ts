@@ -746,7 +746,7 @@ export function form990Csv(r: Form990Summary): string {
     ...r.assumes.map((a) => ['assumes', a]),
   ];
   const nums = (xs: { accountNumber: string | null; account: string }[]) =>
-    xs.map((a) => a.accountNumber ?? a.account).join(' ');
+    xs.map((a) => a.accountNumber ?? a.account).join('; ');
   return `${[
     csvLine(['key', 'value', 'source', 'note']),
     ...rows.map((x) => csvLine(x)),

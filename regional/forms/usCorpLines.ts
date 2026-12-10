@@ -130,7 +130,22 @@ const PL_BY_NAME: readonly [RegExp, CorpKey][] = [
   [/capital gain/i, 'capitalGains'],
   [/other income|\bgain\b|refund|recover/i, 'otherIncome'],
   [/sales|service|fee|revenue|consult|commission|income/i, 'grossReceipts'],
-  // Expense: the not-deductible ones first.
+  // Expense. The employer's payroll taxes first: taxes, not wages, and not
+  // federal income tax (Instructions for Form 1120 (2025), Line 17: "Enter
+  // taxes paid or accrued during the tax year", none of its exclusions
+  // takes them; Line 13 is "salaries and wages paid"). Product/UX r138 S3-1.
+  [
+    /payroll tax|employer\b.*\b(tax|fica|social security|medicare)|\b(fica|futa|suta|sui)\b|unemployment (tax|insurance)|social security tax|medicare tax/i,
+    'taxesLicenses',
+  ],
+  // A state or local income tax is a corporation's tax on line 17 (its
+  // exclusions name federal income taxes only): before the words below,
+  // which would read "State Income Tax Expense" as federal (core2 r138d).
+  [
+    /^(?!.*\bfederal\b).*\b(state|local|city|municipal)\b.*\bincome tax/i,
+    'taxesLicenses',
+  ],
+  // Then the not-deductible ones.
   [
     /federal\b.*\btax|income tax(es)? expense|provision for income tax/i,
     'federalIncomeTax',

@@ -607,7 +607,7 @@ export async function scheduleCSummary(
 /** The summary for a preparer: the preview line first, `key,value` rows. */
 export function scheduleCCsv(r: ScheduleCSummary): string {
   const nums = (xs: ScheduleCAccount[]) =>
-    xs.map((a) => a.accountNumber ?? a.account).join(' ');
+    xs.map((a) => a.accountNumber ?? a.account).join('; ');
   return `${[
     csvLine(['key', 'value', 'source', 'note']),
     csvLine(['status', r.statusNote]),
