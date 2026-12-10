@@ -4,7 +4,11 @@ import {
 } from 'models/allocations/allocations';
 import { validateFixedAssetLines } from 'models/fixedAssets/fixedAssets';
 import { Fyo, t } from 'fyo';
-import { validateClosingEntry } from 'models/closing/yearEnd';
+import {
+  assertYearStartCancelOrder,
+  assertYearStartPostable,
+  validateClosingEntry,
+} from 'models/closing/yearEnd';
 import { Doc } from 'fyo/model/doc';
 import {
   Action,
@@ -164,6 +168,8 @@ export class JournalEntry extends Transactional {
   async beforeSubmit() {
     await super.beforeSubmit();
     await assertRevaluationCurrent(this);
+    // core r100: a VN year start moves 4212's balance as it stands.
+    await assertYearStartPostable(this);
   }
 
   async afterSubmit() {
@@ -179,6 +185,8 @@ export class JournalEntry extends Transactional {
     await assertNoPostedAllocations(this);
     // #90: not when a restriction it gave to has since been used.
     await assertRestrictionCancelAllowed(this);
+    // core r100: not while a later VN year start is posted.
+    await assertYearStartCancelOrder(this);
   }
 
   async afterCancel() {

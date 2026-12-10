@@ -702,8 +702,8 @@ test('TT133 year end: 611 must be transferred first; then three drafts', async (
   });
   t.deepEqual(
     [out.pack, out.profit, out.entries.map((e: Any) => e.purpose)],
-    ['TT133', profit, ['income', 'expense', 'result']],
-    `three drafts; the profit ${profit} = get_profit_and_loss`
+    ['TT133', profit, ['income', 'expense', 'result', 'yearStart']],
+    `three drafts and the year start (core r100); the profit ${profit} = get_profit_and_loss`
   );
   const code = (a: string) => a.split(' ')[0];
   const lines = (i: number) =>

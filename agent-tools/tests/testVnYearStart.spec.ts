@@ -386,7 +386,7 @@ test('pin 4: the closing entries aren’t cancelled while their year start is po
     `refused: ${e?.message}`
   );
   const starts = (await Y.yearStartEntryNames(a, {
-    date: '2029-01-01',
+    date: '2028-01-01',
   })) as string[];
   await approveCancel(starts[0]);
   const earlier = await a.doc.getDoc('JournalEntry', starts[0], {
