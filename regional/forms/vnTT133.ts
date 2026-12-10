@@ -590,6 +590,8 @@ const INTEREST =
 export const VN_B03_DNN: FormDefinition = {
   id: 'VN-B03-DNN',
   country: 'Vietnam',
+  // core2 116-3: books starting mid-span are brought in once (60).
+  openingBroughtIn: true,
   name: L(
     'Báo cáo lưu chuyển tiền tệ (Theo phương pháp gián tiếp) (Mẫu số B03-DNN)',
     'Cash flow statement, indirect method (form B03-DNN)'

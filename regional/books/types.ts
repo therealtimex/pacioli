@@ -83,7 +83,17 @@ export type BookColumn =
   | 'decreaseVoucherNo'
   | 'decreaseVoucherDate'
   | 'decreaseReason'
-  | 'amount';
+  | 'amount'
+  // #116 (116-3), S2c-DNSN: a stock book's unit, price, and quantity and
+  // value in, out and on hand.
+  | 'unit'
+  | 'unitPrice'
+  | 'inQuantity'
+  | 'inValue'
+  | 'outQuantity'
+  | 'outValue'
+  | 'balanceQuantity'
+  | 'balanceValue';
 
 /** The columns that hold money (right-aligned; formatted in the PDF). */
 export const BOOK_AMOUNT_COLUMNS: readonly BookColumn[] = [
@@ -100,6 +110,10 @@ export const BOOK_AMOUNT_COLUMNS: readonly BookColumn[] = [
   'annualDepreciation',
   'depreciationToDecrease',
   'amount',
+  'unitPrice',
+  'inValue',
+  'outValue',
+  'balanceValue',
 ];
 
 /** The columns only a ledger book fills (rows of accounts). */
@@ -154,6 +168,22 @@ export const ASSET_BOOK_COLUMNS: readonly BookColumn[] = [
   'decreaseReason',
 ];
 
+/** The columns a stock book fills (#116, S2c-DNSN; #112's S2d-HKD). */
+export const STOCK_BOOK_COLUMNS: readonly BookColumn[] = [
+  'voucherNo',
+  'voucherDate',
+  'description',
+  'unit',
+  'unitPrice',
+  'inQuantity',
+  'inValue',
+  'outQuantity',
+  'outValue',
+  'balanceQuantity',
+  'balanceValue',
+  'note',
+];
+
 /** The columns a revenue book fills (#112). */
 export const REVENUE_BOOK_COLUMNS: readonly BookColumn[] = [
   'postingDate',
@@ -190,6 +220,18 @@ export interface BookColumnSpec {
  *   entry between input and output alone (the deduction) is neither;
  * - `fixedAssets`: the fixed asset register, one section per asset account
  *   (S09-DNN);
+ * - `costs` (#116, S2b-DNSN; #112's S2c-HKD): revenue and income (the
+ *   `revenue` accounts' credits − debits, a line per document), then the
+ *   costs (the `expense` accounts' debits − credits) in the book's kinds
+ *   (`costKinds`), each posting's kind from its other side by `costMap`
+ *   (regional/vnMicro.ts's microCostKindOf); a cost outside the book's
+ *   kinds is on a section of its own, not lost;
+ * - `stock` (#116, S2c-DNSN; #112's S2d-HKD): the stock ledger, one
+ *   section per item and location: the opening (the ledger's value), each
+ *   document in and out, out at the period's weighted average ((opening
+ *   value + value in) / (opening quantity + quantity in)), the total, the
+ *   difference between that and the ledger's own cost of what went out
+ *   (its own row) and the closing;
  * - `revenue` (#112): the revenue accounts' movements (credits − debits),
  *   a line per document, or (`lines: 'tillDay'`) one per day for the till's
  *   sales (the invoices of till sessions) and one per other document; in
@@ -215,6 +257,14 @@ export type BookReads =
       returns?: string[];
     }
   | { kind: 'fixedAssets' }
+  | {
+      kind: 'costs';
+      revenue: string[];
+      expense: string[];
+      /** The cost-kind map: by the posting's other side. */
+      costMap: 'vnMicro';
+    }
+  | { kind: 'stock' }
   | {
       kind: 'revenue';
       accounts: string[];
@@ -290,14 +340,38 @@ export interface AccountingBookDefinition {
     closingPayable: Label;
   };
   /**
+   * #116 (116-3), a costs book (S2b-DNSN): its kinds in the form's order,
+   * each a key of the cost map and its heading ("a) Chi phí nguyên liệu,
+   * …"), and the fixed rows: the revenue's and the costs' headings, each
+   * section's total, the costs' total and the heading of costs outside the
+   * kinds.
+   */
+  costKinds?: { key: string; label: Label }[];
+  costRows?: {
+    revenue: Label;
+    costs: Label;
+    total: Label;
+    costsTotal: Label;
+    outside: Label;
+  };
+  /**
+   * #116 (116-3), a stock book (S2c-DNSN): the row with the difference
+   * between the book's weighted-average cost of what went out and the
+   * ledger's (shown, not hidden).
+   */
+  stockRows?: { priceDifference: Label };
+  /**
    * The section heading's words ("Tài khoản", "Đối tượng", "Loại quỹ"; a
-   * revenue book's "Địa điểm kinh doanh" and "Ngành nghề").
+   * revenue book's "Địa điểm kinh doanh" and "Ngành nghề"; a stock book's
+   * item and store).
    */
   headings: {
     account?: Label;
     party?: Label;
     location?: Label;
     businessLine?: Label;
+    item?: Label;
+    store?: Label;
   };
   /**
    * A revenue book by business line (S2a-HKD): each group's fixed rows
