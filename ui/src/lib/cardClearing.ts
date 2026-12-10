@@ -1,0 +1,202 @@
+/**
+ * ui r157 (issue 74 U1; agent r203c's routes, agent-tools/VIEW.md "Card
+ * clearing (#74)"): card takings waiting on a clearing account until the
+ * processor's payout reaches the bank.
+ *
+ *   GET  /api/view/card-clearing?method&asOf  { methods, method, clearing }
+ *   POST /api/approvals/card-clearing         the owner turns it on
+ *   POST /api/card-clearing/payout            drafts a payout from a bank
+ *        line and asks for approval; it never posts
+ *
+ * The page and the Settings card read and send only these; the refusals
+ * are said in words by `details.reason`, never by code.
+ */
+import { ApiError } from './api';
+import type { Approval } from './view';
+import { toUnits } from './money';
+
+type T = (key: string, params?: Record<string, string | number>) => string;
+
+/** A card method: Bank-type, not the setup's Bank or Transfer. */
+export interface CardMethod {
+  name: string;
+  /** The account it posts to; null: none (card clearing isn't on for it). */
+  account: string | null;
+}
+export interface ClearingDay {
+  date: string;
+  taken: string;
+  waiting: string;
+}
+/** get_card_clearing's answer (agent r200/r201). */
+export interface Clearing {
+  clearingAccount: string;
+  asOf: string;
+  balance: string;
+  days: ClearingDay[];
+  oldestWaiting: string | null;
+  oldestWaitingDays: number | null;
+  draftPayouts: { name: string; date: string; gross: string }[];
+  availableForPayout: string;
+}
+export interface CardClearingView {
+  methods: CardMethod[];
+  method: string | null;
+  clearing: Clearing | null;
+}
+
+/** The switch's answer (set_till_settings' cardClearing). */
+export interface CardClearingOn {
+  on: true;
+  method: {
+    name: string;
+    account: string | null;
+    created: boolean;
+    onClearing: boolean;
+  };
+  clearingAccount: {
+    name: string;
+    accountNumber: string | null;
+    created: boolean;
+    parentMadeGroup?: string;
+  };
+  feeAccount: { name: string; accountNumber: string | null; created: boolean };
+  notes?: string[];
+}
+
+export interface PayoutAnswer {
+  draftedBy: string;
+  payout: {
+    name?: string;
+    payout?: {
+      clearingAccount: string;
+      bankAccount: string;
+      feeAccount: string | null;
+      date: string;
+      net: string;
+      fees: string;
+      gross: string;
+      balanceBefore: string;
+      balanceAfter: string;
+      covers?: { date: string; amount: string }[];
+      bankLine: string | null;
+    };
+  };
+  approval: { kind: string; created: boolean; approval: Approval };
+  replayed: boolean;
+}
+
+/** The days still waiting, oldest first (the server's order). */
+export function waitingDays(c: Clearing): ClearingDay[] {
+  return c.days.filter((d) => (toUnits(d.waiting) ?? 0n) > 0n);
+}
+
+/** The payout form, as typed. */
+export interface PayoutForm {
+  bankLine: string;
+  fees: string;
+  remark: string;
+}
+export type PayoutField = 'bankLine' | 'fees';
+export const FEES = /^\d{1,13}(\.\d{1,2})?$/;
+
+/** What to ask at the fields before anything is sent. */
+export function payoutIssues(f: PayoutForm): PayoutField[] {
+  const out: PayoutField[] = [];
+  if (!f.bankLine) out.push('bankLine');
+  if (f.fees.trim() && !FEES.test(f.fees.trim())) out.push('fees');
+  return out;
+}
+
+/**
+ * POST /api/card-clearing/payout's body: the line gives the day, the bank
+ * and the net; fees and the note only when given; no feeAccount (card
+ * clearing's own); `draftedBy` the signed-in name.
+ */
+export function payoutBody(
+  method: string,
+  f: PayoutForm,
+  draftedBy: string,
+  idempotencyKey: string
+): Record<string, unknown> {
+  const fees = f.fees.trim();
+  const remark = f.remark.trim();
+  return {
+    method,
+    bankLine: f.bankLine,
+    ...(fees && toUnits(fees) !== 0n ? { fees } : {}),
+    ...(remark ? { remark } : {}),
+    draftedBy,
+    idempotencyKey,
+  };
+}
+
+/** The core's account refusals when card clearing is turned on. */
+const ACCOUNT_REASONS: Record<string, string> = {
+  ACCOUNT_CLOSED: 'cardClearing.refused.accountClosed',
+  NOT_A_CLEARING_ACCOUNT: 'cardClearing.refused.notClearing',
+  NOT_A_FEE_ACCOUNT: 'cardClearing.refused.notFee',
+  PARENT_HAS_POSTINGS: 'cardClearing.refused.parentHasPostings',
+  PARENT_IS_CLEARING: 'cardClearing.refused.parentIsClearing',
+  CHART_UNKNOWN: 'cardClearing.refused.chartUnknown',
+};
+
+/**
+ * A refusal in the session's words by `details.reason`, or null to show
+ * the server's own words (one this page doesn't know).
+ */
+export function cardRefusal(
+  err: unknown,
+  t: T,
+  day: (iso: string) => string,
+  money: (v: string) => string,
+  asked: { method?: string; line?: string } = {}
+): string | null {
+  if (!(err instanceof ApiError)) return null;
+  const d = (err.details ?? {}) as Record<string, unknown>;
+  const str = (k: string) => (typeof d[k] === 'string' ? (d[k] as string) : '');
+  const reason = str('reason');
+  if (reason === 'PAYOUT_ABOVE_CLEARING') {
+    const drafted = (toUnits(str('drafted')) ?? 0n) > 0n;
+    return t(
+      drafted
+        ? 'cardClearing.refused.aboveClearingDrafted'
+        : 'cardClearing.refused.aboveClearing',
+      {
+        gross: money(str('gross')),
+        date: day(str('date')),
+        account: str('clearingAccount'),
+        available: money(str('available')),
+        balance: money(str('balance')),
+        lowest: money(str('lowest')),
+        lowestOn: day(str('lowestOn')),
+        drafted: money(str('drafted')),
+      }
+    );
+  }
+  if (reason === 'BANK_LINE_NOT_OPEN')
+    return t('cardClearing.refused.lineNotOpen', {
+      line: asked.line ?? '',
+      status: t(
+        str('status') === 'Reconciled'
+          ? 'cardClearing.line.reconciled'
+          : 'cardClearing.line.drafted'
+      ),
+    });
+  if (reason === 'NOT_A_CARD_METHOD')
+    return t('cardClearing.refused.notCard', {
+      method: str('method') || asked.method || '',
+    });
+  if (reason === 'METHOD_IN_OPEN_SESSION') {
+    const sessions = Array.isArray(d.sessions) ? (d.sessions as string[]) : [];
+    return t('cardClearing.refused.methodInSession', {
+      method: str('method'),
+      sessions: sessions.join(', '),
+    });
+  }
+  if (reason === 'TILL_SESSION_OPEN')
+    return t('cardClearing.refused.tillOpen', { session: str('session') });
+  if (ACCOUNT_REASONS[reason])
+    return t(ACCOUNT_REASONS[reason], { account: str('account') });
+  return null;
+}
