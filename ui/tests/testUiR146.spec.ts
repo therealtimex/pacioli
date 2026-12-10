@@ -215,18 +215,20 @@ test('ui r146 1a: the server offers tt99 with its own chart (tools r137): the se
         'utf8'
       )
     ),
-    'the tool the words name is the agent’s (agent r186)'
+    'the agent’s tool for the opening (agent r186)'
   );
   for (const lang of LANGS) {
     const m = words(lang);
     const w = m['orgType.brings.tt99'];
     t.ok(
       w &&
-        ['B01-DN', 'B02-DN', 'B03-DN', 'create_draft_opening_from_tt200'].every(
-          (x) => w.includes(x)
-        ) &&
+        ['B01-DN', 'B02-DN', 'B03-DN', 'TT200'].every((x) => w.includes(x)) &&
         /200\/2014/.test(w),
       `${lang}: what tt99 brings: its statements, and the TT200 opening through an agent`
+    );
+    t.notOk(
+      /create_draft|_tt200/.test(w),
+      `${lang}: how to ask the agent, not the tool’s name (Product/UX r146 S3-1)`
     );
   }
   t.end();
@@ -824,6 +826,10 @@ test('ui r146 2a: a credit note’s adjusting e-invoice: the invoice it adjusts,
       flat(a.page.one('einvoice-waiting')),
       fillIn(m['einv.waitingFor'], { invoice: 'SINV-1005' }),
       'waiting for it'
+    );
+    t.notOk(
+      a.page.one('einvoice-help'),
+      'not "within a minute" as well (Product/UX r146 S3-2)'
     );
     t.notOk(a.page.one('einvoice-adjustments'), 'a credit note lists none');
   } finally {

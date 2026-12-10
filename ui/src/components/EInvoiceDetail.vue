@@ -107,6 +107,8 @@ const numberOf = (series: string | null, n: string | null) =>
   [series, n].filter(Boolean).join(' ');
 const help = computed(() => {
   if (cancelledHere.value || isDraft.value) return null;
+  // Queued behind its original: not "within a minute" (r146, Product/UX S3-2).
+  if (e.value.waitingFor) return null;
   if (e.value.state === 'refused' && ownCode.value)
     return 'einv.stateHelp.notSent';
   return stateHelpKey(e.value.state);
