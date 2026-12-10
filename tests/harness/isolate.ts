@@ -256,6 +256,7 @@ function bracket(file: string, loadFile: () => unknown): unknown {
       setMembers(o, expected(o, setup.members.get(o)));
     tmpAtStart = tmpNow();
     reportVanished(t, 'before', file);
+    forgetCompiledPages();
     t.end();
   });
 
@@ -308,6 +309,22 @@ function bracket(file: string, loadFile: () => unknown): unknown {
       t.end();
     });
   }
+}
+
+/**
+ * core r103: the ui specs' compiled pages (`ui/tests/sfc.ts`) are forgotten
+ * before each file. A page compiled by one file binds the modules that file
+ * mocked, or the real ones; kept, a later file's mocks don't reach it
+ * (`forgetCompiled`). In one alphabetical process some file in between
+ * often recompiled the page; in a shard that file may be elsewhere
+ * (testUiR147 after testCashFlowBroughtIn, MacBook 12-10).
+ */
+const SFC = path.join(root, 'ui', 'tests', 'sfc.ts');
+function forgetCompiledPages() {
+  const sfc = require.cache[SFC]?.exports as
+    | { forgetCompiled?: () => number }
+    | undefined;
+  sfc?.forgetCompiled?.();
 }
 
 /**
