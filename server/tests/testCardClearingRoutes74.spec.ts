@@ -267,6 +267,24 @@ test('2. the owner turns card clearing on; the agent key, a viewer and a named a
   t.end();
 });
 
+test('agent r203 (agent-verify r148 S3-2): the switch is audited as the owner who pressed it', async (t) => {
+  const rows = (await companyFyo()!.db.getAllRaw('AuditRecord', {
+    fields: ['note', 'after'],
+    filters: { kind: 'SettingChanged' },
+  })) as Any[];
+  const mine = rows.filter((r) => String(r.after).includes('cardClearing'));
+  t.ok(mine.length > 0, 'the switch wrote an audit row');
+  t.ok(
+    mine.every((r) =>
+      String(r.note).startsWith(`set_till_settings by human:${OWNER}:`)
+    ),
+    `each names the owner as the actor: ${JSON.stringify(
+      mine.map((r) => r.note)
+    )}`
+  );
+  t.end();
+});
+
 test('1. the card clearing view: read as bank-lines is; the agent key is refused', async (t) => {
   // Takings on the clearing account: an agent's entry, decided by the owner.
   const je = await tool('create_draft_journal_entry', {
@@ -313,7 +331,15 @@ test('1. the card clearing view: read as bank-lines is; the agent key is refused
   t.deepEqual(
     [o.methods, o.method, o.clearing?.balance, o.clearing?.clearingAccount],
     [
-      [{ name: 'Card', account: 'Card Clearing' }],
+      [
+        {
+          name: 'Card',
+          account: 'Card Clearing',
+          onClearing: true,
+          clearingAccount: 'Card Clearing',
+          note: null,
+        },
+      ],
       'Card',
       '30.00',
       'Card Clearing',
@@ -390,6 +416,49 @@ test('3. the payout: drafted and asked for, never posted; refusals keep their de
   );
   t.ok('lowestOn' in (det ?? {}), 'and lowestOn');
 
+  // agent-verify r148 S3-1: an approver can't draft as someone else (the
+  // owner), or they could then be the payout's "second approver".
+  const asOwner = await call(
+    'POST',
+    '/api/card-clearing/payout',
+    approver.token,
+    body({ draftedBy: OWNER, idempotencyKey: 'card74-payout-as-owner' })
+  );
+  t.deepEqual(
+    [asOwner.status, codeOf(asOwner), detailsOf(asOwner)?.issues?.[0]?.field],
+    [400, 'VALIDATION_ERROR', 'draftedBy'],
+    'an approver naming the owner as the drafter: refused on draftedBy'
+  );
+  // agent-verify r148 S4: a field the payout doesn't take is refused.
+  const extra = await call(
+    'POST',
+    '/api/card-clearing/payout',
+    OWNER_KEY,
+    body({
+      draftedBy: OWNER,
+      account: n.bank,
+      idempotencyKey: 'card74-payout-extra',
+    })
+  );
+  t.deepEqual(
+    [extra.status, codeOf(extra), detailsOf(extra)?.issues?.[0]?.field],
+    [400, 'VALIDATION_ERROR', 'account'],
+    'an unknown field: refused on it'
+  );
+  t.ok(
+    /not a field of a card payout \(method, bankLine, fees, feeAccount, remark\)/.test(
+      String(detailsOf(extra)?.issues?.[0]?.message)
+    ),
+    'in words that list the fields a payout takes'
+  );
+  t.equal(
+    await companyFyo()!.db.count('JournalEntry', {
+      filters: { submitted: false },
+    }),
+    0,
+    'nothing drafted by either'
+  );
+
   const made = await call(
     'POST',
     '/api/card-clearing/payout',
@@ -409,6 +478,11 @@ test('3. the payout: drafted and asked for, never posted; refusals keep their de
     'drafted (the fee account card clearing set up), and asked for'
   );
   t.equal(await submitted(je), false, 'never posted');
+  t.equal(
+    await companyFyo()!.getValue('JournalEntry', je, 'userRemark'),
+    'payout (synthetic)',
+    "remark: kept as the entry's remark (agent-verify r148 S4)"
+  );
   const list = await call('GET', '/api/approvals', OWNER_KEY);
   const mine = ((list.json.approvals ?? []) as Any[]).find(
     (a) => a.documentName === je || a.name === je || a.document?.name === je
@@ -467,6 +541,84 @@ test('3. the payout: drafted and asked for, never posted; refusals keep their de
     false,
     'still not posted: deciding posts nothing'
   );
+  t.end();
+});
+
+test('agent r204 (ui r157): a card method with no account, and one never put on clearing, are answered per method; neither fails the view', async (t) => {
+  const fyo = companyFyo()!;
+  await fyo.doc
+    .getNewDoc('PaymentMethod', { name: 'Card Two', type: 'Bank' })
+    .sync();
+  await fyo.doc
+    .getNewDoc('PaymentMethod', {
+      name: 'Card Three',
+      type: 'Bank',
+      account: n.bank,
+    })
+    .sync();
+  const all = await call('GET', '/api/view/card-clearing', viewer.token);
+  t.equal(all.status, 200, 'the view still answers');
+  t.deepEqual(
+    (all.json.methods as Any[]).map((m) => [m.name, m.onClearing]),
+    [
+      ['Card', true],
+      ['Card Three', false],
+      ['Card Two', false],
+    ],
+    'each method says whether card clearing is on for it'
+  );
+  t.deepEqual(
+    [all.json.method, all.json.clearing?.clearingAccount, all.json.note],
+    ['Card', 'Card Clearing', null],
+    'the only one on clearing is still chosen and read'
+  );
+  const two = await call(
+    'GET',
+    '/api/view/card-clearing?method=Card%20Two',
+    OWNER_KEY
+  );
+  t.deepEqual(
+    [two.status, two.json.method, two.json.clearing],
+    [200, 'Card Two', null],
+    'the method with no account: answered, nothing read'
+  );
+  t.ok(
+    /"Card Two" has no account/.test(String(two.json.note)),
+    `in words: ${two.json.note}`
+  );
+  const three = await call(
+    'GET',
+    '/api/view/card-clearing?method=Card%20Three',
+    OWNER_KEY
+  );
+  t.deepEqual(
+    [three.status, three.json.clearing],
+    [200, null],
+    'the method on the bank, never put on clearing: not counted (its bank balance would have been read as waiting card money)'
+  );
+  t.ok(
+    /Card clearing isn't on for "Card Three"/.test(String(three.json.note)),
+    `in words: ${three.json.note}`
+  );
+  // A method switched on and later moved off its clearing account.
+  await fyo.db.update('PaymentMethod', { name: 'Card', account: n.bank });
+  const moved = await call('GET', '/api/view/card-clearing', OWNER_KEY);
+  t.deepEqual(
+    [moved.status, moved.json.method, moved.json.clearing],
+    [200, null, null],
+    'Card moved to the bank: none on clearing, none chosen, nothing read'
+  );
+  const card = (moved.json.methods as Any[]).find((m) => m.name === 'Card');
+  t.ok(
+    /posts to .+, not to its clearing account Card Clearing/.test(
+      String(card?.note)
+    ),
+    `and Card says so: ${card?.note}`
+  );
+  await fyo.db.update('PaymentMethod', {
+    name: 'Card',
+    account: 'Card Clearing',
+  });
   t.end();
 });
 

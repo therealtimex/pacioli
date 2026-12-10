@@ -23,6 +23,7 @@ export const APP_ROUTES: readonly (readonly [string, string])[] = [
   ['/ledger', 'ledger'],
   ['/doc/:schemaName/:name', 'document'],
   ['/bank', 'bank'],
+  ['/card-clearing', 'card-clearing'],
   ['/vat', 'vat'],
   ['/vat-return', 'vat-return'],
   ['/pit-return', 'pit-return'],

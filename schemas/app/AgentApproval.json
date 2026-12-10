@@ -212,6 +212,12 @@
       "label": "Replacement (the agent names)",
       "fieldtype": "Text",
       "readOnly": true
+    },
+    {
+      "fieldname": "distributionChecks",
+      "label": "Distribution checks (shown, not signed)",
+      "fieldtype": "Text",
+      "readOnly": true
     }
   ],
   "quickEditFields": [
