@@ -39,6 +39,7 @@ import {
   FORM_1120_LINE_VALUES,
   FORM_1120_YEARS,
   SCHEDULE_L_LINE_VALUES,
+  installmentDues,
 } from 'regional/forms/usForm1120';
 import usAccount from 'schemas/regional/us/Account.json';
 
@@ -634,7 +635,15 @@ test('#102: a Schedule L line set on a group: its accounts take it, `from` the g
     [on(before, '9'), [set.changed, set.after], on(after, '4'), on(after, '9')],
     [
       [['Marketable Securities', 'group', null]],
-      [true, { own: '4', line: '4', by: 'company' }],
+      [
+        true,
+        {
+          own: '4',
+          line: '4',
+          by: 'company',
+          estimatedTax: { own: null, holds: false, by: 'name' },
+        },
+      ],
       [['Marketable Securities', 'company', 'Investments']],
       [],
     ],
@@ -702,7 +711,7 @@ test('#102: J’s July year: the fiscal year that begins in 2025; M-3 at 10 mill
         ['28', '600000.00'],
       ],
       ['M3Instead', 'required'],
-      ['lines-29a-36', 'form-1125-e'],
+      ['lines-29a-36', 'schedule-j-line-13', 'form-2220', 'form-1125-e'],
       [['15', '10000000.00', '10600000.00']],
     ],
     'the 2026-07-01 sale is the next year’s; assets of 10.6 million: M-3 instead of M-1'
@@ -1389,6 +1398,146 @@ test('#102 part 2 (r139; the lead, tools-dev): a dividend through Dividends Paya
       { cash: '14000.00', property: '6000.00' },
     ],
     'the land that settled the January declaration is 5c; last year’s 1,000 isn’t taken; June’s two equity rows share one settlement; December’s 3,000 still open stays cash with open 3,000'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139b): estimated tax payments for Schedule J line 14, by installment; the account by name or the company’s', async (t) => {
+  const E = await company('Synthetic Estimates Corp', 'c-corp');
+  await own(E, 'Prepaid Federal Income Tax', 'Current Assets');
+  await own(E, 'Income Tax Deposits', 'Current Assets');
+  await own(E, 'State Income Tax Payable', 'Current Liabilities');
+  // The payroll pack's withholding liability: what employees owe, not
+  // the corporation's own tax.
+  await own(E, 'Federal Income Tax Withheld', 'Current Liabilities');
+  // Named "estimated tax", but the state's: not Schedule J line 14.
+  await own(E, 'Estimated Tax - State', 'Current Assets');
+  await own(E, 'Federal Income Tax Expense', 'Indirect Expenses');
+  const pay = (date: string, account: string, amount: number) =>
+    post(E, date, [
+      [account, amount, 0],
+      ['Cash', 0, amount],
+    ]);
+  await post(E, '2025-01-02', [
+    ['Cash', 100000, 0],
+    ['Sales', 0, 100000],
+  ]);
+  await pay('2025-04-15', 'Prepaid Federal Income Tax', 5000);
+  await pay('2025-06-16', 'Prepaid Federal Income Tax', 5000);
+  await pay('2025-12-15', 'Prepaid Federal Income Tax', 5000);
+  await pay('2026-01-15', 'Prepaid Federal Income Tax', 3000);
+  await pay('2025-11-01', 'Income Tax Deposits', 700);
+  await pay('2025-05-01', 'Federal Income Tax Withheld', 400);
+  await pay('2025-06-10', 'Estimated Tax - State', 900);
+  // Not payments: a reclass from another liability, and the accrual.
+  await post(E, '2025-08-01', [
+    ['Prepaid Federal Income Tax', 100, 0],
+    ['State Income Tax Payable', 0, 100],
+  ]);
+  await post(E, '2025-12-31', [
+    ['Federal Income Tax Expense', 15100, 0],
+    ['Prepaid Federal Income Tax', 0, 15100],
+  ]);
+  const et = async () => (await summary(E)).estimatedTax;
+  const set = async (account: string, estimatedTax: boolean | null) =>
+    (
+      await invokeAgentTool(E, 'set_account_form_1120_line', {
+        idempotencyKey: `form1120-key-${++seq}`,
+        agentId: 'f1120-agent',
+        reason: 'form 1120 test',
+        account,
+        estimatedTax,
+      })
+    ).result as Any;
+  const shape = (x: Any) => [
+    x.accounts.map((a: Any) => [a.account, a.by]),
+    x.payments.map((p: Any) => [p.date, p.account, p.amount, p.installment]),
+    x.installments.map((i: Any) => [i.installment, i.due, i.paid]),
+    x.total,
+  ];
+  const byName = shape(await et());
+  const on = await set('Income Tax Deposits', true);
+  const both = shape(await et());
+  const off = await set('Prepaid Federal Income Tax', false);
+  const deposits = shape(await et());
+  await set('Prepaid Federal Income Tax', null);
+  await set('Income Tax Deposits', null);
+  const none = await summary(S);
+  t.deepEqual(
+    [
+      byName,
+      [on.changed, on.after.estimatedTax, on.after.line],
+      both[3],
+      [off.after.estimatedTax, deposits],
+      shape(await et()),
+      [none.estimatedTax.accounts, none.estimatedTax.note],
+      [installmentDues('2025-01-01'), installmentDues('2025-07-01')],
+    ],
+    [
+      [
+        [['Prepaid Federal Income Tax', 'name']],
+        [
+          ['2025-04-15', 'Prepaid Federal Income Tax', '5000.00', 1],
+          ['2025-06-16', 'Prepaid Federal Income Tax', '5000.00', 3],
+          ['2025-12-15', 'Prepaid Federal Income Tax', '5000.00', 4],
+        ],
+        [
+          [1, '2025-04-15', '5000.00'],
+          [2, '2025-06-15', '0.00'],
+          [3, '2025-09-15', '5000.00'],
+          [4, '2025-12-15', '5000.00'],
+        ],
+        '15000.00',
+      ],
+      [true, { own: 'yes', holds: true, by: 'company' }, '6'],
+      '15700.00',
+      [
+        { own: 'no', holds: false, by: 'company' },
+        [
+          [['Income Tax Deposits', 'company']],
+          [['2025-11-01', 'Income Tax Deposits', '700.00', 4]],
+          [
+            [1, '2025-04-15', '0.00'],
+            [2, '2025-06-15', '0.00'],
+            [3, '2025-09-15', '0.00'],
+            [4, '2025-12-15', '700.00'],
+          ],
+          '700.00',
+        ],
+      ],
+      byName,
+      [
+        [],
+        'No account holds the federal income tax payments: set one with set_account_form_1120_line (estimatedTax true). Pacioli doesn’t guess.',
+      ],
+      [
+        ['2025-04-15', '2025-06-15', '2025-09-15', '2025-12-15'],
+        ['2025-10-15', '2025-12-15', '2026-03-15', '2026-06-15'],
+      ],
+    ],
+    'by name; 06-16 is the 3rd installment’s; next year’s and non-cash debits left out; the company’s yes and no; none: never guessed'
+  );
+  t.deepEqual(
+    [
+      await refusal(set('Federal Income Tax Expense', true)),
+      await refusal(
+        invokeAgentTool(E, 'set_account_form_1120_line', {
+          idempotencyKey: `form1120-key-${++seq}`,
+          agentId: 'f1120-agent',
+          reason: 'form 1120 test',
+          account: 'Cash',
+        })
+      ),
+    ],
+    [
+      [
+        'VALIDATION_ERROR',
+        'estimatedTax',
+        'estimatedTax: the federal income tax payments are held on an asset or liability account; "Federal Income Tax Expense" is an expense account',
+      ],
+      ['VALIDATION_ERROR', 'line', 'line: give line, estimatedTax, or both'],
+    ],
+    'estimatedTax on an expense account, and a call with neither, refused'
   );
   t.end();
 });

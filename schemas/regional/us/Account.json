@@ -390,6 +390,26 @@
           "label": "27 Less cost of treasury stock"
         }
       ]
+    },
+    {
+      "fieldname": "form1120EstimatedTax",
+      "label": "Holds Federal Estimated Tax Payments (Form 1120)",
+      "fieldtype": "Select",
+      "hidden": true,
+      "options": [
+        {
+          "value": "",
+          "label": "Default (by name)"
+        },
+        {
+          "value": "yes",
+          "label": "Yes"
+        },
+        {
+          "value": "no",
+          "label": "No"
+        }
+      ]
     }
   ]
 }

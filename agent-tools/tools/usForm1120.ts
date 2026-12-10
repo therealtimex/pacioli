@@ -45,16 +45,21 @@ import {
   SmallCorporationAnswer,
 } from 'regional/forms/usCorpLines';
 import {
+  ESTIMATED_TAX_FIELD,
+  ESTIMATED_TAX_SOURCE,
+  ESTIMATED_TAX_WORDS,
   form1120Year,
   Form1120Year,
   FORM_1120_LINE_VALUES,
   FORM_1120_PREVIEW_NOTE,
   FORM_1120_YEARS,
   fromCents,
+  installmentDues,
   keyOfLine,
   limitOf,
   lKeyOfLine,
   MEALS,
+  NOT_ESTIMATED_TAX_WORDS,
   OUTSIDE,
   OUTSIDE_WHY,
   SCHEDULE_L_LINE_VALUES,
@@ -305,6 +310,32 @@ export interface Form1120Summary {
       note: string;
     };
   };
+  /**
+   * core2 r139 (#102 part 2, plan §6): the year's federal income tax
+   * payments, for Schedule J line 14, each with the installment it falls
+   * in. Never guessed: with no account, none.
+   */
+  estimatedTax: {
+    accounts: {
+      account: string;
+      accountNumber: string | null;
+      by: 'company' | 'name';
+    }[];
+    payments: {
+      date: string;
+      account: string;
+      amount: string;
+      referenceType: string;
+      referenceName: string;
+      /** 1–4: the first installment due on or after it; null: after the 4th. */
+      installment: number | null;
+    }[];
+    installments: { installment: number; due: string; paid: string }[];
+    total: string;
+    line: 'Schedule J, line 14';
+    note: string;
+    source: string;
+  };
   scheduleM2: {
     lines: { line: string; label: string; amount: string | null }[];
     items: {
@@ -351,7 +382,9 @@ export interface Form1120Summary {
       | 'meals-exceptions'
       | 'loans-due-within-a-year'
       | 'stock-distributions'
-      | 'short-tax-year';
+      | 'short-tax-year'
+      | 'schedule-j-line-13'
+      | 'form-2220';
     line: string;
     amount: string | null;
     note: string;
@@ -377,7 +410,11 @@ export async function form1120Summary(
   const fromDate = fy.start;
   const toDate = fy.end;
   await assertCCorp(fyo, toDate);
-  const chart = await corpChart(fyo, [PAGE1_FIELD, L_FIELD]);
+  const chart = await corpChart(fyo, [
+    PAGE1_FIELD,
+    L_FIELD,
+    ESTIMATED_TAX_FIELD,
+  ]);
   const currency = String(
     (await fyo.getValue('AccountingSettings', 'currency')) ?? 'USD'
   );
@@ -783,6 +820,120 @@ export async function form1120Summary(
   const m3Limit = limitOf(table, 'scheduleM3');
   const m3 = assets.end >= toCents(m3Limit.amount);
   const e1125Limit = limitOf(table, 'form1125E');
+  /* ---- estimated tax payments (core2 r139) ---- */
+  const ledgerCents = (v: unknown) =>
+    toCents(
+      fyo
+        .pesa(String(v ?? 0))
+        .abs()
+        .round(2)
+    );
+  const etAccounts: Form1120Summary['estimatedTax']['accounts'] = [];
+  for (const a of chart.values()) {
+    if (a.isGroup || (a.rootType !== 'Asset' && a.rootType !== 'Liability'))
+      continue;
+    const own = a.own[ESTIMATED_TAX_FIELD];
+    const by =
+      own === 'yes'
+        ? 'company'
+        : own === 'no'
+        ? null
+        : ESTIMATED_TAX_WORDS.test(a.name) &&
+          !NOT_ESTIMATED_TAX_WORDS.test(a.name)
+        ? 'name'
+        : null;
+    if (by)
+      etAccounts.push({ account: a.name, accountNumber: a.accountNumber, by });
+  }
+  byName(etAccounts);
+  const dues = installmentDues(fromDate);
+  const etPayments: Form1120Summary['estimatedTax']['payments'] = [];
+  if (etAccounts.length) {
+    const LEDGER = ModelNameEnum.AccountingLedgerEntry;
+    const rows = (await fyo.db.getAllRaw(LEDGER, {
+      fields: [
+        'account',
+        'date',
+        'debit',
+        'credit',
+        'referenceType',
+        'referenceName',
+      ],
+      filters: {
+        reverted: false,
+        account: ['in', etAccounts.map((a) => a.account)],
+        date: ['>=', fromDate, '<=', toDate],
+      },
+      orderBy: ['date', 'created'],
+      order: 'asc',
+    })) as Record<string, unknown>[];
+    const paid = rows.filter(
+      (r) => ledgerCents(r.debit) > ledgerCents(r.credit)
+    );
+    const refs = [...new Set(paid.map((r) => String(r.referenceName)))];
+    const sides = refs.length
+      ? ((await fyo.db.getAllRaw(LEDGER, {
+          fields: [
+            'account',
+            'credit',
+            'debit',
+            'referenceType',
+            'referenceName',
+          ],
+          filters: { reverted: false, referenceName: ['in', refs] },
+        })) as Record<string, unknown>[])
+      : [];
+    for (const r of paid) {
+      const type = String(r.referenceType);
+      const name = String(r.referenceName);
+      // A payment: the same entry pays out of cash or bank.
+      const fromCash = sides.some((o) => {
+        const c = chart.get(String(o.account));
+        return (
+          String(o.referenceType) === type &&
+          String(o.referenceName) === name &&
+          (c?.accountType === 'Cash' || c?.accountType === 'Bank') &&
+          ledgerCents(o.credit) > ledgerCents(o.debit)
+        );
+      });
+      if (!fromCash) continue;
+      const date = new Date(String(r.date)).toISOString().slice(0, 10);
+      const n = dues.findIndex((d) => date <= d);
+      etPayments.push({
+        date,
+        account: String(r.account),
+        amount: fromCents(ledgerCents(r.debit) - ledgerCents(r.credit)),
+        referenceType: type,
+        referenceName: name,
+        installment: n === -1 ? null : n + 1,
+      });
+    }
+  }
+  const etTotal = etPayments.reduce((t, p) => t + toCents(p.amount), 0n);
+  const estimatedTax: Form1120Summary['estimatedTax'] = {
+    accounts: etAccounts,
+    payments: etPayments,
+    installments: dues.map((due, i) => ({
+      installment: i + 1,
+      due,
+      paid: fromCents(
+        etPayments
+          .filter((p) => p.installment === i + 1)
+          .reduce((t, p) => t + toCents(p.amount), 0n)
+      ),
+    })),
+    total: fromCents(etTotal),
+    line: 'Schedule J, line 14',
+    note: !etAccounts.length
+      ? 'No account holds the federal income tax payments: set one with set_account_form_1120_line (estimatedTax true). Pacioli doesn’t guess.'
+      : `The year’s payments into ${etAccounts
+          .map((a) => a.account)
+          .join(
+            '; '
+          )} out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months; a date on a weekend or legal holiday moves to the next business day, which Pacioli doesn’t work out. Whether installments were required and on time (Form 2220) is the preparer’s.`,
+    source: ESTIMATED_TAX_SOURCE,
+  };
+
   const forThePreparer: Form1120Summary['forThePreparer'] = [
     {
       item: 'lines-29a-36',
@@ -798,6 +949,22 @@ export async function form1120Summary(
       amount: fromCents(of('2')),
       note: `Cost of goods sold comes from Form 1125-A (${table.instructions}, Line 2); the books' figure is shown.`,
     });
+  forThePreparer.push(
+    {
+      item: 'schedule-j-line-13',
+      line: 'Schedule J, 13',
+      amount: null,
+      note: 'Last year’s overpayment credited to this year: on last year’s return, not in this year’s books.',
+    },
+    {
+      item: 'form-2220',
+      line: 'Schedule J, 14',
+      amount: null,
+      note: `Whether estimated tax was required (expected tax of ${
+        limitOf(table, 'estimatedTax').amount
+      } or more) and paid on time: Form 2220, Underpayment of Estimated Tax by Corporations.`,
+    }
+  );
   if (totalReceipts >= toCents(e1125Limit.amount))
     forThePreparer.push({
       item: 'form-1125-e',
@@ -921,6 +1088,7 @@ export async function form1120Summary(
         note: 'Schedule L is the books’ balance sheet: line 15 is its total assets, and line 28 equals line 15. Income and expense not yet closed are in retained earnings (line 25).',
       },
     },
+    estimatedTax,
     scheduleM1: {
       ...scheduleM1,
       state: small.small ? 'notRequired' : m3 ? 'M3Instead' : 'required',
@@ -1106,7 +1274,7 @@ export function form1120Csv(r: Form1120Summary): string {
 export const getForm1120Summary: ReadTool = {
   name: 'get_form_1120_summary',
   kind: 'read',
-  description: `United States C corporations (#102, preview): a tax year's books on Form 1120, U.S. Corporation Income Tax Return: page 1, Schedule L, Schedule M-1 and Schedule M-2, and which schedules are required. Only for a US company of organization type "c-corp" on the tax year's last day (BUSINESS_RULE_VIOLATION, details.reason FORM_1120_NOT_A_C_CORPORATION, otherwise), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't published). \`taxYear\` is the calendar year, or the fiscal year that begins in it, as the company states its year (VALIDATION_ERROR when none begins in it). \`page1\`: lines 1a to 36 as printed; account lines with their accounts and amounts, totals (1c, 3, 11, 27, 28) worked out, 29a–36 listed (amount null: the preparer's; no tax is computed). An account's \`by\`: "company" (set with set_account_form_1120_line, or on a group above it, \`from\`), "type", "standard" (the Standard chart's accounts by name) or "name" (words in a company's own account's name). Line 1b takes income accounts' debits. \`meals\`: line 26 holds meals at the year's 50%. \`outside\`: accounts never on page 1, each with its why (federal income tax, fines and penalties, entertainment, the books' gain or loss on an asset sale, tax-exempt interest, or the company's choice). \`unmapped\`: income and expense accounts on no line, never guessed; \`complete\` false while any. \`tie\`: line 28 against the net income per books (closing entries left out), each difference named. \`scheduleL\`: the books' balance sheet at the year's start (an Opening Entry starting the books on its first day counts there) and end, lines 1–28; "less" lines (2b, 10b, 11b, 13b, 27) positive with \`net\` the (b)/(d) figure; an account's line is the company's (\`Account.scheduleLLine\`, shared with Form 1120-S) or its default by type, Standard name, words or group; \`scheduleL.unmapped\` lists the rest, on line 14, 21 or 26; income and expense not yet closed are in line 25; \`tie\` line 15 against the balance sheet's total assets and line 28. \`scheduleM1\`: lines 1–10 as printed from the books' book-to-tax items (\`items\`, each with its key, accounts and rule): 1 net income per books; 2 federal income tax; 5 expenses not deducted (5c meals not deducted and entertainment; fines, the books' asset-sale loss and accounts set outside itemized); 7 income not on the return (tax-exempt interest, the books' asset-sale gain); 3, 4, 5a, 5b, 8, 8a, 8b listed for the preparer (amount null: tax depreciation, the charity limit, capital losses, income not on the books), counted as 0; \`tie\` line 10 against page 1 line 28, a difference named by the accounts on no line; \`state\` and \`note\` as \`schedules.M1\`. \`scheduleM2\`: retained earnings (line 25) from the start: net income per books, other increases, distributions by what was given (cash, stock, property: the other side of the entry; an entry giving both cash and property split by what each gave), other decreases (an appropriation to another equity line among them), \`items\` each movement; moves among line 25's own accounts (Dividends Paid closed to Retained Earnings) left out; \`tie\` line 8 against L line 25 at the end. \`schedules\`: Schedule K question 13 (total receipts and total assets both under 250,000: L, M-1, M-2 not required, with the year's distributions), M-3 at total assets of 10,000,000 or more, with the dated \`limits\` and sources. \`forThePreparer\`: listed, never decided. Amounts are decimal strings in dollars. ${FORM_1120_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  description: `United States C corporations (#102, preview): a tax year's books on Form 1120, U.S. Corporation Income Tax Return: page 1, Schedule L, Schedule M-1 and Schedule M-2, and which schedules are required. Only for a US company of organization type "c-corp" on the tax year's last day (BUSINESS_RULE_VIOLATION, details.reason FORM_1120_NOT_A_C_CORPORATION, otherwise), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't published). \`taxYear\` is the calendar year, or the fiscal year that begins in it, as the company states its year (VALIDATION_ERROR when none begins in it). \`page1\`: lines 1a to 36 as printed; account lines with their accounts and amounts, totals (1c, 3, 11, 27, 28) worked out, 29a–36 listed (amount null: the preparer's; no tax is computed). An account's \`by\`: "company" (set with set_account_form_1120_line, or on a group above it, \`from\`), "type", "standard" (the Standard chart's accounts by name) or "name" (words in a company's own account's name). Line 1b takes income accounts' debits. \`meals\`: line 26 holds meals at the year's 50%. \`outside\`: accounts never on page 1, each with its why (federal income tax, fines and penalties, entertainment, the books' gain or loss on an asset sale, tax-exempt interest, or the company's choice). \`unmapped\`: income and expense accounts on no line, never guessed; \`complete\` false while any. \`tie\`: line 28 against the net income per books (closing entries left out), each difference named. \`scheduleL\`: the books' balance sheet at the year's start (an Opening Entry starting the books on its first day counts there) and end, lines 1–28; "less" lines (2b, 10b, 11b, 13b, 27) positive with \`net\` the (b)/(d) figure; an account's line is the company's (\`Account.scheduleLLine\`, shared with Form 1120-S) or its default by type, Standard name, words or group; \`scheduleL.unmapped\` lists the rest, on line 14, 21 or 26; income and expense not yet closed are in line 25; \`tie\` line 15 against the balance sheet's total assets and line 28. \`scheduleM1\`: lines 1–10 as printed from the books' book-to-tax items (\`items\`, each with its key, accounts and rule): 1 net income per books; 2 federal income tax; 5 expenses not deducted (5c meals not deducted and entertainment; fines, the books' asset-sale loss and accounts set outside itemized); 7 income not on the return (tax-exempt interest, the books' asset-sale gain); 3, 4, 5a, 5b, 8, 8a, 8b listed for the preparer (amount null: tax depreciation, the charity limit, capital losses, income not on the books), counted as 0; \`tie\` line 10 against page 1 line 28, a difference named by the accounts on no line; \`state\` and \`note\` as \`schedules.M1\`. \`scheduleM2\`: retained earnings (line 25) from the start: net income per books, other increases, distributions by what was given (cash, stock, property: the other side of the entry; an entry giving both cash and property split by what each gave), other decreases (an appropriation to another equity line among them), \`items\` each movement; moves among line 25's own accounts (Dividends Paid closed to Retained Earnings) left out; \`tie\` line 8 against L line 25 at the end. \`schedules\`: Schedule K question 13 (total receipts and total assets both under 250,000: L, M-1, M-2 not required, with the year's distributions), M-3 at total assets of 10,000,000 or more, with the dated \`limits\` and sources. \`estimatedTax\`: the year's federal income tax payments, for Schedule J line 14: the accounts holding them (the company's, set with set_account_form_1120_line estimatedTax, else an asset or liability named for them, never one for another tax or for withholding; none: none, never guessed), each debit to them paid out of cash or bank in the tax year with its installment (the first due on or after it: the 15th of the 4th, 6th, 9th and 12th months; a weekend or holiday move said, not worked out), the four installments with what was paid, and the total. \`forThePreparer\`: listed, never decided (Schedule J line 13, Form 2220 among them). Amounts are decimal strings in dollars. ${FORM_1120_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await form1120Summary(ctx, args);
@@ -1134,9 +1302,17 @@ const setInput = s.object({
     max: 200,
     description: 'The account or group, by name or code.',
   }),
-  line: s.nullable(
-    s.enum(ALL_VALUES as unknown as readonly [string, ...string[]]),
-    'The Form 1120 line. An income or expense account: a page-1 line (income 1a, 1b, 4–10; expense 2, 12–26), "meals" (line 26 at the year’s share) or "outside" (never on page 1). A balance-sheet account: its Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27), shared with Form 1120-S. null: the default again. A group’s line applies to its sub-accounts that have none.'
+  line: s.optional(
+    s.nullable(
+      s.enum(ALL_VALUES as unknown as readonly [string, ...string[]]),
+      'The Form 1120 line. An income or expense account: a page-1 line (income 1a, 1b, 4–10; expense 2, 12–26), "meals" (line 26 at the year’s share) or "outside" (never on page 1). A balance-sheet account: its Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27), shared with Form 1120-S. null: the default again. A group’s line applies to its sub-accounts that have none. Omitted: unchanged.'
+    )
+  ),
+  estimatedTax: s.optional(
+    s.nullable(
+      s.boolean(),
+      'core2 r139: whether this asset or liability account holds the federal income tax payments (get_form_1120_summary estimatedTax, Schedule J line 14). true or false: the company’s; null: the default by name again. Omitted: unchanged. The account itself only.'
+    )
   ),
 });
 
@@ -1168,10 +1344,28 @@ const isPL = (rootType: string) =>
   rootType === 'Income' || rootType === 'Expense';
 
 async function lineState(fyo: Fyo, name: string) {
-  const chart: CorpChart = await corpChart(fyo, [PAGE1_FIELD, L_FIELD]);
+  const chart: CorpChart = await corpChart(fyo, [
+    PAGE1_FIELD,
+    L_FIELD,
+    ESTIMATED_TAX_FIELD,
+  ]);
   const a = chart.get(name);
   const latest = FORM_1120_YEARS[FORM_1120_YEARS.length - 1];
-  if (!a) return { own: null, line: null, by: null };
+  if (!a) return { own: null, line: null, by: null, estimatedTax: null };
+  const etOwn = a.own[ESTIMATED_TAX_FIELD] || null;
+  const estimatedTax =
+    a.rootType === 'Asset' || a.rootType === 'Liability'
+      ? {
+          own: etOwn,
+          holds:
+            etOwn === 'yes' ||
+            (etOwn !== 'no' &&
+              !a.isGroup &&
+              ESTIMATED_TAX_WORDS.test(a.name) &&
+              !NOT_ESTIMATED_TAX_WORDS.test(a.name)),
+          by: etOwn ? 'company' : 'name',
+        }
+      : null;
   if (isPL(a.rootType)) {
     const p = placeAccount(chart, name, PAGE1_FIELD, page1KeyOf(latest));
     const where = !p || p.key === 'outside' ? null : latest.places[p.key];
@@ -1185,6 +1379,7 @@ async function lineState(fyo: Fyo, name: string) {
         ? MEALS
         : (where as { line: string }).line,
       by: p?.by ?? null,
+      estimatedTax,
     };
   }
   const p = placeLAccount(chart, name, L_FIELD, lKeyOfLine);
@@ -1194,6 +1389,7 @@ async function lineState(fyo: Fyo, name: string) {
       ? latest.scheduleL.find((l) => l.keys?.includes(p.key))?.line ?? null
       : null,
     by: p?.by ?? null,
+    estimatedTax,
   };
 }
 
@@ -1201,7 +1397,7 @@ export const setAccountForm1120LineTool: WriteTool = {
   name: 'set_account_form_1120_line',
   kind: 'write',
   description:
-    '#102 (US C corporations, preview): the Form 1120 line of an account or group, for get_form_1120_summary. An income or expense account takes a page-1 line, "meals" or "outside" (Account.form1120Line); a balance-sheet account takes a Schedule L line (Account.scheduleLLine, shared with Form 1120-S). Master data: a recorded configuration change, no approval, posts nothing. Only for a US C corporation (BUSINESS_RULE_VIOLATION, FORM_1120_NOT_A_C_CORPORATION). A line of the wrong kind for the account (an income account on an expense line, an asset on a liability line, a page-1 line on a balance-sheet account): VALIDATION_ERROR on line. The same setting again: changed false, no record. Leaves an AuditRecord (AccountForm1120LineChanged). Returns the account, before and after (own setting, the line it goes on, and by what) and the auditRecord.',
+    '#102 (US C corporations, preview): the Form 1120 line of an account or group, for get_form_1120_summary. An income or expense account takes a page-1 line, "meals" or "outside" (Account.form1120Line); a balance-sheet account takes a Schedule L line (Account.scheduleLLine, shared with Form 1120-S). Master data: a recorded configuration change, no approval, posts nothing. Only for a US C corporation (BUSINESS_RULE_VIOLATION, FORM_1120_NOT_A_C_CORPORATION). A line of the wrong kind for the account (an income account on an expense line, an asset on a liability line, a page-1 line on a balance-sheet account): VALIDATION_ERROR on line. The same setting again: changed false, no record. Leaves an AuditRecord (AccountForm1120LineChanged). core2 r139: estimatedTax (true, false, or null for the default by name) marks an asset or liability account as holding the federal income tax payments (get_form_1120_summary estimatedTax); on another account: VALIDATION_ERROR on estimatedTax. line and estimatedTax are each optional (omitted: unchanged), one at least. Returns the account, before and after (own setting, the line it goes on, by what, and for a balance-sheet account estimatedTax {own, holds, by}) and the auditRecord.',
   input: setInput,
   async run(ctx, input: InferShape<typeof setInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -1228,29 +1424,49 @@ export const setAccountForm1120LineTool: WriteTool = {
     }
     await assertCCorp(fyo);
     const account = await findChartAccount(fyo, input.account, 'account');
-    const next = input.line ?? '';
+    if (input.line === undefined && input.estimatedTax === undefined)
+      throw fieldError('line', 'give line, estimatedTax, or both');
     const pl = isPL(account.rootType);
+    if (
+      input.estimatedTax !== undefined &&
+      (pl || account.rootType === 'Equity')
+    )
+      throw fieldError(
+        'estimatedTax',
+        `the federal income tax payments are held on an asset or liability account; "${
+          account.name
+        }" is ${kindOf(account.rootType)}`
+      );
+    const nextEt =
+      input.estimatedTax === undefined
+        ? undefined
+        : input.estimatedTax === null
+        ? ''
+        : input.estimatedTax
+        ? 'yes'
+        : 'no';
     const field = pl ? PAGE1_FIELD : L_FIELD;
-    if (next) {
+    const asked = input.line ?? '';
+    if (asked) {
       if (pl) {
         const latest = FORM_1120_YEARS[FORM_1120_YEARS.length - 1];
-        const key = next === OUTSIDE ? undefined : keyOfLine(latest, next);
-        if (next !== OUTSIDE && !FORM_1120_LINE_VALUES.includes(next))
+        const key = asked === OUTSIDE ? undefined : keyOfLine(latest, asked);
+        if (asked !== OUTSIDE && !FORM_1120_LINE_VALUES.includes(asked))
           throw fieldError(
             'line',
             `"${account.name}" is ${kindOf(
               account.rootType
-            )}: it takes a page-1 line, "meals" or "outside"; ${next} is a Schedule L line`
+            )}: it takes a page-1 line, "meals" or "outside"; ${asked} is a Schedule L line`
           );
         if (key && rootOfCorpKey(key) !== account.rootType)
           throw fieldError(
             'line',
-            `line ${next} takes ${
+            `line ${asked} takes ${
               rootOfCorpKey(key) === 'Income' ? 'income' : 'expense'
             } accounts; "${account.name}" is ${kindOf(account.rootType)}`
           );
       } else {
-        const key = lKeyOfLine(next);
+        const key = lKeyOfLine(asked);
         const side =
           account.rootType === 'Asset'
             ? 'asset'
@@ -1262,12 +1478,12 @@ export const setAccountForm1120LineTool: WriteTool = {
             'line',
             `"${account.name}" is ${kindOf(
               account.rootType
-            )}: it takes a Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27); ${next} is not one`
+            )}: it takes a Schedule L line (assets 1–14, liabilities 16–21, equity 22a–27); ${asked} is not one`
           );
         if (sideOfLKey(key) !== side)
           throw fieldError(
             'line',
-            `Schedule L line ${next} is for ${
+            `Schedule L line ${asked} is for ${
               sideOfLKey(key) === 'asset'
                 ? 'assets'
                 : sideOfLKey(key) === 'liability'
@@ -1279,7 +1495,11 @@ export const setAccountForm1120LineTool: WriteTool = {
     }
     const reference = { schemaName: ACCOUNT, name: account.name };
     const before = await lineState(fyo, account.name);
-    if ((before.own ?? '') === next)
+    const next = input.line === undefined ? before.own ?? '' : input.line ?? '';
+    if (
+      (before.own ?? '') === next &&
+      (nextEt === undefined || (before.estimatedTax?.own ?? '') === nextEt)
+    )
       return {
         result: {
           account: account.name,
@@ -1294,7 +1514,9 @@ export const setAccountForm1120LineTool: WriteTool = {
       const doc = await fyo.doc.getDoc(ACCOUNT, account.name, {
         skipDocumentCache: true,
       });
-      await doc.setAndSync(field, next);
+      if ((before.own ?? '') !== next) await doc.setAndSync(field, next);
+      if (nextEt !== undefined && (before.estimatedTax?.own ?? '') !== nextEt)
+        await doc.setAndSync(ESTIMATED_TAX_FIELD, nextEt);
       const record = await recordConfigAudit(fyo, {
         tool: 'set_account_form_1120_line',
         kind: 'AccountForm1120LineChanged',

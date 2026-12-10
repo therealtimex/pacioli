@@ -498,6 +498,37 @@ export function limitOf(
   return y.limits.find((l) => l.id === id) as Form1120Limit;
 }
 
+/**
+ * core2 r139 (#102 part 2, plan §6): the account holding the federal
+ * income tax payments. The company's `Account.form1120EstimatedTax` ("yes"
+ * or "no") first; else an asset or liability named for them, never one
+ * named for another tax or for what is withheld from others.
+ */
+export const ESTIMATED_TAX_FIELD = 'form1120EstimatedTax';
+export const ESTIMATED_TAX_WORDS =
+  /\b(estimated|prepaid) (federal )?(income )?tax|\bfederal income tax(es)? (payable|prepaid|receivable|deposits?)|^income tax(es)? (payable|prepaid|receivable)/i;
+export const NOT_ESTIMATED_TAX_WORDS =
+  /withh?eld|withholding|employee|employer|\b(state|local|city|sales|payroll|property|franchise)\b/i;
+
+/** [I-1120 (2025)], word for word. */
+export const ESTIMATED_TAX_SOURCE = `${I2025}, Estimated Tax Payments: "The installments are due by the 15th day of the 4th, 6th, 9th, and 12th months of the tax year. If any date falls on a Saturday, Sunday, or legal holiday, the installment is due on the next regular business day."; Schedule J, Line 14: "Enter any estimated tax payments the corporation made for the current tax year."`;
+
+/**
+ * The four installments' due dates as printed: the 15th of the tax year's
+ * 4th, 6th, 9th and 12th months from its first day (YYYY-MM-DD). The move
+ * past a weekend or legal holiday is said, not computed.
+ */
+export function installmentDues(firstDay: string): string[] {
+  const y = Number(firstDay.slice(0, 4));
+  const m = Number(firstDay.slice(5, 7)) - 1;
+  return [3, 5, 8, 11].map((k) => {
+    const t = m + k;
+    const yy = y + Math.floor(t / 12);
+    const mm = (t % 12) + 1;
+    return `${yy}-${String(mm).padStart(2, '0')}-15`;
+  });
+}
+
 /** The value of `Account.form1120Line` that keeps an account off the return. */
 export const OUTSIDE = 'outside';
 /** The value that puts an account on line 26 as meals, at the year's share. */
