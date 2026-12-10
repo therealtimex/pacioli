@@ -28,12 +28,13 @@
  *   queued for it; a cancelled credit note leaves its original's
  *   `adjustments`.
  *
- * **The seam (tools r138):** 6a-core isn't on master yet, so a posted credit
- * note's adjusting block is written by `signAdjusting` below, in the shape
- * contract-114-6a §2 gives it (core-dev's C2: the template from the
- * original's signed block, the date the original invoice's, the series,
- * number and authority code its record's). Once 6a-core signs it at the
- * credit note's approval, `signAdjusting` goes and the pins stay.
+ * **The signing (tools r143):** 6a-core (core r99) signs a credit note's
+ * adjusting block at its approval, so `signedCreditNote` below posts one with
+ * e-invoicing on and the core's block is the one swept (r138's
+ * `signAdjusting` seam is gone; the pins stay). 6a-core refuses a credit
+ * note whose original's e-invoice is pending or refused, so the cases that
+ * need one of those, or an unsigned note, post through `creditNote`, as one
+ * posted before 6a.
  *
  * Synthetic names only (rule 9).
  */
@@ -157,9 +158,9 @@ async function invoice(date: string): Promise<string> {
  * A posted credit note returning one of the two, as one posted before
  * 6a-core: unsigned, whatever its original's e-invoice says. 6a-core (core
  * r99) signs a credit note's block at its approval and refuses one whose
- * original isn't issued (testEInvoiceAdjustingCore.spec.ts), so this seam
- * posts it with e-invoicing briefly off; `signAdjusting` signs it where a
- * test needs a block.
+ * original isn't issued (testEInvoiceAdjustingCore.spec.ts), so this one
+ * posts it with e-invoicing briefly off: for an unsigned note, or one whose
+ * original is pending or refused. `signedCreditNote` posts a signed one.
  */
 async function creditNote(of: string, date: string): Promise<string> {
   const cn = await run('create_draft_credit_note', {
@@ -186,29 +187,32 @@ const row = async (name: string) =>
   (await fyo.db.get(ModelNameEnum.SalesInvoice, name)) as Any;
 
 /**
- * The seam: the adjusting block 6a-core signs at the credit note's approval
- * (contract-114-6a §2, C2), written into the posted credit note's
- * `einvoiceSnapshot`. The original's record must have its series and number.
+ * A posted credit note returning one of the two, its adjusting block signed
+ * by 6a-core at its approval (contract-114-6a §2, C2): e-invoicing on, the
+ * original's e-invoice issued. Throws unless the stored block is the core's
+ * `adjusting` one naming the original as issued.
  */
-async function signAdjusting(cn: string) {
-  const original = String((await row(cn)).returnAgainst);
-  const signed = JSON.parse(String((await row(original)).einvoiceSnapshot));
-  const rec = (await issueOf(fyo, original))!;
-  await fyo.db.update(ModelNameEnum.SalesInvoice, {
-    name: cn,
-    einvoiceSnapshot: JSON.stringify({
-      ...signed,
-      kind: 'adjusting',
-      original: {
-        invoice: original,
-        template: signed.template,
-        series: rec.series,
-        number: rec.number,
-        date: storedCalendarDate((await row(original)).date),
-        authorityCode: rec.authorityCode,
-      },
-    }),
+async function signedCreditNote(of: string, date: string): Promise<string> {
+  const cn = await run('create_draft_credit_note', {
+    idempotencyKey: k('cn'),
+    ...who,
+    invoiceType: 'SalesInvoice',
+    invoice: of,
+    date,
+    lines: [{ item: ITEM, quantity: 1 }],
   });
+  await post(cn.name);
+  const stored = JSON.parse(String((await row(cn.name)).einvoiceSnapshot));
+  const rec = (await issueOf(fyo, of))!;
+  if (
+    stored?.kind !== 'adjusting' ||
+    stored.original?.invoice !== of ||
+    stored.original?.number !== rec.number ||
+    stored.original?.date !== storedCalendarDate((await row(of)).date)
+  ) {
+    throw new Error(`${cn.name}: no adjusting block signed by the core`);
+  }
+  return cn.name;
 }
 
 const status = (input: Record<string, unknown> = {}) =>
@@ -276,28 +280,28 @@ test('setup: a customer, a service; e-invoicing on from 2026-06-01', async (t) =
 });
 
 test('a credit note its approval signed no adjusting block for: never queued; not-signed (before 6a)', async (t) => {
+  n.z = await invoice('2026-06-02');
   n.a = await invoice('2026-06-02');
   await sweepAndRun();
-  n.a1 = await creditNote(n.a, '2026-06-03');
+  n.a0 = await creditNote(n.z, '2026-06-03');
   const queued = await sweep(fyo);
-  const s = await status({ invoice: n.a1 });
+  const s = await status({ invoice: n.a0 });
   t.deepEqual(
     [
-      (await issueOf(fyo, n.a))?.status,
+      (await issueOf(fyo, n.z))?.status,
       queued,
-      await issueOf(fyo, n.a1),
+      await issueOf(fyo, n.a0),
       [s.kind, s.adjusts, s.state, s.reason],
       /before Pacioli issued adjusting e-invoices/.test(s.reasonText),
     ],
-    ['issued', [], null, ['adjusting', n.a, 'not-issued', 'not-signed'], true],
+    ['issued', [], null, ['adjusting', n.z, 'not-issued', 'not-signed'], true],
     'the original issued; its unsigned credit note: no record, not-signed with its own words'
   );
 });
 
-test('signed: one record per credit note; two notes, two records, two clientRefs', async (t) => {
-  await signAdjusting(n.a1);
-  n.a2 = await creditNote(n.a, '2026-06-04');
-  await signAdjusting(n.a2);
+test('signed by the core at approval: one record per credit note; two notes, two records, two clientRefs; the unsigned one never', async (t) => {
+  n.a1 = await signedCreditNote(n.a, '2026-06-03');
+  n.a2 = await signedCreditNote(n.a, '2026-06-04');
   // Under the core, the original's record says another number: the request
   // still names the e-invoice its credit notes' approvals signed.
   const recA = (await issueOf(fyo, n.a))!;
@@ -425,12 +429,17 @@ test('the worker: ok; the fake holds each original; once each; the original list
 });
 
 test('the order: originals first; an adjusting record waits while its original awaits the code', async (t) => {
-  fake.script('ok-code-later');
   n.c = await invoice('2026-06-05');
-  await sweep(fyo);
-  await runWorker(fyo, noCodeDeps);
-  n.c1 = await creditNote(n.c, '2026-06-06');
-  await signAdjusting(n.c1);
+  await sweepAndRun();
+  n.c1 = await signedCreditNote(n.c, '2026-06-06');
+  // 6a-core refuses a credit note whose original awaits the code, so the
+  // worker's wait is reached only by the original's record moving under the
+  // core after the credit note was signed: the guard stays pinned.
+  const recC = (await issueOf(fyo, n.c))!;
+  await fyo.db.update(ModelNameEnum.EInvoiceIssue, {
+    name: recC.name,
+    status: 'awaiting-code',
+  });
   // A later original, posted after the credit note was signed.
   n.e = await invoice('2026-06-08');
   const queued = await sweep(fyo);
@@ -467,13 +476,11 @@ test('the order: originals first; an adjusting record waits while its original a
 test('the fake’s scripts for an adjusting one: refused; timeout found on the retry, never twice', async (t) => {
   n.f = await invoice('2026-06-10');
   await sweepAndRun();
-  n.f1 = await creditNote(n.f, '2026-06-11');
-  await signAdjusting(n.f1);
+  n.f1 = await signedCreditNote(n.f, '2026-06-11');
   fake.script('refused:ADJ_TEST:the provider refused this adjustment');
   await sweepAndRun();
   const refused = (await issueOf(fyo, n.f1))!;
-  n.f2 = await creditNote(n.f, '2026-06-12');
-  await signAdjusting(n.f2);
+  n.f2 = await signedCreditNote(n.f, '2026-06-12');
   fake.script('timeout-after');
   await sweepAndRun();
   const lost = (await issueOf(fyo, n.f2))!;
