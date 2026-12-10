@@ -63,7 +63,12 @@ import {
 } from '../selfApproval';
 import { setPeriodLock } from 'models/closing/periodLock';
 import { accountName, setupVnTestFyo } from './vnFixture';
-import { offeredOrganizationTypes } from 'models/organizationType';
+import {
+  fiscalYearStartOn,
+  offeredOrganizationTypes,
+} from 'models/organizationType';
+import { companyToday } from 'models/companyTimeZone';
+import { regimeChangeDay } from '../organizationType';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -303,6 +308,13 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
         // country's types.
         organizationType: 'tt133',
         organizationTypes: offeredOrganizationTypes('vn'),
+        // #116 (tools r146): the day a change into or out of micro would
+        // take effect (its days are pinned in testTt58PeriodGate145).
+        microChangeFrom: await regimeChangeDay(fyo, await companyToday(fyo)),
+        thisFiscalYearStart: await fiscalYearStartOn(
+          fyo,
+          await companyToday(fyo)
+        ),
       },
     ],
     'GET: both settings and the time zone (#84)'

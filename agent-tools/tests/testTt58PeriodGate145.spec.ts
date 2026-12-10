@@ -241,15 +241,7 @@ test('next year (micro, group 1): Circular 58’s books apply and read; the micr
       list.micro?.groupWords,
       list.micro?.books,
     ],
-    [
-      'micro',
-      true,
-      false,
-      nextQ1.toDate,
-      1,
-      GROUP1.words,
-      [...GROUP1.books],
-    ],
+    ['micro', true, false, nextQ1.toDate, 1, GROUP1.words, [...GROUP1.books]],
     'listed for next year: micro, group 1 on that day, its books'
   );
   const plain = await into.read('list_accounting_books');
@@ -327,10 +319,7 @@ test('the way back: micro this year, tt133 from next year’s start', async (t) 
         ...nextQ1,
       }),
     ],
-    [
-      '(not refused)',
-      'BUSINESS_RULE_VIOLATION/BOOK_NOT_FOR_ORGANIZATION_TYPE',
-    ],
+    ['(not refused)', 'BUSINESS_RULE_VIOLATION/BOOK_NOT_FOR_ORGANIZATION_TYPE'],
     'S1-DNSN: this year reads; next year is not for tt133'
   );
   const across = await back.read('get_accounting_book', {
@@ -384,6 +373,108 @@ test('item 3 (verifier-2 r144 S4 1): on a fiscal year’s first day, nothing pos
     [r.status, req?.effectiveFrom, req?.held, req?.now],
     [200, today, false, 'micro'],
     `the year starts today (${today}): micro now; held only for a later day`
+  );
+  t.end();
+});
+
+/* tools r146: the micro follow-ups */
+
+const getSettings = (fyo: Fyo) =>
+  handleApprovalsRequest(
+    { method: 'GET', action: 'settings', query: {}, body: {}, headers: auth() },
+    { getFyo: () => fyo }
+  ) as Promise<{ status: number; payload: Any }>;
+const GROUP3 = MICRO_GROUPS.find((g) => g.group === 3)!;
+
+test('tools r146: the year’s groups, the one day a micro change takes effect, and a change day before the period (verifier-2 r145 S4 1)', async (t) => {
+  const co = await company('Công ty Đổi Nhóm Trong Năm Thử', year, 'tt133');
+  const day = async () =>
+    (await getSettings(co.fyo)).payload.settings?.microChangeFrom;
+  t.equal(await day(), thisYear.fromDate, 'nothing posted: this year’s start');
+  const into = await settings(co.fyo, { organizationType: 'micro' });
+  t.deepEqual(
+    [
+      into.payload.organizationTypeRequest?.effectiveFrom,
+      into.payload.organizationTypeRequest?.held,
+    ],
+    [thisYear.fromDate, false],
+    'and the change takes effect that day'
+  );
+  for (const [g, from] of [
+    [GROUP1, thisYear.fromDate],
+    [GROUP3, `${year}-06-01`],
+  ] as const) {
+    const r = await settings(co.fyo, {
+      microTaxGroup: { vat: g.vat, cit: g.cit, effectiveFrom: from },
+    });
+    t.equal(r.status, 200, `group ${g.group} from ${from}`);
+  }
+  const list = await co.read('list_accounting_books', {
+    asOf: thisYear.toDate,
+  });
+  t.deepEqual(
+    list.micro?.yearGroups.map((x: Any) => [
+      x.fromDate,
+      x.toDate,
+      x.group,
+      x.words?.en,
+      x.books,
+    ]),
+    [
+      [
+        thisYear.fromDate,
+        `${year}-05-31`,
+        1,
+        GROUP1.words.en,
+        [...GROUP1.books],
+      ],
+      [`${year}-06-01`, thisYear.toDate, 3, GROUP3.words.en, [...GROUP3.books]],
+    ],
+    'yearGroups: group 1, then group 3 from June, each with its books'
+  );
+  await je(co, `${year}-02-10`);
+  t.equal(await day(), nextQ1.fromDate, 'posted: next year’s start');
+  const out = await settings(co.fyo, { organizationType: 'tt133' });
+  t.deepEqual(
+    [
+      out.payload.organizationTypeRequest?.effectiveFrom,
+      out.payload.organizationTypeRequest?.held,
+    ],
+    [nextQ1.fromDate, true],
+    'and the change out of micro waits for it: the same day'
+  );
+  t.equal(
+    await co.refusal('get_accounting_book', { book: 'VN-S1-DNSN', ...nextQ1 }),
+    'BUSINESS_RULE_VIOLATION/BOOK_NOT_FOR_ORGANIZATION_TYPE',
+    'next year (tt133), with micro on days before the period: refused'
+  );
+  t.end();
+});
+
+test('tools r146b (verifier-2 S2-1): a company set up the year before: the settings give today’s fiscal year start, not the setup year’s', async (t) => {
+  const co = await company('Công ty Năm Thứ Hai Thử', year - 1, 'micro');
+  const got = (await getSettings(co.fyo)).payload.settings;
+  const ctx = await co.read('get_company_context');
+  t.deepEqual(
+    [ctx.fiscalYearStart, got?.thisFiscalYearStart, got?.microChangeFrom],
+    [`${year - 1}-01-01`, thisYear.fromDate, thisYear.fromDate],
+    'the company view keeps the setup year; thisFiscalYearStart and microChangeFrom are this year’s (nothing posted in it)'
+  );
+  t.end();
+});
+
+test('tools r146 (Product/UX S3 3): the no-group words name the methods in words, not identifiers', async (t) => {
+  const co = await company('Công ty Chưa Chọn Nhóm Thử', year, 'micro');
+  const missing = (await getSettings(co.fyo)).payload.settings?.microTaxGroup
+    ?.missing;
+  t.deepEqual(
+    ['en', 'vi', 'pl'].filter(
+      (l) =>
+        !missing?.[l] ||
+        /revenuePercent|taxableIncome|(or|lub) deduction\b/.test(missing[l])
+    ),
+    [],
+    'en, vi and pl: no revenuePercent, deduction or taxableIncome'
   );
   t.end();
 });

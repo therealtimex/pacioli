@@ -144,8 +144,9 @@ async function save() {
         :aria-invalid="tried && !reason.trim()"
         data-test="micro-tax-group-reason"
       />
+      <!-- tools r146 (Product/UX S4 on r144b): the type card's words. -->
       <FieldError v-if="tried && !reason.trim()" field="microTaxGroupReason">{{
-        t('credentials.reasonRequired')
+        t('decide.needReason')
       }}</FieldError>
     </div>
     <Alert v-if="error" tone="error" data-test="micro-tax-group-error">{{

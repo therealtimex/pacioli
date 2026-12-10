@@ -25,7 +25,7 @@ import {
   type StatutoryForm,
 } from '../lib/reports';
 import { csvFileName } from '../lib/statements';
-import { session, t } from '../lib/session';
+import { isOwnerSignIn, session, t } from '../lib/session';
 import {
   GSTR1_ID,
   gstIssueKey,
@@ -38,6 +38,7 @@ import { ApiError } from '../lib/api';
 import { hiddenChartType, typeWords } from '../lib/organizationType';
 import {
   microBooksLines,
+  microNeedsGroup,
   type MicroBooksToday,
 } from '../lib/accountingBooks';
 import { api, handleError, token } from '../lib/useApi';
@@ -367,6 +368,15 @@ watch(
         whitespace between tags is dropped). -->
       <template v-for="(line, i) in microLines" :key="i"
         >{{ ' ' }}<span data-test="forms-micro-books">{{ line }}</span></template
+      >
+      <!-- tools r146: where the owner sets a missing group. -->
+      <template v-if="isOwnerSignIn() && microNeedsGroup(microToday.data.value)"
+        >{{ ' ' }}<router-link
+          class="link"
+          :to="{ name: 'settings', query: { focus: 'tax-group' } }"
+          data-test="forms-micro-settings"
+          >{{ t('books.micro.setGroup') }}</router-link
+        ></template
       >
       {{ ' ' }}<router-link
         v-if="hidden !== 'micro' || !!microToday.data.value?.books.length"

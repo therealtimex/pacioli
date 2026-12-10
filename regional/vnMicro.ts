@@ -283,13 +283,13 @@ export function microGroupMissingWords(
   const pl = from ? ` (od ${from})` : '';
   const carry = (words: string) => (earlierGroup ? ` ${words}` : '');
   return {
-    en: `No tax group is set for this micro-enterprise period${en}. Set one: the VAT method (revenuePercent or deduction) and the CIT method (revenuePercent or taxableIncome) the company uses under tax law (Circular 58/2026 Art. 4(1)).${carry(
+    en: `No tax group is set for this micro-enterprise period${en}. Set one: the VAT method (as a % of revenue, or by deduction) and the CIT method (as a % of revenue, or on taxable income) the company uses under tax law (Circular 58/2026 Art. 4(1)).${carry(
       'A group set for an earlier period doesn’t carry over.'
     )}`,
     vi: `Chưa chọn nhóm cho giai đoạn áp dụng chế độ kế toán doanh nghiệp siêu nhỏ này${vi}. Hãy chọn phương pháp tính thuế GTGT (tỷ lệ % trên doanh thu hoặc khấu trừ) và phương pháp tính thuế TNDN (tỷ lệ % trên doanh thu hoặc thu nhập tính thuế) mà doanh nghiệp áp dụng theo pháp luật thuế (Thông tư 58/2026 Điều 4 khoản 1).${carry(
       'Nhóm đã chọn cho giai đoạn trước không được chuyển sang.'
     )}`,
-    pl: `Dla tego okresu mikroprzedsiębiorstwa${pl} nie ustawiono grupy podatkowej. Ustaw ją: metodę VAT (revenuePercent lub deduction) i metodę CIT (revenuePercent lub taxableIncome), które spółka stosuje według prawa podatkowego (okólnik 58/2026 art. 4 ust. 1).${carry(
+    pl: `Dla tego okresu mikroprzedsiębiorstwa${pl} nie ustawiono grupy podatkowej. Ustaw ją: metodę VAT (jako % przychodu lub przez odliczenie) i metodę CIT (jako % przychodu lub od dochodu do opodatkowania), które spółka stosuje według prawa podatkowego (okólnik 58/2026 art. 4 ust. 1).${carry(
       'Grupa ustawiona dla wcześniejszego okresu nie przechodzi dalej.'
     )}`,
   };
