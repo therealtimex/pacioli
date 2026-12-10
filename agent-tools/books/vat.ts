@@ -6,14 +6,15 @@
  * The position is the input accounts (133) against the output account
  * (33311), debit − credit: above zero it is carried forward (deductible or
  * refundable), below zero it is payable. Each live row on those accounts
- * in the period is one of:
- * - the deduction: a row whose entry has, on the other side, only the
- *   other VAT accounts (133 against 33311). It does not change the
- *   position and is in no column;
- * - a payment: a debit on the output account whose entry has, besides,
- *   only money (111, 112);
- * - a refund: a credit on the input accounts whose entry has, besides,
- *   only money;
+ * in the period is read per entry, by amount (verifier-2 r126 S2 1):
+ * - the deduction: the entry's output debits against its input credits,
+ *   up to the smaller. It does not change the position and is in no
+ *   column;
+ * - a payment: the rest of the output debits, up to the entry's money
+ *   credits (111, 112), unless it debits revenue (511: a sales return).
+ *   A fine paid with it (811) is not tax;
+ * - a refund: the rest of the input credits, up to the entry's money
+ *   debits, unless it credits anything else (a purchase return);
  * - else input (on 133, debit − credit: a purchase return lowers it) or
  *   output (on 33311, credit − debit: a sales return lowers it), a row per
  *   document.

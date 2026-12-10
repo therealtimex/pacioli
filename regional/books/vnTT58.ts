@@ -58,7 +58,7 @@ const RATE_NOT_SET = L(
 );
 const REVENUE_NOTE = `Revenue is the revenue accounts' (511) credits − debits, a return lowering it, a line per document (the circular allows "theo từng hóa đơn, chứng từ hoặc theo số tổng cộng"), in one group per business line of the items sold (Item.businessLine, free text; an invoice's revenue shared by its lines' amounts; revenue with no item, or an item with no line, is "(chưa phân ngành nghề)"), as for a household (#112). The circular groups goods, services and lines that share a tax rate; which of the rates (the VAT law's direct-method rates, Decree 320's CIT rates, read in the micro pack) a business line takes is not set, so each group's tax row says so instead of a figure. Closing entries are not revenue.`;
 const TAX_DUE_NOTE = (tax: string, account: string) =>
-  `The ${tax} rows are the ledger's ${account} (credit − debit): the balance before the period is what is payable at the start (1); in the period, a debit against money alone (111, 112) is paid (3), the rest is payable for the period (2); (4) = (1) + (2) − (3).`;
+  `The ${tax} rows are the ledger's ${account} (credit − debit): the balance before the period is what is payable at the start (1); in the period, a debit is paid (3) up to its entry's money credits (111, 112; a fine paid with it is not tax), unless the entry debits revenue (a sales return), and the rest is payable for the period (2); (4) = (1) + (2) − (3).`;
 const revenueColumns = [
   voucherNo,
   col('voucherDate', 'B', 'Ngày, tháng', 'Date', DOCUMENT),
@@ -84,7 +84,7 @@ export const VN_S1_DNSN: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 5 khoản 2 (Mẫu số S1-DNSN)`,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} For group 1 (VAT and CIT as a % of revenue). ${REVENUE_NOTE} The last rows, the VAT and the CIT payable, are the tax posted in the period: the ledger's 33311 and 3334 (credit − debit), a debit against money alone (a payment) left out.`,
+  statusNote: `${SECONDARY} For group 1 (VAT and CIT as a % of revenue). ${REVENUE_NOTE} The last rows, the VAT and the CIT payable, are the tax posted in the period: the ledger's 33311 and 3334 (credit − debit), a payment left out: a debit up to its entry's money credits (a fine paid with it is not tax), unless the entry debits revenue (a sales return).`,
   reads: REVENUE_READS,
   columns: revenueColumns,
   rows: { total: L('Tổng cộng', 'Total') },
@@ -287,7 +287,7 @@ export const VN_S3B_DNSN: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 7 khoản 2 điểm b (Mẫu số S3b-DNSN)`,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} Input VAT is 133 (1331, 1332), output VAT 33311; import VAT on 33312 counts as input when deducted, and its payment at customs is not in this book. Column 1 is input VAT (a return lowers it), column 2 output VAT (a sales return lowers it), a row per document. An entry between 133 and 33311 alone (the deduction) is in neither column: it does not change what is owed. A payment is a debit on 33311 against money alone (111, 112), in column 2 under "đã nộp"; a refund a credit on 133 against money alone, in column 1 under "được hoàn". The VAT payable in the period (2) is output − input in column 2; when input is more, the difference is in column 1. The opening and closing are the position, 133 − 33311: carried forward in column 1 when deductible or refundable, payable in column 2.`,
+  statusNote: `${SECONDARY} Input VAT is 133 (1331, 1332), output VAT 33311; import VAT on 33312 counts as input when deducted, and its payment at customs is not in this book. Column 1 is input VAT (a return lowers it), column 2 output VAT (a sales return lowers it), a row per document. Each entry is read by amount. The deduction (its 33311 debits against its 133 credits, up to the smaller) is in neither column: it does not change what is owed. A payment is the rest of its 33311 debits up to its money credits (111, 112; a fine paid with it is not tax), unless it debits revenue (a sales return), in column 2 under "đã nộp"; a refund is the rest of its 133 credits up to its money debits, unless it credits anything else (a purchase return), in column 1 under "được hoàn". The VAT payable in the period (2) is output − input in column 2; when input is more, the difference is in column 1. The opening and closing are the position, 133 − 33311: carried forward in column 1 when deductible or refundable, payable in column 2.`,
   reads: {
     kind: 'vat',
     input: ['133'],
