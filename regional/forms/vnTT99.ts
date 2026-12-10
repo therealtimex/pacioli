@@ -1386,6 +1386,10 @@ export const VN_B03_DN: FormDefinition = {
         "Opening cash (60) equals B01-DN line 110's beginning of year"
       ),
       lines: ['60', 'K60'],
+      booksStartLateNote: L(
+        'Sổ sách bắt đầu ngày {date}, sau ngày đầu năm: không so sánh được mã số 60 với số đầu năm của B01-DN.',
+        "The books start on {date}, after the year's start: 60 can't be compared with B01-DN's beginning of year."
+      ),
     },
   ],
 };

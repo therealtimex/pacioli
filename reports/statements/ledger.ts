@@ -149,6 +149,22 @@ export function bookStartOpenings(
   );
 }
 
+/**
+ * core2 r124/r125: the day the books start, the date of the earliest live
+ * (not reverted) ledger row; null with none. A cancelled entry's rows are
+ * reverted, so they never start the books.
+ */
+export async function booksStartDate(fyo: Fyo): Promise<string | null> {
+  const first = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['date'],
+    filters: { reverted: false },
+    orderBy: 'date',
+    order: 'asc',
+    limit: 1,
+  })) as { date: string }[];
+  return first[0]?.date ? String(first[0].date).slice(0, 10) : null;
+}
+
 /** A ledger row of an opening entry, with its party (core2 r124). */
 export interface OpeningEntryRow {
   account: string;
@@ -172,14 +188,7 @@ export async function bookStartOpeningRowsOn(
   fyo: Fyo,
   day: string
 ): Promise<OpeningEntryRow[]> {
-  const first = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
-    fields: ['date'],
-    filters: { reverted: false },
-    orderBy: 'date',
-    order: 'asc',
-    limit: 1,
-  })) as { date: string }[];
-  if (String(first[0]?.date ?? '').slice(0, 10) !== day) return [];
+  if ((await booksStartDate(fyo)) !== day) return [];
   const opening = await openingEntriesOf(fyo);
   if (!opening.size) return [];
   const next = new Date(`${day}T00:00:00.000Z`);
