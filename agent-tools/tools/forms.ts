@@ -288,7 +288,7 @@ export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
       csvLine([
         l.label.local,
         l.code,
-        [l.note, l.source.kind === 'none' ? l.fill?.local : undefined]
+        [l.note, l.source.kind === 'none' ? csvFillWords(l.fill) : undefined]
           .filter(Boolean)
           .join('; '),
         ...out.columns.map((c) => printedCell(l, c.key)),
@@ -296,6 +296,24 @@ export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
     ),
   ];
   return `${lines.join('\n')}\n`;
+}
+
+/**
+ * core2 r132b (Product/UX r132 S4-2): a line's fill words for the CSV. A
+ * pointer to a note's own form ("Xem VN-B09-DNN-V03.") names the note as
+ * the page does, keeping the form's id (its CSV's file name): "Xem thuyết
+ * minh V.3 (Các khoản phải thu), VN-B09-DNN-V03."
+ */
+function csvFillWords(
+  fill: { local: string; en: string } | undefined
+): string | undefined {
+  if (!fill) return undefined;
+  const see = /^See (\S+?)\.$/.exec(fill.en);
+  const target = see && STATUTORY_FORMS.find((f) => f.id === see[1]);
+  const m = target && /\)\s*([^:]+):\s*(.+)$/.exec(target.name.local);
+  return m
+    ? `Xem thuyết minh ${m[1].trim()} (${m[2].trim()}), ${target.id}.`
+    : fill.local;
 }
 
 /**
