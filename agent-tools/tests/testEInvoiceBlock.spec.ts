@@ -328,8 +328,12 @@ test('a change after approval is APPROVAL_STALE at posting; each value of the bl
     ],
     [
       'the template',
-      () => setSettings({ einvoiceTemplate: '2' }),
-      () => setSettings({ einvoiceTemplate: '1' }),
+      // core r107: Settings refuse template 2 beside 1C26TAA at save (Art.
+      // 4), so it is written as a pair stored before that rule would be.
+      () =>
+        fyo.db.update('AccountingSettings', { einvoiceTemplate: '2' }) as never,
+      () =>
+        fyo.db.update('AccountingSettings', { einvoiceTemplate: '1' }) as never,
       { template: '2' },
     ],
     [

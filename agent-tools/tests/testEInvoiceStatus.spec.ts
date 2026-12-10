@@ -583,7 +583,9 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
     cases.map(([, , y, i]) => [y, i]),
     'the symbol, or why there is none, for each pair'
   );
-  await setSettings({ einvoiceTemplate: '2' });
+  // core r107: Settings now refuse this pair at save, so it is written as
+  // a pair stored before the rule would be.
+  await fyo.db.update('AccountingSettings', { einvoiceTemplate: '2' });
   try {
     const one = await status({ invoice: n.draft });
     const p = await preview(n.draft);
@@ -628,6 +630,140 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
     ],
     'a provider’s name: its adapter’s, a known one by id (any case), else the id'
   );
+  t.end();
+});
+
+test('core r107 (#114, tools r149): Settings refuse a template/series pair that breaks Circular 91/2026 Art. 4 at save, in words; the old way (1C26TBB beside 1) still saves; a stored pair never blocks other settings', async (t) => {
+  const pair = async () => {
+    const rows = (await fyo.db.getSingleValues(
+      { fieldname: 'einvoiceTemplate', parent: 'AccountingSettings' },
+      { fieldname: 'einvoiceSeries', parent: 'AccountingSettings' }
+    )) as { fieldname: string; value: unknown }[];
+    const v = (f: string) => rows.find((r) => r.fieldname === f)?.value ?? null;
+    return [v('einvoiceTemplate'), v('einvoiceSeries')];
+  };
+  const refusal = async (values: Record<string, unknown>) => {
+    try {
+      await setSettings(values);
+      return null;
+    } catch (e) {
+      return (e as Error).message;
+    }
+  };
+  t.deepEqual(await pair(), ['1', '1C26TBB'], 'stored the old way, beside 1');
+
+  const cases: [string, Record<string, unknown>, RegExp][] = [
+    [
+      'a two-digit template',
+      { einvoiceTemplate: '12' },
+      /template \(mẫu số\) must be one digit from 1 to 9.*Circular 91\/2026 Art\. 4/,
+    ],
+    ['template 0', { einvoiceTemplate: '0' }, /one digit from 1 to 9/],
+    [
+      'no template beside a series',
+      { einvoiceTemplate: null },
+      /one digit from 1 to 9/,
+    ],
+    [
+      'template 2 beside a series that starts with 1',
+      { einvoiceTemplate: '2' },
+      /series starts with 1 but the template is 2/,
+    ],
+    [
+      'a five-character series',
+      { einvoiceSeries: 'C26TB' },
+      /series \(ký hiệu\) must be six characters, such as C26TAA/,
+    ],
+    [
+      'a series of seven characters not led by the template',
+      { einvoiceSeries: 'C26TBBX' },
+      /six characters/,
+    ],
+  ];
+  for (const [what, values, words] of cases) {
+    const message = await refusal(values);
+    t.ok(
+      message !== null && words.test(message),
+      `${what}: refused in words (${message})`
+    );
+    t.deepEqual(await pair(), ['1', '1C26TBB'], `${what}: nothing stored`);
+  }
+
+  t.equal(
+    await refusal({ einvoiceTemplate: '2', einvoiceSeries: 'C26TBB' }),
+    null,
+    'template 2 with the six-character series C26TBB: saved'
+  );
+  t.deepEqual(await pair(), ['2', 'C26TBB'], 'stored');
+  t.equal(
+    await refusal({ einvoiceTemplate: '1', einvoiceSeries: '1C26TBB' }),
+    null,
+    'back the old way (1C26TBB beside 1): saved, still readable'
+  );
+  const one = await status({ invoice: n.draft });
+  t.equal(one.einvoicing.symbol, '1C26TBB', 'its symbol as printed');
+
+  // A pair stored before this rule (written as an older version would):
+  // another setting still saves; only touching the pair asks to fix it.
+  await fyo.db.update('AccountingSettings', {
+    einvoiceTemplate: '2',
+  });
+  try {
+    t.equal(
+      await refusal({ taxId: '0109999998' }),
+      null,
+      'a stored pair that breaks the rule: the tax code still saves'
+    );
+    t.ok(
+      /series starts with 1 but the template is 2/.test(
+        (await refusal({ einvoiceSeries: '1C26TBC' })) ?? ''
+      ),
+      'touching the pair while it still breaks the rule: refused'
+    );
+    t.equal(await refusal({ einvoiceTemplate: '1' }), null, 'fixing it: saved');
+  } finally {
+    await fyo.db.update('AccountingSettings', {
+      einvoiceTemplate: '1',
+      einvoiceSeries: '1C26TBB',
+    });
+    await setSettings({ taxId: '0109999999' });
+  }
+  t.deepEqual(await pair(), ['1', '1C26TBB'], 'put back');
+
+  // Off (no provider yet, as settings are filled in): a series whose
+  // template isn't set yet still saves; turning e-invoicing on then asks
+  // for it. (A null save leaves a single's stored value, so the half-set
+  // state is written directly.)
+  const provider = (
+    (await fyo.db.getSingleValues({
+      fieldname: 'einvoiceProvider',
+      parent: 'AccountingSettings',
+    })) as { value: unknown }[]
+  )[0].value as string;
+  await fyo.db.update('AccountingSettings', {
+    einvoiceProvider: '',
+    einvoiceTemplate: '',
+  });
+  try {
+    t.equal(
+      await refusal({ einvoiceSeries: 'C26TBC' }),
+      null,
+      'off: a series with no template yet saves'
+    );
+    t.ok(
+      /one digit from 1 to 9/.test(
+        (await refusal({ einvoiceProvider: provider })) ?? ''
+      ),
+      'turning it on (the provider) with no template: refused'
+    );
+  } finally {
+    await fyo.db.update('AccountingSettings', {
+      einvoiceProvider: provider,
+      einvoiceTemplate: '1',
+      einvoiceSeries: '1C26TBB',
+    });
+  }
+  t.deepEqual(await pair(), ['1', '1C26TBB'], 'put back, on');
   t.end();
 });
 

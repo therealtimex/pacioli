@@ -713,7 +713,8 @@ test('r133 S3-2: what is sent is what was signed; a party and settings edited af
   await party.setAndSync({ taxId: '0399999999', email: 'moi@example.vn' });
   await setSettings({
     taxId: '0108888888',
-    einvoiceSeries: '1C26TZZ',
+    // core r107: a pair Settings accept (Art. 4), unlike 1C26TZZ beside 2.
+    einvoiceSeries: 'C26TZZ',
     einvoiceTemplate: '2',
   });
   await sweep(fyo);

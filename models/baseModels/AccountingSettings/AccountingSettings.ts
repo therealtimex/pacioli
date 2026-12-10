@@ -12,6 +12,7 @@ import { validateEmail } from 'fyo/model/validationFunction';
 import { DocValue } from 'fyo/core/types';
 import { paymentTermDaysProblem } from 'models/baseModels/Invoice/dueDate';
 import { periodLockWritePermitted } from 'models/closing/periodLock';
+import { einvoiceSymbolOf } from 'models/einvoice/symbol';
 import { InventorySettings } from 'models/inventory/InventorySettings';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
@@ -75,6 +76,7 @@ export class AccountingSettings extends Doc {
   async beforeSync() {
     await super.beforeSync();
     await this.guardLockDate();
+    await this.guardEInvoiceSymbol();
     if (this.requirePostingApproval) {
       return;
     }
@@ -119,6 +121,72 @@ export class AccountingSettings extends Doc {
       this.fyo
         .t`Books Closed Until is set by an approver, with a reason, and recorded in the audit log; it cannot be changed here.`
     );
+  }
+
+  /**
+   * Vietnam (#114, core r107, from tools r149): a template and series that
+   * break Circular 91/2026 Art. 4 (a one-digit template, 1–9, then a
+   * six-character series; models/einvoice/symbol.ts) are refused at save, in
+   * words. A series stored the old way, with its template digit in front
+   * ("1C26TAA" beside "1"), is the two joined and still saves. Only a save
+   * that changes the pair is checked: a pair stored before this rule never
+   * blocks another setting (the approver switches sync the whole doc), and
+   * what is sent stays the stored pair as approved.
+   */
+  async guardEInvoiceSymbol() {
+    if (
+      !this.fyo.schemaMap[this.schemaName]?.fields.some(
+        (f) => f.fieldname === 'einvoiceSeries'
+      )
+    )
+      return;
+    const text = (v: unknown) =>
+      typeof v === 'string' && v.trim() ? v.trim() : null;
+    const template = text(this.get('einvoiceTemplate'));
+    const series = text(this.get('einvoiceSeries'));
+    const fields = [
+      'einvoiceTemplate',
+      'einvoiceSeries',
+      'einvoiceProvider',
+      'einvoiceFrom',
+    ];
+    const stored = (await this.fyo.db.getSingleValues(
+      ...fields.map((fieldname) => ({ fieldname, parent: this.schemaName }))
+    )) as { fieldname: string; value: unknown }[];
+    const was = (f: string) => {
+      const v = stored.find((r) => r.fieldname === f)?.value;
+      return v instanceof Date ? v.toISOString() : text(v);
+    };
+    // On: a provider and a start day (agent-tools/einvoice/request.ts).
+    const on =
+      !!text(this.get('einvoiceProvider')) && !!this.get('einvoiceFrom');
+    const wasOn = !!was('einvoiceProvider') && !!was('einvoiceFrom');
+    const pairChanged =
+      template !== was('einvoiceTemplate') || series !== was('einvoiceSeries');
+    if (!pairChanged && !(on && !wasOn)) return;
+
+    const { issue } = einvoiceSymbolOf(template, series);
+    // A series with no template yet: not set yet, while e-invoicing is off.
+    if (issue === 'template' && !template && !on) return;
+    if (issue === 'template') {
+      throw new ValidationError(
+        this.fyo
+          .t`The e-invoice template (mẫu số) must be one digit from 1 to 9 when a series is set (Circular 91/2026 Art. 4; while e-invoicing is on, it can't be left empty): the symbol is the template, then the six-character series, such as 1 and C26TAA (printed 1C26TAA).`
+      );
+    }
+    if (issue === 'templateDigit') {
+      const first = series![0];
+      throw new ValidationError(
+        this.fyo
+          .t`The e-invoice series starts with ${first} but the template is ${template!}. Under Circular 91/2026 Art. 4 the symbol is a one-digit template, then a six-character series: enter the series without the digit in front (such as C26TAA), or check both with your provider.`
+      );
+    }
+    if (issue === 'seriesLength') {
+      throw new ValidationError(
+        this.fyo
+          .t`The e-invoice series (ký hiệu) must be six characters, such as C26TAA (Circular 91/2026 Art. 4). A series kept with its template digit in front, such as 1C26TAA beside template 1, is accepted too.`
+      );
+    }
   }
 
   static lists: ListsMap = {
