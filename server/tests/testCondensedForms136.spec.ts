@@ -344,6 +344,9 @@ test('r136: B03b-DN: the 8 printed lines; 62 empty (Q-110-7) and 70 = 50 + 60 + 
       shown(b),
       b.columns.map((c: Any) => [c.key, c.fromDate, c.toDate]),
       b.checks.map((c: Any) => [c.lines, c.ties]),
+      b.lines
+        .filter((l: Any) => l.checkOnly)
+        .map((l: Any) => [l.code, l.amounts.ytd]),
     ],
     [
       codes,
@@ -354,8 +357,11 @@ test('r136: B03b-DN: the 8 printed lines; 62 empty (Q-110-7) and 70 = 50 + 60 + 
         ['ytdComparative', '2025-01-01', '2025-06-30'],
       ],
       a.checks.map((c: Any) => [c.lines, true]),
+      a.lines
+        .filter((l: Any) => l.checkOnly)
+        .map((l: Any) => [l.code, l.amounts.ytd]),
     ],
-    'the printed lines; the quarter and the year to date, this year and last; B03a-DN’s checks tie'
+    'the printed lines (and B03a-DN’s check lines, for the checks); the quarter and the year to date, this year and last; B03a-DN’s checks tie'
   );
   const others = codes.filter((c) => c !== '62');
   t.deepEqual(
