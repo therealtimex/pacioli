@@ -1063,8 +1063,8 @@ test('tools r148 (issue 114, from core r102): Circular 91/2026 Art. 4: a one-dig
       ['1', 'C26TAA', 'C26TAA', '1C26TAA'],
       ['1', '1C26TAA', 'C26TAA', '1C26TAA'],
       ['1', ' 1C26TAA ', 'C26TAA', '1C26TAA'],
-      [null, '1C26TAA', '1C26TAA', '1C26TAA'],
-      ['2', '1C26TAA', '1C26TAA', '1C26TAA'],
+      [null, '1C26TAA', '1C26TAA', null],
+      ['2', '1C26TAA', '1C26TAA', null],
       ['1', 'K26TAA', 'K26TAA', '1K26TAA'],
       ['1', null, null, null],
       ['1', '', null, null],
@@ -1096,6 +1096,83 @@ test('tools r148 (issue 114, from core r102): Circular 91/2026 Art. 4: a one-dig
   page.unmount();
   t.end();
 });
+test('tools r149 (Product/UX r148 S3-2, S4): a template and series that break Circular 91/2026 Art. 4 are warned of, with no symbol; the provider by its name', async (t) => {
+  const { symbolOf, SYMBOL_ISSUES } = await import('../src/lib/einvoices');
+  t.deepEqual(
+    [
+      symbolOf('2', '1C26TAA'),
+      symbolOf(null, 'C26TAA'),
+      symbolOf('1', 'C26TA'),
+      symbolOf('1', 'C26TAA'),
+    ],
+    [
+      { series: '1C26TAA', symbol: null, issue: 'templateDigit' },
+      { series: 'C26TAA', symbol: null, issue: 'template' },
+      { series: 'C26TA', symbol: null, issue: 'seriesLength' },
+      { series: 'C26TAA', symbol: '1C26TAA', issue: null },
+    ],
+    'each issue, and none'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      SYMBOL_ISSUES.map((i) => `einv.symbolIssue.${i}`)
+        .concat('einv.settingsNoSymbol')
+        .filter((k) => !words(lang)[k]),
+      [],
+      `${lang}: words for each issue and the line without a symbol`
+    );
+  const mount = async (einvoicing: Record<string, unknown>) => {
+    as('owner');
+    reset();
+    return mountPage(LIST_PAGE, {
+      route: '/einvoices?from=2026-10-01&to=2026-10-31',
+      mocks: mocks(() => ({
+        einvoices: {
+          ...EINV_LIST,
+          einvoicing: { ...EINV_LIST.einvoicing, ...einvoicing },
+        },
+      })),
+    });
+  };
+  const seen: unknown[] = [];
+  for (const [template, series] of [
+    ['2', '1C26TSA'],
+    ['1', 'C26TS'],
+    ['1', 'C26TSA'],
+  ]) {
+    const page = await mount({ template, series });
+    seen.push([
+      page.text('einvoices-settings').split(' for sales')[0],
+      page.one('einvoices-symbol-issue')
+        ? page.text('einvoices-symbol-issue')
+        : null,
+    ]);
+    page.unmount();
+  }
+  t.deepEqual(
+    seen,
+    [
+      [
+        'Issued through fake, template 2, series 1C26TSA,',
+        en()['einv.symbolIssue.templateDigit'],
+      ],
+      [
+        'Issued through fake, template 1, series C26TS,',
+        en()['einv.symbolIssue.seriesLength'],
+      ],
+      ['Issued through fake, template 1, series C26TSA (on the invoice: 1C26TSA),', null],
+    ],
+    'template 2 beside 1C26TSA, and a five-character series: no symbol, a warning naming why; a good pair: the symbol, no warning'
+  );
+  const named = await mount({ providerName: 'Viettel S-Invoice' });
+  t.ok(
+    named.text('einvoices-settings').startsWith('Issued through Viettel S-Invoice, template 1'),
+    'the provider by its name when the server gives one (else its id, above)'
+  );
+  named.unmount();
+  t.end();
+});
+
 test('114p: leave the session as found (a later spec reads the country)', (t) => {
   const s = ses();
   s.signOut();

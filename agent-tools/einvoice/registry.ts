@@ -30,6 +30,26 @@ export function providerById(id: string): EInvoiceProvider | null {
   return installed.get(id) ?? null;
 }
 
+/**
+ * tools r149 (Product/UX r148 S4): the providers' names as the owner knows
+ * them (plan-114-einvoice.md §3), for a setting that names one by its id.
+ * An installed adapter's own `name` wins; an id not listed is shown as it
+ * is. Brand names: the same in every language.
+ */
+export const PROVIDER_NAMES: Readonly<Record<string, string>> = {
+  fake: 'Fake provider (tests)',
+  viettel: 'Viettel S-Invoice',
+  vnpt: 'VNPT Invoice',
+  fpt: 'FPT eInvoice',
+  bkav: 'BKAV eHoadon',
+};
+
+/** A provider's name for the pages: its adapter's, a known one, or the id. */
+export function providerName(id: string): string {
+  const key = id.trim().toLowerCase();
+  return installed.get(id)?.name ?? PROVIDER_NAMES[key] ?? id;
+}
+
 /** The environment variable names for a company's provider account. */
 export function credentialEnvNames(companyId: string): {
   user: string;
