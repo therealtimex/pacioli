@@ -175,6 +175,15 @@ test('setup: company S, group 4 from 2027-01-01, a year closed through 911', asy
     ['1113', 5],
     ['1121', -5],
   ]);
+  // 116-4b: a loan and an advance (S4a's other debts).
+  names.VAY = await journal(S, '2027-01-25', 'Vay ngắn hạn', [
+    ['3411', -80],
+    ['1121', 80],
+  ]);
+  names.TAM_UNG = await journal(S, '2027-01-26', 'Tạm ứng', [
+    ['141', 5],
+    ['1121', -5],
+  ]);
   names.BH = await journal(S, '2027-02-10', 'Bán hàng', [
     ['131', 110, 'Khách Mẫu'],
     ['5111', -100],
@@ -282,7 +291,7 @@ test('setup: company S, group 4 from 2027-01-01, a year closed through 911', asy
   t.end();
 });
 
-test('116-4 S4a-DNSN: 131 by party in columns 1–3, 331 in 4–6; an advance to a supplier is negative', async (t) => {
+test('116-4 S4a-DNSN: receivables (131, 141, 1386, 1388) in columns 1–3, payables (331, 334, 3335, 338, 341) in 4–6; an advance to a supplier is negative', async (t) => {
   const b = await book(S, 'VN-S4a-DNSN', ...Y27);
   const keys = [
     'description',
@@ -316,6 +325,26 @@ test('116-4 S4a-DNSN: 131 by party in columns 1–3, 331 in 4–6; an advance to
             '',
           ],
           ['closing', '– Số dư cuối kỳ', '', '', '', M(40), '', '', ''],
+        ],
+      ],
+      [
+        'Tài khoản: 141 – Tạm ứng; Đối tượng: (không có đối tượng)',
+        [
+          ['opening', '– Số dư đầu kỳ', '', '', '', '0.00', '', '', ''],
+          ['movements', '– Số phát sinh trong kỳ', '', '', '', '', '', '', ''],
+          ['entry', 'Tạm ứng', names.TAM_UNG, M(5), '', M(5), '', '', ''],
+          [
+            'total',
+            '– Cộng số phát sinh trong kỳ',
+            '',
+            M(5),
+            '0.00',
+            '',
+            '',
+            '',
+            '',
+          ],
+          ['closing', '– Số dư cuối kỳ', '', '', '', M(5), '', '', ''],
         ],
       ],
       [
@@ -359,8 +388,89 @@ test('116-4 S4a-DNSN: 131 by party in columns 1–3, 331 in 4–6; an advance to
           ['closing', '– Số dư cuối kỳ', '', '', '', '', '', '', M(36)],
         ],
       ],
+      [
+        'Tài khoản: 3335 – Thuế thu nhập cá nhân; Đối tượng: (không có đối tượng)',
+        [
+          ['opening', '– Số dư đầu kỳ', '', '', '', '', '', '', '0.00'],
+          ['movements', '– Số phát sinh trong kỳ', '', '', '', '', '', '', ''],
+          [
+            'entry',
+            'Thuế TNCN khấu trừ',
+            names.TNCN,
+            '',
+            '',
+            '',
+            M(2),
+            '',
+            M(2),
+          ],
+          [
+            'total',
+            '– Cộng số phát sinh trong kỳ',
+            '',
+            '',
+            '',
+            '',
+            M(2),
+            '0.00',
+            '',
+          ],
+          ['closing', '– Số dư cuối kỳ', '', '', '', '', '', '', M(2)],
+        ],
+      ],
+      [
+        'Tài khoản: 334 – Phải trả người lao động; Đối tượng: (không có đối tượng)',
+        [
+          ['opening', '– Số dư đầu kỳ', '', '', '', '', '', '', '0.00'],
+          ['movements', '– Số phát sinh trong kỳ', '', '', '', '', '', '', ''],
+          ['entry', 'Lương', names.LUONG, '', '', '', M(20), '', M(20)],
+          [
+            'entry',
+            'Thuế TNCN khấu trừ',
+            names.TNCN,
+            '',
+            '',
+            '',
+            '',
+            M(2),
+            M(18),
+          ],
+          [
+            'total',
+            '– Cộng số phát sinh trong kỳ',
+            '',
+            '',
+            '',
+            '',
+            M(20),
+            M(2),
+            '',
+          ],
+          ['closing', '– Số dư cuối kỳ', '', '', '', '', '', '', M(18)],
+        ],
+      ],
+      [
+        'Tài khoản: 341 – Vay và nợ thuê tài chính; Đối tượng: (không có đối tượng)',
+        [
+          ['opening', '– Số dư đầu kỳ', '', '', '', '', '', '', '0.00'],
+          ['movements', '– Số phát sinh trong kỳ', '', '', '', '', '', '', ''],
+          ['entry', 'Vay ngắn hạn', names.VAY, '', '', '', M(80), '', M(80)],
+          [
+            'total',
+            '– Cộng số phát sinh trong kỳ',
+            '',
+            '',
+            '',
+            '',
+            M(80),
+            '0.00',
+            '',
+          ],
+          ['closing', '– Số dư cuối kỳ', '', '', '', '', '', '', M(80)],
+        ],
+      ],
     ],
-    'one section per account and party; each side in its own columns'
+    "one section per account and party; each side in its own columns; (116-4b, the lead) TT58's other debts: an advance, PIT, wages, a loan"
   );
   t.ok(
     b.checks.every((c: Any) => c.ties),
@@ -459,7 +569,7 @@ test('116-4 S4b-DNSN: an asset brought in part-way in the period starts from its
   t.end();
 });
 
-test('116-4 S4c-DNSN: the other taxes, one section each; not VAT (33311) or CIT (3334)', async (t) => {
+test('116-4 S4c-DNSN: the other taxes, one section each; not VAT (33311), CIT (3334) or PIT (3335, in S4a)', async (t) => {
   const b = await book(S, 'VN-S4c-DNSN', ...Y27);
   t.deepEqual(
     b.sections.map((s: Any) => [
@@ -467,15 +577,6 @@ test('116-4 S4c-DNSN: the other taxes, one section each; not VAT (33311) or CIT 
       rowsOf(s, ['description', 'credit', 'debit', 'creditBalance']),
     ]),
     [
-      [
-        '3335',
-        [
-          ['opening', 'Số dư đầu kỳ', '', '', '0.00'],
-          ['entry', 'Thuế TNCN khấu trừ', M(2), '', M(2)],
-          ['total', 'Tổng cộng', M(2), '0.00', ''],
-          ['closing', 'Số dư cuối kỳ', '', '', M(2)],
-        ],
-      ],
       [
         '3339',
         [
@@ -487,7 +588,7 @@ test('116-4 S4c-DNSN: the other taxes, one section each; not VAT (33311) or CIT 
         ],
       ],
     ],
-    'PIT and the licence fee; owed, paid, still owed'
+    'the licence fee; owed, paid, still owed (PIT is in S4a: 116-4b, the lead)'
   );
   t.ok(
     b.checks.every((c: Any) => c.ties),
@@ -547,20 +648,20 @@ test('116-4 B01-DNSN: 200 = 500, each line from its books; 110 is S2d’s closin
   t.deepEqual(
     amounts(f),
     [
-      ['110', M(392)],
-      ['120', M(66)],
+      ['110', M(467)],
+      ['120', M(71)],
       ['130', '0.00'],
       ['140', M(120 - D)],
       ['150', M(5)],
-      ['200', M(583 - D)],
-      ['300', M(70)],
-      ['310', M(54)],
+      ['200', M(663 - D)],
+      ['300', M(150)],
+      ['310', M(134)],
       ['320', M(16)],
       ['400', M(513 - D)],
       ['410', M(500)],
       ['420', M(12 - D)],
       ['430', M(1)],
-      ['500', M(583 - D)],
+      ['500', M(663 - D)],
     ],
     '110 bank (not the gold, in 150); 120 the customer, the advance, the VAT; 310 the supplier and wages; 320 VAT, PIT, CIT'
   );
@@ -588,6 +689,7 @@ test('116-4 B01-DNSN: 200 = 500, each line from its books; 110 is S2d’s closin
           'VN-S3a-DNSN',
           'VN-S3b-DNSN',
           'VN-S2b-DNSN',
+          'VN-S4a-DNSN',
           'VN-S4c-DNSN',
         ],
       ],
@@ -761,6 +863,69 @@ test('116-4 refusals and soundness: B01/B02-DNSN for a micro company only; defin
     }).map((i) => [i.code, i.problem]),
     [['110', 'names the book VN-S9z-DNSN, which is not built']],
     'a line naming a book that is not built is not sound'
+  );
+  t.end();
+});
+
+test('116-4b (verifier-2 r129 S3 1, S4 1): B01-DNSN on a year not yet closed: 420 is the year’s profit; CIT paid ahead is in 150', async (t) => {
+  const V = await company();
+  await setGroup(V, 'deduction', 'taxableIncome', '2027-01-01');
+  for (const [name, role] of [
+    ['KH A', 'Customer'],
+    ['NCC A', 'Supplier'],
+  ])
+    await V.doc.getNewDoc(ModelNameEnum.Party, { name, role }).sync();
+  await journal(V, '2027-01-05', 'Góp vốn', [
+    ['1121', 500],
+    ['4111', -500],
+  ]);
+  await journal(V, '2027-02-10', 'Bán hàng', [
+    ['131', 330, 'KH A'],
+    ['5111', -300],
+    ['33311', -30],
+  ]);
+  await journal(V, '2027-02-20', 'Mua dịch vụ', [
+    ['6422', 100],
+    ['1331', 10],
+    ['331', -110, 'NCC A'],
+  ]);
+  await journal(V, '2027-03-31', 'Lương', [
+    ['6421', 40],
+    ['334', -40],
+  ]);
+  await journal(V, '2027-04-10', 'Mua vàng', [
+    ['1113', 10],
+    ['1121', -10],
+  ]);
+  // CIT paid ahead with none accrued: 3334 on the debit side.
+  await journal(V, '2027-07-30', 'Tạm nộp thuế TNDN', [
+    ['3334', 5],
+    ['1121', -5],
+  ]);
+  const f = await form(V, 'VN-B01-DNSN', { asOf: '2027-12-31' });
+  t.deepEqual(
+    [amounts(f), f.checks.map((c: Any) => [c.id, c.ties]), f.leftOut],
+    [
+      [
+        ['110', M(485)],
+        ['120', M(340)],
+        ['130', '0.00'],
+        ['140', '0.00'],
+        ['150', M(15)],
+        ['200', M(840)],
+        ['300', M(180)],
+        ['310', M(150)],
+        ['320', M(30)],
+        ['400', M(660)],
+        ['410', M(500)],
+        ['420', M(160)],
+        ['430', '0.00'],
+        ['500', M(840)],
+      ],
+      [['assets-equal-sources', true]],
+      [],
+    ],
+    '420 = 300 − 100 − 40, not closed; 150 = the gold 10 + the CIT paid ahead 5; 320 the output VAT only'
   );
   t.end();
 });
