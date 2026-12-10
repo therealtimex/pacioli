@@ -375,7 +375,11 @@ async function main() {
     shards.map((s, i) => runShard(i, s, timesFile))
   );
   const joined = joinTap(results);
-  const times = readRunTimes(timesFile);
+  // The files this run was given (a spec may run tape on fixtures of its own).
+  const given = new Set(files);
+  const times = Object.fromEntries(
+    Object.entries(readRunTimes(timesFile)).filter(([f]) => given.has(f))
+  );
   fs.rmSync(path.dirname(timesFile), { recursive: true, force: true });
 
   const spec = spawn('./node_modules/.bin/tap-spec', [], {
