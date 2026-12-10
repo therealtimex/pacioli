@@ -19,6 +19,7 @@ import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError, fieldError } from './errors';
+import { fiscalYearOf } from './forms/fiscalYear';
 import { recordApproverAction } from './selfApproval';
 import { requireSCorpOn } from './shareholding';
 
@@ -149,7 +150,8 @@ export interface StatedResult {
 export async function setOpeningAAA(
   fyo: Fyo,
   input: { fiscalYear: string; amount: string | null } & Who,
-  fiscalYearStartOf: (year: number) => Promise<string>
+  fiscalYearStartOf: (year: number) => Promise<string> = (y) =>
+    fiscalYearStartIn(fyo, y)
 ): Promise<StatedResult & { fiscalYearStart: string }> {
   if (!/^\d{4}$/.test(input.fiscalYear))
     throw fieldError(
@@ -195,6 +197,42 @@ export async function setOpeningAAA(
       normal === ''
         ? `The stated opening AAA for the year from ${start} is cleared: Pacioli works it out again where it can.`
         : `Recorded: the AAA at the start of the year from ${start} is ${normal}, as stated (the previous year's closing figure, Schedule M-2 line 8 column (a)).`,
+  };
+}
+
+/** The start of the company's fiscal year that begins in `year` (refused when none does). */
+export async function fiscalYearStartIn(fyo: Fyo, year: number) {
+  const fy = await fiscalYearOf(fyo, `${year}-12-31`);
+  if (fy.start.slice(0, 4) !== String(year))
+    throw fieldError(
+      'sCorpOpeningAAA.fiscalYear',
+      `No fiscal year of this company begins in ${year}: the one holding ${year}-12-31 runs ${fy.start} to ${fy.end}. ${NOTHING}`
+    );
+  return fy.start;
+}
+
+/** GET /api/approvals/settings: the figures stated for Form 1120-S. */
+export async function sCorpFiguresSettings(fyo: Fyo) {
+  const all = await statedFigures(fyo);
+  return {
+    sCorpStatedFigures: {
+      openingAAA: all
+        .filter((f) => f.kind === 'openingAAA')
+        .map((f) => ({
+          fiscalYearStart: f.key,
+          amount: f.value,
+          approverId: f.approverId,
+          actionId: f.actionId,
+        })),
+      payrollCodes: all
+        .filter((f) => f.kind === 'payrollCode')
+        .map((f) => ({
+          party: f.key,
+          payrollCode: f.value,
+          approverId: f.approverId,
+          actionId: f.actionId,
+        })),
+    },
   };
 }
 
