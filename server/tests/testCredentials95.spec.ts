@@ -392,11 +392,17 @@ const VIEWER_ALLOWED = new Set([
     // ledgers and F01 they repeat; the book's PDF stays the approver's.
     'accounting-books',
     'accounting-book',
+    // agent r191: the types in force since the books began, for the
+    // Reports link a viewer sees.
+    'organization-types',
     // #103 round 4 (task 103p, lead's acceptance of PLAN): US payroll tax
     // previews, nothing per person in any of them.
     'payroll-liabilities',
     'deposit-schedule',
     'form-941',
+    // task 112b (the lead's decision, 2026-12-09): a household's page,
+    // read-only like the other books; its PDF and tax status stay refused.
+    'household',
   ].map((v) => `GET /api/view/${v}`),
   // r183: pit-return reads with a JSON body (its GET answers USE_POST).
   'POST /api/view/pit-return',

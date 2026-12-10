@@ -581,6 +581,34 @@ test('r125 (verifier-2 r124 S4 1): two customers on opposite sides of 131 in the
     ],
     'opening: P1 owes 30 (131), P2 paid 10 ahead (312), not netted to 20'
   );
+  // core2 r126 (verifier-2 r125 S3 1, mutant Z1): the books move the
+  // opening by party: S12-DNN opens each customer on its own side.
+  const s12 = await read(G, 'get_accounting_book', {
+    book: 'VN-S12-DNN',
+    ...YEAR,
+    account: '131',
+  });
+  t.deepEqual(
+    [
+      s12.sections.map((x: Any) => [
+        x.party,
+        x.opening,
+        x.debit,
+        x.credit,
+        x.closing,
+        x.rows.filter((row: Any) => row.kind === 'entry').length,
+      ]),
+      s12.checks.map((c: Any) => [c.id, c.ties]),
+    ],
+    [
+      [
+        ['KH Mẫu P1 (synthetic)', M(30), M(0), M(0), M(30), 0],
+        ['KH Mẫu P2 (synthetic)', M(-10), M(0), M(0), M(-10), 0],
+      ],
+      [['sections-equal-trial-balance', true]],
+    ],
+    'S12-DNN: P1 opens at 30 Nợ, P2 at 10 Có, no row; each ties to the trial balance by party'
+  );
   t.end();
 });
 
@@ -685,9 +713,14 @@ test('r125: F01-DNN, B: the day-one Opening Entry is its Số dư đầu năm; t
   const tb = await read(B, 'get_trial_balance_tt133', YEAR);
   const r111 = tb.rows.find((r: Any) => r.accountNumber === '111');
   t.deepEqual(
-    [Number(r111?.openingDebit), Number(r111?.periodDebit)],
-    [0, 20000000],
-    'get_trial_balance_tt133 unchanged: there the opening entry is the period’s'
+    [
+      Number(r111?.openingDebit),
+      Number(r111?.periodDebit),
+      Number(r111?.periodCredit),
+      Number(r111?.closingDebit),
+    ],
+    [20000000, 0, 5000000, 15000000],
+    'core2 r127: get_trial_balance_tt133 follows B01 too: the opening entry is its opening, the day-one expense the year’s'
   );
   t.end();
 });
@@ -789,6 +822,231 @@ test('r125: the books, C: an Opening Entry after earlier rows stays a row of the
     ],
     [[M(0), M(10), M(10)], [M(100), M(0), M(100)], true],
     '111: the Opening Entry’s 10 is a row of the year; 112: 100 from 2025'
+  );
+  t.end();
+});
+
+test('r127: B09’s movement tables follow B01: the day-one Opening Entry is the opening column, not an increase', async (t) => {
+  const v13 = await read(B, 'get_statutory_form', {
+    form: 'VN-B09-DNN-V13',
+    ...YEAR,
+  });
+  t.deepEqual(
+    line(v13, '1').amounts,
+    {
+      periodOpening: M(200),
+      increase: M(0),
+      decrease: M(0),
+      periodClosing: M(200),
+    },
+    'B, TT133 V.13: capital 200 opens the year (as B01a’s opening), no increase'
+  );
+  const c13 = await read(C, 'get_statutory_form', {
+    form: 'VN-B09-DNN-V13',
+    ...YEAR,
+  });
+  t.deepEqual(
+    line(c13, '1').amounts,
+    {
+      periodOpening: M(100),
+      increase: M(10),
+      decrease: M(0),
+      periodClosing: M(110),
+    },
+    'C: an Opening Entry after earlier rows stays an increase'
+  );
+  const v27 = await read(A, 'get_statutory_form', {
+    form: 'VN-B09-DN-V27',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [
+      line(v27, '1').amounts.periodOpening,
+      line(v27, '1').amounts.increase,
+      line(v27, '1').amounts.periodClosing,
+    ],
+    [M(300), M(0), M(300)],
+    'A, tt99 V.27: the TT200 opening is the opening column (300), as B01-DN’s'
+  );
+  t.end();
+});
+
+test('r127 item 2 (bookkeeper, v0.4.8): an Opening Entry carrying 3334 is no CIT paid; B03 reads no opening as cash', async (t) => {
+  // Each company's only entry: a day-one Opening Entry that starts the
+  // books, with CIT payable (3334) among its balances, and no tax posted
+  // or paid in the year.
+  const G = await company({});
+  await journal(
+    G,
+    '2026-01-01',
+    [
+      ['1111', 100],
+      ['1561', 30],
+      ['3334', -10],
+      ['4111', -120],
+    ],
+    'Opening Entry'
+  );
+  const H = await company({ organizationType: 'tt99' });
+  await journal(
+    H,
+    '2026-01-01',
+    [
+      ['1111', 100],
+      ['1561', 30],
+      ['3334', -10],
+      ['41111', -120],
+    ],
+    'Opening Entry'
+  );
+  const nonZero = (f: Any) =>
+    f.lines
+      .filter((l: Any) => !l.checkOnly && Number(l.amounts.current) !== 0)
+      .map((l: Any) => [l.code, l.amounts.current]);
+  const g = await read(G, 'get_statutory_form', {
+    form: 'VN-B03-DNN',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [nonZero(g), checks(g)],
+    [
+      [
+        ['60', M(100)],
+        ['70', M(100)],
+      ],
+      [
+        'net-cash-equals-cash-flow',
+        'closing-cash-equals-b01a',
+        'opening-cash-equals-b01a',
+      ].map((id) => [
+        id,
+        [
+          ['current', true],
+          ['comparative', true],
+        ],
+      ]),
+    ],
+    'G, TT133 B03-DNN: 16 (CIT paid) 0, only 60 and 70 (the opening cash); 50 = K50, 70 = K110'
+  );
+  const h = await read(H, 'get_statutory_form', {
+    form: 'VN-B03-DN',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [nonZero(h), h.checks.every((c: Any) => c.ties)],
+    [
+      [
+        ['60', M(100)],
+        ['70', M(100)],
+      ],
+      true,
+    ],
+    'H, tt99 B03-DN: the same; its checks tie'
+  );
+  const b02 = await read(G, 'get_statutory_form', {
+    form: 'VN-B02-DNN',
+    ...YEAR,
+  });
+  t.deepEqual(nonZero(b02), [], 'G: B02-DNN has nothing in the year');
+  t.end();
+});
+
+test('116-3 (verifier-2 r127 S3 1): books that start mid-year inside the span: B03 reads the opening entry as brought in (60), not as profit (01) too', async (t) => {
+  // The books start on 2026-07-01 with an Opening Entry that carries the
+  // first half's profit against cash (100 = 300 − 200); then a cash sale
+  // of 50 in August. Read over the whole year, which starts before them.
+  const K = await company({});
+  await journal(
+    K,
+    '2026-07-01',
+    [
+      ['1111', 100],
+      ['632', 200],
+      ['5111', -300],
+    ],
+    'Opening Entry'
+  );
+  await journal(K, '2026-08-10', [
+    ['1111', 50],
+    ['5111', -50],
+  ]);
+  const L2 = await company({ organizationType: 'tt99' });
+  await journal(
+    L2,
+    '2026-07-01',
+    [
+      ['1111', 100],
+      ['632', 200],
+      ['5111', -300],
+    ],
+    'Opening Entry'
+  );
+  await journal(L2, '2026-08-10', [
+    ['1111', 50],
+    ['5111', -50],
+  ]);
+  const nonZero = (f: Any) =>
+    f.lines
+      .filter((l: Any) => !l.checkOnly && Number(l.amounts.current) !== 0)
+      .map((l: Any) => [l.code, l.amounts.current]);
+  const k = await read(K, 'get_statutory_form', {
+    form: 'VN-B03-DNN',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [
+      nonZero(k),
+      k.checks.map((c: Any) => [
+        c.id,
+        c.ties,
+        c.byColumn.find((x: Any) => x.column === 'current').note?.en ?? null,
+      ]),
+    ],
+    [
+      [
+        ['01', M(50)],
+        ['20', M(50)],
+        ['50', M(50)],
+        ['60', M(100)],
+        ['70', M(150)],
+      ],
+      [
+        ['net-cash-equals-cash-flow', true, null],
+        ['closing-cash-equals-b01a', true, null],
+        // core2 r125 (the lead's ruling): compared, and says why it can't tie.
+        [
+          'opening-cash-equals-b01a',
+          false,
+          "The books start on 2026-07-01, after the year's start: 60 can't be compared with B01a-DNN's beginning of year.",
+        ],
+      ],
+    ],
+    "K, TT133 B03-DNN over the year: 01 is August's 50 only; 60 brings the opening's 100 in once; 70 = 150 = the cash"
+  );
+  const l2 = await read(L2, 'get_statutory_form', {
+    form: 'VN-B03-DN',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [
+      ['01', '60', '70'].map(
+        (c) => l2.lines.find((l: Any) => l.code === c)?.amounts.current
+      ),
+      l2.checks
+        .filter((c: Any) => !c.id.startsWith('opening-cash-'))
+        .every((c: Any) => c.ties),
+    ],
+    [[M(50), M(100), M(150)], true],
+    'L2, tt99 B03-DN: the same'
+  );
+  const b02 = await read(K, 'get_statutory_form', {
+    form: 'VN-B02-DNN',
+    ...YEAR,
+  });
+  t.equal(
+    b02.lines.find((l: Any) => l.code === '10')?.amounts.current,
+    M(350),
+    "K, B02-DNN over the year keeps the opening's revenue (verifier-2 r127: a span starting before the books reads the year's revenue)"
   );
   t.end();
 });

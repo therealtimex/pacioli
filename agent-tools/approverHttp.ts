@@ -101,6 +101,7 @@ import {
   validationError,
 } from './errors';
 import {
+  organizationTypeRequestWords,
   organizationTypeSettings,
   setOrganizationType,
 } from './organizationType';
@@ -390,7 +391,7 @@ const settingsSpec = s.object({
     s.string({
       max: 40,
       description:
-        "The organization's type: one of the company's country's (GET organizationTypes) that has a pack. A change of chart is refused once anything is posted or uses an account; with nothing recorded, the chart is replaced by the type's. #116: a change into or out of micro (Circular 58/2026 Art. 4(3)–(4)) takes effect at the next fiscal year's start, or this one's when nothing is posted in it yet; until then GET shows it in organizationTypeChange.",
+        "The organization's type: one of the company's country's (GET organizationTypes) that has a pack. A change of chart is refused once anything is posted or uses an account; with nothing recorded, the chart is replaced by the type's. #116: a change into or out of micro (Circular 58/2026 Art. 4(3)–(4)) takes effect at the next fiscal year's start, or this one's when nothing is posted in it yet; until then GET shows it in organizationTypeChange. The reply's organizationTypeRequest says what the request did (tools r144): held (waits for effectiveFrom; the type stays `now`), takenBack, changed, with the words; asking again for the held type changes nothing and says it is already set for that day.",
     })
   ),
   // #116 (116-1): a micro-enterprise's tax group, dated
@@ -742,6 +743,12 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // ledgers and F01 a viewer reads already. Their PDF stays the approver's.
   'accounting-books',
   'accounting-book',
+  // agent r191: which types have been in force, for the Reports link.
+  'organization-types',
+  // task 112b (the lead's decision, 2026-12-09): a household's page reads
+  // like the other books. Its PDF (accounting-book.pdf) and the tax status
+  // (settings) stay the approver's and the owner's.
+  'household',
   'period-close',
   // Supporting
   'accounts',
@@ -1475,6 +1482,16 @@ async function handleDrafting(
         ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
       },
+      // tools r144: what the type request did: held for a day, taken back,
+      // already set, or changed today, with the words.
+      ...(orgType
+        ? {
+            organizationTypeRequest: await organizationTypeRequestWords(
+              fyo,
+              orgType
+            ),
+          }
+        : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||

@@ -37,6 +37,7 @@
  *   GET /api/view/statutory-form.pdf?form&asOf|from&to
  *                                                print_statutory_form (#108)
  *   GET /api/view/accounting-books               list_accounting_books (#108)
+ *   GET /api/view/organization-types             get_organization_types_in_force (r191)
  *   GET /api/view/accounting-book?book&from&to&account&party&format
  *                                                get_accounting_book
  *   GET /api/view/accounting-book.pdf?book&from&to&account&party
@@ -148,6 +149,7 @@ import {
 import {
   HOUSEHOLD_TAX_STATUS_WORDS,
   householdCashInOut,
+  householdStatusSpans,
   requireHousehold,
   type HouseholdTaxStatusValue,
 } from './household';
@@ -362,6 +364,8 @@ export const VIEW_ROUTES = [
   // #108 part 3: the accounting books (sổ kế toán).
   'accounting-books',
   'accounting-book',
+  // agent r191: the organization types in force since the books began.
+  'organization-types',
   // #112 part 1: a household business's page.
   'household',
   'cash-flow',
@@ -1122,6 +1126,8 @@ const formQuery = s.object({
   to: s.optional(s.date()),
   format: s.optional(s.enum(['json', 'csv'] as const)),
 });
+// agent r191: the lists, by the type in force on a day.
+const listAsOfQuery = s.object({ asOf: s.optional(s.date()) });
 // #108 part 3: an accounting book.
 const bookQuery = s.object({
   book: s.string({ max: 100 }),
@@ -1951,8 +1957,17 @@ const ROUTES: Record<
   },
 
   async 'statutory-forms'(fyo, query) {
-    parse(noQuery, query);
-    return { statutoryForms: await read(fyo, 'list_statutory_forms', {}) };
+    const q = parse<InferShape<typeof listAsOfQuery.shape>>(
+      listAsOfQuery,
+      query
+    );
+    return {
+      statutoryForms: await read(
+        fyo,
+        'list_statutory_forms',
+        defined({ asOf: q.asOf })
+      ),
+    };
   },
 
   async 'statutory-form'(fyo, query) {
@@ -1975,8 +1990,29 @@ const ROUTES: Record<
 
   // #108 part 3: the accounting books, read like the statutory forms.
   async 'accounting-books'(fyo, query) {
+    const q = parse<InferShape<typeof listAsOfQuery.shape>>(
+      listAsOfQuery,
+      query
+    );
+    return {
+      accountingBooks: await read(
+        fyo,
+        'list_accounting_books',
+        defined({ asOf: q.asOf })
+      ),
+    };
+  },
+
+  // agent r191: the types in force since the books began, for the nav.
+  async 'organization-types'(fyo, query) {
     parse(noQuery, query);
-    return { accountingBooks: await read(fyo, 'list_accounting_books', {}) };
+    return {
+      organizationTypes: await read(
+        fyo,
+        'get_organization_types_in_force',
+        {}
+      ),
+    };
   },
 
   async 'accounting-book'(fyo, query) {
@@ -2028,6 +2064,33 @@ const ROUTES: Record<
     const own = taxStatus.status
       ? HOUSEHOLD_TAX_STATUS_WORDS[taxStatus.status].books[0] ?? null
       : null;
+    const book = await read(fyo, 'get_accounting_book', {
+      book: own ?? 'VN-S1a-HKD',
+      fromDate: q.from,
+      toDate: q.to,
+    });
+    // task 112b (verifier and Product/UX v2 S3): each status's own book.
+    // The period is cut where the status in force changes; each span is
+    // read as its status's book (none: the revenue lines, S1a's read).
+    const spans = householdStatusSpans(taxStatus.history, q.from, q.to);
+    const parts = [];
+    for (const span of spans) {
+      const spanBook = span.status
+        ? HOUSEHOLD_TAX_STATUS_WORDS[span.status].books[0] ?? null
+        : null;
+      parts.push({
+        ...span,
+        book: spanBook,
+        read:
+          spans.length === 1
+            ? book
+            : await read(fyo, 'get_accounting_book', {
+                book: spanBook ?? 'VN-S1a-HKD',
+                fromDate: span.from,
+                toDate: span.to,
+              }),
+      });
+    }
     return {
       household: {
         from: q.from,
@@ -2044,11 +2107,8 @@ const ROUTES: Record<
             .map((h) => ({ status: h.status, effectiveFrom: h.effectiveFrom })),
         },
         cash: await householdCashInOut(fyo, q.from, q.to),
-        book: await read(fyo, 'get_accounting_book', {
-          book: own ?? 'VN-S1a-HKD',
-          fromDate: q.from,
-          toDate: q.to,
-        }),
+        book,
+        parts,
       },
     };
   },

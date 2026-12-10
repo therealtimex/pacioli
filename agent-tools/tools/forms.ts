@@ -18,8 +18,16 @@ import type {
   AccountTableDefinition,
   FormDefinition,
 } from 'regional/forms/types';
-import { storedOrganizationType } from 'models/organizationType';
+import {
+  organizationTypeOn,
+  storedOrganizationType,
+} from 'models/organizationType';
 import { AgentToolError, fieldError } from '../errors';
+import {
+  hiddenChartType,
+  isHiddenChartType,
+  notOnHiddenChartWords,
+} from '../hiddenChartRefusal';
 import {
   EvaluatedAccountTable,
   evaluateAccountTable,
@@ -30,7 +38,7 @@ import { evaluateForm, EvaluatedForm } from '../forms/engine';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { createHash } from 'crypto';
-import { formPrintModel, renderForm } from '../print/formPdf';
+import { exportFileName, formPrintModel, renderForm } from '../print/formPdf';
 import { dataFontDirs } from './print';
 import { csvLine } from './vnReports';
 
@@ -49,12 +57,37 @@ export const STATUTORY_FORM_CSV_LAYOUT = [
 export async function assertFormForCompany(
   fyo: Fyo,
   def: Pick<FormDefinition, 'id' | 'appliesTo'>,
-  what = def.id
+  what = def.id,
+  /**
+   * task 112b v2 (core-dev's S2): the read's own day (a position form's
+   * asOf, a period form's toDate): the type in force then decides. Not
+   * given: today's.
+   */
+  day?: string
 ): Promise<void> {
+  // task 112b: a type that keeps TT133's chart hidden (household, micro).
+  if (def.appliesTo.exceptHiddenChart) {
+    const hidden = await hiddenChartType(fyo, day);
+    if (hidden)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        notOnHiddenChartWords(what, def.id, 'form', hidden),
+        {
+          field: 'form',
+          reason: 'FORM_NOT_FOR_ORGANIZATION_TYPE',
+          form: def.id,
+          organizationType: hidden,
+        }
+      );
+  }
   const except = def.appliesTo.exceptOrganizationTypes ?? [];
   const only = def.appliesTo.organizationTypes ?? [];
   if (!except.length && !only.length) return;
-  const type = await storedOrganizationType(fyo);
+  // core-dev's S4: the same day (a tt99 change can't follow a posting, so
+  // this is today's type in practice).
+  const type = day
+    ? await organizationTypeOn(fyo, day)
+    : await storedOrganizationType(fyo);
   const refused =
     (type && except.includes(type)) ||
     (only.length > 0 && !(type && only.includes(type)));
@@ -81,18 +114,41 @@ export async function assertFormForCompany(
   );
 }
 
-async function applies(
+/**
+ * agent r191 (112b follow-up 8): the type a list judges by: the one in
+ * force on `asOf`, else today's; `typeOverride` (the types-in-force read)
+ * names it outright.
+ */
+export interface AppliesAt {
+  asOf?: string;
+  type?: string | null;
+}
+
+export async function typeAt(fyo: Fyo, at: AppliesAt): Promise<string | null> {
+  if ('type' in at) return at.type ?? null;
+  return at.asOf
+    ? organizationTypeOn(fyo, at.asOf)
+    : storedOrganizationType(fyo);
+}
+
+export async function formApplies(
   fyo: Fyo,
-  def: Pick<FormDefinition, 'appliesTo'>
+  def: Pick<FormDefinition, 'appliesTo'>,
+  at: AppliesAt = {}
 ): Promise<boolean> {
   const country = (await fyo.getValue('AccountingSettings', 'country')) as
     | string
     | undefined;
   if (def.appliesTo.country && def.appliesTo.country !== country) return false;
+  if (
+    def.appliesTo.exceptHiddenChart &&
+    isHiddenChartType(await typeAt(fyo, at))
+  )
+    return false;
   const except = def.appliesTo.exceptOrganizationTypes ?? [];
   const only = def.appliesTo.organizationTypes ?? [];
   if (except.length || only.length) {
-    const type = await storedOrganizationType(fyo);
+    const type = await typeAt(fyo, at);
     if (type && except.includes(type)) return false;
     if (only.length && !(type && only.includes(type))) return false;
   }
@@ -109,13 +165,22 @@ async function applies(
   return true;
 }
 
+const listFormsInput = s.object({
+  asOf: s.optional(
+    s.date(
+      "agent r191: judge `applies` by the organization type in force on this day (a position form's asOf, or a period's last day), and name it (`asOf`, `organizationType` in the answer). Without it, today's type, and the answer is as before."
+    )
+  ),
+});
+
 export const listStatutoryFormsTool: ReadTool = {
   name: 'list_statutory_forms',
   kind: 'read',
   description:
-    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN, B02-DNN, B03-DNN and F01-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart; Circular 133\'s forms don\'t apply to a company on Circular 99, organization type tt99, #110). Read one with get_statutory_form.',
-  input: s.object({}),
-  async run(ctx) {
+    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN, B02-DNN, B03-DNN and F01-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart; Circular 133\'s forms don\'t apply to a company on Circular 99, organization type tt99, #110, nor to a type that keeps that chart hidden underneath and its own circular\'s books: a household business, organization type household, or a micro-enterprise, micro). Read one with get_statutory_form.',
+  input: listFormsInput,
+  async run(ctx, input: InferShape<typeof listFormsInput.shape>) {
+    const at: AppliesAt = input.asOf ? { asOf: input.asOf } : {};
     const entries = new Map<string, Record<string, unknown>>();
     for (const def of STATUTORY_FORMS) {
       entries.set(def.id, {
@@ -135,7 +200,7 @@ export const listStatutoryFormsTool: ReadTool = {
           label: c.label,
           lines: c.lines,
         })),
-        applies: await applies(ctx.fyo, def),
+        applies: await formApplies(ctx.fyo, def, at),
       });
     }
     // #108: the account tables (F01-DNN): checks compare two columns.
@@ -159,11 +224,17 @@ export const listStatutoryFormsTool: ReadTool = {
           lines: [TOTAL_CODE, TOTAL_CODE],
           columns: c.columns,
         })),
-        applies: await applies(ctx.fyo, def),
+        applies: await formApplies(ctx.fyo, def, at),
       });
     }
     const forms = ALL_FORM_IDS.map((id) => entries.get(id)!);
-    return { count: forms.length, forms };
+    if (!input.asOf) return { count: forms.length, forms };
+    return {
+      asOf: input.asOf,
+      organizationType: await typeAt(ctx.fyo, at),
+      count: forms.length,
+      forms,
+    };
   },
 };
 
@@ -207,7 +278,9 @@ export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
       ...out.columns.map((c) =>
         csvLine([
           c.label?.local ?? c.key,
-          ...printed.map((l) => printedCell(l, c.key)),
+          ...printed.map((l) =>
+            printedCell(l, c.key, c.key === out.columns[0]?.key)
+          ),
         ])
       ),
     ].join('\n')}\n`;
@@ -226,7 +299,7 @@ export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
         l.label.local,
         l.code,
         l.note ?? '',
-        ...out.columns.map((c) => printedCell(l, c.key)),
+        ...out.columns.map((c, i) => printedCell(l, c.key, i === 0)),
       ])
     ),
   ];
@@ -285,7 +358,7 @@ export async function readStatutoryForm(
       'NOT_FOUND'
     );
   }
-  await assertFormForCompany(ctx.fyo, def);
+  await assertFormForCompany(ctx.fyo, def, def.id, args.asOf ?? args.toDate);
   if (def.kind === 'position' && (args.fromDate || args.toDate)) {
     throw fieldError(
       'fromDate',
@@ -354,9 +427,13 @@ export async function statutoryFormPdf(
   const model = await formPrintModel(ctx.fyo, read);
   const out = await renderForm(model, { fontDirs: dataFontDirs(ctx.fyo) });
   const buffer = Buffer.from(out.bytes);
-  const when = args.asOf ?? `${String(args.fromDate)}-${String(args.toDate)}`;
   return {
-    fileName: `${read.def.id}-${when}.pdf`,
+    // tools r144: the CSV's name with .pdf (exportFileName).
+    fileName: exportFileName(
+      read.def.id,
+      args.asOf ? [args.asOf] : [args.fromDate, args.toDate],
+      'pdf'
+    ),
     contentType: 'application/pdf',
     bytes: buffer.length,
     pages: out.pages,

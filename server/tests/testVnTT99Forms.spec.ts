@@ -928,6 +928,28 @@ test('B09-DN VII: each revenue sub-account on its line; the check holds them', a
   t.end();
 });
 
+test('B09-DN V.19: a fee on 3339 is its last row (verifier-2 r125 S4 2)', async (t) => {
+  const g = await company({ country: 'Vietnam', organizationType: 'tt99' });
+  await journal(g, '2026-03-01', [
+    ['6425', 2],
+    ['3339', -2],
+  ]);
+  await journal(g, '2026-03-20', [
+    ['3339', 1],
+    ['1111', -1],
+  ]);
+  const v19 = await read(g, 'get_statutory_form', {
+    form: 'VN-B09-DN-V19',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [moves(v19, '19.3339'), moves(v19, '19aT'), ties(v19)],
+    [[0, 2, 1, 1].map(M), [0, 2, 1, 1].map(M), [['taxes-equal-333', true]]],
+    'a fee of 2 payable, 1 paid: 1 owed, in the total and = 333'
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close().catch(() => undefined);
   await closeCore();

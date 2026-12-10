@@ -128,7 +128,53 @@ export interface HouseholdView {
   };
   cash: { in: string; out: string; net: string; note: string };
   book: RevenueBook;
+  /**
+   * task 112b: the period cut where the status in force changes, each
+   * span with its status, its book (null before any status, or for
+   * taxable income) and that book read for the span alone. One part when
+   * nothing changes. Older answers (and some samples) have none: see
+   * `householdParts`.
+   */
+  parts?: HouseholdPart[];
 }
+
+export interface HouseholdPart {
+  from: string;
+  to: string;
+  status: HouseholdTaxStatusValue | null;
+  book: string | null;
+  read: RevenueBook;
+}
+
+/** The view's parts; without any, the whole period as one (task 112b). */
+export function householdParts(h: HouseholdView): HouseholdPart[] {
+  if (h.parts?.length) return h.parts;
+  return [
+    {
+      from: h.from,
+      to: h.to,
+      status: h.bookFor.status,
+      book: h.bookFor.book,
+      read: h.book,
+    },
+  ];
+}
+
+/**
+ * task 112b (Product/UX S4-1): the day the year's revenue is "to": the
+ * threshold's day, but never after today (a period ending later).
+ */
+export const revenueDay = (asOf: string, today: string) =>
+  asOf > today ? { day: today, isToday: true } : { day: asOf, isToday: false };
+
+/**
+ * task 112b (Product/UX S4-2): Pacioli's 80 % line shows while it helps:
+ * under the threshold with some revenue, or near it; not once over it,
+ * and not at 0.
+ */
+export const showNearRule = (th: HouseholdThreshold) =>
+  (th.status === 'under' || th.status === 'near') &&
+  th.percentOfThreshold > 0;
 
 /** The server's three-language words in the page's language (else English). */
 export function wordsIn(w: Words3, lang: string): string {

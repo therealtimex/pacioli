@@ -27,9 +27,16 @@ const SOURCE: AccountingBookDefinition['source'] = {
 };
 const SECONDARY =
   'Layout read from a consolidated copy of TT133 Phụ lục 4 (VCCI legal database), not from the Official Gazette: secondary.';
+/**
+ * A Vietnamese chart with 911 and 4212, but not a type that keeps it
+ * hidden underneath (task 112b, the lead's decisions of 2026-12-09:
+ * hiddenChart, a household business on Circular 152, a micro-enterprise
+ * on Circular 58): it keeps its own circular's books instead.
+ */
 const APPLIES: AccountingBookDefinition['appliesTo'] = {
   country: 'Vietnam',
   accountCodes: ['911', '4212'],
+  exceptHiddenChart: true,
 };
 
 const col = (

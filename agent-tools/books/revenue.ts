@@ -7,8 +7,9 @@
  *   a till sale (a SalesInvoice with tillSession);
  * - `businessLineShares`: an invoice's revenue shared by its lines' amounts
  *   over the business lines of their items (Item.businessLine, free text),
- *   the last line taking what rounding leaves, so the shares add up to the
- *   voucher exactly;
+ *   each rounded to the company currency's minor unit (whole đồng for VND;
+ *   task 112b, core-dev-2's S3-1), the last line taking what rounding
+ *   leaves, so the shares add up to the voucher exactly;
  * - `tillSales`: the till's posted sales read from the documents (each
  *   submitted, live till invoice's net total at its rate), not the ledger,
  *   for the book's tie.
@@ -17,6 +18,8 @@ import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
 import { LedgerEntry } from 'reports/types';
+import { getCurrencyMinorUnit } from 'utils/currency';
+import { companyCurrency } from '../helpers';
 import { formAccountNumbers } from '../forms/validate';
 import { ledgerRows } from '../tools/statements';
 
@@ -171,6 +174,8 @@ export async function businessLineShares(
       if (line) lineOfItem.set(String(r.name), line);
     }
   const code = await accountCodes(fyo);
+  // task 112b (core-dev-2's S3-1): a share is in the currency's minor unit.
+  const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
   for (const v of vouchers) {
     const all =
       v.referenceType === 'SalesInvoice'
@@ -194,7 +199,7 @@ export async function businessLineShares(
       const share =
         i === lines.length - 1
           ? v.net.sub(given)
-          : v.net.mul(l.amount.float).div(total.float).round(2);
+          : v.net.mul(l.amount.float).div(total.float).round(decimals);
       given = given.add(share);
       const line = lineOfItem.get(l.item) ?? NO_BUSINESS_LINE;
       byLine.set(line, (byLine.get(line) ?? fyo.pesa(0)).add(share));

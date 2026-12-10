@@ -4,6 +4,7 @@
  * value, and keeps the server's label for a type it doesn't know yet.
  */
 import type { OrganizationTypeOption } from './setup';
+import type { CompanyView } from './views';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -78,4 +79,45 @@ export function chartChange(
       : 'settings.orgType.chartChanges',
     chart: to,
   };
+}
+
+/**
+ * Task 112b (the lead, 12-09): the types that keep TT133's chart hidden
+ * underneath and their own circular's books (the server's `hiddenChart`,
+ * models/organizationType; the page's tests pin the two lists equal): a
+ * household business (Circular 152/2025), a micro-enterprise (Circular
+ * 58/2026). Circular 133's DNN books and forms are not theirs.
+ */
+export const HIDDEN_CHART_TYPES: readonly string[] = ['micro', 'household'];
+
+/** The company's type when it keeps TT133's chart hidden, else null. */
+export const hiddenChartType = (
+  cv: CompanyView | null | undefined
+): string | null =>
+  cv?.organizationType && HIDDEN_CHART_TYPES.includes(cv.organizationType)
+    ? cv.organizationType
+    : null;
+
+/**
+ * ui r148a (Product/UX 112b S2): the server's refusal of a form for the
+ * company's organization type (BUSINESS_RULE_VIOLATION, details.reason
+ * FORM_NOT_FOR_ORGANIZATION_TYPE), which the CIT pages meet through
+ * B02-DNN: the hidden-chart type it names ('household', 'micro'), 'another'
+ * for another type, null for any other error. The page says it in its
+ * own words, never the server's.
+ */
+export function formTypeRefusal(err: unknown): string | null {
+  const e = err as {
+    code?: unknown;
+    details?: { reason?: unknown; organizationType?: unknown } | null;
+  } | null;
+  if (
+    e?.code !== 'BUSINESS_RULE_VIOLATION' ||
+    e.details?.reason !== 'FORM_NOT_FOR_ORGANIZATION_TYPE'
+  )
+    return null;
+  const type = e.details.organizationType;
+  return typeof type === 'string' && HIDDEN_CHART_TYPES.includes(type)
+    ? type
+    : 'another';
 }

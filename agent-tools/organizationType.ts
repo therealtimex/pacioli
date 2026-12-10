@@ -65,19 +65,27 @@ const NOTHING = 'Nothing was changed.';
  */
 export async function organizationTypeSettings(fyo: Fyo) {
   const today = await companyToday(fyo);
-  const pending = await pendingOrganizationType(fyo, today);
   return {
     organizationType: await organizationTypeOn(fyo, today),
     organizationTypes: offeredOrganizationTypes(await companyCountryCode(fyo)),
-    ...(pending
-      ? {
-          organizationTypeChange: {
-            value: pending.toType,
-            effectiveFrom: pending.effectiveFrom,
-          },
-        }
-      : {}),
+    ...(await heldOrganizationTypeChange(fyo)),
   };
+}
+
+/**
+ * tools r144: `organizationTypeChange` ({value, effectiveFrom}) while a
+ * change waits for its day, else nothing (get_company_context).
+ */
+export async function heldOrganizationTypeChange(fyo: Fyo) {
+  const pending = await pendingOrganizationType(fyo, await companyToday(fyo));
+  return pending
+    ? {
+        organizationTypeChange: {
+          value: pending.toType,
+          effectiveFrom: pending.effectiveFrom,
+        },
+      }
+    : {};
 }
 
 /**
@@ -142,6 +150,15 @@ export async function setOrganizationType(
   actionId: string | null;
   /** #116: the day it takes effect (null: no change). */
   effectiveFrom: string | null;
+  /**
+   * tools r144: the change waits for that day (a fiscal year's start), so
+   * today's type stays: a new held change, or the same one asked again.
+   */
+  held: boolean;
+  /** tools r144: a held change taken back (the type stays as it is). */
+  takenBack: boolean;
+  /** tools r144: the type in force today, after the request. */
+  now: string | null;
 }> {
   const code = await companyCountryCode(fyo);
   const country = String(fyo.singles.AccountingSettings?.country ?? code);
@@ -167,6 +184,9 @@ export async function setOrganizationType(
         changed: false,
         actionId: null,
         effectiveFrom: pending.effectiveFrom,
+        held: true,
+        takenBack: false,
+        now: before,
       };
     if (def.value !== before)
       throw new AgentToolError(
@@ -216,6 +236,9 @@ export async function setOrganizationType(
       changed: true,
       actionId,
       effectiveFrom: pending.effectiveFrom,
+      held: false,
+      takenBack: true,
+      now: before,
     };
   }
   if (before === def.value)
@@ -224,6 +247,9 @@ export async function setOrganizationType(
       changed: false,
       actionId: null,
       effectiveFrom: null,
+      held: false,
+      takenBack: false,
+      now: before,
     };
 
   const from = await currentChart(fyo, before);
@@ -310,7 +336,62 @@ export async function setOrganizationType(
     });
     return id;
   });
-  return { value: def.value, changed: true, actionId, effectiveFrom };
+  const held = effectiveFrom > today;
+  return {
+    value: def.value,
+    changed: true,
+    actionId,
+    effectiveFrom,
+    held,
+    takenBack: false,
+    now: held ? before : def.value,
+  };
+}
+
+/**
+ * tools r144 (lead: "Yes, change it" to micro on a company that posted this
+ * year said nothing of the wait): what a request for the type did, in
+ * fields and words, for the settings reply (`organizationTypeRequest`).
+ * - `held`: the change waits for `effectiveFrom` (a fiscal year's start);
+ *   the type stays `now` until then. Asked again, `changed` is false and
+ *   the words say it is already set for that day.
+ * - `takenBack`: a held change taken back; the type stays `now`.
+ * - Neither: it took effect today (`changed`), or it was already the type.
+ */
+export async function organizationTypeRequestWords(
+  fyo: Fyo,
+  r: Awaited<ReturnType<typeof setOrganizationType>>
+) {
+  const types = offeredOrganizationTypes(await companyCountryCode(fyo));
+  const label = (v: string | null) =>
+    v === null ? 'none' : types.find((x) => x.value === v)?.label ?? v;
+  let words: string;
+  if (r.takenBack)
+    words = `The change waiting for ${r.effectiveFrom!} is taken back: the type stays ${label(
+      r.now
+    )}.`;
+  else if (r.held && r.changed)
+    words = `Set to change to ${label(
+      r.value
+    )} from ${r.effectiveFrom!}, the start of a fiscal year: a change into or out of micro waits for one (Circular 58/2026 Art. 4(3)–(4)), and this year has posted entries. Until then the type stays ${label(
+      r.now
+    )}.`;
+  else if (r.held)
+    words = `Nothing changed: the type is already set to change to ${label(
+      r.value
+    )} from ${r.effectiveFrom!}. Until then it stays ${label(r.now)}.`;
+  else if (r.changed)
+    words = `Changed to ${label(r.value)} from ${r.effectiveFrom ?? 'today'}.`;
+  else words = `Nothing changed: the type was already ${label(r.value)}.`;
+  return {
+    value: r.value,
+    changed: r.changed,
+    held: r.held,
+    takenBack: r.takenBack,
+    effectiveFrom: r.effectiveFrom,
+    now: r.now,
+    words,
+  };
 }
 
 /** #116: the dated row of a change (OrganizationTypeChange). */

@@ -8,22 +8,30 @@
  * and letters, with its self-check (AccountingBookSheet). CSV for
  * everyone; Save as PDF for the owner and an approver (the server refuses
  * a viewer the PDF, so a viewer isn't offered it). A read-only preview.
+ *
+ * Task 112b (the lead's decisions, 12-09): a type that keeps TT133's
+ * chart hidden (a household business, a micro-enterprise) keeps its own
+ * circular's books. Circular 133's DNN books don't apply to it, so they
+ * aren't listed for it; asked for by address, the page says so in words.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { session, t } from '../lib/session';
+import { hiddenChartType } from '../lib/organizationType';
 import {
   accountOutside,
   bookAccounts,
   bookCode,
   bookFieldRefusal,
   bookParams,
+  microBooksLines,
   narrowing,
   readerBookName,
   sectionAccounts,
   sectionParties,
   type AccountingBook,
   type BookSummary,
+  type MicroBooksToday,
 } from '../lib/accountingBooks';
 import { csvFileName } from '../lib/statements';
 import { api, handleError, token } from '../lib/useApi';
@@ -46,15 +54,33 @@ const route = useRoute();
 const router = useRouter();
 const period = usePeriod();
 
-const list = useLoad(
-  async () =>
-    (
-      await api.view<{
-        accountingBooks: { count: number; books: BookSummary[] };
-      }>(token(), 'accounting-books')
-    ).accountingBooks.books
+/** tools r144: the list, and a micro-enterprise's books today (`micro`). */
+const microToday = ref<MicroBooksToday | null>(null);
+const list = useLoad(async () => {
+  const out = (
+    await api.view<{
+      accountingBooks: {
+        count: number;
+        books: BookSummary[];
+        micro?: MicroBooksToday;
+      };
+    }>(token(), 'accounting-books')
+  ).accountingBooks;
+  microToday.value = out.micro ?? null;
+  return out.books;
+});
+const hidden = computed(() => hiddenChartType(session.companyView));
+const all = computed(() => list.data.value ?? []);
+/** The books offered: for a hidden-chart type, only those that apply. */
+const books = computed(() =>
+  hidden.value ? all.value.filter((b) => b.applies) : all.value
 );
-const books = computed(() => list.data.value ?? []);
+/** Such a company's address naming a book that isn't its own (a DNN book). */
+const notOwn = computed<BookSummary | null>(() => {
+  if (!hidden.value) return null;
+  const id = String(route.query.book ?? '');
+  return all.value.find((b) => b.id === id && !b.applies) ?? null;
+});
 /** The book in the address, when the list has it and it applies. */
 const chosen = computed<BookSummary | null>(() => {
   const id = String(route.query.book ?? '');
@@ -172,19 +198,6 @@ async function csv() {
 }
 
 /**
- * One name for the CSV and the PDF (Product/UX 108b S4-4): the book's code,
- * its narrowing, its dates.
- */
-const fileName = (ext: 'csv' | 'pdf') =>
-  csvFileName(
-    bookCode(chosen.value?.id ?? ''),
-    account.value,
-    party.value,
-    period.value.from,
-    period.value.to
-  ).replace(/\.csv$/, `.${ext}`);
-
-/**
  * The layout note in the reader's language (Product/UX 108b S3-3): the
  * page's own words for a book it knows, else the server's note.
  */
@@ -198,13 +211,32 @@ function layoutNote(b: AccountingBook['book']) {
 const canPdf = computed(() => session.role === 'approver');
 const pdfBusy = ref(false);
 const pdfError = ref('');
+/**
+ * tools r144b (Product/UX S4): one name for the book's CSV and PDF, the
+ * book's whole id as the server's PDF has it:
+ * "VN-S03a-DNN_2026-01-01_2026-12-31.csv" and the same with ".pdf".
+ * ui r147 (Product/UX 108b S4-4): a narrowed book's name carries its
+ * narrowing after the id ("VN-S12-DNN_131_<party>_…"), so two narrowings
+ * don't share a file name.
+ */
+function bookFileName(ext: 'csv' | 'pdf'): string {
+  if (!chosen.value) return `book.${ext}`;
+  return csvFileName(
+    chosen.value.id,
+    account.value,
+    party.value,
+    period.value.from,
+    period.value.to
+  ).replace(/\.csv$/, `.${ext}`);
+}
 async function savePdf() {
   if (!chosen.value) return;
   pdfBusy.value = true;
   pdfError.value = '';
   try {
     const p = await api.bookPdf(token(), params());
-    downloadBytes(p.bytes, fileName('pdf'));
+    // tools r144b (Product/UX S4): the CSV's name, with .pdf.
+    downloadBytes(p.bytes, bookFileName('pdf'));
   } catch (err) {
     pdfError.value = handleError(err);
   } finally {
@@ -290,7 +322,24 @@ watch(
     data-test="accounting-books"
   >
     <h1 class="text-2xl font-semibold">{{ t('books.title') }}</h1>
-    <p class="text-text-muted max-w-3xl">
+    <p v-if="hidden" class="text-text-muted max-w-3xl">
+      {{ t(`books.intro.${hidden}`) }}
+      <template v-if="hidden === 'micro' && microToday">
+        <template
+          v-for="(line, i) in microBooksLines(microToday, t, session.lang)"
+          :key="i"
+          >{{ ' ' }}<span data-test="books-micro">{{ line }}</span></template
+        >
+      </template>
+      <router-link
+        v-if="hidden === 'household'"
+        class="link"
+        :to="{ name: 'household' }"
+        data-test="books-household-link"
+        >{{ t('forms.householdLink') }}</router-link
+      >
+    </p>
+    <p v-else class="text-text-muted max-w-3xl">
       {{ t('books.intro') }}
       <router-link
         class="link"
@@ -308,9 +357,22 @@ watch(
 
     <!-- No book chosen: the list. -->
     <template v-if="list.data.value && !chosen">
-      <Alert v-if="route.query.book" tone="warn" data-test="book-unknown">{{
-        t('books.unknown', { book: String(route.query.book) })
+      <Alert v-if="notOwn" tone="info" data-test="book-not-own">{{
+        t(`books.notOwn.${hidden}`, { book: bookCode(notOwn.id) })
       }}</Alert>
+      <Alert
+        v-else-if="route.query.book"
+        tone="warn"
+        data-test="book-unknown"
+        >{{ t('books.unknown', { book: String(route.query.book) }) }}</Alert
+      >
+      <p
+        v-if="hidden && !books.length"
+        class="text-text-muted"
+        data-test="books-none-yet"
+      >
+        {{ t('books.noneYet') }}
+      </p>
       <AccountingBookList :books="books" :query="keep" />
     </template>
 
@@ -353,7 +415,7 @@ watch(
         <CsvButton
           v-if="!hasProblem"
           :fetch-csv="csv"
-          :file-name="fileName('csv')"
+          :file-name="bookFileName('csv')"
         />
         <Button
           v-if="canPdf && !hasProblem"

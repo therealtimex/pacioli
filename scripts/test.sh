@@ -83,10 +83,15 @@
 # with testTt99TaxPreviews (#110, agent r187); 345 with testMicroPack116
 # (#116 round 116-1, tools r142); 347 with testHousehold112 and
 # testHouseholdPage (#112, task 112); 348 with testEInvoiceAdjustingAgent
-# (#114 6a-agent, agent r188).
+# (#114 6a-agent, agent r188); 350 with testHousehold112b and
+# testHousehold112bPage (#112, task 112b); 351 with testMicroBooks116
+# (#116 round 116-2, core2 r126); 352 with testUiR148a (#112, ui r148a);
+# 354 with testPdfText144 and testTools144Ui (#116 #108, tools r144);
+# 355 with testVatReturnLoyalty (#109, agent r190); 356 with
+# testFormsByTypeInForce (#112 #116, agent r191).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=348
+MIN_SPEC_FILES=356
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
