@@ -81,6 +81,7 @@ import {
   CorpChart,
   corpChart,
   equityMovements,
+  paidFromOpening,
   placeAccount,
   placeLAccount,
   scheduleLBalances,
@@ -262,6 +263,12 @@ interface Distribution {
   party: string | null;
   referenceType: string;
   referenceName: string;
+  /**
+   * tools r154b (core2 r139d's paidFromOpening, Product/UX r154 S2-2): paid
+   * this year on a distributions payable owed at the year's start, so made
+   * this year. `account` is the payable.
+   */
+  declaredBefore?: true;
 }
 
 /** Equity accounts on Schedule L's retained earnings: where distributions are booked. */
@@ -576,6 +583,24 @@ async function yearFigures(
     if (m.kind === 'stock') stockMoves.push(d);
     else distributions.push(d);
   }
+  // Declared before the year, paid in it: made this year (I-1120S 16d;
+  // IRC §1368(a)), so this year's, by the payable row's shareholder.
+  for (const p of await paidFromOpening(
+    fyo,
+    chart,
+    distributionAccounts(chart),
+    { fromDate, toDate }
+  ))
+    distributions.push({
+      date: p.date,
+      account: p.account,
+      amount: toCents(p.amount),
+      kind: p.kind,
+      party: p.party,
+      referenceType: p.referenceType,
+      referenceName: p.referenceName,
+      declaredBefore: true,
+    });
   k['16d'] = distributions.reduce((t, d) => t + d.amount, 0n);
   k['18'] = table.scheduleK
     .filter((l) => l.in18 && k[l.line] !== undefined)
@@ -1387,6 +1412,25 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       )}): not in this year's line 16d, on no K-1 and out of the AAA. Line 16d takes the distributions made in the year (${
         table.instructions
       }, Line 16d; IRC §1368(a)), so they count in the year they're paid: the preparer's.`,
+    });
+  const earlier = f.distributions.filter((d) => d.declaredBefore);
+  if (earlier.length)
+    forThePreparer.push({
+      item: 'distributions-declared-before',
+      line: 'K 16d',
+      amount: fromCents(earlier.reduce((t, d) => t + d.amount, 0n)),
+      note: `Distributions declared before this year and paid in it (${earlier
+        .map(
+          (d) =>
+            `${d.party ? `${d.party} ` : ''}${fromCents(d.amount)} paid ${
+              d.date
+            }${d.kind === 'property' ? ' in property' : ''}`
+        )
+        .join(
+          '; '
+        )}): in this year's line 16d, the K-1s and the AAA, since a distribution counts in the year it is made (${
+        table.instructions
+      }, Line 16d; IRC §1368(a)).`,
     });
   if (f.stockMoves.length)
     forThePreparer.push({

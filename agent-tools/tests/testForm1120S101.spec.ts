@@ -1098,6 +1098,157 @@ test('out-of-proportion: the percentage rounds half up (11,000 of 41,000 is 26.8
   t.end();
 });
 
+/** An S corporation with A 60 / B 40 from 2025-01-01, the AAA stated 0. */
+async function sixtyForty(
+  t: test.Test,
+  name: string,
+  opening: [string, number, number, string?][]
+) {
+  const f = await company(name);
+  await own(f, 'Marketable Securities', 'Investments');
+  await own(f, PAYABLE, 'Current Liabilities');
+  await post(f, '2025-01-01', opening, 'Opening Entry');
+  for (const [party, shares] of [
+    [A, 60],
+    [B, 40],
+  ] as [string, number][])
+    t.equal(
+      (
+        await settings(f, {
+          shareholding: { kind: 'issued', date: '2025-01-01', party, shares },
+        })
+      ).status,
+      200,
+      `${name}: ${shares} shares to ${party}`
+    );
+  t.equal(
+    (
+      await settings(f, {
+        sCorpOpeningAAA: { fiscalYear: '2025', amount: '0' },
+      })
+    ).status,
+    200,
+    `${name}: the AAA opens at 0`
+  );
+  await post(f, '2025-02-01', [
+    ['Cash', 20000, 0],
+    ['Sales', 0, 20000],
+  ]);
+  return f;
+}
+
+test('W1, Product/UX r154 S2-1 + S2-2: one declaration with a payable row per shareholder, only one paid; 500 owed at the start, paid this year', async (t) => {
+  const W = await sixtyForty(t, 'Form 1120-S Per Shareholder Inc', [
+    ['Cash', 100000, 0],
+    [PAYABLE, 0, 500, B],
+    ['Capital Stock', 0, 99500],
+  ]);
+  await post(W, '2025-03-01', [
+    [PAYABLE, 500, 0, B],
+    ['Cash', 0, 500],
+  ]);
+  await post(W, '2025-12-18', [
+    [DIST, 1800, 0, A],
+    [DIST, 1200, 0, B],
+    [PAYABLE, 0, 1800, A],
+    [PAYABLE, 0, 1200, B],
+  ]);
+  await post(W, '2025-12-27', [
+    [PAYABLE, 1800, 0, A],
+    ['Cash', 0, 1800],
+  ]);
+  const r = await summary(W);
+  const item = (id: string) => r.forThePreparer.find((x: Any) => x.item === id);
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      k1(r).map((x: Any[]) => [x[0], x[x.length - 1]]),
+      item('property-distributions')?.amount ?? null,
+      item('distributions-declared-not-paid')?.amount,
+      item('distributions-declared-before')?.amount,
+    ],
+    [
+      '2300.00',
+      [
+        [A, '16 D:1800.00'],
+        [B, '16 D:500.00'],
+      ],
+      null,
+      '1200.00',
+      '500.00',
+    ],
+    'A paid 1,800 in cash, all A’s; B’s 1,200 still owed (no property for anyone); B’s 500 owed at the start and paid 03-01 is this year’s: 16d 2,300'
+  );
+  t.deepEqual(
+    m2(r).filter((x: Any[]) => x[0] === '7'),
+    [['7', '2300.00']],
+    'the AAA takes the 500 paid this year too'
+  );
+  t.match(
+    item('distributions-declared-not-paid').note,
+    /\(Shareholder B \(synthetic\) 1200\.00 declared 2025-12-18\)/,
+    'only B’s 1,200 is owed (Product/UX S4: with its amount)'
+  );
+  t.match(
+    item('distributions-declared-before').note,
+    /^Distributions declared before this year and paid in it \(Shareholder B \(synthetic\) 500\.00 paid 2025-03-01\): in this year's line 16d, the K-1s and the AAA, since a distribution counts in the year it is made \(.*Line 16d; IRC §1368\(a\)\)\.$/,
+    'in words'
+  );
+  t.end();
+});
+
+test('W2, Product/UX r154 S3: a shareholder’s own settlement goes to their own declaration before an unnamed one', async (t) => {
+  const W = await sixtyForty(t, 'Form 1120-S Named First Inc', [
+    ['Cash', 100000, 0],
+    ['Marketable Securities', 2000, 0],
+    ['Capital Stock', 0, 102000],
+  ]);
+  await post(W, '2025-12-20', [
+    [DIST, 2000, 0],
+    [PAYABLE, 0, 2000],
+  ]);
+  await post(W, '2025-12-28', [
+    [PAYABLE, 1000, 0],
+    ['Cash', 0, 1000],
+  ]);
+  await post(W, '2025-12-29', [
+    [DIST, 2000, 0, B],
+    [PAYABLE, 0, 2000, B],
+  ]);
+  await post(W, '2025-12-30', [
+    [PAYABLE, 2000, 0, B],
+    ['Marketable Securities', 0, 2000],
+  ]);
+  const r = await summary(W);
+  const item = (id: string) => r.forThePreparer.find((x: Any) => x.item === id);
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      k1(r).map((x: Any[]) => [x[0], x[x.length - 1]]),
+      item('property-distributions')?.amount,
+      item('distributions-not-named')?.amount,
+      item('distributions-declared-not-paid')?.amount,
+    ],
+    [
+      '3000.00',
+      [
+        [A, '16 D:0.00'],
+        [B, '16 D:2000.00'],
+      ],
+      '2000.00',
+      '1000.00',
+      '1000.00',
+    ],
+    'B’s securities settle B’s own 12-29 declaration; the unnamed 12-20 one gets the 1,000 cash and stays 1,000 owed'
+  );
+  t.match(
+    item('distributions-declared-not-paid').note,
+    /\(1000\.00 declared 2025-12-20\)/,
+    'the unnamed declaration owes 1,000'
+  );
+  t.end();
+});
+
 test('T, tax-exempt interest (core2 r139’s key): K 16a and box 16 A, in neither line 18 nor the AAA; M-1 5a and line 3; total assets at the M-3 limit', async (t) => {
   const T = await company('Form 1120-S Tax Exempt Inc');
   for (const [name, parent] of [
