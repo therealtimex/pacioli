@@ -163,7 +163,7 @@ export const getTrialBalance: ReadTool = {
       if (
         bucket === 'period' &&
         entry.referenceType === 'JournalEntry' &&
-        openers.has(entry.referenceName as string)
+        openers.has(entry.referenceName)
       ) {
         bucket = 'opening';
       }
@@ -173,8 +173,8 @@ export const getTrialBalance: ReadTool = {
       }
 
       const key = args.byParty
-        ? `${entry.account as string}\u0000${entry.party ?? ''}`
-        : (entry.account as string);
+        ? `${entry.account}\u0000${entry.party ?? ''}`
+        : entry.account;
       if (!sums.has(key)) {
         sums.set(key, {
           opening: { debit: zero(), credit: zero() },
