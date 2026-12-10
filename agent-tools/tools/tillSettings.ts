@@ -464,6 +464,45 @@ export const setTillSettingsTool: WriteTool = {
       else methods.push({ method: m.method, account: res.name });
     }
     if (issues.length) throw validationError(issues);
+    // #74 (agent r200, plan §5): a method's account re-pointed while a till
+    // session holds draft payments with it would leave that session's
+    // payments on two accounts. Refused until those sessions are posted.
+    for (const m of methods) {
+      const current = (await fyo.getValue(
+        ModelNameEnum.PaymentMethod,
+        m.method,
+        'account'
+      )) as string | null;
+      if ((current || null) === m.account) continue;
+      const drafts = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+        fields: ['name', 'tillSession'],
+        filters: {
+          paymentMethod: m.method,
+          submitted: false,
+          cancelled: false,
+        },
+      })) as { name: string; tillSession: string | null }[];
+      const sessions = [
+        ...new Set(drafts.map((d) => d.tillSession).filter(Boolean)),
+      ].sort() as string[];
+      if (sessions.length)
+        throw new AgentToolError(
+          'CONFLICT',
+          `Payment method "${m.method}" has draft payments in till session${
+            sessions.length > 1 ? 's' : ''
+          } ${sessions.join(', ')}, not posted: moving it to ${
+            m.account
+          } now would put that session's payments on two accounts. Close and post ${
+            sessions.length > 1 ? 'those sessions' : 'that session'
+          } first. Nothing was changed.`,
+          {
+            field: 'paymentMethods',
+            reason: 'METHOD_IN_OPEN_SESSION',
+            method: m.method,
+            sessions,
+          }
+        );
+    }
     if (creating && !input.till) {
       const open = await unpostedSessionsOf(fyo, null);
       if (open.length)
