@@ -1,0 +1,373 @@
+/**
+ * core2 r131b (Product/UX r131 S2-1, S2-2, S3; the lead): Accounting books
+ * and the household page after a household's status changes mid-year, and
+ * a Circular 99 company's books, the server mocked, on synthetic pages only
+ * (shared rule 9):
+ * 1. a household's books: its statuses' own first, the others folded; a
+ *    status book opens on its status's days, said in words;
+ * 2. the household page: S2c, S2d and S2e-HKD under S2b-HKD, each linked to
+ *    Accounting books on its part's days;
+ * 3. a Circular 99 company: Circular 99's words, its own books first, the
+ *    others folded; Statutory forms links to "Accounting books (Circular
+ *    99)";
+ * 4. the words in en, vi and pl.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import { HOUSEHOLD_SPLIT } from '../gallery/sample/household';
+import type { HouseholdView } from '../src/lib/household';
+import { allNodes, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const src = path.resolve(__dirname, '../src');
+const SHEET = path.join(src, 'components/HouseholdSheet.vue');
+const FORMS = path.join(src, 'pages/StatutoryForms.vue');
+const BOOKS = path.join(src, 'pages/AccountingBooks.vue');
+const TOKEN = 'synthetic-owner-key';
+
+let shared: typeof import('../src/lib/session') | null = null;
+function ses() {
+  if (!shared) {
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!('window' in g))
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+  }
+  return shared;
+}
+function signedIn(lang: Lang, organizationType: string) {
+  const s = ses();
+  s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, {
+    lang,
+    company: { id: 'sample-vn', name: 'Mẫu (sample)', currency: 'VND' },
+    companyView: {
+      companyName: 'Mẫu',
+      currency: 'VND',
+      country: 'Vietnam',
+      organizationType,
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+    },
+  });
+}
+
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const handleError = (e: unknown) =>
+  e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
+
+let reads: { name: string; query: Record<string, unknown> }[] = [];
+function mocks(answer: (name: string, q: Record<string, unknown>) => unknown) {
+  const api = {
+    view: async (_token: string, name: string, query: Any = {}) => {
+      reads.push({ name, query });
+      return answer(name, query);
+    },
+    bookPdf: async () => ({
+      bytes: new Uint8Array([37]),
+      mediaType: 'application/pdf',
+      fileName: 'x.pdf',
+    }),
+  };
+  return {
+    'lib/build': { ...build, checkBuild: async () => false },
+    'lib/useApi': { api, token: () => TOKEN, handleError },
+    'lib/download': { downloadBytes() {} },
+  };
+}
+
+const FIRST = { from: '2026-01-01', to: '2026-06-30' };
+const SECOND = { from: '2026-07-01', to: '2026-12-31' };
+const BOOK = (
+  id: string,
+  applies: boolean,
+  more: { kept?: boolean; days?: { from: string; to: string } | null } = {}
+) => ({
+  id,
+  country: 'Vietnam',
+  name: { local: `Sổ ${id}`, en: id },
+  basis: 'Thông tư (synthetic)',
+  source: { text: 'x', url: 'https://example.invalid/', kind: 'secondary' },
+  reads: { kind: 'journal' },
+  columns: [],
+  status: 'preview',
+  statusNote: '',
+  applies,
+  ...more,
+});
+/** A household on % of revenue, then on taxable income from 07-01. */
+const HOUSEHOLD_LIST = {
+  accountingBooks: {
+    count: 8,
+    books: [
+      BOOK('VN-S03a-DNN', false),
+      BOOK('VN-S1a-HKD', true, { kept: false, days: null }),
+      BOOK('VN-S2a-HKD', true, { kept: true, days: FIRST }),
+      BOOK('VN-S2b-HKD', true, { kept: true, days: SECOND }),
+      BOOK('VN-S2c-HKD', true, { kept: true, days: SECOND }),
+      BOOK('VN-S2d-HKD', true, { kept: true, days: SECOND }),
+      BOOK('VN-S2e-HKD', true, { kept: true, days: SECOND }),
+      BOOK('VN-S3a-HKD', true, { kept: true, days: null }),
+    ],
+  },
+};
+const ANY_BOOK = (id: string) => ({
+  accountingBook: {
+    book: BOOK(id, true),
+    from: '',
+    to: '',
+    currency: 'VND',
+    columns: [],
+    sections: [],
+    checks: [],
+  },
+});
+const answer = (list: unknown) => (name: string, q: Record<string, unknown>) =>
+  name === 'accounting-books' ? list : ANY_BOOK(String(q.book));
+const ids = (nodes: TestNode[]) => nodes.map((n) => n.props['data-book']);
+const hrefs = (n: TestNode | null) =>
+  n
+    ? allNodes(n)
+        .map((x) => x.props?.href)
+        .filter((h): h is string => typeof h === 'string')
+    : [];
+
+/* ------------------------------------------------------------------ */
+
+test('r131b 1: a household’s own books first, the others folded; a status book opens on its status’s days', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang, 'household');
+    const m = words(lang);
+    const page = await mountPage(BOOKS, {
+      route: '/books',
+      mocks: mocks(answer(HOUSEHOLD_LIST)),
+    });
+    await settle(8);
+    const others = page.one('books-others');
+    const own = page
+      .byTest('book-item')
+      .filter((n) => !allNodes(others!).includes(n));
+    t.deepEqual(
+      ids(own),
+      [
+        'VN-S2a-HKD',
+        'VN-S2b-HKD',
+        'VN-S2c-HKD',
+        'VN-S2d-HKD',
+        'VN-S2e-HKD',
+        'VN-S3a-HKD',
+      ],
+      `${lang}: the books a status of the year keeps, and S3a-HKD`
+    );
+    t.deepEqual(
+      ids(allNodes(others!).filter((n) => n.props['data-test'] === 'book-item')),
+      ['VN-S1a-HKD'],
+      `${lang}: S1a-HKD folded; no DNN book at all`
+    );
+    t.ok(
+      flat(others).includes(m['books.others.household'].replace('{n}', '1')),
+      `${lang}: the fold says why, with its count`
+    );
+    const link = (id: string) =>
+      hrefs(page.where('data-book', id)[0]).find((h) => h.includes('book='));
+    t.deepEqual(
+      [link('VN-S2c-HKD'), link('VN-S2a-HKD'), link('VN-S3a-HKD')],
+      [
+        '/books?book=VN-S2c-HKD&from=2026-07-01&to=2026-12-31',
+        '/books?book=VN-S2a-HKD&from=2026-01-01&to=2026-06-30',
+        '/books?book=VN-S3a-HKD',
+      ],
+      `${lang}: each status book opens on its status’s days; S3a-HKD on the year`
+    );
+    page.unmount();
+  }
+
+  // By address, no period: the status's days are read, and said.
+  signedIn('en', 'household');
+  reads = [];
+  const bare = await mountPage(BOOKS, {
+    route: '/books?book=VN-S2c-HKD',
+    mocks: mocks(answer(HOUSEHOLD_LIST)),
+  });
+  await settle(10);
+  t.deepEqual(
+    reads
+      .filter((r) => r.name === 'accounting-book')
+      .map((r) => [r.query.book, r.query.from, r.query.to]),
+    [['VN-S2c-HKD', '2026-07-01', '2026-12-31']],
+    'S2c-HKD read on the taxable-income days, not the year'
+  );
+  t.ok(
+    flat(bare.one('book-status-days')).startsWith(
+      words('en')['books.statusDays'].split('{from}')[0]
+    ),
+    'the days are said'
+  );
+  bare.unmount();
+
+  // A period in the address wins.
+  reads = [];
+  const chosen = await mountPage(BOOKS, {
+    route: '/books?book=VN-S2c-HKD&from=2026-01-01&to=2026-12-31',
+    mocks: mocks(answer(HOUSEHOLD_LIST)),
+  });
+  await settle(10);
+  t.deepEqual(
+    reads
+      .filter((r) => r.name === 'accounting-book')
+      .map((r) => [r.query.from, r.query.to]),
+    [['2026-01-01', '2026-12-31']],
+    'the period chosen is read'
+  );
+  chosen.unmount();
+});
+
+test('r131b 2: the household page lists S2c, S2d and S2e-HKD under S2b-HKD, each on its part’s days', async (t) => {
+  const h = JSON.parse(JSON.stringify(HOUSEHOLD_SPLIT)) as HouseholdView;
+  const parts = h.parts!;
+  const last = parts[parts.length - 1];
+  last.status = 'taxableIncome';
+  last.book = 'VN-S2b-HKD';
+  last.otherBooks = ['VN-S2c-HKD', 'VN-S2d-HKD', 'VN-S2e-HKD'].map((id) => ({
+    id,
+    name: { local: `Sổ ${id}`, en: id },
+  }));
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang, 'household');
+    const page = await mountPage(SHEET, {
+      props: { h },
+      mocks: mocks(() => ({})),
+    });
+    await settle(4);
+    const lists = page.byTest('household-other-books');
+    t.equal(lists.length, 1, `${lang}: one list, under the S2b-HKD part`);
+    t.ok(
+      flat(lists[0]).includes(words(lang)['household.otherBooks']),
+      `${lang}: said in the page’s language`
+    );
+    t.deepEqual(
+      page
+        .byTest('household-other-book')
+        .map((n) => [n.props['data-book'], hrefs(n)[0]]),
+      ['VN-S2c-HKD', 'VN-S2d-HKD', 'VN-S2e-HKD'].map((id) => [
+        id,
+        `/books?book=${id}&from=${last.from}&to=${last.to}`,
+      ]),
+      `${lang}: each linked on the part’s own days`
+    );
+    page.unmount();
+  }
+});
+
+test('r131b 3: a Circular 99 company: its words, its own books first, the others folded; Forms says Circular 99', async (t) => {
+  const list = {
+    accountingBooks: {
+      count: 4,
+      books: [
+        BOOK('VN-S03a-DNN', false),
+        BOOK('VN-S03b-DNN', false),
+        BOOK('VN-S03a-DN', true),
+        BOOK('VN-S1a-HKD', false),
+      ],
+    },
+  };
+  for (const [type, intro, link] of [
+    ['tt99', 'books.intro.tt99', 'forms.booksLink.tt99'],
+    ['tt133', 'books.intro', 'forms.booksLink'],
+  ] as const) {
+    for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+      signedIn(lang, type);
+      const m = words(lang);
+      const page = await mountPage(BOOKS, {
+        route: '/books',
+        mocks: mocks(answer(list)),
+      });
+      await settle(8);
+      t.ok(
+        flat(page.one('accounting-books')).includes(m[intro]),
+        `${type} ${lang}: ${intro}`
+      );
+      const items = ids(page.byTest('book-item'));
+      const others = page.one('books-others');
+      t.deepEqual(
+        [items[0], items.slice(1)],
+        type === 'tt99'
+          ? ['VN-S03a-DN', ['VN-S03a-DNN', 'VN-S03b-DNN', 'VN-S1a-HKD']]
+          : ['VN-S03a-DN', ['VN-S03a-DNN', 'VN-S03b-DNN', 'VN-S1a-HKD']],
+        `${type} ${lang}: what applies first`
+      );
+      t.ok(
+        flat(others).includes(m['books.others'].replace('{n}', '3')),
+        `${type} ${lang}: the rest folded under one line`
+      );
+      t.ok(
+        flat(page.where('data-book', 'VN-S03a-DN')[0]).includes(
+          m['books.about.VN-S03a-DNN']
+        ),
+        `${type} ${lang}: S03a-DN says what it is (as S03a-DNN)`
+      );
+      page.unmount();
+
+      const forms = await mountPage(FORMS, {
+        route: '/forms',
+        mocks: mocks((name) =>
+          name === 'statutory-forms'
+            ? { statutoryForms: { count: 0, forms: [] } }
+            : {}
+        ),
+      });
+      await settle(8);
+      t.equal(
+        flat(forms.one('forms-books-link')),
+        m[link],
+        `${type} ${lang}: Forms links to ${m[link]}`
+      );
+      forms.unmount();
+    }
+  }
+});
+
+test('r131b 4: the words in en, vi and pl; no issue numbers as "#N"', (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    for (const k of [
+      'books.intro.tt99',
+      'forms.booksLink.tt99',
+      'books.others',
+      'books.others.household',
+      'books.statusDays',
+      'household.otherBooks',
+      'books.sourceSecondary',
+    ]) {
+      t.ok(m[k], `${lang}: ${k}`);
+      t.notOk(/#\d/.test(m[k] ?? ''), `${lang}: ${k} has no "#N"`);
+    }
+    t.notOk(
+      /133/.test(m['books.sourceSecondary']),
+      `${lang}: the layout's source names no circular (the link does)`
+    );
+    t.ok(/99/.test(m['books.intro.tt99']), `${lang}: Circular 99 named`);
+  }
+  t.end();
+});

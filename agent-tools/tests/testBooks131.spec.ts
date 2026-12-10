@@ -23,6 +23,7 @@ import { handleViewRequest } from 'agent-tools/viewHttp';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { bookIssues, evaluateBook } from 'agent-tools/books/engine';
 import { HOUSEHOLD_TAX_STATUS_WORDS } from 'agent-tools/household';
+import { remarksOf } from 'agent-tools/ledgerAccounts';
 import { ACCOUNTING_BOOKS, findBook } from 'regional/books';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 
@@ -771,6 +772,234 @@ test('r131: each Circular 99 book has its form’s code, name, basis and columns
       [['sections-equal-trial-balance', true]],
     ],
     'S31-DN: by account and party, tied'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* r131b (Product/UX r131 S2-1, S3): a status change mid-year            */
+/* ------------------------------------------------------------------ */
+
+let G: Fyo;
+
+async function setStatus(fyo: Fyo, status: string, effectiveFrom: string) {
+  return (
+    (await handleApprovalsRequest(
+      {
+        method: 'POST',
+        action: 'settings',
+        query: {},
+        body: {
+          householdTaxStatus: { status, effectiveFrom },
+          approverId: 'Chủ Hộ Mẫu',
+          approverKind: 'human',
+          reason: 'đổi tình trạng thuế',
+        },
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    )) as { status: number }
+  ).status;
+}
+
+test('setup r131b: household G, % of revenue from 01-01, PIT on taxable income from 07-01', async (t) => {
+  G = await company('household', 'Hộ Mẫu 131b (synthetic)');
+  t.deepEqual(
+    [
+      await setStatus(G, 'revenuePercent', '2026-01-01'),
+      await setStatus(G, 'taxableIncome', '2026-07-01'),
+    ],
+    [200, 200],
+    'both statuses set'
+  );
+  await journal(G, '2026-01-02', 'Góp vốn', [
+    ['1111', 500],
+    ['4111', -500],
+  ]);
+  await journal(G, '2026-03-01', 'Bán lẻ tháng 3', [
+    ['1111', 100],
+    ['5111', -100],
+  ]);
+  await journal(G, '2026-08-01', 'Bán lẻ tháng 8', [
+    ['1111', 30],
+    ['5111', -30],
+  ]);
+  await journal(G, '2026-08-02', 'Tiền điện', [
+    ['6422', 5],
+    ['1111', -5],
+  ]);
+  // Two till closings' entries moving cash to the bank: one with
+  // Pacioli's own English remark, one the company wrote over.
+  const close1 = await journal(
+    G,
+    '2026-08-03',
+    'Till session TILL-G1 closing; cash out ₫ 20.000,00 to 1121 - Tiền Việt Nam',
+    [
+      ['1121', 20],
+      ['1111', -20],
+    ]
+  );
+  const close2 = await journal(G, '2026-08-04', 'Nộp tiền quầy vào ngân hàng', [
+    ['1121', 10],
+    ['1111', -10],
+  ]);
+  // The sessions themselves (the entry links one), written as rows.
+  for (const name of ['TILL-G1', 'TILL-G2'])
+    await G.db.insert('TillSession', {
+      name,
+      cashier: 'Thu Ngân Mẫu',
+      status: 'closed',
+      cashAccount: await leaf(G, '1111'),
+      openedAt: new Date('2026-08-03T08:00:00'),
+      created: new Date(),
+      createdBy: 'test',
+      modified: new Date(),
+      modifiedBy: 'test',
+    });
+  await G.db.update(ModelNameEnum.JournalEntry, {
+    name: close1,
+    tillSession: 'TILL-G1',
+  });
+  await G.db.update(ModelNameEnum.JournalEntry, {
+    name: close2,
+    tillSession: 'TILL-G2',
+  });
+  n.G_CLOSE1 = close1;
+  t.end();
+});
+
+test('r131b: the list says which HKD books a status of the year keeps, and the days each is kept on', async (t) => {
+  const list = (
+    (await invokeAgentTool(G, 'list_accounting_books', { asOf: '2026-12-31' }))
+      .result as Any
+  ).books;
+  const first = { from: '2026-01-01', to: '2026-06-30' };
+  const second = { from: '2026-07-01', to: '2026-12-31' };
+  t.deepEqual(
+    list
+      .filter((b: Any) => b.id.endsWith('-HKD'))
+      .map((b: Any) => [b.id, b.applies, b.kept, b.days]),
+    [
+      ['VN-S1a-HKD', true, false, null],
+      ['VN-S2a-HKD', true, true, first],
+      ['VN-S2b-HKD', true, true, second],
+      ['VN-S2c-HKD', true, true, second],
+      ['VN-S2d-HKD', true, true, second],
+      ['VN-S2e-HKD', true, true, second],
+      // Art. 7: on top of any status, all year (HOUSEHOLD_OTHER_TAXES_BOOKS).
+      ['VN-S3a-HKD', true, true, null],
+    ],
+    'S1a not kept; S2a on the first half; S2b–S2e on the second; S3a all year'
+  );
+  t.deepEqual(
+    list
+      .filter((b: Any) => !b.id.endsWith('-HKD'))
+      .filter((b: Any) => 'days' in b)
+      .map((b: Any) => b.id),
+    [],
+    'no other book has days'
+  );
+  const d = (
+    (await invokeAgentTool(D, 'list_accounting_books', { asOf: '2026-12-31' }))
+      .result as Any
+  ).books;
+  t.deepEqual(
+    d
+      .filter((b: Any) => b.id.endsWith('-HKD'))
+      .map((b: Any) => [b.id, 'kept' in b, 'days' in b]),
+    HKD_BOOKS.map((id) => [id, false, false]),
+    'a company that is not a household: no kept or days on the HKD books'
+  );
+  t.end();
+});
+
+test('r131b: S2c-HKD over its status days is the PIT base of those days, not the year’s', async (t) => {
+  const line = async (from: string, to: string) =>
+    (await book(G, 'VN-S2c-HKD', from, to)).sections
+      .filter((s: Any) => /^[123]\. /.test(s.heading))
+      .map((s: Any) => [
+        s.heading.slice(0, 2),
+        s.rows.find((r: Any) => r.kind === 'groupTotal').cells.amount,
+      ]);
+  t.deepEqual(
+    await line('2026-07-01', '2026-12-31'),
+    [
+      ['1.', M(30)],
+      ['2.', M(5)],
+      ['3.', M(25)],
+    ],
+    'the taxable-income days: (3) = 30 − 5'
+  );
+  t.deepEqual(
+    (await line(...Y))[0],
+    ['1.', M(130)],
+    'the year would take the % of revenue half’s 100 in'
+  );
+  t.end();
+});
+
+test('r131b: the household page lists the status’s other books under S2b-HKD, by part', async (t) => {
+  const r = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'household',
+      params: {},
+      query: { from: '2026-01-01', to: '2026-12-31' },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => G }
+  )) as { status: number; payload: Any };
+  t.deepEqual(
+    r.payload.household.parts.map((p: Any) => [
+      p.from,
+      p.to,
+      p.book,
+      p.otherBooks.map((b: Any) => [b.id, b.name.local]),
+    ]),
+    [
+      ['2026-01-01', '2026-06-30', 'VN-S2a-HKD', []],
+      [
+        '2026-07-01',
+        '2026-12-31',
+        'VN-S2b-HKD',
+        ['VN-S2c-HKD', 'VN-S2d-HKD', 'VN-S2e-HKD'].map((id) => [
+          id,
+          findBook(id)!.name.local,
+        ]),
+      ],
+    ],
+    'S2c, S2d and S2e-HKD under S2b-HKD, on its part’s days'
+  );
+  t.end();
+});
+
+test('r131b: a till closing’s English remark is said in the book’s own words; the company’s own kept', async (t) => {
+  const b = await book(G, 'VN-S2e-HKD', '2026-08-01', '2026-08-31');
+  const words = b.sections.flatMap((s: Any) =>
+    s.rows
+      .filter((r: Any) => r.kind === 'entry')
+      .map((r: Any) => r.cells.description)
+  );
+  t.ok(
+    words.includes('Kết thúc phiên bán hàng tại quầy TILL-G1'),
+    'Pacioli’s remark: the book’s words'
+  );
+  t.ok(
+    words.includes('Nộp tiền quầy vào ngân hàng'),
+    'the company’s remark: kept'
+  );
+  t.notOk(
+    words.some((w: string) => /Till session/.test(w)),
+    'no English remark in the book'
+  );
+  const plain = await remarksOf(G, [
+    { referenceType: ModelNameEnum.JournalEntry, referenceName: n.G_CLOSE1 },
+  ]);
+  t.ok(
+    /^Till session TILL-G1 closing/.test(
+      plain.get(`${ModelNameEnum.JournalEntry}:${n.G_CLOSE1}`) ?? ''
+    ),
+    'outside the books (the ledger), the remark as written'
   );
   t.end();
 });
