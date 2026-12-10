@@ -416,7 +416,7 @@ export const getCitReturnTool: ReadTool = {
       if (forYear === ZERO) continue;
       // agent r188 (ui r144): the document type, so a page can link it.
       const row = {
-        schemaName: p.schemaName,
+        schemaName: String((p as Record<string, unknown>).schemaName),
         name: p.name,
         date: p.date,
         forYear: money(forYear),

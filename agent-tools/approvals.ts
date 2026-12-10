@@ -24,8 +24,8 @@
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
 import { assertNotClearedByBankLine } from 'models/bank/errors';
-import { assertCancellableEInvoice } from 'models/einvoice/einvoiceBlock';
-import { einvoiceChanges, einvoiceMovedWords, einvoiceStatusOf } from './einvoiceApproval';
+import { assertAdjustableEInvoice, assertCancellableEInvoice } from 'models/einvoice/einvoiceBlock';
+import { adjustingSummary, einvoiceChanges, einvoiceMovedWords, einvoiceStatusOf } from './einvoiceApproval';
 import { getPeriodLock } from 'models/closing/periodLock';
 import {
   disabledAccountsMessage,
@@ -1221,6 +1221,17 @@ export async function describeApproval(
             signed: signedEInvoice,
             moved: einvoiceMoved,
             status: await einvoiceStatusOf(fyo, a.name),
+            // #114 6a (agent r188): a credit note's adjusting e-invoice, in
+            // one line, from the signed block and the signed total.
+            ...(() => {
+              const signed = documentContentOf(a.snapshot ?? {}) ?? {};
+              const line = adjustingSummary(
+                signedEInvoice ?? liveEInvoice,
+                signed.grandTotal,
+                signed.currency
+              );
+              return line ? { adjusts: line } : {};
+            })(),
           },
         }
       : {}),
@@ -1550,6 +1561,11 @@ export async function requestApproval(
   // #42 P4 (lead r114): a cost centre disabled or a project closed after the
   // draft was saved: the core refuses it at submit, so no approval is asked.
   if (action === 'submit') await assertDimensionsPostable(doc, 'name');
+  // #114 6a (agent r188, contract §3/§7): a credit note whose original's
+  // e-invoice isn't issued yet, or was refused: the core's posting refuses
+  // it (EINVOICE_PENDING / EINVOICE_ORIGINAL_NOT_ISSUED, on returnAgainst),
+  // so it is refused here, before anyone signs a posting that can't happen.
+  if (action === 'submit') await assertAdjustableEInvoice(doc);
   const contentHash = contentHashOf(content);
   // Lead r13 item 1: what it posts, signed with the decision and checked at
   // posting (a cancel reverses what was posted, so it stores none).

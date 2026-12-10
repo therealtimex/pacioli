@@ -9,6 +9,7 @@
  * It takes plain content, so approvals.ts and batches.ts can both call it.
  */
 import { Fyo } from 'fyo';
+import { adjustingSummary } from './einvoiceApproval';
 import { postingContent } from 'models/posting/postingContent';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { dateToISO } from './money';
@@ -107,10 +108,14 @@ export function overviewOf(
   let to: string | null = null;
   let postedCount = 0;
   let einvoices = 0;
+  // #114 6a (agent r188): each credit note's adjusting e-invoice, in one line.
+  const adjusts: string[] = [];
   for (const e of entries) {
     const c = e.content;
     if (e.posted) postedCount++;
     if (c.einvoice) einvoices++;
+    const line = adjustingSummary(c.einvoice, c.grandTotal, c.currency);
+    if (line) adjusts.push(line);
     const date = text(c.date);
     if (date) {
       if (!from || date < from) from = date;
@@ -185,7 +190,14 @@ export function overviewOf(
       more: Math.max(0, parties.length - 1),
     },
     dateRange: { from, to },
-    ...(einvoices ? { einvoice: { documents: einvoices } } : {}),
+    ...(einvoices
+      ? {
+          einvoice: {
+            documents: einvoices,
+            ...(adjusts.length ? { adjusts } : {}),
+          },
+        }
+      : {}),
   };
 }
 

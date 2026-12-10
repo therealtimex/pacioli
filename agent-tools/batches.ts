@@ -76,6 +76,10 @@ import {
   withPendingForeignRows,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
 import type { Doc } from 'fyo/model/doc';
+import {
+  assertAdjustableEInvoice,
+  EInvoiceAdjustError,
+} from 'models/einvoice/einvoiceBlock';
 import { orderCheckDocs } from 'models/baseModels/Order/orderChecks';
 import {
   decimalsOf,
@@ -940,6 +944,8 @@ export async function requestBatchApproval(
     field: string;
     message: string;
     coreCode?: string;
+    invoice?: string;
+    einvoice?: EInvoiceAdjustError['einvoice'];
   }[] = [];
   for (const [i, d] of documents.entries()) {
     if (!(await fyo.db.exists(d.schemaName, d.name))) {
@@ -998,6 +1004,19 @@ export async function requestBatchApproval(
         field: `documents[${i}].name`,
         message: notPostable(doc, exportRefusal.message),
         coreCode: exportRefusal.code,
+      });
+    // #114 6a (agent r188, contract §3/§7): a credit note whose original's
+    // e-invoice isn't issued yet, or was refused, as request_approval
+    // refuses it. (Its original can't be in the batch: a credit note is
+    // made against a posted invoice, and a batch takes drafts only.)
+    const adjustRefused = await adjustRefusal(doc);
+    if (adjustRefused)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: notPostable(doc, adjustRefused.message),
+        coreCode: adjustRefused.code,
+        invoice: adjustRefused.invoice,
+        einvoice: adjustRefused.einvoice,
       });
     // #42 P4 (lead r114): a centre disabled or a project closed since the
     // draft was saved, as request_approval refuses it. Read-only.
@@ -2532,4 +2551,19 @@ export async function batchItemForPosted(
       return item;
   }
   return null;
+}
+
+/**
+ * #114 6a (agent r188): the core's posting refusal of a credit note whose
+ * original's e-invoice isn't issued (assertAdjustableEInvoice), as a value;
+ * null when it would post. Read-only.
+ */
+async function adjustRefusal(doc: Doc): Promise<EInvoiceAdjustError | null> {
+  try {
+    await assertAdjustableEInvoice(doc);
+    return null;
+  } catch (e) {
+    if (e instanceof EInvoiceAdjustError) return e;
+    throw e;
+  }
 }

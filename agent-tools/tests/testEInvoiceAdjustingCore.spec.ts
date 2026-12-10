@@ -36,7 +36,6 @@ import {
   describeApproval,
   getApproval,
 } from '../approvals';
-import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { FakeEInvoiceProvider } from '../einvoice/fakeProvider';
@@ -311,7 +310,6 @@ test('A: an original Pacioli never issued (posted while off): no block, posted a
 
 let o1 = '';
 let cn1 = '';
-let cn1Approval = '';
 test('C1: an original posted, waiting for the sweep (no record yet): pending, refused', async (t) => {
   o1 = await posted('2026-04-06');
   t.equal(
@@ -327,8 +325,10 @@ test('C1: an original posted, waiting for the sweep (no record yet): pending, re
     'original-pending, no record'
   );
   t.equal(await stored(cn1), null, 'no snapshot: the formula returns null');
-  cn1Approval = await approve(cn1);
-  const e = await refusal(submit(cn1));
+  // 6a-agent (agent r188, contract §7 D): refused at the request, so no
+  // approval is asked for a posting that can't happen; the core's own
+  // submit refuses it too.
+  const e = await refusal(approve(cn1));
   t.deepEqual(
     [
       e?.code,
@@ -338,7 +338,13 @@ test('C1: an original posted, waiting for the sweep (no record yet): pending, re
       e?.details?.invoice,
     ],
     ['BUSINESS_RULE_VIOLATION', 'returnAgainst', 'EINVOICE_PENDING', null, o1],
-    `submit_document refused: ${e?.message}`
+    `request_approval refused: ${e?.message}`
+  );
+  const core = await refusal((await load(cn1)).submit());
+  t.deepEqual(
+    [core?.constructor?.name, core?.code, core?.invoice, core?.einvoice],
+    ['EInvoiceAdjustError', 'EINVOICE_PENDING', o1, null],
+    `the core's submit refused: ${core?.message}`
   );
   t.ok(
     String(e?.message).includes(`Credit note ${cn1}`) &&
@@ -430,17 +436,20 @@ test("C: every path: the core's own submit and submit_batch", async (t) => {
   );
   t.notOk(await isPosted(cn1), 'not posted');
 
-  const batch = (
-    await run('request_batch_approval', {
+  // 6a-agent (agent r188): the batch refuses the item at the request.
+  const b = await refusal(
+    run('request_batch_approval', {
       documents: [{ schemaName: SI, name: cn1 }],
     })
-  ).batch.id as string;
-  await decideBatch(fyo, batch, HUMAN, TOKEN);
-  const out = await run('submit_batch', { batchId: batch });
+  );
   t.deepEqual(
-    [out.stoppedAt?.name, out.stoppedAt?.code, out.stoppedAt?.details?.reason],
-    [cn1, 'BUSINESS_RULE_VIOLATION', 'EINVOICE_PENDING'],
-    `submit_batch stops at it: ${out.stoppedAt?.error}`
+    [
+      b?.code,
+      b?.details?.issues?.[0]?.field,
+      b?.details?.issues?.[0]?.coreCode,
+    ],
+    ['BUSINESS_RULE_VIOLATION', 'documents[0].name', 'EINVOICE_PENDING'],
+    `request_batch_approval refuses it: ${b?.message}`
   );
   t.notOk(await isPosted(cn1), 'not posted');
 });
@@ -485,9 +494,8 @@ test('A: the original issued: the adjusting block, and currentEInvoiceBlock for 
 });
 
 test('A/B: the approval that signed no block is stale; saved and approved again, it posts with `original`', async (t) => {
-  const e = await refusal(submit(cn1));
-  t.equal(e?.code, 'APPROVAL_STALE', `refused at posting: ${e?.message}`);
-  t.ok(cn1Approval, 'the approval asked while pending');
+  // 6a-agent (agent r188): no approval could be asked while pending (the
+  // request refuses it), so none goes stale here; B pins the stale case.
   const d = await load(cn1);
   await d.sync();
   t.deepEqual(
