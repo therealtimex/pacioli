@@ -259,6 +259,39 @@ export async function setMicroTaxGroup(
 }
 
 /**
+ * tools r144 (Product/UX: Forms sent a micro owner to Accounting books
+ * without saying which, if any, are theirs): a micro-enterprise's books
+ * today, for list_accounting_books: the fiscal year's regime (Circular
+ * 132/2018 for one that began before 2026-07-01, with its note: Pacioli
+ * has no TT132 books), the tax group in force and its books (none, with
+ * the words asking for a group, when none is set).
+ */
+export async function microBooksToday(fyo: Fyo, today: string) {
+  const { stretchFrom, group, history } = await microTaxGroupOn(fyo, today);
+  const regime = await microRegimeOn(fyo, today);
+  return {
+    asOf: today,
+    regime: regime.regime,
+    fiscalYearStart: regime.fiscalYearStart,
+    regimeNote: regime.note,
+    group: group?.group ?? null,
+    // tools r144b (Product/UX S4): what the group is, in words (en, vi, pl).
+    groupWords: group?.words ?? null,
+    books: group?.books ?? [],
+    optionalBooks: [...MICRO_OPTIONAL_BOOKS],
+    ...(group
+      ? {}
+      : {
+          missing: microGroupMissingWords(
+            stretchFrom,
+            stretchFrom !== null &&
+              history.some((h) => h.effectiveFrom < stretchFrom)
+          ),
+        }),
+  };
+}
+
+/**
  * The settings' answer for a micro-enterprise, today or from the next
  * fiscal year's start (a change waiting); nothing for any other company.
  */
@@ -279,8 +312,17 @@ export async function microTaxGroupSettings(fyo: Fyo, today: string) {
       asOf,
       stretchFrom,
       group: group?.group ?? null,
-      // No group for this stretch: ask for one (tools r143).
-      ...(group ? {} : { missing: microGroupMissingWords(stretchFrom) }),
+      // No group for this stretch: ask for one (tools r143); "doesn't
+      // carry over" only when an earlier stretch had one (tools r144).
+      ...(group
+        ? {}
+        : {
+            missing: microGroupMissingWords(
+              stretchFrom,
+              stretchFrom !== null &&
+                history.some((h) => h.effectiveFrom < stretchFrom)
+            ),
+          }),
       vat: inForce?.vat ?? null,
       cit: inForce?.cit ?? null,
       effectiveFrom: inForce?.effectiveFrom ?? null,

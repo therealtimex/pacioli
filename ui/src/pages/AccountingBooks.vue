@@ -21,9 +21,11 @@ import { hiddenChartType } from '../lib/organizationType';
 import {
   bookCode,
   bookParams,
+  microBooksLines,
   narrowing,
   type AccountingBook,
   type BookSummary,
+  type MicroBooksToday,
 } from '../lib/accountingBooks';
 import { csvFileName } from '../lib/statements';
 import { api, handleError, token } from '../lib/useApi';
@@ -45,14 +47,21 @@ const route = useRoute();
 const router = useRouter();
 const period = usePeriod();
 
-const list = useLoad(
-  async () =>
-    (
-      await api.view<{
-        accountingBooks: { count: number; books: BookSummary[] };
-      }>(token(), 'accounting-books')
-    ).accountingBooks.books
-);
+/** tools r144: the list, and a micro-enterprise's books today (`micro`). */
+const microToday = ref<MicroBooksToday | null>(null);
+const list = useLoad(async () => {
+  const out = (
+    await api.view<{
+      accountingBooks: {
+        count: number;
+        books: BookSummary[];
+        micro?: MicroBooksToday;
+      };
+    }>(token(), 'accounting-books')
+  ).accountingBooks;
+  microToday.value = out.micro ?? null;
+  return out.books;
+});
 const hidden = computed(() => hiddenChartType(session.companyView));
 const all = computed(() => list.data.value ?? []);
 /** The books offered: for a hidden-chart type, only those that apply. */
@@ -111,13 +120,27 @@ async function csv() {
 const canPdf = computed(() => session.role === 'approver');
 const pdfBusy = ref(false);
 const pdfError = ref('');
+/**
+ * tools r144b (Product/UX S4): one name for the book's CSV and PDF, the
+ * book's whole id as the server's PDF has it:
+ * "VN-S03a-DNN_2026-01-01_2026-12-31.csv" and the same with ".pdf".
+ */
+function bookFileName(ext: 'csv' | 'pdf'): string {
+  if (!chosen.value) return `book.${ext}`;
+  return csvFileName(
+    chosen.value.id,
+    period.value.from,
+    period.value.to
+  ).replace(/\.csv$/, `.${ext}`);
+}
 async function savePdf() {
   if (!chosen.value) return;
   pdfBusy.value = true;
   pdfError.value = '';
   try {
     const p = await api.bookPdf(token(), params());
-    downloadBytes(p.bytes, p.fileName ?? `${bookCode(chosen.value.id)}.pdf`);
+    // tools r144b (Product/UX S4): the CSV's name, with .pdf.
+    downloadBytes(p.bytes, bookFileName('pdf'));
   } catch (err) {
     pdfError.value = handleError(err);
   } finally {
@@ -190,6 +213,13 @@ watch(
     <h1 class="text-2xl font-semibold">{{ t('books.title') }}</h1>
     <p v-if="hidden" class="text-text-muted max-w-3xl">
       {{ t(`books.intro.${hidden}`) }}
+      <template v-if="hidden === 'micro' && microToday">
+        <template
+          v-for="(line, i) in microBooksLines(microToday, t, session.lang)"
+          :key="i"
+          >{{ ' ' }}<span data-test="books-micro">{{ line }}</span></template
+        >
+      </template>
       <router-link
         v-if="hidden === 'household'"
         class="link"
@@ -266,10 +296,7 @@ watch(
           </Select>
         </div>
         <PeriodPicker :from="period.from" :to="period.to" />
-        <CsvButton
-          :fetch-csv="csv"
-          :file-name="csvFileName(bookCode(chosen.id), period.from, period.to)"
-        />
+        <CsvButton :fetch-csv="csv" :file-name="bookFileName('csv')" />
         <Button
           v-if="canPdf"
           variant="outline"

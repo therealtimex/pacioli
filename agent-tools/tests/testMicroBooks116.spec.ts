@@ -29,7 +29,7 @@ import { invokeAgentTool } from 'agent-tools/invoke';
 import { microBooksCoverage } from 'agent-tools/books/microSpans';
 import { bookIssues, evaluateBook } from 'agent-tools/books/engine';
 import { findBook } from 'regional/books';
-import { MICRO_REGIMES } from 'regional/vnMicro';
+import { MICRO_GROUPS, MICRO_REGIMES } from 'regional/vnMicro';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -231,6 +231,13 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
     [of('VN-S2d-DNSN')?.applies, of('VN-S3b-DNSN')?.applies],
     [true, true],
     'micro: both apply'
+  );
+  // tools r144b (Product/UX S4): the group in words beside its number, for
+  // the pages' "Tax group 4 (…)".
+  t.deepEqual(
+    [listed.micro.group, listed.micro.groupWords],
+    [4, MICRO_GROUPS.find((g) => g.group === 4)!.words],
+    'the micro block: group 4 (VAT by deduction, CIT on taxable income), in words'
   );
   const tt133 = await company('tt133');
   const other = (await invokeAgentTool(tt133, 'list_accounting_books', {}))
