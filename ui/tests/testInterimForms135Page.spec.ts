@@ -132,7 +132,8 @@ const summary = (
   id: string,
   kind: 'position' | 'period',
   applies: boolean,
-  interim: boolean
+  interim: boolean,
+  interimSet?: 'full' | 'condensed'
 ) => ({
   id,
   country: 'Vietnam',
@@ -144,17 +145,20 @@ const summary = (
   statusNote: null,
   applies,
   ...(interim ? { interim: true, periods: PERIODS } : {}),
+  ...(interimSet ? { interimSet } : {}),
 });
 const LIST = (t99: boolean) => ({
   statutoryForms: {
     asOf: `${Y}-06-30`,
     organizationType: t99 ? 'tt99' : 'tt133',
-    count: 4,
+    count: 5,
     forms: [
       summary('VN-B01-DN', 'position', t99, false),
-      summary('VN-B01a-DN', 'position', t99, true),
-      summary('VN-B02a-DN', 'period', t99, true),
-      summary('VN-B03a-DN', 'period', t99, true),
+      summary('VN-B01a-DN', 'position', t99, true, 'full'),
+      summary('VN-B02a-DN', 'period', t99, true, 'full'),
+      summary('VN-B03a-DN', 'period', t99, true, 'full'),
+      // core2 r136b: the condensed set's B02b-DN.
+      summary('VN-B02b-DN', 'period', t99, true, 'condensed'),
     ],
   },
 });
@@ -435,6 +439,8 @@ test('r135: the words, in en, vi and pl: every key, no internal id, no “#”',
     'forms.interim.periodIn.Q3',
     'forms.interim.periodIn.Q4',
     'forms.interim.periodIn.H1',
+    'forms.interim.set.full',
+    'forms.interim.set.condensed',
     'forms.interim.reading.halfYearColumns',
     'forms.interim.reading.total100',
   ];
@@ -585,6 +591,56 @@ test('r136 item 3 (Product/UX r135 S4): the period mid-sentence, the notice’s 
       'Jeśli wymaga tylko jednej pary, Pacioli usunie drugą.',
     ],
     'the first half’s reading says who drops the second pair'
+  );
+  t.end();
+});
+
+test('r136b (Product/UX r136 S4-2): the form choice says full or condensed in the reader’s words, beside the Vietnamese name; not in Vietnamese', async (t) => {
+  const seen: [string, string[]][] = [];
+  for (const lang of LANGS) {
+    asOwner(lang, 'tt99');
+    const { page } = await open(
+      `/forms?form=VN-B02a-DN&from=${Y}-04-01&to=${Y}-06-30`
+    );
+    try {
+      seen.push([
+        lang,
+        allNodes(page.root)
+          .filter(
+            (n) =>
+              n.tag === 'option' &&
+              ['VN-B02a-DN', 'VN-B02b-DN', 'VN-B01-DN'].includes(
+                n.props.value as string
+              )
+          )
+          .map((n) => flat(n)),
+      ]);
+    } finally {
+      page.unmount();
+    }
+  }
+  t.deepEqual(
+    seen,
+    [
+      [
+        'en',
+        [
+          'Mẫu VN-B01-DN',
+          'Mẫu VN-B02a-DN (full)',
+          'Mẫu VN-B02b-DN (condensed)',
+        ],
+      ],
+      ['vi', ['Mẫu VN-B01-DN', 'Mẫu VN-B02a-DN', 'Mẫu VN-B02b-DN']],
+      [
+        'pl',
+        [
+          'Mẫu VN-B01-DN',
+          'Mẫu VN-B02a-DN (pełne)',
+          'Mẫu VN-B02b-DN (skrócone)',
+        ],
+      ],
+    ],
+    'en “(full)” / “(condensed)”, pl “(pełne)” / “(skrócone)”; vi’s name says it; an annual form gets nothing'
   );
   t.end();
 });

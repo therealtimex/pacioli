@@ -2492,6 +2492,9 @@ export default language({
     'forms.interim.periodIn.Q3': 'III kwartał',
     'forms.interim.periodIn.Q4': 'IV kwartał',
     'forms.interim.periodIn.H1': 'pierwsze półrocze',
+    // core2 r136b: the set, beside the form's Vietnamese name.
+    'forms.interim.set.full': 'pełne',
+    'forms.interim.set.condensed': 'skrócone',
     'forms.interim.reading.halfYearColumns': "Pytanie do Twojego księgowego: formularz ma kolumny kwartału i kolumny od początku roku. Za pierwsze półrocze Pacioli pokazuje obie pary, z tymi samymi sześcioma miesiącami. Jeśli wymaga tylko jednej pary, Pacioli usunie drugą.",
     'forms.interim.reading.total100': "Pytanie do Twojego księgowego: wydrukowany B01a-DN sumuje pozycję 100 (aktywa obrotowe) bez 160 (pozostałe aktywa obrotowe), a roczny B01-DN i skrócony B01b-DN ją obejmują. Pacioli ją uwzględnia, tak jak formularz roczny.",
     'forms.otherType.tt99': '{form} to sprawozdanie według okólnika 99/2025, dla firmy tego typu. Typ tej firmy: {type}. Jej formularze są na liście.',

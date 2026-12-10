@@ -378,6 +378,8 @@ export interface FormDefinition {
       /** Said only for this kind of period (the first half's columns). */
       on?: 'quarter' | 'half';
     }[];
+    /** core2 r136b: the set it belongs to (Art. 16(1)); none for B09a. */
+    set?: 'full' | 'condensed';
   };
   /**
    * #108: `transposed` prints the lines as columns and the columns as rows

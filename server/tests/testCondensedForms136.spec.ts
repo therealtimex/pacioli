@@ -29,6 +29,7 @@ import {
 import { parseCalendarDate } from 'utils/dates';
 import { VN_B01B_DN, VN_TT99_INTERIM } from 'regional/forms/vnTT99Interim';
 import { validateDefinition } from 'agent-tools/forms/validate';
+import { renderForm } from 'agent-tools/print/formPdf';
 
 /** The printed B01b-DN's codes (expertis PDF, Phụ lục IV), in its order. */
 const B01B_LINES = [
@@ -225,6 +226,11 @@ test('r136: B01b-DN, the 21 section lines, each B01a-DN’s at the same date; it
         [[['280', '440'], true]],
       ],
       `${name}: the printed 21 lines, B01a-DN’s columns, the check ties`
+    );
+    t.deepEqual(
+      [b.interim.readings, a.interim.readings.map((r: Any) => r.question)],
+      [[], ['Q-110-8']],
+      `${name}: B01b includes 160 by its own words: B01a’s question isn’t one here (r136b)`
     );
     t.deepEqual(
       B01B_LINES.map((c) => [c, amounts(b, c)]),
@@ -525,6 +531,123 @@ test('r136: B09a-DN, the selected notes: I–IV and VI as printed (no V, Q-110-9
       'Bắt đầu từ ngày 01/01/2026 kết thúc vào ngày 31/12/2026.'
     ),
     'the CSV prints the fiscal year where a figure would be'
+  );
+  t.end();
+});
+
+/**
+ * core2 r136b: what one print draws, and the runs on one line that overlap
+ * (a run's right edge past the next one's left), page by page.
+ */
+async function printed(fyo: Fyo, form: string, dates: Record<string, string>) {
+  const pdf = (
+    await invokeAgentTool(fyo, 'print_statutory_form', { form, ...dates })
+  ).result as Any;
+  const out = await renderForm(pdf.model);
+  const lines = new Map<string, Any[]>();
+  for (const r of out.runs ?? []) {
+    const k = `${r.page}:${r.y.toFixed(2)}`;
+    lines.set(k, [...(lines.get(k) ?? []), r]);
+  }
+  const overlaps = [...lines.values()].flatMap((rs) =>
+    rs
+      .sort((a, b) => a.x - b.x)
+      .slice(1)
+      .filter((r, i) => rs[i].x + rs[i].width > r.x + 0.01)
+      .map((r) => r.text)
+  );
+  return { model: pdf.model, runs: out.runs ?? [], overlaps };
+}
+
+test('r136b (Product/UX r136 S2): B09a-DN’s PDF: the words in one wide column, left-aligned and wrapped, no empty period column; nothing overlaps', async (t) => {
+  const { model, runs, overlaps } = await printed(E, 'VN-B09a-DN', Q.Q2);
+  const vi3 = model.rows.find((r: Any) => r.cells[1] === 'VI.3');
+  const pointer =
+    'Xem B01a-DN hoặc B01b-DN, mã số 400, và báo cáo biến động vốn chủ sở hữu của kỳ; kế toán viết phần thuyết minh.';
+  // VI.3's runs: the pointer's words, wrapped, in drawing order.
+  const start = runs.findIndex((r: Any) => pointer.startsWith(r.text));
+  const pieces: Any[] = [];
+  for (let i = start, rest = pointer; i >= 0 && rest; i++) {
+    const r = runs[i];
+    if (!rest.startsWith(r.text)) continue;
+    pieces.push(r);
+    rest = rest.slice(r.text.length).trimStart();
+  }
+  const label = runs.find((r: Any) =>
+    r.text.startsWith('3. Biến động trong nguồn vốn')
+  );
+  t.deepEqual(
+    [
+      model.columns.map((c: Any) => [c.text, c.amount]),
+      model.landscape,
+      vi3.cells,
+      vi3.span ?? null,
+    ],
+    [
+      [
+        ['Nội dung', false],
+        ['Mục', false],
+        ['Ghi chú', false],
+      ],
+      false,
+      [
+        '3. Biến động trong nguồn vốn chủ sở hữu, lũy kế đến ngày lập báo cáo',
+        'VI.3',
+        pointer,
+      ],
+      null,
+    ],
+    'three columns (no “Quý II”), portrait; VI.3’s pointer under Ghi chú'
+  );
+  t.deepEqual(
+    [
+      pieces.map((r) => r.text).join(' '),
+      pieces.length > 1,
+      new Set(pieces.map((r) => r.x.toFixed(2))).size,
+      pieces.every((r) => r.x > label.x + label.width),
+      pieces.every((r) => r.x + r.width <= 595.28 - 36 + 0.01),
+      overlaps,
+    ],
+    [pointer, true, 1, true, true, []],
+    'VI.3: wrapped over lines, all from one left edge, right of its words and inside the page; nothing on any line overlaps'
+  );
+  t.end();
+});
+
+test('r136b: the condensed set’s PDFs and the annual notes draw nothing over anything else', async (t) => {
+  const year = { fromDate: '2026-01-01', toDate: '2026-12-31' };
+  const found: [string, string[], number][] = [];
+  for (const [form, dates] of [
+    ['VN-B01b-DN', Q.Q2],
+    ['VN-B02b-DN', Q.H1],
+    ['VN-B03b-DN', Q.Q2],
+    ['VN-B09-DN', year],
+    ['VN-B09-DN-V03', { asOf: '2026-12-31' }],
+    ['VN-B09-DN-VII', year],
+  ] as [string, Record<string, string>][]) {
+    const { model, overlaps } = await printed(E, form, dates);
+    found.push([
+      form,
+      overlaps,
+      model.rows.filter((r: Any) => r.span !== undefined).length,
+    ]);
+  }
+  t.deepEqual(
+    found.map(([f, o]) => [f, o]),
+    found.map(([f]) => [f, []]),
+    'no run overlaps another on its line'
+  );
+  t.deepEqual(
+    found.map(([f, , spans]) => [f, spans]),
+    [
+      ['VN-B01b-DN', 0],
+      ['VN-B02b-DN', 0],
+      ['VN-B03b-DN', 0],
+      ['VN-B09-DN', 0],
+      ['VN-B09-DN-V03', 2],
+      ['VN-B09-DN-VII', 2],
+    ],
+    'the accountant’s words on a form with figures span its amount columns (two rows each on V03 and VII); B09-DN’s outline has no figures, so no span'
   );
   t.end();
 });

@@ -57,7 +57,17 @@ export interface FormPrintModel {
   landscape: boolean;
   /** Header cells; `amount` columns are right-aligned. */
   columns: { text: string; amount: boolean; weight: number }[];
-  rows: { cells: string[]; bold: boolean; indent: number }[];
+  rows: {
+    cells: string[];
+    bold: boolean;
+    indent: number;
+    /**
+     * core2 r136b: this cell holds words, not an amount (a line Pacioli
+     * leaves to the accountant): drawn left-aligned and wrapped across it
+     * and every column after it.
+     */
+    span?: number;
+  }[];
   checks: string[];
   pageLabel: string;
 }
@@ -169,6 +179,34 @@ export async function formPrintModel(
       pageLabel: PREVIEW_WORDS.page,
     };
   }
+  // core2 r136b (Product/UX r136 S2): a form with no figures (B09a-DN,
+  // the notes' outlines) prints its words in one wide column, left-aligned
+  // and wrapped, with no empty period columns.
+  if (printed.every((l) => l.source.kind === 'none')) {
+    return {
+      companyName,
+      title: def.name.local,
+      banner,
+      when,
+      landscape: false,
+      columns: [
+        { text: def.csvHeaders.label, amount: false, weight: 4 },
+        { text: def.csvHeaders.code, amount: false, weight: 0.8 },
+        { text: def.csvHeaders.note, amount: false, weight: 4 },
+      ],
+      rows: printed.map((l) => ({
+        cells: [
+          l.label.local,
+          l.code,
+          [l.note, l.fill?.local].filter(Boolean).join(' '),
+        ],
+        bold: l.level === 0,
+        indent: Math.max(0, l.level - 1),
+      })),
+      checks,
+      pageLabel: PREVIEW_WORDS.page,
+    };
+  }
   return {
     companyName,
     title: def.name.local,
@@ -194,6 +232,10 @@ export async function formPrintModel(
       ],
       bold: l.level === 0,
       indent: Math.max(0, l.level - 1),
+      // core2 r136b: a line's fill words span the amount columns.
+      ...(l.source.kind === 'none' && l.fill && out.columns.length
+        ? { span: 3 }
+        : {}),
     })),
     checks,
     pageLabel: PREVIEW_WORDS.page,
@@ -209,6 +251,7 @@ class FormLayout {
   y = 0;
   pages = 0;
   texts: string[] = [];
+  runs: NonNullable<RenderedPdf['runs']> = [];
   private xs: number[] = [];
   private widths: number[] = [];
 
@@ -292,6 +335,13 @@ class FormLayout {
     text = nfc(text);
     this.check(text);
     this.texts.push(text);
+    this.runs.push({
+      text,
+      page: this.pages,
+      x,
+      y,
+      width: this.width(text, size, opts.bold),
+    });
     this.page.drawText(text, {
       x,
       y,
@@ -344,7 +394,14 @@ class FormLayout {
   }
 
   row(r: FormPrintModel['rows'][number]) {
+    const spanned = (i: number) => r.span !== undefined && i >= r.span;
+    const spanWidth =
+      r.span === undefined
+        ? 0
+        : this.widths.slice(r.span).reduce((a, w) => a + w, 0);
     const cells = r.cells.map((text, i) => {
+      if (spanned(i))
+        return i === r.span ? this.wrap(text, SIZE, spanWidth - 4, r.bold) : [];
       return this.m.columns[i].amount
         ? [text]
         : this.wrap(
@@ -359,7 +416,7 @@ class FormLayout {
     cells.forEach((lines, i) =>
       lines.forEach((t, k) => {
         const y = this.y - LINE * (k + 1);
-        if (this.m.columns[i].amount) {
+        if (this.m.columns[i].amount && !spanned(i)) {
           const w = this.width(t, SIZE, r.bold);
           this.draw(t, this.xs[i] + this.widths[i] - 2 - w, y, SIZE, {
             bold: r.bold,
@@ -496,6 +553,7 @@ export async function renderForm(
     bytes,
     pages: l.pages,
     texts: l.texts,
+    runs: l.runs,
     fonts: [...new Set([regularFile, boldFile])].map((f) => path.basename(f)),
   };
 }

@@ -312,6 +312,15 @@ const interimInSentence = (p: Pick<InterimPeriodChoice, 'key'>) =>
   t(`forms.interim.periodIn.${p.key}`);
 const interimFormName = (f: FormSummary) =>
   session.lang === 'vi' ? f.name.local : f.id.replace(/^VN-/, '');
+/**
+ * core2 r136b (Product/UX r136 S4-2): the full and the condensed set differ
+ * only by "(Dạng đầy đủ)" / "(Dạng tóm lược)" in the name: the reader's
+ * words too, outside Vietnamese.
+ */
+const interimSetWords = (f: FormSummary) =>
+  f.interimSet && session.lang !== 'vi'
+    ? ` (${t(`forms.interim.set.${f.interimSet}`)})`
+    : '';
 function chooseInterim(p: InterimPeriodChoice) {
   // The period shown already: nothing is read, focus stays where it is.
   if (interimChoice.value?.key === p.key) return;
@@ -728,7 +737,7 @@ watch(
             :value="f.id"
             :disabled="!f.applies"
           >
-            {{ f.name.local
+            {{ f.name.local }}{{ interimSetWords(f)
             }}{{ f.applies ? '' : ` (${t('forms.notApplies')})` }}
           </option>
         </Select>

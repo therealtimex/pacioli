@@ -167,7 +167,7 @@ export const VN_B01A_DN: FormDefinition = {
   excludeClosingEntries: true,
   closingAccounts: ['911'],
   lines: VN_B01_DN.lines.map(b01aLine),
-  interim: { readings: [READING_B01A_100] },
+  interim: { readings: [READING_B01A_100], set: 'full' },
 };
 
 /* ------------------------------------------------------------------ */
@@ -205,7 +205,7 @@ export const VN_B02A_DN: FormDefinition = {
     ytd: YTD,
     ytdComparative: YTD_LAST,
   },
-  interim: { readings: [READING_HALF_YEAR_COLUMNS] },
+  interim: { readings: [READING_HALF_YEAR_COLUMNS], set: 'full' },
 };
 
 export const VN_B03A_DN: FormDefinition = {
@@ -223,7 +223,7 @@ export const VN_B03A_DN: FormDefinition = {
   )}`,
   columns: ['ytd', 'ytdComparative'],
   columnLabels: { ytd: YTD, ytdComparative: YTD_LAST },
-  interim: { readings: [] },
+  interim: { readings: [], set: 'full' },
 };
 
 /* ------------------------------------------------------------------ */
@@ -304,6 +304,9 @@ export const VN_B01B_DN: FormDefinition = {
     'Thông tư 99/2025/TT-BTC, Điều 15, 16, 17 và Phụ lục IV, Mẫu số B01b-DN (dạng tóm lược)',
   statusNote: `${TT99_NOTE} B01b-DN: ${INTERIM_NOTE} ${CONDENSED_NOTE} Its 21 lines are B01a-DN's section totals, with the same codes.`,
   shownLines: B01B_LINES,
+  // core2 r136b (Product/UX r136 S4-1): B01b's printed 100 includes 160, so
+  // B01a's question (Q-110-8) isn't one here.
+  interim: { readings: [], set: 'condensed' },
 };
 
 // B02b's 31 is financial income and other income (Q-110-6): B02-DN's 31,
@@ -362,7 +365,10 @@ export const VN_B02B_DN: FormDefinition = {
     ],
   }),
   shownLines: ['01', '31', '50', '60'],
-  interim: { readings: [READING_B02B_31, READING_HALF_YEAR_COLUMNS] },
+  interim: {
+    readings: [READING_B02B_31, READING_HALF_YEAR_COLUMNS],
+    set: 'condensed',
+  },
 };
 
 // B03b's 62 (Q-110-7) is new: empty, and 70 = 50 + 60 + 61 + 62.
@@ -438,7 +444,10 @@ export const VN_B03B_DN: FormDefinition = {
     ],
   }),
   shownLines: ['20', '30', '40', '50', '60', '61', '62', '70'],
-  interim: { readings: [READING_B03B_62, READING_HALF_YEAR_COLUMNS] },
+  interim: {
+    readings: [READING_B03B_62, READING_HALF_YEAR_COLUMNS],
+    set: 'condensed',
+  },
 };
 
 /* ------------------------------------------------------------------ */

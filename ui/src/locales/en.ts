@@ -2400,6 +2400,9 @@ export default language({
     'forms.interim.periodIn.Q3': 'Q3',
     'forms.interim.periodIn.Q4': 'Q4',
     'forms.interim.periodIn.H1': 'the first half',
+    // core2 r136b: the set, beside the form's Vietnamese name.
+    'forms.interim.set.full': 'full',
+    'forms.interim.set.condensed': 'condensed',
     'forms.interim.reading.halfYearColumns': "A question for your accountant: the form prints a quarter's columns and the year to date's. For the first half, Pacioli shows both pairs, which hold the same six months. If it takes only one pair, Pacioli will drop the second.",
     'forms.interim.reading.total100': "A question for your accountant: the printed B01a-DN sums 100 (current assets) without 160 (other current assets), while the annual B01-DN and the condensed B01b-DN include it. Pacioli includes it, as the annual form does.",
     'forms.otherType.tt99': '{form} is a Circular 99/2025 statement, for a company of that type. This company’s type: {type}. Its own forms are in the list.',
