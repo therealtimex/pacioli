@@ -381,6 +381,24 @@ const FEDERAL_INCOME_TAX =
   'federal income tax, the self-employment tax included: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following")';
 const FEDERAL_INCOME_TAX_WORDS =
   /federal\b.*\btax|income tax(es)? expense|provision for income tax/i;
+/**
+ * core2 r138d (Product/UX r138c S3): the owner's self-employment tax is
+ * never a Schedule C deduction (Line 23: "Federal income taxes, including
+ * your self-employment tax"); half of it is deducted on Schedule 1.
+ */
+const SELF_EMPLOYMENT_TAX =
+  'self-employment tax: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following. Federal income taxes, including your self-employment tax"); one-half is deducted on Schedule 1 (Form 1040), line 15';
+const SELF_EMPLOYMENT_TAX_WORDS = /self.?employment tax|\bSE tax\b/i;
+/**
+ * core2 r138d (the lead's question): a state or local tax on net income is
+ * the owner's, on Schedule A if itemized; only a state tax on gross income
+ * directly attributable to the business is a Schedule C deduction (Pub.
+ * 334 (2025), Taxes, "Income taxes"). So a name with "gross" stays on 23.
+ */
+const STATE_INCOME_TAX =
+  'state or local income tax: not a Schedule C deduction; Schedule A (Form 1040) if the owner itemizes (Pub. 334 (2025), Taxes, "Income taxes"). A state tax on gross income directly attributable to the business is deductible on line 23';
+const STATE_INCOME_TAX_WORDS =
+  /^(?!.*\b(gross|federal)\b).*\b(state|local|city|municipal)\b.*\bincome tax/i;
 const OWNER_HEALTH =
   'the owner’s own health insurance: Schedule 1 (Form 1040), line 17, not Schedule C (Instructions for Schedule C, Line 14)';
 
@@ -442,6 +460,9 @@ const BY_NAME: readonly [RegExp, string, 'Income' | 'Expense'][] = [
     'Expense',
   ],
   // After the payroll-tax rule ("Federal Unemployment Tax" is line 23).
+  [SELF_EMPLOYMENT_TAX_WORDS, OUTSIDE, 'Expense'],
+  // Before the federal words ("State Income Tax Expense" is state).
+  [STATE_INCOME_TAX_WORDS, OUTSIDE, 'Expense'],
   [FEDERAL_INCOME_TAX_WORDS, OUTSIDE, 'Expense'],
   [/entertain/i, OUTSIDE, 'Expense'],
   [/\bmeal/i, '24b', 'Expense'],
@@ -497,6 +518,10 @@ const whyOutside = (line: string, name: string) =>
     ? ENTERTAINMENT
     : /asset disposal/i.test(name)
     ? ASSET_DISPOSAL
+    : SELF_EMPLOYMENT_TAX_WORDS.test(name)
+    ? SELF_EMPLOYMENT_TAX
+    : STATE_INCOME_TAX_WORDS.test(name)
+    ? STATE_INCOME_TAX
     : FEDERAL_INCOME_TAX_WORDS.test(name)
     ? FEDERAL_INCOME_TAX
     : OWNER_HEALTH;

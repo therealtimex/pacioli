@@ -901,6 +901,83 @@ test('#102 r138c (the lead): on Schedule C, a federal income tax account is outs
   t.end();
 });
 
+test('#102 r138d (Product/UX r138c): self-employment tax and state income tax are outside Schedule C; a corporation’s state income tax is line 17', async (t) => {
+  await own(P, 'Self-Employment Tax', 'Indirect Expenses');
+  await own(P, 'State Income Tax', 'Indirect Expenses');
+  await post(P, '2026-04-15', [
+    ['Self-Employment Tax', 900, 0],
+    ['State Income Tax', 400, 0],
+    ['Cash', 0, 1300],
+  ]);
+  const r = (
+    await invokeAgentTool(P, 'get_schedule_c_summary', { year: '2026' })
+  ).result as Any;
+  const SE =
+    'self-employment tax: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following. Federal income taxes, including your self-employment tax"); one-half is deducted on Schedule 1 (Form 1040), line 15';
+  const STATE =
+    'state or local income tax: not a Schedule C deduction; Schedule A (Form 1040) if the owner itemizes (Pub. 334 (2025), Taxes, "Income taxes"). A state tax on gross income directly attributable to the business is deductible on line 23';
+  const y = FORM_1120_YEARS[0];
+  t.deepEqual(
+    [
+      r.outside
+        .filter((x: Any) => x.account !== 'Federal Income Tax Expense')
+        .map((x: Any) => [x.account, x.amount, x.why]),
+      r.lines
+        .find((l: Any) => l.line === '23')
+        .accounts.map((a: Any) => a.account),
+      [
+        'Self-Employment Tax',
+        'SE Tax',
+        'Self Employment Taxes',
+        'State Income Tax',
+        'State Income Tax Expense',
+        'Local Income Taxes',
+        'State Gross Receipts Tax',
+        'State Tax on Gross Income',
+        'State Gross Income Tax',
+        'Federal and State Income Tax',
+      ].map((name) => {
+        const d = defaultScheduleCLine({ name, rootType: 'Expense' });
+        const k = defaultCorpKey({ name, rootType: 'Expense' })?.key;
+        const w = k ? y.places[k] : undefined;
+        return [
+          name,
+          d?.line ?? null,
+          d?.why === SE
+            ? 'SE'
+            : d?.why === STATE
+            ? 'STATE'
+            : d?.why
+            ? 'other'
+            : null,
+          !w ? null : 'outside' in w ? 'outside' : w.line,
+        ];
+      }),
+    ],
+    [
+      [
+        ['Self-Employment Tax', '900.00', SE],
+        ['State Income Tax', '400.00', STATE],
+      ],
+      [],
+      [
+        ['Self-Employment Tax', 'outside', 'SE', '17'],
+        ['SE Tax', 'outside', 'SE', '17'],
+        ['Self Employment Taxes', 'outside', 'SE', '17'],
+        ['State Income Tax', 'outside', 'STATE', '17'],
+        ['State Income Tax Expense', 'outside', 'STATE', '17'],
+        ['Local Income Taxes', 'outside', 'STATE', '17'],
+        ['State Gross Receipts Tax', '23', null, '17'],
+        ['State Tax on Gross Income', '23', null, '17'],
+        ['State Gross Income Tax', '23', null, '17'],
+        ['Federal and State Income Tax', 'outside', 'other', 'outside'],
+      ],
+    ],
+    '[name, Schedule C line, its why, Form 1120 line]: SE and state income tax outside Schedule C; a tax on gross income stays on 23; a corporation’s state income tax on 17'
+  );
+  t.end();
+});
+
 test('#102: refused: a year Pacioli has no form for, a year the IRS hasn’t published, a sole proprietor', async (t) => {
   t.deepEqual(
     [
