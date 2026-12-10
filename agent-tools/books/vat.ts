@@ -67,6 +67,9 @@ export async function vatBook(
   const isOut = (a: string) => takes(chart.code(a), reads.output, undefined);
   const isMoney = (a: string) => takes(chart.code(a), reads.money, undefined);
   const isVat = (a: string) => isIn(a) || isOut(a);
+  const isReturn = (a: string) =>
+    !!reads.returns?.length && takes(chart.code(a), reads.returns, undefined);
+  const least = (a: Money, b: Money) => (a.lt(b) ? a : b);
   const netOf = (e: LedgerEntry) =>
     zero()
       .add(e.debit ?? 0)
@@ -119,24 +122,40 @@ export async function vatBook(
       paid: zero(),
       refunded: zero(),
     };
-    const others = (keep: (a: string) => boolean) =>
-      rows.filter((r) => !keep(r.account) && !netOf(r).isZero());
-    for (const r of vat) {
-      const net = netOf(r);
-      if (isIn(r.account)) {
-        const o = others(isIn);
-        if (o.length && o.every((x) => isOut(x.account))) continue;
-        if (net.isNegative() && o.length && o.every((x) => isMoney(x.account)))
-          doc.refunded = doc.refunded.sub(net);
-        else doc.input = doc.input.add(net);
-      } else {
-        const o = others(isOut);
-        if (o.length && o.every((x) => isIn(x.account))) continue;
-        if (!net.isNegative() && o.length && o.every((x) => isMoney(x.account)))
-          doc.paid = doc.paid.add(net);
-        else doc.output = doc.output.sub(net);
-      }
-    }
+    // verifier-2 r126 S2 1: by amounts, not by the voucher's only
+    // content. An output debit is first the deduction (against the input
+    // credits), then, unless the voucher debits revenue (a sales return),
+    // paid up to its money credits (a fine beside it is not tax); only the
+    // rest lowers output. An input credit is first the deduction, then,
+    // unless the voucher credits anything else (a purchase return),
+    // refunded up to its money debits; only the rest lowers input.
+    const debits = (on: (a: string) => boolean) =>
+      rows.reduce(
+        (a, r) =>
+          on(r.account) && !netOf(r).isNegative() ? a.add(netOf(r)) : a,
+        zero()
+      );
+    const credits = (on: (a: string) => boolean) =>
+      rows.reduce(
+        (a, r) =>
+          on(r.account) && netOf(r).isNegative() ? a.sub(netOf(r)) : a,
+        zero()
+      );
+    const outDebit = debits(isOut);
+    const inCredit = credits(isIn);
+    const deducted = least(outDebit, inCredit);
+    const outRest = outDebit.sub(deducted);
+    const salesReturn = rows.some(
+      (r) => isReturn(r.account) && !netOf(r).isNegative() && !netOf(r).isZero()
+    );
+    doc.paid = salesReturn ? zero() : least(outRest, credits(isMoney));
+    doc.output = credits(isOut).sub(outRest.sub(doc.paid));
+    const inRest = inCredit.sub(deducted);
+    const purchaseReturn = rows.some(
+      (r) => !isVat(r.account) && !isMoney(r.account) && netOf(r).isNegative()
+    );
+    doc.refunded = purchaseReturn ? zero() : least(inRest, debits(isMoney));
+    doc.input = debits(isIn).sub(inRest.sub(doc.refunded));
     if (
       doc.input.isZero() &&
       doc.output.isZero() &&
@@ -375,6 +394,12 @@ export async function taxDue(
     { referenceType: string; referenceName: string }
   >();
   const amounts: { account: string; opening: Money; closing: Money }[] = [];
+  // verifier-2 r126 S2 1: a debit on the tax is paid up to the voucher's
+  // money credits not yet taken by another tax (a fine beside it is not
+  // tax), unless the voucher debits revenue (a sales return lowers (2)).
+  const moneyLeft = new Map<string, Money>();
+  const isReturn = (a: string) =>
+    !!spec.returns?.length && takes(chart.code(a), spec.returns, undefined);
   for (const t of spec.taxes) {
     let opening = zero();
     let payable = zero();
@@ -386,16 +411,26 @@ export async function taxDue(
         opening = opening.sub(net);
         continue;
       }
-      const others = (byVoucher.get(vkey(e)) ?? []).filter(
-        (r) => r !== e && !netOf(r).isZero()
+      const rows = byVoucher.get(vkey(e)) ?? [];
+      const salesReturn = rows.some(
+        (r) =>
+          isReturn(r.account) && !netOf(r).isNegative() && !netOf(r).isZero()
       );
-      if (
-        !net.isNegative() &&
-        others.length &&
-        others.every((r) => isMoney(r.account))
-      )
-        paid = paid.add(net);
-      else payable = payable.sub(net);
+      if (net.isNegative() || net.isZero() || salesReturn)
+        payable = payable.sub(net);
+      else {
+        const left =
+          moneyLeft.get(vkey(e)) ??
+          rows.reduce(
+            (a, r) =>
+              isMoney(r.account) && netOf(r).isNegative() ? a.sub(netOf(r)) : a,
+            zero()
+          );
+        const p = net.lt(left) ? net : left;
+        moneyLeft.set(vkey(e), left.sub(p));
+        paid = paid.add(p);
+        payable = payable.sub(net.sub(p));
+      }
       if (!net.isZero())
         read.set(vkey(e), {
           referenceType: e.referenceType,

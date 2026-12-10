@@ -97,6 +97,7 @@ export const VN_S1_DNSN: AccountingBookDefinition = {
   },
   taxDue: {
     money: ['111', '112'],
+    returns: ['511'],
     taxes: [
       {
         account: '33311',
@@ -136,6 +137,7 @@ export const VN_S2A_DNSN: AccountingBookDefinition = {
   },
   taxDue: {
     money: ['111', '112'],
+    returns: ['511'],
     movements: L('Số phát sinh trong kỳ', "The period's revenue"),
     taxes: [
       {
@@ -187,6 +189,7 @@ export const VN_S3A_DNSN: AccountingBookDefinition = {
   },
   taxDue: {
     money: ['111', '112'],
+    returns: ['511'],
     movements: L('Số phát sinh trong kỳ', "The period's revenue"),
     taxes: [
       {
@@ -290,6 +293,7 @@ export const VN_S3B_DNSN: AccountingBookDefinition = {
     input: ['133'],
     output: ['33311'],
     money: ['111', '112'],
+    returns: ['511'],
   },
   columns: [
     voucherNo,

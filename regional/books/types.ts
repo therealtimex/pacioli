@@ -206,7 +206,14 @@ export type BookReads =
       exclude?: string[];
       sectionBy: 'level1' | 'account' | 'party';
     }
-  | { kind: 'vat'; input: string[]; output: string[]; money: string[] }
+  | {
+      kind: 'vat';
+      input: string[];
+      output: string[];
+      money: string[];
+      /** Revenue: a voucher debiting it with output is a sales return. */
+      returns?: string[];
+    }
   | { kind: 'fixedAssets' }
   | {
       kind: 'revenue';
@@ -325,6 +332,8 @@ export interface AccountingBookDefinition {
    */
   taxDue?: {
     money: string[];
+    /** Revenue: a voucher debiting it with the tax is a sales return. */
+    returns?: string[];
     movements?: Label;
     taxes: {
       account: string;
