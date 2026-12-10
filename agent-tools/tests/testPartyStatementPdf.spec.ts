@@ -547,11 +547,40 @@ async function receive(
       expect('Mã số thuế (NIP)', 'Mã số thuế (EIN)'),
       'printed in vi: "Mã số thuế (NIP)"; the company "Mã số thuế (EIN)"'
     );
+    // agent r189 (verifier r133 note 1): an invoice posted while the
+    // customer was in Poland keeps its address snapshot, and its label.
+    await sale(fyo, 'Abroad Test', 'Widget', '2026-03-12', 40, 'Debtors');
+    const [polish] = (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['name'],
+      filters: { party: 'Abroad Test', submitted: true },
+      orderBy: 'name',
+      order: 'desc',
+      limit: 1,
+    })) as Any[];
+    t.notEqual(polish.name, invoice.name, 'a second invoice, posted in Poland');
     await setCountry('United States');
     t.deepEqual(
       await printed('en'),
       expect('EIN'),
       'a domestic customer: "EIN", as before'
+    );
+    const kept = await printModel(
+      fyo,
+      'SalesInvoice',
+      polish.name,
+      'name',
+      'en'
+    );
+    const keptA4 = (await pdfLibEngine.render(kept, { fontDirs: [] })).texts;
+    t.deepEqual(
+      [
+        (kept.party as Any)?.addressSource,
+        (kept.party as Any)?.address?.country,
+        (kept.party as Any)?.taxIdLabel,
+        keptA4.filter((x) => x.endsWith(': BN-123-RT0001')),
+      ],
+      ['snapshot', 'Poland', 'Tax ID (NIP)', ['Tax ID (NIP): BN-123-RT0001']],
+      'moved to the US: the invoice posted in Poland still reads "Tax ID (NIP)", from its snapshot'
     );
     await setCountry(null);
     await fyo.singles.AccountingSettings?.setAndSync({ taxId: null });
