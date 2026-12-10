@@ -56,7 +56,10 @@ node local-app/build.mjs                # or: yarn local-app:build
 #  --ref <commit>  (default HEAD)  --out <dir> (default ~/.pacioli/app)
 #  --node <path to node>           (default PACIOLI_HOST_NODE, else nvm's v24.22.2,
 #                                    else this Node if it is 24.22.2)
+#  --force-node                    build for a --node other than 24.22.2 anyway
 ```
+
+A `--node` other than 24.22.2 is refused before anything is written (exit 2), since the host couldn't load the app's `better-sqlite3`. Pass `--force-node` to build for it on purpose.
 
 The build:
 1. Writes `git archive <ref>` to `<out>/<sha>/`.
