@@ -10,10 +10,12 @@
  * preview sentence heads it.
  */
 import { computed } from 'vue';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { accountCode } from '../lib/vatReturn';
+import { percentOf } from '../lib/citQuarters';
 import type { CitQuarters } from '../lib/citQuarters';
+import { formatAmount } from '../lib/money';
 import type { TaxLedgerRow } from '../lib/pitReturn';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
@@ -22,10 +24,26 @@ const props = defineProps<{ cit: CitQuarters }>();
 
 const money = (v: string | null | undefined) =>
   v === null || v === undefined ? '' : amt(v, props.cit.currency);
-const percent = (v: number | null) =>
-  v === null ? '' : t('citQuarters.percent', { percent: v });
+/**
+ * ui r144 (Product/UX r143 S4-3): a share worked out from the amounts,
+ * rounded (the view's percent is cut), in the reader's marks ("69,17%").
+ */
+const percent = (part: string, whole: string | null) => {
+  const v = percentOf(part, whole);
+  if (v === null) return '';
+  const decimals = v.includes('.') ? v.split('.')[1].length : 0;
+  return t('citQuarters.percent', {
+    percent: formatAmount(v, decimals, session.lang),
+  });
+};
 const isZero = (v: string) => Number(v) === 0;
 const y = computed(() => props.cit.yearTotals);
+/** What the provisional payments are measured against. */
+const measuredAgainst = computed(() =>
+  y.value.requiredShare.of === 'annualFinalised'
+    ? y.value.annualFinalised
+    : y.value.annualEstimate
+);
 /** "80% of the estimate" or "of the finalised tax". */
 const shareOf = computed(() =>
   t(
@@ -37,6 +55,18 @@ const shareOf = computed(() =>
       amount: money(y.value.requiredShare.amount),
     }
   )
+);
+/**
+ * ui r144 (Product/UX r143 S4-4): the caveat that Q1 may hold an earlier
+ * year's tax, said once (not again under To look at), and only when Q1
+ * set something aside: with nothing there, there's nothing to leave out.
+ */
+const q1SetAside = computed(() => {
+  const v = props.cit.quarters[0]?.setAside ?? '0';
+  return /[1-9]/.test(v) && !v.trim().startsWith('-');
+});
+const shownIssues = computed(() =>
+  props.cit.issues.filter((i) => i.code !== 'CIT_Q1_MAY_INCLUDE_PRIOR_YEAR')
 );
 /** An issue in the session's words (the server's, if new). */
 function issueWords(i: CitQuarters['issues'][number]) {
@@ -240,7 +270,7 @@ const lists = computed(() =>
                   class="block text-xs text-text-muted"
                   >{{
                     t('citQuarters.ofEstimate', {
-                      percent: percent(y.setAsidePercentOfEstimate),
+                      percent: percent(y.setAside, y.annualEstimate),
                     })
                   }}</span
                 >
@@ -258,7 +288,7 @@ const lists = computed(() =>
                       y.requiredShare.of === 'annualFinalised'
                         ? 'citQuarters.ofFinalised'
                         : 'citQuarters.ofEstimate',
-                      { percent: percent(y.provisionalPaidPercent) }
+                      { percent: percent(y.provisionalPaid, measuredAgainst) }
                     )
                   }}</span
                 >
@@ -308,7 +338,7 @@ const lists = computed(() =>
       </Card>
       <p class="text-sm text-text-muted">{{ t('citQuarters.shareWhy') }}</p>
       <p
-        v-if="!cit.priorYearInQ1"
+        v-if="!cit.priorYearInQ1 && q1SetAside"
         class="text-sm"
         data-test="cit-quarters-caveat"
       >
@@ -366,16 +396,22 @@ const lists = computed(() =>
 
     <p class="text-sm" data-test="cit-quarters-finalisation">
       {{ t('citQuarters.finalisation') }}
+      <router-link
+        :to="{ path: '/cit-return', query: { year: String(cit.year) } }"
+        class="link"
+        data-test="cit-quarters-return-link"
+        >{{ t('nav.reports') }} → {{ t('nav.citReturn') }}</router-link
+      >
     </p>
 
     <section
-      v-if="cit.issues.length"
+      v-if="shownIssues.length"
       class="space-y-1"
       data-test="cit-quarters-issues"
     >
       <h2 class="text-lg font-semibold">{{ t('vatReturn.issuesTitle') }}</h2>
       <ul class="list-disc space-y-1 pl-5 text-sm">
-        <li v-for="i in cit.issues" :key="i.code" :data-code="i.code">
+        <li v-for="i in shownIssues" :key="i.code" :data-code="i.code">
           {{ issueWords(i) }}
           <span
             v-if="i.entries?.length"

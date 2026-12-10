@@ -495,9 +495,6 @@ watch(
                   >{{ columnText(c) }}</span
                 >
               </th>
-              <th role="columnheader">
-                <span class="sr-only">{{ t('forms.col.trace') }}</span>
-              </th>
             </tr>
           </thead>
           <tbody role="rowgroup">
@@ -526,6 +523,24 @@ watch(
                       lang="en"
                       >{{ l.label.en }}</span
                     >
+                    <!-- ui r144 (Product/UX r143): the source link under
+                         the line's name, so the amounts get the width. -->
+                    <Button
+                      v-if="hasTrace(l)"
+                      variant="link"
+                      size="sm"
+                      class="h-auto p-0 text-xs font-normal"
+                      :aria-expanded="open.has(l.code)"
+                      :aria-controls="`trace-${l.code}`"
+                      data-test="trace-toggle"
+                      @click="toggle(l.code)"
+                    >
+                      {{
+                        open.has(l.code)
+                          ? t('forms.hideTrace')
+                          : t('forms.showTrace')
+                      }}
+                    </Button>
                   </span>
                 </td>
                 <td
@@ -552,23 +567,6 @@ watch(
                 >
                   {{ amountOf(l, c.key) }}
                 </td>
-                <td role="cell" :class="{ 'cell-none': !hasTrace(l) }">
-                  <Button
-                    v-if="hasTrace(l)"
-                    variant="outline"
-                    size="sm"
-                    :aria-expanded="open.has(l.code)"
-                    :aria-controls="`trace-${l.code}`"
-                    data-test="trace-toggle"
-                    @click="toggle(l.code)"
-                  >
-                    {{
-                      open.has(l.code)
-                        ? t('forms.hideTrace')
-                        : t('forms.showTrace')
-                    }}
-                  </Button>
-                </td>
               </tr>
               <!-- Where the figure comes from, column by column. -->
               <tr
@@ -580,7 +578,7 @@ watch(
               >
                 <td
                   role="cell"
-                  :colspan="form.data.value.columns.length + 4"
+                  :colspan="form.data.value.columns.length + 3"
                   class="bg-surface-subtle"
                 >
                   <div class="space-y-3 py-1 max-w-3xl">

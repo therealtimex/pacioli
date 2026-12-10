@@ -31,6 +31,7 @@ import Vat from './pages/Vat.vue';
 import VatReturn from './pages/VatReturn.vue';
 import PitReturn from './pages/PitReturn.vue';
 import CitQuarters from './pages/CitQuarters.vue';
+import CitReturn from './pages/CitReturn.vue';
 import EInvoices from './pages/EInvoices.vue';
 import EInvoice from './pages/EInvoice.vue';
 import ScheduleC from './pages/ScheduleC.vue';
@@ -125,6 +126,8 @@ export const router = createRouter({
     // CIT by quarter, previews.
     { path: '/pit-return', name: 'pit-return', component: PitReturn },
     { path: '/cit-quarters', name: 'cit-quarters', component: CitQuarters },
+    // issue 109 part 3 (ui r144): the CIT return 03/TNDN, a preview.
+    { path: '/cit-return', name: 'cit-return', component: CitReturn },
     // issue 114 (task 114p): Vietnam's e-invoices, and one invoice's.
     { path: '/einvoices', name: 'einvoices', component: EInvoices },
     {
