@@ -9,7 +9,9 @@
  *    don't apply to it (the lists say so), and asked for by address they
  *    are refused in words: the book, the form, their CSV and their PDF.
  *    A TT133 company's lists and reads are pinned byte for byte (sha256
- *    taken at base b55966c2).
+ *    taken at base b55966c2). Widened (lead, 12-09): this holds for every
+ *    type whose TT133 chart is hidden (`hiddenChart`): a micro-enterprise
+ *    (Circular 58/2026) too, in its own words; tt99 is pinned unchanged.
  * 3. S2a's business-line shares round to the currency's minor unit: whole
  *    đồng for VND.
  * 4. A viewer reads the household view; the book's PDF and setting the
@@ -21,6 +23,7 @@ import { createHash } from 'crypto';
 import test from 'tape';
 import type { Fyo } from 'fyo';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { resolveSetupWizardOptions } from 'server/core';
 import { makeCredential } from 'server/credentials';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
@@ -97,6 +100,34 @@ async function company(name: string, organizationType: string): Promise<Co> {
     return '(not refused)';
   };
   return { fyo, code, read, write, refusal };
+}
+
+/** A tt99 company: its own chart (Circular 99/2025), from setup's options. */
+async function tt99Company(name: string): Promise<Co> {
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  opened.push(fyo);
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(fyo, {
+      companyName: name,
+      bankName: 'Ngân hàng Mẫu',
+      country: 'Vietnam',
+      currency: 'VND',
+      organizationType: 'tt99',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+    } as Any),
+    fyo
+  );
+  const read = async (tool: string, input: Record<string, unknown>) =>
+    (await invokeAgentTool(fyo, tool, input)).result as Any;
+  return {
+    fyo,
+    code: async () => '',
+    read,
+    write: read,
+    refusal: async () => '',
+  };
 }
 
 async function je(co: Co, date: string, lines: [string, number][]) {
@@ -650,6 +681,74 @@ async function viewerChecks(t: test.Test) {
     'refused as a viewer'
   );
 }
+
+test('2d. widened (lead): a micro-enterprise, on a hidden TT133 chart too, gets no DNN book or form, in its own words', async (t) => {
+  const micro = await company('Doanh nghiệp Siêu nhỏ Thử', 'micro');
+  t.equal(
+    (await micro.read('get_company_context', {})).organizationType,
+    'micro',
+    'stored as micro'
+  );
+  const books = (await micro.read('list_accounting_books', {})).books as Any[];
+  t.deepEqual(
+    books.filter((b) => /DNN/.test(b.id)).map((b) => [b.id, b.applies]),
+    DNN_BOOKS.map((id) => [id, false]),
+    'books: the seven DNN books do not apply'
+  );
+  const forms = (await micro.read('list_statutory_forms', {})).forms as Any[];
+  t.deepEqual(
+    forms.filter((f) => f.country === 'Vietnam' && f.applies).map((f) => f.id),
+    [],
+    'forms: no DNN (or DN) form applies'
+  );
+  const microWords = (s: string) =>
+    /micro-enterprise/.test(s) && /Circular 58\/2026/.test(s);
+  for (const [tool, args, reason] of [
+    [
+      'get_accounting_book',
+      { book: 'VN-S03b-DNN', fromDate: '2026-01-01', toDate: '2026-12-31' },
+      'BOOK_NOT_FOR_ORGANIZATION_TYPE',
+    ],
+    [
+      'print_accounting_book',
+      { book: 'VN-S05-DNN', fromDate: '2026-01-01', toDate: '2026-12-31' },
+      'BOOK_NOT_FOR_ORGANIZATION_TYPE',
+    ],
+    [
+      'get_statutory_form',
+      { form: 'VN-B01a-DNN', asOf: '2026-12-31', format: 'csv' },
+      'FORM_NOT_FOR_ORGANIZATION_TYPE',
+    ],
+    [
+      'print_statutory_form',
+      { form: 'VN-B02-DNN', fromDate: '2026-01-01', toDate: '2026-12-31' },
+      'FORM_NOT_FOR_ORGANIZATION_TYPE',
+    ],
+  ] as const) {
+    const r = await micro.refusal(tool, args);
+    t.ok(
+      r.includes(reason) && microWords(r),
+      `${tool} ${Object.values(args)[0]}: refused in micro's words (${r.slice(
+        0,
+        140
+      )}…)`
+    );
+  }
+});
+
+test('2e. tt99 unchanged: its lists, byte for byte', async (t) => {
+  const tt99 = await tt99Company('Công ty TT99 Thử 112b');
+  t.equal(
+    sha(await tt99.read('list_accounting_books', {})),
+    '7c5e945c51be19cdd74166c83ac75d9801761b5f631b7b3af5a5a1a7ff91cdbd',
+    'tt99 list_accounting_books: sha256 as before'
+  );
+  t.equal(
+    sha(await tt99.read('list_statutory_forms', {})),
+    '843a4ea0147836956fcf6d60a8a4f9fd22aaf399af67945ab9e600d0432b1ae0',
+    'tt99 list_statutory_forms: sha256 as before'
+  );
+});
 
 test('cleanup', async (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
