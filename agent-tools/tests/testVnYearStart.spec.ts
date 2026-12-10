@@ -632,6 +632,21 @@ test('the shape: on a first day, a closing entry is the year start only (4211 an
   });
   const e = await C.refused(() => doc.sync());
   t.equal(e?.code, 'CLOSING_ENTRY_INVALID', `refused: ${e?.message}`);
+  const party = c.doc.getNewDoc('JournalEntry', {
+    entryType: 'Closing Entry',
+    date: '2028-01-01',
+    accounts: [
+      { account: await C.nameOf('4212'), debit: 1000, credit: 0 },
+      {
+        account: await C.nameOf('4211'),
+        debit: 0,
+        credit: 1000,
+        party: 'Khách hàng thử nghiệm',
+      },
+    ],
+  });
+  const e2 = await C.refused(() => party.sync());
+  t.ok(e2, `with a party: refused: ${e2?.message}`);
 });
 
 /* ================================================================== */
@@ -686,6 +701,13 @@ test('other countries: the close, its drafts and its batch byte for byte as befo
     1
   );
   t.notOk(record.includes('yearStart'), 'no `yearStart` anywhere');
+  const plan = await Y.planYearEndClosing(fyo, { toDate: '2026-12-31' })
+    .then((p: Any) => p)
+    .catch((e: Any) => e);
+  t.notOk(
+    plan && typeof plan === 'object' && 'yearStart' in plan,
+    'the model’s plan: no `yearStart` key either'
+  );
   // Written at master 20889e51, before the year start.
   t.equal(
     createHash('sha256').update(record).digest('hex'),

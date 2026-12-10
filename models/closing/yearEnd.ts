@@ -1062,7 +1062,10 @@ export async function yearStartTransfer(
   };
 }
 
-/** A year start's shape: only 4211 and 4212, no party, no foreign amount. */
+/**
+ * A year start's shape: only 4211 and 4212 (Equity, so the journal's own
+ * rule already refuses a party on them).
+ */
 async function validateYearStartShape(doc: Doc): Promise<void> {
   const ys = await yearStartAccounts(doc.fyo);
   const rows = ((doc.accounts as Doc[] | undefined) ?? []).map((r) =>
@@ -1071,12 +1074,11 @@ async function validateYearStartShape(doc: Doc): Promise<void> {
   const ok =
     !!ys &&
     rows.length > 0 &&
-    rows.every((a) => a === ys.from.name || a === ys.to.name) &&
-    ((doc.accounts as Doc[]) ?? []).every((r) => !r.party);
+    rows.every((a) => a === ys.from.name || a === ys.to.name);
   if (!ok) {
     throw new ClosingError(
       'CLOSING_ENTRY_INVALID',
-      'A closing entry is dated on the last day of a fiscal year. On its first day, only the Vietnamese year start is one: 4212 to 4211 (or back, for a loss), on those two accounts alone, with no party.'
+      'A closing entry is dated on the last day of a fiscal year. On its first day, only the Vietnamese year start is one: 4212 to 4211 (or back, for a loss), on those two accounts alone.'
     );
   }
 }
