@@ -405,6 +405,50 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     [null, true, true, null],
     'the 1521 lines say S2c also needs the opening stock (core-dev-2)'
   );
+  // agent r194 (verifier-2 r126 S3 1): a second opening, the same day or
+  // later, while this draft is live: two approved would double every
+  // balance. The same call again (its idempotency key) is still the draft.
+  const second = await refusal(
+    write(B, 'create_draft_opening_from_tt132', {
+      date: '2027-01-01',
+      balances: [
+        { tt132: '1111', amount: '5000' },
+        { tt132: '4111', amount: '5000' },
+      ],
+    })
+  );
+  const laterDay = await refusal(
+    write(B, 'create_draft_opening_from_tt132', {
+      date: '2027-01-05',
+      balances: [
+        { tt132: '1111', amount: '5000' },
+        { tt132: '4111', amount: '5000' },
+      ],
+    })
+  );
+  t.deepEqual(
+    [second?.code, second?.reason, laterDay?.code, laterDay?.reason],
+    ['CONFLICT', 'OPENING_EXISTS', 'CONFLICT', 'OPENING_EXISTS'],
+    'a second opening the same day or later: refused, OPENING_EXISTS'
+  );
+  const same = {
+    idempotencyKey: 'micro-agent-replay-1',
+    agentId: 'micro-agent',
+    reason: 'replay',
+    date: '2027-01-01',
+    balances: [
+      { tt132: '1111', amount: '7000' },
+      { tt132: '4111', amount: '7000' },
+    ],
+  };
+  const C2 = await company();
+  const first = await read(C2, 'create_draft_opening_from_tt132', same);
+  const replay = await read(C2, 'create_draft_opening_from_tt132', same);
+  t.equal(
+    replay.name,
+    first.name,
+    'the same call again: the same draft, not refused'
+  );
   const started = await refusal(
     write(A, 'create_draft_opening_from_tt132', {
       date: '2027-01-01',
@@ -461,7 +505,7 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     'a tt133 not among the candidates: refused'
   );
   const unbalanced = await refusal(
-    write(B, 'create_draft_opening_from_tt132', {
+    write(await company(), 'create_draft_opening_from_tt132', {
       date: '2027-01-01',
       balances: [{ tt132: '1111', amount: '1000' }],
     })
