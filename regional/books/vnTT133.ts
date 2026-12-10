@@ -27,9 +27,16 @@ const SOURCE: AccountingBookDefinition['source'] = {
 };
 const SECONDARY =
   'Layout read from a consolidated copy of TT133 Phụ lục 4 (VCCI legal database), not from the Official Gazette: secondary.';
+/**
+ * A Vietnamese chart with 911 and 4212, but not a household business
+ * (task 112b, the lead's decision of 2026-12-09): a household is not an
+ * enterprise, and keeps Circular 152's books (vnTT152.ts) instead, though
+ * its hidden chart is TT133's.
+ */
 const APPLIES: AccountingBookDefinition['appliesTo'] = {
   country: 'Vietnam',
   accountCodes: ['911', '4212'],
+  exceptOrganizationTypes: ['household'],
 };
 
 const col = (

@@ -15,7 +15,8 @@ import { ACCOUNTING_BOOKS, findBook } from 'regional/books';
 import type { AccountingBookDefinition } from 'regional/books/types';
 import { getCountryInfo } from 'utils/misc';
 import { evaluateBook, EvaluatedBook } from '../books/engine';
-import { fieldError } from '../errors';
+import { AgentToolError, fieldError } from '../errors';
+import { notForHouseholdWords } from '../householdRefusal';
 import {
   FORM_PREVIEW_BANNER,
   FormPrintModel,
@@ -68,7 +69,7 @@ export const listAccountingBooksTool: ReadTool = {
   name: 'list_accounting_books',
   kind: 'read',
   description:
-    'The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán)): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form\'s letter or number, label, group), status ("preview" until a local accountant has reviewed it, with the note), and whether it applies to this company. Read one with get_accounting_book.',
+    'The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán)): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form\'s letter or number, label, group), status ("preview" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133\'s DNN books don\'t apply to a household business, organization type household, which keeps Circular 152\'s S1a-HKD and S2a-HKD; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). Read one with get_accounting_book.',
   input: s.object({}),
   async run(ctx) {
     const books = [];
@@ -125,6 +126,35 @@ const bookInput = s.object({
 
 type BookToolArgs = InferShape<typeof bookInput.shape>;
 
+/**
+ * Task 112b: refuses a book its definition excepts for the company's
+ * organization type (Circular 133's DNN books on a household business),
+ * in words. Only the exceptions: a book for some types only (Circular
+ * 152's HKD books) is read by address as before on any company.
+ */
+export async function assertBookForCompany(
+  fyo: Fyo,
+  def: Pick<AccountingBookDefinition, 'id' | 'appliesTo'>,
+  what = def.id
+): Promise<void> {
+  const except = def.appliesTo.exceptOrganizationTypes ?? [];
+  if (!except.length) return;
+  const type = await storedOrganizationType(fyo);
+  if (!type || !except.includes(type)) return;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    type === 'household'
+      ? notForHouseholdWords(what, def.id, 'book')
+      : `${what}: ${def.id} is not for organization type ${type}. Nothing was read.`,
+    {
+      field: 'book',
+      reason: 'BOOK_NOT_FOR_ORGANIZATION_TYPE',
+      book: def.id,
+      organizationType: type,
+    }
+  );
+}
+
 /** The book read for get_accounting_book and print_accounting_book. */
 export async function readAccountingBook(
   ctx: Parameters<ReadTool['run']>[0],
@@ -140,6 +170,7 @@ export async function readAccountingBook(
       'NOT_FOUND'
     );
   }
+  await assertBookForCompany(ctx.fyo, def);
   if (args.toDate < args.fromDate)
     throw fieldError('toDate', 'must be on or after fromDate');
   if (

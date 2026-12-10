@@ -20,6 +20,7 @@ import type {
 } from 'regional/forms/types';
 import { storedOrganizationType } from 'models/organizationType';
 import { AgentToolError, fieldError } from '../errors';
+import { notForHouseholdWords } from '../householdRefusal';
 import {
   EvaluatedAccountTable,
   evaluateAccountTable,
@@ -61,7 +62,9 @@ export async function assertFormForCompany(
   if (!refused) return;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
-    type === 'tt99'
+    type === 'household'
+      ? notForHouseholdWords(what, def.id, 'form')
+      : type === 'tt99'
       ? `${what}: ${def.id} is a Circular 133 form, and this company keeps its books on Circular 99/2025 (organization type tt99). Read on its chart, it would leave out 521, 641 and the other accounts only Circular 99 has. Read Circular 99's own forms instead: VN-B01-DN, VN-B02-DN and VN-B03-DN, and the notes VN-B09-DN (#110). Nothing was read.`
       : only.includes('tt99')
       ? `${what}: ${
@@ -113,7 +116,7 @@ export const listStatutoryFormsTool: ReadTool = {
   name: 'list_statutory_forms',
   kind: 'read',
   description:
-    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN, B02-DNN, B03-DNN and F01-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart; Circular 133\'s forms don\'t apply to a company on Circular 99, organization type tt99, #110). Read one with get_statutory_form.',
+    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN, B02-DNN, B03-DNN and F01-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart; Circular 133\'s forms don\'t apply to a company on Circular 99, organization type tt99, #110, nor to a household business, organization type household, which is not an enterprise). Read one with get_statutory_form.',
   input: s.object({}),
   async run(ctx) {
     const entries = new Map<string, Record<string, unknown>>();
