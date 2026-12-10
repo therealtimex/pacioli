@@ -2,8 +2,10 @@
  * Pacioli (#116 round 116-2, lead core2-task r126): Vietnam's accounting
  * books for a micro-enterprise under Circular 58/2026 (TT58, doanh nghiệp
  * siêu nhỏ), as views over the ledger of the TT133 chart a micro company
- * keeps underneath (hidden): the cash book S2d-DNSN (Art. 6(2), d) and
- * the VAT book S3b-DNSN (Art. 7(2), b).
+ * keeps underneath (hidden): the revenue books S1-DNSN (Art. 5(2)),
+ * S2a-DNSN (Art. 6(2), a) and S3a-DNSN (Art. 7(2), a), on #112's
+ * `revenue` kind with the tax due from the ledger; the cash book S2d-DNSN
+ * (Art. 6(2), d); and the VAT book S3b-DNSN (Art. 7(2), b).
  *
  * Which group keeps which book, and from which day, is the micro pack's
  * (regional/vnMicro.ts, MICRO_GROUPS); the engine reads a micro book only
@@ -49,6 +51,168 @@ const DOCUMENT = L('Hóa đơn, Chứng từ', 'Invoice or voucher');
 const voucherNo = col('voucherNo', 'A', 'Số hiệu', 'Number', DOCUMENT);
 const voucherDate = col('voucherDate', 'B', 'Ngày tháng', 'Date', DOCUMENT);
 const description = col('description', 'C', 'Diễn giải', 'Description');
+
+const RATE_NOT_SET = L(
+  'Chưa xác định tỷ lệ % của ngành nghề này',
+  "This business line's rate is not set"
+);
+const REVENUE_NOTE = `Revenue is the revenue accounts' (511) credits − debits, a return lowering it, a line per document (the circular allows "theo từng hóa đơn, chứng từ hoặc theo số tổng cộng"), in one group per business line of the items sold (Item.businessLine, free text; an invoice's revenue shared by its lines' amounts; revenue with no item, or an item with no line, is "(chưa phân ngành nghề)"), as for a household (#112). The circular groups goods, services and lines that share a tax rate; which of the rates (the VAT law's direct-method rates, Decree 320's CIT rates, read in the micro pack) a business line takes is not set, so each group's tax row says so instead of a figure. Closing entries are not revenue.`;
+const TAX_DUE_NOTE = (tax: string, account: string) =>
+  `The ${tax} rows are the ledger's ${account} (credit − debit): the balance before the period is what is payable at the start (1); in the period, a debit against money alone (111, 112) is paid (3), the rest is payable for the period (2); (4) = (1) + (2) − (3).`;
+const revenueColumns = [
+  voucherNo,
+  col('voucherDate', 'B', 'Ngày, tháng', 'Date', DOCUMENT),
+  description,
+  col('amount', '1', 'Số tiền', 'Amount'),
+];
+const REVENUE_READS: AccountingBookDefinition['reads'] = {
+  kind: 'revenue',
+  accounts: ['511'],
+  lines: 'document',
+  groupBy: 'businessLine',
+};
+const GROUP_HEADING = L(
+  'Nhóm hàng hóa, dịch vụ, ngành nghề',
+  'Group of goods, services, business line'
+);
+
+/** S1-DNSN, Sổ doanh thu bán hàng hóa, dịch vụ (TT58 Art. 5(2)). */
+export const VN_S1_DNSN: AccountingBookDefinition = {
+  id: 'VN-S1-DNSN',
+  country: 'Vietnam',
+  name: L('Sổ doanh thu bán hàng hóa, dịch vụ', 'Sales revenue book'),
+  basis: `${BASIS}, Điều 5 khoản 2 (Mẫu số S1-DNSN)`,
+  source: SOURCE,
+  status: 'preview',
+  statusNote: `${SECONDARY} For group 1 (VAT and CIT as a % of revenue). ${REVENUE_NOTE} The last rows, the VAT and the CIT payable, are the tax posted in the period: the ledger's 33311 and 3334 (credit − debit), a debit against money alone (a payment) left out.`,
+  reads: REVENUE_READS,
+  columns: revenueColumns,
+  rows: { total: L('Tổng cộng', 'Total') },
+  revenueGroups: {
+    total: L('Tổng cộng', 'Total'),
+    vat: L('Thuế GTGT', 'VAT'),
+    pit: L('Thuế TNDN', 'CIT'),
+    taxNotConfirmed: RATE_NOT_SET,
+    numberTotals: true,
+  },
+  taxDue: {
+    money: ['111', '112'],
+    taxes: [
+      {
+        account: '33311',
+        payable: L('Tổng số thuế GTGT phải nộp', 'Total VAT payable'),
+      },
+      {
+        account: '3334',
+        payable: L('Tổng số thuế TNDN phải nộp', 'Total CIT payable'),
+      },
+    ],
+  },
+  headings: { businessLine: GROUP_HEADING },
+  appliesTo: APPLIES,
+};
+
+/** S2a-DNSN, Sổ doanh thu bán hàng hóa, dịch vụ (TT58 Art. 6(2), a). */
+export const VN_S2A_DNSN: AccountingBookDefinition = {
+  id: 'VN-S2a-DNSN',
+  country: 'Vietnam',
+  name: L('Sổ doanh thu bán hàng hóa, dịch vụ', 'Sales revenue book (VAT due)'),
+  basis: `${BASIS}, Điều 6 khoản 2 điểm a (Mẫu số S2a-DNSN)`,
+  source: SOURCE,
+  status: 'preview',
+  statusNote: `${SECONDARY} For group 2 (VAT as a % of revenue, CIT on taxable income). ${REVENUE_NOTE} ${TAX_DUE_NOTE(
+    'VAT',
+    '33311'
+  )}`,
+  reads: REVENUE_READS,
+  columns: revenueColumns,
+  rows: { total: L('Tổng cộng', 'Total') },
+  revenueGroups: {
+    total: L('Tổng cộng', 'Total'),
+    vat: L('Thuế GTGT', 'VAT'),
+    taxNotConfirmed: RATE_NOT_SET,
+    lettered: true,
+    numberTotals: true,
+  },
+  taxDue: {
+    money: ['111', '112'],
+    movements: L('Số phát sinh trong kỳ', "The period's revenue"),
+    taxes: [
+      {
+        account: '33311',
+        opening: L(
+          'Số thuế GTGT còn phải nộp đầu kỳ (1)',
+          'VAT payable at the start (1)'
+        ),
+        payable: L(
+          'Tổng số thuế GTGT phải nộp trong kỳ (2)',
+          'VAT payable for the period (2)'
+        ),
+        paid: L(
+          'Số thuế GTGT đã nộp trong kỳ (3)',
+          'VAT paid in the period (3)'
+        ),
+        closing: L(
+          'Số thuế GTGT còn phải nộp cuối kỳ {(4) = (1) + (2) – (3)}',
+          'VAT payable at the end {(4) = (1) + (2) – (3)}'
+        ),
+      },
+    ],
+  },
+  headings: { businessLine: GROUP_HEADING },
+  appliesTo: APPLIES,
+};
+
+/** S3a-DNSN, Sổ doanh thu bán hàng hóa, dịch vụ (TT58 Art. 7(2), a). */
+export const VN_S3A_DNSN: AccountingBookDefinition = {
+  id: 'VN-S3a-DNSN',
+  country: 'Vietnam',
+  name: L('Sổ doanh thu bán hàng hóa, dịch vụ', 'Sales revenue book (CIT due)'),
+  basis: `${BASIS}, Điều 7 khoản 2 điểm a (Mẫu số S3a-DNSN)`,
+  source: SOURCE,
+  status: 'preview',
+  statusNote: `${SECONDARY} For group 3 (VAT by deduction, CIT as a % of revenue). ${REVENUE_NOTE} ${TAX_DUE_NOTE(
+    'CIT',
+    '3334'
+  )} "Đã nộp" is what was paid in the period, provisional payments included.`,
+  reads: REVENUE_READS,
+  columns: revenueColumns,
+  rows: { total: L('Tổng cộng', 'Total') },
+  revenueGroups: {
+    total: L('Tổng cộng', 'Total'),
+    pit: L('Thuế TNDN', 'CIT'),
+    taxNotConfirmed: RATE_NOT_SET,
+    lettered: true,
+    numberTotals: true,
+  },
+  taxDue: {
+    money: ['111', '112'],
+    movements: L('Số phát sinh trong kỳ', "The period's revenue"),
+    taxes: [
+      {
+        account: '3334',
+        opening: L(
+          'Số thuế TNDN còn phải nộp đầu kỳ (1)',
+          'CIT payable at the start (1)'
+        ),
+        payable: L(
+          'Tổng số thuế TNDN phải nộp trong kỳ (2)',
+          'CIT payable for the period (2)'
+        ),
+        paid: L(
+          'Số thuế TNDN đã nộp trong kỳ (3)',
+          'CIT paid in the period (3)'
+        ),
+        closing: L(
+          'Số thuế TNDN còn phải nộp cuối kỳ {(4) = (1) + (2) – (3)}',
+          'CIT payable at the end {(4) = (1) + (2) – (3)}'
+        ),
+      },
+    ],
+  },
+  headings: { businessLine: GROUP_HEADING },
+  appliesTo: APPLIES,
+};
 
 /** S2d-DNSN, Sổ chi tiết tiền (TT58 Art. 6(2), d). */
 export const VN_S2D_DNSN: AccountingBookDefinition = {

@@ -209,7 +209,13 @@ test('setup: company A, group 4 from 2026-06-01', async (t) => {
 });
 
 test('the definitions are valid; list_accounting_books says they apply to a micro company only', async (t) => {
-  for (const id of ['VN-S2d-DNSN', 'VN-S3b-DNSN'])
+  for (const id of [
+    'VN-S1-DNSN',
+    'VN-S2a-DNSN',
+    'VN-S2d-DNSN',
+    'VN-S3a-DNSN',
+    'VN-S3b-DNSN',
+  ])
     t.deepEqual(bookIssues(findBook(id)!), [], `${id}: no issues`);
   const listed = (await invokeAgentTool(A, 'list_accounting_books', {}))
     .result as Any;
@@ -227,10 +233,13 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
       .filter((b: Any) => b.id.endsWith('-DNSN'))
       .map((b: Any) => [b.id, b.applies]),
     [
+      ['VN-S1-DNSN', false],
+      ['VN-S2a-DNSN', false],
       ['VN-S2d-DNSN', false],
+      ['VN-S3a-DNSN', false],
       ['VN-S3b-DNSN', false],
     ],
-    'tt133: neither applies'
+    'tt133: none applies'
   );
   t.end();
 });
@@ -544,6 +553,304 @@ test('the group switches mid-period: S2d from its day, opening at the balance ca
     ],
     [[['2027-04-01', '2027-06-30', [3, 4]]], null],
     'groups 3 then 4: one span'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Kind (a): the revenue books with the tax due (S1, S2a, S3a)          */
+/* ------------------------------------------------------------------ */
+
+const RATE = 'Chưa xác định tỷ lệ % của ngành nghề này';
+const rowsOf = (b: Any) =>
+  b.sections.map((s: Any) => [
+    s.heading,
+    s.rows.map((r: Any) => [
+      r.kind,
+      r.cells.voucherNo,
+      r.cells.description,
+      r.cells.amount,
+    ]),
+  ]);
+
+test('S1-DNSN (group 1): revenue by business line, each group with its total and tax rows; the tax payable from the ledger', async (t) => {
+  const C = await company();
+  await setGroup(C, 'revenuePercent', 'revenuePercent', '2027-01-01');
+  for (const [name, rate, line, code] of [
+    ['Cà Phê Mẫu', 10000, 'Đồ uống', '5111'],
+    ['Sửa Chữa Mẫu', 50000, 'Dịch vụ', '5113'],
+  ] as const)
+    await C.doc
+      .getNewDoc(ModelNameEnum.Item, {
+        name,
+        rate: C.pesa(rate),
+        for: 'Sales',
+        itemType: code === '5113' ? 'Service' : 'Product',
+        incomeAccount: await leaf(C, code),
+        businessLine: line,
+      })
+      .sync();
+  await C.doc
+    .getNewDoc(ModelNameEnum.Party, {
+      name: 'KH Mẫu (synthetic)',
+      role: 'Customer',
+      defaultAccount: await leaf(C, '131'),
+    })
+    .sync();
+  const inv = C.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: 'KH Mẫu (synthetic)',
+    account: await leaf(C, '131'),
+    date: '2027-01-08',
+    items: [
+      { item: 'Cà Phê Mẫu', quantity: 3, rate: C.pesa(10000) },
+      { item: 'Sửa Chữa Mẫu', quantity: 1, rate: C.pesa(50000) },
+    ],
+  });
+  await inv.sync();
+  await inv.submit();
+  const cash = await journal(C, '2027-01-20', 'Bán lẻ không hóa đơn', [
+    ['1111', 20],
+    ['5118', -20],
+  ]);
+  await journal(C, '2027-01-31', 'Thuế GTGT tháng 1', [
+    ['6422', 2],
+    ['33311', -2],
+  ]);
+  await journal(C, '2027-01-31', 'Thuế TNDN tháng 1', [
+    ['821', 1],
+    ['3334', -1],
+  ]);
+  await journal(C, '2027-02-10', 'Nộp thuế GTGT', [
+    ['33311', 2],
+    ['1121', -2],
+  ]);
+  const b = await book(C, 'VN-S1-DNSN', '2027-01-01', '2027-03-31');
+  const heading = 'Nhóm hàng hóa, dịch vụ, ngành nghề';
+  t.deepEqual(
+    rowsOf(b),
+    [
+      [
+        `1. ${heading}: Dịch vụ`,
+        [
+          ['entry', inv.name, 'Bán hàng – KH Mẫu (synthetic)', M(50)],
+          ['groupTotal', '', 'Tổng cộng (1)', M(50)],
+          ['groupVat', '', 'Thuế GTGT', RATE],
+          ['groupPit', '', 'Thuế TNDN', RATE],
+        ],
+      ],
+      [
+        `2. ${heading}: Đồ uống`,
+        [
+          ['entry', inv.name, 'Bán hàng – KH Mẫu (synthetic)', M(30)],
+          ['groupTotal', '', 'Tổng cộng (2)', M(30)],
+          ['groupVat', '', 'Thuế GTGT', RATE],
+          ['groupPit', '', 'Thuế TNDN', RATE],
+        ],
+      ],
+      [
+        `3. ${heading}: (chưa phân ngành nghề)`,
+        [
+          ['entry', cash, 'Bán lẻ không hóa đơn', M(20)],
+          ['groupTotal', '', 'Tổng cộng (3)', M(20)],
+          ['groupVat', '', 'Thuế GTGT', RATE],
+          ['groupPit', '', 'Thuế TNDN', RATE],
+        ],
+      ],
+      [
+        '',
+        [
+          ['payable', '', 'Tổng số thuế GTGT phải nộp', M(2)],
+          ['payable', '', 'Tổng số thuế TNDN phải nộp', M(1)],
+        ],
+      ],
+    ],
+    'three groups (the item\'s line; no item last), "Tổng cộng (n)"; the tax payable is what was posted, the payment left out'
+  );
+  t.deepEqual(
+    ties(b),
+    [
+      ['revenue-equals-ledger', true],
+      ['revenue-equals-till-plus-other', true],
+      ['tax-due-equals-trial-balance', true],
+    ],
+    'revenue = 511; the tax due = 33311 and 3334'
+  );
+  t.deepEqual(
+    (
+      await microBooksCoverage(
+        { fyo: C, store: undefined as Any },
+        { fromDate: '2027-01-01', toDate: '2027-03-31' }
+      )
+    ).spans.map((s) => [
+      s.group,
+      s.books,
+      s.untaken.map((u) => u.referenceName),
+    ]),
+    [[1, [{ id: 'VN-S1-DNSN', built: true }], []]],
+    'group 1: S1 takes every entry, the tax and its payment included'
+  );
+  t.end();
+});
+
+test('S2a-DNSN (group 2) and S3a-DNSN (group 3): (1) + (2) − (3) = (4), tied to 33311 and 3334', async (t) => {
+  const D = await company();
+  await setGroup(D, 'revenuePercent', 'taxableIncome', '2027-01-01');
+  await setGroup(D, 'deduction', 'revenuePercent', '2027-04-01');
+  await journal(D, '2027-01-10', 'Dịch vụ tháng 1', [
+    ['1111', 100],
+    ['5113', -100],
+  ]);
+  await journal(D, '2027-01-31', 'Thuế GTGT tháng 1', [
+    ['6422', 5],
+    ['33311', -5],
+  ]);
+  const feb = await journal(D, '2027-02-15', 'Dịch vụ tháng 2', [
+    ['1111', 40],
+    ['5113', -40],
+  ]);
+  await journal(D, '2027-02-28', 'Thuế GTGT tháng 2', [
+    ['6422', 2],
+    ['33311', -2],
+  ]);
+  await journal(D, '2027-03-10', 'Nộp thuế GTGT tháng 1', [
+    ['33311', 5],
+    ['1121', -5],
+  ]);
+  const apr = await journal(D, '2027-04-20', 'Dịch vụ tháng 4', [
+    ['1111', 60],
+    ['5113', -60],
+  ]);
+  await journal(D, '2027-04-30', 'Thuế TNDN tạm tính', [
+    ['821', 1],
+    ['3334', -1],
+  ]);
+  await journal(D, '2027-05-05', 'Nộp thuế TNDN', [
+    ['3334', 1],
+    ['1111', -1],
+  ]);
+  const group = 'A. Nhóm hàng hóa, dịch vụ, ngành nghề: (chưa phân ngành nghề)';
+  const s2a = await book(D, 'VN-S2a-DNSN', '2027-02-01', '2027-03-31');
+  t.deepEqual(
+    [rowsOf(s2a), ties(s2a)],
+    [
+      [
+        [
+          '',
+          [
+            [
+              'openingPayable',
+              '',
+              'Số thuế GTGT còn phải nộp đầu kỳ (1)',
+              M(5),
+            ],
+            ['movements', '', 'Số phát sinh trong kỳ', ''],
+          ],
+        ],
+        [
+          group,
+          [
+            ['entry', feb, 'Dịch vụ tháng 2', M(40)],
+            ['groupTotal', '', 'Tổng cộng (1)', M(40)],
+            ['groupVat', '', 'Thuế GTGT', RATE],
+          ],
+        ],
+        [
+          '',
+          [
+            ['payable', '', 'Tổng số thuế GTGT phải nộp trong kỳ (2)', M(2)],
+            ['paid', '', 'Số thuế GTGT đã nộp trong kỳ (3)', M(5)],
+            [
+              'closingPayable',
+              '',
+              'Số thuế GTGT còn phải nộp cuối kỳ {(4) = (1) + (2) – (3)}',
+              M(2),
+            ],
+          ],
+        ],
+      ],
+      [
+        ['revenue-equals-ledger', true],
+        ['revenue-equals-till-plus-other', true],
+        ['tax-due-equals-trial-balance', true],
+      ],
+    ],
+    'S2a: 5 + 2 − 5 = 2; lettered groups'
+  );
+  const s3a = await book(D, 'VN-S3a-DNSN', '2027-04-01', '2027-06-30');
+  t.deepEqual(
+    [rowsOf(s3a), ties(s3a).pop()],
+    [
+      [
+        [
+          '',
+          [
+            [
+              'openingPayable',
+              '',
+              'Số thuế TNDN còn phải nộp đầu kỳ (1)',
+              M(0),
+            ],
+            ['movements', '', 'Số phát sinh trong kỳ', ''],
+          ],
+        ],
+        [
+          group,
+          [
+            ['entry', apr, 'Dịch vụ tháng 4', M(60)],
+            ['groupTotal', '', 'Tổng cộng (1)', M(60)],
+            ['groupPit', '', 'Thuế TNDN', RATE],
+          ],
+        ],
+        [
+          '',
+          [
+            ['payable', '', 'Tổng số thuế TNDN phải nộp trong kỳ (2)', M(1)],
+            ['paid', '', 'Số thuế TNDN đã nộp trong kỳ (3)', M(1)],
+            [
+              'closingPayable',
+              '',
+              'Số thuế TNDN còn phải nộp cuối kỳ {(4) = (1) + (2) – (3)}',
+              M(0),
+            ],
+          ],
+        ],
+      ],
+      ['tax-due-equals-trial-balance', true],
+    ],
+    'S3a: 0 + 1 − 1 = 0'
+  );
+  // Over the half year, S2a is kept to the group change only.
+  const half = await book(D, 'VN-S2a-DNSN', '2027-01-01', '2027-06-30');
+  t.deepEqual(
+    [
+      half.micro.spans.map((x: Any) => [x.fromDate, x.toDate, x.groups]),
+      half.sections.map((x: Any) => x.heading.split('; ')[0]),
+      half.tie,
+    ],
+    [
+      [['2027-01-01', '2027-03-31', [2]]],
+      Array(3).fill('Từ ngày 2027-01-01 đến ngày 2027-03-31'),
+      { till: M(0), other: M(140), total: M(140) },
+    ],
+    'S2a over the half year: January to March only, the revenue tie carried'
+  );
+  const cov = await microBooksCoverage(
+    { fyo: D, store: undefined as Any },
+    { fromDate: '2027-01-01', toDate: '2027-06-30' }
+  );
+  t.deepEqual(
+    cov.spans.map((x) => [
+      x.fromDate,
+      x.toDate,
+      x.group,
+      x.books.filter((b) => b.built).map((b) => b.id),
+      x.untaken.map((u) => u.referenceName),
+    ]),
+    [
+      ['2027-01-01', '2027-03-31', 2, ['VN-S2a-DNSN', 'VN-S2d-DNSN'], []],
+      ['2027-04-01', '2027-06-30', 3, ['VN-S3a-DNSN', 'VN-S3b-DNSN'], []],
+    ],
+    'both spans: every entry is in a built book (the tax and its payment included)'
   );
   t.end();
 });

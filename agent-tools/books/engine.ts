@@ -59,7 +59,7 @@ import {
 } from './revenue';
 import type { ToolContext } from '../types';
 import { isMicroBook, microBook, MicroBookScope } from './microSpans';
-import { vatBook } from './vat';
+import { taxDue, vatBook } from './vat';
 
 export type BookRowKind =
   // #116 (116-2): S2d-DNSN's money in and out; S3b-DNSN's fixed rows.
@@ -1253,6 +1253,7 @@ async function revenueBook(
 
   const sections: BookSection[] = [];
   let bookTotal = zero();
+  let due: Awaited<ReturnType<typeof taxDue>> | null = null;
   if (!shares) {
     const companyName =
       ((await fyo.getValue('AccountingSettings', 'companyName')) as string) ||
@@ -1279,19 +1280,23 @@ async function revenueBook(
         ? -1
         : a.localeCompare(b, 'vi')
     );
+    let n = 0;
     for (const name of names) {
       const { rows, total } = entries(groups.get(name)!);
       if (!rows.length) continue;
-      rows.push(
-        fixed('groupTotal', g.total, money(total)),
-        fixed('groupVat', g.vat, g.taxNotConfirmed.local),
-        fixed('groupPit', g.pit, g.taxNotConfirmed.local)
-      );
+      n++;
+      // #116 (TT58): "Tổng cộng (n)", one number per group.
+      const totalLabel = g.numberTotals
+        ? { local: `${g.total.local} (${n})`, en: `${g.total.en} (${n})` }
+        : g.total;
+      rows.push(fixed('groupTotal', totalLabel, money(total)));
+      if (g.vat) rows.push(fixed('groupVat', g.vat, g.taxNotConfirmed.local));
+      if (g.pit) rows.push(fixed('groupPit', g.pit, g.taxNotConfirmed.local));
       bookTotal = bookTotal.add(total);
       sections.push(
         section(
           `line|${name}`,
-          `${sections.length + 1}. ${
+          `${g.lettered ? String.fromCharCode(64 + n) : n}. ${
             def.headings.businessLine?.local ?? 'Ngành nghề'
           }: ${name}`,
           rows,
@@ -1299,20 +1304,27 @@ async function revenueBook(
         )
       );
     }
-    // The tax payable is not worked out (Decree 68/2026 not read): its
-    // section's credit says so too, not "0.00" (verifier v1 S3-1).
-    sections.push({
-      ...section(
-        'payable',
-        g.payableHeading.local,
-        [
-          fixed('payableVat', g.payableVat, g.taxNotConfirmed.local),
-          fixed('payablePit', g.payablePit, g.taxNotConfirmed.local),
-        ],
-        zero()
-      ),
-      credit: g.taxNotConfirmed.local,
-    });
+    if (def.taxDue) {
+      // #116 (TT58): the tax due, from the ledger.
+      due = await taxDue(ctx, def, args);
+      sections.unshift(...due.before);
+      sections.push(...due.after);
+    } else {
+      // The tax payable is not worked out (Decree 68/2026 not read): its
+      // section's credit says so too, not "0.00" (verifier v1 S3-1).
+      sections.push({
+        ...section(
+          'payable',
+          g.payableHeading!.local,
+          [
+            fixed('payableVat', g.payableVat!, g.taxNotConfirmed.local),
+            fixed('payablePit', g.payablePit!, g.taxNotConfirmed.local),
+          ],
+          zero()
+        ),
+        credit: g.taxNotConfirmed.local,
+      });
+    }
   }
 
   // The total against the trial balance's revenue accounts, closing
@@ -1363,6 +1375,7 @@ async function revenueBook(
               )}, book ${money(bookTotal)}`,
             ],
       },
+      ...(due ? [due.check] : []),
     ],
     tie: {
       till: money(till.total),
@@ -1416,6 +1429,21 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
     !def.revenueGroups
   )
     out.push('a revenue book by business line needs its group rows');
+  // #116 (116-2): the tax due's rows replace the payable rows.
+  if (def.taxDue && def.reads.kind !== 'revenue')
+    out.push('the tax due is for a revenue book');
+  if (
+    def.revenueGroups &&
+    !def.taxDue &&
+    !(
+      def.revenueGroups.payableHeading &&
+      def.revenueGroups.payableVat &&
+      def.revenueGroups.payablePit
+    )
+  )
+    out.push(
+      'a revenue book by business line needs its payable rows, or the tax due'
+    );
   // #116 (116-2).
   if (def.parts && def.reads.kind !== 'accounts')
     out.push('parts are for a book of accounts');

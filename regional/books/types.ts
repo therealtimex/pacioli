@@ -300,12 +300,39 @@ export interface AccountingBookDefinition {
    */
   revenueGroups?: {
     total: Label;
-    vat: Label;
-    pit: Label;
-    payableHeading: Label;
-    payableVat: Label;
-    payablePit: Label;
+    /** The group's tax rows; #116: S2a-DNSN has VAT only, S3a-DNSN CIT only. */
+    vat?: Label;
+    pit?: Label;
+    /** The payable rows; not with `taxDue`, whose rows are the ledger's. */
+    payableHeading?: Label;
+    payableVat?: Label;
+    payablePit?: Label;
     taxNotConfirmed: Label;
+    /**
+     * #116 (TT58): the groups lettered "A. …" (S2a, S3a) rather than
+     * numbered, and each group's total numbered "Tổng cộng (n)".
+     */
+    lettered?: boolean;
+    numberTotals?: boolean;
+  };
+  /**
+   * #116, TT58's revenue books: the tax due, from the ledger. Each tax
+   * account's balance (credit − debit) before the period is its opening
+   * (1); in the period, a debit against money alone (`money`) is paid (3),
+   * the rest is the tax payable (2); (4) = (1) + (2) − (3). The opening
+   * rows and the movements' heading come before the groups, the rest
+   * after. S1-DNSN has the payable rows only.
+   */
+  taxDue?: {
+    money: string[];
+    movements?: Label;
+    taxes: {
+      account: string;
+      opening?: Label;
+      payable: Label;
+      paid?: Label;
+      closing?: Label;
+    }[];
   };
   appliesTo: FormDefinition['appliesTo'];
 }

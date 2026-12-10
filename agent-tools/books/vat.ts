@@ -34,10 +34,13 @@ import { moneyToString } from '../money';
 import { ledgerRows } from '../tools/statements';
 import { getTrialBalance } from '../tools/trialBalance';
 import type { ToolContext } from '../types';
+import type { Label } from 'regional/forms/types';
 import {
   BookArgs,
+  BookCheck,
   BookRow,
   BookRowKind,
+  BookSection,
   chartOf,
   DOCUMENT_WORDS,
   EvaluatedBook,
@@ -286,5 +289,174 @@ export async function vatBook(
         differences,
       },
     ],
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* #116, TT58's revenue books: the tax due (S1, S2a, S3a)              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The tax due on each of `def.taxDue`'s accounts (33311 VAT, 3334 CIT),
+ * from the ledger, credit − debit: the balance before the period is its
+ * opening (1); in it, a debit whose entry has, besides, only money is
+ * paid (3), the rest the tax payable (2); (4) = (1) + (2) − (3), which the
+ * check ties to the trial balance's closing. The book-start opening (#85)
+ * is the opening of a range from its day, as in the other books.
+ */
+export async function taxDue(
+  ctx: ToolContext,
+  def: AccountingBookDefinition,
+  args: BookArgs
+): Promise<{ before: BookSection[]; after: BookSection[]; check: BookCheck }> {
+  const { fyo } = ctx;
+  const spec = def.taxDue!;
+  const zero = () => fyo.pesa(0);
+  const money = (v: Money) => moneyToString(v);
+  const chart = await chartOf(fyo);
+  const on = (a: string, code: string) =>
+    takes(chart.code(a), [code], undefined);
+  const isMoney = (a: string) => takes(chart.code(a), spec.money, undefined);
+  const netOf = (e: LedgerEntry) =>
+    zero()
+      .add(e.debit ?? 0)
+      .sub(e.credit ?? 0);
+  const all = await ledgerRows(fyo, {}, undefined, args.toDate);
+  const booksStart = await booksStartDate(fyo);
+  const starters = booksStart
+    ? new Set(
+        (await bookStartOpeningRowsOn(fyo, booksStart)).map(
+          (r) => r.referenceName
+        )
+      )
+    : new Set<string>();
+  const isBefore = (e: LedgerEntry) =>
+    day(e) < args.fromDate ||
+    (args.fromDate === booksStart &&
+      day(e) === args.fromDate &&
+      e.referenceType === 'JournalEntry' &&
+      starters.has(e.referenceName));
+  const byVoucher = new Map<string, LedgerEntry[]>();
+  const vkey = (e: LedgerEntry) =>
+    `${day(e)}\u0000${e.referenceType}\u0000${e.referenceName}`;
+  for (const e of all)
+    if (!isBefore(e))
+      byVoucher.set(vkey(e), [...(byVoucher.get(vkey(e)) ?? []), e]);
+
+  const blank = (): Record<string, string> =>
+    Object.fromEntries(def.columns.map((c) => [c.key, '']));
+  const row = (kind: BookRowKind, label: Label, v: Money): BookRow => {
+    const c = blank();
+    c.description = label.local;
+    c.amount = money(v);
+    return { kind, cells: c };
+  };
+  const section = (
+    key: string,
+    rows: BookRow[],
+    alsoReads: { referenceType: string; referenceName: string }[]
+  ): BookSection => ({
+    key,
+    account: null,
+    party: null,
+    heading: '',
+    rows,
+    ...(alsoReads.length ? { alsoReads } : {}),
+    opening: money(zero()),
+    debit: money(zero()),
+    credit: money(zero()),
+    closing: money(zero()),
+  });
+
+  const before: BookRow[] = [];
+  const after: BookRow[] = [];
+  const read = new Map<
+    string,
+    { referenceType: string; referenceName: string }
+  >();
+  const amounts: { account: string; opening: Money; closing: Money }[] = [];
+  for (const t of spec.taxes) {
+    let opening = zero();
+    let payable = zero();
+    let paid = zero();
+    for (const e of all) {
+      if (!on(e.account, t.account)) continue;
+      const net = netOf(e);
+      if (isBefore(e)) {
+        opening = opening.sub(net);
+        continue;
+      }
+      const others = (byVoucher.get(vkey(e)) ?? []).filter(
+        (r) => r !== e && !netOf(r).isZero()
+      );
+      if (
+        !net.isNegative() &&
+        others.length &&
+        others.every((r) => isMoney(r.account))
+      )
+        paid = paid.add(net);
+      else payable = payable.sub(net);
+      if (!net.isZero())
+        read.set(vkey(e), {
+          referenceType: e.referenceType,
+          referenceName: e.referenceName,
+        });
+    }
+    const closing = opening.add(payable).sub(paid);
+    amounts.push({ account: t.account, opening, closing });
+    if (t.opening) before.push(row('openingPayable', t.opening, opening));
+    after.push(row('payable', t.payable, payable));
+    if (t.paid) after.push(row('paid', t.paid, paid));
+    if (t.closing) after.push(row('closingPayable', t.closing, closing));
+  }
+  if (spec.movements) {
+    const c = blank();
+    c.description = spec.movements.local;
+    before.push({ kind: 'movements', cells: c });
+  }
+
+  // The check: each tax's opening and closing = the trial balance's.
+  const tb = (await getTrialBalance.run(ctx, {
+    fromDate: args.fromDate,
+    toDate: args.toDate,
+  })) as {
+    accounts: {
+      account: string;
+      openingDebit: string;
+      openingCredit: string;
+      closingDebit: string;
+      closingCredit: string;
+    }[];
+  };
+  await moveBookStartOpening(fyo, args.fromDate, tb.accounts, false);
+  const differences: string[] = [];
+  for (const a of amounts) {
+    let o = zero();
+    let c = zero();
+    for (const r of tb.accounts) {
+      if (!on(r.account, a.account)) continue;
+      o = o.add(r.openingCredit).sub(r.openingDebit);
+      c = c.add(r.closingCredit).sub(r.closingDebit);
+    }
+    if (!o.eq(a.opening) || !c.eq(a.closing))
+      differences.push(
+        `${a.account}: book ${money(a.opening)} | ${money(
+          a.closing
+        )}, trial balance ${money(o)} | ${money(c)}`
+      );
+  }
+  return {
+    before: before.length ? [section('taxOpening', before, [])] : [],
+    after: [section('taxDue', after, [...read.values()])],
+    check: {
+      id: 'tax-due-equals-trial-balance',
+      label: {
+        local:
+          'Số thuế còn phải nộp đầu kỳ và cuối kỳ = Bảng cân đối tài khoản',
+        en: "The tax due at the start and at the end = the trial balance's",
+      },
+      ties: !differences.length,
+      differences,
+    },
   };
 }

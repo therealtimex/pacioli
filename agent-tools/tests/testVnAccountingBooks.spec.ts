@@ -230,7 +230,10 @@ test('listed: seven TT133 books, previews, secondary, applying here', async (t) 
       .filter((b: Any) => /-DNSN$/.test(b.id))
       .map((b: Any) => [b.id, b.applies]),
     [
+      ['VN-S1-DNSN', false],
+      ['VN-S2a-DNSN', false],
       ['VN-S2d-DNSN', false],
+      ['VN-S3a-DNSN', false],
       ['VN-S3b-DNSN', false],
     ],
     "the micro books are listed, and don't apply to a TT133 company"

@@ -14,7 +14,13 @@ import {
   VN_S12_DNN,
 } from './vnTT133';
 import { VN_S1A_HKD, VN_S2A_HKD } from './vnTT152';
-import { VN_S2D_DNSN, VN_S3B_DNSN } from './vnTT58';
+import {
+  VN_S1_DNSN,
+  VN_S2A_DNSN,
+  VN_S2D_DNSN,
+  VN_S3A_DNSN,
+  VN_S3B_DNSN,
+} from './vnTT58';
 
 export const ACCOUNTING_BOOKS: readonly AccountingBookDefinition[] = [
   VN_S03A_DNN,
@@ -27,8 +33,11 @@ export const ACCOUNTING_BOOKS: readonly AccountingBookDefinition[] = [
   // #112: Circular 152's household books (revenue part).
   VN_S1A_HKD,
   VN_S2A_HKD,
-  // #116 (116-2): a micro-enterprise's books, TT58.
+  // #116 (116-2): a micro-enterprise's books, TT58, in its order.
+  VN_S1_DNSN,
+  VN_S2A_DNSN,
   VN_S2D_DNSN,
+  VN_S3A_DNSN,
   VN_S3B_DNSN,
 ];
 
