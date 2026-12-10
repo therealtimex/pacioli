@@ -1062,6 +1062,57 @@ test("S3a and S3b read from the books' first day: the Opening Entry on 33311, 33
   t.end();
 });
 
+test('r127 (verifier-2 r126b S3 1, S3 2): a refund received with interest is refunded; a VAT reduction against 711 is not paid', async (t) => {
+  const Q = await company();
+  await setGroup(Q, 'deduction', 'taxableIncome', '2027-01-01');
+  await journal(Q, '2027-01-05', 'Mua hàng', [
+    ['156', 200],
+    ['1331', 20],
+    ['1121', -220],
+  ]);
+  const refund = await journal(Q, '2027-01-25', 'Nhận hoàn thuế GTGT kèm lãi', [
+    ['1121', 11],
+    ['1331', -10],
+    ['515', -1],
+  ]);
+  await journal(Q, '2027-02-10', 'Bán hàng', [
+    ['1111', 330],
+    ['5111', -300],
+    ['33311', -30],
+  ]);
+  const cut = await journal(Q, '2027-02-28', 'Giảm thuế GTGT phải nộp', [
+    ['33311', 3],
+    ['711', -3],
+  ]);
+  const b = await book(Q, 'VN-S3b-DNSN', '2027-01-01', '2027-02-28');
+  const entry = (no: string) =>
+    b.sections[0].rows
+      .filter((r: Any) => r.kind === 'entry' && r.cells.voucherNo === no)
+      .map((r: Any) => [r.cells.vatInput, r.cells.vatOutput]);
+  t.deepEqual(
+    [
+      entry(refund),
+      cell(b, 'refunded', 'vatInput'),
+      entry(cut),
+      cell(b, 'paid', 'vatOutput'),
+      cell(b, 'total', 'vatInput'),
+      cell(b, 'total', 'vatOutput'),
+      ties(b),
+    ],
+    [
+      [[M(10), '']],
+      [M(10)],
+      [['', M(-3)]],
+      [M(0)],
+      [M(20)],
+      [M(27)],
+      [['vat-position-equals-trial-balance', true]],
+    ],
+    'the refund with its interest (515) is refunded 10, not a purchase return; the reduction (711) lowers output by 3 and is not paid'
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close();
   t.end();
