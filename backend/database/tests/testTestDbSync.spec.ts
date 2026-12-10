@@ -139,6 +139,122 @@ test('only the test harness sets the hook, and only scripts/test.sh loads the ha
   t.end();
 });
 
+// core r107 (the dgx full run hung in shard 2): testCompanies' a-bad, a file
+// that isn't a database. The test pragma threw inside connect(), and
+// DatabaseCore.getCountryCode's own connection was never closed.
+test("a file that isn't a database: the pragma's failure goes to the hook, and the open goes on as without it", async (t) => {
+  const g = globalThis as Record<symbol, unknown>;
+  const hook = g[KEY];
+  const calls: unknown[][] = [];
+  g[KEY] = (...args: unknown[]) => {
+    calls.push(args);
+    return true;
+  };
+  const bad = path.join(scratch(), 'pacioli.books.db');
+  fs.writeFileSync(bad, 'not a company file', { mode: 0o600 });
+  try {
+    t.equal(
+      await DatabaseCore.getCountryCode(bad),
+      'in',
+      "getCountryCode reads no country, as without the hook (it didn't throw)"
+    );
+    const db = new DatabaseCore(bad);
+    let threw: unknown = null;
+    try {
+      await db.connect();
+    } catch (e) {
+      threw = e;
+    }
+    t.equal(threw, null, 'connect() does not throw on the pragma');
+    if (!threw) await db.close();
+    t.deepEqual(
+      calls.map((c) => [c[0], c.length > 1 ? String(c[1]) : undefined]),
+      [
+        [bad, undefined],
+        [bad, calls[1]?.[1] === undefined ? '' : String(calls[1][1])],
+        [bad, undefined],
+        [bad, calls[3]?.[1] === undefined ? '' : String(calls[3][1])],
+      ],
+      'each open: asked, then told of the failure'
+    );
+    t.match(
+      String(calls[1]?.[1]),
+      /not a database/,
+      'the failure told is the pragma error'
+    );
+  } finally {
+    g[KEY] = hook;
+  }
+  t.end();
+});
+
+test('connect() that throws closes the connection it made', async (t) => {
+  const g = globalThis as Record<symbol, unknown>;
+  const hook = g[KEY];
+  g[KEY] = () => {
+    throw new Error('hook failed');
+  };
+  const db = new DatabaseCore(path.join(scratch(), 'company.db'));
+  try {
+    let threw: unknown = null;
+    try {
+      await db.connect();
+    } catch (e) {
+      threw = e;
+    }
+    t.match(String(threw), /hook failed/, 'connect() rethrows');
+    t.equal(
+      (db.knex as unknown as { client: { pool?: unknown } }).client.pool,
+      undefined,
+      'its knex is destroyed (no pool left to hold the process)'
+    );
+  } finally {
+    g[KEY] = hook;
+  }
+  t.end();
+});
+
+test("the harness hook: only files under the run's temp folder; a failure logged once per file", (t) => {
+  const hook = (globalThis as Record<symbol, unknown>)[KEY] as (
+    dbPath: string,
+    failed?: unknown
+  ) => unknown;
+  const inside = path.join(scratch(), 'company.db');
+  fs.writeFileSync(inside, '');
+  t.equal(hook(inside), true, 'a file in the run temp folder: OFF');
+  const outsideDir = path.join(ROOT, '.scratch');
+  t.equal(
+    hook(path.join(outsideDir, 'company.db')),
+    false,
+    'a file outside it (the repo): keeps FULL'
+  );
+  t.equal(
+    hook(path.join(path.sep, 'nowhere', 'company.db')),
+    false,
+    'a folder that does not exist: keeps FULL'
+  );
+  const lines: string[] = [];
+  const error = console.error;
+  console.error = (...a: unknown[]) => {
+    lines.push(a.map(String).join(' '));
+  };
+  try {
+    const failed = new Error('file is not a database');
+    t.equal(hook(inside, failed), false, 'told of a failure: returns false');
+    hook(inside, failed);
+  } finally {
+    console.error = error;
+  }
+  t.equal(lines.length, 1, 'logged once for the file');
+  t.ok(
+    lines[0]?.includes(inside) &&
+      lines[0].includes('FULL') &&
+      lines[0].includes('file is not a database'),
+    `the line names the file, FULL and the error: ${lines[0]}`
+  );
+  t.end();
+});
+
 test('teardown: scratch folders', (t) => {
   for (const d of made) fs.rmSync(d, { recursive: true, force: true });
   t.end();

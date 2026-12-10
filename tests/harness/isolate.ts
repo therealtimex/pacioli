@@ -65,11 +65,36 @@ for (const k of ['TMPDIR', 'TMP', 'TEMP']) process.env[k] = runTmp;
  * Brief 10 H4′ (core r107): a company file this run opens is written
  * without an fsync per statement (backend/database/core.ts connect reads
  * this hook). A test db is a temp file; a crash mid-run loses nothing kept.
- * Only this harness registers it, so nothing outside the runner gets it.
+ * Only this harness registers it, so nothing outside the runner gets it,
+ * and only for a file under the run's temp folder (core-verify r69 S4): a
+ * file a spec opens elsewhere keeps FULL. Told that the pragma failed (a
+ * file that isn't a database), it logs that once per file, so a db left on
+ * FULL is never silent (lead, core r107).
  */
+const syncFailed = new Set<string>();
 (globalThis as Record<symbol, unknown>)[
   Symbol.for('pacioli.test.dbConnected')
-] = () => true;
+] = (dbPath: string, failed?: unknown): boolean => {
+  const file = path.resolve(dbPath);
+  if (failed !== undefined) {
+    if (!syncFailed.has(file)) {
+      syncFailed.add(file);
+      console.error(
+        `isolate: PRAGMA synchronous = OFF failed on ${file}; it stays on SQLite's default (FULL): ${String(
+          (failed as { message?: unknown })?.message ?? failed
+        )}`
+      );
+    }
+    return false;
+  }
+  let dir: string;
+  try {
+    dir = fs.realpathSync(path.dirname(file));
+  } catch {
+    return false;
+  }
+  return dir === runTmp || dir.startsWith(runTmp + path.sep);
+};
 process.on('exit', () => {
   try {
     fs.rmSync(runTmp, { recursive: true, force: true });
