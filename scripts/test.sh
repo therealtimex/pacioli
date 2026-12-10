@@ -1,6 +1,13 @@
 #!/bin/sh
 # Runs the specs given (files or patterns), or every spec, under tape.
 #
+# Named specs run transpile-only (scripts/runner.sh): no type errors. So
+# the local check before a handoff is the touched specs plus
+# `npx tsc -p tsconfig.typecheck.json` (and `yarn ui:typecheck` and
+# `yarn gallery:typecheck` for ui code), each exit code quoted in the DONE
+# (shared-rules, from core r103). The full run (no arguments) type-checks
+# first, then runs the suite in shards (scripts/testShards.js; --shards N).
+#
 # #55 (lead tools-task r34):
 # - POSIX sh, by the shebang: the result doesn't depend on the caller's shell.
 # - The default pattern is quoted, so tape expands it with its own glob
