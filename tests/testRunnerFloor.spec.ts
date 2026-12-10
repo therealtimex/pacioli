@@ -10,7 +10,7 @@
  *   form, empty, a stray letter) stops at once: exit 1, saying so, before
  *   it counts or runs anything.
  * - A copy with a plain number goes past the guard (it then reports that
- *   no spec file matches the made-up name it is given).
+ *   there is no such spec file as the made-up name it is given).
  */
 import { spawnSync } from 'child_process';
 import fs from 'fs';
@@ -64,7 +64,7 @@ test('scripts/test.sh: a floor that is not a number stops the run', (t) => {
 test('scripts/test.sh: a plain number passes the guard', (t) => {
   const out = runWith('231');
   t.deepEqual(
-    [out.status, /MIN_SPEC_FILES isn't a number/.test(out.stderr), /no spec file matches/.test(out.stderr)],
+    [out.status, /MIN_SPEC_FILES isn't a number/.test(out.stderr), /no such spec file/.test(out.stderr)],
     [1, false, true],
     'past the guard: it counts, and finds no file of that name'
   );

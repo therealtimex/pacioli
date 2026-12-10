@@ -50,10 +50,41 @@ jobs:
       - name: Install dependencies
         run: yarn install --frozen-lockfile
 
+      # core r103 (brief 10): test.sh runs the suite in shards (min(4,
+      # cores), fewer when memory is short), each its own tape process, and
+      # transpile-only: the typecheck job below type-checks once for the run.
       - name: Run tests
         env:
           TZ: ${{ matrix.tz }}
+          PACIOLI_TEST_TYPECHECK: '0'
         run: yarn test
+
+  # core r103 (brief 10, H2): the type-check, once, for the server,
+  # agent-tools, the tests and ui/tests (tsconfig.typecheck.json), the UI
+  # and the gallery. The test legs run transpile-only, so a type error
+  # fails here.
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.2'
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Type-check the server, agent-tools and the tests
+        run: node ./node_modules/typescript/bin/tsc -p tsconfig.typecheck.json
+
+      - name: Type-check the UI
+        run: yarn ui:typecheck
+
+      - name: Type-check the gallery
+        run: yarn gallery:typecheck
 
   # #54 (lead core2-task r27): a month of agent work through the server, per
   # country, run again on a second company in another time zone and compared

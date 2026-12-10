@@ -13,6 +13,15 @@
 # changes.
 
 export TS_NODE_COMPILER_OPTIONS='{"module":"commonjs"}'
+
+# core r103 (brief 10, H2): a test run (IS_TEST, which scripts/test.sh
+# exports, so the CLIs the specs spawn have it too) compiles without
+# type-checking: about 14% faster and 30-50% less memory a process. The
+# full run type-checks once before the tests (tsconfig.typecheck.json),
+# and so does CI's typecheck job. A run of named files doesn't: run tsc.
+if [ -n "$IS_TEST" ] && [ -z "$TS_NODE_TRANSPILE_ONLY" ]; then
+  export TS_NODE_TRANSPILE_ONLY=true
+fi
 clock=()
 if [ -n "$PACIOLI_TEST_NOW" ]; then
   clock=(--require "${0:A:h}/../tests/clock.cjs")
