@@ -306,8 +306,11 @@ test('a Card method already there is never moved: the answer says where it posts
   t.end();
 });
 
-test('refusals save nothing: on false, a blank method, an account in the way', async (t) => {
+test('refusals save nothing: on false, a blank method, a method that is not a card one, an account in the way', async (t) => {
   const fyo = await company('United States', 'c-corp');
+  await fyo.doc
+    .getNewDoc('PaymentMethod', { name: 'Till Float', type: 'Cash' })
+    .sync();
   const count = await accountCount(fyo);
   const ms = await methods(fyo);
   const profiles = async () =>
@@ -329,6 +332,32 @@ test('refusals save nothing: on false, a blank method, an account in the way', a
     [blank.code, blank.details?.field],
     ['VALIDATION_ERROR', 'cardClearing.method'],
     'a blank method name: refused on cardClearing.method'
+  );
+
+  // agent r202 (the lead's decision on verifier r146 S3-1): a card method
+  // only. The setup methods and any cash method: refused, nothing made.
+  for (const [method, why] of [
+    ['Cash', 'every company starts with'],
+    ['Bank', 'every company starts with'],
+    ['transfer', 'every company starts with'],
+    ['Till Float', 'it takes cash'],
+  ]) {
+    const no = await fails(fyo, { cardClearing: { on: true, method } });
+    t.deepEqual(
+      [no.code, no.details?.field, no.details?.reason],
+      ['VALIDATION_ERROR', 'cardClearing.method', 'NOT_A_CARD_METHOD'],
+      `"${method}": refused, not a card method`
+    );
+    t.ok(
+      String(no.message).includes(why) &&
+        String(no.message).includes("isn't card money"),
+      `"${method}": the words say why (${String(no.message).slice(0, 120)})`
+    );
+  }
+  t.deepEqual(
+    [await accountCount(fyo), await methods(fyo)],
+    [count, ms],
+    'nothing made by any of them (no "Card Clearing (Bank)", no fee account)'
   );
 
   await fyo.doc
@@ -358,6 +387,112 @@ test('refusals save nothing: on false, a blank method, an account in the way', a
     ],
     [count + 1, ms, 0, 0],
     'nothing made (only the account the test made), no till, no audit'
+  );
+  t.end();
+});
+
+test('agent r202 (S4-1): card clearing and the new method’s account in one call', async (t) => {
+  // The clearing account the call makes, named before it exists.
+  const a = await company('United States', 'c-corp');
+  await a.doc.getNewDoc('Location', { name: 'One Call Corner' }).sync();
+  const one = await write(a, {
+    location: 'One Call Corner',
+    cardClearing: { on: true },
+    paymentMethods: [{ method: 'Card', account: 'Card Clearing' }],
+  });
+  t.deepEqual(
+    one.cardClearing.method,
+    { name: 'Card', account: 'Card Clearing', created: true, onClearing: true },
+    'one call: Card made, on the clearing account the same call made'
+  );
+
+  // Another account for it: made there, and the answer says so.
+  const b = await company('United States', 'c-corp');
+  await b.doc.getNewDoc('Location', { name: 'One Call Corner' }).sync();
+  const bank = (
+    (await b.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { accountType: 'Bank', isGroup: false },
+    })) as Any[]
+  )[0].name as string;
+  const two = await write(b, {
+    location: 'One Call Corner',
+    cardClearing: { on: true },
+    paymentMethods: [{ method: 'Card', account: bank }],
+  });
+  t.deepEqual(
+    [
+      two.cardClearing.method,
+      await b.getValue('PaymentMethod', 'Card', 'account'),
+    ],
+    [{ name: 'Card', account: bank, created: true, onClearing: false }, bank],
+    'Card made and put on the bank, as paymentMethods asked'
+  );
+  t.ok(
+    (two.cardClearing.notes as string[]).some((x) =>
+      x.includes(`was made and, as paymentMethods asked, posts to ${bank}`)
+    ),
+    'the answer says where it posts and that card sales won’t wait on clearing'
+  );
+
+  // An account that is nowhere: refused with the words, nothing made.
+  const c = await company('United States', 'c-corp');
+  await c.doc.getNewDoc('Location', { name: 'One Call Corner' }).sync();
+  const before = await accountCount(c);
+  const ms = await methods(c);
+  const no = await fails(c, {
+    location: 'One Call Corner',
+    cardClearing: { on: true },
+    paymentMethods: [{ method: 'Card', account: 'Nowhere Clearing' }],
+  });
+  t.deepEqual(
+    [no.code, no.details?.field, await accountCount(c), await methods(c)],
+    ['VALIDATION_ERROR', 'paymentMethods[0].account', before, ms],
+    'an unknown account: refused on it, nothing made'
+  );
+  t.ok(
+    String(no.message).includes('turn card clearing on first'),
+    'the words say: turn card clearing on first'
+  );
+  t.end();
+});
+
+test('agent r202 (S4-2): card clearing alone is not refused while the unnamed till has a session open; a profile would be', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  const fyo = await company('United States', 'c-corp');
+  await fyo.doc.getNewDoc('Location', { name: 'Open Corner' }).sync();
+  await fyo.db.update('POSSettings', { inventory: 'Open Corner' });
+  await fyo.singles.POSSettings!.load();
+  const opened = (await handleTillRequest(
+    {
+      method: 'POST',
+      parts: [],
+      body: {
+        idempotencyKey: `card-switch-74-key-${++seq}-abcdefgh`,
+        openedBy: 'Su',
+        openingCount: [{ denomination: '50', count: 2 }],
+      },
+      headers: auth,
+    },
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+  t.equal(opened.status, 200, "a session open on the company's unnamed till");
+  const profile = await fails(fyo, { location: 'Open Corner' });
+  t.deepEqual(
+    [profile.code, profile.details?.reason],
+    ['CONFLICT', 'TILL_SESSION_OPEN'],
+    'a first profile: refused while it is open'
+  );
+  const on = await write(fyo, { cardClearing: { on: true } });
+  t.deepEqual(
+    [
+      on.cardClearing.method.onClearing,
+      on.created,
+      (await fyo.db.getAllRaw('POSProfile', { fields: ['name'] })).length,
+    ],
+    [true, false, 0],
+    'card clearing alone: on, no profile made, not refused'
   );
   t.end();
 });

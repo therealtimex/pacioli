@@ -36,6 +36,9 @@ import { WriteTool } from '../types';
 
 export const MAIN_TILL = 'Main till';
 
+/** The payment methods setup makes (backend/patches/createPaymentMethods). */
+const SETUP_METHODS = ['cash', 'bank', 'transfer'];
+
 const fieldError = (
   field: string,
   message: string,
@@ -294,7 +297,7 @@ const tillInput = s.object({
         s.string({
           min: 1,
           max: 60,
-          description: `The card method's name (default "${CARD_METHOD}"); a second processor is a second method, e.g. "${CARD_METHOD} (Processor B)", with its own clearing account.`,
+          description: `The card method's name (default "${CARD_METHOD}"); a second processor is a second method, e.g. "${CARD_METHOD} (Processor B)", with its own clearing account. A card method only: Cash, Bank, Transfer and cash methods are refused (NOT_A_CARD_METHOD).`,
         })
       ),
       on: s.boolean(
@@ -320,7 +323,13 @@ function cardClearingAnswer(r: CardClearingResult) {
     notes.push(
       `${r.clearing.parentMadeGroup} had no postings of its own, so it is now a heading, with ${r.clearing.name} under it.`
     );
-  if (!r.method.onClearing)
+  if (!r.method.onClearing && r.method.created)
+    notes.push(
+      `The method "${r.method.name}" was made and, as paymentMethods asked, posts to ${
+        r.method.account ?? 'no account'
+      }, not to ${r.clearing.name}: card sales with it won't wait on the clearing account.`
+    );
+  else if (!r.method.onClearing)
     notes.push(
       `The method "${r.method.name}" was already there and posts to ${
         r.method.account ?? 'no account'
@@ -500,7 +509,30 @@ export const setTillSettingsTool: WriteTool = {
       else accounts[field] = res.name;
     }
     const methods: { method: string; account: string }[] = [];
+    const later: { i: number; method: string; account: string }[] = [];
+    // agent r202 (verifier r146 S4-1): the card method this call's
+    // cardClearing makes may be given its account in the same call; it is
+    // made (type Bank) before paymentMethods are saved.
+    const madeHere = (name: string) =>
+      !!input.cardClearing?.on && name.trim() === cardMethod.trim();
     for (const [i, m] of (input.paymentMethods ?? []).entries()) {
+      if (madeHere(m.method) && !(await fyo.db.exists(ModelNameEnum.PaymentMethod, m.method))) {
+        const res = await resolveAccountRef(fyo, m.account);
+        if (!res.ok) {
+          // Perhaps the clearing account this call makes: resolved once
+          // card clearing has made it.
+          later.push({ i, method: m.method.trim(), account: m.account });
+          continue;
+        }
+        const at = (await fyo.getValue(ModelNameEnum.Account, res.name, 'accountType')) as string;
+        if (!['Bank', 'Cash'].includes(at))
+          issues.push({
+            field: `paymentMethods[${i}].account`,
+            message: `"${res.name}" is not a Bank or Cash account`,
+          });
+        else methods.push({ method: m.method.trim(), account: res.name });
+        continue;
+      }
       if (!(await fyo.db.exists(ModelNameEnum.PaymentMethod, m.method))) {
         issues.push({
           field: `paymentMethods[${i}].method`,
@@ -551,10 +583,39 @@ export const setTillSettingsTool: WriteTool = {
         }", account }] (refused while a till session holds its draft payments).`,
       });
     if (issues.length) throw validationError(issues);
+    // agent r202 (lead's decision on verifier r146 S3-1): card clearing takes
+    // a card method only: "Card", or a new one for a second processor. The
+    // methods every company starts with and any cash method are refused
+    // before anything is made: a bank transfer or cash isn't card money,
+    // and "Bank" on a clearing account would break its reconciliation.
+    if (input.cardClearing?.on) {
+      const name = cardMethod.trim();
+      const isDefault = SETUP_METHODS.includes(name.toLowerCase());
+      const type = (await fyo.db.exists(ModelNameEnum.PaymentMethod, name))
+        ? ((await fyo.getValue(ModelNameEnum.PaymentMethod, name, 'type')) as string)
+        : null;
+      if (isDefault || type === 'Cash')
+        throw new AgentToolError(
+          'VALIDATION_ERROR',
+          `cardClearing.method: "${name}" isn't a card method: ${
+            isDefault
+              ? 'it is one of the methods every company starts with (Cash, Bank, Transfer)'
+              : 'it takes cash'
+          }. Card clearing is for card takings only: a bank transfer or cash isn't card money, and moving such a method onto a clearing account would break its bank reconciliation. Leave method out to use "${CARD_METHOD}", or name a new method for a second card processor, e.g. "${CARD_METHOD} (Processor B)". Nothing was changed.`,
+          {
+            field: 'cardClearing.method',
+            reason: 'NOT_A_CARD_METHOD',
+            method: name,
+          }
+        );
+    }
     // #74 (agent r200, plan §5): a method's account re-pointed while a till
     // session holds draft payments with it would leave that session's
     // payments on two accounts. Refused until those sessions are posted.
     for (const m of methods) {
+      // Made by this call's cardClearing: no payments with it yet.
+      if (!(await fyo.db.exists(ModelNameEnum.PaymentMethod, m.method)))
+        continue;
       const current = (await fyo.getValue(
         ModelNameEnum.PaymentMethod,
         m.method,
@@ -628,6 +689,20 @@ export const setTillSettingsTool: WriteTool = {
           });
         }
         before.cardClearing = { method, account: was };
+        for (const l of later) {
+          const res = await resolveAccountRef(fyo, l.account);
+          const at = res.ok
+            ? ((await fyo.getValue(ModelNameEnum.Account, res.name, 'accountType')) as string)
+            : null;
+          if (!res.ok || !['Bank', 'Cash'].includes(at ?? ''))
+            throw fieldError(
+              `paymentMethods[${l.i}].account`,
+              `${
+                res.ok ? `"${res.name}" is not a Bank or Cash account` : res.message
+              }. To put "${l.method}" on an account card clearing makes, turn card clearing on first, then set its account. Nothing was changed.`
+            );
+          methods.push({ method: l.method, account: res.name });
+        }
         after.cardClearing = {
           method: card.method.name,
           account: card.method.account,
@@ -733,6 +808,19 @@ export const setTillSettingsTool: WriteTool = {
         after,
       });
     });
+    // agent r202 (S4-1): paymentMethods in the same call may have given the
+    // card method another account: the answer says where it posts now.
+    const cardNow = card as CardClearingResult | null;
+    if (cardNow) {
+      const account =
+        ((await fyo.getValue(
+          ModelNameEnum.PaymentMethod,
+          cardNow.method.name,
+          'account'
+        )) as string | null) || null;
+      cardNow.method.account = account;
+      cardNow.method.onClearing = account === cardNow.clearing.name;
+    }
     const { tills } = await tillsView(fyo);
     return {
       result: {
