@@ -235,16 +235,16 @@ const typeName = (
             <!-- core2 r132b (Product/UX r132 S3-1): the Opening Entry the books
               start with is the opening, as on Trial balance: named. -->
             <td :colspan="lead + 1" role="cell">
-              {{ t('ledger.opening')
+              {{ t('ledger.opening') }}{{ ' '
               }}<span
                 v-if="ledger.data.value.openingEntries?.length"
                 class="font-normal text-text-muted"
                 data-test="ledger-opening-entries"
-                >{{ ' (' }}{{ t('ledger.openingIncludes') }}
+                >{{ '(' }}{{ t('ledger.openingIncludes') }}
                 <template
                   v-for="(e, i) in ledger.data.value.openingEntries"
                   :key="e.name"
-                  >{{ i ? ', ' : ''
+                  >{{ i ? ',' : '' }}{{ ' '
                   }}<router-link
                     :to="{
                       name: 'document',
