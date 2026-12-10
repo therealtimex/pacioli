@@ -805,6 +805,10 @@ test('the tools: listed, evaluated, refused', async (t) => {
       ['VN-B09-DNN-V11', false, 'preview'],
       ['VN-B09-DNN-V13', false, 'preview'],
       ['VN-B09-DNN-VI', false, 'preview'],
+      // #110 part 2 (core2 r123): Circular 99's statements.
+      ['VN-B01-DN', false, 'preview'],
+      ['VN-B02-DN', false, 'preview'],
+      ['VN-B03-DN', false, 'preview'],
       ['VN-F01-DNN', false, 'preview'],
       ['IN-SCH3-BS', false, 'preview'],
       ['IN-SCH3-PL', false, 'preview'],

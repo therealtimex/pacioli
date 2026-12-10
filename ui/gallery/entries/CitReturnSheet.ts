@@ -1,0 +1,73 @@
+import { h } from 'vue';
+import CitReturnSheet from '../../src/components/CitReturnSheet.vue';
+import type { CitReturn } from '../../src/lib/citReturn';
+import { LONG_WORD } from '../demo';
+import { defineEntry } from '../types';
+import {
+  CIT_RETURN_LOSS,
+  CIT_RETURN_PAYABLE,
+  CIT_RETURN_STATED,
+} from '../sample/citReturn';
+
+const sheet = (ret: CitReturn) => h(CitReturnSheet, { ret });
+
+/** A long, unbroken payment name and a large profit (they wrap). */
+const LONG: CitReturn = {
+  ...CIT_RETURN_PAYABLE,
+  indicators: CIT_RETURN_PAYABLE.indicators.map((i) =>
+    i.id === 'A1'
+      ? { ...i, value: '987654321000000.00' }
+      : i.id === 'G2' && i.payments
+      ? { ...i, payments: [{ ...i.payments[0], name: LONG_WORD }] }
+      : i
+  ),
+};
+
+export default defineEntry({
+  id: 'cit-return-sheet',
+  title: 'CIT return (03/TNDN)',
+  group: 'Statements',
+  source: 'CitReturnSheet.vue',
+  about:
+    'Vietnam’s annual corporate income tax return 03/TNDN, a preview (issue 109): what is left to pay, the indicators the books fill with their Vietnamese labels, the non-deductible accounts in [B4] and the payments in [G2], the 80% paid during the year, the lines and appendices the books don’t fill, and what to look at.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label: 'A profit, a fine not deductible, still to pay; the rate check',
+      render: () => sheet(CIT_RETURN_PAYABLE),
+    },
+    {
+      id: 'loss',
+      kind: 'other',
+      label:
+        'A loss year, no account named, overpaid; a payment after 31 March',
+      render: () => sheet(CIT_RETURN_LOSS),
+    },
+    {
+      id: 'focus',
+      kind: 'focus',
+      label: 'A late payment’s entry, focused',
+      render: () => sheet(CIT_RETURN_LOSS),
+      focus: '[data-test="cit-return-entry"]',
+    },
+    {
+      id: 'stated',
+      kind: 'other',
+      label: 'A stated 15%, an account already counted, short of the 80%',
+      render: () => sheet(CIT_RETURN_STATED),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'A long, unbroken payment name and a large profit (they wrap)',
+      render: () => sheet(LONG),
+    },
+  ],
+  notApplicable: {
+    disabled: 'Nothing to act on but links to entries.',
+    loading: 'Shown once the page has read the return, never on its own.',
+    error:
+      'The page says what is wrong with the rate, an account or an amount at its field, and the view’s refusals (a year before 2026, a fiscal year not from 1 January) above the sheet.',
+  },
+});

@@ -374,7 +374,9 @@ test('3. get_deposit_schedule: the $100,000 day, then semiweekly; a quarter keep
   );
   // team/task/103p/FINDING-line16.md (lead let task 103p fix it): Form
   // 941's line 16 is the semiweekly box once the company became semiweekly
-  // in the quarter ("for any part of this quarter").
+  // in the quarter (Instructions for Schedule B: "If you became a
+  // semiweekly schedule depositor during the quarter, you must complete
+  // Schedule B for the entire quarter").
   const q2941 = await read(ex.fyo, 'get_form_941', {
     year: 2026,
     quarter: 2,

@@ -31,9 +31,11 @@ import Vat from './pages/Vat.vue';
 import VatReturn from './pages/VatReturn.vue';
 import PitReturn from './pages/PitReturn.vue';
 import CitQuarters from './pages/CitQuarters.vue';
+import CitReturn from './pages/CitReturn.vue';
 import PayrollTaxes from './pages/PayrollTaxes.vue';
 import EInvoices from './pages/EInvoices.vue';
 import EInvoice from './pages/EInvoice.vue';
+import ScheduleC from './pages/ScheduleC.vue';
 import MonthEnd from './pages/MonthEnd.vue';
 import FixedAssets from './pages/FixedAssets.vue';
 import Schedules from './pages/Schedules.vue';
@@ -124,6 +126,8 @@ export const router = createRouter({
     // CIT by quarter, previews.
     { path: '/pit-return', name: 'pit-return', component: PitReturn },
     { path: '/cit-quarters', name: 'cit-quarters', component: CitQuarters },
+    // issue 109 part 3 (ui r144): the CIT return 03/TNDN, a preview.
+    { path: '/cit-return', name: 'cit-return', component: CitReturn },
     // issue 103 round 4 (task 103p): US payroll taxes, a preview.
     { path: '/payroll-taxes', name: 'payroll-taxes', component: PayrollTaxes },
     // issue 114 (task 114p): Vietnam's e-invoices, and one invoice's.
@@ -134,6 +138,7 @@ export const router = createRouter({
       component: EInvoice,
       props: true,
     },
+    { path: '/schedule-c', name: 'schedule-c', component: ScheduleC },
     { path: '/activity', name: 'activity', component: Activity },
     // #68: connect your agent: its key, shown on purpose, and where it goes.
     { path: '/agent-key', name: 'agent-key', component: AgentKey },

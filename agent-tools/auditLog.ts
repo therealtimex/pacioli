@@ -43,6 +43,8 @@ export type ConfigAuditKind =
   | 'ProjectChanged'
   // #91: donor acknowledgments.
   | 'AccountContributionChanged'
+  // #99: an account's Schedule C line.
+  | 'AccountScheduleCLineChanged'
   | 'ContributionValueChanged'
   | 'DonorLetterRecorded'
   // #90: donor restrictions.

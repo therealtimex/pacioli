@@ -98,10 +98,13 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'vat-return',
   'pit-return',
   'cit-quarters',
+  'cit-return',
   // task 103p (lead's acceptance of PLAN): nothing per person on it.
   'payroll-taxes',
   'einvoices',
   'einvoice',
+  // task 99 v2 (lead's decision): Schedule C reads like the tax pages.
+  'schedule-c',
   'gst-register',
   'budgets',
   'project-comparison',
@@ -309,8 +312,10 @@ const VIEW_WORDS: Record<string, string> = {
   'vat-return': 'nav.vatReturn',
   'pit-return': 'nav.pitReturn',
   'cit-quarters': 'nav.citQuarters',
+  'cit-return': 'nav.citReturn',
   'payroll-liabilities': 'payrollTaxes.read.liabilities',
   einvoices: 'nav.einvoices',
+  'schedule-c-summary': 'nav.scheduleC',
   'gst-register': 'nav.gst',
   bank: 'nav.bank',
   'stock-ledger': 'nav.stockLedger',
@@ -384,9 +389,15 @@ export function readText(
   // its kind only: the runs are never logged).
   if (k.view === 'cit-quarters' && p.year)
     return `${tr('nav.citQuarters')}, ${p.year}`;
+  // ui r144: the CIT return by its year too.
+  if (k.view === 'cit-return' && p.year)
+    return `${tr('nav.citReturn')}, ${p.year}`;
   // task 103p: Form 941 and the deposit schedule by their quarter or year.
   if (k.view === 'form-941' && p.year && p.quarter)
-    return tr('payrollTaxes.read.form941', { year: p.year, quarter: p.quarter });
+    return tr('payrollTaxes.read.form941', {
+      year: p.year,
+      quarter: p.quarter,
+    });
   if (k.view === 'deposit-schedule' && p.year)
     return p.quarter
       ? tr('payrollTaxes.read.scheduleQuarter', {

@@ -384,6 +384,14 @@ const VIEWER_ALLOWED = new Set([
     'donor-restrictions',
     // #114 round 3 (lead answer to tools r132): e-invoice states.
     'einvoices',
+    // task 99 v2 (lead's decision, 2026-12-09): the Form 990 and
+    // Schedule C previews read like the other tax pages.
+    'form-990-summary',
+    'schedule-c-summary',
+    // #108 part 3 (lead core2-task r123): the accounting books, as the
+    // ledgers and F01 they repeat; the book's PDF stays the approver's.
+    'accounting-books',
+    'accounting-book',
     // #103 round 4 (task 103p, lead's acceptance of PLAN): US payroll tax
     // previews, nothing per person in any of them.
     'payroll-liabilities',
@@ -662,9 +670,9 @@ test('3. reads recorded before they are answered; a failing record refuses the r
     [200, 'statutory-form.pdf', 'VN-B02-DNN'],
     "a named approver's form PDF: 200, recorded as statutory-form.pdf"
   );
-  // #108 part 3 (lead core2-task r122): the accounting books are read and
-  // recorded as the forms are; a viewer is refused them (not in plan-95's
-  // list).
+  // #108 part 3 (lead core2-task r122, r123): the accounting books are read
+  // and recorded as the forms are; a viewer reads them too (lead r123), but
+  // not the PDF.
   const bookJson = await call(
     'GET',
     '/api/view/accounting-book?book=VN-S03a-DNN&from=2026-01-01&to=2026-12-31',
@@ -677,23 +685,41 @@ test('3. reads recorded before they are answered; a failing record refuses the r
     treasurer.token
   );
   const bookPdfRead = (await reads(treasurer.id)).reads[0];
+  const viewerBefore = (await reads(viewerB.id)).total as number;
   const viewerBook = await call(
     'GET',
     '/api/view/accounting-book?book=VN-S03a-DNN&from=2026-01-01&to=2026-12-31',
+    viewerB.token
+  );
+  const viewerBooks = await call(
+    'GET',
+    '/api/view/accounting-books',
+    viewerB.token
+  );
+  const viewerRead = (await reads(viewerB.id)).reads[1];
+  const viewerPdf = await call(
+    'GET',
+    '/api/view/accounting-book.pdf?book=VN-S12-DNN&from=2026-01-01&to=2026-12-31',
     viewerB.token
   );
   t.deepEqual(
     [
       [bookJson.status, bookRead?.route, bookRead?.query?.book],
       [bookPdf.status, bookPdfRead?.route, bookPdfRead?.query?.book],
-      [viewerBook.status, codeOf(viewerBook)],
+      [viewerBook.status, viewerBooks.status],
+      [viewerRead?.route, viewerRead?.query?.book],
+      (await reads(viewerB.id)).total - viewerBefore,
+      [viewerPdf.status, codeOf(viewerPdf)],
     ],
     [
       [200, 'accounting-book', 'VN-S03a-DNN'],
       [200, 'accounting-book.pdf', 'VN-S12-DNN'],
+      [200, 200],
+      ['accounting-book', 'VN-S03a-DNN'],
+      2,
       [403, 'VIEWER_NOT_ALLOWED'],
     ],
-    "a named approver's book and its PDF: 200, recorded; a viewer: refused"
+    "a named approver's book and its PDF: 200, recorded; a viewer reads the books, recorded, but not the PDF"
   );
   const ownerRows = sqlite()
     .prepare(
@@ -1219,7 +1245,7 @@ test('6d. r94 (Product/UX S3 1, S4-2): read-log rows say what was read; backgrou
   t.equal(codeOf(bad), 'VALIDATION_ERROR', 'background: show or hide only');
 });
 
-test('6e. r183: pit-return by POST: a viewer and a named approver read it; the record keeps its kind, never the body', async (t) => {
+test('6e. r183: pit-return by POST: a viewer and a named approver read it; the record keeps its kind and quarter (r186), never the runs', async (t) => {
   const runs = [
     {
       period: '2026-07',
@@ -1246,8 +1272,8 @@ test('6e. r183: pit-return by POST: a viewer and a named approver read it; the r
     const row = await reads(cred.id);
     t.deepEqual(
       row.kind,
-      { view: 'pit-return', params: {}, background: false },
-      `${who}: the record says pit-return, with no params`
+      { view: 'pit-return', params: { period: '2026-Q3' }, background: false },
+      `${who}: the record says pit-return and its quarter (agent r186)`
     );
     const raw = JSON.stringify(row);
     t.ok(
@@ -1255,6 +1281,18 @@ test('6e. r183: pit-return by POST: a viewer and a named approver read it; the r
       `${who}: no code or pay in the record (${row.path})`
     );
   }
+  // agent r186: only a "YYYY-Qn" period is kept; anything else isn't.
+  const odd = await call('POST', '/api/view/pit-return', viewerA.token, {
+    period: 'NV777',
+    runs,
+  });
+  t.equal(odd.status, 400, 'a period that isn’t a quarter: refused');
+  const oddRow = await reads(viewerA.id);
+  t.deepEqual(
+    [oddRow.kind.params, JSON.stringify(oddRow).includes('NV777')],
+    [{}, false],
+    'its record keeps no period'
+  );
   const get = await call('GET', '/api/view/pit-return', viewerA.token);
   t.deepEqual(
     [get.status, codeOf(get), get.json.details?.reason],

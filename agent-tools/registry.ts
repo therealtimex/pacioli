@@ -98,6 +98,10 @@ import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
 import { getForm990Summary } from './tools/us990';
 import {
+  getScheduleCSummary,
+  setAccountScheduleCLineTool,
+} from './tools/usScheduleC';
+import {
   getDepositScheduleTool,
   getForm941Tool,
   getPayrollLiabilitiesTool,
@@ -148,6 +152,7 @@ import {
   getVatInvoiceListTool,
 } from './tools/vnReports';
 import { getVatReturnTool } from './tools/vatReturn';
+import { createDraftOpeningFromTt200Tool } from './tools/tt200Opening';
 import { getPitReturnTool } from './tools/pitReturn';
 import { getPitFinalisationTool } from './tools/pitFinalisation';
 import { getFctReturnTool } from './tools/fctReturn';
@@ -303,6 +308,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setPartyGst,
     setShippingBill,
     setParty1099,
+    // #99: an account's Schedule C line (master data, posts nothing).
+    setAccountScheduleCLineTool,
     getDonorContributionsTool,
     getDonorAcknowledgmentCheckTool,
     setContributionValueTool,
@@ -478,6 +485,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getSalesTaxLiabilityTool,
     get1099Totals,
     getForm990Summary,
+    // #99: the Schedule C summary (preview).
+    getScheduleCSummary,
     // #103 round 4 (task 103p): US payroll taxes, previews.
     getPayrollLiabilitiesTool,
     getDepositScheduleTool,
@@ -521,6 +530,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     importJournalTool,
     importChartFromTrialBalanceTool,
     importOpeningBalancesTool,
+    createDraftOpeningFromTt200Tool,
     importSalesInvoicesTool,
     importPurchaseInvoicesTool,
   ].map((t) => [t.name, t])

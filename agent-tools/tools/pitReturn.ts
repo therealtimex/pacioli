@@ -61,7 +61,7 @@ import {
   taxDocs,
   taxMoney as money,
 } from './taxLedger';
-import { VAT_RETURN_PREVIEW_NOTE, vatPeriod } from './vatReturn';
+import { VAT_RETURN_PREVIEW_NOTE, vatPeriod } from './taxPeriod';
 import { AGENT_TOOL_CALL } from '../store';
 
 /** The tools that draft a payroll entry, with its `period` (#40, #39). */
