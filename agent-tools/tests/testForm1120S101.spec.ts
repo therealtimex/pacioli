@@ -46,6 +46,7 @@ const A = 'Shareholder A (synthetic)';
 const B = 'Shareholder B (synthetic)';
 const C = 'Shareholder C (synthetic)';
 const DIST = 'Shareholder Distributions';
+const PAYABLE = 'Distributions Payable';
 let seq = 0;
 
 test('setup: the approver token', (t) => {
@@ -109,11 +110,22 @@ async function post(
   await je.submit();
 }
 
-const distribute = (f: Fyo, date: string, party: string, amount: number) =>
-  post(f, date, [
-    [DIST, amount, 0, party],
+/**
+ * A distribution to `party`: declared to Distributions Payable (an untyped
+ * liability takes the party; an equity line takes none), then paid.
+ */
+async function distribute(f: Fyo, date: string, party: string, amount: number) {
+  if (!(await f.db.exists('Account', PAYABLE)))
+    await own(f, PAYABLE, 'Current Liabilities');
+  await post(f, date, [
+    [DIST, amount, 0],
+    [PAYABLE, 0, amount, party],
+  ]);
+  await post(f, date, [
+    [PAYABLE, amount, 0, party],
     ['Cash', 0, amount],
   ]);
+}
 
 const settings = async (fyo: Fyo, body: Any) => {
   const r = (await handleApprovalsRequest(
@@ -136,7 +148,13 @@ const settings = async (fyo: Fyo, body: Any) => {
 const getSettings = async (fyo: Fyo) =>
   (
     (await handleApprovalsRequest(
-      { method: 'GET', action: 'settings', query: {}, headers: auth() },
+      {
+        method: 'GET',
+        action: 'settings',
+        query: {},
+        body: {},
+        headers: auth(),
+      },
       { getFyo: () => fyo }
     )) as { status: number; payload: Any }
   ).payload.settings;
@@ -577,6 +595,7 @@ test('R, the AAA rolled forward: unknown until stated, then 2025’s line 8 open
       [null, '10000.00', '0.00', '0.00', '0.00', null, null, null],
       [
         ['no-wages', A, 'unknown', '4000.00'],
+        ['out-of-proportion', null, 'unknown', '4000.00'],
         ['beyond-aaa', null, 'unknown', '4000.00'],
       ],
     ],
@@ -640,7 +659,7 @@ test('R, the AAA rolled forward: unknown until stated, then 2025’s line 8 open
     [
       'VALIDATION_ERROR',
       'taxYear',
-      "The IRS hasn't posted the final 2026 Form 1120-S yet; Pacioli adds it when it does.",
+      "taxYear: The IRS hasn't posted the final 2026 Form 1120-S yet; Pacioli adds it when it does.",
     ],
     '2026 refused in words'
   );
@@ -672,7 +691,7 @@ test('set_account_form_1120s_line: K lines, outside, Schedule L by the 1120-S nu
   const moved = await setLine(E, 'Interest Income', '5');
   t.deepEqual(
     [moved.changed, moved.before.line, moved.after.line, moved.after.by],
-    [true, 'K4', '5', 'own'],
+    [true, 'K4', '5', 'company'],
     'interest moved onto page 1 line 5'
   );
   t.equal(
@@ -699,7 +718,15 @@ test('set_account_form_1120s_line: K lines, outside, Schedule L by the 1120-S nu
     'an asset on an equity line: refused'
   );
   t.deepEqual(
-    (await refusal(setLine(F, 'Salary', '8')))?.slice(0, 2),
+    (
+      await refusal(
+        setLine(
+          await company('Form 1120-S C Corp Inc', 'c-corp'),
+          'Salary',
+          '8'
+        )
+      )
+    )?.slice(0, 2),
     ['BUSINESS_RULE_VIOLATION', 'FORM_1120S_NOT_AN_S_CORPORATION'],
     'not an S corporation today: refused'
   );
@@ -726,11 +753,7 @@ test('payroll codes: refused when taken or not a code', async (t) => {
     shareholderPayrollCode: { party: C, payrollCode: 'Jane Doe' },
   });
   t.deepEqual(
-    [
-      taken.status,
-      taken.payload.error?.details?.reason ?? taken.payload.reason,
-      bad.status,
-    ],
+    [taken.status, taken.payload.details?.reason, bad.status],
     [422, 'PAYROLL_CODE_TAKEN', 400],
     'one code is one employee; a name is not a code'
   );

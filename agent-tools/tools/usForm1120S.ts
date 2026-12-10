@@ -248,6 +248,33 @@ function distributionAccounts(chart: CorpChart) {
     .map((r) => r.name);
 }
 
+/**
+ * The shareholder of a distribution whose equity line names none: the one
+ * party the entry's other lines name (a journal line on an equity account
+ * takes no party: models/baseModels/JournalEntry/journalParty.ts; so a
+ * distribution names its shareholder on the payable or untyped liability
+ * it is declared to). Two or more parties: none (listed, never guessed).
+ */
+async function entryParties(
+  fyo: Fyo,
+  refs: string[]
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!refs.length) return out;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['referenceType', 'referenceName', 'party'],
+    filters: { reverted: false, referenceName: ['in', [...new Set(refs)]] },
+  })) as Record<string, unknown>[];
+  const seen = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (!r.party) continue;
+    const k = `${String(r.referenceType)}\u0000${String(r.referenceName)}`;
+    seen.set(k, (seen.get(k) ?? new Set()).add(String(r.party)));
+  }
+  for (const [k, ps] of seen) if (ps.size === 1) out.set(k, [...ps][0]);
+  return out;
+}
+
 async function yearFigures(
   fyo: Fyo,
   table: Form1120SYear,
@@ -357,6 +384,10 @@ async function yearFigures(
     fromDate,
     toDate,
   });
+  const entryParty = await entryParties(
+    fyo,
+    moves.filter((m) => !m.party).map((m) => m.referenceName)
+  );
   const distributions: Distribution[] = [];
   const stockMoves: Distribution[] = [];
   for (const m of moves) {
@@ -367,7 +398,10 @@ async function yearFigures(
       account: m.account,
       amount: cents,
       kind: m.kind,
-      party: m.party,
+      party:
+        m.party ??
+        entryParty.get(`${m.referenceType}\u0000${m.referenceName}`) ??
+        null,
       referenceType: m.referenceType,
       referenceName: m.referenceName,
     };
@@ -999,7 +1033,17 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       });
   }
   const namedTotal = [...named.values()].reduce((t, v) => t + v, 0n);
-  if (namedTotal > 0n && year) {
+  if (namedTotal > 0n && !k1)
+    checks.push({
+      check: 'out-of-proportion',
+      shareholder: null,
+      status: 'unknown',
+      amount: fromCents(namedTotal),
+      note: `The year's distributions to named shareholders are ${fromCents(
+        namedTotal
+      )}; the year's shareholders aren't all recorded, so whether they follow the shares can't be told. ${k1Note}`,
+    });
+  if (namedTotal > 0n && year && k1) {
     const tol = Number(limitOf1120S(table, 'proportion').amount);
     const parties = new Set([
       ...named.keys(),
