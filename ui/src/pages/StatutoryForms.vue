@@ -44,6 +44,7 @@ import {
 } from '../lib/accountingBooks';
 import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
+import { fontMissing } from '../lib/print';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
 import Alert from '../components/ui/Alert.vue';
@@ -157,10 +158,21 @@ const microToday = useLoad(async () =>
  */
 const tt132Form = computed(
   () =>
-    hidden.value === 'micro' &&
-    microToday.data.value?.regime === 'TT132' &&
     !!chosen.value &&
-    formTypeOf(chosen.value) === 'micro'
+    formTypeOf(chosen.value) === 'micro' &&
+    // ui r152 (milestone v0.4.10 S3-1): any day of the period in a Circular
+    // 132 year, as the server reads it (the form's `regime`), not only the
+    // last day's: a period across 2026-07-01 is refused too.
+    ((hidden.value === 'micro' && microToday.data.value?.regime === 'TT132') ||
+      !!form.data.value?.regime?.tt132?.length)
+);
+/**
+ * ui r152: a Circular 58 form's CSV and PDF wait for its figures (they say
+ * whether a Circular 132 year is in the period); never offered before.
+ */
+const printWaits = computed(
+  () =>
+    !!chosen.value && formTypeOf(chosen.value) === 'micro' && !form.data.value
 );
 /**
  * Product/UX r149 recheck S3 2: a household business that was a type with
@@ -199,14 +211,26 @@ function otherTypeText(f: FormSummary): string {
   });
 }
 /**
- * The server's refusal of another type's form (a list read before the
- * type changed): in the same words; null for any other error.
+ * The server's refusal of the form, its CSV or its PDF, in the reader's
+ * words by its code (ui r152, milestone v0.4.10 S3-1: never the server's
+ * English): another type's form (a list read before the type changed), a
+ * Circular 132 year, a character no font shows; any other business rule
+ * or validation refusal says so with its code. null for anything else
+ * (sign-in, network): handleError's.
  */
 function refusedForType(err: unknown, f: FormSummary): string | null {
   if (!(err instanceof ApiError)) return null;
-  const d = err.details as { reason?: unknown } | null | undefined;
-  if (d?.reason !== 'FORM_NOT_FOR_ORGANIZATION_TYPE') return null;
-  return otherTypeText(f) || null;
+  const d = (err.details ?? {}) as { reason?: unknown };
+  if (d.reason === 'FORM_NOT_FOR_ORGANIZATION_TYPE')
+    return otherTypeText(f) || t('forms.refused', { code: String(d.reason) });
+  if (d.reason === 'TT132_YEAR_NOT_PRINTED') return t('forms.tt132NotPrinted');
+  const font = fontMissing(err);
+  if (font) return t('print.fontMissing', font);
+  if (err.code === 'BUSINESS_RULE_VIOLATION' || err.code === 'VALIDATION_ERROR')
+    return t('forms.refused', {
+      code: typeof d.reason === 'string' ? d.reason : err.code,
+    });
+  return null;
 }
 /**
  * ui r149 (issue 116): a DNSN statement's filing, in the page's words:
@@ -657,12 +681,12 @@ watch(
         }}</Button>
       </form>
       <CsvButton
-        v-if="chosen && !isGstr1"
+        v-if="chosen && !isGstr1 && !tt132Form && !printWaits"
         :fetch-csv="csv"
         :file-name="formFileName('csv')"
       />
       <Button
-        v-if="chosen && !isGstr1 && canPdf && !tt132Form"
+        v-if="chosen && !isGstr1 && canPdf && !tt132Form && !printWaits"
         variant="outline"
         size="sm"
         :loading="pdfBusy"

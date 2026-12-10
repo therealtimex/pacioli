@@ -460,6 +460,87 @@ test('#76 S3-9: ready: closing is the primary action, no review button', async (
   t.end();
 });
 
+/**
+ * core2 r133 item 1 (the lead's 12-10 decision): the trial balance line
+ * shows the opening and the period as Trial balance does, and names the
+ * Opening Entry that starts the books; balanced stays the check's.
+ */
+for (const lang of LANGS) {
+  test(`core2 r133 item 1: month end in ${lang}: the trial balance's opening and period, and the opening entry that starts the books`, async (t) => {
+    const m = words(lang);
+    session(lang);
+    const page = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+      route: '/month-end?from=2026-01-01&to=2026-12-31',
+      mocks: monthEndMocks({
+        ...notReady,
+        fromDate: '2026-01-01',
+        toDate: '2026-12-31',
+        trialBalance: {
+          balanced: true,
+          totals: {
+            openingDebit: '200.00',
+            openingCredit: '200.00',
+            debit: '5.00',
+            credit: '5.00',
+            closingDebit: '200.00',
+            closingCredit: '200.00',
+          },
+          openingEntries: [{ name: 'JV-0001', date: '2026-01-01' }],
+        },
+      }),
+    });
+    const split = page.one('check-tb-split');
+    const text = split ? textOf(split).replace(/\s+/g, ' ') : '';
+    const [before] = m['close.tbSplit'].split('{opening}');
+    const links = split
+      ? allNodes(split)
+          .map((x) => x.props?.href)
+          .filter((h): h is string => typeof h === 'string')
+      : [];
+    t.deepEqual(
+      [
+        text.includes(before.trim()),
+        /200[.,]00/.test(text) && /5[.,]00/.test(text),
+        text.includes(m['close.tbOpeningIncludes']),
+        links.some((h) => h.endsWith('/JV-0001')),
+      ],
+      [true, true, true, true],
+      `${lang}: opening 200, the period 5, closing 200; the entry named and linked`
+    );
+    page.unmount();
+    t.end();
+  });
+}
+
+test('core2 r133 item 1: month end: no totals (an older answer), no split line; no entry, no words for one', async (t) => {
+  session('en');
+  const m = words('en');
+  let page = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+    route: '/month-end?from=2026-11-01&to=2026-11-30',
+    mocks: monthEndMocks(notReady),
+  });
+  t.notOk(page.one('check-tb-split'), 'totals {}: none');
+  page.unmount();
+  page = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+    route: '/month-end?from=2026-11-01&to=2026-11-30',
+    mocks: monthEndMocks({
+      ...notReady,
+      trialBalance: {
+        balanced: true,
+        totals: { openingDebit: '1.00', openingCredit: '1.00', debit: '0.00', credit: '0.00', closingDebit: '1.00', closingCredit: '1.00' },
+        openingEntries: [],
+      },
+    }),
+  });
+  const split = page.one('check-tb-split');
+  t.ok(
+    split && !textOf(split).includes(m['close.tbOpeningIncludes']),
+    'a split, no opening entry words'
+  );
+  page.unmount();
+  t.end();
+});
+
 /* ------------------------------------------------------------------ */
 /* S3-10 Settings                                                       */
 /* ------------------------------------------------------------------ */

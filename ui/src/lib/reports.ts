@@ -609,6 +609,14 @@ export interface StatutoryForm {
     due?: string | null;
     words?: { local: string; en: string } | null;
   } | null;
+  /**
+   * agent r195 (issue 116): a Circular 58 form whose date or period touches
+   * a fiscal year still on Circular 132: those years. Shown, never printed
+   * (its CSV and PDF are refused, TT132_YEAR_NOT_PRINTED).
+   */
+  regime?: {
+    tt132: { fiscalYearStart: string; fiscalYearEnd: string }[];
+  } | null;
   csv?: string;
 }
 

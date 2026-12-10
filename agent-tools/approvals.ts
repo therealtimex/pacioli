@@ -71,6 +71,7 @@ import {
   otherCompaniesApproverTokens,
 } from './companyContext';
 import { AgentToolError, EXPORT_FIELDS } from './errors';
+import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
 import { assertDraftPostable, notPostable } from './outflowsPostable';
 import { assertDimensionsPostable } from './lineDimensions';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
@@ -1787,6 +1788,68 @@ export interface DecideInput {
   reason: string;
 }
 
+/**
+ * #70 (agent r197): a decision on an approval (or batch) already decided,
+ * as data beside the message: `reason` ALREADY_DECIDED, the approval, the
+ * decision it has, who decided (as the approvals list shows them: kind and
+ * name), `decidedAt` and `decidedOn` (its wall clock in the company's zone,
+ * `timeZone` beside it, #84). `sameSignIn`: the deciding sign-in is the
+ * caller's own (another tab or screen of theirs), so the message doesn't
+ * send them to the agent. Still CONFLICT (409): what is refused, and that
+ * nothing changes, is as before.
+ */
+export async function alreadyDecided(
+  fyo: Fyo,
+  noun: 'Approval' | 'Approval batch',
+  id: string,
+  rec: {
+    status: string;
+    approverId: string | null;
+    approverKind: string | null;
+    approverCredential: string | null;
+    decidedAt: string | null;
+  },
+  credential: string
+): Promise<AgentToolError> {
+  const { timeZone } = await companyTimeZone(fyo);
+  const at = rec.decidedAt ? new Date(rec.decidedAt) : null;
+  const decidedOn =
+    at && !Number.isNaN(at.getTime()) && timeZone
+      ? wallClockIn(at, timeZone)
+      : null;
+  // The owner key's decision stores no credential (#95): it reads as the
+  // owner's.
+  const sameSignIn = (rec.approverCredential ?? 'owner') === credential;
+  // The words stay as before for older clients; only the advice to ask the
+  // agent goes when the caller decided it themselves.
+  const message =
+    `${noun} ${id} was already ${rec.status} by ${rec.approverId ?? '?'} at ${
+      rec.decidedAt ?? '?'
+    }; decisions are final.` +
+    (noun === 'Approval' && !sameSignIn
+      ? ' Ask the agent to request a new approval if the document should be reconsidered.'
+      : '');
+  return new AgentToolError('CONFLICT', message, {
+    field: 'id',
+    status: rec.status,
+    reason: 'ALREADY_DECIDED',
+    approval: id,
+    decision: rec.status,
+    // As the approvals list shows the decider (kind, and approverId as the
+    // name: a named approver's is its sign-in's full name). Never the
+    // credential, a key or a token.
+    decidedBy: {
+      name: rec.approverId,
+      approverKind: rec.approverKind,
+      approverId: rec.approverId,
+    },
+    decidedAt: rec.decidedAt,
+    decidedOn,
+    timeZone,
+    sameSignIn,
+  });
+}
+
 export async function decideApproval(
   fyo: Fyo,
   id: string,
@@ -1815,11 +1878,7 @@ export async function decideApproval(
       return { record: approval, replayed: true };
     }
 
-    throw new AgentToolError(
-      'CONFLICT',
-      `Approval ${id} was already ${approval.status} by ${approval.approverId ?? '?'} at ${approval.decidedAt ?? '?'}; decisions are final. Ask the agent to request a new approval if the document should be reconsidered.`,
-      { field: 'id', status: approval.status }
-    );
+    throw await alreadyDecided(fyo, 'Approval', id, approval, credential);
   }
 
   // #95 (lead r93 answer 5): the owner key decides as Human under the

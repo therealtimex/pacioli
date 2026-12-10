@@ -1370,6 +1370,192 @@ test('r132b item 1: India, the ledger opens on 1 April with the opening that sta
   t.end();
 });
 
+/**
+ * core2 r133 item 1 (the lead's 12-10 decision): period close's preview
+ * shows the trial balance as Trial balance does, the Opening Entry that
+ * starts the books in the opening; what close computes doesn't move.
+ */
+test('r133 item 1: B, period close shows the opening and the year as Trial balance; its check is as posted', async (t) => {
+  const check = await read(B, 'get_period_close_check', YEAR);
+  const tb = await read(B, 'get_trial_balance', YEAR);
+  const posted = await read(B, 'get_trial_balance', {
+    ...YEAR,
+    bookStartOpening: false,
+  });
+  t.deepEqual(
+    check.trialBalance.totals,
+    tb.totals,
+    'its totals: opening 200 = 200, the year 5 = 5 (Trial balance’s)'
+  );
+  t.deepEqual(
+    check.trialBalance.openingEntries,
+    (await openingNames(B)).map((name) => ({ name, date: '2026-01-01' })),
+    'the entry that starts the books, named with its day'
+  );
+  t.deepEqual(
+    [check.trialBalance.balanced, posted.balanced, tbTotals(posted)],
+    [true, true, [M(0), M(0), M(205), M(205), true]],
+    'balanced read as posted, as before (the entry is the year’s there)'
+  );
+});
+
+test('r133 item 1: C, no entry starts the books: the check’s trial balance as before, no openingEntries key', async (t) => {
+  const check = await read(C, 'get_period_close_check', YEAR);
+  const posted = await read(C, 'get_trial_balance', {
+    ...YEAR,
+    bookStartOpening: false,
+  });
+  t.deepEqual(
+    check.trialBalance,
+    { balanced: posted.balanced, totals: posted.totals },
+    'balanced and totals as posted, keys as before'
+  );
+});
+
+test('r133 item 1: B, the closing entries are byte-identical to the base’s (c5749ae8)', async (t) => {
+  const out = await read(B, 'create_draft_closing_entries', {
+    idempotencyKey: k('close'),
+    ...who,
+    toDate: YEAR.toDate,
+  });
+  // The answer as the base (lead-master c5749ae8, before this round) gave
+  // it: every draft's lines, dates and contentHash.
+  t.equal(
+    JSON.stringify(out),
+    JSON.stringify(BASE_CLOSING),
+    'as the base drafted them'
+  );
+});
+/** create_draft_closing_entries on B for 2026, recorded at c5749ae8. */
+const BASE_CLOSING = {
+  fromDate: '2026-01-01',
+  toDate: '2026-12-31',
+  pack: 'TT133',
+  currency: 'VND',
+  summaryAccount: '911 - Xác định kết quả kinh doanh',
+  retainedEarningsAccount: '4212 - Lợi nhuận sau thuế chưa phân phối năm nay',
+  profit: '-5000000.00',
+  entries: [
+    {
+      purpose: 'expense',
+      journalEntry: {
+        schemaName: 'JournalEntry',
+        name: 'JV-1003',
+        status: 'Draft',
+        submitted: false,
+        cancelled: false,
+        entryType: 'Closing Entry',
+        date: '2026-12-31',
+        referenceNumber: null,
+        referenceDate: null,
+        userRemark: 'Kết chuyển chi phí 2026-01-01..2026-12-31 sang 911',
+        accounts: [
+          {
+            account: '6422 - Chi phí quản lý doanh nghiệp',
+            debit: '0.00',
+            credit: '5000000.00',
+          },
+          {
+            account: '911 - Xác định kết quả kinh doanh',
+            debit: '5000000.00',
+            credit: '0.00',
+          },
+        ],
+        contentHash:
+          '21d7a5229c9d061635b9e47fdea8f0dc6ed9a85d35b9a0a0720bbdda4e0fe558',
+        postedToLedger: false,
+        ledgerEntries: [],
+      },
+    },
+    {
+      purpose: 'result',
+      journalEntry: {
+        schemaName: 'JournalEntry',
+        name: 'JV-1004',
+        status: 'Draft',
+        submitted: false,
+        cancelled: false,
+        entryType: 'Closing Entry',
+        date: '2026-12-31',
+        referenceNumber: null,
+        referenceDate: null,
+        userRemark: 'Kết chuyển lỗ 2026-01-01..2026-12-31 từ 911 sang 4212',
+        accounts: [
+          {
+            account: '911 - Xác định kết quả kinh doanh',
+            debit: '0.00',
+            credit: '5000000.00',
+          },
+          {
+            account: '4212 - Lợi nhuận sau thuế chưa phân phối năm nay',
+            debit: '5000000.00',
+            credit: '0.00',
+          },
+        ],
+        contentHash:
+          '14f2e7dbc82896a76ba13a50060e31c94f00171568ce437624046dd67b244ab6',
+        postedToLedger: false,
+        ledgerEntries: [],
+      },
+    },
+    {
+      purpose: 'yearStart',
+      journalEntry: {
+        schemaName: 'JournalEntry',
+        name: 'JV-1005',
+        status: 'Draft',
+        submitted: false,
+        cancelled: false,
+        entryType: 'Closing Entry',
+        date: '2027-01-01',
+        referenceNumber: null,
+        referenceDate: null,
+        userRemark:
+          'Kết chuyển lỗ chưa phân phối từ 4212 sang 4211, đầu năm tài chính 2027-01-01',
+        accounts: [
+          {
+            account: '4211 - Lợi nhuận sau thuế chưa phân phối năm trước',
+            debit: '5000000.00',
+            credit: '0.00',
+          },
+          {
+            account: '4212 - Lợi nhuận sau thuế chưa phân phối năm nay',
+            debit: '0.00',
+            credit: '5000000.00',
+          },
+        ],
+        contentHash:
+          'cadcbb562978a3562229106b911623149c0012d402ba6fb623e751badcc9ddeb',
+        postedToLedger: false,
+        ledgerEntries: [],
+      },
+    },
+  ],
+  drafts: [
+    {
+      schemaName: 'JournalEntry',
+      name: 'JV-1003',
+    },
+    {
+      schemaName: 'JournalEntry',
+      name: 'JV-1004',
+    },
+    {
+      schemaName: 'JournalEntry',
+      name: 'JV-1005',
+    },
+  ],
+  alreadyPosted: [],
+  unclosedBefore: [],
+  yearStart: {
+    date: '2027-01-01',
+    amount: '5000000.00',
+    direction: 'loss',
+    from: '4212 - Lợi nhuận sau thuế chưa phân phối năm nay',
+    to: '4211 - Lợi nhuận sau thuế chưa phân phối năm trước',
+  },
+};
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close().catch(() => undefined);
   await closeCore();

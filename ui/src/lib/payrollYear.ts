@@ -5,6 +5,7 @@
  * figure is a preview for a US preparer: nothing here files or pays.
  * Nothing per person: the W-2 view has no employees, and none is asked for.
  */
+import { translate } from './i18n';
 import { csvCell } from './vatReturn';
 import type { DueStatus, Tie } from './payrollTaxes';
 
@@ -158,6 +159,48 @@ export interface ShownNote {
 }
 
 /**
+ * ui r152 (Product/UX r151 S4-2): a coded note in words, one wording for
+ * the sheet (the reader's language and money) and the CSV (English, plain
+ * figures); null when the code has no words here (the view's English then).
+ */
+export function codedNoteWords(
+  n: ShownNote,
+  tr: (key: string, vars: Record<string, string>) => string,
+  fmt: { money: (v: string | number) => string; rate: (r: string) => string }
+): string | null {
+  if (!n.code) return null;
+  const q = n.params as Record<string, unknown>;
+  const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+  const money = (v: unknown) =>
+    typeof v === 'string' || typeof v === 'number' ? fmt.money(v) : '';
+  const reductions = list(q.reductions);
+  const key = `payrollTaxes.note.${n.code}`;
+  const words = tr(key, {
+    year: String(q.year ?? ''),
+    amount: money(q.amount),
+    // A day: the translator writes it the language's way.
+    before: String(q.before ?? ''),
+    shortfall: money(q.shortfall),
+    took: money(q.took),
+    rates: list(q.states)
+      .map((st, i) => `${st} ${fmt.rate(reductions[i] ?? '0')}`)
+      .join(', '),
+    years: list(q.years).join(', '),
+    kept: String(q.kept ?? ''),
+    total: String(q.total ?? ''),
+    runs: list(q.without).join(', '),
+  });
+  return words === key ? null : words;
+}
+
+/** The CSV's words for a shown note: ours in English, else the view's. */
+const csvNoteText = (n: ShownNote) =>
+  codedNoteWords(n, (k, v) => translate('en', k, v), {
+    money: (v) => String(v),
+    rate: (r) => `${(Number(r) * 100).toFixed(1)}%`,
+  }) ?? n.text;
+
+/**
  * The view's notes the sheet shows, each by its code beside its figure;
  * a note with no code, or one the page has no words for, shows in English
  * where `fallback` says (under its table).
@@ -208,7 +251,7 @@ export function payrollYearCsv(p: PayrollYear): string {
   const noteAt = (place: NotePlace) =>
     notes
       .filter((n) => n.place === place)
-      .map((n) => n.text)
+      .map(csvNoteText)
       .join(' ');
   const rows: string[][] = [
     ['preview', f.words],

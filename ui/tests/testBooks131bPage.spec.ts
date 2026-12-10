@@ -713,37 +713,105 @@ test('r132b item 2 (Product/UX r132 S3-2): a period that never touches the statu
   wide.unmount();
 });
 
-test('r132b item 3 (Product/UX r132 S4-1): after "Open it on those days", focus goes to the line that replaces it', async (t) => {
-  signedIn('en', 'household');
-  const doc = (globalThis as unknown as { document?: Any }).document;
-  const page = await mountPage(BOOKS, {
-    route: '/books?book=VN-S2c-HKD&from=2026-01-01&to=2026-12-31',
-    mocks: mocks(answer(HOUSEHOLD_LIST)),
-  });
-  await settle(12);
-  const focused: string[] = [];
-  const d = (globalThis as unknown as { document: Any }).document;
-  const was = d.getElementById;
-  d.getElementById = (id: string) => ({
-    focus: () => focused.push(id),
-  });
-  try {
-    await page.push('/books?book=VN-S2c-HKD&from=2026-07-01&to=2026-12-31');
-    await settle(12);
-    t.deepEqual(
-      [focused, !!page.one('book-status-days')],
-      [['book-status-days'], true],
-      'the status days line, focused'
-    );
-    focused.length = 0;
-    await page.push('/books?book=VN-S2c-HKD&from=2026-07-01&to=2026-12-31&x=1');
-    await settle(12);
-    t.deepEqual(focused, [], 'not again while it stays on those days');
-  } finally {
-    d.getElementById = was;
-    page.unmount();
+/**
+ * core2 r133 item 2 (Product/UX r132b S4): as ui r151b's recording
+ * document, it finds only what the mounted page shows now, so a focus tried
+ * while the list is being reread (its data null) finds nothing, as live.
+ */
+function recordFocus() {
+  const g = globalThis as Any;
+  const saved = g.document;
+  const calls: string[] = [];
+  const at: { page: Any } = { page: null };
+  g.document = {
+    ...(saved ?? {}),
+    getElementById: (id: string) =>
+      at.page && at.page.one(id) ? { focus: () => calls.push(`#${id}`) } : null,
+  };
+  return { calls, at, restore: () => void (g.document = saved) };
+}
+/** Follow a router-link: its handlers in the one click (ui r151b). */
+async function follow(n: TestNode | null) {
+  const e = { preventDefault() {}, button: 0, defaultPrevented: false };
+  await Promise.all(
+    [n?.props.onClick]
+      .flat()
+      .filter((h): h is (e: unknown) => unknown => typeof h === 'function')
+      .map((h) => h(e))
+  );
+  await later();
+}
+/** The reads answer a task later, as the server does. */
+const later = async () => {
+  for (let i = 0; i < 4; i++) {
+    await new Promise((r) => setTimeout(r, 15));
+    await settle(10);
   }
-  t.ok(doc, 'the page ran with the harness’s document');
+};
+const slowly = (list: unknown) => (name: string, q: Record<string, unknown>) =>
+  new Promise((r) => setTimeout(() => r(answer(list)(name, q)), 5));
+
+test('r133 item 2 (Product/UX r132b S4): after "Open it on those days", focus goes to the line that replaces it, whether the list is reread or not', async (t) => {
+  signedIn('en', 'household');
+  const cases: [string, string, string][] = [
+    // S2c: the year to its days, 07-01..12-31: the same end, no reread.
+    ['VN-S2c-HKD', '2026-01-01', '2026-12-31'],
+    // S2a: the year to 01-01..06-30: the end changes, the list is reread.
+    ['VN-S2a-HKD', '2026-01-01', '2026-12-31'],
+    ['VN-S2a-HKD', '2026-03-01', '2026-09-30'],
+  ];
+  for (const [book, from, to] of cases) {
+    const rec = recordFocus();
+    const page = await mountPage(BOOKS, {
+      route: `/books?book=${book}&from=${from}&to=${to}`,
+      mocks: mocks(slowly(HOUSEHOLD_LIST)),
+    });
+    rec.at.page = page;
+    try {
+      await later();
+      await follow(page.one('book-status-days-link'));
+      t.deepEqual(
+        [rec.calls, !!page.one('book-status-days')],
+        [['#book-status-days'], true],
+        `${book} from ${from}..${to}: the status days line, focused once`
+      );
+      rec.calls.length = 0;
+      const days = page.route().query;
+      await page.push(
+        `/books?book=${book}&from=${days.from}&to=${days.to}&x=1`
+      );
+      await later();
+      t.deepEqual(rec.calls, [], `${book}: not again while it stays on them`);
+    } finally {
+      rec.restore();
+      page.unmount();
+    }
+  }
+  // Typing the days into the address isn't following the link: no move.
+  for (const [book, days] of [
+    ['VN-S2a-HKD', '&from=2026-01-01&to=2026-06-30'],
+    ['VN-S2c-HKD', '&from=2026-07-01&to=2026-12-31'],
+  ]) {
+    const rec = recordFocus();
+    const page = await mountPage(BOOKS, {
+      route: `/books?book=${book}&from=2026-01-01&to=2026-12-31`,
+      mocks: mocks(slowly(HOUSEHOLD_LIST)),
+    });
+    rec.at.page = page;
+    try {
+      await later();
+      await page.push(`/books?book=${book}${days}`);
+      await later();
+      t.deepEqual(
+        [rec.calls, !!page.one('book-status-days')],
+        [[], true],
+        `${book}, the days by address: the line shows, focus stays where it was`
+      );
+    } finally {
+      rec.restore();
+      page.unmount();
+    }
+  }
 });
 
 test('r131b: teardown: the session as found, the globals this file added removed', (t) => {
