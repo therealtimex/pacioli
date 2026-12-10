@@ -73,7 +73,6 @@ import { AgentToolError, fieldError } from '../errors';
 import { fiscalYearOf } from '../forms/fiscalYear';
 import {
   BookTaxItem,
-  BookTaxKey,
   bookTaxItems,
   PlacedPLRow,
   placedPLRows,
@@ -335,7 +334,7 @@ function m1Of(
     .filter((b) => !b.listed)
     .map((b) => ({
       line: m1LineOf(b),
-      key: b.key as BookTaxKey,
+      key: b.key,
       amount: b.amount,
       accounts: b.accounts,
       rule: b.rule,
