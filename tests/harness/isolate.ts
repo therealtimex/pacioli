@@ -61,6 +61,15 @@ for (const k of ['TMPDIR', 'TMP', 'TEMP']) process.env[k] = runTmp;
   const books = require('../booksSound') as typeof import('../booksSound');
   books.checkServerCompany(company as never, runTmp);
 };
+/**
+ * Brief 10 H4′ (core r107): a company file this run opens is written
+ * without an fsync per statement (backend/database/core.ts connect reads
+ * this hook). A test db is a temp file; a crash mid-run loses nothing kept.
+ * Only this harness registers it, so nothing outside the runner gets it.
+ */
+(globalThis as Record<symbol, unknown>)[
+  Symbol.for('pacioli.test.dbConnected')
+] = () => true;
 process.on('exit', () => {
   try {
     fs.rmSync(runTmp, { recursive: true, force: true });

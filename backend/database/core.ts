@@ -104,6 +104,22 @@ export default class DatabaseCore extends DatabaseBase {
     createPrivateDbFile(this.dbPath);
     this.knex = knex(this.connectionParams);
     await this.knex.raw('PRAGMA foreign_keys=ON');
+    // Brief 10 H4′ (core r107): only inside the test runner, whose harness
+    // (tests/harness/isolate.ts, loaded by scripts/test.sh alone) registers
+    // this hook, a company file is written without an fsync per statement:
+    // a fresh company took ~22 s on a slow Linux disk, 0.24 s without.
+    // Anywhere else (the Local App, rta:check, the CLIs, IS_TEST or not)
+    // there is no hook and SQLite keeps its default (FULL).
+    const testHook = (globalThis as Record<symbol, unknown>)[
+      Symbol.for('pacioli.test.dbConnected')
+    ];
+    if (
+      this.dbPath !== ':memory:' &&
+      typeof testHook === 'function' &&
+      (testHook as (dbPath: string) => unknown)(this.dbPath) === true
+    ) {
+      await this.knex.raw('PRAGMA synchronous = OFF');
+    }
     restrictDbFiles(this.dbPath);
   }
 
