@@ -2382,7 +2382,16 @@ export default language({
     'forms.interim.period.H1': "6 tháng đầu năm",
     'forms.interim.choosePeriod': "{form} là báo cáo giữa niên độ, lập cho một quý của năm tài chính (kể cả quý IV) hoặc 6 tháng đầu năm. Hãy chọn một kỳ ở trên.",
     'forms.interim.reads': "Báo cáo giữa niên độ cho {period}: {from} – {to}.",
-    'forms.interim.reading.halfYearColumns': "Câu hỏi cho kế toán của bạn: mẫu in cột của quý và cột lũy kế từ đầu năm; với 6 tháng đầu năm, Pacioli hiển thị cả hai cặp cột, cùng số liệu của 6 tháng. Nếu báo cáo bán niên chỉ cần một cặp cột, cặp thứ hai sẽ được bỏ.",
+    // core2 r136 (Product/UX r135 S4): the period mid-sentence.
+    'forms.interim.periodIn.Q1': 'quý I',
+    'forms.interim.periodIn.Q2': 'quý II',
+    'forms.interim.periodIn.Q3': 'quý III',
+    'forms.interim.periodIn.Q4': 'quý IV',
+    'forms.interim.periodIn.H1': '6 tháng đầu năm',
+    // core2 r136b: the set, beside the form's Vietnamese name.
+    'forms.interim.set.full': 'dạng đầy đủ',
+    'forms.interim.set.condensed': 'dạng tóm lược',
+    'forms.interim.reading.halfYearColumns': "Câu hỏi cho kế toán của bạn: mẫu in cột của quý và cột lũy kế từ đầu năm; với 6 tháng đầu năm, Pacioli hiển thị cả hai cặp cột, cùng số liệu của 6 tháng. Nếu báo cáo chỉ cần một cặp cột, Pacioli sẽ bỏ cặp thứ hai.",
     'forms.interim.reading.total100': "Câu hỏi cho kế toán của bạn: mẫu B01a-DN in công thức của mã số 100 không có mã số 160 (tài sản ngắn hạn khác), trong khi mẫu năm B01-DN và mẫu tóm lược B01b-DN có. Pacioli cộng cả 160, như mẫu năm.",
     'forms.otherType.tt99': '{form} là báo cáo theo Thông tư 99/2025, dành cho công ty thuộc loại hình đó. Loại hình của công ty này: {type}. Các mẫu của công ty có trong danh sách.',
     'forms.otherType.tt58': '{form} là báo cáo theo Thông tư 58/2026, dành cho doanh nghiệp siêu nhỏ. Loại hình của công ty này: {type}. Các mẫu của công ty có trong danh sách.',

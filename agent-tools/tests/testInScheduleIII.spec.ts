@@ -591,8 +591,8 @@ test('list, applies, and the CSV', async (t) => {
     // #110 part 2 (core2 r123): Circular 99's B01-DN, B02-DN, B03-DN;
     // core2 r125: B09-DN's outline and eight tables; #116 (116-4): Circular
     // 58's B01-DNSN and B02-DNSN; core2 r135: Circular 99's interim
-    // B01a-DN, B02a-DN, B03a-DN.
-    Array(30).fill(false),
+    // B01a-DN, B02a-DN, B03a-DN; core2 r136: B01b/B02b/B03b-DN, B09a-DN.
+    Array(34).fill(false),
     'the Vietnam forms do not (B01a, B01b, B02, B03, B09, F01; B01-DN, B02-DN, B03-DN)'
   );
   const csv = (await form('IN-SCH3-BS', { asOf: '2027-03-31', format: 'csv' }))

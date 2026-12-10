@@ -1077,7 +1077,7 @@ export const VN_B03_DN: FormDefinition = {
   basis:
     'Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B03-DN (phương pháp gián tiếp)',
   status: 'preview',
-  statusNote: `${TT99_NOTE} B03-DN: #28's cash flow statement in the form's lines, as TT133's B03-DNN; 06, 14 (borrowing costs) and 27 (interest and dividends received, in operating) are empty; 23/24, 25/26, 31/32 and 33/34 show each account's net for the period, not the gross received and paid; dividends paid through 332 are on 36.`,
+  statusNote: `${TT99_NOTE} B03-DN: Pacioli's cash flow statement in the form's lines, as TT133's B03-DNN; 06, 14 (borrowing costs) and 27 (interest and dividends received, in operating) are empty; 23/24, 25/26, 31/32 and 33/34 show each account's net for the period, not the gross received and paid; dividends paid through 332 are on 36.`,
   kind: 'period',
   columns: ['current', 'comparative'],
   columnLabels: {

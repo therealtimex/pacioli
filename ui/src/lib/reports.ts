@@ -470,6 +470,8 @@ export interface FormSummary {
    * first half (`periods`, the year of the list's asOf), whatever its kind.
    */
   interim?: boolean;
+  /** core2 r136b: the full or the condensed interim set (Art. 16(1)). */
+  interimSet?: 'full' | 'condensed';
   periods?: InterimPeriodChoice[];
 }
 

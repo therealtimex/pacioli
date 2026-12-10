@@ -85,6 +85,33 @@ export function periodLabel(label: Label, p: InterimPeriod | null): Label {
   return { local: fill(label.local, 'local'), en: fill(label.en, 'en') };
 }
 
+/**
+ * core2 r136 (B09a-DN): a line's fill words with the company's facts in
+ * them: {fiscalYearStart}, {fiscalYearEnd} (dd/mm/yyyy in Vietnamese, as
+ * printed; ISO in English) and {currency}.
+ */
+export function companyFill(
+  label: Label,
+  p: InterimPeriod | null,
+  currency: string
+): Label {
+  if (!p) return label;
+  const start = DateTime.fromISO(p.fiscalYearStart, { zone: 'utc' });
+  const end = start.plus({ years: 1 }).minus({ days: 1 });
+  const fill = (text: string, fmt: string) =>
+    text
+      .split('{fiscalYearStart}')
+      .join(start.toFormat(fmt))
+      .split('{fiscalYearEnd}')
+      .join(end.toFormat(fmt))
+      .split('{currency}')
+      .join(currency);
+  return {
+    local: fill(label.local, 'dd/MM/yyyy'),
+    en: fill(label.en, 'yyyy-MM-dd'),
+  };
+}
+
 /** The readings said for this period (the first half's only on it). */
 export function readingsFor(
   def: Pick<FormDefinition, 'interim'>,
