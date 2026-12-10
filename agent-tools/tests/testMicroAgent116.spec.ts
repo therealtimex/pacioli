@@ -26,6 +26,7 @@ import {
   handleViewRequest,
 } from 'agent-tools/viewHttp';
 import { invokeAgentTool } from 'agent-tools/invoke';
+import { openingDay } from 'agent-tools/tools/trialBalanceImports';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -128,6 +129,7 @@ async function refusal(p: Promise<unknown>): Promise<Any> {
       code: x.code,
       reason: x.details?.reason ?? null,
       field: x.details?.field ?? null,
+      documentDate: x.details?.documentDate ?? null,
       fields: (x.details?.fields ?? x.details?.issues ?? []).map(
         (i: Any) => i.field
       ),
@@ -731,6 +733,22 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     ],
     ['CONFLICT', 'OPENING_EXISTS', true, true],
     'an opening before a live one (2027-01-05): refused, naming it and its date'
+  );
+  // agent r196 item 3 (verifier agent-verify r142 S3 N8): the day is the
+  // calendar day, east of UTC too. documentDate exactly; and a Date at
+  // local midnight (as a loaded document holds it), which toISOString would
+  // give as the day before in Ho Chi Minh City.
+  t.equal(
+    earlier?.documentDate,
+    '2027-01-05',
+    'documentDate: the calendar day'
+  );
+  t.deepEqual(
+    [openingDay(new Date(2027, 0, 5)), openingDay('2027-01-05')],
+    ['2027-01-05', '2027-01-05'],
+    `a local-midnight Date and a day string: the same day (TZ ${String(
+      process.env.TZ
+    )})`
   );
   const started = await refusal(
     write(A, 'create_draft_opening_from_tt132', {
