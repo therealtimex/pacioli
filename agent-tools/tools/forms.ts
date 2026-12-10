@@ -43,6 +43,8 @@ import { createHash } from 'crypto';
 import { exportFileName, formPrintModel, renderForm } from '../print/formPdf';
 import { dataFontDirs } from './print';
 import { csvLine } from './vnReports';
+import { tt132YearsIn } from '../micro';
+import { MICRO_REGIMES } from 'regional/vnMicro';
 
 export const STATUTORY_FORM_CSV_LAYOUT = [
   '<title: the form name, and "preview" while it is one>',
@@ -326,6 +328,55 @@ export function accountTableCsv(
   return `${lines.join('\n')}\n`;
 }
 
+/**
+ * agent r195 (Product/UX r149 S2): a Circular 58 form (B01-DNSN, B02-DNSN)
+ * over a fiscal year still on Circular 132. Its own period only: asOf for
+ * a position form, fromDate..toDate for a period form (B01's comparative
+ * column, last year's end, doesn't count, or a first TT58 year's B01 could
+ * never print). Null when none, or for any other form.
+ */
+export async function tt132FormYears(
+  fyo: Fyo,
+  def: { id: string; microStatements?: boolean },
+  args: { asOf?: string; fromDate?: string; toDate?: string }
+) {
+  if (!def.microStatements) return null;
+  const from = args.asOf ?? args.fromDate;
+  const to = args.asOf ?? args.toDate;
+  if (!from || !to) return null;
+  const years = await tt132YearsIn(fyo, from, to);
+  if (!years.length) return null;
+  const note = MICRO_REGIMES.find((r) => r.regime === 'TT132')!.note;
+  return { tt132: years, question: 'Q-116-2', note };
+}
+
+/** The refusal print_statutory_form and the CSV give for such a form. */
+async function refuseTt132Print(
+  fyo: Fyo,
+  def: { id: string; microStatements?: boolean },
+  args: { asOf?: string; fromDate?: string; toDate?: string },
+  what: string
+) {
+  const regime = await tt132FormYears(fyo, def, args);
+  if (!regime) return;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `${def.id} for ${
+      args.asOf ?? `${args.fromDate ?? ''}..${args.toDate ?? ''}`
+    } is in a fiscal year that began before 2026-07-01 (${regime.tt132
+      .map((y) => `${y.fiscalYearStart}..${y.fiscalYearEnd}`)
+      .join(
+        ', '
+      )}), still on Circular 132 (Q-116-2, for an accountant). Pacioli shows its figures with that note (get_statutory_form) but gives no Circular 58 ${what} for it. Use a date or period in a fiscal year starting on or after 2026-07-01. Nothing was printed.`,
+    {
+      field: args.asOf ? 'asOf' : 'fromDate',
+      reason: 'TT132_YEAR_NOT_PRINTED',
+      question: 'Q-116-2',
+      years: regime.tt132,
+    }
+  );
+}
+
 /** The form read for get_statutory_form and print_statutory_form. */
 export async function readStatutoryForm(
   ctx: Parameters<ReadTool['run']>[0],
@@ -386,11 +437,17 @@ export const getStatutoryFormTool: ReadTool = {
   name: 'get_statutory_form',
   kind: 'read',
   description:
-    "Evaluate a statutory form (list_statutory_forms) from the live ledger: for a position form give asOf, for a period form fromDate and toDate. Its columns follow the form (Vietnam B01a: Số cuối năm at asOf, Số đầu năm at the previous fiscal year's end; B02: Năm nay, Năm trước = the same dates a year earlier). Every line has its code, labels (local and English), note, the amount per column, its `source` as the form defines it (accounts by code with a measure and side, a formula over other lines, a statement tool's figure, or none with the reason), and `trace`: per column, the accounts (and parties) and amounts it was built from, so an accountant can check the mapping. Account figures come from get_trial_balance (live rows, company currency; by party for accounts split by sign; without closing entries for a period form that says so), statement figures from the statement tools, and cash flow figures (B03-DNN) from get_cash_flow_statement's lines and accounts; a line only a check reads has checkOnly: true and is not printed. An account table (VN-F01-DNN, form.layout \"accountTable\") has one line per account (code = the account number) from get_trial_balance_tt133, levels 1 and 2, then the total TC, in six columns (openingDebit, openingCredit, periodDebit, periodCredit, closingDebit, closingCredit); its checks compare two columns of TC (`columns`). `checks` holds the ties the form declares (e.g. B01a 200 = 500: total assets = total sources), each with `ties` (every column), `difference` (lines[0] − lines[1], current column) and `byColumn` (a column's `note`, local and English, when the check says why it can't tie there, e.g. the books start inside that period, after its first day); a page shows them as they are, and a check that does not tie points at `leftOut` or `coverage`. `coverage` lists the chart accounts no line takes (`unmapped`), takes twice on the same side (`overlapping`) or on one side only (`oneSided`); `leftOut` the unmapped ones with figures in a column. `form.status` is \"preview\" until a local accountant has reviewed it. A form not for the company's organization type (Circular 133's forms on a Circular 99 company, tt99) is refused: BUSINESS_RULE_VIOLATION, details.reason FORM_NOT_FOR_ORGANIZATION_TYPE. format \"csv\": the form in its own layout and language.",
+    "Evaluate a statutory form (list_statutory_forms) from the live ledger: for a position form give asOf, for a period form fromDate and toDate. Its columns follow the form (Vietnam B01a: Số cuối năm at asOf, Số đầu năm at the previous fiscal year's end; B02: Năm nay, Năm trước = the same dates a year earlier). Every line has its code, labels (local and English), note, the amount per column, its `source` as the form defines it (accounts by code with a measure and side, a formula over other lines, a statement tool's figure, or none with the reason), and `trace`: per column, the accounts (and parties) and amounts it was built from, so an accountant can check the mapping. Account figures come from get_trial_balance (live rows, company currency; by party for accounts split by sign; without closing entries for a period form that says so), statement figures from the statement tools, and cash flow figures (B03-DNN) from get_cash_flow_statement's lines and accounts; a line only a check reads has checkOnly: true and is not printed. An account table (VN-F01-DNN, form.layout \"accountTable\") has one line per account (code = the account number) from get_trial_balance_tt133, levels 1 and 2, then the total TC, in six columns (openingDebit, openingCredit, periodDebit, periodCredit, closingDebit, closingCredit); its checks compare two columns of TC (`columns`). `checks` holds the ties the form declares (e.g. B01a 200 = 500: total assets = total sources), each with `ties` (every column), `difference` (lines[0] − lines[1], current column) and `byColumn` (a column's `note`, local and English, when the check says why it can't tie there, e.g. the books start inside that period, after its first day); a page shows them as they are, and a check that does not tie points at `leftOut` or `coverage`. `coverage` lists the chart accounts no line takes (`unmapped`), takes twice on the same side (`overlapping`) or on one side only (`oneSided`); `leftOut` the unmapped ones with figures in a column. `form.status` is \"preview\" until a local accountant has reviewed it. A form not for the company's organization type (Circular 133's forms on a Circular 99 company, tt99) is refused: BUSINESS_RULE_VIOLATION, details.reason FORM_NOT_FOR_ORGANIZATION_TYPE. format \"csv\": the form in its own layout and language. A Circular 58 form (VN-B01-DNSN, VN-B02-DNSN) whose date or period touches a fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2) answers with `regime` {tt132: the years, question, note}, but its CSV is refused: BUSINESS_RULE_VIOLATION, details.reason TT132_YEAR_NOT_PRINTED (agent r195).",
   input: formInput,
   async run(ctx, args: InferShape<typeof formInput.shape>) {
     const read = await readStatutoryForm(ctx, args);
-    if (args.format !== 'csv') return read.out;
+    if (args.format !== 'csv') {
+      // agent r195: a Circular 58 form over a Circular 132 year answers,
+      // with the note (its PDF and CSV are refused).
+      const regime = await tt132FormYears(ctx.fyo, read.def, args);
+      return regime ? { ...read.out, regime } : read.out;
+    }
+    await refuseTt132Print(ctx.fyo, read.def, args, 'CSV');
     const { lines, ...rest } = read.out;
     const csv = read.table
       ? accountTableCsv(read.def, read.out)
@@ -409,6 +466,7 @@ export async function statutoryFormPdf(
   args: { form: string; asOf?: string; fromDate?: string; toDate?: string }
 ) {
   const read = await readStatutoryForm(ctx, args);
+  await refuseTt132Print(ctx.fyo, read.def, args, 'PDF');
   const model = await formPrintModel(ctx.fyo, read);
   const out = await renderForm(model, { fontDirs: dataFontDirs(ctx.fyo) });
   const buffer = Buffer.from(out.bytes);
@@ -442,7 +500,7 @@ export const printStatutoryFormTool: ReadTool = {
   name: 'print_statutory_form',
   kind: 'read',
   description:
-    "A statutory form (list_statutory_forms) as a PDF, in its own columns and language: the figures get_statutory_form gives for the same form and dates, unchanged, drawn with the company, the form's name, \"BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW\" while it is a preview, the period or date and the currency, the table (label, code, note and the form's columns; for an account table such as F01-DNN the account number, name and the six balance and movement columns; its header on every page; lines read only by a check left out, as in the CSV), then its checks (tied, or the difference). A4, landscape when it has more than three amount columns. Returns pdfBase64 with fileName, bytes, pages and sha256, the form and its checks, and the print model. Nothing is stored or posted. Refusals as get_statutory_form's, and FONT_MISSING for text the fonts cannot draw.",
+    "A statutory form (list_statutory_forms) as a PDF, in its own columns and language: the figures get_statutory_form gives for the same form and dates, unchanged, drawn with the company, the form's name, \"BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW\" while it is a preview, the period or date and the currency, the table (label, code, note and the form's columns; for an account table such as F01-DNN the account number, name and the six balance and movement columns; its header on every page; lines read only by a check left out, as in the CSV), then its checks (tied, or the difference). A4, landscape when it has more than three amount columns. Returns pdfBase64 with fileName, bytes, pages and sha256, the form and its checks, and the print model. Nothing is stored or posted. Refusals as get_statutory_form's; a Circular 58 form (VN-B01-DNSN, VN-B02-DNSN) whose date or period touches a fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2) is refused, BUSINESS_RULE_VIOLATION with details.reason TT132_YEAR_NOT_PRINTED (agent r195; B01's comparative column doesn't count); and FONT_MISSING for text the fonts cannot draw.",
   input: printFormInput,
   async run(ctx, args: InferShape<typeof printFormInput.shape>) {
     return statutoryFormPdf(ctx, args);

@@ -21,6 +21,10 @@ import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { handleApprovalsRequest } from 'agent-tools/approverHttp';
+import {
+  handleStatutoryFormPdfRequest,
+  handleViewRequest,
+} from 'agent-tools/viewHttp';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 
@@ -229,6 +233,101 @@ test('1. print_accounting_book: a TT132 year refused; the read keeps its note; a
     pdf.pages >= 1 && String(pdf.pdfBase64).length > 100,
     'a TT58 period (2027): printed'
   );
+});
+
+test('1b. B01/B02-DNSN: no PDF or CSV for a Circular 132 year (agent r195, Product/UX r149 S2); the read answers with the note', async (t) => {
+  const auth = { authorization: `Bearer ${APPROVER_TOKEN}` };
+  const june = {
+    form: 'VN-B02-DNSN',
+    fromDate: '2026-06-01',
+    toDate: '2026-06-30',
+  };
+  const got = await read(A, 'get_statutory_form', june);
+  t.deepEqual(
+    [
+      got.form.id,
+      got.regime?.tt132?.map((x: Any) => x.fiscalYearStart),
+      /Circular 132/.test(got.regime?.note?.en ?? ''),
+    ],
+    ['VN-B02-DNSN', ['2026-01-01'], true],
+    'get_statutory_form (json): answers, with the TT132 year and its note'
+  );
+  const csv = await refusal(
+    read(A, 'get_statutory_form', { ...june, format: 'csv' })
+  );
+  const pdf = await refusal(read(A, 'print_statutory_form', june));
+  const b01 = await refusal(
+    read(A, 'print_statutory_form', { form: 'VN-B01-DNSN', asOf: '2026-12-31' })
+  );
+  const across = await refusal(
+    read(A, 'print_statutory_form', {
+      form: 'VN-B02-DNSN',
+      fromDate: '2026-12-01',
+      toDate: '2027-01-31',
+    })
+  );
+  t.deepEqual(
+    [csv, pdf, b01, across].map((r) => [r?.code, r?.reason]),
+    Array(4).fill(['BUSINESS_RULE_VIOLATION', 'TT132_YEAR_NOT_PRINTED']),
+    'CSV, PDF (B02 and B01) and a period across the year end: refused'
+  );
+  t.ok(/Q-116-2/.test(pdf?.message ?? ''), 'the refusal names Q-116-2');
+
+  // The /api routes: the PDF route and the CSV view.
+  const routePdf = await handleStatutoryFormPdfRequest(
+    {
+      method: 'GET',
+      query: { form: 'VN-B01-DNSN', asOf: '2026-12-31' },
+      headers: auth,
+    },
+    { getFyo: () => A }
+  );
+  const routeCsv = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'statutory-form',
+      query: {
+        form: 'VN-B02-DNSN',
+        from: '2026-06-01',
+        to: '2026-06-30',
+        format: 'csv',
+      },
+      headers: auth,
+    },
+    { getFyo: () => A }
+  )) as { status: number; payload: Any };
+  t.deepEqual(
+    [
+      routePdf.status >= 400,
+      JSON.parse(routePdf.body.toString()).details?.reason,
+      routeCsv.status >= 400,
+      routeCsv.payload?.details?.reason,
+    ],
+    [true, 'TT132_YEAR_NOT_PRINTED', true, 'TT132_YEAR_NOT_PRINTED'],
+    'GET /api/view/statutory-form.pdf and ?format=csv: refused'
+  );
+
+  // A TT58 year prints; B01's comparative column (2026-12-31, a TT132 year
+  // end) doesn't stop it.
+  const ok02 = await read(A, 'print_statutory_form', {
+    form: 'VN-B02-DNSN',
+    fromDate: '2027-01-01',
+    toDate: '2027-03-31',
+  });
+  const ok01 = await read(A, 'print_statutory_form', {
+    form: 'VN-B01-DNSN',
+    asOf: '2027-03-31',
+  });
+  const okCsv = await read(A, 'get_statutory_form', {
+    form: 'VN-B01-DNSN',
+    asOf: '2027-03-31',
+    format: 'csv',
+  });
+  t.ok(
+    ok02.pages >= 1 && ok01.pages >= 1 && String(okCsv.csv).length > 50,
+    'a TT58 year: B02 and B01 print, the CSV is given'
+  );
+  t.equal(ok01.form.id, 'VN-B01-DNSN');
 });
 
 test('2. get_micro_status: regime, group, books, returns, eligibility and exemption notes', async (t) => {
