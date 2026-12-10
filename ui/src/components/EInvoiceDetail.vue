@@ -52,8 +52,6 @@ import Textarea from './ui/Textarea.vue';
 const props = withDefaults(
   defineProps<{
     entry: EInvoiceEntry;
-    /** The invoice is cancelled in the books (its document view says). */
-    cancelled?: boolean;
     /** The owner's sign-in: the retry is offered, the to-do is theirs. */
     canRetry?: boolean;
     /** The owner's name, recorded with the retry. */
@@ -66,7 +64,6 @@ const props = withDefaults(
     retriedState?: string | null;
   }>(),
   {
-    cancelled: false,
     canRetry: false,
     ownerName: '',
     retrying: false,
@@ -86,10 +83,8 @@ const isDraft = computed(
 const canBeRetried = computed(() => retryable(e.value.state));
 /** Pacioli's own code (nothing was sent) in words; the provider's as given. */
 const ownCode = computed(() => codeKey(issue.value?.errorCode));
-/** Cancelled in the books: the view's `invoiceCancelled`, or the page's. */
-const isCancelled = computed(
-  () => props.cancelled || e.value.invoiceCancelled === true
-);
+/** Cancelled in the books: the view's `invoiceCancelled` (tools r138). */
+const isCancelled = computed(() => e.value.invoiceCancelled === true);
 /** Cancelled in the books with a refused or unknown record. */
 const cancelledHere = computed(() => isCancelled.value && canBeRetried.value);
 /** Pacioli's own code in words: no account names this company's secrets. */

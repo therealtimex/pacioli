@@ -3,7 +3,12 @@ import EInvoiceList from '../../src/components/EInvoiceList.vue';
 import type { EInvoiceList as List } from '../../src/lib/einvoices';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
-import { EINV_LIST, EINV_LIST_EMPTY, EINV_REFUSED } from '../sample/einvoices';
+import {
+  EINV_LIST,
+  EINV_LIST_ADJUSTING,
+  EINV_LIST_EMPTY,
+  EINV_REFUSED,
+} from '../sample/einvoices';
 
 const list = (l: List, state: string | null = null) =>
   h(EInvoiceList, { list: l, state: state as never });
@@ -55,6 +60,13 @@ export default defineEntry({
           },
           'refused'
         ),
+    },
+    {
+      id: 'adjusting',
+      kind: 'other',
+      label:
+        'A credit note’s row: what it adjusts, and what it waits for (ui r146)',
+      render: () => list(EINV_LIST_ADJUSTING),
     },
     {
       id: 'empty',

@@ -129,7 +129,6 @@ watch(
     <EInvoiceDetail
       v-if="one && on"
       :entry="one"
-      :cancelled="one.invoiceCancelled === true"
       :can-retry="isOwnerSignIn()"
       :owner-name="session.name"
       :retrying="retrying"
