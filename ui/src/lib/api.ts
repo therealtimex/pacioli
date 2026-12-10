@@ -997,6 +997,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         agentDraftsFor?: string | null;
         /** issue 107/98: the organization's type; the owner's approval. */
         organizationType?: string;
+        /**
+         * issue 101 (tools r152b): into S corporation only, and needed
+         * there: the fiscal year's start the election takes effect from.
+         */
+        organizationTypeFrom?: SElectionFrom;
         /** issue 112: a household business's tax status, from a day. */
         householdTaxStatus?: { status: string; effectiveFrom: string };
         /** tools r144b (issue 116): a micro-enterprise's tax group, from a day. */
@@ -1118,6 +1123,9 @@ export interface BatchStop {
   details: unknown;
 }
 
+/** issue 101 (tools r152b): which fiscal year's start an S election is from. */
+export type SElectionFrom = 'thisFiscalYear' | 'nextFiscalYear';
+
 export interface ApprovalSettings {
   requireSecondApprover: boolean;
   /**
@@ -1157,6 +1165,12 @@ export interface ApprovalSettings {
   microChangeFrom?: string;
   /** verifier-2 r146 S2-1: the start of the fiscal year that holds today. */
   thisFiscalYearStart?: string;
+  /**
+   * issue 101 (tools r152b): where S corporation is a type (the US), the two
+   * days a change into it can take effect from: this fiscal year's start
+   * and the next's (IRC §1362(b)). The owner chooses one.
+   */
+  sElectionFrom?: { thisFiscalYear: string; nextFiscalYear: string };
   /**
    * issue 116 (tools r144b on the page): a micro-enterprise's tax group, today
    * or from the day micro takes effect (`asOf`); absent for any other
