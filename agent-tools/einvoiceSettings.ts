@@ -1,0 +1,206 @@
+/**
+ * #114 (agent r205, team/agent-dev/plan-114-einvoice-settings.md): the
+ * e-invoice template (mẫu số) and series (ký hiệu) on AccountingSettings,
+ * for a Vietnamese company. Core's save check (guardEInvoiceSymbol,
+ * Circular 91/2026 Art. 4) decides what is valid: it is reached by saving,
+ * and its words and codes are answered as they are.
+ *
+ * Two paths, one rule (the lead, 12-10):
+ * - the agent (set_einvoice_settings): only while e-invoicing is off;
+ * - the owner (POST /api/approvals/settings `einvoice`): any time.
+ * Provider, environment and the start day are not set here (they wait on
+ * the Human's choice of provider).
+ */
+import type { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
+import { einvoiceSymbolOf } from 'models/einvoice/symbol';
+import { ModelNameEnum } from 'models/types';
+import { recordConfigAudit } from './auditLog';
+import { AgentToolError, validationError } from './errors';
+import { recordApproverAction } from './selfApproval';
+
+const FIELDS = [
+  'einvoiceTemplate',
+  'einvoiceSeries',
+  'einvoiceProvider',
+  'einvoiceFrom',
+] as const;
+
+const text = (v: unknown) =>
+  typeof v === 'string' && v.trim() ? v.trim() : null;
+
+export interface EInvoiceSettings {
+  template: string | null;
+  series: string | null;
+  /** The printed symbol, e.g. "1C26TAA"; null while the pair is incomplete. */
+  symbol: string | null;
+  /** On: a provider and a start day are set (agent-tools/einvoice/request.ts). */
+  einvoicing: 'on' | 'off';
+}
+
+/** Whether this company has the e-invoice fields (Vietnam). */
+export function einvoiceAvailable(fyo: Fyo): boolean {
+  return !!fyo.schemaMap[ModelNameEnum.AccountingSettings]?.fields.some(
+    (f) => f.fieldname === 'einvoiceSeries'
+  );
+}
+
+/** The stored pair and whether e-invoicing is on; null outside Vietnam. */
+export async function einvoiceSettings(
+  fyo: Fyo
+): Promise<EInvoiceSettings | null> {
+  if (!einvoiceAvailable(fyo)) return null;
+  const rows = (await fyo.db.getSingleValues(
+    ...FIELDS.map((fieldname) => ({
+      fieldname,
+      parent: ModelNameEnum.AccountingSettings,
+    }))
+  )) as { fieldname: string; value: unknown }[];
+  const v = (f: string) => rows.find((r) => r.fieldname === f)?.value;
+  const template = text(v('einvoiceTemplate'));
+  const series = text(v('einvoiceSeries'));
+  return {
+    template,
+    series,
+    symbol: einvoiceSymbolOf(template, series).symbol,
+    einvoicing: text(v('einvoiceProvider')) && v('einvoiceFrom') ? 'on' : 'off',
+  };
+}
+
+export type EInvoiceSetter =
+  | { kind: 'agent'; key: string; agentId: string; reason: string }
+  | {
+      kind: 'owner';
+      approverId: string;
+      approverKind: 'human' | 'delegate';
+      reason: string;
+    };
+
+export interface EInvoiceSettingsResult extends EInvoiceSettings {
+  changed: boolean;
+  words: string;
+  /** The audit row (the agent's SettingChanged) or ApproverAction id. */
+  auditRecord: string | null;
+}
+
+const NOTHING = 'Nothing was changed.';
+
+/**
+ * Set the template and/or series (a field left undefined is kept; null
+ * clears it). Refusals: not a Vietnamese company (EINVOICE_NOT_AVAILABLE);
+ * the agent while e-invoicing is on (EINVOICE_ON_OWNER_ONLY); core's save
+ * check, in its words (VALIDATION_ERROR, details.reason its code).
+ */
+export async function setEInvoiceSymbol(
+  fyo: Fyo,
+  input: { template?: string | null; series?: string | null },
+  by: EInvoiceSetter
+): Promise<EInvoiceSettingsResult> {
+  const now = await einvoiceSettings(fyo);
+  if (!now)
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `E-invoice settings are for a Vietnamese company (Circular 91/2026): this company has none. ${NOTHING}`,
+      { field: 'template', reason: 'EINVOICE_NOT_AVAILABLE' }
+    );
+  if (input.template === undefined && input.series === undefined)
+    throw validationError([
+      {
+        field: 'template',
+        message: 'give template, series or both',
+      },
+    ]);
+  const template =
+    input.template === undefined ? now.template : text(input.template);
+  const series = input.series === undefined ? now.series : text(input.series);
+  if (template === now.template && series === now.series)
+    return {
+      ...now,
+      changed: false,
+      auditRecord: null,
+      words: `Nothing changed: the e-invoice template and series are already ${
+        now.template ?? '(none)'
+      } and ${now.series ?? '(none)'}.`,
+    };
+  if (by.kind === 'agent' && now.einvoicing === 'on')
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `E-invoicing is on, so invoices are issued under ${
+        now.symbol ?? 'the current symbol'
+      }: while it is on, only the owner changes the template and series, in Settings. ${NOTHING}`,
+      {
+        field: input.template !== undefined ? 'template' : 'series',
+        reason: 'EINVOICE_ON_OWNER_ONLY',
+        symbol: now.symbol,
+      }
+    );
+
+  const auditRecord = await withDbTransaction(fyo, async () => {
+    const doc = await fyo.doc.getDoc(
+      ModelNameEnum.AccountingSettings,
+      ModelNameEnum.AccountingSettings,
+      { skipDocumentCache: true }
+    );
+    await doc.set('einvoiceTemplate', template ?? '');
+    await doc.set('einvoiceSeries', series ?? '');
+    try {
+      await doc.sync();
+    } catch (e) {
+      const err = e as Error & { code?: unknown; issues?: unknown };
+      if (typeof err.code === 'string' && err.code.startsWith('EINVOICE_')) {
+        const issues = Array.isArray(err.issues)
+          ? (err.issues as string[])
+          : [err.code];
+        throw new AgentToolError(
+          'VALIDATION_ERROR',
+          `${err.message} ${NOTHING}`,
+          {
+            field: /SERIES/.test(issues[0]) ? 'series' : 'template',
+            reason: err.code,
+            issues,
+          }
+        );
+      }
+      throw e;
+    }
+    const before = {
+      einvoiceTemplate: now.template,
+      einvoiceSeries: now.series,
+    };
+    const after = { einvoiceTemplate: template, einvoiceSeries: series };
+    return by.kind === 'agent'
+      ? recordConfigAudit(fyo, {
+          tool: 'set_einvoice_settings',
+          kind: 'SettingChanged',
+          key: by.key,
+          agentId: by.agentId,
+          reason: by.reason,
+          targetType: ModelNameEnum.AccountingSettings,
+          targetName: ModelNameEnum.AccountingSettings,
+          before,
+          after,
+        })
+      : recordApproverAction(fyo, {
+          action: 'set_einvoice_settings',
+          approverId: by.approverId,
+          approverKind: by.approverKind,
+          reason: by.reason,
+          detail: { before, after },
+        });
+  });
+  const saved = (await einvoiceSettings(fyo))!;
+  return {
+    ...saved,
+    changed: true,
+    auditRecord,
+    words: `Saved: the e-invoice template is ${
+      saved.template ?? '(none)'
+    } and the series ${saved.series ?? '(none)'}${
+      saved.symbol ? `, printed ${saved.symbol}` : ''
+    }.${
+      saved.einvoicing === 'off'
+        ? ' E-invoicing is off: it starts once a provider and a start day are set.'
+        : ''
+    }`,
+  };
+}
