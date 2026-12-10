@@ -144,6 +144,22 @@ export function citReturnInputsOf(q: Record<string, unknown>): CitReturnInputs {
 }
 
 /**
+ * ui r148 (issue 110): the income statement 03/TNDN reads A1 and the net
+ * revenue from: B02-DN for a company on Circular 99 (agent r187), B02-DNN
+ * on Circular 133. Taken from A1's own source ("B02-DN line 50"), else by
+ * the company's organization type.
+ */
+export function incomeStatementOf(
+  ret: Pick<CitReturn, 'indicators'>,
+  organizationType: string | null | undefined
+): 'B02-DN' | 'B02-DNN' {
+  const from = ret.indicators.find((i) => i.id === 'A1')?.from ?? '';
+  const named = /\b(B02-DNN?)\b/.exec(from)?.[1];
+  if (named === 'B02-DN' || named === 'B02-DNN') return named;
+  return organizationType === 'tt99' ? 'B02-DN' : 'B02-DNN';
+}
+
+/**
  * A refusal of the whole question in the session's words (an i18n key),
  * or null for another error: a year before 2026, a fiscal year not from
  * 1 January, a company outside Vietnam.

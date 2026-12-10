@@ -13,6 +13,7 @@ import { amt, day, today } from '../lib/format';
 import { formatAmount } from '../lib/money';
 import {
   appendixCode,
+  incomeStatementOf,
   notFilledGroups,
   type CitReturn,
   type CitReturnIndicator,
@@ -45,9 +46,17 @@ const translated = (id: string) => {
   const w = t(key);
   return w === key ? '' : w;
 };
+/**
+ * ui r148 (issue 110): the company's own income statement, B02-DN on
+ * Circular 99, B02-DNN on Circular 133.
+ */
+const incomeStatement = computed(() =>
+  incomeStatementOf(props.ret, session.companyView?.organizationType)
+);
 /** Where a line comes from, said under it ('' for the plain books). */
 function fromWords(i: CitReturnIndicator) {
-  if (i.id === 'A1') return t('citReturn.from.A1');
+  if (i.id === 'A1')
+    return t('citReturn.from.A1', { form: incomeStatement.value });
   if (i.id === 'G1') return t('citReturn.from.G1');
   return '';
 }
@@ -93,7 +102,10 @@ const issues = computed(() =>
 );
 function issueWords(i: CitReturnIssue) {
   if (i.code === 'CIT_RATE_CHECK')
-    return t('citReturn.issue.rateCheck', { net: money(i.netRevenue) });
+    return t('citReturn.issue.rateCheck', {
+      net: money(i.netRevenue),
+      form: incomeStatement.value,
+    });
   if (i.code === 'CIT_PAID_AFTER_FILING_DEADLINE')
     return t('citReturn.issue.paidLate', {
       year: props.ret.year,
