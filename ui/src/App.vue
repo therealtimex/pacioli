@@ -14,6 +14,8 @@ import { api } from './lib/useApi';
 import { build } from './lib/build';
 import { focusHeading } from './lib/focusHeading';
 import { loadCompany } from './lib/companyLoad';
+import { isHousehold } from './lib/household';
+import { loadTypeHistory, type TypesInForce } from './lib/typeHistory';
 import { PAGE_CENTRED, PAGE_WIDTHS, ROUTE_TITLES } from './lib/nav';
 import { storedSidebarHidden, storeSidebarHidden } from './lib/sidebar';
 import { waiting, waitingShown } from './lib/waiting';
@@ -63,6 +65,20 @@ watch(
       companyView: async (tk) =>
         (await api.view<{ company: CompanyView }>(tk, 'company')).company,
     }),
+  { immediate: true }
+);
+
+// ui r149 (112b follow-up 8): a household business's earlier types, so
+// the menu keeps Statutory forms while one of them had DNN forms
+// (lib/typeHistory). Read once per company; other types don't need it.
+watch(
+  () => [session.token, session.company?.id, session.companyView] as const,
+  ([tk, id, cv]) => {
+    if (!tk || !id || !isHousehold(cv)) return;
+    void loadTypeHistory(id, () =>
+      api.view<{ organizationTypes: TypesInForce }>(tk, 'organization-types')
+    );
+  },
   { immediate: true }
 );
 

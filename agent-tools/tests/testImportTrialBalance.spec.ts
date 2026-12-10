@@ -521,6 +521,22 @@ test('import_opening_balances: one draft entry, rounded, idempotent, approved', 
     'CONFLICT',
     'a different opening for the same date is refused'
   );
+  // agent r194 (verifier-2 r126 S3 1): an opening on a later day, while
+  // this one is live, would add the balances twice: refused too (dryRun,
+  // so nothing is drafted either way).
+  const later = await refusal('import_opening_balances', {
+    idempotencyKey: k('ob'),
+    ...who,
+    content: TB,
+    date: '2026-02-01',
+    foreignBalances: USD_OPENING,
+    dryRun: true,
+  });
+  t.equal(
+    later.code,
+    'CONFLICT',
+    'an opening on a later day while one is live (2026-01-01): refused'
+  );
 
   const req = await run('request_batch_approval', {
     idempotencyKey: k('req'),

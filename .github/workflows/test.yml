@@ -50,6 +50,14 @@ jobs:
       - name: Install dependencies
         run: yarn install --frozen-lockfile
 
+      # ui r149 (brief 10 H3c): the UI and the gallery built once for the
+      # run (ui/tests/prebuilt.ts keeps them by a hash of their sources);
+      # testApprovalUi and testGallery copy them instead of building each
+      # time. A failed or stale build here is no failure: they build then.
+      - name: Build the UI and the gallery once
+        continue-on-error: true
+        run: ./scripts/runner.sh ui/tests/prebuilt.ts warm
+
       # core r103 (brief 10): test.sh runs the suite in shards (min(4,
       # cores), fewer when memory is short), each its own tape process, and
       # transpile-only: the typecheck job below type-checks once for the run.

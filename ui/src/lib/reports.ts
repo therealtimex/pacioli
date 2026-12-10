@@ -474,9 +474,12 @@ export interface FormSummary {
  */
 export function formTypeOf(
   f: Pick<FormSummary, 'country' | 'basis'>
-): 'tt133' | 'tt99' | null {
+): 'tt133' | 'tt99' | 'micro' | null {
   if (f.country !== 'Vietnam') return null;
   if (/\b99\/2025\/TT-BTC/.test(f.basis)) return 'tt99';
+  // ui r149 (issue 116, 116-4's forms): Circular 58's B01/B02-DNSN, a
+  // micro-enterprise's own; another type isn't offered them.
+  if (/\b58\/2026\/TT-BTC/.test(f.basis)) return 'micro';
   if (/\b133\/2016\/TT-BTC/.test(f.basis)) return 'tt133';
   return null;
 }
@@ -533,6 +536,13 @@ export interface FormLine {
     | { kind: 'none'; reason: string };
   amounts: Record<string, string | null>;
   trace: FormTrace[];
+  /** issue 108: filled in these columns only; blank (as CSV and PDF) elsewhere. */
+  onlyColumns?: string[];
+  /**
+   * core2 r127: who fills a line Pacioli leaves empty (B09's narrative
+   * rows: "Kế toán viết phần thuyết minh này."), in words.
+   */
+  fill?: { local: string; en: string };
 }
 
 export interface StatutoryForm {
@@ -588,6 +598,17 @@ export interface StatutoryForm {
     debit?: string;
     credit?: string;
   }[];
+  /**
+   * ui r149 (issue 116, 116-4's forms): a micro-enterprise's B01/B02-DNSN:
+   * whether its tax group submits them and by when, in words (Circular 58
+   * Art. 10). Absent from other forms.
+   */
+  filing?: {
+    group?: number | null;
+    required?: boolean | null;
+    due?: string | null;
+    words?: { local: string; en: string } | null;
+  } | null;
   csv?: string;
 }
 

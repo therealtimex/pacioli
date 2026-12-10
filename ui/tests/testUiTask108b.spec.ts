@@ -355,8 +355,17 @@ for (const how of ['sign-in', 'reload'] as const) {
       );
       await page.push('/books?book=VN-S12-DNN&from=2026-01-01&to=2026-06-30');
       await settle(6);
-      t.equal(reads.length, 3, 'a new period: one more read');
-      t.deepEqual(reads[2].slice(0, 2), ['accounting-book', 'VN-S12-DNN']);
+      // ui r149 (112b follow-up 8): a new period's end reads the list
+      // again (the books by the type in force then), and the book once.
+      t.equal(reads.length, 4, 'a new period: the list and the book, once each');
+      t.deepEqual(
+        reads
+          .slice(2)
+          .map((r: Any) => r.slice(0, 2).join(' '))
+          .sort(),
+        ['accounting-book VN-S12-DNN', 'accounting-books '],
+        'the list, the book'
+      );
     } finally {
       page.unmount();
     }

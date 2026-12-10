@@ -144,6 +144,37 @@ export function periodParts(period: string): { year: string; part: string } {
   return q ? { year: q[1], part: q[2] } : { year: '', part: '' };
 }
 
+/** A period's last day ("YYYY-MM-DD"), or '' for a period it doesn't read. */
+export function vatPeriodTo(period: string): string {
+  const m = MONTH.exec(period);
+  const q = QUARTER.exec(period);
+  const y = Number(m?.[1] ?? q?.[1]);
+  const month = m ? Number(m[2]) : q ? Number(q[2]) * 3 : 0;
+  if (!y || !month) return '';
+  const last = new Date(Date.UTC(y, month, 0)).getUTCDate();
+  return `${y}-${String(month).padStart(2, '0')}-${String(last).padStart(
+    2,
+    '0'
+  )}`;
+}
+
+/**
+ * ui r149 (Product/UX's v0.4.9 check S3, issues 112 and 116): which VAT
+ * form a household or a micro-enterprise files instead of 01/GTGT, as an
+ * i18n key; '' when 01/GTGT is its own (a micro in group 3 or 4, VAT by
+ * deduction) or the type isn't one of them. `group`: the micro's tax group
+ * on the period's last day (null: none set; undefined: not read yet).
+ */
+export function vatNotTheirsKey(
+  hidden: string | null,
+  group: number | null | undefined
+): string {
+  if (hidden === 'household') return 'vatReturn.notTheirs.household';
+  if (hidden !== 'micro' || group === undefined) return '';
+  if (group === null) return 'vatReturn.notTheirs.microNoGroup';
+  return group === 1 || group === 2 ? 'vatReturn.notTheirs.microPercent' : '';
+}
+
 /** A period from its year and part, as `declares` writes it. */
 export function periodFrom(
   declares: Declares,
