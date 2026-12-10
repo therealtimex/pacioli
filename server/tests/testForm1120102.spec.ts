@@ -535,6 +535,45 @@ test('#102: a Schedule L line set on a group: its accounts take it, `from` the g
   t.end();
 });
 
+test('#102: after the year-end close, S’s page 1, Schedule L and M-2 read the same', async (t) => {
+  const before = await summary(S);
+  // The year's income and expense closed to Retained Earnings on its last
+  // day (#49 recognises a close by its rows and date).
+  await post(S, '2025-12-31', [
+    ['Service', 200000, 0],
+    ['Office Maintenance Expenses', 0, 190000],
+    ['Retained Earnings', 0, 10000],
+  ]);
+  const after = await summary(S);
+  const view = (r: Any) => [
+    p1(r, ['1a', '14', '28']),
+    r.tie.netIncomePerBooks,
+    lFigures(r),
+    m2(r),
+    r.scheduleM2.items.map((i: Any) => [i.line, i.account, i.amount]),
+    r.scheduleL.lines
+      .find((l: Any) => l.line === '25')
+      .accounts.map((a: Any) => [a.account, a.end]),
+  ];
+  t.deepEqual(view(after).slice(0, 5), view(before).slice(0, 5), 'the same');
+  t.deepEqual(
+    [view(before)[5], view(after)[5]],
+    [
+      [
+        ['Dividends Paid', '-5000.00'],
+        ['Income and expense not yet closed', '10000.00'],
+        ['Retained Earnings', '8000.00'],
+      ],
+      [
+        ['Dividends Paid', '-5000.00'],
+        ['Retained Earnings', '18000.00'],
+      ],
+    ],
+    'line 25 the same: the year’s profit is in Retained Earnings after the close'
+  );
+  t.end();
+});
+
 test('#102: J’s July year: the fiscal year that begins in 2025; M-3 at 10 million; Form 1125-E listed', async (t) => {
   const r = await summary(J);
   t.deepEqual(
