@@ -743,6 +743,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // ledgers and F01 a viewer reads already. Their PDF stays the approver's.
   'accounting-books',
   'accounting-book',
+  // agent r191: which types have been in force, for the Reports link.
+  'organization-types',
   // task 112b (the lead's decision, 2026-12-09): a household's page reads
   // like the other books. Its PDF (accounting-book.pdf) and the tax status
   // (settings) stay the approver's and the owner's.

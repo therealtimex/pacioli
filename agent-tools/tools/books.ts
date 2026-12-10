@@ -20,7 +20,12 @@ import { companyToday } from 'models/companyTimeZone';
 import { getCountryInfo } from 'utils/misc';
 import { evaluateBook, EvaluatedBook } from '../books/engine';
 import { AgentToolError, fieldError } from '../errors';
-import { hiddenChartType, notOnHiddenChartWords } from '../hiddenChartRefusal';
+import {
+  hiddenChartType,
+  isHiddenChartType,
+  notOnHiddenChartWords,
+} from '../hiddenChartRefusal';
+import { AppliesAt, typeAt } from './forms';
 import {
   exportFileName,
   FORM_PREVIEW_BANNER,
@@ -42,21 +47,22 @@ export const ACCOUNTING_BOOK_CSV_LAYOUT = [
   '<per section: its heading (when it has one), then its rows>',
 ] as const;
 
-async function applies(
+/** agent r191: judged by the type in force on `at` (see forms' typeAt). */
+export async function bookApplies(
   fyo: Fyo,
-  def: Pick<AccountingBookDefinition, 'appliesTo'>
+  def: Pick<AccountingBookDefinition, 'appliesTo'>,
+  at: AppliesAt = {}
 ): Promise<boolean> {
   const country = (await fyo.getValue('AccountingSettings', 'country')) as
     | string
     | undefined;
   if (def.appliesTo.country && def.appliesTo.country !== country) return false;
+  const type = await typeAt(fyo, at);
   // task 112b: not on a type that keeps TT133's chart hidden.
-  if (def.appliesTo.exceptHiddenChart && (await hiddenChartType(fyo)))
-    return false;
+  if (def.appliesTo.exceptHiddenChart && isHiddenChartType(type)) return false;
   // #112 / #110: a book for some organization types only, or not for some.
   const { organizationTypes, exceptOrganizationTypes } = def.appliesTo;
   if (organizationTypes || exceptOrganizationTypes) {
-    const type = await storedOrganizationType(fyo);
     if (organizationTypes && !organizationTypes.includes(type ?? ''))
       return false;
     if (type && exceptOrganizationTypes?.includes(type)) return false;
@@ -74,13 +80,22 @@ async function applies(
   return true;
 }
 
+const listBooksInput = s.object({
+  asOf: s.optional(
+    s.date(
+      "agent r191: judge `applies` by the organization type in force on this day (a period's last day), and name it (`asOf`, `organizationType` in the answer). Without it, today's type, and the answer is as before."
+    )
+  ),
+});
+
 export const listAccountingBooksTool: ReadTool = {
   name: 'list_accounting_books',
   kind: 'read',
   description:
     "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused); a household under Circular 152, #112: S1a-HKD and S2a-HKD): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). A micro-enterprise also gets `micro` (tools r144): today's fiscal year's regime (TT132 for one that began before 2026-07-01, with regimeNote: Pacioli has no Circular 132 books; TT58 after), the tax group in force with its words (groupWords; null, with `missing` words asking the owner for one, when none is set) and the group's books (books; optionalBooks S4a–S4d any group may keep). Read one with get_accounting_book.",
-  input: s.object({}),
-  async run(ctx) {
+  input: listBooksInput,
+  async run(ctx, input: InferShape<typeof listBooksInput.shape>) {
+    const at: AppliesAt = input.asOf ? { asOf: input.asOf } : {};
     const books = [];
     for (const def of ACCOUNTING_BOOKS) {
       books.push({
@@ -98,7 +113,7 @@ export const listAccountingBooksTool: ReadTool = {
         })),
         status: def.status,
         statusNote: def.statusNote,
-        applies: await applies(ctx.fyo, def),
+        applies: await bookApplies(ctx.fyo, def, at),
       });
     }
     // tools r144: which of them a micro-enterprise keeps today, or why none.
@@ -106,7 +121,15 @@ export const listAccountingBooksTool: ReadTool = {
       (await hiddenChartType(ctx.fyo)) === 'micro'
         ? await microBooksToday(ctx.fyo, await companyToday(ctx.fyo))
         : null;
-    return { count: books.length, books, ...(micro ? { micro } : {}) };
+    const microPart = micro ? { micro } : {};
+    if (!input.asOf) return { count: books.length, books, ...microPart };
+    return {
+      asOf: input.asOf,
+      organizationType: await typeAt(ctx.fyo, at),
+      count: books.length,
+      books,
+      ...microPart,
+    };
   },
 };
 

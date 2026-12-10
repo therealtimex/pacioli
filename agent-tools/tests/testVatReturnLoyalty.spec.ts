@@ -217,6 +217,54 @@ test('verifier-2 r123 S2 1: a discount after tax on the points’ account isn’
   } as never);
 });
 
+test('verifier-2 r123b S3 1: a discount on 5111, the points on 6421: only the points added back', async (t) => {
+  // TT133's commoner set-up: a sales discount lowers revenue (5111), the
+  // points stay on the program's 6421. Both sales read 94,500.
+  await fyo.singles.AccountingSettings?.setAndSync({
+    enableDiscounting: true,
+    discountAccount: accountName('5111'),
+  } as never);
+  const made: Any[] = [];
+  for (const points of [0, 500]) {
+    const doc = fyo.doc.getNewDoc('SalesInvoice', {
+      party: PARTY,
+      date: '2026-09-20',
+      enableDiscounting: true,
+      discountAfterTax: true,
+      discountPercent: 5,
+      ...(points
+        ? {
+            loyaltyProgram: 'Chương trình mẫu',
+            redeemLoyaltyPoints: true,
+            loyaltyPoints: points,
+          }
+        : {}),
+      items: [
+        { item: ITEM, rate: fyo.pesa(100000), quantity: 1, tax: 'VAT-10-OUT' },
+      ],
+    } as never);
+    await doc.runFormulas();
+    await doc.sync();
+    made.push({ schemaName: 'SalesInvoice', name: doc.name });
+  }
+  await post(made);
+  const list = await read('get_vat_invoice_list', {
+    kind: 'sales',
+    fromDate: '2026-09-01',
+    toDate: '2026-09-30',
+  });
+  t.deepEqual(
+    made.map(
+      (m) => list.rows.find((r: Any) => r.invoice === m.name)?.net ?? null
+    ),
+    ['94500', '94500'],
+    'discount only and discount + points: both 94,500'
+  );
+  await fyo.singles.AccountingSettings?.setAndSync({
+    enableDiscounting: false,
+  } as never);
+});
+
 test('verifier-2 r123 S4 1: a sale posted before the account was stored reads its program’s', async (t) => {
   const [july] = (
     (await fyo.db.getAllRaw('SalesInvoice', {
