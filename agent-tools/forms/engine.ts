@@ -414,16 +414,20 @@ export async function evaluateForm(
    * The rows a column reads: a position form's opening column with the
    * book-start opening entries (openingAt).
    */
-  const columnRows = (span: ColumnSpan, byParty: boolean, bookStart = false) =>
+  /**
+   * core2 r127 (the lead's one book-start rule): a period form follows B01.
+   * The rows of the opening entries that start the books on the span's
+   * first day are its opening, never a movement (moveBookStartOpening):
+   * a movement table's opening column, not an increase (B09); no CIT paid
+   * out of an opening 3334 balance (B03's 16, the bookkeeper's v0.4.8
+   * finding); no profit out of an opening on income or expense; not left
+   * out by the coverage. Closing is unchanged. A position form's balances
+   * are left as they are.
+   */
+  const columnRows = (span: ColumnSpan, byParty: boolean) =>
     def.kind === 'position' && span.key === 'opening'
       ? openingAt(span.toDate, byParty)
-      : trialBalance(span, byParty, bookStart);
-  /**
-   * core2 r127 (the lead's one book-start rule): with `bookStart`, a
-   * movement table (`byColumn`) follows B01: the rows of the opening
-   * entries that start the books on the span's first day are its opening
-   * column, not an increase (moveBookStartOpening). Closing is unchanged.
-   */
+      : trialBalance(span, byParty, def.kind === 'period');
   const trialBalance = async (
     span: ColumnSpan,
     byParty: boolean,
@@ -553,11 +557,7 @@ export async function evaluateForm(
           const rows =
             term.measure === 'openingBalance'
               ? await openingAt(addDays(span.fromDate, -1), !!term.byParty)
-              : await columnRows(
-                  span,
-                  !!term.byParty,
-                  term.measure === 'byColumn'
-                );
+              : await columnRows(span, !!term.byParty);
           const taken = rows.filter((r) =>
             termTakes(term, {
               name: r.account,
