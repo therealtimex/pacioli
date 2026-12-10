@@ -40,6 +40,9 @@ process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
 
 const M = (n: number) => `${n * 1000}.00`;
 
+/** Closed in the last test, whatever fails before it (else tape hangs). */
+const opened: Fyo[] = [];
+
 async function company(organizationType = 'micro'): Promise<Fyo> {
   const fyo = getTestFyo();
   const options = await resolveSetupWizardOptions(fyo, {
@@ -49,6 +52,7 @@ async function company(organizationType = 'micro'): Promise<Fyo> {
     organizationType,
   } as NewCompanyOptions);
   await setupInstance(':memory:', options, fyo);
+  opened.push(fyo);
   return fyo;
 }
 
@@ -228,7 +232,6 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
     ],
     'tt133: neither applies'
   );
-  await tt133.close();
   t.end();
 });
 
@@ -542,11 +545,10 @@ test('the group switches mid-period: S2d from its day, opening at the balance ca
     [[['2027-04-01', '2027-06-30', [3, 4]]], null],
     'groups 3 then 4: one span'
   );
-  await B.close();
   t.end();
 });
 
 test('close', async (t) => {
-  await A.close();
+  for (const fyo of opened) await fyo.close();
   t.end();
 });

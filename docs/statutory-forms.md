@@ -256,10 +256,27 @@ The books are views over the ledger, not forms: `list_accounting_books`, `get_ac
 - **Not built:** the special journals (S03a1–S03a4: Pacioli keeps none, so every entry is in S03a-DNN), the books in a foreign currency (1112, 1122; S13-DNN), the inventory books (S06–S08), S10, S11, S14–S27, the signature block and page numbering.
 - **Status: preview, needs local review.**
 
+### Vietnam: a micro-enterprise's books under TT58 (#116 round 116-2), preview
+
+`regional/books/vnTT58.ts`, for a company of organization type `micro` (`appliesTo.organizationTypes`; TT133's chart underneath, hidden). The micro pack (`regional/vnMicro.ts`, 116-1) says which tax group keeps which book.
+- **Kept by the group's days** (`agent-tools/books/microSpans.ts`). The tax group is dated to any day (TT58 Art. 4(1)), and so is the organization type. A micro book is read only over the days the company is micro and its group in force keeps the book (S4a–S4d: every group). A period is cut where the type or the group changes, and each span is read on its own. A span that doesn't start the period opens at the ledger's balance on its first day, the balance carried in (Art. 11(2)): the books are views over one ledger, so nothing is copied. When the book is kept for part of the period only, its sections' headings say "Từ ngày … đến ngày …" and `micro.note` names the days. A book kept on no day of the period is refused (`BOOK_NOT_KEPT`, with the groups that keep it and the spans). Each span carries its fiscal year's regime (`micro.spans[].regime`): a year that started before 2026-07-01 is on TT132, and its span carries Q-116-2's note. The figures are shown; refusing to print is 116-5's job.
+- **S2d-DNSN** Sổ chi tiết tiền (Art. 6(2) d; kind e): a book of accounts in **parts** (`parts`), cash (111, a section per fund) and non-term deposits (112, a section per bank account). Monetary gold (1113, 1123) and term deposits (128) are left out. Columns A Số hiệu, B Ngày tháng, C Diễn giải, 1 Thu/Gửi vào, 2 Chi/Rút ra. The form has no balance column, so a section's *tồn đầu kỳ* and *tồn cuối kỳ* are in column 1. The money in and the money out of the period are each a row (*Tổng tiền thu vào / chi ra*, *gửi vào / rút ra trong kỳ*). Check: each section = `get_trial_balance`.
+- **S3b-DNSN** Sổ theo dõi nghĩa vụ thuế GTGT (Art. 7(2) b; kind b, `reads.kind: 'vat'`, `agent-tools/books/vat.ts`): the position is 133 − 33311.
+  - Each document's input VAT (133, debit − credit) goes in column 1 and its output VAT (33311, credit − debit) in column 2, so a return lowers its own column.
+  - The deduction (133 against 33311 alone) is in no column (`alsoReads`).
+  - A payment (a debit on 33311 against money alone) is listed under *đã nộp (3)*, in column 2, and a refund (a credit on 133 against money alone) under *được hoàn (4)*, in column 1.
+  - *Phải nộp trong kỳ (2)* = output − input, in column 2; when input is more, the difference goes in column 1.
+  - The opening and the closing are two rows each: carried forward (column 1) and payable (column 2).
+  - Check: the opening and closing position = `get_trial_balance`'s, with the book-start opening as B01's.
+- **Coverage** (#116's "done when"): `microBooksCoverage` gives, per span of one group, the group's books (and which are built) and every entry of the span that none of them takes, an opening that starts the books excepted. It's for 116-5's tool.
+- **Source: secondary.** The forms, their rows and the "Phương pháp ghi sổ" are from TT58 as reproduced on expertis.vn.
+- **Not built yet:** S1, S2a and S3a (116-2 next, on task 112's `revenue` kind), S2b and S2c (116-3), S4a–S4d and B01/B02-DNSN (116-4).
+- **Status: preview, needs local review.**
+
 ### One engine for other circulars' books (#116, #112)
 
 A book is data: what it reads (every row; the rows of accounts named by code, in sections per level-1 account, per account or per account and party; or the fixed assets) and its columns from a fixed vocabulary (`BookColumn`), in the circular's order and letters. Accounts are named by **code**, so a company on a hidden TT133 chart (the plan for micro-enterprises under TT58, #116, and for households under TT152, #112) reads the same books, and a new circular's book is a definition in `regional/books`, checked by `bookIssues`:
-- TT58's **S2d-DNSN** (money) can be a definition like S04b/S05 over 111 and 112, **S4a-DNSN** (debts) like S12-DNN, **S4b-DNSN** (fixed assets) like S09-DNN, and **S4d-DNSN** (equity) a book of 411 and 421 per account, once their columns are read from TT58's text (not read yet);
+- TT58's **S2d-DNSN** (money) is built (116-2, above); **S4a-DNSN** (debts) like S12-DNN, **S4b-DNSN** (fixed assets) like S09-DNN, and **S4d-DNSN** (equity) a book of 411 and 421 per account, once their columns are read from TT58's text (not read yet);
 - the revenue and VAT books (TT58's S1, S2a, S3a, S3b; TT152's S1a-HKD, S2a-HKD) need two additions to the engine: a **side** on the rows read (511's credits, 3331's movements) and **grouping by business line** (an item's group, #112); #116's "an entry no book takes is listed" is one more check over S03a's rows;
 - S2c-DNSN and S2d-HKD (inventory, with TT152's own weighted average) need the stock ledger, not the general ledger: a new `reads` kind.
 
