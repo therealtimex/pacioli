@@ -171,10 +171,10 @@ export class AccountingSettings extends Doc {
 
     // A series with no template yet: not set yet, while e-invoicing is off
     // (the series itself is still checked).
-    const issue = einvoiceSymbolOf(template, series).issues.filter(
+    const issues = einvoiceSymbolOf(template, series).issues.filter(
       (i) => on || i !== 'templateMissing'
-    )[0];
-    if (!issue) return;
+    );
+    if (!issues.length) return;
     const words: Record<SymbolIssue, () => string> = {
       templateMissing: () =>
         this.fyo
@@ -190,10 +190,15 @@ export class AccountingSettings extends Doc {
         this.fyo
           .t`The e-invoice series (ký hiệu) must be six characters, such as C26TAA (Circular 91/2026 Art. 4). A series kept with its template digit in front, such as 1C26TAA beside template 1, is accepted too.`,
     };
-    // core r108 (Product/UX r107 S4-1): the issue as a code, for a page.
-    throw Object.assign(new ValidationError(words[issue]()), {
-      code: SYMBOL_ISSUE_CODE[issue],
-    });
+    // core r108 (Product/UX r107 S4-1 and recheck S4): every issue at once,
+    // in words and as codes (`issues`; `code` the first), for a page.
+    throw Object.assign(
+      new ValidationError(issues.map((i) => words[i]()).join(' ')),
+      {
+        code: SYMBOL_ISSUE_CODE[issues[0]],
+        issues: issues.map((i) => SYMBOL_ISSUE_CODE[i]),
+      }
+    );
   }
 
   static lists: ListsMap = {

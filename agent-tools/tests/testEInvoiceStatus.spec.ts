@@ -864,6 +864,47 @@ test('core r108 (Product/UX r107 S4-1): each Settings refusal of the pair carrie
       `${what}: the agent gets it as details.coreCode`
     );
   }
+
+  // Product/UX r107 recheck S4: two faults at once are both named, and
+  // `issues` lists both codes, so one save shows the owner both.
+  const both: [string, Record<string, unknown>, string[], RegExp[]][] = [
+    [
+      'no template and a five-character series (on)',
+      { einvoiceTemplate: null, einvoiceSeries: 'C26TB' },
+      ['EINVOICE_TEMPLATE_MISSING', 'EINVOICE_SERIES_LENGTH'],
+      [/No e-invoice template \(mẫu số\) is set/, /must be six characters/],
+    ],
+    [
+      'template 12 and a five-character series',
+      { einvoiceTemplate: '12', einvoiceSeries: 'C26TB' },
+      ['EINVOICE_TEMPLATE_INVALID', 'EINVOICE_SERIES_LENGTH'],
+      [/must be one digit from 1 to 9/, /must be six characters/],
+    ],
+  ];
+  for (const [what, values, codes, words] of both) {
+    const e = (await refused(values)) as {
+      code?: unknown;
+      issues?: unknown;
+      message?: string;
+    } | null;
+    t.deepEqual(
+      [e?.code, e?.issues],
+      [codes[0], codes],
+      `${what}: code the first, issues both`
+    );
+    t.ok(
+      words.every((w) => w.test(e?.message ?? '')),
+      `${what}: both in words (${e?.message})`
+    );
+  }
+  const one = (await refused({ einvoiceSeries: 'C26TB' })) as {
+    issues?: unknown;
+  } | null;
+  t.deepEqual(
+    one?.issues,
+    ['EINVOICE_SERIES_LENGTH'],
+    'one fault: issues has it alone'
+  );
   t.end();
 });
 
