@@ -7,6 +7,7 @@ import {
   HOUSEHOLD_CROSSED,
   HOUSEHOLD_NEAR,
   HOUSEHOLD_NO_YEAR,
+  HOUSEHOLD_S2A,
 } from '../sample/household';
 
 const sheet = (view: HouseholdView) => h(HouseholdSheet, { h: view });
@@ -42,7 +43,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'HouseholdSheet.vue',
   about:
-    'A Vietnamese household business’s page (issue 112): money in and out, the revenue for the year against the 1-billion threshold (Decree 141/2026) with its status and Pacioli’s 80% warning, the e-invoice duty in words once over it, the tax status, and the revenue book S1a-HKD.',
+    'A Vietnamese household business’s page (issue 112): money in and out, the revenue for the year against the 1-billion threshold (Decree 141/2026) with its status and Pacioli’s 80% warning, the e-invoice duty in words once over it, the tax status, and the tax status’s revenue book (S1a-HKD or S2a-HKD; with none, the revenue lines and why).',
   states: [
     {
       id: 'default',
@@ -53,8 +54,16 @@ export default defineEntry({
     {
       id: 'crossed',
       kind: 'other',
-      label: 'Over the threshold since 15 November: the duty in words; no tax status set',
+      label:
+        'Over the threshold since 15 November: the duty in words; no tax status set',
       render: () => sheet(HOUSEHOLD_CROSSED),
+    },
+    {
+      id: 's2a',
+      kind: 'other',
+      label:
+        '% of revenue from 15 November: S2a-HKD by business line, rates not confirmed, the change said',
+      render: () => sheet(HOUSEHOLD_S2A),
     },
     {
       id: 'empty',
@@ -70,9 +79,11 @@ export default defineEntry({
     },
   ],
   notApplicable: {
-    focus: 'Nothing to focus but the page’s PDF button, which is the page’s, not the sheet’s.',
+    focus:
+      'Nothing to focus but the page’s PDF button, which is the page’s, not the sheet’s.',
     disabled: 'Nothing to act on.',
     loading: 'Shown once the page has read the view, never on its own.',
-    error: 'The page says what is wrong above the sheet; a book that does not tie shows its difference in the sheet.',
+    error:
+      'The page says what is wrong above the sheet; a book that does not tie shows its difference in the sheet.',
   },
 });

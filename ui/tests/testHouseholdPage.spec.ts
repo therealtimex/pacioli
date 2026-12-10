@@ -22,9 +22,10 @@ import {
   HOUSEHOLD_CROSSED,
   HOUSEHOLD_NEAR,
   HOUSEHOLD_NO_YEAR,
+  HOUSEHOLD_S2A,
 } from '../gallery/sample/household';
 import type { HouseholdView } from '../src/lib/household';
-import { allNodes, forgetCompiled, mountPage, textOf } from './sfc';
+import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -82,6 +83,7 @@ const handleError = (e: unknown) =>
 let reads: { name: string; query: Record<string, unknown> }[] = [];
 let pdfs: Record<string, unknown>[] = [];
 let saved: string[] = [];
+let posts: Any[] = [];
 function mocks(answer: (q: Record<string, unknown>) => unknown) {
   const api = {
     view: async (_token: string, name: string, query: Any = {}) => {
@@ -89,6 +91,10 @@ function mocks(answer: (q: Record<string, unknown>) => unknown) {
       const out = answer(query);
       if (out instanceof Error) throw out;
       return out;
+    },
+    setApprovalSettings: async (_token: string, body: Any) => {
+      posts.push(body);
+      return { settings: {}, changed: true, actionId: 'APA-0009' };
     },
     bookPdf: async (_token: string, params: Record<string, unknown>) => {
       pdfs.push(params);
@@ -178,7 +184,7 @@ test('issue 112 2: near the threshold: money in and out, the status, the rule, n
     s.text('household-revenue').includes('800,000,000'),
     `the revenue for the year: ${s.text('household-revenue')}`
   );
-  t.ok(/80 %/.test(s.text('household-rule')), 'the 80 % rule, in words');
+  t.ok(/80%/.test(s.text('household-rule')), 'the 80% rule, in words');
   t.notOk(s.one('household-duty'), 'no duty while under it');
   t.ok(
     s.text('household-tax-status').includes('Not subject to VAT or PIT'),
@@ -195,6 +201,8 @@ test('issue 112 2: near the threshold: money in and out, the status, the rule, n
         .map((n) => flat(n)),
     ]),
     [
+      // v2: each section under its heading (the business location).
+      ['heading'],
       [
         'entry',
         '2026-08-15',
@@ -234,8 +242,17 @@ test('issue 112 3: over it: the duty in the page’s language; no status set; a 
   t.ok(
     vi
       .text('household-tax-status')
-      .includes(words('vi')['household.taxStatusUnset']),
-    'no tax status set: said'
+      .includes(words('vi')['household.taxStatusUnsetOther']),
+    'no tax status set: said (the owner sets it on this page)'
+  );
+  // v2 (Product/UX S2-1): with no status, no book is presented as theirs.
+  t.deepEqual(
+    [vi.text('household-book-heading'), vi.text('household-book-needs-status')],
+    [
+      words('vi')['household.revenueLines'],
+      words('vi')['household.bookNeedsStatusOther'],
+    ],
+    'no status: "Doanh thu trong kỳ", and why there is no book yet'
   );
   vi.unmount();
   const old = await sheet(HOUSEHOLD_NO_YEAR);
@@ -316,6 +333,207 @@ test('issue 112 5: Reports → the household page, for a household business only
     ['household.title', '72'],
     'its tab title and width'
   );
+});
+
+test('issue 112 v2 1: % of revenue: S2a-HKD by business line, the change said; vi: the threshold line in Vietnamese', async (t) => {
+  const s = await sheet(HOUSEHOLD_S2A);
+  t.ok(
+    s.text('household-book-heading').endsWith('(S2a-HKD)'),
+    `the status's book: ${s.text('household-book-heading')}`
+  );
+  t.notOk(s.one('household-book-needs-status'), 'no "choose a status" line');
+  const heads = allNodes(s.one('household-book-table')!)
+    .filter((n) => n.tag === 'tr' && n.props['data-kind'] === 'heading')
+    .map((n) => flat(n));
+  t.deepEqual(
+    heads,
+    [
+      '1. Ngành nghề: Bánh ngọt',
+      '2. Ngành nghề: Đồ uống',
+      'Tổng số thuế phải nộp',
+    ],
+    "each business line's group, then the tax payable, under its heading"
+  );
+  t.ok(
+    flat(s.one('household-book-table')).includes(
+      'Chưa xác nhận thuế suất (Nghị định 68/2026)'
+    ),
+    'the tax rows say the rates are not confirmed'
+  );
+  t.ok(
+    s
+      .text('household-status-changed')
+      .includes(en()['household.taxStatusName.revenuePercent']),
+    `the change inside the period is said: ${s.text(
+      'household-status-changed'
+    )}`
+  );
+  s.unmount();
+
+  const vi = await sheet(
+    {
+      ...HOUSEHOLD_CROSSED,
+      threshold: { ...HOUSEHOLD_CROSSED.threshold!, percentOfThreshold: 112.5 },
+    },
+    'vi'
+  );
+  const limit = vi.text('household-limit');
+  t.ok(
+    /112,5%/.test(limit) && /Nghị định 141\/2026/.test(limit),
+    `vi: "112,5%" and the decree in Vietnamese: ${limit}`
+  );
+  t.notOk(/Decree|in force/.test(limit), 'vi: no English in the line');
+  vi.unmount();
+  const pl = await sheet(
+    {
+      ...HOUSEHOLD_CROSSED,
+      threshold: { ...HOUSEHOLD_CROSSED.threshold!, percentOfThreshold: 112.5 },
+    },
+    'pl'
+  );
+  t.ok(
+    /112,5%/.test(pl.text('household-limit')) &&
+      /Dekret 141/.test(pl.text('household-limit')),
+    `pl: ${pl.text('household-limit')}`
+  );
+  pl.unmount();
+});
+
+test("issue 112 v2 2: the page prints the status's book; no PDF without one", async (t) => {
+  asOwner();
+  pdfs = [];
+  saved = [];
+  const page = await mountPage(PAGE, {
+    route: '/household?from=2026-10-01&to=2026-12-31',
+    mocks: mocks(() => ({ household: HOUSEHOLD_S2A })),
+  });
+  await page.click('household-pdf');
+  t.deepEqual(
+    pdfs,
+    [{ book: 'VN-S2a-HKD', from: '2026-10-01', to: '2026-12-31' }],
+    "the PDF is S2a-HKD, the status's book"
+  );
+  page.unmount();
+  const none = await mountPage(PAGE, {
+    route: '/household?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(() => ({ household: HOUSEHOLD_CROSSED })),
+  });
+  t.notOk(none.one('household-pdf'), 'no status: no PDF');
+  t.equal(
+    none.text('household-book-needs-status'),
+    en()['household.bookNeedsStatusOwner'],
+    'the owner is asked to choose the status first'
+  );
+  none.unmount();
+  const later = await mountPage(PAGE, {
+    route: '/household?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(() => ({
+      household: {
+        ...HOUSEHOLD_CROSSED,
+        bookFor: { status: 'taxableIncome', book: null, changes: [] },
+      },
+    })),
+  });
+  t.deepEqual(
+    [!!later.one('household-pdf'), later.text('household-book-later')],
+    [false, en()['household.bookLater']],
+    'taxable income: S2b–S2e come later, no PDF'
+  );
+  later.unmount();
+});
+
+test('issue 112 v2 3: the owner sets the tax status on the page, through the audited settings call', async (t) => {
+  asOwner();
+  reads = [];
+  posts = [];
+  const page = await mountPage(PAGE, {
+    route: '/household?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(() => ({ household: HOUSEHOLD_CROSSED })),
+  });
+  t.equal(
+    page.text('household-tax-status-unset'),
+    en()['household.taxStatusUnsetOwner'],
+    'not set: "choose it below"'
+  );
+  t.ok(page.one('household-tax-status-form'), 'the owner has the form');
+  t.equal(
+    page.byTest('household-tax-status-choice').length,
+    3,
+    'the three statuses'
+  );
+  const from = page.where('id', 'household-tax-status-from')[0];
+  t.equal(from?.props.value, '2026-01-01', "from: the year's first day");
+  const submit = async () => {
+    const form = page.one('household-tax-status-form')!;
+    await (form.props.onSubmit as (e: unknown) => unknown)({
+      preventDefault() {},
+    });
+    for (let i = 0; i < 10; i++) await settle(2);
+  };
+  await submit();
+  t.deepEqual(posts, [], 'nothing chosen: nothing sent');
+  t.ok(
+    flat(page.root).includes(en()['household.taxStatusRequired']),
+    'asks for a status'
+  );
+  const choice = page.byTest('household-tax-status-choice')[1];
+  (choice.props.onChange as (e: unknown) => void)({});
+  await settle();
+  await submit();
+  t.deepEqual(posts, [], 'no reason: nothing sent');
+  const box = page.where('id', 'household-tax-status-reason')[0];
+  for (const key of ['onInput', 'onUpdate:modelValue']) {
+    const h = box?.props[key];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function')
+        (f as (x: unknown) => unknown)(
+          key === 'onInput'
+            ? { target: { value: 'qua 1 tỷ (synthetic)' } }
+            : 'qua 1 tỷ (synthetic)'
+        );
+  }
+  await settle();
+  await submit();
+  t.deepEqual(
+    posts,
+    [
+      {
+        householdTaxStatus: {
+          status: 'revenuePercent',
+          effectiveFrom: '2026-01-01',
+        },
+        approverId: 'Sample Owner',
+        approverKind: 'human',
+        reason: 'qua 1 tỷ (synthetic)',
+      },
+    ],
+    'sent once: the status, its day, the owner and the reason'
+  );
+  t.equal(reads.length, 2, 'the view is read again');
+  t.equal(
+    page.text('household-tax-status-saved'),
+    en()['household.taxStatusSaved'],
+    'saved, said'
+  );
+  page.unmount();
+
+  // A named approver reads the status; only the owner sets it.
+  const s = ses();
+  s.session.credential = 'APC-0001';
+  const named = await mountPage(PAGE, {
+    route: '/household?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(() => ({ household: HOUSEHOLD_CROSSED })),
+  });
+  t.deepEqual(
+    [
+      !!named.one('household-tax-status-form'),
+      named.text('household-tax-status-unset'),
+    ],
+    [false, en()['household.taxStatusUnsetOther']],
+    'a named approver: no form; "the owner sets it on this page"'
+  );
+  named.unmount();
+  s.session.credential = 'owner';
 });
 
 test('issue 112 6: the words, in en, vi and pl', async (t) => {

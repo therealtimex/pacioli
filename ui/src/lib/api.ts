@@ -982,6 +982,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         agentDraftsFor?: string | null;
         /** issue 107/98: the organization's type; the owner's approval. */
         organizationType?: string;
+        /** issue 112: a household business's tax status, from a day. */
+        householdTaxStatus?: { status: string; effectiveFrom: string };
         approverId: string;
         approverKind: ApproverKind;
         reason: string;

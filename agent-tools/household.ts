@@ -19,6 +19,7 @@
  */
 import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
+import { withDbTransaction } from 'models/dbTransaction';
 import { storedOrganizationType } from 'models/organizationType';
 import {
   HOUSEHOLD_EINVOICE_DUTY,
@@ -173,28 +174,33 @@ export async function setHouseholdTaxStatus(
       changed: false,
       actionId: null,
     };
-  const actionId = await recordApproverAction(fyo, {
-    action: 'set_household_tax_status',
-    approverId: input.approverId,
-    approverKind: input.approverKind,
-    reason: input.reason,
-    detail: {
-      status,
-      effectiveFrom: input.effectiveFrom,
-      before: inForce
-        ? { status: inForce.status, effectiveFrom: inForce.effectiveFrom }
-        : null,
-    },
-  });
-  await fyo.doc
-    .getNewDoc(HOUSEHOLD_TAX_STATUS, {
-      status,
-      effectiveFrom: input.effectiveFrom,
+  // Its own transaction (a savepoint inside the settings route's), so a
+  // direct caller never keeps the action without its row (core-dev v1 S4-1).
+  const actionId = await withDbTransaction(fyo, async () => {
+    const id = await recordApproverAction(fyo, {
+      action: 'set_household_tax_status',
       approverId: input.approverId,
+      approverKind: input.approverKind,
       reason: input.reason,
-      actionId,
-    })
-    .sync();
+      detail: {
+        status,
+        effectiveFrom: input.effectiveFrom,
+        before: inForce
+          ? { status: inForce.status, effectiveFrom: inForce.effectiveFrom }
+          : null,
+      },
+    });
+    await fyo.doc
+      .getNewDoc(HOUSEHOLD_TAX_STATUS, {
+        status,
+        effectiveFrom: input.effectiveFrom,
+        approverId: input.approverId,
+        reason: input.reason,
+        actionId: id,
+      })
+      .sync();
+    return id;
+  });
   return {
     status,
     effectiveFrom: input.effectiveFrom,
@@ -203,7 +209,7 @@ export async function setHouseholdTaxStatus(
   };
 }
 
-/** The settings' answer for a household (null for any other company). */
+/** The settings' answer for a household (nothing for any other company). */
 export async function householdTaxStatusSettings(fyo: Fyo, asOf: string) {
   // Another company's settings stay as they were, without the key.
   if ((await storedOrganizationType(fyo)) !== 'household') return {};
@@ -296,6 +302,7 @@ export async function householdThreshold(fyo: Fyo, asOf: string) {
       amount: money(threshold),
       from: row.from,
       basis: row.basis,
+      basisWords: row.basisWords,
       url: row.url,
       note: row.note,
     },
@@ -304,6 +311,7 @@ export async function householdThreshold(fyo: Fyo, asOf: string) {
       from: r.from,
       inForce: r.inForce,
       basis: r.basis,
+      basisWords: r.basisWords,
       url: r.url,
       note: r.note,
     })),

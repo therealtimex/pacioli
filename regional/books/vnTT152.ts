@@ -13,9 +13,10 @@
  *   "Thuế TNCN", then the totals payable. The rates are Decree 68/2026's,
  *   not read: each tax row says so instead of a figure.
  *
- * Source: the circular's text with its forms, as reproduced by expertis.vn
- * and dvl.com.vn (the two agree), not the Official Gazette's scan, so each
- * book says "secondary".
+ * Source: the circular's text with its forms, as reproduced on a private
+ * legal host (expertis.vn; a second reproduction agrees), not the Official
+ * Gazette's scan, so each book says "secondary". No firm or vendor is
+ * named as a source (v0.4.8 milestone R1).
  */
 import type { Label } from '../forms/types';
 import type { AccountingBookDefinition } from './types';
@@ -24,12 +25,12 @@ const L = (local: string, en: string): Label => ({ local, en });
 
 const BASIS = 'Thông tư 152/2025/TT-BTC, Phụ lục (mẫu sổ)';
 const SOURCE: AccountingBookDefinition['source'] = {
-  text: 'Thông tư 152/2025/TT-BTC with its forms, as reproduced by expertis.vn (agreeing with dvl.com.vn)',
+  text: 'Thông tư 152/2025/TT-BTC with its forms, as reproduced on a private legal host (expertis.vn), a second reproduction agreeing',
   url: 'https://expertis.vn/van-ban/thong-tu-152-2025-tt-btc-huong-dan-ke-toan-cho-cac-ho-kinh-doanh/',
   kind: 'secondary',
 };
 const SECONDARY =
-  'Layout read from Circular 152/2025 as reproduced by two hosts (expertis.vn, dvl.com.vn), not from the Official Gazette: secondary.';
+  'Layout read from Circular 152/2025 as reproduced on a private legal host (a second reproduction agrees), not from the Official Gazette: secondary.';
 const ONE_LOCATION =
   'One business location (the company) until a location is kept on till sessions and invoices.';
 const Q_112_3 =

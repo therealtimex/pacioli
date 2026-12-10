@@ -6,10 +6,17 @@
  * over it and Pacioli's 80 % rule, the tax status, and the revenue book
  * S1a-HKD (words in an amount cell, such as "rates not confirmed", stay
  * words). The page puts the PDF button in the `book-actions` slot.
+ *
+ * v2 (Product/UX S2-1, S2-2): the book is the tax status's (`bookFor`):
+ * S1a-HKD or S2a-HKD with its business-line groups; with no status, or
+ * taxable income (S2b–S2e not built), the revenue lines under a plain
+ * heading and a line saying why. A status taking effect inside the period
+ * is said. The owner's tax status form goes in the `tax-status-actions`
+ * slot; `canSetStatus` says whether this sign-in may set it.
  */
 import { computed } from 'vue';
 import { session, t } from '../lib/session';
-import { amt, day } from '../lib/format';
+import { amt, day, num } from '../lib/format';
 import {
   barWidth,
   isFigure,
@@ -22,7 +29,10 @@ import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 
-const props = defineProps<{ h: HouseholdView }>();
+const props = withDefaults(
+  defineProps<{ h: HouseholdView; canSetStatus?: boolean }>(),
+  { canSetStatus: false }
+);
 
 const currency = computed(() => props.h.book.currency);
 const money = (v: string | null | undefined) =>
@@ -33,7 +43,17 @@ const th = computed(() => props.h.threshold);
 const status = computed(() =>
   th.value ? THRESHOLD_STATUS[th.value.status] : null
 );
-const rows = computed(() => props.h.book.sections.flatMap((s) => s.rows));
+const sections = computed(() => props.h.book.sections);
+const entries = computed(
+  () =>
+    sections.value.flatMap((s) => s.rows).filter((r) => r.kind === 'entry')
+      .length
+);
+const bookFor = computed(() => props.h.bookFor);
+/** "VN-S2a-HKD" → "S2a-HKD". */
+const bookCode = computed(() =>
+  (bookFor.value.book ?? '').replace(/^VN-/, '')
+);
 const untied = computed(() => props.h.book.checks.filter((c) => !c.ties));
 const taxWords = computed(() => {
   const w = props.h.taxStatus.words;
@@ -52,7 +72,10 @@ const taxWords = computed(() => {
       </Card>
       <Card class="p-4 space-y-1">
         <h2 class="text-sm text-text-muted">{{ t('household.moneyOut') }}</h2>
-        <p class="text-2xl font-semibold tabular-nums" data-test="household-out">
+        <p
+          class="text-2xl font-semibold tabular-nums"
+          data-test="household-out"
+        >
           {{ money(h.cash.out) }}
         </p>
       </Card>
@@ -106,8 +129,8 @@ const taxWords = computed(() => {
           {{
             t('household.limit', {
               amount: money(th.threshold.amount),
-              percent: th.percentOfThreshold,
-              basis: th.threshold.basis,
+              percent: num(th.percentOfThreshold),
+              basis: wordsIn(th.threshold.basisWords, session.lang),
             })
           }}
         </p>
@@ -122,12 +145,9 @@ const taxWords = computed(() => {
             })
           }}
         </p>
-        <Alert
-          v-if="th.duty.applies"
-          tone="warn"
-          data-test="household-duty"
-          >{{ wordsIn(th.duty.words, session.lang) }}</Alert
-        >
+        <Alert v-if="th.duty.applies" tone="warn" data-test="household-duty">{{
+          wordsIn(th.duty.words, session.lang)
+        }}</Alert>
         <p class="text-xs text-text-muted" data-test="household-rule">
           {{ wordsIn(th.rule, session.lang) }}
         </p>
@@ -142,17 +162,61 @@ const taxWords = computed(() => {
           t('household.since', { day: day(h.taxStatus.effectiveFrom!) })
         }}</span>
       </p>
-      <p v-else class="text-text-muted">{{ t('household.taxStatusUnset') }}</p>
+      <p v-else class="text-text-muted" data-test="household-tax-status-unset">
+        {{
+          t(
+            canSetStatus
+              ? 'household.taxStatusUnsetOwner'
+              : 'household.taxStatusUnsetOther'
+          )
+        }}
+      </p>
       <p class="text-xs text-text-muted">{{ t('household.noTaxYet') }}</p>
+      <slot name="tax-status-actions" />
     </Card>
 
     <Card class="p-4 space-y-3" data-test="household-book">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-lg font-semibold">
-          {{ localText(h.book.book.name) }} (S1a-HKD)
+        <h2 class="text-lg font-semibold" data-test="household-book-heading">
+          {{
+            bookFor.book
+              ? `${localText(h.book.book.name)} (${bookCode})`
+              : t('household.revenueLines')
+          }}
         </h2>
-        <slot name="book-actions" />
+        <slot v-if="bookFor.book" name="book-actions" />
       </div>
+      <Alert
+        v-if="!bookFor.status"
+        tone="info"
+        data-test="household-book-needs-status"
+        >{{
+          t(
+            canSetStatus
+              ? 'household.bookNeedsStatusOwner'
+              : 'household.bookNeedsStatusOther'
+          )
+        }}</Alert
+      >
+      <Alert
+        v-else-if="!bookFor.book"
+        tone="info"
+        data-test="household-book-later"
+        >{{ t('household.bookLater') }}</Alert
+      >
+      <p
+        v-for="c in bookFor.changes"
+        :key="c.effectiveFrom"
+        class="text-sm"
+        data-test="household-status-changed"
+      >
+        {{
+          t('household.statusChanged', {
+            day: day(c.effectiveFrom),
+            status: t(`household.taxStatusName.${c.status}`),
+          })
+        }}
+      </p>
       <slot name="book-alerts" />
       <Alert
         v-for="c in untied"
@@ -183,9 +247,18 @@ const taxWords = computed(() => {
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody v-for="s in sections" :key="s.key">
+            <tr v-if="s.heading" data-kind="heading">
+              <th
+                scope="rowgroup"
+                :colspan="h.book.columns.length"
+                class="text-left p-2 border-t border-border font-semibold"
+              >
+                {{ s.heading }}
+              </th>
+            </tr>
             <tr
-              v-for="(r, i) in rows"
+              v-for="(r, i) in s.rows"
               :key="i"
               :class="{ 'font-semibold': r.kind !== 'entry' }"
               :data-kind="r.kind"
@@ -197,7 +270,7 @@ const taxWords = computed(() => {
                 :class="{ 'text-right tabular-nums': c.amount }"
               >
                 {{
-                  c.key === 'postingDate' && r.cells[c.key]
+                  /Date$/.test(c.key) && r.cells[c.key]
                     ? day(r.cells[c.key])
                     : cell(r.cells[c.key] ?? '', c.amount)
                 }}
@@ -206,10 +279,12 @@ const taxWords = computed(() => {
           </tbody>
         </table>
       </div>
-      <p v-if="rows.length <= 1" class="text-text-muted">
+      <p v-if="!entries" class="text-text-muted">
         {{ t('household.bookEmpty') }}
       </p>
-      <p class="text-xs text-text-muted">{{ h.book.book.statusNote }}</p>
+      <p v-if="bookFor.book" class="text-xs text-text-muted">
+        {{ h.book.book.statusNote }}
+      </p>
     </Card>
   </div>
 </template>

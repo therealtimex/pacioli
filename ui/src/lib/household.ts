@@ -27,6 +27,8 @@ export interface HouseholdThreshold {
     amount: string;
     from: string;
     basis: string;
+    /** task 112 v2: the basis in the page's words. */
+    basisWords: Words3;
     url: string;
     note: string;
   };
@@ -35,6 +37,7 @@ export interface HouseholdThreshold {
     from: string;
     inForce: boolean;
     basis: string;
+    basisWords: Words3;
     url: string;
     note: string;
   }[];
@@ -52,10 +55,12 @@ export interface HouseholdThreshold {
   note: string;
 }
 
-export type HouseholdTaxStatusValue =
-  | 'notSubject'
-  | 'revenuePercent'
-  | 'taxableIncome';
+export const HOUSEHOLD_TAX_STATUSES = [
+  'notSubject',
+  'revenuePercent',
+  'taxableIncome',
+] as const;
+export type HouseholdTaxStatusValue = typeof HOUSEHOLD_TAX_STATUSES[number];
 
 export interface HouseholdTaxStatus {
   asOf: string;
@@ -110,6 +115,17 @@ export interface HouseholdView {
   threshold: HouseholdThreshold | null;
   thresholdRefusal: string | null;
   taxStatus: HouseholdTaxStatus;
+  /**
+   * task 112 v2: the book of the status in force at the period's end
+   * (S1a-HKD not subject, S2a-HKD % of revenue); null when no status is
+   * set or for taxable income (S2b–S2e not built): `book` then holds the
+   * revenue lines only. `changes`: a status taking effect inside the period.
+   */
+  bookFor: {
+    status: HouseholdTaxStatusValue | null;
+    book: string | null;
+    changes: { status: HouseholdTaxStatusValue; effectiveFrom: string }[];
+  };
   cash: { in: string; out: string; net: string; note: string };
   book: RevenueBook;
 }
