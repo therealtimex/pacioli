@@ -1617,6 +1617,50 @@ test("116-3 S2c-DNSN: per item, issues at the period's weighted average; the dif
   t.end();
 });
 
+test("116-3: S2b over the books' first span leaves out the opening entry that starts them (core2 r127's one book-start rule)", async (t) => {
+  const F = await company();
+  await setGroup(F, 'deduction', 'taxableIncome', '2027-07-01');
+  // The books start mid-year with an opening that carries the first
+  // half's revenue and wages; then a sale in August.
+  await journal(
+    F,
+    '2027-07-01',
+    'Số dư đầu kỳ',
+    [
+      ['1111', 100],
+      ['6421', 50],
+      ['5111', -150],
+    ],
+    'Opening Entry'
+  );
+  const sale = await journal(F, '2027-08-10', 'Bán hàng', [
+    ['1111', 30],
+    ['5111', -30],
+  ]);
+  const b = await book(F, 'VN-S2b-DNSN', '2027-07-01', '2027-12-31');
+  t.deepEqual(
+    [
+      brief(b).find((x: Any) => x[0] === '1. Doanh thu và thu nhập')[1],
+      brief(b).find((x: Any) => x[0] === '2. Chi phí')[1],
+      ties(b),
+    ],
+    [
+      [
+        ['entry', sale, M(30)],
+        ['groupTotal', 'Cộng', M(30)],
+      ],
+      [['groupTotal', 'Cộng (a + b + c + d + đ + e)', M(0)]],
+      [
+        ['revenue-equals-ledger', true],
+        ['costs-equal-ledger', true],
+        ['tax-due-equals-trial-balance', true],
+      ],
+    ],
+    "the opening's 150 of revenue and 50 of wages are no revenue or cost of July to December"
+  );
+  t.end();
+});
+
 test('116-3: the costs and stock kinds read a household layout too (#112: S2c-HKD five kinds, S2d-HKD)', async (t) => {
   const s2b = findBook('VN-S2b-DNSN')!;
   const s2c = findBook('VN-S2c-DNSN')!;
