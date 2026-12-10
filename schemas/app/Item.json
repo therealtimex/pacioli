@@ -97,6 +97,13 @@
       "fieldtype": "Text"
     },
     {
+      "fieldname": "businessLine",
+      "label": "Business Line",
+      "placeholder": "Business line (ngành nghề)",
+      "section": "Details",
+      "fieldtype": "Data"
+    },
+    {
       "fieldname": "incomeAccount",
       "label": "Sales Acc.",
       "fieldtype": "Link",

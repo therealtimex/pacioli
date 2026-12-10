@@ -6,7 +6,7 @@ import {
   toAgentToolError,
   validationError,
 } from './errors';
-import { AGENT_TOOLS, RETIRED_TOOLS } from './registry';
+import { AGENT_TOOLS, OWNER_ONLY_ACTIONS, RETIRED_TOOLS } from './registry';
 import { ensureRedactionKey, hashedInput, loggedRequest } from './secretInputs';
 import { AgentCallStore, hashRequest } from './store';
 import { ToolContext } from './types';
@@ -63,6 +63,14 @@ export async function invokeAgentTool(
     throw new AgentToolError('TOOL_NOT_FOUND', RETIRED_TOOLS[toolName], {
       retired: true,
       available: Object.keys(AGENT_TOOLS),
+    });
+  }
+  if (
+    !tool &&
+    Object.prototype.hasOwnProperty.call(OWNER_ONLY_ACTIONS, toolName)
+  ) {
+    throw new AgentToolError('FORBIDDEN', OWNER_ONLY_ACTIONS[toolName], {
+      reason: 'OWNER_ONLY',
     });
   }
   if (!tool) {

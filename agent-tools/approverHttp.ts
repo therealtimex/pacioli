@@ -105,6 +105,10 @@ import {
   setOrganizationType,
 } from './organizationType';
 import {
+  householdTaxStatusSettings,
+  setHouseholdTaxStatus,
+} from './household';
+import {
   AGENT_APPROVAL_BATCH,
   BATCH_ID,
   BatchStatus,
@@ -404,6 +408,19 @@ const settingsSpec = s.object({
       }),
       effectiveFrom: s.date(
         'The day it takes effect (any day: the tax methods change under tax law); earlier days keep the group before it. The company must be micro on that day.'
+      ),
+    })
+  ),
+  // #112: a household business's tax status, dated (agent-tools/household.ts).
+  householdTaxStatus: s.optional(
+    s.object({
+      status: s.string({
+        max: 40,
+        description:
+          'notSubject, revenuePercent or taxableIncome (Circular 152/2025 Art. 4–6).',
+      }),
+      effectiveFrom: s.date(
+        'The day it takes effect; earlier days keep the status before it.'
       ),
     })
   ),
@@ -1341,6 +1358,7 @@ async function handleDrafting(
           agentDraftsFor: await agentDraftsFor(fyo),
           ...(await organizationTypeSettings(fyo)),
           ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
+          ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
         })),
       },
     };
@@ -1362,11 +1380,12 @@ async function handleDrafting(
     input.ownerApproverName === undefined &&
     input.agentDraftsFor === undefined &&
     input.organizationType === undefined &&
-    input.microTaxGroup === undefined
+    input.microTaxGroup === undefined &&
+    input.householdTaxStatus === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType or microTaxGroup',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup or householdTaxStatus',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1436,6 +1455,15 @@ async function handleDrafting(
       input.microTaxGroup === undefined
         ? null
         : await setMicroTaxGroup(fyo, { ...input.microTaxGroup, ...who });
+    // After the type: a company made a household in the same request may
+    // set its status with it.
+    const taxStatus =
+      input.householdTaxStatus === undefined
+        ? null
+        : await setHouseholdTaxStatus(fyo, {
+            ...input.householdTaxStatus,
+            ...who,
+          });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -1445,6 +1473,7 @@ async function handleDrafting(
         agentDraftsFor: await agentDraftsFor(fyo),
         ...(await organizationTypeSettings(fyo)),
         ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
+        ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
       },
       changed: Boolean(
         second?.changed ||
@@ -1453,7 +1482,8 @@ async function handleDrafting(
           ownerName?.changed ||
           draftsFor?.changed ||
           orgType?.changed ||
-          taxGroup?.changed
+          taxGroup?.changed ||
+          taxStatus?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -1464,6 +1494,7 @@ async function handleDrafting(
         draftsFor?.actionId ??
         orgType?.actionId ??
         taxGroup?.actionId ??
+        taxStatus?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -1473,6 +1504,7 @@ async function handleDrafting(
         draftsFor?.actionId,
         orgType?.actionId,
         taxGroup?.actionId,
+        taxStatus?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

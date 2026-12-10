@@ -1,0 +1,740 @@
+/**
+ * issue 112 part 1 (task 112): a household business's page, on the view
+ * `GET /api/view/household`, the server mocked, on synthetic pages only
+ * (ui/gallery/sample/household.ts; shared rule 9):
+ * - one read of the view for the address's period; the preview on top;
+ * - money in and out; the revenue against the threshold, its status, the
+ *   duty in the page's language once over it, Pacioli's 80 % rule; a year
+ *   the table lacks said in words;
+ * - the tax status, or that it isn't set;
+ * - S1a-HKD's rows, amounts as money, words left as words; a check that
+ *   does not tie shown; the PDF from its button;
+ * - the link in Reports for a household business only;
+ * - the words in en, vi and pl.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import {
+  HOUSEHOLD_CROSSED,
+  HOUSEHOLD_NEAR,
+  HOUSEHOLD_NO_YEAR,
+  HOUSEHOLD_S2A,
+} from '../gallery/sample/household';
+import type { HouseholdView } from '../src/lib/household';
+import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const src = path.resolve(__dirname, '../src');
+const PAGE = path.join(src, 'pages/Household.vue');
+const SHEET = path.join(src, 'components/HouseholdSheet.vue');
+const OWNER_TOKEN = 'synthetic-owner-key';
+
+let shared: typeof import('../src/lib/session') | null = null;
+function ses() {
+  if (!shared) {
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!('window' in g))
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+  }
+  return shared;
+}
+function asOwner(lang: Lang = 'en', organizationType = 'household') {
+  const s = ses();
+  s.signIn(OWNER_TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, {
+    lang,
+    company: { id: 'sample-hkd', name: 'Café Mẫu (sample)', currency: 'VND' },
+    companyView: {
+      companyName: 'Café Mẫu',
+      currency: 'VND',
+      country: 'Vietnam',
+      organizationType,
+    },
+  });
+}
+
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const en = () => words('en');
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const handleError = (e: unknown) =>
+  e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
+
+let reads: { name: string; query: Record<string, unknown> }[] = [];
+let pdfs: Record<string, unknown>[] = [];
+let saved: string[] = [];
+let posts: Any[] = [];
+function mocks(answer: (q: Record<string, unknown>) => unknown) {
+  const api = {
+    view: async (_token: string, name: string, query: Any = {}) => {
+      reads.push({ name, query });
+      const out = answer(query);
+      if (out instanceof Error) throw out;
+      return out;
+    },
+    setApprovalSettings: async (_token: string, body: Any) => {
+      posts.push(body);
+      return { settings: {}, changed: true, actionId: 'APA-0009' };
+    },
+    bookPdf: async (_token: string, params: Record<string, unknown>) => {
+      pdfs.push(params);
+      return {
+        bytes: new Uint8Array([37, 80, 68, 70]),
+        mediaType: 'application/pdf',
+        fileName: `${String(params.book)}-${String(params.from)}-${String(
+          params.to
+        )}.pdf`,
+      };
+    },
+  };
+  return {
+    'lib/build': { ...build, checkBuild: async () => false },
+    'lib/useApi': { api, token: () => OWNER_TOKEN, handleError },
+    'lib/download': {
+      downloadBytes: (_b: Uint8Array, name: string) => void saved.push(name),
+    },
+  };
+}
+
+async function sheet(h: HouseholdView, lang: Lang = 'en') {
+  asOwner(lang);
+  return mountPage(SHEET, { props: { h }, mocks: mocks(() => ({})) });
+}
+
+test('issue 112 1: the page: one read for the period, the preview on top, the PDF', async (t) => {
+  asOwner();
+  reads = [];
+  pdfs = [];
+  saved = [];
+  const page = await mountPage(PAGE, {
+    route: '/household?from=2026-08-01&to=2026-08-31',
+    mocks: mocks(() => ({ household: HOUSEHOLD_NEAR })),
+  });
+  t.deepEqual(
+    reads,
+    [{ name: 'household', query: { from: '2026-08-01', to: '2026-08-31' } }],
+    'reads the household view once, for the address’s period'
+  );
+  t.equal(
+    page.text('household-preview'),
+    en()['household.preview'],
+    'the preview'
+  );
+  t.ok(page.before('household-preview', 'household-sheet'), 'on top');
+  await page.click('household-pdf');
+  t.deepEqual(
+    [pdfs, saved],
+    [
+      [{ book: 'VN-S1a-HKD', from: '2026-08-01', to: '2026-08-31' }],
+      ['VN-S1a-HKD-2026-08-01-2026-08-31.pdf'],
+    ],
+    'the PDF: S1a-HKD for the period, saved under its name'
+  );
+  page.unmount();
+
+  const failing = await mountPage(PAGE, {
+    route: '/household?from=2026-08-01&to=2026-08-31',
+    mocks: mocks(
+      () =>
+        new ApiError(
+          422,
+          'BUSINESS_RULE_VIOLATION',
+          'This company is not a household business',
+          null
+        )
+    ),
+  });
+  t.ok(
+    flat(failing.root).includes('This company is not a household business'),
+    'a refusal is shown, with the preview'
+  );
+  t.ok(failing.one('household-preview'), 'the preview still on top');
+  failing.unmount();
+});
+
+test('issue 112 2: near the threshold: money in and out, the status, the rule, no duty', async (t) => {
+  const s = await sheet(HOUSEHOLD_NEAR);
+  t.deepEqual(
+    [s.text('household-in'), s.text('household-out')],
+    ['100,000,000', '12,500,000'],
+    'money in and out, as whole đồng'
+  );
+  t.equal(s.text('household-status'), en()['household.status.near'], 'near');
+  t.ok(
+    s.text('household-revenue').includes('800,000,000'),
+    `the revenue for the year: ${s.text('household-revenue')}`
+  );
+  t.ok(/80%/.test(s.text('household-rule')), 'the 80% rule, in words');
+  t.notOk(s.one('household-duty'), 'no duty while under it');
+  t.ok(
+    s.text('household-tax-status').includes('Not subject to VAT or PIT'),
+    'the tax status, in the page’s language'
+  );
+  const rows = allNodes(s.one('household-book-table')!).filter(
+    (n) => n.tag === 'tr' && n.props['data-kind'] !== undefined
+  );
+  t.deepEqual(
+    rows.map((r) => [
+      r.props['data-kind'],
+      ...allNodes(r)
+        .filter((n) => n.tag === 'td')
+        .map((n) => flat(n)),
+    ]),
+    [
+      // v2: each section under its heading (the business location).
+      ['heading'],
+      [
+        'entry',
+        '2026-08-15',
+        'Bán hàng tại quầy ngày 15/08/2026 (2 hóa đơn)',
+        '100,000,000',
+      ],
+      ['total', '', 'Tổng cộng', '100,000,000'],
+    ],
+    'S1a-HKD: a till day and the total'
+  );
+  // #71: the book scrolls in its own frame, focusable and named.
+  const frame = s.one('household-book-frame')!;
+  t.deepEqual(
+    [
+      frame.props.role,
+      String(frame.props.tabindex),
+      !!frame.props['aria-label'],
+    ],
+    ['region', '0', true],
+    'the book’s frame: a named region that takes focus'
+  );
+  s.unmount();
+});
+
+test('issue 112 3: over it: the duty in the page’s language; no status set; a year the table lacks', async (t) => {
+  const vi = await sheet(HOUSEHOLD_CROSSED, 'vi');
+  t.equal(
+    vi.text('household-status'),
+    words('vi')['household.status.crossed'],
+    'đã vượt ngưỡng'
+  );
+  t.ok(/30 ngày/.test(vi.text('household-duty')), 'the duty, in Vietnamese');
+  t.ok(
+    vi.text('household-crossed-on').includes('15'),
+    'over it since 15 November'
+  );
+  t.ok(
+    vi
+      .text('household-tax-status')
+      .includes(words('vi')['household.taxStatusUnsetOther']),
+    'no tax status set: said (the owner sets it on this page)'
+  );
+  // v2 (Product/UX S2-1): with no status, no book is presented as theirs.
+  t.deepEqual(
+    [vi.text('household-book-heading'), vi.text('household-book-needs-status')],
+    [
+      words('vi')['household.revenueLines'],
+      words('vi')['household.bookNeedsStatusOther'],
+    ],
+    'no status: "Doanh thu trong kỳ", and why there is no book yet'
+  );
+  vi.unmount();
+  const old = await sheet(HOUSEHOLD_NO_YEAR);
+  t.equal(
+    old.text('household-threshold-refused'),
+    en()['household.thresholdNoYear'],
+    'a year the table lacks, in words'
+  );
+  t.notOk(old.one('household-status'), 'no status for it');
+  old.unmount();
+});
+
+test('issue 112 4: words in an amount cell stay words; a check that does not tie is shown', async (t) => {
+  const words68 = 'Chưa xác nhận thuế suất (Nghị định 68/2026)';
+  const odd: HouseholdView = {
+    ...HOUSEHOLD_NEAR,
+    book: {
+      ...HOUSEHOLD_NEAR.book,
+      sections: [
+        {
+          key: 'x',
+          heading: '',
+          rows: [
+            {
+              kind: 'groupVat',
+              cells: {
+                postingDate: '',
+                description: 'Thuế GTGT',
+                amount: words68,
+              },
+            },
+          ],
+        },
+      ],
+      checks: [
+        {
+          id: 'revenue-equals-till-plus-other',
+          label: { local: 'Tổng doanh thu = bán tại quầy + khác', en: '' },
+          ties: false,
+          differences: ['till 1.00 + other 0.00 = 1.00, book 2.00'],
+        },
+      ],
+    },
+  };
+  const s = await sheet(odd);
+  t.ok(
+    flat(s.one('household-book-table')).includes(words68),
+    'the words, as they are'
+  );
+  t.ok(
+    s.text('household-untied').includes('book 2.00'),
+    'the difference shown'
+  );
+  s.unmount();
+});
+
+test('issue 112 5: Reports → the household page, for a household business only', async (t) => {
+  const navFor = async (type: string) => {
+    asOwner('en', type);
+    const n = await mountPage(path.join(src, 'components/NavBar.vue'), {
+      route: '/tb',
+      mocks: mocks(() => ({})),
+    });
+    const link = allNodes(n.root).find(
+      (x) => x.tag === 'a' && x.props.href === '/household'
+    );
+    n.unmount();
+    return link ? flat(link) : null;
+  };
+  t.deepEqual(
+    [await navFor('household'), await navFor('tt133')],
+    [en()['nav.household'], null],
+    'in Reports for a household business only'
+  );
+  const nav = await import('../src/lib/nav');
+  t.deepEqual(
+    [nav.ROUTE_TITLES.household, nav.PAGE_WIDTHS.household],
+    ['household.title', '72'],
+    'its tab title and width'
+  );
+});
+
+test('issue 112 v2 1: % of revenue: S2a-HKD by business line, the change said; vi: the threshold line in Vietnamese', async (t) => {
+  const s = await sheet(HOUSEHOLD_S2A);
+  t.ok(
+    s.text('household-book-heading').endsWith('(S2a-HKD)'),
+    `the status's book: ${s.text('household-book-heading')}`
+  );
+  t.notOk(s.one('household-book-needs-status'), 'no "choose a status" line');
+  const heads = allNodes(s.one('household-book-table')!)
+    .filter((n) => n.tag === 'tr' && n.props['data-kind'] === 'heading')
+    .map((n) => flat(n));
+  t.deepEqual(
+    heads,
+    [
+      '1. Ngành nghề: Bánh ngọt',
+      '2. Ngành nghề: Đồ uống',
+      'Tổng số thuế phải nộp',
+    ],
+    "each business line's group, then the tax payable, under its heading"
+  );
+  t.ok(
+    flat(s.one('household-book-table')).includes(
+      'Chưa xác nhận thuế suất (Nghị định 68/2026)'
+    ),
+    'the tax rows say the rates are not confirmed'
+  );
+  t.ok(
+    s
+      .text('household-status-changed')
+      .includes(en()['household.taxStatusName.revenuePercent']),
+    `the change inside the period is said: ${s.text(
+      'household-status-changed'
+    )}`
+  );
+  s.unmount();
+
+  const vi = await sheet(
+    {
+      ...HOUSEHOLD_CROSSED,
+      threshold: { ...HOUSEHOLD_CROSSED.threshold!, percentOfThreshold: 112.5 },
+    },
+    'vi'
+  );
+  const limit = vi.text('household-limit');
+  t.ok(
+    /112,5%/.test(limit) && /Nghị định 141\/2026/.test(limit),
+    `vi: "112,5%" and the decree in Vietnamese: ${limit}`
+  );
+  t.notOk(/Decree|in force/.test(limit), 'vi: no English in the line');
+  vi.unmount();
+  const pl = await sheet(
+    {
+      ...HOUSEHOLD_CROSSED,
+      threshold: { ...HOUSEHOLD_CROSSED.threshold!, percentOfThreshold: 112.5 },
+    },
+    'pl'
+  );
+  t.ok(
+    /112,5%/.test(pl.text('household-limit')) &&
+      /Dekret 141/.test(pl.text('household-limit')),
+    `pl: ${pl.text('household-limit')}`
+  );
+  pl.unmount();
+});
+
+test("issue 112 v2 2: the page prints the status's book; no PDF without one", async (t) => {
+  asOwner();
+  pdfs = [];
+  saved = [];
+  const page = await mountPage(PAGE, {
+    route: '/household?from=2026-10-01&to=2026-12-31',
+    mocks: mocks(() => ({ household: HOUSEHOLD_S2A })),
+  });
+  await page.click('household-pdf');
+  t.deepEqual(
+    pdfs,
+    [{ book: 'VN-S2a-HKD', from: '2026-10-01', to: '2026-12-31' }],
+    "the PDF is S2a-HKD, the status's book"
+  );
+  page.unmount();
+  const none = await mountPage(PAGE, {
+    route: '/household?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(() => ({ household: HOUSEHOLD_CROSSED })),
+  });
+  t.notOk(none.one('household-pdf'), 'no status: no PDF');
+  t.equal(
+    none.text('household-book-needs-status'),
+    en()['household.bookNeedsStatusOwner'],
+    'the owner is asked to choose the status first'
+  );
+  none.unmount();
+  const later = await mountPage(PAGE, {
+    route: '/household?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(() => ({
+      household: {
+        ...HOUSEHOLD_CROSSED,
+        bookFor: { status: 'taxableIncome', book: null, changes: [] },
+      },
+    })),
+  });
+  t.deepEqual(
+    [!!later.one('household-pdf'), later.text('household-book-later')],
+    [false, en()['household.bookLater']],
+    'taxable income: S2b–S2e come later, no PDF'
+  );
+  later.unmount();
+});
+
+test('issue 112 v2 3: the owner sets the tax status on the page, through the audited settings call', async (t) => {
+  asOwner();
+  reads = [];
+  posts = [];
+  const page = await mountPage(PAGE, {
+    route: '/household?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(() => ({ household: HOUSEHOLD_CROSSED })),
+  });
+  t.equal(
+    page.text('household-tax-status-unset'),
+    en()['household.taxStatusUnsetOwner'],
+    'not set: "choose it below"'
+  );
+  t.ok(page.one('household-tax-status-form'), 'the owner has the form');
+  t.equal(
+    page.byTest('household-tax-status-choice').length,
+    3,
+    'the three statuses'
+  );
+  const from = page.where('id', 'household-tax-status-from')[0];
+  t.equal(from?.props.value, '2026-01-01', "from: the year's first day");
+  const submit = async () => {
+    const form = page.one('household-tax-status-form')!;
+    await (form.props.onSubmit as (e: unknown) => unknown)({
+      preventDefault() {},
+    });
+    for (let i = 0; i < 10; i++) await settle(2);
+  };
+  await submit();
+  t.deepEqual(posts, [], 'nothing chosen: nothing sent');
+  t.ok(
+    flat(page.root).includes(en()['household.taxStatusRequired']),
+    'asks for a status'
+  );
+  const choice = page.byTest('household-tax-status-choice')[1];
+  (choice.props.onChange as (e: unknown) => void)({});
+  await settle();
+  await submit();
+  t.deepEqual(posts, [], 'no reason: nothing sent');
+  const box = page.where('id', 'household-tax-status-reason')[0];
+  for (const key of ['onInput', 'onUpdate:modelValue']) {
+    const h = box?.props[key];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function')
+        (f as (x: unknown) => unknown)(
+          key === 'onInput'
+            ? { target: { value: 'qua 1 tỷ (synthetic)' } }
+            : 'qua 1 tỷ (synthetic)'
+        );
+  }
+  await settle();
+  await submit();
+  t.deepEqual(
+    posts,
+    [
+      {
+        householdTaxStatus: {
+          status: 'revenuePercent',
+          effectiveFrom: '2026-01-01',
+        },
+        approverId: 'Sample Owner',
+        approverKind: 'human',
+        reason: 'qua 1 tỷ (synthetic)',
+      },
+    ],
+    'sent once: the status, its day, the owner and the reason'
+  );
+  t.equal(reads.length, 2, 'the view is read again');
+  t.equal(
+    page.text('household-tax-status-saved'),
+    en()['household.taxStatusSaved'],
+    'saved, said'
+  );
+  page.unmount();
+
+  // A named approver reads the status; only the owner sets it.
+  const s = ses();
+  s.session.credential = 'APC-0001';
+  const named = await mountPage(PAGE, {
+    route: '/household?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(() => ({ household: HOUSEHOLD_CROSSED })),
+  });
+  t.deepEqual(
+    [
+      !!named.one('household-tax-status-form'),
+      named.text('household-tax-status-unset'),
+    ],
+    [false, en()['household.taxStatusUnsetOther']],
+    'a named approver: no form; "the owner sets it on this page"'
+  );
+  named.unmount();
+  s.session.credential = 'owner';
+});
+
+test('issue 112 v2 4: Home says when a household is over the threshold, with its page', async (t) => {
+  const homeFor = async (
+    type: string,
+    th: HouseholdView['threshold'],
+    role: 'approver' | 'viewer' = 'approver'
+  ) => {
+    asOwner('vi', type);
+    const s = ses();
+    s.session.role = role;
+    const asked: string[] = [];
+    const company = { ...s.session.companyView };
+    const api = new Proxy(
+      {},
+      {
+        get: (_o, name: string) =>
+          name === 'view'
+            ? async (_tk: string, route: string) => {
+                asked.push(route);
+                if (route === 'company') return { company };
+                if (route === 'household')
+                  return { household: { ...HOUSEHOLD_CROSSED, threshold: th } };
+                if (route === 'bank') return { accounts: [] };
+                return {};
+              }
+            : name === 'agentAccess'
+            ? async () => ({
+                owner: false,
+                company: {
+                  id: 'sample-hkd',
+                  open: false,
+                  count: 0,
+                  firstAt: null,
+                  last: null,
+                  byReason: [],
+                  keyInUseAt: null,
+                  dismissedAt: null,
+                  recent: [],
+                },
+              })
+            : name === 'listBatches'
+            ? async () => ({ batches: [] })
+            : name === 'listApprovals'
+            ? async () => ({ approvals: [] })
+            : name === 'periodLock'
+            ? async () => ({ periodLock: { lockDate: null } })
+            : async () => ({}),
+      }
+    );
+    const home = await mountPage(path.join(src, 'pages/Home.vue'), {
+      route: '/',
+      mocks: {
+        ...mocks(() => ({})),
+        'lib/useApi': { api, token: () => OWNER_TOKEN, handleError },
+      },
+    });
+    for (let i = 0; i < 10; i++) await settle(2);
+    const out = {
+      line: home.text('home-household-threshold'),
+      link: home.one('home-household-open')?.props.href ?? null,
+      read: asked.includes('household'),
+    };
+    home.unmount();
+    s.session.role = 'approver';
+    return out;
+  };
+  const over = await homeFor('household', HOUSEHOLD_CROSSED.threshold);
+  t.ok(
+    over.line.startsWith('Doanh thu đã vượt 1 tỷ đồng') &&
+      over.line.includes('15'),
+    `over it: said on Home, with the day: ${over.line}`
+  );
+  t.equal(over.link, '/household', 'the way to its page');
+  const near = await homeFor('household', HOUSEHOLD_NEAR.threshold);
+  t.ok(/80%/.test(near.line), `near: the percent: ${near.line}`);
+  const under = await homeFor('household', {
+    ...HOUSEHOLD_NEAR.threshold!,
+    status: 'under',
+    percentOfThreshold: 10,
+  });
+  t.equal(under.line, '', 'under: nothing on Home');
+  const sme = await homeFor('tt133', HOUSEHOLD_CROSSED.threshold);
+  t.deepEqual(
+    [sme.read, sme.line],
+    [false, ''],
+    'another company: the household view is not read'
+  );
+  const viewer = await homeFor(
+    'household',
+    HOUSEHOLD_CROSSED.threshold,
+    'viewer'
+  );
+  t.equal(viewer.read, false, 'a viewer: not read (the view refuses one)');
+});
+
+test('issue 112 v2 5: Setup tells a household by what it brings, not by the chart’s name', async (t) => {
+  const TT133 = 'Vietnam - Hệ thống tài khoản TT133';
+  const type = (value: string, label: string, chart: string | null) => ({
+    value,
+    label,
+    available: chart !== null,
+    chartOfAccounts: chart,
+    issue: null,
+    hiddenChart: value === 'household',
+  });
+  const vietnam = {
+    name: 'Vietnam',
+    code: 'vn',
+    currency: 'VND',
+    fiscalYearStart: null,
+    dateFormat: 'dd/MM/yyyy',
+    timeZone: 'Asia/Ho_Chi_Minh',
+    timeZones: ['Asia/Ho_Chi_Minh'],
+    charts: [TT133],
+    defaultChart: TT133,
+    organizationTypes: [
+      type('tt133', 'Small or medium enterprise (Circular 133/2016)', TT133),
+      type('household', 'Household business (Circular 152/2025)', TT133),
+    ],
+    defaultOrganizationType: 'tt133',
+  };
+  asOwner('vi');
+  const s = ses();
+  s.session.token = '';
+  const page = await mountPage(path.join(src, 'pages/SetupCompany.vue'), {
+    route: '/setup',
+    mocks: {
+      ...mocks(() => ({})),
+      'lib/focusHeading': { ...focusHeading },
+      'lib/useApi': {
+        api: {
+          setupStatus: async () => ({
+            setupNeeded: true,
+            countries: [vietnam],
+          }),
+        },
+        token: () => '',
+        handleError,
+      },
+    },
+  });
+  try {
+    await settle(6);
+    t.ok(
+      flat(page.one('setup-chart-of-type')).includes(TT133),
+      'tt133: its chart named'
+    );
+    const sel = allNodes(page.root).find(
+      (n) => n.tag === 'select' && n.props.id === 'setup-org-type'
+    )!;
+    for (const h of [sel.props.onChange].flat())
+      if (typeof h === 'function')
+        (h as (e: unknown) => void)({ target: { value: 'household' } });
+    await settle(4);
+    const line = flat(page.one('setup-chart-of-type'));
+    t.deepEqual(
+      [line, line.includes(TT133), !!page.one('setup-type-brings')],
+      [words('vi')['orgType.brings.household'], false, false],
+      'household: what it brings (S1a-HKD/S2a-HKD, the threshold), not "TT133"'
+    );
+  } finally {
+    page.unmount();
+    s.session.token = OWNER_TOKEN;
+  }
+});
+
+test('issue 112 6: the words, in en, vi and pl', async (t) => {
+  const keys = Object.keys(en()).filter(
+    (k) => k.startsWith('household.') || k === 'nav.household'
+  );
+  t.ok(keys.length >= 20, `the page’s words (${keys.length})`);
+  const params = (s: string) =>
+    [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  for (const lang of ['vi', 'pl'] as const) {
+    const w = words(lang);
+    t.deepEqual(
+      keys.filter((k) => w[k] === undefined),
+      [],
+      `${lang}: every word`
+    );
+    t.deepEqual(
+      keys.filter(
+        (k) => w[k] && params(w[k]).join() !== params(en()[k]).join()
+      ),
+      [],
+      `${lang}: the same placeholders`
+    );
+  }
+  t.equal(words('vi')['household.moneyIn'], 'Tiền vào', 'vi: tiền vào');
+  t.equal(words('vi')['household.moneyOut'], 'Tiền ra', 'vi: tiền ra');
+});
+
+test('issue 112: teardown', (t) => {
+  // A later spec's nav reads the country and type (testNavSections,
+  // testApprovalUi): leave the session as found.
+  const s = ses();
+  s.signOut();
+  Object.assign(s.session, { company: null, companyView: null, lang: 'en' });
+  t.equal(s.session.companyView, null, 'no company view left behind');
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  t.end();
+});

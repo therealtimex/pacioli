@@ -18883,11 +18883,17 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
           // Task 91b: Donors is a US company's (this one isn't); #90: Donor
           // restrictions is a nonprofit pack company's only; #109 (ui r141):
           // the VAT return a Vietnamese company's; issue 99: Schedule C a US
-          // sole proprietor's.
+          // sole proprietor's; issue 112: Household books a household
+          // business's.
           reports
             .children!.filter(
               (l) =>
-                !l.india && !l.us && !l.pack && !l.vietnam && !l.soleProprietor
+                !l.india &&
+                !l.us &&
+                !l.pack &&
+                !l.vietnam &&
+                !l.soleProprietor &&
+                !l.household
             )
             .map((l) => l.to),
           ['/pl'],
