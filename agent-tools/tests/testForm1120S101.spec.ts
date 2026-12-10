@@ -32,7 +32,8 @@ import {
   FORM_1120S_YEARS,
 } from 'regional/forms/usForm1120S';
 import usAccount from 'schemas/regional/us/Account.json';
-import { handleApprovalsRequest } from '../approverHttp';
+import { handleApprovalsRequest, VIEWER_VIEWS } from '../approverHttp';
+import { handleViewRequest, VIEW_ROUTES } from '../viewHttp';
 import { invokeAgentTool } from '../invoke';
 import { aaaFor, aaaLines } from '../tools/usForm1120S';
 import { organizationTypeHistory } from 'models/organizationType';
@@ -200,6 +201,7 @@ const k1 = (r: Any) =>
     ...x.boxes.map((b: Any) => `${b.box}:${b.amount}`),
     `16 D:${x.distributions}`,
   ]);
+const m1 = (r: Any) => r.scheduleM1.lines.map((l: Any) => [l.line, l.amount]);
 const checks = (r: Any) =>
   r.checks.map((c: Any) => [c.check, c.shareholder, c.status, c.amount]);
 /** The 2025 table under another year: the roll-forward's pin only. */
@@ -426,11 +428,36 @@ test('E, the issue’s example: line 22 is 80,000; box 1 60,000 / 20,000; intere
     [true, true, 'notRequired'],
     'Schedule L ties; receipts 202,500 → Schedule B question 11 Yes'
   );
-  t.ok(
-    r.forThePreparer.some(
-      (x: Any) => x.item === 'm1' && /later version/.test(x.note)
-    ),
-    'M-1 comes in a later version'
+  // tools r154: Schedule M-1 on core2's book-to-tax items.
+  t.deepEqual(
+    m1(r),
+    [
+      ['1', '79500.00'],
+      ['2', null],
+      ['3', '1500.00'],
+      ['3a', null],
+      ['3b', '1500.00'],
+      ['4', '81000.00'],
+      ['5', '0.00'],
+      ['5a', '0.00'],
+      ['6', null],
+      ['6a', null],
+      ['7', '0.00'],
+      ['8', '81000.00'],
+    ],
+    'M-1: 79,500 per books + the meals not deducted 1,500 (3b) = 81,000 = K 18; interest is on K 4, no M-1 item'
+  );
+  t.deepEqual(
+    [
+      r.scheduleM1.tie.ties,
+      r.scheduleM1.tie.line18,
+      r.scheduleM1.state,
+      r.schedules.M1,
+      r.schedules.M3,
+      r.forThePreparer.some((x: Any) => x.item === 'm1'),
+    ],
+    [true, '81000.00', 'notRequired', 'notRequired', 'notRequired', false],
+    'line 8 ties to K 18; not required under question 11 (shown); no "later version" item'
   );
   const csv = (await summary(E, '2025', 'csv')).csv as string;
   t.deepEqual(
@@ -876,13 +903,536 @@ test('a property distribution: in 16d at the books’ value, listed for its fair
   );
   t.match(
     item('property-distributions').note,
-    /property given in the distribution's own entry.*fair market value on the date of distribution.*declared to a payable and settled with something other than cash isn't counted here/,
-    'in words, and what it covers (Product/UX r153 new S3)'
+    /property, given in the distribution's own entry or in payment of a payable it was declared to, are at the books' value here.*fair market value on the date of distribution/,
+    'in words, and what it covers: its own entry or a payable (Product/UX r153 new S3; lead r154 item 2)'
+  );
+  t.doesNotMatch(
+    item('property-distributions').note,
+    /isn't counted here|checks such payables/,
+    'no payable caveat left: core2 r139 reads what settled the payable'
   );
   t.match(
     item('distributions-not-named').note,
-    /Name the shareholder on the entry’s distributions line once the books accept it \(until then, on a payable line\)\./,
-    'the release condition’s words: a payable line until core r109'
+    /Name the shareholder on the entry’s distributions line: a shareholder holding shares on the entry’s day\.$/,
+    'the words: the distributions line itself, now that core r109 takes a party there'
+  );
+  t.doesNotMatch(
+    item('distributions-not-named').note,
+    /payable line|once the books accept/,
+    'no payable workaround left (lead r154 item 1; Product/UX r153 release condition)'
+  );
+  t.end();
+});
+
+test('core r109: one entry naming the shareholder on the distributions line reaches 16d and the K-1, with nothing listed as unnamed', async (t) => {
+  const O = await company('Form 1120-S One Entry Inc');
+  await post(
+    O,
+    '2025-01-01',
+    [
+      ['Cash', 10000, 0],
+      ['Capital Stock', 0, 10000],
+    ],
+    'Opening Entry'
+  );
+  t.equal(
+    (
+      await settings(O, {
+        shareholding: {
+          kind: 'issued',
+          date: '2025-01-01',
+          party: A,
+          shares: 100,
+        },
+      })
+    ).status,
+    200,
+    'O: 100 shares issued to A'
+  );
+  await post(O, '2025-11-30', [
+    [DIST, 2500, 0, A],
+    ['Cash', 0, 2500],
+  ]);
+  const r = await summary(O);
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      k1(r).map((x: Any[]) => [x[0], x[x.length - 1]]),
+      r.forThePreparer.some((x: Any) => x.item === 'distributions-not-named'),
+    ],
+    ['2500.00', [[A, '16 D:2500.00']], false],
+    'Dr Shareholder Distributions (party A) / Cr Cash: 16d 2,500, all of it on A’s K-1 box 16 code D'
+  );
+  t.end();
+});
+
+test('V, distributions through a payable (core2 r139’s settledBy): settled in property is property; unpaid at the year’s end isn’t this year’s 16d, listed', async (t) => {
+  const V = await company('Form 1120-S Payables Inc');
+  await own(V, 'Marketable Securities', 'Investments');
+  await own(V, PAYABLE, 'Current Liabilities');
+  await post(
+    V,
+    '2025-01-01',
+    [
+      ['Cash', 10000, 0],
+      ['Marketable Securities', 5000, 0],
+      ['Capital Stock', 0, 15000],
+    ],
+    'Opening Entry'
+  );
+  t.equal(
+    (
+      await settings(V, {
+        shareholding: {
+          kind: 'issued',
+          date: '2025-01-01',
+          party: A,
+          shares: 100,
+        },
+      })
+    ).status,
+    200,
+    'V: 100 shares issued to A'
+  );
+  t.equal(
+    (
+      await settings(V, {
+        sCorpOpeningAAA: { fiscalYear: '2025', amount: '0' },
+      })
+    ).status,
+    200,
+    'V: the AAA opens at 0 (stated)'
+  );
+  await post(V, '2025-03-10', [
+    ['Cash', 20000, 0],
+    ['Sales', 0, 20000],
+  ]);
+  // Declared 5,000, then paid with the securities.
+  await post(V, '2025-06-01', [
+    [DIST, 5000, 0],
+    [PAYABLE, 0, 5000, A],
+  ]);
+  await post(V, '2025-07-01', [
+    [PAYABLE, 5000, 0, A],
+    ['Marketable Securities', 0, 5000],
+  ]);
+  // Declared 3,000 on 12-20; 1,000 paid on 12-28, 2,000 still owed.
+  await post(V, '2025-12-20', [
+    [DIST, 3000, 0],
+    [PAYABLE, 0, 3000, A],
+  ]);
+  await post(V, '2025-12-28', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary(V);
+  const item = (id: string) => r.forThePreparer.find((x: Any) => x.item === id);
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      item('property-distributions')?.amount,
+      item('distributions-declared-not-paid')?.amount,
+      k1(r).map((x: Any[]) => [x[0], x[x.length - 1]]),
+    ],
+    ['6000.00', '5000.00', '2000.00', [[A, '16 D:6000.00']]],
+    '16d 6,000 made (5,000 in property through the payable + 1,000 cash); 2,000 declared, unpaid, listed; A’s box 16 D 6,000'
+  );
+  t.deepEqual(
+    m2(r).filter((x: Any[]) => ['7', '8'].includes(x[0])),
+    [
+      ['7', '6000.00'],
+      ['8', '14000.00'],
+    ],
+    'the AAA takes the distributions made, not the one still owed'
+  );
+  t.match(
+    item('distributions-declared-not-paid').note,
+    /^Distributions declared to a payable and not paid, in cash or property, by the year's end \(Shareholder A \(synthetic\) 2000\.00 declared 2025-12-20\): not in this year's line 16d, on no K-1 and out of the AAA\. Line 16d takes the distributions made in the year \(.*Line 16d; IRC §1368\(a\)\), so they count in the year they're paid: the preparer's\.$/,
+    'in words: who, when, why, and whose'
+  );
+  t.end();
+});
+
+test('out-of-proportion: the percentage rounds half up (11,000 of 41,000 is 26.8293%), as draft_shareholder_distribution says (Product/UX r203b S4-1)', async (t) => {
+  const H = await company('Form 1120-S Half Up Inc');
+  await post(
+    H,
+    '2025-01-01',
+    [
+      ['Cash', 50000, 0],
+      ['Capital Stock', 0, 50000],
+    ],
+    'Opening Entry'
+  );
+  for (const party of [A, B])
+    t.equal(
+      (
+        await settings(H, {
+          shareholding: {
+            kind: 'issued',
+            date: '2025-01-01',
+            party,
+            shares: 50,
+          },
+        })
+      ).status,
+      200,
+      `H: 50 shares issued to ${party}`
+    );
+  for (const [party, amount] of [
+    [A, 11000],
+    [B, 30000],
+  ] as [string, number][])
+    await post(H, '2025-11-30', [
+      [DIST, amount, 0, party],
+      ['Cash', 0, amount],
+    ]);
+  const r = await summary(H);
+  const a = r.checks.find(
+    (c: Any) => c.check === 'out-of-proportion' && c.shareholder === A
+  );
+  t.match(
+    a?.note ?? '',
+    /received 26\.8293% of the year's distributions to named shareholders and holds 50\.0000% of its share-days/,
+    'A: 26.8293%, rounded half up, not 26.8292%'
+  );
+  t.end();
+});
+
+/** An S corporation with A 60 / B 40 from 2025-01-01, the AAA stated 0. */
+async function sixtyForty(
+  t: test.Test,
+  name: string,
+  opening: [string, number, number, string?][]
+) {
+  const f = await company(name);
+  await own(f, 'Marketable Securities', 'Investments');
+  await own(f, PAYABLE, 'Current Liabilities');
+  await post(f, '2025-01-01', opening, 'Opening Entry');
+  for (const [party, shares] of [
+    [A, 60],
+    [B, 40],
+  ] as [string, number][])
+    t.equal(
+      (
+        await settings(f, {
+          shareholding: { kind: 'issued', date: '2025-01-01', party, shares },
+        })
+      ).status,
+      200,
+      `${name}: ${shares} shares to ${party}`
+    );
+  t.equal(
+    (
+      await settings(f, {
+        sCorpOpeningAAA: { fiscalYear: '2025', amount: '0' },
+      })
+    ).status,
+    200,
+    `${name}: the AAA opens at 0`
+  );
+  await post(f, '2025-02-01', [
+    ['Cash', 20000, 0],
+    ['Sales', 0, 20000],
+  ]);
+  return f;
+}
+
+test('W1, Product/UX r154 S2-1 + S2-2: one declaration with a payable row per shareholder, only one paid; 500 owed at the start, paid this year', async (t) => {
+  const W = await sixtyForty(t, 'Form 1120-S Per Shareholder Inc', [
+    ['Cash', 100000, 0],
+    [PAYABLE, 0, 500, B],
+    ['Capital Stock', 0, 99500],
+  ]);
+  await post(W, '2025-03-01', [
+    [PAYABLE, 500, 0, B],
+    ['Cash', 0, 500],
+  ]);
+  await post(W, '2025-12-18', [
+    [DIST, 1800, 0, A],
+    [DIST, 1200, 0, B],
+    [PAYABLE, 0, 1800, A],
+    [PAYABLE, 0, 1200, B],
+  ]);
+  await post(W, '2025-12-27', [
+    [PAYABLE, 1800, 0, A],
+    ['Cash', 0, 1800],
+  ]);
+  const r = await summary(W);
+  const item = (id: string) => r.forThePreparer.find((x: Any) => x.item === id);
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      k1(r).map((x: Any[]) => [x[0], x[x.length - 1]]),
+      item('property-distributions')?.amount ?? null,
+      item('distributions-declared-not-paid')?.amount,
+      item('distributions-declared-before')?.amount,
+    ],
+    [
+      '2300.00',
+      [
+        [A, '16 D:1800.00'],
+        [B, '16 D:500.00'],
+      ],
+      null,
+      '1200.00',
+      '500.00',
+    ],
+    'A paid 1,800 in cash, all A’s; B’s 1,200 still owed (no property for anyone); B’s 500 owed at the start and paid 03-01 is this year’s: 16d 2,300'
+  );
+  t.deepEqual(
+    m2(r).filter((x: Any[]) => x[0] === '7'),
+    [['7', '2300.00']],
+    'the AAA takes the 500 paid this year too'
+  );
+  t.match(
+    item('distributions-declared-not-paid').note,
+    /\(Shareholder B \(synthetic\) 1200\.00 declared 2025-12-18\)/,
+    'only B’s 1,200 is owed (Product/UX S4: with its amount)'
+  );
+  t.match(
+    item('distributions-declared-before').note,
+    /^Distributions declared before this year and paid in it \(Shareholder B \(synthetic\) 500\.00 paid 2025-03-01\): in this year's line 16d, the K-1s and the AAA, since a distribution counts in the year it is made \(.*Line 16d; IRC §1368\(a\)\)\.$/,
+    'in words'
+  );
+  t.end();
+});
+
+test('W2, Product/UX r154 S3: a shareholder’s own settlement goes to their own declaration before an unnamed one', async (t) => {
+  const W = await sixtyForty(t, 'Form 1120-S Named First Inc', [
+    ['Cash', 100000, 0],
+    ['Marketable Securities', 2000, 0],
+    ['Capital Stock', 0, 102000],
+  ]);
+  await post(W, '2025-12-20', [
+    [DIST, 2000, 0],
+    [PAYABLE, 0, 2000],
+  ]);
+  await post(W, '2025-12-28', [
+    [PAYABLE, 1000, 0],
+    ['Cash', 0, 1000],
+  ]);
+  await post(W, '2025-12-29', [
+    [DIST, 2000, 0, B],
+    [PAYABLE, 0, 2000, B],
+  ]);
+  await post(W, '2025-12-30', [
+    [PAYABLE, 2000, 0, B],
+    ['Marketable Securities', 0, 2000],
+  ]);
+  const r = await summary(W);
+  const item = (id: string) => r.forThePreparer.find((x: Any) => x.item === id);
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      k1(r).map((x: Any[]) => [x[0], x[x.length - 1]]),
+      item('property-distributions')?.amount,
+      item('distributions-not-named')?.amount,
+      item('distributions-declared-not-paid')?.amount,
+    ],
+    [
+      '3000.00',
+      [
+        [A, '16 D:0.00'],
+        [B, '16 D:2000.00'],
+      ],
+      '2000.00',
+      '1000.00',
+      '1000.00',
+    ],
+    'B’s securities settle B’s own 12-29 declaration; the unnamed 12-20 one gets the 1,000 cash and stays 1,000 owed'
+  );
+  t.match(
+    item('distributions-declared-not-paid').note,
+    /\(1000\.00 declared 2025-12-20\)/,
+    'the unnamed declaration owes 1,000'
+  );
+  t.end();
+});
+
+test('entertainment is M-1 line 3b, travel and entertainment (verifier-2 r154 S3-1)', async (t) => {
+  const Q = await company('Form 1120-S Entertainment Inc');
+  await own(Q, 'Client Entertainment', 'Indirect Expenses');
+  await post(
+    Q,
+    '2025-01-01',
+    [
+      ['Cash', 10000, 0],
+      ['Capital Stock', 0, 10000],
+    ],
+    'Opening Entry'
+  );
+  await post(Q, '2025-04-01', [
+    ['Cash', 10000, 0],
+    ['Sales', 0, 10000],
+  ]);
+  await post(Q, '2025-04-02', [
+    ['Client Entertainment', 400, 0],
+    ['Cash', 0, 400],
+  ]);
+  const r = await summary(Q);
+  t.deepEqual(
+    [
+      m1(r).filter((x: Any[]) => ['1', '3', '3b', '8'].includes(x[0])),
+      r.scheduleM1.items.map((i: Any) => [i.line, i.key, i.amount]),
+    ],
+    [
+      [
+        ['1', '9600.00'],
+        ['3', '400.00'],
+        ['3b', '400.00'],
+        ['8', '10000.00'],
+      ],
+      [['3b', 'entertainment', '400.00']],
+    ],
+    'entertainment 400 on 3b (in line 3), line 8 10,000 = K 18'
+  );
+  t.end();
+});
+
+test('T, tax-exempt interest (core2 r139’s key): K 16a and box 16 A, in neither line 18 nor the AAA; M-1 5a and line 3; total assets at the M-3 limit', async (t) => {
+  const T = await company('Form 1120-S Tax Exempt Inc');
+  for (const [name, parent] of [
+    ['Municipal Bond Interest', 'Indirect Income'],
+    ['Bond Coupons', 'Indirect Income'],
+    ['Fines and Penalties', 'Indirect Expenses'],
+    ['Federal Income Tax', 'Indirect Expenses'],
+  ])
+    await own(T, name, parent);
+  // Total assets at the year's end exactly 10,000,000: cash only.
+  await post(
+    T,
+    '2025-01-01',
+    [
+      ['Cash', 9948400, 0],
+      ['Capital Stock', 0, 9948400],
+    ],
+    'Opening Entry'
+  );
+  t.equal(
+    (
+      await settings(T, {
+        shareholding: {
+          kind: 'issued',
+          date: '2025-01-01',
+          party: A,
+          shares: 100,
+        },
+      })
+    ).status,
+    200,
+    'T: 100 shares issued to A'
+  );
+  for (const [account, amount] of [
+    ['Sales', 50000],
+    ['Municipal Bond Interest', 2000],
+    ['Bond Coupons', 400],
+  ] as [string, number][])
+    await post(T, '2025-05-15', [
+      ['Cash', amount, 0],
+      [account, 0, amount],
+    ]);
+  for (const [account, amount] of [
+    ['Fines and Penalties', 500],
+    ['Federal Income Tax', 300],
+  ] as [string, number][])
+    await post(T, '2025-06-15', [
+      [account, amount, 0],
+      ['Cash', 0, amount],
+    ]);
+  const moved = await setLine(T, 'Bond Coupons', 'K16a');
+  t.deepEqual(
+    [moved.changed, moved.after.line, moved.after.by],
+    [true, 'K16a', 'company'],
+    'set_account_form_1120s_line takes K 16a'
+  );
+  const r = await summary(T);
+  const k = (l: string) => r.scheduleK.find((x: Any) => x.line === l).amount;
+  t.deepEqual(
+    [k('1'), k('4'), k('16a'), k('16c'), k('18')],
+    ['50000.00', '0.00', '2400.00', '500.00', '50000.00'],
+    'municipal bond interest by its words and the coupons by the company: 16a 2,400, not K 4 and not in line 18'
+  );
+  t.deepEqual(
+    k1(r),
+    [[A, '100.0000', '1:50000.00', '16 A:2400.00', '16 C:500.00', '16 D:0.00']],
+    'box 16 code A by share-days'
+  );
+  t.deepEqual(
+    m2(r).filter((x: Any[]) => ['2', '3', '5'].includes(x[0])),
+    [
+      ['2', '50000.00'],
+      ['3', '0.00'],
+      ['5', '-500.00'],
+    ],
+    'the AAA: tax-exempt interest is no addition (line 3 0), the fines reduce it'
+  );
+  t.deepEqual(
+    m1(r),
+    [
+      ['1', '51600.00'],
+      ['2', null],
+      ['3', '800.00'],
+      ['3a', null],
+      ['3b', '0.00'],
+      ['4', '52400.00'],
+      ['5', '2400.00'],
+      ['5a', '2400.00'],
+      ['6', null],
+      ['6a', null],
+      ['7', '2400.00'],
+      ['8', '50000.00'],
+    ],
+    'M-1: 51,600 + fines 500 + federal income tax 300 (line 3) − tax-exempt interest 2,400 (5a) = 50,000 = K 18'
+  );
+  t.deepEqual(
+    r.scheduleM1.items.map((i: Any) => [i.line, i.key, i.amount]),
+    [
+      ['3', 'federalIncomeTax', '300.00'],
+      ['3', 'finesPenalties', '500.00'],
+      ['5a', 'taxExemptInterest', '2400.00'],
+    ],
+    'the items, numbered by the 1120-S'
+  );
+  t.deepEqual(
+    [
+      r.scheduleM1.tie.ties,
+      r.tie.ties,
+      r.tie.differences.find((d: Any) => d.kind === 'taxExempt')?.amount,
+    ],
+    [true, true, '-2400.00'],
+    'both ties hold; the tie names the tax-exempt interest'
+  );
+  t.deepEqual(
+    [
+      r.scheduleL.tie.line15.end,
+      r.schedules.M3,
+      r.schedules.M1,
+      r.scheduleM1.state,
+    ],
+    ['10000000.00', 'required', 'M3Instead', 'M3Instead'],
+    'total assets exactly 10,000,000: Schedule M-3 instead of M-1 (the limit is inclusive)'
+  );
+  t.match(
+    r.scheduleM1.note,
+    /Schedule M-3 \(Form 1120-S\) is required instead.*Pacioli doesn’t build it/,
+    'M-3 in words'
+  );
+  t.match(
+    r.forThePreparer.find((x: Any) => x.item === 'm2-columns-b-d').note,
+    /This year’s tax-exempt interest, 2400\.00 \(Schedule K line 16a\), adds to column \(d\), never to the AAA\./,
+    'column (d) named for the preparer'
+  );
+  const csv = (await summary(T, '2025', 'csv')).csv as string;
+  t.deepEqual(
+    [
+      csv.includes('scheduleM1,line,label,amount,note'),
+      csv.includes('scheduleM1,5a,Tax-exempt interest,2400.00,'),
+      csv.includes('scheduleM1-tie,50000.00,50000.00,0.00,yes'),
+      /taxExemptInterest|federalIncomeTax|finesPenalties/.test(csv),
+    ],
+    [true, true, true, false],
+    'CSV: M-1 under header rows; the items in words, no key names'
   );
   t.end();
 });
@@ -917,6 +1467,67 @@ test('the AAA: the instructions’ own example (I-1120S, Schedule M-2, Example)'
     [[0, 10000, 20000, 0, -36000, -6000, 0, -6000], true, 65000],
     'line 3 20,000 (K 4 and 5a); line 5 36,000 (K 2, 12a, 12e, 16c); line 7 zero: distributions can’t reduce the AAA below zero'
   );
+  t.end();
+});
+
+test('GET /api/view/form-1120s-summary, as the Form 1120’s (tools r154, the lead’s ask): the owner reads it (JSON, CSV); the agent key 403; no key 401; refusals as the tool’s', async (t) => {
+  const AGENT = 'test-agent-token-form-1120s-view-0123456789abcdef';
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
+  const view = (
+    f: Fyo,
+    query: Record<string, string>,
+    token: string | null = APPROVER_TOKEN
+  ) =>
+    handleViewRequest(
+      {
+        method: 'GET',
+        route: 'form-1120s-summary',
+        query,
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      } as Any,
+      { getFyo: () => f } as Any
+    ) as Promise<{ status?: number; payload: Any }>;
+  try {
+    const json = await view(E, { taxYear: '2025' });
+    const csv = await view(E, { taxYear: '2025', format: 'csv' });
+    const tool = await summary(E);
+    const toolCsv = (await summary(E, '2025', 'csv')).csv as string;
+    const agent = await view(E, { taxYear: '2025' }, AGENT);
+    const none = await view(E, { taxYear: '2025' }, null);
+    const bad = await view(E, { taxYear: '25' });
+    const c = await view(F, { taxYear: '2025' });
+    t.deepEqual(
+      [
+        [json.status ?? 200, csv.status ?? 200],
+        json.payload.form1120s.scheduleK,
+        json.payload.form1120s.scheduleM1.tie,
+        json.payload.form1120s.k1,
+        String(csv.payload.form1120s.csv).split('\n').slice(0, 2),
+        [agent.status, agent.payload.code],
+        none.status,
+        [bad.status, bad.payload.details?.field],
+        [c.status, c.payload.details?.reason],
+        (VIEW_ROUTES as readonly string[]).includes('form-1120s-summary'),
+        VIEWER_VIEWS.has('form-1120s-summary'),
+      ],
+      [
+        [200, 200],
+        tool.scheduleK,
+        tool.scheduleM1.tie,
+        tool.k1,
+        toolCsv.split('\n').slice(0, 2),
+        [403, 'FORBIDDEN'],
+        401,
+        [400, 'taxYear'],
+        [422, 'FORM_1120S_NOT_AN_S_CORPORATION'],
+        true,
+        true,
+      ],
+      'the tool’s answer under form1120s; refusals as the tool’s; a viewer reads it too'
+    );
+  } finally {
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  }
   t.end();
 });
 
