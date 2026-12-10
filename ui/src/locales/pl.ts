@@ -971,6 +971,8 @@ export default language({
     'ledger.title': 'Księga konta',
     'ledger.pick': 'Otwórz konto z zestawienia obrotów i sald.',
     'ledger.opening': 'Saldo początkowe',
+    'ledger.openingEntry': 'Zapis bilansu otwarcia',
+    'ledger.openingIncludes': 'obejmuje zapis bilansu otwarcia',
     'ledger.closing': 'Saldo końcowe',
     'ledger.totals': 'Obroty okresu',
     'ledger.empty': 'Brak zapisów na tym koncie w tym okresie.',

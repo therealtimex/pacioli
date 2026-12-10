@@ -896,6 +896,8 @@ export default language({
     'ledger.title': 'Sổ chi tiết',
     'ledger.pick': 'Mở một tài khoản từ bảng cân đối.',
     'ledger.opening': 'Số dư đầu kỳ',
+    'ledger.openingEntry': 'Bút toán số dư đầu kỳ',
+    'ledger.openingIncludes': 'gồm bút toán số dư đầu kỳ',
     'ledger.closing': 'Số dư cuối kỳ',
     'ledger.totals': 'Cộng phát sinh trong kỳ',
     'ledger.empty': 'Tài khoản không có phát sinh trong kỳ.',

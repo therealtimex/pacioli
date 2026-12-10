@@ -918,6 +918,8 @@ export default language({
     'ledger.title': 'Ledger',
     'ledger.pick': 'Open an account from the trial balance.',
     'ledger.opening': 'Opening balance',
+    'ledger.openingEntry': 'Opening entry',
+    'ledger.openingIncludes': 'includes the opening entry',
     'ledger.closing': 'Closing balance',
     'ledger.totals': 'Totals for the period',
     'ledger.empty': 'No postings on this account in the period.',

@@ -120,6 +120,10 @@ import { Fyo } from 'fyo';
 import { getBankLine } from 'models/bank/bankStatement';
 import { findBook } from 'regional/books';
 import {
+  bookStartOpeningRowsOn,
+  openingEntriesOf,
+} from 'reports/statements/ledger';
+import {
   describeApproval,
   listApprovalRecords,
   POSTABLE_SCHEMAS,
@@ -2923,6 +2927,15 @@ async function accountLedger(
     }
     return v;
   };
+  // core2 r132b item 1 (Product/UX r132 S3-1): an Opening Entry that
+  // starts the books on `from` is the opening, as the trial balance reads
+  // it (core2 r132), not a row of the period; it is named. Any other
+  // Opening Entry is a line, marked as one.
+  const starts = new Set(
+    (await bookStartOpeningRowsOn(fyo, from)).map((o) => o.referenceName)
+  );
+  const openingEntries = await openingEntriesOf(fyo);
+  const openedBy = new Map<string, string>();
   let opening = fyo.pesa(0);
   let foreignOpening = fyo.pesa(0);
   const inPeriod: (Record<string, unknown> & { day: string })[] = [];
@@ -2936,7 +2949,12 @@ async function accountLedger(
       closing.has(r.referenceName as string)
     )
       continue;
-    if (day < from) {
+    const startsBooks =
+      day === from &&
+      r.referenceType === 'JournalEntry' &&
+      starts.has(r.referenceName as string);
+    if (startsBooks) openedBy.set(r.referenceName as string, day);
+    if (day < from || startsBooks) {
       if (openingFrom && day < openingFrom) continue;
       const a = sums(r.account as string);
       a.opening = a.opening.add(pesa(r.debit)).sub(pesa(r.credit));
@@ -2981,6 +2999,10 @@ async function accountLedger(
       remark:
         remarks.get(`${String(r.referenceType)}:${String(r.referenceName)}`) ??
         null,
+      ...(r.referenceType === 'JournalEntry' &&
+      openingEntries.has(r.referenceName as string)
+        ? { openingEntry: true }
+        : {}),
       debit: moneyToString(d),
       credit: moneyToString(c),
       balance: moneyToString(balance),
@@ -3032,6 +3054,7 @@ async function accountLedger(
     },
     openingFrom,
     openingBalance: moneyToString(opening),
+    openingEntries: [...openedBy].map(([name, date]) => ({ name, date })),
     totals: { debit: moneyToString(debit), credit: moneyToString(credit) },
     movement: moneyToString(debit.sub(credit)),
     closingBalance: moneyToString(balance),
