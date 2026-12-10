@@ -871,6 +871,23 @@ export const VN_B03_DNN: FormDefinition = {
         terms: [{ prefixes: ['111', '112'], measure: 'balance', side: 'net' }],
       },
     },
+    // core2 r124 (lead; verifier-2 r123b S3 1): 60 is B01a-DNN's opening
+    // 110, the opening entry that starts the books on the first day in it.
+    {
+      code: 'K60',
+      label: L(
+        'Kiểm tra: tiền và tương đương tiền (B01a-DNN, mã số 110) số đầu năm',
+        'Check: cash and cash equivalents (B01a-DNN line 110) at the beginning of the year'
+      ),
+      level: 0,
+      checkOnly: true,
+      source: {
+        kind: 'accounts',
+        terms: [
+          { prefixes: ['111', '112'], measure: 'openingBalance', side: 'net' },
+        ],
+      },
+    },
   ],
   checks: [
     {
@@ -888,6 +905,14 @@ export const VN_B03_DNN: FormDefinition = {
         'Closing cash (70) equals B01a-DNN line 110'
       ),
       lines: ['70', 'K110'],
+    },
+    {
+      id: 'opening-cash-equals-b01a',
+      label: L(
+        'Tiền đầu kỳ (60) bằng B01a-DNN mã số 110, số đầu năm',
+        "Opening cash (60) equals B01a-DNN line 110's beginning of year"
+      ),
+      lines: ['60', 'K60'],
     },
   ],
 };
