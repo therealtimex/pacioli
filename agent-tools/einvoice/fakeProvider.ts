@@ -79,6 +79,8 @@ export class FakeEInvoiceProvider implements EInvoiceProvider {
   private readonly all: FakeInvoice[] = [];
   /** false: a clientRef it has is issued again (no duplicate answer). */
   dedupe = true;
+  /** Its clock (tools r155: the conformance recordings fix it). */
+  now: () => Date = () => new Date();
   private issueScripts: FakeScript[] = [];
   private lookupScripts: FakeLookupScript[] = [];
   private next = 0;
@@ -117,7 +119,7 @@ export class FakeEInvoiceProvider implements EInvoiceProvider {
       request: req,
       series: req.series ?? '1C26TFK',
       number: n,
-      issuedAt: new Date().toISOString(),
+      issuedAt: this.now().toISOString(),
       lookupCode: `FAKE${n}`,
       authorityCode: withCode ? `M1-26-FAKE-${n}` : null,
       providerRef: `fake-${n}`,
