@@ -85,10 +85,11 @@
 # testHouseholdPage (#112, task 112); 348 with testEInvoiceAdjustingAgent
 # (#114 6a-agent, agent r188); 350 with testHousehold112b and
 # testHousehold112bPage (#112, task 112b); 351 with testMicroBooks116
-# (#116 round 116-2, core2 r126).
+# (#116 round 116-2, core2 r126); 352 with testUiR148a (#112, ui r148a);
+# 353 with testVatReturnLoyalty (#109, agent r190).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=351
+MIN_SPEC_FILES=353
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
