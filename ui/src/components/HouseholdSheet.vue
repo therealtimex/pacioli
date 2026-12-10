@@ -8,8 +8,8 @@
  * words). The page puts the PDF button in the `book-actions` slot.
  *
  * v2 (Product/UX S2-1, S2-2): the book is the tax status's (`bookFor`):
- * S1a-HKD or S2a-HKD with its business-line groups; with no status, or
- * taxable income (S2b–S2e not built), the revenue lines under a plain
+ * S1a-HKD, S2a-HKD with its business-line groups, or (core2 r131) S2b-HKD
+ * for taxable income; with no status, the revenue lines under a plain
  * heading and a line saying why. A status taking effect inside the period
  * is said. The owner's tax status form goes in the `tax-status-actions`
  * slot; `canSetStatus` says whether this sign-in may set it.

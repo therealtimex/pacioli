@@ -117,8 +117,8 @@ export interface HouseholdView {
   taxStatus: HouseholdTaxStatus;
   /**
    * task 112 v2: the book of the status in force at the period's end
-   * (S1a-HKD not subject, S2a-HKD % of revenue); null when no status is
-   * set or for taxable income (S2b–S2e not built): `book` then holds the
+   * (S1a-HKD not subject, S2a-HKD % of revenue, S2b-HKD taxable income,
+   * core2 r131); null when no status is set: `book` then holds the
    * revenue lines only. `changes`: a status taking effect inside the period.
    */
   bookFor: {
