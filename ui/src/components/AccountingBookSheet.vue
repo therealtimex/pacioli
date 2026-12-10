@@ -29,6 +29,7 @@ import {
   hasGroups,
   headerGroups,
   localWords,
+  microBookNotes,
   wordKey,
   type AccountingBook,
   type BookCheck,
@@ -116,6 +117,7 @@ function cell(c: BookColumn & { amount?: boolean }, v: string | undefined) {
   if (!v) return '';
   return c.amount ? amt(v, props.book.currency) : v;
 }
+const microNotes = computed(() => microBookNotes(props.book, session.lang));
 /** The column a fixed row's words are in: the description, else the asset. */
 const textKey = computed(() =>
   columns.value.some((c) => c.key === 'description')
@@ -146,6 +148,14 @@ function checkWords(c: BookCheck) {
       <ul class="mt-1 list-disc pl-5">
         <li v-for="c in failing" :key="c.id">{{ checkWords(c) }}</li>
       </ul>
+    </Alert>
+
+    <!-- ui r149 (issue 116): a Circular 58 book's own notes (a TT132
+         year; kept for part of the period only). -->
+    <Alert v-if="microNotes.length" tone="info" data-test="book-micro-notes">
+      <p v-for="(n, i) in microNotes" :key="i" data-test="book-micro-note">
+        {{ n }}
+      </p>
     </Alert>
 
     <!-- An empty book: its line and checks, no empty table (Product/UX

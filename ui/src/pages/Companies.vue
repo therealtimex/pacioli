@@ -1429,9 +1429,18 @@ function switchCompany() {
               class="w-full max-w-full"
               :aria-invalid="!!issues.organizationType"
               :aria-describedby="
-                typeBrings(form.organizationType, t)
-                  ? 'companies-chart-of-type companies-type-brings companies-chart-later'
-                  : 'companies-chart-of-type companies-chart-later'
+                [
+                  'companies-chart-of-type',
+                  typeBrings(form.organizationType, t)
+                    ? 'companies-type-brings'
+                    : '',
+                  form.organizationType === 'micro'
+                    ? 'companies-micro-eligibility'
+                    : '',
+                  'companies-chart-later',
+                ]
+                  .filter(Boolean)
+                  .join(' ')
               "
               data-test="companies-new-org-type"
               @update:model-value="(v) => chooseType(String(v))"
@@ -1457,6 +1466,16 @@ function switchCompany() {
               id="companies-type-brings"
               data-test="companies-type-brings"
               >{{ typeBrings(form.organizationType, t) }}</HelpText
+            >
+            <!-- ui r149 (issue 116, 116-6): who is micro, a note, never a check. -->
+            <HelpText
+              v-if="form.organizationType === 'micro'"
+              id="companies-micro-eligibility"
+              data-test="companies-micro-eligibility"
+              >{{ t('setup.microEligibility') }}
+              <span class="block" data-test="companies-micro-basis">{{
+                t('setup.microEligibilityBasis')
+              }}</span></HelpText
             >
             <!-- ui r148 (Product/UX r102b S4): when the chart can still change. -->
             <HelpText

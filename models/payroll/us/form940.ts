@@ -19,11 +19,14 @@
  *   returns); the notes say so.
  * - **Line 11 and Schedule A:** each credit-reduction state's FUTA wages ×
  *   its reduction (the year's DOL list, rates.ts). A run's FUTA wages are
- *   its state's when it names one (`suta_<ST>`), as the run checks read
- *   them; a run naming none or several is listed, not allocated.
+ *   its state's when it paid in one state (`suta_<ST>` or
+ *   `suta_wages_<ST>` not zero; with none reported, a mapping's only
+ *   state); a run that paid in several, or in none named, is listed, not
+ *   allocated (core r105 item 0).
  * - **Line 12:** 8 + 9 + 10 + 11. **Line 13:** the deposits that cleared
- *   this year's FUTA, whenever made, and what a deposit made by the Q4 due
- *   date paid beyond it. **14** balance due, **15** overpayment.
+ *   this year's line 12 (earlier years' first, each by its own form),
+ *   whenever made, and what a deposit made by the Q4 due date paid beyond
+ *   it. **14** balance due, **15** overpayment.
  * - **Part 5 (16a–16d, 17):** the year's FUTA by quarter of pay date at
  *   0.6%, the credit reduction in the fourth quarter ("the associated
  *   liability should be recorded as being incurred in the fourth
@@ -38,12 +41,13 @@
  */
 import type { Fyo } from 'fyo';
 import { reportingPack, US_NONPROFIT } from 'models/statements/packWords';
+import { companyToday } from 'models/companyTimeZone';
 import { US_NONPROFIT_NO_FUTA } from './accounts';
 import { RunColumnTotal } from './checks';
 import { Tie } from './form941';
 import { PREVIEW_WORDS, readPayrollLedger, voucherEvents } from './liabilities';
 import { cents, fraction, pct, plus, times, toAmount } from './money';
-import { usPayrollYear } from './rates';
+import { US_PAYROLL_YEARS, usPayrollYear } from './rates';
 import { BusinessDays, daysBetween, quarterOf, returnDue } from './schedule';
 
 export interface Form940Quarter {
@@ -88,6 +92,32 @@ export interface Form940Preview {
   quarters: Form940Quarter[];
   ties: Tie[];
   notes: string[];
+  /**
+   * core r105 item 4: each note as a stable code and its params, index by
+   * index with `notes`, so a page words it in its own language (it never
+   * shows the English). Amounts are strings, as on the lines.
+   */
+  noteCodes: PayrollNote[];
+}
+
+/** A note as a code and params (core r105 item 4); see `noteCodes`. */
+export interface PayrollNote {
+  code: string;
+  params: Record<string, string | number | string[]>;
+}
+
+/** Notes kept two ways: the English, and the code with its params. */
+export function payrollNotes() {
+  const notes: string[] = [];
+  const noteCodes: PayrollNote[] = [];
+  return {
+    notes,
+    noteCodes,
+    add(code: string, params: PayrollNote['params'], text: string) {
+      notes.push(text);
+      noteCodes.push({ code, params });
+    },
+  };
 }
 
 const columnOf = (cols: RunColumnTotal[], c: string) =>
@@ -100,12 +130,15 @@ const columnOf = (cols: RunColumnTotal[], c: string) =>
  */
 export async function usForm940Preview(
   fyo: Fyo,
-  q: { year: number; asOf?: string }
+  q: { year: number; asOf?: string },
+  /** The clock, for a pin (core r105 item 3); the company's today from it. */
+  now: Date = new Date()
 ): Promise<Form940Preview> {
   const y = usPayrollYear(q.year);
   const from = `${q.year}-01-01`;
   const to = `${q.year}-12-31`;
-  const asOf = q.asOf ?? new Date().toISOString().slice(0, 10);
+  // S4-2 (verifier r67): the company's today (#84), not the machine's.
+  const asOf = q.asOf ?? (await companyToday(fyo, now));
   const l = await readPayrollLedger(fyo);
   const words = `${PREVIEW_WORDS} Form 940 for ${q.year}.`;
   const empty = {
@@ -127,69 +160,37 @@ export async function usForm940Preview(
       applies: false,
       runs: [],
       lines: null,
-      notes: [
-        (await reportingPack(fyo)) === US_NONPROFIT
-          ? US_NONPROFIT_NO_FUTA
-          : "This chart has no FUTA Payable account, so there's no Form 940 to show.",
-      ],
+      ...((await reportingPack(fyo)) === US_NONPROFIT
+        ? {
+            notes: [US_NONPROFIT_NO_FUTA],
+            noteCodes: [{ code: 'us_nonprofit_no_futa', params: {} }],
+          }
+        : {
+            notes: [
+              "This chart has no FUTA Payable account, so there's no Form 940 to show.",
+            ],
+            noteCodes: [{ code: 'f940_no_futa_account', params: {} }],
+          }),
     };
   const futaAccount = l.accounts.futa;
-  const notes: string[] = [];
+  const n = payrollNotes();
 
-  const runs = [...l.runsByEntry.values()]
-    .filter((r) => r.payDate >= from && r.payDate <= to)
-    .sort((x, z) => (x.payDate + x.name).localeCompare(z.payDate + z.name));
-
-  // Lines 3 and 7, and each run's state.
-  const net = plus(fraction(y.futaRate), fraction(y.futaMaxCredit), -1n);
-  let l3 = 0n;
-  let l7 = 0n;
-  const lacking: string[] = [];
-  const byState = new Map<string, bigint>();
-  const unallocated: Form940Preview['unallocated'] = [];
-  const byQuarter = new Map<string, bigint>();
-  let runFuta = 0n;
-  for (const r of runs) {
-    const gross = columnOf(r.columns, 'gross_pay');
-    const fw = columnOf(r.columns, 'futa_wages');
-    const futa = columnOf(r.columns, 'futa');
-    if (gross) l3 += cents(gross.total);
-    else lacking.push(`${r.name} (gross_pay)`);
-    if (!fw) {
-      lacking.push(`${r.name} (futa_wages)`);
-      continue;
-    }
-    const w = cents(fw.total);
-    l7 += w;
-    if (futa) runFuta += cents(futa.total);
-    const qq = quarterOf(r.payDate);
-    byQuarter.set(qq, (byQuarter.get(qq) ?? 0n) + w);
-    const states = r.columns
-      .map((c) => /^suta_([A-Z]{2})$/.exec(c.column)?.[1])
-      .filter((s): s is string => Boolean(s));
-    if (states.length === 1)
-      byState.set(states[0], (byState.get(states[0]) ?? 0n) + w);
-    else if (w !== 0n)
-      unallocated.push({ run: r.name, futaWages: toAmount(w), states });
-  }
-  const l6 = l3 - l7;
-  const l8 = times(l7, net);
-
-  // Schedule A and line 11.
-  const scheduleA = [...byState.entries()]
-    .filter(([st]) => y.futaCreditReductions[st])
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([state, w]) => {
-      const reduction = y.futaCreditReductions[state];
-      return {
-        state,
-        futaWages: toAmount(w),
-        reduction,
-        amount: toAmount(times(w, reduction)),
-      };
-    });
-  const l11 = scheduleA.reduce((s, a) => s + cents(a.amount), 0n);
-  const l12 = l8 + l11;
+  const {
+    runs,
+    l3,
+    l6,
+    l7,
+    l8,
+    l11,
+    l12,
+    lacking,
+    byState,
+    byQuarter,
+    unallocated,
+    runFuta,
+    scheduleA,
+    net,
+  } = futaLines(l, y, from, to);
   const states = [...byState.keys()].sort();
 
   // Part 5: each quarter's FUTA at 0.6%; the credit reduction in Q4.
@@ -205,9 +206,38 @@ export async function usForm940Preview(
 
   // The ledger: FUTA Payable's liabilities and deposits.
   const { liabilities, deposits } = voucherEvents(l, [futaAccount]);
-  const owedBefore = liabilities
-    .filter((e) => e.date < from)
-    .reduce((s, e) => s + e.amount, 0n);
+  const ledgerIn = (a: string, b: string) =>
+    liabilities
+      .filter((e) => e.date >= a && e.date <= b)
+      .reduce((s, e) => s + e.amount, 0n);
+  // What earlier years owed, year by year, oldest first: their postings,
+  // but for each year the rates table holds, its form's line 12 in their
+  // place (verifier r67 R1). A credit reduction the provider didn't
+  // accrue, paid late, then clears that year's form and isn't counted
+  // again in the next. Each year is floored at 0 on its own (r105 item
+  // 2): one year's over-accrual doesn't stand in for another's shortfall.
+  const earlierYears = new Set<number>(
+    US_PAYROLL_YEARS.filter((e) => e.year < q.year).map((e) => e.year)
+  );
+  for (const e of liabilities)
+    if (e.date < from) earlierYears.add(Number(e.date.slice(0, 4)));
+  const earlier = [...earlierYears]
+    .sort((a, b) => a - b)
+    .map((yr) => {
+      const pf = `${yr}-01-01`;
+      const pt = `${yr}-12-31`;
+      const posted = ledgerIn(pf, pt);
+      const py = US_PAYROLL_YEARS.find((e) => e.year === yr);
+      const owed = py ? futaLines(l, py, pf, pt).l12 : posted;
+      return {
+        year: yr,
+        left: owed > 0n ? owed : 0n,
+        /** The form's line 12 above FUTA Payable's postings that year. */
+        shortfall: py && owed > posted ? owed - posted : 0n,
+        /** What deposits made from this year's January 1 paid it. */
+        took: 0n,
+      };
+    });
   const owedYear = liabilities.filter((e) => e.date >= from && e.date <= to);
   const ledgerYear = owedYear.reduce((s, e) => s + e.amount, 0n);
   const fromRuns = owedYear
@@ -216,20 +246,29 @@ export async function usForm940Preview(
   const outside = owedYear.filter((e) => !e.run);
 
   // Deposits clear the oldest FUTA first: earlier years, then this one.
-  // Line 13 is what cleared this year's, whenever made, plus what a deposit
-  // made by the fourth quarter's due date paid beyond it (line 15).
+  // Line 13 is what cleared this year's form (line 12, not FUTA Payable's
+  // postings: verifier r67 R1), whenever made, plus what a deposit made by
+  // the fourth quarter's due date paid beyond it (line 15).
   const days = new BusinessDays();
   const q4Due = returnDue(`${q.year}-Q4`, days);
-  let before = owedBefore;
-  let left = ledgerYear;
+  let left = l12;
+  let early = 0n;
   let l13 = 0n;
   const applied: { date: string; amount: bigint }[] = [];
   for (const d of deposits) {
     let amt = d.amount;
-    const toBefore = amt < before ? amt : before > 0n ? before : 0n;
-    before -= toBefore;
-    amt -= toBefore;
-    if (amt <= 0n || d.ledgerDate < from) continue;
+    for (const e of earlier) {
+      if (amt <= 0n) break;
+      const take = amt < e.left ? amt : e.left;
+      e.left -= take;
+      amt -= take;
+      if (d.ledgerDate >= from) e.took += take;
+    }
+    if (amt <= 0n) continue;
+    if (d.ledgerDate < from) {
+      early += amt;
+      continue;
+    }
     const toYear = amt < left ? amt : left > 0n ? left : 0n;
     left -= toYear;
     amt -= toYear;
@@ -239,8 +278,46 @@ export async function usForm940Preview(
       applied.push({ date: d.ledgerDate, amount: toYear + beyond });
     }
   }
+  // S4-1 (verifier r67): a deposit before January 1 that no earlier
+  // year's FUTA took isn't counted, but it is named.
+  if (early > 0n)
+    n.add(
+      'f940_early_deposits',
+      { amount: toAmount(early), before: from },
+      `Deposits to FUTA Payable of ${toAmount(
+        early
+      )} made before ${from} cleared no earlier year's FUTA and aren't counted on line 13. If one was an overpayment you applied to this year, add it yourself.`
+    );
   const l14 = l12 > l13 ? l12 - l13 : 0n;
   const l15 = l13 > l12 ? l13 - l12 : 0n;
+  // r105 item 1 (verifier r67b S3): an earlier year whose form is above
+  // its postings (a credit reduction not accrued) is owed first, so this
+  // year's deposits may have paid it. Named when this year shows a balance
+  // due, with up to how much it took (at most that year's shortfall: the
+  // rest it took may be that year's own deposits, made in January).
+  for (const e of earlier) {
+    const took = e.took < e.shortfall ? e.took : e.shortfall;
+    if (took > 0n && l14 > 0n)
+      n.add(
+        'f940_earlier_year_first',
+        {
+          year: e.year,
+          shortfall: toAmount(e.shortfall),
+          took: toAmount(took),
+        },
+        `${e.year}'s Form 940 is ${toAmount(
+          e.shortfall
+        )} more than FUTA Payable's ${
+          e.year
+        } postings (a credit reduction the books didn't accrue). FUTA is paid oldest first, so up to ${toAmount(
+          took
+        )} of the deposits made from ${from} went to ${
+          e.year
+        } before this year, and line 13 here is lower by as much. If ${
+          e.year
+        }'s was paid outside FUTA Payable, record that payment against FUTA Payable and line 13 here rises by it.`
+      );
+  }
 
   // The deposits due: a quarter's FUTA plus what was carried, over $500,
   // by the last day of the next month; the deposits applied in date order.
@@ -319,6 +396,12 @@ export async function usForm940Preview(
   ties.push({
     tie: 'futa_account',
     ok: (diff < 0n ? -diff : diff) <= tol,
+    ...(shortByReduction
+      ? {
+          code: 'f940_futa_short_by_credit_reduction',
+          params: { amount: toAmount(l11) },
+        }
+      : {}),
     expected: toAmount(l12),
     actual: toAmount(ledgerYear),
     difference: toAmount(diff),
@@ -375,25 +458,49 @@ export async function usForm940Preview(
     actual: null,
     difference: null,
     note: unallocated.length
-      ? `Schedule A needs each state's FUTA wages; these runs name ${unallocated
+      ? `Schedule A needs each state's FUTA wages; these runs paid in ${unallocated
           .map(
             (u) =>
-              `${u.run}: ${u.states.length ? u.states.join(', ') : 'no state'}`
+              `${u.run}: ${
+                u.states.length ? u.states.join(', ') : 'no state named'
+              }`
           )
           .join('; ')}, so their FUTA wages (${toAmount(
           unallocated.reduce((s, u) => s + cents(u.futaWages), 0n)
-        )}) aren't given a state, and line 11 leaves them out.`
+        )}) aren't given a state, and line 11 leaves them out. Import such a run as one run per state, or give your preparer each state's FUTA wages for Schedule A.`
       : "Every run's FUTA wages are one state's.",
+    // core r105 item 4: the runs and their wages, for the page's words.
+    ...(unallocated.length
+      ? {
+          code: 'f940_runs_unallocated',
+          params: {
+            runs: unallocated.map((u) => u.run),
+            futaWages: toAmount(
+              unallocated.reduce((s, u) => s + cents(u.futaWages), 0n)
+            ),
+          },
+        }
+      : {}),
   });
 
-  notes.push(
+  n.add(
+    'f940_lines_4_5',
+    {},
     "Lines 4 and 5 need each employee's year (exempt payments, and what passed $7,000), which the runs don't keep: line 6 is line 3 less line 7, the provider's FUTA wages."
   );
-  notes.push(
+  n.add(
+    'f940_lines_9_10',
+    {},
     'Lines 9 and 10 are 0: Pacioli assumes every FUTA wage was subject to state unemployment tax and the state tax was paid on time; it holds no state returns. The preparer confirms it.'
   );
   if (scheduleA.length)
-    notes.push(
+    n.add(
+      'f940_credit_reduction',
+      {
+        year: q.year,
+        states: scheduleA.map((a) => a.state),
+        reductions: scheduleA.map((a) => a.reduction),
+      },
       `Credit reduction (Schedule A): ${scheduleA
         .map((a) => `${a.state} ${pct(a.reduction)}`)
         .join(', ')} in ${
@@ -401,11 +508,15 @@ export async function usForm940Preview(
       }, from the Department of Labor's list. It's owed with the fourth quarter's deposit and counted in Part 5's fourth quarter.`
     );
   if (!part5Required)
-    notes.push(
+    n.add(
+      'f940_part5_blank',
+      { over: y.deposit.futaDepositOver },
       `Part 5 is left blank: line 12 is $${y.deposit.futaDepositOver} or less.`
     );
   if (days.unknownYears.size)
-    notes.push(
+    n.add(
+      'holidays_unknown',
+      { years: [...days.unknownYears].map(String) },
       `${[...days.unknownYears].join(
         ', '
       )}'s legal holidays aren't in Pacioli yet: a due date then is moved past weekends only.`
@@ -444,6 +555,106 @@ export async function usForm940Preview(
       '17': part5Required ? toAmount(l12) : null,
     },
     ties,
-    notes,
+    notes: n.notes,
+    noteCodes: n.noteCodes,
+  };
+}
+
+/**
+ * A year's lines 3 to 12 from its runs (by pay date). Also used for the
+ * years before the one shown, so a deposit that cleared an earlier year's
+ * form isn't counted again (core-verify r67 R1).
+ */
+function futaLines(
+  l: Awaited<ReturnType<typeof readPayrollLedger>>,
+  y: ReturnType<typeof usPayrollYear>,
+  from: string,
+  to: string
+) {
+  const runs = [...l.runsByEntry.values()]
+    .filter((r) => r.payDate >= from && r.payDate <= to)
+    .sort((x, z) => (x.payDate + x.name).localeCompare(z.payDate + z.name));
+
+  // Lines 3 and 7, and each run's state.
+  const net = plus(fraction(y.futaRate), fraction(y.futaMaxCredit), -1n);
+  let l3 = 0n;
+  let l7 = 0n;
+  const lacking: string[] = [];
+  const byState = new Map<string, bigint>();
+  const unallocated: Form940Preview['unallocated'] = [];
+  const byQuarter = new Map<string, bigint>();
+  let runFuta = 0n;
+  for (const r of runs) {
+    const gross = columnOf(r.columns, 'gross_pay');
+    const fw = columnOf(r.columns, 'futa_wages');
+    const futa = columnOf(r.columns, 'futa');
+    if (gross) l3 += cents(gross.total);
+    else lacking.push(`${r.name} (gross_pay)`);
+    if (!fw) {
+      lacking.push(`${r.name} (futa_wages)`);
+      continue;
+    }
+    const w = cents(fw.total);
+    l7 += w;
+    if (futa) runFuta += cents(futa.total);
+    const qq = quarterOf(r.payDate);
+    byQuarter.set(qq, (byQuarter.get(qq) ?? 0n) + w);
+    // A run's state is one it paid in: its suta_ST or suta_wages_ST total
+    // isn't zero. A mapping with several states gives every run each
+    // state's columns (core r105 item 0, Product/UX r150 S2). With none
+    // reported, a mapping's only state is still the run's.
+    const named = [
+      ...new Set(
+        r.columns
+          .map((c) => /^suta(?:_wages)?_([A-Z]{2})$/.exec(c.column)?.[1])
+          .filter((s): s is string => Boolean(s))
+      ),
+    ];
+    const paidIn = named.filter((st) =>
+      r.columns.some(
+        (c) =>
+          (c.column === `suta_${st}` || c.column === `suta_wages_${st}`) &&
+          cents(c.total) !== 0n
+      )
+    );
+    const states = paidIn.length ? paidIn : named.length === 1 ? named : [];
+    if (states.length === 1)
+      byState.set(states[0], (byState.get(states[0]) ?? 0n) + w);
+    else if (w !== 0n)
+      unallocated.push({ run: r.name, futaWages: toAmount(w), states });
+  }
+  const l6 = l3 - l7;
+  const l8 = times(l7, net);
+
+  // Schedule A and line 11.
+  const scheduleA = [...byState.entries()]
+    .filter(([st]) => y.futaCreditReductions[st])
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([state, w]) => {
+      const reduction = y.futaCreditReductions[state];
+      return {
+        state,
+        futaWages: toAmount(w),
+        reduction,
+        amount: toAmount(times(w, reduction)),
+      };
+    });
+  const l11 = scheduleA.reduce((s, a) => s + cents(a.amount), 0n);
+  const l12 = l8 + l11;
+  return {
+    net,
+    runs,
+    l3,
+    l6,
+    l7,
+    l8,
+    l11,
+    l12,
+    lacking,
+    byState,
+    byQuarter,
+    unallocated,
+    runFuta,
+    scheduleA,
   };
 }

@@ -338,6 +338,13 @@ test('the draft: Art. 29 and 30(3) moves, the rest by code, totals equal; dry ru
     'CONFLICT',
     'a different opening for the date: CONFLICT'
   );
+  // agent r194 (verifier-2 r126 S3 1): a later day while one is live.
+  const later = await refusal(tt99, { ...INPUT, date: '2026-01-02' });
+  t.equal(
+    later?.code,
+    'CONFLICT',
+    'an opening on a later day while one is live: CONFLICT'
+  );
 
   // Through the gate like any other draft.
   const req = await run(tt99, 'request_batch_approval', {

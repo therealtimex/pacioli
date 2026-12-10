@@ -12,7 +12,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 import { today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -26,10 +26,13 @@ import {
   vatPeriodOf,
   vatReturnCsv,
   vatReturnFileName,
+  vatNotTheirsKey,
+  vatPeriodTo,
   vatReturnRefusalKey,
   type Declares,
   type VatReturn,
 } from '../lib/vatReturn';
+import { hiddenChartType } from '../lib/organizationType';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
@@ -107,8 +110,35 @@ function print() {
 }
 onBeforeUnmount(donePrinting);
 
-onMounted(view.load);
-watch(period, () => void view.load());
+/**
+ * ui r149 (Product/UX's v0.4.9 check S3): a household business or a
+ * micro-enterprise paying VAT as a % of revenue doesn't file 01/GTGT: one
+ * line says which form is its own. The page still reads 01/GTGT (the
+ * deduction method's) for whoever asks. A micro's group is the one in
+ * force on the period's last day (the books list's `micro`, by asOf).
+ */
+const hidden = computed(() => hiddenChartType(session.companyView));
+const microGroup = useLoad<number | null | undefined>(async () => {
+  if (hidden.value !== 'micro') return undefined;
+  // The period's last day, future ones too: a held change of group (it
+  // takes effect on a later day) is in force then.
+  const asOf = vatPeriodTo(period.value) || today();
+  const out = await api.view<{
+    accountingBooks?: { micro?: { group: number | null } | null };
+  }>(token(), 'accounting-books', { asOf });
+  return out.accountingBooks?.micro?.group ?? null;
+});
+const notTheirs = computed(() =>
+  vatNotTheirsKey(hidden.value, microGroup.data.value)
+);
+onMounted(() => {
+  void view.load();
+  if (hidden.value === 'micro') void microGroup.load();
+});
+watch(period, () => {
+  void view.load();
+  if (hidden.value === 'micro') void microGroup.load();
+});
 </script>
 
 <template>
@@ -119,6 +149,9 @@ watch(period, () => void view.load());
     <h1 class="text-2xl font-semibold">{{ t('vatReturn.title') }}</h1>
     <Alert tone="warn" data-test="vat-return-preview">{{
       t('vatReturn.preview')
+    }}</Alert>
+    <Alert v-if="notTheirs" tone="info" data-test="vat-return-not-theirs">{{
+      t(notTheirs, { group: String(microGroup.data.value ?? '') })
     }}</Alert>
 
     <div class="vat-return-controls flex flex-wrap items-end gap-4">

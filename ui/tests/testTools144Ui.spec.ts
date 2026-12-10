@@ -16,6 +16,7 @@ import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
+import { today } from '../src/lib/format';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -639,6 +640,12 @@ const MICRO = (regime: 'TT132' | 'TT58', group: number | null) => ({
   books: group === 1 ? ['VN-S1-DNSN'] : [],
   optionalBooks: [],
 });
+/**
+ * ui r149 (Product/UX r149 recheck S3 1): the line about MICRO's day,
+ * which isn't today (but on 1 June): "On {date}:", not "Today, {date}:".
+ */
+const GROUP_LINE =
+  `${YEAR}-06-01` === today() ? 'books.micro.group' : 'books.micro.groupOn';
 const booksList = (micro: Any) => ({
   accountingBooks: { count: 1, books: [S1], micro },
 });
@@ -674,7 +681,7 @@ test('tools r144 2a: Statutory forms for a micro-enterprise: the group’s books
           regime === 'TT132'
             ? [tt132, m['books.micro.noGroup']]
             : [
-                fillIn(m, 'books.micro.group', {
+                fillIn(m, GROUP_LINE, {
                   date: D(lang, `${YEAR}-06-01`),
                   group: '1',
                   words: GROUP1[lang as 'en'],
@@ -753,7 +760,7 @@ test('tools r144 2b: Accounting books for a micro-enterprise: the same lines und
         page.byTest('books-micro').map(flat),
         [
           fillIn(m, 'books.micro.tt132', { date: D(lang, `${YEAR}-01-01`) }),
-          fillIn(m, 'books.micro.group', {
+          fillIn(m, GROUP_LINE, {
             date: D(lang, `${YEAR}-06-01`),
             group: '1',
             words: GROUP1[lang as 'en'],

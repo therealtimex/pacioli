@@ -245,3 +245,475 @@ export function s12Long(longWord: string): AccountingBook {
     ],
   };
 }
+
+/**
+ * ui r149 (issue 116, 116-6): a micro-enterprise’s S2b-DNSN (costs by kind,
+ * Circular 58/2026) for 2027, group 4, as the server answered a synthetic
+ * company (agent-tools/tests/testMicroStatements116.spec.ts’s company S,
+ * read through the accounting-book view).
+ */
+export const S2B_DNSN: AccountingBook = {
+  book: {
+    id: 'VN-S2b-DNSN',
+    country: 'Vietnam',
+    name: {
+      local: 'Sổ chi tiết doanh thu, chi phí',
+      en: 'Revenue and costs book',
+    },
+    basis: 'Thông tư 58/2026/TT-BTC, Điều 6 khoản 2 điểm b (Mẫu số S2b-DNSN)',
+    source: {
+      text: 'Thông tư 58/2026/TT-BTC (25/5/2026), the forms in the body of Art. 6 and 7, as reproduced on a secondary site',
+      url: 'https://github.com/therealtimex/pacioli/blob/master/docs/statutory-forms.md',
+      kind: 'secondary',
+    },
+    status: 'preview',
+    statusNote:
+      "Layout read from a reproduction of TT58 (a secondary site), not from the Official Gazette: secondary. For groups 2 and 4 (CIT on taxable income). \"1. Doanh thu và thu nhập\" is the revenue and income accounts' credits − debits (511, 515, 711), a line per document. \"2. Chi phí\" is the cost accounts' debits − credits (632, 635, 642, 811), a line per document in the form's six kinds a–đ, e. TT133 posts costs by function and the form asks for them by nature, so each posting's kind is read from its other side: the account credited for a cost (334 and the insurances: b; 214: c; 152–156: a; a supplier, money or prepaid: d), 635 is đ and 811 e, anything else e; a voucher crediting several accounts is shared by their amounts (Pacioli's own map, a preview until an accountant answers Q-116-6). Cost of sales (a) is the ledger's (Pacioli's FIFO or moving average); S2c-DNSN prices what goes out at the period's weighted average and shows the difference on a row of its own. Closing entries, and an opening entry that starts the books on the period's first day, are not revenue or costs. The CIT rows are the ledger's 3334, as in S3a-DNSN: the balance before the period (1); in the period, a debit up to its entry's money credits is paid (3), the rest is payable (2); (4) = (1) + (2) − (3). CIT expense (821) is in neither part.",
+  },
+  fromDate: '2027-01-01',
+  toDate: '2027-12-31',
+  currency: 'VND',
+  columns: [
+    {
+      key: 'voucherNo',
+      code: 'A',
+      label: {
+        local: 'Số hiệu',
+        en: 'Number',
+      },
+      group: {
+        local: 'Hóa đơn, Chứng từ',
+        en: 'Invoice or voucher',
+      },
+      amount: false,
+    },
+    {
+      key: 'voucherDate',
+      code: 'B',
+      label: {
+        local: 'Ngày, tháng',
+        en: 'Date',
+      },
+      group: {
+        local: 'Hóa đơn, Chứng từ',
+        en: 'Invoice or voucher',
+      },
+      amount: false,
+    },
+    {
+      key: 'description',
+      code: 'C',
+      label: {
+        local: 'Diễn giải',
+        en: 'Description',
+      },
+      group: null,
+      amount: false,
+    },
+    {
+      key: 'amount',
+      code: '1',
+      label: {
+        local: 'Số tiền',
+        en: 'Amount',
+      },
+      group: null,
+      amount: true,
+    },
+  ],
+  filters: {
+    account: null,
+    party: null,
+  },
+  sections: [
+    {
+      key: 'taxOpening',
+      account: null,
+      party: null,
+      heading: '',
+      rows: [
+        {
+          kind: 'openingPayable',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description: 'Số thuế TNDN còn phải nộp đầu kỳ (1)',
+            amount: '0.00',
+          },
+        },
+        {
+          kind: 'movements',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description: 'Số phát sinh trong kỳ',
+            amount: '',
+          },
+        },
+      ],
+      opening: '0.00',
+      debit: '0.00',
+      credit: '0.00',
+      closing: '0.00',
+    },
+    {
+      key: 'revenue',
+      account: null,
+      party: null,
+      heading: '1. Doanh thu và thu nhập',
+      rows: [
+        {
+          kind: 'entry',
+          cells: {
+            voucherNo: 'JV-1006',
+            voucherDate: '2027-02-10',
+            description: 'Bán hàng',
+            amount: '100000.00',
+          },
+          reference: {
+            referenceType: 'JournalEntry',
+            referenceName: 'JV-1006',
+          },
+        },
+        {
+          kind: 'groupTotal',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description: 'Cộng',
+            amount: '100000.00',
+          },
+        },
+      ],
+      opening: '0.00',
+      debit: '0.00',
+      credit: '0.00',
+      closing: '0.00',
+    },
+    {
+      key: 'costs',
+      account: null,
+      party: null,
+      heading: '2. Chi phí',
+      rows: [
+        {
+          kind: 'groupTotal',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description: 'Cộng (a + b + c + d + đ + e)',
+            amount: '94419.00',
+          },
+        },
+      ],
+      opening: '0.00',
+      debit: '0.00',
+      credit: '0.00',
+      closing: '0.00',
+    },
+    {
+      key: 'cost|a',
+      account: null,
+      party: null,
+      heading:
+        'a) Chi phí nguyên liệu, vật liệu, nhiên liệu, năng lượng, hàng hóa sử dụng vào sản xuất, kinh doanh',
+      rows: [
+        {
+          kind: 'groupTotal',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description: 'Cộng',
+            amount: '0.00',
+          },
+        },
+      ],
+      opening: '0.00',
+      debit: '0.00',
+      credit: '0.00',
+      closing: '0.00',
+    },
+    {
+      key: 'cost|b',
+      account: null,
+      party: null,
+      heading:
+        'b) Chi phí tiền lương, tiền công, các khoản phụ cấp, bảo hiểm bắt buộc và các khoản chi trả cho người lao động',
+      rows: [
+        {
+          kind: 'entry',
+          cells: {
+            voucherNo: 'JV-1013',
+            voucherDate: '2027-04-30',
+            description: 'Lương',
+            amount: '20000.00',
+          },
+          reference: {
+            referenceType: 'JournalEntry',
+            referenceName: 'JV-1013',
+          },
+        },
+        {
+          kind: 'groupTotal',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description: 'Cộng',
+            amount: '20000.00',
+          },
+        },
+      ],
+      opening: '0.00',
+      debit: '0.00',
+      credit: '0.00',
+      closing: '0.00',
+    },
+    {
+      key: 'cost|c',
+      account: null,
+      party: null,
+      heading:
+        'c) Chi phí khấu hao tài sản cố định phục vụ cho hoạt động sản xuất, kinh doanh',
+      rows: [
+        {
+          kind: 'entry',
+          cells: {
+            voucherNo: 'JV-1015',
+            voucherDate: '2027-06-30',
+            description: 'Depreciation for 2027-06 (1 asset)',
+            amount: '11419.00',
+          },
+          reference: {
+            referenceType: 'JournalEntry',
+            referenceName: 'JV-1015',
+          },
+        },
+        {
+          kind: 'groupTotal',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description: 'Cộng',
+            amount: '11419.00',
+          },
+        },
+      ],
+      opening: '0.00',
+      debit: '0.00',
+      credit: '0.00',
+      closing: '0.00',
+    },
+    {
+      key: 'cost|d',
+      account: null,
+      party: null,
+      heading:
+        'd) Chi phí dịch vụ mua ngoài như điện, nước, điện thoại, internet, vận chuyển, thuê tài sản, sửa chữa, …',
+      rows: [
+        {
+          kind: 'entry',
+          cells: {
+            voucherNo: 'JV-1007',
+            voucherDate: '2027-02-20',
+            description: 'Mua dịch vụ',
+            amount: '60000.00',
+          },
+          reference: {
+            referenceType: 'JournalEntry',
+            referenceName: 'JV-1007',
+          },
+        },
+        {
+          kind: 'groupTotal',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description: 'Cộng',
+            amount: '60000.00',
+          },
+        },
+      ],
+      opening: '0.00',
+      debit: '0.00',
+      credit: '0.00',
+      closing: '0.00',
+    },
+    {
+      key: 'cost|đ',
+      account: null,
+      party: null,
+      heading: 'đ) Chi phí trả lãi tiền vay vốn sản xuất, kinh doanh',
+      rows: [
+        {
+          kind: 'groupTotal',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description: 'Cộng',
+            amount: '0.00',
+          },
+        },
+      ],
+      opening: '0.00',
+      debit: '0.00',
+      credit: '0.00',
+      closing: '0.00',
+    },
+    {
+      key: 'cost|e',
+      account: null,
+      party: null,
+      heading:
+        'e) Các khoản chi khác phục vụ trực tiếp hoạt động sản xuất, kinh doanh',
+      rows: [
+        {
+          kind: 'entry',
+          cells: {
+            voucherNo: 'JV-1011',
+            voucherDate: '2027-03-31',
+            description: 'Lệ phí môn bài',
+            amount: '3000.00',
+          },
+          reference: {
+            referenceType: 'JournalEntry',
+            referenceName: 'JV-1011',
+          },
+        },
+        {
+          kind: 'groupTotal',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description: 'Cộng',
+            amount: '3000.00',
+          },
+        },
+      ],
+      opening: '0.00',
+      debit: '0.00',
+      credit: '0.00',
+      closing: '0.00',
+    },
+    {
+      key: 'taxDue',
+      account: null,
+      party: null,
+      heading: '',
+      rows: [
+        {
+          kind: 'payable',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description: 'Tổng số thuế TNDN phải nộp trong kỳ (2)',
+            amount: '4000.00',
+          },
+        },
+        {
+          kind: 'paid',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description: 'Số thuế TNDN đã nộp trong kỳ (3)',
+            amount: '0.00',
+          },
+        },
+        {
+          kind: 'closingPayable',
+          cells: {
+            voucherNo: '',
+            voucherDate: '',
+            description:
+              'Số thuế TNDN còn phải nộp cuối kỳ {(4) = (1) + (2) – (3)}',
+            amount: '4000.00',
+          },
+        },
+      ],
+      alsoReads: [
+        {
+          referenceType: 'JournalEntry',
+          referenceName: 'JV-1016',
+        },
+      ],
+      opening: '0.00',
+      debit: '0.00',
+      credit: '0.00',
+      closing: '0.00',
+    },
+  ],
+  totals: {
+    debit: '94419.00',
+    credit: '100000.00',
+  },
+  checks: [
+    {
+      id: 'revenue-equals-ledger',
+      label: {
+        local:
+          'Doanh thu và thu nhập = số phát sinh các tài khoản doanh thu, thu nhập (Bảng cân đối tài khoản)',
+        en: "The book's revenue and income = those accounts' movements (trial balance)",
+      },
+      ties: true,
+      differences: [],
+    },
+    {
+      id: 'costs-equal-ledger',
+      label: {
+        local:
+          'Chi phí = số phát sinh các tài khoản chi phí (Bảng cân đối tài khoản)',
+        en: "The book's costs = the cost accounts' movements (trial balance)",
+      },
+      ties: true,
+      differences: [],
+    },
+    {
+      id: 'tax-due-equals-trial-balance',
+      label: {
+        local:
+          'Số thuế còn phải nộp đầu kỳ và cuối kỳ = Bảng cân đối tài khoản',
+        en: "The tax due at the start and at the end = the trial balance's",
+      },
+      ties: true,
+      differences: [],
+    },
+  ],
+  micro: {
+    spans: [
+      {
+        fromDate: '2027-01-01',
+        toDate: '2027-12-31',
+        groups: [4],
+        regime: 'TT58',
+        regimeNote: null,
+      },
+    ],
+    note: null,
+  },
+};
+
+/**
+ * ui r149: the same book over a fiscal year still on Circular 132 (one
+ * that began before 1 July 2026): the figures, with the server's TT132
+ * note (regional/vnMicro.ts MICRO_REGIMES, Q-116-2).
+ */
+export const S2B_DNSN_TT132: AccountingBook = {
+  ...S2B_DNSN,
+  fromDate: '2026-01-01',
+  toDate: '2026-12-31',
+  micro: {
+    spans: [
+      {
+        fromDate: '2026-01-01',
+        toDate: '2026-12-31',
+        groups: [4],
+        regime: 'TT132',
+        regimeNote: {
+          en: 'This fiscal year started before 1 July 2026, so it is on Circular 132/2018, not Circular 58/2026 (Art. 12). Circular 58 has no transitional clause for a year already running on 1 July 2026, and Pacioli has no Circular 132 books: the figures are shown, but no Circular 58 form is printed for this year. Open question Q-116-2, for an accountant.',
+          vi: 'Năm tài chính này bắt đầu trước ngày 01/7/2026 nên áp dụng Thông tư 132/2018, không phải Thông tư 58/2026 (Điều 12). Thông tư 58 không có điều khoản chuyển tiếp cho năm tài chính đang thực hiện tại ngày 01/7/2026, và Pacioli không có sổ theo Thông tư 132: số liệu vẫn hiển thị nhưng không in biểu mẫu Thông tư 58 cho năm này. Câu hỏi mở Q-116-2, cần kế toán trả lời.',
+          pl: 'Ten rok obrotowy zaczął się przed 1 lipca 2026, więc obowiązuje okólnik 132/2018, nie 58/2026 (art. 12). Okólnik 58 nie ma przepisu przejściowego dla roku trwającego 1 lipca 2026, a Pacioli nie ma ksiąg według okólnika 132: liczby są pokazane, ale żaden formularz okólnika 58 nie jest drukowany za ten rok. Otwarte pytanie Q-116-2 dla księgowego.',
+        },
+      },
+    ],
+    note: null,
+  },
+};
