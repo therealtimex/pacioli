@@ -379,8 +379,11 @@ const ENTERTAINMENT =
  */
 const FEDERAL_INCOME_TAX =
   'federal income tax, the self-employment tax included: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following")';
+// Income tax only (core2 r138e, verifier-2 r138d S3-1): Line 23 deducts
+// "Federal highway use tax." and "Federal unemployment tax paid.", and a
+// business's federal excise and fuel taxes are taxes on 23 too.
 const FEDERAL_INCOME_TAX_WORDS =
-  /federal\b.*\btax|income tax(es)? expense|provision for income tax/i;
+  /federal\b.*\bincome tax|income tax(es)? expense|provision for income tax/i;
 /**
  * core2 r138d (Product/UX r138c S3): the owner's self-employment tax is
  * never a Schedule C deduction (Line 23: "Federal income taxes, including
