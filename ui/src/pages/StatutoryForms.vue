@@ -459,8 +459,10 @@ let pointerFollowed = false;
 let earlierFollowed = false;
 watch(
   () => list.data.value,
-  () => {
-    if (!earlierFollowed) return;
+  (data) => {
+    // ui r151b (verifier-2 r111 S3-1): a read first sets the data to null;
+    // keep the flag until the list is there to focus.
+    if (!earlierFollowed || !data) return;
     earlierFollowed = false;
     void nextTick(() => document.getElementById('form-choice')?.focus());
   }

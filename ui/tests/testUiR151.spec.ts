@@ -152,13 +152,16 @@ function formsMocks(
   });
 }
 
-const dayOf = (asOf: string | undefined) =>
-  asOf && asOf < '2027-01-01' ? 'tt133' : 'household';
-function byDayMocks(reads: Any[]) {
+const dayOf = (asOf: string | undefined, later = 'household') =>
+  asOf && asOf < '2027-01-01' ? 'tt133' : later;
+function byDayMocks(reads: Any[], later = 'household', slow = false) {
   return apiMocks({
     view: async (_tk: string, name: string, q: Any = {}) => {
       reads.push([name, q.asOf]);
-      const type = dayOf(q.asOf);
+      // ui r151b: as over the network, the answer comes a task later (after
+      // the page's ticks), not within the same microtasks.
+      if (slow) await new Promise((r) => setTimeout(r, 0));
+      const type = dayOf(q.asOf, later);
       if (name === 'statutory-forms')
         return {
           statutoryForms: {
@@ -189,26 +192,43 @@ function byDayMocks(reads: Any[]) {
 }
 
 /** A recording document: getElementById and querySelector focus. */
+/**
+ * ui r151b (verifier-2 r111 S3-1): like a real document, it finds only what
+ * the mounted page shows now (`page`), so a focus tried while the list is
+ * still being read (its data null) finds nothing, as it did live.
+ */
 function recordFocus() {
   const g = globalThis as Any;
   const saved = g.document;
   const calls: string[] = [];
+  const at: { page: Any } = { page: null };
+  const found = (test: string, key: string) =>
+    at.page && at.page.byTest(test).length
+      ? { focus: () => calls.push(key) }
+      : null;
   g.document = {
     ...(saved ?? {}),
-    getElementById: (id: string) => ({ focus: () => calls.push(`#${id}`) }),
-    querySelector: (sel: string) => ({ focus: () => calls.push(sel) }),
+    getElementById: (id: string) => found(id, `#${id}`),
+    querySelector: (sel: string) => {
+      const m = /^\[data-test=([\w-]+)\]$/.exec(sel);
+      return m ? found(m[1], sel) : null;
+    },
   };
-  return { calls, restore: () => void (g.document = saved) };
+  return { calls, at, restore: () => void (g.document = saved) };
 }
-/** Follow a router-link: its own handlers (the page's and navigate). */
+/**
+ * Follow a router-link: its handlers (navigate, then the page's @click), all
+ * in the one click, as the browser calls them. ui r151b: awaiting navigate
+ * before the page's handler (r151) let the reread's null step pass before
+ * the page knew of the click, which hid verifier-2 r111 S3-1.
+ */
 async function follow(n: TestNode | null) {
-  for (const h of [n?.props.onClick].flat())
-    if (typeof h === 'function')
-      await (h as (e: unknown) => unknown)({
-        preventDefault() {},
-        button: 0,
-        defaultPrevented: false,
-      });
+  const e = { preventDefault() {}, button: 0, defaultPrevented: false };
+  const done = [n?.props.onClick]
+    .flat()
+    .filter((h): h is (e: unknown) => unknown => typeof h === 'function')
+    .map((h) => h(e));
+  await Promise.all(done);
   await settle(10);
 }
 const history = (to: string) => ({
@@ -363,6 +383,34 @@ test('ui r151 2: Books says until when the earlier type’s books read, with a l
       '',
       'a period after the change: no line'
     );
+    // verifier-2 r111 S4-1: only a household gets the line; a company that
+    // became a micro-enterprise (its own books, B01-DNSN) doesn't.
+    th.clearTypeHistory();
+    await th.loadTypeHistory('sample-r149', async () => {
+      const h = history('2026-12-09');
+      h.organizationTypes.types[1].organizationType = 'micro';
+      return h;
+    });
+    asOwner('en', 'micro');
+    const micro = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
+      route: '/books?from=2026-01-01&to=2027-01-31',
+      mocks: byDayMocks([], 'micro'),
+    });
+    try {
+      await settle(10);
+      t.deepEqual(
+        [
+          flat(micro.one('books-earlier-type')),
+          !!micro.one('books-forms-link'),
+        ],
+        ['', false],
+        'micro after tt133: no earlier-type line (and not the tt133 paragraph: micro’s own)'
+      );
+    } finally {
+      micro.unmount();
+    }
+    th.clearTypeHistory();
+    await th.loadTypeHistory('sample-r149', async () => history('2026-12-09'));
     const before = await look('en', '/books?from=2026-01-01&to=2026-12-09');
     t.equal(before.line, '', 'a period before the change: no line');
     t.deepEqual(
@@ -385,8 +433,9 @@ test('ui r151 5a: after the earlier type’s link, focus goes to the form choice
     asOwner('en', 'household');
     const forms = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
       route: '/forms?from=2026-01-01&to=2027-01-31',
-      mocks: byDayMocks([]),
+      mocks: byDayMocks([], 'household', true),
     });
+    f.at.page = forms;
     try {
       await settle(10);
       f.calls.length = 0;
@@ -402,8 +451,9 @@ test('ui r151 5a: after the earlier type’s link, focus goes to the form choice
     }
     const books = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
       route: '/books?from=2026-01-01&to=2027-01-31',
-      mocks: byDayMocks([]),
+      mocks: byDayMocks([], 'household', true),
     });
+    f.at.page = books;
     try {
       await settle(10);
       f.calls.length = 0;
@@ -470,7 +520,21 @@ test('ui r151 5b: earlierTypeIn, the history’s question both pages ask', async
 });
 
 test('ui r151 4: the year’s CSV: ties in box order, line 13’s and Schedule A’s notes in the note column; vi “Chuyển từ quý trước” (Product/UX r150 recheck S4s)', async (t) => {
-  const { payrollYearCsv } = await import('../src/lib/payrollYear');
+  const { payrollYearCsv, w3TiesInOrder } = await import(
+    '../src/lib/payrollYear'
+  );
+  // verifier-2 r111 S4-2: the runs' tie after box 2 by its own key, not by
+  // the input's order.
+  t.deepEqual(
+    w3TiesInOrder(
+      ['box_3', 'box_2_runs', 'box_2', 'box_1'].map((tie) => ({
+        tie,
+        ok: true,
+      })) as Any
+    ).map((x: Any) => x.tie),
+    ['box_1', 'box_2', 'box_2_runs', 'box_3'],
+    'box_2_runs after box_2, though it came first'
+  );
   const { PAYROLL_YEAR_CA } = await import('../gallery/sample/payrollYear');
   const year = {
     ...PAYROLL_YEAR_CA,
