@@ -8,15 +8,18 @@
  * same once: one load reads each view once, on open and on Show (useLoad,
  * watched by value as ui r143 made it). "Preview, not filed" is on top and
  * where an owner would act on a figure. Print and CSV as the VAT return.
+ * v2 (Product/UX): the deposit schedule is read for the year, so the
+ * page says what's past due from its other quarters above the one shown.
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { t } from '../lib/session';
-import { today } from '../lib/format';
+import { amt, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import {
   PAYROLL_YEARS,
+  pastDueElsewhere,
   payrollInputsOf,
   payrollQueries,
   payrollRefusalKey,
@@ -77,6 +80,10 @@ const view = useLoad<{ taxes: PayrollTaxes } | { refused: string }>(
 );
 const taxes = computed(() =>
   view.data.value && 'taxes' in view.data.value ? view.data.value.taxes : null
+);
+/** Past due in the year's other quarters, said above the quarter (S3-1). */
+const pastDue = computed(() =>
+  taxes.value ? pastDueElsewhere(taxes.value) : []
 );
 const refused = computed(() =>
   view.data.value && 'refused' in view.data.value
@@ -219,6 +226,38 @@ onBeforeUnmount(donePrinting);
     <p v-if="view.loading.value && !taxes" class="text-text-muted">
       {{ t('app.loading') }}
     </p>
+
+    <Alert v-if="pastDue.length" tone="warn" data-test="payroll-taxes-past-due">
+      <ul class="space-y-1">
+        <li v-for="x in pastDue" :key="x.quarter">
+          {{
+            t('payrollTaxes.pastDue', {
+              quarter: t('payrollTaxes.heading', {
+                quarter: x.q,
+                year: x.year,
+              }),
+              amount: amt(x.amount, 'USD'),
+            })
+          }}
+          <RouterLink
+            :to="{
+              name: 'payroll-taxes',
+              query: { year: x.year, quarter: x.q },
+            }"
+            class="underline"
+            data-test="payroll-taxes-past-due-link"
+            >{{
+              t('payrollTaxes.pastDueOpen', {
+                quarter: t('payrollTaxes.heading', {
+                  quarter: x.q,
+                  year: x.year,
+                }),
+              })
+            }}</RouterLink
+          >
+        </li>
+      </ul>
+    </Alert>
 
     <PayrollTaxesSheet v-if="taxes" :taxes="taxes" />
   </main>

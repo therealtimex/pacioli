@@ -15,6 +15,9 @@ import { amt, day } from '../lib/format';
 import {
   agencyKey,
   FORM_941_LINES,
+  priorQuarterZero,
+  quarterDues,
+  scheduleInForce,
   TWO_COLUMNS,
   type DueRow,
   type PayrollTaxes,
@@ -31,8 +34,15 @@ const f = computed(() => props.taxes.form941);
 const s = computed(() => props.taxes.schedule);
 const isZero = (v: string) => Number(v) === 0;
 
-/** Why the schedule is what it is, in words. */
-const why = computed(() => {
+/** The schedule in force for the quarter shown (Product/UX v1 S2). */
+const inForce = computed(() => scheduleInForce(props.taxes));
+/** The quarter's own dues (the schedule is the year's). */
+const dues = computed(() => quarterDues(props.taxes));
+/** The $2,500 caveat: the quarter before had no taxes (Product/UX S3-2). */
+const priorZero = computed(() => priorQuarterZero(props.taxes));
+
+/** The year's schedule (lookback, stated, carried), in words. */
+const yearWhy = computed(() => {
   const b = s.value.schedule;
   const lb = b.lookback;
   if (b.basis === 'lookback')
@@ -57,27 +67,49 @@ const why = computed(() => {
     return t('payrollTaxes.why.carried', { year: s.value.year - 1 });
   return t('payrollTaxes.why.unknown', { from: day(lb.from) });
 });
-/** The $100,000 day this year, and the switch it makes. */
-const nextDay = computed(() =>
-  s.value.nextDay.length
-    ? t(
-        s.value.becameSemiweekly
-          ? 'payrollTaxes.why.nextDaySwitch'
-          : 'payrollTaxes.why.nextDay',
-        {
-          days: s.value.nextDay.map((d) => day(d)).join(', '),
-          since: day(s.value.becameSemiweekly),
-          year: s.value.year,
-          next: s.value.year + 1,
-        }
-      )
-    : ''
+/**
+ * Why, first: the $100,000 day when it made the quarter semiweekly (in
+ * part or all of it), else the year's schedule.
+ */
+const why = computed(() =>
+  inForce.value.since
+    ? t('payrollTaxes.why.switched', {
+        day: day(inForce.value.hundredK),
+        since: day(inForce.value.since),
+        year: s.value.year,
+        next: s.value.year + 1,
+      })
+    : yearWhy.value
 );
-const scheduleName = computed(() =>
-  s.value.schedule.value
-    ? t(`payrollTaxes.schedule.${s.value.schedule.value}`)
-    : t('payrollTaxes.schedule.unknown')
-);
+/**
+ * Then: the year's schedule before the switch, for a switched quarter; or
+ * the $100,000 day later in the year (or one that switched nothing).
+ */
+const nextDay = computed(() => {
+  if (inForce.value.since)
+    return t('payrollTaxes.why.before', { why: yearWhy.value });
+  if (!s.value.nextDay.length) return '';
+  const p = {
+    days: s.value.nextDay.map((d) => day(d)).join(', '),
+    since: day(s.value.becameSemiweekly),
+    year: s.value.year,
+    next: s.value.year + 1,
+  };
+  return s.value.becameSemiweekly
+    ? t('payrollTaxes.why.nextDayLater', p)
+    : t('payrollTaxes.why.nextDay', p);
+});
+const scheduleName = computed(() => {
+  const v = inForce.value.value;
+  if (v === 'switch')
+    return t('payrollTaxes.schedule.switch', {
+      until: day(inForce.value.hundredK),
+      since: day(inForce.value.since),
+    });
+  return v
+    ? t(`payrollTaxes.schedule.${v}`)
+    : t('payrollTaxes.schedule.unknown');
+});
 
 function status(d: DueRow) {
   return t(`payrollTaxes.status.${d.status}`, {
@@ -148,7 +180,7 @@ const agencies = computed(() => props.taxes.liabilities.agencies);
       </h2>
       <p class="flex flex-wrap items-center gap-2">
         <Badge
-          :variant="s.schedule.value ? 'outline' : 'warning'"
+          :variant="inForce.value ? 'outline' : 'warning'"
           data-test="payroll-taxes-schedule-value"
           >{{ scheduleName }}</Badge
         >
@@ -164,11 +196,7 @@ const agencies = computed(() => props.taxes.liabilities.agencies);
       <p class="text-sm text-text-muted">
         {{ t('payrollTaxes.duesNotFiled') }}
       </p>
-      <p
-        v-if="!s.dues.length"
-        class="text-sm"
-        data-test="payroll-taxes-no-dues"
-      >
+      <p v-if="!dues.length" class="text-sm" data-test="payroll-taxes-no-dues">
         {{
           s.schedule.value
             ? t('payrollTaxes.noDues')
@@ -198,7 +226,7 @@ const agencies = computed(() => props.taxes.liabilities.agencies);
           </thead>
           <tbody>
             <tr
-              v-for="d in s.dues"
+              v-for="d in dues"
               :key="`${d.kind}/${d.from}/${d.due}`"
               :data-status="d.status"
               data-test="payroll-taxes-due"
@@ -226,6 +254,13 @@ const agencies = computed(() => props.taxes.liabilities.agencies);
           </tbody>
         </table>
       </Card>
+      <p v-if="priorZero" class="text-sm" data-test="payroll-taxes-prior-zero">
+        {{
+          t('payrollTaxes.priorZero', {
+            prior: t('payrollTaxes.heading', priorZero),
+          })
+        }}
+      </p>
       <p class="text-sm text-text-muted">{{ t('payrollTaxes.noPenalty') }}</p>
     </section>
 

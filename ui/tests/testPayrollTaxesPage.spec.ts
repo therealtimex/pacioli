@@ -341,10 +341,15 @@ test('103p b2: Q2: the $100,000 day, semiweekly after; short and unpaid; line 16
   });
   try {
     await settle(8);
-    const nd = page.text('payroll-taxes-next-day');
+    // v2: the switch is the quarter's why; the year's lookback after it.
+    const why = page.text('payroll-taxes-why');
     t.ok(
-      /reached \$100,000/.test(nd) && /semiweekly from/.test(nd),
-      `the $100,000 day and the switch: ${nd}`
+      /reached \$100,000/.test(why) && /semiweekly from/.test(why),
+      `the $100,000 day and the switch: ${why}`
+    );
+    t.ok(
+      page.text('payroll-taxes-next-day').startsWith('Before that: Monthly'),
+      'then the lookback, as before the switch'
     );
     t.deepEqual(
       page.byTest('payroll-taxes-due').map((n) => n.props['data-status']),
@@ -352,8 +357,9 @@ test('103p b2: Q2: the $100,000 day, semiweekly after; short and unpaid; line 16
       'the next-day due short, June’s unpaid'
     );
     const st = page.byTest('payroll-taxes-status').map(flat);
-    t.ok(/^Short: 10\.00 paid, 43 days past due$/.test(st[0]), st[0]);
-    t.ok(/^Unpaid, 13 days past due$/.test(st[1]), st[1]);
+    // The samples are measured to 2026-12-09 (v2).
+    t.ok(/^Short: 10\.00 paid, 205 days past due$/.test(st[0]), st[0]);
+    t.ok(/^Unpaid, 175 days past due$/.test(st[1]), st[1]);
     t.ok(
       page.text('payroll-taxes-dues').includes('$100,000: next business day'),
       'the next-day kind in words'
@@ -430,7 +436,7 @@ test('103p d: refusals in words; the CSV', async (t) => {
     'becameSemiweekly,2026-05-16',
     '16,semiweekly,113730.00',
     '16 day,2026-05-15,111200.00',
-    'next-day,2026-05-15,2026-05-15,111200.00,2026-05-18,10.00,,short,43',
+    'next-day,2026-05-15,2026-05-15,111200.00,2026-05-18,10.00,,short,205',
     '5a,410000.00,50840.00',
   ])
     t.ok(csv.includes(`${row}\r\n`), `CSV: ${row}`);
@@ -618,11 +624,15 @@ test('103p v2 g2 (Product/UX S3-1): what is past due from other quarters, near t
       page.before('payroll-taxes-past-due', 'payroll-taxes-dues'),
       'above the quarter’s deposits'
     );
-    const link = page.byTest('payroll-taxes-past-due-link')[0];
-    t.deepEqual(
-      link?.props.to,
-      { name: 'payroll-taxes', query: { year: '2026', quarter: '2' } },
-      'a link to Q2'
+    const link = page.one('payroll-taxes-past-due-link');
+    const href = String(
+      link?.props.href ??
+        allNodes(link!).find((n) => n.props.href)?.props.href ??
+        ''
+    );
+    t.ok(
+      /\/payroll-taxes\?year=2026&quarter=2$/.test(href),
+      `a link to Q2: ${href}`
     );
     t.equal(
       page.byTest('payroll-taxes-due').length,

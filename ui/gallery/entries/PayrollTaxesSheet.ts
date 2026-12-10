@@ -5,6 +5,7 @@ import { defineEntry } from '../types';
 import {
   PAYROLL_Q1_LATE,
   PAYROLL_Q2_SWITCH,
+  PAYROLL_Q3_SEMIWEEKLY,
   PAYROLL_UNKNOWN,
 } from '../sample/payrollTaxes';
 
@@ -54,6 +55,12 @@ export default defineEntry({
       label:
         'A $100,000 day: due next business day (short), semiweekly after; line 16 Schedule B',
       render: () => sheet(PAYROLL_Q2_SWITCH),
+    },
+    {
+      id: 'semiweekly',
+      kind: 'other',
+      label: 'Semiweekly all quarter after the $100,000 day; no payroll',
+      render: () => sheet(PAYROLL_Q3_SEMIWEEKLY),
     },
     {
       id: 'unknown',

@@ -3,7 +3,9 @@
  * views give them (agent-tools usPayrollTaxes.ts, core r98's readers):
  *
  * - `GET /api/view/form-941?year&quarter&stated` → `{ form941 }`;
- * - `GET /api/view/deposit-schedule?year&quarter&stated` → `{ depositSchedule }`;
+ * - `GET /api/view/deposit-schedule?year&stated` → `{ depositSchedule }`
+ *   (the year's: the sheet shows the quarter's dues, and the page what's
+ *   past due from the year's other quarters);
  * - `GET /api/view/payroll-liabilities?from&to` → `{ payrollLiabilities }`.
  *
  * Every answer is a read-only preview: Pacioli never files or pays. This
@@ -79,7 +81,10 @@ export interface DepositSchedule {
   dues: DueRow[];
   nextDay: string[];
   becameSemiweekly: string | null;
-  /** Quarters a covered prior quarter without taxes kept from the $2,500 rule (v2). */
+  /**
+   * The year's quarters whose prior quarter had no taxes ("2026-Q1"):
+   * Pacioli doesn't count that as under $2,500; a preparer may (v2).
+   */
   priorQuarterZero?: string[];
   notes: string[];
 }
@@ -180,9 +185,87 @@ export function payrollQueries(i: PayrollInputs) {
   return {
     address: { year: i.year, quarter: i.quarter, ...stated },
     form941: { year: i.year, quarter: i.quarter, ...stated },
-    schedule: { year: i.year, quarter: i.quarter, ...stated },
+    schedule: { year: i.year, ...stated },
     liabilities: quarterDates(i.year, i.quarter),
   };
+}
+
+/** "2026-Q2", as core keys a due's quarter. */
+export const quarterKey = (f: Pick<Form941, 'year' | 'quarter'>) =>
+  `${f.year}-Q${f.quarter}`;
+
+/** The quarter's own dues (the schedule is read for the year). */
+export function quarterDues(p: PayrollTaxes): DueRow[] {
+  const k = quarterKey(p.form941);
+  return p.schedule.dues.filter((d) => d.quarter === k);
+}
+
+/**
+ * The schedule in force for the quarter shown (Product/UX v1 S2), by the
+ * rule line 16 uses (form941.ts): semiweekly once the company became
+ * semiweekly on or before the quarter's first day; "switch" when it became
+ * so inside the quarter (monthly until the $100,000 day, semiweekly
+ * after); else the year's (lookback, stated or carried).
+ */
+export type ScheduleInForce = DepositScheduleValue | 'switch' | null;
+export function scheduleInForce(p: PayrollTaxes): {
+  value: ScheduleInForce;
+  /** The $100,000 day that made it semiweekly, when it did by now. */
+  hundredK: string | null;
+  since: string | null;
+} {
+  const s = p.schedule;
+  const since = s.becameSemiweekly;
+  const { from, to } = quarterDates(
+    String(p.form941.year),
+    String(p.form941.quarter)
+  );
+  const hundredK = since
+    ? [...s.nextDay].sort().find((d) => d < since) ?? null
+    : null;
+  if (since && since <= from) return { value: 'semiweekly', hundredK, since };
+  if (since && since <= to) return { value: 'switch', hundredK, since };
+  return { value: s.schedule.value, hundredK: null, since: null };
+}
+
+/**
+ * What's still unpaid or short and past due in the year's other quarters
+ * (Product/UX v1 S3-1): by quarter, the amount less what was paid.
+ */
+export function pastDueElsewhere(
+  p: PayrollTaxes
+): { quarter: string; year: string; q: string; amount: string }[] {
+  const k = quarterKey(p.form941);
+  const by = new Map<string, number>();
+  for (const d of p.schedule.dues)
+    if (d.quarter !== k && (d.status === 'unpaid' || d.status === 'short'))
+      by.set(
+        d.quarter,
+        (by.get(d.quarter) ?? 0) +
+          Math.round(Number(d.amount) * 100) -
+          Math.round(Number(d.paid) * 100)
+      );
+  return [...by.entries()]
+    .filter(([, cents]) => cents > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([quarter, cents]) => ({
+      quarter,
+      year: quarter.slice(0, 4),
+      q: quarter.slice(-1),
+      amount: (cents / 100).toFixed(2),
+    }));
+}
+
+/** The prior quarter of the one shown, when it had no taxes ($2,500 caveat). */
+export function priorQuarterZero(
+  p: PayrollTaxes
+): { year: number; quarter: number } | null {
+  if (!(p.schedule.priorQuarterZero ?? []).includes(quarterKey(p.form941)))
+    return null;
+  const q = p.form941.quarter;
+  return q === 1
+    ? { year: p.form941.year - 1, quarter: 4 }
+    : { year: p.form941.year, quarter: q - 1 };
 }
 
 /** A refusal's words (an i18n key), or null for another error. */
@@ -243,24 +326,34 @@ export function agencyKey(a: Agency): { key: string; code: string } {
 }
 
 /**
- * Everything on the page as a CSV: the quarter, the schedule and why, the
- * 941 lines, line 16, the dues, the ties, the agencies. Plain values, as
+ * Everything on the page as a CSV: the quarter, the schedule in force for
+ * it and why, what's past due from the year's other quarters, the 941
+ * lines, line 16, the quarter's dues, the ties, the agencies. Plain values, as
  * the views give them; the preview words first.
  */
 export function payrollTaxesCsv(p: PayrollTaxes): string {
   const f = p.form941;
   const s = p.schedule;
+  const inForce = scheduleInForce(p);
+  const switched = inForce.since !== null;
   const rows: string[][] = [
     ['preview', f.words],
     ['year', String(f.year)],
     ['quarter', String(f.quarter)],
-    ['schedule', s.schedule.value ?? ''],
-    ['scheduleBasis', s.schedule.basis ?? ''],
+    [
+      'schedule',
+      inForce.value === 'switch'
+        ? 'monthly-then-semiweekly'
+        : inForce.value ?? '',
+    ],
+    ['scheduleBasis', switched ? '100000-day' : s.schedule.basis ?? ''],
     ['lookbackFrom', s.schedule.lookback.from],
     ['lookbackTo', s.schedule.lookback.to],
     ['lookbackTotal', s.schedule.lookback.total ?? ''],
     ['nextDay', s.nextDay.join(' ')],
     ['becameSemiweekly', s.becameSemiweekly ?? ''],
+    ['priorQuarterZero', priorQuarterZero(p) ? 'yes' : ''],
+    ...pastDueElsewhere(p).map((x) => ['pastDue', x.quarter, x.amount]),
     [],
     ['line', 'column1', 'column2'],
     ...FORM_941_LINES.map(([l]) =>
@@ -284,7 +377,7 @@ export function payrollTaxesCsv(p: PayrollTaxes): string {
       'status',
       'daysLate',
     ],
-    ...s.dues.map((d) => [
+    ...quarterDues(p).map((d) => [
       d.kind,
       d.from,
       d.to,

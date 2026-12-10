@@ -126,12 +126,14 @@ Round 4 (task 103p) wires round 2's readers to the agent, the views and a page. 
 | `get_deposit_schedule`    | `GET /api/view/deposit-schedule?year&quarter&stated&asOf` | a year's (or a quarter's) schedule and why, each due with its state |
 | `get_form_941`            | `GET /api/view/form-941?year&quarter&stated&asOf`         | a quarter's lines, line 16, the quarter's dues, the ties and notes  |
 
-- **US companies only.** Elsewhere: `BUSINESS_RULE_VIOLATION`, `details.reason` `PAYROLL_NOT_US`. A year the rates table lacks (2025 and 2026 today): `VALIDATION_ERROR` on the field that gave it, `details.reason` `PAYROLL_YEAR_UNKNOWN`, in core's words.
+- **US companies only.** Elsewhere: `BUSINESS_RULE_VIOLATION`, `details.reason` `PAYROLL_NOT_US`. For the 941 and the deposit schedule, a year the rates table lacks (2025 and 2026 today): `VALIDATION_ERROR` on the field that gave it, `details.reason` `PAYROLL_YEAR_UNKNOWN`, in core's words. The liabilities read only the ledger, so they read any year.
 - **A stated schedule** (`stated`: monthly or semiweekly) is a call input, used only where the books don't reach the lookback period. It isn't stored.
+- **A $100,000 day on a quarter's last day** (March 31) makes the company semiweekly the next day, in the next quarter: that quarter keeps the monthly box and no Schedule B (Instructions for Schedule B: "If you became a semiweekly schedule depositor during the quarter, you must complete Schedule B for the entire quarter").
 - **Who reads the views:** the owner, a named approver and a viewer (#95's rule: summaries yes, people's pay no). None carries a person: the 941 is totals, the schedule is dues by date, and the liabilities view keeps each deposit's date and amount only (no voucher, so no memo, reference or party). The agent key is refused (403) and reads through the tools.
 - **The page:** Reports → Payroll taxes, for a US company. Pick a year and quarter (the last quarter ended by default); when the books don't reach the lookback, pick the schedule too. It shows:
-  - the schedule and why: the lookback amount against $50,000, a stated schedule, or the day taxes reached $100,000 and the switch to semiweekly;
-  - the deposits due, each paid on time, late (by its days), short, unpaid (days past due) or not yet due;
+  - the schedule in force for the quarter shown and why: the lookback amount against $50,000, a stated schedule, or, once taxes reached $100,000 on a day, semiweekly ("Monthly until 2026-05-15, semiweekly from 2026-05-16" in the quarter of the switch), as line 16 has it;
+  - what's still unpaid and past due from the year's other quarters, with a link to each, above the quarter (the page reads the year's schedule);
+  - the quarter's deposits due, each paid on time, late (by its days), short, unpaid (days past due) or not yet due; when the quarter before had no taxes, the $2,500 caveat (`priorQuarterZero`): if the preparer counts that quarter as under $2,500, these may be paid with the return and none is late;
   - Form 941 by line, the balance due or overpayment, and line 16's box with the months or Schedule B's days;
   - the ties to the books, said plainly (line 3 against the runs, line 7's rounding, postings outside a run, runs missing a wage column);
   - what's owed by agency: at the start, added, paid or corrected, owed at the end, with the deposits by date and amount;
