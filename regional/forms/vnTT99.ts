@@ -1068,6 +1068,8 @@ const TRADING_SECURITIES = ['121'];
 export const VN_B03_DN: FormDefinition = {
   id: 'VN-B03-DN',
   country: 'Vietnam',
+  // core2 116-3: books starting mid-span are brought in once (60).
+  openingBroughtIn: true,
   name: L(
     'Báo cáo lưu chuyển tiền tệ (Theo phương pháp gián tiếp) (Mẫu số B03-DN)',
     'Cash flow statement, indirect method (form B03-DN)'

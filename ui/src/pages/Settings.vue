@@ -47,9 +47,17 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { ApiError, isTokenRefusal, type ApproverAction } from '../lib/api';
+import {
+  ApiError,
+  isTokenRefusal,
+  type ApproverAction,
+  type MicroTaxGroupSettings,
+  type OrganizationTypeRequest,
+} from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
-import { session, t } from '../lib/session';
+import { isOwnerSignIn, session, t } from '../lib/session';
+import { addDays } from '../lib/periodClose';
+import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
 import { amt, whenBare, zoned } from '../lib/format';
 import {
   computerZone,
@@ -137,6 +145,77 @@ const offerComputer = computed(
 const orgType = ref<string | null>(null);
 const orgTypes = ref<OrganizationTypeOption[]>([]);
 const otNew = ref('');
+/**
+ * tools r144 (issue 116): a change into or out of micro waiting for its day (a
+ * fiscal year's start), from the settings' `organizationTypeChange`; null
+ * when none waits.
+ */
+const otHeld = ref<{ value: string; effectiveFrom: string } | null>(null);
+/**
+ * tools r144b (issue 116, Product/UX S2 on r144): a micro-enterprise's tax group
+ * (the settings' `microTaxGroup`: today's, or from the day micro takes
+ * effect), set on this card by the owner (MicroTaxGroupForm).
+ */
+const microGroup = ref<MicroTaxGroupSettings | null>(null);
+/** The group in force, in words, or the server's words asking for one. */
+const microGroupLine = computed(() => {
+  const m = microGroup.value;
+  if (!m) return '';
+  if (m.group === null) {
+    const w = (m.missing ?? {}) as Record<string, string>;
+    return w[session.lang] ?? w.en ?? '';
+  }
+  const g = m.groups.find((x) => x.group === m.group);
+  const w = (g?.words ?? {}) as Record<string, string>;
+  return t('settings.microGroup.state', {
+    group: String(m.group),
+    words: w[session.lang] ?? w.en ?? '',
+    date: m.effectiveFrom ?? m.asOf,
+  });
+});
+/** The form's first day: the stretch's start with no group yet, else the day shown. */
+const microGroupFrom = computed(() =>
+  microGroup.value
+    ? microGroup.value.group === null
+      ? microGroup.value.stretchFrom ?? microGroup.value.asOf
+      : microGroup.value.asOf
+    : ''
+);
+async function onGroupSaved(out: {
+  group: number;
+  effectiveFrom: string;
+  changed: boolean;
+  actionId: string | null;
+}) {
+  await load();
+  const g = microGroup.value?.groups.find((x) => x.group === out.group);
+  const w = (g?.words ?? {}) as Record<string, string>;
+  notice.value = out.changed
+    ? t('settings.microGroup.saved', {
+        group: String(out.group),
+        words: w[session.lang] ?? w.en ?? '',
+        date: out.effectiveFrom,
+        id: out.actionId ?? '',
+      })
+    : t('settings.unchanged');
+  await nextTick();
+  document.querySelector<HTMLElement>('[data-test=settings-notice]')?.focus();
+}
+/**
+ * tools r144b (Product/UX S3 1): a change into or out of micro waits for a
+ * fiscal year's start; the confirmation says which, before "Yes".
+ */
+const otWaits = computed(() => {
+  const p = pending.value;
+  if (p.kind !== 'orgType' || p.value === orgType.value) return '';
+  if (p.value !== 'micro' && orgType.value !== 'micro') return '';
+  const cv = session.companyView;
+  if (!cv?.fiscalYearStart || !cv.fiscalYearEnd) return '';
+  return t('settings.orgType.confirmWaits', {
+    thisStart: cv.fiscalYearStart,
+    nextStart: addDays(cv.fiscalYearEnd, 1),
+  });
+});
 const otReason = ref('');
 const otReasonMissing = ref(false);
 const route = useRoute();
@@ -206,6 +285,8 @@ async function load() {
       : null;
     keepZone(s.settings);
     orgType.value = s.settings.organizationType ?? null;
+    otHeld.value = s.settings.organizationTypeChange ?? null;
+    microGroup.value = s.settings.microTaxGroup ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
@@ -314,6 +395,40 @@ async function askType() {
  * ui r143 (Product/UX S3-2): the notice says the chart too: once the type
  * changed, the company's chart is the type's (replaced, or already it).
  */
+/** A type in words, with the server's label when the page has none. */
+function typeLabel(value: string | null | undefined) {
+  return value
+    ? typeWords(value, t, orgTypes.value.find((x) => x.value === value)?.label)
+    : t('settings.orgType.none');
+}
+/**
+ * tools r144 (issue 116): what the type request did, when the server says
+ * (`organizationTypeRequest`): held for a day, already set for it, taken
+ * back; else null (changed today: typeChanged).
+ */
+function typeRequestWords(
+  r: OrganizationTypeRequest | undefined,
+  id: string
+): string | null {
+  if (!r) return null;
+  const date = r.effectiveFrom ?? '';
+  if (r.takenBack)
+    return t('settings.orgType.takenBack', { date, now: typeLabel(r.now), id });
+  if (r.held && r.changed)
+    return t('settings.orgType.heldSet', {
+      type: typeLabel(r.value),
+      date,
+      now: typeLabel(r.now),
+      id,
+    });
+  if (r.held)
+    return t('settings.orgType.heldAlready', {
+      type: typeLabel(r.value),
+      date,
+      now: typeLabel(r.now),
+    });
+  return null;
+}
 function typeChanged(value: string | null | undefined, id: string) {
   const type = typeWords(value, t);
   const chart = orgTypes.value.find((x) => x.value === value)?.chartOfAccounts;
@@ -328,6 +443,13 @@ function typeChanged(value: string | null | undefined, id: string) {
  */
 const otCanChange = computed(() =>
   orgTypes.value.some((x) => x.available && x.value !== orgType.value)
+);
+/**
+ * tools r144: with a change held, choosing today's type takes it back (the
+ * server's take-back), so Change is offered for it.
+ */
+const otTakesBack = computed(
+  () => otHeld.value !== null && otNew.value === orgType.value
 );
 const otLater = computed(() => typesLater(orgTypes.value, t));
 /**
@@ -366,6 +488,7 @@ function typeRefusal(err: ApiError): string | null {
     issue?: number;
     chart?: { from?: string | null; to?: string | null };
     inUse?: { schemaName: string; count: number }[];
+    pending?: { value?: string; effectiveFrom?: string };
   };
   const key = `settings.orgType.refused.${d.reason ?? ''}`;
   if (!d.reason || t(key) === key) return null;
@@ -377,6 +500,9 @@ function typeRefusal(err: ApiError): string | null {
       orgTypes.value.find((x) => x.value === value)?.label
     ),
     issue: String(d.issue ?? ''),
+    held: typeLabel(d.pending?.value),
+    date: d.pending?.effectiveFrom ?? '',
+    now: typeLabel(orgType.value),
     from: d.chart?.from ?? t('settings.orgType.ownChart'),
     to: d.chart?.to ?? '',
     inUse: (d.inUse ?? [])
@@ -500,7 +626,13 @@ async function send() {
       thAmount.value = '';
     }
     await load();
-    notice.value = !out.changed
+    const typeRequest =
+      p.kind === 'orgType'
+        ? typeRequestWords(out.organizationTypeRequest, out.actionId ?? '')
+        : null;
+    notice.value = typeRequest
+      ? typeRequest
+      : !out.changed
       ? t('settings.unchanged')
       : p.kind === 'second'
       ? t('settings.changed', {
@@ -869,6 +1001,17 @@ function zoneChange(a: ApproverAction): string {
             })
           }}
         </p>
+        <p v-if="otHeld" class="font-semibold" data-test="org-type-held">
+          {{
+            t('settings.orgType.held', {
+              date: otHeld.effectiveFrom,
+              type: typeLabel(otHeld.value),
+            })
+          }}
+        </p>
+        <p v-if="otHeld" class="text-sm text-text-muted">
+          {{ t('settings.orgType.heldWhy') }}
+        </p>
       </div>
       <p v-if="!otCanChange && otLater" data-test="org-type-later">
         {{ otLater }}
@@ -896,6 +1039,12 @@ function zoneChange(a: ApproverAction): string {
         <HelpText v-if="otBrings" data-test="org-type-brings">{{
           otBrings
         }}</HelpText>
+        <HelpText v-if="otTakesBack && otHeld" data-test="org-type-take-back">{{
+          t('settings.orgType.takeBackHelp', {
+            date: otHeld.effectiveFrom,
+            type: typeLabel(otHeld.value),
+          })
+        }}</HelpText>
       </div>
       <p v-else-if="otBrings" data-test="org-type-brings">{{ otBrings }}</p>
       <div v-if="otCanChange" class="space-y-2">
@@ -921,12 +1070,37 @@ function zoneChange(a: ApproverAction): string {
       </div>
       <Button
         v-if="otCanChange"
-        :disabled="!otNew || otNew === orgType"
+        :disabled="!otNew || (otNew === orgType && !otHeld)"
         data-test="org-type-change"
         @click="askType"
       >
         {{ t('settings.orgType.change') }}
       </Button>
+      <!-- tools r144b: a micro-enterprise's tax group, set here by the owner. -->
+      <section
+        v-if="microGroup"
+        class="space-y-2 border-t border-border pt-3"
+        data-test="micro-tax-group"
+      >
+        <h3 class="font-semibold">{{ t('settings.microGroup.title') }}</h3>
+        <p class="text-sm text-text-muted">
+          {{ t('settings.microGroup.what') }}
+        </p>
+        <p class="font-semibold" data-test="micro-tax-group-state">
+          {{ microGroupLine }}
+        </p>
+        <MicroTaxGroupForm
+          v-if="isOwnerSignIn()"
+          :key="`${microGroup.group}|${microGroup.effectiveFrom}|${microGroup.asOf}`"
+          :groups="microGroup.groups"
+          :current="microGroup.group"
+          :default-from="microGroupFrom"
+          @saved="onGroupSaved"
+        />
+        <p v-else class="text-sm" data-test="micro-tax-group-owner-only">
+          {{ t('settings.microGroup.ownerOnly') }}
+        </p>
+      </section>
     </Card>
 
     <!-- #95: who else signs in: named approvers and viewers (their page). -->
@@ -1044,9 +1218,14 @@ function zoneChange(a: ApproverAction): string {
                 { state: thresholdWords(pending.value) }
               )
             : pending.kind === 'orgType'
-            ? t('settings.orgType.confirm', {
-                type: typeWords(pending.value, t),
-              })
+            ? otHeld && pending.value === orgType
+              ? t('settings.orgType.confirmTakeBack', {
+                  type: typeLabel(otHeld.value),
+                  date: otHeld.effectiveFrom,
+                })
+              : t('settings.orgType.confirm', {
+                  type: typeWords(pending.value, t),
+                })
             : pending.kind === 'zone'
             ? pending.value === null
               ? t(
@@ -1081,6 +1260,7 @@ function zoneChange(a: ApproverAction): string {
               : t(next ? 'settings.confirm.onWhat' : 'settings.confirm.offWhat')
           }}
         </p>
+        <p v-if="otWaits" data-test="settings-confirm-waits">{{ otWaits }}</p>
       </template>
       <div class="space-y-2">
         <p class="font-semibold">
@@ -1143,7 +1323,13 @@ function zoneChange(a: ApproverAction): string {
           data-test="settings-send"
           @click="send"
         >
-          {{ t('settings.confirm.send') }}
+          {{
+            t(
+              pending.kind === 'orgType' && otHeld && pending.value === orgType
+                ? 'settings.orgType.takeBackSend'
+                : 'settings.confirm.send'
+            )
+          }}
         </Button>
       </template>
     </Dialog>

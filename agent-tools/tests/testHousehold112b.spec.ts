@@ -322,6 +322,8 @@ test('3. business-line shares round to the currency minor unit (whole đồng fo
 const DNSN_BOOKS = [
   'VN-S1-DNSN',
   'VN-S2a-DNSN',
+  'VN-S2b-DNSN',
+  'VN-S2c-DNSN',
   'VN-S2d-DNSN',
   'VN-S3a-DNSN',
   'VN-S3b-DNSN',

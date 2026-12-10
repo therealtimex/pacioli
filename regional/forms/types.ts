@@ -213,6 +213,12 @@ export interface FormLine {
   /** Shown for information; no total refers to it (e.g. "of which"). */
   memo?: boolean;
   /**
+   * core2 r127: a line with no source that someone else fills says who,
+   * in words, where its figures would be (the result, the CSV, the PDF):
+   * "The accountant writes this note." (regional/forms/fill.ts).
+   */
+  fill?: Label;
+  /**
    * #108: a figure only a check reads (e.g. B03-DNN's 70 against B01a-DNN's
    * 110): in the result, flagged, but not printed (CSV, PDF).
    */
@@ -259,6 +265,15 @@ export interface FormDefinition {
   kind: FormKind;
   columns: FormColumn[];
   columnLabels: Partial<Record<FormColumn, Label>>;
+  /**
+   * core2 116-3 (verifier-2 r127 S3 1), a cash flow form (B03): when the
+   * books start inside a period, after its first day, with an opening
+   * entry, that entry is balances brought in (the cash flow statement's
+   * 60), so the account lines leave its rows out of the period (01's
+   * profit, 16's tax paid). A P&L form over such a span keeps them (B02
+   * reads the year's revenue).
+   */
+  openingBroughtIn?: boolean;
   /** Period forms: leave year-end closing entries out of movements. */
   excludeClosingEntries?: boolean;
   /**

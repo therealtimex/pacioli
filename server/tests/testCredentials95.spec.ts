@@ -392,6 +392,9 @@ const VIEWER_ALLOWED = new Set([
     // ledgers and F01 they repeat; the book's PDF stays the approver's.
     'accounting-books',
     'accounting-book',
+    // agent r191: the types in force since the books began, for the
+    // Reports link a viewer sees.
+    'organization-types',
     // #103 round 4 (task 103p, lead's acceptance of PLAN): US payroll tax
     // previews, nothing per person in any of them.
     'payroll-liabilities',

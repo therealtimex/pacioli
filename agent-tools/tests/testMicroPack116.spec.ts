@@ -830,6 +830,16 @@ test('4f. a group set in an undone micro stretch doesn’t carry into the next o
     [null, yearStart, 'string'],
     'no group yet: GET asks for one, for the stretch from this year’s start'
   );
+  // tools r144 (verifier-2 r102 S4 2): a first stretch had no group before.
+  t.deepEqual(
+    [
+      fresh.missing.en.includes('carry over'),
+      fresh.missing.vi.includes('không được chuyển sang'),
+      fresh.missing.pl.includes('nie przechodzi'),
+    ],
+    [false, false, false],
+    'a first stretch: no "doesn’t carry over" (en, vi, pl)'
+  );
   // Step 2: a group from today.
   const g1 = await setGroup(fyo, 'revenuePercent', 'revenuePercent', today);
   t.equal(g1.status, 200, 'step 2: group 1 from today');
@@ -865,6 +875,15 @@ test('4f. a group set in an undone micro stretch doesn’t carry into the next o
       shown.missing.vi.includes(nextYearStart) &&
       shown.missing.pl.includes(nextYearStart),
     'GET asks for a group from that day, in en, vi and pl'
+  );
+  t.deepEqual(
+    [
+      shown.missing.en.includes('doesn’t carry over'),
+      shown.missing.vi.includes('không được chuyển sang'),
+      shown.missing.pl.includes('nie przechodzi dalej'),
+    ],
+    [true, true, true],
+    'after step 2’s group: "doesn’t carry over" (en, vi, pl; tools r144)'
   );
   t.equal(
     await typeStretchStartOn(fyo, nextYearStart),
@@ -942,6 +961,78 @@ test('4d. agents cannot set it: the agent token, no token, the agent tool; no ag
     (await fyo.db.getAllRaw('MicroTaxGroup', { fields: ['name'] })).length,
     0,
     'no row'
+  );
+});
+
+test('4h. a held change says so: held from the next year’s start, asked again already set, the agent’s context, taken back (tools r144)', async (t) => {
+  const fyo = await company('tt133');
+  const { today, yearStart, nextYearStart } = await days(fyo);
+  await journal(fyo, today);
+  const held = await setType(fyo, 'micro');
+  const r = held.payload.organizationTypeRequest;
+  t.deepEqual(
+    [r.value, r.changed, r.held, r.takenBack, r.effectiveFrom, r.now],
+    ['micro', true, true, false, nextYearStart, 'tt133'],
+    'held: micro from the next year’s start; tt133 until then'
+  );
+  t.ok(
+    r.words.startsWith(
+      `Set to change to Micro-enterprise (Circular 58/2026) from ${nextYearStart}`
+    ) && r.words.includes('stays Small or medium enterprise'),
+    `the words say held and from which day: ${r.words}`
+  );
+  t.equal(held.payload.settings.organizationType, 'tt133', 'the type today');
+  const again = await setType(fyo, 'micro');
+  const a = again.payload.organizationTypeRequest;
+  t.deepEqual(
+    [again.payload.changed, a.changed, a.held, a.effectiveFrom, a.now],
+    [false, false, true, nextYearStart, 'tt133'],
+    'asked again: nothing changed, still held for that day'
+  );
+  t.ok(
+    a.words.startsWith('Nothing changed: the type is already set to change') &&
+      a.words.includes(nextYearStart),
+    `already set for that day: ${a.words}`
+  );
+  const ctx = (await invokeAgentTool(fyo, 'get_company_context', {}))
+    .result as Json;
+  t.deepEqual(
+    [ctx.organizationType, ctx.organizationTypeChange],
+    ['tt133', { value: 'micro', effectiveFrom: nextYearStart }],
+    'get_company_context: the type today and the change held'
+  );
+  const back = await setType(fyo, 'tt133');
+  const b = back.payload.organizationTypeRequest;
+  t.deepEqual(
+    [b.changed, b.held, b.takenBack, b.effectiveFrom, b.now],
+    [true, false, true, nextYearStart, 'tt133'],
+    'taken back'
+  );
+  t.ok(b.words.startsWith('The change waiting for'), b.words);
+  const ctx2 = (await invokeAgentTool(fyo, 'get_company_context', {}))
+    .result as Json;
+  t.notOk('organizationTypeChange' in ctx2, 'nothing held after');
+  // Nothing posted: micro at once, from this year's start, not held.
+  const fresh = await company('tt133');
+  const now = await setType(fresh, 'micro');
+  const n = now.payload.organizationTypeRequest;
+  t.deepEqual(
+    [n.changed, n.held, n.effectiveFrom, n.now],
+    [true, false, (await days(fresh)).yearStart, 'micro'],
+    'nothing posted: micro now, not held'
+  );
+  t.equal(yearStart, (await days(fresh)).yearStart, 'same fiscal year');
+  const none = await setType(fresh, 'micro');
+  t.deepEqual(
+    [none.payload.organizationTypeRequest.held, none.payload.changed],
+    [false, false],
+    'already micro: nothing changed, nothing held'
+  );
+  t.notOk(
+    'organizationTypeRequest' in
+      (await settings(fresh, { requireSecondApprover: false, ...who('x') }))
+        .payload,
+    'no type asked: no organizationTypeRequest'
   );
 });
 

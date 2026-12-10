@@ -20,10 +20,16 @@ import {
   storedOrganizationType,
 } from 'models/organizationType';
 
+/** Whether `type` keeps TT133's chart hidden (household, micro). */
+export function isHiddenChartType(type: string | null | undefined): boolean {
+  return (
+    !!type && !!ORGANIZATION_TYPES.find((t) => t.value === type)?.hiddenChart
+  );
+}
+
 /**
- * The company's type on `day` (today when not given: the lists, which
- * have no period) when its chart is hidden (the type's `hiddenChart`),
- * else null.
+ * The company's type on `day` (today when not given: the lists without
+ * asOf) when its chart is hidden (the type's `hiddenChart`), else null.
  */
 export async function hiddenChartType(
   fyo: Fyo,
@@ -32,10 +38,7 @@ export async function hiddenChartType(
   const type = day
     ? await organizationTypeOn(fyo, day)
     : await storedOrganizationType(fyo);
-  if (!type) return null;
-  return ORGANIZATION_TYPES.find((t) => t.value === type)?.hiddenChart
-    ? type
-    : null;
+  return isHiddenChartType(type) ? type : null;
 }
 
 /**

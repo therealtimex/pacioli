@@ -14,7 +14,9 @@
  *   credits (111, 112), unless it debits revenue (511: a sales return).
  *   A fine paid with it (811) is not tax;
  * - a refund: the rest of the input credits, up to the entry's money
- *   debits, unless it credits anything else (a purchase return);
+ *   debits, unless it credits anything else but income (a purchase
+ *   return; interest received with the refund, 515, or a gain, 711, does
+ *   not make it one);
  * - else input (on 133, debit − credit: a purchase return lowers it) or
  *   output (on 33311, credit − debit: a sales return lowers it), a row per
  *   document.
@@ -152,8 +154,17 @@ export async function vatBook(
     doc.paid = salesReturn ? zero() : least(outRest, credits(isMoney));
     doc.output = credits(isOut).sub(outRest.sub(doc.paid));
     const inRest = inCredit.sub(deducted);
+    // core2 r127 (verifier-2 r126b S3 1): income credited beside a refund
+    // (interest on it, 515; a rounding gain, 711) does not make it a
+    // purchase return: only a credit on another account (the goods, an
+    // asset, an expense) does.
+    const isIncome = (a: string) => /^[57]/.test(chart.code(a) ?? '');
     const purchaseReturn = rows.some(
-      (r) => !isVat(r.account) && !isMoney(r.account) && netOf(r).isNegative()
+      (r) =>
+        !isVat(r.account) &&
+        !isMoney(r.account) &&
+        !isIncome(r.account) &&
+        netOf(r).isNegative()
     );
     doc.refunded = purchaseReturn ? zero() : least(inRest, debits(isMoney));
     doc.input = debits(isIn).sub(inRest.sub(doc.refunded));

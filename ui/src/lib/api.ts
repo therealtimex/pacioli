@@ -986,6 +986,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         organizationType?: string;
         /** issue 112: a household business's tax status, from a day. */
         householdTaxStatus?: { status: string; effectiveFrom: string };
+        /** tools r144b (issue 116): a micro-enterprise's tax group, from a day. */
+        microTaxGroup?: { vat: string; cit: string; effectiveFrom: string };
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -995,6 +997,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         settings: ApprovalSettings;
         changed: boolean;
         actionId: string | null;
+        /** tools r144: what a type request did (only when one was sent). */
+        organizationTypeRequest?: OrganizationTypeRequest;
       }>(token, 'POST', 'api/approvals/settings', body),
 
     /** #11: the approver actions (the settings' audit log), newest first. */
@@ -1128,6 +1132,57 @@ export interface ApprovalSettings {
    */
   organizationType?: string | null;
   organizationTypes?: OrganizationTypeOption[];
+  /**
+   * issue 116 (tools r144 on the page): a change into or out of micro waiting
+   * for its day, a fiscal year's start; absent when none waits.
+   */
+  organizationTypeChange?: { value: string; effectiveFrom: string };
+  /**
+   * issue 116 (tools r144b on the page): a micro-enterprise's tax group, today
+   * or from the day micro takes effect (`asOf`); absent for any other
+   * company.
+   */
+  microTaxGroup?: MicroTaxGroupSettings;
+}
+
+/** One of Circular 58/2026's four tax groups (Art. 4(1)). */
+export interface MicroTaxGroupOption {
+  group: number;
+  vat: string;
+  cit: string;
+  article: string;
+  books: string[];
+  words: { en: string; vi: string; pl: string };
+}
+
+/** The settings' `microTaxGroup` (agent-tools/micro.ts). */
+export interface MicroTaxGroupSettings {
+  asOf: string;
+  /** The first day of the micro stretch in force; null: micro since setup. */
+  stretchFrom: string | null;
+  group: number | null;
+  /** No group for the stretch: the words asking for one. */
+  missing?: { en: string; vi: string; pl: string };
+  vat: string | null;
+  cit: string | null;
+  effectiveFrom: string | null;
+  books: string[];
+  groups: MicroTaxGroupOption[];
+}
+
+/**
+ * tools r144 (issue 116): what a request for the type did. `held`: it waits for
+ * `effectiveFrom` and the type stays `now`; asked again, `changed` is false.
+ * `takenBack`: a held change taken back.
+ */
+export interface OrganizationTypeRequest {
+  value: string;
+  changed: boolean;
+  held: boolean;
+  takenBack: boolean;
+  effectiveFrom: string | null;
+  now: string | null;
+  words: string;
 }
 
 /** One approver action (#11): a recorded change of an approval setting. */
