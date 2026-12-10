@@ -360,7 +360,13 @@ const DNSN_FORMS = ['VN-B01-DNSN', 'VN-B02-DNSN'];
  * core2 r135: Circular 99's interim statements, added after the pins below
  * were taken (each pinned in server/tests/testInterimForms135.spec.ts).
  */
-const INTERIM_FORMS = ['VN-B01a-DN', 'VN-B02a-DN', 'VN-B03a-DN'];
+const INTERIM_FORMS = [
+  'VN-B01a-DN',
+  'VN-B02a-DN',
+  'VN-B03a-DN',
+  // core2 r136: the condensed set and the selected notes.
+  ...['VN-B01b-DN', 'VN-B02b-DN', 'VN-B03b-DN', 'VN-B09a-DN'],
+];
 const withoutDnsnForms = (out: Any) => {
   const forms = (out.forms as Any[])
     .filter((f) => !DNSN_FORMS.includes(f.id) && !INTERIM_FORMS.includes(f.id))

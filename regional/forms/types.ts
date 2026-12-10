@@ -364,6 +364,13 @@ export interface FormDefinition {
    * text is silent or unclear, the reading shown, in owner words, with the
    * question (an id for the team, never shown to an owner).
    */
+  /**
+   * #110 (core2 r136), a condensed form (Circular 99's B01b/B02b/B03b-DN):
+   * the full form's lines are evaluated, and only these are given (in this
+   * order), with the lines only a check reads: the condensed form's figures
+   * are the full form's, line for line.
+   */
+  shownLines?: string[];
   interim?: {
     readings: {
       question: string;

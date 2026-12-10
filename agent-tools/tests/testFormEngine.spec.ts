@@ -822,6 +822,10 @@ test('the tools: listed, evaluated, refused', async (t) => {
       ['VN-B01a-DN', false, 'preview'],
       ['VN-B02a-DN', false, 'preview'],
       ['VN-B03a-DN', false, 'preview'],
+      ['VN-B01b-DN', false, 'preview'],
+      ['VN-B02b-DN', false, 'preview'],
+      ['VN-B03b-DN', false, 'preview'],
+      ['VN-B09a-DN', false, 'preview'],
       // #116 (116-4): TT58's statements, for a micro company only.
       ['VN-B01-DNSN', false, 'preview'],
       ['VN-B02-DNSN', false, 'preview'],

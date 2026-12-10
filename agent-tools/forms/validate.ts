@@ -93,6 +93,15 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
       issues.push({ problem: `column "${c}" has no label` });
     }
   }
+  // #110 (core2 r136): a condensed form's lines are the form's own.
+  for (const c of def.shownLines ?? []) {
+    if (!byCode.has(c)) {
+      issues.push({ code: c, problem: 'a shown line the form does not have' });
+    }
+  }
+  if (new Set(def.shownLines ?? []).size !== (def.shownLines ?? []).length) {
+    issues.push({ problem: 'a shown line is listed twice' });
+  }
   if (
     !def.columns.includes(movement ? 'periodClosing' : 'current') &&
     // #110 (core2 r135): B03a-DN has the year to date only.

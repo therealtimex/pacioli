@@ -65,6 +65,7 @@ import {
   interimPeriodOf,
   notAnInterimPeriod,
   periodLabel,
+  companyFill,
   readingsFor,
 } from './interim';
 import {
@@ -875,7 +876,7 @@ export async function evaluateForm(
     };
   });
 
-  const lines: EvaluatedLine[] = def.lines.map((l) => ({
+  const allLines: EvaluatedLine[] = def.lines.map((l) => ({
     code: l.code,
     label: l.label,
     level: l.level ?? 0,
@@ -887,9 +888,21 @@ export async function evaluateForm(
     trace: traces.get(l.code) ?? [],
     ...(l.checkOnly ? { checkOnly: true as const } : {}),
     ...(l.onlyColumns ? { onlyColumns: l.onlyColumns } : {}),
-    ...(l.fill && l.source.kind === 'none' ? { fill: l.fill } : {}),
+    ...(l.fill && l.source.kind === 'none'
+      ? { fill: companyFill(l.fill, interim, companyCurrency(ctx.fyo)) }
+      : {}),
     ...(l.books ? { books: l.books } : {}),
   }));
+  // #110 (core2 r136): a condensed form gives its own lines, in its order,
+  // and the lines only a check reads.
+  const lines: EvaluatedLine[] = def.shownLines
+    ? [
+        ...def.shownLines.map((c) => allLines.find((l) => l.code === c)!),
+        ...allLines.filter(
+          (l) => l.checkOnly && !def.shownLines!.includes(l.code)
+        ),
+      ]
+    : allLines;
   // #116 (116-4): when B01/B02-DNSN are due, for the micro tax group at
   // the period's end.
   const filing = def.microStatements
