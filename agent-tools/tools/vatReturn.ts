@@ -351,7 +351,7 @@ export const getVatReturnTool: ReadTool = {
     if (country !== 'Vietnam' || !outAccount || !inAccount)
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
-        `The VAT return 01/GTGT is for a Vietnamese company on the TT133 chart (33311 and 1331); this company is in ${
+        `The VAT return 01/GTGT is for a Vietnamese company whose chart has 1331 and 33311 (Circular 133 or Circular 99); this company is in ${
           country ?? 'an unknown country'
         }${outAccount && inAccount ? '' : ' without those accounts'}.`,
         {

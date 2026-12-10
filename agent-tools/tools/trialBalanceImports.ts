@@ -15,6 +15,7 @@
  */
 import { createHash } from 'crypto';
 import { Fyo } from 'fyo';
+import { calendarDateString } from 'models/posting/postingContent';
 import {
   AccountError,
   createSubAccount,
@@ -509,7 +510,7 @@ export const importOpeningBalancesTool: WriteTool = {
   name: 'import_opening_balances',
   kind: 'write',
   description:
-    'Create one DRAFT opening journal entry (entry type "Opening Entry") at `date` from a trial balance (CĐSPS layout): one line per leaf row (a row with no sub-account rows in the file) with a balance, its net balance on its own account (closing columns by default, or opening). Parent rows are not posted; their figures are the sum of their children. Each balance is rounded to the company currency (whole đồng for VND) half away from zero; if the entry then no longer balances, the difference goes on the line with the largest rounding remainder; every changed line is listed in `rounding` with before and after. No new account is used: the whole import is refused if an account is missing (run import_chart_from_trial_balance first) or is a group, or if the balances do not add up to zero. Idempotent: the same file and date again creates nothing; a different opening already drafted or posted on or before the date (not cancelled) is refused (CONFLICT): a second would put the balances in twice. Posts nothing: request_batch_approval (or request_approval) for the draft, then submit.',
+    'Create one DRAFT opening journal entry (entry type "Opening Entry") at `date` from a trial balance (CĐSPS layout): one line per leaf row (a row with no sub-account rows in the file) with a balance, its net balance on its own account (closing columns by default, or opening). Parent rows are not posted; their figures are the sum of their children. Each balance is rounded to the company currency (whole đồng for VND) half away from zero; if the entry then no longer balances, the difference goes on the line with the largest rounding remainder; every changed line is listed in `rounding` with before and after. No new account is used: the whole import is refused if an account is missing (run import_chart_from_trial_balance first) or is a group, or if the balances do not add up to zero. Idempotent: the same file and date again creates nothing; any other opening entry, draft or posted and not cancelled, whatever its date, is refused (CONFLICT, details.reason OPENING_EXISTS with document and documentDate; agent r195): a second would put the balances in twice. Posts nothing: request_batch_approval (or request_approval) for the draft, then submit.',
   input: openingInput,
   async run(ctx, input: InferShape<typeof openingInput.shape>, call) {
     const { fyo } = ctx;
@@ -632,12 +633,16 @@ export const importOpeningBalancesTool: WriteTool = {
     if (record && (await fyo.db.exists(record.schemaName, record.name))) {
       name = record.name;
     } else {
-      const other = await otherOpening(fyo, input.date, sourceKey);
+      const other = await otherOpening(fyo, sourceKey);
       if (other) {
         throw new AgentToolError(
           'CONFLICT',
-          `an opening entry on or before ${input.date} already exists (${other}); a second would put the balances in twice. Cancel or delete it before importing a different one`,
-          { document: other }
+          `${liveOpeningWords(other)}. Nothing was imported.`,
+          {
+            reason: 'OPENING_EXISTS',
+            document: other.name,
+            documentDate: other.date,
+          }
         );
       }
       if (!input.dryRun) {
@@ -849,18 +854,16 @@ async function foreignLines(
   return { foreign, adjusted };
 }
 
-/** A live opening entry for `date` other than the one with `sourceKey`. */
 /**
- * Another live opening entry on the date than the one this source key
- * made. Agent r186: exported, with the import source, for
+ * Another live opening entry than the one this source key made, whatever
+ * its date (agent r195). Agent r186: exported, with the import source, for
  * create_draft_opening_from_tt200.
  */
 export async function otherOpening(
   fyo: Fyo,
-  date: string,
   sourceKey: string,
   source: string = OPENING_SOURCE
-): Promise<string | null> {
+): Promise<LiveOpening | null> {
   const records = (await fyo.db.getAllRaw(AGENT_IMPORT_RECORD, {
     fields: ['sourceKey', 'referenceName'],
     filters: { source },
@@ -869,31 +872,47 @@ export async function otherOpening(
   for (const r of records) {
     if (r.sourceKey === sourceKey) ours.add(r.referenceName);
   }
-  return liveOpeningOnOrBefore(fyo, date, ours);
+  return liveOpening(fyo, ours);
 }
 
+export type LiveOpening = { name: string; date: string; submitted: boolean };
+
 /**
- * agent r194 (verifier-2 r126 S3 1): an Opening Entry, draft or submitted
- * and not cancelled, dated on or before `date`, other than `except`'s. A
- * second opening the same day or later, while one is live, would put the
- * balances in twice once both are approved; every opening tool refuses it
- * (import_opening_balances, create_draft_opening_from_tt200 and _tt132).
+ * agent r194/r195 (verifier-2 r126 S3 1, r127 S3-1): an Opening Entry,
+ * draft or submitted and not cancelled, other than `except`'s, whatever its
+ * date. A second opening, before or after a live one, puts the balances in
+ * twice once both are approved; every opening tool refuses it
+ * (import_opening_balances, create_draft_opening_from_tt200 and _tt132),
+ * naming this one. A cancelled one doesn't count.
  */
-export async function liveOpeningOnOrBefore(
+export async function liveOpening(
   fyo: Fyo,
-  date: string,
   except: ReadonlySet<string> = new Set()
-): Promise<string | null> {
+): Promise<LiveOpening | null> {
   const entries = (await fyo.db.getAllRaw(JOURNAL_ENTRY, {
-    fields: ['name', 'date', 'cancelled'],
+    fields: ['name', 'date', 'cancelled', 'submitted'],
     filters: { entryType: 'Opening Entry' },
-  })) as { name: string; date: string | Date; cancelled: unknown }[];
-  for (const e of entries) {
-    const d =
-      typeof e.date === 'string'
-        ? e.date.slice(0, 10)
-        : e.date.toISOString().slice(0, 10);
-    if (d <= date && !e.cancelled && !except.has(e.name)) return e.name;
-  }
+    orderBy: 'date',
+    order: 'asc',
+  })) as {
+    name: string;
+    date: string | Date;
+    cancelled: unknown;
+    submitted: unknown;
+  }[];
+  for (const e of entries)
+    if (!e.cancelled && !except.has(e.name))
+      return {
+        name: e.name,
+        date: calendarDateString(e.date) ?? String(e.date).slice(0, 10),
+        submitted: !!e.submitted,
+      };
   return null;
+}
+
+/** The words every opening tool's refusal uses for the live one. */
+export function liveOpeningWords(o: LiveOpening) {
+  return `an opening entry already exists: ${o.name}, dated ${o.date} (${
+    o.submitted ? 'posted' : 'a draft'
+  }); a second, before or after it, would put the balances in twice once both are approved. Cancel or delete it first`;
 }
