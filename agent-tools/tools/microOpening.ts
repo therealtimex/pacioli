@@ -11,6 +11,7 @@
 import { TT132_TO_TT133_OPENING, Tt132OpeningRow } from 'regional/vnMicro';
 import { AgentToolError, FieldIssue, validationError } from '../errors';
 import { microRegimeOn, requireMicroOn } from '../micro';
+import { booksStartDate } from 'reports/statements/ledger';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { createDraftJournalEntryTool } from './journal';
@@ -27,13 +28,14 @@ const input = s.object({
     s.object({
       tt132: s.string({
         max: 20,
-        description:
-          'The TT132 account code (TT58 Art. 11(1)): 1111, 1112, 1311, 1318, 1313, 1521, 1524, 1526, 211, 3311, 3312, 3318, 33131, 33134, 33138, 4111, 4118.',
+        description: `The TT132 account code (TT58 Art. 11(1)): ${ROWS.map(
+          (r) => r.tt132
+        ).join(', ')}.`,
       }),
       amount: s.money({
         positive: true,
         description:
-          'Its closing balance under TT132, on the account’s own side (debit for an asset, credit for a liability or equity), in the company currency.',
+          'Its closing balance under TT132, positive, on the side the map gives the account (debit for an asset, credit for a liability or equity), in the company currency. A balance on the other side (an overpaid payable, a negative retained profit on 4118) can’t be entered here: open it with create_draft_journal_entry.',
       }),
       tt133: s.optional(
         s.string({
@@ -54,6 +56,21 @@ const input = s.object({
   ),
 });
 type Input = InferShape<typeof input.shape>;
+
+/**
+ * core-dev-2's reading (r193): two books don't open from a journal alone.
+ * S2c reads the stock ledger, S4b the fixed asset register.
+ */
+const ALSO_NEEDS: Record<string, string> = {
+  '1521':
+    'S2c-DNSN reads the stock ledger: also post the opening stock per item (create_draft_stock_movement on the same day), or the stock tie fails.',
+  '1524':
+    'S2c-DNSN reads the stock ledger: also post the opening stock per item (create_draft_stock_movement on the same day), or the stock tie fails.',
+  '1526':
+    'S2c-DNSN reads the stock ledger: also post the opening stock per item (create_draft_stock_movement on the same day), or the stock tie fails.',
+  '211':
+    'S4b-DNSN reads the fixed asset register: after this entry posts, add each asset with create_fixed_asset (openingDate a month end, openingAccumulatedDepreciation, remainingLifeMonths); the depreciation opens on 214.',
+};
 
 export function tt132OpeningLines(args: Input) {
   const issues: FieldIssue[] = [];
@@ -87,6 +104,7 @@ export function tt132OpeningLines(args: Input) {
     book: string;
     amount: string;
     note: string | null;
+    alsoNeeds: string | null;
   }[] = [];
   for (const [i, b] of args.balances.entries()) {
     const row = ROWS.find((r) => r.tt132 === b.tt132.trim());
@@ -114,6 +132,7 @@ export function tt132OpeningLines(args: Input) {
       book: row.book,
       amount: b.amount,
       note: row.note ?? null,
+      alsoNeeds: ALSO_NEEDS[row.tt132] ?? null,
     });
   }
   return { issues, lines, mapping };
@@ -123,7 +142,7 @@ export const createDraftOpeningFromTt132Tool: WriteTool = {
   name: 'create_draft_opening_from_tt132',
   kind: 'write',
   description:
-    "Vietnam (#116, agent r193, preview): DRAFT the Opening Entry of a micro-enterprise moving from Circular 132 to Circular 58, from its TT132 closing balances (`balances`: tt132 code, amount on the account's own side, optional tt133 and party). Each TT132 account opens on the TT133 account under it in 116-1's map (TT58 Art. 11(1) names the TT58 book; the TT133 account is Pacioli's reading until an accountant answers Q-116-7): the map's first by default, or `tt133` among its candidates (1521 → 152 or 153, 1526 → 1561 or 155, 211 → 2111 or 2113, 3312 by fund, 33138 by tax; split a balance over several lines). A TT132 account the map doesn't name is refused (VALIDATION_ERROR on `balances`, all of them listed), as is a tt133 not among its candidates. The company must be micro on `date` (NOT_MICRO), in a fiscal year on Circular 58 (TT132_YEAR). Debits must equal credits. It drafts through create_draft_journal_entry (entryType Opening Entry) and posts nothing: request_approval, then submit. Returns the draft and `tt132` (the map's status, question and note, and each line's TT132 account, TT133 account, side, the TT58 book it opens, and the map's note).",
+    "Vietnam (#116, agent r193, preview): DRAFT the Opening Entry of a micro-enterprise moving from Circular 132 to Circular 58, from its TT132 closing balances (`balances`: tt132 code, amount on the account's own side, optional tt133 and party). Each TT132 account opens on the TT133 account under it in 116-1's map (TT58 Art. 11(1) names the TT58 book; the TT133 account is Pacioli's reading until an accountant answers Q-116-7): the map's first by default, or `tt133` among its candidates (1521 → 152 or 153, 1526 → 1561 or 155, 211 → 2111 or 2113, 3312 by fund, 33138 by tax; split a balance over several lines). A TT132 account the map doesn't name is refused (VALIDATION_ERROR on `balances`, all of them listed), as is a tt133 not among its candidates. The company must be micro on `date` (NOT_MICRO), in a fiscal year on Circular 58 (TT132_YEAR), and the entry must start the books: live entries dated before `date` refuse it (BOOKS_ALREADY_STARTED), since it would add the balances a second time. Each balance is on the side the map gives its account; one on the other side (an overpaid payable, a negative 4118) can't be entered here: open it with create_draft_journal_entry. Debits must equal credits. It drafts through create_draft_journal_entry (entryType Opening Entry) and posts nothing: request_approval, then submit. Returns the draft and `tt132` (the map's status, question and note, and each line's TT132 account, TT133 account, side, the TT58 book it opens, the map's note, and `alsoNeeds`: S2c-DNSN (1521, 1524, 1526) also needs the opening stock per item in the stock ledger, and S4b-DNSN (211) each asset in the register, create_fixed_asset after this entry posts).",
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;
@@ -139,6 +158,16 @@ export const createDraftOpeningFromTt132Tool: WriteTool = {
           question: 'Q-116-2',
           fiscalYearStart: regime.fiscalYearStart,
         }
+      );
+    // core-dev-2's reading (r193): an Opening Entry opens the books only
+    // when it starts them; after live entries it is a row of the period
+    // and would double balances already in the ledger.
+    const start = await booksStartDate(fyo);
+    if (start && start < args.date)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `The books already start on ${start}, before ${args.date}: an opening from Circular 132 balances must start the books, or it adds those balances a second time to the ones already in the ledger. Nothing was drafted.`,
+        { field: 'date', reason: 'BOOKS_ALREADY_STARTED', booksStart: start }
       );
     const { issues, lines, mapping } = tt132OpeningLines(args);
     if (issues.length) throw validationError(issues);

@@ -22,6 +22,7 @@ import {
   MicroVatMethod,
   microEligibility,
 } from 'regional/vnMicro';
+import { booksStartDate } from 'reports/statements/ledger';
 import { revenueVouchers } from '../books/revenue';
 import { microBooksOn, microTaxGroupOn } from '../micro';
 import { addDays, moneyToString } from '../money';
@@ -111,7 +112,30 @@ const input = s.object({
 });
 type Input = InferShape<typeof input.shape>;
 
-/** Last fiscal year's figures for the notes, from the ledger. */
+/** The last calendar quarter end strictly before `day`. */
+export function quarterEndBefore(day: string): string {
+  const y = Number(day.slice(0, 4));
+  const ends = [
+    `${y - 1}-12-31`,
+    `${y}-03-31`,
+    `${y}-06-30`,
+    `${y}-09-30`,
+    `${y}-12-31`,
+  ];
+  return ends.filter((e) => e < day).pop()!;
+}
+
+/**
+ * Last fiscal year's figures for the notes, from the ledger. Revenue (511)
+ * and capital are net, as the ledger holds them: not B02's gross line 01,
+ * nor grossed up as B01 shows a balance on the other side.
+ *
+ * A full year (the books started by last fiscal year's first day): its 511
+ * revenue, or none when it is zero (Điều 9(2): no revenue yet, capital
+ * alone), and the capital at its end. Under a year (tools-dev's S3s on
+ * r193): no revenue, and the capital at the last quarter end before asOf
+ * (Điều 8(2)), or none when the books hadn't started by then.
+ */
 async function lastYearFigures(fyo: Fyo, asOf: string) {
   const start = await fiscalYearStartOn(fyo, asOf);
   const prevStart = `${Number(start.slice(0, 4)) - 1}${start.slice(4)}`;
@@ -124,8 +148,11 @@ async function lastYearFigures(fyo: Fyo, asOf: string) {
   const totalRevenue = sum(
     await revenueVouchers(fyo, prevStart, prevEnd, ['511', '515', '711'])
   );
-  // Điều 8: total capital (nguồn vốn) at the year's end, read as the total
-  // of the assets it equals on balanced books.
+  const booksStart = await booksStartDate(fyo);
+  const fullYear = booksStart !== null && booksStart <= prevStart;
+  const capitalAsOf = fullYear ? prevEnd : quarterEndBefore(asOf);
+  // Điều 8: total capital (nguồn vốn), read as the total of the assets it
+  // equals on balanced books.
   const roots = new Map(
     (
       (await fyo.db.getAllRaw('Account', {
@@ -133,12 +160,27 @@ async function lastYearFigures(fyo: Fyo, asOf: string) {
       })) as Record<string, unknown>[]
     ).map((a) => [String(a.name), String(a.rootType)])
   );
-  let capital = fyo.pesa(0);
-  for (const e of await ledgerRows(fyo, {}, undefined, prevEnd))
-    if (roots.get(e.account) === 'Asset')
-      capital = capital.add(e.debit ?? 0).sub(e.credit ?? 0);
+  let capital: Money | null = null;
+  if (booksStart !== null && booksStart <= capitalAsOf) {
+    capital = fyo.pesa(0);
+    for (const e of await ledgerRows(fyo, {}, undefined, capitalAsOf))
+      if (roots.get(e.account) === 'Asset')
+        capital = capital.add(e.debit ?? 0).sub(e.credit ?? 0);
+  }
   const posted = (await ledgerRows(fyo, {}, prevStart, prevEnd)).length > 0;
-  return { prevStart, prevEnd, posted, revenue, totalRevenue, capital };
+  return {
+    prevStart,
+    prevEnd,
+    posted,
+    fullYear,
+    booksStart,
+    revenue,
+    totalRevenue,
+    // The figures the note is worked on.
+    eligibilityRevenue: fullYear && !revenue.isZero() ? revenue : null,
+    capital,
+    capitalAsOf,
+  };
 }
 
 export async function microStatus(fyo: Fyo, args: Input) {
@@ -150,9 +192,8 @@ export async function microStatus(fyo: Fyo, args: Input) {
   const eligibility = microEligibility({
     sector: args.sector ?? null,
     insuredHeadcount: args.insuredHeadcount ?? null,
-    // No posting last year: no revenue (Điều 9(2), capital alone).
-    revenue: year.posted ? n(year.revenue) : null,
-    capital: n(year.capital),
+    revenue: year.eligibilityRevenue ? n(year.eligibilityRevenue) : null,
+    capital: year.capital ? n(year.capital) : null,
   });
   const exemptByFigures = year.posted
     ? year.totalRevenue.lte(fyo.pesa(MICRO_CIT_EXEMPTION.maxRevenue))
@@ -183,17 +224,30 @@ export async function microStatus(fyo: Fyo, args: Input) {
       fromDate: year.prevStart,
       toDate: year.prevEnd,
       posted: year.posted,
+      // The books started by its first day: a full year's figures.
+      fullYear: year.fullYear,
+      booksStart: year.booksStart,
       revenue: moneyToString(year.revenue),
       totalRevenue: moneyToString(year.totalRevenue),
-      capital: moneyToString(year.capital),
     },
     eligibility: {
       ...eligibility,
+      // tools-dev's Decree 80 reading is from a reproduction and from
+      // memory (lead, r193): the note stays a preview.
+      status: 'preview' as const,
       inputs: {
         sector: args.sector ?? null,
         insuredHeadcount: args.insuredHeadcount ?? null,
-        revenue: year.posted ? moneyToString(year.revenue) : null,
-        capital: moneyToString(year.capital),
+        // Null: no revenue for the note (zero 511, or under a year:
+        // Điều 9(2), capital alone).
+        revenue: year.eligibilityRevenue
+          ? moneyToString(year.eligibilityRevenue)
+          : null,
+        // Null: the books hadn't started by capitalAsOf.
+        capital: year.capital ? moneyToString(year.capital) : null,
+        // Last fiscal year's end for a full year, else the last quarter
+        // end before asOf (Điều 8(2)).
+        capitalAsOf: year.capitalAsOf,
       },
     },
     citExemption: {
@@ -215,7 +269,7 @@ export const getMicroStatusTool: ReadTool = {
   name: 'get_micro_status',
   kind: 'read',
   description:
-    "Vietnam (#116, agent r193, preview): a company's micro-enterprise status on a day (`asOf`, default today). Always: `organizationType` and `micro` on that day; `lastFiscalYear` (the fiscal year before asOf's: revenue 511, totalRevenue 511 + 515 + 711, closing entries left out; capital, the total assets at its end, which the total sources equal; `posted`); `eligibility`, Decree 80/2021's micro criteria (sector, insured headcount, revenue or capital; `verdict` meets, doesNotMeet or unknown, with reasons and words in en, vi and pl) as a note, never a refusal: the company declares its own size (Điều 10). Pacioli keeps no sector or headcount: give `sector` and `insuredHeadcount`, or the note says they are missing. `citExemption`: Decree 141/2026's CIT exemption at a last-year total revenue of at most 1 billion đồng, a note only (Q-116-5). On a day the company is micro, also: `regime` (TT132 for a fiscal year that began before 2026-07-01, with `regimeNote`: Pacioli has no Circular 132 books; TT58 after), `group` (1–4, null with `missing` words when none is set) with `groupWords`, `vat` and `cit` methods, `books` (the group's DNSN books) and `optionalBooks`, and `returns`: for each tax, the return its method leads to and whether Pacioli gives it (`available`, `tools`): VAT by deduction 01/GTGT (get_vat_return); CIT on taxable income 03/TNDN, refused by get_cit_return until B02-DNSN is built (get_cit_quarters is given); a % of revenue method has no return in Pacioli and no form is named. `statements`: B01/B02-DNSN are not built yet. Only the owner sets the type and the group (POST /api/approvals/settings).",
+    "Vietnam (#116, agent r193, preview): a company's micro-enterprise status on a day (`asOf`, default today). Always: `organizationType` and `micro` on that day; `lastFiscalYear` (the fiscal year before asOf's: revenue 511 and totalRevenue 511 + 515 + 711, net as the ledger holds them (not B02's gross line 01), closing entries left out; `posted`; `fullYear`: the books started by its first day, with `booksStart`); `eligibility` (status preview), Decree 80/2021's micro criteria (sector, insured headcount, revenue or capital; `verdict` meets, doesNotMeet or unknown, with reasons and words in en, vi and pl) as a note, never a refusal: the company declares its own size (Điều 10). Its `inputs`: revenue is last year's 511, or null when it is zero or the company is under a year old (Điều 9(2): capital alone); capital is the total assets (net, which the total sources equal on balanced books, not grossed up as B01 shows) at `capitalAsOf`: last fiscal year's end for a full year, else the last quarter end before asOf (Điều 8(2)), null when the books hadn't started by then (verdict unknown). Pacioli keeps no sector or headcount: give `sector` and `insuredHeadcount`, or the note says they are missing. `citExemption`: Decree 141/2026's CIT exemption at a last-year total revenue of at most 1 billion đồng, a note only (Q-116-5). On a day the company is micro, also: `regime` (TT132 for a fiscal year that began before 2026-07-01, with `regimeNote`: Pacioli has no Circular 132 books; TT58 after), `group` (1–4, null with `missing` words when none is set) with `groupWords`, `vat` and `cit` methods, `books` (the group's DNSN books) and `optionalBooks`, and `returns`: for each tax, the return its method leads to and whether Pacioli gives it (`available`, `tools`): VAT by deduction 01/GTGT (get_vat_return); CIT on taxable income 03/TNDN, refused by get_cit_return until B02-DNSN is built (get_cit_quarters is given); a % of revenue method has no return in Pacioli and no form is named. `statements`: B01/B02-DNSN are not built yet. Only the owner sets the type and the group (POST /api/approvals/settings).",
   input,
   async run(ctx, args: Input) {
     return microStatus(ctx.fyo, args);

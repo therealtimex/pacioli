@@ -239,13 +239,29 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       s27.lastFiscalYear.fromDate,
       s27.lastFiscalYear.toDate,
       s27.lastFiscalYear.posted,
+      s27.lastFiscalYear.fullYear,
       Number(s27.lastFiscalYear.revenue),
-      Number(s27.lastFiscalYear.capital),
+      s27.eligibility.inputs.revenue,
+      Number(s27.eligibility.inputs.capital),
+      s27.eligibility.inputs.capitalAsOf,
       s27.eligibility.verdict,
+      s27.eligibility.status,
       s27.citExemption.atMostByFigures,
     ],
-    ['2026-01-01', '2026-12-31', true, 500_000_000, 500_000_000, 'meets', true],
-    'last fiscal year 2026: revenue and capital 500 million; meets; at most 1 billion'
+    [
+      '2026-01-01',
+      '2026-12-31',
+      true,
+      false,
+      500_000_000,
+      null,
+      500_000_000,
+      '2026-12-31',
+      'meets',
+      'preview',
+      true,
+    ],
+    'A, books from 2026-06-15 (under a year): no revenue for the note (Điều 9(2)); capital at the last quarter end; meets; a preview'
   );
   const over = await read(A, 'get_micro_status', {
     asOf: '2027-02-10',
@@ -263,11 +279,24 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
     ['unknown', ['missing: sector', 'missing: insuredHeadcount']],
     'no sector or headcount: unknown, the missing inputs named'
   );
-  const may = await read(A, 'get_micro_status', { asOf: '2026-05-10' });
+  const may = await read(A, 'get_micro_status', {
+    asOf: '2026-05-10',
+    sector: 'tradeServices',
+    insuredHeadcount: 5,
+  });
   t.deepEqual(
     [may.regime, may.group, !!may.missing, may.returns, may.books],
     ['TT132', null, true, [], []],
     '2026-05-10: a TT132 year, no group yet (missing words), no returns'
+  );
+  t.deepEqual(
+    [
+      may.eligibility.inputs.capitalAsOf,
+      may.eligibility.inputs.capital,
+      may.eligibility.verdict,
+    ],
+    ['2026-03-31', null, 'unknown'],
+    'books not started by the last quarter end (2026-03-31): no capital, unknown (tools-dev S3 b)'
   );
   const g1 = await setGroup(
     A,
@@ -295,10 +324,52 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
     [false, false, false, 'string'],
     'a tt133 company: not micro, no regime or returns; the eligibility note still given'
   );
+
+  // A full year: the books start on 2026-01-01.
+  const C = await company();
+  await journal(C, '2026-01-01', [
+    ['1111', 2_000_000_000],
+    ['4111', -2_000_000_000],
+  ]);
+  const ask = {
+    asOf: '2027-02-10',
+    sector: 'tradeServices',
+    insuredHeadcount: 5,
+  };
+  const c0 = await read(C, 'get_micro_status', ask);
+  t.deepEqual(
+    [
+      c0.lastFiscalYear.fullYear,
+      c0.eligibility.inputs.revenue,
+      Number(c0.eligibility.inputs.capital),
+      c0.eligibility.inputs.capitalAsOf,
+      c0.eligibility.verdict,
+      c0.eligibility.reasons.some((r: string) => /no revenue given/.test(r)),
+    ],
+    [true, null, 2_000_000_000, '2026-12-31', 'meets', true],
+    'C, a full year with no 511 revenue: capital alone (tools-dev S3 a), 2 billion ≤ 3: meets'
+  );
+  await journal(C, '2026-03-01', [
+    ['1111', 20_000_000_000],
+    ['5111', -20_000_000_000],
+  ]);
+  const c1 = await read(C, 'get_micro_status', ask);
+  t.deepEqual(
+    [
+      Number(c1.eligibility.inputs.revenue),
+      Number(c1.eligibility.inputs.capital),
+      c1.eligibility.verdict,
+      c1.citExemption.atMostByFigures,
+    ],
+    [20_000_000_000, 22_000_000_000, 'doesNotMeet', false],
+    'C with 20 billion of 511: revenue over 10 billion, capital over 3: does not meet; over 1 billion'
+  );
 });
 
 test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_entry; refusals', async (t) => {
-  const draft = await write(A, 'create_draft_opening_from_tt132', {
+  // B: micro, nothing posted, so the opening starts the books.
+  const B = await company();
+  const draft = await write(B, 'create_draft_opening_from_tt132', {
     date: '2027-01-01',
     balances: [
       { tt132: '1111', amount: '100000000' },
@@ -327,7 +398,28 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     ],
     'an Opening Entry draft, each line mapped, with the TT58 book it opens'
   );
-  const rows = await A.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+  t.deepEqual(
+    draft.tt132.lines.map((l: Any) =>
+      l.alsoNeeds === null ? null : /stock ledger/.test(l.alsoNeeds)
+    ),
+    [null, true, true, null],
+    'the 1521 lines say S2c also needs the opening stock (core-dev-2)'
+  );
+  const started = await refusal(
+    write(A, 'create_draft_opening_from_tt132', {
+      date: '2027-01-01',
+      balances: [
+        { tt132: '1111', amount: '1000' },
+        { tt132: '4111', amount: '1000' },
+      ],
+    })
+  );
+  t.deepEqual(
+    [started?.code, started?.reason],
+    ['BUSINESS_RULE_VIOLATION', 'BOOKS_ALREADY_STARTED'],
+    'A, books started 2026-06-15: refused, it would add the balances twice (core-dev-2)'
+  );
+  const rows = await B.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['name'],
     filters: { referenceName: draft.name },
   });
@@ -336,11 +428,11 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     0,
     'drafted only: nothing posted (the approval gate is untouched)'
   );
-  const je = await A.doc.getDoc(ModelNameEnum.JournalEntry, draft.name);
+  const je = await B.doc.getDoc(ModelNameEnum.JournalEntry, draft.name);
   t.equal(je.submitted, false, 'the journal entry is a draft');
 
   const unmapped = await refusal(
-    write(A, 'create_draft_opening_from_tt132', {
+    write(B, 'create_draft_opening_from_tt132', {
       date: '2027-01-01',
       balances: [
         { tt132: '1111', amount: '1000' },
@@ -355,7 +447,7 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     'unmapped TT132 accounts: refused, all listed'
   );
   const wrong = await refusal(
-    write(A, 'create_draft_opening_from_tt132', {
+    write(B, 'create_draft_opening_from_tt132', {
       date: '2027-01-01',
       balances: [
         { tt132: '1111', amount: '1000', tt133: '153' },
@@ -369,7 +461,7 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     'a tt133 not among the candidates: refused'
   );
   const unbalanced = await refusal(
-    write(A, 'create_draft_opening_from_tt132', {
+    write(B, 'create_draft_opening_from_tt132', {
       date: '2027-01-01',
       balances: [{ tt132: '1111', amount: '1000' }],
     })
@@ -380,7 +472,7 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     'debits ≠ credits: refused by create_draft_journal_entry'
   );
   const tt132year = await refusal(
-    write(A, 'create_draft_opening_from_tt132', {
+    write(B, 'create_draft_opening_from_tt132', {
       date: '2026-12-31',
       balances: [{ tt132: '1111', amount: '1000' }],
     })
