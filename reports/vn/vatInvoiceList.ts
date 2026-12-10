@@ -11,7 +11,9 @@
  * on the VAT accounts of the side (sales: credit − debit on the `-OUT`
  * templates' account, 33311; purchases: debit − credit on the `-IN` one,
  * 1331) and `net` is its movement on the party account less `vat`. So the
- * totals equal the ledger exactly.
+ * totals equal the ledger exactly, except that loyalty points redeemed on
+ * a sale are a way of paying (agent r190): their movement on the loyalty
+ * expense account is added back, so the sale's net is its full amount.
  *
  * Upstream's tax summary has one row per tax account, so an invoice with 10%
  * and 8% items posts one 33311 amount. That amount is split by category
@@ -214,6 +216,16 @@ export async function getVatInvoiceList(
         },
       }
     )) as { account: string; debit: string; credit: string }[];
+    const invoice = (await fyo.doc.getDoc(schemaName, record.name)) as Invoice;
+    // agent r190 (#109, bookkeeper v0.4.8 S2): points redeemed on a sale
+    // are a way of paying. Its points line (Dr the loyalty expense) takes
+    // their value off the party's debit, so that movement is added back:
+    // the sale's net is its full amount, never less the points. (A discount
+    // after tax is still spread over the rates: core-verify r1 §5.1.)
+    const pointsAccount =
+      sales && invoice.redeemLoyaltyPoints
+        ? invoice.loyaltyExpenseAccount ?? null
+        : null;
     let gross = zero();
     let vat = zero();
     for (const row of ledger) {
@@ -223,13 +235,16 @@ export async function getVatInvoiceList(
         gross = gross.add(sales ? dr : dr.neg());
       }
 
+      if (pointsAccount && row.account === pointsAccount) {
+        gross = gross.add(dr);
+      }
+
       if (vatAccounts.has(row.account)) {
         vat = vat.add(sales ? dr.neg() : dr);
       }
     }
 
     const net = gross.sub(vat);
-    const invoice = (await fyo.doc.getDoc(schemaName, record.name)) as Invoice;
     const parts = await categoryParts(fyo, invoice, record);
     const split = allocate(parts, net, vat, round);
 
