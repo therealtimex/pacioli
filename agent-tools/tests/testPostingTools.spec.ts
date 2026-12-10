@@ -191,6 +191,11 @@ const reached = new Map<string, Set<string>>();
 const onStack = new Map<string, number>();
 const stack: { key: string; mine: Set<string> }[] = [];
 let order = 0;
+/**
+ * Each cycle the walk closed, its members' own sets (verifier-2 r127 S4-3,
+ * agent r203): the guard below checks every member keeps the union.
+ */
+const components: { key: string; mine: Set<string> }[][] = [];
 
 /**
  * The postings a function reaches, through the functions it calls.
@@ -289,6 +294,10 @@ function reach(fn: ts.Node, env: Bindings, out: Set<string>): number {
       members.push(m);
     } while (m.key !== key);
     const all = new Set(members.flatMap((x) => [...x.mine]));
+    if (members.length > 1)
+      components.push(
+        members.map((x) => ({ key: x.key, mine: new Set(x.mine) }))
+      );
     for (const x of members) {
       onStack.delete(x.key);
       reached.set(x.key, all);
@@ -466,5 +475,24 @@ test('#46: outside the tools, the functions that post directly are the known one
     ],
     'a new function that posts is looked at before it is added here'
   );
+  t.end();
+});
+
+test("#46 (verifier-2 r127 S4-3): each function in a cycle keeps the cycle's union", (t) => {
+  for (const d of definitions) reachOf(d.run);
+  const lost = components.flatMap((members) => {
+    const all = new Set(members.flatMap((x) => [...x.mine]));
+    return members
+      .filter((x) => {
+        const kept = reached.get(x.key) ?? new Set<string>();
+        return kept.size !== all.size || [...all].some((v) => !kept.has(v));
+      })
+      .map((x) => x.key);
+  });
+  t.deepEqual(lost, [], 'no member of a cycle keeps less than the union');
+  // Today (agent r203) the walk closes 33 cycles, and in each the members
+  // already reach the same postings on their own, so a walk keeping only
+  // a member's own set gives the same answers: the guard is for the first
+  // cycle where that stops being true.
   t.end();
 });

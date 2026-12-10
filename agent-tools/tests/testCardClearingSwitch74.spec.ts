@@ -479,6 +479,59 @@ test('agent r202 (S4-1): card clearing and the new method’s account in one cal
   t.end();
 });
 
+test('agent r203 (agent-verify r147 S4-1, S4-2): no till yet and no location; an account card clearing makes that is not Bank or Cash', async (t) => {
+  // No till profile, no location: paymentMethods needs a profile, and a
+  // new profile needs a location. Refused in words, nothing made.
+  const a = await company('United States', 'c-corp');
+  const before = await accountCount(a);
+  const ms = await methods(a);
+  const noLoc = await fails(a, {
+    cardClearing: { on: true },
+    paymentMethods: [{ method: 'Card', account: 'Card Clearing' }],
+  });
+  t.deepEqual(
+    [
+      noLoc.code,
+      (noLoc.details?.issues ?? []).map((i: Any) => i.field),
+      await accountCount(a),
+      await methods(a),
+      await a.db.getAllRaw('POSProfile', { fields: ['name'] }),
+    ],
+    ['VALIDATION_ERROR', ['location'], before, ms, []],
+    'refused on location; no account, method or till made'
+  );
+  t.ok(
+    /needs a location/.test(String(noLoc.message)) &&
+      /create_location/.test(String(noLoc.message)) &&
+      !/Value missing/.test(String(noLoc.message)),
+    'the words say a till needs a location and how to make one, not the raw core words'
+  );
+
+  // The fee account card clearing makes in the same call is an expense
+  // account: refused as a method's account, nothing made.
+  const b = await company('United States', 'c-corp');
+  await b.doc.getNewDoc('Location', { name: 'Fee Corner' }).sync();
+  const bBefore = await accountCount(b);
+  const bMs = await methods(b);
+  const fee = await fails(b, {
+    location: 'Fee Corner',
+    cardClearing: { on: true },
+    paymentMethods: [{ method: 'Card', account: 'Merchant Fees' }],
+  });
+  t.deepEqual(
+    [fee.code, fee.details?.field, await accountCount(b), await methods(b)],
+    ['VALIDATION_ERROR', 'paymentMethods[0].account', bBefore, bMs],
+    'Merchant Fees, made by the same call, is not Bank or Cash: refused, nothing made'
+  );
+  t.ok(
+    String(fee.message).includes(
+      '"Merchant Fees" is not a Bank or Cash account'
+    ),
+    'the words name it'
+  );
+  t.end();
+});
+
 test('agent r202 (S4-2): card clearing alone is not refused while the unnamed till has a session open; a profile would be', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
