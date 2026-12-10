@@ -814,6 +814,103 @@ test('r133 item 2 (Product/UX r132b S4): after "Open it on those days", focus go
   }
 });
 
+/** A household on % of revenue all year: one status, no change. */
+const ONE_STATUS_LIST = {
+  accountingBooks: {
+    count: 8,
+    books: [
+      BOOK('VN-S03a-DNN', false),
+      BOOK('VN-S1a-HKD', true, { kept: false, days: null }),
+      BOOK('VN-S2a-HKD', true, {
+        kept: true,
+        days: { from: '2026-01-01', to: '2026-12-31' },
+      }),
+      BOOK('VN-S2b-HKD', true, { kept: false, days: null }),
+      BOOK('VN-S2c-HKD', true, { kept: false, days: null }),
+      BOOK('VN-S2d-HKD', true, { kept: false, days: null }),
+      BOOK('VN-S2e-HKD', true, { kept: false, days: null }),
+      BOOK('VN-S3a-HKD', true, { kept: true, days: null }),
+    ],
+  },
+};
+
+test('r134 item 0 (Product/UX r131b): a household with one status all year folds every book no status keeps, with the count', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang, 'household');
+    const m = words(lang);
+    const page = await mountPage(BOOKS, {
+      route: '/books',
+      mocks: mocks(answer(ONE_STATUS_LIST)),
+    });
+    await settle(8);
+    const others = page.one('books-others');
+    const own = page
+      .byTest('book-item')
+      .filter((n) => !others || !allNodes(others).includes(n));
+    t.deepEqual(
+      [
+        ids(own),
+        others
+          ? ids(
+              allNodes(others).filter(
+                (n) => n.props['data-test'] === 'book-item'
+              )
+            )
+          : null,
+        flat(others).includes(m['books.others.household'].replace('{n}', '5')),
+      ],
+      [
+        ['VN-S2a-HKD', 'VN-S3a-HKD'],
+        ['VN-S1a-HKD', 'VN-S2b-HKD', 'VN-S2c-HKD', 'VN-S2d-HKD', 'VN-S2e-HKD'],
+        true,
+      ],
+      `${lang}: S2a-HKD and S3a-HKD its own; the other five folded, said with 5`
+    );
+    t.equal(
+      hrefs(page.where('data-book', 'VN-S2a-HKD')[0]).find((h) =>
+        h.includes('book=')
+      ),
+      '/books?book=VN-S2a-HKD&from=2026-01-01&to=2026-12-31',
+      `${lang}: S2a-HKD opens on the year, its status’s days`
+    );
+    page.unmount();
+  }
+});
+
+test('r134 item 0 (verifier-2 r133 S4-1, mutant F2): a follow that ends on other days drops the flag; the days reached by hand later move no focus', async (t) => {
+  signedIn('en', 'household');
+  const rec = recordFocus();
+  const page = await mountPage(BOOKS, {
+    route: '/books?book=VN-S2a-HKD&from=2026-01-01&to=2026-12-31',
+    mocks: mocks(slowly(HOUSEHOLD_LIST)),
+  });
+  rec.at.page = page;
+  try {
+    await later();
+    // The link, then another period before the reread lands.
+    const e = { preventDefault() {}, button: 0, defaultPrevented: false };
+    await Promise.all(
+      [page.one('book-status-days-link')?.props.onClick]
+        .flat()
+        .filter((h): h is (e: unknown) => unknown => typeof h === 'function')
+        .map((h) => h(e))
+    );
+    await page.push('/books?book=VN-S2a-HKD&from=2026-03-01&to=2026-09-30');
+    await later();
+    t.deepEqual(rec.calls, [], 'the list back on other days: no focus');
+    await page.push('/books?book=VN-S2a-HKD&from=2026-01-01&to=2026-06-30');
+    await later();
+    t.deepEqual(
+      [rec.calls, !!page.one('book-status-days')],
+      [[], true],
+      'the days reached by hand: the line shows, focus stays where it was'
+    );
+  } finally {
+    rec.restore();
+    page.unmount();
+  }
+});
+
 test('r131b: teardown: the session as found, the globals this file added removed', (t) => {
   if (shared && saved) {
     const { decider, ...rest } = saved as Any;
