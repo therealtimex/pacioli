@@ -73,7 +73,7 @@ export interface ScheduleLLine1120S {
 }
 
 export interface Form1120SLimit extends SmallCorporationLimit {
-  id: 'smallCorporation' | 'form1125E' | 'meals' | 'proportion';
+  id: 'smallCorporation' | 'scheduleM3' | 'form1125E' | 'meals' | 'proportion';
   when: string;
 }
 
@@ -88,6 +88,16 @@ export interface Form1120SYear {
   scheduleK: readonly ScheduleKLine[];
   scheduleL: readonly ScheduleLLine1120S[];
   m2: readonly { line: string; label: string }[];
+  /**
+   * Schedule M-1 as printed (tools r154, on core2's book-to-tax items):
+   * "account" lines take the year's items, "listed" lines are the
+   * preparer's (as Form 1120's M-1).
+   */
+  m1: readonly {
+    line: string;
+    label: string;
+    kind: 'account' | 'total' | 'listed';
+  }[];
   /** The Schedule K lines whose amounts total receipts adds (with 1a, 4, 5). */
   totalReceiptsK: readonly string[];
   limits: readonly Form1120SLimit[];
@@ -109,6 +119,8 @@ export const OUTSIDE_WHY_1120S = {
   company:
     'set outside Form 1120-S for this company (set_account_form_1120s_line)',
 } as const;
+
+const TAX_EXEMPT = `tax-exempt interest: Schedule K line 16a, in neither line 18 nor the AAA; it goes to the other adjustments account, Schedule M-2 column (d) (${I2025}, Schedule M-2, Column (d)), and on Schedule M-1 line 5a`;
 
 const NONDEDUCTIBLE = `not deductible: Schedule K line 16c, Nondeductible expenses (${I2025}), which also reduces the AAA (Schedule M-2 line 5)`;
 
@@ -237,6 +249,7 @@ export const FORM_1120S_YEARS: readonly Form1120SYear[] = [
         why: `${SEPARATE}; the books don't hold the holding period: a short-term part goes on line 7, the preparer's`,
       },
       charity: { schedule: 'K', line: '12a', why: SEPARATE },
+      taxExemptInterest: { schedule: 'K', line: '16a', why: TAX_EXEMPT },
       finesPenalties: { schedule: 'K', line: '16c', why: NONDEDUCTIBLE },
       entertainment: { schedule: 'K', line: '16c', why: NONDEDUCTIBLE },
       federalIncomeTax: { outside: OUTSIDE_WHY_1120S.federalIncomeTax },
@@ -351,7 +364,7 @@ export const FORM_1120S_YEARS: readonly Form1120SYear[] = [
       {
         line: '16a',
         label: 'Tax-exempt interest income',
-        kind: 'listed',
+        kind: 'keys',
         k1: '16 A',
       },
       {
@@ -544,6 +557,45 @@ export const FORM_1120S_YEARS: readonly Form1120SYear[] = [
       },
     ],
     totalReceiptsK: ['3a', '4', '5a', '6', '7', '8a', '9', '10'],
+    m1: [
+      { line: '1', label: 'Net income (loss) per books', kind: 'account' },
+      {
+        line: '2',
+        label:
+          'Income included on Schedule K, lines 1, 2, 3c, 4, 5a, 6, 7, 8a, 9, and 10, not recorded on books this year (itemize)',
+        kind: 'listed',
+      },
+      {
+        line: '3',
+        label:
+          'Expenses recorded on books this year not included on Schedule K, lines 1 through 12e, and 16f (itemize)',
+        kind: 'account',
+      },
+      { line: '3a', label: 'Depreciation', kind: 'listed' },
+      { line: '3b', label: 'Travel and entertainment', kind: 'account' },
+      { line: '4', label: 'Add lines 1 through 3', kind: 'total' },
+      {
+        line: '5',
+        label:
+          'Income recorded on books this year not included on Schedule K, lines 1 through 10 (itemize)',
+        kind: 'account',
+      },
+      { line: '5a', label: 'Tax-exempt interest', kind: 'account' },
+      {
+        line: '6',
+        label:
+          'Deductions included on Schedule K, lines 1 through 12e, and 16f, not charged against book income this year (itemize)',
+        kind: 'listed',
+      },
+      { line: '6a', label: 'Depreciation', kind: 'listed' },
+      { line: '7', label: 'Add lines 5 and 6', kind: 'total' },
+      {
+        line: '8',
+        label:
+          'Income (loss) (Schedule K, line 18). Subtract line 7 from line 4',
+        kind: 'total',
+      },
+    ],
     limits: [
       {
         id: 'smallCorporation',
@@ -551,6 +603,14 @@ export const FORM_1120S_YEARS: readonly Form1120SYear[] = [
         amount: '250000.00',
         effectiveFrom: '2025-01-01',
         source: `${F2025}, Schedule B, question 11; ${I2025}, Schedule B, Question 11`,
+        checkedOn: '2026-12-10',
+      },
+      {
+        id: 'scheduleM3',
+        when: 'Schedule M-3 (Form 1120-S) instead of Schedule M-1 at total assets on the last day of the tax year of the amount or more',
+        amount: '10000000.00',
+        effectiveFrom: '2025-01-01',
+        source: `${I2025}, Schedule M-1 ("Corporations with total assets of $10 million or more on the last day of the tax year must file Schedule M-3 (Form 1120-S) instead of Schedule M-1")`,
         checkedOn: '2026-12-10',
       },
       {

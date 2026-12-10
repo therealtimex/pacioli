@@ -200,6 +200,7 @@ const k1 = (r: Any) =>
     ...x.boxes.map((b: Any) => `${b.box}:${b.amount}`),
     `16 D:${x.distributions}`,
   ]);
+const m1 = (r: Any) => r.scheduleM1.lines.map((l: Any) => [l.line, l.amount]);
 const checks = (r: Any) =>
   r.checks.map((c: Any) => [c.check, c.shareholder, c.status, c.amount]);
 /** The 2025 table under another year: the roll-forward's pin only. */
@@ -426,11 +427,36 @@ test('E, the issue’s example: line 22 is 80,000; box 1 60,000 / 20,000; intere
     [true, true, 'notRequired'],
     'Schedule L ties; receipts 202,500 → Schedule B question 11 Yes'
   );
-  t.ok(
-    r.forThePreparer.some(
-      (x: Any) => x.item === 'm1' && /later version/.test(x.note)
-    ),
-    'M-1 comes in a later version'
+  // tools r154: Schedule M-1 on core2's book-to-tax items.
+  t.deepEqual(
+    m1(r),
+    [
+      ['1', '79500.00'],
+      ['2', null],
+      ['3', '1500.00'],
+      ['3a', null],
+      ['3b', '1500.00'],
+      ['4', '81000.00'],
+      ['5', '0.00'],
+      ['5a', '0.00'],
+      ['6', null],
+      ['6a', null],
+      ['7', '0.00'],
+      ['8', '81000.00'],
+    ],
+    'M-1: 79,500 per books + the meals not deducted 1,500 (3b) = 81,000 = K 18; interest is on K 4, no M-1 item'
+  );
+  t.deepEqual(
+    [
+      r.scheduleM1.tie.ties,
+      r.scheduleM1.tie.line18,
+      r.scheduleM1.state,
+      r.schedules.M1,
+      r.schedules.M3,
+      r.forThePreparer.some((x: Any) => x.item === 'm1'),
+    ],
+    [true, '81000.00', 'notRequired', 'notRequired', 'notRequired', false],
+    'line 8 ties to K 18; not required under question 11 (shown); no "later version" item'
   );
   const csv = (await summary(E, '2025', 'csv')).csv as string;
   t.deepEqual(
@@ -930,6 +956,153 @@ test('core r109: one entry naming the shareholder on the distributions line reac
     ],
     ['2500.00', [[A, '16 D:2500.00']], false],
     'Dr Shareholder Distributions (party A) / Cr Cash: 16d 2,500, all of it on A’s K-1 box 16 code D'
+  );
+  t.end();
+});
+
+test('T, tax-exempt interest (core2 r139’s key): K 16a and box 16 A, in neither line 18 nor the AAA; M-1 5a and line 3; total assets at the M-3 limit', async (t) => {
+  const T = await company('Form 1120-S Tax Exempt Inc');
+  for (const [name, parent] of [
+    ['Municipal Bond Interest', 'Indirect Income'],
+    ['Bond Coupons', 'Indirect Income'],
+    ['Fines and Penalties', 'Indirect Expenses'],
+    ['Federal Income Tax', 'Indirect Expenses'],
+  ])
+    await own(T, name, parent);
+  // Total assets at the year's end exactly 10,000,000: cash only.
+  await post(
+    T,
+    '2025-01-01',
+    [
+      ['Cash', 9948400, 0],
+      ['Capital Stock', 0, 9948400],
+    ],
+    'Opening Entry'
+  );
+  t.equal(
+    (
+      await settings(T, {
+        shareholding: {
+          kind: 'issued',
+          date: '2025-01-01',
+          party: A,
+          shares: 100,
+        },
+      })
+    ).status,
+    200,
+    'T: 100 shares issued to A'
+  );
+  for (const [account, amount] of [
+    ['Sales', 50000],
+    ['Municipal Bond Interest', 2000],
+    ['Bond Coupons', 400],
+  ] as [string, number][])
+    await post(T, '2025-05-15', [
+      ['Cash', amount, 0],
+      [account, 0, amount],
+    ]);
+  for (const [account, amount] of [
+    ['Fines and Penalties', 500],
+    ['Federal Income Tax', 300],
+  ] as [string, number][])
+    await post(T, '2025-06-15', [
+      [account, amount, 0],
+      ['Cash', 0, amount],
+    ]);
+  const moved = await setLine(T, 'Bond Coupons', 'K16a');
+  t.deepEqual(
+    [moved.changed, moved.after.line, moved.after.by],
+    [true, 'K16a', 'company'],
+    'set_account_form_1120s_line takes K 16a'
+  );
+  const r = await summary(T);
+  const k = (l: string) => r.scheduleK.find((x: Any) => x.line === l).amount;
+  t.deepEqual(
+    [k('1'), k('4'), k('16a'), k('16c'), k('18')],
+    ['50000.00', '0.00', '2400.00', '500.00', '50000.00'],
+    'municipal bond interest by its words and the coupons by the company: 16a 2,400, not K 4 and not in line 18'
+  );
+  t.deepEqual(
+    k1(r),
+    [[A, '100.0000', '1:50000.00', '16 A:2400.00', '16 C:500.00', '16 D:0.00']],
+    'box 16 code A by share-days'
+  );
+  t.deepEqual(
+    m2(r).filter((x: Any[]) => ['2', '3', '5'].includes(x[0])),
+    [
+      ['2', '50000.00'],
+      ['3', '0.00'],
+      ['5', '-500.00'],
+    ],
+    'the AAA: tax-exempt interest is no addition (line 3 0), the fines reduce it'
+  );
+  t.deepEqual(
+    m1(r),
+    [
+      ['1', '51600.00'],
+      ['2', null],
+      ['3', '800.00'],
+      ['3a', null],
+      ['3b', '0.00'],
+      ['4', '52400.00'],
+      ['5', '2400.00'],
+      ['5a', '2400.00'],
+      ['6', null],
+      ['6a', null],
+      ['7', '2400.00'],
+      ['8', '50000.00'],
+    ],
+    'M-1: 51,600 + fines 500 + federal income tax 300 (line 3) − tax-exempt interest 2,400 (5a) = 50,000 = K 18'
+  );
+  t.deepEqual(
+    r.scheduleM1.items.map((i: Any) => [i.line, i.key, i.amount]),
+    [
+      ['3', 'federalIncomeTax', '300.00'],
+      ['3', 'finesPenalties', '500.00'],
+      ['5a', 'taxExemptInterest', '2400.00'],
+    ],
+    'the items, numbered by the 1120-S'
+  );
+  t.deepEqual(
+    [
+      r.scheduleM1.tie.ties,
+      r.tie.ties,
+      r.tie.differences.find((d: Any) => d.kind === 'taxExempt')?.amount,
+    ],
+    [true, true, '-2400.00'],
+    'both ties hold; the tie names the tax-exempt interest'
+  );
+  t.deepEqual(
+    [
+      r.scheduleL.tie.line15.end,
+      r.schedules.M3,
+      r.schedules.M1,
+      r.scheduleM1.state,
+    ],
+    ['10000000.00', 'required', 'M3Instead', 'M3Instead'],
+    'total assets exactly 10,000,000: Schedule M-3 instead of M-1 (the limit is inclusive)'
+  );
+  t.match(
+    r.scheduleM1.note,
+    /Schedule M-3 \(Form 1120-S\) is required instead.*Pacioli doesn’t build it/,
+    'M-3 in words'
+  );
+  t.match(
+    r.forThePreparer.find((x: Any) => x.item === 'm2-columns-b-d').note,
+    /This year’s tax-exempt interest, 2400\.00 \(Schedule K line 16a\), adds to column \(d\), never to the AAA\./,
+    'column (d) named for the preparer'
+  );
+  const csv = (await summary(T, '2025', 'csv')).csv as string;
+  t.deepEqual(
+    [
+      csv.includes('scheduleM1,line,label,amount,note'),
+      csv.includes('scheduleM1,5a,Tax-exempt interest,2400.00,'),
+      csv.includes('scheduleM1-tie,50000.00,50000.00,0.00,yes'),
+      /taxExemptInterest|federalIncomeTax|finesPenalties/.test(csv),
+    ],
+    [true, true, true, false],
+    'CSV: M-1 under header rows; the items in words, no key names'
   );
   t.end();
 });
