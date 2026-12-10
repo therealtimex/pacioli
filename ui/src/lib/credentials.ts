@@ -96,6 +96,9 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'ledger',
   'statutory-forms',
   'accounting-books',
+  // task 112b (the lead's decision, 12-09): a household's page, read-only,
+  // with no PDF and no tax status form.
+  'household',
   'vat',
   'vat-return',
   'pit-return',

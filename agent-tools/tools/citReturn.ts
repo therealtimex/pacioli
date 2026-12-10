@@ -268,7 +268,9 @@ export const getCitReturnTool: ReadTool = {
       await assertFormForCompany(
         fyo,
         b02def,
-        `get_cit_return (A1 is ${b02Form.slice(3)} line 50)`
+        `get_cit_return (A1 is ${b02Form.slice(3)} line 50)`,
+        // task 112b v2: the type in force at the year's end.
+        `${args.year}-12-31`
       );
     const y = args.year;
     if (y < 2026)

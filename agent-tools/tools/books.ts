@@ -10,12 +10,16 @@
  */
 import { createHash } from 'crypto';
 import { Fyo } from 'fyo';
-import { storedOrganizationType } from 'models/organizationType';
+import {
+  organizationTypeOn,
+  storedOrganizationType,
+} from 'models/organizationType';
 import { ACCOUNTING_BOOKS, findBook } from 'regional/books';
 import type { AccountingBookDefinition } from 'regional/books/types';
 import { getCountryInfo } from 'utils/misc';
 import { evaluateBook, EvaluatedBook } from '../books/engine';
-import { fieldError } from '../errors';
+import { AgentToolError, fieldError } from '../errors';
+import { hiddenChartType, notOnHiddenChartWords } from '../hiddenChartRefusal';
 import {
   FORM_PREVIEW_BANNER,
   FormPrintModel,
@@ -43,6 +47,9 @@ async function applies(
     | string
     | undefined;
   if (def.appliesTo.country && def.appliesTo.country !== country) return false;
+  // task 112b: not on a type that keeps TT133's chart hidden.
+  if (def.appliesTo.exceptHiddenChart && (await hiddenChartType(fyo)))
+    return false;
   // #112 / #110: a book for some organization types only, or not for some.
   const { organizationTypes, exceptOrganizationTypes } = def.appliesTo;
   if (organizationTypes || exceptOrganizationTypes) {
@@ -68,7 +75,7 @@ export const listAccountingBooksTool: ReadTool = {
   name: 'list_accounting_books',
   kind: 'read',
   description:
-    'The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán)): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form\'s letter or number, label, group), status ("preview" until a local accountant has reviewed it, with the note), and whether it applies to this company. Read one with get_accounting_book.',
+    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán)): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). Read one with get_accounting_book.",
   input: s.object({}),
   async run(ctx) {
     const books = [];
@@ -125,6 +132,49 @@ const bookInput = s.object({
 
 type BookToolArgs = InferShape<typeof bookInput.shape>;
 
+/**
+ * Task 112b: refuses a book its definition excepts for the company, in
+ * words: Circular 133's DNN books on a type that keeps that chart hidden
+ * (exceptHiddenChart: household, micro), or a type it names
+ * (exceptOrganizationTypes). Only the exceptions: a book for some types
+ * only (Circular 152's HKD books) is read by address as before on any
+ * company.
+ */
+export async function assertBookForCompany(
+  fyo: Fyo,
+  def: Pick<AccountingBookDefinition, 'id' | 'appliesTo'>,
+  what = def.id,
+  /**
+   * task 112b v2 (core-dev's S2): the book's last day: the type in force
+   * then decides. Not given: today's.
+   */
+  day?: string
+): Promise<void> {
+  let type: string | null = null;
+  let words = '';
+  if (def.appliesTo.exceptHiddenChart) {
+    type = await hiddenChartType(fyo, day);
+    if (type) words = notOnHiddenChartWords(what, def.id, 'book', type);
+  }
+  const except = def.appliesTo.exceptOrganizationTypes ?? [];
+  if (!words && except.length) {
+    const stored = day
+      ? await organizationTypeOn(fyo, day)
+      : await storedOrganizationType(fyo);
+    if (stored && except.includes(stored)) {
+      type = stored;
+      words = `${what}: ${def.id} is not for organization type ${stored}. Nothing was read.`;
+    }
+  }
+  if (!words) return;
+  throw new AgentToolError('BUSINESS_RULE_VIOLATION', words, {
+    field: 'book',
+    reason: 'BOOK_NOT_FOR_ORGANIZATION_TYPE',
+    book: def.id,
+    organizationType: type,
+  });
+}
+
 /** The book read for get_accounting_book and print_accounting_book. */
 export async function readAccountingBook(
   ctx: Parameters<ReadTool['run']>[0],
@@ -140,6 +190,7 @@ export async function readAccountingBook(
       'NOT_FOUND'
     );
   }
+  await assertBookForCompany(ctx.fyo, def, def.id, args.toDate);
   if (args.toDate < args.fromDate)
     throw fieldError('toDate', 'must be on or after fromDate');
   if (

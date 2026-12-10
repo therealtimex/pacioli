@@ -138,6 +138,52 @@ export async function householdTaxStatusOn(fyo: Fyo, asOf: string) {
   return { asOf, inForce, history };
 }
 
+/**
+ * Task 112b: fromDate..toDate cut where the status in force changes, in
+ * date order: each span's first and last day and its status (null before
+ * any). A row that keeps the status in force (the same status again) does
+ * not cut it; one span when nothing changes inside the period.
+ */
+export function householdStatusSpans(
+  history: Pick<HouseholdTaxStatusRow, 'status' | 'effectiveFrom'>[],
+  fromDate: string,
+  toDate: string
+): { from: string; to: string; status: HouseholdTaxStatusValue | null }[] {
+  const sorted = [...history].sort((a, b) =>
+    a.effectiveFrom.localeCompare(b.effectiveFrom)
+  );
+  // Rows are in force in order, so the last of a day wins (as
+  // householdTaxStatusOn reads them).
+  const on = (d: string) =>
+    sorted.filter((h) => h.effectiveFrom <= d).pop()?.status ?? null;
+  const days = [
+    ...new Set(
+      sorted
+        .map((h) => h.effectiveFrom)
+        .filter((d) => d > fromDate && d <= toDate)
+    ),
+  ];
+  const spans: {
+    from: string;
+    to: string;
+    status: HouseholdTaxStatusValue | null;
+  }[] = [{ from: fromDate, to: toDate, status: on(fromDate) }];
+  for (const d of days) {
+    const status = on(d);
+    const last = spans[spans.length - 1];
+    if (status === last.status) continue;
+    last.to = dayBefore(d);
+    spans.push({ from: d, to: toDate, status });
+  }
+  return spans;
+}
+
+function dayBefore(d: string): string {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() - 1);
+  return t.toISOString().slice(0, 10);
+}
+
 export async function setHouseholdTaxStatus(
   fyo: Fyo,
   input: {

@@ -4,6 +4,7 @@
  * value, and keeps the server's label for a type it doesn't know yet.
  */
 import type { OrganizationTypeOption } from './setup';
+import type { CompanyView } from './views';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -79,3 +80,20 @@ export function chartChange(
     chart: to,
   };
 }
+
+/**
+ * Task 112b (the lead, 12-09): the types that keep TT133's chart hidden
+ * underneath and their own circular's books (the server's `hiddenChart`,
+ * models/organizationType; the page's tests pin the two lists equal): a
+ * household business (Circular 152/2025), a micro-enterprise (Circular
+ * 58/2026). Circular 133's DNN books and forms are not theirs.
+ */
+export const HIDDEN_CHART_TYPES: readonly string[] = ['micro', 'household'];
+
+/** The company's type when it keeps TT133's chart hidden, else null. */
+export const hiddenChartType = (
+  cv: CompanyView | null | undefined
+): string | null =>
+  cv?.organizationType && HIDDEN_CHART_TYPES.includes(cv.organizationType)
+    ? cv.organizationType
+    : null;

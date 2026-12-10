@@ -13,16 +13,27 @@
  * heading and a line saying why. A status taking effect inside the period
  * is said. The owner's tax status form goes in the `tax-status-actions`
  * slot; `canSetStatus` says whether this sign-in may set it.
+ *
+ * task 112b: a period that spans a change of status shows each status's
+ * own book for its own span (the view's `parts`), each with its ties and
+ * its PDF (the `book-actions` slot gets the part). The year's revenue is
+ * "to" a day no later than today; the 80 % line shows only under or near
+ * the threshold, with some revenue; each book's owner sentence is in the
+ * page's language, the layout's note under it.
  */
 import { computed } from 'vue';
 import { session, t } from '../lib/session';
-import { amt, day, num } from '../lib/format';
+import { amt, day, num, today } from '../lib/format';
 import {
   barWidth,
+  householdParts,
   isFigure,
   localText,
+  revenueDay,
+  showNearRule,
   THRESHOLD_STATUS,
   wordsIn,
+  type HouseholdPart,
   type HouseholdView,
 } from '../lib/household';
 import Alert from './ui/Alert.vue';
@@ -43,18 +54,26 @@ const th = computed(() => props.h.threshold);
 const status = computed(() =>
   th.value ? THRESHOLD_STATUS[th.value.status] : null
 );
-const sections = computed(() => props.h.book.sections);
-const entries = computed(
-  () =>
-    sections.value.flatMap((s) => s.rows).filter((r) => r.kind === 'entry')
-      .length
-);
-const bookFor = computed(() => props.h.bookFor);
+const parts = computed(() => householdParts(props.h));
+const split = computed(() => parts.value.length > 1);
+const entries = (p: HouseholdPart) =>
+  p.read.sections.flatMap((s) => s.rows).filter((r) => r.kind === 'entry')
+    .length;
 /** "VN-S2a-HKD" → "S2a-HKD". */
-const bookCode = computed(() =>
-  (bookFor.value.book ?? '').replace(/^VN-/, '')
+const bookCode = (p: HouseholdPart) => (p.book ?? '').replace(/^VN-/, '');
+const untied = (p: HouseholdPart) => p.read.checks.filter((c) => !c.ties);
+/** Each change of status inside the period: where a part after the first starts. */
+const changes = computed(() => parts.value.slice(1));
+/** The owner's sentence about a book, in the page's language ('' for none). */
+const ownerNote = (p: HouseholdPart) => {
+  if (!p.book) return '';
+  const key = `household.bookNote.${p.book}`;
+  const w = t(key);
+  return w === key ? '' : w;
+};
+const revenueTo = computed(() =>
+  th.value ? revenueDay(th.value.asOf, today()) : null
 );
-const untied = computed(() => props.h.book.checks.filter((c) => !c.ties));
 const taxWords = computed(() => {
   const w = props.h.taxStatus.words;
   return w ? wordsIn(w, session.lang) : '';
@@ -95,11 +114,16 @@ const taxWords = computed(() => {
       <template v-if="th && status">
         <p class="flex flex-wrap items-center gap-2">
           <span class="tabular-nums" data-test="household-revenue">{{
-            t('household.revenueToDate', {
-              year: th.year,
-              day: day(th.asOf),
-              amount: money(th.revenueToDate),
-            })
+            t(
+              revenueTo?.isToday
+                ? 'household.revenueToToday'
+                : 'household.revenueToDate',
+              {
+                year: th.year,
+                day: day(revenueTo?.day ?? th.asOf),
+                amount: money(th.revenueToDate),
+              }
+            )
           }}</span>
           <Badge :variant="status.variant" data-test="household-status">{{
             t(status.key)
@@ -148,7 +172,11 @@ const taxWords = computed(() => {
         <Alert v-if="th.duty.applies" tone="warn" data-test="household-duty">{{
           wordsIn(th.duty.words, session.lang)
         }}</Alert>
-        <p class="text-xs text-text-muted" data-test="household-rule">
+        <p
+          v-if="showNearRule(th)"
+          class="text-xs text-text-muted"
+          data-test="household-rule"
+        >
           {{ wordsIn(th.rule, session.lang) }}
         </p>
       </template>
@@ -175,19 +203,50 @@ const taxWords = computed(() => {
       <slot name="tax-status-actions" />
     </Card>
 
-    <Card class="p-4 space-y-3" data-test="household-book">
+    <p
+      v-for="c in changes"
+      :key="c.from"
+      class="text-sm"
+      data-test="household-status-changed"
+    >
+      {{
+        t('household.statusChanged', {
+          day: day(c.from),
+          status: c.status
+            ? t(`household.taxStatusName.${c.status}`)
+            : t('household.taxStatusNone'),
+        })
+      }}
+    </p>
+    <Card
+      v-for="p in parts"
+      :key="p.from"
+      class="p-4 space-y-3"
+      data-test="household-book"
+      :data-from="p.from"
+      :data-to="p.to"
+    >
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-lg font-semibold" data-test="household-book-heading">
-          {{
-            bookFor.book
-              ? `${localText(h.book.book.name)} (${bookCode})`
-              : t('household.revenueLines')
-          }}
-        </h2>
-        <slot v-if="bookFor.book" name="book-actions" />
+        <div class="space-y-0.5">
+          <h2 class="text-lg font-semibold" data-test="household-book-heading">
+            {{
+              p.book
+                ? `${localText(p.read.book.name)} (${bookCode(p)})`
+                : t('household.revenueLines')
+            }}
+          </h2>
+          <p
+            v-if="split"
+            class="text-sm text-text-muted tabular-nums"
+            data-test="household-part-span"
+          >
+            {{ t('household.partSpan', { from: day(p.from), to: day(p.to) }) }}
+          </p>
+        </div>
+        <slot v-if="p.book" name="book-actions" :part="p" />
       </div>
       <Alert
-        v-if="!bookFor.status"
+        v-if="!p.status"
         tone="info"
         data-test="household-book-needs-status"
         >{{
@@ -199,27 +258,14 @@ const taxWords = computed(() => {
         }}</Alert
       >
       <Alert
-        v-else-if="!bookFor.book"
+        v-else-if="!p.book"
         tone="info"
         data-test="household-book-later"
         >{{ t('household.bookLater') }}</Alert
       >
-      <p
-        v-for="c in bookFor.changes"
-        :key="c.effectiveFrom"
-        class="text-sm"
-        data-test="household-status-changed"
-      >
-        {{
-          t('household.statusChanged', {
-            day: day(c.effectiveFrom),
-            status: t(`household.taxStatusName.${c.status}`),
-          })
-        }}
-      </p>
-      <slot name="book-alerts" />
+      <slot name="book-alerts" :part="p" />
       <Alert
-        v-for="c in untied"
+        v-for="c in untied(p)"
         :key="c.id"
         tone="error"
         data-test="household-untied"
@@ -230,14 +276,18 @@ const taxWords = computed(() => {
         class="overflow-x-auto"
         role="region"
         tabindex="0"
-        :aria-label="localText(h.book.book.name)"
+        :aria-label="
+          split
+            ? `${localText(p.read.book.name)}, ${day(p.from)} – ${day(p.to)}`
+            : localText(p.read.book.name)
+        "
         data-test="household-book-frame"
       >
         <table class="w-full text-sm" data-test="household-book-table">
           <thead>
             <tr>
               <th
-                v-for="c in h.book.columns"
+                v-for="c in p.read.columns"
                 :key="c.key"
                 scope="col"
                 class="text-left p-2"
@@ -247,11 +297,11 @@ const taxWords = computed(() => {
               </th>
             </tr>
           </thead>
-          <tbody v-for="s in sections" :key="s.key">
+          <tbody v-for="s in p.read.sections" :key="s.key">
             <tr v-if="s.heading" data-kind="heading">
               <th
                 scope="rowgroup"
-                :colspan="h.book.columns.length"
+                :colspan="p.read.columns.length"
                 class="text-left p-2 border-t border-border font-semibold"
               >
                 {{ s.heading }}
@@ -264,7 +314,7 @@ const taxWords = computed(() => {
               :data-kind="r.kind"
             >
               <td
-                v-for="c in h.book.columns"
+                v-for="c in p.read.columns"
                 :key="c.key"
                 class="p-2 border-t border-border"
                 :class="{ 'text-right tabular-nums': c.amount }"
@@ -279,12 +329,24 @@ const taxWords = computed(() => {
           </tbody>
         </table>
       </div>
-      <p v-if="!entries" class="text-text-muted">
+      <p v-if="!entries(p)" class="text-text-muted">
         {{ t('household.bookEmpty') }}
       </p>
-      <p v-if="bookFor.book" class="text-xs text-text-muted">
-        {{ h.book.book.statusNote }}
+      <p
+        v-if="ownerNote(p)"
+        class="text-sm text-text-muted"
+        data-test="household-book-note"
+      >
+        {{ ownerNote(p) }}
       </p>
+      <details v-if="p.book" class="text-xs text-text-muted">
+        <summary class="cursor-pointer">
+          {{ t('household.technicalNote') }}
+        </summary>
+        <p class="mt-1" lang="en" data-test="household-book-status-note">
+          {{ p.read.book.statusNote }}
+        </p>
+      </details>
     </Card>
   </div>
 </template>

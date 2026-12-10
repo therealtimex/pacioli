@@ -8,10 +8,16 @@
  * and letters, with its self-check (AccountingBookSheet). CSV for
  * everyone; Save as PDF for the owner and an approver (the server refuses
  * a viewer the PDF, so a viewer isn't offered it). A read-only preview.
+ *
+ * Task 112b (the lead's decisions, 12-09): a type that keeps TT133's
+ * chart hidden (a household business, a micro-enterprise) keeps its own
+ * circular's books. Circular 133's DNN books don't apply to it, so they
+ * aren't listed for it; asked for by address, the page says so in words.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { session, t } from '../lib/session';
+import { hiddenChartType } from '../lib/organizationType';
 import {
   bookCode,
   bookParams,
@@ -47,7 +53,18 @@ const list = useLoad(
       }>(token(), 'accounting-books')
     ).accountingBooks.books
 );
-const books = computed(() => list.data.value ?? []);
+const hidden = computed(() => hiddenChartType(session.companyView));
+const all = computed(() => list.data.value ?? []);
+/** The books offered: for a hidden-chart type, only those that apply. */
+const books = computed(() =>
+  hidden.value ? all.value.filter((b) => b.applies) : all.value
+);
+/** Such a company's address naming a book that isn't its own (a DNN book). */
+const notOwn = computed<BookSummary | null>(() => {
+  if (!hidden.value) return null;
+  const id = String(route.query.book ?? '');
+  return all.value.find((b) => b.id === id && !b.applies) ?? null;
+});
 /** The book in the address, when the list has it and it applies. */
 const chosen = computed<BookSummary | null>(() => {
   const id = String(route.query.book ?? '');
@@ -171,7 +188,17 @@ watch(
     data-test="accounting-books"
   >
     <h1 class="text-2xl font-semibold">{{ t('books.title') }}</h1>
-    <p class="text-text-muted max-w-3xl">
+    <p v-if="hidden" class="text-text-muted max-w-3xl">
+      {{ t(`books.intro.${hidden}`) }}
+      <router-link
+        v-if="hidden === 'household'"
+        class="link"
+        :to="{ name: 'household' }"
+        data-test="books-household-link"
+        >{{ t('forms.householdLink') }}</router-link
+      >
+    </p>
+    <p v-else class="text-text-muted max-w-3xl">
       {{ t('books.intro') }}
       <router-link
         class="link"
@@ -189,9 +216,22 @@ watch(
 
     <!-- No book chosen: the list. -->
     <template v-if="list.data.value && !chosen">
-      <Alert v-if="route.query.book" tone="warn" data-test="book-unknown">{{
-        t('books.unknown', { book: String(route.query.book) })
+      <Alert v-if="notOwn" tone="info" data-test="book-not-own">{{
+        t(`books.notOwn.${hidden}`, { book: bookCode(notOwn.id) })
       }}</Alert>
+      <Alert
+        v-else-if="route.query.book"
+        tone="warn"
+        data-test="book-unknown"
+        >{{ t('books.unknown', { book: String(route.query.book) }) }}</Alert
+      >
+      <p
+        v-if="hidden && !books.length"
+        class="text-text-muted"
+        data-test="books-none-yet"
+      >
+        {{ t('books.noneYet') }}
+      </p>
       <AccountingBookList :books="books" :query="keep" />
     </template>
 
