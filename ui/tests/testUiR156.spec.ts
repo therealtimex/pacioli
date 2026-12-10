@@ -111,6 +111,7 @@ const fillIn = (
   k: string,
   p: Record<string, string>
 ) => m[k].replace(/\{(\w+)\}/g, (x, n: string) => (n in p ? p[n] : x));
+const lower = (w: string) => `${w.charAt(0).toLowerCase()}${w.slice(1)}`;
 const handleError = (e: unknown) =>
   e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
 function fill(n: TestNode | null | undefined, value: string) {
@@ -138,6 +139,13 @@ async function submit(page: Any, test: string) {
     if (typeof h === 'function')
       await h({ preventDefault() {}, stopPropagation() {} });
   await settle(8);
+}
+/** ui r156b (Product/UX r156 S3-2): each form opens from its own button. */
+async function opened(page: Any, form: 'record' | 'aaa' | 'code') {
+  if (!page.one(`s-corp-open-${form}`))
+    throw new Error(`no button for the ${form} form`);
+  await page.click(`s-corp-open-${form}`);
+  await settle(2);
 }
 
 const STANDARD = 'Standard Chart of Accounts';
@@ -495,7 +503,18 @@ test('ui r156 2: the card: the list on a chosen day, the changes latest first in
         CODES.test(flat(page.one('s-corp-card'))),
         `${lang}: no API names on the card`
       );
-      t.ok(page.one('s-corp-record'), `${lang}: the owner records`);
+      t.deepEqual(
+        [
+          !!page.one('s-corp-open-record'),
+          !!page.one('s-corp-open-aaa'),
+          !!page.one('s-corp-open-code'),
+          !!page.one('s-corp-record'),
+          !!page.one('s-corp-aaa-form'),
+          !!page.one('s-corp-code-form'),
+        ],
+        [true, true, true, false, false, false],
+        `${lang}: the owner: each form behind its button, none open (r156b)`
+      );
     } finally {
       page.unmount();
     }
@@ -511,8 +530,9 @@ test('ui r156 2: the card: the list on a chosen day, the changes latest first in
         !!reader.one('s-corp-code-form'),
         reader.byTest('s-corp-withdraw').length,
         flat(reader.one('s-corp-owner-only')),
+        ['record', 'aaa', 'code'].filter((f) => reader.one(`s-corp-open-${f}`)),
       ],
-      [true, false, false, false, 0, words('en')['sCorp.ownerOnly']],
+      [true, false, false, false, 0, words('en')['sCorp.ownerOnly'], []],
       'not the owner (a guard): no forms, no Withdraw'
     );
   } finally {
@@ -529,6 +549,7 @@ test('ui r156 3: record an issue and a transfer: the fields first, nothing sent;
     const { mocks } = server(sent);
     const page = await settingsPage(mocks);
     try {
+      await opened(page, 'record');
       await submit(page, 's-corp-record');
       t.deepEqual(
         [
@@ -570,6 +591,11 @@ test('ui r156 3: record an issue and a transfer: the fields first, nothing sent;
         }),
         `${lang}: the notice`
       );
+      t.notOk(
+        page.one('s-corp-record'),
+        `${lang}: saved: the form closes, the notice under its button`
+      );
+      await opened(page, 'record');
       await change(page.one('s-corp-kind-transferred'));
       fill(page.one('s-corp-from'), 'Morgan Sample');
       fill(page.one('s-corp-to'), 'Morgan Sample');
@@ -666,12 +692,15 @@ test('ui r156 4: withdraw the latest change, with a reason', async (t) => {
     t.ok(
       flat(page.one('s-corp-notice')).startsWith(
         fillIn(m, 'sCorp.saved.withdrawn', {
-          change: fillIn(m, 'sCorp.change.transferred', {
-            date: '2026-06-30',
-            from: 'Jordan Sample',
-            to: 'Casey Sample',
-            counts: '2026-07-01',
-          }),
+          // r156 S4-2: lowercase after "Withdrawn:".
+          change: lower(
+            fillIn(m, 'sCorp.change.transferred', {
+              date: '2026-06-30',
+              from: 'Jordan Sample',
+              to: 'Casey Sample',
+              counts: '2026-07-01',
+            })
+          ),
           id: 'APA-0010',
         })
       ),
@@ -842,6 +871,7 @@ test('ui r156 5: every refusal in the session’s words by details.reason, no co
       try {
         let errTest = '';
         if (r.form === 'record') {
+          await opened(page, 'record');
           fill(page.one('s-corp-party'), 'Morgan Sample');
           fill(page.one('s-corp-shares'), '50');
           fill(page.one('s-corp-date'), '2026-08-01');
@@ -849,12 +879,14 @@ test('ui r156 5: every refusal in the session’s words by details.reason, no co
           await submit(page, 's-corp-record');
           errTest = 's-corp-record-error';
         } else if (r.form === 'aaa') {
+          await opened(page, 'aaa');
           fill(page.one('s-corp-aaa-year'), '2025');
           fill(page.one('s-corp-aaa-amount'), '0');
           fill(page.one('s-corp-aaa-reason'), 'Synthetic');
           await submit(page, 's-corp-aaa-form');
           errTest = 's-corp-aaa-error';
         } else if (r.form === 'code') {
+          await opened(page, 'code');
           fill(page.one('s-corp-code-party'), 'Jordan Sample');
           fill(page.one('s-corp-code-code'), 'EMP-0007');
           fill(page.one('s-corp-code-reason'), 'Synthetic');
@@ -898,6 +930,7 @@ test('ui r156 6: the opening AAA (the first-year line, cleared with empty) and t
     const { mocks } = server(sent);
     const page = await settingsPage(mocks);
     try {
+      await opened(page, 'aaa');
       t.equal(
         flat(page.one('s-corp-aaa-first')),
         fillIn(m, 'sCorp.aaa.first', { year: '2026' }),
@@ -935,6 +968,8 @@ test('ui r156 6: the opening AAA (the first-year line, cleared with empty) and t
         ),
         `${lang}: stated: ${flat(page.one('s-corp-aaa-stated'))}`
       );
+      await opened(page, 'aaa');
+      fill(page.one('s-corp-aaa-year'), '2027');
       fill(page.one('s-corp-aaa-reason'), 'Synthetic clear');
       await submit(page, 's-corp-aaa-form');
       t.deepEqual(
@@ -950,6 +985,7 @@ test('ui r156 6: the opening AAA (the first-year line, cleared with empty) and t
         }),
         `${lang}: cleared, in words`
       );
+      await opened(page, 'code');
       fill(page.one('s-corp-code-party'), 'Jordan Sample');
       fill(page.one('s-corp-code-code'), 'Jordan Sample');
       fill(page.one('s-corp-code-reason'), 'Synthetic');
@@ -994,12 +1030,14 @@ test('ui r156 7: a held S election shows the card from its day', async (t) => {
       fillIn(m, 'sCorp.shareholders.none', { date: '2027-01-01' }),
       'the list opens on the election’s day'
     );
+    await opened(page, 'record');
     t.equal(
       page.one('s-corp-date')?.props.value ??
         page.one('s-corp-date')?.props.modelValue,
       '2027-01-01',
       'a change is dated from it by default'
     );
+    await opened(page, 'aaa');
     t.equal(
       flat(page.one('s-corp-aaa-first')),
       fillIn(m, 'sCorp.aaa.first', { year: '2027' }),
@@ -1068,6 +1106,7 @@ test('ui r156 10: a new shareholder: the help line and the “isn’t a party”
     });
     const page = await settingsPage(mocks);
     try {
+      await opened(page, 'record');
       const help = flat(page.one('s-corp-party-help'));
       t.ok(help.includes(ASK_AGENT[lang]), `${lang}: the help line: ${help}`);
       t.equal(
@@ -1094,7 +1133,7 @@ test('ui r156 10: a new shareholder: the help line and the “isn’t a party”
 
 test('ui r156 9: every new word in en, vi and pl, with the same placeholders', (t) => {
   const keys = Object.keys(words('en')).filter((k) => k.startsWith('sCorp.'));
-  t.equal(keys.length, 71, 'seventy-one words');
+  t.equal(keys.length, 75, 'seventy-five words (r156b: three buttons, Cancel)');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
@@ -1105,6 +1144,215 @@ test('ui r156 9: every new word in en, vi and pl, with the same placeholders', (
           holes(m[k]) === holes(words('en')[k]),
         `${lang} ${k}`
       );
+  }
+  t.end();
+});
+
+/**
+ * ui r156b: a document that records which ids are focused, and finds only
+ * what the mounted page shows now (as testBooks131bPage's recordFocus).
+ */
+function recordFocus() {
+  const g = globalThis as Any;
+  const saved = g.document;
+  const calls: string[] = [];
+  const at: { page: Any } = { page: null };
+  g.document = {
+    ...(saved ?? {}),
+    getElementById: (id: string) =>
+      at.page && at.page.one(id) ? { focus: () => calls.push(id) } : null,
+  };
+  return { calls, at, restore: () => void (g.document = saved) };
+}
+const inside = (outer: TestNode | null, test: string) =>
+  outer ? allNodes(outer).some((n) => n.props['data-test'] === test) : false;
+
+test('ui r156 11 (r156b, Product/UX r156 S3-1, S3-2): each form behind its button; Cancel gives focus back; a save closes the form and its notice shows under that button, focused', async (t) => {
+  const m = words('en');
+  signIn('en');
+  const sent: Any[] = [];
+  const { mocks } = server(sent);
+  const focus = recordFocus();
+  const page = await settingsPage(mocks);
+  focus.at.page = page;
+  try {
+    await opened(page, 'aaa');
+    t.deepEqual(
+      [
+        !!page.one('s-corp-aaa-form'),
+        !!page.one('s-corp-open-aaa'),
+        focus.calls.at(-1),
+      ],
+      [true, false, 's-corp-aaa-year'],
+      'opened: the form in place of its button, focus on its first field'
+    );
+    await page.click('s-corp-aaa-cancel');
+    await settle(2);
+    t.deepEqual(
+      [
+        !!page.one('s-corp-aaa-form'),
+        !!page.one('s-corp-open-aaa'),
+        focus.calls.at(-1),
+        sent.length,
+      ],
+      [false, true, 's-corp-open-aaa', 0],
+      'Cancel: closed, nothing sent, focus back on its button'
+    );
+    await opened(page, 'aaa');
+    fill(page.one('s-corp-aaa-amount'), '0');
+    fill(page.one('s-corp-aaa-reason'), 'Synthetic');
+    await submit(page, 's-corp-aaa-form');
+    t.deepEqual(
+      [
+        sent.length,
+        !!page.one('s-corp-aaa-form'),
+        inside(page.one('s-corp-aaa'), 's-corp-notice'),
+        page.byTest('s-corp-notice').length,
+        page.one('s-corp-notice')?.props.tabindex,
+        page.one('s-corp-notice')?.props.role,
+        focus.calls.at(-1),
+      ],
+      [1, false, true, 1, '-1', 'status', 's-corp-notice'],
+      'the opening AAA saved: the form closes; the notice under its button, focused'
+    );
+    await opened(page, 'code');
+    t.equal(
+      page.byTest('s-corp-notice').length,
+      0,
+      'opening another form clears it'
+    );
+    fill(page.one('s-corp-code-party'), 'Jordan Sample');
+    fill(page.one('s-corp-code-code'), 'EMP-0007');
+    fill(page.one('s-corp-code-reason'), 'Synthetic');
+    await submit(page, 's-corp-code-form');
+    t.deepEqual(
+      [
+        inside(page.one('s-corp-codes'), 's-corp-notice'),
+        inside(page.one('s-corp-aaa'), 's-corp-notice'),
+        focus.calls.at(-1),
+      ],
+      [true, false, 's-corp-notice'],
+      'a payroll code saved: its notice under the payroll codes'
+    );
+    await opened(page, 'record');
+    t.equal(
+      focus.calls.at(-1),
+      's-corp-kind-issued',
+      'record: focus on the chosen kind'
+    );
+    fill(page.one('s-corp-party'), 'Morgan Sample');
+    fill(page.one('s-corp-shares'), '5');
+    fill(page.one('s-corp-date'), '2026-08-01');
+    fill(page.one('s-corp-reason'), 'Synthetic');
+    await submit(page, 's-corp-record');
+    t.deepEqual(
+      [
+        inside(page.one('s-corp-record-part'), 's-corp-notice'),
+        !!page.one('s-corp-record'),
+        focus.calls.at(-1),
+      ],
+      [true, false, 's-corp-notice'],
+      'a change recorded: its notice under its button'
+    );
+    await page.click('s-corp-withdraw');
+    fill(page.one('s-corp-withdraw-reason'), 'Synthetic');
+    await page.click('s-corp-withdraw-send');
+    await settle(4);
+    t.deepEqual(
+      [
+        inside(page.one('s-corp-record-part'), 's-corp-notice'),
+        page.byTest('s-corp-notice').length,
+        flat(page.one('s-corp-notice')).startsWith(
+          fillIn(m, 'sCorp.saved.withdrawn', { change: '', id: '' }).split(
+            ' '
+          )[0]
+        ),
+        focus.calls.at(-1),
+      ],
+      [false, 1, true, 's-corp-notice'],
+      'withdrawn: its notice under the changes, focused'
+    );
+  } finally {
+    page.unmount();
+    focus.restore();
+  }
+  t.end();
+});
+
+test('ui r156 12 (r156b, Product/UX r156 S4-3): the first-year line only for a year in the books (they begin with the fiscal year the company was set up in)', async (t) => {
+  const m = words('en');
+  const session = signIn('en');
+  const page = await settingsPage(server([]).mocks);
+  try {
+    await opened(page, 'aaa');
+    const line = () => [
+      flat(page.one('s-corp-aaa-first')),
+      page.one('s-corp-aaa-amount')?.props['aria-describedby'] ?? null,
+    ];
+    t.deepEqual(
+      line(),
+      [fillIn(m, 'sCorp.aaa.first', { year: '2026' }), 's-corp-aaa-first'],
+      'the books begin in 2026: 2026 has the line'
+    );
+    fill(page.one('s-corp-aaa-year'), '2025');
+    await settle(2);
+    t.deepEqual(
+      line(),
+      ['', null],
+      '2025, before the books: no line, nothing described'
+    );
+    fill(page.one('s-corp-aaa-year'), '2027');
+    await settle(2);
+    t.deepEqual(
+      line(),
+      [fillIn(m, 'sCorp.aaa.first', { year: '2027' }), 's-corp-aaa-first'],
+      '2027: the line'
+    );
+    session.companyView = {
+      ...(session.companyView as Any),
+      fiscalYearStart: undefined,
+    };
+    fill(page.one('s-corp-aaa-year'), '2025');
+    await settle(2);
+    t.equal(
+      line()[0],
+      fillIn(m, 'sCorp.aaa.first', { year: '2025' }),
+      'the books’ start unknown: the line, as before'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r156 13 (r156b, verifier-2 S4-1, Product/UX S4-1): Withdraw says the audit history keeps it; pl’s heading is not its button', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    t.notOk(
+      /marked|đánh dấu|oznaczon/i.test(m['sCorp.changes.withdrawWhat']),
+      `${lang}: no "marked withdrawn" (withdrawn changes aren't listed)`
+    );
+    t.notEqual(
+      m['sCorp.record.title'],
+      m['sCorp.record.save'],
+      `${lang}: the form's heading and its save button differ`
+    );
+  }
+  t.equal(
+    words('pl')['sCorp.record.title'],
+    'Nowa zmiana',
+    'pl: "Nowa zmiana"'
+  );
+  signIn('pl');
+  const page = await settingsPage(server([]).mocks);
+  try {
+    await opened(page, 'record');
+    t.ok(
+      flat(page.one('s-corp-record')).startsWith('Nowa zmiana'),
+      'pl: the open form is headed "Nowa zmiana"'
+    );
+  } finally {
+    page.unmount();
   }
   t.end();
 });

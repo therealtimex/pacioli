@@ -32,6 +32,7 @@ import {
   changeWords,
   dayAfter,
   holdingsOn,
+  lowerFirst,
   partiesOf,
   sCorpRefusal,
   sharesIssue,
@@ -79,9 +80,48 @@ const changeById = (id: string) => {
 
 /* ---- what the card last did, said once ---- */
 const notice = ref('');
-function said(key: string, params: Record<string, string>) {
+/**
+ * r156b (Product/UX r156 S3-1, S3-2): each form opens from its own button;
+ * after a save the form closes and the notice shows under that button, with
+ * focus, where the owner is looking (a withdrawal's, under the changes).
+ */
+type Form = 'record' | 'aaa' | 'code';
+const open = ref<Form | null>(null);
+const noticeAt = ref<Form | 'withdraw' | null>(null);
+const FIRST_FIELD: Record<Form, () => string> = {
+  record: () => `s-corp-kind-${kind.value}`,
+  aaa: () => 's-corp-aaa-year',
+  code: () => 's-corp-code-party',
+};
+async function openForm(f: Form) {
+  open.value = f;
+  notice.value = '';
+  await focus(FIRST_FIELD[f]());
+}
+async function closeForm(f: Form) {
+  open.value = null;
+  if (f === 'record') {
+    tried.value = false;
+    error.value = '';
+  } else if (f === 'aaa') {
+    aaaTried.value = false;
+    aaaError.value = '';
+  } else {
+    codeTried.value = false;
+    codeError.value = '';
+  }
+  await focus(`s-corp-open-${f}`);
+}
+async function said(
+  at: Form | 'withdraw',
+  key: string,
+  params: Record<string, string>
+) {
   notice.value = t(key, params);
+  noticeAt.value = at;
+  if (at !== 'withdraw') open.value = null;
   emit('saved');
+  await focus('s-corp-notice');
 }
 const refusal = (err: unknown, asked: Record<string, string>) =>
   sCorpRefusal(
@@ -152,16 +192,16 @@ async function record() {
     reason.value = '';
     shares.value = '';
     if (!(out.shareholdingRequest?.changed ?? out.changed))
-      said('settings.unchanged', {});
+      said('record', 'settings.unchanged', {});
     else if (body.kind === 'issued')
-      said('sCorp.saved.issued', {
+      said('record', 'sCorp.saved.issued', {
         party: body.party,
         shares: num(n),
         date: day(body.date),
         id,
       });
     else
-      said('sCorp.saved.transferred', {
+      said('record', 'sCorp.saved.transferred', {
         shares: num(n),
         from: body.from,
         to: body.to,
@@ -202,7 +242,8 @@ async function withdraw() {
   wTried.value = true;
   wError.value = '';
   if (!wReason.value.trim()) return focus('s-corp-withdraw-reason');
-  const what = words(c);
+  // r156 S4-2: "Withdrawn: the transfer …", lowercase after the colon.
+  const what = lowerFirst(words(c));
   sending.value = true;
   try {
     const out = await api.setApprovalSettings(token(), {
@@ -211,9 +252,9 @@ async function withdraw() {
     });
     withdrawing.value = null;
     if (!(out.withdrawShareholdingRequest?.changed ?? out.changed))
-      said('settings.unchanged', {});
+      said('withdraw', 'settings.unchanged', {});
     else
-      said('sCorp.saved.withdrawn', {
+      said('withdraw', 'sCorp.saved.withdrawn', {
         change: what,
         id: out.withdrawShareholdingRequest?.actionId ?? out.actionId ?? '',
       });
@@ -231,6 +272,21 @@ watch(
   () => props.firstYear,
   (y) => (aaaYear.value = y)
 );
+/**
+ * r156 S4-3: "If {year} is the company's first year, state 0" only for a
+ * year in the books. The books begin with the fiscal year the company was
+ * set up in, the stored fiscalYearStart the company view gives (the
+ * server's OPENING_AAA_BEFORE_THE_BOOKS reads the same); unknown: shown.
+ */
+const booksYear = computed(
+  () => session.companyView?.fiscalYearStart?.slice(0, 4) ?? null
+);
+const showFirst = computed(() => {
+  const y = aaaYear.value.trim() || props.firstYear;
+  return (
+    /^\d{4}$/.test(y) && (booksYear.value === null || y >= booksYear.value)
+  );
+});
 const aaaAmount = ref('');
 const aaaReason = ref('');
 const aaaTried = ref(false);
@@ -259,13 +315,17 @@ async function stateAAA() {
     aaaTried.value = false;
     aaaReason.value = '';
     aaaAmount.value = '';
-    if (!(r?.changed ?? out.changed)) said('settings.unchanged', {});
+    if (!(r?.changed ?? out.changed)) said('aaa', 'settings.unchanged', {});
     else
-      said(amount === null ? 'sCorp.saved.aaaCleared' : 'sCorp.saved.aaa', {
-        date: day(r?.fiscalYearStart ?? `${year}-01-01`),
-        amount: amount === null ? '' : amt(amount),
-        id: r?.actionId ?? out.actionId ?? '',
-      });
+      said(
+        'aaa',
+        amount === null ? 'sCorp.saved.aaaCleared' : 'sCorp.saved.aaa',
+        {
+          date: day(r?.fiscalYearStart ?? `${year}-01-01`),
+          amount: amount === null ? '' : amt(amount),
+          id: r?.actionId ?? out.actionId ?? '',
+        }
+      );
   } catch (err) {
     aaaError.value = refusal(err, { year });
     await focus('s-corp-aaa-error');
@@ -303,13 +363,17 @@ async function stateCode() {
     codeTried.value = false;
     codeReason.value = '';
     code.value = '';
-    if (!(r?.changed ?? out.changed)) said('settings.unchanged', {});
+    if (!(r?.changed ?? out.changed)) said('code', 'settings.unchanged', {});
     else
-      said(value === null ? 'sCorp.saved.codeCleared' : 'sCorp.saved.code', {
-        party: who,
-        code: value ?? '',
-        id: r?.actionId ?? out.actionId ?? '',
-      });
+      said(
+        'code',
+        value === null ? 'sCorp.saved.codeCleared' : 'sCorp.saved.code',
+        {
+          party: who,
+          code: value ?? '',
+          id: r?.actionId ?? out.actionId ?? '',
+        }
+      );
   } catch (err) {
     codeError.value = refusal(err, { party: who });
     await focus('s-corp-code-error');
@@ -458,167 +522,208 @@ const statedCodes = computed(() =>
     </section>
 
     <p
-      v-if="notice"
+      v-if="notice && noticeAt === 'withdraw'"
+      id="s-corp-notice"
       class="font-medium"
       role="status"
+      tabindex="-1"
       data-test="s-corp-notice"
     >
       {{ notice }}
     </p>
 
-    <!-- Record an issue or a transfer (the owner). -->
-    <form
+    <!-- Record an issue or a transfer (the owner), behind its button. -->
+    <section
       v-if="owner"
       class="space-y-3 border-t border-border pt-3"
-      novalidate
-      data-test="s-corp-record"
-      @submit.prevent="record"
+      data-test="s-corp-record-part"
     >
-      <h3 class="font-semibold">{{ t('sCorp.record.title') }}</h3>
-      <fieldset class="space-y-2">
-        <legend class="text-sm font-medium mb-1">
-          {{ t('sCorp.record.kind') }}
-        </legend>
-        <label
-          v-for="k in KINDS"
-          :key="k"
-          class="radio flex flex-wrap items-center gap-2 break-words"
-        >
-          <input
-            type="radio"
-            class="h-4 w-4"
-            name="s-corp-kind"
-            :value="k"
-            :checked="kind === k"
-            autocomplete="off"
-            :data-test="`s-corp-kind-${k}`"
-            @change="kind = k"
-          />
-          <span class="min-w-0 flex-1" data-test="radio-words">{{
-            t(`sCorp.record.${k}`)
-          }}</span>
-        </label>
-      </fieldset>
-      <datalist id="s-corp-parties">
-        <option v-for="p in named" :key="p" :value="p" />
-      </datalist>
-      <div v-if="kind === 'issued'" class="space-y-1 max-w-md">
-        <Label for="s-corp-party">{{ t('sCorp.record.party') }}</Label>
-        <Input
-          id="s-corp-party"
-          v-model="party"
-          list="s-corp-parties"
-          autocomplete="off"
-          :aria-invalid="tried && issues.party"
-          aria-describedby="s-corp-party-help"
-          data-test="s-corp-party"
-        />
-        <FieldError v-if="tried && issues.party" field="sCorpParty">{{
-          t('sCorp.record.partyMissing')
-        }}</FieldError>
-      </div>
-      <template v-else>
-        <div class="space-y-1 max-w-md">
-          <Label for="s-corp-from">{{ t('sCorp.record.from') }}</Label>
+      <Button
+        v-if="open !== 'record'"
+        id="s-corp-open-record"
+        variant="outline"
+        data-test="s-corp-open-record"
+        @click="openForm('record')"
+        >{{ t('sCorp.record.open') }}</Button
+      >
+      <p
+        v-if="notice && noticeAt === 'record'"
+        id="s-corp-notice"
+        class="font-medium"
+        role="status"
+        tabindex="-1"
+        data-test="s-corp-notice"
+      >
+        {{ notice }}
+      </p>
+      <form
+        v-if="open === 'record'"
+        class="space-y-3"
+        novalidate
+        data-test="s-corp-record"
+        @submit.prevent="record"
+      >
+        <h3 class="font-semibold">{{ t('sCorp.record.title') }}</h3>
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium mb-1">
+            {{ t('sCorp.record.kind') }}
+          </legend>
+          <label
+            v-for="k in KINDS"
+            :key="k"
+            class="radio flex flex-wrap items-center gap-2 break-words"
+          >
+            <input
+              type="radio"
+              class="h-4 w-4"
+              name="s-corp-kind"
+              :value="k"
+              :checked="kind === k"
+              autocomplete="off"
+              :id="`s-corp-kind-${k}`"
+              :data-test="`s-corp-kind-${k}`"
+              @change="kind = k"
+            />
+            <span class="min-w-0 flex-1" data-test="radio-words">{{
+              t(`sCorp.record.${k}`)
+            }}</span>
+          </label>
+        </fieldset>
+        <datalist id="s-corp-parties">
+          <option v-for="p in named" :key="p" :value="p" />
+        </datalist>
+        <div v-if="kind === 'issued'" class="space-y-1 max-w-md">
+          <Label for="s-corp-party">{{ t('sCorp.record.party') }}</Label>
           <Input
-            id="s-corp-from"
-            v-model="from"
+            id="s-corp-party"
+            v-model="party"
             list="s-corp-parties"
             autocomplete="off"
-            :aria-invalid="tried && issues.from"
+            :aria-invalid="tried && issues.party"
             aria-describedby="s-corp-party-help"
-            data-test="s-corp-from"
+            data-test="s-corp-party"
           />
-          <FieldError v-if="tried && issues.from" field="sCorpFrom">{{
+          <FieldError v-if="tried && issues.party" field="sCorpParty">{{
             t('sCorp.record.partyMissing')
           }}</FieldError>
         </div>
-        <div class="space-y-1 max-w-md">
-          <Label for="s-corp-to">{{ t('sCorp.record.to') }}</Label>
+        <template v-else>
+          <div class="space-y-1 max-w-md">
+            <Label for="s-corp-from">{{ t('sCorp.record.from') }}</Label>
+            <Input
+              id="s-corp-from"
+              v-model="from"
+              list="s-corp-parties"
+              autocomplete="off"
+              :aria-invalid="tried && issues.from"
+              aria-describedby="s-corp-party-help"
+              data-test="s-corp-from"
+            />
+            <FieldError v-if="tried && issues.from" field="sCorpFrom">{{
+              t('sCorp.record.partyMissing')
+            }}</FieldError>
+          </div>
+          <div class="space-y-1 max-w-md">
+            <Label for="s-corp-to">{{ t('sCorp.record.to') }}</Label>
+            <Input
+              id="s-corp-to"
+              v-model="to"
+              list="s-corp-parties"
+              autocomplete="off"
+              :aria-invalid="tried && issues.to"
+              aria-describedby="s-corp-party-help"
+              data-test="s-corp-to"
+            />
+            <FieldError v-if="tried && issues.to" field="sCorpTo">{{
+              t(
+                to.trim()
+                  ? 'sCorp.record.sameParty'
+                  : 'sCorp.record.partyMissing'
+              )
+            }}</FieldError>
+          </div>
+        </template>
+        <HelpText id="s-corp-party-help" data-test="s-corp-party-help">{{
+          t('sCorp.record.partyHelp')
+        }}</HelpText>
+        <div class="space-y-1 max-w-xs">
+          <Label for="s-corp-shares">{{ t('sCorp.record.shares') }}</Label>
           <Input
-            id="s-corp-to"
-            v-model="to"
-            list="s-corp-parties"
+            id="s-corp-shares"
+            v-model="shares"
+            inputmode="numeric"
             autocomplete="off"
-            :aria-invalid="tried && issues.to"
-            aria-describedby="s-corp-party-help"
-            data-test="s-corp-to"
+            :aria-invalid="tried && issues.shares"
+            data-test="s-corp-shares"
           />
-          <FieldError v-if="tried && issues.to" field="sCorpTo">{{
-            t(
-              to.trim() ? 'sCorp.record.sameParty' : 'sCorp.record.partyMissing'
-            )
+          <FieldError v-if="tried && issues.shares" field="sCorpShares">{{
+            t('sCorp.record.sharesBad')
           }}</FieldError>
         </div>
-      </template>
-      <HelpText id="s-corp-party-help" data-test="s-corp-party-help">{{
-        t('sCorp.record.partyHelp')
-      }}</HelpText>
-      <div class="space-y-1 max-w-xs">
-        <Label for="s-corp-shares">{{ t('sCorp.record.shares') }}</Label>
-        <Input
-          id="s-corp-shares"
-          v-model="shares"
-          inputmode="numeric"
-          autocomplete="off"
-          :aria-invalid="tried && issues.shares"
-          data-test="s-corp-shares"
-        />
-        <FieldError v-if="tried && issues.shares" field="sCorpShares">{{
-          t('sCorp.record.sharesBad')
-        }}</FieldError>
-      </div>
-      <div class="space-y-1 max-w-xs">
-        <Label for="s-corp-date">{{
-          t(
-            kind === 'issued'
-              ? 'sCorp.record.dateIssue'
-              : 'sCorp.record.dateSale'
-          )
-        }}</Label>
-        <DateField
-          id="s-corp-date"
-          v-model="date"
-          :error="tried && issues.date ? t('sCorp.record.dateMissing') : null"
-          data-test="s-corp-date"
-        />
-        <HelpText
-          v-if="kind === 'transferred' && date"
-          data-test="s-corp-counts"
-          >{{
-            t('sCorp.record.counts', {
-              date: day(date),
-              counts: day(dayAfter(date)),
-            })
-          }}</HelpText
+        <div class="space-y-1 max-w-xs">
+          <Label for="s-corp-date">{{
+            t(
+              kind === 'issued'
+                ? 'sCorp.record.dateIssue'
+                : 'sCorp.record.dateSale'
+            )
+          }}</Label>
+          <DateField
+            id="s-corp-date"
+            v-model="date"
+            :error="tried && issues.date ? t('sCorp.record.dateMissing') : null"
+            data-test="s-corp-date"
+          />
+          <HelpText
+            v-if="kind === 'transferred' && date"
+            data-test="s-corp-counts"
+            >{{
+              t('sCorp.record.counts', {
+                date: day(date),
+                counts: day(dayAfter(date)),
+              })
+            }}</HelpText
+          >
+        </div>
+        <div class="space-y-1">
+          <Label for="s-corp-reason">{{ t('companies.act.reason') }}</Label>
+          <Textarea
+            id="s-corp-reason"
+            v-model="reason"
+            rows="2"
+            maxlength="2000"
+            :aria-invalid="tried && issues.reason"
+            data-test="s-corp-reason"
+          />
+          <FieldError v-if="tried && issues.reason" field="sCorpReason">{{
+            t('decide.needReason')
+          }}</FieldError>
+        </div>
+        <Alert
+          v-if="error"
+          id="s-corp-record-error"
+          tone="error"
+          tabindex="-1"
+          data-test="s-corp-record-error"
+          >{{ error }}</Alert
         >
-      </div>
-      <div class="space-y-1">
-        <Label for="s-corp-reason">{{ t('companies.act.reason') }}</Label>
-        <Textarea
-          id="s-corp-reason"
-          v-model="reason"
-          rows="2"
-          maxlength="2000"
-          :aria-invalid="tried && issues.reason"
-          data-test="s-corp-reason"
-        />
-        <FieldError v-if="tried && issues.reason" field="sCorpReason">{{
-          t('decide.needReason')
-        }}</FieldError>
-      </div>
-      <Alert
-        v-if="error"
-        id="s-corp-record-error"
-        tone="error"
-        tabindex="-1"
-        data-test="s-corp-record-error"
-        >{{ error }}</Alert
-      >
-      <Button type="submit" :loading="sending" data-test="s-corp-record-save">{{
-        t('sCorp.record.save')
-      }}</Button>
-    </form>
+        <div class="flex flex-wrap gap-2">
+          <Button
+            type="submit"
+            :loading="sending"
+            data-test="s-corp-record-save"
+            >{{ t('sCorp.record.save') }}</Button
+          >
+          <Button
+            type="button"
+            variant="outline"
+            data-test="s-corp-record-cancel"
+            @click="closeForm('record')"
+            >{{ t('sCorp.form.cancel') }}</Button
+          >
+        </div>
+      </form>
+    </section>
 
     <!-- The opening AAA. -->
     <section
@@ -642,8 +747,26 @@ const statedCodes = computed(() =>
         </li>
       </ul>
       <p v-else data-test="s-corp-aaa-none">{{ t('sCorp.aaa.none') }}</p>
+      <Button
+        v-if="owner && open !== 'aaa'"
+        id="s-corp-open-aaa"
+        variant="outline"
+        data-test="s-corp-open-aaa"
+        @click="openForm('aaa')"
+        >{{ t('sCorp.aaa.open') }}</Button
+      >
+      <p
+        v-if="notice && noticeAt === 'aaa'"
+        id="s-corp-notice"
+        class="font-medium"
+        role="status"
+        tabindex="-1"
+        data-test="s-corp-notice"
+      >
+        {{ notice }}
+      </p>
       <form
-        v-if="owner"
+        v-if="owner && open === 'aaa'"
         class="space-y-3"
         novalidate
         data-test="s-corp-aaa-form"
@@ -671,13 +794,18 @@ const statedCodes = computed(() =>
             v-model="aaaAmount"
             inputmode="decimal"
             autocomplete="off"
-            aria-describedby="s-corp-aaa-first"
+            :aria-describedby="showFirst ? 's-corp-aaa-first' : undefined"
             :aria-invalid="aaaTried && aaaIssues.amount"
             data-test="s-corp-aaa-amount"
           />
-          <HelpText id="s-corp-aaa-first" data-test="s-corp-aaa-first">{{
-            t('sCorp.aaa.first', { year: aaaYear.trim() || firstYear })
-          }}</HelpText>
+          <HelpText
+            v-if="showFirst"
+            id="s-corp-aaa-first"
+            data-test="s-corp-aaa-first"
+            >{{
+              t('sCorp.aaa.first', { year: aaaYear.trim() || firstYear })
+            }}</HelpText
+          >
           <FieldError
             v-if="aaaTried && aaaIssues.amount"
             field="sCorpAAAAmount"
@@ -708,9 +836,21 @@ const statedCodes = computed(() =>
           data-test="s-corp-aaa-error"
           >{{ aaaError }}</Alert
         >
-        <Button type="submit" :loading="sending" data-test="s-corp-aaa-save">{{
-          t('sCorp.aaa.save')
-        }}</Button>
+        <div class="flex flex-wrap gap-2">
+          <Button
+            type="submit"
+            :loading="sending"
+            data-test="s-corp-aaa-save"
+            >{{ t('sCorp.aaa.save') }}</Button
+          >
+          <Button
+            type="button"
+            variant="outline"
+            data-test="s-corp-aaa-cancel"
+            @click="closeForm('aaa')"
+            >{{ t('sCorp.form.cancel') }}</Button
+          >
+        </div>
       </form>
     </section>
 
@@ -731,8 +871,26 @@ const statedCodes = computed(() =>
         </li>
       </ul>
       <p v-else data-test="s-corp-codes-none">{{ t('sCorp.codes.none') }}</p>
+      <Button
+        v-if="owner && open !== 'code'"
+        id="s-corp-open-code"
+        variant="outline"
+        data-test="s-corp-open-code"
+        @click="openForm('code')"
+        >{{ t('sCorp.codes.open') }}</Button
+      >
+      <p
+        v-if="notice && noticeAt === 'code'"
+        id="s-corp-notice"
+        class="font-medium"
+        role="status"
+        tabindex="-1"
+        data-test="s-corp-notice"
+      >
+        {{ notice }}
+      </p>
       <form
-        v-if="owner"
+        v-if="owner && open === 'code'"
         class="space-y-3"
         novalidate
         data-test="s-corp-code-form"
@@ -796,9 +954,21 @@ const statedCodes = computed(() =>
           data-test="s-corp-code-error"
           >{{ codeError }}</Alert
         >
-        <Button type="submit" :loading="sending" data-test="s-corp-code-save">{{
-          t('sCorp.codes.save')
-        }}</Button>
+        <div class="flex flex-wrap gap-2">
+          <Button
+            type="submit"
+            :loading="sending"
+            data-test="s-corp-code-save"
+            >{{ t('sCorp.codes.save') }}</Button
+          >
+          <Button
+            type="button"
+            variant="outline"
+            data-test="s-corp-code-cancel"
+            @click="closeForm('code')"
+            >{{ t('sCorp.form.cancel') }}</Button
+          >
+        </div>
       </form>
     </section>
 
