@@ -969,6 +969,89 @@ test('940 (verifier r68 W8, W9): what earlier years took counts from January 1, 
   t.end();
 });
 
+test('940 (core r107 item 3, Product/UX r150 recheck S3): a deposit that went to an earlier year is named on the quarter it would have paid', async (t) => {
+  // 2025's FUTA unpaid; 2026's Q3 is 504.00 (12 × 7,000 × 0.6%), due by
+  // November 2 (October 31 is a Saturday). Its 504.00 deposit of October 30
+  // went to 2025 first, so Q3 reads unpaid: the quarter says where it went.
+  const b = await books();
+  await payRun(b, {
+    payDate: '2025-11-25',
+    employees: 12,
+    each: 7000,
+    futaEach: 7000,
+  });
+  await payRun(b, {
+    payDate: '2026-08-25',
+    employees: 12,
+    each: 7000,
+    futaEach: 7000,
+  });
+  await futaDeposit(b, '2026-10-30', '504.00');
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2026-12-01' });
+  const q3 = p.quarters[2] as Any;
+  t.deepEqual(
+    [q3.amountDue, q3.paid, q3.status, p.lines!['13']],
+    ['504.00', '0.00', 'unpaid', '0.00'],
+    'Q3 unpaid, line 13 0.00 (the deposit cleared 2025)'
+  );
+  t.deepEqual(
+    q3.noteCodes,
+    [
+      {
+        code: 'f940_deposit_to_earlier_year',
+        params: { amount: '504.00', date: '2026-10-30', year: 2025 },
+      },
+    ],
+    'by code: the amount, its date, the year it went to'
+  );
+  t.ok(
+    /504\.00 deposited on 2026-10-30 went to 2025's FUTA first/.test(
+      q3.notes?.[0] ?? ''
+    ),
+    `and in words, index by index (${q3.notes?.[0]})`
+  );
+  t.deepEqual(
+    p.quarters.filter((x: Any) => x.noteCodes).map((x: Any) => x.quarter),
+    ['2026-Q3'],
+    'no other quarter has notes'
+  );
+
+  // 2025's 18.00 (1 × 1,000: 6.00 + CA's 1.2%), 10.00 of it paid in 2025
+  // (not named: before January 1): 8.00 went to 2025, 496.00 to Q3, short.
+  const c = await books();
+  await payRun(c, {
+    payDate: '2025-11-25',
+    employees: 1,
+    each: 1000,
+    futaEach: 1000,
+  });
+  await futaDeposit(c, '2025-12-20', '10.00');
+  await payRun(c, {
+    payDate: '2026-08-25',
+    employees: 12,
+    each: 7000,
+    futaEach: 7000,
+  });
+  await futaDeposit(c, '2026-10-30', '504.00');
+  const r = await usForm940Preview(c.fyo, { year: 2026, asOf: '2026-12-01' });
+  const r3 = r.quarters[2] as Any;
+  t.deepEqual(
+    [r3.paid, r3.status, r3.noteCodes],
+    [
+      '496.00',
+      'short',
+      [
+        {
+          code: 'f940_deposit_to_earlier_year',
+          params: { amount: '8.00', date: '2026-10-30', year: 2025 },
+        },
+      ],
+    ],
+    'split: only the 8.00 from 2026 named, Q3 short'
+  );
+  t.end();
+});
+
 test("940, 941 and the deposit schedule (core r105 item 3): today is the company's, west of UTC", async (t) => {
   const b = await books();
   await year(b);
