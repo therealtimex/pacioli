@@ -361,14 +361,9 @@ test('issue 112 v2 1: % of revenue: S2a-HKD by business line, the change said; v
     ),
     'the tax rows say the rates are not confirmed'
   );
-  t.ok(
-    s
-      .text('household-status-changed')
-      .includes(en()['household.taxStatusName.revenuePercent']),
-    `the change inside the period is said: ${s.text(
-      'household-status-changed'
-    )}`
-  );
+  // task 112b: a change inside the period now splits the book (one per
+  // status, testHousehold112bPage); one part says no change.
+  t.notOk(s.one('household-status-changed'), 'one part: no change line');
   s.unmount();
 
   const vi = await sheet(
