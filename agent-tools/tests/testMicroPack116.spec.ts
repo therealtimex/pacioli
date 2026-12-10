@@ -952,10 +952,18 @@ test('4d. agents cannot set it: the agent token, no token, the agent tool; no ag
     'VALIDATION_ERROR',
     'update_accounting_settings refuses microTaxGroup'
   );
+  // agent r193 (116-5): get_micro_status reads the group; no write tool
+  // names it, and the one read is a read.
   t.deepEqual(
-    Object.keys(AGENT_TOOLS).filter((n) => /micro|tax_group/i.test(n)),
-    [],
-    'no agent tool for it'
+    [
+      Object.values(AGENT_TOOLS)
+        .filter((x) => x.kind === 'write' && /micro|tax_group/i.test(x.name))
+        .map((x) => x.name),
+      Object.keys(AGENT_TOOLS).filter((n) => /micro|tax_group/i.test(n)),
+      AGENT_TOOLS.get_micro_status?.kind,
+    ],
+    [[], ['get_micro_status'], 'read'],
+    'no agent tool for it: no write tool, and get_micro_status (116-5) is a read'
   );
   t.equal(
     (await fyo.db.getAllRaw('MicroTaxGroup', { fields: ['name'] })).length,

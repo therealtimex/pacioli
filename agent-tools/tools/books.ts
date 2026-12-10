@@ -11,9 +11,14 @@
 import { createHash } from 'crypto';
 import { Fyo } from 'fyo';
 import {
+  fiscalYearStartOn,
+  nextFiscalYearStart,
   organizationTypeOn,
   storedOrganizationType,
 } from 'models/organizationType';
+import { MICRO_GROUPS } from 'regional/vnMicro';
+import { microSpans } from '../books/microSpans';
+import { addDays } from '../money';
 import { ACCOUNTING_BOOKS, findBook } from 'regional/books';
 import type { AccountingBookDefinition } from 'regional/books/types';
 import { companyToday } from 'models/companyTimeZone';
@@ -87,6 +92,37 @@ export async function bookApplies(
   return true;
 }
 
+/**
+ * tools r146 (Product/UX S3 5 on r144b): the tax groups over the fiscal
+ * year that holds `day`, in order, so a page names every group's books
+ * when the group changes inside the year, not only that day's. A span
+ * with no group is `group: null`. A change into or out of micro takes
+ * effect only at a fiscal year's start, so a micro day's whole fiscal
+ * year is micro: every span here is a micro one.
+ */
+async function microYearGroups(fyo: Fyo, day: string) {
+  const fromDate = await fiscalYearStartOn(fyo, day);
+  const toDate = addDays(nextFiscalYearStart(fromDate), -1);
+  const out: {
+    fromDate: string;
+    toDate: string;
+    group: number | null;
+    words: { en: string; vi: string; pl: string } | null;
+    books: string[];
+  }[] = [];
+  for (const s of await microSpans(fyo, fromDate, toDate)) {
+    const g = MICRO_GROUPS.find((x) => x.group === s.group);
+    out.push({
+      fromDate: s.fromDate,
+      toDate: s.toDate,
+      group: s.group,
+      words: g ? { ...g.words } : null,
+      books: g ? [...g.books] : [],
+    });
+  }
+  return out;
+}
+
 const listBooksInput = s.object({
   asOf: s.optional(
     s.date(
@@ -99,7 +135,7 @@ export const listAccountingBooksTool: ReadTool = {
   name: 'list_accounting_books',
   kind: 'read',
   description:
-    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a company on Circular 99, #110 (organization type tt99, which Circular 133's DNN books don't apply to), core2 r131: S03a-DN, S03b-DN, S07-DN, S07a-DN, S08-DN Sổ tiền gửi không kỳ hạn, S21-DN and S31-DN, each read as its Circular 133 counterpart; a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2b-DNSN Sổ chi tiết doanh thu, chi phí (costs in the form's six kinds, by each posting's other side), S2c-DNSN Sổ chi tiết vật liệu, dụng cụ, sản phẩm, hàng hóa (per item and store, what goes out at the period's weighted average, the difference from the ledger's cost on a row of its own), S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused, and one the company is micro on no day of is refused as not for its type, BOOK_NOT_FOR_ORGANIZATION_TYPE); a household under Circular 152, #112: S1a-HKD and S2a-HKD, and (core2 r131) S2b-HKD, S2c-HKD (revenue, six cost kinds, the difference and the PIT, whose rate is Decree 68/2026's), S2d-HKD, S2e-HKD for PIT on taxable income, and S3a-HKD for other taxes): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). A company that is micro on the day (asOf, else today) also gets `micro` (tools r144, r145): that day's fiscal year's regime (TT132 for one that began before 2026-07-01, with regimeNote: Pacioli has no Circular 132 books; TT58 after), the tax group in force that day with its words (groupWords; null, with `missing` words asking the owner for one, when none is set) and the group's books (books; optionalBooks S4a–S4d any group may keep). On each micro (DNSN) book, `kept` (agent r192): whether the company's TT58 tax group on the day (asOf, else today) keeps it (false on a day the company isn't micro or has no group set; the optional S4a–S4d are kept by every group once a group is set). On each household (HKD) book of a company that is a household on the day (asOf, else today), `kept` and `days` (core2 r131b): whether a tax status in force in that day's fiscal year keeps it, and the days it is kept on, that status's last span in the year (the period to read it over: a whole year would mix days under other statuses); S3a-HKD is kept all year by any status (days null), and a book no status in the year keeps has days null. Read one with get_accounting_book.",
+    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a company on Circular 99, #110 (organization type tt99, which Circular 133's DNN books don't apply to), core2 r131: S03a-DN, S03b-DN, S07-DN, S07a-DN, S08-DN Sổ tiền gửi không kỳ hạn, S21-DN and S31-DN, each read as its Circular 133 counterpart; a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2b-DNSN Sổ chi tiết doanh thu, chi phí (costs in the form's six kinds, by each posting's other side), S2c-DNSN Sổ chi tiết vật liệu, dụng cụ, sản phẩm, hàng hóa (per item and store, what goes out at the period's weighted average, the difference from the ledger's cost on a row of its own), S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused, and one the company is micro on no day of is refused as not for its type, BOOK_NOT_FOR_ORGANIZATION_TYPE); a household under Circular 152, #112: S1a-HKD and S2a-HKD, and (core2 r131) S2b-HKD, S2c-HKD (revenue, six cost kinds, the difference and the PIT, whose rate is Decree 68/2026's), S2d-HKD, S2e-HKD for PIT on taxable income, and S3a-HKD for other taxes): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). A company that is micro on the day (asOf, else today) also gets `micro` (tools r144, r145): that day's fiscal year's regime (TT132 for one that began before 2026-07-01, with regimeNote: Pacioli has no Circular 132 books; TT58 after), the tax group in force that day with its words (groupWords; null, with `missing` words asking the owner for one, when none is set) and the group's books (books; optionalBooks S4a–S4d any group may keep); `yearGroups` (tools r146): each tax group over that day's fiscal year, {fromDate, toDate, group (null: micro with no group set), words, books}, in order. On each micro (DNSN) book, `kept` (agent r192): whether the company's TT58 tax group on the day (asOf, else today) keeps it (false on a day the company isn't micro or has no group set; the optional S4a–S4d are kept by every group once a group is set). On each household (HKD) book of a company that is a household on the day (asOf, else today), `kept` and `days` (core2 r131b): whether a tax status in force in that day's fiscal year keeps it, and the days it is kept on, that status's last span in the year (the period to read it over: a whole year would mix days under other statuses); S3a-HKD is kept all year by any status (days null), and a book no status in the year keeps has days null. Read one with get_accounting_book.",
   input: listBooksInput,
   async run(ctx, input: InferShape<typeof listBooksInput.shape>) {
     const at: AppliesAt = input.asOf ? { asOf: input.asOf } : {};
@@ -165,7 +201,10 @@ export const listAccountingBooksTool: ReadTool = {
     const day = input.asOf ?? (await companyToday(ctx.fyo));
     const micro =
       (await hiddenChartType(ctx.fyo, day)) === 'micro'
-        ? await microBooksOn(ctx.fyo, day)
+        ? {
+            ...(await microBooksOn(ctx.fyo, day)),
+            yearGroups: await microYearGroups(ctx.fyo, day),
+          }
         : null;
     const microPart = micro ? { micro } : {};
     if (!input.asOf) return { count: books.length, books, ...microPart };
@@ -431,6 +470,26 @@ export async function accountingBookPdf(
   args: Omit<BookToolArgs, 'format'>
 ) {
   const { def, out } = await readAccountingBook(ctx, args);
+  // #116 116-5 (agent r193): a TT58 book over a fiscal year still on
+  // Circular 132 (one that began before 2026-07-01: Q-116-2) is read with
+  // the note, but not printed: a printed TT58 form for a TT132 year would
+  // look filed under the wrong circular.
+  const tt132 = (out.micro?.spans ?? []).filter((x) => x.regime === 'TT132');
+  if (tt132.length)
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `${def.id} is a Circular 58 book, and ${tt132
+        .map((x) => `${x.fromDate}..${x.toDate}`)
+        .join(
+          ', '
+        )} is in a fiscal year that began before 2026-07-01, still on Circular 132 (Q-116-2, for an accountant). Pacioli shows its figures with that note (get_accounting_book) but doesn't print a Circular 58 book for it. Print a period from a fiscal year starting on or after 2026-07-01. Nothing was printed.`,
+      {
+        field: 'fromDate',
+        reason: 'TT132_YEAR_NOT_PRINTED',
+        question: 'Q-116-2',
+        spans: tt132.map((x) => ({ fromDate: x.fromDate, toDate: x.toDate })),
+      }
+    );
   const model = await accountingBookPrintModel(ctx.fyo, def, out);
   const rendered = await renderForm(model, { fontDirs: dataFontDirs(ctx.fyo) });
   const buffer = Buffer.from(rendered.bytes);
@@ -461,7 +520,7 @@ export const printAccountingBookTool: ReadTool = {
   name: 'print_accounting_book',
   kind: 'read',
   description:
-    "An accounting book (list_accounting_books) as a PDF, in its own columns and language: the rows get_accounting_book gives for the same book, dates, account and party, unchanged, drawn with the company, the book's name and form number, \"BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW\" while it is a preview, the period and the currency, the table (each column's words and its letter or number; the header on every page; each section's heading and its fixed rows in bold), then its checks (tied, or what differs). A4 landscape. Returns pdfBase64 with fileName, bytes, pages and sha256, the book and its checks, and the print model. Nothing is stored or posted. Refusals as get_accounting_book's, and FONT_MISSING for text the fonts cannot draw. Also GET /api/view/accounting-book.pdf (approver token).",
+    "An accounting book (list_accounting_books) as a PDF, in its own columns and language: the rows get_accounting_book gives for the same book, dates, account and party, unchanged, drawn with the company, the book's name and form number, \"BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW\" while it is a preview, the period and the currency, the table (each column's words and its letter or number; the header on every page; each section's heading and its fixed rows in bold), then its checks (tied, or what differs). A4 landscape. Returns pdfBase64 with fileName, bytes, pages and sha256, the book and its checks, and the print model. Nothing is stored or posted. Refusals as get_accounting_book's; a Circular 58 (DNSN) book over any day of a fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2) is refused, BUSINESS_RULE_VIOLATION with details.reason TT132_YEAR_NOT_PRINTED (agent r193; get_accounting_book shows it with the note); and FONT_MISSING for text the fonts cannot draw. Also GET /api/view/accounting-book.pdf (approver token).",
   input: printBookInput,
   async run(ctx, args: InferShape<typeof printBookInput.shape>) {
     return accountingBookPdf(ctx, args);

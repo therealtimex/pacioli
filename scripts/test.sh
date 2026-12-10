@@ -91,11 +91,12 @@
 # testFormsByTypeInForce (#112 #116, agent r191); 357 with
 # testTt58PeriodGate145 (#116, tools r145); 358 with testUiR147 (#108
 # #103, ui r147); 359 with testMicroStatements116 (#116 round 116-4, core2);
-# 360 with testBooks131 (#112 #110, core2 r131); 361 with
-# testBooks131bPage (#112 #110, core2 r131b).
+# 360 with testMicroAgent116 (#116 round 116-5, agent r193); 361 with
+# testBooks131 (#112 #110, core2 r131); 362 with testBooks131bPage (#112
+# #110, core2 r131b).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=361
+MIN_SPEC_FILES=362
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

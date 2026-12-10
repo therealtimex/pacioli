@@ -86,7 +86,9 @@ test('setup: a customer in a loyalty program, with points from June', async (t) 
   await run('create_loyalty_program', {
     name: 'Chương trình mẫu',
     fromDate: '2026-01-01',
-    toDate: '2026-12-31',
+    // Far end: upstream reads a customer's points as 0 once the program's
+    // last day is before today, so a 2026 end failed from 2027-01-01.
+    toDate: '2099-12-31',
     tiers: [{ name: 'Thành viên', pointsPerUnit: 0.01, minimumSpent: '0' }],
     pointValue: 1,
     expiryDays: 365,
