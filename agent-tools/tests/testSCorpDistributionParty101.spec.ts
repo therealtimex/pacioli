@@ -38,7 +38,10 @@ const C = 'Shareholder C (synthetic)';
 const X = 'Not a shareholder (synthetic)';
 const opened: Fyo[] = [];
 
-async function company(organizationType: string): Promise<Fyo> {
+async function company(
+  organizationType: string,
+  withAccount = true
+): Promise<Fyo> {
   const fyo = getTestFyo();
   const options = await resolveSetupWizardOptions(fyo, {
     companyName: `Distribution Sample ${organizationType} (synthetic)`,
@@ -51,7 +54,7 @@ async function company(organizationType: string): Promise<Fyo> {
   await setupInstance(':memory:', options, fyo);
   for (const name of [A, C, X])
     await fyo.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
-  await ensureSCorpAccounts(fyo);
+  if (withAccount) await ensureSCorpAccounts(fyo);
   opened.push(fyo);
   return fyo;
 }
@@ -119,7 +122,7 @@ async function refusal(p: Promise<unknown>) {
 
 let s: Fyo;
 
-test('setup: a C corporation from setup, S from 2026-04-01; A holds 100 from January, sells to C on 2026-09-30', async (t) => {
+test('setup: a C corporation from setup, S from 2026-04-01; A holds 100 from January, sells to C on 2026-09-15', async (t) => {
   s = await company('c-corp');
   await s.doc
     .getNewDoc(ORGANIZATION_TYPE_CHANGE, {
@@ -197,17 +200,17 @@ test('refused, in words: before the S election, a party holding no shares, anoth
 test('a sale: the seller holds on its day, the buyer from the next; a posted entry stays valid after the sale and after its row is withdrawn (#91 v3)', async (t) => {
   const june = await distribution(s, '2026-06-01', A);
   await june.submit();
-  // A sells 100 to C on 2026-09-30 (held by C from 10-01, as recorded).
-  await holding(s, A, 0, '2026-10-01', 'transferred', '2026-09-30');
-  await holding(s, C, 100, '2026-10-01', 'transferred', '2026-09-30');
+  // A sells 100 to C on 2026-09-15 (held by C from 09-16, as recorded).
+  await holding(s, A, 0, '2026-09-16', 'transferred', '2026-09-15');
+  await holding(s, C, 100, '2026-09-16', 'transferred', '2026-09-15');
 
   const onSale = await refusal(
-    distribution(s, '2026-09-30', A).then((je) => je.submit())
+    distribution(s, '2026-09-15', A).then((je) => je.submit())
   );
   t.equal(onSale, null, 'A on the day of the sale: allowed (holds that day)');
   const after = await refusal(distribution(s, '2026-10-05', A));
   t.equal(after?.reason, 'NOT_A_SHAREHOLDER', 'A after the sale: refused');
-  const buyerEarly = await refusal(distribution(s, '2026-09-30', C));
+  const buyerEarly = await refusal(distribution(s, '2026-09-15', C));
   t.equal(
     buyerEarly?.reason,
     'NOT_A_SHAREHOLDER',
@@ -244,6 +247,43 @@ test('a C corporation throughout: refused, saying it is not an S corporation', a
     [r?.code, r?.reason],
     ['JOURNAL_PARTY_NOT_ALLOWED', 'NOT_S_CORPORATION'],
     'refused'
+  );
+  t.end();
+});
+
+test('an account named Shareholder Distributions that is not Equity: refused as before, not a distribution', async (t) => {
+  const other = await company('c-corp', false);
+  await other.doc
+    .getNewDoc(ORGANIZATION_TYPE_CHANGE, {
+      effectiveFrom: parseCalendarDate('2026-01-01'),
+      fromType: 'c-corp',
+      toType: 's-corp',
+      approverId: 'Owner (synthetic)',
+      reason: 'S election (synthetic)',
+    } as DocValueMap)
+    .sync();
+  await holding(other, A, 100, '2026-01-01');
+  const [group] = (await other.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true },
+  })) as { name: string }[];
+  await other.doc
+    .getNewDoc(ModelNameEnum.Account, {
+      name: SHAREHOLDER_DISTRIBUTIONS,
+      parentAccount: group.name,
+      rootType: 'Expense',
+      isGroup: false,
+    })
+    .sync();
+  const r = await refusal(distribution(other, '2026-05-15', A));
+  t.deepEqual(
+    [
+      r?.code,
+      r?.reason,
+      /this one is an untyped Expense account/.test(r?.message ?? ''),
+    ],
+    ['JOURNAL_PARTY_NOT_ALLOWED', null, true],
+    `an Expense account by that name: today's refusal (${r?.message})`
   );
   t.end();
 });
