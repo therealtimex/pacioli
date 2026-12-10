@@ -1127,7 +1127,7 @@ test('ui r144 2e: the 03/TNDN sheet: a loss said once, overpaid, a late payment�
 test('ui r144 2f: Reports → Vietnam: the CIT return, for a Vietnamese company; title, width, a viewer’s, the read log; routed; a gallery entry', async (t) => {
   const nav = fs.readFileSync(path.join(src, 'lib/nav.ts'), 'utf8');
   t.ok(
-    /to: '\/cit-return', key: 'nav.citReturn', vietnam: true/.test(nav),
+    /to: '\/cit-return',\s*key: 'nav.citReturn',\s*vietnam: true/.test(nav),
     'a report link, Vietnam only'
   );
   const n = await import('../src/lib/nav');
