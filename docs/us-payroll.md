@@ -141,7 +141,7 @@ A calendar year's Form 940 by pay date, from the runs and FUTA Payable (Instruct
 
 **Earlier years first:** FUTA is paid oldest first. An earlier year the rates table holds is owed the larger of its form's line 12 and its FUTA Payable postings (FUTA journalled outside the runs is owed; a credit reduction accrued by journal is already in line 12), each year floored at 0 on its own. When an earlier year's form is above its FUTA Payable postings (a credit reduction the books didn't accrue) and this year shows a balance due, a note names the year, its shortfall and up to how much of this year's deposits it took.
 
-**Notes as codes:** the 940's and the W-2's `notes` come with `noteCodes`, index by index: a stable `code` and its `params` (amounts as strings, rates as fractions, years, states, runs), so a page words each note in its own language. A tie whose words depend on the case (`futa_account` short by exactly the credit reduction, `states` with runs listed) carries `code` and `params` too.
+**Notes as codes:** the 940's and the W-2's `notes` come with `noteCodes`, index by index: a stable `code` and its `params` (amounts as strings, rates as fractions, years, states, runs), so a page words each note in its own language. A tie whose words depend on the case (`futa_account` short by exactly the credit reduction, `states` with runs listed) carries `code` and `params` too. A quarter still owing whose deposit went to an earlier year's unpaid FUTA first (FUTA is paid oldest first) has its own `notes` and `noteCodes`: `f940_deposit_to_earlier_year` with the deposit's `amount`, `date` and the `year` it went to, oldest first. A quarter without one has neither field.
 
 ## W-2 and W-3 totals, a preview (`models/payroll/us/w2.ts`, `usW2Totals`)
 

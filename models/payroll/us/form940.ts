@@ -65,6 +65,14 @@ export interface Form940Quarter {
   paidOn: string | null;
   status: 'paid' | 'late' | 'short' | 'unpaid' | 'open' | 'carried';
   daysLate: number | null;
+  /**
+   * core r107 (Product/UX r150 recheck S3): only on a quarter left owing,
+   * when a deposit made from January 1 went to an earlier year's FUTA
+   * first (paid oldest first) instead of this quarter. `noteCodes` index by
+   * index with `notes`: `f940_deposit_to_earlier_year` {amount, date, year}.
+   */
+  notes?: string[];
+  noteCodes?: PayrollNote[];
 }
 
 export interface Form940Preview {
@@ -260,6 +268,8 @@ export async function usForm940Preview(
   let early = 0n;
   let l13 = 0n;
   const applied: { date: string; amount: bigint }[] = [];
+  /** What deposits made from January 1 paid earlier years, oldest first. */
+  const diverted: { date: string; amount: bigint; year: number }[] = [];
   for (const d of deposits) {
     let amt = d.amount;
     for (const e of earlier) {
@@ -268,6 +278,8 @@ export async function usForm940Preview(
       e.left -= take;
       amt -= take;
       if (d.ledgerDate >= from) e.took += take;
+      if (d.ledgerDate >= from && take > 0n)
+        diverted.push({ date: d.ledgerDate, amount: take, year: e.year });
     }
     if (amt <= 0n) continue;
     if (d.ledgerDate < from) {
@@ -391,6 +403,35 @@ export async function usForm940Preview(
           : null,
     };
   });
+
+  // core r107 item 3 (Product/UX r150 recheck S3): a deposit that went to
+  // an earlier year is named on the quarter it would otherwise have paid:
+  // the earliest one still owing, as the deposits are applied in order.
+  const owing = quarters.map((x) =>
+    ['short', 'unpaid', 'open'].includes(x.status)
+      ? cents(x.amountDue) - cents(x.paid)
+      : 0n
+  );
+  for (const v of diverted) {
+    const i = owing.findIndex((o) => o > 0n);
+    if (i < 0) break;
+    owing[i] -= v.amount;
+    const qn = payrollNotes();
+    const x = quarters[i];
+    qn.add(
+      'f940_deposit_to_earlier_year',
+      { amount: toAmount(v.amount), date: v.date, year: v.year },
+      `${toAmount(v.amount)} deposited on ${v.date} went to ${
+        v.year
+      }'s FUTA first (FUTA is paid oldest first, and ${
+        v.year
+      }'s was still owed), not to this quarter. If ${
+        v.year
+      }'s was paid some other way, record that payment against FUTA Payable, dated when it was made.`
+    );
+    x.notes = [...(x.notes ?? []), ...qn.notes];
+    x.noteCodes = [...(x.noteCodes ?? []), ...qn.noteCodes];
+  }
 
   // Ties.
   const employees = runs.reduce((s, r) => s + BigInt(r.employees), 0n);
