@@ -18,6 +18,7 @@
  */
 import type { Label } from '../forms/types';
 import type { AccountingBookDefinition, BookColumnSpec } from './types';
+import { MICRO_COST_KIND_WORDS } from '../vnMicro';
 
 const L = (local: string, en: string): Label => ({ local, en });
 
@@ -287,7 +288,7 @@ export const VN_S3B_DNSN: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 7 khoản 2 điểm b (Mẫu số S3b-DNSN)`,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} Input VAT is 133 (1331, 1332), output VAT 33311; import VAT on 33312 counts as input when deducted, and its payment at customs is not in this book. Column 1 is input VAT (a return lowers it), column 2 output VAT (a sales return lowers it), a row per document. Each entry is read by amount. The deduction (its 33311 debits against its 133 credits, up to the smaller) is in neither column: it does not change what is owed. A payment is the rest of its 33311 debits up to its money credits (111, 112; a fine paid with it is not tax), unless it debits revenue (a sales return), in column 2 under "đã nộp"; a refund is the rest of its 133 credits up to its money debits, unless it credits anything else (a purchase return), in column 1 under "được hoàn". The VAT payable in the period (2) is output − input in column 2; when input is more, the difference is in column 1. The opening and closing are the position, 133 − 33311: carried forward in column 1 when deductible or refundable, payable in column 2.`,
+  statusNote: `${SECONDARY} Input VAT is 133 (1331, 1332), output VAT 33311; import VAT on 33312 counts as input when deducted, and its payment at customs is not in this book. Column 1 is input VAT (a return lowers it), column 2 output VAT (a sales return lowers it), a row per document. Each entry is read by amount. The deduction (its 33311 debits against its 133 credits, up to the smaller) is in neither column: it does not change what is owed. A payment is the rest of its 33311 debits up to its money credits (111, 112; a fine paid with it is not tax), unless it debits revenue (a sales return), in column 2 under "đã nộp"; a refund is the rest of its 133 credits up to its money debits, unless it credits anything else but income (a purchase return; interest received with it, 515, or a gain, 711, does not make it one), in column 1 under "được hoàn". The VAT payable in the period (2) is output − input in column 2; when input is more, the difference is in column 1. The opening and closing are the position, 133 − 33311: carried forward in column 1 when deductible or refundable, payable in column 2.`,
   reads: {
     kind: 'vat',
     input: ['133'],
@@ -341,5 +342,129 @@ export const VN_S3B_DNSN: AccountingBookDefinition = {
     ),
   },
   headings: {},
+  appliesTo: APPLIES,
+};
+
+/* ------------------------------------------------------------------ */
+/* 116-3 (core2): S2b-DNSN and S2c-DNSN, groups 2 and 4                 */
+/* ------------------------------------------------------------------ */
+
+const COST_KIND_ORDER = ['a', 'b', 'c', 'd', 'đ', 'e'] as const;
+
+/** S2b-DNSN, Sổ chi tiết doanh thu, chi phí (TT58 Art. 6(2), b). */
+export const VN_S2B_DNSN: AccountingBookDefinition = {
+  id: 'VN-S2b-DNSN',
+  country: 'Vietnam',
+  name: L('Sổ chi tiết doanh thu, chi phí', 'Revenue and costs book'),
+  basis: `${BASIS}, Điều 6 khoản 2 điểm b (Mẫu số S2b-DNSN)`,
+  source: SOURCE,
+  status: 'preview',
+  statusNote: `${SECONDARY} For groups 2 and 4 (CIT on taxable income). "1. Doanh thu và thu nhập" is the revenue and income accounts' credits − debits (511, 515, 711), a line per document. "2. Chi phí" is the cost accounts' debits − credits (632, 635, 642, 811), a line per document in the form's six kinds a–đ, e. TT133 posts costs by function and the form asks for them by nature, so each posting's kind is read from its other side: the account credited for a cost (334 and the insurances: b; 214: c; 152–156: a; a supplier, money or prepaid: d), 635 is đ and 811 e, anything else e; a voucher crediting several accounts is shared by their amounts (Pacioli's own map, a preview until an accountant answers Q-116-6). Cost of sales (a) is the ledger's (Pacioli's FIFO or moving average); S2c-DNSN prices what goes out at the period's weighted average and shows the difference on a row of its own. Closing entries, and an opening entry that starts the books on the period's first day, are not revenue or costs. The CIT rows are the ledger's 3334, as in S3a-DNSN: the balance before the period (1); in the period, a debit up to its entry's money credits is paid (3), the rest is payable (2); (4) = (1) + (2) − (3). CIT expense (821) is in neither part.`,
+  reads: {
+    kind: 'costs',
+    revenue: ['511', '515', '711'],
+    expense: ['632', '635', '642', '811'],
+    costMap: 'vnMicro',
+  },
+  columns: revenueColumns,
+  rows: { total: L('Cộng', 'Total') },
+  costKinds: COST_KIND_ORDER.map((k) => ({
+    key: k,
+    label: L(
+      `${k}) ${MICRO_COST_KIND_WORDS[k].vi}`,
+      `${k}) ${MICRO_COST_KIND_WORDS[k].en}`
+    ),
+  })),
+  costRows: {
+    revenue: L('1. Doanh thu và thu nhập', '1. Revenue and income'),
+    costs: L('2. Chi phí', '2. Costs'),
+    total: L('Cộng', 'Total'),
+    costsTotal: L(
+      'Cộng (a + b + c + d + đ + e)',
+      'Total (a + b + c + d + đ + e)'
+    ),
+    outside: L(
+      'Chi phí không thuộc các loại trên',
+      "Costs outside this book's kinds"
+    ),
+  },
+  taxDue: {
+    money: ['111', '112'],
+    movements: L('Số phát sinh trong kỳ', "The period's movements"),
+    taxes: [
+      {
+        account: '3334',
+        opening: L(
+          'Số thuế TNDN còn phải nộp đầu kỳ (1)',
+          'CIT payable at the start (1)'
+        ),
+        payable: L(
+          'Tổng số thuế TNDN phải nộp trong kỳ (2)',
+          'CIT payable for the period (2)'
+        ),
+        paid: L(
+          'Số thuế TNDN đã nộp trong kỳ (3)',
+          'CIT paid in the period (3)'
+        ),
+        closing: L(
+          'Số thuế TNDN còn phải nộp cuối kỳ {(4) = (1) + (2) – (3)}',
+          'CIT payable at the end {(4) = (1) + (2) – (3)}'
+        ),
+      },
+    ],
+  },
+  headings: {},
+  appliesTo: APPLIES,
+};
+
+const IN = L('Nhập', 'In');
+const OUT = L('Xuất', 'Out');
+const ON_HAND = L('Tồn', 'On hand');
+
+/** S2c-DNSN, Sổ chi tiết vật liệu, dụng cụ, sản phẩm, hàng hóa (TT58 Art. 6(2), c). */
+export const VN_S2C_DNSN: AccountingBookDefinition = {
+  id: 'VN-S2c-DNSN',
+  country: 'Vietnam',
+  name: L(
+    'Sổ chi tiết vật liệu, dụng cụ, sản phẩm, hàng hóa',
+    'Materials, tools, products and goods book'
+  ),
+  basis: `${BASIS}, Điều 6 khoản 2 điểm c (Mẫu số S2c-DNSN)`,
+  source: SOURCE,
+  status: 'preview',
+  statusNote: `${SECONDARY} For groups 2 and 4. One section per item and store (the form's "Tên vật liệu, dụng cụ, sản phẩm, hàng hóa" and "Kho"), from the stock ledger (items Pacioli tracks; stock posted by journal entry alone is not in it, and the tie then says so). Each period opens at the stock ledger's quantity and value (Pacioli's FIFO or moving average), not at an earlier period's closing in this book. What comes in is at its value, its price (1) = value / quantity. What goes out is at the period's weighted average, the form's column 1 formula, per item: (opening value + value in) / (opening quantity + quantity in), each row's value (5) = (1) × (4), rounded to the đồng. The difference between that and the ledger's own cost of what went out (the cost of sales and issues Pacioli posted, 632 and others) is on a row of its own, so this book's closing plus the difference is the ledger's; the tie is against the stock accounts' balance. The printed form numbers its columns A, B, C, D, 1, 2, 3, 4 but its instructions 1 to 7; this book follows the instructions.`,
+  reads: { kind: 'stock' },
+  columns: [
+    voucherNo,
+    voucherDate,
+    description,
+    col('unit', 'D', 'Đơn vị tính', 'Unit'),
+    col('unitPrice', '1', 'Đơn giá', 'Unit price'),
+    col('inQuantity', '2', 'Số lượng', 'Quantity', IN),
+    col('inValue', '3', 'Thành tiền', 'Value', IN),
+    col('outQuantity', '4', 'Số lượng', 'Quantity', OUT),
+    col('outValue', '5', 'Thành tiền', 'Value', OUT),
+    col('balanceQuantity', '6', 'Số lượng', 'Quantity', ON_HAND),
+    col('balanceValue', '7', 'Thành tiền', 'Value', ON_HAND),
+    col('note', 'E', 'Ghi chú', 'Note'),
+  ],
+  rows: {
+    opening: L('Số dư đầu kỳ', 'At the start'),
+    total: L('Cộng phát sinh trong kỳ', "The period's movements"),
+    closing: L('Số dư cuối kỳ', 'At the end'),
+  },
+  stockRows: {
+    priceDifference: L(
+      'Chênh lệch giá xuất (bình quân gia quyền cả kỳ − giá trên sổ cái)',
+      "Issue price difference (the period's weighted average − the ledger's)"
+    ),
+  },
+  headings: {
+    item: L(
+      'Tên vật liệu, dụng cụ, sản phẩm, hàng hóa',
+      'Material, tool, product or goods'
+    ),
+    store: L('Kho', 'Store'),
+  },
   appliesTo: APPLIES,
 };

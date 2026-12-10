@@ -213,6 +213,8 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
   for (const id of [
     'VN-S1-DNSN',
     'VN-S2a-DNSN',
+    'VN-S2b-DNSN',
+    'VN-S2c-DNSN',
     'VN-S2d-DNSN',
     'VN-S3a-DNSN',
     'VN-S3b-DNSN',
@@ -236,6 +238,8 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
     [
       ['VN-S1-DNSN', false],
       ['VN-S2a-DNSN', false],
+      ['VN-S2b-DNSN', false],
+      ['VN-S2c-DNSN', false],
       ['VN-S2d-DNSN', false],
       ['VN-S3a-DNSN', false],
       ['VN-S3b-DNSN', false],
@@ -462,18 +466,15 @@ test("coverage: the entries none of group 4's books takes", async (t) => {
         '2027-03-31',
         4,
         [
-          ['VN-S2b-DNSN', false],
-          ['VN-S2c-DNSN', false],
+          ['VN-S2b-DNSN', true],
+          ['VN-S2c-DNSN', true],
           ['VN-S2d-DNSN', true],
           ['VN-S3b-DNSN', true],
         ],
-        [
-          [docs.gold, '2027-03-04'],
-          [docs.accrual, '2027-03-05'],
-        ],
+        [[docs.gold, '2027-03-04']],
       ],
     ],
-    'the monetary gold (not money in S2d) and the accrual (6422 against 331) are in no book; S2b and S2c are not built yet'
+    'the monetary gold (not money in S2d) is in no book; 116-3: the accrual (6422 against 331) is now in S2b (d)'
   );
   t.end();
 });
@@ -848,7 +849,13 @@ test('S2a-DNSN (group 2) and S3a-DNSN (group 3): (1) + (2) − (3) = (4), tied t
       x.untaken.map((u) => u.referenceName),
     ]),
     [
-      ['2027-01-01', '2027-03-31', 2, ['VN-S2a-DNSN', 'VN-S2d-DNSN'], []],
+      [
+        '2027-01-01',
+        '2027-03-31',
+        2,
+        ['VN-S2a-DNSN', 'VN-S2b-DNSN', 'VN-S2c-DNSN', 'VN-S2d-DNSN'],
+        [],
+      ],
       ['2027-04-01', '2027-06-30', 3, ['VN-S3a-DNSN', 'VN-S3b-DNSN'], []],
     ],
     'both spans: every entry is in a built book (the tax and its payment included)'
