@@ -1148,6 +1148,40 @@ test("940 (core r108, Product/UX r107 S3 and S4, the lead's rule): the year's no
     'a day after the due date: named in full'
   );
   t.equal(yearNote(after)?.took, '18.00', 'the year: 18.00, as its quarters');
+
+  // Two deposits by the due date: 3.00, then 7.00. 2025's own 6.00 is
+  // paid by the first and 3.00 of the second; only its last 4.00 is named.
+  const d = await books();
+  await payRun(d, {
+    payDate: '2025-11-25',
+    employees: 1,
+    each: 1000,
+    futaEach: 1000,
+  });
+  await futaDeposit(d, '2026-01-10', '3.00');
+  await futaDeposit(d, '2026-01-20', '7.00');
+  await payRun(d, {
+    payDate: '2026-08-25',
+    employees: 12,
+    each: 7000,
+    futaEach: 7000,
+  });
+  await futaDeposit(d, '2026-10-30', '504.00');
+  const two = await usForm940Preview(d.fyo, {
+    year: 2026,
+    asOf: '2026-12-01',
+  });
+  t.deepEqual(
+    [named(two), yearNote(two)?.took],
+    [
+      [
+        ['2026-Q3', '2026-01-20', '4.00'],
+        ['2026-Q3', '2026-10-30', '8.00'],
+      ],
+      '12.00',
+    ],
+    "two deposits by the due date: 2025's own 6.00 across both, unnamed; 4.00 beyond it named"
+  );
   t.end();
 });
 
