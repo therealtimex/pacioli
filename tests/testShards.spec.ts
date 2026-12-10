@@ -176,6 +176,34 @@ test('the joined TAP: numbered again; a crashed shard is a failing test', (t) =>
   t.end();
 });
 
+/** team/lead/push-gated.sh's three checks on a suite's output, as it runs them. */
+function pushGated(output: string): string {
+  if (!/^ *passing: +[0-9]+/m.test(output)) return 'no passing line';
+  if (/^ *failing: +[1-9]/m.test(output)) return 'suite has failures';
+  if (output.includes('SKIP:')) return 'SKIP lines';
+  return 'would push';
+}
+
+test('test.sh --shards 2, all passing: push-gated reads the joined summary as a green suite', (t) => {
+  const a = spec(
+    'green1.spec.cjs',
+    "test('passes', (t) => { t.ok(true, 'fine'); t.end(); });"
+  );
+  const b = spec(
+    'green2.spec.cjs',
+    "test('passes too', (t) => { t.ok(true, 'fine'); t.end(); });"
+  );
+  const out = testSh(['--shards', '2', a, b]);
+  t.equal(out.status, 0, 'exit 0');
+  t.equal(
+    pushGated(out.stdout + out.stderr),
+    'would push',
+    "push-gated's checks: a passing line, no failures, no SKIP"
+  );
+  t.ok(/^\s*total:\s+2$/m.test(out.stdout), 'total: 2, from both shards');
+  t.end();
+});
+
 test('test.sh --shards 2: one summary; a deliberately failing test is named, and fails the run', (t) => {
   const ok = spec(
     'ok.spec.cjs',
@@ -196,6 +224,11 @@ test('test.sh --shards 2: one summary; a deliberately failing test is named, and
     ],
     [true, true, true],
     'one summary: total 2, passing 1, failing 1'
+  );
+  t.equal(
+    pushGated(out.stdout + out.stderr),
+    'suite has failures',
+    "push-gated's checks: not pushed"
   );
   t.ok(
     out.stdout.includes('a deliberately failing check') &&
@@ -223,6 +256,11 @@ test('test.sh --shards 2: a shard whose process is killed fails the run', (t) =>
   t.ok(
     /^\s*passing:\s+1$/m.test(out.stdout),
     "the other shard's test still counted"
+  );
+  t.equal(
+    pushGated(out.stdout + out.stderr),
+    'suite has failures',
+    "push-gated's checks: not pushed"
   );
   t.end();
 });
