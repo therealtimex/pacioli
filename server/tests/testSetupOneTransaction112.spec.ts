@@ -1,0 +1,278 @@
+/**
+ * Pacioli (core r112; plan team/core-dev/plan-setup-one-transaction.md, the
+ * lead's GO): a new company's records are written in one transaction.
+ * setupInstance's steps from the settings to setupComplete run inside
+ * withDbTransaction; creating the file, its tables, the patches and the
+ * instance's own rows (initializeDatabase) stay before it.
+ *
+ * - A failure halfway leaves no records: no accounts, no currencies, no
+ *   company settings (before: 137 accounts and 148 currencies stayed).
+ * - The server's createCompany still moves the failed file aside; it now
+ *   holds no company.
+ * - Q1 (words only): at boot, a file a crashed setup left (its tables, no
+ *   accounts) is named in words with what to do; it is never deleted or
+ *   moved (opening it runs the migration, as for any file). A file with records whose setup didn't finish reads as before.
+ * - The gate: five companies' rows are byte for byte as before (a digest
+ *   recorded at e55daf07, before the change).
+ *
+ * Synthetic names only (rule 9).
+ */
+import { createHash } from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import test from 'tape';
+import type { Fyo } from 'fyo';
+import * as naming from 'fyo/model/naming';
+import {
+  NewCompanyOptions,
+  openCompanyFyo,
+  resolveSetupWizardOptions,
+} from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import { initializeInstance } from 'setup/initialization';
+import { getTestFyo } from 'tests/helpers';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-setup112-'));
+let seq = 0;
+const fresh = (tag: string) => path.join(dir, `${tag}-${++seq}.db`);
+
+/** What a file holds, read on a connection of its own. */
+async function holds(file: string) {
+  const fyo = getTestFyo();
+  await fyo.db.connectToDatabase(file);
+  const count = async (schema: string) =>
+    (await fyo.db.getAllRaw(schema, { fields: ['name'] })).length;
+  const out = {
+    accounts: await count('Account'),
+    currencies: await count('Currency'),
+    numberSeries: await count('NumberSeries'),
+    companyName:
+      ((await fyo.getValue('AccountingSettings', 'companyName')) as
+        | string
+        | undefined) ?? null,
+    setupComplete: !!(await fyo.getValue(
+      'AccountingSettings',
+      'setupComplete'
+    )),
+  };
+  await fyo.close();
+  return out;
+}
+
+const EMPTY = {
+  accounts: 0,
+  currencies: 0,
+  numberSeries: 0,
+  companyName: null,
+  setupComplete: false,
+};
+
+async function vnOptions(name: string) {
+  return resolveSetupWizardOptions(getTestFyo(), {
+    companyName: name,
+    bankName: 'Ngân hàng Mẫu',
+    country: 'Vietnam',
+  } as NewCompanyOptions);
+}
+
+/** Runs `fn` with a late setup step (the number series) failing. */
+async function numberSeriesFailing<T>(fn: () => Promise<T>): Promise<T> {
+  const mod = naming as Any;
+  const real = mod.createNumberSeries;
+  mod.createNumberSeries = () =>
+    Promise.reject(new Error('synthetic failure in the number series'));
+  try {
+    return await fn();
+  } finally {
+    mod.createNumberSeries = real;
+  }
+}
+
+async function message(p: Promise<unknown>): Promise<string> {
+  try {
+    await p;
+    return '(no error)';
+  } catch (e) {
+    return String((e as Error).message);
+  }
+}
+
+test('a failure halfway (the type and the chart disagree, after the chart is written): the file holds no records', async (t) => {
+  const file = fresh('type');
+  const fyo = getTestFyo();
+  const options = await vnOptions('Half (synthetic)');
+  const m = await message(
+    setupInstance(file, { ...options, organizationType: 'tt99' } as Any, fyo)
+  );
+  await fyo.close();
+  t.ok(m.startsWith('chartOfAccounts:'), `refused as before (${m})`);
+  t.deepEqual(
+    await holds(file),
+    EMPTY,
+    'no accounts, currencies, settings or series (before: 137 accounts, 148 currencies, the company name)'
+  );
+  t.end();
+});
+
+test('a failure in a late step (the number series): everything before it is undone too', async (t) => {
+  const file = fresh('late');
+  const fyo = getTestFyo();
+  const options = await vnOptions('Late (synthetic)');
+  const m = await numberSeriesFailing(() =>
+    message(setupInstance(file, options, fyo))
+  );
+  await fyo.close();
+  t.equal(m, 'synthetic failure in the number series', 'the error is rethrown');
+  t.deepEqual(await holds(file), EMPTY, 'no records');
+  t.end();
+});
+
+test("the server's createCompany: the failed file is moved aside, as before, and holds no company", async (t) => {
+  const sub = fs.mkdtempSync(path.join(dir, 'server-'));
+  const file = path.join(sub, 'company.db');
+  const m = await numberSeriesFailing(() =>
+    message(
+      openCompanyFyo(file, {
+        companyName: 'Server Half (synthetic)',
+        bankName: 'Synthetic Bank',
+        country: 'United States',
+      } as NewCompanyOptions)
+    )
+  );
+  t.equal(m, 'synthetic failure in the number series', 'rethrown');
+  t.notOk(fs.existsSync(file), 'the path is free');
+  const aside = fs
+    .readdirSync(sub)
+    .filter((f) => f.startsWith('company.db.failed-'));
+  t.equal(aside.length, 1, 'one file moved aside');
+  t.deepEqual(
+    await holds(path.join(sub, aside[0])),
+    EMPTY,
+    'it holds no records'
+  );
+  t.end();
+});
+
+test('Q1: at boot, a file a crashed setup left (tables, no company) is named in words; it is not moved or deleted', async (t) => {
+  // What a crash mid-setup leaves now: initializeDatabase's file (its
+  // tables and the instance's own rows), the records rolled back.
+  const file = fresh('crashed');
+  const made = getTestFyo();
+  await initializeInstance(file, true, 'us', made);
+  await made.close();
+  const m = await message(openCompanyFyo(file));
+  t.equal(
+    m,
+    `${file} was left by a company setup that didn't finish: it holds no company (no accounts). ` +
+      "Pacioli doesn't move or delete it. Move it aside or delete it yourself, then start again to create the company at this path, " +
+      'or point PACIOLI_DB at a new path.',
+    `in words (${m})`
+  );
+  // Opening runs the migration as for any file (it writes to it); the
+  // file isn't moved or deleted.
+  t.ok(fs.existsSync(file), 'the file is where it was');
+  t.end();
+});
+
+test('a file with records whose setup did not finish (from before) reads as before', async (t) => {
+  const file = fresh('records');
+  const fyo = getTestFyo();
+  await setupInstance(file, await vnOptions('Records (synthetic)'), fyo);
+  await fyo.singles.AccountingSettings!.setAndSync('setupComplete', false);
+  await fyo.close();
+  t.equal(
+    await message(openCompanyFyo(file)),
+    `${file} exists but its company setup is not complete. ` +
+      'Point PACIOLI_DB at a new path to create a company, or open this file in the desktop app.',
+    'the words as before'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* The gate: five companies' rows as before                            */
+/* ------------------------------------------------------------------ */
+
+const CASES: [string, Record<string, unknown>][] = [
+  ['us-standard', { country: 'United States' }],
+  ['us-nonprofit', { country: 'United States', organizationType: 'nonprofit' }],
+  ['vn-tt133', { country: 'Vietnam' }],
+  ['vn-tt99', { country: 'Vietnam', organizationType: 'tt99' }],
+  ['india', { country: 'India' }],
+];
+
+/**
+ * Every table's rows, sorted, but created/modified, a child row's random
+ * name and the instance's random ids (instanceId, deviceId).
+ */
+async function digest(fyo: Fyo): Promise<string> {
+  const tables = Object.values(fyo.schemaMap)
+    .filter((s) => s && !s.isSingle && !s.isAbstract)
+    .map((s) => s!.name)
+    .sort();
+  const hash = createHash('sha256');
+  for (const table of tables) {
+    const rows = (await fyo.db
+      .getAllRaw(table, { fields: ['*'] })
+      .catch(() => null)) as Record<string, unknown>[] | null;
+    if (!rows) continue;
+    const kept =
+      table === 'SingleValue'
+        ? rows.filter(
+            (r) => !['instanceId', 'deviceId'].includes(String(r.fieldname))
+          )
+        : rows;
+    const lines = kept
+      .map((r) => {
+        const o: Record<string, unknown> = {};
+        for (const k of Object.keys(r).sort())
+          if (
+            k !== 'created' &&
+            k !== 'modified' &&
+            !(k === 'name' && 'parent' in r)
+          )
+            o[k] = r[k];
+        return JSON.stringify(o);
+      })
+      .sort();
+    hash.update(`${table}\n${lines.join('\n')}\n`);
+  }
+  return hash.digest('hex').slice(0, 16);
+}
+
+/** Recorded at e55daf07 (before the change), in both zones. */
+const GATE: Record<string, string> = {
+  'us-standard': '200d2020448945a7',
+  'us-nonprofit': 'be512098b1550403',
+  'vn-tt133': 'c8f02250776eaadb',
+  'vn-tt99': 'fcc3310b60bb5293',
+  india: '1c01140a53ba8aac',
+};
+
+test('the gate: five companies, byte for byte as before the change', async (t) => {
+  const got: Record<string, string> = {};
+  for (const [id, extra] of CASES) {
+    const fyo = getTestFyo();
+    const options = await resolveSetupWizardOptions(fyo, {
+      companyName: `Gate ${id} (synthetic)`,
+      bankName: 'Synthetic Bank',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+      ...extra,
+    } as NewCompanyOptions);
+    await setupInstance(':memory:', options, fyo);
+    got[id] = await digest(fyo);
+    await fyo.close();
+  }
+  t.deepEqual(got, GATE, `as recorded (${JSON.stringify(got)})`);
+  t.end();
+});
+
+test('cleanup', (t) => {
+  fs.rmSync(dir, { recursive: true, force: true });
+  t.end();
+});
