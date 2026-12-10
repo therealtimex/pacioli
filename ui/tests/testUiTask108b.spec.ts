@@ -644,3 +644,30 @@ test('task 108b 11: a book is a table where one fits: its headings in their own 
   t.ok(/\.book-table \.book-text \{\s*min-width: 9rem;/.test(sheet), 'the description 9rem, not 12');
   t.end();
 });
+
+test('task 108b 12: under 640 px of content a book is cards by CSS, at once on a resize (verdict v1 S2, testGallery 1280 → 560)', (t) => {
+  const sheet = fs.readFileSync(path.join(src, 'components', 'AccountingBookSheet.vue'), 'utf8');
+  t.ok(/class="tbl book-table book-fit"/.test(sheet), 'the table carries book-fit');
+  const style = sheet.slice(sheet.indexOf('<style>'));
+  const cardsAt = style.indexOf('.book-cards thead {');
+  const fitAt = style.indexOf('@container content (max-width: 639px) {');
+  t.ok(cardsAt > 0 && fitAt > cardsAt, 'a content container under 640 px');
+  const comment = style.indexOf('\n/*', cardsAt);
+  const cardsRules = style
+    .slice(cardsAt, comment > 0 ? comment : style.indexOf('</style>'))
+    .trim();
+  const fitRules =
+    fitAt > 0
+      ? style
+          .slice(fitAt, style.indexOf('</style>'))
+          .split('\n')
+          .slice(1, -2)
+          .map((l) => l.replace(/^ {2}/, ''))
+          .join('\n')
+          .trim()
+      : '';
+  t.ok(cardsRules.length > 200, 'the card rules read');
+  t.equal(fitRules, cardsRules.replace(/\.book-cards/g, '.book-fit'), 'the card rules, word for word');
+  t.ok(/const CARD_CLASSES = \['book-cards', 'book-fit'\]/.test(sheet), 'both come off for the width read');
+  t.end();
+});
