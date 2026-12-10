@@ -175,7 +175,7 @@ const fields = [
     <Alert v-if="hidden" tone="info" data-test="cit-quarters-hidden-chart">
       {{ t(`cit.hiddenChart.${hidden}`) }}
       <router-link
-        v-if="hidden !== 'other'"
+        v-if="hidden !== 'another'"
         class="link"
         :to="{
           name: hidden === 'household' ? 'household' : 'accounting-books',

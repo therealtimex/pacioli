@@ -215,7 +215,7 @@ test('ui r148a 3: the server’s refusal for the type (changed under the page) r
       try {
         await settle(8);
         const m = words('vi');
-        const key = type === 'tt99' ? 'other' : type;
+        const key = type === 'tt99' ? 'another' : type;
         t.ok(
           flat(page.one(`${id}-hidden-chart`)).includes(
             m[`cit.hiddenChart.${key}`]
@@ -299,7 +299,7 @@ test('ui r148a 4: a TT133 company: both CIT pages as before (the form, a read, n
 test('ui r148a 5: the words: each type in en, vi and pl, with no server or tool words', (t) => {
   for (const lang of LANGS) {
     const m = words(lang);
-    for (const k of ['household', 'micro', 'other']) {
+    for (const k of ['household', 'micro', 'another']) {
       const w = m[`cit.hiddenChart.${k}`];
       t.ok(
         w && !RAW.test(w) && !/_/.test(w),
