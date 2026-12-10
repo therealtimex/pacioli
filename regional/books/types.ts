@@ -35,6 +35,9 @@ import type { FormDefinition, Label } from '../forms/types';
  *   after each row or (`balanceEach: 'day'`) at each day's end;
  *   `balanceDebit` / `balanceCredit`: the running balance on its side;
  * - `note`: blank, for the accountant;
+ * - a VAT book's (#116, Circular 58's S3b-DNSN): `vatInput`, the input VAT
+ *   (a debit on 133 less a credit there, but a refund); `vatOutput`, the
+ *   output VAT (a credit on 33311 less a debit there, but a payment);
  * - the fixed asset register's: `seq`, `assetName`, `madeIn` (blank: not
  *   kept), `inServiceMonth` (MM/YYYY), `assetCode`, `cost`,
  *   `depreciationRate` (% a year), `annualDepreciation`,
@@ -65,6 +68,8 @@ export type BookColumn =
   | 'balance'
   | 'balanceDebit'
   | 'balanceCredit'
+  | 'vatInput'
+  | 'vatOutput'
   | 'note'
   | 'seq'
   | 'assetName'
@@ -89,6 +94,8 @@ export const BOOK_AMOUNT_COLUMNS: readonly BookColumn[] = [
   'balance',
   'balanceDebit',
   'balanceCredit',
+  'vatInput',
+  'vatOutput',
   'cost',
   'annualDepreciation',
   'depreciationToDecrease',
@@ -116,6 +123,16 @@ export const LEDGER_BOOK_COLUMNS: readonly BookColumn[] = [
   'balance',
   'balanceDebit',
   'balanceCredit',
+  'note',
+];
+
+/** The columns a VAT book fills (#116, S3b-DNSN). */
+export const VAT_BOOK_COLUMNS: readonly BookColumn[] = [
+  'voucherNo',
+  'voucherDate',
+  'description',
+  'vatInput',
+  'vatOutput',
   'note',
 ];
 
@@ -165,6 +182,12 @@ export interface BookColumnSpec {
  *   account (`level1`, S03b-DNN), per leaf account (`account`: each cash
  *   fund, each bank account), or per account and party (`party`, S12-DNN);
  *   with an opening balance, the period's rows and the closing balance;
+ * - `vat` (#116, S3b-DNSN): the VAT position, the input accounts (133)
+ *   against the output account (33311), in one section: the opening and
+ *   closing (carried, or payable), the period's documents (input, output),
+ *   and the payments (a debit on the output account against money only)
+ *   and refunds (a credit on the input accounts against money only); an
+ *   entry between input and output alone (the deduction) is neither;
  * - `fixedAssets`: the fixed asset register, one section per asset account
  *   (S09-DNN);
  * - `revenue` (#112): the revenue accounts' movements (credits − debits),
@@ -182,6 +205,14 @@ export type BookReads =
       accounts: string[];
       exclude?: string[];
       sectionBy: 'level1' | 'account' | 'party';
+    }
+  | {
+      kind: 'vat';
+      input: string[];
+      output: string[];
+      money: string[];
+      /** Revenue: a voucher debiting it with output is a sales return. */
+      returns?: string[];
     }
   | { kind: 'fixedAssets' }
   | {
@@ -229,6 +260,36 @@ export interface AccountingBookDefinition {
   /** `day`: the balance column only on a day's last row (S04a-DNN). */
   balanceEach?: 'row' | 'day';
   /**
+   * #116, S2d-DNSN: a book of accounts in parts (cash; non-term deposits),
+   * each section in the first part whose accounts take it, with that
+   * part's heading and fixed rows: the opening and closing (in the first
+   * amount column: the form has no balance column), and the period's
+   * money in and money out on rows of their own.
+   */
+  parts?: {
+    accounts: string[];
+    heading: Label;
+    rows: { opening: Label; totalIn: Label; totalOut: Label; closing: Label };
+  }[];
+  /**
+   * #116, S3b-DNSN: the VAT book's fixed rows, in the form's words. The
+   * opening and closing are two rows each: carried forward (deductible or
+   * refundable, column 1) and payable (column 2).
+   */
+  vatRows?: {
+    opening: Label;
+    openingCarried: Label;
+    openingPayable: Label;
+    movements: Label;
+    total: Label;
+    payable: Label;
+    paid: Label;
+    refunded: Label;
+    closing: Label;
+    closingCarried: Label;
+    closingPayable: Label;
+  };
+  /**
    * The section heading's words ("Tài khoản", "Đối tượng", "Loại quỹ"; a
    * revenue book's "Địa điểm kinh doanh" and "Ngành nghề").
    */
@@ -246,12 +307,41 @@ export interface AccountingBookDefinition {
    */
   revenueGroups?: {
     total: Label;
-    vat: Label;
-    pit: Label;
-    payableHeading: Label;
-    payableVat: Label;
-    payablePit: Label;
+    /** The group's tax rows; #116: S2a-DNSN has VAT only, S3a-DNSN CIT only. */
+    vat?: Label;
+    pit?: Label;
+    /** The payable rows; not with `taxDue`, whose rows are the ledger's. */
+    payableHeading?: Label;
+    payableVat?: Label;
+    payablePit?: Label;
     taxNotConfirmed: Label;
+    /**
+     * #116 (TT58): the groups lettered "A. …" (S2a, S3a) rather than
+     * numbered, and each group's total numbered "Tổng cộng (n)".
+     */
+    lettered?: boolean;
+    numberTotals?: boolean;
+  };
+  /**
+   * #116, TT58's revenue books: the tax due, from the ledger. Each tax
+   * account's balance (credit − debit) before the period is its opening
+   * (1); in the period, a debit against money alone (`money`) is paid (3),
+   * the rest is the tax payable (2); (4) = (1) + (2) − (3). The opening
+   * rows and the movements' heading come before the groups, the rest
+   * after. S1-DNSN has the payable rows only.
+   */
+  taxDue?: {
+    money: string[];
+    /** Revenue: a voucher debiting it with the tax is a sales return. */
+    returns?: string[];
+    movements?: Label;
+    taxes: {
+      account: string;
+      opening?: Label;
+      payable: Label;
+      paid?: Label;
+      closing?: Label;
+    }[];
   };
   appliesTo: FormDefinition['appliesTo'];
 }

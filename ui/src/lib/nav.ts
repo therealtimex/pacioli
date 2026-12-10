@@ -14,6 +14,7 @@ import { OWNER_PAGES, viewerMayOpen } from './credentials';
 import { keepsRestrictions } from './restrictions';
 import { isVietnam } from './vatReturn';
 import { isHousehold } from './household';
+import { hiddenChartType } from './organizationType';
 import { isSoleProprietor } from './scheduleC';
 
 /** #71 (task 71): which side of the books a page is on. */
@@ -42,6 +43,16 @@ export interface Link {
   pack?: boolean;
   /** issue 112: shown only for a household business (hộ kinh doanh). */
   household?: boolean;
+  /**
+   * task 112b: not shown for a type that keeps TT133's chart hidden
+   * (household, micro): none of the forms is its own.
+   */
+  notHiddenChart?: boolean;
+  /**
+   * ui r148a (Product/UX 112b S2): not shown for a household business,
+   * which doesn't file corporate income tax (the CIT pages).
+   */
+  notHousehold?: boolean;
   /** issue 99: shown only for a US sole proprietor (Schedule C). */
   soleProprietor?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
@@ -62,15 +73,27 @@ const REPORTS: Link[] = [
   { to: '/equity', key: 'nav.changesInEquity' },
   { to: '/gl', key: 'nav.generalLedger' },
   // r15: #32, #27, the country's own forms.
-  { to: '/forms', key: 'nav.statutoryForms' },
+  // task 112b: not for a hidden-chart type (household, micro): no form is
+  // its own; its books are under Accounting books (a household's on its page).
+  { to: '/forms', key: 'nav.statutoryForms', notHiddenChart: true },
   { to: '/vat', key: 'nav.vat' },
   // issue 109 (ui r141): the VAT return 01/GTGT, for a Vietnamese company only.
   { to: '/vat-return', key: 'nav.vatReturn', vietnam: true },
   // issue 109 part 2 (ui r143): the PIT return and CIT by quarter, Vietnam only.
   { to: '/pit-return', key: 'nav.pitReturn', vietnam: true },
-  { to: '/cit-quarters', key: 'nav.citQuarters', vietnam: true },
+  {
+    to: '/cit-quarters',
+    key: 'nav.citQuarters',
+    vietnam: true,
+    notHousehold: true,
+  },
   // issue 109 part 3 (ui r144): the CIT return 03/TNDN, Vietnam only.
-  { to: '/cit-return', key: 'nav.citReturn', vietnam: true },
+  {
+    to: '/cit-return',
+    key: 'nav.citReturn',
+    vietnam: true,
+    notHousehold: true,
+  },
   // task 108b (issue 108): TT133's accounting books, Vietnam only.
   { to: '/books', key: 'nav.accountingBooks', vietnam: true },
   // issue 99 (task 99): Schedule C, for a US sole proprietor only.
@@ -286,6 +309,8 @@ export function useNav() {
         (!l.soleProprietor || isSoleProprietor(session.companyView)) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
+        (!l.notHiddenChart || !hiddenChartType(session.companyView)) &&
+        (!l.notHousehold || !isHousehold(session.companyView)) &&
         (!l.approverOnly || session.role !== 'cashier') &&
         mayOpen(l.to)
     );

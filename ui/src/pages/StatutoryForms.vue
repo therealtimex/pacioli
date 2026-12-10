@@ -35,7 +35,7 @@ import {
 import { amt, day } from '../lib/format';
 import { isVietnam } from '../lib/vatReturn';
 import { ApiError } from '../lib/api';
-import { typeWords } from '../lib/organizationType';
+import { hiddenChartType, typeWords } from '../lib/organizationType';
 import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
 import { useLoad } from '../lib/useLoad';
@@ -101,11 +101,21 @@ const otherType = computed<FormSummary | null>(() => {
   const f = (list.data.value ?? []).find((x) => x.id === id);
   return f && isOtherTypeForm(f, session.companyView?.country) ? f : null;
 });
+/**
+ * Task 112b (the lead's decisions, 12-09): a type that keeps TT133's chart
+ * hidden (a household business, a micro-enterprise) has no Vietnamese
+ * form of its own here (Circular 133's are not its; Circular 99's are a
+ * tt99 company's), so the page says where its books are instead of
+ * offering a form.
+ */
+const hidden = computed(() => hiddenChartType(session.companyView));
 /** Why a form is another type's, in words; '' for a form of no type. */
 function otherTypeText(f: FormSummary): string {
   const type = formTypeOf(f);
   if (!type) return '';
   const own = session.companyView?.organizationType ?? null;
+  if (own && own === hidden.value)
+    return t(`forms.otherType.${own}`, { form: f.name.local });
   return t(`forms.otherType.${type}`, {
     form: f.name.local,
     type: own ? typeWords(own, t) : t('forms.otherType.noType'),
@@ -311,8 +321,24 @@ watch(
     data-test="statutory-forms"
   >
     <h1 class="text-2xl font-semibold">{{ t('forms.title') }}</h1>
+    <!-- task 112b: a hidden-chart type's books, not these forms. -->
+    <Alert v-if="hidden" tone="info" data-test="forms-hidden-chart">
+      {{ t(`forms.hiddenChart.${hidden}`) }}
+      <router-link
+        class="link"
+        :to="{ name: hidden === 'household' ? 'household' : 'accounting-books' }"
+        data-test="forms-hidden-chart-link"
+        >{{
+          t(
+            hidden === 'household'
+              ? 'forms.householdLink'
+              : 'forms.booksLinkPlain'
+          )
+        }}</router-link
+      >
+    </Alert>
     <!-- task 108b (issue 108): a Vietnamese company's accounting books. -->
-    <p v-if="vietnam" class="text-text-muted">
+    <p v-if="vietnam && !hidden" class="text-text-muted">
       <router-link
         class="link"
         :to="{ name: 'accounting-books' }"
@@ -327,7 +353,10 @@ watch(
       :lines="2"
     />
 
-    <div v-if="list.data.value" class="flex flex-wrap items-end gap-4">
+    <div
+      v-if="list.data.value && !hidden"
+      class="flex flex-wrap items-end gap-4"
+    >
       <div class="space-y-1 min-w-0 max-w-full">
         <Label for="form-choice">{{ t('forms.choose') }}</Label>
         <!-- A form's name is long: the select takes the width there is. -->

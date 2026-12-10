@@ -34,11 +34,16 @@ import type { AccountTerm, FormDefinition, FormLine } from './types';
  * pack), but not a company on Circular 99 (#110, tt99): its chart has the
  * same two accounts, and accounts these forms don't read (521, 641, 621–627).
  * Its own forms are B01-DN, B02-DN and B03-DN (vnTT99.ts, #110 part 2).
+ * Nor a type that keeps TT133's chart hidden underneath (task 112b, the
+ * lead's decisions of 2026-12-09: hiddenChart, a household business on
+ * Circular 152, a micro-enterprise on Circular 58): it keeps its own
+ * circular's books instead.
  */
 const TT133_APPLIES: FormDefinition['appliesTo'] = {
   country: 'Vietnam',
   accountCodes: ['911', '4212'],
   exceptOrganizationTypes: ['tt99'],
+  exceptHiddenChart: true,
 };
 
 const PREVIEW_NOTE =

@@ -247,8 +247,8 @@ const line = (
 });
 
 /**
- * task 112 v2: Q4, % of revenue from 15 November: S2a-HKD's revenue part by
- * business line, the rates not confirmed, and the change of status said.
+ * task 112 v2: Q4, % of revenue: S2a-HKD's revenue part by business line,
+ * the rates not confirmed.
  */
 export const HOUSEHOLD_S2A: HouseholdView = {
   ...HOUSEHOLD_CROSSED,
@@ -266,11 +266,8 @@ export const HOUSEHOLD_S2A: HouseholdView = {
     },
     history: [],
   },
-  bookFor: {
-    status: 'revenuePercent',
-    book: 'VN-S2a-HKD',
-    changes: [{ status: 'revenuePercent', effectiveFrom: '2026-11-15' }],
-  },
+  // task 112b: one status for the whole period (the split: HOUSEHOLD_SPLIT).
+  bookFor: { status: 'revenuePercent', book: 'VN-S2a-HKD', changes: [] },
   book: {
     ...book([], '300000000.00'),
     book: {
@@ -382,4 +379,52 @@ export const HOUSEHOLD_S2A: HouseholdView = {
       },
     ],
   },
+};
+
+/**
+ * task 112b: the year 2026, not subject until 14 November, % of revenue
+ * from 15 November: each status's own book for its own days (`parts`).
+ */
+export const HOUSEHOLD_SPLIT: HouseholdView = {
+  ...HOUSEHOLD_S2A,
+  from: '2026-01-01',
+  to: '2026-12-31',
+  bookFor: {
+    status: 'revenuePercent',
+    book: 'VN-S2a-HKD',
+    changes: [{ status: 'revenuePercent', effectiveFrom: '2026-11-15' }],
+  },
+  parts: [
+    {
+      from: '2026-01-01',
+      to: '2026-11-14',
+      status: 'notSubject',
+      book: 'VN-S1a-HKD',
+      read: {
+        ...book(
+          [
+            [
+              '2026-03-15',
+              'Bán hàng tại quầy ngày 15/03/2026 (2 hóa đơn)',
+              '100000000.00',
+            ],
+          ],
+          '100000000.00'
+        ),
+        fromDate: '2026-01-01',
+        toDate: '2026-11-14',
+      },
+    },
+    {
+      from: '2026-11-15',
+      to: '2026-12-31',
+      status: 'revenuePercent',
+      book: 'VN-S2a-HKD',
+      read: {
+        ...HOUSEHOLD_S2A.book,
+        fromDate: '2026-11-15',
+        toDate: '2026-12-31',
+      },
+    },
+  ],
 };

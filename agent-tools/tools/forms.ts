@@ -18,8 +18,12 @@ import type {
   AccountTableDefinition,
   FormDefinition,
 } from 'regional/forms/types';
-import { storedOrganizationType } from 'models/organizationType';
+import {
+  organizationTypeOn,
+  storedOrganizationType,
+} from 'models/organizationType';
 import { AgentToolError, fieldError } from '../errors';
+import { hiddenChartType, notOnHiddenChartWords } from '../hiddenChartRefusal';
 import {
   EvaluatedAccountTable,
   evaluateAccountTable,
@@ -49,12 +53,37 @@ export const STATUTORY_FORM_CSV_LAYOUT = [
 export async function assertFormForCompany(
   fyo: Fyo,
   def: Pick<FormDefinition, 'id' | 'appliesTo'>,
-  what = def.id
+  what = def.id,
+  /**
+   * task 112b v2 (core-dev's S2): the read's own day (a position form's
+   * asOf, a period form's toDate): the type in force then decides. Not
+   * given: today's.
+   */
+  day?: string
 ): Promise<void> {
+  // task 112b: a type that keeps TT133's chart hidden (household, micro).
+  if (def.appliesTo.exceptHiddenChart) {
+    const hidden = await hiddenChartType(fyo, day);
+    if (hidden)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        notOnHiddenChartWords(what, def.id, 'form', hidden),
+        {
+          field: 'form',
+          reason: 'FORM_NOT_FOR_ORGANIZATION_TYPE',
+          form: def.id,
+          organizationType: hidden,
+        }
+      );
+  }
   const except = def.appliesTo.exceptOrganizationTypes ?? [];
   const only = def.appliesTo.organizationTypes ?? [];
   if (!except.length && !only.length) return;
-  const type = await storedOrganizationType(fyo);
+  // core-dev's S4: the same day (a tt99 change can't follow a posting, so
+  // this is today's type in practice).
+  const type = day
+    ? await organizationTypeOn(fyo, day)
+    : await storedOrganizationType(fyo);
   const refused =
     (type && except.includes(type)) ||
     (only.length > 0 && !(type && only.includes(type)));
@@ -89,6 +118,8 @@ async function applies(
     | string
     | undefined;
   if (def.appliesTo.country && def.appliesTo.country !== country) return false;
+  if (def.appliesTo.exceptHiddenChart && (await hiddenChartType(fyo)))
+    return false;
   const except = def.appliesTo.exceptOrganizationTypes ?? [];
   const only = def.appliesTo.organizationTypes ?? [];
   if (except.length || only.length) {
@@ -113,7 +144,7 @@ export const listStatutoryFormsTool: ReadTool = {
   name: 'list_statutory_forms',
   kind: 'read',
   description:
-    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN, B02-DNN, B03-DNN and F01-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart; Circular 133\'s forms don\'t apply to a company on Circular 99, organization type tt99, #110). Read one with get_statutory_form.',
+    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN, B02-DNN, B03-DNN and F01-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart; Circular 133\'s forms don\'t apply to a company on Circular 99, organization type tt99, #110, nor to a type that keeps that chart hidden underneath and its own circular\'s books: a household business, organization type household, or a micro-enterprise, micro). Read one with get_statutory_form.',
   input: s.object({}),
   async run(ctx) {
     const entries = new Map<string, Record<string, unknown>>();
@@ -285,7 +316,7 @@ export async function readStatutoryForm(
       'NOT_FOUND'
     );
   }
-  await assertFormForCompany(ctx.fyo, def);
+  await assertFormForCompany(ctx.fyo, def, def.id, args.asOf ?? args.toDate);
   if (def.kind === 'position' && (args.fromDate || args.toDate)) {
     throw fieldError(
       'fromDate',

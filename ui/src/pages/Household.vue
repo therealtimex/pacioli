@@ -12,7 +12,12 @@
  * v2 (Product/UX S2-1, S2-2): the book shown and printed is the tax
  * status's (the view's `bookFor`); with none, no PDF. The owner sets the
  * tax status here (HouseholdTaxStatusForm, the audited settings call); a
- * named approver reads it. A viewer does not open this page (#95).
+ * named approver reads it.
+ *
+ * task 112b: each status's own book when the status changed inside the
+ * period, each with its PDF (the part's book and span). A viewer reads
+ * this page (the lead's decision, 12-09) with no PDF and no tax status
+ * form: the server refuses a viewer both.
  */
 import { computed, ref, watch } from 'vue';
 import { isOwnerSignIn, session, t } from '../lib/session';
@@ -20,7 +25,7 @@ import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
-import type { HouseholdView } from '../lib/household';
+import type { HouseholdPart, HouseholdView } from '../lib/household';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
@@ -45,6 +50,7 @@ watch(
 );
 
 const h = computed(() => view.data.value);
+/** The PDF is an approver's (the owner or a named approver), not a viewer's. */
 const canPdf = computed(() => session.role === 'approver');
 const canSetStatus = computed(() => isOwnerSignIn());
 /** The form's first day: the period's year's start (a household's year is the calendar's). */
@@ -54,23 +60,24 @@ async function onStatusSaved() {
   await view.load();
   saved.value = t('household.taxStatusSaved');
 }
-const pdfBusy = ref(false);
-const pdfError = ref('');
-async function savePdf() {
-  if (!h.value) return;
-  pdfBusy.value = true;
-  pdfError.value = '';
+/** The part whose PDF is being made, and the part a PDF failed for. */
+const pdfBusy = ref('');
+const pdfError = ref<{ from: string; text: string } | null>(null);
+async function savePdf(part: HouseholdPart) {
+  if (!part.book) return;
+  pdfBusy.value = part.from;
+  pdfError.value = null;
   try {
     const p = await api.bookPdf(token(), {
-      book: h.value.book.book.id,
-      from: h.value.from,
-      to: h.value.to,
+      book: part.book,
+      from: part.from,
+      to: part.to,
     });
-    downloadBytes(p.bytes, p.fileName ?? `${h.value.book.book.id}.pdf`);
+    downloadBytes(p.bytes, p.fileName ?? `${part.book}.pdf`);
   } catch (err) {
-    pdfError.value = handleError(err);
+    pdfError.value = { from: part.from, text: handleError(err) };
   } finally {
-    pdfBusy.value = false;
+    pdfBusy.value = '';
   }
 }
 </script>
@@ -103,19 +110,21 @@ async function savePdf() {
           @saved="onStatusSaved"
         />
       </template>
-      <template #book-actions>
+      <template #book-actions="{ part }">
         <Button
           v-if="canPdf"
           variant="outline"
           size="sm"
-          :disabled="pdfBusy"
+          :disabled="!!pdfBusy"
           data-test="household-pdf"
-          @click="savePdf"
+          @click="savePdf(part)"
           >{{ t('household.pdf') }}</Button
         >
       </template>
-      <template #book-alerts>
-        <Alert v-if="pdfError" tone="error">{{ pdfError }}</Alert>
+      <template #book-alerts="{ part }">
+        <Alert v-if="pdfError && pdfError.from === part.from" tone="error">{{
+          pdfError.text
+        }}</Alert>
       </template>
     </HouseholdSheet>
   </main>

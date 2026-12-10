@@ -289,6 +289,13 @@ export interface FormDefinition {
      */
     exceptOrganizationTypes?: string[];
     /**
+     * Task 112b (the lead, 12-09): not for a company whose type keeps the
+     * chart hidden underneath (`hiddenChart` in models/organizationType:
+     * household, micro). Circular 133's DNN books and forms: such a type
+     * keeps its own circular's books instead.
+     */
+    exceptHiddenChart?: boolean;
+    /**
      * #110 part 2: the only organization types the form is for (Circular
      * 99's B01-DN, B02-DN, B03-DN: tt99). Any other company, one with no
      * stored type included, is refused it. #112: Circular 152's books
