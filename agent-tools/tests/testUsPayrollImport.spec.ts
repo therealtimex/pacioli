@@ -16,6 +16,7 @@ import { getTestFyo } from 'tests/helpers';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
+import { handleViewRequest } from '../viewHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -677,6 +678,39 @@ test("#103 §1d (core r104): employee totals by the company's choice: audited, W
     w.notes.some((n: string) => /Only 1 of the year's 2 runs/.test(n)),
     'and the run without codes is named'
   );
+  // The view (verifier r67 S3-1): the W-3 only, even when codes are kept.
+  const owner = 'test-owner-token-payroll-import-0123456789abcdef';
+  const was = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = owner;
+  try {
+    const v = (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'w2-totals' as Any,
+        query: { year: '2026' },
+        headers: { authorization: `Bearer ${owner}` },
+      },
+      { getFyo: () => fyo }
+    )) as { status: number; payload: Any };
+    t.equal(v.status, 200, 'the w2-totals view reads');
+    t.deepEqual(
+      [
+        'employees' in v.payload.w2Totals,
+        v.payload.w2Totals.ties.filter((x: Any) => x.tie.startsWith('w2_box_'))
+          .length,
+        v.payload.w2Totals.w3.c,
+      ],
+      [false, 0, 2],
+      "the view: no W-2 by code and none of their ties; box c's count only"
+    );
+    t.notOk(
+      /E00[12]/.test(JSON.stringify(v.payload)),
+      'no code anywhere in the view'
+    );
+  } finally {
+    if (was === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = was;
+  }
 
   const vn = await refusal(fyo, 'set_payroll_mapping', {
     name: 'Q',

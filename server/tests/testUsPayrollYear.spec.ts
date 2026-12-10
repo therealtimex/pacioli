@@ -128,6 +128,8 @@ interface Run {
   keep?: boolean;
   /** Override an employee's month (code → gross), for a high earner. */
   override?: Record<string, number>;
+  /** Each employee's wages over $200,000 this run (Additional Medicare). */
+  addlEach?: number;
 }
 
 /**
@@ -150,9 +152,11 @@ async function payRun(b: Books, r: Run): Promise<string> {
       med: Math.round(g * 0.0145),
       ca: Math.round(g * 0.04),
       fw: r.futaEach * 100,
+      aw: (r.addlEach ?? 0) * 100,
+      addl: Math.round((r.addlEach ?? 0) * 100 * 0.009),
     };
   });
-  const sum = (k: 'g' | 'fit' | 'ss' | 'med' | 'ca' | 'fw') =>
+  const sum = (k: 'g' | 'fit' | 'ss' | 'med' | 'ca' | 'fw' | 'aw' | 'addl') =>
     per.reduce((s, p) => s + p[k], 0);
   const g = sum('g');
   const fit = sum('fit');
@@ -160,8 +164,10 @@ async function payRun(b: Books, r: Run): Promise<string> {
   const med = sum('med');
   const ca = sum('ca');
   const fw = sum('fw');
+  const aw = sum('aw');
+  const addl = sum('addl');
   const futa = Math.round(fw * (r.futaRate ?? 0.006));
-  const net = g - fit - ss - med - ca;
+  const net = g - fit - ss - med - addl - ca;
   const lines: [string, 'debit' | 'credit', string][] = [
     ['Salary', 'debit', amt(g)],
     [b.a.taxExpense[0], 'debit', amt(ss + med + futa)],
@@ -169,7 +175,8 @@ async function payRun(b: Books, r: Run): Promise<string> {
     [b.a.fitWithheld, 'credit', amt(fit)],
     [b.a.ssEmployee, 'credit', amt(ss)],
     [b.a.ssEmployer, 'credit', amt(ss)],
-    [b.a.medicareEmployee, 'credit', amt(med)],
+    // The 0.9% is withheld to the employee's Medicare account (checks.ts).
+    [b.a.medicareEmployee, 'credit', amt(med + addl)],
     [b.a.medicareEmployer, 'credit', amt(med)],
     [b.a.stateWithheld.CA, 'credit', amt(ca)],
   ];
@@ -198,6 +205,12 @@ async function payRun(b: Books, r: Run): Promise<string> {
     col('medicare_wages', 'basis', g),
     col('futa_wages', 'basis', fw),
     col('state_wages_CA', 'basis', g),
+    ...(aw
+      ? [
+          col('addl_medicare_wages', 'basis', aw),
+          col('addl_medicare', 'deduction', addl),
+        ]
+      : []),
   ];
   const employeeTotals: EmployeeTotals | null = r.keep
     ? Object.fromEntries(
@@ -367,6 +380,109 @@ test('940: the provider accrues CA too: the tie holds, the deposit in time is pa
   t.end();
 });
 
+test('940 (verifier r67 R1): the credit reduction paid after the due still counts on line 13, and Q4 reads late', async (t) => {
+  const b = await books();
+  await year(b);
+  // S4-1: a deposit before January 1 that no earlier year took is named.
+  await futaDeposit(b, '2025-12-30', '300.00');
+  await futaDeposit(b, '2027-01-29', '210.00');
+  await futaDeposit(b, '2027-02-15', '525.00');
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2027-03-01' });
+  t.deepEqual(
+    [p.lines!['12'], p.lines!['13'], p.lines!['14'], p.lines!['15']],
+    ['735.00', '735.00', '0.00', '0.00'],
+    'the late 525.00 clears line 12: nothing due, no overpayment'
+  );
+  t.deepEqual(
+    [
+      p.quarters[3].status,
+      p.quarters[3].paid,
+      p.quarters[3].paidOn,
+      p.quarters[3].daysLate,
+    ],
+    ['late', '735.00', '2027-02-15', 14],
+    'Q4: paid in full, 14 days late (due 2027-02-01)'
+  );
+  t.ok(
+    p.notes.some((n: string) =>
+      /300\.00 made before 2026-01-01 cleared no earlier year/.test(n)
+    ),
+    'the December deposit is named, not counted'
+  );
+  // Beyond line 12 after the due: not this year's (line 15 stays 0).
+  await futaDeposit(b, '2027-03-01', '100.00');
+  const more = await usForm940Preview(b.fyo, {
+    year: 2026,
+    asOf: '2027-03-15',
+  });
+  t.deepEqual(
+    [more.lines!['13'], more.lines!['15']],
+    ['735.00', '0.00'],
+    'a deposit beyond line 12 made after the due is not an overpayment'
+  );
+  t.end();
+});
+
+test('940: the credit reduction paid on time by a second deposit reads paid', async (t) => {
+  const b = await books();
+  await year(b);
+  await futaDeposit(b, '2027-01-29', '210.00');
+  await futaDeposit(b, '2027-01-30', '525.00');
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2027-03-01' });
+  t.deepEqual(
+    [p.lines!['13'], p.lines!['14'], p.quarters[3].status],
+    ['735.00', '0.00', 'paid'],
+    'line 13 735.00, nothing due, Q4 paid'
+  );
+  t.end();
+});
+
+test('940: an earlier year is cleared first, by its form; a Q4 of $500 or less is open with the return', async (t) => {
+  const b = await books();
+  // 2025: one employee's $7,000 in November; CA's 2025 reduction is 1.2%.
+  await payRun(b, {
+    payDate: '2025-11-25',
+    employees: 1,
+    each: 8000,
+    futaEach: 7000,
+  });
+  await futaDeposit(b, '2026-01-20', '42.00');
+  const open = await usForm940Preview(b.fyo, {
+    year: 2025,
+    asOf: '2026-02-15',
+  });
+  t.deepEqual(
+    [open.lines!['12'], open.lines!['13'], open.lines!['14']],
+    ['126.00', '42.00', '84.00'],
+    '2025: line 12 126.00 (42.00 + CA 84.00); the books paid 42.00'
+  );
+  t.deepEqual(
+    [open.quarters[3].amountDue, open.quarters[3].status],
+    ['126.00', 'open'],
+    '2025 Q4 is $500 or less: it may be paid with the return, so open, not short'
+  );
+  // The 2025 credit reduction, paid late in 2026; then 2026's year.
+  await futaDeposit(b, '2026-03-02', '84.00');
+  await year(b);
+  await futaDeposit(b, '2027-01-29', '735.00');
+  const prior = await usForm940Preview(b.fyo, {
+    year: 2025,
+    asOf: '2027-03-01',
+  });
+  t.deepEqual(
+    [prior.lines!['13'], prior.lines!['14'], prior.quarters[3].status],
+    ['126.00', '0.00', 'late'],
+    "2025: the late 84.00 clears its form's line 12"
+  );
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2027-03-01' });
+  t.deepEqual(
+    [p.lines!['13'], p.lines!['14'], p.lines!['15']],
+    ['735.00', '0.00', '0.00'],
+    "2026: 2025's deposits aren't counted again (not 819.00 with 84.00 over)"
+  );
+  t.end();
+});
+
 test('940: a quarter over $500 is due the month after; a run with two states is not given one', async (t) => {
   const b = await books();
   // 20 employees: Q1 FUTA 840.00 at 0.6%, due April 30; paid May 4 (late).
@@ -488,6 +604,30 @@ test('W-3: the year from the runs and the ledger, tied to the four 941s', async 
     'box_2_runs',
   ])
     t.equal(tie(w, n).ok, true, `${n} ties`);
+  t.end();
+});
+
+test('W-3: Additional Medicare withheld is in box 6, tied to line 5d', async (t) => {
+  const b = await books();
+  await payRun(b, {
+    payDate: '2026-12-24',
+    employees: 1,
+    each: 210000,
+    futaEach: 7000,
+    addlEach: 10000,
+  });
+  const w = await usW2Totals(b.fyo, { year: 2026 });
+  t.deepEqual(
+    [w.w3['5'], w.w3['6']],
+    ['210000.00', '3135.00'],
+    'box 6: 1.45% of 210,000 (3,045.00) and 0.9% of 10,000 (90.00)'
+  );
+  const b6 = tie(w, 'box_6');
+  t.deepEqual(
+    [b6.ok, b6.expected, b6.actual],
+    [true, '3135.00', '3135.00'],
+    "box 6 ties to half of the 941s' 5c plus all of 5d"
+  );
   t.end();
 });
 

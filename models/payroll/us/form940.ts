@@ -38,12 +38,13 @@
  */
 import type { Fyo } from 'fyo';
 import { reportingPack, US_NONPROFIT } from 'models/statements/packWords';
+import { companyToday } from 'models/companyTimeZone';
 import { US_NONPROFIT_NO_FUTA } from './accounts';
 import { RunColumnTotal } from './checks';
 import { Tie } from './form941';
 import { PREVIEW_WORDS, readPayrollLedger, voucherEvents } from './liabilities';
 import { cents, fraction, pct, plus, times, toAmount } from './money';
-import { usPayrollYear } from './rates';
+import { US_PAYROLL_YEARS, usPayrollYear } from './rates';
 import { BusinessDays, daysBetween, quarterOf, returnDue } from './schedule';
 
 export interface Form940Quarter {
@@ -105,7 +106,8 @@ export async function usForm940Preview(
   const y = usPayrollYear(q.year);
   const from = `${q.year}-01-01`;
   const to = `${q.year}-12-31`;
-  const asOf = q.asOf ?? new Date().toISOString().slice(0, 10);
+  // S4-2 (verifier r67): the company's today (#84), not the machine's.
+  const asOf = q.asOf ?? (await companyToday(fyo));
   const l = await readPayrollLedger(fyo);
   const words = `${PREVIEW_WORDS} Form 940 for ${q.year}.`;
   const empty = {
@@ -167,9 +169,23 @@ export async function usForm940Preview(
 
   // The ledger: FUTA Payable's liabilities and deposits.
   const { liabilities, deposits } = voucherEvents(l, [futaAccount]);
-  const owedBefore = liabilities
+  const ledgerIn = (a: string, b: string) =>
+    liabilities
+      .filter((e) => e.date >= a && e.date <= b)
+      .reduce((s, e) => s + e.amount, 0n);
+  // What earlier years owed: their postings, but for each year the rates
+  // table holds, its form's line 12 in their place (verifier r67 R1). A
+  // credit reduction the provider didn't accrue, paid late, then clears
+  // that year's form and isn't counted again in the next.
+  let owedBefore = liabilities
     .filter((e) => e.date < from)
     .reduce((s, e) => s + e.amount, 0n);
+  for (const py of US_PAYROLL_YEARS.filter((e) => e.year < q.year)) {
+    const pf = `${py.year}-01-01`;
+    const pt = `${py.year}-12-31`;
+    owedBefore += futaLines(l, py, pf, pt).l12 - ledgerIn(pf, pt);
+  }
+  if (owedBefore < 0n) owedBefore = 0n;
   const owedYear = liabilities.filter((e) => e.date >= from && e.date <= to);
   const ledgerYear = owedYear.reduce((s, e) => s + e.amount, 0n);
   const fromRuns = owedYear
@@ -178,12 +194,14 @@ export async function usForm940Preview(
   const outside = owedYear.filter((e) => !e.run);
 
   // Deposits clear the oldest FUTA first: earlier years, then this one.
-  // Line 13 is what cleared this year's, whenever made, plus what a deposit
-  // made by the fourth quarter's due date paid beyond it (line 15).
+  // Line 13 is what cleared this year's form (line 12, not FUTA Payable's
+  // postings: verifier r67 R1), whenever made, plus what a deposit made by
+  // the fourth quarter's due date paid beyond it (line 15).
   const days = new BusinessDays();
   const q4Due = returnDue(`${q.year}-Q4`, days);
   let before = owedBefore;
-  let left = ledgerYear;
+  let left = l12;
+  let early = 0n;
   let l13 = 0n;
   const applied: { date: string; amount: bigint }[] = [];
   for (const d of deposits) {
@@ -191,7 +209,11 @@ export async function usForm940Preview(
     const toBefore = amt < before ? amt : before > 0n ? before : 0n;
     before -= toBefore;
     amt -= toBefore;
-    if (amt <= 0n || d.ledgerDate < from) continue;
+    if (amt <= 0n) continue;
+    if (d.ledgerDate < from) {
+      early += amt;
+      continue;
+    }
     const toYear = amt < left ? amt : left > 0n ? left : 0n;
     left -= toYear;
     amt -= toYear;
@@ -201,6 +223,14 @@ export async function usForm940Preview(
       applied.push({ date: d.ledgerDate, amount: toYear + beyond });
     }
   }
+  // S4-1 (verifier r67): a deposit before January 1 that no earlier
+  // year's FUTA took isn't counted, but it is named.
+  if (early > 0n)
+    notes.push(
+      `Deposits to FUTA Payable of ${toAmount(
+        early
+      )} made before ${from} cleared no earlier year's FUTA and aren't counted on line 13. If one was an overpayment you applied to this year, add it yourself.`
+    );
   const l14 = l12 > l13 ? l12 - l13 : 0n;
   const l15 = l13 > l12 ? l13 - l12 : 0n;
 
