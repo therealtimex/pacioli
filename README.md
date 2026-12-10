@@ -5,7 +5,7 @@
 **Open-source accounting that an AI agent can run**
 
 ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
-![Status: preview](https://img.shields.io/badge/status-preview%20v0.4.8-orange)
+![Status: preview](https://img.shields.io/badge/status-preview%20v0.4.9-orange)
 
 </div>
 
@@ -18,7 +18,7 @@ Pacioli is open-source double-entry accounting for small and medium businesses, 
 
 ## Status
 
-**Preview, v0.4.8.** Not ready for official books yet: run it beside them (`docs/runbook-parallel-books.md`). [`CHANGELOG.md`](CHANGELOG.md) lists what is in this release and its known limits. To try it, follow [`docs/getting-started.md`](docs/getting-started.md) (about ten minutes). What works today:
+**Preview, v0.4.9.** Not ready for official books yet: run it beside them (`docs/runbook-parallel-books.md`). [`CHANGELOG.md`](CHANGELOG.md) lists what is in this release and its known limits. To try it, follow [`docs/getting-started.md`](docs/getting-started.md) (about ten minutes). What works today:
 
 - The Frappe Books accounting core runs headless, as a local Node server with no Electron.
 - Agents use a tool API (`/api/agent-tools/*`) for sales and purchase invoices, credit notes, payments, cancellations, outstanding lists, the trial balance, and bank statement import and reconciliation.
