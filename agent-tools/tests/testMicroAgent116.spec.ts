@@ -27,6 +27,7 @@ import {
 } from 'agent-tools/viewHttp';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { openingDay } from 'agent-tools/tools/trialBalanceImports';
+import { renderForm } from 'agent-tools/print/formPdf';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -198,6 +199,21 @@ test('1. print_accounting_book: no Circular 58 book for a TT132 day (no group th
     }
     return 'printed';
   };
+  // verifier-2 r150 S4-1: only "not kept" becomes the TT132 reason; any
+  // other refusal of the read over a TT132 micro day stands as it is.
+  const noParty = await refusal(
+    read(A, 'print_accounting_book', {
+      book: 'VN-S2d-DNSN',
+      fromDate: '2026-06-01',
+      toDate: '2026-06-30',
+      party: 'Không Có Đối Tác (synthetic)',
+    })
+  );
+  t.deepEqual(
+    [noParty?.code, noParty?.reason],
+    ['NOT_FOUND', null],
+    'an unknown party over a TT132 micro month: NOT_FOUND, not the TT132 reason'
+  );
   t.deepEqual(
     [
       await spansOf('VN-S2d-DNSN', '2026-06-01', '2026-06-30'),
@@ -228,6 +244,63 @@ test('1. print_accounting_book: no Circular 58 book for a TT132 day (no group th
     ],
     [[['2027-01-01', '2027-01-31', 'TT58']], true],
     'a period across the year end: only the TT58 span from 2027-01-01 is the book; no TT132 day in it'
+  );
+  // tools r150 (lead): the lead keeps this print (a book records entries;
+  // its TT58 days are real), on condition that it says on its face which
+  // days it holds and why the others are out: the PDF and the CSV.
+  const acrossCsv = String(
+    (
+      await read(A, 'get_accounting_book', {
+        book: 'VN-S2d-DNSN',
+        fromDate: '2026-12-01',
+        toDate: '2027-01-31',
+        format: 'csv',
+      })
+    ).csv
+  );
+  const tt132 = acrossGot.micro.tt132;
+  const said = (lines: string[]) =>
+    lines.filter((l) => /Circular 132|Thông tư 132/.test(l));
+  t.deepEqual(
+    [
+      tt132?.days,
+      tt132?.note?.en,
+      tt132?.note?.vi,
+      tt132?.note?.pl,
+      said(across.model.notes ?? []),
+      said(acrossCsv.split('\n')).length,
+    ],
+    [
+      [{ fromDate: '2026-12-01', toDate: '2026-12-31' }],
+      'From 2027-01-01: the days before (2026-12-01 – 2026-12-31) are in a fiscal year under Circular 132 (begun before 2026-07-01) and are not in this book.',
+      'Từ ngày 2027-01-01: những ngày trước đó (2026-12-01 – 2026-12-31) thuộc năm tài chính áp dụng Thông tư 132 (bắt đầu trước ngày 01/07/2026) và không có trong sổ này.',
+      'Od 2027-01-01: dni wcześniejsze (2026-12-01 – 2026-12-31) należą do roku obrotowego objętego okólnikiem 132 (rozpoczętego przed 2026-07-01) i nie ma ich w tej księdze.',
+      [`${tt132?.note?.vi} / ${tt132?.note?.en}`],
+      1,
+    ],
+    'across the year end: the TT132 days left out, in en/vi/pl; the PDF and the CSV say it (vi / en, as the banner) under the period'
+  );
+  t.ok(
+    (across.model.notes ?? []).some((l: string) =>
+      l.includes('2027-01-01 – 2027-01-31')
+    ) &&
+      acrossCsv.split('\n').some((l) => l.includes('2027-01-01 – 2027-01-31')),
+    'and the days the group keeps it (the part-period note), on both'
+  );
+  const drawn = (await renderForm(across.model)).texts.join(' ');
+  t.ok(
+    drawn.includes('Thông tư 132') && drawn.includes('Circular 132'),
+    'the PDF draws them (not only the model)'
+  );
+  const whole = await read(A, 'print_accounting_book', {
+    book: 'VN-S2d-DNSN',
+    fromDate: '2027-01-01',
+    toDate: '2027-01-31',
+  });
+  t.deepEqual(
+    whole.model.notes,
+    [],
+    'a period wholly kept, with no TT132 day: no lines under the period'
   );
   // The TT132 span the refusal TT132_YEAR_NOT_PRINTED guards can't arise
   // now: a group in a Circular 132 year is refused (verifier-2 r126 S3 4's
@@ -296,6 +369,14 @@ test('1c. tools r150: the print’s TT132 reason counts only the days the compan
     `micro and group 4 from ${E}: S1-DNSN across it is not kept (tt133 before it, so no TT132 reason)`
   );
   t.ok(s2d.pages >= 1, 'S2d-DNSN across the change: printed (its TT58 days)');
+  t.deepEqual(
+    [
+      (s2d.model.notes ?? []).filter((l: string) => /Circular 132/.test(l)),
+      (s2d.model.notes ?? []).length,
+    ],
+    [[], 1],
+    'it says the days its group keeps it, and nothing of Circular 132 (not micro then)'
+  );
   t.end();
 });
 
