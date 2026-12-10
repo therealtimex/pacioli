@@ -730,6 +730,12 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // like the other tax pages.
   'form-990-summary',
   'schedule-c-summary',
+  // #103 round 4 (task 103p, lead's acceptance of PLAN): US payroll tax
+  // previews. No person in any: 941 totals, dues by date, agency balances
+  // with deposits by date and amount only (the view drops the voucher).
+  'payroll-liabilities',
+  'deposit-schedule',
+  'form-941',
   'bank',
   'bank-lines',
   'stock-ledger',

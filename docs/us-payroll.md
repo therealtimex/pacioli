@@ -2,7 +2,7 @@
 
 Pacioli doesn't calculate US withholding. A payroll provider does that, and Pacioli imports its run (#39's import), holds what's owed on liability accounts by agency, checks the run's figures, and shows what's owed and when, a Form 941 preview (round 2), and 940 and W-2/W-3 totals (round 3), each a preview for a US preparer. Pacioli never files.
 
-**Round 1** (core r97) adds the rates, the accounts, the run record and its checks. **Round 2** (core r98) adds the liabilities by agency, the deposit schedule and the Form 941 preview. The import's `us-payroll` preset and its `basis` columns come in agent-dev's round F. The agent tools and the page come in round 4.
+**Round 1** (core r97) adds the rates, the accounts, the run record and its checks. **Round 2** (core r98) adds the liabilities by agency, the deposit schedule and the Form 941 preview. The import's `us-payroll` preset and its `basis` columns come in agent-dev's round F. The agent tools, the views and the Payroll taxes page come in round 4 (task 103p): see [Reading it](#reading-it).
 
 ## The rates, by year (`models/payroll/us/rates.ts`)
 
@@ -97,17 +97,17 @@ Publication 15 §11, for Form 941's taxes. **Taxes are dated by pay date**: an i
 
 For a quarter, by pay date, under the Instructions for Form 941 (Rev. March 2026):
 
-| Line                   | From                                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| 1                      | the largest run for the quarter's third month (runs are kept by month, not pay period; said when there are several) |
-| 2, 5a to 5d (column 1) | the runs' bases: `fit_wages`, `ss_wages`, `ss_tips`, `medicare_wages`, `addl_medicare_wages`                        |
-| 5a to 5d (column 2)    | 12.4%, 12.4%, 2.9%, 0.9% of column 1                                                                                |
-| 3                      | the ledger's federal income tax withheld                                                                            |
-| 7                      | fractions of cents: the ledger's Social Security and Medicare less line 5e                                          |
-| 5f, 8, 9, 11           | 0: not in the books                                                                                                 |
-| 13                     | the deposits that cleared this quarter's taxes, whenever made, plus what a deposit paid beyond them                 |
-| 14, 15a                | the balance due, or the overpayment                                                                                 |
-| 16                     | under $2,500; the months (monthly); or the days, for Schedule B (semiweekly)                                        |
+| Line                   | From                                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1                      | the largest run for the quarter's third month (runs are kept by month, not pay period; said when there are several)                                          |
+| 2, 5a to 5d (column 1) | the runs' bases: `fit_wages`, `ss_wages`, `ss_tips`, `medicare_wages`, `addl_medicare_wages`                                                                 |
+| 5a to 5d (column 2)    | 12.4%, 12.4%, 2.9%, 0.9% of column 1                                                                                                                         |
+| 3                      | the ledger's federal income tax withheld                                                                                                                     |
+| 7                      | fractions of cents: the ledger's Social Security and Medicare less line 5e                                                                                   |
+| 5f, 8, 9, 11           | 0: not in the books                                                                                                                                          |
+| 13                     | the deposits that cleared this quarter's taxes, whenever made, plus what a deposit paid beyond them                                                          |
+| 14, 15a                | the balance due, or the overpayment                                                                                                                          |
+| 16                     | under $2,500; the months (monthly for the entire quarter); or the days, for Schedule B (semiweekly for any part of it, so from the day after a $100,000 day) |
 
 **Ties:**
 
@@ -115,3 +115,26 @@ For a quarter, by pay date, under the Instructions for Form 941 (Rev. March 2026
 - line 7 within rounding (2 cents per employee per run);
 - postings to the 941 accounts outside an imported run, named;
 - runs missing a basis column, named.
+
+## Reading it
+
+Round 4 (task 103p) wires round 2's readers to the agent, the views and a page. Each answer is a read-only **preview** for a US preparer: Pacioli never files a return or pays a tax.
+
+| Agent tool                | View                                                      | Reads                                                               |
+| ------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------- |
+| `get_payroll_liabilities` | `GET /api/view/payroll-liabilities?from&to`               | what's owed by agency over a period, with deposits and corrections  |
+| `get_deposit_schedule`    | `GET /api/view/deposit-schedule?year&quarter&stated&asOf` | a year's (or a quarter's) schedule and why, each due with its state |
+| `get_form_941`            | `GET /api/view/form-941?year&quarter&stated&asOf`         | a quarter's lines, line 16, the quarter's dues, the ties and notes  |
+
+- **US companies only.** Elsewhere: `BUSINESS_RULE_VIOLATION`, `details.reason` `PAYROLL_NOT_US`. For the 941 and the deposit schedule, a year the rates table lacks (2025 and 2026 today): `VALIDATION_ERROR` on the field that gave it, `details.reason` `PAYROLL_YEAR_UNKNOWN`, in core's words. The liabilities read only the ledger, so they read any year.
+- **A stated schedule** (`stated`: monthly or semiweekly) is a call input, used only where the books don't reach the lookback period. It isn't stored.
+- **A $100,000 day on a quarter's last day** (March 31) makes the company semiweekly the next day, in the next quarter: that quarter keeps the monthly box and no Schedule B (Instructions for Schedule B: "If you became a semiweekly schedule depositor during the quarter, you must complete Schedule B for the entire quarter").
+- **Who reads the views:** the owner, a named approver and a viewer (#95's rule: summaries yes, people's pay no). None carries a person: the 941 is totals, the schedule is dues by date, and the liabilities view keeps each deposit's date and amount only (no voucher, so no memo, reference or party). The agent key is refused (403) and reads through the tools.
+- **The page:** Reports → Payroll taxes, for a US company. Pick a year and quarter (the last quarter ended by default); when the books don't reach the lookback, pick the schedule too. It shows:
+  - the schedule in force for the quarter shown and why: the lookback amount against $50,000, a stated schedule, or, once taxes reached $100,000 on a day, semiweekly ("Monthly until 2026-05-15, semiweekly from 2026-05-16" in the quarter of the switch), as line 16 has it;
+  - what's still unpaid and past due from the year's other quarters, with a link to each, above the quarter (the page reads the year's schedule);
+  - the quarter's deposits due, each paid on time, late (by its days), short, unpaid (days past due) or not yet due; when the quarter before had no taxes, the $2,500 caveat (`priorQuarterZero`): if the preparer counts that quarter as under $2,500, these may be paid with the return and none is late;
+  - Form 941 by line, the balance due or overpayment, and line 16's box with the months or Schedule B's days;
+  - the ties to the books, said plainly (line 3 against the runs, line 7's rounding, postings outside a run, runs missing a wage column);
+  - what's owed by agency: at the start, added, paid or corrected, owed at the end, with the deposits by date and amount;
+  - CSV and Print. "Preview, not filed" is on top and at the balance.

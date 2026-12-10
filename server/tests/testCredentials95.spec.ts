@@ -392,6 +392,11 @@ const VIEWER_ALLOWED = new Set([
     // ledgers and F01 they repeat; the book's PDF stays the approver's.
     'accounting-books',
     'accounting-book',
+    // #103 round 4 (task 103p, lead's acceptance of PLAN): US payroll tax
+    // previews, nothing per person in any of them.
+    'payroll-liabilities',
+    'deposit-schedule',
+    'form-941',
   ].map((v) => `GET /api/view/${v}`),
   // r183: pit-return reads with a JSON body (its GET answers USE_POST).
   'POST /api/view/pit-return',

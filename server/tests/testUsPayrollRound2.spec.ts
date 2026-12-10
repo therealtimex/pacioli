@@ -747,6 +747,21 @@ test('$100,000 next day: due the next business day; a monthly depositor becomes 
     ],
     "due the next business day; then Thursday the 21st's, the following Wednesday"
   );
+  // Task 103p (FINDING-line16, lead's exception): Form 941's line 16 box
+  // is semiweekly for any quarter the company was semiweekly in part of.
+  const box = async (year: number, quarter: number) =>
+    (
+      await usForm941Preview(b.fyo, {
+        year,
+        quarter,
+        asOf: '2025-12-31',
+      })
+    ).line16.box;
+  t.deepEqual(
+    [await box(2025, 2), await box(2025, 3), await box(2025, 4)],
+    ['monthly', 'semiweekly', 'semiweekly'],
+    'line 16: monthly in Q2; semiweekly in Q3 (from August 15) and Q4'
+  );
   await payRun(b, { payDate: '2026-01-07', ...big });
   const s26 = await usDepositSchedule(b.fyo, {
     year: 2026,
