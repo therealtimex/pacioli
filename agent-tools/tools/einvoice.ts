@@ -38,8 +38,7 @@ import {
   EInvoiceSettings,
   einvoiceSymbolOf,
   originalRequest,
-  SYMBOL_CHECK_TEXT,
-  SYMBOL_ISSUE_TEXT,
+  symbolIssueText,
 } from '../einvoice/request';
 import { AgentToolError } from '../errors';
 import { moneyToString, toMoney } from '../money';
@@ -102,18 +101,12 @@ const UNLISTED: (NotIssuedReason | null)[] = [
 /** tools r149: the symbol, or why there is none (Product/UX r148 S3-2). */
 function symbolView(template: string | null, series: string | null) {
   const { symbol, issue, issues } = einvoiceSymbolOf(template, series);
+  const text = symbolIssueText(issues);
   return {
     symbol,
     symbolIssue: issue,
     symbolIssues: issues,
-    ...(issues.length
-      ? {
-          symbolIssueText: [
-            ...issues.map((i) => SYMBOL_ISSUE_TEXT[i]),
-            SYMBOL_CHECK_TEXT,
-          ].join(' '),
-        }
-      : {}),
+    ...(text ? { symbolIssueText: text } : {}),
   };
 }
 

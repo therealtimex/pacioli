@@ -85,12 +85,22 @@ const symbol = computed(() =>
  * tools r150 (Product/UX r149 S4s): every fault (the template's, then the
  * series'), then whom to check with and where the pair is set.
  */
-const symbolWarning = computed(() =>
-  [
-    ...symbol.value.issues.map((i) => t(`einv.symbolIssue.${i}`)),
-    t('einv.symbolCheck'),
-  ].join(' ')
-);
+const symbolWarning = computed(() => {
+  const issues = symbol.value.issues;
+  // tools r151 (Product/UX r150 S4): two faults (the template's, then the
+  // series' length: the only pair symbolOf gives) in one sentence, the
+  // reason said once.
+  const faults =
+    issues.length === 2 &&
+    (issues[0] === 'templateMissing' || issues[0] === 'template')
+      ? [
+          t('einv.symbolIssue.both', {
+            template: t(`einv.symbolFault.${issues[0]}`),
+          }),
+        ]
+      : issues.map((i) => t(`einv.symbolIssue.${i}`));
+  return [...faults, t('einv.symbolCheck')].join(' ');
+});
 
 function set(key: 'state' | 'from' | 'to', value: string) {
   const query = { ...route.query } as Record<string, string>;

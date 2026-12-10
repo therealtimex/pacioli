@@ -455,8 +455,16 @@ const units = (v: unknown) => toUnits(v) ?? 0n;
  * Only a label: what is sent and stored is the method's own name.
  */
 export const DEFAULT_METHODS = ['Cash', 'Bank', 'Transfer'] as const;
+/**
+ * tools r151 (issue 74 C1): the card method card clearing makes on first
+ * use (models/cardClearing/accounts.ts CARD_METHOD), named in English like
+ * the defaults and shown in the viewer's words. A second processor's
+ * ("Card (Processor B)") is shown as named.
+ */
+export const CARD_METHOD = 'Card';
 export function methodLabel(name: string | null | undefined): string {
-  return name && (DEFAULT_METHODS as readonly string[]).includes(name)
+  return name &&
+    ([...DEFAULT_METHODS, CARD_METHOD] as readonly string[]).includes(name)
     ? t(`till.method.${name}`)
     : name ?? '';
 }

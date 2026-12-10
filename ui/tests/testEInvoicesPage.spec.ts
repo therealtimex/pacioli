@@ -1113,7 +1113,7 @@ test('tools r149 (Product/UX r148 S3-2, S4): a template and series that break Ci
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       SYMBOL_ISSUES.map((i) => `einv.symbolIssue.${i}`)
-        .concat('einv.settingsNoSymbol', 'einv.symbolCheck')
+        .concat('einv.settingsNoSymbol', 'einv.symbolCheck', 'einv.symbolIssue.both', 'einv.symbolFault.templateMissing', 'einv.symbolFault.template')
         .filter((k) => !words(lang)[k]),
       [],
       `${lang}: words for each issue and the line without a symbol`
@@ -1162,12 +1162,14 @@ test('tools r149 (Product/UX r148 S3-2, S4): a template and series that break Ci
       // tools r150 (Product/UX r149 S4-1, S4-2): none set, and two faults.
       [
         'Issued through fake, template —, series C26TSAX,',
-        `${en()['einv.symbolIssue.templateMissing']} ${en()['einv.symbolIssue.seriesLength']} ${en()['einv.symbolCheck']}`,
+        // tools r151 (Product/UX r150 S4): one sentence, the reason once.
+        `No template (mẫu số) is set and the series (ký hiệu) isn’t six characters, so Pacioli can’t say the symbol the invoices will print (Circular 91/2026 Art. 4). ${en()['einv.symbolCheck']}`,
       ],
     ],
     'template 2 beside 1C26TSA, and a five-character series: no symbol, a warning naming why, then whom to check with; a good pair: the symbol, no warning; no template and seven letters: both, the template first'
   );
   t.ok(
+    (String((seen[3] as string[])[1]).match(/so Pacioli can’t say/g) ?? []).length === 1 &&
     /^No template \(mẫu số\) is set/.test(String(seen[3] && (seen[3] as string[])[1])) &&
       /no page here changes them yet\.$/.test(String((seen[3] as string[])[1])),
     'the words: none set (not "isn’t one digit"); where the pair is set, last'

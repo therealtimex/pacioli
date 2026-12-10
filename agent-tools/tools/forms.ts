@@ -390,7 +390,7 @@ async function refuseTt132Print(
       .map((y) => `${y.fiscalYearStart}..${y.fiscalYearEnd}`)
       .join(
         ', '
-      )}), still on Circular 132 (Q-116-2, for an accountant). Pacioli shows its figures with that note (get_statutory_form) but gives no Circular 58 ${what} for it. Use a date or period in a fiscal year starting on or after 2026-07-01. Nothing was printed.`,
+      )}), still on Circular 132 (a question for your accountant). Pacioli shows its figures with that note (get_statutory_form) but gives no Circular 58 ${what} for it. Use a date or period in a fiscal year starting on or after 2026-07-01. Nothing was printed.`,
     {
       field: args.asOf ? 'asOf' : 'fromDate',
       reason: 'TT132_YEAR_NOT_PRINTED',
