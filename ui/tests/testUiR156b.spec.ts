@@ -178,7 +178,7 @@ test('ui r156b 1: each check in the session’s words from its figures; the tool
             row: { party: 'Blake Sample', payrollCode: 'E002', wages: null },
           })
         ),
-        say(aaa('listed', { aaa: '500.00', after: '0.00', beyond: '500.00' })),
+        say(aaa('listed', { aaa: '500.00', after: '0.00', beyond: '700.00' })),
         say(aaa('clear', { aaa: '9000.00', after: '8000.00', beyond: '0.00' })),
         say(AAA_NO_OPENING),
       ],
@@ -212,7 +212,7 @@ test('ui r156b 1: each check in the session’s words from its figures; the tool
         T('distChecks.aaa.listed', {
           from: '[2026-01-01]',
           aaa: '<500.00>',
-          beyond: '<500.00>',
+          beyond: '<700.00>', // verifier-2 r120 S3-1: not the AAA's figure
         }),
         T('distChecks.aaa.clear', {
           from: '[2026-01-01]',

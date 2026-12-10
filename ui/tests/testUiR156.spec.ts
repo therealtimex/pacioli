@@ -1279,6 +1279,71 @@ test('ui r156 11 (r156b, Product/UX r156 S3-1, S3-2): each form behind its butto
   t.end();
 });
 
+test('ui r156 11b (r156b, verifier-2 r120 S4-1): Cancel on the opening AAA and payroll code forms clears their refusal; reopened, the form asks afresh', async (t) => {
+  const cases = [
+    {
+      form: 'aaa' as const,
+      refuse: {
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        details: {
+          field: 'sCorpOpeningAAA.fiscalYear',
+          reason: 'OPENING_AAA_BEFORE_THE_BOOKS',
+          booksFrom: '2026-01-01',
+        },
+      },
+      fillIt: (page: Any) => {
+        fill(page.one('s-corp-aaa-year'), '2025');
+        fill(page.one('s-corp-aaa-amount'), '0');
+        fill(page.one('s-corp-aaa-reason'), 'Synthetic');
+      },
+      submitTest: 's-corp-aaa-form',
+    },
+    {
+      form: 'code' as const,
+      refuse: {
+        status: 422,
+        code: 'BUSINESS_RULE_VIOLATION',
+        details: { reason: 'PAYROLL_CODE_TAKEN', party: 'Casey Sample' },
+      },
+      fillIt: (page: Any) => {
+        fill(page.one('s-corp-code-party'), 'Jordan Sample');
+        fill(page.one('s-corp-code-code'), 'EMP-0007');
+        fill(page.one('s-corp-code-reason'), 'Synthetic');
+      },
+      submitTest: 's-corp-code-form',
+    },
+  ];
+  for (const c of cases) {
+    signIn('en');
+    const page = await settingsPage(server([], { refuse: c.refuse }).mocks);
+    try {
+      await opened(page, c.form);
+      c.fillIt(page);
+      await submit(page, c.submitTest);
+      t.ok(
+        page.one(`s-corp-${c.form}-error`),
+        `${c.form}: refused, at its form`
+      );
+      await page.click(`s-corp-${c.form}-cancel`);
+      await settle(2);
+      await opened(page, c.form);
+      t.notOk(
+        page.one(`s-corp-${c.form}-error`),
+        `${c.form}: Cancel cleared the refusal; reopened, no old refusal`
+      );
+      await submit(page, c.submitTest);
+      t.notOk(
+        page.one(`s-corp-${c.form}-error`),
+        `${c.form}: the field messages start again too (nothing asked until sent)`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('ui r156 12 (r156b, Product/UX r156 S4-3): the first-year line only for a year in the books (they begin with the fiscal year the company was set up in)', async (t) => {
   const m = words('en');
   const session = signIn('en');
