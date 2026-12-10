@@ -53,6 +53,7 @@ import {
   type ApproverAction,
   type MicroTaxGroupSettings,
   type OrganizationTypeRequest,
+  type SElectionFrom,
 } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
 import { isOwnerSignIn, session, t } from '../lib/session';
@@ -162,6 +163,54 @@ const microChangeFrom = ref<string | null>(null);
 // verifier-2 r146 S2-1: today's fiscal year's start, from the server (the
 // company view's is the setup year's, never rolled forward).
 const thisYearStart = ref<string | null>(null);
+/**
+ * ui r155b (issue 101, tools r152b; Product/UX r152b S3-1): an S election
+ * takes effect from the first day of a tax year (IRC §1362(b)), so a change
+ * into S corporation is recorded from this fiscal year's start or the
+ * next's, as the owner chooses: the two days the server gives
+ * (`sElectionFrom`), null where S corporation isn't a type.
+ */
+const S_CORP = 's-corp';
+const sElection = ref<{ thisFiscalYear: string; nextFiscalYear: string } | null>(
+  null
+);
+const otSFrom = ref<SElectionFrom | ''>('');
+const otSFromMissing = ref(false);
+function pickSFrom(v: SElectionFrom) {
+  otSFrom.value = v;
+  otSFromMissing.value = false;
+}
+/**
+ * The day is asked for a change into S corporation, and only while no
+ * change waits: with one held, choosing it again changes nothing, and
+ * choosing today's type takes it back (the server's order).
+ */
+function sElectionTo(next: string): boolean {
+  return (
+    next === S_CORP &&
+    orgType.value !== S_CORP &&
+    otHeld.value === null &&
+    sElection.value !== null
+  );
+}
+const otSElection = computed(
+  () => otCanChange.value && sElectionTo(otNew.value)
+);
+/** The day the owner chose, in words for the confirmation; '' for none. */
+const otSElectionWords = computed(() => {
+  const p = pending.value;
+  const days = sElection.value;
+  if (p.kind !== 'orgType' || !sElectionTo(p.value) || !days || !otSFrom.value)
+    return '';
+  return otSFrom.value === 'thisFiscalYear'
+    ? t('settings.orgType.confirmSElectionThisYear', {
+        date: days.thisFiscalYear,
+      })
+    : t('settings.orgType.confirmSElectionNextYear', {
+        date: days.nextFiscalYear,
+        now: typeLabel(orgType.value),
+      });
+});
 /** The group in force, in words, or the server's words asking for one. */
 const microGroupLine = computed(() => {
   const m = microGroup.value;
@@ -361,6 +410,7 @@ async function load() {
     microGroup.value = s.settings.microTaxGroup ?? null;
     microChangeFrom.value = s.settings.microChangeFrom ?? null;
     thisYearStart.value = s.settings.thisFiscalYearStart ?? null;
+    sElection.value = s.settings.sElectionFrom ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
@@ -474,6 +524,12 @@ async function askType() {
     await focusAfter('#org-type-reason');
     return;
   }
+  // ui r155b: an S election's day, chosen before the confirmation.
+  otSFromMissing.value = sElectionTo(otNew.value) && !otSFrom.value;
+  if (otSFromMissing.value) {
+    await focusAfter('#org-type-s-from-this');
+    return;
+  }
   pending.value = { kind: 'orgType', value: otNew.value };
   confirming.value = true;
 }
@@ -500,6 +556,20 @@ function typeRequestWords(
   const date = r.effectiveFrom ?? '';
   if (r.takenBack)
     return t('settings.orgType.takenBack', { date, now: typeLabel(r.now), id });
+  // ui r155b (Product/UX r152b S3-1): an S election names its day.
+  if (r.value === S_CORP && r.changed && date)
+    return r.held
+      ? t('settings.orgType.sElectionSet', {
+          type: typeLabel(r.value),
+          date,
+          now: typeLabel(r.now),
+          id,
+        })
+      : t('settings.orgType.sElectionDone', {
+          type: typeLabel(r.value),
+          date,
+          id,
+        });
   if (r.held && r.changed)
     return t('settings.orgType.heldSet', {
       type: typeLabel(r.value),
@@ -562,11 +632,17 @@ const otWhat = computed(() => {
   const what = t('settings.orgType.what');
   if (!next || next === orgType.value) return what;
   const c = chartChange(orgType.value, next, orgTypes.value);
-  if (c?.key !== 'settings.orgType.chartStays') return what;
+  // ui r155b: an S election's rule, whichever chart it keeps.
+  if (c?.key !== 'settings.orgType.chartStays')
+    return sElectionTo(next)
+      ? `${what} ${t('settings.orgType.sElectionRule')}`
+      : what;
   const keeps = t('settings.orgType.whatKeeps', { chart: c.chart });
   const day =
     next === 'micro' || orgType.value === 'micro'
       ? microWaitWords()
+      : sElectionTo(next)
+      ? t('settings.orgType.sElectionRule')
       : householdToday(next)
       ? t('settings.orgType.householdToday')
       : t('settings.orgType.whatToday');
@@ -582,6 +658,7 @@ const otDescribedBy = computed(
       otChart.value ? 'org-type-chart' : '',
       otBrings.value ? 'org-type-brings' : '',
       otTakesBack.value && otHeld.value ? 'org-type-take-back' : '',
+      otSElection.value ? 'org-type-what' : '',
     ]
       .filter(Boolean)
       .join(' ') || undefined
@@ -611,6 +688,7 @@ function typeRefusal(err: ApiError): string | null {
     chart?: { from?: string | null; to?: string | null };
     inUse?: { schemaName: string; count: number }[];
     pending?: { value?: string; effectiveFrom?: string };
+    changedOn?: string;
   };
   const key = `settings.orgType.refused.${d.reason ?? ''}`;
   if (!d.reason || t(key) === key) return null;
@@ -630,6 +708,10 @@ function typeRefusal(err: ApiError): string | null {
     inUse: (d.inUse ?? [])
       .map((u) => `${u.count} × ${schemaWord(u.schemaName)}`)
       .join(', '),
+    // ui r155b: an S election's days, and a change already in the year.
+    thisYear: sElection.value?.thisFiscalYear ?? '',
+    nextYear: sElection.value?.nextFiscalYear ?? '',
+    changedOn: d.changedOn ?? '',
   });
 }
 /** issue 107/98: a type change in the log, with the chart when it was replaced. */
@@ -768,7 +850,14 @@ async function send() {
         : p.kind === 'zone'
         ? { timeZone: p.value, ...who }
         : p.kind === 'orgType'
-        ? { organizationType: p.value, ...who }
+        ? {
+            organizationType: p.value,
+            // ui r155b: an S election's day, the owner's choice.
+            ...(sElectionTo(p.value) && otSFrom.value
+              ? { organizationTypeFrom: otSFrom.value }
+              : {}),
+            ...who,
+          }
         : { purchaseOrderApprovalAbove: p.value, ...who }
     );
     confirming.value = false;
@@ -779,6 +868,7 @@ async function send() {
       tzRefused.value = '';
     } else if (p.kind === 'orgType') {
       otReason.value = '';
+      otSFrom.value = '';
       // The session's company has the new type at once (as the zone).
       if (session.companyView && out.settings.organizationType !== undefined)
         session.companyView.organizationType = out.settings.organizationType;
@@ -1170,8 +1260,18 @@ function zoneChange(a: ApproverAction): string {
             })
           }}
         </p>
-        <p v-if="otHeld" class="text-sm text-text-muted">
-          {{ t('settings.orgType.heldWhy') }}
+        <p
+          v-if="otHeld"
+          class="text-sm text-text-muted"
+          data-test="org-type-held-why"
+        >
+          {{
+            t(
+              otHeld.value === S_CORP
+                ? 'settings.orgType.heldWhySElection'
+                : 'settings.orgType.heldWhy'
+            )
+          }}
         </p>
       </div>
       <p v-if="!otCanChange && otLater" data-test="org-type-later">
@@ -1220,6 +1320,63 @@ function zoneChange(a: ApproverAction): string {
         >
       </div>
       <p v-else-if="otBrings" data-test="org-type-brings">{{ otBrings }}</p>
+      <!-- ui r155b (issue 101, Product/UX r152b S3-1): an S election's day,
+           this fiscal year's start or the next's; the late-election line
+           under this year's only. -->
+      <fieldset
+        v-if="otSElection && sElection"
+        class="space-y-2"
+        data-test="org-type-s-from"
+      >
+        <legend class="text-sm font-medium mb-1">
+          {{ t('settings.orgType.sElectionFrom') }}
+        </legend>
+        <label class="radio flex flex-wrap items-center gap-2 break-words">
+          <input
+            id="org-type-s-from-this"
+            type="radio"
+            class="h-4 w-4"
+            name="org-type-s-from"
+            value="thisFiscalYear"
+            :checked="otSFrom === 'thisFiscalYear'"
+            aria-describedby="org-type-s-late"
+            autocomplete="off"
+            data-test="org-type-s-from-this"
+            @change="pickSFrom('thisFiscalYear')"
+          />
+          <span class="min-w-0 flex-1" data-test="radio-words">{{
+            t('settings.orgType.sElectionThisYear', {
+              date: sElection.thisFiscalYear,
+            })
+          }}</span>
+        </label>
+        <HelpText id="org-type-s-late" data-test="org-type-s-late">{{
+          t('settings.orgType.sElectionLate')
+        }}</HelpText>
+        <label class="radio flex flex-wrap items-center gap-2 break-words">
+          <input
+            type="radio"
+            class="h-4 w-4"
+            name="org-type-s-from"
+            value="nextFiscalYear"
+            :checked="otSFrom === 'nextFiscalYear'"
+            autocomplete="off"
+            data-test="org-type-s-from-next"
+            @change="pickSFrom('nextFiscalYear')"
+          />
+          <span class="min-w-0 flex-1" data-test="radio-words">{{
+            t('settings.orgType.sElectionNextYear', {
+              date: sElection.nextFiscalYear,
+            })
+          }}</span>
+        </label>
+        <FieldError
+          v-if="otSFromMissing"
+          field="organizationTypeFrom"
+          data-test="org-type-s-from-missing"
+          >{{ t('settings.orgType.sElectionMissing') }}</FieldError
+        >
+      </fieldset>
       <div v-if="otCanChange" class="space-y-2">
         <Label for="org-type-reason">{{ t('settings.reason') }}</Label>
         <Textarea
@@ -1436,6 +1593,13 @@ function zoneChange(a: ApproverAction): string {
           }}
         </p>
         <p v-if="otWaits" data-test="settings-confirm-waits">{{ otWaits }}</p>
+        <p
+          v-if="otSElectionWords"
+          class="font-medium"
+          data-test="settings-confirm-s-election"
+        >
+          {{ otSElectionWords }}
+        </p>
         <p
           v-if="otHouseholdToday"
           class="font-medium"

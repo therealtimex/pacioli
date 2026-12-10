@@ -27,6 +27,8 @@ import {
 } from '../gallery/sample/scheduleC';
 import { allNodes, forgetCompiled, mountPage } from './sfc';
 import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
 import { textOf } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,8 +40,11 @@ const SHEET = path.join(src, 'components/ScheduleCSheet.vue');
 const OWNER_TOKEN = 'synthetic-owner-key';
 
 let shared: typeof import('../src/lib/session') | null = null;
+/** ui r155: what this spec found, taken back at its end. */
+let before: GlobalsBefore | null = null;
 function ses() {
   if (!shared) {
+    before = globalsNow();
     const g = globalThis as Any;
     if (typeof navigator === 'undefined')
       Object.defineProperty(globalThis, 'navigator', {
@@ -55,6 +60,7 @@ function ses() {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     shared =
       require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
   }
   return shared;
 }
@@ -675,4 +681,11 @@ test('task 99 6: the words, in en, vi and pl', async (t) => {
 test('task 99: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
+});
+
+// ui r155 (a reversed run, after verifier-2 r115 S3-2): signed out, the
+// language and the globals as before, so the next file isn't this
+// Vietnamese company's (testNavSections showed its /einvoices).
+test('cleanup: signed out; the language and the globals as before this spec', (t) => {
+  takeBack(t, before, shared);
 });
