@@ -157,6 +157,15 @@ const hasProblem = computed(
 
 /** The last book read, kept on screen under a refusal at a field. */
 let lastBook: AccountingBook | null = null;
+/**
+ * Product/UX r149 S3: a Circular 58 book over days in a fiscal year still
+ * on Circular 132 isn't printed (the server refuses it,
+ * TT132_YEAR_NOT_PRINTED; its note above says so): no Save as PDF, rather
+ * than a refusal after the click. CSV stays.
+ */
+const tt132Book = computed(
+  () => !!book.data.value?.micro?.spans.some((x) => x.regime === 'TT132')
+);
 const book = useLoad(async () => {
   if (!chosen.value) return null;
   const same = lastBook?.book.id === chosen.value.id ? lastBook : null;
@@ -454,7 +463,7 @@ watch(
           :file-name="bookFileName('csv')"
         />
         <Button
-          v-if="canPdf && !hasProblem"
+          v-if="canPdf && !hasProblem && !tt132Book"
           variant="outline"
           size="sm"
           :loading="pdfBusy"

@@ -21,7 +21,7 @@ import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
-import { MICRO_CRITERIA, MICRO_CRITERIA_SOURCE } from '../../regional/vnMicro';
+import { MICRO_CRITERIA } from '../../regional/vnMicro';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -209,10 +209,14 @@ for (const lang of LANGS) {
       );
       const note = flat(page.one('setup-micro-eligibility'));
       t.ok(note.startsWith(m['setup.microEligibility']), 'the note');
-      t.equal(
-        flat(page.one('setup-micro-basis')),
-        MICRO_CRITERIA_SOURCE.caveat[lang as 'en'],
-        'its basis: the server’s caveat, word for word (Q-116-1)'
+      // Product/UX r149 S4: the basis in plainer words than the server's
+      // caveat, with the same rule and question.
+      const basis = flat(page.one('setup-micro-basis'));
+      t.ok(
+        basis === m['setup.microEligibilityBasis'] &&
+          basis.includes('80/2021') &&
+          basis.includes('Q-116-1'),
+        'its basis: Decree 80/2021, open question Q-116-1'
       );
       for (const row of MICRO_CRITERIA) {
         t.ok(
@@ -257,14 +261,18 @@ function formsFor(type: string) {
         : f.applies,
   }));
 }
-function formsMocks(type: string, reads: Any[], form: Any) {
+function formsMocks(
+  type: string,
+  reads: Any[],
+  form: Any,
+  books: Any = R149.microBooks2027
+) {
   return apiMocks({
     view: async (_tk: string, name: string, q: Any = {}) => {
       reads.push([name, q]);
       if (name === 'statutory-forms')
         return { statutoryForms: { count: 0, forms: formsFor(type) } };
-      if (name === 'accounting-books')
-        return { accountingBooks: R149.microBooks2027 };
+      if (name === 'accounting-books') return { accountingBooks: books };
       if (name === 'statutory-form') return { statutoryForm: form(q) };
       return {};
     },
@@ -346,13 +354,15 @@ test('ui r149 1b2: a TT133 company isn’t offered B01-DNSN or B02-DNSN; by addr
   t.end();
 });
 
-test('ui r149 1b3: filing in words: group 1 or 3 doesn’t submit; no group: unknown', async (t) => {
+test('ui r149 1b3: filing in words: group 1 or 3 doesn’t submit; no group: unknown (Product/UX r149 S2-1)', async (t) => {
   for (const [filing, key, vars] of [
     [
       { group: 1, required: false, due: null },
       'forms.filing.none',
       { group: '1' },
     ],
+    // S2-1: the server's answer with no group set: required false too.
+    [{ group: null, required: false, due: null }, 'forms.filing.unknown', {}],
     [{ group: null, required: null, due: null }, 'forms.filing.unknown', {}],
   ] as const) {
     asOwner('pl', 'micro');
@@ -373,6 +383,60 @@ test('ui r149 1b3: filing in words: group 1 or 3 doesn’t submit; no group: unk
   }
   t.end();
 });
+
+for (const lang of LANGS) {
+  test(`ui r149 1b4: B01-DNSN in ${lang} over a Circular 132 year: the figures, the books’ words, no PDF and no Circular 58 filing line (Product/UX r149 S2-2)`, async (t) => {
+    const m = words(lang);
+    for (const regime of ['TT132', 'TT58'] as const) {
+      asOwner(lang, 'micro');
+      const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+        route: '/forms?form=VN-B01-DNSN&from=2026-01-01&to=2026-12-31',
+        mocks: formsMocks(
+          'micro',
+          [],
+          () => ({
+            ...R149.b01Dnsn,
+            filing: {
+              ...R149.b01Dnsn.filing,
+              group: 1,
+              required: false,
+              due: null,
+            },
+          }),
+          {
+            ...R149.microBooks2027,
+            micro: { ...R149.microBooks2027.micro, regime },
+          }
+        ),
+      });
+      try {
+        await settle(10);
+        const tt132 = regime === 'TT132';
+        t.ok(page.one('form-preview'), `${regime}: the statement read`);
+        t.equal(
+          !!page.one('form-pdf'),
+          !tt132,
+          `${regime}: Save as PDF ${tt132 ? 'left out' : 'offered'}`
+        );
+        t.equal(
+          flat(page.one('form-tt132')),
+          tt132 ? m['forms.tt132NotPrinted'] : '',
+          `${regime}: the books’ words ${tt132 ? 'said' : 'not said'}`
+        );
+        t.equal(
+          flat(page.one('form-filing')),
+          tt132 ? '' : fillIn(m['forms.filing.none'], { group: '1' }),
+          `${regime}: the Circular 58 filing line ${
+            tt132 ? 'left out' : 'said'
+          }`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+    t.end();
+  });
+}
 
 for (const lang of LANGS) {
   test(`ui r149 1c: a Circular 58 book in ${lang}: its TT132 note above it; its fixed rows in the reader’s words (none in vi)`, async (t) => {
@@ -429,15 +493,31 @@ test('ui r149 1c2: every fixed row kind the server names has the reader’s word
 });
 
 for (const lang of LANGS) {
-  test(`ui r149 1d: Accounting books in ${lang}: the PDF over a Circular 132 year is refused in words, not the server’s code`, async (t) => {
+  test(`ui r149 1d: Accounting books in ${lang}: no Save as PDF over a Circular 132 year (Product/UX r149 S3); a refusal anyway is said in words, not the server’s code`, async (t) => {
     const s = await import('../gallery/sample/accountingBooks');
     asOwner(lang, 'micro');
-    const page = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
+    const tt132 = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
       route: '/books?book=VN-S2b-DNSN&from=2026-01-01&to=2026-12-31',
       mocks: apiMocks({
         view: async (_tk: string, name: string) =>
           name === 'accounting-book'
             ? { accountingBook: s.S2B_DNSN_TT132 }
+            : { accountingBooks: R149.microBooks2027 },
+      }),
+    });
+    try {
+      await settle(10);
+      t.ok(tt132.one('book-micro-note'), 'TT132: the note says why');
+      t.notOk(tt132.one('book-pdf'), 'TT132: no Save as PDF');
+    } finally {
+      tt132.unmount();
+    }
+    const page = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
+      route: '/books?book=VN-S2b-DNSN&from=2027-01-01&to=2027-12-31',
+      mocks: apiMocks({
+        view: async (_tk: string, name: string) =>
+          name === 'accounting-book'
+            ? { accountingBook: s.S2B_DNSN }
             : { accountingBooks: R149.microBooks2027 },
         bookPdf: async () => {
           throw new ApiError(
@@ -456,6 +536,7 @@ for (const lang of LANGS) {
     try {
       await settle(10);
       const btn = page.one('book-pdf');
+      t.ok(btn, 'TT58: Save as PDF');
       for (const h of [btn?.props.onClick].flat())
         if (typeof h === 'function') await h();
       await settle(4);
@@ -575,9 +656,45 @@ for (const lang of LANGS) {
         .filter((n) => n.tag === 'td' && n.props['data-label'])
         .map((n) => flat(n));
       const lineI = (R149.b09Dnn.lines as Any[]).find((l) => l.code === 'I');
-      const fill = lang === 'vi' ? lineI.fill.local : lineI.fill.en;
+      // Product/UX r149 S4: Polish in Polish (the server has vi and en).
+      const fill =
+        lang === 'vi' ? lineI.fill.local : words(lang)['forms.fill.writes'];
       t.ok(cells.includes(fill), `I: “${fill}”`);
       t.notOk(cells.includes('0'), 'I: no 0');
+      // Product/UX r149 S3: a pointer names the note as the list does, and
+      // opens it; never the internal id.
+      const see = page.byTest('form-line-see');
+      const v3 = (R149.microForms as Any[]).find(
+        (f) => f.id === 'VN-B09-DNN-V03'
+      );
+      const v3name = lang === 'vi' ? v3.name.local : v3.name.en;
+      const what = /:\s*(.+)$/.exec(v3name)![1];
+      t.ok(
+        see.some(
+          (n) =>
+            flat(n) ===
+              fillIn(words(lang)['forms.fill.see'], { note: 'V.3', what }) &&
+            JSON.stringify(n.props.to ?? n.props.href ?? '').includes(
+              'VN-B09-DNN-V03'
+            )
+        ),
+        `V.3: “${fillIn(words(lang)['forms.fill.see'], {
+          note: 'V.3',
+          what,
+        })}”, a link to it`
+      );
+      t.equal(
+        see.length,
+        (R149.b09Dnn.lines as Any[]).filter((l) =>
+          /^See /.test(l.fill?.en ?? '')
+        ).length,
+        'every pointer row a link'
+      );
+      t.notOk(
+        flat(page.one('statutory-forms')).includes('See VN-') ||
+          flat(page.one('statutory-forms')).includes('Xem VN-'),
+        'no internal id shown'
+      );
       t.equal(
         page.byTest('form-line-fill').length,
         (R149.b09Dnn.lines as Any[]).filter(

@@ -148,6 +148,19 @@ const microToday = useLoad(async () =>
       ).accountingBooks?.micro ?? null
     : null
 );
+/**
+ * Product/UX r149 S2-2: a Circular 58 statement (B01-DNSN, B02-DNSN) over
+ * a period in a fiscal year still on Circular 132 (the books list's regime
+ * on the period's last day): shown, never printed, as the books are (the
+ * server's TT132_YEAR_NOT_PRINTED; this page doesn't wait for a refusal).
+ */
+const tt132Form = computed(
+  () =>
+    hidden.value === 'micro' &&
+    microToday.data.value?.regime === 'TT132' &&
+    !!chosen.value &&
+    formTypeOf(chosen.value) === 'micro'
+);
 const microLines = computed(() =>
   microToday.data.value ? microBooksLines(microToday.data.value, t, session.lang) : []
 );
@@ -181,6 +194,9 @@ function refusedForType(err: unknown, f: FormSummary): string | null {
  * Art. 10(1)(a)); groups 1 and 3 don't (Art. 10(1)(b)); no group: unknown.
  */
 function filingWords(f: NonNullable<StatutoryForm['filing']>): string {
+  // Product/UX r149 S2-1: no group set: not known (the server says
+  // required false then too, which isn't "the group doesn't submit").
+  if (f.group === null || f.group === undefined) return t('forms.filing.unknown');
   if (f.required === true && f.due)
     return t('forms.filing.due', { date: f.due });
   if (f.required === false)
@@ -371,14 +387,41 @@ function showLeftOut() {
  * who fills it in its first column, in words (B09's narrative rows), not
  * 0; a column outside the line's own is blank.
  */
+/** The server's fill words the page has its own words for (Polish). */
+const FILL_KEYS: Record<string, string> = {
+  'The accountant writes this note.': 'forms.fill.writes',
+  'The accountant prepares this table; Pacioli does not fill it yet.':
+    'forms.fill.prepares',
+};
+/**
+ * ui r149 (Product/UX r149 S3, S4): a fill line in the reader's words:
+ * a pointer ("See VN-B09-DNN-V03.") names the note as the list does
+ * ("See note V.3 (receivables)") and opens it; the known lines in en and
+ * pl from the page's words; vi as the server writes it.
+ */
+function fillWords(l: FormLine): { text: string; form?: string } | null {
+  if (l.source.kind !== 'none' || !l.fill) return null;
+  const see = /^See (\S+?)\.$/.exec(l.fill.en);
+  const target = see && (list.data.value ?? []).find((x) => x.id === see[1]);
+  if (see && target) {
+    const name = session.lang === 'vi' ? target.name.local : target.name.en;
+    const m = /\)\s*([^:]+):\s*(.+)$/.exec(name);
+    if (m)
+      return {
+        text: t('forms.fill.see', { note: m[1].trim(), what: m[2].trim() }),
+        form: target.id,
+      };
+  }
+  if (session.lang === 'vi') return { text: l.fill.local };
+  const k = FILL_KEYS[l.fill.en];
+  return { text: k ? t(k) : l.fill.en };
+}
+const firstColumn = (key: string) => key === form.data.value?.columns[0]?.key;
 const fillOf = (l: FormLine, key: string) =>
-  l.source.kind === 'none' &&
-  l.fill &&
-  key === form.data.value?.columns[0]?.key
-    ? session.lang === 'vi'
-      ? l.fill.local
-      : l.fill.en
-    : '';
+  (firstColumn(key) && fillWords(l)?.text) || '';
+/** The form a pointer row opens, in its first column only. */
+const fillLink = (l: FormLine, key: string) =>
+  (firstColumn(key) && fillWords(l)?.form) || '';
 const amountOf = (l: FormLine, key: string) => {
   if (l.source.kind === 'none') return fillOf(l, key);
   if (l.onlyColumns && !l.onlyColumns.includes(key)) return '';
@@ -527,7 +570,7 @@ watch(
         :file-name="formFileName('csv')"
       />
       <Button
-        v-if="chosen && !isGstr1 && canPdf"
+        v-if="chosen && !isGstr1 && canPdf && !tt132Form"
         variant="outline"
         size="sm"
         :loading="pdfBusy"
@@ -563,9 +606,15 @@ watch(
         </p>
       </Alert>
 
+      <!-- Product/UX r149 S2-2: a DNSN statement over a Circular 132 year:
+           the figures on screen, not printed, in the books' words; no
+           Circular 58 filing line. -->
+      <p v-if="tt132Form" class="text-sm" data-test="form-tt132">
+        {{ t('forms.tt132NotPrinted') }}
+      </p>
       <!-- ui r149 (issue 116): who submits a DNSN statement, and by when. -->
       <p
-        v-if="form.data.value.filing"
+        v-else-if="form.data.value.filing"
         class="text-sm"
         data-test="form-filing"
       >
@@ -774,7 +823,17 @@ watch(
                   :data-label="c.label.local"
                   :data-test="fillOf(l, c.key) ? 'form-line-fill' : undefined"
                 >
-                  {{ amountOf(l, c.key) }}
+                  <router-link
+                    v-if="fillLink(l, c.key)"
+                    class="link"
+                    :to="{
+                      name: 'statutory-forms',
+                      query: { ...route.query, form: fillLink(l, c.key) },
+                    }"
+                    data-test="form-line-see"
+                    >{{ amountOf(l, c.key) }}</router-link
+                  >
+                  <template v-else>{{ amountOf(l, c.key) }}</template>
                 </td>
               </tr>
               <!-- Where the figure comes from, column by column. -->
