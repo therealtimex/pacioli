@@ -19,6 +19,7 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { getBankLine } from 'models/bank/bankStatement';
 import { companyToday } from 'models/companyTimeZone';
+import { withDbTransaction } from 'models/dbTransaction';
 import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, FieldIssue, validationError } from '../errors';
@@ -150,12 +151,8 @@ async function clearingOf(
 
 type Movement = { date: string; debit: Units; credit: Units };
 
-/** Posted, live movements on `account` dated on or before `asOf`, by date. */
-async function postedMovements(
-  fyo: Fyo,
-  account: string,
-  asOf: string
-): Promise<Movement[]> {
+/** Posted, live movements on `account`, every date, by date. */
+async function postedMovements(fyo: Fyo, account: string): Promise<Movement[]> {
   const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
     fields: ['date', 'debit', 'credit'],
     filters: { account, reverted: false },
@@ -166,7 +163,7 @@ async function postedMovements(
       debit: u(r.debit),
       credit: u(r.credit),
     }))
-    .filter((m) => m.date && m.date <= asOf)
+    .filter((m) => m.date)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
@@ -203,7 +200,10 @@ async function draftPayouts(
       submitted: unknown;
       cancelled: unknown;
     }[];
-    if (!je || je.submitted || je.cancelled) continue;
+    // Posted or cancelled: not a draft (Doc.cancel needs a submitted
+    // document and keeps `submitted`, so a cancelled one is submitted too;
+    // its posting is reversed and the balance has the money back).
+    if (!je || je.submitted) continue;
     out.push({ name, date: ledgerDateToISO(je.date) ?? '', gross });
   }
   return out.sort((a, b) => (a.name < b.name ? -1 : 1));
@@ -248,12 +248,35 @@ async function clearingState(
   asOf: string,
   exceptDraft: string | null
 ) {
-  const moves = await postedMovements(fyo, account, asOf);
+  const all = await postedMovements(fyo, account);
+  const moves = all.filter((m) => m.date <= asOf);
   const debit = moves.reduce((a, m) => a + m.debit, ZERO);
   const credit = moves.reduce((a, m) => a + m.credit, ZERO);
+  const balance = debit - credit;
+  // agent r201 (verifier agent-verify r144 S3-1): what can still come out on
+  // asOf is the lowest the balance reaches from asOf onward, so money paid
+  // out by a payout dated later isn't paid out again by one dated earlier.
+  // At each later day's end, not row by row: a day's rows come in any
+  // order, and its payout may be listed before its takings.
+  const byDay = new Map<string, Units>();
+  for (const m of all)
+    if (m.date > asOf)
+      byDay.set(m.date, (byDay.get(m.date) ?? ZERO) + m.debit - m.credit);
+  let lowest = balance;
+  let lowestOn = asOf;
+  let running = balance;
+  for (const [day, net] of [...byDay.entries()].sort((a, b) =>
+    a[0] < b[0] ? -1 : 1
+  )) {
+    running += net;
+    if (running < lowest) {
+      lowest = running;
+      lowestOn = day;
+    }
+  }
   const drafts = await draftPayouts(fyo, account, exceptDraft);
   const drafted = drafts.reduce((a, d) => a + d.gross, ZERO);
-  return { moves, balance: debit - credit, credit, drafts, drafted };
+  return { moves, balance, lowest, lowestOn, credit, drafts, drafted };
 }
 
 /* ------------------------------------------------------------------ */
@@ -285,7 +308,7 @@ export const getCardClearingTool: ReadTool = {
   name: 'get_card_clearing',
   kind: 'read',
   description:
-    "#74 (agent r200): card takings waiting on a clearing account (a Bank-type account holding card money until the processor's payout reaches the bank). Give `clearingAccount` or a Bank-type payment `method`, and optionally `asOf` (default the company's today). Returns `balance` (posted, on asOf), `days`: each day money was taken on the account (posted debits), oldest first, with `taken` and `waiting` once the posted payouts and refunds (credits) are taken off the oldest days first; `oldestWaiting` and `oldestWaitingDays` (its age on asOf, null when nothing waits); and `draftPayouts`: payouts drafted on it, not yet posted (name, date, gross), with `availableForPayout` = balance less them. Reads the ledger only; posts nothing.",
+    "#74 (agent r200): card takings waiting on a clearing account (a Bank-type account holding card money until the processor's payout reaches the bank). Give `clearingAccount` or a Bank-type payment `method`, and optionally `asOf` (default the company's today). Returns `balance` (posted, on asOf), `days`: each day money was taken on the account (posted debits), oldest first, with `taken` and `waiting` once the posted payouts and refunds (credits) are taken off the oldest days first; `oldestWaiting` and `oldestWaitingDays` (its age on asOf, null when nothing waits); and `draftPayouts`: payouts drafted on it, not yet posted (name, date, gross), with `availableForPayout`: the lowest balance from asOf onward (a payout dated later has already taken its money), less them, never below 0 (agent r201). Reads the ledger only; posts nothing.",
   input: readInput,
   async run(ctx, args: ReadInput) {
     const { fyo } = ctx;
@@ -313,7 +336,10 @@ export const getCardClearingTool: ReadTool = {
         date: x.date,
         gross: formatUnits(x.gross, d),
       })),
-      availableForPayout: formatUnits(st.balance - st.drafted, d),
+      availableForPayout: formatUnits(
+        st.lowest - st.drafted > ZERO ? st.lowest - st.drafted : ZERO,
+        d
+      ),
     };
   },
 };
@@ -374,7 +400,7 @@ export const draftCardPayoutTool: WriteTool = {
   name: 'draft_card_payout',
   kind: 'write',
   description:
-    "#74 (agent r200): DRAFT the journal entry (Bank Entry) for a card processor's payout: Dr `bankAccount` (net) + Dr `feeAccount` (fees) = Cr the clearing account (gross = net + fees). The clearing account is `clearingAccount` (a Bank-type leaf in the company's currency) or the account of a Bank-type payment `method`. With `bankLine` (an Unreconciled statement line, money in) the date, bank and net come from the line (given ones must agree) and the line becomes Drafted with the entry. A payout may be partial or cover several days: the clearing account is a balance. A gross above what the clearing account can still pay out on `date` (its posted balance, less payouts already drafted on it) is refused: CONFLICT, reason PAYOUT_ABOVE_CLEARING, naming the balance; a chargeback or a reserve is its own journal entry. Returns the draft, `balanceBefore` and `balanceAfter` (posted balance on date, then less this gross), `draftedBefore` (other drafted payouts) and `covers`: the sale days this gross pays out, oldest first, with the amount of each. Posts nothing: request_approval, then submit_document; nothing about the approval gate changes.",
+    "#74 (agent r200): DRAFT the journal entry (Bank Entry) for a card processor's payout: Dr `bankAccount` (net) + Dr `feeAccount` (fees) = Cr the clearing account (gross = net + fees). The clearing account is `clearingAccount` (a Bank-type leaf in the company's currency) or the account of a Bank-type payment `method`. With `bankLine` (an Unreconciled statement line, money in) the date, bank and net come from the line (given ones must agree) and the line becomes Drafted with the entry. A payout may be partial or cover several days: the clearing account is a balance. A gross above what the clearing account can still pay out on `date` (the lowest its posted balance reaches from `date` onward, so money a later-dated payout took can't come out again, less payouts already drafted on it; agent r201) is refused: CONFLICT, reason PAYOUT_ABOVE_CLEARING, naming the balance and `lowest`/`lowestOn`; a chargeback or a reserve is its own journal entry. Returns the draft, `balanceBefore` and `balanceAfter` (posted balance on date, then less this gross), `draftedBefore` (other drafted payouts) and `covers`: the sale days this gross pays out, oldest first, with the amount of each. Posts nothing: request_approval, then submit_document; nothing about the approval gate changes.",
   input: writeInput,
   async run(ctx, args: WriteInput, call) {
     const { fyo } = ctx;
@@ -506,7 +532,7 @@ export const draftCardPayoutTool: WriteTool = {
     const d = companyDecimals(fyo);
     const gross = net + fees;
     const st = await clearingState(fyo, clearing, date, own);
-    const available = st.balance - st.drafted;
+    const available = st.lowest - st.drafted;
     if (gross > available)
       throw new AgentToolError(
         'CONFLICT',
@@ -520,6 +546,12 @@ export const draftCardPayoutTool: WriteTool = {
           st.balance,
           d
         )}${
+          st.lowest < st.balance
+            ? `, and ${formatUnits(st.lowest, d)} on ${
+                st.lowestOn
+              } after later payouts`
+            : ''
+        }${
           st.drafted > ZERO
             ? `, less ${formatUnits(
                 st.drafted,
@@ -533,6 +565,8 @@ export const draftCardPayoutTool: WriteTool = {
           field: 'net',
           reason: 'PAYOUT_ABOVE_CLEARING',
           clearingAccount: clearing,
+          lowest: formatUnits(st.lowest, d),
+          lowestOn: st.lowestOn,
           date,
           gross: formatUnits(gross, d),
           balance: formatUnits(st.balance, d),
@@ -555,32 +589,39 @@ export const draftCardPayoutTool: WriteTool = {
         : []),
       { account: clearing, credit: formatUnits(gross, d) },
     ];
-    const out = await createDraftJournalEntryTool.run(
-      ctx,
-      {
-        idempotencyKey: args.idempotencyKey,
-        agentId: args.agentId,
-        reason: args.reason,
-        date,
-        entryType: 'Bank Entry',
-        userRemark: args.userRemark ?? `Card payout from ${clearing}`,
-        lines,
-      },
-      call
-    );
-    const je =
-      (out.result as { name?: string }).name ?? out.reference?.name ?? null;
-    if (args.bankLine && je) {
-      const doc = await fyo.doc.getDoc(BANK_LINE, args.bankLine, {
-        skipDocumentCache: true,
-      });
-      if (doc.status === 'Unreconciled')
-        await doc.setAndSync({
-          status: 'Drafted',
-          payment: null,
-          journalEntry: je,
+    // agent r201 (verifier r144 S4-1): the draft and the line's status in
+    // one transaction: neither without the other.
+    const out = await withDbTransaction(fyo, async () => {
+      const drafted = await createDraftJournalEntryTool.run(
+        ctx,
+        {
+          idempotencyKey: args.idempotencyKey,
+          agentId: args.agentId,
+          reason: args.reason,
+          date,
+          entryType: 'Bank Entry',
+          userRemark: args.userRemark ?? `Card payout from ${clearing}`,
+          lines,
+        },
+        call
+      );
+      const je =
+        (drafted.result as { name?: string }).name ??
+        drafted.reference?.name ??
+        null;
+      if (args.bankLine && je) {
+        const doc = await fyo.doc.getDoc(BANK_LINE, args.bankLine, {
+          skipDocumentCache: true,
         });
-    }
+        if (doc.status === 'Unreconciled')
+          await doc.setAndSync({
+            status: 'Drafted',
+            payment: null,
+            journalEntry: je,
+          });
+      }
+      return drafted;
+    });
     return {
       ...out,
       result: {
