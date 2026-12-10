@@ -2470,7 +2470,7 @@ export default language({
     'setup.chart': 'Hệ thống tài khoản',
     // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
     'setup.chartNonprofitHelp':
-      'Nonprofit (net assets): cho hội hoặc tổ chức từ thiện. Tài sản thuần thay cho vốn chủ sở hữu, cùng Báo cáo hoạt động và Báo cáo tình hình tài chính. Không thể đổi hệ thống tài khoản sau này.',
+      'Nonprofit (net assets): cho tổ chức 501(c)(3), như tổ chức từ thiện. Tài sản thuần thay cho vốn chủ sở hữu, cùng Báo cáo hoạt động và Báo cáo tình hình tài chính. Bảng lương không tính FUTA, vì tổ chức 501(c)(3) không phải nộp; tổ chức 501(c) loại khác phải nộp FUTA và chưa được hỗ trợ. Không thể đổi hệ thống tài khoản sau này.',
     'setup.fiscalYear': 'Năm tài chính',
     'setup.who': 'Người tạo',
     'setup.token': 'Mã người duyệt',

@@ -2606,7 +2606,7 @@ export default language({
     'setup.chart': 'Plan kont',
     // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
     'setup.chartNonprofitHelp':
-      'Nonprofit (net assets): dla stowarzyszenia lub organizacji charytatywnej. Aktywa netto zamiast kapitału własnego oraz Sprawozdanie z działalności i Sprawozdanie z sytuacji finansowej. Planu kont nie można później zmienić.',
+      'Nonprofit (net assets): dla organizacji 501(c)(3), np. charytatywnej. Aktywa netto zamiast kapitału własnego oraz Sprawozdanie z działalności i Sprawozdanie z sytuacji finansowej. Płace nie naliczają FUTA, którego organizacja 501(c)(3) nie płaci; inna organizacja 501(c) płaci FUTA i nie jest jeszcze obsługiwana. Planu kont nie można później zmienić.',
     'setup.fiscalYear': 'Rok obrotowy',
     'setup.who': 'Kto zakłada',
     'setup.token': 'Klucz zatwierdzającego',

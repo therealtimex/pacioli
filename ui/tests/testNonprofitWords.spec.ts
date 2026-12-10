@@ -458,9 +458,15 @@ test('v2 (S3 2): setup and New company say what the nonprofit chart is', async (
   }
   t.equal(
     TABLES.en['setup.chartNonprofitHelp'],
-    'Nonprofit (net assets): for an association or charity. Net assets instead of equity, and the Statement of activities and Statement of financial position. The chart can’t be changed later.',
-    "en: Product/UX's words"
+    'Nonprofit (net assets): for a 501(c)(3) organization, such as a charity. Net assets instead of equity, and the Statement of activities and Statement of financial position. Payroll computes no FUTA, which a 501(c)(3) organization doesn’t owe; another kind of 501(c) organization owes FUTA and isn’t supported yet. The chart can’t be changed later.',
+    "en: Product/UX's words; core r102: the chart is for 501(c)(3) organizations (the lead's decision, 12-10)"
   );
+  for (const lang of ['vi', 'pl'] as const)
+    t.ok(
+      TABLES[lang]['setup.chartNonprofitHelp'].includes('501(c)(3)') &&
+        TABLES[lang]['setup.chartNonprofitHelp'].includes('FUTA'),
+      `${lang}: says 501(c)(3) and FUTA too`
+    );
   const fs = await import('fs');
   const companies = fs.readFileSync(
     path.join(root, 'ui/src/pages/Companies.vue'),

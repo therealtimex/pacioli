@@ -22,7 +22,11 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { postedPayrollRuns, PayrollRunRecord } from '../payrollRun';
-import { FoundPayrollAccounts, usPayrollAccountsOf } from './accounts';
+import {
+  FoundPayrollAccounts,
+  usNoFutaNote,
+  usPayrollAccountsOf,
+} from './accounts';
 import { ledgerCents, toAmount } from './money';
 import { usLegalHolidays, usPayrollYear, UsPayrollYear } from './rates';
 import {
@@ -241,6 +245,8 @@ export async function usPayrollLiabilities(
   from: string;
   to: string;
   agencies: Agency[];
+  /** core r102: on the US nonprofit chart, why there's no Form 940. */
+  notes: string[];
 }> {
   assertDay('from', q.from);
   assertDay('to', q.to);
@@ -321,6 +327,7 @@ export async function usPayrollLiabilities(
     from: q.from,
     to: q.to,
     agencies,
+    notes: [await usNoFutaNote(fyo)].filter((n): n is string => !!n),
   };
 }
 
@@ -615,6 +622,10 @@ export async function usDepositSchedule(
   const l = await readPayrollLedger(fyo);
   const yd = depositsForYear(l, q.year, y, q.stated ?? null);
   const notes: string[] = [];
+  // core r102: dues hold Form 940's FUTA deposits; on the nonprofit chart,
+  // say why there are none.
+  const noFuta = await usNoFutaNote(fyo);
+  if (noFuta) notes.push(noFuta);
   if (!yd.schedule.value)
     notes.push(
       `${yd.schedule.note} Until then, no due date or late flag is given.`
