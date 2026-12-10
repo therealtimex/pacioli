@@ -240,6 +240,36 @@ test('ui r148a 3: the server’s refusal for the type (changed under the page) r
   t.end();
 });
 
+test('ui r148a 3b: another refusal with the same code (not a Vietnamese company) reads as before, not as the type’s', async (t) => {
+  const notVietnam = new ApiError(
+    422,
+    'BUSINESS_RULE_VIOLATION',
+    'region: not a Vietnamese company',
+    { field: 'region' }
+  );
+  const m = words('en');
+  for (const [id, file, route] of PAGES) {
+    asOwner('en', 'tt133');
+    const page = await mountPage(path.join(pages, file), {
+      route,
+      mocks: mocks([], notVietnam),
+    });
+    try {
+      await settle(8);
+      t.notOk(page.one(`${id}-hidden-chart`), `${id}: not said as the type’s`);
+      t.ok(
+        flat(page.one(`${id}-refused`)).includes(
+          m['citQuarters.refused.notVietnam']
+        ),
+        `${id}: its own words, as before`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('ui r148a 4: a TT133 company: both CIT pages as before (the form, a read, no such words)', async (t) => {
   for (const [id, file, route] of PAGES) {
     asOwner('en', 'tt133');
