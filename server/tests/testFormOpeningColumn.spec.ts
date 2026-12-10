@@ -871,6 +871,86 @@ test('r127: B09’s movement tables follow B01: the day-one Opening Entry is the
   t.end();
 });
 
+test('r127 item 2 (bookkeeper, v0.4.8): an Opening Entry carrying 3334 is no CIT paid; B03 reads no opening as cash', async (t) => {
+  // Each company's only entry: a day-one Opening Entry that starts the
+  // books, with CIT payable (3334) among its balances, and no tax posted
+  // or paid in the year.
+  const G = await company({});
+  await journal(
+    G,
+    '2026-01-01',
+    [
+      ['1111', 100],
+      ['1561', 30],
+      ['3334', -10],
+      ['4111', -120],
+    ],
+    'Opening Entry'
+  );
+  const H = await company({ organizationType: 'tt99' });
+  await journal(
+    H,
+    '2026-01-01',
+    [
+      ['1111', 100],
+      ['1561', 30],
+      ['3334', -10],
+      ['41111', -120],
+    ],
+    'Opening Entry'
+  );
+  const nonZero = (f: Any) =>
+    f.lines
+      .filter((l: Any) => !l.checkOnly && Number(l.amounts.current) !== 0)
+      .map((l: Any) => [l.code, l.amounts.current]);
+  const g = await read(G, 'get_statutory_form', {
+    form: 'VN-B03-DNN',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [nonZero(g), checks(g)],
+    [
+      [
+        ['60', M(100)],
+        ['70', M(100)],
+      ],
+      [
+        'net-cash-equals-cash-flow',
+        'closing-cash-equals-b01a',
+        'opening-cash-equals-b01a',
+      ].map((id) => [
+        id,
+        [
+          ['current', true],
+          ['comparative', true],
+        ],
+      ]),
+    ],
+    'G, TT133 B03-DNN: 16 (CIT paid) 0, only 60 and 70 (the opening cash); 50 = K50, 70 = K110'
+  );
+  const h = await read(H, 'get_statutory_form', {
+    form: 'VN-B03-DN',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [nonZero(h), h.checks.every((c: Any) => c.ties)],
+    [
+      [
+        ['60', M(100)],
+        ['70', M(100)],
+      ],
+      true,
+    ],
+    'H, tt99 B03-DN: the same; its checks tie'
+  );
+  const b02 = await read(G, 'get_statutory_form', {
+    form: 'VN-B02-DNN',
+    ...YEAR,
+  });
+  t.deepEqual(nonZero(b02), [], 'G: B02-DNN has nothing in the year');
+  t.end();
+});
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close().catch(() => undefined);
   await closeCore();
