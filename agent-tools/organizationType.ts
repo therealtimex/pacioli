@@ -17,6 +17,18 @@
  * With nothing recorded yet, a change of chart replaces it with the type's,
  * as setup makes it (setup/replaceChart.ts), in the same transaction as the
  * setting and its record.
+ *
+ * #116 (116-1, tools r142): every change also adds a dated row
+ * (OrganizationTypeChange, models/organizationType.ts).
+ * - A change into or out of `micro` is the regime choice of Circular
+ *   58/2026 Art. 4(3)–(4): kept for a whole fiscal year, changed only at
+ *   the next one's start. So it takes effect at the next fiscal year's
+ *   start, or at this one's when nothing is posted in it yet (no live
+ *   ledger row dated in it); until then the type stays and the settings
+ *   show the change waiting (`organizationTypeChange`).
+ * - While one waits, only taking it back (the type of today) is accepted;
+ *   any other change is refused (CHANGE_PENDING), naming the day.
+ * - Any other change takes effect today, as before.
  */
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
@@ -24,13 +36,18 @@ import {
   chartOfType,
   checkOrganizationType,
   companyCountryCode,
+  fiscalYearStartOn,
+  nextFiscalYearStart,
   offeredOrganizationTypes,
   organizationTypeDef,
   OrganizationTypeDef,
+  organizationTypeOn,
   OrganizationTypeRefusal,
+  ORGANIZATION_TYPE_CHANGE,
   ORGANIZATION_TYPE_FIELD,
-  storedOrganizationType,
+  pendingOrganizationType,
 } from 'models/organizationType';
+import { companyToday } from 'models/companyTimeZone';
 import { ModelNameEnum } from 'models/types';
 import { accountUsers, replaceChart } from 'setup/replaceChart';
 import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
@@ -40,12 +57,36 @@ import { recordApproverAction } from './selfApproval';
 
 const NOTHING = 'Nothing was changed.';
 
-/** The settings' answer: the type, and the country's list. */
+/**
+ * The settings' answer: the type today, and the country's list; #116: with
+ * `organizationTypeChange` ({value, effectiveFrom}) only while a change
+ * waits for its day.
+ */
 export async function organizationTypeSettings(fyo: Fyo) {
+  const today = await companyToday(fyo);
+  const pending = await pendingOrganizationType(fyo, today);
   return {
-    organizationType: await storedOrganizationType(fyo),
+    organizationType: await organizationTypeOn(fyo, today),
     organizationTypes: offeredOrganizationTypes(await companyCountryCode(fyo)),
+    ...(pending
+      ? {
+          organizationTypeChange: {
+            value: pending.toType,
+            effectiveFrom: pending.effectiveFrom,
+          },
+        }
+      : {}),
   };
+}
+
+/** Whether a live ledger row is dated on or after `from`. */
+async function postedSince(fyo: Fyo, from: string): Promise<boolean> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['name'],
+    filters: { date: ['>=', from], reverted: false },
+    limit: 1,
+  })) as unknown[];
+  return rows.length > 0;
 }
 
 /**
@@ -75,7 +116,13 @@ export async function setOrganizationType(
     approverKind: 'human' | 'delegate';
     reason: string;
   }
-): Promise<{ value: string; changed: boolean; actionId: string | null }> {
+): Promise<{
+  value: string;
+  changed: boolean;
+  actionId: string | null;
+  /** #116: the day it takes effect (null: no change). */
+  effectiveFrom: string | null;
+}> {
   const code = await companyCountryCode(fyo);
   const country = String(fyo.singles.AccountingSettings?.country ?? code);
   let def: OrganizationTypeDef;
@@ -90,9 +137,74 @@ export async function setOrganizationType(
       });
     throw e;
   }
-  const before = await storedOrganizationType(fyo);
+  const today = await companyToday(fyo);
+  const before = await organizationTypeOn(fyo, today);
+  const pending = await pendingOrganizationType(fyo, today);
+  if (pending) {
+    if (pending.toType === def.value)
+      return {
+        value: def.value,
+        changed: false,
+        actionId: null,
+        effectiveFrom: pending.effectiveFrom,
+      };
+    if (def.value !== before)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `The organization type is already set to change from ${
+          before ?? 'none'
+        } to ${pending.toType} on ${
+          pending.effectiveFrom
+        }, the start of the next fiscal year. Set it back to ${
+          before ?? 'none'
+        } first to take that change back. ${NOTHING}`,
+        {
+          field: ORGANIZATION_TYPE_FIELD,
+          reason: 'CHANGE_PENDING',
+          pending: {
+            value: pending.toType,
+            effectiveFrom: pending.effectiveFrom,
+          },
+        }
+      );
+    // Taken back: from that day the type stays as it is.
+    const actionId = await withDbTransaction(fyo, async () => {
+      const id = await recordApproverAction(fyo, {
+        action: 'set_organization_type',
+        approverId: input.approverId,
+        approverKind: input.approverKind,
+        reason: input.reason,
+        detail: {
+          from: pending.toType,
+          to: def.value,
+          effectiveFrom: pending.effectiveFrom,
+          takenBack: true,
+        },
+      });
+      await changeRow(fyo, {
+        effectiveFrom: pending.effectiveFrom,
+        fromType: pending.toType,
+        toType: def.value,
+        approverId: input.approverId,
+        reason: input.reason,
+        actionId: id,
+      });
+      return id;
+    });
+    return {
+      value: def.value,
+      changed: true,
+      actionId,
+      effectiveFrom: pending.effectiveFrom,
+    };
+  }
   if (before === def.value)
-    return { value: def.value, changed: false, actionId: null };
+    return {
+      value: def.value,
+      changed: false,
+      actionId: null,
+      effectiveFrom: null,
+    };
 
   const from = await currentChart(fyo, before);
   const to = chartOfType(def)!;
@@ -139,13 +251,24 @@ export async function setOrganizationType(
       );
   }
 
+  // #116: the regime choice (into or out of micro) waits for a fiscal
+  // year's start: this one's when nothing is posted in it, else the next.
+  let effectiveFrom = today;
+  if (before === 'micro' || def.value === 'micro') {
+    const yearStart = await fiscalYearStartOn(fyo, today);
+    effectiveFrom = (await postedSince(fyo, yearStart))
+      ? nextFiscalYearStart(yearStart)
+      : yearStart;
+  }
+
   const actionId = await withDbTransaction(fyo, async () => {
     const replaced = chartChanges ? await replaceChart(fyo, to) : null;
-    await fyo.singles.AccountingSettings!.setAndSync(
-      ORGANIZATION_TYPE_FIELD,
-      def.value
-    );
-    return recordApproverAction(fyo, {
+    if (effectiveFrom <= today)
+      await fyo.singles.AccountingSettings!.setAndSync(
+        ORGANIZATION_TYPE_FIELD,
+        def.value
+      );
+    const id = await recordApproverAction(fyo, {
       action: 'set_organization_type',
       approverId: input.approverId,
       approverKind: input.approverKind,
@@ -153,9 +276,43 @@ export async function setOrganizationType(
       detail: {
         from: before,
         to: def.value,
+        effectiveFrom,
         ...(replaced ? { chart: { from, to }, ...replaced } : {}),
       },
     });
+    await changeRow(fyo, {
+      effectiveFrom,
+      fromType: before,
+      toType: def.value,
+      approverId: input.approverId,
+      reason: input.reason,
+      actionId: id,
+    });
+    return id;
   });
-  return { value: def.value, changed: true, actionId };
+  return { value: def.value, changed: true, actionId, effectiveFrom };
+}
+
+/** #116: the dated row of a change (OrganizationTypeChange). */
+async function changeRow(
+  fyo: Fyo,
+  row: {
+    effectiveFrom: string;
+    fromType: string | null;
+    toType: string;
+    approverId: string;
+    reason: string;
+    actionId: string | null;
+  }
+): Promise<void> {
+  await fyo.doc
+    .getNewDoc(ORGANIZATION_TYPE_CHANGE, {
+      effectiveFrom: row.effectiveFrom,
+      fromType: row.fromType,
+      toType: row.toType,
+      approverId: row.approverId,
+      reason: row.reason,
+      actionId: row.actionId,
+    })
+    .sync();
 }
