@@ -268,6 +268,11 @@ test('setup: company S, group 4 from 2027-01-01, a year closed through 911', asy
     ],
     'Closing Entry'
   );
+  // A fund set aside from the profit (S4d's part 3).
+  names.QUY = await journal(S, '2027-12-31', 'Trích quỹ', [
+    ['4212', 1],
+    ['418', -1],
+  ]);
   t.ok(D > 0 && D < 13, `June's depreciation posted: ${D} thousand`);
   t.end();
 });
@@ -288,7 +293,7 @@ test('116-4 S4a-DNSN: 131 by party in columns 1–3, 331 in 4–6; an advance to
     b.sections.map((s: Any) => [s.heading, rowsOf(s, keys)]),
     [
       [
-        'Tài khoản: 131 Phải thu của khách hàng; Đối tượng: Khách Mẫu',
+        'Tài khoản: 131 – Phải thu của khách hàng; Đối tượng: Khách Mẫu',
         [
           ['opening', '– Số dư đầu kỳ', '', '', '', '0.00', '', '', ''],
           ['movements', '– Số phát sinh trong kỳ', '', '', '', '', '', '', ''],
@@ -309,7 +314,7 @@ test('116-4 S4a-DNSN: 131 by party in columns 1–3, 331 in 4–6; an advance to
         ],
       ],
       [
-        'Tài khoản: 331 Phải trả cho người bán; Đối tượng: NCC Hai',
+        'Tài khoản: 331 – Phải trả cho người bán; Đối tượng: NCC Hai',
         [
           ['opening', '– Số dư đầu kỳ', '', '', '', '', '', '', '0.00'],
           ['movements', '– Số phát sinh trong kỳ', '', '', '', '', '', '', ''],
@@ -329,7 +334,7 @@ test('116-4 S4a-DNSN: 131 by party in columns 1–3, 331 in 4–6; an advance to
         ],
       ],
       [
-        'Tài khoản: 331 Phải trả cho người bán; Đối tượng: NCC Mẫu',
+        'Tài khoản: 331 – Phải trả cho người bán; Đối tượng: NCC Mẫu',
         [
           ['opening', '– Số dư đầu kỳ', '', '', '', '', '', '', '0.00'],
           ['movements', '– Số phát sinh trong kỳ', '', '', '', '', '', '', ''],
@@ -375,7 +380,7 @@ test('116-4 S4b-DNSN: the register with the period’s and the accumulated depre
     b.sections.map((s: Any) => [s.heading, rowsOf(s, keys)]),
     [
       [
-        'Loại tài sản: 2111 Nhà cửa, vật kiến trúc',
+        'Loại tài sản: 2111 – TSCĐ hữu hình',
         [
           [
             'entry',
@@ -456,7 +461,7 @@ test('116-4 S4d-DNSN: capital, then profit, in the form’s parts; the balance o
     ]),
     [
       [
-        '1. Vốn góp của chủ sở hữu: 411 Vốn đầu tư của chủ sở hữu',
+        '1. Vốn góp của chủ sở hữu: 411 – Vốn đầu tư của chủ sở hữu',
         [
           ['opening', '1.1. Số dư đầu kỳ', '', '', '0.00'],
           ['movements', '1.2. Phát sinh trong kỳ', '', '', ''],
@@ -465,16 +470,26 @@ test('116-4 S4d-DNSN: capital, then profit, in the form’s parts; the balance o
         ],
       ],
       [
-        '2. Lợi nhuận sau thuế chưa phân phối: 421 Lợi nhuận sau thuế chưa phân phối',
+        '2. Lợi nhuận sau thuế chưa phân phối: 421 – Lợi nhuận sau thuế chưa phân phối',
         [
           ['opening', '2.1. Số dư đầu kỳ', '', '', '0.00'],
           ['movements', '2.2. Phát sinh trong kỳ', '', '', ''],
           ['entry', 'Kết chuyển lãi', M(13 - D), '', ''],
-          ['closing', '2.3. Số dư cuối kỳ', '', '', M(13 - D)],
+          ['entry', 'Trích quỹ', '', M(1), ''],
+          ['closing', '2.3. Số dư cuối kỳ', '', '', M(12 - D)],
+        ],
+      ],
+      [
+        '3. Các quỹ thuộc vốn chủ sở hữu: 418 – Các quỹ thuộc vốn chủ sở hữu',
+        [
+          ['opening', '3.1. Số dư đầu kỳ', '', '', '0.00'],
+          ['movements', '3.2. Phát sinh trong kỳ', '', '', ''],
+          ['entry', 'Trích quỹ', M(1), '', ''],
+          ['closing', '3.3. Số dư cuối kỳ', '', '', M(1)],
         ],
       ],
     ],
-    'no total rows; no funds (418) this year'
+    "no total rows; the funds (418) last, in the form's order, not by code"
   );
   t.ok(
     b.checks.every((c: Any) => c.ties),
@@ -499,8 +514,8 @@ test('116-4 B01-DNSN: 200 = 500, each line from its books; 110 is S2d’s closin
       ['320', M(16)],
       ['400', M(513 - D)],
       ['410', M(500)],
-      ['420', M(13 - D)],
-      ['430', '0.00'],
+      ['420', M(12 - D)],
+      ['430', M(1)],
       ['500', M(583 - D)],
     ],
     '110 bank; 120 the customer, the advance, the VAT; 310 the supplier and wages; 320 VAT, PIT, CIT'
@@ -551,8 +566,12 @@ test('116-4 B01-DNSN: 200 = 500, each line from its books; 110 is S2d’s closin
   const s4d = await book(S, 'VN-S4d-DNSN', ...Y27);
   t.deepEqual(
     s4d.sections.map((s: Any) => (-Number(s.closing)).toFixed(2)),
-    [f.lines[10].amounts.current, f.lines[11].amounts.current],
-    "410 and 420 = S4d-DNSN's closings (the year closed)"
+    [
+      f.lines[10].amounts.current,
+      f.lines[11].amounts.current,
+      f.lines[12].amounts.current,
+    ],
+    "410, 420 and 430 = S4d-DNSN's closings (the year closed)"
   );
   t.end();
 });
@@ -687,6 +706,17 @@ test('116-4 refusals and soundness: B01/B02-DNSN for a micro company only; defin
       ['VN-B02-DNSN', []],
     ],
     'both registered and sound (every book a line names is built)'
+  );
+  const b01 = STATUTORY_FORMS.find((f) => f.id === 'VN-B01-DNSN')!;
+  t.deepEqual(
+    validateDefinition({
+      ...b01,
+      lines: b01.lines.map((l) =>
+        l.code === '110' ? { ...l, books: ['VN-S9z-DNSN'] } : l
+      ),
+    }).map((i) => [i.code, i.problem]),
+    [['110', 'names the book VN-S9z-DNSN, which is not built']],
+    'a line naming a book that is not built is not sound'
   );
   t.end();
 });

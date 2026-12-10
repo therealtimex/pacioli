@@ -218,6 +218,10 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
     'VN-S2d-DNSN',
     'VN-S3a-DNSN',
     'VN-S3b-DNSN',
+    'VN-S4a-DNSN',
+    'VN-S4b-DNSN',
+    'VN-S4c-DNSN',
+    'VN-S4d-DNSN',
   ])
     t.deepEqual(bookIssues(findBook(id)!), [], `${id}: no issues`);
   const listed = (await invokeAgentTool(A, 'list_accounting_books', {}))
@@ -243,6 +247,11 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
       ['VN-S2d-DNSN', false],
       ['VN-S3a-DNSN', false],
       ['VN-S3b-DNSN', false],
+      // core2 116-4: the optional books.
+      ['VN-S4a-DNSN', false],
+      ['VN-S4b-DNSN', false],
+      ['VN-S4c-DNSN', false],
+      ['VN-S4d-DNSN', false],
     ],
     'tt133: none applies'
   );
@@ -1727,6 +1736,32 @@ test('116-3: the costs and stock kinds read a household layout too (#112: S2c-HK
 /* ------------------------------------------------------------------ */
 /* 116-4 (core2): verifier-2 r128's S3s, folded in by the lead          */
 /* ------------------------------------------------------------------ */
+
+test('116-4 (verifier-2 r145 S3 1): a micro period with no tax group says so, not "not a micro-enterprise"', async (t) => {
+  // A is micro from its setup, with group 4 only from 2026-06-01.
+  let err: Any = null;
+  try {
+    await book(A, 'VN-S3b-DNSN', '2026-01-01', '2026-05-31');
+  } catch (e) {
+    err = e;
+  }
+  const span = err?.details?.spans?.[0];
+  t.deepEqual(
+    [
+      err?.details?.reason,
+      span?.group,
+      /No tax group is set for this micro-enterprise period/.test(
+        span?.missing?.en ?? ''
+      ),
+      /^Chưa chọn nhóm/.test(span?.missing?.vi ?? ''),
+      /a micro-enterprise with no tax group set/.test(err?.message ?? ''),
+      /not a micro-enterprise/.test(err?.message ?? ''),
+    ],
+    ['BOOK_NOT_KEPT', null, true, true, true, false],
+    "the span carries tools-dev's missing words (micro.ts), and the message says why"
+  );
+  t.end();
+});
 
 test('116-4 (verifier-2 r128 S3 1): the issue that empties the stock takes what is left, so it closes at 0, not −1 đồng', async (t) => {
   const G = await company();
