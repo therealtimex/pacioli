@@ -878,7 +878,7 @@ test('#102 r138c (the lead): on Schedule C, a federal income tax account is outs
     await invokeAgentTool(P, 'get_schedule_c_summary', { year: '2026' })
   ).result as Any;
   const why =
-    'federal income tax, the self-employment tax included: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following")';
+    'federal income tax, the self-employment tax included: not deductible on Schedule C (Instructions for Schedule C (2026), Line 23, "Do not deduct the following")';
   t.deepEqual(
     [
       r.outside.map((x: Any) => [x.account, x.amount, x.why]),
@@ -926,7 +926,7 @@ test('#102 r138d (Product/UX r138c): self-employment tax and state income tax ar
     await invokeAgentTool(P, 'get_schedule_c_summary', { year: '2026' })
   ).result as Any;
   const SE =
-    'self-employment tax: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following. Federal income taxes, including your self-employment tax"); one-half is deducted on Schedule 1 (Form 1040), line 15';
+    'self-employment tax: not deductible on Schedule C (Instructions for Schedule C (2026), Line 23, "Do not deduct the following. Federal income taxes, including your self-employment tax"); one-half is deducted on Schedule 1 (Form 1040), line 15';
   const STATE =
     'state or local income tax: not a Schedule C deduction; Schedule A (Form 1040) if the owner itemizes (Pub. 334 (2025), Taxes, "Income taxes"). A state tax on gross income directly attributable to the business is deductible on line 23';
   const y = FORM_1120_YEARS[0];
@@ -1398,6 +1398,144 @@ test('#102 part 2 (r139; the lead, tools-dev): a dividend through Dividends Paya
       { cash: '14000.00', property: '6000.00' },
     ],
     'the land that settled the January declaration is 5c; last year’s 1,000 isn’t taken; June’s two equity rows share one settlement; December’s 3,000 still open stays cash with open 3,000'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139b; Product/UX r138c S4, verifier-2 r138 S4-2): each M-2 item names the other side and the remark; a reversal on line 3 is said; the CSV item rows under a header', async (t) => {
+  const Q = await company('Synthetic Remarks Corp', 'c-corp');
+  await own(Q, 'Dividends Payable', 'Current Liabilities');
+  const reParent = (await Q.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Q, 'Retained Earnings - Appropriated', reParent);
+  await post(Q, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  await post(Q, '2025-04-01', [
+    ['Dividends Paid', 6000, 0],
+    ['Cash', 0, 6000],
+  ]);
+  await post(Q, '2025-05-01', [
+    ['Cash', 1000, 0],
+    ['Dividends Paid', 0, 1000],
+  ]);
+  await post(Q, '2025-07-01', [
+    ['Dividends Paid', 2000, 0],
+    ['Dividends Payable', 0, 2000],
+  ]);
+  await post(Q, '2025-08-01', [
+    ['Dividends Payable', 2000, 0],
+    ['Cash', 0, 2000],
+  ]);
+  // Line 3 too, but nothing came back in: no note.
+  await post(Q, '2025-09-01', [
+    ['Retained Earnings - Appropriated', 500, 0],
+    ['Retained Earnings', 0, 500],
+  ]);
+  const r = await summary(Q);
+  const csv = (
+    (
+      await invokeAgentTool(Q, 'get_form_1120_summary', {
+        taxYear: '2025',
+        format: 'csv',
+      })
+    ).result as Any
+  ).csv as string;
+  const back =
+    'Other increase: cash or property back into retained earnings, such as a distribution returned or reversed. A preparer may net a reversal against line 5 instead.';
+  t.deepEqual(
+    [
+      r.scheduleM2.items.map((x: Any) => [
+        x.line,
+        x.date,
+        x.amount,
+        x.against,
+        x.remark,
+        x.note,
+        x.settledBy ?? null,
+      ]),
+      csv.split('\n').filter((l) => l.startsWith('scheduleM2-item')),
+    ],
+    [
+      [
+        [
+          '5a',
+          '2025-04-01',
+          '6000.00',
+          ['Cash'],
+          'synthetic Journal Entry 2025-04-01',
+          null,
+          null,
+        ],
+        [
+          '3',
+          '2025-05-01',
+          '1000.00',
+          ['Cash'],
+          'synthetic Journal Entry 2025-05-01',
+          back,
+          null,
+        ],
+        [
+          '5a',
+          '2025-07-01',
+          '2000.00',
+          ['Dividends Payable'],
+          'synthetic Journal Entry 2025-07-01',
+          null,
+          { cash: '2000.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '3',
+          '2025-09-01',
+          '500.00',
+          ['Retained Earnings - Appropriated'],
+          'synthetic Journal Entry 2025-09-01',
+          null,
+          null,
+        ],
+      ],
+      [
+        'scheduleM2-item,line,date,account,amount,reference,against,remark,note',
+        `scheduleM2-item,5a,2025-04-01,Dividends Paid,6000.00,${r.scheduleM2.items[0].referenceName},Cash,synthetic Journal Entry 2025-04-01,`,
+        `scheduleM2-item,3,2025-05-01,Dividends Paid,1000.00,${r.scheduleM2.items[1].referenceName},Cash,synthetic Journal Entry 2025-05-01,"${back}"`,
+        `scheduleM2-item,5a,2025-07-01,Dividends Paid,2000.00,${r.scheduleM2.items[2].referenceName},Dividends Payable,synthetic Journal Entry 2025-07-01,`,
+        `scheduleM2-item,3,2025-09-01,Retained Earnings,500.00,${r.scheduleM2.items[3].referenceName},Retained Earnings - Appropriated,synthetic Journal Entry 2025-09-01,`,
+      ],
+    ],
+    'against, remark, the line-3 note, settledBy through the payable; the CSV header row'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139b, verifier-2 r138 S4-1): total assets of exactly 10,000,000 take Schedule M-3; one cent less, M-1', async (t) => {
+  const X = await company('Synthetic Ten Million Corp', 'c-corp');
+  await own(X, 'Office Supplies', 'Indirect Expenses');
+  await post(X, '2025-01-02', [
+    ['Cash', 10000000, 0],
+    ['Sales', 0, 10000000],
+  ]);
+  const at = async () => {
+    const r = await summary(X);
+    return [
+      lFigures(r).filter((l: Any) => l[0] === '15'),
+      [r.schedules.M1, r.schedules.M3],
+      r.scheduleM1.state,
+    ];
+  };
+  const exactly = await at();
+  await post(X, '2025-12-30', [
+    ['Office Supplies', 0.01, 0],
+    ['Cash', 0, 0.01],
+  ]);
+  t.deepEqual(
+    [exactly, await at()],
+    [
+      [[['15', '0.00', '10000000.00']], ['M3Instead', 'required'], 'M3Instead'],
+      [[['15', '0.00', '9999999.99']], ['required', 'notRequired'], 'required'],
+    ],
+    '10,000,000 or more: M-3 [I-1120 (2025), Schedule M-3]'
   );
   t.end();
 });

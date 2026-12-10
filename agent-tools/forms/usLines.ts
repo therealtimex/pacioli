@@ -279,6 +279,11 @@ export interface EquityMovement {
    * movement; 0 when settled). Dollars.
    */
   settledBy?: { cash: string; property: string; open: string };
+  /**
+   * core2 r139b (Product/UX r138c S4): the accounts on the entry's other
+   * side (outside the given accounts), by name; [] for an internal move.
+   */
+  against: string[];
 }
 
 type Settle = 'lcash' | 'lproperty' | 'open';
@@ -629,9 +634,22 @@ export async function equityMovements(
     if (net === 0n) continue;
     const side: 'debit' | 'credit' = net > 0n ? 'debit' : 'credit';
     const amount = net < 0n ? -net : net;
+    const against = [
+      ...new Set(
+        others
+          .filter(
+            (o) =>
+              String(o.referenceType) === type &&
+              String(o.referenceName) === name &&
+              !set.has(String(o.account))
+          )
+          .map((o) => String(o.account))
+      ),
+    ].sort((a, b) => a.localeCompare(b));
     const base = {
       date: day(r.date),
       account: String(r.account),
+      against,
       side,
       party: (r.party as string) || null,
       referenceType: type,
