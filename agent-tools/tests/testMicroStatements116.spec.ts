@@ -170,6 +170,11 @@ test('setup: company S, group 4 from 2027-01-01, a year closed through 911', asy
     ['2111', 120],
     ['1121', -120],
   ]);
+  // Monetary gold: not cash (110) but another asset (150).
+  names.VANG = await journal(S, '2027-01-20', 'Mua vàng', [
+    ['1113', 5],
+    ['1121', -5],
+  ]);
   names.BH = await journal(S, '2027-02-10', 'Bán hàng', [
     ['131', 110, 'Khách Mẫu'],
     ['5111', -100],
@@ -415,6 +420,45 @@ test('116-4 S4b-DNSN: the register with the period’s and the accumulated depre
   t.end();
 });
 
+test('116-4 S4b-DNSN: an asset brought in part-way in the period starts from its opening, not depreciation of the period', async (t) => {
+  const T = await company();
+  await setGroup(T, 'deduction', 'taxableIncome', '2027-01-01');
+  await journal(T, '2027-02-28', 'Đưa TSCĐ vào sổ', [
+    ['2111', 60],
+    ['2141', -24],
+    ['4111', -36],
+  ]);
+  await write(T, 'create_fixed_asset', {
+    code: 'TS-02',
+    name: 'Xe mẫu',
+    inServiceDate: '2025-03-01',
+    cost: '60000',
+    usefulLifeMonths: 60,
+    assetAccount: '2111',
+    accumulatedDepreciationAccount: '2141',
+    depreciationExpenseAccount: '6422',
+    openingDate: '2027-02-28',
+    openingAccumulatedDepreciation: '24000',
+    remainingLifeMonths: 36,
+  });
+  const keys = ['periodDepreciation', 'accumulatedDepreciation'];
+  t.deepEqual(
+    [
+      rowsOf((await book(T, 'VN-S4b-DNSN', ...Y27)).sections[0], keys)[0],
+      rowsOf(
+        (await book(T, 'VN-S4b-DNSN', '2027-03-01', '2027-12-31')).sections[0],
+        keys
+      )[0],
+    ],
+    [
+      ['entry', '0.00', M(24)],
+      ['entry', '0.00', M(24)],
+    ],
+    'the 24 brought in is accumulated, not the period’s depreciation'
+  );
+  t.end();
+});
+
 test('116-4 S4c-DNSN: the other taxes, one section each; not VAT (33311) or CIT (3334)', async (t) => {
   const b = await book(S, 'VN-S4c-DNSN', ...Y27);
   t.deepEqual(
@@ -503,11 +547,11 @@ test('116-4 B01-DNSN: 200 = 500, each line from its books; 110 is S2d’s closin
   t.deepEqual(
     amounts(f),
     [
-      ['110', M(397)],
+      ['110', M(392)],
       ['120', M(66)],
       ['130', '0.00'],
       ['140', M(120 - D)],
-      ['150', '0.00'],
+      ['150', M(5)],
       ['200', M(583 - D)],
       ['300', M(70)],
       ['310', M(54)],
@@ -518,7 +562,7 @@ test('116-4 B01-DNSN: 200 = 500, each line from its books; 110 is S2d’s closin
       ['430', M(1)],
       ['500', M(583 - D)],
     ],
-    '110 bank; 120 the customer, the advance, the VAT; 310 the supplier and wages; 320 VAT, PIT, CIT'
+    '110 bank (not the gold, in 150); 120 the customer, the advance, the VAT; 310 the supplier and wages; 320 VAT, PIT, CIT'
   );
   t.deepEqual(
     f.checks.map((c: Any) => [c.id, c.ties]),
