@@ -131,3 +131,33 @@ test('isolate: a page compiled by one file is forgotten before the next (core r1
   );
   t.end();
 });
+
+test('isolate: the browser globals a ui spec sets are put back; its own load-time ones are its setup (ui r154: testUiR142/R143 left a window with its store)', (t) => {
+  const files = [fixture('browserFirst'), fixture('browserSecond')];
+  const on = runTape(true, files);
+  t.equal(on.status, 0, 'with the harness: the second file sees none of them');
+  t.ok(
+    /^ok \d+ its own load-time navigator$/m.test(on.tap),
+    "the first file's tests still see its own load-time navigator"
+  );
+  t.ok(
+    /^ok \d+ no load-time global of a file loaded after it$/m.test(on.tap) &&
+      /^ok \d+ its own load-time location$/m.test(on.tap),
+    'each file sees its own load-time globals, not a later-loaded file’s'
+  );
+  const leak = on.tap
+    .split('\n')
+    .find((l) => l.includes('isolate: tests/harness/fixtures/browserFirst'));
+  t.ok(leak?.includes('globals window'), `the leak named: ${leak ?? ''}`);
+  t.notOk(
+    leak?.includes('navigator'),
+    'its load-time navigator is setup, not a leak'
+  );
+  const off = runTape(false, files);
+  t.notEqual(off.status, 0, 'without it the window stays (control)');
+  t.ok(
+    /^not ok \d+ no window left by the file before$/m.test(off.tap),
+    'and the check names it'
+  );
+  t.end();
+});

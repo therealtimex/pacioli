@@ -232,7 +232,30 @@ const typeName = (
             <td class="whitespace-nowrap" role="cell">
               {{ day(ledger.data.value.from) }}
             </td>
-            <td :colspan="lead + 1" role="cell">{{ t('ledger.opening') }}</td>
+            <!-- core2 r132b (Product/UX r132 S3-1): the Opening Entry the books
+              start with is the opening, as on Trial balance: named. -->
+            <td :colspan="lead + 1" role="cell">
+              {{ t('ledger.opening') }}{{ ' '
+              }}<span
+                v-if="ledger.data.value.openingEntries?.length"
+                class="font-normal text-text-muted"
+                data-test="ledger-opening-entries"
+                >{{ '(' }}{{ t('ledger.openingIncludes') }}
+                <template
+                  v-for="(e, i) in ledger.data.value.openingEntries"
+                  :key="e.name"
+                  >{{ i ? ',' : '' }}{{ ' '
+                  }}<router-link
+                    :to="{
+                      name: 'document',
+                      params: { schemaName: 'JournalEntry', name: e.name },
+                    }"
+                    class="link id"
+                    >{{ e.name }}</router-link
+                  ></template
+                >{{ ')' }}</span
+              >
+            </td>
             <td class="num" role="cell" :data-label="t('ledger.col.balance')">
               {{ drcr(ledger.data.value.openingBalance) }}
             </td>
@@ -274,7 +297,11 @@ const typeName = (
                 }"
                 class="link"
                 data-test="ledger-doc"
-                >{{ typeName(l.referenceType) }}
+                >{{
+                  l.openingEntry
+                    ? t('ledger.openingEntry')
+                    : typeName(l.referenceType)
+                }}
                 <span class="id">{{ l.referenceName }}</span></router-link
               >
             </td>

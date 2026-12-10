@@ -805,6 +805,14 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
       'VN-B09-DN-V19',
       'VN-B09-DN-V27',
       'VN-B09-DN-VII',
+      // core2 r135 (#110): Circular 99's interim statements.
+      'VN-B01a-DN',
+      'VN-B02a-DN',
+      'VN-B03a-DN',
+      'VN-B01b-DN',
+      'VN-B02b-DN',
+      'VN-B03b-DN',
+      'VN-B09a-DN',
     ],
     "only Circular 99's own forms apply to the tt99 company"
   );
@@ -864,6 +872,14 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
       'VN-B09-DN-V19',
       'VN-B09-DN-V27',
       'VN-B09-DN-VII',
+      // core2 r135 (#110): Circular 99's interim statements.
+      'VN-B01a-DN',
+      'VN-B02a-DN',
+      'VN-B03a-DN',
+      'VN-B01b-DN',
+      'VN-B02b-DN',
+      'VN-B03b-DN',
+      'VN-B09a-DN',
       // #116 (116-4): Circular 58's, for a micro company only.
       'VN-B01-DNSN',
       'VN-B02-DNSN',

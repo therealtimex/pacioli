@@ -256,6 +256,7 @@ test('on: each invoice not to issue says why; a posted one waits for the sweep',
       // template in front, so the printed symbol doesn't double the 1.
       symbol: '1C26TBB',
       symbolIssue: null,
+      symbolIssues: [],
       from: '2026-05-01',
     },
     'the settings as shown (never the account)'
@@ -559,29 +560,34 @@ test('tools r148 (issue 114, from core r102): the symbol as printed, Circular 91
 });
 
 test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art. 4 has no symbol and says why; what is sent is the stored pair', async (t) => {
-  const { einvoiceSymbolOf, SYMBOL_ISSUE_TEXT } = await import(
-    '../einvoice/request'
-  );
-  const cases: [string | null, string | null, string | null, string | null][] =
-    [
-      ['1', 'C26TBB', '1C26TBB', null],
-      ['1', '1C26TBB', '1C26TBB', null],
-      ['2', '1C26TBB', null, 'templateDigit'],
-      [null, 'C26TBB', null, 'template'],
-      ['12', 'C26TBB', null, 'template'],
-      ['0', 'C26TBB', null, 'template'],
-      ['1', 'C26TB', null, 'seriesLength'],
-      ['1', 'C26TBBX', null, 'seriesLength'],
-      ['1', '11C26TBB', null, 'seriesLength'],
-      ['1', null, null, null],
-    ];
+  const {
+    einvoiceSymbolOf,
+    SYMBOL_ISSUE_TEXT,
+    SYMBOL_CHECK_TEXT,
+    symbolIssueText,
+  } = await import('../einvoice/request');
   t.deepEqual(
-    cases.map(([tp, sr]) => {
+    [
+      symbolIssueText([]),
+      symbolIssueText(['templateDigit']),
+      symbolIssueText(['template', 'seriesLength']),
+    ],
+    [
+      null,
+      `${SYMBOL_ISSUE_TEXT.templateDigit} ${SYMBOL_CHECK_TEXT}`,
+      `The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t six characters (Circular 91/2026 Art. 4). ${SYMBOL_CHECK_TEXT}`,
+    ],
+    'tools r151: none; one fault as before; a wrong template and a short series in one sentence'
+  );
+  // tools r150 (verifier-2 r149 S3-1): the table the page's symbolOf runs too.
+  const { SYMBOL_CASES } = await import('./einvoiceSymbolCases');
+  t.deepEqual(
+    SYMBOL_CASES.map(([tp, sr]) => {
       const r = einvoiceSymbolOf(tp, sr);
-      return [r.symbol, r.issue];
+      return [tp, sr, r.symbol, r.issues, r.issue];
     }),
-    cases.map(([, , y, i]) => [y, i]),
-    'the symbol, or why there is none, for each pair'
+    SYMBOL_CASES.map(([tp, sr, y, i]) => [tp, sr, y, i, i[0] ?? null]),
+    'the symbol, or every reason there is none (the first as issue), for each pair of the shared table'
   );
   // core r107: Settings now refuse this pair at save, so it is written as
   // a pair stored before the rule would be.
@@ -597,11 +603,46 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
         p.request.template,
         p.request.series,
       ],
-      [null, 'templateDigit', SYMBOL_ISSUE_TEXT.templateDigit, '2', '1C26TBB'],
+      [
+        null,
+        'templateDigit',
+        `${SYMBOL_ISSUE_TEXT.templateDigit} ${SYMBOL_CHECK_TEXT}`,
+        '2',
+        '1C26TBB',
+      ],
       'template 2 beside series 1C26TBB: no symbol, the reason in words; the request still sends the stored pair (the provider decides)'
     );
+    // tools r150 (Product/UX r149 S4-1, S4-2): a blank template, and a series
+    // of seven letters: both named, then whom to check with.
+    // (a single's field set to null keeps its value: a blank one is unset)
+    await setSettings({ einvoiceTemplate: ' ', einvoiceSeries: 'C26TBBX' });
+    const two = (await status({ invoice: n.draft })).einvoicing;
+    t.deepEqual(
+      [two.symbol, two.symbolIssue, two.symbolIssues, two.symbolIssueText],
+      [
+        null,
+        'templateMissing',
+        ['templateMissing', 'seriesLength'],
+        // tools r151 (Product/UX r150 S4): both faults in one sentence,
+        // the rule cited once.
+        `No template (mẫu số) is set and the series (ký hiệu) isn’t six characters (Circular 91/2026 Art. 4: a one-digit template, then a six-character series). ${SYMBOL_CHECK_TEXT}`,
+      ],
+      'no template and a seven-letter series: both faults, in order, then whom to check with and where the pair is set'
+    );
+    t.equal(
+      (two.symbolIssueText.match(/Circular 91\/2026/g) ?? []).length,
+      1,
+      'the rule is cited once'
+    );
+    t.ok(
+      /No template \(mẫu số\) is set/.test(two.symbolIssueText) &&
+        /no owner page or agent tool changes them yet/.test(
+          two.symbolIssueText
+        ),
+      'the words: none set (not "isn’t one digit"), and where the pair is set'
+    );
   } finally {
-    await setSettings({ einvoiceTemplate: '1' });
+    await setSettings({ einvoiceTemplate: '1', einvoiceSeries: '1C26TBB' });
   }
   const { providerName, PROVIDER_NAMES } = await import('../einvoice/registry');
   installProvider({
@@ -619,6 +660,8 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
       providerName('Viettel'),
       providerName('acme-einvoice'),
       PROVIDER_NAMES.vnpt,
+      // tools r150 (verifier-2 r149 S4-1): spaces around a known id.
+      providerName(' viettel '),
     ],
     [
       'Viettel (adapter)',
@@ -627,8 +670,9 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
       'Viettel S-Invoice',
       'acme-einvoice',
       'VNPT Invoice',
+      'Viettel S-Invoice',
     ],
-    'a provider’s name: its adapter’s, a known one by id (any case), else the id'
+    'a provider’s name: its adapter’s, a known one by id (any case, spaces around it), else the id'
   );
   t.end();
 });
@@ -660,9 +704,9 @@ test('core r107 (#114, tools r149): Settings refuse a template/series pair that 
     ],
     ['template 0', { einvoiceTemplate: '0' }, /one digit from 1 to 9/],
     [
-      'no template beside a series',
+      'no template beside a series (on)',
       { einvoiceTemplate: null },
-      /one digit from 1 to 9/,
+      /No e-invoice template \(mẫu số\) is set: while e-invoicing is on, it must be one digit from 1 to 9/,
     ],
     [
       'template 2 beside a series that starts with 1',
@@ -751,10 +795,16 @@ test('core r107 (#114, tools r149): Settings refuse a template/series pair that 
       'off: a series with no template yet saves'
     );
     t.ok(
-      /one digit from 1 to 9/.test(
+      /No e-invoice template \(mẫu số\) is set: while e-invoicing is on/.test(
         (await refusal({ einvoiceProvider: provider })) ?? ''
       ),
-      'turning it on (the provider) with no template: refused'
+      'turning it on (the provider) with no template: refused, in its own words'
+    );
+    t.ok(
+      /series \(ký hiệu\) must be six characters/.test(
+        (await refusal({ einvoiceSeries: 'C26TB' })) ?? ''
+      ),
+      'off, no template yet: a five-character series is still refused'
     );
   } finally {
     await fyo.db.update('AccountingSettings', {

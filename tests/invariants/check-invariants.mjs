@@ -525,7 +525,8 @@ async function staticChecks(opts, label = '') {
   check('3', tag('document date (local) == ledger date'), dateDrift.length === 0, dateDrift.length ? dateDrift.slice(0, 5).join('; ') : 'all equal');
 
   if (opts.from && opts.to) {
-    const tb = await call(opts.baseUrl, 'get_trial_balance', { fromDate: opts.from, toDate: opts.to });
+    // core2 r132b: as posted, to compare with the ledger rows' own period sums.
+    const tb = await call(opts.baseUrl, 'get_trial_balance', { fromDate: opts.from, toDate: opts.to, bookStartOpening: false });
     if (tb.status !== 200 || !tb.body.success) {
       check('1', tag('get_trial_balance responds'), false, `${tb.status} ${JSON.stringify(tb.body).slice(0, 300)}`);
     } else {

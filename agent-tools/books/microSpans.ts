@@ -40,7 +40,12 @@ import {
   bookStartOpeningRowsOn,
 } from 'reports/statements/ledger';
 import { AgentToolError } from '../errors';
-import { microRegimeOn, microTaxGroupHistory, microTaxGroupOn } from '../micro';
+import {
+  microRegimeOn,
+  microTaxGroupHistory,
+  microTaxGroupOn,
+  tt132YearsIn,
+} from '../micro';
 import { addDays, moneyToString } from '../money';
 import { ledgerRows } from '../tools/statements';
 import type { ToolContext } from '../types';
@@ -92,6 +97,46 @@ export interface MicroBookScope {
   }[];
   /** Said when the book is kept for part of the period only. */
   note: Label | null;
+  /**
+   * tools r150 (lead): the days of the period the company is micro on in a
+   * fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2),
+   * which no Circular 58 book holds, and words saying so from the book's
+   * first kept day; null when there are none. The printed book (PDF, CSV)
+   * says it on its face.
+   */
+  tt132: {
+    days: { fromDate: string; toDate: string }[];
+    note: MicroWords;
+  } | null;
+}
+
+/**
+ * The days of fromDate..toDate a company is micro on (a tax group set or
+ * not) that fall in a fiscal year still on Circular 132 (begun before
+ * 2026-07-01, Q-116-2); none set a group (tools r147c), so no Circular 58
+ * book is kept on them (tools r150).
+ */
+export async function tt132MicroDays(
+  fyo: Fyo,
+  fromDate: string,
+  toDate: string
+): Promise<{ fromDate: string; toDate: string }[]> {
+  const years = await tt132YearsIn(fyo, fromDate, toDate);
+  if (!years.length) return [];
+  const out: { fromDate: string; toDate: string }[] = [];
+  for (const m of await microSpans(fyo, fromDate, toDate)) {
+    if (m.group === null && !m.missing) continue;
+    for (const y of years) {
+      const from =
+        m.fromDate > y.fiscalYearStart ? m.fromDate : y.fiscalYearStart;
+      const to = m.toDate < y.fiscalYearEnd ? m.toDate : y.fiscalYearEnd;
+      if (from > to) continue;
+      const last = out[out.length - 1];
+      if (last && addDays(last.toDate, 1) === from) last.toDate = to;
+      else out.push({ fromDate: from, toDate: to });
+    }
+  }
+  return out;
 }
 
 /** The period cut where the organization type or the tax group changes. */
@@ -194,7 +239,7 @@ export async function microBook(
     totals: { debit: '0', credit: '0' },
     checks: [],
   };
-  const scope: MicroBookScope = { spans: [], note: null };
+  const scope: MicroBookScope = { spans: [], note: null, tt132: null };
   let debit = fyo.pesa(0);
   let credit = fyo.pesa(0);
   // A revenue book's tie (#112), summed over the spans.
@@ -267,6 +312,24 @@ export async function microBook(
       en: `This book is kept only on the days the company is in group ${keeping.join(
         ' or '
       )} (Circular 58/2026 Art. 4(1)): ${days}. Each span opens at the balance carried in (Art. 11(2)).`,
+    };
+  }
+  // tools r150 (lead): the micro days in a Circular 132 year, left out.
+  const tt132 = (await tt132MicroDays(fyo, args.fromDate, args.toDate)).filter(
+    (d) => !kept.some((k) => k.fromDate <= d.toDate && d.fromDate <= k.toDate)
+  );
+  if (tt132.length) {
+    const first = kept[0].fromDate;
+    const days = tt132.map((d) => `${d.fromDate} – ${d.toDate}`).join(', ');
+    scope.tt132 = {
+      days: tt132,
+      note: {
+        // tools r151 (Product/UX r150b S4s): a sentence of its own, and
+        // one date form (ISO) in every language.
+        en: `This book starts on ${first}. The days before it (${days}) are in a fiscal year still on Circular 132 (it began before 2026-07-01), so they are not in this book.`,
+        vi: `Sổ này bắt đầu từ ngày ${first}. Những ngày trước đó (${days}) thuộc năm tài chính vẫn áp dụng Thông tư 132 (bắt đầu trước ngày 2026-07-01), nên không có trong sổ này.`,
+        pl: `Ta księga zaczyna się ${first}. Dni wcześniejsze (${days}) należą do roku obrotowego wciąż objętego okólnikiem 132 (rozpoczętego przed 2026-07-01), więc nie ma ich w tej księdze.`,
+      },
     };
   }
   return { ...out, micro: scope };

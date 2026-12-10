@@ -31,7 +31,7 @@
  *   GET /api/view/general-ledger?from&to&account&party&referenceType
  *       &referenceName&limit&offset&format       get_general_ledger, paged
  *   GET /api/view/period-close?from&to           get_period_close_check
- *   GET /api/view/statutory-forms                list_statutory_forms
+ *   GET /api/view/statutory-forms?asOf&from&to list_statutory_forms
  *   GET /api/view/statutory-form?form&asOf|from&to&format
  *                                                get_statutory_form
  *   GET /api/view/statutory-form.pdf?form&asOf|from&to
@@ -119,6 +119,10 @@ import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import { getBankLine } from 'models/bank/bankStatement';
 import { findBook } from 'regional/books';
+import {
+  bookStartOpeningRowsOn,
+  openingEntriesOf,
+} from 'reports/statements/ledger';
 import {
   describeApproval,
   listApprovalRecords,
@@ -1132,6 +1136,12 @@ const formQuery = s.object({
 });
 // agent r191: the lists, by the type in force on a day.
 const listAsOfQuery = s.object({ asOf: s.optional(s.date()) });
+// core2 r135 (#110): the forms, with the period asked (interim statements).
+const formsListQuery = s.object({
+  asOf: s.optional(s.date()),
+  from: s.optional(s.date()),
+  to: s.optional(s.date()),
+});
 // #108 part 3: an accounting book.
 const bookQuery = s.object({
   book: s.string({ max: 100 }),
@@ -1966,15 +1976,16 @@ const ROUTES: Record<
   },
 
   async 'statutory-forms'(fyo, query) {
-    const q = parse<InferShape<typeof listAsOfQuery.shape>>(
-      listAsOfQuery,
+    const q = parse<InferShape<typeof formsListQuery.shape>>(
+      formsListQuery,
       query
     );
+    if (q.from && q.to) period(q.from, q.to);
     return {
       statutoryForms: await read(
         fyo,
         'list_statutory_forms',
-        defined({ asOf: q.asOf })
+        defined({ asOf: q.asOf, fromDate: q.from, toDate: q.to })
       ),
     };
   },
@@ -2965,6 +2976,15 @@ async function accountLedger(
     }
     return v;
   };
+  // core2 r132b item 1 (Product/UX r132 S3-1): an Opening Entry that
+  // starts the books on `from` is the opening, as the trial balance reads
+  // it (core2 r132), not a row of the period; it is named. Any other
+  // Opening Entry is a line, marked as one.
+  const starts = new Set(
+    (await bookStartOpeningRowsOn(fyo, from)).map((o) => o.referenceName)
+  );
+  const openingEntries = await openingEntriesOf(fyo);
+  const openedBy = new Map<string, string>();
   let opening = fyo.pesa(0);
   let foreignOpening = fyo.pesa(0);
   const inPeriod: (Record<string, unknown> & { day: string })[] = [];
@@ -2978,7 +2998,12 @@ async function accountLedger(
       closing.has(r.referenceName as string)
     )
       continue;
-    if (day < from) {
+    const startsBooks =
+      day === from &&
+      r.referenceType === 'JournalEntry' &&
+      starts.has(r.referenceName as string);
+    if (startsBooks) openedBy.set(r.referenceName as string, day);
+    if (day < from || startsBooks) {
       if (openingFrom && day < openingFrom) continue;
       const a = sums(r.account as string);
       a.opening = a.opening.add(pesa(r.debit)).sub(pesa(r.credit));
@@ -3023,6 +3048,10 @@ async function accountLedger(
       remark:
         remarks.get(`${String(r.referenceType)}:${String(r.referenceName)}`) ??
         null,
+      ...(r.referenceType === 'JournalEntry' &&
+      openingEntries.has(r.referenceName as string)
+        ? { openingEntry: true as const }
+        : {}),
       debit: moneyToString(d),
       credit: moneyToString(c),
       balance: moneyToString(balance),
@@ -3074,6 +3103,7 @@ async function accountLedger(
     },
     openingFrom,
     openingBalance: moneyToString(opening),
+    openingEntries: [...openedBy].map(([name, date]) => ({ name, date })),
     totals: { debit: moneyToString(debit), credit: moneyToString(credit) },
     movement: moneyToString(debit.sub(credit)),
     closingBalance: moneyToString(balance),

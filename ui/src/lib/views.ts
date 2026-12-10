@@ -179,6 +179,8 @@ export interface LedgerLine {
   foreignDebit?: string;
   foreignCredit?: string;
   foreignBalance?: string;
+  /** core2 r132b: an Opening Entry's line (one not starting the books on `from`). */
+  openingEntry?: true;
 }
 
 /** GET /api/view/ledger → { ledger } (agent-tools/VIEW.md, "The ledger"). */
@@ -192,6 +194,8 @@ export interface LedgerView {
   from: string;
   to: string;
   openingBalance: string;
+  /** core2 r132b: the Opening Entries the opening includes (books start on `from`). */
+  openingEntries?: { name: string; date: string }[];
   totals: { debit: string; credit: string };
   closingBalance: string;
   foreignOpeningBalance?: string;

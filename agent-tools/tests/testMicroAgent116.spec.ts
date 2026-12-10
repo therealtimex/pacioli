@@ -15,6 +15,8 @@
  * 2027 is on TT58; group 4 from 2026-06-01; 500 million of 2026 revenue.
  * Synthetic companies and figures (shared rule 9).
  */
+import { spawnSync } from 'child_process';
+import path from 'path';
 import test from 'tape';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
@@ -26,6 +28,8 @@ import {
   handleViewRequest,
 } from 'agent-tools/viewHttp';
 import { invokeAgentTool } from 'agent-tools/invoke';
+import { openingDay } from 'agent-tools/tools/trialBalanceImports';
+import { renderForm } from 'agent-tools/print/formPdf';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -127,7 +131,9 @@ async function refusal(p: Promise<unknown>): Promise<Any> {
     return {
       code: x.code,
       reason: x.details?.reason ?? null,
+      question: x.details?.question ?? null,
       field: x.details?.field ?? null,
+      documentDate: x.details?.documentDate ?? null,
       fields: (x.details?.fields ?? x.details?.issues ?? []).map(
         (i: Any) => i.field
       ),
@@ -176,9 +182,63 @@ test('1. print_accounting_book: no Circular 58 book for a TT132 day (no group th
       'BUSINESS_RULE_VIOLATION',
       'BOOK_NOT_KEPT',
       'BUSINESS_RULE_VIOLATION',
-      'BOOK_NOT_KEPT',
+      'TT132_YEAR_NOT_PRINTED',
     ],
-    'a TT132 year (2026-06): no group there, so the book is neither read nor printed'
+    'a TT132 year (2026-06): no group there, so the book is not read; its print gives the TT132 reason, as the forms do (tools r150, ui r152), not BOOK_NOT_KEPT'
+  );
+  // tools r151 (agent r198's rule): no question id in the words.
+  t.deepEqual(
+    [
+      /Q-\d/.test(r?.message ?? ''),
+      /a question for your accountant/.test(r?.message ?? ''),
+      r?.question,
+    ],
+    [false, true, 'Q-116-2'],
+    'the book print refusal names no question id (details.question keeps Q-116-2)'
+  );
+  // tools r150: the print's refusal names the TT132 days the company is
+  // micro on; a book the group doesn't keep (S1-DNSN, group 1's; A is group
+  // 4 from 2027) is refused for the TT132 year when the period has one, and
+  // only as not kept when it has none.
+  const spansOf = async (book: string, fromDate: string, toDate: string) => {
+    try {
+      await read(A, 'print_accounting_book', { book, fromDate, toDate });
+    } catch (e) {
+      const d = (e as Any).details;
+      return [
+        d?.reason,
+        (d?.spans ?? []).map((x: Any) => `${x.fromDate}..${x.toDate}`),
+      ];
+    }
+    return 'printed';
+  };
+  // verifier-2 r150 S4-1: only "not kept" becomes the TT132 reason; any
+  // other refusal of the read over a TT132 micro day stands as it is.
+  const noParty = await refusal(
+    read(A, 'print_accounting_book', {
+      book: 'VN-S2d-DNSN',
+      fromDate: '2026-06-01',
+      toDate: '2026-06-30',
+      party: 'Không Có Đối Tác (synthetic)',
+    })
+  );
+  t.deepEqual(
+    [noParty?.code, noParty?.reason],
+    ['NOT_FOUND', null],
+    'an unknown party over a TT132 micro month: NOT_FOUND, not the TT132 reason'
+  );
+  t.deepEqual(
+    [
+      await spansOf('VN-S2d-DNSN', '2026-06-01', '2026-06-30'),
+      await spansOf('VN-S1-DNSN', '2026-11-01', '2027-01-31'),
+      await spansOf('VN-S1-DNSN', '2027-01-01', '2027-01-31'),
+    ],
+    [
+      ['TT132_YEAR_NOT_PRINTED', ['2026-06-01..2026-06-30']],
+      ['TT132_YEAR_NOT_PRINTED', ['2026-11-01..2026-12-31']],
+      ['BOOK_NOT_KEPT', ['2027-01-01..2027-01-31']],
+    ],
+    "the print: June 2026 refused for its TT132 days; S1 (not group 4's) across the year end refused for 2026's TT132 days; S1 in 2027 not kept"
   );
   const acrossGot = await read(A, 'get_accounting_book', {
     book: 'VN-S2d-DNSN',
@@ -197,6 +257,63 @@ test('1. print_accounting_book: no Circular 58 book for a TT132 day (no group th
     ],
     [[['2027-01-01', '2027-01-31', 'TT58']], true],
     'a period across the year end: only the TT58 span from 2027-01-01 is the book; no TT132 day in it'
+  );
+  // tools r150 (lead): the lead keeps this print (a book records entries;
+  // its TT58 days are real), on condition that it says on its face which
+  // days it holds and why the others are out: the PDF and the CSV.
+  const acrossCsv = String(
+    (
+      await read(A, 'get_accounting_book', {
+        book: 'VN-S2d-DNSN',
+        fromDate: '2026-12-01',
+        toDate: '2027-01-31',
+        format: 'csv',
+      })
+    ).csv
+  );
+  const tt132 = acrossGot.micro.tt132;
+  const said = (lines: string[]) =>
+    lines.filter((l) => /Circular 132|Thông tư 132/.test(l));
+  t.deepEqual(
+    [
+      tt132?.days,
+      tt132?.note?.en,
+      tt132?.note?.vi,
+      tt132?.note?.pl,
+      said(across.model.notes ?? []),
+      said(acrossCsv.split('\n')).length,
+    ],
+    [
+      [{ fromDate: '2026-12-01', toDate: '2026-12-31' }],
+      'This book starts on 2027-01-01. The days before it (2026-12-01 – 2026-12-31) are in a fiscal year still on Circular 132 (it began before 2026-07-01), so they are not in this book.',
+      'Sổ này bắt đầu từ ngày 2027-01-01. Những ngày trước đó (2026-12-01 – 2026-12-31) thuộc năm tài chính vẫn áp dụng Thông tư 132 (bắt đầu trước ngày 2026-07-01), nên không có trong sổ này.',
+      'Ta księga zaczyna się 2027-01-01. Dni wcześniejsze (2026-12-01 – 2026-12-31) należą do roku obrotowego wciąż objętego okólnikiem 132 (rozpoczętego przed 2026-07-01), więc nie ma ich w tej księdze.',
+      [`${tt132?.note?.vi} / ${tt132?.note?.en}`],
+      1,
+    ],
+    'across the year end: the TT132 days left out, in en/vi/pl (tools r151: its own sentence, ISO dates only); the PDF and the CSV say it (vi / en, as the banner) under the period'
+  );
+  t.ok(
+    (across.model.notes ?? []).some((l: string) =>
+      l.includes('2027-01-01 – 2027-01-31')
+    ) &&
+      acrossCsv.split('\n').some((l) => l.includes('2027-01-01 – 2027-01-31')),
+    'and the days the group keeps it (the part-period note), on both'
+  );
+  const drawn = (await renderForm(across.model)).texts.join(' ');
+  t.ok(
+    drawn.includes('Thông tư 132') && drawn.includes('Circular 132'),
+    'the PDF draws them (not only the model)'
+  );
+  const whole = await read(A, 'print_accounting_book', {
+    book: 'VN-S2d-DNSN',
+    fromDate: '2027-01-01',
+    toDate: '2027-01-31',
+  });
+  t.deepEqual(
+    whole.model.notes,
+    [],
+    'a period wholly kept, with no TT132 day: no lines under the period'
   );
   // The TT132 span the refusal TT132_YEAR_NOT_PRINTED guards can't arise
   // now: a group in a Circular 132 year is refused (verifier-2 r126 S3 4's
@@ -217,6 +334,63 @@ test('1. print_accounting_book: no Circular 58 book for a TT132 day (no group th
     pdf.pages >= 1 && String(pdf.pdfBase64).length > 100,
     'a TT58 period (2027): printed'
   );
+});
+
+test('1c. tools r150: the print’s TT132 reason counts only the days the company is micro on', async (t) => {
+  // A tt133 company with a posting this year: the change into micro waits
+  // for the next fiscal year's start (E), group 4 from then. Before E it
+  // isn't micro, so a book group 4 doesn't keep (S1-DNSN) over a period
+  // across E is refused as not kept, not for a Circular 132 year it was
+  // never micro in; group 4's S2d prints (its kept days are E's year, TT58).
+  const B = await company('tt133');
+  await journal(B, '2026-02-10', [
+    ['1111', 1_000_000],
+    ['5111', -1_000_000],
+  ]);
+  const type = (await handleApprovalsRequest(
+    {
+      method: 'POST',
+      action: 'settings',
+      query: {},
+      body: {
+        organizationType: 'micro',
+        approverId: 'Chủ DN Mẫu',
+        approverKind: 'human',
+        reason: 'into micro',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => B }
+  )) as { status: number; payload: Any };
+  const E: string = type.payload?.organizationTypeRequest?.effectiveFrom;
+  const g = await setGroup(B, 'deduction', 'taxableIncome', E);
+  const shift = (d: string, n: number) =>
+    new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  const period = { fromDate: shift(E, -31), toDate: shift(E, 30) };
+  const s1 = await refusal(
+    read(B, 'print_accounting_book', { book: 'VN-S1-DNSN', ...period })
+  );
+  const s2d = await read(B, 'print_accounting_book', {
+    book: 'VN-S2d-DNSN',
+    ...period,
+  });
+  t.deepEqual(
+    [type.status, /^\d{4}-01-01$/.test(E ?? ''), g.status, s1?.reason],
+    [200, true, 200, 'BOOK_NOT_KEPT'],
+    `micro and group 4 from ${E}: S1-DNSN across it is not kept (tt133 before it, so no TT132 reason)`
+  );
+  t.ok(s2d.pages >= 1, 'S2d-DNSN across the change: printed (its TT58 days)');
+  t.deepEqual(
+    [
+      (s2d.model.notes ?? []).filter((l: string) => /Circular 132/.test(l)),
+      (s2d.model.notes ?? []).length,
+    ],
+    [[], 1],
+    'it says the days its group keeps it, and nothing of Circular 132 (not micro then)'
+  );
+  t.end();
 });
 
 test('1b. B01/B02-DNSN: no PDF or CSV for a Circular 132 year (agent r195, Product/UX r149 S2); the read answers with the note', async (t) => {
@@ -255,7 +429,18 @@ test('1b. B01/B02-DNSN: no PDF or CSV for a Circular 132 year (agent r195, Produ
     Array(4).fill(['BUSINESS_RULE_VIOLATION', 'TT132_YEAR_NOT_PRINTED']),
     'CSV, PDF (B02 and B01) and a period across the year end: refused'
   );
-  t.ok(/Q-116-2/.test(pdf?.message ?? ''), 'the refusal names Q-116-2');
+  // tools r151 (agent r198's rule): the words name no question id;
+  // details.question keeps the code.
+  t.deepEqual(
+    [
+      /Q-\d/.test(pdf?.message ?? ''),
+      /a question for your accountant/.test(pdf?.message ?? ''),
+      pdf?.question,
+      /Q-\d/.test(csv?.message ?? ''),
+    ],
+    [false, true, 'Q-116-2', false],
+    'the refusal names no question id (details.question keeps Q-116-2)'
+  );
 
   // The /api routes: the PDF route and the CSV view.
   const routePdf = await handleStatutoryFormPdfRequest(
@@ -361,7 +546,8 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       s27.lastFiscalYear.question?.id,
       Number(s27.lastFiscalYear.revenue),
       s27.eligibility.inputs.revenue,
-      s27.eligibility.inputs.capital,
+      Number(s27.eligibility.inputs.capital),
+      s27.eligibility.inputs.capitalAsOf,
       s27.eligibility.verdict,
       s27.eligibility.status,
       s27.citExemption.atMostByFigures,
@@ -370,17 +556,18 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       '2026-01-01',
       '2026-12-31',
       true,
-      null,
+      false,
       null,
       'OPERATED_ALL_YEAR',
       500_000_000,
       null,
-      null,
-      'unknown',
+      500_000_000,
+      '2026-12-31',
+      'meets',
       'preview',
       true,
     ],
-    'A, set up on 2026-01-01, first posting 2026-06-15: a full year only by setup, so not known (verifier-2 r127 S3-2): a question for the owner, no figures guessed, unknown'
+    'A, set up on 2026-01-01, first posting 2026-06-15 (founded mid-year, as far as Pacioli knows): not a full year (agent r196 item 4: by the first posting, not setup); capital alone at the last quarter end; meets; the owner may still say it operated all year'
   );
   t.ok(
     /founded|operat/i.test(s27.lastFiscalYear.question?.ask?.en ?? '') &&
@@ -463,6 +650,27 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
     [may.regime, may.group, !!may.missing, may.returns, may.books],
     ['TT132', null, false, [], []],
     "2026-05-10: a TT132 year, no group yet, no returns; nothing asked for, since A's group 4 is already set from 2027-01-01, the first day one may apply (tools r147b)"
+  );
+  // agent r196 item 1: before the first day a group may apply, say when
+  // it can (earliestFrom) and the group set from then (next), or what's
+  // missing (tools r147b's microBooksOn).
+  t.deepEqual(
+    [may.earliestFrom, may.next?.group, may.next?.effectiveFrom],
+    ['2027-01-01', 4, '2027-01-01'],
+    '2026-05-10: groups may apply from 2027-01-01; group 4 is set from then'
+  );
+  const none = await company();
+  const n0 = await read(none, 'get_micro_status', { asOf: '2026-05-10' });
+  t.deepEqual(
+    [
+      n0.group,
+      n0.earliestFrom,
+      n0.next,
+      !!n0.missing,
+      /2027-01-01|01\/01\/2027/.test(JSON.stringify(n0.missing ?? '')),
+    ],
+    [null, '2027-01-01', null, true, true],
+    'no group set: from when one may apply (2027-01-01), and the missing words say so'
   );
   t.deepEqual(
     [
@@ -709,6 +917,22 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     ['CONFLICT', 'OPENING_EXISTS', true, true],
     'an opening before a live one (2027-01-05): refused, naming it and its date'
   );
+  // agent r196 item 3 (verifier agent-verify r142 S3 N8): the day is the
+  // calendar day, east of UTC too. documentDate exactly; and a Date at
+  // local midnight (as a loaded document holds it), which toISOString would
+  // give as the day before in Ho Chi Minh City.
+  t.equal(
+    earlier?.documentDate,
+    '2027-01-05',
+    'documentDate: the calendar day'
+  );
+  t.deepEqual(
+    [openingDay(new Date(2027, 0, 5)), openingDay('2027-01-05')],
+    ['2027-01-05', '2027-01-05'],
+    `a local-midnight Date and a day string: the same day (TZ ${String(
+      process.env.TZ
+    )})`
+  );
   const started = await refusal(
     write(A, 'create_draft_opening_from_tt132', {
       date: '2027-01-01',
@@ -734,6 +958,16 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
   );
   const je = await B.doc.getDoc(ModelNameEnum.JournalEntry, draft.name);
   t.equal(je.submitted, false, 'the journal entry is a draft');
+  // agent r198 (Product/UX r152 S4): the remark the owner reads names no
+  // internal question id; plain words.
+  t.deepEqual(
+    [je.userRemark, /Q-\d/.test(String(je.userRemark))],
+    [
+      'Opening from Circular 132 balances (Circular 58 Art. 11(1)). Preview: the accounts these balances open on are a question for your accountant.',
+      false,
+    ],
+    'the remark: plain words, no question id'
+  );
 
   const unmapped = await refusal(
     write(B, 'create_draft_opening_from_tt132', {
@@ -786,6 +1020,14 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     ['BUSINESS_RULE_VIOLATION', 'TT132_YEAR'],
     'a date in a TT132 year: refused'
   );
+  t.deepEqual(
+    [
+      /Q-\d/.test(tt132year?.message ?? ''),
+      /a question for your accountant/.test(tt132year?.message ?? ''),
+    ],
+    [false, true],
+    'agent r198: its message names no question id (details.question keeps the code)'
+  );
   const other = await company('tt133');
   const notMicro = await refusal(
     write(other, 'create_draft_opening_from_tt132', {
@@ -798,5 +1040,68 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
 
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close();
+  t.end();
+});
+
+// agent r200 item 5 (verifier agent-verify r142 S3-2, N8): the opening's day
+// under a pinned clock east of UTC at 00:30 local, in a child process with
+// tests/clock.cjs (as testClock does), so this spec pins it in every run.
+// At 2027-01-05T00:30+07:00 the instant is still 2027-01-04 in UTC: the
+// day the refusal names (openingDay) is the local 2027-01-05.
+test('N8: under a clock pinned at 00:30 in Ho Chi Minh City, openingDay is the local day', (t) => {
+  const root = path.resolve(__dirname, '..', '..');
+  const clean = { ...process.env };
+  for (const k of [
+    'PACIOLI_TEST_NOW',
+    'PACIOLI_TEST_CLOCK_OFFSET',
+    'NODE_OPTIONS',
+  ])
+    delete clean[k];
+  const code = `
+const { openingDay } = require('agent-tools/tools/trialBalanceImports');
+const now = new Date();
+const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+process.stdout.write(JSON.stringify({
+  utc: now.toISOString().slice(0, 10),
+  now: openingDay(now),
+  midnight: openingDay(midnight),
+}));`;
+  const run = spawnSync(
+    process.execPath,
+    [
+      '--require',
+      path.join(root, 'tests', 'clock.cjs'),
+      '--require',
+      'ts-node/register',
+      '--require',
+      'tsconfig-paths/register',
+      '-e',
+      code,
+    ],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      env: {
+        ...clean,
+        TZ: 'Asia/Ho_Chi_Minh',
+        PACIOLI_TEST_NOW: '2027-01-05T00:30:00+07:00',
+        TS_NODE_COMPILER_OPTIONS: '{"module":"commonjs"}',
+        TS_NODE_TRANSPILE_ONLY: 'true',
+      },
+    }
+  );
+  let out: Record<string, string> | null = null;
+  try {
+    out = JSON.parse(run.stdout) as Record<string, string>;
+  } catch {
+    out = null;
+  }
+  t.deepEqual(
+    out,
+    { utc: '2027-01-04', now: '2027-01-05', midnight: '2027-01-05' },
+    `at 00:30 local the UTC day is the 4th; openingDay gives the 5th (${String(
+      run.stderr
+    ).slice(0, 300)})`
+  );
   t.end();
 });

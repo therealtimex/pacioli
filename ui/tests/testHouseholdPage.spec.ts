@@ -438,6 +438,146 @@ test("issue 112 v2 2: the page prints the status's book; no PDF without one", as
   later.unmount();
 });
 
+test('ui r153 3: the tax status refused for a day the company wasn’t a household: said in words, not the server’s English', async (t) => {
+  asOwner();
+  const m = mocks(() => ({ household: HOUSEHOLD_CROSSED }));
+  (m['lib/useApi'].api as Any).setApprovalSettings = async () => {
+    throw new ApiError(
+      422,
+      'BUSINESS_RULE_VIOLATION',
+      'This company is not a household business on 2026-01-01 (organizationType: tt133); the tax status is for a Vietnamese household business (household, Circular 152/2025) only, from a day it is one.',
+      { reason: 'NOT_HOUSEHOLD', organizationType: 'tt133', asOf: '2026-01-01' }
+    );
+  };
+  const page = await mountPage(PAGE, {
+    route: '/household?from=2026-11-01&to=2026-11-30',
+    mocks: m,
+  });
+  try {
+    (
+      page.byTest('household-tax-status-choice')[1].props.onChange as (
+        e: unknown
+      ) => void
+    )({});
+    const box = page.where('id', 'household-tax-status-reason')[0];
+    for (const key of ['onInput', 'onUpdate:modelValue']) {
+      const h = box?.props[key];
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)(
+            key === 'onInput' ? { target: { value: 'synthetic' } } : 'synthetic'
+          );
+    }
+    await settle();
+    await (
+      page.one('household-tax-status-form')!.props.onSubmit as (
+        e: unknown
+      ) => unknown
+    )({ preventDefault() {} });
+    for (let i = 0; i < 10; i++) await settle(2);
+    t.equal(
+      page.text('household-tax-status-error'),
+      en()
+        ['household.notHouseholdOn'].replace('{date}', '2026-01-01')
+        .replace('{type}', en()['orgType.tt133']),
+      'the day, the type then, in words'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r154 1 (Product/UX r153 S4-4): the tax status refused for a day before the company became a household names the day it became one', async (t) => {
+  asOwner();
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const th =
+    require('../src/lib/typeHistory') as typeof import('../src/lib/typeHistory');
+  const types = {
+    booksStart: '2026-01-01',
+    today: '2026-12-10',
+    dnnForms: false,
+    dnnBooks: false,
+    types: [
+      {
+        organizationType: 'tt133',
+        from: '2026-01-01',
+        to: '2026-02-28',
+        dnnForms: true,
+        dnnBooks: true,
+      },
+      {
+        organizationType: 'household',
+        from: '2026-03-01',
+        to: null,
+        dnnForms: false,
+        dnnBooks: false,
+      },
+    ],
+  };
+  const m = mocks(() => ({ household: HOUSEHOLD_CROSSED }));
+  // The history App.vue reads at sign-in, for this company.
+  th.typeHistory.companyId = ses().session.company?.id ?? null;
+  th.typeHistory.types = types as never;
+  (m['lib/useApi'].api as Any).setApprovalSettings = async () => {
+    throw new ApiError(
+      422,
+      'BUSINESS_RULE_VIOLATION',
+      'This company is not a household business on 2026-01-01 (organizationType: tt133); …',
+      {
+        reason: 'NOT_HOUSEHOLD',
+        organizationType: 'tt133',
+        asOf: '2026-01-01',
+      }
+    );
+  };
+  const page = await mountPage(PAGE, {
+    route: '/household?from=2026-11-01&to=2026-11-30',
+    mocks: m,
+  });
+  try {
+    (
+      page.byTest('household-tax-status-choice')[1].props.onChange as (
+        e: unknown
+      ) => void
+    )({});
+    const box = page.where('id', 'household-tax-status-reason')[0];
+    for (const key of ['onInput', 'onUpdate:modelValue']) {
+      const h = box?.props[key];
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)(
+            key === 'onInput' ? { target: { value: 'synthetic' } } : 'synthetic'
+          );
+    }
+    await settle();
+    await (
+      page.one('household-tax-status-form')!.props.onSubmit as (
+        e: unknown
+      ) => unknown
+    )({ preventDefault() {} });
+    for (let i = 0; i < 10; i++) await settle(2);
+    t.equal(
+      page.text('household-tax-status-error'),
+      en()
+        ['household.notHouseholdUntil'].replace('{date}', '2026-01-01')
+        .replace('{type}', en()['orgType.tt133'])
+        .split('{from}')
+        .join('2026-03-01'),
+      'the day refused, the type then, and the day it became a household'
+    );
+    t.equal(
+      th.householdFromAfter(types, '2026-03-01'),
+      null,
+      'a household already that day: no later day'
+    );
+  } finally {
+    th.clearTypeHistory();
+    page.unmount();
+  }
+  t.end();
+});
+
 test('issue 112 v2 3: the owner sets the tax status on the page, through the audited settings call', async (t) => {
   asOwner();
   reads = [];

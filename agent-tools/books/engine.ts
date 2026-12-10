@@ -833,6 +833,7 @@ export async function trialBalanceRows(
   excludeClosingEntries = false
 ) {
   const out = (await getTrialBalance.run(ctx, {
+    bookStartOpening: false,
     fromDate: args.fromDate,
     toDate: args.toDate,
     ...(byParty ? { byParty: true } : {}),

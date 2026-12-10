@@ -76,6 +76,11 @@ export interface PeriodCloseCheck {
   trialBalance: {
     balanced: boolean;
     totals: Record<string, string>;
+    /**
+     * core2 r133: the Opening Entries that start the books on fromDate,
+     * in the totals' opening (as Trial balance shows them).
+     */
+    openingEntries?: { name: string; date: string }[];
   } | null;
   lock: {
     lockDate: string | null;

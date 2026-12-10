@@ -771,6 +771,8 @@ export interface LedgerLineView {
   foreignDebit?: string;
   foreignCredit?: string;
   foreignBalance?: string;
+  /** core2 r132b: the line is an Opening Entry's (one not starting the books on `from`). */
+  openingEntry?: true;
 }
 
 /** GET /api/view/ledger: one account's (or a group's) posted lines. */
@@ -795,6 +797,11 @@ export interface LedgerView {
   /** #72: where the opening starts (null: the first row). */
   openingFrom: string | null;
   openingBalance: string;
+  /**
+   * core2 r132b: the Opening Entries in the opening: those starting the
+   * books on `from`, read as the opening (as the trial balance), not lines.
+   */
+  openingEntries: { name: string; date: string }[];
   totals: { debit: string; credit: string };
   /** #72: debit − credit in the period: a statement figure's own. */
   movement: string;

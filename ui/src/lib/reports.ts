@@ -464,7 +464,41 @@ export interface FormSummary {
   status: 'preview' | string;
   statusNote: string | null;
   applies: boolean;
+  /**
+   * core2 r135 (issue 110): an interim statement (Circular 99's B01a-DN,
+   * B02a-DN, B03a-DN), read for one of the fiscal year's quarters or its
+   * first half (`periods`, the year of the list's asOf), whatever its kind.
+   */
+  interim?: boolean;
+  /** core2 r136b: the full or the condensed interim set (Art. 16(1)). */
+  interimSet?: 'full' | 'condensed';
+  periods?: InterimPeriodChoice[];
 }
+
+/** core2 r135: a quarter of the fiscal year (Q1–Q4), or its first half (H1). */
+export interface InterimPeriodChoice {
+  key: 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'H1';
+  name: Bilingual;
+  fromDate: string;
+  toDate: string;
+}
+
+/**
+ * core2 r135: how a form takes its dates: an interim statement takes its
+ * period (from, to) even when it is at a date (B01a-DN, at the period's
+ * end).
+ */
+export const formDates = (
+  f: Pick<FormSummary, 'kind' | 'interim'>
+): 'position' | 'period' => (f.interim ? 'period' : f.kind);
+
+/** core2 r135: the interim period from..to is, or null. */
+export const interimPeriodIn = (
+  f: Pick<FormSummary, 'periods'>,
+  from: string,
+  to: string
+): InterimPeriodChoice | null =>
+  (f.periods ?? []).find((p) => p.fromDate === from && p.toDate === to) ?? null;
 
 /**
  * ui r146 (issue 110-5): the organization type a Vietnamese form is for, by
@@ -556,6 +590,20 @@ export interface StatutoryForm {
     toDate?: string;
   }[];
   lines: FormLine[];
+  /**
+   * core2 r135 (issue 110): an interim statement's period, and the readings
+   * Pacioli shows where the circular is unclear (`question`: the team's
+   * id, never shown; `words`: the owner's words).
+   */
+  interim?: {
+    key: InterimPeriodChoice['key'];
+    kind: 'quarter' | 'half';
+    fromDate: string;
+    toDate: string;
+    fiscalYearStart: string;
+    name: Bilingual;
+    readings: { question: string; words: Bilingual }[];
+  };
   coverage: {
     unmapped: { account: string; accountNumber: string | null }[];
     overlapping: { account: string; accountNumber?: string | null }[];
@@ -608,6 +656,14 @@ export interface StatutoryForm {
     required?: boolean | null;
     due?: string | null;
     words?: { local: string; en: string } | null;
+  } | null;
+  /**
+   * agent r195 (issue 116): a Circular 58 form whose date or period touches
+   * a fiscal year still on Circular 132: those years. Shown, never printed
+   * (its CSV and PDF are refused, TT132_YEAR_NOT_PRINTED).
+   */
+  regime?: {
+    tt132: { fiscalYearStart: string; fiscalYearEnd: string }[];
   } | null;
   csv?: string;
 }

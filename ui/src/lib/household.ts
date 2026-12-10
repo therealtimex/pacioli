@@ -209,3 +209,34 @@ export const isFigure = (v: string) => /^-?\d+(\.\d+)?$/.test(v);
  * gallery's build check takes "x.local" for a local host name.
  */
 export const localText = ({ local }: { local: string }) => local;
+
+/**
+ * ui r153 (verifier-2 r113 S4-2): the server's NOT_HOUSEHOLD refusal (the
+ * household page, its PDF, the tax status) in the reader's words, never
+ * "BUSINESS_RULE_VIOLATION: This company is not a household business …";
+ * null for any other error.
+ */
+export function notHouseholdWords(
+  err: unknown,
+  t: (key: string, vars?: Record<string, string>) => string,
+  typeWordsOf: (type: string | null | undefined) => string,
+  /** ui r154: the first day after `asOf` the company is one, when known. */
+  householdFrom: (asOf: string) => string | null = () => null
+): string | null {
+  const e = err as { code?: unknown; details?: unknown } | null;
+  const d = (e?.details ?? null) as {
+    reason?: unknown;
+    organizationType?: unknown;
+    asOf?: unknown;
+  } | null;
+  if (d?.reason !== 'NOT_HOUSEHOLD') return null;
+  const type =
+    typeof d.organizationType === 'string' && d.organizationType
+      ? typeWordsOf(d.organizationType)
+      : t('forms.otherType.noType');
+  if (typeof d.asOf !== 'string') return t('household.notHousehold', { type });
+  const from = householdFrom(d.asOf);
+  return from
+    ? t('household.notHouseholdUntil', { date: d.asOf, type, from })
+    : t('household.notHouseholdOn', { date: d.asOf, type });
+}

@@ -29,6 +29,7 @@ import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { decideBatch } from 'agent-tools/batches';
 import { invokeAgentTool } from 'agent-tools/invoke';
+import { handleViewRequest } from 'agent-tools/viewHttp';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
 import {
   closeCore,
@@ -1050,6 +1051,600 @@ test('116-3 (verifier-2 r127 S3 1): books that start mid-year inside the span: B
   );
   t.end();
 });
+
+/*
+ * core2 r132 item 1 (bookkeeper, v0.4.9 check item 1): Reports → Trial
+ * balance and get_trial_balance follow B01, F01 and the TT133 trial
+ * balance: an Opening Entry that starts the books on the period's first
+ * day is the opening, not the period's; any other row is the period's.
+ */
+const tbRow = (tb: Any, name: string, party?: string | null) =>
+  tb.accounts.find(
+    (a: Any) =>
+      (a.accountNumber === name || a.account === name) &&
+      (party === undefined || a.party === party)
+  );
+const tbCols = (r: Any) =>
+  r
+    ? [
+        r.openingDebit,
+        r.openingCredit,
+        r.debit,
+        r.credit,
+        r.closingDebit,
+        r.closingCredit,
+      ]
+    : null;
+const tbTotals = (tb: Any) => [
+  tb.totals.openingDebit,
+  tb.totals.openingCredit,
+  tb.totals.debit,
+  tb.totals.credit,
+  tb.balanced,
+];
+
+test('r132 item 1: get_trial_balance, B: the day-one Opening Entry is the opening; the day-one expense the year’s', async (t) => {
+  const tb = await read(B, 'get_trial_balance', YEAR);
+  t.deepEqual(
+    [tbCols(tbRow(tb, '1111')), tbCols(tbRow(tb, '4111'))],
+    [
+      [M(20), M(0), M(0), M(5), M(15), M(0)],
+      [M(0), M(200), M(0), M(0), M(0), M(200)],
+    ],
+    '1111 opens at 20 and pays 5 in the year; 4111 opens at 200 Có'
+  );
+  t.deepEqual(
+    tbTotals(tb),
+    [M(200), M(200), M(5), M(5), true],
+    'opening 200 = 200, the year 5 = 5, balanced (as F01)'
+  );
+  const tt133 = await read(B, 'get_trial_balance_tt133', YEAR);
+  const r111 = tt133.rows.find((r: Any) => r.accountNumber === '111');
+  t.equal(
+    Number(tbRow(tb, '1111').openingDebit),
+    Number(r111.openingDebit),
+    'the same opening as the TT133 trial balance'
+  );
+  // Over a period starting on another day, the entry is in the opening as
+  // before (it is before the period).
+  const feb = await read(B, 'get_trial_balance', {
+    fromDate: '2026-02-01',
+    toDate: '2026-12-31',
+  });
+  t.deepEqual(
+    tbCols(tbRow(feb, '1111')),
+    [M(15), M(0), M(0), M(0), M(15), M(0)],
+    'from 02-01: 1111 opens at 15'
+  );
+  // Asked for the old reading.
+  const asPosted = await read(B, 'get_trial_balance', {
+    ...YEAR,
+    bookStartOpening: false,
+  });
+  t.deepEqual(
+    tbCols(tbRow(asPosted, '1111')),
+    [M(0), M(0), M(20), M(5), M(15), M(0)],
+    'bookStartOpening: false: the Opening Entry is the period’s, as posted'
+  );
+  t.end();
+});
+
+test('r132 item 1: get_trial_balance, C and E: an Opening Entry after earlier rows, or not on the period’s first day, is the period’s', async (t) => {
+  const c = await read(C, 'get_trial_balance', YEAR);
+  t.deepEqual(
+    [tbCols(tbRow(c, '1111')), tbCols(tbRow(c, '1121'))],
+    [
+      [M(0), M(0), M(10), M(0), M(10), M(0)],
+      [M(100), M(0), M(0), M(0), M(100), M(0)],
+    ],
+    'C: 100 from 2025 is the opening; the 2026 Opening Entry (10) is the year’s'
+  );
+  const e = await read(E, 'get_trial_balance', YEAR);
+  t.deepEqual(
+    tbCols(tbRow(e, '1121')),
+    [M(0), M(0), M(70), M(0), M(70), M(0)],
+    'E over the year: the 04-01 opening is inside the period, the year’s'
+  );
+  const fromStart = await read(E, 'get_trial_balance', {
+    fromDate: '2026-04-01',
+    toDate: '2026-12-31',
+  });
+  t.deepEqual(
+    tbCols(tbRow(fromStart, '1121')),
+    [M(70), M(0), M(0), M(0), M(70), M(0)],
+    'E from 04-01, the day its books start: the opening'
+  );
+  t.end();
+});
+
+test('r132 item 1: get_trial_balance byParty: two customers on opposite sides of 131 open apart', async (t) => {
+  const G = await company({});
+  for (const name of ['KH Mẫu Q1 (synthetic)', 'KH Mẫu Q2 (synthetic)'])
+    await G.doc
+      .getNewDoc(ModelNameEnum.Party, { name, role: 'Customer' })
+      .sync();
+  await journal(
+    G,
+    '2026-01-01',
+    [
+      ['131', 30, 'KH Mẫu Q1 (synthetic)'],
+      ['131', -10, 'KH Mẫu Q2 (synthetic)'],
+      ['4111', -20],
+    ],
+    'Opening Entry'
+  );
+  const tb = await read(G, 'get_trial_balance', { ...YEAR, byParty: true });
+  t.deepEqual(
+    [
+      tbCols(tbRow(tb, '131', 'KH Mẫu Q1 (synthetic)')),
+      tbCols(tbRow(tb, '131', 'KH Mẫu Q2 (synthetic)')),
+    ],
+    [
+      [M(30), M(0), M(0), M(0), M(30), M(0)],
+      [M(0), M(10), M(0), M(0), M(0), M(10)],
+    ],
+    'Q1 opens at 30 Nợ, Q2 at 10 Có, nothing in the year'
+  );
+  t.deepEqual(
+    tbTotals(tb),
+    [M(30), M(30), M(0), M(0), true],
+    'balanced, by party'
+  );
+  t.end();
+});
+
+test('r132 item 1: get_trial_balance, India: a 1 April opening that starts the books is the opening; one after earlier rows is the year’s', async (t) => {
+  const india = (name: string) =>
+    company({
+      country: 'India',
+      companyName: name,
+      bankName: 'Bank',
+      fiscalYearStart: '2026-04-01',
+      fiscalYearEnd: '2027-03-31',
+    });
+  const I1 = await india('TB Opening One Pvt Ltd');
+  await journal(
+    I1,
+    '2026-04-01',
+    [
+      ['Bank', 100],
+      ['Shareholders Funds', -100],
+    ],
+    'Opening Entry'
+  );
+  const I2 = await india('TB Opening Two Pvt Ltd');
+  await journal(I2, '2026-03-15', [
+    ['Bank', 40],
+    ['Shareholders Funds', -40],
+  ]);
+  await journal(
+    I2,
+    '2026-04-01',
+    [
+      ['Bank', 10],
+      ['Shareholders Funds', -10],
+    ],
+    'Opening Entry'
+  );
+  const span = { fromDate: '2026-04-01', toDate: '2027-03-31' };
+  const t1 = await read(I1, 'get_trial_balance', span);
+  const t2 = await read(I2, 'get_trial_balance', span);
+  t.deepEqual(
+    [tbCols(tbRow(t1, 'Bank')), tbCols(tbRow(t2, 'Bank'))],
+    [
+      [M(100), M(0), M(0), M(0), M(100), M(0)],
+      [M(40), M(0), M(10), M(0), M(50), M(0)],
+    ],
+    'I1: opens at 100 (as Schedule III); I2: 40 from March opens, the opening entry’s 10 is the year’s'
+  );
+  t.end();
+});
+
+/*
+ * core2 r132b item 1 (Product/UX r132 S3-1): the ledger a trial balance row
+ * links to opens by the same rule: an Opening Entry that starts the books
+ * on `from` is its opening (and named), not a row of the period.
+ */
+async function getView(fyo: Fyo, route: string, query: Record<string, string>) {
+  const out = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: route as Any,
+      query,
+      params: {},
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as Any;
+  if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
+  return out.payload;
+}
+const ledgerOf = async (fyo: Fyo, code: string, from: string, to: string) =>
+  (
+    await getView(fyo, 'ledger', {
+      account: code.match(/^\d/)
+        ? (await getAccountByCode(fyo, code))!.name
+        : code,
+      from,
+      to,
+    })
+  ).ledger;
+const ledgerCols = (l: Any) => [
+  l.openingBalance,
+  l.totals.debit,
+  l.totals.credit,
+  l.closingBalance,
+  l.count,
+];
+const openingNames = async (fyo: Fyo) =>
+  (
+    (await fyo.db.getAllRaw('JournalEntry', {
+      fields: ['name'],
+      filters: { entryType: 'Opening Entry' },
+    })) as { name: string }[]
+  ).map((r) => r.name);
+
+test('r132b item 1: B, the ledger opens as the trial balance row it is linked from', async (t) => {
+  const tb = (
+    await getView(B, 'trial-balance', { from: '2026-01-01', to: '2026-12-31' })
+  ).trialBalance;
+  const l = await ledgerOf(B, '1111', '2026-01-01', '2026-12-31');
+  t.deepEqual(
+    ledgerCols(l),
+    [M(20), M(0), M(5), M(15), 1],
+    '1111: opening 20 (the Opening Entry), the year 0 / 5, closing 15; one row, the day-one expense'
+  );
+  const row = tbRow(tb, '1111');
+  t.deepEqual(
+    [l.openingBalance, l.totals.debit, l.totals.credit],
+    [row.openingDebit, row.debit, row.credit],
+    'the same opening and period as the Trial balance row'
+  );
+  t.deepEqual(
+    l.openingEntries,
+    [{ name: (await openingNames(B))[0], date: '2026-01-01' }],
+    'the opening names its Opening Entry'
+  );
+  t.ok(
+    l.lines.every((x: Any) => !x.openingEntry),
+    'no line is the Opening Entry'
+  );
+  const feb = await ledgerOf(B, '1111', '2026-02-01', '2026-12-31');
+  t.deepEqual(
+    [ledgerCols(feb), feb.openingEntries],
+    [[M(15), M(0), M(0), M(15), 0], []],
+    'from 02-01: opens at 15 as before, no entry named'
+  );
+  t.end();
+});
+
+test('r132b item 1: C, an Opening Entry after earlier rows is a line of the year, marked as one', async (t) => {
+  const l = await ledgerOf(C, '1111', '2026-01-01', '2026-12-31');
+  t.deepEqual(
+    [ledgerCols(l), l.openingEntries],
+    [[M(0), M(10), M(0), M(10), 1], []],
+    '1111: opening 0, the Opening Entry’s 10 in the year'
+  );
+  t.deepEqual(
+    l.lines.map((x: Any) => [x.referenceName, x.openingEntry]),
+    [[(await openingNames(C))[0], true]],
+    'its line says it is the Opening Entry'
+  );
+  t.end();
+});
+
+test('r132b item 1: India, the ledger opens on 1 April with the opening that starts the books', async (t) => {
+  const I = await company({
+    country: 'India',
+    companyName: 'Ledger Opening Pvt Ltd',
+    bankName: 'Bank',
+    fiscalYearStart: '2026-04-01',
+    fiscalYearEnd: '2027-03-31',
+  });
+  await journal(
+    I,
+    '2026-04-01',
+    [
+      ['Bank', 100],
+      ['Shareholders Funds', -100],
+    ],
+    'Opening Entry'
+  );
+  await journal(I, '2026-04-01', [
+    ['Bank', -1],
+    ['Shareholders Funds', 1],
+  ]);
+  const l = await ledgerOf(I, 'Bank', '2026-04-01', '2027-03-31');
+  const tb = await read(I, 'get_trial_balance', {
+    fromDate: '2026-04-01',
+    toDate: '2027-03-31',
+  });
+  t.deepEqual(
+    [ledgerCols(l), tbCols(tbRow(tb, 'Bank'))],
+    [
+      [M(100), M(0), M(1), M(99), 1],
+      [M(100), M(0), M(0), M(1), M(99), M(0)],
+    ],
+    'Bank: opens at 100 in both; the same day’s other entry (1) is the year’s'
+  );
+  t.end();
+});
+
+/**
+ * core2 r133 item 1 (the lead's 12-10 decision): period close's preview
+ * shows the trial balance as Trial balance does, the Opening Entry that
+ * starts the books in the opening; what close computes doesn't move.
+ */
+test('r133 item 1: B, period close shows the opening and the year as Trial balance; its check is as posted', async (t) => {
+  const check = await read(B, 'get_period_close_check', YEAR);
+  const tb = await read(B, 'get_trial_balance', YEAR);
+  const posted = await read(B, 'get_trial_balance', {
+    ...YEAR,
+    bookStartOpening: false,
+  });
+  t.deepEqual(
+    check.trialBalance.totals,
+    tb.totals,
+    'its totals: opening 200 = 200, the year 5 = 5 (Trial balance’s)'
+  );
+  t.deepEqual(
+    check.trialBalance.openingEntries,
+    (await openingNames(B)).map((name) => ({ name, date: '2026-01-01' })),
+    'the entry that starts the books, named with its day'
+  );
+  t.deepEqual(
+    [check.trialBalance.balanced, posted.balanced, tbTotals(posted)],
+    [true, true, [M(0), M(0), M(205), M(205), true]],
+    'balanced read as posted, as before (the entry is the year’s there)'
+  );
+});
+
+test('r133 item 1: C, no entry starts the books: the check’s trial balance as before, no openingEntries key', async (t) => {
+  const check = await read(C, 'get_period_close_check', YEAR);
+  const posted = await read(C, 'get_trial_balance', {
+    ...YEAR,
+    bookStartOpening: false,
+  });
+  t.deepEqual(
+    check.trialBalance,
+    { balanced: posted.balanced, totals: posted.totals },
+    'balanced and totals as posted, keys as before'
+  );
+});
+
+test('r133 item 1: B, the closing entries are byte-identical to the base’s (c5749ae8)', async (t) => {
+  const out = await read(B, 'create_draft_closing_entries', {
+    idempotencyKey: k('close'),
+    ...who,
+    toDate: YEAR.toDate,
+  });
+  // The answer as the base (lead-master c5749ae8, before this round) gave
+  // it: every draft's lines, dates and contentHash.
+  t.equal(
+    JSON.stringify(out),
+    JSON.stringify(BASE_CLOSING),
+    'as the base drafted them'
+  );
+});
+/** create_draft_closing_entries on B for 2026, recorded at c5749ae8. */
+const BASE_CLOSING = {
+  fromDate: '2026-01-01',
+  toDate: '2026-12-31',
+  pack: 'TT133',
+  currency: 'VND',
+  summaryAccount: '911 - Xác định kết quả kinh doanh',
+  retainedEarningsAccount: '4212 - Lợi nhuận sau thuế chưa phân phối năm nay',
+  profit: '-5000000.00',
+  entries: [
+    {
+      purpose: 'expense',
+      journalEntry: {
+        schemaName: 'JournalEntry',
+        name: 'JV-1003',
+        status: 'Draft',
+        submitted: false,
+        cancelled: false,
+        entryType: 'Closing Entry',
+        date: '2026-12-31',
+        referenceNumber: null,
+        referenceDate: null,
+        userRemark: 'Kết chuyển chi phí 2026-01-01..2026-12-31 sang 911',
+        accounts: [
+          {
+            account: '6422 - Chi phí quản lý doanh nghiệp',
+            debit: '0.00',
+            credit: '5000000.00',
+          },
+          {
+            account: '911 - Xác định kết quả kinh doanh',
+            debit: '5000000.00',
+            credit: '0.00',
+          },
+        ],
+        contentHash:
+          '21d7a5229c9d061635b9e47fdea8f0dc6ed9a85d35b9a0a0720bbdda4e0fe558',
+        postedToLedger: false,
+        ledgerEntries: [],
+      },
+    },
+    {
+      purpose: 'result',
+      journalEntry: {
+        schemaName: 'JournalEntry',
+        name: 'JV-1004',
+        status: 'Draft',
+        submitted: false,
+        cancelled: false,
+        entryType: 'Closing Entry',
+        date: '2026-12-31',
+        referenceNumber: null,
+        referenceDate: null,
+        userRemark: 'Kết chuyển lỗ 2026-01-01..2026-12-31 từ 911 sang 4212',
+        accounts: [
+          {
+            account: '911 - Xác định kết quả kinh doanh',
+            debit: '0.00',
+            credit: '5000000.00',
+          },
+          {
+            account: '4212 - Lợi nhuận sau thuế chưa phân phối năm nay',
+            debit: '5000000.00',
+            credit: '0.00',
+          },
+        ],
+        contentHash:
+          '14f2e7dbc82896a76ba13a50060e31c94f00171568ce437624046dd67b244ab6',
+        postedToLedger: false,
+        ledgerEntries: [],
+      },
+    },
+    {
+      purpose: 'yearStart',
+      journalEntry: {
+        schemaName: 'JournalEntry',
+        name: 'JV-1005',
+        status: 'Draft',
+        submitted: false,
+        cancelled: false,
+        entryType: 'Closing Entry',
+        date: '2027-01-01',
+        referenceNumber: null,
+        referenceDate: null,
+        userRemark:
+          'Kết chuyển lỗ chưa phân phối từ 4212 sang 4211, đầu năm tài chính 2027-01-01',
+        accounts: [
+          {
+            account: '4211 - Lợi nhuận sau thuế chưa phân phối năm trước',
+            debit: '5000000.00',
+            credit: '0.00',
+          },
+          {
+            account: '4212 - Lợi nhuận sau thuế chưa phân phối năm nay',
+            debit: '0.00',
+            credit: '5000000.00',
+          },
+        ],
+        contentHash:
+          'cadcbb562978a3562229106b911623149c0012d402ba6fb623e751badcc9ddeb',
+        postedToLedger: false,
+        ledgerEntries: [],
+      },
+    },
+  ],
+  drafts: [
+    {
+      schemaName: 'JournalEntry',
+      name: 'JV-1003',
+    },
+    {
+      schemaName: 'JournalEntry',
+      name: 'JV-1004',
+    },
+    {
+      schemaName: 'JournalEntry',
+      name: 'JV-1005',
+    },
+  ],
+  alreadyPosted: [],
+  unclosedBefore: [],
+  yearStart: {
+    date: '2027-01-01',
+    amount: '5000000.00',
+    direction: 'loss',
+    from: '4212 - Lợi nhuận sau thuế chưa phân phối năm nay',
+    to: '4211 - Lợi nhuận sau thuế chưa phân phối năm trước',
+  },
+};
+
+/**
+ * core2 r134 item 0 (verifier-2 r133 S4): get_period_close_check byte for
+ * byte for a US company whose books start with an Opening Entry (the case
+ * testVnYearStart's 20889e51 hash doesn't cover), recorded at a5689b8b.
+ */
+test('r134 item 0: a US company whose books start with an Opening Entry: get_period_close_check byte for byte', async (t) => {
+  const US = await company({
+    country: 'United States',
+    companyName: 'Opening Check Golden Inc',
+    bankName: 'Bank',
+  });
+  await journal(
+    US,
+    '2026-01-01',
+    [
+      ['Cash', 100],
+      ['Retained Earnings', -100],
+    ],
+    'Opening Entry'
+  );
+  await journal(US, '2026-03-10', [
+    ['Cash', 5],
+    ['Sales', -5],
+  ]);
+  const check = await read(US, 'get_period_close_check', YEAR);
+  t.deepEqual(
+    [
+      check.trialBalance.balanced,
+      check.trialBalance.totals.openingDebit,
+      check.trialBalance.totals.debit,
+      check.trialBalance.openingEntries.length,
+    ],
+    [true, '100000000.00', '5000000.00', 1],
+    'the opening is the entry; the year is the sale'
+  );
+  t.equal(
+    JSON.stringify(check),
+    JSON.stringify(US_CLOSE_CHECK),
+    'the whole answer, as recorded at a5689b8b'
+  );
+});
+/** get_period_close_check on that company for 2026, recorded at a5689b8b. */
+const US_CLOSE_CHECK = {
+  fromDate: '2026-01-01',
+  toDate: '2026-12-31',
+  currency: 'USD',
+  ready: true,
+  drafts: {
+    count: 0,
+    documents: [],
+  },
+  openApprovals: {
+    count: 0,
+    approvals: [],
+    batches: [],
+  },
+  unreconciledBankLines: {
+    count: 0,
+    lines: [],
+  },
+  trialBalance: {
+    balanced: true,
+    totals: {
+      openingDebit: '100000000.00',
+      openingCredit: '100000000.00',
+      debit: '5000000.00',
+      credit: '5000000.00',
+      closingDebit: '105000000.00',
+      closingCredit: '105000000.00',
+    },
+    openingEntries: [
+      {
+        name: 'JV-1001',
+        date: '2026-01-01',
+      },
+    ],
+  },
+  lock: {
+    lockDate: null,
+    lastChange: null,
+    periodLocked: false,
+  },
+  yearEnd: {
+    fiscalYearEnd: '2026-12-31',
+    closingEntries: [],
+    closingDrafts: [],
+    foreignInvoicesNotRevalued: [],
+  },
+};
 
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close().catch(() => undefined);

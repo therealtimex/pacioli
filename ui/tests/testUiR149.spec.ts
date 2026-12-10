@@ -215,8 +215,8 @@ for (const lang of LANGS) {
       t.ok(
         basis === m['setup.microEligibilityBasis'] &&
           basis.includes('80/2021') &&
-          basis.includes('Q-116-1'),
-        'its basis: Decree 80/2021, open question Q-116-1'
+          !basis.includes('Q-116'),
+        'its basis: Decree 80/2021, a question for the accountant (ui r152: no internal id)'
       );
       for (const row of MICRO_CRITERIA) {
         t.ok(
@@ -557,7 +557,12 @@ for (const lang of LANGS) {
 const VAT_SAMPLE = async () =>
   (await import('../gallery/sample/vatReturn')) as Any;
 
-async function vatPage(type: string, group: number | null, lang: Lang) {
+async function vatPage(
+  type: string,
+  group: number | null,
+  lang: Lang,
+  next: Any = undefined
+) {
   asOwner(lang, type);
   const reads: Any[] = [];
   const sample = await VAT_SAMPLE();
@@ -573,7 +578,11 @@ async function vatPage(type: string, group: number | null, lang: Lang) {
           return {
             accountingBooks: {
               ...R149.microBooks2027,
-              micro: { ...R149.microBooks2027.micro, group },
+              micro: {
+                ...R149.microBooks2027.micro,
+                group,
+                ...(next === undefined ? {} : { next }),
+              },
             },
           };
         return { vatReturn: ret };
@@ -621,10 +630,64 @@ test('ui r149 2: 01/GTGT on a household’s and a micro’s menu says which form
   t.end();
 });
 
+// tools r151 (verify2 r108 S4): no group on the period's last day, but one
+// recorded to apply from a later day (a Circular 132 year's, tools r147c).
+test('tools r151: a micro with a group recorded for later: the line names it and its first day; next null: as before', async (t) => {
+  const NEXT = {
+    effectiveFrom: '2027-01-01',
+    recordedFrom: '2026-08-01',
+    group: 3,
+    words: { en: 'x', vi: 'x', pl: 'x' },
+    books: [],
+  };
+  for (const lang of LANGS) {
+    const m = words(lang);
+    for (const [next, key, fill] of [
+      [
+        NEXT,
+        'vatReturn.notTheirs.microRecorded',
+        // pl's dates as the page shows them (day.month.year).
+        { group: '3', date: lang === 'pl' ? '01.01.2027' : '2027-01-01' },
+      ],
+      [null, 'vatReturn.notTheirs.microNoGroup', { group: '' }],
+    ] as const) {
+      const { page } = await vatPage('micro', null, lang, next);
+      try {
+        const said = page.one('vat-return-not-theirs');
+        t.equal(
+          said ? flat(said) : '',
+          fillIn(m[key], fill),
+          `${lang} next ${next ? 'group 3 from 2027-01-01' : 'null'}: ${key}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+    t.ok(
+      /\b3\b/.test(
+        fillIn(m['vatReturn.notTheirs.microRecorded'], {
+          group: '3',
+          date: '2027-01-01',
+        })
+      ) &&
+        m['vatReturn.notTheirs.microRecorded'].startsWith(
+          m['vatReturn.notTheirs.microNoGroup'].split(':')[0]
+        ),
+      `${lang}: the same opening ("no group applies"), then the recorded group`
+    );
+  }
+  t.end();
+});
+
 test('ui r149 2b: the words name the forms as a preview, for an accountant to confirm', (t) => {
   for (const lang of LANGS) {
     const m = words(lang);
-    for (const k of ['household', 'microPercent', 'microNoGroup']) {
+    for (const k of [
+      'household',
+      'microPercent',
+      'microNoGroup',
+      'microRecorded',
+    ]) {
       const w = m[`vatReturn.notTheirs.${k}`];
       t.ok(
         /01\/CNKD|04\/GTGT/.test(w) && /01\/GTGT/.test(w),

@@ -165,13 +165,21 @@ export class AccountingSettings extends Doc {
       template !== was('einvoiceTemplate') || series !== was('einvoiceSeries');
     if (!pairChanged && !(on && !wasOn)) return;
 
-    const { issue } = einvoiceSymbolOf(template, series);
-    // A series with no template yet: not set yet, while e-invoicing is off.
-    if (issue === 'template' && !template && !on) return;
+    // A series with no template yet: not set yet, while e-invoicing is off
+    // (the series itself is still checked).
+    const issue = einvoiceSymbolOf(template, series).issues.filter(
+      (i) => on || i !== 'templateMissing'
+    )[0];
+    if (issue === 'templateMissing') {
+      throw new ValidationError(
+        this.fyo
+          .t`No e-invoice template (mẫu số) is set: while e-invoicing is on, it must be one digit from 1 to 9 (Circular 91/2026 Art. 4). The symbol is the template, then the six-character series, such as 1 and C26TAA (printed 1C26TAA).`
+      );
+    }
     if (issue === 'template') {
       throw new ValidationError(
         this.fyo
-          .t`The e-invoice template (mẫu số) must be one digit from 1 to 9 when a series is set (Circular 91/2026 Art. 4; while e-invoicing is on, it can't be left empty): the symbol is the template, then the six-character series, such as 1 and C26TAA (printed 1C26TAA).`
+          .t`The e-invoice template (mẫu số) must be one digit from 1 to 9 (Circular 91/2026 Art. 4): the symbol is the template, then the six-character series, such as 1 and C26TAA (printed 1C26TAA).`
       );
     }
     if (issue === 'templateDigit') {

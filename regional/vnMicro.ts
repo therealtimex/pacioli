@@ -388,11 +388,22 @@ export interface MicroEligibility {
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
+/** Decree 80's "does not meet" words, with the criteria's words. */
+function notMeetingNote(words: MicroWords): MicroWords {
+  return {
+    en: `By these figures the company does not meet Decree 80/2021's micro-enterprise criteria (${words.en}). Nothing is refused: the company declares its own size. A company that stops qualifying keeps Circular 58 to the end of the fiscal year and changes regime from the next (Circular 58/2026 Art. 4(2)).`,
+    vi: `Theo các số liệu này, doanh nghiệp không đáp ứng tiêu chí doanh nghiệp siêu nhỏ của Nghị định 80/2021 (${words.vi}). Không có gì bị từ chối: doanh nghiệp tự xác định quy mô. Doanh nghiệp không còn thuộc đối tượng được áp dụng Thông tư 58 đến hết năm tài chính hiện tại và áp dụng chế độ kế toán phù hợp từ năm tài chính kế tiếp (Thông tư 58/2026 Điều 4 khoản 2).`,
+    pl: `Według tych liczb spółka nie spełnia kryteriów mikroprzedsiębiorstwa z rozporządzenia 80/2021 (${words.pl}). Niczego się nie odrzuca: spółka sama deklaruje swoją wielkość. Spółka, która przestaje je spełniać, stosuje okólnik 58 do końca roku obrotowego i zmienia reżim od następnego (okólnik 58/2026 art. 4 ust. 2).`,
+  };
+}
+
 /**
  * Whether the figures meet Decree 80's micro criteria: at most 10 insured
  * employees, and the year's revenue or total capital within the sector's
  * limits ("không quá": equal is within). With no revenue (under a year, or
- * none yet: Điều 9(2)), capital alone. Missing inputs: unknown. It is a
+ * none yet: Điều 9(2)), capital alone. Missing inputs: unknown, except
+ * more insured people than the limit, which doesn't meet it whatever the
+ * figures (and, past every sector's limit, the sector) are (tools r150). It is a
  * note: the company declares its own size (Điều 10), so nothing is ever
  * refused by it.
  */
@@ -416,6 +427,33 @@ export function microEligibility(
     missing.push('insuredHeadcount');
   const revenue = typeof input.revenue === 'number' ? input.revenue : null;
   const capital = typeof input.capital === 'number' ? input.capital : null;
+  // tools r150 (agent r195): Decree 80 asks for at most that many insured
+  // people in any case (Điều 5(1): headcount and revenue or capital), so
+  // more is "does not meet" whatever the figures, or the sector when every
+  // sector's limit is passed.
+  const maxHeadcount = row
+    ? row.maxInsuredHeadcount
+    : Math.max(...MICRO_CRITERIA.map((c) => c.maxInsuredHeadcount));
+  if (
+    !missing.includes('insuredHeadcount') &&
+    (headcount as number) > maxHeadcount
+  )
+    return {
+      verdict: 'doesNotMeet',
+      reasons: [
+        `insured headcount ${String(
+          headcount
+        )} > ${maxHeadcount}, whatever the revenue and capital`,
+      ],
+      note: notMeetingNote(
+        row?.words ?? {
+          en: `at most ${maxHeadcount} insured people in any sector`,
+          vi: `không quá ${maxHeadcount} lao động tham gia bảo hiểm xã hội trong mọi lĩnh vực`,
+          pl: `najwyżej ${maxHeadcount} osób ubezpieczonych w każdym sektorze`,
+        }
+      ),
+      ...base,
+    };
   if (revenue === null && capital === null) missing.push('revenue or capital');
   if (missing.length || !row)
     return {
@@ -474,11 +512,7 @@ export function microEligibility(
           vi: `Theo các số liệu này, doanh nghiệp đáp ứng tiêu chí doanh nghiệp siêu nhỏ của Nghị định 80/2021 (${row.words.vi}).`,
           pl: `Według tych liczb spółka spełnia kryteria mikroprzedsiębiorstwa z rozporządzenia 80/2021 (${row.words.pl}).`,
         }
-      : {
-          en: `By these figures the company does not meet Decree 80/2021's micro-enterprise criteria (${row.words.en}). Nothing is refused: the company declares its own size. A company that stops qualifying keeps Circular 58 to the end of the fiscal year and changes regime from the next (Circular 58/2026 Art. 4(2)).`,
-          vi: `Theo các số liệu này, doanh nghiệp không đáp ứng tiêu chí doanh nghiệp siêu nhỏ của Nghị định 80/2021 (${row.words.vi}). Không có gì bị từ chối: doanh nghiệp tự xác định quy mô. Doanh nghiệp không còn thuộc đối tượng được áp dụng Thông tư 58 đến hết năm tài chính hiện tại và áp dụng chế độ kế toán phù hợp từ năm tài chính kế tiếp (Thông tư 58/2026 Điều 4 khoản 2).`,
-          pl: `Według tych liczb spółka nie spełnia kryteriów mikroprzedsiębiorstwa z rozporządzenia 80/2021 (${row.words.pl}). Niczego się nie odrzuca: spółka sama deklaruje swoją wielkość. Spółka, która przestaje je spełniać, stosuje okólnik 58 do końca roku obrotowego i zmienia reżim od następnego (okólnik 58/2026 art. 4 ust. 2).`,
-        },
+      : notMeetingNote(row.words),
     ...base,
   };
 }

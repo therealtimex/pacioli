@@ -26,6 +26,7 @@ import {
   w3TieBox,
   w3TiesInOrder,
   shownNotes,
+  codedNoteWords,
   type NotePlace,
   type ShownNote,
   type Form940Quarter,
@@ -143,28 +144,8 @@ const notes = computed(() => [
 const notesAt = (place: NotePlace) =>
   notes.value.filter((n) => n.place === place);
 /** A coded note in the reader's words; an unknown one as the view says it. */
-function noteText(n: ShownNote) {
-  if (!n.code) return n.text;
-  const q = n.params;
-  const reductions = list(q.reductions);
-  const key = `payrollTaxes.note.${n.code}`;
-  const words = t(key, {
-    year: String(q.year ?? ''),
-    amount: moneyOf(q.amount),
-    // A day: t() writes it the reader's way.
-    before: String(q.before ?? ''),
-    shortfall: moneyOf(q.shortfall),
-    took: moneyOf(q.took),
-    rates: list(q.states)
-      .map((st, i) => `${st} ${rate(reductions[i] ?? '0')}`)
-      .join(', '),
-    years: list(q.years).join(', '),
-    kept: String(q.kept ?? ''),
-    total: String(q.total ?? ''),
-    runs: list(q.without).join(', '),
-  });
-  return words === key ? n.text : words;
-}
+const noteText = (n: ShownNote) =>
+  codedNoteWords(n, t, { money: (v) => money(v), rate }) ?? n.text;
 /** English (lang="en") when the note isn't worded here. */
 const noteLang = (n: ShownNote) =>
   n.code && t(`payrollTaxes.note.${n.code}`) !== `payrollTaxes.note.${n.code}`

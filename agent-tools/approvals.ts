@@ -53,6 +53,7 @@ import {
   samePrincipal,
   selfApprovalOf,
   agentDraftsFor,
+  ownerApproverName,
 } from './selfApproval';
 import { eventsView, lapseOf } from './approvalEvents';
 import {
@@ -71,6 +72,7 @@ import {
   otherCompaniesApproverTokens,
 } from './companyContext';
 import { AgentToolError, EXPORT_FIELDS } from './errors';
+import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
 import { assertDraftPostable, notPostable } from './outflowsPostable';
 import { assertDimensionsPostable } from './lineDimensions';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
@@ -1787,6 +1789,98 @@ export interface DecideInput {
   reason: string;
 }
 
+/**
+ * #70 (agent r197): a decision on an approval (or batch) already decided,
+ * as data beside the message: `reason` ALREADY_DECIDED, the approval, the
+ * decision it has, who decided (as the approvals list shows them: kind and
+ * name), `decidedAt` and `decidedOn` (its wall clock in the company's zone,
+ * `timeZone` beside it, #84). `sameSignIn`: the deciding sign-in is the
+ * caller's own (another tab or screen of theirs), so the message doesn't
+ * send them to the agent. Still CONFLICT (409): what is refused, and that
+ * nothing changes, is as before.
+ */
+/**
+ * agent r198: the decider's name for a refusal. A named approver's
+ * approverId is its sign-in's full name; a Delegate's is how the list
+ * labels it. The owner key's Human decision is the owner's recorded name
+ * when it was decided under it, else `the owner`: never an empty name or
+ * whatever id the client sent before the name was set.
+ */
+async function deciderName(
+  fyo: Fyo,
+  rec: {
+    approverId: string | null;
+    approverKind: string | null;
+    approverCredential: string | null;
+  }
+): Promise<string> {
+  const id = (rec.approverId ?? '').trim();
+  // `|| OWNER_WORD` is defensive: the decide route refuses an empty or blank
+  // approverId (VALIDATION_ERROR, s.string's min 1 after trim) before
+  // anything is decided, so a decided row always has one (pinned in
+  // testAlreadyDecided70, agent r199). Never an empty name.
+  if (rec.approverCredential !== null || rec.approverKind === 'delegate')
+    return id || OWNER_WORD;
+  const owner = await ownerApproverName(fyo);
+  return owner !== null && id === owner ? owner : OWNER_WORD;
+}
+
+const OWNER_WORD = 'the owner';
+
+export async function alreadyDecided(
+  fyo: Fyo,
+  noun: 'Approval' | 'Approval batch',
+  id: string,
+  rec: {
+    status: string;
+    approverId: string | null;
+    approverKind: string | null;
+    approverCredential: string | null;
+    decidedAt: string | null;
+  },
+  credential: string
+): Promise<AgentToolError> {
+  const { timeZone } = await companyTimeZone(fyo);
+  const at = rec.decidedAt ? new Date(rec.decidedAt) : null;
+  const decidedOn =
+    at && !Number.isNaN(at.getTime()) && timeZone
+      ? wallClockIn(at, timeZone)
+      : null;
+  // The owner key's decision stores no credential (#95): it reads as the
+  // owner's.
+  const sameSignIn = (rec.approverCredential ?? 'owner') === credential;
+  // The words stay as before for older clients; only the advice to ask the
+  // agent goes when the caller decided it themselves.
+  const message =
+    `${noun} ${id} was already ${rec.status} by ${rec.approverId ?? '?'} at ${
+      rec.decidedAt ?? '?'
+    }; decisions are final.` +
+    (noun === 'Approval' && !sameSignIn
+      ? ' Ask the agent to request a new approval if the document should be reconsidered.'
+      : '');
+  return new AgentToolError('CONFLICT', message, {
+    field: 'id',
+    status: rec.status,
+    reason: 'ALREADY_DECIDED',
+    approval: id,
+    decision: rec.status,
+    // As the approvals list shows the decider (kind, and approverId as the
+    // name: a named approver's is its sign-in's full name). Never the
+    // credential, a key or a token. agent r198 (verifier r143 S4-1): the
+    // owner key's Human decision before the owner's name was recorded
+    // carries whatever the client sent, so it is named in a plain word.
+    decidedBy: {
+      name: await deciderName(fyo, rec),
+      approverKind: rec.approverKind,
+      approverId: rec.approverId,
+    },
+    decidedAt: rec.decidedAt,
+    decidedOn,
+    timeZone,
+    sameSignIn,
+  });
+}
+
 export async function decideApproval(
   fyo: Fyo,
   id: string,
@@ -1815,11 +1909,7 @@ export async function decideApproval(
       return { record: approval, replayed: true };
     }
 
-    throw new AgentToolError(
-      'CONFLICT',
-      `Approval ${id} was already ${approval.status} by ${approval.approverId ?? '?'} at ${approval.decidedAt ?? '?'}; decisions are final. Ask the agent to request a new approval if the document should be reconsidered.`,
-      { field: 'id', status: approval.status }
-    );
+    throw await alreadyDecided(fyo, 'Approval', id, approval, credential);
   }
 
   // #95 (lead r93 answer 5): the owner key decides as Human under the

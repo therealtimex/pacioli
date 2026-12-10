@@ -494,6 +494,46 @@ const typeName = (
             >{{ t('close.openTb') }}</router-link
           >
         </p>
+        <!-- core2 r133 item 1 (the lead's 12-10 decision): the opening and
+          the period as Trial balance shows them; the check is as posted. -->
+        <p
+          v-if="check.data.value.trialBalance?.totals?.debit !== undefined"
+          class="text-sm text-text-muted"
+          data-test="check-tb-split"
+        >
+          {{
+            t('close.tbSplit', {
+              opening: amt(
+                check.data.value.trialBalance.totals.openingDebit,
+                check.data.value.currency
+              ),
+              period: amt(
+                check.data.value.trialBalance.totals.debit,
+                check.data.value.currency
+              ),
+              closing: amt(
+                check.data.value.trialBalance.totals.closingDebit,
+                check.data.value.currency
+              ),
+            })
+          }}
+          <template v-if="check.data.value.trialBalance.openingEntries?.length"
+            >{{ ' ' }}{{ t('close.tbOpeningIncludes') }}
+            <template
+              v-for="(e, i) in check.data.value.trialBalance.openingEntries"
+              :key="e.name"
+              >{{ i ? ',' : '' }}{{ ' '
+              }}<router-link
+                :to="{
+                  name: 'document',
+                  params: { schemaName: 'JournalEntry', name: e.name },
+                }"
+                class="link id"
+                >{{ e.name }}</router-link
+              ></template
+            ></template
+          >
+        </p>
         <p
           v-if="check.data.value.yearEnd"
           class="text-sm"

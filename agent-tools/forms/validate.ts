@@ -81,6 +81,9 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
       ? ['current', 'opening', 'comparative']
       : movement
       ? [...MOVEMENT_COLUMNS]
+      : def.interim
+      ? // #110 (core2 r135): an interim form's year to date.
+        ['current', 'comparative', 'ytd', 'ytdComparative']
       : ['current', 'comparative'];
   for (const c of def.columns) {
     if (!allowed.includes(c)) {
@@ -90,7 +93,20 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
       issues.push({ problem: `column "${c}" has no label` });
     }
   }
-  if (!def.columns.includes(movement ? 'periodClosing' : 'current')) {
+  // #110 (core2 r136): a condensed form's lines are the form's own.
+  for (const c of def.shownLines ?? []) {
+    if (!byCode.has(c)) {
+      issues.push({ code: c, problem: 'a shown line the form does not have' });
+    }
+  }
+  if (new Set(def.shownLines ?? []).size !== (def.shownLines ?? []).length) {
+    issues.push({ problem: 'a shown line is listed twice' });
+  }
+  if (
+    !def.columns.includes(movement ? 'periodClosing' : 'current') &&
+    // #110 (core2 r135): B03a-DN has the year to date only.
+    !(def.interim && def.columns.includes('ytd'))
+  ) {
     issues.push({
       problem: movement
         ? 'the movement table has no periodClosing column'
@@ -190,7 +206,12 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
             problem: `${term.measure} is gross: its side is net`,
           });
         }
-        if (def.kind === 'position' && term.measure !== 'balance') {
+        if (
+          def.kind === 'position' &&
+          term.measure !== 'balance' &&
+          // #110 (core2 r135): an interim form's reporting period.
+          !(def.interim && term.reportingPeriod && term.measure === 'movement')
+        ) {
           issues.push({
             code: line.code,
             problem: `a position form takes balances; ${term.measure} is a period measure`,
@@ -454,6 +475,9 @@ export function coverageOf(
     for (const line of def.lines) {
       if (line.source.kind !== 'accounts') continue;
       for (const term of line.source.terms) {
+        // #110 (core2 r135): a term read in some columns only is a part
+        // of a figure another line takes whole (B01a-DN's 420b of 420).
+        if (term.columns) continue;
         if (termTakes(term, a))
           takers.push({ line: line.code, ...slots(term) });
       }

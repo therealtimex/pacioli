@@ -20,10 +20,11 @@
  * status's days when the address has no period; a Circular 99 company is
  * told of Circular 99's books.
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
-import { hiddenChartTypeOf } from '../lib/organizationType';
+import { hiddenChartTypeOf, typeWords } from '../lib/organizationType';
+import { earlierTypeIn, typesFor } from '../lib/typeHistory';
 import {
   accountOutside,
   bookAccounts,
@@ -101,6 +102,40 @@ const dayType = computed(() =>
     : session.companyView?.organizationType
 );
 const hidden = computed(() => hiddenChartTypeOf(dayType.value));
+/**
+ * ui r151 (Product/UX S4, from r149): a household business that was a
+ * type with Circular 133's books earlier in the period: one line saying
+ * until when, with a link that reads a period ending that day (those
+ * books), as Statutory forms has.
+ */
+const earlierType = computed(() => {
+  if (hidden.value !== 'household') return null;
+  const p = listPeriod.value;
+  const s = earlierTypeIn(typesFor(session.company?.id), p, 'dnnBooks');
+  if (!s) return null;
+  return { to: s.to, from: p.from, type: typeWords(s.organizationType, t) };
+});
+/** After that link, focus goes to the first book once the list is read. */
+let earlierFollowed = false;
+watch(
+  () => list.data.value,
+  (data) => {
+    // ui r151b (verifier-2 r111 S3-1): a read first sets the data to null;
+    // keep the flag until the list is there to focus.
+    if (!earlierFollowed || !data) return;
+    earlierFollowed = false;
+    void nextTick(() =>
+      (
+        document.querySelector('[data-test=book-open]') as HTMLElement | null
+      )?.focus()
+    );
+  }
+);
+/** Statutory forms for this period (ui r151: not a bare link). */
+const periodQuery = computed(() => ({
+  from: listPeriod.value.from,
+  to: listPeriod.value.to,
+}));
 /** core2 r131b (Product/UX S2-2): a Circular 99 company's own words. */
 const tt99 = computed(() => dayType.value === 'tt99');
 const all = computed(() => list.data.value ?? []);
@@ -110,12 +145,29 @@ const all = computed(() => list.data.value ?? []);
  */
 const split = computed(() => ownAndOtherBooks(all.value, hidden.value));
 const books = computed(() => [...split.value.own, ...split.value.others]);
+/**
+ * ui r153 (bookkeeper, v0.4.10): the Book choice lists the books in force,
+ * not the other circulars' (they could never be chosen): the company's
+ * own, then a household's books that apply but no status of its keeps
+ * this year, under their heading.
+ */
+const choiceOthers = computed(() =>
+  split.value.others.filter((b) => b.applies)
+);
 /** Such a company's address naming a book that isn't its own (a DNN book). */
 const notOwn = computed<BookSummary | null>(() => {
   if (!hidden.value) return null;
   const id = String(route.query.book ?? '');
   return all.value.find((b) => b.id === id && !b.applies) ?? null;
 });
+/** A book in the Book choice: its code, local name, the reader's name, a kept note. */
+function choiceWords(b: BookSummary): string {
+  const reader = readerBookName(b, session.lang, t);
+  const kept = bookKeptNote(b, microToday.value, t);
+  return `${bookCode(b.id)} · ${b.name.local}${reader ? ` (${reader})` : ''}${
+    kept ? ` (${kept})` : ''
+  }`;
+}
 /** The book in the address, when the list has it and it applies. */
 const chosen = computed<BookSummary | null>(() => {
   const id = String(route.query.book ?? '');
@@ -131,6 +183,49 @@ const period = steady(() =>
     route.query,
     chosen.value?.days ?? defaultPeriod(session.companyView, today())
   )
+);
+/** core2 r131c: the period is a household status book's own days. */
+const onStatusDays = computed(
+  () =>
+    !!chosen.value?.days &&
+    period.value.from === chosen.value.days.from &&
+    period.value.to === chosen.value.days.to
+);
+/**
+ * core2 r132b (Product/UX r132 S3-2, verifier-2 r132 S4-1): a period that
+ * never touches the status's days: every day it shows is another status's.
+ */
+const outsideStatusDays = computed(
+  () =>
+    !!chosen.value?.days &&
+    (period.value.to < chosen.value.days.from ||
+      period.value.from > chosen.value.days.to)
+);
+/**
+ * core2 r132b (Product/UX r132 S4-1): after "Open it on those days", focus
+ * goes to the line that replaces the link, once. core2 r133 (Product/UX
+ * r132b S4), as ui r151b: the flag set by the link waits for the list. A
+ * period whose end changes rereads the list: the route makes the period the
+ * status's days while the old list still shows, then the reread sets the
+ * data to null and the line goes until it answers. So the flag stays until
+ * the line is there to focus, and goes if the list is back on other days.
+ */
+let statusDaysFollowed = false;
+watch(
+  () => [list.data.value, onStatusDays.value] as const,
+  ([data, on]) => {
+    if (!statusDaysFollowed || !data) return;
+    if (!on) {
+      statusDaysFollowed = false;
+      return;
+    }
+    void nextTick(() => {
+      const line = document.getElementById('book-status-days');
+      if (!statusDaysFollowed || !line) return;
+      statusDaysFollowed = false;
+      line.focus();
+    });
+  }
 );
 const narrow = computed(() => narrowing(chosen.value?.reads));
 /** The narrowing in the address, only where the book has it. */
@@ -440,9 +535,32 @@ watch(
       {{ t(tt99 ? 'books.intro.tt99' : 'books.intro') }}
       <router-link
         class="link"
-        :to="{ name: 'statutory-forms' }"
+        :to="{ name: 'statutory-forms', query: periodQuery }"
         data-test="books-forms-link"
         >{{ t('books.formsLink') }}</router-link
+      >
+    </p>
+    <p v-if="earlierType" class="text-sm" data-test="books-earlier-type">
+      {{
+        t('books.earlierTypeLine', {
+          to: earlierType.to,
+          type: earlierType.type,
+        })
+      }}{{ ' '
+      }}<router-link
+        class="link"
+        :to="{
+          name: 'accounting-books',
+          query: { from: earlierType.from, to: earlierType.to },
+        }"
+        data-test="books-earlier-type-link"
+        @click="earlierFollowed = true"
+        >{{
+          t('forms.earlierTypeLink', {
+            from: earlierType.from,
+            to: earlierType.to,
+          })
+        }}</router-link
       >
     </p>
     <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
@@ -517,44 +635,76 @@ watch(
             data-test="book-choice"
             @update:model-value="setBook"
           >
-            <option
-              v-for="b in books"
-              :key="b.id"
-              :value="b.id"
-              :disabled="!b.applies"
-            >
-              {{ bookCode(b.id) }} · {{ b.name.local
-              }}{{
-                readerBookName(b, session.lang, t)
-                  ? ` (${readerBookName(b, session.lang, t)})`
-                  : ''
-              }}{{
-                b.applies
-                  ? bookKeptNote(b, microToday, t)
-                    ? ` (${bookKeptNote(b, microToday, t)})`
-                    : ''
-                  : ` (${t('books.notApplies')})`
-              }}
+            <option v-for="b in split.own" :key="b.id" :value="b.id">
+              {{ choiceWords(b) }}
             </option>
+            <optgroup
+              v-if="choiceOthers.length"
+              :label="
+                t('books.others.household', { n: String(choiceOthers.length) })
+              "
+              data-test="book-choice-others"
+            >
+              <option v-for="b in choiceOthers" :key="b.id" :value="b.id">
+                {{ choiceWords(b) }}
+              </option>
+            </optgroup>
           </Select>
         </div>
         <PeriodPicker :from="period.from" :to="period.to" />
         <!-- core2 r131c: only while the period is the status's days. -->
         <p
-          v-if="
-            chosen.days &&
-            period.from === chosen.days.from &&
-            period.to === chosen.days.to
-          "
+          v-if="onStatusDays"
+          id="book-status-days"
+          tabindex="-1"
           class="text-sm text-text-muted max-w-md"
           data-test="book-status-days"
         >
           {{
             t('books.statusDays', {
-              from: day(chosen.days.from),
-              to: day(chosen.days.to),
+              from: day(chosen.days?.from),
+              to: day(chosen.days?.to),
             })
           }}
+        </p>
+        <!-- core2 r132 item 4 (Product/UX r131b S3): a period reaching
+          outside the status's days mixes in another status's: said, with a
+          link back to the status's days. -->
+        <p
+          v-else-if="
+            chosen.days &&
+            (period.from < chosen.days.from || period.to > chosen.days.to)
+          "
+          class="text-sm text-text-muted max-w-md"
+          data-test="book-status-days-mixed"
+          :data-outside="outsideStatusDays ? 'yes' : 'no'"
+        >
+          {{
+            t(
+              outsideStatusDays
+                ? 'books.statusDaysOutside'
+                : 'books.statusDaysMixed',
+              {
+                from: day(chosen.days.from),
+                to: day(chosen.days.to),
+              }
+            )
+          }}{{ ' '
+          }}<router-link
+            class="link"
+            :to="{
+              name: 'accounting-books',
+              query: {
+                ...route.query,
+                book: chosen.id,
+                from: chosen.days.from,
+                to: chosen.days.to,
+              },
+            }"
+            data-test="book-status-days-link"
+            @click="statusDaysFollowed = true"
+            >{{ t('books.statusDaysLink') }}</router-link
+          >
         </p>
         <!-- Not while a field is refused: the file would be another book's. -->
         <CsvButton

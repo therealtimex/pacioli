@@ -408,6 +408,7 @@ async function partIXOf(
     }))
   );
   const tb = (await getTrialBalance.run(ctx, {
+    bookStartOpening: false,
     ...range,
     excludeClosingEntries: true,
   })) as {

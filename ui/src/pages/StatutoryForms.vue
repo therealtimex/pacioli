@@ -12,9 +12,11 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   coverageCount,
+  formDates,
   formParams,
   formTieProblems,
   formTypeOf,
+  interimPeriodIn,
   isOtherTypeForm,
   tieLines,
   hasTrace,
@@ -22,6 +24,7 @@ import {
   traceFor,
   type FormLine,
   type FormSummary,
+  type InterimPeriodChoice,
   type StatutoryForm,
 } from '../lib/reports';
 import { csvFileName } from '../lib/statements';
@@ -33,7 +36,7 @@ import {
   isIndia,
 } from '../lib/gst';
 import { amt, day, today } from '../lib/format';
-import { typesFor } from '../lib/typeHistory';
+import { earlierTypeIn, typesFor } from '../lib/typeHistory';
 import { isVietnam } from '../lib/vatReturn';
 import { ApiError } from '../lib/api';
 import { hiddenChartTypeOf, typeWords } from '../lib/organizationType';
@@ -44,6 +47,7 @@ import {
 } from '../lib/accountingBooks';
 import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
+import { fontMissing } from '../lib/print';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
 import Alert from '../components/ui/Alert.vue';
@@ -157,10 +161,21 @@ const microToday = useLoad(async () =>
  */
 const tt132Form = computed(
   () =>
-    hidden.value === 'micro' &&
-    microToday.data.value?.regime === 'TT132' &&
     !!chosen.value &&
-    formTypeOf(chosen.value) === 'micro'
+    formTypeOf(chosen.value) === 'micro' &&
+    // ui r152 (milestone v0.4.10 S3-1): any day of the period in a Circular
+    // 132 year, as the server reads it (the form's `regime`), not only the
+    // last day's: a period across 2026-07-01 is refused too.
+    ((hidden.value === 'micro' && microToday.data.value?.regime === 'TT132') ||
+      !!form.data.value?.regime?.tt132?.length)
+);
+/**
+ * ui r152: a Circular 58 form's CSV and PDF wait for its figures (they say
+ * whether a Circular 132 year is in the period); never offered before.
+ */
+const printWaits = computed(
+  () =>
+    !!chosen.value && formTypeOf(chosen.value) === 'micro' && !form.data.value
 );
 /**
  * Product/UX r149 recheck S3 2: a household business that was a type with
@@ -170,12 +185,9 @@ const tt132Form = computed(
  */
 const earlierType = computed(() => {
   if (hidden.value !== 'household') return null;
-  const h = typesFor(session.company?.id);
   const p = period.value;
-  const s = [...(h?.types ?? [])]
-    .reverse()
-    .find((x) => x.dnnForms && x.to && x.to >= p.from && x.to < p.to);
-  if (!s || !s.to) return null;
+  const s = earlierTypeIn(typesFor(session.company?.id), p, 'dnnForms');
+  if (!s) return null;
   return {
     to: s.to,
     // The period's own start: only its end moves (a statement's year
@@ -202,14 +214,26 @@ function otherTypeText(f: FormSummary): string {
   });
 }
 /**
- * The server's refusal of another type's form (a list read before the
- * type changed): in the same words; null for any other error.
+ * The server's refusal of the form, its CSV or its PDF, in the reader's
+ * words by its code (ui r152, milestone v0.4.10 S3-1: never the server's
+ * English): another type's form (a list read before the type changed), a
+ * Circular 132 year, a character no font shows; any other business rule
+ * or validation refusal says so with its code. null for anything else
+ * (sign-in, network): handleError's.
  */
 function refusedForType(err: unknown, f: FormSummary): string | null {
   if (!(err instanceof ApiError)) return null;
-  const d = err.details as { reason?: unknown } | null | undefined;
-  if (d?.reason !== 'FORM_NOT_FOR_ORGANIZATION_TYPE') return null;
-  return otherTypeText(f) || null;
+  const d = (err.details ?? {}) as { reason?: unknown };
+  if (d.reason === 'FORM_NOT_FOR_ORGANIZATION_TYPE')
+    return otherTypeText(f) || t('forms.refused', { code: String(d.reason) });
+  if (d.reason === 'TT132_YEAR_NOT_PRINTED') return t('forms.tt132NotPrinted');
+  const font = fontMissing(err);
+  if (font) return t('print.fontMissing', font);
+  if (err.code === 'BUSINESS_RULE_VIOLATION' || err.code === 'VALIDATION_ERROR')
+    return t('forms.refused', {
+      code: typeof d.reason === 'string' ? d.reason : err.code,
+    });
+  return null;
 }
 /**
  * ui r149 (issue 116): a DNSN statement's filing, in the page's words:
@@ -253,13 +277,77 @@ const params = (format?: string) => {
   const f = chosen.value!;
   return {
     form: f.id,
-    ...formParams(f.kind, period.value.from, period.value.to),
+    ...formParams(formDates(f), period.value.from, period.value.to),
     format,
   };
 };
+/**
+ * core2 r135 (issue 110): an interim statement and the page's period: one
+ * of its quarters or the first half, else null (the form isn't read; the
+ * page offers the periods instead).
+ */
+const interimChoice = computed(() =>
+  chosen.value?.interim
+    ? interimPeriodIn(chosen.value, period.value.from, period.value.to)
+    : null
+);
+const interimOff = computed(
+  () => !!chosen.value?.interim && !interimChoice.value
+);
+/** A period's name in the page's language (the form's own in Vietnamese). */
+const interimName = (p: Pick<InterimPeriodChoice, 'key' | 'name'>) =>
+  session.lang === 'vi' ? p.name.local : t(`forms.interim.period.${p.key}`);
+/**
+ * core2 r136 (Product/UX r135 S3): the period chosen keeps focus on its
+ * button once the page has read it (a screen reader keeps its place and
+ * hears the pressed state). Kept until the button is there, pressed, and
+ * nothing is loading: a list or form read on the way re-renders it.
+ */
+let interimFocus: InterimPeriodChoice['key'] | null = null;
+/**
+ * core2 r136 (Product/UX r135 S4): the period mid-sentence ("for the first
+ * half", "za II kwartał"), and the form by its code outside Vietnamese.
+ */
+const interimInSentence = (p: Pick<InterimPeriodChoice, 'key'>) =>
+  t(`forms.interim.periodIn.${p.key}`);
+const interimFormName = (f: FormSummary) =>
+  session.lang === 'vi' ? f.name.local : f.id.replace(/^VN-/, '');
+/**
+ * core2 r136b (Product/UX r136 S4-2): the full and the condensed set differ
+ * only by "(Dạng đầy đủ)" / "(Dạng tóm lược)" in the name: the reader's
+ * words too, outside Vietnamese.
+ */
+const interimSetWords = (f: FormSummary) =>
+  f.interimSet && session.lang !== 'vi'
+    ? ` (${t(`forms.interim.set.${f.interimSet}`)})`
+    : '';
+function chooseInterim(p: InterimPeriodChoice) {
+  // The period shown already: nothing is read, focus stays where it is.
+  if (interimChoice.value?.key === p.key) return;
+  interimFocus = p.key;
+  void router.replace({
+    query: { ...route.query, from: p.fromDate, to: p.toDate },
+  });
+}
+/**
+ * A reading where the circular is unclear, in the page's language: its
+ * words from the server in Vietnamese and English, the page's own for the
+ * other languages (by the question; the id is never shown).
+ */
+const READING_KEYS: Record<string, string> = {
+  'Q-110-5': 'halfYearColumns',
+  'Q-110-8': 'total100',
+};
+const readingText = (r: { question: string; words: { local: string; en: string } }) =>
+  session.lang === 'vi'
+    ? r.words.local
+    : session.lang === 'en' || !READING_KEYS[r.question]
+    ? r.words.en
+    : t(`forms.interim.reading.${READING_KEYS[r.question]}`);
 const form = useLoad(async () => {
   const f = chosen.value;
   if (!f || f.id === GSTR1_ID) return null;
+  if (interimOff.value) return null;
   try {
     return (
       await api.view<{ statutoryForm: StatutoryForm }>(
@@ -309,19 +397,22 @@ function formFileName(ext: 'csv' | 'pdf'): string {
   if (!f) return `form.${ext}`;
   return csvFileName(
     f.id,
-    f.kind === 'period' ? period.value.from : null,
+    formDates(f) === 'period' ? period.value.from : null,
     period.value.to
   ).replace(/\.csv$/, `.${ext}`);
 }
+/** ui r153 (Product/UX r152 S4-1): one refusal shown, the latest try's. */
+const csvButton = ref<{ clearError: () => void } | null>(null);
 async function savePdf() {
   if (!chosen.value) return;
   pdfBusy.value = true;
   pdfError.value = '';
+  csvButton.value?.clearError();
   try {
     const f = chosen.value;
     const p = await api.formPdf(token(), {
       form: f.id,
-      ...formParams(f.kind, period.value.from, period.value.to),
+      ...formParams(formDates(f), period.value.from, period.value.to),
     });
     downloadBytes(p.bytes, formFileName('pdf'));
   } catch (err) {
@@ -455,6 +546,30 @@ const fillOf = (l: FormLine, key: string) =>
  * form's choice, as after choosing a form there.
  */
 let pointerFollowed = false;
+/**
+ * ui r151 (Product/UX r149 recheck 2 S4): after the earlier type's link,
+ * the line goes; focus goes to the form choice once the list is read.
+ */
+let earlierFollowed = false;
+watch(
+  () => list.data.value,
+  (data) => {
+    // ui r151b (verifier-2 r111 S3-1): a read first sets the data to null;
+    // keep the flag until the list is there to focus.
+    if (!earlierFollowed || !data) return;
+    earlierFollowed = false;
+    void nextTick(() => document.getElementById('form-choice')?.focus());
+  }
+);
+/**
+ * ui r151 (Product/UX S3, from r149): the books page, for this period
+ * (a bare link read the fiscal year, so a household's earlier TT133
+ * books were lost).
+ */
+const periodQuery = computed(() => ({
+  from: period.value.from,
+  to: period.value.to,
+}));
 watch(
   () => chosen.value?.id,
   () => {
@@ -494,7 +609,27 @@ watch(
   }
 );
 watch(
-  () => `${chosen.value?.id ?? ''} ${period.value.from} ${period.value.to}`,
+  () =>
+    [
+      interimChoice.value?.key,
+      list.loading.value,
+      form.loading.value,
+      form.data.value,
+    ] as const,
+  ([key, listLoading, formLoading]) => {
+    if (!interimFocus || key !== interimFocus || listLoading || formLoading)
+      return;
+    void nextTick(() => {
+      const button = document.getElementById(`form-interim-${interimFocus}`);
+      if (!interimFocus || !button) return;
+      interimFocus = null;
+      button.focus();
+    });
+  }
+);
+watch(
+  () =>
+    `${chosen.value?.id ?? ''} ${period.value.from} ${period.value.to} ${interimOff.value ? 1 : 0}`,
   () => {
     open.value = new Set();
     void form.load();
@@ -528,7 +663,11 @@ watch(
       {{ ' ' }}<router-link
         v-if="hidden !== 'micro' || !!microToday.data.value?.books.length"
         class="link"
-        :to="{ name: hidden === 'household' ? 'household' : 'accounting-books' }"
+        :to="
+          hidden === 'household'
+            ? { name: 'household' }
+            : { name: 'accounting-books', query: periodQuery }
+        "
         data-test="forms-hidden-chart-link"
         >{{
           t(
@@ -549,6 +688,7 @@ watch(
           query: { ...route.query, from: earlierType.from, to: earlierType.to },
         }"
         data-test="forms-earlier-type-link"
+        @click="earlierFollowed = true"
         >{{
           t('forms.earlierTypeLink', { from: earlierType.from, to: earlierType.to })
         }}</router-link
@@ -559,7 +699,7 @@ watch(
     <p v-if="vietnam && !hidden" class="text-text-muted">
       <router-link
         class="link"
-        :to="{ name: 'accounting-books' }"
+        :to="{ name: 'accounting-books', query: periodQuery }"
         data-test="forms-books-link"
         >{{
           t(
@@ -600,13 +740,13 @@ watch(
             :value="f.id"
             :disabled="!f.applies"
           >
-            {{ f.name.local
+            {{ f.name.local }}{{ interimSetWords(f)
             }}{{ f.applies ? '' : ` (${t('forms.notApplies')})` }}
           </option>
         </Select>
       </div>
       <PeriodPicker
-        v-if="chosen?.kind === 'period'"
+        v-if="chosen && formDates(chosen) === 'period'"
         :from="period.from"
         :to="period.to"
       />
@@ -631,12 +771,14 @@ watch(
         }}</Button>
       </form>
       <CsvButton
-        v-if="chosen && !isGstr1"
+        v-if="chosen && !isGstr1 && !tt132Form && !printWaits && !interimOff"
+        ref="csvButton"
         :fetch-csv="csv"
+        @run="pdfError = ''"
         :file-name="formFileName('csv')"
       />
       <Button
-        v-if="chosen && !isGstr1 && canPdf && !tt132Form"
+        v-if="chosen && !isGstr1 && canPdf && !tt132Form && !printWaits && !interimOff"
         variant="outline"
         size="sm"
         :loading="pdfBusy"
@@ -649,6 +791,33 @@ watch(
       pdfError
     }}</Alert>
 
+    <!-- core2 r135 (issue 110): an interim statement's periods, in its
+         fiscal year: a quarter (the fourth too) or the first half. -->
+    <div
+      v-if="chosen?.interim && chosen.periods?.length"
+      class="flex flex-wrap items-center gap-2"
+      role="group"
+      :aria-label="t('forms.interim.periods')"
+      data-test="form-interim-periods"
+    >
+      <span class="text-sm">{{ t('forms.interim.periods') }}</span>
+      <Button
+        v-for="p in chosen.periods"
+        :key="p.key"
+        type="button"
+        size="sm"
+        :variant="interimChoice?.key === p.key ? 'primary' : 'outline'"
+        :aria-pressed="interimChoice?.key === p.key ? 'true' : 'false'"
+        :id="`form-interim-${p.key}`"
+        :data-test="`form-interim-${p.key}`"
+        :data-period="p.key"
+        @click="chooseInterim(p)"
+        >{{ interimName(p) }}</Button
+      >
+    </div>
+    <Alert v-if="interimOff" tone="info" data-test="form-interim-off">{{
+      t('forms.interim.choosePeriod', { form: chosen ? interimFormName(chosen) : '' })
+    }}</Alert>
     <Alert v-if="otherType" tone="info" data-test="forms-other-type">{{
       otherTypeText(otherType)
     }}</Alert>
@@ -667,11 +836,46 @@ watch(
         data-test="form-preview"
       >
         <p class="font-semibold">{{ t('forms.preview') }}</p>
-        <p v-if="form.data.value.form.statusNote" class="mt-1">
-          {{ form.data.value.form.statusNote }}
-        </p>
+        <!-- ui r153 (verifier-2 r113 S4-2): the server's source note is
+             English; on a vi or pl page it sits under "Notes on the
+             layout", marked as English, as the household page's. -->
+        <template v-if="form.data.value.form.statusNote">
+          <p v-if="session.lang === 'en'" class="mt-1">
+            {{ form.data.value.form.statusNote }}
+          </p>
+          <details v-else class="mt-1 text-sm" data-test="form-preview-note">
+            <summary class="cursor-pointer">
+              {{ t('forms.layoutNotes') }}
+            </summary>
+            <p class="mt-1" lang="en">
+              {{ form.data.value.form.statusNote }}
+            </p>
+          </details>
+        </template>
       </Alert>
 
+      <!-- core2 r135 (issue 110): the interim period read, and where the
+           circular is unclear, the reading shown, as a question for the
+           owner's accountant. -->
+      <template v-if="form.data.value.interim">
+        <p class="text-sm" data-test="form-interim">
+          {{
+            t('forms.interim.reads', {
+              period: interimInSentence(form.data.value.interim),
+              from: day(form.data.value.interim.fromDate),
+              to: day(form.data.value.interim.toDate),
+            })
+          }}
+        </p>
+        <p
+          v-for="r in form.data.value.interim.readings"
+          :key="r.question"
+          class="text-sm"
+          data-test="form-interim-reading"
+        >
+          {{ readingText(r) }}
+        </p>
+      </template>
       <!-- Product/UX r149 S2-2: a DNSN statement over a Circular 132 year:
            the figures on screen, not printed, in the books' words; no
            Circular 58 filing line. -->

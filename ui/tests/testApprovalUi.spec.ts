@@ -9158,6 +9158,14 @@ test('ui r15: the report and list views through the UI client, on a real server'
       ['VN-B09-DN-V19', 'preview', false],
       ['VN-B09-DN-V27', 'preview', false],
       ['VN-B09-DN-VII', 'preview', false],
+      // core2 r135 (issue 110): Circular 99's interim statements.
+      ['VN-B01a-DN', 'preview', false],
+      ['VN-B02a-DN', 'preview', false],
+      ['VN-B03a-DN', 'preview', false],
+      ['VN-B01b-DN', 'preview', false],
+      ['VN-B02b-DN', 'preview', false],
+      ['VN-B03b-DN', 'preview', false],
+      ['VN-B09a-DN', 'preview', false],
       // #116 (116-4): Circular 58's statements, for a micro company only.
       ['VN-B01-DNSN', 'preview', false],
       ['VN-B02-DNSN', 'preview', false],
@@ -13962,7 +13970,10 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       ses.lang = l;
       return [
         ...till.DEFAULT_METHODS.map((m) => till.methodLabel(m)),
-        till.methodLabel('Card'),
+        // tools r151 (issue 74 C1): the card method, in words; a second
+        // processor's as named.
+        till.methodLabel(till.CARD_METHOD),
+        till.methodLabel('Card (Processor B)'),
         till.unitLabel(till.DEFAULT_UNIT),
         till.unitLabel('Kg'),
       ];
@@ -13970,16 +13981,44 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     t.deepEqual(
       [
         till.DEFAULT_METHODS.every((m) => patch.includes(`name: '${m}'`)),
+        read('models/cardClearing/accounts.ts').includes(
+          `export const CARD_METHOD = '${till.CARD_METHOD}';`
+        ),
         itemSchema.fields.find((f) => f.fieldname === 'unit')?.default,
         words,
       ],
       [
         true,
+        true,
         till.DEFAULT_UNIT,
         [
-          ['Cash', 'Bank', 'Transfer', 'Card', 'pcs', 'Kg'],
-          ['Tiền mặt', 'Ngân hàng', 'Chuyển khoản', 'Card', 'cái', 'Kg'],
-          ['Gotówka', 'Bank', 'Przelew', 'Card', 'szt.', 'Kg'],
+          [
+            'Cash',
+            'Bank',
+            'Transfer',
+            'Card',
+            'Card (Processor B)',
+            'pcs',
+            'Kg',
+          ],
+          [
+            'Tiền mặt',
+            'Ngân hàng',
+            'Chuyển khoản',
+            'Thẻ',
+            'Card (Processor B)',
+            'cái',
+            'Kg',
+          ],
+          [
+            'Gotówka',
+            'Bank',
+            'Przelew',
+            'Karta',
+            'Card (Processor B)',
+            'szt.',
+            'Kg',
+          ],
         ],
       ],
       'the default payment methods (the core’s patch) and unit (Item’s default) in words; others as named (the approved till section as stored: on the mounted batch page, step 9)'

@@ -17,7 +17,7 @@ import {
   storedOrganizationType,
 } from 'models/organizationType';
 import { MICRO_GROUPS } from 'regional/vnMicro';
-import { microSpans } from '../books/microSpans';
+import { microSpans, tt132MicroDays } from '../books/microSpans';
 import { addDays } from '../money';
 import { ACCOUNTING_BOOKS, findBook } from 'regional/books';
 import type { AccountingBookDefinition } from 'regional/books/types';
@@ -325,6 +325,21 @@ export async function readAccountingBook(
   };
 }
 
+/**
+ * tools r150 (lead): what a printed Circular 58 book says on its face about
+ * the days it holds: the days its group keeps it (when not the whole
+ * period), then the days before that are in a Circular 132 year. Local
+ * words, then English, as the banner is.
+ */
+export function bookCoverageNotes(out: EvaluatedBook): string[] {
+  const m = out.micro;
+  if (!m) return [];
+  return [
+    ...(m.note ? [`${m.note.local} / ${m.note.en}`] : []),
+    ...(m.tt132 ? [`${m.tt132.note.vi} / ${m.tt132.note.en}`] : []),
+  ];
+}
+
 const headerText = (c: EvaluatedBook['columns'][number]) =>
   c.group ? `${c.group.local}: ${c.label.local}` : c.label.local;
 
@@ -354,6 +369,7 @@ export function accountingBookCsv(
     csvLine([
       `Từ ngày ${out.fromDate} đến ngày ${out.toDate}; ${out.currency}`,
     ]),
+    ...bookCoverageNotes(out).map((n) => csvLine([n])),
     csvLine(out.columns.map(headerText)),
     csvLine(out.columns.map((c) => c.code)),
   ];
@@ -372,7 +388,7 @@ export const getAccountingBookTool: ReadTool = {
   name: 'get_accounting_book',
   kind: 'read',
   description:
-    "Read an accounting book (list_accounting_books) for fromDate..toDate (both inclusive), from the live ledger (a cancelled document and its reversal both left out) or, for the fixed asset register, from the fixed assets: `sections` (one per account, per account and party, per cash fund or bank account, or per asset account, as the book says; a journal has one), each with its heading, `rows` (`kind`: the form's fixed rows, opening, movements, monthTotal, monthClosing, quarterToDate, total, closing, in its words in the description column; and `entry`, with its document in `reference`), and the section's opening, debits, credits and closing. Every row has one `cells` value per column (keys as `columns`), '' when blank; amounts are exact decimal strings in the company currency. A row that is its entry's only one on its side is split by contra account, each line with the contra row's amount; otherwise the contra column lists the accounts. `checks`: the journal's debits = its credits = the trial balance's movements; each section's opening, movements and closing = get_trial_balance's for the same account (and party); the register's cost and depreciation = the accounts' balances. Optional `account` and `party` narrow the sections. `book.status` is \"preview\" until a local accountant has reviewed it; `book.source` says where its layout was read. format \"csv\": the book in its own columns and language. Read-only.",
+    "Read an accounting book (list_accounting_books) for fromDate..toDate (both inclusive), from the live ledger (a cancelled document and its reversal both left out) or, for the fixed asset register, from the fixed assets: `sections` (one per account, per account and party, per cash fund or bank account, or per asset account, as the book says; a journal has one), each with its heading, `rows` (`kind`: the form's fixed rows, opening, movements, monthTotal, monthClosing, quarterToDate, total, closing, in its words in the description column; and `entry`, with its document in `reference`), and the section's opening, debits, credits and closing. Every row has one `cells` value per column (keys as `columns`), '' when blank; amounts are exact decimal strings in the company currency. A row that is its entry's only one on its side is split by contra account, each line with the contra row's amount; otherwise the contra column lists the accounts. `checks`: the journal's debits = its credits = the trial balance's movements; each section's opening, movements and closing = get_trial_balance's for the same account (and party); the register's cost and depreciation = the accounts' balances. Optional `account` and `party` narrow the sections. `book.status` is \"preview\" until a local accountant has reviewed it; `book.source` says where its layout was read. A Circular 58 book also has `micro`: its kept spans (with each one's regime), `note` when it is kept for part of the period only, and `tt132` (tools r150): the days of the period the company was micro on in a fiscal year still on Circular 132, which no Circular 58 book holds, with words in en, vi and pl, or null. format \"csv\": the book in its own columns and language (a Circular 58 book's `micro.note` and `micro.tt132` under the period, local words then English). Read-only.",
   input: bookInput,
   async run(ctx, args: BookToolArgs) {
     const { format, ...rest } = args;
@@ -428,6 +444,7 @@ export async function accountingBookPrintModel(
     title: `${def.name.local} (${def.id.replace(/^VN-/, 'Mẫu số ')})`,
     banner: def.status === 'preview' ? FORM_PREVIEW_BANNER : null,
     when: `Từ ngày ${out.fromDate} đến ngày ${out.toDate}; Đơn vị tính / Currency: ${out.currency}`,
+    notes: bookCoverageNotes(out),
     landscape: true,
     columns: out.columns.map((c) => ({
       text: `${headerText(c)} (${c.code})`,
@@ -445,32 +462,63 @@ export async function accountingBookPrintModel(
   };
 }
 
+/**
+ * #116 116-5 (agent r193): a TT58 book over a fiscal year still on
+ * Circular 132 (one that began before 2026-07-01: Q-116-2) is read with
+ * the note, but not printed: a printed TT58 form for a TT132 year would
+ * look filed under the wrong circular. `spans`: its days in such a year.
+ */
+function refuseTt132BookPrint(
+  def: AccountingBookDefinition,
+  spans: { fromDate: string; toDate: string }[]
+) {
+  if (!spans.length) return;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `${def.id} is a Circular 58 book, and ${spans
+      .map((x) => `${x.fromDate}..${x.toDate}`)
+      .join(
+        ', '
+      )} is in a fiscal year that began before 2026-07-01, still on Circular 132 (a question for your accountant). Pacioli shows its figures with that note (get_accounting_book) but doesn't print a Circular 58 book for it. Print a period from a fiscal year starting on or after 2026-07-01. Nothing was printed.`,
+    {
+      field: 'fromDate',
+      reason: 'TT132_YEAR_NOT_PRINTED',
+      question: 'Q-116-2',
+      spans: spans.map((x) => ({ fromDate: x.fromDate, toDate: x.toDate })),
+    }
+  );
+}
+
 /** print_accounting_book and GET /api/view/accounting-book.pdf. */
 export async function accountingBookPdf(
   ctx: Parameters<ReadTool['run']>[0],
   args: Omit<BookToolArgs, 'format'>
 ) {
-  const { def, out } = await readAccountingBook(ctx, args);
-  // #116 116-5 (agent r193): a TT58 book over a fiscal year still on
-  // Circular 132 (one that began before 2026-07-01: Q-116-2) is read with
-  // the note, but not printed: a printed TT58 form for a TT132 year would
-  // look filed under the wrong circular.
-  const tt132 = (out.micro?.spans ?? []).filter((x) => x.regime === 'TT132');
-  if (tt132.length)
-    throw new AgentToolError(
-      'BUSINESS_RULE_VIOLATION',
-      `${def.id} is a Circular 58 book, and ${tt132
-        .map((x) => `${x.fromDate}..${x.toDate}`)
-        .join(
-          ', '
-        )} is in a fiscal year that began before 2026-07-01, still on Circular 132 (Q-116-2, for an accountant). Pacioli shows its figures with that note (get_accounting_book) but doesn't print a Circular 58 book for it. Print a period from a fiscal year starting on or after 2026-07-01. Nothing was printed.`,
-      {
-        field: 'fromDate',
-        reason: 'TT132_YEAR_NOT_PRINTED',
-        question: 'Q-116-2',
-        spans: tt132.map((x) => ({ fromDate: x.fromDate, toDate: x.toDate })),
-      }
-    );
+  const { def, out } = await readAccountingBook(ctx, args).catch(
+    async (e: unknown) => {
+      // tools r150 (ui r152): a book kept on no day of the period, by a
+      // company micro on a day of a Circular 132 year (no group can be set
+      // there since tools r147c): the TT132 reason, as the forms give it,
+      // not "not kept". A group set later wouldn't print it either.
+      const def = findBook(args.book);
+      if (
+        def &&
+        e instanceof AgentToolError &&
+        e.details?.reason === 'BOOK_NOT_KEPT'
+      )
+        refuseTt132BookPrint(
+          def,
+          isMicroBook(def.id)
+            ? await tt132MicroDays(ctx.fyo, args.fromDate, args.toDate)
+            : []
+        );
+      throw e;
+    }
+  );
+  refuseTt132BookPrint(
+    def,
+    (out.micro?.spans ?? []).filter((x) => x.regime === 'TT132')
+  );
   const model = await accountingBookPrintModel(ctx.fyo, def, out);
   const rendered = await renderForm(model, { fontDirs: dataFontDirs(ctx.fyo) });
   const buffer = Buffer.from(rendered.bytes);
@@ -501,7 +549,7 @@ export const printAccountingBookTool: ReadTool = {
   name: 'print_accounting_book',
   kind: 'read',
   description:
-    "An accounting book (list_accounting_books) as a PDF, in its own columns and language: the rows get_accounting_book gives for the same book, dates, account and party, unchanged, drawn with the company, the book's name and form number, \"BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW\" while it is a preview, the period and the currency, the table (each column's words and its letter or number; the header on every page; each section's heading and its fixed rows in bold), then its checks (tied, or what differs). A4 landscape. Returns pdfBase64 with fileName, bytes, pages and sha256, the book and its checks, and the print model. Nothing is stored or posted. Refusals as get_accounting_book's; a Circular 58 (DNSN) book over any day of a fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2) is refused, BUSINESS_RULE_VIOLATION with details.reason TT132_YEAR_NOT_PRINTED (agent r193; get_accounting_book shows it with the note); and FONT_MISSING for text the fonts cannot draw. Also GET /api/view/accounting-book.pdf (approver token).",
+    "An accounting book (list_accounting_books) as a PDF, in its own columns and language: the rows get_accounting_book gives for the same book, dates, account and party, unchanged, drawn with the company, the book's name and form number, \"BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW\" while it is a preview, the period and the currency (then, for a Circular 58 book, the days its group keeps it when that isn't the whole period, `micro.note`, and the days before it the company was micro on in a Circular 132 year, which no Circular 58 book holds, `micro.tt132`: local words, then English; tools r150), the table (each column's words and its letter or number; the header on every page; each section's heading and its fixed rows in bold), then its checks (tied, or what differs). A4 landscape. Returns pdfBase64 with fileName, bytes, pages and sha256, the book and its checks, and the print model. Nothing is stored or posted. Refusals as get_accounting_book's; a Circular 58 (DNSN) book over any day of a fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2) is refused, BUSINESS_RULE_VIOLATION with details.reason TT132_YEAR_NOT_PRINTED (agent r193; get_accounting_book shows it with the note); a book kept on no day of the period by a company micro on a day of such a year gets this reason too, with those days in `spans`, not BOOK_NOT_KEPT (tools r150); and FONT_MISSING for text the fonts cannot draw. Also GET /api/view/accounting-book.pdf (approver token).",
   input: printBookInput,
   async run(ctx, args: InferShape<typeof printBookInput.shape>) {
     return accountingBookPdf(ctx, args);

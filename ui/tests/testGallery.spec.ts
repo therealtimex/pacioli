@@ -884,37 +884,45 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
     // leaves, so the page itself doesn't scroll (Product/UX measured the
     // bar at 297 px at 1440 and 549 px at 390). Below 16rem left, the
     // frame stays 16rem and the page scrolls instead.
-    const heights: unknown[] = [];
-    for (const [w, h] of [
-      [1440, 900],
-      [390, 844],
-      [390, 560],
-    ]) {
+    // ui r151 (verifier-2 r109 S4): the heights at 390 come from the bar's
+    // own height there (how far it wraps), not a fixed 844 that fits only
+    // while the longest page title is short enough.
+    const measure = async (w: number, h: number) => {
       await page.setViewportSize({ width: w, height: h });
       await page.goto(`${base}/#page=${manifest[0].id}&width=390`);
       await page.reload();
       await page.waitForSelector('[data-test=g-frame]');
-      heights.push(
-        await page.evaluate(() => {
-          const bar = document
-            .querySelector('[data-test=review-bar]')!
-            .getBoundingClientRect();
-          const f = document
-            .querySelector('[data-test=g-frame]')!
-            .getBoundingClientRect();
-          const room = window.innerHeight - bar.height;
-          return {
-            pageScrolls:
-              document.documentElement.scrollHeight > window.innerHeight,
-            frameToBottom:
-              room >= 256
-                ? Math.abs(f.bottom - window.innerHeight) <= 1
-                : Math.abs(f.height - 256) <= 1,
-            frameTall: f.height >= 255,
-            fits: room >= 256,
-          };
-        })
-      );
+      return page.evaluate(() => {
+        const bar = document
+          .querySelector('[data-test=review-bar]')!
+          .getBoundingClientRect();
+        const f = document
+          .querySelector('[data-test=g-frame]')!
+          .getBoundingClientRect();
+        const room = window.innerHeight - bar.height;
+        return {
+          bar: Math.ceil(bar.height),
+          pageScrolls:
+            document.documentElement.scrollHeight > window.innerHeight,
+          frameToBottom:
+            room >= 256
+              ? Math.abs(f.bottom - window.innerHeight) <= 1
+              : Math.abs(f.height - 256) <= 1,
+          frameTall: f.height >= 255,
+          fits: room >= 256,
+        };
+      });
+    };
+    const narrowBar = (await measure(390, 2000)).bar;
+    const heights: unknown[] = [];
+    for (const [w, h] of [
+      [1440, 900],
+      [390, narrowBar + 300],
+      [390, narrowBar + 100],
+    ]) {
+      const { bar, ...rest } = await measure(w, h);
+      // The bar at 390 wraps the same at any height.
+      heights.push(w === 390 ? { ...rest, sameBar: bar === narrowBar } : rest);
     }
     t.deepEqual(
       heights,
@@ -930,15 +938,17 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
           frameToBottom: true,
           frameTall: true,
           fits: true,
+          sameBar: true,
         },
         {
           pageScrolls: true,
           frameToBottom: true,
           frameTall: true,
           fits: false,
+          sameBar: true,
         },
       ],
-      'the frame takes the height the bar leaves (1440 × 900, 390 × 844: the page doesn’t scroll, the frame reaches the window’s bottom); with under 16rem left (390 × 560) the frame stays 16rem and the page scrolls'
+      `the frame takes the height the bar leaves (1440 × 900, and 390 with 300 px under its ${narrowBar} px bar: the page doesn’t scroll, the frame reaches the window’s bottom); with under 16rem left (100 px under the bar) the frame stays 16rem and the page scrolls`
     );
     await page.setViewportSize({ width: 1920, height: 900 });
 

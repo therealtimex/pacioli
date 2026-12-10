@@ -258,6 +258,26 @@ const otWaits = computed(() => {
   // r144b's two-day line read that one, so it's gone.
   return microWaitWords();
 });
+/**
+ * ui r153 (the bookkeeper's v0.4.10 check; Product/UX r153 S3): a change
+ * into a household business takes effect today, and Circular 133's books
+ * and forms stop for the company from today. Not called final: a same-day
+ * change back works. Said on the card and in the confirmation, before
+ * "Yes".
+ */
+function householdToday(next: string): boolean {
+  return (
+    next === 'household' &&
+    orgType.value !== 'household' &&
+    orgType.value !== 'micro'
+  );
+}
+const otHouseholdToday = computed(() => {
+  const p = pending.value;
+  return p.kind === 'orgType' && householdToday(p.value)
+    ? t('settings.orgType.householdToday')
+    : '';
+});
 /** The day a change into or out of micro takes effect, in words. */
 function microWaitWords(): string {
   if (!microChangeFrom.value) return '';
@@ -547,6 +567,8 @@ const otWhat = computed(() => {
   const day =
     next === 'micro' || orgType.value === 'micro'
       ? microWaitWords()
+      : householdToday(next)
+      ? t('settings.orgType.householdToday')
       : t('settings.orgType.whatToday');
   return day ? `${keeps} ${day}` : keeps;
 });
@@ -1414,6 +1436,13 @@ function zoneChange(a: ApproverAction): string {
           }}
         </p>
         <p v-if="otWaits" data-test="settings-confirm-waits">{{ otWaits }}</p>
+        <p
+          v-if="otHouseholdToday"
+          class="font-medium"
+          data-test="settings-confirm-household"
+        >
+          {{ otHouseholdToday }}
+        </p>
       </template>
       <div class="space-y-2">
         <p class="font-semibold">

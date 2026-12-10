@@ -30,6 +30,7 @@ const src = path.resolve(__dirname, '../src');
 const SHEET = path.join(src, 'components/HouseholdSheet.vue');
 const FORMS = path.join(src, 'pages/StatutoryForms.vue');
 const BOOKS = path.join(src, 'pages/AccountingBooks.vue');
+const LEDGER = path.join(src, 'pages/Ledger.vue');
 const TOKEN = 'synthetic-owner-key';
 
 let shared: typeof import('../src/lib/session') | null = null;
@@ -464,6 +465,450 @@ test('r131b 4: the words in en, vi and pl; no issue numbers as "#N"', (t) => {
     t.ok(/99/.test(m['books.intro.tt99']), `${lang}: Circular 99 named`);
   }
   t.end();
+});
+
+test('r132 item 2 (verify2 r131c S3-1): a household’s folded book no status keeps still opens', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang, 'household');
+    const page = await mountPage(BOOKS, {
+      route: '/books',
+      mocks: mocks(answer(HOUSEHOLD_LIST)),
+    });
+    await settle(8);
+    const s1a = page.where('data-book', 'VN-S1a-HKD')[0];
+    t.ok(
+      allNodes(page.one('books-others')!).includes(s1a),
+      `${lang}: S1a-HKD is folded (no status of the year keeps it)`
+    );
+    t.deepEqual(
+      [s1a?.props['data-applies'], hrefs(s1a).find((h) => h.includes('book='))],
+      ['yes', '/books?book=VN-S1a-HKD'],
+      `${lang}: and still opens, on the address's period (no status days)`
+    );
+    page.unmount();
+  }
+});
+
+test('r132 item 3 (verify2 r131c S4-1): Circular 99’s words follow the type on the period’s last day, not today’s', async (t) => {
+  const list = (organizationType: string) => ({
+    accountingBooks: {
+      count: 2,
+      books: [BOOK('VN-S03a-DNN', false), BOOK('VN-S03a-DN', true)],
+      organizationType,
+    },
+  });
+  // Today's type (the session's) one way, the period's end the other.
+  for (const [today, onDay, intro, link] of [
+    ['tt133', 'tt99', 'books.intro.tt99', 'forms.booksLink.tt99'],
+    ['tt99', 'tt133', 'books.intro', 'forms.booksLink'],
+  ] as const) {
+    signedIn('en', today);
+    const m = words('en');
+    const page = await mountPage(BOOKS, {
+      route: '/books?from=2026-01-01&to=2026-12-31',
+      mocks: mocks(answer(list(onDay))),
+    });
+    await settle(8);
+    t.ok(
+      flat(page.one('accounting-books')).includes(m[intro]),
+      `today ${today}, ${onDay} on 12-31: Accounting books says ${intro}`
+    );
+    page.unmount();
+    const forms = await mountPage(FORMS, {
+      route: '/forms?from=2026-01-01&to=2026-12-31',
+      mocks: mocks((name) =>
+        name === 'statutory-forms'
+          ? { statutoryForms: { count: 0, forms: [], organizationType: onDay } }
+          : {}
+      ),
+    });
+    await settle(8);
+    t.equal(
+      flat(forms.one('forms-books-link')),
+      m[link],
+      `today ${today}, ${onDay} on 12-31: Forms links to ${m[link]}`
+    );
+    forms.unmount();
+  }
+});
+
+test('r132 item 4 (Product/UX r131b S3): a period that takes in another status’s days says so and links to the status’s days', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang, 'household');
+    const m = words(lang);
+    // S2c-HKD's status (taxable income) keeps it 07-01..12-31; the year
+    // takes in the % of revenue days before.
+    const wide = await mountPage(BOOKS, {
+      route: '/books?book=VN-S2c-HKD&from=2026-01-01&to=2026-12-31',
+      mocks: mocks(answer(HOUSEHOLD_LIST)),
+    });
+    await settle(12);
+    const mixed = wide.one('book-status-days-mixed');
+    t.ok(
+      flat(mixed).startsWith(m['books.statusDaysMixed'].split('{from}')[0]),
+      `${lang}: the period takes in another status’s days: said`
+    );
+    t.deepEqual(
+      [
+        flat(wide.one('book-status-days-link')),
+        hrefs(mixed).find((h) => h.includes('book=')),
+      ],
+      [
+        m['books.statusDaysLink'],
+        '/books?book=VN-S2c-HKD&from=2026-07-01&to=2026-12-31',
+      ],
+      `${lang}: with a link to the status’s days`
+    );
+    t.notOk(
+      wide.one('book-status-days'),
+      `${lang}: not the "opened on the days" line`
+    );
+    wide.unmount();
+  }
+
+  // Inside the status's days nothing mixes: neither line.
+  signedIn('en', 'household');
+  const inside = await mountPage(BOOKS, {
+    route: '/books?book=VN-S2c-HKD&from=2026-08-01&to=2026-09-30',
+    mocks: mocks(answer(HOUSEHOLD_LIST)),
+  });
+  await settle(12);
+  t.deepEqual(
+    [!!inside.one('book-status-days'), !!inside.one('book-status-days-mixed')],
+    [false, false],
+    'a period inside the status’s days: neither line'
+  );
+  inside.unmount();
+});
+
+test('r132b item 1 (Product/UX r132 S3-1): the ledger names the Opening Entry in its opening, and marks one in the period', async (t) => {
+  const LEDGER_VIEW = (more: Record<string, unknown>) => ({
+    ledger: {
+      account: '1111 - Tiền Việt Nam',
+      isGroup: false,
+      accounts: ['1111 - Tiền Việt Nam'],
+      rootType: 'Asset',
+      currency: 'VND',
+      foreignCurrency: null,
+      from: '2026-01-01',
+      to: '2026-12-31',
+      openingFrom: null,
+      totals: { debit: '0.00', credit: '5000000.00' },
+      movement: '-5000000.00',
+      closingBalance: '15000000.00',
+      count: 1,
+      ...more,
+    },
+  });
+  const line = (name: string, extra: Record<string, unknown> = {}) => ({
+    date: '2026-01-01',
+    referenceType: 'JournalEntry',
+    referenceName: name,
+    account: '1111 - Tiền Việt Nam',
+    party: null,
+    remark: null,
+    debit: '0.00',
+    credit: '5000000.00',
+    balance: '15000000.00',
+    ...extra,
+  });
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang, 'tt133');
+    const m = words(lang);
+    const page = await mountPage(LEDGER, {
+      route: '/ledger?account=1111&from=2026-01-01&to=2026-12-31',
+      mocks: mocks(() =>
+        LEDGER_VIEW({
+          openingBalance: '20000000.00',
+          openingEntries: [{ name: 'JV-0001', date: '2026-01-01' }],
+          lines: [line('JV-0002')],
+        })
+      ),
+    });
+    await settle(8);
+    const named = page.one('ledger-opening-entries');
+    t.ok(
+      flat(named).includes(m['ledger.openingIncludes']) &&
+        hrefs(named).some((h) => h.endsWith('/JV-0001')),
+      `${lang}: the opening says it includes the Opening Entry, linked`
+    );
+    t.notOk(
+      flat(page.one('ledger-doc')).startsWith(m['ledger.openingEntry']),
+      `${lang}: the day-one expense is a journal entry`
+    );
+    page.unmount();
+
+    const later = await mountPage(LEDGER, {
+      route: '/ledger?account=1111&from=2026-01-01&to=2026-12-31',
+      mocks: mocks(() =>
+        LEDGER_VIEW({
+          openingBalance: '0.00',
+          openingEntries: [],
+          lines: [
+            line('JV-0003', {
+              openingEntry: true,
+              debit: '10000000.00',
+              credit: '0.00',
+              balance: '10000000.00',
+            }),
+          ],
+          totals: { debit: '10000000.00', credit: '0.00' },
+          closingBalance: '10000000.00',
+        })
+      ),
+    });
+    await settle(8);
+    t.deepEqual(
+      [
+        !!later.one('ledger-opening-entries'),
+        flat(later.one('ledger-doc')).startsWith(m['ledger.openingEntry']),
+      ],
+      [false, true],
+      `${lang}: an Opening Entry in the period says so on its line`
+    );
+    later.unmount();
+  }
+});
+
+test('r132b item 2 (Product/UX r132 S3-2): a period that never touches the status’s days says every day is another status’s', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang, 'household');
+    const m = words(lang);
+    // S2c-HKD's status keeps it from 07-01; January to June are all before.
+    const page = await mountPage(BOOKS, {
+      route: '/books?book=VN-S2c-HKD&from=2026-01-01&to=2026-06-30',
+      mocks: mocks(answer(HOUSEHOLD_LIST)),
+    });
+    await settle(12);
+    const line = page.one('book-status-days-mixed');
+    t.deepEqual(
+      [
+        line?.props['data-outside'],
+        flat(line).startsWith(m['books.statusDaysOutside'].split('{from}')[0]),
+        flat(line).includes(m['books.statusDaysOutside'].split('{to}')[1]),
+        hrefs(line).find((h) => h.includes('book=')),
+      ],
+      [
+        'yes',
+        true,
+        true,
+        '/books?book=VN-S2c-HKD&from=2026-07-01&to=2026-12-31',
+      ],
+      `${lang}: outside those days, said so; the same link`
+    );
+    page.unmount();
+  }
+  // Overlapping: still "also … mix".
+  signedIn('en', 'household');
+  const wide = await mountPage(BOOKS, {
+    route: '/books?book=VN-S2c-HKD&from=2026-06-01&to=2026-07-31',
+    mocks: mocks(answer(HOUSEHOLD_LIST)),
+  });
+  await settle(12);
+  t.equal(
+    wide.one('book-status-days-mixed')?.props['data-outside'],
+    'no',
+    'a period across the change: the "mix" words'
+  );
+  wide.unmount();
+});
+
+/**
+ * core2 r133 item 2 (Product/UX r132b S4): as ui r151b's recording
+ * document, it finds only what the mounted page shows now, so a focus tried
+ * while the list is being reread (its data null) finds nothing, as live.
+ */
+function recordFocus() {
+  const g = globalThis as Any;
+  const saved = g.document;
+  const calls: string[] = [];
+  const at: { page: Any } = { page: null };
+  g.document = {
+    ...(saved ?? {}),
+    getElementById: (id: string) =>
+      at.page && at.page.one(id) ? { focus: () => calls.push(`#${id}`) } : null,
+  };
+  return { calls, at, restore: () => void (g.document = saved) };
+}
+/** Follow a router-link: its handlers in the one click (ui r151b). */
+async function follow(n: TestNode | null) {
+  const e = { preventDefault() {}, button: 0, defaultPrevented: false };
+  await Promise.all(
+    [n?.props.onClick]
+      .flat()
+      .filter((h): h is (e: unknown) => unknown => typeof h === 'function')
+      .map((h) => h(e))
+  );
+  await later();
+}
+/** The reads answer a task later, as the server does. */
+const later = async () => {
+  for (let i = 0; i < 4; i++) {
+    await new Promise((r) => setTimeout(r, 15));
+    await settle(10);
+  }
+};
+const slowly = (list: unknown) => (name: string, q: Record<string, unknown>) =>
+  new Promise((r) => setTimeout(() => r(answer(list)(name, q)), 5));
+
+test('r133 item 2 (Product/UX r132b S4): after "Open it on those days", focus goes to the line that replaces it, whether the list is reread or not', async (t) => {
+  signedIn('en', 'household');
+  const cases: [string, string, string][] = [
+    // S2c: the year to its days, 07-01..12-31: the same end, no reread.
+    ['VN-S2c-HKD', '2026-01-01', '2026-12-31'],
+    // S2a: the year to 01-01..06-30: the end changes, the list is reread.
+    ['VN-S2a-HKD', '2026-01-01', '2026-12-31'],
+    ['VN-S2a-HKD', '2026-03-01', '2026-09-30'],
+  ];
+  for (const [book, from, to] of cases) {
+    const rec = recordFocus();
+    const page = await mountPage(BOOKS, {
+      route: `/books?book=${book}&from=${from}&to=${to}`,
+      mocks: mocks(slowly(HOUSEHOLD_LIST)),
+    });
+    rec.at.page = page;
+    try {
+      await later();
+      await follow(page.one('book-status-days-link'));
+      t.deepEqual(
+        [rec.calls, !!page.one('book-status-days')],
+        [['#book-status-days'], true],
+        `${book} from ${from}..${to}: the status days line, focused once`
+      );
+      rec.calls.length = 0;
+      const days = page.route().query;
+      await page.push(
+        `/books?book=${book}&from=${days.from}&to=${days.to}&x=1`
+      );
+      await later();
+      t.deepEqual(rec.calls, [], `${book}: not again while it stays on them`);
+    } finally {
+      rec.restore();
+      page.unmount();
+    }
+  }
+  // Typing the days into the address isn't following the link: no move.
+  for (const [book, days] of [
+    ['VN-S2a-HKD', '&from=2026-01-01&to=2026-06-30'],
+    ['VN-S2c-HKD', '&from=2026-07-01&to=2026-12-31'],
+  ]) {
+    const rec = recordFocus();
+    const page = await mountPage(BOOKS, {
+      route: `/books?book=${book}&from=2026-01-01&to=2026-12-31`,
+      mocks: mocks(slowly(HOUSEHOLD_LIST)),
+    });
+    rec.at.page = page;
+    try {
+      await later();
+      await page.push(`/books?book=${book}${days}`);
+      await later();
+      t.deepEqual(
+        [rec.calls, !!page.one('book-status-days')],
+        [[], true],
+        `${book}, the days by address: the line shows, focus stays where it was`
+      );
+    } finally {
+      rec.restore();
+      page.unmount();
+    }
+  }
+});
+
+/** A household on % of revenue all year: one status, no change. */
+const ONE_STATUS_LIST = {
+  accountingBooks: {
+    count: 8,
+    books: [
+      BOOK('VN-S03a-DNN', false),
+      BOOK('VN-S1a-HKD', true, { kept: false, days: null }),
+      BOOK('VN-S2a-HKD', true, {
+        kept: true,
+        days: { from: '2026-01-01', to: '2026-12-31' },
+      }),
+      BOOK('VN-S2b-HKD', true, { kept: false, days: null }),
+      BOOK('VN-S2c-HKD', true, { kept: false, days: null }),
+      BOOK('VN-S2d-HKD', true, { kept: false, days: null }),
+      BOOK('VN-S2e-HKD', true, { kept: false, days: null }),
+      BOOK('VN-S3a-HKD', true, { kept: true, days: null }),
+    ],
+  },
+};
+
+test('r134 item 0 (Product/UX r131b): a household with one status all year folds every book no status keeps, with the count', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang, 'household');
+    const m = words(lang);
+    const page = await mountPage(BOOKS, {
+      route: '/books',
+      mocks: mocks(answer(ONE_STATUS_LIST)),
+    });
+    await settle(8);
+    const others = page.one('books-others');
+    const own = page
+      .byTest('book-item')
+      .filter((n) => !others || !allNodes(others).includes(n));
+    t.deepEqual(
+      [
+        ids(own),
+        others
+          ? ids(
+              allNodes(others).filter(
+                (n) => n.props['data-test'] === 'book-item'
+              )
+            )
+          : null,
+        flat(others).includes(m['books.others.household'].replace('{n}', '5')),
+      ],
+      [
+        ['VN-S2a-HKD', 'VN-S3a-HKD'],
+        ['VN-S1a-HKD', 'VN-S2b-HKD', 'VN-S2c-HKD', 'VN-S2d-HKD', 'VN-S2e-HKD'],
+        true,
+      ],
+      `${lang}: S2a-HKD and S3a-HKD its own; the other five folded, said with 5`
+    );
+    t.equal(
+      hrefs(page.where('data-book', 'VN-S2a-HKD')[0]).find((h) =>
+        h.includes('book=')
+      ),
+      '/books?book=VN-S2a-HKD&from=2026-01-01&to=2026-12-31',
+      `${lang}: S2a-HKD opens on the year, its status’s days`
+    );
+    page.unmount();
+  }
+});
+
+test('r134 item 0 (verifier-2 r133 S4-1, mutant F2): a follow that ends on other days drops the flag; the days reached by hand later move no focus', async (t) => {
+  signedIn('en', 'household');
+  const rec = recordFocus();
+  const page = await mountPage(BOOKS, {
+    route: '/books?book=VN-S2a-HKD&from=2026-01-01&to=2026-12-31',
+    mocks: mocks(slowly(HOUSEHOLD_LIST)),
+  });
+  rec.at.page = page;
+  try {
+    await later();
+    // The link, then another period before the reread lands.
+    const e = { preventDefault() {}, button: 0, defaultPrevented: false };
+    await Promise.all(
+      [page.one('book-status-days-link')?.props.onClick]
+        .flat()
+        .filter((h): h is (e: unknown) => unknown => typeof h === 'function')
+        .map((h) => h(e))
+    );
+    await page.push('/books?book=VN-S2a-HKD&from=2026-03-01&to=2026-09-30');
+    await later();
+    t.deepEqual(rec.calls, [], 'the list back on other days: no focus');
+    await page.push('/books?book=VN-S2a-HKD&from=2026-01-01&to=2026-06-30');
+    await later();
+    t.deepEqual(
+      [rec.calls, !!page.one('book-status-days')],
+      [[], true],
+      'the days reached by hand: the line shows, focus stays where it was'
+    );
+  } finally {
+    rec.restore();
+    page.unmount();
+  }
 });
 
 test('r131b: teardown: the session as found, the globals this file added removed', (t) => {

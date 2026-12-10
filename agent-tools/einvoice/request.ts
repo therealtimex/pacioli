@@ -35,7 +35,12 @@ const str = (v: unknown): string | null =>
 
 // core r107: the rule moved to models/einvoice/symbol.ts, so the company's
 // settings refuse a pair that breaks it at save; re-exported here unchanged.
-export { einvoiceSymbolOf, SYMBOL_ISSUE_TEXT } from 'models/einvoice/symbol';
+export {
+  einvoiceSymbolOf,
+  SYMBOL_CHECK_TEXT,
+  SYMBOL_ISSUE_TEXT,
+  symbolIssueText,
+} from 'models/einvoice/symbol';
 export type { SymbolIssue } from 'models/einvoice/symbol';
 
 /** The symbol alone (null when there is none, or the pair breaks Art. 4). */

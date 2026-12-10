@@ -62,3 +62,35 @@ export function clearTypeHistory() {
   typeHistory.companyId = null;
   typeHistory.types = null;
 }
+
+/**
+ * ui r151 (Product/UX, from r149): the last type earlier in the period
+ * whose Circular 133 forms (`dnnForms`) or books (`dnnBooks`) the period's
+ * type doesn't have: it ended inside the period, so a period ending on
+ * its last day reads them. Null when none.
+ */
+export function earlierTypeIn(
+  types: TypesInForce | null | undefined,
+  period: { from: string; to: string },
+  kind: 'dnnForms' | 'dnnBooks'
+): (TypeStretch & { to: string }) | null {
+  const s = [...(types?.types ?? [])]
+    .reverse()
+    .find((x) => x[kind] && x.to && x.to >= period.from && x.to < period.to);
+  return s && s.to ? { ...s, to: s.to } : null;
+}
+
+/**
+ * ui r154 (Product/UX r153 S4-4): the first day after `asOf` the company is
+ * a household business, from its type history; null when the history is
+ * unknown or has none.
+ */
+export function householdFromAfter(
+  types: TypesInForce | null | undefined,
+  asOf: string
+): string | null {
+  const s = (types?.types ?? []).find(
+    (x) => x.organizationType === 'household' && x.from > asOf
+  );
+  return s?.from ?? null;
+}

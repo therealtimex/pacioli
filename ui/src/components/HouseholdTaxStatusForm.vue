@@ -14,7 +14,10 @@ import { ownerAct } from '../lib/companies';
 import {
   HOUSEHOLD_TAX_STATUSES,
   type HouseholdTaxStatusValue,
+  notHouseholdWords,
 } from '../lib/household';
+import { typeWords } from '../lib/organizationType';
+import { householdFromAfter, typesFor } from '../lib/typeHistory';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import DateField from './ui/DateField.vue';
@@ -57,7 +60,15 @@ async function save() {
     tried.value = false;
     emit('saved');
   } catch (err) {
-    error.value = handleError(err);
+    // ui r153: the server's NOT_HOUSEHOLD (a day it wasn't one) in words.
+    // ui r154 (Product/UX r153 S4-4): the day it becomes one, when known.
+    error.value =
+      notHouseholdWords(
+        err,
+        t,
+        (x) => typeWords(x, t),
+        (asOf) => householdFromAfter(typesFor(session.company?.id), asOf)
+      ) ?? handleError(err);
   } finally {
     sending.value = false;
   }
@@ -89,7 +100,11 @@ async function save() {
           data-test="household-tax-status-choice"
           @change="status = s"
         />
-        {{ t(`household.taxStatusName.${s}`) }}
+        <!-- ui r152 (verifier v0.4.10 S4-1): the words beside the radio,
+             wrapping in their own box (vi at 390 put them under it). -->
+        <span class="min-w-0 flex-1" data-test="radio-words">{{
+          t(`household.taxStatusName.${s}`)
+        }}</span>
       </label>
       <FieldError v-if="tried && !status" field="householdTaxStatus">{{
         t('household.taxStatusRequired')

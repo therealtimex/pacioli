@@ -163,15 +163,22 @@ export function vatPeriodTo(period: string): string {
  * form a household or a micro-enterprise files instead of 01/GTGT, as an
  * i18n key; '' when 01/GTGT is its own (a micro in group 3 or 4, VAT by
  * deduction) or the type isn't one of them. `group`: the micro's tax group
- * on the period's last day (null: none set; undefined: not read yet).
+ * on the period's last day (null: none set; undefined: not read yet);
+ * `next`: the group recorded to apply from a later day, if any.
  */
 export function vatNotTheirsKey(
   hidden: string | null,
-  group: number | null | undefined
+  group: number | null | undefined,
+  next?: { group: number; effectiveFrom: string } | null
 ): string {
   if (hidden === 'household') return 'vatReturn.notTheirs.household';
   if (hidden !== 'micro' || group === undefined) return '';
-  if (group === null) return 'vatReturn.notTheirs.microNoGroup';
+  // tools r151 (verify2 r108 S4): none applies, but one is recorded for a
+  // later day (a Circular 132 year's, tools r147c): say which, and when.
+  if (group === null)
+    return next
+      ? 'vatReturn.notTheirs.microRecorded'
+      : 'vatReturn.notTheirs.microNoGroup';
   return group === 1 || group === 2 ? 'vatReturn.notTheirs.microPercent' : '';
 }
 

@@ -1,0 +1,782 @@
+/**
+ * ui r153 (lead handoff team-ab53259687294100569ee415, issue 70, Product/UX's
+ * older S3): a decision refused as already decided on another screen.
+ * Agent r197's 409 CONFLICT, details.reason ALREADY_DECIDED, said in words:
+ * "Already approved by <name> at 07:31 (<zone>), on another screen.
+ * Decisions are final." No code, no ISO instant, no "ask the agent" when
+ * the same sign-in decided. One button, "Show the decision": the request
+ * read again, the decide panel gone, the waiting count read again.
+ * Fail-first. Synthetic only (rule 9). The harness is testApprovalReview's.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+// The real modules other specs mock, listed in this spec's own mocks: the
+// pages mounted here first bind them (a batch's opened documents load
+// SourceViewer and lib/download; ApprovalDetail lib/focusHeading). Bound to
+// the shared mock object, a later spec's recorder still reaches them
+// (sfc.ts page mocks).
+import * as agentAccess from '../src/lib/agentAccess';
+import * as download from '../src/lib/download';
+import * as focusHeading from '../src/lib/focusHeading';
+import { translate } from '../src/lib/i18n';
+import type { Lang } from '../src/lib/i18n';
+import { allNodes, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const pages = path.resolve(__dirname, '../src/pages');
+
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+async function until(ok: () => boolean) {
+  for (let i = 0; i < 60 && !ok(); i++) await settle(2);
+}
+
+let sharedSession: typeof import('../src/lib/session') | null = null;
+/** verifier-2 r114 S2-1: what this spec found, taken back at its end. */
+let before: GlobalsBefore | null = null;
+function useSession(lang: Lang = 'en') {
+  if (!sharedSession) {
+    before = globalsNow();
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en' },
+      });
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    sharedSession =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = sharedSession.session.lang;
+  }
+  Object.assign(sharedSession.session, {
+    role: 'approver',
+    name: 'Lan Sample',
+    cashier: null,
+    lang,
+    companyView: null,
+    company: { id: 'sample', name: 'Sample Roasters', currency: 'USD' },
+  });
+  Object.assign(sharedSession.session.decider, {
+    kind: 'human',
+    delegateId: '',
+    authority: '',
+  });
+}
+
+const overview = (o: Record<string, unknown>) => ({
+  kind: 'batch',
+  documents: 1,
+  postedCount: 0,
+  byType: [],
+  total: null,
+  parties: { first: null, more: 0 },
+  dateRange: { from: null, to: null },
+  ...o,
+});
+
+const sinv = (name: string, party: string, total: string) => ({
+  schemaName: 'SalesInvoice',
+  name,
+  date: '2026-06-02',
+  party,
+  currency: 'USD',
+  grandTotal: total,
+  account: 'Debtors',
+  items: [
+    { item: 'Coffee beans (sample)', quantity: 1, rate: total, amount: total },
+  ],
+});
+const pay = {
+  schemaName: 'Payment',
+  name: 'PAY-2001',
+  date: '2026-06-03',
+  party: 'Green Fig',
+  paymentType: 'Receive',
+  amount: '200.00',
+  account: 'Debtors',
+  paymentAccount: 'Cash',
+  for: [
+    {
+      referenceType: 'SalesInvoice',
+      referenceName: 'SINV-2001',
+      amount: '200.00',
+    },
+  ],
+};
+const SETTLES = [
+  {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-2001',
+    party: 'Green Fig',
+    date: '2026-06-01',
+    grandTotal: '500.00',
+    currency: 'USD',
+    status: 'Submitted',
+    paymentPosted: false,
+    outstandingNow: '500.00',
+    thisPayment: '200.00',
+    outstandingAfter: '300.00',
+    overpayment: null,
+  },
+];
+
+function batch(o: Record<string, unknown> = {}): Any {
+  return {
+    id: 'APB-0201',
+    kind: 'batch',
+    action: 'submit',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    batchHash: 'b'.repeat(64),
+    integrity: { ok: true },
+    documents: 3,
+    posted: 0,
+    summary: {
+      bySchema: { SalesInvoice: 2, Payment: 1 },
+      dateRange: { from: '2026-06-02', to: '2026-06-03' },
+      accounts: [
+        { account: 'Debtors', debit: '450.00', credit: '200.00' },
+        { account: 'Sales', debit: '0.00', credit: '450.00' },
+        { account: 'Cash', debit: '200.00', credit: '0.00' },
+      ],
+      totals: { debit: '650.00', credit: '650.00' },
+      balanced: true,
+      unbalanced: [],
+      partial: [],
+    },
+    overview: overview({
+      documents: 3,
+      byType: [],
+      total: { amount: '650.00', currency: 'USD' },
+      parties: { first: 'Blue Door Café', more: 1 },
+      dateRange: { from: '2026-06-02', to: '2026-06-03' },
+    }),
+    requestedBy: 'sample-agent',
+    requestReason: 'June sales and a payment (sample)',
+    requestedAt: '2026-06-03T02:00:00.000Z',
+    draftedBy: null,
+    selfApproved: false,
+    decision: null,
+    lapsed: null,
+    submitRefusals: [],
+    notCurrent: [],
+    items: [
+      {
+        position: 1,
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2002',
+        date: '2026-06-02',
+        party: 'Blue Door Café',
+        total: '250.00',
+        currency: 'USD',
+        isReturn: false,
+        contentHash: 'c'.repeat(64),
+        posted: null,
+        snapshot: sinv('SINV-2002', 'Blue Door Café', '250.00'),
+      },
+      {
+        position: 2,
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2003',
+        date: '2026-06-02',
+        party: 'Green Fig',
+        total: '200.00',
+        currency: 'USD',
+        isReturn: false,
+        contentHash: 'd'.repeat(64),
+        posted: null,
+        snapshot: sinv('SINV-2003', 'Green Fig', '200.00'),
+      },
+      {
+        position: 3,
+        schemaName: 'Payment',
+        name: 'PAY-2001',
+        date: '2026-06-03',
+        party: 'Green Fig',
+        total: '200.00',
+        currency: 'USD',
+        isReturn: false,
+        contentHash: 'e'.repeat(64),
+        posted: null,
+        settles: SETTLES,
+        snapshot: pay,
+      },
+    ],
+    ...o,
+  };
+}
+
+function single(o: Record<string, unknown> = {}): Any {
+  return {
+    id: 'APR-0301',
+    kind: 'single',
+    schemaName: 'JournalEntry',
+    name: 'JV-3001',
+    action: 'submit',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    current: true,
+    snapshotValid: true,
+    contentHash: 'f'.repeat(64),
+    currentContentHash: 'f'.repeat(64),
+    documentStatus: 'Draft',
+    requestedBy: 'sample-agent',
+    requestReason: 'Rent for June (sample)',
+    requestedAt: '2026-06-04T02:00:00.000Z',
+    draftedBy: null,
+    selfApproved: false,
+    decision: null,
+    posted: null,
+    lapsed: null,
+    submitRefusals: [],
+    imbalance: null,
+    snapshot: {
+      schemaName: 'JournalEntry',
+      name: 'JV-3001',
+      date: '2026-06-04',
+      accounts: [
+        { account: 'Rent', debit: '900.00', credit: '0.00' },
+        { account: 'Cash', debit: '0.00', credit: '900.00' },
+      ],
+    },
+    posting: [
+      { account: 'Rent', party: null, debit: '900.00', credit: '0.00' },
+      { account: 'Cash', party: null, debit: '0.00', credit: '900.00' },
+    ],
+    postingChecked: true,
+    postsDifferently: null,
+    overview: overview({
+      kind: 'journal',
+      total: { amount: '900.00', currency: 'USD' },
+      dateRange: { from: '2026-06-04', to: '2026-06-04' },
+    }),
+    ...o,
+  };
+}
+
+const paymentSingle = () =>
+  single({
+    id: 'APR-0302',
+    schemaName: 'Payment',
+    name: 'PAY-2001',
+    snapshot: pay,
+    posting: [
+      { account: 'Cash', party: null, debit: '200.00', credit: '0.00' },
+      {
+        account: 'Debtors',
+        party: 'Green Fig',
+        debit: '0.00',
+        credit: '200.00',
+      },
+    ],
+    settles: SETTLES,
+  });
+
+const cancelSingle = (o: Record<string, unknown> = {}) =>
+  single({
+    id: 'APR-0303',
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1012',
+    action: 'cancel',
+    documentStatus: 'Submitted',
+    snapshot: {
+      action: 'cancel',
+      document: sinv('SINV-1012', 'Blue Door Café', '310.00'),
+    },
+    posting: null,
+    cancels: {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1012',
+      isReturn: false,
+      date: '2026-06-02',
+      party: 'Blue Door Café',
+      total: '310.00',
+      currency: 'USD',
+    },
+    replacement: {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1013',
+      status: 'Submitted',
+      isReturn: false,
+      date: '2026-06-02',
+      party: 'Blue Door Café',
+      total: '301.00',
+      currency: 'USD',
+    },
+    ...o,
+  });
+
+/** An inbox row for Next (the inbox's shape). */
+const NEXT_ROW = {
+  ...single({
+    id: 'APR-0401',
+    schemaName: 'SalesInvoice',
+    name: 'SINV-4001',
+    snapshot: sinv('SINV-4001', 'Green Fig', '75.00'),
+  }),
+  overview: overview({
+    kind: 'invoice',
+    byType: [
+      {
+        schemaName: 'SalesInvoice',
+        isReturn: false,
+        paymentType: null,
+        count: 1,
+        total: '75.00',
+        currency: 'USD',
+      },
+    ],
+    total: { amount: '75.00', currency: 'USD' },
+    parties: { first: 'Green Fig', more: 0 },
+  }),
+};
+
+function fakeApi(opts: {
+  batch?: () => Any;
+  approval?: () => Any;
+  waiting?: Any[];
+  decide?: (id: string, body: Any) => void;
+}) {
+  const decided: Any[] = [];
+  const inboxAsked: Any[] = [];
+  const api = {
+    getBatch: async () => ({ batch: opts.batch!() }),
+    getBatchItems: async () => ({ batch: opts.batch!() }),
+    getApproval: async () => ({ approval: opts.approval!() }),
+    approvalSettings: async () => ({
+      settings: {
+        requireSecondApprover: false,
+        purchaseOrderApprovalAbove: null,
+      },
+    }),
+    view: async () => ({ rows: [], actions: [] }),
+    decide: async (_tk: string, id: string, body: Any) => {
+      decided.push(body);
+      opts.decide?.(id, body);
+      return { replayed: false };
+    },
+    listInbox: async (_tk: string, q: Any) => {
+      inboxAsked.push(q);
+      const rows = opts.waiting ?? [];
+      return {
+        count: rows.length,
+        total: rows.length,
+        waitingCount: rows.length,
+        offset: 0,
+        limit: q.limit,
+        requests: rows,
+      };
+    },
+    waitingCount: async () => (opts.waiting ?? []).length,
+  };
+  return { api, decided, inboxAsked };
+}
+
+async function mount(
+  file: string,
+  id: string,
+  api: object,
+  lang: Lang = 'en',
+  extra: Record<string, Record<string, unknown>> = {}
+) {
+  useSession(lang);
+  return mountPage(path.join(pages, file), {
+    route: `/a/${id}`,
+    props: { id },
+    mocks: {
+      'lib/useApi': {
+        api,
+        token: () => 'synthetic-token',
+        handleError: (e: unknown) =>
+          e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+      },
+      'lib/build': { checkBuild: async () => false },
+      'lib/download': { ...download },
+      'lib/focusHeading': { ...focusHeading },
+      'lib/agentAccess': { ...agentAccess },
+      ...extra,
+    },
+  });
+}
+type Page = Awaited<ReturnType<typeof mount>>;
+
+function type(m: Page, test: string, value: string) {
+  const box = m.byTest(test)[0];
+  for (const key of ['onInput', 'onUpdate:modelValue']) {
+    const h = box?.props[key];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function')
+        (f as (x: unknown) => unknown)(
+          key === 'onInput' ? { target: { value } } : value
+        );
+  }
+}
+/** The page's text outside the Verification disclosure. */
+function outsideVerification(m: Page): string {
+  const v = m.one('verification');
+  const inside = new Set(v ? allNodes(v) : []);
+  return allNodes(m.root)
+    .filter((n) => !inside.has(n) && n.kind === 'text')
+    .map((n) => n.text)
+    .join(' ')
+    .replace(/\s+/g, ' ');
+}
+const within = (outer: TestNode | null, test: string) =>
+  outer ? allNodes(outer).filter((n) => n.props['data-test'] === test) : [];
+const linkTo = (n: TestNode | undefined) => {
+  if (!n) return '';
+  const a = [n, ...allNodes(n)].find((x) => x.props.href);
+  return String(a?.props.href ?? '');
+};
+
+/** A server where screen A has approved what screen B still shows waiting. */
+function twoScreens(o: {
+  kind: 'single' | 'batch';
+  decision?: 'approved' | 'rejected';
+  sameSignIn?: boolean;
+  decidedOn?: string | null;
+  decidedAt?: string;
+}) {
+  let decidedOnA = false;
+  const decision = o.decision ?? 'approved';
+  const by = {
+    name: 'Minh Sample',
+    approverKind: 'human',
+    approverId: 'Minh Sample',
+  };
+  const done = {
+    decision: decision === 'approved' ? 'approve' : 'reject',
+    approverId: by.approverId,
+    approverKind: 'human',
+    reason: 'Checked (sample)',
+    decidedAt: o.decidedAt ?? '2026-12-08T00:31:14.873Z',
+    signatureValid: true,
+  };
+  const row = () =>
+    !decidedOnA
+      ? o.kind === 'batch'
+        ? batch()
+        : single()
+      : (o.kind === 'batch' ? batch : single)({
+          status: decision,
+          effectiveStatus: decision,
+          decision: done,
+        });
+  const sent: Any[] = [];
+  const reads = { request: 0, waiting: 0 };
+  const told = { elsewhere: 0 };
+  const f = fakeApi({ batch: row, approval: row });
+  const api: Any = {
+    ...f.api,
+    getBatch: async () => (reads.request++, { batch: row() }),
+    getApproval: async () => (reads.request++, { approval: row() }),
+    waitingCount: async () => (reads.waiting++, 0),
+    approvalsChangedElsewhere: () => {
+      told.elsewhere++;
+    },
+    decide: async (_tk: string, id: string, body: Any) => {
+      sent.push(body);
+      // Screen A decided first: B's decision is refused.
+      decidedOnA = true;
+      throw new ApiError(
+        409,
+        'CONFLICT',
+        `Approval ${id} was already ${decision} by ${by.name} at ${done.decidedAt}; decisions are final. Ask the agent to request a new approval if the document should be reconsidered.`,
+        {
+          reason: 'ALREADY_DECIDED',
+          approval: id,
+          decision,
+          status: decision,
+          decidedBy: by,
+          decidedAt: done.decidedAt,
+          ...(o.decidedOn === null
+            ? {}
+            : { decidedOn: o.decidedOn ?? '2026-12-08T07:31:14' }),
+          timeZone: 'Asia/Ho_Chi_Minh',
+          sameSignIn: o.sameSignIn ?? true,
+        }
+      );
+    },
+  };
+  return { api, sent, reads, told };
+}
+
+async function rejectOnB(m: Page) {
+  await until(() => m.byTest('reject').length > 0);
+  type(m, 'reason', 'Wrong month (sample)');
+  await settle();
+  await m.click('reject');
+  await until(() => m.byTest('confirm-send').length > 0);
+  await m.click('confirm-send');
+  await until(() => m.byTest('confirm-error').length > 0);
+}
+const RAW =
+  /CONFLICT|ALREADY_DECIDED|T\d{2}:\d{2}:\d{2}|\d{2}\.\d{3}Z|ask the agent|Ask the agent/;
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r153 1a (${lang}): approved on screen A, rejected on screen B: B says who and when, in words; nothing else is sent (issue 70, fail-first)`, async (t) => {
+    const s = twoScreens({ kind: 'single' });
+    const m = await mount('ApprovalDetail.vue', 'APR-0301', s.api, lang);
+    try {
+      await rejectOnB(m);
+      const zone = translate(lang, 'zone.city.Asia/Ho_Chi_Minh');
+      // ui r154 (Product/UX r153 S4-1, S4-3): the same sign-in's own
+      // decision is "by you"; the time and zone as the status line writes
+      // them (`time.zoned`: vi "07:31 (giờ …)").
+      const when = translate(lang, 'time.zoned', {
+        time: '07:31',
+        zone: zone === 'zone.city.Asia/Ho_Chi_Minh' ? 'Ho Chi Minh' : zone,
+      });
+      const want = translate(lang, 'decide.already.approvedOnYou', {
+        date: '2026-12-08',
+        when,
+      });
+      t.equal(
+        m.text('confirm-error'),
+        want,
+        'the words: by you, the day, 07:31 in the company’s zone; decisions are final'
+      );
+      t.ok(
+        m.text('confirm-error').includes(when) &&
+          (lang !== 'vi' || when.includes('(giờ ')) &&
+          !m.text('confirm-error').includes('Minh Sample'),
+        `as the status line writes the time (${when}); no name for one’s own`
+      );
+      // ui r154 (Product/UX r153 S4-2): the title no longer asks to confirm.
+      const title = allNodes(m.one('confirm') ?? m.root)
+        .filter((n) => n.tag === 'h2')
+        .map((n) => flat(n))
+        .join(' ');
+      t.equal(
+        title,
+        translate(lang, 'decide.already.title'),
+        `the title says it is decided: ${title}`
+      );
+      t.notOk(
+        RAW.test(m.text('confirm-error')),
+        'no CONFLICT, no ISO instant, no “ask the agent” (the same sign-in decided)'
+      );
+      t.deepEqual(
+        [
+          m.byTest('confirm-send').length,
+          m.byTest('confirm-cancel').length,
+          m.byTest('show-decision').length,
+        ],
+        [0, 0, 1],
+        'one button: Show the decision (no Yes, reject left)'
+      );
+      t.equal(
+        m.text('show-decision'),
+        translate(lang, 'decide.already.show'),
+        'its words'
+      );
+      t.equal(s.sent.length, 1, 'B sent its one decision, nothing more');
+      const before = s.reads.request;
+      await m.click('show-decision');
+      await until(() => Boolean(m.one('decision-status')));
+      t.ok(s.reads.request > before, 'the request read again');
+      t.deepEqual(
+        [
+          m.byTest('decide').length,
+          m.byTest('confirm').filter((n) => n.props.open).length,
+          s.told.elsewhere,
+        ],
+        [0, 0, 1],
+        'the decide panel gone, the dialog closed; the shell told to read the waiting count again'
+      );
+      t.equal(s.sent.length, 1, 'still nothing else sent');
+    } finally {
+      m.unmount();
+    }
+    t.end();
+  });
+}
+
+test('ui r153 1b: a batch the same; today’s decision without its date; someone else’s decision adds “ask the agent”', async (t) => {
+  const s = twoScreens({
+    kind: 'batch',
+    decision: 'rejected',
+    sameSignIn: false,
+    decidedOn: null,
+    decidedAt: new Date().toISOString(),
+  });
+  const m = await mount('BatchDetail.vue', 'APB-0201', s.api);
+  try {
+    await until(() => m.byTest('approve').length > 0);
+    await m.click('quick-reason');
+    await m.click('approve');
+    await until(() => m.byTest('confirm-send').length > 0);
+    await m.click('confirm-send');
+    await until(() => m.byTest('confirm-error').length > 0);
+    const text = m.text('confirm-error');
+    t.ok(
+      text.startsWith('Already rejected by Minh Sample at ') &&
+        !/ on \d{4}-/.test(text),
+      `today: the time without the day: ${text}`
+    );
+    t.ok(
+      text.endsWith(translate('en', 'decide.already.askAgent')),
+      'someone else decided: ask the agent for a new approval'
+    );
+    t.deepEqual(
+      [m.byTest('show-decision').length, s.sent.length],
+      [1, 1],
+      'one button; one decision sent'
+    );
+  } finally {
+    m.unmount();
+  }
+  t.end();
+});
+
+test('ui r153 1c: the lib: only a 409 ALREADY_DECIDED; the wall clock as the server gives it, else the instant in the zone', async (t) => {
+  const ad = await import('../src/lib/alreadyDecided');
+  const e = (status: number, d: Any) =>
+    new ApiError(status, 'CONFLICT', 'x', d);
+  t.equal(
+    ad.alreadyDecidedOf(e(409, { reason: 'OTHER' }), 'UTC'),
+    null,
+    'another conflict: not this'
+  );
+  t.equal(
+    ad.alreadyDecidedOf(
+      e(409, {
+        reason: 'STALE_DRAFT',
+        decision: 'approved',
+        decidedBy: { name: 'An' },
+      }),
+      'UTC'
+    ),
+    null,
+    'another 409 reason, even one naming a decision: not this'
+  );
+  t.equal(
+    ad.alreadyDecidedOf(
+      e(422, { reason: 'ALREADY_DECIDED', decision: 'approved' }),
+      'UTC'
+    ),
+    null,
+    'not a 409: not this'
+  );
+  t.equal(ad.alreadyDecidedOf(new Error('x'), 'UTC'), null, 'not an ApiError');
+  const a = ad.alreadyDecidedOf(
+    e(409, {
+      reason: 'ALREADY_DECIDED',
+      status: 'rejected',
+      decidedBy: { name: 'An' },
+      decidedAt: '2026-12-08T23:30:00Z',
+    }),
+    'Asia/Ho_Chi_Minh'
+  );
+  t.deepEqual(
+    a && [a.decision, a.name, a.date, a.time, a.zone, a.sameSignIn],
+    ['rejected', 'An', '2026-12-09', '06:30', 'Asia/Ho_Chi_Minh', false],
+    'no decidedOn: the instant read in the company’s zone (the next day there); status for an older server'
+  );
+  // verifier-2 r114 S4-2: the reply's zone, not the session's.
+  const la = (d: Any) =>
+    ad.alreadyDecidedOf(
+      e(409, {
+        reason: 'ALREADY_DECIDED',
+        decision: 'approved',
+        decidedBy: { name: 'An' },
+        timeZone: 'America/Los_Angeles',
+        ...d,
+      }),
+      'Asia/Ho_Chi_Minh'
+    );
+  t.deepEqual(
+    [
+      la({ decidedAt: '2026-12-08T00:31:00Z' }),
+      la({ decidedOn: '2026-12-07T16:31:00' }),
+    ].map((x) => x && [x.zone, x.date, x.time]),
+    [
+      ['America/Los_Angeles', '2026-12-07', '16:31'],
+      ['America/Los_Angeles', '2026-12-07', '16:31'],
+    ],
+    'the server’s timeZone over the session’s: its zone named, the instant read in it'
+  );
+  const { createApi } = await import('../src/lib/api');
+  const api = createApi('', async () => new Response('{}'));
+  let told = 0;
+  const stop = api.onApprovalsChanged(() => told++);
+  api.approvalsChangedElsewhere();
+  stop();
+  api.approvalsChangedElsewhere();
+  t.equal(
+    told,
+    1,
+    'approvalsChangedElsewhere tells the listeners (the shell’s waiting count)'
+  );
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r153 6 (${lang}): a Circular 58 book whose kept days skip Circular 132 ones says why, under the group’s line (Product/UX r150b S3, tools r150b; fail-first)`, async (t) => {
+    const s = await import('../gallery/sample/accountingBooks');
+    useSession(lang);
+    const tt132 = {
+      days: [{ fromDate: '2026-11-01', toDate: '2026-11-30' }],
+      note: {
+        en: 'No Circular 58 book holds 2026-11-01 – 2026-11-30: that fiscal year is still on Circular 132 (sample).',
+        vi: 'Không sổ nào theo Thông tư 58 ghi 2026-11-01 – 2026-11-30: năm tài chính đó vẫn theo Thông tư 132 (mẫu).',
+        pl: 'Żadna księga okólnika 58 nie obejmuje 2026-11-01 – 2026-11-30: ten rok obrotowy jest jeszcze na okólniku 132 (próbka).',
+      },
+    };
+    const kept = {
+      local: 'Sổ ghi từ 2026-12-01 (nhóm 1).',
+      en: 'Kept from 2026-12-01 (group 1).',
+    };
+    const book = {
+      ...s.S2B_DNSN_TT132,
+      micro: {
+        spans: [
+          {
+            fromDate: '2026-12-01',
+            toDate: '2026-12-31',
+            groups: [1],
+            regime: 'TT58' as const,
+            regimeNote: null,
+          },
+        ],
+        note: kept,
+        tt132,
+      },
+    };
+    const page = await mountPage(
+      path.join(__dirname, '../src/components/AccountingBookSheet.vue'),
+      {
+        props: { book },
+        mocks: {
+          'lib/useApi': {
+            api: {},
+            token: () => 'synthetic-token',
+            handleError: String,
+          },
+          'lib/build': { checkBuild: async () => false },
+        },
+      }
+    );
+    try {
+      await settle(4);
+      t.deepEqual(
+        page.byTest('book-micro-note').map((n) => flat(n)),
+        [lang === 'vi' ? kept.local : kept.en, tt132.note[lang]],
+        'the group’s line, then why the Circular 132 days are left out, in the reader’s language'
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+// verifier-2 r114 S2-1: the language too (the last loop is pl), so the
+// next file in the process reads its own; the takeBack all specs share.
+test('cleanup: signed out; the language and the globals as before this spec', (t) => {
+  takeBack(t, before, sharedSession);
+});

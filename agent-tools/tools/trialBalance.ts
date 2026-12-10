@@ -8,7 +8,11 @@
  */
 import { Money } from 'pesa';
 import { TrialBalance } from 'reports/TrialBalance/TrialBalance';
-import { byChartOrder, chartOrderIndex } from 'reports/statements/ledger';
+import {
+  bookStartOpeningRowsOn,
+  byChartOrder,
+  chartOrderIndex,
+} from 'reports/statements/ledger';
 import { fieldError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { addDays, moneyToString } from '../money';
@@ -30,6 +34,11 @@ const input = s.object({
   excludeClosingEntries: s.optional(
     s.boolean(
       'Leave out posted closing entries, e.g. for a closed year\'s income and expense movements (default false: the trial balance counts them): those typed "Closing Entry" and the closes recognised by their accounts, the rule get_profit_and_loss and the cash flow and equity statements use (#49; a close on a month\'s or the fiscal year\'s last day, TT133\'s entries through 911 included). A Vietnamese year start, the Closing Entry dated a fiscal year\'s first day that moves last year\'s 4212 to 4211, is a closing entry too, so over a new year it is left out and 4211/4212 read as before it.'
+    )
+  ),
+  bookStartOpening: s.optional(
+    s.boolean(
+      'Read an Opening Entry that starts the books on fromDate (no live row dated earlier) as the opening balance, not as the period\'s debits and credits (default true): the opening the statutory forms (B01, F01, Schedule III), the TT133 trial balance and the accounting books show. Any other row dated fromDate, and an Opening Entry after earlier rows, stays in the period. false: every row in the period as posted.'
     )
   ),
   closingAccounts: s.optional(
@@ -63,7 +72,7 @@ export const getTrialBalance: ReadTool = {
   name: 'get_trial_balance',
   kind: 'read',
   description:
-    'Trial balance for a date range (both ends inclusive) from the ledger: per leaf account the net opening balance, period debits and credits, and net closing balance, plus column totals and whether debits equal credits. Rows by root type, assets, liabilities, equity (net assets), income, expenses, and in the chart\'s order within each. Amounts are exact decimal strings.',
+    'Trial balance for a date range (both ends inclusive) from the ledger: per leaf account the net opening balance (with an Opening Entry that starts the books on fromDate, as the statutory forms read it: see bookStartOpening), period debits and credits, and net closing balance, plus column totals and whether debits equal credits. Rows by root type, assets, liabilities, equity (net assets), income, expenses, and in the chart\'s order within each. Amounts are exact decimal strings.',
   input,
   async run(ctx, args: InferShape<typeof input.shape>) {
     const { fyo } = ctx;
@@ -130,6 +139,18 @@ export const getTrialBalance: ReadTool = {
       }
     }
 
+    // core2 r132 item 1 (bookkeeper, v0.4.9 check): an Opening Entry that
+    // starts the books on fromDate is the period's opening, as B01, F01 and
+    // the TT133 trial balance read it (core2 r125/r127; #85, lead r112).
+    const openers =
+      args.bookStartOpening ?? true
+        ? new Set(
+            (await bookStartOpeningRowsOn(fyo, args.fromDate)).map(
+              (r) => r.referenceName
+            )
+          )
+        : new Set<string>();
+
     const zero = () => fyo.pesa(0);
     const sums = new Map<string, Record<Bucket, { debit: Money; credit: Money }>>();
     for (const entry of report._rawData) {
@@ -137,8 +158,15 @@ export const getTrialBalance: ReadTool = {
         continue;
       }
       const range = report._getRangeMapKey(entry);
-      const bucket: Bucket =
+      let bucket: Bucket =
         range === ranges[0] ? 'opening' : range === ranges[1] ? 'period' : 'after';
+      if (
+        bucket === 'period' &&
+        entry.referenceType === 'JournalEntry' &&
+        openers.has(entry.referenceName as string)
+      ) {
+        bucket = 'opening';
+      }
       const exactAmounts = amounts.get(Number(entry.name));
       if (!exactAmounts) {
         throw new Error(`ledger entry ${String(entry.name)} vanished during trial balance`);

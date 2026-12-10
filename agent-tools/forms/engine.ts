@@ -16,7 +16,12 @@
  *   on the year's first day (core2 r124: a company brought onto Pacioli
  *   opens on that day); `comparative` = the same date a year earlier;
  * - period form (fromDate..toDate): `current` = the period; `comparative` =
- *   the same dates a year earlier ("Năm trước").
+ *   the same dates a year earlier ("Năm trước");
+ * - #110 (core2 r135), an interim form (Circular 99's B01a/B02a/B03a-DN):
+ *   fromDate..toDate is a quarter of the fiscal year or its first half
+ *   (agent-tools/forms/interim.ts), whatever the kind; a position form is
+ *   at toDate. `ytd` = the fiscal year's first day to toDate,
+ *   `ytdComparative` = the same dates a year earlier.
  */
 import { Money } from 'pesa';
 import { MOVEMENT_COLUMNS } from 'regional/forms/types';
@@ -54,6 +59,15 @@ import {
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { microStatementsFiling } from '../micro';
 import { ToolContext } from '../types';
+import { INTERIM_READINGS } from 'regional/forms/vnTT99Interim';
+import {
+  InterimPeriod,
+  interimPeriodOf,
+  notAnInterimPeriod,
+  periodLabel,
+  companyFill,
+  readingsFor,
+} from './interim';
 import {
   ChartAccount,
   Coverage,
@@ -87,11 +101,41 @@ const yearEarlier = (date: string) => {
   return target.toISOString().slice(0, 10);
 };
 
-export async function columnSpans(
+/**
+ * #110 (core2 r135): an interim form's period, or null for any other form;
+ * any other period is refused.
+ */
+export async function interimOf(
   ctx: ToolContext,
   def: FormDefinition,
   args: FormArgs
+): Promise<InterimPeriod | null> {
+  if (!def.interim) return null;
+  if (!('fromDate' in args)) {
+    throw fieldError(
+      'fromDate',
+      `${def.id} is an interim statement, for a quarter or the first half of the fiscal year: give fromDate and toDate`
+    );
+  }
+  const p = await interimPeriodOf(ctx.fyo, args.fromDate, args.toDate);
+  if (p) return p;
+  const no = await notAnInterimPeriod(ctx.fyo, def, args.fromDate, args.toDate);
+  throw new AgentToolError('BUSINESS_RULE_VIOLATION', no.message, {
+    field: 'fromDate',
+    reason: 'NOT_AN_INTERIM_PERIOD',
+    form: def.id,
+    periods: no.periods,
+  });
+}
+
+export async function columnSpans(
+  ctx: ToolContext,
+  def: FormDefinition,
+  args: FormArgs,
+  interim: InterimPeriod | null = null
 ): Promise<ColumnSpan[]> {
+  // #110 (core2 r135): an interim position form is at the period's end.
+  if (interim && def.kind === 'position') args = { asOf: interim.toDate };
   if (def.kind === 'position') {
     if (!('asOf' in args)) {
       throw fieldError('asOf', `${def.id} is a statement at a date: give asOf`);
@@ -127,7 +171,23 @@ export async function columnSpans(
     );
   }
   const out: ColumnSpan[] = [];
+  // #110 (core2 r135): the first half's statement, one pair of columns or
+  // both (Q-110-5, INTERIM_READINGS), when the form has both.
+  const onePair =
+    interim?.kind === 'half' &&
+    INTERIM_READINGS.halfYearColumns === 'one' &&
+    def.columns.includes('current');
+  const ytdFrom = interim?.fiscalYearStart ?? args.fromDate;
   for (const c of def.columns) {
+    if (c === 'ytd' && !onePair) {
+      out.push({ key: c, fromDate: ytdFrom, toDate: args.toDate });
+    }
+    if (c === 'ytdComparative' && !onePair) {
+      out.push({
+        key: c,
+        ...comparisonRange(ytdFrom, args.toDate, 'previousYear'),
+      });
+    }
     if (c === 'current') out.push({ key: c, ...args });
     // #108: a movement table's columns are all the period.
     if (MOVEMENT_COLUMNS.includes(c)) out.push({ key: c, ...args });
@@ -329,7 +389,8 @@ export async function evaluateForm(
         .join('; ')}`
     );
   }
-  const spans = await columnSpans(ctx, def, args);
+  const interim = await interimOf(ctx, def, args);
+  const spans = await columnSpans(ctx, def, args, interim);
   const zero = () => ctx.fyo.pesa(0);
 
   // Trial balances, by column and by party or not.
@@ -436,18 +497,31 @@ export async function evaluateForm(
   const trialBalance = async (
     span: ColumnSpan,
     byParty: boolean,
-    bookStart = false
+    bookStart = false,
+    /**
+     * #110 (core2 r135): the opening entries that start the books inside
+     * the span are brought in too (a cash flow form's openingBroughtIn;
+     * an interim B01a-DN's reporting period).
+     */
+    insideStart = !!def.openingBroughtIn,
+    /**
+     * Without the year-end closing entries (and the entries on
+     * def.closingAccounts): a period form that says so; an interim
+     * B01a-DN's reporting period (its profit, not its close).
+     */
+    excludeClosing = def.kind === 'period' && !!def.excludeClosingEntries
   ) => {
     // By dates: a movement table's four columns read one trial balance.
     const key = `${span.fromDate}|${span.toDate}|${byParty ? 1 : 0}|${
       bookStart ? 1 : 0
-    }`;
+    }|${bookStart && insideStart ? 1 : 0}|${excludeClosing ? 1 : 0}`;
     if (!tbCache.has(key)) {
       const out = (await getTrialBalance.run(ctx, {
+        bookStartOpening: false,
         fromDate: span.fromDate,
         toDate: span.toDate,
         ...(byParty ? { byParty: true } : {}),
-        ...(def.kind === 'period' && def.excludeClosingEntries
+        ...(excludeClosing
           ? {
               excludeClosingEntries: true,
               ...(def.closingAccounts?.length
@@ -467,9 +541,7 @@ export async function evaluateForm(
         // the books start inside (after its first day): the opening entry
         // is brought in (60), so its rows are no movement of the span (01's
         // profit, 16's tax paid), as the cash flow statement reads them.
-        const start = def.openingBroughtIn
-          ? await booksStartDate(ctx.fyo)
-          : null;
+        const start = insideStart ? await booksStartDate(ctx.fyo) : null;
         if (start && start > span.fromDate && start <= span.toDate)
           await moveBookStartOpening(ctx.fyo, start, out.accounts, byParty);
       }
@@ -567,10 +639,26 @@ export async function evaluateForm(
       } else if (src.kind === 'accounts') {
         const terms = [];
         for (const term of src.terms) {
+          // #110 (core2 r135): a term read in some columns only.
+          if (term.columns && !term.columns.includes(span.key)) continue;
           // core2 r124: openingBalance is the balance at the period's
           // start as a position form's opening column reads it.
+          // core2 r135: an interim position form's reportingPeriod term
+          // reads the period's movements, the book-start opening brought in.
           const rows =
-            term.measure === 'openingBalance'
+            term.reportingPeriod && interim
+              ? await trialBalance(
+                  {
+                    key: span.key,
+                    fromDate: interim.fromDate,
+                    toDate: interim.toDate,
+                  },
+                  !!term.byParty,
+                  true,
+                  true,
+                  true
+                )
+              : term.measure === 'openingBalance'
               ? await openingAt(addDays(span.fromDate, -1), !!term.byParty)
               : await columnRows(span, !!term.byParty);
           const taken = rows.filter((r) =>
@@ -788,7 +876,7 @@ export async function evaluateForm(
     };
   });
 
-  const lines: EvaluatedLine[] = def.lines.map((l) => ({
+  const allLines: EvaluatedLine[] = def.lines.map((l) => ({
     code: l.code,
     label: l.label,
     level: l.level ?? 0,
@@ -800,9 +888,21 @@ export async function evaluateForm(
     trace: traces.get(l.code) ?? [],
     ...(l.checkOnly ? { checkOnly: true as const } : {}),
     ...(l.onlyColumns ? { onlyColumns: l.onlyColumns } : {}),
-    ...(l.fill && l.source.kind === 'none' ? { fill: l.fill } : {}),
+    ...(l.fill && l.source.kind === 'none'
+      ? { fill: companyFill(l.fill, interim, companyCurrency(ctx.fyo)) }
+      : {}),
     ...(l.books ? { books: l.books } : {}),
   }));
+  // #110 (core2 r136): a condensed form gives its own lines, in its order,
+  // and the lines only a check reads.
+  const lines: EvaluatedLine[] = def.shownLines
+    ? [
+        ...def.shownLines.map((c) => allLines.find((l) => l.code === c)!),
+        ...allLines.filter(
+          (l) => l.checkOnly && !def.shownLines!.includes(l.code)
+        ),
+      ]
+    : allLines;
   // #116 (116-4): when B01/B02-DNSN are due, for the micro tax group at
   // the period's end.
   const filing = def.microStatements
@@ -826,7 +926,8 @@ export async function evaluateForm(
     currency: companyCurrency(ctx.fyo),
     columns: spans.map((s) => ({
       key: s.key,
-      label: def.columnLabels[s.key],
+      // #110 (core2 r135): an interim form's labels name its period.
+      label: periodLabel(def.columnLabels[s.key]!, interim),
       ...(def.kind === 'position'
         ? { date: s.toDate }
         : { fromDate: s.fromDate, toDate: s.toDate }),
@@ -844,6 +945,25 @@ export async function evaluateForm(
      */
     warnings,
     ...(filing ? { filing } : {}),
+    // #110 (core2 r135): the interim period read, and the readings shown
+    // where the text is unclear (words for the owner; `question` is the
+    // team's id, never shown).
+    ...(interim
+      ? {
+          interim: {
+            key: interim.key,
+            kind: interim.kind,
+            fromDate: interim.fromDate,
+            toDate: interim.toDate,
+            fiscalYearStart: interim.fiscalYearStart,
+            name: interim.name,
+            readings: readingsFor(def, interim).map((r) => ({
+              question: r.question,
+              words: r.words,
+            })),
+          },
+        }
+      : {}),
   };
 }
 

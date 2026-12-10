@@ -327,6 +327,7 @@ export const getCitReturnTool: ReadTool = {
     const counted = new Set<string>();
     if (named.length) {
       const tb = (await getTrialBalance.run(ctx, {
+        bookStartOpening: false,
         fromDate: from,
         toDate: to,
         excludeClosingEntries: true,
