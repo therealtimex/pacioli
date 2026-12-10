@@ -698,15 +698,6 @@ test('103p v2 g3 (Product/UX S3-2): the $2,500 rule’s prior-quarter caveat, in
   t.end();
 });
 
-test('103p: teardown', (t) => {
-  if (shared && saved) Object.assign(shared.session, saved);
-  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
-  if (savedHolder === undefined) delete process.env.REALTIMEX_PTY_HOLDER_DIR;
-  else process.env.REALTIMEX_PTY_HOLDER_DIR = savedHolder;
-  fs.rmSync(holder, { recursive: true, force: true });
-  t.end();
-});
-
 /*
  * core r102b (Product/UX r102 S2): on the nonprofit chart there's no Form
  * 940, and the page says why, once: the chart is for 501(c)(3)
@@ -753,5 +744,14 @@ test('core r102b: a nonprofit is told why there is no Form 940; a Standard-chart
   } finally {
     page.unmount();
   }
+  t.end();
+});
+
+test('103p: teardown', (t) => {
+  if (shared && saved) Object.assign(shared.session, saved);
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  if (savedHolder === undefined) delete process.env.REALTIMEX_PTY_HOLDER_DIR;
+  else process.env.REALTIMEX_PTY_HOLDER_DIR = savedHolder;
+  fs.rmSync(holder, { recursive: true, force: true });
   t.end();
 });

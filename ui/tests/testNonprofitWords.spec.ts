@@ -19,7 +19,7 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { handleViewRequest } from '../../agent-tools/viewHttp';
 import { TABLES } from '../src/lib/i18n';
-import { mountPage, settle, textOf } from './sfc';
+import { forgetCompiled, mountPage, settle, textOf } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -497,6 +497,16 @@ test('en: a company without the pack reads its pages as before', async (t) => {
     ses.session.companyView = before.view;
     ses.session.lang = before.lang;
   }
+});
+
+/*
+ * core r102b (verifier r66 S3-1): the pages this file compiled bound the real
+ * modules it didn't mock (lib/download among them). Forgotten here, so a later
+ * spec's mocks reach its own mounts (testUiR146's tt99 CSV and PDF).
+ */
+test('teardown: compiled pages forgotten', (t) => {
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  t.end();
 });
 
 closeTestFyo(fyo, __filename);
