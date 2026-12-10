@@ -35,6 +35,7 @@ import {
 import {
   PAYROLL_Q1_LATE,
   PAYROLL_Q2_SWITCH,
+  PAYROLL_Q3_SEMIWEEKLY,
   PAYROLL_UNKNOWN,
 } from '../gallery/sample/payrollTaxes';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
@@ -197,7 +198,9 @@ test('103p a2: one read per view on open, and once more per Show', async (t) => 
       calls,
       [
         ['form-941', { year: '2026', quarter: '1' }],
-        ['deposit-schedule', { year: '2026', quarter: '1' }],
+        // v2 (Product/UX S3-1): the year's schedule, for what's past due
+        // from other quarters; the sheet keeps the quarter's dues.
+        ['deposit-schedule', { year: '2026' }],
         ['payroll-liabilities', { from: '2026-01-01', to: '2026-03-31' }],
       ],
       'on open: each view once, for the quarter in the address'
@@ -523,6 +526,165 @@ test('103p f: Reports → US only; title, width, a viewer’s page, the read log
     payrollQueries({ year: '2026', quarter: '4', stated: '' }).liabilities,
     { from: '2026-10-01', to: '2026-12-31' }
   );
+  t.end();
+});
+
+test('103p v2 g1 (Product/UX S2): the schedule in force for the quarter shown, on the page and in the CSV', async (t) => {
+  asOwner('en');
+  const seen: Record<string, [string, string, string]> = {};
+  for (const [q, sample] of [
+    ['1', PAYROLL_Q1_LATE],
+    ['2', PAYROLL_Q2_SWITCH],
+    ['3', PAYROLL_Q3_SEMIWEEKLY],
+  ] as const) {
+    const page = await mountPage(PAGE, {
+      route: `/payroll-taxes?year=2026&quarter=${q}`,
+      mocks: mocked(sample, []),
+    });
+    try {
+      await settle(8);
+      seen[q] = [
+        page.text('payroll-taxes-schedule-value'),
+        page.text('payroll-taxes-why'),
+        page.text('payroll-taxes-next-day'),
+      ];
+    } finally {
+      page.unmount();
+    }
+  }
+  t.equal(seen['1'][0], 'Monthly', 'Q1, before the switch: Monthly');
+  t.ok(seen['1'][1].startsWith('Monthly: taxes of'), 'Q1: the lookback why');
+  t.ok(
+    seen['1'][2].startsWith(
+      'Later in 2026: taxes reached $100,000 on 2026-05-15'
+    ),
+    `Q1: the switch said as later (S4-2): ${seen['1'][2]}`
+  );
+  t.equal(
+    seen['2'][0],
+    'Monthly until 2026-05-15, semiweekly from 2026-05-16',
+    'Q2, the switch quarter: both, with the dates'
+  );
+  t.ok(
+    seen['2'][1].startsWith('Taxes reached $100,000 on 2026-05-15'),
+    `Q2: why, first: ${seen['2'][1]}`
+  );
+  t.equal(
+    seen['3'][0],
+    'Semiweekly',
+    'Q3: Semiweekly, not the lookback’s Monthly'
+  );
+  t.ok(
+    seen['3'][1].startsWith('Taxes reached $100,000 on 2026-05-15') &&
+      seen['3'][1].includes('semiweekly from 2026-05-16'),
+    `Q3: why: ${seen['3'][1]}`
+  );
+  const row = (csv: string, k: string) =>
+    csv.split('\r\n').find((l) => l.startsWith(`${k},`));
+  t.deepEqual(
+    [
+      row(payrollTaxesCsv(PAYROLL_Q1_LATE), 'schedule'),
+      row(payrollTaxesCsv(PAYROLL_Q2_SWITCH), 'schedule'),
+      row(payrollTaxesCsv(PAYROLL_Q3_SEMIWEEKLY), 'schedule'),
+      row(payrollTaxesCsv(PAYROLL_Q3_SEMIWEEKLY), 'scheduleBasis'),
+      row(payrollTaxesCsv(PAYROLL_Q1_LATE), 'scheduleBasis'),
+    ],
+    [
+      'schedule,monthly',
+      'schedule,monthly-then-semiweekly',
+      'schedule,semiweekly',
+      'scheduleBasis,100000-day',
+      'scheduleBasis,lookback',
+    ],
+    'the CSV’s schedule row follows the quarter'
+  );
+  t.end();
+});
+
+test('103p v2 g2 (Product/UX S3-1): what is past due from other quarters, near the top, with a link; the table keeps the quarter’s dues', async (t) => {
+  asOwner('en');
+  const page = await mountPage(PAGE, {
+    route: '/payroll-taxes?year=2026&quarter=3',
+    mocks: mocked(PAYROLL_Q3_SEMIWEEKLY, []),
+  });
+  try {
+    await settle(8);
+    const text = page.text('payroll-taxes-past-due');
+    t.ok(
+      text.includes('Q2 2026') && text.includes('113,720.00'),
+      `Q2's 113,720.00 still unpaid, said on Q3: ${text}`
+    );
+    t.ok(
+      page.before('payroll-taxes-past-due', 'payroll-taxes-dues'),
+      'above the quarter’s deposits'
+    );
+    const link = page.byTest('payroll-taxes-past-due-link')[0];
+    t.deepEqual(
+      link?.props.to,
+      { name: 'payroll-taxes', query: { year: '2026', quarter: '2' } },
+      'a link to Q2'
+    );
+    t.equal(
+      page.byTest('payroll-taxes-due').length,
+      0,
+      'Q3 has no dues of its own'
+    );
+  } finally {
+    page.unmount();
+  }
+  const q1 = await mountPage(PAGE, {
+    route: '/payroll-taxes?year=2026&quarter=1',
+    mocks: mocked(PAYROLL_Q1_LATE, []),
+  });
+  try {
+    await settle(8);
+    t.equal(
+      q1.byTest('payroll-taxes-due').length,
+      3,
+      'Q1: its three dues only'
+    );
+    t.ok(
+      q1.text('payroll-taxes-past-due').includes('Q2 2026'),
+      'Q1 names Q2’s past-due deposits too (outside the quarter shown)'
+    );
+  } finally {
+    q1.unmount();
+  }
+  const csv = payrollTaxesCsv(PAYROLL_Q3_SEMIWEEKLY);
+  t.ok(csv.includes('pastDue,2026-Q2,113720.00\r\n'), 'the CSV says it too');
+  t.notOk(/\r\nnext-day,/.test(csv), 'the CSV’s dues are the quarter’s');
+  t.end();
+});
+
+test('103p v2 g3 (Product/UX S3-2): the $2,500 rule’s prior-quarter caveat, in words, on its quarter only', async (t) => {
+  for (const lang of LANGS) {
+    asOwner(lang);
+    for (const [sample, shown] of [
+      [PAYROLL_Q1_LATE, true],
+      [PAYROLL_Q2_SWITCH, false],
+    ] as const) {
+      const page = await mountPage(PAGE, {
+        route: `/payroll-taxes?year=2026&quarter=${sample.form941.quarter}`,
+        mocks: mocked(sample, []),
+      });
+      try {
+        await settle(8);
+        const text = page.text('payroll-taxes-prior-zero');
+        t.equal(
+          !!text,
+          shown,
+          `${lang} Q${sample.form941.quarter}: ${shown ? 'said' : 'not said'}`
+        );
+        if (shown)
+          t.ok(
+            text.includes('2025') && !/payrollTaxes\./.test(text),
+            `${lang}: names the prior quarter: ${text}`
+          );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
   t.end();
 });
 

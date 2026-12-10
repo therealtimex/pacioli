@@ -1,12 +1,102 @@
 /**
  * task 103p (issue 103 round 4): synthetic US payroll taxes in the views'
- * shapes (form-941, deposit-schedule, payroll-liabilities), for the
- * gallery and ui/tests. Read from a synthetic company in
+ * shapes (form-941, deposit-schedule for the year, payroll-liabilities),
+ * for the gallery and ui/tests. Read from a synthetic company in
  * agent-tools/tests/testUsPayrollTaxes.spec.ts (rule 9: made-up figures,
- * no person): issue 103's example quarter with February's deposit two days
- * late, then a $100,000 day on May 15 and the switch to semiweekly.
+ * no person), measured to 2026-12-09: issue 103's example quarter with
+ * February's deposit two days late, then a $100,000 day on May 15 and the
+ * switch to semiweekly; nothing deposited for Q2.
  */
-import type { PayrollTaxes } from '../../src/lib/payrollTaxes';
+import type { DepositSchedule, PayrollTaxes } from '../../src/lib/payrollTaxes';
+
+/** 2026's deposit schedule (all its dues), as the page reads it. */
+export const PAYROLL_SCHEDULE_2026: DepositSchedule = {
+  preview: true,
+  words:
+    'Preview from the books: not a filed return or a payment. A US preparer reviews it first.',
+  year: 2026,
+  schedule: {
+    value: 'monthly',
+    basis: 'lookback',
+    lookback: {
+      from: '2024-07-01',
+      to: '2025-06-30',
+      covered: true,
+      total: '0.00',
+    },
+    note: 'Taxes of 0.00 in the lookback period (2024-07-01 to 2025-06-30) are at or under $50000: monthly (Pub 15 §11).',
+  },
+  dues: [
+    {
+      quarter: '2026-Q1',
+      kind: 'monthly',
+      from: '2026-01-30',
+      to: '2026-01-30',
+      amount: '2530.00',
+      due: '2026-02-17',
+      paid: '2530.00',
+      paidOn: '2026-02-17',
+      status: 'paid',
+      daysLate: null,
+    },
+    {
+      quarter: '2026-Q1',
+      kind: 'monthly',
+      from: '2026-02-27',
+      to: '2026-02-27',
+      amount: '2530.00',
+      due: '2026-03-16',
+      paid: '2530.00',
+      paidOn: '2026-03-18',
+      status: 'late',
+      daysLate: 2,
+    },
+    {
+      quarter: '2026-Q1',
+      kind: 'monthly',
+      from: '2026-03-20',
+      to: '2026-03-31',
+      amount: '2520.00',
+      due: '2026-04-15',
+      paid: '2520.00',
+      paidOn: '2026-04-15',
+      status: 'paid',
+      daysLate: null,
+    },
+    {
+      quarter: '2026-Q2',
+      kind: 'next-day',
+      from: '2026-05-15',
+      to: '2026-05-15',
+      amount: '111200.00',
+      due: '2026-05-18',
+      paid: '10.00',
+      paidOn: null,
+      status: 'short',
+      daysLate: 205,
+    },
+    {
+      quarter: '2026-Q2',
+      kind: 'semiweekly',
+      from: '2026-06-12',
+      to: '2026-06-12',
+      amount: '2530.00',
+      due: '2026-06-17',
+      paid: '0.00',
+      paidOn: null,
+      status: 'unpaid',
+      daysLate: 175,
+    },
+  ],
+  nextDay: ['2026-05-15'],
+  becameSemiweekly: '2026-05-16',
+  notes: [
+    "2026-Q1: the prior quarter (2025-Q4) had no taxes. Pacioli doesn't count a quarter without taxes as under $2,500 for paying with the return (the instructions don't settle it). If the preparer does, 2026-Q1's taxes may be paid with the return and its late flags fall away.",
+    "Pub 15's accuracy-of-deposits rule (a shortfall up to $100 or 2%, made up by its date) isn't applied, and no penalty is computed: that's the preparer's call.",
+  ],
+  quarter: null,
+  priorQuarterZero: ['2026-Q1'],
+};
 
 /** 2026 Q1: monthly by the lookback; February's deposit 2 days late. */
 export const PAYROLL_Q1_LATE: PayrollTaxes = {
@@ -167,68 +257,7 @@ export const PAYROLL_Q1_LATE: PayrollTaxes = {
       "Lines 5f, 8, 9 and 11 are 0: they aren't in the books (a Section 3121(q) notice, third-party sick pay, uncollected employee tax on tips or group-term life insurance, Form 8974's credit). Line 13 has no overpayment applied from a prior quarter.",
     ],
   },
-  schedule: {
-    preview: true,
-    words:
-      'Preview from the books: not a filed return or a payment. A US preparer reviews it first.',
-    year: 2026,
-    schedule: {
-      value: 'monthly',
-      basis: 'lookback',
-      lookback: {
-        from: '2024-07-01',
-        to: '2025-06-30',
-        covered: true,
-        total: '0.00',
-      },
-      note: 'Taxes of 0.00 in the lookback period (2024-07-01 to 2025-06-30) are at or under $50000: monthly (Pub 15 §11).',
-    },
-    dues: [
-      {
-        quarter: '2026-Q1',
-        kind: 'monthly',
-        from: '2026-01-30',
-        to: '2026-01-30',
-        amount: '2530.00',
-        due: '2026-02-17',
-        paid: '2530.00',
-        paidOn: '2026-02-17',
-        status: 'paid',
-        daysLate: null,
-      },
-      {
-        quarter: '2026-Q1',
-        kind: 'monthly',
-        from: '2026-02-27',
-        to: '2026-02-27',
-        amount: '2530.00',
-        due: '2026-03-16',
-        paid: '2530.00',
-        paidOn: '2026-03-18',
-        status: 'late',
-        daysLate: 2,
-      },
-      {
-        quarter: '2026-Q1',
-        kind: 'monthly',
-        from: '2026-03-20',
-        to: '2026-03-31',
-        amount: '2520.00',
-        due: '2026-04-15',
-        paid: '2520.00',
-        paidOn: '2026-04-15',
-        status: 'paid',
-        daysLate: null,
-      },
-    ],
-    nextDay: ['2026-05-15'],
-    becameSemiweekly: '2026-05-16',
-    notes: [
-      "2026-Q1: the prior quarter (2025-Q4) had no taxes. Pacioli doesn't count a quarter without taxes as under $2,500 for paying with the return (the instructions don't settle it). If the preparer does, 2026-Q1's taxes may be paid with the return and its late flags fall away.",
-      "Pub 15's accuracy-of-deposits rule (a shortfall up to $100 or 2%, made up by its date) isn't applied, and no penalty is computed: that's the preparer's call.",
-    ],
-    quarter: 1,
-  },
+  schedule: PAYROLL_SCHEDULE_2026,
   liabilities: {
     preview: true,
     words:
@@ -424,7 +453,7 @@ export const PAYROLL_Q2_SWITCH: PayrollTaxes = {
         paid: '10.00',
         paidOn: null,
         status: 'short',
-        daysLate: 43,
+        daysLate: 205,
       },
       {
         quarter: '2026-Q2',
@@ -436,7 +465,7 @@ export const PAYROLL_Q2_SWITCH: PayrollTaxes = {
         paid: '0.00',
         paidOn: null,
         status: 'unpaid',
-        daysLate: 13,
+        daysLate: 175,
       },
     ],
     ties: [
@@ -477,56 +506,7 @@ export const PAYROLL_Q2_SWITCH: PayrollTaxes = {
       "Lines 5f, 8, 9 and 11 are 0: they aren't in the books (a Section 3121(q) notice, third-party sick pay, uncollected employee tax on tips or group-term life insurance, Form 8974's credit). Line 13 has no overpayment applied from a prior quarter.",
     ],
   },
-  schedule: {
-    preview: true,
-    words:
-      'Preview from the books: not a filed return or a payment. A US preparer reviews it first.',
-    year: 2026,
-    schedule: {
-      value: 'monthly',
-      basis: 'lookback',
-      lookback: {
-        from: '2024-07-01',
-        to: '2025-06-30',
-        covered: true,
-        total: '0.00',
-      },
-      note: 'Taxes of 0.00 in the lookback period (2024-07-01 to 2025-06-30) are at or under $50000: monthly (Pub 15 §11).',
-    },
-    dues: [
-      {
-        quarter: '2026-Q2',
-        kind: 'next-day',
-        from: '2026-05-15',
-        to: '2026-05-15',
-        amount: '111200.00',
-        due: '2026-05-18',
-        paid: '10.00',
-        paidOn: null,
-        status: 'short',
-        daysLate: 43,
-      },
-      {
-        quarter: '2026-Q2',
-        kind: 'semiweekly',
-        from: '2026-06-12',
-        to: '2026-06-12',
-        amount: '2530.00',
-        due: '2026-06-17',
-        paid: '0.00',
-        paidOn: null,
-        status: 'unpaid',
-        daysLate: 13,
-      },
-    ],
-    nextDay: ['2026-05-15'],
-    becameSemiweekly: '2026-05-16',
-    notes: [
-      "2026-Q1: the prior quarter (2025-Q4) had no taxes. Pacioli doesn't count a quarter without taxes as under $2,500 for paying with the return (the instructions don't settle it). If the preparer does, 2026-Q1's taxes may be paid with the return and its late flags fall away.",
-      "Pub 15's accuracy-of-deposits rule (a shortfall up to $100 or 2%, made up by its date) isn't applied, and no penalty is computed: that's the preparer's call.",
-    ],
-    quarter: 2,
-  },
+  schedule: PAYROLL_SCHEDULE_2026,
   liabilities: {
     preview: true,
     words:
@@ -632,6 +612,225 @@ export const PAYROLL_Q2_SWITCH: PayrollTaxes = {
   },
 };
 
+/** 2026 Q3: semiweekly all quarter, no payroll; Q2 still unpaid. */
+export const PAYROLL_Q3_SEMIWEEKLY: PayrollTaxes = {
+  form941: {
+    preview: true,
+    words:
+      'Preview from the books: not a filed return or a payment. A US preparer reviews it first. Form 941 for Q3 2026.',
+    year: 2026,
+    quarter: 3,
+    from: '2026-07-01',
+    to: '2026-09-30',
+    runs: [],
+    lines: {
+      '1': 0,
+      '2': '0.00',
+      '3': '0.00',
+      '6': '0.00',
+      '7': '0.00',
+      '8': '0.00',
+      '9': '0.00',
+      '10': '0.00',
+      '11': '0.00',
+      '12': '0.00',
+      '13': '0.00',
+      '14': '0.00',
+      '5a_1': '0.00',
+      '5a_2': '0.00',
+      '5b_1': '0.00',
+      '5b_2': '0.00',
+      '5c_1': '0.00',
+      '5c_2': '0.00',
+      '5d_1': '0.00',
+      '5d_2': '0.00',
+      '5e': '0.00',
+      '5f': '0.00',
+      '15a': '0.00',
+    },
+    line16: {
+      box: 'semiweekly',
+      months: [
+        {
+          month: '2026-07',
+          liability: '0.00',
+        },
+        {
+          month: '2026-08',
+          liability: '0.00',
+        },
+        {
+          month: '2026-09',
+          liability: '0.00',
+        },
+      ],
+      days: [],
+      total: '0.00',
+    },
+    schedule: {
+      value: 'monthly',
+      basis: 'lookback',
+      lookback: {
+        from: '2024-07-01',
+        to: '2025-06-30',
+        covered: true,
+        total: '0.00',
+      },
+      note: 'Taxes of 0.00 in the lookback period (2024-07-01 to 2025-06-30) are at or under $50000: monthly (Pub 15 §11).',
+    },
+    dues: [],
+    ties: [
+      {
+        tie: 'line_3',
+        ok: true,
+        expected: '0.00',
+        actual: '0.00',
+        difference: '0.00',
+        note: "Line 3 from the runs' entries against the runs' fit_withheld columns.",
+      },
+      {
+        tie: 'line_7',
+        ok: true,
+        expected: '0.00',
+        actual: '0.00',
+        difference: '0.00',
+        note: "Line 7 (fractions of cents): the ledger's Social Security and Medicare less line 5e. Rounding gives at most 2 cents per employee per run (0.00 here); more is listed.",
+      },
+      {
+        tie: 'outside_runs',
+        ok: true,
+        expected: '0.00',
+        actual: '0.00',
+        difference: null,
+        note: 'Every posting to the 941 accounts is an imported run.',
+      },
+      {
+        tie: 'bases',
+        ok: true,
+        expected: null,
+        actual: null,
+        difference: null,
+        note: 'Every run has fit_wages, ss_wages and medicare_wages.',
+      },
+    ],
+    notes: [
+      "Line 1: no run is for 2026-09, the month whose 12th the line counts; it's 0.",
+      "Lines 5f, 8, 9 and 11 are 0: they aren't in the books (a Section 3121(q) notice, third-party sick pay, uncollected employee tax on tips or group-term life insurance, Form 8974's credit). Line 13 has no overpayment applied from a prior quarter.",
+    ],
+  },
+  schedule: PAYROLL_SCHEDULE_2026,
+  liabilities: {
+    preview: true,
+    words:
+      'Preview from the books: not a filed return or a payment. A US preparer reviews it first.',
+    from: '2026-07-01',
+    to: '2026-09-30',
+    agencies: [
+      {
+        agency: 'IRS',
+        form: '941',
+        accounts: [
+          {
+            account: 'Federal Income Tax Withheld',
+            opening: '50990.00',
+            accrued: '0.00',
+            paid: '0.00',
+            closing: '50990.00',
+          },
+          {
+            account: 'Social Security Payable - Employee',
+            opening: '25420.00',
+            accrued: '0.00',
+            paid: '0.00',
+            closing: '25420.00',
+          },
+          {
+            account: 'Social Security Payable - Employer',
+            opening: '25420.00',
+            accrued: '0.00',
+            paid: '0.00',
+            closing: '25420.00',
+          },
+          {
+            account: 'Medicare Payable - Employee',
+            opening: '5945.00',
+            accrued: '0.00',
+            paid: '0.00',
+            closing: '5945.00',
+          },
+          {
+            account: 'Medicare Payable - Employer',
+            opening: '5945.00',
+            accrued: '0.00',
+            paid: '0.00',
+            closing: '5945.00',
+          },
+        ],
+        opening: '113720.00',
+        accrued: '0.00',
+        paid: '0.00',
+        closing: '113720.00',
+        deposits: [],
+      },
+      {
+        agency: 'IRS',
+        form: '940',
+        accounts: [
+          {
+            account: 'FUTA Payable',
+            opening: '0.00',
+            accrued: '0.00',
+            paid: '0.00',
+            closing: '0.00',
+          },
+        ],
+        opening: '0.00',
+        accrued: '0.00',
+        paid: '0.00',
+        closing: '0.00',
+        deposits: [],
+      },
+      {
+        agency: 'State: CA',
+        form: null,
+        accounts: [
+          {
+            account: 'SUTA Payable - CA',
+            opening: '100.00',
+            accrued: '0.00',
+            paid: '0.00',
+            closing: '100.00',
+          },
+          {
+            account: 'State Income Tax Withheld - CA',
+            opening: '0.00',
+            accrued: '0.00',
+            paid: '0.00',
+            closing: '0.00',
+          },
+        ],
+        opening: '100.00',
+        accrued: '0.00',
+        paid: '0.00',
+        closing: '100.00',
+        deposits: [],
+      },
+    ],
+  },
+};
+
+const UNCOVERED = {
+  value: null,
+  basis: null,
+  lookback: {
+    from: '2024-07-01',
+    to: '2025-06-30',
+    covered: false,
+    total: null,
+  },
+  note: '',
+} as const;
+
 /** Books that don't reach the lookback, nothing stated: no dues yet. */
 export const PAYROLL_UNKNOWN: PayrollTaxes = {
   ...PAYROLL_Q1_LATE,
@@ -639,33 +838,14 @@ export const PAYROLL_UNKNOWN: PayrollTaxes = {
     ...PAYROLL_Q1_LATE.form941,
     line16: { ...PAYROLL_Q1_LATE.form941.line16, box: null },
     dues: [],
-    schedule: {
-      value: null,
-      basis: null,
-      lookback: {
-        from: '2024-07-01',
-        to: '2025-06-30',
-        covered: false,
-        total: null,
-      },
-      note: '',
-    },
+    schedule: { ...UNCOVERED, lookback: { ...UNCOVERED.lookback } },
   },
   schedule: {
-    ...PAYROLL_Q1_LATE.schedule,
-    schedule: {
-      value: null,
-      basis: null,
-      lookback: {
-        from: '2024-07-01',
-        to: '2025-06-30',
-        covered: false,
-        total: null,
-      },
-      note: '',
-    },
+    ...PAYROLL_SCHEDULE_2026,
+    schedule: { ...UNCOVERED, lookback: { ...UNCOVERED.lookback } },
     dues: [],
     nextDay: [],
     becameSemiweekly: null,
+    priorQuarterZero: [],
   },
 };

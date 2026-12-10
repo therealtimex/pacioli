@@ -79,6 +79,8 @@ export interface DepositSchedule {
   dues: DueRow[];
   nextDay: string[];
   becameSemiweekly: string | null;
+  /** Quarters a covered prior quarter without taxes kept from the $2,500 rule (v2). */
+  priorQuarterZero?: string[];
   notes: string[];
 }
 

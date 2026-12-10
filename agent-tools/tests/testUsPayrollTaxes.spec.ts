@@ -365,6 +365,13 @@ test('3. get_deposit_schedule: the $100,000 day, then semiweekly; a quarter keep
     'quarter 2: only its dues'
   );
   t.equal(q2.quarter, 2, 'the quarter asked is said');
+  // v2 (Product/UX S3-2): the $2,500 rule's prior quarter without taxes,
+  // as a field the page can say in its own words (the year's, either way).
+  t.deepEqual(
+    [s.priorQuarterZero, q2.priorQuarterZero],
+    [['2026-Q1'], ['2026-Q1']],
+    '2026-Q1: the prior quarter (2025-Q4) had no taxes, given as a field'
+  );
   // team/task/103p/FINDING-line16.md (lead let task 103p fix it): Form
   // 941's line 16 is the semiweekly box once the company became semiweekly
   // in the quarter ("for any part of this quarter").
@@ -398,6 +405,40 @@ test('3. get_deposit_schedule: the $100,000 day, then semiweekly; a quarter keep
   t.ok(
     stated.notes.some((n: string) => n.includes('states semiweekly')),
     'a stated schedule the books disagree with is said'
+  );
+});
+
+test("3b. core-dev's reading S3-1: a $100,000 day on a quarter's last day", async (t) => {
+  // Pub 15 §11 and the 941 instructions (line 16's caution): a monthly
+  // depositor who accumulates $100,000 on a day becomes semiweekly "on the
+  // next day". Instructions for Schedule B (06/2025), Who Must File?: "If
+  // you became a semiweekly schedule depositor during the quarter, you must
+  // complete Schedule B for the entire quarter." March 31's $100,000 makes
+  // the company semiweekly on April 1, in Q2: Q1 stays monthly (the
+  // second box, no Schedule B) and its next-day deposit is due April 1.
+  const b = await books('2024-06-30');
+  await payRun(b, { payDate: '2026-03-31', ...BIG });
+  const s = await read(b.fyo, 'get_deposit_schedule', {
+    year: 2026,
+    asOf: '2026-12-31',
+  });
+  const box = async (quarter: number) =>
+    (
+      await read(b.fyo, 'get_form_941', {
+        year: 2026,
+        quarter,
+        asOf: '2026-12-31',
+      })
+    ).line16.box;
+  t.deepEqual(
+    [s.nextDay, s.becameSemiweekly, await box(1), await box(2)],
+    [['2026-03-31'], '2026-04-01', 'monthly', 'semiweekly'],
+    'March 31: due the next day; semiweekly from April 1, so Q1 monthly (box 2), Q2 semiweekly'
+  );
+  t.deepEqual(
+    s.dues.map((d: Any) => [d.quarter, d.kind, d.due]),
+    [['2026-Q1', 'next-day', '2026-04-01']],
+    'the one due: next day, April 1'
   );
 });
 
@@ -440,11 +481,6 @@ test('5. refused: outside the US, a year the table lacks, a bad input', async (t
   for (const [tool, input, field] of [
     ['get_form_941', { year: 2024, quarter: 1 }, 'year'],
     ['get_deposit_schedule', { year: 2027 }, 'year'],
-    [
-      'get_payroll_liabilities',
-      { from: '2024-01-01', to: '2026-03-31' },
-      'from',
-    ],
   ] as const) {
     const e = await refusal(ex.fyo, tool, input as Any);
     t.deepEqual(
@@ -453,6 +489,20 @@ test('5. refused: outside the US, a year the table lacks, a bad input', async (t
       `${tool}: ${JSON.stringify(input)} refused`
     );
     t.ok(/nothing was guessed/.test(e.message), e.message);
+  }
+  // v2 (core-dev's reading S3-2, lead): the liabilities read only the
+  // ledger, so any year is read; the rates table bounds the 941 and the
+  // schedule only.
+  for (const [from, to] of [
+    ['2024-01-01', '2026-03-31'],
+    ['2027-01-01', '2027-03-31'],
+  ]) {
+    const l = await read(ex.fyo, 'get_payroll_liabilities', { from, to });
+    t.equal(
+      l.preview,
+      true,
+      `${from}..${to} (outside the rates table): read, not refused`
+    );
   }
   for (const [tool, input, field] of [
     ['get_form_941', { year: 2026, quarter: 5 }, 'quarter'],
