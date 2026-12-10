@@ -611,6 +611,27 @@ test('pin 5: yearStartOnly, oldest first; a locked first day is refused', async 
     toDate: '2026-12-31',
   });
   t.deepEqual(check.yearStart?.missing, [], 'none missing');
+  const open = await C.refused(() =>
+    closeTool(C, '2027-12-31', { yearStartOnly: true })
+  );
+  t.equal(
+    open?.details?.closingCode,
+    'CLOSING_YEAR_START_NOT_CLOSED',
+    `a year not closed: refused: ${open?.message}`
+  );
+});
+
+test('the shape: on a first day, a closing entry is the year start only (4211 and 4212)', async (t) => {
+  const doc = c.doc.getNewDoc('JournalEntry', {
+    entryType: 'Closing Entry',
+    date: '2028-01-01',
+    accounts: [
+      { account: await C.nameOf('4211'), debit: 1000, credit: 0 },
+      { account: await C.nameOf('1111'), debit: 0, credit: 1000 },
+    ],
+  });
+  const e = await C.refused(() => doc.sync());
+  t.equal(e?.code, 'CLOSING_ENTRY_INVALID', `refused: ${e?.message}`);
 });
 
 /* ================================================================== */
