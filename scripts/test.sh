@@ -79,10 +79,11 @@
 # (ui r144); 338 with testFormOpeningColumn (core2 r124); 339 with
 # testVnYearStart (#110 year start, core r100); 340 with testUiTask108b
 # (task 108b, the Accounting books page); 341 with testUiR146 (ui r146);
-# 343 with testUsPayrollTaxes and testPayrollTaxesPage (task 103p).
+# 343 with testUsPayrollTaxes and testPayrollTaxesPage (task 103p); 344
+# with testTt99TaxPreviews (#110, agent r187).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=343
+MIN_SPEC_FILES=344
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

@@ -22,6 +22,7 @@
  */
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { ToolContext } from '../types';
+import { storedOrganizationType } from 'models/organizationType';
 import { readStatutoryForm } from './forms';
 
 export const CIT_EXEMPTION_THRESHOLD = '1000000000';
@@ -41,8 +42,12 @@ const money = (u: Units) => formatUnits(u, 0);
 export async function citExemptionCheck(ctx: ToolContext, year: number) {
   if (year < 2026) return null;
   const prior = year - 1;
+  // agent r187: a Circular 99 company (tt99) reads its own B02-DN, where
+  // financial income is line 22 (21 is investment property).
+  const tt99 = (await storedOrganizationType(ctx.fyo)) === 'tt99';
+  const financialLine = tt99 ? '22' : '21';
   const b02 = (await readStatutoryForm(ctx, {
-    form: 'VN-B02-DNN',
+    form: tt99 ? 'VN-B02-DN' : 'VN-B02-DNN',
     fromDate: `${prior}-01-01`,
     toDate: `${prior}-12-31`,
   })) as {
@@ -52,7 +57,7 @@ export async function citExemptionCheck(ctx: ToolContext, year: number) {
     parseUnits(b02.out.lines.find((l) => l.code === code)?.amounts?.current) ??
     ZERO;
   const net = line('10');
-  const financial = line('21');
+  const financial = line(financialLine);
   const other = line('31');
   const total = net + financial + other;
   const threshold = parseUnits(CIT_EXEMPTION_THRESHOLD) as Units;
@@ -68,7 +73,9 @@ export async function citExemptionCheck(ctx: ToolContext, year: number) {
       financialRevenue: money(financial),
       otherIncome: money(other),
       total: money(total),
-      from: `B02-DNN ${prior}, lines 10 + 21 + 31 (point a: goods and services net of deductions, financial revenue, other income)`,
+      from: tt99
+        ? `B02-DN ${prior}, lines 10 + 22 + 31 (point a: goods and services net of deductions, financial revenue, other income)`
+        : `B02-DNN ${prior}, lines 10 + 21 + 31 (point a: goods and services net of deductions, financial revenue, other income)`,
     },
     threshold: CIT_EXEMPTION_THRESHOLD,
     withinThreshold: nothingBooked ? null : within,

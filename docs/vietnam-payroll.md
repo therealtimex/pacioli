@@ -95,7 +95,7 @@ one is refused, naming the missing rule.
 
 `create_draft_vn_payroll_entry` takes the inputs above plus:
 - `expenseAccount`: the run's expense account (a leaf, e.g. `6421`, or `64221` under 6422);
-- `accounts` (optional): any of `payable` (3341), `bhxh` (3383), `bhyt` (3384), `bhtn` (3385), `tradeUnion` (3382) and `pit` (3335), replaced by a sub-account such as `3383-01`;
+- `accounts` (optional): any of `payable` (3341), `bhxh` (3383), `bhyt` (3384), `bhtn` (3385; 3386 on a Circular 99 company, tt99), `tradeUnion` (3382) and `pit` (3335), replaced by a sub-account such as `3383-01`;
 - `referenceNumber`: the payroll voucher, e.g. `BL-2026-07`;
 - `userRemark` (optional).
 
