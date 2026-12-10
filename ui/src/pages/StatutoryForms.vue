@@ -304,6 +304,14 @@ const interimName = (p: Pick<InterimPeriodChoice, 'key' | 'name'>) =>
  * nothing is loading: a list or form read on the way re-renders it.
  */
 let interimFocus: InterimPeriodChoice['key'] | null = null;
+/**
+ * core2 r136 (Product/UX r135 S4): the period mid-sentence ("for the first
+ * half", "za II kwartał"), and the form by its code outside Vietnamese.
+ */
+const interimInSentence = (p: Pick<InterimPeriodChoice, 'key'>) =>
+  t(`forms.interim.periodIn.${p.key}`);
+const interimFormName = (f: FormSummary) =>
+  session.lang === 'vi' ? f.name.local : f.id.replace(/^VN-/, '');
 function chooseInterim(p: InterimPeriodChoice) {
   // The period shown already: nothing is read, focus stays where it is.
   if (interimChoice.value?.key === p.key) return;
@@ -794,7 +802,7 @@ watch(
       >
     </div>
     <Alert v-if="interimOff" tone="info" data-test="form-interim-off">{{
-      t('forms.interim.choosePeriod', { form: chosen?.name.local ?? '' })
+      t('forms.interim.choosePeriod', { form: chosen ? interimFormName(chosen) : '' })
     }}</Alert>
     <Alert v-if="otherType" tone="info" data-test="forms-other-type">{{
       otherTypeText(otherType)
@@ -826,7 +834,7 @@ watch(
         <p class="text-sm" data-test="form-interim">
           {{
             t('forms.interim.reads', {
-              period: interimName(form.data.value.interim),
+              period: interimInSentence(form.data.value.interim),
               from: day(form.data.value.interim.fromDate),
               to: day(form.data.value.interim.toDate),
             })

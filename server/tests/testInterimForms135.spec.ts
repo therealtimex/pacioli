@@ -703,7 +703,7 @@ test('r135: the first half’s reading (both pairs), said as a question for the 
     'in owner words: no internal id'
   );
   t.deepEqual(
-    [VN_B01A_DN, VN_B02A_DN, VN_B03A_DN].map((d) => [
+    [VN_B01A_DN, VN_B02A_DN, VN_B03A_DN, VN_B03_DN].map((d) => [
       d.id,
       d.status,
       d.lines.length,
@@ -713,8 +713,10 @@ test('r135: the first half’s reading (both pairs), said as a question for the 
       ['VN-B01a-DN', 'preview', VN_B01_DN.lines.length, 'words'],
       ['VN-B02a-DN', 'preview', VN_B02_DN.lines.length, 'words'],
       ['VN-B03a-DN', 'preview', VN_B03_DN.lines.length, 'words'],
+      // core2 r136 (verifier-2 r135 S4-2): B03-DN's own note too.
+      ['VN-B03-DN', 'preview', VN_B03_DN.lines.length, 'words'],
     ],
-    'previews, B01-DN’s, B02-DN’s and B03-DN’s lines; their notes add no id'
+    'previews, B01-DN’s, B02-DN’s and B03-DN’s lines; no issue number in their notes, nor in B03-DN’s (r136)'
   );
   t.end();
 });

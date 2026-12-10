@@ -159,9 +159,9 @@ const LIST = (t99: boolean) => ({
   },
 });
 const HALF_EN =
-  "A question for your accountant: the form prints a quarter's columns and the year to date's. For the first half, Pacioli shows both pairs, which hold the same six months. If a half-year statement takes one pair only, the second goes.";
+  "A question for your accountant: the form prints a quarter's columns and the year to date's. For the first half, Pacioli shows both pairs, which hold the same six months. If it takes only one pair, Pacioli will drop the second.";
 const HALF_VI =
-  'Câu hỏi cho kế toán của bạn: mẫu in cột của quý và cột lũy kế từ đầu năm; với 6 tháng đầu năm, Pacioli hiển thị cả hai cặp cột, cùng số liệu của 6 tháng. Nếu báo cáo bán niên chỉ cần một cặp cột, cặp thứ hai sẽ được bỏ.';
+  'Câu hỏi cho kế toán của bạn: mẫu in cột của quý và cột lũy kế từ đầu năm; với 6 tháng đầu năm, Pacioli hiển thị cả hai cặp cột, cùng số liệu của 6 tháng. Nếu báo cáo chỉ cần một cặp cột, Pacioli sẽ bỏ cặp thứ hai.';
 /** get_statutory_form's answer for an interim form over a period. */
 const READ = (id: string, q: Any) => {
   const p = PERIODS.find((x) => x.fromDate === q.from && x.toDate === q.to)!;
@@ -277,7 +277,7 @@ test('r135: B02a-DN on Q2: read for its period, the quarters and the first half 
       t.equal(
         flat(page.one('form-interim')),
         fillIn(m['forms.interim.reads'], {
-          period: name('Q2'),
+          period: m['forms.interim.periodIn.Q2'],
           from: day(`${Y}-04-01`),
           to: day(`${Y}-06-30`),
         }).replace(/\s+/g, ' '),
@@ -353,7 +353,7 @@ test('r135: another period (the year): not read; the page says what it is for, o
       ],
       [
         [],
-        fillIn(m['forms.interim.choosePeriod'], { form: 'Mẫu VN-B02a-DN' }),
+        fillIn(m['forms.interim.choosePeriod'], { form: 'B02a-DN' }),
         false,
         false,
         [],
@@ -430,6 +430,11 @@ test('r135: the words, in en, vi and pl: every key, no internal id, no “#”',
     'forms.interim.period.H1',
     'forms.interim.choosePeriod',
     'forms.interim.reads',
+    'forms.interim.periodIn.Q1',
+    'forms.interim.periodIn.Q2',
+    'forms.interim.periodIn.Q3',
+    'forms.interim.periodIn.Q4',
+    'forms.interim.periodIn.H1',
     'forms.interim.reading.halfYearColumns',
     'forms.interim.reading.total100',
   ];
@@ -514,6 +519,73 @@ test('r136 item 1 (Product/UX r135 S3): a period chosen keeps focus on its butto
     rec.restore();
     page.unmount();
   }
+  t.end();
+});
+
+test('r136 item 3 (Product/UX r135 S4): the period mid-sentence, the notice’s form, the first half’s reading', async (t) => {
+  t.deepEqual(
+    LANGS.map((lang) => [
+      lang,
+      fillIn(words(lang)['forms.interim.reads'], {
+        period: words(lang)['forms.interim.periodIn.H1'],
+        from: 'F',
+        to: 'T',
+      }),
+      fillIn(words(lang)['forms.interim.reads'], {
+        period: words(lang)['forms.interim.periodIn.Q2'],
+        from: 'F',
+        to: 'T',
+      }),
+    ]),
+    [
+      [
+        'en',
+        'An interim statement for the first half: F – T.',
+        'An interim statement for Q2: F – T.',
+      ],
+      [
+        'vi',
+        'Báo cáo giữa niên độ cho 6 tháng đầu năm: F – T.',
+        'Báo cáo giữa niên độ cho quý II: F – T.',
+      ],
+      [
+        'pl',
+        'Sprawozdanie śródroczne za pierwsze półrocze: F – T.',
+        'Sprawozdanie śródroczne za II kwartał: F – T.',
+      ],
+    ],
+    '“for the first half”, “za pierwsze półrocze”, “za II kwartał”'
+  );
+  for (const lang of LANGS) {
+    asOwner(lang, 'tt99');
+    const { page } = await open(
+      `/forms?form=VN-B02a-DN&from=${Y}-01-01&to=${Y}-12-31`
+    );
+    try {
+      t.equal(
+        flat(page.one('form-interim-off')),
+        fillIn(words(lang)['forms.interim.choosePeriod'], {
+          form: lang === 'vi' ? 'Mẫu VN-B02a-DN' : 'B02a-DN',
+        }),
+        `${lang}: the notice names the form ${
+          lang === 'vi' ? 'in Vietnamese' : 'by its code'
+        }`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.deepEqual(
+    LANGS.map((lang) =>
+      words(lang)['forms.interim.reading.halfYearColumns'].split('. ').pop()
+    ),
+    [
+      'If it takes only one pair, Pacioli will drop the second.',
+      'Nếu báo cáo chỉ cần một cặp cột, Pacioli sẽ bỏ cặp thứ hai.',
+      'Jeśli wymaga tylko jednej pary, Pacioli usunie drugą.',
+    ],
+    'the first half’s reading says who drops the second pair'
+  );
   t.end();
 });
 

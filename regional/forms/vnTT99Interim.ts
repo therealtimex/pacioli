@@ -54,8 +54,8 @@ export const READING_HALF_YEAR_COLUMNS = {
   question: 'Q-110-5',
   on: 'half' as const,
   words: asked(
-    'mẫu in cột của quý và cột lũy kế từ đầu năm; với 6 tháng đầu năm, Pacioli hiển thị cả hai cặp cột, cùng số liệu của 6 tháng. Nếu báo cáo bán niên chỉ cần một cặp cột, cặp thứ hai sẽ được bỏ.',
-    "the form prints a quarter's columns and the year to date's. For the first half, Pacioli shows both pairs, which hold the same six months. If a half-year statement takes one pair only, the second goes."
+    'mẫu in cột của quý và cột lũy kế từ đầu năm; với 6 tháng đầu năm, Pacioli hiển thị cả hai cặp cột, cùng số liệu của 6 tháng. Nếu báo cáo chỉ cần một cặp cột, Pacioli sẽ bỏ cặp thứ hai.',
+    "the form prints a quarter's columns and the year to date's. For the first half, Pacioli shows both pairs, which hold the same six months. If it takes only one pair, Pacioli will drop the second."
   ),
 };
 
@@ -216,8 +216,7 @@ export const VN_B03A_DN: FormDefinition = {
   ),
   basis:
     'Thông tư 99/2025/TT-BTC, Điều 15, 16, 17 và Phụ lục IV, Mẫu số B03a-DN (dạng đầy đủ, phương pháp gián tiếp)',
-  // No issue number in owner-facing words: "#28's" is Pacioli's own.
-  statusNote: `${VN_B03_DN.statusNote!.replace("#28's", "Pacioli's").replace(
+  statusNote: `${VN_B03_DN.statusNote!.replace(
     'B03-DN:',
     `B03a-DN: ${INTERIM_NOTE} The printed form has the year to date only (this year and last). As on B03-DN:`
   )}`,
