@@ -286,9 +286,15 @@ export interface FormDefinition {
      * #110: organization types the form is not for, though the chart has
      * the accounts above (Circular 133's forms on a Circular 99 company,
      * whose chart also has 911 and 4212). Such a company is refused it.
-     * Task 112b: Circular 133's books and forms on a household business.
      */
     exceptOrganizationTypes?: string[];
+    /**
+     * Task 112b (the lead, 12-09): not for a company whose type keeps the
+     * chart hidden underneath (`hiddenChart` in models/organizationType:
+     * household, micro). Circular 133's DNN books and forms: such a type
+     * keeps its own circular's books instead.
+     */
+    exceptHiddenChart?: boolean;
     /**
      * #110 part 2: the only organization types the form is for (Circular
      * 99's B01-DN, B02-DN, B03-DN: tt99). Any other company, one with no
