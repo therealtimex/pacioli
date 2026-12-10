@@ -1995,3 +1995,27 @@ test('tools r148 2 (Product/UX r147c S4s, verifier-2 r108 S4-2): the words', asy
   }
   t.end();
 });
+
+test('tools r149 (verifier-2 r148 S4): an acronym at the start of a group’s vi words stays in capitals', async (t) => {
+  const { groupWordsIn } = await import('../src/lib/accountingBooks');
+  t.deepEqual(
+    [
+      groupWordsIn({ en: 'VAT', vi: 'GTGT theo tỷ lệ % trên doanh thu' }, 'vi'),
+      groupWordsIn({ en: 'CIT', vi: 'TNDN theo thu nhập tính thuế' }, 'vi'),
+      groupWordsIn({ en: 'x', vi: 'Nộp thuế GTGT' }, 'vi'),
+      groupWordsIn({ en: 'x', vi: 'Ở mức 1%' }, 'vi'),
+      groupWordsIn({ en: 'x', vi: 'A' }, 'vi'),
+      groupWordsIn({ en: 'VAT and CIT' }, 'en'),
+    ],
+    [
+      'GTGT theo tỷ lệ % trên doanh thu',
+      'TNDN theo thu nhập tính thuế',
+      'nộp thuế GTGT',
+      'ở mức 1%',
+      'a',
+      'VAT and CIT',
+    ],
+    'GTGT and TNDN kept; a word that only begins with a capital lowered; en as it is'
+  );
+  t.end();
+});

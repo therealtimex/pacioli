@@ -246,24 +246,24 @@ export function microNeedsGroup(
 }
 
 /**
- * The micro words for the books and forms pages, in the session's
- * language: the TT132 year when it is one, then the group's books or why
- * none is kept (no group set).
- */
-/**
  * tools r148 (verifier-2 r108 / lead's r148 item 2): a group's words inside
  * a sentence, "nhóm 1 (nộp thuế …)": the server's vi words begin a
  * sentence ("Nộp thuế …"), so in Vietnamese the first letter is lowered.
- * en and pl begin with VAT, kept as is.
+ * en and pl begin with VAT, kept as is. tools r149 (verifier-2 r148 S4): a
+ * first word in capitals is an acronym (GTGT, TNDN), kept as it is.
  */
 export function groupWordsIn(
   w: Partial<Record<string, string>> | null | undefined,
   lang: string
 ): string {
   const s = w?.[lang] ?? w?.en ?? '';
-  return lang === 'vi' && s
-    ? s.charAt(0).toLocaleLowerCase('vi') + s.slice(1)
-    : s;
+  if (lang !== 'vi' || !s) return s;
+  const first = s.split(/\s/)[0];
+  const acronym =
+    first.length > 1 &&
+    first === first.toLocaleUpperCase('vi') &&
+    first !== first.toLocaleLowerCase('vi');
+  return acronym ? s : s.charAt(0).toLocaleLowerCase('vi') + s.slice(1);
 }
 
 /**
@@ -286,6 +286,11 @@ function waitsForGroups(m: MicroBooksToday): boolean {
   return m.group === null && !!m.earliestFrom && m.earliestFrom > m.asOf;
 }
 
+/**
+ * The micro words for the books and forms pages, in the session's
+ * language: the TT132 year when it is one, then the group's books or why
+ * none is kept (no group set).
+ */
 export function microBooksLines(
   m: MicroBooksToday,
   t: (key: string, vars?: Record<string, string>) => string,

@@ -87,6 +87,8 @@ export type EInvoicing =
   | {
       on: true;
       provider: string;
+      /** tools r149: the provider's name (absent from older servers). */
+      providerName?: string;
       providerInstalled: boolean;
       environment: string;
       template: string | null;
@@ -306,33 +308,52 @@ export function einvoiceTone(s: unknown): DocumentTone | 'warning' {
 export const retryable = (s: unknown) => s === 'refused' || s === 'unknown';
 
 /**
- * tools r148 (issue 114, from core r102): Circular 91/2026 Art. 4: the
- * template symbol (ký hiệu mẫu số) is one digit, the invoice symbol (ký
- * hiệu) six characters, printed together ("1" and "C26TAA": 1C26TAA). A
- * series stored with its template in front ("1C26TAA" beside template
- * "1") is the two joined: its own part is the last six, so the line never
- * shows the template twice. The server's agent-tools/einvoice/request.ts
- * has the same rule (the UI imports nothing from agent-tools).
+ * tools r148 (issue 114, from core r102), r149 (Product/UX r148 S3-2):
+ * Circular 91/2026 Art. 4: the template symbol (ký hiệu mẫu số) is one
+ * digit, 1–9, the invoice symbol (ký hiệu) six characters, printed together
+ * ("1" and "C26TAA": 1C26TAA). A series stored with its own template in
+ * front ("1C26TAA" beside template "1") is the two joined: its own part is
+ * the last six, so the template is never shown twice. A pair that breaks
+ * the rule has no symbol, and says why (`issue`): `template` (not one
+ * digit), `templateDigit` (seven characters beginning with another digit:
+ * template "2", series "1C26TAA"), `seriesLength` (not six characters).
+ * The server's agent-tools/einvoice/request.ts (`einvoiceSymbolOf`) has the
+ * same rule; the UI imports nothing from agent-tools.
  */
-export function seriesPart(
+export type SymbolIssue = 'template' | 'templateDigit' | 'seriesLength';
+export const SYMBOL_ISSUES: readonly SymbolIssue[] = [
+  'template',
+  'templateDigit',
+  'seriesLength',
+];
+
+export function symbolOf(
   template: string | null | undefined,
   series: string | null | undefined
-): string | null {
+): { series: string | null; symbol: string | null; issue: SymbolIssue | null } {
   const s = series?.trim() ?? '';
-  if (!s) return null;
+  if (!s) return { series: null, symbol: null, issue: null };
   const t = template?.trim() ?? '';
-  return s.length === 7 && /^[1-9]$/.test(t) && s[0] === t ? s.slice(1) : s;
+  if (!/^[1-9]$/.test(t)) return { series: s, symbol: null, issue: 'template' };
+  if (s.length === 7 && /^[1-9]$/.test(s[0]))
+    return s[0] === t
+      ? { series: s.slice(1), symbol: s, issue: null }
+      : { series: s, symbol: null, issue: 'templateDigit' };
+  if (s.length !== 6) return { series: s, symbol: null, issue: 'seriesLength' };
+  return { series: s, symbol: `${t}${s}`, issue: null };
 }
 
-/** The symbol as the invoice prints it: the template, then the series. */
-export function einvoiceSymbol(
+/** The series' own six characters (as stored when the pair breaks Art. 4). */
+export const seriesPart = (
   template: string | null | undefined,
   series: string | null | undefined
-): string | null {
-  const p = seriesPart(template, series);
-  if (!p) return null;
-  return p.length === 7 ? p : `${template?.trim() ?? ''}${p}`;
-}
+) => symbolOf(template, series).series;
+
+/** The symbol as the invoice prints it; null when the pair breaks Art. 4. */
+export const einvoiceSymbol = (
+  template: string | null | undefined,
+  series: string | null | undefined
+) => symbolOf(template, series).symbol;
 
 /** Issued with its number (series and number, or awaiting the code). */
 export const hasNumber = (e: EInvoiceEntry) =>

@@ -246,6 +246,8 @@ test('on: each invoice not to issue says why; a posted one waits for the sweep',
     {
       on: true,
       provider: 'fake',
+      // tools r149 (Product/UX r148 S4): its name, not only its id.
+      providerName: 'Fake provider (tests)',
       providerInstalled: true,
       environment: 'sandbox',
       template: '1',
@@ -253,6 +255,7 @@ test('on: each invoice not to issue says why; a posted one waits for the sweep',
       // tools r148 (issue 114, core r102): the series already holds the
       // template in front, so the printed symbol doesn't double the 1.
       symbol: '1C26TBB',
+      symbolIssue: null,
       from: '2026-05-01',
     },
     'the settings as shown (never the account)'
@@ -549,8 +552,81 @@ test('tools r148 (issue 114, from core r102): the symbol as printed, Circular 91
       einvoiceSymbol(null, '1C26TBB'),
       einvoiceSymbol('1', null),
     ],
-    ['1C26TBB', '1C26TBB', '1C26TBB', '1C26TBB', null],
-    'six characters: the template in front; seven that begin with it: as stored; none: null'
+    ['1C26TBB', '1C26TBB', null, null, null],
+    'six characters: the template in front; seven that begin with it: as stored; r149: another first digit, no template, or no series: none'
+  );
+  t.end();
+});
+
+test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art. 4 has no symbol and says why; what is sent is the stored pair', async (t) => {
+  const { einvoiceSymbolOf, SYMBOL_ISSUE_TEXT } = await import(
+    '../einvoice/request'
+  );
+  const cases: [string | null, string | null, string | null, string | null][] =
+    [
+      ['1', 'C26TBB', '1C26TBB', null],
+      ['1', '1C26TBB', '1C26TBB', null],
+      ['2', '1C26TBB', null, 'templateDigit'],
+      [null, 'C26TBB', null, 'template'],
+      ['12', 'C26TBB', null, 'template'],
+      ['0', 'C26TBB', null, 'template'],
+      ['1', 'C26TB', null, 'seriesLength'],
+      ['1', 'C26TBBX', null, 'seriesLength'],
+      ['1', '11C26TBB', null, 'seriesLength'],
+      ['1', null, null, null],
+    ];
+  t.deepEqual(
+    cases.map(([tp, sr]) => {
+      const r = einvoiceSymbolOf(tp, sr);
+      return [r.symbol, r.issue];
+    }),
+    cases.map(([, , y, i]) => [y, i]),
+    'the symbol, or why there is none, for each pair'
+  );
+  await setSettings({ einvoiceTemplate: '2' });
+  try {
+    const one = await status({ invoice: n.draft });
+    const p = await preview(n.draft);
+    t.deepEqual(
+      [
+        one.einvoicing.symbol,
+        one.einvoicing.symbolIssue,
+        one.einvoicing.symbolIssueText,
+        p.request.template,
+        p.request.series,
+      ],
+      [null, 'templateDigit', SYMBOL_ISSUE_TEXT.templateDigit, '2', '1C26TBB'],
+      'template 2 beside series 1C26TBB: no symbol, the reason in words; the request still sends the stored pair (the provider decides)'
+    );
+  } finally {
+    await setSettings({ einvoiceTemplate: '1' });
+  }
+  const { providerName, PROVIDER_NAMES } = await import('../einvoice/registry');
+  installProvider({
+    ...fake,
+    id: 'viettel',
+    name: 'Viettel (adapter)',
+  } as never);
+  const own = providerName('viettel');
+  uninstallProvider('viettel');
+  t.deepEqual(
+    [
+      own,
+      providerName('fake'),
+      providerName('viettel'),
+      providerName('Viettel'),
+      providerName('acme-einvoice'),
+      PROVIDER_NAMES.vnpt,
+    ],
+    [
+      'Viettel (adapter)',
+      'Fake provider (tests)',
+      'Viettel S-Invoice',
+      'Viettel S-Invoice',
+      'acme-einvoice',
+      'VNPT Invoice',
+    ],
+    'a provider’s name: its adapter’s, a known one by id (any case), else the id'
   );
   t.end();
 });
