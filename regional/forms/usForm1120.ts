@@ -515,18 +515,37 @@ export const NOT_ESTIMATED_TAX_WORDS =
 export const ESTIMATED_TAX_SOURCE = `${I2025}, Estimated Tax Payments: "The installments are due by the 15th day of the 4th, 6th, 9th, and 12th months of the tax year. If any date falls on a Saturday, Sunday, or legal holiday, the installment is due on the next regular business day."; Schedule J, Line 14: "Enter any estimated tax payments the corporation made for the current tax year."`;
 
 /**
- * The four installments' due dates as printed: the 15th of the tax year's
- * 4th, 6th, 9th and 12th months from its first day (YYYY-MM-DD). The move
- * past a weekend or legal holiday is said, not computed.
+ * The four installments: printed, the 15th of the tax year's 4th, 6th,
+ * 9th and 12th months from its first day (YYYY-MM-DD); due, moved past a
+ * Saturday, Sunday or legal holiday to the next business day [I-1120
+ * (2025)]. core2 r139d (Product/UX r139b S2): the holidays are the
+ * year's US legal holidays (the payroll table's, Pub 15 §11; IRC §7503
+ * counts the District of Columbia's), given by `holidays`; a year it
+ * doesn't hold (null) is moved past weekends only, and says so.
  */
-export function installmentDues(firstDay: string): string[] {
+export function installmentDues(
+  firstDay: string,
+  holidays: (year: number) => readonly string[] | null = () => null
+): { printed: string; due: string; holidaysKnown: boolean }[] {
   const y = Number(firstDay.slice(0, 4));
   const m = Number(firstDay.slice(5, 7)) - 1;
   return [3, 5, 8, 11].map((k) => {
     const t = m + k;
     const yy = y + Math.floor(t / 12);
     const mm = (t % 12) + 1;
-    return `${yy}-${String(mm).padStart(2, '0')}-15`;
+    const printed = `${yy}-${String(mm).padStart(2, '0')}-15`;
+    let due = printed;
+    let known = true;
+    for (;;) {
+      const d = new Date(`${due}T00:00:00.000Z`);
+      const list = holidays(d.getUTCFullYear());
+      if (!list) known = false;
+      const wd = d.getUTCDay();
+      if (wd !== 0 && wd !== 6 && !list?.includes(due)) break;
+      d.setUTCDate(d.getUTCDate() + 1);
+      due = d.toISOString().slice(0, 10);
+    }
+    return { printed, due, holidaysKnown: known };
   });
 }
 

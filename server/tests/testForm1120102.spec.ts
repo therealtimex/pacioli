@@ -48,6 +48,7 @@ import {
 } from 'regional/forms/usForm1120';
 import usAccount from 'schemas/regional/us/Account.json';
 import { handleApprovalsRequest } from 'agent-tools/approverHttp';
+import { usLegalHolidays } from 'models/payroll/us/rates';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -1789,6 +1790,106 @@ test('#102 part 2 (r139b; Product/UX r138c S4, verifier-2 r138 S4-2): each M-2 i
   t.end();
 });
 
+test('#102 part 2 (r139d; verifier-2 r139 S2-1, Product/UX r139b S3): a payable pays last year’s tax first, listed apart; tax paid straight to the expense is named with the way out', async (t) => {
+  const I = await company('Synthetic Payable Tax Corp', 'c-corp');
+  await own(I, 'Income Tax Payable', 'Current Liabilities');
+  await own(I, 'Federal Income Tax Expense', 'Indirect Expenses');
+  await post(
+    I,
+    '2025-01-01',
+    [
+      ['Cash', 50000, 0],
+      ['Income Tax Payable', 0, 4000],
+      ['Retained Earnings', 0, 46000],
+    ],
+    'Opening Entry'
+  );
+  const pay = (date: string, account: string, amount: number) =>
+    post(I, date, [
+      [account, amount, 0],
+      ['Cash', 0, amount],
+    ]);
+  await pay('2025-04-15', 'Income Tax Payable', 4000); // 2024’s balance due
+  await pay('2025-04-15', 'Income Tax Payable', 2000);
+  await pay('2025-06-16', 'Income Tax Payable', 2000);
+  await pay('2025-09-15', 'Federal Income Tax Expense', 2000);
+  await post(I, '2025-12-31', [
+    ['Federal Income Tax Expense', 9000, 0],
+    ['Income Tax Payable', 0, 9000],
+  ]);
+  const et = (await summary(I)).estimatedTax;
+  const ref = et.paidToExpense[0]?.references[0];
+  t.deepEqual(
+    [
+      et.accounts.map((a: Any) => [a.account, a.by]),
+      et.earlierYear.payments.map((p: Any) => [p.date, p.amount]),
+      et.earlierYear.total,
+      et.payments.map((p: Any) => [p.date, p.amount, p.installment]),
+      et.installments.map((i: Any) => [i.installment, i.paid]),
+      et.total,
+      et.paidToExpense.map((e: Any) => [e.account, e.amount]),
+      et.note,
+    ],
+    [
+      [['Income Tax Payable', 'name']],
+      [['2025-04-15', '4000.00']],
+      '4000.00',
+      [
+        ['2025-04-15', '2000.00', 1],
+        ['2025-06-16', '2000.00', 2],
+      ],
+      [
+        [1, '2000.00'],
+        [2, '2000.00'],
+        [3, '0.00'],
+        [4, '0.00'],
+      ],
+      '4000.00',
+      [['Federal Income Tax Expense', '2000.00']],
+      `The year’s payments into Income Tax Payable out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months, moved past a weekend or legal holiday to the next business day (the due date shown). Whether installments were required and on time (Form 2220) is the preparer’s. 4000.00 paid this year settled what Income Tax Payable owed at the year’s start, an earlier year’s tax: not this year’s estimated tax, listed apart. Federal Income Tax Expense (an expense) was paid 2000.00 out of cash or bank (${ref}): a payment booked to the expense isn’t read as an estimated tax payment. Move it to an asset account such as Prepaid Federal Income Tax, or your preparer enters it.`,
+    ],
+    'line 14 is 4,000 (not 8,000): 2024’s 4,000 paid first and listed apart; the 2,000 paid to the expense named'
+  );
+  const csv = (
+    (
+      await invokeAgentTool(I, 'get_form_1120_summary', {
+        taxYear: '2025',
+        format: 'csv',
+      })
+    ).result as Any
+  ).csv as string;
+  const rows = csv.split('\n').filter((l) => l.startsWith('estimatedTax'));
+  t.deepEqual(
+    [
+      rows[0],
+      rows[1].startsWith(
+        'estimatedTax,"Schedule J, line 14",4000.00,"The year’s payments'
+      ),
+      rows.slice(2, 4),
+      rows
+        .filter((l) => l.startsWith('estimatedTax-payment'))
+        .map((l) => l.split(',').slice(0, 5).join(',')),
+    ],
+    [
+      'estimatedTax,line,total,note',
+      true,
+      [
+        'estimatedTax-installment,installment,printed,due,paid',
+        'estimatedTax-installment,1,2025-04-15,2025-04-15,2000.00',
+      ],
+      [
+        'estimatedTax-payment,date,account,amount,installment',
+        'estimatedTax-payment,2025-04-15,Income Tax Payable,2000.00,1',
+        'estimatedTax-payment,2025-06-16,Income Tax Payable,2000.00,2',
+        'estimatedTax-payment,2025-04-15,Income Tax Payable,4000.00,an earlier year’s tax',
+        'estimatedTax-payment,,Federal Income Tax Expense,2000.00,paid to the expense: not read',
+      ],
+    ],
+    'the CSV: line 14’s total and note, the installments, each payment by what it is'
+  );
+  t.end();
+});
+
 test('#102 part 2 (r139b, verifier-2 r138 S4-1): total assets of exactly 10,000,000 take Schedule M-3; one cent less, M-1', async (t) => {
   const X = await company('Synthetic Ten Million Corp', 'c-corp');
   await own(X, 'Office Supplies', 'Indirect Expenses');
@@ -1870,7 +1971,7 @@ test('#102 part 2 (r139b): estimated tax payments for Schedule J line 14, by ins
   const shape = (x: Any) => [
     x.accounts.map((a: Any) => [a.account, a.by]),
     x.payments.map((p: Any) => [p.date, p.account, p.amount, p.installment]),
-    x.installments.map((i: Any) => [i.installment, i.due, i.paid]),
+    x.installments.map((i: Any) => [i.installment, i.printed, i.due, i.paid]),
     x.total,
   ];
   const byName = shape(await et());
@@ -1889,21 +1990,28 @@ test('#102 part 2 (r139b): estimated tax payments for Schedule J line 14, by ins
       [off.after.estimatedTax, deposits],
       shape(await et()),
       [none.estimatedTax.accounts, none.estimatedTax.note],
-      [installmentDues('2025-01-01'), installmentDues('2025-07-01')],
+      [
+        installmentDues('2025-01-01', usLegalHolidays),
+        installmentDues('2025-07-01', usLegalHolidays),
+        installmentDues('2022-01-01', (y) =>
+          y === 2022 ? ['2022-04-15'] : null
+        ),
+        installmentDues('2027-01-01', usLegalHolidays),
+      ].map((ds) => ds.map((d) => [d.printed, d.due, d.holidaysKnown])),
     ],
     [
       [
         [['Prepaid Federal Income Tax', 'name']],
         [
           ['2025-04-15', 'Prepaid Federal Income Tax', '5000.00', 1],
-          ['2025-06-16', 'Prepaid Federal Income Tax', '5000.00', 3],
+          ['2025-06-16', 'Prepaid Federal Income Tax', '5000.00', 2],
           ['2025-12-15', 'Prepaid Federal Income Tax', '5000.00', 4],
         ],
         [
-          [1, '2025-04-15', '5000.00'],
-          [2, '2025-06-15', '0.00'],
-          [3, '2025-09-15', '5000.00'],
-          [4, '2025-12-15', '5000.00'],
+          [1, '2025-04-15', '2025-04-15', '5000.00'],
+          [2, '2025-06-15', '2025-06-16', '5000.00'],
+          [3, '2025-09-15', '2025-09-15', '0.00'],
+          [4, '2025-12-15', '2025-12-15', '5000.00'],
         ],
         '15000.00',
       ],
@@ -1915,10 +2023,10 @@ test('#102 part 2 (r139b): estimated tax payments for Schedule J line 14, by ins
           [['Income Tax Deposits', 'company']],
           [['2025-11-01', 'Income Tax Deposits', '700.00', 4]],
           [
-            [1, '2025-04-15', '0.00'],
-            [2, '2025-06-15', '0.00'],
-            [3, '2025-09-15', '0.00'],
-            [4, '2025-12-15', '700.00'],
+            [1, '2025-04-15', '2025-04-15', '0.00'],
+            [2, '2025-06-15', '2025-06-16', '0.00'],
+            [3, '2025-09-15', '2025-09-15', '0.00'],
+            [4, '2025-12-15', '2025-12-15', '700.00'],
           ],
           '700.00',
         ],
@@ -1926,14 +2034,38 @@ test('#102 part 2 (r139b): estimated tax payments for Schedule J line 14, by ins
       byName,
       [
         [],
-        'No account holds the federal income tax payments yet: choose the account that holds them. Pacioli doesn’t guess.',
+        'No account holds the federal income tax payments yet: set the account that holds them. Pacioli doesn’t guess.',
       ],
       [
-        ['2025-04-15', '2025-06-15', '2025-09-15', '2025-12-15'],
-        ['2025-10-15', '2025-12-15', '2026-03-15', '2026-06-15'],
+        [
+          ['2025-04-15', '2025-04-15', true],
+          ['2025-06-15', '2025-06-16', true],
+          ['2025-09-15', '2025-09-15', true],
+          ['2025-12-15', '2025-12-15', true],
+        ],
+        [
+          ['2025-10-15', '2025-10-15', true],
+          ['2025-12-15', '2025-12-15', true],
+          ['2026-03-15', '2026-03-16', true],
+          ['2026-06-15', '2026-06-15', true],
+        ],
+        // Emancipation Day observed on Friday 2022-04-15: Monday 04-18.
+        [
+          ['2022-04-15', '2022-04-18', true],
+          ['2022-06-15', '2022-06-15', true],
+          ['2022-09-15', '2022-09-15', true],
+          ['2022-12-15', '2022-12-15', true],
+        ],
+        // A year without the holiday table: weekends only, and said.
+        [
+          ['2027-04-15', '2027-04-15', false],
+          ['2027-06-15', '2027-06-15', false],
+          ['2027-09-15', '2027-09-15', false],
+          ['2027-12-15', '2027-12-15', false],
+        ],
       ],
     ],
-    'by name; 06-16 is the 3rd installment’s; next year’s and non-cash debits left out; the company’s yes and no; none: never guessed'
+    'by name; 06-16 is the 2nd installment’s (06-15 a Sunday); next year’s and non-cash debits left out; the company’s yes and no; none: never guessed'
   );
   t.deepEqual(
     [
@@ -1951,7 +2083,7 @@ test('#102 part 2 (r139b): estimated tax payments for Schedule J line 14, by ins
       [
         'VALIDATION_ERROR',
         'estimatedTax',
-        'estimatedTax: the federal income tax payments are held on an asset or liability account; "Federal Income Tax Expense" is an expense account',
+        'estimatedTax: the federal income tax payments are held on an asset or liability account; "Federal Income Tax Expense" is an expense account. A payment booked to an expense isn’t read as an estimated tax payment: move it to an asset account such as Prepaid Federal Income Tax and set that one, or your preparer enters it.',
       ],
       ['VALIDATION_ERROR', 'line', 'line: give line, estimatedTax, or both'],
     ],

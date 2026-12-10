@@ -68,6 +68,8 @@ import {
 } from 'regional/forms/usForm1120';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { AgentToolError, fieldError } from '../errors';
+import { usLegalHolidays } from 'models/payroll/us/rates';
+import { bookStartOpeningRowsOn } from 'reports/statements/ledger';
 import { fiscalYearOf } from '../forms/fiscalYear';
 import {
   CorpChart,
@@ -334,9 +336,31 @@ export interface Form1120Summary {
       /** 1–4: the first installment due on or after it; null: after the 4th. */
       installment: number | null;
     }[];
-    installments: { installment: number; due: string; paid: string }[];
+    /** printed: the 15th; due: moved past a weekend or legal holiday. */
+    installments: {
+      installment: number;
+      printed: string;
+      due: string;
+      paid: string;
+    }[];
     total: string;
     line: 'Schedule J, line 14';
+    /**
+     * core2 r139d (verifier-2 r139 S2-1): on a payable, what paid down its
+     * balance at the year's start (an earlier year's tax): not line 14.
+     */
+    earlierYear: {
+      payments: {
+        date: string;
+        account: string;
+        amount: string;
+        referenceType: string;
+        referenceName: string;
+      }[];
+      total: string;
+    };
+    /** Federal income tax paid out of cash or bank straight to the expense. */
+    paidToExpense: { account: string; amount: string; references: string[] }[];
     note: string;
     source: string;
   };
@@ -884,7 +908,7 @@ export async function form1120Summary(
   const m3Limit = limitOf(table, 'scheduleM3');
   const m3 = assets.end >= toCents(m3Limit.amount);
   const e1125Limit = limitOf(table, 'form1125E');
-  /* ---- estimated tax payments (core2 r139) ---- */
+  /* ---- estimated tax payments (core2 r139, r139d) ---- */
   const ledgerCents = (v: unknown) =>
     toCents(
       fyo
@@ -892,6 +916,7 @@ export async function form1120Summary(
         .abs()
         .round(2)
     );
+  const LEDGER = ModelNameEnum.AccountingLedgerEntry;
   const etAccounts: Form1120Summary['estimatedTax']['accounts'] = [];
   for (const a of chart.values()) {
     if (a.isGroup || (a.rootType !== 'Asset' && a.rootType !== 'Liability'))
@@ -910,31 +935,36 @@ export async function form1120Summary(
       etAccounts.push({ account: a.name, accountNumber: a.accountNumber, by });
   }
   byName(etAccounts);
-  const dues = installmentDues(fromDate);
-  const etPayments: Form1120Summary['estimatedTax']['payments'] = [];
-  if (etAccounts.length) {
-    const LEDGER = ModelNameEnum.AccountingLedgerEntry;
-    const rows = (await fyo.db.getAllRaw(LEDGER, {
-      fields: [
-        'account',
-        'date',
-        'debit',
-        'credit',
-        'referenceType',
-        'referenceName',
-      ],
-      filters: {
-        reverted: false,
-        account: ['in', etAccounts.map((a) => a.account)],
-        date: ['>=', fromDate, '<=', toDate],
-      },
-      orderBy: ['date', 'created'],
-      order: 'asc',
-    })) as Record<string, unknown>[];
-    const paid = rows.filter(
-      (r) => ledgerCents(r.debit) > ledgerCents(r.credit)
+  const dues = installmentDues(fromDate, usLegalHolidays);
+  const openingRows = await bookStartOpeningRowsOn(fyo, fromDate);
+  const openingRefs = new Set(openingRows.map((r) => r.referenceName));
+  /** Debits to `accounts` in the year, in entries paying out of cash or bank. */
+  const cashDebits = async (accounts: string[]) => {
+    if (!accounts.length) return [];
+    const rows = (
+      (await fyo.db.getAllRaw(LEDGER, {
+        fields: [
+          'account',
+          'date',
+          'debit',
+          'credit',
+          'referenceType',
+          'referenceName',
+        ],
+        filters: {
+          reverted: false,
+          account: ['in', accounts],
+          date: ['>=', fromDate, '<=', toDate],
+        },
+        orderBy: ['date', 'created'],
+        order: 'asc',
+      })) as Record<string, unknown>[]
+    ).filter(
+      (r) =>
+        !openingRefs.has(String(r.referenceName)) &&
+        ledgerCents(r.debit) > ledgerCents(r.credit)
     );
-    const refs = [...new Set(paid.map((r) => String(r.referenceName)))];
+    const refs = [...new Set(rows.map((r) => String(r.referenceName)))];
     const sides = refs.length
       ? ((await fyo.db.getAllRaw(LEDGER, {
           fields: [
@@ -947,39 +977,141 @@ export async function form1120Summary(
           filters: { reverted: false, referenceName: ['in', refs] },
         })) as Record<string, unknown>[])
       : [];
-    for (const r of paid) {
-      const type = String(r.referenceType);
-      const name = String(r.referenceName);
-      // A payment: the same entry pays out of cash or bank.
-      const fromCash = sides.some((o) => {
-        const c = chart.get(String(o.account));
-        return (
-          String(o.referenceType) === type &&
-          String(o.referenceName) === name &&
-          (c?.accountType === 'Cash' || c?.accountType === 'Bank') &&
-          ledgerCents(o.credit) > ledgerCents(o.debit)
-        );
-      });
-      if (!fromCash) continue;
-      const date = new Date(String(r.date)).toISOString().slice(0, 10);
-      const n = dues.findIndex((d) => date <= d);
-      etPayments.push({
-        date,
+    return rows
+      .filter((r) =>
+        sides.some((o) => {
+          const c = chart.get(String(o.account));
+          return (
+            String(o.referenceType) === String(r.referenceType) &&
+            String(o.referenceName) === String(r.referenceName) &&
+            (c?.accountType === 'Cash' || c?.accountType === 'Bank') &&
+            ledgerCents(o.credit) > ledgerCents(o.debit)
+          );
+        })
+      )
+      .map((r) => ({
+        date: new Date(String(r.date)).toISOString().slice(0, 10),
         account: String(r.account),
-        amount: fromCents(ledgerCents(r.debit) - ledgerCents(r.credit)),
-        referenceType: type,
-        referenceName: name,
-        installment: n === -1 ? null : n + 1,
-      });
-    }
+        amount: ledgerCents(r.debit) - ledgerCents(r.credit),
+        referenceType: String(r.referenceType),
+        referenceName: String(r.referenceName),
+      }));
+  };
+  // verifier-2 r139 S2-1: on a liability, a payment first settles what
+  // it owed at the year's start (an earlier year's tax), oldest first, as
+  // C does for payables; only the rest is this year's estimated tax.
+  const owedAtStart = new Map<string, bigint>();
+  const etLiabilities = etAccounts
+    .map((a) => a.account)
+    .filter((a) => chart.get(a)?.rootType === 'Liability');
+  if (etLiabilities.length) {
+    for (const r of (await fyo.db.getAllRaw(LEDGER, {
+      fields: ['account', 'debit', 'credit'],
+      filters: {
+        reverted: false,
+        account: ['in', etLiabilities],
+        date: ['<', fromDate],
+      },
+    })) as Record<string, unknown>[])
+      owedAtStart.set(
+        String(r.account),
+        (owedAtStart.get(String(r.account)) ?? 0n) +
+          ledgerCents(r.credit) -
+          ledgerCents(r.debit)
+      );
+    for (const r of openingRows)
+      if (etLiabilities.includes(r.account))
+        owedAtStart.set(
+          r.account,
+          (owedAtStart.get(r.account) ?? 0n) +
+            ledgerCents(r.credit) -
+            ledgerCents(r.debit)
+        );
   }
+  const etPayments: Form1120Summary['estimatedTax']['payments'] = [];
+  const etEarlier: Form1120Summary['estimatedTax']['earlierYear']['payments'] =
+    [];
+  for (const p of await cashDebits(etAccounts.map((a) => a.account))) {
+    const owed = owedAtStart.get(p.account) ?? 0n;
+    const earlier = owed > 0n ? (p.amount < owed ? p.amount : owed) : 0n;
+    if (earlier > 0n) {
+      owedAtStart.set(p.account, owed - earlier);
+      etEarlier.push({ ...p, amount: fromCents(earlier) });
+    }
+    const rest = p.amount - earlier;
+    if (rest <= 0n) continue;
+    const n = dues.findIndex((d) => p.date <= d.due);
+    etPayments.push({
+      ...p,
+      amount: fromCents(rest),
+      installment: n === -1 ? null : n + 1,
+    });
+  }
+  // Product/UX r139b S3, verifier-2 r139 S3-1: federal income tax paid
+  // straight to the expense isn't read as a payment; named, with the way
+  // out.
+  const taxExpense = pl
+    .filter((r) => r.place?.key === 'federalIncomeTax')
+    .map((r) => r.account);
+  const toExpense = new Map<string, { amount: bigint; refs: string[] }>();
+  for (const p of await cashDebits(taxExpense)) {
+    const e = toExpense.get(p.account) ?? { amount: 0n, refs: [] };
+    e.amount += p.amount;
+    if (!e.refs.includes(p.referenceName)) e.refs.push(p.referenceName);
+    toExpense.set(p.account, e);
+  }
+  const paidToExpense = [...toExpense]
+    .map(([account, e]) => ({
+      account,
+      amount: fromCents(e.amount),
+      references: e.refs,
+    }))
+    .sort((a, b) => a.account.localeCompare(b.account));
   const etTotal = etPayments.reduce((t, p) => t + toCents(p.amount), 0n);
+  const etEarlierTotal = etEarlier.reduce((t, p) => t + toCents(p.amount), 0n);
+  const unknownYears = [
+    ...new Set(
+      dues.filter((d) => !d.holidaysKnown).map((d) => d.printed.slice(0, 4))
+    ),
+  ];
+  const etNote = [
+    !etAccounts.length
+      ? 'No account holds the federal income tax payments yet: set the account that holds them. Pacioli doesn’t guess.'
+      : `The year’s payments into ${etAccounts
+          .map((a) => a.account)
+          .join(
+            '; '
+          )} out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months, moved past a weekend or legal holiday to the next business day (the due date shown). Whether installments were required and on time (Form 2220) is the preparer’s.`,
+    etEarlier.length
+      ? `${fromCents(
+          etEarlierTotal
+        )} paid this year settled what ${etLiabilities.join(
+          '; '
+        )} owed at the year’s start, an earlier year’s tax: not this year’s estimated tax, listed apart.`
+      : null,
+    ...paidToExpense.map(
+      (e) =>
+        `${e.account} (an expense) was paid ${
+          e.amount
+        } out of cash or bank (${e.references.join(
+          '; '
+        )}): a payment booked to the expense isn’t read as an estimated tax payment. Move it to an asset account such as Prepaid Federal Income Tax, or your preparer enters it.`
+    ),
+    unknownYears.length
+      ? `${unknownYears.join(
+          ', '
+        )}'s legal holidays aren't in Pacioli yet: a due date then is moved past weekends only.`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
   const estimatedTax: Form1120Summary['estimatedTax'] = {
     accounts: etAccounts,
     payments: etPayments,
-    installments: dues.map((due, i) => ({
+    installments: dues.map((d, i) => ({
       installment: i + 1,
-      due,
+      printed: d.printed,
+      due: d.due,
       paid: fromCents(
         etPayments
           .filter((p) => p.installment === i + 1)
@@ -988,13 +1120,9 @@ export async function form1120Summary(
     })),
     total: fromCents(etTotal),
     line: 'Schedule J, line 14',
-    note: !etAccounts.length
-      ? 'No account holds the federal income tax payments yet: choose the account that holds them. Pacioli doesn’t guess.'
-      : `The year’s payments into ${etAccounts
-          .map((a) => a.account)
-          .join(
-            '; '
-          )} out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months; a date on a weekend or legal holiday moves to the next business day, which Pacioli doesn’t work out. Whether installments were required and on time (Form 2220) is the preparer’s.`,
+    earlierYear: { payments: etEarlier, total: fromCents(etEarlierTotal) },
+    paidToExpense,
+    note: etNote,
     source: ESTIMATED_TAX_SOURCE,
   };
 
@@ -1396,6 +1524,68 @@ export function form1120Csv(r: Form1120Summary): string {
       `Schedule M-3 ${stateWords(r.schedules.M3)}`,
       r.schedules.note,
     ]),
+    // core2 r139d: the estimated tax payments (Schedule J line 14).
+    csvLine(['estimatedTax', 'line', 'total', 'note']),
+    csvLine([
+      'estimatedTax',
+      r.estimatedTax.line,
+      r.estimatedTax.total,
+      r.estimatedTax.note,
+    ]),
+    csvLine([
+      'estimatedTax-installment',
+      'installment',
+      'printed',
+      'due',
+      'paid',
+    ]),
+    ...r.estimatedTax.installments.map((x) =>
+      csvLine([
+        'estimatedTax-installment',
+        String(x.installment),
+        x.printed,
+        x.due,
+        x.paid,
+      ])
+    ),
+    csvLine([
+      'estimatedTax-payment',
+      'date',
+      'account',
+      'amount',
+      'installment',
+      'reference',
+    ]),
+    ...r.estimatedTax.payments.map((x) =>
+      csvLine([
+        'estimatedTax-payment',
+        x.date,
+        x.account,
+        x.amount,
+        x.installment === null ? 'after the 4th' : String(x.installment),
+        x.referenceName,
+      ])
+    ),
+    ...r.estimatedTax.earlierYear.payments.map((x) =>
+      csvLine([
+        'estimatedTax-payment',
+        x.date,
+        x.account,
+        x.amount,
+        'an earlier year’s tax',
+        x.referenceName,
+      ])
+    ),
+    ...r.estimatedTax.paidToExpense.map((x) =>
+      csvLine([
+        'estimatedTax-payment',
+        '',
+        x.account,
+        x.amount,
+        'paid to the expense: not read',
+        x.references.join('; '),
+      ])
+    ),
     ...r.forThePreparer.map((x) =>
       csvLine(['preparer', x.item, x.line, x.amount ?? '', x.note])
     ),
@@ -1405,7 +1595,7 @@ export function form1120Csv(r: Form1120Summary): string {
 export const getForm1120Summary: ReadTool = {
   name: 'get_form_1120_summary',
   kind: 'read',
-  description: `United States C corporations (#102, preview): a tax year's books on Form 1120, U.S. Corporation Income Tax Return: page 1, Schedule L, Schedule M-1 and Schedule M-2, and which schedules are required. Only for a US company of organization type "c-corp" on the tax year's last day (BUSINESS_RULE_VIOLATION, details.reason FORM_1120_NOT_A_C_CORPORATION, otherwise), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't published). \`taxYear\` is the calendar year, or the fiscal year that begins in it, as the company states its year (VALIDATION_ERROR when none begins in it). \`page1\`: lines 1a to 36 as printed; account lines with their accounts and amounts, totals (1c, 3, 11, 27, 28) worked out, 29a–36 listed (amount null: the preparer's; no tax is computed). An account's \`by\`: "company" (set with set_account_form_1120_line, or on a group above it, \`from\`), "type", "standard" (the Standard chart's accounts by name) or "name" (words in a company's own account's name). Line 1b takes income accounts' debits. \`meals\`: line 26 holds meals at the year's 50%. \`outside\`: accounts never on page 1, each with its why (federal income tax, fines and penalties, entertainment, the books' gain or loss on an asset sale, tax-exempt interest, or the company's choice). \`unmapped\`: income and expense accounts on no line, never guessed; \`complete\` false while any. \`tie\`: line 28 against the net income per books (closing entries left out), each difference named. \`scheduleL\`: the books' balance sheet at the year's start (an Opening Entry starting the books on its first day counts there) and end, lines 1–28; "less" lines (2b, 10b, 11b, 13b, 27) positive with \`net\` the (b)/(d) figure; an account's line is the company's (\`Account.scheduleLLine\`, shared with Form 1120-S) or its default by type, Standard name, words or group; \`scheduleL.unmapped\` lists the rest, on line 14, 21 or 26; income and expense not yet closed are in line 25; \`tie\` line 15 against the balance sheet's total assets and line 28. \`scheduleM1\`: lines 1–10 as printed from the books' book-to-tax items (\`items\`, each with its key, accounts and rule): 1 net income per books; 2 federal income tax; 5 expenses not deducted (5c meals not deducted and entertainment; fines, the books' asset-sale loss and accounts set outside itemized); 7 income not on the return (tax-exempt interest, the books' asset-sale gain); 3, 4, 5a, 5b, 8, 8a, 8b listed for the preparer (amount null: tax depreciation, the charity limit, capital losses, income not on the books), counted as 0; \`tie\` line 10 against page 1 line 28, a difference named by the accounts on no line; \`state\` and \`note\` as \`schedules.M1\`. \`scheduleM2\`: retained earnings (line 25) from the start: net income per books, other increases, distributions by what was given (cash, stock, property: the other side of the entry; an entry giving both cash and property split by what each gave), other decreases (an appropriation to another equity line among them), \`items\` each movement, with \`against\` (the other side's accounts), \`remark\` (the entry's), \`note\` (cash or property back in on line 3: a reversal a preparer may net against line 5) and, through a payable, \`settledBy\`; moves among line 25's own accounts (Dividends Paid closed to Retained Earnings) left out; \`tie\` line 8 against L line 25 at the end. \`schedules\`: Schedule K question 13 (total receipts and total assets both under 250,000: L, M-1, M-2 not required, with the year's distributions), M-3 at total assets of 10,000,000 or more, with the dated \`limits\` and sources. \`estimatedTax\`: the year's federal income tax payments, for Schedule J line 14: the accounts holding them (the company's, set with set_account_form_1120_line estimatedTax, else an asset or liability named for them, never one for another tax or for withholding; none: none, never guessed), each debit to them paid out of cash or bank in the tax year with its installment (the first due on or after it: the 15th of the 4th, 6th, 9th and 12th months; a weekend or holiday move said, not worked out), the four installments with what was paid, and the total. \`forThePreparer\`: listed, never decided (Schedule J line 13, Form 2220 among them). Amounts are decimal strings in dollars. ${FORM_1120_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  description: `United States C corporations (#102, preview): a tax year's books on Form 1120, U.S. Corporation Income Tax Return: page 1, Schedule L, Schedule M-1 and Schedule M-2, and which schedules are required. Only for a US company of organization type "c-corp" on the tax year's last day (BUSINESS_RULE_VIOLATION, details.reason FORM_1120_NOT_A_C_CORPORATION, otherwise), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't published). \`taxYear\` is the calendar year, or the fiscal year that begins in it, as the company states its year (VALIDATION_ERROR when none begins in it). \`page1\`: lines 1a to 36 as printed; account lines with their accounts and amounts, totals (1c, 3, 11, 27, 28) worked out, 29a–36 listed (amount null: the preparer's; no tax is computed). An account's \`by\`: "company" (set with set_account_form_1120_line, or on a group above it, \`from\`), "type", "standard" (the Standard chart's accounts by name) or "name" (words in a company's own account's name). Line 1b takes income accounts' debits. \`meals\`: line 26 holds meals at the year's 50%. \`outside\`: accounts never on page 1, each with its why (federal income tax, fines and penalties, entertainment, the books' gain or loss on an asset sale, tax-exempt interest, or the company's choice). \`unmapped\`: income and expense accounts on no line, never guessed; \`complete\` false while any. \`tie\`: line 28 against the net income per books (closing entries left out), each difference named. \`scheduleL\`: the books' balance sheet at the year's start (an Opening Entry starting the books on its first day counts there) and end, lines 1–28; "less" lines (2b, 10b, 11b, 13b, 27) positive with \`net\` the (b)/(d) figure; an account's line is the company's (\`Account.scheduleLLine\`, shared with Form 1120-S) or its default by type, Standard name, words or group; \`scheduleL.unmapped\` lists the rest, on line 14, 21 or 26; income and expense not yet closed are in line 25; \`tie\` line 15 against the balance sheet's total assets and line 28. \`scheduleM1\`: lines 1–10 as printed from the books' book-to-tax items (\`items\`, each with its key, accounts and rule): 1 net income per books; 2 federal income tax; 5 expenses not deducted (5c meals not deducted and entertainment; fines, the books' asset-sale loss and accounts set outside itemized); 7 income not on the return (tax-exempt interest, the books' asset-sale gain); 3, 4, 5a, 5b, 8, 8a, 8b listed for the preparer (amount null: tax depreciation, the charity limit, capital losses, income not on the books), counted as 0; \`tie\` line 10 against page 1 line 28, a difference named by the accounts on no line; \`state\` and \`note\` as \`schedules.M1\`. \`scheduleM2\`: retained earnings (line 25) from the start (\`paidFromLastYear\`: dividends owed at the start and paid in the year, listed, not on its lines): net income per books, other increases, distributions by what was given (cash, stock, property: the other side of the entry; an entry giving both cash and property split by what each gave), other decreases (an appropriation to another equity line among them), \`items\` each movement, with \`against\` (the other side's accounts), \`remark\` (the entry's), \`note\` (cash or property back in on line 3: a reversal a preparer may net against line 5) and, through a payable, \`settledBy\`; moves among line 25's own accounts (Dividends Paid closed to Retained Earnings) left out; \`tie\` line 8 against L line 25 at the end. \`schedules\`: Schedule K question 13 (total receipts and total assets both under 250,000: L, M-1, M-2 not required, with the year's distributions), M-3 at total assets of 10,000,000 or more, with the dated \`limits\` and sources. \`estimatedTax\`: the year's federal income tax payments, for Schedule J line 14: the accounts holding them (the company's, set with set_account_form_1120_line estimatedTax, else an asset or liability named for them, never one for another tax or for withholding; none: none, never guessed), each debit to them paid out of cash or bank in the tax year with its installment (the first due on or after it: the 15th of the 4th, 6th, 9th and 12th months, \`due\` moved past weekends and US legal holidays, \`printed\` the 15th; a year without the holiday table: weekends only, said), the four installments with what was paid, and the total. On a liability a payment first pays what it owed at the year's start (\`earlierYear\`: an earlier year's tax, not line 14). \`paidToExpense\`: federal income tax paid out of cash or bank straight to the expense, named (not read as a payment). \`forThePreparer\`: listed, never decided (Schedule J line 13, Form 2220 among them). Amounts are decimal strings in dollars. ${FORM_1120_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await form1120Summary(ctx, args);
@@ -1566,7 +1756,9 @@ export const setAccountForm1120LineTool: WriteTool = {
         'estimatedTax',
         `the federal income tax payments are held on an asset or liability account; "${
           account.name
-        }" is ${kindOf(account.rootType)}`
+        }" is ${kindOf(
+          account.rootType
+        )}. A payment booked to an expense isn’t read as an estimated tax payment: move it to an asset account such as Prepaid Federal Income Tax and set that one, or your preparer enters it.`
       );
     const nextEt =
       input.estimatedTax === undefined
