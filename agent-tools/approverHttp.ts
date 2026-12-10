@@ -85,6 +85,11 @@ import {
   shareholdingSettings,
   withdrawShareholding,
 } from './shareholding';
+import {
+  sCorpFiguresSettings,
+  setOpeningAAA,
+  setShareholderPayrollCode,
+} from './sCorpFigures';
 import { SHAREHOLDING_KINDS } from 'models/sCorp/shareholding';
 import {
   AGENT_APPROVAL,
@@ -531,6 +536,30 @@ const settingsSpec = s.object({
         description:
           'The change to withdraw (its approver action id, from GET shareholding.changes). Only the latest change of every party it touches can be withdrawn: withdraw later ones first. The rows stay in the history, marked withdrawn.',
       }),
+    })
+  ),
+  // #101 part 2 (tools r153): figures the owner states for Form 1120-S
+  // (agent-tools/sCorpFigures.ts), each recorded; never guessed.
+  sCorpOpeningAAA: s.optional(
+    s.object({
+      fiscalYear: s.string({
+        max: 4,
+        description:
+          'The calendar year the fiscal year begins in, e.g. 2025. The company must be an S corporation on its first day.',
+      }),
+      amount: s.nullable(
+        s.string({ max: 20 }),
+        'The AAA at that year\'s start: the previous year\'s closing figure (Schedule M-2 line 8, column (a)), as filed, in dollars and cents (may be negative). null clears it.'
+      ),
+    })
+  ),
+  shareholderPayrollCode: s.optional(
+    s.object({
+      party: s.string({ max: 140, description: 'The shareholder.' }),
+      payrollCode: s.nullable(
+        s.string({ max: 40 }),
+        'Their anonymous employee code from the payroll sheet (never a name), for the no-wages check on get_form_1120s_summary. null clears it.'
+      ),
     })
   ),
   approverId: s.string({ max: 200 }),
@@ -1487,6 +1516,7 @@ async function handleDrafting(
           ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
           ...(await shareholdingSettings(fyo, await companyToday(fyo))),
+          ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
         })),
       },
     };
@@ -1511,11 +1541,13 @@ async function handleDrafting(
     input.microTaxGroup === undefined &&
     input.householdTaxStatus === undefined &&
     input.shareholding === undefined &&
-    input.withdrawShareholding === undefined
+    input.withdrawShareholding === undefined &&
+    input.sCorpOpeningAAA === undefined &&
+    input.shareholderPayrollCode === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding or withdrawShareholding',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, sCorpOpeningAAA or shareholderPayrollCode',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1611,6 +1643,19 @@ async function handleDrafting(
             ...input.withdrawShareholding,
             ...who,
           });
+    // #101 part 2: after the type and shareholding (same request may make
+    // the company an S corporation first).
+    const openingAAA =
+      input.sCorpOpeningAAA === undefined
+        ? null
+        : await setOpeningAAA(fyo, { ...input.sCorpOpeningAAA, ...who });
+    const payrollCode =
+      input.shareholderPayrollCode === undefined
+        ? null
+        : await setShareholderPayrollCode(fyo, {
+            ...input.shareholderPayrollCode,
+            ...who,
+          });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -1622,6 +1667,7 @@ async function handleDrafting(
         ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
         ...(await shareholdingSettings(fyo, await companyToday(fyo))),
+        ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -1636,6 +1682,8 @@ async function handleDrafting(
       // r152b: what the shareholding request did, in words.
       ...(shares ? { shareholdingRequest: shares } : {}),
       ...(withdrawn ? { withdrawShareholdingRequest: withdrawn } : {}),
+      ...(openingAAA ? { sCorpOpeningAAARequest: openingAAA } : {}),
+      ...(payrollCode ? { shareholderPayrollCodeRequest: payrollCode } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -1646,7 +1694,9 @@ async function handleDrafting(
           taxGroup?.changed ||
           taxStatus?.changed ||
           shares?.changed ||
-          withdrawn?.changed
+          withdrawn?.changed ||
+          openingAAA?.changed ||
+          payrollCode?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -1660,6 +1710,8 @@ async function handleDrafting(
         taxStatus?.actionId ??
         shares?.actionId ??
         withdrawn?.actionId ??
+        openingAAA?.actionId ??
+        payrollCode?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -1672,6 +1724,8 @@ async function handleDrafting(
         taxStatus?.actionId,
         shares?.actionId,
         withdrawn?.actionId,
+        openingAAA?.actionId,
+        payrollCode?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

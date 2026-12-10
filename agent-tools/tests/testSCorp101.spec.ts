@@ -788,7 +788,7 @@ test('the owner withdraws the latest change, latest first, and records an earlie
         fix.payload.details?.reason,
         fix.payload.details?.withdrawFirst,
       ],
-      /the transfer on 2026-03-15 from .* \(a transfer on 2026-03-15 counts from 2026-03-16\)/.test(
+      /the transfer on 2026-03-15 from .* \(it counts from 2026-03-16\)/.test(
         fix.payload.error
       ),
       list.map((c: Any) => [c.kind, c.withdrawable]),
@@ -825,7 +825,7 @@ test('the owner withdraws the latest change, latest first, and records an earlie
       [
         200,
         true,
-        `Withdrew the transfer on 2026-03-15 from ${A} to ${B} (a transfer on 2026-03-15 counts from 2026-03-16). The rows stay in the history, marked withdrawn.`,
+        `Withdrew the transfer on 2026-03-15 from ${A} to ${B} (it counts from 2026-03-16). The rows stay in the history, marked withdrawn.`,
       ],
       [[A, 90]],
       [200, false],
@@ -925,6 +925,93 @@ test('any party may be a shareholder: a Supplier-only or Customer-only party (r1
     shareholding: { kind: 'issued', date: '2026-01-01', party: K, shares: 1 },
   });
   t.deepEqual([a.status, b.status], [200, 200], 'the role is not read');
+  t.end();
+});
+
+test('r152 follow-ups (tools r153): a buyer’s later change blocks the withdrawal; out of S and back in next year; the words', async (t) => {
+  // verifier-2 r152b S3-1 (X1): A→B, then B→C; A→B isn't B's latest.
+  const fyo = await company('s-corp');
+  const on = (body: Any) => settings(fyo, { shareholding: body });
+  await on({ kind: 'issued', date: '2026-01-01', party: A, shares: 100 });
+  const ab = await on({
+    kind: 'transferred',
+    date: '2026-03-01',
+    from: A,
+    to: B,
+    shares: 60,
+  });
+  const bc = await on({
+    kind: 'transferred',
+    date: '2026-05-01',
+    from: B,
+    to: C,
+    shares: 50,
+  });
+  const first = await settings(fyo, {
+    withdrawShareholding: { change: ab.payload.actionId },
+  });
+
+  // verifier-2 r152b S3-1 (X3): out of S today, back in from the next
+  // fiscal year: held, not blocked by today's change.
+  const out = await company('s-corp');
+  const today = await companyToday(out);
+  const next = `${Number(today.slice(0, 4)) + 1}-01-01`;
+  const toC = await settings(out, { organizationType: 'c-corp' });
+  const back = await settings(out, {
+    organizationType: 's-corp',
+    organizationTypeFrom: 'nextFiscalYear',
+  });
+  // Product/UX r152b S4-2: get_shareholders on today's C corporation names
+  // the held election and the year to ask for.
+  const read1 = await refusal(read(out, { asOf: today }));
+  const readErr = await (async () => {
+    try {
+      await read(out, { asOf: today });
+      return null;
+    } catch (e) {
+      return (e as Any).details;
+    }
+  })();
+  // verifier-2 r152 S4-2: a fiscal year before the books begin.
+  const before = await refusal(
+    read(fyo, { asOf: '2026-06-30', fiscalYear: '2025' })
+  );
+
+  t.deepEqual(
+    [
+      [
+        first.status,
+        first.payload.details?.reason,
+        first.payload.details?.withdrawFirst,
+      ],
+      [toC.status, back.status, back.payload.organizationTypeRequest?.held],
+      // Product/UX r152b S4-1: the late-election sentence fits this year's
+      // choice only.
+      /late election/i.test(back.payload.organizationTypeRequest?.words),
+      [read1?.reason, readErr?.sCorporationFrom],
+      new RegExp(
+        `It becomes an S corporation on ${next}; ask from that day \\(fiscalYear ${next.slice(
+          0,
+          4
+        )}`
+      ).test(read1?.message ?? ''),
+      [
+        before?.reason ?? before?.code,
+        /before this company's books begin, on 2026-01-01/.test(
+          before?.message ?? ''
+        ),
+      ],
+    ],
+    [
+      [422, 'SHAREHOLDING_NOT_LATEST', [bc.payload.actionId]],
+      [200, 200, true],
+      false,
+      ['SHAREHOLDERS_NOT_AN_S_CORP', next],
+      true,
+      ['SHAREHOLDERS_BEFORE_THE_BOOKS', true],
+    ],
+    'X1: the buyer’s later sale blocks it; X3: back in from next year, held; the held election named; a year before the books refused'
+  );
   t.end();
 });
 
