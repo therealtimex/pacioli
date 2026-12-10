@@ -272,3 +272,74 @@ export function bookParams(q: {
   if (q.party) out.party = q.party;
   return out;
 }
+
+/**
+ * ui r147 (Product/UX 108b S4-3): a book's name in the reader's language,
+ * for the choice and the header: the page's own words, else the server's
+ * English; none in Vietnamese (the local name is the book's own).
+ */
+export function readerBookName(
+  b: { id: string; name: BookLabel },
+  lang: string,
+  t: (key: string) => string
+): string {
+  if (lang === 'vi') return '';
+  const key = `books.name.${b.id}`;
+  const w = t(key);
+  return w && w !== key ? w : b.name.en;
+}
+
+/**
+ * ui r147 (Product/UX 108b S3-4): the accounts a book of accounts keeps
+ * (S12: 131 and 331); none for a book that takes any (S03b) or none.
+ */
+export const bookAccounts = (reads: BookReads | null | undefined) =>
+  reads && reads.kind === 'accounts' ? reads.accounts : [];
+
+/**
+ * An account typed for a book that keeps only some: one given by its code
+ * ("511", "511 - Doanh thu") that is none of them nor under one. A name
+ * without a code is the server's to find.
+ */
+export function accountOutside(
+  value: string,
+  accounts: readonly string[]
+): boolean {
+  const code = /^(\d+)/.exec(value.trim())?.[1];
+  if (!code || !accounts.length) return false;
+  return !accounts.some((a) => code.startsWith(a));
+}
+
+/**
+ * ui r147 (Product/UX 108b S3-2): the server's refusal of the narrowing,
+ * by its field: an account or a party that doesn't exist (NOT_FOUND), or
+ * a code several accounts share (VALIDATION_ERROR with `matches`); null for
+ * any other error (said as before).
+ */
+export function bookFieldRefusal(
+  err: unknown
+): { field: 'account' | 'party'; kind: 'notFound' | 'matches' } | null {
+  const e = err as { code?: unknown; details?: unknown } | null;
+  const d = (e?.details ?? null) as { field?: unknown; matches?: unknown };
+  const field = d?.field;
+  if (field !== 'account' && field !== 'party') return null;
+  if (e?.code === 'NOT_FOUND') return { field, kind: 'notFound' };
+  if (e?.code === 'VALIDATION_ERROR' && Array.isArray(d.matches))
+    return { field, kind: 'matches' };
+  return null;
+}
+
+/** The parties a book of parties shows, in its own order (S12's choices). */
+export const sectionParties = (book: AccountingBook | null | undefined) => [
+  ...new Set(
+    (book?.sections ?? []).map((s) => s.party).filter((p): p is string => !!p)
+  ),
+];
+/** The accounts a book's sections are for, by code (the account box's choices). */
+export const sectionAccounts = (book: AccountingBook | null | undefined) => [
+  ...new Set(
+    (book?.sections ?? [])
+      .map((s) => s.account?.code)
+      .filter((c): c is string => !!c)
+  ),
+];
