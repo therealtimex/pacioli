@@ -623,6 +623,280 @@ test('refusals: each circular its own forms', async (t) => {
   t.end();
 });
 
+/* core2 r125: B09-DN, the notes, as previews (vnTT99Notes.ts). */
+const moves = (out: Any, code: string) =>
+  ['periodOpening', 'increase', 'decrease', 'periodClosing'].map(
+    (k) => line(out, code)?.amounts[k]
+  );
+const both = (out: Any, codes: string[]) =>
+  codes.map((c) => [
+    c,
+    line(out, c)?.amounts.current,
+    line(out, c)?.amounts.opening,
+  ]);
+const ties = (out: Any) => out.checks.map((c: Any) => [c.id, c.ties]);
+
+test('B09-DN: the outline, every section of the printed form, and who fills it', async (t) => {
+  const out = await read(tt99, 'get_statutory_form', {
+    form: 'VN-B09-DN',
+    ...YEAR,
+  });
+  t.deepEqual(
+    out.lines.map((l: Any) => l.code),
+    [
+      'I',
+      'II',
+      'III',
+      'IV',
+      'V',
+      ...range(1, 32).map((n) => `V.${n}`),
+      'VII',
+      'VIII',
+      'IX',
+      'X',
+    ],
+    'I–V, V.1–V.32, VII–X (the printed form has no VI)'
+  );
+  const filled = out.lines
+    .filter((l: Any) => /Pacioli fills this table/.test(l.source.reason ?? ''))
+    .map((l: Any) => [
+      l.code,
+      /VN-B09-DN-[A-Z0-9]+/.exec(l.source.reason)?.[0],
+    ]);
+  t.deepEqual(
+    filled,
+    [
+      ['V.1', 'VN-B09-DN-V01'],
+      ['V.3', 'VN-B09-DN-V03'],
+      ['V.9', 'VN-B09-DN-V09'],
+      ['V.10', 'VN-B09-DN-V09'],
+      ['V.11', 'VN-B09-DN-V09'],
+      ['V.13', 'VN-B09-DN-V09'],
+      ['V.16', 'VN-B09-DN-V16'],
+      ['V.17', 'VN-B09-DN-V17'],
+      ['V.19', 'VN-B09-DN-V19'],
+      ['V.27', 'VN-B09-DN-V27'],
+      ['VII', 'VN-B09-DN-VII'],
+    ],
+    'each table Pacioli fills, named on its section'
+  );
+  t.end();
+});
+
+test('B09-DN V.1 cash and V.3, V.17 by party', async (t) => {
+  const v1 = await read(tt99, 'get_statutory_form', {
+    form: 'VN-B09-DN-V01',
+    ...END,
+  });
+  t.deepEqual(
+    both(v1, ['1.1', '1.2', '1.3', '1T']),
+    [
+      ['1.1', M(35), M(0)],
+      ['1.2', M(925), M(0)],
+      ['1.3', M(0), M(0)],
+      ['1T', M(960), M(0)],
+    ],
+    'cash on hand 35, demand deposits 925, total 960; nothing at the start'
+  );
+  const b01 = await read(tt99, 'get_statutory_form', {
+    form: 'VN-B01-DN',
+    ...END,
+  });
+  t.deepEqual(
+    [line(v1, '1T').amounts.current, ties(v1)],
+    [line(b01, '110').amounts.current, [['cash-equals-b01', true]]],
+    "the total is B01-DN's 110, and the check ties"
+  );
+  const v3 = await read(tt99, 'get_statutory_form', {
+    form: 'VN-B09-DN-V03',
+    ...END,
+  });
+  const v17 = await read(tt99, 'get_statutory_form', {
+    form: 'VN-B09-DN-V17',
+    ...END,
+  });
+  t.deepEqual(
+    [both(v3, ['3a', '3T']), both(v17, ['17a', '17T'])],
+    [
+      [
+        ['3a', M(105), M(0)],
+        ['3T', M(105), M(0)],
+      ],
+      [
+        ['17a', M(0), M(0)],
+        ['17T', M(0), M(0)],
+      ],
+    ],
+    'A owes 105 (B, who paid 20 ahead, is not netted against it); S was paid 4 ahead, so nothing is owed'
+  );
+  t.deepEqual(
+    [line(v3, '3a').amounts.current, line(b01, '131').amounts.current],
+    [M(105), M(105)],
+    "V.3 a) is B01-DN's 131"
+  );
+  t.end();
+});
+
+test('B09-DN V.9 fixed assets, V.16 borrowings, V.19 taxes: movements', async (t) => {
+  const v9 = await read(tt99, 'get_statutory_form', {
+    form: 'VN-B09-DN-V09',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [moves(v9, 'A1'), moves(v9, 'A2'), moves(v9, 'A3'), moves(v9, 'D1')],
+    [
+      [0, 120, 0, 120].map(M),
+      [0, 2, 0, 2].map(M),
+      [0, 0, 0, 118].map(M),
+      [0, 0, 0, 0].map(M),
+    ],
+    'tangible: cost +120, depreciation +2, net 118; no investment property'
+  );
+  t.deepEqual(
+    ties(v9),
+    [
+      ['cost-equals-accounts', true],
+      ['depreciation-equals-214', true],
+    ],
+    'cost and depreciation tie to the accounts'
+  );
+  const v16 = await read(tt99, 'get_statutory_form', {
+    form: 'VN-B09-DN-V16',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [
+      v16.columns.map((c: Any) => c.key),
+      moves(v16, '16a'),
+      moves(v16, '16dd'),
+      ties(v16),
+    ],
+    [
+      ['periodClosing', 'increase', 'decrease', 'periodOpening'],
+      [0, 200, 50, 150].map(M),
+      [0, 0, 0, 0].map(M),
+      [['borrowings-equal-341', true]],
+    ],
+    'borrowed 200, repaid 50: 150 at the end (the end printed first)'
+  );
+  const v19 = await read(tt99, 'get_statutory_form', {
+    form: 'VN-B09-DN-V19',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [
+      moves(v19, '19.3331'),
+      moves(v19, '19.3334'),
+      moves(v19, '19aT'),
+      ties(v19),
+    ],
+    [
+      [0, 10, 0, 10].map(M),
+      [0, 5, 3, 2].map(M),
+      [0, 15, 3, 12].map(M),
+      [['taxes-equal-333', true]],
+    ],
+    'VAT 10 payable; CIT 5 payable, 3 paid; total 12 = 333'
+  );
+  t.end();
+});
+
+test("B09-DN V.27 a): owners' equity; its closing is B01-DN's 400", async (t) => {
+  const v27 = await read(tt99, 'get_statutory_form', {
+    form: 'VN-B09-DN-V27',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [moves(v27, '1'), moves(v27, '5'), moves(v27, '7'), moves(v27, '9')],
+    [
+      [0, 1030, 0, 1030].map(M),
+      [0, 0, 2, -2].map(M),
+      [0, 33, 6, 27].map(M),
+      [0, 1063, 8, 1055].map(M),
+    ],
+    'capital 1030; revaluation −2; profit 33 less the 6 dividend; total 1055'
+  );
+  const b01 = await read(tt99, 'get_statutory_form', {
+    form: 'VN-B01-DN',
+    ...END,
+  });
+  t.equal(
+    line(v27, '9').amounts.periodClosing,
+    line(b01, '400').amounts.current,
+    "the closing total is B01-DN's 400"
+  );
+  t.end();
+});
+
+test('B09-DN VII: the income statement notes, as B02-DN', async (t) => {
+  const vii = await read(tt99, 'get_statutory_form', {
+    form: 'VN-B09-DN-VII',
+    ...YEAR,
+  });
+  t.deepEqual(
+    cur(vii, [
+      '1a1',
+      '1a2',
+      '1a5',
+      '1a',
+      '2',
+      '3',
+      '5',
+      '6',
+      '7',
+      '8',
+      '9a',
+      '9b',
+      '11a',
+      '11b',
+      '11',
+    ]),
+    [
+      ['1a1', M(100)],
+      ['1a2', M(0)],
+      ['1a5', M(0)],
+      ['1a', M(100)],
+      ['2', M(5)],
+      ['3', M(40)],
+      ['5', M(3)],
+      ['6', M(1)],
+      ['7', M(4)],
+      ['8', M(1)],
+      ['9a', M(14)],
+      ['9b', M(8)],
+      ['11a', M(5)],
+      ['11b', M(0)],
+      ['11', M(5)],
+    ],
+    'each note line'
+  );
+  const b02 = await read(tt99, 'get_statutory_form', {
+    form: 'VN-B02-DN',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [
+      ['1a', '01'],
+      ['2', '02'],
+      ['3', '11'],
+      ['5', '22'],
+      ['6', '23'],
+      ['7', '31'],
+      ['8', '32'],
+      ['9a', '26'],
+      ['9b', '25'],
+      ['11a', '51'],
+      ['11b', '52'],
+    ].map(
+      ([n, b]) => line(vii, n).amounts.current === line(b02, b).amounts.current
+    ),
+    Array(11).fill(true),
+    "every total is B02-DN's line"
+  );
+  t.deepEqual(ties(vii), [['revenue-equals-b02', true]], '1 = B02-DN 01');
+  t.end();
+});
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close().catch(() => undefined);
   await closeCore();

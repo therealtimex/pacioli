@@ -784,10 +784,23 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
   const vn = listed.filter((f) => f.country === 'Vietnam');
   t.ok(vn.length >= 5, `Vietnam's forms listed (${vn.length})`);
   // #110 part 2 (core2 r123): Circular 99's own forms apply; none of
-  // Circular 133's.
+  // Circular 133's. core2 r125: with B09-DN's outline and eight tables.
   t.deepEqual(
     vn.filter((f) => f.applies).map((f) => f.id),
-    ['VN-B01-DN', 'VN-B02-DN', 'VN-B03-DN'],
+    [
+      'VN-B01-DN',
+      'VN-B02-DN',
+      'VN-B03-DN',
+      'VN-B09-DN',
+      'VN-B09-DN-V01',
+      'VN-B09-DN-V03',
+      'VN-B09-DN-V09',
+      'VN-B09-DN-V16',
+      'VN-B09-DN-V17',
+      'VN-B09-DN-V19',
+      'VN-B09-DN-V27',
+      'VN-B09-DN-VII',
+    ],
     "only Circular 99's own forms apply to the tt99 company"
   );
   for (const [tool, input] of [
@@ -824,7 +837,20 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
   ).forms as Json[];
   t.deepEqual(
     own.filter((f) => f.country === 'Vietnam' && !f.applies).map((f) => f.id),
-    ['VN-B01-DN', 'VN-B02-DN', 'VN-B03-DN'],
+    [
+      'VN-B01-DN',
+      'VN-B02-DN',
+      'VN-B03-DN',
+      'VN-B09-DN',
+      'VN-B09-DN-V01',
+      'VN-B09-DN-V03',
+      'VN-B09-DN-V09',
+      'VN-B09-DN-V16',
+      'VN-B09-DN-V17',
+      'VN-B09-DN-V19',
+      'VN-B09-DN-V27',
+      'VN-B09-DN-VII',
+    ],
     "a tt133 company: every Circular 133 form still applies, Circular 99's don't"
   );
   const b02 = (
