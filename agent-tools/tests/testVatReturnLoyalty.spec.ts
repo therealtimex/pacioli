@@ -151,4 +151,100 @@ test('July: 100,000 + VAT 10,000, 500 of it paid by points: [32] 100,000', async
   );
 });
 
+test('verifier-2 r123 S2 1: a discount after tax on the points’ account isn’t added back with them', async (t) => {
+  // 6421 is TT133's account for both a discount and the program's expense:
+  // the ledger merges them into one row, so only the points' value may be
+  // added back. Both sales read §5.1's spread net, 94,500.
+  await fyo.singles.AccountingSettings?.setAndSync({
+    enableDiscounting: true,
+    discountAccount: accountName('6421'),
+  } as never);
+  const made: Any[] = [];
+  for (const points of [0, 500]) {
+    const doc = fyo.doc.getNewDoc('SalesInvoice', {
+      party: PARTY,
+      date: '2026-08-20',
+      enableDiscounting: true,
+      discountAfterTax: true,
+      discountPercent: 5,
+      ...(points
+        ? {
+            loyaltyProgram: 'Chương trình mẫu',
+            redeemLoyaltyPoints: true,
+            loyaltyPoints: points,
+          }
+        : {}),
+      items: [
+        { item: ITEM, rate: fyo.pesa(100000), quantity: 1, tax: 'VAT-10-OUT' },
+      ],
+    } as never);
+    await doc.runFormulas();
+    await doc.sync();
+    made.push({ schemaName: 'SalesInvoice', name: doc.name });
+  }
+  await post(made);
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit'],
+    filters: { referenceName: made[1].name, reverted: false },
+  })) as Any[];
+  t.deepEqual(
+    rows
+      .filter((r) => r.account === accountName('6421'))
+      .map((r) => String(Math.round(Number(r.debit)))),
+    ['6000'],
+    'the ledger: one 6421 row, 5,500 discount + 500 points'
+  );
+  const list = await read('get_vat_invoice_list', {
+    kind: 'sales',
+    fromDate: '2026-08-01',
+    toDate: '2026-08-31',
+  });
+  t.deepEqual(
+    made.map(
+      (m) => list.rows.find((r: Any) => r.invoice === m.name)?.net ?? null
+    ),
+    ['94500', '94500'],
+    'discount only and discount + points: both 94,500 (the points added back, the discount not)'
+  );
+  const r = await read('get_vat_return', { period: '2026-08' });
+  t.deepEqual(
+    [ind(r, '32'), ind(r, '33')],
+    ['189000.00', '20000.00'],
+    '[32] 2 × 94,500; [33] 2 × 10,000'
+  );
+  await fyo.singles.AccountingSettings?.setAndSync({
+    enableDiscounting: false,
+  } as never);
+});
+
+test('verifier-2 r123 S4 1: a sale posted before the account was stored reads its program’s', async (t) => {
+  const [july] = (
+    (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['name', 'date'],
+      filters: { redeemLoyaltyPoints: true },
+    })) as Any[]
+  ).filter((r) => String(r.date).startsWith('2026-07'));
+  await fyo.db.update('SalesInvoice', {
+    name: july.name,
+    loyaltyExpenseAccount: null,
+  });
+  fyo.doc.removeFromCache('SalesInvoice', july.name);
+  t.equal(
+    (await fyo.doc.getDoc('SalesInvoice', july.name)).loyaltyExpenseAccount ??
+      null,
+    null,
+    'the July sale now stores no account'
+  );
+  const list = await read('get_vat_invoice_list', {
+    kind: 'sales',
+    fromDate: '2026-07-01',
+    toDate: '2026-07-31',
+  });
+  t.equal(
+    list.total.net,
+    '100000',
+    'no stored account: the program’s 6421, as the posting does; still 100,000'
+  );
+});
+
 closeTestFyo(fyo, __filename);

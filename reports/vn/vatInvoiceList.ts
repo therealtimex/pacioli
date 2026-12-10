@@ -12,8 +12,10 @@
  * templates' account, 33311; purchases: debit − credit on the `-IN` one,
  * 1331) and `net` is its movement on the party account less `vat`. So the
  * totals equal the ledger exactly, except that loyalty points redeemed on
- * a sale are a way of paying (agent r190): their movement on the loyalty
- * expense account is added back, so the sale's net is its full amount.
+ * a sale are a way of paying (agent r190): their value as posted is added
+ * back, so the sale's net is its full amount. On such a sale the list's net
+ * is AR − VAT plus the points' value, which is why it no longer reconciles
+ * to 131 alone.
  *
  * Upstream's tax summary has one row per tax account, so an invoice with 10%
  * and 8% items posts one 33311 amount. That amount is split by category
@@ -219,13 +221,14 @@ export async function getVatInvoiceList(
     const invoice = (await fyo.doc.getDoc(schemaName, record.name)) as Invoice;
     // agent r190 (#109, bookkeeper v0.4.8 S2): points redeemed on a sale
     // are a way of paying. Its points line (Dr the loyalty expense) takes
-    // their value off the party's debit, so that movement is added back:
-    // the sale's net is its full amount, never less the points. (A discount
+    // their value off the party's debit, so the value is added back: the
+    // sale's net is its full amount, never less the points. (A discount
     // after tax is still spread over the rates: core-verify r1 §5.1.)
     const pointsAccount =
       sales && invoice.redeemLoyaltyPoints
-        ? invoice.loyaltyExpenseAccount ?? null
+        ? await loyaltyAccountAsPosted(fyo, invoice)
         : null;
+    let pointsDebit = zero();
     let gross = zero();
     let vat = zero();
     for (const row of ledger) {
@@ -236,7 +239,7 @@ export async function getVatInvoiceList(
       }
 
       if (pointsAccount && row.account === pointsAccount) {
-        gross = gross.add(dr);
+        pointsDebit = pointsDebit.add(dr);
       }
 
       if (vatAccounts.has(row.account)) {
@@ -244,6 +247,9 @@ export async function getVatInvoiceList(
       }
     }
 
+    if (pointsAccount) {
+      gross = gross.add(pointsValue(fyo, invoice, pointsAccount, pointsDebit));
+    }
     const net = gross.sub(vat);
     const parts = await categoryParts(fyo, invoice, record);
     const split = allocate(parts, net, vat, round);
@@ -466,4 +472,53 @@ function allocate(
   }
 
   return rounded;
+}
+
+/**
+ * agent r190: the account a sale's points line posted to, as SalesInvoice
+ * posts it: the invoice's stored account, else (an invoice posted before it
+ * was stored) its program's.
+ */
+async function loyaltyAccountAsPosted(
+  fyo: Fyo,
+  invoice: Invoice
+): Promise<string | null> {
+  const stored = invoice.loyaltyExpenseAccount as string | null | undefined;
+  if (stored) {
+    return stored;
+  }
+  if (!invoice.loyaltyProgram) {
+    return null;
+  }
+  const account = await fyo.getValue(
+    ModelNameEnum.LoyaltyProgram,
+    invoice.loyaltyProgram as string,
+    'expenseAccount'
+  );
+  return typeof account === 'string' && account ? account : null;
+}
+
+/**
+ * agent r190 (verifier-2 r123 S2 1): the points' value as posted, never more.
+ * The ledger merges rows by account, so when the discount account is the
+ * points' account too (6421 is TT133's account for both) its debit holds a
+ * discount after tax as well: that discount, as the invoice posts it, is
+ * taken off, so only the points are added back. Points are refused on a
+ * foreign-currency invoice, so these amounts are the company currency's.
+ */
+function pointsValue(
+  fyo: Fyo,
+  invoice: Invoice,
+  pointsAccount: string,
+  pointsDebit: Money
+): Money {
+  const discountAccount =
+    (invoice.discountAccount as string | null | undefined) ||
+    (fyo.singles.AccountingSettings?.discountAccount as string | undefined);
+  const discount =
+    discountAccount === pointsAccount
+      ? invoice.getPostedLineAmounts().discount
+      : fyo.pesa(0);
+  const value = pointsDebit.sub(discount.isPositive() ? discount : 0);
+  return value.isPositive() ? value : fyo.pesa(0);
 }
