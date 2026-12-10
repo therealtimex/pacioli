@@ -1,0 +1,59 @@
+{
+  "name": "MicroTaxGroup",
+  "label": "Micro-enterprise Tax Group",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "effectiveFrom",
+      "label": "Effective From",
+      "fieldtype": "Date",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "vat",
+      "label": "VAT Method",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        { "value": "revenuePercent", "label": "As a % of revenue" },
+        { "value": "deduction", "label": "By deduction" }
+      ]
+    },
+    {
+      "fieldname": "cit",
+      "label": "CIT Method",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        { "value": "revenuePercent", "label": "As a % of revenue" },
+        { "value": "taxableIncome", "label": "On taxable income" }
+      ]
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Set By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["effectiveFrom", "vat", "cit", "approverId"],
+  "keywordFields": ["vat", "cit", "approverId"]
+}

@@ -17,6 +17,7 @@
 import { createHash } from 'crypto';
 import { Doc } from 'fyo/model/doc';
 import { Fyo } from 'fyo';
+import { storedOrganizationType } from 'models/organizationType';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { recordPayrollRun } from 'models/payroll/payrollRun';
@@ -27,7 +28,10 @@ import {
 } from 'models/payroll/us/accounts';
 import { usRunChecks } from 'models/payroll/us/checks';
 import { reportingPack, US_NONPROFIT } from 'models/statements/packWords';
-import { VN_PAYROLL_ACCOUNTS } from 'regional/payroll/vnRules';
+import {
+  VN_PAYROLL_ACCOUNTS,
+  vnPayrollAccountsFor,
+} from 'regional/payroll/vnRules';
 import {
   configAuditName,
   configAuditsFor,
@@ -302,8 +306,10 @@ type SetArgs = InferShape<typeof setInput.shape> & Who;
 
 type ColumnIn = InferShape<typeof columnInput.shape>;
 
-function vnColumns(): ColumnIn[] {
-  const a = VN_PAYROLL_ACCOUNTS;
+/** agent r187: on the company's chart (tt99: 3386 for BHTN). */
+function vnColumns(
+  a: Record<keyof typeof VN_PAYROLL_ACCOUNTS, string>
+): ColumnIn[] {
   return [
     { column: 'grossPay', kind: 'gross' },
     { column: 'employeeBhxh', kind: 'deduction', account: a.bhxh },
@@ -656,7 +662,9 @@ export const setPayrollMappingTool: WriteTool = {
       if (input.preset === 'vn-tt133')
         parts = {
           preset: 'vn-tt133',
-          columns: vnColumns(),
+          columns: vnColumns(
+            vnPayrollAccountsFor(await storedOrganizationType(fyo))
+          ),
           payable: VN_PAYROLL_ACCOUNTS.payable,
         };
       else if (input.preset === 'us-payroll')

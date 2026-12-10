@@ -98,6 +98,8 @@ import AgentApprovalBatch from './app/AgentApprovalBatch.json';
 import AgentApprovalBatchItem from './app/AgentApprovalBatchItem.json';
 import AgentImportRecord from './app/AgentImportRecord.json';
 import ApproverAction from './app/ApproverAction.json';
+import MicroTaxGroup from './app/MicroTaxGroup.json';
+import OrganizationTypeChange from './app/OrganizationTypeChange.json';
 import ApproverKey from './app/ApproverKey.json';
 import ApproverCredential from './app/ApproverCredential.json';
 import CredentialRead from './app/CredentialRead.json';
@@ -251,6 +253,10 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   AgentApprovalBatchItem as Schema,
   AgentImportRecord as Schema,
   ApproverAction as Schema,
+  // #116 (116-1): the organization type's dated changes, and a micro-
+  // enterprise's tax group (TT58 Art. 4(1)); each change a row.
+  OrganizationTypeChange as Schema,
+  MicroTaxGroup as Schema,
   ApproverKey as Schema,
   ApproverCredential as Schema,
   CredentialRead as Schema,
