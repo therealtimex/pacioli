@@ -123,17 +123,17 @@ For a quarter, by pay date, under the Instructions for Form 941 (Rev. March 2026
 
 A calendar year's Form 940 by pay date, from the runs and FUTA Payable (Instructions for Form 940 (2026)). On the US nonprofit chart there is none: the answer says the chart is for 501(c)(3) organizations, which owe no FUTA.
 
-| Line           | From                                                                                                                                |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| 1a / 1b, 2     | the runs' states (`suta_ST`): one, or several; a credit-reduction state among them                                                  |
-| 3              | the runs' `gross_pay`                                                                                                               |
-| 4, 5           | null: they need each employee's year (exempt payments, and what passed $7,000); line 6 is line 3 less line 7                        |
-| 7              | the runs' `futa_wages` (the provider stops each employee at $7,000)                                                                 |
-| 8              | line 7 × 0.6%                                                                                                                       |
-| 9, 10          | 0: Pacioli assumes the wages were subject to state unemployment tax, paid on time (it holds no state returns)                       |
-| 11, Schedule A | each credit-reduction state's FUTA wages × its reduction (2026: California 1.5%); a run naming no state or several isn't given one  |
-| 12 to 15       | the total; the deposits that cleared this year's FUTA, whenever made, plus what one made by the fourth quarter's due paid beyond it |
-| 16a–16d, 17    | Part 5, by quarter of pay date at 0.6%, the credit reduction in the fourth quarter; only when line 12 is over $500                  |
+| Line           | From                                                                                                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1a / 1b, 2     | the runs' states (`suta_ST`): one, or several; a credit-reduction state among them                                                                                                                             |
+| 3              | the runs' `gross_pay`                                                                                                                                                                                          |
+| 4, 5           | null: they need each employee's year (exempt payments, and what passed $7,000); line 6 is line 3 less line 7                                                                                                   |
+| 7              | the runs' `futa_wages` (the provider stops each employee at $7,000)                                                                                                                                            |
+| 8              | line 7 × 0.6%                                                                                                                                                                                                  |
+| 9, 10          | 0: Pacioli assumes the wages were subject to state unemployment tax, paid on time (it holds no state returns)                                                                                                  |
+| 11, Schedule A | each credit-reduction state's FUTA wages × its reduction (2026: California 1.5%); a run naming no state or several isn't given one                                                                             |
+| 12 to 15       | the total; the deposits that cleared this year's line 12 (earlier years' forms first), whenever made, plus what one made by the fourth quarter's due paid beyond it; a credit reduction paid late still counts |
+| 16a–16d, 17    | Part 5, by quarter of pay date at 0.6%, the credit reduction in the fourth quarter; only when line 12 is over $500                                                                                             |
 
 **Deposits:** a quarter's FUTA plus what was carried, when over $500, is due by the last day of the next month (the fourth quarter's, with the credit reduction, by January 31, moved to the next business day: February 1, 2027 for 2026); $500 or less is carried. Each quarter's due is paid, late, short, unpaid, open or carried.
 
