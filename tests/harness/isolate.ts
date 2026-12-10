@@ -242,8 +242,13 @@ function bracket(file: string, loadFile: () => unknown): unknown {
     members: new Map(),
   };
   let tmpAtStart = new Set<string>();
+  // core r103 (brief 10): the file's time, its load and its tests, for
+  // scripts/testShards.js to balance the shards by.
+  let loadMs = 0;
+  let startedAt = 0;
 
   test(`[file] ${rel(file)}`, (t) => {
+    startedAt = Date.now();
     setEnv({ ...baseline.env, ...setup.env });
     process.umask(setup.umask);
     process.chdir(setup.cwd);
@@ -251,12 +256,15 @@ function bracket(file: string, loadFile: () => unknown): unknown {
       setMembers(o, expected(o, setup.members.get(o)));
     tmpAtStart = tmpNow();
     reportVanished(t, 'before', file);
+    forgetCompiledPages();
     t.end();
   });
 
+  const loadStart = Date.now();
   try {
     return loadFile();
   } finally {
+    loadMs = Date.now() - loadStart;
     setup.env = envDelta(env0, envNow());
     if (umaskNow() !== umask0) setup.umask = umaskNow();
     if (process.cwd() !== cwd0) setup.cwd = process.cwd();
@@ -297,8 +305,40 @@ function bracket(file: string, loadFile: () => unknown): unknown {
         fs.rmSync(path.join(runTmp, n), { recursive: true, force: true });
       if (left.length)
         t.comment(`isolate: ${rel(file)} left ${left.join('; ')}`);
+      recordTime(rel(file), (loadMs + Date.now() - startedAt) / 1000);
       t.end();
     });
+  }
+}
+
+/**
+ * core r103: the ui specs' compiled pages (`ui/tests/sfc.ts`) are forgotten
+ * before each file. A page compiled by one file binds the modules that file
+ * mocked, or the real ones; kept, a later file's mocks don't reach it
+ * (`forgetCompiled`). In one alphabetical process some file in between
+ * often recompiled the page; in a shard that file may be elsewhere
+ * (testUiR147 after testCashFlowBroughtIn, MacBook 12-10).
+ */
+const SFC = path.join(root, 'ui', 'tests', 'sfc.ts');
+function forgetCompiledPages() {
+  const sfc = require.cache[SFC]?.exports as
+    | { forgetCompiled?: () => number }
+    | undefined;
+  sfc?.forgetCompiled?.();
+}
+
+/**
+ * core r103: with PACIOLI_TEST_TIMES set (scripts/testShards.js sets it),
+ * one JSON line a file: `{ file, seconds }`. Read at the start of the run,
+ * so a file that changes the env can't turn it off.
+ */
+const timesFile = process.env.PACIOLI_TEST_TIMES;
+function recordTime(file: string, seconds: number) {
+  if (!timesFile) return;
+  try {
+    fs.appendFileSync(timesFile, JSON.stringify({ file, seconds }) + '\n');
+  } catch {
+    // timing is a help to the shard plan, never a reason to fail
   }
 }
 

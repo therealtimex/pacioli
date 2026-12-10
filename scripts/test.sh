@@ -1,6 +1,13 @@
 #!/bin/sh
 # Runs the specs given (files or patterns), or every spec, under tape.
 #
+# Named specs run transpile-only (scripts/runner.sh): no type errors. So
+# the local check before a handoff is the touched specs plus
+# `npx tsc -p tsconfig.typecheck.json` (and `yarn ui:typecheck` and
+# `yarn gallery:typecheck` for ui code), each exit code quoted in the DONE
+# (shared-rules, from core r103). The full run (no arguments) type-checks
+# first, then runs the suite in shards (scripts/testShards.js; --shards N).
+#
 # #55 (lead tools-task r34):
 # - POSIX sh, by the shebang: the result doesn't depend on the caller's shell.
 # - The default pattern is quoted, so tape expands it with its own glob
@@ -91,10 +98,11 @@
 # testFormsByTypeInForce (#112 #116, agent r191); 357 with
 # testTt58PeriodGate145 (#116, tools r145); 358 with testUiR147 (#108
 # #103, ui r147); 359 with testMicroStatements116 (#116 round 116-4, core2);
-# 360 with testMicroAgent116 (#116 round 116-5, agent r193).
+# 360 with testMicroAgent116 (#116 round 116-5, agent r193); 361 with
+# testShards (brief 10, core r103).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=360
+MIN_SPEC_FILES=361
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
@@ -103,6 +111,32 @@ MIN_SPEC_FILES=360
 case "$MIN_SPEC_FILES" in
   '' | *[!0-9]*)
     echo "scripts/test.sh: MIN_SPEC_FILES isn't a number: $MIN_SPEC_FILES" >&2
+    exit 1
+    ;;
+esac
+
+# core r103 (brief 10, H1): `--shards N` (or PACIOLI_TEST_SHARDS) runs the
+# files in N tape processes in parallel (scripts/testShards.js). It is taken
+# out of the arguments here; the rest are the files or patterns, as before.
+asked="${PACIOLI_TEST_SHARDS:-}"
+n=$#
+while [ "$n" -gt 0 ]; do
+  a=$1
+  shift
+  n=$((n - 1))
+  case "$a" in
+    --shards)
+      asked=${1:-}
+      [ "$n" -gt 0 ] && { shift; n=$((n - 1)); }
+      ;;
+    --shards=*) asked=${a#--shards=} ;;
+    *) set -- "$@" "$a" ;;
+  esac
+done
+case "$asked" in
+  '') ;;
+  *[!0-9]* | 0)
+    echo "scripts/test.sh: --shards must be a whole number of 1 or more, not \"$asked\"" >&2
     exit 1
     ;;
 esac
@@ -116,14 +150,23 @@ fi
 
 # The files tape will load: each pattern by tape's own glob (its own copy,
 # so the count can't drift from what tape loads; verifier-2 r37 note 2),
-# each plain argument as itself if it exists.
+# each plain argument as itself. A plain argument that doesn't exist is
+# refused here, so a sharded run can't drop it and go green (verifier-2
+# r103 S2-1; tape itself fails on it in one process).
 count=$(node -e '
   const fs = require("fs");
   // As tape itself resolves it, from its own folder.
   const glob = require("module").createRequire(require.resolve("tape"))("glob");
   let n = 0;
+  const missing = [];
   for (const a of process.argv.slice(1))
-    n += glob.hasMagic(a) ? glob.sync(a).length : fs.existsSync(a) ? 1 : 0;
+    if (glob.hasMagic(a)) n += glob.sync(a).length;
+    else if (fs.existsSync(a)) n += 1;
+    else missing.push(a);
+  if (missing.length) {
+    process.stderr.write("scripts/test.sh: no such spec file: " + missing.join(", ") + "\n");
+    process.exit(1);
+  }
   process.stdout.write(String(n));
 ' "$@") || exit 1
 echo "scripts/test.sh: $count spec file(s)"
@@ -137,6 +180,34 @@ if [ "$default" -eq 1 ] && [ "$count" -lt "$MIN_SPEC_FILES" ]; then
 fi
 
 export IS_TEST=true
+
+# core r103 (brief 10, H2): the tests run transpile-only (scripts/runner.sh),
+# so the full run type-checks once first: the server, agent-tools, the
+# tests and ui/tests (tsconfig.typecheck.json). A type error fails the run
+# here, once. PACIOLI_TEST_TYPECHECK=0 skips it where a job of its own has
+# done it (CI's typecheck job).
+if [ "$default" -eq 1 ] && [ "${PACIOLI_TEST_TYPECHECK:-1}" != 0 ]; then
+  echo "scripts/test.sh: type-checking (tsc -p tsconfig.typecheck.json)"
+  node ./node_modules/typescript/bin/tsc -p tsconfig.typecheck.json || {
+    echo "scripts/test.sh: the type-check failed: no test was run" >&2
+    exit 1
+  }
+fi
+
+# The shards: as asked; else, for the full run, scripts/testShards.js picks
+# (min(4, cores), fewer when memory is short). A run of named files stays
+# one process, as before, unless --shards says otherwise.
+if [ -n "$asked" ]; then
+  shards=$asked
+elif [ "$default" -eq 1 ]; then
+  shards=auto
+else
+  shards=1
+fi
+if [ "$shards" != 1 ]; then
+  [ "$shards" = auto ] && shards=0
+  PACIOLI_TEST_SHARDS_ASKED=$shards exec node ./scripts/testShards.js "$@"
+fi
 # #55: each spec file runs as if alone in the tape process
 # (tests/harness/isolate.ts): env, umask, cwd and the repo's class methods
 # are put back around every file, and its temp folders removed.
