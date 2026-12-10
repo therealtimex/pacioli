@@ -372,6 +372,8 @@ const VIEWER_ALLOWED = new Set([
     'gstr-1',
     'bank',
     'bank/lines',
+    // #74 (agent r203c, the lead's decision): read as bank-lines is.
+    'card-clearing',
     'stock-ledger',
     'stock-balance',
     'stock-value-tie',

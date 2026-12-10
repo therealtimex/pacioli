@@ -52,6 +52,10 @@ export function register(router: Router) {
   router.post('/api/approvals/period-lock', (ctx) =>
     respond(ctx, 'period-lock')
   );
+  // #74 (agent r203c): the owner turns card clearing on.
+  router.post('/api/approvals/card-clearing', (ctx) =>
+    respond(ctx, 'card-clearing')
+  );
   // #91: the Donors page's writes (no posting, no approval).
   router.post('/api/approvals/contribution-value', (ctx) =>
     respond(ctx, 'contribution-value')

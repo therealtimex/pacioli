@@ -112,6 +112,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'w2-totals': '/api/view/w2-totals',
   bank: '/api/view/bank',
   'bank-lines': '/api/view/bank/lines',
+  // #74 (agent r203c).
+  'card-clearing': '/api/view/card-clearing',
   'agent-actions': '/api/view/agent-actions',
   accounts: '/api/view/accounts',
   'number-series': '/api/view/number-series',

@@ -46,6 +46,7 @@ export type ConfigAuditKind =
   // #99: an account's Schedule C line.
   | 'AccountScheduleCLineChanged'
   | 'AccountForm1120LineChanged'
+  | 'AccountForm1120SLineChanged'
   | 'ContributionValueChanged'
   | 'DonorLetterRecorded'
   // #90: donor restrictions.

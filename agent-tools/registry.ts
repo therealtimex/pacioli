@@ -97,6 +97,7 @@ import { getOrganizationTypesInForceTool } from './tools/typesInForce';
 import { getMicroStatusTool } from './tools/microStatus';
 import { createDraftOpeningFromTt132Tool } from './tools/microOpening';
 import { draftCardPayoutTool, getCardClearingTool } from './tools/cardClearing';
+import { draftShareholderDistributionTool } from './tools/shareholderDistribution';
 import {
   getHouseholdTaxStatusTool,
   getHouseholdThresholdTool,
@@ -114,6 +115,10 @@ import {
   getForm1120Summary,
   setAccountForm1120LineTool,
 } from './tools/usForm1120';
+import {
+  getForm1120SSummary,
+  setAccountForm1120SLineTool,
+} from './tools/usForm1120S';
 import {
   getDepositScheduleTool,
   getForm940Tool,
@@ -327,6 +332,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setAccountScheduleCLineTool,
     // #102: an account's Form 1120 / Schedule L line (master data).
     setAccountForm1120LineTool,
+    // #101 part 2: an account's Form 1120-S / Schedule L line (master data).
+    setAccountForm1120SLineTool,
     getDonorContributionsTool,
     getDonorAcknowledgmentCheckTool,
     setContributionValueTool,
@@ -516,8 +523,12 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #99: the Schedule C summary (preview).
     getScheduleCSummary,
     getShareholders,
+    // #101 part 3 (agent r203b): a distribution to a shareholder, drafted.
+    draftShareholderDistributionTool,
     // #102 part 1: the Form 1120 summary (preview).
     getForm1120Summary,
+    // #101 part 2: the Form 1120-S summary and K-1s (preview).
+    getForm1120SSummary,
     // #103 round 4 (task 103p): US payroll taxes, previews.
     getPayrollLiabilitiesTool,
     getDepositScheduleTool,

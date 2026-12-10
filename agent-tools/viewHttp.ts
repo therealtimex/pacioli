@@ -406,6 +406,8 @@ export const VIEW_ROUTES = [
   'w2-totals',
   'bank',
   'bank-lines',
+  // #74 (agent r203c): card takings waiting on a clearing account.
+  'card-clearing',
   'agent-actions',
   'accounts',
   'number-series',
@@ -1338,6 +1340,10 @@ const linesQuery = s.object({
   from: s.optional(s.date()),
   to: s.optional(s.date()),
   limit: s.optional(s.int({ min: 1, max: 5000, description: 'Default 500.' })),
+});
+const cardClearingQuery = s.object({
+  method: s.optional(s.string({ max: 140 })),
+  asOf: s.optional(s.date()),
 });
 const actionsQuery = s.object({
   limit: s.optional(s.int({ min: 1, max: 1000, description: 'Default 50.' })),
@@ -2870,6 +2876,39 @@ const ROUTES: Record<
     ]);
     if (q.from && q.to) period(q.from, q.to);
     return serialized(() => bankLines(fyo, q));
+  },
+
+  // #74 (agent r203c, the lead's decisions on ui-dev's request): the card
+  // methods (Bank-type, not the setup's Bank or Transfer), and for one of
+  // them (`method`, or the only one) get_card_clearing's answer. Read as
+  // bank-lines is read (VIEWER_VIEWS).
+  async 'card-clearing'(fyo, query) {
+    const q = parse<InferShape<typeof cardClearingQuery.shape>>(
+      cardClearingQuery,
+      query
+    );
+    const methods = (
+      (await fyo.db.getAllRaw('PaymentMethod', {
+        fields: ['name', 'type', 'account'],
+        orderBy: 'name',
+        order: 'asc',
+      })) as { name: string; type: string; account: string | null }[]
+    )
+      .filter(
+        (m) =>
+          m.type === 'Bank' &&
+          !['bank', 'transfer'].includes(m.name.trim().toLowerCase())
+      )
+      .map((m) => ({ name: m.name, account: m.account || null }));
+    const method =
+      q.method ?? (methods.length === 1 ? methods[0].name : undefined);
+    const clearing = method
+      ? await read(fyo, 'get_card_clearing', {
+          method,
+          ...(q.asOf ? { asOf: q.asOf } : {}),
+        })
+      : null;
+    return { methods, method: method ?? null, clearing };
   },
 
   async 'agent-actions'(fyo, query) {

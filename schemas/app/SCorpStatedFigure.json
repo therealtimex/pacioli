@@ -1,0 +1,55 @@
+{
+  "name": "SCorpStatedFigure",
+  "label": "S Corporation Stated Figure",
+  "naming": "autoincrement",
+  "create": false,
+  "description": "Pacioli (#101 part 2, tools r153): a figure the owner states for an S corporation's Form 1120-S, recorded on the approver surface and never rewritten: the opening AAA of a tax year (the previous year's closing figure, as filed), or a shareholder's anonymous payroll code (for the no-wages check). The latest row for a kind and key is the one in force; an empty value clears it.",
+  "fields": [
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        { "value": "openingAAA", "label": "Opening AAA" },
+        { "value": "payrollCode", "label": "Shareholder Payroll Code" }
+      ]
+    },
+    {
+      "fieldname": "key",
+      "label": "For",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "value",
+      "label": "Value",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Set By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["kind", "key", "value", "approverId"],
+  "keywordFields": ["kind", "key", "approverId"]
+}
