@@ -572,3 +572,207 @@ for (const lang of LANGS) {
     t.end();
   });
 }
+
+/* ------------------------------------------------------------------ */
+/* 4. 112b follow-up 8: by the period's last day; the menu's link      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A company that was TT133 in 2026 and a household from 2027-01-01: the
+ * lists answer by asOf (the server's shape: asOf, organizationType).
+ */
+const dayOf = (asOf: string | undefined) =>
+  asOf && asOf < '2027-01-01' ? 'tt133' : 'household';
+function byDayMocks(reads: Any[]) {
+  return apiMocks({
+    view: async (_tk: string, name: string, q: Any = {}) => {
+      reads.push([name, q.asOf]);
+      const type = dayOf(q.asOf);
+      if (name === 'statutory-forms')
+        return {
+          statutoryForms: {
+            ...(q.asOf ? { asOf: q.asOf, organizationType: type } : {}),
+            count: 0,
+            forms: (R149.microForms as Any[]).map((f) => ({
+              ...f,
+              applies: type === 'tt133' && /133\/2016/.test(f.basis),
+            })),
+          },
+        };
+      if (name === 'accounting-books')
+        return {
+          accountingBooks: {
+            ...(q.asOf ? { asOf: q.asOf, organizationType: type } : {}),
+            count: 0,
+            books: (R149.microBooks2027.books as Any[]).map((b) => ({
+              ...b,
+              applies:
+                type === 'tt133' ? /-DNN$/.test(b.id) : /-HKD$/.test(b.id),
+            })),
+          },
+        };
+      if (name === 'statutory-form') return { statutoryForm: R149.b09Dnn };
+      return {};
+    },
+  });
+}
+
+test('ui r149 4a: Statutory forms reads the forms (and the type) on the period’s last day, again when it moves', async (t) => {
+  asOwner('en', 'household');
+  const reads: Any[] = [];
+  const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+    route: '/forms?from=2026-01-01&to=2026-12-31',
+    mocks: byDayMocks(reads),
+  });
+  try {
+    await settle(10);
+    t.notOk(page.one('forms-hidden-chart'), '2026 (TT133 then): no notice');
+    t.ok(
+      options(page.root, 'form-choice').includes('VN-B01a-DNN'),
+      '2026: Circular 133’s forms offered, though a household today'
+    );
+    await page.push('/forms?from=2027-01-01&to=2027-12-31');
+    await settle(10);
+    t.ok(page.one('forms-hidden-chart'), '2027 (a household): the notice');
+    t.notOk(page.one('form-choice'), '2027: no form to choose');
+    t.deepEqual(
+      reads.filter((r) => r[0] === 'statutory-forms').map((r) => r[1]),
+      ['2026-12-31', '2027-12-31'],
+      'the list by each period’s last day, once each'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r149 4b: Accounting books reads the books (and the type) on the period’s last day, again when it moves', async (t) => {
+  asOwner('en', 'household');
+  const reads: Any[] = [];
+  const page = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
+    route: '/books?from=2026-01-01&to=2026-12-31',
+    mocks: byDayMocks(reads),
+  });
+  try {
+    await settle(10);
+    const ids = () =>
+      page.byTest('book-item').map((n) => String(n.props['data-book']));
+    t.ok(
+      ids().includes('VN-S03a-DNN') && ids().includes('VN-S1a-HKD'),
+      '2026 (TT133 then): every book, as for any TT133 company'
+    );
+    await page.push('/books?from=2027-01-01&to=2027-12-31');
+    await settle(10);
+    t.deepEqual(
+      ids(),
+      ['VN-S1a-HKD', 'VN-S2a-HKD'],
+      '2027 (a household): its own books only'
+    );
+    t.deepEqual(
+      reads.filter((r) => r[0] === 'accounting-books').map((r) => r[1]),
+      ['2026-12-31', '2027-12-31'],
+      'the list by each period’s last day, once each'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r149 4c: the menu keeps Statutory forms for a household while an earlier type had DNN forms; this company’s history only', async (t) => {
+  const th = await import('../src/lib/typeHistory');
+  const history = (dnnForms: boolean) => ({
+    organizationTypes: {
+      booksStart: '2026-01-05',
+      today: '2027-02-01',
+      types: [
+        {
+          organizationType: 'tt133',
+          from: '2026-01-05',
+          to: '2026-12-31',
+          dnnForms: true,
+          dnnBooks: true,
+        },
+        {
+          organizationType: 'household',
+          from: '2027-01-01',
+          to: null,
+          dnnForms: false,
+          dnnBooks: false,
+        },
+      ].slice(dnnForms ? 0 : 1),
+      dnnForms,
+      dnnBooks: dnnForms,
+    },
+  });
+  const linkShown = async () => {
+    const n = await mountPage(path.join(src, 'components/NavBar.vue'), {
+      route: '/tb',
+      mocks: apiMocks({ view: async () => ({}) }),
+    });
+    const shown = allNodes(n.root).some(
+      (x) => x.tag === 'a' && x.props.href === '/forms'
+    );
+    n.unmount();
+    return shown;
+  };
+  try {
+    asOwner('en', 'household');
+    th.clearTypeHistory();
+    t.equal(await linkShown(), false, 'not read: today’s type (no link)');
+    await th.loadTypeHistory('sample-r149', async () => history(true));
+    t.equal(await linkShown(), true, 'TT133 in 2026: the link stays');
+    th.clearTypeHistory();
+    await th.loadTypeHistory('sample-r149', async () => history(false));
+    t.equal(await linkShown(), false, 'a household from the start: none');
+    th.clearTypeHistory();
+    await th.loadTypeHistory('another-company', async () => history(true));
+    t.equal(await linkShown(), false, 'another company’s history: not used');
+    th.clearTypeHistory();
+    await th.loadTypeHistory('sample-r149', async () => {
+      throw new Error('synthetic: refused');
+    });
+    t.equal(th.typesFor('sample-r149'), null, 'a failed read: unknown');
+  } finally {
+    th.clearTypeHistory();
+  }
+  t.end();
+});
+
+test('ui r149 4d: the app reads the history for a household only, by the organization-types view', (t) => {
+  const app = fs.readFileSync(path.join(src, 'App.vue'), 'utf8');
+  t.ok(
+    /isHousehold\(cv\)/.test(app) &&
+      /loadTypeHistory\(id,/.test(app) &&
+      /'organization-types'/.test(app),
+    'App.vue: loadTypeHistory on organization-types, for a household'
+  );
+  t.end();
+});
+
+test('ui r149 4e: 01/GTGT reads a micro’s group on a future period’s last day too (a held change)', async (t) => {
+  asOwner('en', 'micro');
+  const reads: Any[] = [];
+  const page = await mountPage(path.join(pages, 'VatReturn.vue'), {
+    route: '/vat-return?period=2027-Q1',
+    mocks: apiMocks({
+      view: async (_tk: string, name: string, q: Any = {}) => {
+        reads.push([name, q.asOf]);
+        return name === 'accounting-books'
+          ? { accountingBooks: { micro: { group: 1 } } }
+          : { vatReturn: null };
+      },
+    }),
+  });
+  try {
+    await settle(8);
+    t.deepEqual(
+      reads.filter((r) => r[0] === 'accounting-books').map((r) => r[1]),
+      ['2027-03-31'],
+      'asOf 2027-03-31'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});

@@ -490,8 +490,10 @@ test('task 112b 4c: Reports: no Statutory forms link for a household or a micro-
       await linkFor('tt133'),
       await linkFor('tt99'),
     ],
-    [false, false, true, true],
-    'hidden for household and micro; tt133 and tt99 as before'
+    // ui r149 (issue 116, 116-6): a micro-enterprise has its own B01-DNSN
+    // and B02-DNSN there; a household with no earlier type stays without.
+    [false, true, true, true],
+    'hidden for a household; micro, tt133 and tt99 shown'
   );
 });
 
