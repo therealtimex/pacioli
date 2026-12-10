@@ -433,7 +433,13 @@ async function tt133Problems(
   toDate: string
 ): Promise<{ rows: number; problems: string[] }> {
   const tt = await read(fyo, 'get_trial_balance_tt133', { fromDate, toDate });
-  const tb = await read(fyo, 'get_trial_balance', { fromDate, toDate });
+  // core2 r132b (verifier-2 r132 S2-1): read as posted, then moved once
+  // below; get_trial_balance's default (core2 r132) would move it twice.
+  const tb = await read(fyo, 'get_trial_balance', {
+    fromDate,
+    toDate,
+    bookStartOpening: false,
+  });
   // core2 r127 (one book-start rule): get_trial_balance_tt133 follows B01,
   // so the opening entry that starts the books on fromDate is its opening;
   // the ledger's trial balance is read the same way to compare.
