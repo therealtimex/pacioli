@@ -1120,6 +1120,39 @@ test('r127 (verifier-2 r126b S3 1, S3 2): a refund received with interest is ref
   t.end();
 });
 
+test('116-3 (verifier-2 r127 S4 1): a refund with a gain (711) beside it is refunded too', async (t) => {
+  const R = await company();
+  await setGroup(R, 'deduction', 'taxableIncome', '2027-01-01');
+  await journal(R, '2027-01-05', 'Mua hàng', [
+    ['156', 200],
+    ['1331', 20],
+    ['1121', -220],
+  ]);
+  const refund = await journal(
+    R,
+    '2027-01-25',
+    'Nhận hoàn thuế GTGT, chênh lệch thu thêm',
+    [
+      ['1121', 21],
+      ['1331', -20],
+      ['711', -1],
+    ]
+  );
+  const b = await book(R, 'VN-S3b-DNSN', '2027-01-01', '2027-01-31');
+  t.deepEqual(
+    [
+      b.sections[0].rows
+        .filter((r: Any) => r.kind === 'entry' && r.cells.voucherNo === refund)
+        .map((r: Any) => [r.cells.vatInput, r.cells.vatOutput]),
+      cell(b, 'refunded', 'vatInput'),
+      ties(b),
+    ],
+    [[[M(20), '']], [M(20)], [['vat-position-equals-trial-balance', true]]],
+    'the 711 beside it does not make it a purchase return (mutant N1a: isIncome 5xx only)'
+  );
+  t.end();
+});
+
 /* ------------------------------------------------------------------ */
 /* 116-3 (core2): S2b-DNSN (kind c, costs in six kinds) and S2c-DNSN   */
 /* (kind d, stock per item at the period's weighted average). Company  */
