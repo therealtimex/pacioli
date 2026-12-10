@@ -227,3 +227,52 @@ export const one = (e: EInvoiceEntry): EInvoiceOne => ({
   einvoicing: EINVOICING_ON,
   ...e,
 });
+
+/**
+ * ui r146 (tools r138/r139, round 6a): a credit note's adjusting e-invoice,
+ * queued behind its original (SINV-1005, refused); and an original with its
+ * credit notes, one issued and one queued.
+ */
+export const EINV_ADJUSTING_WAITING = entry('SINV-1010', '2026-10-20', {
+  kind: 'adjusting',
+  adjusts: 'SINV-1005',
+  waitingFor: 'SINV-1005',
+  invoiceCancelled: false,
+  grandTotal: '-1080000',
+  state: 'queued',
+  issue: issue({
+    ...ref('SINV-1010'),
+    name: 'EINV-SINV-1010-adjusting',
+    kind: 'adjusting',
+    events: [{ at: '2026-10-20T02:00:00.000Z', event: 'queued' }],
+  }),
+});
+export const EINV_ADJUSTED: EInvoiceEntry = {
+  ...EINV_ISSUED,
+  kind: 'original',
+  adjusts: null,
+  waitingFor: null,
+  invoiceCancelled: false,
+  adjustments: [
+    {
+      creditNote: 'SINV-1011',
+      date: '2026-10-21',
+      state: 'issued',
+      series: 'C26TAA',
+      number: '0000043',
+      total: '-1080000',
+    },
+    {
+      creditNote: 'SINV-1012',
+      date: '2026-10-22',
+      state: 'queued',
+      series: null,
+      number: null,
+      total: '-540000',
+    },
+  ],
+};
+export const EINV_LIST_ADJUSTING: EInvoiceList = {
+  ...EINV_LIST,
+  invoices: [...(EINV_LIST.invoices ?? []), EINV_ADJUSTING_WAITING],
+};

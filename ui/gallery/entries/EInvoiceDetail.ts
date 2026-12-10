@@ -4,6 +4,8 @@ import type { EInvoiceEntry } from '../../src/lib/einvoices';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
+  EINV_ADJUSTED,
+  EINV_ADJUSTING_WAITING,
   EINV_AWAITING,
   EINV_ISSUED,
   EINV_NEXT,
@@ -52,6 +54,34 @@ export default defineEntry({
       render: () => detail(EINV_SENDING),
     },
     {
+      id: 'adjusting-waiting',
+      kind: 'other',
+      label:
+        'A credit note’s adjusting e-invoice, queued behind the invoice it adjusts (ui r146)',
+      render: () => detail(EINV_ADJUSTING_WAITING),
+    },
+    {
+      id: 'adjusted',
+      kind: 'other',
+      label: 'An invoice with its credit notes: Adjusted by (ui r146)',
+      render: () => detail(EINV_ADJUSTED),
+    },
+    {
+      id: 'retried-sending',
+      kind: 'other',
+      label: 'Tried again: being sent, the page reads again (ui r146)',
+      render: () =>
+        detail({ ...EINV_SENDING }, { ...owner, retriedState: 'sending' }),
+    },
+    {
+      id: 'retried-still',
+      kind: 'other',
+      label:
+        'Tried again: still being sent after the last read, reload (ui r146)',
+      render: () =>
+        detail({ ...EINV_SENDING }, { ...owner, retriedState: 'still' }),
+    },
+    {
       id: 'next',
       kind: 'other',
       label: 'Next in line (no record yet)',
@@ -80,7 +110,7 @@ export default defineEntry({
       id: 'refused-cancelled',
       kind: 'other',
       label: 'Refused, the invoice cancelled since: nothing to retry',
-      render: () => detail(EINV_REFUSED, { ...owner, cancelled: true }),
+      render: () => detail({ ...EINV_REFUSED, invoiceCancelled: true }, owner),
     },
     {
       id: 'no-credentials',
@@ -134,7 +164,7 @@ export default defineEntry({
       id: 'unknown-cancelled',
       kind: 'other',
       label: 'Not known, the invoice cancelled since: nothing to try again',
-      render: () => detail(EINV_UNKNOWN, { ...owner, cancelled: true }),
+      render: () => detail({ ...EINV_UNKNOWN, invoiceCancelled: true }, owner),
     },
     {
       id: 'not-signed',

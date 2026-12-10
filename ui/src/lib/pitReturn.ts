@@ -205,8 +205,12 @@ export function runHeadings(): Map<string, Column> {
   return out;
 }
 
-/** Same rule as the server's (agent-tools payroll/vnPayroll.ts). */
-export const EMPLOYEE_CODE = /^(?!.*\d{9})[A-Za-z0-9_-]{1,40}$/;
+/**
+ * Same rule as the server's (agent-tools payroll/vnPayroll.ts, agent r186):
+ * no nine digits in a row, even with - or _ between them (a tax or ID
+ * number written in groups is still one).
+ */
+export const EMPLOYEE_CODE = /^(?!.*\d(?:[-_]*\d){8})[A-Za-z0-9_-]{1,40}$/;
 
 /** A problem with the pasted runs: a line (1 = the header), an i18n key. */
 export interface RunProblem {
