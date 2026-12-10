@@ -332,6 +332,24 @@ test('1c. Decree 80 criteria: 10 people in, 11 out; "không quá" (equal is with
       'unknown',
     ],
     ['no figures', { sector: TS, insuredHeadcount: 2 }, 'unknown'],
+    // tools r150 (agent r195): more than 10 people fails whatever else.
+    [
+      '11 people, no figures',
+      { sector: TS, insuredHeadcount: 11 },
+      'doesNotMeet',
+    ],
+    [
+      '11 people, revenue and capital null',
+      { sector: AIC, insuredHeadcount: 11, revenue: null, capital: null },
+      'doesNotMeet',
+    ],
+    [
+      '11 people, no sector',
+      { insuredHeadcount: 11, revenue: 1e9 },
+      'doesNotMeet',
+    ],
+    ['11 people, nothing else', { insuredHeadcount: 11 }, 'doesNotMeet'],
+    ['10 people, no figures', { sector: TS, insuredHeadcount: 10 }, 'unknown'],
   ];
   for (const [label, input, verdict] of cases) {
     let out: pack.MicroEligibility | null = null;
@@ -344,6 +362,27 @@ test('1c. Decree 80 criteria: 10 people in, 11 out; "không quá" (equal is with
   t.ok(
     out.note.en.includes('Art. 4(2)'),
     'not meeting it: keeps TT58 to year end (Art. 4(2))'
+  );
+  const sized = e({ sector: TS, insuredHeadcount: 11 });
+  const anySector = e({ insuredHeadcount: 11 });
+  t.deepEqual(
+    [
+      sized.reasons,
+      sized.note.en.includes('(Trade and services)'),
+      anySector.reasons,
+      anySector.note.en.includes('at most 10 insured people in any sector'),
+      anySector.note.vi.includes('không quá 10 lao động'),
+      anySector.note.pl.includes('najwyżej 10 osób'),
+    ],
+    [
+      ['insured headcount 11 > 10, whatever the revenue and capital'],
+      true,
+      ['insured headcount 11 > 10, whatever the revenue and capital'],
+      true,
+      true,
+      true,
+    ],
+    'tools r150: 11 people, figures or sector missing: why, and the sector’s words or every sector’s limit'
   );
   t.ok(out.basis.includes('Điều 5 khoản 1'), 'cites Decree 80 Điều 5.1');
   t.equal(out.source.kind, 'reproduction', 'marked a reproduction');

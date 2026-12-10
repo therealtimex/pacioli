@@ -178,9 +178,38 @@ test('1. print_accounting_book: no Circular 58 book for a TT132 day (no group th
       'BUSINESS_RULE_VIOLATION',
       'BOOK_NOT_KEPT',
       'BUSINESS_RULE_VIOLATION',
-      'BOOK_NOT_KEPT',
+      'TT132_YEAR_NOT_PRINTED',
     ],
-    'a TT132 year (2026-06): no group there, so the book is neither read nor printed'
+    'a TT132 year (2026-06): no group there, so the book is not read; its print gives the TT132 reason, as the forms do (tools r150, ui r152), not BOOK_NOT_KEPT'
+  );
+  // tools r150: the print's refusal names the TT132 days the company is
+  // micro on; a book the group doesn't keep (S1-DNSN, group 1's; A is group
+  // 4 from 2027) is refused for the TT132 year when the period has one, and
+  // only as not kept when it has none.
+  const spansOf = async (book: string, fromDate: string, toDate: string) => {
+    try {
+      await read(A, 'print_accounting_book', { book, fromDate, toDate });
+    } catch (e) {
+      const d = (e as Any).details;
+      return [
+        d?.reason,
+        (d?.spans ?? []).map((x: Any) => `${x.fromDate}..${x.toDate}`),
+      ];
+    }
+    return 'printed';
+  };
+  t.deepEqual(
+    [
+      await spansOf('VN-S2d-DNSN', '2026-06-01', '2026-06-30'),
+      await spansOf('VN-S1-DNSN', '2026-11-01', '2027-01-31'),
+      await spansOf('VN-S1-DNSN', '2027-01-01', '2027-01-31'),
+    ],
+    [
+      ['TT132_YEAR_NOT_PRINTED', ['2026-06-01..2026-06-30']],
+      ['TT132_YEAR_NOT_PRINTED', ['2026-11-01..2026-12-31']],
+      ['BOOK_NOT_KEPT', ['2027-01-01..2027-01-31']],
+    ],
+    "the print: June 2026 refused for its TT132 days; S1 (not group 4's) across the year end refused for 2026's TT132 days; S1 in 2027 not kept"
   );
   const acrossGot = await read(A, 'get_accounting_book', {
     book: 'VN-S2d-DNSN',
@@ -219,6 +248,55 @@ test('1. print_accounting_book: no Circular 58 book for a TT132 day (no group th
     pdf.pages >= 1 && String(pdf.pdfBase64).length > 100,
     'a TT58 period (2027): printed'
   );
+});
+
+test('1c. tools r150: the print’s TT132 reason counts only the days the company is micro on', async (t) => {
+  // A tt133 company with a posting this year: the change into micro waits
+  // for the next fiscal year's start (E), group 4 from then. Before E it
+  // isn't micro, so a book group 4 doesn't keep (S1-DNSN) over a period
+  // across E is refused as not kept, not for a Circular 132 year it was
+  // never micro in; group 4's S2d prints (its kept days are E's year, TT58).
+  const B = await company('tt133');
+  await journal(B, '2026-02-10', [
+    ['1111', 1_000_000],
+    ['5111', -1_000_000],
+  ]);
+  const type = (await handleApprovalsRequest(
+    {
+      method: 'POST',
+      action: 'settings',
+      query: {},
+      body: {
+        organizationType: 'micro',
+        approverId: 'Chủ DN Mẫu',
+        approverKind: 'human',
+        reason: 'into micro',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => B }
+  )) as { status: number; payload: Any };
+  const E: string = type.payload?.organizationTypeRequest?.effectiveFrom;
+  const g = await setGroup(B, 'deduction', 'taxableIncome', E);
+  const shift = (d: string, n: number) =>
+    new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  const period = { fromDate: shift(E, -31), toDate: shift(E, 30) };
+  const s1 = await refusal(
+    read(B, 'print_accounting_book', { book: 'VN-S1-DNSN', ...period })
+  );
+  const s2d = await read(B, 'print_accounting_book', {
+    book: 'VN-S2d-DNSN',
+    ...period,
+  });
+  t.deepEqual(
+    [type.status, /^\d{4}-01-01$/.test(E ?? ''), g.status, s1?.reason],
+    [200, true, 200, 'BOOK_NOT_KEPT'],
+    `micro and group 4 from ${E}: S1-DNSN across it is not kept (tt133 before it, so no TT132 reason)`
+  );
+  t.ok(s2d.pages >= 1, 'S2d-DNSN across the change: printed (its TT58 days)');
+  t.end();
 });
 
 test('1b. B01/B02-DNSN: no PDF or CSV for a Circular 132 year (agent r195, Product/UX r149 S2); the read answers with the note', async (t) => {

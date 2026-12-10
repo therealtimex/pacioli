@@ -308,20 +308,28 @@ export function einvoiceTone(s: unknown): DocumentTone | 'warning' {
 export const retryable = (s: unknown) => s === 'refused' || s === 'unknown';
 
 /**
- * tools r148 (issue 114, from core r102), r149 (Product/UX r148 S3-2):
- * Circular 91/2026 Art. 4: the template symbol (ký hiệu mẫu số) is one
- * digit, 1–9, the invoice symbol (ký hiệu) six characters, printed together
- * ("1" and "C26TAA": 1C26TAA). A series stored with its own template in
- * front ("1C26TAA" beside template "1") is the two joined: its own part is
- * the last six, so the template is never shown twice. A pair that breaks
- * the rule has no symbol, and says why (`issue`): `template` (not one
- * digit), `templateDigit` (seven characters beginning with another digit:
- * template "2", series "1C26TAA"), `seriesLength` (not six characters).
- * The server's agent-tools/einvoice/request.ts (`einvoiceSymbolOf`) has the
- * same rule; the UI imports nothing from agent-tools.
+ * tools r148 (issue 114, from core r102), r149 (Product/UX r148 S3-2), r150
+ * (Product/UX r149 S4s, verifier-2 r149 S3-1): Circular 91/2026 Art. 4: the
+ * template symbol (ký hiệu mẫu số) is one digit, 1–9, the invoice symbol
+ * (ký hiệu) six characters, printed together ("1" and "C26TAA": 1C26TAA).
+ * A series stored with its own template in front ("1C26TAA" beside
+ * template "1") is the two joined: its own part is the last six, so the
+ * template is never shown twice. A pair that breaks the rule has no
+ * symbol, and says why (`issues`, the template's then the series'; `issue`
+ * the first): `templateMissing` (none set), `template` (not one digit),
+ * `templateDigit` (seven characters beginning with another digit: template
+ * "2", series "1C26TAA"), `seriesLength` (not six characters). The
+ * server's agent-tools/einvoice/request.ts (`einvoiceSymbolOf`) has the
+ * same rule; the UI imports nothing from agent-tools, and one table of
+ * cases (agent-tools/tests/einvoiceSymbolCases.ts) is run against both.
  */
-export type SymbolIssue = 'template' | 'templateDigit' | 'seriesLength';
+export type SymbolIssue =
+  | 'templateMissing'
+  | 'template'
+  | 'templateDigit'
+  | 'seriesLength';
 export const SYMBOL_ISSUES: readonly SymbolIssue[] = [
+  'templateMissing',
   'template',
   'templateDigit',
   'seriesLength',
@@ -330,17 +338,27 @@ export const SYMBOL_ISSUES: readonly SymbolIssue[] = [
 export function symbolOf(
   template: string | null | undefined,
   series: string | null | undefined
-): { series: string | null; symbol: string | null; issue: SymbolIssue | null } {
+): {
+  series: string | null;
+  symbol: string | null;
+  issue: SymbolIssue | null;
+  issues: SymbolIssue[];
+} {
   const s = series?.trim() ?? '';
-  if (!s) return { series: null, symbol: null, issue: null };
+  if (!s) return { series: null, symbol: null, issue: null, issues: [] };
   const t = template?.trim() ?? '';
-  if (!/^[1-9]$/.test(t)) return { series: s, symbol: null, issue: 'template' };
-  if (s.length === 7 && /^[1-9]$/.test(s[0]))
-    return s[0] === t
-      ? { series: s.slice(1), symbol: s, issue: null }
-      : { series: s, symbol: null, issue: 'templateDigit' };
-  if (s.length !== 6) return { series: s, symbol: null, issue: 'seriesLength' };
-  return { series: s, symbol: `${t}${s}`, issue: null };
+  const issues: SymbolIssue[] = [];
+  if (!t) issues.push('templateMissing');
+  else if (!/^[1-9]$/.test(t)) issues.push('template');
+  const joined = s.length === 7 && /^[1-9]$/.test(s[0]);
+  if (joined) {
+    if (!issues.length && s[0] !== t) issues.push('templateDigit');
+  } else if (s.length !== 6) issues.push('seriesLength');
+  if (issues.length)
+    return { series: s, symbol: null, issue: issues[0], issues };
+  return joined
+    ? { series: s.slice(1), symbol: s, issue: null, issues }
+    : { series: s, symbol: `${t}${s}`, issue: null, issues };
 }
 
 /** The series' own six characters (as stored when the pair breaks Art. 4). */

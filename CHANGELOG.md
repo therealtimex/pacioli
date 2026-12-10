@@ -31,6 +31,11 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ### Fixed
 - **`get_micro_status`: when a tax group may first apply, and a company founded mid-year** ([#116](https://github.com/therealtimex/pacioli/issues/116), agent r196; preview). Before the first day a group may apply, it gives that day (`earliestFrom`) and the group set from then (`next`), rather than only "no group". Last year is a full year only when the books start by its first day (or the owner says it operated all year), so a company founded mid-year is no longer counted as a full year.
 - **United States: the Form 941 and deposit schedule previews date late payments by the company's today** ([#103](https://github.com/therealtimex/pacioli/issues/103), core r105). Without an `asOf`, they used the UTC date, so west of UTC a deposit due today read unpaid in the evening. They now use the company's time zone (#84), as Form 940 does.
+- **Vietnam: the follow-ups to tools r149, ui r152 and agent r195** ([#114](https://github.com/therealtimex/pacioli/issues/114), [#116](https://github.com/therealtimex/pacioli/issues/116), tools r150).
+  - **Printing a Circular 58 book for a Circular 132 year** gives that reason, as the forms do. Before, a micro company with no tax group there (none can be set in such a year) was told the book "isn't kept". The refusal's `spans` are the days the company was micro on in that year; what prints is unchanged.
+  - **Decree 80's micro check:** more than 10 insured people "does not meet" the criteria whatever the revenue and capital are, even when they or the sector are missing; it said "can't tell yet".
+  - **The e-invoice warning:** no template set says so (not "isn't one digit"); a template and series that are both wrong are both named; the warning ends by saying whom to check with and that the pair is set with e-invoicing, with no page to change it yet. `get_einvoice_status` gives every fault in `symbolIssues`. One table of cases now checks the server's rule and the page's.
+  - **Tests:** a ui spec no longer leaves a Vietnamese owner signed in for the next file.
 
 ## v0.4.10 (preview), 2026-12-10
 
