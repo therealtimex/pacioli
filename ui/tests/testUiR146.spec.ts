@@ -581,6 +581,47 @@ for (const lang of LANGS) {
   });
 }
 
+test('ui r146 1f2: another country’s company: a Vietnamese form in the address is as before (read, not refused as another type’s)', async (t) => {
+  asOwner('en', { country: 'United States', type: 'c-corp' });
+  const calls: Any[] = [];
+  const list = {
+    statutoryForms: {
+      count: 2,
+      forms: formsFor(false).statutoryForms.forms.map((f) => ({
+        ...f,
+        applies: false,
+      })),
+    },
+  };
+  const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+    route: `/forms?form=VN-B01a-DNN&to=${YEAR}-12-31`,
+    mocks: apiMocks({
+      view: async (_tk: string, name: string, q: Any) => {
+        calls.push([name, q]);
+        return name === 'statutory-forms' ? list : formRead(q.form, 'position');
+      },
+    }),
+  });
+  try {
+    await settle(8);
+    t.notOk(page.one('forms-other-type'), 'not another type’s: no refusal');
+    t.equal(
+      calls.find((c) => c[0] === 'statutory-form')?.[1].form,
+      'VN-B01a-DNN',
+      'read, as before'
+    );
+    t.ok(
+      options(page.root, 'form-choice').some(
+        (o) => o.value === 'VN-B01-DN' && o.disabled
+      ),
+      'Vietnam’s forms listed, not for this company'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
 test('ui r146 1g: the server’s refusal of another type’s form (FORM_NOT_FOR_ORGANIZATION_TYPE): in the same words, for the read, the CSV and the PDF', async (t) => {
   const m = words('en');
   asOwner('en', { type: 'tt133' });

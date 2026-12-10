@@ -481,9 +481,15 @@ export function formTypeOf(
   return null;
 }
 
-/** Another organization type's form: not offered to this company. */
-export const isOtherTypeForm = (f: FormSummary) =>
-  !f.applies && formTypeOf(f) !== null;
+/**
+ * Another organization type's form, in this company's own country: not
+ * offered to it. A form of another country isn't another type's: it stays
+ * as before (listed, "not for this company").
+ */
+export const isOtherTypeForm = (
+  f: FormSummary,
+  country: string | null | undefined
+) => !f.applies && f.country === country && formTypeOf(f) !== null;
 
 export interface FormTerm {
   prefixes?: string[];

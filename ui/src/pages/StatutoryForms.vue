@@ -89,7 +89,7 @@ const GSTR1: FormSummary = {
  */
 const forms = computed<FormSummary[]>(() => {
   const all = (list.data.value ?? []).filter(
-    (f) => (india.value || !isGstForm(f.id)) && !isOtherTypeForm(f)
+    (f) => (india.value || !isGstForm(f.id)) && !isOtherTypeForm(f, session.companyView?.country)
   );
   return india.value ? [...all, GSTR1] : all;
 });
@@ -97,7 +97,7 @@ const forms = computed<FormSummary[]>(() => {
 const otherType = computed<FormSummary | null>(() => {
   const id = String(route.query.form ?? '');
   const f = (list.data.value ?? []).find((x) => x.id === id);
-  return f && isOtherTypeForm(f) ? f : null;
+  return f && isOtherTypeForm(f, session.companyView?.country) ? f : null;
 });
 /** Why a form is another type's, in words; '' for a form of no type. */
 function otherTypeText(f: FormSummary): string {
