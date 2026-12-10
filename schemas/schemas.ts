@@ -100,6 +100,7 @@ import AgentImportRecord from './app/AgentImportRecord.json';
 import ApproverAction from './app/ApproverAction.json';
 import MicroTaxGroup from './app/MicroTaxGroup.json';
 import OrganizationTypeChange from './app/OrganizationTypeChange.json';
+import HouseholdTaxStatus from './app/HouseholdTaxStatus.json';
 import ApproverKey from './app/ApproverKey.json';
 import ApproverCredential from './app/ApproverCredential.json';
 import CredentialRead from './app/CredentialRead.json';
@@ -257,6 +258,8 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   // enterprise's tax group (TT58 Art. 4(1)); each change a row.
   OrganizationTypeChange as Schema,
   MicroTaxGroup as Schema,
+  // #112: a household business's tax status, dated; each change a row.
+  HouseholdTaxStatus as Schema,
   ApproverKey as Schema,
   ApproverCredential as Schema,
   CredentialRead as Schema,

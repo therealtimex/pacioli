@@ -93,6 +93,10 @@ import {
   listAccountingBooksTool,
   printAccountingBookTool,
 } from './tools/books';
+import {
+  getHouseholdTaxStatusTool,
+  getHouseholdThresholdTool,
+} from './tools/household';
 import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
@@ -470,6 +474,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listAccountingBooksTool,
     getAccountingBookTool,
     printAccountingBookTool,
+    // #112 part 1: a household business's threshold and tax status, read-only.
+    getHouseholdThresholdTool,
+    getHouseholdTaxStatusTool,
     getVatInvoiceListTool,
     getVatReturnTool,
     getPitReturnTool,
@@ -540,6 +547,16 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
 export const RETIRED_TOOLS: Record<string, string> = {
   record_payment:
     'record_payment was replaced in Spike 02: call create_draft_payment, then request_approval, and after an approver approves it, submit_document { schemaName: "Payment" }.',
+};
+
+/**
+ * Actions that are the owner's, not an agent's: asking for one names where
+ * the owner does it (FORBIDDEN, reason OWNER_ONLY).
+ */
+export const OWNER_ONLY_ACTIONS: Record<string, string> = {
+  // #112: a household business's tax status.
+  set_household_tax_status:
+    "set_household_tax_status is not an agent tool: only the owner sets a household business's tax status, on the approver surface (POST /api/approvals/settings householdTaxStatus). Agents read it with get_household_tax_status.",
 };
 
 export const CONVENTIONS = {

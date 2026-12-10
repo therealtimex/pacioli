@@ -20,6 +20,7 @@
  *   that none of them takes (no row of it in any of the group's books).
  */
 import { Fyo } from 'fyo';
+import { Money } from 'pesa';
 import { organizationTypeHistory } from 'models/organizationType';
 import { findBook } from 'regional/books';
 import type { AccountingBookDefinition } from 'regional/books/types';
@@ -105,7 +106,7 @@ export async function microSpans(
   return spans;
 }
 
-type Body = Pick<EvaluatedBook, 'sections' | 'totals' | 'checks'>;
+type Body = Pick<EvaluatedBook, 'sections' | 'totals' | 'checks' | 'tie'>;
 
 export async function microBook(
   ctx: ToolContext,
@@ -163,6 +164,8 @@ export async function microBook(
   const scope: MicroBookScope = { spans: [], note: null };
   let debit = fyo.pesa(0);
   let credit = fyo.pesa(0);
+  // A revenue book's tie (#112), summed over the spans.
+  let tie: { till: Money; other: Money; total: Money } | null = null;
   const checks = new Map<string, BookCheck>();
   for (const k of kept) {
     const regime = await microRegimeOn(fyo, k.fromDate);
@@ -188,6 +191,18 @@ export async function microBook(
         key: whole ? s.key : `${k.fromDate}|${s.key}`,
         heading: dated(s.heading),
       });
+    if (body.tie) {
+      const z: { till: Money; other: Money; total: Money } = tie ?? {
+        till: fyo.pesa(0),
+        other: fyo.pesa(0),
+        total: fyo.pesa(0),
+      };
+      tie = {
+        till: z.till.add(body.tie.till),
+        other: z.other.add(body.tie.other),
+        total: z.total.add(body.tie.total),
+      };
+    }
     debit = debit.add(body.totals.debit);
     credit = credit.add(body.totals.credit);
     for (const c of body.checks) {
@@ -204,6 +219,12 @@ export async function microBook(
   }
   out.totals = { debit: moneyToString(debit), credit: moneyToString(credit) };
   out.checks = [...checks.values()];
+  if (tie)
+    out.tie = {
+      till: moneyToString(tie.till),
+      other: moneyToString(tie.other),
+      total: moneyToString(tie.total),
+    };
   if (!whole) {
     const days = kept.map((k) => `${k.fromDate} – ${k.toDate}`).join(', ');
     scope.note = {

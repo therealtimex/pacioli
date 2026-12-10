@@ -81,11 +81,13 @@
 # (task 108b, the Accounting books page); 341 with testUiR146 (ui r146);
 # 343 with testUsPayrollTaxes and testPayrollTaxesPage (task 103p); 344
 # with testTt99TaxPreviews (#110, agent r187); 345 with testMicroPack116
-# (#116 round 116-1, tools r142); 346 with testMicroBooks116 (#116
-# round 116-2, core2 r126).
+# (#116 round 116-1, tools r142); 347 with testHousehold112 and
+# testHouseholdPage (#112, task 112); 348 with testEInvoiceAdjustingAgent
+# (#114 6a-agent, agent r188); 349 with testMicroBooks116 (#116 round
+# 116-2, core2 r126).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=346
+MIN_SPEC_FILES=349
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

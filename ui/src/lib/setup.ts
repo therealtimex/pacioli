@@ -29,6 +29,12 @@ export interface OrganizationTypeOption {
   available: boolean;
   chartOfAccounts: string | null;
   issue: number | null;
+  /**
+   * issue 112: the chart is kept underneath, not the owner's to work in
+   * (a household business): Setup says what the type brings, not the
+   * chart's name.
+   */
+  hiddenChart?: boolean;
 }
 
 export interface SetupCountry {

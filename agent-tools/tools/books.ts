@@ -251,7 +251,10 @@ export async function accountingBookPrintModel(
       rows.push({
         cells: out.columns.map((c) => {
           const v = r.cells[c.key] ?? '';
-          return c.amount && v !== '' && v !== 'x' ? formatAmount(v, style) : v;
+          // #112: words in an amount cell (rates not confirmed) stay words.
+          return c.amount && /^-?\d+(\.\d+)?$/.test(v)
+            ? formatAmount(v, style)
+            : v;
         }),
         bold: r.kind !== 'entry',
         indent: 0,

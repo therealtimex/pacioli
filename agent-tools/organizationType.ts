@@ -48,7 +48,7 @@ import {
   pendingOrganizationType,
 } from 'models/organizationType';
 import { companyToday } from 'models/companyTimeZone';
-import { toCalendarDate } from 'utils/dates';
+import { yearStartEntryNames } from 'models/closing/yearEnd';
 import { ModelNameEnum } from 'models/types';
 import { accountUsers, replaceChart } from 'setup/replaceChart';
 import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
@@ -82,30 +82,21 @@ export async function organizationTypeSettings(fyo: Fyo) {
 
 /**
  * Whether the year has activity: a live ledger row dated on or after
- * `from` (the fiscal year's start). core-dev's reading S3-1: not the year's
- * own opening (an Opening Entry) nor its year start (a Closing Entry dated
- * `from`, Vietnam's 4212 → 4211, core r100): neither changes with the
- * regime, since TT133's ledger stays underneath. Once r100 merges,
- * `yearStartEntryNames(fyo, { date: from })` (models/closing/yearEnd.ts)
- * gives the second set.
+ * `from` (the fiscal year's start). core-dev's reading S3-1: not an Opening
+ * Entry (the year's own opening) nor the year's start (core r100's
+ * `yearStartEntryNames`: the posted Closing Entry dated `from`, Vietnam's
+ * 4212 → 4211): neither changes with the regime, since TT133's ledger stays
+ * underneath (tools r143: r100's own set, verifier-2 r101 S4 1).
  */
 async function postedSince(fyo: Fyo, from: string): Promise<boolean> {
-  const entries = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-    fields: ['name', 'entryType', 'date'],
-    filters: {
-      entryType: ['in', ['Opening Entry', 'Closing Entry']],
-      submitted: true,
-      cancelled: false,
-    },
-  })) as { name: string; entryType: string; date: unknown }[];
-  const skip = entries
-    .filter(
-      (e) =>
-        e.entryType === 'Opening Entry' ||
-        (e.entryType === 'Closing Entry' &&
-          toCalendarDate(e.date as Date | string) === from)
-    )
-    .map((e) => e.name);
+  const openings = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name'],
+    filters: { entryType: 'Opening Entry', submitted: true, cancelled: false },
+  })) as { name: string }[];
+  const skip = [
+    ...openings.map((e) => e.name),
+    ...(await yearStartEntryNames(fyo, { date: from })),
+  ];
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['name'],
     filters: {

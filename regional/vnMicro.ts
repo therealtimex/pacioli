@@ -69,6 +69,12 @@ const DECREE_320: MicroSource = {
   url: 'https://expertis.vn/van-ban/nghi-dinh-320-2025-nd-cp-huong-dan-luat-thue-thu-nhap-doanh-nghiep/',
   kind: 'reproduction',
 };
+/** A second reproduction of Decree 320, read to check Art. 12(4) (tools r143). */
+const DECREE_320_SECOND: MicroSource = {
+  text: 'Nghị định 320/2025/NĐ-CP (15/12/2025), a training site’s reproduction (secondary)',
+  url: 'https://now.ac.vn/nghi-dinh-320-huong-dan-luat-thue-tndn-nam-2025/',
+  kind: 'reproduction',
+};
 const VAT_LAW: MicroSource = {
   text: 'Law 48/2024/QH15 on Value-Added Tax (Luật Thuế giá trị gia tăng)',
   url: 'https://english.luatvietnam.vn/thue/law-48-2024-qh15-on-value-added-tax-379409-d1.html',
@@ -261,6 +267,22 @@ export const MICRO_GROUP_CHANGE_WORDS: MicroWords = {
   vi: 'Nhóm theo phương pháp nộp thuế GTGT, thuế TNDN của doanh nghiệp theo pháp luật thuế và thay đổi từ ngày phương pháp thay đổi (Thông tư 58/2026 Điều 4 khoản 1); sổ kế toán chuyển theo từ ngày đó, số dư cuối kỳ của sổ trước chuyển sang sổ sau (Điều 11 khoản 2).',
   pl: 'Grupa wynika z metod VAT i CIT spółki według prawa podatkowego i zmienia się w dniu ich zmiany (okólnik 58/2026 art. 4 ust. 1); księgi zmieniają się od tego dnia, przenosząc saldo zamknięcia poprzednich (art. 11 ust. 2).',
 };
+
+/**
+ * No group set for the micro stretch in force (tools r143): the settings ask
+ * for one. A group set for an earlier micro stretch, since undone or ended,
+ * doesn't carry over.
+ */
+export function microGroupMissingWords(from: string | null): MicroWords {
+  const en = from ? ` (from ${from})` : '';
+  const vi = from ? ` (từ ngày ${from})` : '';
+  const pl = from ? ` (od ${from})` : '';
+  return {
+    en: `No tax group is set for this micro-enterprise period${en}. Set one: the VAT method (revenuePercent or deduction) and the CIT method (revenuePercent or taxableIncome) the company uses under tax law (Circular 58/2026 Art. 4(1)). A group set for an earlier period doesn’t carry over.`,
+    vi: `Chưa chọn nhóm cho giai đoạn áp dụng chế độ kế toán doanh nghiệp siêu nhỏ này${vi}. Hãy chọn phương pháp tính thuế GTGT (tỷ lệ % trên doanh thu hoặc khấu trừ) và phương pháp tính thuế TNDN (tỷ lệ % trên doanh thu hoặc thu nhập tính thuế) mà doanh nghiệp áp dụng theo pháp luật thuế (Thông tư 58/2026 Điều 4 khoản 1). Nhóm đã chọn cho giai đoạn trước không được chuyển sang.`,
+    pl: `Dla tego okresu mikroprzedsiębiorstwa${pl} nie ustawiono grupy podatkowej. Ustaw ją: metodę VAT (revenuePercent lub deduction) i metodę CIT (revenuePercent lub taxableIncome), które spółka stosuje według prawa podatkowego (okólnik 58/2026 art. 4 ust. 1). Grupa ustawiona dla wcześniejszego okresu nie przechodzi dalej.`,
+  };
+}
 
 /**
  * The regime choice (TT58 Art. 4(3)–(4)): consistent for a fiscal year,
@@ -476,6 +498,11 @@ export interface MicroRateRow {
   /** Percent of revenue, as text ("0.3"). */
   percent: string;
   activity: MicroWords;
+  /**
+   * Set when the reproductions read disagree on this row: the figure is
+   * unconfirmed, and nothing may be computed from it until it is re-read.
+   */
+  unconfirmed?: MicroWords;
 }
 
 export interface MicroRateTable {
@@ -486,6 +513,8 @@ export interface MicroRateTable {
   /** Who it applies to, as the text says. */
   appliesTo: MicroWords;
   rows: MicroRateRow[];
+  /** A second reproduction the rows were checked against, and the result. */
+  checkedAgainst?: { source: MicroSource; reading: MicroWords };
 }
 
 export const MICRO_VAT_REVENUE_RATES: MicroRateTable = {
@@ -570,6 +599,11 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
         vi: 'Dịch vụ (bao gồm cả lãi tiền gửi, lãi tiền cho vay), xây dựng không bao thầu nguyên vật liệu',
         pl: 'Usługi (w tym odsetki od lokat i pożyczek); budownictwo bez materiałów',
       },
+      unconfirmed: {
+        en: 'Unconfirmed: one reproduction of Art. 12(4)(c) prints 1.5% for this row, the other prints 5%. Nothing is computed from it until the text is re-read.',
+        vi: 'Chưa xác nhận: một bản sao Điều 12 khoản 4 điểm c ghi 1,5% cho dòng này, bản còn lại ghi 5%. Chưa tính toán gì từ dòng này cho đến khi đọc lại văn bản.',
+        pl: 'Niepotwierdzone: jedna reprodukcja art. 12 ust. 4 lit. c podaje dla tego wiersza 1,5%, druga 5%. Nic nie jest z niego liczone, dopóki tekst nie zostanie ponownie odczytany.',
+      },
     },
     {
       percent: '4',
@@ -596,6 +630,15 @@ export const MICRO_CIT_REVENUE_RATES: MicroRateTable = {
       },
     },
   ],
+  // tools r143 (verifier-2 r101 S3 1): "Hoạt động khác" re-read.
+  checkedAgainst: {
+    source: DECREE_320_SECOND,
+    reading: {
+      en: 'Both reproductions print Art. 12(4)(đ) "Hoạt động khác: 0,5%", so other activities are 0.5% (a flattened secondary table showing 5% doesn’t follow the text). Rows (a), (b), (c)’s 4% and (d) agree. Row (c)’s services rate differs (1.5% and 5%) and is marked unconfirmed.',
+      vi: 'Cả hai bản sao đều ghi Điều 12 khoản 4 điểm đ "Hoạt động khác: 0,5%", nên hoạt động khác là 0,5% (một bảng tóm tắt thứ cấp ghi 5% không theo văn bản). Các điểm a, b, mức 4% của điểm c và điểm d khớp nhau. Mức dịch vụ của điểm c khác nhau (1,5% và 5%) và được ghi là chưa xác nhận.',
+      pl: 'Obie reprodukcje podają art. 12 ust. 4 lit. đ „Hoạt động khác: 0,5%”, więc pozostała działalność to 0,5% (spłaszczona tabela wtórna podająca 5% nie odpowiada tekstowi). Lit. a, b, stawka 4% z lit. c oraz lit. d są zgodne. Stawka usług z lit. c różni się (1,5% i 5%) i jest oznaczona jako niepotwierdzona.',
+    },
+  },
 };
 
 /* ------------------------------------------------------------------ */
