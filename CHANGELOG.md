@@ -2,7 +2,9 @@
 
 Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`, 0.37.0, stays as Frappe Books left it, because it decides which patches a company file runs (see [`docs/versioning.md`](docs/versioning.md)).
 
-## Unreleased
+## v0.4.9 (preview), 2026-12-10
+
+For Vietnam: micro-enterprises under Circular 58/2026 (the type, the regime by year, the tax group the owner sets in Settings, and the DNSN books as previews); household businesses, part 1 (the type, the tax status, the revenue book and the 1-billion threshold); a company on Circular 99/2025 (B01-DN, B02-DN, B03-DN and B09-DN, its tax previews and payroll, and opening from a Circular 200 trial balance); an Accounting books page; foreign contractor tax on the VAT return and the CIT quarters; the CIT return (03/TNDN) page; and adjusting e-invoices for credit notes, still not switched on for any company. For the United States: a Payroll taxes page with what's owed by agency and a Form 941 preview, and the Schedule C summary and page for a sole proprietor or single-member LLC. Every tax form is a preview for a preparer, not a filing.
 
 ### Added
 - **Vietnam (micro-enterprises, TT58): S2b-DNSN, revenue and costs, and S2c-DNSN, materials and goods, as previews** ([#116](https://github.com/therealtimex/pacioli/issues/116), core2 116-3). S2b lists revenue and income, then costs in the form's six kinds (materials and goods, wages, depreciation, bought-in services, loan interest, other), each cost's kind read from what it was paid or owed through, and the CIT payable, paid and still owed. S2c gives each item in each store: what came in, what went out at the period's weighted average price as the circular asks, and what is on hand. Where that average differs from the cost of sales in the books, the difference is a line of its own. Both books are kept by groups 2 and 4, and both check themselves against the trial balance. The same two books will serve households' S2c-HKD and S2d-HKD.
