@@ -522,6 +522,7 @@ test('ui r146 1e: the forms offered: a TT133 company never sees B01-DN, B02-DN o
         'the first of its own read'
       );
       t.notOk(page.one('forms-other-type'), 'nothing refused');
+      t.notOk(page.one('form-choose-one'), 'a form chosen: no placeholder');
     } finally {
       page.unmount();
     }
@@ -567,6 +568,11 @@ for (const lang of LANGS) {
           'the list only: the form isn’t read'
         );
         t.notOk(page.one('csv') || page.one('form-pdf'), 'no CSV, no PDF');
+        t.equal(
+          flat(page.one('form-choose-one')),
+          m['forms.chooseOne'],
+          'the list asks for a form'
+        );
       } finally {
         page.unmount();
       }
@@ -1363,6 +1369,7 @@ test('ui r146: words in en, vi and pl; no issue number written as a colour', (t)
     'forms.otherType.tt99',
     'forms.otherType.tt133',
     'forms.otherType.noType',
+    'forms.chooseOne',
     'einv.reasonAdjusting.not-signed',
     'einv.adjusts',
     'einv.waitingFor',

@@ -2242,6 +2242,7 @@ export default language({
     'forms.otherType.tt99': '{form} là báo cáo theo Thông tư 99/2025, dành cho công ty thuộc loại hình đó. Loại hình của công ty này: {type}. Các mẫu của công ty có trong danh sách. Chưa đọc gì.',
     'forms.otherType.tt133': '{form} là mẫu theo Thông tư 133/2016. Công ty này ghi sổ theo Thông tư 99/2025, có các báo cáo B01-DN, B02-DN và B03-DN: hãy chọn một mẫu trong danh sách. Chưa đọc gì.',
     'forms.otherType.noType': 'chưa đặt',
+    'forms.chooseOne': 'Chọn một mẫu',
     'forms.asOf': 'Tại ngày',
     'forms.preview':
       'Bản xem trước, cần kế toán rà soát: đối chiếu từng số với nguồn của nó trước khi nộp.',

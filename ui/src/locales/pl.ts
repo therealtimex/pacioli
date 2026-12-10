@@ -2365,6 +2365,7 @@ export default language({
     'forms.otherType.tt99': '{form} to sprawozdanie według okólnika 99/2025, dla firmy tego typu. Typ tej firmy: {type}. Jej formularze są na liście. Nic nie zostało odczytane.',
     'forms.otherType.tt133': '{form} to formularz według okólnika 133/2016. Ta firma prowadzi księgi według okólnika 99/2025, którego sprawozdania to B01-DN, B02-DN i B03-DN: wybierz jedno z listy. Nic nie zostało odczytane.',
     'forms.otherType.noType': 'nieustawiony',
+    'forms.chooseOne': 'Wybierz formularz',
     'forms.asOf': 'Na dzień',
     'forms.preview':
       'Wersja wstępna, wymaga lokalnej weryfikacji: przed złożeniem sprawdź każdą kwotę z jej źródłem.',

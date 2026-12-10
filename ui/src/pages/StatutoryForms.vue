@@ -327,6 +327,9 @@ watch(
           data-test="form-choice"
           @update:model-value="setForm"
         >
+          <option v-if="!chosen" value="" disabled data-test="form-choose-one">
+            {{ t('forms.chooseOne') }}
+          </option>
           <option
             v-for="f in forms"
             :key="f.id"

@@ -2273,6 +2273,7 @@ export default language({
     'forms.otherType.tt99': '{form} is a Circular 99/2025 statement, for a company of that type. This company’s type: {type}. Its own forms are in the list. Nothing was read.',
     'forms.otherType.tt133': '{form} is a Circular 133/2016 form. This company keeps its books on Circular 99/2025, whose statements are B01-DN, B02-DN and B03-DN: choose one from the list. Nothing was read.',
     'forms.otherType.noType': 'not set',
+    'forms.chooseOne': 'Choose a form',
     'forms.asOf': 'As of',
     'forms.preview':
       'Preview, needs local review: check every figure against its trace before you file it.',
