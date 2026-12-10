@@ -50,9 +50,9 @@ export interface BookSummary {
   statusNote: string;
   applies: boolean;
   /**
-   * agent r192: a micro (DNSN) book kept by the tax group on the day;
-   * core2 r131b: a household (HKD) book kept by a tax status in force in
-   * the fiscal year.
+   * agent r192: on a micro (DNSN) book, whether the company's tax group on
+   * the day keeps it; core2 r131b: on a household (HKD) book, whether a tax
+   * status in force in the fiscal year keeps it (absent on other books).
    */
   kept?: boolean;
   /** core2 r131b: a household status book's days in the year (its status's). */
@@ -145,6 +145,22 @@ export interface MicroBooksToday {
    * (group null: micro with no group set); absent from older servers.
    */
   yearGroups?: MicroYearGroup[];
+  /**
+   * tools r147b: present on a day before the first a group may apply from
+   * (a Circular 132 year, or before the books start): that day, and the
+   * group set from it (null while none is).
+   */
+  earliestFrom?: string;
+  next?: MicroNextGroup | null;
+}
+
+export interface MicroNextGroup {
+  effectiveFrom: string;
+  /** tools r147c: the day it was recorded from, if earlier. */
+  recordedFrom?: string;
+  group: number;
+  words: { en: string; vi: string; pl: string };
+  books: string[];
 }
 
 export interface MicroYearGroup {
@@ -163,6 +179,9 @@ export function microNeedsGroup(
   m: MicroBooksToday | null | undefined
 ): boolean {
   if (!m) return false;
+  // tools r147b: before the first day a group may apply, only while none
+  // is set for it.
+  if (waitsForGroups(m)) return !m.next;
   if (m.yearGroups?.length) return m.yearGroups.some((g) => g.group === null);
   return m.group === null;
 }
@@ -172,12 +191,42 @@ export function microNeedsGroup(
  * language: the TT132 year when it is one, then the group's books or why
  * none is kept (no group set).
  */
+/** tools r147b: no group today, and none may apply before a later day. */
+function waitsForGroups(m: MicroBooksToday): boolean {
+  return m.group === null && !!m.earliestFrom && m.earliestFrom > m.asOf;
+}
+
 export function microBooksLines(
   m: MicroBooksToday,
   t: (key: string, vars?: Record<string, string>) => string,
   lang: string
 ): string[] {
   const lines: string[] = [];
+  // tools r147b (Product/UX S2 on r147): a Circular 132 year (or before the
+  // books start) has no group and no book; say from when, and the group
+  // set for that day, instead of asking for one.
+  if (waitsForGroups(m)) {
+    lines.push(
+      m.regime === 'TT132'
+        ? t('books.micro.tt132Wait', {
+            date: m.fiscalYearStart,
+            first: m.earliestFrom!,
+          })
+        : t('books.micro.notYet', { first: m.earliestFrom! })
+    );
+    const n = m.next;
+    lines.push(
+      n
+        ? t('books.micro.next', {
+            date: n.effectiveFrom,
+            group: String(n.group),
+            words: n.words[lang as 'en' | 'vi' | 'pl'] ?? n.words.en,
+            books: n.books.map(bookCode).join(', '),
+          })
+        : t('books.micro.noGroupFrom', { date: m.earliestFrom! })
+    );
+    return lines;
+  }
   if (m.regime === 'TT132')
     lines.push(t('books.micro.tt132', { date: m.fiscalYearStart }));
   const words = (w: { en: string; vi: string; pl: string } | null) =>
@@ -215,6 +264,67 @@ export function microBooksLines(
         })
   );
   return lines;
+}
+
+/**
+ * tools r147c (Product/UX S2 on r147b): whether the list opens a book: one
+ * that applies, and a micro (DNSN) book only when the group on the day
+ * keeps it (none in a Circular 132 year or before the books start).
+ * core2 r131b: a household's HKD book no status of the year keeps still
+ * opens (folded under the others, read by address).
+ */
+export const bookOpens = (b: BookSummary) =>
+  b.applies && (b.kept !== false || b.id.endsWith('-HKD'));
+
+/**
+ * tools r147c: what the list says on a micro book it doesn't open: "From
+ * {date}" for one the group set for the first day keeps, "No tax group
+ * yet" while none is in force, else the group that doesn't keep it.
+ */
+export function bookKeptNote(
+  b: BookSummary,
+  m: MicroBooksToday | null | undefined,
+  t: (key: string, vars?: Record<string, string>) => string
+): string {
+  if (!m || !b.applies || b.kept !== false) return '';
+  const n = waitsForGroups(m) ? m.next : null;
+  if (n && [...n.books, ...(m.optionalBooks ?? [])].includes(b.id))
+    return t('books.micro.from', { date: n.effectiveFrom });
+  if (m.group === null) return t('books.micro.noGroupYet');
+  return t('books.micro.notKeptBy', { group: String(m.group) });
+}
+
+/**
+ * tools r147c (Product/UX S2 on r147b): the server's refusal of a micro
+ * book over a period no group keeping it is in force (BOOK_NOT_KEPT), in
+ * words: the intro's while the company waits for groups and the period
+ * ends before the first day; else one line. Null for any other error.
+ */
+export function bookNotKeptLines(
+  err: unknown,
+  m: MicroBooksToday | null | undefined,
+  period: { from: string; to: string },
+  t: (key: string, vars?: Record<string, string>) => string,
+  lang: string
+): string[] | null {
+  const e = err as { code?: unknown; details?: unknown } | null;
+  const d = (e?.details ?? null) as {
+    reason?: unknown;
+    book?: unknown;
+    groups?: unknown;
+  } | null;
+  if (e?.code !== 'BUSINESS_RULE_VIOLATION' || d?.reason !== 'BOOK_NOT_KEPT')
+    return null;
+  if (m && waitsForGroups(m) && period.to < m.earliestFrom!)
+    return microBooksLines(m, t, lang);
+  return [
+    t('books.micro.notKeptPeriod', {
+      book: bookCode(String(d.book ?? '')),
+      groups: (Array.isArray(d.groups) ? d.groups : []).join(' / '),
+      from: period.from,
+      to: period.to,
+    }),
+  ];
 }
 
 /**

@@ -24,10 +24,8 @@ import type { AccountingBookDefinition } from 'regional/books/types';
 import { companyToday } from 'models/companyTimeZone';
 import { getCountryInfo } from 'utils/misc';
 import { evaluateBook, EvaluatedBook } from '../books/engine';
-import { groupsKeeping, isMicroBook } from '../books/microSpans';
-import { microTaxGroupOn } from '../micro';
+import { isMicroBook } from '../books/microSpans';
 import { householdBooksInYear } from '../household';
-import type { MicroGroup } from 'regional/vnMicro';
 import { AgentToolError, fieldError } from '../errors';
 import {
   AppliesAt,
@@ -140,42 +138,36 @@ export const listAccountingBooksTool: ReadTool = {
   async run(ctx, input: InferShape<typeof listBooksInput.shape>) {
     const at: AppliesAt = input.asOf ? { asOf: input.asOf } : {};
     const books = [];
-    // agent r192: the micro group on the day (asOf, else today) says which
-    // DNSN books the company keeps; null when it isn't micro that day.
-    let group: MicroGroup | null | undefined;
+    // tools r144: which of them a micro-enterprise keeps, or why none;
+    // tools r145: on asOf when given (the type and the group then), else
+    // today.
+    const day = input.asOf ?? (await companyToday(ctx.fyo));
+    const type = await hiddenChartType(ctx.fyo, day);
+    const micro =
+      type === 'micro'
+        ? {
+            ...(await microBooksOn(ctx.fyo, day)),
+            yearGroups: await microYearGroups(ctx.fyo, day),
+          }
+        : null;
+    // agent r192, tools r147: kept on each DNSN book reads the same answer
+    // as `micro` (agent-dev's rule: false with no group or on a day the
+    // company isn't micro; the optional S4a–S4d kept by every group).
+    const keeps = (id: string) =>
+      micro !== null &&
+      micro.group !== null &&
+      (micro.books.includes(id) || micro.optionalBooks.includes(id));
     // core2 r131b: a household's HKD books, kept by its statuses in the
     // day's fiscal year, each with its status's days; null when the
     // company isn't a household on the day.
-    let hkd:
-      | Awaited<ReturnType<typeof householdBooksInYear>>
-      | null
-      | undefined;
+    const hkd =
+      type === 'household' ? await householdBooksInYear(ctx.fyo, day) : null;
     for (const def of ACCOUNTING_BOOKS) {
       let kept:
         | { kept: boolean; days?: { from: string; to: string } | null }
-        | undefined;
-      if (def.id.endsWith('-HKD')) {
-        if (hkd === undefined) {
-          const day = input.asOf ?? (await companyToday(ctx.fyo));
-          hkd =
-            (await hiddenChartType(ctx.fyo, day)) === 'household'
-              ? await householdBooksInYear(ctx.fyo, day)
-              : null;
-        }
-        const k = hkd?.get(def.id);
-        if (k) kept = { kept: k.kept, days: k.days };
-      }
-      if (isMicroBook(def.id)) {
-        if (group === undefined)
-          group =
-            (
-              await microTaxGroupOn(
-                ctx.fyo,
-                input.asOf ?? (await companyToday(ctx.fyo))
-              )
-            ).group?.group ?? null;
-        kept = { kept: !!group && groupsKeeping(def.id).includes(group) };
-      }
+        | undefined = isMicroBook(def.id) ? { kept: keeps(def.id) } : undefined;
+      const k = def.id.endsWith('-HKD') ? hkd?.get(def.id) : undefined;
+      if (k) kept = { kept: k.kept, days: k.days };
       books.push({
         id: def.id,
         country: def.country,
@@ -195,17 +187,6 @@ export const listAccountingBooksTool: ReadTool = {
         ...kept,
       });
     }
-    // tools r144: which of them a micro-enterprise keeps, or why none;
-    // tools r145: on asOf when given (the type and the group then), else
-    // today.
-    const day = input.asOf ?? (await companyToday(ctx.fyo));
-    const micro =
-      (await hiddenChartType(ctx.fyo, day)) === 'micro'
-        ? {
-            ...(await microBooksOn(ctx.fyo, day)),
-            yearGroups: await microYearGroups(ctx.fyo, day),
-          }
-        : null;
     const microPart = micro ? { micro } : {};
     if (!input.asOf) return { count: books.length, books, ...microPart };
     return {

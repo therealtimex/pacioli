@@ -676,13 +676,29 @@ export function referenceLink(
   return null;
 }
 
-/** The default period: the company's fiscal year, else the calendar year of `today`. */
+/**
+ * The default period: the company's fiscal year that holds `today`, else
+ * the calendar year of `today`. tools r147 (verifier-2 r146b S4 1): the
+ * company view's fiscalYearStart is the one stored at setup and never
+ * rolled forward, so only its month and day are read (as the server's
+ * fiscalYearStartOn does); the year is the one that holds `today`.
+ */
 export function defaultPeriod(
   company: CompanyView | null,
   today: string
 ): { from: string; to: string } {
-  if (company?.fiscalYearStart && company?.fiscalYearEnd) {
-    return { from: company.fiscalYearStart, to: company.fiscalYearEnd };
+  if (company?.fiscalYearStart) {
+    const monthDay = company.fiscalYearStart.slice(5);
+    const y = Number(today.slice(0, 4));
+    const from =
+      `${y}-${monthDay}` <= today ? `${y}-${monthDay}` : `${y - 1}-${monthDay}`;
+    const next = Date.parse(
+      `${Number(from.slice(0, 4)) + 1}-${monthDay}T00:00:00Z`
+    );
+    return {
+      from,
+      to: new Date(next - 86_400_000).toISOString().slice(0, 10),
+    };
   }
   const y = today.slice(0, 4);
   return { from: `${y}-01-01`, to: `${y}-12-31` };

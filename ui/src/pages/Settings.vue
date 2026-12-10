@@ -165,28 +165,66 @@ const thisYearStart = ref<string | null>(null);
 const microGroupLine = computed(() => {
   const m = microGroup.value;
   if (!m) return '';
+  // tools r147b (Product/UX S2 on r147): before the first day a group may
+  // apply from, why this year has none, then the group set for that day
+  // (or the words asking for one from it).
+  const waits =
+    m.group === null && !!m.earliestFrom && m.earliestFrom > m.asOf
+      ? m.regime?.regime === 'TT132'
+        ? t('settings.microGroup.tt132Wait', {
+            start: m.regime.fiscalYearStart,
+            date: m.earliestFrom,
+          })
+        : t('settings.microGroup.notYet', { date: m.earliestFrom })
+      : '';
+  // tools r147c (the lead's call): a group recorded from an earlier day
+  // than it may apply says both days.
+  const recorded = (recordedFrom?: string | null, appliesFrom?: string | null) =>
+    recordedFrom && appliesFrom && recordedFrom !== appliesFrom
+      ? ` ${t('settings.microGroup.recorded', {
+          recorded: recordedFrom,
+          date: appliesFrom,
+        })}`
+      : '';
+  if (waits && m.next) {
+    const w = m.next.words as Record<string, string>;
+    return `${waits} ${t('settings.microGroup.next', {
+      date: m.next.effectiveFrom,
+      group: String(m.next.group),
+      words: w[session.lang] ?? w.en ?? '',
+    })}${recorded(m.next.recordedFrom, m.next.effectiveFrom)}`;
+  }
   if (m.group === null) {
     const w = (m.missing ?? {}) as Record<string, string>;
-    return w[session.lang] ?? w.en ?? '';
+    const ask = w[session.lang] ?? w.en ?? '';
+    return waits ? `${waits} ${ask}` : ask;
   }
   const g = m.groups.find((x) => x.group === m.group);
   const w = (g?.words ?? {}) as Record<string, string>;
-  return t('settings.microGroup.state', {
+  const applies = m.appliesFrom ?? m.effectiveFrom;
+  const state = t('settings.microGroup.state', {
     group: String(m.group),
     words: w[session.lang] ?? w.en ?? '',
-    date: m.effectiveFrom ?? m.asOf,
+    date: applies ?? m.asOf,
   });
+  const note = recorded(m.effectiveFrom, applies);
+  return note ? `${state}.${note}` : state;
 });
-/** The form's first day: the stretch's start with no group yet, else the day shown. */
+/**
+ * The form's first day: with no group yet, where the micro period starts
+ * (micro since setup: this fiscal year's start, tools r146); else the day
+ * shown. tools r147: never before the first day a group may apply from (a
+ * Circular 132 year, or before the books start, is refused).
+ */
 const microGroupFrom = computed(() => {
   const m = microGroup.value;
   if (!m) return '';
-  if (m.group !== null) return m.asOf;
-  // tools r146 (Product/UX S3 2 on r144b): a first group starts where the
-  // micro period does (micro since setup: this fiscal year's start), so
-  // the months before today aren't left without a group and its books.
   const yearStart = thisYearStart.value ?? m.asOf;
-  return m.stretchFrom ?? (yearStart <= m.asOf ? yearStart : m.asOf);
+  const day =
+    m.group !== null
+      ? m.asOf
+      : m.stretchFrom ?? (yearStart <= m.asOf ? yearStart : m.asOf);
+  return m.earliestFrom && m.earliestFrom > day ? m.earliestFrom : day;
 });
 async function onGroupSaved(out: {
   group: number;
@@ -220,6 +258,10 @@ const otWaits = computed(() => {
   // server works it out (posted this fiscal year or not). verifier-2 r146
   // S2-1: "this year" is the server's, not the company view's setup year;
   // r144b's two-day line read that one, so it's gone.
+  return microWaitWords();
+});
+/** The day a change into or out of micro takes effect, in words. */
+function microWaitWords(): string {
   if (!microChangeFrom.value) return '';
   return t(
     thisYearStart.value === microChangeFrom.value
@@ -227,7 +269,7 @@ const otWaits = computed(() => {
       : 'settings.orgType.confirmWaitsNext',
     { date: microChangeFrom.value }
   );
-});
+}
 const otReason = ref('');
 const otReasonMissing = ref(false);
 const route = useRoute();
@@ -490,6 +532,26 @@ const otBrings = computed(() =>
 const otChart = computed(
   () => orgTypes.value.find((x) => x.value === otNew.value)?.chartOfAccounts
 );
+/**
+ * tools r147c (the bookkeeper's v0.4.9 check, item 3): the card's words
+ * follow the type chosen, before the confirmation. A type that keeps this
+ * company's chart (micro or a household on TT133's, hidden underneath)
+ * replaces nothing, so the "only while nothing is posted" rule isn't
+ * theirs; a change into or out of micro waits for a fiscal year's start.
+ */
+const otWhat = computed(() => {
+  const next = otCanChange.value ? otNew.value : '';
+  const what = t('settings.orgType.what');
+  if (!next || next === orgType.value) return what;
+  const c = chartChange(orgType.value, next, orgTypes.value);
+  if (c?.key !== 'settings.orgType.chartStays') return what;
+  const keeps = t('settings.orgType.whatKeeps', { chart: c.chart });
+  const day =
+    next === 'micro' || orgType.value === 'micro'
+      ? microWaitWords()
+      : t('settings.orgType.whatToday');
+  return day ? `${keeps} ${day}` : keeps;
+});
 /** What the pending change does to the chart, for the confirmation. */
 const otChartChange = computed(() =>
   pending.value.kind === 'orgType'
@@ -1053,7 +1115,7 @@ function zoneChange(a: ApproverAction): string {
         <h2 class="font-semibold text-lg">
           {{ t('settings.orgType.title') }}
         </h2>
-        <p>{{ t('settings.orgType.what') }}</p>
+        <p aria-live="polite" data-test="org-type-what">{{ otWhat }}</p>
         <p class="font-semibold" data-test="org-type-state">
           {{
             t('settings.orgType.state', {
