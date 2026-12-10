@@ -59,7 +59,24 @@ export type BookRowKind =
   | 'monthClosing'
   | 'quarterToDate'
   | 'total'
-  | 'closing';
+  | 'closing'
+  // ui r149 (issue 116, issue 112): the micro and household books' fixed
+  // rows, as agent-tools/books/engine.ts names them.
+  | 'totalIn'
+  | 'totalOut'
+  | 'openingCarried'
+  | 'openingPayable'
+  | 'payable'
+  | 'paid'
+  | 'refunded'
+  | 'closingCarried'
+  | 'closingPayable'
+  | 'groupTotal'
+  | 'groupVat'
+  | 'groupPit'
+  | 'payableVat'
+  | 'payablePit'
+  | 'priceDifference';
 
 export interface BookRow {
   kind: BookRowKind;
@@ -73,6 +90,11 @@ export interface BookSection {
   party: string | null;
   heading: string;
   rows: BookRow[];
+  /**
+   * ui r149: documents a section reads beyond its rows (the server's
+   * BookSection, agent-tools/books/engine.ts); not shown by the sheet.
+   */
+  alsoReads?: { referenceType: string; referenceName: string }[];
   opening: string;
   debit: string;
   credit: string;
@@ -102,6 +124,21 @@ export interface AccountingBook {
   currency: string;
   columns: (BookColumn & { amount: boolean })[];
   filters: { account: string | null; party: string | null };
+  /**
+   * ui r149 (issue 116): a Circular 58 book's days, each with its regime
+   * (a TT132 year's note: figures shown, Q-116-2), and a note when the
+   * book is kept for part of the period only (agent-tools MicroBookScope).
+   */
+  micro?: {
+    spans: {
+      fromDate: string;
+      toDate: string;
+      groups: number[];
+      regime: 'TT132' | 'TT58';
+      regimeNote: { en: string; vi: string; pl: string } | null;
+    }[];
+    note: BookLabel | null;
+  };
   sections: BookSection[];
   totals: { debit: string; credit: string };
   checks: BookCheck[];
@@ -145,6 +182,28 @@ export interface MicroYearGroup {
   group: number | null;
   words: { en: string; vi: string; pl: string } | null;
   books: string[];
+}
+
+/**
+ * ui r149 (issue 116): a Circular 58 book's own notes, in the reader's
+ * language: each TT132 span's (with its days), then the part-period note.
+ */
+export function microBookNotes(
+  b: Pick<AccountingBook, 'micro'>,
+  lang: string
+): string[] {
+  const m = b.micro;
+  if (!m) return [];
+  const out: string[] = [];
+  for (const x of m.spans)
+    if (x.regime === 'TT132' && x.regimeNote)
+      out.push(
+        `${x.fromDate} – ${x.toDate}: ${
+          x.regimeNote[lang as 'en' | 'vi' | 'pl'] ?? x.regimeNote.en
+        }`
+      );
+  if (m.note) out.push(lang === 'vi' ? m.note.local : m.note.en);
+  return out;
 }
 
 /**
