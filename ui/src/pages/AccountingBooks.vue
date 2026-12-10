@@ -556,6 +556,38 @@ watch(
             })
           }}
         </p>
+        <!-- core2 r132 item 4 (Product/UX r131b S3): a period reaching
+          outside the status's days mixes in another status's: said, with a
+          link back to the status's days. -->
+        <p
+          v-else-if="
+            chosen.days &&
+            (period.from < chosen.days.from || period.to > chosen.days.to)
+          "
+          class="text-sm text-text-muted max-w-md"
+          data-test="book-status-days-mixed"
+        >
+          {{
+            t('books.statusDaysMixed', {
+              from: day(chosen.days.from),
+              to: day(chosen.days.to),
+            })
+          }}{{ ' '
+          }}<router-link
+            class="link"
+            :to="{
+              name: 'accounting-books',
+              query: {
+                ...route.query,
+                book: chosen.id,
+                from: chosen.days.from,
+                to: chosen.days.to,
+              },
+            }"
+            data-test="book-status-days-link"
+            >{{ t('books.statusDaysLink') }}</router-link
+          >
+        </p>
         <!-- Not while a field is refused: the file would be another book's. -->
         <CsvButton
           v-if="!hasProblem && !notKept"

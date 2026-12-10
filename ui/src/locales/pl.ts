@@ -4808,6 +4808,8 @@ export default language({
     'books.others': 'Księgi innych okólników ({n}): nie dotyczą tej firmy',
     'books.others.household': 'Księgi, których żaden Twój status podatkowy w tym roku obrotowym nie wymaga ({n})',
     'books.statusDays': 'Otwarta na dni, w których Twój status podatkowy wymaga tej księgi w tym roku obrotowym, od {from} do {to}: dni innego statusu wmieszałyby jego kwoty. Wybierz inny okres powyżej.',
+    'books.statusDaysMixed': 'Twój status podatkowy wymaga tej księgi od {from} do {to}. Ten okres obejmuje też dni innego statusu, więc jego kwoty się mieszają.',
+    'books.statusDaysLink': 'Otwórz na te dni',
     'books.choose': 'Księga',
     'books.account': 'Konto',
     'books.accountHint': 'np. {code}',
