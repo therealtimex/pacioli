@@ -24,8 +24,16 @@ import { invokeAgentTool } from 'agent-tools/invoke';
 import { AgentToolError } from 'agent-tools/errors';
 import { closeCore, resolveSetupWizardOptions } from 'server/core';
 import { parseCalendarDate } from 'utils/dates';
-import { defaultScheduleCLine } from 'regional/forms/usScheduleC';
-import { splitByWeight } from 'agent-tools/forms/usLines';
+import {
+  defaultScheduleCLine,
+  unmappedWhy as scUnmappedWhy,
+} from 'regional/forms/usScheduleC';
+import {
+  corpChart,
+  equityMovements,
+  paidFromOpening,
+  splitByWeight,
+} from 'agent-tools/forms/usLines';
 import {
   defaultCorpKey,
   defaultLKey,
@@ -35,8 +43,13 @@ import {
   FORM_1120_LINE_VALUES,
   FORM_1120_YEARS,
   SCHEDULE_L_LINE_VALUES,
+  installmentDues,
+  unmappedWhy as corpUnmappedWhy,
 } from 'regional/forms/usForm1120';
 import usAccount from 'schemas/regional/us/Account.json';
+import { handleApprovalsRequest, VIEWER_VIEWS } from 'agent-tools/approverHttp';
+import { handleViewRequest, VIEW_ROUTES } from 'agent-tools/viewHttp';
+import { usLegalHolidays } from 'models/payroll/us/rates';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -79,7 +92,7 @@ async function own(f: Fyo, name: string, parentAccount: string) {
 async function post(
   f: Fyo,
   date: string,
-  rows: [string, number, number][],
+  rows: [string, number, number, string?][],
   entryType = 'Journal Entry'
 ) {
   const je = f.doc.getNewDoc(ModelNameEnum.JournalEntry, {
@@ -87,11 +100,12 @@ async function post(
     date: parseCalendarDate(date),
     userRemark: `synthetic ${entryType} ${date}`,
   });
-  for (const [account, debit, credit] of rows)
+  for (const [account, debit, credit, party] of rows)
     await je.append('accounts', {
       account,
       debit: f.pesa(debit),
       credit: f.pesa(credit),
+      ...(party ? { party } : {}),
     } as Any);
   await je.sync();
   await je.submit();
@@ -630,7 +644,15 @@ test('#102: a Schedule L line set on a group: its accounts take it, `from` the g
     [on(before, '9'), [set.changed, set.after], on(after, '4'), on(after, '9')],
     [
       [['Marketable Securities', 'group', null]],
-      [true, { own: '4', line: '4', by: 'company' }],
+      [
+        true,
+        {
+          own: '4',
+          line: '4',
+          by: 'company',
+          estimatedTax: { own: null, holds: false, by: 'name' },
+        },
+      ],
       [['Marketable Securities', 'company', 'Investments']],
       [],
     ],
@@ -698,7 +720,7 @@ test('#102: J’s July year: the fiscal year that begins in 2025; M-3 at 10 mill
         ['28', '600000.00'],
       ],
       ['M3Instead', 'required'],
-      ['lines-29a-36', 'form-1125-e'],
+      ['lines-29a-36', 'schedule-j-line-13', 'form-2220', 'form-1125-e'],
       [['15', '10000000.00', '10600000.00']],
     ],
     'the 2026-07-01 sale is the next year’s; assets of 10.6 million: M-3 instead of M-1'
@@ -865,7 +887,7 @@ test('#102 r138c (the lead): on Schedule C, a federal income tax account is outs
     await invokeAgentTool(P, 'get_schedule_c_summary', { year: '2026' })
   ).result as Any;
   const why =
-    'federal income tax, the self-employment tax included: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following")';
+    'federal income tax, the self-employment tax included: not deductible on Schedule C (Instructions for Schedule C (2026), Line 23, "Do not deduct the following")';
   t.deepEqual(
     [
       r.outside.map((x: Any) => [x.account, x.amount, x.why]),
@@ -913,7 +935,7 @@ test('#102 r138d (Product/UX r138c): self-employment tax and state income tax ar
     await invokeAgentTool(P, 'get_schedule_c_summary', { year: '2026' })
   ).result as Any;
   const SE =
-    'self-employment tax: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following. Federal income taxes, including your self-employment tax"); one-half is deducted on Schedule 1 (Form 1040), line 15';
+    'self-employment tax: not deductible on Schedule C (Instructions for Schedule C (2026), Line 23, "Do not deduct the following. Federal income taxes, including your self-employment tax"); one-half is deducted on Schedule 1 (Form 1040), line 15';
   const STATE =
     'state or local income tax: not a Schedule C deduction; Schedule A (Form 1040) if the owner itemizes (Pub. 334 (2025), Taxes, "Income taxes"). A state tax on gross income directly attributable to the business is deductible on line 23';
   const y = FORM_1120_YEARS[0];
@@ -1034,6 +1056,1115 @@ test('#102 r138e (verifier-2 r138d S3-1): federal highway use, excise and fuel t
       ],
     ],
     '[name, Schedule C line, Form 1120 line]: Line 23 deducts "Federal highway use tax."; fuel taxes with the fuel (9); only federal income tax is outside'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139; verifier-2 r138e S3): a federal tax name that says neither income nor a deductible kind is unmapped; a provision or bare income tax is federal income tax', async (t) => {
+  await own(W, 'Federal Taxes', 'Indirect Expenses');
+  await post(W, '2025-12-15', [
+    ['Federal Taxes', 18000, 0],
+    ['Cash', 0, 18000],
+  ]);
+  await own(P, 'Federal Tax Expense', 'Indirect Expenses');
+  await post(P, '2026-09-30', [
+    ['Federal Tax Expense', 700, 0],
+    ['Cash', 0, 700],
+  ]);
+  const c = await summary(W);
+  const sc = (
+    await invokeAgentTool(P, 'get_schedule_c_summary', { year: '2026' })
+  ).result as Any;
+  const y = FORM_1120_YEARS[0];
+  t.deepEqual(
+    [
+      c.unmapped.map((x: Any) => [x.account, x.amount]),
+      c.complete,
+      p1(c, ['17', '28']),
+      sc.unmapped.map((x: Any) => [x.account, x.amount]),
+      [
+        'Federal Taxes',
+        'Federal Tax Expense',
+        'Provision for Federal Taxes',
+        'Federal Tax Provision',
+        'Tax Provision',
+        'Provision for Income Taxes - Current',
+        'Fed Income Tax',
+        'Income Taxes',
+        'Provision for Property Taxes',
+        'Property Tax Provision',
+        'Employer Federal Taxes',
+        'Federal Excise Tax',
+      ].map((name) => {
+        const k = defaultCorpKey({ name, rootType: 'Expense' })?.key;
+        const w = k ? y.places[k] : undefined;
+        return [
+          name,
+          defaultScheduleCLine({ name, rootType: 'Expense' })?.line ?? null,
+          !w ? null : 'outside' in w ? 'outside' : w.line,
+        ];
+      }),
+    ],
+    [
+      [['Federal Taxes', '18000.00']],
+      false,
+      [
+        ['17', '3495.00'],
+        ['28', '66505.00'],
+      ],
+      [['Federal Tax Expense', '700.00']],
+      [
+        ['Federal Taxes', null, null],
+        ['Federal Tax Expense', null, null],
+        ['Provision for Federal Taxes', 'outside', 'outside'],
+        ['Federal Tax Provision', 'outside', 'outside'],
+        ['Tax Provision', 'outside', 'outside'],
+        ['Provision for Income Taxes - Current', 'outside', 'outside'],
+        ['Fed Income Tax', 'outside', 'outside'],
+        ['Income Taxes', 'outside', 'outside'],
+        ['Provision for Property Taxes', '23', '17'],
+        ['Property Tax Provision', '23', '17'],
+        ['Employer Federal Taxes', '23', '17'],
+        ['Federal Excise Tax', '23', '17'],
+      ],
+    ],
+    '[name, Schedule C, Form 1120]: "Federal Taxes" listed for the company on both forms (never on 17 or 23); the provision names outside'
+  );
+  // core2 r139c (Product/UX r139 S3, S4s): why, and the choice, in words
+  // for people; no tool name in the CSV.
+  const csv = (
+    (
+      await invokeAgentTool(W, 'get_form_1120_summary', {
+        taxYear: '2025',
+        format: 'csv',
+      })
+    ).result as Any
+  ).csv as string;
+  const why1120 =
+    'a federal tax that doesn’t say which: federal income tax isn’t deductible (outside; Schedule M-1 line 2), while a deductible federal tax (excise, highway use, fuel, FUTA) goes on line 17. Choose which this account is.';
+  const whyC =
+    'a federal tax that doesn’t say which: federal income tax isn’t deductible on Schedule C (outside), while a deductible federal tax (excise, highway use, FUTA) goes on line 23, and a federal fuel tax with the fuel (line 9). Choose which this account is.';
+  t.deepEqual(
+    [
+      c.unmapped.map((x: Any) => x.why),
+      c.tie.differences
+        .filter((d: Any) => d.kind === 'unmapped')
+        .map((d: Any) => d.why),
+      sc.unmapped.map((x: Any) => x.why),
+      sc.tie.differences
+        .filter((d: Any) => d.kind === 'unmapped')
+        .map((d: Any) => d.why),
+      c.scheduleM1.tie.note,
+      csv.split('\n').filter((l) => l.startsWith('unmapped,')),
+      csv.includes('set_account_'),
+      [
+        corpUnmappedWhy('Quixotic Outlays', 'Expense'),
+        corpUnmappedWhy('Federal Taxes', 'Income'),
+        scUnmappedWhy('Quixotic Outlays', 'Expense'),
+        scUnmappedWhy('Federal Excise Tax', 'Expense'),
+      ],
+    ],
+    [
+      [why1120],
+      [why1120],
+      [whyC],
+      [whyC],
+      'Line 10 differs from page 1, line 28 by -18000.00: accounts on no line (Federal Taxes) are in the books’ income but not on page 1. Choose their lines.',
+      [
+        'unmapped,account number,account,amount,root type,why',
+        `unmapped,,Federal Taxes,18000.00,Expense,"${why1120}"`,
+      ],
+      false,
+      [
+        'on no line yet: choose its Form 1120 line',
+        'on no line yet: choose its Form 1120 line',
+        'on no line yet: choose its Schedule C line',
+        'on no line yet: choose its Schedule C line',
+      ],
+    ],
+    'the unmapped federal tax says why and gives the choice on both forms; the rest say choose its line; no tool name in the CSV'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139): Schedule M-1 from the books: the issue’s A ties to line 28; each item on its line', async (t) => {
+  const a = await summary(A);
+  // T: tax-exempt interest (7), entertainment (5c), an asset sale's book
+  // gain (7), an expense the company set outside (5), depreciation as
+  // booked (listed for the preparer on 5a/8a).
+  const T = await company('Synthetic Muni Holdings', 'c-corp');
+  await own(T, 'Municipal Bond Interest', 'Indirect Income');
+  await own(T, 'Client Entertainment', 'Indirect Expenses');
+  await own(T, 'Depreciation Expense', 'Indirect Expenses');
+  await own(T, 'Lobbying', 'Indirect Expenses');
+  t.equal(
+    (await setLine(T, 'Lobbying', 'outside')).line ?? 'outside',
+    'outside'
+  );
+  await post(T, '2025-05-01', [
+    ['Cash', 51600, 0],
+    ['Sales', 0, 50000],
+    ['Municipal Bond Interest', 0, 1200],
+    ['Gain/Loss on Asset Disposal', 0, 400],
+  ]);
+  await post(T, '2025-06-01', [
+    ['Client Entertainment', 800, 0],
+    ['Depreciation Expense', 3000, 0],
+    ['Lobbying', 250, 0],
+    ['Cash', 0, 4050],
+  ]);
+  const r = await summary(T);
+  const lines = (x: Any) =>
+    x.scheduleM1.lines.map((l: Any) => [l.line, l.amount]);
+  t.deepEqual(
+    [
+      lines(a),
+      a.scheduleM1.items.map((i: Any) => [i.line, i.key, i.amount]),
+      a.scheduleM1.tie,
+      [a.scheduleM1.state, (await summary(J)).scheduleM1.state],
+    ],
+    [
+      [
+        ['1', '99300.00'],
+        ['2', '18000.00'],
+        ['3', null],
+        ['4', null],
+        ['5', '2000.00'],
+        ['5a', null],
+        ['5b', null],
+        ['5c', '1500.00'],
+        ['6', '119300.00'],
+        ['7', '0.00'],
+        ['8', null],
+        ['8a', null],
+        ['8b', null],
+        ['9', '0.00'],
+        ['10', '119300.00'],
+      ],
+      [
+        ['2', 'federalIncomeTax', '18000.00'],
+        ['5c', 'mealsNotDeducted', '1500.00'],
+        ['5', 'finesPenalties', '500.00'],
+      ],
+      {
+        line10: '119300.00',
+        line28: '119300.00',
+        ties: true,
+        difference: '0.00',
+        note: 'Line 10 equals page 1, line 28. The listed lines count as 0 here; the preparer’s figures change both.',
+      },
+      ['required', 'M3Instead'],
+    ],
+    'A: 99,300 per books + 18,000 federal income tax + 1,500 meals + 500 penalties = 119,300 = line 28'
+  );
+  t.deepEqual(
+    [
+      p1(r, ['5', '20', '28']),
+      r.outside.map((o: Any) => [o.account, o.amount]),
+      lines(r).filter((l: Any) =>
+        ['1', '5', '5c', '6', '7', '9', '10'].includes(l[0])
+      ),
+      r.scheduleM1.items.map((i: Any) => [
+        i.line,
+        i.key,
+        i.amount,
+        i.accounts.map((x: Any) => x.account),
+      ]),
+      r.scheduleM1.tie.ties,
+      r.scheduleM1.lines.find((l: Any) => l.line === '8a').note,
+    ],
+    [
+      [
+        ['5', '0.00'],
+        ['20', '3000.00'],
+        ['28', '47000.00'],
+      ],
+      [
+        ['Client Entertainment', '800.00'],
+        ['Gain/Loss on Asset Disposal', '-400.00'],
+        ['Lobbying', '250.00'],
+        ['Municipal Bond Interest', '1200.00'],
+      ],
+      [
+        ['1', '47550.00'],
+        ['5', '1050.00'],
+        ['5c', '800.00'],
+        ['6', '48600.00'],
+        ['7', '1600.00'],
+        ['9', '1600.00'],
+        ['10', '47000.00'],
+      ],
+      [
+        ['5c', 'entertainment', '800.00', ['Client Entertainment']],
+        ['7', 'assetDisposalBook', '400.00', ['Gain/Loss on Asset Disposal']],
+        ['7', 'taxExemptInterest', '1200.00', ['Municipal Bond Interest']],
+        ['5', 'outsideByCompany', '250.00', ['Lobbying']],
+      ],
+      true,
+      'The preparer’s: the books’ depreciation, 3000.00, is deducted on page 1 as booked; when the tax figure (Form 4562) is more, the difference goes here.',
+    ],
+    'T: municipal bond interest off line 5 and on M-1 7; the book gain on 7; entertainment 5c; Lobbying (company: outside) on 5; 47,550 + 1,050 − 1,600 = 47,000 = line 28'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139): the M-1 in the CSV: header rows, the items with their accounts, the tie', async (t) => {
+  const csv = (
+    (
+      await invokeAgentTool(A, 'get_form_1120_summary', {
+        taxYear: '2025',
+        format: 'csv',
+      })
+    ).result as Any
+  ).csv as string;
+  const rows = csv.split('\n').filter((l) => l.startsWith('scheduleM1'));
+  t.deepEqual(
+    [
+      rows[0],
+      rows.find((l) => l.startsWith('scheduleM1,10,')),
+      rows
+        .filter((l) => l.startsWith('scheduleM1-item,'))
+        .map((l) => l.split(',').slice(0, 5).join(',')),
+      ...rows.filter((l) => l.startsWith('scheduleM1-tie,')),
+    ],
+    [
+      'scheduleM1,line,label,amount,note',
+      'scheduleM1,10,"Income (page 1, line 28)—line 6 less line 9",119300.00,',
+      [
+        'scheduleM1-item,line,key,amount,accounts',
+        'scheduleM1-item,2,federalIncomeTax,18000.00,Federal Income Tax Expense',
+        'scheduleM1-item,5c,mealsNotDeducted,1500.00,Business Meals',
+        'scheduleM1-item,5,finesPenalties,500.00,Tax Penalties',
+      ],
+      'scheduleM1-tie,line 10,line 28,difference,ties,note',
+      'scheduleM1-tie,119300.00,119300.00,0.00,yes,"Line 10 equals page 1, line 28. The listed lines count as 0 here; the preparer’s figures change both."',
+    ],
+    'M-1 rows under their own headers; line 10 = line 28'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139; the lead, tools-dev): a dividend through Dividends Payable is classified by what settled it; settledBy on each', async (t) => {
+  const D = await company('Synthetic Payable Corp', 'c-corp');
+  await own(D, 'Land', 'Fixed Assets');
+  await own(D, 'Dividends Payable', 'Current Liabilities');
+  // 1,000 owed from last year (on the Opening Entry), paid in land in
+  // February: that payment is last year's, not the January declaration's.
+  await post(
+    D,
+    '2025-01-01',
+    [
+      ['Cash', 100000, 0],
+      ['Land', 30000, 0],
+      ['Capital Stock', 0, 50000],
+      ['Retained Earnings', 0, 79000],
+      ['Dividends Payable', 0, 1000],
+    ],
+    'Opening Entry'
+  );
+  await post(D, '2025-01-31', [
+    ['Dividends Paid', 10000, 0],
+    ['Dividends Payable', 0, 10000],
+  ]);
+  await post(D, '2025-02-15', [
+    ['Dividends Payable', 1000, 0],
+    ['Land', 0, 1000],
+  ]);
+  await post(D, '2025-03-20', [
+    ['Dividends Payable', 10000, 0],
+    ['Land', 0, 6000],
+    ['Cash', 0, 4000],
+  ]);
+  // One declaration debiting two equity accounts, paid in June: each row
+  // shares the one settlement, none takes December's.
+  await post(D, '2025-06-01', [
+    ['Dividends Paid', 3000, 0],
+    ['Retained Earnings', 2000, 0],
+    ['Dividends Payable', 0, 5000],
+  ]);
+  await post(D, '2025-06-15', [
+    ['Dividends Payable', 5000, 0],
+    ['Cash', 0, 5000],
+  ]);
+  // Declared in December, 2,000 paid, 3,000 open at the year's end.
+  await post(D, '2025-12-01', [
+    ['Dividends Paid', 5000, 0],
+    ['Dividends Payable', 0, 5000],
+  ]);
+  await post(D, '2025-12-20', [
+    ['Dividends Payable', 2000, 0],
+    ['Cash', 0, 2000],
+  ]);
+  const chart = await corpChart(D, []);
+  const moves = await equityMovements(
+    D,
+    chart,
+    ['Dividends Paid', 'Retained Earnings'],
+    { fromDate: '2025-01-01', toDate: '2025-12-31' }
+  );
+  const r = await summary(D);
+  t.deepEqual(
+    [
+      moves
+        .map((m) => [m.date, m.account, m.kind, m.amount, m.settledBy ?? null])
+        .sort((a, b) =>
+          `${a[0]}${a[1]}${a[2]}`.localeCompare(`${b[0]}${b[1]}${b[2]}`)
+        ),
+      m2(r).filter((l: Any) => ['1', '5a', '5c', '8'].includes(l[0])),
+      r.scheduleM2.tie.ties,
+      r.schedules.distributions,
+    ],
+    [
+      [
+        [
+          '2025-01-31',
+          'Dividends Paid',
+          'cash',
+          '4000.00',
+          { cash: '4000.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '2025-01-31',
+          'Dividends Paid',
+          'property',
+          '6000.00',
+          { cash: '0.00', property: '6000.00', open: '0.00' },
+        ],
+        [
+          '2025-06-01',
+          'Dividends Paid',
+          'cash',
+          '3000.00',
+          { cash: '3000.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '2025-06-01',
+          'Retained Earnings',
+          'cash',
+          '2000.00',
+          { cash: '2000.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '2025-12-01',
+          'Dividends Paid',
+          'cash',
+          '5000.00',
+          { cash: '2000.00', property: '0.00', open: '3000.00' },
+        ],
+      ],
+      [
+        ['1', '79000.00'],
+        ['5a', '14000.00'],
+        ['5c', '6000.00'],
+        ['8', '59000.00'],
+      ],
+      true,
+      { cash: '14000.00', property: '6000.00' },
+    ],
+    'the land that settled the January declaration is 5c; last year’s 1,000 isn’t taken; June’s two equity rows share one settlement; December’s 3,000 still open stays cash with open 3,000'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139d; tools-dev’s proposal on Product/UX r154): named settlements go to their party first; what was owed at the start and paid this year is listed, not this year’s M-2', async (t) => {
+  const K = await company('Synthetic Shareholders Corp', 'c-corp');
+  await own(K, 'Dividends Payable', 'Current Liabilities');
+  await own(K, 'Land', 'Fixed Assets');
+  const A_ = 'Alex (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  const J_ = 'Jordan (synthetic)';
+  for (const name of [A_, R_, J_])
+    await K.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await post(
+    K,
+    '2025-01-01',
+    [
+      ['Cash', 100000, 0],
+      ['Land', 20000, 0],
+      ['Dividends Payable', 0, 500, R_],
+      ['Retained Earnings', 0, 119500],
+    ],
+    'Opening Entry'
+  );
+  await post(K, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  // Last year’s 500 to Riley, paid this year: not this year’s M-2.
+  await post(K, '2025-03-01', [
+    ['Dividends Payable', 500, 0, R_],
+    ['Cash', 0, 500],
+  ]);
+  await post(K, '2025-12-18', [
+    ['Dividends Paid', 1800, 0],
+    ['Dividends Payable', 0, 1800, A_],
+  ]);
+  // An unnamed declaration, partly paid; then Riley’s own, paid in land.
+  await post(K, '2025-12-20', [
+    ['Dividends Paid', 1500, 0],
+    ['Dividends Payable', 0, 1500],
+  ]);
+  // Land to Jordan, who declared nothing: never Alex’s.
+  await post(K, '2025-12-21', [
+    ['Dividends Payable', 300, 0, J_],
+    ['Land', 0, 300],
+  ]);
+  await post(K, '2025-12-27', [
+    ['Dividends Payable', 1000, 0, A_],
+    ['Cash', 0, 1000],
+  ]);
+  await post(K, '2025-12-28', [
+    ['Dividends Payable', 1000, 0],
+    ['Cash', 0, 1000],
+  ]);
+  await post(K, '2025-12-29', [
+    ['Dividends Paid', 500, 0],
+    ['Dividends Payable', 0, 500, R_],
+  ]);
+  await post(K, '2025-12-30', [
+    ['Dividends Payable', 500, 0, R_],
+    ['Land', 0, 500],
+  ]);
+  const chart = await corpChart(K, []);
+  const span = { fromDate: '2025-01-01', toDate: '2025-12-31' };
+  const r = await summary(K);
+  t.deepEqual(
+    [
+      r.scheduleM2.items.map((m: Any) => [
+        m.line,
+        m.date,
+        m.amount,
+        m.settledBy ?? null,
+      ]),
+      (await paidFromOpening(K, chart, ['Dividends Paid'], span)).map((p) => [
+        p.date,
+        p.account,
+        p.party,
+        p.amount,
+        p.kind,
+      ]),
+      m2(r).filter((l: Any) => ['5a', '5c'].includes(l[0])),
+      [r.scheduleM2.paidFromLastYear.total, r.scheduleM2.paidFromLastYear.note],
+      (
+        (
+          await invokeAgentTool(K, 'get_form_1120_summary', {
+            taxYear: '2025',
+            format: 'csv',
+          })
+        ).result as Any
+      ).csv
+        .split('\n')
+        .filter((l: string) => l.startsWith('scheduleM2-paid-from-last-year'))
+        .map((l: string) => l.split(',').slice(0, 7).join(',')),
+    ],
+    [
+      [
+        [
+          '5a',
+          '2025-12-18',
+          '1800.00',
+          { cash: '1800.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '5a',
+          '2025-12-20',
+          '1200.00',
+          { cash: '200.00', property: '0.00', open: '1000.00' },
+        ],
+        [
+          '5c',
+          '2025-12-20',
+          '300.00',
+          { cash: '0.00', property: '300.00', open: '0.00' },
+        ],
+        [
+          '5c',
+          '2025-12-29',
+          '500.00',
+          { cash: '0.00', property: '500.00', open: '0.00' },
+        ],
+      ],
+      [['2025-03-01', 'Dividends Payable', R_, '500.00', 'cash']],
+      [
+        ['5a', '3000.00'],
+        ['5c', '800.00'],
+      ],
+      [
+        '500.00',
+        'Dividends owed at the year’s start and paid in it: 500.00. They were declared before the year, so they reduced retained earnings then (that year’s line 5); paying them now isn’t on this year’s Schedule M-2.',
+      ],
+      [
+        'scheduleM2-paid-from-last-year,date,account,party,amount,kind,reference',
+        `scheduleM2-paid-from-last-year,2025-03-01,Dividends Payable,${R_},500.00,cash,${r.scheduleM2.paidFromLastYear.payments[0].referenceName}`,
+      ],
+    ],
+    'Alex’s 1,800: 1,000 named + 800 unnamed cash, never Jordan’s land; the unnamed 1,500: Jordan’s land 300 (5c), cash 200, 1,000 open; Riley’s land settles Riley’s own (5c); last year’s 500 to Riley listed apart, not on 5a'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139d, shared C; Product/UX r154 S2-1): one declaration with a row per shareholder, only Alex paid: Alex settled, Riley open', async (t) => {
+  const Z = await company('Synthetic Shareholders S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  await own(Z, 'Distributions Payable', 'Current Liabilities');
+  const A_ = 'Alex (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  for (const name of [A_, R_])
+    await Z.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  // The owner records the shares (as in testSCorp101).
+  const token = 'test-approver-token-form1120-102-0123456789abcdef';
+  const was = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = token;
+  try {
+    for (const [party, shares] of [
+      [A_, 60],
+      [R_, 40],
+    ] as const) {
+      const res = (await handleApprovalsRequest(
+        {
+          method: 'POST',
+          action: 'settings',
+          query: {},
+          body: {
+            shareholding: { kind: 'issued', date: '2025-01-01', party, shares },
+            approverId: 'Owner (synthetic)',
+            approverKind: 'human',
+            reason: 'shareholders (synthetic)',
+          },
+          headers: { authorization: `Bearer ${token}` },
+        },
+        { getFyo: () => Z }
+      )) as { status: number };
+      t.equal(res.status, 200, `${party} holds ${shares} shares`);
+    }
+  } finally {
+    if (was === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = was;
+  }
+  await post(Z, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  await post(Z, '2025-12-18', [
+    ['Shareholder Distributions', 1800, 0, A_],
+    ['Shareholder Distributions', 1200, 0, R_],
+    ['Distributions Payable', 0, 1800, A_],
+    ['Distributions Payable', 0, 1200, R_],
+  ]);
+  await post(Z, '2025-12-27', [
+    ['Distributions Payable', 1800, 0, A_],
+    ['Cash', 0, 1800],
+  ]);
+  const moves = await equityMovements(
+    Z,
+    await corpChart(Z, []),
+    ['Shareholder Distributions'],
+    { fromDate: '2025-01-01', toDate: '2025-12-31' }
+  );
+  t.deepEqual(
+    moves.map((m) => [m.party, m.kind, m.amount, m.settledBy ?? null]),
+    [
+      [
+        A_,
+        'cash',
+        '1800.00',
+        { cash: '1800.00', property: '0.00', open: '0.00' },
+      ],
+      [
+        R_,
+        'cash',
+        '1200.00',
+        { cash: '0.00', property: '0.00', open: '1200.00' },
+      ],
+    ],
+    'each shareholder’s row takes its own payable row (not 1,080 paid + 720 open each)'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139b; Product/UX r138c S4, verifier-2 r138 S4-2): each M-2 item names the other side and the remark; a reversal on line 3 is said; the CSV item rows under a header', async (t) => {
+  const Q = await company('Synthetic Remarks Corp', 'c-corp');
+  await own(Q, 'Dividends Payable', 'Current Liabilities');
+  const reParent = (await Q.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Q, 'Retained Earnings - Appropriated', reParent);
+  await post(Q, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  await post(Q, '2025-04-01', [
+    ['Dividends Paid', 6000, 0],
+    ['Cash', 0, 6000],
+  ]);
+  await post(Q, '2025-05-01', [
+    ['Cash', 1000, 0],
+    ['Dividends Paid', 0, 1000],
+  ]);
+  await post(Q, '2025-07-01', [
+    ['Dividends Paid', 2000, 0],
+    ['Dividends Payable', 0, 2000],
+  ]);
+  await post(Q, '2025-08-01', [
+    ['Dividends Payable', 2000, 0],
+    ['Cash', 0, 2000],
+  ]);
+  // Line 3 too, but nothing came back in: no note.
+  await post(Q, '2025-09-01', [
+    ['Retained Earnings - Appropriated', 500, 0],
+    ['Retained Earnings', 0, 500],
+  ]);
+  const r = await summary(Q);
+  const csv = (
+    (
+      await invokeAgentTool(Q, 'get_form_1120_summary', {
+        taxYear: '2025',
+        format: 'csv',
+      })
+    ).result as Any
+  ).csv as string;
+  const back =
+    'Other increase: cash or property back into retained earnings, such as a distribution returned or reversed. A preparer may net a reversal against line 5 instead.';
+  t.deepEqual(
+    [
+      r.scheduleM2.items.map((x: Any) => [
+        x.line,
+        x.date,
+        x.amount,
+        x.against,
+        x.remark,
+        x.note,
+        x.settledBy ?? null,
+      ]),
+      csv.split('\n').filter((l) => l.startsWith('scheduleM2-item')),
+    ],
+    [
+      [
+        [
+          '5a',
+          '2025-04-01',
+          '6000.00',
+          ['Cash'],
+          'synthetic Journal Entry 2025-04-01',
+          null,
+          null,
+        ],
+        [
+          '3',
+          '2025-05-01',
+          '1000.00',
+          ['Cash'],
+          'synthetic Journal Entry 2025-05-01',
+          back,
+          null,
+        ],
+        [
+          '5a',
+          '2025-07-01',
+          '2000.00',
+          ['Dividends Payable'],
+          'synthetic Journal Entry 2025-07-01',
+          null,
+          { cash: '2000.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '3',
+          '2025-09-01',
+          '500.00',
+          ['Retained Earnings - Appropriated'],
+          'synthetic Journal Entry 2025-09-01',
+          null,
+          null,
+        ],
+      ],
+      [
+        'scheduleM2-item,line,date,account,amount,reference,against,remark,note',
+        `scheduleM2-item,5a,2025-04-01,Dividends Paid,6000.00,${r.scheduleM2.items[0].referenceName},Cash,synthetic Journal Entry 2025-04-01,`,
+        `scheduleM2-item,3,2025-05-01,Dividends Paid,1000.00,${r.scheduleM2.items[1].referenceName},Cash,synthetic Journal Entry 2025-05-01,"${back}"`,
+        `scheduleM2-item,5a,2025-07-01,Dividends Paid,2000.00,${r.scheduleM2.items[2].referenceName},Dividends Payable,synthetic Journal Entry 2025-07-01,`,
+        `scheduleM2-item,3,2025-09-01,Retained Earnings,500.00,${r.scheduleM2.items[3].referenceName},Retained Earnings - Appropriated,synthetic Journal Entry 2025-09-01,`,
+      ],
+    ],
+    'against, remark, the line-3 note, settledBy through the payable; the CSV header row'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139d; verifier-2 r139 S2-1, Product/UX r139b S3): a payable pays last year’s tax first, listed apart; tax paid straight to the expense is named with the way out', async (t) => {
+  const I = await company('Synthetic Payable Tax Corp', 'c-corp');
+  await own(I, 'Income Tax Payable', 'Current Liabilities');
+  await own(I, 'Federal Income Tax Expense', 'Indirect Expenses');
+  await post(
+    I,
+    '2025-01-01',
+    [
+      ['Cash', 50000, 0],
+      ['Income Tax Payable', 0, 4000],
+      ['Retained Earnings', 0, 46000],
+    ],
+    'Opening Entry'
+  );
+  const pay = (date: string, account: string, amount: number) =>
+    post(I, date, [
+      [account, amount, 0],
+      ['Cash', 0, amount],
+    ]);
+  await pay('2025-04-15', 'Income Tax Payable', 4000); // 2024’s balance due
+  await pay('2025-04-15', 'Income Tax Payable', 2000);
+  await pay('2025-06-16', 'Income Tax Payable', 2000);
+  await pay('2025-09-15', 'Federal Income Tax Expense', 2000);
+  await post(I, '2025-12-31', [
+    ['Federal Income Tax Expense', 9000, 0],
+    ['Income Tax Payable', 0, 9000],
+  ]);
+  const et = (await summary(I)).estimatedTax;
+  const ref = et.paidToExpense[0]?.references[0];
+  t.deepEqual(
+    [
+      et.accounts.map((a: Any) => [a.account, a.by]),
+      et.earlierYear.payments.map((p: Any) => [p.date, p.amount]),
+      et.earlierYear.total,
+      et.payments.map((p: Any) => [p.date, p.amount, p.installment]),
+      et.installments.map((i: Any) => [i.installment, i.paid]),
+      et.total,
+      et.paidToExpense.map((e: Any) => [e.account, e.amount]),
+      et.note,
+    ],
+    [
+      [['Income Tax Payable', 'name']],
+      [['2025-04-15', '4000.00']],
+      '4000.00',
+      [
+        ['2025-04-15', '2000.00', 1],
+        ['2025-06-16', '2000.00', 2],
+      ],
+      [
+        [1, '2000.00'],
+        [2, '2000.00'],
+        [3, '0.00'],
+        [4, '0.00'],
+      ],
+      '4000.00',
+      [['Federal Income Tax Expense', '2000.00']],
+      `The year’s payments into Income Tax Payable out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months, moved past a weekend or legal holiday to the next business day (the due date shown). Whether installments were required and on time (Form 2220) is the preparer’s. 4000.00 paid this year settled what Income Tax Payable owed at the year’s start, an earlier year’s tax: not this year’s estimated tax, listed apart. Federal Income Tax Expense (an expense) was paid 2000.00 out of cash or bank (${ref}): a payment booked to the expense isn’t read as an estimated tax payment. Move it to an asset account such as Prepaid Federal Income Tax, or your preparer enters it.`,
+    ],
+    'line 14 is 4,000 (not 8,000): 2024’s 4,000 paid first and listed apart; the 2,000 paid to the expense named'
+  );
+  const csv = (
+    (
+      await invokeAgentTool(I, 'get_form_1120_summary', {
+        taxYear: '2025',
+        format: 'csv',
+      })
+    ).result as Any
+  ).csv as string;
+  const rows = csv.split('\n').filter((l) => l.startsWith('estimatedTax'));
+  t.deepEqual(
+    [
+      rows[0],
+      rows[1].startsWith(
+        'estimatedTax,"Schedule J, line 14",4000.00,"The year’s payments'
+      ),
+      rows.slice(2, 4),
+      rows
+        .filter((l) => l.startsWith('estimatedTax-payment'))
+        .map((l) => l.split(',').slice(0, 5).join(',')),
+    ],
+    [
+      'estimatedTax,line,total,note',
+      true,
+      [
+        'estimatedTax-installment,installment,printed,due,paid',
+        'estimatedTax-installment,1,2025-04-15,2025-04-15,2000.00',
+      ],
+      [
+        'estimatedTax-payment,date,account,amount,installment',
+        'estimatedTax-payment,2025-04-15,Income Tax Payable,2000.00,1',
+        'estimatedTax-payment,2025-06-16,Income Tax Payable,2000.00,2',
+        'estimatedTax-payment,2025-04-15,Income Tax Payable,4000.00,an earlier year’s tax',
+        'estimatedTax-payment,,Federal Income Tax Expense,2000.00,paid to the expense: not read',
+      ],
+    ],
+    'the CSV: line 14’s total and note, the installments, each payment by what it is'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139e, lead): GET /api/view/form-1120-summary, as Schedule C’s: the owner reads it (JSON, CSV); the agent key 403; no key 401', async (t) => {
+  const OWNER = 'test-approver-token-form1120-view-0123456789abcdef';
+  const AGENT = 'test-agent-token-form1120-view-0123456789abcdef';
+  const was = {
+    approver: process.env.PACIOLI_APPROVER_TOKEN,
+    agent: process.env.PACIOLI_AGENT_TOOL_TOKEN,
+  };
+  process.env.PACIOLI_APPROVER_TOKEN = OWNER;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
+  const view = (
+    f: Fyo,
+    query: Record<string, string>,
+    token: string | null = OWNER
+  ) =>
+    handleViewRequest(
+      {
+        method: 'GET',
+        route: 'form-1120-summary',
+        query,
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      } as Any,
+      { getFyo: () => f } as Any
+    ) as Promise<{ status?: number; payload: Any }>;
+  try {
+    const json = await view(A, { taxYear: '2025' });
+    const csv = await view(A, { taxYear: '2025', format: 'csv' });
+    const tool = await summary(A);
+    const agent = await view(A, { taxYear: '2025' }, AGENT);
+    const none = await view(A, { taxYear: '2025' }, null);
+    const bad = await view(A, { taxYear: '25' });
+    const sole = await view(P, { taxYear: '2025' });
+    t.deepEqual(
+      [
+        [json.status ?? 200, csv.status ?? 200],
+        json.payload.form1120.page1,
+        json.payload.form1120.scheduleM1.tie,
+        String(csv.payload.form1120.csv).split('\n')[0],
+        [agent.status, agent.payload.code],
+        none.status,
+        [bad.status, bad.payload.details?.field],
+        [sole.status, sole.payload.details?.reason],
+        (VIEW_ROUTES as readonly string[]).includes('form-1120-summary'),
+        VIEWER_VIEWS.has('form-1120-summary'),
+      ],
+      [
+        [200, 200],
+        tool.page1,
+        tool.scheduleM1.tie,
+        String(
+          (
+            (
+              await invokeAgentTool(A, 'get_form_1120_summary', {
+                taxYear: '2025',
+                format: 'csv',
+              })
+            ).result as Any
+          ).csv
+        ).split('\n')[0],
+        [403, 'FORBIDDEN'],
+        401,
+        [400, 'taxYear'],
+        [422, 'FORM_1120_NOT_A_C_CORPORATION'],
+        true,
+        true,
+      ],
+      'the tool’s answer under form1120; refusals as the tool’s; a viewer reads it too'
+    );
+  } finally {
+    if (was.approver === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = was.approver;
+    if (was.agent === undefined) delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    else process.env.PACIOLI_AGENT_TOOL_TOKEN = was.agent;
+  }
+  t.end();
+});
+
+test('#102 part 2 (r139b, verifier-2 r138 S4-1): total assets of exactly 10,000,000 take Schedule M-3; one cent less, M-1', async (t) => {
+  const X = await company('Synthetic Ten Million Corp', 'c-corp');
+  await own(X, 'Office Supplies', 'Indirect Expenses');
+  await post(X, '2025-01-02', [
+    ['Cash', 10000000, 0],
+    ['Sales', 0, 10000000],
+  ]);
+  const at = async () => {
+    const r = await summary(X);
+    return [
+      lFigures(r).filter((l: Any) => l[0] === '15'),
+      [r.schedules.M1, r.schedules.M3],
+      r.scheduleM1.state,
+    ];
+  };
+  const exactly = await at();
+  await post(X, '2025-12-30', [
+    ['Office Supplies', 0.01, 0],
+    ['Cash', 0, 0.01],
+  ]);
+  t.deepEqual(
+    [exactly, await at()],
+    [
+      [[['15', '0.00', '10000000.00']], ['M3Instead', 'required'], 'M3Instead'],
+      [[['15', '0.00', '9999999.99']], ['required', 'notRequired'], 'required'],
+    ],
+    '10,000,000 or more: M-3 [I-1120 (2025), Schedule M-3]'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r139b): estimated tax payments for Schedule J line 14, by installment; the account by name or the company’s', async (t) => {
+  const E = await company('Synthetic Estimates Corp', 'c-corp');
+  await own(E, 'Prepaid Federal Income Tax', 'Current Assets');
+  await own(E, 'Income Tax Deposits', 'Current Assets');
+  await own(E, 'State Income Tax Payable', 'Current Liabilities');
+  // The payroll pack's withholding liability: what employees owe, not
+  // the corporation's own tax.
+  await own(E, 'Federal Income Tax Withheld', 'Current Liabilities');
+  // Named "estimated tax", but the state's: not Schedule J line 14.
+  await own(E, 'Estimated Tax - State', 'Current Assets');
+  await own(E, 'Federal Income Tax Expense', 'Indirect Expenses');
+  const pay = (date: string, account: string, amount: number) =>
+    post(E, date, [
+      [account, amount, 0],
+      ['Cash', 0, amount],
+    ]);
+  await post(E, '2025-01-02', [
+    ['Cash', 100000, 0],
+    ['Sales', 0, 100000],
+  ]);
+  await pay('2025-04-15', 'Prepaid Federal Income Tax', 5000);
+  await pay('2025-06-16', 'Prepaid Federal Income Tax', 5000);
+  await pay('2025-12-15', 'Prepaid Federal Income Tax', 5000);
+  await pay('2026-01-15', 'Prepaid Federal Income Tax', 3000);
+  await pay('2025-11-01', 'Income Tax Deposits', 700);
+  await pay('2025-05-01', 'Federal Income Tax Withheld', 400);
+  await pay('2025-06-10', 'Estimated Tax - State', 900);
+  // Not payments: a reclass from another liability, and the accrual.
+  await post(E, '2025-08-01', [
+    ['Prepaid Federal Income Tax', 100, 0],
+    ['State Income Tax Payable', 0, 100],
+  ]);
+  await post(E, '2025-12-31', [
+    ['Federal Income Tax Expense', 15100, 0],
+    ['Prepaid Federal Income Tax', 0, 15100],
+  ]);
+  const et = async () => (await summary(E)).estimatedTax;
+  const set = async (account: string, estimatedTax: boolean | null) =>
+    (
+      await invokeAgentTool(E, 'set_account_form_1120_line', {
+        idempotencyKey: `form1120-key-${++seq}`,
+        agentId: 'f1120-agent',
+        reason: 'form 1120 test',
+        account,
+        estimatedTax,
+      })
+    ).result as Any;
+  const shape = (x: Any) => [
+    x.accounts.map((a: Any) => [a.account, a.by]),
+    x.payments.map((p: Any) => [p.date, p.account, p.amount, p.installment]),
+    x.installments.map((i: Any) => [i.installment, i.printed, i.due, i.paid]),
+    x.total,
+  ];
+  const byName = shape(await et());
+  const on = await set('Income Tax Deposits', true);
+  const both = shape(await et());
+  const off = await set('Prepaid Federal Income Tax', false);
+  const deposits = shape(await et());
+  await set('Prepaid Federal Income Tax', null);
+  await set('Income Tax Deposits', null);
+  const none = await summary(S);
+  t.deepEqual(
+    [
+      byName,
+      [on.changed, on.after.estimatedTax, on.after.line],
+      both[3],
+      [off.after.estimatedTax, deposits],
+      shape(await et()),
+      [none.estimatedTax.accounts, none.estimatedTax.note],
+      [
+        installmentDues('2025-01-01', usLegalHolidays),
+        installmentDues('2025-07-01', usLegalHolidays),
+        installmentDues('2022-01-01', (y) =>
+          y === 2022 ? ['2022-04-15'] : null
+        ),
+        installmentDues('2027-01-01', usLegalHolidays),
+      ].map((ds) => ds.map((d) => [d.printed, d.due, d.holidaysKnown])),
+    ],
+    [
+      [
+        [['Prepaid Federal Income Tax', 'name']],
+        [
+          ['2025-04-15', 'Prepaid Federal Income Tax', '5000.00', 1],
+          ['2025-06-16', 'Prepaid Federal Income Tax', '5000.00', 2],
+          ['2025-12-15', 'Prepaid Federal Income Tax', '5000.00', 4],
+        ],
+        [
+          [1, '2025-04-15', '2025-04-15', '5000.00'],
+          [2, '2025-06-15', '2025-06-16', '5000.00'],
+          [3, '2025-09-15', '2025-09-15', '0.00'],
+          [4, '2025-12-15', '2025-12-15', '5000.00'],
+        ],
+        '15000.00',
+      ],
+      [true, { own: 'yes', holds: true, by: 'company' }, '6'],
+      '15700.00',
+      [
+        { own: 'no', holds: false, by: 'company' },
+        [
+          [['Income Tax Deposits', 'company']],
+          [['2025-11-01', 'Income Tax Deposits', '700.00', 4]],
+          [
+            [1, '2025-04-15', '2025-04-15', '0.00'],
+            [2, '2025-06-15', '2025-06-16', '0.00'],
+            [3, '2025-09-15', '2025-09-15', '0.00'],
+            [4, '2025-12-15', '2025-12-15', '700.00'],
+          ],
+          '700.00',
+        ],
+      ],
+      byName,
+      [
+        [],
+        'No account holds the federal income tax payments yet: set the account that holds them. Pacioli doesn’t guess.',
+      ],
+      [
+        [
+          ['2025-04-15', '2025-04-15', true],
+          ['2025-06-15', '2025-06-16', true],
+          ['2025-09-15', '2025-09-15', true],
+          ['2025-12-15', '2025-12-15', true],
+        ],
+        [
+          ['2025-10-15', '2025-10-15', true],
+          ['2025-12-15', '2025-12-15', true],
+          ['2026-03-15', '2026-03-16', true],
+          ['2026-06-15', '2026-06-15', true],
+        ],
+        // Emancipation Day observed on Friday 2022-04-15: Monday 04-18.
+        [
+          ['2022-04-15', '2022-04-18', true],
+          ['2022-06-15', '2022-06-15', true],
+          ['2022-09-15', '2022-09-15', true],
+          ['2022-12-15', '2022-12-15', true],
+        ],
+        // A year without the holiday table: weekends only, and said.
+        [
+          ['2027-04-15', '2027-04-15', false],
+          ['2027-06-15', '2027-06-15', false],
+          ['2027-09-15', '2027-09-15', false],
+          ['2027-12-15', '2027-12-15', false],
+        ],
+      ],
+    ],
+    'by name; 06-16 is the 2nd installment’s (06-15 a Sunday); next year’s and non-cash debits left out; the company’s yes and no; none: never guessed'
+  );
+  t.deepEqual(
+    [
+      await refusal(set('Federal Income Tax Expense', true)),
+      await refusal(
+        invokeAgentTool(E, 'set_account_form_1120_line', {
+          idempotencyKey: `form1120-key-${++seq}`,
+          agentId: 'f1120-agent',
+          reason: 'form 1120 test',
+          account: 'Cash',
+        })
+      ),
+    ],
+    [
+      [
+        'VALIDATION_ERROR',
+        'estimatedTax',
+        'estimatedTax: the federal income tax payments are held on an asset or liability account; "Federal Income Tax Expense" is an expense account. A payment booked to an expense isn’t read as an estimated tax payment: move it to an asset account such as Prepaid Federal Income Tax and set that one, or your preparer enters it.',
+      ],
+      ['VALIDATION_ERROR', 'line', 'line: give line, estimatedTax, or both'],
+    ],
+    'estimatedTax on an expense account, and a call with neither, refused'
   );
   t.end();
 });

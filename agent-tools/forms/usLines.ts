@@ -262,12 +262,248 @@ export interface EquityMovement {
    * internal (only the given accounts: a transfer among them, such as
    * Dividends Paid closed to Retained Earnings). An entry whose other side
    * is of several kinds gives one movement per kind, split by what each
-   * gave (r138c).
+   * gave (r138c). A debit through a liability (a dividend declared to
+   * Dividends Payable) is the kind of what settled the liability in the
+   * span: cash or property; what is still open at the span's end stays
+   * cash (r139).
    */
   kind: 'cash' | 'property' | 'stock' | 'other' | 'internal';
   party: string | null;
   referenceType: string;
   referenceName: string;
+  /**
+   * core2 r139 (shared with Form 1120-S, tools-dev's 16d): on every
+   * movement that went through a liability, how much of it the span
+   * settled in cash (cash, bank, a receivable) or property (other
+   * assets), and how much is still open at the span's end (in a cash
+   * movement; 0 when settled). Dollars.
+   */
+  settledBy?: { cash: string; property: string; open: string };
+  /**
+   * core2 r139b (Product/UX r138c S4): the accounts on the entry's other
+   * side (outside the given accounts), by name; [] for an internal move.
+   */
+  against: string[];
+}
+
+type Settle = 'lcash' | 'lproperty' | 'open';
+interface Chunk {
+  date: string;
+  party: string;
+  kind: 'lcash' | 'lproperty';
+  left: bigint;
+  referenceType: string;
+  referenceName: string;
+}
+/**
+ * A declaration on a liability: an entry's credits to it for one party
+ * (an entry that also debits a movement account), or what it owed a party
+ * at the span's start (`opening`).
+ */
+interface Declaration {
+  account: string;
+  party: string;
+  date: string;
+  opening: boolean;
+  amount: bigint;
+  got: Map<Settle, bigint>;
+  paid: { chunk: Chunk; amount: bigint }[];
+}
+const declKey = (ref: string, account: string, party: string) =>
+  `${ref}|${account}|${party}`;
+
+/**
+ * core2 r139, r139d (tools-dev's proposal on Product/UX r154): the span's
+ * settlements of each liability (single-kind chunks: cash for cash, bank,
+ * a receivable; property for other assets; one settled by anything else
+ * is no chunk, so it stays open; a debit in an entry touching
+ * `movementAccounts` is a reversal, no chunk), allocated once, up front,
+ * to its declarations: what was owed at the span's start (before it, or on
+ * an Opening Entry starting the books on its first day; per party) is the
+ * oldest. First each chunk naming a party goes to that party's open
+ * declarations, oldest first; then each declaration, oldest first, takes
+ * what's left in date order, a declaration with a party only chunks with
+ * none or its own. A payment made before the declaration counts.
+ */
+async function settlementPlan(
+  fyo: Fyo,
+  chart: CorpChart,
+  liabilities: readonly string[],
+  span: { fromDate: string; toDate: string },
+  movementAccounts: ReadonlySet<string>,
+  cents: (v: unknown) => bigint,
+  /** The Opening Entry starting the books on the span's first day. */
+  openingRefs: ReadonlySet<string>
+): Promise<Map<string, Declaration>> {
+  const plan = new Map<string, Declaration>();
+  if (!liabilities.length) return plan;
+  const LEDGER = ModelNameEnum.AccountingLedgerEntry;
+  const fields = [
+    'account',
+    'date',
+    'debit',
+    'credit',
+    'party',
+    'referenceType',
+    'referenceName',
+  ];
+  const owed = new Map<string, bigint>();
+  const owe = (r: Record<string, unknown>) => {
+    const k = `${String(r.account)}|${(r.party as string) || ''}`;
+    owed.set(k, (owed.get(k) ?? 0n) + cents(r.credit) - cents(r.debit));
+  };
+  for (const r of (await fyo.db.getAllRaw(LEDGER, {
+    fields: ['account', 'party', 'debit', 'credit'],
+    filters: {
+      reverted: false,
+      account: ['in', [...liabilities]],
+      date: ['<', span.fromDate],
+    },
+  })) as Record<string, unknown>[])
+    owe(r);
+  const rows = (await fyo.db.getAllRaw(LEDGER, {
+    fields,
+    filters: {
+      reverted: false,
+      account: ['in', [...liabilities]],
+      date: ['>=', span.fromDate, '<', nextDay(span.toDate)],
+    },
+    orderBy: ['date', 'created'],
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  for (const r of rows) if (openingRefs.has(String(r.referenceName))) owe(r);
+  const live = rows.filter((r) => !openingRefs.has(String(r.referenceName)));
+  const refs = [...new Set(live.map((r) => String(r.referenceName)))];
+  const sides = refs.length
+    ? ((await fyo.db.getAllRaw(LEDGER, {
+        fields: [
+          'account',
+          'debit',
+          'credit',
+          'referenceType',
+          'referenceName',
+        ],
+        filters: { reverted: false, referenceName: ['in', refs] },
+      })) as Record<string, unknown>[])
+    : [];
+  const entryOf = (r: Record<string, unknown>) =>
+    sides.filter(
+      (o) =>
+        String(o.referenceType) === String(r.referenceType) &&
+        String(o.referenceName) === String(r.referenceName)
+    );
+  const chunks = new Map<string, Chunk[]>();
+  const decls = new Map<string, Declaration[]>();
+  // What was owed at the start: the oldest declarations.
+  for (const [k, amount] of owed) {
+    if (amount <= 0n) continue;
+    const [account, party] = k.split('|');
+    const d: Declaration = {
+      account,
+      party,
+      date: '',
+      opening: true,
+      amount,
+      got: new Map(),
+      paid: [],
+    };
+    plan.set(declKey('opening', account, party), d);
+    decls.set(account, [...(decls.get(account) ?? []), d]);
+  }
+  for (const r of live) {
+    const account = String(r.account);
+    const net = cents(r.credit) - cents(r.debit);
+    const entry = entryOf(r);
+    const declares = entry.some((o) => movementAccounts.has(String(o.account)));
+    if (net > 0n) {
+      if (!declares) continue;
+      const party = (r.party as string) || '';
+      const key = declKey(
+        `${String(r.referenceType)}|${String(r.referenceName)}`,
+        account,
+        party
+      );
+      const had = plan.get(key);
+      if (had) {
+        had.amount += net;
+        continue;
+      }
+      const d: Declaration = {
+        account,
+        party,
+        date: day(r.date),
+        opening: false,
+        amount: net,
+        got: new Map(),
+        paid: [],
+      };
+      plan.set(key, d);
+      decls.set(account, [...(decls.get(account) ?? []), d]);
+      continue;
+    }
+    if (net >= 0n || declares) continue;
+    const by = new Map<'lcash' | 'lproperty' | 'other', bigint>();
+    for (const o of entry) {
+      if (String(o.account) === account) continue;
+      const w = cents(o.credit) - cents(o.debit);
+      if (w <= 0n) continue;
+      const a = chart.get(String(o.account));
+      const k =
+        a &&
+        (a.accountType === 'Cash' ||
+          a.accountType === 'Bank' ||
+          a.accountType === 'Receivable')
+          ? 'lcash'
+          : a?.rootType === 'Asset'
+          ? 'lproperty'
+          : 'other';
+      by.set(k, (by.get(k) ?? 0n) + w);
+    }
+    if (!by.size) continue;
+    const q = chunks.get(account) ?? [];
+    for (const [kind, part] of splitByWeight(-net, by, [
+      'lcash',
+      'lproperty',
+      'other',
+    ]))
+      if (kind !== 'other')
+        q.push({
+          date: day(r.date),
+          party: (r.party as string) || '',
+          kind,
+          left: part,
+          referenceType: String(r.referenceType),
+          referenceName: String(r.referenceName),
+        });
+    chunks.set(account, q);
+  }
+  const take = (d: Declaration, c: Chunk) => {
+    const open = d.amount - [...d.got.values()].reduce((t, x) => t + x, 0n);
+    const x = c.left < open ? c.left : open;
+    if (x <= 0n) return;
+    c.left -= x;
+    d.got.set(c.kind, (d.got.get(c.kind) ?? 0n) + x);
+    d.paid.push({ chunk: c, amount: x });
+  };
+  for (const [account, ds] of decls) {
+    const q = chunks.get(account) ?? [];
+    // Named settlements to their own party's declarations first.
+    for (const c of q)
+      if (c.party)
+        for (const d of ds) {
+          if (c.left <= 0n) break;
+          if (d.party === c.party) take(d, c);
+        }
+    for (const d of ds)
+      for (const c of q)
+        if (c.left > 0n && (!d.party || !c.party || c.party === d.party))
+          take(d, c);
+    for (const d of ds) {
+      const open = d.amount - [...d.got.values()].reduce((t, x) => t + x, 0n);
+      if (open > 0n) d.got.set('open', open);
+    }
+  }
+  return plan;
 }
 
 const day = (v: unknown) => new Date(String(v)).toISOString().slice(0, 10);
@@ -324,7 +560,14 @@ export async function equityMovements(
   );
   const refs = [...new Set(rows.map((r) => String(r.referenceName)))];
   const others = (await fyo.db.getAllRaw(LEDGER, {
-    fields: ['account', 'debit', 'credit', 'referenceType', 'referenceName'],
+    fields: [
+      'account',
+      'debit',
+      'credit',
+      'party',
+      'referenceType',
+      'referenceName',
+    ],
     filters: { reverted: false, referenceName: ['in', refs] },
   })) as Record<string, unknown>[];
   const set = new Set(accounts);
@@ -373,30 +616,75 @@ export async function equityMovements(
     return 'other';
   };
   /**
-   * The entry's other side, by kind, weighed by what it gave against a
-   * movement on `side` (verifier-2 r138 S3-2: a dividend paid partly in
-   * cash and partly in property is split by its credits).
+   * verifier-2 r138 S3-2: a dividend paid partly in cash and partly in
+   * property is split by its credits.
    */
-  const weights = (type: string, name: string, side: 'debit' | 'credit') => {
-    const by = new Map<Exclude<Kind, 'internal'>, bigint>();
-    let any = false;
-    for (const o of others) {
-      if (
-        String(o.referenceType) !== type ||
-        String(o.referenceName) !== name ||
-        set.has(String(o.account))
-      )
-        continue;
-      any = true;
-      const w =
-        side === 'debit'
-          ? cents(o.credit) - cents(o.debit)
-          : cents(o.debit) - cents(o.credit);
+  const isLiability = (name: string) =>
+    chart.get(name)?.rootType === 'Liability';
+  const plan = await settlementPlan(
+    fyo,
+    chart,
+    [
+      ...new Set(
+        others
+          .map((o) => String(o.account))
+          .filter((a) => !set.has(a) && isLiability(a))
+      ),
+    ],
+    span,
+    set,
+    cents,
+    opening
+  );
+  /**
+   * The entry's other side, by kind, weighed by what it gave against a
+   * movement on `side`. A declaration through a liability takes what
+   * settled it (core2 r139). r139d (tools-dev, Product/UX r154 S2-1): a
+   * movement naming a party takes only the entry's liability rows naming
+   * that party; with none, the unnamed ones; with none either, all.
+   */
+  const weights = (
+    type: string,
+    name: string,
+    side: 'debit' | 'credit',
+    party: string
+  ) => {
+    const by = new Map<Exclude<Kind, 'internal'> | Settle, bigint>();
+    const entry = others.filter(
+      (o) =>
+        String(o.referenceType) === type &&
+        String(o.referenceName) === name &&
+        !set.has(String(o.account))
+    );
+    const gave = (o: Record<string, unknown>) =>
+      side === 'debit'
+        ? cents(o.credit) - cents(o.debit)
+        : cents(o.debit) - cents(o.credit);
+    const declared = (o: Record<string, unknown>) =>
+      side === 'debit' && isLiability(String(o.account)) && gave(o) > 0n;
+    const liab = entry.filter(declared);
+    const partyOf = (o: Record<string, unknown>) => (o.party as string) || '';
+    const named = party ? liab.filter((o) => partyOf(o) === party) : [];
+    const unnamed = party ? liab.filter((o) => !partyOf(o)) : [];
+    const use = named.length ? named : unnamed.length ? unnamed : liab;
+    const seen = new Set<string>();
+    for (const o of use) {
+      const account = String(o.account);
+      const key = declKey(`${type}|${name}`, account, partyOf(o));
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const d = plan.get(key);
+      const got: Map<Settle, bigint> = d?.got ?? new Map([['open', gave(o)]]);
+      for (const [k, x] of got) by.set(k, (by.get(k) ?? 0n) + x);
+    }
+    for (const o of entry) {
+      if (declared(o)) continue;
+      const w = gave(o);
       if (w <= 0n) continue;
       const k = kindOfAccount(String(o.account));
       by.set(k, (by.get(k) ?? 0n) + w);
     }
-    return { any, by };
+    return { any: entry.length > 0, by };
   };
   const out: EquityMovement[] = [];
   for (const r of rows) {
@@ -408,15 +696,28 @@ export async function equityMovements(
     if (net === 0n) continue;
     const side: 'debit' | 'credit' = net > 0n ? 'debit' : 'credit';
     const amount = net < 0n ? -net : net;
+    const against = [
+      ...new Set(
+        others
+          .filter(
+            (o) =>
+              String(o.referenceType) === type &&
+              String(o.referenceName) === name &&
+              !set.has(String(o.account))
+          )
+          .map((o) => String(o.account))
+      ),
+    ].sort((a, b) => a.localeCompare(b));
     const base = {
       date: day(r.date),
       account: String(r.account),
+      against,
       side,
       party: (r.party as string) || null,
       referenceType: type,
       referenceName: name,
     };
-    const { any, by } = weights(type, name, side);
+    const { any, by } = weights(type, name, side, (r.party as string) || '');
     if (!any) {
       out.push({ ...base, amount: fromCents(amount), kind: 'internal' });
       continue;
@@ -425,11 +726,175 @@ export async function equityMovements(
       out.push({ ...base, amount: fromCents(amount), kind: 'other' });
       continue;
     }
-    for (const [kind, part] of splitByWeight(amount, by))
-      out.push({ ...base, amount: fromCents(part), kind });
+    const parts = new Map(splitByWeight(amount, by, WEIGHT_ORDER));
+    const through = ['lcash', 'lproperty', 'open'].some((k) =>
+      by.has(k as Settle)
+    );
+    const got = (k: Exclude<Kind, 'internal'> | Settle) => parts.get(k) ?? 0n;
+    for (const kind of KIND_ORDER) {
+      const part =
+        kind === 'cash'
+          ? got('cash') + got('lcash') + got('open')
+          : kind === 'property'
+          ? got('property') + got('lproperty')
+          : got(kind);
+      if (part === 0n) continue;
+      const via =
+        kind === 'cash'
+          ? got('lcash') + got('open')
+          : kind === 'property'
+          ? got('lproperty')
+          : 0n;
+      out.push({
+        ...base,
+        amount: fromCents(part),
+        kind,
+        ...(through && via !== 0n
+          ? {
+              settledBy: {
+                cash: fromCents(kind === 'cash' ? got('lcash') : 0n),
+                property: fromCents(
+                  kind === 'property' ? got('lproperty') : 0n
+                ),
+                open: fromCents(kind === 'cash' ? got('open') : 0n),
+              },
+            }
+          : {}),
+      });
+    }
   }
   return out;
 }
+
+/** A liability named for dividends or distributions owed. */
+export const DISTRIBUTIONS_PAYABLE_WORDS =
+  /\b(dividends?|distributions?)\b.*\bpayable\b/i;
+
+export interface PaidFromOpening {
+  date: string;
+  /** The liability. */
+  account: string;
+  party: string | null;
+  amount: string;
+  kind: 'cash' | 'property';
+  referenceType: string;
+  referenceName: string;
+}
+
+/**
+ * core2 r139d (tools-dev's proposal, Product/UX r154 S2-2): the span's
+ * payments of what a distributions payable owed at the span's start, oldest
+ * first, by what paid them. Opt-in: `equityMovements` is unchanged (on a
+ * C corporation's book Schedule M-2 a dividend counts when declared; an
+ * S corporation's distribution counts when made).
+ *
+ * The liabilities: a liability named for dividends or distributions
+ * payable (`DISTRIBUTIONS_PAYABLE_WORDS`; an Opening Entry can't show its
+ * declaration), or one credited before the span in an entry that debits
+ * one of `accounts`, never Accounts Payable (its trade balance isn't a
+ * distribution). What each owed at the start is paid down as in
+ * `equityMovements`: per party when the owed rows name one.
+ */
+export async function paidFromOpening(
+  fyo: Fyo,
+  chart: CorpChart,
+  accounts: readonly string[],
+  span: { fromDate: string; toDate: string }
+): Promise<PaidFromOpening[]> {
+  if (!accounts.length) return [];
+  const LEDGER = ModelNameEnum.AccountingLedgerEntry;
+  const set = new Set(accounts);
+  const cents = (v: unknown) =>
+    toCents(
+      fyo
+        .pesa(String(v ?? 0))
+        .abs()
+        .round(2)
+    );
+  const liabilities = new Set<string>();
+  for (const a of chart.values())
+    if (
+      !a.isGroup &&
+      a.rootType === 'Liability' &&
+      DISTRIBUTIONS_PAYABLE_WORDS.test(a.name)
+    )
+      liabilities.add(a.name);
+  const earlier = (await fyo.db.getAllRaw(LEDGER, {
+    fields: ['referenceName', 'debit', 'credit'],
+    filters: {
+      reverted: false,
+      account: ['in', [...accounts]],
+      date: ['<', span.fromDate],
+    },
+  })) as Record<string, unknown>[];
+  const refs = [
+    ...new Set(
+      earlier
+        .filter((r) => cents(r.debit) > cents(r.credit))
+        .map((r) => String(r.referenceName))
+    ),
+  ];
+  if (refs.length)
+    for (const o of (await fyo.db.getAllRaw(LEDGER, {
+      fields: ['account', 'debit', 'credit'],
+      filters: { reverted: false, referenceName: ['in', refs] },
+    })) as Record<string, unknown>[]) {
+      const a = chart.get(String(o.account));
+      if (
+        a &&
+        a.rootType === 'Liability' &&
+        a.accountType !== 'Payable' &&
+        !set.has(a.name) &&
+        cents(o.credit) > cents(o.debit)
+      )
+        liabilities.add(a.name);
+    }
+  const opening = new Set(
+    (await bookStartOpeningRowsOn(fyo, span.fromDate)).map(
+      (r) => r.referenceName
+    )
+  );
+  const plan = await settlementPlan(
+    fyo,
+    chart,
+    [...liabilities].sort((a, b) => a.localeCompare(b)),
+    span,
+    set,
+    cents,
+    opening
+  );
+  const out: PaidFromOpening[] = [];
+  for (const d of plan.values()) {
+    if (!d.opening) continue;
+    for (const { chunk: c, amount } of d.paid)
+      out.push({
+        date: c.date,
+        account: d.account,
+        party: d.party || c.party || null,
+        amount: fromCents(amount),
+        kind: c.kind === 'lcash' ? 'cash' : 'property',
+        referenceType: c.referenceType,
+        referenceName: c.referenceName,
+      });
+  }
+  return out.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      a.account.localeCompare(b.account) ||
+      a.referenceName.localeCompare(b.referenceName)
+  );
+}
+
+/** The split's order: ties to the books' own kinds first. */
+const WEIGHT_ORDER: readonly (Exclude<Kind, 'internal'> | Settle)[] = [
+  'cash',
+  'lcash',
+  'open',
+  'property',
+  'lproperty',
+  'stock',
+  'other',
+];
 
 type Kind = EquityMovement['kind'];
 
@@ -451,11 +916,12 @@ const KIND_ORDER: readonly Exclude<Kind, 'internal'>[] = [
  * `amount` split across the kinds in proportion to their weights, to the
  * cent, largest remainder (ties in KIND_ORDER), so the parts add up to it.
  */
-export function splitByWeight(
+export function splitByWeight<K extends string = Exclude<Kind, 'internal'>>(
   amount: bigint,
-  by: Map<Exclude<Kind, 'internal'>, bigint>
-): [Exclude<Kind, 'internal'>, bigint][] {
-  const kinds = KIND_ORDER.filter((k) => by.has(k));
+  by: Map<K, bigint>,
+  order: readonly K[] = KIND_ORDER as readonly string[] as readonly K[]
+): [K, bigint][] {
+  const kinds = order.filter((k) => by.has(k));
   const total = kinds.reduce((t, k) => t + (by.get(k) as bigint), 0n);
   const parts = kinds.map((k) => {
     const x = amount * (by.get(k) as bigint);

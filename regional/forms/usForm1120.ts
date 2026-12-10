@@ -11,6 +11,7 @@
  * FORM_1120_YEARS are answered; adding one is a row here and its pins
  * (plan-102-form1120.md §5). Pacioli files nothing.
  */
+import { FEDERAL_TAX_UNSAID_WORDS } from './usCorpLines';
 import type { CorpKey, LKey, SmallCorporationLimit } from './usCorpLines';
 
 export { fromCents, toCents } from './us990';
@@ -71,6 +72,17 @@ export interface Form1120Year {
   places: Readonly<Record<CorpKey, Form1120Place>>;
   scheduleL: readonly ScheduleLLine[];
   m2: readonly { line: string; label: string }[];
+  /**
+   * Schedule M-1 as printed (core2 r139). account: from the books'
+   * book-to-tax items; total: worked out; listed: the preparer's, never
+   * computed (a figure Pacioli doesn't have: tax depreciation, the
+   * charity limit, capital loss limits, income not on the books).
+   */
+  m1: readonly {
+    line: string;
+    label: string;
+    kind: 'account' | 'total' | 'listed';
+  }[];
   limits: readonly Form1120Limit[];
 }
 
@@ -87,6 +99,7 @@ export const OUTSIDE_WHY = {
   entertainment: `entertainment: generally not deductible (${I2025}, Line 26, "Travel, meals, and entertainment")`,
   assetDisposal:
     "the books' gain or loss on a business asset sold or disposed of: line 9 takes Form 4797's figure, from the tax basis the preparer keeps, not this account's",
+  taxExemptInterest: `tax-exempt interest: not income on page 1 (${I2025}, Line 5: "Report tax-exempt interest on Schedule K, item 9"); Schedule M-1 line 7 takes it out`,
   company:
     'set outside Form 1120 for this company (set_account_form_1120_line)',
 } as const;
@@ -188,6 +201,7 @@ export const FORM_1120_YEARS: readonly Form1120Year[] = [
       costOfGoodsSold: { line: '2' },
       dividendIncome: { line: '4' },
       interestIncome: { line: '5' },
+      taxExemptInterest: { outside: OUTSIDE_WHY.taxExemptInterest },
       rentIncome: { line: '6' },
       royaltyIncome: { line: '7' },
       capitalGains: { line: '8' },
@@ -362,6 +376,53 @@ export const FORM_1120_YEARS: readonly Form1120Year[] = [
         total: 'liabilitiesAndEquity',
       },
     ],
+    // Copied from [F-1120] Schedule M-1, Reconciliation of Income (Loss)
+    // per Books With Income per Return.
+    m1: [
+      { line: '1', label: 'Net income (loss) per books', kind: 'total' },
+      { line: '2', label: 'Federal income tax per books', kind: 'account' },
+      {
+        line: '3',
+        label: 'Excess of capital losses over capital gains',
+        kind: 'listed',
+      },
+      {
+        line: '4',
+        label:
+          'Income subject to tax not recorded on books this year (itemize)',
+        kind: 'listed',
+      },
+      {
+        line: '5',
+        label:
+          'Expenses recorded on books this year not deducted on this return (itemize)',
+        kind: 'account',
+      },
+      { line: '5a', label: 'Depreciation', kind: 'listed' },
+      { line: '5b', label: 'Charitable contributions', kind: 'listed' },
+      { line: '5c', label: 'Travel and entertainment', kind: 'account' },
+      { line: '6', label: 'Add lines 1 through 5', kind: 'total' },
+      {
+        line: '7',
+        label:
+          'Income recorded on books this year not included on this return (itemize)',
+        kind: 'account',
+      },
+      {
+        line: '8',
+        label:
+          'Deductions on this return not charged against book income this year (itemize)',
+        kind: 'listed',
+      },
+      { line: '8a', label: 'Depreciation', kind: 'listed' },
+      { line: '8b', label: 'Charitable contributions', kind: 'listed' },
+      { line: '9', label: 'Add lines 7 and 8', kind: 'total' },
+      {
+        line: '10',
+        label: 'Income (page 1, line 28)—line 6 less line 9',
+        kind: 'total',
+      },
+    ],
     m2: [
       { line: '1', label: 'Balance at beginning of year' },
       { line: '2', label: 'Net income (loss) per books' },
@@ -437,6 +498,71 @@ export function limitOf(
 ): Form1120Limit {
   return y.limits.find((l) => l.id === id) as Form1120Limit;
 }
+
+/**
+ * core2 r139 (#102 part 2, plan §6): the account holding the federal
+ * income tax payments. The company's `Account.form1120EstimatedTax` ("yes"
+ * or "no") first; else an asset or liability named for them, never one
+ * named for another tax or for what is withheld from others.
+ */
+export const ESTIMATED_TAX_FIELD = 'form1120EstimatedTax';
+export const ESTIMATED_TAX_WORDS =
+  /\b(estimated|prepaid) (federal )?(income )?tax|\bfederal income tax(es)? (payable|prepaid|receivable|deposits?)|^income tax(es)? (payable|prepaid|receivable)/i;
+export const NOT_ESTIMATED_TAX_WORDS =
+  /withh?eld|withholding|employee|employer|\b(state|local|city|sales|payroll|property|franchise)\b/i;
+
+/** [I-1120 (2025)], word for word. */
+export const ESTIMATED_TAX_SOURCE = `${I2025}, Estimated Tax Payments: "The installments are due by the 15th day of the 4th, 6th, 9th, and 12th months of the tax year. If any date falls on a Saturday, Sunday, or legal holiday, the installment is due on the next regular business day."; Schedule J, Line 14: "Enter any estimated tax payments the corporation made for the current tax year."`;
+
+/**
+ * The four installments: printed, the 15th of the tax year's 4th, 6th,
+ * 9th and 12th months from its first day (YYYY-MM-DD); due, moved past a
+ * Saturday, Sunday or legal holiday to the next business day [I-1120
+ * (2025)]. core2 r139d (Product/UX r139b S2): the holidays are the
+ * year's US legal holidays (the payroll table's, Pub 15 §11; IRC §7503
+ * counts the District of Columbia's), given by `holidays`; a year it
+ * doesn't hold (null) is moved past weekends only, and says so.
+ */
+export function installmentDues(
+  firstDay: string,
+  holidays: (year: number) => readonly string[] | null = () => null
+): { printed: string; due: string; holidaysKnown: boolean }[] {
+  const y = Number(firstDay.slice(0, 4));
+  const m = Number(firstDay.slice(5, 7)) - 1;
+  return [3, 5, 8, 11].map((k) => {
+    const t = m + k;
+    const yy = y + Math.floor(t / 12);
+    const mm = (t % 12) + 1;
+    const printed = `${yy}-${String(mm).padStart(2, '0')}-15`;
+    let due = printed;
+    let known = true;
+    for (;;) {
+      const d = new Date(`${due}T00:00:00.000Z`);
+      const list = holidays(d.getUTCFullYear());
+      if (!list) known = false;
+      const wd = d.getUTCDay();
+      if (wd !== 0 && wd !== 6 && !list?.includes(due)) break;
+      d.setUTCDate(d.getUTCDate() + 1);
+      due = d.toISOString().slice(0, 10);
+    }
+    return { printed, due, holidaysKnown: known };
+  });
+}
+
+/**
+ * core2 r139c (Product/UX r139 S3, S4-2): why an account is on no line,
+ * in words for people (no tool name). A federal tax name that says
+ * neither income tax nor a deductible kind gets the choice.
+ */
+export const UNMAPPED_WHY = 'on no line yet: choose its Form 1120 line';
+export const FEDERAL_TAX_UNSAID_WHY =
+  'a federal tax that doesn’t say which: federal income tax isn’t deductible (outside; Schedule M-1 line 2), while a deductible federal tax (excise, highway use, fuel, FUTA) goes on line 17. Choose which this account is.';
+
+/** The why for an account on no line. */
+export const unmappedWhy = (name: string, rootType: string) =>
+  rootType === 'Expense' && FEDERAL_TAX_UNSAID_WORDS.test(name)
+    ? FEDERAL_TAX_UNSAID_WHY
+    : UNMAPPED_WHY;
 
 /** The value of `Account.form1120Line` that keeps an account off the return. */
 export const OUTSIDE = 'outside';

@@ -367,6 +367,10 @@
           "label": "Schedule K 12a Cash charitable contributions"
         },
         {
+          "value": "K16a",
+          "label": "Schedule K 16a Tax-exempt interest income"
+        },
+        {
           "value": "K16c",
           "label": "Schedule K 16c Nondeductible expenses"
         },
@@ -513,6 +517,26 @@
         {
           "value": "27",
           "label": "27 Less cost of treasury stock"
+        }
+      ]
+    },
+    {
+      "fieldname": "form1120EstimatedTax",
+      "label": "Holds Federal Estimated Tax Payments (Form 1120)",
+      "fieldtype": "Select",
+      "hidden": true,
+      "options": [
+        {
+          "value": "",
+          "label": "Default (by name)"
+        },
+        {
+          "value": "yes",
+          "label": "Yes"
+        },
+        {
+          "value": "no",
+          "label": "No"
         }
       ]
     }

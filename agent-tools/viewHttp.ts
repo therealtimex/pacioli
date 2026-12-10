@@ -397,6 +397,9 @@ export const VIEW_ROUTES = [
   'form-990-summary',
   // #99: the Schedule C summary (preview).
   'schedule-c-summary',
+  // #102 part 2 (core2 r139e, lead): the Form 1120 summary (preview),
+  // as Schedule C's.
+  'form-1120-summary',
   // #103 round 4 (task 103p): US payroll taxes, previews.
   'payroll-liabilities',
   'deposit-schedule',
@@ -1307,6 +1310,15 @@ const scheduleCQuery = s.object({
   format: s.optional(s.enum(['json', 'csv'] as const)),
   nec: s.optional(s.money({})),
   k: s.optional(s.money({})),
+});
+// #102 part 2 (core2 r139e): the Form 1120 summary, as get_form_1120_summary.
+const form1120Query = s.object({
+  taxYear: s.string({
+    pattern: /^\d{4}$/,
+    patternHint:
+      'a tax year, e.g. 2025: the calendar year or the fiscal year that begins in it',
+  }),
+  format: s.optional(s.enum(['json', 'csv'] as const)),
 });
 // #91: donor contributions and the acknowledgment check, per calendar year.
 const yearQuery = {
@@ -2756,6 +2768,21 @@ const ROUTES: Record<
           format: q.format,
           received1099: received.length ? received : undefined,
         })
+      ),
+    };
+  },
+
+  /** #102 part 2 (core2 r139e, lead): read as get_form_1120_summary. */
+  async 'form-1120-summary'(fyo, query) {
+    const q = parse<InferShape<typeof form1120Query.shape>>(
+      form1120Query,
+      query
+    );
+    return {
+      form1120: await read(
+        fyo,
+        'get_form_1120_summary',
+        defined({ taxYear: q.taxYear, format: q.format })
       ),
     };
   },

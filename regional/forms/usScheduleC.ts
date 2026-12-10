@@ -9,6 +9,11 @@
  * 16b, vehicle loan interest), and its rules cite the IRS page they come
  * from. Pacioli files nothing.
  */
+
+import {
+  FEDERAL_INCOME_TAX_WORDS,
+  FEDERAL_TAX_UNSAID_WORDS,
+} from './usCorpLines';
 export { fromCents, toCents } from './us990';
 
 export const SCHEDULE_C_PREVIEW_NOTE =
@@ -370,27 +375,26 @@ export interface DefaultLine {
 }
 
 const ENTERTAINMENT =
-  'entertainment: not deductible, never on lines 24a or 24b (Instructions for Schedule C, Line 24b)';
+  'entertainment: not deductible, never on lines 24a or 24b (Instructions for Schedule C (2026), Line 24b)';
 /**
  * core2 r138c (the lead): federal income tax is the owner's, never a
- * Schedule C deduction (Instructions for Schedule C, Line 23: "Do not
+ * Schedule C deduction (Instructions for Schedule C (2026), Line 23: "Do not
  * deduct the following. Federal income taxes, including your
  * self-employment tax.").
  */
 const FEDERAL_INCOME_TAX =
-  'federal income tax, the self-employment tax included: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following")';
-// Income tax only (core2 r138e, verifier-2 r138d S3-1): Line 23 deducts
-// "Federal highway use tax." and "Federal unemployment tax paid.", and a
-// business's federal excise and fuel taxes are taxes on 23 too.
-const FEDERAL_INCOME_TAX_WORDS =
-  /federal\b.*\bincome tax|income tax(es)? expense|provision for income tax/i;
+  'federal income tax, the self-employment tax included: not deductible on Schedule C (Instructions for Schedule C (2026), Line 23, "Do not deduct the following")';
+// The federal words are shared with the Form 1120 (usCorpLines): income
+// tax only (core2 r138e; Line 23 deducts "Federal highway use tax." and
+// "Federal unemployment tax paid."), and a federal tax name that says
+// neither income nor a deductible kind is left unmapped (core2 r139).
 /**
  * core2 r138d (Product/UX r138c S3): the owner's self-employment tax is
  * never a Schedule C deduction (Line 23: "Federal income taxes, including
  * your self-employment tax"); half of it is deducted on Schedule 1.
  */
 const SELF_EMPLOYMENT_TAX =
-  'self-employment tax: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following. Federal income taxes, including your self-employment tax"); one-half is deducted on Schedule 1 (Form 1040), line 15';
+  'self-employment tax: not deductible on Schedule C (Instructions for Schedule C (2026), Line 23, "Do not deduct the following. Federal income taxes, including your self-employment tax"); one-half is deducted on Schedule 1 (Form 1040), line 15';
 const SELF_EMPLOYMENT_TAX_WORDS = /self.?employment tax|\bSE tax\b/i;
 /**
  * core2 r138d (the lead's question): a state or local tax on net income is
@@ -403,7 +407,7 @@ const STATE_INCOME_TAX =
 const STATE_INCOME_TAX_WORDS =
   /^(?!.*\b(gross|federal)\b).*\b(state|local|city|municipal)\b.*\bincome tax/i;
 const OWNER_HEALTH =
-  'the owner’s own health insurance: Schedule 1 (Form 1040), line 17, not Schedule C (Instructions for Schedule C, Line 14)';
+  'the owner’s own health insurance: Schedule 1 (Form 1040), line 17, not Schedule C (Instructions for Schedule C (2026), Line 14)';
 
 /** By the account's type (the core's accountType). */
 const BY_TYPE: Record<string, string> = {
@@ -443,6 +447,25 @@ const STANDARD: Record<string, string> = {
 };
 
 /** A company's own accounts, by words in the name, in this order. */
+/** A name rule's line: leave the account unmapped (listed), stop. */
+const UNMAPPED = 'unmapped';
+
+/**
+ * core2 r139c (Product/UX r139 S3): why an account is on no line, for
+ * people (no tool name); a federal tax that doesn't say which gets the
+ * choice. A federal fuel tax is part of the fuel's cost (Pub. 334 (2025),
+ * Taxes, "Fuel taxes"): line 9 with the fuel.
+ */
+export const UNMAPPED_WHY = 'on no line yet: choose its Schedule C line';
+export const FEDERAL_TAX_UNSAID_WHY =
+  'a federal tax that doesn’t say which: federal income tax isn’t deductible on Schedule C (outside), while a deductible federal tax (excise, highway use, FUTA) goes on line 23, and a federal fuel tax with the fuel (line 9). Choose which this account is.';
+
+/** The why for an account on no line. */
+export const unmappedWhy = (name: string, rootType: string) =>
+  rootType === 'Expense' && FEDERAL_TAX_UNSAID_WORDS.test(name)
+    ? FEDERAL_TAX_UNSAID_WHY
+    : UNMAPPED_WHY;
+
 const BY_NAME: readonly [RegExp, string, 'Income' | 'Expense'][] = [
   [/\b(return|allowance)/i, '2', 'Income'],
   [/\b(interest|dividend|other income|gain|refund|credit)/i, '6', 'Income'],
@@ -467,6 +490,7 @@ const BY_NAME: readonly [RegExp, string, 'Income' | 'Expense'][] = [
   // Before the federal words ("State Income Tax Expense" is state).
   [STATE_INCOME_TAX_WORDS, OUTSIDE, 'Expense'],
   [FEDERAL_INCOME_TAX_WORDS, OUTSIDE, 'Expense'],
+  [FEDERAL_TAX_UNSAID_WORDS, UNMAPPED, 'Expense'],
   [/entertain/i, OUTSIDE, 'Expense'],
   [/\bmeal/i, '24b', 'Expense'],
   [/advertis|marketing|promotion/i, '8', 'Expense'],
@@ -556,6 +580,7 @@ export function defaultScheduleCLine(account: {
     };
   for (const [re, line, root] of BY_NAME) {
     if (root !== rootType || !re.test(name)) continue;
+    if (line === UNMAPPED) return undefined;
     return {
       line,
       by: 'name',
