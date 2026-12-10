@@ -582,7 +582,7 @@ test('r136b (Product/UX r136 S2): B09a-DN’s PDF: the words in one wide column,
     pieces.push(r);
     rest = rest.slice(r.text.length).trimStart();
   }
-  const label = runs.find((r: Any) =>
+  const label: Any = runs.find((r: Any) =>
     r.text.startsWith('3. Biến động trong nguồn vốn')
   );
   t.deepEqual(
