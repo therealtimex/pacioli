@@ -581,6 +581,34 @@ test('r125 (verifier-2 r124 S4 1): two customers on opposite sides of 131 in the
     ],
     'opening: P1 owes 30 (131), P2 paid 10 ahead (312), not netted to 20'
   );
+  // core2 r126 (verifier-2 r125 S3 1, mutant Z1): the books move the
+  // opening by party: S12-DNN opens each customer on its own side.
+  const s12 = await read(G, 'get_accounting_book', {
+    book: 'VN-S12-DNN',
+    ...YEAR,
+    account: '131',
+  });
+  t.deepEqual(
+    [
+      s12.sections.map((x: Any) => [
+        x.party,
+        x.opening,
+        x.debit,
+        x.credit,
+        x.closing,
+        x.rows.filter((row: Any) => row.kind === 'entry').length,
+      ]),
+      s12.checks.map((c: Any) => [c.id, c.ties]),
+    ],
+    [
+      [
+        ['KH Mẫu P1 (synthetic)', M(30), M(0), M(0), M(30), 0],
+        ['KH Mẫu P2 (synthetic)', M(-10), M(0), M(0), M(-10), 0],
+      ],
+      [['sections-equal-trial-balance', true]],
+    ],
+    'S12-DNN: P1 opens at 30 Nợ, P2 at 10 Có, no row; each ties to the trial balance by party'
+  );
   t.end();
 });
 
