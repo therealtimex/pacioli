@@ -17,7 +17,6 @@
  * FONT_MISSING: never blank boxes).
  */
 import fontkit from '@pdf-lib/fontkit';
-import fs from 'fs';
 import path from 'path';
 import { PDFDocument, PDFFont, PDFPage, rgb } from 'pdf-lib';
 import { AgentToolError } from '../errors';
@@ -31,6 +30,8 @@ import {
   REGULAR,
   RenderedPdf,
   RenderOptions,
+  embedPdfFont,
+  savePdf,
 } from './pdfEngine';
 
 export const DONOR_LETTER_LANGUAGES = ['en'] as const;
@@ -475,8 +476,7 @@ export async function renderDonorLetter(
     pdf.setCreationDate(at);
     pdf.setModificationDate(at);
   }
-  const embed = (file: string) =>
-    pdf.embedFont(fs.readFileSync(file), { subset: true });
+  const embed = (file: string) => embedPdfFont(pdf, file);
   const regularFile = fallback ?? path.join(BUNDLED_FONT_DIR, REGULAR);
   const boldFile = fallback ?? path.join(BUNDLED_FONT_DIR, BOLD);
   const regular = await embed(regularFile);
@@ -490,7 +490,7 @@ export async function renderDonorLetter(
     m
   );
   lay(m, layout);
-  const bytes = await pdf.save({ useObjectStreams: false });
+  const bytes = await savePdf(pdf);
   return {
     bytes,
     pages: layout.pages,

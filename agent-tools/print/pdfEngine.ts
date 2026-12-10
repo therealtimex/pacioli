@@ -16,7 +16,18 @@
 import fontkit from '@pdf-lib/fontkit';
 import fs from 'fs';
 import path from 'path';
-import { PDFDocument, PDFFont, PDFPage, degrees, rgb } from 'pdf-lib';
+import {
+  PDFDict,
+  PDFDocument,
+  PDFFont,
+  PDFName,
+  PDFPage,
+  PDFRawStream,
+  PDFRef,
+  decodePDFRawStream,
+  degrees,
+  rgb,
+} from 'pdf-lib';
 import { AgentToolError } from '../errors';
 import { formatAmount, formatQuantity } from './numberFormat';
 import { PrintLanguage } from './language';
@@ -52,6 +63,73 @@ export const BUNDLED_FONT_DIR = path.join(__dirname, 'fonts');
 export const nfc = (text: string) => text.normalize('NFC');
 export const REGULAR = 'NotoSans-Regular.ttf';
 export const BOLD = 'NotoSans-Bold.ttf';
+
+/**
+ * The text a PDF copies and searches (tools r144, the bookkeeper's v0.4.8
+ * check: "Tiền Việt Nam" pasted as nonsense). Two faults in pdf-lib 1.17's
+ * font embedding, both fixed here for every renderer:
+ *
+ * - **Its ToUnicode map is one `bfchar` block of every glyph.** The PDF
+ *   format allows at most 100 entries in a block (ISO 32000-1 §9.10.3), and
+ *   a strict reader (Preview, Acrobat) drops a map that breaks it, so a page
+ *   with over 100 distinct glyphs copies as glyph numbers. `savePdf`
+ *   rewrites each map in blocks of 100 and leaves out the empty entries
+ *   pdf-lib writes for a glyph with no character (`<0012> <>`).
+ * - **The bundled Noto Sans's `ccmp` splits the dot-below letters** (ẹ, ị,
+ *   ọ, ụ, ỵ …) into a letter and a combining dot whose map entry is wrong
+ *   ("ẹ" copied as "e8"). Text is composed (NFC) before it's drawn and Noto
+ *   has every precomposed Vietnamese and Polish letter, so `embedPdfFont`
+ *   turns `ccmp` off for the bundled font; a font from the data directory
+ *   (another script) keeps its own shaping.
+ */
+export const TO_UNICODE_BLOCK = 100;
+
+/** A ToUnicode CMap's `bfchar` entries in blocks of at most 100. */
+export function toUnicodeInBlocks(cmap: string): string {
+  const m = /\d+ beginbfchar\n([\s\S]*?)\nendbfchar/.exec(cmap);
+  if (!m) return cmap;
+  const rows = m[1]
+    .split('\n')
+    .map((r) => r.trim())
+    .filter((r) => r && !/<>\s*$/.test(r));
+  const blocks: string[] = [];
+  for (let i = 0; i < rows.length; i += TO_UNICODE_BLOCK) {
+    const part = rows.slice(i, i + TO_UNICODE_BLOCK);
+    blocks.push(`${part.length} beginbfchar\n${part.join('\n')}\nendbfchar`);
+  }
+  return cmap.replace(m[0], blocks.join('\n'));
+}
+
+/** A font embedded for drawing: subset; the bundled one without `ccmp`. */
+export function embedPdfFont(pdf: PDFDocument, file: string) {
+  const bundled =
+    path.dirname(path.resolve(file)) === path.resolve(BUNDLED_FONT_DIR);
+  return pdf.embedFont(fs.readFileSync(file), {
+    subset: true,
+    ...(bundled ? { features: { ccmp: false } } : {}),
+  });
+}
+
+/** The PDF's bytes, its fonts' ToUnicode maps in blocks (see above). */
+export async function savePdf(pdf: PDFDocument): Promise<Uint8Array> {
+  // Fonts are embedded (and their maps written) on flush; fix the maps,
+  // then save: a flushed font isn't embedded again.
+  await pdf.flush();
+  const context = pdf.context;
+  for (const [, obj] of context.enumerateIndirectObjects()) {
+    if (!(obj instanceof PDFDict)) continue;
+    const ref = obj.get(PDFName.of('ToUnicode'));
+    if (!(ref instanceof PDFRef)) continue;
+    const stream = context.lookup(ref);
+    if (!(stream instanceof PDFRawStream)) continue;
+    const text = Buffer.from(decodePDFRawStream(stream).decode()).toString(
+      'latin1'
+    );
+    const fixed = toUnicodeInBlocks(text);
+    if (fixed !== text) context.assign(ref, context.flateStream(fixed));
+  }
+  return pdf.save({ useObjectStreams: false });
+}
 
 export type FontkitFont = { hasGlyphForCodePoint(cp: number): boolean };
 const coverage = new Map<string, FontkitFont>();
@@ -865,8 +943,7 @@ export const pdfLibEngine: PdfEngine = {
     pdf.setTitle(`${model.title} ${model.name}`);
     pdf.setProducer('Pacioli');
     pdf.setCreator('Pacioli');
-    const embed = (file: string) =>
-      pdf.embedFont(fs.readFileSync(file), { subset: true });
+    const embed = (file: string) => embedPdfFont(pdf, file);
     const regularFile = fallback ?? path.join(BUNDLED_FONT_DIR, REGULAR);
     const boldFile = fallback ?? path.join(BUNDLED_FONT_DIR, BOLD);
     const regular = await embed(regularFile);
@@ -879,7 +956,7 @@ export const pdfLibEngine: PdfEngine = {
       fontkitFont(regularFile) ??
         fontkitFont(path.join(BUNDLED_FONT_DIR, REGULAR))!
     );
-    const bytes = await pdf.save({ useObjectStreams: false });
+    const bytes = await savePdf(pdf);
     return {
       bytes,
       pages: layout.pages,

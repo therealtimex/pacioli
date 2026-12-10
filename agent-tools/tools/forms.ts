@@ -38,7 +38,7 @@ import { evaluateForm, EvaluatedForm } from '../forms/engine';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { createHash } from 'crypto';
-import { formPrintModel, renderForm } from '../print/formPdf';
+import { exportFileName, formPrintModel, renderForm } from '../print/formPdf';
 import { dataFontDirs } from './print';
 import { csvLine } from './vnReports';
 
@@ -427,9 +427,13 @@ export async function statutoryFormPdf(
   const model = await formPrintModel(ctx.fyo, read);
   const out = await renderForm(model, { fontDirs: dataFontDirs(ctx.fyo) });
   const buffer = Buffer.from(out.bytes);
-  const when = args.asOf ?? `${String(args.fromDate)}-${String(args.toDate)}`;
   return {
-    fileName: `${read.def.id}-${when}.pdf`,
+    // tools r144: the CSV's name with .pdf (exportFileName).
+    fileName: exportFileName(
+      read.def.id,
+      args.asOf ? [args.asOf] : [args.fromDate, args.toDate],
+      'pdf'
+    ),
     contentType: 'application/pdf',
     bytes: buffer.length,
     pages: out.pages,
