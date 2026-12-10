@@ -29,6 +29,7 @@ import {
   openCompanyFyo,
   resolveSetupWizardOptions,
 } from 'server/core';
+import { AccountingSettings } from 'models/baseModels/AccountingSettings/AccountingSettings';
 import setupInstance from 'setup/setupInstance';
 import { initializeInstance } from 'setup/initialization';
 import { getTestFyo } from 'tests/helpers';
@@ -127,6 +128,29 @@ test('a failure in a late step (the number series): everything before it is undo
   );
   await fyo.close();
   t.equal(m, 'synthetic failure in the number series', 'the error is rethrown');
+  t.deepEqual(await holds(file), EMPTY, 'no records');
+  t.end();
+});
+
+test('a failure in the last step (setupComplete itself): no records either', async (t) => {
+  const file = fresh('last');
+  const fyo = getTestFyo();
+  const options = await vnOptions('Last (synthetic)');
+  const proto = AccountingSettings.prototype as Any;
+  const real = proto.setAndSync;
+  proto.setAndSync = function (this: Any, ...args: Any[]) {
+    if (args[0] === 'setupComplete')
+      return Promise.reject(new Error('synthetic failure at setupComplete'));
+    return real.apply(this, args);
+  };
+  let m: string;
+  try {
+    m = await message(setupInstance(file, options, fyo));
+  } finally {
+    proto.setAndSync = real;
+  }
+  await fyo.close();
+  t.equal(m, 'synthetic failure at setupComplete', 'rethrown');
   t.deepEqual(await holds(file), EMPTY, 'no records');
   t.end();
 });
