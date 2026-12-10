@@ -494,8 +494,29 @@ test('A: the original issued: the adjusting block, and currentEInvoiceBlock for 
 });
 
 test('A/B: the approval that signed no block is stale; saved and approved again, it posts with `original`', async (t) => {
-  // 6a-agent (agent r188): no approval could be asked while pending (the
-  // request refuses it), so none goes stale here; B pins the stale case.
+  // 6a-agent (agent r188): no approval can be asked while the original is
+  // pending (the request refuses it). An approval that signed no block is
+  // still reachable: asked while e-invoicing is off, then switched on.
+  let offApproval = '';
+  await setSettings({ einvoiceProvider: '' });
+  try {
+    offApproval = await approve(cn1);
+  } finally {
+    await setSettings({ einvoiceProvider: 'fake' });
+  }
+  t.equal(
+    (await getApproval(fyo, offApproval))!.snapshot.einvoice,
+    undefined,
+    'asked while off: the approval signs no block'
+  );
+  t.ok(await block.einvoicingOf(fyo), 'switched back on');
+  const e = await refusal(submit(cn1));
+  t.equal(
+    e?.code,
+    'APPROVAL_STALE',
+    `on again, the block exists: refused at posting: ${e?.message}`
+  );
+  t.notOk(await isPosted(cn1), 'not posted');
   const d = await load(cn1);
   await d.sync();
   t.deepEqual(
