@@ -29,6 +29,7 @@ import {
 import { SHAREHOLDING } from 'models/sCorp/shareholding';
 import { ORGANIZATION_TYPE_CHANGE } from 'models/organizationType';
 import { toAgentToolError } from '../errors';
+import { listAgentToolsManifest } from '../registry';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -160,11 +161,13 @@ test('refused, in words: before the S election, a party holding no shares, anoth
     ['JOURNAL_PARTY_NOT_ALLOWED', 'NOT_S_CORPORATION'],
     'before the election (C on 2026-03-15): refused'
   );
+  // core r109b (Product/UX r109 S4-1): the type in words, and the day
+  // it became an S corporation.
   t.ok(
-    /only for an S corporation's shareholder/.test(before?.message ?? '') &&
-      /2026-03-15/.test(before?.message ?? '') &&
-      /C corporation/.test(before?.message ?? ''),
-    `the words name the day and the type (${before?.message})`
+    (before?.message ?? '').endsWith(
+      "a party on this equity account is allowed only for an S corporation's shareholder, and the company was a C corporation on 2026-03-15. Date the entry on or after 2026-04-01, when it became an S corporation, or leave the party off."
+    ),
+    `the words name the type, the day and the election's day (${before?.message})`
   );
 
   const stranger = await refusal(distribution(s, '2026-05-15', X));
@@ -173,11 +176,12 @@ test('refused, in words: before the S election, a party holding no shares, anoth
     ['JOURNAL_PARTY_NOT_ALLOWED', 'NOT_A_SHAREHOLDER'],
     'a party holding no shares that day: refused'
   );
+  // core r109b (Product/UX r109 S4-2): only the owner records shares.
   t.ok(
-    new RegExp(
-      `${X.replace(/[()]/g, '\\$&')} holds no shares on 2026-05-15`
-    ).test(stranger?.message ?? ''),
-    `the words name the party and the day (${stranger?.message})`
+    (stranger?.message ?? '').endsWith(
+      `a distribution names a shareholder, and ${X} holds no shares on 2026-05-15 as recorded. The owner records their shares in Settings first, or name the shareholder of that day.`
+    ),
+    `the words name the party and the day, and who records shares (${stranger?.message})`
   );
 
   const capital = await refusal(
@@ -248,6 +252,49 @@ test('a C corporation throughout: refused, saying it is not an S corporation', a
     ['JOURNAL_PARTY_NOT_ALLOWED', 'NOT_S_CORPORATION'],
     'refused'
   );
+  // No S election to date after: that clause is left out.
+  t.ok(
+    (r?.message ?? '').endsWith(
+      "allowed only for an S corporation's shareholder, and the company was a C corporation on 2026-05-15. Leave the party off: no S election is recorded after that day."
+    ),
+    `no election: no day to date after (${r?.message})`
+  );
+  t.end();
+});
+
+test('core r110 (core-verify r71 S3-1, r109b): S from 2026-02-01, a partnership from 2026-07-01: allowed while S, refused after, naming the type and no election day', async (t) => {
+  const p = await company('c-corp');
+  for (const [effectiveFrom, fromType, toType] of [
+    ['2026-02-01', 'c-corp', 's-corp'],
+    ['2026-07-01', 's-corp', 'partnership'],
+  ])
+    await p.doc
+      .getNewDoc(ORGANIZATION_TYPE_CHANGE, {
+        effectiveFrom: parseCalendarDate(effectiveFrom),
+        fromType,
+        toType,
+        approverId: 'Owner (synthetic)',
+        reason: 'type change (synthetic)',
+      } as DocValueMap)
+      .sync();
+  await holding(p, A, 100, '2026-01-01');
+  t.equal(
+    await refusal(distribution(p, '2026-05-15', A)),
+    null,
+    'S on 2026-05-15: allowed'
+  );
+  const r = await refusal(distribution(p, '2026-08-15', A));
+  t.deepEqual(
+    [r?.code, r?.reason],
+    ['JOURNAL_PARTY_NOT_ALLOWED', 'NOT_S_CORPORATION'],
+    'a partnership on 2026-08-15: refused (not only a C corporation)'
+  );
+  t.ok(
+    (r?.message ?? '').endsWith(
+      'the company was a partnership or multi-member LLC on 2026-08-15. Leave the party off: no S election is recorded after that day.'
+    ),
+    `the S election before that day isn't offered (${r?.message})`
+  );
   t.end();
 });
 
@@ -284,6 +331,25 @@ test('an account named Shareholder Distributions that is not Equity: refused as 
     ],
     ['JOURNAL_PARTY_NOT_ALLOWED', null, true],
     `an Expense account by that name: today's refusal (${r?.message})`
+  );
+  t.end();
+});
+
+test('core r110 (core-verify r71 S3-2): create_draft_journal_entry tells the agent about the distribution line', (t) => {
+  const tool = listAgentToolsManifest().tools.find(
+    (x) => x.name === 'create_draft_journal_entry'
+  );
+  const party = String(
+    (tool?.inputSchema as Any)?.properties?.lines?.items?.properties?.party
+      ?.description ?? ''
+  );
+  t.ok(
+    /Shareholder Distributions/.test(party) &&
+      /S corporation on the entry's date/.test(party) &&
+      /NOT_S_CORPORATION/.test(party) &&
+      /NOT_A_SHAREHOLDER/.test(party) &&
+      /other equity/.test(party),
+    `the party input names the exception (${party.slice(0, 80)}…)`
   );
   t.end();
 });
