@@ -179,7 +179,7 @@ test('refused, in words: before the S election, a party holding no shares, anoth
   // core r109b (Product/UX r109 S4-2): only the owner records shares.
   t.ok(
     (stranger?.message ?? '').endsWith(
-      `a distribution names a shareholder, and ${X} holds no shares on 2026-05-15 as recorded. The owner records their shares in Settings first, or name the shareholder of that day.`
+      `a distribution names a shareholder, and ${X} holds no shares on 2026-05-15 as recorded. Have the owner record their shares in Settings first, or name the shareholder of that day.`
     ),
     `the words name the party and the day, and who records shares (${stranger?.message})`
   );
@@ -295,6 +295,57 @@ test('core r110 (core-verify r71 S3-1, r109b): S from 2026-02-01, a partnership 
     ),
     `the S election before that day isn't offered (${r?.message})`
   );
+  t.end();
+});
+
+test('core r111 (core-verify r72 S4-1): S, then C, then S again: a refusal in the C stretch names the earliest S election after its day', async (t) => {
+  const p = await company('c-corp');
+  // S from 02-01, C from 05-01, a partnership from 07-01, S again from
+  // 09-01, C from 10-01, S from 11-01. An entry on 06-15 is offered 09-01:
+  // not 02-01 (before its day), not 07-01 (a change, but not to S), not
+  // 11-01 (a later election).
+  for (const [effectiveFrom, fromType, toType] of [
+    ['2026-02-01', 'c-corp', 's-corp'],
+    ['2026-05-01', 's-corp', 'c-corp'],
+    ['2026-07-01', 'c-corp', 'partnership'],
+    ['2026-09-01', 'partnership', 's-corp'],
+    ['2026-10-01', 's-corp', 'c-corp'],
+    ['2026-11-01', 'c-corp', 's-corp'],
+  ])
+    await p.doc
+      .getNewDoc(ORGANIZATION_TYPE_CHANGE, {
+        effectiveFrom: parseCalendarDate(effectiveFrom),
+        fromType,
+        toType,
+        approverId: 'Owner (synthetic)',
+        reason: 'type change (synthetic)',
+      } as DocValueMap)
+      .sync();
+  await holding(p, A, 100, '2026-01-01');
+  for (const day of ['2026-03-15', '2026-09-15', '2026-11-15'])
+    t.equal(
+      await refusal(distribution(p, day, A)),
+      null,
+      `S on ${day}: allowed`
+    );
+  for (const [day, was, election] of [
+    ['2026-06-15', 'a C corporation', '2026-09-01'],
+    ['2026-08-15', 'a partnership or multi-member LLC', '2026-09-01'],
+    ['2026-10-15', 'a C corporation', '2026-11-01'],
+  ]) {
+    const r = await refusal(distribution(p, day, A));
+    t.deepEqual(
+      [r?.code, r?.reason],
+      ['JOURNAL_PARTY_NOT_ALLOWED', 'NOT_S_CORPORATION'],
+      `${was} on ${day}: refused`
+    );
+    t.ok(
+      (r?.message ?? '').endsWith(
+        `the company was ${was} on ${day}. Date the entry on or after ${election}, when it became an S corporation, or leave the party off.`
+      ),
+      `${day}: the next S election, ${election} (${r?.message})`
+    );
+  }
   t.end();
 });
 

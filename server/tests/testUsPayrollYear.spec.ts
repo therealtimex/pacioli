@@ -23,7 +23,11 @@ import {
   US_NONPROFIT_NO_FUTA,
 } from 'models/payroll/us/accounts';
 import { EmployeeTotals, recordPayrollRun } from 'models/payroll/payrollRun';
-import { PayrollYearError } from 'models/payroll/us/rates';
+import {
+  PayrollYearError,
+  US_PAYROLL_YEARS,
+  UsPayrollYear,
+} from 'models/payroll/us/rates';
 import { usForm940Preview } from 'models/payroll/us/form940';
 import { usW2Totals } from 'models/payroll/us/w2';
 import { usForm941Preview } from 'models/payroll/us/form941';
@@ -1317,6 +1321,81 @@ test("940 (core r109, core-verify r70 S4-1; core r110): a share that finds no qu
     ),
     'the words name the rest and the whole'
   );
+  t.end();
+});
+
+test("940 (core r111, core-verify r72 S4-2): two earlier years short; the second's deposits find no quarter still owing, so its note names them as the rest alone", async (t) => {
+  // A synthetic 2024 (test only, removed after): 2025's rates, CA 0.9%.
+  // 2024: 12 × 7,000 posts 504.00, its 940 is 1,260.00 (756.00 not
+  // accrued). 2025 as above: 504.00 posted, 1,512.00. 2026: one employee
+  // at 1,000 in August (Q4 owes 21.00). Deposits from October: 504.00 and
+  // 756.00 go to 2024, 1,512.00 to 2025. The first share is named on Q4;
+  // then no quarter owes, so 2024's 756.00 and all of 2025's go unplaced.
+  const years = US_PAYROLL_YEARS as UsPayrollYear[];
+  years.unshift({
+    ...years[0],
+    year: 2024,
+    futaCreditReductions: { CA: '0.009' },
+    legalHolidays: [],
+    sources: ['synthetic (test only)'],
+  });
+  try {
+    const b = await books();
+    for (const payDate of ['2024-11-25', '2025-11-25'])
+      await payRun(b, { payDate, employees: 12, each: 7000, futaEach: 7000 });
+    await payRun(b, {
+      payDate: '2026-08-25',
+      employees: 1,
+      each: 1000,
+      futaEach: 1000,
+    });
+    for (const [day, amount] of [
+      ['2026-10-30', '504.00'],
+      ['2026-11-02', '756.00'],
+      ['2026-11-05', '1512.00'],
+    ])
+      await futaDeposit(b, day, amount);
+    const p = await usForm940Preview(b.fyo, {
+      year: 2026,
+      asOf: '2026-12-01',
+    });
+    const shares = p.quarters.flatMap((x: Any) =>
+      (x.noteCodes ?? [])
+        .filter((c: Any) => c.code === 'f940_deposit_to_earlier_year')
+        .map((c: Any) => [c.params.year, c.params.amount])
+    );
+    const yearNotes = p.noteCodes
+      .filter((x: Any) => x.code === 'f940_earlier_year_first')
+      .map((x: Any) => [x.params.year, x.params.took, x.params.rest]);
+    t.deepEqual(
+      [shares, p.lines!['14']],
+      [[[2024, '504.00']], '21.00'],
+      'one share placed (on Q4); line 14 is 21.00'
+    );
+    // Each year names its own rest (not another year's), and a year whose
+    // shares found no quarter is still named: took 0, the rest all.
+    t.deepEqual(
+      yearNotes,
+      [
+        [2024, '504.00', '756.00'],
+        [2025, '0.00', '1512.00'],
+      ],
+      "both years named; each year's took + rest is what went to it"
+    );
+    t.ok(
+      p.notes.some((x: string) =>
+        x.includes(
+          "so 1512.00 of the deposits made from 2026-01-01 went to 2025 beyond what 2026's quarters owe, and line 13 here is lower by as much."
+        )
+      ),
+      `the rest alone, in words (${p.notes
+        .filter((x: string) => x.startsWith('2025'))
+        .join(' | ')})`
+    );
+  } finally {
+    const i = years.findIndex((e) => e.year === 2024);
+    if (i >= 0) years.splice(i, 1);
+  }
   t.end();
 });
 
