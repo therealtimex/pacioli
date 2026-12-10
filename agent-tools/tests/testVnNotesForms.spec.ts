@@ -599,6 +599,20 @@ test('r127 item 4 (bookkeeper, v0.4.8): a line the accountant writes says so, in
     'I. Đặc điểm hoạt động của doanh nghiệp,I,Kế toán viết phần thuyết minh này.,,',
     'the CSV row says it under Ghi chú, its figure columns blank (core2 r132, the bookkeeper’s S4)'
   );
+  // core2 r132b (Product/UX r132 S4-2): a row pointing to a note's own
+  // form names the note as the page does, with the form's id (its CSV's
+  // file name).
+  const v3 = csv.split('\n').filter((r) => r.includes('VN-B09-DNN-V03'));
+  t.ok(
+    v3.length > 0 &&
+      v3.every(
+        (r) =>
+          r.includes(
+            '"Xem thuyết minh V.3 (Các khoản phải thu), VN-B09-DNN-V03."'
+          ) && !r.includes(',Xem VN-B09-DNN-V03.')
+      ),
+    'the V.3 pointer: "Xem thuyết minh V.3 (Các khoản phải thu), VN-B09-DNN-V03."'
+  );
   const pdf = await read('print_statutory_form', {
     form: 'VN-B09-DNN',
     ...Y26,
