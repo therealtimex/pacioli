@@ -520,11 +520,15 @@ async function send() {
         data-test="confirm"
       >
         <template #title>
+          <!-- ui r154 (Product/UX r153 S4-2): no "Confirm: Approve …?"
+               once it is decided. -->
           {{
-            t('decide.confirmTitle', {
-              decision: t(choiceWords),
-              id,
-            })
+            decidedElsewhere
+              ? t('decide.already.title')
+              : t('decide.confirmTitle', {
+                  decision: t(choiceWords),
+                  id,
+                })
           }}
         </template>
         <template #description>

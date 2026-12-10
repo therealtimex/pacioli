@@ -524,16 +524,37 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     try {
       await rejectOnB(m);
       const zone = translate(lang, 'zone.city.Asia/Ho_Chi_Minh');
-      const want = translate(lang, 'decide.already.approvedOn', {
-        name: 'Minh Sample',
-        date: '2026-12-08',
+      // ui r154 (Product/UX r153 S4-1, S4-3): the same sign-in's own
+      // decision is "by you"; the time and zone as the status line writes
+      // them (`time.zoned`: vi "07:31 (giờ …)").
+      const when = translate(lang, 'time.zoned', {
         time: '07:31',
         zone: zone === 'zone.city.Asia/Ho_Chi_Minh' ? 'Ho Chi Minh' : zone,
+      });
+      const want = translate(lang, 'decide.already.approvedOnYou', {
+        date: '2026-12-08',
+        when,
       });
       t.equal(
         m.text('confirm-error'),
         want,
-        'the words: who, the day, 07:31 in the company’s zone; decisions are final'
+        'the words: by you, the day, 07:31 in the company’s zone; decisions are final'
+      );
+      t.ok(
+        m.text('confirm-error').includes(when) &&
+          (lang !== 'vi' || when.includes('(giờ ')) &&
+          !m.text('confirm-error').includes('Minh Sample'),
+        `as the status line writes the time (${when}); no name for one’s own`
+      );
+      // ui r154 (Product/UX r153 S4-2): the title no longer asks to confirm.
+      const title = allNodes(m.one('confirm') ?? m.root)
+        .filter((n) => n.tag === 'h2')
+        .map((n) => flat(n))
+        .join(' ');
+      t.equal(
+        title,
+        translate(lang, 'decide.already.title'),
+        `the title says it is decided: ${title}`
       );
       t.notOk(
         RAW.test(m.text('confirm-error')),
