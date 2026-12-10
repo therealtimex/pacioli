@@ -60,6 +60,18 @@ export const READING_HALF_YEAR_COLUMNS = {
   ),
 };
 
+/**
+ * core2 r137 (verifier-2 r136 S3, Q-110-11): a fiscal year, or the one
+ * before it, that isn't 12 months: a first year may run up to 15 months.
+ */
+export const READING_LONG_YEAR = {
+  question: 'Q-110-11',
+  on: 'longYear' as const,
+  words: asked(
+    'năm tài chính này, hoặc năm trước đó, không phải 12 tháng (năm tài chính đầu tiên có thể đến 15 tháng). Thông tư 99 tính quý từ ngày đầu năm, nhưng không nói quý thứ năm là gì, cũng không nói cột năm trước so với kỳ nào. Pacioli tính quý đến hết năm, và để trống số liệu năm trước nếu những ngày đó thuộc năm nay.',
+    "this fiscal year, or the one before it, isn't 12 months long (a first year may run up to 15 months). Circular 99 counts quarters from the year's first day, but doesn't say what a fifth quarter is or what last year's columns compare with. Pacioli counts quarters to the year's end, and leaves last year's figures out where those days fall in this year."
+  ),
+};
 export const READING_B01A_100 = {
   question: 'Q-110-8',
   words: asked(
@@ -167,7 +179,7 @@ export const VN_B01A_DN: FormDefinition = {
   excludeClosingEntries: true,
   closingAccounts: ['911'],
   lines: VN_B01_DN.lines.map(b01aLine),
-  interim: { readings: [READING_B01A_100], set: 'full' },
+  interim: { readings: [READING_B01A_100, READING_LONG_YEAR], set: 'full' },
 };
 
 /* ------------------------------------------------------------------ */
@@ -205,7 +217,10 @@ export const VN_B02A_DN: FormDefinition = {
     ytd: YTD,
     ytdComparative: YTD_LAST,
   },
-  interim: { readings: [READING_HALF_YEAR_COLUMNS], set: 'full' },
+  interim: {
+    readings: [READING_HALF_YEAR_COLUMNS, READING_LONG_YEAR],
+    set: 'full',
+  },
 };
 
 export const VN_B03A_DN: FormDefinition = {
@@ -223,7 +238,7 @@ export const VN_B03A_DN: FormDefinition = {
   )}`,
   columns: ['ytd', 'ytdComparative'],
   columnLabels: { ytd: YTD, ytdComparative: YTD_LAST },
-  interim: { readings: [], set: 'full' },
+  interim: { readings: [READING_LONG_YEAR], set: 'full' },
 };
 
 /* ------------------------------------------------------------------ */
@@ -306,7 +321,7 @@ export const VN_B01B_DN: FormDefinition = {
   shownLines: B01B_LINES,
   // core2 r136b (Product/UX r136 S4-1): B01b's printed 100 includes 160, so
   // B01a's question (Q-110-8) isn't one here.
-  interim: { readings: [], set: 'condensed' },
+  interim: { readings: [READING_LONG_YEAR], set: 'condensed' },
 };
 
 // B02b's 31 is financial income and other income (Q-110-6): B02-DN's 31,
@@ -366,7 +381,7 @@ export const VN_B02B_DN: FormDefinition = {
   }),
   shownLines: ['01', '31', '50', '60'],
   interim: {
-    readings: [READING_B02B_31, READING_HALF_YEAR_COLUMNS],
+    readings: [READING_B02B_31, READING_HALF_YEAR_COLUMNS, READING_LONG_YEAR],
     set: 'condensed',
   },
 };
@@ -445,7 +460,7 @@ export const VN_B03B_DN: FormDefinition = {
   }),
   shownLines: ['20', '30', '40', '50', '60', '61', '62', '70'],
   interim: {
-    readings: [READING_B03B_62, READING_HALF_YEAR_COLUMNS],
+    readings: [READING_B03B_62, READING_HALF_YEAR_COLUMNS, READING_LONG_YEAR],
     set: 'condensed',
   },
 };
@@ -622,7 +637,7 @@ export const VN_B09A_DN: FormDefinition = {
     ),
     note('VI.10', '10. Các thông tin khác', '10. Other information'),
   ],
-  interim: { readings: [READING_B09A_NUMBERING] },
+  interim: { readings: [READING_B09A_NUMBERING, READING_LONG_YEAR] },
 };
 
 export const VN_TT99_INTERIM: readonly FormDefinition[] = [

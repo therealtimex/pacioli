@@ -45,7 +45,6 @@ import {
 } from '../tools/cashFlowEquity';
 import {
   comparisonRange,
-  fiscalYearStartOf,
   getBalanceSheetTool,
   getProfitAndLossTool,
 } from '../tools/statements';
@@ -59,6 +58,7 @@ import {
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { microStatementsFiling } from '../micro';
 import { ToolContext } from '../types';
+import { fiscalYearOf, previousFiscalYear } from './fiscalYear';
 import { INTERIM_READINGS } from 'regional/forms/vnTT99Interim';
 import {
   InterimPeriod,
@@ -150,7 +150,8 @@ export async function columnSpans(
       if (c === 'current') out.push(at(c, args.asOf));
       if (c === 'opening') {
         out.push(
-          at(c, addDays(await fiscalYearStartOf(ctx.fyo, args.asOf), -1))
+          // core2 r137: the stated year's start, whatever its length.
+          at(c, addDays((await fiscalYearOf(ctx.fyo, args.asOf)).start, -1))
         );
       }
       if (c === 'comparative') out.push(at(c, yearEarlier(args.asOf)));
@@ -178,20 +179,49 @@ export async function columnSpans(
     INTERIM_READINGS.halfYearColumns === 'one' &&
     def.columns.includes('current');
   const ytdFrom = interim?.fiscalYearStart ?? args.fromDate;
+  // core2 r137 (Q-110-11): an interim period's columns a year earlier stop
+  // before this fiscal year starts (a first year over 12 months would
+  // otherwise compare with itself); a column with no days left is dropped.
+  const yearEarlierSpan = (
+    key: FormColumn,
+    fromDate: string,
+    toDate: string
+  ): ColumnSpan | null => {
+    const cmp = comparisonRange(fromDate, toDate, 'previousYear');
+    if (!interim) return { key, ...cmp };
+    const last = addDays(interim.fiscalYearStart, -1);
+    if (cmp.fromDate > last) return null;
+    return {
+      key,
+      fromDate: cmp.fromDate,
+      toDate: cmp.toDate < last ? cmp.toDate : last,
+    };
+  };
   for (const c of def.columns) {
     if (c === 'ytd' && !onePair) {
       out.push({ key: c, fromDate: ytdFrom, toDate: args.toDate });
     }
     if (c === 'ytdComparative' && !onePair) {
-      out.push({
-        key: c,
-        ...comparisonRange(ytdFrom, args.toDate, 'previousYear'),
-      });
+      const span = yearEarlierSpan(c, ytdFrom, args.toDate);
+      if (span) out.push(span);
     }
     if (c === 'current') out.push({ key: c, ...args });
     // #108: a movement table's columns are all the period.
     if (MOVEMENT_COLUMNS.includes(c)) out.push({ key: c, ...args });
     if (c === 'comparative') {
+      // core2 r137: a whole fiscal year compares with the one before,
+      // whatever their lengths (a 15-month first year, or the year after).
+      const fy = await fiscalYearOf(ctx.fyo, args.fromDate);
+      if (!interim && args.fromDate === fy.start && args.toDate === fy.end) {
+        const before = await previousFiscalYear(ctx.fyo, fy);
+        out.push({ key: c, fromDate: before.start, toDate: before.end });
+        continue;
+      }
+      if (interim) {
+        const span = yearEarlierSpan(c, args.fromDate, args.toDate);
+        if (span) out.push(span);
+        continue;
+      }
       const cmp = comparisonRange(args.fromDate, args.toDate, 'previousYear');
       if (cmp.toDate >= args.fromDate) {
         throw fieldError(
@@ -560,7 +590,7 @@ export async function evaluateForm(
     if (stCache.has(key)) return stCache.get(key);
     const from =
       def.kind === 'position'
-        ? await fiscalYearStartOf(ctx.fyo, span.toDate)
+        ? (await fiscalYearOf(ctx.fyo, span.toDate)).start
         : span.fromDate;
     const range = {
       fromDate: from,

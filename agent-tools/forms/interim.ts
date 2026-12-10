@@ -8,22 +8,29 @@
 import { Fyo } from 'fyo';
 import { DateTime } from 'luxon';
 import type { FormDefinition, Label } from 'regional/forms/types';
-import { fiscalYearStartOf } from '../tools/statements';
+import { fiscalYearOf, previousFiscalYear } from './fiscalYear';
 
 export interface InterimPeriod {
-  /** Q1–Q4, or H1 (the first half). */
-  key: 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'H1';
+  /** Q1–Q4, or H1 (the first half); Q5 in a year over 12 months (r137). */
+  key: 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'Q5' | 'H1';
   kind: 'quarter' | 'half';
   fromDate: string;
   toDate: string;
   fiscalYearStart: string;
+  /** core2 r137: the year's own end (a first year may run 15 months). */
+  fiscalYearEnd: string;
+  /**
+   * core2 r137: this fiscal year, or the one before, is not 12 months, so
+   * its quarters or last year's columns need the accountant (Q-110-11).
+   */
+  longYear: boolean;
   /** "Quý II" / "Q2"; "6 tháng đầu năm" / "First half". */
   name: Label;
   /** The form's word for it: "quý" / "quarter"; "kỳ" / "period". */
   unit: Label;
 }
 
-const ROMAN = ['I', 'II', 'III', 'IV'];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 
 const plus = (date: string, months: number, days = 0) =>
   DateTime.fromISO(date, { zone: 'utc' })
@@ -36,16 +43,29 @@ export async function interimPeriodsOf(
   fyo: Fyo,
   date: string
 ): Promise<InterimPeriod[]> {
-  const start = await fiscalYearStartOf(fyo, date);
-  const quarters: InterimPeriod[] = [0, 1, 2, 3].map((k) => ({
-    key: `Q${k + 1}` as InterimPeriod['key'],
-    kind: 'quarter',
-    fromDate: plus(start, 3 * k),
-    toDate: plus(start, 3 * (k + 1), -1),
+  // core2 r137: the year as stated, whatever its length; its quarters run
+  // to its end (a fifth in a 15-month first year, the last cut at the end).
+  const fy = await fiscalYearOf(fyo, date);
+  const before = await previousFiscalYear(fyo, fy);
+  const start = fy.start;
+  const year = {
     fiscalYearStart: start,
-    name: { local: `Quý ${ROMAN[k]}`, en: `Q${k + 1}` },
-    unit: { local: 'quý', en: 'quarter' },
-  }));
+    fiscalYearEnd: fy.end,
+    longYear: fy.months !== 12 || before.months !== 12,
+  };
+  const quarters: InterimPeriod[] = [];
+  for (let k = 0; plus(start, 3 * k) <= fy.end && k < ROMAN.length; k++) {
+    const to = plus(start, 3 * (k + 1), -1);
+    quarters.push({
+      key: `Q${k + 1}` as InterimPeriod['key'],
+      kind: 'quarter',
+      fromDate: plus(start, 3 * k),
+      toDate: to < fy.end ? to : fy.end,
+      ...year,
+      name: { local: `Quý ${ROMAN[k]}`, en: `Q${k + 1}` },
+      unit: { local: 'quý', en: 'quarter' },
+    });
+  }
   return [
     ...quarters,
     {
@@ -53,7 +73,7 @@ export async function interimPeriodsOf(
       kind: 'half',
       fromDate: start,
       toDate: plus(start, 6, -1),
-      fiscalYearStart: start,
+      ...year,
       name: { local: '6 tháng đầu năm', en: 'First half' },
       unit: { local: 'kỳ', en: 'period' },
     },
@@ -97,7 +117,8 @@ export function companyFill(
 ): Label {
   if (!p) return label;
   const start = DateTime.fromISO(p.fiscalYearStart, { zone: 'utc' });
-  const end = start.plus({ years: 1 }).minus({ days: 1 });
+  // core2 r137: the year's own end, not start + 12 months.
+  const end = DateTime.fromISO(p.fiscalYearEnd, { zone: 'utc' });
   const fill = (text: string, fmt: string) =>
     text
       .split('{fiscalYearStart}')
@@ -117,7 +138,9 @@ export function readingsFor(
   def: Pick<FormDefinition, 'interim'>,
   p: InterimPeriod
 ) {
-  return (def.interim?.readings ?? []).filter((r) => !r.on || r.on === p.kind);
+  return (def.interim?.readings ?? []).filter(
+    (r) => !r.on || r.on === p.kind || (r.on === 'longYear' && p.longYear)
+  );
 }
 
 /** The refusal for any other period, in words; the periods it is for. */

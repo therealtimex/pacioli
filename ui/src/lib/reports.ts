@@ -475,9 +475,24 @@ export interface FormSummary {
   periods?: InterimPeriodChoice[];
 }
 
+/**
+ * core2 r135, r137: each interim reading's question and its locale key
+ * (forms.interim.reading.*): the page words it in en, vi and pl. A reading
+ * the server adds needs a row here (testInterimForms135Page pins it).
+ */
+export const INTERIM_READING_KEYS: Record<string, string> = {
+  'Q-110-5': 'halfYearColumns',
+  'Q-110-6': 'financialAndOther',
+  'Q-110-7': 'reclassified62',
+  'Q-110-8': 'total100',
+  'Q-110-9': 'numberingB09a',
+  'Q-110-11': 'longYear',
+};
+
 /** core2 r135: a quarter of the fiscal year (Q1–Q4), or its first half (H1). */
 export interface InterimPeriodChoice {
-  key: 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'H1';
+  /** Q5: a fifth quarter, in a fiscal year over 12 months (core2 r137). */
+  key: 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'Q5' | 'H1';
   name: Bilingual;
   fromDate: string;
   toDate: string;
