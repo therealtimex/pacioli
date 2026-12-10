@@ -128,6 +128,7 @@ const book = useLoad(async () => {
       )
     ).accountingBook;
     lastBook = b;
+    refused.value = {};
     return b;
   } catch (err) {
     const at = bookFieldRefusal(err);
@@ -239,7 +240,6 @@ watch(
   { immediate: true }
 );
 function applyNarrowing() {
-  refused.value = {};
   const next: Record<string, unknown> = { ...route.query };
   const a = accountInput.value.trim();
   const p = partyInput.value.trim();
@@ -247,6 +247,12 @@ function applyNarrowing() {
   else delete next.account;
   if (p && narrow.value.party) next.party = p;
   else delete next.party;
+  // The same narrowing again (a refused one, say): read it again, the book
+  // kept meanwhile, rather than clear what was said without a read.
+  const same =
+    (next.account ?? '') === (route.query.account ?? '') &&
+    (next.party ?? '') === (route.query.party ?? '');
+  if (same) return void book.load({ keep: true });
   void router.replace({ query: next as typeof route.query });
 }
 

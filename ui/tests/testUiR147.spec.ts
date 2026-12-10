@@ -532,6 +532,20 @@ test('ui r147 1c: a party or an account the server doesn’t know is said at its
         ['Khách Mẫu A', 'Khách Mẫu B'],
         `${lang}: the parties still offered`
       );
+      // The same refused party again: read again, and said again.
+      const before = bookReads(reads).length;
+      submit(page);
+      await settle(8);
+      t.equal(
+        bookReads(reads).length,
+        before + 1,
+        `${lang}: the same party again: read again`
+      );
+      t.equal(
+        page.text('book-party-problem'),
+        fillIn(m['books.problem.party'], { party: 'Hoa Mai' }),
+        `${lang}: and still said, not cleared without an answer`
+      );
       fill(page.one('book-party'), '');
       fill(page.one('book-account'), '1319');
       submit(page);
@@ -573,6 +587,33 @@ test('ui r147 1c: a party or an account the server doesn’t know is said at its
       'another error: in the alert, as before'
     );
   } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r147 1c2: while a narrowing is read, the book shown stays (no blank page under the fields)', async (t) => {
+  VN('en');
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const { api } = booksApi();
+  const view = api.view;
+  api.view = async (tk: string, name: string, q: Any = {}) => {
+    if (q.account === '131') await held;
+    return view(tk, name, q);
+  };
+  const page = await mountPage(BOOKS, { route: S12, mocks: apiMocks(api) });
+  try {
+    await settle(8);
+    fill(page.one('book-account'), '131');
+    submit(page);
+    await settle(8);
+    t.ok(page.one('book-sheet'), 'the last book shown while 131 is read');
+    release();
+    await settle(8);
+    t.ok(page.one('book-sheet'), 'then 131’s');
+  } finally {
+    release();
     page.unmount();
   }
   t.end();
@@ -852,6 +893,13 @@ test('ui r147 2b: after a past-due quarter’s link, focus goes to that quarter�
     await page.push('/payroll-taxes?year=2026&quarter=3');
     await settle(8);
     t.equal(focused.length, 1, 'another quarter chosen otherwise: focus stays');
+    await page.push('/payroll-taxes?year=2026&quarter=2');
+    await settle(8);
+    t.equal(
+      focused.length,
+      1,
+      'Q2 again, by the address: focus stays (the link’s ask was used)'
+    );
   } finally {
     page.unmount();
   }
