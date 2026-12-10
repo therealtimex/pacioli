@@ -263,6 +263,15 @@ export type DriftFactView =
       limit?: number;
     };
 
+/** One distribution check, as draft_shareholder_distribution answers it. */
+export interface DistributionCheckView {
+  check: 'wages' | 'proportion' | 'aaa';
+  status: 'listed' | 'clear' | 'unknown';
+  words: string;
+  source: string;
+  details: Record<string, unknown>;
+}
+
 export interface ApprovalView {
   id: string;
   schemaName: string;
@@ -373,6 +382,13 @@ export interface ApprovalView {
   cancels?: DocumentFacts & { schemaName: string; name: string };
   /** #70 B: a cancel's replacement as the agent names it; null: none. */
   replacement?: ReplacementView | null;
+  /**
+   * #101 part 3 (agent r203b2, Product/UX S3-2): a shareholder
+   * distribution's checks (wages, proportion, aaa) as at the request, for
+   * the owner's card. Display only: not in contentHash, the snapshot, the
+   * posting or the signature. Absent on any other approval.
+   */
+  distributionChecks?: DistributionCheckView[];
   /** #70 B: a payment's invoices (the detail only). */
   settles?: PaymentSettleView[];
   /** #96: an expense claim's receipt lines (the detail only). */

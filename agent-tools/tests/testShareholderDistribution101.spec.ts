@@ -21,8 +21,14 @@ import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate } from 'utils/dates';
-import { SHAREHOLDER_DISTRIBUTIONS } from 'models/sCorp/accounts';
+import {
+  ensureSCorpAccounts,
+  SHAREHOLDER_DISTRIBUTIONS,
+} from 'models/sCorp/accounts';
 import { SHAREHOLDING } from 'models/sCorp/shareholding';
+import { ORGANIZATION_TYPE_CHANGE } from 'models/organizationType';
+import { approvalHash, loadProjected } from '../approvals';
+import { percentOf } from '../tools/shareholderDistribution';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -192,11 +198,15 @@ test('a distribution to A: one entry, Dr Shareholder Distributions (A) / Cr the 
     (x) => x.party === A
   );
   t.deepEqual(
-    [a.percentOfDistributions, a.percentOfShareDays],
+    [a.distributionPercent, a.sharePercent],
     ['100.0000', '60.0000'],
     'A: 100 % of the distributions, 60 % of the share-days'
   );
-  t.ok(/isn't known yet/.test(check(out, 'aaa').words), 'aaa: not known yet');
+  t.deepEqual(
+    [check(out, 'aaa').status, /can't be told/.test(check(out, 'aaa').words)],
+    ['unknown', true],
+    'aaa: unknown for 2026 (the summary has no 2026 figures yet), in words'
+  );
   await approveAndSubmit(s, out.name);
   const rows = (await s.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['account', 'party', 'debit', 'credit'],
@@ -242,6 +252,36 @@ test('refusals: a C corporation, a party with no shares, an expense account, a z
     ['BUSINESS_RULE_VIOLATION', 'NOT_S_CORPORATION', false],
     'a C corporation: refused, nothing made'
   );
+  // r203b2 S3-1 (Product/UX): the type in words, never the stored code;
+  // with an election later, the day it starts.
+  t.equal(
+    String(notS.message),
+    "On 2026-06-15 this company was a C corporation. Only an S corporation's distributions are drafted here; a C corporation's dividends are another entry. Nothing was drafted.",
+    'C corporation, no election: in words, no raw type code'
+  );
+  await c.doc
+    .getNewDoc(ORGANIZATION_TYPE_CHANGE, {
+      effectiveFrom: parseCalendarDate('2027-01-01'),
+      fromType: 'c-corp',
+      toType: 's-corp',
+      approverId: 'Owner (synthetic)',
+      reason: 'S election (synthetic)',
+    } as DocValueMap)
+    .sync();
+  const early = await fails(c, {
+    party: A,
+    amount: '10.00',
+    date: '2026-06-15',
+    bankAccount: await bankOf(c),
+  });
+  t.deepEqual(
+    [String(early.message), early.details?.sCorporationFrom],
+    [
+      'On 2026-06-15 this company was a C corporation. It is an S corporation from 2027-01-01: date the distribution on or after then. Nothing was drafted.',
+      '2027-01-01',
+    ],
+    'an S election later: the day it starts, and to date it on or after then'
+  );
   const nobody = await fails(s, {
     party: X,
     amount: '10.00',
@@ -285,6 +325,438 @@ test('refusals: a C corporation, a party with no shares, an expense account, a z
     [zero.code, (zero.details?.issues ?? []).map((i: Any) => i.field)],
     ['VALIDATION_ERROR', ['amount']],
     'zero: refused'
+  );
+  t.end();
+});
+
+/** A posted journal entry on `fyo`: [account, debit, credit, party?]. */
+async function post(
+  fyo: Fyo,
+  date: string,
+  rows: [string, number, number, string?][]
+) {
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate(date),
+    userRemark: `synthetic ${date}`,
+  });
+  for (const [account, debit, credit, party] of rows)
+    await je.append('accounts', {
+      account,
+      debit: fyo.pesa(debit),
+      credit: fyo.pesa(credit),
+      ...(party ? { party } : {}),
+    } as Any);
+  await je.sync();
+  await je.submit();
+  return je;
+}
+
+test('verifier r149 S3-1: the proportion counts this fiscal year only, live rows only, net of a return', async (t) => {
+  // An S corporation like the first, ungated so the fixture posts
+  // directly: A 600 posted; for C, 500 posted, 100 of it returned (a credit
+  // naming C), 3,000 posted and cancelled, and 5,000 in the next fiscal
+  // year. Only 400 counts.
+  const j = getTestFyo();
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(j, {
+      companyName: 'Distribution J (synthetic)',
+      bankName: 'Synthetic Bank',
+      country: 'United States',
+      organizationType: 's-corp',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+    } as NewCompanyOptions),
+    j
+  );
+  opened.push(j);
+  for (const name of [A, C])
+    await j.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await holding(j, A, 60, '2026-01-01');
+  await holding(j, C, 40, '2026-01-01');
+  await ensureSCorpAccounts(j);
+  const jBank = await bankOf(j);
+  await post(j, '2026-06-15', [
+    [SHAREHOLDER_DISTRIBUTIONS, 600, 0, A],
+    [jBank, 0, 600],
+  ]);
+  await post(j, '2026-08-01', [
+    [SHAREHOLDER_DISTRIBUTIONS, 500, 0, C],
+    [jBank, 0, 500],
+  ]);
+  await post(j, '2026-08-02', [
+    [jBank, 100, 0],
+    [SHAREHOLDER_DISTRIBUTIONS, 0, 100, C],
+  ]);
+  const cancelled = await post(j, '2026-08-03', [
+    [SHAREHOLDER_DISTRIBUTIONS, 3000, 0, C],
+    [jBank, 0, 3000],
+  ]);
+  await cancelled.cancel();
+  await post(j, '2027-01-05', [
+    [SHAREHOLDER_DISTRIBUTIONS, 5000, 0, C],
+    [jBank, 0, 5000],
+  ]);
+  const out = await write(j, 'draft_shareholder_distribution', {
+    party: C,
+    amount: '200.00',
+    date: '2026-09-01',
+    bankAccount: jBank,
+  });
+  const p = check(out, 'proportion');
+  t.deepEqual(
+    (p.details.shareholders as Any[]).map((x) => [
+      x.party,
+      x.distributions,
+      x.distributionPercent,
+      x.sharePercent,
+      x.difference,
+    ]),
+    [
+      [A, '600.00', '50.0000', '60.0000', '-10.0000'],
+      [C, '600.00', '50.0000', '40.0000', '10.0000'],
+    ],
+    'C: 500 − 100 + this 200 = 600 (the cancelled and the next year’s left out); 50/50 against 60/40'
+  );
+  t.deepEqual(
+    [p.status, p.details.year],
+    ['listed', '2026-01-01'],
+    'listed, for the fiscal year starting 2026-01-01'
+  );
+  t.ok(
+    String(p.words).startsWith(
+      `After this one, the fiscal year's distributions (2026-01-01 to 2026-12-31) are 50% to ${A}, 50% to ${C}; their shares are 60%, 40% of the share-days.`
+    ),
+    `the words: ${p.words}`
+  );
+  t.end();
+});
+
+test('r203b2 S4: percentages rounded half up, not truncated', (t) => {
+  t.deepEqual(
+    [
+      percentOf(6000n, 7000n),
+      percentOf(1000n, 7000n),
+      percentOf(11000n, 41000n),
+      percentOf(1n, 3n),
+      percentOf(2n, 3n),
+    ],
+    ['85.7143', '14.2857', '26.8293', '33.3333', '66.6667'],
+    '6,000 / 7,000 is 85.7143 (85.71428…); the two add to 100'
+  );
+  t.end();
+});
+
+test('verifier r149 S4: a foreign bank account is refused in words, with one to use', async (t) => {
+  const parent = (await s.getValue('Account', bank, 'parentAccount')) as string;
+  await s.doc
+    .getNewDoc('Account', {
+      name: 'Euro Bank (synthetic)',
+      parentAccount: parent,
+      rootType: 'Asset',
+      accountType: 'Bank',
+      currency: 'EUR',
+      isGroup: false,
+    } as DocValueMap)
+    .sync();
+  const eur = await fails(s, {
+    party: A,
+    amount: '10.00',
+    date: '2026-06-15',
+    bankAccount: 'Euro Bank (synthetic)',
+  });
+  const issue = (eur.details?.issues ?? [])[0];
+  t.deepEqual(
+    [eur.code, issue?.field],
+    ['VALIDATION_ERROR', 'bankAccount'],
+    'refused on bankAccount'
+  );
+  t.ok(
+    /is in EUR; a distribution is drafted in the company currency\. Use a Bank or Cash account, such as .+\.$/.test(
+      String(issue?.message)
+    ),
+    `the words: ${issue?.message}`
+  );
+  t.end();
+});
+
+/* ---- Y: a 2025 S corporation, for wages (payroll codes) and the AAA ---- */
+const B = 'Shareholder B (synthetic)';
+let y: Fyo;
+let yBank = '';
+
+async function settings(fyo: Fyo, body: Any) {
+  return (await handleApprovalsRequest(
+    {
+      method: 'POST',
+      action: 'settings',
+      query: {},
+      body: {
+        ...body,
+        approverId: 'Owner (synthetic)',
+        approverKind: 'human',
+        reason: 'figures (synthetic)',
+      },
+      headers: auth,
+    },
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+}
+
+test('Y setup: 2025, A 60 / B 10 / C 30; A paid wages as E001, C stated as E009 with none, B no code; opening AAA 1,000; sales 50,000', async (t) => {
+  // Ungated: the setup posts directly; the distributions are drafted and
+  // approved through the tools all the same.
+  y = getTestFyo();
+  const options = await resolveSetupWizardOptions(y, {
+    companyName: 'Distribution Y (synthetic)',
+    bankName: 'Synthetic Bank',
+    country: 'United States',
+    organizationType: 's-corp',
+    fiscalYearStart: '2025-01-01',
+    fiscalYearEnd: '2025-12-31',
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, y);
+  opened.push(y);
+  for (const name of [A, B, C])
+    await y.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await holding(y, A, 60, '2025-01-01');
+  await holding(y, B, 10, '2025-01-01');
+  await holding(y, C, 30, '2025-01-01');
+  yBank = await bankOf(y);
+  const mapping = await write(y, 'set_payroll_mapping', {
+    name: 'P',
+    preset: 'us-payroll',
+    states: ['CA'],
+    localities: [],
+    expenseAccount: 'Salary',
+    bankAccount: yBank,
+    keepEmployeeTotals: true,
+  });
+  const header = mapping.mapping.sheetHeader as string[];
+  const row: Record<string, string> = {
+    code: 'E001',
+    gross_pay: '5000',
+    fit_withheld: '500',
+    ss_employee: '310',
+    medicare_employee: '72.50',
+    state_withheld_CA: '200',
+    net_pay: '3917.50',
+    fit_wages: '5000',
+    ss_wages: '5000',
+    medicare_wages: '5000',
+    futa_wages: '5000',
+    suta_wages_CA: '5000',
+  };
+  const run = await write(y, 'import_payroll_run', {
+    mapping: 'P',
+    period: '2025-03',
+    content: [
+      header.join(','),
+      header.map((h) => row[h] ?? '0').join(','),
+    ].join('\n'),
+    paymentDate: '2025-03-28',
+  });
+  await (await y.doc.getDoc('JournalEntry', run.journalEntry.name)).submit();
+  await post(y, '2025-05-01', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  for (const [party, payrollCode] of [
+    [A, 'E001'],
+    [C, 'E009'],
+  ])
+    t.equal(
+      (await settings(y, { shareholderPayrollCode: { party, payrollCode } }))
+        .status,
+      200,
+      `${party}: payroll code ${payrollCode}`
+    );
+  t.equal(
+    (
+      await settings(y, {
+        sCorpOpeningAAA: { fiscalYear: '2025', amount: '1000' },
+      })
+    ).status,
+    200,
+    'opening AAA 1,000 stated'
+  );
+  t.end();
+});
+
+test('Y, S3-3: wages read by the stated payroll code; the AAA from the 1120-S summary', async (t) => {
+  const a = await write(y, 'draft_shareholder_distribution', {
+    party: A,
+    amount: '600.00',
+    date: '2025-06-15',
+    bankAccount: yBank,
+  });
+  const wa = check(a, 'wages');
+  t.deepEqual(
+    [wa.status, wa.details.shareholders, wa.details.noPayroll],
+    ['clear', [{ party: A, payrollCode: 'E001', wages: '5000.00' }], false],
+    'A (E001): 5,000 of wages in 2025: clear'
+  );
+  const aa = check(a, 'aaa');
+  const cents = (v: string) => Math.round(Number(v) * 100);
+  t.deepEqual(
+    [
+      aa.status,
+      aa.details.year,
+      cents(aa.details.aaa) - cents(aa.details.after),
+      aa.details.beyond,
+      aa.details.opening,
+    ],
+    ['clear', '2025-01-01', 60000, '0.00', { amount: '1000.00', by: 'stated' }],
+    'the AAA: 600 less after this one; not beyond; the stated opening'
+  );
+  t.ok(
+    Number(aa.details.aaa) > 40000,
+    `the year so far is in it (opening 1,000 + sales 50,000 − payroll): ${aa.details.aaa}`
+  );
+
+  const c = await write(y, 'draft_shareholder_distribution', {
+    party: C,
+    amount: '100000.00',
+    date: '2025-06-15',
+    bankAccount: yBank,
+  });
+  const wc = check(c, 'wages');
+  t.deepEqual(
+    [wc.status, wc.details.shareholders],
+    ['listed', [{ party: C, payrollCode: 'E009', wages: '0.00' }]],
+    'C (E009): no wages in 2025: listed'
+  );
+  t.ok(
+    String(wc.words).includes(
+      '(payroll code E009) was paid no wages in 2025 (W-2 box 1)'
+    ),
+    'in the 1120-S check’s words'
+  );
+  const ac = check(c, 'aaa');
+  t.deepEqual(
+    [ac.status, ac.details.after, cents(ac.details.beyond)],
+    ['listed', '0.00', 10000000 - cents(ac.details.aaa)],
+    'C’s 100,000 (A’s 600 is a draft, not counted): beyond the AAA by 100,000 less the AAA; after, 0'
+  );
+
+  const b = await write(y, 'draft_shareholder_distribution', {
+    party: B,
+    amount: '50.00',
+    date: '2025-06-15',
+    bankAccount: yBank,
+  });
+  const wb = check(b, 'wages');
+  t.deepEqual(
+    [wb.status, wb.details.shareholders, wb.details.toState],
+    [
+      'unknown',
+      [{ party: B, payrollCode: null, wages: null }],
+      { setting: 'shareholderPayrollCode', party: B },
+    ],
+    'B: no payroll code stated: unknown, and the setting named'
+  );
+  t.ok(
+    String(wb.words).startsWith(`No payroll code is stated for ${B}`),
+    'in words'
+  );
+  t.end();
+});
+
+test('S3-2: the checks ride with the approval, outside its hash, snapshot and signature', async (t) => {
+  const out = await write(s, 'draft_shareholder_distribution', {
+    party: A,
+    amount: '700.00',
+    date: '2026-07-01',
+    bankAccount: bank,
+  });
+  const req = await write(s, 'request_approval', {
+    schemaName: 'JournalEntry',
+    name: out.name,
+  });
+  const get = async () =>
+    (
+      (await handleApprovalsRequest(
+        { method: 'GET', id: req.approval.id, body: {}, headers: auth },
+        { getFyo: () => s }
+      )) as { status: number; payload: Any }
+    ).payload.approval as Any;
+  const view = await get();
+  t.deepEqual(
+    view.distributionChecks,
+    out.checks,
+    'the approval carries the draft’s checks, as at the request'
+  );
+  const row = (await s.db.get('AgentApproval', req.approval.id)) as Any;
+  const doc = await loadProjected(s, 'JournalEntry', out.name);
+  t.equal(
+    row.contentHash,
+    approvalHash(doc, 'submit'),
+    'contentHash is the document’s own: the checks are not in it'
+  );
+  t.notOk(
+    /distributionChecks|"checks"|proportion/.test(String(row.snapshot)) ||
+      /proportion/.test(String(row.posting)),
+    'nor in the snapshot or the posting'
+  );
+  const d = (await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: req.approval.id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'Owner (synthetic)',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      headers: auth,
+    },
+    { getFyo: () => s }
+  )) as { status: number; payload: Any };
+  t.equal(d.status, 200, 'approved');
+  // Changing the shown checks changes nothing that is signed.
+  await s.db.update('AgentApproval', {
+    name: req.approval.id,
+    distributionChecks: JSON.stringify([]),
+  });
+  const after = await get();
+  t.deepEqual(
+    [after.effectiveStatus, after.snapshotValid],
+    ['approved', true],
+    'the signature and snapshot still hold with the checks changed: they are display only'
+  );
+  await write(s, 'submit_document', {
+    schemaName: 'JournalEntry',
+    name: out.name,
+  });
+  t.equal(
+    (await s.doc.getDoc('JournalEntry', out.name)).submitted,
+    true,
+    'and it posts'
+  );
+
+  const plain = await write(s, 'create_draft_journal_entry', {
+    date: '2026-07-02',
+    lines: [
+      { account: 'Cash', debit: '10.00' },
+      { account: 'Sales', credit: '10.00' },
+    ],
+  });
+  const plainReq = await write(s, 'request_approval', {
+    schemaName: 'JournalEntry',
+    name: plain.name,
+  });
+  const plainView = (
+    (await handleApprovalsRequest(
+      { method: 'GET', id: plainReq.approval.id, body: {}, headers: auth },
+      { getFyo: () => s }
+    )) as { payload: Any }
+  ).payload.approval;
+  t.equal(
+    'distributionChecks' in plainView,
+    false,
+    'any other approval has no distributionChecks'
   );
   t.end();
 });
