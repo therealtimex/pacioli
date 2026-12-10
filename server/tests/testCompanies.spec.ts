@@ -285,7 +285,8 @@ test('companies: the owner makes a second company; its folder and tokens are pri
   // #107/#98 (core r95): a type without a pack yet, or of another country,
   // is refused before the company's folder is made.
   for (const [organizationType, words] of [
-    ['micro', '#116'],
+    // #116 (116-1): micro has its pack now; household's comes with #112.
+    ['household', '#112'],
     ['c-corp', 'not an organization type for Vietnam'],
   ]) {
     const typed = await call('POST', '/api/companies', MAIN_TOKEN, {
