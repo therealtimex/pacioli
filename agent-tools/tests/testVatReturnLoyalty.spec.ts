@@ -8,6 +8,7 @@
  * Rule 9: synthetic company, customer and item.
  */
 import test from 'tape';
+import { runLedgerMigration } from 'models/posting/ledgerGuard';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
@@ -292,6 +293,60 @@ test('verifier-2 r123 S4 1: a sale posted before the account was stored reads it
     list.total.net,
     '100000',
     'no stored account: the program’s 6421, as the posting does; still 100,000'
+  );
+});
+
+test('verifier-2 r123b S4 (agent r192): a round-off on the points’ account isn’t added back as points', async (t) => {
+  // LedgerPosting merges rows by account, so a round-off debit on 6421
+  // (round-off account = the program's account) lands in the points' row.
+  // No VND sale here posts one (probed), so the posted rows stand in for
+  // it: 1 đồng less on 131, 1 more on 6421, as makeRoundOffEntry leaves it.
+  const d = await sale('2026-10-20', { redeemLoyaltyPoints: 500 });
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['name', 'account', 'debit'],
+    filters: { referenceName: d.name },
+  })) as Any[];
+  const ar = rows.find((r) => String(r.account).startsWith('131'));
+  const pts = rows.find((r) => String(r.account).startsWith('6421'));
+  t.deepEqual(
+    [Number(ar?.debit), Number(pts?.debit)],
+    [109500, 500],
+    'as posted: 131 109,500, 6421 the 500 points'
+  );
+  await runLedgerMigration(
+    fyo,
+    {
+      name: 'test-round-off-on-points',
+      reason: 'stand in for a round-off debit merged into the points row',
+      by: 'test',
+    },
+    async (writer) => {
+      await writer.update({ name: ar.name, debit: fyo.pesa(109499) });
+      await writer.update({ name: pts.name, debit: fyo.pesa(501) });
+    }
+  );
+  const list = await read('get_vat_invoice_list', {
+    kind: 'sales',
+    fromDate: '2026-10-01',
+    toDate: '2026-10-31',
+  });
+  t.equal(
+    list.rows.find((r: Any) => r.invoice === d.name)?.net,
+    '99999',
+    'AR 109,499 − VAT 10,000 + the 500 points: the round-off stays out, as on a sale whose round-off goes elsewhere'
+  );
+  // Put the rows back: the documents' check at close ties AR to them.
+  await runLedgerMigration(
+    fyo,
+    {
+      name: 'test-round-off-undo',
+      reason: 'restore the posted rows',
+      by: 'test',
+    },
+    async (writer) => {
+      await writer.update({ name: ar.name, debit: fyo.pesa(109500) });
+      await writer.update({ name: pts.name, debit: fyo.pesa(500) });
+    }
   );
 });
 
