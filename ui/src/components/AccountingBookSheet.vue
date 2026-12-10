@@ -79,16 +79,19 @@ const cards = ref(false);
  * (verdict 108b v1 S2): the card class comes off the element for one
  * synchronous read and goes back before the browser can paint, so the
  * sheet on screen never flips to a table wider than its panel. Only then
- * is `cards` set, once.
+ * is `cards` set, once. `book-fit` (cards by CSS in a content box under
+ * 640 px, where no book fits) comes off for the read too, so the width
+ * read is the table's there as well.
  */
+const CARD_CLASSES = ['book-cards', 'book-fit'];
 function measure() {
   const el = table.value;
   const w = el?.parentElement?.clientWidth ?? 0;
   if (!el || w <= 0) return;
-  const carded = el.classList.contains('book-cards');
-  if (carded) el.classList.remove('book-cards');
+  const on = CARD_CLASSES.filter((c) => el.classList.contains(c));
+  for (const c of on) el.classList.remove(c);
   const needed = el.scrollWidth;
-  if (carded) el.classList.add('book-cards');
+  for (const c of on) el.classList.add(c);
   cards.value = needed > w + 1;
 }
 let observer: ResizeObserver | null = null;
@@ -141,7 +144,7 @@ function checkWords(c: BookCheck) {
     >
       <table
         ref="table"
-        class="tbl book-table"
+        class="tbl book-table book-fit"
         :class="{ 'book-cards': cards }"
         role="table"
         data-test="book-table"
@@ -387,5 +390,52 @@ function checkWords(c: BookCheck) {
 .book-cards .book-section-heading {
   padding: 0.5rem;
   overflow-wrap: anywhere;
+}
+/* Verdict 108b v1 S2: in a content box under 640 px no book fits as a
+   table (the narrowest, S03b, needs about 730 px), so it is cards by CSS
+   there, at once on a resize, before the sheet can measure: the rules
+   above, word for word, for `book-fit` (a UI test checks). */
+@container content (max-width: 639px) {
+  .book-fit thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .book-fit,
+  .book-fit tbody,
+  .book-fit tr,
+  .book-fit th,
+  .book-fit td {
+    display: block;
+  }
+  .book-fit tr {
+    border-bottom: 1px solid var(--color-border-subtle);
+    padding: 0.5rem 0;
+  }
+  .book-fit td {
+    border: 0;
+    padding: 0.125rem 0;
+    text-align: left;
+    min-width: 0;
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .book-fit td.cell-none {
+    display: none;
+  }
+  .book-fit td[data-label]::before {
+    content: attr(data-label) ': ';
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+  .book-fit .book-section-heading {
+    padding: 0.5rem;
+    overflow-wrap: anywhere;
+  }
 }
 </style>
