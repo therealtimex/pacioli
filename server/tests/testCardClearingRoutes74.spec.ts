@@ -331,7 +331,15 @@ test('1. the card clearing view: read as bank-lines is; the agent key is refused
   t.deepEqual(
     [o.methods, o.method, o.clearing?.balance, o.clearing?.clearingAccount],
     [
-      [{ name: 'Card', account: 'Card Clearing' }],
+      [
+        {
+          name: 'Card',
+          account: 'Card Clearing',
+          onClearing: true,
+          clearingAccount: 'Card Clearing',
+          note: null,
+        },
+      ],
       'Card',
       '30.00',
       'Card Clearing',
@@ -533,6 +541,84 @@ test('3. the payout: drafted and asked for, never posted; refusals keep their de
     false,
     'still not posted: deciding posts nothing'
   );
+  t.end();
+});
+
+test('agent r204 (ui r157): a card method with no account, and one never put on clearing, are answered per method; neither fails the view', async (t) => {
+  const fyo = companyFyo()!;
+  await fyo.doc
+    .getNewDoc('PaymentMethod', { name: 'Card Two', type: 'Bank' })
+    .sync();
+  await fyo.doc
+    .getNewDoc('PaymentMethod', {
+      name: 'Card Three',
+      type: 'Bank',
+      account: n.bank,
+    })
+    .sync();
+  const all = await call('GET', '/api/view/card-clearing', viewer.token);
+  t.equal(all.status, 200, 'the view still answers');
+  t.deepEqual(
+    (all.json.methods as Any[]).map((m) => [m.name, m.onClearing]),
+    [
+      ['Card', true],
+      ['Card Three', false],
+      ['Card Two', false],
+    ],
+    'each method says whether card clearing is on for it'
+  );
+  t.deepEqual(
+    [all.json.method, all.json.clearing?.clearingAccount, all.json.note],
+    ['Card', 'Card Clearing', null],
+    'the only one on clearing is still chosen and read'
+  );
+  const two = await call(
+    'GET',
+    '/api/view/card-clearing?method=Card%20Two',
+    OWNER_KEY
+  );
+  t.deepEqual(
+    [two.status, two.json.method, two.json.clearing],
+    [200, 'Card Two', null],
+    'the method with no account: answered, nothing read'
+  );
+  t.ok(
+    /"Card Two" has no account/.test(String(two.json.note)),
+    `in words: ${two.json.note}`
+  );
+  const three = await call(
+    'GET',
+    '/api/view/card-clearing?method=Card%20Three',
+    OWNER_KEY
+  );
+  t.deepEqual(
+    [three.status, three.json.clearing],
+    [200, null],
+    'the method on the bank, never put on clearing: not counted (its bank balance would have been read as waiting card money)'
+  );
+  t.ok(
+    /Card clearing isn't on for "Card Three"/.test(String(three.json.note)),
+    `in words: ${three.json.note}`
+  );
+  // A method switched on and later moved off its clearing account.
+  await fyo.db.update('PaymentMethod', { name: 'Card', account: n.bank });
+  const moved = await call('GET', '/api/view/card-clearing', OWNER_KEY);
+  t.deepEqual(
+    [moved.status, moved.json.method, moved.json.clearing],
+    [200, null, null],
+    'Card moved to the bank: none on clearing, none chosen, nothing read'
+  );
+  const card = (moved.json.methods as Any[]).find((m) => m.name === 'Card');
+  t.ok(
+    /posts to .+, not to its clearing account Card Clearing/.test(
+      String(card?.note)
+    ),
+    `and Card says so: ${card?.note}`
+  );
+  await fyo.db.update('PaymentMethod', {
+    name: 'Card',
+    account: 'Card Clearing',
+  });
   t.end();
 });
 
