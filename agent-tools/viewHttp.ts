@@ -3001,7 +3001,7 @@ async function accountLedger(
         null,
       ...(r.referenceType === 'JournalEntry' &&
       openingEntries.has(r.referenceName as string)
-        ? { openingEntry: true }
+        ? { openingEntry: true as const }
         : {}),
       debit: moneyToString(d),
       credit: moneyToString(c),

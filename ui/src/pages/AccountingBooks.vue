@@ -578,8 +578,8 @@ watch(
         >
           {{
             t('books.statusDays', {
-              from: day(chosen.days.from),
-              to: day(chosen.days.to),
+              from: day(chosen.days?.from),
+              to: day(chosen.days?.to),
             })
           }}
         </p>
