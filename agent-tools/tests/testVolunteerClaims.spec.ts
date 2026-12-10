@@ -878,6 +878,45 @@ test('#96 Q4 suggest_matches: a journal entry on the payable for a claimant owed
     [VOL, 0, je],
     'the draft discarded: 150.00 owed again, the journal entry again'
   );
+
+  // agent r189 (verifier r132 note 2): two payables each owing the claimant
+  // exactly the line: no one account to name, so the Payment as before.
+  const other = 'Event float owed';
+  await write('create_account', {
+    name: other,
+    parentAccount: await group('Liability'),
+    isGroup: false,
+  });
+  const owe = async (dr: string, cr: string) => {
+    const d = await write('create_draft_journal_entry', {
+      date: '2026-06-30',
+      lines: [
+        {
+          account: dr,
+          debit: '150.00',
+          ...(dr === other ? { party: VOL } : {}),
+        },
+        {
+          account: cr,
+          credit: '150.00',
+          ...(cr === other ? { party: VOL } : {}),
+        },
+      ],
+    });
+    await post([{ schemaName: 'JournalEntry', name: d.name ?? d.draft?.name }]);
+  };
+  await owe('Decorations', other);
+  t.deepEqual(
+    await suggest(paypal),
+    [VOL, 0, payment],
+    'a second untyped liability owing 150.00 too: ambiguous, the Payment'
+  );
+  await owe(other, 'Decorations');
+  t.deepEqual(
+    await suggest(paypal),
+    [VOL, 0, je],
+    'the second one settled: the claims payable alone, the journal entry again'
+  );
 });
 
 test('#96 paid: the oldest claim first', async (t) => {
@@ -1192,6 +1231,82 @@ test('#96 a discarded claim filed again: its line records are the new filing’s
       ['none', 2, 'old', 'old JE'],
     ],
     'records: the current filing’s rewritten, the old ones left and not read'
+  );
+});
+
+test('agent r189 (verifier r132 note 1): paidClaimsHidden counts paid claims only', async (t) => {
+  // A claimant with nothing open: one claim paid in May, one cancelled.
+  const VOL3 = 'Volunteer C (sample)';
+  await write('create_party', { name: VOL3, role: 'Customer' });
+  const claim = async (reference: string, amount: string) =>
+    write('create_draft_expense_claim', {
+      volunteer: VOL3,
+      date: '2026-05-04',
+      reference,
+      payableAccount: PAYABLE,
+      receipts: [
+        {
+          date: '2026-05-03',
+          description: `streamers ${reference}`,
+          expenseAccount: 'Decorations',
+          amount,
+          source: {
+            fileName: 'streamers.png',
+            mediaType: 'image/png',
+            contentBase64: png.toString('base64'),
+          },
+        },
+      ],
+    });
+  const paid = await claim('VC-C-01', '20.00');
+  await post(paid.drafts);
+  const reimb = await write('create_draft_reimbursement', {
+    volunteer: VOL3,
+    date: '2026-05-06',
+    bankAccount: a.bank,
+    amount: '20.00',
+    payableAccount: PAYABLE,
+  });
+  await post(reimb.drafts);
+  const gone = await claim('VC-C-02', '12.00');
+  await post(gone.drafts);
+  const je = gone.drafts[0];
+  const req = await write('request_approval', { ...je, action: 'cancel' });
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'filed twice',
+    },
+    APPROVER_TOKEN
+  );
+  await write('cancel_document', je);
+
+  const all = await read('get_expense_claims', {
+    volunteer: VOL3,
+    payableAccount: PAYABLE,
+    status: 'all',
+  });
+  t.deepEqual(
+    all.employees[0].claims.map((c: Any) => [c.reference, c.state]),
+    [
+      ['VC-C-01', 'paid'],
+      ['VC-C-02', 'cancelled'],
+    ],
+    'status all: one paid, one cancelled'
+  );
+  const open = await read('get_expense_claims', {
+    volunteer: VOL3,
+    payableAccount: PAYABLE,
+    paidFrom: '2026-06-01',
+  });
+  t.deepEqual(
+    [open.employees.length, open.paidClaimsHidden],
+    [0, 1],
+    'status open: hidden, and only the paid claim counted, not the cancelled one'
   );
 });
 
