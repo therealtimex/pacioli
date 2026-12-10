@@ -251,6 +251,10 @@ test('listed for a TT133 company: B01b-DNN and B09-DNN, previews', async (t) => 
       'VN-B09-DN-V19',
       'VN-B09-DN-V27',
       'VN-B09-DN-VII',
+      // core2 r135 (#110): Circular 99's interim statements.
+      'VN-B01a-DN',
+      'VN-B02a-DN',
+      'VN-B03a-DN',
       // #116 (116-4): TT58's statements, for a micro company only.
       'VN-B01-DNSN',
       'VN-B02-DNSN',
@@ -272,6 +276,10 @@ test('listed for a TT133 company: B01b-DNN and B09-DNN, previews', async (t) => 
     'VN-B09-DN-V19',
     'VN-B09-DN-V27',
     'VN-B09-DN-VII',
+    // core2 r135 (#110): Circular 99's interim statements.
+    'VN-B01a-DN',
+    'VN-B02a-DN',
+    'VN-B03a-DN',
   ];
   t.ok(
     ids.every(

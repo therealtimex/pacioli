@@ -209,3 +209,30 @@ export const isFigure = (v: string) => /^-?\d+(\.\d+)?$/.test(v);
  * gallery's build check takes "x.local" for a local host name.
  */
 export const localText = ({ local }: { local: string }) => local;
+
+/**
+ * ui r153 (verifier-2 r113 S4-2): the server's NOT_HOUSEHOLD refusal (the
+ * household page, its PDF, the tax status) in the reader's words, never
+ * "BUSINESS_RULE_VIOLATION: This company is not a household business …";
+ * null for any other error.
+ */
+export function notHouseholdWords(
+  err: unknown,
+  t: (key: string, vars?: Record<string, string>) => string,
+  typeWordsOf: (type: string | null | undefined) => string
+): string | null {
+  const e = err as { code?: unknown; details?: unknown } | null;
+  const d = (e?.details ?? null) as {
+    reason?: unknown;
+    organizationType?: unknown;
+    asOf?: unknown;
+  } | null;
+  if (d?.reason !== 'NOT_HOUSEHOLD') return null;
+  const type =
+    typeof d.organizationType === 'string' && d.organizationType
+      ? typeWordsOf(d.organizationType)
+      : t('forms.otherType.noType');
+  return typeof d.asOf === 'string'
+    ? t('household.notHouseholdOn', { date: d.asOf, type })
+    : t('household.notHousehold', { type });
+}

@@ -356,8 +356,15 @@ const withoutDnsn = (out: Any) => {
 };
 /** core2 116-4: TT58's statements, which apply to a micro company only. */
 const DNSN_FORMS = ['VN-B01-DNSN', 'VN-B02-DNSN'];
+/**
+ * core2 r135: Circular 99's interim statements, added after the pins below
+ * were taken (each pinned in server/tests/testInterimForms135.spec.ts).
+ */
+const INTERIM_FORMS = ['VN-B01a-DN', 'VN-B02a-DN', 'VN-B03a-DN'];
 const withoutDnsnForms = (out: Any) => {
-  const forms = (out.forms as Any[]).filter((f) => !DNSN_FORMS.includes(f.id));
+  const forms = (out.forms as Any[]).filter(
+    (f) => !DNSN_FORMS.includes(f.id) && !INTERIM_FORMS.includes(f.id)
+  );
   return { ...out, count: forms.length, forms };
 };
 

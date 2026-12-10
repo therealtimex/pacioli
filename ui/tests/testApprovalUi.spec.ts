@@ -9158,6 +9158,10 @@ test('ui r15: the report and list views through the UI client, on a real server'
       ['VN-B09-DN-V19', 'preview', false],
       ['VN-B09-DN-V27', 'preview', false],
       ['VN-B09-DN-VII', 'preview', false],
+      // core2 r135 (issue 110): Circular 99's interim statements.
+      ['VN-B01a-DN', 'preview', false],
+      ['VN-B02a-DN', 'preview', false],
+      ['VN-B03a-DN', 'preview', false],
       // #116 (116-4): Circular 58's statements, for a micro company only.
       ['VN-B01-DNSN', 'preview', false],
       ['VN-B02-DNSN', 'preview', false],
