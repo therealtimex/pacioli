@@ -7,6 +7,7 @@
  * A book that doesn't apply to the company is shown, not opened; so is a
  * micro book the tax group on the day doesn't keep (tools r147c), with
  * why ("From 2027-01-01", "No tax group yet", the group).
+ * core2 r131b: a household status book opens on its status's days.
  */
 import { session, t } from '../lib/session';
 import {
@@ -15,6 +16,7 @@ import {
   bookKeptNote,
   bookOpens,
   localWords,
+  openQuery,
   type BookSummary,
   type MicroBooksToday,
 } from '../lib/accountingBooks';
@@ -60,7 +62,7 @@ function readerName(b: BookSummary) {
             class="link"
             :to="{
               name: 'accounting-books',
-              query: { ...(query ?? {}), book: b.id },
+              query: openQuery(b, query ?? {}),
             }"
             data-test="book-open"
             ><span lang="vi">{{ localWords(b.name) }}</span></router-link
