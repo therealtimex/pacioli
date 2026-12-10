@@ -134,7 +134,7 @@ test('approve on A, then reject on B (the same sign-in): refused with the data, 
       id,
       'approved',
       'approved',
-      { approverKind: 'human', approverId: 'human-1' },
+      { name: 'human-1', approverKind: 'human', approverId: 'human-1' },
       ZONE,
       true,
     ],
@@ -165,6 +165,24 @@ test('approve on A, then reject on B (the same sign-in): refused with the data, 
       'timeZone',
     ],
     'no more than these (no credential id)'
+  );
+  // The approval's detail (describeApproval, as the lists give it): the
+  // decider the page labels (approverKind and approverId, DeciderLabel).
+  const listed = (
+    (await handleApprovalsRequest(
+      {
+        method: 'GET',
+        id,
+        body: undefined,
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    )) as Any
+  ).payload.approval?.decision;
+  t.deepEqual(
+    [d.decidedBy.name, d.decidedBy.approverKind],
+    [listed?.approverId, listed?.approverKind],
+    'decidedBy.name is the name the approvals list shows'
   );
   t.equal(
     b.payload.error,
@@ -228,7 +246,7 @@ test('the owner approved; a named approver then rejects: refused, decided by the
       409,
       'ALREADY_DECIDED',
       'approved',
-      { approverKind: 'human', approverId: 'human-1' },
+      { name: 'human-1', approverKind: 'human', approverId: 'human-1' },
       false,
     ],
     'refused: the owner decided it, not this sign-in'
@@ -237,6 +255,63 @@ test('the owner approved; a named approver then rejects: refused, decided by the
     b.payload.error,
     `Approval ${id} was already approved by human-1 at ${d.decidedAt}; decisions are final. Ask the agent to request a new approval if the document should be reconsidered.`,
     'the words exactly as before'
+  );
+  const raw = JSON.stringify(b.payload);
+  t.deepEqual(
+    [
+      raw.includes(APPROVER_TOKEN),
+      raw.includes(made.token),
+      raw.includes(made.credential.id),
+      /"owner"/.test(raw),
+    ],
+    [false, false, false, false],
+    'no key, token or sign-in id in the refusal'
+  );
+  t.equal(await state(id), before, 'unchanged');
+});
+
+test('a named approver approved; the owner then rejects: decidedBy names that person', async (t) => {
+  const made = await makeCredential(
+    fyo,
+    { kind: 'approver', fullName: 'Example Third Approver' },
+    { approverId: 'human-1', approverKind: 'human', reason: 'issue 70 test' }
+  );
+  const ctx = {
+    id: 'main',
+    fyo: () => fyo,
+    approverToken: () => APPROVER_TOKEN,
+    agentToken: () => undefined,
+  };
+  const id = await requested('70.07');
+  const a = await runInCompany(ctx, () =>
+    decide(id, 'approve', {
+      token: made.token,
+      approverId: 'Example Third Approver',
+    })
+  );
+  t.equal(a.status, 200, 'the named approver approves');
+  const before = await state(id);
+  const b = await decide(id, 'reject');
+  const d = b.payload.details ?? {};
+  t.deepEqual(
+    [b.status, d.reason, d.decidedBy, d.sameSignIn],
+    [
+      409,
+      'ALREADY_DECIDED',
+      {
+        name: 'Example Third Approver',
+        approverKind: 'human',
+        approverId: 'Example Third Approver',
+      },
+      false,
+    ],
+    'refused: decided by that person, by name; not the owner’s sign-in'
+  );
+  const raw = JSON.stringify(b.payload);
+  t.deepEqual(
+    [raw.includes(made.token), raw.includes(made.credential.id)],
+    [false, false],
+    'not their token, not their sign-in id'
   );
   t.equal(await state(id), before, 'unchanged');
 });

@@ -1835,7 +1835,14 @@ export async function alreadyDecided(
     reason: 'ALREADY_DECIDED',
     approval: id,
     decision: rec.status,
-    decidedBy: { approverKind: rec.approverKind, approverId: rec.approverId },
+    // As the approvals list shows the decider (kind, and approverId as the
+    // name: a named approver's is its sign-in's full name). Never the
+    // credential, a key or a token.
+    decidedBy: {
+      name: rec.approverId,
+      approverKind: rec.approverKind,
+      approverId: rec.approverId,
+    },
     decidedAt: rec.decidedAt,
     decidedOn,
     timeZone,
