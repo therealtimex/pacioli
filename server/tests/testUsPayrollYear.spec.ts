@@ -423,6 +423,34 @@ test('940 (verifier r67 R1): the credit reduction paid after the due still count
   t.end();
 });
 
+test('940: FUTA Payable within a cent per employee per run ties; a dollar off does not (verifier r67 V7)', async (t) => {
+  const b = await books();
+  await year(b, { futaRate: 0.021 });
+  await je(b.fyo, '2026-12-31', [
+    [b.a.taxExpense[0], 'debit', '0.01'],
+    [b.a.futa, 'credit', '0.01'],
+  ]);
+  const near = tie(
+    await usForm940Preview(b.fyo, { year: 2026, asOf: '2027-01-15' }),
+    'futa_account'
+  );
+  t.deepEqual(
+    [near.ok, near.difference],
+    [true, '0.01'],
+    'a cent over: within the tolerance'
+  );
+  await je(b.fyo, '2026-12-31', [
+    [b.a.taxExpense[0], 'debit', '0.99'],
+    [b.a.futa, 'credit', '0.99'],
+  ]);
+  const far = tie(
+    await usForm940Preview(b.fyo, { year: 2026, asOf: '2027-01-15' }),
+    'futa_account'
+  );
+  t.deepEqual([far.ok, far.difference], [false, '1.00'], 'a dollar over: not');
+  t.end();
+});
+
 test('940: the credit reduction paid on time by a second deposit reads paid', async (t) => {
   const b = await books();
   await year(b);
