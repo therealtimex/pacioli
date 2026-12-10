@@ -29,6 +29,7 @@ import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { decideBatch } from 'agent-tools/batches';
 import { invokeAgentTool } from 'agent-tools/invoke';
+import { handleViewRequest } from 'agent-tools/viewHttp';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
 import {
   closeCore,
@@ -1235,6 +1236,136 @@ test('r132 item 1: get_trial_balance, India: a 1 April opening that starts the b
       [M(40), M(0), M(10), M(0), M(50), M(0)],
     ],
     'I1: opens at 100 (as Schedule III); I2: 40 from March opens, the opening entry’s 10 is the year’s'
+  );
+  t.end();
+});
+
+/*
+ * core2 r132b item 1 (Product/UX r132 S3-1): the ledger a trial balance row
+ * links to opens by the same rule: an Opening Entry that starts the books
+ * on `from` is its opening (and named), not a row of the period.
+ */
+async function getView(fyo: Fyo, route: string, query: Record<string, string>) {
+  const out = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: route as Any,
+      query,
+      params: {},
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as Any;
+  if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
+  return out.payload;
+}
+const ledgerOf = async (fyo: Fyo, code: string, from: string, to: string) =>
+  (
+    await getView(fyo, 'ledger', {
+      account: code.match(/^\d/)
+        ? (await getAccountByCode(fyo, code))!.name
+        : code,
+      from,
+      to,
+    })
+  ).ledger;
+const ledgerCols = (l: Any) => [
+  l.openingBalance,
+  l.totals.debit,
+  l.totals.credit,
+  l.closingBalance,
+  l.count,
+];
+const openingNames = async (fyo: Fyo) =>
+  (
+    (await fyo.db.getAllRaw('JournalEntry', {
+      fields: ['name'],
+      filters: { entryType: 'Opening Entry' },
+    })) as { name: string }[]
+  ).map((r) => r.name);
+
+test('r132b item 1: B, the ledger opens as the trial balance row it is linked from', async (t) => {
+  const tb = (
+    await getView(B, 'trial-balance', { from: '2026-01-01', to: '2026-12-31' })
+  ).trialBalance;
+  const l = await ledgerOf(B, '1111', '2026-01-01', '2026-12-31');
+  t.deepEqual(
+    ledgerCols(l),
+    [M(20), M(0), M(5), M(15), 1],
+    '1111: opening 20 (the Opening Entry), the year 0 / 5, closing 15; one row, the day-one expense'
+  );
+  const row = tbRow(tb, '1111');
+  t.deepEqual(
+    [l.openingBalance, l.totals.debit, l.totals.credit],
+    [row.openingDebit, row.debit, row.credit],
+    'the same opening and period as the Trial balance row'
+  );
+  t.deepEqual(
+    l.openingEntries,
+    [{ name: (await openingNames(B))[0], date: '2026-01-01' }],
+    'the opening names its Opening Entry'
+  );
+  t.ok(
+    l.lines.every((x: Any) => !x.openingEntry),
+    'no line is the Opening Entry'
+  );
+  const feb = await ledgerOf(B, '1111', '2026-02-01', '2026-12-31');
+  t.deepEqual(
+    [ledgerCols(feb), feb.openingEntries],
+    [[M(15), M(0), M(0), M(15), 0], []],
+    'from 02-01: opens at 15 as before, no entry named'
+  );
+  t.end();
+});
+
+test('r132b item 1: C, an Opening Entry after earlier rows is a line of the year, marked as one', async (t) => {
+  const l = await ledgerOf(C, '1111', '2026-01-01', '2026-12-31');
+  t.deepEqual(
+    [ledgerCols(l), l.openingEntries],
+    [[M(0), M(10), M(0), M(10), 1], []],
+    '1111: opening 0, the Opening Entry’s 10 in the year'
+  );
+  t.deepEqual(
+    l.lines.map((x: Any) => [x.referenceName, x.openingEntry]),
+    [[(await openingNames(C))[0], true]],
+    'its line says it is the Opening Entry'
+  );
+  t.end();
+});
+
+test('r132b item 1: India, the ledger opens on 1 April with the opening that starts the books', async (t) => {
+  const I = await company({
+    country: 'India',
+    companyName: 'Ledger Opening Pvt Ltd',
+    bankName: 'Bank',
+    fiscalYearStart: '2026-04-01',
+    fiscalYearEnd: '2027-03-31',
+  });
+  await journal(
+    I,
+    '2026-04-01',
+    [
+      ['Bank', 100],
+      ['Shareholders Funds', -100],
+    ],
+    'Opening Entry'
+  );
+  await journal(I, '2026-04-01', [
+    ['Bank', -1],
+    ['Shareholders Funds', 1],
+  ]);
+  const l = await ledgerOf(I, 'Bank', '2026-04-01', '2027-03-31');
+  const tb = await read(I, 'get_trial_balance', {
+    fromDate: '2026-04-01',
+    toDate: '2027-03-31',
+  });
+  t.deepEqual(
+    [ledgerCols(l), tbCols(tbRow(tb, 'Bank'))],
+    [
+      [M(100), M(0), M(1), M(99), 1],
+      [M(100), M(0), M(0), M(1), M(99), M(0)],
+    ],
+    'Bank: opens at 100 in both; the same day’s other entry (1) is the year’s'
   );
   t.end();
 });
