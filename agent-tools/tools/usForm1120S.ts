@@ -1181,6 +1181,14 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       amount: amt(f.k['8a']),
       note: 'Capital gains are on line 8a; a short-term part goes on line 7 (the books don’t hold holding periods), and Schedule D is the preparer’s.',
     });
+  const property = f.distributions.filter((d) => d.kind === 'property');
+  if (property.length)
+    forThePreparer.push({
+      item: 'property-distributions',
+      line: 'K 16d',
+      amount: fromCents(property.reduce((t, d) => t + d.amount, 0n)),
+      note: `Distributions of property are at the books' value here; line 16d takes the property's fair market value on the date of distribution, and an appreciated property's gain is recognized (${table.instructions}, Line 16d): the preparer's.`,
+    });
   if (f.stockMoves.length)
     forThePreparer.push({
       item: 'stock-movements',

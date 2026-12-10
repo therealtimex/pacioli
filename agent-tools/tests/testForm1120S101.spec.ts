@@ -782,6 +782,41 @@ test('payroll codes: refused when taken or not a code', async (t) => {
   t.end();
 });
 
+test('a property distribution: in 16d at the books’ value, listed for its fair market value; no shareholder named, listed too', async (t) => {
+  const P = await company('Form 1120-S Property Inc');
+  await own(P, 'Marketable Securities', 'Investments');
+  await post(
+    P,
+    '2025-01-01',
+    [
+      ['Marketable Securities', 3000, 0],
+      ['Capital Stock', 0, 3000],
+    ],
+    'Opening Entry'
+  );
+  await post(P, '2025-09-01', [
+    [DIST, 3000, 0],
+    ['Marketable Securities', 0, 3000],
+  ]);
+  const r = await summary(P);
+  const item = (id: string) => r.forThePreparer.find((x: Any) => x.item === id);
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      item('property-distributions')?.amount,
+      item('distributions-not-named')?.amount,
+    ],
+    ['3000.00', '3000.00', '3000.00'],
+    'line 16d 3,000; the fair market value is the preparer’s; no shareholder on the entry'
+  );
+  t.match(
+    item('property-distributions').note,
+    /fair market value on the date of distribution/,
+    'in words'
+  );
+  t.end();
+});
+
 test('the AAA: the instructions’ own example (I-1120S, Schedule M-2, Example)', (t) => {
   // Line 22 10,000; K 2 (3,000); 4 4,000; 5a 16,000; 12a 24,000; 12e 3,000;
   // 16c 6,000; 16d 65,000; starting balances of zero (dollars, as cents).
