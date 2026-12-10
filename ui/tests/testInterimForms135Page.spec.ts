@@ -219,13 +219,15 @@ const READ = (id: string, q: Any) => {
     },
   };
 };
-async function open(route: string, t99 = true) {
+async function open(route: string, t99 = true, slow = false) {
   const calls: [string, Any][] = [];
   const page = await mountPage(PAGE, {
     route,
     mocks: apiMocks({
       view: async (_tk: string, name: string, q: Any) => {
         calls.push([name, q]);
+        // core2 r136: the reads answer a task later, as the server does.
+        if (slow) await new Promise((r) => setTimeout(r, 5));
         return name === 'statutory-forms' ? LIST(t99) : READ(q.form, q);
       },
       formPdf: async () => ({ bytes: new Uint8Array() }),
@@ -446,6 +448,71 @@ test('r135: the words, in en, vi and pl: every key, no internal id, no “#”',
       ),
       `${lang}: the readings are questions for the accountant`
     );
+  }
+  t.end();
+});
+
+/** core2 r136: document.getElementById finds only what the page shows. */
+function recordFocus() {
+  const g = globalThis as Any;
+  const saved = g.document;
+  const calls: string[] = [];
+  const at: { page: Any } = { page: null };
+  g.document = {
+    ...(saved ?? {}),
+    getElementById: (id: string) =>
+      at.page && at.page.one(id) ? { focus: () => calls.push(`#${id}`) } : null,
+  };
+  return { calls, at, restore: () => void (g.document = saved) };
+}
+const later = async () => {
+  for (let i = 0; i < 4; i++) {
+    await new Promise((r) => setTimeout(r, 15));
+    await settle(10);
+  }
+};
+
+test('r136 item 1 (Product/UX r135 S3): a period chosen keeps focus on its button, once read: from another period, from a quarter, and not when it is already the one shown', async (t) => {
+  asOwner('en', 'tt99');
+  const rec = recordFocus();
+  const { page, calls } = await open(
+    `/forms?form=VN-B02a-DN&from=${Y}-01-01&to=${Y}-12-31`,
+    true,
+    true
+  );
+  rec.at.page = page;
+  const press = async (key: string) => {
+    for (const h of [page.one(`form-interim-${key}`)?.props.onClick].flat())
+      if (typeof h === 'function') await (h as (e: unknown) => unknown)({});
+    await later();
+  };
+  try {
+    await later();
+    await press('Q3');
+    t.deepEqual(
+      [rec.calls.splice(0), reads(calls).pop()],
+      [['#form-interim-Q3'], ['VN-B02a-DN', `${Y}-07-01`, `${Y}-09-30`, null]],
+      'from the year: Q3 read, focus on its button'
+    );
+    await press('H1');
+    t.deepEqual(
+      [rec.calls.splice(0), page.one('form-interim-H1')?.props['aria-pressed']],
+      [['#form-interim-H1'], 'true'],
+      'from Q3: the first half read, focus on its button, pressed'
+    );
+    const n = calls.length;
+    await press('H1');
+    t.deepEqual(
+      [rec.calls.splice(0), calls.length - n],
+      [[], 0],
+      'the period shown already: nothing read, focus not moved'
+    );
+    await page.push(`/forms?form=VN-B02a-DN&from=${Y}-04-01&to=${Y}-06-30`);
+    await later();
+    t.deepEqual(rec.calls, [], 'a period reached by address: no focus moved');
+  } finally {
+    rec.restore();
+    page.unmount();
   }
   t.end();
 });

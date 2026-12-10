@@ -297,7 +297,17 @@ const interimOff = computed(
 /** A period's name in the page's language (the form's own in Vietnamese). */
 const interimName = (p: Pick<InterimPeriodChoice, 'key' | 'name'>) =>
   session.lang === 'vi' ? p.name.local : t(`forms.interim.period.${p.key}`);
+/**
+ * core2 r136 (Product/UX r135 S3): the period chosen keeps focus on its
+ * button once the page has read it (a screen reader keeps its place and
+ * hears the pressed state). Kept until the button is there, pressed, and
+ * nothing is loading: a list or form read on the way re-renders it.
+ */
+let interimFocus: InterimPeriodChoice['key'] | null = null;
 function chooseInterim(p: InterimPeriodChoice) {
+  // The period shown already: nothing is read, focus stays where it is.
+  if (interimChoice.value?.key === p.key) return;
+  interimFocus = p.key;
   void router.replace({
     query: { ...route.query, from: p.fromDate, to: p.toDate },
   });
@@ -580,6 +590,25 @@ watch(
 );
 watch(
   () =>
+    [
+      interimChoice.value?.key,
+      list.loading.value,
+      form.loading.value,
+      form.data.value,
+    ] as const,
+  ([key, listLoading, formLoading]) => {
+    if (!interimFocus || key !== interimFocus || listLoading || formLoading)
+      return;
+    void nextTick(() => {
+      const button = document.getElementById(`form-interim-${interimFocus}`);
+      if (!interimFocus || !button) return;
+      interimFocus = null;
+      button.focus();
+    });
+  }
+);
+watch(
+  () =>
     `${chosen.value?.id ?? ''} ${period.value.from} ${period.value.to} ${interimOff.value ? 1 : 0}`,
   () => {
     open.value = new Set();
@@ -757,6 +786,8 @@ watch(
         size="sm"
         :variant="interimChoice?.key === p.key ? 'primary' : 'outline'"
         :aria-pressed="interimChoice?.key === p.key ? 'true' : 'false'"
+        :id="`form-interim-${p.key}`"
+        :data-test="`form-interim-${p.key}`"
         :data-period="p.key"
         @click="chooseInterim(p)"
         >{{ interimName(p) }}</Button
