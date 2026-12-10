@@ -16,6 +16,7 @@ import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import {
@@ -628,6 +629,77 @@ test('issue 112 v2 4: Home says when a household is over the threshold, with its
     'viewer'
   );
   t.equal(viewer.read, false, 'a viewer: not read (the view refuses one)');
+});
+
+test('issue 112 v2 5: Setup tells a household by what it brings, not by the chart’s name', async (t) => {
+  const TT133 = 'Vietnam - Hệ thống tài khoản TT133';
+  const type = (value: string, label: string, chart: string | null) => ({
+    value,
+    label,
+    available: chart !== null,
+    chartOfAccounts: chart,
+    issue: null,
+    hiddenChart: value === 'household',
+  });
+  const vietnam = {
+    name: 'Vietnam',
+    code: 'vn',
+    currency: 'VND',
+    fiscalYearStart: null,
+    dateFormat: 'dd/MM/yyyy',
+    timeZone: 'Asia/Ho_Chi_Minh',
+    timeZones: ['Asia/Ho_Chi_Minh'],
+    charts: [TT133],
+    defaultChart: TT133,
+    organizationTypes: [
+      type('tt133', 'Small or medium enterprise (Circular 133/2016)', TT133),
+      type('household', 'Household business (Circular 152/2025)', TT133),
+    ],
+    defaultOrganizationType: 'tt133',
+  };
+  asOwner('vi');
+  const s = ses();
+  s.session.token = '';
+  const page = await mountPage(path.join(src, 'pages/SetupCompany.vue'), {
+    route: '/setup',
+    mocks: {
+      ...mocks(() => ({})),
+      'lib/focusHeading': { ...focusHeading },
+      'lib/useApi': {
+        api: {
+          setupStatus: async () => ({
+            setupNeeded: true,
+            countries: [vietnam],
+          }),
+        },
+        token: () => '',
+        handleError,
+      },
+    },
+  });
+  try {
+    await settle(6);
+    t.ok(
+      flat(page.one('setup-chart-of-type')).includes(TT133),
+      'tt133: its chart named'
+    );
+    const sel = allNodes(page.root).find(
+      (n) => n.tag === 'select' && n.props.id === 'setup-org-type'
+    )!;
+    for (const h of [sel.props.onChange].flat())
+      if (typeof h === 'function')
+        (h as (e: unknown) => void)({ target: { value: 'household' } });
+    await settle(4);
+    const line = flat(page.one('setup-chart-of-type'));
+    t.deepEqual(
+      [line, line.includes(TT133), !!page.one('setup-type-brings')],
+      [words('vi')['orgType.brings.household'], false, false],
+      'household: what it brings (S1a-HKD/S2a-HKD, the threshold), not "TT133"'
+    );
+  } finally {
+    page.unmount();
+    s.session.token = OWNER_TOKEN;
+  }
 });
 
 test('issue 112 6: the words, in en, vi and pl', async (t) => {

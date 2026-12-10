@@ -1363,6 +1363,8 @@ export default language({
     'orgType.tt133': 'Small or medium enterprise (Circular 133/2016)',
     'orgType.tt99': 'Enterprise on Circular 99/2025',
     'orgType.brings.tt99': 'Circular 99/2025 brings its own chart of accounts and its statements: B01-DN, B02-DN and B03-DN. Moving from Circular 200/2014? Ask your agent to prepare the opening entry from your last TT200 trial balance: it drafts it for you to look over and approve, and nothing posts until you do.',
+    'orgType.brings.household': 'Circular 152/2025: the revenue book (S1a-HKD or S2a-HKD, by your tax status) and the 1-billion threshold, on the Household books page. You choose the tax status there after the company is made.',
+    'setup.typeBrings': 'What it brings',
     'orgType.micro': 'Micro-enterprise (Circular 58/2026)',
     'orgType.household': 'Household business (Circular 152/2025)',
     'orgType.cooperative': 'Cooperative (Circular 71/2024)',

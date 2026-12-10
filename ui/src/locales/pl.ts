@@ -1419,6 +1419,8 @@ export default language({
     'orgType.tt133': 'Małe lub średnie przedsiębiorstwo (okólnik 133/2016)',
     'orgType.tt99': 'Przedsiębiorstwo według okólnika 99/2025',
     'orgType.brings.tt99': 'Okólnik 99/2025 wnosi własny plan kont i własne sprawozdania: B01-DN, B02-DN i B03-DN. Przechodzisz z okólnika 200/2014? Poproś swojego agenta o przygotowanie zapisu otwarcia z ostatniego zestawienia obrotów i sald TT200: przygotuje szkic do przejrzenia i zatwierdzenia, a nic nie zostanie zaksięgowane, dopóki go nie zatwierdzisz.',
+    'orgType.brings.household': 'Okólnik 152/2025: księga przychodów (S1a-HKD lub S2a-HKD, zależnie od statusu podatkowego) i próg 1 mld, na stronie Księgi gospodarstwa. Status podatkowy wybierasz tam po utworzeniu firmy.',
+    'setup.typeBrings': 'Co obejmuje',
     'orgType.micro': 'Mikroprzedsiębiorstwo (okólnik 58/2026)',
     'orgType.household': 'Działalność gospodarstwa domowego (okólnik 152/2025)',
     'orgType.cooperative': 'Spółdzielnia (okólnik 71/2024)',

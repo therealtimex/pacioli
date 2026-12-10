@@ -1338,6 +1338,8 @@ export default language({
     'orgType.tt133': 'Doanh nghiệp nhỏ và vừa (Thông tư 133/2016)',
     'orgType.tt99': 'Doanh nghiệp theo Thông tư 99/2025',
     'orgType.brings.tt99': 'Thông tư 99/2025 có hệ thống tài khoản và các báo cáo riêng: B01-DN, B02-DN và B03-DN. Chuyển từ Thông tư 200/2014? Hãy nhờ agent của bạn lập bút toán số dư đầu kỳ từ bảng cân đối tài khoản TT200 cuối cùng: agent lập bản nháp để bạn xem và duyệt, và chưa có gì được ghi sổ cho đến khi bạn duyệt.',
+    'orgType.brings.household': 'Thông tư 152/2025: sổ doanh thu (S1a-HKD hoặc S2a-HKD theo tình trạng thuế) và theo dõi ngưỡng 1 tỷ đồng, trên trang Sổ thu chi hộ kinh doanh. Bạn chọn tình trạng thuế ở đó sau khi tạo.',
+    'setup.typeBrings': 'Gồm',
     'orgType.micro': 'Doanh nghiệp siêu nhỏ (Thông tư 58/2026)',
     'orgType.household': 'Hộ kinh doanh (Thông tư 152/2025)',
     'orgType.cooperative': 'Hợp tác xã (Thông tư 71/2024)',
