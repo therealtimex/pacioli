@@ -31,7 +31,19 @@
  * account (Account.contribution, own or inherited) may name a party of any
  * role: the donor of a gift recorded without an invoice.
  *
- * Lines without a party, and existing entries, are unchanged.
+ * #101 part 3's prerequisite (core r109, the lead's option B, as #91): a
+ * line on the Shareholder Distributions account (models/sCorp/accounts.ts,
+ * an Equity leaf) may name a party when, on the entry's day, the company
+ * is an S corporation (the dated type, organizationTypeOn) and the party
+ * holds shares (models/sCorp/shareholding.ts; the seller holds on the day
+ * of a sale). The shareholder's distribution is then one entry, Dr
+ * Shareholder Distributions (the shareholder) / Cr Bank, approved once.
+ * Otherwise refused (`JOURNAL_PARTY_NOT_ALLOWED`, `reason`
+ * NOT_S_CORPORATION or NOT_A_SHAREHOLDER). The row counts in no
+ * outstanding, statement, ageing or 1099 (an Equity account).
+ *
+ * Lines without a party, and existing entries, are unchanged. An entry
+ * posted while its line was allowed stays valid (#91 v3, postedLines).
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -41,14 +53,72 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { contributionKindOf } from 'models/regionalModels/us/donorAcknowledgment';
 import { referencedJournalAmounts } from './journalReference';
+import {
+  ORGANIZATION_TYPES,
+  organizationTypeOn,
+} from 'models/organizationType';
+import { SHAREHOLDER_DISTRIBUTIONS } from 'models/sCorp/accounts';
+import { holdingsOn, shareholdingHistory } from 'models/sCorp/shareholding';
+import { calendarDateString } from 'models/posting/postingContent';
 
 export class JournalPartyError extends ValidationError {
   code: string;
-  constructor(code: string, message: string) {
+  /** core r109: why a distribution line's party was refused. */
+  reason?: 'NOT_S_CORPORATION' | 'NOT_A_SHAREHOLDER';
+  constructor(
+    code: string,
+    message: string,
+    reason?: JournalPartyError['reason']
+  ) {
     super(message);
     this.code = code;
     this.name = 'JournalPartyError';
+    if (reason) this.reason = reason;
   }
+}
+
+/**
+ * core r109: a line on an S corporation's Shareholder Distributions account
+ * (an Equity leaf) naming a shareholder of the entry's day. False: not that
+ * account, so the usual rule applies. Otherwise throws in words.
+ */
+async function distributionLine(
+  entry: Doc,
+  account: string,
+  party: string,
+  label: string
+): Promise<boolean> {
+  const fyo = entry.fyo;
+  if (account !== SHAREHOLDER_DISTRIBUTIONS) return false;
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['rootType', 'isGroup'],
+    filters: { name: account },
+  })) as { rootType?: string; isGroup?: unknown }[];
+  if (row?.rootType !== 'Equity' || row.isGroup) return false;
+
+  const day = calendarDateString(entry.date);
+  if (!day) return false;
+  const type = await organizationTypeOn(fyo, day);
+  if (type !== 's-corp') {
+    throw new JournalPartyError(
+      'JOURNAL_PARTY_NOT_ALLOWED',
+      `${label}: a party on this equity account is allowed only for an S ` +
+        `corporation's shareholder, and on ${day} the company's type is ${
+          ORGANIZATION_TYPES.find((x) => x.value === type)?.label ?? 'not set'
+        }. Leave the party off, or date the entry on or after the S election.`,
+      'NOT_S_CORPORATION'
+    );
+  }
+  if (!holdingsOn(await shareholdingHistory(fyo), day).has(party)) {
+    throw new JournalPartyError(
+      'JOURNAL_PARTY_NOT_ALLOWED',
+      `${label}: a distribution names a shareholder, and ${party} holds no ` +
+        `shares on ${day} as recorded. Record their shares first, or name ` +
+        `the shareholder of that day.`,
+      'NOT_A_SHAREHOLDER'
+    );
+  }
+  return true;
 }
 
 /** #44: the roots whose untyped leaves may carry a party (any role). */
@@ -154,7 +224,18 @@ export async function validateJournalParties(entry: Doc) {
       !untypedBalanceSheet &&
       (await contributionKindOf(fyo, account)) !== null &&
       !(await fyo.getValue(ModelNameEnum.Account, account, 'isGroup'));
-    if (!allowed && !untypedBalanceSheet && !contributionLine) {
+    // core r109: an S corporation's distribution to a shareholder.
+    const distribution =
+      !allowed &&
+      !untypedBalanceSheet &&
+      !contributionLine &&
+      (await distributionLine(entry, account, party, label));
+    if (
+      !allowed &&
+      !untypedBalanceSheet &&
+      !contributionLine &&
+      !distribution
+    ) {
       throw new JournalPartyError(
         'JOURNAL_PARTY_NOT_ALLOWED',
         `${label}: a party is allowed only on a Receivable or Payable ` +
@@ -176,7 +257,8 @@ export async function validateJournalParties(entry: Doc) {
     }
 
     // #44: an untyped asset or liability line takes any party role; so
-    // does a contribution line (#91).
+    // does a contribution line (#91) and a distribution line (r109: a
+    // shareholder is any party, plan-101 S4-2).
     if (!allowed) {
       continue;
     }

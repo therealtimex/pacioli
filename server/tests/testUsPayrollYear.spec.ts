@@ -1257,6 +1257,47 @@ test("940 (core r108, Product/UX r107 S3 and S4, the lead's rule): the year's no
   t.end();
 });
 
+test('940 (core r109, core-verify r70 S4-1): a share that finds no quarter still owing is named nowhere, and the year says what its quarters say', async (t) => {
+  // 2025 unpaid: 504.00 posted and a 1,008.00 reduction not accrued (its
+  // 940 is 1,512.00). 2026 owes 504.00, all in Q3 (Q4 has none). Three
+  // 504.00 deposits from October all go to 2025: the first is named on
+  // Q3; Q4 owes nothing, so the other two find no quarter.
+  const b = await books();
+  await payRun(b, {
+    payDate: '2025-11-25',
+    employees: 12,
+    each: 7000,
+    futaEach: 7000,
+  });
+  await payRun(b, {
+    payDate: '2026-08-25',
+    employees: 1,
+    each: 1000,
+    futaEach: 1000,
+  });
+  for (const day of ['2026-10-30', '2026-11-05', '2026-11-10'])
+    await futaDeposit(b, day, '504.00');
+  const p = await usForm940Preview(b.fyo, { year: 2026, asOf: '2026-12-01' });
+  const yearNote = p.noteCodes.find(
+    (x: Any) => x.code === 'f940_earlier_year_first'
+  );
+  const shares = p.quarters.flatMap((x: Any) =>
+    (x.noteCodes ?? [])
+      .filter((c: Any) => c.code === 'f940_deposit_to_earlier_year')
+      .map((c: Any) => c.params.amount)
+  );
+  // The lead's rule (core r108): the year's `took` is what its quarters'
+  // notes name, so the two never disagree. Here only Q4 owes (21.00), so
+  // the first share is named and the other two (1,008.00) find no quarter.
+  // Whether the year should still name them is asked (core r109 DONE).
+  t.deepEqual(
+    [shares, yearNote?.params.took, p.lines!['14']],
+    [['504.00'], '504.00', '21.00'],
+    "the year's took is its quarters' notes' sum, not every share that went"
+  );
+  t.end();
+});
+
 test("940, 941 and the deposit schedule (core r105 item 3): today is the company's, west of UTC", async (t) => {
   const b = await books();
   await year(b);

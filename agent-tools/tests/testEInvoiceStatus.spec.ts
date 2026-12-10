@@ -908,6 +908,42 @@ test('core r108 (Product/UX r107 S4-1): each Settings refusal of the pair carrie
   t.end();
 });
 
+test('core r109 (core-verify r69 S4-1): "on" is a provider and a start day: with no start day a series without a template saves; adding the start day turns it on and asks for the template', async (t) => {
+  const refusal = async (values: Record<string, unknown>) => {
+    try {
+      await setSettings(values);
+      return null;
+    } catch (e) {
+      return (e as Error).message;
+    }
+  };
+  // The provider stays; only the start day is taken away (written
+  // directly: a null save leaves a single's stored value, and a date
+  // single can't be stored empty, so its row goes).
+  await fyo.db.delete('AccountingSettings', 'einvoiceFrom');
+  await fyo.db.update('AccountingSettings', { einvoiceTemplate: '' });
+  try {
+    t.equal(
+      await refusal({ einvoiceSeries: 'C26TBC' }),
+      null,
+      'a provider but no start day (off): a series with no template yet saves'
+    );
+    t.ok(
+      /No e-invoice template \(mẫu số\) is set: while e-invoicing is on/.test(
+        (await refusal({ einvoiceFrom: '2026-05-01' })) ?? ''
+      ),
+      'adding the start day turns it on: refused for the missing template'
+    );
+  } finally {
+    await fyo.db.update('AccountingSettings', {
+      einvoiceFrom: '2026-05-01',
+      einvoiceTemplate: '1',
+      einvoiceSeries: '1C26TBB',
+    });
+  }
+  t.end();
+});
+
 test('teardown', async (t) => {
   uninstallProvider('fake');
   t.pass('done');

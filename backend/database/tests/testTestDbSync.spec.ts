@@ -222,11 +222,19 @@ test("the harness hook: only files under the run's temp folder; a failure logged
   const inside = path.join(scratch(), 'company.db');
   fs.writeFileSync(inside, '');
   t.equal(hook(inside), true, 'a file in the run temp folder: OFF');
-  const outsideDir = path.join(ROOT, '.scratch');
+  // core r109 (core-verify r69 S3-1): folders that exist, so the folder
+  // test itself decides (a missing folder gives false before it).
+  t.ok(fs.existsSync(ROOT), 'the repo folder exists');
   t.equal(
-    hook(path.join(outsideDir, 'company.db')),
+    hook(path.join(ROOT, 'company.db')),
     false,
-    'a file outside it (the repo): keeps FULL'
+    'a file outside it (the repo, an existing folder): keeps FULL'
+  );
+  const parent = path.dirname(fs.realpathSync(os.tmpdir()));
+  t.equal(
+    hook(path.join(parent, 'company.db')),
+    false,
+    "the run temp folder's parent (exists): keeps FULL"
   );
   t.equal(
     hook(path.join(path.sep, 'nowhere', 'company.db')),
