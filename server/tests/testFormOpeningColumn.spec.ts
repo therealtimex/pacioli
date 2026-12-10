@@ -1100,8 +1100,8 @@ test('r132 item 1: get_trial_balance, B: the day-one Opening Entry is the openin
   const tt133 = await read(B, 'get_trial_balance_tt133', YEAR);
   const r111 = tt133.rows.find((r: Any) => r.accountNumber === '111');
   t.equal(
-    tbRow(tb, '1111').openingDebit,
-    r111.openingDebit,
+    Number(tbRow(tb, '1111').openingDebit),
+    Number(r111.openingDebit),
     'the same opening as the TT133 trial balance'
   );
   // Over a period starting on another day, the entry is in the opening as

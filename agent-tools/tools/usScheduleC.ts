@@ -307,6 +307,7 @@ export async function scheduleCSummary(
   const toDate = `${table.year}-12-31`;
   const chart = await chartRows(fyo);
   const tb = (await getTrialBalance.run(ctx as never, {
+    bookStartOpening: false,
     fromDate,
     toDate,
     excludeClosingEntries: true,
