@@ -1465,7 +1465,6 @@ export default language({
     'settings.orgType.takeBackHelp': 'Wybranie obecnego rodzaju cofa zmianę na {type} od {date}.',
     'settings.orgType.confirmTakeBack': 'Cofnąć zmianę na {type} od {date}?',
     'settings.orgType.takeBackSend': 'Tak, cofnij',
-    'settings.orgType.confirmWaits': 'Zmiana na mikroprzedsiębiorstwo lub z niego obowiązuje od początku roku obrotowego: od {thisStart}, jeśli w tym roku obrotowym nic jeszcze nie zaksięgowano, w przeciwnym razie od {nextStart} (okólnik 58/2026 art. 4 ust. 3–4).',
     'settings.orgType.confirmWaitsNow': 'Zmiana na mikroprzedsiębiorstwo lub z niego obowiązuje od początku roku obrotowego. W tym roku obrotowym nic jeszcze nie zaksięgowano, więc ta zmiana obowiązuje od jego początku, {date} (okólnik 58/2026 art. 4 ust. 3–4).',
     'settings.orgType.confirmWaitsNext': 'Zmiana na mikroprzedsiębiorstwo lub z niego obowiązuje od początku roku obrotowego. W tym roku obrotowym są już księgowania, więc ta zmiana obowiązuje od {date}, początku następnego; do tego czasu rodzaj pozostaje bez zmian (okólnik 58/2026 art. 4 ust. 3–4).',
     'settings.orgType.logFrom': 'Rodzaj organizacji: {from} → {to}, od {date}',

@@ -1409,7 +1409,6 @@ export default language({
     'settings.orgType.takeBackHelp': 'Choosing the type it has now takes back the change to {type} from {date}.',
     'settings.orgType.confirmTakeBack': 'Take back the change to {type} from {date}?',
     'settings.orgType.takeBackSend': 'Yes, take it back',
-    'settings.orgType.confirmWaits': 'A change into or out of micro takes effect at the start of a fiscal year: on {thisStart} if nothing is posted in this fiscal year yet, otherwise on {nextStart} (Circular 58/2026 Art. 4(3)–(4)).',
     'settings.orgType.confirmWaitsNow': 'A change into or out of micro takes effect at the start of a fiscal year. Nothing is posted in this fiscal year yet, so this one takes effect from its start, {date} (Circular 58/2026 Art. 4(3)–(4)).',
     'settings.orgType.confirmWaitsNext': 'A change into or out of micro takes effect at the start of a fiscal year. This fiscal year has postings, so this one takes effect on {date}, the next one’s start; until then the type stays as it is (Circular 58/2026 Art. 4(3)–(4)).',
     'settings.orgType.logFrom': 'Organization type: {from} → {to}, from {date}',

@@ -1142,6 +1142,8 @@ export interface ApprovalSettings {
    * asked now, would take effect (a fiscal year's start).
    */
   microChangeFrom?: string;
+  /** verifier-2 r146 S2-1: the start of the fiscal year that holds today. */
+  thisFiscalYearStart?: string;
   /**
    * issue 116 (tools r144b on the page): a micro-enterprise's tax group, today
    * or from the day micro takes effect (`asOf`); absent for any other

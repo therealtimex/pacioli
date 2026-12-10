@@ -62,7 +62,7 @@ function ses() {
   }
   return shared;
 }
-function asOwner(lang: Lang, organizationType: string) {
+function asOwner(lang: Lang, organizationType: string, setupYear = YEAR) {
   const s = ses();
   s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
   Object.assign(s.session, {
@@ -78,8 +78,9 @@ function asOwner(lang: Lang, organizationType: string) {
       companyName: 'Sample Co (sample)',
       currency: 'VND',
       country: 'Vietnam',
-      fiscalYearStart: `${YEAR}-01-01`,
-      fiscalYearEnd: `${YEAR}-12-31`,
+      // As setup stored it: the setup year's, never rolled forward.
+      fiscalYearStart: `${setupYear}-01-01`,
+      fiscalYearEnd: `${setupYear}-12-31`,
       organizationType,
     },
   });
@@ -146,11 +147,12 @@ const VN_TYPES = [
 function heldServer(
   sent: Any[],
   heldAtFirst = false,
-  microChangeFrom?: string
+  microChangeFrom: string = NEXT
 ) {
   let held = heldAtFirst;
   const settings = () => ({
-    ...(microChangeFrom ? { microChangeFrom } : {}),
+    microChangeFrom,
+    thisFiscalYearStart: `${YEAR}-01-01`,
     requireSecondApprover: false,
     purchaseOrderApprovalAbove: null,
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -346,10 +348,15 @@ const GROUPS = [
 /** The server for a micro-enterprise: no group, then the one the owner sets. */
 function microServer(
   sent: Any[],
-  opts: { stretchFrom?: string | null; actions?: Any[] } = {}
+  opts: {
+    stretchFrom?: string | null;
+    actions?: Any[];
+    thisFiscalYearStart?: string;
+  } = {}
 ) {
   let group: Any = null;
   const settings = () => ({
+    thisFiscalYearStart: opts.thisFiscalYearStart ?? `${YEAR}-01-01`,
     requireSecondApprover: false,
     purchaseOrderApprovalAbove: null,
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -573,10 +580,7 @@ test('tools r144b 1d: Settings: the confirmation says a change into micro waits 
     await page.click('org-type-change');
     t.equal(
       flat(page.one('settings-confirm-waits')),
-      fillIn(m, 'settings.orgType.confirmWaits', {
-        thisStart: `${YEAR}-01-01`,
-        nextStart: NEXT,
-      }),
+      fillIn(m, 'settings.orgType.confirmWaitsNext', { date: NEXT }),
       'into micro: when it takes effect, before "Yes"'
     );
     await page.click('settings-cancel');
@@ -791,7 +795,8 @@ test('tools r144 2c: the static micro words name Circular 132/2018; every new wo
         'settings.orgType.takeBackHelp',
         'settings.orgType.confirmTakeBack',
         'settings.orgType.takeBackSend',
-        'settings.orgType.confirmWaits',
+        'settings.orgType.confirmWaitsNow',
+        'settings.orgType.confirmWaitsNext',
         'settings.microGroup.title',
         'settings.microGroup.what',
         'settings.microGroup.state',
@@ -1048,6 +1053,55 @@ test('tools r146 5: the confirmation names the one day that applies', async (t) 
         page.unmount();
       }
     }
+  }
+  t.end();
+});
+
+test('tools r146b (verifier-2 S2-1): a company set up a year before: "this fiscal year" is today’s, from the server, not the setup year’s', async (t) => {
+  const m = words('en');
+  asOwner('en', 'tt133', String(Number(YEAR) - 1));
+  const held = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks: heldServer([], false, `${YEAR}-01-01`),
+  });
+  try {
+    await settle(6);
+    await choose(held.root, 'org-type-new', 'micro');
+    fill(held.one('org-type-reason'), 'Synthetic reason');
+    await held.click('org-type-change');
+    t.equal(
+      flat(held.one('settings-confirm-waits')),
+      fillIn(m, 'settings.orgType.confirmWaitsNow', {
+        date: D('en', `${YEAR}-01-01`),
+      }),
+      'nothing posted this year: this year’s start, said as this year’s'
+    );
+  } finally {
+    held.unmount();
+  }
+  asOwner('en', 'micro', String(Number(YEAR) - 1));
+  const sent: Any[] = [];
+  const page = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks: microServer(sent, { stretchFrom: null }),
+  });
+  try {
+    await settle(6);
+    const choices = page.byTest('micro-tax-group-choice');
+    for (const h of [choices[0].props.onChange].flat())
+      if (typeof h === 'function') h({ target: { checked: true } });
+    fill(page.one('micro-tax-group-reason'), 'Synthetic: first group');
+    for (const h of [page.one('micro-tax-group-form')!.props.onSubmit].flat())
+      if (typeof h === 'function')
+        await h({ preventDefault() {}, stopPropagation() {} });
+    await settle(8);
+    t.deepEqual(
+      sent.map((b) => b.microTaxGroup.effectiveFrom),
+      [`${YEAR}-01-01`],
+      'a first group: from this year’s start, not the setup year’s'
+    );
+  } finally {
+    page.unmount();
   }
   t.end();
 });

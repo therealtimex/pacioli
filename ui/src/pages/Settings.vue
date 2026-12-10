@@ -56,7 +56,6 @@ import {
 } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
 import { isOwnerSignIn, session, t } from '../lib/session';
-import { addDays } from '../lib/periodClose';
 import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
 import { amt, whenBare, zoned } from '../lib/format';
 import {
@@ -159,6 +158,9 @@ const otHeld = ref<{ value: string; effectiveFrom: string } | null>(null);
 const microGroup = ref<MicroTaxGroupSettings | null>(null);
 /** tools r146: the day a change into or out of micro would take effect. */
 const microChangeFrom = ref<string | null>(null);
+// verifier-2 r146 S2-1: today's fiscal year's start, from the server (the
+// company view's is the setup year's, never rolled forward).
+const thisYearStart = ref<string | null>(null);
 /** The group in force, in words, or the server's words asking for one. */
 const microGroupLine = computed(() => {
   const m = microGroup.value;
@@ -183,7 +185,7 @@ const microGroupFrom = computed(() => {
   // tools r146 (Product/UX S3 2 on r144b): a first group starts where the
   // micro period does (micro since setup: this fiscal year's start), so
   // the months before today aren't left without a group and its books.
-  const yearStart = session.companyView?.fiscalYearStart ?? m.asOf;
+  const yearStart = thisYearStart.value ?? m.asOf;
   return m.stretchFrom ?? (yearStart <= m.asOf ? yearStart : m.asOf);
 });
 async function onGroupSaved(out: {
@@ -214,21 +216,17 @@ const otWaits = computed(() => {
   const p = pending.value;
   if (p.kind !== 'orgType' || p.value === orgType.value) return '';
   if (p.value !== 'micro' && orgType.value !== 'micro') return '';
-  const cv = session.companyView;
   // tools r146 (Product/UX S4 on r144b): the one day that applies, as the
-  // server works it out (posted this fiscal year or not).
-  if (microChangeFrom.value)
-    return t(
-      cv?.fiscalYearStart === microChangeFrom.value
-        ? 'settings.orgType.confirmWaitsNow'
-        : 'settings.orgType.confirmWaitsNext',
-      { date: microChangeFrom.value }
-    );
-  if (!cv?.fiscalYearStart || !cv.fiscalYearEnd) return '';
-  return t('settings.orgType.confirmWaits', {
-    thisStart: cv.fiscalYearStart,
-    nextStart: addDays(cv.fiscalYearEnd, 1),
-  });
+  // server works it out (posted this fiscal year or not). verifier-2 r146
+  // S2-1: "this year" is the server's, not the company view's setup year;
+  // r144b's two-day line read that one, so it's gone.
+  if (!microChangeFrom.value) return '';
+  return t(
+    thisYearStart.value === microChangeFrom.value
+      ? 'settings.orgType.confirmWaitsNow'
+      : 'settings.orgType.confirmWaitsNext',
+    { date: microChangeFrom.value }
+  );
 });
 const otReason = ref('');
 const otReasonMissing = ref(false);
@@ -302,6 +300,7 @@ async function load() {
     otHeld.value = s.settings.organizationTypeChange ?? null;
     microGroup.value = s.settings.microTaxGroup ?? null;
     microChangeFrom.value = s.settings.microChangeFrom ?? null;
+    thisYearStart.value = s.settings.thisFiscalYearStart ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';

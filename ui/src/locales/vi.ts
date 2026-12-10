@@ -1384,7 +1384,6 @@ export default language({
     'settings.orgType.takeBackHelp': 'Chọn loại hình hiện tại sẽ hủy thay đổi sang {type} từ {date}.',
     'settings.orgType.confirmTakeBack': 'Hủy thay đổi sang {type} từ {date}?',
     'settings.orgType.takeBackSend': 'Đồng ý, hủy thay đổi',
-    'settings.orgType.confirmWaits': 'Việc chuyển vào hoặc ra khỏi chế độ doanh nghiệp siêu nhỏ có hiệu lực từ đầu năm tài chính: từ {thisStart} nếu năm tài chính này chưa ghi sổ nghiệp vụ nào, nếu không thì từ {nextStart} (Thông tư 58/2026 Điều 4 khoản 3, 4).',
     'settings.orgType.confirmWaitsNow': 'Việc chuyển vào hoặc ra khỏi chế độ doanh nghiệp siêu nhỏ có hiệu lực từ đầu năm tài chính. Năm tài chính này chưa ghi sổ nghiệp vụ nào nên thay đổi có hiệu lực từ đầu năm, ngày {date} (Thông tư 58/2026 Điều 4 khoản 3, 4).',
     'settings.orgType.confirmWaitsNext': 'Việc chuyển vào hoặc ra khỏi chế độ doanh nghiệp siêu nhỏ có hiệu lực từ đầu năm tài chính. Năm tài chính này đã ghi sổ nên thay đổi có hiệu lực từ ngày {date}, đầu năm tài chính tiếp theo; đến lúc đó loại hình giữ nguyên (Thông tư 58/2026 Điều 4 khoản 3, 4).',
     'settings.orgType.logFrom': 'Loại hình tổ chức: {from} → {to}, từ ngày {date}',

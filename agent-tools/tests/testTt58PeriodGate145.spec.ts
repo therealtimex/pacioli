@@ -451,6 +451,18 @@ test('tools r146: the year’s groups, the one day a micro change takes effect, 
   t.end();
 });
 
+test('tools r146b (verifier-2 S2-1): a company set up the year before: the settings give today’s fiscal year start, not the setup year’s', async (t) => {
+  const co = await company('Công ty Năm Thứ Hai Thử', year - 1, 'micro');
+  const got = (await getSettings(co.fyo)).payload.settings;
+  const ctx = await co.read('get_company_context');
+  t.deepEqual(
+    [ctx.fiscalYearStart, got?.thisFiscalYearStart, got?.microChangeFrom],
+    [`${year - 1}-01-01`, thisYear.fromDate, thisYear.fromDate],
+    'the company view keeps the setup year; thisFiscalYearStart and microChangeFrom are this year’s (nothing posted in it)'
+  );
+  t.end();
+});
+
 test('tools r146 (Product/UX S3 3): the no-group words name the methods in words, not identifiers', async (t) => {
   const co = await company('Công ty Chưa Chọn Nhóm Thử', year, 'micro');
   const missing = (await getSettings(co.fyo)).payload.settings?.microTaxGroup

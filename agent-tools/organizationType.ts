@@ -73,9 +73,14 @@ export async function organizationTypeSettings(fyo: Fyo) {
     organizationTypes,
     // tools r146 (Product/UX S4 on r144b): the one day a change into or
     // out of micro, asked now, would take effect, so the confirmation
-    // names it; only where micro is a type (Vietnam).
+    // names it; only where micro is a type (Vietnam). verifier-2 r146
+    // S2-1: with the start of the fiscal year that holds today, which the
+    // page can't read from the company view (that's the setup year's).
     ...(organizationTypes.some((x) => x.value === 'micro')
-      ? { microChangeFrom: await regimeChangeDay(fyo, today) }
+      ? {
+          microChangeFrom: await regimeChangeDay(fyo, today),
+          thisFiscalYearStart: await fiscalYearStartOn(fyo, today),
+        }
       : {}),
     ...(await heldOrganizationTypeChange(fyo)),
   };
