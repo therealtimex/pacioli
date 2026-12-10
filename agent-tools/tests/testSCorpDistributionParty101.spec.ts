@@ -261,6 +261,42 @@ test('a C corporation throughout: refused, saying it is not an S corporation', a
   t.end();
 });
 
+test('core r110 (core-verify r71 S3-1, r109b): S from 2026-02-01, a partnership from 2026-07-01: allowed while S, refused after, naming the type and no election day', async (t) => {
+  const p = await company('c-corp');
+  for (const [effectiveFrom, fromType, toType] of [
+    ['2026-02-01', 'c-corp', 's-corp'],
+    ['2026-07-01', 's-corp', 'partnership'],
+  ])
+    await p.doc
+      .getNewDoc(ORGANIZATION_TYPE_CHANGE, {
+        effectiveFrom: parseCalendarDate(effectiveFrom),
+        fromType,
+        toType,
+        approverId: 'Owner (synthetic)',
+        reason: 'type change (synthetic)',
+      } as DocValueMap)
+      .sync();
+  await holding(p, A, 100, '2026-01-01');
+  t.equal(
+    await refusal(distribution(p, '2026-05-15', A)),
+    null,
+    'S on 2026-05-15: allowed'
+  );
+  const r = await refusal(distribution(p, '2026-08-15', A));
+  t.deepEqual(
+    [r?.code, r?.reason],
+    ['JOURNAL_PARTY_NOT_ALLOWED', 'NOT_S_CORPORATION'],
+    'a partnership on 2026-08-15: refused (not only a C corporation)'
+  );
+  t.ok(
+    (r?.message ?? '').endsWith(
+      'the company was a partnership or multi-member LLC on 2026-08-15. Leave the party off: no S election is recorded after that day.'
+    ),
+    `the S election before that day isn't offered (${r?.message})`
+  );
+  t.end();
+});
+
 test('an account named Shareholder Distributions that is not Equity: refused as before, not a distribution', async (t) => {
   const other = await company('c-corp', false);
   await other.doc
