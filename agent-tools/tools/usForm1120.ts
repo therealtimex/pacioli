@@ -73,6 +73,7 @@ import {
   CorpChart,
   corpChart,
   equityMovements,
+  paidFromOpening,
   placeAccount,
   placeLAccount,
   scheduleLBalances,
@@ -363,6 +364,24 @@ export interface Form1120Summary {
       ties: boolean;
       difference: string;
       note: string;
+    };
+    /**
+     * core2 r139d: dividends owed at the year's start (declared before it)
+     * and paid in it. Not this year's lines: the book M-2 counts a
+     * dividend when declared. Listed, with what paid them.
+     */
+    paidFromLastYear: {
+      payments: {
+        date: string;
+        account: string;
+        party: string | null;
+        amount: string;
+        kind: 'cash' | 'property';
+        referenceType: string;
+        referenceName: string;
+      }[];
+      total: string;
+      note: string | null;
     };
   };
   schedules: {
@@ -777,6 +796,14 @@ export async function form1120Summary(
     { fromDate, toDate },
     (name) => placeLAccount(chart, name, L_FIELD, lKeyOfLine)?.key
   );
+  const fromLastYear = await paidFromOpening(fyo, chart, retainedAccounts, {
+    fromDate,
+    toDate,
+  });
+  const fromLastYearTotal = fromLastYear.reduce(
+    (t, p) => t + toCents(p.amount),
+    0n
+  );
   const items: Form1120Summary['scheduleM2']['items'] = [];
   const m2 = new Map<string, bigint>();
   // Product/UX r138c S4: each item names its entry's remark.
@@ -1149,6 +1176,15 @@ export async function form1120Summary(
         difference: fromCents(m2l8 - l25.end),
         note: 'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
       },
+      paidFromLastYear: {
+        payments: fromLastYear,
+        total: fromCents(fromLastYearTotal),
+        note: fromLastYear.length
+          ? `Dividends owed at the year’s start and paid in it: ${fromCents(
+              fromLastYearTotal
+            )}. They were declared before the year, so they reduced retained earnings then (that year’s line 5); paying them now isn’t on this year’s Schedule M-2.`
+          : null,
+      },
     },
     schedules: {
       smallCorporation: { ...small, question13: small.small },
@@ -1326,6 +1362,32 @@ export function form1120Csv(r: Form1120Summary): string {
         x.note ?? '',
       ])
     ),
+    ...(r.scheduleM2.paidFromLastYear.payments.length
+      ? [
+          csvLine([
+            'scheduleM2-paid-from-last-year',
+            'date',
+            'account',
+            'party',
+            'amount',
+            'kind',
+            'reference',
+            'note',
+          ]),
+          ...r.scheduleM2.paidFromLastYear.payments.map((x) =>
+            csvLine([
+              'scheduleM2-paid-from-last-year',
+              x.date,
+              x.account,
+              x.party ?? '',
+              x.amount,
+              x.kind,
+              x.referenceName,
+              r.scheduleM2.paidFromLastYear.note ?? '',
+            ])
+          ),
+        ]
+      : []),
     csvLine([
       'schedules',
       `Schedule L ${stateWords(r.schedules.L)}`,
