@@ -360,11 +360,29 @@ const DNSN_FORMS = ['VN-B01-DNSN', 'VN-B02-DNSN'];
  * core2 r135: Circular 99's interim statements, added after the pins below
  * were taken (each pinned in server/tests/testInterimForms135.spec.ts).
  */
-const INTERIM_FORMS = ['VN-B01a-DN', 'VN-B02a-DN', 'VN-B03a-DN'];
+const INTERIM_FORMS = [
+  'VN-B01a-DN',
+  'VN-B02a-DN',
+  'VN-B03a-DN',
+  // core2 r136: the condensed set and the selected notes.
+  ...['VN-B01b-DN', 'VN-B02b-DN', 'VN-B03b-DN', 'VN-B09a-DN'],
+];
 const withoutDnsnForms = (out: Any) => {
-  const forms = (out.forms as Any[]).filter(
-    (f) => !DNSN_FORMS.includes(f.id) && !INTERIM_FORMS.includes(f.id)
-  );
+  const forms = (out.forms as Any[])
+    .filter((f) => !DNSN_FORMS.includes(f.id) && !INTERIM_FORMS.includes(f.id))
+    // core2 r136 (verifier-2 r135 S4-2): B03-DN's note no longer names an
+    // issue ("#28's"): the one deliberate change, put back for the pins.
+    .map((f) =>
+      f.id === 'VN-B03-DN'
+        ? {
+            ...f,
+            statusNote: String(f.statusNote).replace(
+              "B03-DN: Pacioli's cash flow statement",
+              "B03-DN: #28's cash flow statement"
+            ),
+          }
+        : f
+    );
   return { ...out, count: forms.length, forms };
 };
 

@@ -308,6 +308,10 @@ test('the forms are listed for this company, as previews', async (t) => {
       ['VN-B01a-DN', false, 'preview'],
       ['VN-B02a-DN', false, 'preview'],
       ['VN-B03a-DN', false, 'preview'],
+      ['VN-B01b-DN', false, 'preview'],
+      ['VN-B02b-DN', false, 'preview'],
+      ['VN-B03b-DN', false, 'preview'],
+      ['VN-B09a-DN', false, 'preview'],
       // #116 (116-4): TT58's statements, for a micro company only.
       ['VN-B01-DNSN', false, 'preview'],
       ['VN-B02-DNSN', false, 'preview'],
@@ -395,6 +399,18 @@ test('the forms are listed for this company, as previews', async (t) => {
           ['60', 'K60'],
         ],
       ],
+      // core2 r136: the condensed set keeps the full forms' checks.
+      ['VN-B01b-DN', [['280', '440']]],
+      ['VN-B02b-DN', []],
+      [
+        'VN-B03b-DN',
+        [
+          ['50', 'K50'],
+          ['70', 'K110'],
+          ['60', 'K60'],
+        ],
+      ],
+      ['VN-B09a-DN', []],
       // #116 (116-4): TT58's statements, for a micro company only.
       ['VN-B01-DNSN', [['200', '500']]],
       ['VN-B02-DNSN', []],

@@ -132,7 +132,8 @@ const summary = (
   id: string,
   kind: 'position' | 'period',
   applies: boolean,
-  interim: boolean
+  interim: boolean,
+  interimSet?: 'full' | 'condensed'
 ) => ({
   id,
   country: 'Vietnam',
@@ -144,25 +145,30 @@ const summary = (
   statusNote: null,
   applies,
   ...(interim ? { interim: true, periods: PERIODS } : {}),
+  ...(interimSet ? { interimSet } : {}),
 });
 const LIST = (t99: boolean) => ({
   statutoryForms: {
     asOf: `${Y}-06-30`,
     organizationType: t99 ? 'tt99' : 'tt133',
-    count: 4,
+    count: 5,
     forms: [
       summary('VN-B01-DN', 'position', t99, false),
-      summary('VN-B01a-DN', 'position', t99, true),
-      summary('VN-B02a-DN', 'period', t99, true),
-      summary('VN-B03a-DN', 'period', t99, true),
+      summary('VN-B01a-DN', 'position', t99, true, 'full'),
+      summary('VN-B02a-DN', 'period', t99, true, 'full'),
+      summary('VN-B03a-DN', 'period', t99, true, 'full'),
+      // core2 r136b: the condensed set's B02b-DN.
+      summary('VN-B02b-DN', 'period', t99, true, 'condensed'),
     ],
   },
 });
 const HALF_EN =
-  "A question for your accountant: the form prints a quarter's columns and the year to date's. For the first half, Pacioli shows both pairs, which hold the same six months. If a half-year statement takes one pair only, the second goes.";
+  "A question for your accountant: the form prints a quarter's columns and the year to date's. For the first half, Pacioli shows both pairs, which hold the same six months. If it takes only one pair, Pacioli will drop the second.";
 const HALF_VI =
-  'Câu hỏi cho kế toán của bạn: mẫu in cột của quý và cột lũy kế từ đầu năm; với 6 tháng đầu năm, Pacioli hiển thị cả hai cặp cột, cùng số liệu của 6 tháng. Nếu báo cáo bán niên chỉ cần một cặp cột, cặp thứ hai sẽ được bỏ.';
+  'Câu hỏi cho kế toán của bạn: mẫu in cột của quý và cột lũy kế từ đầu năm; với 6 tháng đầu năm, Pacioli hiển thị cả hai cặp cột, cùng số liệu của 6 tháng. Nếu báo cáo chỉ cần một cặp cột, Pacioli sẽ bỏ cặp thứ hai.';
 /** get_statutory_form's answer for an interim form over a period. */
+/** ui r154: the form's source note, as the server gives one (TT99's is English). */
+let NOTE: string | null = null;
 const READ = (id: string, q: Any) => {
   const p = PERIODS.find((x) => x.fromDate === q.from && x.toDate === q.to)!;
   return {
@@ -174,7 +180,7 @@ const READ = (id: string, q: Any) => {
         basis: B99,
         kind: 'period',
         status: 'preview',
-        statusNote: null,
+        statusNote: NOTE,
       },
       currency: 'VND',
       columns: [
@@ -219,13 +225,15 @@ const READ = (id: string, q: Any) => {
     },
   };
 };
-async function open(route: string, t99 = true) {
+async function open(route: string, t99 = true, slow = false) {
   const calls: [string, Any][] = [];
   const page = await mountPage(PAGE, {
     route,
     mocks: apiMocks({
       view: async (_tk: string, name: string, q: Any) => {
         calls.push([name, q]);
+        // core2 r136: the reads answer a task later, as the server does.
+        if (slow) await new Promise((r) => setTimeout(r, 5));
         return name === 'statutory-forms' ? LIST(t99) : READ(q.form, q);
       },
       formPdf: async () => ({ bytes: new Uint8Array() }),
@@ -275,7 +283,7 @@ test('r135: B02a-DN on Q2: read for its period, the quarters and the first half 
       t.equal(
         flat(page.one('form-interim')),
         fillIn(m['forms.interim.reads'], {
-          period: name('Q2'),
+          period: m['forms.interim.periodIn.Q2'],
           from: day(`${Y}-04-01`),
           to: day(`${Y}-06-30`),
         }).replace(/\s+/g, ' '),
@@ -351,7 +359,7 @@ test('r135: another period (the year): not read; the page says what it is for, o
       ],
       [
         [],
-        fillIn(m['forms.interim.choosePeriod'], { form: 'Mẫu VN-B02a-DN' }),
+        fillIn(m['forms.interim.choosePeriod'], { form: 'B02a-DN' }),
         false,
         false,
         [],
@@ -418,6 +426,50 @@ test('r135: a Circular 133 company is never offered the interim statements', asy
   t.end();
 });
 
+test('ui r154 4 (Product/UX on core2 r135): an interim statement’s English source note is folded on vi and pl pages, as r153 folds the preview’s', async (t) => {
+  NOTE =
+    'Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC (sample).';
+  try {
+    for (const lang of LANGS) {
+      asOwner(lang, 'tt99');
+      const m = words(lang);
+      const { page } = await open(
+        `/forms?form=VN-B02a-DN&from=${Y}-04-01&to=${Y}-06-30`
+      );
+      try {
+        const banner = page.one('form-preview');
+        const folded = page.one('form-preview-note');
+        const en = allNodes(banner ?? page.root).find(
+          (n) => n.props.lang === 'en'
+        );
+        if (lang === 'en')
+          t.deepEqual(
+            [!!folded, flat(banner).includes(NOTE)],
+            [false, true],
+            'en: the note as it is'
+          );
+        else
+          t.deepEqual(
+            [
+              !!folded,
+              flat(en),
+              allNodes(folded ?? page.root).some(
+                (n) => n.tag === 'summary' && flat(n) === m['forms.layoutNotes']
+              ),
+            ],
+            [true, NOTE, true],
+            `${lang}: folded under “${m['forms.layoutNotes']}”, marked as English`
+          );
+      } finally {
+        page.unmount();
+      }
+    }
+  } finally {
+    NOTE = null;
+  }
+  t.end();
+});
+
 test('r135: the words, in en, vi and pl: every key, no internal id, no “#”', (t) => {
   const keys = [
     'forms.interim.periods',
@@ -428,6 +480,13 @@ test('r135: the words, in en, vi and pl: every key, no internal id, no “#”',
     'forms.interim.period.H1',
     'forms.interim.choosePeriod',
     'forms.interim.reads',
+    'forms.interim.periodIn.Q1',
+    'forms.interim.periodIn.Q2',
+    'forms.interim.periodIn.Q3',
+    'forms.interim.periodIn.Q4',
+    'forms.interim.periodIn.H1',
+    'forms.interim.set.full',
+    'forms.interim.set.condensed',
     'forms.interim.reading.halfYearColumns',
     'forms.interim.reading.total100',
   ];
@@ -447,6 +506,188 @@ test('r135: the words, in en, vi and pl: every key, no internal id, no “#”',
       `${lang}: the readings are questions for the accountant`
     );
   }
+  t.end();
+});
+
+/** core2 r136: document.getElementById finds only what the page shows. */
+function recordFocus() {
+  const g = globalThis as Any;
+  const saved = g.document;
+  const calls: string[] = [];
+  const at: { page: Any } = { page: null };
+  g.document = {
+    ...(saved ?? {}),
+    getElementById: (id: string) =>
+      at.page && at.page.one(id) ? { focus: () => calls.push(`#${id}`) } : null,
+  };
+  return { calls, at, restore: () => void (g.document = saved) };
+}
+const later = async () => {
+  for (let i = 0; i < 4; i++) {
+    await new Promise((r) => setTimeout(r, 15));
+    await settle(10);
+  }
+};
+
+test('r136 item 1 (Product/UX r135 S3): a period chosen keeps focus on its button, once read: from another period, from a quarter, and not when it is already the one shown', async (t) => {
+  asOwner('en', 'tt99');
+  const rec = recordFocus();
+  const { page, calls } = await open(
+    `/forms?form=VN-B02a-DN&from=${Y}-01-01&to=${Y}-12-31`,
+    true,
+    true
+  );
+  rec.at.page = page;
+  const press = async (key: string) => {
+    for (const h of [page.one(`form-interim-${key}`)?.props.onClick].flat())
+      if (typeof h === 'function') await (h as (e: unknown) => unknown)({});
+    await later();
+  };
+  try {
+    await later();
+    await press('Q3');
+    t.deepEqual(
+      [rec.calls.splice(0), reads(calls).pop()],
+      [['#form-interim-Q3'], ['VN-B02a-DN', `${Y}-07-01`, `${Y}-09-30`, null]],
+      'from the year: Q3 read, focus on its button'
+    );
+    await press('H1');
+    t.deepEqual(
+      [rec.calls.splice(0), page.one('form-interim-H1')?.props['aria-pressed']],
+      [['#form-interim-H1'], 'true'],
+      'from Q3: the first half read, focus on its button, pressed'
+    );
+    const n = calls.length;
+    await press('H1');
+    t.deepEqual(
+      [rec.calls.splice(0), calls.length - n],
+      [[], 0],
+      'the period shown already: nothing read, focus not moved'
+    );
+    await page.push(`/forms?form=VN-B02a-DN&from=${Y}-04-01&to=${Y}-06-30`);
+    await later();
+    t.deepEqual(rec.calls, [], 'a period reached by address: no focus moved');
+  } finally {
+    rec.restore();
+    page.unmount();
+  }
+  t.end();
+});
+
+test('r136 item 3 (Product/UX r135 S4): the period mid-sentence, the notice’s form, the first half’s reading', async (t) => {
+  t.deepEqual(
+    LANGS.map((lang) => [
+      lang,
+      fillIn(words(lang)['forms.interim.reads'], {
+        period: words(lang)['forms.interim.periodIn.H1'],
+        from: 'F',
+        to: 'T',
+      }),
+      fillIn(words(lang)['forms.interim.reads'], {
+        period: words(lang)['forms.interim.periodIn.Q2'],
+        from: 'F',
+        to: 'T',
+      }),
+    ]),
+    [
+      [
+        'en',
+        'An interim statement for the first half: F – T.',
+        'An interim statement for Q2: F – T.',
+      ],
+      [
+        'vi',
+        'Báo cáo giữa niên độ cho 6 tháng đầu năm: F – T.',
+        'Báo cáo giữa niên độ cho quý II: F – T.',
+      ],
+      [
+        'pl',
+        'Sprawozdanie śródroczne za pierwsze półrocze: F – T.',
+        'Sprawozdanie śródroczne za II kwartał: F – T.',
+      ],
+    ],
+    '“for the first half”, “za pierwsze półrocze”, “za II kwartał”'
+  );
+  for (const lang of LANGS) {
+    asOwner(lang, 'tt99');
+    const { page } = await open(
+      `/forms?form=VN-B02a-DN&from=${Y}-01-01&to=${Y}-12-31`
+    );
+    try {
+      t.equal(
+        flat(page.one('form-interim-off')),
+        fillIn(words(lang)['forms.interim.choosePeriod'], {
+          form: lang === 'vi' ? 'Mẫu VN-B02a-DN' : 'B02a-DN',
+        }),
+        `${lang}: the notice names the form ${
+          lang === 'vi' ? 'in Vietnamese' : 'by its code'
+        }`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.deepEqual(
+    LANGS.map((lang) =>
+      words(lang)['forms.interim.reading.halfYearColumns'].split('. ').pop()
+    ),
+    [
+      'If it takes only one pair, Pacioli will drop the second.',
+      'Nếu báo cáo chỉ cần một cặp cột, Pacioli sẽ bỏ cặp thứ hai.',
+      'Jeśli wymaga tylko jednej pary, Pacioli usunie drugą.',
+    ],
+    'the first half’s reading says who drops the second pair'
+  );
+  t.end();
+});
+
+test('r136b (Product/UX r136 S4-2): the form choice says full or condensed in the reader’s words, beside the Vietnamese name; not in Vietnamese', async (t) => {
+  const seen: [string, string[]][] = [];
+  for (const lang of LANGS) {
+    asOwner(lang, 'tt99');
+    const { page } = await open(
+      `/forms?form=VN-B02a-DN&from=${Y}-04-01&to=${Y}-06-30`
+    );
+    try {
+      seen.push([
+        lang,
+        allNodes(page.root)
+          .filter(
+            (n) =>
+              n.tag === 'option' &&
+              ['VN-B02a-DN', 'VN-B02b-DN', 'VN-B01-DN'].includes(
+                n.props.value as string
+              )
+          )
+          .map((n) => flat(n)),
+      ]);
+    } finally {
+      page.unmount();
+    }
+  }
+  t.deepEqual(
+    seen,
+    [
+      [
+        'en',
+        [
+          'Mẫu VN-B01-DN',
+          'Mẫu VN-B02a-DN (full)',
+          'Mẫu VN-B02b-DN (condensed)',
+        ],
+      ],
+      ['vi', ['Mẫu VN-B01-DN', 'Mẫu VN-B02a-DN', 'Mẫu VN-B02b-DN']],
+      [
+        'pl',
+        [
+          'Mẫu VN-B01-DN',
+          'Mẫu VN-B02a-DN (pełne)',
+          'Mẫu VN-B02b-DN (skrócone)',
+        ],
+      ],
+    ],
+    'en “(full)” / “(condensed)”, pl “(pełne)” / “(skrócone)”; vi’s name says it; an annual form gets nothing'
+  );
   t.end();
 });
 

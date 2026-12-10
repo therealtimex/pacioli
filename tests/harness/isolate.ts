@@ -216,22 +216,99 @@ function setMembers(o: object, target: Members) {
 }
 
 /* ------------------------------------------------------------------ */
+/* The browser's globals the ui specs stand in for                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * ui r154 (the lead; core-dev-2 at a76d92c1): a ui spec puts `window` (with
+ * its own localStorage), `document`, `navigator` … on globalThis for its
+ * pages. One that leaves them makes the next file read its stores:
+ * testOwnerPages76's two localStorage checks failed after testUiR142 or
+ * testUiR143, which add a window and never take it back. These names are
+ * put back with the rest of the process.
+ */
+const BROWSER_GLOBALS = [
+  'window',
+  'document',
+  'navigator',
+  'localStorage',
+  'sessionStorage',
+  'location',
+  'HTMLElement',
+  'CSS',
+  'getComputedStyle',
+  'requestAnimationFrame',
+] as const;
+/**
+ * Named in the file's leak comment: the stores and the browser's identity,
+ * whose leftovers change what the next file reads. `document`, `CSS` and
+ * `HTMLElement` are put back too but not named: ui/tests/sfc.ts's
+ * mountPage stubs them, the same each time, on every mount.
+ */
+const NAMED_GLOBALS = new Set([
+  'window',
+  'navigator',
+  'localStorage',
+  'sessionStorage',
+  'location',
+]);
+type Globals = Map<string, PropertyDescriptor | null>;
+const globalsNow = (): Globals =>
+  new Map(
+    BROWSER_GLOBALS.map(
+      (k) =>
+        [k, Object.getOwnPropertyDescriptor(globalThis, k) ?? null] as const
+    )
+  );
+const sameGlobal = (
+  a: PropertyDescriptor | null,
+  b: PropertyDescriptor | null
+) => (a === null || b === null ? a === b : same(a, b));
+/** The names whose descriptor differs from `a` to `b`, with `b`'s. */
+function globalsDelta(a: Globals, b: Globals): Globals {
+  const out: Globals = new Map();
+  for (const [k, d] of b) if (!sameGlobal(a.get(k) ?? null, d)) out.set(k, d);
+  return out;
+}
+function setGlobals(target: Globals) {
+  const g = globalThis as Record<string, unknown>;
+  for (const [k, d] of target) {
+    const now = Object.getOwnPropertyDescriptor(globalThis, k) ?? null;
+    if (sameGlobal(now, d)) continue;
+    try {
+      if (d) Object.defineProperty(globalThis, k, d);
+      else delete g[k];
+    } catch {
+      // non-configurable: leave it
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Each spec file, bracketed                                           */
 /* ------------------------------------------------------------------ */
 
-const baseline = { env: envNow(), umask: umaskNow(), cwd: process.cwd() };
+const baseline = {
+  env: envNow(),
+  umask: umaskNow(),
+  cwd: process.cwd(),
+  globals: globalsNow(),
+};
 
 interface Setup {
   env: Env;
   umask: number;
   cwd: string;
   members: Map<object, MemberDelta>;
+  /** ui r154: the browser globals the file set while it loaded. */
+  globals: Globals;
 }
 
 function bracket(file: string, loadFile: () => unknown): unknown {
   const env0 = envNow();
   const umask0 = umaskNow();
   const cwd0 = process.cwd();
+  const globals0 = globalsNow();
   const members0 = new Map(
     [...watched.keys()].map((o) => [o, membersOf(o)] as const)
   );
@@ -240,7 +317,11 @@ function bracket(file: string, loadFile: () => unknown): unknown {
     umask: baseline.umask,
     cwd: baseline.cwd,
     members: new Map(),
+    globals: new Map(),
   };
+  /** The globals the file's tests start from: the baseline, then its own. */
+  const ownGlobals = (): Globals =>
+    new Map([...baseline.globals, ...setup.globals]);
   let tmpAtStart = new Set<string>();
   // core r103 (brief 10): the file's time, its load and its tests, for
   // scripts/testShards.js to balance the shards by.
@@ -252,6 +333,7 @@ function bracket(file: string, loadFile: () => unknown): unknown {
     setEnv({ ...baseline.env, ...setup.env });
     process.umask(setup.umask);
     process.chdir(setup.cwd);
+    setGlobals(ownGlobals());
     for (const o of watched.keys())
       setMembers(o, expected(o, setup.members.get(o)));
     tmpAtStart = tmpNow();
@@ -268,6 +350,7 @@ function bracket(file: string, loadFile: () => unknown): unknown {
     setup.env = envDelta(env0, envNow());
     if (umaskNow() !== umask0) setup.umask = umaskNow();
     if (process.cwd() !== cwd0) setup.cwd = process.cwd();
+    setup.globals = globalsDelta(globals0, globalsNow());
     for (const o of watched.keys()) {
       const d = diffMembers(
         members0.get(o) ?? watched.get(o)!.pristine,
@@ -287,6 +370,10 @@ function bracket(file: string, loadFile: () => unknown): unknown {
       if (umaskNow() !== setup.umask)
         left.push(`umask ${umaskNow().toString(8)}`);
       if (process.cwd() !== setup.cwd) left.push('cwd');
+      const globals = [
+        ...globalsDelta(ownGlobals(), globalsNow()).keys(),
+      ].filter((k) => NAMED_GLOBALS.has(k));
+      if (globals.length) left.push(`globals ${globals.sort().join(', ')}`);
       for (const o of watched.keys())
         if (diffMembers(expected(o, setup.members.get(o)), membersOf(o)).size)
           left.push(`patched ${watched.get(o)!.name}`);
@@ -300,6 +387,7 @@ function bracket(file: string, loadFile: () => unknown): unknown {
       setEnv(baseline.env);
       process.umask(baseline.umask);
       process.chdir(baseline.cwd);
+      setGlobals(baseline.globals);
       for (const o of watched.keys()) setMembers(o, watched.get(o)!.pristine);
       for (const n of tmp)
         fs.rmSync(path.join(runTmp, n), { recursive: true, force: true });

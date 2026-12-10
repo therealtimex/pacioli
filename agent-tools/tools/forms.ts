@@ -230,6 +230,8 @@ export const listStatutoryFormsTool: ReadTool = {
         ...(def.interim
           ? {
               interim: true,
+              // core2 r136b: the full or the condensed set (Art. 16(1)).
+              ...(def.interim.set ? { interimSet: def.interim.set } : {}),
               ...(forPeriod !== undefined ? { forPeriod } : {}),
               ...(dayOf ? { periods } : {}),
             }

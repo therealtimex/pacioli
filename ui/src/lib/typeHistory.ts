@@ -79,3 +79,18 @@ export function earlierTypeIn(
     .find((x) => x[kind] && x.to && x.to >= period.from && x.to < period.to);
   return s && s.to ? { ...s, to: s.to } : null;
 }
+
+/**
+ * ui r154 (Product/UX r153 S4-4): the first day after `asOf` the company is
+ * a household business, from its type history; null when the history is
+ * unknown or has none.
+ */
+export function householdFromAfter(
+  types: TypesInForce | null | undefined,
+  asOf: string
+): string | null {
+  const s = (types?.types ?? []).find(
+    (x) => x.organizationType === 'household' && x.from > asOf
+  );
+  return s?.from ?? null;
+}

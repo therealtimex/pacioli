@@ -255,6 +255,10 @@ test('listed for a TT133 company: B01b-DNN and B09-DNN, previews', async (t) => 
       'VN-B01a-DN',
       'VN-B02a-DN',
       'VN-B03a-DN',
+      'VN-B01b-DN',
+      'VN-B02b-DN',
+      'VN-B03b-DN',
+      'VN-B09a-DN',
       // #116 (116-4): TT58's statements, for a micro company only.
       'VN-B01-DNSN',
       'VN-B02-DNSN',
@@ -280,6 +284,10 @@ test('listed for a TT133 company: B01b-DNN and B09-DNN, previews', async (t) => 
     'VN-B01a-DN',
     'VN-B02a-DN',
     'VN-B03a-DN',
+    'VN-B01b-DN',
+    'VN-B02b-DN',
+    'VN-B03b-DN',
+    'VN-B09a-DN',
   ];
   t.ok(
     ids.every(

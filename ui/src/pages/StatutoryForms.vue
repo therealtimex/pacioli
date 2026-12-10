@@ -297,7 +297,34 @@ const interimOff = computed(
 /** A period's name in the page's language (the form's own in Vietnamese). */
 const interimName = (p: Pick<InterimPeriodChoice, 'key' | 'name'>) =>
   session.lang === 'vi' ? p.name.local : t(`forms.interim.period.${p.key}`);
+/**
+ * core2 r136 (Product/UX r135 S3): the period chosen keeps focus on its
+ * button once the page has read it (a screen reader keeps its place and
+ * hears the pressed state). Kept until the button is there, pressed, and
+ * nothing is loading: a list or form read on the way re-renders it.
+ */
+let interimFocus: InterimPeriodChoice['key'] | null = null;
+/**
+ * core2 r136 (Product/UX r135 S4): the period mid-sentence ("for the first
+ * half", "za II kwartał"), and the form by its code outside Vietnamese.
+ */
+const interimInSentence = (p: Pick<InterimPeriodChoice, 'key'>) =>
+  t(`forms.interim.periodIn.${p.key}`);
+const interimFormName = (f: FormSummary) =>
+  session.lang === 'vi' ? f.name.local : f.id.replace(/^VN-/, '');
+/**
+ * core2 r136b (Product/UX r136 S4-2): the full and the condensed set differ
+ * only by "(Dạng đầy đủ)" / "(Dạng tóm lược)" in the name: the reader's
+ * words too, outside Vietnamese.
+ */
+const interimSetWords = (f: FormSummary) =>
+  f.interimSet && session.lang !== 'vi'
+    ? ` (${t(`forms.interim.set.${f.interimSet}`)})`
+    : '';
 function chooseInterim(p: InterimPeriodChoice) {
+  // The period shown already: nothing is read, focus stays where it is.
+  if (interimChoice.value?.key === p.key) return;
+  interimFocus = p.key;
   void router.replace({
     query: { ...route.query, from: p.fromDate, to: p.toDate },
   });
@@ -583,6 +610,25 @@ watch(
 );
 watch(
   () =>
+    [
+      interimChoice.value?.key,
+      list.loading.value,
+      form.loading.value,
+      form.data.value,
+    ] as const,
+  ([key, listLoading, formLoading]) => {
+    if (!interimFocus || key !== interimFocus || listLoading || formLoading)
+      return;
+    void nextTick(() => {
+      const button = document.getElementById(`form-interim-${interimFocus}`);
+      if (!interimFocus || !button) return;
+      interimFocus = null;
+      button.focus();
+    });
+  }
+);
+watch(
+  () =>
     `${chosen.value?.id ?? ''} ${period.value.from} ${period.value.to} ${interimOff.value ? 1 : 0}`,
   () => {
     open.value = new Set();
@@ -694,7 +740,7 @@ watch(
             :value="f.id"
             :disabled="!f.applies"
           >
-            {{ f.name.local
+            {{ f.name.local }}{{ interimSetWords(f)
             }}{{ f.applies ? '' : ` (${t('forms.notApplies')})` }}
           </option>
         </Select>
@@ -762,13 +808,15 @@ watch(
         size="sm"
         :variant="interimChoice?.key === p.key ? 'primary' : 'outline'"
         :aria-pressed="interimChoice?.key === p.key ? 'true' : 'false'"
+        :id="`form-interim-${p.key}`"
+        :data-test="`form-interim-${p.key}`"
         :data-period="p.key"
         @click="chooseInterim(p)"
         >{{ interimName(p) }}</Button
       >
     </div>
     <Alert v-if="interimOff" tone="info" data-test="form-interim-off">{{
-      t('forms.interim.choosePeriod', { form: chosen?.name.local ?? '' })
+      t('forms.interim.choosePeriod', { form: chosen ? interimFormName(chosen) : '' })
     }}</Alert>
     <Alert v-if="otherType" tone="info" data-test="forms-other-type">{{
       otherTypeText(otherType)
@@ -813,7 +861,7 @@ watch(
         <p class="text-sm" data-test="form-interim">
           {{
             t('forms.interim.reads', {
-              period: interimName(form.data.value.interim),
+              period: interimInSentence(form.data.value.interim),
               from: day(form.data.value.interim.fromDate),
               to: day(form.data.value.interim.toDate),
             })

@@ -43,6 +43,11 @@ export interface RenderedPdf {
   pages: number;
   /** Every string drawn, in order: what the PDF shows (for checks). */
   texts: string[];
+  /**
+   * core2 r136b: where each string was drawn (page, x, baseline y, width),
+   * so a check can see that nothing on a line overlaps. Forms only.
+   */
+  runs?: { text: string; page: number; x: number; y: number; width: number }[];
   /** The fonts used, by file name. */
   fonts: string[];
 }
