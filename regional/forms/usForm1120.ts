@@ -71,6 +71,17 @@ export interface Form1120Year {
   places: Readonly<Record<CorpKey, Form1120Place>>;
   scheduleL: readonly ScheduleLLine[];
   m2: readonly { line: string; label: string }[];
+  /**
+   * Schedule M-1 as printed (core2 r139). account: from the books'
+   * book-to-tax items; total: worked out; listed: the preparer's, never
+   * computed (a figure Pacioli doesn't have: tax depreciation, the
+   * charity limit, capital loss limits, income not on the books).
+   */
+  m1: readonly {
+    line: string;
+    label: string;
+    kind: 'account' | 'total' | 'listed';
+  }[];
   limits: readonly Form1120Limit[];
 }
 
@@ -87,6 +98,7 @@ export const OUTSIDE_WHY = {
   entertainment: `entertainment: generally not deductible (${I2025}, Line 26, "Travel, meals, and entertainment")`,
   assetDisposal:
     "the books' gain or loss on a business asset sold or disposed of: line 9 takes Form 4797's figure, from the tax basis the preparer keeps, not this account's",
+  taxExemptInterest: `tax-exempt interest: not income on page 1 (${I2025}, Line 5: "Report tax-exempt interest on Schedule K, item 9"); Schedule M-1 line 7 takes it out`,
   company:
     'set outside Form 1120 for this company (set_account_form_1120_line)',
 } as const;
@@ -188,6 +200,7 @@ export const FORM_1120_YEARS: readonly Form1120Year[] = [
       costOfGoodsSold: { line: '2' },
       dividendIncome: { line: '4' },
       interestIncome: { line: '5' },
+      taxExemptInterest: { outside: OUTSIDE_WHY.taxExemptInterest },
       rentIncome: { line: '6' },
       royaltyIncome: { line: '7' },
       capitalGains: { line: '8' },
@@ -360,6 +373,53 @@ export const FORM_1120_YEARS: readonly Form1120Year[] = [
         line: '28',
         label: 'Total liabilities and shareholders’ equity',
         total: 'liabilitiesAndEquity',
+      },
+    ],
+    // Copied from [F-1120] Schedule M-1, Reconciliation of Income (Loss)
+    // per Books With Income per Return.
+    m1: [
+      { line: '1', label: 'Net income (loss) per books', kind: 'total' },
+      { line: '2', label: 'Federal income tax per books', kind: 'account' },
+      {
+        line: '3',
+        label: 'Excess of capital losses over capital gains',
+        kind: 'listed',
+      },
+      {
+        line: '4',
+        label:
+          'Income subject to tax not recorded on books this year (itemize)',
+        kind: 'listed',
+      },
+      {
+        line: '5',
+        label:
+          'Expenses recorded on books this year not deducted on this return (itemize)',
+        kind: 'account',
+      },
+      { line: '5a', label: 'Depreciation', kind: 'listed' },
+      { line: '5b', label: 'Charitable contributions', kind: 'listed' },
+      { line: '5c', label: 'Travel and entertainment', kind: 'account' },
+      { line: '6', label: 'Add lines 1 through 5', kind: 'total' },
+      {
+        line: '7',
+        label:
+          'Income recorded on books this year not included on this return (itemize)',
+        kind: 'account',
+      },
+      {
+        line: '8',
+        label:
+          'Deductions on this return not charged against book income this year (itemize)',
+        kind: 'listed',
+      },
+      { line: '8a', label: 'Depreciation', kind: 'listed' },
+      { line: '8b', label: 'Charitable contributions', kind: 'listed' },
+      { line: '9', label: 'Add lines 7 and 8', kind: 'total' },
+      {
+        line: '10',
+        label: 'Income (page 1, line 28)—line 6 less line 9',
+        kind: 'total',
       },
     ],
     m2: [
