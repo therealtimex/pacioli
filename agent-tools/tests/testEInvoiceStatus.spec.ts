@@ -822,6 +822,51 @@ test('core r107 (#114, tools r149): Settings refuse a template/series pair that 
   t.end();
 });
 
+test('core r108 (Product/UX r107 S4-1): each Settings refusal of the pair carries its issue as a code, so a page can word it (details.coreCode for the agent)', async (t) => {
+  const { toAgentToolError } = await import('../errors');
+  const refused = async (values: Record<string, unknown>) => {
+    try {
+      await setSettings(values);
+      return null;
+    } catch (e) {
+      return e;
+    }
+  };
+  const codes: [string, Record<string, unknown>, string][] = [
+    [
+      'a two-digit template',
+      { einvoiceTemplate: '12' },
+      'EINVOICE_TEMPLATE_INVALID',
+    ],
+    [
+      'no template while on',
+      { einvoiceTemplate: null },
+      'EINVOICE_TEMPLATE_MISSING',
+    ],
+    [
+      'template 2 beside 1C26TBB',
+      { einvoiceTemplate: '2' },
+      'EINVOICE_TEMPLATE_DIGIT',
+    ],
+    [
+      'a five-character series',
+      { einvoiceSeries: 'C26TB' },
+      'EINVOICE_SERIES_LENGTH',
+    ],
+  ];
+  for (const [what, values, code] of codes) {
+    const e = await refused(values);
+    t.equal((e as { code?: unknown } | null)?.code, code, `${what}: ${code}`);
+    const tool = toAgentToolError(e);
+    t.deepEqual(
+      [tool.code, (tool.details as { coreCode?: unknown }).coreCode],
+      ['BUSINESS_RULE_VIOLATION', code],
+      `${what}: the agent gets it as details.coreCode`
+    );
+  }
+  t.end();
+});
+
 test('teardown', async (t) => {
   uninstallProvider('fake');
   t.pass('done');
