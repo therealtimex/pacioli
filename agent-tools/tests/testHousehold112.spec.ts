@@ -813,6 +813,28 @@ test("the owner's page in one read: threshold, tax status, money in and out, the
     ['taxableIncome', null],
     'taxable income: its books (S2b–S2e) are not built, so none (bookFor.book null)'
   );
+  // Product/UX v1 S2-1: the Accounting books page (/books, task 108b)
+  // offers a household its own books, S2a-HKD included.
+  const list = await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'accounting-books',
+      params: {},
+      query: {},
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => cafe.fyo }
+  );
+  t.deepEqual(
+    (list.payload as Any).accountingBooks.books
+      .filter((b: Any) => /HKD/.test(b.id))
+      .map((b: Any) => [b.id, b.applies]),
+    [
+      ['VN-S1a-HKD', true],
+      ['VN-S2a-HKD', true],
+    ],
+    'the books list (/books) offers a household S1a-HKD and S2a-HKD'
+  );
   const old = await view(cafe.fyo, { from: '2025-01-01', to: '2025-12-31' });
   t.deepEqual(
     [
