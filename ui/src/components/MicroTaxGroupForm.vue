@@ -9,9 +9,10 @@
  * the page shows this form to the owner's sign-in only, as the household's
  * tax status form (issue 112 v2).
  */
-import { nextTick, ref } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
+import { ApiError } from '../lib/api';
 import { ownerAct } from '../lib/companies';
 import type { MicroTaxGroupOption } from '../lib/api';
 import Alert from './ui/Alert.vue';
@@ -47,6 +48,13 @@ const reason = ref('');
 const tried = ref(false);
 const sending = ref(false);
 const error = ref('');
+/**
+ * tools r147b (Product/UX S4 on r147): a From the group can't apply from,
+ * said as the field's own error (aria-invalid, described by it); cleared
+ * when the day changes.
+ */
+const fromError = ref<string | null>(null);
+watch(from, () => (fromError.value = null));
 
 /** A group's words in the page's language (English when it has none). */
 function groupWords(g: MicroTaxGroupOption): string {
@@ -54,9 +62,26 @@ function groupWords(g: MicroTaxGroupOption): string {
   return w[session.lang] ?? w.en ?? '';
 }
 
+/**
+ * tools r147: a From the tax group can't apply from, in the session's
+ * words by its reason (details.reason); null for any other refusal.
+ */
+function groupRefusal(err: unknown): string | null {
+  if (!(err instanceof ApiError)) return null;
+  const d = (err.details ?? {}) as {
+    reason?: string;
+    effectiveFrom?: string;
+    earliestFrom?: string;
+  };
+  const key = `settings.microGroup.refused.${d.reason ?? ''}`;
+  if (!d.reason || !d.earliestFrom || t(key) === key) return null;
+  return t(key, { date: d.earliestFrom, from: d.effectiveFrom ?? from.value });
+}
+
 async function save() {
   tried.value = true;
   error.value = '';
+  fromError.value = null;
   const chosen = props.groups.find((g) => g.group === group.value);
   if (!chosen) return;
   if (!reason.value.trim()) {
@@ -84,7 +109,13 @@ async function save() {
       actionId: out.actionId,
     });
   } catch (err) {
-    error.value = handleError(err);
+    const words = groupRefusal(err);
+    if (words) {
+      fromError.value = words;
+      await nextTick();
+      if (typeof document !== 'undefined')
+        document.getElementById('micro-tax-group-from')?.focus();
+    } else error.value = handleError(err);
   } finally {
     sending.value = false;
   }
@@ -130,6 +161,7 @@ async function save() {
       <DateField
         id="micro-tax-group-from"
         v-model="from"
+        :error="fromError"
         data-test="micro-tax-group-from"
       />
     </div>

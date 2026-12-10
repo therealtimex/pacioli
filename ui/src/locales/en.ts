@@ -1395,6 +1395,10 @@ export default language({
     'setup.issue.typeRequired': 'Choose the organization type.',
     'settings.orgType.title': 'Organization type',
     'settings.orgType.what': 'It decides the chart of accounts. A change replaces the chart with the type’s, only while nothing is posted and no record uses its accounts.',
+    'settings.orgType.whatKeeps':
+      'This type keeps the chart of accounts, {chart}, underneath: no account is replaced, and posted entries stay where they are.',
+    'settings.orgType.whatToday':
+      'The change takes effect today.',
     'settings.orgType.state': 'Now: {type}',
     'settings.orgType.none': 'none set',
     'settings.orgType.new': 'Type',
@@ -1429,12 +1433,24 @@ export default language({
     'settings.microGroup.title': 'Tax group (Circular 58/2026)',
     'settings.microGroup.what': 'A micro-enterprise keeps Circular 58’s books by its tax group: its VAT method and its CIT method under tax law (Art. 4(1)). The group changes on the day the methods do.',
     'settings.microGroup.state': 'Tax group {group} ({words}), from {date}',
+    'settings.microGroup.tt132Wait':
+      'This fiscal year began on {start}, on Circular 132/2018, so it has no tax group: Circular 58’s groups start with {date}.',
+    'settings.microGroup.notYet':
+      'Circular 58’s tax groups apply for this company from {date}.',
+    'settings.microGroup.next':
+      'From {date}: tax group {group} ({words}).',
+    'settings.microGroup.recorded':
+      'Recorded from {recorded}; applies from {date}, when Circular 58’s books start.',
     'settings.microGroup.choose': 'The tax group',
     'settings.microGroup.option': 'Group {group}: {words}',
     'settings.microGroup.from': 'From',
     'settings.microGroup.required': 'Choose a group.',
     'settings.microGroup.save': 'Set the tax group',
     'settings.microGroup.saved': 'Tax group {group} ({words}) from {date}. Recorded as {id}.',
+    'settings.microGroup.refused.TT132_YEAR':
+      'The tax group applies from {date}: Circular 58/2026’s tax groups start with this company’s first fiscal year under it, and {from} is in a Circular 132/2018 year. Nothing was changed.',
+    'settings.microGroup.refused.BEFORE_BOOKS_START':
+      'The tax group applies from {date}: {from} is before this company’s books start (Circular 58/2026). Nothing was changed.',
     'settings.microGroup.ownerOnly': 'Only the owner sets the tax group.',
     'settings.orgType.refused.CHANGE_PENDING': 'The type is already set to change to {held} from {date}. Take that change back first (choose {now}). Nothing was changed.',
     'forms.statement.trialBalanceTT133': 'trial balance (TT133)',
@@ -4575,6 +4591,22 @@ export default language({
     'books.micro.noGroup': 'No tax group is set, so none of Circular 58’s books is kept yet: the group (the VAT and CIT methods) decides which (Art. 4(1)). The owner sets it in Settings, on the organization type card.',
     'books.micro.group': 'Today, {date}: tax group {group} ({words}); this company keeps {books}.',
     'books.micro.groupOn': 'On {date}: tax group {group} ({words}); this company keeps {books}.',
+    'books.micro.tt132Wait':
+      'This fiscal year began on {date}, before 1 July 2026, so it is on Circular 132/2018 (Art. 12). Pacioli has no Circular 132 books, and Circular 58’s tax groups start with {first}, so no book is shown for this year.',
+    'books.micro.notYet':
+      'Circular 58’s tax groups apply for this company from {first}, so no book is shown before then.',
+    'books.micro.next':
+      'From {date}: tax group {group} ({words}); this company keeps {books}.',
+    'books.micro.noGroupFrom':
+      'No tax group is set from {date} yet: the group (the VAT and CIT methods) decides which of Circular 58’s books the company keeps (Art. 4(1)). The owner sets it in Settings, on the organization type card.',
+    'books.micro.from':
+      'From {date}',
+    'books.micro.noGroupYet':
+      'No tax group yet',
+    'books.micro.notKeptBy':
+      'Not kept by tax group {group}',
+    'books.micro.notKeptPeriod':
+      'Nothing to show: {book} is kept in tax group {groups} (Circular 58/2026), and from {from} to {to} this company was in no group that keeps it.',
     'books.notOwn.micro': '{book} is a Circular 133/2016 book. A micro-enterprise keeps Circular 58/2026’s books instead (for a fiscal year that began before 1 July 2026, Circular 132/2018’s).',
     'books.noneYet': 'None of this company’s own books is in Pacioli yet.',
     'books.notApplies': 'Doesn’t apply to this company',

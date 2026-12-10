@@ -442,10 +442,38 @@ test('views: links from activity, periods, envelopes, and the client sends the a
   );
 
   const company = fx('company').company;
+  // tools r147 (verifier-2 r146b S4 1): the fiscal year that holds today,
+  // not the one stored at setup (the fixture's is 2026).
   t.deepEqual(
-    defaultPeriod(company, '2027-03-01'),
-    { from: '2026-01-01', to: '2026-12-31' },
-    'fiscal year'
+    [
+      company.fiscalYearStart,
+      defaultPeriod(company, '2027-03-01'),
+      defaultPeriod(company, '2026-12-31'),
+      defaultPeriod(
+        {
+          ...company,
+          fiscalYearStart: '2025-07-01',
+          fiscalYearEnd: '2026-06-30',
+        },
+        '2027-06-30'
+      ),
+      defaultPeriod(
+        {
+          ...company,
+          fiscalYearStart: '2025-07-01',
+          fiscalYearEnd: '2026-06-30',
+        },
+        '2027-07-01'
+      ),
+    ],
+    [
+      '2026-01-01',
+      { from: '2027-01-01', to: '2027-12-31' },
+      { from: '2026-01-01', to: '2026-12-31' },
+      { from: '2026-07-01', to: '2027-06-30' },
+      { from: '2027-07-01', to: '2028-06-30' },
+    ],
+    'the fiscal year that holds today, by the stored month and day'
   );
   t.deepEqual(
     defaultPeriod(null, '2027-03-01'),

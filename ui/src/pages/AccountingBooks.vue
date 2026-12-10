@@ -24,6 +24,8 @@ import {
   bookCode,
   bookFieldRefusal,
   bookParams,
+  bookKeptNote,
+  bookNotKeptLines,
   microBooksLines,
   microNeedsGroup,
   narrowing,
@@ -156,6 +158,11 @@ const hasProblem = computed(
   () => !!(problems.value.account || problems.value.party)
 );
 
+/**
+ * tools r147c (Product/UX S2 on r147b): a micro book no group keeping it is
+ * in force for over the period, in words (the server's BOOK_NOT_KEPT).
+ */
+const notKept = ref<string[] | null>(null);
 /** The last book read, kept on screen under a refusal at a field. */
 let lastBook: AccountingBook | null = null;
 /**
@@ -168,6 +175,7 @@ const tt132Book = computed(
   () => !!book.data.value?.micro?.spans.some((x) => x.regime === 'TT132')
 );
 const book = useLoad(async () => {
+  notKept.value = null;
   if (!chosen.value) return null;
   const same = lastBook?.book.id === chosen.value.id ? lastBook : null;
   if (outside.value) return same;
@@ -183,6 +191,17 @@ const book = useLoad(async () => {
     refused.value = {};
     return b;
   } catch (err) {
+    const words = bookNotKeptLines(
+      err,
+      microToday.value,
+      period.value,
+      t,
+      session.lang
+    );
+    if (words) {
+      notKept.value = words;
+      return null;
+    }
     const at = bookFieldRefusal(err);
     if (!at) throw err;
     refused.value = {
@@ -360,7 +379,7 @@ watch(
     <h1 class="text-2xl font-semibold">{{ t('books.title') }}</h1>
     <p v-if="hidden" class="text-text-muted max-w-3xl">
       {{ t(`books.intro.${hidden}`) }}
-      <template v-if="hidden === 'micro' && microToday">
+      <template v-if="hidden === 'micro' && microToday && !notKept">
         <template
           v-for="(line, i) in microBooksLines(
             microToday,
@@ -424,7 +443,7 @@ watch(
       >
         {{ t('books.noneYet') }}
       </p>
-      <AccountingBookList :books="books" :query="keep" />
+      <AccountingBookList :books="books" :query="keep" :micro="microToday" />
     </template>
 
     <template v-if="chosen">
@@ -457,19 +476,25 @@ watch(
                 readerBookName(b, session.lang, t)
                   ? ` (${readerBookName(b, session.lang, t)})`
                   : ''
-              }}{{ b.applies ? '' : ` (${t('books.notApplies')})` }}
+              }}{{
+                b.applies
+                  ? bookKeptNote(b, microToday, t)
+                    ? ` (${bookKeptNote(b, microToday, t)})`
+                    : ''
+                  : ` (${t('books.notApplies')})`
+              }}
             </option>
           </Select>
         </div>
         <PeriodPicker :from="period.from" :to="period.to" />
         <!-- Not while a field is refused: the file would be another book's. -->
         <CsvButton
-          v-if="!hasProblem"
+          v-if="!hasProblem && !notKept"
           :fetch-csv="csv"
           :file-name="bookFileName('csv')"
         />
         <Button
-          v-if="canPdf && !hasProblem && !tt132Book"
+          v-if="canPdf && !hasProblem && !tt132Book && !notKept"
           variant="outline"
           size="sm"
           :loading="pdfBusy"
@@ -553,6 +578,20 @@ watch(
       }}</Alert>
 
       <Alert v-if="book.error.value" tone="error">{{ book.error.value }}</Alert>
+      <Alert v-if="notKept" tone="info" data-test="book-not-kept">
+        <template v-for="(line, i) in notKept" :key="i"
+          >{{ i ? ' ' : '' }}{{ line }}</template
+        ><template
+          v-if="isOwnerSignIn() && microToday && microNeedsGroup(microToday)"
+          >{{ ' '
+          }}<router-link
+            class="link"
+            :to="{ name: 'settings', query: { focus: 'tax-group' } }"
+            data-test="book-not-kept-set-group"
+            >{{ t('books.micro.setGroup') }}</router-link
+          ></template
+        >
+      </Alert>
       <Skeleton
         v-if="book.loading.value && !book.data.value"
         :label="t('app.loading')"
