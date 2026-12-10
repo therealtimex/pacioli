@@ -1169,6 +1169,18 @@ export interface MicroTaxGroupSettings {
   stretchFrom: string | null;
   /** tools r147: the first day a group may apply from (earlier is refused). */
   earliestFrom?: string;
+  /**
+   * tools r147b: on a day before earliestFrom, the group set from it (null
+   * while none is); absent otherwise.
+   */
+  next?: {
+    effectiveFrom: string;
+    group: number;
+    words: { en: string; vi: string; pl: string };
+    books: string[];
+  } | null;
+  /** The regime of asOf's fiscal year (Circular 132 before 2026-07-01). */
+  regime?: { regime: 'TT132' | 'TT58'; fiscalYearStart: string };
   group: number | null;
   /** No group for the stretch: the words asking for one. */
   missing?: { en: string; vi: string; pl: string };

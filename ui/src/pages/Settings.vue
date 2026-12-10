@@ -165,9 +165,30 @@ const thisYearStart = ref<string | null>(null);
 const microGroupLine = computed(() => {
   const m = microGroup.value;
   if (!m) return '';
+  // tools r147b (Product/UX S2 on r147): before the first day a group may
+  // apply from, why this year has none, then the group set for that day
+  // (or the words asking for one from it).
+  const waits =
+    m.group === null && !!m.earliestFrom && m.earliestFrom > m.asOf
+      ? m.regime?.regime === 'TT132'
+        ? t('settings.microGroup.tt132Wait', {
+            start: m.regime.fiscalYearStart,
+            date: m.earliestFrom,
+          })
+        : t('settings.microGroup.notYet', { date: m.earliestFrom })
+      : '';
+  if (waits && m.next) {
+    const w = m.next.words as Record<string, string>;
+    return `${waits} ${t('settings.microGroup.next', {
+      date: m.next.effectiveFrom,
+      group: String(m.next.group),
+      words: w[session.lang] ?? w.en ?? '',
+    })}`;
+  }
   if (m.group === null) {
     const w = (m.missing ?? {}) as Record<string, string>;
-    return w[session.lang] ?? w.en ?? '';
+    const ask = w[session.lang] ?? w.en ?? '';
+    return waits ? `${waits} ${ask}` : ask;
   }
   const g = m.groups.find((x) => x.group === m.group);
   const w = (g?.words ?? {}) as Record<string, string>;

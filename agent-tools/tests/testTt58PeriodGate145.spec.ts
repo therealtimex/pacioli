@@ -524,6 +524,60 @@ test('tools r147 1: a first posting before the setup year: the books start in it
   t.end();
 });
 
+test('tools r147b (Product/UX S2 on r147): before the first day a group may apply, the group set for it is said, and none is asked for', async (t) => {
+  // Set up for a later year, so today is before the books start whatever
+  // the date (the same path as a Circular 132 year's).
+  const Y = year + 2;
+  const co = await company('Công ty Chờ Nhóm Thử', Y, 'micro');
+  const first = `${Y}-01-01`;
+  const look = async () => {
+    const list = (await co.read('list_accounting_books')).micro;
+    const card = (await settingsOf147(co.fyo))?.microTaxGroup;
+    return [list, card].map((m: Any) => [
+      m?.earliestFrom,
+      m?.next ? [m.next.effectiveFrom, m.next.group, m.next.books] : null,
+      'missing' in (m ?? {}) ? String(m.missing.en).includes(first) : false,
+    ]);
+  };
+  t.deepEqual(
+    await look(),
+    [
+      [first, null, true],
+      [first, null, true],
+    ],
+    'no group yet: the first day, nothing ahead, and the ask names that day (list and card)'
+  );
+  const G1 = MICRO_GROUPS.find((g) => g.group === 1)!;
+  const G3 = MICRO_GROUPS.find((g) => g.group === 3)!;
+  t.equal(
+    (await groupFrom(co.fyo, 3, `${Y}-03-01`)).status,
+    200,
+    'group 3 from March'
+  );
+  t.deepEqual(
+    await look(),
+    [
+      [first, [`${Y}-03-01`, 3, [...G3.books]], false],
+      [first, [`${Y}-03-01`, 3, [...G3.books]], false],
+    ],
+    'a group set for a later day: said, and nothing asked'
+  );
+  t.equal(
+    (await groupFrom(co.fyo, 1, first)).status,
+    200,
+    'group 1 from the first day'
+  );
+  t.deepEqual(
+    (await look()).map((x) => x[1]),
+    [
+      [first, 1, [...G1.books]],
+      [first, 1, [...G1.books]],
+    ],
+    'the first group from that day on'
+  );
+  t.end();
+});
+
 test('tools r147 7: kept on each DNSN book is microBooksOn’s answer, for every group and none', async (t) => {
   const co = await company('Công ty Giữ Sổ Thử', 2027, 'micro');
   const dnsn = (out: Any) =>

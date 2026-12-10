@@ -226,6 +226,56 @@ async function requireGroupFromInRange(fyo: Fyo, from: string) {
   );
 }
 
+/**
+ * tools r147b (Product/UX S2 on r147): on a day before the first day a
+ * group may apply from (a Circular 132 year, or before the books start),
+ * the first group set from that day on, with its day; null with none. The
+ * pages then say it, rather than ask for a group the owner has set.
+ */
+export async function microGroupAhead(
+  fyo: Fyo,
+  asOf: string
+): Promise<{
+  earliestFrom: string;
+  next: {
+    effectiveFrom: string;
+    group: MicroGroupRow['group'];
+    words: MicroGroupRow['words'];
+    books: string[];
+  } | null;
+} | null> {
+  const { from } = await microGroupEarliestFrom(fyo);
+  if (asOf >= from) return null;
+  const { history } = await microTaxGroupOn(fyo, asOf);
+  for (const r of history.filter((h) => h.effectiveFrom >= from)) {
+    const on = await microTaxGroupOn(fyo, r.effectiveFrom);
+    if (on.group)
+      return {
+        earliestFrom: from,
+        next: {
+          effectiveFrom: r.effectiveFrom,
+          group: on.group.group,
+          words: on.group.words,
+          books: [...on.group.books],
+        },
+      };
+  }
+  return { earliestFrom: from, next: null };
+}
+
+/** The words asking for a group: from the first day one may apply, if later. */
+function missingWords(
+  stretchFrom: string | null,
+  history: { effectiveFrom: string }[],
+  ahead: Awaited<ReturnType<typeof microGroupAhead>>
+) {
+  if (ahead) return microGroupMissingWords(ahead.earliestFrom);
+  return microGroupMissingWords(
+    stretchFrom,
+    stretchFrom !== null && history.some((h) => h.effectiveFrom < stretchFrom)
+  );
+}
+
 export async function setMicroTaxGroup(
   fyo: Fyo,
   input: {
@@ -336,6 +386,9 @@ export async function setMicroTaxGroup(
 export async function microBooksOn(fyo: Fyo, day: string) {
   const { stretchFrom, group, history } = await microTaxGroupOn(fyo, day);
   const regime = await microRegimeOn(fyo, day);
+  // tools r147b: before the first day a group may apply from, that day and
+  // the group set from it (then nothing is asked for).
+  const ahead = group ? null : await microGroupAhead(fyo, day);
   return {
     asOf: day,
     regime: regime.regime,
@@ -346,15 +399,10 @@ export async function microBooksOn(fyo: Fyo, day: string) {
     groupWords: group?.words ?? null,
     books: group?.books ?? [],
     optionalBooks: [...MICRO_OPTIONAL_BOOKS],
-    ...(group
+    ...(ahead ? ahead : {}),
+    ...(group || ahead?.next
       ? {}
-      : {
-          missing: microGroupMissingWords(
-            stretchFrom,
-            stretchFrom !== null &&
-              history.some((h) => h.effectiveFrom < stretchFrom)
-          ),
-        }),
+      : { missing: missingWords(stretchFrom, history, ahead) }),
   };
 }
 
@@ -374,6 +422,7 @@ export async function microTaxGroupSettings(fyo: Fyo, today: string) {
     asOf
   );
   const regime = await microRegimeOn(fyo, asOf);
+  const ahead = group ? null : await microGroupAhead(fyo, asOf);
   return {
     microTaxGroup: {
       asOf,
@@ -382,17 +431,14 @@ export async function microTaxGroupSettings(fyo: Fyo, today: string) {
       // it is refused: a Circular 132 year, or before the books start).
       earliestFrom: (await microGroupEarliestFrom(fyo)).from,
       group: group?.group ?? null,
+      // tools r147b: before that day, the group set from it, if any.
+      ...(ahead ? { next: ahead.next } : {}),
       // No group for this stretch: ask for one (tools r143); "doesn't
-      // carry over" only when an earlier stretch had one (tools r144).
-      ...(group
+      // carry over" only when an earlier stretch had one (tools r144);
+      // tools r147b: from the first day one may apply, and not once set.
+      ...(group || ahead?.next
         ? {}
-        : {
-            missing: microGroupMissingWords(
-              stretchFrom,
-              stretchFrom !== null &&
-                history.some((h) => h.effectiveFrom < stretchFrom)
-            ),
-          }),
+        : { missing: missingWords(stretchFrom, history, ahead) }),
       vat: inForce?.vat ?? null,
       cit: inForce?.cit ?? null,
       effectiveFrom: inForce?.effectiveFrom ?? null,

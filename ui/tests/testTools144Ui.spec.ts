@@ -361,6 +361,9 @@ function microServer(
     earliestFrom?: string;
     /** tools r147: the setter refuses with these details. */
     refuse?: { reason: string; earliestFrom: string };
+    /** tools r147b: the regime of asOf's year, and the group ahead. */
+    regime?: 'TT132' | 'TT58';
+    next?: Any;
   } = {}
 ) {
   let group: Any = null;
@@ -376,6 +379,10 @@ function microServer(
       asOf: `${YEAR}-12-10`,
       stretchFrom: 'stretchFrom' in opts ? opts.stretchFrom : `${YEAR}-01-01`,
       ...(opts.earliestFrom ? { earliestFrom: opts.earliestFrom } : {}),
+      ...(opts.regime
+        ? { regime: { regime: opts.regime, fiscalYearStart: `${YEAR}-01-01` } }
+        : {}),
+      ...('next' in opts ? { next: opts.next } : {}),
       group: group?.group ?? null,
       ...(group
         ? {}
@@ -1189,18 +1196,165 @@ test('tools r147 1: a From the group can’t apply from is refused in the sessio
       try {
         await settle(6);
         await saveFirstGroup(page);
-        t.equal(
-          flat(page.one('micro-tax-group-error')),
+        // tools r147b (Product/UX S4 on r147): a refused From is the
+        // field's own error: aria-invalid, described by the words.
+        const input = page.one('micro-tax-group-from')!;
+        const fieldError = allNodes(page.root).find(
+          (n) => n.props.id === 'micro-tax-group-from-error'
+        );
+        const alert = page.one('micro-tax-group-error');
+        t.deepEqual(
+          [
+            fieldError ? flat(fieldError) : null,
+            input.props['aria-invalid'] ?? null,
+            input.props['aria-describedby'] ?? null,
+            alert ? flat(alert) : null,
+          ],
           reason === 'SOMETHING_ELSE'
-            ? 'BUSINESS_RULE_VIOLATION: The server’s own words'
-            : fillIn(m, `settings.microGroup.refused.${reason}`, {
-                date: D(lang, NEXT),
-                from: D(lang, `${YEAR}-01-01`),
-              }),
-          `${lang} ${reason}`
+            ? [
+                null,
+                null,
+                null,
+                'BUSINESS_RULE_VIOLATION: The server’s own words',
+              ]
+            : [
+                fillIn(m, `settings.microGroup.refused.${reason}`, {
+                  date: D(lang, NEXT),
+                  from: D(lang, `${YEAR}-01-01`),
+                }),
+                'true',
+                'micro-tax-group-from-error',
+                null,
+              ],
+          `${lang} ${reason}: ${
+            reason === 'SOMETHING_ELSE' ? 'the alert' : 'on the From field'
+          }`
         );
       } finally {
         page.unmount();
+      }
+    }
+  }
+  t.end();
+});
+
+/* tools r147b: before the first day a group may apply (Product/UX S2) */
+
+const NEXT_GROUP = {
+  effectiveFrom: NEXT,
+  group: 1,
+  words: GROUP1,
+  books: ['VN-S1-DNSN'],
+};
+
+test('tools r147b 1: the card in a Circular 132 year: why none this year, then the group set for the first day, or the ask', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    const why = fillIn(m, 'settings.microGroup.tt132Wait', {
+      start: D(lang, `${YEAR}-01-01`),
+      date: D(lang, NEXT),
+    });
+    for (const next of [null, NEXT_GROUP]) {
+      asOwner(lang, 'micro');
+      const page = await mountPage(path.join(pages, 'Settings.vue'), {
+        route: '/settings',
+        mocks: microServer([], {
+          stretchFrom: null,
+          earliestFrom: NEXT,
+          regime: 'TT132',
+          next,
+        }),
+      });
+      try {
+        await settle(6);
+        t.equal(
+          flat(page.one('micro-tax-group-state')),
+          next
+            ? `${why} ${fillIn(m, 'settings.microGroup.next', {
+                date: D(lang, NEXT),
+                group: '1',
+                words: GROUP1[lang as 'en'],
+              })}`
+            : `${why} ${
+                lang === 'en'
+                  ? 'No tax group is set for this micro-enterprise period.'
+                  : lang === 'vi'
+                  ? 'Chưa chọn nhóm.'
+                  : 'Nie ustawiono grupy.'
+              }`,
+          `${lang} ${next ? 'group 1 set for the first day' : 'none set yet'}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  t.end();
+});
+
+test('tools r147b 2: Forms and Books in a Circular 132 year: no book this year; the group set for the first day, and the link only while none is', async (t) => {
+  for (const [file, test_, link] of [
+    ['StatutoryForms.vue', 'forms-micro-books', 'forms-micro-settings'],
+    ['AccountingBooks.vue', 'books-micro', 'books-micro-settings'],
+  ] as const) {
+    for (const lang of LANGS) {
+      const m = words(lang);
+      for (const [regime, next] of [
+        ['TT132', null],
+        ['TT132', NEXT_GROUP],
+        ['TT58', null],
+      ] as const) {
+        asOwner(lang, 'micro');
+        const micro = {
+          ...MICRO(regime, null),
+          earliestFrom: NEXT,
+          next,
+        };
+        const page = await mountPage(path.join(pages, file), {
+          route: file === 'StatutoryForms.vue' ? '/forms' : '/books',
+          mocks: apiMocks({
+            view: async (_tk: string, name: string) =>
+              name === 'accounting-books' ? booksList(micro) : FORM_LIST,
+          }),
+        });
+        try {
+          await settle(8);
+          t.deepEqual(
+            [page.byTest(test_).map(flat), !!page.one(link)],
+            [
+              [
+                regime === 'TT132'
+                  ? fillIn(m, 'books.micro.tt132Wait', {
+                      date: D(lang, `${YEAR}-01-01`),
+                      first: D(lang, NEXT),
+                    })
+                  : fillIn(m, 'books.micro.notYet', { first: D(lang, NEXT) }),
+                next
+                  ? fillIn(m, 'books.micro.next', {
+                      date: D(lang, NEXT),
+                      group: '1',
+                      words: GROUP1[lang as 'en'],
+                      books: 'S1-DNSN',
+                    })
+                  : fillIn(m, 'books.micro.noGroupFrom', {
+                      date: D(lang, NEXT),
+                    }),
+              ],
+              !next,
+            ],
+            `${file} ${lang} ${regime} ${next ? 'group set' : 'none set'}`
+          );
+          t.notOk(
+            page
+              .byTest(test_)
+              .map(flat)
+              .join(' ')
+              .includes(m['books.micro.tt132'].slice(-30)),
+            `${file} ${lang} ${regime}: not "Circular 58’s show the figures only"`
+          );
+        } finally {
+          page.unmount();
+        }
       }
     }
   }

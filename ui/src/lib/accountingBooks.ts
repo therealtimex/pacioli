@@ -137,6 +137,20 @@ export interface MicroBooksToday {
    * (group null: micro with no group set); absent from older servers.
    */
   yearGroups?: MicroYearGroup[];
+  /**
+   * tools r147b: present on a day before the first a group may apply from
+   * (a Circular 132 year, or before the books start): that day, and the
+   * group set from it (null while none is).
+   */
+  earliestFrom?: string;
+  next?: MicroNextGroup | null;
+}
+
+export interface MicroNextGroup {
+  effectiveFrom: string;
+  group: number;
+  words: { en: string; vi: string; pl: string };
+  books: string[];
 }
 
 export interface MicroYearGroup {
@@ -155,6 +169,9 @@ export function microNeedsGroup(
   m: MicroBooksToday | null | undefined
 ): boolean {
   if (!m) return false;
+  // tools r147b: before the first day a group may apply, only while none
+  // is set for it.
+  if (waitsForGroups(m)) return !m.next;
   if (m.yearGroups?.length) return m.yearGroups.some((g) => g.group === null);
   return m.group === null;
 }
@@ -164,12 +181,42 @@ export function microNeedsGroup(
  * language: the TT132 year when it is one, then the group's books or why
  * none is kept (no group set).
  */
+/** tools r147b: no group today, and none may apply before a later day. */
+function waitsForGroups(m: MicroBooksToday): boolean {
+  return m.group === null && !!m.earliestFrom && m.earliestFrom > m.asOf;
+}
+
 export function microBooksLines(
   m: MicroBooksToday,
   t: (key: string, vars?: Record<string, string>) => string,
   lang: string
 ): string[] {
   const lines: string[] = [];
+  // tools r147b (Product/UX S2 on r147): a Circular 132 year (or before the
+  // books start) has no group and no book; say from when, and the group
+  // set for that day, instead of asking for one.
+  if (waitsForGroups(m)) {
+    lines.push(
+      m.regime === 'TT132'
+        ? t('books.micro.tt132Wait', {
+            date: m.fiscalYearStart,
+            first: m.earliestFrom!,
+          })
+        : t('books.micro.notYet', { first: m.earliestFrom! })
+    );
+    const n = m.next;
+    lines.push(
+      n
+        ? t('books.micro.next', {
+            date: n.effectiveFrom,
+            group: String(n.group),
+            words: n.words[lang as 'en' | 'vi' | 'pl'] ?? n.words.en,
+            books: n.books.map(bookCode).join(', '),
+          })
+        : t('books.micro.noGroupFrom', { date: m.earliestFrom! })
+    );
+    return lines;
+  }
   if (m.regime === 'TT132')
     lines.push(t('books.micro.tt132', { date: m.fiscalYearStart }));
   const words = (w: { en: string; vi: string; pl: string } | null) =>

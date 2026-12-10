@@ -1396,6 +1396,12 @@ export default language({
     'settings.microGroup.title': 'Nhóm thuế (Thông tư 58/2026)',
     'settings.microGroup.what': 'Doanh nghiệp siêu nhỏ mở sổ theo Thông tư 58, tùy nhóm thuế: phương pháp tính thuế GTGT và thuế TNDN theo pháp luật thuế (Điều 4 khoản 1). Nhóm thay đổi từ ngày phương pháp thay đổi.',
     'settings.microGroup.state': 'Nhóm {group} ({words}), từ {date}',
+    'settings.microGroup.tt132Wait':
+      'Năm tài chính này bắt đầu ngày {start}, áp dụng Thông tư 132/2018, nên không có nhóm thuế: nhóm theo Thông tư 58 bắt đầu từ ngày {date}.',
+    'settings.microGroup.notYet':
+      'Nhóm thuế theo Thông tư 58 áp dụng cho doanh nghiệp này từ ngày {date}.',
+    'settings.microGroup.next':
+      'Từ ngày {date}: nhóm {group} ({words}).',
     'settings.microGroup.choose': 'Nhóm thuế',
     'settings.microGroup.option': 'Nhóm {group}: {words}',
     'settings.microGroup.from': 'Từ ngày',
@@ -4470,6 +4476,14 @@ export default language({
     'books.micro.tt132': 'Năm tài chính này bắt đầu ngày {date}, trước ngày 01/7/2026, nên áp dụng Thông tư 132/2018, không phải Thông tư 58/2026 (Điều 12). Pacioli không có sổ theo Thông tư 132: sổ theo Thông tư 58 chỉ hiển thị số liệu.',
     'books.micro.noGroup': 'Chưa chọn nhóm thuế nên chưa có sổ nào theo Thông tư 58 được mở: nhóm (phương pháp tính thuế GTGT và TNDN) quyết định sổ nào (Điều 4 khoản 1). Chủ doanh nghiệp chọn nhóm trong Cài đặt, ở thẻ Loại hình tổ chức.',
     'books.micro.group': 'Hôm nay, {date}: nhóm {group} ({words}); doanh nghiệp mở {books}.',
+    'books.micro.tt132Wait':
+      'Năm tài chính này bắt đầu ngày {date}, trước ngày 01/7/2026, nên áp dụng Thông tư 132/2018 (Điều 12). Pacioli không có sổ theo Thông tư 132, và nhóm thuế theo Thông tư 58 bắt đầu từ ngày {first}, nên năm này không hiển thị sổ nào.',
+    'books.micro.notYet':
+      'Nhóm thuế theo Thông tư 58 áp dụng cho doanh nghiệp này từ ngày {first}, nên trước ngày đó không hiển thị sổ nào.',
+    'books.micro.next':
+      'Từ ngày {date}: nhóm {group} ({words}); doanh nghiệp mở {books}.',
+    'books.micro.noGroupFrom':
+      'Chưa chọn nhóm thuế từ ngày {date}: nhóm (phương pháp tính thuế GTGT và TNDN) quyết định doanh nghiệp mở sổ nào theo Thông tư 58 (Điều 4 khoản 1). Chủ doanh nghiệp chọn nhóm trong Cài đặt, ở thẻ Loại hình tổ chức.',
     'books.notOwn.micro': '{book} là sổ theo Thông tư 133/2016. Doanh nghiệp siêu nhỏ ghi sổ theo Thông tư 58/2026 (năm tài chính bắt đầu trước ngày 01/7/2026: Thông tư 132/2018).',
     'books.noneYet': 'Pacioli chưa có sổ nào của công ty này.',
     'books.notApplies': 'Không áp dụng cho công ty này',

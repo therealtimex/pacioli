@@ -1477,6 +1477,12 @@ export default language({
     'settings.microGroup.title': 'Grupa podatkowa (okólnik 58/2026)',
     'settings.microGroup.what': 'Mikroprzedsiębiorstwo prowadzi księgi okólnika 58 według grupy podatkowej: metody VAT i CIT według prawa podatkowego (art. 4 ust. 1). Grupa zmienia się w dniu zmiany metod.',
     'settings.microGroup.state': 'Grupa podatkowa {group} ({words}), od {date}',
+    'settings.microGroup.tt132Wait':
+      'Ten rok obrotowy zaczął się {start} i obowiązuje w nim okólnik 132/2018, więc nie ma grupy podatkowej: grupy okólnika 58 zaczynają się od {date}.',
+    'settings.microGroup.notYet':
+      'Grupy podatkowe okólnika 58 obowiązują tę firmę od {date}.',
+    'settings.microGroup.next':
+      'Od {date}: grupa podatkowa {group} ({words}).',
     'settings.microGroup.choose': 'Grupa podatkowa',
     'settings.microGroup.option': 'Grupa {group}: {words}',
     'settings.microGroup.from': 'Od',
@@ -4743,6 +4749,14 @@ export default language({
     'books.micro.tt132': 'Ten rok obrotowy zaczął się {date}, przed 1 lipca 2026, więc obowiązuje okólnik 132/2018, nie 58/2026 (art. 12). Pacioli nie ma ksiąg według okólnika 132: księgi okólnika 58 pokazują tylko liczby.',
     'books.micro.noGroup': 'Nie ustawiono grupy podatkowej, więc żadna księga okólnika 58 nie jest jeszcze prowadzona: o tym, które, decyduje grupa (metody VAT i CIT) (art. 4 ust. 1). Właściciel ustawia ją w Ustawieniach, na karcie rodzaju organizacji.',
     'books.micro.group': 'Dziś, {date}: grupa podatkowa {group} ({words}); ta firma prowadzi {books}.',
+    'books.micro.tt132Wait':
+      'Ten rok obrotowy zaczął się {date}, przed 1 lipca 2026, więc obowiązuje okólnik 132/2018 (art. 12). Pacioli nie ma ksiąg według okólnika 132, a grupy podatkowe okólnika 58 zaczynają się od {first}, więc za ten rok nie pokazuje się żadnej księgi.',
+    'books.micro.notYet':
+      'Grupy podatkowe okólnika 58 obowiązują tę firmę od {first}, więc wcześniej nie pokazuje się żadnej księgi.',
+    'books.micro.next':
+      'Od {date}: grupa podatkowa {group} ({words}); ta firma prowadzi {books}.',
+    'books.micro.noGroupFrom':
+      'Nie ustawiono jeszcze grupy podatkowej od {date}: o tym, które księgi okólnika 58 firma prowadzi, decyduje grupa (metody VAT i CIT) (art. 4 ust. 1). Właściciel ustawia ją w Ustawieniach, na karcie rodzaju organizacji.',
     'books.notOwn.micro': '{book} to księga według okólnika 133/2016. Mikroprzedsiębiorstwo prowadzi księgi według okólnika 58/2026 (w roku obrotowym rozpoczętym przed 1 lipca 2026: okólnika 132/2018).',
     'books.noneYet': 'Żadnej z własnych ksiąg tej firmy nie ma jeszcze w Pacioli.',
     'books.notApplies': 'Nie dotyczy tej firmy',
