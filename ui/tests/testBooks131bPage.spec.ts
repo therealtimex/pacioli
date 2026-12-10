@@ -466,6 +466,120 @@ test('r131b 4: the words in en, vi and pl; no issue numbers as "#N"', (t) => {
   t.end();
 });
 
+test('r132 item 2 (verify2 r131c S3-1): a household’s folded book no status keeps still opens', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang, 'household');
+    const page = await mountPage(BOOKS, {
+      route: '/books',
+      mocks: mocks(answer(HOUSEHOLD_LIST)),
+    });
+    await settle(8);
+    const s1a = page.where('data-book', 'VN-S1a-HKD')[0];
+    t.ok(
+      allNodes(page.one('books-others')!).includes(s1a),
+      `${lang}: S1a-HKD is folded (no status of the year keeps it)`
+    );
+    t.deepEqual(
+      [s1a?.props['data-applies'], hrefs(s1a).find((h) => h.includes('book='))],
+      ['yes', '/books?book=VN-S1a-HKD'],
+      `${lang}: and still opens, on the address's period (no status days)`
+    );
+    page.unmount();
+  }
+});
+
+test('r132 item 3 (verify2 r131c S4-1): Circular 99’s words follow the type on the period’s last day, not today’s', async (t) => {
+  const list = (organizationType: string) => ({
+    accountingBooks: {
+      count: 2,
+      books: [BOOK('VN-S03a-DNN', false), BOOK('VN-S03a-DN', true)],
+      organizationType,
+    },
+  });
+  // Today's type (the session's) one way, the period's end the other.
+  for (const [today, onDay, intro, link] of [
+    ['tt133', 'tt99', 'books.intro.tt99', 'forms.booksLink.tt99'],
+    ['tt99', 'tt133', 'books.intro', 'forms.booksLink'],
+  ] as const) {
+    signedIn('en', today);
+    const m = words('en');
+    const page = await mountPage(BOOKS, {
+      route: '/books?from=2026-01-01&to=2026-12-31',
+      mocks: mocks(answer(list(onDay))),
+    });
+    await settle(8);
+    t.ok(
+      flat(page.one('accounting-books')).includes(m[intro]),
+      `today ${today}, ${onDay} on 12-31: Accounting books says ${intro}`
+    );
+    page.unmount();
+    const forms = await mountPage(FORMS, {
+      route: '/forms?from=2026-01-01&to=2026-12-31',
+      mocks: mocks((name) =>
+        name === 'statutory-forms'
+          ? { statutoryForms: { count: 0, forms: [], organizationType: onDay } }
+          : {}
+      ),
+    });
+    await settle(8);
+    t.equal(
+      flat(forms.one('forms-books-link')),
+      m[link],
+      `today ${today}, ${onDay} on 12-31: Forms links to ${m[link]}`
+    );
+    forms.unmount();
+  }
+});
+
+test('r132 item 4 (Product/UX r131b S3): a period that takes in another status’s days says so and links to the status’s days', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang, 'household');
+    const m = words(lang);
+    // S2c-HKD's status (taxable income) keeps it 07-01..12-31; the year
+    // takes in the % of revenue days before.
+    const wide = await mountPage(BOOKS, {
+      route: '/books?book=VN-S2c-HKD&from=2026-01-01&to=2026-12-31',
+      mocks: mocks(answer(HOUSEHOLD_LIST)),
+    });
+    await settle(12);
+    const mixed = wide.one('book-status-days-mixed');
+    t.ok(
+      flat(mixed).startsWith(m['books.statusDaysMixed'].split('{from}')[0]),
+      `${lang}: the period takes in another status’s days: said`
+    );
+    t.deepEqual(
+      [
+        flat(wide.one('book-status-days-link')),
+        hrefs(mixed).find((h) => h.includes('book=')),
+      ],
+      [
+        m['books.statusDaysLink'],
+        '/books?book=VN-S2c-HKD&from=2026-07-01&to=2026-12-31',
+      ],
+      `${lang}: with a link to the status’s days`
+    );
+    t.notOk(
+      wide.one('book-status-days'),
+      `${lang}: not the "opened on the days" line`
+    );
+    wide.unmount();
+  }
+
+  // Inside the status's days nothing mixes: neither line.
+  signedIn('en', 'household');
+  const inside = await mountPage(BOOKS, {
+    route: '/books?book=VN-S2c-HKD&from=2026-08-01&to=2026-09-30',
+    mocks: mocks(answer(HOUSEHOLD_LIST)),
+  });
+  await settle(12);
+  t.deepEqual(
+    [!!inside.one('book-status-days'), !!inside.one('book-status-days-mixed')],
+    [false, false],
+    'a period inside the status’s days: neither line'
+  );
+  inside.unmount();
+});
+
 test('r131b: teardown: the session as found, the globals this file added removed', (t) => {
   if (shared && saved) {
     const { decider, ...rest } = saved as Any;
