@@ -62,7 +62,7 @@ function ses() {
   }
   return shared;
 }
-function asOwner(lang: Lang, organizationType: string) {
+function asOwner(lang: Lang, organizationType: string, setupYear = YEAR) {
   const s = ses();
   s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
   Object.assign(s.session, {
@@ -78,8 +78,9 @@ function asOwner(lang: Lang, organizationType: string) {
       companyName: 'Sample Co (sample)',
       currency: 'VND',
       country: 'Vietnam',
-      fiscalYearStart: `${YEAR}-01-01`,
-      fiscalYearEnd: `${YEAR}-12-31`,
+      // As setup stored it: the setup year's, never rolled forward.
+      fiscalYearStart: `${setupYear}-01-01`,
+      fiscalYearEnd: `${setupYear}-12-31`,
       organizationType,
     },
   });
@@ -143,9 +144,15 @@ const VN_TYPES = [
  * The server, as tools r144 answers: tt133 today; a request for micro is
  * held for the next year's start (then already set); tt133 takes it back.
  */
-function heldServer(sent: Any[], heldAtFirst = false) {
+function heldServer(
+  sent: Any[],
+  heldAtFirst = false,
+  microChangeFrom: string = NEXT
+) {
   let held = heldAtFirst;
   const settings = () => ({
+    microChangeFrom,
+    thisFiscalYearStart: `${YEAR}-01-01`,
     requireSecondApprover: false,
     purchaseOrderApprovalAbove: null,
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -339,9 +346,17 @@ const GROUPS = [
   words: { en, vi: `Nhóm ${i + 1} (vi)`, pl: `Grupa ${i + 1} (pl)` },
 }));
 /** The server for a micro-enterprise: no group, then the one the owner sets. */
-function microServer(sent: Any[]) {
+function microServer(
+  sent: Any[],
+  opts: {
+    stretchFrom?: string | null;
+    actions?: Any[];
+    thisFiscalYearStart?: string;
+  } = {}
+) {
   let group: Any = null;
   const settings = () => ({
+    thisFiscalYearStart: opts.thisFiscalYearStart ?? `${YEAR}-01-01`,
     requireSecondApprover: false,
     purchaseOrderApprovalAbove: null,
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -350,7 +365,7 @@ function microServer(sent: Any[]) {
     organizationTypes: VN_TYPES,
     microTaxGroup: {
       asOf: `${YEAR}-12-10`,
-      stretchFrom: `${YEAR}-01-01`,
+      stretchFrom: 'stretchFrom' in opts ? opts.stretchFrom : `${YEAR}-01-01`,
       group: group?.group ?? null,
       ...(group
         ? {}
@@ -370,7 +385,7 @@ function microServer(sent: Any[]) {
   });
   return apiMocks({
     approvalSettings: async () => ({ settings: settings() }),
-    approverActions: async () => ({ actions: [] }),
+    approverActions: async () => ({ actions: opts.actions ?? [] }),
     setApprovalSettings: async (_tk: string, body: Any) => {
       sent.push(body);
       const g = GROUPS.find(
@@ -528,7 +543,7 @@ test('tools r145 1e (verifier-2 r144b S3 1, S4 1): the day the owner chooses is 
     );
     t.ok(
       flat(page.one('micro-tax-group-form')).includes(
-        words('en')['credentials.reasonRequired']
+        words('en')['decide.needReason']
       ),
       'and it says a reason is needed'
     );
@@ -565,10 +580,7 @@ test('tools r144b 1d: Settings: the confirmation says a change into micro waits 
     await page.click('org-type-change');
     t.equal(
       flat(page.one('settings-confirm-waits')),
-      fillIn(m, 'settings.orgType.confirmWaits', {
-        thisStart: `${YEAR}-01-01`,
-        nextStart: NEXT,
-      }),
+      fillIn(m, 'settings.orgType.confirmWaitsNext', { date: NEXT }),
       'into micro: when it takes effect, before "Yes"'
     );
     await page.click('settings-cancel');
@@ -783,7 +795,8 @@ test('tools r144 2c: the static micro words name Circular 132/2018; every new wo
         'settings.orgType.takeBackHelp',
         'settings.orgType.confirmTakeBack',
         'settings.orgType.takeBackSend',
-        'settings.orgType.confirmWaits',
+        'settings.orgType.confirmWaitsNow',
+        'settings.orgType.confirmWaitsNext',
         'settings.microGroup.title',
         'settings.microGroup.what',
         'settings.microGroup.state',
@@ -893,6 +906,316 @@ test('tools r144b 2d: a book’s CSV and PDF under one name, the book’s whole 
   }
   t.end();
 });
+
+/* ------------------------------------------------------------------ */
+/* tools r146: the micro follow-ups (Product/UX on r144b)              */
+/* ------------------------------------------------------------------ */
+
+test('tools r146 1: the change log in words: a group change, a type change with its day, a take-back', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    asOwner(lang, 'micro');
+    const row = (id: string, action: string, detail: Any) => ({
+      id,
+      action,
+      approverId: 'Sample Owner',
+      approverKind: 'human',
+      reason: 'Synthetic',
+      detail,
+      at: `${YEAR}-12-01T03:00:00Z`,
+    });
+    const page = await mountPage(path.join(pages, 'Settings.vue'), {
+      route: '/settings',
+      mocks: microServer([], {
+        actions: [
+          row('APA-0011', 'set_micro_tax_group', {
+            group: 2,
+            effectiveFrom: `${YEAR}-07-01`,
+            before: null,
+          }),
+          row('APA-0012', 'set_micro_tax_group', {
+            group: 3,
+            effectiveFrom: `${YEAR}-12-01`,
+            before: { group: 2 },
+          }),
+          row('APA-0013', 'set_organization_type', {
+            from: 'tt133',
+            to: 'micro',
+            effectiveFrom: NEXT,
+          }),
+          row('APA-0014', 'set_organization_type', {
+            from: 'micro',
+            to: 'tt133',
+            effectiveFrom: NEXT,
+            takenBack: true,
+          }),
+        ],
+      }),
+    });
+    try {
+      await settle(6);
+      const all = flat(page.one('settings'));
+      const g = (n: number) =>
+        fillIn(m, 'settings.microGroup.logGroup', {
+          group: String(n),
+          words: GROUPS[n - 1].words[lang as 'en'],
+        });
+      const type = (v: string) => m[`orgType.${v}`] ?? v;
+      const expected = [
+        fillIn(m, 'settings.microGroup.log', {
+          from: m['settings.orgType.none'],
+          to: g(2),
+          date: D(lang, `${YEAR}-07-01`),
+        }),
+        fillIn(m, 'settings.microGroup.log', {
+          from: g(2),
+          to: g(3),
+          date: D(lang, `${YEAR}-12-01`),
+        }),
+        fillIn(m, 'settings.orgType.logFrom', {
+          from: type('tt133'),
+          to: type('micro'),
+          date: D(lang, NEXT),
+        }),
+        fillIn(m, 'settings.orgType.logTakenBack', {
+          type: type('micro'),
+          date: D(lang, NEXT),
+          stays: type('tt133'),
+        }),
+      ];
+      t.deepEqual(
+        expected.filter((x) => !all.includes(x)),
+        [],
+        `${lang}: every row in words`
+      );
+      t.notOk(
+        all.includes('set_micro_tax_group'),
+        `${lang}: no tool name in the log`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('tools r146 2: a first group on a company micro since setup starts at the fiscal year’s start, not today', async (t) => {
+  asOwner('en', 'micro');
+  const sent: Any[] = [];
+  const page = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks: microServer(sent, { stretchFrom: null }),
+  });
+  try {
+    await settle(6);
+    const choices = page.byTest('micro-tax-group-choice');
+    for (const h of [choices[0].props.onChange].flat())
+      if (typeof h === 'function') h({ target: { checked: true } });
+    fill(page.one('micro-tax-group-reason'), 'Synthetic: first group');
+    for (const h of [page.one('micro-tax-group-form')!.props.onSubmit].flat())
+      if (typeof h === 'function')
+        await h({ preventDefault() {}, stopPropagation() {} });
+    await settle(8);
+    t.deepEqual(
+      sent.map((b) => b.microTaxGroup.effectiveFrom),
+      [`${YEAR}-01-01`],
+      'From: the fiscal year’s start (the settings’ asOf is 12-10)'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('tools r146 5: the confirmation names the one day that applies', async (t) => {
+  for (const [day, key] of [
+    [NEXT, 'settings.orgType.confirmWaitsNext'],
+    [`${YEAR}-01-01`, 'settings.orgType.confirmWaitsNow'],
+  ] as const) {
+    for (const lang of LANGS) {
+      const m = words(lang);
+      asOwner(lang, 'tt133');
+      const page = await mountPage(path.join(pages, 'Settings.vue'), {
+        route: '/settings',
+        mocks: heldServer([], false, day),
+      });
+      try {
+        await settle(6);
+        await choose(page.root, 'org-type-new', 'micro');
+        fill(page.one('org-type-reason'), 'Synthetic reason');
+        await page.click('org-type-change');
+        t.equal(
+          flat(page.one('settings-confirm-waits')),
+          fillIn(m, key, { date: D(lang, day) }),
+          `${lang} ${day}: one day`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  t.end();
+});
+
+test('tools r146b (verifier-2 S2-1): a company set up a year before: "this fiscal year" is today’s, from the server, not the setup year’s', async (t) => {
+  const m = words('en');
+  asOwner('en', 'tt133', String(Number(YEAR) - 1));
+  const held = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks: heldServer([], false, `${YEAR}-01-01`),
+  });
+  try {
+    await settle(6);
+    await choose(held.root, 'org-type-new', 'micro');
+    fill(held.one('org-type-reason'), 'Synthetic reason');
+    await held.click('org-type-change');
+    t.equal(
+      flat(held.one('settings-confirm-waits')),
+      fillIn(m, 'settings.orgType.confirmWaitsNow', {
+        date: D('en', `${YEAR}-01-01`),
+      }),
+      'nothing posted this year: this year’s start, said as this year’s'
+    );
+  } finally {
+    held.unmount();
+  }
+  asOwner('en', 'micro', String(Number(YEAR) - 1));
+  const sent: Any[] = [];
+  const page = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks: microServer(sent, { stretchFrom: null }),
+  });
+  try {
+    await settle(6);
+    const choices = page.byTest('micro-tax-group-choice');
+    for (const h of [choices[0].props.onChange].flat())
+      if (typeof h === 'function') h({ target: { checked: true } });
+    fill(page.one('micro-tax-group-reason'), 'Synthetic: first group');
+    for (const h of [page.one('micro-tax-group-form')!.props.onSubmit].flat())
+      if (typeof h === 'function')
+        await h({ preventDefault() {}, stopPropagation() {} });
+    await settle(8);
+    t.deepEqual(
+      sent.map((b) => b.microTaxGroup.effectiveFrom),
+      [`${YEAR}-01-01`],
+      'a first group: from this year’s start, not the setup year’s'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+const YEAR_GROUPS = [
+  {
+    fromDate: `${YEAR}-01-01`,
+    toDate: `${YEAR}-05-31`,
+    group: null,
+    words: null,
+    books: [],
+  },
+  {
+    fromDate: `${YEAR}-06-01`,
+    toDate: `${YEAR}-11-30`,
+    group: 1,
+    words: GROUP1,
+    books: ['VN-S1-DNSN'],
+  },
+  {
+    fromDate: `${YEAR}-12-01`,
+    toDate: `${YEAR}-12-31`,
+    group: 3,
+    words: GROUP1,
+    books: ['VN-S3a-DNSN', 'VN-S3b-DNSN'],
+  },
+];
+
+test('tools r146 4, 5: Forms and Books: every group of the year with its days and books; a link to Settings while a group is missing (owner only)', async (t) => {
+  for (const [file, test_, link] of [
+    ['StatutoryForms.vue', 'forms-micro-books', 'forms-micro-settings'],
+    ['AccountingBooks.vue', 'books-micro', 'books-micro-settings'],
+  ] as const) {
+    for (const lang of LANGS) {
+      const m = words(lang);
+      for (const who of ['owner', 'approver'] as const) {
+        const s = asOwner(lang, 'micro');
+        if (who === 'approver') {
+          s.role = 'approver';
+          (s as Any).credential = 'APC-0003';
+        }
+        const micro = { ...MICRO('TT58', 3), yearGroups: YEAR_GROUPS };
+        const page = await mountPage(path.join(pages, file), {
+          route: file === 'StatutoryForms.vue' ? '/forms' : '/books',
+          mocks: apiMocks({
+            view: async (_tk: string, name: string) =>
+              name === 'accounting-books' ? booksList(micro) : FORM_LIST,
+          }),
+        });
+        try {
+          await settle(8);
+          if (who === 'owner')
+            t.deepEqual(
+              page.byTest(test_).map(flat),
+              [
+                fillIn(m, 'books.micro.spanNoGroup', {
+                  from: D(lang, `${YEAR}-01-01`),
+                  to: D(lang, `${YEAR}-05-31`),
+                }),
+                fillIn(m, 'books.micro.span', {
+                  from: D(lang, `${YEAR}-06-01`),
+                  to: D(lang, `${YEAR}-11-30`),
+                  group: '1',
+                  words: GROUP1[lang as 'en'],
+                  books: 'S1-DNSN',
+                }),
+                fillIn(m, 'books.micro.span', {
+                  from: D(lang, `${YEAR}-12-01`),
+                  to: D(lang, `${YEAR}-12-31`),
+                  group: '3',
+                  words: GROUP1[lang as 'en'],
+                  books: 'S3a-DNSN, S3b-DNSN',
+                }),
+              ],
+              `${file} ${lang}: the year's three spans`
+            );
+          const a = page.one(link);
+          t.deepEqual(
+            [!!a, a ? flat(a) : '', a?.props.href],
+            who === 'owner'
+              ? [true, m['books.micro.setGroup'], '/settings?focus=tax-group']
+              : [false, '', undefined],
+            `${file} ${lang} ${who}: the Settings link while a span has no group`
+          );
+        } finally {
+          page.unmount();
+        }
+      }
+    }
+  }
+  asOwner('en', 'micro');
+  const one = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
+    route: '/books',
+    mocks: apiMocks({
+      view: async () =>
+        booksList({
+          ...MICRO('TT58', 1),
+          yearGroups: [YEAR_GROUPS[1]],
+        }),
+    }),
+  });
+  try {
+    await settle(8);
+    t.deepEqual(
+      [page_lines(one), !!one.one('books-micro-settings')],
+      [1, false],
+      'one group all year: the one "Today" line, no Settings link'
+    );
+  } finally {
+    one.unmount();
+  }
+  t.end();
+});
+const page_lines = (p: Any) => p.byTest('books-micro').length;
 
 test('cleanup', (t) => {
   if (shared && saved) Object.assign(shared.session, saved);

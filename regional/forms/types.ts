@@ -228,6 +228,12 @@ export interface FormLine {
    * net book value: at the period's start and end, not its movements).
    */
   onlyColumns?: FormColumn[];
+  /**
+   * #116 (116-4), Circular 58's B01/B02-DNSN: the books (ids, e.g.
+   * VN-S2d-DNSN) the form's instructions read the line from; the line's
+   * figure is the ledger's, which those books tie to.
+   */
+  books?: string[];
   source: LineSource;
 }
 
@@ -274,6 +280,13 @@ export interface FormDefinition {
    * reads the year's revenue).
    */
   openingBroughtIn?: boolean;
+  /**
+   * #116 (116-4), Circular 58's B01/B02-DNSN: the result says when the
+   * statements are due for the company's micro tax group at the period's
+   * end (regional/vnMicro.ts MICRO_GROUPS' `statements`): the fiscal year's
+   * end + dueDays for groups 2 and 4, none for groups 1 and 3.
+   */
+  microStatements?: boolean;
   /** Period forms: leave year-end closing entries out of movements. */
   excludeClosingEntries?: boolean;
   /**

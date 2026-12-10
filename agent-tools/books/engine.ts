@@ -22,6 +22,7 @@
  */
 import { Fyo } from 'fyo';
 import {
+  assetState,
   disposalRemark,
   fixedAssetRegister,
   fixedAssets,
@@ -409,8 +410,25 @@ async function ledgerBook(
 
   const blank = (): Record<string, string> =>
     Object.fromEntries(def.columns.map((c) => [c.key, '']));
-  const has = (k: BookColumn) => def.columns.some((c) => c.key === k);
+  // #116 (116-4): a column `from` another key counts as that key.
+  const has = (k: BookColumn) =>
+    def.columns.some((c) => c.key === k || c.from?.key === k);
   const money = (v: Money) => moneyToString(v);
+  /**
+   * pick, with S4a-DNSN's columns `from` another key (filled only in the
+   * sections of their accounts).
+   */
+  const pickFor = (account: string, c: Record<string, string>) =>
+    Object.fromEntries(
+      def.columns.map((x) => [
+        x.key,
+        x.from
+          ? takes(chart.code(account), x.from.accounts, undefined)
+            ? c[x.from.key] ?? ''
+            : ''
+          : c[x.key] ?? '',
+      ])
+    );
 
   /** An entry's cells, without the balance. */
   const entryCells = (e: LedgerEntry, part: Part): Record<string, string> => {
@@ -435,7 +453,7 @@ async function ledgerBook(
       c.credit = money(amount);
       c.outflow = money(amount);
     }
-    return pick(def, c);
+    return c;
   };
 
   /* The journal: one section, every row. */
@@ -523,7 +541,15 @@ async function ledgerBook(
     if (args.party !== undefined && (e.party || '') !== args.party) return null;
     if (reads.sectionBy === 'account') return e.account;
     const l1 = chart.level1(e.account);
-    return reads.sectionBy === 'level1' ? l1 : `${l1}\u0000${e.party || ''}`;
+    if (reads.sectionBy === 'level1') return l1;
+    // 116-4b: a party book sections by the highest account its reads take
+    // (S4a's 3335 under 333, 334, 341; S12's 131 and 331, as before), so a
+    // section ties to its own accounts, not the whole level-1 account.
+    const taken = (chart.lineages.get(e.account) ?? [e.account])
+      .map((name) => ({ name, code: chart.code(name) }))
+      .filter((x) => takes(x.code, reads.accounts, reads.exclude))
+      .sort((x, y) => (x.code ?? '').length - (y.code ?? '').length)[0];
+    return `${taken?.name ?? l1}\u0000${e.party || ''}`;
   };
 
   const groups = new Map<
@@ -563,6 +589,7 @@ async function ledgerBook(
     const rows: BookRow[] = [];
     const balanceCells = (c: Record<string, string>, v: Money) => {
       c.balance = money(v);
+      c.creditBalance = money(v.neg());
       if (v.isNegative()) c.balanceCredit = money(v.neg());
       else c.balanceDebit = money(v);
     };
@@ -574,7 +601,7 @@ async function ledgerBook(
       const c = blank();
       c.description = label.local;
       fill?.(c);
-      rows.push({ kind, cells: pick(def, c) });
+      rows.push({ kind, cells: pickFor(account, c) });
     };
     const sideCells = (c: Record<string, string>, v: Money) => {
       if (v.isNegative()) c.credit = money(v.neg());
@@ -584,8 +611,10 @@ async function ledgerBook(
       // A book with a balance column puts a balance there; a book in parts
       // (S2d-DNSN, no such column) in its first amount column; else in Nợ
       // or Có.
-      if (part) c.inflow = money(v);
-      else if (has('balance') || has('balanceDebit')) balanceCells(c, v);
+      // (S4d-DNSN: a book in parts with a balance column puts it there.)
+      if (has('balance') || has('balanceDebit') || has('creditBalance'))
+        balanceCells(c, v);
+      else if (part) c.inflow = money(v);
       else sideCells(c, v);
     };
     const openingLabel = part
@@ -628,8 +657,8 @@ async function ledgerBook(
         c.credit = money(qc);
       });
     };
-    if (def.rows.movements && !def.monthly)
-      fixedRow('movements', def.rows.movements);
+    const movementsLabel = part?.rows.movements ?? def.rows.movements;
+    if (movementsLabel && !def.monthly) fixedRow('movements', movementsLabel);
     const entries: BookRow[] = [];
     g.period.forEach((e, i) => {
       const m = day(e).slice(0, 7);
@@ -655,10 +684,11 @@ async function ledgerBook(
           debit = debit.add(part.net);
           monthDebit = monthDebit.add(part.net);
         }
-        if (def.balanceEach !== 'day') balanceCells(c, running);
+        if (def.balanceEach !== 'day' && def.balanceEach !== 'none')
+          balanceCells(c, running);
         const row: BookRow = {
           kind: 'entry',
-          cells: pick(def, c),
+          cells: pickFor(e.account, c),
           reference: {
             referenceType: e.referenceType,
             referenceName: e.referenceName,
@@ -676,12 +706,14 @@ async function ledgerBook(
     });
     if (entries.length) closeMonth();
     if (part) {
-      fixedRow('totalIn', part.rows.totalIn, (c) => {
-        c.inflow = money(debit);
-      });
-      fixedRow('totalOut', part.rows.totalOut, (c) => {
-        c.outflow = money(credit);
-      });
+      if (part.rows.totalIn)
+        fixedRow('totalIn', part.rows.totalIn, (c) => {
+          c.inflow = money(debit);
+        });
+      if (part.rows.totalOut)
+        fixedRow('totalOut', part.rows.totalOut, (c) => {
+          c.outflow = money(credit);
+        });
     } else
       fixedRow('total', def.rows.total, (c) => {
         c.debit = money(debit);
@@ -719,12 +751,20 @@ async function ledgerBook(
       closing: money(running),
     });
   }
+  // #116 (116-4): a book in parts in the parts' order (S4d-DNSN: capital,
+  // profit, funds), then by code.
+  const partIndex = (code: string | null) =>
+    def.parts && code
+      ? def.parts.findIndex((x) => takes(code, x.accounts, undefined))
+      : 0;
   sections.sort(
     (a, b) =>
+      partIndex(a.account!.code) - partIndex(b.account!.code) ||
       byCode(
         { code: a.account!.code, name: a.account!.name },
         { code: b.account!.code, name: b.account!.name }
-      ) || (a.party ?? '').localeCompare(b.party ?? '')
+      ) ||
+      (a.party ?? '').localeCompare(b.party ?? '')
   );
 
   // Each section against get_trial_balance (by party for a party book).
@@ -871,7 +911,13 @@ async function assetBook(
   const byAccount = new Map<string, Record<string, string>[]>();
   const sums = new Map<
     string,
-    { cost: Money; annual: Money; removed: Money }
+    {
+      cost: Money;
+      annual: Money;
+      removed: Money;
+      period: Money;
+      accumulated: Money;
+    }
   >();
   const assets = (await fixedAssets(fyo)).sort((x, y) =>
     x.name.localeCompare(y.name)
@@ -887,6 +933,19 @@ async function assetBook(
     )
       continue;
     const voucher = vouchers.get(a.name) ?? null;
+    // #116 (116-4), S4b-DNSN: the accumulated depreciation at the period's
+    // end (or the decrease), and its growth in the period; an asset
+    // brought in part-way in the period starts from its opening (not
+    // depreciation of the period).
+    const accumulatedAt = async (date: string) =>
+      (await assetState(fyo, a, date)).accumulated;
+    const accumulatedEnd = d
+      ? d.accumulatedRemoved
+      : await accumulatedAt(args.toDate);
+    const accumulatedStart =
+      a.openingDate && a.openingDate >= args.fromDate
+        ? a.openingAccumulated
+        : await accumulatedAt(addDays(args.fromDate, -1));
     const months = a.usefulLifeMonths;
     const annual =
       months > 0
@@ -911,6 +970,8 @@ async function assetBook(
         months > 0 ? String(Number((1200 / months).toFixed(2))) : '',
       annualDepreciation: money(annual),
       depreciationToDecrease: d ? money(d.accumulatedRemoved) : '',
+      periodDepreciation: money(accumulatedEnd.sub(accumulatedStart)),
+      accumulatedDepreciation: money(accumulatedEnd),
       decreaseVoucherNo: d?.entry ?? '',
       decreaseVoucherDate: d?.date ?? '',
       // L: the company's own words only; Pacioli's disposal remark is not
@@ -925,11 +986,15 @@ async function assetBook(
       cost: zero(),
       annual: zero(),
       removed: zero(),
+      period: zero(),
+      accumulated: zero(),
     };
     sums.set(a.assetAccount, {
       cost: s.cost.add(a.cost),
       annual: s.annual.add(annual),
       removed: d ? s.removed.add(d.accumulatedRemoved) : s.removed,
+      period: s.period.add(accumulatedEnd.sub(accumulatedStart)),
+      accumulated: s.accumulated.add(accumulatedEnd),
     });
   }
   const sections: BookSection[] = [...byAccount.keys()]
@@ -954,6 +1019,8 @@ async function assetBook(
         cost: money(s.cost),
         annualDepreciation: money(s.annual),
         depreciationToDecrease: money(s.removed),
+        periodDepreciation: money(s.period),
+        accumulatedDepreciation: money(s.accumulated),
         decreaseVoucherNo: 'x',
         decreaseVoucherDate: 'x',
         decreaseReason: 'x',
@@ -1479,6 +1546,13 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
   if (def.parts && def.reads.kind !== 'accounts')
     out.push('parts are for a book of accounts');
   if (def.parts && def.monthly) out.push('a book in parts has no monthly rows');
+  // #116 (116-4).
+  for (const c of def.columns.filter((x) => x.from)) {
+    if (def.reads.kind !== 'accounts')
+      out.push(`column ${c.key} from ${c.from!.key} is for a book of accounts`);
+    if (!c.from!.accounts.length)
+      out.push(`column ${c.key} from ${c.from!.key} names no accounts`);
+  }
   if (def.reads.kind === 'vat' && !def.vatRows)
     out.push('a VAT book needs its fixed rows (vatRows)');
   return out;

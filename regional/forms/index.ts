@@ -23,6 +23,7 @@ import {
 } from './vnTT133';
 import { VN_B01_DN, VN_B02_DN, VN_B03_DN } from './vnTT99';
 import { VN_TT99_NOTES } from './vnTT99Notes';
+import { VN_B01_DNSN, VN_B02_DNSN } from './vnTT58';
 
 export const STATUTORY_FORMS: readonly FormDefinition[] = [
   VN_B01A_DNN,
@@ -43,6 +44,9 @@ export const STATUTORY_FORMS: readonly FormDefinition[] = [
   VN_B03_DN,
   // #110 (core2 r125): Circular 99's notes, B09-DN, as previews.
   ...VN_TT99_NOTES,
+  // #116 (116-4): Circular 58's statements, for a micro company.
+  VN_B01_DNSN,
+  VN_B02_DNSN,
   IN_SCHEDULE_III_BS,
   IN_SCHEDULE_III_PL,
   IN_GSTR_3B,

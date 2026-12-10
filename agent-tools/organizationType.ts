@@ -65,11 +65,41 @@ const NOTHING = 'Nothing was changed.';
  */
 export async function organizationTypeSettings(fyo: Fyo) {
   const today = await companyToday(fyo);
+  const organizationTypes = offeredOrganizationTypes(
+    await companyCountryCode(fyo)
+  );
   return {
     organizationType: await organizationTypeOn(fyo, today),
-    organizationTypes: offeredOrganizationTypes(await companyCountryCode(fyo)),
+    organizationTypes,
+    // tools r146 (Product/UX S4 on r144b): the one day a change into or
+    // out of micro, asked now, would take effect, so the confirmation
+    // names it; only where micro is a type (Vietnam). verifier-2 r146
+    // S2-1: with the start of the fiscal year that holds today, which the
+    // page can't read from the company view (that's the setup year's).
+    ...(organizationTypes.some((x) => x.value === 'micro')
+      ? {
+          microChangeFrom: await regimeChangeDay(fyo, today),
+          thisFiscalYearStart: await fiscalYearStartOn(fyo, today),
+        }
+      : {}),
     ...(await heldOrganizationTypeChange(fyo)),
   };
+}
+
+/**
+ * #116: a change into or out of micro (the regime choice) waits for a
+ * fiscal year's start: this one's when nothing is posted in it, else the
+ * next one's (Circular 58/2026 Art. 4(3)–(4)). tools r146: one helper for
+ * setOrganizationType and the settings' `microChangeFrom`.
+ */
+export async function regimeChangeDay(
+  fyo: Fyo,
+  today: string
+): Promise<string> {
+  const yearStart = await fiscalYearStartOn(fyo, today);
+  return (await postedSince(fyo, yearStart))
+    ? nextFiscalYearStart(yearStart)
+    : yearStart;
 }
 
 /**
@@ -300,12 +330,8 @@ export async function setOrganizationType(
   // #116: the regime choice (into or out of micro) waits for a fiscal
   // year's start: this one's when nothing is posted in it, else the next.
   let effectiveFrom = today;
-  if (before === 'micro' || def.value === 'micro') {
-    const yearStart = await fiscalYearStartOn(fyo, today);
-    effectiveFrom = (await postedSince(fyo, yearStart))
-      ? nextFiscalYearStart(yearStart)
-      : yearStart;
-  }
+  if (before === 'micro' || def.value === 'micro')
+    effectiveFrom = await regimeChangeDay(fyo, today);
 
   const actionId = await withDbTransaction(fyo, async () => {
     const replaced = chartChanges ? await replaceChart(fyo, to) : null;

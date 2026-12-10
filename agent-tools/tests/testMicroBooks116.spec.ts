@@ -218,6 +218,10 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
     'VN-S2d-DNSN',
     'VN-S3a-DNSN',
     'VN-S3b-DNSN',
+    'VN-S4a-DNSN',
+    'VN-S4b-DNSN',
+    'VN-S4c-DNSN',
+    'VN-S4d-DNSN',
   ])
     t.deepEqual(bookIssues(findBook(id)!), [], `${id}: no issues`);
   const listed = (await invokeAgentTool(A, 'list_accounting_books', {}))
@@ -250,6 +254,11 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
       ['VN-S2d-DNSN', false],
       ['VN-S3a-DNSN', false],
       ['VN-S3b-DNSN', false],
+      // core2 116-4: the optional books.
+      ['VN-S4a-DNSN', false],
+      ['VN-S4b-DNSN', false],
+      ['VN-S4c-DNSN', false],
+      ['VN-S4d-DNSN', false],
     ],
     'tt133: none applies'
   );
@@ -1727,6 +1736,171 @@ test('116-3: the costs and stock kinds read a household layout too (#112: S2c-HK
       [['stock-value-equals-trial-balance', true]],
     ],
     'S2d-HKD (the same weighted average) reads the same figures'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 116-4 (core2): verifier-2 r128's S3s, folded in by the lead          */
+/* ------------------------------------------------------------------ */
+
+test('116-4 (verifier-2 r145 S3 1): a micro period with no tax group says so, not "not a micro-enterprise"', async (t) => {
+  // A is micro from its setup, with group 4 only from 2026-06-01.
+  let err: Any = null;
+  try {
+    await book(A, 'VN-S3b-DNSN', '2026-01-01', '2026-05-31');
+  } catch (e) {
+    err = e;
+  }
+  const span = err?.details?.spans?.[0];
+  t.deepEqual(
+    [
+      err?.details?.reason,
+      span?.group,
+      /No tax group is set for this micro-enterprise period/.test(
+        span?.missing?.en ?? ''
+      ),
+      /^Chưa chọn nhóm/.test(span?.missing?.vi ?? ''),
+      /a micro-enterprise with no tax group set/.test(err?.message ?? ''),
+      /not a micro-enterprise/.test(err?.message ?? ''),
+    ],
+    ['BOOK_NOT_KEPT', null, true, true, true, false],
+    "the span carries tools-dev's missing words (micro.ts), and the message says why"
+  );
+  t.end();
+});
+
+test('116-4 (verifier-2 r128 S3 1): the issue that empties the stock takes what is left, so it closes at 0, not −1 đồng', async (t) => {
+  const G = await company();
+  await setGroup(G, 'deduction', 'taxableIncome', '2027-01-01');
+  await G.singles.AccountingSettings!.setAndSync('enableInventory', true);
+  await G.doc
+    .getNewDoc(ModelNameEnum.Item, {
+      name: 'Muối',
+      rate: 200000,
+      trackItem: true,
+      unit: 'Unit',
+      incomeAccount: await leaf(G, '5111'),
+      expenseAccount: await leaf(G, '632'),
+    })
+    .sync();
+  const move = async (
+    type: 'MaterialReceipt' | 'MaterialIssue',
+    date: string,
+    quantity: number,
+    rate: number
+  ) => {
+    const d = G.doc.getNewDoc(ModelNameEnum.StockMovement, {
+      movementType: type,
+      date: new Date(`${date}T10:00:00`),
+    });
+    await d.append(
+      'items',
+      type === 'MaterialIssue'
+        ? { item: 'Muối', fromLocation: 'Stores', quantity, rate }
+        : { item: 'Muối', toLocation: 'Stores', quantity, rate }
+    );
+    await d.sync();
+    await d.submit();
+    return d.name!;
+  };
+  // verifier-2's April: 5 on hand at 160,000; then out 5, in 3 at
+  // 100,001, in 4 at 100,002, out 2, out 5 (all of it). The pool is
+  // 1,500,011 for 12: 125,000.9167 a unit; 625,005 + 250,002 + 625,005
+  // would be 1,500,012.
+  await move('MaterialReceipt', '2027-03-20', 5, 160000);
+  await move('MaterialIssue', '2027-04-02', 5, 0);
+  await move('MaterialReceipt', '2027-04-05', 3, 100001);
+  await move('MaterialReceipt', '2027-04-06', 4, 100002);
+  await move('MaterialIssue', '2027-04-10', 2, 0);
+  const last = await move('MaterialIssue', '2027-04-20', 5, 0);
+  const b = await book(G, 'VN-S2c-DNSN', '2027-04-01', '2027-04-30');
+  const rows = b.sections[0].rows;
+  const of = (kind: string) => rows.find((r: Any) => r.kind === kind).cells;
+  t.deepEqual(
+    [
+      rows.find((r: Any) => r.cells.voucherNo === last).cells.outValue,
+      of('total').outValue,
+      of('priceDifference').outValue,
+      [of('closing').balanceQuantity, of('closing').balanceValue],
+      ties(b),
+    ],
+    [
+      '625004.00',
+      '1500011.00',
+      '0.00',
+      ['0', '0.00'],
+      [['stock-value-equals-trial-balance', true]],
+    ],
+    'the last issue takes 1,500,011 − 875,007 = 625,004; the book closes at 0 / 0.00'
+  );
+  t.end();
+});
+
+test('116-4 (verifier-2 r128 S3 2): S2b over a closed year still reads its revenue and costs', async (t) => {
+  const H = await company();
+  await setGroup(H, 'deduction', 'taxableIncome', '2027-01-01');
+  const sale = await journal(H, '2027-03-10', 'Bán hàng', [
+    ['1111', 30],
+    ['5111', -30],
+  ]);
+  const wages = await journal(H, '2027-03-25', 'Lương', [
+    ['6421', 20],
+    ['334', -20],
+  ]);
+  await journal(
+    H,
+    '2027-12-31',
+    'Kết chuyển doanh thu',
+    [
+      ['5111', 30],
+      ['911', -30],
+    ],
+    'Closing Entry'
+  );
+  await journal(
+    H,
+    '2027-12-31',
+    'Kết chuyển chi phí',
+    [
+      ['911', 20],
+      ['6421', -20],
+    ],
+    'Closing Entry'
+  );
+  await journal(
+    H,
+    '2027-12-31',
+    'Kết chuyển lãi',
+    [
+      ['911', 10],
+      ['4212', -10],
+    ],
+    'Closing Entry'
+  );
+  const b = await book(H, 'VN-S2b-DNSN', '2027-01-01', '2027-12-31');
+  t.deepEqual(
+    [
+      brief(b).find((x: Any) => x[0] === '1. Doanh thu và thu nhập')[1],
+      brief(b).find((x: Any) => x[0] === KIND('b'))[1],
+      ties(b),
+    ],
+    [
+      [
+        ['entry', sale, M(30)],
+        ['groupTotal', 'Cộng', M(30)],
+      ],
+      [
+        ['entry', wages, M(20)],
+        ['groupTotal', 'Cộng', M(20)],
+      ],
+      [
+        ['revenue-equals-ledger', true],
+        ['costs-equal-ledger', true],
+        ['tax-due-equals-trial-balance', true],
+      ],
+    ],
+    'the closing entries (911) are no revenue or cost: 30 and 20, not 0'
   );
   t.end();
 });

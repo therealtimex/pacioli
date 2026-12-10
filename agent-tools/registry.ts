@@ -94,6 +94,8 @@ import {
   printAccountingBookTool,
 } from './tools/books';
 import { getOrganizationTypesInForceTool } from './tools/typesInForce';
+import { getMicroStatusTool } from './tools/microStatus';
+import { createDraftOpeningFromTt132Tool } from './tools/microOpening';
 import {
   getHouseholdTaxStatusTool,
   getHouseholdThresholdTool,
@@ -477,6 +479,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     printAccountingBookTool,
     // agent r191: the types in force since the books began.
     getOrganizationTypesInForceTool,
+    // #116 116-5 (agent r193): a micro-enterprise's status and its TT132 opening.
+    getMicroStatusTool,
+    createDraftOpeningFromTt132Tool,
     // #112 part 1: a household business's threshold and tax status, read-only.
     getHouseholdThresholdTool,
     getHouseholdTaxStatusTool,

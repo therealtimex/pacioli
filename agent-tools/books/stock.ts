@@ -15,7 +15,9 @@
  * - **Out:** at the period's weighted average, the form's column 1
  *   formula: (opening value + value in) / (opening quantity + quantity
  *   in), "tính riêng cho từng loại"; each row's value is its quantity ×
- *   that, rounded to the currency's minor unit (column 5 = 1 × 4). With
+ *   that, rounded to the currency's minor unit (column 5 = 1 × 4); the
+ *   period's last issue takes the pool less the others when the period
+ *   ends with no stock (no −1 đồng on none). With
  *   nothing on hand or in, the ledger's own value.
  * - **The difference** between that and the ledger's own cost of what
  *   went out (the cost of sales and issues Pacioli posted) is a row of its
@@ -159,6 +161,19 @@ export async function stockBook(
           )
         : m.value.neg();
 
+    // core2 116-4 (verifier-2 r128 S3 1): when the period ends with no
+    // stock, its last issue takes the pool less the others, so the rows,
+    // each rounded, never pass it (no −1 đồng on no stock).
+    const outs = list.filter((m) => m.quantity < 0);
+    const outValues = new Map(outs.map((m) => [m, outValueOf(m)]));
+    const left = outs.reduce((a, m) => a + m.quantity, poolQuantity);
+    if (averaged && outs.length && Number(left.toFixed(6)) === 0) {
+      const lastOut = outs[outs.length - 1];
+      outValues.set(
+        lastOut,
+        outs.slice(0, -1).reduce((a, m) => a.sub(outValues.get(m)!), pool)
+      );
+    }
     const rows: BookRow[] = [
       fixed('opening', def.rows.opening, {
         balanceQuantity: qty(o.quantity),
@@ -183,7 +198,7 @@ export async function stockBook(
         onHand += m.quantity;
         onHandValue = onHandValue.add(m.value);
       } else {
-        const v = outValueOf(m);
+        const v = outValues.get(m)!;
         c.unitPrice = averaged
           ? price(pool, poolQuantity)
           : m.quantity

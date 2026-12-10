@@ -9163,6 +9163,9 @@ test('ui r15: the report and list views through the UI client, on a real server'
       ['VN-B09-DN-V19', 'preview', false],
       ['VN-B09-DN-V27', 'preview', false],
       ['VN-B09-DN-VII', 'preview', false],
+      // #116 (116-4): Circular 58's statements, for a micro company only.
+      ['VN-B01-DNSN', 'preview', false],
+      ['VN-B02-DNSN', 'preview', false],
       ['VN-F01-DNN', 'preview', false],
       ['IN-SCH3-BS', 'preview', false],
       ['IN-SCH3-PL', 'preview', false],
