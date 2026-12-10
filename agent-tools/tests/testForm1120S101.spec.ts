@@ -1046,7 +1046,7 @@ test('V, distributions through a payable (core2 r139’s settledBy): settled in 
   );
   t.match(
     item('distributions-declared-not-paid').note,
-    /^Distributions declared to a payable and not paid, in cash or property, by the year's end \(Shareholder A \(synthetic\) 2025-12-20\): not in this year's line 16d, on no K-1 and out of the AAA\. Line 16d takes the distributions made in the year \(.*Line 16d; IRC §1368\(a\)\), so they count in the year they're paid: the preparer's\.$/,
+    /^Distributions declared to a payable and not paid, in cash or property, by the year's end \(Shareholder A \(synthetic\) 2000\.00 declared 2025-12-20\): not in this year's line 16d, on no K-1 and out of the AAA\. Line 16d takes the distributions made in the year \(.*Line 16d; IRC §1368\(a\)\), so they count in the year they're paid: the preparer's\.$/,
     'in words: who, when, why, and whose'
   );
   t.end();

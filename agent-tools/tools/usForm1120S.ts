@@ -309,6 +309,24 @@ async function entryParties(
  * r203b S4-1: 11,000 of 41,000 is 26.8293%, not a truncated 26.8292%).
  * Use the shared one once r203b2 is in master.
  */
+/**
+ * "Riley Chen 1200.00 declared 2025-12-18; 500.00 declared 2025-12-20": what
+ * is still owed, per shareholder and declaration day (Product/UX r154 S4).
+ */
+function owedWords(rows: readonly Distribution[]): string {
+  const by = new Map<string, bigint>();
+  for (const d of rows) {
+    const id = `${d.party ?? ''}\u0000${d.date}`;
+    by.set(id, (by.get(id) ?? 0n) + d.amount);
+  }
+  return [...by]
+    .map(([id, cents]) => {
+      const [party, date] = id.split('\u0000');
+      return `${party ? `${party} ` : ''}${fromCents(cents)} declared ${date}`;
+    })
+    .join('; ');
+}
+
 function percentHalfUp(n: bigint, d: bigint): string {
   if (d <= 0n) return '0.0000';
   const neg = n < 0n;
@@ -1364,14 +1382,8 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       item: 'distributions-declared-not-paid',
       line: 'K 16d',
       amount: fromCents(f.declaredUnpaid.reduce((t, d) => t + d.amount, 0n)),
-      note: `Distributions declared to a payable and not paid, in cash or property, by the year's end (${[
-        ...new Set(
-          f.declaredUnpaid.map((d) =>
-            d.party ? `${d.party} ${d.date}` : d.date
-          )
-        ),
-      ].join(
-        '; '
+      note: `Distributions declared to a payable and not paid, in cash or property, by the year's end (${owedWords(
+        f.declaredUnpaid
       )}): not in this year's line 16d, on no K-1 and out of the AAA. Line 16d takes the distributions made in the year (${
         table.instructions
       }, Line 16d; IRC §1368(a)), so they count in the year they're paid: the preparer's.`,
