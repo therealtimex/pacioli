@@ -24,6 +24,7 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { getCurrencyMinorUnit } from 'utils/currency';
 
 /** The paths under `einvoice` whose values differ ([] when none). */
 export function einvoiceChanges(before: unknown, after: unknown): string[] {
@@ -90,11 +91,21 @@ export function einvoiceMovedWords(moved: string[]): string {
     .join(', ');
 }
 
-/** Đồng, grouped by thousands, no decimals: 3,300,000. */
-function wholeDong(amount: unknown): string | null {
+/**
+ * The amount without its sign, grouped by thousands, to the currency's
+ * minor unit: whole đồng for VND (3,300,000), cents for USD (1,234.56).
+ * A currency with no known minor unit keeps the digits it has.
+ */
+function unsignedAmount(amount: unknown, currency: string): string | null {
   const n = Number(String(amount ?? '').replace(/^-/, ''));
   if (!Number.isFinite(n)) return null;
-  return Math.round(n).toLocaleString('en-US');
+  const decimals = getCurrencyMinorUnit(currency)?.decimals;
+  return n.toLocaleString(
+    'en-US',
+    decimals === undefined
+      ? { maximumFractionDigits: 20 }
+      : { minimumFractionDigits: decimals, maximumFractionDigits: decimals }
+  );
 }
 
 /**
@@ -111,8 +122,8 @@ export function adjustingSummary(
   const b = block as { kind?: unknown; original?: Record<string, unknown> };
   const o = b.kind === 'adjusting' ? b.original : undefined;
   if (!o) return null;
-  const amount = wholeDong(grandTotal);
   const cur = typeof currency === 'string' && currency ? currency : 'VND';
+  const amount = unsignedAmount(grandTotal, cur);
   return `Adjusts e-invoice ${String(o.series)} ${String(o.number)} of ${String(
     o.date
   )} (${String(o.invoice)})${

@@ -368,6 +368,26 @@ test('D2: every original.* path has words; kind too', (t) => {
     'Adjusts e-invoice 1C26TAA 0000001 of 2026-04-06 (SINV-A); decrease 3,300,000 VND (the tax authority’s code isn’t back yet)',
     'no code yet: said'
   );
+  // agent r189 (verify2 r121 S4 1): the amount to the currency's minor unit.
+  const tail = (total: string, cur: string) =>
+    adjustingSummary(before, total, cur)?.split('; ')[1];
+  t.deepEqual(
+    [
+      tail('-1650000.4', 'VND'),
+      tail('-1234.56', 'USD'),
+      tail('-1234.5', 'USD'),
+      tail('-1234', 'USD'),
+      tail('-1.234', 'KWD'),
+    ],
+    [
+      'decrease 1,650,000 VND',
+      'decrease 1,234.56 USD',
+      'decrease 1,234.50 USD',
+      'decrease 1,234.00 USD',
+      'decrease 1.234 KWD',
+    ],
+    'VND whole đồng; USD to the cent; KWD to the fils'
+  );
   t.end();
 });
 
