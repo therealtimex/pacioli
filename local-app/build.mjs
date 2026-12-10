@@ -6,10 +6,11 @@
  * there at any time).
  *
  *   node local-app/build.mjs [--ref HEAD] [--out ~/.pacioli/app]
- *                            [--node <path to node>]
+ *                            [--node <path to node>] [--force-node]
  *
  * --node defaults to PACIOLI_HOST_NODE, else nvm's v24.22.2, else the Node
- * running this script if it is 24.22.2 (CI), else it stops. Runs on macOS,
+ * running this script if it is 24.22.2 (CI), else it stops. A --node that
+ * isn't 24.22.2 is refused unless --force-node is given. Runs on macOS,
  * Linux and Windows.
  *
  * Result: <out>/<short-sha>/ (git archive of the commit + node_modules
@@ -84,6 +85,17 @@ if (ref === 'HEAD' && run('git', ['status', '--porcelain', '--untracked-files=no
   log('warning: uncommitted changes are NOT included (the build is a git archive of HEAD)');
 }
 const nodeVersion = run(node, ['-p', 'process.version']);
+// core r102 (milestone v0.4.5 note 2): only the host's Node, so a wrong-ABI
+// build fails here, not at launch. --force-node builds for another anyway.
+if (nodeVersion !== HOST_NODE_VERSION) {
+  if (!process.argv.includes('--force-node')) {
+    console.error(
+      `${node} is Node ${nodeVersion}, but the RealTimeX host runs ${HOST_NODE_VERSION}: an app built for ${nodeVersion} won't load better-sqlite3 there. Pass --node <path to node ${HOST_NODE_VERSION}>, or --force-node to build for ${nodeVersion} on purpose. Nothing was built.`
+    );
+    process.exit(2);
+  }
+  log(`warning: --force-node: building for Node ${nodeVersion}, not the host's ${HOST_NODE_VERSION}`);
+}
 const nodeAbi = run(node, ['-p', 'process.versions.modules']);
 const dest = path.join(out, sha);
 const marker = path.join(dest, '.pacioli-build.json');

@@ -211,3 +211,38 @@ test('nothing the app runs requires pdfjs-dist or @napi-rs/canvas', (t) => {
   );
   t.end();
 });
+
+/*
+ * core r102 (milestone v0.4.5 note 2): local-app/build.mjs builds only for
+ * the host's Node, 24.22.2. Another --node is refused before anything is
+ * written, so a wrong-ABI build fails at build time, not at launch;
+ * --force-node lets a developer build for another on purpose.
+ */
+test('local-app/build.mjs refuses a --node other than 24.22.2, before writing anything', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('a shell script stands in for another Node');
+    t.end();
+    return;
+  }
+  const { spawnSync } = require('child_process');
+  const fake = path.join(scratch, 'node22');
+  fs.writeFileSync(fake, '#!/bin/sh\necho v22.0.0\n', { mode: 0o755 });
+  const out = path.join(scratch, 'app-out');
+  const r = spawnSync(
+    process.execPath,
+    [path.join(root, 'local-app', 'build.mjs'), '--node', fake, '--out', out],
+    { cwd: root, encoding: 'utf8' }
+  );
+  t.deepEqual(
+    [r.status, fs.existsSync(out)],
+    [2, false],
+    `exit 2, nothing written: ${String(r.stderr).trim()}`
+  );
+  t.ok(
+    String(r.stderr).includes('v22.0.0') &&
+      String(r.stderr).includes('v24.22.2') &&
+      String(r.stderr).includes('--force-node'),
+    'the words name both Nodes and the way to force it'
+  );
+  t.end();
+});

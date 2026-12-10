@@ -1,0 +1,26 @@
+{
+  "//": "core r103 (brief 10, H2): the type-check that runs once before the tests, which run transpile-only. The root tsconfig's include, plus ui/tests, which ts-node used to type-check as it loaded them with the root options and no tsconfig covers.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": [
+    "schemas/**/*.ts",
+    "backend/**/*.ts",
+    "fyo/**/*.ts",
+    "models/**/*.ts",
+    "patches/**/*.ts",
+    "patches/**/*.js",
+    "reports/**/*.ts",
+    "accounting/**/*.ts",
+    "scripts/**/*.ts",
+    "regional/**/*.ts",
+    "setup/**/*.ts",
+    "utils/**/*.ts",
+    "tests/**/*.ts",
+    "dummy/**/*.ts",
+    "server/**/*.ts",
+    "agent-tools/**/*.ts",
+    "ui/tests/**/*.ts",
+    "ui/src/env.d.ts"
+  ],
+  "exclude": ["node_modules"]
+}

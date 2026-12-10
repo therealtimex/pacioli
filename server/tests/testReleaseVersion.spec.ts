@@ -20,6 +20,7 @@
  * can't show a re-run, because runPatch ignores a failed (duplicate) insert.
  */
 import BetterSQLite3 from 'better-sqlite3';
+import { execFileSync } from 'child_process';
 import patches from 'backend/patches';
 import fs from 'fs';
 import os from 'os';
@@ -212,6 +213,53 @@ test('version: a 0.37.0 file without a 0.37.0 patch runs it once', async (t) => 
   runs.length = 0;
   running = await startServer({ port: 0, dbPath, newCompany: {} });
   t.deepEqual(runs, [], 'and not again on the next open');
+});
+
+/*
+ * core r102 (verifier r53 note 4, 12-08): a released CHANGELOG section is
+ * never edited. A clean merge can move an Unreleased line into the newest
+ * released section; push-gated refuses that at push, and this catches it
+ * at the merge's own suite. Each tag's section, from its heading to the
+ * file's end, must be byte for byte what the tag has. A checkout without
+ * tags (a shallow clone) skips it.
+ */
+test('version: every released CHANGELOG section is as its tag has it', (t) => {
+  const root = path.resolve(__dirname, '..', '..');
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+  let tags: string[] = [];
+  try {
+    tags = git('tag', '-l', 'v*', '--merged', 'HEAD')
+      .split('\n')
+      .filter(Boolean);
+  } catch {
+    tags = [];
+  }
+  if (!tags.length) {
+    t.skip('no release tags in this checkout');
+    t.end();
+    return;
+  }
+  const from = (text: string, v: string) => {
+    const i = text.split('\n').findIndex((l) => l.startsWith(`## ${v}`));
+    return i === -1 ? null : text.split('\n').slice(i).join('\n');
+  };
+  const now = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
+  let checked = 0;
+  for (const v of tags) {
+    let then: string;
+    try {
+      then = git('show', `${v}:CHANGELOG.md`);
+    } catch {
+      continue;
+    }
+    const tagged = from(then, v);
+    if (tagged === null) continue;
+    checked += 1;
+    t.equal(from(now, v), tagged, `${v}: its section as tagged`);
+  }
+  t.ok(checked > 0, `${checked} released sections checked`);
+  t.end();
 });
 
 test('version: cleanup', async (t) => {

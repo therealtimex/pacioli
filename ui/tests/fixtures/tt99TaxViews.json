@@ -1,0 +1,1422 @@
+{
+ "_about": "ui r148 (issue 110): the views the tax pages read, as the server answered a synthetic Circular 99 company (server/tests/testTt99TaxPreviews.spec.ts setup: sales, purchases, payroll NV001/NV002, a foreign contractor), captured by a scratch probe through handleViewRequest at a0c06076. Synthetic only.",
+ "vatReturn": {
+  "preview": "Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return.",
+  "form": "01/GTGT",
+  "source": {
+   "form": "Mẫu số 01/GTGT, Circular 89/2026/TT-BTC (30/06/2026), Appendix II",
+   "inForceFrom": "2026-07-01",
+   "read": "the signed text, pp. 241–243 (form and notes), Art. 99–100 (in force 01/07/2026; periods before keep the old forms), Art. 19.1 (monthly or quarterly)",
+   "eightPercent": "secondary: practitioner guidance, not the signed text: 8% sales on [32]/[33] with the reduced tax, and the reduction decree’s appendix; not confirmed from a primary text"
+  },
+  "period": "2026-Q3",
+  "declares": "quarterly",
+  "periodLabel": "Quý 3 năm 2026",
+  "fromDate": "2026-07-01",
+  "toDate": "2026-09-30",
+  "currency": "VND",
+  "indicators": [
+   {
+    "id": "21",
+    "label": "Không phát sinh hoạt động mua, bán trong kỳ",
+    "value": true
+   },
+   {
+    "id": "22",
+    "label": "Thuế GTGT còn được khấu trừ kỳ trước chuyển sang",
+    "value": "0.00",
+    "source": "ledger",
+    "caveat": "From the ledger: 1331 less 33311 on the day before the period. It equals the last return's [43] only when that return's VAT was settled before this period starts. Two cases where it does not, so state carriedForwardIn: a refund asked for on an earlier return ([42]) and not yet received (1331 still holds it, so this figure is too high by it); an earlier payable still unpaid while a later period ended in credit (33311 still holds it, so this figure is too low by it)."
+   },
+   {
+    "id": "23",
+    "label": "Giá trị hàng hóa, dịch vụ mua vào",
+    "value": "0.00"
+   },
+   {
+    "id": "24",
+    "label": "Thuế GTGT của hàng hóa, dịch vụ mua vào",
+    "value": "0.00"
+   },
+   {
+    "id": "25",
+    "label": "Thuế GTGT của hàng hóa, dịch vụ mua vào được khấu trừ kỳ này",
+    "value": "0.00"
+   },
+   {
+    "id": "26",
+    "label": "Hàng hóa, dịch vụ bán ra không chịu thuế GTGT",
+    "value": "0.00"
+   },
+   {
+    "id": "27",
+    "label": "Hàng hóa, dịch vụ bán ra chịu thuế GTGT",
+    "value": "0.00",
+    "formula": "[29]+[30]+[32]+[32a]-[32b]"
+   },
+   {
+    "id": "28",
+    "label": "Thuế GTGT của hàng hóa, dịch vụ bán ra chịu thuế",
+    "value": "0.00",
+    "formula": "[31]+[33]"
+   },
+   {
+    "id": "29",
+    "label": "Hàng hóa, dịch vụ bán ra chịu thuế suất 0%",
+    "value": "0.00"
+   },
+   {
+    "id": "30",
+    "label": "Hàng hóa, dịch vụ bán ra chịu thuế suất 5%",
+    "value": "0.00"
+   },
+   {
+    "id": "31",
+    "label": "Thuế GTGT, thuế suất 5%",
+    "value": "0.00"
+   },
+   {
+    "id": "32",
+    "label": "Hàng hóa, dịch vụ bán ra chịu thuế suất 10%",
+    "value": "0.00",
+    "basis": "form"
+   },
+   {
+    "id": "33",
+    "label": "Thuế GTGT, thuế suất 10%",
+    "value": "0.00",
+    "basis": "form"
+   },
+   {
+    "id": "32a",
+    "label": "Hàng hóa, dịch vụ bán ra không kê khai tính nộp thuế",
+    "value": "0.00"
+   },
+   {
+    "id": "34",
+    "label": "Tổng doanh thu hàng hóa, dịch vụ bán ra",
+    "value": "0.00",
+    "formula": "[26]+[27]+[34a]"
+   },
+   {
+    "id": "35",
+    "label": "Tổng thuế GTGT của hàng hóa, dịch vụ bán ra",
+    "value": "0.00",
+    "formula": "[28]"
+   },
+   {
+    "id": "36",
+    "label": "Thuế GTGT phát sinh trong kỳ",
+    "value": "0.00",
+    "formula": "[35]-[25]"
+   },
+   {
+    "id": "37",
+    "label": "Điều chỉnh giảm",
+    "value": "0.00",
+    "source": "not stated: 0"
+   },
+   {
+    "id": "38",
+    "label": "Điều chỉnh tăng",
+    "value": "0.00",
+    "source": "not stated: 0"
+   },
+   {
+    "id": "39a",
+    "label": "Thuế GTGT nhận bàn giao được khấu trừ trong kỳ",
+    "value": "0.00",
+    "source": "not stated: 0"
+   },
+   {
+    "id": "40a",
+    "label": "Thuế GTGT phải nộp của hoạt động sản xuất kinh doanh trong kỳ",
+    "value": "0.00",
+    "formula": "([36]-[22]+[37]-[38]-[39a]) ≥ 0"
+   },
+   {
+    "id": "40b",
+    "label": "Thuế GTGT mua vào của dự án đầu tư được bù trừ với thuế GTGT còn phải nộp",
+    "value": "0.00",
+    "source": "not stated: 0"
+   },
+   {
+    "id": "40",
+    "label": "Thuế GTGT còn phải nộp trong kỳ",
+    "value": "0.00",
+    "formula": "[40a]-[40b]"
+   },
+   {
+    "id": "41",
+    "label": "Thuế GTGT chưa khấu trừ hết kỳ này",
+    "value": "0.00",
+    "formula": "([36]-[22]+[37]-[38]-[39a]) ≤ 0, given as a positive amount"
+   },
+   {
+    "id": "42",
+    "label": "Thuế GTGT đề nghị hoàn",
+    "value": "0.00",
+    "source": "not stated: 0"
+   },
+   {
+    "id": "43",
+    "label": "Thuế GTGT còn được khấu trừ chuyển kỳ sau",
+    "value": "0.00",
+    "formula": "[41]-[42]"
+   }
+  ],
+  "reducedRate": {
+   "rate": "8",
+   "basis": "secondary",
+   "invoices": 0,
+   "net": "0.00",
+   "vat": "0.00",
+   "tenPercent": {
+    "invoices": 0,
+    "net": "0.00",
+    "vat": "0.00"
+   },
+   "note": "The form has no 8% line; these are in [32]/[33] with their reduced tax (a secondary source; the reduction decree’s appendix is not produced here)."
+  },
+  "purchasesWithoutVat": [],
+  "fctInput": null,
+  "notFilled": [
+   {
+    "ids": [
+     "23a",
+     "24a"
+    ],
+    "why": "Imports (Trong đó: hàng hóa nhập khẩu): the books don’t mark an imported purchase; VAT paid at customs (33312) is not on a purchase invoice, so it shows as a ledger difference on 1331."
+   },
+   {
+    "ids": [
+     "32b"
+    ],
+    "why": "Sales not counted in the VAT taxable price (note 3): the books don’t tell them apart; 0 in [27]."
+   },
+   {
+    "ids": [
+     "34a"
+    ],
+    "why": "Sales outside the scope of VAT law (note 4, Decree 181/2025 Art. 40.2): the books don’t tell them apart; 0 in [34]."
+   },
+   {
+    "ids": [
+     "37"
+    ],
+    "why": "Not in the books: 0 unless stated (adjustmentDown)."
+   },
+   {
+    "ids": [
+     "38"
+    ],
+    "why": "Not in the books: 0 unless stated (adjustmentUp)."
+   },
+   {
+    "ids": [
+     "39a"
+    ],
+    "why": "Not in the books: 0 unless stated (takenOver)."
+   },
+   {
+    "ids": [
+     "40b"
+    ],
+    "why": "Not in the books: 0 unless stated (investmentOffset)."
+   }
+  ],
+  "ledger": {
+   "ties": false,
+   "outputVat": {
+    "account": "33311 - Thuế GTGT đầu ra",
+    "ledger": "5000000.00",
+    "declared28": "0.00",
+    "difference": "5000000.00"
+   },
+   "inputVat": {
+    "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+    "ledger": "0.00",
+    "declared24": "0.00",
+    "difference": "0.00"
+   },
+   "differences": [
+    {
+     "schemaName": "JournalEntry",
+     "name": "JV-1014",
+     "outputVat": "5000000.00",
+     "inputVat": "0.00",
+     "payableParties": [
+      "Alpha Consulting Pte (synthetic)"
+     ]
+    }
+   ],
+   "settlementsLeftOut": [],
+   "fct": {
+    "entries": [],
+    "inputVat": "0.00"
+   }
+  },
+  "issues": [
+   {
+    "code": "LEDGER_DIFFERS",
+    "message": "The ledger differs from the return: 33311 5000000.00 against [28] 0.00, 1331 0.00 against [24] 0.00; the entries in ledger.differences are on those accounts but not on an invoice in the VAT lists. JV-1014 credit 33311 in an entry on a party's payable: if it is a foreign contractor's VAT withheld (01/NTNN, get_fct_return), name the contractor in fctContractors, so it is left out of [28] and its VAT goes to [23]/[24]."
+   }
+  ],
+  "note": "Read from the VAT lists (get_vat_invoice_list, by posting date) and the ledger. Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return."
+ },
+ "pitReturn": {
+  "preview": "Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return.",
+  "form": "05/KK-TNCN",
+  "source": {
+   "form": "Mẫu số 05/KK-TNCN, Circular 89/2026/TT-BTC (30/06/2026), Appendix II",
+   "inForceFrom": "2026-07-01",
+   "read": "the signed text: the form pp. 307–309 ([01] a quarter only, [15]–[45], notes); Art. 22.1(a) p. 49 (wages: declared by quarter, finalised yearly); Appendix I point 7.1(a.1) p. 207 (05/KK-TNCN in the quarterly dossier)",
+   "secondary": "[29]–[31] read as the people withheld from; the non-resident rate (20%, Luật Thuế TNCN Art. 25) is #40’s rule row, pending review under the 2025 law"
+  },
+  "period": "2026-Q3",
+  "declares": "quarterly",
+  "periodLabel": "Quý 3 năm 2026",
+  "fromDate": "2026-07-01",
+  "toDate": "2026-09-30",
+  "currency": "VND",
+  "indicators": [
+   {
+    "id": "15",
+    "label": "Tổng số người lao động",
+    "unit": "Người",
+    "value": 2
+   },
+   {
+    "id": "16",
+    "label": "Trong đó: Cá nhân cư trú có hợp đồng lao động",
+    "unit": "Người",
+    "value": 2
+   },
+   {
+    "id": "17",
+    "label": "Tổng số cá nhân đã khấu trừ thuế",
+    "unit": "Người",
+    "value": 1,
+    "formula": "[18]+[19]"
+   },
+   {
+    "id": "18",
+    "label": "Cá nhân cư trú",
+    "unit": "Người",
+    "value": 1
+   },
+   {
+    "id": "19",
+    "label": "Cá nhân không cư trú",
+    "unit": "Người",
+    "value": 0
+   },
+   {
+    "id": "20",
+    "label": "Tổng thu nhập chịu thuế trả cho cá nhân",
+    "unit": "VNĐ",
+    "value": "110000000.00",
+    "formula": "[21]+[22]"
+   },
+   {
+    "id": "21",
+    "label": "Cá nhân cư trú",
+    "unit": "VNĐ",
+    "value": "110000000.00"
+   },
+   {
+    "id": "22",
+    "label": "Cá nhân không cư trú",
+    "unit": "VNĐ",
+    "value": "0.00"
+   },
+   {
+    "id": "29",
+    "label": "Tổng thu nhập chịu thuế trả cho cá nhân thuộc diện phải khấu trừ thuế",
+    "unit": "VNĐ",
+    "value": "80000000.00",
+    "formula": "[30]+[31]",
+    "basis": "secondary"
+   },
+   {
+    "id": "30",
+    "label": "Cá nhân cư trú",
+    "unit": "VNĐ",
+    "value": "80000000.00",
+    "basis": "secondary"
+   },
+   {
+    "id": "31",
+    "label": "Cá nhân không cư trú",
+    "unit": "VNĐ",
+    "value": "0.00",
+    "basis": "secondary"
+   },
+   {
+    "id": "32",
+    "label": "Thu nhập tính thuế",
+    "unit": "VNĐ",
+    "value": "40600000.00",
+    "formula": "[33]+[34]"
+   },
+   {
+    "id": "33",
+    "label": "Cá nhân cư trú",
+    "unit": "VNĐ",
+    "value": "40600000.00"
+   },
+   {
+    "id": "34",
+    "label": "Cá nhân không cư trú",
+    "unit": "VNĐ",
+    "value": "0.00"
+   },
+   {
+    "id": "35",
+    "label": "Số thuế thu nhập cá nhân phải khấu trừ trong kỳ",
+    "unit": "VNĐ",
+    "value": "4820000.00"
+   },
+   {
+    "id": "42",
+    "label": "Tổng số thuế thu nhập cá nhân đã khấu trừ",
+    "unit": "VNĐ",
+    "value": "4820000.00",
+    "formula": "[43]+[44]"
+   },
+   {
+    "id": "43",
+    "label": "Cá nhân cư trú",
+    "unit": "VNĐ",
+    "value": "4820000.00"
+   },
+   {
+    "id": "44",
+    "label": "Cá nhân không cư trú",
+    "unit": "VNĐ",
+    "value": "0.00"
+   }
+  ],
+  "notFilled": [
+   {
+    "ids": [
+     "23",
+     "45"
+    ],
+    "why": "Life and other non-compulsory insurance bought from insurers not set up in Vietnam: the runs don’t carry it; 0."
+   },
+   {
+    "ids": [
+     "24",
+     "25",
+     "26",
+     "27",
+     "28"
+    ],
+    "why": "Exempt income by kind: the runs don’t tell it. Their taxExemptPay (0.00 this quarter) is left out of [20]; the accountant says whether any of it is exempt income for [24]–[28]."
+   },
+   {
+    "ids": [
+     "36",
+     "37",
+     "38",
+     "39",
+     "40",
+     "41"
+    ],
+    "why": "Tax exempted (high-tech and digital-industry staff, others; note on [38], [40]: Decree 253/2026 Art. 41–42): not in the runs; 0, so [42] = [35]."
+   }
+  ],
+  "people": [
+   {
+    "code": "NV001",
+    "resident": true,
+    "months": [
+     "2026-07",
+     "2026-08"
+    ],
+    "taxableIncome": "80000000.00",
+    "assessableIncome": "40600000.00",
+    "taxWithheld": "4820000.00"
+   },
+   {
+    "code": "NV002",
+    "resident": true,
+    "months": [
+     "2026-07",
+     "2026-08"
+    ],
+    "taxableIncome": "30000000.00",
+    "assessableIncome": "0.00",
+    "taxWithheld": "0.00"
+   }
+  ],
+  "ledger": {
+   "account": "3335",
+   "ties": true,
+   "withheld": "4820000.00",
+   "declared42": "4820000.00",
+   "months": [
+    {
+     "month": "2026-07",
+     "fromRuns": "2410000.00",
+     "ledger": "2410000.00",
+     "difference": "0.00",
+     "ties": true
+    },
+    {
+     "month": "2026-08",
+     "fromRuns": "2410000.00",
+     "ledger": "2410000.00",
+     "difference": "0.00",
+     "ties": true
+    }
+   ],
+   "withholdings": [
+    {
+     "schemaName": "JournalEntry",
+     "name": "JV-1015",
+     "date": "2026-07-31",
+     "amount": "2410000.00",
+     "side": "credit",
+     "against": [
+      "3341 - Phải trả công nhân viên",
+      "3383 - Bảo hiểm xã hội",
+      "3384 - Bảo hiểm y tế",
+      "3386 - Bảo hiểm thất nghiệp",
+      "6421 - Chi phí nhân viên quản lý"
+     ],
+     "month": "2026-07",
+     "monthFrom": "payrollPeriod",
+     "postedIn": "2026-07"
+    },
+    {
+     "schemaName": "JournalEntry",
+     "name": "JV-1016",
+     "date": "2026-08-31",
+     "amount": "2410000.00",
+     "side": "credit",
+     "against": [
+      "3384 - Bảo hiểm y tế",
+      "3386 - Bảo hiểm thất nghiệp",
+      "3341 - Phải trả công nhân viên",
+      "6421 - Chi phí nhân viên quản lý",
+      "3383 - Bảo hiểm xã hội"
+     ],
+     "month": "2026-08",
+     "monthFrom": "payrollPeriod",
+     "postedIn": "2026-08"
+    }
+   ],
+   "latePostings": [],
+   "otherQuarter": [],
+   "differences": [],
+   "paymentsLeftOut": []
+  },
+  "issues": [],
+  "note": "From the runs (recalculated by #40's rules; each run's status is preview) and the ledger. Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return."
+ },
+ "citQuarters": {
+  "preview": "Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return.",
+  "year": 2026,
+  "source": {
+   "read": "Circular 89/2026/TT-BTC, the signed text: Art. 21.1(a) p. 42 (provisional by quarter, finalised yearly); Art. 21.3 p. 45 (provisional payment per Art. 24 of Decree 252/2026/NĐ-CP; the quarter’s amount from its results; paid amounts set against the finalisation)",
+   "secondary": "Decree 252/2026/NĐ-CP Art. 24.3(a)/(b), not read: the four quarters must reach 80% of the finalised tax, late-payment interest on the shortfall (secondary practitioner guidance (KPMG, EY and Crowe summaries, July 2026), not the signed text)",
+   "unconfirmed": "The quarterly payment deadline: no primary text read (secondary sources put it in the first month of the next quarter but differ on the day), so no date is given."
+  },
+  "exemption": {
+   "source": {
+    "text": "Decree 141/2026/NĐ-CP, Art. 2 (adds clause 15 to Art. 4 of Decree 320/2025/NĐ-CP), from the 2026 tax period (Art. 4.3)",
+    "basis": "reproduction",
+    "note": "Read in the Vietnamese text as reproduced on a private site (expertis.vn), not the official gazette."
+   },
+   "priorYear": 2025,
+   "priorYearRevenue": {
+    "netRevenue": "0",
+    "financialRevenue": "0",
+    "otherIncome": "0",
+    "total": "0",
+    "from": "B02-DN 2025, lines 10 + 22 + 31 (point a: goods and services net of deductions, financial revenue, other income)"
+   },
+   "threshold": "1000000000",
+   "withinThreshold": null,
+   "caveat": "Not for a subsidiary or a linked company whose linked enterprise doesn’t qualify itself (point d), which only the owner knows; a prior year shorter than 12 months is annualised (point b) and a company new this year goes by its expected revenue (point c), which the books don’t tell. The tax here is not changed: the company and its accountant decide."
+  },
+  "currency": "VND",
+  "deadline": {
+   "confirmed": false,
+   "date": null,
+   "note": "The quarterly payment deadline is unconfirmed: no primary text has been read for it, and secondary sources differ on the day of the next quarter’s first month. This answer gives no date and doesn’t say whether a payment was on time; an accountant confirms the deadline."
+  },
+  "quarters": [
+   {
+    "quarter": "2026-Q1",
+    "fromDate": "2026-01-01",
+    "toDate": "2026-03-31",
+    "setAside": "30000000.00",
+    "paid": "30000000.00",
+    "paidAfterYearEnd": "0.00",
+    "unpaid": "0.00"
+   },
+   {
+    "quarter": "2026-Q2",
+    "fromDate": "2026-04-01",
+    "toDate": "2026-06-30",
+    "setAside": "0.00",
+    "paid": "0.00",
+    "paidAfterYearEnd": "0.00",
+    "unpaid": "0.00"
+   },
+   {
+    "quarter": "2026-Q3",
+    "fromDate": "2026-07-01",
+    "toDate": "2026-09-30",
+    "setAside": "0.00",
+    "paid": "0.00",
+    "paidAfterYearEnd": "0.00",
+    "unpaid": "0.00"
+   },
+   {
+    "quarter": "2026-Q4",
+    "fromDate": "2026-10-01",
+    "toDate": "2026-12-31",
+    "setAside": "0.00",
+    "paid": "0.00",
+    "paidAfterYearEnd": "0.00",
+    "unpaid": "0.00"
+   }
+  ],
+  "openingOwed": {
+   "amount": "0.00",
+   "paid": "0.00",
+   "note": "Owed on 1 January (an earlier year): payments settle it first."
+  },
+  "priorYearInQ1": null,
+  "yearTotals": {
+   "annualEstimate": "130000000.00",
+   "annualFinalised": null,
+   "setAside": "30000000.00",
+   "setAsidePercentOfEstimate": 23.07,
+   "provisionalPaid": "30000000.00",
+   "paidInYear": "30000000.00",
+   "paidAfterYearEnd": "0.00",
+   "paidAhead": "0.00",
+   "provisionalPaidPercent": 23.07,
+   "requiredShare": {
+    "percent": 80,
+    "basis": "secondary",
+    "of": "annualEstimate",
+    "amount": "104000000.00",
+    "cite": "Decree 252/2026/NĐ-CP Art. 24.3(a), referred to by Circular 89/2026 Art. 21.3(a)",
+    "priorYearLeftOut": "0.00",
+    "caveat": "An amount set aside on 3334 against 821 early in the year may be an earlier year’s tax: the finalisation shortfall is usually booked in Q1, before that year’s finalisation is due. It isn’t this year’s provisional tax, and its payment would count toward this year’s 80%. State it as priorYearInQ1 to leave it out."
+   },
+   "meetsShare": false,
+   "perQuarter": "No fixed share per quarter: each quarter’s amount comes from its results (Circular 89/2026 Art. 21.3(b))."
+  },
+  "ledger": {
+   "account": "3334",
+   "ties": true,
+   "opening": "0.00",
+   "setAside": "30000000.00",
+   "paidInYear": "30000000.00",
+   "fctWithheld": "5000000.00",
+   "fctPaidInYear": "0.00",
+   "closing": "5000000.00",
+   "check": "opening + setAside + fctWithheld − paidInYear − fctPaidInYear = closing, when ties",
+   "entries": [
+    {
+     "schemaName": "JournalEntry",
+     "name": "JV-1011",
+     "date": "2026-03-31",
+     "amount": "30000000.00",
+     "side": "credit",
+     "against": [
+      "82111 - Chi phí thuế thu nhập doanh nghiệp hiện hành theo quy định của Luật thuế thu nhập doanh nghiệp"
+     ],
+     "quarter": 1,
+     "kind": "setAside"
+    }
+   ],
+   "payments": [
+    {
+     "schemaName": "JournalEntry",
+     "name": "JV-1012",
+     "date": "2026-04-25",
+     "amount": "30000000.00",
+     "side": "debit",
+     "against": [
+      "1123 - Vàng tiền tệ"
+     ],
+     "kind": "payment",
+     "settles": {
+      "Q1": "30000000.00"
+     },
+     "afterYearEnd": false
+    }
+   ],
+   "fct": {
+    "withheld": [
+     {
+      "schemaName": "JournalEntry",
+      "name": "JV-1014",
+      "date": "2026-08-20",
+      "amount": "5000000.00",
+      "side": "credit",
+      "against": [
+       "331 - Phải trả cho người bán",
+       "1123 - Vàng tiền tệ",
+       "33311 - Thuế GTGT đầu ra"
+      ],
+      "kind": "withheldForParty",
+      "parties": [
+       "Alpha Consulting Pte (synthetic)"
+      ]
+     }
+    ],
+    "payments": [],
+    "stated": false,
+    "note": "CIT withheld on 3334 for a party (on its payable) is a foreign contractor’s tax, declared on 01/NTNN (get_fct_return), not this company’s: left out of the quarters. Its payments are left out only when named in fctPayments."
+   },
+   "differences": []
+  },
+  "annualFinalisation": {
+   "produced": false,
+   "tool": "get_cit_return",
+   "form": "03/TNDN, Circular 89/2026 pp. 270–273 (read in r184)",
+   "dossier": "Appendix I point 6.2(b), pp. 205–207 (read): 03/TNDN with 03-2/TNDN losses carried forward; 03-3A/3C/3D incentives; 03-4 tax paid abroad; 03-5 real-estate transfers; 03-6 the science and technology fund; 03-8/8A/8B/8C allocation to provinces; 03-9 the provisional tax on real estate collected by progress (p. 298, corrected in r184); plus the year’s financial statements.",
+   "fromTheBooks": [
+    "the year’s accounting profit before tax (the income statement, B02)",
+    "the adjustments to taxable income: non-deductible expenses and exempt income, which the books don’t mark yet",
+    "03-2: each earlier year’s loss and what is left of it",
+    "G2 on the form itself: the provisional payments for the year up to the filing deadline (this tool’s payments; the form’s note 3)",
+    "03-4, 03-5, 03-8: tax paid abroad, real-estate income apart, and the split by province, where they apply"
+   ]
+  },
+  "issues": [
+   {
+    "code": "CIT_EXEMPTION_CHECK",
+    "basis": "reproduction",
+    "message": "The books show no revenue or result for 2025. If the company was set up in 2026, Decree 141/2026 Art. 2 point c goes by its expected revenue: at most 1 billion đồng in the year exempts it from CIT, unless it is a subsidiary or linked company of one that doesn't qualify. The tax here is not changed."
+   },
+   {
+    "code": "CIT_PROVISIONAL_SHORT",
+    "basis": "secondary",
+    "exemptionIssue": "CIT_EXEMPTION_CHECK",
+    "against": "annualEstimate",
+    "paid": "30000000.00",
+    "required": "104000000.00",
+    "shortfall": "74000000.00",
+    "message": "The four quarters' provisional payments, 30000000.00, are below 80% of the year's estimated CIT (104000000.00 of 130000000.00): short by 74000000.00. Decree 252/2026/NĐ-CP Art. 24.3(a) requires the four quarters to reach 80% of the finalised tax, and Art. 24.3(b) charges late-payment interest on the shortfall from the fourth quarter's deadline (secondary practitioner guidance (KPMG, EY and Crowe summaries), not the signed text; Circular 89/2026 Art. 21.3(a) refers to that article). Measured against the estimate: the rule is on the finalised tax. If the company is exempt under Decree 141/2026 Art. 2 (see CIT_EXEMPTION_CHECK), no provisional payment is due for the year, so this shortfall isn't owed (Art. 4.2: a provisional payment already made is offset or refunded)."
+   },
+   {
+    "code": "CIT_Q1_MAY_INCLUDE_PRIOR_YEAR",
+    "entries": [
+     "JV-1011"
+    ],
+    "message": "Q1 sets aside 30000000.00 (JV-1011, 2026-03-31). If any of it is an earlier year's finalisation shortfall, it isn't this year's provisional tax and its payment counts toward this year's 80% here: state it as priorYearInQ1."
+   },
+   {
+    "code": "CIT_FCT_PAYMENTS_UNSTATED",
+    "entries": [
+     "JV-1014"
+    ],
+    "withheld": "5000000.00",
+    "message": "JV-1014 (2026-08-20) withholds CIT on 3334 for a party (a foreign contractor's tax), 5000000.00 in the year, left out of the quarters. Paying it to the state is debited to 3334 against bank like the company's own CIT, so the payments here may include it and count toward the 80% (and 03/TNDN's G2). Name those payments in fctPayments, or give an empty list if none of the payments here is one."
+   }
+  ],
+  "note": "From 3334 in the ledger for 2026, and payments to 31 December 2027 for its open amounts. Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return."
+ },
+ "citReturn": {
+  "preview": "Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return.",
+  "form": "03/TNDN",
+  "year": 2026,
+  "period": {
+   "from": "2026-01-01",
+   "to": "2026-12-31"
+  },
+  "source": {
+   "read": "Circular 89/2026/TT-BTC, the signed text: form 03/TNDN pp. 270–273 (indicators and formulas; note 3 on G2), appendices pp. 274–299",
+   "secondary": "The CIT rates (Law on CIT 2025, not read): 20% general; lower rates by revenue are stated by the caller."
+  },
+  "exemption": {
+   "source": {
+    "text": "Decree 141/2026/NĐ-CP, Art. 2 (adds clause 15 to Art. 4 of Decree 320/2025/NĐ-CP), from the 2026 tax period (Art. 4.3)",
+    "basis": "reproduction",
+    "note": "Read in the Vietnamese text as reproduced on a private site (expertis.vn), not the official gazette."
+   },
+   "priorYear": 2025,
+   "priorYearRevenue": {
+    "netRevenue": "0",
+    "financialRevenue": "0",
+    "otherIncome": "0",
+    "total": "0",
+    "from": "B02-DN 2025, lines 10 + 22 + 31 (point a: goods and services net of deductions, financial revenue, other income)"
+   },
+   "threshold": "1000000000",
+   "withinThreshold": null,
+   "caveat": "Not for a subsidiary or a linked company whose linked enterprise doesn’t qualify itself (point d), which only the owner knows; a prior year shorter than 12 months is annualised (point b) and a company new this year goes by its expected revenue (point c), which the books don’t tell. The tax here is not changed: the company and its accountant decide."
+  },
+  "currency": "VND",
+  "indicators": [
+   {
+    "id": "A1",
+    "label": "Tổng lợi nhuận kế toán trước thuế thu nhập doanh nghiệp",
+    "value": "416350000.00",
+    "basis": "books",
+    "from": "B02-DN line 50"
+   },
+   {
+    "id": "B1",
+    "label": "Điều chỉnh tăng tổng lợi nhuận trước thuế thu nhập doanh nghiệp (B1 = B2+B3+B4+B5+B6+B7)",
+    "value": "0.00",
+    "basis": "books"
+   },
+   {
+    "id": "B4",
+    "label": "Các khoản chi không được trừ khi xác định thu nhập chịu thuế",
+    "value": "0.00",
+    "basis": "books",
+    "accounts": [],
+    "note": "No accounts named in nonDeductibleAccounts: 0."
+   },
+   {
+    "id": "B8",
+    "label": "Điều chỉnh giảm tổng lợi nhuận trước thuế thu nhập doanh nghiệp (B8 = B9+B10+B11+B12)",
+    "value": "0.00",
+    "basis": "books"
+   },
+   {
+    "id": "B13",
+    "label": "Tổng thu nhập chịu thuế (B13 = A1 + B1 − B8)",
+    "value": "416350000.00",
+    "basis": "books"
+   },
+   {
+    "id": "B14",
+    "label": "Thu nhập chịu thuế từ hoạt động sản xuất kinh doanh",
+    "value": "416350000.00",
+    "basis": "books"
+   },
+   {
+    "id": "C1",
+    "label": "Thu nhập chịu thuế (C1 = B14)",
+    "value": "416350000.00",
+    "basis": "books"
+   },
+   {
+    "id": "C4",
+    "label": "Thu nhập tính thuế (TNTT) (C4 = C1 − C2 − C3)",
+    "value": "416350000.00",
+    "basis": "books"
+   },
+   {
+    "id": "C6",
+    "label": "TNTT sau khi đã trích lập quỹ khoa học công nghệ (C6 = C4 − C5 = C7 + C8)",
+    "value": "416350000.00",
+    "basis": "books"
+   },
+   {
+    "id": "C7",
+    "label": "Thu nhập tính thuế áp dụng thuế suất phổ thông",
+    "value": "416350000.00",
+    "basis": "books"
+   },
+   {
+    "id": "C7a",
+    "label": "Thuế suất phổ thông (%)",
+    "value": 20,
+    "basis": "secondary"
+   },
+   {
+    "id": "C8",
+    "label": "Thu nhập tính thuế tính theo thuế suất không ưu đãi khác",
+    "value": "0.00",
+    "basis": "books"
+   },
+   {
+    "id": "C8a",
+    "label": "Thuế suất không ưu đãi khác (%)",
+    "value": null,
+    "basis": "books"
+   },
+   {
+    "id": "C9",
+    "label": "Thuế TNDN từ hoạt động SXKD tính theo thuế suất không ưu đãi (C9 = C7 × C7a + C8 × C8a)",
+    "value": "83270000.00",
+    "basis": "books"
+   },
+   {
+    "id": "C17",
+    "label": "Thuế TNDN phải nộp của hoạt động sản xuất kinh doanh (C17 = C9 − C10 − C14 − C15 − C16)",
+    "value": "83270000.00",
+    "basis": "books"
+   },
+   {
+    "id": "E",
+    "label": "Số thuế TNDN phải nộp quyết toán trong kỳ (E = E1 + E2 + E5)",
+    "value": "83270000.00",
+    "basis": "books"
+   },
+   {
+    "id": "E1",
+    "label": "Thuế TNDN của hoạt động sản xuất kinh doanh",
+    "value": "83270000.00",
+    "basis": "books"
+   },
+   {
+    "id": "G",
+    "label": "Số thuế TNDN đã tạm nộp (G = G1 + G2 + G3 + G4 + G5)",
+    "value": "30000000.00",
+    "basis": "books"
+   },
+   {
+    "id": "G1",
+    "label": "Thuế TNDN nộp thừa kỳ trước chuyển sang kỳ này",
+    "value": "0.00",
+    "basis": "books",
+    "from": "an overpayment on 3334 at 1 January"
+   },
+   {
+    "id": "G2",
+    "label": "Thuế TNDN đã tạm nộp trong năm",
+    "value": "30000000.00",
+    "basis": "books",
+    "payments": [
+     {
+      "schemaName": "JournalEntry",
+      "name": "JV-1012",
+      "date": "2026-04-25",
+      "forYear": "30000000.00"
+     }
+    ],
+    "window": {
+     "from": "2026-01-01",
+     "to": "2027-03-31",
+     "note": "Circular 89/2026 form 03/TNDN note 3"
+    }
+   },
+   {
+    "id": "H",
+    "label": "Chênh lệch giữa số thuế phải nộp và số thuế đã tạm nộp",
+    "value": "53270000.00",
+    "basis": "books"
+   },
+   {
+    "id": "H1",
+    "label": "Chênh lệch … của hoạt động sản xuất kinh doanh (H1 = E1 + E5 − G2)",
+    "value": "53270000.00",
+    "basis": "books"
+   },
+   {
+    "id": "I",
+    "label": "Số thuế TNDN còn phải nộp đến thời hạn nộp hồ sơ khai quyết toán thuế (I = E − G = I1 + I2)",
+    "value": "53270000.00",
+    "basis": "books"
+   },
+   {
+    "id": "I1",
+    "label": "Thuế TNDN còn phải nộp của hoạt động sản xuất kinh doanh (I1 = E1 + E5 − G1 − G2)",
+    "value": "53270000.00",
+    "basis": "books"
+   }
+  ],
+  "result": {
+   "kind": "payable",
+   "amount": "53270000.00"
+  },
+  "loss": null,
+  "notFilled": [
+   {
+    "id": "B2",
+    "label": "Các khoản điều chỉnh tăng doanh thu",
+    "why": "revenue adjustments for tax: not marked in the books",
+    "value": null
+   },
+   {
+    "id": "B3",
+    "label": "Chi phí của phần doanh thu điều chỉnh giảm",
+    "why": "not marked in the books",
+    "value": null
+   },
+   {
+    "id": "B5",
+    "label": "Thuế thu nhập đã nộp cho phần thu nhập nhận được ở nước ngoài",
+    "why": "tax paid abroad (03-4): not in the books",
+    "value": null
+   },
+   {
+    "id": "B6",
+    "label": "Điều chỉnh tăng lợi nhuận do xác định giá thị trường đối với giao dịch liên kết",
+    "why": "related-party pricing: not in the books",
+    "value": null
+   },
+   {
+    "id": "B7",
+    "label": "Các khoản điều chỉnh làm tăng lợi nhuận trước thuế khác",
+    "why": "not marked in the books",
+    "value": null
+   },
+   {
+    "id": "B9",
+    "label": "Giảm trừ các khoản doanh thu đã tính thuế năm trước",
+    "why": "not marked in the books",
+    "value": null
+   },
+   {
+    "id": "B10",
+    "label": "Chi phí của phần doanh thu điều chỉnh tăng",
+    "why": "not marked in the books",
+    "value": null
+   },
+   {
+    "id": "B11",
+    "label": "Chi phí lãi vay không được trừ kỳ trước được chuyển sang kỳ này",
+    "why": "related-party interest cap: not in the books",
+    "value": null
+   },
+   {
+    "id": "B12",
+    "label": "Các khoản điều chỉnh làm giảm lợi nhuận trước thuế khác (B12a: nghiên cứu và phát triển)",
+    "why": "not marked in the books",
+    "value": null
+   },
+   {
+    "id": "B15",
+    "label": "Thu nhập chịu thuế từ hoạt động chuyển nhượng BĐS",
+    "why": "real estate apart (03-5): the books don’t tell it; all taxable income is in B14",
+    "value": null
+   },
+   {
+    "id": "C2",
+    "label": "Thu nhập miễn thuế",
+    "why": "exempt income: not marked in the books",
+    "value": null
+   },
+   {
+    "id": "C3",
+    "label": "Chuyển lỗ và bù trừ lãi, lỗ (C3a, C3b)",
+    "why": "losses carried forward (03-2): from earlier years’ finalisations, not the books",
+    "value": null
+   },
+   {
+    "id": "C5",
+    "label": "Trích lập quỹ khoa học công nghệ",
+    "why": "the science and technology fund (03-6)",
+    "value": null
+   },
+   {
+    "id": "C10",
+    "label": "Thuế TNDN được ưu đãi (C11, C12, C13)",
+    "why": "incentives (03-3A/3C/3D)",
+    "value": null
+   },
+   {
+    "id": "C14",
+    "label": "Thuế TNDN được miễn, giảm theo Hiệp định thuế",
+    "why": "tax treaties",
+    "value": null
+   },
+   {
+    "id": "C15",
+    "label": "Thuế TNDN được miễn, giảm theo từng thời kỳ",
+    "why": "not in the books",
+    "value": null
+   },
+   {
+    "id": "C16",
+    "label": "Thuế TNDN đã nộp đối với thu nhập ở nước ngoài được trừ",
+    "why": "tax paid abroad (03-4)",
+    "value": null
+   },
+   {
+    "id": "D",
+    "label": "Thuế TNDN phải nộp từ hoạt động chuyển nhượng BĐS (D1–D8)",
+    "why": "real estate (03-5)",
+    "value": null
+   },
+   {
+    "id": "E2",
+    "label": "Thuế TNDN từ hoạt động chuyển nhượng BĐS (E3, E4)",
+    "why": "real estate (03-5, 03-9)",
+    "value": null
+   },
+   {
+    "id": "E5",
+    "label": "Thuế TNDN phải nộp khác (E6)",
+    "why": "not in the books",
+    "value": null
+   },
+   {
+    "id": "G3",
+    "label": "Thuế TNDN nộp thừa kỳ trước của hoạt động chuyển nhượng BĐS",
+    "why": "real estate",
+    "value": null
+   },
+   {
+    "id": "G4",
+    "label": "Thuế TNDN đã tạm nộp trong năm của hoạt động chuyển nhượng BĐS",
+    "why": "real estate",
+    "value": null
+   },
+   {
+    "id": "G5",
+    "label": "Thuế TNDN đã tạm nộp … chuyển nhượng cơ sở hạ tầng, nhà có thu tiền theo tiến độ",
+    "why": "real estate by progress (03-9)",
+    "value": null
+   }
+  ],
+  "appendices": [
+   {
+    "form": "03-2/TNDN losses carried forward (p. 274)",
+    "filled": false,
+    "why": "The books don’t tell it: an accountant prepares it where it applies."
+   },
+   {
+    "form": "03-3A, 03-3C, 03-3D/TNDN incentives",
+    "filled": false,
+    "why": "The books don’t tell it: an accountant prepares it where it applies."
+   },
+   {
+    "form": "03-4/TNDN tax paid abroad",
+    "filled": false,
+    "why": "The books don’t tell it: an accountant prepares it where it applies."
+   },
+   {
+    "form": "03-5/TNDN real-estate transfers",
+    "filled": false,
+    "why": "The books don’t tell it: an accountant prepares it where it applies."
+   },
+   {
+    "form": "03-6/TNDN the science and technology fund",
+    "filled": false,
+    "why": "The books don’t tell it: an accountant prepares it where it applies."
+   },
+   {
+    "form": "03-8, 03-8A, 03-8B, 03-8C/TNDN allocation to provinces",
+    "filled": false,
+    "why": "The books don’t tell it: an accountant prepares it where it applies."
+   },
+   {
+    "form": "03-9/TNDN provisional tax on real estate collected by progress (p. 298)",
+    "filled": false,
+    "why": "The books don’t tell it: an accountant prepares it where it applies."
+   }
+  ],
+  "provisional": {
+   "share": {
+    "percent": 80,
+    "basis": "secondary",
+    "of": "annualFinalised",
+    "amount": "66616000.00",
+    "cite": "Decree 252/2026/NĐ-CP Art. 24.3(a), referred to by Circular 89/2026 Art. 21.3(a)",
+    "priorYearLeftOut": "0.00",
+    "caveat": "An amount set aside on 3334 against 821 early in the year may be an earlier year’s tax: the finalisation shortfall is usually booked in Q1, before that year’s finalisation is due. It isn’t this year’s provisional tax, and its payment would count toward this year’s 80%. State it as priorYearInQ1 to leave it out."
+   },
+   "meetsShare": false,
+   "issues": [
+    {
+     "code": "CIT_PROVISIONAL_SHORT",
+     "basis": "secondary",
+     "exemptionIssue": "CIT_EXEMPTION_CHECK",
+     "against": "annualFinalised",
+     "paid": "30000000.00",
+     "required": "66616000.00",
+     "shortfall": "36616000.00",
+     "message": "The four quarters' provisional payments, 30000000.00, are below 80% of the year's finalised CIT (66616000.00 of 83270000.00): short by 36616000.00. Decree 252/2026/NĐ-CP Art. 24.3(a) requires the four quarters to reach 80% of the finalised tax, and Art. 24.3(b) charges late-payment interest on the shortfall from the fourth quarter's deadline (secondary practitioner guidance (KPMG, EY and Crowe summaries), not the signed text; Circular 89/2026 Art. 21.3(a) refers to that article). If the company is exempt under Decree 141/2026 Art. 2 (see CIT_EXEMPTION_CHECK), no provisional payment is due for the year, so this shortfall isn't owed (Art. 4.2: a provisional payment already made is offset or refunded)."
+    },
+    {
+     "code": "CIT_FCT_PAYMENTS_UNSTATED",
+     "entries": [
+      "JV-1014"
+     ],
+     "withheld": "5000000.00",
+     "message": "JV-1014 (2026-08-20) withholds CIT on 3334 for a party (a foreign contractor's tax), 5000000.00 in the year, left out of the quarters. Paying it to the state is debited to 3334 against bank like the company's own CIT, so the payments here may include it and count toward the 80% (and 03/TNDN's G2). Name those payments in fctPayments, or give an empty list if none of the payments here is one."
+    }
+   ]
+  },
+  "issues": [
+   {
+    "code": "CIT_RATE_CHECK",
+    "basis": "secondary",
+    "netRevenue": "1900000000.00",
+    "message": "The year’s net revenue (B02-DN line 10) is 1900000000.00 đồng, at most 50 billion: a lower rate (15% or 17%) may apply under the CIT law in force (secondary, not read). The tax is at the general 20%; state `rate` once an accountant confirms the company’s rate."
+   },
+   {
+    "code": "CIT_EXEMPTION_CHECK",
+    "basis": "reproduction",
+    "message": "The books show no revenue or result for 2025. If the company was set up in 2026, Decree 141/2026 Art. 2 point c goes by its expected revenue: at most 1 billion đồng in the year exempts it from CIT, unless it is a subsidiary or linked company of one that doesn't qualify. The tax here is not changed.",
+    "from": "get_cit_quarters"
+   },
+   {
+    "code": "CIT_Q1_MAY_INCLUDE_PRIOR_YEAR",
+    "entries": [
+     "JV-1011"
+    ],
+    "message": "Q1 sets aside 30000000.00 (JV-1011, 2026-03-31). If any of it is an earlier year's finalisation shortfall, it isn't this year's provisional tax and its payment counts toward this year's 80% here: state it as priorYearInQ1.",
+    "from": "get_cit_quarters"
+   }
+  ],
+  "note": "From the books for 2026: B02-DN, 3334 and the accounts named. Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return."
+ },
+ "expenseAccounts": [
+  {
+   "name": "Chi phí",
+   "accountNumber": null,
+   "level": 0,
+   "disabled": false
+  },
+  {
+   "name": "621 - Chi phí nguyên liệu, vật liệu trực tiếp",
+   "accountNumber": "621",
+   "level": 1,
+   "disabled": false
+  },
+  {
+   "name": "622 - Chi phí nhân công trực tiếp",
+   "accountNumber": "622",
+   "level": 1,
+   "disabled": false
+  },
+  {
+   "name": "623 - Chi phí sử dụng máy thi công",
+   "accountNumber": "623",
+   "level": 1,
+   "disabled": false
+  },
+  {
+   "name": "6231 - Chi phí nhân công",
+   "accountNumber": "6231",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6232 - Chi phí vật liệu",
+   "accountNumber": "6232",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6233 - Chi phí dụng cụ sản xuất",
+   "accountNumber": "6233",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6234 - Chi phí khấu hao máy thi công",
+   "accountNumber": "6234",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6237 - Chi phí dịch vụ mua ngoài",
+   "accountNumber": "6237",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6238 - Chi phí bằng tiền khác",
+   "accountNumber": "6238",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "627 - Chi phí sản xuất chung",
+   "accountNumber": "627",
+   "level": 1,
+   "disabled": false
+  },
+  {
+   "name": "6271 - Chi phí nhân viên phân xưởng",
+   "accountNumber": "6271",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6272 - Chi phí vật liệu",
+   "accountNumber": "6272",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6273 - Chi phí dụng cụ sản xuất",
+   "accountNumber": "6273",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6274 - Chi phí khấu hao TSCĐ",
+   "accountNumber": "6274",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6275 - Thuế, phí, lệ phí",
+   "accountNumber": "6275",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6277 - Chi phí dịch vụ mua ngoài",
+   "accountNumber": "6277",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6278 - Chi phí bằng tiền khác",
+   "accountNumber": "6278",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "632 - Giá vốn hàng bán",
+   "accountNumber": "632",
+   "level": 1,
+   "disabled": false
+  },
+  {
+   "name": "635 - Chi phí tài chính",
+   "accountNumber": "635",
+   "level": 1,
+   "disabled": false
+  },
+  {
+   "name": "641 - Chi phí bán hàng",
+   "accountNumber": "641",
+   "level": 1,
+   "disabled": false
+  },
+  {
+   "name": "6411 - Chi phí nhân viên",
+   "accountNumber": "6411",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6412 - Chi phí vật liệu, bao bì",
+   "accountNumber": "6412",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6413 - Chi phí dụng cụ, đồ dùng",
+   "accountNumber": "6413",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6414 - Chi phí khấu hao TSCĐ",
+   "accountNumber": "6414",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6415 - Thuế, phí, lệ phí",
+   "accountNumber": "6415",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6417 - Chi phí dịch vụ mua ngoài",
+   "accountNumber": "6417",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6418 - Chi phí bằng tiền khác",
+   "accountNumber": "6418",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "642 - Chi phí quản lý doanh nghiệp",
+   "accountNumber": "642",
+   "level": 1,
+   "disabled": false
+  },
+  {
+   "name": "6421 - Chi phí nhân viên quản lý",
+   "accountNumber": "6421",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6422 - Chi phí vật liệu quản lý",
+   "accountNumber": "6422",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6423 - Chi phí đồ dùng văn phòng",
+   "accountNumber": "6423",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6424 - Chi phí khấu hao TSCĐ",
+   "accountNumber": "6424",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6425 - Thuế, phí và lệ phí",
+   "accountNumber": "6425",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6426 - Chi phí dự phòng",
+   "accountNumber": "6426",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6427 - Chi phí dịch vụ mua ngoài",
+   "accountNumber": "6427",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "6428 - Chi phí bằng tiền khác",
+   "accountNumber": "6428",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "811 - Chi phí khác",
+   "accountNumber": "811",
+   "level": 1,
+   "disabled": false
+  },
+  {
+   "name": "821 - Chi phí thuế thu nhập doanh nghiệp",
+   "accountNumber": "821",
+   "level": 1,
+   "disabled": false
+  },
+  {
+   "name": "8211 - Chi phí thuế TNDN hiện hành",
+   "accountNumber": "8211",
+   "level": 2,
+   "disabled": false
+  },
+  {
+   "name": "82111 - Chi phí thuế thu nhập doanh nghiệp hiện hành theo quy định của Luật thuế thu nhập doanh nghiệp",
+   "accountNumber": "82111",
+   "level": 3,
+   "disabled": false
+  },
+  {
+   "name": "82112 - Chi phí thuế thu nhập doanh nghiệp bổ sung theo quy định về thuế tối thiểu toàn cầu",
+   "accountNumber": "82112",
+   "level": 3,
+   "disabled": false
+  },
+  {
+   "name": "8212 - Chi phí thuế TNDN hoãn lại",
+   "accountNumber": "8212",
+   "level": 2,
+   "disabled": false
+  }
+ ]
+}

@@ -836,22 +836,57 @@ async function receive(
       toDate: '2026-06-30',
     });
     const line = out.statement.lines[0];
+    // brief 10 H3a (agent r194): not all 120 lengths. The page count only
+    // grows with the length, so each length where it steps up is found by
+    // halving, and the lengths around it are rendered: the closing row
+    // reaches the last ~60 pt only in the few lengths before a step (an
+    // ageing table and closing are under 10 rows tall), and the step itself
+    // is where the move to the next page shows.
+    const rendered = new Map<
+      number,
+      Awaited<ReturnType<typeof renderStatement>>
+    >();
+    const render = async (n: number) => {
+      if (!rendered.has(n))
+        rendered.set(
+          n,
+          await renderStatement({
+            ...out.statement,
+            lines: Array.from({ length: n }, () => line),
+          })
+        );
+      return rendered.get(n)!;
+    };
+    const steps: number[] = [];
+    const stepsIn = async (from: number, to: number): Promise<void> => {
+      // The steps between `from` and `to` (from < to), by halving.
+      const [a, b] = [(await render(from)).pages, (await render(to)).pages];
+      if (a === b) return;
+      if (to - from === 1) return void steps.push(to);
+      const mid = Math.floor((from + to) / 2);
+      await stepsIn(from, mid);
+      await stepsIn(mid, to);
+    };
+    await stepsIn(1, 120);
+    const WINDOW = 12;
+    const lengths = new Set<number>([1, 120]);
+    for (const at of steps)
+      for (let n = at - WINDOW; n <= at + 2; n++)
+        if (n >= 1 && n <= 120) lengths.add(n);
     let low = 0;
     let pagesSeen = new Set<number>();
-    for (let n = 1; n <= 120; n++) {
-      const r = await renderStatement({
-        ...out.statement,
-        lines: Array.from({ length: n }, () => line),
-      });
+    for (const n of [...lengths].sort((x, y) => x - y)) {
+      const r = await render(n);
       pagesSeen.add(r.pages);
       low += r.boxes.filter(
         (b) => !/^Trang \d+$/.test(b.text) && b.y < 42 - 0.01
       ).length;
     }
+    t.ok(steps.length >= 2, `page steps found at ${steps.join(', ')}`);
     t.equal(
       low,
       0,
-      'no string but the page number below the bottom margin, for 1–120 lines'
+      `no string but the page number below the bottom margin, for 1, 120 and ${WINDOW} lengths before each page step (${lengths.size} lengths)`
     );
     t.ok(
       pagesSeen.has(1) && pagesSeen.has(2) && pagesSeen.has(3),

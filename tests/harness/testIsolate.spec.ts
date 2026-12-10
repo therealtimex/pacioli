@@ -114,3 +114,20 @@ test('isolate: the run folder removed from outside: the run goes on, the file fa
   );
   t.end();
 });
+
+test('isolate: a page compiled by one file is forgotten before the next (core r103: shards group files anew)', (t) => {
+  const files = [fixture('sfcFirst'), fixture('sfcSecond')];
+  const on = runTape(true, files);
+  t.equal(on.status, 0, 'with the harness: the second file sees no page');
+  t.ok(
+    /^ok \d+ nothing compiled by the file before$/m.test(on.tap),
+    'the check ran'
+  );
+  const off = runTape(false, files);
+  t.notEqual(off.status, 0, 'without it the page is still cached (control)');
+  t.ok(
+    /^not ok \d+ nothing compiled by the file before$/m.test(off.tap),
+    'and the check names it'
+  );
+  t.end();
+});

@@ -442,6 +442,12 @@ test('3. get_deposit_schedule: the $100,000 day, then semiweekly; a quarter keep
     stated.notes.some((n: string) => n.includes('states semiweekly')),
     'a stated schedule the books disagree with is said'
   );
+  // core r102: the note names what the books give and why, never null.
+  t.deepEqual(
+    stated.notes.filter((n: string) => n.startsWith('The company states')),
+    ['The company states semiweekly; the books give monthly (lookback).'],
+    'the note says what the books give, and from what'
+  );
 });
 
 test("3b. core-dev's reading S3-1: a $100,000 day on a quarter's last day", async (t) => {

@@ -659,6 +659,77 @@ test('the shape: on a first day, a closing entry is the year start only (4211 an
 });
 
 /* ================================================================== */
+/* core r102: verifier-2 r64 S3 1 and 2 (mutants Y1, Y5)              */
+/* ================================================================== */
+
+test('r64 S3 1 (Y1): a cancelled year start is missing again', async (t) => {
+  // The catch-up company is caught up: 2027-01-01's year start is posted.
+  const [start] = (await Y.yearStartEntryNames(c, {
+    date: '2027-01-01',
+  })) as string[];
+  const req = await C.write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: start,
+    action: 'cancel',
+  });
+  await decideApproval(c, req.approval.id, approve, APPROVER_TOKEN);
+  const doc = await c.doc.getDoc('JournalEntry', start, {
+    skipDocumentCache: true,
+  });
+  await doc.cancel();
+  const check = await C.read('get_period_close_check', {
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+  });
+  t.deepEqual(
+    check.yearStart?.missing,
+    [{ fiscalYearEnd: '2026-12-31', date: '2027-01-01', amount: '800000.00' }],
+    'listed as missing again'
+  );
+});
+
+test('r64 S3 2 (Y5): a close with an earlier year start missing: three drafts, the year start skipped', async (t) => {
+  await C.year(
+    'C27',
+    ['2027-03-10', '2027-04-10'],
+    '400000',
+    '100000',
+    CODES_A
+  );
+  const close = await closeTool(C, '2027-12-31');
+  t.deepEqual(
+    [
+      (close.drafts as Any[]).length,
+      (close.entries as Any[]).some((e) => e.purpose === 'yearStart'),
+      close.yearStart?.skipped?.code,
+      /2027-01-01/.test(String(close.yearStart?.skipped?.message)),
+    ],
+    [3, false, 'CLOSING_YEAR_START_EARLIER_MISSING', true],
+    `three drafts; skipped, naming the earlier: ${close.yearStart?.skipped?.message}`
+  );
+  await C.post(draftNames(close));
+  // Y1's other half: the cancelled one is drafted again, then this year's.
+  const again = await closeTool(C, '2026-12-31', { yearStartOnly: true });
+  t.deepEqual(
+    [(again.entries as Any[]).map((e) => e.purpose), again.yearStart.amount],
+    [['yearStart'], '800000.00'],
+    'yearStartOnly drafts the cancelled one again: 800,000'
+  );
+  await C.post(draftNames(again));
+  const next = await closeTool(C, '2027-12-31', { yearStartOnly: true });
+  t.equal(next.yearStart.amount, '300000.00', '2028-01-01: 300,000');
+  await C.post(draftNames(next));
+  t.deepEqual(
+    [
+      await C.credit('4211', '2028-01-01'),
+      await C.credit('4212', '2028-01-01'),
+    ],
+    [1600000, 0],
+    'caught up again: 4211 1,600,000, 4212 0'
+  );
+});
+
+/* ================================================================== */
 /* Other countries: the closing drafts byte for byte as before         */
 /* ================================================================== */
 

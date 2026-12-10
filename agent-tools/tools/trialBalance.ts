@@ -29,7 +29,7 @@ const input = s.object({
   ),
   excludeClosingEntries: s.optional(
     s.boolean(
-      'Leave out posted closing entries, e.g. for a closed year\'s income and expense movements (default false: the trial balance counts them): those typed "Closing Entry" and the closes recognised by their accounts, the rule get_profit_and_loss and the cash flow and equity statements use (#49; a close on a month\'s or the fiscal year\'s last day, TT133\'s entries through 911 included).'
+      'Leave out posted closing entries, e.g. for a closed year\'s income and expense movements (default false: the trial balance counts them): those typed "Closing Entry" and the closes recognised by their accounts, the rule get_profit_and_loss and the cash flow and equity statements use (#49; a close on a month\'s or the fiscal year\'s last day, TT133\'s entries through 911 included). A Vietnamese year start, the Closing Entry dated a fiscal year\'s first day that moves last year\'s 4212 to 4211, is a closing entry too, so over a new year it is left out and 4211/4212 read as before it.'
     )
   ),
   closingAccounts: s.optional(

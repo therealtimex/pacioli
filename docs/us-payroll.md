@@ -39,6 +39,7 @@ Pacioli doesn't calculate US withholding. A payroll provider does that, and Paci
 
 - **On the Standard chart,** the liabilities sit in a group _Payroll Liabilities_ under _Current Liabilities_, not under _Duties and Taxes_: that group's Tax type is what the sales-tax templates use.
 - **Clashes:** an account that exists with another meaning (another parent, or a group, or the number taken) is reported in `clashes` and left alone.
+- **The nonprofit chart is for 501(c)(3) organizations only** (the lead's decision, 2026-12-10). A 501(c)(3) organization owes no FUTA (IRC §3306(c)(8); Pub 15 §15, "Exempt organizations"), so the chart has no FUTA account and payroll computes none. Another 501(c) organization, such as a 501(c)(4) or (6), owes FUTA. Pacioli doesn't support it yet, and will when there is demand (as with #100–#105). The setup help says so, and so do the payroll answers: `US_NONPROFIT_NO_FUTA` in `notes` of `usPayrollLiabilities` and `usDepositSchedule`, and the `us-payroll` preset's description.
 
 ## A run (`PayrollRun`, `models/payroll/payrollRun.ts`)
 
@@ -71,7 +72,7 @@ They're **listed, never refused**: the provider's figures stand. The tolerance i
 
 ## What's owed, by agency (`models/payroll/us/liabilities.ts`)
 
-`usPayrollLiabilities(fyo, { from, to })` gives, for the IRS (Form 941: federal withholding, Social Security, Medicare), the IRS (Form 940: FUTA), each state (unemployment and withholding) and each locality:
+`usPayrollLiabilities(fyo, { from, to })` gives, for the IRS (Form 941: federal withholding, Social Security, Medicare), the IRS (Form 940: FUTA), each state (unemployment and withholding) and each locality. On the nonprofit chart there is no Form 940, and `notes` says why. For each it gives:
 
 - the balance at the start;
 - what accrued and what was paid in the period;

@@ -186,6 +186,40 @@ test('1. print_accounting_book: a TT132 year refused; the read keeps its note; a
     'TT132_YEAR_NOT_PRINTED',
     'a period across the year end, partly TT132: refused too'
   );
+  // verifier-2 S3 4: a period with a TT132 span and a TT58 span (P: group
+  // 4, group 1 from 2026-12-15, which doesn't keep S2d, group 4 again from
+  // 2027-01-10).
+  const P = await company();
+  await setGroup(P, 'deduction', 'taxableIncome', '2026-06-01');
+  const g1p = await setGroup(
+    P,
+    'revenuePercent',
+    'revenuePercent',
+    '2026-12-15'
+  );
+  const g4p = await setGroup(P, 'deduction', 'taxableIncome', '2027-01-10');
+  t.deepEqual(
+    [g1p.status, g4p.status],
+    [200, 200],
+    'P: group 1 from 2026-12-15, 4 from 2027-01-10'
+  );
+  const pGot = await read(P, 'get_accounting_book', {
+    book: 'VN-S2d-DNSN',
+    fromDate: '2026-12-01',
+    toDate: '2027-01-31',
+  });
+  const pRef = await refusal(
+    read(P, 'print_accounting_book', {
+      book: 'VN-S2d-DNSN',
+      fromDate: '2026-12-01',
+      toDate: '2027-01-31',
+    })
+  );
+  t.deepEqual(
+    [pGot.micro.spans.map((x: Any) => x.regime), pRef?.reason],
+    [['TT132', 'TT58'], 'TT132_YEAR_NOT_PRINTED'],
+    'a TT132 span and a TT58 span: refused (one TT132 day is enough)'
+  );
   const pdf = await read(A, 'print_accounting_book', {
     book: 'VN-S2d-DNSN',
     fromDate: '2027-01-01',
@@ -240,8 +274,9 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       s27.lastFiscalYear.toDate,
       s27.lastFiscalYear.posted,
       s27.lastFiscalYear.fullYear,
+      s27.lastFiscalYear.fullYearBasis,
       Number(s27.lastFiscalYear.revenue),
-      s27.eligibility.inputs.revenue,
+      Number(s27.eligibility.inputs.revenue),
       Number(s27.eligibility.inputs.capital),
       s27.eligibility.inputs.capitalAsOf,
       s27.eligibility.verdict,
@@ -252,16 +287,27 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       '2026-01-01',
       '2026-12-31',
       true,
-      false,
+      true,
+      'setupFiscalYear',
       500_000_000,
-      null,
+      500_000_000,
       500_000_000,
       '2026-12-31',
       'meets',
       'preview',
       true,
     ],
-    'A, books from 2026-06-15 (under a year): no revenue for the note (Điều 9(2)); capital at the last quarter end; meets; a preview'
+    'A, set up on 2026-01-01, first posting 2026-06-15: a full year by setup (verifier-2 S3 2); its revenue and year-end capital; meets; a preview'
+  );
+  t.deepEqual(
+    [
+      s27.statements.due,
+      s27.statements.forms,
+      s27.statements.dueDays,
+      s27.statements.tool,
+    ],
+    [true, ['VN-B01-DNSN', 'VN-B02-DNSN'], 90, 'get_statutory_form'],
+    'group 4: B01/B02-DNSN within 90 days, read with get_statutory_form (S3 5)'
   );
   const over = await read(A, 'get_micro_status', {
     asOf: '2027-02-10',
@@ -317,6 +363,11 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
     ],
     'group 1: no return in Pacioli for a % of revenue method, and no form named'
   );
+  t.deepEqual(
+    [s1.statements.due, s1.statements.forms, may.statements.due],
+    [false, [], null],
+    'group 1: no statements to submit; no group: not said'
+  );
   const other = await company('tt133');
   const o = await read(other, 'get_micro_status', {});
   t.deepEqual(
@@ -364,6 +415,42 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
     [20_000_000_000, 22_000_000_000, 'doesNotMeet', false],
     'C with 20 billion of 511: revenue over 10 billion, capital over 3: does not meet; over 1 billion'
   );
+  // Under a year: asked in 2026, set up on 2026-01-01, so 2025 isn't a year
+  // it kept; capital at the last quarter end.
+  const cUnder = await read(C, 'get_micro_status', {
+    ...ask,
+    asOf: '2026-11-15',
+  });
+  t.deepEqual(
+    [
+      cUnder.lastFiscalYear.fullYear,
+      cUnder.lastFiscalYear.fullYearBasis,
+      cUnder.eligibility.inputs.revenue,
+      Number(cUnder.eligibility.inputs.capital),
+      cUnder.eligibility.inputs.capitalAsOf,
+    ],
+    [false, null, null, 22_000_000_000, '2026-09-30'],
+    'C asked on 2026-11-15: under a year, no revenue, capital at 2026-09-30'
+  );
+
+  // verifier-2 S3 3: Decree 141's base takes 515 and 711 too. E: 980
+  // million of 511 (under 1 billion alone) and 50 million of 711.
+  const E = await company();
+  await journal(E, '2026-01-05', [
+    ['1111', 1_030_000_000],
+    ['5111', -980_000_000],
+    ['711', -50_000_000],
+  ]);
+  const e = await read(E, 'get_micro_status', { asOf: '2027-02-10' });
+  t.deepEqual(
+    [
+      Number(e.lastFiscalYear.revenue),
+      Number(e.lastFiscalYear.totalRevenue),
+      e.citExemption.atMostByFigures,
+    ],
+    [980_000_000, 1_030_000_000, false],
+    'E: 511 alone is under 1 billion, with 711 over: not at most 1 billion'
+  );
 });
 
 test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_entry; refusals', async (t) => {
@@ -404,6 +491,50 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     ),
     [null, true, true, null],
     'the 1521 lines say S2c also needs the opening stock (core-dev-2)'
+  );
+  // agent r194 (verifier-2 r126 S3 1): a second opening, the same day or
+  // later, while this draft is live: two approved would double every
+  // balance. The same call again (its idempotency key) is still the draft.
+  const second = await refusal(
+    write(B, 'create_draft_opening_from_tt132', {
+      date: '2027-01-01',
+      balances: [
+        { tt132: '1111', amount: '5000' },
+        { tt132: '4111', amount: '5000' },
+      ],
+    })
+  );
+  const laterDay = await refusal(
+    write(B, 'create_draft_opening_from_tt132', {
+      date: '2027-01-05',
+      balances: [
+        { tt132: '1111', amount: '5000' },
+        { tt132: '4111', amount: '5000' },
+      ],
+    })
+  );
+  t.deepEqual(
+    [second?.code, second?.reason, laterDay?.code, laterDay?.reason],
+    ['CONFLICT', 'OPENING_EXISTS', 'CONFLICT', 'OPENING_EXISTS'],
+    'a second opening the same day or later: refused, OPENING_EXISTS'
+  );
+  const same = {
+    idempotencyKey: 'micro-agent-replay-1',
+    agentId: 'micro-agent',
+    reason: 'replay',
+    date: '2027-01-01',
+    balances: [
+      { tt132: '1111', amount: '7000' },
+      { tt132: '4111', amount: '7000' },
+    ],
+  };
+  const C2 = await company();
+  const first = await read(C2, 'create_draft_opening_from_tt132', same);
+  const replay = await read(C2, 'create_draft_opening_from_tt132', same);
+  t.equal(
+    replay.name,
+    first.name,
+    'the same call again: the same draft, not refused'
   );
   const started = await refusal(
     write(A, 'create_draft_opening_from_tt132', {
@@ -461,7 +592,7 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     'a tt133 not among the candidates: refused'
   );
   const unbalanced = await refusal(
-    write(B, 'create_draft_opening_from_tt132', {
+    write(await company(), 'create_draft_opening_from_tt132', {
       date: '2027-01-01',
       balances: [{ tt132: '1111', amount: '1000' }],
     })

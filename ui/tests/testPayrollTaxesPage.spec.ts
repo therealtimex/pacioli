@@ -698,6 +698,55 @@ test('103p v2 g3 (Product/UX S3-2): the $2,500 rule’s prior-quarter caveat, in
   t.end();
 });
 
+/*
+ * core r102b (Product/UX r102 S2): on the nonprofit chart there's no Form
+ * 940, and the page says why, once: the chart is for 501(c)(3)
+ * organizations, which owe no FUTA. Not on any other company.
+ */
+test('core r102b: a nonprofit is told why there is no Form 940; a Standard-chart company isn’t', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const s = asOwner(lang);
+    s.companyView = { ...COMPANY_VIEW, reportingPack: 'us-nonprofit' } as Any;
+    const m = words(lang);
+    const page = await mountPage(PAGE, {
+      route: '/payroll-taxes?year=2026&quarter=1',
+      mocks: mocked(PAYROLL_Q1_LATE, []),
+    });
+    try {
+      await settle(8);
+      t.equal(
+        page.text('payroll-taxes-no-futa'),
+        m['payrollTaxes.noFuta'],
+        `${lang}: the nonprofit line`
+      );
+      t.ok(
+        m['payrollTaxes.noFuta'].includes('501(c)(3)') &&
+          m['payrollTaxes.noFuta'].includes('FUTA') &&
+          m['payrollTaxes.noFuta'].includes('940'),
+        `${lang}: 940, 501(c)(3) and FUTA in it`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  asOwner('en');
+  const page = await mountPage(PAGE, {
+    route: '/payroll-taxes?year=2026&quarter=1',
+    mocks: mocked(PAYROLL_Q1_LATE, []),
+  });
+  try {
+    await settle(8);
+    t.equal(
+      page.byTest('payroll-taxes-no-futa').length,
+      0,
+      'Standard chart: no such line'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
 test('103p: teardown', (t) => {
   if (shared && saved) Object.assign(shared.session, saved);
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');

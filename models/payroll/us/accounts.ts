@@ -24,6 +24,23 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { reportingPack, US_NONPROFIT } from 'models/statements/packWords';
 
+/**
+ * core r102 (the lead's decision on agent r185 round 2, 2026-12-10): the US
+ * nonprofit chart, and its payroll, are for 501(c)(3) organizations only.
+ * Another 501(c) organization owes FUTA, which this chart has no account
+ * for, so it waits for demand. The words every payroll answer and the
+ * setup help give.
+ */
+export const US_NONPROFIT_NO_FUTA =
+  "FUTA isn't computed: Pacioli's US nonprofit chart is for 501(c)(3) organizations, which owe no FUTA (IRC §3306(c)(8); Pub 15 §15, \"Exempt organizations\"). Another 501(c) organization owes FUTA, and Pacioli doesn't support it yet.";
+
+/** The no-FUTA words for a company on the US nonprofit chart, else null. */
+export async function usNoFutaNote(fyo: Fyo): Promise<string | null> {
+  return (await reportingPack(fyo)) === US_NONPROFIT
+    ? US_NONPROFIT_NO_FUTA
+    : null;
+}
+
 export type PayrollAccountsCode =
   | 'NOT_US'
   | 'CHART_UNKNOWN'

@@ -849,7 +849,10 @@ for (const lang of LANGS) {
         'the reader’s words beside it outside Vietnamese'
       );
       t.ok(
-        flat(row('A1')).includes(m['citReturn.from.A1']),
+        // ui r148: the form is named (B02-DNN on this Circular 133 company).
+        flat(row('A1')).includes(
+          m['citReturn.from.A1'].replace('{form}', 'B02-DNN')
+        ),
         '[A1]: from B02-DNN line 50'
       );
       t.equal(

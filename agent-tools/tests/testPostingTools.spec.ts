@@ -187,7 +187,10 @@ const keyOf = (fn: ts.Node, env: Bindings) =>
   ].join(' ');
 
 const reached = new Map<string, Set<string>>();
-const visiting = new Set<string>();
+/** Tarjan's walk: the keys being walked, with their order, and their sets so far. */
+const onStack = new Map<string, number>();
+const stack: { key: string; mine: Set<string> }[] = [];
+let order = 0;
 
 /**
  * The postings a function reaches, through the functions it calls.
@@ -198,21 +201,30 @@ const visiting = new Set<string>();
  * - A parameter called with nothing bound for it (a factory's tool calling
  *   the function the factory was made with) follows what every call of the
  *   factory passes for it.
- * Returns whether a cycle cut the walk, so a partial answer isn't kept.
+ * Each (function, bindings) is walked once across all the tools (brief 10
+ * H3a, agent r194): functions calling each other in a cycle reach the
+ * same postings, so when the cycle's first function finishes, every
+ * function in it keeps the union (Tarjan's strongly connected components).
+ * Before, a walk cut by a cycle kept nothing and was walked again from
+ * every tool, 98 s of the spec's 102. Returns the lowest order the walk
+ * reached back to (Infinity when it is finished).
  */
-function reach(fn: ts.Node, env: Bindings, out: Set<string>): boolean {
+function reach(fn: ts.Node, env: Bindings, out: Set<string>): number {
   const key = keyOf(fn, env);
   const known = reached.get(key);
   if (known) {
     for (const s of known) out.add(s);
-    return false;
+    return Infinity;
   }
-  if (visiting.has(key)) return true;
-  visiting.add(key);
+  const open = onStack.get(key);
+  if (open !== undefined) return open;
+  const index = order++;
+  onStack.set(key, index);
   const mine = new Set<string>();
-  let cut = false;
+  stack.push({ key, mine });
+  let low = index;
   const into = (target: ts.Node, with_: Bindings) => {
-    if (reach(target, with_, mine)) cut = true;
+    low = Math.min(low, reach(target, with_, mine));
   };
   const callParameter = (p: ts.ParameterDeclaration, here: Bindings) => {
     for (const c of here.get(p) ?? argumentsFor(p)) invoke(c);
@@ -268,10 +280,22 @@ function reach(fn: ts.Node, env: Bindings, out: Set<string>): boolean {
     ts.forEachChild(n, visit);
   };
   ts.forEachChild(fn, visit);
-  visiting.delete(key);
-  if (!cut) reached.set(key, mine);
-  for (const s of mine) out.add(s);
-  return cut;
+  if (low === index) {
+    // The cycle's first function: all of it reaches the same postings.
+    const members: { key: string; mine: Set<string> }[] = [];
+    let m;
+    do {
+      m = stack.pop()!;
+      members.push(m);
+    } while (m.key !== key);
+    const all = new Set(members.flatMap((x) => [...x.mine]));
+    for (const x of members) {
+      onStack.delete(x.key);
+      reached.set(x.key, all);
+    }
+    for (const s of all) out.add(s);
+  } else for (const s of mine) out.add(s);
+  return low;
 }
 
 const reachOf = (fn: ts.Node) => {
