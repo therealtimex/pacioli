@@ -670,6 +670,82 @@ test('r132b item 1 (Product/UX r132 S3-1): the ledger names the Opening Entry in
   }
 });
 
+test('r132b item 2 (Product/UX r132 S3-2): a period that never touches the status’s days says every day is another status’s', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signedIn(lang, 'household');
+    const m = words(lang);
+    // S2c-HKD's status keeps it from 07-01; January to June are all before.
+    const page = await mountPage(BOOKS, {
+      route: '/books?book=VN-S2c-HKD&from=2026-01-01&to=2026-06-30',
+      mocks: mocks(answer(HOUSEHOLD_LIST)),
+    });
+    await settle(12);
+    const line = page.one('book-status-days-mixed');
+    t.deepEqual(
+      [
+        line?.props['data-outside'],
+        flat(line).startsWith(m['books.statusDaysOutside'].split('{from}')[0]),
+        flat(line).includes(m['books.statusDaysOutside'].split('{to}')[1]),
+        hrefs(line).find((h) => h.includes('book=')),
+      ],
+      [
+        'yes',
+        true,
+        true,
+        '/books?book=VN-S2c-HKD&from=2026-07-01&to=2026-12-31',
+      ],
+      `${lang}: outside those days, said so; the same link`
+    );
+    page.unmount();
+  }
+  // Overlapping: still "also … mix".
+  signedIn('en', 'household');
+  const wide = await mountPage(BOOKS, {
+    route: '/books?book=VN-S2c-HKD&from=2026-06-01&to=2026-07-31',
+    mocks: mocks(answer(HOUSEHOLD_LIST)),
+  });
+  await settle(12);
+  t.equal(
+    wide.one('book-status-days-mixed')?.props['data-outside'],
+    'no',
+    'a period across the change: the "mix" words'
+  );
+  wide.unmount();
+});
+
+test('r132b item 3 (Product/UX r132 S4-1): after "Open it on those days", focus goes to the line that replaces it', async (t) => {
+  signedIn('en', 'household');
+  const doc = (globalThis as unknown as { document?: Any }).document;
+  const page = await mountPage(BOOKS, {
+    route: '/books?book=VN-S2c-HKD&from=2026-01-01&to=2026-12-31',
+    mocks: mocks(answer(HOUSEHOLD_LIST)),
+  });
+  await settle(12);
+  const focused: string[] = [];
+  const d = (globalThis as unknown as { document: Any }).document;
+  const was = d.getElementById;
+  d.getElementById = (id: string) => ({
+    focus: () => focused.push(id),
+  });
+  try {
+    await page.push('/books?book=VN-S2c-HKD&from=2026-07-01&to=2026-12-31');
+    await settle(12);
+    t.deepEqual(
+      [focused, !!page.one('book-status-days')],
+      [['book-status-days'], true],
+      'the status days line, focused'
+    );
+    focused.length = 0;
+    await page.push('/books?book=VN-S2c-HKD&from=2026-07-01&to=2026-12-31&x=1');
+    await settle(12);
+    t.deepEqual(focused, [], 'not again while it stays on those days');
+  } finally {
+    d.getElementById = was;
+    page.unmount();
+  }
+  t.ok(doc, 'the page ran with the harness’s document');
+});
+
 test('r131b: teardown: the session as found, the globals this file added removed', (t) => {
   if (shared && saved) {
     const { decider, ...rest } = saved as Any;
