@@ -136,60 +136,22 @@ export async function usForm940Preview(
   const futaAccount = l.accounts.futa;
   const notes: string[] = [];
 
-  const runs = [...l.runsByEntry.values()]
-    .filter((r) => r.payDate >= from && r.payDate <= to)
-    .sort((x, z) => (x.payDate + x.name).localeCompare(z.payDate + z.name));
-
-  // Lines 3 and 7, and each run's state.
-  const net = plus(fraction(y.futaRate), fraction(y.futaMaxCredit), -1n);
-  let l3 = 0n;
-  let l7 = 0n;
-  const lacking: string[] = [];
-  const byState = new Map<string, bigint>();
-  const unallocated: Form940Preview['unallocated'] = [];
-  const byQuarter = new Map<string, bigint>();
-  let runFuta = 0n;
-  for (const r of runs) {
-    const gross = columnOf(r.columns, 'gross_pay');
-    const fw = columnOf(r.columns, 'futa_wages');
-    const futa = columnOf(r.columns, 'futa');
-    if (gross) l3 += cents(gross.total);
-    else lacking.push(`${r.name} (gross_pay)`);
-    if (!fw) {
-      lacking.push(`${r.name} (futa_wages)`);
-      continue;
-    }
-    const w = cents(fw.total);
-    l7 += w;
-    if (futa) runFuta += cents(futa.total);
-    const qq = quarterOf(r.payDate);
-    byQuarter.set(qq, (byQuarter.get(qq) ?? 0n) + w);
-    const states = r.columns
-      .map((c) => /^suta_([A-Z]{2})$/.exec(c.column)?.[1])
-      .filter((s): s is string => Boolean(s));
-    if (states.length === 1)
-      byState.set(states[0], (byState.get(states[0]) ?? 0n) + w);
-    else if (w !== 0n)
-      unallocated.push({ run: r.name, futaWages: toAmount(w), states });
-  }
-  const l6 = l3 - l7;
-  const l8 = times(l7, net);
-
-  // Schedule A and line 11.
-  const scheduleA = [...byState.entries()]
-    .filter(([st]) => y.futaCreditReductions[st])
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([state, w]) => {
-      const reduction = y.futaCreditReductions[state];
-      return {
-        state,
-        futaWages: toAmount(w),
-        reduction,
-        amount: toAmount(times(w, reduction)),
-      };
-    });
-  const l11 = scheduleA.reduce((s, a) => s + cents(a.amount), 0n);
-  const l12 = l8 + l11;
+  const {
+    runs,
+    l3,
+    l6,
+    l7,
+    l8,
+    l11,
+    l12,
+    lacking,
+    byState,
+    byQuarter,
+    unallocated,
+    runFuta,
+    scheduleA,
+    net,
+  } = futaLines(l, y, from, to);
   const states = [...byState.keys()].sort();
 
   // Part 5: each quarter's FUTA at 0.6%; the credit reduction in Q4.
@@ -445,5 +407,88 @@ export async function usForm940Preview(
     },
     ties,
     notes,
+  };
+}
+
+/**
+ * A year's lines 3 to 12 from its runs (by pay date). Also used for the
+ * years before the one shown, so a deposit that cleared an earlier year's
+ * form isn't counted again (core-verify r67 R1).
+ */
+function futaLines(
+  l: Awaited<ReturnType<typeof readPayrollLedger>>,
+  y: ReturnType<typeof usPayrollYear>,
+  from: string,
+  to: string
+) {
+  const runs = [...l.runsByEntry.values()]
+    .filter((r) => r.payDate >= from && r.payDate <= to)
+    .sort((x, z) => (x.payDate + x.name).localeCompare(z.payDate + z.name));
+
+  // Lines 3 and 7, and each run's state.
+  const net = plus(fraction(y.futaRate), fraction(y.futaMaxCredit), -1n);
+  let l3 = 0n;
+  let l7 = 0n;
+  const lacking: string[] = [];
+  const byState = new Map<string, bigint>();
+  const unallocated: Form940Preview['unallocated'] = [];
+  const byQuarter = new Map<string, bigint>();
+  let runFuta = 0n;
+  for (const r of runs) {
+    const gross = columnOf(r.columns, 'gross_pay');
+    const fw = columnOf(r.columns, 'futa_wages');
+    const futa = columnOf(r.columns, 'futa');
+    if (gross) l3 += cents(gross.total);
+    else lacking.push(`${r.name} (gross_pay)`);
+    if (!fw) {
+      lacking.push(`${r.name} (futa_wages)`);
+      continue;
+    }
+    const w = cents(fw.total);
+    l7 += w;
+    if (futa) runFuta += cents(futa.total);
+    const qq = quarterOf(r.payDate);
+    byQuarter.set(qq, (byQuarter.get(qq) ?? 0n) + w);
+    const states = r.columns
+      .map((c) => /^suta_([A-Z]{2})$/.exec(c.column)?.[1])
+      .filter((s): s is string => Boolean(s));
+    if (states.length === 1)
+      byState.set(states[0], (byState.get(states[0]) ?? 0n) + w);
+    else if (w !== 0n)
+      unallocated.push({ run: r.name, futaWages: toAmount(w), states });
+  }
+  const l6 = l3 - l7;
+  const l8 = times(l7, net);
+
+  // Schedule A and line 11.
+  const scheduleA = [...byState.entries()]
+    .filter(([st]) => y.futaCreditReductions[st])
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([state, w]) => {
+      const reduction = y.futaCreditReductions[state];
+      return {
+        state,
+        futaWages: toAmount(w),
+        reduction,
+        amount: toAmount(times(w, reduction)),
+      };
+    });
+  const l11 = scheduleA.reduce((s, a) => s + cents(a.amount), 0n);
+  const l12 = l8 + l11;
+  return {
+    net,
+    runs,
+    l3,
+    l6,
+    l7,
+    l8,
+    l11,
+    l12,
+    lacking,
+    byState,
+    byQuarter,
+    unallocated,
+    runFuta,
+    scheduleA,
   };
 }
