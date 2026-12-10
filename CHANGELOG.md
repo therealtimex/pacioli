@@ -2,7 +2,9 @@
 
 Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`, 0.37.0, stays as Frappe Books left it, because it decides which patches a company file runs (see [`docs/versioning.md`](docs/versioning.md)).
 
-## Unreleased
+## v0.4.8 (preview), 2026-12-09
+
+For Vietnam: the tax returns as previews for a preparer, not filings: VAT (01/GTGT), income tax withheld from wages (05/KK-TNCN and the year's 05/QTT-TNCN), the CIT quarters and the year's 03/TNDN, and the foreign contractor tax return (01/NTNN) (#109); the Circular 133 accounting books with CSV and PDF, the account balances table, the cash flow statement and the notes to the financial statements (#108); the Circular 99/2025 chart for enterprises on the new regime (#110); and e-invoices issued on approval, built but not switched on for any company yet (#114). A company says at setup what kind of organization it is (#107, #98). For the United States: importing a payroll run with the US preset, and the payroll tax rates and checks on a run (#103). The till sells faster (#97), and report pages read their period once, in the company's time zone, also around New Year.
 
 ### Added
 - **United States: importing a payroll run with the US preset** ([#103](https://github.com/therealtimex/pacioli/issues/103), agent r185). `set_payroll_mapping` takes `preset: "us-payroll"` for a US company, with the states and localities it pays in.
