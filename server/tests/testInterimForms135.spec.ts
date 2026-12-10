@@ -568,6 +568,23 @@ test('r135: B01a-DN at the period’s end: B01-DN’s lines, but 420b the period
   t.end();
 });
 
+test('r136 item 2 (verifier-2 r135 S3-1, mutant N4): B01a-DN on a quarter closed through 911 (A’s 2025 Q4): 420b is the quarter’s profit, not what the close leaves', async (t) => {
+  const q4 = await read(A, 'get_statutory_form', {
+    form: 'VN-B01a-DN',
+    fromDate: '2025-10-01',
+    toDate: '2025-12-31',
+  });
+  t.deepEqual(
+    [
+      ['420', '420a', '420b'].map((c) => amount(q4, c, 'current')),
+      q4.checks.map((c: Any) => c.ties),
+    ],
+    [[M(56), M(26), M(30)], [true]],
+    '2025 Q4: 420 is 4212’s 56 after the close; 420b the sale of 30 in November, 420a the 26 before'
+  );
+  t.end();
+});
+
 test('r135: B03a-DN, the year to date only: B03-DN over the same dates', async (t) => {
   const q2 = await read(A, 'get_statutory_form', {
     form: 'VN-B03a-DN',
@@ -652,10 +669,7 @@ test('r135: books that start in May: the opening entry is brought in, not the qu
       b02a.lines.map((l: Any) => [l.code, l.amounts.current]),
       [amount(b02a, '01', 'current'), amount(b02a, '60', 'current')],
     ],
-    [
-      b02.lines.map((l: Any) => [l.code, l.amounts.current]),
-      [M(89), M(39)],
-    ],
+    [b02.lines.map((l: Any) => [l.code, l.amounts.current]), [M(89), M(39)]],
     'B02a’s quarter = B02-DN over Q2 (01 89, 60 39)'
   );
   t.end();
