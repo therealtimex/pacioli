@@ -141,7 +141,7 @@ let A: Fyo;
 
 test('setup: company A, micro, group 4 from 2026-06-01, 500 million of 2026 revenue', async (t) => {
   A = await company();
-  const g = await setGroup(A, 'deduction', 'taxableIncome', '2026-06-01');
+  const g = await setGroup(A, 'deduction', 'taxableIncome', '2027-01-01');
   t.equal(g.status, 200, `group 4 set (${String(g.payload?.error ?? '')})`);
   await journal(A, '2026-06-15', [
     ['1111', 500_000_000],
@@ -150,16 +150,18 @@ test('setup: company A, micro, group 4 from 2026-06-01, 500 million of 2026 reve
   t.end();
 });
 
-test('1. print_accounting_book: a TT132 year refused; the read keeps its note; a TT58 year prints', async (t) => {
-  const got = await read(A, 'get_accounting_book', {
-    book: 'VN-S2d-DNSN',
-    fromDate: '2026-06-01',
-    toDate: '2026-06-30',
-  });
-  t.deepEqual(
-    got.micro.spans.map((x: Any) => [x.regime, !!x.regimeNote]),
-    [['TT132', true]],
-    'get: the 2026 span is TT132, with its note'
+test('1. print_accounting_book: no Circular 58 book for a TT132 day (no group there since tools r147c); a TT58 year prints', async (t) => {
+  // tools r147c: a tax group never starts in a Circular 132 year (A's
+  // group 4 is from 2027-01-01), so a Circular 58 book has no span there:
+  // no TT58 book is read or printed for a TT132 day. The fix for r147c
+  // (fix/micro-agent-tt58) moved the group from 2026-06-01; the meaning of
+  // these pins (no Circular 58 book printed over a Circular 132 day) holds.
+  const got = await refusal(
+    read(A, 'get_accounting_book', {
+      book: 'VN-S2d-DNSN',
+      fromDate: '2026-06-01',
+      toDate: '2026-06-30',
+    })
   );
   const r = await refusal(
     read(A, 'print_accounting_book', {
@@ -169,60 +171,42 @@ test('1. print_accounting_book: a TT132 year refused; the read keeps its note; a
     })
   );
   t.deepEqual(
-    [r?.code, r?.reason, r?.field],
-    ['BUSINESS_RULE_VIOLATION', 'TT132_YEAR_NOT_PRINTED', 'fromDate'],
-    'print: refused, TT132_YEAR_NOT_PRINTED'
+    [got?.code, got?.reason, r?.code, r?.reason],
+    [
+      'BUSINESS_RULE_VIOLATION',
+      'BOOK_NOT_KEPT',
+      'BUSINESS_RULE_VIOLATION',
+      'BOOK_NOT_KEPT',
+    ],
+    'a TT132 year (2026-06): no group there, so the book is neither read nor printed'
   );
-  t.ok(
-    /2026-06-01\.\.2026-06-30/.test(r?.message ?? '') &&
-      /Q-116-2/.test(r?.message ?? ''),
-    'the refusal names the span and Q-116-2'
-  );
-  const across = await refusal(
-    read(A, 'print_accounting_book', {
-      book: 'VN-S2d-DNSN',
-      fromDate: '2026-12-01',
-      toDate: '2027-01-31',
-    })
-  );
-  t.equal(
-    across?.reason,
-    'TT132_YEAR_NOT_PRINTED',
-    'a period across the year end, partly TT132: refused too'
-  );
-  // verifier-2 S3 4: a period with a TT132 span and a TT58 span (P: group
-  // 4, group 1 from 2026-12-15, which doesn't keep S2d, group 4 again from
-  // 2027-01-10).
-  const P = await company();
-  await setGroup(P, 'deduction', 'taxableIncome', '2026-06-01');
-  const g1p = await setGroup(
-    P,
-    'revenuePercent',
-    'revenuePercent',
-    '2026-12-15'
-  );
-  const g4p = await setGroup(P, 'deduction', 'taxableIncome', '2027-01-10');
-  t.deepEqual(
-    [g1p.status, g4p.status],
-    [200, 200],
-    'P: group 1 from 2026-12-15, 4 from 2027-01-10'
-  );
-  const pGot = await read(P, 'get_accounting_book', {
+  const acrossGot = await read(A, 'get_accounting_book', {
     book: 'VN-S2d-DNSN',
     fromDate: '2026-12-01',
     toDate: '2027-01-31',
   });
-  const pRef = await refusal(
-    read(P, 'print_accounting_book', {
-      book: 'VN-S2d-DNSN',
-      fromDate: '2026-12-01',
-      toDate: '2027-01-31',
-    })
-  );
+  const across = await read(A, 'print_accounting_book', {
+    book: 'VN-S2d-DNSN',
+    fromDate: '2026-12-01',
+    toDate: '2027-01-31',
+  });
   t.deepEqual(
-    [pGot.micro.spans.map((x: Any) => x.regime), pRef?.reason],
-    [['TT132', 'TT58'], 'TT132_YEAR_NOT_PRINTED'],
-    'a TT132 span and a TT58 span: refused (one TT132 day is enough)'
+    [
+      acrossGot.micro.spans.map((x: Any) => [x.fromDate, x.toDate, x.regime]),
+      across.pages >= 1,
+    ],
+    [[['2027-01-01', '2027-01-31', 'TT58']], true],
+    'a period across the year end: only the TT58 span from 2027-01-01 is the book; no TT132 day in it'
+  );
+  // The TT132 span the refusal TT132_YEAR_NOT_PRINTED guards can't arise
+  // now: a group in a Circular 132 year is refused (verifier-2 r126 S3 4's
+  // mixed-span case, which needed one, can't be built).
+  const P = await company();
+  const g26 = await setGroup(P, 'deduction', 'taxableIncome', '2026-06-01');
+  t.deepEqual(
+    [g26.status, g26.payload?.details?.reason],
+    [422, 'TT132_YEAR'],
+    'a group in a Circular 132 year (2026-06-01): refused, TT132_YEAR'
   );
   const pdf = await read(A, 'print_accounting_book', {
     book: 'VN-S2d-DNSN',
@@ -477,8 +461,8 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
   });
   t.deepEqual(
     [may.regime, may.group, !!may.missing, may.returns, may.books],
-    ['TT132', null, true, [], []],
-    '2026-05-10: a TT132 year, no group yet (missing words), no returns'
+    ['TT132', null, false, [], []],
+    "2026-05-10: a TT132 year, no group yet, no returns; nothing asked for, since A's group 4 is already set from 2027-01-01, the first day one may apply (tools r147b)"
   );
   t.deepEqual(
     [
