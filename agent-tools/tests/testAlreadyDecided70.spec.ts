@@ -358,6 +358,87 @@ test('a batch: approve, then reject: refused with the same data', async (t) => {
   t.equal(await state(id, 'AgentApprovalBatch'), before, 'unchanged');
 });
 
+test('agent r199 (verifier-2 r130 S4-1, D1): a Delegate decided; another sign-in meets the refusal: the Delegate is named, never "the owner"', async (t) => {
+  const made = await makeCredential(
+    fyo,
+    { kind: 'approver', fullName: 'Example Delegate Witness' },
+    { approverId: 'human-1', approverKind: 'human', reason: 'issue 70 test' }
+  );
+  const ctx = {
+    id: 'main',
+    fyo: () => fyo,
+    approverToken: () => APPROVER_TOKEN,
+    agentToken: () => undefined,
+  };
+  const id = await requested('70.12');
+  // A Delegate decides with the owner key (no credential stored), as the
+  // owner's own decisions do: only its kind tells them apart.
+  const a = await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'delegate:spend-policy-v1',
+        approverKind: 'delegate',
+        reason: 'On the authority of Example Owner: under the spend policy.',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+  t.equal(a.status, 200, 'the Delegate approves');
+  const before = await state(id);
+  const b = await runInCompany(ctx, () =>
+    decide(id, 'reject', {
+      token: made.token,
+      approverId: 'Example Delegate Witness',
+    })
+  );
+  const d = b.payload.details ?? {};
+  t.deepEqual(
+    [b.status, d.reason, d.decidedBy, d.sameSignIn],
+    [
+      409,
+      'ALREADY_DECIDED',
+      {
+        name: 'delegate:spend-policy-v1',
+        approverKind: 'delegate',
+        approverId: 'delegate:spend-policy-v1',
+      },
+      false,
+    ],
+    'refused: named as the list labels the Delegate, not "the owner"'
+  );
+  t.equal(await state(id), before, 'unchanged');
+});
+
+test('agent r199 (verifier-2 r130 S4-2, D4): a blank approverId never reaches a decision, so the refusal never names one', async (t) => {
+  const id = await requested('70.13');
+  const blank = await decide(id, 'approve', { approverId: '   ' });
+  t.deepEqual(
+    [
+      blank.status,
+      blank.payload.code,
+      blank.payload.details?.issues?.[0]?.field ?? blank.payload.details?.field,
+    ],
+    [400, 'VALIDATION_ERROR', 'approverId'],
+    'a blank approverId: refused before deciding'
+  );
+  t.equal(
+    (await decide(id, 'approve')).status,
+    200,
+    'still pending, so it can be decided'
+  );
+  const decided = await decide(id, 'reject', { approverId: '' });
+  t.deepEqual(
+    [decided.status, decided.payload.code],
+    [400, 'VALIDATION_ERROR'],
+    'on a decided approval too: the blank id is refused first, not as ALREADY_DECIDED'
+  );
+});
+
 test('agent r198 (verifier r143 S3-1): a batch a named approver approved, re-decided by the owner: refused, no "Ask the agent"', async (t) => {
   const made = await makeCredential(
     fyo,

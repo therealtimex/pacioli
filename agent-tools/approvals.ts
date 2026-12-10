@@ -1815,6 +1815,10 @@ async function deciderName(
   }
 ): Promise<string> {
   const id = (rec.approverId ?? '').trim();
+  // `|| OWNER_WORD` is defensive: the decide route refuses an empty or blank
+  // approverId (VALIDATION_ERROR, s.string's min 1 after trim) before
+  // anything is decided, so a decided row always has one (pinned in
+  // testAlreadyDecided70, agent r199). Never an empty name.
   if (rec.approverCredential !== null || rec.approverKind === 'delegate')
     return id || OWNER_WORD;
   const owner = await ownerApproverName(fyo);
