@@ -1399,6 +1399,19 @@ test('r133 item 1: B, period close shows the opening and the year as Trial balan
   );
 });
 
+test('r133 item 1: C, no entry starts the books: the check’s trial balance as before, no openingEntries key', async (t) => {
+  const check = await read(C, 'get_period_close_check', YEAR);
+  const posted = await read(C, 'get_trial_balance', {
+    ...YEAR,
+    bookStartOpening: false,
+  });
+  t.deepEqual(
+    check.trialBalance,
+    { balanced: posted.balanced, totals: posted.totals },
+    'balanced and totals as posted, keys as before'
+  );
+});
+
 test('r133 item 1: B, the closing entries are byte-identical to the base’s (c5749ae8)', async (t) => {
   const out = await read(B, 'create_draft_closing_entries', {
     idempotencyKey: k('close'),
