@@ -49,6 +49,7 @@ import { getTrialBalance } from '../tools/trialBalance';
 import {
   booksStartDate,
   bookStartOpeningRowsOn,
+  moveBookStartOpening,
 } from 'reports/statements/ledger';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { ToolContext } from '../types';
@@ -307,6 +308,8 @@ export interface EvaluatedLine {
   checkOnly?: true;
   /** #108: filled in these columns only; blank (CSV, PDF) in the others. */
   onlyColumns?: FormColumn[];
+  /** core2 r127: who fills a line Pacioli leaves empty, in words. */
+  fill?: { local: string; en: string };
 }
 
 export async function evaluateForm(
@@ -413,13 +416,29 @@ export async function evaluateForm(
    * The rows a column reads: a position form's opening column with the
    * book-start opening entries (openingAt).
    */
+  /**
+   * core2 r127 (the lead's one book-start rule): a period form follows B01.
+   * The rows of the opening entries that start the books on the span's
+   * first day are its opening, never a movement (moveBookStartOpening):
+   * a movement table's opening column, not an increase (B09); no CIT paid
+   * out of an opening 3334 balance (B03's 16, the bookkeeper's v0.4.8
+   * finding); no profit out of an opening on income or expense; not left
+   * out by the coverage. Closing is unchanged. A position form's balances
+   * are left as they are.
+   */
   const columnRows = (span: ColumnSpan, byParty: boolean) =>
     def.kind === 'position' && span.key === 'opening'
       ? openingAt(span.toDate, byParty)
-      : trialBalance(span, byParty);
-  const trialBalance = async (span: ColumnSpan, byParty: boolean) => {
+      : trialBalance(span, byParty, def.kind === 'period');
+  const trialBalance = async (
+    span: ColumnSpan,
+    byParty: boolean,
+    bookStart = false
+  ) => {
     // By dates: a movement table's four columns read one trial balance.
-    const key = `${span.fromDate}|${span.toDate}|${byParty ? 1 : 0}`;
+    const key = `${span.fromDate}|${span.toDate}|${byParty ? 1 : 0}|${
+      bookStart ? 1 : 0
+    }`;
     if (!tbCache.has(key)) {
       const out = (await getTrialBalance.run(ctx, {
         fromDate: span.fromDate,
@@ -434,6 +453,13 @@ export async function evaluateForm(
             }
           : {}),
       })) as { accounts: TbRow[] };
+      if (bookStart)
+        await moveBookStartOpening(
+          ctx.fyo,
+          span.fromDate,
+          out.accounts,
+          byParty
+        );
       tbCache.set(key, out.accounts);
     }
     return tbCache.get(key)!;
@@ -761,6 +787,7 @@ export async function evaluateForm(
     trace: traces.get(l.code) ?? [],
     ...(l.checkOnly ? { checkOnly: true as const } : {}),
     ...(l.onlyColumns ? { onlyColumns: l.onlyColumns } : {}),
+    ...(l.fill && l.source.kind === 'none' ? { fill: l.fill } : {}),
   }));
 
   return {

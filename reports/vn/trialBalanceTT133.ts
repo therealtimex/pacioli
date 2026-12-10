@@ -30,10 +30,11 @@ export interface TrialBalanceInput {
   /** Include accounts with nothing in any column. Default false. */
   includeZero?: boolean;
   /**
-   * core2 r125: F01-DNN follows B01. When the books start on `fromDate`
-   * with an opening entry (#85's rule), that entry's rows are the opening,
-   * not the period's movements. Default false: get_trial_balance_tt133
-   * reads every row dated in the period as its movement.
+   * core2 r125/r127 (the lead's 12-09 ruling, one book-start rule): the
+   * trial balance follows B01. When the books start on `fromDate` with an
+   * opening entry (#85's rule), that entry's rows are the opening, not the
+   * period's movements. Default true (F01-DNN and get_trial_balance_tt133
+   * alike); false reads every row dated in the period as its movement.
    */
   bookStartOpening?: boolean;
 }
@@ -140,13 +141,14 @@ export async function getTrialBalanceTT133(
     return s;
   };
 
-  const openers = input.bookStartOpening
-    ? new Set(
-        (await bookStartOpeningRowsOn(fyo, fromDate)).map(
-          (r) => r.referenceName
+  const openers =
+    input.bookStartOpening ?? true
+      ? new Set(
+          (await bookStartOpeningRowsOn(fyo, fromDate)).map(
+            (r) => r.referenceName
+          )
         )
-      )
-    : new Set<string>();
+      : new Set<string>();
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: [
       'account',

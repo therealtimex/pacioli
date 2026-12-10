@@ -238,7 +238,9 @@ export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
       ...out.columns.map((c) =>
         csvLine([
           c.label?.local ?? c.key,
-          ...printed.map((l) => printedCell(l, c.key)),
+          ...printed.map((l) =>
+            printedCell(l, c.key, c.key === out.columns[0]?.key)
+          ),
         ])
       ),
     ].join('\n')}\n`;
@@ -257,7 +259,7 @@ export function formCsv(def: FormDefinition, out: EvaluatedForm): string {
         l.label.local,
         l.code,
         l.note ?? '',
-        ...out.columns.map((c) => printedCell(l, c.key)),
+        ...out.columns.map((c, i) => printedCell(l, c.key, i === 0)),
       ])
     ),
   ];

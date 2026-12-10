@@ -111,6 +111,7 @@ import {
   parseTrialBalance,
 } from 'agent-tools/imports/trialBalance';
 import { invokeAgentTool } from 'agent-tools/invoke';
+import { moveBookStartOpening } from 'reports/statements/ledger';
 import { parseCsv } from 'models/bank/csv';
 import Database from 'better-sqlite3';
 import { normalizeStatement } from 'agent-tools/imports/bankLayouts';
@@ -420,7 +421,8 @@ async function approveAndPost(
 }
 
 /**
- * get_trial_balance_tt133 (Spike 05) against get_trial_balance: it balances,
+ * get_trial_balance_tt133 (Spike 05) against get_trial_balance (its
+ * book-start opening moved as get_trial_balance_tt133 reads it): it balances,
  * every leaf equals the ledger's row for that account, and every parent is
  * the sum of its children (net opening and closing, gross period). Returns
  * the row count and the problems found (none when they agree).
@@ -432,6 +434,10 @@ async function tt133Problems(
 ): Promise<{ rows: number; problems: string[] }> {
   const tt = await read(fyo, 'get_trial_balance_tt133', { fromDate, toDate });
   const tb = await read(fyo, 'get_trial_balance', { fromDate, toDate });
+  // core2 r127 (one book-start rule): get_trial_balance_tt133 follows B01,
+  // so the opening entry that starts the books on fromDate is its opening;
+  // the ledger's trial balance is read the same way to compare.
+  await moveBookStartOpening(fyo, fromDate, tb.accounts, false);
   type Row = Record<string, string> & {
     account: string;
     accountNumber: string | null;

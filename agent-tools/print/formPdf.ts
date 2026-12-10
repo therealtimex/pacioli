@@ -136,8 +136,10 @@ export async function formPrintModel(
   const { def, out } = read;
   const when = `${formWhen(out)}; ${PREVIEW_WORDS.unit}: ${out.currency}`;
   const printed = out.lines.filter((l) => !l.checkOnly);
+  const first = out.columns[0]?.key;
   const cell = (l: typeof printed[number], column: string) => {
-    const v = printedCell(l, column);
+    const v = printedCell(l, column, column === first);
+    // core2 r127: the fill words pass formatAmount unchanged (not a number).
     return v === '' ? '' : amount(v);
   };
   if (def.layout === 'transposed') {

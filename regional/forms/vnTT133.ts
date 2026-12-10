@@ -28,6 +28,7 @@
  * its revenue and costs.
  */
 import type { AccountTerm, FormDefinition, FormLine } from './types';
+import { fillFor } from './fill';
 
 /**
  * Circular 133's forms: a Vietnamese chart with 911 and 4212 (the TT133
@@ -561,9 +562,11 @@ const INTEREST =
  *   operating go to 08 with the other adjustments: §2.4.4.1.2 names only the
  *   science and technology fund (356) for 08, so that is a choice for the
  *   review.
- * - 09 = 10 + … + 18, and 20 = 01 + 02 + 09, as the circular writes them
- *   (09's label says "before working capital changes"; its formula sums the
- *   changes): for the review.
+ * - 09 = 10 + … + 18, and 20 = 01 + 02 + 09, as the circular writes them:
+ *   its printed form heads 10–18 with "3. … 09" as it heads 03–08 with
+ *   "2. … 02". The Vietnamese label is the circular's heading, "profit
+ *   before working capital changes"; the English label says what 09 adds
+ *   (core2 r127, the bookkeeper's v0.4.8 note). For the review.
  * - 10–13 split #28's working capital by account code as §2.4.4.1.2 lists
  *   them; 131 and 331 are not split by party (a customer's advance stays in
  *   10, a supplier's in 12). 14 is 121 (trading securities), which #28 shows
@@ -662,7 +665,7 @@ export const VN_B03_DNN: FormDefinition = {
     sum(
       '09',
       '3. Lợi nhuận từ hoạt động kinh doanh trước thay đổi vốn lưu động',
-      '3. Operating profit before working capital changes (as the circular sums it: 10 to 18)',
+      '3. Changes in working capital and other operating cash flows (09 = 10 + … + 18)',
       '10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18'
     ),
     cf('10', '- Tăng, giảm các khoản phải thu', '- Change in receivables', [
@@ -1464,6 +1467,7 @@ const heading = (
   level,
   memo: true,
   source: { kind: 'none', reason },
+  ...(fillFor(reason) ? { fill: fillFor(reason) } : {}),
 });
 const NARRATIVE =
   'Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it.';
