@@ -24,7 +24,10 @@ import { invokeAgentTool } from 'agent-tools/invoke';
 import { AgentToolError } from 'agent-tools/errors';
 import { closeCore, resolveSetupWizardOptions } from 'server/core';
 import { parseCalendarDate } from 'utils/dates';
-import { defaultScheduleCLine } from 'regional/forms/usScheduleC';
+import {
+  defaultScheduleCLine,
+  unmappedWhy as scUnmappedWhy,
+} from 'regional/forms/usScheduleC';
 import {
   corpChart,
   equityMovements,
@@ -40,6 +43,7 @@ import {
   FORM_1120_YEARS,
   SCHEDULE_L_LINE_VALUES,
   installmentDues,
+  unmappedWhy as corpUnmappedWhy,
 } from 'regional/forms/usForm1120';
 import usAccount from 'schemas/regional/us/Account.json';
 
@@ -1121,6 +1125,60 @@ test('#102 part 2 (r139; verifier-2 r138e S3): a federal tax name that says neit
     ],
     '[name, Schedule C, Form 1120]: "Federal Taxes" listed for the company on both forms (never on 17 or 23); the provision names outside'
   );
+  // core2 r139c (Product/UX r139 S3, S4s): why, and the choice, in words
+  // for people; no tool name in the CSV.
+  const csv = (
+    (
+      await invokeAgentTool(W, 'get_form_1120_summary', {
+        taxYear: '2025',
+        format: 'csv',
+      })
+    ).result as Any
+  ).csv as string;
+  const why1120 =
+    'a federal tax that doesn’t say which: federal income tax isn’t deductible (outside; Schedule M-1 line 2), while a deductible federal tax (excise, highway use, fuel, FUTA) goes on line 17. Choose which this account is.';
+  const whyC =
+    'a federal tax that doesn’t say which: federal income tax isn’t deductible on Schedule C (outside), while a deductible federal tax (excise, highway use, FUTA) goes on line 23, and a federal fuel tax with the fuel (line 9). Choose which this account is.';
+  t.deepEqual(
+    [
+      c.unmapped.map((x: Any) => x.why),
+      c.tie.differences
+        .filter((d: Any) => d.kind === 'unmapped')
+        .map((d: Any) => d.why),
+      sc.unmapped.map((x: Any) => x.why),
+      sc.tie.differences
+        .filter((d: Any) => d.kind === 'unmapped')
+        .map((d: Any) => d.why),
+      c.scheduleM1.tie.note,
+      csv.split('\n').filter((l) => l.startsWith('unmapped,')),
+      csv.includes('set_account_'),
+      [
+        corpUnmappedWhy('Quixotic Outlays', 'Expense'),
+        corpUnmappedWhy('Federal Taxes', 'Income'),
+        scUnmappedWhy('Quixotic Outlays', 'Expense'),
+        scUnmappedWhy('Federal Excise Tax', 'Expense'),
+      ],
+    ],
+    [
+      [why1120],
+      [why1120],
+      [whyC],
+      [whyC],
+      'Line 10 differs from page 1, line 28 by -18000.00: accounts on no line (Federal Taxes) are in the books’ income but not on page 1. Choose their lines.',
+      [
+        'unmapped,account number,account,amount,root type,why',
+        `unmapped,,Federal Taxes,18000.00,Expense,"${why1120}"`,
+      ],
+      false,
+      [
+        'on no line yet: choose its Form 1120 line',
+        'on no line yet: choose its Form 1120 line',
+        'on no line yet: choose its Schedule C line',
+        'on no line yet: choose its Schedule C line',
+      ],
+    ],
+    'the unmapped federal tax says why and gives the choice on both forms; the rest say choose its line; no tool name in the CSV'
+  );
   t.end();
 });
 
@@ -1262,7 +1320,7 @@ test('#102 part 2 (r139): the M-1 in the CSV: header rows, the items with their 
       rows
         .filter((l) => l.startsWith('scheduleM1-item,'))
         .map((l) => l.split(',').slice(0, 5).join(',')),
-      rows[rows.length - 1],
+      ...rows.filter((l) => l.startsWith('scheduleM1-tie,')),
     ],
     [
       'scheduleM1,line,label,amount,note',
@@ -1273,7 +1331,8 @@ test('#102 part 2 (r139): the M-1 in the CSV: header rows, the items with their 
         'scheduleM1-item,5c,mealsNotDeducted,1500.00,Business Meals',
         'scheduleM1-item,5,finesPenalties,500.00,Tax Penalties',
       ],
-      'scheduleM1-tie,line 10,119300.00,line 28,119300.00,difference,0.00',
+      'scheduleM1-tie,line 10,line 28,difference,ties,note',
+      'scheduleM1-tie,119300.00,119300.00,0.00,yes,"Line 10 equals page 1, line 28. The listed lines count as 0 here; the preparer’s figures change both."',
     ],
     'M-1 rows under their own headers; line 10 = line 28'
   );
@@ -1646,7 +1705,7 @@ test('#102 part 2 (r139b): estimated tax payments for Schedule J line 14, by ins
       byName,
       [
         [],
-        'No account holds the federal income tax payments: set one with set_account_form_1120_line (estimatedTax true). Pacioli doesn’t guess.',
+        'No account holds the federal income tax payments yet: choose the account that holds them. Pacioli doesn’t guess.',
       ],
       [
         ['2025-04-15', '2025-06-15', '2025-09-15', '2025-12-15'],

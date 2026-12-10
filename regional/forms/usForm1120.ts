@@ -11,6 +11,7 @@
  * FORM_1120_YEARS are answered; adding one is a row here and its pins
  * (plan-102-form1120.md §5). Pacioli files nothing.
  */
+import { FEDERAL_TAX_UNSAID_WORDS } from './usCorpLines';
 import type { CorpKey, LKey, SmallCorporationLimit } from './usCorpLines';
 
 export { fromCents, toCents } from './us990';
@@ -528,6 +529,21 @@ export function installmentDues(firstDay: string): string[] {
     return `${yy}-${String(mm).padStart(2, '0')}-15`;
   });
 }
+
+/**
+ * core2 r139c (Product/UX r139 S3, S4-2): why an account is on no line,
+ * in words for people (no tool name). A federal tax name that says
+ * neither income tax nor a deductible kind gets the choice.
+ */
+export const UNMAPPED_WHY = 'on no line yet: choose its Form 1120 line';
+export const FEDERAL_TAX_UNSAID_WHY =
+  'a federal tax that doesn’t say which: federal income tax isn’t deductible (outside; Schedule M-1 line 2), while a deductible federal tax (excise, highway use, fuel, FUTA) goes on line 17. Choose which this account is.';
+
+/** The why for an account on no line. */
+export const unmappedWhy = (name: string, rootType: string) =>
+  rootType === 'Expense' && FEDERAL_TAX_UNSAID_WORDS.test(name)
+    ? FEDERAL_TAX_UNSAID_WHY
+    : UNMAPPED_WHY;
 
 /** The value of `Account.form1120Line` that keeps an account off the return. */
 export const OUTSIDE = 'outside';

@@ -450,6 +450,22 @@ const STANDARD: Record<string, string> = {
 /** A name rule's line: leave the account unmapped (listed), stop. */
 const UNMAPPED = 'unmapped';
 
+/**
+ * core2 r139c (Product/UX r139 S3): why an account is on no line, for
+ * people (no tool name); a federal tax that doesn't say which gets the
+ * choice. A federal fuel tax is part of the fuel's cost (Pub. 334 (2025),
+ * Taxes, "Fuel taxes"): line 9 with the fuel.
+ */
+export const UNMAPPED_WHY = 'on no line yet: choose its Schedule C line';
+export const FEDERAL_TAX_UNSAID_WHY =
+  'a federal tax that doesn’t say which: federal income tax isn’t deductible on Schedule C (outside), while a deductible federal tax (excise, highway use, FUTA) goes on line 23, and a federal fuel tax with the fuel (line 9). Choose which this account is.';
+
+/** The why for an account on no line. */
+export const unmappedWhy = (name: string, rootType: string) =>
+  rootType === 'Expense' && FEDERAL_TAX_UNSAID_WORDS.test(name)
+    ? FEDERAL_TAX_UNSAID_WHY
+    : UNMAPPED_WHY;
+
 const BY_NAME: readonly [RegExp, string, 'Income' | 'Expense'][] = [
   [/\b(return|allowance)/i, '2', 'Income'],
   [/\b(interest|dividend|other income|gain|refund|credit)/i, '6', 'Income'],

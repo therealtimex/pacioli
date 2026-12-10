@@ -944,7 +944,7 @@ export const SCHEDULE_C_SHOP: ScheduleC = {
         kind: 'unmapped',
         account: 'Gizmo Costs',
         amount: '700.00',
-        why: 'on no line: set its line with set_account_schedule_c_line',
+        why: 'on no line yet: choose its Schedule C line',
       },
     ],
     ties: true,
