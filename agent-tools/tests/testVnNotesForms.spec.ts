@@ -554,6 +554,64 @@ test('B09-DNN: the outline says what Pacioli fills and what the accountant write
   t.end();
 });
 
+test('r127 item 4 (bookkeeper, v0.4.8): a line the accountant writes says so, in the result, the CSV and the PDF', async (t) => {
+  const f = await form('VN-B09-DNN', Y26);
+  t.deepEqual(
+    ['I', 'V.4', 'V.5'].map((c) => line(f, c).fill),
+    [
+      {
+        local: 'Kế toán viết phần thuyết minh này.',
+        en: 'The accountant writes this note.',
+      },
+      {
+        local: 'Kế toán lập bảng này; Pacioli chưa lập.',
+        en: 'The accountant prepares this table; Pacioli does not fill it yet.',
+      },
+      {
+        local: 'Xem VN-B09-DNN-V05.',
+        en: 'See VN-B09-DNN-V05.',
+      },
+    ],
+    'I narrative, V.4 not filled yet, V.5 in its own table: each line says who fills it'
+  );
+  const v03 = await form('VN-B09-DNN-V03', { asOf: '2026-12-31' });
+  t.deepEqual(
+    line(v03, '3a1').fill,
+    {
+      local: 'Kế toán điền; Pacioli không biết các bên liên quan.',
+      en: 'The accountant fills this in; Pacioli does not know related parties.',
+    },
+    'V.3, related parties: the accountant fills it in'
+  );
+  const csv: string = (
+    await read('get_statutory_form', {
+      form: 'VN-B09-DNN',
+      ...Y26,
+      format: 'csv',
+    })
+  ).csv;
+  t.equal(
+    csv.split('\n').find((r) => r.includes(',I,')),
+    'I. Đặc điểm hoạt động của doanh nghiệp,I,,Kế toán viết phần thuyết minh này.,',
+    'the CSV row says it in its first figure column, the next blank'
+  );
+  const pdf = await read('print_statutory_form', {
+    form: 'VN-B09-DNN',
+    ...Y26,
+  });
+  const drawn = await renderForm(pdf.model);
+  const at = drawn.texts.indexOf('I. Đặc điểm hoạt động của doanh nghiệp');
+  t.ok(
+    at >= 0 &&
+      drawn.texts
+        .slice(at, at + 4)
+        .includes('Kế toán viết phần thuyết minh này.') &&
+      !drawn.texts.slice(at, at + 4).includes('0'),
+    'the PDF row says it, no 0'
+  );
+  t.end();
+});
+
 test('F01-DNN: 131 and 331 on both sides by party; the columns still balance', async (t) => {
   const f = await form('VN-F01-DNN', Y26);
   const close = (code: string) => [
