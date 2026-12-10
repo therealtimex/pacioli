@@ -42,6 +42,23 @@ export async function hiddenChartType(
 }
 
 /**
+ * agent r191 (112b follow-up 8): the type a list judges by: the one in
+ * force on `asOf`, else today's; `typeOverride` (the types-in-force read)
+ * names it outright.
+ */
+export interface AppliesAt {
+  asOf?: string;
+  type?: string | null;
+}
+
+export async function typeAt(fyo: Fyo, at: AppliesAt): Promise<string | null> {
+  if ('type' in at) return at.type ?? null;
+  return at.asOf
+    ? organizationTypeOn(fyo, at.asOf)
+    : storedOrganizationType(fyo);
+}
+
+/**
  * The refusal's words: `what` was asked for, `id` is the book or form,
  * `type` the company's hidden-chart type.
  */

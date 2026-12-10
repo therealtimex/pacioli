@@ -21,11 +21,12 @@ import { getCountryInfo } from 'utils/misc';
 import { evaluateBook, EvaluatedBook } from '../books/engine';
 import { AgentToolError, fieldError } from '../errors';
 import {
+  AppliesAt,
   hiddenChartType,
   isHiddenChartType,
   notOnHiddenChartWords,
+  typeAt,
 } from '../hiddenChartRefusal';
-import { AppliesAt, typeAt } from './forms';
 import {
   exportFileName,
   FORM_PREVIEW_BANNER,
@@ -47,7 +48,7 @@ export const ACCOUNTING_BOOK_CSV_LAYOUT = [
   '<per section: its heading (when it has one), then its rows>',
 ] as const;
 
-/** agent r191: judged by the type in force on `at` (see forms' typeAt). */
+/** agent r191: judged by the type in force on `at` (see hiddenChartRefusal's typeAt). */
 export async function bookApplies(
   fyo: Fyo,
   def: Pick<AccountingBookDefinition, 'appliesTo'>,
