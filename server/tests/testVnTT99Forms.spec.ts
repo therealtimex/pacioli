@@ -897,6 +897,37 @@ test('B09-DN VII: the income statement notes, as B02-DN', async (t) => {
   t.end();
 });
 
+test('B09-DN VII: each revenue sub-account on its line; the check holds them', async (t) => {
+  const r = await company({ country: 'Vietnam', organizationType: 'tt99' });
+  for (const [code, v] of [
+    ['5112', 7],
+    ['5113', 11],
+    ['5118', 13],
+  ] as [string, number][])
+    await journal(r, '2026-05-01', [
+      ['1111', v],
+      [code, -v],
+    ]);
+  const vii = await read(r, 'get_statutory_form', {
+    form: 'VN-B09-DN-VII',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [cur(vii, ['1a1', '1a2', '1a5', '1a']), ties(vii)],
+    [
+      [
+        ['1a1', M(7)],
+        ['1a2', M(11)],
+        ['1a5', M(13)],
+        ['1a', M(31)],
+      ],
+      [['revenue-equals-b02', true]],
+    ],
+    'finished products (5112) 7, services 11, other 13: 31 = B02-DN 01'
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close().catch(() => undefined);
   await closeCore();
