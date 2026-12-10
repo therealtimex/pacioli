@@ -1362,6 +1362,10 @@ export default language({
     'setup.issue.typeRequired': 'Hãy chọn loại hình tổ chức.',
     'settings.orgType.title': 'Loại hình tổ chức',
     'settings.orgType.what': 'Loại hình quyết định hệ thống tài khoản. Khi đổi, hệ thống tài khoản được thay bằng của loại hình mới, chỉ khi chưa ghi sổ gì và chưa có bản ghi nào dùng tài khoản.',
+    'settings.orgType.whatKeeps':
+      'Loại hình này giữ hệ thống tài khoản {chart} bên dưới: không tài khoản nào bị thay, các bút toán đã ghi sổ giữ nguyên.',
+    'settings.orgType.whatToday':
+      'Thay đổi có hiệu lực từ hôm nay.',
     'settings.orgType.state': 'Hiện tại: {type}',
     'settings.orgType.none': 'chưa đặt',
     'settings.orgType.new': 'Loại hình',
@@ -1402,6 +1406,8 @@ export default language({
       'Nhóm thuế theo Thông tư 58 áp dụng cho doanh nghiệp này từ ngày {date}.',
     'settings.microGroup.next':
       'Từ ngày {date}: nhóm {group} ({words}).',
+    'settings.microGroup.recorded':
+      'Ghi nhận từ ngày {recorded}; áp dụng từ ngày {date}, khi bắt đầu mở sổ theo Thông tư 58.',
     'settings.microGroup.choose': 'Nhóm thuế',
     'settings.microGroup.option': 'Nhóm {group}: {words}',
     'settings.microGroup.from': 'Từ ngày',
@@ -4484,6 +4490,14 @@ export default language({
       'Từ ngày {date}: nhóm {group} ({words}); doanh nghiệp mở {books}.',
     'books.micro.noGroupFrom':
       'Chưa chọn nhóm thuế từ ngày {date}: nhóm (phương pháp tính thuế GTGT và TNDN) quyết định doanh nghiệp mở sổ nào theo Thông tư 58 (Điều 4 khoản 1). Chủ doanh nghiệp chọn nhóm trong Cài đặt, ở thẻ Loại hình tổ chức.',
+    'books.micro.from':
+      'Từ ngày {date}',
+    'books.micro.noGroupYet':
+      'Chưa có nhóm thuế',
+    'books.micro.notKeptBy':
+      'Nhóm thuế {group} không mở sổ này',
+    'books.micro.notKeptPeriod':
+      'Không có gì để hiển thị: {book} được mở theo nhóm thuế {groups} (Thông tư 58/2026), và từ ngày {from} đến ngày {to} công ty không thuộc nhóm nào mở sổ này.',
     'books.notOwn.micro': '{book} là sổ theo Thông tư 133/2016. Doanh nghiệp siêu nhỏ ghi sổ theo Thông tư 58/2026 (năm tài chính bắt đầu trước ngày 01/7/2026: Thông tư 132/2018).',
     'books.noneYet': 'Pacioli chưa có sổ nào của công ty này.',
     'books.notApplies': 'Không áp dụng cho công ty này',

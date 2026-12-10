@@ -237,8 +237,11 @@ test('the definitions are valid; list_accounting_books says they apply to a micr
     'VN-S4d-DNSN',
   ])
     t.deepEqual(bookIssues(findBook(id)!), [], `${id}: no issues`);
-  const listed = (await invokeAgentTool(A, 'list_accounting_books', {}))
-    .result as Any;
+  // tools r147c: A's group 4 (recorded from 2026-06-01) applies from
+  // 2027-01-01, its first Circular 58 year: read on a day it applies.
+  const listed = (
+    await invokeAgentTool(A, 'list_accounting_books', { asOf: '2027-03-31' })
+  ).result as Any;
   const of = (id: string) => listed.books.find((b: Any) => b.id === id);
   t.deepEqual(
     [of('VN-S2d-DNSN')?.applies, of('VN-S3b-DNSN')?.applies],
@@ -438,40 +441,29 @@ test('S3b-DNSN: input against output; the deduction in no column; paid and refun
   t.end();
 });
 
-test('2026: kept from 2026-06-01 only, on Circular 132 (Q-116-2); before it, refused', async (t) => {
-  const b = await book(A, 'VN-S2d-DNSN', '2026-01-01', '2026-12-31');
-  const tt132 = MICRO_REGIMES.find((r) => r.regime === 'TT132')!;
-  t.deepEqual(
-    [
-      b.micro.spans.map((s: Any) => [s.fromDate, s.toDate, s.groups, s.regime]),
-      b.micro.spans[0].regimeNote,
-      b.sections.map((s: Any) => s.heading.split(';')[0]),
-    ],
-    [
-      [['2026-06-01', '2026-12-31', [4], 'TT132']],
-      tt132.note,
-      [
-        'Từ ngày 2026-06-01 đến ngày 2026-12-31',
-        'Từ ngày 2026-06-01 đến ngày 2026-12-31',
-      ],
-    ],
-    'the span, its TT132 note, dated headings'
-  );
-  t.ok(
-    b.micro.note?.local.includes('2026-06-01 – 2026-12-31'),
-    'the note names the days'
-  );
+test('2026 (tools r147c, the lead’s call): the group recorded from 2026-06-01 applies from 2027-01-01, A’s first Circular 58 year', async (t) => {
   let err: Any = null;
   try {
-    await book(A, 'VN-S3b-DNSN', '2026-01-01', '2026-05-31');
+    await book(A, 'VN-S2d-DNSN', '2026-01-01', '2026-12-31');
   } catch (e) {
     err = e;
   }
-  t.ok(err instanceof AgentToolError, 'refused');
+  t.ok(err instanceof AgentToolError, '2026: refused');
   t.deepEqual(
     [err?.code, err?.details?.reason, err?.details?.groups],
-    ['BUSINESS_RULE_VIOLATION', 'BOOK_NOT_KEPT', [3, 4]],
-    'not kept before group 4: groups 3 and 4 keep S3b'
+    ['BUSINESS_RULE_VIOLATION', 'BOOK_NOT_KEPT', [2, 4]],
+    'not kept in 2026: no group applies in a Circular 132 year'
+  );
+  const across = await book(A, 'VN-S2d-DNSN', '2026-06-01', '2027-03-31');
+  t.deepEqual(
+    across.micro.spans.map((s: Any) => [
+      s.fromDate,
+      s.toDate,
+      s.groups,
+      s.regime,
+    ]),
+    [['2027-01-01', '2027-03-31', [4], 'TT58']],
+    'a period from the recorded day: read from 2027-01-01 only'
   );
   t.end();
 });

@@ -1175,6 +1175,8 @@ export interface MicroTaxGroupSettings {
    */
   next?: {
     effectiveFrom: string;
+    /** tools r147c: the day it was recorded from, if earlier. */
+    recordedFrom?: string;
     group: number;
     words: { en: string; vi: string; pl: string };
     books: string[];
@@ -1187,6 +1189,9 @@ export interface MicroTaxGroupSettings {
   vat: string | null;
   cit: string | null;
   effectiveFrom: string | null;
+  /** tools r147c: the day it applies from (later than recorded, for a
+   * group recorded before the first day a group may apply). */
+  appliesFrom?: string | null;
   books: string[];
   groups: MicroTaxGroupOption[];
 }

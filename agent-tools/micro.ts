@@ -90,7 +90,15 @@ export interface MicroTaxGroupRow {
   group: MicroGroupRow['group'];
   vat: MicroVatMethod;
   cit: MicroCitMethod;
+  /** The day it was recorded from (the log's; never rewritten). */
   effectiveFrom: string;
+  /**
+   * tools r147c (the lead's call): the day it applies from, the later of
+   * effectiveFrom and the first day a group may apply
+   * (microGroupEarliestFrom). A row recorded from an earlier day (before
+   * r147 refused it, e.g. in a Circular 132 year) applies from then.
+   */
+  appliesFrom: string;
   approverId: string;
   reason: string;
   actionId: string | null;
@@ -116,15 +124,18 @@ export async function microTaxGroupHistory(
       'actionId',
     ],
   })) as Record<string, unknown>[];
+  const earliest = rows.length ? (await microGroupEarliestFrom(fyo)).from : '';
   return rows
     .map((r) => {
       const vat = r.vat as MicroVatMethod;
       const cit = r.cit as MicroCitMethod;
+      const effectiveFrom = dateString(r.effectiveFrom);
       return {
         group: microGroupOf(vat, cit).group,
         vat,
         cit,
-        effectiveFrom: dateString(r.effectiveFrom),
+        effectiveFrom,
+        appliesFrom: effectiveFrom < earliest ? earliest : effectiveFrom,
         approverId: String(r.approverId ?? ''),
         reason: String(r.reason ?? ''),
         actionId: (r.actionId as string) || null,
@@ -137,8 +148,9 @@ export async function microTaxGroupHistory(
 }
 
 /**
- * The group in force on a day: the latest row from on or before it within
- * the day's micro stretch (`stretchFrom`, the day the company last became
+ * The group in force on a day: the latest row applying on or before it
+ * (tools r147c: by appliesFrom, so none before the first day a group may
+ * apply) within the day's micro stretch (`stretchFrom`, the day the company last became
  * micro; null when it has been micro since before every type change).
  * None on a day the company is not micro (core-dev's reading S3-2), and a
  * row set in an earlier micro stretch doesn't carry into a later one (the
@@ -152,7 +164,7 @@ export async function microTaxGroupOn(fyo: Fyo, asOf: string) {
     ? history
         .filter(
           (h) =>
-            h.effectiveFrom <= asOf &&
+            h.appliesFrom <= asOf &&
             (stretchFrom === null || h.effectiveFrom >= stretchFrom)
         )
         .pop() ?? null
@@ -239,6 +251,7 @@ export async function microGroupAhead(
   earliestFrom: string;
   next: {
     effectiveFrom: string;
+    recordedFrom: string;
     group: MicroGroupRow['group'];
     words: MicroGroupRow['words'];
     books: string[];
@@ -247,13 +260,17 @@ export async function microGroupAhead(
   const { from } = await microGroupEarliestFrom(fyo);
   if (asOf >= from) return null;
   const { history } = await microTaxGroupOn(fyo, asOf);
-  for (const r of history.filter((h) => h.effectiveFrom >= from)) {
-    const on = await microTaxGroupOn(fyo, r.effectiveFrom);
-    if (on.group)
+  // tools r147c: by the day each row applies (a row recorded earlier
+  // applies from `from`), with the day it was recorded from.
+  const days = [...new Set(history.map((h) => h.appliesFrom))].sort();
+  for (const day of days) {
+    const on = await microTaxGroupOn(fyo, day);
+    if (on.group && on.inForce)
       return {
         earliestFrom: from,
         next: {
-          effectiveFrom: r.effectiveFrom,
+          effectiveFrom: on.inForce.appliesFrom,
+          recordedFrom: on.inForce.effectiveFrom,
           group: on.group.group,
           words: on.group.words,
           books: [...on.group.books],
@@ -442,6 +459,8 @@ export async function microTaxGroupSettings(fyo: Fyo, today: string) {
       vat: inForce?.vat ?? null,
       cit: inForce?.cit ?? null,
       effectiveFrom: inForce?.effectiveFrom ?? null,
+      // tools r147c: the day it applies from, when later than recorded.
+      appliesFrom: inForce?.appliesFrom ?? null,
       books: group?.books ?? [],
       optionalBooks: [...MICRO_OPTIONAL_BOOKS],
       statements: group?.statements ?? null,

@@ -152,7 +152,9 @@ const VN_TYPES = [
 function heldServer(
   sent: Any[],
   heldAtFirst = false,
-  microChangeFrom: string = NEXT
+  microChangeFrom: string = NEXT,
+  /** tools r147c: the types offered (household and TT99 as well). */
+  types: Any[] = VN_TYPES
 ) {
   let held = heldAtFirst;
   const settings = () => ({
@@ -163,7 +165,7 @@ function heldServer(
     timeZone: 'Asia/Ho_Chi_Minh',
     timeZoneSource: 'set',
     organizationType: 'tt133',
-    organizationTypes: VN_TYPES,
+    organizationTypes: types,
     ...(held
       ? { organizationTypeChange: { value: 'micro', effectiveFrom: NEXT } }
       : {}),
@@ -364,9 +366,12 @@ function microServer(
     /** tools r147b: the regime of asOf's year, and the group ahead. */
     regime?: 'TT132' | 'TT58';
     next?: Any;
+    /** tools r147c: a group in force at first, and the day it applies. */
+    inForce?: Any;
+    appliesFrom?: string;
   } = {}
 ) {
-  let group: Any = null;
+  let group: Any = opts.inForce ?? null;
   const settings = () => ({
     thisFiscalYearStart: opts.thisFiscalYearStart ?? `${YEAR}-01-01`,
     requireSecondApprover: false,
@@ -396,6 +401,7 @@ function microServer(
       vat: group?.vat ?? null,
       cit: group?.cit ?? null,
       effectiveFrom: group?.effectiveFrom ?? null,
+      ...(opts.appliesFrom ? { appliesFrom: opts.appliesFrom } : {}),
       books: [],
       groups: GROUPS,
     },
@@ -1356,6 +1362,329 @@ test('tools r147b 2: Forms and Books in a Circular 132 year: no book this year; 
           page.unmount();
         }
       }
+    }
+  }
+  t.end();
+});
+
+test('tools r147c: a group recorded from an earlier day than it may apply: the card says both days', async (t) => {
+  const PREV = `${Number(YEAR) - 1}-01-01`;
+  for (const lang of LANGS) {
+    const m = words(lang);
+    const recorded = fillIn(m, 'settings.microGroup.recorded', {
+      recorded: D(lang, PREV),
+      date: D(lang, NEXT),
+    });
+    const g1 = GROUP1[lang as 'en'];
+    for (const shape of ['waiting', 'inForce'] as const) {
+      asOwner(lang, 'micro');
+      const page = await mountPage(path.join(pages, 'Settings.vue'), {
+        route: '/settings',
+        mocks: microServer(
+          [],
+          shape === 'waiting'
+            ? {
+                stretchFrom: null,
+                earliestFrom: NEXT,
+                regime: 'TT132',
+                next: { ...NEXT_GROUP, recordedFrom: PREV },
+              }
+            : {
+                inForce: { ...GROUPS[0], effectiveFrom: PREV },
+                appliesFrom: NEXT,
+              }
+        ),
+      });
+      try {
+        await settle(6);
+        t.equal(
+          flat(page.one('micro-tax-group-state')),
+          shape === 'waiting'
+            ? `${fillIn(m, 'settings.microGroup.tt132Wait', {
+                start: D(lang, `${YEAR}-01-01`),
+                date: D(lang, NEXT),
+              })} ${fillIn(m, 'settings.microGroup.next', {
+                date: D(lang, NEXT),
+                group: '1',
+                words: g1,
+              })} ${recorded}`
+            : `${fillIn(m, 'settings.microGroup.state', {
+                group: '1',
+                words: GROUPS[0].words[lang as 'en'],
+                date: D(lang, NEXT),
+              })}. ${recorded}`,
+          `${lang} ${shape}: recorded from ${PREV}, applies from ${NEXT}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  t.end();
+});
+
+/** tools r147c: micro books as the list gives them, `kept` by the server. */
+const DNSN = (id: string, kept: boolean) => ({ ...S1, id, kept });
+const BOOK_NOT_KEPT = new ApiError(
+  422,
+  'BUSINESS_RULE_VIOLATION',
+  'VN-S1-DNSN is kept by a micro-enterprise in group 1 … Nothing was read.',
+  { reason: 'BOOK_NOT_KEPT', book: 'VN-S1-DNSN', groups: [1], spans: [] }
+);
+
+test('tools r147c 2 (Product/UX S2 on r147b): the Books list opens a micro book only when the group on the day keeps it, and says why not', async (t) => {
+  const cases = [
+    {
+      name: 'TT132, group set from the first day',
+      micro: {
+        ...MICRO('TT132', null),
+        optionalBooks: ['VN-S4a-DNSN'],
+        earliestFrom: NEXT,
+        next: NEXT_GROUP,
+      },
+      kept: { 'VN-S1-DNSN': false, 'VN-S2a-DNSN': false, 'VN-S4a-DNSN': false },
+      notes: (m: Record<string, string>, lang: string) => ({
+        'VN-S1-DNSN': fillIn(m, 'books.micro.from', {
+          date: D(lang as 'en', NEXT),
+        }),
+        'VN-S2a-DNSN': m['books.micro.noGroupYet'],
+        'VN-S4a-DNSN': fillIn(m, 'books.micro.from', {
+          date: D(lang as 'en', NEXT),
+        }),
+      }),
+    },
+    {
+      name: 'TT132, none set',
+      micro: {
+        ...MICRO('TT132', null),
+        optionalBooks: ['VN-S4a-DNSN'],
+        earliestFrom: NEXT,
+        next: null,
+      },
+      kept: { 'VN-S1-DNSN': false, 'VN-S2a-DNSN': false, 'VN-S4a-DNSN': false },
+      notes: (m: Record<string, string>) => ({
+        'VN-S1-DNSN': m['books.micro.noGroupYet'],
+        'VN-S2a-DNSN': m['books.micro.noGroupYet'],
+        'VN-S4a-DNSN': m['books.micro.noGroupYet'],
+      }),
+    },
+    {
+      name: 'TT58, group 2 in force',
+      micro: {
+        ...MICRO('TT58', 2),
+        books: ['VN-S2a-DNSN'],
+        optionalBooks: ['VN-S4a-DNSN'],
+      },
+      kept: { 'VN-S1-DNSN': false, 'VN-S2a-DNSN': true, 'VN-S4a-DNSN': true },
+      notes: (m: Record<string, string>) => ({
+        'VN-S1-DNSN': fillIn(m, 'books.micro.notKeptBy', { group: '2' }),
+        'VN-S2a-DNSN': '',
+        'VN-S4a-DNSN': '',
+      }),
+    },
+  ];
+  for (const c of cases)
+    for (const lang of LANGS) {
+      const m = words(lang);
+      asOwner(lang, 'micro');
+      const page = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
+        route: '/books',
+        mocks: apiMocks({
+          view: async (_tk: string, name: string) =>
+            name === 'accounting-books'
+              ? {
+                  accountingBooks: {
+                    count: 3,
+                    books: Object.entries(c.kept).map(([id, k]) => DNSN(id, k)),
+                    micro: c.micro,
+                  },
+                }
+              : FORM_LIST,
+        }),
+      });
+      try {
+        await settle(8);
+        const notes = c.notes(m, lang) as Record<string, string>;
+        t.deepEqual(
+          page.byTest('book-item').map((li: Any) => {
+            const id = li.props['data-book'];
+            const note = allNodes(li).find(
+              (x: Any) => x.props?.['data-test'] === 'book-kept-note'
+            );
+            return [
+              id,
+              li.props['data-applies'],
+              allNodes(li).some(
+                (x: Any) => x.props?.['data-test'] === 'book-open'
+              ),
+              note ? flat(note) : '',
+            ];
+          }),
+          Object.entries(c.kept).map(([id, k]) => [
+            id,
+            k ? 'yes' : 'no',
+            k,
+            notes[id],
+          ]),
+          `${lang} ${c.name}: opened only when kept; the note`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  t.end();
+});
+
+test('tools r147c 3 (Product/UX S2 on r147b): a micro book opened by its address for a period no group keeping it covers: the words, not the refusal; no CSV or PDF', async (t) => {
+  const cases = [
+    { name: 'TT132, group set', regime: 'TT132', next: NEXT_GROUP },
+    { name: 'TT132, none set', regime: 'TT132', next: null },
+    { name: 'TT58, group 2', regime: 'TT58', next: undefined },
+  ] as const;
+  for (const c of cases)
+    for (const lang of LANGS) {
+      const m = words(lang);
+      asOwner(lang, 'micro');
+      const micro =
+        c.next === undefined
+          ? { ...MICRO('TT58', 2), books: ['VN-S2a-DNSN'] }
+          : { ...MICRO('TT132', null), earliestFrom: NEXT, next: c.next };
+      const reads: string[] = [];
+      const page = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
+        route: `/books?book=VN-S1-DNSN&from=${YEAR}-01-01&to=${YEAR}-12-31`,
+        mocks: apiMocks({
+          view: async (_tk: string, name: string) => {
+            reads.push(name);
+            if (name === 'accounting-book') throw BOOK_NOT_KEPT;
+            return {
+              accountingBooks: {
+                count: 1,
+                books: [DNSN('VN-S1-DNSN', false)],
+                micro,
+              },
+            };
+          },
+        }),
+      });
+      try {
+        await settle(10);
+        const lines =
+          c.next === undefined
+            ? [
+                fillIn(m, 'books.micro.notKeptPeriod', {
+                  book: 'S1-DNSN',
+                  groups: '1',
+                  from: D(lang, `${YEAR}-01-01`),
+                  to: D(lang, `${YEAR}-12-31`),
+                }),
+              ]
+            : [
+                fillIn(m, 'books.micro.tt132Wait', {
+                  date: D(lang, `${YEAR}-01-01`),
+                  first: D(lang, NEXT),
+                }),
+                c.next
+                  ? fillIn(m, 'books.micro.next', {
+                      date: D(lang, NEXT),
+                      group: '1',
+                      words: GROUP1[lang as 'en'],
+                      books: 'S1-DNSN',
+                    })
+                  : fillIn(m, 'books.micro.noGroupFrom', {
+                      date: D(lang, NEXT),
+                    }),
+              ];
+        const said = flat(page.one('book-not-kept'));
+        const link = c.next === null;
+        t.deepEqual(
+          [
+            reads.includes('accounting-book'),
+            said,
+            !!page.one('book-not-kept-set-group'),
+            !!page.one('csv'),
+            !!page.one('book-pdf'),
+            flat(page.root).includes('BUSINESS_RULE_VIOLATION'),
+            page.byTest('books-micro').length,
+          ],
+          [
+            true,
+            link
+              ? `${lines.join(' ')} ${m['books.micro.setGroup']}`
+              : lines.join(' '),
+            link,
+            false,
+            false,
+            false,
+            0,
+          ],
+          `${lang} ${c.name}: the words (once), no CSV, no PDF, no code`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  t.end();
+});
+
+test('tools r147c 4 (the bookkeeper’s v0.4.9 check, item 3): on a posted TT133 company the type card’s words follow the type chosen, before the confirmation', async (t) => {
+  const TT99 = 'Vietnam - Hệ thống tài khoản TT99';
+  const types = [
+    ...VN_TYPES,
+    {
+      value: 'household',
+      label: 'Household business (Circular 152/2025)',
+      available: true,
+      chartOfAccounts: TT133,
+      issue: null,
+      hiddenChart: true,
+    },
+    {
+      value: 'tt99',
+      label: 'Enterprise (Circular 99/2025)',
+      available: true,
+      chartOfAccounts: TT99,
+      issue: null,
+      hiddenChart: false,
+    },
+  ];
+  for (const lang of LANGS) {
+    const m = words(lang);
+    asOwner(lang, 'tt133');
+    // heldServer's company has postings this fiscal year: a change into
+    // micro waits for the next one's start (NEXT).
+    const page = await mountPage(path.join(pages, 'Settings.vue'), {
+      route: '/settings',
+      mocks: heldServer([], false, NEXT, types),
+    });
+    try {
+      await settle(6);
+      const what = () => flat(page.one('org-type-what'));
+      const keeps = fillIn(m, 'settings.orgType.whatKeeps', { chart: TT133 });
+      const seen: string[] = [what()];
+      for (const v of ['micro', 'household', 'tt99', 'tt133']) {
+        await choose(page.root, 'org-type-new', v);
+        seen.push(what());
+      }
+      t.deepEqual(
+        seen,
+        [
+          m['settings.orgType.what'],
+          `${keeps} ${fillIn(m, 'settings.orgType.confirmWaitsNext', {
+            date: D(lang, NEXT),
+          })}`,
+          `${keeps} ${m['settings.orgType.whatToday']}`,
+          m['settings.orgType.what'],
+          m['settings.orgType.what'],
+        ],
+        `${lang}: as it is; micro (kept chart, next year’s day); household (kept chart, today); TT99 (replaced: the rule); back`
+      );
+      t.equal(
+        page.one('org-type-what')?.props['aria-live'],
+        'polite',
+        `${lang}: said as it changes`
+      );
+    } finally {
+      page.unmount();
     }
   }
   t.end();

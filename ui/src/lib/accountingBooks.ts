@@ -49,6 +49,11 @@ export interface BookSummary {
   status: 'preview' | 'reviewed';
   statusNote: string;
   applies: boolean;
+  /**
+   * agent r192: on a micro (DNSN) book, whether the company's tax group on
+   * the day keeps it (absent on other books).
+   */
+  kept?: boolean;
 }
 
 export type BookRowKind =
@@ -148,6 +153,8 @@ export interface MicroBooksToday {
 
 export interface MicroNextGroup {
   effectiveFrom: string;
+  /** tools r147c: the day it was recorded from, if earlier. */
+  recordedFrom?: string;
   group: number;
   words: { en: string; vi: string; pl: string };
   books: string[];
@@ -254,6 +261,64 @@ export function microBooksLines(
         })
   );
   return lines;
+}
+
+/**
+ * tools r147c (Product/UX S2 on r147b): whether the list opens a book: one
+ * that applies, and a micro (DNSN) book only when the group on the day
+ * keeps it (none in a Circular 132 year or before the books start).
+ */
+export const bookOpens = (b: BookSummary) => b.applies && b.kept !== false;
+
+/**
+ * tools r147c: what the list says on a micro book it doesn't open: "From
+ * {date}" for one the group set for the first day keeps, "No tax group
+ * yet" while none is in force, else the group that doesn't keep it.
+ */
+export function bookKeptNote(
+  b: BookSummary,
+  m: MicroBooksToday | null | undefined,
+  t: (key: string, vars?: Record<string, string>) => string
+): string {
+  if (!m || !b.applies || b.kept !== false) return '';
+  const n = waitsForGroups(m) ? m.next : null;
+  if (n && [...n.books, ...(m.optionalBooks ?? [])].includes(b.id))
+    return t('books.micro.from', { date: n.effectiveFrom });
+  if (m.group === null) return t('books.micro.noGroupYet');
+  return t('books.micro.notKeptBy', { group: String(m.group) });
+}
+
+/**
+ * tools r147c (Product/UX S2 on r147b): the server's refusal of a micro
+ * book over a period no group keeping it is in force (BOOK_NOT_KEPT), in
+ * words: the intro's while the company waits for groups and the period
+ * ends before the first day; else one line. Null for any other error.
+ */
+export function bookNotKeptLines(
+  err: unknown,
+  m: MicroBooksToday | null | undefined,
+  period: { from: string; to: string },
+  t: (key: string, vars?: Record<string, string>) => string,
+  lang: string
+): string[] | null {
+  const e = err as { code?: unknown; details?: unknown } | null;
+  const d = (e?.details ?? null) as {
+    reason?: unknown;
+    book?: unknown;
+    groups?: unknown;
+  } | null;
+  if (e?.code !== 'BUSINESS_RULE_VIOLATION' || d?.reason !== 'BOOK_NOT_KEPT')
+    return null;
+  if (m && waitsForGroups(m) && period.to < m.earliestFrom!)
+    return microBooksLines(m, t, lang);
+  return [
+    t('books.micro.notKeptPeriod', {
+      book: bookCode(String(d.book ?? '')),
+      groups: (Array.isArray(d.groups) ? d.groups : []).join(' / '),
+      from: period.from,
+      to: period.to,
+    }),
+  ];
 }
 
 /**

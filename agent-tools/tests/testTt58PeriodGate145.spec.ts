@@ -578,6 +578,145 @@ test('tools r147b (Product/UX S2 on r147): before the first day a group may appl
   t.end();
 });
 
+test('tools r147c (the lead’s call): a group recorded in a now-refused year, as an r146 file has it, applies from the first allowed day; the record stays', async (t) => {
+  const co = await company('Công ty Nhóm Ghi Trước Thử', 2025, 'micro');
+  // As r146 stored them (before r147 refused it): straight into the table.
+  for (const [vat, cit, effectiveFrom] of [
+    ['revenuePercent', 'revenuePercent', '2026-01-01'],
+    ['deduction', 'revenuePercent', '2026-06-01'],
+  ])
+    await co.fyo.doc
+      .getNewDoc('MicroTaxGroup', {
+        vat,
+        cit,
+        effectiveFrom,
+        approverId: 'Chủ Doanh Nghiệp',
+        reason: 'set under r146',
+      })
+      .sync();
+  const list = (asOf: string) => co.read('list_accounting_books', { asOf });
+  const before = (await list('2026-12-31')).micro;
+  t.deepEqual(
+    [
+      before.group,
+      before.next && [
+        before.next.effectiveFrom,
+        before.next.recordedFrom,
+        before.next.group,
+      ],
+      'missing' in before,
+    ],
+    [null, ['2027-01-01', '2026-06-01', 3], false],
+    '2026 (Circular 132): no group applies; the latest recorded (group 3) applies from 2027-01-01, nothing asked'
+  );
+  const after = await list('2027-01-01');
+  t.deepEqual(
+    [
+      after.micro.group,
+      after.books
+        .filter((b: Any) => b.kept)
+        .map((b: Any) => b.id)
+        .filter((id: string) => !MICRO_OPTIONAL_BOOKS.includes(id)),
+    ],
+    [3, [...MICRO_GROUPS.find((g) => g.group === 3)!.books]],
+    '2027-01-01: group 3 applies, its books kept'
+  );
+  t.deepEqual(
+    [
+      await co.refusal('get_accounting_book', {
+        book: 'VN-S3a-DNSN',
+        fromDate: '2026-01-01',
+        toDate: '2026-12-31',
+      }),
+      (
+        await co.read('get_accounting_book', {
+          book: 'VN-S3a-DNSN',
+          fromDate: '2026-07-01',
+          toDate: '2027-03-31',
+        })
+      ).micro?.spans.map((x: Any) => [x.fromDate, x.toDate, x.groups]),
+    ],
+    [
+      'BUSINESS_RULE_VIOLATION/BOOK_NOT_KEPT',
+      [['2027-01-01', '2027-03-31', [3]]],
+    ],
+    'the books: none in 2026; from 2027-01-01 on'
+  );
+  t.equal(
+    (await groupFrom(co.fyo, 1, '2027-04-01')).status,
+    200,
+    'a group from a later day is set as before'
+  );
+  t.deepEqual(
+    (await list('2027-12-31')).micro.yearGroups.map((x: Any) => [
+      x.fromDate,
+      x.toDate,
+      x.group,
+    ]),
+    [
+      ['2027-01-01', '2027-03-31', 3],
+      ['2027-04-01', '2027-12-31', 1],
+    ],
+    'the year’s groups: 3 from the first allowed day, then 1'
+  );
+  const card = (await settingsOf147(co.fyo))?.microTaxGroup;
+  t.deepEqual(
+    vnToday() < '2027-01-01'
+      ? [card.group, card.next?.effectiveFrom, card.next?.recordedFrom]
+      : vnToday() < '2027-04-01'
+      ? [card.group, card.appliesFrom, card.effectiveFrom]
+      : [card.group, card.appliesFrom, card.effectiveFrom],
+    vnToday() < '2027-01-01'
+      ? [null, '2027-01-01', '2026-06-01']
+      : vnToday() < '2027-04-01'
+      ? [3, '2027-01-01', '2026-06-01']
+      : [1, '2027-04-01', '2027-04-01'],
+    'the card: the day it applies and the day recorded'
+  );
+  t.deepEqual(
+    (
+      (await co.fyo.db.getAllRaw('MicroTaxGroup', {
+        fields: ['effectiveFrom'],
+        orderBy: 'effectiveFrom',
+        order: 'asc',
+      })) as Any[]
+    ).map((r) => String(r.effectiveFrom).slice(0, 10)),
+    ['2026-01-01', '2026-06-01', '2027-04-01'],
+    'the record is as stored: never rewritten'
+  );
+  // Whatever today is: a July company whose books start this fiscal year,
+  // with a row recorded a year before them (before the books start), is
+  // in force today from the books' first day.
+  const july = await company(
+    'Công ty Ghi Trước Sổ Thử',
+    Number(julyStart.slice(0, 4)),
+    'micro',
+    julyStart
+  );
+  const yearBefore = `${Number(julyStart.slice(0, 4)) - 1}-07-01`;
+  await july.fyo.doc
+    .getNewDoc('MicroTaxGroup', {
+      vat: 'deduction',
+      cit: 'taxableIncome',
+      effectiveFrom: yearBefore,
+      approverId: 'Chủ Doanh Nghiệp',
+      reason: 'set under r146',
+    })
+    .sync();
+  const jc = (await settingsOf147(july.fyo))?.microTaxGroup;
+  t.deepEqual(
+    [
+      jc.group,
+      jc.appliesFrom,
+      jc.effectiveFrom,
+      (await july.read('list_accounting_books', {})).micro.group,
+    ],
+    [4, julyStart, yearBefore, 4],
+    'in force today: the card gives the day it applies and the day recorded'
+  );
+  t.end();
+});
+
 test('tools r147 7: kept on each DNSN book is microBooksOn’s answer, for every group and none', async (t) => {
   const co = await company('Công ty Giữ Sổ Thử', 2027, 'micro');
   const dnsn = (out: Any) =>

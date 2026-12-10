@@ -1387,6 +1387,10 @@ export default language({
     'setup.issue.typeRequired': 'Choose the organization type.',
     'settings.orgType.title': 'Organization type',
     'settings.orgType.what': 'It decides the chart of accounts. A change replaces the chart with the type’s, only while nothing is posted and no record uses its accounts.',
+    'settings.orgType.whatKeeps':
+      'This type keeps the chart of accounts, {chart}, underneath: no account is replaced, and posted entries stay where they are.',
+    'settings.orgType.whatToday':
+      'The change takes effect today.',
     'settings.orgType.state': 'Now: {type}',
     'settings.orgType.none': 'none set',
     'settings.orgType.new': 'Type',
@@ -1427,6 +1431,8 @@ export default language({
       'Circular 58’s tax groups apply for this company from {date}.',
     'settings.microGroup.next':
       'From {date}: tax group {group} ({words}).',
+    'settings.microGroup.recorded':
+      'Recorded from {recorded}; applies from {date}, when Circular 58’s books start.',
     'settings.microGroup.choose': 'The tax group',
     'settings.microGroup.option': 'Group {group}: {words}',
     'settings.microGroup.from': 'From',
@@ -4566,6 +4572,14 @@ export default language({
       'From {date}: tax group {group} ({words}); this company keeps {books}.',
     'books.micro.noGroupFrom':
       'No tax group is set from {date} yet: the group (the VAT and CIT methods) decides which of Circular 58’s books the company keeps (Art. 4(1)). The owner sets it in Settings, on the organization type card.',
+    'books.micro.from':
+      'From {date}',
+    'books.micro.noGroupYet':
+      'No tax group yet',
+    'books.micro.notKeptBy':
+      'Not kept by tax group {group}',
+    'books.micro.notKeptPeriod':
+      'Nothing to show: {book} is kept in tax group {groups} (Circular 58/2026), and from {from} to {to} this company was in no group that keeps it.',
     'books.notOwn.micro': '{book} is a Circular 133/2016 book. A micro-enterprise keeps Circular 58/2026’s books instead (for a fiscal year that began before 1 July 2026, Circular 132/2018’s).',
     'books.noneYet': 'None of this company’s own books is in Pacioli yet.',
     'books.notApplies': 'Doesn’t apply to this company',
