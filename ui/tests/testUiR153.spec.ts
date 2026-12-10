@@ -58,7 +58,15 @@ function useSession(lang: Lang = 'en') {
     cashier: null,
     lang,
     companyView: null,
-    company: { id: 'sample', name: 'Sample Roasters', currency: 'USD' },
+    // ui r155 (verifier-2 r115 S3-1): the company's zone, as the server's
+    // replies give it; without one "today" was the process zone's, and
+    // 1b's "today" lost a day outside Ho Chi Minh.
+    company: {
+      id: 'sample',
+      name: 'Sample Roasters',
+      currency: 'USD',
+      timeZone: 'Asia/Ho_Chi_Minh',
+    },
   });
   Object.assign(sharedSession.session.decider, {
     kind: 'human',

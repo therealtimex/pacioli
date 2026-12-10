@@ -27,6 +27,7 @@ import {
 } from 'regional/forms/usScheduleC';
 import usAccount from 'schemas/regional/us/Account.json';
 import { AgentToolError } from '../errors';
+import { scheduleCCsv } from '../tools/usScheduleC';
 import { invokeAgentTool } from '../invoke';
 import { handleViewRequest } from '../viewHttp';
 
@@ -546,8 +547,35 @@ test('the view and the CSV', async (t) => {
       rows[1].startsWith(`status,${SCHEDULE_C_PREVIEW_NOTE.split(',')[0]}`),
       rows.some((x) => x.startsWith('line,31,') && x.includes('91000.00')),
       rows.some((x) => x.startsWith('line,24b,') && x.includes('800.00')),
+      // core2 r138b (Product/UX r138 S3-2): a line's accounts split by
+      // "; " (no line here has two, so one is given a second).
+      scheduleCCsv({
+        ...v,
+        lines: v.lines.map((l: Any) =>
+          l.line === '1'
+            ? {
+                ...l,
+                accounts: [
+                  ...l.accounts,
+                  { account: 'Second Sales Account', accountNumber: null },
+                ],
+              }
+            : l
+        ),
+      } as Any)
+        .split('\n')
+        .some(
+          (x) =>
+            x.startsWith('line,1,') &&
+            x.includes(
+              `${v.lines
+                .find((l: Any) => l.line === '1')
+                .accounts.map((a: Any) => a.accountNumber ?? a.account)
+                .join('; ')}; Second Sales Account`
+            )
+        ),
     ],
-    ['key,value,source,note', true, true, true],
+    ['key,value,source,note', true, true, true, true],
     'the CSV: the preview line first, then each line'
   );
 });
