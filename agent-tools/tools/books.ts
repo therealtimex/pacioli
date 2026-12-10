@@ -11,9 +11,14 @@
 import { createHash } from 'crypto';
 import { Fyo } from 'fyo';
 import {
+  fiscalYearStartOn,
+  nextFiscalYearStart,
   organizationTypeOn,
   storedOrganizationType,
 } from 'models/organizationType';
+import { MICRO_GROUPS } from 'regional/vnMicro';
+import { microSpans } from '../books/microSpans';
+import { addDays } from '../money';
 import { ACCOUNTING_BOOKS, findBook } from 'regional/books';
 import type { AccountingBookDefinition } from 'regional/books/types';
 import { companyToday } from 'models/companyTimeZone';
@@ -83,6 +88,37 @@ export async function bookApplies(
   return true;
 }
 
+/**
+ * tools r146 (Product/UX S3 5 on r144b): the tax groups over the fiscal
+ * year that holds `day`, in order, so a page names every group's books
+ * when the group changes inside the year, not only that day's. A span
+ * with no group is `group: null`. A change into or out of micro takes
+ * effect only at a fiscal year's start, so a micro day's whole fiscal
+ * year is micro: every span here is a micro one.
+ */
+async function microYearGroups(fyo: Fyo, day: string) {
+  const fromDate = await fiscalYearStartOn(fyo, day);
+  const toDate = addDays(nextFiscalYearStart(fromDate), -1);
+  const out: {
+    fromDate: string;
+    toDate: string;
+    group: number | null;
+    words: { en: string; vi: string; pl: string } | null;
+    books: string[];
+  }[] = [];
+  for (const s of await microSpans(fyo, fromDate, toDate)) {
+    const g = MICRO_GROUPS.find((x) => x.group === s.group);
+    out.push({
+      fromDate: s.fromDate,
+      toDate: s.toDate,
+      group: s.group,
+      words: g ? { ...g.words } : null,
+      books: g ? [...g.books] : [],
+    });
+  }
+  return out;
+}
+
 const listBooksInput = s.object({
   asOf: s.optional(
     s.date(
@@ -95,7 +131,7 @@ export const listAccountingBooksTool: ReadTool = {
   name: 'list_accounting_books',
   kind: 'read',
   description:
-    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused, and one the company is micro on no day of is refused as not for its type, BOOK_NOT_FOR_ORGANIZATION_TYPE); a household under Circular 152, #112: S1a-HKD and S2a-HKD): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). A company that is micro on the day (asOf, else today) also gets `micro` (tools r144, r145): that day's fiscal year's regime (TT132 for one that began before 2026-07-01, with regimeNote: Pacioli has no Circular 132 books; TT58 after), the tax group in force that day with its words (groupWords; null, with `missing` words asking the owner for one, when none is set) and the group's books (books; optionalBooks S4a–S4d any group may keep). Read one with get_accounting_book.",
+    "The accounting books (sổ kế toán) the regional packs define (#108; Vietnam under Circular 133: S03a-DNN Sổ Nhật ký chung, S03b-DNN Sổ Cái, S04a-DNN Sổ quỹ tiền mặt, S04b-DNN Sổ kế toán chi tiết quỹ tiền mặt, S05-DNN Sổ tiền gửi ngân hàng, S09-DNN Sổ tài sản cố định, S12-DNN Sổ chi tiết thanh toán với người mua (người bán); a micro-enterprise under Circular 58, #116: S1-DNSN, S2a-DNSN and S3a-DNSN, the revenue books with the tax due, S2d-DNSN Sổ chi tiết tiền and S3b-DNSN Sổ theo dõi nghĩa vụ thuế GTGT, each read only over the days its tax group keeps it (`micro` in the result; a period it is kept on no day is refused, and one the company is micro on no day of is refused as not for its type, BOOK_NOT_FOR_ORGANIZATION_TYPE); a household under Circular 152, #112: S1a-HKD and S2a-HKD): id, name in the local language and English, the rule it follows, `source` (where the layout was read and whether that is the signed text, `primary`, or a copy, `secondary`), what it reads (`reads`), its columns (key, the form's letter or number, label, group), status (\"preview\" until a local accountant has reviewed it, with the note), and whether it applies to this company (Circular 133's DNN books don't apply to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, Circular 152's S1a-HKD and S2a-HKD; a micro-enterprise, micro, Circular 58's; asked for by address they are refused, BOOK_NOT_FOR_ORGANIZATION_TYPE). A company that is micro on the day (asOf, else today) also gets `micro` (tools r144, r145): that day's fiscal year's regime (TT132 for one that began before 2026-07-01, with regimeNote: Pacioli has no Circular 132 books; TT58 after), the tax group in force that day with its words (groupWords; null, with `missing` words asking the owner for one, when none is set) and the group's books (books; optionalBooks S4a–S4d any group may keep); `yearGroups` (tools r146): each tax group over that day's fiscal year, {fromDate, toDate, group (null: micro with no group set), words, books}, in order. Read one with get_accounting_book.",
   input: listBooksInput,
   async run(ctx, input: InferShape<typeof listBooksInput.shape>) {
     const at: AppliesAt = input.asOf ? { asOf: input.asOf } : {};
@@ -125,7 +161,10 @@ export const listAccountingBooksTool: ReadTool = {
     const day = input.asOf ?? (await companyToday(ctx.fyo));
     const micro =
       (await hiddenChartType(ctx.fyo, day)) === 'micro'
-        ? await microBooksOn(ctx.fyo, day)
+        ? {
+            ...(await microBooksOn(ctx.fyo, day)),
+            yearGroups: await microYearGroups(ctx.fyo, day),
+          }
         : null;
     const microPart = micro ? { micro } : {};
     if (!input.asOf) return { count: books.length, books, ...microPart };

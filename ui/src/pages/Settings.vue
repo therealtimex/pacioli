@@ -157,6 +157,8 @@ const otHeld = ref<{ value: string; effectiveFrom: string } | null>(null);
  * effect), set on this card by the owner (MicroTaxGroupForm).
  */
 const microGroup = ref<MicroTaxGroupSettings | null>(null);
+/** tools r146: the day a change into or out of micro would take effect. */
+const microChangeFrom = ref<string | null>(null);
 /** The group in force, in words, or the server's words asking for one. */
 const microGroupLine = computed(() => {
   const m = microGroup.value;
@@ -174,13 +176,16 @@ const microGroupLine = computed(() => {
   });
 });
 /** The form's first day: the stretch's start with no group yet, else the day shown. */
-const microGroupFrom = computed(() =>
-  microGroup.value
-    ? microGroup.value.group === null
-      ? microGroup.value.stretchFrom ?? microGroup.value.asOf
-      : microGroup.value.asOf
-    : ''
-);
+const microGroupFrom = computed(() => {
+  const m = microGroup.value;
+  if (!m) return '';
+  if (m.group !== null) return m.asOf;
+  // tools r146 (Product/UX S3 2 on r144b): a first group starts where the
+  // micro period does (micro since setup: this fiscal year's start), so
+  // the months before today aren't left without a group and its books.
+  const yearStart = session.companyView?.fiscalYearStart ?? m.asOf;
+  return m.stretchFrom ?? (yearStart <= m.asOf ? yearStart : m.asOf);
+});
 async function onGroupSaved(out: {
   group: number;
   effectiveFrom: string;
@@ -210,6 +215,15 @@ const otWaits = computed(() => {
   if (p.kind !== 'orgType' || p.value === orgType.value) return '';
   if (p.value !== 'micro' && orgType.value !== 'micro') return '';
   const cv = session.companyView;
+  // tools r146 (Product/UX S4 on r144b): the one day that applies, as the
+  // server works it out (posted this fiscal year or not).
+  if (microChangeFrom.value)
+    return t(
+      cv?.fiscalYearStart === microChangeFrom.value
+        ? 'settings.orgType.confirmWaitsNow'
+        : 'settings.orgType.confirmWaitsNext',
+      { date: microChangeFrom.value }
+    );
   if (!cv?.fiscalYearStart || !cv.fiscalYearEnd) return '';
   return t('settings.orgType.confirmWaits', {
     thisStart: cv.fiscalYearStart,
@@ -287,6 +301,7 @@ async function load() {
     orgType.value = s.settings.organizationType ?? null;
     otHeld.value = s.settings.organizationTypeChange ?? null;
     microGroup.value = s.settings.microTaxGroup ?? null;
+    microChangeFrom.value = s.settings.microChangeFrom ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
@@ -301,7 +316,19 @@ async function load() {
 onMounted(async () => {
   await load();
   if (route?.query.focus === 'zone') await focusZone();
+  if (route?.query.focus === 'tax-group') await focusTaxGroup();
 });
+/**
+ * tools r146 (Product/UX S4 on r144b): Forms' and Books' "Set the tax
+ * group" link: the card's tax group in view, focus on its first choice.
+ */
+async function focusTaxGroup() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-test=micro-tax-group]')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter('[data-test=micro-tax-group-choice]');
+}
 /** ui r135 (S3 4): the Time zone card in view, focus on its field. */
 async function focusZone() {
   await nextTick();
@@ -518,16 +545,56 @@ function typeChange(a: ApproverAction): string {
     chart?: { from?: string | null; to?: string | null };
   };
   const none = t('settings.orgType.none');
-  const words = t('settings.orgType.log', {
-    from: typeWords(d.from, t) || none,
-    to: typeWords(d.to, t) || none,
-  });
+  const x = d as { effectiveFrom?: string; takenBack?: boolean };
+  // tools r146 (r144 S3 2, Product/UX S3 6): a take-back reads as one, and
+  // a change says the day it takes effect.
+  if (x.takenBack && x.effectiveFrom)
+    return t('settings.orgType.logTakenBack', {
+      type: typeWords(d.from, t) || none,
+      date: x.effectiveFrom,
+      stays: typeWords(d.to, t) || none,
+    });
+  const words = x.effectiveFrom
+    ? t('settings.orgType.logFrom', {
+        from: typeWords(d.from, t) || none,
+        to: typeWords(d.to, t) || none,
+        date: x.effectiveFrom,
+      })
+    : t('settings.orgType.log', {
+        from: typeWords(d.from, t) || none,
+        to: typeWords(d.to, t) || none,
+      });
   return d.chart
     ? `${words} ${t('settings.orgType.logChart', {
         from: d.chart.from ?? t('settings.orgType.ownChart'),
         to: d.chart.to ?? '',
       })}`
     : words;
+}
+/**
+ * tools r146 (Product/UX S3 1 on r144b): a tax group change in the log, in
+ * words: "Tax group: none → 2 (VAT as a % of revenue, …) from 2026-07-01".
+ */
+function groupChange(a: ApproverAction): string {
+  const d = (a.detail ?? {}) as {
+    group?: number;
+    effectiveFrom?: string;
+    before?: { group?: number } | null;
+  };
+  const named = (g: number | undefined) => {
+    if (g === undefined) return t('settings.orgType.none');
+    const row = microGroup.value?.groups.find((x) => x.group === g);
+    const w = (row?.words ?? {}) as Record<string, string>;
+    const words = w[session.lang] ?? w.en ?? '';
+    return words
+      ? t('settings.microGroup.logGroup', { group: String(g), words })
+      : String(g);
+  };
+  return t('settings.microGroup.log', {
+    from: named(d.before?.group),
+    to: named(d.group),
+    date: d.effectiveFrom ?? '',
+  });
 }
 /** ui r135 (S3 5.1): this computer's zone into the field, then the confirmation. */
 function useComputer() {
@@ -1173,6 +1240,8 @@ function zoneChange(a: ApproverAction): string {
                   ? keyChange(a)
                   : a.action === 'set_organization_type'
                   ? typeChange(a)
+                  : a.action === 'set_micro_tax_group'
+                  ? groupChange(a)
                   : actionWords(a)
               }}
             </td>

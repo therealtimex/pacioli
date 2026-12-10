@@ -132,6 +132,31 @@ export interface MicroBooksToday {
   groupWords?: { en: string; vi: string; pl: string } | null;
   books: string[];
   optionalBooks?: string[];
+  /**
+   * tools r146: each tax group over the day's fiscal year, in order
+   * (group null: micro with no group set); absent from older servers.
+   */
+  yearGroups?: MicroYearGroup[];
+}
+
+export interface MicroYearGroup {
+  fromDate: string;
+  toDate: string;
+  group: number | null;
+  words: { en: string; vi: string; pl: string } | null;
+  books: string[];
+}
+
+/**
+ * tools r146 (Product/UX S4 on r144b): whether a group is missing for any
+ * of the fiscal year's micro days, so the pages link to Settings' card.
+ */
+export function microNeedsGroup(
+  m: MicroBooksToday | null | undefined
+): boolean {
+  if (!m) return false;
+  if (m.yearGroups?.length) return m.yearGroups.some((g) => g.group === null);
+  return m.group === null;
 }
 
 /**
@@ -147,6 +172,25 @@ export function microBooksLines(
   const lines: string[] = [];
   if (m.regime === 'TT132')
     lines.push(t('books.micro.tt132', { date: m.fiscalYearStart }));
+  const words = (w: { en: string; vi: string; pl: string } | null) =>
+    w?.[lang as 'en' | 'vi' | 'pl'] ?? w?.en ?? '';
+  // tools r146 (Product/UX S3 5 on r144b): the group changes inside the
+  // year: every group's books, each with its days.
+  if ((m.yearGroups?.length ?? 0) > 1) {
+    for (const g of m.yearGroups!)
+      lines.push(
+        g.group === null || !g.books.length
+          ? t('books.micro.spanNoGroup', { from: g.fromDate, to: g.toDate })
+          : t('books.micro.span', {
+              from: g.fromDate,
+              to: g.toDate,
+              group: String(g.group),
+              words: words(g.words),
+              books: g.books.map(bookCode).join(', '),
+            })
+      );
+    return lines;
+  }
   lines.push(
     m.group === null || !m.books.length
       ? t('books.micro.noGroup')

@@ -16,12 +16,13 @@
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { session, t } from '../lib/session';
+import { isOwnerSignIn, session, t } from '../lib/session';
 import { hiddenChartType } from '../lib/organizationType';
 import {
   bookCode,
   bookParams,
   microBooksLines,
+  microNeedsGroup,
   narrowing,
   type AccountingBook,
   type BookSummary,
@@ -218,6 +219,16 @@ watch(
           v-for="(line, i) in microBooksLines(microToday, t, session.lang)"
           :key="i"
           >{{ ' ' }}<span data-test="books-micro">{{ line }}</span></template
+        >
+        <!-- tools r146: where the owner sets a missing group. -->
+        <template v-if="isOwnerSignIn() && microNeedsGroup(microToday)"
+          >{{ ' '
+          }}<router-link
+            class="link"
+            :to="{ name: 'settings', query: { focus: 'tax-group' } }"
+            data-test="books-micro-settings"
+            >{{ t('books.micro.setGroup') }}</router-link
+          ></template
         >
       </template>
       <router-link
