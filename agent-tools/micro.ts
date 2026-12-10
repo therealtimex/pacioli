@@ -82,6 +82,28 @@ export async function microRegimeOn(
   return { ...microRegimeOf(fiscalYearStart), fiscalYearStart };
 }
 
+/**
+ * agent r195 (Product/UX r149 S2): the fiscal years from `fromDate` to
+ * `toDate` that are still on Circular 132 (begun before 2026-07-01). No
+ * Circular 58 form or book is printed over any day of one (Q-116-2).
+ */
+export async function tt132YearsIn(
+  fyo: Fyo,
+  fromDate: string,
+  toDate: string
+): Promise<{ fiscalYearStart: string; fiscalYearEnd: string }[]> {
+  const out: { fiscalYearStart: string; fiscalYearEnd: string }[] = [];
+  let start = await fiscalYearStartOn(fyo, fromDate);
+  while (start <= toDate) {
+    const next = nextFiscalYearStart(start);
+    if (microRegimeOf(start).regime === 'TT132')
+      out.push({ fiscalYearStart: start, fiscalYearEnd: addDays(next, -1) });
+    if (next <= start) break;
+    start = next;
+  }
+  return out;
+}
+
 /* ------------------------------------------------------------------ */
 /* The tax group                                                       */
 /* ------------------------------------------------------------------ */

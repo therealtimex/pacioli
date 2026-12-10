@@ -843,8 +843,8 @@ test("the owner's page in one read: threshold, tax status, money in and out, the
     .payload.household;
   t.deepEqual(
     [inc.bookFor.status, inc.bookFor.book],
-    ['taxableIncome', null],
-    'taxable income: its books (S2b–S2e) are not built, so none (bookFor.book null)'
+    ['taxableIncome', 'VN-S2b-HKD'],
+    'taxable income: S2b-HKD, the first of its books (core2 r131; null before, when S2b–S2e were not built)'
   );
   // Product/UX v1 S2-1: the Accounting books page (/books, task 108b)
   // offers a household its own books, S2a-HKD included.
@@ -865,8 +865,14 @@ test("the owner's page in one read: threshold, tax status, money in and out, the
     [
       ['VN-S1a-HKD', true],
       ['VN-S2a-HKD', true],
+      // core2 r131: Art. 6's and Art. 7's.
+      ['VN-S2b-HKD', true],
+      ['VN-S2c-HKD', true],
+      ['VN-S2d-HKD', true],
+      ['VN-S2e-HKD', true],
+      ['VN-S3a-HKD', true],
     ],
-    'the books list (/books) offers a household S1a-HKD and S2a-HKD'
+    'the books list (/books) offers a household its HKD books'
   );
   const old = await view(cafe.fyo, { from: '2025-01-01', to: '2025-12-31' });
   t.deepEqual(

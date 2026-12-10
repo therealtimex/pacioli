@@ -25,7 +25,8 @@ const SOURCE: AccountingBookDefinition['source'] = {
   url: 'https://vanban.vcci.com.vn/hm_content/uploads/van-ban/133.2016.TT-BTC.docx',
   kind: 'secondary',
 };
-const SECONDARY =
+/** r131: exported so Circular 99's books (vnTT99.ts) can drop it. */
+export const SECONDARY =
   'Layout read from a consolidated copy of TT133 Phụ lục 4 (VCCI legal database), not from the Official Gazette: secondary.';
 /**
  * A Vietnamese chart with 911 and 4212, but not a type that keeps it
@@ -36,6 +37,9 @@ const SECONDARY =
 const APPLIES: AccountingBookDefinition['appliesTo'] = {
   country: 'Vietnam',
   accountCodes: ['911', '4212'],
+  // r131 (#110): a company on Circular 99 keeps its own books (vnTT99.ts),
+  // as TT133's forms leave it out.
+  exceptOrganizationTypes: ['tt99'],
   exceptHiddenChart: true,
 };
 

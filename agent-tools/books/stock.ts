@@ -109,7 +109,8 @@ export async function stockBook(
   const all = [...moves.values()].flatMap((m) => [...m.values()]);
   const remarks = await remarksOf(
     fyo,
-    all as unknown as Record<string, unknown>[]
+    all as unknown as Record<string, unknown>[],
+    { bookWords: true }
   );
   const describe = (m: Movement) =>
     remarks.get(`${m.referenceType}:${m.referenceName}`) ??
@@ -267,7 +268,7 @@ export async function stockBook(
       label: {
         local:
           'Tồn kho cuối kỳ (sổ này cộng chênh lệch giá xuất) = số dư các tài khoản hàng tồn kho',
-        en: "The closing stock (this book's plus the issue price differences) = the stock accounts' balance",
+        en: 'The closing stock (this book’s plus the issue price differences) = the stock accounts’ balance',
       },
       ties,
       differences: ties

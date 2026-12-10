@@ -131,6 +131,11 @@ export function microStatementsOf(
 }
 
 const input = s.object({
+  operatedAllYear: s.optional(
+    s.boolean(
+      "The owner's answer to lastFiscalYear.question (agent r195): true if the company operated from the first day of last fiscal year, false if it was founded during it. Only read when the books start after that day and setup's fiscal year started by then."
+    )
+  ),
   asOf: s.optional(
     s.date('The day (default the company’s today): its type, group and regime.')
   ),
@@ -172,7 +177,11 @@ export function quarterEndBefore(day: string): string {
  * r193): no revenue, and the capital at the last quarter end before asOf
  * (Điều 8(2)), or none when the books hadn't started by then.
  */
-async function lastYearFigures(fyo: Fyo, asOf: string) {
+async function lastYearFigures(
+  fyo: Fyo,
+  asOf: string,
+  operatedAllYear?: boolean
+) {
   const start = await fiscalYearStartOn(fyo, asOf);
   const prevStart = `${Number(start.slice(0, 4)) - 1}${start.slice(4)}`;
   const prevEnd = addDays(start, -1);
@@ -185,24 +194,36 @@ async function lastYearFigures(fyo: Fyo, asOf: string) {
     await revenueVouchers(fyo, prevStart, prevEnd, ['511', '515', '711'])
   );
   const booksStart = await booksStartDate(fyo);
-  // verifier-2 r126 S3 2 (agent r194): the company kept its books over the
-  // whole of last fiscal year when they start by its first day, or when it
-  // was set up on or before that day (the first fiscal year set at setup)
-  // and posted within the year: a first posting on 2 January (1 January a
-  // holiday) is still a full year.
+  // A full year when the books start by its first day. When they start
+  // later but setup's fiscal year started by then, Pacioli can't tell a
+  // company that operated all year (and posted from, say, June) from one
+  // founded mid-year: AccountingSettings.fiscalYearStart is the year it
+  // was set up in, never the founding (verifier-2 r127 S3-2, agent r195).
+  // Then fullYear is null with a question for the owner, unless the agent
+  // passes the owner's answer (operatedAllYear). Never a guess.
   const setupStart = calendarDateString(
     await fyo.getValue('AccountingSettings', 'fiscalYearStart')
   );
-  const fullYearBasis: 'booksStart' | 'setupFiscalYear' | null =
-    booksStart === null || booksStart > prevEnd
-      ? null
-      : booksStart <= prevStart
+  const onlySetup =
+    booksStart !== null &&
+    booksStart > prevStart &&
+    booksStart <= prevEnd &&
+    setupStart !== null &&
+    setupStart <= prevStart;
+  const fullYearBasis: 'booksStart' | 'owner' | null =
+    booksStart !== null && booksStart <= prevStart
       ? 'booksStart'
-      : setupStart !== null && setupStart <= prevStart
-      ? 'setupFiscalYear'
+      : onlySetup && operatedAllYear === true
+      ? 'owner'
       : null;
-  const fullYear = fullYearBasis !== null;
-  const capitalAsOf = fullYear ? prevEnd : quarterEndBefore(asOf);
+  const fullYear: boolean | null =
+    fullYearBasis !== null
+      ? true
+      : onlySetup && operatedAllYear === undefined
+      ? null
+      : false;
+  const capitalAsOf =
+    fullYear === null ? null : fullYear ? prevEnd : quarterEndBefore(asOf);
   // Điều 8: total capital (nguồn vốn), read as the total of the assets it
   // equals on balanced books.
   const roots = new Map(
@@ -213,7 +234,11 @@ async function lastYearFigures(fyo: Fyo, asOf: string) {
     ).map((a) => [String(a.name), String(a.rootType)])
   );
   let capital: Money | null = null;
-  if (booksStart !== null && booksStart <= capitalAsOf) {
+  if (
+    capitalAsOf !== null &&
+    booksStart !== null &&
+    booksStart <= capitalAsOf
+  ) {
     capital = fyo.pesa(0);
     for (const e of await ledgerRows(fyo, {}, undefined, capitalAsOf))
       if (roots.get(e.account) === 'Asset')
@@ -228,10 +253,23 @@ async function lastYearFigures(fyo: Fyo, asOf: string) {
     fullYearBasis,
     setupStart,
     booksStart,
+    question:
+      fullYear === null
+        ? {
+            id: 'OPERATED_ALL_YEAR' as const,
+            ask: {
+              en: `Did the company operate from ${prevStart}, the first day of last fiscal year (set up in Pacioli then, first posting ${booksStart}), or was it founded during that year?`,
+              vi: `Doanh nghiệp có hoạt động từ ngày ${prevStart}, ngày đầu năm tài chính trước (thiết lập trong Pacioli từ đó, bút toán đầu tiên ngày ${booksStart}), hay được thành lập trong năm đó?`,
+            },
+            why: 'Decree 80/2021 Điều 9(2): a company under a year old is judged by capital alone. Pacioli knows the year the books were set up in, not when the company was founded.',
+            answerWith:
+              'operatedAllYear: true (operated all year) or false (founded during the year)',
+          }
+        : null,
     revenue,
     totalRevenue,
     // The figures the note is worked on.
-    eligibilityRevenue: fullYear && !revenue.isZero() ? revenue : null,
+    eligibilityRevenue: fullYear === true && !revenue.isZero() ? revenue : null,
     capital,
     capitalAsOf,
   };
@@ -241,7 +279,7 @@ export async function microStatus(fyo: Fyo, args: Input) {
   const asOf = args.asOf ?? (await companyToday(fyo));
   const organizationType = await organizationTypeOn(fyo, asOf);
   const micro = organizationType === 'micro';
-  const year = await lastYearFigures(fyo, asOf);
+  const year = await lastYearFigures(fyo, asOf, args.operatedAllYear);
   const n = (m: Money) => Number(moneyToString(m));
   const eligibility = microEligibility({
     sector: args.sector ?? null,
@@ -281,14 +319,15 @@ export async function microStatus(fyo: Fyo, args: Input) {
       fromDate: year.prevStart,
       toDate: year.prevEnd,
       posted: year.posted,
-      // The books started by its first day: a full year's figures.
+      // True: the books start by its first day, or the owner says it
+      // operated all year; false: under a year; null: not known (only
+      // setup's fiscal year says so), with `question`.
       fullYear: year.fullYear,
-      // Why: 'booksStart' (the books start by its first day) or
-      // 'setupFiscalYear' (set up by then, first posting within it); null:
-      // under a year.
+      // 'booksStart', 'owner' (operatedAllYear: true) or null.
       fullYearBasis: year.fullYearBasis,
       booksStart: year.booksStart,
       setupFiscalYearStart: year.setupStart,
+      ...(year.question ? { question: year.question } : {}),
       revenue: moneyToString(year.revenue),
       totalRevenue: moneyToString(year.totalRevenue),
     },
@@ -305,10 +344,11 @@ export async function microStatus(fyo: Fyo, args: Input) {
         revenue: year.eligibilityRevenue
           ? moneyToString(year.eligibilityRevenue)
           : null,
-        // Null: the books hadn't started by capitalAsOf.
+        // Null: the books hadn't started by capitalAsOf, or fullYear is
+        // not known (its question first).
         capital: year.capital ? moneyToString(year.capital) : null,
         // Last fiscal year's end for a full year, else the last quarter
-        // end before asOf (Điều 8(2)).
+        // end before asOf (Điều 8(2)); null while fullYear is not known.
         capitalAsOf: year.capitalAsOf,
       },
     },
@@ -329,7 +369,7 @@ export const getMicroStatusTool: ReadTool = {
   name: 'get_micro_status',
   kind: 'read',
   description:
-    "Vietnam (#116, agent r193, preview): a company's micro-enterprise status on a day (`asOf`, default today). Always: `organizationType` and `micro` on that day; `lastFiscalYear` (the fiscal year before asOf's: revenue 511 and totalRevenue 511 + 515 + 711, net as the ledger holds them (not B02's gross line 01), closing entries left out; `posted`; `fullYear`: the books started by its first day, or the company was set up on or before it (setup's first fiscal year start) and posted within it, with `fullYearBasis`, `booksStart` and `setupFiscalYearStart`); `eligibility` (status preview), Decree 80/2021's micro criteria (sector, insured headcount, revenue or capital; `verdict` meets, doesNotMeet or unknown, with reasons and words in en, vi and pl) as a note, never a refusal: the company declares its own size (Điều 10). Its `inputs`: revenue is last year's 511, or null when it is zero or the company is under a year old (Điều 9(2): capital alone); capital is the total assets (net, which the total sources equal on balanced books, not grossed up as B01 shows) at `capitalAsOf`: last fiscal year's end for a full year, else the last quarter end before asOf (Điều 8(2)), null when the books hadn't started by then (verdict unknown). Pacioli keeps no sector or headcount: give `sector` and `insuredHeadcount`, or the note says they are missing. `citExemption`: Decree 141/2026's CIT exemption at a last-year total revenue of at most 1 billion đồng, a note only (Q-116-5). On a day the company is micro, also: `regime` (TT132 for a fiscal year that began before 2026-07-01, with `regimeNote`: Pacioli has no Circular 132 books; TT58 after), `group` (1–4, null with `missing` words when none is set) with `groupWords`, `vat` and `cit` methods, `books` (the group's DNSN books) and `optionalBooks`, and `returns`: for each tax, the return its method leads to and whether Pacioli gives it (`available`, `tools`): VAT by deduction 01/GTGT (get_vat_return); CIT on taxable income 03/TNDN, refused by get_cit_return until B02-DNSN is built (get_cit_quarters is given); a % of revenue method has no return in Pacioli and no form is named. `statements` (agent r194): for groups 2 and 4, B01-DNSN and B02-DNSN due within 90 days of the year end, read with get_statutory_form (its `filing` says when); groups 1 and 3 submit none (Art. 10). Only the owner sets the type and the group (POST /api/approvals/settings).",
+    "Vietnam (#116, agent r193, preview): a company's micro-enterprise status on a day (`asOf`, default today). Always: `organizationType` and `micro` on that day; `lastFiscalYear` (the fiscal year before asOf's: revenue 511 and totalRevenue 511 + 515 + 711, net as the ledger holds them (not B02's gross line 01), closing entries left out; `posted`; `fullYear`: true when the books started by its first day, or the owner says it operated all year (`operatedAllYear`); null when only setup's fiscal year says so (it can't tell a company founded mid-year), with `question` OPERATED_ALL_YEAR for the owner and no figures guessed; with `fullYearBasis` (booksStart, owner), `booksStart` and `setupFiscalYearStart`); `eligibility` (status preview), Decree 80/2021's micro criteria (sector, insured headcount, revenue or capital; `verdict` meets, doesNotMeet or unknown, with reasons and words in en, vi and pl) as a note, never a refusal: the company declares its own size (Điều 10). Its `inputs`: revenue is last year's 511, or null when it is zero or the company is under a year old (Điều 9(2): capital alone); capital is the total assets (net, which the total sources equal on balanced books, not grossed up as B01 shows) at `capitalAsOf`: last fiscal year's end for a full year, else the last quarter end before asOf (Điều 8(2)), null when the books hadn't started by then or while fullYear is unknown (verdict unknown). Pacioli keeps no sector or headcount: give `sector` and `insuredHeadcount`, or the note says they are missing. `citExemption`: Decree 141/2026's CIT exemption at a last-year total revenue of at most 1 billion đồng, a note only (Q-116-5). On a day the company is micro, also: `regime` (TT132 for a fiscal year that began before 2026-07-01, with `regimeNote`: Pacioli has no Circular 132 books; TT58 after), `group` (1–4, null with `missing` words when none is set) with `groupWords`, `vat` and `cit` methods, `books` (the group's DNSN books) and `optionalBooks`, and `returns`: for each tax, the return its method leads to and whether Pacioli gives it (`available`, `tools`): VAT by deduction 01/GTGT (get_vat_return); CIT on taxable income 03/TNDN, refused by get_cit_return until B02-DNSN is built (get_cit_quarters is given); a % of revenue method has no return in Pacioli and no form is named. `statements` (agent r194): for groups 2 and 4, B01-DNSN and B02-DNSN due within 90 days of the year end, read with get_statutory_form (its `filing` says when); groups 1 and 3 submit none (Art. 10). Only the owner sets the type and the group (POST /api/approvals/settings).",
   input,
   async run(ctx, args: Input) {
     return microStatus(ctx.fyo, args);
