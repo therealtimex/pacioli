@@ -27,7 +27,33 @@ import {
   resolveSetupWizardOptions,
 } from 'server/core';
 import { parseCalendarDate } from 'utils/dates';
-import { B01B_LINES } from 'regional/forms/vnTT99Interim';
+import { VN_B01B_DN, VN_TT99_INTERIM } from 'regional/forms/vnTT99Interim';
+import { validateDefinition } from 'agent-tools/forms/validate';
+
+/** The printed B01b-DN's codes (expertis PDF, Phụ lục IV), in its order. */
+const B01B_LINES = [
+  '100',
+  '110',
+  '120',
+  '130',
+  '140',
+  '150',
+  '160',
+  '200',
+  '210',
+  '220',
+  '230',
+  '240',
+  '250',
+  '260',
+  '270',
+  '280',
+  '300',
+  '310',
+  '330',
+  '400',
+  '440',
+];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -493,6 +519,24 @@ test('r136: B09a-DN, the selected notes: I–IV and VI as printed (no V, Q-110-9
       'Bắt đầu từ ngày 01/01/2026 kết thúc vào ngày 31/12/2026.'
     ),
     'the CSV prints the fiscal year where a figure would be'
+  );
+  t.end();
+});
+
+test('r136: the four definitions validate; a shown line the form lacks, or listed twice, is refused', (t) => {
+  t.deepEqual(
+    [
+      VN_TT99_INTERIM.map((d) => [d.id, validateDefinition(d)]),
+      validateDefinition({
+        ...VN_B01B_DN,
+        shownLines: ['100', '999', '100'],
+      }).map((i) => i.problem),
+    ],
+    [
+      VN_TT99_INTERIM.map((d) => [d.id, []]),
+      ['a shown line the form does not have', 'a shown line is listed twice'],
+    ],
+    'all seven interim forms clean; 999 unknown, 100 twice'
   );
   t.end();
 });
