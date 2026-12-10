@@ -17,6 +17,7 @@
  */
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
+import { organizationTypeOn } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError, fieldError } from './errors';
 import { fiscalYearOf } from './forms/fiscalYear';
@@ -212,8 +213,14 @@ export async function fiscalYearStartIn(fyo: Fyo, year: number) {
 }
 
 /** GET /api/approvals/settings: the figures stated for Form 1120-S. */
-export async function sCorpFiguresSettings(fyo: Fyo) {
+export async function sCorpFiguresSettings(
+  fyo: Fyo,
+  today: string
+): Promise<{ sCorpStatedFigures?: Record<string, unknown> }> {
   const all = await statedFigures(fyo);
+  // As the shareholding: only for an S corporation, or one with figures.
+  if (!all.length && (await organizationTypeOn(fyo, today)) !== 's-corp')
+    return {};
   return {
     sCorpStatedFigures: {
       openingAAA: all

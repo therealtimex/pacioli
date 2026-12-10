@@ -1453,7 +1453,7 @@ async function handleDrafting(
           ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
           ...(await shareholdingSettings(fyo, await companyToday(fyo))),
-          ...(await sCorpFiguresSettings(fyo)),
+          ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
         })),
       },
     };
@@ -1604,7 +1604,7 @@ async function handleDrafting(
         ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
         ...(await shareholdingSettings(fyo, await companyToday(fyo))),
-        ...(await sCorpFiguresSettings(fyo)),
+        ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
