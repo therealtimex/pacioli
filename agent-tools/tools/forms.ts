@@ -23,7 +23,11 @@ import {
   storedOrganizationType,
 } from 'models/organizationType';
 import { AgentToolError, fieldError } from '../errors';
-import { hiddenChartType, notOnHiddenChartWords } from '../hiddenChartRefusal';
+import {
+  hiddenChartType,
+  isHiddenChartType,
+  notOnHiddenChartWords,
+} from '../hiddenChartRefusal';
 import {
   EvaluatedAccountTable,
   evaluateAccountTable,
@@ -110,20 +114,41 @@ export async function assertFormForCompany(
   );
 }
 
-async function applies(
+/**
+ * agent r191 (112b follow-up 8): the type a list judges by: the one in
+ * force on `asOf`, else today's; `typeOverride` (the types-in-force read)
+ * names it outright.
+ */
+export interface AppliesAt {
+  asOf?: string;
+  type?: string | null;
+}
+
+export async function typeAt(fyo: Fyo, at: AppliesAt): Promise<string | null> {
+  if ('type' in at) return at.type ?? null;
+  return at.asOf
+    ? organizationTypeOn(fyo, at.asOf)
+    : storedOrganizationType(fyo);
+}
+
+export async function formApplies(
   fyo: Fyo,
-  def: Pick<FormDefinition, 'appliesTo'>
+  def: Pick<FormDefinition, 'appliesTo'>,
+  at: AppliesAt = {}
 ): Promise<boolean> {
   const country = (await fyo.getValue('AccountingSettings', 'country')) as
     | string
     | undefined;
   if (def.appliesTo.country && def.appliesTo.country !== country) return false;
-  if (def.appliesTo.exceptHiddenChart && (await hiddenChartType(fyo)))
+  if (
+    def.appliesTo.exceptHiddenChart &&
+    isHiddenChartType(await typeAt(fyo, at))
+  )
     return false;
   const except = def.appliesTo.exceptOrganizationTypes ?? [];
   const only = def.appliesTo.organizationTypes ?? [];
   if (except.length || only.length) {
-    const type = await storedOrganizationType(fyo);
+    const type = await typeAt(fyo, at);
     if (type && except.includes(type)) return false;
     if (only.length && !(type && only.includes(type))) return false;
   }
@@ -140,13 +165,22 @@ async function applies(
   return true;
 }
 
+const listFormsInput = s.object({
+  asOf: s.optional(
+    s.date(
+      "agent r191: judge `applies` by the organization type in force on this day (a position form's asOf, or a period's last day), and name it (`asOf`, `organizationType` in the answer). Without it, today's type, and the answer is as before."
+    )
+  ),
+});
+
 export const listStatutoryFormsTool: ReadTool = {
   name: 'list_statutory_forms',
   kind: 'read',
   description:
     'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN, B02-DNN, B03-DNN and F01-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart; Circular 133\'s forms don\'t apply to a company on Circular 99, organization type tt99, #110, nor to a type that keeps that chart hidden underneath and its own circular\'s books: a household business, organization type household, or a micro-enterprise, micro). Read one with get_statutory_form.',
-  input: s.object({}),
-  async run(ctx) {
+  input: listFormsInput,
+  async run(ctx, input: InferShape<typeof listFormsInput.shape>) {
+    const at: AppliesAt = input.asOf ? { asOf: input.asOf } : {};
     const entries = new Map<string, Record<string, unknown>>();
     for (const def of STATUTORY_FORMS) {
       entries.set(def.id, {
@@ -166,7 +200,7 @@ export const listStatutoryFormsTool: ReadTool = {
           label: c.label,
           lines: c.lines,
         })),
-        applies: await applies(ctx.fyo, def),
+        applies: await formApplies(ctx.fyo, def, at),
       });
     }
     // #108: the account tables (F01-DNN): checks compare two columns.
@@ -190,11 +224,17 @@ export const listStatutoryFormsTool: ReadTool = {
           lines: [TOTAL_CODE, TOTAL_CODE],
           columns: c.columns,
         })),
-        applies: await applies(ctx.fyo, def),
+        applies: await formApplies(ctx.fyo, def, at),
       });
     }
     const forms = ALL_FORM_IDS.map((id) => entries.get(id)!);
-    return { count: forms.length, forms };
+    if (!input.asOf) return { count: forms.length, forms };
+    return {
+      asOf: input.asOf,
+      organizationType: await typeAt(ctx.fyo, at),
+      count: forms.length,
+      forms,
+    };
   },
 };
 
