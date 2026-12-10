@@ -14,7 +14,7 @@ import { OWNER_PAGES, viewerMayOpen } from './credentials';
 import { keepsRestrictions } from './restrictions';
 import { isVietnam } from './vatReturn';
 import { isHousehold } from './household';
-import { hiddenChartType } from './organizationType';
+import { typesFor } from './typeHistory';
 import { isSoleProprietor } from './scheduleC';
 
 /** #71 (task 71): which side of the books a page is on. */
@@ -44,10 +44,12 @@ export interface Link {
   /** issue 112: shown only for a household business (hộ kinh doanh). */
   household?: boolean;
   /**
-   * task 112b: not shown for a type that keeps TT133's chart hidden
-   * (household, micro): none of the forms is its own.
+   * task 112b, ui r149 (issue 116, 112b follow-up 8): Statutory forms, not
+   * shown for a household business (no form is its own) unless an earlier
+   * type of the company had Circular 133's statements (lib/typeHistory). A
+   * micro-enterprise has its own B01-DNSN and B02-DNSN there.
    */
-  notHiddenChart?: boolean;
+  formsOfType?: boolean;
   /**
    * ui r148a (Product/UX 112b S2): not shown for a household business,
    * which doesn't file corporate income tax (the CIT pages).
@@ -62,6 +64,15 @@ export interface Group extends Link {
   children?: Link[];
 }
 
+/**
+ * ui r149: whether Statutory forms has a form for this company: not for a
+ * household business, unless an earlier type had DNN forms.
+ */
+export function formsOffered(): boolean {
+  if (!isHousehold(session.companyView)) return true;
+  return typesFor(session.company?.id)?.dnnForms === true;
+}
+
 const REPORTS: Link[] = [
   // issue 112: a household business's own page, first among its reports.
   { to: '/household', key: 'nav.household', household: true },
@@ -73,9 +84,9 @@ const REPORTS: Link[] = [
   { to: '/equity', key: 'nav.changesInEquity' },
   { to: '/gl', key: 'nav.generalLedger' },
   // r15: #32, #27, the country's own forms.
-  // task 112b: not for a hidden-chart type (household, micro): no form is
-  // its own; its books are under Accounting books (a household's on its page).
-  { to: '/forms', key: 'nav.statutoryForms', notHiddenChart: true },
+  // task 112b: not for a household (no form is its own; its books are on
+  // its page), unless an earlier type had DNN forms (ui r149).
+  { to: '/forms', key: 'nav.statutoryForms', formsOfType: true },
   { to: '/vat', key: 'nav.vat' },
   // issue 109 (ui r141): the VAT return 01/GTGT, for a Vietnamese company only.
   { to: '/vat-return', key: 'nav.vatReturn', vietnam: true },
@@ -309,7 +320,7 @@ export function useNav() {
         (!l.soleProprietor || isSoleProprietor(session.companyView)) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
-        (!l.notHiddenChart || !hiddenChartType(session.companyView)) &&
+        (!l.formsOfType || formsOffered()) &&
         (!l.notHousehold || !isHousehold(session.companyView)) &&
         (!l.approverOnly || session.role !== 'cashier') &&
         mayOpen(l.to)

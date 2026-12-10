@@ -35,7 +35,7 @@ import {
 import { amt, day } from '../lib/format';
 import { isVietnam } from '../lib/vatReturn';
 import { ApiError } from '../lib/api';
-import { hiddenChartType, typeWords } from '../lib/organizationType';
+import { hiddenChartTypeOf, typeWords } from '../lib/organizationType';
 import {
   microBooksLines,
   microNeedsGroup,
@@ -62,14 +62,32 @@ const router = useRouter();
 const INDENT = ['pl-0', 'pl-0', 'pl-4', 'pl-8', 'pl-12'];
 const period = usePeriod();
 
-const list = useLoad(
-  async () =>
-    (
-      await api.view<{ statutoryForms: { count: number; forms: FormSummary[] } }>(
-        token(),
-        'statutory-forms'
-      )
-    ).statutoryForms.forms
+/**
+ * ui r149 (112b follow-up 8): the forms that apply on the period's last
+ * day (asOf), with the organization type in force then: a company that
+ * changed type reads each year by the type it had. Read again when the
+ * period's end moves.
+ */
+const listType = ref<string | null | undefined>(undefined);
+const list = useLoad(async () => {
+  const out = (
+    await api.view<{
+      statutoryForms: {
+        count: number;
+        forms: FormSummary[];
+        organizationType?: string | null;
+      };
+    }>(token(), 'statutory-forms', { asOf: period.value.to })
+  ).statutoryForms;
+  listType.value =
+    out.organizationType === undefined ? undefined : out.organizationType;
+  return out.forms;
+});
+/** The type in force on the period's last day, else today's. */
+const dayType = computed(() =>
+  listType.value !== undefined
+    ? listType.value
+    : session.companyView?.organizationType ?? null
 );
 /**
  * r40 (#24): the GST forms only for an India company (hidden elsewhere);
@@ -113,7 +131,7 @@ const otherType = computed<FormSummary | null>(() => {
  * tt99 company's), so the page says where its books are instead of
  * offering a form.
  */
-const hidden = computed(() => hiddenChartType(session.companyView));
+const hidden = computed(() => hiddenChartTypeOf(dayType.value));
 /**
  * tools r144 (issue 116, Product/UX): a micro-enterprise's books today, from the
  * books list (`micro`), so the notice names them, or says why none is kept,
@@ -124,7 +142,8 @@ const microToday = useLoad(async () =>
     ? (
         await api.view<{ accountingBooks?: { micro?: MicroBooksToday } }>(
           token(),
-          'accounting-books'
+          'accounting-books',
+          { asOf: period.value.to }
         )
       ).accountingBooks?.micro ?? null
     : null
@@ -136,7 +155,7 @@ const microLines = computed(() =>
 function otherTypeText(f: FormSummary): string {
   const type = formTypeOf(f);
   if (!type) return '';
-  const own = session.companyView?.organizationType ?? null;
+  const own = dayType.value;
   // A hidden-chart type opening Circular 133's form: its own words.
   if (own && own === hidden.value && type === 'tt133')
     return t(`forms.otherType.${own}`, { form: f.name.local });
@@ -376,6 +395,17 @@ onMounted(() => {
   void list.load();
   if (hidden.value === 'micro') void microToday.load();
 });
+// ui r149: the period's end moved: the forms and the type then.
+watch(
+  () => period.value.to,
+  () => void list.load()
+);
+watch(
+  () => `${hidden.value ?? ''} ${period.value.to}`,
+  () => {
+    if (hidden.value === 'micro') void microToday.load();
+  }
+);
 watch(
   () => `${chosen.value?.id ?? ''} ${period.value.from} ${period.value.to}`,
   () => {

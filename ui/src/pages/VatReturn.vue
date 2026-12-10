@@ -120,8 +120,9 @@ onBeforeUnmount(donePrinting);
 const hidden = computed(() => hiddenChartType(session.companyView));
 const microGroup = useLoad<number | null | undefined>(async () => {
   if (hidden.value !== 'micro') return undefined;
-  const end = vatPeriodTo(period.value);
-  const asOf = end && end < today() ? end : today();
+  // The period's last day, future ones too: a held change of group (it
+  // takes effect on a later day) is in force then.
+  const asOf = vatPeriodTo(period.value) || today();
   const out = await api.view<{
     accountingBooks?: { micro?: { group: number | null } | null };
   }>(token(), 'accounting-books', { asOf });
