@@ -120,13 +120,27 @@ async function csv() {
 const canPdf = computed(() => session.role === 'approver');
 const pdfBusy = ref(false);
 const pdfError = ref('');
+/**
+ * tools r144b (Product/UX S4): one name for the book's CSV and PDF, the
+ * book's whole id as the server's PDF has it:
+ * "VN-S03a-DNN_2026-01-01_2026-12-31.csv" and the same with ".pdf".
+ */
+function bookFileName(ext: 'csv' | 'pdf'): string {
+  if (!chosen.value) return `book.${ext}`;
+  return csvFileName(
+    chosen.value.id,
+    period.value.from,
+    period.value.to
+  ).replace(/\.csv$/, `.${ext}`);
+}
 async function savePdf() {
   if (!chosen.value) return;
   pdfBusy.value = true;
   pdfError.value = '';
   try {
     const p = await api.bookPdf(token(), params());
-    downloadBytes(p.bytes, p.fileName ?? `${bookCode(chosen.value.id)}.pdf`);
+    // tools r144b (Product/UX S4): the CSV's name, with .pdf.
+    downloadBytes(p.bytes, bookFileName('pdf'));
   } catch (err) {
     pdfError.value = handleError(err);
   } finally {
@@ -200,12 +214,10 @@ watch(
     <p v-if="hidden" class="text-text-muted max-w-3xl">
       {{ t(`books.intro.${hidden}`) }}
       <template v-if="hidden === 'micro' && microToday">
-        <span
-          v-for="(line, i) in microBooksLines(microToday, t)"
+        <template
+          v-for="(line, i) in microBooksLines(microToday, t, session.lang)"
           :key="i"
-          data-test="books-micro"
-        >
-          {{ line }}</span
+          >{{ ' ' }}<span data-test="books-micro">{{ line }}</span></template
         >
       </template>
       <router-link
@@ -284,10 +296,7 @@ watch(
           </Select>
         </div>
         <PeriodPicker :from="period.from" :to="period.to" />
-        <CsvButton
-          :fetch-csv="csv"
-          :file-name="csvFileName(bookCode(chosen.id), period.from, period.to)"
-        />
+        <CsvButton :fetch-csv="csv" :file-name="bookFileName('csv')" />
         <Button
           v-if="canPdf"
           variant="outline"

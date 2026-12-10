@@ -114,7 +114,7 @@ const otherType = computed<FormSummary | null>(() => {
  */
 const hidden = computed(() => hiddenChartType(session.companyView));
 /**
- * tools r144 (#116, Product/UX): a micro-enterprise's books today, from the
+ * tools r144 (issue 116, Product/UX): a micro-enterprise's books today, from the
  * books list (`micro`), so the notice names them, or says why none is kept,
  * and links to the books only when there are some.
  */
@@ -129,7 +129,7 @@ const microToday = useLoad(async () =>
     : null
 );
 const microLines = computed(() =>
-  microToday.data.value ? microBooksLines(microToday.data.value, t) : []
+  microToday.data.value ? microBooksLines(microToday.data.value, t, session.lang) : []
 );
 /** Why a form is another type's, in words; '' for a form of no type. */
 function otherTypeText(f: FormSummary): string {
@@ -363,10 +363,12 @@ watch(
     <!-- task 112b: a hidden-chart type's books, not these forms. -->
     <Alert v-if="hidden" tone="info" data-test="forms-hidden-chart">
       {{ t(`forms.hiddenChart.${hidden}`) }}
-      <span v-for="(line, i) in microLines" :key="i" data-test="forms-micro-books">
-        {{ line }}</span
+      <!-- tools r144b: each sentence after a space (the template's own
+        whitespace between tags is dropped). -->
+      <template v-for="(line, i) in microLines" :key="i"
+        >{{ ' ' }}<span data-test="forms-micro-books">{{ line }}</span></template
       >
-      <router-link
+      {{ ' ' }}<router-link
         v-if="hidden !== 'micro' || !!microToday.data.value?.books.length"
         class="link"
         :to="{ name: hidden === 'household' ? 'household' : 'accounting-books' }"

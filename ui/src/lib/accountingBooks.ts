@@ -118,7 +118,7 @@ export const localWords = ({ local }: BookLabel) => local;
 export const bookCode = (id: string) => id.replace(/^[A-Z]{2}-/, '');
 
 /**
- * tools r144 (#116): a micro-enterprise's books today, as
+ * tools r144 (issue 116): a micro-enterprise's books today, as
  * `accounting-books` gives them (`micro`): the fiscal year's regime
  * (TT132 for one that began before 2026-07-01: Pacioli has no Circular 132
  * books), the tax group in force (null: none set) and its books.
@@ -128,6 +128,8 @@ export interface MicroBooksToday {
   regime: 'TT132' | 'TT58';
   fiscalYearStart: string;
   group: number | null;
+  /** tools r144b: what the group is, in words (absent from r144's server). */
+  groupWords?: { en: string; vi: string; pl: string } | null;
   books: string[];
   optionalBooks?: string[];
 }
@@ -139,7 +141,8 @@ export interface MicroBooksToday {
  */
 export function microBooksLines(
   m: MicroBooksToday,
-  t: (key: string, vars?: Record<string, string>) => string
+  t: (key: string, vars?: Record<string, string>) => string,
+  lang: string
 ): string[] {
   const lines: string[] = [];
   if (m.regime === 'TT132')
@@ -149,6 +152,10 @@ export function microBooksLines(
       ? t('books.micro.noGroup')
       : t('books.micro.group', {
           group: String(m.group),
+          words:
+            m.groupWords?.[lang as 'en' | 'vi' | 'pl'] ??
+            m.groupWords?.en ??
+            '',
           books: m.books.map(bookCode).join(', '),
         })
   );

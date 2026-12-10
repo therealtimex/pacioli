@@ -274,6 +274,8 @@ export async function microBooksToday(fyo: Fyo, today: string) {
     fiscalYearStart: regime.fiscalYearStart,
     regimeNote: regime.note,
     group: group?.group ?? null,
+    // tools r144b (Product/UX S4): what the group is, in words (en, vi, pl).
+    groupWords: group?.words ?? null,
     books: group?.books ?? [],
     optionalBooks: [...MICRO_OPTIONAL_BOOKS],
     ...(group

@@ -255,9 +255,10 @@ test('tools r144 1b: Settings: "Yes, change it" to micro says held and from whic
       fill(page.one('org-type-reason'), 'Synthetic reason');
       await page.click('org-type-change');
       const title = flat(page.one('settings-confirm'));
+      const send = flat(page.one('settings-send'));
       await page.click('settings-send');
       await settle(6);
-      return { title, notice: flat(page.one('settings-notice')) };
+      return { title, send, notice: flat(page.one('settings-notice')) };
     };
     try {
       await settle(6);
@@ -282,6 +283,16 @@ test('tools r144 1b: Settings: "Yes, change it" to micro says held and from whic
         `${lang}: asked again, already set for that day: ${again.notice}`
       );
       const back = await ask('tt133');
+      // tools r144b (Product/UX S4): the take-back's own button.
+      t.deepEqual(
+        [first.send, again.send, back.send],
+        [
+          m['settings.confirm.send'],
+          m['settings.confirm.send'],
+          m['settings.orgType.takeBackSend'],
+        ],
+        `${lang}: "${back.send}" for the take-back only`
+      );
       t.ok(
         back.title.includes(
           m['settings.orgType.confirmTakeBack'].split('{')[0].trim()
@@ -306,6 +317,215 @@ test('tools r144 1b: Settings: "Yes, change it" to micro says held and from whic
     } finally {
       page.unmount();
     }
+  }
+  t.end();
+});
+
+const GROUPS = [
+  ['revenuePercent', 'revenuePercent', 'VAT and CIT as a % of revenue'],
+  [
+    'revenuePercent',
+    'taxableIncome',
+    'VAT as a % of revenue, CIT on taxable income',
+  ],
+  ['deduction', 'revenuePercent', 'VAT by deduction, CIT as a % of revenue'],
+  ['deduction', 'taxableIncome', 'VAT by deduction, CIT on taxable income'],
+].map(([vat, cit, en], i) => ({
+  group: i + 1,
+  vat,
+  cit,
+  article: `Thông tư 58/2026 Điều ${5 + i}`,
+  books: [],
+  words: { en, vi: `Nhóm ${i + 1} (vi)`, pl: `Grupa ${i + 1} (pl)` },
+}));
+/** The server for a micro-enterprise: no group, then the one the owner sets. */
+function microServer(sent: Any[]) {
+  let group: Any = null;
+  const settings = () => ({
+    requireSecondApprover: false,
+    purchaseOrderApprovalAbove: null,
+    timeZone: 'Asia/Ho_Chi_Minh',
+    timeZoneSource: 'set',
+    organizationType: 'micro',
+    organizationTypes: VN_TYPES,
+    microTaxGroup: {
+      asOf: `${YEAR}-12-10`,
+      stretchFrom: `${YEAR}-01-01`,
+      group: group?.group ?? null,
+      ...(group
+        ? {}
+        : {
+            missing: {
+              en: 'No tax group is set for this micro-enterprise period.',
+              vi: 'Chưa chọn nhóm.',
+              pl: 'Nie ustawiono grupy.',
+            },
+          }),
+      vat: group?.vat ?? null,
+      cit: group?.cit ?? null,
+      effectiveFrom: group?.effectiveFrom ?? null,
+      books: [],
+      groups: GROUPS,
+    },
+  });
+  return apiMocks({
+    approvalSettings: async () => ({ settings: settings() }),
+    approverActions: async () => ({ actions: [] }),
+    setApprovalSettings: async (_tk: string, body: Any) => {
+      sent.push(body);
+      const g = GROUPS.find(
+        (x) =>
+          x.vat === body.microTaxGroup.vat && x.cit === body.microTaxGroup.cit
+      )!;
+      group = { ...g, effectiveFrom: body.microTaxGroup.effectiveFrom };
+      return { changed: true, actionId: 'APA-0145', settings: settings() };
+    },
+  });
+}
+
+test('tools r144b 1c: Settings: a micro-enterprise’s tax group on the type card; the owner sets it (Product/UX S2)', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    asOwner(lang, 'micro');
+    const sent: Any[] = [];
+    const page = await mountPage(path.join(pages, 'Settings.vue'), {
+      route: '/settings',
+      mocks: microServer(sent),
+    });
+    try {
+      await settle(6);
+      const card = page.one('micro-tax-group');
+      t.ok(card, `${lang}: the tax group on the type card`);
+      t.ok(
+        flat(page.one('micro-tax-group-state')).length > 0 &&
+          flat(page.one('micro-tax-group-state')) ===
+            (
+              {
+                en: 'No tax group is set for this micro-enterprise period.',
+                vi: 'Chưa chọn nhóm.',
+                pl: 'Nie ustawiono grupy.',
+              } as Any
+            )[lang],
+        `${lang}: none yet, in the server's words`
+      );
+      const choices = page.byTest('micro-tax-group-choice');
+      t.equal(choices.length, 4, `${lang}: the four groups`);
+      t.ok(
+        flat(page.one('micro-tax-group-form')).includes(
+          fillIn(m, 'settings.microGroup.option', {
+            group: '2',
+            words: GROUPS[1].words[lang as 'en'],
+          })
+        ),
+        `${lang}: each group with its methods`
+      );
+      for (const h of [choices[1].props.onChange].flat())
+        if (typeof h === 'function') h({ target: { checked: true } });
+      fill(page.one('micro-tax-group-reason'), 'Synthetic: our methods');
+      for (const h of [page.one('micro-tax-group-form')!.props.onSubmit].flat())
+        if (typeof h === 'function')
+          await h({ preventDefault() {}, stopPropagation() {} });
+      await settle(8);
+      t.deepEqual(
+        sent.map((b) => [b.microTaxGroup, b.approverKind, b.reason]),
+        [
+          [
+            {
+              vat: 'revenuePercent',
+              cit: 'taxableIncome',
+              effectiveFrom: `${YEAR}-01-01`,
+            },
+            'human',
+            'Synthetic: our methods',
+          ],
+        ],
+        `${lang}: group 2 from the stretch's first day, with the reason`
+      );
+      t.equal(
+        flat(page.one('settings-notice')),
+        fillIn(m, 'settings.microGroup.saved', {
+          group: '2',
+          words: GROUPS[1].words[lang as 'en'],
+          date: D(lang, `${YEAR}-01-01`),
+          id: 'APA-0145',
+        }),
+        `${lang}: said, with the record`
+      );
+      t.equal(
+        flat(page.one('micro-tax-group-state')),
+        fillIn(m, 'settings.microGroup.state', {
+          group: '2',
+          words: GROUPS[1].words[lang as 'en'],
+          date: D(lang, `${YEAR}-01-01`),
+        }),
+        `${lang}: the card shows it`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  const s = asOwner('en', 'micro');
+  s.role = 'approver';
+  (s as Any).credential = 'APC-0003';
+  const named = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks: microServer([]),
+  });
+  try {
+    await settle(6);
+    t.deepEqual(
+      [
+        !!named.one('micro-tax-group'),
+        !!named.one('micro-tax-group-form'),
+        !!named.one('micro-tax-group-owner-only'),
+      ],
+      [true, false, true],
+      'a named approver: the group shown, no form, "only the owner"'
+    );
+  } finally {
+    named.unmount();
+  }
+  asOwner('en', 'tt133');
+  const tt133 = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks: heldServer([]),
+  });
+  try {
+    await settle(6);
+    t.notOk(tt133.one('micro-tax-group'), 'tt133: no tax group');
+  } finally {
+    tt133.unmount();
+  }
+  t.end();
+});
+
+test('tools r144b 1d: Settings: the confirmation says a change into micro waits for a fiscal year’s start (Product/UX S3 1)', async (t) => {
+  const m = words('en');
+  asOwner('en', 'tt133');
+  const page = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks: heldServer([], true),
+  });
+  try {
+    await settle(6);
+    await choose(page.root, 'org-type-new', 'micro');
+    fill(page.one('org-type-reason'), 'Synthetic reason');
+    await page.click('org-type-change');
+    t.equal(
+      flat(page.one('settings-confirm-waits')),
+      fillIn(m, 'settings.orgType.confirmWaits', {
+        thisStart: `${YEAR}-01-01`,
+        nextStart: NEXT,
+      }),
+      'into micro: when it takes effect, before "Yes"'
+    );
+    await page.click('settings-cancel');
+    await settle(4);
+    await choose(page.root, 'org-type-new', 'tt133');
+    await page.click('org-type-change');
+    t.notOk(page.one('settings-confirm-waits'), 'a take-back: nothing waits');
+  } finally {
+    page.unmount();
   }
   t.end();
 });
@@ -340,11 +560,18 @@ const S1 = {
   statusNote: '',
   applies: true,
 };
+/** Group 1 in words, as regional/vnMicro.ts gives them (synthetic copy). */
+const GROUP1 = {
+  en: 'VAT and CIT as a % of revenue',
+  vi: 'Nộp thuế GTGT và thuế TNDN theo tỷ lệ % trên doanh thu',
+  pl: 'VAT i CIT jako % przychodu',
+};
 const MICRO = (regime: 'TT132' | 'TT58', group: number | null) => ({
   asOf: `${YEAR}-06-01`,
   regime,
   fiscalYearStart: regime === 'TT132' ? `${YEAR}-01-01` : '2026-07-01',
   group,
+  groupWords: group === 1 ? GROUP1 : null,
   books: group === 1 ? ['VN-S1-DNSN'] : [],
   optionalBooks: [],
 });
@@ -385,10 +612,21 @@ test('tools r144 2a: Statutory forms for a micro-enterprise: the group’s books
             : [
                 fillIn(m, 'books.micro.group', {
                   group: '1',
+                  words: GROUP1[lang as 'en'],
                   books: 'S1-DNSN',
                 }),
               ],
           `${lang} ${regime}: ${lines.join(' | ').slice(0, 90)}`
+        );
+        // tools r144b (Product/UX S4): a space between the sentences.
+        const all = flat(page.one('forms-hidden-chart'));
+        t.ok(
+          all.startsWith([m['forms.hiddenChart.micro'], ...lines].join(' ')) &&
+            (group === null ||
+              all.endsWith(
+                `${lines[lines.length - 1]} ${m['forms.booksLinkPlain']}`
+              )),
+          `${lang} ${regime}: the sentences apart: ${all.slice(0, 60)}…`
         );
         t.equal(
           !!page.one('forms-hidden-chart-link'),
@@ -450,9 +688,20 @@ test('tools r144 2b: Accounting books for a micro-enterprise: the same lines und
         page.byTest('books-micro').map(flat),
         [
           fillIn(m, 'books.micro.tt132', { date: D(lang, `${YEAR}-01-01`) }),
-          fillIn(m, 'books.micro.group', { group: '1', books: 'S1-DNSN' }),
+          fillIn(m, 'books.micro.group', {
+            group: '1',
+            words: GROUP1[lang as 'en'],
+            books: 'S1-DNSN',
+          }),
         ],
         `${lang}: Circular 132’s year, then the group’s books`
+      );
+      const lines = page.byTest('books-micro').map(flat);
+      t.ok(
+        flat(page.one('accounting-books')).includes(
+          [m['books.intro.micro'], ...lines].join(' ')
+        ),
+        `${lang}: the sentences apart (tools r144b)`
       );
     } finally {
       page.unmount();
@@ -479,6 +728,18 @@ test('tools r144 2c: the static micro words name Circular 132/2018; every new wo
         'settings.orgType.takenBack',
         'settings.orgType.takeBackHelp',
         'settings.orgType.confirmTakeBack',
+        'settings.orgType.takeBackSend',
+        'settings.orgType.confirmWaits',
+        'settings.microGroup.title',
+        'settings.microGroup.what',
+        'settings.microGroup.state',
+        'settings.microGroup.choose',
+        'settings.microGroup.option',
+        'settings.microGroup.from',
+        'settings.microGroup.required',
+        'settings.microGroup.save',
+        'settings.microGroup.saved',
+        'settings.microGroup.ownerOnly',
         'settings.orgType.refused.CHANGE_PENDING',
         'books.micro.tt132',
         'books.micro.noGroup',
@@ -487,6 +748,94 @@ test('tools r144 2c: the static micro words name Circular 132/2018; every new wo
       [],
       `${lang}: every word`
     );
+    // tools r144b (Product/UX S2): the words send the owner to the
+    // control that is there now (Settings, the type card), never to an
+    // agent (no agent can set the group).
+    t.ok(
+      /Settings|Cài đặt|Ustawieniach/.test(m['books.micro.noGroup']) &&
+        !/agent/i.test(m['books.micro.noGroup']),
+      `${lang}: no group: Settings, where the control is`
+    );
+  }
+  t.end();
+});
+
+/** A book read for the page: enough for its header and file names. */
+const S03A = {
+  book: {
+    id: 'VN-S03a-DNN',
+    country: 'Vietnam',
+    name: { local: 'Sổ Nhật ký chung', en: 'General journal' },
+    basis: 'Thông tư 133/2016/TT-BTC',
+    source: { text: 'x', url: 'https://example.invalid/', kind: 'secondary' },
+    status: 'preview',
+    statusNote: '',
+  },
+  fromDate: '2026-01-01',
+  toDate: '2026-12-31',
+  currency: 'VND',
+  columns: [],
+  filters: { account: null, party: null },
+  sections: [],
+  totals: {},
+  checks: [],
+};
+
+test('tools r144b 2d: a book’s CSV and PDF under one name, the book’s whole id (Product/UX S4)', async (t) => {
+  asOwner('en', 'tt133');
+  const saved: string[][] = [];
+  const page = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
+    route: '/books?book=VN-S03a-DNN&from=2026-01-01&to=2026-12-31',
+    mocks: {
+      ...apiMocks({
+        view: async (_tk: string, name: string, q: Any = {}) =>
+          name === 'accounting-books'
+            ? {
+                accountingBooks: {
+                  count: 1,
+                  books: [
+                    {
+                      ...S1,
+                      id: 'VN-S03a-DNN',
+                      basis: 'Thông tư 133/2016/TT-BTC',
+                      reads: { kind: 'journal' },
+                    },
+                  ],
+                },
+              }
+            : q.format === 'csv'
+            ? { accountingBook: { ...S03A, csv: 'S03a\n' } }
+            : { accountingBook: S03A },
+        bookPdf: async () => ({
+          bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]),
+          mediaType: 'application/pdf',
+          fileName: 'something-else.pdf',
+        }),
+      }),
+      'lib/download': {
+        downloadBytes: (_b: Uint8Array, name: string) =>
+          saved.push(['pdf', name]),
+        downloadText: (_x: string, name: string) => saved.push(['csv', name]),
+        fileText: (x: string) => x,
+      },
+    },
+  });
+  try {
+    await settle(8);
+    await page.click('csv');
+    await settle(4);
+    await page.click('book-pdf');
+    await settle(4);
+    t.deepEqual(
+      saved,
+      [
+        ['csv', 'VN-S03a-DNN_2026-01-01_2026-12-31.csv'],
+        ['pdf', 'VN-S03a-DNN_2026-01-01_2026-12-31.pdf'],
+      ],
+      'the CSV keeps "VN-" as the PDF does, the same name'
+    );
+  } finally {
+    page.unmount();
   }
   t.end();
 });

@@ -51,10 +51,13 @@ import {
   ApiError,
   isTokenRefusal,
   type ApproverAction,
+  type MicroTaxGroupSettings,
   type OrganizationTypeRequest,
 } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
-import { session, t } from '../lib/session';
+import { isOwnerSignIn, session, t } from '../lib/session';
+import { addDays } from '../lib/periodClose';
+import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
 import { amt, whenBare, zoned } from '../lib/format';
 import {
   computerZone,
@@ -143,11 +146,76 @@ const orgType = ref<string | null>(null);
 const orgTypes = ref<OrganizationTypeOption[]>([]);
 const otNew = ref('');
 /**
- * tools r144 (#116): a change into or out of micro waiting for its day (a
+ * tools r144 (issue 116): a change into or out of micro waiting for its day (a
  * fiscal year's start), from the settings' `organizationTypeChange`; null
  * when none waits.
  */
 const otHeld = ref<{ value: string; effectiveFrom: string } | null>(null);
+/**
+ * tools r144b (issue 116, Product/UX S2 on r144): a micro-enterprise's tax group
+ * (the settings' `microTaxGroup`: today's, or from the day micro takes
+ * effect), set on this card by the owner (MicroTaxGroupForm).
+ */
+const microGroup = ref<MicroTaxGroupSettings | null>(null);
+/** The group in force, in words, or the server's words asking for one. */
+const microGroupLine = computed(() => {
+  const m = microGroup.value;
+  if (!m) return '';
+  if (m.group === null) {
+    const w = (m.missing ?? {}) as Record<string, string>;
+    return w[session.lang] ?? w.en ?? '';
+  }
+  const g = m.groups.find((x) => x.group === m.group);
+  const w = (g?.words ?? {}) as Record<string, string>;
+  return t('settings.microGroup.state', {
+    group: String(m.group),
+    words: w[session.lang] ?? w.en ?? '',
+    date: m.effectiveFrom ?? m.asOf,
+  });
+});
+/** The form's first day: the stretch's start with no group yet, else the day shown. */
+const microGroupFrom = computed(() =>
+  microGroup.value
+    ? microGroup.value.group === null
+      ? microGroup.value.stretchFrom ?? microGroup.value.asOf
+      : microGroup.value.asOf
+    : ''
+);
+async function onGroupSaved(out: {
+  group: number;
+  effectiveFrom: string;
+  changed: boolean;
+  actionId: string | null;
+}) {
+  await load();
+  const g = microGroup.value?.groups.find((x) => x.group === out.group);
+  const w = (g?.words ?? {}) as Record<string, string>;
+  notice.value = out.changed
+    ? t('settings.microGroup.saved', {
+        group: String(out.group),
+        words: w[session.lang] ?? w.en ?? '',
+        date: out.effectiveFrom,
+        id: out.actionId ?? '',
+      })
+    : t('settings.unchanged');
+  await nextTick();
+  document.querySelector<HTMLElement>('[data-test=settings-notice]')?.focus();
+}
+/**
+ * tools r144b (Product/UX S3 1): a change into or out of micro waits for a
+ * fiscal year's start; the confirmation says which, before "Yes".
+ */
+const otWaits = computed(() => {
+  const p = pending.value;
+  if (p.kind !== 'orgType' || p.value === orgType.value) return '';
+  if (p.value !== 'micro' && orgType.value !== 'micro') return '';
+  const cv = session.companyView;
+  if (!cv?.fiscalYearStart || !cv.fiscalYearEnd) return '';
+  return t('settings.orgType.confirmWaits', {
+    thisStart: cv.fiscalYearStart,
+    nextStart: addDays(cv.fiscalYearEnd, 1),
+  });
+});
 const otReason = ref('');
 const otReasonMissing = ref(false);
 const route = useRoute();
@@ -218,6 +286,7 @@ async function load() {
     keepZone(s.settings);
     orgType.value = s.settings.organizationType ?? null;
     otHeld.value = s.settings.organizationTypeChange ?? null;
+    microGroup.value = s.settings.microTaxGroup ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
@@ -333,7 +402,7 @@ function typeLabel(value: string | null | undefined) {
     : t('settings.orgType.none');
 }
 /**
- * tools r144 (#116): what the type request did, when the server says
+ * tools r144 (issue 116): what the type request did, when the server says
  * (`organizationTypeRequest`): held for a day, already set for it, taken
  * back; else null (changed today: typeChanged).
  */
@@ -1007,6 +1076,31 @@ function zoneChange(a: ApproverAction): string {
       >
         {{ t('settings.orgType.change') }}
       </Button>
+      <!-- tools r144b: a micro-enterprise's tax group, set here by the owner. -->
+      <section
+        v-if="microGroup"
+        class="space-y-2 border-t border-border pt-3"
+        data-test="micro-tax-group"
+      >
+        <h3 class="font-semibold">{{ t('settings.microGroup.title') }}</h3>
+        <p class="text-sm text-text-muted">
+          {{ t('settings.microGroup.what') }}
+        </p>
+        <p class="font-semibold" data-test="micro-tax-group-state">
+          {{ microGroupLine }}
+        </p>
+        <MicroTaxGroupForm
+          v-if="isOwnerSignIn()"
+          :key="`${microGroup.group}|${microGroup.effectiveFrom}|${microGroup.asOf}`"
+          :groups="microGroup.groups"
+          :current="microGroup.group"
+          :default-from="microGroupFrom"
+          @saved="onGroupSaved"
+        />
+        <p v-else class="text-sm" data-test="micro-tax-group-owner-only">
+          {{ t('settings.microGroup.ownerOnly') }}
+        </p>
+      </section>
     </Card>
 
     <!-- #95: who else signs in: named approvers and viewers (their page). -->
@@ -1166,6 +1260,7 @@ function zoneChange(a: ApproverAction): string {
               : t(next ? 'settings.confirm.onWhat' : 'settings.confirm.offWhat')
           }}
         </p>
+        <p v-if="otWaits" data-test="settings-confirm-waits">{{ otWaits }}</p>
       </template>
       <div class="space-y-2">
         <p class="font-semibold">
@@ -1228,7 +1323,13 @@ function zoneChange(a: ApproverAction): string {
           data-test="settings-send"
           @click="send"
         >
-          {{ t('settings.confirm.send') }}
+          {{
+            t(
+              pending.kind === 'orgType' && otHeld && pending.value === orgType
+                ? 'settings.orgType.takeBackSend'
+                : 'settings.confirm.send'
+            )
+          }}
         </Button>
       </template>
     </Dialog>
