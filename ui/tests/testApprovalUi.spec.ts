@@ -898,9 +898,12 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
     // and letter: all approver token only, like decide.
     // #95: the owner's sign-ins (made and revoked on the owner key only,
     // testCredentials95).
+    // #74 r203c: the owner's card-clearing switch, owner only, decides
+    // nothing (testCardClearingRoutes74).
     [
       '/api/approvals/:id/decide',
       '/api/approvals/:id/post',
+      '/api/approvals/card-clearing',
       '/api/approvals/contribution-value',
       '/api/approvals/credentials',
       '/api/approvals/credentials/:id/revoke',
