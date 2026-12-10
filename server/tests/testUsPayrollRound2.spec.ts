@@ -19,7 +19,10 @@ import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
-import { ensureUsPayrollAccounts } from 'models/payroll/us/accounts';
+import {
+  ensureUsPayrollAccounts,
+  US_NONPROFIT_NO_FUTA,
+} from 'models/payroll/us/accounts';
 import { recordPayrollRun } from 'models/payroll/payrollRun';
 import { PayrollYearError, usLegalHolidays } from 'models/payroll/us/rates';
 import {
@@ -991,6 +994,34 @@ test('the US nonprofit chart: the 941 preview reads 2210 to 2250; no 940', async
       ['Locality: NYC', null],
     ],
     'no FUTA: a 501(c)(3) owes none'
+  );
+  // core r102 (the lead's decision, 12-10): the answers say why, in words.
+  t.deepEqual(
+    r.notes,
+    [US_NONPROFIT_NO_FUTA],
+    'liabilities: the no-FUTA words'
+  );
+  t.ok(
+    US_NONPROFIT_NO_FUTA.startsWith(
+      "FUTA isn't computed: Pacioli's US nonprofit chart is for 501(c)(3) organizations"
+    ) && US_NONPROFIT_NO_FUTA.includes('Another 501(c) organization owes FUTA'),
+    US_NONPROFIT_NO_FUTA
+  );
+  const sched = await usDepositSchedule(b.fyo, {
+    year: 2026,
+    asOf: '2026-05-01',
+  });
+  t.equal(sched.notes[0], US_NONPROFIT_NO_FUTA, 'the schedule says it first');
+  const std = await usPayrollLiabilities(ex.fyo, {
+    from: '2026-01-01',
+    to: '2026-03-31',
+  });
+  t.deepEqual(std.notes, [], 'a Standard-chart company: no such note');
+  t.notOk(
+    (
+      await usDepositSchedule(ex.fyo, { year: 2026, asOf: '2026-05-01' })
+    ).notes.includes(US_NONPROFIT_NO_FUTA),
+    "a Standard-chart company's schedule: no such note"
   );
 });
 

@@ -1420,6 +1420,7 @@ export default language({
     'orgType.tt99': 'Przedsiębiorstwo według okólnika 99/2025',
     'orgType.brings.tt99': 'Okólnik 99/2025 wnosi własny plan kont i własne sprawozdania: B01-DN, B02-DN i B03-DN. Przechodzisz z okólnika 200/2014? Poproś swojego agenta o przygotowanie zapisu otwarcia z ostatniego zestawienia obrotów i sald TT200: przygotuje szkic do przejrzenia i zatwierdzenia, a nic nie zostanie zaksięgowane, dopóki go nie zatwierdzisz.',
     'orgType.brings.household': 'Okólnik 152/2025: księga przychodów (S1a-HKD lub S2a-HKD, zależnie od statusu podatkowego) i próg 1 mld, na stronie Księgi gospodarstwa. Status podatkowy wybierasz tam po utworzeniu firmy.',
+    'orgType.brings.nonprofit': 'Nonprofit: dla organizacji 501(c)(3). Aktywa netto zamiast kapitału własnego oraz Sprawozdanie z działalności i Sprawozdanie z sytuacji finansowej. Płace nie naliczają FUTA, którego organizacja 501(c)(3) nie płaci; inna organizacja 501(c) płaci FUTA i nie jest jeszcze obsługiwana.',
     'setup.typeBrings': 'Co obejmuje',
     'orgType.micro': 'Mikroprzedsiębiorstwo (okólnik 58/2026)',
     'orgType.household': 'Działalność gospodarstwa domowego (okólnik 152/2025)',
@@ -2616,7 +2617,7 @@ export default language({
     'setup.chart': 'Plan kont',
     // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
     'setup.chartNonprofitHelp':
-      'Nonprofit (net assets): dla stowarzyszenia lub organizacji charytatywnej. Aktywa netto zamiast kapitału własnego oraz Sprawozdanie z działalności i Sprawozdanie z sytuacji finansowej. Planu kont nie można później zmienić.',
+      'Nonprofit (net assets): dla organizacji 501(c)(3), np. charytatywnej. Aktywa netto zamiast kapitału własnego oraz Sprawozdanie z działalności i Sprawozdanie z sytuacji finansowej. Płace nie naliczają FUTA, którego organizacja 501(c)(3) nie płaci; inna organizacja 501(c) płaci FUTA i nie jest jeszcze obsługiwana. Planu kont nie można później zmienić.',
     'setup.fiscalYear': 'Rok obrotowy',
     'setup.who': 'Kto zakłada',
     'setup.token': 'Klucz zatwierdzającego',
@@ -4851,6 +4852,7 @@ export default language({
     'nav.payrollTaxes': 'Podatki od wynagrodzeń (USA)',
     'payrollTaxes.title': 'Podatki od wynagrodzeń (USA)',
     'payrollTaxes.preview': 'Podgląd z ksiąg, niezłożony i niezapłacony. Amerykański doradca podatkowy sprawdza go przed złożeniem Form 941 lub wpłatą: Pacioli nigdy niczego nie składa ani nie płaci.',
+    'payrollTaxes.noFuta': 'Bez Form 940: ta firma ma plan kont dla organizacji non-profit, przeznaczony dla organizacji 501(c)(3), a organizacja 501(c)(3) nie płaci FUTA, więc Pacioli go nie nalicza. Inna organizacja 501(c) płaci FUTA i nie jest jeszcze obsługiwana.',
     'payrollTaxes.quarter': 'Kwartał',
     'payrollTaxes.quarterName': 'Kw. {quarter}',
     'payrollTaxes.stated': 'Twój harmonogram wpłat',

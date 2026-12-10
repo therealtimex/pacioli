@@ -19,7 +19,7 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { handleViewRequest } from '../../agent-tools/viewHttp';
 import { TABLES } from '../src/lib/i18n';
-import { mountPage, settle, textOf } from './sfc';
+import { forgetCompiled, mountPage, settle, textOf } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -458,9 +458,15 @@ test('v2 (S3 2): setup and New company say what the nonprofit chart is', async (
   }
   t.equal(
     TABLES.en['setup.chartNonprofitHelp'],
-    'Nonprofit (net assets): for an association or charity. Net assets instead of equity, and the Statement of activities and Statement of financial position. The chart can’t be changed later.',
-    "en: Product/UX's words"
+    'Nonprofit (net assets): for a 501(c)(3) organization, such as a charity. Net assets instead of equity, and the Statement of activities and Statement of financial position. Payroll computes no FUTA, which a 501(c)(3) organization doesn’t owe; another kind of 501(c) organization owes FUTA and isn’t supported yet. The chart can’t be changed later.',
+    "en: Product/UX's words; core r102: the chart is for 501(c)(3) organizations (the lead's decision, 12-10)"
   );
+  for (const lang of ['vi', 'pl'] as const)
+    t.ok(
+      TABLES[lang]['setup.chartNonprofitHelp'].includes('501(c)(3)') &&
+        TABLES[lang]['setup.chartNonprofitHelp'].includes('FUTA'),
+      `${lang}: says 501(c)(3) and FUTA too`
+    );
   const fs = await import('fs');
   const companies = fs.readFileSync(
     path.join(root, 'ui/src/pages/Companies.vue'),
@@ -491,6 +497,16 @@ test('en: a company without the pack reads its pages as before', async (t) => {
     ses.session.companyView = before.view;
     ses.session.lang = before.lang;
   }
+});
+
+/*
+ * core r102b (verifier r66 S3-1): the pages this file compiled bound the real
+ * modules it didn't mock (lib/download among them). Forgotten here, so a later
+ * spec's mocks reach its own mounts (testUiR146's tt99 CSV and PDF).
+ */
+test('teardown: compiled pages forgotten', (t) => {
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  t.end();
 });
 
 closeTestFyo(fyo, __filename);

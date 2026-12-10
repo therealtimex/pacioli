@@ -1339,6 +1339,7 @@ export default language({
     'orgType.tt99': 'Doanh nghiệp theo Thông tư 99/2025',
     'orgType.brings.tt99': 'Thông tư 99/2025 có hệ thống tài khoản và các báo cáo riêng: B01-DN, B02-DN và B03-DN. Chuyển từ Thông tư 200/2014? Hãy nhờ agent của bạn lập bút toán số dư đầu kỳ từ bảng cân đối tài khoản TT200 cuối cùng: agent lập bản nháp để bạn xem và duyệt, và chưa có gì được ghi sổ cho đến khi bạn duyệt.',
     'orgType.brings.household': 'Thông tư 152/2025: sổ doanh thu (S1a-HKD hoặc S2a-HKD theo tình trạng thuế) và theo dõi ngưỡng 1 tỷ đồng, trên trang Sổ thu chi hộ kinh doanh. Bạn chọn tình trạng thuế ở đó sau khi tạo.',
+    'orgType.brings.nonprofit': 'Nonprofit: cho tổ chức 501(c)(3). Tài sản thuần thay cho vốn chủ sở hữu, cùng Báo cáo hoạt động và Báo cáo tình hình tài chính. Bảng lương không tính FUTA, vì tổ chức 501(c)(3) không phải nộp; tổ chức 501(c) loại khác phải nộp FUTA và chưa được hỗ trợ.',
     'setup.typeBrings': 'Gồm',
     'orgType.micro': 'Doanh nghiệp siêu nhỏ (Thông tư 58/2026)',
     'orgType.household': 'Hộ kinh doanh (Thông tư 152/2025)',
@@ -2480,7 +2481,7 @@ export default language({
     'setup.chart': 'Hệ thống tài khoản',
     // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
     'setup.chartNonprofitHelp':
-      'Nonprofit (net assets): cho hội hoặc tổ chức từ thiện. Tài sản thuần thay cho vốn chủ sở hữu, cùng Báo cáo hoạt động và Báo cáo tình hình tài chính. Không thể đổi hệ thống tài khoản sau này.',
+      'Nonprofit (net assets): cho tổ chức 501(c)(3), như tổ chức từ thiện. Tài sản thuần thay cho vốn chủ sở hữu, cùng Báo cáo hoạt động và Báo cáo tình hình tài chính. Bảng lương không tính FUTA, vì tổ chức 501(c)(3) không phải nộp; tổ chức 501(c) loại khác phải nộp FUTA và chưa được hỗ trợ. Không thể đổi hệ thống tài khoản sau này.',
     'setup.fiscalYear': 'Năm tài chính',
     'setup.who': 'Người tạo',
     'setup.token': 'Mã người duyệt',
@@ -4579,6 +4580,7 @@ export default language({
     'nav.payrollTaxes': 'Thuế tiền lương (Mỹ)',
     'payrollTaxes.title': 'Thuế tiền lương (Mỹ)',
     'payrollTaxes.preview': 'Bản xem trước từ sổ sách, chưa nộp tờ khai hay nộp thuế. Người lập thuế tại Mỹ xem lại trước khi nộp Form 941 hoặc nộp tiền: Pacioli không bao giờ nộp tờ khai hay nộp tiền.',
+    'payrollTaxes.noFuta': 'Không có Form 940: công ty này dùng hệ thống tài khoản phi lợi nhuận, dành cho tổ chức 501(c)(3), và tổ chức 501(c)(3) không phải nộp FUTA, nên Pacioli không tính. Tổ chức 501(c) loại khác phải nộp FUTA và chưa được hỗ trợ.',
     'payrollTaxes.quarter': 'Quý',
     'payrollTaxes.quarterName': 'Quý {quarter}',
     'payrollTaxes.stated': 'Lịch nộp tiền của bạn',

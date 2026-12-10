@@ -13,7 +13,7 @@
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 import { amt, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -41,6 +41,15 @@ import CsvButton from '../components/CsvButton.vue';
 import PayrollTaxesSheet from '../components/PayrollTaxesSheet.vue';
 
 const route = useRoute();
+
+/**
+ * core r102b (Product/UX r102 S2): the nonprofit chart is for 501(c)(3)
+ * organizations, which owe no FUTA, so there's no Form 940 here; said
+ * once, under the preview line.
+ */
+const nonprofit = computed(
+  () => session.companyView?.reportingPack === 'us-nonprofit'
+);
 const router = useRouter();
 
 /** What the address asks for (the last quarter ended by default). */
@@ -161,6 +170,9 @@ onBeforeUnmount(donePrinting);
     <h1 class="text-2xl font-semibold">{{ t('payrollTaxes.title') }}</h1>
     <Alert tone="warn" data-test="payroll-taxes-preview">{{
       t('payrollTaxes.preview')
+    }}</Alert>
+    <Alert v-if="nonprofit" tone="info" data-test="payroll-taxes-no-futa">{{
+      t('payrollTaxes.noFuta')
     }}</Alert>
 
     <form

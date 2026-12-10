@@ -1450,3 +1450,96 @@ test('ui r146: words in en, vi and pl; no issue number written as a colour', (t)
   }
   t.end();
 });
+
+/*
+ * core r102b (Product/UX r102 S2): the United States has organization types
+ * (issue 107), so the old chart help never shows there. The nonprofit type
+ * says what it brings under the field: the 501(c)(3) chart, and no FUTA. The
+ * types are the server's own list.
+ */
+const US = {
+  name: 'United States',
+  code: 'us',
+  currency: 'USD',
+  fiscalYearStart: '01-01',
+  dateFormat: 'MM/dd/yyyy',
+  timeZone: null,
+  timeZones: ['America/New_York'],
+  charts: [
+    'Standard Chart of Accounts',
+    'United States - Nonprofit (net assets)',
+  ],
+  defaultChart: 'Standard Chart of Accounts',
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  organizationTypes: (
+    require('../../models/organizationType') as typeof import('../../models/organizationType')
+  ).offeredOrganizationTypes('us'),
+  defaultOrganizationType: 'c-corp',
+};
+
+for (const lang of LANGS) {
+  test(`core r102b: setup in ${lang}: Nonprofit says it is for 501(c)(3) organizations, with no FUTA`, async (t) => {
+    const m = words(lang);
+    const s = asOwner(lang, { country: 'United States', type: null });
+    s.token = '';
+    const page = await mountPage(path.join(pages, 'SetupCompany.vue'), {
+      route: '/setup',
+      mocks: apiMocks({
+        setupStatus: async () => ({ setupNeeded: true, countries: [US] }),
+      }),
+    });
+    try {
+      await settle(6);
+      t.ok(
+        options(page.root, 'setup-org-type').some(
+          (o) => o.value === 'nonprofit'
+        ),
+        'the server offers nonprofit'
+      );
+      await choose(page.root, 'setup-org-type', 'nonprofit');
+      const said = flat(page.one('setup-type-brings'));
+      t.equal(
+        said,
+        m['orgType.brings.nonprofit'],
+        'what it brings, under the type'
+      );
+      t.ok(
+        said.includes('501(c)(3)') && said.includes('FUTA'),
+        '501(c)(3), and FUTA'
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('core r102b: New company: Nonprofit says it is for 501(c)(3) organizations', async (t) => {
+  const m = words('en');
+  asOwner('en', { country: 'United States', type: null });
+  const page = await mountPage(path.join(pages, 'Companies.vue'), {
+    route: '/companies',
+    mocks: apiMocks({
+      companies: async () => ({
+        owner: true,
+        companies: [{ id: 'main', name: 'Sample Co (sample)' }],
+        broken: [],
+        archived: [],
+        countries: [US],
+      }),
+    }),
+  });
+  try {
+    await settle(8);
+    await choose(page.root, 'companies-country', 'United States');
+    await choose(page.root, 'companies-org-type', 'nonprofit');
+    t.equal(
+      flat(page.one('companies-type-brings')),
+      m['orgType.brings.nonprofit'],
+      'nonprofit: what it brings'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});

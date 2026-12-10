@@ -100,10 +100,11 @@
 # #103, ui r147); 359 with testMicroStatements116 (#116 round 116-4, core2);
 # 360 with testMicroAgent116 (#116 round 116-5, agent r193); 361 with
 # testShards (brief 10, core r103).
-# 362 with testUiR148 (#110, ui r148).
+# 362 with testUiR148 (#110, ui r148); 363 with testLeakPairs (core r102b,
+# verifier r66).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=362
+MIN_SPEC_FILES=363
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

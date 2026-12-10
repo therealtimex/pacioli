@@ -1364,6 +1364,7 @@ export default language({
     'orgType.tt99': 'Enterprise on Circular 99/2025',
     'orgType.brings.tt99': 'Circular 99/2025 brings its own chart of accounts and its statements: B01-DN, B02-DN and B03-DN. Moving from Circular 200/2014? Ask your agent to prepare the opening entry from your last TT200 trial balance: it drafts it for you to look over and approve, and nothing posts until you do.',
     'orgType.brings.household': 'Circular 152/2025: the revenue book (S1a-HKD or S2a-HKD, by your tax status) and the 1-billion threshold, on the Household books page. You choose the tax status there after the company is made.',
+    'orgType.brings.nonprofit': 'Nonprofit: for a 501(c)(3) organization. Net assets instead of equity, and the Statement of activities and Statement of financial position. Payroll computes no FUTA, which a 501(c)(3) organization doesn’t owe; another kind of 501(c) organization owes FUTA and isn’t supported yet.',
     'setup.typeBrings': 'What it brings',
     'orgType.micro': 'Micro-enterprise (Circular 58/2026)',
     'orgType.household': 'Household business (Circular 152/2025)',
@@ -2518,7 +2519,7 @@ export default language({
     'setup.chart': 'Chart of accounts',
     // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
     'setup.chartNonprofitHelp':
-      'Nonprofit (net assets): for an association or charity. Net assets instead of equity, and the Statement of activities and Statement of financial position. The chart can’t be changed later.',
+      'Nonprofit (net assets): for a 501(c)(3) organization, such as a charity. Net assets instead of equity, and the Statement of activities and Statement of financial position. Payroll computes no FUTA, which a 501(c)(3) organization doesn’t owe; another kind of 501(c) organization owes FUTA and isn’t supported yet. The chart can’t be changed later.',
     'setup.fiscalYear': 'Fiscal year',
     'setup.who': 'Who creates it',
     'setup.token': 'Approver key',
@@ -4660,6 +4661,7 @@ export default language({
     'nav.payrollTaxes': 'Payroll taxes',
     'payrollTaxes.title': 'Payroll taxes (US)',
     'payrollTaxes.preview': 'Preview from the books, not filed or paid. A US preparer reviews it before Form 941 is filed or a deposit is made: Pacioli never files or pays.',
+    'payrollTaxes.noFuta': 'No Form 940: this company is on the nonprofit chart, which is for 501(c)(3) organizations, and a 501(c)(3) organization owes no FUTA, so Pacioli computes none. Another kind of 501(c) organization owes FUTA and isn’t supported yet.',
     'payrollTaxes.quarter': 'Quarter',
     'payrollTaxes.quarterName': 'Q{quarter}',
     'payrollTaxes.stated': 'Your deposit schedule',
