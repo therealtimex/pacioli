@@ -18,21 +18,21 @@ import http from 'http';
 import os from 'os';
 import path from 'path';
 import test from 'tape';
+import { prebuilt } from './prebuilt';
 
 const root = path.resolve(__dirname, '..', '..');
 const WIDTHS = [1920, 1280, 1024, 560, 390];
 const THEMES = ['light', 'dark'];
 
-/** Builds the gallery into a fresh temporary folder. */
+/**
+ * The gallery's build in a fresh temporary folder (a test may change it):
+ * ui r149 (brief 10 H3c), a copy of the one made for these sources
+ * (ui/tests/prebuilt.ts); PACIOLI_PREBUILT=0 builds each time, as before.
+ */
 function buildGallery(): string {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-gallery-'));
   fs.rmdirSync(out);
-  execFileSync(
-    process.execPath,
-    [path.join(root, 'ui/gallery/build.mjs'), '--out', out, '--quiet'],
-    { cwd: root, stdio: 'pipe' }
-  );
-  return out;
+  return prebuilt('gallery', out);
 }
 
 function filesIn(dir: string): string[] {

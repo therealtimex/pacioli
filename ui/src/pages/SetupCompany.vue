@@ -167,6 +167,7 @@ const typeHelpIds = computed(() =>
     !chartHidden.value && typeBrings(form.value?.organizationType, t)
       ? 'setup-type-brings'
       : '',
+    form.value?.organizationType === 'micro' ? 'setup-micro-eligibility' : '',
     'setup-chart-later',
   ]
     .filter(Boolean)
@@ -496,6 +497,16 @@ const zoneShown = computed(() => {
               id="setup-type-brings"
               data-test="setup-type-brings"
               >{{ typeBrings(form.organizationType, t) }}</HelpText
+            >
+            <!-- ui r149 (issue 116, 116-6): who is micro, a note, never a check. -->
+            <HelpText
+              v-if="form.organizationType === 'micro'"
+              id="setup-micro-eligibility"
+              data-test="setup-micro-eligibility"
+              >{{ t('setup.microEligibility') }}
+              <span class="block" data-test="setup-micro-basis">{{
+                t('setup.microEligibilityBasis')
+              }}</span></HelpText
             >
             <HelpText id="setup-chart-later" data-test="setup-chart-later">{{
               t('setup.chartLater')

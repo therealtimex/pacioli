@@ -3,7 +3,13 @@ import AccountingBookSheet from '../../src/components/AccountingBookSheet.vue';
 import type { AccountingBook } from '../../src/lib/accountingBooks';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
-import { S12_DIFFERS, S12_TIES, s12Long } from '../sample/accountingBooks';
+import {
+  S12_DIFFERS,
+  S12_TIES,
+  S2B_DNSN,
+  S2B_DNSN_TT132,
+  s12Long,
+} from '../sample/accountingBooks';
 
 const sheet = (book: AccountingBook) => h(AccountingBookSheet, { book });
 
@@ -41,6 +47,20 @@ export default defineEntry({
       label:
         'Nothing in the book for the period: its checks only, no empty table (ui r147)',
       render: () => sheet({ ...S12_TIES, sections: [] }),
+    },
+    {
+      id: 'micro',
+      kind: 'other',
+      label:
+        'A micro-enterprise’s S2b-DNSN (Circular 58/2026, costs by kind), group 4, 2027 (ui r149, issue 116)',
+      render: () => sheet(S2B_DNSN),
+    },
+    {
+      id: 'micro-tt132',
+      kind: 'other',
+      label:
+        'The same book over a fiscal year still on Circular 132 (began before 1 July 2026): the figures, with its note above (ui r149)',
+      render: () => sheet(S2B_DNSN_TT132),
     },
     {
       id: 'long',

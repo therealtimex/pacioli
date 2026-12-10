@@ -17,7 +17,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
-import { hiddenChartType } from '../lib/organizationType';
+import { hiddenChartTypeOf } from '../lib/organizationType';
 import {
   accountOutside,
   bookAccounts,
@@ -39,6 +39,7 @@ import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
+import { today } from '../lib/format';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -55,8 +56,13 @@ const route = useRoute();
 const router = useRouter();
 const period = usePeriod();
 
-/** tools r144: the list, and a micro-enterprise's books today (`micro`). */
+/**
+ * tools r144: the list, and a micro-enterprise's books (`micro`). ui r149
+ * (112b follow-up 8): on the period's last day (asOf), with the type in
+ * force then, read again when the period's end moves.
+ */
 const microToday = ref<MicroBooksToday | null>(null);
+const listType = ref<string | null | undefined>(undefined);
 const list = useLoad(async () => {
   const out = (
     await api.view<{
@@ -64,13 +70,23 @@ const list = useLoad(async () => {
         count: number;
         books: BookSummary[];
         micro?: MicroBooksToday;
+        organizationType?: string | null;
       };
-    }>(token(), 'accounting-books')
+    }>(token(), 'accounting-books', { asOf: period.value.to })
   ).accountingBooks;
   microToday.value = out.micro ?? null;
+  listType.value =
+    out.organizationType === undefined ? undefined : out.organizationType;
   return out.books;
 });
-const hidden = computed(() => hiddenChartType(session.companyView));
+/** The type in force on the period's last day, else today's. */
+const hidden = computed(() =>
+  hiddenChartTypeOf(
+    listType.value !== undefined
+      ? listType.value
+      : session.companyView?.organizationType
+  )
+);
 const all = computed(() => list.data.value ?? []);
 /** The books offered: for a hidden-chart type, only those that apply. */
 const books = computed(() =>
@@ -142,6 +158,15 @@ const hasProblem = computed(
 
 /** The last book read, kept on screen under a refusal at a field. */
 let lastBook: AccountingBook | null = null;
+/**
+ * Product/UX r149 S3: a Circular 58 book over days in a fiscal year still
+ * on Circular 132 isn't printed (the server refuses it,
+ * TT132_YEAR_NOT_PRINTED; its note above says so): no Save as PDF, rather
+ * than a refusal after the click. CSV stays.
+ */
+const tt132Book = computed(
+  () => !!book.data.value?.micro?.spans.some((x) => x.regime === 'TT132')
+);
 const book = useLoad(async () => {
   if (!chosen.value) return null;
   const same = lastBook?.book.id === chosen.value.id ? lastBook : null;
@@ -239,7 +264,13 @@ async function savePdf() {
     // tools r144b (Product/UX S4): the CSV's name, with .pdf.
     downloadBytes(p.bytes, bookFileName('pdf'));
   } catch (err) {
-    pdfError.value = handleError(err);
+    // ui r149 (issue 116, 116-6): a Circular 58 book over a Circular 132
+    // year is read, not printed: said in words, not the server's code.
+    const d = (err as { details?: { reason?: unknown } } | null)?.details;
+    pdfError.value =
+      d?.reason === 'TT132_YEAR_NOT_PRINTED'
+        ? t('books.micro.tt132NotPrinted')
+        : handleError(err);
   } finally {
     pdfBusy.value = false;
   }
@@ -295,6 +326,10 @@ function applyNarrowing() {
  * narrowing change (by value).
  */
 onMounted(() => void list.load());
+watch(
+  () => period.value.to,
+  () => void list.load()
+);
 let lastId = '';
 watch(
   () =>
@@ -327,7 +362,12 @@ watch(
       {{ t(`books.intro.${hidden}`) }}
       <template v-if="hidden === 'micro' && microToday">
         <template
-          v-for="(line, i) in microBooksLines(microToday, t, session.lang)"
+          v-for="(line, i) in microBooksLines(
+            microToday,
+            t,
+            session.lang,
+            today()
+          )"
           :key="i"
           >{{ ' ' }}<span data-test="books-micro">{{ line }}</span></template
         >
@@ -429,7 +469,7 @@ watch(
           :file-name="bookFileName('csv')"
         />
         <Button
-          v-if="canPdf && !hasProblem"
+          v-if="canPdf && !hasProblem && !tt132Book"
           variant="outline"
           size="sm"
           :loading="pdfBusy"

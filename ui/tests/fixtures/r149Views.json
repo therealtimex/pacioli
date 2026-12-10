@@ -1,0 +1,3874 @@
+{
+ "_about": "ui r149 (issue 116, 116-6; bookkeeper v0.4.9 item 2): views as the server answered synthetic companies, captured through handleViewRequest at 809ed195 by scratch probes: a micro-enterprise (agent-tools/tests/testMicroStatements116.spec.ts company S, group 4 from 2027-01-01) and a TT133 company (testVnNotesForms.spec.ts, B09-DNN 2026). Synthetic only.",
+ "microForms": [
+  {
+   "id": "VN-B01a-DNN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Báo cáo tình hình tài chính (Mẫu số B01a-DNN)",
+    "en": "Statement of financial position (form B01a-DNN)"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Phụ lục 1, Mẫu số B01a-DNN",
+   "kind": "position",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Số cuối năm",
+      "en": "End of year"
+     }
+    },
+    {
+     "key": "opening",
+     "label": {
+      "local": "Số đầu năm",
+      "en": "Beginning of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "VN-B01b-DNN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Báo cáo tình hình tài chính (Mẫu số B01b-DNN)",
+    "en": "Statement of financial position, short and long term (form B01b-DNN)"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Điều 71.1, Điều 81 mục 2.2.2 và Phụ lục 1, Mẫu số B01b-DNN",
+   "kind": "position",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Số cuối năm",
+      "en": "End of year"
+     }
+    },
+    {
+     "key": "opening",
+     "label": {
+      "local": "Số đầu năm",
+      "en": "Beginning of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "VN-B02-DNN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Báo cáo kết quả hoạt động kinh doanh (Mẫu số B02-DNN)",
+    "en": "Income statement (form B02-DNN)"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Phụ lục 1, Mẫu số B02-DNN",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Năm nay",
+      "en": "This year"
+     }
+    },
+    {
+     "key": "comparative",
+     "label": {
+      "local": "Năm trước",
+      "en": "Last year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "VN-B03-DNN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Báo cáo lưu chuyển tiền tệ (Theo phương pháp gián tiếp) (Mẫu số B03-DNN)",
+    "en": "Cash flow statement, indirect method (form B03-DNN)"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.4 và Phụ lục 1, Mẫu số B03-DNN (phương pháp gián tiếp)",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Năm nay",
+      "en": "This year"
+     }
+    },
+    {
+     "key": "comparative",
+     "label": {
+      "local": "Năm trước",
+      "en": "Last year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DNN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Bản thuyết minh báo cáo tài chính (Mẫu số B09-DNN)",
+    "en": "Notes to the financial statements (form B09-DNN)"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Năm nay",
+      "en": "This year"
+     }
+    },
+    {
+     "key": "comparative",
+     "label": {
+      "local": "Năm trước",
+      "en": "Last year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DNN-V03",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DNN) V.3: Các khoản phải thu",
+    "en": "Notes (B09-DNN) V.3: receivables"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+   "kind": "position",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Cuối năm",
+      "en": "End of year"
+     }
+    },
+    {
+     "key": "opening",
+     "label": {
+      "local": "Đầu năm",
+      "en": "Beginning of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DNN-V05",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DNN) V.5: Tăng, giảm tài sản cố định",
+    "en": "Notes (B09-DNN) V.5: fixed asset movements"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "periodOpening",
+     "label": {
+      "local": "Số dư đầu năm",
+      "en": "Opening balance"
+     }
+    },
+    {
+     "key": "increase",
+     "label": {
+      "local": "Tăng trong năm",
+      "en": "Increases"
+     }
+    },
+    {
+     "key": "decrease",
+     "label": {
+      "local": "Giảm trong năm",
+      "en": "Decreases"
+     }
+    },
+    {
+     "key": "periodClosing",
+     "label": {
+      "local": "Số dư cuối năm",
+      "en": "Closing balance"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DNN-V09",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DNN) V.9: Các khoản phải trả",
+    "en": "Notes (B09-DNN) V.9: payables"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+   "kind": "position",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Cuối năm",
+      "en": "End of year"
+     }
+    },
+    {
+     "key": "opening",
+     "label": {
+      "local": "Đầu năm",
+      "en": "Beginning of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DNN-V10",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DNN) V.10: Thuế và các khoản phải nộp nhà nước",
+    "en": "Notes (B09-DNN) V.10: taxes payable to the State"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "periodOpening",
+     "label": {
+      "local": "Đầu năm",
+      "en": "Beginning of year"
+     }
+    },
+    {
+     "key": "increase",
+     "label": {
+      "local": "Số phải nộp trong năm",
+      "en": "Payable in the year"
+     }
+    },
+    {
+     "key": "decrease",
+     "label": {
+      "local": "Số đã thực nộp trong năm",
+      "en": "Paid in the year"
+     }
+    },
+    {
+     "key": "periodClosing",
+     "label": {
+      "local": "Cuối năm",
+      "en": "End of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DNN-V11",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DNN) V.11: Vay và nợ thuê tài chính",
+    "en": "Notes (B09-DNN) V.11: borrowings and finance lease liabilities"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "periodClosing",
+     "label": {
+      "local": "Cuối năm",
+      "en": "End of year"
+     }
+    },
+    {
+     "key": "increase",
+     "label": {
+      "local": "Trong năm: Tăng",
+      "en": "In the year: increases"
+     }
+    },
+    {
+     "key": "decrease",
+     "label": {
+      "local": "Trong năm: Giảm",
+      "en": "In the year: decreases"
+     }
+    },
+    {
+     "key": "periodOpening",
+     "label": {
+      "local": "Đầu năm",
+      "en": "Beginning of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DNN-V13",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DNN) V.13: Bảng đối chiếu biến động của vốn chủ sở hữu",
+    "en": "Notes (B09-DNN) V.13: reconciliation of owners' equity"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "periodOpening",
+     "label": {
+      "local": "Số dư đầu năm",
+      "en": "Opening balance"
+     }
+    },
+    {
+     "key": "increase",
+     "label": {
+      "local": "Tăng vốn trong năm",
+      "en": "Increases in the year"
+     }
+    },
+    {
+     "key": "decrease",
+     "label": {
+      "local": "Giảm vốn trong năm",
+      "en": "Decreases in the year"
+     }
+    },
+    {
+     "key": "periodClosing",
+     "label": {
+      "local": "Số dư cuối năm",
+      "en": "Closing balance"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DNN-VI",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DNN) VI: Thông tin bổ sung cho Báo cáo kết quả hoạt động kinh doanh",
+    "en": "Notes (B09-DNN) VI: notes to the income statement"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Năm nay",
+      "en": "This year"
+     }
+    },
+    {
+     "key": "comparative",
+     "label": {
+      "local": "Năm trước",
+      "en": "Last year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "VN-B01-DN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Báo cáo tình hình tài chính (Mẫu số B01-DN)",
+    "en": "Statement of financial position (form B01-DN)"
+   },
+   "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B01-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+   "kind": "position",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Số cuối năm",
+      "en": "End of year"
+     }
+    },
+    {
+     "key": "opening",
+     "label": {
+      "local": "Số đầu năm",
+      "en": "Beginning of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not…",
+   "applies": false
+  },
+  {
+   "id": "VN-B02-DN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Báo cáo kết quả hoạt động kinh doanh (Mẫu số B02-DN)",
+    "en": "Income statement (form B02-DN)"
+   },
+   "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B02-DN",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Năm nay",
+      "en": "This year"
+     }
+    },
+    {
+     "key": "comparative",
+     "label": {
+      "local": "Năm trước",
+      "en": "Last year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not…",
+   "applies": false
+  },
+  {
+   "id": "VN-B03-DN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Báo cáo lưu chuyển tiền tệ (Theo phương pháp gián tiếp) (Mẫu số B03-DN)",
+    "en": "Cash flow statement, indirect method (form B03-DN)"
+   },
+   "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B03-DN (phương pháp gián tiếp)",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Năm nay",
+      "en": "This year"
+     }
+    },
+    {
+     "key": "comparative",
+     "label": {
+      "local": "Năm trước",
+      "en": "Last year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Bản thuyết minh Báo cáo tài chính (Mẫu số B09-DN)",
+    "en": "Notes to the financial statements (form B09-DN)"
+   },
+   "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Năm nay",
+      "en": "This year"
+     }
+    },
+    {
+     "key": "comparative",
+     "label": {
+      "local": "Năm trước",
+      "en": "Last year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DN-V01",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DN) V.1: Tiền và các khoản tương đương tiền",
+    "en": "Notes (B09-DN) V.1: cash and cash equivalents"
+   },
+   "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+   "kind": "position",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Cuối năm",
+      "en": "End of year"
+     }
+    },
+    {
+     "key": "opening",
+     "label": {
+      "local": "Đầu năm",
+      "en": "Beginning of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DN-V03",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DN) V.3: Phải thu của khách hàng",
+    "en": "Notes (B09-DN) V.3: receivables from customers"
+   },
+   "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+   "kind": "position",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Cuối năm",
+      "en": "End of year"
+     }
+    },
+    {
+     "key": "opening",
+     "label": {
+      "local": "Đầu năm",
+      "en": "Beginning of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DN-V09",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DN) V.9–V.11, V.13: Tăng, giảm tài sản cố định và bất động sản đầu tư",
+    "en": "Notes (B09-DN) V.9–V.11, V.13: fixed asset and investment property movements"
+   },
+   "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "periodOpening",
+     "label": {
+      "local": "Số dư đầu năm",
+      "en": "Opening balance"
+     }
+    },
+    {
+     "key": "increase",
+     "label": {
+      "local": "Tăng trong năm",
+      "en": "Increases"
+     }
+    },
+    {
+     "key": "decrease",
+     "label": {
+      "local": "Giảm trong năm",
+      "en": "Decreases"
+     }
+    },
+    {
+     "key": "periodClosing",
+     "label": {
+      "local": "Số dư cuối năm",
+      "en": "Closing balance"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DN-V16",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DN) V.16: Vay và nợ thuê tài chính",
+    "en": "Notes (B09-DN) V.16: borrowings and finance lease liabilities"
+   },
+   "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "periodClosing",
+     "label": {
+      "local": "Cuối năm",
+      "en": "End of year"
+     }
+    },
+    {
+     "key": "increase",
+     "label": {
+      "local": "Trong năm: Tăng",
+      "en": "In the year: increases"
+     }
+    },
+    {
+     "key": "decrease",
+     "label": {
+      "local": "Trong năm: Giảm",
+      "en": "In the year: decreases"
+     }
+    },
+    {
+     "key": "periodOpening",
+     "label": {
+      "local": "Đầu năm",
+      "en": "Beginning of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DN-V17",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DN) V.17: Phải trả người bán",
+    "en": "Notes (B09-DN) V.17: payables to suppliers"
+   },
+   "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+   "kind": "position",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Cuối năm",
+      "en": "End of year"
+     }
+    },
+    {
+     "key": "opening",
+     "label": {
+      "local": "Đầu năm",
+      "en": "Beginning of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DN-V19",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DN) V.19: Thuế và các khoản phải nộp nhà nước",
+    "en": "Notes (B09-DN) V.19: taxes payable to the State"
+   },
+   "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "periodOpening",
+     "label": {
+      "local": "Đầu năm",
+      "en": "Beginning of year"
+     }
+    },
+    {
+     "key": "increase",
+     "label": {
+      "local": "Số phải nộp trong năm",
+      "en": "Payable in the year"
+     }
+    },
+    {
+     "key": "decrease",
+     "label": {
+      "local": "Số đã thực nộp trong năm",
+      "en": "Paid in the year"
+     }
+    },
+    {
+     "key": "periodClosing",
+     "label": {
+      "local": "Cuối năm",
+      "en": "End of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DN-V27",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DN) V.27 a): Bảng đối chiếu biến động của vốn chủ sở hữu",
+    "en": "Notes (B09-DN) V.27 a): reconciliation of owners' equity"
+   },
+   "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "periodOpening",
+     "label": {
+      "local": "Số dư đầu năm nay",
+      "en": "Opening balance this year"
+     }
+    },
+    {
+     "key": "increase",
+     "label": {
+      "local": "Tăng trong năm nay",
+      "en": "Increases this year"
+     }
+    },
+    {
+     "key": "decrease",
+     "label": {
+      "local": "Giảm trong năm nay",
+      "en": "Decreases this year"
+     }
+    },
+    {
+     "key": "periodClosing",
+     "label": {
+      "local": "Số dư cuối năm nay",
+      "en": "Closing balance this year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not…",
+   "applies": false
+  },
+  {
+   "id": "VN-B09-DN-VII",
+   "country": "Vietnam",
+   "name": {
+    "local": "Thuyết minh BCTC (B09-DN) VII: Thông tin bổ sung cho Báo cáo kết quả hoạt động kinh doanh",
+    "en": "Notes (B09-DN) VII: notes to the income statement"
+   },
+   "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Năm nay",
+      "en": "This year"
+     }
+    },
+    {
+     "key": "comparative",
+     "label": {
+      "local": "Năm trước",
+      "en": "Last year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not…",
+   "applies": false
+  },
+  {
+   "id": "VN-B01-DNSN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Báo cáo tình hình tài chính (Mẫu số B01-DNSN)",
+    "en": "Statement of financial position (form B01-DNSN)"
+   },
+   "basis": "Thông tư 58/2026/TT-BTC, Điều 10 (Mẫu số B01-DNSN)",
+   "kind": "position",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Số cuối năm",
+      "en": "End of year"
+     }
+    },
+    {
+     "key": "opening",
+     "label": {
+      "local": "Số đầu năm",
+      "en": "Beginning of year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: Layout read from a reproduction of TT58 (expertis.vn), …",
+   "applies": true
+  },
+  {
+   "id": "VN-B02-DNSN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Báo cáo kết quả hoạt động kinh doanh (Mẫu số B02-DNSN)",
+    "en": "Income statement (form B02-DNSN)"
+   },
+   "basis": "Thông tư 58/2026/TT-BTC, Điều 10 (Mẫu số B02-DNSN)",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Năm nay",
+      "en": "This year"
+     }
+    },
+    {
+     "key": "comparative",
+     "label": {
+      "local": "Năm trước",
+      "en": "Last year"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: Layout read from a reproduction of TT58 (expertis.vn), …",
+   "applies": true
+  },
+  {
+   "id": "VN-F01-DNN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Bảng cân đối tài khoản (Mẫu số F01-DNN)",
+    "en": "Statement of account balances (form F01-DNN)"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Điều 83 và Phụ lục 1, Mẫu số F01-DNN (phụ biểu của báo cáo tình hình tài chính)",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "openingDebit",
+     "label": {
+      "local": "Số dư đầu năm - Nợ",
+      "en": "Opening balance, debit"
+     }
+    },
+    {
+     "key": "openingCredit",
+     "label": {
+      "local": "Số dư đầu năm - Có",
+      "en": "Opening balance, credit"
+     }
+    },
+    {
+     "key": "periodDebit",
+     "label": {
+      "local": "Số phát sinh trong năm - Nợ",
+      "en": "Movements, debit"
+     }
+    },
+    {
+     "key": "periodCredit",
+     "label": {
+      "local": "Số phát sinh trong năm - Có",
+      "en": "Movements, credit"
+     }
+    },
+    {
+     "key": "closingDebit",
+     "label": {
+      "local": "Số dư cuối năm - Nợ",
+      "en": "Closing balance, debit"
+     }
+    },
+    {
+     "key": "closingCredit",
+     "label": {
+      "local": "Số dư cuối năm - Có",
+      "en": "Closing balance, credit"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has no…",
+   "applies": false
+  },
+  {
+   "id": "IN-SCH3-BS",
+   "country": "India",
+   "name": {
+    "local": "Balance Sheet (Schedule III, Division I)",
+    "en": "Balance Sheet (Schedule III, Division I)"
+   },
+   "basis": "Companies Act, 2013, Schedule III, Division I (Part I)",
+   "kind": "position",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Figures as at the end of the current reporting period",
+      "en": "Figures as at the end of the current reporting period"
+     }
+    },
+    {
+     "key": "opening",
+     "label": {
+      "local": "Figures as at the end of the previous reporting period",
+      "en": "Figures as at the end of the previous reporting period"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Preview, needs local review: mapped from the India chart of accounts by group, not yet reviewed by an Indian accountant.…",
+   "applies": false
+  },
+  {
+   "id": "IN-SCH3-PL",
+   "country": "India",
+   "name": {
+    "local": "Statement of Profit and Loss (Schedule III, Division I)",
+    "en": "Statement of Profit and Loss (Schedule III, Division I)"
+   },
+   "basis": "Companies Act, 2013, Schedule III, Division I (Part II)",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Figures for the current reporting period",
+      "en": "Figures for the current reporting period"
+     }
+    },
+    {
+     "key": "comparative",
+     "label": {
+      "local": "Figures for the previous reporting period",
+      "en": "Figures for the previous reporting period"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Preview, needs local review: mapped from the India chart of accounts by group, not yet reviewed by an Indian accountant.…",
+   "applies": false
+  },
+  {
+   "id": "IN-GSTR-3B",
+   "country": "India",
+   "name": {
+    "local": "GSTR-3B",
+    "en": "GSTR-3B"
+   },
+   "basis": "Central Goods and Services Tax Rules, 2017, rule 61(5), Form GSTR-3B",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "Tax period",
+      "en": "Tax period"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Preview, needs local review: built from the GST law's published tables and the India chart, not yet reviewed by an India…",
+   "applies": false
+  },
+  {
+   "id": "US-990-PVIII",
+   "country": "United States",
+   "name": {
+    "local": "Form 990, Part VIII: Statement of Revenue (column A)",
+    "en": "Form 990, Part VIII: Statement of Revenue (column A)"
+   },
+   "basis": "IRS Form 990 and its Instructions, Part VIII; mapped to the US nonprofit chart (#89) by account number",
+   "kind": "period",
+   "columns": [
+    {
+     "key": "current",
+     "label": {
+      "local": "(A) Total revenue",
+      "en": "(A) Total revenue"
+     }
+    }
+   ],
+   "status": "preview",
+   "statusNote": "Preview: review with a US preparer. Not a filing.",
+   "applies": false
+  }
+ ],
+ "b01Dnsn": {
+  "form": {
+   "id": "VN-B01-DNSN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Báo cáo tình hình tài chính (Mẫu số B01-DNSN)",
+    "en": "Statement of financial position (form B01-DNSN)"
+   },
+   "basis": "Thông tư 58/2026/TT-BTC, Điều 10 (Mẫu số B01-DNSN)",
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: Layout read from a reproduction of TT58 (expertis.vn), not from the Official Gazette: secondary. The TT133 accounts under each line are Pacioli's own reading of TT58's instructions, until an accountant has reviewed them. 110 is cash and non-term deposits (111, 112, without monetary gold, which is in 150 with term deposits). 120 adds the deductible VAT (133), as TT58 says. 140 is the net book value (211 less 214's depreciation of it). 150 takes every other asset (investments, investment property, construction in progress, prepaid expenses, taxes paid ahead). 410 is the owner's capital (411, less treasury shares 419, with exchange differences 413); 420 the undistributed profit (421, 911 and the year's profit not yet closed); 430 the funds (418). TT58 says how to fill the year's end only; the start of the year (Số đầu năm) is the previous year's end, as for B01a-DNN.",
+   "kind": "position"
+  },
+  "currency": "VND",
+  "columns": [
+   {
+    "key": "current",
+    "label": {
+     "local": "Số cuối năm",
+     "en": "End of year"
+    },
+    "date": "2027-12-31"
+   },
+   {
+    "key": "opening",
+    "label": {
+     "local": "Số đầu năm",
+     "en": "Beginning of year"
+    },
+    "date": "2026-12-31"
+   }
+  ],
+  "lines": [
+   {
+    "code": "110",
+    "label": {
+     "local": "1. Tiền",
+     "en": "1. Cash"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "111",
+        "112"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1,
+       "exclude": [
+        "1113",
+        "1123"
+       ]
+      }
+     ]
+    },
+    "amounts": {
+     "current": "467000.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "111",
+          "112"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1,
+         "exclude": [
+          "1113",
+          "1123"
+         ]
+        },
+        "accounts": [
+         {
+          "account": "1121 - Tiền Việt Nam",
+          "accountNumber": "1121",
+          "label": "1121 - Tiền Việt Nam",
+          "amount": "467000.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "111",
+          "112"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1,
+         "exclude": [
+          "1113",
+          "1123"
+         ]
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": [
+     "VN-S2d-DNSN"
+    ]
+   },
+   {
+    "code": "120",
+    "label": {
+     "local": "2. Các khoản nợ phải thu",
+     "en": "2. Receivables"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "131"
+       ],
+       "measure": "balance",
+       "side": "debit",
+       "byParty": true
+      },
+      {
+       "prefixes": [
+        "331"
+       ],
+       "measure": "balance",
+       "side": "debit",
+       "byParty": true
+      },
+      {
+       "prefixes": [
+        "133",
+        "1361",
+        "1368",
+        "1381",
+        "1386",
+        "141",
+        "2293"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      },
+      {
+       "prefixes": [
+        "1388"
+       ],
+       "measure": "balance",
+       "side": "debit",
+       "byParty": false
+      },
+      {
+       "prefixes": [
+        "334"
+       ],
+       "measure": "balance",
+       "side": "debit",
+       "byParty": false
+      },
+      {
+       "prefixes": [
+        "338"
+       ],
+       "measure": "balance",
+       "side": "debit",
+       "byParty": false
+      }
+     ]
+    },
+    "amounts": {
+     "current": "71000.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "131"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": true
+        },
+        "accounts": [
+         {
+          "account": "131 - Phải thu của khách hàng",
+          "accountNumber": "131",
+          "label": "131 - Phải thu của khách hàng",
+          "party": "Khách Mẫu",
+          "amount": "40000.00"
+         }
+        ]
+       },
+       {
+        "term": {
+         "prefixes": [
+          "331"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": true
+        },
+        "accounts": [
+         {
+          "account": "331 - Phải trả cho người bán",
+          "accountNumber": "331",
+          "label": "331 - Phải trả cho người bán",
+          "party": "NCC Hai",
+          "amount": "20000.00"
+         }
+        ]
+       },
+       {
+        "term": {
+         "prefixes": [
+          "133",
+          "1361",
+          "1368",
+          "1381",
+          "1386",
+          "141",
+          "2293"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": [
+         {
+          "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+          "accountNumber": "1331",
+          "label": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+          "amount": "6000.00"
+         },
+         {
+          "account": "141 - Tạm ứng",
+          "accountNumber": "141",
+          "label": "141 - Tạm ứng",
+          "amount": "5000.00"
+         }
+        ]
+       },
+       {
+        "term": {
+         "prefixes": [
+          "1388"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "334"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "338"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "131"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": true
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "331"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": true
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "133",
+          "1361",
+          "1368",
+          "1381",
+          "1386",
+          "141",
+          "2293"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "1388"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "334"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "338"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": [
+     "VN-S4a-DNSN",
+     "VN-S3b-DNSN"
+    ]
+   },
+   {
+    "code": "130",
+    "label": {
+     "local": "3. Hàng tồn kho",
+     "en": "3. Inventories"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "151",
+        "152",
+        "153",
+        "154",
+        "155",
+        "156",
+        "157",
+        "2294"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "151",
+          "152",
+          "153",
+          "154",
+          "155",
+          "156",
+          "157",
+          "2294"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "151",
+          "152",
+          "153",
+          "154",
+          "155",
+          "156",
+          "157",
+          "2294"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": [
+     "VN-S2c-DNSN"
+    ]
+   },
+   {
+    "code": "140",
+    "label": {
+     "local": "4. Tài sản cố định",
+     "en": "4. Fixed assets"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "211",
+        "2141",
+        "2142",
+        "2143"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "108581.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "211",
+          "2141",
+          "2142",
+          "2143"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": [
+         {
+          "account": "2111 - TSCĐ hữu hình",
+          "accountNumber": "2111",
+          "label": "2111 - TSCĐ hữu hình",
+          "amount": "120000.00"
+         },
+         {
+          "account": "2141 - Hao mòn TSCĐ hữu hình",
+          "accountNumber": "2141",
+          "label": "2141 - Hao mòn TSCĐ hữu hình",
+          "amount": "-11419.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "211",
+          "2141",
+          "2142",
+          "2143"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": [
+     "VN-S4b-DNSN"
+    ]
+   },
+   {
+    "code": "150",
+    "label": {
+     "local": "5. Tài sản khác",
+     "en": "5. Other assets"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "1113",
+        "1123",
+        "121",
+        "128",
+        "228",
+        "2291",
+        "2292",
+        "217",
+        "2147",
+        "241",
+        "242"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      },
+      {
+       "prefixes": [
+        "333"
+       ],
+       "measure": "balance",
+       "side": "debit",
+       "byParty": false
+      }
+     ]
+    },
+    "amounts": {
+     "current": "5000.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "1113",
+          "1123",
+          "121",
+          "128",
+          "228",
+          "2291",
+          "2292",
+          "217",
+          "2147",
+          "241",
+          "242"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": [
+         {
+          "account": "1113 - Vàng tiền tệ",
+          "accountNumber": "1113",
+          "label": "1113 - Vàng tiền tệ",
+          "amount": "5000.00"
+         }
+        ]
+       },
+       {
+        "term": {
+         "prefixes": [
+          "333"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "1113",
+          "1123",
+          "121",
+          "128",
+          "228",
+          "2291",
+          "2292",
+          "217",
+          "2147",
+          "241",
+          "242"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "333"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": []
+   },
+   {
+    "code": "200",
+    "label": {
+     "local": "TỔNG CỘNG TÀI SẢN (200 = 110 + 120 + 130 + 140 + 150)",
+     "en": "TOTAL ASSETS"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "110 + 120 + 130 + 140 + 150"
+    },
+    "amounts": {
+     "current": "651581.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "110 + 120 + 130 + 140 + 150"
+     },
+     {
+      "column": "opening",
+      "formula": "110 + 120 + 130 + 140 + 150"
+     }
+    ]
+   },
+   {
+    "code": "300",
+    "label": {
+     "local": "I. Nợ phải trả",
+     "en": "I. Liabilities"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "310 + 320"
+    },
+    "amounts": {
+     "current": "150000.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "310 + 320"
+     },
+     {
+      "column": "opening",
+      "formula": "310 + 320"
+     }
+    ]
+   },
+   {
+    "code": "310",
+    "label": {
+     "local": "1. Các khoản nợ phải trả",
+     "en": "1. Payables"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "331"
+       ],
+       "measure": "balance",
+       "side": "credit",
+       "byParty": true
+      },
+      {
+       "prefixes": [
+        "131"
+       ],
+       "measure": "balance",
+       "side": "credit",
+       "byParty": true
+      },
+      {
+       "prefixes": [
+        "334"
+       ],
+       "measure": "balance",
+       "side": "credit",
+       "byParty": false
+      },
+      {
+       "prefixes": [
+        "338"
+       ],
+       "measure": "balance",
+       "side": "credit",
+       "byParty": false
+      },
+      {
+       "prefixes": [
+        "1388"
+       ],
+       "measure": "balance",
+       "side": "credit",
+       "byParty": false
+      },
+      {
+       "prefixes": [
+        "335",
+        "3361",
+        "3368",
+        "341",
+        "352",
+        "353",
+        "356"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "134000.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "331"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": true
+        },
+        "accounts": [
+         {
+          "account": "331 - Phải trả cho người bán",
+          "accountNumber": "331",
+          "label": "331 - Phải trả cho người bán",
+          "party": "NCC Mẫu",
+          "amount": "36000.00"
+         }
+        ]
+       },
+       {
+        "term": {
+         "prefixes": [
+          "131"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": true
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "334"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": [
+         {
+          "account": "3341 - Phải trả công nhân viên",
+          "accountNumber": "3341",
+          "label": "3341 - Phải trả công nhân viên",
+          "amount": "18000.00"
+         }
+        ]
+       },
+       {
+        "term": {
+         "prefixes": [
+          "338"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "1388"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "335",
+          "3361",
+          "3368",
+          "341",
+          "352",
+          "353",
+          "356"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": [
+         {
+          "account": "3411 - Các khoản đi vay",
+          "accountNumber": "3411",
+          "label": "3411 - Các khoản đi vay",
+          "amount": "-80000.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "331"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": true
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "131"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": true
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "334"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "338"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "1388"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "335",
+          "3361",
+          "3368",
+          "341",
+          "352",
+          "353",
+          "356"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": [
+     "VN-S4a-DNSN"
+    ]
+   },
+   {
+    "code": "320",
+    "label": {
+     "local": "2. Thuế và các khoản phải nộp Nhà nước",
+     "en": "2. Taxes and amounts owed to the State"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "333"
+       ],
+       "measure": "balance",
+       "side": "credit",
+       "byParty": false
+      }
+     ]
+    },
+    "amounts": {
+     "current": "16000.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "333"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": [
+         {
+          "account": "33311 - Thuế GTGT đầu ra",
+          "accountNumber": "33311",
+          "label": "33311 - Thuế GTGT đầu ra",
+          "amount": "10000.00"
+         },
+         {
+          "account": "3334 - Thuế thu nhập doanh nghiệp",
+          "accountNumber": "3334",
+          "label": "3334 - Thuế thu nhập doanh nghiệp",
+          "amount": "4000.00"
+         },
+         {
+          "account": "3335 - Thuế thu nhập cá nhân",
+          "accountNumber": "3335",
+          "label": "3335 - Thuế thu nhập cá nhân",
+          "amount": "2000.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "333"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": [
+     "VN-S2a-DNSN",
+     "VN-S3a-DNSN",
+     "VN-S3b-DNSN",
+     "VN-S2b-DNSN",
+     "VN-S4a-DNSN",
+     "VN-S4c-DNSN"
+    ]
+   },
+   {
+    "code": "400",
+    "label": {
+     "local": "II. Vốn chủ sở hữu",
+     "en": "II. Owner's equity"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "410 + 420 + 430"
+    },
+    "amounts": {
+     "current": "501581.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "410 + 420 + 430"
+     },
+     {
+      "column": "opening",
+      "formula": "410 + 420 + 430"
+     }
+    ]
+   },
+   {
+    "code": "410",
+    "label": {
+     "local": "1. Vốn đầu tư của chủ sở hữu",
+     "en": "1. Owner's invested capital"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "411",
+        "413",
+        "419"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "500000.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "411",
+          "413",
+          "419"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": [
+         {
+          "account": "4111 - Vốn góp của chủ sở hữu",
+          "accountNumber": "4111",
+          "label": "4111 - Vốn góp của chủ sở hữu",
+          "amount": "-500000.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "411",
+          "413",
+          "419"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": [
+     "VN-S4d-DNSN"
+    ]
+   },
+   {
+    "code": "420",
+    "label": {
+     "local": "2. Lợi nhuận sau thuế chưa phân phối",
+     "en": "2. Undistributed profit after tax"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "421",
+        "911"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      },
+      {
+       "rootTypes": [
+        "Income",
+        "Expense"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "581.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "421",
+          "911"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": [
+         {
+          "account": "4212 - Lợi nhuận sau thuế chưa phân phối năm nay",
+          "accountNumber": "4212",
+          "label": "4212 - Lợi nhuận sau thuế chưa phân phối năm nay",
+          "amount": "-581.00"
+         }
+        ]
+       },
+       {
+        "term": {
+         "rootTypes": [
+          "Income",
+          "Expense"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "421",
+          "911"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "rootTypes": [
+          "Income",
+          "Expense"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": [
+     "VN-S4d-DNSN"
+    ]
+   },
+   {
+    "code": "430",
+    "label": {
+     "local": "3. Các quỹ thuộc vốn chủ sở hữu",
+     "en": "3. Funds within owner's equity"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "418"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "1000.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "418"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": [
+         {
+          "account": "418 - Các quỹ thuộc vốn chủ sở hữu",
+          "accountNumber": "418",
+          "label": "418 - Các quỹ thuộc vốn chủ sở hữu",
+          "amount": "-1000.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "418"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": [
+     "VN-S4d-DNSN"
+    ]
+   },
+   {
+    "code": "500",
+    "label": {
+     "local": "TỔNG CỘNG NGUỒN VỐN (500 = 300 + 400)",
+     "en": "TOTAL SOURCES OF FUNDS"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "300 + 400"
+    },
+    "amounts": {
+     "current": "651581.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "300 + 400"
+     },
+     {
+      "column": "opening",
+      "formula": "300 + 400"
+     }
+    ]
+   }
+  ],
+  "checks": [
+   {
+    "id": "assets-equal-sources",
+    "label": {
+     "local": "Tổng cộng tài sản = Tổng cộng nguồn vốn (200 = 500)",
+     "en": "Total assets = total sources of funds (200 = 500)"
+    },
+    "lines": [
+     "200",
+     "500"
+    ],
+    "ties": true,
+    "difference": "0.00",
+    "byColumn": [
+     {
+      "column": "current",
+      "ties": true,
+      "difference": "0.00"
+     },
+     {
+      "column": "opening",
+      "ties": true,
+      "difference": "0.00"
+     }
+    ]
+   }
+  ],
+  "coverage": {
+   "unmapped": [],
+   "overlapping": [],
+   "oneSided": []
+  },
+  "leftOut": [],
+  "warnings": [],
+  "filing": {
+   "group": 4,
+   "fiscalYearEnd": "2027-12-31",
+   "required": true,
+   "due": "2028-03-30",
+   "basis": "Thông tư 58/2026 Điều 10 khoản 1 điểm a",
+   "words": {
+    "local": "Nộp cho cơ quan nhà nước có thẩm quyền trong 90 ngày kể từ ngày kết thúc năm tài chính: hạn 2028-03-30.",
+    "en": "Submitted to the competent authority within 90 days of the fiscal year's end: due 2028-03-30."
+   }
+  }
+ },
+ "b02Dnsn": {
+  "form": {
+   "id": "VN-B02-DNSN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Báo cáo kết quả hoạt động kinh doanh (Mẫu số B02-DNSN)",
+    "en": "Income statement (form B02-DNSN)"
+   },
+   "basis": "Thông tư 58/2026/TT-BTC, Điều 10 (Mẫu số B02-DNSN)",
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: Layout read from a reproduction of TT58 (expertis.vn), not from the Official Gazette: secondary. The TT133 accounts under each line are Pacioli's own reading of TT58's instructions, until an accountant has reviewed them. 01 is S2b-DNSN's revenue and income (511, 515, 711: credits − debits, a return or deduction lowering it); 02 its costs (632, 635, 642, 811); 10 the CIT expense (821). Closing entries (911) are left out, so a closed year reads as an open one.",
+   "kind": "period"
+  },
+  "currency": "VND",
+  "columns": [
+   {
+    "key": "current",
+    "label": {
+     "local": "Năm nay",
+     "en": "This year"
+    },
+    "fromDate": "2027-01-01",
+    "toDate": "2027-12-31"
+   },
+   {
+    "key": "comparative",
+    "label": {
+     "local": "Năm trước",
+     "en": "Last year"
+    },
+    "fromDate": "2026-01-01",
+    "toDate": "2026-12-31"
+   }
+  ],
+  "lines": [
+   {
+    "code": "01",
+    "label": {
+     "local": "1. Doanh thu và thu nhập thuần",
+     "en": "1. Net revenue and income"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "511",
+        "515",
+        "711"
+       ],
+       "measure": "movement",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "100000.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "511",
+          "515",
+          "711"
+         ],
+         "measure": "movement",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": [
+         {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "accountNumber": "5111",
+          "label": "5111 - Doanh thu bán hàng hóa",
+          "amount": "-100000.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "comparative",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "511",
+          "515",
+          "711"
+         ],
+         "measure": "movement",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": [
+     "VN-S2b-DNSN"
+    ]
+   },
+   {
+    "code": "02",
+    "label": {
+     "local": "2. Các khoản chi phí",
+     "en": "2. Costs"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "632",
+        "635",
+        "642",
+        "811"
+       ],
+       "measure": "movement",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "94419.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "632",
+          "635",
+          "642",
+          "811"
+         ],
+         "measure": "movement",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": [
+         {
+          "account": "6421 - Chi phí bán hàng",
+          "accountNumber": "6421",
+          "label": "6421 - Chi phí bán hàng",
+          "amount": "20000.00"
+         },
+         {
+          "account": "6422 - Chi phí quản lý doanh nghiệp",
+          "accountNumber": "6422",
+          "label": "6422 - Chi phí quản lý doanh nghiệp",
+          "amount": "74419.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "comparative",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "632",
+          "635",
+          "642",
+          "811"
+         ],
+         "measure": "movement",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": [
+     "VN-S2b-DNSN"
+    ]
+   },
+   {
+    "code": "03",
+    "label": {
+     "local": "3. Lợi nhuận kế toán trước thuế TNDN (03 = 01 − 02)",
+     "en": "3. Accounting profit before CIT"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "01 - 02"
+    },
+    "amounts": {
+     "current": "5581.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "01 - 02"
+     },
+     {
+      "column": "comparative",
+      "formula": "01 - 02"
+     }
+    ]
+   },
+   {
+    "code": "10",
+    "label": {
+     "local": "4. Chi phí thuế TNDN",
+     "en": "4. CIT expense"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "821"
+       ],
+       "measure": "movement",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "4000.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "821"
+         ],
+         "measure": "movement",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": [
+         {
+          "account": "821 - Chi phí thuế thu nhập doanh nghiệp",
+          "accountNumber": "821",
+          "label": "821 - Chi phí thuế thu nhập doanh nghiệp",
+          "amount": "4000.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "comparative",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "821"
+         ],
+         "measure": "movement",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ],
+    "books": [
+     "VN-S2b-DNSN"
+    ]
+   },
+   {
+    "code": "20",
+    "label": {
+     "local": "5. Lợi nhuận sau thuế TNDN (20 = 03 − 10)",
+     "en": "5. Profit after CIT"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "03 - 10"
+    },
+    "amounts": {
+     "current": "1581.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "03 - 10"
+     },
+     {
+      "column": "comparative",
+      "formula": "03 - 10"
+     }
+    ]
+   }
+  ],
+  "checks": [],
+  "coverage": {
+   "unmapped": [
+    {
+     "account": "611 - Mua hàng",
+     "accountNumber": "611",
+     "label": "611 - Mua hàng"
+    },
+    {
+     "account": "631 - Giá thành sản xuất",
+     "accountNumber": "631",
+     "label": "631 - Giá thành sản xuất"
+    }
+   ],
+   "overlapping": [],
+   "oneSided": []
+  },
+  "leftOut": [],
+  "warnings": [],
+  "filing": {
+   "group": 4,
+   "fiscalYearEnd": "2027-12-31",
+   "required": true,
+   "due": "2028-03-30",
+   "basis": "Thông tư 58/2026 Điều 10 khoản 1 điểm a",
+   "words": {
+    "local": "Nộp cho cơ quan nhà nước có thẩm quyền trong 90 ngày kể từ ngày kết thúc năm tài chính: hạn 2028-03-30.",
+    "en": "Submitted to the competent authority within 90 days of the fiscal year's end: due 2028-03-30."
+   }
+  }
+ },
+ "microBooks2027": {
+  "asOf": "2027-12-31",
+  "organizationType": "micro",
+  "count": 20,
+  "books": [
+   {
+    "id": "VN-S03a-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ Nhật ký chung",
+     "en": "General journal"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Phụ lục 4",
+    "status": "preview",
+    "applies": false
+   },
+   {
+    "id": "VN-S03b-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ Cái (dùng cho hình thức Nhật ký chung)",
+     "en": "General ledger"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Phụ lục 4",
+    "status": "preview",
+    "applies": false
+   },
+   {
+    "id": "VN-S04a-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ quỹ tiền mặt",
+     "en": "Cash book"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Phụ lục 4",
+    "status": "preview",
+    "applies": false
+   },
+   {
+    "id": "VN-S04b-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ kế toán chi tiết quỹ tiền mặt",
+     "en": "Cash book (accounting detail)"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Phụ lục 4",
+    "status": "preview",
+    "applies": false
+   },
+   {
+    "id": "VN-S05-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ tiền gửi ngân hàng",
+     "en": "Bank book"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Phụ lục 4",
+    "status": "preview",
+    "applies": false
+   },
+   {
+    "id": "VN-S09-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ tài sản cố định",
+     "en": "Fixed asset register"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Phụ lục 4",
+    "status": "preview",
+    "applies": false
+   },
+   {
+    "id": "VN-S12-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ chi tiết thanh toán với người mua (người bán)",
+     "en": "Receivables and payables by party"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Phụ lục 4",
+    "status": "preview",
+    "applies": false
+   },
+   {
+    "id": "VN-S1a-HKD",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ doanh thu bán hàng hóa, dịch vụ",
+     "en": "Sales revenue book"
+    },
+    "basis": "Thông tư 152/2025/TT-BTC, Phụ lục (mẫu sổ)",
+    "status": "preview",
+    "applies": false
+   },
+   {
+    "id": "VN-S2a-HKD",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ doanh thu bán hàng hóa, dịch vụ (phần doanh thu)",
+     "en": "Sales revenue book by business line (revenue part)"
+    },
+    "basis": "Thông tư 152/2025/TT-BTC, Phụ lục (mẫu sổ)",
+    "status": "preview",
+    "applies": false
+   },
+   {
+    "id": "VN-S1-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ doanh thu bán hàng hóa, dịch vụ",
+     "en": "Sales revenue book"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 5 khoản 2 (Mẫu số S1-DNSN)",
+    "status": "preview",
+    "applies": true,
+    "kept": false
+   },
+   {
+    "id": "VN-S2a-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ doanh thu bán hàng hóa, dịch vụ",
+     "en": "Sales revenue book (VAT due)"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 6 khoản 2 điểm a (Mẫu số S2a-DNSN)",
+    "status": "preview",
+    "applies": true,
+    "kept": false
+   },
+   {
+    "id": "VN-S2b-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ chi tiết doanh thu, chi phí",
+     "en": "Revenue and costs book"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 6 khoản 2 điểm b (Mẫu số S2b-DNSN)",
+    "status": "preview",
+    "applies": true,
+    "kept": true
+   },
+   {
+    "id": "VN-S2c-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ chi tiết vật liệu, dụng cụ, sản phẩm, hàng hóa",
+     "en": "Materials, tools, products and goods book"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 6 khoản 2 điểm c (Mẫu số S2c-DNSN)",
+    "status": "preview",
+    "applies": true,
+    "kept": true
+   },
+   {
+    "id": "VN-S2d-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ chi tiết tiền",
+     "en": "Cash and non-term deposits book"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 6 khoản 2 điểm d (Mẫu số S2d-DNSN)",
+    "status": "preview",
+    "applies": true,
+    "kept": true
+   },
+   {
+    "id": "VN-S3a-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ doanh thu bán hàng hóa, dịch vụ",
+     "en": "Sales revenue book (CIT due)"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 7 khoản 2 điểm a (Mẫu số S3a-DNSN)",
+    "status": "preview",
+    "applies": true,
+    "kept": false
+   },
+   {
+    "id": "VN-S3b-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ theo dõi nghĩa vụ thuế GTGT",
+     "en": "VAT obligation book"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 7 khoản 2 điểm b (Mẫu số S3b-DNSN)",
+    "status": "preview",
+    "applies": true,
+    "kept": true
+   },
+   {
+    "id": "VN-S4a-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ chi tiết thanh toán công nợ",
+     "en": "Receivables and payables book"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 9 (Mẫu số S4a-DNSN)",
+    "status": "preview",
+    "applies": true,
+    "kept": true
+   },
+   {
+    "id": "VN-S4b-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ tài sản cố định",
+     "en": "Fixed asset book"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 9 (Mẫu số S4b-DNSN)",
+    "status": "preview",
+    "applies": true,
+    "kept": true
+   },
+   {
+    "id": "VN-S4c-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ theo dõi nghĩa vụ thuế khác",
+     "en": "Other taxes book"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 9 (Mẫu số S4c-DNSN)",
+    "status": "preview",
+    "applies": true,
+    "kept": true
+   },
+   {
+    "id": "VN-S4d-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Sổ theo dõi vốn chủ sở hữu",
+     "en": "Owner's equity book"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 9 (Mẫu số S4d-DNSN)",
+    "status": "preview",
+    "applies": true,
+    "kept": true
+   }
+  ],
+  "micro": {
+   "asOf": "2027-12-31",
+   "regime": "TT58",
+   "fiscalYearStart": "2027-01-01",
+   "regimeNote": {
+    "en": "Circular 58/2026 (micro-enterprises) applies to this fiscal year.",
+    "vi": "Năm tài chính này áp dụng Thông tư 58/2026 (doanh nghiệp siêu nhỏ).",
+    "pl": "Do tego roku obrotowego stosuje się okólnik 58/2026 (mikroprzedsiębiorstwa)."
+   },
+   "group": 4,
+   "groupWords": {
+    "en": "VAT by deduction, CIT on taxable income",
+    "vi": "Nộp thuế GTGT theo phương pháp khấu trừ, thuế TNDN theo thu nhập tính thuế",
+    "pl": "VAT metodą odliczenia, CIT od dochodu do opodatkowania"
+   },
+   "books": [
+    "VN-S2b-DNSN",
+    "VN-S2c-DNSN",
+    "VN-S2d-DNSN",
+    "VN-S3b-DNSN"
+   ],
+   "optionalBooks": [
+    "VN-S4a-DNSN",
+    "VN-S4b-DNSN",
+    "VN-S4c-DNSN",
+    "VN-S4d-DNSN"
+   ],
+   "yearGroups": [
+    {
+     "fromDate": "2027-01-01",
+     "toDate": "2027-12-31",
+     "group": 4,
+     "words": {
+      "en": "VAT by deduction, CIT on taxable income",
+      "vi": "Nộp thuế GTGT theo phương pháp khấu trừ, thuế TNDN theo thu nhập tính thuế",
+      "pl": "VAT metodą odliczenia, CIT od dochodu do opodatkowania"
+     },
+     "books": [
+      "VN-S2b-DNSN",
+      "VN-S2c-DNSN",
+      "VN-S2d-DNSN",
+      "VN-S3b-DNSN"
+     ]
+    }
+   ]
+  }
+ },
+ "b09Dnn": {
+  "form": {
+   "id": "VN-B09-DNN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Bản thuyết minh báo cáo tài chính (Mẫu số B09-DNN)",
+    "en": "Notes to the financial statements (form B09-DNN)"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant. B09-DNN: the table's layout was read on a secondary copy of the printed form (Phụ lục 2), not the Ministry's. This is the notes' outline: each section says whether Pacioli fills it (and which form) or the accountant writes it.",
+   "kind": "period"
+  },
+  "currency": "VND",
+  "columns": [
+   {
+    "key": "current",
+    "label": {
+     "local": "Năm nay",
+     "en": "This year"
+    },
+    "fromDate": "2026-01-01",
+    "toDate": "2026-12-31"
+   },
+   {
+    "key": "comparative",
+    "label": {
+     "local": "Năm trước",
+     "en": "Last year"
+    },
+    "fromDate": "2025-01-01",
+    "toDate": "2025-12-31"
+   }
+  ],
+  "lines": [
+   {
+    "code": "I",
+    "label": {
+     "local": "I. Đặc điểm hoạt động của doanh nghiệp",
+     "en": "I. The business"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     },
+     {
+      "column": "comparative",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán viết phần thuyết minh này.",
+     "en": "The accountant writes this note."
+    }
+   },
+   {
+    "code": "II",
+    "label": {
+     "local": "II. Kỳ kế toán, đơn vị tiền tệ sử dụng trong kế toán",
+     "en": "II. Accounting period and currency"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     },
+     {
+      "column": "comparative",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán viết phần thuyết minh này.",
+     "en": "The accountant writes this note."
+    }
+   },
+   {
+    "code": "III",
+    "label": {
+     "local": "III. Chuẩn mực và Chế độ kế toán áp dụng",
+     "en": "III. Standards and regime applied"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     },
+     {
+      "column": "comparative",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán viết phần thuyết minh này.",
+     "en": "The accountant writes this note."
+    }
+   },
+   {
+    "code": "IV",
+    "label": {
+     "local": "IV. Các chính sách kế toán áp dụng",
+     "en": "IV. Accounting policies"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     },
+     {
+      "column": "comparative",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán viết phần thuyết minh này.",
+     "en": "The accountant writes this note."
+    }
+   },
+   {
+    "code": "V",
+    "label": {
+     "local": "V. Thông tin bổ sung cho các khoản mục trình bày trong Báo cáo tình hình tài chính",
+     "en": "V. Notes to the statement of financial position"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Section heading."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Section heading."
+     },
+     {
+      "column": "comparative",
+      "none": "Section heading."
+     }
+    ]
+   },
+   {
+    "code": "V.1",
+    "label": {
+     "local": "1. Tiền và tương đương tiền",
+     "en": "1. Cash and cash equivalents"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     },
+     {
+      "column": "comparative",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán lập bảng này; Pacioli chưa lập.",
+     "en": "The accountant prepares this table; Pacioli does not fill it yet."
+    }
+   },
+   {
+    "code": "V.2",
+    "label": {
+     "local": "2. Các khoản đầu tư tài chính",
+     "en": "2. Financial investments"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     },
+     {
+      "column": "comparative",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán lập bảng này; Pacioli chưa lập.",
+     "en": "The accountant prepares this table; Pacioli does not fill it yet."
+    }
+   },
+   {
+    "code": "V.3",
+    "label": {
+     "local": "3. Các khoản phải thu",
+     "en": "3. Receivables"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Pacioli lập bảng này: VN-B09-DNN-V03 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V03."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-V03 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V03."
+     },
+     {
+      "column": "comparative",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-V03 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V03."
+     }
+    ],
+    "fill": {
+     "local": "Xem VN-B09-DNN-V03.",
+     "en": "See VN-B09-DNN-V03."
+    }
+   },
+   {
+    "code": "V.4",
+    "label": {
+     "local": "4. Hàng tồn kho",
+     "en": "4. Inventories"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     },
+     {
+      "column": "comparative",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán lập bảng này; Pacioli chưa lập.",
+     "en": "The accountant prepares this table; Pacioli does not fill it yet."
+    }
+   },
+   {
+    "code": "V.5",
+    "label": {
+     "local": "5. Tăng, giảm tài sản cố định",
+     "en": "5. Fixed asset movements"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Pacioli lập bảng này: VN-B09-DNN-V05 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V05."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-V05 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V05."
+     },
+     {
+      "column": "comparative",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-V05 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V05."
+     }
+    ],
+    "fill": {
+     "local": "Xem VN-B09-DNN-V05.",
+     "en": "See VN-B09-DNN-V05."
+    }
+   },
+   {
+    "code": "V.6",
+    "label": {
+     "local": "6. Tăng, giảm bất động sản đầu tư",
+     "en": "6. Investment property movements"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     },
+     {
+      "column": "comparative",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán lập bảng này; Pacioli chưa lập.",
+     "en": "The accountant prepares this table; Pacioli does not fill it yet."
+    }
+   },
+   {
+    "code": "V.7",
+    "label": {
+     "local": "7. Xây dựng cơ bản dở dang",
+     "en": "7. Construction in progress"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     },
+     {
+      "column": "comparative",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán lập bảng này; Pacioli chưa lập.",
+     "en": "The accountant prepares this table; Pacioli does not fill it yet."
+    }
+   },
+   {
+    "code": "V.8",
+    "label": {
+     "local": "8. Tài sản khác",
+     "en": "8. Other assets"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     },
+     {
+      "column": "comparative",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán lập bảng này; Pacioli chưa lập.",
+     "en": "The accountant prepares this table; Pacioli does not fill it yet."
+    }
+   },
+   {
+    "code": "V.9",
+    "label": {
+     "local": "9. Các khoản phải trả",
+     "en": "9. Payables"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Pacioli lập bảng này: VN-B09-DNN-V09 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V09."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-V09 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V09."
+     },
+     {
+      "column": "comparative",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-V09 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V09."
+     }
+    ],
+    "fill": {
+     "local": "Xem VN-B09-DNN-V09.",
+     "en": "See VN-B09-DNN-V09."
+    }
+   },
+   {
+    "code": "V.10",
+    "label": {
+     "local": "10. Thuế và các khoản phải nộp nhà nước",
+     "en": "10. Taxes payable to the State"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Pacioli lập bảng này: VN-B09-DNN-V10 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V10."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-V10 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V10."
+     },
+     {
+      "column": "comparative",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-V10 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V10."
+     }
+    ],
+    "fill": {
+     "local": "Xem VN-B09-DNN-V10.",
+     "en": "See VN-B09-DNN-V10."
+    }
+   },
+   {
+    "code": "V.11",
+    "label": {
+     "local": "11. Vay và nợ thuê tài chính",
+     "en": "11. Borrowings and finance lease liabilities"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Pacioli lập bảng này: VN-B09-DNN-V11 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V11."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-V11 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V11."
+     },
+     {
+      "column": "comparative",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-V11 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V11."
+     }
+    ],
+    "fill": {
+     "local": "Xem VN-B09-DNN-V11.",
+     "en": "See VN-B09-DNN-V11."
+    }
+   },
+   {
+    "code": "V.12",
+    "label": {
+     "local": "12. Dự phòng phải trả",
+     "en": "12. Provisions"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     },
+     {
+      "column": "comparative",
+      "none": "Bảng này Pacioli chưa lập. A table Pacioli does not fill yet: for the accountant."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán lập bảng này; Pacioli chưa lập.",
+     "en": "The accountant prepares this table; Pacioli does not fill it yet."
+    }
+   },
+   {
+    "code": "V.13",
+    "label": {
+     "local": "13. Vốn chủ sở hữu",
+     "en": "13. Owners' equity"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Pacioli lập bảng này: VN-B09-DNN-V13 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V13."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-V13 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V13."
+     },
+     {
+      "column": "comparative",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-V13 (get_statutory_form). Pacioli fills this table: VN-B09-DNN-V13."
+     }
+    ],
+    "fill": {
+     "local": "Xem VN-B09-DNN-V13.",
+     "en": "See VN-B09-DNN-V13."
+    }
+   },
+   {
+    "code": "V.14",
+    "label": {
+     "local": "14. Các khoản mục ngoài Báo cáo tình hình tài chính",
+     "en": "14. Off-balance-sheet items"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     },
+     {
+      "column": "comparative",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán viết phần thuyết minh này.",
+     "en": "The accountant writes this note."
+    }
+   },
+   {
+    "code": "V.15",
+    "label": {
+     "local": "15. Thuyết minh về các bên liên quan",
+     "en": "15. Related parties"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     },
+     {
+      "column": "comparative",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán viết phần thuyết minh này.",
+     "en": "The accountant writes this note."
+    }
+   },
+   {
+    "code": "V.16",
+    "label": {
+     "local": "16. Ngoài các nội dung đã trình bày trên, các doanh nghiệp được giải trình, thuyết minh các thông tin khác nếu thấy cần thiết",
+     "en": "16. Other information"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     },
+     {
+      "column": "comparative",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán viết phần thuyết minh này.",
+     "en": "The accountant writes this note."
+    }
+   },
+   {
+    "code": "VI",
+    "label": {
+     "local": "VI. Thông tin bổ sung cho các khoản mục trình bày trong Báo cáo kết quả hoạt động kinh doanh",
+     "en": "VI. Notes to the income statement"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Pacioli lập bảng này: VN-B09-DNN-VI (get_statutory_form). Pacioli fills this table: VN-B09-DNN-VI."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-VI (get_statutory_form). Pacioli fills this table: VN-B09-DNN-VI."
+     },
+     {
+      "column": "comparative",
+      "none": "Pacioli lập bảng này: VN-B09-DNN-VI (get_statutory_form). Pacioli fills this table: VN-B09-DNN-VI."
+     }
+    ],
+    "fill": {
+     "local": "Xem VN-B09-DNN-VI.",
+     "en": "See VN-B09-DNN-VI."
+    }
+   },
+   {
+    "code": "VII",
+    "label": {
+     "local": "VII. Thông tin bổ sung cho các khoản mục trình bày trong Báo cáo lưu chuyển tiền tệ",
+     "en": "VII. Notes to the cash flow statement"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     },
+     {
+      "column": "comparative",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán viết phần thuyết minh này.",
+     "en": "The accountant writes this note."
+    }
+   },
+   {
+    "code": "VIII",
+    "label": {
+     "local": "VIII. Những thông tin khác",
+     "en": "VIII. Other information"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "none",
+     "reason": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+    },
+    "amounts": {
+     "current": "0.00",
+     "comparative": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     },
+     {
+      "column": "comparative",
+      "none": "Thuyết minh bằng lời, do kế toán viết. Narrative: for the accountant to write; Pacioli does not fill it."
+     }
+    ],
+    "fill": {
+     "local": "Kế toán viết phần thuyết minh này.",
+     "en": "The accountant writes this note."
+    }
+   }
+  ],
+  "checks": [],
+  "coverage": {
+   "unmapped": [],
+   "overlapping": [],
+   "oneSided": []
+  },
+  "leftOut": [],
+  "warnings": []
+ }
+}
