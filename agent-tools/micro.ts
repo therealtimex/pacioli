@@ -27,10 +27,12 @@ import {
   fiscalYearStartOn,
   nextFiscalYearStart,
   organizationTypeOn,
+  typeStretchStartOn,
 } from 'models/organizationType';
 import {
   MICRO_CIT_METHODS,
   MICRO_GROUP_CHANGE_WORDS,
+  microGroupMissingWords,
   MICRO_GROUPS,
   MICRO_OPTIONAL_BOOKS,
   MICRO_REGIME_CHANGE_WORDS,
@@ -132,18 +134,29 @@ export async function microTaxGroupHistory(
 }
 
 /**
- * The group in force on a day (the latest row from on or before it); none
- * on a day the company is not micro (core-dev's reading S3-2: a change into
- * micro taken back leaves the rows set for it, which then apply to no day).
+ * The group in force on a day: the latest row from on or before it within
+ * the day's micro stretch (`stretchFrom`, the day the company last became
+ * micro; null when it has been micro since before every type change).
+ * None on a day the company is not micro (core-dev's reading S3-2), and a
+ * row set in an earlier micro stretch doesn't carry into a later one (the
+ * lead's call on verifier-2 r101 S3 2, tools r143).
  */
 export async function microTaxGroupOn(fyo: Fyo, asOf: string) {
   const history = await microTaxGroupHistory(fyo);
   const micro = (await organizationTypeOn(fyo, asOf)) === 'micro';
+  const stretchFrom = micro ? await typeStretchStartOn(fyo, asOf) : null;
   const inForce = micro
-    ? history.filter((h) => h.effectiveFrom <= asOf).pop() ?? null
+    ? history
+        .filter(
+          (h) =>
+            h.effectiveFrom <= asOf &&
+            (stretchFrom === null || h.effectiveFrom >= stretchFrom)
+        )
+        .pop() ?? null
     : null;
   return {
     asOf,
+    stretchFrom,
     inForce,
     group: inForce ? microGroupOf(inForce.vat, inForce.cit) : null,
     history,
@@ -255,12 +268,18 @@ export async function microTaxGroupSettings(fyo: Fyo, today: string) {
   if (!microToday && (await organizationTypeOn(fyo, nextYear)) !== 'micro')
     return {};
   const asOf = microToday ? today : nextYear;
-  const { inForce, group, history } = await microTaxGroupOn(fyo, asOf);
+  const { stretchFrom, inForce, group, history } = await microTaxGroupOn(
+    fyo,
+    asOf
+  );
   const regime = await microRegimeOn(fyo, asOf);
   return {
     microTaxGroup: {
       asOf,
+      stretchFrom,
       group: group?.group ?? null,
+      // No group for this stretch: ask for one (tools r143).
+      ...(group ? {} : { missing: microGroupMissingWords(stretchFrom) }),
       vat: inForce?.vat ?? null,
       cit: inForce?.cit ?? null,
       effectiveFrom: inForce?.effectiveFrom ?? null,

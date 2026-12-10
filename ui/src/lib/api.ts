@@ -213,6 +213,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
    * Task 108b (issue 108, core2 r122): an accounting book as a PDF (`GET
    * /api/view/accounting-book.pdf?book&from&to&account&party`), for an
    * approver only (the owner or a named approver; a viewer is refused).
+   * Issue 112's household page prints its book with it too.
    */
   async function bookPdf(
     token: string,
@@ -983,6 +984,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         agentDraftsFor?: string | null;
         /** issue 107/98: the organization's type; the owner's approval. */
         organizationType?: string;
+        /** issue 112: a household business's tax status, from a day. */
+        householdTaxStatus?: { status: string; effectiveFrom: string };
         approverId: string;
         approverKind: ApproverKind;
         reason: string;

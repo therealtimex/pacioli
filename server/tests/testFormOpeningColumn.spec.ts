@@ -64,20 +64,24 @@ async function company(
 
 const M = (n: number) => `${(n * 1000000).toFixed(2)}`;
 
+/** Lines: an account code (or, on a chart without codes, its name). */
 async function journal(
   fyo: Fyo,
   date: string,
-  lines: [string, number][],
+  lines: [string, number, string?][],
   entryType = 'Journal Entry'
 ) {
   const accounts = [];
-  for (const [code, v] of lines) {
-    const row = await getAccountByCode(fyo, code);
+  for (const [code, v, party] of lines) {
+    const row = /^\d/.test(code)
+      ? await getAccountByCode(fyo, code)
+      : { name: code };
     if (!row) throw new Error(`no account ${code}`);
     accounts.push({
       account: row.name,
       debit: fyo.pesa(v > 0 ? v * 1000000 : 0),
       credit: fyo.pesa(v < 0 ? -v * 1000000 : 0),
+      ...(party ? { party } : {}),
     });
   }
   const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
@@ -88,6 +92,7 @@ async function journal(
   });
   await je.sync();
   await je.submit();
+  return je;
 }
 
 const read = async (fyo: Fyo, tool: string, input: Record<string, unknown>) =>
@@ -469,6 +474,321 @@ test('E, TT133: books that start mid-year: B01a has no opening; B03-DNN 60 count
     [opening.ties, opening.difference],
     [false, M(70)],
     'the check does not tie, by 70: the year does not start where the books do'
+  );
+  // core2 r125 (lead's answer (a) to r124's question 1): it says why.
+  t.deepEqual(
+    opening.byColumn.map((b: Any) => [b.column, b.note?.en, b.note?.local]),
+    [
+      [
+        'current',
+        "The books start on 2026-04-01, after the year's start: 60 can't be compared with B01a-DNN's beginning of year.",
+        'Sổ sách bắt đầu ngày 2026-04-01, sau ngày đầu năm: không so sánh được mã số 60 với số đầu năm của B01a-DNN.',
+      ],
+      ['comparative', undefined, undefined],
+    ],
+    'the check says the books start on 2026-04-01, after the year, in both languages; 2025 (before the books) has no note'
+  );
+  t.end();
+});
+
+test('r125: the note only in a column whose period the books start inside, after its first day', async (t) => {
+  const notes = async (fyo: Fyo) =>
+    (
+      await read(fyo, 'get_statutory_form', { form: 'VN-B03-DNN', ...YEAR })
+    ).checks
+      .find((c: Any) => c.id === 'opening-cash-equals-b01a')
+      .byColumn.map((b: Any) => [b.column, b.note?.en ?? null]);
+  t.deepEqual(
+    await notes(B),
+    [
+      ['current', null],
+      ['comparative', null],
+    ],
+    'B (books start on 2026-01-01, the year’s first day): no note'
+  );
+  t.deepEqual(
+    await notes(C),
+    [
+      ['current', null],
+      [
+        'comparative',
+        "The books start on 2025-06-01, after the year's start: 60 can't be compared with B01a-DNN's beginning of year.",
+      ],
+    ],
+    'C (books start 2025-06-01): none for 2026; 2025 is noted'
+  );
+  t.end();
+});
+
+test('r125 (verifier-2 r124 S3 1): an entry posted then cancelled before the day-one opening does not start the books', async (t) => {
+  const F = await company({});
+  const early = await journal(F, '2025-12-15', [
+    ['1121', 9],
+    ['4111', -9],
+  ]);
+  await early.cancel();
+  await journal(
+    F,
+    '2026-01-01',
+    [
+      ['1111', 20],
+      ['4111', -20],
+    ],
+    'Opening Entry'
+  );
+  const r = await read(F, 'get_statutory_form', {
+    form: 'VN-B01a-DNN',
+    ...END,
+  });
+  t.deepEqual(
+    both(r, ['110', '500']),
+    [
+      ['110', M(20), M(20)],
+      ['500', M(20), M(20)],
+    ],
+    'opening 20: the cancelled 2025 entry is reverted, so the Opening Entry still starts the books'
+  );
+  t.end();
+});
+
+test('r125 (verifier-2 r124 S4 1): two customers on opposite sides of 131 in the opening stay apart', async (t) => {
+  const G = await company({});
+  for (const name of ['KH Mẫu P1 (synthetic)', 'KH Mẫu P2 (synthetic)'])
+    await G.doc
+      .getNewDoc(ModelNameEnum.Party, { name, role: 'Customer' })
+      .sync();
+  await journal(
+    G,
+    '2026-01-01',
+    [
+      ['131', 30, 'KH Mẫu P1 (synthetic)'],
+      ['131', -10, 'KH Mẫu P2 (synthetic)'],
+      ['4111', -20],
+    ],
+    'Opening Entry'
+  );
+  const r = await read(G, 'get_statutory_form', {
+    form: 'VN-B01a-DNN',
+    ...END,
+  });
+  t.deepEqual(
+    both(r, ['131', '312', '200', '500']),
+    [
+      ['131', M(30), M(30)],
+      ['312', M(10), M(10)],
+      ['200', M(30), M(30)],
+      ['500', M(30), M(30)],
+    ],
+    'opening: P1 owes 30 (131), P2 paid 10 ahead (312), not netted to 20'
+  );
+  t.end();
+});
+
+test('r125 (verifier-2 r124 S4 2): India, Schedule III: an opening on 1 April that starts the books; one after earlier rows is a movement', async (t) => {
+  const india = (name: string) =>
+    company({
+      country: 'India',
+      companyName: name,
+      bankName: 'Bank',
+      fiscalYearStart: '2026-04-01',
+      fiscalYearEnd: '2027-03-31',
+    });
+  const I1 = await india('Sch3 Opening One Pvt Ltd');
+  await journal(
+    I1,
+    '2026-04-01',
+    [
+      ['Bank', 100],
+      ['Shareholders Funds', -100],
+    ],
+    'Opening Entry'
+  );
+  const I2 = await india('Sch3 Opening Two Pvt Ltd');
+  await journal(I2, '2026-03-15', [
+    ['Bank', 40],
+    ['Shareholders Funds', -40],
+  ]);
+  await journal(
+    I2,
+    '2026-04-01',
+    [
+      ['Bank', 10],
+      ['Shareholders Funds', -10],
+    ],
+    'Opening Entry'
+  );
+  const at = { asOf: '2027-03-31' };
+  const r1 = await read(I1, 'get_statutory_form', {
+    form: 'IN-SCH3-BS',
+    ...at,
+  });
+  const r2 = await read(I2, 'get_statutory_form', {
+    form: 'IN-SCH3-BS',
+    ...at,
+  });
+  t.deepEqual(
+    [both(r1, ['I.1.a', 'II.2.d']), both(r2, ['I.1.a', 'II.2.d'])],
+    [
+      [
+        ['I.1.a', M(100), M(100)],
+        ['II.2.d', M(100), M(100)],
+      ],
+      [
+        ['I.1.a', M(40), M(50)],
+        ['II.2.d', M(40), M(50)],
+      ],
+    ],
+    'I1: the 1 April opening is the previous period’s figures; I2: only the March row is, the opening entry is the year’s'
+  );
+  t.end();
+});
+
+/* core2 r125 item 2 (agreed with core-dev): F01-DNN and the books follow B01. */
+const f01 = (fyo: Fyo, span = YEAR) =>
+  read(fyo, 'get_statutory_form', { form: 'VN-F01-DNN', ...span });
+const f01Row = (out: Any, code: string) => {
+  const a = out.lines.find((l: Any) => l.code === code)?.amounts;
+  return a
+    ? [
+        code,
+        a.openingDebit,
+        a.openingCredit,
+        a.periodDebit,
+        a.periodCredit,
+        a.closingDebit,
+        a.closingCredit,
+      ]
+    : [code];
+};
+const book = (fyo: Fyo, id: string, args: Record<string, unknown>) =>
+  read(fyo, 'get_accounting_book', { book: id, ...args });
+const section = (b: Any, code: string) =>
+  b.sections.find((s: Any) => s.account?.code === code);
+
+test('r125: F01-DNN, B: the day-one Opening Entry is its Số dư đầu năm; the ordinary entry is the year’s', async (t) => {
+  const f = await f01(B);
+  t.deepEqual(
+    ['111', '112', '411', '642', 'TC'].map((c) => f01Row(f, c)),
+    [
+      ['111', M(20), M(0), M(0), M(5), M(15), M(0)],
+      ['112', M(180), M(0), M(0), M(0), M(180), M(0)],
+      ['411', M(0), M(200), M(0), M(0), M(0), M(200)],
+      ['642', M(0), M(0), M(5), M(0), M(5), M(0)],
+      ['TC', M(200), M(200), M(5), M(5), M(200), M(200)],
+    ],
+    'opening 200 (as B01a), the year 5, closing unchanged'
+  );
+  t.ok(
+    f.checks.every((c: Any) => c.ties),
+    'its checks tie'
+  );
+  const tb = await read(B, 'get_trial_balance_tt133', YEAR);
+  const r111 = tb.rows.find((r: Any) => r.accountNumber === '111');
+  t.deepEqual(
+    [Number(r111?.openingDebit), Number(r111?.periodDebit)],
+    [0, 20000000],
+    'get_trial_balance_tt133 unchanged: there the opening entry is the period’s'
+  );
+  t.end();
+});
+
+test('r125: F01-DNN, C and E: an Opening Entry that does not start the books, or not on the period’s first day, is a movement', async (t) => {
+  t.deepEqual(
+    [f01Row(await f01(C), '111'), f01Row(await f01(C), '112')],
+    [
+      ['111', M(0), M(0), M(10), M(0), M(10), M(0)],
+      ['112', M(100), M(0), M(0), M(0), M(100), M(0)],
+    ],
+    'C: 100 from 2025; the 2026 Opening Entry (10) is the year’s'
+  );
+  t.deepEqual(
+    f01Row(await f01(E), '112'),
+    ['112', M(0), M(0), M(70), M(0), M(70), M(0)],
+    'E, the year: the books start 2026-04-01, after the year’s first day: a movement'
+  );
+  t.deepEqual(
+    f01Row(
+      await f01(E, { fromDate: '2026-04-01', toDate: '2026-12-31' }),
+      '112'
+    ),
+    ['112', M(70), M(0), M(0), M(0), M(70), M(0)],
+    'E, from 2026-04-01: the period starts where the books do: the opening'
+  );
+  t.end();
+});
+
+test('r125: the books, B: S03b-DNN’s Số dư đầu năm and S03a-DNN leave the opening entry out of the year', async (t) => {
+  const s03b = await book(B, 'VN-S03b-DNN', YEAR);
+  const s111 = section(s03b, '111');
+  const kinds = (s: Any, kind: string) =>
+    s.rows
+      .filter((r: Any) => r.kind === kind)
+      .map((r: Any) => [r.cells.debit, r.cells.credit]);
+  t.deepEqual(
+    [s111.opening, s111.debit, s111.credit, s111.closing],
+    [M(20), M(0), M(5), M(15)],
+    '111: opening 20, the year 0 | 5, closing 15'
+  );
+  t.deepEqual(
+    [
+      s111.rows.filter((r: Any) => r.kind === 'entry').length,
+      kinds(s111, 'opening'),
+      kinds(s111, 'quarterToDate'),
+    ],
+    [1, [[M(20), '']], [[M(0), M(5)]]],
+    'one row (the ordinary entry); Số dư đầu năm 20 in Nợ; the quarter to date leaves the opening out'
+  );
+  const s411 = section(s03b, '411');
+  t.deepEqual(
+    [
+      s411.opening,
+      s411.debit,
+      s411.credit,
+      s411.rows.filter((r: Any) => r.kind === 'entry').length,
+    ],
+    [M(-200), M(0), M(0), 0],
+    '411: opening 200 in Có, no row'
+  );
+  t.deepEqual(
+    s03b.checks.map((c: Any) => [c.id, c.ties]),
+    [['sections-equal-trial-balance', true]],
+    'every section ties to the trial balance (read the same way)'
+  );
+  const s03a = await book(B, 'VN-S03a-DNN', YEAR);
+  t.deepEqual(
+    [
+      s03a.sections[0].rows.filter((r: Any) => r.kind === 'entry').length,
+      s03a.totals,
+      s03a.checks.map((c: Any) => c.ties),
+    ],
+    [2, { debit: M(5), credit: M(5) }, [true]],
+    'S03a-DNN: the ordinary entry’s two rows only; 5 = 5 = the trial balance’s movements'
+  );
+  const s04 = await book(B, 'VN-S04a-DNN', YEAR);
+  t.deepEqual(
+    [
+      s04.sections[0].opening,
+      s04.sections[0].closing,
+      s04.checks.map((c: Any) => c.ties),
+    ],
+    [M(20), M(15), [true]],
+    'S04a-DNN: cash on hand opens at 20, closes at 15'
+  );
+  t.end();
+});
+
+test('r125: the books, C: an Opening Entry after earlier rows stays a row of the year', async (t) => {
+  const s03b = await book(C, 'VN-S03b-DNN', YEAR);
+  const s111 = section(s03b, '111');
+  const s112 = section(s03b, '112');
+  t.deepEqual(
+    [
+      [s111.opening, s111.debit, s111.closing],
+      [s112.opening, s112.debit, s112.closing],
+      s03b.checks[0].ties,
+    ],
+    [[M(0), M(10), M(10)], [M(100), M(0), M(100)], true],
+    '111: the Opening Entry’s 10 is a row of the year; 112: 100 from 2025'
   );
   t.end();
 });

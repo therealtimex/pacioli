@@ -29,7 +29,8 @@ import {
   type CompanyView,
 } from '../lib/views';
 import { session, t, tn } from '../lib/session';
-import { day, when } from '../lib/format';
+import { day, num, today, when } from '../lib/format';
+import { isHousehold, type HouseholdView } from '../lib/household';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import Alert from '../components/ui/Alert.vue';
@@ -235,11 +236,40 @@ async function sendDismiss() {
   }
 }
 
+// issue 112 v2 (Product/UX S3-2): a household's revenue against the
+// 1-billion threshold, said on Home once near or over it, with the way to
+// its page (the e-invoice duty). The household view for today alone: its
+// threshold is the year to date. An approver's read (a viewer's is refused).
+const household = useLoad(async () => {
+  const d = today();
+  const out = await api.view<{ household: HouseholdView }>(
+    token(),
+    'household',
+    { from: d, to: d }
+  );
+  return out.household.threshold;
+});
+const householdLine = computed(() => {
+  const th = household.data.value;
+  if (!th) return '';
+  if (th.status === 'crossed' || th.status === 'overAllYear')
+    return th.crossedOn
+      ? t('home.household.crossed', { day: day(th.crossedOn) })
+      : t('home.household.overAllYear');
+  if (th.status === 'near')
+    return t('home.household.near', { percent: num(th.percentOfThreshold) });
+  return '';
+});
+
 // The charts (#26) start only once the company, what waits for approval
 // and the bank have answered, so they never hold those up.
 const chartsReady = ref(false);
 onMounted(() => {
   const first = [company.load(), waiting.load(), bank.load()];
+  void first[0].then(() => {
+    if (session.role === 'approver' && isHousehold(company.data.value))
+      void household.load();
+  });
   void actions.load();
   void lock.load();
   void access.load().then(() => {
@@ -400,6 +430,19 @@ onMounted(() => {
           <router-link :to="{ name: 'month-end' }" class="link ml-1">{{
             t('home.monthEnd')
           }}</router-link>
+        </p>
+        <p
+          v-if="householdLine"
+          class="text-sm"
+          data-test="home-household-threshold"
+        >
+          {{ householdLine }}
+          <router-link
+            :to="{ name: 'household' }"
+            class="link ml-1"
+            data-test="home-household-open"
+            >{{ t('home.household.open') }}</router-link
+          >
         </p>
         <!-- #84: a company whose country gives no one zone shows its times
              in UTC: said here, on Home only, until a zone is picked. -->

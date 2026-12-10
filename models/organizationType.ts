@@ -5,7 +5,8 @@
  *
  * - Vietnam: the accounting regime (chế độ kế toán). tt133 (Circular
  *   133/2016, Pacioli's pack today), tt99 (Circular 99/2025, #110), micro
- *   (Circular 58/2026, #116), household (Circular 152/2025, #112),
+ *   (Circular 58/2026, #116), household (Circular 152/2025, #112: TT133's
+ *   chart underneath, hidden),
  *   cooperative (Circular 71/2024, #113).
  * - The United States: the entity type. sole-proprietor (#99: the
  *   Standard chart, as c-corp, which the chart still reads as), partnership
@@ -59,9 +60,9 @@ export interface OrganizationTypeDef {
    */
   sharesChart?: true;
   /**
-   * #116 (and #112's household, the same flag): the chart is kept
-   * underneath and is not the owner's to work in: a micro-enterprise keeps
-   * Circular 58's books, which are views of TT133's ledger. The flag only
+   * #116 and #112: the chart is kept underneath and is not the owner's to
+   * work in. A micro-enterprise keeps Circular 58's books and a household
+   * business Circular 152's, both views of TT133's ledger. The flag only
    * says so; the setup page and the pages read it.
    */
   hiddenChart?: boolean;
@@ -102,8 +103,13 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
     value: 'household',
     label: 'Household business (Circular 152/2025)',
     countryCode: 'vn',
-    chart: null,
-    issue: 112,
+    // #112: TT133's chart underneath, hidden. It shares tt133's chart, so a
+    // TT133 chart with no stored type reads as tt133 (typeOfChart), whatever
+    // the list's order (core-dev reading v1 S3-1).
+    chart: 'vn',
+    issue: null,
+    hiddenChart: true,
+    sharesChart: true,
   },
   {
     value: 'cooperative',
@@ -202,6 +208,7 @@ export function offeredOrganizationTypes(countryCode: string) {
     available: x.chart !== null,
     chartOfAccounts: chartOfType(x),
     issue: x.issue,
+    hiddenChart: Boolean(x.hiddenChart),
   }));
 }
 
@@ -369,6 +376,40 @@ export async function organizationTypeOn(
     (a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.seq - b.seq
   )[0];
   return first.fromType;
+}
+
+/** The calendar day before `day` (YYYY-MM-DD). */
+function dayBefore(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+}
+
+/**
+ * The first day of the unbroken stretch in which the company has the type
+ * it has on `asOf`: the latest day, on or before `asOf`, that a change took
+ * effect while the day before had another type. Null when it has had that
+ * type since before every change recorded (or none is recorded). For micro,
+ * that day is a fiscal year's start (a change into micro takes effect at
+ * one). tools r143 (the lead's call on verifier-2 r101 S3 2): what was set
+ * for an earlier stretch doesn't carry into a later one.
+ */
+export async function typeStretchStartOn(
+  fyo: Fyo,
+  asOf: string
+): Promise<string | null> {
+  const history = await organizationTypeHistory(fyo);
+  const type = await organizationTypeOn(fyo, asOf);
+  const days = [
+    ...new Set(
+      history.map((h) => h.effectiveFrom).filter((day) => day <= asOf)
+    ),
+  ]
+    .sort()
+    .reverse();
+  for (const day of days) {
+    if ((await organizationTypeOn(fyo, dayBefore(day))) !== type) return day;
+  }
+  return null;
 }
 
 /** The change recorded for a later day than `today`, if one is waiting. */
