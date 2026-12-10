@@ -371,6 +371,16 @@ export interface DefaultLine {
 
 const ENTERTAINMENT =
   'entertainment: not deductible, never on lines 24a or 24b (Instructions for Schedule C, Line 24b)';
+/**
+ * core2 r138c (the lead): federal income tax is the owner's, never a
+ * Schedule C deduction (Instructions for Schedule C, Line 23: "Do not
+ * deduct the following. Federal income taxes, including your
+ * self-employment tax.").
+ */
+const FEDERAL_INCOME_TAX =
+  'federal income tax, the self-employment tax included: not deductible on Schedule C (Instructions for Schedule C, Line 23, "Do not deduct the following")';
+const FEDERAL_INCOME_TAX_WORDS =
+  /federal\b.*\btax|income tax(es)? expense|provision for income tax/i;
 const OWNER_HEALTH =
   'the owner’s own health insurance: Schedule 1 (Form 1040), line 17, not Schedule C (Instructions for Schedule C, Line 14)';
 
@@ -431,6 +441,8 @@ const BY_NAME: readonly [RegExp, string, 'Income' | 'Expense'][] = [
     OUTSIDE,
     'Expense',
   ],
+  // After the payroll-tax rule ("Federal Unemployment Tax" is line 23).
+  [FEDERAL_INCOME_TAX_WORDS, OUTSIDE, 'Expense'],
   [/entertain/i, OUTSIDE, 'Expense'],
   [/\bmeal/i, '24b', 'Expense'],
   [/advertis|marketing|promotion/i, '8', 'Expense'],
@@ -485,6 +497,8 @@ const whyOutside = (line: string, name: string) =>
     ? ENTERTAINMENT
     : /asset disposal/i.test(name)
     ? ASSET_DISPOSAL
+    : FEDERAL_INCOME_TAX_WORDS.test(name)
+    ? FEDERAL_INCOME_TAX
     : OWNER_HEALTH;
 
 /**

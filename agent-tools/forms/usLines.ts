@@ -257,8 +257,12 @@ export interface EquityMovement {
   /**
    * What the other side of the entry is: cash (cash, bank, or a liability
    * such as dividends payable: declared), property (other assets), stock
-   * (equity: a stock dividend), other (income or expense), internal (only
-   * the given accounts: a transfer among them).
+   * (capital stock or paid-in capital: a stock dividend), other (other
+   * equity such as appropriated retained earnings, income or expense),
+   * internal (only the given accounts: a transfer among them, such as
+   * Dividends Paid closed to Retained Earnings). An entry whose other side
+   * is of several kinds gives one movement per kind, split by what each
+   * gave (r138c).
    */
   kind: 'cash' | 'property' | 'stock' | 'other' | 'internal';
   party: string | null;
@@ -282,7 +286,13 @@ export async function equityMovements(
   fyo: Fyo,
   chart: CorpChart,
   accounts: readonly string[],
-  span: { fromDate: string; toDate: string }
+  span: { fromDate: string; toDate: string },
+  /**
+   * An equity account's Schedule L key (the company's own line, else its
+   * default): which other-side equity is capital stock. Without it, the
+   * defaults.
+   */
+  lKeyOf?: (account: string) => LKey | undefined
 ): Promise<EquityMovement[]> {
   if (!accounts.length) return [];
   const LEDGER = ModelNameEnum.AccountingLedgerEntry;
@@ -314,34 +324,79 @@ export async function equityMovements(
   );
   const refs = [...new Set(rows.map((r) => String(r.referenceName)))];
   const others = (await fyo.db.getAllRaw(LEDGER, {
-    fields: ['account', 'referenceType', 'referenceName'],
+    fields: ['account', 'debit', 'credit', 'referenceType', 'referenceName'],
     filters: { reverted: false, referenceName: ['in', refs] },
   })) as Record<string, unknown>[];
   const set = new Set(accounts);
-  const kindOf = (type: string, name: string): EquityMovement['kind'] => {
-    const sides = others
-      .filter(
-        (o) =>
-          String(o.referenceType) === type &&
-          String(o.referenceName) === name &&
-          !set.has(String(o.account))
-      )
-      .map((o) => chart.get(String(o.account)));
-    const has = (f: (a: CorpChartRow) => boolean) =>
-      sides.some((a) => a && f(a));
-    if (!sides.length) return 'internal';
+  const cents = (v: unknown) =>
+    toCents(
+      fyo
+        .pesa(String(v ?? 0))
+        .abs()
+        .round(2)
+    );
+  const lKey =
+    lKeyOf ??
+    ((name: string) => {
+      const a = chart.get(name);
+      return a
+        ? defaultLKey({
+            name: a.name,
+            rootType: a.rootType,
+            accountType: a.accountType,
+            parents: parentsOf(chart, name),
+          })?.key
+        : undefined;
+    });
+  /**
+   * What an account on the other side is: cash (cash, bank, or a
+   * liability: a dividend declared and payable), property (other assets),
+   * stock (capital stock or paid-in capital: a stock dividend), other
+   * (other equity such as appropriated retained earnings, or income and
+   * expense). verifier-2 r138 S3-1: an appropriation is not a stock
+   * distribution.
+   */
+  const kindOfAccount = (name: string): Exclude<Kind, 'internal'> => {
+    const a = chart.get(name);
+    if (!a) return 'other';
     if (
-      has(
-        (a) =>
-          a.accountType === 'Cash' ||
-          a.accountType === 'Bank' ||
-          a.rootType === 'Liability'
-      )
+      a.accountType === 'Cash' ||
+      a.accountType === 'Bank' ||
+      a.rootType === 'Liability'
     )
       return 'cash';
-    if (has((a) => a.rootType === 'Asset')) return 'property';
-    if (has((a) => a.rootType === 'Equity')) return 'stock';
+    if (a.rootType === 'Asset') return 'property';
+    if (a.rootType === 'Equity') {
+      const k = lKey(name);
+      return k && STOCK_KEYS.includes(k) ? 'stock' : 'other';
+    }
     return 'other';
+  };
+  /**
+   * The entry's other side, by kind, weighed by what it gave against a
+   * movement on `side` (verifier-2 r138 S3-2: a dividend paid partly in
+   * cash and partly in property is split by its credits).
+   */
+  const weights = (type: string, name: string, side: 'debit' | 'credit') => {
+    const by = new Map<Exclude<Kind, 'internal'>, bigint>();
+    let any = false;
+    for (const o of others) {
+      if (
+        String(o.referenceType) !== type ||
+        String(o.referenceName) !== name ||
+        set.has(String(o.account))
+      )
+        continue;
+      any = true;
+      const w =
+        side === 'debit'
+          ? cents(o.credit) - cents(o.debit)
+          : cents(o.debit) - cents(o.credit);
+      if (w <= 0n) continue;
+      const k = kindOfAccount(String(o.account));
+      by.set(k, (by.get(k) ?? 0n) + w);
+    }
+    return { any, by };
   };
   const out: EquityMovement[] = [];
   for (const r of rows) {
@@ -349,30 +404,70 @@ export async function equityMovements(
     const name = String(r.referenceName);
     if (type === 'JournalEntry' && (closing.has(name) || opening.has(name)))
       continue;
-    const net =
-      toCents(
-        fyo
-          .pesa(String(r.debit ?? 0))
-          .abs()
-          .round(2)
-      ) -
-      toCents(
-        fyo
-          .pesa(String(r.credit ?? 0))
-          .abs()
-          .round(2)
-      );
+    const net = cents(r.debit) - cents(r.credit);
     if (net === 0n) continue;
-    out.push({
+    const side: 'debit' | 'credit' = net > 0n ? 'debit' : 'credit';
+    const amount = net < 0n ? -net : net;
+    const base = {
       date: day(r.date),
       account: String(r.account),
-      amount: fromCents(net < 0n ? -net : net),
-      side: net > 0n ? 'debit' : 'credit',
-      kind: kindOf(type, name),
+      side,
       party: (r.party as string) || null,
       referenceType: type,
       referenceName: name,
-    });
+    };
+    const { any, by } = weights(type, name, side);
+    if (!any) {
+      out.push({ ...base, amount: fromCents(amount), kind: 'internal' });
+      continue;
+    }
+    if (!by.size) {
+      out.push({ ...base, amount: fromCents(amount), kind: 'other' });
+      continue;
+    }
+    for (const [kind, part] of splitByWeight(amount, by))
+      out.push({ ...base, amount: fromCents(part), kind });
   }
   return out;
+}
+
+type Kind = EquityMovement['kind'];
+
+/** Capital stock and paid-in capital: an equity side that makes a stock dividend. */
+const STOCK_KEYS: readonly LKey[] = [
+  'capitalStockPreferred',
+  'capitalStockCommon',
+  'paidInCapital',
+];
+
+const KIND_ORDER: readonly Exclude<Kind, 'internal'>[] = [
+  'cash',
+  'property',
+  'stock',
+  'other',
+];
+
+/**
+ * `amount` split across the kinds in proportion to their weights, to the
+ * cent, largest remainder (ties in KIND_ORDER), so the parts add up to it.
+ */
+export function splitByWeight(
+  amount: bigint,
+  by: Map<Exclude<Kind, 'internal'>, bigint>
+): [Exclude<Kind, 'internal'>, bigint][] {
+  const kinds = KIND_ORDER.filter((k) => by.has(k));
+  const total = kinds.reduce((t, k) => t + (by.get(k) as bigint), 0n);
+  const parts = kinds.map((k) => {
+    const x = amount * (by.get(k) as bigint);
+    return { k, part: x / total, rem: x % total };
+  });
+  let left = amount - parts.reduce((t, p) => t + p.part, 0n);
+  for (const p of [...parts].sort((a, b) =>
+    a.rem === b.rem ? 0 : a.rem > b.rem ? -1 : 1
+  )) {
+    if (left <= 0n) break;
+    p.part += 1n;
+    left -= 1n;
+  }
+  return parts.filter((p) => p.part !== 0n).map((p) => [p.k, p.part]);
 }
