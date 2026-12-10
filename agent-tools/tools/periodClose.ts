@@ -237,6 +237,7 @@ export const getPeriodCloseCheckTool: ReadTool = {
     // Directly, not through invokeAgentTool: tool calls run one at a time.
     const tb = {
       result: (await getTrialBalance.run(ctx, {
+        bookStartOpening: false,
         fromDate: args.fromDate,
         toDate: args.toDate,
       })) as Record<string, unknown> | null,

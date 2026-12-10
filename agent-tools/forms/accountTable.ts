@@ -180,6 +180,7 @@ async function bothSides(
   >
 > {
   const tb = (await getTrialBalance.run(ctx, {
+    bookStartOpening: false,
     fromDate: args.fromDate,
     toDate: args.toDate,
     byParty: true,

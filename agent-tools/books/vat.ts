@@ -263,6 +263,7 @@ export async function vatBook(
 
   // The check: the opening and the closing = the trial balance's.
   const tb = (await getTrialBalance.run(ctx, {
+    bookStartOpening: false,
     fromDate: args.fromDate,
     toDate: args.toDate,
   })) as {
@@ -465,6 +466,7 @@ export async function taxDue(
 
   // The check: each tax's opening and closing = the trial balance's.
   const tb = (await getTrialBalance.run(ctx, {
+    bookStartOpening: false,
     fromDate: args.fromDate,
     toDate: args.toDate,
   })) as {

@@ -444,6 +444,7 @@ export async function evaluateForm(
     }`;
     if (!tbCache.has(key)) {
       const out = (await getTrialBalance.run(ctx, {
+        bookStartOpening: false,
         fromDate: span.fromDate,
         toDate: span.toDate,
         ...(byParty ? { byParty: true } : {}),
