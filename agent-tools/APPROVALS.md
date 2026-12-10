@@ -60,6 +60,12 @@ The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, 
 - **Refusals.** The gate refuses with `APPROVAL_REQUIRED` (none), `APPROVAL_PENDING`, `APPROVAL_REJECTED`, `APPROVAL_STALE` or `APPROVAL_INVALID` (bad signature). The message names the approval and the reason. No ledger row is written.
 - **Decisions are final.**
   - Repeating the same decision returns the original and changes nothing; a different decision is `CONFLICT`.
+  - **That refusal carries data** (#70, agent r197), for a page whose other tab or screen still showed it waiting. It is still 409 `CONFLICT`, refused as before, and nothing changes. `details`:
+    - `reason: ALREADY_DECIDED`, `approval` (its id) and `decision` (`approved` or `rejected`; `status` too, as before);
+    - `decidedBy: { approverKind, approverId }`, as the approvals list shows the decider, nothing more;
+    - `decidedAt` (the ISO instant), and `decidedOn`: its wall clock in the company's zone (`YYYY-MM-DDTHH:mm:ss`), with `timeZone` beside it (#84);
+    - `sameSignIn`: the sign-in that decided it is the caller's own (the owner key, or the same named approver).
+  - The message stays in its old words for older clients. "Ask the agent to request a new approval…" is left out when `sameSignIn` is true.
   - A content that was rejected cannot be re-requested unchanged; the agent must change the draft.
   - The approver surface refuses to approve an approval whose document has changed since the request (`APPROVAL_STALE`).
   - **Pricing that changed since the request** (#86, lead r165). A sales invoice's content can stay the same while posting would still refuse it: a pricing rule, coupon or loyalty program it uses was changed, switched off or used up (the same check as posting's, `pricingDrift`). `get_approval` and the UI's approval detail then give `pricingDrift` (why, in posting's words, e.g. `loyalty program Club is disabled` or `… is used up (5 of 5 uses)`) and `effectiveStatus: stale`, for a pending or an approved one; approving it is refused, `APPROVAL_STALE` naming why (`details.pricingDrift`). A batch says it per item (`get_batch_approval { checkCurrent: true }`, and its quick check for sales invoices that redeem points, use a coupon or a pricing rule): `notCurrent` with status `pricing changed` and `pricingDrift`, `staleBecause: pricing changed`; approving the batch is refused the same way. The lists don't check. Posting's own refusal is unchanged. Once the program is on again (or the draft updated with `update_draft_invoice`, which re-applies the rules, and approval requested again) it reads fresh. The discard rule is unchanged: it reads the content, not this.
@@ -141,7 +147,7 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
   - Only the approver surface decides, with the approver token, exactly as for single approvals. The agent token is refused (403), and the agent tools have no decide tool.
   - Approving is refused when the stored items do not make up the batch (missing items, a changed hash, a bad snapshot: `APPROVAL_INVALID`).
   - It is also refused when any draft changed since the request (`APPROVAL_STALE`, listing them).
-  - Decisions are final, as for single approvals.
+  - Decisions are final, as for single approvals: a different decision is 409 `CONFLICT` with the same `details` (`reason: ALREADY_DECIDED`, … `approval` is the batch's id; #70).
 - **What the gate allows.** For a submit with no approved, current single approval, the gate looks up the document's batch items. It allows the posting only through an item that:
   - has the content hash being written;
   - has not been consumed;

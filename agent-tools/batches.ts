@@ -54,6 +54,7 @@ import {
   pricingDependent,
   passedOverOnRequest,
   signedEInvoiceChanges,
+  alreadyDecided,
 } from './approvals';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import type { SignatureCheck } from './approvals';
@@ -2108,13 +2109,7 @@ export async function decideBatch(
     ) {
       return { batch, replayed: true };
     }
-    throw new AgentToolError(
-      'CONFLICT',
-      `Approval batch ${id} was already ${batch.status} by ${
-        batch.approverId ?? '?'
-      } at ${batch.decidedAt ?? '?'}; decisions are final.`,
-      { field: 'id', status: batch.status }
-    );
+    throw await alreadyDecided(fyo, 'Approval batch', id, batch, credential);
   }
   // #95 (lead r93 answer 5): the owner key's Human name, once set.
   await assertDeciderName(fyo, credential, input);
