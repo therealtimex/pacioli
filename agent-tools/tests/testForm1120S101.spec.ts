@@ -1,0 +1,754 @@
+/**
+ * #101 part 2 (tools r153; plan-101-scorp.md §1, §3–§5):
+ * get_form_1120s_summary (page 1, Schedule K, L, M-2 column (a), the K-1s,
+ * the three checks) and set_account_form_1120s_line, on synthetic S
+ * corporations (rule 9).
+ *
+ * - E, the issue's example: 75 and 25 shares all 2025; line 22 is 80,000,
+ *   so box 1 is 60,000 and 20,000. Interest of 1,000 is stated separately
+ *   (K 4, box 4: 750 / 250), meals of 3,000 are half on line 20 and half
+ *   nondeductible (K 16c). Distributions in proportion; AAA stated 5,000.
+ * - M, a mid-year sale (A sells 25 to C on 2025-06-30): box 1 of 100,000.01
+ *   by share-days sums exactly. Each check: B has a payroll code and no
+ *   wages, C has none (unknown), the distributions are out of proportion,
+ *   and beyond the AAA (stated negative).
+ * - R, the AAA rolled forward: unknown until stated; 2025's line 8 opens
+ *   2026 (a 2026 table injected: the IRS hasn't posted 2026, which the
+ *   summary refuses in words); a stated 2026 figure wins.
+ * - F, a C corporation electing S from 2026: 2025 refused; 2026's AAA
+ *   starts at zero.
+ */
+import test from 'tape';
+import type { Fyo } from 'fyo';
+import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import { getTestFyo } from 'tests/helpers';
+import { ModelNameEnum } from 'models/types';
+import { ensureSCorpAccounts } from 'models/sCorp/accounts';
+import { parseCalendarDate } from 'utils/dates';
+import {
+  FORM_1120S_LINE_VALUES,
+  form1120SYear,
+  FORM_1120S_YEARS,
+} from 'regional/forms/usForm1120S';
+import usAccount from 'schemas/regional/us/Account.json';
+import { handleApprovalsRequest } from '../approverHttp';
+import { invokeAgentTool } from '../invoke';
+import { aaaFor } from '../tools/usForm1120S';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const APPROVER_TOKEN = 'test-approver-token-form-1120s-0123456789abcdef';
+const auth = () => ({ authorization: `Bearer ${APPROVER_TOKEN}` });
+const opened: Fyo[] = [];
+const A = 'Shareholder A (synthetic)';
+const B = 'Shareholder B (synthetic)';
+const C = 'Shareholder C (synthetic)';
+const DIST = 'Shareholder Distributions';
+let seq = 0;
+
+test('setup: the approver token', (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.end();
+});
+
+async function company(name: string, organizationType = 's-corp') {
+  const fyo = getTestFyo();
+  const options = await resolveSetupWizardOptions(fyo, {
+    companyName: `${name} (synthetic)`,
+    bankName: 'Synthetic Bank',
+    country: 'United States',
+    organizationType,
+    fiscalYearStart: '2025-01-01',
+    fiscalYearEnd: '2025-12-31',
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, fyo);
+  for (const p of [A, B, C])
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Party, { name: p, role: 'Both' })
+      .sync();
+  if (organizationType === 's-corp') await ensureSCorpAccounts(fyo);
+  opened.push(fyo);
+  return fyo;
+}
+
+async function own(f: Fyo, name: string, parentAccount: string) {
+  const parent = await f.doc.getDoc('Account', parentAccount);
+  await f.doc
+    .getNewDoc('Account', {
+      name,
+      parentAccount,
+      rootType: parent.rootType as string,
+      isGroup: false,
+    })
+    .sync();
+}
+
+/** A submitted journal entry: [account, debit, credit, party?]. */
+async function post(
+  f: Fyo,
+  date: string,
+  rows: [string, number, number, string?][],
+  entryType = 'Journal Entry'
+) {
+  const je = f.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType,
+    date: parseCalendarDate(date),
+    userRemark: `synthetic ${date}`,
+  });
+  for (const [account, debit, credit, party] of rows)
+    await je.append('accounts', {
+      account,
+      debit: f.pesa(debit),
+      credit: f.pesa(credit),
+      ...(party ? { party } : {}),
+    } as Any);
+  await je.sync();
+  await je.submit();
+}
+
+const distribute = (f: Fyo, date: string, party: string, amount: number) =>
+  post(f, date, [
+    [DIST, amount, 0, party],
+    ['Cash', 0, amount],
+  ]);
+
+const settings = async (fyo: Fyo, body: Any) => {
+  const r = (await handleApprovalsRequest(
+    {
+      method: 'POST',
+      action: 'settings',
+      query: {},
+      body: {
+        ...body,
+        approverId: 'Owner (synthetic)',
+        approverKind: 'human',
+        reason: '1120-S figures (synthetic)',
+      },
+      headers: auth(),
+    },
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+  return r;
+};
+const getSettings = async (fyo: Fyo) =>
+  (
+    (await handleApprovalsRequest(
+      { method: 'GET', action: 'settings', query: {}, headers: auth() },
+      { getFyo: () => fyo }
+    )) as { status: number; payload: Any }
+  ).payload.settings;
+
+const summary = async (f: Fyo, taxYear = '2025', format?: string) =>
+  (
+    await invokeAgentTool(f, 'get_form_1120s_summary', {
+      taxYear,
+      ...(format ? { format } : {}),
+    })
+  ).result as Any;
+const setLine = async (f: Fyo, account: string, line: string | null) =>
+  (
+    await invokeAgentTool(f, 'set_account_form_1120s_line', {
+      idempotencyKey: `form1120s-key-${++seq}`,
+      agentId: 'f1120s-agent',
+      reason: 'form 1120-S test',
+      account,
+      line,
+    })
+  ).result as Any;
+async function refusal(p: Promise<unknown>) {
+  try {
+    await p;
+    return null;
+  } catch (e) {
+    const x = e as Any;
+    return [
+      x.code,
+      x.details?.reason ?? x.details?.field ?? null,
+      String(x.message),
+    ];
+  }
+}
+const lines = (xs: Any[], want: string[]) =>
+  want.map((l) => [l, xs.find((x: Any) => x.line === l).amount]);
+const m2 = (r: Any) => r.scheduleM2.lines.map((l: Any) => [l.line, l.aaa]);
+const k1 = (r: Any) =>
+  r.k1.map((x: Any) => [
+    x.shareholder,
+    x.percent,
+    ...x.boxes.map((b: Any) => `${b.box}:${b.amount}`),
+    `16 D:${x.distributions}`,
+  ]);
+const checks = (r: Any) =>
+  r.checks.map((c: Any) => [c.check, c.shareholder, c.status, c.amount]);
+/** The 2025 table under another year: the roll-forward's pin only. */
+const withYear = (year: number) => [
+  ...FORM_1120S_YEARS,
+  { ...form1120SYear(2025)!, year },
+];
+
+let E: Fyo;
+let M: Fyo;
+let R: Fyo;
+let F: Fyo;
+
+test('setup: E (the issue), M (a mid-year sale and the checks), R (rolled forward), F (elects from 2026)', async (t) => {
+  E = await company('Form 1120-S Example Inc');
+  await own(E, 'Interest Income', 'Indirect Income');
+  await own(E, 'Business Meals', 'Indirect Expenses');
+  await post(
+    E,
+    '2025-01-01',
+    [
+      ['Cash', 50000, 0],
+      ['Capital Stock', 0, 50000],
+    ],
+    'Opening Entry'
+  );
+  await post(E, '2025-03-10', [
+    ['Cash', 201500, 0],
+    ['Sales', 0, 201500],
+  ]);
+  await post(E, '2025-04-10', [
+    ['Cash', 1000, 0],
+    ['Interest Income', 0, 1000],
+  ]);
+  for (const [account, amount] of [
+    ['Salary', 120000],
+    ['Business Meals', 3000],
+  ] as [string, number][])
+    await post(E, '2025-06-30', [
+      [account, amount, 0],
+      ['Cash', 0, amount],
+    ]);
+  await distribute(E, '2025-12-15', A, 30000);
+  await distribute(E, '2025-12-15', B, 10000);
+  for (const [party, shares] of [
+    [A, 75],
+    [B, 25],
+  ] as [string, number][])
+    t.equal(
+      (
+        await settings(E, {
+          shareholding: { kind: 'issued', date: '2025-01-01', party, shares },
+        })
+      ).status,
+      200,
+      `E: ${shares} shares issued`
+    );
+  t.equal(
+    (
+      await settings(E, {
+        sCorpOpeningAAA: { fiscalYear: '2025', amount: '5000' },
+      })
+    ).status,
+    200,
+    'E: the opening AAA stated'
+  );
+
+  M = await company('Form 1120-S Sale Inc');
+  for (const [party, shares] of [
+    [A, 75],
+    [B, 25],
+  ] as [string, number][])
+    await settings(M, {
+      shareholding: { kind: 'issued', date: '2025-01-01', party, shares },
+    });
+  t.equal(
+    (
+      await settings(M, {
+        shareholding: {
+          kind: 'transferred',
+          date: '2025-06-30',
+          from: A,
+          to: C,
+          shares: 25,
+        },
+      })
+    ).status,
+    200,
+    'M: A sells 25 to C on 2025-06-30'
+  );
+
+  R = await company('Form 1120-S Rolled Inc');
+  await post(R, '2025-02-01', [
+    ['Cash', 10000, 0],
+    ['Sales', 0, 10000],
+  ]);
+  await distribute(R, '2025-11-01', A, 4000);
+  await post(R, '2026-02-01', [
+    ['Cash', 2000, 0],
+    ['Sales', 0, 2000],
+  ]);
+
+  F = await company('Form 1120-S Elects Inc', 'c-corp');
+  const elect = await settings(F, {
+    organizationType: 's-corp',
+    organizationTypeFrom: 'thisFiscalYear',
+  });
+  t.equal(
+    elect.status,
+    200,
+    `F: s-corp from 2026-01-01 (${
+      elect.payload.organizationTypeRequest?.words ??
+      elect.payload.error?.message
+    })`
+  );
+  t.end();
+});
+
+test('E, the issue’s example: line 22 is 80,000; box 1 60,000 / 20,000; interest stated separately; meals half nondeductible', async (t) => {
+  const r = await summary(E);
+  t.deepEqual(
+    [r.status, r.complete, r.taxYear, r.fromDate, r.toDate, r.statusNote],
+    [
+      'preview',
+      true,
+      '2025',
+      '2025-01-01',
+      '2025-12-31',
+      'Preview: check with a US preparer. Not a filing.',
+    ],
+    'a complete preview, the calendar year'
+  );
+  t.deepEqual(
+    lines(r.page1, ['1a', '1c', '3', '6', '8', '20', '21', '22', '23a']),
+    [
+      ['1a', '201500.00'],
+      ['1c', '201500.00'],
+      ['3', '201500.00'],
+      ['6', '201500.00'],
+      ['8', '120000.00'],
+      ['20', '1500.00'],
+      ['21', '121500.00'],
+      ['22', '80000.00'],
+      ['23a', null],
+    ],
+    'page 1: trade or business only; meals at 50% on line 20; 23a the preparer’s'
+  );
+  t.deepEqual(
+    lines(r.scheduleK, ['1', '2', '4', '5a', '12a', '16c', '16d', '18']),
+    [
+      ['1', '80000.00'],
+      ['2', null],
+      ['4', '1000.00'],
+      ['5a', '0.00'],
+      ['12a', '0.00'],
+      ['16c', '1500.00'],
+      ['16d', '40000.00'],
+      ['18', '81000.00'],
+    ],
+    'Schedule K: 1 = line 22, interest on 4, the meals not deductible on 16c, distributions 16d, 18 = 1 + 4'
+  );
+  t.deepEqual(
+    [
+      r.tie.netIncomePerBooks,
+      r.tie.line18,
+      r.tie.ties,
+      r.tie.differences.map((d: Any) => [d.kind, d.amount]),
+    ],
+    ['79500.00', '81000.00', true, [['nondeductible', '1500.00']]],
+    'the tie: books 79,500 + nondeductible 1,500 = line 18'
+  );
+  t.deepEqual(
+    k1(r),
+    [
+      [A, '75.0000', '1:60000.00', '4:750.00', '16 C:1125.00', '16 D:30000.00'],
+      [B, '25.0000', '1:20000.00', '4:250.00', '16 C:375.00', '16 D:10000.00'],
+    ],
+    'K-1: box 1 is 60,000 and 20,000; box 4 and 16 C by share-days; 16 D each one’s own'
+  );
+  t.deepEqual(
+    m2(r),
+    [
+      ['1', '5000.00'],
+      ['2', '80000.00'],
+      ['3', '1000.00'],
+      ['4', '0.00'],
+      ['5', '-1500.00'],
+      ['6', '84500.00'],
+      ['7', '40000.00'],
+      ['8', '44500.00'],
+    ],
+    'M-2 (a): stated 5,000 + 80,000 + 1,000 − 1,500 − 40,000'
+  );
+  t.equal(r.scheduleM2.opening.by, 'stated', 'line 1 as stated');
+  t.ok(
+    r.scheduleM2.lines.every(
+      (l: Any) =>
+        l.ptep === null &&
+        l.accumulatedEP === null &&
+        l.otherAdjustments === null
+    ),
+    'columns (b)–(d) the preparer’s'
+  );
+  t.deepEqual(
+    checks(r),
+    [
+      ['no-wages', A, 'unknown', '30000.00'],
+      ['no-wages', B, 'unknown', '10000.00'],
+    ],
+    'in proportion and within the AAA; no payroll codes: wages unknown, listed'
+  );
+  t.deepEqual(
+    [
+      r.scheduleL.tie.ties,
+      r.schedules.smallCorporation.question11,
+      r.schedules.L,
+    ],
+    [true, true, 'notRequired'],
+    'Schedule L ties; receipts 202,500 → Schedule B question 11 Yes'
+  );
+  t.ok(
+    r.forThePreparer.some(
+      (x: Any) => x.item === 'm1' && /later version/.test(x.note)
+    ),
+    'M-1 comes in a later version'
+  );
+  const csv = (await summary(E, '2025', 'csv')).csv as string;
+  t.deepEqual(
+    [
+      csv.split('\n')[1],
+      csv.includes(`k1-box,${A},1,60000.00`),
+      csv.includes('scheduleM2-a,8,'),
+    ],
+    ['status,Preview: check with a US preparer. Not a filing.', true, true],
+    'CSV: the preview line, the K-1 boxes, M-2'
+  );
+  t.end();
+});
+
+test('M, a mid-year sale: box 1 by share-days sums exactly; each check listed, never refused', async (t) => {
+  // Payroll: A is paid wages as E001; B's code E009 has none.
+  const bank = (
+    (await M.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name'],
+      filters: { accountType: 'Bank', isGroup: false },
+    })) as Any[]
+  )[0].name;
+  const mapping = (
+    await invokeAgentTool(M, 'set_payroll_mapping', {
+      idempotencyKey: `form1120s-key-${++seq}`,
+      agentId: 'f1120s-agent',
+      reason: 'payroll (synthetic)',
+      name: 'P',
+      preset: 'us-payroll',
+      states: ['CA'],
+      localities: [],
+      expenseAccount: 'Salary',
+      bankAccount: bank,
+      keepEmployeeTotals: true,
+    })
+  ).result as Any;
+  const header = mapping.mapping.sheetHeader as string[];
+  const row: Record<string, string> = {
+    code: 'E001',
+    gross_pay: '5000',
+    fit_withheld: '500',
+    ss_employee: '310',
+    medicare_employee: '72.50',
+    state_withheld_CA: '200',
+    net_pay: '3917.50',
+    fit_wages: '5000',
+    ss_wages: '5000',
+    medicare_wages: '5000',
+    futa_wages: '5000',
+    suta_wages_CA: '5000',
+  };
+  const run = (
+    await invokeAgentTool(M, 'import_payroll_run', {
+      idempotencyKey: `form1120s-key-${++seq}`,
+      agentId: 'f1120s-agent',
+      reason: 'payroll (synthetic)',
+      mapping: 'P',
+      period: '2025-03',
+      content: [
+        header.join(','),
+        header.map((h) => row[h] ?? '0').join(','),
+      ].join('\n'),
+      paymentDate: '2025-03-28',
+    })
+  ).result as Any;
+  await (await M.doc.getDoc('JournalEntry', run.journalEntry.name)).submit();
+  await post(M, '2025-05-01', [
+    ['Cash', 105000.01, 0],
+    ['Sales', 0, 105000.01],
+  ]);
+  await distribute(M, '2025-12-01', A, 10000);
+  await distribute(M, '2025-12-01', B, 10000);
+  for (const [party, payrollCode] of [
+    [A, 'E001'],
+    [B, 'E009'],
+  ])
+    t.equal(
+      (await settings(M, { shareholderPayrollCode: { party, payrollCode } }))
+        .status,
+      200,
+      `${party}: payroll code ${payrollCode} stated`
+    );
+  t.equal(
+    (
+      await settings(M, {
+        sCorpOpeningAAA: { fiscalYear: '2025', amount: '-90000.00' },
+      })
+    ).status,
+    200,
+    'a negative opening AAA stated'
+  );
+
+  const r = await summary(M);
+  t.deepEqual(
+    [r.complete, lines(r.page1, ['1a', '8', '22'])],
+    [
+      true,
+      [
+        ['1a', '105000.01'],
+        ['8', '5000.00'],
+        ['22', '100000.01'],
+      ],
+    ],
+    'line 22 is 100,000.01'
+  );
+  const box1 = r.k1.map((x: Any) => [
+    x.shareholder,
+    x.shareDays,
+    x.percent,
+    x.boxes.find((b: Any) => b.box === '1').amount,
+  ]);
+  t.deepEqual(
+    box1,
+    [
+      [A, 75 * 181 + 50 * 184, '62.3973', '62397.27'],
+      [B, 25 * 365, '25.0000', '25000.00'],
+      [C, 25 * 184, '12.6027', '12602.74'],
+    ],
+    'A holds 75 through the sale day, 50 after; C from 2025-07-01; the cent of rounding to the largest remainder'
+  );
+  t.equal(
+    box1.reduce((x: number, b: Any) => x + Math.round(Number(b[3]) * 100), 0),
+    10000001,
+    'the boxes sum to line 22 exactly'
+  );
+  t.ok(
+    r.forThePreparer.some((x: Any) => x.item === 'section-1377a2-election'),
+    'shares changed hands: the §1377(a)(2) election listed'
+  );
+  t.deepEqual(
+    checks(r),
+    [
+      ['no-wages', B, 'flag', '10000.00'],
+      ['out-of-proportion', A, 'flag', '10000.00'],
+      ['out-of-proportion', B, 'flag', '10000.00'],
+      ['out-of-proportion', C, 'flag', '0.00'],
+      ['beyond-aaa', null, 'flag', '9999.99'],
+    ],
+    'no wages for B (E009); A has E001 wages; 50/50 against 62.4/25/12.6; 20,000 against an AAA of 10,000.01'
+  );
+  t.deepEqual(
+    m2(r).filter((l: Any) => ['1', '6', '7', '8'].includes(l[0])),
+    [
+      ['1', '-90000.00'],
+      ['6', '10000.01'],
+      ['7', '10000.01'],
+      ['8', '0.00'],
+    ],
+    'distributions reduce the AAA, not below zero'
+  );
+  t.match(
+    r.checks.find((c: Any) => c.check === 'no-wages').note,
+    /reasonable compensation/,
+    'the no-wages check quotes the instructions’ caution'
+  );
+  t.end();
+});
+
+test('R, the AAA rolled forward: unknown until stated, then 2025’s line 8 opens 2026; a stated 2026 figure wins; 2026 itself refused in words', async (t) => {
+  const before = await summary(R);
+  t.deepEqual(
+    [
+      before.scheduleM2.opening.by,
+      m2(before).map((l: Any) => l[1]),
+      checks(before),
+    ],
+    [
+      'unknown',
+      [null, '10000.00', '0.00', '0.00', '0.00', null, null, null],
+      [
+        ['no-wages', A, 'unknown', '4000.00'],
+        ['beyond-aaa', null, 'unknown', '4000.00'],
+      ],
+    ],
+    'no earlier year in the books: line 1 unknown, never guessed'
+  );
+  t.equal(before.k1, null, 'no shareholders recorded: no K-1s');
+  t.match(before.k1Note, /No shareholders are recorded/, before.k1Note);
+  t.match(
+    before.scheduleM2.opening.note,
+    /sCorpOpeningAAA/,
+    'says what to state'
+  );
+
+  await settings(R, {
+    sCorpOpeningAAA: { fiscalYear: '2025', amount: '1000.00' },
+  });
+  const y25 = await aaaFor(R, 2025);
+  const y26 = await aaaFor(R, 2026, withYear(2026));
+  t.deepEqual(
+    [
+      y25.opening.by,
+      y25.lines['8'],
+      y26.opening.by,
+      y26.opening.amount,
+      y26.lines['8'],
+    ],
+    ['stated', 700000n, 'rolled', 700000n, 900000n],
+    '2025: 1,000 + 10,000 − 4,000 = 7,000; 2026 opens at 7,000 and ends at 9,000'
+  );
+  await settings(R, { sCorpOpeningAAA: { fiscalYear: '2026', amount: '500' } });
+  const y26b = await aaaFor(R, 2026, withYear(2026));
+  t.deepEqual(
+    [y26b.opening.by, y26b.opening.amount],
+    ['stated', 50000n],
+    'a stated figure wins'
+  );
+  t.deepEqual(
+    (await getSettings(R)).sCorpStatedFigures.openingAAA.map((x: Any) => [
+      x.fiscalYearStart,
+      x.amount,
+    ]),
+    [
+      ['2025-01-01', '1000.00'],
+      ['2026-01-01', '500.00'],
+    ],
+    'GET settings shows what is stated'
+  );
+  const same = await settings(R, {
+    sCorpOpeningAAA: { fiscalYear: '2026', amount: '500.00' },
+  });
+  t.deepEqual(
+    [same.payload.changed, same.payload.sCorpOpeningAAARequest.words],
+    [
+      false,
+      'Nothing changed: the opening AAA for the year from 2026-01-01 is already 500.00.',
+    ],
+    'the same figure again changes nothing'
+  );
+  t.deepEqual(
+    await refusal(summary(R, '2026')),
+    [
+      'VALIDATION_ERROR',
+      'taxYear',
+      "The IRS hasn't posted the final 2026 Form 1120-S yet; Pacioli adds it when it does.",
+    ],
+    '2026 refused in words'
+  );
+  t.end();
+});
+
+test('F, a C corporation that elects S from 2026: 2025 refused; 2026’s AAA starts at zero', async (t) => {
+  const no = await refusal(summary(F));
+  t.deepEqual(
+    no?.slice(0, 2),
+    ['BUSINESS_RULE_VIOLATION', 'FORM_1120S_NOT_AN_S_CORPORATION'],
+    String(no?.[2])
+  );
+  t.match(
+    String(no?.[2]),
+    /on 2025-01-01 this company was a C corporation/,
+    'in words'
+  );
+  const y = await aaaFor(F, 2026, withYear(2026));
+  t.deepEqual(
+    [y.opening.by, y.opening.amount],
+    ['firstSYear', 0n],
+    y.opening.note
+  );
+  t.end();
+});
+
+test('set_account_form_1120s_line: K lines, outside, Schedule L by the 1120-S numbering; refusals', async (t) => {
+  const moved = await setLine(E, 'Interest Income', '5');
+  t.deepEqual(
+    [moved.changed, moved.before.line, moved.after.line, moved.after.by],
+    [true, 'K4', '5', 'own'],
+    'interest moved onto page 1 line 5'
+  );
+  t.equal(
+    (await summary(E)).page1.find((l: Any) => l.line === '5').amount,
+    '1000.00',
+    'and the summary follows'
+  );
+  await setLine(E, 'Interest Income', null);
+  const dist = await setLine(E, DIST, 'L24');
+  const stored = (await E.doc.getDoc('Account', DIST)).scheduleLLine;
+  t.deepEqual(
+    [dist.after.line, stored],
+    ['L24', '25'],
+    'L24 (retained earnings) is stored by meaning, as the 1120’s 25'
+  );
+  t.deepEqual(
+    (await refusal(setLine(E, 'Salary', 'K4')))?.slice(0, 2),
+    ['VALIDATION_ERROR', 'line'],
+    'an expense on an income line: refused'
+  );
+  t.deepEqual(
+    (await refusal(setLine(E, 'Cash', 'L22')))?.slice(0, 2),
+    ['VALIDATION_ERROR', 'line'],
+    'an asset on an equity line: refused'
+  );
+  t.deepEqual(
+    (await refusal(setLine(F, 'Salary', '8')))?.slice(0, 2),
+    ['BUSINESS_RULE_VIOLATION', 'FORM_1120S_NOT_AN_S_CORPORATION'],
+    'not an S corporation today: refused'
+  );
+  t.end();
+});
+
+test('the schema: Account.form1120sLine offers exactly the table’s values', (t) => {
+  const field = (usAccount as Any).fields.find(
+    (f: Any) => f.fieldname === 'form1120sLine'
+  );
+  t.deepEqual(
+    field.options.map((o: Any) => o.value),
+    ['', ...FORM_1120S_LINE_VALUES],
+    'kept in step'
+  );
+  t.end();
+});
+
+test('payroll codes: refused when taken or not a code', async (t) => {
+  const taken = await settings(M, {
+    shareholderPayrollCode: { party: C, payrollCode: 'E001' },
+  });
+  const bad = await settings(M, {
+    shareholderPayrollCode: { party: C, payrollCode: 'Jane Doe' },
+  });
+  t.deepEqual(
+    [
+      taken.status,
+      taken.payload.error?.details?.reason ?? taken.payload.reason,
+      bad.status,
+    ],
+    [422, 'PAYROLL_CODE_TAKEN', 400],
+    'one code is one employee; a name is not a code'
+  );
+  t.deepEqual(
+    (await getSettings(M)).sCorpStatedFigures.payrollCodes.map((x: Any) => [
+      x.party,
+      x.payrollCode,
+    ]),
+    [
+      [A, 'E001'],
+      [B, 'E009'],
+    ],
+    'GET settings shows them'
+  );
+  t.end();
+});
+
+test('teardown', async (t) => {
+  for (const f of opened) await f.close();
+  t.end();
+});
