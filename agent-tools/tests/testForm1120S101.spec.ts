@@ -15,8 +15,8 @@
  * - R, the AAA rolled forward: unknown until stated; 2025's line 8 opens
  *   2026 (a 2026 table injected: the IRS hasn't posted 2026, which the
  *   summary refuses in words); a stated 2026 figure wins.
- * - F, a C corporation electing S from 2026: 2025 refused; 2026's AAA
- *   starts at zero.
+ * - F, a C corporation electing S from this fiscal year (by the clock): 2025
+ *   refused; its first S year's AAA starts at zero (verifier-2 r153 S2-1).
  */
 import test from 'tape';
 import type { Fyo } from 'fyo';
@@ -35,6 +35,7 @@ import usAccount from 'schemas/regional/us/Account.json';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { aaaFor, aaaLines } from '../tools/usForm1120S';
+import { organizationTypeHistory } from 'models/organizationType';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -212,7 +213,7 @@ let M: Fyo;
 let R: Fyo;
 let F: Fyo;
 
-test('setup: E (the issue), M (a mid-year sale and the checks), R (rolled forward), F (elects from 2026)', async (t) => {
+test('setup: E (the issue), M (a mid-year sale and the checks), R (rolled forward), F (elects from this fiscal year)', async (t) => {
   E = await company('Form 1120-S Example Inc');
   await own(E, 'Interest Income', 'Indirect Income');
   await own(E, 'Business Meals', 'Indirect Expenses');
@@ -309,7 +310,7 @@ test('setup: E (the issue), M (a mid-year sale and the checks), R (rolled forwar
   t.equal(
     elect.status,
     200,
-    `F: s-corp from 2026-01-01 (${
+    `F: s-corp from this fiscal year's start, by the clock (${
       elect.payload.organizationTypeRequest?.words ??
       elect.payload.error?.message
     })`
@@ -727,7 +728,14 @@ test('R, the AAA rolled forward: unknown until stated, then 2025’s line 8 open
   t.end();
 });
 
-test('F, a C corporation that elects S from 2026: 2025 refused; 2026’s AAA starts at zero', async (t) => {
+test('F, a C corporation that elects S from this fiscal year: 2025 refused; its first S year’s AAA starts at zero', async (t) => {
+  // verifier-2 r153 S2-1: the election is dated by the clock (this fiscal
+  // year's start), so read the day from F's own history, never a year.
+  const sFrom = (await organizationTypeHistory(F)).find(
+    (h) => h.toType === 's-corp'
+  )!.effectiveFrom;
+  const sYear = Number(sFrom.slice(0, 4));
+  t.ok(sFrom >= '2026-01-01', `F is S from ${sFrom}: after 2025`);
   const no = await refusal(summary(F));
   t.deepEqual(
     no?.slice(0, 2),
@@ -736,7 +744,9 @@ test('F, a C corporation that elects S from 2026: 2025 refused; 2026’s AAA sta
   );
   t.match(
     String(no?.[2]),
-    /on 2025-01-01 this company was a C corporation\. It is an S corporation from 2026-01-01: the summary is for the tax years from then\./,
+    new RegExp(
+      `on 2025-01-01 this company was a C corporation\\. It is an S corporation from ${sFrom}: the summary is for the tax years from then\\.`
+    ),
     'in words, naming the S start (Product/UX r153 S3-1)'
   );
   t.doesNotMatch(
@@ -744,7 +754,7 @@ test('F, a C corporation that elects S from 2026: 2025 refused; 2026’s AAA sta
     /short tax years/,
     'no two short years for an election'
   );
-  const y = await aaaFor(F, 2026, withYear(2026));
+  const y = await aaaFor(F, sYear, withYear(sYear));
   t.deepEqual(
     [y.opening.by, y.opening.amount],
     ['firstSYear', 0n],
