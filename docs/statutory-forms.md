@@ -257,6 +257,25 @@ The books are views over the ledger, not forms: `list_accounting_books`, `get_ac
 - **Source: secondary.** The layouts, fixed rows and column letters are from Phụ lục 4 of a consolidated copy of TT133 with its appendices on VCCI's legal database (`vanban.vcci.com.vn`, the .docx), not the Official Gazette; the signed text's body (Điều 88.2, caselaw.vn) names Phụ lục 4. TT133 numbers these books S04a/S04b/S05/S09/S12 (S07, S08 and S21 are other books there).
 - **Not built:** the special journals (S03a1–S03a4: Pacioli keeps none, so every entry is in S03a-DNN), the books in a foreign currency (1112, 1122; S13-DNN), the inventory books (S06–S08), S10, S11, S14–S27, the signature block and page numbering.
 - **Status: preview, needs local review.**
+- **Not for a company on Circular 99** (core2 r131): like TT133's forms, these books leave out organization type `tt99`, which keeps Circular 99's (below); `get_accounting_book` refuses one to it in words.
+
+### Vietnam: Circular 99's accounting books (#110, core2 r131), preview
+
+`regional/books/vnTT99.ts`, for a company on Circular 99 (organization type `tt99`) only. **Art. 12(2):** the enterprise "tham khảo để áp dụng" the forms of Phụ lục III and may design its own under its internal accounting rules; otherwise the forms apply as printed. Each form below, read from its printed PDF, has the TT133 book's columns, letters and fixed rows, so the book is the TT133 book's reading under Circular 99's code, name and basis (`Thông tư 99/2025/TT-BTC, Điều 12 khoản 2, Phụ lục III`):
+
+| Book | As |
+|---|---|
+| **S03a-DN** Sổ Nhật ký chung | S03a-DNN |
+| **S03b-DN** Sổ Cái (dùng cho hình thức Nhật ký chung) | S03b-DNN |
+| **S07-DN** Sổ quỹ tiền mặt | S04a-DNN |
+| **S07a-DN** Sổ kế toán chi tiết quỹ tiền mặt | S04b-DNN |
+| **S08-DN** Sổ tiền gửi không kỳ hạn | S05-DNN (TT133: "Sổ tiền gửi ngân hàng") |
+| **S21-DN** Sổ tài sản cố định | S09-DNN |
+| **S31-DN** Sổ chi tiết thanh toán với người mua (người bán) | S12-DNN |
+
+- **Source: secondary.** Phụ lục III and its forms' PDFs as reproduced on expertis.vn, not the Official Gazette.
+- **Not built** (Phụ lục III lists 41 forms for four bookkeeping systems): the other systems' books (S01-DN Nhật ký – Sổ Cái; S02a, S02b, S02c1, S02c2 Chứng từ ghi sổ; S04-DN, S04a1–S04a10, S04b1–S04b11 and S05-DN Nhật ký – Chứng từ), the special journals S03a1–S03a4, S06-DN (a trial balance: `get_trial_balance`), and S10, S11, S12 (stock), S22, S23 (assets), S32, S33 (foreign currency), S34 (loans), S35 (sales), S36, S37 (costs), S38 (any account), S41a–S45 (investments), S51, S52 and S61–S63.
+- **Status: preview, needs local review.**
 
 ### Vietnam: a micro-enterprise's books under TT58 (#116 round 116-2), preview
 
@@ -321,9 +340,15 @@ A book is data: what it reads (every row; the rows of accounts named by code, in
 - **S2a-HKD, the revenue part** (Art. 5): A Số hiệu, B Ngày tháng, C Diễn giải, 1 Số tiền, in groups "1. Ngành nghề: …". Each group has "Tổng cộng (1)", "Thuế GTGT" and "Thuế TNCN", and the book ends with the totals payable. Each tax row says "Chưa xác nhận thuế suất (Nghị định 68/2026)" and holds no figure.
 - **Closing entries are not revenue** (task 112 v2): a Closing Entry, or a close through TT133's 911 (Nợ 511 / Có 911, monthly or yearly), is left out by the P&L's rule (`closingEntryNamesForStatements`), so a close never takes the threshold or the books down.
 - **Checks:** `revenue-equals-ledger` (the total = the trial balance's 511 credits − debits, closing entries left out as above) and `revenue-equals-till-plus-other` (the total = the till's posted sales, read from the invoices' net totals, + the other revenue), with `tie: {till, other, total}`.
-- **Which book the owner sees** (task 112 v2, task 112b): the household page shows and prints the book of each tax status for its own days: S1a-HKD for not subject, S2a-HKD for % of revenue. A period spanning a change is cut at the change (the view's `parts`), each part with its own book, ties and PDF. With no status, or for taxable income (S2b–S2e not built), it shows the revenue lines under a plain heading and no PDF. The owner sets the status on that page (the audited settings call).
+- **S2b–S2e-HKD** (Art. 6, VAT as a % of revenue and PIT on taxable income; core2 r131):
+  - **S2b-HKD** Sổ doanh thu bán hàng hóa, dịch vụ: S2a-HKD's groups by business line, each with "Tổng cộng (n)" and "Thuế GTGT" only, then "Tổng số thuế GTGT phải nộp"; the VAT rows say the rates are not confirmed (Decree 68).
+  - **S2c-HKD** Sổ chi tiết doanh thu, chi phí: "1. Doanh thu bán hàng hóa, dịch vụ" (511), "2. Chi phí hợp lý" in the form's six kinds a–đ, e (632, 635, 642, 811, each posting's kind from its other side, as S2b-DNSN), "3. Chênh lệch" = (1) − (2) (a loss is negative), and "4. Tổng số thuế TNCN phải nộp", which says the rate is not confirmed. Whether a cost is deductible is the tax law's (a fine in 811 is in e), and 515/711 are not in line 1: Q-112-6.
+  - **S2d-HKD** Sổ chi tiết vật liệu, dụng cụ, sản phẩm, hàng hóa: S2c-DNSN's reading (per item and store, out at the period's weighted average, the difference from the ledger on its own row; Q-112-4). Columns 1–7 and 8 (Ghi chú) as the form.
+  - **S2e-HKD** Sổ chi tiết tiền: S2d-DNSN's reading (cash, then non-term deposits per bank account, the balances in column 1), in the form's row words.
+- **S3a-HKD** Sổ theo dõi nghĩa vụ thuế khác (Art. 7, on top of the status's books): 3332, 3333, 3336, 3337 and 33381, one section per tax, owed, paid or reduced and still owed: Pacioli's reading, as S4c-DNSN (the form's quantity, rates and price columns need figures Pacioli does not keep).
+- **Which book the owner sees** (task 112 v2, task 112b, core2 r131): the household page shows and prints the book of each tax status for its own days: S1a-HKD for not subject, S2a-HKD for % of revenue, S2b-HKD for taxable income (the status's books are S2b–S2e-HKD; `get_household_tax_status` names them). A period spanning a change is cut at the change (the view's `parts`), each part with its own book, ties and PDF. With no status, it shows the revenue lines under a plain heading and no PDF. The owner sets the status on that page (the audited settings call).
 - **Source:** the circular's text as reproduced on a private legal host, a second reproduction agreeing, not the Official Gazette: `secondary`. No firm or vendor is cited as a source (v0.4.8 milestone R1).
-- **Not built:** S2b–S2e and S3a (taxable income, other taxes), the business location, and tax amounts (Decree 68/2026 not read).
+- **Not built:** the business location, and tax amounts (Decree 68/2026 not read).
 
 ## India: Schedule III, Division I (#33), preview
 

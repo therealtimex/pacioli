@@ -2053,7 +2053,7 @@ const ROUTES: Record<
       thresholdRefusal = e.message;
     }
     // task 112 v2 (Product/UX S2-1): the book of the status in force at the
-    // period's end. Not set, or taxable income (S2b–S2e not built yet): the
+    // period's end (r131: taxable income's is S2b-HKD). Not set: the
     // revenue lines (S1a's read) under a plain heading, `bookFor.book` null.
     const taxStatus = (await read(fyo, 'get_household_tax_status', {
       asOf: q.to,

@@ -67,10 +67,17 @@ export const HOUSEHOLD_TAX_STATUS_WORDS: Record<
     en: 'VAT as a % of revenue, PIT on taxable income',
     vi: 'Thuế GTGT theo tỷ lệ % trên doanh thu, thuế TNCN trên thu nhập tính thuế',
     pl: 'VAT jako % przychodu, PIT od dochodu do opodatkowania',
-    // S2b–S2e are not built yet (#112's later part).
-    books: [],
+    // r131 (#112): Art. 6's four books, S2b-HKD first (the page's).
+    books: ['VN-S2b-HKD', 'VN-S2c-HKD', 'VN-S2d-HKD', 'VN-S2e-HKD'],
   },
 };
+
+/**
+ * r131 (#112): Circular 152 Art. 7's book, kept on top of the status's
+ * books by a household with other taxes (excise, export and import,
+ * resource, environmental protection, land use), whatever its status.
+ */
+export const HOUSEHOLD_OTHER_TAXES_BOOKS = ['VN-S3a-HKD'];
 
 /** Refused unless the company is a household business. */
 export async function requireHousehold(fyo: Fyo, nothing = ''): Promise<void> {

@@ -1395,7 +1395,10 @@ async function revenueBook(
           g.payableHeading!.local,
           [
             fixed('payableVat', g.payableVat!, g.taxNotConfirmed.local),
-            fixed('payablePit', g.payablePit!, g.taxNotConfirmed.local),
+            // r131: S2b-HKD has no PIT row.
+            ...(g.payablePit
+              ? [fixed('payablePit', g.payablePit, g.taxNotConfirmed.local)]
+              : []),
           ],
           zero()
         ),
@@ -1520,6 +1523,9 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
       out.push('a costs book needs the amount column');
     if (!def.costKinds?.length || !def.costRows)
       out.push('a costs book needs its kinds and fixed rows');
+    // r131 (S2c-HKD): a tax row needs the words for its unread rate.
+    if (def.costRows?.tax && !def.costRows.taxNotConfirmed)
+      out.push("a costs book's tax row needs its not-confirmed words");
   }
   if (def.reads.kind === 'stock') {
     for (const k of ['inQuantity', 'inValue', 'outQuantity', 'outValue'])
@@ -1533,11 +1539,7 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
   if (
     def.revenueGroups &&
     !def.taxDue &&
-    !(
-      def.revenueGroups.payableHeading &&
-      def.revenueGroups.payableVat &&
-      def.revenueGroups.payablePit
-    )
+    !(def.revenueGroups.payableHeading && def.revenueGroups.payableVat)
   )
     out.push(
       'a revenue book by business line needs its payable rows, or the tax due'
