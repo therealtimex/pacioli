@@ -109,10 +109,11 @@
 # (#116, ui r152); 372 with testAlreadyDecided70 (#70, agent r197); 374
 # with testInterimForms135 and testInterimForms135Page (#110, core2 r135);
 # 375 with testCardClearing74 (#74, agent r200); 376 with testUiR153 (#70
-# #116, ui r153).
+# #116, ui r153); 377 with models/cardClearing/tests/testCardClearing74
+# (#74, tools r151).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=376
+MIN_SPEC_FILES=377
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

@@ -131,6 +131,7 @@ async function refusal(p: Promise<unknown>): Promise<Any> {
     return {
       code: x.code,
       reason: x.details?.reason ?? null,
+      question: x.details?.question ?? null,
       field: x.details?.field ?? null,
       documentDate: x.details?.documentDate ?? null,
       fields: (x.details?.fields ?? x.details?.issues ?? []).map(
@@ -184,6 +185,16 @@ test('1. print_accounting_book: no Circular 58 book for a TT132 day (no group th
       'TT132_YEAR_NOT_PRINTED',
     ],
     'a TT132 year (2026-06): no group there, so the book is not read; its print gives the TT132 reason, as the forms do (tools r150, ui r152), not BOOK_NOT_KEPT'
+  );
+  // tools r151 (agent r198's rule): no question id in the words.
+  t.deepEqual(
+    [
+      /Q-\d/.test(r?.message ?? ''),
+      /a question for your accountant/.test(r?.message ?? ''),
+      r?.question,
+    ],
+    [false, true, 'Q-116-2'],
+    'the book print refusal names no question id (details.question keeps Q-116-2)'
   );
   // tools r150: the print's refusal names the TT132 days the company is
   // micro on; a book the group doesn't keep (S1-DNSN, group 1's; A is group
@@ -274,13 +285,13 @@ test('1. print_accounting_book: no Circular 58 book for a TT132 day (no group th
     ],
     [
       [{ fromDate: '2026-12-01', toDate: '2026-12-31' }],
-      'From 2027-01-01: the days before (2026-12-01 – 2026-12-31) are in a fiscal year under Circular 132 (begun before 2026-07-01) and are not in this book.',
-      'Từ ngày 2027-01-01: những ngày trước đó (2026-12-01 – 2026-12-31) thuộc năm tài chính áp dụng Thông tư 132 (bắt đầu trước ngày 01/07/2026) và không có trong sổ này.',
-      'Od 2027-01-01: dni wcześniejsze (2026-12-01 – 2026-12-31) należą do roku obrotowego objętego okólnikiem 132 (rozpoczętego przed 2026-07-01) i nie ma ich w tej księdze.',
+      'This book starts on 2027-01-01. The days before it (2026-12-01 – 2026-12-31) are in a fiscal year still on Circular 132 (it began before 2026-07-01), so they are not in this book.',
+      'Sổ này bắt đầu từ ngày 2027-01-01. Những ngày trước đó (2026-12-01 – 2026-12-31) thuộc năm tài chính vẫn áp dụng Thông tư 132 (bắt đầu trước ngày 2026-07-01), nên không có trong sổ này.',
+      'Ta księga zaczyna się 2027-01-01. Dni wcześniejsze (2026-12-01 – 2026-12-31) należą do roku obrotowego wciąż objętego okólnikiem 132 (rozpoczętego przed 2026-07-01), więc nie ma ich w tej księdze.',
       [`${tt132?.note?.vi} / ${tt132?.note?.en}`],
       1,
     ],
-    'across the year end: the TT132 days left out, in en/vi/pl; the PDF and the CSV say it (vi / en, as the banner) under the period'
+    'across the year end: the TT132 days left out, in en/vi/pl (tools r151: its own sentence, ISO dates only); the PDF and the CSV say it (vi / en, as the banner) under the period'
   );
   t.ok(
     (across.model.notes ?? []).some((l: string) =>
@@ -418,7 +429,18 @@ test('1b. B01/B02-DNSN: no PDF or CSV for a Circular 132 year (agent r195, Produ
     Array(4).fill(['BUSINESS_RULE_VIOLATION', 'TT132_YEAR_NOT_PRINTED']),
     'CSV, PDF (B02 and B01) and a period across the year end: refused'
   );
-  t.ok(/Q-116-2/.test(pdf?.message ?? ''), 'the refusal names Q-116-2');
+  // tools r151 (agent r198's rule): the words name no question id;
+  // details.question keeps the code.
+  t.deepEqual(
+    [
+      /Q-\d/.test(pdf?.message ?? ''),
+      /a question for your accountant/.test(pdf?.message ?? ''),
+      pdf?.question,
+      /Q-\d/.test(csv?.message ?? ''),
+    ],
+    [false, true, 'Q-116-2', false],
+    'the refusal names no question id (details.question keeps Q-116-2)'
+  );
 
   // The /api routes: the PDF route and the CSV view.
   const routePdf = await handleStatutoryFormPdfRequest(

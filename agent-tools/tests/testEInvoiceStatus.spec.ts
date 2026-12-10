@@ -560,8 +560,25 @@ test('tools r148 (issue 114, from core r102): the symbol as printed, Circular 91
 });
 
 test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art. 4 has no symbol and says why; what is sent is the stored pair', async (t) => {
-  const { einvoiceSymbolOf, SYMBOL_ISSUE_TEXT, SYMBOL_CHECK_TEXT } =
-    await import('../einvoice/request');
+  const {
+    einvoiceSymbolOf,
+    SYMBOL_ISSUE_TEXT,
+    SYMBOL_CHECK_TEXT,
+    symbolIssueText,
+  } = await import('../einvoice/request');
+  t.deepEqual(
+    [
+      symbolIssueText([]),
+      symbolIssueText(['templateDigit']),
+      symbolIssueText(['template', 'seriesLength']),
+    ],
+    [
+      null,
+      `${SYMBOL_ISSUE_TEXT.templateDigit} ${SYMBOL_CHECK_TEXT}`,
+      `The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t six characters (Circular 91/2026 Art. 4). ${SYMBOL_CHECK_TEXT}`,
+    ],
+    'tools r151: none; one fault as before; a wrong template and a short series in one sentence'
+  );
   // tools r150 (verifier-2 r149 S3-1): the table the page's symbolOf runs too.
   const { SYMBOL_CASES } = await import('./einvoiceSymbolCases');
   t.deepEqual(
@@ -604,13 +621,16 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
         null,
         'templateMissing',
         ['templateMissing', 'seriesLength'],
-        [
-          SYMBOL_ISSUE_TEXT.templateMissing,
-          SYMBOL_ISSUE_TEXT.seriesLength,
-          SYMBOL_CHECK_TEXT,
-        ].join(' '),
+        // tools r151 (Product/UX r150 S4): both faults in one sentence,
+        // the rule cited once.
+        `No template (mẫu số) is set and the series (ký hiệu) isn’t six characters (Circular 91/2026 Art. 4: a one-digit template, then a six-character series). ${SYMBOL_CHECK_TEXT}`,
       ],
       'no template and a seven-letter series: both faults, in order, then whom to check with and where the pair is set'
+    );
+    t.equal(
+      (two.symbolIssueText.match(/Circular 91\/2026/g) ?? []).length,
+      1,
+      'the rule is cited once'
     );
     t.ok(
       /No template \(mẫu số\) is set/.test(two.symbolIssueText) &&

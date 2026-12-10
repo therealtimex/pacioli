@@ -479,7 +479,7 @@ function refuseTt132BookPrint(
       .map((x) => `${x.fromDate}..${x.toDate}`)
       .join(
         ', '
-      )} is in a fiscal year that began before 2026-07-01, still on Circular 132 (Q-116-2, for an accountant). Pacioli shows its figures with that note (get_accounting_book) but doesn't print a Circular 58 book for it. Print a period from a fiscal year starting on or after 2026-07-01. Nothing was printed.`,
+      )} is in a fiscal year that began before 2026-07-01, still on Circular 132 (a question for your accountant). Pacioli shows its figures with that note (get_accounting_book) but doesn't print a Circular 58 book for it. Print a period from a fiscal year starting on or after 2026-07-01. Nothing was printed.`,
     {
       field: 'fromDate',
       reason: 'TT132_YEAR_NOT_PRINTED',
