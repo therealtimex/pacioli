@@ -463,6 +463,11 @@ test('S2a-HKD (revenue part) for Q4: by business line, no tax amounts', async (t
     )
     .map((r: Any) => r.cells.amount);
   t.equal(taxCells.length, 6, 'two tax rows per group, two payable rows');
+  t.equal(
+    (b.sections as Any[]).find((s) => s.key === 'payable').credit,
+    'Chưa xác nhận thuế suất (Nghị định 68/2026)',
+    'the payable section says the rates are not confirmed, not "0.00" (verifier v1 S3-1)'
+  );
   t.ok(
     taxCells.every(
       (v: string) =>
@@ -730,7 +735,7 @@ test('the tax status: dated, the owner sets it, audited, a change mid-year from 
   );
 });
 
-test("the owner's page in one read: threshold, tax status, money in and out, S1a-HKD", async (t) => {
+test("the owner's page in one read: threshold, tax status, money in and out, the status's book", async (t) => {
   const view = (fyo: Fyo, query: Record<string, string>) =>
     handleViewRequest(
       {
@@ -755,10 +760,58 @@ test("the owner's page in one read: threshold, tax status, money in and out, S1a
     [M(300), '0.00'],
     'money in: three days of till cash (300 million); banking it is neither in nor out'
   );
+  // task 112 v2 (Product/UX S2-1): the book of the status in force at the
+  // period's end, and the change inside the period said.
+  t.deepEqual(
+    [h.bookFor.status, h.bookFor.book, h.book.book.id, h.bookFor.changes],
+    [
+      'revenuePercent',
+      'VN-S2a-HKD',
+      'VN-S2a-HKD',
+      [{ status: 'revenuePercent', effectiveFrom: '2026-11-15' }],
+    ],
+    'Q4, % of revenue from 15 November: S2a-HKD, with the change said'
+  );
   t.equal(
-    h.book.sections[0].rows.at(-1).cells.amount,
+    h.book.totals.credit,
     M(300),
-    "S1a-HKD's total for the quarter"
+    "S2a-HKD's total for the quarter (three till days)"
+  );
+  const q3 = (await view(cafe.fyo, { from: '2026-07-01', to: '2026-09-30' }))
+    .payload.household;
+  t.deepEqual(
+    [q3.bookFor.status, q3.bookFor.book, q3.book.book.id, q3.bookFor.changes],
+    ['notSubject', 'VN-S1a-HKD', 'VN-S1a-HKD', []],
+    'Q3, not subject: S1a-HKD, no change in the period'
+  );
+  t.equal(
+    q3.book.sections[0].rows.at(-1).cells.amount,
+    M(300),
+    "S1a-HKD's total for Q3"
+  );
+  const unset = (await view(tiem.fyo, { from: '2026-01-01', to: '2026-12-31' }))
+    .payload.household;
+  t.deepEqual(
+    [unset.bookFor.status, unset.bookFor.book, unset.book.book.id],
+    [null, null, 'VN-S1a-HKD'],
+    "no status yet: no book is presented as the household's (bookFor.book null), the revenue lines are S1a's read"
+  );
+  const income = await settings(quan.fyo, {
+    householdTaxStatus: {
+      status: 'taxableIncome',
+      effectiveFrom: '2026-01-01',
+    },
+    approverId: 'Chủ Hộ',
+    approverKind: 'human',
+    reason: 'thu nhập tính thuế',
+  });
+  t.equal(income.status, 200, 'another household: taxable income');
+  const inc = (await view(quan.fyo, { from: '2026-01-01', to: '2026-12-31' }))
+    .payload.household;
+  t.deepEqual(
+    [inc.bookFor.status, inc.bookFor.book],
+    ['taxableIncome', null],
+    'taxable income: its books (S2b–S2e) are not built, so none (bookFor.book null)'
   );
   const old = await view(cafe.fyo, { from: '2025-01-01', to: '2025-12-31' });
   t.deepEqual(

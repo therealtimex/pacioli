@@ -145,7 +145,12 @@ import {
   toAgentToolError,
   validationError,
 } from './errors';
-import { householdCashInOut, requireHousehold } from './household';
+import {
+  HOUSEHOLD_TAX_STATUS_WORDS,
+  householdCashInOut,
+  requireHousehold,
+  type HouseholdTaxStatusValue,
+} from './household';
 import {
   JOURNAL_ENTRY,
   PAYMENT,
@@ -1985,16 +1990,36 @@ const ROUTES: Record<
         throw e;
       thresholdRefusal = e.message;
     }
+    // task 112 v2 (Product/UX S2-1): the book of the status in force at the
+    // period's end. Not set, or taxable income (S2b–S2e not built yet): the
+    // revenue lines (S1a's read) under a plain heading, `bookFor.book` null.
+    const taxStatus = (await read(fyo, 'get_household_tax_status', {
+      asOf: q.to,
+    })) as {
+      status: HouseholdTaxStatusValue | null;
+      history: { status: HouseholdTaxStatusValue; effectiveFrom: string }[];
+    };
+    const own = taxStatus.status
+      ? HOUSEHOLD_TAX_STATUS_WORDS[taxStatus.status].books[0] ?? null
+      : null;
     return {
       household: {
         from: q.from,
         to: q.to,
         threshold,
         thresholdRefusal,
-        taxStatus: await read(fyo, 'get_household_tax_status', { asOf: q.to }),
+        taxStatus,
+        bookFor: {
+          status: taxStatus.status,
+          book: own,
+          // A change of status inside the period (after its first day).
+          changes: taxStatus.history
+            .filter((h) => h.effectiveFrom > q.from && h.effectiveFrom <= q.to)
+            .map((h) => ({ status: h.status, effectiveFrom: h.effectiveFrom })),
+        },
         cash: await householdCashInOut(fyo, q.from, q.to),
         book: await read(fyo, 'get_accounting_book', {
-          book: 'VN-S1a-HKD',
+          book: own ?? 'VN-S1a-HKD',
           fromDate: q.from,
           toDate: q.to,
         }),

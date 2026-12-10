@@ -1218,8 +1218,10 @@ async function revenueBook(
         )
       );
     }
-    sections.push(
-      section(
+    // The tax payable is not worked out (Decree 68/2026 not read): its
+    // section's credit says so too, not "0.00" (verifier v1 S3-1).
+    sections.push({
+      ...section(
         'payable',
         g.payableHeading.local,
         [
@@ -1227,8 +1229,9 @@ async function revenueBook(
           fixed('payablePit', g.payablePit, g.taxNotConfirmed.local),
         ],
         zero()
-      )
-    );
+      ),
+      credit: g.taxNotConfirmed.local,
+    });
   }
 
   // The total against the trial balance's revenue accounts, closing
