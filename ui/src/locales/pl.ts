@@ -2497,6 +2497,10 @@ export default language({
     'forms.interim.set.condensed': 'skrócone',
     'forms.interim.reading.halfYearColumns': "Pytanie do Twojego księgowego: formularz ma kolumny kwartału i kolumny od początku roku. Za pierwsze półrocze Pacioli pokazuje obie pary, z tymi samymi sześcioma miesiącami. Jeśli wymaga tylko jednej pary, Pacioli usunie drugą.",
     'forms.interim.reading.total100': "Pytanie do Twojego księgowego: wydrukowany B01a-DN sumuje pozycję 100 (aktywa obrotowe) bez 160 (pozostałe aktywa obrotowe), a roczny B01-DN i skrócony B01b-DN ją obejmują. Pacioli ją uwzględnia, tak jak formularz roczny.",
+    // core2 r137 (Product/UX r136b S3): r136's readings, in the page's words.
+    'forms.interim.reading.financialAndOther': "Pytanie do Twojego księgowego: pozycja 31 skróconego B02b-DN to „przychody finansowe i pozostałe przychody”. Pacioli bierze razem pozycje 22 (przychody finansowe) i 31 (pozostałe przychody) z B02-DN.",
+    'forms.interim.reading.reclassified62': "Pytanie do Twojego księgowego: pozycji 62 z B03b-DN (skutek przeklasyfikowania ekwiwalentów środków pieniężnych na koniec okresu) nie ma w rocznym B03-DN. Pacioli zostawia ją pustą: nie odróżnia ekwiwalentów środków pieniężnych od innych lokat.",
+    'forms.interim.reading.numberingB09a': "Pytanie do Twojego księgowego: wydrukowany B09a-DN przechodzi od części IV do VI, bez części V. Pacioli zachowuje numerację jak na druku.",
     'forms.otherType.tt99': '{form} to sprawozdanie według okólnika 99/2025, dla firmy tego typu. Typ tej firmy: {type}. Jej formularze są na liście.',
     'forms.otherType.tt58': '{form} to sprawozdanie według okólnika 58/2026, dla mikroprzedsiębiorstwa. Typ tej firmy: {type}. Jej formularze są na liście.',
     'forms.filing.unknown': 'Na ten rok nie ustawiono grupy podatkowej, więc nie wiadomo, czy się je składa: grupy 2 i 4 składają, 1 i 3 nie.',

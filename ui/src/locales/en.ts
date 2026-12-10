@@ -2405,6 +2405,10 @@ export default language({
     'forms.interim.set.condensed': 'condensed',
     'forms.interim.reading.halfYearColumns': "A question for your accountant: the form prints a quarter's columns and the year to date's. For the first half, Pacioli shows both pairs, which hold the same six months. If it takes only one pair, Pacioli will drop the second.",
     'forms.interim.reading.total100': "A question for your accountant: the printed B01a-DN sums 100 (current assets) without 160 (other current assets), while the annual B01-DN and the condensed B01b-DN include it. Pacioli includes it, as the annual form does.",
+    // core2 r137 (Product/UX r136b S3): r136's readings, in the page's words.
+    'forms.interim.reading.financialAndOther': "A question for your accountant: the condensed B02b-DN's 31 reads \"financial income and other income\". Pacioli takes B02-DN's 22 (financial income) and 31 (other income) together.",
+    'forms.interim.reading.reclassified62': "A question for your accountant: B03b-DN's 62 (the effect of reclassifying cash equivalents at the period's end) isn't on the annual B03-DN. Pacioli leaves it empty: it doesn't tell cash equivalents from other deposits.",
+    'forms.interim.reading.numberingB09a': "A question for your accountant: the printed B09a-DN goes from section IV to VI, with no V. Pacioli keeps the numbering as printed.",
     'forms.otherType.tt99': '{form} is a Circular 99/2025 statement, for a company of that type. This company’s type: {type}. Its own forms are in the list.',
     'forms.otherType.tt58': '{form} is a Circular 58/2026 statement, for a micro-enterprise. This company’s type: {type}. Its own forms are in the list.',
     'forms.filing.unknown': 'No tax group is set for this year, so whether it is submitted isn’t known: tax groups 2 and 4 submit it, 1 and 3 don’t.',

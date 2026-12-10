@@ -2374,6 +2374,10 @@ export default language({
     'forms.interim.set.condensed': 'dạng tóm lược',
     'forms.interim.reading.halfYearColumns': "Câu hỏi cho kế toán của bạn: mẫu in cột của quý và cột lũy kế từ đầu năm; với 6 tháng đầu năm, Pacioli hiển thị cả hai cặp cột, cùng số liệu của 6 tháng. Nếu báo cáo chỉ cần một cặp cột, Pacioli sẽ bỏ cặp thứ hai.",
     'forms.interim.reading.total100': "Câu hỏi cho kế toán của bạn: mẫu B01a-DN in công thức của mã số 100 không có mã số 160 (tài sản ngắn hạn khác), trong khi mẫu năm B01-DN và mẫu tóm lược B01b-DN có. Pacioli cộng cả 160, như mẫu năm.",
+    // core2 r137 (Product/UX r136b S3): r136's readings, in the page's words.
+    'forms.interim.reading.financialAndOther': "Câu hỏi cho kế toán của bạn: mã số 31 của B02b-DN là \"Doanh thu hoạt động tài chính và thu nhập khác\". Pacioli lấy tổng mã số 22 (doanh thu hoạt động tài chính) và 31 (thu nhập khác) của B02-DN.",
+    'forms.interim.reading.reclassified62': "Câu hỏi cho kế toán của bạn: mã số 62 của B03b-DN (ảnh hưởng của việc tái phân loại các khoản tương đương tiền cuối kỳ) không có trên mẫu năm B03-DN. Pacioli để trống: Pacioli không phân biệt các khoản tương đương tiền với các khoản tiền gửi khác.",
+    'forms.interim.reading.numberingB09a': "Câu hỏi cho kế toán của bạn: mẫu B09a-DN in từ mục IV sang mục VI, không có mục V. Pacioli giữ cách đánh số như mẫu in.",
     'forms.otherType.tt99': '{form} là báo cáo theo Thông tư 99/2025, dành cho công ty thuộc loại hình đó. Loại hình của công ty này: {type}. Các mẫu của công ty có trong danh sách.',
     'forms.otherType.tt58': '{form} là báo cáo theo Thông tư 58/2026, dành cho doanh nghiệp siêu nhỏ. Loại hình của công ty này: {type}. Các mẫu của công ty có trong danh sách.',
     'forms.filing.unknown': 'Năm này chưa đặt nhóm thuế, nên chưa biết có phải nộp không: nhóm 2 và nhóm 4 phải nộp, nhóm 1 và nhóm 3 thì không.',

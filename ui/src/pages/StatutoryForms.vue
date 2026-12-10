@@ -16,6 +16,7 @@ import {
   formParams,
   formTieProblems,
   formTypeOf,
+  INTERIM_READING_KEYS,
   interimPeriodIn,
   isOtherTypeForm,
   tieLines,
@@ -334,10 +335,8 @@ function chooseInterim(p: InterimPeriodChoice) {
  * words from the server in Vietnamese and English, the page's own for the
  * other languages (by the question; the id is never shown).
  */
-const READING_KEYS: Record<string, string> = {
-  'Q-110-5': 'halfYearColumns',
-  'Q-110-8': 'total100',
-};
+// core2 r137: the keys live in lib/reports.ts, with every reading's.
+const READING_KEYS = INTERIM_READING_KEYS;
 const readingText = (r: { question: string; words: { local: string; en: string } }) =>
   session.lang === 'vi'
     ? r.words.local

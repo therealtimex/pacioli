@@ -20,6 +20,8 @@ import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { day } from '../src/lib/format';
+import { INTERIM_READING_KEYS } from '../src/lib/reports';
+import { VN_TT99_INTERIM } from '../../regional/forms/vnTT99Interim';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -641,6 +643,35 @@ test('r136b (Product/UX r136 S4-2): the form choice says full or condensed in th
       ],
     ],
     'en “(full)” / “(condensed)”, pl “(pełne)” / “(skrócone)”; vi’s name says it; an annual form gets nothing'
+  );
+  t.end();
+});
+
+test('r137 (Product/UX r136b S3): every interim reading the server says has the page’s words in en, vi and pl, so a Polish page never falls back to English', (t) => {
+  const readings = new Map<string, { local: string; en: string }>();
+  for (const d of VN_TT99_INTERIM)
+    for (const r of d.interim?.readings ?? [])
+      readings.set(r.question, r.words);
+  const rows = [...readings].map(([q, w]) => {
+    const key = INTERIM_READING_KEYS[q];
+    const say = (lang: Lang) =>
+      key ? words(lang)[`forms.interim.reading.${key}`] : undefined;
+    return [
+      q,
+      !!key,
+      say('en') === w.en,
+      say('vi') === w.local,
+      !!say('pl') &&
+        say('pl') !== w.en &&
+        say('pl')!.startsWith('Pytanie do Twojego księgowego: '),
+    ];
+  });
+  t.deepEqual(
+    rows,
+    [...readings.keys()].map((q) => [q, true, true, true, true]),
+    `each of ${[...readings.keys()].join(
+      ', '
+    )}: a key; en and vi the server’s words; pl its own`
   );
   t.end();
 });
