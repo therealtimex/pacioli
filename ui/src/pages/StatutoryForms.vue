@@ -33,7 +33,7 @@ import {
   isIndia,
 } from '../lib/gst';
 import { amt, day, today } from '../lib/format';
-import { typesFor } from '../lib/typeHistory';
+import { earlierTypeIn, typesFor } from '../lib/typeHistory';
 import { isVietnam } from '../lib/vatReturn';
 import { ApiError } from '../lib/api';
 import { hiddenChartTypeOf, typeWords } from '../lib/organizationType';
@@ -170,12 +170,9 @@ const tt132Form = computed(
  */
 const earlierType = computed(() => {
   if (hidden.value !== 'household') return null;
-  const h = typesFor(session.company?.id);
   const p = period.value;
-  const s = [...(h?.types ?? [])]
-    .reverse()
-    .find((x) => x.dnnForms && x.to && x.to >= p.from && x.to < p.to);
-  if (!s || !s.to) return null;
+  const s = earlierTypeIn(typesFor(session.company?.id), p, 'dnnForms');
+  if (!s) return null;
   return {
     to: s.to,
     // The period's own start: only its end moves (a statement's year
@@ -455,6 +452,30 @@ const fillOf = (l: FormLine, key: string) =>
  * form's choice, as after choosing a form there.
  */
 let pointerFollowed = false;
+/**
+ * ui r151 (Product/UX r149 recheck 2 S4): after the earlier type's link,
+ * the line goes; focus goes to the form choice once the list is read.
+ */
+let earlierFollowed = false;
+watch(
+  () => list.data.value,
+  (data) => {
+    // ui r151b (verifier-2 r111 S3-1): a read first sets the data to null;
+    // keep the flag until the list is there to focus.
+    if (!earlierFollowed || !data) return;
+    earlierFollowed = false;
+    void nextTick(() => document.getElementById('form-choice')?.focus());
+  }
+);
+/**
+ * ui r151 (Product/UX S3, from r149): the books page, for this period
+ * (a bare link read the fiscal year, so a household's earlier TT133
+ * books were lost).
+ */
+const periodQuery = computed(() => ({
+  from: period.value.from,
+  to: period.value.to,
+}));
 watch(
   () => chosen.value?.id,
   () => {
@@ -528,7 +549,11 @@ watch(
       {{ ' ' }}<router-link
         v-if="hidden !== 'micro' || !!microToday.data.value?.books.length"
         class="link"
-        :to="{ name: hidden === 'household' ? 'household' : 'accounting-books' }"
+        :to="
+          hidden === 'household'
+            ? { name: 'household' }
+            : { name: 'accounting-books', query: periodQuery }
+        "
         data-test="forms-hidden-chart-link"
         >{{
           t(
@@ -549,6 +574,7 @@ watch(
           query: { ...route.query, from: earlierType.from, to: earlierType.to },
         }"
         data-test="forms-earlier-type-link"
+        @click="earlierFollowed = true"
         >{{
           t('forms.earlierTypeLink', { from: earlierType.from, to: earlierType.to })
         }}</router-link
@@ -559,7 +585,7 @@ watch(
     <p v-if="vietnam && !hidden" class="text-text-muted">
       <router-link
         class="link"
-        :to="{ name: 'accounting-books' }"
+        :to="{ name: 'accounting-books', query: periodQuery }"
         data-test="forms-books-link"
         >{{
           t(
