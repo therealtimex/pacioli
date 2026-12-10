@@ -401,6 +401,14 @@ export const setTillSettingsTool: WriteTool = {
       ] as (keyof TillInput)[]).every((k) => input[k] === undefined);
 
     // Check everything first.
+    // agent r203 (agent-verify r147 S4-1): a new profile needs its
+    // location; without one the core said only "Value missing for
+    // Inventory".
+    if (creating && !noProfile && !input.location)
+      issues.push({
+        field: 'location',
+        message: `a new till ("${till}", a POS profile) needs a location for the stock it sells, and there is no till yet: name one in \`location\` (list_locations shows them; create_location makes one), in this call or a first one with the till's other settings`,
+      });
     if (input.customer) {
       const p = (await fyo.db.exists('Party', input.customer))
         ? ((await fyo.db.get('Party', input.customer)) as Record<

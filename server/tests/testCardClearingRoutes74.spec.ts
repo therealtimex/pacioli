@@ -267,6 +267,24 @@ test('2. the owner turns card clearing on; the agent key, a viewer and a named a
   t.end();
 });
 
+test('agent r203 (agent-verify r148 S3-2): the switch is audited as the owner who pressed it', async (t) => {
+  const rows = (await companyFyo()!.db.getAllRaw('AuditRecord', {
+    fields: ['note', 'after'],
+    filters: { kind: 'SettingChanged' },
+  })) as Any[];
+  const mine = rows.filter((r) => String(r.after).includes('cardClearing'));
+  t.ok(mine.length > 0, 'the switch wrote an audit row');
+  t.ok(
+    mine.every((r) =>
+      String(r.note).startsWith(`set_till_settings by human:${OWNER}:`)
+    ),
+    `each names the owner as the actor: ${JSON.stringify(
+      mine.map((r) => r.note)
+    )}`
+  );
+  t.end();
+});
+
 test('1. the card clearing view: read as bank-lines is; the agent key is refused', async (t) => {
   // Takings on the clearing account: an agent's entry, decided by the owner.
   const je = await tool('create_draft_journal_entry', {
@@ -390,6 +408,49 @@ test('3. the payout: drafted and asked for, never posted; refusals keep their de
   );
   t.ok('lowestOn' in (det ?? {}), 'and lowestOn');
 
+  // agent-verify r148 S3-1: an approver can't draft as someone else (the
+  // owner), or they could then be the payout's "second approver".
+  const asOwner = await call(
+    'POST',
+    '/api/card-clearing/payout',
+    approver.token,
+    body({ draftedBy: OWNER, idempotencyKey: 'card74-payout-as-owner' })
+  );
+  t.deepEqual(
+    [asOwner.status, codeOf(asOwner), detailsOf(asOwner)?.issues?.[0]?.field],
+    [400, 'VALIDATION_ERROR', 'draftedBy'],
+    'an approver naming the owner as the drafter: refused on draftedBy'
+  );
+  // agent-verify r148 S4: a field the payout doesn't take is refused.
+  const extra = await call(
+    'POST',
+    '/api/card-clearing/payout',
+    OWNER_KEY,
+    body({
+      draftedBy: OWNER,
+      account: n.bank,
+      idempotencyKey: 'card74-payout-extra',
+    })
+  );
+  t.deepEqual(
+    [extra.status, codeOf(extra), detailsOf(extra)?.issues?.[0]?.field],
+    [400, 'VALIDATION_ERROR', 'account'],
+    'an unknown field: refused on it'
+  );
+  t.ok(
+    /not a field of a card payout \(method, bankLine, fees, feeAccount, remark\)/.test(
+      String(detailsOf(extra)?.issues?.[0]?.message)
+    ),
+    'in words that list the fields a payout takes'
+  );
+  t.equal(
+    await companyFyo()!.db.count('JournalEntry', {
+      filters: { submitted: false },
+    }),
+    0,
+    'nothing drafted by either'
+  );
+
   const made = await call(
     'POST',
     '/api/card-clearing/payout',
@@ -409,6 +470,11 @@ test('3. the payout: drafted and asked for, never posted; refusals keep their de
     'drafted (the fee account card clearing set up), and asked for'
   );
   t.equal(await submitted(je), false, 'never posted');
+  t.equal(
+    await companyFyo()!.getValue('JournalEntry', je, 'userRemark'),
+    'payout (synthetic)',
+    "remark: kept as the entry's remark (agent-verify r148 S4)"
+  );
   const list = await call('GET', '/api/approvals', OWNER_KEY);
   const mine = ((list.json.approvals ?? []) as Any[]).find(
     (a) => a.documentName === je || a.name === je || a.document?.name === je
