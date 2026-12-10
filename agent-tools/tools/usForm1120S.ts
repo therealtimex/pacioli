@@ -1228,7 +1228,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       item: 'distributions-not-named',
       line: 'K 16d',
       amount: fromCents(unnamed),
-      note: 'Distributions with no shareholder on the ledger row: in line 16d, on no K-1 (box 16 code D) and out of the proportion check. Name the shareholder on the entry’s distributions line once the books accept it (until then, on a payable line).',
+      note: 'Distributions with no shareholder on the ledger row: in line 16d, on no K-1 (box 16 code D) and out of the proportion check. Name the shareholder on the entry’s distributions line: a shareholder holding shares on the entry’s day.',
     });
   if (aaa.netNegativeAdjustment && opening.amount !== null)
     forThePreparer.push({

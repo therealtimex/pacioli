@@ -881,8 +881,55 @@ test('a property distribution: in 16d at the books’ value, listed for its fair
   );
   t.match(
     item('distributions-not-named').note,
-    /Name the shareholder on the entry’s distributions line once the books accept it \(until then, on a payable line\)\./,
-    'the release condition’s words: a payable line until core r109'
+    /Name the shareholder on the entry’s distributions line: a shareholder holding shares on the entry’s day\.$/,
+    'the words: the distributions line itself, now that core r109 takes a party there'
+  );
+  t.doesNotMatch(
+    item('distributions-not-named').note,
+    /payable line|once the books accept/,
+    'no payable workaround left (lead r154 item 1; Product/UX r153 release condition)'
+  );
+  t.end();
+});
+
+test('core r109: one entry naming the shareholder on the distributions line reaches 16d and the K-1, with nothing listed as unnamed', async (t) => {
+  const O = await company('Form 1120-S One Entry Inc');
+  await post(
+    O,
+    '2025-01-01',
+    [
+      ['Cash', 10000, 0],
+      ['Capital Stock', 0, 10000],
+    ],
+    'Opening Entry'
+  );
+  t.equal(
+    (
+      await settings(O, {
+        shareholding: {
+          kind: 'issued',
+          date: '2025-01-01',
+          party: A,
+          shares: 100,
+        },
+      })
+    ).status,
+    200,
+    'O: 100 shares issued to A'
+  );
+  await post(O, '2025-11-30', [
+    [DIST, 2500, 0, A],
+    ['Cash', 0, 2500],
+  ]);
+  const r = await summary(O);
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      k1(r).map((x: Any[]) => [x[0], x[x.length - 1]]),
+      r.forThePreparer.some((x: Any) => x.item === 'distributions-not-named'),
+    ],
+    ['2500.00', [[A, '16 D:2500.00']], false],
+    'Dr Shareholder Distributions (party A) / Cr Cash: 16d 2,500, all of it on A’s K-1 box 16 code D'
   );
   t.end();
 });
