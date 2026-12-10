@@ -1537,7 +1537,7 @@ export default language({
     'settings.orgType.sElectionRule': 'Wybór statusu spółki typu S (S election) obowiązuje od pierwszego dnia roku podatkowego: tego, na który IRS go przyjął (IRC §1362(b); instrukcja do formularza 2553, „When To Make the Election” i pozycja E).',
     'settings.orgType.sElectionFrom': 'Od kiedy obowiązuje wybór statusu spółki typu S',
     'settings.orgType.sElectionThisYear': 'Od {date}, początku tego roku obrotowego',
-    'settings.orgType.sElectionNextYear': 'Od {date}, początku następnego',
+    'settings.orgType.sElectionNextYear': 'Od {date}, początku następnego roku obrotowego',
     'settings.orgType.sElectionLate': 'Spóźniony wybór na ten rok zapisuje się tak samo; czy IRS przyjmie go na ten rok, to sprawa Twojego doradcy podatkowego (formularz 2553 składa się najpóźniej 2 miesiące i 15 dni od początku roku; późniejszy wymaga zwolnienia z uzasadnionej przyczyny).',
     'settings.orgType.sElectionMissing': 'Wybierz, od kiedy obowiązuje wybór statusu spółki typu S: od początku tego roku obrotowego albo następnego.',
     'settings.orgType.confirmSElectionThisYear': 'Firma zostanie zapisana jako spółka typu S od {date}, początku tego roku obrotowego.',

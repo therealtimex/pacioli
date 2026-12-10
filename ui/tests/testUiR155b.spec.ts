@@ -524,6 +524,18 @@ test('ui r155b 5: every new word in en, vi and pl, with the same placeholders', 
     )
   );
   t.equal(keys.length, 14, 'fourteen words');
+  // Product/UX r155b S4: both days name the fiscal year, in every language.
+  const YEAR_WORD: Record<Lang, string> = {
+    en: 'fiscal year',
+    vi: 'năm tài chính',
+    pl: 'roku obrotowego',
+  };
+  for (const lang of LANGS)
+    for (const k of ['sElectionThisYear', 'sElectionNextYear'])
+      t.ok(
+        words(lang)[`settings.orgType.${k}`].includes(YEAR_WORD[lang]),
+        `${lang} ${k}: says ${YEAR_WORD[lang]}`
+      );
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);

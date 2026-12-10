@@ -1481,7 +1481,7 @@ export default language({
     'settings.orgType.sElectionRule': 'An S election takes effect from the first day of a tax year: the one the IRS accepted it for (IRC §1362(b); Instructions for Form 2553, “When To Make the Election” and Item E).',
     'settings.orgType.sElectionFrom': 'When the S election takes effect',
     'settings.orgType.sElectionThisYear': 'From {date}, the start of this fiscal year',
-    'settings.orgType.sElectionNextYear': 'From {date}, the start of the next',
+    'settings.orgType.sElectionNextYear': 'From {date}, the start of the next fiscal year',
     'settings.orgType.sElectionLate': 'A late election for this year is recorded the same way; whether the IRS accepts it for this year is your preparer’s matter (Form 2553 is due no more than 2 months and 15 days after the year begins; a later one needs relief for reasonable cause).',
     'settings.orgType.sElectionMissing': 'Choose when the S election takes effect: from this fiscal year’s start or the next’s.',
     'settings.orgType.confirmSElectionThisYear': 'The company is recorded as an S corporation from {date}, the start of this fiscal year.',
