@@ -1038,6 +1038,79 @@ test('#102 r138e (verifier-2 r138d S3-1): federal highway use, excise and fuel t
   t.end();
 });
 
+test('#102 part 2 (r139; verifier-2 r138e S3): a federal tax name that says neither income nor a deductible kind is unmapped; a provision or bare income tax is federal income tax', async (t) => {
+  await own(W, 'Federal Taxes', 'Indirect Expenses');
+  await post(W, '2025-12-15', [
+    ['Federal Taxes', 18000, 0],
+    ['Cash', 0, 18000],
+  ]);
+  await own(P, 'Federal Tax Expense', 'Indirect Expenses');
+  await post(P, '2026-09-30', [
+    ['Federal Tax Expense', 700, 0],
+    ['Cash', 0, 700],
+  ]);
+  const c = await summary(W);
+  const sc = (
+    await invokeAgentTool(P, 'get_schedule_c_summary', { year: '2026' })
+  ).result as Any;
+  const y = FORM_1120_YEARS[0];
+  t.deepEqual(
+    [
+      c.unmapped.map((x: Any) => [x.account, x.amount]),
+      c.complete,
+      p1(c, ['17', '28']),
+      sc.unmapped.map((x: Any) => [x.account, x.amount]),
+      [
+        'Federal Taxes',
+        'Federal Tax Expense',
+        'Provision for Federal Taxes',
+        'Federal Tax Provision',
+        'Tax Provision',
+        'Provision for Income Taxes - Current',
+        'Fed Income Tax',
+        'Income Taxes',
+        'Provision for Property Taxes',
+        'Property Tax Provision',
+        'Employer Federal Taxes',
+        'Federal Excise Tax',
+      ].map((name) => {
+        const k = defaultCorpKey({ name, rootType: 'Expense' })?.key;
+        const w = k ? y.places[k] : undefined;
+        return [
+          name,
+          defaultScheduleCLine({ name, rootType: 'Expense' })?.line ?? null,
+          !w ? null : 'outside' in w ? 'outside' : w.line,
+        ];
+      }),
+    ],
+    [
+      [['Federal Taxes', '18000.00']],
+      false,
+      [
+        ['17', '3495.00'],
+        ['28', '66505.00'],
+      ],
+      [['Federal Tax Expense', '700.00']],
+      [
+        ['Federal Taxes', null, null],
+        ['Federal Tax Expense', null, null],
+        ['Provision for Federal Taxes', 'outside', 'outside'],
+        ['Federal Tax Provision', 'outside', 'outside'],
+        ['Tax Provision', 'outside', 'outside'],
+        ['Provision for Income Taxes - Current', 'outside', 'outside'],
+        ['Fed Income Tax', 'outside', 'outside'],
+        ['Income Taxes', 'outside', 'outside'],
+        ['Provision for Property Taxes', '23', '17'],
+        ['Property Tax Provision', '23', '17'],
+        ['Employer Federal Taxes', '23', '17'],
+        ['Federal Excise Tax', '23', '17'],
+      ],
+    ],
+    '[name, Schedule C, Form 1120]: "Federal Taxes" listed for the company on both forms (never on 17 or 23); the provision names outside'
+  );
+  t.end();
+});
+
 test('#102: refused: a year Pacioli has no form for, a year the IRS hasn’t published, a sole proprietor', async (t) => {
   t.deepEqual(
     [

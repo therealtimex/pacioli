@@ -120,7 +120,28 @@ const PL_STANDARD: Record<string, CorpKey> = {
 };
 
 /** A company's own accounts, by words in the name, in this order. */
-const PL_BY_NAME: readonly [RegExp, CorpKey][] = [
+/**
+ * Federal income tax by its name, shared with Schedule C (core2 r139,
+ * verifier-2 r138e S3): "federal … income tax", "fed … income tax", a bare
+ * "income tax(es)" (state and local are read before this), "… income tax
+ * expense", "provision for (federal) (income) tax(es)", "(federal) tax
+ * provision". On a corporation these name the income-tax provision.
+ */
+export const FEDERAL_INCOME_TAX_WORDS =
+  /\bfed(eral)?\b.*\bincome tax|^income tax(es)?\b|income tax(es)? expense|provision for (fed(eral)? )?(income )?tax(es)?\b|^(fed(eral)? |income |federal income )?tax(es)? provision\b/i;
+
+/**
+ * A federal tax whose name says neither income nor a deductible kind
+ * ("Federal Taxes", "Federal Tax Expense"): left unmapped and listed for
+ * the company, never guessed (core2 r139, verifier-2 r138e S3). The
+ * deductible federal kinds keep their lines: highway use, excise, fuel,
+ * and the employer's payroll taxes (read before this).
+ */
+export const FEDERAL_TAX_UNSAID_WORDS =
+  /^(?!.*\b(highway|excise|fuel|unemployment|futa|payroll|fica|social security|medicare|employer|customs|dut(y|ies))\b).*\bfed(eral)?\b.*\btax/i;
+
+/** A rule's key, or null: leave the account unmapped and stop. */
+const PL_BY_NAME: readonly [RegExp, CorpKey | null][] = [
   // Income
   [/\b(return|allowance)/i, 'returnsAllowances'],
   [/dividend/i, 'dividendIncome'],
@@ -148,10 +169,8 @@ const PL_BY_NAME: readonly [RegExp, CorpKey][] = [
   // Then the not-deductible ones. Federal income tax only (core2 r138e,
   // verifier-2 r138d S3-1): federal highway use, excise and fuel taxes are
   // line 17 (its exclusions name federal income taxes only).
-  [
-    /federal\b.*\bincome tax|income tax(es)? expense|provision for income tax/i,
-    'federalIncomeTax',
-  ],
+  [FEDERAL_INCOME_TAX_WORDS, 'federalIncomeTax'],
+  [FEDERAL_TAX_UNSAID_WORDS, null],
   [/penalt|\bfines?\b/i, 'finesPenalties'],
   [/entertain/i, 'entertainment'],
   [/\bmeal/i, 'meals'],
@@ -195,9 +214,14 @@ export function defaultCorpKey(
   const std = PL_STANDARD[name];
   if (std && rootOfCorpKey(std) === rootType)
     return { key: std, by: 'standard' };
-  for (const [re, key] of PL_BY_NAME)
+  for (const [re, key] of PL_BY_NAME) {
+    if (key === null) {
+      if (rootType === 'Expense' && re.test(name)) return undefined;
+      continue;
+    }
     if (rootOfCorpKey(key) === rootType && re.test(name))
       return { key, by: 'name' };
+  }
   return undefined;
 }
 
