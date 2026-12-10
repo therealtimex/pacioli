@@ -2,20 +2,18 @@
  * Pacioli (#114 round 6a-tools, contract-114-6a §1, §2, §5): a credit
  * note's signed adjusting block, as the sweep and the status tool read it.
  *
- * **The seam (tools r138).** 6a-core (core-dev) makes the block: a posted
- * credit note's `einvoiceSnapshot` holds `kind: 'adjusting'` and
- * `original: { invoice, template, series, number, date, authorityCode }`
- * (contract §2, with core-dev's C2). Until 6a-core is on master, this module
- * is the one place that reads it: it parses the stored snapshot as the
- * contract defines it and mirrors the contract's `EInvoiceOriginalRef`.
- * When 6a-core lands, `signedAdjustingOf` reads `einvoiceBlockOf(doc)`
- * instead and the type is imported from models/einvoice/einvoiceBlock; no
- * caller changes.
+ * 6a-core (core r99, models/einvoice/einvoiceBlock.ts) signs the block at
+ * the credit note's approval: the posted credit note's `einvoiceSnapshot`
+ * holds `kind: 'adjusting'` and `original: { invoice, template, series,
+ * number, date, authorityCode }` (contract §2, with core-dev's C2). This
+ * module reads that stored snapshot from raw rows (the sweep and the status
+ * tool read rows, not docs, so not `einvoiceBlockOf(doc)`); the type is the
+ * core's. tools r143: r138's seam (the spec wrote the block until 6a-core
+ * was on master) is gone.
  */
-import type { IssueOriginalRef } from './provider';
+import type { EInvoiceOriginalRef } from 'models/einvoice/einvoiceBlock';
 
-/** contract-114-6a §2: `EInvoiceOriginalRef`, mirrored (see above). */
-export type EInvoiceOriginalRef = IssueOriginalRef;
+export type { EInvoiceOriginalRef };
 
 const str = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() !== '' ? v.trim() : null;

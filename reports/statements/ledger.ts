@@ -149,6 +149,22 @@ export function bookStartOpenings(
   );
 }
 
+/**
+ * core2 r124/r125: the day the books start, the date of the earliest live
+ * (not reverted) ledger row; null with none. A cancelled entry's rows are
+ * reverted, so they never start the books.
+ */
+export async function booksStartDate(fyo: Fyo): Promise<string | null> {
+  const first = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['date'],
+    filters: { reverted: false },
+    orderBy: 'date',
+    order: 'asc',
+    limit: 1,
+  })) as { date: string }[];
+  return first[0]?.date ? String(first[0].date).slice(0, 10) : null;
+}
+
 /** A ledger row of an opening entry, with its party (core2 r124). */
 export interface OpeningEntryRow {
   account: string;
@@ -172,14 +188,7 @@ export async function bookStartOpeningRowsOn(
   fyo: Fyo,
   day: string
 ): Promise<OpeningEntryRow[]> {
-  const first = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
-    fields: ['date'],
-    filters: { reverted: false },
-    orderBy: 'date',
-    order: 'asc',
-    limit: 1,
-  })) as { date: string }[];
-  if (String(first[0]?.date ?? '').slice(0, 10) !== day) return [];
+  if ((await booksStartDate(fyo)) !== day) return [];
   const opening = await openingEntriesOf(fyo);
   if (!opening.size) return [];
   const next = new Date(`${day}T00:00:00.000Z`);
@@ -206,6 +215,47 @@ export async function bookStartOpeningRowsOn(
     credit: fyo.pesa(r.credit ?? 0).abs(),
     referenceName: r.referenceName,
   }));
+}
+
+/**
+ * core2 r125 (lead r125 item 2, agreed with core-dev): F01-DNN and the
+ * accounting books follow B01. For a period starting on `fromDate`, the
+ * book-start opening rows dated that day (bookStartOpeningRowsOn) are its
+ * opening, not its movements: this moves them in a trial balance's rows
+ * (get_trial_balance's shape), by account, or by account and party.
+ * Closing is unchanged.
+ */
+export async function moveBookStartOpening<
+  T extends {
+    account: string;
+    party?: string | null;
+    openingDebit: string;
+    openingCredit: string;
+    debit?: string;
+    credit?: string;
+  }
+>(fyo: Fyo, fromDate: string, rows: T[], byParty: boolean): Promise<T[]> {
+  const openers = await bookStartOpeningRowsOn(fyo, fromDate);
+  if (!openers.length) return rows;
+  const key = (account: string, party?: string | null) =>
+    byParty ? `${account}\u0000${party ?? ''}` : account;
+  const byKey = new Map(rows.map((r) => [key(r.account, r.party), r]));
+  const minor = (v: Money) => v.round(2);
+  for (const o of openers) {
+    const r = byKey.get(key(o.account, o.party));
+    if (!r) continue;
+    const net = fyo
+      .pesa(r.openingDebit)
+      .sub(r.openingCredit)
+      .add(o.debit)
+      .sub(o.credit);
+    r.openingDebit = minor(net.isPositive() ? net : fyo.pesa(0));
+    r.openingCredit = minor(net.isNegative() ? net.neg() : fyo.pesa(0));
+    if (r.debit !== undefined) r.debit = minor(fyo.pesa(r.debit).sub(o.debit));
+    if (r.credit !== undefined)
+      r.credit = minor(fyo.pesa(r.credit).sub(o.credit));
+  }
+  return rows;
 }
 
 /**

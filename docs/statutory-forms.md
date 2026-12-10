@@ -198,7 +198,7 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
   - **50 = 20 + 30 + 40**, **60** opening cash, **61** the effect of exchange rates, **70 = 50 + 60 + 61**;
   - **its checks:** `50 = K50` (the cash flow statement's net cash from activities, so every line of #28 lands somewhere) and `70 = K110` (B01a-DNN's 110, 111 + 112, at the period's end), both `checkOnly`; and (core2 r124) `60 = K60`, B01a-DNN's opening 110 (`openingBalance`). It doesn't tie when the books start after the period does: #28 counts that opening in 60, and B01a has no opening.
   - The direct method, B03-DNN's other layout, is not built: #28 is indirect.
-- **F01-DNN** (*Bảng cân đối tài khoản*, for a period; #108): an account table (see above) from `get_trial_balance_tt133`, levels 1 and 2, closing entries included. Columns *Số dư đầu năm*, *Số phát sinh trong năm*, *Số dư cuối năm*, each *Nợ* and *Có*, and the total (*Tổng cộng*). **Its checks:** debits equal credits in each of the three pairs. The instructions (Điều 83) head columns 3–4 "Số phát sinh trong tháng" while describing the year's movements; the form says *trong năm*.
+- **F01-DNN** (*Bảng cân đối tài khoản*, for a period; #108): an account table (see above) from `get_trial_balance_tt133`, levels 1 and 2, closing entries included. Columns *Số dư đầu năm*, *Số phát sinh trong năm*, *Số dư cuối năm*, each *Nợ* and *Có*, and the total (*Tổng cộng*). **Its checks:** debits equal credits in each of the three pairs. **Its opening follows B01** (core2 r125, agreed with core-dev): when the books start on the period's first day with an Opening Entry (#85's rule), that entry is *Số dư đầu năm*, not the year's movement; the closing is unchanged. (`get_trial_balance_tt133` itself keeps it as the period's: `bookStartOpening` is F01's option.) The instructions (Điều 83) head columns 3–4 "Số phát sinh trong tháng" while describing the year's movements; the form says *trong năm*.
   - **Two-sided accounts** (r121): 131 and 331 show each party's balance on its own side (a customer who owes on *Nợ*, one who paid in advance on *Có*), and 1388, 333, 334 and 338 each account's, as B01a-DNN takes them. Điều 83 says nothing on it; the accounts' own rules do: Điều 17.2 (131) and Điều 40.2 (331, and the same for 333, 334, 338, 138) take the balance per object "để ghi cả hai chỉ tiêu", and Điều 73.5 offsets an asset and a liability only for the same object. The other accounts net as the trial balance nets them.
 - **B01b-DNN** (*Báo cáo tình hình tài chính*, the short- and long-term layout; r121): the layout a going-concern SME may use instead of B01a-DNN (Điều 71.1), assets and liabilities split into short and long term (Điều 73.3), lines 100 to 600 from Điều 81 mục 2.2.2. Each line takes B01a-DNN's matching line's accounts, so **300 = B01a's 200 and 600 = B01a's 500** (tested). Pacioli keeps no term (a due date or maturity) on a balance, so the long-term lines that need one (211, 212, 214, 215, 253, 260, 421, 422, 424, 425, 426) are empty with the reason and their balances are on the short-term lines; 213 (1361), 220 (211, 214 without 2147), 230 (217, 2147), 240 (241), 251 (228), 252 (2292), 423 (3361) and 427 (356) are long-term by account. **Its check:** 300 = 600.
 - **B09-DNN** (*Bản thuyết minh báo cáo tài chính*; r121): the notes. **VN-B09-DNN** is the outline, every section a heading that says whether Pacioli fills it (and which form) or the accountant writes it: I–IV, V.14–16, VII and VIII are narrative; V.1, V.2, V.4, V.6–8 and V.12 are tables Pacioli does not fill yet. The tables it fills are forms of their own:
@@ -221,9 +221,17 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
   - 112 (cash equivalents) is empty: deposits of up to 3 months are not told from the rest of 128, which is on 123. 2281 is on 263, the line of its name; 125 (its part that is a BCC contract due within 12 months) is empty. 2292 is on 264. 341 (preference shares as a liability) is empty; 41112 is on 411b.
   - 420b takes 4212, 911 and the year not yet closed. From the year start (core r100: 4212 → 4211 on the next fiscal year's first day), last year's profit is on 420a; the opening column (the year before's end) keeps it on 420b.
 - **B02-DN** (*Báo cáo kết quả hoạt động kinh doanh*, for a period: *Năm nay*, *Năm trước*; closing entries left out): 01 = 511's credits, 02 = 521 and 511's debits, 11 = 632, 22/23 = 515/635, 25/26 = 641/642, 31/32 = 711/811, 51 = 8211, 52 = 8212, and the form's sums (30 = 20 + 21 + 22 − (23 + 25 + 26), 60 = 50 − 51 − 52). 21 (investment property sold), 24 (interest), 70 and 71 (earnings per share) are empty with their reasons.
-- **B03-DN** (*Báo cáo lưu chuyển tiền tệ, phương pháp gián tiếp*): #28's cash flow statement in B03-DNN's lines, under B03-DN's codes. 08 = 01 + … + 07 and 20 = 08 + … + 17; investing splits loans and debt instruments (23/24) from equity investments in 221, 222 and 228 (25/26); 35 is finance lease principal (3412); 36 is dividends paid, those through 332 included. 06, 14 and 27 are empty. **Its checks:** 50 = the cash flow statement's net change; 70 = B01-DN's 110; 60 = B01-DN's opening 110 (core2 r124).
+- **B03-DN** (*Báo cáo lưu chuyển tiền tệ, phương pháp gián tiếp*): #28's cash flow statement in B03-DNN's lines, under B03-DN's codes. 08 = 01 + … + 07 and 20 = 08 + … + 17; investing splits loans and debt instruments (23/24) from equity investments in 221, 222 and 228 (25/26); 35 is finance lease principal (3412); 36 is dividends paid, those through 332 included. 06, 14 and 27 are empty. **Its checks:** 50 = the cash flow statement's net change; 70 = B01-DN's 110; 60 = B01-DN's opening 110 (core2 r124). When the books start inside the year, after its first day, that check says so: "the books start on …, after the year's start: 60 can't be compared with B01's beginning of year" (`booksStartLateNote`, core2 r125; B03-DNN's check the same).
 - **Sources (secondary):** Appendix IV's printed forms and method text, as reproduced on a private legal host, not the Official Gazette.
-- **Not built yet:** B09-DN, the direct method, the statements for an enterprise not meeting the going-concern assumption (B01/CDHĐ-DN and the rest), the interim statements, and the term of a balance.
+- **B09-DN** (*Bản thuyết minh Báo cáo tài chính*, `regional/forms/vnTT99Notes.ts`, core2 r125), as B09-DNN: the outline `VN-B09-DN` lists the printed form's sections (I–V, V.1–V.32, VII–X; the form has no VI), each naming the table Pacioli fills or left for the accountant. The tables:
+  - `VN-B09-DN-V01` cash (111, 112, 113; cash equivalents empty, as B01-DN 112). **Check:** total = B01-DN's 110.
+  - `VN-B09-DN-V03` receivables from customers (131's debit balances by party) and `VN-B09-DN-V17` payables to suppliers (331's credit balances by party): carrying amounts only, all short-term; provisions, the parties of 10% or more, overdue and related parties are for the accountant.
+  - `VN-B09-DN-V09` one table for V.9, V.10, V.11 and V.13: cost and depreciation of 211/2141, 213/2143, 212/2142 and 217/2147, their opening, the year's debits and credits, and closing. **Checks:** cost = 211, 212, 213, 217; depreciation = 214. The form's rows by cause and columns by kind of asset are for the accountant.
+  - `VN-B09-DN-V16` borrowings (3411; long-term empty) and finance leases (3412), the end printed first. **Check:** = 341.
+  - `VN-B09-DN-V19` taxes, a) per 333 account (payable = credits, paid = debits); b) (receivable) left for the accountant, a tax the State owes being negative in a). **Check:** = 333.
+  - `VN-B09-DN-V27` V.27 a), the equity reconciliation, this year, transposed as B09-DNN V.13: 4111, 4112, 4113, 4118, 412, 413, 421 with 414, 418 and the year's profit, 419. Its closing total is B01-DN's 400.
+  - `VN-B09-DN-VII` the income statement's notes, from the accounts as B02-DN reads them (511's sub-accounts for revenue; the other sub-items are their totals; 4 and 10 left for the accountant). **Check:** revenue = B02-DN 01.
+- **Not built yet:** B09-DN's other tables (the outline names them), the direct method, the statements for an enterprise not meeting the going-concern assumption (B01/CDHĐ-DN and the rest), the interim statements, and the term of a balance.
 - **Status: preview, needs local review.**
 
 ## Vietnam: accounting books (sổ kế toán) under TT133 (#108 part 3), preview
@@ -240,6 +248,7 @@ The books are views over the ledger, not forms: `list_accounting_books`, `get_ac
 | **S09-DNN** Sổ tài sản cố định | the fixed asset register | per asset account | the assets in use at some time in the period; B/C the increase entry, 2 and 3 the straight-line rate and charge a year, 4 the depreciation written off at the disposal, I/K/L the disposal's entry, date and remark (L only in the company's own words: Pacioli's own disposal remark, in English, leaves it blank); E blank; an asset with no increase entry sorts by its month in use |
 | **S12-DNN** Sổ chi tiết thanh toán với người mua (người bán) | 131, 331 | per account and party | contra (E); 1 (discount term) blank; the balance after each row on its side (4 Nợ, 5 Có) |
 
+- **The opening follows B01** (core2 r125, agreed with core-dev): when the books start on the period's first day with an Opening Entry (#85's rule), its rows are the books' *Số dư đầu năm* (or *đầu kỳ*), not rows of the period: S03a-DNN leaves them out, and the other books' sections open with them. The quarter to date (S03b-DNN) leaves them out when the quarter starts on their day. An Opening Entry after earlier rows, or after the period's first day, is a row like any other; so is core r100's year-start Closing Entry.
 - **Contra accounts:** a row that is its entry's only one on its side is split by contra account, each line with the contra row's amount (a sale's 131 row reads 5111 and 33311 apart); otherwise the contra column lists the other side's accounts.
 - **Checks:** S03a-DNN's debits = its credits = `get_trial_balance`'s movements; every section of the other ledger books = `get_trial_balance`'s opening, movements and closing for the same account (by party for S12-DNN); S09-DNN = the register's ties to the asset and depreciation accounts (depreciation posted without naming the asset shows as a difference).
 - **S09-DNN's increase entry:** the first posted entry whose line names the asset and debits its account; else a live entry debiting its account with exactly its cost on or before it was put in use (the agent tools' purchases do not name the asset). Every asset is matched once, whatever the period or account read: from the last put in use back, each takes the latest such entry not yet taken and not named by another asset's line, so two assets of one cost take the entries in their own order, never crossed, never shared (r123).
@@ -253,6 +262,19 @@ A book is data: what it reads (every row; the rows of accounts named by code, in
 - TT58's **S2d-DNSN** (money) can be a definition like S04b/S05 over 111 and 112, **S4a-DNSN** (debts) like S12-DNN, **S4b-DNSN** (fixed assets) like S09-DNN, and **S4d-DNSN** (equity) a book of 411 and 421 per account, once their columns are read from TT58's text (not read yet);
 - the revenue and VAT books (TT58's S1, S2a, S3a, S3b; TT152's S1a-HKD, S2a-HKD) need two additions to the engine: a **side** on the rows read (511's credits, 3331's movements) and **grouping by business line** (an item's group, #112); #116's "an entry no book takes is listed" is one more check over S03a's rows;
 - S2c-DNSN and S2d-HKD (inventory, with TT152's own weighted average) need the stock ledger, not the general ledger: a new `reads` kind.
+
+### Vietnam: household businesses' revenue books under TT152 (#112 part 1), preview
+
+`regional/books/vnTT152.ts`, for a company of organization type `household` (`appliesTo.organizationTypes`; TT133's chart underneath). The engine's new `reads` kind **`revenue`** (`agent-tools/books/revenue.ts`) reads the revenue accounts (511 and under it): credits − debits, so a return reduces it.
+- **Lines:** `lines: 'tillDay'` gives one line a day for the till's sales (the invoices of till sessions) and one per other document. Q-112-3 is open: one line per day, or per till session.
+- **Groups:** `groupBy: 'businessLine'` gives one section per business line (`Item.businessLine`, free text). An invoice's revenue is shared by its lines' amounts; revenue with no item, such as a journal entry, is "(chưa phân ngành nghề)".
+- **S1a-HKD** (Art. 4): A Ngày tháng, B Diễn giải, 1 Số tiền, with one section per business location (one today: the company) and "Tổng cộng".
+- **S2a-HKD, the revenue part** (Art. 5): A Số hiệu, B Ngày tháng, C Diễn giải, 1 Số tiền, in groups "1. Ngành nghề: …". Each group has "Tổng cộng (1)", "Thuế GTGT" and "Thuế TNCN", and the book ends with the totals payable. Each tax row says "Chưa xác nhận thuế suất (Nghị định 68/2026)" and holds no figure.
+- **Closing entries are not revenue** (task 112 v2): a Closing Entry, or a close through TT133's 911 (Nợ 511 / Có 911, monthly or yearly), is left out by the P&L's rule (`closingEntryNamesForStatements`), so a close never takes the threshold or the books down.
+- **Checks:** `revenue-equals-ledger` (the total = the trial balance's 511 credits − debits, closing entries left out as above) and `revenue-equals-till-plus-other` (the total = the till's posted sales, read from the invoices' net totals, + the other revenue), with `tie: {till, other, total}`.
+- **Which book the owner sees** (task 112 v2): the household page shows and prints the book of the tax status in force at the period's end: S1a-HKD for not subject, S2a-HKD for % of revenue. With no status, or for taxable income (S2b–S2e not built), it shows the revenue lines under a plain heading and no PDF. The owner sets the status on that page (the audited settings call).
+- **Source:** the circular's text as reproduced on a private legal host, a second reproduction agreeing, not the Official Gazette: `secondary`. No firm or vendor is cited as a source (v0.4.8 milestone R1).
+- **Not built:** S2b–S2e and S3a (taxable income, other taxes), the business location, and tax amounts (Decree 68/2026 not read).
 
 ## India: Schedule III, Division I (#33), preview
 
@@ -521,7 +543,7 @@ Read in the signed text of **Circular 89/2026/TT-BTC** (the same PDF as part 1, 
 
   The circular states no share. No quarterly CIT return is filed in the general case.
 - **Appendix I point 6.2(b), pp. 205–207:** the 03/TNDN dossier and its appendices (below).
-- **Secondary**, Decree 252/2026 not read (KPMG, EY and Crowe summaries, July 2026):
+- **Secondary**, Decree 252/2026 not read: secondary practitioner guidance (KPMG, EY and Crowe summaries, July 2026), not the signed text:
   - Art. 24.3(a): the four quarters' provisional payments must reach 80% of the finalised tax;
   - Art. 24.3(b): late-payment interest on the shortfall.
 - **Unconfirmed** (r183): the quarterly payment deadline. No primary text has been read for it, and the secondary sources differ on the day of the next quarter's first month. The tool gives no date and says nothing about payments being on time.
@@ -564,7 +586,7 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 ### 03/TNDN, the finalisation (r184)
 
 `get_cit_return` gives 03/TNDN for a calendar year from 2026, by the form's indicators (Circular 89/2026, pp. 270–273, read), from the books:
-- **A1**, the accounting profit before tax: B02-DNN line 50.
+- **A1**, the accounting profit before tax: B02-DNN line 50 (B02-DN on a Circular 99 company: see below).
 - **B4**, non-deductible expenses: the year's amounts on the accounts named in `nonDeductibleAccounts`. The chart marks none, so a company opens sub-accounts (for example of 811 for fines) and names them. A code takes its sub-accounts; an account under two named codes (811 and 8111) counts once, and the later code says so (`alreadyCounted`).
 - **B13 = A1 + B1 − B8**, all in B14 (real estate isn't told apart). **C4** is the taxable income; a loss gives 0, with `loss` for 03-2 in the following years.
 - **The rate** (secondary): the general 20% in C7/C7a, or a stated `rate` in C8/C8a. `CIT_RATE_CHECK` is raised when net revenue is at most 50 billion đồng and no rate is stated.
@@ -597,6 +619,13 @@ None of the appendices is filled from the books: an accountant prepares each one
 ### Views
 
 `GET /api/view/vat-return`, `POST /api/view/pit-return` (a JSON body, r183), `GET /api/view/cit-quarters` and `GET /api/view/cit-return` (r184) answer `{ vatReturn }`, `{ pitReturn }`, `{ citQuarters }` and `{ citReturn }`, each the tool's own answer. See [VIEW.md](../agent-tools/VIEW.md).
+
+### A company on Circular 99 (tt99, agent r187)
+
+Every Vietnamese tax preview answers a tt99 company (pinned in `server/tests/testTt99TaxPreviews.spec.ts`). They read accounts, and Circular 99's chart has them with the same codes: 33311, 1331, 3334, 3335, 3341, 331.
+- **Where a form is read:** 03/TNDN's A1 and net revenue are its own B02-DN's lines 50 and 10 (core2 r123), not B02-DNN's.
+- **The Decree 141 check** reads B02-DN's lines 10 + 22 + 31. On B02-DN, financial income is line 22, because line 21 is investment property.
+- **Payroll:** unemployment insurance (BHTN) is 3386 on Circular 99, as on Circular 200; 3385 isn't in its chart. `create_draft_vn_payroll_entry` and the payroll import's `vn-tt133` preset take 3386 on a tt99 company.
 
 ## Vietnam: the PIT finalisation 05/QTT-TNCN and the foreign contractor tax 01/NTNN (#109 part 4), preview
 

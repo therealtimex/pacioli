@@ -8,7 +8,8 @@
  *   partnership, s-corp, c-corp, nonprofit. Other countries: none.
  * - **A type without a pack yet is refused**, naming the issue that brings
  *   its pack, so no company is half set up. tt133 (the TT133 chart), tt99
- *   (the Circular 99 chart, #110), c-corp (the Standard chart),
+ *   (the Circular 99 chart, #110), household (TT133's chart, hidden,
+ *   #112), c-corp (the Standard chart),
  *   sole-proprietor (the Standard chart too, #99; the chart still reads as
  *   c-corp) and nonprofit (the US nonprofit chart, #89) have one.
  * - **Companies made before** read as their chart says: Vietnam on TT133 as
@@ -72,12 +73,14 @@ const WITH_PACK: Record<string, string> = {
   'c-corp': STANDARD,
   // #99 (task 99): the sole proprietor's pack is the Standard chart.
   'sole-proprietor': STANDARD,
+  // #116 (116-1): the micro-enterprise keeps TT133's chart, hidden.
+  micro: VN_CHART,
+  // #112 (task 112): the household keeps TT133's chart underneath, hidden.
+  household: VN_CHART,
   nonprofit: US_NONPROFIT_CHART,
 };
 /** The types without one, and the issue that brings it. */
 const PACK_ISSUE: Record<string, number> = {
-  micro: 116,
-  household: 112,
   cooperative: 113,
   partnership: 100,
   's-corp': 101,
@@ -786,7 +789,7 @@ test('3e. refused while anything uses the accounts (a draft, an item), with what
   t.deepEqual(await chartState(fyo), before, 'the chart untouched');
 });
 
-test('3f. Vietnam: tt133 and tt99 have a pack (#110); the others are refused with their issue', async (t) => {
+test('3f. Vietnam: tt133, tt99 (#110), micro (#116) and household (#112) have a pack; the others are refused with their issue', async (t) => {
   const fyo = await company({ country: 'Vietnam' });
   t.equal(
     (await change(fyo, 'tt133')).payload.changed,
@@ -794,8 +797,6 @@ test('3f. Vietnam: tt133 and tt99 have a pack (#110); the others are refused wit
     'tt133 again: changed false'
   );
   for (const [type, issue] of [
-    ['micro', 116],
-    ['household', 112],
     ['cooperative', 113],
   ] as [string, number][]) {
     const out = await change(fyo, type);

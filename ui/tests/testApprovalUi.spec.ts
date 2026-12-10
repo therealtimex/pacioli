@@ -9154,6 +9154,15 @@ test('ui r15: the report and list views through the UI client, on a real server'
       ['VN-B01-DN', 'preview', false],
       ['VN-B02-DN', 'preview', false],
       ['VN-B03-DN', 'preview', false],
+      ['VN-B09-DN', 'preview', false],
+      ['VN-B09-DN-V01', 'preview', false],
+      ['VN-B09-DN-V03', 'preview', false],
+      ['VN-B09-DN-V09', 'preview', false],
+      ['VN-B09-DN-V16', 'preview', false],
+      ['VN-B09-DN-V17', 'preview', false],
+      ['VN-B09-DN-V19', 'preview', false],
+      ['VN-B09-DN-V27', 'preview', false],
+      ['VN-B09-DN-VII', 'preview', false],
       ['VN-F01-DNN', 'preview', false],
       ['IN-SCH3-BS', 'preview', false],
       ['IN-SCH3-PL', 'preview', false],
@@ -18874,11 +18883,17 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
           // Task 91b: Donors is a US company's (this one isn't); #90: Donor
           // restrictions is a nonprofit pack company's only; #109 (ui r141):
           // the VAT return a Vietnamese company's; issue 99: Schedule C a US
-          // sole proprietor's.
+          // sole proprietor's; issue 112: Household books a household
+          // business's.
           reports
             .children!.filter(
               (l) =>
-                !l.india && !l.us && !l.pack && !l.vietnam && !l.soleProprietor
+                !l.india &&
+                !l.us &&
+                !l.pack &&
+                !l.vietnam &&
+                !l.soleProprietor &&
+                !l.household
             )
             .map((l) => l.to),
           ['/pl'],

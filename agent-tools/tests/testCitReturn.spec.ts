@@ -18,6 +18,7 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { TAX_RETURN_PREVIEW_NOTE } from '../tools/pitReturn';
+import { g2SchemaName } from '../tools/citReturn';
 import { setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -167,6 +168,18 @@ test('get_cit_return 2026: the form’s indicators from the books', async (t) =>
     g2.payments.map((p: Any) => p.date),
     ['2026-04-20', '2026-07-30', '2027-02-10'],
     'G2’s payments'
+  );
+  // agent r188 (ui r144): each names its document type, so a page links it.
+  t.deepEqual(
+    g2.payments.map((p: Any) => p.schemaName),
+    ['JournalEntry', 'JournalEntry', 'JournalEntry'],
+    'G2’s payments carry their schemaName'
+  );
+  // agent r189 (verify2 r121 S4 2): a row without one reads null.
+  t.deepEqual(
+    [{ schemaName: 'Payment' }, {}, { schemaName: '' }, null].map(g2SchemaName),
+    ['Payment', null, null, null],
+    'no schemaName: null, never "undefined"'
   );
   t.equal(g2.window.to, '2027-03-31', 'the form’s note 3');
   const late = r.issues.find(
@@ -357,7 +370,10 @@ test('Decree 141/2026 Art. 2: the exemption is a note, never applied', async (t)
   t.equal(ind(r26).C9, '80000000.00', 'the tax is unchanged');
 
   // 2027: 2026's revenue is exactly 1,000,000,000: at most 1 billion.
-  const q27 = await run('get_cit_quarters', { year: 2027, annualEstimate: '0' });
+  const q27 = await run('get_cit_quarters', {
+    year: 2027,
+    annualEstimate: '0',
+  });
   t.deepEqual(
     [q27.exemption.priorYearRevenue.total, q27.exemption.withinThreshold],
     ['1000000000', true],
@@ -404,7 +420,10 @@ test('Decree 141/2026 Art. 2: the exemption is a note, never applied', async (t)
     3,
     'posted'
   );
-  const q29 = await run('get_cit_quarters', { year: 2029, annualEstimate: '0' });
+  const q29 = await run('get_cit_quarters', {
+    year: 2029,
+    annualEstimate: '0',
+  });
   t.deepEqual(
     [
       q29.exemption.priorYearRevenue.netRevenue,

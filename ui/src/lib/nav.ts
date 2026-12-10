@@ -13,6 +13,7 @@ import { isIndia } from './gst';
 import { OWNER_PAGES, viewerMayOpen } from './credentials';
 import { keepsRestrictions } from './restrictions';
 import { isVietnam } from './vatReturn';
+import { isHousehold } from './household';
 import { isSoleProprietor } from './scheduleC';
 
 /** #71 (task 71): which side of the books a page is on. */
@@ -39,6 +40,8 @@ export interface Link {
   us?: boolean;
   /** #90: shown only for a company on the US nonprofit pack. */
   pack?: boolean;
+  /** issue 112: shown only for a household business (hộ kinh doanh). */
+  household?: boolean;
   /** issue 99: shown only for a US sole proprietor (Schedule C). */
   soleProprietor?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
@@ -49,6 +52,8 @@ export interface Group extends Link {
 }
 
 const REPORTS: Link[] = [
+  // issue 112: a household business's own page, first among its reports.
+  { to: '/household', key: 'nav.household', household: true },
   { to: '/tb', key: 'nav.trialBalance' },
   { to: '/pl', key: 'nav.profitAndLoss' },
   { to: '/bs', key: 'nav.balanceSheet' },
@@ -280,6 +285,7 @@ export function useNav() {
         (!l.vietnam || isVietnam(session.companyView?.country)) &&
         (!l.soleProprietor || isSoleProprietor(session.companyView)) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
+        (!l.household || isHousehold(session.companyView)) &&
         (!l.approverOnly || session.role !== 'cashier') &&
         mayOpen(l.to)
     );
@@ -333,6 +339,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'vat-return': 'vatReturn.title',
   'pit-return': 'pitReturn.title',
   'cit-quarters': 'citQuarters.title',
+  household: 'household.title',
   'cit-return': 'citReturn.title',
   'payroll-taxes': 'payrollTaxes.title',
   einvoices: 'einv.title',
@@ -441,6 +448,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   dimensions: '72',
   'csv-imports': '72',
   einvoices: '72',
+  household: '72',
   prices: '72',
   pricing: '72',
   loyalty: '72',

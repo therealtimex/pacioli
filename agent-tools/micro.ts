@@ -1,0 +1,310 @@
+/**
+ * Pacioli (#116 round 116-1, tools r142): Vietnam's micro-enterprises
+ * (organization type `micro`, Circular 58/2026), the company's side. The
+ * rules and their sources are the pack's (regional/vnMicro.ts).
+ *
+ * - **The tax group, dated** (MicroTaxGroup): the VAT method × the CIT
+ *   method, groups 1–4 (TT58 Art. 4(1), 5–8), which decide the books. The
+ *   owner sets it, an approver action (POST /api/approvals/settings
+ *   `microTaxGroup`), recorded as `set_micro_tax_group`. Each change adds a
+ *   row; none is overwritten, so the rows are the history. **It changes on
+ *   any day** (the tax methods change under tax law, Art. 4(1); the books
+ *   switch on that day and carry their balances, Art. 11(2)); only the
+ *   regime choice waits for a year's start (models/organizationType.ts).
+ *   On a day, the group is the latest row in force (effectiveFrom on or
+ *   before it, then the order recorded).
+ * - **Refused for a company that is not micro on that day**
+ *   (BUSINESS_RULE_VIOLATION, NOT_MICRO): a company becoming micro at the
+ *   next fiscal year's start may set its group from that day.
+ * - **No agent tool sets it.** Agents read it in the settings' answer.
+ * - **The regime of the day's fiscal year** (TT132 or TT58, Q-116-2) comes
+ *   with it.
+ */
+import type { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
+import { toCalendarDate } from 'utils/dates';
+import {
+  fiscalYearStartOn,
+  nextFiscalYearStart,
+  organizationTypeOn,
+  typeStretchStartOn,
+} from 'models/organizationType';
+import {
+  MICRO_CIT_METHODS,
+  MICRO_GROUP_CHANGE_WORDS,
+  microGroupMissingWords,
+  MICRO_GROUPS,
+  MICRO_OPTIONAL_BOOKS,
+  MICRO_REGIME_CHANGE_WORDS,
+  MICRO_VAT_METHODS,
+  MicroCitMethod,
+  microGroupOf,
+  MicroGroupRow,
+  microRegimeOf,
+  MicroRegimeRow,
+  MicroVatMethod,
+} from 'regional/vnMicro';
+import { AgentToolError, fieldError } from './errors';
+import { recordApproverAction } from './selfApproval';
+
+export const MICRO_TAX_GROUP = 'MicroTaxGroup';
+
+const NOTHING = 'Nothing was changed.';
+
+/** Refused unless the company is a micro-enterprise on `asOf`. */
+export async function requireMicroOn(
+  fyo: Fyo,
+  asOf: string,
+  nothing = ''
+): Promise<void> {
+  const type = await organizationTypeOn(fyo, asOf);
+  if (type === 'micro') return;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `This company is not a micro-enterprise on ${asOf} (organizationType: ${
+      type ?? 'none'
+    }); the tax group is for a Vietnamese micro-enterprise (micro, Circular 58/2026) only.${
+      nothing ? ` ${nothing}` : ''
+    }`,
+    { reason: 'NOT_MICRO', organizationType: type, asOf }
+  );
+}
+
+/** The regime (TT132 or TT58) of the fiscal year containing `date`. */
+export async function microRegimeOn(
+  fyo: Fyo,
+  date: string
+): Promise<MicroRegimeRow & { fiscalYearStart: string }> {
+  const fiscalYearStart = await fiscalYearStartOn(fyo, date);
+  return { ...microRegimeOf(fiscalYearStart), fiscalYearStart };
+}
+
+/* ------------------------------------------------------------------ */
+/* The tax group                                                       */
+/* ------------------------------------------------------------------ */
+
+export interface MicroTaxGroupRow {
+  group: MicroGroupRow['group'];
+  vat: MicroVatMethod;
+  cit: MicroCitMethod;
+  effectiveFrom: string;
+  approverId: string;
+  reason: string;
+  actionId: string | null;
+  /** The order it was recorded in (1, 2, …). */
+  seq: number;
+}
+
+const dateString = (v: unknown) =>
+  toCalendarDate(v as Date | string) ?? String(v ?? '').slice(0, 10);
+
+/** Every row, by effectiveFrom, then the order recorded. */
+export async function microTaxGroupHistory(
+  fyo: Fyo
+): Promise<MicroTaxGroupRow[]> {
+  const rows = (await fyo.db.getAllRaw(MICRO_TAX_GROUP, {
+    fields: [
+      'name',
+      'vat',
+      'cit',
+      'effectiveFrom',
+      'approverId',
+      'reason',
+      'actionId',
+    ],
+  })) as Record<string, unknown>[];
+  return rows
+    .map((r) => {
+      const vat = r.vat as MicroVatMethod;
+      const cit = r.cit as MicroCitMethod;
+      return {
+        group: microGroupOf(vat, cit).group,
+        vat,
+        cit,
+        effectiveFrom: dateString(r.effectiveFrom),
+        approverId: String(r.approverId ?? ''),
+        reason: String(r.reason ?? ''),
+        actionId: (r.actionId as string) || null,
+        seq: Number(r.name),
+      };
+    })
+    .sort(
+      (a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.seq - b.seq
+    );
+}
+
+/**
+ * The group in force on a day: the latest row from on or before it within
+ * the day's micro stretch (`stretchFrom`, the day the company last became
+ * micro; null when it has been micro since before every type change).
+ * None on a day the company is not micro (core-dev's reading S3-2), and a
+ * row set in an earlier micro stretch doesn't carry into a later one (the
+ * lead's call on verifier-2 r101 S3 2, tools r143).
+ */
+export async function microTaxGroupOn(fyo: Fyo, asOf: string) {
+  const history = await microTaxGroupHistory(fyo);
+  const micro = (await organizationTypeOn(fyo, asOf)) === 'micro';
+  const stretchFrom = micro ? await typeStretchStartOn(fyo, asOf) : null;
+  const inForce = micro
+    ? history
+        .filter(
+          (h) =>
+            h.effectiveFrom <= asOf &&
+            (stretchFrom === null || h.effectiveFrom >= stretchFrom)
+        )
+        .pop() ?? null
+    : null;
+  return {
+    asOf,
+    stretchFrom,
+    inForce,
+    group: inForce ? microGroupOf(inForce.vat, inForce.cit) : null,
+    history,
+  };
+}
+
+export async function setMicroTaxGroup(
+  fyo: Fyo,
+  input: {
+    vat: string;
+    cit: string;
+    effectiveFrom: string;
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  }
+): Promise<{
+  group: MicroGroupRow['group'];
+  vat: MicroVatMethod;
+  cit: MicroCitMethod;
+  effectiveFrom: string;
+  changed: boolean;
+  actionId: string | null;
+}> {
+  await requireMicroOn(fyo, input.effectiveFrom, NOTHING);
+  if (!(MICRO_VAT_METHODS as readonly string[]).includes(input.vat))
+    throw fieldError(
+      'microTaxGroup.vat',
+      `"${input.vat}" is not a VAT method (${MICRO_VAT_METHODS.join(
+        ', '
+      )}). ${NOTHING}`
+    );
+  if (!(MICRO_CIT_METHODS as readonly string[]).includes(input.cit))
+    throw fieldError(
+      'microTaxGroup.cit',
+      `"${input.cit}" is not a CIT method (${MICRO_CIT_METHODS.join(
+        ', '
+      )}). ${NOTHING}`
+    );
+  const vat = input.vat as MicroVatMethod;
+  const cit = input.cit as MicroCitMethod;
+  const { group } = microGroupOf(vat, cit);
+  const { inForce } = await microTaxGroupOn(fyo, input.effectiveFrom);
+  // The same group already in force from that very day: nothing to add.
+  if (
+    inForce?.vat === vat &&
+    inForce.cit === cit &&
+    inForce.effectiveFrom === input.effectiveFrom
+  )
+    return {
+      group,
+      vat,
+      cit,
+      effectiveFrom: input.effectiveFrom,
+      changed: false,
+      actionId: null,
+    };
+  const actionId = await withDbTransaction(fyo, async () => {
+    const id = await recordApproverAction(fyo, {
+      action: 'set_micro_tax_group',
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      reason: input.reason,
+      detail: {
+        group,
+        vat,
+        cit,
+        effectiveFrom: input.effectiveFrom,
+        before: inForce
+          ? {
+              group: inForce.group,
+              vat: inForce.vat,
+              cit: inForce.cit,
+              effectiveFrom: inForce.effectiveFrom,
+            }
+          : null,
+      },
+    });
+    await fyo.doc
+      .getNewDoc(MICRO_TAX_GROUP, {
+        vat,
+        cit,
+        effectiveFrom: input.effectiveFrom,
+        approverId: input.approverId,
+        reason: input.reason,
+        actionId: id,
+      })
+      .sync();
+    return id;
+  });
+  return {
+    group,
+    vat,
+    cit,
+    effectiveFrom: input.effectiveFrom,
+    changed: true,
+    actionId,
+  };
+}
+
+/**
+ * The settings' answer for a micro-enterprise, today or from the next
+ * fiscal year's start (a change waiting); nothing for any other company.
+ */
+export async function microTaxGroupSettings(fyo: Fyo, today: string) {
+  const yearStart = await fiscalYearStartOn(fyo, today);
+  const nextYear = nextFiscalYearStart(yearStart);
+  const microToday = (await organizationTypeOn(fyo, today)) === 'micro';
+  if (!microToday && (await organizationTypeOn(fyo, nextYear)) !== 'micro')
+    return {};
+  const asOf = microToday ? today : nextYear;
+  const { stretchFrom, inForce, group, history } = await microTaxGroupOn(
+    fyo,
+    asOf
+  );
+  const regime = await microRegimeOn(fyo, asOf);
+  return {
+    microTaxGroup: {
+      asOf,
+      stretchFrom,
+      group: group?.group ?? null,
+      // No group for this stretch: ask for one (tools r143).
+      ...(group ? {} : { missing: microGroupMissingWords(stretchFrom) }),
+      vat: inForce?.vat ?? null,
+      cit: inForce?.cit ?? null,
+      effectiveFrom: inForce?.effectiveFrom ?? null,
+      books: group?.books ?? [],
+      optionalBooks: [...MICRO_OPTIONAL_BOOKS],
+      statements: group?.statements ?? null,
+      regime: {
+        regime: regime.regime,
+        fiscalYearStart: regime.fiscalYearStart,
+        books: regime.books,
+        basis: regime.basis,
+        note: regime.note,
+      },
+      groups: MICRO_GROUPS.map((g) => ({
+        group: g.group,
+        vat: g.vat,
+        cit: g.cit,
+        article: g.article,
+        books: g.books,
+        statements: g.statements,
+        words: g.words,
+      })),
+      changeWords: MICRO_GROUP_CHANGE_WORDS,
+      regimeChangeWords: MICRO_REGIME_CHANGE_WORDS,
+      history,
+    },
+  };
+}

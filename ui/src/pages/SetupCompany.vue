@@ -146,6 +146,16 @@ watch(
 
 /** issue 107/98 (core r95): the country's organization types ([] for most). */
 const types = computed(() => typesOf(country.value));
+/**
+ * issue 112 v2 (Product/UX S3-1): a type whose chart is hidden (a
+ * household business) is told by what it brings, not by the chart's name.
+ */
+const chartHidden = computed(
+  () =>
+    types.value.find((o) => o.value === form.value?.organizationType)
+      ?.hiddenChart ===
+    true
+);
 /** A type chosen brings its chart. */
 function chooseType(v: string) {
   if (form.value && country.value)
@@ -460,11 +470,13 @@ const zoneShown = computed(() => {
               id="setup-chart-of-type"
               data-test="setup-chart-of-type"
               >{{
-                t('setup.chartOfType', { chart: form.chartOfAccounts })
+                chartHidden
+                  ? typeBrings(form.organizationType, t)
+                  : t('setup.chartOfType', { chart: form.chartOfAccounts })
               }}</HelpText
             >
             <HelpText
-              v-if="typeBrings(form.organizationType, t)"
+              v-if="!chartHidden && typeBrings(form.organizationType, t)"
               data-test="setup-type-brings"
               >{{ typeBrings(form.organizationType, t) }}</HelpText
             >
@@ -640,9 +652,15 @@ const zoneShown = computed(() => {
             {{ typeWords(form.organizationType, t) }}
           </dd>
         </div>
-        <div class="flex gap-2">
+        <div v-if="!chartHidden" class="flex gap-2">
           <dt class="text-text-muted">{{ t('setup.chart') }}:</dt>
           <dd>{{ form.chartOfAccounts }}</dd>
+        </div>
+        <div v-else class="flex gap-2">
+          <dt class="text-text-muted">{{ t('setup.typeBrings') }}:</dt>
+          <dd data-test="setup-confirm-brings">
+            {{ typeBrings(form.organizationType, t) }}
+          </dd>
         </div>
         <div class="flex gap-2">
           <dt class="text-text-muted">{{ t('setup.fiscalYear') }}:</dt>

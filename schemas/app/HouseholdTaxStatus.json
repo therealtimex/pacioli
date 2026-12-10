@@ -1,0 +1,49 @@
+{
+  "name": "HouseholdTaxStatus",
+  "label": "Household Tax Status",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "effectiveFrom",
+      "label": "Effective From",
+      "fieldtype": "Date",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        { "value": "notSubject", "label": "Not subject to tax" },
+        { "value": "revenuePercent", "label": "Tax as a % of revenue" },
+        { "value": "taxableIncome", "label": "Tax on taxable income" }
+      ]
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Set By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["effectiveFrom", "status", "approverId"],
+  "keywordFields": ["status", "approverId"]
+}

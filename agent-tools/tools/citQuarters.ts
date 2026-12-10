@@ -16,7 +16,8 @@
  *   (c) what was paid provisionally is set against the year's finalised
  *   tax.
  *
- * Secondary (Decree 252/2026 itself was not read; KPMG, EY and Crowe
+ * Secondary (Decree 252/2026 itself was not read; secondary practitioner
+ * guidance, not the signed text: KPMG, EY and Crowe
  * summaries): Art. 24.3(a), the four quarters' provisional payments must
  * reach 80% of the year's finalised tax; Art. 24.3(b), late-payment
  * interest on the shortfall from the fourth quarter's deadline. Both are
@@ -68,7 +69,7 @@ export const CIT_PROVISIONAL_SHARE = { percent: 80, basis: 'secondary' };
 export const CIT_QUARTERS_SOURCE = {
   read: 'Circular 89/2026/TT-BTC, the signed text: Art. 21.1(a) p. 42 (provisional by quarter, finalised yearly); Art. 21.3 p. 45 (provisional payment per Art. 24 of Decree 252/2026/NĐ-CP; the quarter’s amount from its results; paid amounts set against the finalisation)',
   secondary:
-    'Decree 252/2026/NĐ-CP Art. 24.3(a)/(b), not read: the four quarters must reach 80% of the finalised tax, late-payment interest on the shortfall (KPMG, EY and Crowe summaries, July 2026)',
+    'Decree 252/2026/NĐ-CP Art. 24.3(a)/(b), not read: the four quarters must reach 80% of the finalised tax, late-payment interest on the shortfall (secondary practitioner guidance (KPMG, EY and Crowe summaries, July 2026), not the signed text)',
   unconfirmed:
     'The quarterly payment deadline: no primary text read (secondary sources put it in the first month of the next quarter but differ on the day), so no date is given.',
 };
@@ -389,7 +390,7 @@ export const getCitQuartersTool: ReadTool = {
           finalised === null ? 'estimated' : 'finalised'
         } CIT (${money(required)} of ${money(base ?? ZERO)}): short by ${money(
           short
-        )}. Decree 252/2026/NĐ-CP Art. 24.3(a) requires the four quarters to reach 80% of the finalised tax, and Art. 24.3(b) charges late-payment interest on the shortfall from the fourth quarter's deadline (secondary: from KPMG, EY and Crowe summaries; Circular 89/2026 Art. 21.3(a) refers to that article). ${
+        )}. Decree 252/2026/NĐ-CP Art. 24.3(a) requires the four quarters to reach 80% of the finalised tax, and Art. 24.3(b) charges late-payment interest on the shortfall from the fourth quarter's deadline (secondary practitioner guidance (KPMG, EY and Crowe summaries), not the signed text; Circular 89/2026 Art. 21.3(a) refers to that article). ${
           finalised === null
             ? 'Measured against the estimate: the rule is on the finalised tax.'
             : ''

@@ -236,6 +236,13 @@ export interface FormCheck {
   label: Label;
   /** Two line codes whose amounts must be equal in every column. */
   lines: [string, string];
+  /**
+   * core2 r125 (lead's answer to r124's question 1): said on the check, in
+   * a column whose period the books start inside (their earliest live row
+   * after its first day, on or before its last): `{date}` is that day. The
+   * check still compares; this says why it can't tie.
+   */
+  booksStartLateNote?: Label;
 }
 
 export interface FormDefinition {
@@ -284,7 +291,8 @@ export interface FormDefinition {
     /**
      * #110 part 2: the only organization types the form is for (Circular
      * 99's B01-DN, B02-DN, B03-DN: tt99). Any other company, one with no
-     * stored type included, is refused it.
+     * stored type included, is refused it. #112: Circular 152's books
+     * (household) use it too.
      */
     organizationTypes?: string[];
   };

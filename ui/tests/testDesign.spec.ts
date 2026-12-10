@@ -625,6 +625,9 @@ const PENDING: Record<string, string> = {
   // CsvButton's do.
   'till/ReceiptPrint.vue': 'T1 (#73 till; errors through useApi)',
   'till/ReturnForm.vue': 'T1 (#73 till; errors through useApi)',
+  // #112 (task 112 v2): the household's tax status form saves through
+  // lib/useApi, as the till's forms do; due with task 112b.
+  'HouseholdTaxStatusForm.vue': '#112 task 112b (saves through useApi)',
 };
 
 /**

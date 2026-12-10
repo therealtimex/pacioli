@@ -16,9 +16,15 @@
  *   posting), so no separate "since the draft's save" check is needed.
  * - `einvoiceStatusOf`: the issue record's summary for the page (unsigned,
  *   never hashed).
+ * - #114 6a (agent r188, contract-114-6a §7): a credit note's `adjusting`
+ *   block names the e-invoice it adjusts (`original`); `adjustingSummary`
+ *   is its one line ("Adjusts e-invoice 1C26TAA 0000123 of 2026-05-04
+ *   (SINV-1001); decrease 3,300,000 VND"), and the moved words cover
+ *   `original.*`.
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { getCurrencyMinorUnit } from 'utils/currency';
 
 /** The paths under `einvoice` whose values differ ([] when none). */
 export function einvoiceChanges(before: unknown, after: unknown): string[] {
@@ -60,6 +66,16 @@ const LABELS: Record<string, string> = {
   'einvoice.buyer.taxId': 'the buyer’s tax id',
   'einvoice.buyer.email': 'the buyer’s email',
   'einvoice.units': 'the lines’ units',
+  // #114 6a (agent r188, D2): an adjusting e-invoice's original.
+  'einvoice.kind': 'whether it is an original or an adjusting e-invoice',
+  'einvoice.original': 'the e-invoice it adjusts',
+  'einvoice.original.invoice': 'the invoice it adjusts',
+  'einvoice.original.template': 'the adjusted e-invoice’s template',
+  'einvoice.original.series': 'the adjusted e-invoice’s series',
+  'einvoice.original.number': 'the adjusted e-invoice’s number',
+  'einvoice.original.date': 'the adjusted e-invoice’s date',
+  'einvoice.original.authorityCode':
+    'the adjusted e-invoice’s tax authority code',
 };
 
 export function einvoiceMovedWords(moved: string[]): string {
@@ -73,6 +89,50 @@ export function einvoiceMovedWords(moved: string[]): string {
       return label ? `${p} (${label})` : p;
     })
     .join(', ');
+}
+
+/**
+ * The amount without its sign, grouped by thousands, to the currency's
+ * minor unit: whole đồng for VND (3,300,000), cents for USD (1,234.56).
+ * A currency with no known minor unit keeps the digits it has.
+ */
+function unsignedAmount(amount: unknown, currency: string): string | null {
+  const n = Number(String(amount ?? '').replace(/^-/, ''));
+  if (!Number.isFinite(n)) return null;
+  const decimals = getCurrencyMinorUnit(currency)?.decimals;
+  return n.toLocaleString(
+    'en-US',
+    decimals === undefined
+      ? { maximumFractionDigits: 20 }
+      : { minimumFractionDigits: decimals, maximumFractionDigits: decimals }
+  );
+}
+
+/**
+ * #114 6a (agent r188): the one line for a credit note's adjusting block,
+ * from `original` and the credit note's grand total (printed without its
+ * sign: "decrease" says which way). Null for any other block.
+ */
+export function adjustingSummary(
+  block: unknown,
+  grandTotal: unknown,
+  currency: unknown
+): string | null {
+  if (!block || typeof block !== 'object') return null;
+  const b = block as { kind?: unknown; original?: Record<string, unknown> };
+  const o = b.kind === 'adjusting' ? b.original : undefined;
+  if (!o) return null;
+  const cur = typeof currency === 'string' && currency ? currency : 'VND';
+  const amount = unsignedAmount(grandTotal, cur);
+  return `Adjusts e-invoice ${String(o.series)} ${String(o.number)} of ${String(
+    o.date
+  )} (${String(o.invoice)})${
+    amount === null ? '' : `; decrease ${amount} ${cur}`
+  }${
+    o.authorityCode === null || o.authorityCode === undefined
+      ? ' (the tax authority’s code isn’t back yet)'
+      : ''
+  }`;
 }
 
 /** The invoice's latest e-invoice record, for the page; null when none. */
