@@ -28,6 +28,7 @@ import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { withUpdateBlocked } from './dbFailures';
 import { handleTillRequest } from '../till/tillHttp';
 
 const APPROVER_TOKEN = 'test-approver-token-card-clearing-74';
@@ -491,6 +492,113 @@ test('a batched payout from a bank line: the rest of both days; posted through a
   );
 });
 
+test('agent r201 (verifier agent-verify r144 S3-1): a payout backdated before later payouts is refused; nothing can come out again', async (t) => {
+  // On EARLIER the posted balance was 10.00, but the payouts dated TODAY
+  // took the account to 0: the lowest from EARLIER onward is 0.
+  const back = await fails('draft_card_payout', {
+    method: 'Card',
+    bankAccount: n.bank,
+    date: EARLIER,
+    net: '5.00',
+  });
+  t.deepEqual(
+    [
+      back.code,
+      back.details?.reason,
+      back.details?.balance,
+      back.details?.lowest,
+      back.details?.lowestOn,
+      back.details?.available,
+    ],
+    ['CONFLICT', 'PAYOUT_ABOVE_CLEARING', '10.00', '0.00', TODAY, '0.00'],
+    'dated the earlier day (balance 10.00 then): refused, the lowest from then on is 0.00 on today'
+  );
+  const then = await read('get_card_clearing', {
+    method: 'Card',
+    asOf: EARLIER,
+  });
+  t.deepEqual(
+    [then.balance, then.availableForPayout],
+    ['10.00', '0.00'],
+    'as of the earlier day: 10.00 then, but nothing available (paid out since); never below 0'
+  );
+});
+
+test('agent r201 (S3-2, V3): a payout posted then cancelled is not a draft; its gross comes back', async (t) => {
+  const creq = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: n.partial,
+    action: 'cancel',
+  });
+  const d = await approvals(creq.approval.id, 'decide', {
+    decision: 'approve',
+    approverId: 'Card Owner',
+    approverKind: 'human',
+    reason: 'paid twice by mistake (synthetic)',
+  });
+  t.equal(d.status, 200, 'the cancel approved');
+  await write('cancel_document', {
+    schemaName: 'JournalEntry',
+    name: n.partial,
+  });
+  const c = await read('get_card_clearing', { method: 'Card', asOf: TODAY });
+  t.deepEqual(
+    [c.balance, c.draftPayouts, c.availableForPayout],
+    ['6.00', [], '6.00'],
+    'cancelled: not counted as a draft payout; its 6.00 is back on the clearing account'
+  );
+});
+
+test('agent r201 (verifier r144 S4-1): the draft and the line in one transaction: a failed line update leaves neither', async (t) => {
+  const imported = await write('import_bank_statement', {
+    account: n.bank,
+    content: [
+      'Date,Description,Reference,Amount',
+      `${TODAY},Card processor payout,PO-74-B,5.50`,
+    ].join('\r\n'),
+    mapping: {
+      date: 'Date',
+      description: 'Description',
+      reference: 'Reference',
+      amount: 'Amount',
+    },
+  });
+  const line = imported.createdLines[0] as string;
+  const drafts = () =>
+    fyo.db.count('JournalEntry', { filters: { submitted: false } });
+  const before = await drafts();
+  let failed = false;
+  await withUpdateBlocked(fyo, 'BankStatementLine', line, async () => {
+    try {
+      await write('draft_card_payout', {
+        method: 'Card',
+        feeAccount: 'Merchant Fees',
+        fees: '0.50',
+        bankLine: line,
+      });
+    } catch {
+      failed = true;
+    }
+  });
+  const status = await fyo.getValue('BankStatementLine', line, 'status');
+  t.deepEqual(
+    [failed, await drafts(), status],
+    [true, before, 'Unreconciled'],
+    'the line could not be marked: no draft is left either, and the line is as it was'
+  );
+  const ok = await write('draft_card_payout', {
+    method: 'Card',
+    feeAccount: 'Merchant Fees',
+    fees: '0.50',
+    bankLine: line,
+  });
+  t.deepEqual(
+    [ok.payout.gross, await fyo.getValue('BankStatementLine', line, 'status')],
+    ['6.00', 'Drafted'],
+    'unblocked: drafted, the line Drafted'
+  );
+});
+
 test('refusals: a line used twice, a bank line out, no fee account, a non-Bank clearing account', async (t) => {
   const used = await fails('draft_card_payout', {
     method: 'Card',
@@ -527,6 +635,55 @@ test('refusals: a line used twice, a bank line out, no fee account, a non-Bank c
     [notBank.code, notBank.details?.issues?.map((i: Any) => i.field)],
     ['VALIDATION_ERROR', ['clearingAccount']],
     'an expense account as the clearing account: refused'
+  );
+  // agent r201 (S3-2, V2, V4, V5).
+  const feeNotExpense = await fails('draft_card_payout', {
+    method: 'Card',
+    bankAccount: n.bank,
+    feeAccount: n.bank,
+    date: TODAY,
+    net: '1.00',
+    fees: '0.10',
+  });
+  t.deepEqual(
+    [
+      feeNotExpense.code,
+      feeNotExpense.details?.issues?.map((i: Any) => i.field),
+    ],
+    ['VALIDATION_ERROR', ['feeAccount']],
+    'V2: a bank account as the fee account: refused (fees are an expense)'
+  );
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: 'Card Clearing EUR',
+      rootType: 'Asset',
+      parentAccount: 'Bank Accounts',
+      accountType: 'Bank',
+      currency: 'EUR',
+      isGroup: false,
+    })
+    .sync();
+  const foreign = await fails('draft_card_payout', {
+    clearingAccount: 'Card Clearing EUR',
+    bankAccount: n.bank,
+    date: TODAY,
+    net: '1.00',
+  });
+  t.deepEqual(
+    [foreign.code, foreign.details?.issues?.map((i: Any) => i.field)],
+    ['VALIDATION_ERROR', ['clearingAccount']],
+    'V4: a EUR clearing account: refused (the company’s currency only)'
+  );
+  const self = await fails('draft_card_payout', {
+    clearingAccount: 'Card Clearing',
+    bankAccount: 'Card Clearing',
+    date: TODAY,
+    net: '1.00',
+  });
+  t.deepEqual(
+    [self.code, self.details?.issues?.map((i: Any) => i.field)],
+    ['VALIDATION_ERROR', ['bankAccount']],
+    'V5: the clearing account as the bank: refused'
   );
   const both = await fails('draft_card_payout', {
     clearingAccount: 'Card Clearing',
