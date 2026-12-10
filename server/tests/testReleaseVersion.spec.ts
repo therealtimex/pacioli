@@ -20,6 +20,7 @@
  * can't show a re-run, because runPatch ignores a failed (duplicate) insert.
  */
 import BetterSQLite3 from 'better-sqlite3';
+import { execFileSync } from 'child_process';
 import patches from 'backend/patches';
 import fs from 'fs';
 import os from 'os';
@@ -223,8 +224,6 @@ test('version: a 0.37.0 file without a 0.37.0 patch runs it once', async (t) => 
  * tags (a shallow clone) skips it.
  */
 test('version: every released CHANGELOG section is as its tag has it', (t) => {
-  const { execFileSync } =
-    require('child_process') as typeof import('child_process');
   const root = path.resolve(__dirname, '..', '..');
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: root, encoding: 'utf8' });
