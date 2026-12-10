@@ -21,6 +21,8 @@ import { storedOrganizationType } from 'models/organizationType';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import {
+  EMPLOYEE_TOTAL_COLUMN,
+  EmployeeTotals,
   payrollRunDecimals,
   recordPayrollRun,
 } from 'models/payroll/payrollRun';
@@ -64,6 +66,7 @@ import {
   Mapping,
   MappingColumn,
   parsePayrollSheet,
+  PayrollSheet,
   payrollEntry,
   PayrollEntry,
   PayrollSheetSpec,
@@ -112,6 +115,7 @@ function toMapping(doc: Record<string, unknown>): MappingOut {
     bankAccount: (doc.bankAccount as string) || null,
     preset: (doc.preset as string) || null,
     columns,
+    keepEmployeeTotals: Boolean(doc.keepEmployeeTotals),
     sheetHeader: [CODE_COLUMN, ...columns.map((c) => c.column)],
   };
 }
@@ -127,6 +131,7 @@ export async function getPayrollMapping(
       'expenseAccount',
       'bankAccount',
       'preset',
+      'keepEmployeeTotals',
     ],
     filters: { name },
   })) as Record<string, unknown>[];
@@ -259,6 +264,11 @@ const setInput = s.object({
         description:
           'us-payroll only: local income tax codes; each gets local_withheld_CODE and local_wages_CODE and an account.',
       }
+    )
+  ),
+  keepEmployeeTotals: s.optional(
+    s.boolean(
+      "us-payroll only (#103): keep each anonymous employee code's W-2 totals (the wage bases and the taxes withheld, never a name or ID) on every run imported from now on, for get_w2_totals' W-2 per code and the per-employee checks. Default false: runs keep totals only. Runs imported before keep none. Recorded in the audit record."
     )
   ),
   payrollTaxExpenseAccount: s.optional(
@@ -414,6 +424,7 @@ function checkSetShape(input: SetArgs) {
       'states',
       'localities',
       'payrollTaxExpenseAccount',
+      'keepEmployeeTotals',
     ] as const)
       if (input[f] !== undefined)
         throw fieldError(f, 'is for `preset: "us-payroll"` only');
@@ -547,6 +558,7 @@ async function resolveMapping(
     bankAccount: bank?.name ?? null,
     preset: parts?.preset ?? null,
     columns,
+    keepEmployeeTotals: input.keepEmployeeTotals ?? false,
   };
 }
 
@@ -626,6 +638,8 @@ const forAudit = (m: Mapping) => ({
   expenseAccount: m.expenseAccount,
   bankAccount: m.bankAccount,
   columns: m.columns,
+  // #103 §1d: said only when chosen, so mappings without it read as before.
+  ...(m.keepEmployeeTotals ? { keepEmployeeTotals: true } : {}),
 });
 const same = (a: Mapping, b: Mapping) =>
   JSON.stringify(forAudit(a)) === JSON.stringify(forAudit(b));
@@ -681,6 +695,7 @@ export const setPayrollMappingTool: WriteTool = {
         expenseAccount: mapping.expenseAccount,
         bankAccount: mapping.bankAccount,
         preset: mapping.preset,
+        keepEmployeeTotals: mapping.keepEmployeeTotals,
       };
       const rows = mapping.columns.map((c) => ({ ...c }));
       let doc: Doc;
@@ -934,6 +949,32 @@ function logPayrollRequest(input: Record<string, unknown>) {
  */
 const runRecordable = (fyo: Fyo, decimals: number) =>
   decimals <= payrollRunDecimals(fyo);
+
+/**
+ * #103 (plan §1d, core r104): each anonymous code's totals of the W-2
+ * columns (EMPLOYEE_TOTAL_COLUMN), when the mapping keeps them. A code on
+ * several rows is added up; other columns aren't kept.
+ */
+function employeeTotalsOf(
+  sheet: PayrollSheet,
+  decimals: number
+): EmployeeTotals {
+  const by = new Map<string, Map<string, Units>>();
+  for (const row of sheet.rows) {
+    const m = by.get(row.code) ?? new Map<string, Units>();
+    for (const [c, v] of Object.entries(row.amounts))
+      if (EMPLOYEE_TOTAL_COLUMN.test(c)) m.set(c, (m.get(c) ?? 0n) + v);
+    by.set(row.code, m);
+  }
+  return Object.fromEntries(
+    [...by.entries()].map(([code, m]) => [
+      code,
+      Object.fromEntries(
+        [...m.entries()].map(([c, v]) => [c, show(v, decimals)])
+      ),
+    ])
+  );
+}
 
 /** A dry run's checks, as recordPayrollRun would store them. */
 async function previewChecks(
@@ -1223,6 +1264,10 @@ export const importPayrollRunTool: WriteTool = {
             journalEntry: accrual,
             netPayment: net,
             sheetSha256: hash,
+            // #103 §1d: each code's W-2 columns, only by the company's choice.
+            employeeTotals: mapping.keepEmployeeTotals
+              ? employeeTotalsOf(sheet, decimals)
+              : null,
           })
         : null;
       await call.attach(JOURNAL_ENTRY, accrual);

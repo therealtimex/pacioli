@@ -780,6 +780,10 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'payroll-liabilities',
   'deposit-schedule',
   'form-941',
+  // #103 (core r104): the year's Form 940 and the W-3's totals; the view
+  // drops each W-2 by code (nothing per person).
+  'form-940',
+  'w2-totals',
   'bank',
   'bank-lines',
   'stock-ledger',

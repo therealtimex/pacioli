@@ -513,6 +513,9 @@ test('5. refused: outside the US, a year the table lacks, a bad input', async (t
     ['get_form_941', { year: 2026, quarter: 1 }],
     ['get_deposit_schedule', { year: 2026 }],
     ['get_payroll_liabilities', { from: '2026-01-01', to: '2026-03-31' }],
+    // core r104.
+    ['get_form_940', { year: 2026 }],
+    ['get_w2_totals', { year: 2026 }],
   ] as const) {
     const e = await refusal(vn, tool, input as Any);
     t.deepEqual(
@@ -525,6 +528,9 @@ test('5. refused: outside the US, a year the table lacks, a bad input', async (t
   for (const [tool, input, field] of [
     ['get_form_941', { year: 2024, quarter: 1 }, 'year'],
     ['get_deposit_schedule', { year: 2027 }, 'year'],
+    // core r104: 2027 waits for Publication 15 (2027) and DOL's list.
+    ['get_form_940', { year: 2027 }, 'year'],
+    ['get_w2_totals', { year: 2027 }, 'year'],
   ] as const) {
     const e = await refusal(ex.fyo, tool, input as Any);
     t.deepEqual(
@@ -562,6 +568,31 @@ test('5. refused: outside the US, a year the table lacks, a bad input', async (t
   }
 });
 
+test('5b. get_form_940 and get_w2_totals (core r104): previews from the same books, the 941s tied', async (t) => {
+  const f = await read(ex.fyo, 'get_form_940', {
+    year: 2026,
+    asOf: '2026-05-01',
+  });
+  t.deepEqual(
+    [f.preview, f.applies, f.year, f.runs.length > 0],
+    [true, true, 2026, true],
+    'get_form_940: a preview, with the runs'
+  );
+  t.ok(
+    f.ties.some((x: Any) => x.tie === 'bases' && x.ok === false),
+    'these runs have no futa_wages: the bases tie says so, by run'
+  );
+  const w = await read(ex.fyo, 'get_w2_totals', { year: 2026 });
+  t.equal(w.preview, true, 'get_w2_totals: a preview');
+  for (const k of ['box_1', 'box_2', 'box_3', 'box_5'])
+    t.equal(
+      w.ties.find((x: Any) => x.tie === k)?.ok,
+      true,
+      `${k} ties to the four 941s`
+    );
+  t.equal(w.employees, null, 'no W-2 per code: not chosen');
+});
+
 test('6. the views: owner reads each; the agent key is refused; no key 401', async (t) => {
   const asks: [string, Record<string, string>, string][] = [
     ['form-941', { year: '2026', quarter: '1', asOf: '2026-05-01' }, 'form941'],
@@ -571,6 +602,9 @@ test('6. the views: owner reads each; the agent key is refused; no key 401', asy
       { from: '2026-01-01', to: '2026-03-31' },
       'payrollLiabilities',
     ],
+    // core r104.
+    ['form-940', { year: '2026', asOf: '2026-05-01' }, 'form940'],
+    ['w2-totals', { year: '2026' }, 'w2Totals'],
   ];
   for (const [route, query, key] of asks) {
     t.ok((VIEW_ROUTES as readonly string[]).includes(route), `${route} listed`);
@@ -598,11 +632,14 @@ test('6. the views: owner reads each; the agent key is refused; no key 401', asy
   );
 });
 
-test("7. lead's condition: nothing per person in any of the three views", async (t) => {
+test("7. lead's condition: nothing per person in any of the five views", async (t) => {
   const asks: [string, Record<string, string>][] = [
     ['payroll-liabilities', { from: '2026-01-01', to: '2026-06-30' }],
     ['form-941', { year: '2026', quarter: '1', asOf: '2026-05-01' }],
     ['deposit-schedule', { year: '2026' }],
+    // core r104: the W-3's totals only; each W-2 by code stays with the tool.
+    ['form-940', { year: '2026' }],
+    ['w2-totals', { year: '2026' }],
   ];
   for (const [route, query] of asks) {
     const r = await view(ex.fyo, route, query);

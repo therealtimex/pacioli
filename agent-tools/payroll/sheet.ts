@@ -264,6 +264,11 @@ export interface Mapping {
    *  pay date (#103 F). */
   preset: string | null;
   columns: MappingColumn[];
+  /**
+   * #103 (plan §1d, core r104): the company keeps each anonymous code's
+   * W-2 totals on its runs (us-payroll only). Off by default.
+   */
+  keepEmployeeTotals: boolean;
 }
 
 export interface EntryLine {

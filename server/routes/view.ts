@@ -107,6 +107,9 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'payroll-liabilities': '/api/view/payroll-liabilities',
   'deposit-schedule': '/api/view/deposit-schedule',
   'form-941': '/api/view/form-941',
+  // #103 (core r104).
+  'form-940': '/api/view/form-940',
+  'w2-totals': '/api/view/w2-totals',
   bank: '/api/view/bank',
   'bank-lines': '/api/view/bank/lines',
   'agent-actions': '/api/view/agent-actions',

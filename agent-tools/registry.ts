@@ -110,8 +110,10 @@ import {
 } from './tools/usScheduleC';
 import {
   getDepositScheduleTool,
+  getForm940Tool,
   getForm941Tool,
   getPayrollLiabilitiesTool,
+  getW2TotalsTool,
 } from './tools/usPayrollTaxes';
 import {
   getDonorAcknowledgmentCheckTool,
@@ -506,6 +508,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getPayrollLiabilitiesTool,
     getDepositScheduleTool,
     getForm941Tool,
+    // #103 (core r104): the year's Form 940 and W-2/W-3 totals, previews.
+    getForm940Tool,
+    getW2TotalsTool,
     listAgentActions,
     importBankStatement,
     listUnreconciledBankLinesTool,

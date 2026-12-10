@@ -400,6 +400,10 @@ const VIEWER_ALLOWED = new Set([
     'payroll-liabilities',
     'deposit-schedule',
     'form-941',
+    // #103 (core r104): the year's Form 940 and the W-3's totals; the
+    // view drops each W-2 by code.
+    'form-940',
+    'w2-totals',
     // task 112b (the lead's decision, 2026-12-09): a household's page,
     // read-only like the other books; its PDF and tax status stay refused.
     'household',
