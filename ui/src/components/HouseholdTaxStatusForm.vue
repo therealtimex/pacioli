@@ -89,7 +89,11 @@ async function save() {
           data-test="household-tax-status-choice"
           @change="status = s"
         />
-        {{ t(`household.taxStatusName.${s}`) }}
+        <!-- ui r152 (verifier v0.4.10 S4-1): the words beside the radio,
+             wrapping in their own box (vi at 390 put them under it). -->
+        <span class="min-w-0 flex-1" data-test="radio-words">{{
+          t(`household.taxStatusName.${s}`)
+        }}</span>
       </label>
       <FieldError v-if="tried && !status" field="householdTaxStatus">{{
         t('household.taxStatusRequired')
