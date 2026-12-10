@@ -1905,6 +1905,124 @@ test('116-4 (verifier-2 r128 S3 2): S2b over a closed year still reads its reven
   t.end();
 });
 
+/* ------------------------------------------------------------------ */
+/* r131 (lead): verifier-2 r128's S4 pins                               */
+/* ------------------------------------------------------------------ */
+
+test('r131 (verifier-2 r128 S4 1, Q3): a cost shared over three credits, the shares rounding; the last takes the rest', async (t) => {
+  const Q = await company();
+  await setGroup(Q, 'deduction', 'taxableIncome', '2027-01-01');
+  // 100,000 of cost and 10,000 of input VAT against three credits of
+  // 37,000, 37,000 and 36,000: the cost's share of each is 100/110 of it,
+  // 33,636.36…, 33,636.36… and 32,727.27…; whole đồng, the last the rest.
+  const v = await journal(Q, '2027-02-10', 'Chi phí chia ba', [
+    ['6422', 100],
+    ['1331', 10],
+    ['334', -37],
+    ['2141', -37],
+    ['331', -36],
+  ]);
+  const b = await book(Q, 'VN-S2b-DNSN', '2027-01-01', '2027-12-31');
+  const kind = (k: string) =>
+    b.sections
+      .find((x: Any) => x.key === `cost|${k}`)
+      .rows.filter((r: Any) => r.kind === 'entry')
+      .map((r: Any) => [r.cells.voucherNo, r.cells.amount]);
+  t.deepEqual(
+    [kind('b'), kind('c'), kind('d'), ties(b)],
+    [
+      [[v, '33636.00']],
+      [[v, '33636.00']],
+      [[v, '32728.00']],
+      [
+        ['revenue-equals-ledger', true],
+        ['costs-equal-ledger', true],
+        ['tax-due-equals-trial-balance', true],
+      ],
+    ],
+    'wages 33,636 (b), depreciation 33,636 (c), the supplier the rest, 32,728 (d): 100,000 in all'
+  );
+  t.end();
+});
+
+test('r131 (verifier-2 r128 S4 2): a stock row with a value and no quantity is read as a price difference', async (t) => {
+  const P = await company();
+  await setGroup(P, 'deduction', 'taxableIncome', '2027-01-01');
+  await P.singles.AccountingSettings!.setAndSync('enableInventory', true);
+  await P.doc
+    .getNewDoc(ModelNameEnum.Item, {
+      name: 'Đường',
+      rate: 30000,
+      trackItem: true,
+      unit: 'Unit',
+      incomeAccount: await leaf(P, '5111'),
+      expenseAccount: await leaf(P, '632'),
+    })
+    .sync();
+  const d = P.doc.getNewDoc(ModelNameEnum.StockMovement, {
+    movementType: 'MaterialReceipt',
+    date: new Date('2027-03-01T10:00:00'),
+  });
+  await d.append('items', {
+    item: 'Đường',
+    toLocation: 'Stores',
+    quantity: 10,
+    rate: 30000,
+  });
+  await d.sync();
+  await d.submit();
+  // No document writes one today; a landed cost would. Written by hand: a
+  // stock ledger row of 5,000 with no quantity, and its journal entry.
+  const je = await journal(P, '2027-03-05', 'Chi phí vận chuyển nhập kho', [
+    ['1561', 5],
+    ['331', -5],
+  ]);
+  await P.db.insert(ModelNameEnum.StockLedgerEntry, {
+    name: 'SLE-VALUE-ONLY-131',
+    date: new Date('2027-03-05T10:00:00'),
+    item: 'Đường',
+    location: 'Stores',
+    quantity: 0,
+    rate: 0,
+    value: 5000,
+    referenceType: 'JournalEntry',
+    referenceName: je,
+    created: new Date('2027-03-05T10:00:00'),
+    createdBy: 'Administrator',
+    modified: new Date('2027-03-05T10:00:00'),
+    modifiedBy: 'Administrator',
+  });
+  const b = await book(P, 'VN-S2c-DNSN', '2027-03-01', '2027-03-31');
+  t.deepEqual(
+    [
+      b.sections[0].rows.map((r: Any) => [
+        r.kind,
+        r.cells.voucherNo,
+        r.cells.inQuantity,
+        r.cells.inValue,
+        r.cells.outQuantity,
+        r.cells.outValue,
+        r.cells.balanceQuantity,
+        r.cells.balanceValue,
+      ]),
+      ties(b),
+    ],
+    [
+      [
+        ['opening', '', '', '', '', '', '0', '0.00'],
+        ['entry', d.name, '10', '300000.00', '', '', '10', '300000.00'],
+        ['entry', je, '', '', '0', '0.00', '10', '300000.00'],
+        ['total', '', '10', '300000.00', '0', '0.00', '', ''],
+        ['priceDifference', '', '', '', '', '5000.00', '', ''],
+        ['closing', '', '', '', '', '', '10', '300000.00'],
+      ],
+      [['stock-value-equals-trial-balance', true]],
+    ],
+    "today's reading, kept (verifier-2's note): the row goes out 0 at 0.00, and its 5,000 is the difference row's, so the book still ties"
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close();
   t.end();
