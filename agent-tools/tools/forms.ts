@@ -36,7 +36,8 @@ import {
   TOTAL_CODE,
 } from '../forms/accountTable';
 import { formWhen, printedCell } from '../forms/cells';
-import { evaluateForm, EvaluatedForm } from '../forms/engine';
+import { evaluateForm, EvaluatedForm, interimOf } from '../forms/engine';
+import { interimPeriodOf, interimPeriodsOf } from '../forms/interim';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { createHash } from 'crypto';
@@ -158,18 +159,53 @@ const listFormsInput = s.object({
       "agent r191: judge `applies` by the organization type in force on this day (a position form's asOf, or a period's last day), and name it (`asOf`, `organizationType` in the answer). Without it, today's type, and the answer is as before."
     )
   ),
+  fromDate: s.optional(
+    s.date(
+      '#110 (core2 r135): with toDate, the period asked for: an interim statement (`interim`) applies only when it is a quarter of the fiscal year or its first half (`forPeriod`). The type is judged on toDate unless asOf is given.'
+    )
+  ),
+  toDate: s.optional(s.date('#110 (core2 r135): the period’s last day.')),
 });
 
 export const listStatutoryFormsTool: ReadTool = {
   name: 'list_statutory_forms',
   kind: 'read',
   description:
-    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN, B02-DNN, B03-DNN and F01-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart; Circular 133\'s forms don\'t apply to a company on Circular 99, organization type tt99, #110, nor to a type that keeps that chart hidden underneath and its own circular\'s books: a household business, organization type household, or a micro-enterprise, micro). Read one with get_statutory_form.',
+    "The statutory forms the regional packs define (e.g. Vietnam's B01a-DNN, B02-DNN, B03-DNN and F01-DNN under Circular 133, India's Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind (\"position\": at a date, give asOf; \"period\": give fromDate and toDate), columns, status (\"preview\" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart; Circular 133's forms don't apply to a company on Circular 99, organization type tt99, #110, nor to a type that keeps that chart hidden underneath and its own circular's books: a household business, organization type household, or a micro-enterprise, micro). #110 (core2 r135): Circular 99's interim statements, the full set (VN-B01a-DN, VN-B02a-DN, VN-B03a-DN), for a tt99 company, carry `interim: true` and, with a day (asOf or toDate), `periods`: that fiscal year's quarters (Q1–Q4, counted from its first day) and its first half (H1), {key, name, fromDate, toDate} (Circular 99, Art. 15(2)); with fromDate and toDate, `forPeriod` says whether that is one of them, and `applies` is false when it isn't. Read one with get_statutory_form.",
   input: listFormsInput,
   async run(ctx, input: InferShape<typeof listFormsInput.shape>) {
-    const at: AppliesAt = input.asOf ? { asOf: input.asOf } : {};
+    if (!!input.fromDate !== !!input.toDate) {
+      throw fieldError(
+        input.fromDate ? 'toDate' : 'fromDate',
+        'give fromDate and toDate together'
+      );
+    }
+    if (input.fromDate && input.toDate && input.toDate < input.fromDate) {
+      throw fieldError(
+        'toDate',
+        `must be on or after fromDate (${input.fromDate})`
+      );
+    }
+    const dayOf = input.asOf ?? input.toDate;
+    const at: AppliesAt = dayOf ? { asOf: dayOf } : {};
+    // #110 (core2 r135): the period asked, if any, and the fiscal year's
+    // interim periods (on its last day, else today).
+    const period =
+      input.fromDate && input.toDate
+        ? await interimPeriodOf(ctx.fyo, input.fromDate, input.toDate)
+        : null;
+    const periods = (dayOf ? await interimPeriodsOf(ctx.fyo, dayOf) : []).map(
+      (p) => ({
+        key: p.key,
+        name: p.name,
+        fromDate: p.fromDate,
+        toDate: p.toDate,
+      })
+    );
     const entries = new Map<string, Record<string, unknown>>();
     for (const def of STATUTORY_FORMS) {
+      const typeApplies = await formApplies(ctx.fyo, def, at);
+      const forPeriod = input.fromDate ? !!period : undefined;
       entries.set(def.id, {
         id: def.id,
         country: def.country,
@@ -187,7 +223,17 @@ export const listStatutoryFormsTool: ReadTool = {
           label: c.label,
           lines: c.lines,
         })),
-        applies: await formApplies(ctx.fyo, def, at),
+        applies: typeApplies && (!def.interim || forPeriod !== false),
+        // #110 (core2 r135): an interim statement, for a quarter of the
+        // fiscal year (the fourth too) or its first half; `forPeriod`
+        // when a period was asked, and that fiscal year's `periods`.
+        ...(def.interim
+          ? {
+              interim: true,
+              ...(forPeriod !== undefined ? { forPeriod } : {}),
+              ...(dayOf ? { periods } : {}),
+            }
+          : {}),
       });
     }
     // #108: the account tables (F01-DNN): checks compare two columns.
@@ -215,9 +261,13 @@ export const listStatutoryFormsTool: ReadTool = {
       });
     }
     const forms = ALL_FORM_IDS.map((id) => entries.get(id)!);
-    if (!input.asOf) return { count: forms.length, forms };
+    const asked = input.fromDate
+      ? { fromDate: input.fromDate, toDate: input.toDate }
+      : {};
+    if (!dayOf) return { count: forms.length, forms };
     return {
-      asOf: input.asOf,
+      asOf: dayOf,
+      ...asked,
       organizationType: await typeAt(ctx.fyo, at),
       count: forms.length,
       forms,
@@ -418,7 +468,27 @@ export async function readStatutoryForm(
     );
   }
   await assertFormForCompany(ctx.fyo, def, def.id, args.asOf ?? args.toDate);
-  if (def.kind === 'position' && (args.fromDate || args.toDate)) {
+  // #110 (core2 r135): an interim statement takes its period, whatever
+  // its kind, and only a quarter or the first half.
+  const interimDef = !table && (def as FormDefinition).interim;
+  if (interimDef) {
+    if (args.asOf) {
+      throw fieldError(
+        'asOf',
+        `${def.id} is an interim statement, for a quarter or the first half of the fiscal year: give fromDate and toDate, not asOf`
+      );
+    }
+    if (!args.fromDate || !args.toDate) {
+      throw fieldError(
+        args.fromDate ? 'toDate' : 'fromDate',
+        'is required for this form'
+      );
+    }
+    await interimOf(ctx, def as FormDefinition, {
+      fromDate: args.fromDate,
+      toDate: args.toDate,
+    });
+  } else if (def.kind === 'position' && (args.fromDate || args.toDate)) {
     throw fieldError(
       'fromDate',
       `${def.id} is at a date: give asOf, not fromDate/toDate`
@@ -430,7 +500,7 @@ export async function readStatutoryForm(
       `${def.id} is for a period: give fromDate and toDate, not asOf`
     );
   }
-  if (def.kind === 'position' && !args.asOf)
+  if (def.kind === 'position' && !args.asOf && !interimDef)
     throw fieldError('asOf', 'is required for this form');
   if (def.kind === 'period' && (!args.fromDate || !args.toDate)) {
     throw fieldError(
@@ -450,7 +520,7 @@ export async function readStatutoryForm(
   }
   const form = def as FormDefinition;
   const formArgs =
-    form.kind === 'position'
+    form.kind === 'position' && !form.interim
       ? { asOf: args.asOf ?? '' }
       : { fromDate: args.fromDate ?? '', toDate: args.toDate ?? '' };
   return { def: form, out: await evaluateForm(ctx, form, formArgs) };
@@ -460,7 +530,7 @@ export const getStatutoryFormTool: ReadTool = {
   name: 'get_statutory_form',
   kind: 'read',
   description:
-    "Evaluate a statutory form (list_statutory_forms) from the live ledger: for a position form give asOf, for a period form fromDate and toDate. Its columns follow the form (Vietnam B01a: Số cuối năm at asOf, Số đầu năm at the previous fiscal year's end; B02: Năm nay, Năm trước = the same dates a year earlier). Every line has its code, labels (local and English), note, the amount per column, its `source` as the form defines it (accounts by code with a measure and side, a formula over other lines, a statement tool's figure, or none with the reason), and `trace`: per column, the accounts (and parties) and amounts it was built from, so an accountant can check the mapping. Account figures come from get_trial_balance (live rows, company currency; by party for accounts split by sign; without closing entries for a period form that says so), statement figures from the statement tools, and cash flow figures (B03-DNN) from get_cash_flow_statement's lines and accounts; a line only a check reads has checkOnly: true and is not printed. An account table (VN-F01-DNN, form.layout \"accountTable\") has one line per account (code = the account number) from get_trial_balance_tt133, levels 1 and 2, then the total TC, in six columns (openingDebit, openingCredit, periodDebit, periodCredit, closingDebit, closingCredit); its checks compare two columns of TC (`columns`). `checks` holds the ties the form declares (e.g. B01a 200 = 500: total assets = total sources), each with `ties` (every column), `difference` (lines[0] − lines[1], current column) and `byColumn` (a column's `note`, local and English, when the check says why it can't tie there, e.g. the books start inside that period, after its first day); a page shows them as they are, and a check that does not tie points at `leftOut` or `coverage`. `coverage` lists the chart accounts no line takes (`unmapped`), takes twice on the same side (`overlapping`) or on one side only (`oneSided`); `leftOut` the unmapped ones with figures in a column. `form.status` is \"preview\" until a local accountant has reviewed it. A form not for the company's organization type (Circular 133's forms on a Circular 99 company, tt99) is refused: BUSINESS_RULE_VIOLATION, details.reason FORM_NOT_FOR_ORGANIZATION_TYPE. format \"csv\": the form in its own layout and language. A Circular 58 form (VN-B01-DNSN, VN-B02-DNSN) whose date or period touches a fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2) answers with `regime` {tt132: the years, question, note}, but its CSV is refused: BUSINESS_RULE_VIOLATION, details.reason TT132_YEAR_NOT_PRINTED (agent r195).",
+    "Evaluate a statutory form (list_statutory_forms) from the live ledger: for a position form give asOf, for a period form fromDate and toDate. Its columns follow the form (Vietnam B01a: Số cuối năm at asOf, Số đầu năm at the previous fiscal year's end; B02: Năm nay, Năm trước = the same dates a year earlier). Every line has its code, labels (local and English), note, the amount per column, its `source` as the form defines it (accounts by code with a measure and side, a formula over other lines, a statement tool's figure, or none with the reason), and `trace`: per column, the accounts (and parties) and amounts it was built from, so an accountant can check the mapping. Account figures come from get_trial_balance (live rows, company currency; by party for accounts split by sign; without closing entries for a period form that says so), statement figures from the statement tools, and cash flow figures (B03-DNN) from get_cash_flow_statement's lines and accounts; a line only a check reads has checkOnly: true and is not printed. An account table (VN-F01-DNN, form.layout \"accountTable\") has one line per account (code = the account number) from get_trial_balance_tt133, levels 1 and 2, then the total TC, in six columns (openingDebit, openingCredit, periodDebit, periodCredit, closingDebit, closingCredit); its checks compare two columns of TC (`columns`). `checks` holds the ties the form declares (e.g. B01a 200 = 500: total assets = total sources), each with `ties` (every column), `difference` (lines[0] − lines[1], current column) and `byColumn` (a column's `note`, local and English, when the check says why it can't tie there, e.g. the books start inside that period, after its first day); a page shows them as they are, and a check that does not tie points at `leftOut` or `coverage`. `coverage` lists the chart accounts no line takes (`unmapped`), takes twice on the same side (`overlapping`) or on one side only (`oneSided`); `leftOut` the unmapped ones with figures in a column. `form.status` is \"preview\" until a local accountant has reviewed it. A form not for the company's organization type (Circular 133's forms on a Circular 99 company, tt99) is refused: BUSINESS_RULE_VIOLATION, details.reason FORM_NOT_FOR_ORGANIZATION_TYPE. format \"csv\": the form in its own layout and language. A Circular 58 form (VN-B01-DNSN, VN-B02-DNSN) whose date or period touches a fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2) answers with `regime` {tt132: the years, question, note}, but its CSV is refused: BUSINESS_RULE_VIOLATION, details.reason TT132_YEAR_NOT_PRINTED (agent r195). #110 (core2 r135): an interim statement (VN-B01a-DN, VN-B02a-DN, VN-B03a-DN) takes fromDate and toDate, one quarter of the fiscal year (the fourth too) or its first half, even B01a-DN (at toDate); any other period is refused, BUSINESS_RULE_VIOLATION with details.reason NOT_AN_INTERIM_PERIOD and the year's `periods`; asOf is refused. Its columns are labelled for the period (\"Quý II - Năm nay\", \"6 tháng đầu năm - Năm nay\"): B01a-DN Số cuối quý and Số đầu năm, B02a-DN the period, a year earlier, the year to date (`ytd`) and a year earlier (`ytdComparative`), B03a-DN the year to date and a year earlier. B01a-DN's 420b is the period's profit after tax (its income and expense without closing entries) and 420a the rest of 420. The answer's `interim`: the period (key, kind quarter or half, dates, name) and `readings`, where the circular is unclear, the reading shown in owner words with its question id.",
   input: formInput,
   async run(ctx, args: InferShape<typeof formInput.shape>) {
     const read = await readStatutoryForm(ctx, args);

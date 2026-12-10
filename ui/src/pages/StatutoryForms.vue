@@ -12,9 +12,11 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   coverageCount,
+  formDates,
   formParams,
   formTieProblems,
   formTypeOf,
+  interimPeriodIn,
   isOtherTypeForm,
   tieLines,
   hasTrace,
@@ -22,6 +24,7 @@ import {
   traceFor,
   type FormLine,
   type FormSummary,
+  type InterimPeriodChoice,
   type StatutoryForm,
 } from '../lib/reports';
 import { csvFileName } from '../lib/statements';
@@ -274,13 +277,50 @@ const params = (format?: string) => {
   const f = chosen.value!;
   return {
     form: f.id,
-    ...formParams(f.kind, period.value.from, period.value.to),
+    ...formParams(formDates(f), period.value.from, period.value.to),
     format,
   };
 };
+/**
+ * core2 r135 (issue 110): an interim statement and the page's period: one
+ * of its quarters or the first half, else null (the form isn't read; the
+ * page offers the periods instead).
+ */
+const interimChoice = computed(() =>
+  chosen.value?.interim
+    ? interimPeriodIn(chosen.value, period.value.from, period.value.to)
+    : null
+);
+const interimOff = computed(
+  () => !!chosen.value?.interim && !interimChoice.value
+);
+/** A period's name in the page's language (the form's own in Vietnamese). */
+const interimName = (p: Pick<InterimPeriodChoice, 'key' | 'name'>) =>
+  session.lang === 'vi' ? p.name.local : t(`forms.interim.period.${p.key}`);
+function chooseInterim(p: InterimPeriodChoice) {
+  void router.replace({
+    query: { ...route.query, from: p.fromDate, to: p.toDate },
+  });
+}
+/**
+ * A reading where the circular is unclear, in the page's language: its
+ * words from the server in Vietnamese and English, the page's own for the
+ * other languages (by the question; the id is never shown).
+ */
+const READING_KEYS: Record<string, string> = {
+  'Q-110-5': 'halfYearColumns',
+  'Q-110-8': 'total100',
+};
+const readingText = (r: { question: string; words: { local: string; en: string } }) =>
+  session.lang === 'vi'
+    ? r.words.local
+    : session.lang === 'en' || !READING_KEYS[r.question]
+    ? r.words.en
+    : t(`forms.interim.reading.${READING_KEYS[r.question]}`);
 const form = useLoad(async () => {
   const f = chosen.value;
   if (!f || f.id === GSTR1_ID) return null;
+  if (interimOff.value) return null;
   try {
     return (
       await api.view<{ statutoryForm: StatutoryForm }>(
@@ -330,7 +370,7 @@ function formFileName(ext: 'csv' | 'pdf'): string {
   if (!f) return `form.${ext}`;
   return csvFileName(
     f.id,
-    f.kind === 'period' ? period.value.from : null,
+    formDates(f) === 'period' ? period.value.from : null,
     period.value.to
   ).replace(/\.csv$/, `.${ext}`);
 }
@@ -342,7 +382,7 @@ async function savePdf() {
     const f = chosen.value;
     const p = await api.formPdf(token(), {
       form: f.id,
-      ...formParams(f.kind, period.value.from, period.value.to),
+      ...formParams(formDates(f), period.value.from, period.value.to),
     });
     downloadBytes(p.bytes, formFileName('pdf'));
   } catch (err) {
@@ -539,7 +579,8 @@ watch(
   }
 );
 watch(
-  () => `${chosen.value?.id ?? ''} ${period.value.from} ${period.value.to}`,
+  () =>
+    `${chosen.value?.id ?? ''} ${period.value.from} ${period.value.to} ${interimOff.value ? 1 : 0}`,
   () => {
     open.value = new Set();
     void form.load();
@@ -656,7 +697,7 @@ watch(
         </Select>
       </div>
       <PeriodPicker
-        v-if="chosen?.kind === 'period'"
+        v-if="chosen && formDates(chosen) === 'period'"
         :from="period.from"
         :to="period.to"
       />
@@ -681,12 +722,12 @@ watch(
         }}</Button>
       </form>
       <CsvButton
-        v-if="chosen && !isGstr1 && !tt132Form && !printWaits"
+        v-if="chosen && !isGstr1 && !tt132Form && !printWaits && !interimOff"
         :fetch-csv="csv"
         :file-name="formFileName('csv')"
       />
       <Button
-        v-if="chosen && !isGstr1 && canPdf && !tt132Form && !printWaits"
+        v-if="chosen && !isGstr1 && canPdf && !tt132Form && !printWaits && !interimOff"
         variant="outline"
         size="sm"
         :loading="pdfBusy"
@@ -699,6 +740,31 @@ watch(
       pdfError
     }}</Alert>
 
+    <!-- core2 r135 (issue 110): an interim statement's periods, in its
+         fiscal year: a quarter (the fourth too) or the first half. -->
+    <div
+      v-if="chosen?.interim && chosen.periods?.length"
+      class="flex flex-wrap items-center gap-2"
+      role="group"
+      :aria-label="t('forms.interim.periods')"
+      data-test="form-interim-periods"
+    >
+      <span class="text-sm">{{ t('forms.interim.periods') }}</span>
+      <Button
+        v-for="p in chosen.periods"
+        :key="p.key"
+        type="button"
+        size="sm"
+        :variant="interimChoice?.key === p.key ? 'primary' : 'outline'"
+        :aria-pressed="interimChoice?.key === p.key ? 'true' : 'false'"
+        :data-period="p.key"
+        @click="chooseInterim(p)"
+        >{{ interimName(p) }}</Button
+      >
+    </div>
+    <Alert v-if="interimOff" tone="info" data-test="form-interim-off">{{
+      t('forms.interim.choosePeriod', { form: chosen?.name.local ?? '' })
+    }}</Alert>
     <Alert v-if="otherType" tone="info" data-test="forms-other-type">{{
       otherTypeText(otherType)
     }}</Alert>
@@ -722,6 +788,28 @@ watch(
         </p>
       </Alert>
 
+      <!-- core2 r135 (issue 110): the interim period read, and where the
+           circular is unclear, the reading shown, as a question for the
+           owner's accountant. -->
+      <template v-if="form.data.value.interim">
+        <p class="text-sm" data-test="form-interim">
+          {{
+            t('forms.interim.reads', {
+              period: interimName(form.data.value.interim),
+              from: day(form.data.value.interim.fromDate),
+              to: day(form.data.value.interim.toDate),
+            })
+          }}
+        </p>
+        <p
+          v-for="r in form.data.value.interim.readings"
+          :key="r.question"
+          class="text-sm"
+          data-test="form-interim-reading"
+        >
+          {{ readingText(r) }}
+        </p>
+      </template>
       <!-- Product/UX r149 S2-2: a DNSN statement over a Circular 132 year:
            the figures on screen, not printed, in the books' words; no
            Circular 58 filing line. -->

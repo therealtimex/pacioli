@@ -43,7 +43,14 @@ export type FormColumn =
   | 'periodOpening'
   | 'increase'
   | 'decrease'
-  | 'periodClosing';
+  | 'periodClosing'
+  /**
+   * #110 (core2 r135), an interim form's year to date: the fiscal year's
+   * first day to the period's last (Circular 99's "Luỹ kế từ đầu năm đến
+   * cuối quý này"), and the same dates a year earlier.
+   */
+  | 'ytd'
+  | 'ytdComparative';
 
 /** #108: the period form's movement columns (one period, four figures). */
 export const MOVEMENT_COLUMNS: readonly FormColumn[] = [
@@ -129,6 +136,19 @@ export interface AccountTerm {
    * the income and expense accounts, is one figure, not their gross sums.
    */
   groupNet?: boolean;
+  /**
+   * #110 (core2 r135): the term is read in these columns only (B01a-DN's
+   * 420b: the quarter's profit in `current`, the annual reading in
+   * `opening`).
+   */
+  columns?: FormColumn[];
+  /**
+   * #110 (core2 r135), an interim position form (B01a-DN): the term's
+   * movement over the reporting period (the quarter, or the first half),
+   * not at the column's date; the opening entries that start the books in
+   * it are balances brought in, never a movement.
+   */
+  reportingPeriod?: true;
 }
 
 export type StatementName =
@@ -334,6 +354,24 @@ export interface FormDefinition {
   lines: FormLine[];
   /** Ties the form must hold (see FormCheck). */
   checks?: FormCheck[];
+  /**
+   * #110 (core2 r135), Circular 99's interim statements (Art. 15(2)): read
+   * for one quarter of the fiscal year (the fourth too) or its first half,
+   * given as fromDate..toDate whatever the kind (a position form is at
+   * toDate); any other period is refused, and list_statutory_forms says
+   * which periods it is for. Column labels may say `{period}` ("Quý II",
+   * "6 tháng đầu năm") and `{unit}` ("quý", "kỳ"). `readings`: where the
+   * text is silent or unclear, the reading shown, in owner words, with the
+   * question (an id for the team, never shown to an owner).
+   */
+  interim?: {
+    readings: {
+      question: string;
+      words: Label;
+      /** Said only for this kind of period (the first half's columns). */
+      on?: 'quarter' | 'half';
+    }[];
+  };
   /**
    * #108: `transposed` prints the lines as columns and the columns as rows
    * (CSV, PDF), as B09-DNN's owners' equity table is laid out; the result
