@@ -381,10 +381,16 @@ for (const lang of LANGS) {
 
 test('ui r148 4b: Companies (a new company): the same ids, and the line', (t) => {
   const vue = fs.readFileSync(path.join(pages, 'Companies.vue'), 'utf8');
-  t.ok(
-    /companies-chart-of-type companies-type-brings companies-chart-later/.test(
-      vue
-    ) && /'companies-chart-of-type companies-chart-later'/.test(vue),
+  // ui r149: the ids as a list (the micro note joins them), in this order.
+  const first = /:aria-describedby="([^"]*)"/.exec(vue)?.[1] ?? '';
+  t.deepEqual(
+    [...first.matchAll(/'(companies-[a-z-]+)'/g)].map((x) => x[1]),
+    [
+      'companies-chart-of-type',
+      'companies-type-brings',
+      'companies-micro-eligibility',
+      'companies-chart-later',
+    ],
     'the type field names the chart, brings and chart-later lines'
   );
   t.ok(

@@ -439,7 +439,7 @@ watch(
     />
 
     <div
-      v-if="list.data.value && hidden !== 'household'"
+      v-if="list.data.value && (hidden ? hidden === 'micro' && forms.length : true)"
       class="flex flex-wrap items-end gap-4"
     >
       <div class="space-y-1 min-w-0 max-w-full">

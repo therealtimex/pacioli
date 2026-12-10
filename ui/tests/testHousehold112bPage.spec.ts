@@ -351,6 +351,8 @@ test('task 112b 4a: Statutory forms for a household and a micro-enterprise: none
       true,
       `${type}: says why no form here is its own`
     );
+    // ui r149 (issue 116, 116-6): a micro-enterprise chooses among its own
+    // B01-DNSN and B02-DNSN (testUiR149); this list has none of them.
     t.notOk(page.one('form-choice'), `${type}: no form to choose`);
     t.notOk(
       page.one('forms-books-link'),

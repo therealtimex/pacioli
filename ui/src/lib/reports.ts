@@ -536,7 +536,7 @@ export interface FormLine {
     | { kind: 'none'; reason: string };
   amounts: Record<string, string | null>;
   trace: FormTrace[];
-  /** #108: filled in these columns only; blank (as CSV and PDF) elsewhere. */
+  /** issue 108: filled in these columns only; blank (as CSV and PDF) elsewhere. */
   onlyColumns?: string[];
   /**
    * core2 r127: who fills a line Pacioli leaves empty (B09's narrative

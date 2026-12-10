@@ -202,7 +202,7 @@ export function microBookNotes(
           x.regimeNote[lang as 'en' | 'vi' | 'pl'] ?? x.regimeNote.en
         }`
       );
-  if (m.note) out.push(lang === 'vi' ? m.note.local : m.note.en);
+  if (m.note) out.push(lang === 'vi' ? localWords(m.note) : m.note.en);
   return out;
 }
 
