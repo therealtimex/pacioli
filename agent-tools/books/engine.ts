@@ -36,6 +36,7 @@ import {
   BookColumn,
   LEDGER_BOOK_COLUMNS,
   REVENUE_BOOK_COLUMNS,
+  VAT_BOOK_COLUMNS,
 } from 'regional/books/types';
 import type { Label } from 'regional/forms/types';
 import { LedgerEntry } from 'reports/types';
@@ -57,8 +58,20 @@ import {
   tillSales,
 } from './revenue';
 import type { ToolContext } from '../types';
+import { isMicroBook, microBook, MicroBookScope } from './microSpans';
+import { taxDue, vatBook } from './vat';
 
 export type BookRowKind =
+  // #116 (116-2): S2d-DNSN's money in and out; S3b-DNSN's fixed rows.
+  | 'totalIn'
+  | 'totalOut'
+  | 'openingCarried'
+  | 'openingPayable'
+  | 'payable'
+  | 'paid'
+  | 'refunded'
+  | 'closingCarried'
+  | 'closingPayable'
   | 'opening'
   | 'movements'
   | 'entry'
@@ -90,6 +103,11 @@ export interface BookSection {
   /** The heading as one line, in the book's words. */
   heading: string;
   rows: BookRow[];
+  /**
+   * #116: documents the book read but shows in no row (S3b-DNSN's
+   * deduction, 133 against 33311 alone), so no coverage lists them.
+   */
+  alsoReads?: { referenceType: string; referenceName: string }[];
   opening: string;
   debit: string;
   credit: string;
@@ -134,6 +152,12 @@ export interface EvaluatedBook {
     amount: boolean;
   }[];
   filters: { account: string | null; party: string | null };
+  /**
+   * #116, a micro-enterprise's book (TT58): the days its tax group keeps
+   * it within the period, each span with its group(s), and the regime of
+   * its fiscal year (a TT132 year: figures shown, with the note).
+   */
+  micro?: MicroBookScope;
   sections: BookSection[];
   totals: { debit: string; credit: string };
   checks: BookCheck[];
@@ -153,7 +177,7 @@ interface ChartRow {
 }
 
 /** The chart: each account's code (its own or its nearest ancestor's), lineage and level-1 account. */
-async function chartOf(fyo: Fyo) {
+export async function chartOf(fyo: Fyo) {
   const rows = (
     (await fyo.db.getAllRaw('Account', {
       fields: ['name', 'accountNumber', 'parentAccount'],
@@ -179,7 +203,7 @@ async function chartOf(fyo: Fyo) {
   return { code, level1, lineages };
 }
 
-const takes = (
+export const takes = (
   code: string | null,
   accounts: string[],
   exclude: string[] | undefined
@@ -212,7 +236,7 @@ export function accountWords(code: string | null, name: string): string {
   return `${code} – ${own || name}`;
 }
 
-const DOCUMENT_WORDS: Record<string, string> = {
+export const DOCUMENT_WORDS: Record<string, string> = {
   SalesInvoice: 'Bán hàng',
   PurchaseInvoice: 'Mua hàng',
   Payment: 'Thanh toán',
@@ -257,12 +281,18 @@ export async function evaluateBook(
     })),
     filters: { account: args.account ?? null, party: args.party ?? null },
   };
-  const body =
+  const read = (a: BookArgs) =>
     def.reads.kind === 'fixedAssets'
-      ? await assetBook(fyo, def, args)
+      ? assetBook(fyo, def, a)
       : def.reads.kind === 'revenue'
-      ? await revenueBook(ctx, def, args)
-      : await ledgerBook(ctx, def, args);
+      ? revenueBook(ctx, def, a)
+      : def.reads.kind === 'vat'
+      ? vatBook(ctx, def, a)
+      : ledgerBook(ctx, def, a);
+  // #116: a micro-enterprise's book, over the days its group keeps it.
+  const body = isMicroBook(def.id)
+    ? await microBook(ctx, def, args, read)
+    : await read(args);
   return { ...head, ...body };
 }
 
@@ -515,6 +545,11 @@ async function ledgerBook(
     const opening = g.before.reduce((a, e) => a.add(netOf(e)), zero());
     if (opening.isZero() && !g.period.length) continue;
     const [account, party] = key.split('\u0000');
+    // #116, S2d-DNSN: the section's part (cash; non-term deposits).
+    const part =
+      def.parts?.find((x) =>
+        takes(chart.code(account), x.accounts, undefined)
+      ) ?? null;
     const rows: BookRow[] = [];
     const balanceCells = (c: Record<string, string>, v: Money) => {
       c.balance = money(v);
@@ -536,14 +571,18 @@ async function ledgerBook(
       else c.debit = money(v);
     };
     const balanceRow = (c: Record<string, string>, v: Money) => {
-      // A book with a balance column puts a balance there; else in Nợ or Có.
-      if (has('balance') || has('balanceDebit')) balanceCells(c, v);
+      // A book with a balance column puts a balance there; a book in parts
+      // (S2d-DNSN, no such column) in its first amount column; else in Nợ
+      // or Có.
+      if (part) c.inflow = money(v);
+      else if (has('balance') || has('balanceDebit')) balanceCells(c, v);
       else sideCells(c, v);
     };
-    const openingLabel =
-      def.rows.openingOfYear && args.fromDate === fyStart
-        ? def.rows.openingOfYear
-        : def.rows.opening;
+    const openingLabel = part
+      ? part.rows.opening
+      : def.rows.openingOfYear && args.fromDate === fyStart
+      ? def.rows.openingOfYear
+      : def.rows.opening;
     if (openingLabel)
       fixedRow('opening', openingLabel, (c) => balanceRow(c, opening));
 
@@ -626,27 +665,38 @@ async function ledgerBook(
         last.cells.balance = money(running);
     });
     if (entries.length) closeMonth();
-    fixedRow('total', def.rows.total, (c) => {
-      c.debit = money(debit);
-      c.credit = money(credit);
-      c.inflow = money(debit);
-      c.outflow = money(credit);
-    });
-    if (def.rows.closing)
-      fixedRow('closing', def.rows.closing, (c) => balanceRow(c, running));
+    if (part) {
+      fixedRow('totalIn', part.rows.totalIn, (c) => {
+        c.inflow = money(debit);
+      });
+      fixedRow('totalOut', part.rows.totalOut, (c) => {
+        c.outflow = money(credit);
+      });
+    } else
+      fixedRow('total', def.rows.total, (c) => {
+        c.debit = money(debit);
+        c.credit = money(credit);
+        c.inflow = money(debit);
+        c.outflow = money(credit);
+      });
+    const closingLabel = part ? part.rows.closing : def.rows.closing;
+    if (closingLabel)
+      fixedRow('closing', closingLabel, (c) => balanceRow(c, running));
     bookDebit = bookDebit.add(debit);
     bookCredit = bookCredit.add(credit);
-    const headingWords = [
-      def.headings.account
-        ? `${def.headings.account.local}: ${accountWords(
-            chart.code(account),
-            account
-          )}`
-        : '',
-      def.headings.party && reads.sectionBy === 'party'
-        ? `${def.headings.party.local}: ${party || '(không có đối tượng)'}`
-        : '',
-    ].filter(Boolean);
+    const headingWords = part
+      ? [`${part.heading.local}: ${accountWords(chart.code(account), account)}`]
+      : [
+          def.headings.account
+            ? `${def.headings.account.local}: ${accountWords(
+                chart.code(account),
+                account
+              )}`
+            : '',
+          def.headings.party && reads.sectionBy === 'party'
+            ? `${def.headings.party.local}: ${party || '(không có đối tượng)'}`
+            : '',
+        ].filter(Boolean);
     sections.push({
       key: key.replace('\u0000', '|'),
       account: { name: account, code: chart.code(account) },
@@ -1054,7 +1104,11 @@ interface RevenueLine {
   sessions: Set<string>;
   invoices: Set<string>;
   /** The document of a document's line. */
-  voucher: { referenceType: string; referenceName: string; party: string } | null;
+  voucher: {
+    referenceType: string;
+    referenceName: string;
+    party: string;
+  } | null;
   net: Money;
 }
 
@@ -1102,7 +1156,7 @@ async function revenueBook(
 
   const LOCATION = 'location';
   const groups = new Map<string, Map<string, RevenueLine>>();
-  const add = (group: string, v: (typeof vouchers)[number], net: Money) => {
+  const add = (group: string, v: typeof vouchers[number], net: Money) => {
     const till = reads.lines === 'tillDay' && !!v.tillSession;
     // A day's till line before its documents.
     const key = till
@@ -1160,7 +1214,9 @@ async function revenueBook(
         ? [...l.sessions].sort().join(', ')
         : l.voucher!.referenceName;
       c.description = l.till
-        ? `Bán hàng tại quầy ngày ${ddmmyyyy(l.date)} (${l.invoices.size} hóa đơn)`
+        ? `Bán hàng tại quầy ngày ${ddmmyyyy(l.date)} (${
+            l.invoices.size
+          } hóa đơn)`
         : describe(l.voucher!);
       c.amount = money(l.net);
       rows.push({
@@ -1197,6 +1253,7 @@ async function revenueBook(
 
   const sections: BookSection[] = [];
   let bookTotal = zero();
+  let due: Awaited<ReturnType<typeof taxDue>> | null = null;
   if (!shares) {
     const companyName =
       ((await fyo.getValue('AccountingSettings', 'companyName')) as string) ||
@@ -1223,19 +1280,23 @@ async function revenueBook(
         ? -1
         : a.localeCompare(b, 'vi')
     );
+    let n = 0;
     for (const name of names) {
       const { rows, total } = entries(groups.get(name)!);
       if (!rows.length) continue;
-      rows.push(
-        fixed('groupTotal', g.total, money(total)),
-        fixed('groupVat', g.vat, g.taxNotConfirmed.local),
-        fixed('groupPit', g.pit, g.taxNotConfirmed.local)
-      );
+      n++;
+      // #116 (TT58): "Tổng cộng (n)", one number per group.
+      const totalLabel = g.numberTotals
+        ? { local: `${g.total.local} (${n})`, en: `${g.total.en} (${n})` }
+        : g.total;
+      rows.push(fixed('groupTotal', totalLabel, money(total)));
+      if (g.vat) rows.push(fixed('groupVat', g.vat, g.taxNotConfirmed.local));
+      if (g.pit) rows.push(fixed('groupPit', g.pit, g.taxNotConfirmed.local));
       bookTotal = bookTotal.add(total);
       sections.push(
         section(
           `line|${name}`,
-          `${sections.length + 1}. ${
+          `${g.lettered ? String.fromCharCode(64 + n) : n}. ${
             def.headings.businessLine?.local ?? 'Ngành nghề'
           }: ${name}`,
           rows,
@@ -1243,20 +1304,27 @@ async function revenueBook(
         )
       );
     }
-    // The tax payable is not worked out (Decree 68/2026 not read): its
-    // section's credit says so too, not "0.00" (verifier v1 S3-1).
-    sections.push({
-      ...section(
-        'payable',
-        g.payableHeading.local,
-        [
-          fixed('payableVat', g.payableVat, g.taxNotConfirmed.local),
-          fixed('payablePit', g.payablePit, g.taxNotConfirmed.local),
-        ],
-        zero()
-      ),
-      credit: g.taxNotConfirmed.local,
-    });
+    if (def.taxDue) {
+      // #116 (TT58): the tax due, from the ledger.
+      due = await taxDue(ctx, def, args);
+      sections.unshift(...due.before);
+      sections.push(...due.after);
+    } else {
+      // The tax payable is not worked out (Decree 68/2026 not read): its
+      // section's credit says so too, not "0.00" (verifier v1 S3-1).
+      sections.push({
+        ...section(
+          'payable',
+          g.payableHeading!.local,
+          [
+            fixed('payableVat', g.payableVat!, g.taxNotConfirmed.local),
+            fixed('payablePit', g.payablePit!, g.taxNotConfirmed.local),
+          ],
+          zero()
+        ),
+        credit: g.taxNotConfirmed.local,
+      });
+    }
   }
 
   // The total against the trial balance's revenue accounts, closing
@@ -1282,7 +1350,8 @@ async function revenueBook(
       {
         id: 'revenue-equals-ledger',
         label: {
-          local: 'Tổng doanh thu = số phát sinh tài khoản doanh thu (Bảng cân đối tài khoản)',
+          local:
+            'Tổng doanh thu = số phát sinh tài khoản doanh thu (Bảng cân đối tài khoản)',
           en: "The book's revenue = the revenue accounts' movements (trial balance)",
         },
         ties: ledger.eq(bookTotal),
@@ -1293,7 +1362,8 @@ async function revenueBook(
       {
         id: 'revenue-equals-till-plus-other',
         label: {
-          local: 'Tổng doanh thu = doanh số bán tại quầy đã ghi sổ + doanh thu khác',
+          local:
+            'Tổng doanh thu = doanh số bán tại quầy đã ghi sổ + doanh thu khác',
           en: "The book's revenue = the till's posted sales (from its invoices) + the other revenue",
         },
         ties: tillPlusOther.eq(bookTotal),
@@ -1305,6 +1375,7 @@ async function revenueBook(
               )}, book ${money(bookTotal)}`,
             ],
       },
+      ...(due ? [due.check] : []),
     ],
     tie: {
       till: money(till.total),
@@ -1338,6 +1409,8 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
       ? ASSET_BOOK_COLUMNS
       : def.reads.kind === 'revenue'
       ? REVENUE_BOOK_COLUMNS
+      : def.reads.kind === 'vat'
+      ? VAT_BOOK_COLUMNS
       : LEDGER_BOOK_COLUMNS;
   for (const k of keys)
     if (!allowed.includes(k))
@@ -1356,5 +1429,26 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
     !def.revenueGroups
   )
     out.push('a revenue book by business line needs its group rows');
+  // #116 (116-2): the tax due's rows replace the payable rows.
+  if (def.taxDue && def.reads.kind !== 'revenue')
+    out.push('the tax due is for a revenue book');
+  if (
+    def.revenueGroups &&
+    !def.taxDue &&
+    !(
+      def.revenueGroups.payableHeading &&
+      def.revenueGroups.payableVat &&
+      def.revenueGroups.payablePit
+    )
+  )
+    out.push(
+      'a revenue book by business line needs its payable rows, or the tax due'
+    );
+  // #116 (116-2).
+  if (def.parts && def.reads.kind !== 'accounts')
+    out.push('parts are for a book of accounts');
+  if (def.parts && def.monthly) out.push('a book in parts has no monthly rows');
+  if (def.reads.kind === 'vat' && !def.vatRows)
+    out.push('a VAT book needs its fixed rows (vatRows)');
   return out;
 }
