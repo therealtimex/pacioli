@@ -29,6 +29,7 @@ import {
 import { SHAREHOLDING } from 'models/sCorp/shareholding';
 import { ORGANIZATION_TYPE_CHANGE } from 'models/organizationType';
 import { toAgentToolError } from '../errors';
+import { listAgentToolsManifest } from '../registry';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -330,6 +331,25 @@ test('an account named Shareholder Distributions that is not Equity: refused as 
     ],
     ['JOURNAL_PARTY_NOT_ALLOWED', null, true],
     `an Expense account by that name: today's refusal (${r?.message})`
+  );
+  t.end();
+});
+
+test('core r110 (core-verify r71 S3-2): create_draft_journal_entry tells the agent about the distribution line', (t) => {
+  const tool = listAgentToolsManifest().tools.find(
+    (x) => x.name === 'create_draft_journal_entry'
+  );
+  const party = String(
+    (tool?.inputSchema as Any)?.properties?.lines?.items?.properties?.party
+      ?.description ?? ''
+  );
+  t.ok(
+    /Shareholder Distributions/.test(party) &&
+      /S corporation on the entry's date/.test(party) &&
+      /NOT_S_CORPORATION/.test(party) &&
+      /NOT_A_SHAREHOLDER/.test(party) &&
+      /other equity/.test(party),
+    `the party input names the exception (${party.slice(0, 80)}…)`
   );
   t.end();
 });
