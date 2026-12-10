@@ -649,6 +649,12 @@ export default language({
     'decide.recorded': 'Recorded: {decision} by {who} ({kind}).',
     'decide.replayed': 'This was already decided; nothing changed.',
     'decide.refused': 'The server refused the decision: {message}',
+    'decide.already.show': 'Show the decision',
+    'decide.already.askAgent': 'If the document should be reconsidered, ask the agent to request a new approval.',
+    'decide.already.rejectedOn': 'Already rejected by {name} on {date} at {time} ({zone}), on another screen. Decisions are final.',
+    'decide.already.rejected': 'Already rejected by {name} at {time} ({zone}), on another screen. Decisions are final.',
+    'decide.already.approvedOn': 'Already approved by {name} on {date} at {time} ({zone}), on another screen. Decisions are final.',
+    'decide.already.approved': 'Already approved by {name} at {time} ({zone}), on another screen. Decisions are final.',
     'decide.already': 'Already decided; it cannot be decided again here.',
     'decide.notPending':
       'This request is {status}; only a pending request can be decided.',
@@ -1406,6 +1412,7 @@ export default language({
       'This type keeps the chart of accounts, {chart}, underneath: no account is replaced, and posted entries stay where they are.',
     'settings.orgType.whatToday':
       'The change takes effect today.',
+    'settings.orgType.householdToday': 'This takes effect today: from today Circular 133’s books and forms stop for this company, and it keeps Circular 152’s household books instead.',
     'settings.orgType.state': 'Now: {type}',
     'settings.orgType.none': 'none set',
     'settings.orgType.new': 'Type',
@@ -1596,6 +1603,8 @@ export default language({
     'household.bookNote.VN-S2a-HKD': 'Revenue by business line: the line is the item’s, in the words you gave it. Revenue with no item, or an item with no line, is under “(chưa phân ngành nghề)”. No tax amounts yet: the rates (Decree 68/2026) are not confirmed.',
     'household.bookNote.VN-S2b-HKD': 'Revenue by business line, as in S2a-HKD, with only the VAT for each line: the PIT is worked out on your income, in S2c-HKD (Accounting books). No tax amounts yet: the rates (Decree 68/2026) are not confirmed.',
     'household.technicalNote': 'Notes on the layout',
+    'household.notHouseholdOn': 'On {date} this company wasn’t a household business (its type was {type}), so it can’t have a household tax status from that day. Choose a day from which it is one.',
+    'household.notHousehold': 'This company isn’t a household business (its type is {type}), so it keeps no household business books. The owner sets the type in Settings, on the organization type card.',
     'household.taxStatusRequired': 'Choose a status.',
     'household.taxStatusFrom': 'Takes effect from',
     'household.taxStatusSave': 'Save the tax status',
@@ -2417,6 +2426,7 @@ export default language({
     'forms.asOf': 'As of',
     'forms.preview':
       'Preview, needs local review: check every figure against its trace before you file it.',
+    'forms.layoutNotes': 'Notes on the layout (in English)',
     'forms.col.line': 'Line',
     'forms.col.code': 'Code',
     'forms.col.note': 'Note',

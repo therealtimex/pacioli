@@ -781,6 +781,19 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
      * #71 v2: `fn` is called after each change to the approvals made
      * through this client; the result stops it.
      */
+    /**
+     * ui r153 (issue 70): the approvals changed elsewhere (a decision refused
+     * as already decided on another screen): the same listeners, told.
+     */
+    approvalsChangedElsewhere: () => {
+      for (const fn of [...changeListeners]) {
+        try {
+          fn();
+        } catch {
+          /* a listener's failure isn't the caller's */
+        }
+      }
+    },
     onApprovalsChanged: (fn: () => void) => {
       changeListeners.add(fn);
       return () => {
