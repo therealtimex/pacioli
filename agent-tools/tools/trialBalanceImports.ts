@@ -875,6 +875,15 @@ export async function otherOpening(
   return liveOpening(fyo, ours);
 }
 
+/**
+ * An opening entry's calendar day, from the raw row (a day string) or a
+ * loaded document (a Date at local midnight): never toISOString, which
+ * gives the day before east of UTC (agent r195; pinned in r196).
+ */
+export function openingDay(v: unknown): string {
+  return calendarDateString(v) ?? String(v).slice(0, 10);
+}
+
 export type LiveOpening = { name: string; date: string; submitted: boolean };
 
 /**
@@ -904,7 +913,7 @@ export async function liveOpening(
     if (!e.cancelled && !except.has(e.name))
       return {
         name: e.name,
-        date: calendarDateString(e.date) ?? String(e.date).slice(0, 10),
+        date: openingDay(e.date),
         submitted: !!e.submitted,
       };
   return null;

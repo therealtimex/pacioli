@@ -26,6 +26,7 @@ import {
   handleViewRequest,
 } from 'agent-tools/viewHttp';
 import { invokeAgentTool } from 'agent-tools/invoke';
+import { openingDay } from 'agent-tools/tools/trialBalanceImports';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -128,6 +129,7 @@ async function refusal(p: Promise<unknown>): Promise<Any> {
       code: x.code,
       reason: x.details?.reason ?? null,
       field: x.details?.field ?? null,
+      documentDate: x.details?.documentDate ?? null,
       fields: (x.details?.fields ?? x.details?.issues ?? []).map(
         (i: Any) => i.field
       ),
@@ -361,7 +363,8 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       s27.lastFiscalYear.question?.id,
       Number(s27.lastFiscalYear.revenue),
       s27.eligibility.inputs.revenue,
-      s27.eligibility.inputs.capital,
+      Number(s27.eligibility.inputs.capital),
+      s27.eligibility.inputs.capitalAsOf,
       s27.eligibility.verdict,
       s27.eligibility.status,
       s27.citExemption.atMostByFigures,
@@ -370,17 +373,18 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
       '2026-01-01',
       '2026-12-31',
       true,
-      null,
+      false,
       null,
       'OPERATED_ALL_YEAR',
       500_000_000,
       null,
-      null,
-      'unknown',
+      500_000_000,
+      '2026-12-31',
+      'meets',
       'preview',
       true,
     ],
-    'A, set up on 2026-01-01, first posting 2026-06-15: a full year only by setup, so not known (verifier-2 r127 S3-2): a question for the owner, no figures guessed, unknown'
+    'A, set up on 2026-01-01, first posting 2026-06-15 (founded mid-year, as far as Pacioli knows): not a full year (agent r196 item 4: by the first posting, not setup); capital alone at the last quarter end; meets; the owner may still say it operated all year'
   );
   t.ok(
     /founded|operat/i.test(s27.lastFiscalYear.question?.ask?.en ?? '') &&
@@ -463,6 +467,27 @@ test('2. get_micro_status: regime, group, books, returns, eligibility and exempt
     [may.regime, may.group, !!may.missing, may.returns, may.books],
     ['TT132', null, false, [], []],
     "2026-05-10: a TT132 year, no group yet, no returns; nothing asked for, since A's group 4 is already set from 2027-01-01, the first day one may apply (tools r147b)"
+  );
+  // agent r196 item 1: before the first day a group may apply, say when
+  // it can (earliestFrom) and the group set from then (next), or what's
+  // missing (tools r147b's microBooksOn).
+  t.deepEqual(
+    [may.earliestFrom, may.next?.group, may.next?.effectiveFrom],
+    ['2027-01-01', 4, '2027-01-01'],
+    '2026-05-10: groups may apply from 2027-01-01; group 4 is set from then'
+  );
+  const none = await company();
+  const n0 = await read(none, 'get_micro_status', { asOf: '2026-05-10' });
+  t.deepEqual(
+    [
+      n0.group,
+      n0.earliestFrom,
+      n0.next,
+      !!n0.missing,
+      /2027-01-01|01\/01\/2027/.test(JSON.stringify(n0.missing ?? '')),
+    ],
+    [null, '2027-01-01', null, true, true],
+    'no group set: from when one may apply (2027-01-01), and the missing words say so'
   );
   t.deepEqual(
     [
@@ -708,6 +733,22 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
     ],
     ['CONFLICT', 'OPENING_EXISTS', true, true],
     'an opening before a live one (2027-01-05): refused, naming it and its date'
+  );
+  // agent r196 item 3 (verifier agent-verify r142 S3 N8): the day is the
+  // calendar day, east of UTC too. documentDate exactly; and a Date at
+  // local midnight (as a loaded document holds it), which toISOString would
+  // give as the day before in Ho Chi Minh City.
+  t.equal(
+    earlier?.documentDate,
+    '2027-01-05',
+    'documentDate: the calendar day'
+  );
+  t.deepEqual(
+    [openingDay(new Date(2027, 0, 5)), openingDay('2027-01-05')],
+    ['2027-01-05', '2027-01-05'],
+    `a local-midnight Date and a day string: the same day (TZ ${String(
+      process.env.TZ
+    )})`
   );
   const started = await refusal(
     write(A, 'create_draft_opening_from_tt132', {
