@@ -590,3 +590,57 @@ test('task 108b 9: words in en, vi and pl', (t) => {
     t.notOk(/#[0-9a-f]{3}\b/i.test(en[k]), `${k}: no issue number as a colour`);
   t.end();
 });
+
+test('task 108b 10: a re-measure never shows a carded book as a table (verdict v1 S2)', async (t) => {
+  // The renderer has no layout: the table is given one. As a table it is
+  // 1200 px, as cards 300 px, in a 500 px panel. Every value the sheet
+  // writes to data-cards is recorded: a "no" while it should be cards is a
+  // frame where the page scrolls sideways (testGallery at 390 and 560).
+  const s = signedIn('en');
+  const { api } = recorder();
+  const page = await mountPage(PAGE, { route: S12_ROUTE, mocks: apiMocks(api) });
+  try {
+    await settle(8);
+    const el = page.one('book-table') as Any;
+    t.ok(el, 'the book is shown');
+    let stripped = false;
+    const carded = () =>
+      !stripped && String(el.props.class ?? '').split(/\s+/).includes('book-cards');
+    el.classList = {
+      contains: (c: string) => (c === 'book-cards' ? carded() : false),
+      remove: (c: string) => void (c === 'book-cards' && (stripped = true)),
+      add: (c: string) => void (c === 'book-cards' && (stripped = false)),
+    };
+    Object.defineProperty(el, 'scrollWidth', { get: () => (carded() ? 300 : 1200) });
+    Object.defineProperty(el, 'parentElement', { get: () => ({ clientWidth: 500 }) });
+    const seen: string[] = [];
+    el.props = new Proxy(el.props, {
+      set(o, k, v) {
+        if (k === 'data-cards') seen.push(String(v));
+        o[k as string] = v;
+        return true;
+      },
+    });
+    s.lang = 'vi';
+    await settle(8);
+    t.equal(el.props['data-cards'], 'yes', 'too wide for its panel: cards');
+    seen.length = 0;
+    for (const lang of ['pl', 'en'] as Lang[]) {
+      s.lang = lang;
+      await settle(8);
+    }
+    t.deepEqual(seen, [], 'two more re-measures (pl, en): never un-carded, not for a tick');
+    t.equal(el.props['data-cards'], 'yes', 'still cards');
+    t.notOk(stripped, 'the class put back after the read');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('task 108b 11: a book is a table where one fits: its headings in their own case (Product/UX S3-1)', (t) => {
+  const sheet = fs.readFileSync(path.join(src, 'components', 'AccountingBookSheet.vue'), 'utf8');
+  t.ok(/\.tbl\.book-table th \{\s*text-transform: none;\s*letter-spacing: normal;/.test(sheet), 'no spaced capitals');
+  t.ok(/\.book-table \.book-text \{\s*min-width: 9rem;/.test(sheet), 'the description 9rem, not 12');
+  t.end();
+});
