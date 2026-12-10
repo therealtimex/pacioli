@@ -1,0 +1,574 @@
+/**
+ * ui r149 (lead, team/lead/handoffs/ui-r149-followups-116-6.md; issue 116,
+ * issue 112, issue 108, issue 110), on synthetic data only, with the API
+ * mocked by the server's own answers (fixtures/r149Views.json: a micro
+ * company in group 4 from 2027 and a TT133 company's B09-DNN, captured
+ * through handleViewRequest).
+ * 1. issue 116 (116-6): setup says what micro brings and who is micro (a
+ *    note, never a check); Statutory forms offers a micro company its own
+ *    B01-DNSN and B02-DNSN (and no other type does), with who submits them;
+ *    a Circular 58 book shows its own TT132 note, its fixed rows have the
+ *    reader's words, and its PDF refusal for a TT132 year is said in words.
+ * 2. 01/GTGT says which form a household, or a micro paying VAT as a % of
+ *    revenue, files instead.
+ * 3. B09-DNN's narrative rows say who fills them, as the CSV and PDF do.
+ */
+import fs from 'fs';
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import { MICRO_CRITERIA, MICRO_CRITERIA_SOURCE } from '../../regional/vnMicro';
+import { allNodes, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const src = path.resolve(__dirname, '../src');
+const pages = path.join(src, 'pages');
+const TOKEN = 'synthetic-owner-key';
+const LANGS: Lang[] = ['en', 'vi', 'pl'];
+const R149 = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'fixtures/r149Views.json'), 'utf8')
+);
+
+let shared: typeof import('../src/lib/session') | null = null;
+function ses() {
+  if (!shared) {
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!g.window)
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    const memory = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => void memory.set(k, String(v)),
+      removeItem: (k: string) => void memory.delete(k),
+    };
+    g.window.localStorage ??= store;
+    g.window.sessionStorage ??= store;
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+  }
+  return shared;
+}
+function asOwner(lang: Lang, organizationType: string) {
+  const s = ses();
+  s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, {
+    lang,
+    company: { id: 'sample-r149', name: 'Mẫu (sample)', currency: 'VND' },
+    companyView: {
+      companyName: 'Mẫu (sample)',
+      currency: 'VND',
+      country: 'Vietnam',
+      fiscalYearStart: '2027-01-01',
+      fiscalYearEnd: '2027-12-31',
+      organizationType,
+    },
+  });
+}
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const handleError = (e: unknown) =>
+  e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
+/** A day as the page shows it: Polish writes dd.mm.yyyy (t's own dates). */
+const D = (lang: Lang, iso: string) =>
+  lang === 'pl' ? iso.split('-').reverse().join('.') : iso;
+const fillIn = (w: string | undefined, vars: Record<string, string>) =>
+  Object.entries(vars).reduce(
+    (s, [k, v]) => s.split(`{${k}}`).join(v),
+    w ?? '(no words)'
+  );
+
+function apiMocks(api: Record<string, unknown>) {
+  return {
+    'lib/focusHeading': { ...focusHeading },
+    'lib/build': { ...build, checkBuild: async () => false },
+    'lib/useApi': { api, token: () => TOKEN, handleError },
+    'lib/download': {
+      downloadBytes: () => {},
+      downloadText: () => {},
+      fileText: (x: string) => x,
+    },
+  };
+}
+async function choose(root: TestNode, id: string, value: string) {
+  const sel = allNodes(root).find(
+    (n) => n.tag === 'select' && n.props.id === id
+  );
+  if (!sel) throw new Error(`no select #${id}`);
+  for (const h of [sel.props.onChange].flat())
+    if (typeof h === 'function')
+      (h as (e: unknown) => void)({ target: { value } });
+  await settle(4);
+}
+const options = (root: TestNode, id: string) =>
+  allNodes(allNodes(root).find((n) => n.tag === 'select' && n.props.id === id)!)
+    .filter((n) => n.tag === 'option')
+    .map((n) => String(n.props.value));
+
+/* ------------------------------------------------------------------ */
+/* 1. issue 116 (116-6)                                                */
+/* ------------------------------------------------------------------ */
+
+const TT133_CHART = 'Vietnam - Hệ thống tài khoản TT133';
+const vnType = (value: string, label: string, hiddenChart = false) => ({
+  value,
+  label,
+  available: true,
+  chartOfAccounts: TT133_CHART,
+  issue: null,
+  hiddenChart,
+});
+const VIETNAM = {
+  name: 'Vietnam',
+  code: 'vn',
+  currency: 'VND',
+  fiscalYearStart: null,
+  dateFormat: 'dd/MM/yyyy',
+  timeZone: 'Asia/Ho_Chi_Minh',
+  timeZones: ['Asia/Ho_Chi_Minh'],
+  charts: [TT133_CHART],
+  defaultChart: TT133_CHART,
+  organizationTypes: [
+    vnType('tt133', 'Small or medium enterprise (Circular 133/2016)'),
+    vnType('micro', 'Micro-enterprise (Circular 58/2026)', true),
+  ],
+  defaultOrganizationType: 'tt133',
+};
+/** The ids a field's aria-describedby names. */
+const describedBy = (root: TestNode, id: string) =>
+  String(
+    allNodes(root).find((n) => n.tag === 'select' && n.props.id === id)?.props[
+      'aria-describedby'
+    ] ?? ''
+  )
+    .split(/\s+/)
+    .filter(Boolean);
+/** How a reader's words write a number of billions of đồng. */
+const BILLION: Record<Lang, (n: number) => string> = {
+  en: (n) => `${n} billion đồng`,
+  vi: (n) => `${n} tỷ đồng`,
+  pl: (n) => `${n} mld đồng`,
+} as Record<Lang, (n: number) => string>;
+
+for (const lang of LANGS) {
+  test(`ui r149 1a: setup in ${lang}: micro says what it brings and who is micro, a note and never a check`, async (t) => {
+    const m = words(lang);
+    asOwner(lang, 'tt133');
+    ses().session.token = '';
+    const page = await mountPage(path.join(pages, 'SetupCompany.vue'), {
+      route: '/setup',
+      mocks: apiMocks({
+        setupStatus: async () => ({ setupNeeded: true, countries: [VIETNAM] }),
+      }),
+    });
+    try {
+      await settle(6);
+      t.notOk(page.one('setup-micro-eligibility'), 'tt133: no micro note');
+      await choose(page.root, 'setup-org-type', 'micro');
+      t.equal(
+        flat(page.one('setup-chart-of-type')),
+        m['orgType.brings.micro'],
+        'micro: what it brings, in the chart line’s place'
+      );
+      const note = flat(page.one('setup-micro-eligibility'));
+      t.ok(note.startsWith(m['setup.microEligibility']), 'the note');
+      t.equal(
+        flat(page.one('setup-micro-basis')),
+        MICRO_CRITERIA_SOURCE.caveat[lang as 'en'],
+        'its basis: the server’s caveat, word for word (Q-116-1)'
+      );
+      for (const row of MICRO_CRITERIA) {
+        t.ok(
+          note.includes(BILLION[lang](row.maxRevenue / 1e9)) &&
+            note.includes(BILLION[lang](row.maxCapital / 1e9)) &&
+            note.includes(String(row.maxInsuredHeadcount)),
+          `${row.sector}: the figures are regional/vnMicro.ts’s`
+        );
+      }
+      t.deepEqual(
+        describedBy(page.root, 'setup-org-type'),
+        ['setup-chart-of-type', 'setup-micro-eligibility', 'setup-chart-later'],
+        'the field is described by the note too'
+      );
+      t.notOk(page.one('setup-type-brings'), 'what it brings, said once');
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('ui r149 1a2: Companies (a new company): the same note, described by the field', (t) => {
+  const vue = fs.readFileSync(path.join(pages, 'Companies.vue'), 'utf8');
+  t.ok(
+    vue.includes('id="companies-micro-eligibility"') &&
+      /'companies-micro-eligibility'/.test(vue),
+    'the note, and the field names it'
+  );
+  t.end();
+});
+
+/** The forms the server lists for a company of `type` (applies by type). */
+function formsFor(type: string) {
+  return (R149.microForms as Any[]).map((f) => ({
+    ...f,
+    applies:
+      type === 'micro'
+        ? /58\/2026/.test(f.basis)
+        : type === 'tt133'
+        ? /133\/2016/.test(f.basis)
+        : f.applies,
+  }));
+}
+function formsMocks(type: string, reads: Any[], form: Any) {
+  return apiMocks({
+    view: async (_tk: string, name: string, q: Any = {}) => {
+      reads.push([name, q]);
+      if (name === 'statutory-forms')
+        return { statutoryForms: { count: 0, forms: formsFor(type) } };
+      if (name === 'accounting-books')
+        return { accountingBooks: R149.microBooks2027 };
+      if (name === 'statutory-form') return { statutoryForm: form(q) };
+      return {};
+    },
+  });
+}
+
+for (const lang of LANGS) {
+  test(`ui r149 1b: Statutory forms in ${lang}: a micro company is offered its B01-DNSN and B02-DNSN, read, with who submits them`, async (t) => {
+    const m = words(lang);
+    asOwner(lang, 'micro');
+    const reads: Any[] = [];
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-B01-DNSN&from=2027-01-01&to=2027-12-31',
+      mocks: formsMocks('micro', reads, (q: Any) =>
+        q.form === 'VN-B02-DNSN' ? R149.b02Dnsn : R149.b01Dnsn
+      ),
+    });
+    try {
+      await settle(10);
+      t.deepEqual(
+        options(page.root, 'form-choice').filter((v) => v.startsWith('VN-')),
+        ['VN-B01-DNSN', 'VN-B02-DNSN'],
+        'its own two, no Circular 133 or 99 form'
+      );
+      t.ok(
+        flat(page.one('forms-hidden-chart')).startsWith(
+          m['forms.hiddenChart.micro']
+        ),
+        'the notice says its statements are below'
+      );
+      t.deepEqual(
+        reads.filter((r) => r[0] === 'statutory-form').map((r) => r[1].form),
+        ['VN-B01-DNSN'],
+        'B01-DNSN read'
+      );
+      t.ok(page.one('form-preview'), 'its preview note');
+      t.equal(
+        flat(page.one('form-filing')),
+        fillIn(m['forms.filing.due'], { date: D(lang, '2028-03-30') }),
+        'group 4 submits it: by 2028-03-30'
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('ui r149 1b2: a TT133 company isn’t offered B01-DNSN or B02-DNSN; by address, said in words', async (t) => {
+  const m = words('en');
+  asOwner('en', 'tt133');
+  const reads: Any[] = [];
+  const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+    route: '/forms?form=VN-B01-DNSN&from=2027-01-01&to=2027-12-31',
+    mocks: formsMocks('tt133', reads, () => R149.b01Dnsn),
+  });
+  try {
+    await settle(10);
+    t.notOk(
+      options(page.root, 'form-choice').some((v) => v.endsWith('-DNSN')),
+      'not in the list'
+    );
+    t.equal(
+      flat(page.one('forms-other-type')),
+      fillIn(m['forms.otherType.tt58'], {
+        form: R149.b01Dnsn.form.name.local,
+        type: m['orgType.tt133'],
+      }),
+      'by address: a Circular 58 statement, for a micro-enterprise'
+    );
+    t.deepEqual(
+      reads.filter((r) => r[0] === 'statutory-form'),
+      [],
+      'not read'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r149 1b3: filing in words: group 1 or 3 doesn’t submit; no group: unknown', async (t) => {
+  for (const [filing, key, vars] of [
+    [
+      { group: 1, required: false, due: null },
+      'forms.filing.none',
+      { group: '1' },
+    ],
+    [{ group: null, required: null, due: null }, 'forms.filing.unknown', {}],
+  ] as const) {
+    asOwner('pl', 'micro');
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-B01-DNSN&from=2027-01-01&to=2027-12-31',
+      mocks: formsMocks('micro', [], () => ({ ...R149.b01Dnsn, filing })),
+    });
+    try {
+      await settle(10);
+      t.equal(
+        flat(page.one('form-filing')),
+        fillIn(words('pl')[key], vars as Record<string, string>),
+        `${key}, in the reader’s words (pl), not the server’s English`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+for (const lang of LANGS) {
+  test(`ui r149 1c: a Circular 58 book in ${lang}: its TT132 note above it; its fixed rows in the reader’s words (none in vi)`, async (t) => {
+    const s = await import('../gallery/sample/accountingBooks');
+    asOwner(lang, 'micro');
+    const page = await mountPage(
+      path.join(src, 'components/AccountingBookSheet.vue'),
+      { props: { book: s.S2B_DNSN_TT132 }, mocks: apiMocks({}) }
+    );
+    try {
+      await settle(4);
+      const note = s.S2B_DNSN_TT132.micro!.spans[0].regimeNote!;
+      t.equal(
+        flat(page.one('book-micro-note')),
+        `2026-01-01 – 2026-12-31: ${note[lang as 'en']}`,
+        'the TT132 year’s note, with its days'
+      );
+      const total = allNodes(page.root).find(
+        (n) => n.props['data-kind'] === 'groupTotal'
+      );
+      t.equal(
+        flat(total).includes(words(lang)['books.row.groupTotal']),
+        lang !== 'vi',
+        'groupTotal: the reader’s words under the form’s, outside Vietnamese'
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('ui r149 1c2: every fixed row kind the server names has the reader’s words', (t) => {
+  const engine = fs.readFileSync(
+    path.join(__dirname, '../../agent-tools/books/engine.ts'),
+    'utf8'
+  );
+  const union = /export type BookRowKind =([\s\S]*?);/.exec(
+    engine.replace(/\/\/.*$/gm, '')
+  )![1];
+  const kinds = [...union.matchAll(/'([a-zA-Z]+)'/g)]
+    .map((x) => x[1])
+    .filter((k) => k !== 'entry');
+  t.ok(kinds.length >= 22, `the server's union read: ${kinds.length} kinds`);
+  for (const lang of LANGS) {
+    const m = words(lang);
+    t.deepEqual(
+      kinds.filter((k) => !m[`books.row.${k}`]),
+      [],
+      `${lang}: ${kinds.length} kinds`
+    );
+  }
+  t.end();
+});
+
+for (const lang of LANGS) {
+  test(`ui r149 1d: Accounting books in ${lang}: the PDF over a Circular 132 year is refused in words, not the server’s code`, async (t) => {
+    const s = await import('../gallery/sample/accountingBooks');
+    asOwner(lang, 'micro');
+    const page = await mountPage(path.join(pages, 'AccountingBooks.vue'), {
+      route: '/books?book=VN-S2b-DNSN&from=2026-01-01&to=2026-12-31',
+      mocks: apiMocks({
+        view: async (_tk: string, name: string) =>
+          name === 'accounting-book'
+            ? { accountingBook: s.S2B_DNSN_TT132 }
+            : { accountingBooks: R149.microBooks2027 },
+        bookPdf: async () => {
+          throw new ApiError(
+            422,
+            'BUSINESS_RULE_VIOLATION',
+            'VN-S2b-DNSN is a Circular 58 book, and 2026-01-01..2026-12-31 is in a fiscal year that began before 2026-07-01 … Nothing was printed.',
+            {
+              field: 'fromDate',
+              reason: 'TT132_YEAR_NOT_PRINTED',
+              question: 'Q-116-2',
+            }
+          );
+        },
+      }),
+    });
+    try {
+      await settle(10);
+      const btn = page.one('book-pdf');
+      for (const h of [btn?.props.onClick].flat())
+        if (typeof h === 'function') await h();
+      await settle(4);
+      const said = flat(page.one('book-pdf-error'));
+      t.equal(said, words(lang)['books.micro.tt132NotPrinted'], 'in words');
+      t.notOk(/BUSINESS_RULE|TT132_YEAR/.test(said), 'no server code');
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. 01/GTGT: which form is theirs                                    */
+/* ------------------------------------------------------------------ */
+
+const VAT_SAMPLE = async () =>
+  (await import('../gallery/sample/vatReturn')) as Any;
+
+async function vatPage(type: string, group: number | null, lang: Lang) {
+  asOwner(lang, type);
+  const reads: Any[] = [];
+  const sample = await VAT_SAMPLE();
+  const ret = Object.values(sample).find(
+    (v: Any) => v && typeof v === 'object' && v.form === '01/GTGT'
+  );
+  const page = await mountPage(path.join(pages, 'VatReturn.vue'), {
+    route: '/vat-return?period=2026-Q3',
+    mocks: apiMocks({
+      view: async (_tk: string, name: string, q: Any = {}) => {
+        reads.push([name, q]);
+        if (name === 'accounting-books')
+          return {
+            accountingBooks: {
+              ...R149.microBooks2027,
+              micro: { ...R149.microBooks2027.micro, group },
+            },
+          };
+        return { vatReturn: ret };
+      },
+    }),
+  });
+  await settle(8);
+  return { page, reads };
+}
+
+test('ui r149 2: 01/GTGT on a household’s and a micro’s menu says which form is theirs; the return still reads', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    for (const [type, group, key] of [
+      ['household', null, 'vatReturn.notTheirs.household'],
+      ['micro', 1, 'vatReturn.notTheirs.microPercent'],
+      ['micro', 2, 'vatReturn.notTheirs.microPercent'],
+      ['micro', null, 'vatReturn.notTheirs.microNoGroup'],
+      ['micro', 3, ''],
+      ['micro', 4, ''],
+      ['tt133', null, ''],
+    ] as const) {
+      const { page, reads } = await vatPage(type, group, lang);
+      try {
+        const said = page.one('vat-return-not-theirs');
+        t.equal(
+          said ? flat(said) : '',
+          key ? fillIn(m[key], { group: String(group ?? '') }) : '',
+          `${lang} ${type} ${group ?? '-'}: ${
+            key || 'no line (01/GTGT is its own)'
+          }`
+        );
+        t.ok(page.one('vat-return-sheet'), `${lang} ${type}: the return read`);
+        const books = reads.filter((r) => r[0] === 'accounting-books');
+        t.deepEqual(
+          books.map((r) => r[1].asOf),
+          type === 'micro' ? ['2026-09-30'] : [],
+          `${lang} ${type}: the group on the period’s last day (micro only)`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  t.end();
+});
+
+test('ui r149 2b: the words name the forms as a preview, for an accountant to confirm', (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    for (const k of ['household', 'microPercent', 'microNoGroup']) {
+      const w = m[`vatReturn.notTheirs.${k}`];
+      t.ok(
+        /01\/CNKD|04\/GTGT/.test(w) && /01\/GTGT/.test(w),
+        `${lang} ${k}: names both forms`
+      );
+    }
+  }
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 3. B09-DNN's narrative rows                                         */
+/* ------------------------------------------------------------------ */
+
+for (const lang of LANGS) {
+  test(`ui r149 3: B09-DNN in ${lang}: a narrative row says who writes it, in its first column, as CSV and PDF do; never 0`, async (t) => {
+    asOwner(lang, 'tt133');
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-B09-DNN&from=2026-01-01&to=2026-12-31',
+      mocks: formsMocks('tt133', [], () => R149.b09Dnn),
+    });
+    try {
+      await settle(10);
+      const rows = allNodes(page.root).filter(
+        (n) => n.tag === 'tr' && n.props['data-code']
+      );
+      const rowI = rows.find((r) => r.props['data-code'] === 'I');
+      const cells = allNodes(rowI!)
+        .filter((n) => n.tag === 'td' && n.props['data-label'])
+        .map((n) => flat(n));
+      const lineI = (R149.b09Dnn.lines as Any[]).find((l) => l.code === 'I');
+      const fill = lang === 'vi' ? lineI.fill.local : lineI.fill.en;
+      t.ok(cells.includes(fill), `I: “${fill}”`);
+      t.notOk(cells.includes('0'), 'I: no 0');
+      t.equal(
+        page.byTest('form-line-fill').length,
+        (R149.b09Dnn.lines as Any[]).filter(
+          (l) => l.source.kind === 'none' && l.fill
+        ).length,
+        'every line someone else fills says so, once'
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
