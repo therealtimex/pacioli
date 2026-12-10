@@ -25,6 +25,7 @@ import type { Fyo } from 'fyo';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { resolveSetupWizardOptions } from 'server/core';
 import { makeCredential } from 'server/credentials';
+import { companyToday } from 'models/companyTimeZone';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
@@ -56,7 +57,11 @@ interface Co {
   refusal: (tool: string, input: Record<string, unknown>) => Promise<string>;
 }
 
-async function company(name: string, organizationType: string): Promise<Co> {
+async function company(
+  name: string,
+  organizationType: string,
+  year = 2026
+): Promise<Co> {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
   opened.push(fyo);
   await setupInstance(
@@ -67,8 +72,8 @@ async function company(name: string, organizationType: string): Promise<Co> {
       country: 'Vietnam',
       currency: 'VND',
       bankName: 'Ngân hàng Mẫu',
-      fiscalYearStart: '2026-01-01',
-      fiscalYearEnd: '2026-12-31',
+      fiscalYearStart: `${year}-01-01`,
+      fiscalYearEnd: `${year}-12-31`,
       chartOfAccounts: VN_CHART,
       organizationType,
     },
@@ -747,6 +752,146 @@ test('2e. tt99 unchanged: its lists, byte for byte', async (t) => {
     sha(await tt99.read('list_statutory_forms', {})),
     '843a4ea0147836956fcf6d60a8a4f9fd22aaf399af67945ab9e600d0432b1ae0',
     'tt99 list_statutory_forms: sha256 as before'
+  );
+});
+
+/* ------------------------------------------------------------------ */
+/* v2 (core-dev's S2, tools-dev's S3-1): the type on the read's own day */
+/* ------------------------------------------------------------------ */
+
+const changeType = (fyo: Fyo, organizationType: string) =>
+  handleApprovalsRequest(
+    {
+      method: 'POST',
+      action: 'settings',
+      query: {},
+      body: {
+        organizationType,
+        approverId: 'Chủ Doanh Nghiệp',
+        approverKind: 'human',
+        reason: `to ${organizationType}`,
+      },
+      headers: auth(),
+    },
+    { getFyo: () => fyo }
+  ) as Promise<{ status: number; payload: Any }>;
+
+const dayBefore = (d: string) => {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() - 1);
+  return t.toISOString().slice(0, 10);
+};
+
+/** The company's today, read before it exists: Vietnam's zone (UTC+7). */
+const vnToday = () =>
+  new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+
+test("2f. micro from this year's start: last year's DNN statements and books still read; this year's are refused", async (t) => {
+  const year = Number(vnToday().slice(0, 4));
+  const co = await company('Công ty Chuyển Siêu nhỏ Thử', 'tt133', year);
+  // Nothing posted this year: the change into micro takes this year's start.
+  const r = await changeType(co.fyo, 'micro');
+  t.equal(r.status, 200, `tt133 → micro (${String(r.payload?.error ?? '')})`);
+  const lastYear = `${year - 1}-12-31`;
+  for (const [tool, args] of [
+    ['get_statutory_form', { form: 'VN-B01a-DNN', asOf: lastYear }],
+    [
+      'get_statutory_form',
+      { form: 'VN-B02-DNN', fromDate: `${year - 1}-01-01`, toDate: lastYear },
+    ],
+    [
+      'get_accounting_book',
+      { book: 'VN-S03b-DNN', fromDate: `${year - 1}-01-01`, toDate: lastYear },
+    ],
+  ] as const)
+    t.equal(
+      await co.refusal(tool, args),
+      '(not refused)',
+      `${tool} ${Object.values(args)[0]} for ${year - 1} (tt133 then): read`
+    );
+  const now = await co.refusal('get_statutory_form', {
+    form: 'VN-B01a-DNN',
+    asOf: `${year}-12-31`,
+  });
+  t.ok(
+    /FORM_NOT_FOR_ORGANIZATION_TYPE/.test(now) && /micro-enterprise/.test(now),
+    `this year (micro): refused (${now.slice(0, 90)}…)`
+  );
+});
+
+test('2g. a change into micro waiting for next year: a day after it is refused, this year reads', async (t) => {
+  const year = Number(vnToday().slice(0, 4));
+  const co = await company('Công ty Chờ Siêu nhỏ Thử', 'tt133', year);
+  await je(co, `${year}-01-01`, [
+    ['6422', 1],
+    ['1111', -1],
+  ]);
+  const r = await changeType(co.fyo, 'micro');
+  t.equal(r.status, 200, 'tt133 → micro, posted this year: waits');
+  t.equal(
+    await co.refusal('get_statutory_form', {
+      form: 'VN-B01a-DNN',
+      asOf: `${year}-12-31`,
+    }),
+    '(not refused)',
+    'this year (still tt133): B01a-DNN reads'
+  );
+  const next = await co.refusal('get_statutory_form', {
+    form: 'VN-B01a-DNN',
+    asOf: `${year + 1}-01-15`,
+  });
+  t.ok(
+    /FORM_NOT_FOR_ORGANIZATION_TYPE/.test(next) &&
+      /micro-enterprise/.test(next),
+    `a day in next year (micro by then): refused (${next.slice(0, 80)}…)`
+  );
+  const book = await co.refusal('get_accounting_book', {
+    book: 'VN-S03a-DNN',
+    fromDate: `${year + 1}-01-01`,
+    toDate: `${year + 1}-01-31`,
+  });
+  t.ok(
+    /BOOK_NOT_FOR_ORGANIZATION_TYPE/.test(book),
+    'a book for a month of next year: refused'
+  );
+});
+
+test('2h. an enterprise that becomes a household today: the days before still read; from today refused', async (t) => {
+  const today = await companyToday(hh.fyo);
+  const year = Number(today.slice(0, 4));
+  const co = await company('Công ty Thành Hộ Thử', 'tt133', year);
+  const r = await changeType(co.fyo, 'household');
+  t.equal(
+    r.status,
+    200,
+    `tt133 → household (${String(r.payload?.error ?? '')})`
+  );
+  const before = dayBefore(await companyToday(co.fyo));
+  t.equal(
+    await co.refusal('get_accounting_book', {
+      book: 'VN-S03a-DNN',
+      fromDate: before,
+      toDate: before,
+    }),
+    '(not refused)',
+    `S03a-DNN to ${before} (tt133 then): read`
+  );
+  t.equal(
+    await co.refusal('get_statutory_form', {
+      form: 'VN-B01a-DNN',
+      asOf: before,
+    }),
+    '(not refused)',
+    `B01a-DNN at ${before}: read`
+  );
+  const after = await co.refusal('get_accounting_book', {
+    book: 'VN-S03a-DNN',
+    fromDate: before,
+    toDate: `${year + 1}-01-31`,
+  });
+  t.ok(
+    /BOOK_NOT_FOR_ORGANIZATION_TYPE/.test(after) && /household/.test(after),
+    'a period ending once a household: refused'
   );
 });
 
