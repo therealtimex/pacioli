@@ -615,7 +615,12 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
     // tools r150 (Product/UX r149 S4-1, S4-2): a blank template, and a series
     // of seven letters: both named, then whom to check with.
     // (a single's field set to null keeps its value: a blank one is unset)
-    await setSettings({ einvoiceTemplate: ' ', einvoiceSeries: 'C26TBBX' });
+    // core r107: Settings now refuse this pair at save, so it is stored as
+    // a file written before that rule would hold it.
+    await fyo.db.update('AccountingSettings', {
+      einvoiceTemplate: ' ',
+      einvoiceSeries: 'C26TBBX',
+    });
     const two = (await status({ invoice: n.draft })).einvoicing;
     t.deepEqual(
       [two.symbol, two.symbolIssue, two.symbolIssues, two.symbolIssueText],
