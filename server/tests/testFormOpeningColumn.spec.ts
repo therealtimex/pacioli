@@ -951,6 +951,92 @@ test('r127 item 2 (bookkeeper, v0.4.8): an Opening Entry carrying 3334 is no CIT
   t.end();
 });
 
+test('116-3 (verifier-2 r127 S3 1): books that start mid-year inside the span: B03 reads the opening entry as brought in (60), not as profit (01) too', async (t) => {
+  // The books start on 2026-07-01 with an Opening Entry that carries the
+  // first half's profit against cash (100 = 300 − 200); then a cash sale
+  // of 50 in August. Read over the whole year, which starts before them.
+  const K = await company({});
+  await journal(
+    K,
+    '2026-07-01',
+    [
+      ['1111', 100],
+      ['632', 200],
+      ['5111', -300],
+    ],
+    'Opening Entry'
+  );
+  await journal(K, '2026-08-10', [
+    ['1111', 50],
+    ['5111', -50],
+  ]);
+  const L2 = await company({ organizationType: 'tt99' });
+  await journal(
+    L2,
+    '2026-07-01',
+    [
+      ['1111', 100],
+      ['632', 200],
+      ['5111', -300],
+    ],
+    'Opening Entry'
+  );
+  await journal(L2, '2026-08-10', [
+    ['1111', 50],
+    ['5111', -50],
+  ]);
+  const nonZero = (f: Any) =>
+    f.lines
+      .filter((l: Any) => !l.checkOnly && Number(l.amounts.current) !== 0)
+      .map((l: Any) => [l.code, l.amounts.current]);
+  const k = await read(K, 'get_statutory_form', {
+    form: 'VN-B03-DNN',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [nonZero(k), k.checks.map((c: Any) => [c.id, c.ties])],
+    [
+      [
+        ['01', M(50)],
+        ['20', M(50)],
+        ['50', M(50)],
+        ['60', M(100)],
+        ['70', M(150)],
+      ],
+      [
+        ['net-cash-equals-cash-flow', true],
+        ['closing-cash-equals-b01a', true],
+        ['opening-cash-equals-b01a', true],
+      ],
+    ],
+    "K, TT133 B03-DNN over the year: 01 is August's 50 only; 60 brings the opening's 100 in once; 70 = 150 = the cash"
+  );
+  const l2 = await read(L2, 'get_statutory_form', {
+    form: 'VN-B03-DN',
+    ...YEAR,
+  });
+  t.deepEqual(
+    [
+      ['01', '60', '70'].map(
+        (c) => l2.lines.find((l: Any) => l.code === c)?.amounts.current
+      ),
+      l2.checks.every((c: Any) => c.ties),
+    ],
+    [[M(50), M(100), M(150)], true],
+    'L2, tt99 B03-DN: the same'
+  );
+  const b02 = await read(K, 'get_statutory_form', {
+    form: 'VN-B02-DNN',
+    ...YEAR,
+  });
+  t.equal(
+    b02.lines.find((l: Any) => l.code === '10')?.amounts.current,
+    M(350),
+    "K, B02-DNN over the year keeps the opening's revenue (verifier-2 r127: a span starting before the books reads the year's revenue)"
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close().catch(() => undefined);
   await closeCore();
