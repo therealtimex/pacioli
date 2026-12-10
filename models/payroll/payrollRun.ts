@@ -4,8 +4,12 @@
  * payroll import writes it beside the run's journal entries (contract r97,
  * agent-dev's round F); round 2's 941 preview reads it.
  *
- * - **Totals and a count only.** No employee code, row or personal data is
- *   stored: the sheet stays only as its SHA-256, as in #39.
+ * - **Totals and a count only**, by default. No employee code, row or
+ *   personal data is stored: the sheet stays only as its SHA-256, as in #39.
+ * - **Per employee, only by the company's choice** (plan §1d, core r104):
+ *   with the mapping's `keepEmployeeTotals`, the run also keeps each
+ *   anonymous code's totals of the W-2 columns (`EMPLOYEE_TOTAL_COLUMN`:
+ *   the wage bases and the taxes withheld), never a name, ID or other row.
  * - **Its journal entry is the truth.** A run whose accrual is a draft,
  *   discarded or cancelled is skipped by readers (`postedPayrollRuns`), so
  *   nothing cascades.
@@ -33,6 +37,20 @@ export function payrollRunDecimals(fyo: Fyo): number {
   return Math.max(2, getCurrencyMinorUnit(currency)?.decimals ?? 2);
 }
 const SHA = /^[0-9a-f]{64}$/;
+/** An anonymous employee code, as the import accepts it. */
+const CODE = /^[A-Za-z0-9_-]{1,40}$/;
+
+/**
+ * The columns kept per employee when the company chooses (plan §1d): the
+ * wage bases and the taxes withheld, what a W-2 and the per-employee
+ * checks need. Gross and net pay, employer taxes and other deductions
+ * aren't kept.
+ */
+export const EMPLOYEE_TOTAL_COLUMN =
+  /^(fit_wages|ss_wages|ss_tips|medicare_wages|addl_medicare_wages|futa_wages|fit_withheld|ss_employee|medicare_employee|addl_medicare|state_wages_[A-Z]{2}|state_withheld_[A-Z]{2}|suta_wages_[A-Z]{2}|local_wages_[A-Za-z0-9]+|local_withheld_[A-Za-z0-9]+)$/;
+
+/** Each anonymous code's totals by column (decimal strings). */
+export type EmployeeTotals = Record<string, Record<string, string>>;
 
 export interface PayrollRunInput {
   mapping: string;
@@ -45,6 +63,8 @@ export interface PayrollRunInput {
   journalEntry: string;
   netPayment: string | null;
   sheetSha256: string;
+  /** Only when the mapping keeps employee totals (plan §1d); else null. */
+  employeeTotals?: EmployeeTotals | null;
 }
 
 export interface PayrollRunRecord extends PayrollRunInput {
@@ -72,6 +92,13 @@ export async function recordPayrollRun(
   for (const c of run.columns)
     if (!KINDS.includes(c.kind) || !amount.test(c.total))
       throw new Error(`columns: ${c.column}: kind ${c.kind}, total ${c.total}`);
+  for (const [code, cols] of Object.entries(run.employeeTotals ?? {})) {
+    if (!CODE.test(code) || /\d{9}/.test(code.replace(/[-_]/g, '')))
+      throw new Error(`employeeTotals: ${code} isn't an anonymous code`);
+    for (const [c, v] of Object.entries(cols))
+      if (!EMPLOYEE_TOTAL_COLUMN.test(c) || !amount.test(v))
+        throw new Error(`employeeTotals: ${code}: ${c} ${v}`);
+  }
 
   const checks = us
     ? usRunChecks({
@@ -112,6 +139,9 @@ export async function recordPayrollRun(
       journalEntry: run.journalEntry,
       netPayment: run.netPayment,
       sheetSha256: run.sheetSha256,
+      employeeTotals: run.employeeTotals
+        ? JSON.stringify(run.employeeTotals)
+        : null,
     })
     .sync();
   return { name, checks };
@@ -144,6 +174,7 @@ export async function postedPayrollRuns(
       'journalEntry',
       'netPayment',
       'sheetSha256',
+      'employeeTotals',
     ],
     orderBy: 'payDate',
     order: 'asc',
@@ -169,6 +200,9 @@ export async function postedPayrollRuns(
       journalEntry: String(r.journalEntry),
       netPayment: (r.netPayment as string | null) ?? null,
       sheetSha256: String(r.sheetSha256),
+      employeeTotals: r.employeeTotals
+        ? (JSON.parse(String(r.employeeTotals)) as EmployeeTotals)
+        : null,
     }))
     .filter(
       (r) => posted.has(r.journalEntry) && r.payDate >= from && r.payDate <= to
