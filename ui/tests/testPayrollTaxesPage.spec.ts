@@ -348,8 +348,8 @@ test('103p b2: Q2: the $100,000 day, semiweekly after; short and unpaid; line 16
       `the $100,000 day and the switch: ${why}`
     );
     t.ok(
-      page.text('payroll-taxes-next-day').startsWith('Before that: Monthly'),
-      'then the lookback, as before the switch'
+      page.text('payroll-taxes-next-day').startsWith('Before that, monthly:'),
+      'then the lookback, as before the switch (one colon: ui r147)'
     );
     t.deepEqual(
       page.byTest('payroll-taxes-due').map((n) => n.props['data-status']),
@@ -562,7 +562,7 @@ test('103p v2 g1 (Product/UX S2): the schedule in force for the quarter shown, o
   t.ok(seen['1'][1].startsWith('Monthly: taxes of'), 'Q1: the lookback why');
   t.ok(
     seen['1'][2].startsWith(
-      'Later in 2026: taxes reached $100,000 on 2026-05-15'
+      'Later in 2026, taxes reached $100,000 on 2026-05-15 (due the next business day)'
     ),
     `Q1: the switch said as later (S4-2): ${seen['1'][2]}`
   );

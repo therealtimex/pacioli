@@ -289,6 +289,17 @@ onBeforeUnmount(donePrinting);
           v-model="form.year"
           data-test="cit-return-year-input"
         >
+          <!-- A year the page doesn't offer (2019 in the address): not
+               shown as 2026 under a message about 2019 (Product/UX r146
+               S4-3). -->
+          <option
+            v-if="!years.includes(form.year)"
+            :value="form.year"
+            :disabled="true"
+            data-test="cit-return-year-choose"
+          >
+            {{ t('citReturn.chooseYear', { first: CIT_RETURN_FIRST_YEAR }) }}
+          </option>
           <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
         </Select>
       </div>
