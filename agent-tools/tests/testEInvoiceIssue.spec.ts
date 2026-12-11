@@ -1648,6 +1648,62 @@ test('core r118: a record sent once (no reply) is looked up first: found, it is 
     ['refused', 'PACIOLI_SERIES_REFUSED', 0],
     'the provider has none: refused, not sent again'
   );
+  // core r119 (core-verify r86 S4-2, mutant R86c): the audit says it was
+  // refused after the lookup found nothing.
+  const last = (none.rec?.events ?? [])[(none.rec?.events ?? []).length - 1];
+  t.deepEqual(
+    [last?.event, last?.detail],
+    ['not-sent', { code: 'PACIOLI_SERIES_REFUSED', afterLookup: 'not-found' }],
+    'the last event: not-sent, after a lookup that found nothing'
+  );
+  t.end();
+});
+
+/* ---- core r119 (#114, core-verify r86 S3-1): a series signed in lower case is sent in capitals ---- */
+
+test('core r119: a block signed before core r116 with a lower-case series (c26taa; its symbol 1c26taa or 1C26TAA) is sent and issued in capitals', async (t) => {
+  creds = CREDS;
+  provider = fake;
+  await setSettings(ON);
+  const sentAs = async (symbol: string) => {
+    const name = await invoice('2026-06-19', { post: false });
+    await post('SalesInvoice', name);
+    const raw = (await fyo.getValue(
+      'SalesInvoice',
+      name,
+      'einvoiceSnapshot'
+    )) as string;
+    const block = JSON.parse(raw) as Record<string, unknown>;
+    block.series = 'c26taa';
+    block.symbol = symbol;
+    await fyo.db.update('SalesInvoice', {
+      name,
+      einvoiceSnapshot: JSON.stringify(block),
+    } as never);
+    const queued = await sweepAndRun();
+    const rec = await issueOf(fyo, name);
+    const request = JSON.parse(
+      String(
+        (
+          (await fyo.db.getAllRaw('EInvoiceIssue', {
+            fields: ['request'],
+            filters: { invoice: name },
+          })) as { request: string }[]
+        )[0]?.request ?? '{}'
+      )
+    ) as { series?: string };
+    return [queued.includes(name), request.series, rec?.status, rec?.series];
+  };
+  t.deepEqual(
+    await sentAs('1c26taa'),
+    [true, 'C26TAA', 'issued', 'C26TAA'],
+    'signed 1c26taa: sent and issued as C26TAA'
+  );
+  t.deepEqual(
+    await sentAs('1C26TAA'),
+    [true, 'C26TAA', 'issued', 'C26TAA'],
+    'signed 1C26TAA with the series c26taa: the same'
+  );
   t.end();
 });
 
