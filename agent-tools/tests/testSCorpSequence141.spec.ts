@@ -1326,26 +1326,57 @@ test('tools r164, Product/UX r162 follow-ups refinement 1: a shareholder who is 
     ],
     'B by role: Product/UX’s sentence, then where Schedule L shows it (their r164 S4); no loan line'
   );
-  // A's role stays Both (the default, which says nothing); a sales invoice
-  // to A in the year makes A a customer.
+  // A's role stays Both (the default, which says nothing). tools r167,
+  // Product/UX's S4-2 ruling (core2 r157's tradeRoles): an invoice dated in
+  // the year, or one of any date still open at the year's end, makes A a
+  // customer; an old one settled doesn't.
   await post('2025-08-01', [
     ['Creditors', 300, 0, A],
     ['Cash', 0, 300],
   ]);
   await invoice(ModelNameEnum.SalesInvoice, A, '2024-12-01');
-  const before = loansOf(await summary());
-  await invoice(ModelNameEnum.SalesInvoice, A, '2025-05-01');
-  const r = await summary();
+  await post('2024-12-15', [
+    ['Cash', 100, 0],
+    ['Debtors', 0, 100, A],
+  ]);
+  const settled = await summary();
+  await invoice(ModelNameEnum.SalesInvoice, A, '2024-12-20');
+  const open = await summary();
   t.deepEqual(
-    [before?.amount, loansOf(r), debitOf(r)?.amount],
-    ['300.00', undefined, '2300.00'],
-    'A: the loan line with only a 2024 invoice; a customer once invoiced in the year'
+    [
+      loansOf(settled)?.amount,
+      debitOf(settled)?.amount,
+      loansOf(open),
+      debitOf(open)?.amount,
+    ],
+    ['300.00', '2000.00', undefined, '2300.00'],
+    'an old invoice settled before the year’s end: the loan line; an old one still open: a customer'
   );
   t.ok(
-    String(debitOf(r)?.note).startsWith(
+    String(debitOf(open)?.note).includes(
       "Shareholder A (synthetic), also a customer in these books, is 300.00 in debit on Creditors (a payable) at the year's end (since 2025-08-01). If it's an advance for what they buy, it stays where it is;"
     ),
-    String(debitOf(r)?.note)
+    String(debitOf(open)?.note)
+  );
+  t.end();
+});
+
+test('tools r167 (Product/UX S4-2 ruling): an invoice dated in the year makes a shareholder a customer', async (t) => {
+  await company(t, 'S Corp In Year Customer Inc (synthetic)');
+  await invoice(ModelNameEnum.SalesInvoice, A, '2025-05-01');
+  await post('2025-08-01', [
+    ['Creditors', 300, 0, A],
+    ['Cash', 0, 300],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      loansOf(r),
+      debitOf(r)?.amount,
+      String(debitOf(r)?.note).includes('also a customer in these books'),
+    ],
+    [undefined, '300.00', true],
+    'the sentence, no loan line'
   );
   t.end();
 });
