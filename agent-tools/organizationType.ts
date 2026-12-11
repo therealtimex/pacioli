@@ -56,9 +56,16 @@ import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
 import { reportingPack, US_NONPROFIT } from 'models/statements/packWords';
 import { AgentToolError } from './errors';
 import { recordApproverAction } from './selfApproval';
+import { setupYearStart } from './tools/shareholders';
 
 const NOTHING = 'Nothing was changed.';
 const PARTNERSHIP_TYPE = 'partnership';
+/**
+ * r115b (Product/UX as-built S4-3): a type's name mid-sentence, lower case
+ * unless its first letter is a name of its own ("S corporation").
+ */
+const inSentence = (label: string) =>
+  /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
 
 /**
  * #101 r152b (Product/UX r152 S2-1, the lead's decision): an S election
@@ -245,6 +252,35 @@ export async function setOrganizationType(
   const today = await companyToday(fyo);
   const before = await organizationTypeOn(fyo, today);
   const pending = await pendingOrganizationType(fyo, today);
+  // #100 P1 (the lead's L-3; words: Product/UX words-p1 Q1): a
+  // partnership is a separate business for tax, so a company with posted
+  // entries never changes into or out of it.
+  // r115b (Product/UX as-built S3-3): checked before the S election's day
+  // is asked for, so the owner isn't asked a question that leads nowhere.
+  if (
+    before !== def.value &&
+    (before === PARTNERSHIP_TYPE || def.value === PARTNERSHIP_TYPE)
+  ) {
+    const posted = (await fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      { fields: ['name'], limit: 1 }
+    )) as unknown[];
+    if (posted.length)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        def.value === PARTNERSHIP_TYPE
+          ? `For tax, a partnership is a separate business: it files its own return (Form 1065), usually under its own EIN, from the day it starts. This company has posted entries, so it can't become one. Set up a new company as a partnership and begin its books on the day the partnership starts; this company's books stay as they are for its own returns. ${NOTHING}`
+          : `For tax, a partnership is a separate business: it files its own return (Form 1065), usually under its own EIN. The business that takes its place (${inSentence(
+              def.label
+            )}) is a new one, and this company has posted entries, so it stays a partnership. Set up a new company for the new business and begin its books on the day it starts; this company's books stay as they are for the partnership's returns. ${NOTHING}`,
+        {
+          field: ORGANIZATION_TYPE_FIELD,
+          reason: 'NEW_COMPANY_FOR_PARTNERSHIP',
+          from: before,
+          to: def.value,
+        }
+      );
+  }
   // #101 r152b: the start an S election takes effect from, the owner's
   // choice, asked for in words; refused on any other change.
   if (input.from !== undefined && def.value !== S_CORP_TYPE)
@@ -370,29 +406,6 @@ export async function setOrganizationType(
       now: before,
     };
 
-  // #100 P1 (the lead's L-3; words: Product/UX words-p1 Q1): a
-  // partnership is a separate business for tax, so a company with posted
-  // entries never changes into or out of it.
-  if (before === PARTNERSHIP_TYPE || def.value === PARTNERSHIP_TYPE) {
-    const posted = (await fyo.db.getAllRaw(
-      ModelNameEnum.AccountingLedgerEntry,
-      { fields: ['name'], limit: 1 }
-    )) as unknown[];
-    if (posted.length)
-      throw new AgentToolError(
-        'BUSINESS_RULE_VIOLATION',
-        def.value === PARTNERSHIP_TYPE
-          ? `For tax, a partnership is a separate business: it files its own return (Form 1065), usually under its own EIN, from the day it starts. This company has posted entries, so it can't become one. Set up a new company as a partnership and begin its books on the day the partnership starts; this company's books stay as they are for its own returns. ${NOTHING}`
-          : `For tax, a partnership is a separate business: it files its own return (Form 1065), usually under its own EIN. The business that takes its place (${def.label}) is a new one, and this company has posted entries, so it stays a partnership. Set up a new company for the new business and begin its books on the day it starts; this company's books stay as they are for the partnership's returns. ${NOTHING}`,
-        {
-          field: ORGANIZATION_TYPE_FIELD,
-          reason: 'NEW_COMPANY_FOR_PARTNERSHIP',
-          from: before,
-          to: def.value,
-        }
-      );
-  }
-
   const from = await currentChart(fyo, before);
   const to = chartOfType(def)!;
   const chartChanges = from !== to;
@@ -449,6 +462,18 @@ export async function setOrganizationType(
     effectiveFrom = (await sElectionDays(fyo, today))[
       input.from as SElectionFrom
     ];
+  // r115b (core-verify r78 S3-3, the lead's (a)): into a partnership (only
+  // while nothing is posted, L-3) counts from the books' start, so all of
+  // the books are the partnership's: never before a change already in
+  // force (a later record wins on its days anyway), never after today.
+  if (def.value === PARTNERSHIP_TYPE) {
+    const books = (await setupYearStart(fyo)) ?? today;
+    const inForce = (await organizationTypeHistory(fyo))
+      .map((h) => h.effectiveFrom)
+      .filter((d) => d <= today);
+    effectiveFrom = [books, ...inForce].sort().pop()!;
+    if (effectiveFrom > today) effectiveFrom = today;
+  }
 
   const actionId = await withDbTransaction(fyo, async () => {
     const replaced = chartChanges ? await replaceChart(fyo, to) : null;
@@ -523,7 +548,18 @@ export async function organizationTypeRequestWords(
       // this year's choice only.
       r.held ? '' : ` ${S_ELECTION_LATE}`
     }${r.held ? ` Until then the type stays ${label(r.now)}.` : ''}`;
-  else if (r.held && r.changed)
+  else if (r.value === PARTNERSHIP_TYPE && r.changed) {
+    // Product/UX r115b S4-1/S4-2: the type in lower case, and the
+    // partnership's first day named (partners recorded later meet P2's
+    // CLOSING_PARTNERS_LATE); the books' start said only when it is.
+    const day = r.effectiveFrom!;
+    const books = (await setupYearStart(fyo)) === day;
+    words = `Changed to a ${inSentence(label(r.value))} from ${day}${
+      books
+        ? ", the day this company's books begin: nothing is posted yet, so all of its books are the partnership's."
+        : ': nothing is posted yet.'
+    } The owner records the partners from ${day}, the partnership's first day.`;
+  } else if (r.held && r.changed)
     words = `Set to change to ${label(
       r.value
     )} from ${r.effectiveFrom!}, the start of a fiscal year: a change into or out of micro waits for one (Circular 58/2026 Art. 4(3)–(4)), and this year has posted entries. Until then the type stays ${label(

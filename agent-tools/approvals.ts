@@ -26,6 +26,7 @@ import { Fyo } from 'fyo';
 import { assertNotClearedByBankLine } from 'models/bank/errors';
 import { assertAdjustableEInvoice, assertCancellableEInvoice } from 'models/einvoice/einvoiceBlock';
 import { adjustingSummary, einvoiceChanges, einvoiceMovedWords, einvoiceStatusOf } from './einvoiceApproval';
+import { assertEInvoiceSymbol } from './einvoice/noSymbol';
 import { getPeriodLock } from 'models/closing/periodLock';
 import {
   disabledAccountsMessage,
@@ -1588,6 +1589,10 @@ export async function requestApproval(
   // it (EINVOICE_PENDING / EINVOICE_ORIGINAL_NOT_ISSUED, on returnAgainst),
   // so it is refused here, before anyone signs a posting that can't happen.
   if (action === 'submit') await assertAdjustableEInvoice(doc);
+  // #114 (agent r207b): an invoice whose e-invoice block, as it would be
+  // signed now, makes no symbol can't be issued (the sweep holds it,
+  // no-symbol): refused here, before an approval is spent on it.
+  if (action === 'submit' && args.schemaName === 'SalesInvoice') await assertEInvoiceSymbol(fyo, doc);
   const contentHash = contentHashOf(content);
   // Lead r13 item 1: what it posts, signed with the decision and checked at
   // posting (a cancel reverses what was posted, so it stores none).

@@ -28,7 +28,7 @@ import {
 import { SHAREHOLDING } from 'models/sCorp/shareholding';
 import { ORGANIZATION_TYPE_CHANGE } from 'models/organizationType';
 import { approvalHash, loadProjected } from '../approvals';
-import { percentOf } from '../tools/shareholderDistribution';
+import { inWords, percentOf } from '../tools/shareholderDistribution';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -426,7 +426,7 @@ test('verifier r149 S3-1: the proportion counts this fiscal year only, live rows
   );
   t.ok(
     String(p.words).startsWith(
-      `After this one, the fiscal year's distributions (2026-01-01 to 2026-12-31) are 50% to ${A}, 50% to ${C}; their shares are 60%, 40% of the share-days.`
+      `After this one, the fiscal year's distributions (2026-01-01 to 2026-12-31) are 50.00% to ${A}, 50.00% to ${C}; their shares are 60.00%, 40.00% of the share-days.`
     ),
     `the words: ${p.words}`
   );
@@ -614,6 +614,22 @@ test('Y, S3-3: wages read by the stated payroll code; the AAA from the 1120-S su
     Number(aa.details.aaa) > 40000,
     `the year so far is in it (opening 1,000 + sales 50,000 − payroll): ${aa.details.aaa}`
   );
+  // agent r207 (Product/UX r206 S4): amounts in the words as printed;
+  // details stay plain.
+  t.ok(
+    String(wa.words).includes('was paid 5,000.00 in wages in 2025'),
+    `wages words: ${wa.words}`
+  );
+  t.ok(
+    String(aa.words).includes(
+      `is ${inWords(
+        aa.details.aaa
+      )} before this one (the year so far) and ${inWords(
+        aa.details.after
+      )} after it`
+    ) && /\d,\d{3}\.\d\d before/.test(String(aa.words)),
+    `AAA words: ${aa.words}`
+  );
 
   const c = await write(y, 'draft_shareholder_distribution', {
     party: C,
@@ -638,6 +654,12 @@ test('Y, S3-3: wages read by the stated payroll code; the AAA from the 1120-S su
     [ac.status, ac.details.after, cents(ac.details.beyond)],
     ['listed', '0.00', 10000000 - cents(ac.details.aaa)],
     'C’s 100,000 (A’s 600 is a draft, not counted): beyond the AAA by 100,000 less the AAA; after, 0'
+  );
+  t.ok(
+    String(ac.words).includes(
+      `this one goes ${inWords(ac.details.beyond)} beyond it`
+    ) && /goes \d{2},\d{3}\.\d\d beyond/.test(String(ac.words)),
+    `AAA beyond, words: ${ac.words}`
   );
 
   const b = await write(y, 'draft_shareholder_distribution', {

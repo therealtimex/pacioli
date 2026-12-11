@@ -13,6 +13,7 @@ import {
   proportionRows,
   sourceWords,
   statusOf,
+  unattributedWords,
 } from '../src/lib/distributionChecks';
 import type { DistributionCheck } from '../src/lib/distributionChecks';
 import { allNodes, mountPage, settle, textOf } from './sfc';
@@ -674,7 +675,7 @@ test('ui r156b 4: every new word in en, vi and pl, with the same placeholders', 
   const keys = Object.keys(words('en')).filter((k) =>
     k.startsWith('distChecks.')
   );
-  t.equal(keys.length, 29, 'twenty-nine words');
+  t.equal(keys.length, 30, 'thirty words (ui r156c: +1, unattributed)');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
@@ -691,4 +692,59 @@ test('ui r156b 4: every new word in en, vi and pl, with the same placeholders', 
 
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, shared);
+});
+
+test('ui r156c 1 (Product/UX r206 S3): the distributions naming no shareholder, said after the proportion check when not zero', (t) => {
+  const withNone = (v: unknown) => ({
+    ...PROPORTION,
+    details: { ...PROPORTION.details, unattributed: v },
+  });
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    const s = shownIn(lang);
+    const head = (status: string) =>
+      T(`distChecks.proportion.${status}`, {
+        from: '[2026-01-01]',
+        to: '[2026-12-31]',
+      });
+    const none = T('distChecks.proportion.unattributed', {
+      amount: '<2000.00>',
+    });
+    t.deepEqual(
+      [
+        checkWords(withNone('2000.00'), T, s),
+        checkWords({ ...withNone('2000.00'), status: 'clear' }, T, s),
+        checkWords(withNone('0.00'), T, s),
+        checkWords(withNone('0'), T, s),
+        checkWords(PROPORTION, T, s),
+        checkWords(withNone('-5.00'), T, s),
+        checkWords(withNone('two'), T, s),
+        checkWords(withNone(2000), T, s),
+      ],
+      [
+        `${head('listed')} ${none}`,
+        `${head('clear')} ${none}`,
+        head('listed'),
+        head('listed'),
+        head('listed'),
+        head('listed'),
+        head('listed'),
+        head('listed'),
+      ],
+      `${lang}: listed and clear both say it; zero, missing (an older request) or not a plain amount: nothing`
+    );
+    t.equal(
+      unattributedWords(withNone(' 0.50 '), T, s),
+      T('distChecks.proportion.unattributed', { amount: '<0.50>' }),
+      `${lang}: a part of a unit counts`
+    );
+  }
+  t.ok(
+    /16d/.test(tr('en')('distChecks.proportion.unattributed')) &&
+      /Naming the shareholder on the entry counts it\./.test(
+        tr('en')('distChecks.proportion.unattributed')
+      ),
+    'en: line 16d only, and how to count it (Product/UX S4)'
+  );
+  t.end();
 });

@@ -167,6 +167,12 @@ function requireWhole(
   const sum = lines.reduce((s, p) => s + p[key], 0);
   if (sum === WHOLE) return;
   const of = key === 'profitShare' ? 'profit' : 'losses';
+  // r115b (Product/UX as-built S3-2): the rounding hint only when the gap
+  // is rounding, at most 0.01 per partner.
+  const rounding =
+    Math.abs(WHOLE - sum) <= lines.length
+      ? ' With two decimals, round one share up, such as 33.34%, 33.33% and 33.33%.'
+      : '';
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `From ${date} the partners' shares of ${of} add up to ${percentWords(
@@ -175,7 +181,7 @@ function requireWhole(
       .map((p) => `${p.party} ${percentWords(p[key])}`)
       .join(
         ', '
-      )}). Record every partner's share from that day, adding up to 100%. With two decimals, round one share up, such as 33.34%, 33.33% and 33.33%. ${NOTHING}`,
+      )}). Record every partner's share from that day, adding up to 100%.${rounding} ${NOTHING}`,
     {
       reason: 'PARTNER_SHARES_NOT_100',
       of,
