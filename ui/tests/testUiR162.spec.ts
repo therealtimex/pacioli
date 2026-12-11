@@ -1528,6 +1528,7 @@ test('ui r162b 13 (Product/UX r162 S2-1, S3-1, S4): every item the view can send
       amount: '700.00',
     })),
     { ...base, item: 'property-distribution', line: 'K 19b', amount: '50.00' },
+    { ...base, item: 'a-later-item', line: '9z', amount: '1.00' },
   ];
   const m2 = FORM_1065_HARBOR.scheduleM2.items[0];
   const page = await page1065(() => ({
@@ -1563,8 +1564,8 @@ test('ui r162b 13 (Product/UX r162 S2-1, S3-1, S4): every item the view can send
     );
     t.deepEqual(
       shown.map((n) => flat(n.children?.[0] as TestNode)),
-      items.map((i) => en[`f1065.preparer.${i.item}`]),
-      'each title in words, the property distribution twice (keyed by place, not item)'
+      items.map((i) => en[`f1065.preparer.${i.item}`] ?? i.item),
+      'each title in words, the property distribution twice (keyed by place, not item); one the page doesn’t know shows its id'
     );
     t.notOk(
       shown.some((n, i) => flat(n).startsWith(`${items[i].line} ·`)),
