@@ -138,11 +138,7 @@ const preparerKey = (item: string) => `f1120s.preparer.${item}`;
  * has a title (pinned against the view's source); one it adds later shows
  * its id, never its line twice.
  */
-const preparerTitle = (p: { item: string; amount?: string | null }) => {
-  // ui r164 (Product/UX words-r164): an item whose amount is sometimes
-  // null keeps its bracketed place only when nothing follows the “·”.
-  const placed = `${preparerKey(p.item)}.placed`;
-  if (p.amount != null && t(placed) !== placed) return t(placed);
+const preparerTitle = (p: { item: string }) => {
   const w = t(preparerKey(p.item));
   return w === preparerKey(p.item) ? p.item : w;
 };

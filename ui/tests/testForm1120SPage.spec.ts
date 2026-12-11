@@ -1123,7 +1123,7 @@ test('ui r163 (Product/UX, the preparer titles): every item the view can send ha
   s.unmount();
 });
 
-test('ui r164 (Product/UX words-r164): a net negative adjustment names Schedule M-2 only when no amount follows the “·”', async (t) => {
+test('ui r164/r165 (Product/UX words-r164, r164 S4): a net negative adjustment has no bracketed place; with an amount, the place once after the “·”', async (t) => {
   const usd = await money();
   const item = (amount: string | null) => ({
     item: 'net-negative-adjustment',
@@ -1147,22 +1147,22 @@ test('ui r164 (Product/UX words-r164): a net negative adjustment names Schedule 
     ),
     [
       en()['f1120s.preparer.net-negative-adjustment'],
-      `${en()['f1120s.preparer.net-negative-adjustment.placed']} · ${w(
+      `${en()['f1120s.preparer.net-negative-adjustment']} · ${w(
         'f1120.onScheduleLine',
         { schedule: 'Schedule M-2', line: '7', amount: usd('250.00') }
       )}`,
     ],
-    'no amount: “A net negative adjustment (Schedule M-2)”; an amount: the place once, after the “·”'
+    'no amount: the title alone; an amount: the place once, after the “·” (Product/UX r164 S4)'
   );
   t.deepEqual(
     [
       en()['f1120s.preparer.net-negative-adjustment'],
-      en()['f1120s.preparer.net-negative-adjustment.placed'],
+      en()['f1120s.preparer.net-negative-adjustment'],
       en()['f1120s.preparer.lines-23a-28'],
       words('en')['f1120.preparer.schedule-m2-line-1'],
     ],
     [
-      'A net negative adjustment (Schedule M-2)',
+      'A net negative adjustment',
       'A net negative adjustment',
       'Tax and payments (lines 23a–28)',
       'Carried from last year’s return',

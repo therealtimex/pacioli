@@ -810,7 +810,7 @@ export default language({
     'pl.compare.previousYear': 'Previous year',
     'pl.compareRange':
       'Comparison: {from} to {to}, its periods as the server gives them.',
-    'cmp.firstYearBefore': 'The year before is the first fiscal year, {start} – {end}: {length}, not 12, so the two columns cover different lengths of time.',
+    'cmp.firstYearBefore': 'The year before is the first fiscal year, {start} – {end}: {length}, not 12 months, so the two columns cover different lengths of time.',
     'cmp.noEarlierYear': 'There’s no earlier year in these books to compare with.',
     'cmp.monthsAndDays': '{months} and {days}',
     'cmp.months.one': '{count} month',
@@ -1744,8 +1744,7 @@ export default language({
     'f1120s.preparer.distributions-paid-over-declared': 'Paid more than declared',
     'f1120s.preparer.distributions-paid-over-declared-unnamed': 'Paid more than declared, naming no one',
     'f1120s.preparer.opening-owed-to-shareholders': 'Owed to shareholders at the year’s start',
-    'f1120s.preparer.net-negative-adjustment': 'A net negative adjustment (Schedule M-2)',
-    'f1120s.preparer.net-negative-adjustment.placed': 'A net negative adjustment',
+    'f1120s.preparer.net-negative-adjustment': 'A net negative adjustment',
     'f1120s.preparer.shareholder-loans': 'Loans to shareholders',
     'f1120s.preparer.shareholder-payable-debit': 'A shareholder’s debit on a payable: advance or loan?',
     'f1120s.preparer.shareholder-tax-paid': 'Tax paid for a shareholder',
