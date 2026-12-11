@@ -561,10 +561,32 @@ function unreached(types: Iterable<string>, cov: Coverage) {
 // sheet's net assets by class are given only for a US nonprofit pack
 // company; testDonorRestrictions walks them (the tool, with and without a
 // comparison, and the view) against the same types.
+// core2 r165: a comparison's `note` and `fiscalYear`, and `noComparison`,
+// are given only around a first fiscal year that isn't 12 months; this
+// company's years are calendar years. testFirstYearStatements165 walks a
+// company with such a year (the tools and the views) against the same
+// types and sees each.
+const FIRST_YEAR_ONLY = (types: string[], csv: boolean) =>
+  types.flatMap((x) => [
+    `${x}.noComparison`,
+    ...(csv && x.startsWith('ChangesInEquity')
+      ? []
+      : [`${x}.comparative.fiscalYear`, `${x}.comparative.fiscalYear.length`]),
+  ]);
+const FIRST_YEAR_ONLY_KEY =
+  /^[A-Za-z]+(Answer|View)\.(noComparison|comparative\.(note|fiscalYear))$/;
 const UNREACHED_TOOLS: string[] = [
   'BalanceSheetAnswer.equity.comparative.netAssets',
   'BalanceSheetAnswer.equity.netAssets',
-];
+  ...FIRST_YEAR_ONLY(
+    ['CashFlowAnswer', 'ChangesInEquityAnswer', 'ProfitAndLossAnswer'],
+    false
+  ),
+  ...FIRST_YEAR_ONLY(
+    ['CashFlowCsvAnswer', 'ChangesInEquityCsvAnswer', 'ProfitAndLossCsvAnswer'],
+    true
+  ),
+].sort();
 // #89: `title` and `reportingPack` are given only for a company on a
 // reporting pack; this company has none. testUsNonprofit walks a pack
 // company's answers against the same types and sees both. #90: so is
@@ -574,7 +596,15 @@ const PACK_ONLY_KEY =
 const UNREACHED_VIEWS: string[] = [
   'BalanceSheetView.equity.comparative.netAssets',
   'BalanceSheetView.equity.netAssets',
-];
+  ...FIRST_YEAR_ONLY(
+    ['CashFlowView', 'ChangesInEquityAnswer', 'ProfitAndLossView'],
+    false
+  ),
+  ...FIRST_YEAR_ONLY(
+    ['CashFlowCsvAnswer', 'ChangesInEquityCsvAnswer', 'ProfitAndLossCsvAnswer'],
+    true
+  ),
+].sort();
 
 test('the types are concrete: no `any` in any shape the walk reads', (t) => {
   const types = new Set([
@@ -612,7 +642,12 @@ test('every tool answer matches its type, key by key, both ways; every object pa
   );
   t.deepEqual(
     [...cov.optional]
-      .filter((k) => !cov.seen.has(k) && !PACK_ONLY_KEY.test(k))
+      .filter(
+        (k) =>
+          !cov.seen.has(k) &&
+          !PACK_ONLY_KEY.test(k) &&
+          !FIRST_YEAR_ONLY_KEY.test(k)
+      )
       .sort(),
     [],
     `every optional key present at least once (${cov.seen.size} of them)`

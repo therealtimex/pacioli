@@ -4,6 +4,7 @@
  */
 import { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
+import { fiscalYearOf } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
 import {
   configAuditName,
@@ -15,7 +16,6 @@ import {
   BUDGET,
   BUDGET_LINE,
   budgetName,
-  isFiscalYear,
   loadAccounts,
   monthsOf,
   PERIOD,
@@ -346,21 +346,18 @@ export const setBudgetTool: WriteTool = {
         'NOT_FOUND'
       );
 
-    // The stored calendar date, not the cached Date: a Date made in one
-    // time zone reads as the day before in another (core-dev-2's review).
-    const [stored] = await fyo.db.getSingleValues({
-      fieldname: 'fiscalYearStart',
-      parent: 'AccountingSettings',
-    });
-    const fyStart = dateToISO(stored?.value);
-    if (!fyStart || !isFiscalYear(input.fromDate, input.toDate, fyStart))
+    // core2 r165 (P3; Product/UX words-core2-r165 W4): one fiscal year by
+    // the year model, so a first year of another length is one; refused
+    // naming the year that holds fromDate by both dates.
+    const fy = await fiscalYearOf(fyo, input.fromDate);
+    if (fy.start !== input.fromDate || fy.end !== input.toDate)
       throw fieldError(
         'toDate',
-        `${input.fromDate}..${
-          input.toDate
-        } is not one fiscal year (the company's starts on ${
-          fyStart?.slice(5) ?? '?'
-        } and runs a year); a budget covers one`
+        `${input.fromDate} – ${input.toDate} isn't one fiscal year: ${
+          input.fromDate
+        } is in ${
+          fy.otherLength ? 'the first fiscal year,' : 'the fiscal year'
+        } ${fy.start} – ${fy.end}. A budget covers one whole fiscal year.`
       );
     const months = monthsOf(input.fromDate, input.toDate);
     const decimals = companyDecimals(fyo);

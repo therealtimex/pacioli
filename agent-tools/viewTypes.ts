@@ -1026,12 +1026,29 @@ export interface ProfitAndLossSection {
   total: StatementFigures;
 }
 
+/** core2 r165: the year compared with, when it isn't 12 months (a first fiscal year), with its length for the page's words. */
+export interface StatementComparisonYear {
+  start: string;
+  end: string;
+  otherLength: true;
+  length: { months: number; days: number };
+}
+
 /** `comparative` (with compare) on the P&L and the cash flow: the comparison's dates and periods. */
 export interface StatementComparative {
   compare: PlCompare;
   fromDate: string;
   toDate: string;
+  /** core2 r165: why the two columns differ in length (the year before is a first year of another length). */
+  note?: string;
+  fiscalYear?: StatementComparisonYear;
   periods: StatementPeriod[];
+}
+
+/** core2 r165: compare asked, none given (a whole first fiscal year that isn't 12 months: no earlier year in the books). */
+export interface StatementNoComparison {
+  compare: PlCompare;
+  note: string;
 }
 
 interface ProfitAndLossHead {
@@ -1049,6 +1066,7 @@ interface ProfitAndLossHead {
   filters?: StatementDimensionFilter;
   periods: StatementPeriod[];
   comparative: StatementComparative | null;
+  noComparison?: StatementNoComparison;
 }
 
 /** get_profit_and_loss (no groupBy, format json). */
@@ -1435,6 +1453,7 @@ interface CashFlowHead {
   source: string;
   periods: StatementPeriod[];
   comparative: StatementComparative | null;
+  noComparison?: StatementNoComparison;
 }
 
 /** get_cash_flow_statement (format json). */
@@ -1499,6 +1518,9 @@ export interface ChangesInEquityOpeningEntry {
 /** The changes in equity `comparative` (with compare). */
 export interface ChangesInEquityComparative extends ChangesInEquityPeriod {
   compare: PlCompare;
+  /** core2 r165: as the P&L's (the year before is a first year of another length). */
+  note?: string;
+  fiscalYear?: StatementComparisonYear;
 }
 
 /** The changes in equity `basis`. */
@@ -1518,6 +1540,7 @@ interface ChangesInEquityHead {
   currency: string;
   source: string;
   columns: ChangesInEquityColumn[];
+  noComparison?: StatementNoComparison;
 }
 
 /** get_changes_in_equity (format json). */
