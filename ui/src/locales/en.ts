@@ -5305,7 +5305,7 @@ export default language({
       'Gifts a donor restricted to a purpose or a time: what came in, what has been released, and what is left. A release is a draft: it posts only once approved.',
     'restrictions.asOf': 'As of',
     'restrictions.status': 'Show',
-    'restrictions.status.open': 'Open (something left)',
+    'restrictions.status.open': 'Open (not fully released)',
     'restrictions.status.released': 'Fully released',
     'restrictions.status.all': 'All',
     'restrictions.kind.Purpose': 'Purpose',

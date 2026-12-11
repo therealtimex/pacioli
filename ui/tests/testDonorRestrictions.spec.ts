@@ -1383,8 +1383,12 @@ test('ui r172 2: the owner adds a restriction: checked first, then sent with who
   );
   t.equal(
     page.route().query.status,
-    'all',
-    'listed: All (a new one has nothing left, so Open wouldn’t show it)'
+    undefined,
+    'the filter stays (core2 r169c: Open is not fully released, so a new one is listed)'
+  );
+  t.ok(
+    calls.filter((c) => c.what === 'view:donor-restrictions').length >= 2,
+    'and the list is read again'
   );
   t.notOk(page.byTest('restriction-form').length, 'the form closes');
   page.unmount();

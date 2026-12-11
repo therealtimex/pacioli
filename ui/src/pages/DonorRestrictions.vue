@@ -101,8 +101,9 @@ function onSaved(out: NonNullable<typeof saved.value>) {
 /*
  * ui r172 (core2 r169; Product/UX words-r172): the owner adds a
  * restriction or changes one here (owner only, recorded, posts nothing).
- * A new one has nothing left yet, so "Open" wouldn't list it: the list
- * then shows all.
+ * core2 r169c (Product/UX r172 S3): Open is "not fully released", so a
+ * new one, with nothing received yet, is listed under it: the filter
+ * stays as the owner set it.
  */
 const owner = computed(() => isOwnerSignIn());
 /** The form open: 'new', a restriction's name, or none. */
@@ -125,8 +126,7 @@ function onFormSaved(out: { key: string; name: string; changed: boolean }) {
   const was = forming.value;
   forming.value = '';
   formSaved.value = out.changed ? { key: out.key, name: out.name } : null;
-  if (was === 'new' && status.value === 'open') setQuery('status', 'all');
-  else void data.load({ keep: true });
+  void data.load({ keep: true });
   void focusAfter(
     out.changed
       ? '[data-test="restriction-form-saved"]'

@@ -5218,7 +5218,7 @@ export default language({
       'Các khoản tài trợ mà nhà tài trợ giới hạn theo mục đích hoặc thời gian: đã nhận bao nhiêu, đã giải phóng bao nhiêu và còn lại bao nhiêu. Một lần giải phóng là một bản nháp: chỉ được ghi sổ khi đã duyệt.',
     'restrictions.asOf': 'Tính đến',
     'restrictions.status': 'Hiển thị',
-    'restrictions.status.open': 'Còn số dư',
+    'restrictions.status.open': 'Chưa giải phóng hết',
     'restrictions.status.released': 'Đã giải phóng hết',
     'restrictions.status.all': 'Tất cả',
     'restrictions.kind.Purpose': 'Mục đích',
@@ -5240,8 +5240,7 @@ export default language({
     'restrictions.entry.opening': 'Số dư đầu',
     'restrictions.entry.adjusted': 'Khác',
     'restrictions.totals': 'Tổng các mục đang hiển thị',
-    'restrictions.none':
-      'Không có hạn chế nào còn số dư. Trợ lý của bạn ghi một khoản tài trợ có hạn chế bằng cách chọn hạn chế trên dòng thu.',
+    'restrictions.none': 'Không có hạn chế nào chưa giải phóng hết. Trợ lý của bạn ghi một khoản tài trợ có hạn chế bằng cách chọn hạn chế trên dòng thu.',
     'restrictions.noneAll': 'Không có hạn chế nào của nhà tài trợ ở đây.',
     'restrictions.release': 'Giải phóng',
     'restrictions.releaseLabel': 'Giải phóng từ “{restriction}”',

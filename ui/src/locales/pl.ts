@@ -5503,7 +5503,7 @@ export default language({
       'Darowizny, które darczyńca ograniczył do celu lub czasu: ile wpłynęło, ile zwolniono i ile zostało. Zwolnienie to szkic: księguje się dopiero po zatwierdzeniu.',
     'restrictions.asOf': 'Na dzień',
     'restrictions.status': 'Pokaż',
-    'restrictions.status.open': 'Otwarte (coś zostało)',
+    'restrictions.status.open': 'Otwarte (nie w pełni zwolnione)',
     'restrictions.status.released': 'Całkowicie zwolnione',
     'restrictions.status.all': 'Wszystkie',
     'restrictions.kind.Purpose': 'Cel',
