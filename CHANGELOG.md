@@ -18,6 +18,11 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - A reference HTTP adapter over the fake shows the shape.
 
 ### Fixed
+- **Vietnam: an e-invoice approved with no symbol is never sent** ([#114](https://github.com/therealtimex/pacioli/issues/114), tools r156; Product/UX r158 S2).
+  - **Before:** with e-invoicing on and no series set (or no template), an approved invoice was sent to the provider without a symbol, so the provider could have issued it under a series the owner never chose. No provider is live yet, so nothing was issued for real.
+  - **Now:** such an invoice or credit note isn't sent. The e-invoice status says why, says that setting the series now doesn't change it, and lists what the owner does: set the series in Settings, cancel the invoice (nothing was issued), and draft a new one for approval.
+  - **Refused before approval:** turning e-invoicing on without a series, and approving such an invoice, will be refused earlier (core-dev and agent-dev).
+  - **The E-invoices page** says why in English, Vietnamese and Polish, for an invoice and for a credit note.
 - **United States: S corporations: a balance owed to a shareholder when the books begin is listed** ([#101](https://github.com/therealtimex/pacioli/issues/101), tools r155; preview). A balance owed to a shareholder when the books begin, on an account not named for distributions payable, is listed for the preparer and never guessed. The declared-not-paid item says it is paid oldest first for each shareholder.
 - **A new company is set up in one transaction** (core r112). Its records (settings, chart, currencies, number series and the rest) are written together, so a setup that fails halfway, or is cut off by a crash, leaves none of them: before, a failed setup left the chart, the currencies and the settings in the file. Setting up a company takes about half the time (about 0.7 s instead of 1.5 s on a MacBook; far less on a slow disk, one write to disk instead of one per row). At the next start, a file a crashed setup left, with no company in it, is named in words with what to do; Pacioli never moves or deletes it.
 

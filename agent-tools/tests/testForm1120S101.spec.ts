@@ -1204,10 +1204,15 @@ test('W1, Product/UX r154 S2-1 + S2-2: one declaration with a payable row per sh
 });
 
 test('verifier-2 r154d S4-1: owed to a shareholder at the books’ start on an account not named for distributions is listed, never guessed', async (t) => {
+  // verifier-2 r155 S3-1: C holds no shares, so C's 200 isn't owed to a
+  // shareholder; S4-1: A's 300 is owed by A to the company (a debit), so not
+  // listed either. Only B's 500 is.
   const D = await sixtyForty(t, 'Form 1120-S Due To Inc', [
     ['Cash', 100000, 0],
     ['Due to Shareholders', 0, 500, B],
-    ['Capital Stock', 0, 99500],
+    ['Due to Shareholders', 0, 200, C],
+    ['Due to Shareholders', 300, 0, A],
+    ['Capital Stock', 0, 99600],
   ]);
   await post(D, '2025-03-01', [
     ['Due to Shareholders', 500, 0, B],
