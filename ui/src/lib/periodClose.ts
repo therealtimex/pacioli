@@ -88,7 +88,14 @@ export interface PeriodCloseCheck {
     periodLocked: boolean;
   };
   yearEnd: {
+    /** core2 r164: the year's first day (every year). */
+    fiscalYearStart?: string;
     fiscalYearEnd: string;
+    /**
+     * core2 r164: present only on a first fiscal year that isn't 12 months;
+     * the page never counts the months (ui r164 W2).
+     */
+    otherLength?: true;
     closingEntries: unknown[];
     closingDrafts: unknown[];
   } | null;

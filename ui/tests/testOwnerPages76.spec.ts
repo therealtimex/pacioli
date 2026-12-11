@@ -443,6 +443,55 @@ for (const lang of LANGS) {
   });
 }
 
+for (const lang of LANGS) {
+  test(`ui r164 W2 (core2 r164, Product/UX words-core2-r164): month end in ${lang}: a first fiscal year that isn’t 12 months is named by both dates; a 12-month year as before`, async (t) => {
+    const m = words(lang) as Record<string, string>;
+    // The page's t shows a date in the session's form (pl: 31.12.2026).
+    const D = (iso: string) =>
+      lang === 'pl' ? iso.split('-').reverse().join('.') : iso;
+    const fillIn = (m: Record<string, string>, k: string, p: Record<string, string | number>) => m[k].replace(/\{(\w+)\}/g, (_x, n: string) => String(p[n]));
+    const at = async (yearEnd: Any) => {
+      session(lang);
+      const page = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+        route: '/month-end?from=2026-12-01&to=2026-12-31',
+        mocks: monthEndMocks({
+          ...notReady,
+          fromDate: '2026-12-01',
+          toDate: '2026-12-31',
+          yearEnd,
+        }),
+      });
+      const text = textOf(page.one('check-year-end')!).replace(/\s+/g, ' ').trim();
+      page.unmount();
+      return text;
+    };
+    const base = {
+      fiscalYearEnd: '2026-12-31',
+      closingEntries: [],
+      closingDrafts: ['JV-1009'],
+    };
+    t.deepEqual(
+      [
+        await at({ ...base, fiscalYearStart: '2025-10-15', otherLength: true }),
+        await at({ ...base, fiscalYearStart: '2026-01-01' }),
+        await at(base),
+      ],
+      [
+        fillIn(m, 'close.yearEndFirst', {
+          start: D('2025-10-15'),
+          end: D('2026-12-31'),
+          posted: 0,
+          drafts: 1,
+        }),
+        fillIn(m, 'close.yearEnd', { date: D('2026-12-31'), posted: 0, drafts: 1 }),
+        fillIn(m, 'close.yearEnd', { date: D('2026-12-31'), posted: 0, drafts: 1 }),
+      ],
+      'otherLength: “the first fiscal year”, by both dates; 12 months (or an older answer): as before'
+    );
+    t.end();
+  });
+}
+
 test('#76 S3-9: ready: closing is the primary action, no review button', async (t) => {
   session('en');
   const page = await mountPage(path.join(pages, 'MonthEnd.vue'), {

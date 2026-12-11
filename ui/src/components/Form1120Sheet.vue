@@ -125,8 +125,17 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
  */
 const onLine = (line: string, amount: string) => {
   const m = /^(Schedule [^,]+), (.+)$/.exec(line);
+  // ui r164 (Product/UX r163b S4): the short form "M-2 5b" too, now that
+  // the titles leave the place to this part.
+  const short = /^(K|L|M-1|M-2) ([0-9a-z]+)$/.exec(line);
   return m
     ? t('f1120.onScheduleLine', { schedule: m[1], line: m[2], amount })
+    : short
+    ? t('f1120.onScheduleLine', {
+        schedule: `Schedule ${short[1]}`,
+        line: short[2],
+        amount,
+      })
     : t('f1120.onLine', { line, amount });
 };
 </script>

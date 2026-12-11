@@ -1370,8 +1370,8 @@ test('ui r158b 10 (tools r156/r156c): an invoice approved with no symbol, in the
   );
   t.equal(
     keys.length,
-    31,
-    'thirty-one words (ui r158a’s 11, r158b’s way-out pieces, signed pair and seriesYear, r158c’s four “set now”, ui r160b’s three letter faults)'
+    32,
+    'thirty-two words (ui r158a’s 11, r158b’s way-out pieces, signed pair and seriesYear, r158c’s four “set now”, ui r160b’s three letter faults, ui r164’s pairSigned)'
   );
   const ph = (x: string) => (x.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
@@ -1400,6 +1400,67 @@ const pv = (o: Partial<EInvoicePreview> = {}): EInvoicePreview => ({
   sameAsSaved: false,
   words: 'server words',
   ...o,
+});
+
+test('ui r164 1 (Product/UX r118 S3, S4): a held invoice approved with a symbol today’s checks refuse is said by that symbol; the way out says “To issue it”', (t) => {
+  for (const lang of LANGS) {
+    const T = ((k: string, p?: Record<string, string>) =>
+      words(lang)[k] === undefined ? k : tr(lang)(k, p)) as Any;
+    const of = (o: Record<string, unknown>) =>
+      reasonWords(
+        {
+          reason: 'no-symbol',
+          reasonText: 'server English words',
+          kind: 'original',
+          date: '2026-06-12',
+          symbolIssues: ['seriesFirst'],
+          ...o,
+        } as Any,
+        T
+      );
+    const faults = T('einv.noSymbol.fault.seriesFirst');
+    const wayOut = T('einv.noSymbol.wayOut', {
+      fix: T('einv.noSymbol.fix.pair'),
+      settings: T('einv.noSymbol.inSettings'),
+      redo: T('einv.noSymbol.redo'),
+    });
+    t.deepEqual(
+      [
+        of({ heldSymbol: '1X26TAA', heldTemplate: '1', heldSeries: 'X26TAA' }),
+        of({ heldSymbol: null, heldTemplate: '1', heldSeries: 'X26TAA' }),
+      ],
+      [
+        [
+          T('einv.noSymbol.pairSigned', { symbol: '1X26TAA', faults }),
+          wayOut,
+          T('einv.noSymbol.stale'),
+        ].join(' '),
+        [
+          T('einv.noSymbol.pairNamed', {
+            template: '1',
+            series: 'X26TAA',
+            rule: T('einv.noSymbol.rule'),
+            faults,
+          }),
+          wayOut,
+          T('einv.noSymbol.stale'),
+        ].join(' '),
+      ],
+      `${lang}: with heldSymbol, by the symbol it was approved with; without, as before`
+    );
+  }
+  t.deepEqual(
+    [
+      words('en')['einv.noSymbol.pairSigned'],
+      words('en')['einv.noSymbol.wayOutNoSettings'],
+    ],
+    [
+      'Not issued: it was approved with the symbol {symbol}, and today’s checks refuse its series: {faults}. It won’t be sent with that symbol.',
+      'To issue it: {redo}.',
+    ],
+    'Product/UX’s words, and “To issue it” for an invoice or a credit note'
+  );
+  t.end();
 });
 
 test('ui r160 1: the preview line in the session’s words, from the core’s fields; the core’s English only for a code the card doesn’t know', (t) => {
