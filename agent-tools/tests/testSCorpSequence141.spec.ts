@@ -217,7 +217,7 @@ test('Product/UX words-r159 case 1: a supplier on the declaring entry’s credit
   t.end();
 });
 
-test('Product/UX words-r159 case 2 and S3: B declares 1,000 while A pays 300 back in one entry: none named, with the entry and why; 16d and box 16 D as the payments say', async (t) => {
+test('Product/UX words-r159 case 2, as their r159 S2-1 settles it: B declares 1,000 while A pays 300 back in one entry: B’s payable line names B; 16d and box 16 D as the payments say', async (t) => {
   await company(t, 'S Corp Payback Inc (synthetic)');
   await post('2025-03-01', [
     [DIST, 700, 0, A],
@@ -248,10 +248,89 @@ test('Product/UX words-r159 case 2 and S3: B declares 1,000 while A pays 300 bac
     'the 1,000 still listed; 16d 700 less A’s 300 back; box 16 D unmoved by the open 1,000'
   );
   t.ok(
+    /: Shareholder B \(synthetic\) 1,?000\.00 declared 2025-07-01\. Not/.test(
+      String(open?.note)
+    ),
+    `A’s paid-back row (an equity credit) doesn’t make it ambiguous: ${String(
+      open?.note
+    ).slice(0, 220)}`
+  );
+  t.end();
+});
+
+test('Product/UX words-r159 S3: an unnamed declaration whose other credits name two shareholders gives the entry and why', async (t) => {
+  await company(t, 'S Corp Two Names Inc (synthetic)');
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: 'Due to Shareholders',
+      parentAccount: 'Current Liabilities',
+      rootType: 'Liability',
+      isGroup: false,
+    })
+    .sync();
+  await post('2025-07-01', [
+    [DIST, 1000, 0],
+    [PAYABLE, 0, 1000],
+    ['Cash', 500, 0],
+    ['Due to Shareholders', 0, 300, A],
+    ['Due to Shareholders', 0, 200, B],
+  ]);
+  const open = openOf(await summary());
+  t.equal(open?.amount, '1000.00', 'the 1,000 open');
+  t.ok(
     /: 1,?000\.00 declared 2025-07-01 \([A-Z]+-\d+\): the entry names more than one shareholder, so the preparer assigns it\. Not/.test(
       String(open?.note)
     ),
     `where and why: ${String(open?.note).slice(0, 260)}`
+  );
+  t.end();
+});
+
+test('Product/UX r159 S2-1: B declares 500, then 1,000 while A pays 300 back; B’s later 1,000 pays oldest first: both B’s, box 16 D counts it for B, B’s 500 of 07-01 open', async (t) => {
+  await company(t, 'S Corp Payback Paid Inc (synthetic)');
+  await post('2025-03-01', [
+    [DIST, 700, 0, A],
+    ['Cash', 0, 700],
+  ]);
+  await post('2025-06-01', [
+    [DIST, 500, 0],
+    [PAYABLE, 0, 500, B],
+  ]);
+  await post('2025-07-01', [
+    [DIST, 1000, 0],
+    [PAYABLE, 0, 1000, B],
+    ['Cash', 300, 0],
+    [DIST, 0, 300, A],
+  ]);
+  await post('2025-08-01', [
+    [PAYABLE, 1000, 0, B],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      r.k1.map((x: Any) => [x.shareholder, x.distributions]),
+      openOf(r)?.amount ?? null,
+      r.forThePreparer.find((x: Any) => x.item === 'distributions-not-named')
+        ?.amount ?? null,
+    ],
+    [
+      '1400.00',
+      [
+        [A, '400.00'],
+        [B, '1000.00'],
+      ],
+      '500.00',
+      null,
+    ],
+    '16d 700 − 300 + 1,000; B’s D 1,000 (the payable line names B); 500 open; nothing unnamed'
+  );
+  t.ok(
+    /: Shareholder B \(synthetic\) 500\.00 declared 2025-07-01\. Not/.test(
+      String(openOf(r)?.note)
+    ),
+    `the open 500 is B’s 07-01 one: ${String(openOf(r)?.note).slice(0, 220)}`
   );
   t.end();
 });

@@ -305,17 +305,22 @@ function distributionAccounts(chart: CorpChart) {
 async function entryParties(
   fyo: Fyo,
   refs: string[],
-  shareholders: ReadonlySet<string>
+  shareholders: ReadonlySet<string>,
+  isEquity: (account: string) => boolean
 ): Promise<Map<string, string | 'many'>> {
   const out = new Map<string, string | 'many'>();
   if (!refs.length) return out;
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['referenceType', 'referenceName', 'party', 'credit'],
+    fields: ['referenceType', 'referenceName', 'party', 'credit', 'account'],
     filters: { reverted: false, referenceName: ['in', [...new Set(refs)]] },
   })) as Record<string, unknown>[];
   const seen = new Map<string, Set<string>>();
   for (const r of rows) {
     if (!r.party || !(Number(r.credit ?? 0) > 0)) continue;
+    // Product/UX r159 S2-1: an equity credit (a shareholder paying a
+    // distribution back) is its own movement, named on its own line: it
+    // never makes the declaration's shareholder ambiguous.
+    if (isEquity(String(r.account))) continue;
     // Product/UX words-r159 case 1: with shareholders recorded, only they
     // count: a supplier on the same entry is neither named nor ambiguous.
     if (shareholders.size && !shareholders.has(String(r.party))) continue;
@@ -545,7 +550,8 @@ export async function yearDistributions(
   const entryParty = await entryParties(
     fyo,
     moves.filter((m) => !m.party).map((m) => m.referenceName),
-    new Set((await shareholdingHistory(fyo)).map((r) => r.party))
+    new Set((await shareholdingHistory(fyo)).map((r) => r.party)),
+    (account) => chart.get(account)?.rootType === 'Equity'
   );
   const distributions: Distribution[] = [];
   const stockMoves: Distribution[] = [];
