@@ -1422,6 +1422,7 @@ export default language({
     'einv.code.PACIOLI_NO_PROVIDER': 'Nic nie wysłano: dostawca e-faktur firmy nie jest zainstalowany w Pacioli.',
     'einv.code.PACIOLI_NO_CREDENTIALS': 'Nic nie wysłano: konto dostawcy nie jest ustawione. Zapisz nazwę użytkownika i hasło dostawcy w sekretach RealTimeX dla tej firmy jako {user} i {password}, a potem ponów.',
     'einv.code.PACIOLI_NOT_POSTED': 'Nic nie wysłano: faktura nie jest już zaksięgowana.',
+    'einv.code.PACIOLI_SERIES_REFUSED': 'Nic nie wysłano: fakturę zatwierdzono z serią, którą dzisiejsze kontrole odrzucają. Anuluj ją i wystaw ponownie z serią z Ustawień.',
     'einv.providerSaid': 'Dostawca odpowiedział:',
     'einv.refusedTodo': 'Co zrobić: jeśli dostawca pisze o koncie lub połączeniu, popraw to i ponów. Jeśli chodzi o ustawienia e-faktur firmy (serię lub wzór), popraw je, a potem anuluj fakturę w księgach i przygotuj ją ponownie: ponowienie wysyła to, co zatwierdzono. Jeśli chodzi o samą fakturę (np. błędny NIP nabywcy), anuluj ją w księgach (nic nie wystawiono) i przygotuj ponownie z poprawnymi danymi.',
     'einv.unknownTodo': 'Gdy ponowisz, Pacioli najpierw zapyta dostawcę, czy ma tę fakturę, i wyśle ją tylko, jeśli nie: nigdy nie zostanie wystawiona dwa razy.',

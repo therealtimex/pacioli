@@ -41,6 +41,9 @@ export const PACIOLI_CODES = [
   'PACIOLI_NO_PROVIDER',
   'PACIOLI_NO_CREDENTIALS',
   'PACIOLI_NOT_POSTED',
+  // core r118 (#114 option B): queued before the hold, its signed series
+  // refused by today's checks.
+  'PACIOLI_SERIES_REFUSED',
 ] as const;
 
 /** The record's events (issues.ts `update`), each with words. */
