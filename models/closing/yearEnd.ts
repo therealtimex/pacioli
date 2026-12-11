@@ -1084,6 +1084,23 @@ export async function assertCloseCurrent(doc: Doc): Promise<void> {
 }
 
 /**
+ * What posting (JournalEntry.beforeSubmit) checks of a year-end closing
+ * entry, in its order; it throws posting's ClosingError. agent r216 (lead):
+ * discard_draft asks the very same check, so an approved approval of a
+ * closing draft posting would refuse doesn't block its discard.
+ */
+export async function assertClosingPostable(doc: Doc): Promise<void> {
+  // core r100: a VN year start moves 4212's balance as it stands.
+  await assertYearStartPostable(doc);
+  // #100 P2: a partnership's close posts at the split as it is.
+  await assertPartnershipClosePostable(doc);
+  // core r124: a year-end close posts only while it closes the year as
+  // it is (an entry posted or cancelled since makes it stale); after the
+  // partnership's own checks, whose words are more particular.
+  await assertCloseCurrent(doc);
+}
+
+/**
  * core r125 (#118): what posting would refuse a year-end close for now,
  * as the Approvals page and the decision say it: the partnership's split
  * (its check runs first, as at posting), then each account's year (r124).

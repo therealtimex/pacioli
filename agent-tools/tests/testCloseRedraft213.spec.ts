@@ -28,6 +28,7 @@ import { getTestFyo } from 'tests/helpers';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate } from 'utils/dates';
 import { decideApproval, getApproval } from '../approvals';
+import { listApproverActions } from '../selfApproval';
 import { decideBatch, getBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -89,7 +90,12 @@ const write = async (fyo: Fyo, tool: string, input: Record<string, unknown>) =>
   ).result as Any;
 
 /** A posted journal entry; [account, debit, credit]. */
-async function je(fyo: Fyo, day: string, rows: [string, number, number][]) {
+async function je(
+  fyo: Fyo,
+  day: string,
+  rows: [string, number, number][],
+  draftOnly = false
+): Promise<string> {
   const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',
     date: parseCalendarDate(day),
@@ -107,7 +113,10 @@ async function je(fyo: Fyo, day: string, rows: [string, number, number][]) {
     name,
   });
   await decideApproval(fyo, approval.id, decide('approve'), APPROVER_TOKEN);
+  // agent r216 (c): an approved draft that isn't a close.
+  if (draftOnly) return name;
   await write(fyo, 'submit_document', { schemaName: 'JournalEntry', name });
+  return name;
 }
 
 async function refused(p: Promise<unknown>): Promise<Any> {
@@ -129,16 +138,16 @@ const closeNames = async (fyo: Fyo) =>
 
 type Req = { kind: 'single' | 'batch'; id: string };
 
-/**
- * The drafts' approvals: a single for one draft, a batch for several;
- * with `singles` (agent r215), one single approval per draft.
- */
 /** "A, B and C", as the refusal lists the close's approvals (core2 r170). */
 const andList = (xs: string[]) =>
   xs.length < 2
     ? xs.join('')
     : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
 
+/**
+ * The drafts' approvals: a single for one draft, a batch for several;
+ * with `singles` (agent r215), one single approval per draft.
+ */
 async function request(
   fyo: Fyo,
   names: string[],
@@ -215,7 +224,7 @@ async function keepsThePromise(
   t: test.Test,
   fyo: Fyo,
   label: string,
-  stale: () => Promise<void>,
+  stale: () => Promise<unknown>,
   approveRefused: string | null,
   profitNow: string,
   more: { singles?: boolean; vn?: boolean } = {}
@@ -251,8 +260,11 @@ async function keepsThePromise(
       [
         msg.includes(promise),
         // agent r215 (core2 r167): a VN close's way out names the year's
-        // other closing drafts and the year start's too.
-        unit || msg.includes(` and ${VN_OTHER_CLOSING_DRAFTS}`),
+        // other closing drafts and the year start's too; (agent r216) on
+        // singles, r170's unit words name them all instead, r167's gone.
+        unit
+          ? !msg.includes(` and ${VN_OTHER_CLOSING_DRAFTS}`)
+          : msg.includes(` and ${VN_OTHER_CLOSING_DRAFTS}`),
         /and drafts the close again(, then requests a new batch)?\.$/.test(msg),
       ],
       [true, Boolean(more.vn), true],
@@ -429,6 +441,289 @@ setupVnTestFyo(vn2, __filename, { fiscalYear: 2026 });
 
 test('agent r215: a VN TT133 company, each entry on its own approval: revenue → 911’s Approve refused; the owner rejects the four; all four discarded, drafted fresh, posted', async (t) => {
   await vnYear(t, vn2, 'VN TT133, singles', true);
+  t.end();
+});
+
+const vn3 = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(vn3, __filename, { fiscalYear: 2026 });
+
+test('agent r216 (core2 r170): a VN close as one unit: a cost after the request; the agent reads every approval stale through get_approval, closeApprovals naming the four; can’t discard while they’re pending; the owner rejects as listed, the list shrinking; then all four discarded, drafted fresh, posted', async (t) => {
+  opened.push(vn3);
+  const code = async (c: string) =>
+    (
+      (await vn3.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        filters: { accountNumber: c },
+      })) as { name: string }[]
+    )[0].name;
+  const cash = await code('1111');
+  const rev = await code('5113-05');
+  const cost = await code('632');
+  await je(vn3, '2026-03-10', [
+    [cash, 10000000, 0],
+    [rev, 0, 10000000],
+  ]);
+  await je(vn3, '2026-05-10', [
+    [cost, 4000000, 0],
+    [cash, 0, 4000000],
+  ]);
+  const first = await closeNames(vn3);
+  const reqs = await request(vn3, first, true);
+  await je(vn3, '2026-12-20', [
+    [cost, 300000, 0],
+    [cash, 0, 300000],
+  ]);
+  const shown = async (id: string) =>
+    (await invokeAgentTool(vn3, 'get_approval', { id })).result as Any;
+  const listed = async (id: string) =>
+    ((await shown(id)).closingStale?.closeApprovals ?? []).map(
+      (a: Any) => a.id as string
+    );
+
+  const views = await Promise.all(reqs.map((r) => shown(r.id)));
+  t.deepEqual(
+    views.map((v) => [v.status, v.effectiveStatus]),
+    reqs.map(() => ['pending', 'stale']),
+    'the agent reads all four approvals stale (get_approval)'
+  );
+  t.deepEqual(
+    [views[0].closingStale?.otherEntry, views[1].closingStale?.otherEntry],
+    [{ name: first[1], entry: 'expense' }, undefined],
+    'revenue → 911, itself current, names the costs entry (otherEntry); the costs entry is stale itself'
+  );
+  t.deepEqual(
+    await listed(reqs[0].id),
+    reqs.map((r) => r.id),
+    'closeApprovals names the four, in the close’s order'
+  );
+  const blocked = await refused(
+    write(vn3, 'discard_draft', { schemaName: 'JournalEntry', name: first[0] })
+  );
+  t.deepEqual(
+    [blocked?.code, blocked?.details?.draftCode],
+    ['CONFLICT', 'DRAFT_IN_APPROVAL'],
+    'the agent can’t discard while they’re pending: the owner rejects first'
+  );
+
+  for (const [i, r] of reqs.entries()) {
+    const left = reqs.slice(i).map((x) => x.id);
+    t.deepEqual(
+      await listed(r.id),
+      left,
+      `before rejecting ${r.id}: closeApprovals names ${left.length} left`
+    );
+    if (i === reqs.length - 1) {
+      const e = await refused(decideReq(vn3, r, 'approve'));
+      t.ok(
+        String(e?.message).endsWith(
+          `Once ${r.id} is rejected, the agent discards ${VN_CLOSING_DRAFTS} and drafts the close again.`
+        ),
+        `one left: r170’s way out names it alone (${String(e?.message).slice(
+          -120
+        )})`
+      );
+    }
+    await decideReq(vn3, r, 'reject');
+  }
+
+  const conflict = await refused(closeNames(vn3));
+  t.deepEqual(
+    [...(conflict?.details?.drafts ?? [])].sort(),
+    [...first].sort(),
+    'drafting again is refused, naming the four'
+  );
+  for (const name of conflict.details.drafts as string[])
+    await write(vn3, 'discard_draft', { schemaName: 'JournalEntry', name });
+  const again = await write(vn3, 'create_draft_closing_entries', {
+    toDate: TO,
+  });
+  const names = (again.drafts as Any[]).map((d) => d.name as string);
+  t.deepEqual(
+    [names.length, again.profit],
+    [4, '5700000.00'],
+    'drafted fresh: four drafts, the result with the cost'
+  );
+  const next = await request(vn3, names, true);
+  for (const r of next) await decideReq(vn3, r, 'approve');
+  t.equal(await post(vn3, next, names), 4, 'approved one by one and posted');
+  t.deepEqual(
+    await yearMoves(vn3, ['Income', 'Expense']),
+    [],
+    'the income and expense accounts are at zero for the year'
+  );
+  t.end();
+});
+
+/** A VN TT133 company's year (revenue 10,000,000, cost 4,000,000): its accounts. */
+async function vnBooks(fyo: Fyo) {
+  opened.push(fyo);
+  const code = async (c: string) =>
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        filters: { accountNumber: c },
+      })) as { name: string }[]
+    )[0].name;
+  const a = {
+    cash: await code('1111'),
+    rev: await code('5113-05'),
+    cost: await code('632'),
+  };
+  await je(fyo, '2026-03-10', [
+    [a.cash, 10000000, 0],
+    [a.rev, 0, 10000000],
+  ]);
+  await je(fyo, '2026-05-10', [
+    [a.cost, 4000000, 0],
+    [a.cash, 0, 4000000],
+  ]);
+  return a;
+}
+
+const shownIn = async (fyo: Fyo, id: string) =>
+  (await invokeAgentTool(fyo, 'get_approval', { id })).result as Any;
+
+const vn4 = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(vn4, __filename, { fiscalYear: 2026 });
+
+test('agent r216 (lead’s A) (a) an approved year start in a stale VN close: the owner rejects the pending three; discard_draft takes all four, the year start’s approval lapsing with posting’s code; drafted fresh, all post. (c) an approved draft that isn’t a close still blocks. (d) the decision is never rewritten (#11)', async (t) => {
+  const a = await vnBooks(vn4);
+  const first = await closeNames(vn4);
+  const reqs = await request(vn4, first, true);
+  const ys = reqs[3];
+  await decideReq(vn4, ys, 'approve');
+  const before = await shownIn(vn4, ys.id);
+  const other = await je(
+    vn4,
+    '2026-12-15',
+    [
+      [a.cost, 100000, 0],
+      [a.cash, 0, 100000],
+    ],
+    true
+  );
+  await je(vn4, '2026-12-20', [
+    [a.cost, 300000, 0],
+    [a.cash, 0, 300000],
+  ]);
+  t.deepEqual(
+    (await shownIn(vn4, reqs[0].id)).closingStale?.closeApprovals?.map(
+      (x: Any) => x.id
+    ),
+    reqs.slice(0, 3).map((r) => r.id),
+    'the way out names the three pending; the approved year start is left unsaid (Q-W2)'
+  );
+  for (const r of reqs.slice(0, 3)) await decideReq(vn4, r, 'reject');
+  const actions = (await listApproverActions(vn4, 1000)).length;
+
+  const conflict = await refused(closeNames(vn4));
+  const lapsed: Any[] = [];
+  for (const name of conflict.details.drafts as string[]) {
+    const out = await write(vn4, 'discard_draft', {
+      schemaName: 'JournalEntry',
+      name,
+    });
+    lapsed.push(...(out.lapsed ?? []));
+  }
+  t.deepEqual(
+    lapsed,
+    [
+      {
+        id: ys.id,
+        kind: 'approval',
+        code: 'CLOSING_YEAR_START_STALE',
+        closing: true,
+      },
+    ],
+    '(a) all four discarded; the approved year start’s approval lapses with the code posting would give, without a submit tried'
+  );
+  const after = await shownIn(vn4, ys.id);
+  t.deepEqual(
+    [after.status, after.effectiveStatus, after.lapsed?.code],
+    ['approved', 'lapsed', 'CLOSING_YEAR_START_STALE'],
+    '(2) get_approval shows it lapsed, with the code'
+  );
+  t.deepEqual(
+    [after.decision, after.submitRefusals],
+    [before.decision, []],
+    '(d) the decision as it was (approver, selfApproved, signature); no submit was tried'
+  );
+  t.equal(
+    (await listApproverActions(vn4, 1000)).length,
+    actions,
+    '(d) #11: no approver action recorded (a lapse is not an approval)'
+  );
+
+  const blocked = await refused(
+    write(vn4, 'discard_draft', { schemaName: 'JournalEntry', name: other })
+  );
+  t.deepEqual(
+    [blocked?.code, blocked?.details?.draftCode],
+    ['CONFLICT', 'DRAFT_IN_APPROVAL'],
+    '(c) an approved draft that isn’t a close still blocks'
+  );
+
+  const again = await closeNames(vn4);
+  const next = await request(vn4, again, true);
+  for (const r of next) await decideReq(vn4, r, 'approve');
+  t.equal(await post(vn4, next, again), 4, '(a) drafted fresh; all four post');
+  t.deepEqual(
+    await yearMoves(vn4, ['Income', 'Expense']),
+    [],
+    'the income and expense accounts are at zero for the year'
+  );
+  t.end();
+});
+
+const vn5 = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(vn5, __filename, { fiscalYear: 2026 });
+
+test('agent r216 (b): the costs entry approved; a late cost makes it stale, then is cancelled: the close reads current again, and the approval still blocks the discard', async (t) => {
+  const a = await vnBooks(vn5);
+  const first = await closeNames(vn5);
+  const reqs = await request(vn5, first, true);
+  await decideReq(vn5, reqs[1], 'approve');
+  const late = await je(vn5, '2026-12-20', [
+    [a.cost, 300000, 0],
+    [a.cash, 0, 300000],
+  ]);
+  t.equal(
+    (await shownIn(vn5, reqs[1].id)).effectiveStatus,
+    'stale',
+    'the late cost: the approved costs entry reads stale'
+  );
+  const cancelReq = await write(vn5, 'request_approval', {
+    schemaName: 'JournalEntry',
+    name: late,
+    action: 'cancel',
+  });
+  await decideApproval(
+    vn5,
+    cancelReq.approval.id,
+    decide('approve'),
+    APPROVER_TOKEN
+  );
+  await write(vn5, 'cancel_document', {
+    schemaName: 'JournalEntry',
+    name: late,
+  });
+  t.equal(
+    (await shownIn(vn5, reqs[1].id)).effectiveStatus,
+    'approved',
+    'cancelled: it reads current again'
+  );
+  const blocked = await refused(
+    write(vn5, 'discard_draft', { schemaName: 'JournalEntry', name: first[1] })
+  );
+  t.deepEqual(
+    [
+      blocked?.code,
+      blocked?.details?.draftCode,
+      blocked?.details?.approvals?.map((x: Any) => x.id),
+    ],
+    ['CONFLICT', 'DRAFT_IN_APPROVAL', [reqs[1].id]],
+    '(b) judged at the discard: posting would take it, so its approval still blocks'
+  );
   t.end();
 });
 

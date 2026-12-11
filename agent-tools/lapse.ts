@@ -11,7 +11,13 @@
  *   (recorded at submit: `submitRefused`, approvalEvents.ts): the discard is
  *   allowed, and appends `lapsed` to it. A lapsed batch posts none of its
  *   other drafts either;
- * - **current, never refused:** it still blocks, as before.
+ * - **current, never refused:** it still blocks, as before;
+ * - agent r216 (lead): **a year-end closing draft posting would refuse now**
+ *   (the very check posting asks, assertClosingPostable): the discard is
+ *   allowed, as if a submit had been tried, and appends `lapsed` with
+ *   posting's code (e.g. CLOSING_YEAR_START_STALE). Judged at the discard:
+ *   a close that reads current again (the late entry cancelled) still
+ *   blocks. A discard posts nothing; the decision is never rewritten.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -35,6 +41,11 @@ import {
   rowsUnchanged,
 } from './batches';
 import { AgentToolError, toAgentToolError } from './errors';
+import {
+  assertClosingPostable,
+  CLOSING_ENTRY_TYPE,
+  ClosingError,
+} from 'models/closing/yearEnd';
 import { currentOrigin, originOf } from './selfApproval';
 
 /** The draft's submit content as it would post now, or null if it can't. */
@@ -128,8 +139,39 @@ export interface DiscardCovers {
   /** What still blocks the discard. */
   approvals: { id: string; action: string; status: string }[];
   batches: { id: string; status: string; item: string }[];
-  /** Approved and current, but a submit under it was refused: they lapse. */
-  lapsing: { id: string; kind: 'approval' | 'batch'; code: string | null }[];
+  /**
+   * Approved and current, but a submit under it was refused, or (agent
+   * r216, `closing`) it's a year-end closing draft posting would refuse
+   * now: they lapse.
+   */
+  lapsing: {
+    id: string;
+    kind: 'approval' | 'batch';
+    code: string | null;
+    closing?: true;
+  }[];
+}
+
+/**
+ * agent r216: the code posting would refuse a year-end closing draft with
+ * now (assertClosingPostable, posting's own check), or null: not a closing
+ * draft, or it would post.
+ */
+async function closingRefusal(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<string | null> {
+  if (schemaName !== 'JournalEntry') return null;
+  const doc = await fyo.doc.getDoc(schemaName, name);
+  if (doc.entryType !== CLOSING_ENTRY_TYPE) return null;
+  try {
+    await assertClosingPostable(doc);
+  } catch (e) {
+    if (e instanceof ClosingError) return e.code;
+    throw e;
+  }
+  return null;
 }
 
 /** The approvals and batches that would still post this draft. */
@@ -157,8 +199,19 @@ export async function discardCovers(
             .catch(() => null);
     if (!content || !contentMatches(a, content)) continue;
     const refusal = await refusalOf(fyo, a.id, schemaName, name);
+    const closing =
+      !refusal && a.action === 'submit'
+        ? await closingRefusal(fyo, schemaName, name)
+        : null;
     if (refusal) {
       out.lapsing.push({ id: a.id, kind: 'approval', code: refusal.code });
+    } else if (closing) {
+      out.lapsing.push({
+        id: a.id,
+        kind: 'approval',
+        code: closing,
+        closing: true,
+      });
     } else {
       out.approvals.push({ id: a.id, action: a.action, status: a.status });
     }
@@ -191,8 +244,20 @@ export async function discardCovers(
         (await rowsUnchanged(fyo, item)));
     if (state !== 'current' && !moved) continue;
     const refusal = await refusalOf(fyo, batch.id, schemaName, name);
+    // agent r216: a closing draft posting would refuse now, as for a single.
+    const closing =
+      !refusal && state === 'current'
+        ? await closingRefusal(fyo, schemaName, name)
+        : null;
     if (refusal) {
       out.lapsing.push({ id: batch.id, kind: 'batch', code: refusal.code });
+    } else if (closing) {
+      out.lapsing.push({
+        id: batch.id,
+        kind: 'batch',
+        code: closing,
+        closing: true,
+      });
     } else if (state === 'current') {
       out.batches.push({ id: batch.id, status: batch.status, item: i.name });
     }
@@ -216,7 +281,9 @@ export async function recordLapses(
       schemaName: draft.schemaName,
       name: draft.name,
       code: l.code,
-      message: `discarded after its submit was refused (${String(l.code)})`,
+      message: l.closing
+        ? `discarded while posting would refuse it (${String(l.code)})`
+        : `discarded after its submit was refused (${String(l.code)})`,
       agentId: by.agentId ?? null,
       callKey: by.key ?? null,
     });
