@@ -17,6 +17,7 @@ import { isHousehold } from './household';
 import { typesFor } from './typeHistory';
 import { isSoleProprietor } from './scheduleC';
 import { isCCorporation } from './form1120';
+import { isSCorporation } from './form1120s';
 
 /** #71 (task 71): which side of the books a page is on. */
 export type Side = 'sales' | 'purchase';
@@ -60,6 +61,8 @@ export interface Link {
   soleProprietor?: boolean;
   /** ui r159: a US C corporation only (Form 1120). */
   cCorporation?: boolean;
+  /** ui r161: a US S corporation only (Form 1120-S). */
+  sCorporation?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
   approverOnly?: boolean;
 }
@@ -114,6 +117,8 @@ const REPORTS: Link[] = [
   { to: '/schedule-c', key: 'nav.scheduleC', soleProprietor: true },
   // issue 102 (ui r159): Form 1120, for a US C corporation only.
   { to: '/form-1120', key: 'nav.form1120', cCorporation: true },
+  // issue 101 (ui r161): Form 1120-S, for a US S corporation only.
+  { to: '/form-1120-s', key: 'nav.form1120s', sCorporation: true },
   // r40 (#24): India's GST register, for an India company only.
   { to: '/gst', key: 'nav.gst', india: true },
   // #43: budgets against actuals.
@@ -326,6 +331,7 @@ export function useNav() {
         (!l.vietnam || isVietnam(session.companyView?.country)) &&
         (!l.soleProprietor || isSoleProprietor(session.companyView)) &&
         (!l.cCorporation || isCCorporation(session.companyView)) &&
+        (!l.sCorporation || isSCorporation(session.companyView)) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
         (!l.formsOfType || formsOffered()) &&
@@ -390,6 +396,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   einvoice: 'einv.title',
   'schedule-c': 'scheduleC.title',
   'form-1120': 'f1120.title',
+  'form-1120-s': 'f1120s.title',
   activity: 'activity.title',
   'agent-key': 'agentKey.title',
   'cash-flow': 'cf.title',
@@ -466,6 +473,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'cit-return': 'full',
   'schedule-c': '72',
   'form-1120': '72',
+  'form-1120-s': '72',
   'payroll-taxes': 'full',
   'gst-register': 'full',
   'statutory-forms': 'full',

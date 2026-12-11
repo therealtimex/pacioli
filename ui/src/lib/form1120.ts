@@ -156,13 +156,24 @@ export interface Form1120 {
     };
   };
   scheduleM2: {
-    lines: { line: string; label: string; amount: string | null }[];
+    lines: {
+      line: string;
+      label: string;
+      amount: string | null;
+      /** core2 r155: on line 1 when it carries last year's line 8. */
+      note?: string | null;
+    }[];
     items: (Form1120Payment & {
       line: string;
       party: string | null;
       against: string[];
       remark: string | null;
       note: string | null;
+      /**
+       * core2 r153: false on a declaration paid and counted in an earlier
+       * year: listed, not counted in this year's line.
+       */
+      counted?: false;
     })[];
     tie: {
       line8: string;
@@ -170,6 +181,11 @@ export interface Form1120 {
       ties: boolean;
       difference: string;
       note: string;
+      /**
+       * core2 r156: the tie note's sentences after its opener ([] when
+       * nothing is named): the page says its own opener, then these.
+       */
+      reasons?: string[];
     };
     paidFromLastYear?: {
       payments: Form1120Payment[];
@@ -262,6 +278,10 @@ export type Form1120Refusal =
       type: string | null;
       /** core-dev-2: the year's last day, once the details carry it. */
       onDay: string | null;
+      /** Form 1120-S (ui r161): the day the company becomes one, if later. */
+      sFrom?: string | null;
+      /** Form 1120-S: the company's country code when refused for it. */
+      country?: string | null;
     }
   | { kind: 'later' | 'earlier'; years: string[] }
   | { kind: 'noFiscalYear' };
@@ -277,7 +297,20 @@ export function form1120Refusal(
     return {
       kind: 'type',
       type: typeof d.organizationType === 'string' ? d.organizationType : null,
-      onDay: typeof d.onDay === 'string' ? d.onDay : null,
+      // Form 1120-S's refusal names the day as `day` (ui r161).
+      onDay:
+        typeof d.onDay === 'string'
+          ? d.onDay
+          : typeof d.day === 'string'
+          ? d.day
+          : null,
+      ...(typeof d.sCorporationFrom === 'string'
+        ? { sFrom: d.sCorporationFrom }
+        : {}),
+      // Form 1120-S: said only when not a US company (its own refusal).
+      ...(typeof d.countryCode === 'string' && d.countryCode !== 'us'
+        ? { country: d.countryCode }
+        : {}),
     };
   if (d.field !== 'taxYear') return null;
   if (!Array.isArray(d.years)) return { kind: 'noFiscalYear' };
@@ -299,7 +332,9 @@ export function returnFor(
 ): { form: string; to: string | null } | null {
   switch (type) {
     case 's-corp':
-      return { form: 'Form 1120-S', to: null };
+      return { form: 'Form 1120-S', to: '/form-1120-s' };
+    case 'c-corp':
+      return { form: 'Form 1120', to: '/form-1120' };
     case 'sole-proprietor':
       return { form: 'Schedule C (Form 1040)', to: '/schedule-c' };
     case 'partnership':
@@ -311,7 +346,7 @@ export function returnFor(
   }
 }
 
-const cents = (v: string): bigint => {
+export const cents = (v: string): bigint => {
   const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(v.trim());
   if (!m) return 0n;
   const c = BigInt(m[2]) * 100n + BigInt((m[3] ?? '0').padEnd(2, '0'));
