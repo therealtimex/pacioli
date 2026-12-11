@@ -169,6 +169,13 @@ export interface AccessAlert {
    */
   agentConnected: boolean;
   /**
+   * ui r171 (#68 S4-2; Product/UX words-r171 B): the approver key's alert
+   * for an approver who isn't the installation's owner (the view's `owner`
+   * false): only the owner makes a new approver key, so it says to ask
+   * them, and the owner's steps ("How to replace it") don't show.
+   */
+  askOwner?: boolean;
+  /**
    * lead r113 (Product/UX's P4 look, S3): the refusal came from a workspace
    * two companies are set to (a tie), which keeps no company's books.
    */
@@ -192,6 +199,42 @@ export const alertReasonKey = (
       ? 'agentAccess.reason.workspace_tied_settled'
       : 'agentAccess.reason.workspace_tied'
     : reasonKey(a.reason);
+
+/**
+ * ui r171 (#68 S4-2): the alert's words: once the agent sends its own key,
+ * what's left (replace the approver key, or ask the owner for one); an
+ * approver who isn't the owner is told to ask them, and where it's done.
+ */
+export const alertWordsKey = (
+  a: Pick<AccessAlert, 'reason' | 'tied' | 'agentConnected' | 'askOwner'> & {
+    settledAt?: string | null;
+  }
+) =>
+  a.agentConnected
+    ? a.askOwner
+      ? 'agentAccess.askOwnerKey.connected'
+      : 'agentAccess.reason.approver_key_connected'
+    : a.askOwner && a.reason === 'approver_key'
+    ? 'agentAccess.askOwnerKey.alert'
+    : alertReasonKey(a);
+
+/**
+ * ui r171 (#68 S4-1; Product/UX words-r171 A): a refused call that sent the
+ * approver key, when its alert closed by itself because Pacioli made a new
+ * approver key afterwards (`dismissedBy` key_replaced, at or after it).
+ */
+export function closedByNewKey(
+  v: AgentAccessView | null,
+  e: { scope: AccessScope; reason: unknown; at: string }
+): boolean {
+  if (!v || e.reason !== 'approver_key') return false;
+  const s = e.scope === 'company' ? v.company : v.installation;
+  return (
+    !!s?.dismissedAt &&
+    s.dismissedBy === 'key_replaced' &&
+    Date.parse(e.at) <= Date.parse(s.dismissedAt)
+  );
+}
 
 /** lead r113 (S3): a refused call's words in a list; a tie's has its own. */
 export const entryShortKey = (e: { reason: unknown; tied?: boolean }) =>
@@ -279,6 +322,7 @@ export function openAlerts(v: AgentAccessView | null): AccessAlert[] {
       action: reasonAction(last.reason),
       agentConnected:
         last.reason === 'approver_key' && keyedSince(s.keyInUseAt, last.at),
+      askOwner: last.reason === 'approver_key' && v.owner === false,
       tied,
       settledAt:
         tied && settled && Date.parse(settled) > Date.parse(last.at)

@@ -7,7 +7,11 @@
  * code under Details.
  */
 import { computed, onMounted, ref } from 'vue';
-import { entryShortKey, recentRefusals } from '../lib/agentAccess';
+import {
+  closedByNewKey,
+  entryShortKey,
+  recentRefusals,
+} from '../lib/agentAccess';
 import { refusalKey } from '../lib/refusals';
 import { useLoad } from '../lib/useLoad';
 import {
@@ -129,6 +133,15 @@ const tone: Record<string, string> = {
                   e.code
                 }}</span>
               </details>
+              <!-- ui r171 (#68 S4-1; Product/UX words-r171 A): the
+                   approver key's alert closed by itself on a new key. -->
+              <p
+                v-if="closedByNewKey(access.data.value, e)"
+                class="text-sm text-text-muted"
+                data-test="activity-refused-closed"
+              >
+                {{ t('agentAccess.closedByNewKey') }}
+              </p>
             </td>
             <td
               role="cell"

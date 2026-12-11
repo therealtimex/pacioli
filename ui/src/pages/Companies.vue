@@ -620,10 +620,12 @@ async function sendAct() {
       };
     }
     act.value = null;
-    // lead r97 (Product/UX r2, S3 4's last part): to the key shown, at once
-    // (lead r99 addendum 1): focusAfter waits a turn, so the closing
-    // dialog has handed focus back to the row's button first.
-    if (revealed.value) void focusAfter('#companies-revealed-token');
+    // lead r97 (Product/UX r2, S3 4's last part), ui r171 (Product/UX
+    // words-r171 C1): to the new card's heading, which names what appeared
+    // and that it shows once; the key is the next stop (lead r99 addendum
+    // 1: focusAfter waits a turn, so the closing dialog has handed focus
+    // back to the row's button first).
+    if (revealed.value) void focusAfter('#companies-revealed-title');
     // #83 P3 (Product/UX S3-3): after a Link, or an Unlink that kept the
     // key (no key to show), to the notice that says what happened.
     else if (notice.value && (a.kind === 'link' || a.kind === 'unlink'))
@@ -1158,7 +1160,7 @@ function switchCompany() {
         data-test="companies-revealed"
         role="status"
       >
-        <h2 class="font-semibold">
+        <h2 id="companies-revealed-title" class="font-semibold" tabindex="-1">
           {{
             t(
               revealed.which === 'agentToken'

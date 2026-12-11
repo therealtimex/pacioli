@@ -27,6 +27,7 @@ import {
   RESTRICTION_REFUSALS,
   restrictionFormBody,
   restrictionFormIssue,
+  restrictionFormIssues,
   restrictionFormRefusal,
   restrictionFormValues,
   restrictionSavedKey,
@@ -290,6 +291,8 @@ const calls: { what: string; args: Any }[] = [];
 let refuseWith: ApiError | null = null;
 /** ui r172: what the next restriction write does: answer, or refuse. */
 let refuseForm: ApiError | null = null;
+/** ui r171 (core2 r169d): the first restriction retired, with money left. */
+let retireFirst = false;
 
 function mocks(lang: Lang, pack = true) {
   if (!sharedSession) {
@@ -327,7 +330,10 @@ function mocks(lang: Lang, pack = true) {
               throw new ApiError(400, 'VALIDATION_ERROR', 'pack', {
                 reason: 'PACK_REQUIRED',
               });
-            return { donorRestrictions: restrictions() };
+            const r = restrictions();
+            if (retireFirst)
+              r.restrictions[0] = { ...r.restrictions[0], disabled: true };
+            return { donorRestrictions: r };
           }
           if (route === 'profit-and-loss')
             return {
@@ -436,7 +442,14 @@ test('#90: the helpers', (t) => {
     canRelease({ ...v.restrictions[0], left: '0.00' }),
     'nothing left: not'
   );
-  t.notOk(canRelease({ ...v.restrictions[0], disabled: true }), 'retired: not');
+  t.ok(
+    canRelease({ ...v.restrictions[0], disabled: true }),
+    'ui r171 (core2 r169d): retired with something left: releasable (retiring stops new gifts only)'
+  );
+  t.notOk(
+    canRelease({ ...v.restrictions[0], disabled: true, left: '0.00' }),
+    'retired with nothing left: not'
+  );
   t.deepEqual(
     restrictionOptions({
       ...v,
@@ -1182,6 +1195,39 @@ const check = async (n: TestNode | undefined, on: boolean) => {
 };
 const flat = (x: string) => x.replace(/\s+/g, ' ').trim();
 
+test('ui r171 (core2 r169d): a retired restriction with money left still shows Release; the Retired hint says so', async (t) => {
+  retireFirst = true;
+  const m = words('en');
+  const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+    route: '/restrictions',
+    mocks: mocks('en'),
+  });
+  try {
+    const card = page.byTest('restriction')[0];
+    t.equal(
+      card?.props['data-restriction'],
+      GRANT,
+      'the retired one is listed'
+    );
+    t.equal(
+      allNodes(card).filter(
+        (n) => n.props['data-test'] === 'restriction-release'
+      ).length,
+      1,
+      'Release on its card'
+    );
+    t.equal(
+      m['restrictions.form.retiredHint'],
+      'No new gift can name it. What’s left can still be released or returned, and its figures stay.',
+      'Product/UX’s hint'
+    );
+  } finally {
+    retireFirst = false;
+    page.unmount();
+  }
+  t.end();
+});
+
 test('ui r172 1: the form’s helpers: a new one says everything, a change only what differs; the saved line; refusals at their field', (t) => {
   const pledge = restrictions().restrictions[1];
   const v = restrictionFormValues(null);
@@ -1338,6 +1384,20 @@ test('ui r172 2: the owner adds a restriction: checked first, then sent with who
       m['restrictions.form.needName']
     ),
     'the name asked for at its field'
+  );
+  t.ok(
+    textOf(page.where('data-field', 'purpose')[0]).includes(
+      m['restrictions.form.needPurpose']
+    ),
+    'ui r171 (Product/UX r172 S4): an empty Save asks for the purpose too, at once'
+  );
+  t.deepEqual(
+    restrictionFormIssues(
+      { ...restrictionFormValues(null), kind: 'Time' },
+      true
+    ).map((i) => i.field),
+    ['name', 'purpose', 'availableFrom'],
+    'ui r171: every missing field, in the form’s order'
   );
   await setValue(page.one('restriction-form-name'), 'Roof fund (sample)');
   await setValue(

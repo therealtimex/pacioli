@@ -4906,6 +4906,10 @@ export default language({
       'Your agent now sends its agent key. Replace your approver key: anyone holding the old one can approve. Then dismiss this alert.',
     'agentAccess.dismissReplace':
       'Dismiss it once you’ve replaced your approver key.',
+    'agentAccess.askOwnerKey.alert': 'Your agent sent your approver key at {at}. Pacioli refused it here, but anyone holding that key can approve. Take it out of your agent and give the agent its agent key. Then ask the installation’s owner for a new approver key (they make it from the main company’s sign-in), and dismiss this alert.',
+    'agentAccess.askOwnerKey.connected': 'Your agent now sends its agent key. Ask the installation’s owner for a new approver key: anyone holding the old one can approve. Then dismiss this alert.',
+    'agentAccess.askOwnerKey.dismiss': 'Dismiss it once the installation’s owner has given you a new approver key.',
+    'agentAccess.closedByNewKey': 'Closed: Pacioli made a new approver key after this, so the key sent here no longer works.',
     'agentAccess.dismissWorkspace':
       'Dismiss it once this company’s agent key is only in its own workspace.',
     'agentAccess.refusedTitle': 'Refused before reaching the books',
@@ -4921,6 +4925,7 @@ export default language({
     'agentKey.connected': 'Connected: your agent sent its key at {at}.',
     'agentKey.connectedReplace':
       'Connected: your agent sent its key at {at}. Now replace your approver key.',
+    'agentKey.connectedAskOwner': 'Connected: your agent sent its key at {at}. Now ask the installation’s owner for a new approver key.',
     'agentKey.key': 'The agent key',
     'agentKey.keyWhat':
       'Show it to copy it for your agent. Each time it’s shown is recorded, with your name and reason.',
@@ -5361,7 +5366,7 @@ export default language({
     'restrictions.form.longLived': 'For long-lived assets',
     'restrictions.form.longLivedHint': 'Gifts to buy or build land, buildings or equipment: their cash is a financing inflow on the cash flow statement.',
     'restrictions.form.retired': 'Retired',
-    'restrictions.form.retiredHint': 'No new line can name it; its figures stay.',
+    'restrictions.form.retiredHint': 'No new gift can name it. What’s left can still be released or returned, and its figures stay.',
     'restrictions.form.saved.added': 'Restriction “{name}” added.',
     'restrictions.form.saved.changed': 'Restriction “{name}” changed.',
     'restrictions.form.saved.retired': 'Restriction “{name}” retired.',

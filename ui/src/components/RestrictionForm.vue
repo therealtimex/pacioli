@@ -19,7 +19,7 @@ import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   releaseId,
   restrictionFormBody,
-  restrictionFormIssue,
+  restrictionFormIssues,
   restrictionFormRefusal,
   restrictionFormValues,
   restrictionSavedKey,
@@ -64,18 +64,22 @@ const emit = defineEmits<{
 
 const creating = computed(() => !props.restriction);
 const form = ref(restrictionFormValues(props.restriction));
-const issue = ref<{
+type FormIssue = {
   field: RestrictionFormField;
   key: string;
   params?: Record<string, string>;
   title?: string;
-} | null>(props.initialIssue);
+};
+// ui r171 (Product/UX r172 S4): every missing field at once.
+const issues = ref<FormIssue[]>(
+  props.initialIssue ? [props.initialIssue] : []
+);
 const refused = ref('');
 const saving = ref(false);
 const scope = computed(() => props.restriction?.name ?? 'new');
 const id = (f: string) => releaseId(scope.value, `form-${f}`);
 const issueAt = (f: RestrictionFormField) =>
-  issue.value?.field === f ? issue.value : null;
+  issues.value.find((i) => i.field === f) ?? null;
 const isTime = computed(() => form.value.kind === 'Time');
 /** A checkbox's new state (shown from `form`, as SCorpCard does). */
 const checkedOf = (e: Event) => !!(e.target as HTMLInputElement).checked;
@@ -86,14 +90,14 @@ onMounted(
 
 async function focusIssue() {
   await nextTick();
-  if (issue.value) document.getElementById(id(issue.value.field))?.focus();
+  const first = issues.value[0];
+  if (first) document.getElementById(id(first.field))?.focus();
 }
 
 async function save() {
   refused.value = '';
-  const local = restrictionFormIssue(form.value, creating.value);
-  issue.value = local;
-  if (local) return focusIssue();
+  issues.value = restrictionFormIssues(form.value, creating.value);
+  if (issues.value.length) return focusIssue();
   const body = restrictionFormBody(form.value, props.restriction);
   saving.value = true;
   try {
@@ -107,7 +111,7 @@ async function save() {
     const e = err as { code?: string; message?: string; details?: unknown };
     const at = restrictionFormRefusal(e, form.value);
     if (at) {
-      issue.value = { ...at, title: e.message };
+      issues.value = [{ ...at, title: e.message }];
       return focusIssue();
     }
     refused.value = props.describe(err);
@@ -149,9 +153,14 @@ async function save() {
         <p :id="id('name-hint')" class="text-xs text-text-muted">
           {{ t('restrictions.form.nameHint') }}
         </p>
-        <FieldError v-if="issueAt('name')" field="name" :title="issue?.title">{{
-          t(issue!.key, issue!.params ?? {})
-        }}</FieldError>
+        <FieldError
+          v-if="issueAt('name')"
+          field="name"
+          :title="issueAt('name')?.title"
+          >{{
+          t(issueAt('name')!.key, issueAt('name')!.params ?? {})
+          }}</FieldError
+        >
       </div>
       <div class="space-y-1 sm:col-span-2" data-field="purpose">
         <Label :for="id('purpose')">{{ t('restrictions.form.purpose') }}</Label>
@@ -170,8 +179,8 @@ async function save() {
         <FieldError
           v-if="issueAt('purpose')"
           field="purpose"
-          :title="issue?.title"
-          >{{ t(issue!.key, issue!.params ?? {}) }}</FieldError
+          :title="issueAt('purpose')?.title"
+          >{{ t(issueAt('purpose')!.key, issueAt('purpose')!.params ?? {}) }}</FieldError
         >
       </div>
       <fieldset
@@ -225,8 +234,8 @@ async function save() {
         <FieldError
           v-if="issueAt('availableFrom')"
           field="availableFrom"
-          :title="issue?.title"
-          >{{ t(issue!.key, issue!.params ?? {}) }}</FieldError
+          :title="issueAt('availableFrom')?.title"
+          >{{ t(issueAt('availableFrom')!.key, issueAt('availableFrom')!.params ?? {}) }}</FieldError
         >
       </div>
       <div class="space-y-1" data-field="donor">
@@ -241,8 +250,8 @@ async function save() {
         <FieldError
           v-if="issueAt('donor')"
           field="donor"
-          :title="issue?.title"
-          >{{ t(issue!.key, issue!.params ?? {}) }}</FieldError
+          :title="issueAt('donor')?.title"
+          >{{ t(issueAt('donor')!.key, issueAt('donor')!.params ?? {}) }}</FieldError
         >
       </div>
       <div class="space-y-1 sm:col-span-2" data-field="longLivedAssets">
