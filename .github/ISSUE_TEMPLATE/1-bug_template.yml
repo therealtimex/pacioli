@@ -14,7 +14,7 @@ body:
     attributes:
       label: 'Pacioli version'
       description: '`version` from `/api/health`, e.g. `curl -s http://127.0.0.1:7430/api/health`'
-      placeholder: ex. 0.4.11
+      placeholder: ex. 0.4.12
     validations:
       required: true
 

@@ -1,0 +1,28 @@
+{
+  "provider": "fake-http",
+  "scenario": "adjusting-unknown-original",
+  "service": {
+    "issued": 0
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/invoices",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "<redacted>",
+          "content-type": "application/json"
+        },
+        "body": "{\"clientRef\":\"3e93448a-1958-5c1b-abf5-dd96079b85f1\",\"kind\":\"adjusting\",\"invoice\":\"SINV-CONF-0002\",\"template\":\"1\",\"series\":\"C26TMK\",\"issueDate\":\"2026-07-20\",\"currency\":\"VND\",\"exchangeRate\":null,\"seller\":{\"name\":\"Công ty TNHH Mẫu Bán (synthetic)\",\"taxId\":\"0100000001\",\"address\":\"1 Đường Mẫu, Quận Mẫu, Hà Nội\",\"email\":null},\"buyer\":{\"name\":\"Công ty Cổ phần Khách Mẫu (synthetic)\",\"taxId\":\"0100000002\",\"address\":\"2 Đường Mẫu, Quận Mẫu, Hà Nội\",\"email\":\"buyer@example.invalid\"},\"lines\":[{\"name\":\"Dịch vụ tư vấn mẫu (synthetic)\",\"description\":null,\"unit\":\"giờ\",\"quantity\":1,\"unitPrice\":\"300000.00\",\"discount\":null,\"amount\":\"-300000.00\",\"vatRate\":10}],\"vat\":[{\"rate\":10,\"amount\":\"-30000.00\"}],\"totals\":{\"beforeVat\":\"-300000.00\",\"vat\":\"-30000.00\",\"total\":\"-330000.00\"},\"original\":{\"invoice\":\"SINV-CONF-0001\",\"template\":\"1\",\"series\":\"C26TMK\",\"number\":\"9999999\",\"date\":\"2026-07-15\",\"authorityCode\":null},\"adjustment\":\"decrease\"}"
+      },
+      "reply": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"code\":\"ORIGINAL_NOT_FOUND\",\"message\":\"No e-invoice C26TMK 9999999 to adjust.\"}"
+      }
+    }
+  ]
+}
