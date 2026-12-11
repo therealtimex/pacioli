@@ -1,0 +1,136 @@
+/**
+ * Pacioli core r117 (#100, agent-verify r159 S3-2; words-r117.md): nothing
+ * that changes what a posted partnership close moved posts, or is
+ * cancelled, dated on or before the last day of that closed year
+ * (PARTNERS_YEAR_CLOSED).
+ *
+ * The close moves the year's result (income and expense) and the partners'
+ * drawings into their capital by their shares. A document whose posting
+ * has a line on an income or expense account, or on Partners' Capital or
+ * Partners' Drawings, would change that after the close, so it is refused:
+ * by account, whatever the document is (core-dev-2's condition on Q1). A
+ * balance-sheet-only posting still posts. A Closing Entry is never refused
+ * here: cancelling it is how the year reopens, and P2 has its own rules
+ * for posting one.
+ *
+ * Asked at the core posting gate (models/posting/gate.ts) and, before
+ * anyone approves, at request and at the owner's approve (agent-tools).
+ * Kept apart from partnershipClose.ts so the gate's imports stay light.
+ */
+import type { Doc } from 'fyo/model/doc';
+import type { Fyo } from 'fyo';
+import {
+  PARTNERS_CAPITAL,
+  PARTNERS_DRAWINGS,
+} from 'models/partnership/accounts';
+import { postingAccountsOf } from 'models/posting/disabledAccounts';
+import { ModelNameEnum } from 'models/types';
+
+export const PARTNERS_YEAR_CLOSED = 'PARTNERS_YEAR_CLOSED';
+export const PARTNER_CLOSE_ACCOUNTS = [PARTNERS_CAPITAL, PARTNERS_DRAWINGS];
+
+/**
+ * The year ends (sorted) of every posted partnership close dated on or
+ * after `day`: a Closing Entry with a line on Partners' Capital or
+ * Drawings. Empty if `day` is in no closed partnership year.
+ */
+export async function partnersClosedYears(
+  fyo: Fyo,
+  day: string
+): Promise<string[]> {
+  const entries = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name', 'date', 'submitted', 'cancelled'],
+    filters: { entryType: 'Closing Entry' },
+  })) as Record<string, unknown>[];
+  const years = new Set<string>();
+  for (const e of entries) {
+    if (!e.submitted || e.cancelled) continue;
+    const date = String(e.date).slice(0, 10);
+    if (date < day) continue;
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+      fields: ['account'],
+      filters: { parent: String(e.name) },
+    })) as Record<string, unknown>[];
+    if (rows.some((r) => PARTNER_CLOSE_ACCOUNTS.includes(String(r.account))))
+      years.add(date);
+  }
+  return [...years].sort();
+}
+
+const list = (xs: string[]) =>
+  xs.length <= 1
+    ? xs.join('')
+    : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+
+export type PartnersYearClosed = {
+  date: string;
+  closedYears: string[];
+  /** The words, without the closing "Nothing was …" sentence. */
+  words: string;
+};
+
+/**
+ * Whether posting (`submit`) or reversing (`cancel`) `doc`, dated `date`,
+ * would change what a posted partnership close moved: null if not. The
+ * words name the document by its type and name ("Journal Entry JV-1042",
+ * Product/UX Q3).
+ */
+export async function partnersYearClosedFor(
+  doc: Doc,
+  action: 'submit' | 'cancel',
+  date: string | null
+): Promise<PartnersYearClosed | null> {
+  if (!date) return null;
+  if (
+    doc.schemaName === ModelNameEnum.JournalEntry &&
+    doc.entryType === 'Closing Entry'
+  )
+    return null;
+  const day = date.slice(0, 10);
+  const closedYears = await partnersClosedYears(doc.fyo, day);
+  if (!closedYears.length) return null;
+  if (!(await movesWhatTheCloseMoved(doc))) return null;
+  const label = `${doc.schema?.label ?? doc.schemaName} ${String(doc.name)}`;
+  return {
+    date: day,
+    closedYears,
+    words: partnersYearClosedWords(label, day, closedYears, action),
+  };
+}
+
+/** A posting line on income, expense, Partners' Capital or Drawings. */
+async function movesWhatTheCloseMoved(doc: Doc): Promise<boolean> {
+  const accounts = await postingAccountsOf(doc);
+  if (!accounts.length) return false;
+  if (accounts.some((a) => PARTNER_CLOSE_ACCOUNTS.includes(a))) return true;
+  const rows = (await doc.fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'rootType'],
+    filters: { name: ['in', accounts] },
+  })) as { name: string; rootType?: unknown }[];
+  return rows.some((r) => r.rootType === 'Income' || r.rootType === 'Expense');
+}
+
+export function partnersYearClosedWords(
+  label: string,
+  date: string,
+  closedYears: string[],
+  action: 'submit' | 'cancel'
+): string {
+  // Product/UX on words-r117 (S3-1): the way that keeps the books true comes
+  // first; re-dating only when the date is the mistake, and never for a
+  // cancel.
+  const one = closedYears.length === 1;
+  const cancelCloses = one
+    ? 'cancels the close'
+    : 'cancels those closes, the latest first';
+  const closeAgain = one ? 'closes the year again' : 'closes the years again';
+  const head = one
+    ? `${label} is dated ${date}, in the year to ${closedYears[0]}, which is closed. Its close moved the year's result`
+    : `${label} is dated ${date}, and the years to ${list(
+        closedYears
+      )} are closed. Their closes moved each year's result`;
+  const moved = ` and the partners' drawings into their capital by their shares, `;
+  return action === 'submit'
+    ? `${head}${moved}and this entry would change them afterwards, so it can't be posted. If it belongs to that year, an approver ${cancelCloses}, approves this entry, then ${closeAgain}. If its date is wrong, date it correctly and ask for approval again.`
+    : `${head}${moved}and cancelling this would change them afterwards, so it can't be cancelled. An approver ${cancelCloses}, cancels this, then ${closeAgain}.`;
+}

@@ -43,11 +43,15 @@ import {
   percentWords,
   SPLIT_METHOD_NOTE,
 } from 'models/partnership/partners';
+import {
+  PARTNER_CLOSE_ACCOUNTS,
+  partnersClosedYears,
+} from 'models/closing/partnersYearClosed';
 import { ModelNameEnum } from 'models/types';
 import { formatOwnerAmount, toCents } from 'regional/forms/us990';
 
 export const PARTNERSHIP = 'partnership';
-export const PARTNER_CLOSE_ACCOUNTS = [PARTNERS_CAPITAL, PARTNERS_DRAWINGS];
+export { PARTNER_CLOSE_ACCOUNTS };
 
 /** A refusal: yearEnd.ts throws it as a ClosingError (code, words, more). */
 export class PartnershipCloseRefusal extends Error {
@@ -771,24 +775,10 @@ export async function assertPartnersYearOpen(
   day: string,
   verb: 'record' | 'withdraw' = 'record'
 ): Promise<void> {
-  const entries = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-    fields: ['name', 'date', 'submitted', 'cancelled'],
-    filters: { entryType: 'Closing Entry' },
-  })) as Record<string, unknown>[];
-  const years = new Set<string>();
-  for (const e of entries) {
-    if (!e.submitted || e.cancelled) continue;
-    const date = String(e.date).slice(0, 10);
-    if (date < day) continue;
-    const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
-      fields: ['account'],
-      filters: { parent: String(e.name) },
-    })) as Record<string, unknown>[];
-    if (rows.some((r) => PARTNER_CLOSE_ACCOUNTS.includes(String(r.account))))
-      years.add(date);
-  }
-  if (!years.size) return;
-  const closed = [...years].sort();
+  // core r117: the closed years are read by partnersClosedYears, which the
+  // posting gate shares (models/closing/partnersYearClosed.ts).
+  const closed = await partnersClosedYears(fyo, day);
+  if (!closed.length) return;
   const one = closed.length === 1;
   throw new PartnershipCloseRefusal(
     'PARTNERS_YEAR_CLOSED',

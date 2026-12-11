@@ -27,6 +27,10 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { getPeriodLock } from 'models/closing/periodLock';
 import {
+  PARTNERS_YEAR_CLOSED,
+  partnersYearClosedFor,
+} from 'models/closing/partnersYearClosed';
+import {
   ACCOUNT_DISABLED,
   disabledAccountsMessage,
   disabledPostingAccounts,
@@ -318,6 +322,25 @@ export async function checkPostingGate(
       null,
       { lockDate, date }
     );
+  }
+
+  // Pacioli (core r117, #100): nothing that changes what a posted
+  // partnership close moved posts, or is cancelled, inside that closed year.
+  if (action === 'submit' || action === 'cancel') {
+    const closed = await partnersYearClosedFor(doc, action, date);
+    if (closed) {
+      refuse(
+        doc,
+        action,
+        PARTNERS_YEAR_CLOSED,
+        `${closed.words} Nothing was ${
+          action === 'submit' ? 'posted' : 'cancelled'
+        }.`,
+        contentHash,
+        null,
+        { date: closed.date, closedYears: closed.closedYears }
+      );
+    }
   }
 
   // Pacioli (core-task r9, follow-ups queue item 1): nothing posts to a
