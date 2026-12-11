@@ -90,7 +90,7 @@ async function requireYearOpen(
 }
 
 /** The first day on or after `day` that the company is a partnership, else null. */
-async function partnershipFromOnOrAfter(
+export async function partnershipFromOnOrAfter(
   fyo: Fyo,
   day: string
 ): Promise<string | null> {
