@@ -401,6 +401,11 @@ export interface Form1120Summary {
       /** The journal entry's remark, if any. */
       remark: string | null;
       note: string | null;
+      /**
+       * core2 r153: false on a declaration paid and counted in an earlier
+       * year (listed on that year's line, not counted again here).
+       */
+      counted?: false;
       /** Through a payable: what settled it (C, r139). */
       settledBy?: { cash: string; property: string; open: string };
     }[];
@@ -1024,8 +1029,95 @@ export async function form1120Summary(
       : '';
   };
   const neverDeclaredItems: Form1120Summary['forThePreparer'] = [];
+  const lineWords = (ls: string[]) =>
+    ls.length === 1
+      ? `line ${ls[0]}`
+      : `lines ${ls.slice(0, -1).join(', ')} and ${ls[ls.length - 1]}`;
+  const andList = (xs: string[]) =>
+    xs.length <= 1
+      ? xs.join('')
+      : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+  /** The tax year (as the company states it) a day falls in. */
+  const taxYearOfDay = (d: string) =>
+    d.slice(5) >= fromDate.slice(5)
+      ? Number(d.slice(0, 4))
+      : Number(d.slice(0, 4)) - 1;
+  let earlierTotal = 0n;
+  const earlierRefs: string[] = [];
+  let beyondTotal = 0n;
+  const beyondRefs: string[] = [];
+  const beyondLines: string[] = [];
+  const earlierYears = new Set<number>();
+  const earlierLines = new Set<string>();
+  /**
+   * core2 r153 (Product/UX's r150 S3 and answer (A)): the parts of line 8's
+   * difference from Schedule L line 25 the return counts in another year
+   * than the books; "Line 8 is … less/more" only when they are all of it.
+   */
+  const tieWords = (difference: bigint) => {
+    const parts = [
+      beyondTotal
+        ? `${formatOwnerAmount(
+            fromCents(beyondTotal)
+          )} paid from dividends payables beyond what was declared (${andList(
+            beyondRefs
+          )}) is counted in ${lineWords(
+            [...new Set(beyondLines)].sort()
+          )}; the books' retained earnings fall only when it's declared.`
+        : '',
+      earlierTotal
+        ? `${formatOwnerAmount(
+            fromCents(earlierTotal)
+          )} declared this year (${andList(
+            earlierRefs
+          )}) was paid and counted in ${andList(
+            [...earlierYears].sort().map((y) => `${y}'s`)
+          )} ${lineWords([...earlierLines].sort())}.`
+        : '',
+    ].filter(Boolean);
+    if (!parts.length) return '';
+    const net = earlierTotal - beyondTotal;
+    if (net !== difference || !net) return `Part of it: ${parts.join(' ')}`;
+    return `Line 8 is ${formatOwnerAmount(fromCents(net < 0n ? -net : net))} ${
+      net < 0n ? 'less' : 'more'
+    } than Schedule L line 25: ${parts.join(' ')}`;
+  };
   for (const m of moves) {
     if (m.kind === 'internal') continue;
+    if (m.kind === 'earlier') {
+      // core2 r153 (Product/UX's answer (A)): declared now, paid and
+      // counted in an earlier year: listed, not counted again.
+      const ce = m.countedEarlier ?? [];
+      const lines = [
+        ...new Set(ce.map((e) => (e.kind === 'property' ? '5c' : '5a'))),
+      ].sort();
+      const years = [...new Set(ce.map((e) => taxYearOfDay(e.date)))].sort();
+      earlierTotal += toCents(m.amount);
+      if (!earlierRefs.includes(m.referenceName))
+        earlierRefs.push(m.referenceName);
+      for (const y of years) earlierYears.add(y);
+      for (const l of lines.length ? lines : ['5a']) earlierLines.add(l);
+      items.push({
+        line: (lines[0] ?? '5a') as '5a' | '5c',
+        date: m.date,
+        account: m.account,
+        amount: m.amount,
+        party: m.party,
+        referenceType: m.referenceType,
+        referenceName: m.referenceName,
+        against: m.against,
+        remark: remarks.get(m.referenceName) ?? null,
+        note: `${m.party ? `${m.party}: ` : ''}${formatOwnerAmount(
+          m.amount
+        )} declared ${m.date} was paid on ${andList(
+          ce.map((e) => e.date)
+        )} and counted in ${andList(years.map((y) => `${y}'s`))} ${lineWords(
+          lines.length ? lines : ['5a']
+        )}: not counted again.`,
+        counted: false,
+      });
+      continue;
+    }
     const line =
       m.side === 'credit'
         ? '3'
@@ -1054,6 +1146,12 @@ export async function form1120Summary(
           : null,
       ...(m.settledBy ? { settledBy: m.settledBy } : {}),
     });
+    if (m.paidBeyond) {
+      beyondTotal += toCents(m.amount);
+      if (!beyondRefs.includes(m.referenceName))
+        beyondRefs.push(m.referenceName);
+      beyondLines.push(line);
+    }
     if (m.paidBeyond && m.party && (await declaredToNever(m.party))) {
       const note = `${m.party}${await tradeWords(
         m.party
@@ -1524,7 +1622,12 @@ export async function form1120Summary(
         scheduleL25: fromCents(l25.end),
         ties: m2l8 === l25.end,
         difference: fromCents(m2l8 - l25.end),
-        note: 'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
+        note: [
+          'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
+          tieWords(m2l8 - l25.end),
+        ]
+          .filter(Boolean)
+          .join(' '),
       },
       paidFromLastYear: {
         payments: fromLastYear,

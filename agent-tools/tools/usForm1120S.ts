@@ -805,7 +805,9 @@ export async function yearDistributions(
   const stockMoves: Distribution[] = [];
   const declaredUnpaid: Distribution[] = [];
   for (const m of moves) {
-    if (m.kind === 'internal' || m.kind === 'other') continue;
+    // core2 r153: 'earlier' was paid and counted in an earlier year.
+    if (m.kind === 'internal' || m.kind === 'other' || m.kind === 'earlier')
+      continue;
     // Declared to a payable, not yet paid at the year's end (core2 r139's
     // settledBy.open): made in a later year, so not this year's.
     const open =
