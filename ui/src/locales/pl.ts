@@ -5611,6 +5611,11 @@ export default language({
     'draft.restrictionNone': 'Bez ograniczeń darczyńców',
     'restrictions.invoice.notIncome': 'Towar lub usługa w tym wierszu nie trafia na konto przychodu, więc wiersz nie może wskazać ograniczenia darczyńcy. Wpisz darowiznę na towar lub usługę księgowane jako przychód; jeśli ten wiersz nie jest darowizną z ograniczeniem, wybierz „Bez ograniczeń darczyńców”.',
     'restrictions.invoice.discounted': 'Reguła cenowa daje rabat na towar lub usługę w tym wierszu, więc wiersz nie może wskazać ograniczenia darczyńcy: ograniczenie zapisałoby więcej, niż przekazano. Wpisz darowiznę na towar lub usługę bez rabatu, w kwocie faktycznie przekazanej.',
+    'draft.lineRefusal.discountsOff': 'Reguła cenowa {rule} daje rabat na ten towar lub usługę, ale rabaty są wyłączone w ustawieniach księgowych firmy, więc tego wiersza nie można zapisać. Poproś agenta o włączenie rabatów, z kontem rabatów, albo o wyłączenie reguły.',
+    'draft.lineRefusal.couponOnly': 'Reguła cenowa {rule} daje rabat na ten towar lub usługę tylko z kodem rabatowym, a ta faktura nie ma żadnego z jej kodów. Pacioli i tak udzieliłby rabatu, więc tego wiersza nie można zapisać. Poproś agenta o zapisanie faktury z kodem rabatowym reguły albo o wyłączenie reguły.',
+    'draft.lineRefusal.freeItems': 'Reguła cenowa {rule} dodaje darmowe towary, których Pacioli nie przyjmuje na fakturach, więc tego wiersza nie można zapisać. Poproś agenta o wyłączenie reguły.',
+    'draft.lineRefusal.freeItemAdded': 'Reguła cenowa dodała do tej faktury darmowy towar: {item}. Pacioli nie przyjmuje darmowych towarów na fakturach, więc faktury nie można zapisać. Poproś agenta o wyłączenie reguły, która go dodaje.',
+    'draft.lineRefusal.otherUnit': 'Reguła cenowa {rule} wycenia ten towar lub usługę za jednostkę {stockUnit}, a jednostka tego wiersza to {unit}, więc tego wiersza nie można zapisać. Poproś agenta o wpisanie tego wiersza w jednostce {stockUnit}.',
     // task 108b (issue 108): the Accounting books page.
     'nav.accountingBooks': 'Księgi rachunkowe',
     'books.title': 'Księgi rachunkowe',

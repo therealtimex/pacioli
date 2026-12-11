@@ -5318,7 +5318,12 @@ export default language({
     'draft.col.donorRestriction': 'Hạn chế của nhà tài trợ',
     'draft.restrictionNone': 'Không có hạn chế của nhà tài trợ',
     'restrictions.invoice.notIncome': 'Mặt hàng của dòng này không ghi vào tài khoản doanh thu, nên dòng này không thể ghi hạn chế của nhà tài trợ. Hãy ghi khoản tài trợ bằng một mặt hàng ghi vào doanh thu; nếu dòng này không phải khoản tài trợ có hạn chế, hãy chọn Không có hạn chế của nhà tài trợ.',
-    'restrictions.invoice.discounted': 'Một quy tắc giá đang giảm giá cho mặt hàng của dòng này, nên dòng này không thể ghi hạn chế của nhà tài trợ: hạn chế sẽ ghi nhiều hơn số tiền thực nhận. Hãy ghi khoản tài trợ bằng một mặt hàng không được giảm giá, đúng số tiền thực nhận.',
+    'restrictions.invoice.discounted': 'Một chính sách giá đang giảm giá cho mặt hàng của dòng này, nên dòng này không thể ghi hạn chế của nhà tài trợ: hạn chế sẽ ghi nhiều hơn số tiền thực nhận. Hãy ghi khoản tài trợ bằng một mặt hàng không được giảm giá, đúng số tiền thực nhận.',
+    'draft.lineRefusal.discountsOff': 'Chính sách giá {rule} giảm giá cho mặt hàng này, nhưng giảm giá đang tắt trong cài đặt kế toán của công ty, nên không lưu được dòng này. Hãy nhờ agent bật giảm giá, kèm một tài khoản chiết khấu, hoặc ngừng dùng chính sách giá này.',
+    'draft.lineRefusal.couponOnly': 'Chính sách giá {rule} chỉ giảm giá cho mặt hàng này khi có mã giảm giá, và hóa đơn này không có mã nào của chính sách đó. Pacioli vẫn sẽ giảm giá, nên không lưu được dòng này. Hãy nhờ agent lưu hóa đơn kèm mã giảm giá của chính sách đó, hoặc ngừng dùng chính sách giá này.',
+    'draft.lineRefusal.freeItems': 'Chính sách giá {rule} tặng kèm mặt hàng miễn phí, nhưng Pacioli không nhận mặt hàng miễn phí trên hóa đơn, nên không lưu được dòng này. Hãy nhờ agent ngừng dùng chính sách giá này.',
+    'draft.lineRefusal.freeItemAdded': 'Một chính sách giá đã thêm mặt hàng miễn phí “{item}” vào hóa đơn này. Pacioli không nhận mặt hàng miễn phí trên hóa đơn, nên không lưu được hóa đơn. Hãy nhờ agent ngừng dùng chính sách giá đã thêm mặt hàng đó.',
+    'draft.lineRefusal.otherUnit': 'Chính sách giá {rule} tính giá mặt hàng này theo đơn vị {stockUnit}, còn dòng này dùng đơn vị {unit}, nên không lưu được dòng này. Hãy nhờ agent nhập dòng này theo đơn vị {stockUnit}.',
     // task 108b (issue 108): the Accounting books page.
     'nav.accountingBooks': 'Sổ kế toán',
     'books.title': 'Sổ kế toán',

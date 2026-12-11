@@ -109,6 +109,13 @@ export interface FormIssue {
   key?: string;
   message?: string;
   params?: Record<string, string | number>;
+  /**
+   * ui r176 (agent r222): the refusal's code and its facts, from
+   * `details.issues[k]`, so the page can say it in the owner's words
+   * (lineRefusalWords); the agent's message stays the fallback.
+   */
+  code?: string;
+  facts?: Record<string, unknown>;
 }
 
 /** Problems the page can see before saving; empty when it may be sent. */
@@ -228,14 +235,27 @@ export function serverIssues(
     details &&
     typeof details === 'object' &&
     Array.isArray((details as { issues?: unknown }).issues)
-      ? (details as { issues: { field?: unknown; message?: unknown }[] }).issues
+      ? (
+          details as {
+            issues: {
+              field?: unknown;
+              message?: unknown;
+              code?: unknown;
+              params?: unknown;
+            }[];
+          }
+        ).issues
       : [];
   const at = new RegExp(`^${list}\\[(\\d+)\\](.*)$`);
+  // ui r176 (Product/UX words-r222 3b): a line the page didn't send (one
+  // the core added, past what was sent) has no place on the form: '' puts
+  // it in the list at the top.
   const map = (field: string) => {
     const m = at.exec(field);
-    return m && sent[Number(m[1])] !== undefined
+    if (!m) return field;
+    return sent[Number(m[1])] !== undefined
       ? `${list}[${sent[Number(m[1])]}]${m[2]}`
-      : field;
+      : '';
   };
   // #42 P4 (lead r81): one refusal on a line's own field (a cost centre or
   // project the core refused: `details.field`, its code in
@@ -254,6 +274,10 @@ export function serverIssues(
   return issues.map((x) => ({
     field: map(String(x.field ?? '')) || 'form',
     message: String(x.message ?? ''),
+    ...(typeof x.code === 'string' && x.code ? { code: x.code } : {}),
+    ...(x.params && typeof x.params === 'object'
+      ? { facts: x.params as Record<string, unknown> }
+      : {}),
   }));
 }
 
@@ -424,6 +448,72 @@ export function invoiceBody(
       : {}),
     ...(form.terms.trim() ? { terms: form.terms.trim() } : {}),
   };
+}
+
+/**
+ * ui r176 (agent r222; Product/UX words-r222, words-r176): a line's refusal
+ * in the owner's words, by its code: the words' key and the facts they need.
+ * Null for a code without words (COUPON_NOT_KEPT, STOCK_LINE_ONE_LOCATION:
+ * the owner can't meet them here) or a fact missing: the agent's message
+ * stands. FREE_ITEMS with no rule is the line the core added (said at the
+ * top).
+ */
+const LINE_WORDS: Record<string, [string, string[]]> = {
+  PRICING_RULE_DISCOUNTS_OFF: ['draft.lineRefusal.discountsOff', ['rule']],
+  PRICING_RULE_COUPON_ONLY: ['draft.lineRefusal.couponOnly', ['rule']],
+  PRICING_RULE_OTHER_UNIT: [
+    'draft.lineRefusal.otherUnit',
+    ['rule', 'unit', 'stockUnit'],
+  ],
+};
+export function lineRefusalWords(
+  issue: Pick<FormIssue, 'code' | 'facts'>
+): { key: string; params: Record<string, string> } | null {
+  const f = issue.facts ?? {};
+  const fact = (k: string) =>
+    typeof f[k] === 'string' || typeof f[k] === 'number' ? String(f[k]) : '';
+  let key: string;
+  let need: string[];
+  if (issue.code === 'PRICING_RULE_FREE_ITEMS')
+    [key, need] = fact('rule')
+      ? ['draft.lineRefusal.freeItems', ['rule']]
+      : ['draft.lineRefusal.freeItemAdded', ['item']];
+  else if (issue.code && LINE_WORDS[issue.code])
+    [key, need] = LINE_WORDS[issue.code];
+  else return null;
+  const params: Record<string, string> = {};
+  for (const k of need) {
+    if (!fact(k)) return null;
+    params[k] = fact(k);
+  }
+  return { key, params };
+}
+
+/**
+ * ui r176 (Product/UX words-r222 3b): the core-added free line's refusal is
+ * said once: not when a line already says FREE_ITEMS with its rule.
+ */
+export function withLineWords(issues: FormIssue[]): FormIssue[] {
+  const ruled = issues.some(
+    (i) =>
+      i.code === 'PRICING_RULE_FREE_ITEMS' &&
+      i.field !== 'form' &&
+      typeof i.facts?.rule === 'string' &&
+      i.facts.rule
+  );
+  return issues
+    .filter(
+      (i) =>
+        !(
+          ruled &&
+          i.code === 'PRICING_RULE_FREE_ITEMS' &&
+          !(typeof i.facts?.rule === 'string' && i.facts.rule)
+        )
+    )
+    .map((i) => {
+      const w = i.key ? null : lineRefusalWords(i);
+      return w ? { ...i, ...w } : i;
+    });
 }
 
 /**
