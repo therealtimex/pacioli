@@ -20,7 +20,7 @@ import { ensureSCorpAccounts } from 'models/sCorp/accounts';
 import { parseCalendarDate } from 'utils/dates';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
-import { aaaFor } from '../tools/usForm1120S';
+import { aaaFor, returnYearOf } from '../tools/usForm1120S';
 import {
   ORGANIZATION_TYPE_CHANGE,
   organizationTypeHistory,
@@ -2273,6 +2273,55 @@ test('tools r175 (words-r175 Q2): A’s and B’s declarations both settled earl
     [A, FLAG(A, '57.1429', '60.0000') + SEVERAL(`${A} received 60.0000%`)],
     [B, FLAG(B, '42.8571', '40.0000') + SEVERAL(`${B} received 40.0000%`)],
   ]);
+  t.end();
+});
+
+test('tools r176 (verifier-2 r175 S4-1): a declaration settled by a payment beyond made on the S election day itself: an S year’s, item (b)', async (t) => {
+  await company(t, 'S Corp Election Day Settles Inc (synthetic)');
+  await fyo.doc
+    .getNewDoc(ORGANIZATION_TYPE_CHANGE, {
+      effectiveFrom: '2024-01-01',
+      fromType: 'c-corp',
+      toType: 's-corp',
+      approverId: 'Owner (synthetic)',
+      reason: 'elected S (synthetic)',
+      actionId: null,
+    })
+    .sync();
+  const paid = await post('2024-01-01', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const declared = await declareAndPay(2000);
+  t.deepEqual(earlierOf(await summary()), [
+    [
+      'K 16d',
+      null,
+      `${A}: 1,000.00 of what was declared on 2025-06-01 (${declared}) was paid on 2024-01-01 (${paid}) and counted in the 2024 return's line 16d: not counted again.`,
+    ],
+  ]);
+  t.end();
+});
+
+test('tools r176 (verifier-2 r175 S4-2): the return a day is in, by core2 r165’s year model: the tax year; a year that isn’t 12 months by both dates', (t) => {
+  const july = { start: '2025-07-01', end: '2026-06-30', months: 12 };
+  const long = {
+    start: '2024-10-01',
+    end: '2025-12-31',
+    months: 15,
+    otherLength: true as const,
+  };
+  t.deepEqual(
+    [
+      returnYearOf(null, '2025-03-01'),
+      returnYearOf(july, '2025-03-01'),
+      returnYearOf(july, '2025-09-01'),
+      returnYearOf(long, '2025-06-01'),
+      returnYearOf(long, '2026-03-01'),
+      returnYearOf(long, '2024-03-01'),
+    ],
+    ['2025', '2024', '2025', '2024-10-01 – 2025-12-31', '2026', '2023']
+  );
   t.end();
 });
 
