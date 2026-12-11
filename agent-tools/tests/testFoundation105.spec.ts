@@ -267,7 +267,7 @@ test('a nonprofit becomes a private foundation from a fiscal year’s start it c
       [
         200,
         true,
-        `The company is recorded as a nonprofit from ${nextStart}, the start of the next fiscal year. Until then the type stays private foundation (files Form 990-PF). Whether the IRS treats the organization as a private foundation from that day is a question for your US preparer.`,
+        `The company is recorded as a nonprofit from ${nextStart}, the start of the next fiscal year. Until then the type stays private foundation. Whether the IRS stops treating the organization as a private foundation from that day is a question for your US preparer.`,
         { value: 'nonprofit', effectiveFrom: nextStart },
         PF,
         'nonprofit',
@@ -315,7 +315,7 @@ test('a conflicting account: the change refused in words, nothing made and the t
       422,
       'FOUNDATION_ACCOUNT_CONFLICT',
       '2500 - Board retreat (synthetic)',
-      '2500 - Board retreat (synthetic) has the number 2500, which a private foundation uses for "2500 - Grants payable" (an account under Liability), but it is an account under Expense. Give it another number in the chart of accounts, or ask your accountant. Nothing was made.',
+      '2500 - Board retreat (synthetic) is under Expenses, and a private foundation needs the number 2500 for "2500 - Grants payable", under Liabilities. Give 2500 - Board retreat (synthetic) another number in the chart of accounts (or ask your accountant), then change the type again. Nothing was changed: the type stays nonprofit and no account was added.',
       before,
       'nonprofit',
       0,
@@ -413,6 +413,108 @@ test('the Form 990 summary: 990-PF for a foundation’s year, with the note; a p
       text.includes(FOUNDATION_NOT_COVERED) &&
       text.includes('foundationCheckedOn,2026-12-11'),
     'the CSV says it too'
+  );
+  t.end();
+});
+
+test('105-1b: a held change still makes the accounts; taking it back says they stay; the asked day, a day on the same type; a closed account; foundation → C corporation not held', async (t) => {
+  const fyo = await company('nonprofit');
+  const today = await companyToday(fyo);
+  const thisStart = `${today.slice(0, 4)}-01-01`;
+  const nextStart = `${Number(today.slice(0, 4)) + 1}-01-01`;
+  const held = await settings(fyo, {
+    organizationType: PF,
+    organizationTypeFrom: 'nextFiscalYear',
+  });
+  const heldAccounts = (await accounts(fyo)).filter((a) =>
+    NAMES.includes(a.name)
+  ).length;
+  const otherDay = await settings(fyo, {
+    organizationType: PF,
+    organizationTypeFrom: 'thisFiscalYear',
+  });
+  const sameType = await settings(fyo, {
+    organizationType: 'nonprofit',
+    organizationTypeFrom: 'thisFiscalYear',
+  });
+  const back = await settings(fyo, { organizationType: 'nonprofit' });
+  const afterBack = (await accounts(fyo)).filter((a) =>
+    NAMES.includes(a.name)
+  ).length;
+  t.deepEqual(
+    [
+      [held.status, held.payload.organizationTypeRequest?.held, heldAccounts],
+      [
+        otherDay.status,
+        otherDay.payload.organizationTypeRequest?.changed,
+        otherDay.payload.organizationTypeRequest?.words,
+      ],
+      [sameType.status, sameType.payload.details?.reason, sameType.payload.error],
+      [back.payload.organizationTypeRequest?.words, afterBack],
+    ],
+    [
+      [200, true, FOUNDATION_ACCOUNTS.length],
+      [
+        200,
+        false,
+        `Nothing changed: the type is already set to change to private foundation from ${nextStart}. Until then it stays nonprofit. To make it ${thisStart} instead, take back the waiting change, then choose ${thisStart}.`,
+      ],
+      [
+        400,
+        'S_ELECTION_FROM_NOT_HERE',
+        `organizationTypeFrom: the type is already nonprofit, so there's no day to choose. To take back the change waiting for ${nextStart}, send the type without organizationTypeFrom. Nothing was changed.`,
+      ],
+      [
+        `The change waiting for ${nextStart} is taken back: the type stays nonprofit. The accounts added for the private foundation stay in the chart.`,
+        FOUNDATION_ACCOUNTS.length,
+      ],
+    ],
+    'held to next year, the accounts made now; another day asked: how to get it; the same type with a day: why first; taken back: the accounts stay, said'
+  );
+
+  // A closed 2500 on a nonprofit: refused, ended as the clash is.
+  const closed = await company('nonprofit');
+  const liab = (await accounts(closed)).find(
+    (a) => a.accountNumber === '2010'
+  );
+  await closed.doc
+    .getNewDoc(ModelNameEnum.Account, {
+      name: '2500 - Grants payable',
+      accountNumber: '2500',
+      parentAccount: liab.parentAccount,
+      rootType: 'Liability',
+      isGroup: false,
+      disabled: true,
+    })
+    .sync();
+  const refused = await settings(closed, {
+    organizationType: PF,
+    organizationTypeFrom: 'thisFiscalYear',
+  });
+  // Foundation → C corporation: the chart changes, so not held (only
+  // while nothing is posted or used).
+  const pf = await company(PF);
+  const cc = await settings(pf, { organizationType: 'c-corp' });
+  t.deepEqual(
+    [
+      [refused.status, refused.payload.details?.reason, refused.payload.error],
+      [
+        cc.status,
+        cc.payload.organizationTypeRequest?.held,
+        cc.payload.organizationTypeRequest?.effectiveFrom,
+        await organizationTypeOn(pf, today),
+        (await accounts(pf)).filter((a) => NAMES.includes(a.name)).length,
+      ],
+    ],
+    [
+      [
+        422,
+        'FOUNDATION_ACCOUNT_CLOSED',
+        '2500 - Grants payable is closed (disabled), and a private foundation needs 2500 open for grants payable. Open it again in the chart of accounts (or ask your accountant), then change the type again. Nothing was changed: the type stays nonprofit and no account was added.',
+      ],
+      [200, false, today, 'c-corp', 0],
+    ],
+    'a closed account refused in the same words; foundation → C corporation today, the chart replaced'
   );
   t.end();
 });
