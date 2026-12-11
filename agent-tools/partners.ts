@@ -169,10 +169,13 @@ function requireWhole(
   const of = key === 'profitShare' ? 'profit' : 'losses';
   // r115b (Product/UX as-built S3-2): the rounding hint only when the gap
   // is rounding, at most 0.01 per partner.
+  // core-verify r79 S4: over 100%, only one share is rounded up.
   const rounding =
-    Math.abs(WHOLE - sum) <= lines.length
-      ? ' With two decimals, round one share up, such as 33.34%, 33.33% and 33.33%.'
-      : '';
+    Math.abs(WHOLE - sum) > lines.length
+      ? ''
+      : ` With two decimals, round ${
+          sum > WHOLE ? 'only one share up' : 'one share up'
+        }, such as 33.34%, 33.33% and 33.33%.`;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `From ${date} the partners' shares of ${of} add up to ${percentWords(

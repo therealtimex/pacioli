@@ -41,6 +41,9 @@ import {
   setOrganizationType,
 } from '../organizationType';
 import { organizationTypeOn } from 'models/organizationType';
+import { companyToday } from 'models/companyTimeZone';
+import { CLOSING_ENTRY_TYPE } from 'models/closing/yearEnd';
+import { validateJournalParties } from 'models/baseModels/JournalEntry/journalParty';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -800,6 +803,119 @@ test('the owner’s surface: GET and POST /api/approvals/settings; get_partners 
     notOne?.reason,
     'PARTNERS_NOT_A_PARTNERSHIP',
     'a C corporation: PARTNERS_NOT_A_PARTNERSHIP'
+  );
+  t.end();
+});
+
+test('a Closing Entry: a guaranteed-payments line may name a partner who left during the year (it is no payment; P2 closes guaranteed payments per partner), never someone not yet a partner (core r115c)', async (t) => {
+  t.equal(CLOSING_ENTRY_TYPE, 'Closing Entry', 'the entry type the rule reads');
+  const g = await company('partnership');
+  await record(g, '2025-01-01', table([A, '40'], [B, '40'], [C, '20']));
+  await record(g, '2025-07-01', table([A, '50'], [B, '50']));
+  await entry(g, '2025-03-15', GUARANTEED_SERVICES, C, 2000);
+  const closing = (party: string, entryType = CLOSING_ENTRY_TYPE) =>
+    g.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+      entryType,
+      date: parseCalendarDate('2025-12-31'),
+      accounts: [
+        { account: GUARANTEED_SERVICES, credit: g.pesa(2000), party },
+        { account: PARTNERS_CAPITAL, debit: g.pesa(2000), party: A },
+      ],
+    } as DocValueMap);
+  const left = await refusal(validateJournalParties(closing(C)));
+  t.equal(
+    left,
+    null,
+    `C, who left on 2025-06-30, on the 12-31 closing line: passes${
+      left ? ` (${left.message})` : ''
+    }`
+  );
+  const never = await refusal(validateJournalParties(closing(D)));
+  t.equal(never?.reason, 'NOT_A_PARTNER', 'D, never a partner: refused');
+  const paid = await refusal(
+    validateJournalParties(closing(C, 'Journal Entry'))
+  );
+  t.equal(
+    paid?.reason,
+    'NOT_A_PARTNER_ON_DAY',
+    'the same line in a journal entry (a payment): refused'
+  );
+  t.end();
+});
+
+test('a partner who leaves and rejoins: the leaver’s words between, a guaranteed payment again after (core-verify r79 S3-1)', async (t) => {
+  const g = await company('partnership');
+  await record(g, '2025-01-01', table([A, '50'], [B, '50']));
+  await record(g, '2025-04-01', table([A, '100']));
+  await record(g, '2025-07-01', table([A, '50'], [B, '50']));
+  const between = await refusal(
+    entry(g, '2025-05-15', GUARANTEED_SERVICES, B, 100)
+  );
+  t.ok(
+    / Partner B \(synthetic\) left on 2025-03-31, so a guaranteed payment can't go to them\./.test(
+      String(between?.message)
+    ),
+    `between: the leaver's words (${between?.message})`
+  );
+  const back = await refusal(
+    entry(g, '2025-07-15', GUARANTEED_SERVICES, B, 100)
+  );
+  t.equal(back, null, 'back from 2025-07-01: posts');
+  t.end();
+});
+
+test('the rounding hint: at most 0.01 per partner, either way (core-verify r79 S4)', async (t) => {
+  const g = await company('partnership');
+  const words = async (partners: Any[]) =>
+    String((await refusal(record(g, '2025-01-01', partners)))?.message);
+  const under = await words(table([A, '49.99'], [B, '49.99']));
+  t.ok(
+    under.endsWith(
+      'With two decimals, round one share up, such as 33.34%, 33.33% and 33.33%. Nothing was changed.'
+    ),
+    `0.02 short with two partners: round one up (${under})`
+  );
+  const past = await words(table([A, '49.99'], [B, '49.98']));
+  t.ok(
+    past.endsWith('adding up to 100%. Nothing was changed.'),
+    `0.03 short with two: no hint (${past})`
+  );
+  const over = await words(table([A, '33.34'], [B, '33.34'], [C, '33.34']));
+  t.ok(
+    over.endsWith(
+      'With two decimals, round only one share up, such as 33.34%, 33.33% and 33.33%. Nothing was changed.'
+    ),
+    `100.02%: round only one up (${over})`
+  );
+  t.end();
+});
+
+test('a fiscal year that starts after today: into a partnership from today, not held, no books’-start words (core-verify r79 S3-2)', async (t) => {
+  const fyo = getTestFyo();
+  const options = await resolveSetupWizardOptions(fyo, {
+    companyName: 'Partners Sample future year (synthetic)',
+    bankName: 'Synthetic Bank',
+    country: 'United States',
+    organizationType: 'c-corp',
+    fiscalYearStart: '2099-01-01',
+    fiscalYearEnd: '2099-12-31',
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, fyo);
+  opened.push(fyo);
+  const today = await companyToday(fyo);
+  const r = (await setOrganizationType(fyo, {
+    value: 'partnership',
+    ...owner,
+  })) as Any;
+  t.deepEqual(
+    [r.changed, r.effectiveFrom, r.held],
+    [true, today, false],
+    `from today (${today}), not held`
+  );
+  t.equal(
+    (await organizationTypeRequestWords(fyo, r)).words,
+    `Changed to a partnership or multi-member LLC from ${today}: nothing is posted yet. The owner records the partners from ${today}, the partnership's first day.`,
+    'no books’-start words'
   );
   t.end();
 });

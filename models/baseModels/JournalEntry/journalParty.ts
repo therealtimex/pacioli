@@ -209,7 +209,11 @@ async function partnerLine(
       'PARTNERS_NOT_RECORDED'
     );
   const thatDay = now?.partners.map((p) => p.party) ?? [];
-  if (kind === 'guaranteed') {
+  // r115c: a Closing Entry's guaranteed-payments line moves the year's
+  // payments to the partner's share (P2 closes them per partner, dated the
+  // year's last day). It is no payment, so it may name a partner who left
+  // during the year, as Capital and Drawings do.
+  if (kind === 'guaranteed' && entry.entryType !== CLOSING_ENTRY) {
     if (thatDay.includes(party)) return true;
     // r115b (Product/UX as-built S3-1): never suggest recording a partner
     // who left again (they would share profit after leaving).
@@ -239,6 +243,12 @@ async function partnerLine(
     'NOT_A_PARTNER'
   );
 }
+
+/**
+ * models/closing/yearEnd's CLOSING_ENTRY_TYPE (pinned equal in
+ * testPartners100): not imported, as yearEnd loads with JournalEntry.
+ */
+const CLOSING_ENTRY = 'Closing Entry';
 
 /** #44: the roots whose untyped leaves may carry a party (any role). */
 const UNTYPED_PARTY_ROOTS: readonly string[] = ['Asset', 'Liability'];
