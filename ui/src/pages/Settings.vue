@@ -475,6 +475,8 @@ onMounted(async () => {
   if (route?.query.focus === 'tax-group') await focusTaxGroup();
   if (route?.query.focus === 'einvoice') await focusEInvoice();
   if (route?.query.focus === 'card-clearing') await focusCardClearing();
+  if (route?.query.focus === 's-corp-aaa') await focusSCorp('aaa');
+  if (route?.query.focus === 's-corp-codes') await focusSCorp('code');
 });
 /**
  * tools r146 (Product/UX S4 on r144b): Forms' and Books' "Set the tax
@@ -508,6 +510,20 @@ async function focusCardClearing() {
     .querySelector<HTMLElement>('[data-test=card-clearing-settings]')
     ?.scrollIntoView?.({ block: 'start' });
   await focusAfter('#card-clearing-method-name');
+}
+/**
+ * ui r161 (issue 101, words-r161): Form 1120-S's Settings links: the S
+ * corporation card's opening AAA or payroll codes in view, focus on its
+ * button (the owner's).
+ */
+async function focusSCorp(part: 'aaa' | 'code') {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>(
+      `[data-test=${part === 'aaa' ? 's-corp-aaa' : 's-corp-codes'}]`
+    )
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter(`#s-corp-open-${part}`);
 }
 /** ui r135 (S3 4): the Time zone card in view, focus on its field. */
 async function focusZone() {

@@ -1,0 +1,1034 @@
+/**
+ * issue 101 (ui r161, words-r161 and Product/UX's answers): the Form 1120-S
+ * page, on the view `GET /api/view/form-1120s-summary`
+ * (get_form_1120s_summary), the server mocked, on synthetic summaries only
+ * (ui/gallery/sample/form1120s.ts, answered by the view itself for
+ * Product/UX's synthetic S corporation; shared rule 9: every token a
+ * stand-in).
+ * - Q2: the distribution checks first, after the status notices, hidden
+ *   when none; Q3: in the approval card's words; the owner's way to
+ *   settle one in Settings, a viewer's none;
+ * - Q1: one K-1 block per shareholder, its share of the year in words;
+ * - Schedule K and its tie to the books by line 18, never signed;
+ * - Schedule M-2's column (a): line 1 by how it is known, columns (b)–(d)
+ *   for the preparer once, the year's distributions;
+ * - S3-1 and its Correction: the refusal's type in the owner's words, its
+ *   return linked where the page exists, S ended inside the year, S from
+ *   inside it, S from after it; the years' refusals;
+ * - the preparer's items by name; Reports for a US S corporation only;
+ *   the words in en, vi and pl.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import type { Form1120S } from '../src/lib/form1120s';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import {
+  FORM_1120S_CORP,
+  FORM_1120S_NO_AAA,
+} from '../gallery/sample/form1120s';
+import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const src = path.resolve(__dirname, '../src');
+const PAGE = path.join(src, 'pages/Form1120S.vue');
+const SHEET = path.join(src, 'components/Form1120SSheet.vue');
+const OWNER_TOKEN = 'synthetic-owner-key';
+const VIEWER_TOKEN = 'synthetic-viewer-key';
+
+let shared: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
+function ses() {
+  if (!shared) {
+    before = globalsNow();
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!('window' in g))
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  return shared;
+}
+function as(
+  who: 'owner' | 'viewer',
+  lang: Lang = 'en',
+  country = 'United States',
+  organizationType: string | null = 's-corp',
+  fiscalYearStart = '2025-01-01'
+) {
+  const s = ses();
+  if (who === 'owner')
+    s.signIn(OWNER_TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  else s.signIn(VIEWER_TOKEN, 'Sample Viewer', 'viewer', null, 'v1');
+  Object.assign(s.session, {
+    lang,
+    company: { id: 'sample-us', name: 'Sample S (sample)', currency: 'USD' },
+    companyView: {
+      companyName: 'Sample S',
+      currency: 'USD',
+      country,
+      organizationType,
+      fiscalYearStart,
+    },
+  });
+}
+
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const en = () => words('en');
+const w = (key: string, vars: Record<string, string | number> = {}) =>
+  en()[key].replace(/\{(\w+)\}/g, (_m, k: string) => String(vars[k]));
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const byTest = (root: TestNode | null | undefined, id: string) =>
+  root ? allNodes(root).find((n) => n.props['data-test'] === id) : undefined;
+const allByTest = (root: TestNode | null | undefined, id: string) =>
+  root ? allNodes(root).filter((n) => n.props['data-test'] === id) : [];
+const handleError = (e: unknown) =>
+  e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
+
+let reads: { name: string; query: Record<string, unknown> }[] = [];
+function mocks(answer: (query: Record<string, unknown>) => unknown) {
+  const api = {
+    view: async (_token: string, name: string, query: Any = {}) => {
+      reads.push({ name, query });
+      const out = answer(query);
+      if (out instanceof Error) throw out;
+      return out;
+    },
+  };
+  return {
+    'lib/build': { ...build, checkBuild: async () => false },
+    'lib/useApi': { api, token: () => OWNER_TOKEN, handleError },
+  };
+}
+/** The view's type refusal, as tools r157's assertSCorpThroughout gives it. */
+const typeRefusal = (details: Record<string, unknown>) =>
+  new ApiError(
+    422,
+    'BUSINESS_RULE_VIOLATION',
+    'The Form 1120-S summary is for a tax year the company is an S corporation throughout.',
+    { reason: 'FORM_1120S_NOT_AN_S_CORPORATION', countryCode: 'us', ...details }
+  );
+const yearRefusal = (years?: string[]) =>
+  new ApiError(400, 'VALIDATION_ERROR', 'taxYear: not in the table', {
+    field: 'taxYear',
+    ...(years ? { years } : {}),
+  });
+const answer = (q: Record<string, unknown>) =>
+  q.taxYear === '2023'
+    ? yearRefusal()
+    : q.taxYear !== '2025'
+    ? yearRefusal(['2025'])
+    : q.format === 'csv'
+    ? { form1120s: { csv: 'key,value\nstatus,Preview\n' } }
+    : { form1120s: FORM_1120S_CORP };
+
+async function money() {
+  const fmt = await import('../src/lib/format');
+  return (v: string) => fmt.amt(v, 'USD');
+}
+async function sheet(
+  f: Form1120S = FORM_1120S_CORP,
+  who: 'owner' | 'viewer' = 'owner',
+  lang: Lang = 'en'
+) {
+  as(who, lang);
+  return mountPage(SHEET, {
+    props: { f },
+    mocks: mocks(() => ({})),
+    route: '/form-1120-s?taxYear=2025',
+  });
+}
+const row = (root: TestNode, section: string, line: string) =>
+  allNodes(byTest(root, section)!).find(
+    (n) => n.tag === 'tr' && n.props['data-line'] === line
+  );
+
+test('ui r161 1: the helpers: the S start against the year, the schedules, the opening, the percent, who sees it, the refusal’s details', async (t) => {
+  const s = await import('../src/lib/form1120s');
+  const l = await import('../src/lib/form1120');
+  t.deepEqual(
+    [
+      s.sRefusalNext('2025-07-01', null, '2025', '2025-01-01'),
+      s.sRefusalNext('2025-01-01', '2025-04-01', '2025', '2025-01-01'),
+      s.sRefusalNext('2025-01-01', '2026-01-01', '2025', '2025-01-01'),
+      s.sRefusalNext('2025-01-01', '2026-03-15', '2025', '2025-01-01'),
+      s.sRefusalNext('2025-07-01', '2026-02-01', '2025', '2025-07-01'),
+      s.sRefusalNext('2025-07-01', '2026-07-01', '2025', '2025-07-01'),
+      s.sRefusalNext('2025-01-01', null, '2025', null),
+    ],
+    [
+      { key: 'f1120s.refused.ended', params: {} },
+      { key: 'f1120s.refused.fromInside', params: { date: '2025-04-01' } },
+      {
+        key: 'f1120s.refused.fromLater',
+        params: { date: '2026-01-01', year: '2026' },
+      },
+      {
+        key: 'f1120s.refused.fromLater',
+        params: { date: '2026-03-15', year: '2027' },
+      },
+      { key: 'f1120s.refused.fromInside', params: { date: '2026-02-01' } },
+      {
+        key: 'f1120s.refused.fromLater',
+        params: { date: '2026-07-01', year: '2026' },
+      },
+      null,
+    ],
+    'S3-1 (Correction): ended inside the year; S from inside it (a July year runs into the next calendar year); from after it, the first tax year starting on or after that day'
+  );
+  const money = (v: string) => `$${v}`;
+  const t_ = (k: string, p: Record<string, string | number> = {}) =>
+    `${k}${JSON.stringify(p)}`;
+  const sc = FORM_1120S_CORP.schedules;
+  t.deepEqual(
+    [
+      s.schedulesWords1120S(sc, money, t_),
+      s.schedulesWords1120S(
+        {
+          ...sc,
+          smallCorporation: {
+            small: true,
+            limit: '250000.00',
+            question12: true,
+          },
+        },
+        money,
+        t_
+      ),
+      s.schedulesWords1120S(
+        { ...sc, L: 'required', M1: 'required', M2: 'required' },
+        money,
+        t_
+      ),
+      s.schedulesWords1120S(
+        { ...sc, L: 'required', M2: 'notRequired' },
+        money,
+        t_
+      ),
+    ],
+    [
+      t_('f1120s.schedules.small', { limit: '$250000.00', question: '11' }),
+      t_('f1120s.schedules.small', { limit: '$250000.00', question: '12' }),
+      t_('f1120.schedules.required'),
+      sc.note,
+    ],
+    'which schedules: small (question 11, its number from the server’s key: Product/UX S4), all required, else the server’s note'
+  );
+  t.deepEqual(
+    [
+      ...['stated', 'rolled', 'firstSYear', 'unknown', 'other'].map(
+        s.openingKey
+      ),
+      s.percentWords('60.0000'),
+      s.percentWords('33.3333'),
+      s.percentWords('12.5000'),
+      s.percentWords('100'),
+      s.form1120SFileName({ taxYear: '2025' }),
+    ],
+    [
+      'f1120s.opening.stated',
+      'f1120s.opening.rolled',
+      'f1120s.opening.firstSYear',
+      'f1120s.opening.unknown',
+      null,
+      '60',
+      '33.3333',
+      '12.5',
+      '100',
+      'form-1120-s-2025-preview.csv',
+    ],
+    'line 1 by how it is known; a percent without trailing zeros; the CSV’s name'
+  );
+  t.deepEqual(
+    [
+      s.isSCorporation({
+        country: 'United States',
+        organizationType: 's-corp',
+      }),
+      s.isSCorporation({
+        country: 'United States',
+        organizationType: 'c-corp',
+      }),
+      s.isSCorporation({ country: 'Vietnam', organizationType: 's-corp' }),
+      s.isSCorporation(null),
+      l.returnFor('c-corp'),
+      l.returnFor('s-corp'),
+    ],
+    [
+      true,
+      false,
+      false,
+      false,
+      { form: 'Form 1120', to: '/form-1120' },
+      { form: 'Form 1120-S', to: '/form-1120-s' },
+    ],
+    'a US S corporation only; Form 1120 and Form 1120-S linked both ways'
+  );
+  t.deepEqual(
+    [
+      l.form1120Refusal(
+        typeRefusal({
+          organizationType: 'c-corp',
+          day: '2025-01-01',
+          sCorporationFrom: '2026-01-01',
+        }),
+        '2025',
+        'FORM_1120S_NOT_AN_S_CORPORATION'
+      ),
+      l.form1120Refusal(
+        new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'x', {
+          reason: 'FORM_1120S_NOT_AN_S_CORPORATION',
+          countryCode: 'vn',
+        }),
+        '2025',
+        'FORM_1120S_NOT_AN_S_CORPORATION'
+      ),
+    ],
+    [
+      {
+        kind: 'type',
+        type: 'c-corp',
+        onDay: '2025-01-01',
+        sFrom: '2026-01-01',
+      },
+      { kind: 'type', type: null, onDay: null, country: 'vn' },
+    ],
+    'the refusal’s day (`day`), the S start and the country read from the details'
+  );
+});
+
+test('ui r161 2 (Q2, Q3): the checks first, in the card’s words; the owner’s way to settle one, a viewer’s none; hidden when none', async (t) => {
+  const s = await sheet();
+  const sections = allNodes(s.root)
+    .filter((n) => n.tag === 'section')
+    .map((n) => n.props['data-test']);
+  t.deepEqual(
+    sections.slice(0, 2),
+    ['form-1120-s-checks', 'form-1120-s-page1'],
+    'the checks come first, before Page 1'
+  );
+  const checks = byTest(s.root, 'form-1120-s-checks')!;
+  t.ok(
+    flat(checks).startsWith(en()['f1120s.checksTitle']),
+    'headed “Distribution checks for your tax preparer”'
+  );
+  const items = allNodes(checks).filter((n) => n.tag === 'li');
+  const head = (li: TestNode) =>
+    flat(li)
+      .slice(0, flat(li).indexOf(flat(byTest(li, 'note'))))
+      .trim();
+  t.deepEqual(
+    items.map(head),
+    [
+      `${en()['distChecks.name.wages']} · Alex Park (sample) · ${
+        en()['distChecks.status.unknown']
+      }`,
+      `${en()['distChecks.name.wages']} · Riley Chen (sample) · ${
+        en()['distChecks.status.unknown']
+      }`,
+      `${en()['distChecks.name.proportion']} · Alex Park (sample) · ${
+        en()['distChecks.status.listed']
+      }`,
+      `${en()['distChecks.name.proportion']} · Riley Chen (sample) · ${
+        en()['distChecks.status.listed']
+      }`,
+    ],
+    'name · shareholder · status, in the approval card’s words'
+  );
+  t.deepEqual(
+    items.map((li) => [
+      byTest(li, 'note')?.props.lang,
+      flat(byTest(li, 'note')) ===
+        FORM_1120S_CORP.checks[items.indexOf(li)].note,
+    ]),
+    items.map(() => ['en', true]),
+    'each with the server’s note, marked English'
+  );
+  const fixes = allByTest(checks, 'form-1120-s-check-fix');
+  t.deepEqual(
+    fixes.map((f) => [f.props.href, flat(f)]),
+    [
+      ['/settings?focus=s-corp-codes', en()['f1120s.checks.statePayroll']],
+      ['/settings?focus=s-corp-codes', en()['f1120s.checks.statePayroll']],
+    ],
+    'the owner: state the payroll code in Settings, for each no-wages check that names it'
+  );
+  s.unmount();
+
+  const v = await sheet(FORM_1120S_NO_AAA, 'viewer');
+  t.deepEqual(
+    [
+      allByTest(v.root, 'form-1120-s-check-fix').length,
+      !!byTest(v.root, 'form-1120-s-opening-fix'),
+      flat(byTest(v.root, 'form-1120-s-opening')),
+    ],
+    [0, false, en()['f1120s.opening.unknown']],
+    'a viewer: the same words, no way into Settings'
+  );
+  v.unmount();
+
+  const o = await sheet(FORM_1120S_NO_AAA);
+  const aaa = allNodes(byTest(o.root, 'form-1120-s-checks')!).find(
+    (n) => n.tag === 'li' && n.props['data-check'] === 'beyond-aaa'
+  )!;
+  t.deepEqual(
+    [
+      flat(aaa).startsWith(
+        `${en()['distChecks.name.aaa']} · ${en()['distChecks.status.unknown']}`
+      ),
+      byTest(aaa, 'form-1120-s-check-fix')?.props.href,
+      flat(byTest(aaa, 'form-1120-s-check-fix')),
+    ],
+    [true, '/settings?focus=s-corp-aaa', en()['f1120s.opening.open']],
+    'beyond the AAA can’t be told without line 1: no shareholder named, the owner’s way to state the opening AAA'
+  );
+  o.unmount();
+
+  const none = await sheet({ ...FORM_1120S_CORP, checks: [] });
+  t.notOk(
+    byTest(none.root, 'form-1120-s-checks'),
+    'hidden when there are none'
+  );
+  none.unmount();
+});
+
+test('ui r161 3: Schedule K by line; line 18 tied to the books, each difference in words and never signed; M-1', async (t) => {
+  const usd = await money();
+  const s = await sheet();
+  const k = byTest(s.root, 'form-1120-s-schedule-k')!;
+  t.ok(flat(k).startsWith(en()['f1120s.kTitle']), 'headed');
+  t.deepEqual(
+    [
+      flat(byTest(row(s.root, 'form-1120-s-schedule-k', '1'), 'value')),
+      flat(byTest(row(s.root, 'form-1120-s-schedule-k', '2'), 'value')),
+      byTest(row(s.root, 'form-1120-s-schedule-k', '1'), 'note')?.props.lang,
+      flat(byTest(row(s.root, 'form-1120-s-schedule-k', '18'), 'value')),
+    ],
+    [usd('139000.00'), en()['scheduleC.listed'], 'en', usd('140000.00')],
+    'line 1 with its note (English), a listed line For the preparer, line 18'
+  );
+  const tie = byTest(s.root, 'form-1120-s-tie')!;
+  t.deepEqual(
+    allNodes(tie)
+      .filter((n) => n.tag === 'li')
+      .map((li) => flat(li).split(' ').slice(0, 6).join(' ')),
+    [
+      w('f1120s.diff.outside', {
+        account: 'Federal Income Tax',
+        amount: usd('300.00'),
+      })
+        .split(' ')
+        .slice(0, 6)
+        .join(' '),
+      w('f1120s.diff.nondeductible', { amount: usd('1500.00') })
+        .split(' ')
+        .slice(0, 6)
+        .join(' '),
+    ],
+    'each difference in the page’s words'
+  );
+  t.equal(
+    flat(byTest(tie, 'form-1120-s-ties')),
+    en()['f1120.ties'],
+    'it ties: “Every difference is explained.”'
+  );
+  t.equal(
+    flat(byTest(s.root, 'form-1120-s-m1-tie')),
+    en()['f1120s.m1Ties'],
+    'M-1 line 8 equals Schedule K line 18'
+  );
+  s.unmount();
+
+  const off: Form1120S = {
+    ...FORM_1120S_CORP,
+    taxDepreciation: '7000.00',
+    tie: {
+      ...FORM_1120S_CORP.tie,
+      line18: '133000.00',
+      differences: [
+        ...FORM_1120S_CORP.tie.differences,
+        { kind: 'taxExempt', amount: '-400.00', why: 'tax-exempt interest' },
+        {
+          kind: 'depreciation',
+          amount: '-7000.00',
+          why: 'the tax depreciation given',
+        },
+      ],
+      ties: false,
+      difference: '-6600.00',
+    },
+    scheduleM1: {
+      ...FORM_1120S_CORP.scheduleM1,
+      tie: {
+        ...FORM_1120S_CORP.scheduleM1.tie,
+        line8: '139000.00',
+        ties: false,
+      },
+    },
+  };
+  const o = await sheet(off);
+  const tieText = flat(byTest(o.root, 'form-1120-s-tie'));
+  t.ok(
+    tieText.includes(w('f1120s.diff.taxExempt', { amount: usd('400.00') })) &&
+      tieText.includes(
+        w('f1120s.diff.depreciationMore', { amount: usd('7000.00') })
+      ),
+    'tax-exempt income and more tax depreciation, in words with plain amounts'
+  );
+  t.equal(
+    flat(byTest(o.root, 'form-1120-s-ties')),
+    w('f1120s.tieMiss.less', { amount: usd('6600.00') }),
+    'line 18 off the books: the way and a plain amount'
+  );
+  t.equal(
+    flat(byTest(o.root, 'form-1120-s-m1-tie')),
+    w('f1120s.m1Miss.less', { amount: usd('1000.00') }),
+    'M-1: the way and a plain amount'
+  );
+  t.notOk(
+    /[-−]\s?\$?(6,600|7,000|400|1,000)/.test(flat(o.root)),
+    'never signed'
+  );
+  t.ok(
+    flat(byTest(o.root, 'form-1120-s-tax-depreciation')).startsWith(
+      w('f1120s.taxDepreciationGiven', { amount: usd('7000.00') })
+    ),
+    'the tax depreciation for line 14, said'
+  );
+  o.unmount();
+});
+
+test('ui r161 4: Schedule M-2, column (a): (b)–(d) for the preparer once; line 1 by how it is known; the year’s distributions', async (t) => {
+  const usd = await money();
+  const s = await sheet();
+  const m2 = byTest(s.root, 'form-1120-s-schedule-m2')!;
+  t.ok(flat(m2).startsWith(en()['f1120s.m2Title']), 'headed');
+  t.equal(
+    flat(m2).split(en()['scheduleC.listed']).length - 1,
+    1,
+    'For the preparer once, for columns (b)–(d)'
+  );
+  t.ok(
+    flat(byTest(m2, 'form-1120-s-m2-other-columns')).startsWith(
+      en()['f1120s.m2OtherColumns']
+    ),
+    'naming the three columns'
+  );
+  const opening = byTest(m2, 'form-1120-s-opening')!;
+  t.deepEqual(
+    [opening.props['data-by'], flat(opening)],
+    ['stated', w('f1120s.opening.stated', { amount: usd('0.00') })],
+    'line 1 as stated by the owner, under line 1'
+  );
+  t.ok(
+    flat(row(s.root, 'form-1120-s-schedule-m2', '8')).endsWith(usd('90500.00')),
+    'line 8, column (a)'
+  );
+  const dists = allNodes(byTest(m2, 'form-1120-s-distributions')!).filter(
+    (n) => n.tag === 'li'
+  );
+  const fmt = await import('../src/lib/format');
+  t.deepEqual(
+    [dists.length, flat(dists[0]), flat(dists[2]), flat(dists[3])],
+    [
+      5,
+      w('f1120s.dist', {
+        date: fmt.day('2025-12-15'),
+        amount: usd('30000.00'),
+        kind: en()['f1120s.distKind.cash'],
+        party: 'Alex Park (sample)',
+        reference: 'JV-1008',
+      }),
+      w('f1120s.distNoParty', {
+        date: fmt.day('2025-12-22'),
+        amount: usd('2000.00'),
+        kind: en()['f1120s.distKind.cash'],
+        reference: FORM_1120S_CORP.scheduleM2.distributions[2].referenceName,
+      }),
+      w('f1120s.dist', {
+        date: fmt.day('2025-12-28'),
+        amount: usd('5000.00'),
+        kind: en()['f1120s.distKind.property'],
+        party: 'Alex Park (sample)',
+        reference: FORM_1120S_CORP.scheduleM2.distributions[3].referenceName,
+      }),
+    ],
+    'each distribution dated, with its shareholder or none, cash or property'
+  );
+  t.equal(
+    byTest(m2, 'form-1120-s-m2-note')?.props.lang,
+    'en',
+    'the server’s note, English'
+  );
+  s.unmount();
+
+  for (const [by, key] of [
+    ['rolled', 'f1120s.opening.rolled'],
+    ['firstSYear', 'f1120s.opening.firstSYear'],
+  ] as const) {
+    const p = await sheet({
+      ...FORM_1120S_CORP,
+      scheduleM2: {
+        ...FORM_1120S_CORP.scheduleM2,
+        opening: {
+          ...FORM_1120S_CORP.scheduleM2.opening,
+          by,
+          amount: '1200.00',
+        },
+      },
+    });
+    t.equal(
+      flat(byTest(p.root, 'form-1120-s-opening')),
+      w(key, { amount: usd('1200.00') }),
+      `line 1 ${by}`
+    );
+    p.unmount();
+  }
+  const u = await sheet(FORM_1120S_NO_AAA);
+  const op = byTest(u.root, 'form-1120-s-opening')!;
+  t.deepEqual(
+    [
+      flat(op).startsWith(en()['f1120s.opening.unknown']),
+      byTest(op, 'form-1120-s-opening-fix')?.props.href,
+      allByTest(byTest(u.root, 'form-1120-s-schedule-m2'), 'unknown').length,
+    ],
+    [true, '/settings?focus=s-corp-aaa', 4],
+    'line 1 unknown: the owner states it on the S corporation card; the lines it carries show no figure'
+  );
+  u.unmount();
+});
+
+test('ui r161 5 (Q1): one K-1 block per shareholder: the share of the year in words, each box, box 16 code D; the note once', async (t) => {
+  const usd = await money();
+  const s = await sheet();
+  const k1 = byTest(s.root, 'form-1120-s-k1')!;
+  const blocks = allNodes(k1).filter((n) => n.props['data-shareholder']);
+  t.deepEqual(
+    blocks.map((b) => b.props['data-shareholder']),
+    ['Alex Park (sample)', 'Riley Chen (sample)'],
+    'a block for each shareholder'
+  );
+  const alex = blocks[0];
+  t.deepEqual(
+    [
+      flat(byTest(alex, 'share')),
+      allNodes(byTest(alex, 'boxes')!)
+        .filter((n) => n.tag === 'li')
+        .map((n) => n.props['data-box']),
+      flat(byTest(alex, 'distributions')),
+    ],
+    [
+      w('f1120s.k1Share', { percent: '60', days: 21900 }),
+      ['1', '4', '16 C'],
+      w('f1120s.k1Distributions', { amount: usd('35000.00') }),
+    ],
+    'Product/UX S4: “Share of the year: 60% (21900 share-days: shares held × days).”; the boxes; box 16 D'
+  );
+  t.ok(
+    flat(
+      allNodes(byTest(alex, 'boxes')!).find((n) => n.props['data-box'] === '1')
+    ).startsWith(
+      `${w('f1120s.k1Box', { box: '1' })} · Ordinary business income`
+    ),
+    'each box with its label as printed'
+  );
+  t.deepEqual(
+    [
+      allByTest(k1, 'form-1120-s-k1-note').length,
+      byTest(k1, 'form-1120-s-k1-note')?.props.lang,
+    ],
+    [1, 'en'],
+    'the server’s K-1 note once, English'
+  );
+  s.unmount();
+  const none = await sheet({ ...FORM_1120S_CORP, k1: [] });
+  t.notOk(byTest(none.root, 'form-1120-s-k1'), 'no shareholders, no K-1s');
+  none.unmount();
+});
+
+test('ui r161 6: the preparer’s items by name; a place said as “Schedule K, line 16d”; an item the page doesn’t know shows its line', async (t) => {
+  const usd = await money();
+  const items = [
+    ...FORM_1120S_CORP.forThePreparer,
+    { item: 'something-new', line: 'K 17d', amount: null, note: 'new' },
+    { item: 'stock-movements', line: 'M-2 (a) 7', amount: '10.00', note: 'x' },
+  ];
+  const s = await sheet({ ...FORM_1120S_CORP, forThePreparer: items });
+  const li = (item: string) =>
+    allNodes(byTest(s.root, 'form-1120-s-preparer')!).find(
+      (n) => n.tag === 'li' && n.props['data-item'] === item
+    )!;
+  const title = (item: string) =>
+    flat(allNodes(li(item)).find((n) => n.props.class === 'font-semibold'));
+  t.deepEqual(
+    [
+      title('lines-23a-28'),
+      title('property-distributions'),
+      title('something-new'),
+    ],
+    [
+      en()['f1120s.preparer.lines-23a-28'],
+      en()['f1120s.preparer.property-distributions'],
+      'K 17d',
+    ],
+    'by name; unknown: its line'
+  );
+  t.ok(
+    flat(li('property-distributions')).includes(
+      w('f1120.onScheduleLine', {
+        schedule: 'Schedule K',
+        line: '16d',
+        amount: usd('5000.00'),
+      })
+    ) &&
+      flat(li('meals-exceptions')).includes(
+        w('f1120.onLine', { line: '20', amount: usd('2000.00') })
+      ) &&
+      flat(li('stock-movements')).includes(`M-2 (a) 7: ${usd('10.00')}`),
+    'Schedule K, line 16d; Line 20; any other place as given'
+  );
+  t.ok(
+    allNodes(byTest(s.root, 'form-1120-s-preparer')!)
+      .filter((n) => n.tag === 'li')
+      .every((n) => allNodes(n).some((x) => x.props.lang === 'en')),
+    'each server note English'
+  );
+  s.unmount();
+});
+
+test('ui r161 7: vi: page 1 glossed under the English label; headings in Vietnamese; every server sentence English', async (t) => {
+  const s = await sheet(FORM_1120S_CORP, 'owner', 'vi');
+  const r22 = row(s.root, 'form-1120-s-page1', '22')!;
+  t.deepEqual(
+    [
+      flat(allNodes(r22).find((n) => n.props.lang === 'en')),
+      flat(byTest(r22, 'gloss')),
+    ],
+    [
+      'Ordinary business income (loss). Subtract line 21 from line 6',
+      words('vi')['f1120s.line.22'],
+    ],
+    'line 22: as printed, then its Vietnamese'
+  );
+  t.ok(
+    flat(byTest(s.root, 'form-1120-s-checks')).startsWith(
+      words('vi')['f1120s.checksTitle']
+    ),
+    'the checks’ heading in Vietnamese'
+  );
+  const notes = [
+    ...allByTest(s.root, 'note'),
+    byTest(s.root, 'form-1120-s-k1-note')!,
+    byTest(s.root, 'form-1120-s-m2-note')!,
+  ];
+  t.ok(
+    notes.length > 6 && notes.every((n) => n.props.lang === 'en'),
+    'the server’s sentences marked English'
+  );
+  s.unmount();
+});
+
+test('ui r161 8 (S3-1 and its Correction): the refusals in words', async (t) => {
+  const fmt = await import('../src/lib/format');
+  const words1 = async (
+    details: Record<string, unknown>,
+    fy = '2025-01-01'
+  ) => {
+    as('owner', 'en', 'United States', 'c-corp', fy);
+    const p = await mountPage(PAGE, {
+      route: '/form-1120-s?taxYear=2025',
+      mocks: mocks(() => typeRefusal(details)),
+    });
+    const box = p.one('form-1120-s-refused');
+    const out = {
+      text: flat(box),
+      link: allNodes(box!).find((n) => n.tag === 'a')?.props.href ?? null,
+      sheet: !!p.one('form-1120-s-sheet'),
+    };
+    p.unmount();
+    return out;
+  };
+  const head = (date: string, type: string) =>
+    w('f1120s.refused.typeOn', {
+      date: fmt.day(date),
+      type: en()[`orgType.${type}`],
+    });
+  const c = await words1({ organizationType: 'c-corp', day: '2025-01-01' });
+  t.deepEqual(
+    [c.text, c.link, c.sheet],
+    [
+      `${head('2025-01-01', 'c-corp')} ${
+        en()['f1120.refused.itsReturn']
+      } Form 1120. ${en()['f1120.refused.ifWrong']}`,
+      '/form-1120',
+      false,
+    ],
+    'a C corporation: its type in the owner’s words, Form 1120 linked, Settings; no sheet'
+  );
+  const later = await words1({
+    organizationType: 'c-corp',
+    day: '2025-01-01',
+    sCorporationFrom: '2026-01-01',
+  });
+  t.ok(
+    later.text.startsWith(
+      `${head('2025-01-01', 'c-corp')} ${w('f1120s.refused.fromLater', {
+        date: fmt.day('2026-01-01'),
+        year: '2026',
+      })}`
+    ),
+    'S from after the year: “choose 2026 or later”'
+  );
+  const inside = await words1({
+    organizationType: 'c-corp',
+    day: '2025-01-01',
+    sCorporationFrom: '2025-04-01',
+  });
+  t.ok(
+    inside.text.includes(
+      w('f1120s.refused.fromInside', { date: fmt.day('2025-04-01') })
+    ) && !inside.text.includes(en()['f1120s.refused.ended']),
+    'S from inside the year: an election takes effect at a tax year’s start; the preparer checks (never “two short tax years”)'
+  );
+  const ended = await words1({ organizationType: 'c-corp', day: '2025-09-01' });
+  t.ok(
+    ended.text.startsWith(
+      `${head('2025-09-01', 'c-corp')} ${en()['f1120s.refused.ended']}`
+    ),
+    'S ended inside the year: two short tax years, the preparer’s'
+  );
+  const partner = await words1({
+    organizationType: 'partnership',
+    day: '2025-01-01',
+  });
+  t.deepEqual(
+    [partner.text.includes('Form 1065.'), partner.link],
+    [true, null],
+    'a partnership: Form 1065 named, no page to link'
+  );
+  const notUs = await words1({ countryCode: 'vn' });
+  t.equal(
+    notUs.text,
+    en()['f1120s.refused.notUs'],
+    'not a US company: said, nothing else'
+  );
+  t.notOk(
+    [c, later, inside, ended, partner, notUs].some((x) =>
+      /FORM_1120S|BUSINESS_RULE/.test(x.text)
+    ),
+    'never a code'
+  );
+
+  as('owner');
+  for (const [year, key, vars] of [
+    ['2026', 'f1120s.refused.later', { year: '2026', years: '2025' }],
+    ['2024', 'f1120s.refused.earlier', { year: '2024', years: '2025' }],
+    ['2023', 'f1120s.refused.noFiscalYear', { year: '2023' }],
+  ] as const) {
+    const p = await mountPage(PAGE, {
+      route: `/form-1120-s?taxYear=${year}`,
+      mocks: mocks(answer),
+    });
+    t.equal(p.text('form-1120-s-refused'), w(key, vars), `${year}: ${key}`);
+    p.unmount();
+  }
+});
+
+test('ui r161 9: the page: reads the view, the preview on top, line 14’s tax depreciation into the address, CSV and Print', async (t) => {
+  as('owner');
+  reads = [];
+  const page = await mountPage(PAGE, {
+    route: '/form-1120-s?taxYear=2025',
+    mocks: mocks(answer),
+  });
+  t.deepEqual(
+    reads,
+    [{ name: 'form-1120s-summary', query: { taxYear: '2025' } }],
+    'reads the 1120-S view for the address’s year'
+  );
+  t.ok(
+    page.before('form-1120-s-preview', 'form-1120-s-sheet'),
+    'the preview on top'
+  );
+  t.ok(page.one('csv') && page.one('form-1120-s-print'), 'CSV and Print');
+  t.ok(
+    flat(page.root).includes(en()['f1120s.taxDepreciation']),
+    'the tax depreciation is for line 14'
+  );
+  const input = allNodes(page.root).find(
+    (n) => n.tag === 'input' && n.props.id === 'form-1120-s-dep'
+  )!;
+  (input.props.onInput as (e: unknown) => void)({
+    target: { value: '7,000.00' },
+  });
+  await settle(2);
+  await (
+    page.one('form-1120-s-dep-form')!.props.onSubmit as (e: unknown) => unknown
+  )({ preventDefault() {} });
+  await settle(4);
+  t.deepEqual(
+    [page.route().query, reads[reads.length - 1].query],
+    [
+      { taxYear: '2025', taxDepreciation: '7000.00' },
+      { taxYear: '2025', taxDepreciation: '7000.00' },
+    ],
+    'Apply: into the address, and read with it'
+  );
+  page.unmount();
+});
+
+test('ui r161 10: Reports → Form 1120-S for a US S corporation only; a viewer reads it too', async (t) => {
+  const navFor = async (country: string, type: string | null) => {
+    as('owner', 'en', country, type);
+    const n = await mountPage(path.join(src, 'components/NavBar.vue'), {
+      route: '/tb',
+      mocks: mocks(() => ({})),
+    });
+    const hrefs = allNodes(n.root)
+      .filter((x) => x.tag === 'a')
+      .map((x) => x.props.href);
+    const link = allNodes(n.root).find(
+      (x) => x.tag === 'a' && x.props.href === '/form-1120-s'
+    );
+    n.unmount();
+    return [link ? flat(link) : null, hrefs.includes('/form-1120')];
+  };
+  t.deepEqual(
+    [
+      await navFor('United States', 's-corp'),
+      await navFor('United States', 'c-corp'),
+      await navFor('United States', 'partnership'),
+      await navFor('Vietnam', 's-corp'),
+    ],
+    [
+      [en()['nav.form1120s'], false],
+      [null, true],
+      [null, false],
+      [null, false],
+    ],
+    'Form 1120-S for a US S corporation, Form 1120 for a C corporation'
+  );
+  const cred = await import('../src/lib/credentials');
+  const nav = await import('../src/lib/nav');
+  t.deepEqual(
+    [
+      cred.viewerMayOpen('form-1120-s'),
+      nav.ROUTE_TITLES['form-1120-s'],
+      cred.readText((k) => en()[k] ?? k, {
+        id: 'r1',
+        credential: 'c1',
+        credentialKind: 'approver',
+        at: '2026-12-11T00:00:00Z',
+        route: 'form-1120s-summary',
+        path: '/api/view/form-1120s-summary',
+        query: { taxYear: '2025' },
+        kind: { view: 'form-1120s-summary', params: {} },
+      } as Any),
+    ],
+    [true, 'f1120s.title', en()['nav.form1120s']],
+    'a viewer opens it; the tab’s title; a named approver’s read in words'
+  );
+});
+
+test('ui r161 11: the words, in en, vi and pl', async (t) => {
+  const keys = Object.keys(en()).filter(
+    (k) => k.startsWith('f1120s.') || k === 'nav.form1120s'
+  );
+  const params = (s: string) =>
+    [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  for (const lang of ['vi', 'pl'] as const) {
+    const lw = words(lang);
+    t.deepEqual(
+      keys.filter((k) => lw[k] === undefined),
+      [],
+      `${lang}: every word of the page`
+    );
+    t.deepEqual(
+      keys.filter(
+        (k) => lw[k] && params(lw[k]).join() !== params(en()[k]).join()
+      ),
+      [],
+      `${lang}: the same placeholders`
+    );
+  }
+  t.deepEqual(
+    FORM_1120S_CORP.page1
+      .map((l) => [l.line, l.label])
+      .filter(([l, label]) => en()[`f1120s.line.${l}`] !== label),
+    [],
+    'en: each page 1 line’s words are the label as printed'
+  );
+  const ITEMS = [
+    'lines-23a-28',
+    'm2-columns-b-d',
+    'meals-exceptions',
+    'property-distributions',
+    'distributions-not-named',
+    'distributions-declared-not-paid',
+    'distributions-declared-before',
+    'distributions-paid-over-declared',
+    'distributions-paid-over-declared-unnamed',
+    'opening-owed-to-shareholders',
+    'net-negative-adjustment',
+    'shareholder-loans',
+    'shareholder-payable-debit',
+    'shareholder-tax-paid',
+    'stock-movements',
+    'section-1377a2-election',
+    'short-tax-year',
+    'capital-gains',
+    'rental-real-estate',
+    'form-4562',
+    'form-1125-a',
+    'form-1125-e',
+  ];
+  t.deepEqual(
+    ITEMS.filter((i) => !en()[`f1120s.preparer.${i}`]),
+    [],
+    'en: words for each of the 22 items the server lists'
+  );
+  t.deepEqual(
+    [
+      en()['f1120s.preparer.shareholder-loans'],
+      en()['f1120s.preparer.shareholder-payable-debit'],
+    ],
+    [
+      'Loans to shareholders (Schedule L, line 7)',
+      'A shareholder’s debit on a payable: advance or loan?',
+    ],
+    'Product/UX S4s: the two titles'
+  );
+  t.notOk(
+    keys.some((k) => /\.(other|one|few|many)$/.test(k)),
+    'no key ends like a plural category'
+  );
+});
+
+test('ui r161: teardown', (t) => {
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  t.end();
+});
+
+test('cleanup: signed out; the language and the globals as before this spec', (t) => {
+  takeBack(t, before, shared);
+});
