@@ -31037,6 +31037,9 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
           ses.t('agentAccess.howReplace')
         ),
         m.byTest('home-agent-alert-details').length,
+        // ui r175 (Product/UX r171 S3): once connected, no action at all
+        // (not "Connect your agent"); before, Connect your agent.
+        m.byTest('home-agent-alert-action').map((n) => flat(n)),
       ];
       await press(m.byTest('home-agent-alert-dismiss')[0]);
       out.push(
@@ -31097,8 +31100,17 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         await askOwnerHome({ keyInUseAt: '2026-12-05T04:00:00.000Z' }),
       ],
       [
-        [true, false, 0, true, true, 0, 'none'],
-        [true, false, 0, true, true, 0, true],
+        [
+          true,
+          false,
+          0,
+          [ses.t('agentAccess.do.connect')],
+          true,
+          true,
+          0,
+          'none',
+        ],
+        [true, false, 0, [], true, true, 0, true],
       ],
       'ui r171 (#68 S4-2): a further company’s approver: ask the installation’s owner (made from the main company’s sign-in), on Home, in Dismiss and on the agent’s key page (Connected too); no How to replace it, before or after the agent connects'
     );
@@ -31475,6 +31487,67 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         [null, null],
       ],
       'ui r171 (#68 S4-1): "Closed: Pacioli made a new approver key after this, …" under the rows the closing covers only; not when the approver dismissed it'
+    );
+
+    // ui r175 (verifier-2 r147 S4 1, their M1): each row reads its own
+    // scope's closing: a company closed on a new key says nothing of an
+    // installation row, and the reverse.
+    const scopedRows = async (closed: 'company' | 'installation') => {
+      const closing = {
+        open: false,
+        dismissedAt: '2026-12-05T03:10:00.000Z',
+        dismissedBy: 'key_replaced',
+      };
+      const comp = scope('approver_key', {
+        ...(closed === 'company' ? closing : {}),
+        recent: [keyRow('2026-12-05T03:05:00.000Z')],
+      } as Partial<Scope>);
+      const inst = scope('approver_key', {
+        ...(closed === 'installation' ? closing : {}),
+        recent: [
+          { ...keyRow('2026-12-05T03:06:00.000Z'), companyId: 'synth-a' },
+        ],
+      } as Partial<Scope>);
+      const m = await mountApp(
+        'Activity.vue',
+        '/activity',
+        {},
+        withApi({
+          agentAccess: async () =>
+            view(comp, inst, true, [
+              { id: 'synth-a', name: 'Synth A (sample)', state: 'unknown' },
+            ]),
+          view: async (_tok: string, name: string) =>
+            name === 'agent-actions'
+              ? { count: 0, actions: [], nextBefore: null }
+              : api.view(APPROVER_TOKEN, name),
+        })
+      );
+      await until(() => m.byTest('activity-refused-row').length === 2);
+      const out = m
+        .byTest('activity-refused-row')
+        .map((r) => [
+          r.props['data-scope'],
+          allNodes(r).some(
+            (n) => n.props['data-test'] === 'activity-refused-closed'
+          ),
+        ]);
+      m.unmount();
+      return out;
+    };
+    t.deepEqual(
+      [await scopedRows('company'), await scopedRows('installation')],
+      [
+        [
+          ['installation', false],
+          ['company', true],
+        ],
+        [
+          ['installation', true],
+          ['company', false],
+        ],
+      ],
+      'ui r175 (verifier-2 r147 S4 1): the Closed line follows the row’s own scope'
     );
 
     // 7. Cashiers: before the first one, what changes for the agent.

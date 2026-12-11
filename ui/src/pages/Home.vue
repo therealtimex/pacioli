@@ -337,8 +337,11 @@ onMounted(() => {
         <!-- tools r116 (Product/UX's new S3): a tie that ended with this
              company linked: its words say to dismiss it once the agent
              works, so there's nothing to open. -->
+        <!-- ui r175 (Product/UX r171 S3): a further company's approver
+             whose agent now sends its own key: nothing to open; the words
+             (ask the owner) and Dismiss are the next step. -->
         <Button
-          v-else-if="!a.settledAt"
+          v-else-if="!a.settledAt && !(a.agentConnected && a.askOwner)"
           :to="alertTo(a)"
           size="sm"
           data-test="home-agent-alert-action"

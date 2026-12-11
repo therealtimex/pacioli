@@ -1256,6 +1256,121 @@ test('ui r174 4 (Product/UX Q3): a journal line naming a retired restriction rea
   t.end();
 });
 
+/* ui r175 (Product/UX r174 S3s, verifier-2 r148 S3s + S4) */
+test('ui r175 1: focus goes to the field’s control, then the place, then its line', async (t) => {
+  const { focusSelectors, firstFound } = await import('../src/lib/draftForm');
+  const F = '[data-field="items[1].donorRestriction"]';
+  t.deepEqual(
+    focusSelectors('items[1].donorRestriction'),
+    [`${F} input, ${F} select, ${F} textarea`, F, '[data-field="items[1]"]'],
+    'the control first, the wrapper after, then the line'
+  );
+  t.deepEqual(
+    focusSelectors('items[0]'),
+    [
+      '[data-field="items[0]"] input, [data-field="items[0]"] select, [data-field="items[0]"] textarea',
+      '[data-field="items[0]"]',
+    ],
+    'a whole-line issue: its own place, no repeat'
+  );
+  t.deepEqual(focusSelectors('party').length, 2, 'not a line: two');
+  const found: string[] = [];
+  t.equal(
+    firstFound(['a', 'b', 'c'], (x) => (found.push(x), x === 'b' ? 'B' : null)),
+    'B'
+  );
+  t.deepEqual(found, ['a', 'b'], 'stops at the first found');
+  t.end();
+});
+
+test('ui r175 2: a line’s refusal with no field of its own is said under that line; a restriction refusal on line 2 at line 2’s picker, described by its sentence', async (t) => {
+  const m = words('en');
+  const twoLines = async () => {
+    const page = await invoicePage('sales');
+    await settle();
+    await page.click('inv-add');
+    await fillInvoiceLine(page, 0, 'Gift (sample)');
+    await fillInvoiceLine(page, 1, 'Raffle ticket (sample)');
+    await setValue(page.byTest('line-pick-restriction')[1], PLEDGE);
+    return page;
+  };
+  const under = (page: Any, i: number) =>
+    allNodes(page.byTest('inv-line')[i])
+      .filter((n: Any) => n.props['data-test'] === 'inv-line-issues')
+      .map((n: Any) => textOf(n).trim());
+  const cases: [Record<string, unknown>, string, [string[], string[]]][] = [
+    [
+      {
+        issues: [
+          {
+            field: 'items[0]',
+            message: 'pricing rule PRLE-1001 needs discounts on (sample)',
+          },
+        ],
+      },
+      'a whole-line refusal',
+      [['pricing rule PRLE-1001 needs discounts on (sample)'], []],
+    ],
+    [
+      {
+        issues: [
+          {
+            field: 'items[1].itemDiscountPercent',
+            message: 'a field the form lacks (sample)',
+          },
+        ],
+      },
+      'a field the form doesn’t show, on line 2',
+      [[], ['a field the form lacks (sample)']],
+    ],
+  ];
+  for (const [details, what, want] of cases) {
+    const page = await twoLines();
+    refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', details);
+    try {
+      await submitInvoice(page);
+      t.deepEqual([under(page, 0), under(page, 1)], want, what);
+    } finally {
+      refuseWith = null;
+      page.unmount();
+    }
+  }
+  const page = await twoLines();
+  refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+    reason: 'RESTRICTION_DISABLED',
+    field: 'items[1].donorRestriction',
+    restriction: PLEDGE,
+  });
+  try {
+    await submitInvoice(page);
+    const at = (i: number) =>
+      page.where('data-field', `items[${i}].donorRestriction`)[0];
+    const words3 = fill(m['restrictions.refusal.RESTRICTION_DISABLED'], {
+      restriction: PLEDGE,
+    });
+    const sel = page.byTest('line-pick-restriction')[1];
+    const err = allNodes(at(1)).find(
+      (n) => n.props['data-test'] === 'field-error'
+    );
+    t.deepEqual(
+      [
+        textOf(at(0)).includes(words3),
+        textOf(at(1)).includes(words3),
+        sel.props['aria-describedby'],
+        err?.props.id,
+        page.byTest('line-pick-restriction')[0].props['aria-describedby'] ??
+          null,
+      ],
+      [false, true, 'inv-1-dr-error', 'inv-1-dr-error', null],
+      'verifier-2 r148 S4: at line 2’s picker, not line 1’s; its select described by the sentence'
+    );
+  } finally {
+    refuseWith = null;
+    page.unmount();
+  }
+  t.end();
+});
+
 test('#90 v3 (S3 M1): a journal line past what is left says so at its figure', async (t) => {
   const m = words('en');
   calls.length = 0;

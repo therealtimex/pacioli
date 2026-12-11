@@ -17,6 +17,8 @@
 import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   emptyLine,
+  firstFound,
+  focusSelectors,
   journalBody,
   journalIssues,
   journalTotals,
@@ -137,8 +139,10 @@ async function focusFirstIssue() {
   await nextTick();
   const first = issues.value[0];
   if (!first) return;
-  const el = document.querySelector<HTMLElement>(
-    `[data-field="${CSS.escape(first.field)}"] input, [data-field="${CSS.escape(first.field)}"]`
+  // ui r175 (Product/UX r174 S3): the control, then the place, then the
+  // line (lib/draftForm focusSelectors).
+  const el = firstFound(focusSelectors(first.field), (sel) =>
+    document.querySelector<HTMLElement>(sel)
   );
   el?.focus();
 }

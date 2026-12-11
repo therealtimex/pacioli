@@ -34,15 +34,19 @@ const field = () => `${props.prefix}.donorRestriction`;
         class="w-full"
         :model-value="modelValue ?? ''"
         :aria-invalid="Boolean(issue(field()))"
+        :aria-describedby="issue(field()) ? `${idBase}-dr-error` : undefined"
         data-test="line-pick-restriction"
         @update:model-value="emit('update:modelValue', $event)"
       >
         <option value="">{{ t('draft.restrictionNone') }}</option>
         <option v-for="o in options" :key="o" :value="o">{{ o }}</option>
       </Select>
-      <FieldError v-if="issue(field())" :field="field()">{{
-        issue(field())
-      }}</FieldError>
+      <FieldError
+        v-if="issue(field())"
+        :id="`${idBase}-dr-error`"
+        :field="field()"
+        >{{ issue(field()) }}</FieldError
+      >
     </div>
   </div>
 </template>

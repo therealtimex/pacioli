@@ -1740,6 +1740,11 @@ test('ui r160 3 (Product/UX S3-1): a refusal waits until the owner leaves the fi
     await paused();
     const good = flat(card.one('einv-settings-preview'));
     t.ok(good.includes('1C26TBB'), 'a valid series: its symbol, live');
+    const invalid = () => [
+      card.one('einv-settings-series').props['aria-invalid'],
+      card.one('einv-settings-template').props['aria-invalid'],
+    ];
+    const whenGood = invalid();
     fill(card.one('einv-settings-series'), 'CT');
     await paused();
     t.equal(
@@ -1761,6 +1766,14 @@ test('ui r160 3 (Product/UX S3-1): a refusal waits until the owner leaves the fi
       card.one('einv-settings-before'),
       'ui r160b (Product/UX r160 S4-1): no change warning beside the refusal'
     );
+    t.deepEqual(
+      [whenGood, invalid()],
+      [
+        [false, false],
+        [true, false],
+      ],
+      'ui r175 (the bookkeeper’s v0.4.15 note): the series is aria-invalid while the line says it would be refused; the template isn’t; not while the line is good'
+    );
     fill(card.one('einv-settings-series'), 'CTB');
     await paused();
     t.equal(
@@ -1774,9 +1787,27 @@ test('ui r160 3 (Product/UX S3-1): a refusal waits until the owner leaves the fi
       flat(card.one('einv-settings-preview')).includes('1C26TBB'),
       'valid again: replaced live'
     );
+    t.deepEqual(invalid(), [false, false], 'ui r175: valid again: not invalid');
   } finally {
     card.unmount();
   }
+});
+
+test('ui r175: previewIssueFields: the fields the preview’s issues are about', async (t) => {
+  const l = await import('../src/lib/einvoiceSettings');
+  const p = (symbolIssues: string[]) => ({ symbolIssues } as never);
+  t.deepEqual(
+    [
+      l.previewIssueFields(null),
+      l.previewIssueFields(p([])),
+      l.previewIssueFields(p(['EINVOICE_SERIES_KIND'])),
+      l.previewIssueFields(p(['EINVOICE_TEMPLATE_DIGIT'])),
+      l.previewIssueFields(
+        p(['EINVOICE_TEMPLATE_INVALID', 'EINVOICE_SERIES_LENGTH'])
+      ),
+    ],
+    [[], [], ['series'], ['template'], ['template', 'series']]
+  );
 });
 
 test('ui r160b 1 (core r116c, words-r116c): the series’ letters in the session’s words, the series quoted, the shape cited once: on a read, at Save (then where to copy it from), in the preview, on a held invoice', async (t) => {

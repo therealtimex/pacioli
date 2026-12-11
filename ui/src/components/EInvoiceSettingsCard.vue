@@ -25,6 +25,7 @@ import {
   previewRefuses,
   samePrint,
   readLines,
+  previewIssueFields,
   refusedField,
   savedWords,
 } from '../lib/einvoiceSettings';
@@ -207,6 +208,13 @@ const sameAsSaved = computed(() =>
 
 /** The field the last refusal was about (the core's codes). */
 const refused = ref<'template' | 'series' | null>(null);
+/**
+ * ui r175 (the bookkeeper's v0.4.15 note): a field is invalid when Save was
+ * refused for it, or while the line on screen says it would be refused.
+ */
+const invalid = (f: 'template' | 'series') =>
+  refused.value === f ||
+  (shownRefused.value && previewIssueFields(preview.value).includes(f));
 // Product/UX r160 S4-1: no change warning beside "would be refused".
 const before = computed(() =>
   shownRefused.value
@@ -306,7 +314,7 @@ async function save() {
                 ? 'einv-settings-template-help einv-settings-preview einv-settings-error'
                 : 'einv-settings-template-help einv-settings-preview'
             "
-            :aria-invalid="refused === 'template'"
+            :aria-invalid="invalid('template')"
             data-test="einv-settings-template"
             @blur="leaveField"
           />
@@ -328,7 +336,7 @@ async function save() {
                 ? 'einv-settings-series-help einv-settings-preview einv-settings-error'
                 : 'einv-settings-series-help einv-settings-preview'
             "
-            :aria-invalid="refused === 'series'"
+            :aria-invalid="invalid('series')"
             data-test="einv-settings-series"
             @blur="leaveField"
           />
