@@ -85,6 +85,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
     - **On a tax account** (for example, one retyped as Tax after the entry; the journal names no party on a Tax row): one item says tax paid for a shareholder is in no line of page 1 or Schedule K, and the preparer decides between a distribution and a loan. No loan line, no 16d.
     - **Both items say where Schedule L shows the debit now** (tools r165, Product/UX's r164 note), such as "Schedule L nets it in line 16 (Accounts payable) now."
   - **The rule underneath** (core2 r150; tools-dev, Product/UX's ruling): a payment beyond on a payable named for distributions counts even when nothing was ever declared through it, on the company's account named for dividends or distributions, dated the payment's day. With no such account it's listed, not counted.
+- **Till settings match payment-method names whatever their case** (agent r218; Product/UX words-r218). "bank" is Bank and "card" is Card: nothing new is made beside them. A card-clearing method named like an existing cash method under another case is refused, naming it. A name matching several methods by case only ("Till Float" and "till float") is refused, naming both: an exact match wins, and one is never picked silently.
 
 ## v0.4.13 (preview), 2026-12-10
 
