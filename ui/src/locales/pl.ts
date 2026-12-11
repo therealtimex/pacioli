@@ -388,6 +388,8 @@ export default language({
     'closeUnit.entry.result': 'przeniesienie wyniku z 911 na 4212',
     'closeUnit.entry.yearStart': 'przeniesienie z 4212 na 4211 pierwszego dnia następnego roku',
     'closeUnit.wayOut': 'Odrzuć je oraz {others}, a agent usunie szkice zamknięcia roku, także ten z pierwszego dnia następnego roku, i przygotuje zamknięcie od nowa.',
+    'closeUnit.yearStartWaits': 'Przenosi wynik z zapisu {name}, który jest nieaktualny:',
+    'closeUnit.wayOutApproved': 'Odrzuć {others}, a agent usunie szkice zamknięcia roku, także ten z pierwszego dnia następnego roku, i przygotuje zamknięcie od nowa do Twojego zatwierdzenia.',
     'closeUnit.refused.one': 'Nic nie zostało zatwierdzone. Gdy {ids} zostanie odrzucone, agent usunie szkice zamknięcia roku, także ten z pierwszego dnia następnego roku, i przygotuje zamknięcie od nowa.',
     'closeUnit.refused.few': 'Nic nie zostało zatwierdzone. Gdy {ids} zostaną odrzucone, agent usunie szkice zamknięcia roku, także ten z pierwszego dnia następnego roku, i przygotuje zamknięcie od nowa.',
     'closeUnit.refused.many': 'Nic nie zostało zatwierdzone. Gdy {ids} zostaną odrzucone, agent usunie szkice zamknięcia roku, także ten z pierwszego dnia następnego roku, i przygotuje zamknięcie od nowa.',

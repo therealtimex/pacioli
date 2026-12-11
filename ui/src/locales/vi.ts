@@ -357,6 +357,8 @@ export default language({
     'closeUnit.entry.result': 'kết chuyển kết quả kinh doanh từ 911 sang 4212',
     'closeUnit.entry.yearStart': 'kết chuyển đầu năm sau, từ 4212 sang 4211',
     'closeUnit.wayOut': 'Hãy từ chối yêu cầu này cùng {others}, rồi agent của bạn sẽ bỏ các bản nháp kết chuyển của năm, kể cả bản nháp ngày đầu năm sau, và lập lại bút toán kết chuyển.',
+    'closeUnit.yearStartWaits': 'Bút toán này chuyển tiếp kết quả của {name}, nhưng {name} đã lỗi thời:',
+    'closeUnit.wayOutApproved': 'Hãy từ chối {others}, rồi agent của bạn sẽ bỏ các bản nháp kết chuyển của năm, kể cả bản nháp ngày đầu năm sau, và lập lại, để bạn duyệt.',
     'closeUnit.refused.other': 'Chưa có gì được duyệt. Khi {ids} đã bị từ chối, agent của bạn sẽ bỏ các bản nháp kết chuyển của năm, kể cả bản nháp ngày đầu năm sau, rồi lập lại bút toán kết chuyển.',
     'batch.itemState.missing': 'đã bị xóa',
     'batch.itemState.cancelled': 'đã hủy',

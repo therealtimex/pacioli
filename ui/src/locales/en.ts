@@ -361,6 +361,8 @@ export default language({
     'closeUnit.entry.result': 'the result, 911 to 4212',
     'closeUnit.entry.yearStart': 'the year start, 4212 to 4211',
     'closeUnit.wayOut': "Reject it and {others}, and your agent discards the year's closing drafts, the year start's too, and drafts the close again.",
+    'closeUnit.yearStartWaits': 'It moves the result of {name}, which is out of date:',
+    'closeUnit.wayOutApproved': "Reject {others}, and your agent discards the year's closing drafts, the year start's too, and drafts the close again, for your approval.",
     'closeUnit.refused.one': "Nothing was approved. Once {ids} is rejected, the agent discards the year's closing drafts, the year start's too, and drafts the close again.",
     'closeUnit.refused.other': "Nothing was approved. Once {ids} are rejected, the agent discards the year's closing drafts, the year start's too, and drafts the close again.",
     'batch.itemState.missing': 'deleted',

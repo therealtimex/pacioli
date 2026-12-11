@@ -69,12 +69,23 @@ const closeOthers = computed(() =>
     .map((c) => c.id)
     .filter((id) => id !== props.approval.id)
 );
+/**
+ * ui r173 (core2 r170b; Product/UX words-r173): only an approved year
+ * start reads its close's staleness, through the result it carries
+ * forward: the title says it won't post, then why, once. Its way out
+ * names the close's approvals still pending (this one's isn't among
+ * them), "for your approval"; none pending: r168's approved line.
+ */
+const yearStartWaits = computed(
+  () => closingApproved.value && closeOther.value?.entry === 'result'
+);
 const unitWayOut = computed(() => {
-  if (closingApproved.value || !closeOthers.value.length) return null;
+  if (!closeOthers.value.length) return null;
   const mark = '\u0001';
-  const [before, after = ''] = t('closeUnit.wayOut', { others: mark }).split(
-    mark
-  );
+  const [before, after = ''] = t(
+    closingApproved.value ? 'closeUnit.wayOutApproved' : 'closeUnit.wayOut',
+    { others: mark }
+  ).split(mark);
   return { before, after, parts: andParts(closeOthers.value, session.lang) };
 });
 /**
@@ -145,7 +156,10 @@ const diffAccount = computed(() =>
     }}</strong>
     <template v-if="closeOther"
       >{{ ' '
-      }}<span data-test="close-unit-other"
+      }}<span v-if="yearStartWaits" data-test="close-unit-other">{{
+        t('closeUnit.yearStartWaits', { name: closeOther.name })
+      }}</span
+      ><span v-else data-test="close-unit-other"
         >{{ t('closeUnit.notAlone', { name: approval.name }) }}
         {{
           t('closeUnit.otherEntry', {
