@@ -2621,6 +2621,219 @@ test('#102 part 2 (r145; Product/UX on tools r159, S2-2): payable lines that add
   t.end();
 });
 
+test('#102 part 2 (r150; tools-dev’s r162 find, Product/UX’s r161b S4-1 ruling): a payment beyond on a distributions payable nothing was declared through counts, on the distributions account', async (t) => {
+  const A_ = 'Alex (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  const run = async (f: Fyo, payable: string) => {
+    await own(f, payable, 'Current Liabilities');
+    for (const name of [A_, R_])
+      await f.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+    await post(f, '2025-01-02', [
+      ['Cash', 50000, 0],
+      ['Sales', 0, 50000],
+    ]);
+    // tools-dev's repro: 400 paid, returned, then 300 paid.
+    await post(f, '2025-03-01', [
+      [payable, 400, 0, A_],
+      ['Cash', 0, 400],
+    ]);
+    await post(f, '2025-04-01', [
+      ['Cash', 400, 0],
+      [payable, 0, 400, A_],
+    ]);
+    await post(f, '2025-12-20', [
+      [payable, 300, 0, A_],
+      ['Cash', 0, 300],
+    ]);
+    // Product/UX's: no declarations, 1,000 paid naming Riley.
+    await post(f, '2025-06-01', [
+      [payable, 1000, 0, R_],
+      ['Cash', 0, 1000],
+    ]);
+  };
+  const span = { fromDate: '2025-01-01', toDate: '2025-12-31' };
+  const show = (moves: Any[]) =>
+    moves.map((m) => [
+      m.date,
+      m.account,
+      m.party,
+      m.amount,
+      m.paidBeyond ?? false,
+      m.against,
+    ]);
+  const Q = await company('Synthetic Never Declared Corp', 'c-corp');
+  await run(Q, 'Dividends Payable');
+  const r = await summary(Q);
+  t.deepEqual(
+    [
+      show(
+        await equityMovements(
+          Q,
+          await corpChart(Q, []),
+          ['Dividends Paid'],
+          span
+        )
+      ),
+      m2(r).filter((l: Any) => l[0] === '5a'),
+    ],
+    [
+      [
+        [
+          '2025-06-01',
+          'Dividends Paid',
+          R_,
+          '1000.00',
+          true,
+          ['Dividends Payable'],
+        ],
+        [
+          '2025-12-20',
+          'Dividends Paid',
+          A_,
+          '300.00',
+          true,
+          ['Dividends Payable'],
+        ],
+      ],
+      [['5a', '1300.00']],
+    ],
+    'counted on Dividends Paid, dated each payment; 5a 1,300.00'
+  );
+  t.deepEqual(
+    await equityMovements(
+      Q,
+      await corpChart(Q, []),
+      ['Retained Earnings'],
+      span
+    ),
+    [],
+    'with no account named for dividends or distributions among them: not counted'
+  );
+  const Z = await company('Synthetic Never Declared S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  await run(Z, 'Distributions Payable');
+  t.deepEqual(
+    show(
+      await equityMovements(
+        Z,
+        await corpChart(Z, []),
+        ['Shareholder Distributions'],
+        span
+      )
+    ),
+    [
+      [
+        '2025-06-01',
+        'Shareholder Distributions',
+        R_,
+        '1000.00',
+        true,
+        ['Distributions Payable'],
+      ],
+      [
+        '2025-12-20',
+        'Shareholder Distributions',
+        A_,
+        '300.00',
+        true,
+        ['Distributions Payable'],
+      ],
+    ],
+    'the S corporation: on Shareholder Distributions'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r149; Product/UX’s r161b-pair S3-1, ruling (B)): the payment cited is the one still out; declarations as r146c', async (t) => {
+  const A_ = 'Alex (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  const B_ = 'Blair (synthetic)';
+  const run = async (f: Fyo, dist: string, payable: string) => {
+    await own(f, payable, 'Current Liabilities');
+    for (const name of [A_, R_, B_])
+      await f.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+    await post(f, '2025-01-02', [
+      ['Cash', 50000, 0],
+      ['Sales', 0, 50000],
+    ]);
+    // debit-back-returned: Alex paid 400 (nothing declared), returned it,
+    // then paid 300.
+    await post(f, '2025-03-01', [
+      [payable, 400, 0, A_],
+      ['Cash', 0, 400],
+    ]);
+    await post(f, '2025-04-01', [
+      ['Cash', 400, 0],
+      [payable, 0, 400, A_],
+    ]);
+    await post(f, '2025-12-20', [
+      [payable, 300, 0, A_],
+      ['Cash', 0, 300],
+    ]);
+    // debit-back-declared: Blair paid 400 (nothing declared), 400
+    // declared, then paid 300: as r146c, 03-01 is the one beyond.
+    await post(f, '2025-03-02', [
+      [payable, 400, 0, B_],
+      ['Cash', 0, 400],
+    ]);
+    await post(f, '2025-04-02', [
+      [dist, 400, 0],
+      [payable, 0, 400, B_],
+    ]);
+    await post(f, '2025-12-21', [
+      [payable, 300, 0, B_],
+      ['Cash', 0, 300],
+    ]);
+    // installments-extra: Riley declared 1,000, paid 500 + 500, then
+    // 1,000 again.
+    await post(f, '2025-10-01', [
+      [dist, 1000, 0],
+      [payable, 0, 1000, R_],
+    ]);
+    await post(f, '2025-10-10', [
+      [payable, 500, 0, R_],
+      ['Cash', 0, 500],
+    ]);
+    await post(f, '2025-10-20', [
+      [payable, 500, 0, R_],
+      ['Cash', 0, 500],
+    ]);
+    await post(f, '2025-11-15', [
+      [payable, 1000, 0, R_],
+      ['Cash', 0, 1000],
+    ]);
+    return equityMovements(f, await corpChart(f, []), [dist], {
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+    });
+  };
+  const beyond = (moves: Any[]) =>
+    moves.filter((m) => m.paidBeyond).map((m) => [m.date, m.party, m.amount]);
+  const want = [
+    ['2025-03-02', B_, '300.00'],
+    ['2025-11-15', R_, '1000.00'],
+    ['2025-12-20', A_, '300.00'],
+  ];
+  const Q = await company('Synthetic Still Out Corp', 'c-corp');
+  t.deepEqual(
+    beyond(await run(Q, 'Dividends Paid', 'Dividends Payable')),
+    want,
+    'returned: 12-20, not the 03-01 returned in full; declared: 03-01 (r146c); installments: 11-15'
+  );
+  const Z = await company('Synthetic Still Out S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  t.deepEqual(
+    beyond(await run(Z, 'Shareholder Distributions', 'Distributions Payable')),
+    want,
+    'the S corporation the same'
+  );
+  t.end();
+});
+
 test('#102 part 2 (r147; Product/UX’s ruling on verifier-2’s r146b S3-1, S4-1/S4-2, r145 S4-1): a debit on a shared shareholder account is a loan; an overpayment returned counts for no one; a tax line beside a declaration is not it', async (t) => {
   const A_ = 'Alex (synthetic)';
   const B_ = 'Blair (synthetic)';
@@ -2890,7 +3103,8 @@ test('#102 part 2 (r146b; verifier-2 r146 S1-1): a supplier’s ordinary payment
   const want = [
     ['2025-05-01', 'debit', R_, '1000.00', paid('1000.00')],
     ['2025-08-01', 'debit', R_, '1000.00', paid('1000.00')],
-    ['2025-09-01', 'debit', R_, '200.00', paid('200.00')],
+    // r149: the 200 still out is 09-20's (09-15 returned 09-01's 200).
+    ['2025-09-20', 'debit', R_, '200.00', paid('200.00')],
   ];
   const show = (moves: Any[]) =>
     moves.map((m) => [m.date, m.side, m.party, m.amount, m.settledBy ?? null]);
@@ -3983,6 +4197,35 @@ test('#102 (core2 r151; ui-dev, Product/UX r159 S3-1): the schedules note names 
       [false, '250000.00', 'Schedules L, M-1 and M-2 are required.'],
     ],
     'the limit a plain amount; the notes in words only'
+  );
+  t.end();
+});
+
+test('#102 (core2 r148; ui-dev, Product/UX words-r159 S3-1): the gate’s details carry onDay, the tax year’s last day, when it runs for a year', async (t) => {
+  const details = async (p: Promise<unknown>) => {
+    try {
+      await p;
+      return null;
+    } catch (e) {
+      return (e as AgentToolError).details;
+    }
+  };
+  t.deepEqual(
+    [await details(summary(P)), await details(setLine(P, 'Salary', '13'))],
+    [
+      {
+        reason: 'FORM_1120_NOT_A_C_CORPORATION',
+        organizationType: 'sole-proprietor',
+        countryCode: 'us',
+        onDay: '2025-12-31',
+      },
+      {
+        reason: 'FORM_1120_NOT_A_C_CORPORATION',
+        organizationType: 'sole-proprietor',
+        countryCode: 'us',
+      },
+    ],
+    'the summary names the day; set_account_form_1120_line has no year, so no onDay'
   );
   t.end();
 });
