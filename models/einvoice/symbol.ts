@@ -45,7 +45,7 @@ export const SYMBOL_ISSUE_TEXT: Record<SymbolIssue, string> = {
   templateDigit:
     'The series starts with a digit other than the template’s (Circular 91/2026 Art. 4: a one-digit template, then the series), so one of the two is wrong.',
   seriesLength:
-    'The series (ký hiệu) isn’t four characters without the year, nor six with it (Circular 91/2026 Art. 4).',
+    'The series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4).',
   seriesMissing: 'No series (ký hiệu) is set (Circular 91/2026 Art. 4).',
 };
 
@@ -56,9 +56,9 @@ export const SYMBOL_ISSUE_TEXT: Record<SymbolIssue, string> = {
  */
 const SYMBOL_TWO_FAULTS_TEXT: Record<'templateMissing' | 'template', string> = {
   templateMissing:
-    'No template (mẫu số) is set and the series (ký hiệu) isn’t four characters without the year, nor six with it (Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year).',
+    'No template (mẫu số) is set and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year).',
   template:
-    'The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t four characters without the year, nor six with it (Circular 91/2026 Art. 4).',
+    'The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4).',
 };
 
 /** The issues in words, then whom to check with; null for none. */

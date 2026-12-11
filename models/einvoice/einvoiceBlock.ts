@@ -185,15 +185,23 @@ export async function einvoiceSymbolToday(
   template: string | null | undefined,
   series: string | null | undefined,
   now: Date = new Date()
-): Promise<{ symbol: string | null; symbolYear: number | null }> {
-  const built = einvoiceSymbolFor(
-    template,
-    series,
-    await companyToday(fyo, now)
-  );
-  return built.symbol
-    ? { symbol: built.symbol, symbolYear: built.year }
-    : { symbol: null, symbolYear: null };
+): Promise<{
+  symbol: string | null;
+  symbolYear: number | null;
+  symbolNext: string | null;
+}> {
+  const today = await companyToday(fyo, now);
+  const built = einvoiceSymbolFor(template, series, today);
+  if (!built.symbol || built.year === null) {
+    return { symbol: null, symbolYear: null, symbolNext: null };
+  }
+  // core r113c (ui-dev's r158b): next year's symbol, only in the company's
+  // December, so the page says "from 1 January, …" exactly when it is due.
+  const symbolNext =
+    today.slice(5, 7) === '12'
+      ? einvoiceSymbolFor(template, series, `${built.year + 1}-01-01`).symbol
+      : null;
+  return { symbol: built.symbol, symbolYear: built.year, symbolNext };
 }
 
 /**

@@ -15,6 +15,7 @@ import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { einvoiceSymbolToday } from 'models/einvoice/einvoiceBlock';
 import {
+  einvoiceSeriesOf,
   einvoiceSeriesStoredText,
   einvoiceSeriesToStore,
   einvoicePairIssues,
@@ -48,6 +49,18 @@ export interface EInvoiceSettings {
   symbol: string | null;
   /** core r113b: the year `symbol` is for (today's, in the company's zone). */
   symbolYear: number | null;
+  /**
+   * core r113c (ui-dev's r158b): the symbol an invoice dated 1 January of
+   * symbolYear + 1 prints, given only in the company's December (its zone);
+   * null otherwise, and when the pair makes none.
+   */
+  symbolNext: string | null;
+  /**
+   * core r113c: the series as Pacioli reads it, without its year (CTAA, for
+   * a stored CTAA, C26TAA or 1C26TAA); null when there is none, or it reads
+   * as none (its length).
+   */
+  seriesRead: string | null;
   /**
    * core r113b (ui-dev's r158b): the stored pair's issues as Settings judge
    * it (einvoicePairIssues), as codes: EINVOICE_TEMPLATE_MISSING (only
@@ -92,6 +105,7 @@ export async function einvoiceSettings(
     template,
     series,
     ...(await einvoiceSymbolToday(fyo, template, series, now)),
+    seriesRead: einvoiceSeriesOf(template, series).series,
     symbolIssues: einvoicePairIssues(template, series, on).map(
       (i) => SYMBOL_ISSUE_CODE[i]
     ),
