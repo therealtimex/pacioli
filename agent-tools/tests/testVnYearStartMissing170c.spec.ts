@@ -305,10 +305,28 @@ test('the batch parity: a batch holding the year start but not its result reads 
   t.end();
 });
 
-const yearStartBatch = async () => {
+/** core2 r171b: a draft journal entry, not a close, for a batch. */
+async function draftJe(fyo: Fyo, amount: number) {
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate('2027-01-05'),
+    accounts: [
+      { account: await leaf(fyo, '1111'), debit: fyo.pesa(amount) },
+      { account: await leaf(fyo, '5113'), credit: fyo.pesa(amount) },
+    ],
+  } as DocValueMap);
+  await doc.sync();
+  return doc;
+}
+
+const yearStartBatch = async (with_: Doc[] = []) => {
   const out = (await invokeAgentTool(z, 'request_batch_approval', {
     documents: [
       { schemaName: 'JournalEntry', name: String(dz.yearStart.name) },
+      ...with_.map((d) => ({
+        schemaName: 'JournalEntry',
+        name: String(d.name),
+      })),
     ],
     idempotencyKey: `r171-batch-${++seq}`,
     agentId: 'close-agent',
@@ -350,6 +368,27 @@ test("r171: with the result's own approval pending, the way out names it too", a
   );
   await decideBatch(z, id, reject, APPROVER_TOKEN);
   await decideApproval(z, apr, reject, APPROVER_TOKEN);
+  t.end();
+});
+
+test("r171b (Product/UX words-core2-r171b): the batch's other documents are rejected with it, and the agent asks for them again", async (t) => {
+  const [ys, res] = [String(dz.yearStart.name), String(dz.result.name)];
+  const two = [await draftJe(z, 100000), await draftJe(z, 200000)];
+  const b2 = await yearStartBatch(two);
+  t.equal(
+    b2.e?.message,
+    `Approval batch ${b2.id} can't be approved. Year-end close ${ys} won't post. It moves the result of ${res}, which is out of date: ${b2.stale.since}. Nothing was approved. Reject batch ${b2.id}, and the agent discards the year's closing drafts, ${ys} too, and drafts the close again. Rejecting the batch also rejects its 2 other documents; the agent asks for them again with the new close, in a new batch for your approval.`,
+    'two other documents'
+  );
+  await decideBatch(z, b2.id, reject, APPROVER_TOKEN);
+  const b1 = await yearStartBatch([two[0]]);
+  t.equal(
+    b1.e?.message,
+    `Approval batch ${b1.id} can't be approved. Year-end close ${ys} won't post. It moves the result of ${res}, which is out of date: ${b1.stale.since}. Nothing was approved. Reject batch ${b1.id}, and the agent discards the year's closing drafts, ${ys} too, and drafts the close again. Rejecting the batch also rejects its other document; the agent asks for it again with the new close, in a new batch for your approval.`,
+    'one other document'
+  );
+  await decideBatch(z, b1.id, reject, APPROVER_TOKEN);
+  for (const d of two) await d.delete();
   t.end();
 });
 

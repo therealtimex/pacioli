@@ -1999,6 +1999,29 @@ type NotCurrentItem = {
  * core r125b (#118): why an unposted year-end close item posting would
  * refuse as stale (r125's closeStaleness), or null.
  */
+/** core2 r171b: how many of a batch's documents aren't closing entries. */
+async function batchNonClosingCount(
+  fyo: Fyo,
+  items: BatchItem[]
+): Promise<number> {
+  const jeNames = items
+    .filter((i) => i.schemaName === ModelNameEnum.JournalEntry)
+    .map((i) => i.name);
+  const closing = new Set(
+    jeNames.length
+      ? (
+          (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+            fields: ['name'],
+            filters: { name: ['in', jeNames], entryType: CLOSING_ENTRY_TYPE },
+          })) as { name: string }[]
+        ).map((r) => r.name)
+      : []
+  );
+  return items.filter(
+    (i) => !(i.schemaName === ModelNameEnum.JournalEntry && closing.has(i.name))
+  ).length;
+}
+
 async function itemClosingStale(
   fyo: Fyo,
   item: BatchItem,
@@ -2334,6 +2357,9 @@ export async function decideBatch(
             )
           ),
         ];
+        // core2 r171b (Product/UX words-core2-r171b): the batch's other
+        // documents go with it; say so, and that the agent asks again.
+        const otherDocs = await batchNonClosingCount(fyo, items);
         throw new AgentToolError(
           'APPROVAL_STALE',
           `Approval batch ${id} can't be approved. ${closes
@@ -2354,8 +2380,14 @@ export async function decideBatch(
             id,
             ...pendingIds,
           ])}, and the agent discards the year's closing drafts, ${closeNames} too, and drafts the close again${
-            others.length ? ' and requests a new batch' : ''
-          }, for your approval.`,
+            otherDocs === 0
+              ? ', for your approval.'
+              : `. Rejecting the batch also rejects its ${
+                  otherDocs === 1
+                    ? 'other document; the agent asks for it'
+                    : `${otherDocs} other documents; the agent asks for them`
+                } again with the new close, in a new batch for your approval.`
+          }`,
           { field: 'id', notCurrent }
         );
       }
