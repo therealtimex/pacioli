@@ -254,6 +254,9 @@ async function keepsThePromise(
       ? `${andList(
           reqs.map((r) => r.id)
         )} are rejected, the agent discards ${VN_CLOSING_DRAFTS}`
+      : more.vn
+      ? // core2 r174 (words-core2-r174): a VN batch names what to reject.
+        `Reject batch ${req.id}, and the agent discards ${first[0]}`
       : `is rejected, the agent discards ${first[0]}`;
     const msg = String(e?.message);
     t.deepEqual(
@@ -265,7 +268,9 @@ async function keepsThePromise(
         unit
           ? !msg.includes(` and ${VN_OTHER_CLOSING_DRAFTS}`)
           : msg.includes(` and ${VN_OTHER_CLOSING_DRAFTS}`),
-        /and drafts the close again(, then requests a new batch)?\.$/.test(msg),
+        /and drafts the close again(, then requests a new batch|, for your approval)?\.$/.test(
+          msg
+        ),
       ],
       [true, Boolean(more.vn), true],
       `${label}: the refusal makes the promise${
