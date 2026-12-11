@@ -49,6 +49,7 @@ import {
 } from '../einvoice/issues';
 import { clientRefOf, IssueRequest } from '../einvoice/provider';
 import { einvoiceSettings } from '../einvoice/request';
+import { symbolIssueSentences } from 'models/einvoice/symbol';
 import { credentialEnvNames, credentialsFor } from '../einvoice/registry';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
@@ -1421,6 +1422,232 @@ test('r156c (Product/UX): seriesYear after a Settings change: the new one’s sy
     /the new one's symbol comes from Settings: 2C26TAB for a date in 2026\.$/
   );
   await setSettings(ON);
+  t.end();
+});
+
+/* ---- core r118 (#114 option B; words-r118, Product/UX's S4s): a signed symbol whose series today's checks refuse ---- */
+
+/**
+ * Rewrites a posted invoice's signed block as one approved between core
+ * r113 and r116c: the symbol signed (1X26TAA), the series as Settings held
+ * it then (XTAA), which core r116c's first-letter check now refuses.
+ */
+async function signedRefused(
+  name: string,
+  symbol = '1X26TAA',
+  series = 'XTAA'
+) {
+  const raw = (await fyo.getValue(
+    'SalesInvoice',
+    name,
+    'einvoiceSnapshot'
+  )) as string;
+  const block = JSON.parse(raw) as Record<string, unknown>;
+  block.symbol = symbol;
+  block.series = series;
+  await fyo.db.update('SalesInvoice', {
+    name,
+    einvoiceSnapshot: JSON.stringify(block),
+  } as never);
+}
+
+const X_FAULT = symbolIssueSentences(['seriesFirst'], 'X26TAA');
+
+test('core r118: a signed 1X26TAA (approved before r116c) is held while e-invoicing is on: never queued or sent; a good signed one is sent', async (t) => {
+  creds = CREDS;
+  provider = fake;
+  await setSettings(ON);
+  const held = await invoice('2026-06-12', { post: false });
+  await post('SalesInvoice', held);
+  await signedRefused(held);
+  const good = await invoice('2026-06-12', { post: false });
+  await post('SalesInvoice', good);
+  const sends = fake.sends.length;
+  const queued = await sweepAndRun();
+  t.deepEqual(
+    [queued.includes(held), queued.includes(good), fake.sends.length - sends],
+    [false, true, 1],
+    'the refused one held, the good one (1C26TAA) sent once'
+  );
+  t.equal((await issueOf(fyo, good))?.status, 'issued', 'the good one issued');
+  t.equal(await issueOf(fyo, held), null, 'no record for the held one');
+  const st = await statusOf(held);
+  t.deepEqual(
+    [st.state, st.reason, st.symbolIssues, st.heldSymbol, st.heldSeries],
+    ['not-issued', 'no-symbol', ['seriesFirst'], '1X26TAA', 'XTAA'],
+    'not issued, no-symbol, the fault and the signed symbol'
+  );
+  t.equal(
+    st.reasonText,
+    `Not issued: this invoice was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue the sale: this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval; the new one's symbol comes from Settings: 1C26TAA.`,
+    'the held reason (Product/UX: the series as in the symbol; no stale sentence)'
+  );
+
+  // A second sweep: still held.
+  t.notOk((await sweepAndRun()).includes(held), 'a later sweep holds it too');
+
+  // The way out: cancel, a new one under 1C26TAA, sent once.
+  await post('SalesInvoice', held, 'cancel');
+  const again = await invoice('2026-06-12');
+  const before = fake.sends.length;
+  await sweepAndRun();
+  const rec = await issueOf(fyo, again);
+  t.deepEqual(
+    [rec?.status, rec?.series, fake.sends.length - before],
+    ['issued', 'C26TAA', 1],
+    'the way out: the new one is issued under C26TAA, sent once'
+  );
+  t.end();
+});
+
+test('core r118 (Product/UX S4-3): Settings still give the refused series: the held reason says to correct it first', async (t) => {
+  await setSettings(ON);
+  const held = await invoice('2026-06-13', { post: false });
+  await post('SalesInvoice', held);
+  await signedRefused(held);
+  // Saved before core r116c: the save check refuses XTAA now.
+  await fyo.db.update('AccountingSettings', {
+    einvoiceSeries: 'XTAA',
+  } as never);
+  const st = await statusOf(held);
+  t.equal(
+    st.reasonText,
+    `Not issued: this invoice was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue the sale: the owner corrects the series in Settings first (it is still XTAA there); then this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval.`
+  );
+  // The series passes, the template doesn't (books saved before core
+  // r107): nothing about the series in Settings, and no next symbol.
+  await fyo.db.update('AccountingSettings', {
+    einvoiceTemplate: 'A',
+    einvoiceSeries: 'CTAA',
+  } as never);
+  t.equal(
+    (await statusOf(held)).reasonText,
+    `Not issued: this invoice was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue the sale: this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval.`,
+    'a template fault in Settings: not "still" the series'
+  );
+  await setSettings(ON);
+  t.end();
+});
+
+test('core r118 (Product/UX S4-3): a credit note signed with 1X26TAA: held, with its own way out; its invoice untouched', async (t) => {
+  creds = CREDS;
+  provider = fake;
+  await setSettings(ON);
+  const original = await invoice('2026-06-15');
+  await sweepAndRun();
+  const cn = await run('create_draft_credit_note', {
+    idempotencyKey: k('cn'),
+    ...who,
+    invoiceType: 'SalesInvoice',
+    invoice: original,
+    date: '2026-06-16',
+  });
+  await post('SalesInvoice', cn.name);
+  await signedRefused(cn.name);
+  const sends = fake.sends.length;
+  const queued = await sweepAndRun();
+  const st = await statusOf(cn.name);
+  t.deepEqual(
+    [queued.includes(cn.name), fake.sends.length - sends, st.kind, st.reason],
+    [false, 0, 'adjusting', 'no-symbol'],
+    'never sent'
+  );
+  t.equal(
+    st.reasonText,
+    `Not issued: this credit note was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue the sale: this credit note is cancelled (nothing was issued; its invoice's e-invoice stays issued) and a new credit note is drafted against the invoice, both for the owner's approval; the new credit note's symbol comes from Settings: 1C26TAA.`
+  );
+  t.equal(
+    (await issueOf(fyo, original))?.status,
+    'issued',
+    'the invoice’s e-invoice is untouched'
+  );
+  t.end();
+});
+
+test('core r118: a record queued before the hold, never sent: refused at send (PACIOLI_SERIES_REFUSED), and again on retry; Settings variant', async (t) => {
+  creds = CREDS;
+  provider = fake;
+  await setSettings(ON);
+  const name = await invoice('2026-06-14', { post: false });
+  await post('SalesInvoice', name);
+  // Queued under the old rule (the sweep trusted the signed symbol), then
+  // the block reads as approved before r116c.
+  t.ok((await sweep(fyo)).includes(name), 'queued');
+  await signedRefused(name);
+  const sends = fake.sends.length;
+  await runWorker(fyo, deps);
+  const rec = await issueOf(fyo, name);
+  t.deepEqual(
+    [rec?.status, rec?.errorCode, fake.sends.length - sends],
+    ['refused', 'PACIOLI_SERIES_REFUSED', 0],
+    'refused here; nothing sent'
+  );
+  t.equal(
+    rec?.errorMessage,
+    `Sales Invoice ${name} was approved with the symbol 1X26TAA, whose series today's checks refuse: nothing was sent. Cancel it and draft it again under the series in Settings.`
+  );
+
+  await fyo.db.update('AccountingSettings', {
+    einvoiceSeries: 'XTAA',
+  } as never);
+  await retryIssue(fyo, name, {
+    approverId: 'Owner (synthetic)',
+    approverKind: 'human',
+    reason: 'synthetic retry',
+  });
+  await runWorker(fyo, deps);
+  const again = await issueOf(fyo, name);
+  t.deepEqual(
+    [again?.status, again?.errorCode, fake.sends.length - sends],
+    ['refused', 'PACIOLI_SERIES_REFUSED', 0],
+    'a retry: refused the same; still nothing sent'
+  );
+  t.equal(
+    again?.errorMessage,
+    `Sales Invoice ${name} was approved with the symbol 1X26TAA, whose series today's checks refuse: nothing was sent. The owner corrects the series in Settings first (it is still XTAA there); then cancel it and draft it again.`,
+    'Settings still give XTAA: correct it first'
+  );
+  await setSettings(ON);
+  t.end();
+});
+
+test('core r118: a record sent once (no reply) is looked up first: found, it is issued; found nowhere, it is refused, not sent again', async (t) => {
+  creds = CREDS;
+  provider = fake;
+  await setSettings(ON);
+  const who2 = {
+    approverId: 'Owner (synthetic)',
+    approverKind: 'human',
+    reason: 'synthetic retry',
+  };
+  const once = async (script: 'timeout-before' | 'timeout-after') => {
+    const name = await invoice('2026-06-18', { post: false });
+    await post('SalesInvoice', name);
+    fake.script(script);
+    await sweepAndRun();
+    t.equal(
+      (await issueOf(fyo, name))?.status,
+      'unknown',
+      `${script}: unknown`
+    );
+    await signedRefused(name);
+    const sends = fake.sends.length;
+    await retryIssue(fyo, name, who2);
+    await runWorker(fyo, deps);
+    return { rec: await issueOf(fyo, name), sends: fake.sends.length - sends };
+  };
+  const lost = await once('timeout-after');
+  t.deepEqual(
+    [lost.rec?.status, lost.rec?.errorCode ?? null, lost.sends],
+    ['issued', null, 0],
+    'issued at the provider before the hold: the lookup finds it; issued, nothing sent again'
+  );
+  const none = await once('timeout-before');
+  t.deepEqual(
+    [none.rec?.status, none.rec?.errorCode, none.sends],
+    ['refused', 'PACIOLI_SERIES_REFUSED', 0],
+    'the provider has none: refused, not sent again'
+  );
   t.end();
 });
 

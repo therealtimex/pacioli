@@ -28,6 +28,7 @@ import {
   byDateThenName,
   HeldIssue,
   heldIssuesOf,
+  refusedSettingsSeries,
   IssueRecord,
   listIssues,
   NotIssuedReason,
@@ -112,6 +113,32 @@ export function noSymbolText(
   const redo = creditNote
     ? `then this credit note is cancelled (nothing was issued; its invoice's e-invoice stays issued) and a new credit note is drafted against the invoice, both for the owner's approval`
     : `then this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval`;
+  if (pair && typeof pair.symbol === 'string') {
+    // core r118 (#114 option B; words-r118, Product/UX's S4s): signed
+    // before core r116c with a series today's checks refuse. core's
+    // sentences quote the series as it sits in the symbol (X26TAA: the
+    // template dropped); no stale sentence (nothing in
+    // Settings caused this). Settings still holding a refused series: the
+    // owner corrects it first, or the new one is refused too.
+    const still = refusedSettingsSeries(now);
+    const next =
+      now && !still
+        ? einvoiceSymbolFor(now.template, now.series, date as string | null)
+            .symbol
+        : null;
+    const nextDoc = creditNote ? 'the new credit note' : 'the new one';
+    const how = still
+      ? `the owner corrects the series in Settings first (it is still ${still} there); ${redo}`
+      : `${redo.replace(/^then /, '')}${
+          next ? `; ${nextDoc}'s symbol comes from Settings: ${next}` : ''
+        }`;
+    return `Not issued: this ${doc} was approved with the symbol ${
+      pair.symbol
+    }, and today's checks refuse its series. ${symbolIssueSentences(
+      issues.filter((i): i is SymbolIssue => i !== 'seriesYear'),
+      pair.symbol
+    )} It won't be sent with that symbol. To issue the sale: ${how}.`;
+  }
   if (issues.includes('seriesYear')) {
     // tools r156c (core's Product/UX S4-3): approved before core r113 with
     // a series naming another year; the series is kept yearless now, so
@@ -288,6 +315,9 @@ function heldView(
   const date = (row.date as string | Date | null | undefined) ?? null;
   return {
     symbolIssues: issues,
+    // core r118 (words-r118, for ui-dev): the symbol the approval signed,
+    // when it signed one (a held one's: refused by today's checks).
+    heldSymbol: pair?.symbol ?? null,
     heldTemplate: pair?.template ?? null,
     heldSeries: pair?.series ?? null,
     heldSeriesYear: issues.includes('seriesYear')

@@ -353,7 +353,7 @@ export async function assertPeriodOpenFor(
   const verb = content.action === 'cancel' ? 'cancelled' : 'posted';
   throw new AgentToolError(
     'PERIOD_LOCKED',
-    `${String(doc.schemaName)} ${String(doc.name)} is dated ${date}, and the books are closed up to ${lockDate}: it cannot be ${verb}. An approver can reopen the period, with a reason.`,
+    `${fyo.schemaMap[String(doc.schemaName)]?.label ?? String(doc.schemaName)} ${String(doc.name)} is dated ${date}, and the books are closed up to ${lockDate}: it cannot be ${verb}. An approver can reopen the period, with a reason.`,
     { field, schemaName: doc.schemaName, documentName: doc.name, date, lockDate }
   );
 }
@@ -405,7 +405,8 @@ export async function assertAccountsEnabledFor(
 ): Promise<void> {
   const accounts = await disabledPostingAccounts(doc);
   if (!accounts.length) return;
-  const label = `${doc.schemaName} ${String(doc.name)}`;
+  // core r118 (Product/UX's r117 S4): the document's type as the owner reads it.
+  const label = `${doc.schema?.label ?? doc.schemaName} ${String(doc.name)}`;
   throw new AgentToolError(
     'ACCOUNT_DISABLED',
     disabledAccountsMessage(label, accounts).replace(
