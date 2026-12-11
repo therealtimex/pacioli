@@ -106,6 +106,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'schedule-c-summary': '/api/view/schedule-c-summary',
   'form-1120-summary': '/api/view/form-1120-summary',
   'form-1120s-summary': '/api/view/form-1120s-summary',
+  'form-1065-summary': '/api/view/form-1065-summary',
   'payroll-liabilities': '/api/view/payroll-liabilities',
   'deposit-schedule': '/api/view/deposit-schedule',
   'form-941': '/api/view/form-941',
