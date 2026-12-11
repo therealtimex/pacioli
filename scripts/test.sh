@@ -141,10 +141,11 @@
 # testFirstYearClose164 (first year P2, core2 r164); 413 with
 # testFirstYearStatements165 (first year P3, core2 r165); 414 with
 # testCloseStale124 (milestone v0.4.14 S4, core r124); 415 with
-# testVnCloseStale166 (#117, core2 r166).
+# testVnCloseStale166 (#117, core2 r166); 416 with
+# testApprovalCloseStale125 (#118, core r125).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=415
+MIN_SPEC_FILES=416
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

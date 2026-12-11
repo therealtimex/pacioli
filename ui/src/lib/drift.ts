@@ -68,6 +68,8 @@ const ITEM_STATES: Record<string, string> = {
   changed: 'changed',
   'posts differently': 'postsDifferently',
   'pricing changed': 'pricingChanged',
+  // core r125b (issue 118): a year-end close gone out of date.
+  'close out of date': 'closeOutOfDate',
 };
 
 /** A batch item's not-current state (batches.ts itemState) in words; unknown: as given. */

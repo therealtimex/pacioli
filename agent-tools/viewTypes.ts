@@ -340,6 +340,13 @@ export interface ApprovalView {
   pricingDrift?: string[];
   /** #86 S3-5 (Product/UX r168): the same, as facts (pricingApply DriftFact). */
   pricingDriftFacts?: DriftFactView[];
+  /**
+   * core r125 (#118): a pending or approved year-end close posting would
+   * refuse as stale: the code (CLOSING_ENTRY_STALE or
+   * CLOSING_PARTNER_SPLIT_STALE) and the refusal's clause, "since it was
+   * drafted, …". Details only; absent otherwise.
+   */
+  closingStale?: { code: string; since: string };
   unused: {
     because: 'posted' | 'cancelled' | 'discarded';
     by: string | null;
@@ -560,6 +567,8 @@ export interface BatchView {
     status: string;
     pricingDrift?: string[];
     pricingDriftFacts?: DriftFactView[];
+    /** core r125b (#118): status `close out of date` carries it. */
+    closingStale?: { code: string; since: string };
   }[];
   postsToDisabled?: PostsToDisabledView[];
   staleBecause?: string;

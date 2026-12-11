@@ -107,6 +107,7 @@ import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
+import { CLOSING_ENTRY_TYPE, closeStaleness } from 'models/closing/yearEnd';
 import { notPostable, outflowRefusal } from './outflowsPostable';
 import { dimensionRefusal } from './lineDimensions';
 import {
@@ -1463,6 +1464,9 @@ export async function describeBatch(
         // #86: unless its pricing or redemption no longer holds (rows alike).
         const drift = await itemPricingDrift(fyo, i);
         if (drift.length) stale.push(pricingChanged(i, drift));
+        // core r125b (#118): nor a year-end close gone stale.
+        const closing = await itemClosingStale(fyo, i);
+        if (closing) stale.push(closeOutOfDate(i, closing));
         continue;
       }
       const state = await itemState(fyo, i, projection);
@@ -1471,6 +1475,9 @@ export async function describeBatch(
       else {
         const drift = await itemPricingDrift(fyo, i);
         if (drift.length) stale.push(pricingChanged(i, drift));
+        // core r125b (#118): nor a year-end close gone stale.
+        const closing = await itemClosingStale(fyo, i);
+        if (closing) stale.push(closeOutOfDate(i, closing));
       }
     }
   }
@@ -1977,7 +1984,46 @@ type NotCurrentItem = {
   pricingDriftFacts?: DriftFact[];
   /** #114 (r184, verify r138 S3-1): what its e-invoice prints moved. */
   einvoiceMoved?: string[];
+  /** core r125b (#118): a year-end close posting would refuse as stale. */
+  closingStale?: { code: string; since: string };
 };
+
+/**
+ * core r125b (#118): why an unposted year-end close item posting would
+ * refuse as stale (r125's closeStaleness), or null.
+ */
+async function itemClosingStale(
+  fyo: Fyo,
+  item: BatchItem
+): Promise<{ code: string; since: string } | null> {
+  if (item.consumedAt || item.schemaName !== ModelNameEnum.JournalEntry)
+    return null;
+  // Read raw first: only a draft closing entry is projected, so the list's
+  // quick path still re-projects no other unchanged draft (#21).
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['entryType', 'submitted', 'cancelled'],
+    filters: { name: item.name },
+  })) as { entryType?: string; submitted?: unknown; cancelled?: unknown }[];
+  if (
+    !row ||
+    row.entryType !== CLOSING_ENTRY_TYPE ||
+    Number(row.submitted) ||
+    Number(row.cancelled)
+  )
+    return null;
+  const doc = await loadProjected(fyo, item.schemaName, item.name);
+  return closeStaleness(doc);
+}
+
+const closeOutOfDate = (
+  i: BatchItem,
+  closingStale: { code: string; since: string }
+): NotCurrentItem => ({
+  schemaName: i.schemaName,
+  name: i.name,
+  status: 'close out of date',
+  closingStale,
+});
 
 /**
  * #86: why an unposted sales invoice item's pricing or loyalty redemption
@@ -2182,34 +2228,57 @@ export async function decideBatch(
         // posting would refuse (APPROVAL_STALE there too).
         const drift = await itemPricingDrift(fyo, i);
         if (drift.length) notCurrent.push(pricingChanged(i, drift));
+        // core r125b (#118): nor a year-end close posting would refuse.
+        const closing = await itemClosingStale(fyo, i);
+        if (closing) notCurrent.push(closeOutOfDate(i, closing));
       }
     }
     if (notCurrent.length) {
+      // core r125c (#118; Product/UX's S3 on r125): a stale close in its own
+      // sentence, as a single approval's (W3); the documents that changed
+      // still in "N of M … no longer match".
+      const closes = notCurrent.filter((n) => n.closingStale);
+      const others = notCurrent.filter((n) => !n.closingStale);
+      const otherWords = others.length
+        ? `${others.length} of ${
+            items.length
+          } documents no longer match what was requested (${others
+            .slice(0, 5)
+            .map(
+              (n) =>
+                `${n.schemaName} ${n.name}: ${n.status}${
+                  n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''
+                }${
+                  n.einvoiceMoved
+                    ? ` (what its e-invoice prints moved: ${einvoiceMovedWords(
+                        n.einvoiceMoved
+                      )})`
+                    : ''
+                }`
+            )
+            .join(', ')}${others.length > 5 ? ', …' : ''})`
+        : '';
+      const closeNames = closes.map((n) => n.name).join(', ');
       throw new AgentToolError(
         'APPROVAL_STALE',
-        `Approval batch ${id}: ${notCurrent.length} of ${
-          items.length
-        } documents no longer match what was requested (${notCurrent
-          .slice(0, 5)
-          .map(
-            (n) =>
-              `${n.schemaName} ${n.name}: ${n.status}${
-                n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''
-              }${
-                n.einvoiceMoved
-                  ? ` (what its e-invoice prints moved: ${einvoiceMovedWords(
-                      n.einvoiceMoved
-                    )})`
-                  : ''
-              }`
-          )
-          .join(', ')}${
-          notCurrent.length > 5 ? ', …' : ''
-        }). Nothing was approved; ${
-          batch.till
-            ? `the cashier requests till session ${batch.till.session}'s batch again (closing).`
-            : 'the agent must request a new batch.'
-        }`,
+        closes.length
+          ? `Approval batch ${id} can't be approved. ${closes
+              .map(
+                (n) =>
+                  `Year-end close ${n.name} can't be posted: ${
+                    n.closingStale!.since
+                  }.`
+              )
+              .join(' ')}${
+              otherWords ? ` ${otherWords}.` : ''
+            } Nothing was approved. Once batch ${id} is rejected, the agent discards ${closeNames} and drafts the close again${
+              others.length ? ', then requests a new batch' : ''
+            }.`
+          : `Approval batch ${id}: ${otherWords}. Nothing was approved; ${
+              batch.till
+                ? `the cashier requests till session ${batch.till.session}'s batch again (closing).`
+                : 'the agent must request a new batch.'
+            }`,
         { field: 'id', notCurrent }
       );
     }
