@@ -281,6 +281,34 @@ test('e-invoicing on: the agent is refused in words; the owner changes it, throu
     ],
     'the owner, while on: saved, and the settings answer it'
   );
+  // agent r208 (verifier r154 S4-1): an einvoice-only POST answers its
+  // action, top level, as the other keys do.
+  t.deepEqual(
+    [
+      owner.payload.changed,
+      typeof owner.payload.actionId,
+      owner.payload.actionId,
+      owner.payload.actionIds,
+    ],
+    [
+      true,
+      'string',
+      owner.payload.einvoiceRequest?.auditRecord,
+      [owner.payload.einvoiceRequest?.auditRecord],
+    ],
+    'top level: changed, actionId and actionIds name the owner’s action'
+  );
+  const again = await settings(vn, 'POST', { einvoice: { series: 'CTBB' } });
+  t.deepEqual(
+    [
+      again.payload.changed,
+      again.payload.actionId,
+      again.payload.actionIds,
+      again.payload.einvoiceRequest?.actionId,
+    ],
+    [false, null, [], null],
+    'the same pair again: nothing changed, no action'
+  );
   const actions = (await vn.db.getAllRaw('ApproverAction', {
     fields: ['action', 'approverId'],
   })) as Any[];
