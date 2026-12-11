@@ -589,9 +589,11 @@ async function settlementPlan(
   // supplier's or a tax payable, a debit left is a loan or an advance:
   // listed, never counted), and only as far as that party's side of it is
   // still in debit at the span's end (an overpayment returned counts for
-  // no one), oldest payments first.
+  // no one). core2 r149 (Product/UX's r161b-pair S3-1, ruling (B)): that
+  // debit goes to the newest payments first, so a return cancels the
+  // earliest payment beyond and the one cited is the one still out.
   const emitted = new Map<string, bigint>();
-  for (const { account, chunk: c } of left) {
+  for (const { account, chunk: c } of [...left].reverse()) {
     if (!DISTRIBUTIONS_PAYABLE_WORDS.test(account)) continue;
     const side = (await fyo.db.getAllRaw(LEDGER, {
       fields: ['debit', 'credit'],
@@ -613,6 +615,7 @@ async function settlementPlan(
     emitted.set(k, (emitted.get(k) ?? 0n) + amount);
     leftover.push({ account, chunk: c, amount });
   }
+  leftover.reverse();
   return { plan, used, leftover };
 }
 
