@@ -268,9 +268,12 @@ export interface EquityMovement {
    * gave (r138c). A debit through a liability (a dividend declared to
    * Dividends Payable) is the kind of what settled the liability in the
    * span: cash or property; what is still open at the span's end stays
-   * cash (r139).
+   * cash (r139). earlier (core2 r153, Product/UX's answer (A)): the part
+   * of a declaration settled by what was paid the party beyond what was
+   * declared in an earlier span and counted then (\`countedEarlier\`): not
+   * counted again.
    */
-  kind: 'cash' | 'property' | 'stock' | 'other' | 'internal';
+  kind: 'cash' | 'property' | 'stock' | 'other' | 'internal' | 'earlier';
   party: string | null;
   referenceType: string;
   referenceName: string;
@@ -294,16 +297,29 @@ export interface EquityMovement {
    * declaration; `referenceName` and `date` are that payment's.
    */
   paidBeyond?: true;
+  /**
+   * core2 r153: on an \`earlier\` movement, the earlier payments that
+   * settled it, newest first: each payment's day, entry, amount taken and
+   * how it was paid (cash: line 5a; property: 5c).
+   */
+  countedEarlier?: {
+    date: string;
+    referenceName: string;
+    amount: string;
+    kind: 'cash' | 'property';
+  }[];
 }
 
-type Settle = 'lcash' | 'lproperty' | 'open';
+type Settle = 'lcash' | 'lproperty' | 'open' | 'learlier';
 type Weighed = Exclude<Kind, 'internal'> | Settle;
 /** core2 r145: the group of what a movement's entry gave itself. */
 const OWN_ROWS = '\u0001own';
 interface Chunk {
   date: string;
   party: string;
-  kind: 'lcash' | 'lproperty';
+  kind: 'lcash' | 'lproperty' | 'learlier';
+  /** core2 r153: an earlier span's payment beyond: how it was paid. */
+  was?: 'lcash' | 'lproperty';
   left: bigint;
   referenceType: string;
   referenceName: string;
@@ -454,6 +470,59 @@ async function settlementPlan(
     plan.set(declKey('opening', account, party), d);
     decls.set(account, [...(decls.get(account) ?? []), d]);
   }
+  // core2 r153 (verifier-2's r150 S3-1, Product/UX's answer (A)): a
+  // party's debit on a payable named for distributions at the span's
+  // start was paid them beyond what was declared, and counted then (r150).
+  // Its payments, newest first, settle the span's declarations to that
+  // party first, and are never counted again.
+  const carried = new Map<string, Chunk[]>();
+  for (const [k, amount] of owed) {
+    if (amount >= 0n) continue;
+    const [account, party] = k.split('|');
+    if (!party || !DISTRIBUTIONS_PAYABLE_WORDS.test(account)) continue;
+    const before = (await fyo.db.getAllRaw(LEDGER, {
+      fields,
+      filters: {
+        reverted: false,
+        account,
+        party,
+        date: ['<', span.fromDate],
+      },
+      orderBy: ['date', 'created'],
+      order: 'desc',
+    })) as Record<string, unknown>[];
+    let need = -amount;
+    const cs: Chunk[] = [];
+    for (const r of before) {
+      if (need <= 0n) break;
+      const x = cents(r.debit) - cents(r.credit);
+      if (x <= 0n) continue;
+      const other = (await fyo.db.getAllRaw(LEDGER, {
+        fields: ['account', 'debit', 'credit', 'referenceType'],
+        filters: { reverted: false, referenceName: String(r.referenceName) },
+      })) as Record<string, unknown>[];
+      const cashy = other.some(
+        (o) =>
+          String(o.referenceType) === String(r.referenceType) &&
+          cents(o.credit) > cents(o.debit) &&
+          ['Cash', 'Bank', 'Receivable'].includes(
+            chart.get(String(o.account))?.accountType ?? ''
+          )
+      );
+      const part = x < need ? x : need;
+      need -= part;
+      cs.push({
+        date: day(r.date),
+        party,
+        kind: 'learlier',
+        was: cashy ? 'lcash' : 'lproperty',
+        left: part,
+        referenceType: String(r.referenceType),
+        referenceName: String(r.referenceName),
+      });
+    }
+    carried.set(account, [...(carried.get(account) ?? []), ...cs]);
+  }
   for (const r of live) {
     const account = String(r.account);
     const net = r.net as bigint;
@@ -560,6 +629,11 @@ async function settlementPlan(
   for (const account of new Set([...decls.keys(), ...chunks.keys()])) {
     const ds = decls.get(account) ?? [];
     const q = chunks.get(account) ?? [];
+    for (const c of carried.get(account) ?? [])
+      for (const d of ds) {
+        if (c.left <= 0n) break;
+        if (!d.opening && d.party === c.party) take(d, c);
+      }
     // Named settlements to their own party's declarations first: those
     // declared by the payment's day, then (paid ahead) later ones. core2
     // r146c (Product/UX's r161 S2-1): so what a payment paid beyond what
@@ -818,6 +892,11 @@ export async function equityMovements(
     cents,
     opening
   );
+  /** core2 r153: per entry and party, the earlier payments that settled it. */
+  const earlierOf = new Map<
+    string,
+    NonNullable<EquityMovement['countedEarlier']>
+  >();
   /**
    * The entry's other side, by kind, weighed by what it gave against a
    * movement on `side`. A declaration through a liability takes what
@@ -910,8 +989,20 @@ export async function equityMovements(
         put(partyOf(o), 'open', gave(o));
         continue;
       }
-      for (const { chunk, amount: x } of d.paid)
+      for (const { chunk, amount: x } of d.paid) {
         put(chunk.party || d.party, chunk.kind, x);
+        if (chunk.kind !== 'learlier') continue;
+        const ek = `${type}|${name}|${chunk.party || d.party}`;
+        const list = earlierOf.get(ek) ?? [];
+        if (!list.some((e) => e.referenceName === chunk.referenceName))
+          list.push({
+            date: chunk.date,
+            referenceName: chunk.referenceName,
+            amount: fromCents(x),
+            kind: chunk.was === 'lproperty' ? 'property' : 'cash',
+          });
+        earlierOf.set(ek, list);
+      }
       const open = d.got.get('open') ?? 0n;
       if (open) put(d.party, 'open', open);
     }
@@ -945,6 +1036,19 @@ export async function equityMovements(
       wb.has(k as Settle)
     );
     const got = (k: Exclude<Kind, 'internal'> | Settle) => parts.get(k) ?? 0n;
+    // core2 r153: settled by an earlier span's payment beyond: listed,
+    // not counted again.
+    const earlier = got('learlier');
+    if (earlier !== 0n)
+      out.push({
+        ...b,
+        amount: fromCents(earlier),
+        kind: 'earlier',
+        countedEarlier:
+          earlierOf.get(
+            `${b.referenceType}|${b.referenceName}|${b.party ?? ''}`
+          ) ?? [],
+      });
     for (const kind of KIND_ORDER) {
       const part =
         kind === 'cash'
@@ -1242,6 +1346,7 @@ const WEIGHT_ORDER: readonly (Exclude<Kind, 'internal'> | Settle)[] = [
   'open',
   'property',
   'lproperty',
+  'learlier',
   'stock',
   'other',
 ];

@@ -2621,6 +2621,206 @@ test('#102 part 2 (r145; Product/UX on tools r159, S2-2): payable lines that add
   t.end();
 });
 
+test('#102 part 2 (r153; verifier-2’s r150 S3-1, Product/UX’s answer (A)): paid beyond in one year, declared the next, counted once', async (t) => {
+  const R_ = 'Riley (synthetic)';
+  const B_ = 'Blair (synthetic)';
+  const J_ = 'Jordan (synthetic)';
+  const C_ = 'Casey (synthetic)';
+  const A_ = 'Alex (synthetic)';
+  const run = async (f: Fyo, dist: string, payable: string) => {
+    await own(f, payable, 'Current Liabilities');
+    for (const name of [R_, B_, J_, C_, A_])
+      await f.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+    await post(f, '2025-01-02', [
+      ['Cash', 50000, 0],
+      ['Sales', 0, 50000],
+    ]);
+    // 2025: each paid 1,000 with nothing declared.
+    for (const p of [R_, B_, J_, C_])
+      await post(f, '2025-12-20', [
+        [payable, 1000, 0, p],
+        ['Cash', 0, 1000],
+      ]);
+    // 2026: (1) Riley 1,000 declared; (2) Blair 1,500, 500 paid 02-01;
+    // (3) Jordan 600 (400 stays carried); (4) Alex 1,000 (Casey's debit
+    // untouched).
+    for (const [p, x] of [
+      [R_, 1000],
+      [B_, 1500],
+      [J_, 600],
+      [A_, 1000],
+    ] as [string, number][])
+      await post(f, '2026-01-15', [
+        [dist, x, 0],
+        [payable, 0, x, p],
+      ]);
+    await post(f, '2026-02-01', [
+      [payable, 500, 0, B_],
+      ['Cash', 0, 500],
+    ]);
+    const chart = await corpChart(f, []);
+    const show = (moves: Any[]) =>
+      moves.map((m) => [
+        m.date,
+        m.party,
+        m.kind,
+        m.amount,
+        m.paidBeyond ?? false,
+        (m.countedEarlier ?? []).map((e: Any) => [e.date, e.amount, e.kind]),
+        m.settledBy ?? null,
+      ]);
+    return [
+      show(
+        await equityMovements(f, chart, [dist], {
+          fromDate: '2025-01-01',
+          toDate: '2025-12-31',
+        })
+      ),
+      show(
+        await equityMovements(f, chart, [dist], {
+          fromDate: '2026-01-01',
+          toDate: '2026-12-31',
+        })
+      ),
+    ];
+  };
+  const paid = (c: string, o = '0.00') => ({
+    cash: c,
+    property: '0.00',
+    open: o,
+  });
+  const want = [
+    [R_, B_, J_, C_].map((p) => [
+      '2025-12-20',
+      p,
+      'cash',
+      '1000.00',
+      true,
+      [],
+      paid('1000.00'),
+    ]),
+    [
+      [
+        '2026-01-15',
+        R_,
+        'earlier',
+        '1000.00',
+        false,
+        [['2025-12-20', '1000.00', 'cash']],
+        null,
+      ],
+      [
+        '2026-01-15',
+        B_,
+        'earlier',
+        '1000.00',
+        false,
+        [['2025-12-20', '1000.00', 'cash']],
+        null,
+      ],
+      ['2026-01-15', B_, 'cash', '500.00', false, [], paid('500.00')],
+      [
+        '2026-01-15',
+        J_,
+        'earlier',
+        '600.00',
+        false,
+        [['2025-12-20', '600.00', 'cash']],
+        null,
+      ],
+      ['2026-01-15', A_, 'cash', '1000.00', false, [], paid('0.00', '1000.00')],
+    ],
+  ];
+  const Q = await company('Synthetic Paid Then Declared Corp', 'c-corp');
+  t.deepEqual(
+    await run(Q, 'Dividends Paid', 'Dividends Payable'),
+    want,
+    '2025 counts each paid; 2026: Riley’s 1,000 earlier (not counted), Blair 1,000 earlier + 500 as usual, Jordan 600 earlier (400 stays), Alex’s open 1,000 (Casey’s debit untouched)'
+  );
+  const Z = await company('Synthetic Paid Then Declared S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  t.deepEqual(
+    await run(Z, 'Shareholder Distributions', 'Distributions Payable'),
+    want,
+    'the S corporation the same'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r153): the Form 1120 says it: the tie in the year paid, the item and the tie in the year declared', async (t) => {
+  const R_ = 'Riley (synthetic)';
+  const P = 'Dividends Payable';
+  // The year paid (calendar 2025).
+  const Q = await company('Synthetic Paid Beyond Tie Corp', 'c-corp');
+  await own(Q, P, 'Current Liabilities');
+  await Q.doc.getNewDoc(ModelNameEnum.Party, { name: R_, role: 'Both' }).sync();
+  await post(Q, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  await post(Q, '2025-12-20', [
+    [P, 1000, 0, R_],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary(Q);
+  const paidRef = r.scheduleM2.items.find(
+    (i: Any) => i.date === '2025-12-20'
+  ).referenceName;
+  t.deepEqual(
+    [r.scheduleM2.tie.difference, r.scheduleM2.tie.note],
+    [
+      '-1000.00',
+      `Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced. Line 8 is 1,000.00 less than Schedule L line 25: 1,000.00 paid from dividends payables beyond what was declared (${paidRef}) is counted in line 5a; the books' retained earnings fall only when it's declared.`,
+    ],
+    'the year paid: line 8 is 1,000.00 less, named'
+  );
+
+  // The year declared: a July year, paid in tax year 2024, declared in 2025.
+  const F = await company(
+    'Synthetic July Declared Corp',
+    'c-corp',
+    '2025-07-01'
+  );
+  await own(F, P, 'Current Liabilities');
+  await F.doc.getNewDoc(ModelNameEnum.Party, { name: R_, role: 'Both' }).sync();
+  await post(F, '2025-06-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  await post(F, '2025-06-20', [
+    [P, 1000, 0, R_],
+    ['Cash', 0, 1000],
+  ]);
+  await post(F, '2025-08-01', [
+    ['Dividends Paid', 1000, 0],
+    [P, 0, 1000, R_],
+  ]);
+  const y = await summary(F);
+  const item = y.scheduleM2.items.find((i: Any) => i.date === '2025-08-01');
+  t.deepEqual(
+    [
+      item.line,
+      item.counted,
+      item.note,
+      m2(y).filter((l: Any) => l[0] === '5a'),
+      y.scheduleM2.tie.difference,
+      y.scheduleM2.tie.note,
+    ],
+    [
+      '5a',
+      false,
+      `${R_}: 1,000.00 declared 2025-08-01 was paid on 2025-06-20 and counted in 2024's line 5a: not counted again.`,
+      [['5a', '0.00']],
+      '1000.00',
+      `Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced. Line 8 is 1,000.00 more than Schedule L line 25: 1,000.00 declared this year (${item.referenceName}) was paid and counted in 2024's line 5a.`,
+    ],
+    'the year declared: listed, not counted; line 8 is 1,000.00 more, named'
+  );
+  t.end();
+});
+
 test('#102 part 2 (r152; Product/UX’s answer (C)): a payment beyond to a party nothing was ever declared to says so for the preparer, a supplier named as one', async (t) => {
   const A_ = 'Alex (synthetic)';
   const H_ = 'Harbor Supplies (synthetic)';

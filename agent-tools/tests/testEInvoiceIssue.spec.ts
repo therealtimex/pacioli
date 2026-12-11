@@ -1130,7 +1130,7 @@ test('r156: a pair that breaks the symbol rule, signed before core r107 (templat
   );
   t.equal(
     h.st.reasonText,
-    `Not issued: when this invoice was approved, the template was 2 and the series 1C26TAA, which make no symbol. The series starts with a digit other than the template’s (Circular 91/2026: a one-digit template, then the series), so one of the two is wrong. Changing them now doesn't change this invoice: it was approved with them. To issue the sale: the owner corrects them in Settings; ${REDO}. ${STALE}`
+    `Not issued: when this invoice was approved, the template was 2 and the series 1C26TAA, which make no symbol. The series starts with a digit other than the template’s (Circular 91/2026 Art. 4: a one-digit template, then the series), so one of the two is wrong. Changing them now doesn't change this invoice: it was approved with them. To issue the sale: the owner corrects them in Settings; ${REDO}. ${STALE}`
   );
   t.end();
 });
