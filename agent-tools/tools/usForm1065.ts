@@ -196,8 +196,11 @@ async function split(
     if (!(e instanceof PartnershipCloseRefusal)) throw e;
     // tools r171b (Product/UX on ui r162, S3-2): the view reaches viewers
     // and approvers too, so the sentence says who records the partners.
+    // tools r172 (Product/UX on core r121): partners recorded only from a
+    // later day get core's words, which say how to record them earlier;
+    // the view's own sentence is for no partners at all.
     const words =
-      e.code === 'CLOSING_PARTNERS_MISSING'
+      e.code === 'CLOSING_PARTNERS_MISSING' && !e.more.recordedFrom
         ? `No partners are recorded for the year to ${input.toDate}. The owner records each partner and their share in Settings, Partners.`
         : e.message.replace(/ Nothing was drafted\.$/, '');
     throw new AgentToolError('BUSINESS_RULE_VIOLATION', words, e.more);

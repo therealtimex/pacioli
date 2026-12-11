@@ -782,6 +782,14 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
     const notP = await view(fyo, { taxYear: '2025' });
     await company();
     const noPartners = await view(fyo, { taxYear: '2025' });
+    // tools r172 (Product/UX on core r121): partners recorded only from a
+    // later day: core's words, with the way to record them earlier.
+    await company();
+    await shares('2026-01-01', [
+      [A, '60', 'general'],
+      [B, '40', 'limited'],
+    ]);
+    const laterPartners = await view(fyo, { taxYear: '2025' });
     t.deepEqual(
       [
         [json.status ?? 200, csv.status ?? 200],
@@ -794,10 +802,12 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
         [asViewer.status ?? 200, asViewer.payload],
         [bad.status, bad.payload.details?.field],
         [notP.status, notP.payload.details?.reason],
+        [noPartners.status, noPartners.payload.code, noPartners.payload.error],
         [
-          noPartners.status,
-          noPartners.payload.code,
-          noPartners.payload.error,
+          laterPartners.status,
+          laterPartners.payload.code,
+          laterPartners.payload.error,
+          laterPartners.payload.details?.recordedFrom,
         ],
         (VIEW_ROUTES as readonly string[]).includes('form-1065-summary'),
         VIEWER_VIEWS.has('form-1065-summary'),
@@ -818,6 +828,12 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
           'BUSINESS_RULE_VIOLATION',
           // tools r171b (Product/UX on ui r162, S3-2): the owner records them.
           'No partners are recorded for the year to 2025-12-31. The owner records each partner and their share in Settings, Partners.',
+        ],
+        [
+          422,
+          'BUSINESS_RULE_VIOLATION',
+          "This partnership's partners are recorded from 2026-01-01, so the year to 2025-12-31 has no one for its result to go to. The owner records them from that year's start first: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day.",
+          '2026-01-01',
         ],
         true,
         true,
