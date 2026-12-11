@@ -1118,23 +1118,116 @@ export async function form1120Summary(
     // shareholder; a return beyond what's carried says so ("with X more")
     // and its owed-back sentence comes before the preparer's.
     const carried = formatOwnerAmount(fromCents(sumOf(from)));
-    const note = `${
-      whole ? 'The' : `${formatOwnerAmount(fromCents(r.amount))} of the`
-    } ${carried} paid to ${r.party} in ${andList(
+    // core2 r160 (Product/UX, answer-r159-q5b.md): when a declaration in
+    // the year (or an earlier return) took part of the same payments, one
+    // sentence in date order says where each part went: "Of the 1,000.00
+    // paid to … beyond what was declared (…), 400.00 was declared on …
+    // (…), and 500.00 of the other 600.00 was returned on … (…)."
+    const refs = new Set(from.map((c) => c.referenceName));
+    const events: {
+      date: string;
+      referenceName: string;
+      amount: bigint;
+      verb: 'declared' | 'returned';
+      self: boolean;
+    }[] = [];
+    for (const m of moves) {
+      if (m.kind !== 'earlier' || m.party !== r.party) continue;
+      let x = 0n;
+      for (const e of m.countedEarlier ?? [])
+        if (refs.has(e.referenceName)) x += toCents(e.amount);
+      if (x > 0n)
+        events.push({
+          date: m.date,
+          referenceName: m.referenceName,
+          amount: x,
+          verb: 'declared',
+          self: false,
+        });
+    }
+    for (const o of returned) {
+      if (o.account !== r.account || o.party !== r.party) continue;
+      if (o !== r && o.date > r.date) continue;
+      const x = sumOf(o.of.filter((c) => refs.has(c.referenceName)));
+      if (x > 0n)
+        events.push({
+          date: o.date,
+          referenceName: o.referenceName,
+          amount: x,
+          verb: 'returned',
+          self: o === r,
+        });
+    }
+    events.sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        (a.verb === b.verb ? 0 : a.verb === 'declared' ? -1 : 1)
+    );
+    const paidWords = `${carried} paid to ${r.party} in ${andList(
       years.map(String)
     )} beyond what was declared (${andList([
       ...new Set(byDate.map((c) => c.referenceName)),
-    ])}) was returned on ${r.date} (${r.referenceName})${
-      over ? `, with ${formatOwnerAmount(fromCents(over))} more` : ''
-    }. ${andList(years.map((y) => `${y}'s`))} ${lineWords(lines)} counted ${
-      over ? `the ${carried}` : 'it'
-    } as a dividend, so it's added back here; the books' retained earnings never fell.${
-      over
-        ? ` The other ${formatOwnerAmount(
-            fromCents(over)
-          )} is owed back to them (a credit on ${r.account}), not on line 3.`
-        : ''
-    } How the repayment is treated for the shareholder is the preparer's.`;
+    ])})`;
+    const withMore = over
+      ? `, with ${formatOwnerAmount(fromCents(over))} more`
+      : '';
+    let rest = sumOf(from);
+    const parts = events.map((e, i) => {
+      const amount = formatOwnerAmount(fromCents(e.amount));
+      const what =
+        i === 0
+          ? amount
+          : e.amount === rest
+          ? `the other ${formatOwnerAmount(fromCents(rest))}`
+          : `${amount} of the other ${formatOwnerAmount(fromCents(rest))}`;
+      rest -= e.amount;
+      return `${what} was ${e.verb} on ${e.date} (${e.referenceName})${
+        e.self ? withMore : ''
+      }`;
+    });
+    const happened =
+      events.length > 1
+        ? `Of the ${paidWords}, ${
+            parts.length === 2
+              ? `${parts[0]}, and ${parts[1]}`
+              : `${parts.slice(0, -1).join(', ')}, and ${
+                  parts[parts.length - 1]
+                }`
+          }.`
+        : null;
+    const note = happened
+      ? `${happened} ${andList(years.map((y) => `${y}'s`))} ${lineWords(
+          lines
+        )} counted the ${formatOwnerAmount(
+          fromCents(r.amount)
+        )} as a dividend, so it's added back here; the books' retained earnings never fell.${
+          over
+            ? ` The other ${formatOwnerAmount(
+                fromCents(over)
+              )} is owed back to them (a credit on ${
+                r.account
+              }), not on line 3.`
+            : ''
+        } How the repayment is treated for the shareholder is the preparer's.`
+      : `${
+          whole ? 'The' : `${formatOwnerAmount(fromCents(r.amount))} of the`
+        } ${carried} paid to ${r.party} in ${andList(
+          years.map(String)
+        )} beyond what was declared (${andList([
+          ...new Set(byDate.map((c) => c.referenceName)),
+        ])}) was returned on ${r.date} (${r.referenceName})${
+          over ? `, with ${formatOwnerAmount(fromCents(over))} more` : ''
+        }. ${andList(years.map((y) => `${y}'s`))} ${lineWords(lines)} counted ${
+          over ? `the ${carried}` : 'it'
+        } as a dividend, so it's added back here; the books' retained earnings never fell.${
+          over
+            ? ` The other ${formatOwnerAmount(
+                fromCents(over)
+              )} is owed back to them (a credit on ${
+                r.account
+              }), not on line 3.`
+            : ''
+        } How the repayment is treated for the shareholder is the preparer's.`;
     m2.set('3', (m2.get('3') ?? 0n) + r.amount);
     items.push({
       line: '3',
