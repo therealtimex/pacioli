@@ -452,22 +452,31 @@ function m1Of(
     if (taxDep === undefined) return null;
     const book = fromCents(f.bookDep);
     const tax = fromCents(taxDep);
-    // Product/UX words-r157 S3-2: the figure leaves out 1125-A and 8825.
+    // Product/UX words-r157 S3-2, r157 build S3-1 (words-r157b §1): the
+    // figure leaves out 1125-A and 8825; that part goes on the line that
+    // takes the difference: 3a when the figure is less, 6a when it isn't.
+    const on3a = f.bookDep > taxDep;
     const part =
-      line === '3a' && f.bookDep !== 0n
-        ? ' If the books’ depreciation includes depreciation in cost of goods sold (Form 1125-A) or on rental real estate (Form 8825), that part isn’t a difference: the preparer takes it off line 3a.'
+      f.bookDep === 0n
+        ? ''
+        : line === '3a' && on3a
+        ? ' If the books’ depreciation includes depreciation in cost of goods sold (Form 1125-A) or on rental real estate (Form 8825), that part isn’t a difference: the preparer takes it off line 3a; if it’s more than line 3a, the rest goes on line 6a.'
+        : line === '6a' && !on3a
+        ? ' If the books’ depreciation includes depreciation in cost of goods sold (Form 1125-A) or on rental real estate (Form 8825), that part isn’t in the comparison: the preparer adds it to line 6a.'
         : '';
     if (taxDep === f.bookDep)
       return `None: the tax figure given equals the books’ depreciation.${part}`;
     if (line === '3a')
       return `${
-        f.bookDep > taxDep
+        on3a
           ? `The books’ depreciation, ${book}, less the tax figure given, ${tax}.`
           : 'None: the tax figure given is more than the books’ depreciation (line 6a).'
       }${part}`;
-    return taxDep > f.bookDep
-      ? `The tax figure given, ${tax}, less the books’ depreciation, ${book}.`
-      : 'None: the tax figure given is less than the books’ depreciation (line 3a).';
+    return `${
+      taxDep > f.bookDep
+        ? `The tax figure given, ${tax}, less the books’ depreciation, ${book}.`
+        : 'None: the tax figure given is less than the books’ depreciation (line 3a).'
+    }${part}`;
   };
   const notes: Record<string, string> = {
     '2': 'The preparer’s: income on Schedule K that the books don’t have this year (a gain on an asset sold, figured from its tax basis on Form 4797, among them).',
@@ -948,6 +957,8 @@ interface LineOut {
   amount: string | null;
   note: string | null;
   accounts: Form1120SAccount[];
+  /** tools r157b: line 14 only: the books' depreciation, or the figure given. */
+  source?: 'books' | 'given';
 }
 
 interface ScheduleLOut {
@@ -997,7 +1008,8 @@ function line14Note(bookDep: bigint, taxDep: bigint | undefined) {
       ? `The books’ depreciation, ${fromCents(
           bookDep
         )}. If the tax depreciation (Form 4562 line 22, for an S corporation already without section 179, less any on Form 1125-A or Form 8825) differs, give it, and the difference goes on Schedule M-1.`
-      : null;
+      : // tools r157b (Product/UX r157 build S3-2): the option, visible.
+        'The books show no depreciation. If the company has tax depreciation (Form 4562 line 22, for an S corporation already without section 179, less any on Form 1125-A or Form 8825), give it: it goes on line 14 and on Schedule M-1, line 6a.';
   if (bookDep === 0n && taxDep !== 0n)
     return `The books show no depreciation. The tax figure given, ${fromCents(
       taxDep
@@ -1055,7 +1067,20 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         : l.line === '14'
         ? line14Note(f.bookDep, f.taxDep)
         : null,
-    accounts: byName(f.accountsOf.get(l.line) ?? []),
+    // tools r157b (Product/UX r157 build S4-3, words-r157b (4)): a figure
+    // given that differs from the books' is line 14, not the books'
+    // accounts: those are on Schedule M-1's depreciation item. Equal, there
+    // is no item, and the accounts add up to the figure: they stay here.
+    accounts:
+      l.line === '14' && f.taxDep !== undefined && f.taxDep !== f.bookDep
+        ? []
+        : byName(f.accountsOf.get(l.line) ?? []),
+    ...(l.line === '14'
+      ? {
+          source:
+            f.taxDep === undefined ? ('books' as const) : ('given' as const),
+        }
+      : {}),
   }));
 
   /* ---- Schedule K ---- */
@@ -1553,7 +1578,10 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
           ? `Line 14 uses the tax figure given, ${fromCents(
               f.taxDep
             )}. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.`
-          : 'Depreciation on the return comes from Form 4562; the books’ figure is the book figure. Schedule M-1 reconciles the two.',
+          : // tools r157b (Product/UX r157 build S4-1).
+            `Line 14 uses the books’ depreciation, ${fromCents(
+              f.bookDep
+            )}. Give the tax figure to use it instead.`,
     });
   if (f.mealsTotal !== 0n)
     forThePreparer.push({
@@ -1785,7 +1813,9 @@ export function form1120SCsv(r: Form1120SSummary): string {
       l.line,
       l.label,
       l.amount ?? '',
-      nums(l.accounts),
+      section === 'page1' && l.line === '14' && r.taxDepreciation !== null
+        ? 'given (Form 4562)'
+        : nums(l.accounts),
       l.note ?? '',
     ]);
   return `${[

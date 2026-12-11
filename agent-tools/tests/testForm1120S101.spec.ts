@@ -1572,7 +1572,10 @@ test('GET /api/view/form-1120s-summary, as the Form 1120’s (tools r154, the le
 
 /** Product/UX words-r157 S3-2: on 3a whenever a figure is given and the books have depreciation. */
 const PART =
-  ' If the books’ depreciation includes depreciation in cost of goods sold (Form 1125-A) or on rental real estate (Form 8825), that part isn’t a difference: the preparer takes it off line 3a.';
+  ' If the books’ depreciation includes depreciation in cost of goods sold (Form 1125-A) or on rental real estate (Form 8825), that part isn’t a difference: the preparer takes it off line 3a; if it’s more than line 3a, the rest goes on line 6a.';
+/** tools r157b (Product/UX r157 build S3-1): the figure the same or more: on 6a. */
+const PART6 =
+  ' If the books’ depreciation includes depreciation in cost of goods sold (Form 1125-A) or on rental real estate (Form 8825), that part isn’t in the comparison: the preparer adds it to line 6a.';
 
 test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M-1 3a or 6a takes the difference; line 22, K-1 box 1 and the AAA follow; not given, line 14 says how', async (t) => {
   const D = await sixtyForty(t, 'Form 1120-S Depreciation Inc', [
@@ -1633,7 +1636,7 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
       [],
       [],
       [true, true],
-      'Depreciation on the return comes from Form 4562; the books’ figure is the book figure. Schedule M-1 reconciles the two.',
+      'Line 14 uses the books’ depreciation, 10000.00. Give the tax figure to use it instead.',
       [
         [A, '6000.00'],
         [B, '4000.00'],
@@ -1683,8 +1686,8 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
       '8000.00',
       ['0.00', '0.00', '10000.00', '2000.00', '2000.00', '2000.00', '8000.00'],
       [
-        `None: the tax figure given is more than the books’ depreciation (line 6a).${PART}`,
-        'The tax figure given, 12000.00, less the books’ depreciation, 10000.00.',
+        'None: the tax figure given is more than the books’ depreciation (line 6a).',
+        `The tax figure given, 12000.00, less the books’ depreciation, 10000.00.${PART6}`,
       ],
       [['6a', 'taxDepreciation', '2000.00']],
       [
@@ -1713,8 +1716,8 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
       '10000.00',
       ['0.00', '0.00', '10000.00', '0.00', '0.00', '0.00', '10000.00'],
       [
-        `None: the tax figure given equals the books’ depreciation.${PART}`,
         'None: the tax figure given equals the books’ depreciation.',
+        `None: the tax figure given equals the books’ depreciation.${PART6}`,
       ],
       [],
       [],
@@ -1788,10 +1791,48 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
     ],
     'no book depreciation: all 5,000 on 6a'
   );
-  t.equal(
-    (await read(N)).page1.find((l: Any) => l.line === '14').note,
-    null,
-    'neither: line 14 has no note'
+  const neither = await read(N);
+  t.deepEqual(
+    [
+      neither.page1.find((l: Any) => l.line === '14').note,
+      neither.forThePreparer.find((x: Any) => x.item === 'form-4562') ?? null,
+    ],
+    [
+      'The books show no depreciation. If the company has tax depreciation (Form 4562 line 22, for an S corporation already without section 179, less any on Form 1125-A or Form 8825), give it: it goes on line 14 and on Schedule M-1, line 6a.',
+      null,
+    ],
+    'neither (Product/UX r157 build S3-2): line 14 says the figure can be given; no Form 4562 item'
+  );
+
+  // tools r157b (words-r157b (4), Product/UX's condition): the books'
+  // depreciation accounts stay findable in every given case.
+  const where = async (taxDepreciation?: string) => {
+    const r = await read(D, taxDepreciation);
+    const l14 = r.page1.find((l: Any) => l.line === '14');
+    const item = r.scheduleM1.items.find((i: Any) => /epreciation/.test(i.key));
+    return [
+      l14.source,
+      l14.accounts.map((a: Any) => [a.account, a.amount]),
+      item
+        ? [item.line, item.accounts.map((a: Any) => [a.account, a.amount])]
+        : null,
+    ];
+  };
+  const books = [['Depreciation Expense', '10000.00']];
+  t.deepEqual(
+    [
+      await where(),
+      await where('7000.00'),
+      await where('12000.00'),
+      await where('10000.00'),
+    ],
+    [
+      ['books', books, null],
+      ['given', [], ['3a', books]],
+      ['given', [], ['6a', books]],
+      ['given', books, null],
+    ],
+    'line 14: books or given; differing, the accounts are on M-1’s item; equal (no item), on line 14, adding up to the figure'
   );
 
   const csvOf = async (taxDepreciation?: string) =>
@@ -1805,13 +1846,21 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
           })
         ).result as Any
       ).csv
-    )
-      .split('\n')
-      .filter((l) => l.startsWith('taxDepreciation,'));
+    ).split('\n');
+  const notGiven = await csvOf();
+  const given = await csvOf('7000.00');
+  const rowOf = (rows: string[], key: string) =>
+    rows.filter((l) => l.startsWith(key));
   t.deepEqual(
     [
-      await csvOf(),
-      await csvOf('7000.00'),
+      rowOf(notGiven, 'taxDepreciation,'),
+      rowOf(given, 'taxDepreciation,'),
+      /^page1,14,[^,]*,10000\.00,[^,]*Depreciation Expense/.test(
+        rowOf(notGiven, 'page1,14,')[0]
+      ),
+      /^page1,14,[^,]*,7000\.00,given \(Form 4562\),/.test(
+        rowOf(given, 'page1,14,')[0]
+      ),
       (await refusal(read(D, '-5')))?.slice(0, 2),
       (await refusal(read(D, '1.234')))?.slice(0, 2),
     ],
@@ -1820,10 +1869,12 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
       [
         'taxDepreciation,7000.00,,given: line 14 is this figure; Schedule M-1 reconciles the books’',
       ],
+      true,
+      true,
       ['VALIDATION_ERROR', 'taxDepreciation'],
       ['VALIDATION_ERROR', 'taxDepreciation'],
     ],
-    'the CSV says which figure line 14 used; a negative or sub-cent figure refused'
+    'the CSV says which figure line 14 used, and its source (Product/UX r157 build S4-3); a negative or sub-cent figure refused'
   );
 
   // The page reads the same figure (the shared form1120Query).
