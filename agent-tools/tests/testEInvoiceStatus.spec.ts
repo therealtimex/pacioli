@@ -582,7 +582,7 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 has
     [
       null,
       `${SYMBOL_ISSUE_TEXT.templateDigit} ${SYMBOL_CHECK_TEXT}`,
-      `The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026). ${SYMBOL_CHECK_TEXT}`,
+      `The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4 and Appendix I). ${SYMBOL_CHECK_TEXT}`,
     ],
     'tools r151: none; one fault as before; a wrong template and a short series in one sentence'
   );
@@ -641,7 +641,7 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 has
         ['templateMissing', 'seriesLength'],
         // tools r151 (Product/UX r150 S4): both faults in one sentence,
         // the rule cited once.
-        `No template (mẫu số) is set and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026: a one-digit template, then the series with each invoice’s year). ${SYMBOL_CHECK_TEXT}`,
+        `No template (mẫu số) is set and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4 and Appendix I: a one-digit template, then the series with each invoice’s year). ${SYMBOL_CHECK_TEXT}`,
       ],
       'no template and a seven-letter series: both faults, in order, then whom to check with and where the pair is set'
     );
@@ -722,7 +722,7 @@ test('core r107 (#114, tools r149): Settings refuse a template/series pair that 
     [
       'a two-digit template',
       { einvoiceTemplate: '12' },
-      /template \(mẫu số\) must be one digit from 1 to 9.*\(Circular 91\/2026\)/,
+      /template \(mẫu số\) must be one digit from 1 to 9.*\(Circular 91\/2026 Art\. 4\)/,
     ],
     ['template 0', { einvoiceTemplate: '0' }, /one digit from 1 to 9/],
     [
