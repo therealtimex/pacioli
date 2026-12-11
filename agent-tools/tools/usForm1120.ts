@@ -768,9 +768,11 @@ export async function form1120Summary(
       note:
         m1Difference === 0n
           ? 'Line 10 equals page 1, line 28. The listed lines count as 0 here; the preparer’s figures change both.'
-          : `Line 10 differs from page 1, line 28 by ${formatOwnerAmount(
-              m1Difference
-            )}: accounts on no line (${m1Unmapped.join(
+          : `Line 10 is ${formatOwnerAmount(
+              m1Difference < 0n ? -m1Difference : m1Difference
+            )} ${
+              m1Difference < 0n ? 'less' : 'more'
+            } than page 1, line 28: accounts on no line (${m1Unmapped.join(
               '; '
             )}) are in the books’ income but not on page 1. Choose their lines.`,
     },

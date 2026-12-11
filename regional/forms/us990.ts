@@ -105,9 +105,11 @@ export function fromCents(c: bigint): string {
 /**
  * core2 r142 (Product/UX r157 S4, the lead; shared with Form 1120-S): an
  * amount in a sentence an owner or preparer reads, thousands grouped and
- * two decimals: 10,000.00; -2,000.00; 0.05. `dropZeroCents`: no ".00" on
- * a whole amount (the 990's words). JSON amounts and CSV amount columns
- * stay `fromCents`.
+ * two decimals: 10,000.00; −2,000.00; 0.05. `dropZeroCents`: no ".00" on
+ * a whole amount (the 990's words; a figure with cents keeps them). A
+ * negative takes the true minus (U+2212), as the owner pages do (Product/UX
+ * words-r142 S4). Never the process locale: en-US grouping always. JSON
+ * amounts and CSV amount columns stay `fromCents`.
  */
 export function formatOwnerAmount(
   amount: bigint | string,
@@ -115,9 +117,10 @@ export function formatOwnerAmount(
 ): string {
   const c = typeof amount === 'string' ? toCents(amount) : amount;
   const [whole, frac] = fromCents(c < 0n ? -c : c).split('.');
-  return `${c < 0n ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${
-    opts.dropZeroCents && frac === '00' ? '' : `.${frac}`
-  }`;
+  return `${c < 0n ? '\u2212' : ''}${whole.replace(
+    /\B(?=(\d{3})+(?!\d))/g,
+    ','
+  )}${opts.dropZeroCents && frac === '00' ? '' : `.${frac}`}`;
 }
 
 /** The average, rounded half up to the cent, for display only. */

@@ -47,7 +47,12 @@ import {
   unmappedWhy as corpUnmappedWhy,
 } from 'regional/forms/usForm1120';
 import usAccount from 'schemas/regional/us/Account.json';
-import { formatOwnerAmount } from 'regional/forms/us990';
+import {
+  decideReturn,
+  formatOwnerAmount,
+  normallyTest,
+  toCents as cents990,
+} from 'regional/forms/us990';
 import { handleApprovalsRequest, VIEWER_VIEWS } from 'agent-tools/approverHttp';
 import { handleViewRequest, VIEW_ROUTES } from 'agent-tools/viewHttp';
 import { usLegalHolidays } from 'models/payroll/us/rates';
@@ -1170,7 +1175,7 @@ test('#102 part 2 (r139; verifier-2 r138e S3): a federal tax name that says neit
       [why1120],
       [whyC],
       [whyC],
-      'Line 10 differs from page 1, line 28 by -18,000.00: accounts on no line (Federal Taxes) are in the books’ income but not on page 1. Choose their lines.',
+      'Line 10 is 18,000.00 less than page 1, line 28: accounts on no line (Federal Taxes) are in the books’ income but not on page 1. Choose their lines.',
       [
         'unmapped,account number,account,amount,root type,why',
         `unmapped,,Federal Taxes,18000.00,Expense,"${why1120}"`,
@@ -2693,8 +2698,8 @@ test('#102 (r142; Product/UX r157 S4, the lead): formatOwnerAmount groups thousa
       '1.00',
       '999.99',
       '1,000.00',
-      '-2,000.00',
-      '-0.50',
+      '\u22122,000.00',
+      '\u22120.50',
       '1,000,000.00',
       '1,234,567.89',
     ],
@@ -2708,7 +2713,7 @@ test('#102 (r142; Product/UX r157 S4, the lead): formatOwnerAmount groups thousa
       formatOwnerAmount(123456n, { dropZeroCents: true }),
       formatOwnerAmount(0n, { dropZeroCents: true }),
     ],
-    ['250,000.00', '-18,000.50', '1,000', '1,234.56', '0'],
+    ['250,000.00', '\u221218,000.50', '1,000', '1,234.56', '0'],
     'a decimal string in; the 990’s whole dollars without .00'
   );
   // The preparer items and the schedules’ notes on the 1120.
@@ -2760,6 +2765,139 @@ test('#102 (r142; Product/UX r157 S4, the lead): formatOwnerAmount groups thousa
     ],
     ['3,000.00 of meals at 50%: 1,500.00', true, true, '1500.00'],
     'Schedule C’s sentences grouped; its amounts plain'
+  );
+  t.end();
+});
+
+test('#102 (r142b; Product/UX on words-r142): never the process locale; the CSV keeps its columns; years and form numbers untouched; the 990 keeps cents and never rounds across a limit', async (t) => {
+  // 1. The process locale (and Intl itself) changes nothing.
+  const saved = {
+    lang: process.env.LANG,
+    lcAll: process.env.LC_ALL,
+    nf: Intl.NumberFormat,
+    numLocale: Number.prototype.toLocaleString,
+    bigLocale: BigInt.prototype.toLocaleString,
+  };
+  const out: string[] = [];
+  try {
+    for (const loc of ['pl_PL.UTF-8', 'vi_VN.UTF-8']) {
+      process.env.LANG = loc;
+      process.env.LC_ALL = loc;
+      // A locale-reading formatter would print "10 000,00" / "10.000,00".
+      (Intl as Any).NumberFormat = function () {
+        throw new Error('the process locale was read');
+      };
+      Number.prototype.toLocaleString = function () {
+        return '10.000,00';
+      };
+      BigInt.prototype.toLocaleString = function () {
+        return '10.000,00';
+      };
+      out.push(formatOwnerAmount(1000000n), formatOwnerAmount('-1234.50'));
+    }
+  } finally {
+    (Intl as Any).NumberFormat = saved.nf;
+    Number.prototype.toLocaleString = saved.numLocale;
+    BigInt.prototype.toLocaleString = saved.bigLocale;
+    for (const [k, v] of [
+      ['LANG', saved.lang],
+      ['LC_ALL', saved.lcAll],
+    ] as const)
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+  }
+  t.deepEqual(
+    out,
+    ['10,000.00', '\u22121,234.50', '10,000.00', '\u22121,234.50'],
+    'pl-PL and vi-VN: still en-US grouping'
+  );
+  // 2. The CSV: a note whose only comma is an amount’s stays one column.
+  const csv = String(
+    (
+      (
+        await invokeAgentTool(A, 'get_form_1120_summary', {
+          taxYear: '2025',
+          format: 'csv',
+        })
+      ).result as Any
+    ).csv
+  );
+  const fields = (line: string) => {
+    const f: string[] = [];
+    let cur = '';
+    let q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (q && ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') q = !q;
+      else if (ch === ',' && !q) {
+        f.push(cur);
+        cur = '';
+      } else cur += ch;
+    }
+    f.push(cur);
+    return f;
+  };
+  const page1 = csv.split('\n').filter((l) => l.startsWith('page1,'));
+  const meals = page1.map(fields).find((f) => f[1] === '26');
+  t.deepEqual(
+    [[...new Set(page1.map((l) => fields(l).length))], meals?.[5], meals?.[3]],
+    [[6], 'Includes meals at 50%: 1,500.00 of 3,000.00.', '2200.00'],
+    'every page1 row has the header’s 6 columns; the note read back whole; the amount column plain'
+  );
+  // 3. Only amounts change: the year, the form and line numbers stay.
+  const e = (await summary(J)).forThePreparer.find(
+    (x: Any) => x.item === 'form-1125-e'
+  );
+  t.ok(
+    /^Total receipts are \d{1,3}(,\d{3})*\.\d\d, 500,000\.00 or more: Form 1125-E, Compensation of Officers \(Instructions for Form 1120 \(2025\), https:\/\/www\.irs\.gov\/instructions\/i1120, Line 12\)\.$/.test(
+      e?.note ?? ''
+    ),
+    `the 1125-E note: "2025", "1120", "1125-E" and "Line 12" untouched, the amounts grouped (${e?.note})`
+  );
+  // 4. The 990: cents kept, no rounding across 200,000.
+  const known = new Map([
+    [
+      2024,
+      {
+        fiscalYear: 2024,
+        amount: cents990('60000.00'),
+        source: 'stated' as const,
+      },
+    ],
+    [
+      2025,
+      {
+        fiscalYear: 2025,
+        amount: cents990('60000.00'),
+        source: 'stated' as const,
+      },
+    ],
+    [
+      2026,
+      {
+        fiscalYear: 2026,
+        amount: cents990('199999.50'),
+        source: 'stated' as const,
+      },
+    ],
+  ]);
+  const d = decideReturn({
+    fiscalYear: 2026,
+    grossReceipts: cents990('199999.50'),
+    grossReceiptsComplete: true,
+    totalAssets: cents990('100000.00'),
+    normally: normallyTest(2026, 2020, known),
+  });
+  t.deepEqual(
+    [d.returnType, d.reasons.find((r) => r.startsWith('gross receipts 1'))],
+    [
+      '990-EZ',
+      'gross receipts 199,999.50 under 200,000 and total assets 100,000 under 500,000, so 990-EZ',
+    ],
+    'the 990: 199,999.50 keeps its cents, under 200,000; whole dollars stay without .00'
   );
   t.end();
 });
