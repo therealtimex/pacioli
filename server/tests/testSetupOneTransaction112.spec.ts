@@ -233,9 +233,10 @@ const CASES: [string, Record<string, unknown>][] = [
  * Every table's rows, sorted, but created/modified, a child row's random
  * name and the instance's random ids (instanceId, deviceId).
  */
-async function digest(fyo: Fyo): Promise<string> {
+async function digest(fyo: Fyo, without: string[] = []): Promise<string> {
   const tables = Object.values(fyo.schemaMap)
     .filter((s) => s && !s.isSingle && !s.isAbstract)
+    .filter((s) => !without.includes(s!.name))
     .map((s) => s!.name)
     .sort();
   const hash = createHash('sha256');
@@ -276,9 +277,22 @@ const GATE: Record<string, string> = {
   'vn-tt99': 'fcc3310b60bb5293',
   india: '1c01140a53ba8aac',
 };
+/**
+ * core r115 (#100 P1) adds the PartnerShare table, empty at setup: each
+ * digest moves only by that table's name. GATE above still holds with it
+ * left out (`without`), and these are the digests with it.
+ */
+const GATE_R115: Record<string, string> = {
+  'us-standard': '96a9f6b6e5ff3da0',
+  'us-nonprofit': '0a085159086aefd3',
+  'vn-tt133': '12bf7dd16158c7dd',
+  'vn-tt99': '3fb91a84279e63ad',
+  india: '76584cc13b95a400',
+};
 
 test('the gate: five companies, byte for byte as before the change', async (t) => {
   const got: Record<string, string> = {};
+  const before: Record<string, string> = {};
   for (const [id, extra] of CASES) {
     const fyo = getTestFyo();
     const options = await resolveSetupWizardOptions(fyo, {
@@ -290,9 +304,17 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     } as NewCompanyOptions);
     await setupInstance(':memory:', options, fyo);
     got[id] = await digest(fyo);
+    before[id] = await digest(fyo, ['PartnerShare']);
     await fyo.close();
   }
-  t.deepEqual(got, GATE, `as recorded (${JSON.stringify(got)})`);
+  t.deepEqual(
+    before,
+    GATE,
+    `as recorded at e55daf07, the r115 table left out (${JSON.stringify(
+      before
+    )})`
+  );
+  t.deepEqual(got, GATE_R115, `as recorded (${JSON.stringify(got)})`);
   t.end();
 });
 

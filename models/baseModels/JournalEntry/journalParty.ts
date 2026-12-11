@@ -42,6 +42,18 @@
  * NOT_S_CORPORATION or NOT_A_SHAREHOLDER). The row counts in no
  * outstanding, statement, ageing or 1099 (an Equity account).
  *
+ * #100 P1 (core r115; plan-100-partnership.md §2, words-p1 with Product/UX
+ * S2-2): for a company that is a partnership on the entry's day, a line on
+ * Partners' Capital, Partners' Drawings or a guaranteed-payments account
+ * (models/partnership/accounts.ts) **must** name a partner, of any role:
+ * - on Partners' Capital and Drawings, anyone who has been a partner by
+ *   that day (a partner who left is paid out after their last day, often
+ *   in instalments), never someone not yet one;
+ * - on a guaranteed payment, a partner of that day.
+ * Otherwise refused (`PARTNER_NOT_NAMED`, `PARTNERS_NOT_RECORDED`,
+ * `NOT_A_PARTNER`, `NOT_A_PARTNER_ON_DAY`). The rows count in no
+ * outstanding, statement, ageing or 1099.
+ *
  * Lines without a party, and existing entries, are unchanged. An entry
  * posted while its line was allowed stays valid (#91 v3, postedLines).
  */
@@ -60,12 +72,29 @@ import {
 } from 'models/organizationType';
 import { SHAREHOLDER_DISTRIBUTIONS } from 'models/sCorp/accounts';
 import { holdingsOn, shareholdingHistory } from 'models/sCorp/shareholding';
+import {
+  PartnerAccountKind,
+  partnerAccountKind,
+} from 'models/partnership/accounts';
+import {
+  firstPartnerDay,
+  partnerChanges,
+  partnerShareHistory,
+  partnersOn,
+} from 'models/partnership/partners';
 import { calendarDateString } from 'models/posting/postingContent';
 
 export class JournalPartyError extends ValidationError {
   code: string;
   /** core r109: why a distribution line's party was refused. */
-  reason?: 'NOT_S_CORPORATION' | 'NOT_A_SHAREHOLDER';
+  reason?:
+    | 'NOT_S_CORPORATION'
+    | 'NOT_A_SHAREHOLDER'
+    // #100 P1: a partnership's line.
+    | 'PARTNER_NOT_NAMED'
+    | 'PARTNERS_NOT_RECORDED'
+    | 'NOT_A_PARTNER'
+    | 'NOT_A_PARTNER_ON_DAY';
   constructor(
     code: string,
     message: string,
@@ -138,6 +167,69 @@ async function distributionLine(
   return true;
 }
 
+const PARTNER_ACCOUNT_WORDS: Record<PartnerAccountKind, string> = {
+  capital: "Partners' Capital",
+  drawings: "Partners' Drawings",
+  guaranteed: 'a guaranteed-payments account',
+};
+
+/**
+ * #100 P1: a line on a partner account while the company is a partnership
+ * on the entry's day: null when it isn't (the usual rule applies), else
+ * true when its party is allowed; throws in words otherwise, also for a
+ * line with no party.
+ */
+async function partnerLine(
+  entry: Doc,
+  account: string,
+  party: string,
+  label: string
+): Promise<boolean | null> {
+  const fyo = entry.fyo;
+  const kind = await partnerAccountKind(fyo, account);
+  if (!kind) return null;
+  const day = calendarDateString(entry.date);
+  if (!day || (await organizationTypeOn(fyo, day)) !== 'partnership')
+    return null;
+  const what = PARTNER_ACCOUNT_WORDS[kind];
+  if (!party)
+    throw new JournalPartyError(
+      'JOURNAL_PARTY_NOT_ALLOWED',
+      `${label}: this row is on ${what}, so it needs the partner it belongs to. Choose the partner on the row.`,
+      'PARTNER_NOT_NAMED'
+    );
+  const changes = partnerChanges(await partnerShareHistory(fyo));
+  const now = partnersOn(changes, day);
+  const first = firstPartnerDay(changes, party);
+  if (!changes.length || (!now && !first))
+    throw new JournalPartyError(
+      'JOURNAL_PARTY_NOT_ALLOWED',
+      `${label}: this row is on ${what}, but no partners are recorded by ${day}. The owner records them first.`,
+      'PARTNERS_NOT_RECORDED'
+    );
+  const thatDay = now?.partners.map((p) => p.party) ?? [];
+  if (kind === 'guaranteed') {
+    if (thatDay.includes(party)) return true;
+    throw new JournalPartyError(
+      'JOURNAL_PARTY_NOT_ALLOWED',
+      `${label}: a guaranteed payment goes to a partner of that day, and ${party} isn't one on ${day} (${
+        thatDay.length
+          ? `partners that day: ${thatDay.join(', ')}`
+          : 'no partners that day'
+      }). Name a partner of that day, or have the owner record ${party}'s share from that day first.`,
+      'NOT_A_PARTNER_ON_DAY'
+    );
+  }
+  if (first && first <= day) return true;
+  throw new JournalPartyError(
+    'JOURNAL_PARTY_NOT_ALLOWED',
+    `${label}: this row is on ${what}, and ${party} isn't a partner by ${day} (${
+      first ? `their first day is ${first}` : 'no share is recorded for them'
+    }). Name a partner, or have the owner record ${party}'s share from that day first.`,
+    'NOT_A_PARTNER'
+  );
+}
+
 /** #44: the roots whose untyped leaves may carry a party (any role). */
 const UNTYPED_PARTY_ROOTS: readonly string[] = ['Asset', 'Liability'];
 
@@ -204,18 +296,30 @@ export async function validateJournalParties(entry: Doc) {
   const posted = await postedLines(entry);
   for (const line of (entry.accounts ?? []) as Doc[]) {
     const party = line.party as string | undefined;
-    if (!party) {
-      continue;
-    }
     const was = posted?.get(String(line.name ?? ''));
-    if (was && was.account === line.account && was.party === party) {
+    if (was && was.account === line.account && was.party === (party ?? '')) {
       continue;
     }
-
     const account = line.account as string;
     const label = `${entry.name ?? 'Journal entry'} row ${
       typeof line.idx === 'number' ? line.idx + 1 : '?'
     } (${account})`;
+    // #100 P1: a partnership's partner accounts need the partner, of any
+    // role, so this is checked with or without a party.
+    const partner = account
+      ? await partnerLine(entry, account, party ?? '', label)
+      : null;
+    if (!party) {
+      continue;
+    }
+    if (partner) {
+      if (!(await fyo.db.exists(ModelNameEnum.Party, party)))
+        throw new JournalPartyError(
+          'PARTY_NOT_FOUND',
+          `${label}: party ${party} does not exist.`
+        );
+      continue;
+    }
     const accountType = (await fyo.getValue(
       ModelNameEnum.Account,
       account,

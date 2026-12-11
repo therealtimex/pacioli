@@ -92,6 +92,13 @@ import {
   setShareholderPayrollCode,
 } from './sCorpFigures';
 import { SHAREHOLDING_KINDS } from 'models/sCorp/shareholding';
+// #100 P1 (core r115): a partnership's partners, the owner's only.
+import {
+  partnerSettings,
+  setPartnerShares,
+  withdrawPartnerShares,
+} from './partners';
+import { PARTNER_TYPES } from 'models/partnership/partners';
 import {
   AGENT_APPROVAL,
   APPROVAL_ACTIONS,
@@ -536,6 +543,46 @@ const settingsSpec = s.object({
         max: 40,
         description:
           'The change to withdraw (its approver action id, from GET shareholding.changes). Only the latest change of every party it touches can be withdrawn: withdraw later ones first. The rows stay in the history, marked withdrawn.',
+      }),
+    })
+  ),
+  // #100 P1 (core r115): a partnership's partners from a day, every partner
+  // in one change (agent-tools/partners.ts); the owner's only.
+  partnerShares: s.optional(
+    s.object({
+      date: s.date(
+        'The first day of this table of partners. The company must be a partnership that day, and the day must come after the latest change recorded.'
+      ),
+      partners: s.array(
+        s.object({
+          party: s.string({ max: 140, description: 'The partner (a party).' }),
+          profitPercent: s.money({
+            description:
+              'Their share of profit, a percentage from 0 to 100 with at most two decimals, as a string ("60", "33.33"). The partners add up to 100%.',
+          }),
+          lossPercent: s.optional(
+            s.money({
+              description:
+                'Their share of losses, when it differs from profit; otherwise the same. The partners add up to 100%.',
+            })
+          ),
+          partnerType: s.enum(
+            PARTNER_TYPES,
+            'general, limited or llc-member: what the Form 1065 preview says about self-employment, for a US preparer to check.'
+          ),
+        }),
+        { min: 1, max: 100 }
+      ),
+    })
+  ),
+  // #100 P1: withdraw the latest partners' change (named by GET
+  // partners.changes[].change), recorded.
+  withdrawPartnerShares: s.optional(
+    s.object({
+      change: s.string({
+        max: 40,
+        description:
+          'The change to withdraw (its approver action id, from GET partners.changes). Only the latest can be withdrawn. The rows stay in the history, marked withdrawn.',
       }),
     })
   ),
@@ -1533,6 +1580,7 @@ async function handleDrafting(
           ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
           ...(await shareholdingSettings(fyo, await companyToday(fyo))),
+          ...(await partnerSettings(fyo, await companyToday(fyo))),
           ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
           // #114 (agent r205): null outside Vietnam.
           einvoice: await einvoiceSettings(fyo),
@@ -1561,13 +1609,15 @@ async function handleDrafting(
     input.householdTaxStatus === undefined &&
     input.shareholding === undefined &&
     input.withdrawShareholding === undefined &&
+    input.partnerShares === undefined &&
+    input.withdrawPartnerShares === undefined &&
     input.sCorpOpeningAAA === undefined &&
     input.shareholderPayrollCode === undefined &&
     input.einvoice === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, sCorpOpeningAAA, shareholderPayrollCode or einvoice',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, sCorpOpeningAAA, shareholderPayrollCode or einvoice',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1663,6 +1713,19 @@ async function handleDrafting(
             ...input.withdrawShareholding,
             ...who,
           });
+    // #100 P1: after the type (the same request may make the company a
+    // partnership first), then a withdrawal.
+    const partnerShares =
+      input.partnerShares === undefined
+        ? null
+        : await setPartnerShares(fyo, { ...input.partnerShares, ...who });
+    const partnersWithdrawn =
+      input.withdrawPartnerShares === undefined
+        ? null
+        : await withdrawPartnerShares(fyo, {
+            ...input.withdrawPartnerShares,
+            ...who,
+          });
     // #101 part 2: after the type and shareholding (same request may make
     // the company an S corporation first).
     const openingAAA =
@@ -1692,6 +1755,7 @@ async function handleDrafting(
         ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
         ...(await shareholdingSettings(fyo, await companyToday(fyo))),
+        ...(await partnerSettings(fyo, await companyToday(fyo))),
         ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
         // #114 (agent r205): null outside Vietnam.
         einvoice: await einvoiceSettings(fyo),
@@ -1709,6 +1773,11 @@ async function handleDrafting(
       // r152b: what the shareholding request did, in words.
       ...(shares ? { shareholdingRequest: shares } : {}),
       ...(withdrawn ? { withdrawShareholdingRequest: withdrawn } : {}),
+      // #100 P1: what the partners request did, in words.
+      ...(partnerShares ? { partnerSharesRequest: partnerShares } : {}),
+      ...(partnersWithdrawn
+        ? { withdrawPartnerSharesRequest: partnersWithdrawn }
+        : {}),
       ...(openingAAA ? { sCorpOpeningAAARequest: openingAAA } : {}),
       ...(payrollCode ? { shareholderPayrollCodeRequest: payrollCode } : {}),
       ...(einvoice ? { einvoiceRequest: einvoice } : {}),
@@ -1723,6 +1792,8 @@ async function handleDrafting(
           taxStatus?.changed ||
           shares?.changed ||
           withdrawn?.changed ||
+          partnerShares?.changed ||
+          partnersWithdrawn?.changed ||
           openingAAA?.changed ||
           payrollCode?.changed ||
           einvoice?.changed
@@ -1739,6 +1810,8 @@ async function handleDrafting(
         taxStatus?.actionId ??
         shares?.actionId ??
         withdrawn?.actionId ??
+        partnerShares?.actionId ??
+        partnersWithdrawn?.actionId ??
         openingAAA?.actionId ??
         payrollCode?.actionId ??
         null,
@@ -1753,6 +1826,8 @@ async function handleDrafting(
         taxStatus?.actionId,
         shares?.actionId,
         withdrawn?.actionId,
+        partnerShares?.actionId,
+        partnersWithdrawn?.actionId,
         openingAAA?.actionId,
         payrollCode?.actionId,
       ].filter((id): id is string => Boolean(id)),
