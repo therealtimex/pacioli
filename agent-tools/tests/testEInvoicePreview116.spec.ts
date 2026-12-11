@@ -201,7 +201,7 @@ test('the preview: a proposed pair answered as a save would store and judge it, 
   const bad = await preview({ template: '0' });
   t.ok(
     String(bad.words).startsWith(
-      'Saving this pair would be refused: The template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026).'
+      'Saving this pair would be refused. The template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026 Art. 4).'
     ),
     `part 4: the save's issue text (${bad.words})`
   );
@@ -358,10 +358,10 @@ test('core r116b (the lead, Product/UX r81 S4-4): the e-invoice words cite Circu
     const cites = !['the check', 'preview_einvoice'].includes(what);
     t.ok(
       (!cites || /Circular 91\/2026/.test(text)) &&
-        !/Circular 91\/2026,? Art\.(?! 4 and Appendix I)/.test(text),
+        !/Circular 91\/2026,? Art\.(?! 4\b)/.test(text),
       `${what}: ${
         cites ? 'cites Circular 91/2026, ' : ''
-      }no article but r116c's Art. 4 and Appendix I`
+      }no article but the read Art. 4`
     );
   }
   t.end();
@@ -477,7 +477,7 @@ test('core r116c (Circular 91/2026 Art. 4 and Appendix I item 2; Product/UX’s 
     [
       null,
       ['EINVOICE_SERIES_FIRST'],
-      `Saving this pair would be refused: ${cited(first('X26TAA'))} ${
+      `Saving this pair would be refused. ${cited(first('X26TAA'))} ${
         sym.SYMBOL_CHECK_TEXT
       } Nothing is saved yet.`,
     ],
@@ -530,7 +530,7 @@ test('core r116c (core-verify r82 S4-1): no core or agent source cites an articl
     walk(dir);
   // A comment wrapped across lines is read as one line; then any article
   // after the circular's number (a comma between) but the two read ones.
-  const unread = /91\/2026,? Art\. (?!4 (?:cl\. \d+ )?and Appendix I|10\b)\S/;
+  const unread = /91\/2026,? Art\. (?!4\b|10\b)\S/;
   const found = files.filter((f) =>
     unread.test(
       readFileSync(join(root, f), 'utf8').replace(
@@ -541,6 +541,37 @@ test('core r116c (core-verify r82 S4-1): no core or agent source cites an articl
   );
   t.ok(files.length > 300, `${files.length} sources read`);
   t.deepEqual(found, [], 'none cites an unread article');
+  t.end();
+});
+
+test('core r116c (Product/UX on words-r116c): the template’s texts cite Circular 91/2026 Art. 4 (cl. 1 read); the preview says “Saving this pair would be refused.”', async (t) => {
+  for (const i of ['templateMissing', 'template', 'templateDigit'])
+    t.ok(
+      String(sym.SYMBOL_ISSUE_TEXT[i]).includes('(Circular 91/2026 Art. 4'),
+      `${i}: Art. 4`
+    );
+  await raw({ einvoiceTemplate: '1', einvoiceSeries: 'CTAA' });
+  await setSettings({ einvoiceProvider: 'fake', einvoiceFrom: '2026-05-01' });
+  for (const values of [
+    { einvoiceTemplate: '0' },
+    { einvoiceTemplate: null },
+  ]) {
+    const refused = await setSettings(values).then(
+      () => '',
+      (e: Error) => e.message
+    );
+    t.ok(
+      refused.includes('from 1 to 9 (Circular 91/2026 Art. 4)'),
+      `the save of ${JSON.stringify(values)}: Art. 4 (${refused})`
+    );
+  }
+  t.ok(
+    String((await preview({ template: '0' })).words).startsWith(
+      'Saving this pair would be refused. '
+    ),
+    'the preview: a full stop, as ui r160’s line'
+  );
+  await off();
   t.end();
 });
 
