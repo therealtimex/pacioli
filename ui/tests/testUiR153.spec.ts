@@ -1445,10 +1445,10 @@ test('ui r168 1: a Vietnamese close’s reason in vi and pl from its facts: (a),
     t.deepEqual(
       [lead(FACTS.a), lead(FACTS.b), lead(FACTS.profit), lead(FACTS.loss)],
       [
-        `${OPEN.pl} konto 5113-05 Doanh thu dịch vụ (thử nghiệm) ma teraz za rok 1 050 000, a ten zapis przenosi z niego 1 000 000.`,
+        `${OPEN.pl} konto 5113-05 Doanh thu dịch vụ (thử nghiệm) ma teraz za rok 1 050 000, ale ten zapis przenosi z niego 1 000 000.`,
         `${OPEN.pl} konto 635-05 Lỗ tỷ giá (thử nghiệm) ma teraz za rok 25 000 (po stronie Ma), czego ten zapis nie przenosi.`,
-        `${OPEN.pl} wynik roku to teraz zysk 670 000, a ten zapis przenosi zysk 620 000 z konta 911 Xác định kết quả kinh doanh na konto 4212 Lợi nhuận sau thuế chưa phân phối năm nay.`,
-        `${OPEN.pl} wynik roku to teraz strata 100 000, a ten zapis przenosi zysk 755 000 z konta 911 Xác định kết quả kinh doanh na konto 4212 Lợi nhuận sau thuế chưa phân phối năm nay.`,
+        `${OPEN.pl} wynik roku to teraz zysk 670 000, ale ten zapis przenosi zysk 620 000 z konta 911 Xác định kết quả kinh doanh na konto 4212 Lợi nhuận sau thuế chưa phân phối năm nay.`,
+        `${OPEN.pl} wynik roku to teraz strata 100 000, ale ten zapis przenosi zysk 755 000 z konta 911 Xác định kết quả kinh doanh na konto 4212 Lợi nhuận sau thuế chưa phân phối năm nay.`,
       ],
       'pl: (a), (b) with the side, the result at a profit and a loss (nominative after “to teraz”)'
     );
@@ -1677,6 +1677,259 @@ for (const lang of ['vi', 'pl'] as Lang[]) {
           .join(' ')
           .replace(/\s+/g, ' '),
         'the refusal: title, the reason in words, the Vietnamese way out'
+      );
+    } finally {
+      d.unmount();
+    }
+    t.end();
+  });
+}
+
+/* ui r170 (core2 r170; Product/UX words-r170, PRODUCTUX-words-r170) */
+const COST = { number: '6422', name: 'Chi phí quản lý doanh nghiệp' };
+const COST_FACTS = {
+  entry: 'expense',
+  ...VY,
+  accounts: [{ ...COST, now: '6000000', moved: '5000000', kind: 'expense' }],
+};
+const UNIT = [
+  { id: 'APR-0001', name: 'JV-1001', entry: 'income' },
+  { id: 'APR-0002', name: 'JV-1002', entry: 'expense' },
+  { id: 'APR-0003', name: 'JV-1003', entry: 'result' },
+  { id: 'APR-0004', name: 'JV-1004', entry: 'yearStart' },
+];
+const SINCE_COST =
+  'since it was drafted, entries in the year 2026-01-01 – 2026-12-31 were posted or cancelled, and 6422 Chi phí quản lý doanh nghiệp for the year now comes to 6,000,000, but the entry moves 5,000,000 from it';
+const UNIT_STALE = {
+  code: 'CLOSING_ENTRY_STALE',
+  since: SINCE_COST,
+  facts: COST_FACTS,
+  otherEntry: { name: 'JV-1002', entry: 'expense' },
+  closeApprovals: UNIT,
+};
+
+test('ui r170 1: the other entry named under W1 (vi, pl); r168’s own unchanged but pl “ale”; each entry’s name (W0); lists as the language says them', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const v = await import('../src/lib/vnClose');
+  const before = session.lang;
+  const sp = (x: string | undefined) => x?.replace(/[  ]/g, ' ');
+  try {
+    session.lang = 'vi';
+    t.deepEqual(
+      [
+        v.vnCloseWords(COST_FACTS as never, { named: 'JV-1002' })?.lead,
+        v.vnCloseWords(FACTS.b as never, { named: 'JV-1002' })?.lead,
+        v.vnCloseWords(FACTS.profit as never, { named: 'JV-1003' })?.lead,
+        v.vnCloseWords(FACTS.c as never, { named: 'JV-1001' })?.lead,
+      ],
+      [
+        'từ khi lập JV-1002, đã có bút toán trong năm 2026-01-01 – 2026-12-31 được ghi sổ hoặc bị hủy, và số phát sinh trong năm của tài khoản 6422 Chi phí quản lý doanh nghiệp nay là 6.000.000, nhưng JV-1002 kết chuyển 5.000.000.',
+        'từ khi lập JV-1002, đã có bút toán trong năm 2026-01-01 – 2026-12-31 được ghi sổ hoặc bị hủy, và tài khoản 635-05 Lỗ tỷ giá (thử nghiệm) hiện có số phát sinh trong năm là 25.000 (bên Có), mà JV-1002 không kết chuyển.',
+        'từ khi lập JV-1003, đã có bút toán trong năm 2026-01-01 – 2026-12-31 được ghi sổ hoặc bị hủy, và nay kết quả kinh doanh trong năm là lãi 670.000, nhưng JV-1003 kết chuyển lãi 620.000 từ 911 Xác định kết quả kinh doanh sang 4212 Lợi nhuận sau thuế chưa phân phối năm nay.',
+        'từ khi lập JV-1001, đã có bút toán trong năm 2026-01-01 – 2026-12-31 được ghi sổ hoặc bị hủy, và số liệu trong năm của 2 tài khoản khác với số JV-1001 kết chuyển:',
+      ],
+      'vi: lowercase after the colon; JV-… where it said “bút toán này” (opening and amount clause)'
+    );
+    t.deepEqual(
+      ['income', 'expense', 'both', 'result', 'yearStart'].map(
+        v.closeEntryWords
+      ),
+      [
+        'kết chuyển doanh thu sang 911',
+        'kết chuyển chi phí sang 911',
+        'kết chuyển doanh thu và chi phí sang 911',
+        'kết chuyển kết quả kinh doanh từ 911 sang 4212',
+        'kết chuyển đầu năm sau, từ 4212 sang 4211',
+      ],
+      'vi: W0'
+    );
+    session.lang = 'pl';
+    t.deepEqual(
+      [
+        sp(v.vnCloseWords(COST_FACTS as never, { named: 'JV-1002' })?.lead),
+        sp(v.vnCloseWords(FACTS.b as never, { named: 'JV-1002' })?.lead),
+        sp(v.vnCloseWords(COST_FACTS as never)?.lead),
+      ],
+      [
+        'od przygotowania JV-1002 zaksięgowano lub anulowano zapisy w roku 01.01.2026 – 31.12.2026, a konto 6422 Chi phí quản lý doanh nghiệp ma teraz za rok 6 000 000, ale zapis JV-1002 przenosi z niego 5 000 000.',
+        'od przygotowania JV-1002 zaksięgowano lub anulowano zapisy w roku 01.01.2026 – 31.12.2026, a konto 635-05 Lỗ tỷ giá (thử nghiệm) ma teraz za rok 25 000 (po stronie Ma), czego zapis JV-1002 nie przenosi.',
+        'Od przygotowania tego zapisu zaksięgowano lub anulowano zapisy w roku 01.01.2026 – 31.12.2026, a konto 6422 Chi phí quản lý doanh nghiệp ma teraz za rok 6 000 000, ale ten zapis przenosi z niego 5 000 000.',
+      ],
+      'pl: “zapis JV-…” named; r168’s own sentence with “ale” (Product/UX r168 S4)'
+    );
+    t.deepEqual(
+      [v.closeEntryWords('yearStart'), v.closeEntryWords('expense')],
+      [
+        'przeniesienie z 4212 na 4211 pierwszego dnia następnego roku',
+        'przeniesienie kosztów na 911',
+      ],
+      'pl: W0, the year start a transfer (Product/UX edit)'
+    );
+  } finally {
+    session.lang = before;
+  }
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as Lang[]).map((l) =>
+      v.andText(['APR-0002', 'APR-0003', 'APR-0004'], l)
+    ),
+    [
+      'APR-0002, APR-0003 and APR-0004',
+      'APR-0002, APR-0003 và APR-0004',
+      'APR-0002, APR-0003 i APR-0004',
+    ],
+    'the list in each language (en without a serial comma, as Product/UX writes it)'
+  );
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r170 2 (${lang}): an entry itself current, its close out of date: the title, “can’t be approved on its own”, the other entry named, its reason, and the owner’s way out with the other approvals as links`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const sp = (x: string) => x.replace(/\s+/g, ' ').trim();
+    const row = single({
+      ...POSTING,
+      id: 'APR-0001',
+      name: 'JV-1001',
+      effectiveStatus: 'stale',
+      closingStale: UNIT_STALE,
+    });
+    const { api } = fakeApi({ approval: () => row });
+    const m = await mount('ApprovalDetail.vue', 'APR-0001', api, lang);
+    const { session } = await import('../src/lib/session');
+    const { vnCloseWords } = await import('../src/lib/vnClose');
+    try {
+      for (let i = 0; i < 20 && !m.byTest('closing-stale').length; i++)
+        await settle(2);
+      session.lang = lang;
+      const box = m.one('closing-stale');
+      const reason =
+        lang === 'en'
+          ? `${SINCE_COST}.`
+          : sp(vnCloseWords(COST_FACTS as never, { named: 'JV-1002' })!.lead);
+      const wayOut = T('closeUnit.wayOut', {
+        others: {
+          en: 'APR-0002, APR-0003 and APR-0004',
+          vi: 'APR-0002, APR-0003 và APR-0004',
+          pl: 'APR-0002, APR-0003 i APR-0004',
+        }[lang],
+      });
+      t.equal(
+        flatText(box),
+        sp(
+          [
+            T('signedPosting.closingTitle'),
+            T('closeUnit.notAlone', { name: 'JV-1001' }),
+            T('closeUnit.other', {
+              name: 'JV-1002',
+              entry: T('closeUnit.entry.expense'),
+            }),
+            reason,
+            wayOut,
+          ].join(' ')
+        ),
+        'title, W1, the reason, the way out'
+      );
+      const links = m.byTest('close-unit-link');
+      t.deepEqual(
+        links.map((n) => [flatText(n), linkTo(n)]),
+        [
+          ['APR-0002', '/a/APR-0002'],
+          ['APR-0003', '/a/APR-0003'],
+          ['APR-0004', '/a/APR-0004'],
+        ],
+        'each other approval a link to its page; this one (“it”) not'
+      );
+      t.notOk(
+        flatText(box).includes('Nothing was approved'),
+        'no “Nothing was approved.” on the page (Q2)'
+      );
+    } finally {
+      m.unmount();
+    }
+    t.end();
+  });
+}
+
+for (const lang of ['vi', 'pl'] as Lang[]) {
+  test(`ui r170 3 (${lang}): the last one left reads as r168 (no links); a refused Approve: the server’s passive with every pending approval and “Nothing was approved.”`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const row = single({
+      ...POSTING,
+      id: 'APR-0004',
+      name: 'JV-1004',
+      effectiveStatus: 'stale',
+      closingStale: { ...UNIT_STALE, closeApprovals: [UNIT[3]] },
+    });
+    const { api } = fakeApi({ approval: () => row });
+    const m = await mount('ApprovalDetail.vue', 'APR-0004', api, lang);
+    try {
+      for (let i = 0; i < 20 && !m.byTest('closing-stale').length; i++)
+        await settle(2);
+      t.deepEqual(
+        [
+          m.byTest('close-unit-link').length,
+          flatText(m.one('closing-stale')).endsWith(
+            T('signedPosting.closingWayOutVn')
+          ),
+        ],
+        [0, true],
+        'one left: r168’s Vietnamese way out'
+      );
+    } finally {
+      m.unmount();
+    }
+    const one = single({ ...POSTING, id: 'APR-0001', name: 'JV-1001' });
+    const { api: api2 } = fakeApi({
+      approval: () => one,
+      decide: () => {
+        throw new ApiError(409, 'APPROVAL_STALE', 'server words', {
+          field: 'id',
+          approvalId: 'APR-0001',
+          closingStale: UNIT_STALE,
+        });
+      },
+    });
+    const d = await mount('ApprovalDetail.vue', 'APR-0001', api2, lang);
+    try {
+      await until(() => d.byTest('approve').length > 0);
+      type(d, 'reason', 'Year end checked (sample)');
+      await settle();
+      await d.click('approve');
+      await until(() => d.byTest('confirm-send').length > 0);
+      await d.click('confirm-send');
+      await until(() => d.byTest('confirm-error').length > 0);
+      const { session } = await import('../src/lib/session');
+      session.lang = lang;
+      const { vnCloseWords } = await import('../src/lib/vnClose');
+      const ids = {
+        vi: 'APR-0001, APR-0002, APR-0003 và APR-0004',
+        pl: 'APR-0001, APR-0002, APR-0003 i APR-0004',
+      }[lang as 'vi' | 'pl'];
+      t.equal(
+        d.text('confirm-error'),
+        [
+          T('signedPosting.closingTitle'),
+          T('closeUnit.notAlone', { name: 'JV-1001' }),
+          T('closeUnit.other', {
+            name: 'JV-1002',
+            entry: T('closeUnit.entry.expense'),
+          }),
+          vnCloseWords(COST_FACTS as never, { named: 'JV-1002' })!.lead,
+          translateCount(lang, 'closeUnit.refused', 4, { ids }),
+        ]
+          .join(' ')
+          .replace(/\s+/g, ' '),
+        'title, W1, the reason, the passive with all four'
+      );
+      t.ok(
+        d
+          .text('confirm-error')
+          .includes(
+            lang === 'vi'
+              ? 'Chưa có gì được duyệt.'
+              : 'Nic nie zostało zatwierdzone.'
+          ),
+        '“Nothing was approved.” at the decision'
       );
     } finally {
       d.unmount();

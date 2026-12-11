@@ -90,14 +90,36 @@ export function vnCloseFacts(c: unknown): VnCloseFacts | null {
   return f && typeof f === 'object' && typeof f.entry === 'string' ? f : null;
 }
 
+/**
+ * ui r170 (Product/UX words-r170 Q1): under "from the same close, … is out
+ * of date:" the reason is another entry's, so it names that entry where it
+ * said "this entry" (the opening, the amount clause), and starts lowercase
+ * after the colon.
+ */
+export interface VnCloseOpts {
+  /** The other entry's name (closingStale.otherEntry.name). */
+  named?: string;
+}
+
 export function vnCloseWords(
-  facts: VnCloseFacts | null | undefined
+  facts: VnCloseFacts | null | undefined,
+  opts: VnCloseOpts = {}
 ): VnCloseWords | null {
   if (!facts) return null;
-  const opening = t('vnClose.opening', {
+  const who = opts.named
+    ? {
+        entry: t('vnClose.namedEntry', { name: opts.named }),
+        entryOf: t('vnClose.namedEntryOf', { name: opts.named }),
+      }
+    : { entry: t('vnClose.thisEntry'), entryOf: t('vnClose.thisEntryOf') };
+  const raw = t('vnClose.opening', {
     from: facts.fromDate,
     to: facts.toDate,
+    entryOf: who.entryOf,
   });
+  const opening = opts.named
+    ? `${raw.charAt(0).toLocaleLowerCase()}${raw.slice(1)}`
+    : raw;
   const done = (clause: string): VnCloseWords => ({
     lead: `${opening} ${clause}`,
     lines: [],
@@ -108,6 +130,7 @@ export function vnCloseWords(
     if (!r || !isNum(r.now) || !isNum(r.moved)) return null;
     return done(
       t('vnClose.result', {
+        entry: who.entry,
         now: result(r.now, false),
         moved: result(r.moved, true),
         from: named(r.from),
@@ -139,8 +162,13 @@ export function vnCloseWords(
     const [{ a, now, moved }] = sides;
     return done(
       Number(a.moved) === 0
-        ? t('vnClose.notMoved', { account: named(a), now: now! })
+        ? t('vnClose.notMoved', {
+            account: named(a),
+            now: now!,
+            entry: who.entry,
+          })
         : t('vnClose.moved', {
+            entry: who.entry,
             account: named(a),
             now: now!,
             moved: moved!,
@@ -150,7 +178,9 @@ export function vnCloseWords(
   const shown = sides.slice(0, VN_CLOSE_LINES);
   const rest = sides.length - shown.length;
   return {
-    lead: `${opening} ${tn('vnClose.several', sides.length)}`,
+    lead: `${opening} ${tn('vnClose.several', sides.length, {
+      entry: who.entry,
+    })}`,
     lines: shown.map(({ a, now, moved }) =>
       t('vnClose.line', { account: named(a), now: now!, moved: moved! })
     ),
@@ -163,3 +193,67 @@ export function vnCloseText(w: VnCloseWords): string {
   if (!w.lines.length) return w.lead;
   return `${w.lead} ${w.lines.join('; ')}${w.more ? `; ${w.more}` : '.'}`;
 }
+
+/**
+ * ui r170 (core2 r170; Product/UX words-r170): a Vietnamese close is one
+ * unit. `otherEntry`: the entry of the same close that is really out of
+ * date (its `facts` and `since` are the reason); `closeApprovals`: every
+ * pending approval of the year's close, this one included, in the close's
+ * order.
+ */
+export type CloseEntry = 'income' | 'expense' | 'both' | 'result' | 'yearStart';
+export interface OtherEntry {
+  name: string;
+  entry: CloseEntry;
+}
+export interface CloseApproval {
+  id: string;
+  name: string;
+  entry: CloseEntry;
+}
+
+/** W0: an entry's name ("costs to 911"); a word it doesn't know as is. */
+export function closeEntryWords(entry: string): string {
+  const key = `closeUnit.entry.${entry}`;
+  const w = t(key);
+  return w === key ? entry : w;
+}
+
+/**
+ * Items as the language lists them ("A, B and C", "A, B và C", "A, B i
+ * C"), in pieces, so each item can be a link.
+ */
+export function andParts(
+  items: string[],
+  lang: string
+): { item?: string; text?: string }[] {
+  type Part = { type: string; value: string };
+  const List = (
+    Intl as unknown as {
+      ListFormat?: new (l: string, o: { type: 'conjunction' }) => {
+        formatToParts(names: string[]): Part[];
+      };
+    }
+  ).ListFormat;
+  try {
+    if (List)
+      // en: "A, B and C", as Product/UX writes it (en-GB's list, no
+      // serial comma).
+      return new List(lang === 'en' ? 'en-GB' : lang, { type: 'conjunction' })
+        .formatToParts(items)
+        .map((p) =>
+          p.type === 'element' ? { item: p.value } : { text: p.value }
+        );
+  } catch {
+    /* an unknown language: the plain list below */
+  }
+  return items.flatMap((item, i) =>
+    i ? [{ text: ', ' }, { item }] : [{ item }]
+  );
+}
+
+/** The same list as plain text. */
+export const andText = (items: string[], lang: string) =>
+  andParts(items, lang)
+    .map((p) => p.item ?? p.text)
+    .join('');

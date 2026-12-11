@@ -11,10 +11,25 @@ import { session } from '../lib/session';
 import { sinceSentence, type ClosingStale } from '../lib/view';
 import { vnCloseWords } from '../lib/vnClose';
 
-const props = defineProps<{ stale: ClosingStale }>();
+const props = defineProps<{
+  stale: ClosingStale;
+  /**
+   * ui r170 (words-r170 Q1): the reason is this other entry's, after "…
+   * is out of date:": named where it said "this entry", lowercase.
+   */
+  named?: string;
+}>();
 
 const words = computed(() =>
-  session.lang === 'en' ? null : vnCloseWords(props.stale.facts)
+  session.lang === 'en'
+    ? null
+    : vnCloseWords(props.stale.facts, { named: props.named })
+);
+/** The server's clause: a sentence, or after a colon as it comes. */
+const english = computed(() =>
+  props.named
+    ? `${props.stale.since}${/[.!?]$/.test(props.stale.since) ? '' : '.'}`
+    : sinceSentence(props.stale.since)
 );
 </script>
 
@@ -24,7 +39,7 @@ const words = computed(() =>
     lang="en"
     data-test="closing-reason"
     data-words="server"
-    >{{ sinceSentence(stale.since) }}</span
+    >{{ english }}</span
   >
   <span
     v-else-if="!words.lines.length"
