@@ -225,7 +225,7 @@ test('no template or series; a pair breaking the symbol rule: refused, each in i
   );
   t.ok(
     String(eb?.message).includes(
-      `Sales invoice ${b} would be issued as an e-invoice, but its template 0 and series CTAA don’t make a symbol: the template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026)`
+      `Sales invoice ${b} would be issued as an e-invoice, but its template 0 and series CTAA don’t make a symbol: the template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026 Art. 4)`
     ) && String(eb?.message).includes('the owner corrects them in Settings'),
     `in words: ${eb?.message}`
   );

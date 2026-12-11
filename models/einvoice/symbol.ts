@@ -62,11 +62,11 @@ const LETTER_ISSUES: SymbolIssue[] = [
 
 export const SYMBOL_ISSUE_TEXT: Record<SymbolIssue, string> = {
   templateMissing:
-    'No template (mẫu số) is set (Circular 91/2026: a one-digit template, then the series with each invoice’s year).',
+    'No template (mẫu số) is set (Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year).',
   template:
-    'The template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026).',
+    'The template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026 Art. 4).',
   templateDigit:
-    'The series starts with a digit other than the template’s (Circular 91/2026: a one-digit template, then the series), so one of the two is wrong.',
+    'The series starts with a digit other than the template’s (Circular 91/2026 Art. 4: a one-digit template, then the series), so one of the two is wrong.',
   seriesLength:
     'The series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4 and Appendix I).',
   seriesMissing: 'No series (ký hiệu) is set (Circular 91/2026).',

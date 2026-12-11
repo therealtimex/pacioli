@@ -168,7 +168,7 @@ export async function einvoicePreview(
     parts.push(storedText.replace(/^Stored as/, 'Would be stored as'));
   if (issues.length)
     parts.push(
-      `Saving this pair would be refused: ${
+      `Saving this pair would be refused. ${
         symbolIssueText(issues, series) ?? ''
       }`
     );

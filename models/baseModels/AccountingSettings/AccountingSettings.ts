@@ -199,10 +199,10 @@ export class AccountingSettings extends Doc {
     > = {
       templateMissing: () =>
         this.fyo
-          .t`No e-invoice template (mẫu số) is set: while e-invoicing is on, it must be one digit from 1 to 9 (Circular 91/2026). Each invoice prints the template, then the series with its year, such as 1 and CTAA: 1C27TAA in 2027.`,
+          .t`No e-invoice template (mẫu số) is set: while e-invoicing is on, it must be one digit from 1 to 9 (Circular 91/2026 Art. 4). Each invoice prints the template, then the series with its year, such as 1 and CTAA: 1C27TAA in 2027.`,
       template: () =>
         this.fyo
-          .t`The e-invoice template (mẫu số) must be one digit from 1 to 9 (Circular 91/2026): each invoice prints the template, then the series with its year, such as 1 and CTAA: 1C27TAA in 2027.`,
+          .t`The e-invoice template (mẫu số) must be one digit from 1 to 9 (Circular 91/2026 Art. 4): each invoice prints the template, then the series with its year, such as 1 and CTAA: 1C27TAA in 2027.`,
       templateDigit: () =>
         this.fyo.t`The e-invoice series starts with ${
           series![0]
