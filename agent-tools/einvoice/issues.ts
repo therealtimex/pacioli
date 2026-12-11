@@ -245,13 +245,24 @@ export type NotIssuedReason =
  */
 export type HeldIssue = SymbolIssue | 'seriesYear';
 
+/** core r116c's checks on a series' letters. */
+const LETTER_ISSUES: SymbolIssue[] = [
+  'seriesFirst',
+  'seriesKind',
+  'seriesLetters',
+];
+
 export function heldIssuesOf(snapshot: unknown, date: unknown): HeldIssue[] {
   const pair = signedPairOf(snapshot);
   if (!pair) return [];
   // A symbol signed (core r113 on): its pair made one for the invoice's own
-  // year, so nothing is held. The checks below give the same answer for it;
-  // this reads what was approved first.
-  if (typeof pair.symbol === 'string') return [];
+  // year. core r118 (#114 option B; words-r118): one signed before core
+  // r116c's letter checks can carry a series they now refuse (1X26TAA): it
+  // is held, as a no-symbol one is, never sent with that symbol.
+  if (typeof pair.symbol === 'string')
+    return pair.series
+      ? einvoiceSymbolOf(pair.template, pair.series).issues
+      : [];
   if (!pair.series)
     return pair.template
       ? ['seriesMissing']
@@ -268,6 +279,52 @@ export function heldIssuesOf(snapshot: unknown, date: unknown): HeldIssue[] {
     built.namedYear !== built.year
     ? ['seriesYear']
     : [];
+}
+
+/**
+ * core r118 (Product/UX S4-2): Settings' series when today's letter checks
+ * still refuse it (saved before core r116c), else null: a new invoice
+ * drafted under it would be refused too, so the owner corrects it first.
+ */
+export function refusedSettingsSeries(
+  settings: { template: string | null; series: string | null } | null
+): string | null {
+  if (!settings?.series) return null;
+  return einvoiceSymbolOf(settings.template, settings.series).issues.some((i) =>
+    LETTER_ISSUES.includes(i)
+  )
+    ? settings.series
+    : null;
+}
+
+/**
+ * core r118 (words-r118): a record queued before the hold, never sent,
+ * whose invoice's approval signed a symbol today's checks refuse: the words
+ * it is refused with at send (PACIOLI_SERIES_REFUSED), else null. The
+ * sweep's own rule (heldIssuesOf), so the two never disagree.
+ */
+async function refusedSignedSymbol(
+  fyo: Fyo,
+  invoice: string
+): Promise<string | null> {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['date', 'einvoiceSnapshot'],
+    filters: { name: invoice },
+  })) as Record<string, unknown>[];
+  const pair = signedPairOf(row?.einvoiceSnapshot);
+  if (typeof pair?.symbol !== 'string') return null;
+  if (!heldIssuesOf(row.einvoiceSnapshot, row.date).length) return null;
+  const still = refusedSettingsSeries(await einvoiceSettings(fyo));
+  const label = `${
+    fyo.schemaMap[ModelNameEnum.SalesInvoice]?.label ?? 'Sales Invoice'
+  } ${invoice}`;
+  return `${label} was approved with the symbol ${
+    pair.symbol
+  }, whose series today's checks refuse: nothing was sent. ${
+    still
+      ? `The owner corrects the series in Settings first (it is still ${still} there); then cancel it and draft it again.`
+      : 'Cancel it and draft it again under the series in Settings.'
+  }`;
 }
 
 /**
@@ -744,6 +801,27 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
       );
       return null;
     }
+    // core r118 (#114 option B): a record queued before the hold, never
+    // sent, under a signed symbol today's checks refuse: refused here. One
+    // sent before (`lookupFirst`) is looked up first, as ever, and refused
+    // only if the provider has none (below).
+    const refusedSymbol = lookupFirst
+      ? null
+      : await refusedSignedSymbol(fyo, queued.invoice);
+    if (refusedSymbol) {
+      await update(
+        fyo,
+        queued,
+        {
+          status: 'refused',
+          errorCode: 'PACIOLI_SERIES_REFUSED',
+          errorMessage: refusedSymbol,
+        },
+        'not-sent',
+        { code: 'PACIOLI_SERIES_REFUSED' }
+      );
+      return null;
+    }
     const raw = (await fyo.db.get(ISSUE, queued.name)) as { request: string };
     const rec = await update(
       fyo,
@@ -768,6 +846,28 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
     );
   let sent = false;
   if (outcome.status === 'not-found') {
+    // core r118: sent before, found nowhere at the provider: never sent
+    // again under a signed symbol today's checks refuse.
+    const refusedAfterLookup = lookupFirst
+      ? await deps.enqueue(() => refusedSignedSymbol(fyo, rec.invoice))
+      : null;
+    if (refusedAfterLookup) {
+      const looked = rec;
+      await deps.enqueue(() =>
+        update(
+          fyo,
+          looked,
+          {
+            status: 'refused',
+            errorCode: 'PACIOLI_SERIES_REFUSED',
+            errorMessage: refusedAfterLookup,
+          },
+          'not-sent',
+          { code: 'PACIOLI_SERIES_REFUSED', afterLookup: 'not-found' }
+        )
+      );
+      return;
+    }
     sent = true;
     if (lookupFirst) {
       const looked = rec;

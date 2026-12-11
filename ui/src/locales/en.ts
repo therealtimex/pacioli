@@ -1366,6 +1366,7 @@ export default language({
     'einv.code.PACIOLI_NO_PROVIDER': "Nothing was sent: the company's e-invoice provider isn't installed in Pacioli.",
     'einv.code.PACIOLI_NO_CREDENTIALS': 'Nothing was sent: the provider account isn’t set. Store the provider’s username and password in RealTimeX secrets for this company, as {user} and {password}, then try again.',
     'einv.code.PACIOLI_NOT_POSTED': 'Nothing was sent: the invoice is no longer posted in the books.',
+    'einv.code.PACIOLI_SERIES_REFUSED': 'Nothing was sent: the invoice was approved with a series that today’s checks refuse. Cancel it and draft it again under the series in Settings.',
     'einv.providerSaid': 'The provider said:',
     'einv.refusedTodo': "What to do: if the provider's words are about the account or the connection, fix that and try again. If they're about the company's e-invoice settings (the series or the template), correct them, then cancel the invoice in the books and draft it again: trying again sends what was approved. If they're about the invoice itself (a wrong buyer tax code, for example), cancel it in the books (nothing was issued) and draft it again with the right details.",
     'einv.unknownTodo': "When you try again, Pacioli first asks the provider whether it has this invoice, and sends it only if not: it's never issued twice.",

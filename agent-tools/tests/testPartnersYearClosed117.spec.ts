@@ -33,6 +33,11 @@ import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { setPeriodLock } from 'models/closing/periodLock';
+import {
+  ORGANIZATION_TYPE_CHANGE,
+  organizationTypeOn,
+} from 'models/organizationType';
 import { setPartnerShares } from '../partners';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -176,6 +181,9 @@ const submitted = async (fyo: Fyo, doc: Doc) =>
 // Product/UX's words (PRODUCTUX-words-r117.md, S3-1 and Q3).
 const closedWords = (label: string, date: string, ending: string) =>
   `${label} is dated ${date}, in the year to 2025-12-31, which is closed. Its close moved the year's result and the partners' drawings into their capital by their shares, and this entry would change them afterwards, so it can't be posted. If it belongs to that year, an approver cancels the close, approves this entry, then closes the year again. If its date is wrong, date it correctly and ask for approval again. ${ending}`;
+
+const cancelWords = (label: string, date: string, ending: string) =>
+  `${label} is dated ${date}, in the year to 2025-12-31, which is closed. Its close moved the year's result and the partners' drawings into their capital by their shares, and cancelling this would change them afterwards, so it can't be cancelled. An approver cancels the close, cancels this, then closes the year again. ${ending}`;
 
 let f: Fyo;
 let closing: Doc;
@@ -356,6 +364,39 @@ test('two closed years (2024 and 2025): a 2024 entry names both, the latest clos
   t.end();
 });
 
+test('core r118 (core-dev-2’s S4): a partnership in 2024, a C corporation from 2025: a 2024-12-15 invoice is still refused (the posted close is read, not the type)', async (t) => {
+  const h = await company('partnership', false, '2024');
+  await shares(h, '2024-01-01');
+  await je(h, '2024-03-01', [
+    ['Bank', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+  await close(h, '2024-12-31');
+  // As older books hold it (L-3 refuses this change once anything posts).
+  await h.doc
+    .getNewDoc(ORGANIZATION_TYPE_CHANGE, {
+      effectiveFrom: '2025-01-01',
+      fromType: 'partnership',
+      toType: 'c-corp',
+      approverId: 'Owner (synthetic)',
+      reason: 'incorporated (synthetic)',
+      actionId: null,
+    })
+    .sync();
+  t.equal(
+    await organizationTypeOn(h, '2025-06-01'),
+    'c-corp',
+    'a C corporation from 2025'
+  );
+  const si = await invoice(h, '2024-12-15');
+  t.equal(
+    (await caught(si.submit()))?.code,
+    'PARTNERS_YEAR_CLOSED',
+    'the 2024-12-15 invoice: refused'
+  );
+  t.end();
+});
+
 test('a company with no partnership close (a C corporation, its 2025 close posted): a 2025 expense posts', async (t) => {
   const c = await company('c-corp');
   await je(c, '2025-03-01', [
@@ -498,6 +539,13 @@ test('approvals: requested before the close, approved after it: refused at appro
   });
   await post(ModelNameEnum.PurchaseInvoice, bill.name);
 
+  // core-verify r85 S4-1: a cancel asked for before the close.
+  const cancelBefore = await run('request_approval', {
+    schemaName: ModelNameEnum.JournalEntry,
+    name: String(sale.name),
+    action: 'cancel',
+  });
+
   const plan = await planYearEndClosing(g, { toDate: '2025-12-31' });
   const [closeName] = await draftClosingEntries(g, plan);
   await post(ModelNameEnum.JournalEntry, closeName);
@@ -611,6 +659,102 @@ test('approvals: requested before the close, approved after it: refused at appro
     [batchLate?.details?.reason, batchLate?.details?.field],
     ['PARTNERS_YEAR_CLOSED', 'documents[0].name'],
     'a batch requested after the close: refused, naming the document'
+  );
+
+  // core r118 (core-verify r85 S4-1, mutant R85a): the cancel path.
+  const cancelOut = await decide(cancelBefore.approval.id);
+  t.deepEqual(
+    [
+      cancelOut.status,
+      cancelOut.payload?.details?.reason,
+      cancelOut.payload?.error,
+    ],
+    [
+      422,
+      'PARTNERS_YEAR_CLOSED',
+      cancelWords(
+        `Journal Entry ${String(sale.name)}`,
+        '2025-03-01',
+        'Nothing was cancelled.'
+      ),
+    ],
+    'a cancel asked for before the close, approved after it: refused at approve, in words'
+  );
+  const cancelLate = await caught(
+    run('request_approval', {
+      schemaName: ModelNameEnum.PurchaseInvoice,
+      name: bill.name,
+      action: 'cancel',
+    })
+  );
+  t.deepEqual(
+    [cancelLate?.details?.reason, cancelLate?.message],
+    [
+      'PARTNERS_YEAR_CLOSED',
+      cancelWords(
+        `Purchase Invoice ${String(bill.name)}`,
+        '2025-12-10',
+        'Nothing was requested.'
+      ),
+    ],
+    'a cancel asked for after the close: refused at request, in words'
+  );
+
+  // core r118 (Product/UX's r117 S4): PERIOD_LOCKED and ACCOUNT_DISABLED
+  // name the document by its type and name, at request and at the gate.
+  await setPeriodLock(g, {
+    lockDate: '2026-01-31',
+    approverId: 'Owner (synthetic)',
+    approverKind: 'human',
+    reason: 'January closed (synthetic)',
+  });
+  const cash = await accountOf(g, { accountType: 'Cash' });
+  const locked = await je(
+    g,
+    '2026-01-10',
+    [
+      [cash, 50, 0],
+      ['Bank', 0, 50],
+    ],
+    false
+  );
+  const lockedLabel = `Journal Entry ${String(
+    locked.name
+  )} is dated 2026-01-10, and the books are closed up to 2026-01-31`;
+  t.ok(
+    String(
+      (await caught(ask(ModelNameEnum.JournalEntry, String(locked.name))))
+        ?.message
+    ).startsWith(lockedLabel),
+    'PERIOD_LOCKED at request: "Journal Entry …"'
+  );
+  t.ok(
+    String((await caught(locked.submit()))?.message).startsWith(lockedLabel),
+    'PERIOD_LOCKED at the gate: "Journal Entry …"'
+  );
+  const off = await je(
+    g,
+    '2026-02-10',
+    [
+      [cash, 50, 0],
+      ['Bank', 0, 50],
+    ],
+    false
+  );
+  const cashDoc = await g.doc.getDoc(ModelNameEnum.Account, cash);
+  await cashDoc.setAndSync({ disabled: true } as never);
+  const offLabel = `Journal Entry ${String(
+    off.name
+  )} posts to the disabled account "${cash}"`;
+  t.ok(
+    String(
+      (await caught(ask(ModelNameEnum.JournalEntry, String(off.name))))?.message
+    ).startsWith(offLabel),
+    'ACCOUNT_DISABLED at request: "Journal Entry …"'
+  );
+  t.ok(
+    String((await caught(off.submit()))?.message).startsWith(offLabel),
+    'ACCOUNT_DISABLED at the gate: "Journal Entry …"'
   );
   t.end();
 });
