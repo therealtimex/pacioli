@@ -17,6 +17,10 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   accountField,
   emptyInvoiceLine,
+  canFocus,
+  firstFound,
+  withLineWords,
+  focusSelectors,
   invoiceBody,
   invoiceIssues,
   invoiceSubtotal,
@@ -43,6 +47,13 @@ import Select from '../components/ui/Select.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
 import LineDimensionPicker from '../components/LineDimensionPicker.vue';
+import LineRestrictionPicker from '../components/LineRestrictionPicker.vue';
+import {
+  invoiceRestrictionIssue,
+  keepsRestrictions,
+  readRestrictions,
+  restrictionOptions,
+} from '../lib/restrictions';
 
 const props = defineProps<{ side: InvoiceSide }>();
 
@@ -112,6 +123,57 @@ onMounted(async () => {
   }
 });
 const issueOf = (field: string) => issueText(issueAt(field));
+/** The fields a line shows its own issues at. */
+const LINE_FIELDS = [
+  'item',
+  'quantity',
+  'rate',
+  'tax',
+  'description',
+  'costCenter',
+  'project',
+  'donorRestriction',
+];
+/**
+ * ui r175 (Product/UX r174 S3): a line's issues with no field of their own
+ * on this form (the whole line, `items[0]`, such as a pricing rule while
+ * discounts are off; or a field the form doesn't have), said under the line,
+ * so a refused Save never says nothing.
+ */
+const lineIssues = (i: number) =>
+  issues.value.filter((x) => {
+    const m = /^items\[(\d+)\](?:\.(\w+))?$/.exec(x.field);
+    if (!m || Number(m[1]) !== i) return false;
+    if (m[2] === 'donorRestriction') return !offersRestriction.value;
+    return !m[2] || !LINE_FIELDS.includes(m[2]);
+  });
+
+/**
+ * ui r174 (#90, agent r219): on the US nonprofit pack, a sales line names
+ * the donor restriction its gift belongs to. The page types an item's name
+ * and doesn't know its account, so every sales line offers it; the core
+ * refuses one whose item doesn't post to income. Not on purchase lines (the
+ * core refuses those).
+ */
+const pack = computed(() => keepsRestrictions(session.companyView));
+const restrictions = ref<string[]>([]);
+const offersRestriction = computed(
+  () => props.side === 'sales' && pack.value
+);
+onMounted(async () => {
+  if (!pack.value) return;
+  try {
+    restrictions.value = restrictionOptions(
+      readRestrictions(
+        await api.view<Record<string, unknown>>(token(), 'donor-restrictions', {
+          status: 'all',
+        })
+      )
+    );
+  } catch {
+    /* none offered: the core still checks the line */
+  }
+});
 
 function addLine() {
   form.value.items.push(emptyInvoiceLine());
@@ -124,10 +186,13 @@ async function focusFirstIssue() {
   await nextTick();
   const first = issues.value[0];
   if (!first) return;
-  const el = document.querySelector<HTMLElement>(
-    `[data-field="${CSS.escape(first.field)}"] input, [data-field="${CSS.escape(
-      first.field
-    )}"] select, [data-field="${CSS.escape(first.field)}"]`
+  // ui r175 (Product/UX r174 S3): the control, then the place, then the
+  // line (lib/draftForm focusSelectors).
+  // ui r177: a match that can't take focus (a FieldError span) is passed.
+  const el = firstFound(
+    focusSelectors(first.field),
+    (sel) => document.querySelector<HTMLElement>(sel),
+    canFocus
   );
   el?.focus();
 }
@@ -158,6 +223,18 @@ async function save() {
         'items',
         err.message
       );
+      // ui r176 (agent r222): a line's refusal in the owner's words by its
+      // code; the core-added free line once, at the top.
+      issues.value = withLineWords(issues.value);
+      // ui r174 (#90): a restriction refusal on a line, at its picker.
+      const one = issues.value.length === 1 ? issues.value[0] : undefined;
+      const line = one
+        ? form.value.items[Number(/^items\[(\d+)\]/.exec(one.field)?.[1])]
+        : undefined;
+      const words = one
+        ? invoiceRestrictionIssue(err.details, one.field, line?.donorRestriction)
+        : null;
+      if (one && words) issues.value = [{ ...one, ...words }];
       if (!issues.value.length)
         refused.value = t('draft.refused', { message: err.message });
       return focusFirstIssue();
@@ -204,8 +281,16 @@ function startAnother() {
     <Alert v-if="refused" tone="error" data-test="draft-refused">{{
       refused
     }}</Alert>
-    <Alert v-if="formIssues.length" tone="error" data-test="draft-issues">
-      <p class="font-semibold">{{ t('draft.fix') }}</p>
+    <Alert
+      v-if="formIssues.length"
+      tone="error"
+      data-test="draft-issues"
+      tabindex="-1"
+    >
+      <!-- ui r176: "Fix the fields marked below" only when one is. -->
+      <p v-if="issues.length > formIssues.length" class="font-semibold">
+        {{ t('draft.fix') }}
+      </p>
       <ul class="list-disc pl-5">
         <li v-for="(i, n) in formIssues" :key="n">{{ issueText(i) }}</li>
       </ul>
@@ -383,6 +468,28 @@ function startAnother() {
               :options="dimOptions"
               :issue="issueOf"
             />
+            <LineRestrictionPicker
+              v-if="offersRestriction"
+              v-model="l.donorRestriction"
+              :prefix="`items[${i}]`"
+              :id-base="`inv-${i}`"
+              :options="restrictions"
+              :issue="issueOf"
+            />
+            <div
+              v-if="lineIssues(i).length"
+              class="draft-line-issues"
+              :data-field="`items[${i}]`"
+              tabindex="-1"
+              data-test="inv-line-issues"
+            >
+              <FieldError
+                v-for="x in lineIssues(i)"
+                :key="x.field"
+                :field="x.field"
+                >{{ issueText(x) }}</FieldError
+              >
+            </div>
           </fieldset>
           <Button
             variant="outline"

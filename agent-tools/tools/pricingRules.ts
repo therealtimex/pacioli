@@ -10,8 +10,9 @@
  * Both are master data: changing them posts nothing and needs no approval;
  * each change is an agent write with its reason.
  *
- * Not offered until stock exists (v0.4, lead's decision): "Product Discount"
- * rules, which add free items and need stock.
+ * Not offered (lead's decision): "Product Discount" rules, which add free
+ * items; invoices don't take them (a draft given one is refused on the line,
+ * PRICING_RULE_FREE_ITEMS, agent r222).
  *
  * Sales drafts apply the rules (tools/pricingApply.ts, the draft side): the
  * core picks the rule per line, and content shape 3 signs it.

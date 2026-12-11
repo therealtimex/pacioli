@@ -4906,6 +4906,10 @@ export default language({
       'Your agent now sends its agent key. Replace your approver key: anyone holding the old one can approve. Then dismiss this alert.',
     'agentAccess.dismissReplace':
       'Dismiss it once you’ve replaced your approver key.',
+    'agentAccess.askOwnerKey.alert': 'Your agent sent your approver key at {at}. Pacioli refused it here, but anyone holding that key can approve. Take it out of your agent and give the agent its agent key. Then ask the installation’s owner for a new approver key (they make it from the main company’s sign-in), and dismiss this alert.',
+    'agentAccess.askOwnerKey.connected': 'Your agent now sends its agent key. Ask the installation’s owner for a new approver key: anyone holding the old one can approve. Then dismiss this alert.',
+    'agentAccess.askOwnerKey.dismiss': 'Dismiss it once the installation’s owner has given you a new approver key.',
+    'agentAccess.closedByNewKey': 'Closed: Pacioli made a new approver key after this, so the key sent here no longer works.',
     'agentAccess.dismissWorkspace':
       'Dismiss it once this company’s agent key is only in its own workspace.',
     'agentAccess.refusedTitle': 'Refused before reaching the books',
@@ -4921,6 +4925,7 @@ export default language({
     'agentKey.connected': 'Connected: your agent sent its key at {at}.',
     'agentKey.connectedReplace':
       'Connected: your agent sent its key at {at}. Now replace your approver key.',
+    'agentKey.connectedAskOwner': 'Connected: your agent sent its key at {at}. Now ask the installation’s owner for a new approver key.',
     'agentKey.key': 'The agent key',
     'agentKey.keyWhat':
       'Show it to copy it for your agent. Each time it’s shown is recorded, with your name and reason.',
@@ -5361,7 +5366,7 @@ export default language({
     'restrictions.form.longLived': 'For long-lived assets',
     'restrictions.form.longLivedHint': 'Gifts to buy or build land, buildings or equipment: their cash is a financing inflow on the cash flow statement.',
     'restrictions.form.retired': 'Retired',
-    'restrictions.form.retiredHint': 'No new line can name it; its figures stay.',
+    'restrictions.form.retiredHint': 'No new gift can name it. What’s left can still be released or returned, and its figures stay.',
     'restrictions.form.saved.added': 'Restriction “{name}” added.',
     'restrictions.form.saved.changed': 'Restriction “{name}” changed.',
     'restrictions.form.saved.retired': 'Restriction “{name}” retired.',
@@ -5395,13 +5400,20 @@ export default language({
       'Only an income line or net assets with donor restrictions can name a restriction.',
     'restrictions.refusal.RESTRICTION_REQUIRED':
       'Net assets with donor restrictions need the restriction they belong to.',
-    'restrictions.refusal.RESTRICTION_DISABLED': '"{restriction}" is retired.',
+    'restrictions.refusal.RESTRICTION_DISABLED': '“{restriction}” is retired: no new gift can name it. If this gift is for the same purpose, bring it back first on Donor restrictions; otherwise choose the restriction the donor gave it for.',
     'restrictions.refusal.RESTRICTION_NOT_FOUND':
       '"{restriction}" doesn\'t exist.',
     'restrictions.refusal.PACK_REQUIRED':
       'Donor restrictions are for a company on the US nonprofit chart.',
     'draft.col.donorRestriction': 'Donor restriction',
     'draft.restrictionNone': 'Without donor restrictions',
+    'restrictions.invoice.notIncome': 'This line’s item doesn’t post to an income account, so it can’t name a donor restriction. Enter the gift on an item that posts to income; if this line isn’t a restricted gift, choose Without donor restrictions.',
+    'restrictions.invoice.discounted': 'A pricing rule gives this line’s item a discount, so the line can’t name a donor restriction: the restriction would record more than was given. Enter the gift on an item without a discount, at the amount actually given.',
+    'draft.lineRefusal.discountsOff': 'Pricing rule {rule} gives this item a discount, but discounts are off in this company’s accounting settings, so this line can’t be saved. Ask your agent to turn discounts on, with a discount account, or to disable the rule.',
+    'draft.lineRefusal.couponOnly': 'Pricing rule {rule} gives this item a discount only with a coupon code, and this invoice has none of its codes. Pacioli would still give the discount, so this line can’t be saved. Ask your agent to save the invoice with the rule’s coupon code, or to disable the rule.',
+    'draft.lineRefusal.freeItems': 'Pricing rule {rule} adds free items, which Pacioli doesn’t take on invoices, so this line can’t be saved. Ask your agent to disable the rule.',
+    'draft.lineRefusal.freeItemAdded': 'A pricing rule added a free item, {item}, to this invoice. Pacioli doesn’t take free items on invoices, so the invoice can’t be saved. Ask your agent to disable the rule that adds it.',
+    'draft.lineRefusal.otherUnit': 'Pricing rule {rule} prices this item per {stockUnit}, and this line’s unit is {unit}, so it can’t be saved. Ask your agent to enter this line in {stockUnit}.',
     // task 108b (issue 108): the Accounting books page.
     'nav.accountingBooks': 'Accounting books',
     'books.title': 'Accounting books',

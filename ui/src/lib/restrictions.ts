@@ -75,9 +75,13 @@ export const restrictionStatus = (v: unknown): RestrictionStatus =>
     ? (v as RestrictionStatus)
     : 'open';
 
-/** Whether a release can be drafted from the page: something left, not retired. */
-export const canRelease = (r: DonorRestriction) =>
-  !r.disabled && (toUnits(r.left) ?? 0n) > 0n;
+/**
+ * Whether a release can be drafted from the page: something left. ui r171
+ * (core2 r169d, Product/UX's PRODUCTUX-core2-r169b-retired.md): a retired
+ * one too, since retiring stops new gifts only; what's left can still be
+ * released.
+ */
+export const canRelease = (r: DonorRestriction) => (toUnits(r.left) ?? 0n) > 0n;
 
 /**
  * A journal line may name a restriction on income, and on net assets with
@@ -232,6 +236,48 @@ export function restrictionRefusal(
 }
 
 /**
+ * ui r174 (#90, core2 r169b via agent r219; Product/UX words-r174): a sales
+ * invoice line's restriction refusal, said at the line's picker
+ * (`items[i].donorRestriction`) in the invoice's words. The form has no
+ * discount field, so a restricted line's own discount (a pricing rule's,
+ * `items[i].itemDiscountPercent` / `itemDiscountAmount`) is said there too.
+ * Null for anything else (the server's words stand where it said them).
+ */
+export function invoiceRestrictionIssue(
+  details: unknown,
+  field: string,
+  restriction?: string
+): { field: string; key: string; params: Record<string, string> } | null {
+  const d = (details ?? {}) as Record<string, unknown>;
+  const at = /^items\[(\d+)\]\.(\w+)$/.exec(field);
+  if (!at) return null;
+  const picker = `items[${at[1]}].donorRestriction`;
+  if (
+    d.reason === 'RESTRICTION_NOT_ALLOWED' &&
+    (at[2] === 'itemDiscountPercent' || at[2] === 'itemDiscountAmount')
+  )
+    return {
+      field: picker,
+      key: 'restrictions.invoice.discounted',
+      params: {},
+    };
+  if (at[2] !== 'donorRestriction') return null;
+  if (d.reason === 'RESTRICTION_NOT_ALLOWED')
+    return { field: picker, key: 'restrictions.invoice.notIncome', params: {} };
+  if (d.reason === 'RESTRICTION_DISABLED') {
+    const name = d.restriction ?? restriction;
+    return name
+      ? {
+          field: picker,
+          key: 'restrictions.refusal.RESTRICTION_DISABLED',
+          params: { restriction: String(name) },
+        }
+      : null;
+  }
+  return null;
+}
+
+/**
  * The release form's field a refusal is about (`amount`, `date`, else the
  * restriction). The code first: the route names `amount` for "not yet
  * available" too (live run, v3), but it's the date that is early.
@@ -320,13 +366,29 @@ export function restrictionFormIssue(
   v: RestrictionFormValues,
   creating: boolean
 ): { field: RestrictionFormField; key: string } | null {
+  return restrictionFormIssues(v, creating)[0] ?? null;
+}
+
+/**
+ * ui r171 (Product/UX r172 S4): every field that's missing, in the form's
+ * order, so an empty Save says each at its field at once (the first gets
+ * focus).
+ */
+export function restrictionFormIssues(
+  v: RestrictionFormValues,
+  creating: boolean
+): { field: RestrictionFormField; key: string }[] {
+  const out: { field: RestrictionFormField; key: string }[] = [];
   if (creating && !v.name.trim())
-    return { field: 'name', key: 'restrictions.form.needName' };
+    out.push({ field: 'name', key: 'restrictions.form.needName' });
   if (!v.purpose.trim())
-    return { field: 'purpose', key: 'restrictions.form.needPurpose' };
+    out.push({ field: 'purpose', key: 'restrictions.form.needPurpose' });
   if (v.kind === 'Time' && !v.availableFrom)
-    return { field: 'availableFrom', key: 'restrictions.form.refusal.needDay' };
-  return null;
+    out.push({
+      field: 'availableFrom',
+      key: 'restrictions.form.refusal.needDay',
+    });
+  return out;
 }
 
 /**

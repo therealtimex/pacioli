@@ -469,6 +469,20 @@ export const previewRefuses = (p: EInvoicePreview | null) =>
   !!p && (p.symbolIssues ?? []).length > 0;
 
 /**
+ * ui r175 (the bookkeeper's v0.4.15 note): the fields the preview's issues
+ * are about (the core's codes, as refusedField reads a refusal), so each is
+ * marked invalid while the line says it would be refused.
+ */
+export function previewIssueFields(
+  p: EInvoicePreview | null
+): ('template' | 'series')[] {
+  const codes = p?.symbolIssues ?? [];
+  return (['template', 'series'] as const).filter((f) =>
+    codes.some((c) => new RegExp(f.toUpperCase()).test(String(c)))
+  );
+}
+
+/**
  * The saved pair has an issue, or is read otherwise than it's stored
  * (books from before core r116 holding "ctaa" or "C26TAA"): Product/UX Q2,
  * the line shows when the form opens.

@@ -27,6 +27,7 @@ import {
   RESTRICTION_REFUSALS,
   restrictionFormBody,
   restrictionFormIssue,
+  restrictionFormIssues,
   restrictionFormRefusal,
   restrictionFormValues,
   restrictionSavedKey,
@@ -290,6 +291,8 @@ const calls: { what: string; args: Any }[] = [];
 let refuseWith: ApiError | null = null;
 /** ui r172: what the next restriction write does: answer, or refuse. */
 let refuseForm: ApiError | null = null;
+/** ui r171 (core2 r169d): the first restriction retired, with money left. */
+let retireFirst = false;
 
 function mocks(lang: Lang, pack = true) {
   if (!sharedSession) {
@@ -327,7 +330,10 @@ function mocks(lang: Lang, pack = true) {
               throw new ApiError(400, 'VALIDATION_ERROR', 'pack', {
                 reason: 'PACK_REQUIRED',
               });
-            return { donorRestrictions: restrictions() };
+            const r = restrictions();
+            if (retireFirst)
+              r.restrictions[0] = { ...r.restrictions[0], disabled: true };
+            return { donorRestrictions: r };
           }
           if (route === 'profit-and-loss')
             return {
@@ -436,7 +442,14 @@ test('#90: the helpers', (t) => {
     canRelease({ ...v.restrictions[0], left: '0.00' }),
     'nothing left: not'
   );
-  t.notOk(canRelease({ ...v.restrictions[0], disabled: true }), 'retired: not');
+  t.ok(
+    canRelease({ ...v.restrictions[0], disabled: true }),
+    'ui r171 (core2 r169d): retired with something left: releasable (retiring stops new gifts only)'
+  );
+  t.notOk(
+    canRelease({ ...v.restrictions[0], disabled: true, left: '0.00' }),
+    'retired with nothing left: not'
+  );
   t.deepEqual(
     restrictionOptions({
       ...v,
@@ -1026,6 +1039,686 @@ test('#90: a journal line names its restriction; a refusal shows at the picker',
   t.end();
 });
 
+/* ui r174 (#90, core2 r169b via agent r219; Product/UX words-r174) */
+const invoicePage = (
+  side: 'sales' | 'purchase',
+  pack = true,
+  lang: Lang = 'en'
+) =>
+  mountPage(path.join(pages, 'NewInvoice.vue'), {
+    route: `/new/${side}-invoice`,
+    props: { side },
+    mocks: mocks(lang, pack),
+  });
+const fillInvoiceLine = async (page: Any, i: number, item: string) => {
+  const line = page.byTest('inv-line')[i];
+  const at = (id: string) =>
+    allNodes(line).find((n: Any) => n.props['data-test'] === id);
+  await setValue(at('inv-item'), item);
+  await setValue(at('inv-rate'), '250.00');
+};
+const submitInvoice = async (page: Any) => {
+  await setValue(page.byTest('inv-party')[0], 'Sample donor (synthetic)');
+  const f = allNodes(page.root).find((n) => n.tag === 'form')!;
+  await (f.props.onSubmit as (e: unknown) => Promise<void>)({
+    preventDefault() {},
+  });
+  await settle();
+};
+
+test('ui r174 1: a sales invoice line names its donor restriction; blank sends none; not on a purchase line, nor without the pack', async (t) => {
+  const m = words('en');
+  calls.length = 0;
+  refuseWith = null;
+  const page = await invoicePage('sales');
+  await settle();
+  await page.click('inv-add');
+  await fillInvoiceLine(page, 0, 'Gift (sample)');
+  await fillInvoiceLine(page, 1, 'Gala ticket (sample)');
+  const pickers = () => page.byTest('line-pick-restriction');
+  t.equal(pickers().length, 2, 'on each sales line');
+  const opts = allNodes(pickers()[0]).filter((n) => n.tag === 'option');
+  t.deepEqual(
+    [textOf(opts[0]).trim(), ...opts.slice(1).map((n) => n.props.value)],
+    [m['draft.restrictionNone'], GRANT, PLEDGE],
+    'blank: Without donor restrictions; the restrictions not retired'
+  );
+  await setValue(pickers()[0], PLEDGE);
+  await submitInvoice(page);
+  const sent = calls.find((c) => c.what === 'draft:sales-invoice');
+  t.deepEqual(
+    [
+      sent?.args.items[0].donorRestriction,
+      'donorRestriction' in (sent?.args.items[1] ?? {}),
+    ],
+    [PLEDGE, false],
+    'the restricted line carries it; the other sends none'
+  );
+  page.unmount();
+  const buy = await invoicePage('purchase');
+  await settle();
+  const onPurchase = buy.byTest('line-pick-restriction').length;
+  buy.unmount();
+  const plain = await invoicePage('sales', false);
+  await settle();
+  const withoutPack = plain.byTest('line-pick-restriction').length;
+  plain.unmount();
+  t.deepEqual(
+    [onPurchase, withoutPack],
+    [0, 0],
+    'no picker on a purchase line, nor without the pack'
+  );
+  t.end();
+});
+
+test('ui r174 2: a sales line’s restriction refusal at its picker (a retired one, in words)', async (t) => {
+  const m = words('en');
+  calls.length = 0;
+  const page = await invoicePage('sales');
+  await settle();
+  await fillInvoiceLine(page, 0, 'Gift (sample)');
+  await setValue(page.byTest('line-pick-restriction')[0], PLEDGE);
+  refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+    reason: 'RESTRICTION_DISABLED',
+    field: 'items[0].donorRestriction',
+    restriction: PLEDGE,
+  });
+  try {
+    await submitInvoice(page);
+    const at = page.where('data-field', 'items[0].donorRestriction')[0];
+    t.ok(
+      at &&
+        textOf(at).includes(
+          fill(m['restrictions.refusal.RESTRICTION_DISABLED'], {
+            restriction: PLEDGE,
+          })
+        ),
+      'said at the picker, in words'
+    );
+  } finally {
+    refuseWith = null;
+    page.unmount();
+  }
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r174 3 (${lang}): Product/UX’s words-r174 at the line’s picker: the item not on income (W1), a pricing rule’s discount (W2), a retired one (W3), each keeping the restriction first`, async (t) => {
+    const m = words(lang);
+    const cases: [Record<string, unknown>, string][] = [
+      [
+        {
+          reason: 'RESTRICTION_NOT_ALLOWED',
+          field: 'items[0].donorRestriction',
+        },
+        m['restrictions.invoice.notIncome'],
+      ],
+      [
+        {
+          reason: 'RESTRICTION_NOT_ALLOWED',
+          field: 'items[0].itemDiscountPercent',
+        },
+        m['restrictions.invoice.discounted'],
+      ],
+      [
+        {
+          reason: 'RESTRICTION_NOT_ALLOWED',
+          field: 'items[0].itemDiscountAmount',
+        },
+        m['restrictions.invoice.discounted'],
+      ],
+      [
+        { reason: 'RESTRICTION_DISABLED', field: 'items[0].donorRestriction' },
+        fill(m['restrictions.refusal.RESTRICTION_DISABLED'], {
+          restriction: PLEDGE,
+        }),
+      ],
+    ];
+    const seen: unknown[] = [];
+    for (const [details, text] of cases) {
+      const page = await invoicePage('sales', true, lang);
+      await settle();
+      await fillInvoiceLine(page, 0, 'Gift (sample)');
+      await setValue(page.byTest('line-pick-restriction')[0], PLEDGE);
+      refuseWith = new ApiError(
+        400,
+        'VALIDATION_ERROR',
+        'server words',
+        details
+      );
+      try {
+        await submitInvoice(page);
+        const at = page.where('data-field', 'items[0].donorRestriction')[0];
+        seen.push([
+          at ? textOf(at).includes(text) : false,
+          textOf(page.root).includes('server words'),
+        ]);
+      } finally {
+        refuseWith = null;
+        page.unmount();
+      }
+    }
+    t.deepEqual(
+      seen,
+      cases.map(() => [true, false]),
+      'each at the picker, in the page’s words, not the server’s'
+    );
+    t.notOk(
+      [
+        m['restrictions.invoice.notIncome'],
+        m['restrictions.invoice.discounted'],
+        m['restrictions.refusal.RESTRICTION_DISABLED'],
+      ].some((w) => w.startsWith(m['draft.restrictionNone'])),
+      'no way out leads with Without donor restrictions'
+    );
+    t.end();
+  });
+}
+
+test('ui r174 4 (Product/UX Q3): a journal line naming a retired restriction reads the same words at its picker', async (t) => {
+  const m = words('en');
+  calls.length = 0;
+  const page = await mountPage(path.join(pages, 'NewJournalEntry.vue'), {
+    route: '/new/journal-entry',
+    mocks: mocks('en'),
+  });
+  const lines = page.byTest('je-line');
+  const at = (i: number, id: string) =>
+    allNodes(lines[i]).find((n) => n.props['data-test'] === id);
+  await setValue(at(0, 'je-account'), 'Checking');
+  await setValue(at(1, 'je-account'), 'Foundation grants');
+  await setValue(at(0, 'je-debit'), '750.00');
+  await setValue(at(1, 'je-credit'), '750.00');
+  await setValue(page.byTest('line-pick-restriction')[0], PLEDGE);
+  refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+    reason: 'RESTRICTION_DISABLED',
+    field: 'lines[1].donorRestriction',
+    restriction: PLEDGE,
+  });
+  try {
+    const f = allNodes(page.root).find((n) => n.tag === 'form')!;
+    await (f.props.onSubmit as (e: unknown) => Promise<void>)({
+      preventDefault() {},
+    });
+    await settle();
+    const node = page.where('data-field', 'lines[1].donorRestriction')[0];
+    t.ok(
+      node &&
+        textOf(node).includes(
+          'is retired: no new gift can name it. If this gift is for the same purpose, bring it back first on Donor restrictions; otherwise choose the restriction the donor gave it for.'
+        ),
+      'W3 at the journal picker'
+    );
+  } finally {
+    refuseWith = null;
+    page.unmount();
+  }
+  t.end();
+});
+
+/* ui r177 (verifier-2 r150 S3-1 + S4, Product/UX r176 S4) */
+test('ui r177 1: focus passes a match that can’t take focus (the FieldError span) and ends at the top list', async (t) => {
+  const { canFocus, firstFound, focusSelectors } = await import(
+    '../src/lib/draftForm'
+  );
+  const el = (tagName: string, attrs: Record<string, string> = {}) => ({
+    tagName,
+    getAttribute: (n: string) => (n in attrs ? attrs[n] : null),
+  });
+  t.deepEqual(
+    [
+      canFocus(el('SPAN')),
+      canFocus(el('span', { 'data-field': 'items[1].unit' })),
+      canFocus(el('DIV')),
+      canFocus(el('A')),
+    ],
+    [false, false, false, false],
+    'a span, a plain div, a link without href: no'
+  );
+  t.deepEqual(
+    [
+      canFocus(el('INPUT')),
+      canFocus(el('select')),
+      canFocus(el('TEXTAREA')),
+      canFocus(el('BUTTON')),
+      canFocus(el('A', { href: '#x' })),
+      canFocus(el('DIV', { tabindex: '-1' })),
+      canFocus(el('SPAN', { tabindex: '0' })),
+    ],
+    [true, true, true, true, true, true, true],
+    'controls, a link, anything with a tabindex: yes'
+  );
+  // the page as verifier-2 saw it live, for items[1].unit
+  const page: Record<string, ReturnType<typeof el>> = {
+    '[data-field="items[1].unit"]': el('SPAN', {
+      'data-field': 'items[1].unit',
+    }),
+    '[data-field="items[1]"]': el('DIV', { tabindex: '-1' }),
+    '[data-test="draft-issues"]': el('DIV', { tabindex: '-1' }),
+  };
+  const find = (s: string) => page[s] ?? null;
+  t.equal(
+    firstFound(focusSelectors('items[1].unit'), find, canFocus),
+    page['[data-field="items[1]"]'],
+    'items[1].unit: past the span, to the line'
+  );
+  t.equal(
+    firstFound(focusSelectors('form'), find, canFocus),
+    page['[data-test="draft-issues"]'],
+    'form (the core-added line alone): the top list'
+  );
+  t.equal(
+    firstFound(focusSelectors('items[7]'), find, canFocus),
+    page['[data-test="draft-issues"]'],
+    'a place not on the page: the top list'
+  );
+  t.equal(
+    firstFound(focusSelectors('items[1].unit'), find),
+    page['[data-field="items[1].unit"]'],
+    'without canFocus it would stop at the span (what r175 did)'
+  );
+  t.end();
+});
+
+test('ui r177 2: the top list takes focus (tabindex -1) on New sales invoice and the journal entry', async (t) => {
+  const page = await invoicePage('sales', true, 'en');
+  await settle();
+  await fillInvoiceLine(page, 0, 'Gift (sample)');
+  refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+    issues: [
+      {
+        field: 'items[3]',
+        message: 'a product-discount rule added a free item (agent)',
+        code: 'PRICING_RULE_FREE_ITEMS',
+        params: { lineNumber: 4, rule: null, item: 'Gift bag (sample)' },
+      },
+    ],
+  });
+  try {
+    await submitInvoice(page);
+    t.deepEqual(
+      page.byTest('draft-issues').map((n: Any) => String(n.props.tabindex)),
+      ['-1'],
+      'invoice: the top list can take focus'
+    );
+  } finally {
+    refuseWith = null;
+    page.unmount();
+  }
+  const je = await mountPage(path.join(pages, 'NewJournalEntry.vue'), {
+    route: '/new/journal-entry',
+    mocks: mocks('en'),
+  });
+  const lines = je.byTest('je-line');
+  const pick = (i: number, k: string) =>
+    allNodes(lines[i]).find((n) => n.props['data-test'] === k);
+  await setValue(pick(0, 'je-account'), 'Checking');
+  await setValue(pick(1, 'je-account'), 'Foundation grants');
+  await setValue(pick(0, 'je-debit'), '750.00');
+  await setValue(pick(1, 'je-credit'), '750.00');
+  refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+    issues: [{ field: '', message: 'a refusal of the whole entry (agent)' }],
+  });
+  try {
+    const jeForm = allNodes(je.root).find((n) => n.tag === 'form')!;
+    await (jeForm.props.onSubmit as (e: unknown) => Promise<void>)({
+      preventDefault() {},
+    });
+    await settle();
+    t.deepEqual(
+      je.byTest('draft-issues').map((n: Any) => String(n.props.tabindex)),
+      ['-1'],
+      'journal entry: the top list can take focus'
+    );
+  } finally {
+    refuseWith = null;
+    je.unmount();
+  }
+  t.end();
+});
+
+/* ui r175 (Product/UX r174 S3s, verifier-2 r148 S3s + S4) */
+test('ui r175 1: focus goes to the field’s control, then the place, then its line', async (t) => {
+  const { focusSelectors, firstFound } = await import('../src/lib/draftForm');
+  const F = '[data-field="items[1].donorRestriction"]';
+  t.deepEqual(
+    focusSelectors('items[1].donorRestriction'),
+    [
+      `${F} input, ${F} select, ${F} textarea`,
+      F,
+      '[data-field="items[1]"]',
+      '[data-test="draft-issues"]',
+    ],
+    'the control first, the wrapper after, then the line, then the top list (ui r177)'
+  );
+  t.deepEqual(
+    focusSelectors('items[0]'),
+    [
+      '[data-field="items[0]"] input, [data-field="items[0]"] select, [data-field="items[0]"] textarea',
+      '[data-field="items[0]"]',
+      '[data-test="draft-issues"]',
+    ],
+    'a whole-line issue: its own place, no repeat'
+  );
+  t.deepEqual(focusSelectors('party').length, 3, 'not a line: three');
+  const found: string[] = [];
+  t.equal(
+    firstFound(['a', 'b', 'c'], (x) => (found.push(x), x === 'b' ? 'B' : null)),
+    'B'
+  );
+  t.deepEqual(found, ['a', 'b'], 'stops at the first found');
+  t.end();
+});
+
+test('ui r175 2: a line’s refusal with no field of its own is said under that line; a restriction refusal on line 2 at line 2’s picker, described by its sentence', async (t) => {
+  const m = words('en');
+  const twoLines = async () => {
+    const page = await invoicePage('sales');
+    await settle();
+    await page.click('inv-add');
+    await fillInvoiceLine(page, 0, 'Gift (sample)');
+    await fillInvoiceLine(page, 1, 'Raffle ticket (sample)');
+    await setValue(page.byTest('line-pick-restriction')[1], PLEDGE);
+    return page;
+  };
+  const under = (page: Any, i: number) =>
+    allNodes(page.byTest('inv-line')[i])
+      .filter((n: Any) => n.props['data-test'] === 'inv-line-issues')
+      .map((n: Any) => textOf(n).trim());
+  const cases: [Record<string, unknown>, string, [string[], string[]]][] = [
+    [
+      {
+        issues: [
+          {
+            field: 'items[0]',
+            message: 'pricing rule PRLE-1001 needs discounts on (sample)',
+          },
+        ],
+      },
+      'a whole-line refusal',
+      [['pricing rule PRLE-1001 needs discounts on (sample)'], []],
+    ],
+    [
+      {
+        issues: [
+          {
+            field: 'items[1].itemDiscountPercent',
+            message: 'a field the form lacks (sample)',
+          },
+        ],
+      },
+      'a field the form doesn’t show, on line 2',
+      [[], ['a field the form lacks (sample)']],
+    ],
+  ];
+  for (const [details, what, want] of cases) {
+    const page = await twoLines();
+    refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', details);
+    try {
+      await submitInvoice(page);
+      t.deepEqual([under(page, 0), under(page, 1)], want, what);
+    } finally {
+      refuseWith = null;
+      page.unmount();
+    }
+  }
+  const page = await twoLines();
+  refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+    reason: 'RESTRICTION_DISABLED',
+    field: 'items[1].donorRestriction',
+    restriction: PLEDGE,
+  });
+  try {
+    await submitInvoice(page);
+    const at = (i: number) =>
+      page.where('data-field', `items[${i}].donorRestriction`)[0];
+    const words3 = fill(m['restrictions.refusal.RESTRICTION_DISABLED'], {
+      restriction: PLEDGE,
+    });
+    const sel = page.byTest('line-pick-restriction')[1];
+    const err = allNodes(at(1)).find(
+      (n) => n.props['data-test'] === 'field-error'
+    );
+    t.deepEqual(
+      [
+        textOf(at(0)).includes(words3),
+        textOf(at(1)).includes(words3),
+        sel.props['aria-describedby'],
+        err?.props.id,
+        page.byTest('line-pick-restriction')[0].props['aria-describedby'] ??
+          null,
+      ],
+      [false, true, 'inv-1-dr-error', 'inv-1-dr-error', null],
+      'verifier-2 r148 S4: at line 2’s picker, not line 1’s; its select described by the sentence'
+    );
+  } finally {
+    refuseWith = null;
+    page.unmount();
+  }
+  t.end();
+});
+
+/* ui r176 (agent r222; Product/UX words-r222, words-r176) */
+test('ui r176 1: a line refusal’s code in the owner’s words; a fact missing, or a code without words, keeps the agent’s message', async (t) => {
+  const { lineRefusalWords, serverIssues, withLineWords } = await import(
+    '../src/lib/draftForm'
+  );
+  const W = (code: string, facts: Record<string, unknown>) =>
+    lineRefusalWords({ code, facts });
+  t.deepEqual(
+    [
+      W('PRICING_RULE_DISCOUNTS_OFF', {
+        lineNumber: 1,
+        rule: 'PRLE-1001',
+        kind: 'percentage',
+      }),
+      W('PRICING_RULE_COUPON_ONLY', { rule: 'PRLE-1002' }),
+      W('PRICING_RULE_FREE_ITEMS', { rule: 'PRLE-1003', item: 'Gift' }),
+      W('PRICING_RULE_FREE_ITEMS', { rule: null, item: 'Gift bag (sample)' }),
+      W('PRICING_RULE_OTHER_UNIT', {
+        rule: 'PRLE-1004',
+        unit: 'Bag',
+        stockUnit: 'kg',
+      }),
+    ],
+    [
+      { key: 'draft.lineRefusal.discountsOff', params: { rule: 'PRLE-1001' } },
+      { key: 'draft.lineRefusal.couponOnly', params: { rule: 'PRLE-1002' } },
+      { key: 'draft.lineRefusal.freeItems', params: { rule: 'PRLE-1003' } },
+      {
+        key: 'draft.lineRefusal.freeItemAdded',
+        params: { item: 'Gift bag (sample)' },
+      },
+      {
+        key: 'draft.lineRefusal.otherUnit',
+        params: { rule: 'PRLE-1004', unit: 'Bag', stockUnit: 'kg' },
+      },
+    ],
+    'each code to its words and the facts they name'
+  );
+  t.deepEqual(
+    [
+      W('PRICING_RULE_DISCOUNTS_OFF', {}),
+      W('PRICING_RULE_OTHER_UNIT', { rule: 'PRLE-1004', unit: 'Bag' }),
+      W('PRICING_RULE_FREE_ITEMS', { rule: null }),
+      W('PRICING_RULE_COUPON_NOT_KEPT', {
+        rule: 'PRLE-1002',
+        coupon: 'SPRING10',
+      }),
+      W('STOCK_LINE_ONE_LOCATION', { lineNumber: 2 }),
+      lineRefusalWords({}),
+    ],
+    [null, null, null, null, null, null],
+    'a fact missing, a code the owner can’t meet here, or none: null (the agent’s message stands)'
+  );
+  const issues = serverIssues(
+    {
+      issues: [
+        {
+          field: 'items[0]',
+          message: 'agent words 1',
+          code: 'PRICING_RULE_FREE_ITEMS',
+          params: { lineNumber: 1, rule: 'PRLE-1003' },
+        },
+        {
+          field: 'items[2]',
+          message: 'agent words 2',
+          code: 'PRICING_RULE_FREE_ITEMS',
+          params: { lineNumber: 3, rule: null, item: 'Gift bag (sample)' },
+        },
+      ],
+    },
+    [0, 2],
+    'items'
+  );
+  t.deepEqual(
+    issues.map((i) => [i.field, i.code, i.facts?.rule ?? null]),
+    [
+      ['items[0]', 'PRICING_RULE_FREE_ITEMS', 'PRLE-1003'],
+      ['form', 'PRICING_RULE_FREE_ITEMS', null],
+    ],
+    'serverIssues keeps the code and facts; a line past what was sent goes to the top (form)'
+  );
+  t.deepEqual(
+    withLineWords(issues).map((i) => [i.field, i.key]),
+    [['items[0]', 'draft.lineRefusal.freeItems']],
+    'the core-added line skipped when a line already says FREE_ITEMS with its rule'
+  );
+  t.deepEqual(
+    withLineWords(issues.slice(1)).map((i) => [i.field, i.key]),
+    [['form', 'draft.lineRefusal.freeItemAdded']],
+    'alone, it’s said at the top'
+  );
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r176 2 (${lang}): New sales invoice says a line’s refusal by its code under the line, the core-added free line at the top; a code without words keeps the agent’s message`, async (t) => {
+    const m = words(lang);
+    const run = async (issues: Any[]) => {
+      const page = await invoicePage('sales', true, lang);
+      await settle();
+      await page.click('inv-add');
+      await fillInvoiceLine(page, 0, 'Gift (sample)');
+      await fillInvoiceLine(page, 1, 'Raffle ticket (sample)');
+      refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+        issues,
+      });
+      try {
+        await submitInvoice(page);
+        const under = (i: number) =>
+          allNodes(page.byTest('inv-line')[i])
+            .filter((n: Any) => n.props['data-test'] === 'inv-line-issues')
+            .map((n: Any) => textOf(n).trim());
+        return [
+          under(0),
+          under(1),
+          page.byTest('draft-issues').map((n) => textOf(n).trim()),
+        ];
+      } finally {
+        refuseWith = null;
+        page.unmount();
+      }
+    };
+    t.deepEqual(
+      await run([
+        {
+          field: 'items[1]',
+          message: 'pricing rule PRLE-1001 takes a percentage discount (agent)',
+          code: 'PRICING_RULE_DISCOUNTS_OFF',
+          params: {
+            lineNumber: 2,
+            item: 'Raffle ticket (sample)',
+            rule: 'PRLE-1001',
+            kind: 'percentage',
+          },
+        },
+      ]),
+      [
+        [],
+        [fill(m['draft.lineRefusal.discountsOff'], { rule: 'PRLE-1001' })],
+        [],
+      ],
+      'discounts off: under line 2, in the page’s words'
+    );
+    t.deepEqual(
+      await run([
+        {
+          field: 'items[1].unit',
+          message: 'unit (agent)',
+          code: 'PRICING_RULE_OTHER_UNIT',
+          params: {
+            lineNumber: 2,
+            rule: 'PRLE-1004',
+            unit: 'Bag',
+            stockUnit: 'kg',
+          },
+        },
+      ]),
+      [
+        [],
+        [
+          fill(m['draft.lineRefusal.otherUnit'], {
+            rule: 'PRLE-1004',
+            unit: 'Bag',
+            stockUnit: 'kg',
+          }),
+        ],
+        [],
+      ],
+      'another unit (items[N].unit): under its line'
+    );
+    t.deepEqual(
+      await run([
+        {
+          field: 'items[2]',
+          message: 'a product-discount rule added a free item (agent)',
+          code: 'PRICING_RULE_FREE_ITEMS',
+          params: { lineNumber: 3, rule: null, item: 'Gift bag (sample)' },
+        },
+      ]),
+      [
+        [],
+        [],
+        [
+          fill(m['draft.lineRefusal.freeItemAdded'], {
+            item: 'Gift bag (sample)',
+          }),
+        ],
+      ],
+      'the line the core added: at the top'
+    );
+    t.deepEqual(
+      await run([
+        {
+          field: 'items[0]',
+          message: 'coupon SPRING10 was not kept (agent)',
+          code: 'PRICING_RULE_COUPON_NOT_KEPT',
+          params: { lineNumber: 1, rule: 'PRLE-1002', coupon: 'SPRING10' },
+        },
+      ]),
+      [['coupon SPRING10 was not kept (agent)'], [], []],
+      'a code without words: the agent’s message, as before'
+    );
+    t.end();
+  });
+}
+
+test('ui r176 3 (Product/UX words-r176 edit 1): vi names the pricing page’s “Chính sách giá”, the r174 sentence too', (t) => {
+  const vi = words('vi');
+  t.ok(vi['restrictions.invoice.discounted'].startsWith('Một chính sách giá'));
+  t.notOk(
+    Object.entries(vi).some(
+      ([k, v]) =>
+        (k.startsWith('draft.lineRefusal.') ||
+          k === 'restrictions.invoice.discounted') &&
+        /quy tắc giá/i.test(v)
+    ),
+    'no “quy tắc giá” left in these'
+  );
+  t.end();
+});
+
 test('#90 v3 (S3 M1): a journal line past what is left says so at its figure', async (t) => {
   const m = words('en');
   calls.length = 0;
@@ -1181,6 +1874,39 @@ const check = async (n: TestNode | undefined, on: boolean) => {
   await settle();
 };
 const flat = (x: string) => x.replace(/\s+/g, ' ').trim();
+
+test('ui r171 (core2 r169d): a retired restriction with money left still shows Release; the Retired hint says so', async (t) => {
+  retireFirst = true;
+  const m = words('en');
+  const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+    route: '/restrictions',
+    mocks: mocks('en'),
+  });
+  try {
+    const card = page.byTest('restriction')[0];
+    t.equal(
+      card?.props['data-restriction'],
+      GRANT,
+      'the retired one is listed'
+    );
+    t.equal(
+      allNodes(card).filter(
+        (n) => n.props['data-test'] === 'restriction-release'
+      ).length,
+      1,
+      'Release on its card'
+    );
+    t.equal(
+      m['restrictions.form.retiredHint'],
+      'No new gift can name it. What’s left can still be released or returned, and its figures stay.',
+      'Product/UX’s hint'
+    );
+  } finally {
+    retireFirst = false;
+    page.unmount();
+  }
+  t.end();
+});
 
 test('ui r172 1: the form’s helpers: a new one says everything, a change only what differs; the saved line; refusals at their field', (t) => {
   const pledge = restrictions().restrictions[1];
@@ -1338,6 +2064,20 @@ test('ui r172 2: the owner adds a restriction: checked first, then sent with who
       m['restrictions.form.needName']
     ),
     'the name asked for at its field'
+  );
+  t.ok(
+    textOf(page.where('data-field', 'purpose')[0]).includes(
+      m['restrictions.form.needPurpose']
+    ),
+    'ui r171 (Product/UX r172 S4): an empty Save asks for the purpose too, at once'
+  );
+  t.deepEqual(
+    restrictionFormIssues(
+      { ...restrictionFormValues(null), kind: 'Time' },
+      true
+    ).map((i) => i.field),
+    ['name', 'purpose', 'availableFrom'],
+    'ui r171: every missing field, in the form’s order'
   );
   await setValue(page.one('restriction-form-name'), 'Roof fund (sample)');
   await setValue(

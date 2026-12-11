@@ -86,11 +86,22 @@ export async function readPricing(
   const couponRules = await rulesOfCoupons(fyo, doc);
   const requestedRules = await codesByRule(fyo, requested);
   for (const [i, row] of rows.entries()) {
+    // agent r222 (Product/UX on ui r175): each refusal's code and the facts
+    // a page words it from; `message` stays the agent's.
+    const facts = (rule: string | null, more: Record<string, string> = {}) => ({
+      lineNumber: i + 1,
+      item: row.item as string,
+      rule,
+      ...more,
+    });
     if (row.isFreeItem) {
       issues.push({
         field: `items[${i}]`,
-        message:
-          'a product-discount rule added a free item; free-item rules are not supported until stock exists (v0.4)',
+        message: `a product-discount rule added a free item, ${String(
+          row.item
+        )}; free-item rules aren't taken on invoices: disable the rule`,
+        code: 'PRICING_RULE_FREE_ITEMS',
+        params: facts(null),
       });
       effects.push(null);
       continue;
@@ -111,21 +122,36 @@ export async function readPricing(
           name,
           row.item as string
         ),
+        ...(requestedRules.get(name)
+          ? {
+              code: 'PRICING_RULE_COUPON_NOT_KEPT',
+              params: facts(name, { coupon: requestedRules.get(name)! }),
+            }
+          : { code: 'PRICING_RULE_COUPON_ONLY', params: facts(name) }),
       });
     } else if (!effect) {
       issues.push({
         field: `items[${i}]`,
-        message: `pricing rule ${name} is a product discount (free items), not supported until stock exists (v0.4)`,
+        message: `pricing rule ${name} is a product discount (free items), which invoices don't take; disable the rule`,
+        code: 'PRICING_RULE_FREE_ITEMS',
+        params: facts(name),
       });
     } else if (effect.kind !== 'rate' && !discounting) {
       issues.push({
         field: `items[${i}]`,
         message: `pricing rule ${name} takes a ${effect.kind} discount, which takes effect only with discounts on: set enableDiscounting and a discountAccount with update_accounting_settings, or disable the rule`,
+        code: 'PRICING_RULE_DISCOUNTS_OFF',
+        params: facts(name, { kind: effect.kind }),
       });
     } else if (conversions[i]) {
       issues.push({
         field: `items[${i}].unit`,
         message: `pricing rule ${name} applies per stock unit; a line in another unit with a pricing rule is not supported yet. Give this line in the stock unit`,
+        code: 'PRICING_RULE_OTHER_UNIT',
+        params: facts(name, {
+          unit: (row.transferUnit as string) || '',
+          stockUnit: (row.unit as string) || '',
+        }),
       });
     }
   }

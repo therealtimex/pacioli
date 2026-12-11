@@ -9,6 +9,7 @@ import { RouterLink, useRouter } from 'vue-router';
 import {
   actionKey,
   alertReasonKey,
+  alertWordsKey,
   openAlerts,
   REPLACE_KEY_DOC,
   WORKSPACE_REASONS,
@@ -185,9 +186,9 @@ const alerts = computed(() =>
   )
 );
 const alertWords = (a: AccessAlert) =>
-  a.agentConnected
+  a.agentConnected && !a.askOwner
     ? t('agentAccess.reason.approver_key_connected')
-    : t(alertReasonKey(a)!, {
+    : t(alertWordsKey(a)!, {
         at: when(a.at),
         name: a.name,
         linkedAt: a.settledAt ? when(a.settledAt) : '',
@@ -304,7 +305,7 @@ onMounted(() => {
              replacing the approver key is what's left: the button. A link
              out (the docs), so Button's look on an anchor. -->
         <a
-          v-if="a.agentConnected"
+          v-if="a.agentConnected && !a.askOwner"
           :href="REPLACE_KEY_DOC"
           target="_blank"
           rel="noopener noreferrer"
@@ -336,8 +337,11 @@ onMounted(() => {
         <!-- tools r116 (Product/UX's new S3): a tie that ended with this
              company linked: its words say to dismiss it once the agent
              works, so there's nothing to open. -->
+        <!-- ui r175 (Product/UX r171 S3): a further company's approver
+             whose agent now sends its own key: nothing to open; the words
+             (ask the owner) and Dismiss are the next step. -->
         <Button
-          v-else-if="!a.settledAt"
+          v-else-if="!a.settledAt && !(a.agentConnected && a.askOwner)"
           :to="alertTo(a)"
           size="sm"
           data-test="home-agent-alert-action"
@@ -356,7 +360,7 @@ onMounted(() => {
            Details is there only for what it adds (Agent activity keeps the
            code). -->
       <details
-        v-if="a.reason === 'approver_key' && !a.agentConnected"
+        v-if="a.reason === 'approver_key' && !a.agentConnected && !a.askOwner"
         class="mt-2 text-sm"
         data-test="home-agent-alert-details"
       >
@@ -576,7 +580,13 @@ onMounted(() => {
           class="font-semibold"
           data-test="home-agent-dismiss-replace"
         >
-          {{ t('agentAccess.dismissReplace') }}
+          {{
+            t(
+              dismissing?.askOwner
+                ? 'agentAccess.askOwnerKey.dismiss'
+                : 'agentAccess.dismissReplace'
+            )
+          }}
         </p>
         <p
           v-else-if="

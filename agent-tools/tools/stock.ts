@@ -981,6 +981,9 @@ export const updateDraftStockDocument: WriteTool = {
         issues.push({
           field: `items[${i}]`,
           message: `a ${schemaName} line has one location and no account`,
+          // agent r222 (Product/UX on ui r175): for a page's own words.
+          code: 'STOCK_LINE_ONE_LOCATION',
+          params: { lineNumber: i + 1, item: l.item, documentType: schemaName },
         });
       }
       if (schemaName === PURCHASE_RECEIPT && l.rate === undefined) {

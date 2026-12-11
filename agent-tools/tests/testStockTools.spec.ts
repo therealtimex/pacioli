@@ -363,6 +363,28 @@ test('shipment, movements (receipt, transfer, issue, manufacture), an update', a
     [true, 5, '225.00'],
     'updated to 5'
   );
+  // agent r222 (Product/UX on ui r175): the refusal's code and facts, for
+  // a page's own words; the agent's sentence stays.
+  const oneLocation = await fails('update_draft_stock_document', {
+    schemaName: 'Shipment',
+    name: shp.name,
+    party: 'Stock Customer',
+    date: '2026-03-04',
+    items: [
+      { item: 'Valve', quantity: 5, location: 'Main Store', rate: '45.00' },
+      { item: 'Valve', quantity: 1, fromLocation: 'Main Store', rate: '45.00' },
+    ],
+  });
+  t.deepEqual(
+    (oneLocation.details?.issues as Any[]).find((i) => i.field === 'items[1]'),
+    {
+      field: 'items[1]',
+      message: 'a Shipment line has one location and no account',
+      code: 'STOCK_LINE_ONE_LOCATION',
+      params: { lineNumber: 2, item: 'Valve', documentType: 'Shipment' },
+    },
+    'STOCK_LINE_ONE_LOCATION, with its facts'
+  );
   await post('Shipment', shp.name);
 
   const badMove = await fails('create_draft_stock_movement', {

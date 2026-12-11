@@ -17,6 +17,9 @@
 import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   emptyLine,
+  canFocus,
+  firstFound,
+  focusSelectors,
   journalBody,
   journalIssues,
   journalTotals,
@@ -137,8 +140,13 @@ async function focusFirstIssue() {
   await nextTick();
   const first = issues.value[0];
   if (!first) return;
-  const el = document.querySelector<HTMLElement>(
-    `[data-field="${CSS.escape(first.field)}"] input, [data-field="${CSS.escape(first.field)}"]`
+  // ui r175 (Product/UX r174 S3): the control, then the place, then the
+  // line (lib/draftForm focusSelectors).
+  // ui r177: a match that can't take focus (a FieldError span) is passed.
+  const el = firstFound(
+    focusSelectors(first.field),
+    (sel) => document.querySelector<HTMLElement>(sel),
+    canFocus
   );
   el?.focus();
 }
@@ -232,8 +240,16 @@ function startAnother() {
     <Alert v-if="refused" tone="error" data-test="draft-refused">{{
       refused
     }}</Alert>
-    <Alert v-if="formIssues.length" tone="error" data-test="draft-issues">
-      <p class="font-semibold">{{ t('draft.fix') }}</p>
+    <Alert
+      v-if="formIssues.length"
+      tone="error"
+      data-test="draft-issues"
+      tabindex="-1"
+    >
+      <!-- ui r176: "Fix the fields marked below" only when one is. -->
+      <p v-if="issues.length > formIssues.length" class="font-semibold">
+        {{ t('draft.fix') }}
+      </p>
       <ul class="list-disc pl-5">
         <li v-for="(i, n) in formIssues" :key="n">{{ issueText(i) }}</li>
       </ul>

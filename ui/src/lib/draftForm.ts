@@ -109,6 +109,13 @@ export interface FormIssue {
   key?: string;
   message?: string;
   params?: Record<string, string | number>;
+  /**
+   * ui r176 (agent r222): the refusal's code and its facts, from
+   * `details.issues[k]`, so the page can say it in the owner's words
+   * (lineRefusalWords); the agent's message stays the fallback.
+   */
+  code?: string;
+  facts?: Record<string, unknown>;
 }
 
 /** Problems the page can see before saving; empty when it may be sent. */
@@ -228,14 +235,27 @@ export function serverIssues(
     details &&
     typeof details === 'object' &&
     Array.isArray((details as { issues?: unknown }).issues)
-      ? (details as { issues: { field?: unknown; message?: unknown }[] }).issues
+      ? (
+          details as {
+            issues: {
+              field?: unknown;
+              message?: unknown;
+              code?: unknown;
+              params?: unknown;
+            }[];
+          }
+        ).issues
       : [];
   const at = new RegExp(`^${list}\\[(\\d+)\\](.*)$`);
+  // ui r176 (Product/UX words-r222 3b): a line the page didn't send (one
+  // the core added, past what was sent) has no place on the form: '' puts
+  // it in the list at the top.
   const map = (field: string) => {
     const m = at.exec(field);
-    return m && sent[Number(m[1])] !== undefined
+    if (!m) return field;
+    return sent[Number(m[1])] !== undefined
       ? `${list}[${sent[Number(m[1])]}]${m[2]}`
-      : field;
+      : '';
   };
   // #42 P4 (lead r81): one refusal on a line's own field (a cost centre or
   // project the core refused: `details.field`, its code in
@@ -254,6 +274,10 @@ export function serverIssues(
   return issues.map((x) => ({
     field: map(String(x.field ?? '')) || 'form',
     message: String(x.message ?? ''),
+    ...(typeof x.code === 'string' && x.code ? { code: x.code } : {}),
+    ...(x.params && typeof x.params === 'object'
+      ? { facts: x.params as Record<string, unknown> }
+      : {}),
   }));
 }
 
@@ -274,6 +298,11 @@ export interface InvoiceLineForm {
   costCenter?: string;
   /** '' or missing for none. */
   project?: string;
+  /**
+   * ui r174 (#90, agent r219): a sales line's donor restriction on the US
+   * nonprofit pack; '' or missing for none (Without donor restrictions).
+   */
+  donorRestriction?: string;
 }
 
 export interface InvoiceForm {
@@ -409,12 +438,132 @@ export function invoiceBody(
       tax: l.tax.trim() || null,
       ...(l.description.trim() ? { description: l.description.trim() } : {}),
       ...lineDimensions(l),
+      // ui r174 (#90): a sales line's donor restriction, only when chosen.
+      ...(side === 'sales' && l.donorRestriction?.trim()
+        ? { donorRestriction: l.donorRestriction.trim() }
+        : {}),
     })),
     ...(form.account.trim()
       ? { [accountField(side)]: form.account.trim() }
       : {}),
     ...(form.terms.trim() ? { terms: form.terms.trim() } : {}),
   };
+}
+
+/**
+ * ui r176 (agent r222; Product/UX words-r222, words-r176): a line's refusal
+ * in the owner's words, by its code: the words' key and the facts they need.
+ * Null for a code without words (COUPON_NOT_KEPT, STOCK_LINE_ONE_LOCATION:
+ * the owner can't meet them here) or a fact missing: the agent's message
+ * stands. FREE_ITEMS with no rule is the line the core added (said at the
+ * top).
+ */
+const LINE_WORDS: Record<string, [string, string[]]> = {
+  PRICING_RULE_DISCOUNTS_OFF: ['draft.lineRefusal.discountsOff', ['rule']],
+  PRICING_RULE_COUPON_ONLY: ['draft.lineRefusal.couponOnly', ['rule']],
+  PRICING_RULE_OTHER_UNIT: [
+    'draft.lineRefusal.otherUnit',
+    ['rule', 'unit', 'stockUnit'],
+  ],
+};
+export function lineRefusalWords(
+  issue: Pick<FormIssue, 'code' | 'facts'>
+): { key: string; params: Record<string, string> } | null {
+  const f = issue.facts ?? {};
+  const fact = (k: string) =>
+    typeof f[k] === 'string' || typeof f[k] === 'number' ? String(f[k]) : '';
+  let key: string;
+  let need: string[];
+  if (issue.code === 'PRICING_RULE_FREE_ITEMS')
+    [key, need] = fact('rule')
+      ? ['draft.lineRefusal.freeItems', ['rule']]
+      : ['draft.lineRefusal.freeItemAdded', ['item']];
+  else if (issue.code && LINE_WORDS[issue.code])
+    [key, need] = LINE_WORDS[issue.code];
+  else return null;
+  const params: Record<string, string> = {};
+  for (const k of need) {
+    if (!fact(k)) return null;
+    params[k] = fact(k);
+  }
+  return { key, params };
+}
+
+/**
+ * ui r176 (Product/UX words-r222 3b): the core-added free line's refusal is
+ * said once: not when a line already says FREE_ITEMS with its rule.
+ */
+export function withLineWords(issues: FormIssue[]): FormIssue[] {
+  const ruled = issues.some(
+    (i) =>
+      i.code === 'PRICING_RULE_FREE_ITEMS' &&
+      i.field !== 'form' &&
+      typeof i.facts?.rule === 'string' &&
+      i.facts.rule
+  );
+  return issues
+    .filter(
+      (i) =>
+        !(
+          ruled &&
+          i.code === 'PRICING_RULE_FREE_ITEMS' &&
+          !(typeof i.facts?.rule === 'string' && i.facts.rule)
+        )
+    )
+    .map((i) => {
+      const w = i.key ? null : lineRefusalWords(i);
+      return w ? { ...i, ...w } : i;
+    });
+}
+
+/**
+ * ui r175 (Product/UX r174 S3, verifier-2 r148 S3 1): where focus goes for
+ * an issue, in order: the field's own control (a selector list matches in
+ * page order, so a wrapper with data-field came before its select), then
+ * the place itself, then its line (`items[2]`, `lines[2]`) for an issue on a
+ * field the form doesn't show.
+ * ui r177 (verifier-2 r150 S3-1 and S4, Product/UX r176 S4): last, the list
+ * at the top, for an issue said only there (`form`, the core-added line) or
+ * whose place isn't on the page.
+ */
+export function focusSelectors(field: string): string[] {
+  const at = (f: string) => `[data-field="${f.replace(/["\\]/g, '\\$&')}"]`;
+  const line = /^(items|lines)\[\d+\]/.exec(field)?.[0];
+  return [
+    `${at(field)} input, ${at(field)} select, ${at(field)} textarea`,
+    at(field),
+    ...(line && line !== field ? [at(line)] : []),
+    '[data-test="draft-issues"]',
+  ];
+}
+
+/**
+ * ui r177 (verifier-2 r150 S3-1): whether focus can land on an element: a
+ * control, a link with an href, or anything given a tabindex. The
+ * FieldError span that carries `data-field` can't, so the search goes on to
+ * the line.
+ */
+export function canFocus(el: {
+  tagName: string;
+  getAttribute(name: string): string | null;
+}): boolean {
+  const tag = el.tagName.toUpperCase();
+  if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(tag)) return true;
+  if (tag === 'A' && el.getAttribute('href') !== null) return true;
+  return el.getAttribute('tabindex') !== null;
+}
+
+/** The first element a selector finds, in the order given. */
+export function firstFound<T>(
+  selectors: string[],
+  find: (sel: string) => T | null,
+  ok: (el: T) => boolean = () => true
+): T | null {
+  for (const s of selectors) {
+    const el = find(s);
+    if (el && ok(el)) return el;
+  }
+  return null;
 }
 
 /** One key per Save, so a retried request never drafts twice. */
