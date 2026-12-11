@@ -58,7 +58,11 @@
  * There is no loopback exemption, the agent token is refused, and the
  * agent-tools surface refuses the approver token (see agent-tools/http.ts).
  */
-import { einvoiceSettings, setEInvoiceSymbol } from './einvoiceSettings';
+import {
+  einvoicePreview,
+  einvoiceSettings,
+  setEInvoiceSymbol,
+} from './einvoiceSettings';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import {
@@ -1584,6 +1588,9 @@ async function handleDrafting(
           ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
           // #114 (agent r205): null outside Vietnam.
           einvoice: await einvoiceSettings(fyo),
+          // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
+          // the query; an empty one clears), nothing saved; only when asked.
+          ...(await einvoicePreviewOf(fyo, request.query)),
         })),
       },
     };
@@ -1937,4 +1944,21 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
   for (const item of items)
     (item as Record<string, unknown>).claimReceipts = await claimReceiptsOf(fyo, item.schemaName, item.name);
   return described;
+}
+
+/** core r116: settings.einvoicePreview, only when the query proposes a pair. */
+async function einvoicePreviewOf(
+  fyo: Fyo,
+  query: Record<string, string | undefined> | null | undefined
+) {
+  const q = query ?? {};
+  const has = (k: string) => Object.prototype.hasOwnProperty.call(q, k);
+  if (!has('einvoiceTemplate') && !has('einvoiceSeries')) return {};
+  const value = (k: string) => (has(k) ? String(q[k] ?? '') : undefined);
+  return {
+    einvoicePreview: await einvoicePreview(fyo, {
+      template: value('einvoiceTemplate'),
+      series: value('einvoiceSeries'),
+    }),
+  };
 }
