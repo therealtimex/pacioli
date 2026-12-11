@@ -429,11 +429,7 @@ test('ui r158b 2: the read lines from the core’s symbol, year and issue codes,
         ],
         [
           pairYear('C26TAA'),
-          T('einvSettings.read.hasYear', {
-            stored: 'C26TAA',
-            year: 2026,
-            symbol: '1C26TAA',
-          }),
+          T('einvSettings.read.hasYearPlain', { stored: 'C26TAA' }),
           T('einvSettings.read.off'),
         ],
         [
@@ -441,8 +437,6 @@ test('ui r158b 2: the read lines from the core’s symbol, year and issue codes,
           T('einvSettings.read.hasYearRead', {
             stored: 'C26TAA',
             read: 'CTAA',
-            year: 2026,
-            symbol: '1C26TAA',
           }),
           T('einvSettings.read.off'),
         ],
@@ -475,6 +469,13 @@ test('ui r158b 2: the read lines from the core’s symbol, year and issue codes,
           series: '1CTAA',
           symbolIssues: ['EINVOICE_TEMPLATE_DIGIT'],
         }),
+        on({
+          template: '2',
+          series: '1C26TAA',
+          symbolIssues: ['EINVOICE_TEMPLATE_DIGIT'],
+          seriesRead: 'CTAA',
+          seriesNote: { code: 'EINVOICE_SERIES_HAS_YEAR', text: 'core words' },
+        }),
       ],
       [
         [T('einvSettings.read.noneOn')],
@@ -490,8 +491,22 @@ test('ui r158b 2: the read lines from the core’s symbol, year and issue codes,
             template: '2',
           })} ${T('einvSettings.read.onBroken')}`,
         ],
+        [
+          `${T('einvSettings.read.stored', {
+            template: '2',
+            series: '1C26TAA',
+          })} ${T('einvSettings.fault.templateDigit', {
+            series: '1C26TAA',
+            digit: '1',
+            template: '2',
+          })} ${T('einvSettings.read.onBroken')}`,
+          T('einvSettings.read.hasYearRead', {
+            stored: '1C26TAA',
+            read: 'CTAA',
+          }),
+        ],
       ],
-      `${lang}: on with no symbol: what is missing, said once (Product/UX r158 S4-1/S4-2); a broken pair “until … corrected” (S3-1)`
+      `${lang}: on with no symbol: what is missing, said once (Product/UX r158 S4-1/S4-2); a broken pair “until … corrected” (S3-1); with a series stored with its year, the note after it (verifier-2 r124 S4-1)`
     );
   }
   t.end();
@@ -723,8 +738,6 @@ test('ui r158b 5: Settings shows the card for a Vietnamese company only, with it
           T('einvSettings.read.hasYearRead', {
             stored: 'C26TAA',
             read: 'CTAA',
-            year: 2026,
-            symbol: '1C26TAA',
           }),
           'CTAA',
         ],
@@ -821,6 +834,17 @@ test('ui r158b 6: the form: behind a button with the stored pair; the browser ju
           false,
         ],
         `${lang}: a template of 0 is sent (the core judges it); its refusal in words, focused, at the template`
+      );
+      t.deepEqual(
+        [
+          page.one('einv-settings-template')?.props['aria-describedby'],
+          page.one('einv-settings-series')?.props['aria-describedby'],
+        ],
+        [
+          'einv-settings-template-help einv-settings-error',
+          'einv-settings-series-help',
+        ],
+        `${lang}: the refused field points to the alert as well as its help (Product/UX r158b S4-2)`
       );
       fill(page.one('einv-settings-template'), '2');
       fill(page.one('einv-settings-series'), 'CTBB');
@@ -974,6 +998,17 @@ test('ui r158b 7: while e-invoicing is on, the help and the line above Save; a r
         ],
         `${lang}: the core’s refusal in words, focused, the form kept, the series marked`
       );
+      t.deepEqual(
+        [
+          page.one('einv-settings-series')?.props['aria-describedby'],
+          page.one('einv-settings-template')?.props['aria-describedby'],
+        ],
+        [
+          'einv-settings-series-help einv-settings-error',
+          'einv-settings-template-help',
+        ],
+        `${lang}: the series points to the alert (S4-2)`
+      );
       page.click('einv-settings-cancel');
       await settle(4);
       t.deepEqual(
@@ -995,6 +1030,11 @@ test('ui r158b 7: while e-invoicing is on, the help and the line above Save; a r
         ],
         ['CTAA', false, false],
         `${lang}: reopened: the stored pair again, no old refusal, nothing marked`
+      );
+      t.equal(
+        page.one('einv-settings-series')?.props['aria-describedby'],
+        'einv-settings-series-help',
+        `${lang}: reopened: the help only`
       );
     } finally {
       f.restore();
@@ -1038,8 +1078,8 @@ test('ui r158 9: every new word in en, vi and pl, with the same placeholders', (
   );
   t.equal(
     keys.length,
-    48,
-    'forty-eight words (46 einvSettings + 2 on the e-invoice page; ui r158b: the series without its year)'
+    47,
+    'forty-seven words (45 einvSettings + 2 on the e-invoice page; ui r158c: the stored-with-year note says no symbol)'
   );
   const ph = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
@@ -1212,6 +1252,94 @@ test('ui r158b 10 (tools r156/r156c): an invoice approved with no symbol, in the
       ].some((x) => /server English|\{|einv\./.test(x)),
       `${lang}: no server English, no placeholders, no keys`
     );
+    // ui r158c (Product/UX r158b S3): Settings' pair as it is now makes a
+    // symbol: say so; no Settings step, no stale sentence, no link.
+    const NOW = {
+      einvoicing: {
+        on: true,
+        provider: 'fake',
+        providerInstalled: true,
+        environment: 'sandbox',
+        template: '1',
+        series: 'CTAA',
+        symbol: '1C26TAA',
+        symbolYear: 2026,
+        symbolIssues: [],
+        from: '2026-04-01',
+      },
+    };
+    const NONE_NOW = {
+      einvoicing: {
+        ...NOW.einvoicing,
+        series: null,
+        symbol: null,
+        symbolYear: null,
+      },
+    };
+    const setNow = (c: string) =>
+      T(`einv.noSymbol.now.${c}`, { year: '2026', symbol: '1C26TAA' });
+    const noSettings = (r = redo) =>
+      T('einv.noSymbol.wayOutNoSettings', { redo: r });
+    t.deepEqual(
+      [
+        of(['seriesMissing'], NOW),
+        of(['templateMissing'], NOW),
+        of(['templateMissing', 'seriesMissing'], NOW),
+        of(['templateDigit'], {
+          ...NOW,
+          heldTemplate: '2',
+          heldSeries: '1C26TAA',
+        }),
+        of(['seriesMissing'], { ...NOW, kind: 'adjusting' }),
+        of(['seriesMissing'], NONE_NOW),
+        of(['seriesMissing'], { einvoicing: { on: false } }),
+      ],
+      [
+        [
+          T('einv.noSymbol.series', { rule }),
+          setNow('series'),
+          noSettings(),
+        ].join(' '),
+        [
+          T('einv.noSymbol.template', { rule }),
+          setNow('template'),
+          noSettings(),
+        ].join(' '),
+        [T('einv.noSymbol.both', { rule }), setNow('both'), noSettings()].join(
+          ' '
+        ),
+        [
+          T('einv.noSymbol.pairNamed', {
+            template: '2',
+            series: '1C26TAA',
+            rule,
+            faults: T('einv.noSymbol.fault.templateDigit'),
+          }),
+          setNow('pair'),
+          noSettings(),
+        ].join(' '),
+        [
+          T('einv.noSymbol.series', { rule }),
+          setNow('series'),
+          noSettings(redoCn),
+        ].join(' '),
+        [T('einv.noSymbol.series', { rule }), wayOut('series'), stale].join(
+          ' '
+        ),
+        [T('einv.noSymbol.series', { rule }), wayOut('series'), stale].join(
+          ' '
+        ),
+      ],
+      `${lang}: Settings make a symbol now: said, with no Settings step and no stale sentence, for each case and a credit note (Product/UX r158b S3); Settings make none, or e-invoicing is off: the Settings step as before`
+    );
+    t.deepEqual(
+      [
+        noSymbolLinkParts(entry(['seriesMissing'], NOW) as Any, T),
+        !!noSymbolLinkParts(entry(['seriesMissing'], NONE_NOW) as Any, T),
+      ],
+      [null, true],
+      `${lang}: the owner’s link only while Settings make no symbol`
+    );
     const parts = noSymbolLinkParts(entry(['seriesMissing']) as Any, T);
     t.deepEqual(
       [
@@ -1236,8 +1364,8 @@ test('ui r158b 10 (tools r156/r156c): an invoice approved with no symbol, in the
   );
   t.equal(
     keys.length,
-    24,
-    'twenty-four words (ui r158a’s 11, r158b’s way-out pieces, signed pair and seriesYear)'
+    28,
+    'twenty-eight words (ui r158a’s 11, r158b’s way-out pieces, signed pair and seriesYear, r158c’s four “set now”)'
   );
   const ph = (x: string) => (x.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {

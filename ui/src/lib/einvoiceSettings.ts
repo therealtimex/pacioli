@@ -112,25 +112,16 @@ function pairWords(
 
 /**
  * core r113's note on a series stored with its year (Product/UX's words
- * after r113b): what it reads as (when the core says), what invoices print,
- * and that saving stores it without the year.
+ * after r113b): what it reads as (when the core says) and that saving
+ * stores it without the year.
  */
 function hasYearWords(s: EInvoiceSettings, t: T): string {
   const stored = text(s.series) ?? '';
-  if (!s.symbol || !s.symbolYear)
-    return t('einvSettings.read.hasYearPlain', { stored });
+  // ui r158c (Product/UX r158b S4-1): the pair line says the symbol; the
+  // note says only how the series is read and what saving stores.
   return s.seriesRead
-    ? t('einvSettings.read.hasYearRead', {
-        stored,
-        read: s.seriesRead,
-        year: s.symbolYear,
-        symbol: s.symbol,
-      })
-    : t('einvSettings.read.hasYear', {
-        stored,
-        year: s.symbolYear,
-        symbol: s.symbol,
-      });
+    ? t('einvSettings.read.hasYearRead', { stored, read: s.seriesRead })
+    : t('einvSettings.read.hasYearPlain', { stored });
 }
 
 /**

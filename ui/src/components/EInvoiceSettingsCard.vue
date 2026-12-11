@@ -161,7 +161,11 @@ async function save() {
             maxlength="1"
             inputmode="numeric"
             autocomplete="off"
-            aria-describedby="einv-settings-template-help"
+            :aria-describedby="
+              refused === 'template'
+                ? 'einv-settings-template-help einv-settings-error'
+                : 'einv-settings-template-help'
+            "
             :aria-invalid="refused === 'template'"
             data-test="einv-settings-template"
           />
@@ -178,7 +182,11 @@ async function save() {
             v-model="series"
             maxlength="7"
             autocomplete="off"
-            aria-describedby="einv-settings-series-help"
+            :aria-describedby="
+              refused === 'series'
+                ? 'einv-settings-series-help einv-settings-error'
+                : 'einv-settings-series-help'
+            "
             :aria-invalid="refused === 'series'"
             data-test="einv-settings-series"
           />
