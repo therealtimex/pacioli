@@ -134,7 +134,9 @@ export function noSymbolText(
       ''
     )}${
       next
-        ? `; ${nextDoc}'s symbol comes from Settings: ${next} for a date in ${built.year}`
+        ? `; ${nextDoc}'s symbol comes from Settings: ${next} for a date in ${
+            built.year ?? ''
+          }`
         : ''
     }.`;
   }
