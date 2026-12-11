@@ -114,6 +114,16 @@ const preparerTitle = (p: { item: string; line: string }) => {
   return w === preparerKey(p.item) ? p.line : w;
 };
 const page1Listed = (l: Form1120Line) => l.kind === 'listed';
+/**
+ * ui r159b (Product/UX r159a S4-1): "Schedule M-2, line 5a: 300.00" when
+ * the line names a schedule; "Line 20: …" otherwise.
+ */
+const onLine = (line: string, amount: string) => {
+  const m = /^(Schedule [^,]+), (.+)$/.exec(line);
+  return m
+    ? t('f1120.onScheduleLine', { schedule: m[1], line: m[2], amount })
+    : t('f1120.onLine', { line, amount });
+};
 </script>
 
 <template>
@@ -206,6 +216,7 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
                   v-if="l.note"
                   class="block text-xs text-text-muted"
                   data-test="note"
+                  lang="en"
                   >{{ l.note }}</span
                 >
                 <ul
@@ -277,7 +288,7 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
       >
         <li v-for="(d, i) in f.tie.differences" :key="i" :data-kind="d.kind">
           {{ diffWords(d) }}
-          <span class="block text-xs text-text-muted wrap-anywhere">{{
+          <span class="block text-xs text-text-muted wrap-anywhere" lang="en">{{
             d.why
           }}</span>
         </li>
@@ -321,7 +332,9 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
         <li v-for="u in f.unmapped" :key="u.account" :data-account="u.account">
           <span class="wrap-anywhere">{{ u.account }}</span> ·
           {{ money(u.amount) }}
-          <span class="block text-xs text-text-muted">{{ u.why }}</span>
+          <span class="block text-xs text-text-muted" lang="en">{{
+            u.why
+          }}</span>
         </li>
       </ul>
     </section>
@@ -336,7 +349,7 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
         <li v-for="o in f.outside" :key="o.account" :data-account="o.account">
           <span class="wrap-anywhere">{{ o.account }}</span> ·
           {{ money(o.amount) }}
-          <span class="block text-xs text-text-muted wrap-anywhere">{{
+          <span class="block text-xs text-text-muted wrap-anywhere" lang="en">{{
             o.why
           }}</span>
         </li>
@@ -411,7 +424,11 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
           </li>
         </ol>
       </Card>
-      <p class="text-sm" data-test="form-1120-l-tie">
+      <p
+        class="text-sm"
+        data-test="form-1120-l-tie"
+        :lang="f.scheduleL.tie.ties ? undefined : 'en'"
+      >
         {{ f.scheduleL.tie.ties ? t('f1120.lTies') : f.scheduleL.tie.note }}
       </p>
     </section>
@@ -439,9 +456,12 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
               </th>
               <td>
                 <span lang="en">{{ l.label }}</span>
-                <span v-if="l.note" class="block text-xs text-text-muted">{{
-                  l.note
-                }}</span>
+                <span
+                  v-if="l.note"
+                  class="block text-xs text-text-muted"
+                  lang="en"
+                  >{{ l.note }}</span
+                >
               </td>
               <td class="num whitespace-nowrap">
                 <Badge
@@ -495,6 +515,14 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
               </th>
               <td>
                 <span lang="en">{{ l.label }}</span>
+                <!-- core2 r155 (Product/UX r155 S3-1): line 1's note. -->
+                <span
+                  v-if="l.note"
+                  class="block text-xs text-text-muted"
+                  data-test="form-1120-m2-line-note"
+                  lang="en"
+                  >{{ l.note }}</span
+                >
               </td>
               <td class="num whitespace-nowrap">{{ money(l.amount) }}</td>
             </tr>
@@ -506,7 +534,19 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
         class="list-disc space-y-1 pl-5 text-sm"
         data-test="form-1120-m2-items"
       >
-        <li v-for="(i, n) in f.scheduleM2.items" :key="n" :data-line="i.line">
+        <li
+          v-for="(i, n) in f.scheduleM2.items"
+          :key="n"
+          :data-line="i.line"
+          :data-counted="i.counted === false ? 'no' : undefined"
+        >
+          <!-- core2 r153: paid and counted in an earlier year; listed only. -->
+          <span
+            v-if="i.counted === false"
+            class="font-semibold"
+            data-test="form-1120-m2-not-counted"
+            >{{ t('f1120.m2NotCounted') }} ·
+          </span>
           {{
             t('f1120.m2Item', {
               line: i.line,
@@ -517,7 +557,7 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
             })
           }}
           <span v-if="i.party" class="block text-xs">{{ i.party }}</span>
-          <span v-if="i.note" class="block text-xs text-text-muted">{{
+          <span v-if="i.note" class="block text-xs text-text-muted" lang="en">{{
             i.note
           }}</span>
         </li>
@@ -529,6 +569,17 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
             : t('f1120.m2Ties')
         }}
       </p>
+      <!-- core2 r156 (Product/UX r155 S3-1): the tie's reasons after the
+           page's own opener; the note is never cut. -->
+      <ul
+        v-if="f.scheduleM2.tie.reasons?.length"
+        class="list-disc space-y-1 pl-5 text-sm"
+        data-test="form-1120-m2-reasons"
+      >
+        <li v-for="(r, n) in f.scheduleM2.tie.reasons" :key="n" lang="en">
+          {{ r }}
+        </li>
+      </ul>
       <div
         v-if="fromLastYear && fromLastYear.payments.length"
         class="space-y-1"
@@ -546,7 +597,7 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
             }}
           </li>
         </ul>
-        <p v-if="fromLastYear.note" class="text-xs text-text-muted">
+        <p v-if="fromLastYear.note" class="text-xs text-text-muted" lang="en">
           {{ fromLastYear.note }}
         </p>
       </div>
@@ -606,7 +657,9 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
         <p class="text-sm font-semibold" data-test="form-1120-et-total">
           {{ t('f1120.estimatedTotal', { amount: money(et.total) }) }}
         </p>
-        <p class="text-xs text-text-muted wrap-anywhere">{{ et.note }}</p>
+        <p class="text-xs text-text-muted wrap-anywhere" lang="en">
+          {{ et.note }}
+        </p>
       </template>
       <div
         v-if="et.earlierYear.payments.length"
@@ -655,9 +708,11 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
         <li v-for="p in f.forThePreparer" :key="p.item" :data-item="p.item">
           <span class="font-semibold">{{ preparerTitle(p) }}</span>
           <template v-if="p.amount !== null">
-            · {{ t('f1120.onLine', { line: p.line, amount: money(p.amount) }) }}
+            · {{ onLine(p.line, money(p.amount)) }}
           </template>
-          <span class="block text-xs text-text-muted">{{ p.note }}</span>
+          <span class="block text-xs text-text-muted" lang="en">{{
+            p.note
+          }}</span>
         </li>
       </ul>
     </section>
