@@ -2760,6 +2760,11 @@ test('#102 part 2 (r153): the Form 1120 says it: the tie in the year paid, the i
     ['Cash', 50000, 0],
     ['Sales', 0, 50000],
   ]);
+  t.equal(
+    (await summary(Q)).scheduleM2.tie.note,
+    'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
+    'r154: nothing named, the opener as before'
+  );
   await post(Q, '2025-12-20', [
     [P, 1000, 0, R_],
     ['Cash', 0, 1000],
@@ -2772,7 +2777,7 @@ test('#102 part 2 (r153): the Form 1120 says it: the tie in the year paid, the i
     [r.scheduleM2.tie.difference, r.scheduleM2.tie.note],
     [
       '-1000.00',
-      `Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced. Line 8 is 1,000.00 less than Schedule L line 25: 1,000.00 paid from dividends payables beyond what was declared (${paidRef}) is counted in line 5a; the books' retained earnings fall only when it's declared.`,
+      `Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced. Line 8 is 1,000.00 less than Schedule L line 25: 1,000.00 paid from dividends payables beyond what was declared (${paidRef}) is counted in line 5a; the books' retained earnings fall only when it's declared.`,
     ],
     'the year paid: line 8 is 1,000.00 less, named'
   );
@@ -2814,9 +2819,87 @@ test('#102 part 2 (r153): the Form 1120 says it: the tie in the year paid, the i
       `${R_}: 1,000.00 declared 2025-08-01 was paid on 2025-06-20 and counted in 2024's line 5a: not counted again.`,
       [['5a', '0.00']],
       '1000.00',
-      `Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced. Line 8 is 1,000.00 more than Schedule L line 25: 1,000.00 declared this year (${item.referenceName}) was paid and counted in 2024's line 5a.`,
+      `Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced. Line 8 is 1,000.00 more than Schedule L line 25: 1,000.00 declared this year (${item.referenceName}) was paid and counted in 2024's line 5a.`,
     ],
     'the year declared: listed, not counted; line 8 is 1,000.00 more, named'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r154; verifier-2’s r153 S4s E1/E2): the carried payments cited newest first, dated oldest first; one on the year’s first day is the year’s own', async (t) => {
+  const R_ = 'Riley (synthetic)';
+  const B_ = 'Blair (synthetic)';
+  const P = 'Dividends Payable';
+  const F = await company(
+    'Synthetic Carried Order Corp',
+    'c-corp',
+    '2025-07-01'
+  );
+  await own(F, P, 'Current Liabilities');
+  for (const name of [R_, B_])
+    await F.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await post(F, '2025-04-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  // Tax year 2024: Riley paid 600 (05-01) and 1,000 (06-20), nothing declared.
+  await post(F, '2025-05-01', [
+    [P, 600, 0, R_],
+    ['Cash', 0, 600],
+  ]);
+  await post(F, '2025-06-20', [
+    [P, 1000, 0, R_],
+    ['Cash', 0, 1000],
+  ]);
+  // Tax year 2025: Blair paid 500 on its first day; both declared 08-01.
+  await post(F, '2025-07-01', [
+    [P, 500, 0, B_],
+    ['Cash', 0, 500],
+  ]);
+  for (const [p, x] of [
+    [R_, 1200],
+    [B_, 500],
+  ] as [string, number][])
+    await post(F, '2025-08-01', [
+      ['Dividends Paid', x, 0],
+      [P, 0, x, p],
+    ]);
+  const moves = await equityMovements(
+    F,
+    await corpChart(F, []),
+    ['Dividends Paid'],
+    { fromDate: '2025-07-01', toDate: '2026-06-30' }
+  );
+  t.deepEqual(
+    moves.map((m) => [
+      m.party,
+      m.kind,
+      m.amount,
+      (m.countedEarlier ?? []).map((e) => [e.date, e.amount]),
+    ]),
+    [
+      [
+        R_,
+        'earlier',
+        '1200.00',
+        [
+          ['2025-06-20', '1000.00'],
+          ['2025-05-01', '200.00'],
+        ],
+      ],
+      [B_, 'cash', '500.00', []],
+    ],
+    'E1: the newest carried payment first (1,000 of 06-20, then 200 of 05-01); E2: Blair’s payment on the year’s first day settles in the year, not carried'
+  );
+  const y = await summary(F);
+  t.deepEqual(
+    y.scheduleM2.items
+      .filter((i: Any) => i.party === R_)
+      .map((i: Any) => i.note),
+    [
+      `${R_}: 1,200.00 declared 2025-08-01 was paid on 2025-05-01 and 2025-06-20 and counted in 2024's line 5a: not counted again.`,
+    ],
+    'the dates in the note oldest first'
   );
   t.end();
 });

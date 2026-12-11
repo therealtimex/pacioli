@@ -414,6 +414,35 @@ test('draft_card_payout: over the balance refused; a partial payout; a second co
     { id: req.approval.id, status: 'pending', effectiveStatus: 'pending' },
     'asked: pending'
   );
+  // verifier r158 S4-1: of two approvals, the newest. The first is
+  // rejected; a second asked: the newest is the one given.
+  const rej = await approvals(req.approval.id, 'decide', {
+    decision: 'reject',
+    approverId: 'Card Owner',
+    approverKind: 'human',
+    reason: 'ask again (synthetic)',
+  });
+  t.equal(rej.status, 200, 'the first rejected');
+  t.deepEqual(
+    await approvalOf(),
+    { id: req.approval.id, status: 'rejected', effectiveStatus: 'rejected' },
+    'rejected: so read'
+  );
+  // A rejected draft is changed before it is asked for again.
+  await (
+    await fyo.doc.getDoc('JournalEntry', n.partial, { skipDocumentCache: true })
+  ).setAndSync({ userRemark: 'payout, asked again (synthetic)' });
+  const again = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: n.partial,
+  });
+  t.notEqual(again.approval.id, req.approval.id, 'a second approval');
+  t.deepEqual(
+    await approvalOf(),
+    { id: again.approval.id, status: 'pending', effectiveStatus: 'pending' },
+    'two approvals: the newest is given'
+  );
+  req.approval.id = again.approval.id;
   const dec = await approvals(req.approval.id, 'decide', {
     decision: 'approve',
     approverId: 'Card Owner',

@@ -98,6 +98,11 @@ import { getMicroStatusTool } from './tools/microStatus';
 import { createDraftOpeningFromTt132Tool } from './tools/microOpening';
 import { draftCardPayoutTool, getCardClearingTool } from './tools/cardClearing';
 import { draftShareholderDistributionTool } from './tools/shareholderDistribution';
+import {
+  draftGuaranteedPaymentTool,
+  draftPartnerContributionTool,
+  draftPartnerDistributionTool,
+} from './tools/partnerDrafts';
 import { setEInvoiceSettingsTool } from './tools/einvoiceSettings';
 import {
   getHouseholdTaxStatusTool,
@@ -530,6 +535,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getPartners,
     // #101 part 3 (agent r203b): a distribution to a shareholder, drafted.
     draftShareholderDistributionTool,
+    draftPartnerContributionTool,
+    draftPartnerDistributionTool,
+    draftGuaranteedPaymentTool,
     // #102 part 1: the Form 1120 summary (preview).
     getForm1120Summary,
     // #101 part 2: the Form 1120-S summary and K-1s (preview).
