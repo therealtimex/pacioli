@@ -56,6 +56,7 @@ import {
   passedOverOnRequest,
   signedEInvoiceChanges,
   alreadyDecided,
+  listApprovalRecords,
 } from './approvals';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import type { SignatureCheck } from './approvals';
@@ -110,6 +111,7 @@ import { AgentToolError } from './errors';
 import {
   CLOSING_ENTRY_TYPE,
   closeStaleness,
+  vnCloseDrafts,
   VN_OTHER_CLOSING_DRAFTS,
 } from 'models/closing/yearEnd';
 import type { ClosingStale } from 'models/closing/yearEnd';
@@ -2032,8 +2034,42 @@ async function itemClosingStale(
     )
   )
     return null;
+  // core2 r171 (Product/UX words-core2-r171 3): the way out names every
+  // pending approval of the close, oldest first, as the single page does.
+  if (stale?.otherEntry?.entry === 'result') {
+    type Pending = NonNullable<ClosingStale['closeApprovals']>[number];
+    const pending: (Pending & { at: string })[] = [];
+    for (const d of (await vnCloseDrafts(doc)) ?? [])
+      for (const r of await listApprovalRecords(fyo, {
+        schemaName: ModelNameEnum.JournalEntry,
+        name: d.name,
+        status: 'pending',
+        action: 'submit',
+      }))
+        pending.push({
+          id: r.id,
+          name: d.name,
+          entry: d.entry,
+          at: r.requestedAt ?? '',
+        });
+    pending.sort((a, b) => a.at.localeCompare(b.at));
+    return {
+      ...stale,
+      closeApprovals: pending.map(({ id, name, entry }) => ({
+        id,
+        name,
+        entry,
+      })),
+    };
+  }
   return stale;
 }
+
+/** "A", "A and B", "A, B and C". */
+const andList = (items: string[]) =>
+  items.length < 2
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 
 const closeOutOfDate = (
   i: BatchItem,
@@ -2284,6 +2320,45 @@ export async function decideBatch(
       const vnOthers = closes.some((n) => n.closingStale?.facts)
         ? ` and ${VN_OTHER_CLOSING_DRAFTS}`
         : '';
+      // core2 r171 (core-dev's S4 on r170c; Product/UX
+      // words-core2-r171): a year start read stale for its result says so
+      // as posting does, and the way out names every pending approval.
+      const forResult = closes.filter(
+        (n) => n.closingStale!.otherEntry?.entry === 'result'
+      );
+      if (forResult.length) {
+        const pendingIds = [
+          ...new Set(
+            forResult.flatMap((n) =>
+              (n.closingStale!.closeApprovals ?? []).map((c) => c.id)
+            )
+          ),
+        ];
+        throw new AgentToolError(
+          'APPROVAL_STALE',
+          `Approval batch ${id} can't be approved. ${closes
+            .map((n) =>
+              n.closingStale!.otherEntry?.entry === 'result'
+                ? `Year-end close ${
+                    n.name
+                  } won't post. It moves the result of ${
+                    n.closingStale!.otherEntry.name
+                  }, which is out of date: ${n.closingStale!.since}.`
+                : `Year-end close ${n.name} can't be posted: ${
+                    n.closingStale!.since
+                  }.`
+            )
+            .join(' ')}${
+            otherWords ? ` ${otherWords}.` : ''
+          } Nothing was approved. Reject batch ${andList([
+            id,
+            ...pendingIds,
+          ])}, and the agent discards the year's closing drafts, ${closeNames} too, and drafts the close again${
+            others.length ? ' and requests a new batch' : ''
+          }, for your approval.`,
+          { field: 'id', notCurrent }
+        );
+      }
       throw new AgentToolError(
         'APPROVAL_STALE',
         closes.length

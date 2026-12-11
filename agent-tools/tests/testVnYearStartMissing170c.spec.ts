@@ -31,7 +31,7 @@ import {
   requestApproval,
 } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
-import { describeBatch, getBatch } from '../batches';
+import { decideBatch, describeBatch, getBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { setupVnTestFyo } from './vnFixture';
@@ -302,6 +302,54 @@ test('the batch parity: a batch holding the year start but not its result reads 
       ],
     ]
   );
+  t.end();
+});
+
+const yearStartBatch = async () => {
+  const out = (await invokeAgentTool(z, 'request_batch_approval', {
+    documents: [
+      { schemaName: 'JournalEntry', name: String(dz.yearStart.name) },
+    ],
+    idempotencyKey: `r171-batch-${++seq}`,
+    agentId: 'close-agent',
+    reason: 'the year start (synthetic)',
+  })) as Any;
+  const id = out.result.batch.id as string;
+  const shown = (await describeBatch(z, (await getBatch(z, id))!, {
+    checkCurrent: true,
+  })) as Any;
+  const stale = (shown.notCurrent as Any[])[0].closingStale;
+  const e = (await decideBatch(z, id, approve, APPROVER_TOKEN).then(
+    () => null,
+    (x: unknown) => x
+  )) as AgentToolError | null;
+  return { id, stale, e };
+};
+
+test('r171 (core-dev S4 on r170c; Product/UX words-core2-r171): approving that batch is refused, the year start moving an out-of-date result, and the way out rejects the batch', async (t) => {
+  const { id, stale, e } = await yearStartBatch();
+  const [ys, res] = [String(dz.yearStart.name), String(dz.result.name)];
+  t.deepEqual(stale.closeApprovals, [], 'no other pending approval');
+  t.equal(e?.code, 'APPROVAL_STALE');
+  t.equal(
+    e?.message,
+    `Approval batch ${id} can't be approved. Year-end close ${ys} won't post. It moves the result of ${res}, which is out of date: ${stale.since}. Nothing was approved. Reject batch ${id}, and the agent discards the year's closing drafts, ${ys} too, and drafts the close again, for your approval.`
+  );
+  await decideBatch(z, id, reject, APPROVER_TOKEN);
+  t.end();
+});
+
+test("r171: with the result's own approval pending, the way out names it too", async (t) => {
+  const apr = await requested(z, dz.result);
+  const { id, stale, e } = await yearStartBatch();
+  const [ys, res] = [String(dz.yearStart.name), String(dz.result.name)];
+  t.deepEqual(stale.closeApprovals, [{ id: apr, name: res, entry: 'result' }]);
+  t.equal(
+    e?.message,
+    `Approval batch ${id} can't be approved. Year-end close ${ys} won't post. It moves the result of ${res}, which is out of date: ${stale.since}. Nothing was approved. Reject batch ${id} and ${apr}, and the agent discards the year's closing drafts, ${ys} too, and drafts the close again, for your approval.`
+  );
+  await decideBatch(z, id, reject, APPROVER_TOKEN);
+  await decideApproval(z, apr, reject, APPROVER_TOKEN);
   t.end();
 });
 
