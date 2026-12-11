@@ -132,7 +132,8 @@
 # with testEInvoiceNoSymbol207 (#114, agent r207b); 402 with
 # testPartnershipClose100 (#100 P2, core2 r144); 403 with testForm1120Page
 # (#102, ui r159); 404 with testEInvoicePreview116 (#114, core r116); 405
-# with testPartnerDrafts100 (#100 P4, agent r208).
+# with testPartnerDrafts100 (#100 P4, agent r208); 406 with
+# testForm1065100 (#100 P3, tools r163).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
 MIN_SPEC_FILES=406
