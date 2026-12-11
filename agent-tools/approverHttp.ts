@@ -58,6 +58,7 @@
  * There is no loopback exemption, the agent token is refused, and the
  * agent-tools surface refuses the approver token (see agent-tools/http.ts).
  */
+import { ownerPartyList } from './ownerPartyList';
 import { einvoiceSettings, setEInvoiceSymbol } from './einvoiceSettings';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
@@ -1585,6 +1586,11 @@ async function handleDrafting(
           // #114 (agent r205): null outside Vietnam.
           einvoice: await einvoiceSettings(fyo),
         })),
+        // agent r208 (Product/UX r156 S3-3): party names for suggestions,
+        // only when asked (?parties=<text>; empty text: the first names).
+        ...(typeof request.query?.parties === 'string'
+          ? { parties: await ownerPartyList(fyo, request.query.parties) }
+          : {}),
       },
     };
   }
