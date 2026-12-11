@@ -78,6 +78,7 @@ import {
 } from 'models/partnership/accounts';
 import {
   firstPartnerDay,
+  partnerLeftBy,
   partnerChanges,
   partnerShareHistory,
   partnersOn,
@@ -210,6 +211,15 @@ async function partnerLine(
   const thatDay = now?.partners.map((p) => p.party) ?? [];
   if (kind === 'guaranteed') {
     if (thatDay.includes(party)) return true;
+    // r115b (Product/UX as-built S3-1): never suggest recording a partner
+    // who left again (they would share profit after leaving).
+    const left = partnerLeftBy(changes, party, day);
+    if (left)
+      throw new JournalPartyError(
+        'JOURNAL_PARTY_NOT_ALLOWED',
+        `${label}: ${party} left on ${left}, so a guaranteed payment can't go to them. A payment to a partner who has left, for their interest, goes on Partners' Capital or Partners' Drawings, naming them; your US preparer treats it under section 736.`,
+        'NOT_A_PARTNER_ON_DAY'
+      );
     throw new JournalPartyError(
       'JOURNAL_PARTY_NOT_ALLOWED',
       `${label}: a guaranteed payment goes to a partner of that day, and ${party} isn't one on ${day} (${

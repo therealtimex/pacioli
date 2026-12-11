@@ -59,6 +59,12 @@ import { recordApproverAction } from './selfApproval';
 
 const NOTHING = 'Nothing was changed.';
 const PARTNERSHIP_TYPE = 'partnership';
+/**
+ * r115b (Product/UX as-built S4-3): a type's name mid-sentence, lower case
+ * unless its first letter is a name of its own ("S corporation").
+ */
+const inSentence = (label: string) =>
+  /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
 
 /**
  * #101 r152b (Product/UX r152 S2-1, the lead's decision): an S election
@@ -245,6 +251,35 @@ export async function setOrganizationType(
   const today = await companyToday(fyo);
   const before = await organizationTypeOn(fyo, today);
   const pending = await pendingOrganizationType(fyo, today);
+  // #100 P1 (the lead's L-3; words: Product/UX words-p1 Q1): a
+  // partnership is a separate business for tax, so a company with posted
+  // entries never changes into or out of it.
+  // r115b (Product/UX as-built S3-3): checked before the S election's day
+  // is asked for, so the owner isn't asked a question that leads nowhere.
+  if (
+    before !== def.value &&
+    (before === PARTNERSHIP_TYPE || def.value === PARTNERSHIP_TYPE)
+  ) {
+    const posted = (await fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      { fields: ['name'], limit: 1 }
+    )) as unknown[];
+    if (posted.length)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        def.value === PARTNERSHIP_TYPE
+          ? `For tax, a partnership is a separate business: it files its own return (Form 1065), usually under its own EIN, from the day it starts. This company has posted entries, so it can't become one. Set up a new company as a partnership and begin its books on the day the partnership starts; this company's books stay as they are for its own returns. ${NOTHING}`
+          : `For tax, a partnership is a separate business: it files its own return (Form 1065), usually under its own EIN. The business that takes its place (${inSentence(
+              def.label
+            )}) is a new one, and this company has posted entries, so it stays a partnership. Set up a new company for the new business and begin its books on the day it starts; this company's books stay as they are for the partnership's returns. ${NOTHING}`,
+        {
+          field: ORGANIZATION_TYPE_FIELD,
+          reason: 'NEW_COMPANY_FOR_PARTNERSHIP',
+          from: before,
+          to: def.value,
+        }
+      );
+  }
   // #101 r152b: the start an S election takes effect from, the owner's
   // choice, asked for in words; refused on any other change.
   if (input.from !== undefined && def.value !== S_CORP_TYPE)
@@ -369,29 +404,6 @@ export async function setOrganizationType(
       takenBack: false,
       now: before,
     };
-
-  // #100 P1 (the lead's L-3; words: Product/UX words-p1 Q1): a
-  // partnership is a separate business for tax, so a company with posted
-  // entries never changes into or out of it.
-  if (before === PARTNERSHIP_TYPE || def.value === PARTNERSHIP_TYPE) {
-    const posted = (await fyo.db.getAllRaw(
-      ModelNameEnum.AccountingLedgerEntry,
-      { fields: ['name'], limit: 1 }
-    )) as unknown[];
-    if (posted.length)
-      throw new AgentToolError(
-        'BUSINESS_RULE_VIOLATION',
-        def.value === PARTNERSHIP_TYPE
-          ? `For tax, a partnership is a separate business: it files its own return (Form 1065), usually under its own EIN, from the day it starts. This company has posted entries, so it can't become one. Set up a new company as a partnership and begin its books on the day the partnership starts; this company's books stay as they are for its own returns. ${NOTHING}`
-          : `For tax, a partnership is a separate business: it files its own return (Form 1065), usually under its own EIN. The business that takes its place (${def.label}) is a new one, and this company has posted entries, so it stays a partnership. Set up a new company for the new business and begin its books on the day it starts; this company's books stay as they are for the partnership's returns. ${NOTHING}`,
-        {
-          field: ORGANIZATION_TYPE_FIELD,
-          reason: 'NEW_COMPANY_FOR_PARTNERSHIP',
-          from: before,
-          to: def.value,
-        }
-      );
-  }
 
   const from = await currentChart(fyo, before);
   const to = chartOfType(def)!;
