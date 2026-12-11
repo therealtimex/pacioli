@@ -473,6 +473,7 @@ onMounted(async () => {
   await load();
   if (route?.query.focus === 'zone') await focusZone();
   if (route?.query.focus === 'tax-group') await focusTaxGroup();
+  if (route?.query.focus === 'einvoice') await focusEInvoice();
 });
 /**
  * tools r146 (Product/UX S4 on r144b): Forms' and Books' "Set the tax
@@ -484,6 +485,17 @@ async function focusTaxGroup() {
     .querySelector<HTMLElement>('[data-test=micro-tax-group]')
     ?.scrollIntoView?.({ block: 'start' });
   await focusAfter('[data-test=micro-tax-group-choice]');
+}
+/**
+ * ui r158b (Product/UX r158 S3-2): the e-invoice page's "Set them in
+ * Settings." link: the e-invoice card in view, focus on its button.
+ */
+async function focusEInvoice() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-test=einv-settings-card]')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter('[data-test=einv-settings-open]');
 }
 /** ui r135 (S3 4): the Time zone card in view, focus on its field. */
 async function focusZone() {

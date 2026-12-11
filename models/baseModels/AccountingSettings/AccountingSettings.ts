@@ -13,7 +13,8 @@ import { DocValue } from 'fyo/core/types';
 import { paymentTermDaysProblem } from 'models/baseModels/Invoice/dueDate';
 import { periodLockWritePermitted } from 'models/closing/periodLock';
 import {
-  einvoiceSymbolOf,
+  einvoicePairIssues,
+  einvoiceSeriesToStore,
   SYMBOL_ISSUE_CODE,
   SymbolIssue,
 } from 'models/einvoice/symbol';
@@ -136,6 +137,10 @@ export class AccountingSettings extends Doc {
    * that changes the pair is checked: a pair stored before this rule never
    * blocks another setting (the approver switches sync the whole doc), and
    * what is sent stays the stored pair as approved.
+   *
+   * core r113 (the lead's (b)): the series is kept without its year
+   * (einvoiceSeriesOf: CTAA; typed C27TAA or 1C27TAA is stored as CTAA), and
+   * while e-invoicing is on a series is needed (seriesMissing).
    */
   async guardEInvoiceSymbol() {
     if (
@@ -170,30 +175,50 @@ export class AccountingSettings extends Doc {
     if (!pairChanged && !(on && !wasOn)) return;
 
     // A series with no template yet: not set yet, while e-invoicing is off
-    // (the series itself is still checked).
-    const issues = einvoiceSymbolOf(template, series).issues.filter(
-      (i) => on || i !== 'templateMissing'
-    );
-    if (!issues.length) return;
+    // (the series itself is still checked). core r113 (words-r113 item 2):
+    // while on, a series is needed too.
+    const issues = einvoicePairIssues(template, series, on);
+    if (!issues.length) {
+      // core r113 (the lead's (b)): the series is stored without its year
+      // (C27TAA, 1C27TAA and 1CTAA beside template 1 store CTAA), only when
+      // this save sets the pair: a series stored with its year before is
+      // read without it, never rewritten by another setting's save.
+      const store = einvoiceSeriesToStore(template, series);
+      if (pairChanged && store !== series) this.einvoiceSeries = store;
+      return;
+    }
+    // core r113 (words-r113b, Product/UX's notes): the yearless words.
     const words: Record<SymbolIssue, () => string> = {
       templateMissing: () =>
         this.fyo
-          .t`No e-invoice template (mẫu số) is set: while e-invoicing is on, it must be one digit from 1 to 9 (Circular 91/2026 Art. 4). The symbol is the template, then the six-character series, such as 1 and C26TAA (printed 1C26TAA).`,
+          .t`No e-invoice template (mẫu số) is set: while e-invoicing is on, it must be one digit from 1 to 9 (Circular 91/2026 Art. 4). Each invoice prints the template, then the series with its year, such as 1 and CTAA: 1C27TAA in 2027.`,
       template: () =>
         this.fyo
-          .t`The e-invoice template (mẫu số) must be one digit from 1 to 9 (Circular 91/2026 Art. 4): the symbol is the template, then the six-character series, such as 1 and C26TAA (printed 1C26TAA).`,
+          .t`The e-invoice template (mẫu số) must be one digit from 1 to 9 (Circular 91/2026 Art. 4): each invoice prints the template, then the series with its year, such as 1 and CTAA: 1C27TAA in 2027.`,
       templateDigit: () =>
         this.fyo.t`The e-invoice series starts with ${
           series![0]
-        } but the template is ${template!}. Under Circular 91/2026 Art. 4 the symbol is a one-digit template, then a six-character series: enter the series without the digit in front (such as C26TAA), or check both with your provider.`,
+        } but the template is ${template!}. Enter the series without the template and the year (such as CTAA), or check both with your provider.`,
       seriesLength: () =>
         this.fyo
-          .t`The e-invoice series (ký hiệu) must be six characters, such as C26TAA (Circular 91/2026 Art. 4). A series kept with its template digit in front, such as 1C26TAA beside template 1, is accepted too.`,
+          .t`The e-invoice series (ký hiệu) is four characters without the year, such as CTAA (Circular 91/2026 Art. 4). One typed with its year, such as C27TAA, is accepted too and stored as CTAA.`,
+      seriesMissing: () =>
+        this.fyo
+          .t`No e-invoice series (ký hiệu) is set, and e-invoicing is on. Enter the series from your provider without its year, such as CTAA (Circular 91/2026 Art. 4): each invoice prints it with its own year, 1C27TAA for one dated in 2027.`,
     };
+    const both =
+      issues.length === 2 &&
+      issues[0] === 'templateMissing' &&
+      issues[1] === 'seriesMissing';
     // core r108 (Product/UX r107 S4-1 and recheck S4): every issue at once,
     // in words and as codes (`issues`; `code` the first), for a page.
     throw Object.assign(
-      new ValidationError(issues.map((i) => words[i]()).join(' ')),
+      new ValidationError(
+        both
+          ? this.fyo
+              .t`No e-invoice template (mẫu số) or series (ký hiệu) is set, and e-invoicing is on. Enter a one-digit template and the series from your provider without its year, such as 1 and CTAA (Circular 91/2026 Art. 4): each invoice prints them with its own year, 1C27TAA for one dated in 2027.`
+          : issues.map((i) => words[i]()).join(' ')
+      ),
       {
         code: SYMBOL_ISSUE_CODE[issues[0]],
         issues: issues.map((i) => SYMBOL_ISSUE_CODE[i]),

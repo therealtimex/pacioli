@@ -14,7 +14,7 @@
  */
 import type { Fyo } from 'fyo';
 import { currentEInvoiceBlock } from 'models/einvoice/einvoiceBlock';
-import { einvoiceSymbolOf } from 'models/einvoice/symbol';
+import { einvoiceSymbolFor, einvoiceSymbolOf } from 'models/einvoice/symbol';
 import { ModelNameEnum } from 'models/types';
 import { dateToISO, moneyToString, sumMoney } from '../money';
 import { printModel, PrintParty } from '../print/printModel';
@@ -214,7 +214,13 @@ async function buildRequest(
     kind,
     invoice,
     template: block ? block.template : settings.template,
-    series: block ? block.series : settings.series,
+    // core r113 (the lead's (b)): the signed block's series already has the
+    // invoice's year; with none (a preview of one not signed), the same
+    // builder from the invoice's date.
+    series: block
+      ? block.series
+      : einvoiceSymbolFor(settings.template, settings.series, m.date)
+          .datedSeries ?? settings.series,
     issueDate: m.date ?? '',
     currency: m.currency,
     exchangeRate: m.exchangeRate,

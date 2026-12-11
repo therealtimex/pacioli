@@ -250,7 +250,9 @@ test('the block on the view, get_approval and the overview', async (t) => {
     {
       kind: 'original',
       template: '1',
-      series: '1C26TAA',
+      // core r113: the series with the invoice's year, and the symbol signed.
+      series: 'C26TAA',
+      symbol: '1C26TAA',
       seller: {
         name: 'Công ty TNHH Mẫu Thử',
         taxId: '0109999998',
@@ -319,7 +321,8 @@ test('APPROVAL_STALE at posting names the moved field', async (t) => {
   const g = await refusal(run('submit_document', { schemaName: SI, name: n1 }));
   t.deepEqual(
     [g?.code, g?.details?.einvoiceMoved],
-    ['APPROVAL_STALE', ['einvoice.series']],
+    // core r113: the symbol moves with the series.
+    ['APPROVAL_STALE', ['einvoice.series', 'einvoice.symbol']],
     `the gate: ${g?.message}`
   );
   t.ok(
@@ -464,7 +467,8 @@ test('a batch: decideBatch and submit_batch name the moved e-invoice block', asy
   const st = out.stoppedAt;
   t.deepEqual(
     [st?.code, st?.details?.einvoiceMoved],
-    ['APPROVAL_STALE', ['einvoice.series']],
+    // core r113: the symbol moves with the series.
+    ['APPROVAL_STALE', ['einvoice.series', 'einvoice.symbol']],
     `submit_batch: ${st?.error}`
   );
   t.ok(
@@ -509,7 +513,8 @@ test('submit_batch names the batch being submitted, not an older pending one', a
   const st = out.stoppedAt;
   t.deepEqual(
     [st?.code, st?.details?.einvoiceMoved],
-    ['APPROVAL_STALE', ['einvoice.series']],
+    // core r113: the symbol moves with the series.
+    ['APPROVAL_STALE', ['einvoice.series', 'einvoice.symbol']],
     `only what moved since b2 was signed: ${st?.error}`
   );
   t.ok(

@@ -125,7 +125,9 @@
 # testEInvoiceConformance (#114, tools r155); 394 with
 # server/tests/testSetupOneTransaction112 (core r112); 395 with
 # testDistributionK1Agree206 (#101, agent r206); 396 with testUiR156b
-# (#101, ui r156b); 397 with testUiR158 (issue 114, ui r158/r158a).
+# (#101, ui r156b); 397 with testUiR158 (issue 114, ui r158/r158a); 398
+# with testEInvoiceYearSymbol113 (#114, core r113; core-verify r75 S4-1)
+# as well (ui r158b, e-invoice batch 2).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
 MIN_SPEC_FILES=398

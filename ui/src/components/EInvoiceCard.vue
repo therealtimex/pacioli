@@ -9,10 +9,12 @@
  * it to see why". A credit note's reason is in its own words.
  */
 import { computed } from 'vue';
-import { t } from '../lib/session';
+import { RouterLink } from 'vue-router';
+import { isOwnerSignIn, t } from '../lib/session';
 import {
   einvoiceTone,
   entryStateKey,
+  noSymbolLinkParts,
   reasonWords as reasonWordsOf,
   type EInvoiceEntry,
 } from '../lib/einvoices';
@@ -26,6 +28,12 @@ const stateWords = computed(() => {
   return k ? t(k) : e.value.state;
 });
 const reasonWords = computed(() => reasonWordsOf(e.value, t));
+/** ui r158b (Product/UX words-r158b S4-2): the owner's "in Settings" links to the card. */
+const linkParts = computed(() =>
+  e.value.reason === 'no-symbol' && isOwnerSignIn()
+    ? noSymbolLinkParts(e.value, t)
+    : null
+);
 /**
  * v2 (Product/UX S4 7): refused or not known says so in a line; cancelled
  * in the books after it, that there's nothing to do (r146, S3-3).
@@ -60,7 +68,19 @@ const number = computed(() =>
         number
       }}</span>
     </div>
-    <p v-if="reasonWords" data-test="doc-einvoice-reason">{{ reasonWords }}</p>
+    <p v-if="linkParts" data-test="doc-einvoice-reason">
+      {{ linkParts.before }}
+      <RouterLink
+        to="/settings?focus=einvoice"
+        class="link"
+        data-test="doc-einvoice-settings"
+        >{{ linkParts.link }}</RouterLink
+      >
+      {{ linkParts.after }}
+    </p>
+    <p v-else-if="reasonWords" data-test="doc-einvoice-reason">
+      {{ reasonWords }}
+    </p>
     <p v-if="line" data-test="doc-einvoice-line">{{ t(line) }}</p>
     <router-link
       :to="{ name: 'einvoice', params: { invoice: e.invoice } }"
