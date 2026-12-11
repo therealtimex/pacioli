@@ -4,7 +4,8 @@
  * (mẫu số) and series (ký hiệu) in Settings: the stored pair, the symbol
  * invoices print and whether e-invoicing is on; behind a
  * button, the owner's form (a reason, as every owner act), checked with the
- * core's rule before it is sent (lib/einvoiceSettings.ts). Only the owner
+ * core before it is saved (ui r158b: the browser keeps no symbol rule of its
+ * own; a refusal says which field, in the core's codes). Only the owner
  * opens Settings; with `owner` false the card reads, as a guard.
  */
 import { computed, nextTick, ref } from 'vue';
@@ -14,11 +15,9 @@ import { ownerAct } from '../lib/companies';
 import {
   beforeSaveLine,
   einvoiceRefusal,
-  faultWords,
   formPair,
-  formSymbol,
-  pairFaults,
   readLines,
+  refusedField,
   savedWords,
 } from '../lib/einvoiceSettings';
 import type { EInvoiceSettings } from '../lib/einvoiceSettings';
@@ -56,10 +55,14 @@ async function focus(id: string) {
 
 function openForm() {
   template.value = props.settings.template ?? '';
-  series.value = props.settings.series ?? '';
+  // ui r158b (Product/UX words-r158b Q2): the series as the core reads it
+  // (without its year) when it says so; else as stored (Save stores it
+  // without the year, and the notice says so).
+  series.value = props.settings.seriesRead ?? props.settings.series ?? '';
   reason.value = '';
   tried.value = false;
   error.value = '';
+  refused.value = null;
   notice.value = '';
   open.value = true;
   return focus('einv-settings-template');
@@ -68,21 +71,12 @@ function closeForm() {
   open.value = false;
   tried.value = false;
   error.value = '';
+  refused.value = null;
   return focus('einv-settings-open');
 }
 
-const faults = computed(() => pairFaults(template.value, series.value));
-const templateFaults = computed(() =>
-  faults.value.filter(
-    (f) => f.kind === 'template' || f.kind === 'templateMissing'
-  )
-);
-const seriesFaults = computed(() =>
-  faults.value.filter(
-    (f) => f.kind === 'seriesLength' || f.kind === 'templateDigit'
-  )
-);
-const symbol = computed(() => formSymbol(template.value, series.value));
+/** The field the last refusal was about (the core's codes). */
+const refused = ref<'template' | 'series' | null>(null);
 const before = computed(() =>
   beforeSaveLine(props.settings, template.value, series.value, t)
 );
@@ -91,9 +85,8 @@ const reasonMissing = computed(() => !reason.value.trim());
 async function save() {
   tried.value = true;
   error.value = '';
+  refused.value = null;
   notice.value = '';
-  if (templateFaults.value.length) return focus('einv-settings-template');
-  if (seriesFaults.value.length) return focus('einv-settings-series');
   if (reasonMissing.value) return focus('einv-settings-reason');
   const pair = formPair(template.value, series.value);
   sending.value = true;
@@ -112,6 +105,7 @@ async function save() {
     await focus('einv-settings-notice');
   } catch (err) {
     error.value = einvoiceRefusal(err, pair, t) ?? handleError(err);
+    refused.value = refusedField(err);
     await focus('einv-settings-error');
   } finally {
     sending.value = false;
@@ -168,19 +162,12 @@ async function save() {
             inputmode="numeric"
             autocomplete="off"
             aria-describedby="einv-settings-template-help"
-            :aria-invalid="tried && templateFaults.length > 0"
+            :aria-invalid="refused === 'template'"
             data-test="einv-settings-template"
           />
           <HelpText id="einv-settings-template-help">{{
             t('einvSettings.form.templateHelp')
           }}</HelpText>
-          <FieldError
-            v-if="tried && templateFaults.length"
-            field="einvoiceTemplate"
-            >{{
-              templateFaults.map((f) => faultWords(f, t)).join(' ')
-            }}</FieldError
-          >
         </div>
         <div class="space-y-1 max-w-xs">
           <Label for="einv-settings-series">{{
@@ -191,29 +178,18 @@ async function save() {
             v-model="series"
             maxlength="7"
             autocomplete="off"
-            aria-describedby="einv-settings-series-help einv-settings-symbol"
-            :aria-invalid="tried && seriesFaults.length > 0"
+            aria-describedby="einv-settings-series-help"
+            :aria-invalid="refused === 'series'"
             data-test="einv-settings-series"
           />
           <HelpText id="einv-settings-series-help">{{
-            t('einvSettings.form.seriesHelp')
+            `${t('einvSettings.form.seriesHelp')} ${t(
+              settings.einvoicing === 'on'
+                ? 'einvSettings.form.bothNeededOn'
+                : 'einvSettings.form.clearOff'
+            )}`
           }}</HelpText>
-          <FieldError
-            v-if="tried && seriesFaults.length"
-            field="einvoiceSeries"
-            >{{
-              seriesFaults.map((f) => faultWords(f, t)).join(' ')
-            }}</FieldError
-          >
         </div>
-        <p
-          id="einv-settings-symbol"
-          class="text-sm"
-          aria-live="polite"
-          data-test="einv-settings-symbol"
-        >
-          {{ symbol ? t('einvSettings.form.symbol', { symbol }) : '' }}
-        </p>
         <div class="space-y-1">
           <Label for="einv-settings-reason">{{
             t('companies.act.reason')

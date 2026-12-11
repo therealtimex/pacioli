@@ -24,6 +24,7 @@
  * this company's two secrets (Product/UX S3-2).
  */
 import { computed, nextTick, ref, watch } from 'vue';
+import { RouterLink } from 'vue-router';
 import { session, t } from '../lib/session';
 import { amt, day, when } from '../lib/format';
 import {
@@ -32,6 +33,7 @@ import {
   einvoiceTone,
   entryStateKey,
   eventKey,
+  noSymbolLinkParts,
   reasonWords as reasonWordsOf,
   retriedKey,
   stateKey,
@@ -114,6 +116,12 @@ const help = computed(() => {
   return stateHelpKey(e.value.state);
 });
 const reasonWords = computed(() => reasonWordsOf(e.value, t));
+/** ui r158b (Product/UX words-r158b S4-2): the owner's "in Settings" links to the card. */
+const linkParts = computed(() =>
+  e.value.reason === 'no-symbol' && props.canRetry
+    ? noSymbolLinkParts(e.value, t)
+    : null
+);
 const issuedLike = computed(
   () => e.value.state === 'issued' || e.value.state === 'awaiting-code'
 );
@@ -201,7 +209,16 @@ const eventWords = (ev: string) => words(eventKey(ev), ev);
         data-test="einvoice-reason"
         :data-reason="e.reason"
       >
-        {{ reasonWords }}
+        <template v-if="linkParts"
+          >{{ linkParts.before
+          }}<RouterLink
+            to="/settings?focus=einvoice"
+            class="link"
+            data-test="einvoice-reason-settings"
+            >{{ linkParts.link }}</RouterLink
+          >{{ linkParts.after }}</template
+        >
+        <template v-else>{{ reasonWords }}</template>
       </p>
 
       <dl
