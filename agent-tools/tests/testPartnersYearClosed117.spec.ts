@@ -53,7 +53,8 @@ let seq = 0;
 
 async function company(
   organizationType = 'partnership',
-  gated = false
+  gated = false,
+  year = '2025'
 ): Promise<Fyo> {
   const fyo = gated
     ? getTestFyo({ postingGate: approvalsPostingGate })
@@ -63,8 +64,8 @@ async function company(
     bankName: 'Synthetic Bank',
     country: 'United States',
     organizationType,
-    fiscalYearStart: '2025-01-01',
-    fiscalYearEnd: '2025-12-31',
+    fiscalYearStart: `${year}-01-01`,
+    fiscalYearEnd: `${year}-12-31`,
   } as NewCompanyOptions);
   await setupInstance(':memory:', options, fyo);
   for (const name of [A, B, CUSTOMER])
@@ -126,9 +127,9 @@ async function invoice(fyo: Fyo, day: string): Promise<Doc> {
   return doc;
 }
 
-const shares = (fyo: Fyo) =>
+const shares = (fyo: Fyo, date = '2025-01-01') =>
   setPartnerShares(fyo, {
-    date: '2025-01-01',
+    date,
     partners: [
       { party: A, profitPercent: '60', partnerType: 'general' },
       { party: B, profitPercent: '40', partnerType: 'general' },
@@ -137,8 +138,8 @@ const shares = (fyo: Fyo) =>
   } as Any);
 
 /** The 2025 close, drafted and posted (ungated companies). */
-async function close(fyo: Fyo): Promise<Doc> {
-  const plan = await planYearEndClosing(fyo, { toDate: '2025-12-31' });
+async function close(fyo: Fyo, toDate = '2025-12-31'): Promise<Doc> {
+  const plan = await planYearEndClosing(fyo, { toDate });
   const [name] = await draftClosingEntries(fyo, plan);
   const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name);
   await doc.submit();
@@ -172,8 +173,9 @@ const submitted = async (fyo: Fyo, doc: Doc) =>
     )[0]?.submitted
   );
 
+// Product/UX's words (PRODUCTUX-words-r117.md, S3-1 and Q3).
 const closedWords = (label: string, date: string, ending: string) =>
-  `${label} is dated ${date}, in the year to 2025-12-31, which is closed: its close moved the year's result and the partners' drawings to their capital by their shares, and posting it would change them after that. It can't be posted. Date it after 2025-12-31 and ask for approval again, or an approver cancels the close first, then approves it, then closes the year again. ${ending}`;
+  `${label} is dated ${date}, in the year to 2025-12-31, which is closed. Its close moved the year's result and the partners' drawings into their capital by their shares, and this entry would change them afterwards, so it can't be posted. If it belongs to that year, an approver cancels the close, approves this entry, then closes the year again. If its date is wrong, date it correctly and ask for approval again. ${ending}`;
 
 let f: Fyo;
 let closing: Doc;
@@ -215,7 +217,7 @@ test('a guaranteed payment drafted before the close, posted after it: refused at
   t.equal(
     e?.message,
     closedWords(
-      `JournalEntry ${String(gp.name)}`,
+      `Journal Entry ${String(gp.name)}`,
       '2025-12-20',
       'Nothing was posted.'
     ),
@@ -290,7 +292,7 @@ test('a cancel of a posted 2025 entry after the close: refused, in words; nothin
   t.equal(e?.code, 'PARTNERS_YEAR_CLOSED', 'refused');
   t.equal(
     e?.message,
-    `JournalEntry ${sale.name} is dated 2025-03-01, in the year to 2025-12-31, which is closed: its close moved the year's result and the partners' drawings to their capital by their shares, and cancelling it would change them after that. It can't be cancelled. An approver cancels the close first, then cancels it, then closes the year again. Nothing was cancelled.`,
+    `Journal Entry ${sale.name} is dated 2025-03-01, in the year to 2025-12-31, which is closed. Its close moved the year's result and the partners' drawings into their capital by their shares, and cancelling this would change them afterwards, so it can't be cancelled. An approver cancels the close, cancels this, then closes the year again. Nothing was cancelled.`,
     'the words'
   );
   const again = await f.doc.getDoc(ModelNameEnum.JournalEntry, sale.name);
@@ -311,6 +313,45 @@ test('the same payment dated in the open year posts; cancelling the close (never
   t.ok(
     await submitted(f, draft),
     'the 2025-12-20 payment posts once 2025 is open'
+  );
+  t.end();
+});
+
+test('two closed years (2024 and 2025): a 2024 entry names both, the latest close first; a cancel the same', async (t) => {
+  const h = await company('partnership', false, '2024');
+  await shares(h, '2024-01-01');
+  const old = await je(h, '2024-03-01', [
+    ['Bank', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+  await close(h, '2024-12-31');
+  await je(h, '2025-03-01', [
+    ['Bank', 2000, 0],
+    ['Sales', 0, 2000],
+  ]);
+  await close(h, '2025-12-31');
+  const late = await je(
+    h,
+    '2024-06-30',
+    [
+      ['Bank', 50, 0],
+      ['Sales', 0, 50],
+    ],
+    false
+  );
+  t.equal(
+    (await caught(late.submit()))?.message,
+    `Journal Entry ${String(
+      late.name
+    )} is dated 2024-06-30, and the years to 2024-12-31 and 2025-12-31 are closed. Their closes moved each year's result and the partners' drawings into their capital by their shares, and this entry would change them afterwards, so it can't be posted. If it belongs to that year, an approver cancels those closes, the latest first, approves this entry, then closes the years again. If its date is wrong, date it correctly and ask for approval again. Nothing was posted.`,
+    'posting: both years, the latest close first'
+  );
+  t.equal(
+    (await caught(old.cancel()))?.message,
+    `Journal Entry ${String(
+      old.name
+    )} is dated 2024-03-01, and the years to 2024-12-31 and 2025-12-31 are closed. Their closes moved each year's result and the partners' drawings into their capital by their shares, and cancelling this would change them afterwards, so it can't be cancelled. An approver cancels those closes, the latest first, cancels this, then closes the years again. Nothing was cancelled.`,
+    'cancelling: the same'
   );
   t.end();
 });
@@ -389,6 +430,73 @@ test('approvals: requested before the close, approved after it: refused at appro
   );
   const pending = await ask(ModelNameEnum.JournalEntry, String(early.name));
   t.equal(pending.approval.status, 'pending', 'requested before the close');
+  const inBatch = await je(
+    g,
+    '2025-12-19',
+    [
+      [GUARANTEED_SERVICES, 200, 0, B],
+      ['Bank', 0, 200],
+    ],
+    false
+  );
+  const batch = await run('request_batch_approval', {
+    documents: [
+      { schemaName: ModelNameEnum.JournalEntry, name: String(inBatch.name) },
+    ],
+  });
+
+  // Product/UX's pin: a December invoice and a December EUR bill, both
+  // posted before the close; paid on 2025-12-31 after it.
+  for (const [name, parent] of [
+    ['Exchange Gain', 'Indirect Income'],
+    ['Exchange Loss', 'Indirect Expenses'],
+  ]) {
+    const rootType = await g.getValue('Account', parent, 'rootType');
+    await g.doc
+      .getNewDoc('Account', {
+        name,
+        parentAccount: parent,
+        rootType,
+        isGroup: false,
+      })
+      .sync();
+  }
+  await run('update_accounting_settings', {
+    exchangeGainAccount: 'Exchange Gain',
+    exchangeLossAccount: 'Exchange Loss',
+  });
+  await run('create_party', {
+    name: 'EUR Supplier (synthetic)',
+    role: 'Supplier',
+    currency: 'EUR',
+  });
+  await run('create_item', {
+    name: 'Tool (synthetic)',
+    for: 'Both',
+    itemType: 'Product',
+    incomeAccount: 'Sales',
+    expenseAccount: 'Cost of Goods Sold',
+    tax: null,
+  });
+  const si = await run('create_draft_sales_invoice', {
+    party: CUSTOMER,
+    date: '2025-12-10',
+    receivableAccount: 'Debtors',
+    items: [
+      { item: 'Tool (synthetic)', quantity: 1, rate: '400.00', tax: null },
+    ],
+  });
+  await post(ModelNameEnum.SalesInvoice, si.name);
+  const bill = await run('create_draft_purchase_invoice', {
+    party: 'EUR Supplier (synthetic)',
+    date: '2025-12-10',
+    payableAccount: 'Creditors',
+    exchangeRate: '1.0875',
+    items: [
+      { item: 'Tool (synthetic)', quantity: 4, rate: '500.00', tax: null },
+    ],
+  });
+  await post(ModelNameEnum.PurchaseInvoice, bill.name);
 
   const plan = await planYearEndClosing(g, { toDate: '2025-12-31' });
   const [closeName] = await draftClosingEntries(g, plan);
@@ -396,17 +504,14 @@ test('approvals: requested before the close, approved after it: refused at appro
 
   const out = await decide(pending.approval.id);
   t.deepEqual(
-    [
-      out.status,
-      out.payload?.error?.details?.reason ?? out.payload?.error?.code,
-    ],
+    [out.status, out.payload?.details?.reason],
     [422, 'PARTNERS_YEAR_CLOSED'],
     'approve after the close: refused, PARTNERS_YEAR_CLOSED'
   );
   t.equal(
-    out.payload?.error?.message,
+    out.payload?.error,
     closedWords(
-      `JournalEntry ${String(early.name)}`,
+      `Journal Entry ${String(early.name)}`,
       '2025-12-20',
       'Nothing was posted.'
     ),
@@ -416,11 +521,61 @@ test('approvals: requested before the close, approved after it: refused at appro
     (
       (await invokeAgentTool(g, 'get_approval', { id: pending.approval.id }))
         .result as Any
-    ).approval?.status,
+    ).status,
     'pending',
     'the approval stays pending'
   );
   t.equal(await submitted(g, early), false, 'nothing posted');
+  const batchOut = await decide(batch.batch.id);
+  t.deepEqual(
+    [
+      batchOut.status,
+      batchOut.payload?.details?.reason,
+      batchOut.payload?.error,
+    ],
+    [
+      422,
+      'PARTNERS_YEAR_CLOSED',
+      closedWords(
+        `Journal Entry ${String(inBatch.name)}`,
+        '2025-12-19',
+        'Nothing was posted.'
+      ),
+    ],
+    'a batch requested before the close, approved after it: refused, in words'
+  );
+
+  const paid = await run('create_draft_payment', {
+    invoiceType: 'SalesInvoice',
+    invoice: si.name,
+    amount: '400.00',
+    date: '2025-12-31',
+    cashAccount: 'Cash',
+    paymentMethod: 'Cash',
+  });
+  await post(ModelNameEnum.Payment, paid.payment.name);
+  t.equal(
+    (await g.doc.getDoc(ModelNameEnum.Payment, paid.payment.name)).submitted,
+    true,
+    'a customer payment on 2025-12-31 (balance sheet only): posts'
+  );
+  const fx = await run('create_draft_payment', {
+    invoiceType: 'PurchaseInvoice',
+    invoice: bill.name,
+    amount: '2000.00',
+    exchangeRate: '1.10',
+    date: '2025-12-31',
+    cashAccount: 'Cash',
+    paymentMethod: 'Cash',
+  });
+  const fxRefused = await caught(
+    ask(ModelNameEnum.JournalEntry, fx.journalEntry.name)
+  );
+  t.equal(
+    fxRefused?.details?.reason,
+    'PARTNERS_YEAR_CLOSED',
+    'the EUR bill paid on 2025-12-31 at 1.10 (an exchange loss): refused'
+  );
 
   const late = await je(
     g,
@@ -438,12 +593,24 @@ test('approvals: requested before the close, approved after it: refused at appro
     [
       'PARTNERS_YEAR_CLOSED',
       closedWords(
-        `JournalEntry ${String(late.name)}`,
+        `Journal Entry ${String(late.name)}`,
         '2025-12-21',
         'Nothing was requested.'
       ),
     ],
     'at request: PARTNERS_YEAR_CLOSED, in words, nothing requested'
+  );
+  const batchLate = await caught(
+    run('request_batch_approval', {
+      documents: [
+        { schemaName: ModelNameEnum.JournalEntry, name: String(late.name) },
+      ],
+    })
+  );
+  t.deepEqual(
+    [batchLate?.details?.reason, batchLate?.details?.field],
+    ['PARTNERS_YEAR_CLOSED', 'documents[0].name'],
+    'a batch requested after the close: refused, naming the document'
   );
   t.end();
 });
