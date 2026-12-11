@@ -248,13 +248,16 @@ export type HeldIssue = SymbolIssue | 'seriesYear';
 export function heldIssuesOf(snapshot: unknown, date: unknown): HeldIssue[] {
   const pair = signedPairOf(snapshot);
   if (!pair) return [];
+  // A symbol signed (core r113 on): its pair made one for the invoice's own
+  // year, so nothing is held. The checks below give the same answer for it;
+  // this reads what was approved first.
   if (typeof pair.symbol === 'string') return [];
   if (!pair.series)
     return pair.template
       ? ['seriesMissing']
       : ['templateMissing', 'seriesMissing'];
   const issues = einvoiceSymbolOf(pair.template, pair.series).issues;
-  if (issues.length || pair.symbol === null) return issues;
+  if (issues.length) return issues;
   const built = einvoiceSymbolFor(
     pair.template,
     pair.series,
