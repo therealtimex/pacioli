@@ -2158,6 +2158,25 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         )
         .join(' '),
     });
+  // Product/UX words-r162 (3), and their r164 S4 for the two items below:
+  // where Schedule L shows a shareholder's debit now. With `move`, the loan
+  // item's "the preparer moves it to line 7"; without, only where it is (an
+  // advance stays; tax paid may be a distribution).
+  const whereOnL = (account: string, move: boolean) => {
+    const key = placeLAccount(chart, account, L_FIELD, lKeyOfLine)?.key;
+    const l = key ? table.scheduleL.find((x) => x.keys?.includes(key)) : null;
+    // Product/UX words-r165 S4-2: no nested brackets in a sentence.
+    const label = l?.label.replace(/\s*\(attach statement\)$/i, '');
+    return !l
+      ? move
+        ? 'Schedule L has no line for its account yet: the preparer puts it on line 7.'
+        : 'Schedule L has no line for its account yet.'
+      : l.line === '7'
+      ? 'Schedule L shows it on line 7.'
+      : move
+      ? `Schedule L nets it in line ${l.line} (${label}): the preparer moves it to line 7.`
+      : `Schedule L nets it in line ${l.line} (${label}) now.`;
+  };
   // tools r162 (Product/UX's S3 on their r146b loan ruling): owed by a
   // shareholder on a shared shareholder account: a loan, listed.
   const debits = await shareholderLoans(
@@ -2170,15 +2189,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
   if (loans.length) {
     // Product/UX words-r162 (3): where Schedule L shows it, so "L 7" and
     // the balance sheet agree.
-    const lineWords = (account: string) => {
-      const key = placeLAccount(chart, account, L_FIELD, lKeyOfLine)?.key;
-      const l = key ? table.scheduleL.find((x) => x.keys?.includes(key)) : null;
-      return !l
-        ? 'Schedule L has no line for its account yet: the preparer puts it on line 7.'
-        : l.line === '7'
-        ? 'Schedule L shows it on line 7.'
-        : `Schedule L nets it in line ${l.line} (${l.label}): the preparer moves it to line 7.`;
-    };
+    const lineWords = (account: string) => whereOnL(account, true);
     const dist =
       distributionAccounts(chart).find((n) => /distribution/i.test(n)) ??
       distributionAccounts(chart)[0] ??
@@ -2231,7 +2242,10 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
             d.amount
           )} in debit on ${d.account} (a payable) at the year's end (${
             d.at ? `since ${d.at}` : 'since before the year'
-          }). If it's an advance for ${what}, it stays where it is; if it's a loan to them, it belongs on Schedule L line 7. The preparer decides.`;
+          }). If it's an advance for ${what}, it stays where it is; if it's a loan to them, it belongs on Schedule L line 7. ${whereOnL(
+            d.account,
+            false
+          )} The preparer decides.`;
         })
         .join(' '),
     });
@@ -2249,7 +2263,10 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
           (d) =>
             `${d.party} is ${formatOwnerAmount(d.amount)} in debit on ${
               d.account
-            } (a tax account) at the year's end. Tax paid for a shareholder isn't the company's own tax: it's in no line here, and the preparer decides whether it's a distribution or a loan to them.`
+            } (a tax account) at the year's end. Tax paid for a shareholder isn't the company's own tax: it's in no line of page 1 or Schedule K, and the preparer decides whether it's a distribution or a loan to them. ${whereOnL(
+              d.account,
+              false
+            )}`
         )
         .join(' '),
     });
