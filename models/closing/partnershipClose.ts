@@ -672,16 +672,17 @@ export async function assertSplitCurrent(
     drafted.set(k, (capital.get(k) ?? 0n) + (closed.get(k) ?? 0n));
   const draftedProfit = [...drafted.values()].reduce((s, v) => s + v, 0n);
 
-  const stale = (kinds: string[], figures: string, more = {}) =>
-    new PartnershipCloseRefusal(
+  // core r125 (#118): `since`, the clause the Approvals page says too.
+  const stale = (kinds: string[], figures: string, more = {}) => {
+    const since = `since it was drafted, ${list(kinds)} have changed${
+      figures ? ` (${figures})` : ''
+    }`;
+    return new PartnershipCloseRefusal(
       'CLOSING_PARTNER_SPLIT_STALE',
-      `This year-end close can't be posted: since it was drafted, ${list(
-        kinds
-      )} have changed${
-        figures ? ` (${figures})` : ''
-      }. Discard this draft and draft the close again: it then uses the shares and entries as they are now, and goes for approval. Nothing was posted.`,
-      { kinds, ...more }
+      `This year-end close can't be posted: ${since}. Discard this draft and draft the close again: it then uses the shares and entries as they are now, and goes for approval. Nothing was posted.`,
+      { kinds, since, ...more }
     );
+  };
 
   const base = {
     yearFrom: input.yearFrom,
