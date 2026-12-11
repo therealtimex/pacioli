@@ -280,8 +280,13 @@ test('core r118: an unsent signed 1X26TAA is held, so not listed; a record queue
   t.equal(queued.text, words, 'Product/UX words-r118: one action');
   const held = await run('get_einvoice_status', { invoice: n.held });
   t.deepEqual(
-    [held.reason, held.signedSeriesCheck.count, await issueOf(fyo, n.held)],
-    ['no-symbol', 2, null],
+    [
+      held.reason,
+      held.heldSymbol,
+      held.signedSeriesCheck.count,
+      await issueOf(fyo, n.held),
+    ],
+    ['no-symbol', '1X26TAA', 2, null],
     'the held one says no-symbol, never queued; the count is book-wide in the one-invoice form too'
   );
   await runWorker(fyo, deps);
