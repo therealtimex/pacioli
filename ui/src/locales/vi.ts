@@ -1155,7 +1155,7 @@ export default language({
     'cardClearing.payout.what': 'Khi tiền của đơn vị xử lý thẻ về ngân hàng, hãy chọn dòng của nó trên sao kê. Khoản tiền về được lập nháp và chờ duyệt: không có gì được ghi sổ cho đến khi được duyệt.',
     'cardClearing.payout.bank': 'Tài khoản ngân hàng nhận tiền',
     'cardClearing.payout.pickBank': 'Chọn tài khoản ngân hàng',
-    'cardClearing.payout.noBank': 'Không có tài khoản ngân hàng để chọn: tài khoản trung gian của phương thức thẻ không được đưa ra, vì khoản chi trả chuyển tiền từ đó vào ngân hàng. Trợ lý của bạn thêm tài khoản ngân hàng mà đơn vị xử lý thẻ chuyển tiền vào.',
+    'cardClearing.payout.noBank': 'Không có tài khoản ngân hàng để chọn: tài khoản trung gian của phương thức thẻ không được đưa ra, vì khoản chi trả chuyển tiền từ đó vào ngân hàng. Agent của bạn thêm tài khoản ngân hàng mà đơn vị xử lý thẻ chuyển tiền vào.',
     'cardClearing.payout.line': 'Dòng của khoản tiền về trên sao kê',
     'cardClearing.payout.noLines': '{bank} không có dòng tiền vào nào chưa đối chiếu. Hãy nhập sao kê có khoản tiền về trước.',
     'cardClearing.payout.lineMissing': 'Hãy chọn dòng của khoản tiền về.',
@@ -4825,6 +4825,10 @@ export default language({
       'Agent của bạn giờ đã gửi mã agent của nó. Hãy thay mã người duyệt của bạn: ai giữ mã cũ vẫn có thể duyệt. Sau đó hãy bỏ qua cảnh báo này.',
     'agentAccess.dismissReplace':
       'Chỉ bỏ qua cảnh báo này sau khi bạn đã thay mã người duyệt.',
+    'agentAccess.askOwnerKey.alert': 'Agent của bạn đã gửi mã người duyệt của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ mã đó đều có thể duyệt. Hãy gỡ mã đó khỏi agent và đưa cho agent mã agent của nó. Sau đó hãy nhờ chủ sở hữu bản cài đặt cấp mã người duyệt mới (việc này làm từ lần đăng nhập công ty chính), rồi bỏ qua cảnh báo này.',
+    'agentAccess.askOwnerKey.connected': 'Agent của bạn giờ đã gửi mã agent của nó. Hãy nhờ chủ sở hữu bản cài đặt cấp mã người duyệt mới: ai giữ mã cũ vẫn có thể duyệt. Sau đó hãy bỏ qua cảnh báo này.',
+    'agentAccess.askOwnerKey.dismiss': 'Chỉ bỏ qua cảnh báo này sau khi chủ sở hữu bản cài đặt đã cấp cho bạn mã người duyệt mới.',
+    'agentAccess.closedByNewKey': 'Đã đóng: sau lần này, Pacioli đã tạo mã người duyệt mới, nên mã đã gửi ở đây không còn dùng được.',
     'agentAccess.dismissWorkspace':
       'Chỉ bỏ qua cảnh báo này khi mã agent của công ty này chỉ còn ở không gian làm việc của chính nó.',
     'agentAccess.dismissTitle': 'Bỏ qua cảnh báo này?',
@@ -4846,6 +4850,7 @@ export default language({
       'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}.',
     'agentKey.connectedReplace':
       'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}. Giờ hãy thay mã người duyệt của bạn.',
+    'agentKey.connectedAskOwner': 'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}. Giờ hãy nhờ chủ sở hữu bản cài đặt cấp mã người duyệt mới.',
     'agentKey.key': 'Mã agent',
     'agentKey.keyWhat':
       'Hiện mã để sao chép cho agent của bạn. Mỗi lần hiện đều được ghi lại, kèm tên và lý do của bạn.',
@@ -5242,7 +5247,7 @@ export default language({
     'restrictions.entry.opening': 'Số dư đầu',
     'restrictions.entry.adjusted': 'Khác',
     'restrictions.totals': 'Tổng các mục đang hiển thị',
-    'restrictions.none': 'Không có hạn chế nào chưa giải phóng hết. Trợ lý của bạn ghi một khoản tài trợ có hạn chế bằng cách chọn hạn chế trên dòng thu.',
+    'restrictions.none': 'Không có hạn chế nào chưa giải phóng hết. Agent của bạn ghi một khoản tài trợ có hạn chế bằng cách chọn hạn chế trên dòng thu.',
     'restrictions.noneAll': 'Không có hạn chế nào của nhà tài trợ ở đây.',
     'restrictions.release': 'Giải phóng',
     'restrictions.releaseLabel': 'Giải phóng từ “{restriction}”',
@@ -5272,7 +5277,7 @@ export default language({
     'restrictions.form.longLived': 'Dùng cho tài sản dài hạn',
     'restrictions.form.longLivedHint': 'Khoản tài trợ để mua hoặc xây dựng đất, nhà cửa hay thiết bị: tiền nhận được là dòng tiền vào từ hoạt động tài chính trên báo cáo lưu chuyển tiền tệ.',
     'restrictions.form.retired': 'Đã ngừng dùng',
-    'restrictions.form.retiredHint': 'Không dòng mới nào được chọn hạn chế này; các số liệu của nó vẫn giữ nguyên.',
+    'restrictions.form.retiredHint': 'Không khoản tài trợ mới nào được chọn hạn chế này. Phần còn lại vẫn có thể giải phóng hoặc hoàn trả, và các số liệu của nó vẫn giữ nguyên.',
     'restrictions.form.saved.added': 'Đã thêm hạn chế “{name}”.',
     'restrictions.form.saved.changed': 'Đã sửa hạn chế “{name}”.',
     'restrictions.form.saved.retired': 'Đã ngừng dùng hạn chế “{name}”.',

@@ -5053,6 +5053,10 @@ export default language({
       'Twój agent wysyła teraz swój klucz agenta. Wymień swój klucz zatwierdzającego: każdy, kto ma stary, może zatwierdzać. Potem odrzuć ten alert.',
     'agentAccess.dismissReplace':
       'Odrzuć go dopiero, gdy wymienisz swój klucz zatwierdzającego.',
+    'agentAccess.askOwnerKey.alert': 'Twój agent wysłał o {at} twój klucz zatwierdzającego. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może zatwierdzać. Usuń go z agenta i daj agentowi jego klucz agenta. Potem poproś właściciela instalacji o nowy klucz zatwierdzającego (tworzy go po zalogowaniu do głównej firmy) i odrzuć ten alert.',
+    'agentAccess.askOwnerKey.connected': 'Twój agent wysyła teraz swój klucz agenta. Poproś właściciela instalacji o nowy klucz zatwierdzającego: każdy, kto ma stary, może zatwierdzać. Potem odrzuć ten alert.',
+    'agentAccess.askOwnerKey.dismiss': 'Odrzuć go dopiero, gdy właściciel instalacji da ci nowy klucz zatwierdzającego.',
+    'agentAccess.closedByNewKey': 'Zamknięte: po tym Pacioli utworzył nowy klucz zatwierdzającego, więc wysłany tu klucz już nie działa.',
     'agentAccess.dismissWorkspace':
       'Odrzuć go dopiero, gdy klucz agenta tej firmy będzie tylko w jej własnym obszarze roboczym.',
     'agentAccess.dismissTitle': 'Odrzucić ten alert?',
@@ -5074,6 +5078,7 @@ export default language({
     'agentKey.connected': 'Połączono: twój agent wysłał swój klucz o {at}.',
     'agentKey.connectedReplace':
       'Połączono: twój agent wysłał swój klucz o {at}. Teraz wymień swój klucz zatwierdzającego.',
+    'agentKey.connectedAskOwner': 'Połączono: twój agent wysłał swój klucz o {at}. Teraz poproś właściciela instalacji o nowy klucz zatwierdzającego.',
     'agentKey.key': 'Klucz agenta',
     'agentKey.keyWhat':
       'Pokaż go, aby skopiować go dla swojego agenta. Każde pokazanie jest zapisywane, z twoim imieniem i powodem.',
@@ -5561,7 +5566,7 @@ export default language({
     'restrictions.form.longLived': 'Na aktywa trwałe',
     'restrictions.form.longLivedHint': 'Darowizny na zakup lub budowę gruntów, budynków albo wyposażenia: ich środki to wpływ z działalności finansowej w rachunku przepływów pieniężnych.',
     'restrictions.form.retired': 'Wycofane',
-    'restrictions.form.retiredHint': 'Żaden nowy wiersz nie może go wskazać; jego kwoty zostają.',
+    'restrictions.form.retiredHint': 'Żadna nowa darowizna nie może go wskazać. To, co zostało, nadal można zwolnić lub zwrócić, a jego kwoty zostają.',
     'restrictions.form.saved.added': 'Dodano ograniczenie „{name}”.',
     'restrictions.form.saved.changed': 'Zmieniono ograniczenie „{name}”.',
     'restrictions.form.saved.retired': 'Wycofano ograniczenie „{name}”.',

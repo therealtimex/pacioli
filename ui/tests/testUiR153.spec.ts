@@ -2148,6 +2148,44 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
   });
 }
 
+// ui r171 (verifier-2 r146 S4): a PENDING year start whose other entry is
+// the result (core2 r170b's shape) reads r170's W1, not r173's approved
+// sentence.
+test('ui r171: a pending year start naming its out-of-date result: r170’s “can’t be approved on its own”, not the approved sentence', async (t) => {
+  const T = (k: string, p?: Any) => translate('en', k, p);
+  const row = single({
+    ...POSTING,
+    id: 'APR-0004',
+    name: 'JV-1004',
+    effectiveStatus: 'stale',
+    closingStale: {
+      code: 'CLOSING_ENTRY_STALE',
+      since: SINCE_RESULT,
+      facts: FACTS.profit,
+      otherEntry: { name: 'JV-1003', entry: 'result' },
+      closeApprovals: PENDING_THREE,
+    },
+  });
+  const { api } = fakeApi({ approval: () => row });
+  const m = await mount('ApprovalDetail.vue', 'APR-0004', api, 'en');
+  for (let i = 0; i < 20 && !m.byTest('closing-stale').length; i++)
+    await settle(2);
+  const text = flatText(m.one('closing-stale'));
+  const out = [
+    m.one('closing-stale').props['data-when'] === 'approved',
+    text.includes(T('closeUnit.notAlone', { name: 'JV-1004' })),
+    text.includes(T('closeUnit.yearStartWaits', { name: 'JV-1003' })),
+    m.byTest('close-unit-link').map(linkTo),
+  ];
+  m.unmount();
+  t.deepEqual(
+    out,
+    [false, true, false, ['/a/APR-0001', '/a/APR-0002', '/a/APR-0003']],
+    'W1 and its links; no “It moves the result of …”'
+  );
+  t.end();
+});
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, sharedSession);
 });

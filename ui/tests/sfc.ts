@@ -308,7 +308,14 @@ const liveRoots = new Set<TestNode>();
  * was due to move to it.
  */
 export function mountedNodes(): TestNode[] {
-  return [...[...liveRoots].flatMap(allNodes), ...allNodes(testBody).slice(1)];
+  // ui r171 (sfc N1, tools-dev's r178 sweep, agreed): the newest page still
+  // mounted only (liveRoots keeps mount order and unmount deletes, so it
+  // falls back to the next newest). A page an earlier test left mounted
+  // stays in liveRoots, and its stale nodes could satisfy a focus mock
+  // looking for this page's target. What pages teleported to the body is
+  // still shared: a dialog a left-mounted page teleported is still found.
+  const newest = [...liveRoots].pop();
+  return [...(newest ? allNodes(newest) : []), ...allNodes(testBody).slice(1)];
 }
 function installPageMocks(mocks: Record<string, Record<string, unknown>>) {
   for (const [rel, value] of Object.entries(mocks)) {
