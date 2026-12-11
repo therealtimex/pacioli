@@ -84,6 +84,28 @@ export const FORM_990_ASSUMES: readonly string[] = [
   'not a church or a governmental unit, which may not need to file at all',
 ];
 
+/**
+ * #105-1 (tools-dev, plan-105.md §1; Product/UX words-105 A4): a private
+ * foundation files Form 990-PF every year, whatever its size, and files it
+ * electronically. Instructions for Form 990-PF (2025),
+ * www.irs.gov/instructions/i990pf, "A. Who Must File" ("Private
+ * foundations exempt under section 501(a)") and "J. When and How To File",
+ * "Required electronic filing". Checked 2026-12-11.
+ */
+export const FORM_990PF_RETURN = {
+  returnType: '990-PF',
+  reason:
+    'A private foundation files Form 990-PF every year, whatever its size, and files it electronically.',
+  formLinesNote:
+    "These are Form 990 lines, kept for reference. A private foundation files Form 990-PF instead; Pacioli doesn't prepare its summary yet.",
+  assumes: [
+    'a private foundation that is not an operating foundation, not an exempt operating foundation, and not a charitable trust treated as a foundation',
+  ],
+  source:
+    'Instructions for Form 990-PF (2025), www.irs.gov/instructions/i990pf: "A. Who Must File"; "J. When and How To File", "Required electronic filing"',
+  checkedOn: '2026-12-11',
+} as const;
+
 const row = (r: Return990) =>
   FORM_990_THRESHOLDS.find((x) => x.returnType === r) as Threshold990;
 

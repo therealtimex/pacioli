@@ -563,7 +563,7 @@ const settingsSpec = s.object({
     s.string({
       max: 40,
       description:
-        "The organization's type: one of the company's country's (GET organizationTypes) that has a pack. A change of chart is refused once anything is posted or uses an account; with nothing recorded, the chart is replaced by the type's. #116: a change into or out of micro (Circular 58/2026 Art. 4(3)–(4)) takes effect at the next fiscal year's start, or this one's when nothing is posted in it yet; until then GET shows it in organizationTypeChange. #101 r152b: a change into s-corp takes effect from a fiscal year's start, this one's or the next, as organizationTypeFrom says (required there; IRC §1362(b)). The reply's organizationTypeRequest says what the request did (tools r144): held (waits for effectiveFrom; the type stays `now`), takenBack, changed, with the words; asking again for the held type changes nothing and says it is already set for that day.",
+        "The organization's type: one of the company's country's (GET organizationTypes) that has a pack. A change of chart is refused once anything is posted or uses an account; with nothing recorded, the chart is replaced by the type's. #116: a change into or out of micro (Circular 58/2026 Art. 4(3)–(4)) takes effect at the next fiscal year's start, or this one's when nothing is posted in it yet; until then GET shows it in organizationTypeChange. #101 r152b: a change into s-corp takes effect from a fiscal year's start, this one's or the next, as organizationTypeFrom says (required there; IRC §1362(b)). #105-1: so does a change into private-foundation, or out of it to nonprofit (organizationTypeFrom required there too; GET foundationFrom gives both days); becoming a private foundation makes its accounts (organizationTypeRequest.foundationAccounts). The reply's organizationTypeRequest says what the request did (tools r144): held (waits for effectiveFrom; the type stays `now`), takenBack, changed, with the words; asking again for the held type changes nothing and says it is already set for that day.",
     })
   ),
   // #101 r152b: into S corporation, the fiscal year's start it takes
@@ -571,7 +571,7 @@ const settingsSpec = s.object({
   organizationTypeFrom: s.optional(
     s.enum(
       ['thisFiscalYear', 'nextFiscalYear'] as const,
-      'With organizationType "s-corp" only (required there): an S election takes effect from the first day of a tax year (IRC §1362(b)), so the change is recorded from the start of this fiscal year or of the next (GET sElectionFrom gives both days). Whether the IRS accepts it for that year is the preparer’s matter.'
+      'With organizationType "s-corp" only (required there): an S election takes effect from the first day of a tax year (IRC §1362(b)), so the change is recorded from the start of this fiscal year or of the next (GET sElectionFrom gives both days). Whether the IRS accepts it for that year is the preparer’s matter. #105-1: also required for a change into "private-foundation", or out of it to "nonprofit": a Form 990-PF covers a whole tax year (GET foundationFrom).'
     )
   ),
   // #116 (116-1): a micro-enterprise's tax group, dated
