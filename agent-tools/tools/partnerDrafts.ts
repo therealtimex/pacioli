@@ -202,6 +202,33 @@ async function requirePartner(
 }
 
 /**
+ * The drafting-stage words for a date in a closed partnership year: core
+ * r117's sentence with Product/UX's ending (words-r209). agent r209b
+ * (verifier r160 S3-1): two or more closed years say "cancels those
+ * closes, the latest first;" (no second "first").
+ */
+export function closedYearDraftWords(
+  label: string,
+  date: string,
+  closedYears: string[]
+): string {
+  const one = closedYears.length === 1;
+  const years = one
+    ? closedYears[0]
+    : `${closedYears.slice(0, -1).join(', ')} and ${
+        closedYears[closedYears.length - 1]
+      }`;
+  const head = one
+    ? `${label} is dated ${date}, in the year to ${years}, which is closed. Its close moved the year's result`
+    : `${label} is dated ${date}, and the years to ${years} are closed. Their closes moved each year's result`;
+  return `${head} and the partners' drawings into their capital by their shares, and it would change them afterwards, so it can't be drafted. If it belongs to that year, an approver cancels ${
+    one ? 'the close first' : 'those closes, the latest first'
+  }; then draft it, have it approved, and close the ${
+    one ? 'year' : 'years'
+  } again. If its date is wrong, draft it with the right date. ${NOTHING}`;
+}
+
+/**
  * S3-3: nothing is drafted into a year whose partnership close is posted.
  * agent r209 (core r117; Product/UX on words-r209): core's sentence, with
  * the drafting-stage ending Product/UX chose (no entry exists yet, so
@@ -221,23 +248,9 @@ async function requireYearOpen(
       : which === 'distribution'
       ? `A distribution to ${party}`
       : `A guaranteed payment to ${party}`;
-  const one = closedYears.length === 1;
-  const years =
-    closedYears.length <= 1
-      ? closedYears.join('')
-      : `${closedYears.slice(0, -1).join(', ')} and ${
-          closedYears[closedYears.length - 1]
-        }`;
-  const head = one
-    ? `${label} is dated ${date}, in the year to ${years}, which is closed. Its close moved the year's result`
-    : `${label} is dated ${date}, and the years to ${years} are closed. Their closes moved each year's result`;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
-    `${head} and the partners' drawings into their capital by their shares, and it would change them afterwards, so it can't be drafted. If it belongs to that year, an approver cancels ${
-      one ? 'the close' : 'those closes, the latest first'
-    } first; then draft it, have it approved, and close the ${
-      one ? 'year' : 'years'
-    } again. If its date is wrong, draft it with the right date. ${NOTHING}`,
+    closedYearDraftWords(label, date, closedYears),
     { field: 'date', reason: PARTNERS_YEAR_CLOSED, date, closedYears }
   );
 }

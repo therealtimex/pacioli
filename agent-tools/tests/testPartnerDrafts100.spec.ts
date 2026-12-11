@@ -32,6 +32,7 @@ import {
 import { approvalsPostingGate } from '../postingGate';
 import { typeWords } from '../shareholding';
 import { PARTNERS_CLOSE_LEAD } from '../tools/periodClose';
+import { closedYearDraftWords } from '../tools/partnerDrafts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -644,6 +645,28 @@ test('agent r209 (verifier r159 S4): exactly used up reads clear; a foreign bank
   );
 });
 
+test('agent r209b (verifier r160 S3-1): two closed years in words', (t) => {
+  t.equal(
+    closedYearDraftWords(`A distribution to ${A}`, '2025-12-20', [
+      '2025-12-31',
+      '2026-12-31',
+    ]),
+    `A distribution to ${A} is dated 2025-12-20, and the years to 2025-12-31 and 2026-12-31 are closed. Their closes moved each year's result and the partners' drawings into their capital by their shares, and it would change them afterwards, so it can't be drafted. If it belongs to that year, an approver cancels those closes, the latest first; then draft it, have it approved, and close the years again. If its date is wrong, draft it with the right date. Nothing was drafted.`,
+    'two years: "the latest first;" once'
+  );
+  t.ok(
+    closedYearDraftWords('X', '2024-12-20', [
+      '2024-12-31',
+      '2025-12-31',
+      '2026-12-31',
+    ]).includes(
+      'the years to 2024-12-31, 2025-12-31 and 2026-12-31 are closed'
+    ),
+    'three years listed'
+  );
+  t.end();
+});
+
 test('agent r209 (verifier r159 S4): typeWords says "an S corporation"', (t) => {
   t.deepEqual(
     ['s-corp', 'c-corp', 'partnership', 'nonprofit', null].map(typeWords),
@@ -655,6 +678,12 @@ test('agent r209 (verifier r159 S4): typeWords says "an S corporation"', (t) => 
       'of no organization type',
     ],
     'an before S; a before C and the others'
+  );
+  // verifier r160 S4-1: the other letters said with a vowel, in initials.
+  t.deepEqual(
+    ['LLC member', 'FCT payer', 'X corp', 'Fund', 'Hospital'].map(typeWords),
+    ['an LLC member', 'an FCT payer', 'an X corp', 'a Fund', 'a Hospital'],
+    'an before a lone F, L, X; a before a word'
   );
   t.end();
 });
