@@ -369,7 +369,8 @@ test('the request: kind, the signed original, a decrease (negative amounts)', as
       [[-1, '-1000000.00', 10]],
       [{ rate: 10, amount: '-100000.00' }],
       { beforeVat: '-1000000.00', vat: '-100000.00', total: '-1100000.00' },
-      ['1', '1C26TAD'],
+      // core r113: the series with the credit note's year (2026).
+      ['1', 'C26TAD'],
     ],
     'adjusting, its original as signed (not the number written under the core), every amount negative'
   );

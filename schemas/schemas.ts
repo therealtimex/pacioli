@@ -102,6 +102,7 @@ import MicroTaxGroup from './app/MicroTaxGroup.json';
 import OrganizationTypeChange from './app/OrganizationTypeChange.json';
 import HouseholdTaxStatus from './app/HouseholdTaxStatus.json';
 import Shareholding from './app/Shareholding.json';
+import PartnerShare from './app/PartnerShare.json';
 import SCorpStatedFigure from './app/SCorpStatedFigure.json';
 import ApproverKey from './app/ApproverKey.json';
 import ApproverCredential from './app/ApproverCredential.json';
@@ -265,6 +266,10 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   // #101 (tools r152): an S corporation's shareholders, each change a row
   // (models/sCorp/shareholding.ts); the approver's only.
   Shareholding as Schema,
+  // #100 P1 (core r115): a partnership's partners and their shares, dated;
+  // each change one table of rows (models/partnership/partners.ts); the
+  // owner's only.
+  PartnerShare as Schema,
   // #101 part 2 (tools r153): the owner's stated opening AAA and
   // shareholder payroll codes.
   SCorpStatedFigure as Schema,

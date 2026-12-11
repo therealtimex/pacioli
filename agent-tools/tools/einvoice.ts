@@ -22,8 +22,12 @@ import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { createHash } from 'crypto';
 import type { IssueRequest } from '../einvoice/provider';
+import { SYMBOL_ISSUE_TEXT, SymbolIssue } from 'models/einvoice/symbol';
+import { signedPairOf } from '../einvoice/adjusting';
 import {
   byDateThenName,
+  HeldIssue,
+  heldIssuesOf,
   IssueRecord,
   listIssues,
   NotIssuedReason,
@@ -36,10 +40,11 @@ import {
   adjustingRequest,
   einvoiceSettings,
   EInvoiceSettings,
-  einvoiceSymbolOf,
   originalRequest,
   symbolIssueText,
 } from '../einvoice/request';
+import { companyToday } from 'models/companyTimeZone';
+import { einvoiceSymbolFor } from 'models/einvoice/symbol';
 import { AgentToolError } from '../errors';
 import { moneyToString, toMoney } from '../money';
 import { InferShape, s } from '../spec';
@@ -69,6 +74,8 @@ const REASON_TEXT: Record<NotIssuedReason, string> = {
     'It has an e-invoice series or number already (issued elsewhere, e.g. imported).',
   'not-signed':
     "Its approval signed no e-invoice (posted before e-invoicing covered it): Pacioli doesn't issue it. Issue it in the provider's software.",
+  'no-symbol':
+    'Not issued: when it was approved, its e-invoice template and series made no symbol (Circular 91/2026 Art. 4).',
   'original-not-issued-here':
     "A credit note whose original has no e-invoice from Pacioli (posted before e-invoicing, imported, or issued elsewhere): Pacioli doesn't issue its adjusting e-invoice. Issue it in the provider's software.",
   'original-pending':
@@ -76,6 +83,99 @@ const REASON_TEXT: Record<NotIssuedReason, string> = {
   'original-refused':
     "A credit note posted while the provider had refused its original's e-invoice (before Pacioli issued adjusting e-invoices): there's nothing to adjust. Cancel the credit note, have the original issued (the owner's retry), then draft the credit note again.",
 };
+
+const ART4 =
+  'Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year, such as 1 and CTAA: 1C27TAA in 2027';
+
+/**
+ * tools r156 (Product/UX r158 S2, their cases 1–4 and 6; words-r156 S3s):
+ * why an invoice approved with no symbol isn't issued, that setting the pair
+ * now doesn't change it, what the owner does in order (a cancelled invoice is
+ * never posted again: a new one is drafted in its place), and that approved
+ * invoices not yet posted go stale when the pair changes. A credit note: its
+ * invoice's e-invoice stays issued; a new credit note is drafted against it.
+ */
+export function noSymbolText(
+  snapshot: unknown,
+  issues: HeldIssue[],
+  creditNote: boolean,
+  date: unknown = null,
+  now: { template: string | null; series: string | null } | null = null
+): string {
+  const pair = signedPairOf(snapshot);
+  const doc = creditNote ? 'credit note' : 'invoice';
+  // tools r156c (Product/UX r156b S3): the owner approves both steps.
+  const redo = creditNote
+    ? `then this credit note is cancelled (nothing was issued; its invoice's e-invoice stays issued) and a new credit note is drafted against the invoice, both for the owner's approval`
+    : `then this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval`;
+  if (issues.includes('seriesYear')) {
+    // tools r156c (core's Product/UX S4-3): approved before core r113 with
+    // a series naming another year; the series is kept yearless now, so
+    // nothing in Settings changes and nothing goes stale.
+    const built = einvoiceSymbolFor(
+      pair?.template,
+      pair?.series,
+      (date as string | Date | null | undefined) ?? null
+    );
+    const series = pair?.series ?? '';
+    // Product/UX words-r156c S4 case: the new one's symbol is Settings' as
+    // they are now, for a date in the invoice's year.
+    const next = now
+      ? einvoiceSymbolFor(now.template, now.series, date as string | null)
+          .symbol
+      : null;
+    const nextDoc = creditNote ? 'the new credit note' : 'the new one';
+    return `Not issued: when this ${doc} was approved, its series was ${series}, which names ${
+      built.namedYear ?? ''
+    }, but the ${doc} is dated in ${
+      built.year ?? ''
+    }, so it has no symbol for its own year (${ART4}). Nothing in Settings needs changing: the series is now kept without its year. To issue the sale: ${redo.replace(
+      /^then /,
+      ''
+    )}${
+      next
+        ? `; ${nextDoc}'s symbol comes from Settings: ${next} for a date in ${
+            built.year ?? ''
+          }`
+        : ''
+    }.`;
+  }
+  const noSeries = issues.includes('seriesMissing');
+  const noTemplate = issues.includes('templateMissing');
+  const missing =
+    noSeries && noTemplate
+      ? {
+          what: 'no template (mẫu số) or series (ký hiệu) was',
+          it: 'them',
+          set: 'sets both',
+          without: 'them',
+        }
+      : noSeries
+      ? {
+          what: 'no series (ký hiệu) was',
+          it: 'the series',
+          set: 'sets the series',
+          without: 'one',
+        }
+      : noTemplate
+      ? {
+          what: 'no template (mẫu số) was',
+          it: 'the template',
+          set: 'sets the template',
+          without: 'one',
+        }
+      : null;
+  const head = missing
+    ? `Not issued: when this ${doc} was approved, ${missing.what} set, so it has no symbol (${ART4}). Setting ${missing.it} now doesn't change this ${doc}: it was approved without ${missing.without}. To issue the sale: the owner ${missing.set} in Settings; ${redo}.`
+    : `Not issued: when this ${doc} was approved, the template was ${
+        pair?.template ?? ''
+      } and the series ${pair?.series ?? ''}, which make no symbol. ${issues
+        .map((i) => SYMBOL_ISSUE_TEXT[i as SymbolIssue])
+        .join(
+          ' '
+        )} Changing them now doesn't change this ${doc}: it was approved with them. To issue the sale: the owner corrects them in Settings; ${redo}.`;
+  return `${head} Invoices approved but not posted yet go stale when the template or series changes, and need approving again.`;
+}
 
 /** A credit note's `not-signed`: posted before 6a. */
 const CREDIT_NOTE_NOT_SIGNED =
@@ -99,11 +199,23 @@ const UNLISTED: (NotIssuedReason | null)[] = [
 ];
 
 /** tools r149: the symbol, or why there is none (Product/UX r148 S3-2). */
-function symbolView(template: string | null, series: string | null) {
-  const { symbol, issue, issues } = einvoiceSymbolOf(template, series);
+// core r113b: through the one builder, for an invoice dated the company's
+// today (`today`): the series is kept without its year (1 and CTAA print
+// 1C26TAA in 2026), with that year (`symbolYear`).
+function symbolView(
+  template: string | null,
+  series: string | null,
+  today: string
+) {
+  const { symbol, issue, issues, year } = einvoiceSymbolFor(
+    template,
+    series,
+    today
+  );
   const text = symbolIssueText(issues);
   return {
     symbol,
+    symbolYear: symbol ? year : null,
     symbolIssue: issue,
     symbolIssues: issues,
     ...(text ? { symbolIssueText: text } : {}),
@@ -111,7 +223,7 @@ function symbolView(template: string | null, series: string | null) {
 }
 
 /** The company's e-invoice settings as shown: never the account. */
-function settingsView(settings: EInvoiceSettings | null) {
+function settingsView(settings: EInvoiceSettings | null, today: string) {
   return settings
     ? {
         on: true,
@@ -125,7 +237,7 @@ function settingsView(settings: EInvoiceSettings | null) {
         // tools r148 (issue 114): the symbol as printed (Circular 91/2026
         // Art. 4), never the template twice. r149: none for a pair that
         // breaks the rule, with why.
-        ...symbolView(settings.template, settings.series),
+        ...symbolView(settings.template, settings.series, today),
         from: settings.from,
       }
     : { on: false };
@@ -153,6 +265,52 @@ function issueView(r: IssueRecord) {
 }
 
 type Originals = Awaited<ReturnType<typeof originalStates>>;
+
+/**
+ * tools r156c (ui-dev, Product/UX r158a S3-2): a no-symbol entry's facts,
+ * for the page's own words: the faults (`symbolIssues`), the pair the
+ * approval signed (`heldTemplate`, `heldSeries`, null when missing), the year
+ * a `seriesYear` series names (`heldSeriesYear`, else null), and the symbol
+ * Settings give now for the invoice's date (`nextSymbol`: what a new one in
+ * its place would carry; null when Settings make none).
+ */
+function heldView(
+  row: Record<string, unknown>,
+  settings: EInvoiceSettings | null
+) {
+  const issues = heldIssuesOf(row.einvoiceSnapshot, row.date);
+  const pair = signedPairOf(row.einvoiceSnapshot);
+  const date = (row.date as string | Date | null | undefined) ?? null;
+  return {
+    symbolIssues: issues,
+    heldTemplate: pair?.template ?? null,
+    heldSeries: pair?.series ?? null,
+    heldSeriesYear: issues.includes('seriesYear')
+      ? einvoiceSymbolFor(pair?.template, pair?.series, date).namedYear
+      : null,
+    nextSymbol: settings
+      ? einvoiceSymbolFor(settings.template, settings.series, date).symbol
+      : null,
+  };
+}
+
+/** The reason in words for an invoice row (`sweepFields` and more). */
+function reasonTextOf(
+  row: Record<string, unknown>,
+  why: NotIssuedReason,
+  settings: EInvoiceSettings | null
+): string {
+  if (why === 'no-symbol')
+    return noSymbolText(
+      row.einvoiceSnapshot,
+      heldIssuesOf(row.einvoiceSnapshot, row.date),
+      Boolean(row.returnAgainst),
+      row.date,
+      settings
+    );
+  if (why === 'not-signed' && row.returnAgainst) return CREDIT_NOTE_NOT_SIGNED;
+  return REASON_TEXT[why];
+}
 
 function entryOf(
   fyo: Fyo,
@@ -188,11 +346,8 @@ function entryOf(
     invoiceCancelled: Boolean(row.cancelled),
     waitingFor,
     reason: why,
-    reasonText: why
-      ? adjusts && why === 'not-signed'
-        ? CREDIT_NOTE_NOT_SIGNED
-        : REASON_TEXT[why]
-      : null,
+    reasonText: why ? reasonTextOf(row, why, settings) : null,
+    ...(why === 'no-symbol' ? heldView(row, settings) : {}),
     issue: issue ? issueView(issue) : null,
   };
 }
@@ -259,7 +414,7 @@ export const getEInvoiceStatusTool: ReadTool = {
   name: 'get_einvoice_status',
   kind: 'read',
   description:
-    "Vietnam (#114): where a sales invoice's e-invoice stands, read-only. `einvoicing`: on or off, and the provider (its id, and `providerName`), environment, template, series, `symbol` (the template then the six-character series, as the invoice prints them, Circular 91/2026 Art. 4: template \"1\" and series \"C26TAA\" print 1C26TAA, and a series stored as \"1C26TAA\" doesn't add the 1 again; null, with `symbolIssues` (every fault, the template's then the series'; `symbolIssue` the first) and `symbolIssueText` (each fault in words, then whom to check with and where the pair is set), when the pair breaks the rule: `templateMissing` no template set, `template` not one digit 1–9, `templateDigit` a seven-character series beginning with another digit, `seriesLength` not six characters (tools r150: an empty `symbolIssues` for a good pair); what is sent is still the stored template and series, as approved) and start day (`from`); never the provider's account. With `invoice`: that invoice's `state`: issued (with `issue.series`, `number`, `lookupCode`, `authorityCode`), awaiting-code (issued, the tax authority's code not back yet), queued, sending, refused (approved, not issued: `issue.errorCode`/`errorMessage`; only the owner retries it), unknown (we can't tell whether the provider issued it; the next try looks it up first; only the owner retries it), not-queued-yet (the next sweep, within a minute, takes it), or not-issued with `reason` (einvoicing-off, draft, cancelled, before-einvoice-from, till-sale, has-series, not-signed: posted before e-invoicing covered it, so its approval signed no e-invoice; a credit note's original-not-issued-here, original-pending, original-refused) and `reasonText`. Each row has `kind` (original, or adjusting for a credit note: its adjusting e-invoice), `adjusts` (a credit note's original), `invoiceCancelled` (cancelled in the books: a refused one then cancelled stays refused and isn't retried), `waitingFor` (an adjusting one queued behind its original) and, for an original, `adjustments` (its posted credit notes: creditNote, date, state, series, number, total). Without `invoice`, `invoices`: every invoice with an e-invoice record, every posted one waiting for the sweep, and every posted one from the start day that won't be issued (not-issued, with why), by date then name, filtered by `state`, `from`, `to`, at most `limit` (200), and `counts` by state over the filtered list. Nothing is sent or changed. NOT_FOUND for an invoice that doesn't exist.",
+    "Vietnam (#114): where a sales invoice's e-invoice stands, read-only. `einvoicing`: on or off, and the provider (its id, and `providerName`), environment, template, series, `symbol` (the template then the six-character series, as the invoice prints them, Circular 91/2026 Art. 4: template \"1\" and series \"C26TAA\" print 1C26TAA, and a series stored as \"1C26TAA\" doesn't add the 1 again; null, with `symbolIssues` (every fault, the template's then the series'; `symbolIssue` the first) and `symbolIssueText` (each fault in words, then whom to check with and where the pair is set), when the pair breaks the rule: `templateMissing` no template set, `template` not one digit 1–9, `templateDigit` a seven-character series beginning with another digit, `seriesLength` not four characters without the year nor six with it (core r113: a yearless series, such as CTAA, is good; `symbol` is what an invoice dated the company's today prints, 1C26TAA, and `symbolYear` its year) (tools r150: an empty `symbolIssues` for a good pair); what is sent is the template and series the approval signed, the series with the invoice's year) and start day (`from`); never the provider's account. With `invoice`: that invoice's `state`: issued (with `issue.series`, `number`, `lookupCode`, `authorityCode`), awaiting-code (issued, the tax authority's code not back yet), queued, sending, refused (approved, not issued: `issue.errorCode`/`errorMessage`; only the owner retries it), unknown (we can't tell whether the provider issued it; the next try looks it up first; only the owner retries it), not-queued-yet (the next sweep, within a minute, takes it), or not-issued with `reason` (einvoicing-off, draft, cancelled, before-einvoice-from, till-sale, has-series, not-signed: posted before e-invoicing covered it, so its approval signed no e-invoice; no-symbol (tools r156): approved with a template and series that make no symbol under Circular 91/2026 Art. 4, never sent, with `symbolIssues` (`seriesMissing` among them) and words saying the owner sets the pair, cancels it and drafts a new one in its place; a credit note's original-not-issued-here, original-pending, original-refused) and `reasonText`. Each row has `kind` (original, or adjusting for a credit note: its adjusting e-invoice), `adjusts` (a credit note's original), `invoiceCancelled` (cancelled in the books: a refused one then cancelled stays refused and isn't retried), `waitingFor` (an adjusting one queued behind its original) and, for an original, `adjustments` (its posted credit notes: creditNote, date, state, series, number, total). Without `invoice`, `invoices`: every invoice with an e-invoice record, every posted one waiting for the sweep, and every posted one from the start day that won't be issued (not-issued, with why), by date then name, filtered by `state`, `from`, `to`, at most `limit` (200), and `counts` by state over the filtered list. Nothing is sent or changed. NOT_FOUND for an invoice that doesn't exist.",
   input: statusInput,
   async run(ctx, args: StatusArgs) {
     const { fyo } = ctx;
@@ -304,7 +459,7 @@ export const getEInvoiceStatusTool: ReadTool = {
     if (args.invoice) {
       const one = entries.find((e) => e.invoice === args.invoice)!;
       return {
-        einvoicing: settingsView(settings),
+        einvoicing: settingsView(settings, await companyToday(fyo)),
         ...withAdjustments(one),
       };
     }
@@ -324,7 +479,7 @@ export const getEInvoiceStatusTool: ReadTool = {
     );
     const limit = args.limit ?? 200;
     return {
-      einvoicing: settingsView(settings),
+      einvoicing: settingsView(settings, await companyToday(fyo)),
       counts,
       total: all.length,
       truncated: all.length > limit,
@@ -402,12 +557,12 @@ export const previewEInvoiceTool: ReadTool = {
       stored?.requestSha256 ??
       createHash('sha256').update(JSON.stringify(request)).digest('hex');
     return {
-      einvoicing: settingsView(settings),
+      einvoicing: settingsView(settings, await companyToday(fyo)),
       invoice: args.invoice,
       source: stored ? 'stored' : 'built',
       wouldIssue: !stored && why === null,
       reason: stored ? null : why,
-      reasonText: stored ? null : why ? REASON_TEXT[why] : null,
+      reasonText: stored ? null : why ? reasonTextOf(row, why, settings) : null,
       requestSha256: sha,
       request,
       preview: PREVIEW_EINVOICE_NOTE,

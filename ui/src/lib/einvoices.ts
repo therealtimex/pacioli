@@ -29,6 +29,7 @@ export const EINVOICE_REASONS = [
   'till-sale',
   'has-series',
   'not-signed',
+  'no-symbol',
   'original-not-issued-here',
   'original-pending',
   'original-refused',
@@ -93,6 +94,16 @@ export type EInvoicing =
       environment: string;
       template: string | null;
       series: string | null;
+      /**
+       * tools r148/r149, core r113b (read by ui r158b; the browser keeps no
+       * symbol rule): what an invoice dated the company's today prints, its
+       * year, the pair's faults (`templateMissing`, `template`,
+       * `templateDigit`, `seriesLength`) and the server's words for them.
+       */
+      symbol?: string | null;
+      symbolYear?: number | null;
+      symbolIssues?: string[];
+      symbolIssueText?: string;
       from: string;
     };
 
@@ -131,6 +142,23 @@ export interface EInvoiceEntry {
   state: EInvoiceState | string;
   reason: EInvoiceReason | string | null;
   reasonText: string | null;
+  /**
+   * tools r156 (ui r158a): with reason `no-symbol`, why the template and
+   * series it was approved with make no symbol: `templateMissing`,
+   * `seriesMissing`, `template`, `templateDigit`, `seriesLength`.
+   */
+  symbolIssues?: string[];
+  /**
+   * ui r158b (asked of tools-dev for Product/UX r158a S3-2 and words-r156c;
+   * names to confirm): on a no-symbol hold, the template and series it was
+   * approved with; for seriesYear the year the series names; and the symbol
+   * a new one dated the invoice's date prints under Settings as they are
+   * now. Each is said only when present.
+   */
+  heldTemplate?: string | null;
+  heldSeries?: string | null;
+  heldSeriesYear?: number | null;
+  nextSymbol?: string | null;
   issue: EInvoiceIssue | null;
 }
 
@@ -209,6 +237,191 @@ export function unknownCauseKey(message: string | null | undefined): string {
   return `einv.unknownCause.${cause}`;
 }
 
+/** tools r156's faults of a signed pair that the page words (ui r158a). */
+const HELD_FAULTS = ['template', 'templateDigit', 'seriesLength'] as const;
+/** Every no-symbol issue code the page words (ui r158b adds seriesYear). */
+const HELD_KNOWN: readonly string[] = [
+  ...HELD_FAULTS,
+  'templateMissing',
+  'seriesMissing',
+  'seriesYear',
+];
+
+type HeldEntry = Pick<EInvoiceEntry, 'kind' | 'symbolIssues'> & {
+  /** `?invoice=` answers Settings' pair as it is now (ui r158c). */
+  einvoicing?: EInvoicing;
+} & Partial<
+    Pick<
+      EInvoiceEntry,
+      | 'reasonText'
+      | 'date'
+      | 'heldTemplate'
+      | 'heldSeries'
+      | 'heldSeriesYear'
+      | 'nextSymbol'
+    >
+  >;
+
+/** How a no-symbol hold is worded (ui r158b): null, the server's words. */
+export function noSymbolCase(
+  e: Pick<EInvoiceEntry, 'symbolIssues'>
+): 'both' | 'series' | 'template' | 'pair' | 'seriesYear' | 'plain' | null {
+  const issues = e.symbolIssues ?? [];
+  if (issues.some((i) => !HELD_KNOWN.includes(i))) return null;
+  const noSeries = issues.includes('seriesMissing');
+  const noTemplate = issues.includes('templateMissing');
+  if (noSeries && noTemplate) return 'both';
+  if (noSeries) return 'series';
+  if (noTemplate) return 'template';
+  if (HELD_FAULTS.some((f) => issues.includes(f))) return 'pair';
+  if (issues.includes('seriesYear')) return 'seriesYear';
+  return 'plain';
+}
+
+/**
+ * Whether the way out has a Settings step (the owner's link to the card,
+ * Product/UX r158a S3-3): not for seriesYear (the series is now kept
+ * without its year) nor for words the page doesn't have.
+ */
+export const noSymbolSettingsStep = (
+  e: Pick<EInvoiceEntry, 'symbolIssues'> & { einvoicing?: EInvoicing }
+) =>
+  ['both', 'series', 'template', 'pair'].includes(noSymbolCase(e) ?? '') &&
+  !settingsSymbolNow(e);
+
+/**
+ * ui r158c (Product/UX r158b S3): Settings' pair as it is now makes a
+ * symbol (the view's `einvoicing`), so the held invoice's way out needs no
+ * Settings step; null when it makes none or the entry doesn't say.
+ */
+export function settingsSymbolNow(e: {
+  einvoicing?: EInvoicing;
+}): { symbol: string; year: number } | null {
+  const s = e.einvoicing;
+  return s && s.on && s.symbol && s.symbolYear
+    ? { symbol: s.symbol, year: s.symbolYear }
+    : null;
+}
+
+/**
+ * ui r158a (tools r156, Product/UX r158 S2, words-r156), r158b (Product/UX
+ * r158a S3s/S4, words-r156c S2): an invoice approved with a template and
+ * series that make no symbol is never sent. In the session's words from
+ * `symbolIssues`: what was missing or wrong when it was approved (the signed
+ * pair named when the entry carries it), that setting the pair now doesn't
+ * change it, how the sale is issued (Settings, then this one cancelled and a
+ * new one drafted, both for the owner's approval; for a credit note, its
+ * invoice's e-invoice stays issued), and that invoices approved but not
+ * posted yet go stale when the pair changes. seriesYear (signed with a
+ * series naming another year): no Settings step, no stale sentence. An
+ * issue code the page doesn't know: the server's reasonText.
+ */
+export function noSymbolWords(
+  e: HeldEntry,
+  t: (key: string, params?: Record<string, string>) => string
+): string {
+  return heldWords(e, t, t('einv.noSymbol.inSettings'));
+}
+
+/** Marks where "in Settings" goes, to split the words around the link. */
+const LINK = '\u0001';
+
+/**
+ * ui r158b (Product/UX words-r158b S4-2): the words around "in Settings" in
+ * the way out, so the owner's "in Settings" is the link to the e-invoice
+ * card; null when the way out has no Settings step. Read with a space
+ * between each part, they are the words.
+ */
+export function noSymbolLinkParts(
+  e: HeldEntry,
+  t: (key: string, params?: Record<string, string>) => string
+): { before: string; link: string; after: string } | null {
+  if (!noSymbolSettingsStep(e)) return null;
+  const parts = heldWords(e, t, LINK).split(LINK);
+  if (parts.length !== 2) return null;
+  // The punctuation right after "in Settings" goes with the link, so the
+  // page puts a real space on each side (testDesign: no text glued to it).
+  const glued = /^\S*/.exec(parts[1])?.[0] ?? '';
+  return {
+    before: parts[0].trimEnd(),
+    link: t('einv.noSymbol.inSettings') + glued,
+    after: parts[1].slice(glued.length).trimStart(),
+  };
+}
+
+function heldWords(
+  e: HeldEntry,
+  t: (key: string, params?: Record<string, string>) => string,
+  settings: string
+): string {
+  const c = noSymbolCase(e);
+  if (c === null) return e.reasonText ?? t('einv.reason.no-symbol');
+  if (c === 'plain') return t('einv.reason.no-symbol');
+  const credit = e.kind === 'adjusting';
+  const redo = t(
+    credit ? 'einv.noSymbol.redoCreditNote' : 'einv.noSymbol.redo'
+  );
+  const rule = t('einv.noSymbol.rule');
+  if (c === 'seriesYear') {
+    const year = e.date?.slice(0, 4) ?? '';
+    const head =
+      e.heldSeries && e.heldSeriesYear && year
+        ? t('einv.noSymbol.seriesYear', {
+            series: e.heldSeries,
+            named: String(e.heldSeriesYear),
+            year,
+            rule,
+          })
+        : t('einv.noSymbol.seriesYearPlain', { rule });
+    const next =
+      e.nextSymbol && year
+        ? [
+            t(credit ? 'einv.noSymbol.nextCreditNote' : 'einv.noSymbol.next', {
+              symbol: e.nextSymbol,
+              year,
+            }),
+          ]
+        : [];
+    return [head, t('einv.noSymbol.wayOutNoSettings', { redo }), ...next].join(
+      ' '
+    );
+  }
+  const issues = e.symbolIssues ?? [];
+  const faults = HELD_FAULTS.filter((f) => issues.includes(f))
+    .map((f) => t(`einv.noSymbol.fault.${f}`))
+    .join('; ');
+  const head =
+    c === 'pair'
+      ? e.heldTemplate && e.heldSeries
+        ? t('einv.noSymbol.pairNamed', {
+            template: e.heldTemplate,
+            series: e.heldSeries,
+            rule,
+            faults,
+          })
+        : t('einv.noSymbol.pair', { rule, faults })
+      : t(`einv.noSymbol.${c}`, { rule });
+  // ui r158c (Product/UX r158b S3): Settings already makes a symbol, so
+  // say so and leave out the Settings step (and the stale sentence: nothing
+  // in Settings is to change).
+  const now = settingsSymbolNow(e);
+  if (now)
+    return [
+      head,
+      t(`einv.noSymbol.now.${c}`, {
+        year: String(now.year),
+        symbol: now.symbol,
+      }),
+      t('einv.noSymbol.wayOutNoSettings', { redo }),
+    ].join(' ');
+  const wayOut = t('einv.noSymbol.wayOut', {
+    fix: t(`einv.noSymbol.fix.${c}`),
+    settings,
+    redo,
+  });
+  return [head, wayOut, t('einv.noSymbol.stale')].join(' ');
+}
+
 /**
  * ui r146: why an invoice isn't issued, in the session's words. A credit
  * note (`kind` adjusting) has its own words where its reason means
@@ -216,10 +429,11 @@ export function unknownCauseKey(message: string | null | undefined): string {
  * note); a reason the page doesn't know reads as the server's reasonText.
  */
 export function reasonWords(
-  e: Pick<EInvoiceEntry, 'reason' | 'reasonText' | 'kind'>,
-  t: (key: string) => string
+  e: Pick<EInvoiceEntry, 'reason' | 'reasonText'> & HeldEntry,
+  t: (key: string, params?: Record<string, string>) => string
 ): string {
   if (!e.reason) return '';
+  if (e.reason === 'no-symbol') return noSymbolWords(e, t);
   if (e.kind === 'adjusting') {
     const own = `einv.reasonAdjusting.${e.reason}`;
     const w = t(own);
@@ -308,20 +522,10 @@ export function einvoiceTone(s: unknown): DocumentTone | 'warning' {
 export const retryable = (s: unknown) => s === 'refused' || s === 'unknown';
 
 /**
- * tools r148 (issue 114, from core r102), r149 (Product/UX r148 S3-2), r150
- * (Product/UX r149 S4s, verifier-2 r149 S3-1): Circular 91/2026 Art. 4: the
- * template symbol (ký hiệu mẫu số) is one digit, 1–9, the invoice symbol
- * (ký hiệu) six characters, printed together ("1" and "C26TAA": 1C26TAA).
- * A series stored with its own template in front ("1C26TAA" beside
- * template "1") is the two joined: its own part is the last six, so the
- * template is never shown twice. A pair that breaks the rule has no
- * symbol, and says why (`issues`, the template's then the series'; `issue`
- * the first): `templateMissing` (none set), `template` (not one digit),
- * `templateDigit` (seven characters beginning with another digit: template
- * "2", series "1C26TAA"), `seriesLength` (not six characters). The
- * server's agent-tools/einvoice/request.ts (`einvoiceSymbolOf`) has the
- * same rule; the UI imports nothing from agent-tools, and one table of
- * cases (agent-tools/tests/einvoiceSymbolCases.ts) is run against both.
+ * The pair faults the page words (tools r149/r150; Circular 91/2026 Art. 4,
+ * as core r113 keeps the series without its year). ui r158b: the browser no
+ * longer judges a pair; it words the server's `symbolIssues`, and a fault
+ * not listed here reads as the server's `symbolIssueText`.
  */
 export type SymbolIssue =
   | 'templateMissing'
@@ -334,44 +538,6 @@ export const SYMBOL_ISSUES: readonly SymbolIssue[] = [
   'templateDigit',
   'seriesLength',
 ];
-
-export function symbolOf(
-  template: string | null | undefined,
-  series: string | null | undefined
-): {
-  series: string | null;
-  symbol: string | null;
-  issue: SymbolIssue | null;
-  issues: SymbolIssue[];
-} {
-  const s = series?.trim() ?? '';
-  if (!s) return { series: null, symbol: null, issue: null, issues: [] };
-  const t = template?.trim() ?? '';
-  const issues: SymbolIssue[] = [];
-  if (!t) issues.push('templateMissing');
-  else if (!/^[1-9]$/.test(t)) issues.push('template');
-  const joined = s.length === 7 && /^[1-9]$/.test(s[0]);
-  if (joined) {
-    if (!issues.length && s[0] !== t) issues.push('templateDigit');
-  } else if (s.length !== 6) issues.push('seriesLength');
-  if (issues.length)
-    return { series: s, symbol: null, issue: issues[0], issues };
-  return joined
-    ? { series: s.slice(1), symbol: s, issue: null, issues }
-    : { series: s, symbol: `${t}${s}`, issue: null, issues };
-}
-
-/** The series' own six characters (as stored when the pair breaks Art. 4). */
-export const seriesPart = (
-  template: string | null | undefined,
-  series: string | null | undefined
-) => symbolOf(template, series).series;
-
-/** The symbol as the invoice prints it; null when the pair breaks Art. 4. */
-export const einvoiceSymbol = (
-  template: string | null | undefined,
-  series: string | null | undefined
-) => symbolOf(template, series).symbol;
 
 /** Issued with its number (series and number, or awaiting the code). */
 export const hasNumber = (e: EInvoiceEntry) =>

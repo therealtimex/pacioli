@@ -52,6 +52,16 @@ export function einvoiceChanges(before: unknown, after: unknown): string[] {
   if (absent(before) && absent(after)) return [];
   if (absent(before) !== absent(after)) return ['einvoice'];
   walk(before, after, 'einvoice');
+  // core r113 (the lead's Q-A: strict): a block signed before symbols were
+  // signed has no `symbol`; the one built now does. Not the owner's change:
+  // its own path, first, so the words say why (approve it again once).
+  const signedNone =
+    typeof before === 'object' && !('symbol' in (before as object));
+  const i = out.indexOf('einvoice.symbol');
+  if (signedNone && i >= 0) {
+    out.splice(i, 1);
+    out.unshift('einvoice.symbolUnsigned');
+  }
   return out;
 }
 
@@ -60,6 +70,12 @@ const LABELS: Record<string, string> = {
   einvoice: 'whether the invoice is issued as an e-invoice',
   'einvoice.template': 'the e-invoice template (mẫu số)',
   'einvoice.series': 'the e-invoice series (ký hiệu)',
+  // core r113: the symbol the approval signs (the template, then the series
+  // with the invoice's year), and an approval signed before symbols were.
+  'einvoice.symbol':
+    'the e-invoice symbol: the template, then the series with the invoice’s year',
+  'einvoice.symbolUnsigned':
+    'approved before e-invoice symbols were signed: Pacioli now signs each invoice’s symbol, the template, then the series with the invoice’s year, so approve it again',
   'einvoice.seller.name': 'the seller’s name',
   'einvoice.seller.taxId': 'the seller’s tax id',
   'einvoice.seller.email': 'the seller’s email',

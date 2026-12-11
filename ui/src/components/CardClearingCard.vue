@@ -10,11 +10,7 @@
  * refusals by details.reason (lib/cardClearing).
  */
 import { nextTick, onMounted, ref } from 'vue';
-import {
-  cardRefusal,
-  type CardClearingOn,
-  type CardClearingView,
-} from '../lib/cardClearing';
+import { cardRefusal, methodWords, type CardClearingOn, type CardClearingView } from '../lib/cardClearing';
 import { ownerAct } from '../lib/companies';
 import { amt, day } from '../lib/format';
 import { session, t } from '../lib/session';
@@ -156,14 +152,8 @@ async function save() {
           :key="m.name"
           data-test="card-clearing-method-line"
         >
-          {{
-            m.account
-              ? t('cardClearing.settings.posts', {
-                  method: m.name,
-                  account: m.account,
-                })
-              : t('cardClearing.settings.postsNowhere', { method: m.name })
-          }}
+          <!-- ui r157b (agent r204): where each method stands. -->
+          {{ methodWords(m, t) }}
         </li>
       </ul>
       <router-link

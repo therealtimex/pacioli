@@ -112,6 +112,7 @@ import {
   setAccountScheduleCLineTool,
 } from './tools/usScheduleC';
 import { getShareholders } from './tools/shareholders';
+import { getPartners } from './tools/partners';
 import {
   getForm1120Summary,
   setAccountForm1120LineTool,
@@ -524,6 +525,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #99: the Schedule C summary (preview).
     getScheduleCSummary,
     getShareholders,
+    // #100 P1 (core r115): a partnership's partners (read).
+    getPartners,
     // #101 part 3 (agent r203b): a distribution to a shareholder, drafted.
     draftShareholderDistributionTool,
     // #102 part 1: the Form 1120 summary (preview).

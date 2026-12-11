@@ -1,0 +1,1384 @@
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import {
+  beforeSaveLine,
+  einvoiceRefusal,
+  issueWords,
+  readLines,
+  refusedField,
+  savedWords,
+} from '../src/lib/einvoiceSettings';
+import type {
+  EInvoiceSettings,
+  EInvoiceSettingsRequest,
+} from '../src/lib/einvoiceSettings';
+import {
+  EINVOICE_REASONS,
+  noSymbolLinkParts,
+  noSymbolWords,
+  reasonWords,
+} from '../src/lib/einvoices';
+import { allNodes, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+/**
+ * ui r158 (issue 114, agent r205; words in team/ui-dev/words-r158.md with
+ * Product/UX's answer), synthetic data only, the API mocked:
+ * 1. The lib: a pair's faults (the core's rule, and a template alone), the
+ *    symbol a form would print, the line above Save while
+ *    e-invoicing is on (Product/UX S2), the notices, the refusals by
+ *    details.reason (en/vi/pl, no codes).
+ * 2. Settings: the card only for a Vietnamese company; each read case.
+ * 3. The form: behind a button, the stored pair in it; asked at the fields,
+ *    nothing sent; the body; the notice, focused; Cancel; a refusal.
+ * 4. Anyone but the owner reads the card: no button.
+ * 5. Every new word in en, vi and pl with the same placeholders.
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const pages = path.resolve(__dirname, '../src/pages');
+const components = path.resolve(__dirname, '../src/components');
+const TOKEN = 'synthetic-owner-key';
+const LANGS: Lang[] = ['en', 'vi', 'pl'];
+/** A link's address (a router-link renders an <a>). */
+const hrefOf = (n: TestNode | null | undefined) =>
+  n
+    ? String([n, ...allNodes(n)].find((x) => x.props.href)?.props.href ?? '')
+    : '';
+const CODES =
+  /[A-Z]{3,}_[A-Z_]{3,}|VALIDATION_ERROR|BUSINESS_RULE|einvSettings\.|EINVOICE_|auditRecord/;
+
+let shared: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
+function ses() {
+  if (!shared) {
+    before = globalsNow();
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!g.window)
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    const memory = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => void memory.set(k, String(v)),
+      removeItem: (k: string) => void memory.delete(k),
+    };
+    for (const k of ['localStorage', 'sessionStorage'])
+      if (!g.window[k]) g.window[k] = store;
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  return shared;
+}
+function signIn(
+  lang: Lang,
+  o: { who?: 'owner' | 'viewer'; zone?: string; type?: string } = {}
+) {
+  const s = ses();
+  if (o.who === 'viewer')
+    s.signIn(TOKEN, 'Sample Viewer', 'viewer', null, 'CRED-0002');
+  else s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, {
+    lang,
+    company: {
+      id: 'sample',
+      name: 'Sample Trading Co (sample)',
+      currency: 'VND',
+      timeZone: o.zone ?? 'Asia/Ho_Chi_Minh',
+      timeZoneSource: 'set',
+    },
+    companyView: {
+      companyName: 'Sample Trading Co (sample)',
+      currency: 'VND',
+      country: 'Vietnam',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+      organizationType: o.type ?? null,
+    },
+  });
+  return s.session;
+}
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const fillIn = (
+  m: Record<string, string>,
+  k: string,
+  p: Record<string, string>
+) => m[k].replace(/\{(\w+)\}/g, (x, n: string) => (n in p ? p[n] : x));
+const tr = (lang: Lang) => (k: string, p?: Record<string, string | number>) =>
+  fillIn(
+    words(lang),
+    k,
+    Object.fromEntries(Object.entries(p ?? {}).map(([a, b]) => [a, String(b)]))
+  );
+const handleError = (e: unknown) =>
+  e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
+function fill(n: TestNode | null | undefined, value: string) {
+  const h = n?.props.onInput;
+  for (const f of Array.isArray(h) ? h : [h])
+    if (typeof f === 'function') f({ target: { value } });
+}
+async function submit(page: Any, test: string) {
+  for (const h of [page.one(test)!.props.onSubmit].flat())
+    if (typeof h === 'function')
+      await h({ preventDefault() {}, stopPropagation() {} });
+  await settle(8);
+}
+
+/** core r113b's answer: the series without its year, today's symbol. */
+const PAIR: EInvoiceSettings = {
+  template: '1',
+  series: 'CTAA',
+  symbol: '1C26TAA',
+  symbolYear: 2026,
+  symbolIssues: [],
+  einvoicing: 'off',
+  seriesNote: null,
+};
+const ON: EInvoiceSettings = { ...PAIR, einvoicing: 'on' };
+const NONE: EInvoiceSettings = {
+  template: null,
+  series: null,
+  symbol: null,
+  symbolYear: null,
+  symbolIssues: [],
+  einvoicing: 'off',
+  seriesNote: null,
+};
+
+/**
+ * The core's answers to the pairs the specs save (fixed data: the browser
+ * keeps no symbol rule, ui r158b): what it stores and prints in 2026.
+ */
+const CORE: Record<
+  string,
+  { now: Partial<EInvoiceSettings>; storedAs?: string }
+> = {
+  '2|CTBB': {
+    now: { template: '2', series: 'CTBB', symbol: '2C26TBB', symbolYear: 2026 },
+  },
+  '2|1C26TBC': {
+    now: { template: '2', series: 'CTBC', symbol: '2C26TBC', symbolYear: 2026 },
+    storedAs: 'CTBC',
+  },
+  '|': { now: {} },
+};
+
+/** The settings routes, with the e-invoice pair as agent r205 answers it. */
+function server(
+  o: {
+    einvoice?: EInvoiceSettings | null;
+    refuse?: { status: number; code: string; details: Any } | null;
+    unchanged?: boolean;
+  } = {}
+) {
+  const sent: Any[] = [];
+  let now = o.einvoice === undefined ? PAIR : o.einvoice;
+  const api = {
+    view: async (_tk: string, route: string) => {
+      if (route === 'card-clearing')
+        return { methods: [], method: null, clearing: null };
+      throw new Error(`no view ${route}`);
+    },
+    approvalSettings: async () => ({
+      settings: {
+        requireSecondApprover: false,
+        purchaseOrderApprovalAbove: null,
+        timeZone: 'Asia/Ho_Chi_Minh',
+        timeZoneSource: 'set',
+        thisFiscalYearStart: '2026-01-01',
+        einvoice: now,
+      },
+    }),
+    approverActions: async () => ({ actions: [] }),
+    setApprovalSettings: async (_tk: string, body: Any) => {
+      sent.push(body);
+      if (o.refuse) {
+        const r = o.refuse;
+        o.refuse = null;
+        throw new ApiError(r.status, r.code, 'server words', r.details);
+      }
+      const e = body.einvoice;
+      const answer = CORE[`${e.template ?? ''}|${e.series ?? ''}`];
+      if (!answer) throw new Error(`no core answer for ${JSON.stringify(e)}`);
+      const changed = !o.unchanged;
+      if (changed && now)
+        now = { ...NONE, ...answer.now, einvoicing: now.einvoicing };
+      return {
+        settings: { requireSecondApprover: false, einvoice: now },
+        changed,
+        actionId: changed ? 'APA-0031' : null,
+        einvoiceRequest: {
+          ...now,
+          seriesStoredAs: answer.storedAs ?? null,
+          changed,
+          words: 'server words',
+          auditRecord: changed ? 'APA-0031' : null,
+        },
+      };
+    },
+  };
+  return {
+    sent,
+    mocks: {
+      'lib/focusHeading': { ...focusHeading },
+      'lib/build': { ...build, checkBuild: async () => false },
+      'lib/useApi': { api, token: () => TOKEN, handleError },
+    },
+  };
+}
+async function settingsPage(mocks: Any) {
+  const page = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks,
+  });
+  await settle(8);
+  return page;
+}
+const lines = (page: Any) => page.byTest('einv-settings-line').map(flat);
+/** Record focus calls (no DOM): ids the page holds. */
+function recordFocus() {
+  const g = globalThis as Any;
+  const saved = g.document;
+  const calls: string[] = [];
+  const at: { page: Any } = { page: null };
+  g.document = {
+    ...(saved ?? {}),
+    getElementById: (id: string) =>
+      at.page && at.page.one(id) ? { focus: () => calls.push(`#${id}`) } : null,
+  };
+  return { calls, at, restore: () => void (g.document = saved) };
+}
+
+test('ui r158b 1: the core’s issue codes in the session’s words; the field a refusal is about', (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang) as Any;
+    const pair = { template: '2', series: '1CTAA' };
+    t.deepEqual(
+      [
+        issueWords(
+          'EINVOICE_TEMPLATE_INVALID',
+          { template: 'x', series: null },
+          T
+        ),
+        issueWords('EINVOICE_TEMPLATE_DIGIT', pair, T),
+        issueWords(
+          'EINVOICE_SERIES_LENGTH',
+          { template: '1', series: 'CABTAA' },
+          T
+        ),
+        issueWords('EINVOICE_TEMPLATE_MISSING', pair, T),
+        issueWords('EINVOICE_SERIES_MISSING', pair, T),
+        issueWords('EINVOICE_SOMETHING_NEW', pair, T),
+      ],
+      [
+        T('einvSettings.fault.template', { template: 'x' }),
+        T('einvSettings.fault.templateDigit', {
+          series: '1CTAA',
+          digit: '1',
+          template: '2',
+        }),
+        T('einvSettings.fault.seriesLength', { series: 'CABTAA' }),
+        '',
+        '',
+        '',
+      ],
+      `${lang}: a fault of a pair that is there, with its values; a missing one or an unknown code: nothing (the read cases say those)`
+    );
+  }
+  const err = (details: Any) =>
+    new ApiError(400, 'VALIDATION_ERROR', 'server words', details);
+  t.deepEqual(
+    [
+      refusedField(err({ reason: 'EINVOICE_TEMPLATE_INVALID' })),
+      refusedField(err({ reason: 'EINVOICE_SERIES_LENGTH' })),
+      refusedField(err({ reason: 'EINVOICE_SERIES_MISSING' })),
+      refusedField(
+        err({
+          reason: 'EINVOICE_SERIES_LENGTH',
+          issues: ['EINVOICE_TEMPLATE_MISSING', 'EINVOICE_SERIES_LENGTH'],
+        })
+      ),
+      refusedField(err({ reason: 'EINVOICE_NOT_AVAILABLE' })),
+      refusedField(new Error('network')),
+    ],
+    ['template', 'series', 'series', 'template', null, null],
+    'the field: the first issue’s (the template’s before the series’); none for a refusal about neither'
+  );
+  t.end();
+});
+
+test('ui r158b 2: the read lines from the core’s symbol, year and issue codes, in the session’s words', (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    const read = (s: Partial<EInvoiceSettings>) =>
+      readLines({ ...NONE, ...s }, T as Any);
+    const pairYear = (series = 'CTAA') =>
+      T('einvSettings.read.pairYear', {
+        template: '1',
+        series,
+        year: 2026,
+        symbol: '1C26TAA',
+      });
+    const NOTE = { code: 'EINVOICE_SERIES_HAS_YEAR', text: 'server words' };
+    t.deepEqual(
+      [
+        read(NONE),
+        read(PAIR),
+        read(ON),
+        read({ template: '1' }),
+        read({ series: 'CTAA' }),
+        read({
+          template: '2',
+          series: '1CTAA',
+          symbolIssues: ['EINVOICE_TEMPLATE_DIGIT'],
+        }),
+        read({
+          template: '1',
+          series: 'CABTAA',
+          symbolIssues: ['EINVOICE_SERIES_LENGTH'],
+        }),
+        read({ template: '0', symbolIssues: ['EINVOICE_TEMPLATE_INVALID'] }),
+        read({ ...PAIR, symbolYear: null }),
+        read({ ...PAIR, symbolNext: '1C27TAA' }),
+        read({ ...PAIR, series: 'C26TAA', seriesNote: NOTE }),
+        read({
+          ...PAIR,
+          series: 'C26TAA',
+          seriesNote: NOTE,
+          seriesRead: 'CTAA',
+        }),
+        read({ series: 'C26TAA', seriesNote: NOTE }),
+        read({ template: '1', series: 'CTAA', symbolIssues: ['EINVOICE_NEW'] }),
+      ],
+      [
+        [T('einvSettings.read.none'), T('einvSettings.read.off')],
+        [pairYear(), T('einvSettings.read.off')],
+        [`${pairYear()} ${T('einvSettings.read.on')}`],
+        [
+          T('einvSettings.read.templateOnly', { template: '1' }),
+          T('einvSettings.read.off'),
+        ],
+        [
+          T('einvSettings.read.seriesOnly', { series: 'CTAA' }),
+          T('einvSettings.read.off'),
+        ],
+        [
+          `${T('einvSettings.read.stored', {
+            template: '2',
+            series: '1CTAA',
+          })} ${T('einvSettings.fault.templateDigit', {
+            series: '1CTAA',
+            digit: '1',
+            template: '2',
+          })}`,
+          T('einvSettings.read.off'),
+        ],
+        [
+          `${T('einvSettings.read.stored', {
+            template: '1',
+            series: 'CABTAA',
+          })} ${T('einvSettings.fault.seriesLength', { series: 'CABTAA' })}`,
+          T('einvSettings.read.off'),
+        ],
+        [
+          `${T('einvSettings.read.templateOnly', { template: '0' })} ${T(
+            'einvSettings.fault.template',
+            { template: '0' }
+          )}`,
+          T('einvSettings.read.off'),
+        ],
+        [
+          T('einvSettings.read.pair', {
+            template: '1',
+            series: 'CTAA',
+            symbol: '1C26TAA',
+          }),
+          T('einvSettings.read.off'),
+        ],
+        [
+          T('einvSettings.read.pairYearNext', {
+            template: '1',
+            series: 'CTAA',
+            year: 2026,
+            symbol: '1C26TAA',
+            next: '1C27TAA',
+          }),
+          T('einvSettings.read.off'),
+        ],
+        [
+          pairYear('C26TAA'),
+          T('einvSettings.read.hasYearPlain', { stored: 'C26TAA' }),
+          T('einvSettings.read.off'),
+        ],
+        [
+          pairYear('C26TAA'),
+          T('einvSettings.read.hasYearRead', {
+            stored: 'C26TAA',
+            read: 'CTAA',
+          }),
+          T('einvSettings.read.off'),
+        ],
+        [
+          T('einvSettings.read.seriesOnly', { series: 'C26TAA' }),
+          T('einvSettings.read.hasYearPlain', { stored: 'C26TAA' }),
+          T('einvSettings.read.off'),
+        ],
+        [
+          T('einvSettings.read.stored', { template: '1', series: 'CTAA' }),
+          T('einvSettings.read.off'),
+        ],
+      ],
+      `${lang}: none; a pair with its year (off; on, the symbol once); one of the two; the core’s faults; no year (an older core); December’s next symbol; a series stored with its year (as read when the core says; no symbol); an unknown code: no symbol said`
+    );
+    const on = (s: Partial<EInvoiceSettings>) =>
+      read({ einvoicing: 'on', ...s });
+    t.deepEqual(
+      [
+        on({
+          symbolIssues: [
+            'EINVOICE_TEMPLATE_MISSING',
+            'EINVOICE_SERIES_MISSING',
+          ],
+        }),
+        on({ template: '1', symbolIssues: ['EINVOICE_SERIES_MISSING'] }),
+        on({ series: 'CTAA', symbolIssues: ['EINVOICE_TEMPLATE_MISSING'] }),
+        on({
+          template: '2',
+          series: '1CTAA',
+          symbolIssues: ['EINVOICE_TEMPLATE_DIGIT'],
+        }),
+        on({
+          template: '2',
+          series: '1C26TAA',
+          symbolIssues: ['EINVOICE_TEMPLATE_DIGIT'],
+          seriesRead: 'CTAA',
+          seriesNote: { code: 'EINVOICE_SERIES_HAS_YEAR', text: 'core words' },
+        }),
+      ],
+      [
+        [T('einvSettings.read.noneOn')],
+        [T('einvSettings.read.templateOnlyOn', { template: '1' })],
+        [T('einvSettings.read.seriesOnlyOn', { series: 'CTAA' })],
+        [
+          `${T('einvSettings.read.stored', {
+            template: '2',
+            series: '1CTAA',
+          })} ${T('einvSettings.fault.templateDigit', {
+            series: '1CTAA',
+            digit: '1',
+            template: '2',
+          })} ${T('einvSettings.read.onBroken')}`,
+        ],
+        [
+          `${T('einvSettings.read.stored', {
+            template: '2',
+            series: '1C26TAA',
+          })} ${T('einvSettings.fault.templateDigit', {
+            series: '1C26TAA',
+            digit: '1',
+            template: '2',
+          })} ${T('einvSettings.read.onBroken')}`,
+          T('einvSettings.read.hasYearRead', {
+            stored: '1C26TAA',
+            read: 'CTAA',
+          }),
+        ],
+      ],
+      `${lang}: on with no symbol: what is missing, said once (Product/UX r158 S4-1/S4-2); a broken pair “until … corrected” (S3-1); with a series stored with its year, the note after it (verifier-2 r124 S4-1)`
+    );
+  }
+  t.end();
+});
+
+test('ui r158b 3: above Save while e-invoicing is on (Product/UX r158 S2, S3-3; no new symbol worked out here); the notices from the core’s answer', (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang) as Any;
+    t.deepEqual(
+      [
+        beforeSaveLine(ON, '2', 'CTBB', T),
+        beforeSaveLine(
+          { ...ON, template: null, series: null, symbol: null },
+          '1',
+          'CTAA',
+          T
+        ),
+        beforeSaveLine(ON, '', '', T),
+        beforeSaveLine(ON, '1', '', T),
+        beforeSaveLine(ON, '', 'CTAA', T),
+        beforeSaveLine(ON, '1', 'CTAA', T),
+        beforeSaveLine(ON, ' 1 ', ' CTAA ', T),
+        beforeSaveLine(PAIR, '2', 'CTBB', T),
+      ],
+      [
+        T('einvSettings.onChange', { now: '1C26TAA' }),
+        `${T('einvSettings.onChangeFirst')} ${T('einvSettings.heldStay')}`,
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+      ],
+      `${lang}: a change (posted ones keep theirs; approved-not-posted approved again); a first symbol (held ones stay held); cleared or half-filled (the core refuses); unchanged; off`
+    );
+    const req = (s: Partial<EInvoiceSettingsRequest>, changed = true) => ({
+      ...NONE,
+      ...s,
+      changed,
+      auditRecord: 'APA-0031',
+    });
+    const TBB = {
+      template: '2',
+      series: 'CTBB',
+      symbol: '2C26TBB',
+      symbolYear: 2026,
+    };
+    t.deepEqual(
+      [
+        savedWords(req(TBB), 'APA-0031', T),
+        savedWords(req({ ...TBB, einvoicing: 'on' }), 'APA-0031', T),
+        savedWords(req({ ...TBB, seriesStoredAs: 'CTBB' }), 'APA-0031', T),
+        savedWords(req({}), 'APA-0031', T),
+        savedWords(req({ einvoicing: 'on' }), 'APA-0031', T),
+        savedWords(req({ template: '1' }), 'APA-0031', T),
+        savedWords(req({ series: 'CTAA' }), 'APA-0031', T),
+        savedWords(req(PAIR, false), '', T),
+      ],
+      [
+        T('einvSettings.saved.off', {
+          template: '2',
+          series: 'CTBB',
+          year: 2026,
+          symbol: '2C26TBB',
+          id: 'APA-0031',
+        }),
+        T('einvSettings.saved.on', {
+          template: '2',
+          series: 'CTBB',
+          year: 2026,
+          symbol: '2C26TBB',
+          id: 'APA-0031',
+        }),
+        T('einvSettings.saved.storedAs', {
+          template: '2',
+          stored: 'CTBB',
+          year: 2026,
+          symbol: '2C26TBB',
+          id: 'APA-0031',
+        }),
+        T('einvSettings.saved.cleared', { id: 'APA-0031' }),
+        T('einvSettings.saved.cleared', { id: 'APA-0031' }),
+        T('einvSettings.saved.templateOnly', { template: '1', id: 'APA-0031' }),
+        T('einvSettings.saved.seriesOnly', { series: 'CTAA', id: 'APA-0031' }),
+        T('settings.unchanged'),
+      ],
+      `${lang}: saved (off: invoices dated in the year print; on: posted from now on); typed with its year: stored as (the core’s seriesStoredAs); cleared (the on-line in the read part only, S4-3); one of the two; nothing changed`
+    );
+  }
+  t.end();
+});
+
+test('ui r158b 4: every refusal in the session’s words by details.reason and issues, then “Nothing was saved.” once', (t) => {
+  const err = (details: Any) =>
+    new ApiError(400, 'VALIDATION_ERROR', 'core English words', details);
+  for (const lang of LANGS) {
+    const T = tr(lang) as Any;
+    const nothing = T('einvSettings.refused.nothing');
+    const asked = { template: '1', series: 'CABTAA' };
+    const said = [
+      einvoiceRefusal(
+        err({ reason: 'EINVOICE_TEMPLATE_MISSING' }),
+        { template: null, series: 'CTAA' },
+        T
+      ),
+      einvoiceRefusal(
+        err({ reason: 'EINVOICE_SERIES_MISSING' }),
+        { template: '1', series: null },
+        T
+      ),
+      einvoiceRefusal(
+        err({
+          reason: 'EINVOICE_TEMPLATE_MISSING',
+          issues: ['EINVOICE_TEMPLATE_MISSING', 'EINVOICE_SERIES_MISSING'],
+        }),
+        { template: null, series: null },
+        T
+      ),
+      einvoiceRefusal(
+        err({ reason: 'EINVOICE_TEMPLATE_INVALID' }),
+        { template: '0', series: 'CTAA' },
+        T
+      ),
+      einvoiceRefusal(
+        err({ reason: 'EINVOICE_TEMPLATE_DIGIT' }),
+        { template: '2', series: '1CTAA' },
+        T
+      ),
+      einvoiceRefusal(err({ reason: 'EINVOICE_SERIES_LENGTH' }), asked, T),
+      einvoiceRefusal(
+        err({
+          reason: 'EINVOICE_TEMPLATE_INVALID',
+          issues: ['EINVOICE_TEMPLATE_INVALID', 'EINVOICE_SERIES_LENGTH'],
+        }),
+        { template: '0', series: 'CABTAA' },
+        T
+      ),
+      einvoiceRefusal(
+        new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'core words', {
+          reason: 'EINVOICE_NOT_AVAILABLE',
+        }),
+        asked,
+        T
+      ),
+      einvoiceRefusal(err({ reason: 'SOMETHING_ELSE' }), asked, T),
+      einvoiceRefusal(new Error('network'), asked, T),
+    ];
+    t.deepEqual(
+      said,
+      [
+        `${T('einvSettings.refused.templateMissing')} ${nothing}`,
+        `${T('einvSettings.refused.seriesMissing')} ${nothing}`,
+        `${T('einvSettings.refused.bothMissing')} ${nothing}`,
+        `${T('einvSettings.refused.templateInvalid', {
+          template: '0',
+        })} ${nothing}`,
+        `${T('einvSettings.refused.templateDigit', {
+          series: '1CTAA',
+          digit: '1',
+          template: '2',
+        })} ${nothing}`,
+        `${T('einvSettings.refused.seriesLength', {
+          series: 'CABTAA',
+        })} ${nothing}`,
+        `${T('einvSettings.refused.templateInvalid', { template: '0' })} ${T(
+          'einvSettings.refused.seriesLength',
+          { series: 'CABTAA' }
+        )} ${nothing}`,
+        `${T('einvSettings.refused.notAvailable')} ${nothing}`,
+        null,
+        null,
+      ],
+      `${lang}: each code (core r113b’s series missing new; both missing in one sentence), two at once, not available; anything else is not ours`
+    );
+    t.notOk(
+      said.some((s) => s && (CODES.test(s) || /core|English/.test(s))),
+      `${lang}: no codes, never the core’s words`
+    );
+  }
+  t.end();
+});
+
+test('ui r158b 5: Settings shows the card for a Vietnamese company only, with its read lines; a series stored with its year opens as the core reads it', async (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    signIn(lang);
+    const vn = await settingsPage(server({ einvoice: ON }).mocks);
+    try {
+      t.deepEqual(
+        [
+          flat(vn.one('einv-settings-card')).startsWith(
+            T('einvSettings.title')
+          ),
+          lines(vn),
+        ],
+        [
+          true,
+          [
+            `${T('einvSettings.read.pairYear', {
+              template: '1',
+              series: 'CTAA',
+              year: 2026,
+              symbol: '1C26TAA',
+            })} ${T('einvSettings.read.on')}`,
+          ],
+        ],
+        `${lang}: the card, its title, the pair with the year`
+      );
+    } finally {
+      vn.unmount();
+    }
+    const old = await settingsPage(
+      server({
+        einvoice: {
+          ...PAIR,
+          series: 'C26TAA',
+          seriesRead: 'CTAA',
+          seriesNote: { code: 'EINVOICE_SERIES_HAS_YEAR', text: 'core words' },
+        },
+      }).mocks
+    );
+    try {
+      old.click('einv-settings-open');
+      await settle(4);
+      t.deepEqual(
+        [lines(old)[1], old.one('einv-settings-series')?.props.value],
+        [
+          T('einvSettings.read.hasYearRead', {
+            stored: 'C26TAA',
+            read: 'CTAA',
+          }),
+          'CTAA',
+        ],
+        `${lang}: stored with its year: said; the form opens with the series as read`
+      );
+    } finally {
+      old.unmount();
+    }
+    const us = await settingsPage(server({ einvoice: null }).mocks);
+    try {
+      t.notOk(
+        us.one('einv-settings-card'),
+        `${lang}: no e-invoice settings: no card`
+      );
+    } finally {
+      us.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r158b 6: the form: behind a button with the stored pair; the browser judges nothing, the core’s refusal at its field; the body; the notices, focused', async (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    signIn(lang);
+    const s = server({
+      einvoice: PAIR,
+      refuse: {
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        details: {
+          reason: 'EINVOICE_TEMPLATE_INVALID',
+          issues: ['EINVOICE_TEMPLATE_INVALID'],
+        },
+      },
+    });
+    const page = await settingsPage(s.mocks);
+    const f = recordFocus();
+    f.at.page = page;
+    try {
+      t.notOk(page.one('einv-settings-form'), `${lang}: no form until asked`);
+      page.click('einv-settings-open');
+      await settle(4);
+      t.deepEqual(
+        [
+          page.one('einv-settings-template')?.props.value,
+          page.one('einv-settings-series')?.props.value,
+          !!page.one('einv-settings-symbol'),
+          f.calls.at(-1),
+          !!page.one('einv-settings-before'),
+          flat(page.one('einv-settings-series-help')),
+        ],
+        [
+          '1',
+          'CTAA',
+          false,
+          '#einv-settings-template',
+          false,
+          `${T('einvSettings.form.seriesHelp')} ${T(
+            'einvSettings.form.clearOff'
+          )}`,
+        ],
+        `${lang}: the stored pair, no symbol worked out here (Product/UX Q1), focus on the template; off: clearing in the help, no line above Save`
+      );
+      fill(page.one('einv-settings-template'), '0');
+      fill(page.one('einv-settings-series'), 'CTAA');
+      fill(page.one('einv-settings-reason'), '');
+      await submit(page, 'einv-settings-form');
+      t.deepEqual(
+        [
+          flat(page.one('einv-settings-form')).includes(T('decide.needReason')),
+          s.sent.length,
+        ],
+        [true, 0],
+        `${lang}: a reason first`
+      );
+      fill(page.one('einv-settings-reason'), 'Synthetic: from the provider');
+      await submit(page, 'einv-settings-form');
+      t.deepEqual(
+        [
+          s.sent.length,
+          flat(page.one('einv-settings-error')),
+          f.calls.at(-1),
+          page.one('einv-settings-template')?.props['aria-invalid'],
+          page.one('einv-settings-series')?.props['aria-invalid'],
+        ],
+        [
+          1,
+          `${T('einvSettings.refused.templateInvalid', {
+            template: '0',
+          })} ${T('einvSettings.refused.nothing')}`,
+          '#einv-settings-error',
+          true,
+          false,
+        ],
+        `${lang}: a template of 0 is sent (the core judges it); its refusal in words, focused, at the template`
+      );
+      t.deepEqual(
+        [
+          page.one('einv-settings-template')?.props['aria-describedby'],
+          page.one('einv-settings-series')?.props['aria-describedby'],
+        ],
+        [
+          'einv-settings-template-help einv-settings-error',
+          'einv-settings-series-help',
+        ],
+        `${lang}: the refused field points to the alert as well as its help (Product/UX r158b S4-2)`
+      );
+      fill(page.one('einv-settings-template'), '2');
+      fill(page.one('einv-settings-series'), 'CTBB');
+      fill(
+        page.one('einv-settings-reason'),
+        'Synthetic: the provider’s new series'
+      );
+      await submit(page, 'einv-settings-form');
+      t.deepEqual(
+        s.sent[1],
+        {
+          einvoice: { template: '2', series: 'CTBB' },
+          approverId: 'Sample Owner',
+          approverKind: 'human',
+          reason: 'Synthetic: the provider’s new series',
+        },
+        `${lang}: both fields, the owner’s act`
+      );
+      await settle(6);
+      t.deepEqual(
+        [
+          flat(page.one('einv-settings-notice')),
+          f.calls.at(-1),
+          !!page.one('einv-settings-form'),
+          lines(page)[0],
+        ],
+        [
+          T('einvSettings.saved.off', {
+            template: '2',
+            series: 'CTBB',
+            year: 2026,
+            symbol: '2C26TBB',
+            id: 'APA-0031',
+          }),
+          '#einv-settings-notice',
+          false,
+          T('einvSettings.read.pairYear', {
+            template: '2',
+            series: 'CTBB',
+            year: 2026,
+            symbol: '2C26TBB',
+          }),
+        ],
+        `${lang}: the notice from the core’s answer, focused; the form closed; the card read again`
+      );
+      page.click('einv-settings-open');
+      await settle(4);
+      fill(page.one('einv-settings-series'), '1C26TBC');
+      fill(page.one('einv-settings-reason'), 'Synthetic: typed with its year');
+      await submit(page, 'einv-settings-form');
+      t.deepEqual(
+        [s.sent[2]?.einvoice, flat(page.one('einv-settings-notice'))],
+        [
+          { template: '2', series: '1C26TBC' },
+          T('einvSettings.saved.storedAs', {
+            template: '2',
+            stored: 'CTBC',
+            year: 2026,
+            symbol: '2C26TBC',
+            id: 'APA-0031',
+          }),
+        ],
+        `${lang}: typed with its year, sent as typed: the core’s seriesStoredAs said`
+      );
+      page.click('einv-settings-open');
+      await settle(4);
+      fill(page.one('einv-settings-template'), ' ');
+      fill(page.one('einv-settings-series'), '');
+      fill(page.one('einv-settings-reason'), 'Synthetic: no e-invoices');
+      await submit(page, 'einv-settings-form');
+      t.deepEqual(
+        [s.sent[3]?.einvoice, flat(page.one('einv-settings-notice'))],
+        [
+          { template: null, series: null },
+          T('einvSettings.saved.cleared', { id: 'APA-0031' }),
+        ],
+        `${lang}: both empty: cleared (null, null)`
+      );
+    } finally {
+      f.restore();
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r158b 7: while e-invoicing is on, the help and the line above Save; a refusal in words at its field, kept at the form; Cancel', async (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    signIn(lang);
+    const s = server({
+      einvoice: ON,
+      refuse: {
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        details: {
+          field: 'series',
+          reason: 'EINVOICE_SERIES_LENGTH',
+          issues: ['EINVOICE_SERIES_LENGTH'],
+        },
+      },
+    });
+    const page = await settingsPage(s.mocks);
+    const f = recordFocus();
+    f.at.page = page;
+    try {
+      page.click('einv-settings-open');
+      await settle(4);
+      t.equal(
+        flat(page.one('einv-settings-series-help')),
+        `${T('einvSettings.form.seriesHelp')} ${T(
+          'einvSettings.form.bothNeededOn'
+        )}`,
+        `${lang}: on: both needed, not “leave both empty” (Product/UX words-r158b S3-1)`
+      );
+      fill(page.one('einv-settings-template'), '2');
+      fill(page.one('einv-settings-series'), 'CTBB');
+      await settle(2);
+      t.equal(
+        flat(page.one('einv-settings-before')),
+        T('einvSettings.onChange', { now: '1C26TAA' }),
+        `${lang}: on: posted from now on print the new pair; posted ones keep theirs; approved-not-posted approved again`
+      );
+      fill(page.one('einv-settings-template'), '');
+      fill(page.one('einv-settings-series'), '');
+      await settle(2);
+      t.notOk(
+        page.one('einv-settings-before'),
+        `${lang}: on, clearing: nothing above Save (the core refuses, and says why)`
+      );
+      fill(page.one('einv-settings-template'), '1');
+      fill(page.one('einv-settings-series'), 'CABTAA');
+      fill(page.one('einv-settings-reason'), 'Synthetic');
+      await submit(page, 'einv-settings-form');
+      t.deepEqual(
+        [
+          flat(page.one('einv-settings-error')),
+          f.calls.at(-1),
+          !!page.one('einv-settings-form'),
+          page.one('einv-settings-series')?.props['aria-invalid'],
+          page.one('einv-settings-template')?.props['aria-invalid'],
+        ],
+        [
+          `${T('einvSettings.refused.seriesLength', {
+            series: 'CABTAA',
+          })} ${T('einvSettings.refused.nothing')}`,
+          '#einv-settings-error',
+          true,
+          true,
+          false,
+        ],
+        `${lang}: the core’s refusal in words, focused, the form kept, the series marked`
+      );
+      t.deepEqual(
+        [
+          page.one('einv-settings-series')?.props['aria-describedby'],
+          page.one('einv-settings-template')?.props['aria-describedby'],
+        ],
+        [
+          'einv-settings-series-help einv-settings-error',
+          'einv-settings-template-help',
+        ],
+        `${lang}: the series points to the alert (S4-2)`
+      );
+      page.click('einv-settings-cancel');
+      await settle(4);
+      t.deepEqual(
+        [
+          !!page.one('einv-settings-form'),
+          f.calls.at(-1),
+          !!page.one('einv-settings-error'),
+        ],
+        [false, '#einv-settings-open', false],
+        `${lang}: Cancel closes the form, focus back on its button`
+      );
+      page.click('einv-settings-open');
+      await settle(4);
+      t.deepEqual(
+        [
+          page.one('einv-settings-series')?.props.value,
+          !!page.one('einv-settings-error'),
+          page.one('einv-settings-series')?.props['aria-invalid'],
+        ],
+        ['CTAA', false, false],
+        `${lang}: reopened: the stored pair again, no old refusal, nothing marked`
+      );
+      t.equal(
+        page.one('einv-settings-series')?.props['aria-describedby'],
+        'einv-settings-series-help',
+        `${lang}: reopened: the help only`
+      );
+    } finally {
+      f.restore();
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r158 8: anyone but the owner reads the card: no button, no form', async (t) => {
+  signIn('en');
+  const s = server();
+  const card = await mountPage(
+    path.join(components, 'EInvoiceSettingsCard.vue'),
+    {
+      props: { settings: PAIR, owner: false },
+      mocks: s.mocks,
+    }
+  );
+  await settle(4);
+  try {
+    t.deepEqual(
+      [
+        lines(card).length,
+        !!card.one('einv-settings-open'),
+        !!card.one('einv-settings-form'),
+      ],
+      [2, false, false],
+      'the read lines only'
+    );
+  } finally {
+    card.unmount();
+  }
+  t.end();
+});
+
+test('ui r158 9: every new word in en, vi and pl, with the same placeholders', (t) => {
+  const en = words('en');
+  const keys = Object.keys(en).filter(
+    (k) => k.startsWith('einvSettings.') || /^einv\.symbolCheckOwner/.test(k)
+  );
+  t.equal(
+    keys.length,
+    47,
+    'forty-seven words (45 einvSettings + 2 on the e-invoice page; ui r158c: the stored-with-year note says no symbol)'
+  );
+  const ph = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    t.deepEqual(
+      keys.filter((k) => !m[k] || ph(m[k]) !== ph(en[k]) || m[k] === en[k]),
+      [],
+      `${lang}: every key, the same placeholders, translated`
+    );
+  }
+  for (const lang of LANGS)
+    t.notOk(
+      /no page here changes them yet|żadna strona tutaj|hiện ch/.test(
+        words(lang)['einv.symbolCheck']
+      ),
+      `${lang}: the e-invoice page no longer says no page sets the pair`
+    );
+  t.end();
+});
+
+test('ui r158b 10 (tools r156/r156c): an invoice approved with no symbol, in the session’s words; seriesYear with no Settings step; a code the page doesn’t know reads as the server’s words; the owner’s link in the way out', (t) => {
+  t.ok(
+    EINVOICE_REASONS.includes('no-symbol' as never),
+    'no-symbol is one of the reasons the page words'
+  );
+  for (const lang of LANGS) {
+    // As the page's t: a key with no words reads as the key.
+    const T = ((k: string, p?: Record<string, string>) =>
+      words(lang)[k] === undefined ? k : tr(lang)(k, p)) as Any;
+    const rule = T('einv.noSymbol.rule');
+    const redo = T('einv.noSymbol.redo');
+    const redoCn = T('einv.noSymbol.redoCreditNote');
+    const stale = T('einv.noSymbol.stale');
+    const inSettings = T('einv.noSymbol.inSettings');
+    const wayOut = (c: string, r = redo) =>
+      T('einv.noSymbol.wayOut', {
+        fix: T(`einv.noSymbol.fix.${c}`),
+        settings: inSettings,
+        redo: r,
+      });
+    const entry = (
+      symbolIssues: string[] | undefined,
+      o: Record<string, unknown> = {}
+    ) => ({
+      reason: 'no-symbol',
+      reasonText: 'server English words',
+      kind: 'original',
+      date: '2026-06-12',
+      symbolIssues,
+      ...o,
+    });
+    const of = (
+      symbolIssues: string[] | undefined,
+      o: Record<string, unknown> = {}
+    ) => reasonWords(entry(symbolIssues, o) as Any, T);
+    const Y = {
+      heldSeries: 'C25TAA',
+      heldSeriesYear: 2025,
+      nextSymbol: '1C26TAA',
+    };
+    t.deepEqual(
+      [
+        of(['seriesMissing']),
+        of(['templateMissing']),
+        of(['templateMissing', 'seriesMissing']),
+        of(['templateDigit']),
+        of(['templateDigit'], { heldTemplate: '2', heldSeries: '1C26TAA' }),
+        of(['template', 'seriesLength']),
+        of(undefined),
+        of(['seriesMissing'], { kind: 'adjusting' }),
+      ],
+      [
+        [T('einv.noSymbol.series', { rule }), wayOut('series'), stale].join(
+          ' '
+        ),
+        [T('einv.noSymbol.template', { rule }), wayOut('template'), stale].join(
+          ' '
+        ),
+        [T('einv.noSymbol.both', { rule }), wayOut('both'), stale].join(' '),
+        [
+          T('einv.noSymbol.pair', {
+            rule,
+            faults: T('einv.noSymbol.fault.templateDigit'),
+          }),
+          wayOut('pair'),
+          stale,
+        ].join(' '),
+        [
+          T('einv.noSymbol.pairNamed', {
+            template: '2',
+            series: '1C26TAA',
+            rule,
+            faults: T('einv.noSymbol.fault.templateDigit'),
+          }),
+          wayOut('pair'),
+          stale,
+        ].join(' '),
+        [
+          T('einv.noSymbol.pair', {
+            rule,
+            faults: `${T('einv.noSymbol.fault.template')}; ${T(
+              'einv.noSymbol.fault.seriesLength'
+            )}`,
+          }),
+          wayOut('pair'),
+          stale,
+        ].join(' '),
+        T('einv.reason.no-symbol'),
+        [
+          T('einv.noSymbol.series', { rule }),
+          wayOut('series', redoCn),
+          stale,
+        ].join(' '),
+      ],
+      `${lang}: no series; no template; neither; a joined digit (with the signed pair when the entry has it, Product/UX r158a S3-2); two faults; no codes sent; a credit note — each “To issue the sale:”, then the stale sentence`
+    );
+    t.deepEqual(
+      [
+        of(['seriesYear'], Y),
+        of(['seriesYear'], { ...Y, kind: 'adjusting', nextSymbol: '2C26TAB' }),
+        of(['seriesYear']),
+        of(['somethingNew']),
+        of(['somethingNew'], { reasonText: null }),
+        of(['seriesMissing', 'somethingNew']),
+      ],
+      [
+        [
+          T('einv.noSymbol.seriesYear', {
+            series: 'C25TAA',
+            named: '2025',
+            year: '2026',
+            rule,
+          }),
+          T('einv.noSymbol.wayOutNoSettings', { redo }),
+          T('einv.noSymbol.next', { symbol: '1C26TAA', year: '2026' }),
+        ].join(' '),
+        [
+          T('einv.noSymbol.seriesYear', {
+            series: 'C25TAA',
+            named: '2025',
+            year: '2026',
+            rule,
+          }),
+          T('einv.noSymbol.wayOutNoSettings', { redo: redoCn }),
+          T('einv.noSymbol.nextCreditNote', {
+            symbol: '2C26TAB',
+            year: '2026',
+          }),
+        ].join(' '),
+        [
+          T('einv.noSymbol.seriesYearPlain', { rule }),
+          T('einv.noSymbol.wayOutNoSettings', { redo }),
+        ].join(' '),
+        'server English words',
+        T('einv.reason.no-symbol'),
+        'server English words',
+      ],
+      `${lang}: seriesYear (tools r156c): the signed series, its year and the invoice’s, no Settings step, no stale sentence, the new one’s symbol from Settings as they are now; a credit note; without the values; an unknown code: the server’s reasonText (Product/UX words-r156c S2)`
+    );
+    for (const x of [of(['seriesYear'], Y), of(['seriesYear'])])
+      t.notOk(
+        x.includes(stale) || x.includes(inSettings + ';'),
+        `${lang}: seriesYear: no stale sentence, no Settings step`
+      );
+    t.notOk(
+      [
+        of(['seriesMissing']),
+        of(['templateDigit']),
+        of(['seriesYear'], Y),
+      ].some((x) => /server English|\{|einv\./.test(x)),
+      `${lang}: no server English, no placeholders, no keys`
+    );
+    // ui r158c (Product/UX r158b S3): Settings' pair as it is now makes a
+    // symbol: say so; no Settings step, no stale sentence, no link.
+    const NOW = {
+      einvoicing: {
+        on: true,
+        provider: 'fake',
+        providerInstalled: true,
+        environment: 'sandbox',
+        template: '1',
+        series: 'CTAA',
+        symbol: '1C26TAA',
+        symbolYear: 2026,
+        symbolIssues: [],
+        from: '2026-04-01',
+      },
+    };
+    const NONE_NOW = {
+      einvoicing: {
+        ...NOW.einvoicing,
+        series: null,
+        symbol: null,
+        symbolYear: null,
+      },
+    };
+    const setNow = (c: string) =>
+      T(`einv.noSymbol.now.${c}`, { year: '2026', symbol: '1C26TAA' });
+    const noSettings = (r = redo) =>
+      T('einv.noSymbol.wayOutNoSettings', { redo: r });
+    t.deepEqual(
+      [
+        of(['seriesMissing'], NOW),
+        of(['templateMissing'], NOW),
+        of(['templateMissing', 'seriesMissing'], NOW),
+        of(['templateDigit'], {
+          ...NOW,
+          heldTemplate: '2',
+          heldSeries: '1C26TAA',
+        }),
+        of(['seriesMissing'], { ...NOW, kind: 'adjusting' }),
+        of(['seriesMissing'], NONE_NOW),
+        of(['seriesMissing'], { einvoicing: { on: false } }),
+      ],
+      [
+        [
+          T('einv.noSymbol.series', { rule }),
+          setNow('series'),
+          noSettings(),
+        ].join(' '),
+        [
+          T('einv.noSymbol.template', { rule }),
+          setNow('template'),
+          noSettings(),
+        ].join(' '),
+        [T('einv.noSymbol.both', { rule }), setNow('both'), noSettings()].join(
+          ' '
+        ),
+        [
+          T('einv.noSymbol.pairNamed', {
+            template: '2',
+            series: '1C26TAA',
+            rule,
+            faults: T('einv.noSymbol.fault.templateDigit'),
+          }),
+          setNow('pair'),
+          noSettings(),
+        ].join(' '),
+        [
+          T('einv.noSymbol.series', { rule }),
+          setNow('series'),
+          noSettings(redoCn),
+        ].join(' '),
+        [T('einv.noSymbol.series', { rule }), wayOut('series'), stale].join(
+          ' '
+        ),
+        [T('einv.noSymbol.series', { rule }), wayOut('series'), stale].join(
+          ' '
+        ),
+      ],
+      `${lang}: Settings make a symbol now: said, with no Settings step and no stale sentence, for each case and a credit note (Product/UX r158b S3); Settings make none, or e-invoicing is off: the Settings step as before`
+    );
+    t.deepEqual(
+      [
+        noSymbolLinkParts(entry(['seriesMissing'], NOW) as Any, T),
+        !!noSymbolLinkParts(entry(['seriesMissing'], NONE_NOW) as Any, T),
+      ],
+      [null, true],
+      `${lang}: the owner’s link only while Settings make no symbol`
+    );
+    const parts = noSymbolLinkParts(entry(['seriesMissing']) as Any, T);
+    t.deepEqual(
+      [
+        parts && [parts.before, parts.link, parts.after].join(' '),
+        parts?.link,
+        noSymbolLinkParts(entry(['seriesYear'], Y) as Any, T),
+        noSymbolLinkParts(entry(['somethingNew']) as Any, T),
+        noSymbolLinkParts(entry(undefined) as Any, T),
+      ],
+      [of(['seriesMissing']), `${inSettings};`, null, null, null],
+      `${lang}: the way out split around “in Settings” for the owner’s link (Product/UX words-r158b S4-2), its punctuation with it, spaced; none without a Settings step`
+    );
+    t.equal(
+      noSymbolWords(entry(['seriesMissing']) as Any, T),
+      of(['seriesMissing']),
+      `${lang}: reasonWords hands no-symbol to noSymbolWords`
+    );
+  }
+  const en = words('en');
+  const keys = Object.keys(en).filter(
+    (k) => k.startsWith('einv.noSymbol.') || k === 'einv.reason.no-symbol'
+  );
+  t.equal(
+    keys.length,
+    28,
+    'twenty-eight words (ui r158a’s 11, r158b’s way-out pieces, signed pair and seriesYear, r158c’s four “set now”)'
+  );
+  const ph = (x: string) => (x.match(/\{\w+\}/g) ?? []).sort().join(',');
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    t.deepEqual(
+      keys.filter((k) => !m[k] || ph(m[k]) !== ph(en[k]) || m[k] === en[k]),
+      [],
+      `${lang}: every key, the same placeholders, translated`
+    );
+  }
+  t.end();
+});
+
+test('cleanup: signed out; the language and the globals as before this spec', (t) => {
+  takeBack(t, before, shared);
+});

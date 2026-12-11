@@ -30,6 +30,24 @@ function parsed(snapshot: unknown): Record<string, unknown> | null {
   }
 }
 
+/**
+ * tools r156 (Product/UX r158): the template and series a stored block was
+ * approved with (an original's and an adjusting block's alike), and from
+ * core r113 on the symbol it signed; null when there's no block.
+ */
+export function signedPairOf(snapshot: unknown): {
+  template: string | null;
+  series: string | null;
+  symbol?: string | null;
+} | null {
+  const block = parsed(snapshot);
+  if (!block) return null;
+  const pair = { template: str(block.template), series: str(block.series) };
+  // tools r156c (core r113): a block signed from r113 on carries the symbol
+  // it signed (null: none); an older block has no `symbol` key.
+  return 'symbol' in block ? { ...pair, symbol: str(block.symbol) } : pair;
+}
+
 /** The kind of a stored snapshot: 'original', 'adjusting', or null. */
 export function signedKindOf(snapshot: unknown): string | null {
   return str(parsed(snapshot)?.kind);

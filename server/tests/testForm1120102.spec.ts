@@ -47,6 +47,12 @@ import {
   unmappedWhy as corpUnmappedWhy,
 } from 'regional/forms/usForm1120';
 import usAccount from 'schemas/regional/us/Account.json';
+import {
+  decideReturn,
+  formatOwnerAmount,
+  normallyTest,
+  toCents,
+} from 'regional/forms/us990';
 import { handleApprovalsRequest, VIEWER_VIEWS } from 'agent-tools/approverHttp';
 import { handleViewRequest, VIEW_ROUTES } from 'agent-tools/viewHttp';
 import { usLegalHolidays } from 'models/payroll/us/rates';
@@ -149,6 +155,21 @@ const lFigures = (r: Any) =>
         : [l.line, l.beginning, l.end]
     );
 const m2 = (r: Any) => r.scheduleM2.lines.map((l: Any) => [l.line, l.amount]);
+/**
+ * core2 r141 (verifier-2 r140 S3-2): a settledBy always adds up to its
+ * movement's amount; the ones that don't.
+ */
+const unsummed = (moves: Any[]) =>
+  moves
+    .filter(
+      (m) =>
+        m.settledBy &&
+        toCents(m.settledBy.cash) +
+          toCents(m.settledBy.property) +
+          toCents(m.settledBy.open) !==
+          toCents(m.amount)
+    )
+    .map((m) => [m.date, m.amount, m.settledBy]);
 
 let A: Fyo;
 let S: Fyo;
@@ -531,7 +552,7 @@ test('#102 r138b (Product/UX S3-2, S4-1): the CSV: account names split by "; ", 
   t.deepEqual(
     [row('page1,26,'), row('tie,'), row('schedules,')?.split(',').slice(0, 5)],
     [
-      'page1,26,Other deductions (attach statement),2200.00,Business Meals; Quixotic Outlays,Includes meals at 50%: 1500.00 of 3000.00.',
+      'page1,26,Other deductions (attach statement),2200.00,Business Meals; Quixotic Outlays,"Includes meals at 50%: 1,500.00 of 3,000.00."',
       'tie,net income per books,99300.00,line 28,119300.00,difference,0.00',
       [
         'schedules',
@@ -1169,7 +1190,7 @@ test('#102 part 2 (r139; verifier-2 r138e S3): a federal tax name that says neit
       [why1120],
       [whyC],
       [whyC],
-      'Line 10 differs from page 1, line 28 by -18000.00: accounts on no line (Federal Taxes) are in the books’ income but not on page 1. Choose their lines.',
+      'Line 10 is 18,000.00 less than page 1, line 28: accounts on no line (Federal Taxes) are in the books’ income but not on page 1. Choose their lines.',
       [
         'unmapped,account number,account,amount,root type,why',
         `unmapped,,Federal Taxes,18000.00,Expense,"${why1120}"`,
@@ -1301,7 +1322,7 @@ test('#102 part 2 (r139): Schedule M-1 from the books: the issue’s A ties to l
         ['5', 'outsideByCompany', '250.00', ['Lobbying']],
       ],
       true,
-      'The preparer’s: the books’ depreciation, 3000.00, is deducted on page 1 as booked; when the tax figure (Form 4562) is more, the difference goes here.',
+      'The preparer’s: the books’ depreciation, 3,000.00, is deducted on page 1 as booked; when the tax figure (Form 4562) is more, the difference goes here.',
     ],
     'T: municipal bond interest off line 5 and on M-1 7; the book gain on 7; entertainment 5c; Lobbying (company: outside) on 5; 47,550 + 1,050 − 1,600 = 47,000 = line 28'
   );
@@ -1600,6 +1621,7 @@ test('#102 part 2 (r139d; tools-dev’s proposal on Product/UX r154): named sett
     ],
     'Alex’s 1,800: 1,000 named + 800 unnamed cash, never Jordan’s land; the unnamed 1,500: Jordan’s land 300 (5c), cash 200, 1,000 open; Riley’s land settles Riley’s own (5c); last year’s 500 to Riley listed apart, not on 5a'
   );
+  t.deepEqual(unsummed(r.scheduleM2.items), [], 'each settledBy adds up');
   t.end();
 });
 
@@ -1681,6 +1703,7 @@ test('#102 part 2 (r139d, shared C; Product/UX r154 S2-1): one declaration with 
     ],
     'each shareholder’s row takes its own payable row (not 1,080 paid + 720 open each)'
   );
+  t.deepEqual(unsummed(moves), [], 'each settledBy adds up');
   t.end();
 });
 
@@ -1847,7 +1870,7 @@ test('#102 part 2 (r139d; verifier-2 r139 S2-1, Product/UX r139b S3): a payable 
       ],
       '4000.00',
       [['Federal Income Tax Expense', '2000.00']],
-      `The year’s payments into Income Tax Payable out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months, moved past a weekend or legal holiday to the next business day (the due date shown). Whether installments were required and on time (Form 2220) is the preparer’s. 4000.00 paid this year settled what Income Tax Payable owed at the year’s start, an earlier year’s tax: not this year’s estimated tax, listed apart. Federal Income Tax Expense (an expense) was paid 2000.00 out of cash or bank (${ref}): a payment booked to the expense isn’t read as an estimated tax payment. Move it to an asset account such as Prepaid Federal Income Tax, or your preparer enters it.`,
+      `The year’s payments into Income Tax Payable out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months, moved past a weekend or legal holiday to the next business day (the due date shown). Whether installments were required and on time (Form 2220) is the preparer’s. 4,000.00 paid this year settled what Income Tax Payable owed at the year’s start, an earlier year’s tax: not this year’s estimated tax, listed apart. Federal Income Tax Expense (an expense) was paid 2,000.00 out of cash or bank (${ref}): a payment booked to the expense isn’t read as an estimated tax payment. Move it to an asset account such as Prepaid Federal Income Tax, or your preparer enters it.`,
     ],
     'line 14 is 4,000 (not 8,000): 2024’s 4,000 paid first and listed apart; the 2,000 paid to the expense named'
   );
@@ -1883,7 +1906,7 @@ test('#102 part 2 (r139d; verifier-2 r139 S2-1, Product/UX r139b S3): a payable 
         'estimatedTax-payment,2025-04-15,Income Tax Payable,2000.00,1',
         'estimatedTax-payment,2025-06-16,Income Tax Payable,2000.00,2',
         'estimatedTax-payment,2025-04-15,Income Tax Payable,4000.00,an earlier year’s tax',
-        'estimatedTax-payment,,Federal Income Tax Expense,2000.00,paid to the expense: not read',
+        'estimatedTax-payment,2025-09-15,Federal Income Tax Expense,2000.00,paid to the expense: not read',
       ],
     ],
     'the CSV: line 14’s total and note, the installments, each payment by what it is'
@@ -2165,6 +2188,1281 @@ test('#102 part 2 (r139b): estimated tax payments for Schedule J line 14, by ins
       ['VALIDATION_ERROR', 'line', 'line: give line, estimatedTax, or both'],
     ],
     'estimatedTax on an expense account, and a call with neither, refused'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r140 S2; agent-dev r206, tools-dev’s report): a dividend declared and paid in one entry is cash, nothing open; part paid in the entry, the rest by what settled it', async (t) => {
+  const O = await company('Synthetic One Entry Corp', 'c-corp');
+  await own(O, 'Dividends Payable', 'Current Liabilities');
+  await own(O, 'Land', 'Fixed Assets');
+  const B_ = 'Blair (synthetic)';
+  await O.doc.getNewDoc(ModelNameEnum.Party, { name: B_, role: 'Both' }).sync();
+  await post(O, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Land', 5000, 0],
+    ['Sales', 0, 55000],
+  ]);
+  await post(O, '2025-06-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 1000, B_],
+    ['Dividends Payable', 1000, 0, B_],
+    ['Cash', 0, 1000],
+  ]);
+  // 400 paid in the entry; the 600 left is paid in land later.
+  await post(O, '2025-07-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 1000, B_],
+    ['Dividends Payable', 400, 0, B_],
+    ['Cash', 0, 400],
+  ]);
+  await post(O, '2025-08-01', [
+    ['Dividends Payable', 600, 0, B_],
+    ['Land', 0, 600],
+  ]);
+  const r = await summary(O);
+  t.deepEqual(
+    [
+      r.scheduleM2.items.map((m: Any) => [
+        m.line,
+        m.date,
+        m.amount,
+        m.settledBy ?? null,
+      ]),
+      m2(r).filter((l: Any) => ['5a', '5c'].includes(l[0])),
+      r.scheduleM2.paidFromLastYear.total,
+    ],
+    [
+      [
+        ['5a', '2025-06-01', '1000.00', null],
+        ['5a', '2025-07-01', '400.00', null],
+        [
+          '5c',
+          '2025-07-01',
+          '600.00',
+          { cash: '0.00', property: '600.00', open: '0.00' },
+        ],
+      ],
+      [
+        ['5a', '1400.00'],
+        ['5c', '600.00'],
+      ],
+      '0.00',
+    ],
+    'declared and paid at once: 1,000 cash on 5a (not 500 + 500 open); the 07-01 entry: 400 cash, the 600 through the payable paid in land (5c)'
+  );
+  t.deepEqual(unsummed(r.scheduleM2.items), [], 'each settledBy adds up');
+  // The shared C on an S corporation (tools-dev pins the 1120-S’s 16d).
+  const Z = await company('Synthetic One Entry S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  await own(Z, 'Distributions Payable', 'Current Liabilities');
+  await Z.doc.getNewDoc(ModelNameEnum.Party, { name: B_, role: 'Both' }).sync();
+  await post(Z, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  await post(Z, '2025-06-01', [
+    ['Shareholder Distributions', 1000, 0],
+    ['Distributions Payable', 0, 1000, B_],
+    ['Distributions Payable', 1000, 0, B_],
+    ['Cash', 0, 1000],
+  ]);
+  const moves = await equityMovements(
+    Z,
+    await corpChart(Z, []),
+    ['Shareholder Distributions'],
+    { fromDate: '2025-01-01', toDate: '2025-12-31' }
+  );
+  t.deepEqual(
+    moves.map((m) => [m.date, m.kind, m.amount, m.settledBy ?? null]),
+    [['2025-06-01', 'cash', '1000.00', null]],
+    'the S corporation’s one-entry distribution: 1,000 cash, nothing declared and open'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r140; verifier-2 r139e S4-1): a receivable settling a dividend payable counts as cash', async (t) => {
+  const X = await company('Synthetic Receivable Corp', 'c-corp');
+  await own(X, 'Dividends Payable', 'Current Liabilities');
+  const A_ = 'Alex (synthetic)';
+  await X.doc.getNewDoc(ModelNameEnum.Party, { name: A_, role: 'Both' }).sync();
+  await post(X, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  // Alex owed the company 1,000; the dividend is set off against it.
+  await post(X, '2025-03-01', [
+    ['Debtors', 1000, 0, A_],
+    ['Cash', 0, 1000],
+  ]);
+  await post(X, '2025-12-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 1000, A_],
+  ]);
+  await post(X, '2025-12-15', [
+    ['Dividends Payable', 1000, 0, A_],
+    ['Debtors', 0, 1000, A_],
+  ]);
+  const r = await summary(X);
+  t.deepEqual(
+    [
+      r.scheduleM2.items.map((m: Any) => [
+        m.line,
+        m.amount,
+        m.settledBy ?? null,
+      ]),
+      m2(r).filter((l: Any) => ['5a', '5c'].includes(l[0])),
+    ],
+    [
+      [['5a', '1000.00', { cash: '1000.00', property: '0.00', open: '0.00' }]],
+      [
+        ['5a', '1000.00'],
+        ['5c', '0.00'],
+      ],
+    ],
+    'settled against Alex’s receivable: cash (5a), not property'
+  );
+  t.deepEqual(unsummed(r.scheduleM2.items), [], 'each settledBy adds up');
+  t.end();
+});
+
+test('#102 part 2 (r141; verifier-2 r140 S3-1/S3-2): a declaring entry that also pays an earlier declaration, or another party’s, pays it; cash given in the entry counts in settledBy', async (t) => {
+  const Y = await company('Synthetic Pay Ahead Corp', 'c-corp');
+  await own(Y, 'Dividends Payable', 'Current Liabilities');
+  await own(Y, 'Land', 'Fixed Assets');
+  const A_ = 'Alex (synthetic)';
+  const B_ = 'Blair (synthetic)';
+  const J_ = 'Jordan (synthetic)';
+  for (const name of [A_, B_, J_])
+    await Y.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await post(Y, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Land', 5000, 0],
+    ['Sales', 0, 55000],
+  ]);
+  await post(Y, '2025-03-01', [
+    ['Dividends Paid', 500, 0],
+    ['Dividends Payable', 0, 500, B_],
+  ]);
+  await post(Y, '2025-03-05', [
+    ['Dividends Paid', 700, 0],
+    ['Dividends Payable', 0, 700, A_],
+  ]);
+  // S3-1: declare B’s Q2 and pay Q1 + Q2 at once.
+  await post(Y, '2025-06-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 1000, B_],
+    ['Dividends Payable', 1500, 0, B_],
+    ['Cash', 0, 1500],
+  ]);
+  // S3-2: declare B’s 1,000 (unpaid) and pay Alex’s 700 in the same entry.
+  await post(Y, '2025-07-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 1000, B_],
+    ['Dividends Payable', 700, 0, A_],
+    ['Cash', 0, 700],
+  ]);
+  // Part cash in the entry, part declared and still owed.
+  await post(Y, '2025-08-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 600, A_],
+    ['Cash', 0, 400],
+  ]);
+  // Part land in the entry, the rest declared and paid in land later.
+  await post(Y, '2025-09-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 600, J_],
+    ['Land', 0, 400],
+  ]);
+  await post(Y, '2025-09-15', [
+    ['Dividends Payable', 600, 0, J_],
+    ['Land', 0, 600],
+  ]);
+  const r = await summary(Y);
+  t.deepEqual(
+    [
+      r.scheduleM2.items.map((m: Any) => [
+        m.line,
+        m.date,
+        m.amount,
+        m.settledBy ?? null,
+      ]),
+      m2(r).filter((l: Any) => ['5a', '5c'].includes(l[0])),
+      unsummed(r.scheduleM2.items),
+    ],
+    [
+      [
+        [
+          '5a',
+          '2025-03-01',
+          '500.00',
+          { cash: '500.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '5a',
+          '2025-03-05',
+          '700.00',
+          { cash: '700.00', property: '0.00', open: '0.00' },
+        ],
+        ['5a', '2025-06-01', '1000.00', null],
+        [
+          '5a',
+          '2025-07-01',
+          '1000.00',
+          { cash: '0.00', property: '0.00', open: '1000.00' },
+        ],
+        [
+          '5a',
+          '2025-08-01',
+          '1000.00',
+          { cash: '400.00', property: '0.00', open: '600.00' },
+        ],
+        [
+          '5c',
+          '2025-09-01',
+          '1000.00',
+          { cash: '0.00', property: '1000.00', open: '0.00' },
+        ],
+      ],
+      [
+        ['5a', '4200.00'],
+        ['5c', '1000.00'],
+      ],
+      [],
+    ],
+    'B’s 03-01 paid by the 06-01 excess (not open); Alex’s 700 paid in B’s 07-01 entry (B’s 1,000 open, not 588.24); 08-01: 400 cash + 600 open = 1,000; 09-01: 400 land in the entry + 600 land later = 1,000 property'
+  );
+  // The shared C on an S corporation (tools-dev pins the 1120-S’s 16d).
+  const Z = await company('Synthetic Pay Ahead S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  await own(Z, 'Distributions Payable', 'Current Liabilities');
+  for (const name of [A_, B_])
+    await Z.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await post(Z, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  await post(Z, '2025-03-01', [
+    ['Shareholder Distributions', 500, 0],
+    ['Distributions Payable', 0, 500, B_],
+  ]);
+  await post(Z, '2025-03-05', [
+    ['Shareholder Distributions', 700, 0],
+    ['Distributions Payable', 0, 700, A_],
+  ]);
+  await post(Z, '2025-06-01', [
+    ['Shareholder Distributions', 1000, 0],
+    ['Distributions Payable', 0, 1000, B_],
+    ['Distributions Payable', 1500, 0, B_],
+    ['Cash', 0, 1500],
+  ]);
+  await post(Z, '2025-07-01', [
+    ['Shareholder Distributions', 1000, 0],
+    ['Distributions Payable', 0, 1000, B_],
+    ['Distributions Payable', 700, 0, A_],
+    ['Cash', 0, 700],
+  ]);
+  const moves = await equityMovements(
+    Z,
+    await corpChart(Z, []),
+    ['Shareholder Distributions'],
+    { fromDate: '2025-01-01', toDate: '2025-12-31' }
+  );
+  t.deepEqual(
+    [
+      moves.map((m) => [m.date, m.kind, m.amount, m.settledBy?.open ?? null]),
+      unsummed(moves),
+    ],
+    [
+      [
+        ['2025-03-01', 'cash', '500.00', '0.00'],
+        ['2025-03-05', 'cash', '700.00', '0.00'],
+        ['2025-06-01', 'cash', '1000.00', null],
+        ['2025-07-01', 'cash', '1000.00', '1000.00'],
+      ],
+      [],
+    ],
+    'the S corporation: open only B’s 07-01 1,000; each settledBy adds up'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r145; Product/UX on tools r159, S2-2): payable lines that add up to the distribution are taken as written: a supplier’s credit, a cash expense or a shareholder loan in the declaring entry isn’t apportioned in', async (t) => {
+  const SUP = 'Harbor Supplies (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  const run = async (f: Fyo, dist: string, payable: string, loan: string) => {
+    await own(f, payable, 'Current Liabilities');
+    await own(f, loan, 'Current Liabilities');
+    await own(f, 'Due to Owners (synthetic)', 'Current Liabilities');
+    await own(f, 'Office Supplies (synthetic)', 'Indirect Expenses');
+    await own(f, 'Land', 'Fixed Assets');
+    await f.doc
+      .getNewDoc(ModelNameEnum.Party, { name: R_, role: 'Both' })
+      .sync();
+    await f.doc
+      .getNewDoc(ModelNameEnum.Party, { name: SUP, role: 'Supplier' })
+      .sync();
+    await post(f, '2025-01-02', [
+      ['Cash', 50000, 0],
+      ['Land', 5000, 0],
+      ['Sales', 0, 55000],
+    ]);
+    // The supplier case: 1,000 to Riley, 200 of supplies on credit.
+    await post(f, '2025-08-01', [
+      [dist, 1000, 0],
+      ['Office Supplies (synthetic)', 200, 0],
+      [payable, 0, 1000, R_],
+      ['Creditors', 0, 200, SUP],
+    ]);
+    // A cash expense in the same entry.
+    await post(f, '2025-09-01', [
+      [dist, 1000, 0],
+      [payable, 0, 1000, R_],
+      ['Office Supplies (synthetic)', 200, 0],
+      ['Cash', 0, 200],
+    ]);
+    // A land sale for cash in the same entry (the entry’s own property).
+    await post(f, '2025-09-15', [
+      [dist, 1000, 0],
+      [payable, 0, 1000, R_],
+      ['Cash', 200, 0],
+      ['Land', 0, 200],
+    ]);
+    // A shareholder loan (no type, not named for distributions) beside it.
+    await post(f, '2025-10-01', [
+      [dist, 1000, 0],
+      ['Cash', 300, 0],
+      [payable, 0, 1000, R_],
+      [loan, 0, 300, R_],
+    ]);
+    // Declared to a payable not named for distributions, beside a supplier.
+    await post(f, '2025-11-01', [
+      [dist, 1000, 0],
+      ['Office Supplies (synthetic)', 200, 0],
+      ['Due to Owners (synthetic)', 0, 1000, R_],
+      ['Creditors', 0, 200, SUP],
+    ]);
+    await post(f, '2025-12-21', [
+      ['Due to Owners (synthetic)', 1000, 0, R_],
+      ['Cash', 0, 1000],
+    ]);
+    await post(f, '2025-12-20', [
+      [payable, 4000, 0, R_],
+      ['Cash', 0, 4000],
+    ]);
+    return equityMovements(f, await corpChart(f, []), [dist], {
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+    });
+  };
+  const Q = await company('Synthetic Supplier Credit Corp', 'c-corp');
+  const moves = await run(
+    Q,
+    'Dividends Paid',
+    'Dividends Payable',
+    'Loan from Shareholder (synthetic)'
+  );
+  const r = await summary(Q);
+  const paid = { cash: '1000.00', property: '0.00', open: '0.00' };
+  t.deepEqual(
+    [
+      moves.map((m) => [m.date, m.kind, m.amount, m.settledBy ?? null]),
+      m2(r).filter((l: Any) => ['5a', '5c'].includes(l[0])),
+      unsummed(r.scheduleM2.items),
+    ],
+    [
+      [
+        ['2025-08-01', 'cash', '1000.00', paid],
+        ['2025-09-01', 'cash', '1000.00', paid],
+        ['2025-09-15', 'cash', '1000.00', paid],
+        ['2025-10-01', 'cash', '1000.00', paid],
+        ['2025-11-01', 'cash', '1000.00', paid],
+      ],
+      [
+        ['5a', '5000.00'],
+        ['5c', '0.00'],
+      ],
+      [],
+    ],
+    'each 1,000 settled in cash by Riley’s 12-20 payment: not 833.33 + 166.67 open (the supplier’s credit), not split with the cash expense, the land sold or the loan; 11-01 on Due to Owners (no type) beside the supplier'
+  );
+  // The same on an S corporation (tools-dev pins the 1120-S’s 16d).
+  const Z = await company('Synthetic Supplier Credit S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  const zm = await run(
+    Z,
+    'Shareholder Distributions',
+    'Distributions Payable',
+    'Loan from Shareholder (synthetic)'
+  );
+  t.deepEqual(
+    zm.map((m) => [m.date, m.kind, m.amount, m.settledBy ?? null]),
+    [
+      ['2025-08-01', 'cash', '1000.00', paid],
+      ['2025-09-01', 'cash', '1000.00', paid],
+      ['2025-09-15', 'cash', '1000.00', paid],
+      ['2025-10-01', 'cash', '1000.00', paid],
+      ['2025-11-01', 'cash', '1000.00', paid],
+    ],
+    'the S corporation: 5,000 made, none open'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r145; tools-dev and Product/UX on tools r159, S2-1 rule 2): a payment naming a shareholder counts under them, whatever declaration it settles; a declaration’s payable line names it', async (t) => {
+  const A_ = 'Alex (synthetic)';
+  const B_ = 'Blair (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  const run = async (
+    f: Fyo,
+    dist: string,
+    payable: string,
+    backParty?: string
+  ) => {
+    await own(f, payable, 'Current Liabilities');
+    for (const name of [A_, B_, R_])
+      await f.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+    // The shareholders, for the S corporation’s named equity line.
+    if (backParty)
+      for (const party of [A_, B_, R_])
+        await f.doc
+          .getNewDoc('Shareholding', {
+            party,
+            shares: 100,
+            effectiveFrom: parseCalendarDate('2025-01-01'),
+            kind: 'issued',
+            changeDate: parseCalendarDate('2025-01-01'),
+            approverId: 'Owner (synthetic)',
+            reason: 'synthetic',
+          })
+          .sync();
+    await post(f, '2025-01-02', [
+      ['Cash', 50000, 0],
+      ['Sales', 0, 50000],
+    ]);
+    // tools-dev’s repro: declared to no one, paid to Blair.
+    await post(f, '2025-07-01', [
+      [dist, 1000, 0],
+      [payable, 0, 1000],
+    ]);
+    await post(f, '2025-08-01', [
+      [payable, 1000, 0, B_],
+      ['Cash', 0, 1000],
+    ]);
+    // Declared to no one, paid 600 to Alex and 400 to Blair.
+    await post(f, '2025-08-15', [
+      [dist, 1000, 0],
+      [payable, 0, 1000],
+    ]);
+    await post(f, '2025-08-20', [
+      [payable, 600, 0, A_],
+      [payable, 400, 0, B_],
+      ['Cash', 0, 1000],
+    ]);
+    // Product/UX’s payback: Riley declared 1,000 while Alex paid 300 back
+    // (named on the equity line on an S corporation only: core r109);
+    // Riley paid later.
+    await post(f, '2025-09-01', [
+      [dist, 1000, 0],
+      [payable, 0, 1000, R_],
+      ['Cash', 300, 0],
+      backParty ? [dist, 0, 300, backParty] : [dist, 0, 300],
+    ]);
+    await post(f, '2025-12-20', [
+      [payable, 1000, 0, R_],
+      ['Cash', 0, 1000],
+    ]);
+    return equityMovements(f, await corpChart(f, []), [dist], {
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+    });
+  };
+  const paid = (c: string) => ({ cash: c, property: '0.00', open: '0.00' });
+  const want = [
+    ['2025-07-01', 'debit', B_, '1000.00', paid('1000.00')],
+    ['2025-08-15', 'debit', A_, '600.00', paid('600.00')],
+    ['2025-08-15', 'debit', B_, '400.00', paid('400.00')],
+    ['2025-09-01', 'debit', R_, '1000.00', paid('1000.00')],
+  ];
+  const back = (party: string | null) => [
+    '2025-09-01',
+    'credit',
+    party,
+    '300.00',
+    null,
+  ];
+  const show = (moves: Any[]) =>
+    moves.map((m) => [m.date, m.side, m.party, m.amount, m.settledBy ?? null]);
+  const Q = await company('Synthetic Named Payment Corp', 'c-corp');
+  const moves = await run(Q, 'Dividends Paid', 'Dividends Payable');
+  const r = await summary(Q);
+  t.deepEqual(
+    [
+      show(moves),
+      m2(r).filter((l: Any) => ['3', '5a'].includes(l[0])),
+      unsummed(r.scheduleM2.items),
+    ],
+    [
+      [...want, back(null)],
+      [
+        ['3', '300.00'],
+        ['5a', '3000.00'],
+      ],
+      [],
+    ],
+    'Blair’s payment names 07-01; 08-15 split 600 Alex / 400 Blair by who was paid; 09-01 is Riley’s (its payable line), not unnamed for Alex’s paid-back 300'
+  );
+  const Z = await company('Synthetic Named Payment S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  t.deepEqual(
+    show(
+      await run(Z, 'Shareholder Distributions', 'Distributions Payable', A_)
+    ),
+    [...want, back(A_)],
+    'the S corporation the same (tools-dev pins the K-1s)'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r143; verifier-2 r141 S4-1): a declaring entry with a Cash row per payee; rows each smaller than what the entry’s payment took, on one account and across two', async (t) => {
+  const Y = await company('Synthetic Payee Rows Corp', 'c-corp');
+  await own(Y, 'Dividends Payable', 'Current Liabilities');
+  await own(Y, 'Land', 'Fixed Assets');
+  await own(Y, 'Plant Equipment', 'Fixed Assets');
+  const A_ = 'Alex (synthetic)';
+  const B_ = 'Blair (synthetic)';
+  const C_ = 'Casey (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  const J_ = 'Jordan (synthetic)';
+  for (const name of [A_, B_, C_, R_, J_])
+    await Y.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await post(Y, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Land', 5000, 0],
+    ['Plant Equipment', 5000, 0],
+    ['Sales', 0, 60000],
+  ]);
+  for (const [date, party, amount] of [
+    ['2025-03-01', A_, 300],
+    ['2025-03-02', B_, 500],
+    ['2025-03-03', R_, 600],
+    ['2025-03-04', J_, 500],
+  ] as [string, string, number][])
+    await post(Y, date, [
+      ['Dividends Paid', amount, 0],
+      ['Dividends Payable', 0, amount, party],
+    ]);
+  // P5: Casey’s 2,000, 1,000 in cash now; Alex’s 300 paid by its own row.
+  // (A Cash row takes no party, so the ledger posts one Cash row per entry:
+  // the case below on Land is the one with rows apart on one account.)
+  await post(Y, '2025-06-01', [
+    ['Dividends Paid', 2000, 0],
+    ['Dividends Payable', 0, 1000, C_],
+    ['Cash', 0, 1000],
+    ['Dividends Payable', 300, 0, A_],
+    ['Cash', 0, 300],
+  ]);
+  // Blair’s 500 out of three Cash rows (one ledger row of 1,000).
+  await post(Y, '2025-07-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 500, C_],
+    ['Dividends Payable', 500, 0, B_],
+    ['Cash', 0, 300],
+    ['Cash', 0, 300],
+    ['Cash', 0, 400],
+  ]);
+  // Riley’s 600 takes from Land 400 and Plant Equipment 400.
+  await post(Y, '2025-08-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 800, C_],
+    ['Dividends Payable', 600, 0, R_],
+    ['Land', 0, 400],
+    ['Plant Equipment', 0, 400],
+  ]);
+  // Jordan’s 500 out of two Land rows of 400, one per payee (Land, untyped,
+  // takes a party, so the ledger keeps both rows): each row under 500.
+  await post(Y, '2025-09-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 700, C_],
+    ['Dividends Payable', 500, 0, J_],
+    ['Land', 0, 400, J_],
+    ['Land', 0, 400, C_],
+  ]);
+  const r = await summary(Y);
+  t.deepEqual(
+    [
+      r.scheduleM2.items.map((m: Any) => [
+        m.line,
+        m.date,
+        m.amount,
+        m.settledBy ?? null,
+      ]),
+      m2(r).filter((l: Any) => ['5a', '5c'].includes(l[0])),
+      unsummed(r.scheduleM2.items),
+    ],
+    [
+      [
+        [
+          '5a',
+          '2025-03-01',
+          '300.00',
+          { cash: '300.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '5a',
+          '2025-03-02',
+          '500.00',
+          { cash: '500.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '5c',
+          '2025-03-03',
+          '600.00',
+          { cash: '0.00', property: '600.00', open: '0.00' },
+        ],
+        [
+          '5c',
+          '2025-03-04',
+          '500.00',
+          { cash: '0.00', property: '500.00', open: '0.00' },
+        ],
+        [
+          '5a',
+          '2025-06-01',
+          '2000.00',
+          { cash: '1000.00', property: '0.00', open: '1000.00' },
+        ],
+        [
+          '5a',
+          '2025-07-01',
+          '1000.00',
+          { cash: '500.00', property: '0.00', open: '500.00' },
+        ],
+        [
+          '5a',
+          '2025-08-01',
+          '800.00',
+          { cash: '0.00', property: '0.00', open: '800.00' },
+        ],
+        // Given straight in the entry, not through the payable: no
+        // settledBy, as any property dividend paid at once.
+        ['5c', '2025-08-01', '200.00', null],
+        [
+          '5a',
+          '2025-09-01',
+          '700.00',
+          { cash: '0.00', property: '0.00', open: '700.00' },
+        ],
+        ['5c', '2025-09-01', '300.00', null],
+      ],
+      [
+        ['5a', '5300.00'],
+        ['5c', '1600.00'],
+      ],
+      [],
+    ],
+    'Alex’s 300 by its own Cash row, Casey’s 1,000 by the other; 07-01: Blair’s 500 out of 1,000 in three rows leaves 500 cash for Casey’s 1,000 (500 open); 08-01: Riley’s 600 out of Land 400 + Plant Equipment 400 leaves 200 property, 800 open; 09-01: Jordan’s 500 out of two Land rows of 400 leaves 300, not 400 (uncapped) nor 0 (each row taking the whole 500)'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r140; Product/UX r139c/d S4s): an Opening Entry on the year’s first day, the books begun earlier, is owed at the start; each payment to the expense dated in the CSV', async (t) => {
+  const M = await company('Synthetic Mid Books Corp', 'c-corp');
+  await own(M, 'Dividends Payable', 'Current Liabilities');
+  await own(M, 'Income Tax Payable', 'Current Liabilities');
+  await own(M, 'Federal Income Tax Expense', 'Indirect Expenses');
+  await own(M, 'Land', 'Fixed Assets');
+  // The books began 2024-06-30; the 2025 Opening Entry restates them.
+  await post(M, '2024-06-30', [
+    ['Cash', 1000, 0],
+    ['Capital Stock', 0, 1000],
+  ]);
+  await post(
+    M,
+    '2025-01-01',
+    [
+      ['Cash', 60000, 0],
+      ['Dividends Payable', 0, 500],
+      ['Income Tax Payable', 0, 800],
+      ['Capital Stock', 0, 58700],
+    ],
+    'Opening Entry'
+  );
+  await post(M, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Land', 5000, 0],
+    ['Sales', 0, 55000],
+  ]);
+  await post(M, '2025-03-01', [
+    ['Dividends Payable', 500, 0],
+    ['Cash', 0, 500],
+  ]);
+  await post(M, '2025-04-15', [
+    ['Income Tax Payable', 1800, 0],
+    ['Cash', 0, 1800],
+  ]);
+  await post(M, '2025-05-01', [
+    ['Federal Income Tax Expense', 300, 0],
+    ['Cash', 0, 300],
+  ]);
+  await post(M, '2025-07-01', [
+    ['Federal Income Tax Expense', 200, 0],
+    ['Cash', 0, 200],
+  ]);
+  await post(M, '2025-11-01', [
+    ['Dividends Paid', 4000, 0],
+    ['Dividends Payable', 0, 4000],
+  ]);
+  await post(M, '2025-11-20', [
+    ['Dividends Payable', 3000, 0],
+    ['Cash', 0, 3000],
+  ]);
+  await post(M, '2025-11-25', [
+    ['Dividends Payable', 1000, 0],
+    ['Land', 0, 1000],
+  ]);
+  const r = await summary(M);
+  const csv = (
+    (
+      await invokeAgentTool(M, 'get_form_1120_summary', {
+        taxYear: '2025',
+        format: 'csv',
+      })
+    ).result as Any
+  ).csv as string;
+  t.deepEqual(
+    [
+      m2(r).filter((l: Any) => ['5a', '5c'].includes(l[0])),
+      r.scheduleM2.paidFromLastYear.payments.map((p: Any) => [
+        p.date,
+        p.amount,
+        p.kind,
+      ]),
+      r.estimatedTax.earlierYear.payments.map((p: Any) => [p.date, p.amount]),
+      r.estimatedTax.payments.map((p: Any) => [
+        p.date,
+        p.amount,
+        p.installment,
+      ]),
+      r.estimatedTax.paidToExpense.map((e: Any) => [
+        e.account,
+        e.amount,
+        e.payments.map((p: Any) => [p.date, p.amount]),
+      ]),
+      csv
+        .split('\n')
+        .filter((l) => l.includes('paid to the expense: not read'))
+        .map((l) => l.split(',').slice(0, 5).join(',')),
+    ],
+    [
+      [
+        ['5a', '3000.00'],
+        ['5c', '1000.00'],
+      ],
+      [['2025-03-01', '500.00', 'cash']],
+      [['2025-04-15', '800.00']],
+      [['2025-04-15', '1000.00', 1]],
+      [
+        [
+          'Federal Income Tax Expense',
+          '500.00',
+          [
+            ['2025-05-01', '300.00'],
+            ['2025-07-01', '200.00'],
+          ],
+        ],
+      ],
+      [
+        'estimatedTax-payment,2025-05-01,Federal Income Tax Expense,300.00,paid to the expense: not read',
+        'estimatedTax-payment,2025-07-01,Federal Income Tax Expense,200.00,paid to the expense: not read',
+      ],
+    ],
+    'the 2025-01-01 Opening Entry’s 500 and 800 are owed at the start: the 03-01 payment is last year’s (5a 3,000 / 5c 1,000, not 3,500 / 500); 800 of the 04-15 tax is an earlier year’s; each payment to the expense its own dated row'
+  );
+  // Left out on purpose: such an entry touching retained earnings is that
+  // day’s declaration, as Schedule L reads it.
+  const N = await company('Synthetic Mid Books Declared Corp', 'c-corp');
+  await own(N, 'Dividends Payable', 'Current Liabilities');
+  await post(N, '2024-06-30', [
+    ['Cash', 1000, 0],
+    ['Capital Stock', 0, 1000],
+  ]);
+  await post(
+    N,
+    '2025-01-01',
+    [
+      ['Retained Earnings', 500, 0],
+      ['Dividends Payable', 0, 500],
+    ],
+    'Opening Entry'
+  );
+  await post(N, '2025-03-01', [
+    ['Dividends Payable', 500, 0],
+    ['Cash', 0, 500],
+  ]);
+  const n = await summary(N);
+  t.deepEqual(
+    [
+      n.scheduleM2.items.map((m: Any) => [m.line, m.date, m.amount]),
+      n.scheduleM2.paidFromLastYear.total,
+    ],
+    [[['5a', '2025-01-01', '500.00']], '0.00'],
+    'an Opening Entry debiting retained earnings on the first day stays that day’s declaration'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r140; agreed with tools-dev, Product/UX words-r140): the tax depreciation given puts line 20 at it and M-1 5a or 8a takes the difference; not given, line 20 says how', async (t) => {
+  const D = await company('Synthetic Depreciation Corp', 'c-corp');
+  await own(D, 'Depreciation Expense', 'Indirect Expenses');
+  await post(D, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  await post(D, '2025-12-31', [
+    ['Depreciation Expense', 10000, 0],
+    ['Accumulated Depreciation', 0, 10000],
+  ]);
+  const read = async (f: Fyo, taxDepreciation?: string) =>
+    (
+      await invokeAgentTool(f, 'get_form_1120_summary', {
+        taxYear: '2025',
+        ...(taxDepreciation === undefined ? {} : { taxDepreciation }),
+      })
+    ).result as Any;
+  const shape = (r: Any) => {
+    const l20 = r.page1.find((l: Any) => l.line === '20');
+    const m = (line: string) =>
+      r.scheduleM1.lines.find((l: Any) => l.line === line);
+    return [
+      r.taxDepreciation,
+      [l20.amount, l20.note],
+      p1(r, ['28'])[0][1],
+      ['5', '5a', '8', '8a', '9', '10'].map((l) => m(l).amount),
+      [m('5a').note, m('8a').note],
+      r.scheduleM1.items
+        .filter((i: Any) => /epreciation/.test(i.key))
+        .map((i: Any) => [i.line, i.key, i.amount]),
+      r.tie.differences
+        .filter((d: Any) => d.kind === 'depreciation')
+        .map((d: Any) => [d.amount, d.why]),
+      [r.tie.ties, r.scheduleM1.tie.ties],
+      r.forThePreparer.find((x: Any) => x.item === 'form-4562')?.note ?? null,
+    ];
+  };
+  const none = await read(D);
+  t.deepEqual(
+    shape(none).slice(0, 4),
+    [
+      null,
+      [
+        '10000.00',
+        'The books’ depreciation, 10,000.00. If the tax depreciation (Form 4562) differs, give it, and the difference goes on Schedule M-1.',
+      ],
+      '40000.00',
+      ['0.00', null, null, null, '0.00', '40000.00'],
+    ],
+    'not given: line 20 is the books’ 10,000 and says the option; 5a/8/8a the preparer’s'
+  );
+  t.deepEqual(
+    shape(await read(D, '7000.00')),
+    [
+      '7000.00',
+      [
+        '7000.00',
+        'The tax figure given (Form 4562): 7,000.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 5a.',
+      ],
+      '43000.00',
+      ['3000.00', '3000.00', '0.00', '0.00', '0.00', '43000.00'],
+      [
+        'The books’ depreciation, 10,000.00, less the tax figure given, 7,000.00.',
+        'None: the tax figure given is less than the books’ depreciation (line 5a).',
+      ],
+      [['5a', 'bookDepreciation', '3000.00']],
+      [
+        [
+          '3000.00',
+          'the tax depreciation given (Form 4562), 7,000.00, in place of the books’ 10,000.00',
+        ],
+      ],
+      [true, true],
+      'Line 20 uses the tax figure given, 7,000.00. Form 4562 itself is the preparer’s.',
+    ],
+    'given less: line 20 7,000; 5a 3,000; line 28 and M-1 line 10 43,000'
+  );
+  t.deepEqual(
+    shape(await read(D, '12000.00')).slice(1, 8),
+    [
+      [
+        '12000.00',
+        'The tax figure given (Form 4562): 12,000.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 8a.',
+      ],
+      '38000.00',
+      ['0.00', '0.00', '2000.00', '2000.00', '2000.00', '38000.00'],
+      [
+        'None: the tax figure given is more than the books’ depreciation (line 8a).',
+        'The tax figure given, 12,000.00, less the books’ depreciation, 10,000.00.',
+      ],
+      [['8a', 'taxDepreciation', '2000.00']],
+      [
+        [
+          '-2000.00',
+          'the tax depreciation given (Form 4562), 12,000.00, in place of the books’ 10,000.00',
+        ],
+      ],
+      [true, true],
+    ],
+    'given more: 8a 2,000 (a deduction), 8 and 9 the same; line 28 38,000'
+  );
+  t.deepEqual(
+    shape(await read(D, '10000.00')).slice(1, 8),
+    [
+      [
+        '10000.00',
+        'The tax figure given (Form 4562): 10,000.00, the same as the books’.',
+      ],
+      '40000.00',
+      ['0.00', '0.00', '0.00', '0.00', '0.00', '40000.00'],
+      [
+        'None: the tax figure given equals the books’ depreciation.',
+        'None: the tax figure given equals the books’ depreciation.',
+      ],
+      [],
+      [],
+      [true, true],
+    ],
+    'given equal: 5a and 8a 0.00, no item, no difference'
+  );
+  t.deepEqual(
+    shape(await read(D, '0.00')).slice(1, 4),
+    [
+      [
+        '0.00',
+        'The tax figure given (Form 4562): 0.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 5a.',
+      ],
+      '50000.00',
+      ['10000.00', '10000.00', '0.00', '0.00', '0.00', '50000.00'],
+    ],
+    'given 0.00 (Product/UX S4): 5a takes all of the books’ 10,000'
+  );
+  // No depreciation in the books (Product/UX S3-3).
+  const E = await company('Synthetic No Depreciation Corp', 'c-corp');
+  await post(E, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  const e = shape(await read(E, '5000.00'));
+  t.deepEqual(
+    [e[1], e[2], e[3], e[7], e[8]],
+    [
+      [
+        '5000.00',
+        'The books show no depreciation. The tax figure given, 5,000.00, is all on Schedule M-1, line 8a.',
+      ],
+      '45000.00',
+      ['0.00', '0.00', '5000.00', '5000.00', '5000.00', '45000.00'],
+      [true, true],
+      'Line 20 uses the tax figure given, 5,000.00. Form 4562 itself is the preparer’s.',
+    ],
+    'no book depreciation: all 5,000 on 8a'
+  );
+  const csvOf = async (taxDepreciation?: string) =>
+    String(
+      (
+        (
+          await invokeAgentTool(D, 'get_form_1120_summary', {
+            taxYear: '2025',
+            format: 'csv',
+            ...(taxDepreciation === undefined ? {} : { taxDepreciation }),
+          })
+        ).result as Any
+      ).csv
+    )
+      .split('\n')
+      .filter((l) => l.startsWith('taxDepreciation,'));
+  t.deepEqual(
+    [
+      await csvOf(),
+      await csvOf('7000.00'),
+      await refusal(read(D, '-5')),
+      await refusal(read(D, '1.234')),
+    ].map((x) => (Array.isArray(x) && x.length === 3 ? x.slice(0, 2) : x)),
+    [
+      ['taxDepreciation,,,not given: line 20 is the books’ depreciation'],
+      [
+        'taxDepreciation,7000.00,,given: line 20 is this figure; Schedule M-1 reconciles the books’',
+      ],
+      ['VALIDATION_ERROR', 'taxDepreciation'],
+      ['VALIDATION_ERROR', 'taxDepreciation'],
+    ],
+    'the CSV says which figure line 20 used; a negative or sub-cent figure refused'
+  );
+  // The view takes the same figure.
+  const OWNER = 'test-approver-token-form1120-dep-0123456789abcdef';
+  const was = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = OWNER;
+  try {
+    const v = (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'form-1120-summary',
+        query: { taxYear: '2025', taxDepreciation: '7000.00' },
+        headers: { authorization: `Bearer ${OWNER}` },
+      } as Any,
+      { getFyo: () => D } as Any
+    )) as { status?: number; payload: Any };
+    t.deepEqual(
+      [
+        v.status ?? 200,
+        v.payload.form1120.taxDepreciation,
+        p1(v.payload.form1120, ['20', '28']),
+      ],
+      [
+        200,
+        '7000.00',
+        [
+          ['20', '7000.00'],
+          ['28', '43000.00'],
+        ],
+      ],
+      'the view passes taxDepreciation through'
+    );
+  } finally {
+    if (was === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = was;
+  }
+  t.end();
+});
+
+test('#102 (r142; Product/UX r157 S4, the lead): formatOwnerAmount groups thousands in sentences; the 1120 and Schedule C say 10,000.00; the 990 keeps its whole-dollar words', async (t) => {
+  t.deepEqual(
+    [
+      0n,
+      5n,
+      99n,
+      100n,
+      99999n,
+      100000n,
+      -200000n,
+      -50n,
+      100000000n,
+      123456789n,
+    ].map((c) => formatOwnerAmount(c)),
+    [
+      '0.00',
+      '0.05',
+      '0.99',
+      '1.00',
+      '999.99',
+      '1,000.00',
+      '\u22122,000.00',
+      '\u22120.50',
+      '1,000,000.00',
+      '1,234,567.89',
+    ],
+    'cents in; grouped, two decimals, the sign first'
+  );
+  t.deepEqual(
+    [
+      formatOwnerAmount('250000.00'),
+      formatOwnerAmount('-18000.5'),
+      formatOwnerAmount(100000n, { dropZeroCents: true }),
+      formatOwnerAmount(123456n, { dropZeroCents: true }),
+      formatOwnerAmount(0n, { dropZeroCents: true }),
+    ],
+    ['250,000.00', '\u221218,000.50', '1,000', '1,234.56', '0'],
+    'a decimal string in; the 990’s whole dollars without .00'
+  );
+  // The preparer items and the schedules’ notes on the 1120.
+  const s = await summary(S);
+  const j = await summary(J);
+  const e = j.forThePreparer.find((x: Any) => x.item === 'form-1125-e');
+  t.deepEqual(
+    [
+      /both under 250,000\.00:/.test(s.schedules.note),
+      /are 10,000,000\.00 or more:/.test(j.schedules.note),
+      /^Total receipts are [\d,]+\.\d\d, 500,000\.00 or more: Form 1125-E/.test(
+        e?.note ?? ''
+      ),
+      /\d{4}\.\d\d/.test(
+        [s.schedules.note, j.schedules.note, e?.note ?? ''].join(' ')
+      ),
+    ],
+    [true, true, true, false],
+    'the small corporation’s, M-3’s and Form 1125-E’s limits grouped; no ungrouped amount left'
+  );
+  // Schedule C (2026): line 24b and the not-final note.
+  const C = await company(
+    'Synthetic Separators Studio',
+    'sole-proprietor',
+    '2026-01-01'
+  );
+  await own(C, 'Business Meals', 'Indirect Expenses');
+  await own(C, 'Quixotic Outlays', 'Indirect Expenses');
+  await post(C, '2026-02-02', [
+    ['Cash', 60000, 0],
+    ['Sales', 0, 60000],
+  ]);
+  await post(C, '2026-03-02', [
+    ['Business Meals', 3000, 0],
+    ['Quixotic Outlays', 1250, 0],
+    ['Cash', 0, 4250],
+  ]);
+  const sc = (
+    await invokeAgentTool(C, 'get_schedule_c_summary', { year: '2026' })
+  ).result as Any;
+  t.deepEqual(
+    [
+      sc.lines.find((l: Any) => l.line === '24b').note,
+      /, 1,250\.00 in all, is left out of line 31/.test(
+        sc.lines.find((l: Any) => l.line === '31').note
+      ),
+      /, 1,250\.00 in all; place each/.test(sc.tie.note),
+      sc.lines.find((l: Any) => l.line === '24b').amount,
+    ],
+    ['3,000.00 of meals at 50%: 1,500.00', true, true, '1500.00'],
+    'Schedule C’s sentences grouped; its amounts plain'
+  );
+  t.end();
+});
+
+test('#102 (r142b; Product/UX on words-r142): never the process locale; the CSV keeps its columns; years and form numbers untouched; the 990 keeps cents and never rounds across a limit', async (t) => {
+  // 1. The process locale (and Intl itself) changes nothing.
+  const saved = {
+    lang: process.env.LANG,
+    lcAll: process.env.LC_ALL,
+    nf: Intl.NumberFormat,
+    numLocale: Number.prototype.toLocaleString,
+    bigLocale: BigInt.prototype.toLocaleString,
+  };
+  const out: string[] = [];
+  try {
+    for (const loc of ['pl_PL.UTF-8', 'vi_VN.UTF-8']) {
+      process.env.LANG = loc;
+      process.env.LC_ALL = loc;
+      // A locale-reading formatter would print "10 000,00" / "10.000,00".
+      (Intl as Any).NumberFormat = function () {
+        throw new Error('the process locale was read');
+      };
+      Number.prototype.toLocaleString = function () {
+        return '10.000,00';
+      };
+      BigInt.prototype.toLocaleString = function () {
+        return '10.000,00';
+      };
+      out.push(formatOwnerAmount(1000000n), formatOwnerAmount('-1234.50'));
+    }
+  } finally {
+    (Intl as Any).NumberFormat = saved.nf;
+    Number.prototype.toLocaleString = saved.numLocale;
+    BigInt.prototype.toLocaleString = saved.bigLocale;
+    for (const [k, v] of [
+      ['LANG', saved.lang],
+      ['LC_ALL', saved.lcAll],
+    ] as const)
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+  }
+  t.deepEqual(
+    out,
+    ['10,000.00', '\u22121,234.50', '10,000.00', '\u22121,234.50'],
+    'pl-PL and vi-VN: still en-US grouping'
+  );
+  // 2. The CSV: a note whose only comma is an amount’s stays one column.
+  const csv = String(
+    (
+      (
+        await invokeAgentTool(A, 'get_form_1120_summary', {
+          taxYear: '2025',
+          format: 'csv',
+        })
+      ).result as Any
+    ).csv
+  );
+  const fields = (line: string) => {
+    const f: string[] = [];
+    let cur = '';
+    let q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (q && ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') q = !q;
+      else if (ch === ',' && !q) {
+        f.push(cur);
+        cur = '';
+      } else cur += ch;
+    }
+    f.push(cur);
+    return f;
+  };
+  const page1 = csv.split('\n').filter((l) => l.startsWith('page1,'));
+  const meals = page1.map(fields).find((f) => f[1] === '26');
+  t.deepEqual(
+    [[...new Set(page1.map((l) => fields(l).length))], meals?.[5], meals?.[3]],
+    [[6], 'Includes meals at 50%: 1,500.00 of 3,000.00.', '2200.00'],
+    'every page1 row has the header’s 6 columns; the note read back whole; the amount column plain'
+  );
+  // 3. Only amounts change: the year, the form and line numbers stay.
+  const e = (await summary(J)).forThePreparer.find(
+    (x: Any) => x.item === 'form-1125-e'
+  );
+  t.ok(
+    /^Total receipts are \d{1,3}(,\d{3})*\.\d\d, 500,000\.00 or more: Form 1125-E, Compensation of Officers \(Instructions for Form 1120 \(2025\), https:\/\/www\.irs\.gov\/instructions\/i1120, Line 12\)\.$/.test(
+      e?.note ?? ''
+    ),
+    `the 1125-E note: "2025", "1120", "1125-E" and "Line 12" untouched, the amounts grouped (${e?.note})`
+  );
+  // 4. The 990: cents kept, no rounding across 200,000.
+  const known = new Map([
+    [
+      2024,
+      {
+        fiscalYear: 2024,
+        amount: toCents('60000.00'),
+        source: 'stated' as const,
+      },
+    ],
+    [
+      2025,
+      {
+        fiscalYear: 2025,
+        amount: toCents('60000.00'),
+        source: 'stated' as const,
+      },
+    ],
+    [
+      2026,
+      {
+        fiscalYear: 2026,
+        amount: toCents('199999.50'),
+        source: 'stated' as const,
+      },
+    ],
+  ]);
+  const d = decideReturn({
+    fiscalYear: 2026,
+    grossReceipts: toCents('199999.50'),
+    grossReceiptsComplete: true,
+    totalAssets: toCents('100000.00'),
+    normally: normallyTest(2026, 2020, known),
+  });
+  t.deepEqual(
+    [d.returnType, d.reasons.find((r) => r.startsWith('gross receipts 1'))],
+    [
+      '990-EZ',
+      'gross receipts 199,999.50 under 200,000 and total assets 100,000 under 500,000, so 990-EZ',
+    ],
+    'the 990: 199,999.50 keeps its cents, under 200,000; whole dollars stay without .00'
   );
   t.end();
 });
