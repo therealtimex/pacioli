@@ -14,7 +14,12 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
-import { describeApproval, getApproval, requestApproval } from '../approvals';
+import {
+  decideApproval,
+  describeApproval,
+  getApproval,
+  requestApproval,
+} from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -183,13 +188,14 @@ test('a release of 1,000 on 2026-08-31: 3,000 left now, 2,000 after; nothing els
 });
 
 test('another release of 500 waiting: counted on the first card, not more than is left after it; then a third of 1,800: together more than 2,000', async (t) => {
-  await release('500.00', '2026-09-30');
+  // core2 r169b: each requested, so waiting for approval.
+  await requested(await release('500.00', '2026-09-30'));
   t.deepEqual((await card(firstId)).otherPending, {
     count: 1,
     amount: '500.00',
     moreThanLeftAfter: false,
   });
-  await release('1800.00', '2026-10-31');
+  await requested(await release('1800.00', '2026-10-31'));
   t.deepEqual(
     (await card(firstId)).otherPending,
     { count: 2, amount: '2300.00', moreThanLeftAfter: true },
@@ -228,6 +234,100 @@ test('a gift posted after: left now and after read it live; one after its date i
     [bank, '0', '50.00'],
   ]);
   t.equal(await card(await requested(refund)), undefined, 'a refund: none');
+  t.end();
+});
+
+/* core2 r169b: verifier-2's S4-1 and S4-2 on r169, on a second restriction */
+const VAN = 'Touring van (synthetic)';
+let vanId = '';
+let van500 = '';
+let van500Id = '';
+const releaseOf = async (restriction: string, amount: string, date: string) =>
+  (
+    await write('create_draft_restriction_release', {
+      restriction,
+      amount,
+      date,
+    })
+  ).journalEntry.name as string;
+
+test("S4-1: a release posted before isn't waiting: it is already in left now, so the card counts only the drafts", async (t) => {
+  await write('create_donor_restriction', {
+    name: VAN,
+    purpose: 'For the touring van',
+  });
+  await post([
+    await je('2026-03-01', [
+      [bank, '1000.00', '0'],
+      [acc('4110'), '0', '1000.00', VAN],
+    ]),
+  ]);
+  await post([await releaseOf(VAN, '300.00', '2026-04-01')]);
+  vanId = await requested(await releaseOf(VAN, '200.00', '2026-05-01'));
+  van500 = await releaseOf(VAN, '500.00', '2026-06-01');
+  van500Id = await requested(van500);
+  const c = await card(vanId);
+  t.deepEqual(
+    [c.leftNow, c.leftAfter, c.otherPending.count, c.otherPending.amount],
+    ['700.00', '500.00', 1, '500.00'],
+    'left now 1,000 − 300 posted; one other waiting (500), not two'
+  );
+  t.end();
+});
+
+test('S4-2: the others together equal to left after is not more than it; one cent more is', async (t) => {
+  const c = await card(vanId);
+  t.deepEqual(
+    [c.leftAfter, c.otherPending.amount, c.otherPending.moreThanLeftAfter],
+    ['500.00', '500.00', false],
+    '500 waiting = 500 left after: not more than'
+  );
+  await requested(await releaseOf(VAN, '0.01', '2026-07-01'));
+  t.deepEqual(
+    (await card(vanId)).otherPending,
+    { count: 2, amount: '500.01', moreThanLeftAfter: true },
+    '500.01 > 500: whichever posts last will be refused'
+  );
+  t.end();
+});
+
+const decide = (id: string, decision: 'approve' | 'reject') =>
+  decideApproval(
+    fyo,
+    id,
+    {
+      decision,
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: decision === 'reject' ? 'not this one' : 'checked',
+    },
+    APPROVER_TOKEN
+  );
+
+test("core2 r169b (verifier-2's S3 via ui r145): only releases waiting for approval are counted: a rejected one isn't, nor a draft never asked for; an approved one not yet posted is, alone or in a batch", async (t) => {
+  // Waiting now: the 500 (06-01) and the 0.01 (07-01), both pending.
+  t.deepEqual((await card(vanId)).otherPending.count, 2, 'both pending');
+  await decide(van500Id, 'reject');
+  t.deepEqual(
+    (await card(vanId)).otherPending,
+    { count: 1, amount: '0.01', moreThanLeftAfter: false },
+    'the 500 rejected: no longer waiting, not counted'
+  );
+  await releaseOf(VAN, '400.00', '2026-08-01');
+  t.equal(
+    (await card(vanId)).otherPending.count,
+    1,
+    'a draft never asked for: not counted'
+  );
+  const approved = await releaseOf(VAN, '100.00', '2026-08-02');
+  await decide(await requested(approved), 'approve');
+  const inBatch = await releaseOf(VAN, '50.00', '2026-08-03');
+  await approve([inBatch]);
+  t.deepEqual(
+    (await card(vanId)).otherPending,
+    { count: 3, amount: '150.01', moreThanLeftAfter: false },
+    'approved and not yet posted, alone (100) and in a batch (50): counted'
+  );
   t.end();
 });
 

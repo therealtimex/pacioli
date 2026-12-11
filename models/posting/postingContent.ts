@@ -219,6 +219,11 @@ function invoiceContent(doc: Doc): PostingContent {
       ...(row.orderItem ? { orderItem: str(row.orderItem) } : {}),
       // Pacioli (#42): its cost centre and project, only when set.
       ...dimensionsOf(row),
+      // #90 (core2 r169b; core-dev's ask a): its donor restriction, only
+      // when set, so an invoice without one hashes exactly as before.
+      ...(row.donorRestriction
+        ? { donorRestriction: str(row.donorRestriction) }
+        : {}),
     })),
     taxes: rows(doc.taxes).map((row) => ({
       account: str(row.account),

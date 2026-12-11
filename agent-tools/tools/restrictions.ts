@@ -307,7 +307,7 @@ const listInput = s.object({
   status: s.optional(
     s.enum(
       ['open', 'released', 'all'] as const,
-      '"open" (default): not fully released, so nothing received yet or something left. "released": something received and nothing left (a new one never is). "all".'
+      '"open" (default): not fully released, so something left, or nothing received yet and not retired (a retired one is open only while something is left). "released": something received and nothing left (a new one never is). "all".'
     )
   ),
 });
@@ -445,9 +445,13 @@ export async function listDonorRestrictions(
     // core2 r169c (Product/UX words-r172b S3; the lead): "open" is not
     // fully released: nothing received yet (no row naming it up to asOf),
     // or something left. "released" is something received and nothing
-    // left, so a new restriction is never released.
+    // left, so a new restriction is never released. core2 r169b
+    // (Product/UX PRODUCTUX-core2-r169b-retired; the lead): a retired one
+    // is open only while something is left (it still has to be released or
+    // returned); retired with nothing received, it is under "all" only.
     const fresh = mine.length === 0;
-    if (status === 'open' && left <= 0n && !fresh) continue;
+    if (status === 'open' && !(left > 0n || (fresh && !record.disabled)))
+      continue;
     if (status === 'released' && (left > 0n || fresh)) continue;
     const entries: DonorRestrictionEntry[] = [];
     for (const { rows: er } of byEntry.values()) {
@@ -520,7 +524,7 @@ export const listDonorRestrictionsTool: ReadTool = {
   name: 'list_donor_restrictions',
   kind: 'read',
   description:
-    '#90, a US nonprofit pack company only: the donor restrictions and what\'s left of each, from the live ledger up to asOf. Each: name, purpose, kind (Purpose or Time), availableFrom, donor, longLivedAssets (its gifts\' cash is financing on the cash flow), disabled; contributed (gifts: credits on income lines naming it), released (debits on 4800 naming it), other (refunds −, openings on 3200 +; a year-end close nets 0), left = contributed − released + other; due (a Time restriction whose day has come with something left); pendingReleases (open release drafts naming it: count and amount); entries (each posted entry naming it: date, kind contribution, release, opening or other, its net amount). status "open" (default) lists those not fully released: nothing received yet, or something left; "released", those that received something and have nothing left (a new one never is). Amounts are decimal strings in the company currency.',
+    '#90, a US nonprofit pack company only: the donor restrictions and what\'s left of each, from the live ledger up to asOf. Each: name, purpose, kind (Purpose or Time), availableFrom, donor, longLivedAssets (its gifts\' cash is financing on the cash flow), disabled; contributed (gifts: credits on income lines naming it), released (debits on 4800 naming it), other (refunds −, openings on 3200 +; a year-end close nets 0), left = contributed − released + other; due (a Time restriction whose day has come with something left); pendingReleases (open release drafts naming it: count and amount); entries (each posted entry naming it: date, kind contribution, release, opening or other, its net amount). status "open" (default) lists those not fully released: something left, or nothing received yet and not retired; "released", those that received something and have nothing left (a new one never is). Amounts are decimal strings in the company currency.',
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     return listDonorRestrictions(ctx.fyo, input);

@@ -38,6 +38,7 @@ import {
 } from 'models/baseModels/CostCenter/dimensions';
 import {
   RestrictionError,
+  assertInvoiceRestrictions,
   assertJournalRestrictions,
 } from 'models/baseModels/DonorRestriction/restrictions';
 import { ModelNameEnum } from 'models/types';
@@ -209,20 +210,33 @@ export async function dimensionRefusal(
     // A journal entry's line is named `lines[…]`, as its tool names it.
     return { code: err.code, message: err.message, line: dimensionPath(err) };
   }
-  if (doc.schemaName !== ModelNameEnum.JournalEntry) return null;
+  const journal = doc.schemaName === ModelNameEnum.JournalEntry;
+  // #90 (core2 r169b): an invoice's lines name restrictions too.
+  const invoice =
+    doc.schemaName === ModelNameEnum.SalesInvoice ||
+    doc.schemaName === ModelNameEnum.PurchaseInvoice;
+  if (!journal && !invoice) return null;
   try {
-    // #90: reads only (posted rows, the restriction records).
-    await assertJournalRestrictions(doc);
+    // #90: reads only (posted rows, the restriction records; an invoice's
+    // own posting preview).
+    if (journal) await assertJournalRestrictions(doc);
+    else await assertInvoiceRestrictions(doc, { atRequest: true });
     return null;
   } catch (err) {
     if (!(err instanceof RestrictionError)) throw err;
+    // An invoice's discount refusal names the invoice's own field.
+    const whole =
+      err.field === 'discountAmount' ||
+      err.field === 'discountPercent' ||
+      err.field === 'loyaltyPoints';
     return {
       code: err.code,
       message: err.message,
-      line:
-        err.line !== undefined && err.field
-          ? `lines[${err.line}].${err.field}`
-          : null,
+      line: whole
+        ? err.field ?? null
+        : err.line !== undefined && err.field
+        ? `${journal ? 'lines' : 'items'}[${err.line}].${err.field}`
+        : null,
     };
   }
 }
