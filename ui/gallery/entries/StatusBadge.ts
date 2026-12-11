@@ -14,6 +14,7 @@ const STATUSES = [
   'cancelled',
   'invalid',
   'stale',
+  'outOfDate',
   'lapsed',
   'unused',
   'superseded',

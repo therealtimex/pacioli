@@ -10,7 +10,6 @@ import {
   batchApproveBlockers,
   batchOutOfDate,
   changedItems,
-  sinceSentence,
   staleCloses,
   contentOf,
   documentSummary,
@@ -57,6 +56,7 @@ import DocumentLine from '../components/DocumentLine.vue';
 import SettlesList from '../components/SettlesList.vue';
 import ImportSourceNote from '../components/ImportSourceNote.vue';
 import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
+import ClosingReason from '../components/ClosingReason.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
@@ -579,9 +579,9 @@ const typeName = (
           >
             {{ typeName(n.schemaName) }} {{ n.name }}:
             {{ itemStateText(n.status, t) }}
-            <p class="text-sm" lang="en">
-              {{ sinceSentence(n.closingStale!.since) }}
-            </p>
+            <div class="text-sm">
+              <ClosingReason :stale="n.closingStale!" />
+            </div>
           </li>
         </ul>
         <p>{{ t('batch.closesStaleWayOut') }}</p>

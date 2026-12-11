@@ -116,7 +116,10 @@ export function vnCloseWords(
     );
   }
   const accounts = facts.accounts ?? [];
-  if (!accounts.length || accounts.some((a) => !isNum(a.now) || !isNum(a.moved)))
+  if (
+    !accounts.length ||
+    accounts.some((a) => !isNum(a.now) || !isNum(a.moved))
+  )
     return null;
   const kindOf = (a: VnCloseAccount) =>
     a.kind ??
