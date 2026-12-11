@@ -16,7 +16,7 @@
  */
 import { Fyo } from 'fyo';
 import * as yearEnd from 'models/closing/yearEnd';
-import { yearOfStated } from 'models/fiscalYear';
+import { isTwelveMonths, yearOfStated } from 'models/fiscalYear';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
@@ -453,6 +453,30 @@ const span = (stated: [string, string], day: string) => {
   const y = yearOfStated({ start: stated[0], end: stated[1], months: 0 }, day);
   return `${y.start}..${y.end}`;
 };
+
+test('verifier-2 r164 S4-2 (core2 r166b): a stored year one day short of 12 months is a year of another length; the years after it keep its ends', (t) => {
+  const short: [string, string] = ['2023-03-01', '2024-02-28'];
+  t.deepEqual(
+    [
+      isTwelveMonths(...short),
+      isTwelveMonths('2023-03-01', '2024-02-29'),
+      span(short, '2024-02-29'),
+      span(short, '2028-02-28'),
+      span(short, '2028-02-29'),
+      span(short, '2023-02-28'),
+    ],
+    [
+      false,
+      true,
+      '2024-02-29..2025-02-28',
+      '2027-03-01..2028-02-28',
+      '2028-02-29..2029-02-28',
+      '2022-03-01..2023-02-28',
+    ],
+    'what verifier-2 read at r164 and again at r165: setup can’t store it (it refuses a year that isn’t 12 months), and no live company has one (the lead’s read of RTA and sandbox-vn); pinned so a change to it is seen'
+  );
+  t.end();
+});
 
 test('verifier-2 r164 S4-1: years before a stated start of 29 February end on February’s last day', (t) => {
   t.deepEqual(
