@@ -188,6 +188,11 @@ test('the preview: a proposed pair answered as a save would store and judge it, 
       `${JSON.stringify(input)}: ${codes.join(', ')}; no symbol (Q2)`
     );
   }
+  t.equal(
+    (await preview({ series: 'ctaaaaa' })).series,
+    'CTAAAAA',
+    'a faulty series is shown in capitals too, as a save would hold it'
+  );
   const bad = await preview({ template: '0' });
   t.ok(
     String(bad.words).startsWith(
