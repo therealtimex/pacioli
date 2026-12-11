@@ -1487,3 +1487,70 @@ export function splitByWeight<K extends string = Exclude<Kind, 'internal'>>(
   }
   return parts.filter((p) => p.part !== 0n).map((p) => [p.k, p.part]);
 }
+
+/**
+ * core2 r157 (Product/UX on tools r165, verifier-2's r164 S4-2; one rule
+ * for the Form 1120 and 1120-S): what a party is in these books for the
+ * span. A supplier: role Supplier, or a submitted, uncancelled purchase
+ * invoice dated in the span, or one dated before it while the party's
+ * Payable accounts still owe them at the span's end (payments, journal
+ * entry settlements and credit notes up to that day all count, as they
+ * post there). A customer: the same with Customer, sales invoices and
+ * Receivable. Role Both alone says neither.
+ */
+export async function tradeRoles(
+  fyo: Fyo,
+  party: string,
+  span: { fromDate: string; toDate: string }
+): Promise<('supplier' | 'customer')[]> {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Party, {
+    fields: ['role'],
+    filters: { name: party },
+  })) as Record<string, unknown>[];
+  const dayOf = (v: unknown) => new Date(String(v)).toISOString().slice(0, 10);
+  const cents = (v: unknown) => toCents(fyo.pesa(String(v ?? 0)).round(2));
+  const invoiced = async (schema: string, owing: 'Payable' | 'Receivable') => {
+    const dates = (
+      (await fyo.db.getAllRaw(schema, {
+        fields: ['date'],
+        filters: { party, submitted: true, cancelled: false } as never,
+      })) as Record<string, unknown>[]
+    ).map((r) => dayOf(r.date));
+    if (dates.some((d) => d >= span.fromDate && d <= span.toDate)) return true;
+    if (!dates.some((d) => d < span.fromDate)) return false;
+    const trade = (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        filters: { accountType: owing, isGroup: false } as never,
+      })) as Record<string, unknown>[]
+    ).map((r) => String(r.name));
+    if (!trade.length) return false;
+    let open = 0n;
+    for (const r of (await fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['date', 'debit', 'credit'],
+        filters: { reverted: false, party, account: ['in', trade] },
+      }
+    )) as Record<string, unknown>[]) {
+      if (dayOf(r.date) > span.toDate) continue;
+      open +=
+        owing === 'Payable'
+          ? cents(r.credit) - cents(r.debit)
+          : cents(r.debit) - cents(r.credit);
+    }
+    return open > 0n;
+  };
+  const out: ('supplier' | 'customer')[] = [];
+  if (
+    row?.role === 'Supplier' ||
+    (await invoiced(ModelNameEnum.PurchaseInvoice, 'Payable'))
+  )
+    out.push('supplier');
+  if (
+    row?.role === 'Customer' ||
+    (await invoiced(ModelNameEnum.SalesInvoice, 'Receivable'))
+  )
+    out.push('customer');
+  return out;
+}
