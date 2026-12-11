@@ -9,8 +9,9 @@
  *   the last two letters) can carry 1X26TAA and would be sent as approved.
  * - **Listed:** a posted (not cancelled) sales invoice or credit note whose
  *   signed pair today's checks refuse and that the sweep doesn't hold, so it
- *   would be sent, or has a record not yet issued (queued, sending, refused,
- *   unknown); and an issued one (issued, awaiting the code) judged by the
+ *   would be sent (none since core r118 holds them, tools r169b), or has a
+ *   record not yet issued (queued, sending, refused, unknown; not when the
+ *   invoice is cancelled in the books); and an issued one (issued, awaiting the code) judged by the
  *   series the provider issued it under (the record's `series`; Product/UX
  *   words-r169 Q3): one issued under a passing series isn't listed, whatever
  *   the approval signed. Not listed: one held as no-symbol (never sent; it
@@ -115,6 +116,9 @@ export async function signedSeriesFaults(
       !row.cancelled &&
       !heldIssuesOf(row.einvoiceSnapshot, row.date).length;
     if (!record && !wouldSend) continue;
+    // tools r169b: a record not issued whose invoice is cancelled in the
+    // books is never sent (the send re-reads it) and needs nothing more.
+    if (record && !issued && row.cancelled) continue;
     out.push({
       invoice: String(row.name),
       kind,
