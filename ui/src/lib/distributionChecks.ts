@@ -84,6 +84,23 @@ export function proportionRows(c: DistributionCheck): ProportionRow[] | null {
 }
 
 /**
+ * ui r156c (Product/UX r206 S3): the fiscal year's distributions that name
+ * no shareholder (agent r206's `details.unattributed`), said when not
+ * zero; '' when zero, missing or not a plain amount (an older request).
+ */
+export function unattributedWords(
+  c: DistributionCheck,
+  t: T,
+  s: Shown
+): string {
+  const v = c.details?.unattributed;
+  if (!str(v)) return '';
+  const m = DECIMAL.exec(v.trim());
+  if (!m || m[1] === '-' || !/[1-9]/.test(`${m[2]}${m[3] ?? ''}`)) return '';
+  return t('distChecks.proportion.unattributed', { amount: s.amt(v.trim()) });
+}
+
+/**
  * The check in the session's words, or the tool's own `words` when the
  * check or its figures aren't what this page knows.
  */
@@ -94,10 +111,12 @@ export function checkWords(c: DistributionCheck, t: T, s: Shown): string {
   if (c.check === 'proportion') {
     if (status === 'unknown' || !proportionRows(c)) return c.words;
     if (!str(d.fromDate) || !str(d.toDate)) return c.words;
-    return t(`distChecks.proportion.${status}`, {
+    const head = t(`distChecks.proportion.${status}`, {
       from: s.day(d.fromDate),
       to: s.day(d.toDate),
     });
+    const none = unattributedWords(c, t, s);
+    return none ? `${head} ${none}` : head;
   }
   if (c.check === 'wages') {
     const year = d.year;
