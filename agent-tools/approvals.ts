@@ -109,6 +109,8 @@ import {
   vnCloseDrafts,
 } from 'models/closing/yearEnd';
 import type { ClosingStale } from 'models/closing/yearEnd';
+import { restrictionReleaseFacts } from './restrictionRelease';
+import type { RestrictionReleaseFacts } from './restrictionRelease';
 
 export const AGENT_APPROVAL = 'AgentApproval';
 /**
@@ -1156,6 +1158,8 @@ export async function describeApproval(
   // core r125 (#118): a year-end close posting would refuse as stale
   // (r124's per-account check, or the partnership's split); same reach.
   let closingStale: ClosingStale | null = null;
+  // core2 r169 (#90 P5): what a release does, for its card (the page only).
+  let restrictionRelease: RestrictionReleaseFacts | null = null;
   // #114 round 2 (D): the signed e-invoice block, and what moved since.
   const signedEInvoice = (documentContentOf(a.snapshot ?? {})?.einvoice ?? null) as Record<string, unknown> | null;
   let einvoiceMoved: string[] = [];
@@ -1195,6 +1199,8 @@ export async function describeApproval(
       drift = await pricingDriftFacts(fyo, doc);
     if (checkClosing && open && a.schemaName === ModelNameEnum.JournalEntry)
       closingStale = await closeUnitStaleness(fyo, doc);
+    if (checkPosting && open && a.schemaName === ModelNameEnum.JournalEntry)
+      restrictionRelease = await restrictionReleaseFacts(fyo, doc);
   }
 
   const token = approverToken();
@@ -1289,6 +1295,7 @@ export async function describeApproval(
       : {}),
     // core r125 (#118): why posting would refuse this close; only then.
     ...(closingStale ? { closingStale } : {}),
+    ...(restrictionRelease ? { restrictionRelease } : {}),
     unused,
     // #114 round 2 (D): only for an invoice issued as an e-invoice (signed
     // or now), so every other approval reads as before. `signed` is the

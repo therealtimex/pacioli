@@ -900,6 +900,8 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
     // testCredentials95).
     // #74 r203c: the owner's card-clearing switch, owner only, decides
     // nothing (testCardClearingRoutes74).
+    // core2 r169 (#90): the restriction form, owner only, decides nothing
+    // (testRestrictionForm169, testCredentials95).
     [
       '/api/approvals/:id/decide',
       '/api/approvals/:id/post',
@@ -908,6 +910,7 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       '/api/approvals/credentials',
       '/api/approvals/credentials/:id/revoke',
       '/api/approvals/donor-letter',
+      '/api/approvals/donor-restrictions',
       '/api/approvals/period-lock',
       '/api/approvals/request',
       '/api/approvals/settings',

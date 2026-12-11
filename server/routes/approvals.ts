@@ -57,6 +57,10 @@ export function register(router: Router) {
     respond(ctx, 'card-clearing')
   );
   // #91: the Donors page's writes (no posting, no approval).
+  // core2 r169 (#90): the restriction form, the owner's (approverHttp).
+  router.post('/api/approvals/donor-restrictions', (ctx) =>
+    respond(ctx, 'donor-restrictions')
+  );
   router.post('/api/approvals/contribution-value', (ctx) =>
     respond(ctx, 'contribution-value')
   );

@@ -405,6 +405,21 @@ export interface ApprovalView {
    * Vietnamese close adds `facts`, so a vi or pl page words the sentence.
    */
   closingStale?: ClosingStaleView;
+  /**
+   * core2 r169 (#90 P5; Product/UX words-core2-r169 W1): on a release's
+   * page, what it does, read live: the restriction, the amount and date,
+   * what's left on that date now (posted entries) and after it, and the
+   * other open release drafts naming it (moreThanLeftAfter: together more
+   * than is left after this one, so whichever posts last is refused).
+   */
+  restrictionRelease?: {
+    restriction: string;
+    amount: string;
+    date: string;
+    leftNow: string;
+    leftAfter: string;
+    otherPending: { count: number; amount: string; moreThanLeftAfter: boolean };
+  };
   unused: {
     because: 'posted' | 'cancelled' | 'discarded';
     by: string | null;
