@@ -1061,6 +1061,8 @@ test('ui r163 (Product/UX, the preparer titles): every item the view can send ha
     ...new Set([...view.matchAll(/\bitem: '([a-z0-9-]+)'/g)].map((m) => m[1])),
     // tools r171b's, worded ahead of its merge.
     'c-year-dividend-returned',
+    // tools r175's (Product/UX words-r175 Q3), worded ahead of its merge.
+    'distribution-counted-earlier',
   ];
   t.ok(ids.length >= 24, `the view’s items read (${ids.length})`);
   for (const lang of ['en', 'vi', 'pl'] as Lang[])

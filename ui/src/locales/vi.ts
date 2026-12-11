@@ -1737,6 +1737,7 @@ export default language({
     'f1120s.preparer.distributions-not-named': 'Phân phối không ghi cổ đông',
     'f1120s.preparer.distributions-declared-not-paid': 'Đã công bố, chưa trả đến cuối năm',
     'f1120s.preparer.distributions-declared-before': 'Công bố trước năm, trả trong năm',
+    'f1120s.preparer.distribution-counted-earlier': 'Công bố trong năm, đã trả trong một năm trước',
     'f1120s.preparer.distributions-paid-over-declared': 'Trả nhiều hơn số đã công bố',
     'f1120s.preparer.distributions-paid-over-declared-unnamed': 'Trả nhiều hơn số đã công bố, không ghi tên ai',
     'f1120s.preparer.opening-owed-to-shareholders': 'Còn nợ cổ đông vào đầu năm',

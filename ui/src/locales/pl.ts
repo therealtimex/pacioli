@@ -1818,6 +1818,7 @@ export default language({
     'f1120s.preparer.distributions-not-named': 'Wypłaty bez wskazania udziałowca',
     'f1120s.preparer.distributions-declared-not-paid': 'Zadeklarowane, niewypłacone do końca roku',
     'f1120s.preparer.distributions-declared-before': 'Zadeklarowane przed rokiem, wypłacone w nim',
+    'f1120s.preparer.distribution-counted-earlier': 'Zadeklarowane w roku, wypłacone we wcześniejszym roku',
     'f1120s.preparer.distributions-paid-over-declared': 'Wypłacono więcej niż zadeklarowano',
     'f1120s.preparer.distributions-paid-over-declared-unnamed': 'Wypłacono więcej niż zadeklarowano, bez wskazania osoby',
     'f1120s.preparer.opening-owed-to-shareholders': 'Należne udziałowcom na początek roku',
