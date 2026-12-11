@@ -37,7 +37,7 @@ import {
   checkOrganizationType,
   companyCountryCode,
   fiscalYearStartOn,
-  nextFiscalYearStart,
+  nextFiscalYearStartOn,
   offeredOrganizationTypes,
   organizationTypeDef,
   OrganizationTypeDef,
@@ -92,7 +92,7 @@ export async function sElectionDays(fyo: Fyo, today: string) {
   const thisFiscalYear = await fiscalYearStartOn(fyo, today);
   return {
     thisFiscalYear,
-    nextFiscalYear: nextFiscalYearStart(thisFiscalYear),
+    nextFiscalYear: await nextFiscalYearStartOn(fyo, thisFiscalYear),
   };
 }
 
@@ -141,7 +141,7 @@ export async function regimeChangeDay(
 ): Promise<string> {
   const yearStart = await fiscalYearStartOn(fyo, today);
   return (await postedSince(fyo, yearStart))
-    ? nextFiscalYearStart(yearStart)
+    ? await nextFiscalYearStartOn(fyo, yearStart)
     : yearStart;
 }
 

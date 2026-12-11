@@ -33,7 +33,6 @@
 import type { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
 import { toCalendarDate } from 'utils/dates';
-import { fiscalYearStartMonthDay } from 'models/closing/yearEnd';
 import { findCOA, getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
 import { ModelNameEnum } from 'models/types';
 import { US_NONPROFIT, reportingPack } from 'models/statements/packWords';
@@ -442,25 +441,11 @@ export async function pendingOrganizationType(
 }
 
 /**
- * The first day of the fiscal year that contains `date`. tools r145: the
- * month and day from models/closing/yearEnd (one definition).
+ * The first day of the fiscal year that contains `date`. core2 r163: from
+ * models/fiscalYear (the one year model; a stated first year may be
+ * longer or shorter than 12 months).
  */
-export async function fiscalYearStartOn(
-  fyo: Fyo,
-  date: string
-): Promise<string> {
-  const monthDay = await fiscalYearStartMonthDay(fyo);
-  const year = Number(date.slice(0, 4));
-  const sameYear = `${year}-${monthDay}`;
-  return sameYear <= date ? sameYear : `${year - 1}-${monthDay}`;
-}
-
-/** The first day of the next fiscal year. */
-export function nextFiscalYearStart(fiscalYearStart: string): string {
-  return `${Number(fiscalYearStart.slice(0, 4)) + 1}${fiscalYearStart.slice(
-    4
-  )}`;
-}
+export { fiscalYearStartOn, nextFiscalYearStartOn } from 'models/fiscalYear';
 
 /** The company's country code (SystemSettings.countryCode). */
 export async function companyCountryCode(fyo: Fyo): Promise<string> {

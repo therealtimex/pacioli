@@ -33,6 +33,7 @@ import { Fyo } from 'fyo';
 import { isPesa } from 'fyo/utils';
 import { DateTime } from 'luxon';
 import { Money } from 'pesa';
+import { fiscalYearStartOn } from 'models/fiscalYear';
 import { monthsMap, getForwardDateRanges } from 'reports/AccountReport';
 import { BalanceSheet } from 'reports/BalanceSheet/BalanceSheet';
 import { GeneralLedger } from 'reports/GeneralLedger/GeneralLedger';
@@ -47,7 +48,6 @@ import {
   LedgerEntry,
   Periodicity,
 } from 'reports/types';
-import { toCalendarDate } from 'utils/dates';
 import { fieldError } from '../errors';
 import { companyCurrency, dimensionsOfRow } from '../helpers';
 import {
@@ -939,16 +939,15 @@ export const getProfitAndLossTool: ReadTool = {
 /* Balance sheet                                                       */
 /* ------------------------------------------------------------------ */
 
-/** The first day of the fiscal year that contains `date`. */
+/**
+ * The first day of the fiscal year that contains `date`. core2 r163: from
+ * models/fiscalYear (the one year model).
+ */
 export async function fiscalYearStartOf(
   fyo: Fyo,
   date: string
 ): Promise<string> {
-  const value = await fyo.getValue('AccountingSettings', 'fiscalYearStart');
-  const monthDay = toCalendarDate(value as Date | string)?.slice(5) ?? '01-01';
-  const year = Number(date.slice(0, 4));
-  const sameYear = `${year}-${monthDay}`;
-  return sameYear <= date ? sameYear : `${year - 1}-${monthDay}`;
+  return fiscalYearStartOn(fyo, date);
 }
 
 export interface BalanceSheetColumn {
