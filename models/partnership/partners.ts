@@ -189,6 +189,28 @@ const dayBefore = (d: string) => {
   return x.toISOString().slice(0, 10);
 };
 
+/**
+ * r115b: the last day of a partner who has left by `day` (was a partner on
+ * an earlier change in force and isn't one on `day`); null for a partner
+ * that day or someone never one before it.
+ */
+export function partnerLeftBy(
+  changes: PartnerChange[],
+  party: string,
+  day: string
+): string | null {
+  let lastDay: string | null = null;
+  let was = false;
+  for (const c of changes) {
+    if (c.effectiveFrom > day) break;
+    const is = c.partners.some((p) => p.party === party);
+    if (was && !is) lastDay = dayBefore(c.effectiveFrom);
+    if (is) lastDay = null;
+    was = is;
+  }
+  return was ? null : lastDay;
+}
+
 /** Who a change leaves out of the change before it, with their last day. */
 export function partnersLeaving(
   before: PartnerChange | null,
@@ -223,7 +245,7 @@ export function changeWords(
   const leaving = partnersLeaving(before, change)
     .map(
       (l) =>
-        ` ${l.party} left on ${l.lastDay}: no share from ${change.effectiveFrom}.`
+        ` ${l.party} left on ${l.lastDay}: no share from ${change.effectiveFrom}. Their capital stays on Partners' Capital until it's paid out; a payout names them.`
     )
     .join('');
   return `From ${change.effectiveFrom}: ${change.partners
