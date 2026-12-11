@@ -98,7 +98,15 @@ export type AgentToolErrorCode =
 
 export interface FieldIssue {
   field: string;
+  /** The agent's sentence. */
   message: string;
+  /**
+   * agent r222 (Product/UX on ui r175): a stable code a page words the
+   * refusal from, in its own language, with `params`; the agent keeps
+   * `message`. Only on the refusals that have one.
+   */
+  code?: string;
+  params?: Record<string, string | number | null>;
 }
 
 export class AgentToolError extends Error {
