@@ -156,13 +156,24 @@ export interface Form1120 {
     };
   };
   scheduleM2: {
-    lines: { line: string; label: string; amount: string | null }[];
+    lines: {
+      line: string;
+      label: string;
+      amount: string | null;
+      /** core2 r155: on line 1 when it carries last year's line 8. */
+      note?: string | null;
+    }[];
     items: (Form1120Payment & {
       line: string;
       party: string | null;
       against: string[];
       remark: string | null;
       note: string | null;
+      /**
+       * core2 r153: false on a declaration paid and counted in an earlier
+       * year: listed, not counted in this year's line.
+       */
+      counted?: false;
     })[];
     tie: {
       line8: string;
@@ -170,6 +181,11 @@ export interface Form1120 {
       ties: boolean;
       difference: string;
       note: string;
+      /**
+       * core2 r156: the tie note's sentences after its opener ([] when
+       * nothing is named): the page says its own opener, then these.
+       */
+      reasons?: string[];
     };
     paidFromLastYear?: {
       payments: Form1120Payment[];

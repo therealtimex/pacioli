@@ -1118,7 +1118,7 @@ export const FORM_1120_CORP: Form1120 = {
     M2: 'required',
     M3: 'notRequired',
     distributions: null,
-    note: 'Schedules L, M-1 and M-2 are required. Schedule M-1 comes in a later version.',
+    note: 'Schedules L, M-1 and M-2 are required.',
     limits: [
       {
         id: 'smallCorporation',
@@ -2424,7 +2424,7 @@ export const FORM_1120_NOT_FINAL: Form1120 = {
       M2: 'required',
       M3: 'notRequired',
       distributions: null,
-      note: 'Schedules L, M-1 and M-2 are required. Schedule M-1 comes in a later version.',
+      note: 'Schedules L, M-1 and M-2 are required.',
       limits: [
         {
           id: 'smallCorporation',
