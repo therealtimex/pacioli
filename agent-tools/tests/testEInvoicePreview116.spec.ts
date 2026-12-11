@@ -483,6 +483,21 @@ test('core r116c (Circular 91/2026 Art. 4 and Appendix I item 2; Product/UX’s 
     ],
     'the preview of X26TAA: no symbol, the code, the same sentence'
   );
+  // The two-fault sentence (a template fault, then the length) only for
+  // the length: a letter fault, or none set while on (core-verify r81
+  // S3-1), is worded fault by fault.
+  t.equal(
+    sym.symbolIssueText(['template', 'seriesFirst'], 'X26TAA'),
+    `${sym.SYMBOL_ISSUE_TEXT.template} ${cited(first('X26TAA'))} ${
+      sym.SYMBOL_CHECK_TEXT
+    }`,
+    'template 0 and X26TAA: each fault in its own words'
+  );
+  t.equal(
+    sym.symbolIssueText(['templateMissing', 'seriesMissing']),
+    `${sym.SYMBOL_ISSUE_TEXT.templateMissing} ${sym.SYMBOL_ISSUE_TEXT.seriesMissing} ${sym.SYMBOL_CHECK_TEXT}`,
+    'r81 S3-1: neither set while on: “no template” and “no series”, never “isn’t four characters”'
+  );
   await raw({ einvoiceSeries: 'CTAA' });
   await off();
   t.end();
