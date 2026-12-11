@@ -678,7 +678,7 @@ test('ui r161 5 (Q1): one K-1 block per shareholder: the share of the year in wo
   none.unmount();
 });
 
-test('ui r161 6: the preparer’s items by name; a place said as “Schedule K, line 16d”; an item the page doesn’t know shows its line', async (t) => {
+test('ui r161 6: the preparer’s items by name; a place said as “Schedule K, line 16d”; an item the page doesn’t know shows its id (ui r163)', async (t) => {
   const usd = await money();
   const items = [
     ...FORM_1120S_CORP.forThePreparer,
@@ -701,9 +701,9 @@ test('ui r161 6: the preparer’s items by name; a place said as “Schedule K, 
     [
       en()['f1120s.preparer.lines-23a-28'],
       en()['f1120s.preparer.property-distributions'],
-      'K 17d',
+      'something-new',
     ],
-    'by name; unknown: its line'
+    'by name; unknown: its id, never its line twice (ui r163)'
   );
   t.ok(
     flat(li('property-distributions')).includes(
@@ -716,8 +716,14 @@ test('ui r161 6: the preparer’s items by name; a place said as “Schedule K, 
       flat(li('meals-exceptions')).includes(
         w('f1120.onLine', { line: '20', amount: usd('2000.00') })
       ) &&
-      flat(li('stock-movements')).includes(`M-2 (a) 7: ${usd('10.00')}`),
-    'Schedule K, line 16d; Line 20; any other place as given'
+      flat(li('stock-movements')).includes(
+        w('f1120.onScheduleLine', {
+          schedule: 'Schedule M-2',
+          line: '7',
+          amount: usd('10.00'),
+        })
+      ),
+    'Schedule K, line 16d; Line 20; Schedule M-2, line 7 (ui r163)'
   );
   t.ok(
     allNodes(byTest(s.root, 'form-1120-s-preparer')!)
@@ -1043,6 +1049,75 @@ test('ui r161 11: the words, in en, vi and pl', async (t) => {
     keys.some((k) => /\.(other|one|few|many)$/.test(k)),
     'no key ends like a plural category'
   );
+});
+
+test('ui r163 (Product/UX, the preparer titles): every item the view can send has a title in en, vi and pl; M-2’s places in words; the same item twice', async (t) => {
+  const fs = await import('fs');
+  const view = fs.readFileSync(
+    path.resolve(__dirname, '../../agent-tools/tools/usForm1120S.ts'),
+    'utf8'
+  );
+  const ids = [
+    ...new Set([...view.matchAll(/\bitem: '([a-z0-9-]+)'/g)].map((m) => m[1])),
+    // tools r171b's, worded ahead of its merge.
+    'c-year-dividend-returned',
+  ];
+  t.ok(ids.length >= 24, `the view’s items read (${ids.length})`);
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    t.deepEqual(
+      ids.filter((i) => !words(lang)[`f1120s.preparer.${i}`]),
+      [],
+      `${lang}: each has a title`
+    );
+  const usd = await money();
+  const base = { amount: null, note: 'synthetic' };
+  const items = [
+    ...ids.map((item) => ({ ...base, item, line: 'top of page 1' })),
+    {
+      ...base,
+      item: 'distribution-returned',
+      line: 'M-2 (a) 3',
+      amount: '500.00',
+    },
+    {
+      ...base,
+      item: 'c-year-dividend-returned',
+      line: 'M-2 (c)',
+      amount: '1000.00',
+    },
+  ];
+  const s = await sheet({ ...FORM_1120S_CORP, forThePreparer: items });
+  const lis = allNodes(byTest(s.root, 'form-1120-s-preparer')!).filter(
+    (n) => n.tag === 'li' && n.props['data-item']
+  );
+  const title = (n: TestNode) =>
+    flat(allNodes(n).find((x) => x.props.class === 'font-semibold'));
+  t.deepEqual(
+    lis.map(title),
+    items.map((i) => en()[`f1120s.preparer.${i.item}`]),
+    'each title in words, the same item twice (keyed by place)'
+  );
+  t.deepEqual(
+    lis.slice(-2).map((n) =>
+      flat(n)
+        .split(' · ')[1]
+        .replace(/ ?synthetic$/, '')
+    ),
+    [
+      w('f1120.onScheduleLine', {
+        schedule: 'Schedule M-2',
+        line: '3',
+        amount: usd('500.00'),
+      }),
+      w('f1120.onScheduleColumn', {
+        schedule: 'Schedule M-2',
+        column: 'c',
+        amount: usd('1000.00'),
+      }),
+    ],
+    'Product/UX S4: “Schedule M-2, line 3”, “Schedule M-2, column (c)”'
+  );
+  s.unmount();
 });
 
 test('ui r161: teardown', (t) => {

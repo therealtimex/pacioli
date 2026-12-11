@@ -133,12 +133,34 @@ function distWords(d: Form1120S['scheduleM2']['distributions'][number]) {
 
 /* ---- for the preparer ---- */
 const preparerKey = (item: string) => `f1120s.preparer.${item}`;
-const preparerTitle = (p: { item: string; line: string }) => {
+/**
+ * ui r163 (Product/UX, the preparer titles): every item the view can send
+ * has a title (pinned against the view's source); one it adds later shows
+ * its id, never its line twice.
+ */
+const preparerTitle = (p: { item: string }) => {
   const w = t(preparerKey(p.item));
-  return w === preparerKey(p.item) ? p.line : w;
+  return w === preparerKey(p.item) ? p.item : w;
 };
-/** "K 16d" → "Schedule K, line 16d: …"; "20" → "Line 20: …". */
+/**
+ * "K 16d" → "Schedule K, line 16d: …"; "20" → "Line 20: …"; ui r163
+ * (Product/UX S4): "M-2 (a) 3" → "Schedule M-2, line 3: …", "M-2 (c)" →
+ * "Schedule M-2, column (c): …".
+ */
 function onPlace(place: string, amount: string) {
+  const m2 = /^M-2 \(([a-d])\)(?: ([0-9a-z]+))?$/.exec(place);
+  if (m2)
+    return m2[2]
+      ? t('f1120.onScheduleLine', {
+          schedule: 'Schedule M-2',
+          line: m2[2],
+          amount,
+        })
+      : t('f1120.onScheduleColumn', {
+          schedule: 'Schedule M-2',
+          column: m2[1],
+          amount,
+        });
   const m = /^(K|L) ([0-9a-z/, ]+)$/.exec(place);
   if (m)
     return t('f1120.onScheduleLine', {
@@ -729,7 +751,7 @@ function onPlace(place: string, amount: string) {
     <section class="space-y-1" data-test="form-1120-s-preparer">
       <h2 class="text-lg font-semibold">{{ t('scheduleC.preparerTitle') }}</h2>
       <ul class="list-disc space-y-1 pl-5 text-sm">
-        <li v-for="p in f.forThePreparer" :key="p.item" :data-item="p.item">
+        <li v-for="(p, n) in f.forThePreparer" :key="n" :data-item="p.item">
           <span class="font-semibold">{{ preparerTitle(p) }}</span>
           <template v-if="p.amount !== null">
             · {{ onPlace(p.line, money(p.amount)) }}

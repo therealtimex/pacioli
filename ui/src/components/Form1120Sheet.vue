@@ -109,9 +109,14 @@ const fromLastYear = computed(
 );
 
 const preparerKey = (item: string) => `f1120.preparer.${item}`;
-const preparerTitle = (p: { item: string; line: string }) => {
+/**
+ * ui r163 (Product/UX, the preparer titles): every item the view can send
+ * has a title (pinned against the view's source); one it adds later shows
+ * its id, never its line twice.
+ */
+const preparerTitle = (p: { item: string }) => {
   const w = t(preparerKey(p.item));
-  return w === preparerKey(p.item) ? p.line : w;
+  return w === preparerKey(p.item) ? p.item : w;
 };
 const page1Listed = (l: Form1120Line) => l.kind === 'listed';
 /**
@@ -705,7 +710,7 @@ const onLine = (line: string, amount: string) => {
     <section class="space-y-1" data-test="form-1120-preparer">
       <h2 class="text-lg font-semibold">{{ t('scheduleC.preparerTitle') }}</h2>
       <ul class="list-disc space-y-1 pl-5 text-sm">
-        <li v-for="p in f.forThePreparer" :key="p.item" :data-item="p.item">
+        <li v-for="(p, n) in f.forThePreparer" :key="n" :data-item="p.item">
           <span class="font-semibold">{{ preparerTitle(p) }}</span>
           <template v-if="p.amount !== null">
             · {{ onLine(p.line, money(p.amount)) }}
