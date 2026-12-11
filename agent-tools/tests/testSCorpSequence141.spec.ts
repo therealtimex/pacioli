@@ -1369,10 +1369,30 @@ test('tools r164, Product/UX r162 follow-ups refinement 1: a shareholder who is 
     ['Creditors', 300, 0, A],
     ['Cash', 0, 300],
   ]);
-  // core2 r158 (Product/UX's refined rule): settled before the year by
-  // a line naming the invoice.
+  // core2 r158 (Product/UX's refined rule, PRODUCTUX-r167-r168.md S3-1):
+  // an invoice is settled by entries against it, so the receipt names it
+  // (WP10); the party's other entries settle nothing for this test.
   const old = await invoice(ModelNameEnum.SalesInvoice, A, '2024-12-01');
-  await settle(ModelNameEnum.SalesInvoice, old, A, '2024-12-15', 100);
+  const receipt = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate('2024-12-15'),
+    userRemark: 'synthetic 2024-12-15',
+  });
+  await receipt.append('accounts', {
+    account: 'Cash',
+    debit: fyo.pesa(100),
+    credit: fyo.pesa(0),
+  } as Any);
+  await receipt.append('accounts', {
+    account: 'Debtors',
+    debit: fyo.pesa(0),
+    credit: fyo.pesa(100),
+    party: A,
+    referenceType: ModelNameEnum.SalesInvoice,
+    referenceName: old,
+  } as Any);
+  await receipt.sync();
+  await receipt.submit();
   const settled = await summary();
   await invoice(ModelNameEnum.SalesInvoice, A, '2024-12-20');
   const open = await summary();

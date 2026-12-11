@@ -34,6 +34,7 @@ import {
   approvalContent,
   approverToken,
   assertAccountsEnabledFor,
+  assertPartnersYearOpenFor,
   assertPeriodOpenFor,
   assertWithinOrders,
   markConsumed,
@@ -974,6 +975,13 @@ export async function requestBatchApproval(
     }
     const content = approvalContent(doc, 'submit');
     await assertPeriodOpenFor(fyo, content, `documents[${i}].name`);
+    await assertPartnersYearOpenFor(
+      doc,
+      content,
+      'submit',
+      `documents[${i}].name`,
+      'request'
+    );
     await assertAccountsEnabledFor(doc, `documents[${i}].name`);
     const off = journalImbalance(content);
     if (off) {
@@ -2132,8 +2140,17 @@ export async function decideBatch(
     // Core-task r9: nor anything posting to a disabled account.
     for (const i of items) {
       const doc = await loadProjected(fyo, i.schemaName, i.name, 'id');
-      if (!doc.submitted && !doc.cancelled)
+      if (!doc.submitted && !doc.cancelled) {
+        // Core r117: nor anything inside a closed partnership year.
+        await assertPartnersYearOpenFor(
+          doc,
+          i.snapshot,
+          'submit',
+          'id',
+          'approve'
+        );
         await assertAccountsEnabledFor(doc, 'id');
+      }
     }
     const notCurrent: NotCurrentItem[] = [];
     const projection: Projection = { foreign: [], stock: [] };

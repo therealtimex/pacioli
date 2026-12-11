@@ -1114,23 +1114,27 @@ export async function form1120Summary(
           o.referenceName === r.referenceName
       )
     );
+    // core2 r158b (Product/UX's r158 S3-1): the item names the
+    // shareholder; a return beyond what's carried says so ("with X more")
+    // and its owed-back sentence comes before the preparer's.
+    const carried = formatOwnerAmount(fromCents(sumOf(from)));
     const note = `${
       whole ? 'The' : `${formatOwnerAmount(fromCents(r.amount))} of the`
-    } ${formatOwnerAmount(fromCents(sumOf(from)))} paid in ${andList(
+    } ${carried} paid to ${r.party} in ${andList(
       years.map(String)
     )} beyond what was declared (${andList([
       ...new Set(byDate.map((c) => c.referenceName)),
-    ])}) was returned on ${r.date} (${r.referenceName}). ${andList(
-      years.map((y) => `${y}'s`)
-    )} ${lineWords(
-      lines
-    )} counted it as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.${
+    ])}) was returned on ${r.date} (${r.referenceName})${
+      over ? `, with ${formatOwnerAmount(fromCents(over))} more` : ''
+    }. ${andList(years.map((y) => `${y}'s`))} ${lineWords(lines)} counted ${
+      over ? `the ${carried}` : 'it'
+    } as a dividend, so it's added back here; the books' retained earnings never fell.${
       over
         ? ` The other ${formatOwnerAmount(
             fromCents(over)
           )} is owed back to them (a credit on ${r.account}), not on line 3.`
         : ''
-    }`;
+    } How the repayment is treated for the shareholder is the preparer's.`;
     m2.set('3', (m2.get('3') ?? 0n) + r.amount);
     items.push({
       line: '3',

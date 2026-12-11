@@ -3122,7 +3122,7 @@ test('#102 part 2 (r157; verifier-2’s r155 S3-1, Product/UX’s answer): a car
   const returnNote = (x: string, of: string, paid: string, r: string) =>
     `${
       x === of ? 'The' : `${x} of the`
-    } ${of} paid in 2024 beyond what was declared (${paid}) was returned on 2025-09-01 (${r}). 2024's line 5a counted it as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.`;
+    } ${of} paid to ${R_} in 2024 beyond what was declared (${paid}) was returned on 2025-09-01 (${r}). 2024's line 5a counted it as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.`;
 
   // (1) verifier-2's Q3: 1,000 carried, 400 returned 2025-09-01.
   const A = await start('Synthetic Carried Returned Corp', 1000);
@@ -3189,12 +3189,8 @@ test('#102 part 2 (r157; verifier-2’s r155 S3-1, Product/UX’s answer): a car
         [
           '1000.00',
           R_,
-          `${returnNote(
-            '1,000.00',
-            '1,000.00',
-            pc,
-            rc
-          )} The other 300.00 is owed back to them (a credit on ${P}), not on line 3.`,
+          // core2 r158b: Product/UX's words, verbatim but for the names.
+          `The 1,000.00 paid to ${R_} in 2024 beyond what was declared (${pc}) was returned on 2025-09-01 (${rc}), with 300.00 more. 2024's line 5a counted the 1,000.00 as a dividend, so it's added back here; the books' retained earnings never fell. The other 300.00 is owed back to them (a credit on ${P}), not on line 3. How the repayment is treated for the shareholder is the preparer's.`,
         ],
       ],
       '1000.00',
