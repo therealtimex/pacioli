@@ -1,0 +1,279 @@
+/**
+ * Pacioli core r125 (#118; Product/UX's S3 on core r124): the Approvals
+ * page knows a year-end close is stale before the owner decides. The
+ * approval's view (details only) carries `closingStale {code, since}` when
+ * posting would refuse the close (CLOSING_ENTRY_STALE, r124, or the
+ * partnership's CLOSING_PARTNER_SPLIT_STALE), and Approve is refused while
+ * it is stale (APPROVAL_STALE, nothing approved), as #86 refuses a pricing
+ * drift. A close untouched since drafting reads and approves as before.
+ *
+ * Synthetic names and figures only (rule 9).
+ */
+import test from 'tape';
+import type { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import { resolveSetupWizardOptions, NewCompanyOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import { getTestFyo } from 'tests/helpers';
+import { ModelNameEnum } from 'models/types';
+import { parseCalendarDate } from 'utils/dates';
+import {
+  draftClosingEntries,
+  planYearEndClosing,
+} from 'models/closing/yearEnd';
+import {
+  decideApproval,
+  describeApproval,
+  getApproval,
+  requestApproval,
+} from '../approvals';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { setPartnerShares } from '../partners';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const APPROVER_TOKEN = 'test-approver-token-r125-0123456789ab';
+const A = 'Partner A (synthetic)';
+const B = 'Partner B (synthetic)';
+const approve = {
+  decision: 'approve' as const,
+  approverId: 'Owner (synthetic)',
+  approverKind: 'human' as const,
+  reason: 'checked (synthetic)',
+};
+const reject = { ...approve, decision: 'reject' as const };
+const owner = {
+  approverId: 'Owner (synthetic)',
+  approverKind: 'human' as const,
+  reason: 'the partnership agreement (synthetic)',
+};
+const opened: Fyo[] = [];
+let seq = 0;
+
+async function company(more: Record<string, unknown>): Promise<Fyo> {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  const fyo = getTestFyo();
+  const options = await resolveSetupWizardOptions(fyo, {
+    companyName: `Approval Close Sample ${++seq} (synthetic)`,
+    bankName: 'Synthetic Bank',
+    country: 'United States',
+    fiscalYearStart: '2026-01-01',
+    fiscalYearEnd: '2026-12-31',
+    ...more,
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, fyo);
+  opened.push(fyo);
+  return fyo;
+}
+
+async function accountOf(fyo: Fyo, filters: Record<string, unknown>) {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name'],
+    filters: { isGroup: false, ...filters } as never,
+    orderBy: 'name',
+  })) as { name: string }[];
+  return row.name;
+}
+
+/** A posted journal entry; [account, debit, credit]. */
+async function je(fyo: Fyo, day: string, rows: [string, number, number][]) {
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate(day),
+    accounts: rows.map(([account, debit, credit]) => ({
+      account,
+      debit: fyo.pesa(debit),
+      credit: fyo.pesa(credit),
+    })),
+  } as DocValueMap);
+  await doc.sync();
+  await doc.submit();
+  return doc;
+}
+
+/** The year's close drafted, and its approval requested. */
+async function requested(fyo: Fyo) {
+  const plan = await planYearEndClosing(fyo, { toDate: '2026-12-31' });
+  const [name] = await draftClosingEntries(fyo, plan);
+  const { record } = (await requestApproval(fyo, {
+    schemaName: ModelNameEnum.JournalEntry,
+    name,
+    agentId: 'close-agent',
+    reason: 'the year-end close (synthetic)',
+    key: `r125-${++seq}`,
+  })) as Any;
+  return { name, id: record.id as string };
+}
+
+const view = async (fyo: Fyo, id: string, checkPosting = true) =>
+  (await describeApproval(fyo, (await getApproval(fyo, id))!, {
+    checkPosting,
+  })) as Any;
+
+async function refused(p: Promise<unknown>): Promise<Any> {
+  try {
+    await p;
+    return null;
+  } catch (e) {
+    return e instanceof AgentToolError
+      ? { code: e.code, details: e.details, message: e.message }
+      : {
+          code: (e as Any)?.code ?? String(e),
+          message: String((e as Any)?.message),
+        };
+  }
+}
+
+async function cCorp() {
+  const f = await company({ organizationType: 'c-corp' });
+  const bank = await accountOf(f, { accountType: 'Bank' });
+  const sales = await accountOf(f, { name: 'Sales' });
+  await je(f, '2026-03-01', [
+    [bank, 10000, 0],
+    [sales, 0, 10000],
+  ]);
+  return { f, bank, sales };
+}
+
+test('a C corporation close untouched since drafting: no closingStale, Approve works', async (t) => {
+  const { f } = await cCorp();
+  const { id } = await requested(f);
+  const v = await view(f, id);
+  t.equal(v.closingStale, undefined, 'no closingStale');
+  t.equal(v.effectiveStatus, 'pending', 'pending, not stale');
+  t.equal(v.postingChecked, true, 'the posting is checked');
+  await decideApproval(f, id, approve, APPROVER_TOKEN);
+  t.equal((await getApproval(f, id))?.status, 'approved', 'approved');
+  t.end();
+});
+
+test('a C corporation close, a sale posted after the request: the view says closingStale (the posting refusal’s clause); Approve refused, nothing approved; Reject, discard, redraft: approves', async (t) => {
+  const { f, bank, sales } = await cCorp();
+  const { name, id } = await requested(f);
+  await je(f, '2026-12-20', [
+    [bank, 350, 0],
+    [sales, 0, 350],
+  ]);
+  const v = await view(f, id);
+  t.deepEqual(
+    v.closingStale,
+    {
+      code: 'CLOSING_ENTRY_STALE',
+      since: `since it was drafted, entries in the year 2026-01-01 – 2026-12-31 were posted or cancelled, and ${sales} for the year now comes to 10,350.00, but the close moves 10,000.00 from it`,
+    },
+    'closingStale: the code and the clause the posting refusal says'
+  );
+  t.equal(v.effectiveStatus, 'stale', 'it reads stale, as #86’s drift does');
+  t.equal(
+    (await view(f, id, false)).closingStale,
+    undefined,
+    'the lists don’t check'
+  );
+  const e = await refused(decideApproval(f, id, approve, APPROVER_TOKEN));
+  t.deepEqual(
+    [e?.code, e?.details?.closingStale?.code ?? null],
+    ['APPROVAL_STALE', 'CLOSING_ENTRY_STALE'],
+    'Approve refused (APPROVAL_STALE), naming the closing code'
+  );
+  t.equal((await getApproval(f, id))?.status, 'pending', 'nothing approved');
+  t.equal(
+    e?.message,
+    `Year-end close ${name} can't be posted: since it was drafted, entries in the year 2026-01-01 – 2026-12-31 were posted or cancelled, and ${sales} for the year now comes to 10,350.00, but the close moves 10,000.00 from it. Nothing was approved. Once ${id} is rejected, the agent discards ${name} and drafts the close again.`,
+    'the words (Product/UX words-r125 Q3): one sentence for the agent and the page'
+  );
+  const d = await refused(
+    decideApproval(
+      f,
+      id,
+      {
+        ...approve,
+        approverId: 'Delegate (synthetic)',
+        approverKind: 'delegate',
+      },
+      APPROVER_TOKEN
+    )
+  );
+  t.equal(
+    d?.code,
+    'APPROVAL_STALE',
+    'a Delegate’s Approve is refused too (Q4)'
+  );
+  t.equal((await getApproval(f, id))?.status, 'pending', 'still pending');
+  await decideApproval(f, id, reject, APPROVER_TOKEN);
+  await invokeAgentTool(f, 'discard_draft', {
+    schemaName: 'JournalEntry',
+    name,
+    idempotencyKey: `r125-discard-${++seq}`,
+    agentId: 'close-agent',
+    reason: 'stale close (synthetic)',
+  });
+  const again = await requested(f);
+  t.equal(
+    (await view(f, again.id)).closingStale,
+    undefined,
+    'the redraft is fresh'
+  );
+  await decideApproval(f, again.id, approve, APPROVER_TOKEN);
+  t.equal((await getApproval(f, again.id))?.status, 'approved', 'and approves');
+  t.end();
+});
+
+test('approved, then a sale posted: the approved approval’s view says closingStale too', async (t) => {
+  const { f, bank, sales } = await cCorp();
+  const { id } = await requested(f);
+  await decideApproval(f, id, approve, APPROVER_TOKEN);
+  await je(f, '2026-12-21', [
+    [bank, 20, 0],
+    [sales, 0, 20],
+  ]);
+  t.equal(
+    (await view(f, id)).closingStale?.code,
+    'CLOSING_ENTRY_STALE',
+    'approved and stale: closingStale'
+  );
+  t.equal((await view(f, id)).effectiveStatus, 'stale', 'and reads stale');
+  t.end();
+});
+
+test('a partnership whose split changed after the request: closingStale is the split’s (its check runs first); Approve refused', async (t) => {
+  const f = await company({ organizationType: 'partnership' });
+  for (const name of [A, B])
+    await f.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await setPartnerShares(f, {
+    date: '2026-01-01',
+    partners: [
+      { party: A, profitPercent: '60', partnerType: 'general' },
+      { party: B, profitPercent: '40', partnerType: 'general' },
+    ],
+    ...owner,
+  } as Any);
+  const bank = await accountOf(f, { accountType: 'Bank' });
+  const sales = await accountOf(f, { name: 'Sales' });
+  await je(f, '2026-03-01', [
+    [bank, 1000, 0],
+    [sales, 0, 1000],
+  ]);
+  const { id } = await requested(f);
+  await je(f, '2026-10-01', [
+    [bank, 100, 0],
+    [sales, 0, 100],
+  ]);
+  const v = await view(f, id);
+  t.deepEqual(
+    [v.closingStale?.code, v.closingStale?.since],
+    [
+      'CLOSING_PARTNER_SPLIT_STALE',
+      "since it was drafted, the year's entries have changed (the year's profit is now 1,100.00, not 1,000.00)",
+    ],
+    'the split’s code and clause'
+  );
+  const e = await refused(decideApproval(f, id, approve, APPROVER_TOKEN));
+  t.equal(e?.code, 'APPROVAL_STALE', 'Approve refused');
+  t.end();
+});
+
+test('cleanup: testApprovalCloseStale125', async () => {
+  for (const fyo of opened) await fyo.close();
+});
