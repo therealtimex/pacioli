@@ -974,10 +974,11 @@ export async function validateClosingEntry(doc: Doc): Promise<void> {
  * year-end close posts only while each of its income and expense lines
  * still moves exactly that account's year (per donor restriction for a
  * nonprofit): an entry posted or cancelled in the year after it was
- * drafted makes it stale (CLOSING_ENTRY_STALE). Every pack but Vietnam's
- * TT133/TT99, whose closes are several entries (a follow-up); a
- * partnership too, beside its split check, which compares only the
- * year's total. Before the posting gate, so its approval isn't used.
+ * drafted makes it stale (CLOSING_ENTRY_STALE). Every pack; Vietnam's
+ * TT133/TT99, whose closes are several entries, by assertVnCloseCurrent
+ * (core2 r166, folded in r167); a partnership too, beside its split check,
+ * which compares only the year's total. Before the posting gate, so its
+ * approval isn't used.
  */
 export async function assertCloseCurrent(doc: Doc): Promise<void> {
   if (doc.entryType !== CLOSING_ENTRY_TYPE) return;
@@ -986,7 +987,9 @@ export async function assertCloseCurrent(doc: Doc): Promise<void> {
   if (!date || !(await isFiscalYearEnd(fyo, date))) return;
   const accounts = await accountInfo(fyo);
   const pack = await closingPack(fyo, accounts);
-  if (pack.kind !== 'generic') return;
+  // core2 r167: Vietnam's closes (TT133, TT99), several entries, each by
+  // its own lines (core2 r166).
+  if (pack.kind !== 'generic') return assertVnCloseCurrent(doc);
   const { fromDate } = await fiscalYearEndingOn(fyo, date);
   const byRestriction = !!pack.usNonprofit;
   const pl = [...accounts.values()].filter((a) =>
@@ -1087,9 +1090,7 @@ export async function assertCloseCurrent(doc: Doc): Promise<void> {
  * Null when the close is current, or isn't a generic pack's close; any
  * other refusal is left to posting.
  */
-export async function closeStaleness(
-  doc: Doc
-): Promise<{ code: string; since: string } | null> {
+export async function closeStaleness(doc: Doc): Promise<ClosingStale | null> {
   if (doc.entryType !== CLOSING_ENTRY_TYPE) return null;
   try {
     await assertPartnershipClosePostable(doc);
@@ -1102,8 +1103,11 @@ export async function closeStaleness(
       (code === 'CLOSING_ENTRY_STALE' ||
         code === 'CLOSING_PARTNER_SPLIT_STALE') &&
       typeof since === 'string'
-    )
-      return { code, since };
+    ) {
+      // core2 r167: a Vietnamese close's facts, for the vi/pl page.
+      const facts = (e as ClosingError).more?.facts as VnCloseFacts | undefined;
+      return { code, since, ...(facts ? { facts } : {}) };
+    }
   }
   return null;
 }
@@ -1546,6 +1550,51 @@ export type VnCloseEntry = 'income' | 'expense' | 'result';
 // A hand-made entry with both revenue and cost lines is 'both' (core-dev's
 // r166 S4).
 
+/** An account as the Vietnamese pages name it: its number and its name. */
+export interface VnAccountName {
+  number: string | null;
+  name: string;
+}
+
+/**
+ * core2 r167 (Product/UX words-core2-r167, their words-r166 note): a
+ * Vietnamese stale close's facts, so a vi or pl page words the whole
+ * sentence (the English stays in `since`). Amounts are whole đồng as
+ * decimal strings, unformatted (ui-dev formats them per session):
+ * - `accounts` (revenue/costs entries): every stale account, in the words'
+ *   order; `now` the year and `moved` what the entry moves, on the
+ *   account's usual side (a revenue account's credit, a cost's debit),
+ *   negative on the other; `moved` '0' when the entry has no line for it;
+ * - `result` (the result entry): positive a profit, negative a loss.
+ */
+export interface VnCloseFacts {
+  entry: VnCloseEntry | 'both';
+  fromDate: string;
+  toDate: string;
+  accounts?: (VnAccountName & { now: string; moved: string })[];
+  result?: {
+    now: string;
+    moved: string;
+    from: VnAccountName;
+    to: VnAccountName;
+  };
+}
+
+/**
+ * core2 r167 (Product/UX words-core2-r167 Q2): what else the way out of a
+ * Vietnamese stale close discards, at an approval's or a batch's decision
+ * (posting's refusal says the same, core2 r166).
+ */
+export const VN_OTHER_CLOSING_DRAFTS =
+  "the year's other closing drafts, the year start's too,";
+
+/** core r125's closeStaleness answer; `facts` for a Vietnamese close only. */
+export interface ClosingStale {
+  code: string;
+  since: string;
+  facts?: VnCloseFacts;
+}
+
 const VN_ENTRY_WORDS: Record<VnCloseEntry | 'both', string> = {
   income: 'revenue to 911',
   expense: 'costs to 911',
@@ -1567,9 +1616,11 @@ const VN_ENTRY_WORDS: Record<VnCloseEntry | 'both', string> = {
  *   what is still open on the income and expense accounts (which the other
  *   entries move into 911), so it is right in any posting order.
  * The year start (4212 → 4211, the next day) has its own check
- * (assertYearStartPostable).
+ * (assertYearStartPostable). core2 r167: reached through assertCloseCurrent
+ * (core r124), so posting and core r125's Approvals check share it; the
+ * refusal carries `facts` (VnCloseFacts).
  */
-export async function assertVnCloseCurrent(doc: Doc): Promise<void> {
+async function assertVnCloseCurrent(doc: Doc): Promise<void> {
   if (doc.entryType !== CLOSING_ENTRY_TYPE) return;
   const fyo = doc.fyo;
   const date = toCalendarDate(doc.date as Date | string);
@@ -1616,17 +1667,26 @@ export async function assertVnCloseCurrent(doc: Doc): Promise<void> {
     );
   }
   const labels = await accountLabels(fyo);
-  const named = (account: string) => {
-    // As the Vietnamese pages name an account: its number, then its name
-    // (the key is "5113 - Doanh thu cung cấp dịch vụ"; a label wins).
+  // As the Vietnamese pages name an account: its number, then its name
+  // (the key is "5113 - Doanh thu cung cấp dịch vụ"; a label wins).
+  const parts = (account: string): VnAccountName => {
     const label = labelOf(labels, account);
-    const code = accounts.get(account)?.accountNumber;
-    if (!code) return label;
+    const code = accounts.get(account)?.accountNumber ?? null;
+    if (!code) return { number: null, name: label };
     const bare = label.startsWith(`${code} - `)
       ? label.slice(code.length + 3)
       : label;
-    return bare.startsWith(code) ? bare : `${code} ${bare}`;
+    return bare.startsWith(code)
+      ? { number: code, name: bare.slice(code.length).trim() || bare }
+      : { number: code, name: bare };
   };
+  const named = (account: string) => {
+    const { number, name } = parts(account);
+    return number ? `${number} ${name}` : name;
+  };
+  // Whole đồng as a decimal string (fromCents' two places otherwise).
+  const decimal = (c: bigint) =>
+    c % 100n === 0n ? (c / 100n).toString() : fromCents(c);
   const size = (c: bigint) =>
     formatOwnerAmount(c < 0n ? -c : c, { dropZeroCents: true });
   // core r125 (#118): `since`, the refusal's clause, in the details for
@@ -1636,13 +1696,15 @@ export async function assertVnCloseCurrent(doc: Doc): Promise<void> {
   const refuse = (
     entry: VnCloseEntry | 'both',
     what: string,
-    more: Record<string, unknown>
+    more: Record<string, unknown>,
+    facts: Pick<VnCloseFacts, 'accounts' | 'result'>
   ) => {
     const since = sinceOf(what);
+    const all: VnCloseFacts = { entry, fromDate, toDate: date, ...facts };
     return new ClosingError(
       'CLOSING_ENTRY_STALE',
       `This closing entry (${VN_ENTRY_WORDS[entry]}) can't be posted: ${since}. Discard it and the year's other closing drafts, the year start's too, and draft the close again: it then closes the accounts as they are now, and goes for approval. This entry wasn't posted.`,
-      { field: 'accounts', entry, since, ...more }
+      { field: 'accounts', entry, since, facts: all, ...more }
     );
   };
 
@@ -1692,7 +1754,21 @@ export async function assertVnCloseCurrent(doc: Doc): Promise<void> {
             }`;
       what = `the year's figures for ${names} aren't what the entry moves`;
     }
-    throw refuse(entry, what, { account: first, accounts: stale });
+    // On the usual side: a revenue account's credit, a cost's debit.
+    const usual = (account: string, c: bigint) =>
+      accounts.get(account)?.rootType === 'Income' ? -c : c;
+    throw refuse(
+      entry,
+      what,
+      { account: first, accounts: stale },
+      {
+        accounts: stale.map((k) => ({
+          ...parts(k),
+          now: decimal(usual(k, year.get(k) ?? 0n)),
+          moved: decimal(usual(k, moves.get(k) ?? 0n)),
+        })),
+      }
+    );
   }
 
   // The result entry: a line on 911, no income or expense line.
@@ -1721,6 +1797,14 @@ export async function assertVnCloseCurrent(doc: Doc): Promise<void> {
     )}, but the entry moves ${result(moved)} from ${named(summary)} to ${named(
       retained ?? pack.retained!
     )}`,
-    { account: summary, accounts: [summary] }
+    { account: summary, accounts: [summary] },
+    {
+      result: {
+        now: decimal(now),
+        moved: decimal(moved),
+        from: parts(summary),
+        to: parts(retained ?? pack.retained!),
+      },
+    }
   );
 }

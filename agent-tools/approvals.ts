@@ -102,7 +102,8 @@ import {
   replacementFacts,
 } from './approvalOverview';
 import type { ApprovalView, DistributionCheckView } from './viewTypes';
-import { closeStaleness } from 'models/closing/yearEnd';
+import { closeStaleness, VN_OTHER_CLOSING_DRAFTS } from 'models/closing/yearEnd';
+import type { ClosingStale } from 'models/closing/yearEnd';
 
 export const AGENT_APPROVAL = 'AgentApproval';
 /**
@@ -1149,7 +1150,7 @@ export async function describeApproval(
   let drift: DriftLine[] = [];
   // core r125 (#118): a year-end close posting would refuse as stale
   // (r124's per-account check, or the partnership's split); same reach.
-  let closingStale: { code: string; since: string } | null = null;
+  let closingStale: ClosingStale | null = null;
   // #114 round 2 (D): the signed e-invoice block, and what moved since.
   const signedEInvoice = (documentContentOf(a.snapshot ?? {})?.einvoice ?? null) as Record<string, unknown> | null;
   let einvoiceMoved: string[] = [];
@@ -2179,13 +2180,17 @@ export function pricingDriftAtDecision(
  */
 export function closingStaleAtDecision(
   approval: { schemaName: string; name: string; id: string },
-  stale: { code: string; since: string }
+  stale: ClosingStale
 ): AgentToolError {
+  // core2 r167 (Product/UX words-core2-r167 Q2): a Vietnamese close (it
+  // carries facts) is several drafts; the way out discards them all, as
+  // posting's refusal says (core2 r166).
+  const others = stale.facts ? ` and ${VN_OTHER_CLOSING_DRAFTS}` : '';
   return new AgentToolError(
     'APPROVAL_STALE',
     `Year-end close ${approval.name} can't be posted: ${stale.since}. ` +
       `Nothing was approved. Once ${approval.id} is rejected, the agent ` +
-      `discards ${approval.name} and drafts the close again.`,
+      `discards ${approval.name}${others} and drafts the close again.`,
     { field: 'id', approvalId: approval.id, closingStale: stale }
   );
 }
