@@ -493,6 +493,13 @@ export interface PartnersView {
     effectiveFrom: string;
     words: string;
     withdrawable: boolean;
+    /**
+     * core r123 (words-r123, Product/UX OK): the change's partners, as
+     * `partners` has them, and who it ended, so the owner's card words
+     * each change in the owner's language; `words` stays the agent's.
+     */
+    partners: PartnerView[];
+    left: { party: string; lastDay: string }[];
   }[];
   notes: { accounts: string; guaranteedPayments: string; split: string };
 }
@@ -535,6 +542,8 @@ export async function partnersView(
       effectiveFrom: c.effectiveFrom,
       words: changeWords(c, before),
       withdrawable: i === 0,
+      partners: c.partners.map(viewOf),
+      left: partnersLeaving(before, c),
     })),
     notes: {
       accounts: PARTNER_ACCOUNTS_NOTE,
