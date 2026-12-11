@@ -34,7 +34,10 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { setPartnerShares } from '../partners';
 import { setupVnTestFyo } from './vnFixture';
-import { VN_OTHER_CLOSING_DRAFTS } from 'models/closing/yearEnd';
+import {
+  VN_CLOSING_DRAFTS,
+  VN_OTHER_CLOSING_DRAFTS,
+} from 'models/closing/yearEnd';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -130,6 +133,12 @@ type Req = { kind: 'single' | 'batch'; id: string };
  * The drafts' approvals: a single for one draft, a batch for several;
  * with `singles` (agent r215), one single approval per draft.
  */
+/** "A, B and C", as the refusal lists the close's approvals (core2 r170). */
+const andList = (xs: string[]) =>
+  xs.length < 2
+    ? xs.join('')
+    : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+
 async function request(
   fyo: Fyo,
   names: string[],
@@ -228,14 +237,22 @@ async function keepsThePromise(
       ['APPROVAL_STALE', approveRefused, 'pending'],
       `${label}: Approve refused (APPROVAL_STALE, ${approveRefused}), nothing approved`
     );
-    const promise = `is rejected, the agent discards ${first[0]}`;
+    // core2 r170: a VN close's single approvals are one unit; the way out
+    // names every pending approval of the close and the year's closing
+    // drafts, the year start's too. A batch keeps r167's words.
+    const unit = req.kind === 'single' && more.vn;
+    const promise = unit
+      ? `${andList(
+          reqs.map((r) => r.id)
+        )} are rejected, the agent discards ${VN_CLOSING_DRAFTS}`
+      : `is rejected, the agent discards ${first[0]}`;
     const msg = String(e?.message);
     t.deepEqual(
       [
         msg.includes(promise),
         // agent r215 (core2 r167): a VN close's way out names the year's
         // other closing drafts and the year start's too.
-        msg.includes(` and ${VN_OTHER_CLOSING_DRAFTS}`),
+        unit || msg.includes(` and ${VN_OTHER_CLOSING_DRAFTS}`),
         /and drafts the close again(, then requests a new batch)?\.$/.test(msg),
       ],
       [true, Boolean(more.vn), true],
@@ -245,7 +262,7 @@ async function keepsThePromise(
     );
   }
   // The owner rejects; with singles, each of the close's approvals (core2
-  // r170 will say the others; until then the owner rejects each).
+  // r170's way out names them).
   for (const r of reqs) await decideReq(fyo, r, 'reject');
   t.deepEqual(
     await Promise.all(reqs.map((r) => statusOf(fyo, r))),
