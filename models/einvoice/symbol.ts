@@ -69,7 +69,7 @@ export const SYMBOL_ISSUE_TEXT: Record<SymbolIssue, string> = {
     'The series starts with a digit other than the template’s (Circular 91/2026 Art. 4: a one-digit template, then the series), so one of the two is wrong.',
   seriesLength:
     'The series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4 and Appendix I).',
-  seriesMissing: 'No series (ký hiệu) is set (Circular 91/2026).',
+  seriesMissing: 'No series (ký hiệu) is set (Circular 91/2026 Art. 4).',
   // core r116c: without the series in hand; symbolIssueSentences quotes it.
   seriesFirst: letterAlone('seriesFirst'),
   seriesKind: letterAlone('seriesKind'),
@@ -120,7 +120,13 @@ function letterSentence(
     }`;
   if (issue === 'seriesKind')
     return `The letter after the year is the invoice’s kind, one of T, D, L, M, N, B, G, H, X, F.${
-      p ? ` “${p.shown}” has ${p.kind}.` : ''
+      p
+        ? ` “${p.shown}” has ${p.kind}${
+            // core r116d (Product/UX's S4 after r116c; the card): a
+            // yearless series shows no year to be after.
+            p.shown.length === 4 ? ', its second letter' : ''
+          }.`
+        : ''
     }`;
   return `The last two characters are letters the seller chooses (YY when none is needed).${
     p ? ` “${p.shown}” ends in ${p.last}.` : ''

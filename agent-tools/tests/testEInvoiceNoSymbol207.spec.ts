@@ -174,7 +174,7 @@ test('no series: refused in words, naming the invoice; nothing sent for approval
   );
   t.equal(
     String(e?.message),
-    `Sales invoice ${si} would be issued as an e-invoice, but no series (ký hiệu) is set, so it has no symbol (Circular 91/2026: a one-digit template, then the series with the invoice’s year). It can’t be issued as it stands, so an approval now would do nothing: the owner sets the series in Settings, under E-invoices (Vietnam); then ask for approval again. Nothing was sent for approval.`,
+    `Sales invoice ${si} would be issued as an e-invoice, but no series (ký hiệu) is set, so it has no symbol (Circular 91/2026 Art. 4: a one-digit template, then the series with the invoice’s year). It can’t be issued as it stands, so an approval now would do nothing: the owner sets the series in Settings, under E-invoices (Vietnam); then ask for approval again. Nothing was sent for approval.`,
     'the words'
   );
   t.equal(await requests(si), 0, 'no approval record');

@@ -75,7 +75,7 @@ const REASON_TEXT: Record<NotIssuedReason, string> = {
   'not-signed':
     "Its approval signed no e-invoice (posted before e-invoicing covered it): Pacioli doesn't issue it. Issue it in the provider's software.",
   'no-symbol':
-    'Not issued: when it was approved, its e-invoice template and series made no symbol (Circular 91/2026).',
+    'Not issued: when it was approved, its e-invoice template and series made no symbol (Circular 91/2026 Art. 4).',
   'original-not-issued-here':
     "A credit note whose original has no e-invoice from Pacioli (posted before e-invoicing, imported, or issued elsewhere): Pacioli doesn't issue its adjusting e-invoice. Issue it in the provider's software.",
   'original-pending':
@@ -85,7 +85,7 @@ const REASON_TEXT: Record<NotIssuedReason, string> = {
 };
 
 const SYMBOL_RULE =
-  'Circular 91/2026: a one-digit template, then the series with each invoice’s year, such as 1 and CTAA: 1C27TAA in 2027';
+  'Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year, such as 1 and CTAA: 1C27TAA in 2027';
 
 /**
  * tools r156 (Product/UX r158 S2, their cases 1–4 and 6; words-r156 S3s):

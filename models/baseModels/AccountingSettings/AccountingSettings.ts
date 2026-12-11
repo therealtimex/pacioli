@@ -212,7 +212,7 @@ export class AccountingSettings extends Doc {
           .t`The e-invoice series (ký hiệu) is four characters without the year, such as CTAA (Circular 91/2026 Art. 4 and Appendix I). One typed with its year, such as C27TAA, is accepted too and stored as CTAA.`,
       seriesMissing: () =>
         this.fyo
-          .t`No e-invoice series (ký hiệu) is set, and e-invoicing is on. Enter the series from your provider without its year, such as CTAA (Circular 91/2026): each invoice prints it with its own year, 1C27TAA for one dated in 2027.`,
+          .t`No e-invoice series (ký hiệu) is set, and e-invoicing is on. Enter the series from your provider without its year, such as CTAA (Circular 91/2026 Art. 4): each invoice prints it with its own year, 1C27TAA for one dated in 2027.`,
     };
     const both =
       issues.length === 2 &&
@@ -224,7 +224,7 @@ export class AccountingSettings extends Doc {
       new ValidationError(
         both
           ? this.fyo
-              .t`No e-invoice template (mẫu số) or series (ký hiệu) is set, and e-invoicing is on. Enter a one-digit template and the series from your provider without its year, such as 1 and CTAA (Circular 91/2026): each invoice prints them with its own year, 1C27TAA for one dated in 2027.`
+              .t`No e-invoice template (mẫu số) or series (ký hiệu) is set, and e-invoicing is on. Enter a one-digit template and the series from your provider without its year, such as 1 and CTAA (Circular 91/2026 Art. 4): each invoice prints them with its own year, 1C27TAA for one dated in 2027.`
           : [
               ...issues
                 .filter((i): i is keyof typeof words => i in words)
