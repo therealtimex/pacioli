@@ -322,14 +322,9 @@ export async function validateJournalParties(entry: Doc) {
     if (!party) {
       continue;
     }
-    if (partner) {
-      if (!(await fyo.db.exists(ModelNameEnum.Party, party)))
-        throw new JournalPartyError(
-          'PARTY_NOT_FOUND',
-          `${label}: party ${party} does not exist.`
-        );
-      continue;
-    }
+    // A partner row's party was recorded as a partner, so it exists
+    // (partnerLine refuses anyone else first; core-verify r78 S4-1).
+    if (partner) continue;
     const accountType = (await fyo.getValue(
       ModelNameEnum.Account,
       account,
