@@ -137,10 +137,11 @@
 # (#101, ui r161); 408 with testPartnersYearClosed117 (#100, core
 # r117); 409 with testEInvoiceSignedSeries169 (#114, tools r169); 410
 # with testUiR162 (#100 P5, ui r162); 411 with testFiscalYear163
-# (first year up to 15 months P1, core2 r163).
+# (first year up to 15 months P1, core2 r163); 412 with
+# testCloseStale124 (milestone v0.4.14 S4, core r124).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=411
+MIN_SPEC_FILES=412
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
