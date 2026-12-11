@@ -16,6 +16,7 @@ import { isVietnam } from './vatReturn';
 import { isHousehold } from './household';
 import { typesFor } from './typeHistory';
 import { isSoleProprietor } from './scheduleC';
+import { isCCorporation } from './form1120';
 
 /** #71 (task 71): which side of the books a page is on. */
 export type Side = 'sales' | 'purchase';
@@ -57,6 +58,8 @@ export interface Link {
   notHousehold?: boolean;
   /** issue 99: shown only for a US sole proprietor (Schedule C). */
   soleProprietor?: boolean;
+  /** ui r159: a US C corporation only (Form 1120). */
+  cCorporation?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
   approverOnly?: boolean;
 }
@@ -109,6 +112,8 @@ const REPORTS: Link[] = [
   { to: '/books', key: 'nav.accountingBooks', vietnam: true },
   // issue 99 (task 99): Schedule C, for a US sole proprietor only.
   { to: '/schedule-c', key: 'nav.scheduleC', soleProprietor: true },
+  // issue 102 (ui r159): Form 1120, for a US C corporation only.
+  { to: '/form-1120', key: 'nav.form1120', cCorporation: true },
   // r40 (#24): India's GST register, for an India company only.
   { to: '/gst', key: 'nav.gst', india: true },
   // #43: budgets against actuals.
@@ -320,6 +325,7 @@ export function useNav() {
         (!l.us || isUs(session.companyView?.country)) &&
         (!l.vietnam || isVietnam(session.companyView?.country)) &&
         (!l.soleProprietor || isSoleProprietor(session.companyView)) &&
+        (!l.cCorporation || isCCorporation(session.companyView)) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
         (!l.formsOfType || formsOffered()) &&
@@ -383,6 +389,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   einvoices: 'einv.title',
   einvoice: 'einv.title',
   'schedule-c': 'scheduleC.title',
+  'form-1120': 'f1120.title',
   activity: 'activity.title',
   'agent-key': 'agentKey.title',
   'cash-flow': 'cf.title',
@@ -458,6 +465,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'cit-quarters': 'full',
   'cit-return': 'full',
   'schedule-c': '72',
+  'form-1120': '72',
   'payroll-taxes': 'full',
   'gst-register': 'full',
   'statutory-forms': 'full',
