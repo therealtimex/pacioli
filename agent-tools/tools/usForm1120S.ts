@@ -85,6 +85,7 @@ import {
   corpChart,
   equityMovements,
   DISTRIBUTIONS_PAYABLE_WORDS,
+  distributionReturns,
   paidFromOpening,
   placeAccount,
   placeLAccount,
@@ -263,7 +264,15 @@ interface YearFigures {
    * 16d; IRC §1368(a)).
    */
   declaredUnpaid: Distribution[];
+  /**
+   * tools r168 (core2 r158's distributionReturns; Product/UX's r157 answer,
+   * words-r168): payments beyond what was declared, counted in an earlier
+   * year's 16d, and paid back in this one: M-2 column (a) line 3.
+   */
+  returns: DistributionReturns;
 }
+
+type DistributionReturns = Awaited<ReturnType<typeof distributionReturns>>;
 
 export interface Distribution {
   date: string;
@@ -894,6 +903,7 @@ export async function yearDistributions(
   distributions: Distribution[];
   stockMoves: Distribution[];
   declaredUnpaid: Distribution[];
+  returns: DistributionReturns;
 }> {
   const chart = chartOrNull ?? (await corpChart(fyo, [PAGE1_FIELD, L_FIELD]));
   const moves = await equityMovements(
@@ -966,7 +976,13 @@ export async function yearDistributions(
       referenceName: p.referenceName,
       declaredBefore: true,
     });
-  return { distributions, stockMoves, declaredUnpaid };
+  // tools r168: the settlement of payments carried in, shared with the
+  // Form 1120 (core2 r158).
+  const returns = await distributionReturns(fyo, chart, moves, {
+    fromDate,
+    toDate,
+  });
+  return { distributions, stockMoves, declaredUnpaid, returns };
 }
 
 async function yearFigures(
@@ -1077,11 +1093,8 @@ async function yearFigures(
   }
 
   /* Distributions: the year's movements on retained-earnings accounts */
-  const { distributions, stockMoves, declaredUnpaid } = await yearDistributions(
-    fyo,
-    chart,
-    { fromDate, toDate }
-  );
+  const { distributions, stockMoves, declaredUnpaid, returns } =
+    await yearDistributions(fyo, chart, { fromDate, toDate });
   k['16d'] = distributions.reduce((t, d) => t + d.amount, 0n);
   k['18'] = table.scheduleK
     .filter((l) => l.in18 && k[l.line] !== undefined)
@@ -1104,6 +1117,7 @@ async function yearFigures(
     distributions,
     stockMoves,
     declaredUnpaid,
+    returns,
   };
 }
 
@@ -1139,7 +1153,11 @@ const REDUCTION_K = ['11', '12a', '12b', '12c', '12d', '12e', '16c'];
 
 /** Line 2–8 of column (a) from a year's figures and its opening. */
 export function aaaLines(
-  f: { page1: Record<string, bigint>; k: Record<string, bigint> },
+  f: {
+    page1: Record<string, bigint>;
+    k: Record<string, bigint>;
+    returns?: { returned: { amount: bigint }[] };
+  },
   opening: AAAFigures['opening']
 ): Omit<AAAFigures, 'opening'> {
   const l22 = f.page1['22'];
@@ -1151,7 +1169,11 @@ export function aaaLines(
   );
   const reduce = REDUCTION_K.reduce((t, l) => t + (f.k[l] ?? 0n), 0n);
   const l2 = l22 > 0n ? l22 : 0n;
-  const l3 = add;
+  // tools r168 (Product/UX words-r168 Q1): a payment beyond counted in an
+  // earlier year's 16d and returned in this one, added back on line 3
+  // (line 7 stays this year's 16d).
+  const l3 =
+    add + (f.returns?.returned ?? []).reduce((t, r) => t + r.amount, 0n);
   const l4 = l22 < 0n ? l22 : 0n;
   const l5 = lossK - reduce;
   const dist = f.k['16d'] > 0n ? f.k['16d'] : 0n;
@@ -2237,6 +2259,69 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         table.instructions
       }, Line 16d; IRC §1368(a)).`,
     });
+  // tools r168 (Product/UX words-r168, and their r158 S3-1 on the 1120's
+  // item): each payment beyond carried in and paid back this year, on M-2
+  // column (a) line 3, naming the shareholder; what came back beyond it is
+  // owed back to them, said before the preparer's sentence.
+  {
+    const { carriedIn, returned, overReturned } = f.returns;
+    const sumOf = (cs: { amount: bigint }[]) =>
+      cs.reduce((t, c) => t + c.amount, 0n);
+    const andList = (xs: string[]) =>
+      xs.length <= 1
+        ? xs.join('')
+        : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+    const taxYearOfDay = (d: string) =>
+      d.slice(5) >= fromDate.slice(5)
+        ? Number(d.slice(0, 4))
+        : Number(d.slice(0, 4)) - 1;
+    for (const r of returned) {
+      const from = carriedIn
+        .filter(
+          (c) =>
+            c.account === r.account &&
+            c.party === r.party &&
+            r.of.some((o) => o.referenceName === c.referenceName)
+        )
+        .sort((x, y) => x.date.localeCompare(y.date));
+      const carried = sumOf(from);
+      const years = [...new Set(from.map((c) => taxYearOfDay(c.date)))];
+      const over = sumOf(
+        overReturned.filter(
+          (o) =>
+            o.account === r.account &&
+            o.party === r.party &&
+            o.referenceName === r.referenceName
+        )
+      );
+      const whole = r.amount === carried;
+      const yearsWords = andList(years.map(String));
+      forThePreparer.push({
+        item: 'distribution-returned',
+        line: 'M-2 (a) 3',
+        amount: fromCents(r.amount),
+        note: `${
+          whole ? 'The' : `${formatOwnerAmount(r.amount)} of the`
+        } ${formatOwnerAmount(carried)} paid to ${
+          r.party
+        } in ${yearsWords} beyond what was declared (${andList([
+          ...new Set(from.map((c) => c.referenceName)),
+        ])}) was returned on ${r.date} (${r.referenceName})${
+          over ? `, with ${formatOwnerAmount(over)} more` : ''
+        }. ${andList(years.map((y) => `${y}'s`))} line 16d counted ${
+          over ? `the ${formatOwnerAmount(r.amount)}` : 'it'
+        } as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions).${
+          over
+            ? ` The other ${formatOwnerAmount(
+                over
+              )} is owed back to them (a credit on ${
+                r.account
+              }), not on line 3.`
+            : ''
+        } How the repayment is treated, for the AAA and for the shareholder, is the preparer's.`,
+      });
+    }
+  }
   if (f.stockMoves.length)
     forThePreparer.push({
       item: 'stock-movements',
