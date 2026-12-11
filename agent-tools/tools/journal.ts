@@ -114,7 +114,7 @@ const input = s.object({
         s.string({
           max: 140,
           description:
-            "#90, a US nonprofit pack company only: the donor restriction this line belongs to (list_donor_restrictions). On an Income line it makes the line *with donor restrictions* (a restricted gift: Dr Bank, Cr 4110 naming it; a refund the other way); a line on net assets with donor restrictions (32xx) must name one. Refused anywhere else (expenses, assets, liabilities, 3100), on a retired one, and when the entry would take the restriction below zero at its date or later (BUSINESS_RULE_VIOLATION, details.reason RESTRICTION_EXCEEDED). To release one, use create_draft_restriction_release.",
+            "#90, a US nonprofit pack company only: the donor restriction this line belongs to (list_donor_restrictions). On an Income line it makes the line *with donor restrictions* (a restricted gift: Dr Bank, Cr 4110 naming it; a refund the other way); a line on net assets with donor restrictions (32xx) must name one. Refused anywhere else (expenses, assets, liabilities, 3100), adding to a retired one (a retired one's releases and refunds still post, core2 r169d), and when the entry would take the restriction below zero at its date or later (BUSINESS_RULE_VIOLATION, details.reason RESTRICTION_EXCEEDED). To release one, use create_draft_restriction_release.",
         })
       ),
       against: s.optional(

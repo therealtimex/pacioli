@@ -347,6 +347,15 @@ function lineLabel(doc: Doc, i: number, account: unknown) {
 }
 
 /**
+ * core2 r169d (the lead; Product/UX words-core2-r169d-retired): retiring
+ * stops new money only. An entry adding to a retired restriction is
+ * refused; a release or a refund of what's left is not (never below zero
+ * still holds). The way out never drops the donor's restriction.
+ */
+export const retiredWords = (name: string) =>
+  `donor restriction "${name}" is retired, so no new gift can name it. If this gift is for the same purpose, bring "${name}" back first; otherwise name the restriction the donor gave it for.`;
+
+/**
  * A journal entry's restrictions, at a draft's save and at submit: where
  * they may go, which must be named, and that none is taken below zero.
  */
@@ -379,7 +388,13 @@ export async function assertJournalRestrictions(doc: Doc): Promise<void> {
   // line, and its release lines.
   const effect = new Map<
     string,
-    { net: bigint; line: number; releaseLine: number | null; released: bigint }
+    {
+      net: bigint;
+      line: number;
+      addLine: number;
+      releaseLine: number | null;
+      released: bigint;
+    }
   >();
   for (const [i, row] of rows.entries()) {
     const account = (row.account as string) || '';
@@ -412,21 +427,17 @@ export async function assertJournalRestrictions(doc: Doc): Promise<void> {
         `${label}: donor restriction "${name}" doesn't exist.`,
         { line: i, field: 'donorRestriction', restriction: name }
       );
-    if (record.disabled)
-      throw new RestrictionError(
-        'RESTRICTION_DISABLED',
-        `${label}: donor restriction "${name}" is retired.`,
-        { line: i, field: 'donorRestriction', restriction: name }
-      );
     const net = toCents(row.credit) - toCents(row.debit);
     const e = effect.get(name) ?? {
       net: 0n,
       line: -1,
+      addLine: -1,
       releaseLine: null,
       released: 0n,
     };
     e.net += net;
     if (net < 0n && e.line < 0) e.line = i;
+    if (net > 0n && e.addLine < 0) e.addLine = i;
     if (net < 0n && (await isReleaseAccount(fyo, account, cache))) {
       e.releaseLine ??= i;
       e.released -= net;
@@ -435,6 +446,16 @@ export async function assertJournalRestrictions(doc: Doc): Promise<void> {
   }
   for (const [name, e] of effect) {
     const record = records.get(name)!;
+    // core2 r169d: a retired one takes no new money; an entry netting to
+    // zero on it (a year-end close) or taking from it passes.
+    if (record.disabled && e.net > 0n)
+      throw new RestrictionError(
+        'RESTRICTION_DISABLED',
+        `${lineLabel(doc, e.addLine, rows[e.addLine].account)}: ${retiredWords(
+          name
+        )}`,
+        { line: e.addLine, field: 'donorRestriction', restriction: name }
+      );
     if (
       e.releaseLine !== null &&
       record.kind === 'Time' &&
@@ -545,14 +566,24 @@ export async function assertInvoiceRestrictions(
   const first = rows.findIndex((r) => r.donorRestriction);
   if (first < 0) return;
   if (!(await isDraftOrSubmitting(doc))) return;
+  // The stage's tail is the core's at save and at posting; at the request
+  // the tool adds its own. core2 r169d (Product/UX words-core2-r169d):
+  // every invoice refusal for a restriction ends with it, and names the
+  // line "Line 1 (4110 - Individual contributions)".
+  const tail = opts.atRequest
+    ? ''
+    : doc.submitted
+    ? ' Nothing was posted.'
+    : ' Nothing was saved.';
+  const label = (i: number) =>
+    `Line ${i + 1} (${String(rows[i].account ?? '')})`;
+  const isReturn = Boolean((doc as unknown as { isReturn?: boolean }).isReturn);
   if ((await reportingPack(fyo)) !== US_NONPROFIT)
     throw new RestrictionError(
       'PACK_REQUIRED',
-      `${lineLabel(
-        doc,
-        first,
-        rows[first].account
-      )}: donor restrictions are for a company on the US nonprofit chart.`,
+      `${label(
+        first
+      )}: donor restrictions are for a company on the US nonprofit chart.${tail}`,
       { line: first, field: 'donorRestriction' }
     );
   const cache = new Map<string, AccountNode | null>();
@@ -561,15 +592,23 @@ export async function assertInvoiceRestrictions(
     const name = (row.donorRestriction as string) || '';
     if (!name) continue;
     const account = (row.account as string) || '';
-    const label = lineLabel(doc, i, account);
     const node = account ? await accountNode(fyo, account, cache) : null;
-    if (
-      doc.schemaName !== ModelNameEnum.SalesInvoice ||
-      node?.rootType !== 'Income'
-    )
+    // core2 r169d (Product/UX, core-dev): a purchase line, or a sales line
+    // off income (an edited line, an imported item), each in its words.
+    if (doc.schemaName !== ModelNameEnum.SalesInvoice)
       throw new RestrictionError(
         'RESTRICTION_NOT_ALLOWED',
-        `${label}: only an income line or net assets with donor restrictions can name a restriction ("${name}").`,
+        `${label(
+          i
+        )} is a purchase line: only a sales line on an income account can name a donor restriction ("${name}"). Remove the restriction from the line.${tail}`,
+        { line: i, field: 'donorRestriction', restriction: name }
+      );
+    if (node?.rootType !== 'Income')
+      throw new RestrictionError(
+        'RESTRICTION_NOT_ALLOWED',
+        `${label(
+          i
+        )} isn't on an income account: only a sales line on an income account can name a donor restriction ("${name}"). Remove the restriction, or put the line on an income account.${tail}`,
         { line: i, field: 'donorRestriction', restriction: name }
       );
     if (!records.has(name))
@@ -578,13 +617,16 @@ export async function assertInvoiceRestrictions(
     if (!record)
       throw new RestrictionError(
         'RESTRICTION_NOT_FOUND',
-        `${label}: donor restriction "${name}" doesn't exist.`,
+        `${label(i)}: donor restriction "${name}" doesn't exist.${tail}`,
         { line: i, field: 'donorRestriction', restriction: name }
       );
-    if (record.disabled)
+    // core2 r169d (the lead; Product/UX): retiring stops new money only. A
+    // gift line adds to it, so it is refused; a credit note's line takes
+    // from it (a refund of what's left), so it is not.
+    if (record.disabled && !isReturn)
       throw new RestrictionError(
         'RESTRICTION_DISABLED',
-        `${label}: donor restriction "${name}" is retired.`,
+        `${label(i)}: ${retiredWords(name)}${tail}`,
         { line: i, field: 'donorRestriction', restriction: name }
       );
   }
@@ -605,13 +647,7 @@ export async function assertInvoiceRestrictions(
   };
   // core-dev: the amounts, not the fields, so a pricing rule's or a
   // coupon's discount on a restricted line is refused too, and one that
-  // applies only after the request. The stage's tail is the core's at save
-  // and at posting; at the request the tool adds its own.
-  const tail = opts.atRequest
-    ? ''
-    : doc.submitted
-    ? ' Nothing was posted.'
-    : ' Nothing was saved.';
+  // applies only after the request.
   const isZero = (m: unknown) =>
     !m || (m as { isZero: () => boolean }).isZero();
   if (!isZero(invoice.getInvoiceDiscountAmount?.()))
@@ -659,7 +695,7 @@ export async function assertInvoiceRestrictions(
       }
     );
   // A gift only adds to its restriction; a return takes from it.
-  if (!invoice.isReturn || !invoice.getPosting) return;
+  if (!isReturn || !invoice.getPosting) return;
   const posting = await invoice.getPosting();
   const net = new Map<string, bigint>();
   for (const e of posting?.entries ?? []) {
@@ -684,11 +720,23 @@ export async function assertInvoiceRestrictions(
     const line = rows.findIndex((r) => r.donorRestriction === name);
     throw new RestrictionError(
       'RESTRICTION_EXCEEDED',
-      `${lineLabel(doc, line, rows[line].account)}: taking ${money(
-        -n
-      )} from "${name}" is more than is left on ${short.date} (${money(
-        short.left
-      )}).`,
+      // core2 r169d (Product/UX; the lead): the way out. The part already
+      // released sits without restriction now, so its refund comes from
+      // net assets without donor restrictions. With nothing left, it says
+      // so (core-dev's S4, Product/UX's words).
+      short.left > 0n
+        ? `${label(line)}: taking ${money(
+            -n
+          )} from "${name}" is more than is left on ${short.date} (${money(
+            short.left
+          )}). Take at most ${money(
+            short.left
+          )} from it on this line, and put the rest on a line without a restriction.${tail}`
+        : `${label(line)}: nothing is left in "${name}" on ${
+            short.date
+          }, so ${money(
+            -n
+          )} can't be taken from it. Remove the restriction from this line, and the refund comes from net assets without restrictions.${tail}`,
       { line, field: 'quantity', restriction: name, left: money(short.left) }
     );
   }

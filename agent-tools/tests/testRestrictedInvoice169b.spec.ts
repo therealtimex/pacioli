@@ -326,15 +326,16 @@ test("Q1 and the journal's checks: a purchase line, a retired restriction", asyn
   const p = await refused(() =>
     setLine('PurchaseInvoice', bill, 0, { donorRestriction: CAMP })
   );
+  const programs = String(
+    ((await getDoc('PurchaseInvoice', bill)) as Any).items[0].account
+  );
+  // core2 r169d: Product/UX's words-core2-r169d (2), with the tail.
   t.deepEqual(
+    [p?.code, p?.message],
     [
-      p?.code,
-      p?.message.endsWith(
-        `only an income line or net assets with donor restrictions can name a restriction ("${CAMP}").`
-      ),
-    ],
-    ['RESTRICTION_NOT_ALLOWED', true],
-    p?.message
+      'RESTRICTION_NOT_ALLOWED',
+      `Line 1 (${programs}) is a purchase line: only a sales line on an income account can name a donor restriction ("${CAMP}"). Remove the restriction from the line. Nothing was saved.`,
+    ]
   );
   // Even on an income account, a purchase line can't name one (Q1).
   const q = await refused(() =>
@@ -349,11 +350,29 @@ test("Q1 and the journal's checks: a purchase line, a retired restriction", asyn
     q?.message
   );
   const g = await invoice('2026-03-05', [['Gift', 1, '10.00']]);
+  // core2 r169d: a sales line off income (an edited line, an imported
+  // item; core-dev): its own opening and way out.
+  const off = await refused(() =>
+    setLine(SI, g, 0, { account: acc('2400'), donorRestriction: CAMP })
+  );
+  t.deepEqual(
+    [off?.code, off?.message],
+    [
+      'RESTRICTION_NOT_ALLOWED',
+      `Line 1 (${acc(
+        '2400'
+      )}) isn't on an income account: only a sales line on an income account can name a donor restriction ("${CAMP}"). Remove the restriction, or put the line on an income account. Nothing was saved.`,
+    ]
+  );
   const r = await refused(() => setLine(SI, g, 0, { donorRestriction: OLD }));
   t.deepEqual(
-    [r?.code, r?.message.endsWith(`donor restriction "${OLD}" is retired.`)],
-    ['RESTRICTION_DISABLED', true],
-    r?.message
+    [r?.code, r?.message],
+    [
+      'RESTRICTION_DISABLED',
+      `Line 1 (${acc(
+        '4110'
+      )}): donor restriction "${OLD}" is retired, so no new gift can name it. If this gift is for the same purpose, bring "${OLD}" back first; otherwise name the restriction the donor gave it for. Nothing was saved.`,
+    ]
   );
   t.end();
 });
@@ -602,11 +621,12 @@ test('(c) a partial return taking more than is left after a release: refused at 
     date: '2026-04-25',
     lines: [{ item: 'Gift', quantity: 3 }],
   });
+  // core2 r169d: Product/UX's way out (the lead's accounting call).
   t.ok(
     e.message.includes(
-      `line 1 (${acc(
+      `Line 1 (${acc(
         '4110'
-      )}): taking 300.00 from "${GALA}" is more than is left on 2026-04-25 (100.00).`
+      )}): taking 300.00 from "${GALA}" is more than is left on 2026-04-25 (100.00). Take at most 100.00 from it on this line, and put the rest on a line without a restriction. Nothing was saved.`
     ),
     e.message
   );
@@ -696,6 +716,192 @@ test("verifier-2's r169c probe: a gift posted then cancelled leaves the restrict
       (await names('released')).includes(FRESH),
     ],
     [true, false]
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* core2 r169d: retiring stops new money only; the 300 / 100 split     */
+/* ------------------------------------------------------------------ */
+
+const BUS = 'Bus fund (synthetic)';
+const SPLIT = 'Piano fund (synthetic)';
+const journal = async (date: string, lines: Record<string, unknown>[]) =>
+  (await write('create_draft_journal_entry', { date, lines })).name as string;
+let busGift = '';
+
+test('r169d setup: Bus fund receives 500 by journal and 200 by invoice, then is retired with 700 left', async (t) => {
+  await write('create_donor_restriction', {
+    name: BUS,
+    purpose: 'For the bus',
+  });
+  await postJournals([
+    await journal('2026-06-01', [
+      { account: bank, debit: '500.00' },
+      { account: acc('4110'), credit: '500.00', donorRestriction: BUS },
+    ]),
+  ]);
+  busGift = await gift('2026-06-01', 2, '100.00', BUS);
+  await approveOne(SI, busGift);
+  await submit(SI, busGift);
+  await write('update_donor_restriction', { name: BUS, disabled: true });
+  const r = await restriction(BUS);
+  t.deepEqual([r.disabled, r.left], [true, '700.00']);
+  t.end();
+});
+
+test('r169d: a new gift naming a retired restriction is refused, by journal and by invoice', async (t) => {
+  const e = await refusedTool('create_draft_journal_entry', {
+    date: '2026-06-02',
+    lines: [
+      { account: bank, debit: '50.00' },
+      { account: acc('4110'), credit: '50.00', donorRestriction: BUS },
+    ],
+  });
+  t.ok(
+    e.message.includes(
+      `donor restriction "${BUS}" is retired, so no new gift can name it. If this gift is for the same purpose, bring "${BUS}" back first; otherwise name the restriction the donor gave it for.`
+    ),
+    e.message
+  );
+  const g = await invoice('2026-06-02', [['Gift', 1, '50.00']]);
+  const r = await refused(() => setLine(SI, g, 0, { donorRestriction: BUS }));
+  t.equal(r?.code, 'RESTRICTION_DISABLED');
+  t.end();
+});
+
+test('r169d: a retired restriction releases what is left (the release tool drafts it, it posts)', async (t) => {
+  const rel = (
+    await write('create_draft_restriction_release', {
+      restriction: BUS,
+      amount: '300.00',
+      date: '2026-06-15',
+    })
+  ).journalEntry.name as string;
+  await postJournals([rel]);
+  t.equal((await restriction(BUS)).left, '400.00', '700 − 300');
+  t.end();
+});
+
+test('r169d: a refund of what is left posts, by journal and by credit note', async (t) => {
+  await postJournals([
+    await journal('2026-06-16', [
+      { account: acc('4110'), debit: '100.00', donorRestriction: BUS },
+      { account: bank, credit: '100.00' },
+    ]),
+  ]);
+  const cn = (await creditNote(busGift, 2, '2026-06-17')).name as string;
+  await approveOne(SI, cn);
+  t.equal(await submit(SI, cn), 'posted', 'the credit note of 200');
+  t.equal((await restriction(BUS)).left, '100.00', '400 − 100 − 200');
+  t.end();
+});
+
+test('r169d: nothing goes below zero on a retired one', async (t) => {
+  const e = await refusedTool('create_draft_restriction_release', {
+    restriction: BUS,
+    amount: '150.00',
+    date: '2026-06-20',
+  });
+  t.deepEqual(
+    [e.details?.reason, e.details?.left],
+    ['RESTRICTION_EXCEEDED', '100.00'],
+    e.message
+  );
+  const names = (
+    (await read('list_donor_restrictions', {})).restrictions as Any[]
+  ).map((r) => r.name);
+  t.ok(names.includes(BUS), 'retired with 100 left: still Open');
+  t.end();
+});
+
+test("the lead's 300 / 100-left split: a 300 return refused with the way out; followed (100 restricted + 200 without), it posts", async (t) => {
+  await write('create_donor_restriction', {
+    name: SPLIT,
+    purpose: 'For the piano',
+  });
+  const g = await gift('2026-07-01', 3, '100.00', SPLIT);
+  await approveOne(SI, g);
+  await submit(SI, g);
+  await postJournals([
+    (
+      await write('create_draft_restriction_release', {
+        restriction: SPLIT,
+        amount: '200.00',
+        date: '2026-07-05',
+      })
+    ).journalEntry.name as string,
+  ]);
+  const e = await refusedTool('create_draft_credit_note', {
+    invoiceType: SI,
+    invoice: g,
+    date: '2026-07-10',
+    lines: [{ item: 'Gift', quantity: 3 }],
+  });
+  t.ok(
+    e.message.includes(
+      `Line 1 (${acc(
+        '4110'
+      )}): taking 300.00 from "${SPLIT}" is more than is left on 2026-07-10 (100.00). Take at most 100.00 from it on this line, and put the rest on a line without a restriction. Nothing was saved.`
+    ),
+    e.message
+  );
+  // The way out: 1 × 100 naming it, 2 × 100 on a line without one.
+  const note = (await ((await getDoc(SI, g)) as Any).getReturnDoc()) as Any;
+  await note.set('date', '2026-07-10');
+  await (note.items as Doc[])[0].set('quantity', -1);
+  await note.append('items', {
+    item: 'Gift',
+    quantity: -2,
+    rate: fyo.pesa(100),
+    account: acc('4110'),
+  });
+  await note.sync();
+  await approveOne(SI, note.name);
+  t.equal(await submit(SI, note.name), 'posted');
+  t.deepEqual(
+    (await ledger(note.name)).filter((r) => r[0] === acc('4110')),
+    [
+      [acc('4110'), '100.00', '0.00', SPLIT],
+      [acc('4110'), '200.00', '0.00', null],
+    ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    '100 from the restriction; 200 from net assets without restrictions'
+  );
+  t.equal((await restriction(SPLIT)).left, '0.00');
+  t.end();
+});
+
+test('r169d (core-dev S4, Product/UX words): a credit note with nothing left says so, and where the refund comes from', async (t) => {
+  const ZERO = 'Organ fund (synthetic)';
+  await write('create_donor_restriction', {
+    name: ZERO,
+    purpose: 'For the organ',
+  });
+  const g = await gift('2026-08-01', 1, '100.00', ZERO);
+  await approveOne(SI, g);
+  await submit(SI, g);
+  await postJournals([
+    (
+      await write('create_draft_restriction_release', {
+        restriction: ZERO,
+        amount: '100.00',
+        date: '2026-08-05',
+      })
+    ).journalEntry.name as string,
+  ]);
+  const e = await refusedTool('create_draft_credit_note', {
+    invoiceType: SI,
+    invoice: g,
+    date: '2026-08-10',
+    lines: [{ item: 'Gift', quantity: 1 }],
+  });
+  t.ok(
+    e.message.includes(
+      `Line 1 (${acc(
+        '4110'
+      )}): nothing is left in "${ZERO}" on 2026-08-10, so 100.00 can't be taken from it. Remove the restriction from this line, and the refund comes from net assets without restrictions. Nothing was saved.`
+    ),
+    e.message
   );
   t.end();
 });
