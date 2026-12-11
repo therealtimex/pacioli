@@ -13,6 +13,7 @@ import { isOwnerSignIn, t } from '../lib/session';
 import { day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
+import { isLetterIssue, letterSentences } from '../lib/einvoiceSettings';
 import {
   EINVOICE_LIMIT,
   LIST_STATES,
@@ -96,7 +97,14 @@ const symbolWarning = computed(() => {
             template: t(`einv.symbolFault.${issues[0]}`),
           }),
         ]
-      : issues.map((i) => t(`einv.symbolIssue.${i}`));
+      : [
+          ...issues
+            .filter((i) => !isLetterIssue(i))
+            .map((i) => t(`einv.symbolIssue.${i}`)),
+          // core r116c: one sentence per letter fault, the series quoted,
+          // the shape cited once.
+          ...letterSentences(issues, settings.value?.series ?? '', t),
+        ];
   // ui r158 (Product/UX r158 S4-2): then whom to check with, and where the
   // pair is set: for the owner, a link to Settings (the template).
   return faults.join(' ');
