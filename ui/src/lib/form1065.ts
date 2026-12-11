@@ -6,12 +6,27 @@
  * the answer's shape, who sees the page, and the checks' names.
  */
 import { isUs } from './donors';
-import type { Form1120, Form1120Account, ScheduleLLine } from './form1120';
+import type { Form1120, ScheduleLLine } from './form1120';
+
+/** Schedule L's line; null figures: the preparer's (listed), with a note. */
+export type Form1065LLine = Omit<ScheduleLLine, 'beginning' | 'end'> & {
+  beginning: string | null;
+  end: string | null;
+  note?: string | null;
+};
 import type { PartnerType } from './api';
 import type { CompanyView } from './views';
 
 export const PARTNERSHIP = 'partnership';
 
+/** An account on a line; `by` only where the server says how it was placed. */
+export interface Form1065Account {
+  account: string;
+  accountNumber: string | null;
+  amount: string;
+  by?: string;
+  from?: string;
+}
 export interface Form1065Line {
   line: string;
   label: string;
@@ -19,7 +34,7 @@ export interface Form1065Line {
   /** null: listed, the preparer's. */
   amount: string | null;
   note: string | null;
-  accounts: Form1120Account[];
+  accounts: Form1065Account[];
 }
 export interface Form1065Check {
   check: string;
@@ -107,9 +122,15 @@ export interface Form1065 {
   outside: Form1120['outside'];
   unmapped: Form1120['unmapped'];
   scheduleL: {
-    lines: ScheduleLLine[];
+    lines: Form1065LLine[];
     unmapped: Form1120['scheduleL']['unmapped'];
-    tie: { note: string; ties: boolean };
+    tie: {
+      totalAssets: { beginning: string; end: string };
+      line14: { beginning: string; end: string };
+      line22: { beginning: string; end: string };
+      ties: boolean;
+      note: string;
+    };
   };
   scheduleM1: {
     lines: {

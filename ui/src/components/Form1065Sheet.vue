@@ -20,7 +20,6 @@ import { isOwnerSignIn, t } from '../lib/session';
 import { amt, day, num } from '../lib/format';
 import { scheduleCByKey } from '../lib/scheduleC';
 import { missBy, wayOf } from '../lib/form1120';
-import { typeKey } from '../lib/partners';
 import {
   AGENT_FIXES,
   CHECK_NAMES,
@@ -29,7 +28,6 @@ import {
   type Form1065Check,
   type Form1065Line,
 } from '../lib/form1065';
-import type { PartnerType } from '../lib/api';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 
@@ -38,16 +36,18 @@ const props = defineProps<{ f: Form1065 }>();
 const money = (v: string | null) =>
   v === null ? '' : amt(v, props.f.currency);
 const less = (v: string) => `(${money(v)})`;
-const byWords = (a: { by: string; from?: string }) =>
-  a.from ? t('scheduleC.by.group', { group: a.from }) : t(scheduleCByKey(a.by));
+const byWords = (a: { by?: string; from?: string }) =>
+  a.from
+    ? t('scheduleC.by.group', { group: a.from })
+    : a.by
+    ? t(scheduleCByKey(a.by))
+    : '';
 const zero = (v: string | null) => v === null || /^-?0(\.0+)?$/.test(v);
 const listed = (l: Form1065Line) => l.kind === 'listed' || l.amount === null;
 const owner = computed(() => isOwnerSignIn());
 const shortYear = computed(() => props.f.months !== 12);
 const pct = (p: string) =>
   t('sCorp.shareholders.pct', { percent: num(Number(p)) });
-const knownType = (p: string): p is PartnerType =>
-  p === 'general' || p === 'limited' || p === 'llc-member';
 
 /* ---- the checks (Product/UX words-r162) ---- */
 const checkName = (c: Form1065Check) =>
@@ -238,7 +238,7 @@ function onPlace(place: string, amount: string) {
                   >
                     <span class="wrap-anywhere">{{ a.account }}</span>
                     · <span class="tabular-nums">{{ money(a.amount) }}</span>
-                    <template v-if="a.by">
+                    <template v-if="byWords(a)">
                       ·
                       <span class="text-text-muted" data-test="by">{{
                         byWords(a)
@@ -479,7 +479,16 @@ function onPlace(place: string, amount: string) {
               <span class="form-1065-id font-semibold">{{ l.line }}</span
               >{{ ' ' }}<span lang="en">{{ l.label }}</span>
             </p>
-            <p class="grid grid-cols-2 gap-x-4 text-sm tabular-nums">
+            <p
+              v-if="l.beginning === null || l.end === null"
+              class="text-sm"
+              data-test="listed"
+            >
+              <Badge variant="warning" size="compact">{{
+                t('scheduleC.listed')
+              }}</Badge>
+            </p>
+            <p v-else class="grid grid-cols-2 gap-x-4 text-sm tabular-nums">
               <span data-test="beginning"
                 ><span class="block text-xs text-text-muted">{{
                   t('f1120.col.beginning')
@@ -492,6 +501,14 @@ function onPlace(place: string, amount: string) {
                 }}</span
                 >{{ l.less ? less(l.end) : money(l.end) }}</span
               >
+            </p>
+            <p
+              v-if="l.note"
+              class="text-xs text-text-muted wrap-anywhere"
+              lang="en"
+              data-test="note"
+            >
+              {{ l.note }}
             </p>
             <ul
               v-if="l.accounts.length"
@@ -646,11 +663,8 @@ function onPlace(place: string, amount: string) {
             >{{ t('f1065.k1.notRecorded') }}</Badge
           >
         </h3>
-        <p class="text-sm" data-test="item-g">
-          <template v-if="knownType(k.partnerType)"
-            >{{ t(typeKey(k.partnerType)) }} ·
-          </template>
-          <span class="text-text-muted" lang="en">{{ k.itemG }}</span>
+        <p class="text-sm text-text-muted" lang="en" data-test="item-g">
+          {{ k.itemG }}
         </p>
         <div class="overflow-x-auto">
           <table class="w-full text-sm tabular-nums" data-test="item-j">
