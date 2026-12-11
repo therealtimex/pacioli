@@ -200,7 +200,7 @@ test('(3) a cancel: a program switched off by hand stays off (#82 S4 2)', async 
       used: 0,
       maximumUse: null,
       message:
-        "Loyalty program Paused (synthetic) stays switched off: it wasn't switched off by its use limit, so the cancel doesn't switch it on. One use came back (0 used, no limit); switch it on with update_loyalty_program if it should run.",
+        "Loyalty program Paused (synthetic) stays switched off: it wasn't switched off by its use limit, so the cancel doesn't switch it on. One use came back (0 used, no limit). If the owner wants it running again, switch it on with update_loyalty_program.",
     },
     'stays off, said so'
   );

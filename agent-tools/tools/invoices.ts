@@ -1605,6 +1605,6 @@ async function cancelledProgramWords(fyo: Fyo, before: ProgramBefore) {
     ? before.enabled
       ? `Loyalty program ${before.name} stays on; one use came back (${uses}).`
       : `Loyalty program ${before.name} is switched back on: its use limit had switched it off, and one use came back (${uses}).`
-    : `Loyalty program ${before.name} stays switched off: it wasn't switched off by its use limit, so the cancel doesn't switch it on. One use came back (${uses}); switch it on with update_loyalty_program if it should run.`;
+    : `Loyalty program ${before.name} stays switched off: it wasn't switched off by its use limit, so the cancel doesn't switch it on. One use came back (${uses}). If the owner wants it running again, switch it on with update_loyalty_program.`;
   return { name: before.name, enabledBefore: before.enabled, enabled, used, maximumUse: limit, message };
 }
