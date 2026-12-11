@@ -154,10 +154,11 @@
 # testRestrictedInvoice169b (#90, restricted sales-invoice lines, core2 r169b); 428 with
 # testInvoiceRestriction219 (#90, a sales line's restriction by tool, agent r219); 429 with
 # testCreditNoteSplit220 (#90, a credit note's restricted part by amount, agent r220); 430 with
-# testRefusalCodes222 (codes for the sales-invoice line refusals, agent r222).
+# testRefusalCodes222 (codes for the sales-invoice line refusals, agent r222); 431 with
+# testSgStatements120 (#120 SG2, Singapore's chart in the cash flow and equity).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=430
+MIN_SPEC_FILES=431
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

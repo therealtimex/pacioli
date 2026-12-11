@@ -10,7 +10,7 @@
  *      by the agent tool set_statement_classification);
  *   2. the chart's rule: by account number for the TT133 chart (the longest
  *      prefix), by group name for the Standard chart and the charts built on
- *      it (India's);
+ *      it (India's), and for Singapore's (#120 SG2);
  *   3. the account type (cash flow only).
  *
  * A setting or rule on a group covers every account under it, unless an
@@ -307,6 +307,17 @@ const CASH_FLOW_BY_NAME: Record<string, CashFlowClass> = {
   'Fixed Assets': cf('investing', 'fixedAssets'),
   'Current Assets': cf('operating', 'otherReceivables'),
   'Current Liabilities': cf('operating', 'otherPayables'),
+  // #120 SG2: Singapore's chart (fixtures/verified/sg.json), by its own
+  // names. No other chart has them. Its Prepayments (under Loans and
+  // Advances-Assets) stay with Current assets, as other receivables.
+  'Current assets': cf('operating', 'otherReceivables'),
+  'Current liabilities': cf('operating', 'otherPayables'),
+  'Loans-Current': cf('financing', 'borrowings'),
+  'Loans-Non Current': cf('financing', 'borrowings'),
+  Shares: cf('investing', 'investments'),
+  'Non-Fixed Assets': cf('investing', 'investments'),
+  'Provision and Accruals': cf('operating', 'accruals'),
+  'Deferred Tax Liabilities': cf('operating', 'taxes'),
 };
 
 const eq = (
@@ -329,6 +340,12 @@ const EQUITY_BY_NAME: Record<string, EquityClass> = {
   'Capital Account': eq('capital', 'contributions'),
   'Shareholders Funds': eq('capital', 'contributions'),
   'Reserves and Surplus': eq('retainedEarnings', 'other'),
+  // #120 SG2: Singapore's chart, Equity root. Share Capital is also the
+  // UAE chart's (fixtures/verified/ae.json), which it moves from Other
+  // equity to Capital.
+  'Share Capital': eq('capital', 'contributions'),
+  'Proposed Dividends': eq('retainedEarnings', 'distributions'),
+  'Current Year Earnings': eq('retainedEarnings', 'other'),
 };
 
 /** TT133 (fixtures/verified/vn.json), by account number prefix. */
