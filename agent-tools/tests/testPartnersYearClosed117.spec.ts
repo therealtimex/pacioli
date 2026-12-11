@@ -362,6 +362,84 @@ test('core r121b (core-verify r90 S4, R90a): partners recorded from the year-end
   t.end();
 });
 
+test('core r122 (after core2 r163): a long first year 2025-10-15..2026-12-31, closed whole: a 2025-11-20 entry is in that closed year (not before it); a 2025-09-30 one is before it; the draft tools say the same', async (t) => {
+  const h = await company('partnership', false, '2025');
+  const settings = await h.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await settings.setAndSync('fiscalYearStart', parseCalendarDate('2025-10-15'));
+  await settings.setAndSync('fiscalYearEnd', parseCalendarDate('2026-12-31'));
+  await shares(h, '2025-01-01');
+  await je(h, '2025-11-01', [
+    ['Bank', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+  const posted = await je(h, '2025-11-05', [
+    ['Bank', 70, 0],
+    ['Sales', 0, 70],
+  ]);
+  await close(h, '2026-12-31');
+  const inside = await je(
+    h,
+    '2025-11-20',
+    [
+      ['Bank', 50, 0],
+      ['Sales', 0, 50],
+    ],
+    false
+  );
+  t.equal(
+    (await caught(inside.submit()))?.message,
+    `Journal Entry ${String(
+      inside.name
+    )} is dated 2025-11-20, in the year to 2026-12-31, which is closed. Its close moved the year's result and the partners' drawings into their capital by their shares, and this entry would change them afterwards, so it can't be posted. If it belongs to that year, an approver cancels the close, approves this entry, then closes the year again. If its date is wrong, date it correctly and ask for approval again. Nothing was posted.`,
+    'posting 2025-11-20: in the long closed year, its own words'
+  );
+  t.equal(
+    (await caught(posted.cancel()))?.message?.includes(
+      'is dated 2025-11-05, in the year to 2026-12-31, which is closed.'
+    ),
+    true,
+    'cancelling a 2025-11-05 entry: the same'
+  );
+  const before = await je(
+    h,
+    '2025-09-30',
+    [
+      ['Bank', 40, 0],
+      ['Sales', 0, 40],
+    ],
+    false
+  );
+  t.equal(
+    (await caught(before.submit()))?.message,
+    `Journal Entry ${String(
+      before.name
+    )} is dated 2025-09-30, before the closed year to 2026-12-31, and it would change the partners' capital that year started with, so it can't be posted. If its date is wrong, date it correctly and ask for approval again. If it's right, an approver cancels the close, approves this entry, closes the year it falls in, then closes the year to 2026-12-31 again. Nothing was posted.`,
+    'posting 2025-09-30: before it'
+  );
+  const bank = await accountOf(h, { accountType: 'Bank' });
+  const draft = (await caught(
+    invokeAgentTool(h, 'draft_partner_distribution', {
+      idempotencyKey: 'partners-year-closed-122-1',
+      agentId: 'partner-agent',
+      reason: 'issue 100 test',
+      party: A,
+      amount: '10',
+      date: '2025-11-20',
+      bankAccount: bank,
+    })
+  )) as Any;
+  t.equal(
+    String(draft?.message).startsWith(
+      `A distribution to ${A} is dated 2025-11-20, in the year to 2026-12-31, which is closed.`
+    ),
+    true,
+    `drafting on 2025-11-20 (agent-dev's words): in the closed year — ${String(
+      draft?.message
+    ).slice(0, 120)}`
+  );
+  t.end();
+});
+
 test('core r120 (core-dev-2’s cost S4): partnersClosedYears’ answers, pinned before its queries change', async (t) => {
   const h = await company('partnership', false, '2024');
   await shares(h, '2024-01-01');

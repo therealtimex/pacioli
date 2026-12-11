@@ -19,6 +19,7 @@ import { companyToday } from 'models/companyTimeZone';
 import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
 import {
   beforeClosedYears,
+  beforeClosedYearsOn,
   PARTNERS_YEAR_CLOSED,
   partnersClosedYears,
 } from 'models/closing/partnersYearClosed';
@@ -211,11 +212,12 @@ async function requirePartner(
 export function closedYearDraftWords(
   label: string,
   date: string,
-  closedYears: string[]
+  closedYears: string[],
+  // core r122: the model's answer (beforeClosedYearsOn) from the tools.
+  before = beforeClosedYears(date, closedYears)
 ): string {
   const one = closedYears.length === 1;
-  if (beforeClosedYears(date, closedYears))
-    return beforeClosedYearDraftWords(label, date, closedYears);
+  if (before) return beforeClosedYearDraftWords(label, date, closedYears);
   const years = one
     ? closedYears[0]
     : `${closedYears.slice(0, -1).join(', ')} and ${
@@ -283,7 +285,12 @@ async function requireYearOpen(
       : `A guaranteed payment to ${party}`;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
-    closedYearDraftWords(label, date, closedYears),
+    closedYearDraftWords(
+      label,
+      date,
+      closedYears,
+      await beforeClosedYearsOn(fyo, date, closedYears)
+    ),
     { field: 'date', reason: PARTNERS_YEAR_CLOSED, date, closedYears }
   );
 }

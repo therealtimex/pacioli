@@ -24,6 +24,7 @@ import {
   PARTNERS_DRAWINGS,
 } from 'models/partnership/accounts';
 import { postingAccountsOf } from 'models/posting/disabledAccounts';
+import { fiscalYearStartOn } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
 
 export const PARTNERS_YEAR_CLOSED = 'PARTNERS_YEAR_CLOSED';
@@ -67,12 +68,25 @@ export async function partnersClosedYears(
 }
 
 /**
- * core r120 (core-verify r85 S4-3): whether `day` is before the first of
- * `closedYears` (the year ends from `day` on, sorted). core r120b
- * (core-verify r88 S3-1): the year starts as yearEnd's fiscalYearEndingOn
- * reads it, the day after its end with the year one less (the year to
- * 2025-02-28 starts 2024-03-01). Kept here, not imported, so the gate's
- * imports stay light.
+ * core r122: whether `day` is before the first of `closedYears` (the year
+ * ends from `day` on, sorted), its start read from the one fiscal-year
+ * model (core2 r163), so a stated first year of another length starts
+ * where its close took it from (yearEnd's fiscalYearEndingOn).
+ */
+export async function beforeClosedYearsOn(
+  fyo: Fyo,
+  day: string,
+  closedYears: string[]
+): Promise<boolean> {
+  if (!closedYears.length) return false;
+  return day < (await fiscalYearStartOn(fyo, closedYears[0]));
+}
+
+/**
+ * The same for 12-month years only, without the company (core r120b:
+ * the day after the year end, a year earlier). For pure callers that
+ * aren't given the answer; the gate, request, approve and the draft
+ * tools pass `beforeClosedYearsOn`'s.
  */
 export function beforeClosedYears(day: string, closedYears: string[]): boolean {
   if (!closedYears.length) return false;
@@ -119,7 +133,13 @@ export async function partnersYearClosedFor(
   return {
     date: day,
     closedYears,
-    words: partnersYearClosedWords(label, day, closedYears, action),
+    words: partnersYearClosedWords(
+      label,
+      day,
+      closedYears,
+      action,
+      await beforeClosedYearsOn(doc.fyo, day, closedYears)
+    ),
   };
 }
 
@@ -139,14 +159,14 @@ export function partnersYearClosedWords(
   label: string,
   date: string,
   closedYears: string[],
-  action: 'submit' | 'cancel'
+  action: 'submit' | 'cancel',
+  before = beforeClosedYears(date, closedYears)
 ): string {
   // Product/UX on words-r117 (S3-1): the way that keeps the books true comes
   // first; re-dating only when the date is the mistake, and never for a
   // cancel.
   const one = closedYears.length === 1;
-  if (beforeClosedYears(date, closedYears))
-    return beforeWords(label, date, closedYears, action);
+  if (before) return beforeWords(label, date, closedYears, action);
   const cancelCloses = one
     ? 'cancels the close'
     : 'cancels those closes, the latest first';
