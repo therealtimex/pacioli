@@ -1028,19 +1028,48 @@ export async function form1120Summary(
       fields: ['role'],
       filters: { name: party },
     })) as Record<string, unknown>[];
-    const invoiced = async (schema: string) =>
-      (
+    // core2 r157 (Product/UX on tools r165, verifier-2's r164 S4-2; one
+    // rule with the Form 1120-S): a submitted, uncancelled invoice dated
+    // in the tax year, or one of any earlier date still open at the
+    // year's end (the party's trade account still owing that way then).
+    const invoiced = async (
+      schema: string,
+      owing: 'Payable' | 'Receivable'
+    ) => {
+      const dates = (
         (await fyo.db.getAllRaw(schema, {
-          fields: ['name'],
+          fields: ['date'],
           filters: { party, submitted: true, cancelled: false } as never,
-          limit: 1,
-        })) as unknown[]
-      ).length > 0;
+        })) as Record<string, unknown>[]
+      ).map((r) => new Date(String(r.date)).toISOString().slice(0, 10));
+      if (dates.some((d) => d >= fromDate && d <= toDate)) return true;
+      if (!dates.some((d) => d < fromDate)) return false;
+      const trade = [...chart.values()]
+        .filter((x) => x.accountType === owing)
+        .map((x) => x.name);
+      if (!trade.length) return false;
+      let open = 0n;
+      for (const r of (await fyo.db.getAllRaw(
+        ModelNameEnum.AccountingLedgerEntry,
+        {
+          fields: ['date', 'debit', 'credit'],
+          filters: { reverted: false, party, account: ['in', trade] },
+        }
+      )) as Record<string, unknown>[]) {
+        if (new Date(String(r.date)).toISOString().slice(0, 10) > toDate)
+          continue;
+        const d = toCents(fyo.pesa(String(r.debit ?? 0)).round(2));
+        const c = toCents(fyo.pesa(String(r.credit ?? 0)).round(2));
+        open += owing === 'Payable' ? c - d : d - c;
+      }
+      return open > 0n;
+    };
     const supplier =
       row?.role === 'Supplier' ||
-      (await invoiced(ModelNameEnum.PurchaseInvoice));
+      (await invoiced(ModelNameEnum.PurchaseInvoice, 'Payable'));
     const customer =
-      row?.role === 'Customer' || (await invoiced(ModelNameEnum.SalesInvoice));
+      row?.role === 'Customer' ||
+      (await invoiced(ModelNameEnum.SalesInvoice, 'Receivable'));
     return supplier && customer
       ? ', a supplier and a customer in these books,'
       : supplier
@@ -1100,6 +1129,69 @@ export async function form1120Summary(
         `${c.account}|${c.party}`,
         (endDebit.get(`${c.account}|${c.party}`) ?? 0n) + c.amount
       );
+  // core2 r157 (verifier-2's r155 S3-1, Product/UX's answer): money a
+  // party paid back in the year on a payable named for distributions (a
+  // credit naming them in an entry that brings in cash and touches no
+  // equity) returns what was carried in for them, after the year's
+  // declarations took theirs, oldest first, at most what is carried (more
+  // is a credit owed back to them, not line 3). It goes on line 3.
+  const dayOf = (v: unknown) => new Date(String(v)).toISOString().slice(0, 10);
+  const centsOf = (v: unknown) => toCents(fyo.pesa(String(v ?? 0)).round(2));
+  const returnsOf = new Map<
+    string,
+    { date: string; referenceName: string; amount: bigint }[]
+  >();
+  for (const key of new Set(carriedIn.map((c) => `${c.account}|${c.party}`))) {
+    const [account, party] = key.split('|');
+    const net = new Map<string, { date: string; amount: bigint }>();
+    for (const r of (await fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['date', 'debit', 'credit', 'referenceName'],
+        filters: { reverted: false, account, party, date: ['>=', fromDate] },
+        orderBy: ['date', 'created'],
+        order: 'asc',
+      }
+    )) as Record<string, unknown>[]) {
+      const d = dayOf(r.date);
+      if (d > toDate) continue;
+      const ref = String(r.referenceName);
+      const had = net.get(ref) ?? { date: d, amount: 0n };
+      had.amount += centsOf(r.credit) - centsOf(r.debit);
+      net.set(ref, had);
+    }
+    const found: { date: string; referenceName: string; amount: bigint }[] = [];
+    for (const [ref, { date, amount }] of net) {
+      if (amount <= 0n) continue;
+      const rows = (await fyo.db.getAllRaw(
+        ModelNameEnum.AccountingLedgerEntry,
+        {
+          fields: ['account', 'debit', 'credit'],
+          filters: { reverted: false, referenceName: ref },
+        }
+      )) as Record<string, unknown>[];
+      const equity = rows.some(
+        (o) => chart.get(String(o.account))?.rootType === 'Equity'
+      );
+      const cashIn = rows.some(
+        (o) =>
+          centsOf(o.debit) > centsOf(o.credit) &&
+          ['Cash', 'Bank', 'Receivable'].includes(
+            chart.get(String(o.account))?.accountType ?? ''
+          )
+      );
+      if (!equity && cashIn) found.push({ date, referenceName: ref, amount });
+    }
+    if (found.length) returnsOf.set(key, found);
+  }
+  const returned: {
+    account: string;
+    party: string;
+    date: string;
+    referenceName: string;
+    amount: bigint;
+    of: typeof carriedIn;
+  }[] = [];
   const stillOut: typeof carriedIn = [];
   for (const key of new Set(carriedIn.map((c) => `${c.account}|${c.party}`))) {
     const left = carriedIn
@@ -1112,6 +1204,23 @@ export async function form1120Summary(
         return { ...c, amount: c.amount - t };
       })
       .filter((c) => c.amount > 0n);
+    // core2 r157: then the year's returns, each from the oldest left.
+    for (const r of returnsOf.get(key) ?? []) {
+      let want = r.amount;
+      const of: typeof carriedIn = [];
+      for (let i = left.length - 1; i >= 0 && want > 0n; i--) {
+        if (left[i].amount <= 0n) continue;
+        const t = left[i].amount < want ? left[i].amount : want;
+        of.push({ ...left[i], amount: t });
+        left[i] = { ...left[i], amount: left[i].amount - t };
+        want -= t;
+      }
+      const got = r.amount - want;
+      if (got > 0n) {
+        const [account, party] = key.split('|');
+        returned.push({ account, party, ...r, amount: got, of });
+      }
+    }
     // newest first: trim the oldest (the list's end) down to the end debit.
     let over =
       left.reduce((t, c) => t + c.amount, 0n) - (endDebit.get(key) ?? 0n);
@@ -1144,6 +1253,45 @@ export async function form1120Summary(
    * difference from Schedule L line 25 the return counts in another year
    * than the books; "Line 8 is … less/more" only when they are all of it.
    */
+  // core2 r157: each return on line 3, with Product/UX's words.
+  for (const r of returned) {
+    const from = carriedIn.filter(
+      (c) =>
+        c.account === r.account &&
+        c.party === r.party &&
+        r.of.some((o) => o.referenceName === c.referenceName)
+    );
+    const byDate = [...from].sort((a, b) => a.date.localeCompare(b.date));
+    const years = [...new Set(byDate.map((c) => taxYearOfDay(c.date)))];
+    const lines = [
+      ...new Set(byDate.map((c) => (c.kind === 'property' ? '5c' : '5a'))),
+    ].sort();
+    const note = `${formatOwnerAmount(
+      fromCents(r.amount)
+    )} of the ${formatOwnerAmount(fromCents(sumOf(from)))} paid in ${andList(
+      years.map(String)
+    )} beyond what was declared (${andList([
+      ...new Set(byDate.map((c) => c.referenceName)),
+    ])}) was returned on ${r.date} (${r.referenceName}). ${andList(
+      years.map((y) => `${y}'s`)
+    )} ${lineWords(
+      lines
+    )} counted it as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.`;
+    m2.set('3', (m2.get('3') ?? 0n) + r.amount);
+    items.push({
+      line: '3',
+      date: r.date,
+      account: r.account,
+      amount: fromCents(r.amount),
+      party: r.party,
+      referenceType: ModelNameEnum.JournalEntry,
+      referenceName: r.referenceName,
+      against: [],
+      remark: remarks.get(r.referenceName) ?? null,
+      note,
+    });
+  }
+  const returnedTotal = sumOf(returned);
   const tieWords = (difference: bigint) => {
     const less = [
       beyondTotal
@@ -1164,26 +1312,54 @@ export async function form1120Summary(
     ].filter(Boolean);
     // core2 r155 (Product/UX's (a), condition 3): what line 1 carried and
     // this year declared closes here: no difference, said once.
-    const closes = earlierTotal
-      ? `The ${formatOwnerAmount(
-          fromCents(earlierTotal)
-        )} carried in line 1 closes here: it was declared on ${andList(
-          [...earlierDates].sort()
-        )} (${andList(earlierRefs)}) and isn't counted again in ${lineWords(
-          [...earlierLines].sort()
-        )}.`
-      : '';
+    // core2 r157 (Product/UX): a return closes like a declaration; both
+    // in one year, one sentence naming both.
+    const declaredPart = `declared on ${andList(
+      [...earlierDates].sort()
+    )} (${andList(earlierRefs)}) and isn't counted again in ${lineWords(
+      [...earlierLines].sort()
+    )}`;
+    const returnedPart = `returned on ${andList(
+      [...new Set(returned.map((r) => r.date))].sort()
+    )} (${andList([
+      ...new Set(returned.map((r) => r.referenceName)),
+    ])}) and is added back on line 3`;
+    const closes =
+      earlierTotal && returnedTotal
+        ? `The ${formatOwnerAmount(
+            fromCents(earlierTotal + returnedTotal)
+          )} carried in line 1 closes here: ${formatOwnerAmount(
+            fromCents(earlierTotal)
+          )} was ${declaredPart}, and ${formatOwnerAmount(
+            fromCents(returnedTotal)
+          )} was ${returnedPart}.`
+        : earlierTotal
+        ? `The ${formatOwnerAmount(
+            fromCents(earlierTotal)
+          )} carried in line 1 closes here: it was ${declaredPart}.`
+        : returnedTotal
+        ? `The ${formatOwnerAmount(
+            fromCents(returnedTotal)
+          )} carried in line 1 closes here: it was ${returnedPart}.`
+        : '';
     const net = -(beyondTotal + sumOf(stillOut));
+    const whole = net === difference;
     const lead = !less.length
       ? ''
-      : net === difference
+      : whole
       ? `Line 8 is ${formatOwnerAmount(
           fromCents(-net)
         )} less than Schedule L line 25: ${less.join(' ')}`
       : `Part of it: ${less.join(' ')}`;
     return {
       named: less.length > 0,
-      reasons: [lead, closes].filter(Boolean),
+      note: [lead, closes].filter(Boolean),
+      // core2 r157 (Product/UX's r156 S4): the page shows the difference
+      // itself, so the reasons give the cause without "Line 8 is X less
+      // than Schedule L line 25:" ("Part of it:" stays).
+      reasons: [...(less.length && whole ? less : [lead]), closes].filter(
+        Boolean
+      ),
     };
   };
   for (const m of moves) {
@@ -1757,7 +1933,7 @@ export async function form1120Summary(
           m2Tie.named
             ? 'Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced.'
             : 'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
-          ...m2Tie.reasons,
+          ...m2Tie.note,
         ].join(' '),
         reasons: m2Tie.reasons,
       },
