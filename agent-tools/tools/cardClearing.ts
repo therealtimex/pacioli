@@ -235,6 +235,36 @@ async function draftPayouts(
   return out.sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
+/**
+ * agent r208 (ui r119 S3-1, verifier-2): a drafted payout's latest approval
+ * to post it, so a page can say "approved: post it" per payout. `status` as
+ * decided; `effectiveStatus` as get_approval reads it now (a draft changed
+ * after approval reads stale, so "post it" is never offered for it). Null:
+ * never asked.
+ */
+async function payoutApproval(
+  fyo: Fyo,
+  name: string
+): Promise<{ id: string; status: string; effectiveStatus: string } | null> {
+  // Imported here, not at the top: approvals reaches the journal tools,
+  // which this module imports.
+  const { describeApproval, listApprovalRecords } = await import(
+    '../approvals'
+  );
+  const [latest] = (
+    await listApprovalRecords(fyo, { schemaName: JOURNAL_ENTRY, name })
+  ).filter((a) => (a.action ?? 'submit') === 'submit');
+  if (!latest) return null;
+  const v = (await describeApproval(fyo, latest)) as {
+    effectiveStatus: string;
+  };
+  return {
+    id: latest.id,
+    status: latest.status,
+    effectiveStatus: v.effectiveStatus,
+  };
+}
+
 type Day = { date: string; taken: Units; waiting: Units };
 
 /**
@@ -334,7 +364,7 @@ export const getCardClearingTool: ReadTool = {
   name: 'get_card_clearing',
   kind: 'read',
   description:
-    "#74 (agent r200): card takings waiting on a clearing account (a Bank-type account holding card money until the processor's payout reaches the bank). Give `clearingAccount` or a Bank-type payment `method`, and optionally `asOf` (default the company's today). Returns `balance` (posted, on asOf), `days`: each day money was taken on the account (posted debits), oldest first, with `taken` and `waiting` once the posted payouts and refunds (credits) are taken off the oldest days first; `oldestWaiting` and `oldestWaitingDays` (its age on asOf, null when nothing waits); and `draftPayouts`: payouts drafted on it, not yet posted (name, date, gross), with `availableForPayout`: the lowest balance from asOf onward (a payout dated later has already taken its money), less them, never below 0 (agent r201). Reads the ledger only; posts nothing.",
+    "#74 (agent r200): card takings waiting on a clearing account (a Bank-type account holding card money until the processor's payout reaches the bank). Give `clearingAccount` or a Bank-type payment `method`, and optionally `asOf` (default the company's today). Returns `balance` (posted, on asOf), `days`: each day money was taken on the account (posted debits), oldest first, with `taken` and `waiting` once the posted payouts and refunds (credits) are taken off the oldest days first; `oldestWaiting` and `oldestWaitingDays` (its age on asOf, null when nothing waits); and `draftPayouts`: payouts drafted on it, not yet posted (name, date, gross, and `approval`: its latest approval to post it, {id, status, effectiveStatus} as get_approval reads it, or null when never asked; agent r208), with `availableForPayout`: the lowest balance from asOf onward (a payout dated later has already taken its money), less them, never below 0 (agent r201). Reads the ledger only; posts nothing.",
   input: readInput,
   async run(ctx, args: ReadInput) {
     const { fyo } = ctx;
@@ -357,11 +387,14 @@ export const getCardClearingTool: ReadTool = {
       })),
       oldestWaiting: oldest?.date ?? null,
       oldestWaitingDays: oldest ? daysBetween(oldest.date, asOf) : null,
-      draftPayouts: st.drafts.map((x) => ({
-        name: x.name,
-        date: x.date,
-        gross: formatUnits(x.gross, d),
-      })),
+      draftPayouts: await Promise.all(
+        st.drafts.map(async (x) => ({
+          name: x.name,
+          date: x.date,
+          gross: formatUnits(x.gross, d),
+          approval: await payoutApproval(fyo, x.name),
+        }))
+      ),
       availableForPayout: formatUnits(
         st.lowest - st.drafted > ZERO ? st.lowest - st.drafted : ZERO,
         d
