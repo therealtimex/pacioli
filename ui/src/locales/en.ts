@@ -5372,7 +5372,8 @@ export default language({
     'restrictions.form.reason': 'Donor restriction, set on the Donor restrictions page',
     'restrictions.releaseCard.facts': 'Releases {amount} from “{restriction}” on {date}: {leftNow} is left now, {leftAfter} after this release. The {amount} moves from net assets with donor restrictions to net assets without donor restrictions. Total net assets stay the same.',
     'restrictions.releaseCard.more': 'Together they come to more than is left after this release, so whichever posts last will be refused.',
-    'restrictions.releaseCard.others.one': 'Another release of {amount} from it is waiting for approval.',
+    'restrictions.releaseCard.another': 'Another release of {amount} from it is waiting for approval.',
+    'restrictions.releaseCard.others.one': '{count} other release ({amount}) from it is waiting for approval.',
     'restrictions.releaseCard.others.other': '{count} other releases ({amount}) from it are waiting for approval.',
     'restrictions.release.waitsNote':
       'This makes a draft. It waits for approval and posts only once approved.',

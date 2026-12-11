@@ -5,7 +5,8 @@
  * amount from the restriction on its date, what's left now and after it,
  * that it moves the amount between the two classes of net assets and the
  * total stays the same; then the other release drafts waiting on the same
- * restriction, and when together they come to more than is left after
+ * restriction ("Another release …" for one, Product/UX's words; the
+ * plural for more), and when together they come to more than is left after
  * this one (whichever posts last is refused).
  */
 import { computed } from 'vue';
@@ -48,9 +49,11 @@ const others = computed(() => props.release.otherPending);
       data-test="release-card-others"
     >
       {{
-        tn('restrictions.releaseCard.others', others.count, {
-          amount: m(others.amount),
-        })
+        others.count === 1
+          ? t('restrictions.releaseCard.another', { amount: m(others.amount) })
+          : tn('restrictions.releaseCard.others', others.count, {
+              amount: m(others.amount),
+            })
       }}
       <strong
         v-if="others.moreThanLeftAfter"

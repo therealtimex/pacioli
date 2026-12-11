@@ -5284,6 +5284,7 @@ export default language({
     'restrictions.form.reason': 'Hạn chế của nhà tài trợ, đặt trên trang Hạn chế của nhà tài trợ',
     'restrictions.releaseCard.facts': 'Giải phóng {amount} từ “{restriction}” vào ngày {date}: hiện còn {leftNow}, sau lần giải phóng này còn {leftAfter}. Khoản {amount} chuyển từ tài sản thuần có hạn chế của nhà tài trợ sang tài sản thuần không có hạn chế của nhà tài trợ. Tổng tài sản thuần không đổi.',
     'restrictions.releaseCard.more': 'Cộng lại, các khoản này nhiều hơn số còn lại sau lần giải phóng này, nên khoản nào được ghi sổ sau cùng sẽ bị từ chối.',
+    'restrictions.releaseCard.another': 'Còn 1 lần giải phóng khác ({amount}) từ hạn chế này đang chờ duyệt.',
     'restrictions.releaseCard.others.other': 'Còn {count} lần giải phóng khác ({amount}) từ hạn chế này đang chờ duyệt.',
     'restrictions.release.waitsNote':
       'Thao tác này tạo một bản nháp. Bản nháp chờ duyệt và chỉ được ghi sổ khi đã duyệt.',

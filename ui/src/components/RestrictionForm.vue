@@ -77,6 +77,8 @@ const id = (f: string) => releaseId(scope.value, `form-${f}`);
 const issueAt = (f: RestrictionFormField) =>
   issue.value?.field === f ? issue.value : null;
 const isTime = computed(() => form.value.kind === 'Time');
+/** A checkbox's new state (shown from `form`, as SCorpCard does). */
+const checkedOf = (e: Event) => !!(e.target as HTMLInputElement).checked;
 
 onMounted(
   () => void focusAfter(`#${id(creating.value ? 'name' : 'purpose')}`)
@@ -187,8 +189,9 @@ async function save() {
           class="flex items-start gap-2 text-sm"
         >
           <input
-            v-model="form.kind"
             type="radio"
+            :checked="form.kind === k"
+            @change="form.kind = k"
             :name="id('kind')"
             :value="k"
             class="mt-1"
@@ -245,8 +248,9 @@ async function save() {
       <div class="space-y-1 sm:col-span-2" data-field="longLivedAssets">
         <label class="flex items-start gap-2 text-sm font-medium">
           <input
-            v-model="form.longLivedAssets"
             type="checkbox"
+            :checked="form.longLivedAssets"
+            @change="form.longLivedAssets = checkedOf($event)"
             class="mt-1"
             :aria-describedby="id('longLived-hint')"
             data-test="restriction-form-long-lived"
@@ -264,8 +268,9 @@ async function save() {
       >
         <label class="flex items-start gap-2 text-sm font-medium">
           <input
-            v-model="form.disabled"
             type="checkbox"
+            :checked="form.disabled"
+            @change="form.disabled = checkedOf($event)"
             class="mt-1"
             :aria-describedby="id('retired-hint')"
             data-test="restriction-form-retired"
