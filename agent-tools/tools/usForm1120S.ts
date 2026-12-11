@@ -894,7 +894,9 @@ export async function yearDistributions(
   const stockMoves: Distribution[] = [];
   const declaredUnpaid: Distribution[] = [];
   for (const m of moves) {
-    if (m.kind === 'internal' || m.kind === 'other') continue;
+    // core2 r153: 'earlier' was paid and counted in an earlier year.
+    if (m.kind === 'internal' || m.kind === 'other' || m.kind === 'earlier')
+      continue;
     // tools r162b (Product/UX on verifier-2 r161b S4-1: "naming a
     // shareholder"): a payment beyond what was declared that names someone
     // who isn't a shareholder is no distribution; the item lists it as paid

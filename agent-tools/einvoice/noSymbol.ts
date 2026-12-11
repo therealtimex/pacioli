@@ -12,7 +12,7 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { currentEInvoiceBlock } from 'models/einvoice/einvoiceBlock';
-import { SYMBOL_ISSUE_TEXT, SymbolIssue } from 'models/einvoice/symbol';
+import { SymbolIssue, symbolIssueSentences } from 'models/einvoice/symbol';
 import { AgentToolError } from '../errors';
 import { HeldIssue, heldIssuesOf } from './issues';
 
@@ -46,10 +46,11 @@ function faultOf(
   // A held `seriesYear` comes only from a block signed before core r113;
   // one built now carries its symbol, so it never reaches here (verifier
   // r156 S4): only core's pair faults are worded.
-  const why = issues
-    .filter((i): i is SymbolIssue => i !== 'seriesYear')
-    .map((i) => SYMBOL_ISSUE_TEXT[i])
-    .join(' ');
+  // core r116c: a letter fault quotes the series.
+  const why = symbolIssueSentences(
+    issues.filter((i): i is SymbolIssue => i !== 'seriesYear'),
+    series
+  );
   return {
     // Product/UX r207 S4-1: lower case after the colon.
     fault: `its template ${template ?? '(none)'} and series ${
