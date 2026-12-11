@@ -423,8 +423,72 @@ test('tools r163 pin 3: C joins on 2025-04-01: their days only, with a card', as
   const r = await summary();
   t.deepEqual(
     [boxOf(r, C, '1'), cardOf(r, C).itemJ.profit],
-    ['5500.00', { beginning: '0.00', end: '20.00' }],
-    '275 days at 20%'
+    ['5500.00', { beginning: '20.00', end: '20.00' }],
+    "275 days at 20%; item J from C's first day (verifier-2 r163 S2-1, words-r163: the partner's first and last days)"
+  );
+  t.end();
+});
+
+test('tools r163c, verifier-2 r163 S2-1 (their V1): C (limited) leaves on 2025-07-01, paid out: item J ends at C’s last share, not 0', async (t) => {
+  await company();
+  await shares('2025-01-01', [
+    [A, '50', 'general'],
+    [B, '30', 'general'],
+    [C, '20', 'limited'],
+  ]);
+  await post('2025-01-02', [
+    ['Bank', 30000, 0],
+    [PARTNERS_CAPITAL, 0, 15000, A],
+    [PARTNERS_CAPITAL, 0, 9000, B],
+    [PARTNERS_CAPITAL, 0, 6000, C],
+  ]);
+  await post('2025-03-31', [
+    ['Bank', 100000, 0],
+    ['Sales', 0, 100000],
+  ]);
+  await shares('2025-07-01', [
+    [A, '60', 'general'],
+    [B, '40', 'general'],
+  ]);
+  await post('2025-07-01', [
+    [PARTNERS_CAPITAL, 6000, 0, C],
+    ['Bank', 0, 6000],
+  ]);
+  // Next year's change, recorded before the return: not 2025's end.
+  await shares('2026-01-01', [
+    [A, '70', 'general'],
+    [B, '30', 'general'],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [A, B, C].map((p) => [
+      boxOf(r, p, '1'),
+      cardOf(r, p).itemJ.profit,
+      cardOf(r, p).itemJ.loss,
+    ]),
+    [
+      [
+        '55041.10',
+        { beginning: '50.00', end: '60.00' },
+        { beginning: '50.00', end: '60.00' },
+      ],
+      [
+        '35041.09',
+        { beginning: '30.00', end: '40.00' },
+        { beginning: '30.00', end: '40.00' },
+      ],
+      [
+        '9917.81',
+        { beginning: '20.00', end: '20.00' },
+        { beginning: '20.00', end: '20.00' },
+      ],
+    ],
+    "box 1 by days; item J: A and B at the year's start and end, C at their own first and last days"
+  );
+  t.deepEqual(
+    [kOf(r, '19a'), boxOf(r, C, '19 A')],
+    ['6000.00', '6000.00'],
+    "C's payout is their cash distribution"
   );
   t.end();
 });

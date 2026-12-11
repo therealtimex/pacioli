@@ -40,7 +40,6 @@ import {
 import {
   partnerChanges,
   partnerShareHistory,
-  partnersOn,
   PartnerType,
 } from 'models/partnership/partners';
 import {
@@ -784,14 +783,24 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
     return sharedBy.get(line)?.get(party) ?? 0n;
   };
   const LIMITED_SE = `A limited partner's self-employment earnings are their guaranteed payments for services only (${table.cites.limitedSE}).`;
-  const startDay = changes.find((c) => c.effectiveFrom <= toDate)
-    ? partnersOn(changes, fromDate)
-      ? fromDate
-      : changes.find((c) => c.effectiveFrom > fromDate)?.effectiveFrom ??
-        fromDate
-    : fromDate;
-  const shareAt = (day: string, party: string) =>
-    partnersOn(changes, day)?.partners.find((p) => p.party === party) ?? null;
+  // verifier-2 r163 S2-1 (words-r163, item J: "at the year's start and
+  // end (or the partner's first and last days)"): the shares in force on a
+  // day of the year, in order (P1 refuses two changes on one day; the
+  // filter also skips any change that lasts no day of the year); each
+  // partner's beginning and end are their first and last of those with a
+  // share.
+  const inYear = changes.filter((c, i) => {
+    const next = changes[i + 1]?.effectiveFrom;
+    const from = c.effectiveFrom > fromDate ? c.effectiveFrom : fromDate;
+    return c.effectiveFrom <= toDate && (!next || next > from);
+  });
+  const heldShares = (party: string) =>
+    inYear
+      .map((c) => c.partners.find((p) => p.party === party))
+      .filter(
+        (p): p is NonNullable<typeof p> =>
+          !!p && (p.profitShare > 0 || p.lossShare > 0)
+      );
   const pct = (h: number | undefined) => ((h ?? 0) / 100).toFixed(2);
   const namedStart = [...startBy]
     .filter(([p]) => p)
@@ -851,8 +860,9 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
         beginning + contributed + currentYear + other - withdrawals;
       const perBooks =
         (endBy.get(party) ?? 0n) + (closedInYear ? 0n : currentYear);
-      const atStart = shareAt(startDay, party);
-      const atEnd = shareAt(toDate, party);
+      const held = heldShares(party);
+      const atStart = held[0] ?? null;
+      const atEnd = held[held.length - 1] ?? null;
       const note = k1Note(
         books.partners.find((p) => p.party === party),
         box1.partners.find((p) => p.party === party)?.amount ?? 0n,

@@ -11,7 +11,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
     - box 1 is line 23 split as the year's close splits the result, by each partner's profit share (loss share for a loss), by days, adding up exactly; shared boxes use the same fractions;
     - boxes 4a/4b/4c and 19 A/C are the partner's own;
     - 14 A: a general partner's box 1 and 4c, a limited partner's 4a, both figures for an LLC member;
-    - items G and J;
+    - items G and J (J's profit and loss shares at the year's start and end, or the partner's own first and last days when they join or leave in the year);
     - item L on the books' basis, its current-year income the partner's share of the books' net income, the same before and after the close.
     - the card's note: the year's close words for the partner (their share of the books' result, the year's drawings, the capital change), the same before and after the close; when box 1 differs, one sentence says box 1 is their share of page 1 line 23 (tools r163b, Product/UX).
   - **Cash or property:** read by the other side of the entry. Cash, bank, a card, a security, a partner's debt set off, and a payable settled in cash are cash; other assets are property, split by weight in a mixed entry. A payable still owed at the year's end is listed, not distributed.
