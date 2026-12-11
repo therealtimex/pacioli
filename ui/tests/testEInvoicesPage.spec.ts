@@ -590,8 +590,18 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
   // ui r158b (Product/UX words-r158b S4-2): the owner's "in Settings" in
   // the way out is a link to the e-invoice card; a named approver reads the
   // same words without it; seriesYear has no Settings step, so no link.
+  // ui r158c (Product/UX r158b S3): the Settings step only while Settings'
+  // pair as it is now makes no symbol.
+  const NO_SYMBOL_NOW = {
+    ...EINV_LIST.einvoicing,
+    series: null,
+    symbol: null,
+    symbolYear: null,
+    symbolIssues: [],
+  };
   const held = (symbolIssues: string[], o: Record<string, unknown> = {}) => ({
     ...notIssued('no-symbol', 'the tool’s words'),
+    einvoicing: NO_SYMBOL_NOW,
     symbolIssues,
     ...o,
   });
@@ -607,6 +617,7 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
       }),
       'owner',
     ],
+    [held(['seriesMissing'], { einvoicing: EINV_LIST.einvoicing }), 'owner'],
   ] as const) {
     const p = await detailOf(e, who);
     const link = p.one('einvoice-reason-settings');
@@ -648,8 +659,16 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
           enT
         ),
       ],
+      [
+        null,
+        null,
+        lib158.noSymbolWords(
+          held(['seriesMissing'], { einvoicing: EINV_LIST.einvoicing }) as Any,
+          enT
+        ),
+      ],
     ],
-    'no series, the owner: “in Settings” links to the card, the words read the same; an approver: no link; seriesYear: no Settings step, no link'
+    'no series, the owner: “in Settings” links to the card, the words read the same; an approver: no link; seriesYear: no Settings step, no link; Settings already makes a symbol: no Settings step, no link (ui r158c)'
   );
   const odd = await detailOf(
     notIssued('a-new-reason', 'The tool’s own words.')

@@ -247,8 +247,10 @@ const HELD_KNOWN: readonly string[] = [
   'seriesYear',
 ];
 
-type HeldEntry = Pick<EInvoiceEntry, 'kind' | 'symbolIssues'> &
-  Partial<
+type HeldEntry = Pick<EInvoiceEntry, 'kind' | 'symbolIssues'> & {
+  /** `?invoice=` answers Settings' pair as it is now (ui r158c). */
+  einvoicing?: EInvoicing;
+} & Partial<
     Pick<
       EInvoiceEntry,
       | 'reasonText'
@@ -281,8 +283,25 @@ export function noSymbolCase(
  * Product/UX r158a S3-3): not for seriesYear (the series is now kept
  * without its year) nor for words the page doesn't have.
  */
-export const noSymbolSettingsStep = (e: Pick<EInvoiceEntry, 'symbolIssues'>) =>
-  ['both', 'series', 'template', 'pair'].includes(noSymbolCase(e) ?? '');
+export const noSymbolSettingsStep = (
+  e: Pick<EInvoiceEntry, 'symbolIssues'> & { einvoicing?: EInvoicing }
+) =>
+  ['both', 'series', 'template', 'pair'].includes(noSymbolCase(e) ?? '') &&
+  !settingsSymbolNow(e);
+
+/**
+ * ui r158c (Product/UX r158b S3): Settings' pair as it is now makes a
+ * symbol (the view's `einvoicing`), so the held invoice's way out needs no
+ * Settings step; null when it makes none or the entry doesn't say.
+ */
+export function settingsSymbolNow(e: {
+  einvoicing?: EInvoicing;
+}): { symbol: string; year: number } | null {
+  const s = e.einvoicing;
+  return s && s.on && s.symbol && s.symbolYear
+    ? { symbol: s.symbol, year: s.symbolYear }
+    : null;
+}
 
 /**
  * ui r158a (tools r156, Product/UX r158 S2, words-r156), r158b (Product/UX
@@ -382,6 +401,19 @@ function heldWords(
           })
         : t('einv.noSymbol.pair', { rule, faults })
       : t(`einv.noSymbol.${c}`, { rule });
+  // ui r158c (Product/UX r158b S3): Settings already makes a symbol, so
+  // say so and leave out the Settings step (and the stale sentence: nothing
+  // in Settings is to change).
+  const now = settingsSymbolNow(e);
+  if (now)
+    return [
+      head,
+      t(`einv.noSymbol.now.${c}`, {
+        year: String(now.year),
+        symbol: now.symbol,
+      }),
+      t('einv.noSymbol.wayOutNoSettings', { redo }),
+    ].join(' ');
   const wayOut = t('einv.noSymbol.wayOut', {
     fix: t(`einv.noSymbol.fix.${c}`),
     settings,
