@@ -426,6 +426,26 @@ test('draft_card_payout: over the balance refused; a partial payout; a second co
     { id: req.approval.id, status: 'approved', effectiveStatus: 'approved' },
     'approved: a page can say "approved: post it"'
   );
+  // Changed after approval: decided approved, but it reads stale now, so
+  // "post it" isn't offered; changed back, approved again.
+  const je = await fyo.doc.getDoc('JournalEntry', n.partial, {
+    skipDocumentCache: true,
+  });
+  const userRemark = je.userRemark as string;
+  await je.setAndSync({ userRemark: 'changed after approval (synthetic)' });
+  const changed = await approvalOf();
+  await (
+    await fyo.doc.getDoc('JournalEntry', n.partial, { skipDocumentCache: true })
+  ).setAndSync({ userRemark });
+  t.deepEqual(
+    [
+      changed.status,
+      changed.effectiveStatus,
+      (await approvalOf()).effectiveStatus,
+    ],
+    ['approved', 'stale', 'approved'],
+    'changed after approval: stale; changed back: approved'
+  );
   await write('submit_document', {
     schemaName: 'JournalEntry',
     name: n.partial,
