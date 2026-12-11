@@ -150,6 +150,10 @@ const since = (what: string) =>
   `since it was drafted, entries in the year 2026-01-01 – 2026-12-31 were posted or cancelled, and ${what}`;
 const WAY_OUT = (names: string, id: string) =>
   `Once ${id} is rejected, the agent discards ${names} and the year's other closing drafts, the year start's too, and drafts the close again.`;
+// core2 r170: a single approval's way out names every pending approval of
+// the close (here only this one) and discards all its drafts.
+const WAY_OUT_ONE = (ids: string) =>
+  `Once ${ids} is rejected, the agent discards the year's closing drafts, the year start's too, and drafts the close again.`;
 const S911 = { number: '911', name: 'Xác định kết quả kinh doanh' };
 const S4212 = {
   number: '4212',
@@ -227,9 +231,10 @@ test('(a) an approval of revenue → 911, a sale posted after: stale, closingSta
           '5113-05 Doanh thu dịch vụ (thử nghiệm) for the year now comes to 1,050,000, but the entry moves 1,000,000 from it'
         ),
         facts,
+        closeApprovals: [{ id, name: String(d.income.name), entry: 'income' }],
       },
     ],
-    'stale; since beside the facts (ui-dev); amounts decimal strings, never numbers'
+    'stale; since beside the facts (ui-dev); amounts decimal strings, never numbers; core2 r170: closeApprovals, this one alone pending'
   );
   const e = await refused(decideApproval(v, id, approve, APPROVER_TOKEN));
   t.deepEqual(
@@ -238,7 +243,7 @@ test('(a) an approval of revenue → 911, a sale posted after: stale, closingSta
       'APPROVAL_STALE',
       `Year-end close ${String(d.income.name)} can't be posted: ${
         shown.closingStale.since
-      }. Nothing was approved. ${WAY_OUT(String(d.income.name), id)}`,
+      }. Nothing was approved. ${WAY_OUT_ONE(id)}`,
       facts,
     ],
     'Approve refused; Q2’s sentence, the year start’s too'
@@ -532,10 +537,7 @@ test('N (TT99): a selling cost (641) after drafting: the costs entry’s approva
     ['stale', 'expense', 1, true, 'expense', '310000', '300000']
   );
   const e = await refused(decideApproval(n, id, approve, APPROVER_TOKEN));
-  t.ok(
-    String(e?.message).endsWith(WAY_OUT(String(d.expense.name), id)),
-    'the Vietnamese way out'
-  );
+  t.ok(String(e?.message).endsWith(WAY_OUT_ONE(id)), 'the Vietnamese way out');
   t.end();
 });
 
