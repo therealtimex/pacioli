@@ -483,6 +483,23 @@ test('item 2: e-invoicing on needs a series (EINVOICE_SERIES_MISSING); with no t
       ['EINVOICE_TEMPLATE_MISSING', TEMPLATE],
       'turning on with a series and no template: templateMissing'
     );
+    // A series stored with its year (before r113) while off: turning
+    // e-invoicing on checks the pair but doesn't rewrite it (mutant M6).
+    await fyo.db.update('AccountingSettings', {
+      einvoiceTemplate: '1',
+      einvoiceSeries: 'C26TAA',
+    });
+    t.equal(
+      await failure(() => setSettings({ einvoiceFrom: '2026-05-01' })),
+      null,
+      'turning on beside a series stored with its year: saved'
+    );
+    t.equal(
+      await storedSeries(),
+      'C26TAA',
+      'and the series is read, not rewritten: only saving the pair stores CTAA'
+    );
+    await fyo.db.delete('AccountingSettings', 'einvoiceFrom');
     await fyo.db.update('AccountingSettings', {
       einvoiceTemplate: '1',
       einvoiceSeries: 'CTAA',
@@ -589,6 +606,33 @@ test('an approval signed before symbols reads stale once, and says why; approved
     (await blockOf(approved)).symbol,
     '1C26TAA',
     'approved again: posted, its block signs 1C26TAA'
+  );
+  t.end();
+});
+
+test('a posted invoice signed before symbols keeps its block’s shape, and its content’s hash', async (t) => {
+  const { currentEInvoiceBlock } = await import(
+    'models/einvoice/einvoiceBlock'
+  );
+  const { postingContent } = await import('models/posting/postingContent');
+  const name = await draft('2026-12-28');
+  await post(name);
+  // Posted before r113: the series as stored then, no symbol.
+  const block = await blockOf(name);
+  delete block.symbol;
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name,
+    einvoiceSnapshot: JSON.stringify({ ...block, series: 'C26TAA' }),
+  });
+  const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, name, {
+    skipDocumentCache: true,
+  });
+  const now = (await currentEInvoiceBlock(fyo, doc)) as Any;
+  const content = postingContent(doc) as Any;
+  t.deepEqual(
+    ['symbol' in now, 'symbol' in content.einvoice, now.series],
+    [false, false, 'C26TAA'],
+    'read as signed: no symbol key, the series as stored then'
   );
   t.end();
 });
