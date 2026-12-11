@@ -18,7 +18,10 @@
 import type { Fyo } from 'fyo';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
 import { ModelNameEnum } from 'models/types';
-import { bookStartOpeningRowsOn } from 'reports/statements/ledger';
+import {
+  bookStartOpeningRowsOn,
+  openingEntriesOf,
+} from 'reports/statements/ledger';
 import {
   CorpKey,
   defaultCorpKey,
@@ -324,6 +327,11 @@ const declKey = (ref: string, account: string, party: string) =>
  * declarations, oldest first; then each declaration, oldest first, takes
  * what's left in date order, a declaration with a party only chunks with
  * none or its own. A payment made before the declaration counts.
+ *
+ * core2 r140 (Product/UX r139d S4 2): an Opening Entry dated the span's
+ * first day is owed at the start wherever the books begin, unless it also
+ * touches a movement account: then it is that day's declaration (on M-2,
+ * as Schedule L reads it).
  */
 async function settlementPlan(
   fyo: Fyo,
@@ -371,9 +379,7 @@ async function settlementPlan(
     orderBy: ['date', 'created'],
     order: 'asc',
   })) as Record<string, unknown>[];
-  for (const r of rows) if (openingRefs.has(String(r.referenceName))) owe(r);
-  const live = rows.filter((r) => !openingRefs.has(String(r.referenceName)));
-  const refs = [...new Set(live.map((r) => String(r.referenceName)))];
+  const refs = [...new Set(rows.map((r) => String(r.referenceName)))];
   const sides = refs.length
     ? ((await fyo.db.getAllRaw(LEDGER, {
         fields: [
@@ -392,6 +398,30 @@ async function settlementPlan(
         String(o.referenceType) === String(r.referenceType) &&
         String(o.referenceName) === String(r.referenceName)
     );
+  const startEntries = new Set(
+    (await openingEntryRowsOn(fyo, span.fromDate)).map((r) => r.referenceName)
+  );
+  const atStart = (r: Record<string, unknown>) =>
+    openingRefs.has(String(r.referenceName)) ||
+    (String(r.referenceType) === 'JournalEntry' &&
+      startEntries.has(String(r.referenceName)) &&
+      !entryOf(r).some((o) => movementAccounts.has(String(o.account))));
+  for (const r of rows) if (atStart(r)) owe(r);
+  // core2 r140 (agent-dev r206, tools-dev's report): an entry's rows on one
+  // liability for one party net first: credited and debited in the same
+  // entry, it was declared and paid at once (nothing through it).
+  const netted = new Map<string, Record<string, unknown>>();
+  for (const r of rows) {
+    if (atStart(r)) continue;
+    const k = `${String(r.referenceType)}|${String(r.referenceName)}|${String(
+      r.account
+    )}|${(r.party as string) || ''}`;
+    const had = netted.get(k);
+    const net = cents(r.credit) - cents(r.debit);
+    if (!had) netted.set(k, { ...r, net });
+    else had.net = (had.net as bigint) + net;
+  }
+  const live = [...netted.values()];
   const chunks = new Map<string, Chunk[]>();
   const decls = new Map<string, Declaration[]>();
   // What was owed at the start: the oldest declarations.
@@ -412,7 +442,7 @@ async function settlementPlan(
   }
   for (const r of live) {
     const account = String(r.account);
-    const net = cents(r.credit) - cents(r.debit);
+    const net = r.net as bigint;
     const entry = entryOf(r);
     const declares = entry.some((o) => movementAccounts.has(String(o.account)));
     if (net > 0n) {
@@ -507,6 +537,43 @@ async function settlementPlan(
 }
 
 const day = (v: unknown) => new Date(String(v)).toISOString().slice(0, 10);
+
+/**
+ * core2 r140 (Product/UX r139d S4 2): the rows of every Opening Entry dated
+ * `on`, wherever the books begin (bookStartOpeningRowsOn: only the one
+ * starting them). What a liability on it owes is owed at that day's start.
+ */
+export async function openingEntryRowsOn(
+  fyo: Fyo,
+  on: string
+): Promise<
+  {
+    account: string;
+    party: string | null;
+    debit: unknown;
+    credit: unknown;
+    referenceName: string;
+  }[]
+> {
+  const names = await openingEntriesOf(fyo);
+  if (!names.size) return [];
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['account', 'party', 'debit', 'credit', 'referenceName'],
+    filters: {
+      reverted: false,
+      referenceType: 'JournalEntry',
+      referenceName: ['in', [...names]],
+      date: ['>=', on, '<', nextDay(on)],
+    },
+  })) as Record<string, unknown>[];
+  return rows.map((r) => ({
+    account: String(r.account),
+    party: (r.party as string) || null,
+    debit: r.debit,
+    credit: r.credit,
+    referenceName: String(r.referenceName),
+  }));
+}
 const nextDay = (d: string) => {
   const x = new Date(`${d}T00:00:00.000Z`);
   x.setUTCDate(x.getUTCDate() + 1);
@@ -656,13 +723,30 @@ export async function equityMovements(
         String(o.referenceName) === name &&
         !set.has(String(o.account))
     );
-    const gave = (o: Record<string, unknown>) =>
+    const raw = (o: Record<string, unknown>) =>
       side === 'debit'
         ? cents(o.credit) - cents(o.debit)
         : cents(o.debit) - cents(o.credit);
+    // core2 r140 (agent-dev r206): a liability's rows for one party net
+    // within the entry first (declared and paid at once: through nothing).
+    const lnet = new Map<string, bigint>();
+    const lkey = (o: Record<string, unknown>) =>
+      `${String(o.account)}|${(o.party as string) || ''}`;
+    for (const o of entry)
+      if (isLiability(String(o.account)))
+        lnet.set(lkey(o), (lnet.get(lkey(o)) ?? 0n) + raw(o));
+    const firstOf = new Map<string, Record<string, unknown>>();
+    const rowsOf = entry.filter((o) => {
+      if (!isLiability(String(o.account))) return true;
+      if (firstOf.has(lkey(o))) return false;
+      firstOf.set(lkey(o), o);
+      return true;
+    });
+    const gave = (o: Record<string, unknown>) =>
+      isLiability(String(o.account)) ? lnet.get(lkey(o)) ?? 0n : raw(o);
     const declared = (o: Record<string, unknown>) =>
       side === 'debit' && isLiability(String(o.account)) && gave(o) > 0n;
-    const liab = entry.filter(declared);
+    const liab = rowsOf.filter(declared);
     const partyOf = (o: Record<string, unknown>) => (o.party as string) || '';
     const named = party ? liab.filter((o) => partyOf(o) === party) : [];
     const unnamed = party ? liab.filter((o) => !partyOf(o)) : [];
@@ -677,7 +761,7 @@ export async function equityMovements(
       const got: Map<Settle, bigint> = d?.got ?? new Map([['open', gave(o)]]);
       for (const [k, x] of got) by.set(k, (by.get(k) ?? 0n) + x);
     }
-    for (const o of entry) {
+    for (const o of rowsOf) {
       if (declared(o)) continue;
       const w = gave(o);
       if (w <= 0n) continue;
