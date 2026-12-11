@@ -294,7 +294,7 @@ test('a mid-year change: 60/40 then 50/50 from 07-01 (181 and 184 days); a partn
   );
   t.equal(
     p.partners!.partners[0].words,
-    `${A}, general: 60% of profit from 2025-01-01 to 2025-06-30 (181 days) and 50% from 2025-07-01 to 2025-12-31 (184 days), 54.9589% of the year: 27,479.45 of the year's profit of 50,000.00. No drawings this year. Their capital goes up by 27,479.45: their share.`,
+    `${A}, general: 60% of profit from 2025-01-01 to 2025-06-30 (181 days) and 50% from 2025-07-01 to 2025-12-31 (184 days); 54.9589% of the year: 27,479.45 of the year's profit of 50,000.00. No drawings this year. Their capital goes up by 27,479.45: their share.`,
     'the stretches with their dates and days, and the percent of the year'
   );
   t.deepEqual(
@@ -337,6 +337,41 @@ test('a mid-year change: 60/40 then 50/50 from 07-01 (181 and 184 days); a partn
     (await capitalBy(g))[C],
     '3620.00',
     'the close names C on 12-31 and posts (P1’s journal rule passes a partner who left)'
+  );
+
+  // core-dev's r115c probe: a partner who leaves mid-year after a
+  // guaranteed payment; the per-partner guaranteed line names C on 12-31
+  // and posts (before r115c: NOT_A_PARTNER_ON_DAY).
+  const gp = await company();
+  await shares(gp, '2025-01-01', [
+    [A, '40'],
+    [B, '40'],
+    [C, '20'],
+  ]);
+  await shares(gp, '2025-07-01', [
+    [A, '50'],
+    [B, '50'],
+  ]);
+  await post(gp, '2025-03-01', [
+    ['Bank', 36500, 0],
+    ['Sales', 0, 36500],
+  ]);
+  await post(gp, '2025-03-15', [
+    [GUARANTEED_SERVICES, 1000, 0, C],
+    ['Bank', 0, 1000],
+  ]);
+  const gpClose = await draft(gp);
+  t.deepEqual(
+    (gpClose.doc.accounts as Any[])
+      .filter((r) => r.account === GUARANTEED_SERVICES)
+      .map((r) => [r.party ?? null, r.debit.round(2), r.credit.round(2)]),
+    [[C, '0.00', '1000.00']],
+    'the guaranteed payments close names C, who left on 06-30'
+  );
+  t.deepEqual(
+    [await refusal(gpClose.doc.submit()), (await capitalBy(gp))[C]],
+    [null, '3520.82'],
+    'and posts: C’s capital 3,520.82 (20% for 181 of 365 days of 35,500.00)'
   );
 
   // A partner who joins on 04-01 (Product/UX’s case).
@@ -719,7 +754,7 @@ test('at posting: CLOSING_PARTNER_SPLIT_STALE when the shares, the year or drawi
   };
   const stale = (doc: Any) => refusal(doc.submit());
   const tail =
-    ' Reject this draft: the close is then drafted again with the shares and entries as they are now, for approval. Nothing was posted.';
+    ' Discard this draft and draft the close again: it then uses the shares and entries as they are now, and goes for approval. Nothing was posted.';
 
   const s = await setup();
   await shares(s.f, '2025-10-01', [
@@ -879,6 +914,63 @@ test('C-1: no partners’ change inside a closed year (PARTNERS_YEAR_CLOSED); th
       ?.message,
     "The year to 2025-12-31 is closed, and its close split the result by the partners' shares then. Cancel that close first (an approver), withdraw the change, then close again. Nothing was changed.",
     'withdrawing a change inside the closed year: refused'
+  );
+  t.end();
+});
+
+test('r144b (Product/UX’s r144 S4s): three stretches read with commas and a final "and"; two closed years, the latest first, "first" once', async (t) => {
+  const f = await company();
+  await shares(f, '2025-01-01', [
+    [A, '60'],
+    [B, '40'],
+  ]);
+  await shares(f, '2025-05-01', [
+    [A, '50'],
+    [B, '50'],
+  ]);
+  await shares(f, '2025-09-01', [
+    [A, '40'],
+    [B, '60'],
+  ]);
+  await post(f, '2025-03-01', [
+    ['Bank', 36500, 0],
+    ['Sales', 0, 36500],
+  ]);
+  const { p } = await draft(f);
+  t.equal(
+    p.partners!.partners[0].words.split(' of the year:')[0],
+    `${A}, general: 60% of profit from 2025-01-01 to 2025-04-30 (120 days), 50% from 2025-05-01 to 2025-08-31 (123 days) and 40% from 2025-09-01 to 2025-12-31 (122 days); ${
+      p.partners!.partners[0].percent
+    }%`,
+    'commas, a final "and", then "; " before the year’s percent'
+  );
+
+  const g = await company();
+  await shares(g, '2025-01-01', [
+    [A, '60'],
+    [B, '40'],
+  ]);
+  await post(g, '2025-03-01', [
+    ['Bank', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+  await (await draft(g)).doc.submit();
+  await post(g, '2026-03-01', [
+    ['Bank', 2000, 0],
+    ['Sales', 0, 2000],
+  ]);
+  await (await draft(g, '2026-12-31')).doc.submit();
+  t.equal(
+    (
+      await refusal(
+        shares(g, '2025-04-01', [
+          [A, '50'],
+          [B, '50'],
+        ])
+      )
+    )?.message,
+    "The years to 2025-12-31 and 2026-12-31 are closed, and their closes split the result by the partners' shares then. Cancel those closes, the latest first (an approver), record the change, then close again. Nothing was changed.",
+    'several closes: the latest first, and "first" said once'
   );
   t.end();
 });

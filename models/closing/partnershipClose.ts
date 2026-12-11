@@ -340,6 +340,11 @@ function lastType(
   return type;
 }
 
+const list = (xs: string[]) =>
+  xs.length <= 1
+    ? xs.join('')
+    : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+
 /** words-p2 §1, as folded in after Product/UX. */
 function partnerWords(
   p: Omit<SplitPartner, 'words'>,
@@ -372,22 +377,20 @@ function partnerWords(
         only.share
       )} of ${basisWords} ${when}: ${of}.`;
     } else {
-      const parts = held
-        .map(
+      const parts = list(
+        held.map(
           (s, i) =>
             `${percentWords(s.share)}${
               i === 0 ? ` of ${basisWords}` : ''
             } from ${s.fromDate} to ${s.toDate} (${s.days} days)`
         )
-        .join(' and ');
+      );
       const joined = held[0].fromDate > y.spanFrom;
       const left = held[held.length - 1].toDate < y.toDate;
       const suffix = `${joined ? `, a partner from ${held[0].fromDate}` : ''}${
         left ? ', then none' : ''
       }`;
-      head = `${who} ${parts}${suffix}${joined || left ? ';' : ','} ${
-        p.percent
-      }% of the year: ${of}.`;
+      head = `${who} ${parts}${suffix}; ${p.percent}% of the year: ${of}.`;
     }
   }
   const d = p.drawings;
@@ -542,11 +545,6 @@ export async function partnershipNotes(
 /* At posting: the split as it is then (CLOSING_PARTNER_SPLIT_STALE)    */
 /* ------------------------------------------------------------------ */
 
-const list = (xs: string[]) =>
-  xs.length <= 1
-    ? xs.join('')
-    : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
-
 const sameMap = (a: Map<string, bigint>, b: Map<string, bigint>) => {
   const keys = new Set([...a.keys(), ...b.keys()]);
   return [...keys].every((k) => (a.get(k) ?? 0n) === (b.get(k) ?? 0n));
@@ -590,7 +588,7 @@ export async function assertSplitCurrent(
         kinds
       )} have changed${
         figures ? ` (${figures})` : ''
-      }. Reject this draft: the close is then drafted again with the shares and entries as they are now, for approval. Nothing was posted.`,
+      }. Discard this draft and draft the close again: it then uses the shares and entries as they are now, and goes for approval. Nothing was posted.`,
       { kinds, ...more }
     );
 
@@ -725,8 +723,8 @@ export async function assertPartnersYearOpen(
         ? `The year to ${closed[0]} is closed, and its close split`
         : `The years to ${list(closed)} are closed, and their closes split`
     } the result by the partners' shares then. Cancel ${
-      one ? 'that close' : 'those closes, the latest first,'
-    } first (an approver), ${verb} the change, then close again. Nothing was changed.`,
+      one ? 'that close first' : 'those closes, the latest first'
+    } (an approver), ${verb} the change, then close again. Nothing was changed.`,
     { field: 'date', day, closedYears: closed }
   );
 }
