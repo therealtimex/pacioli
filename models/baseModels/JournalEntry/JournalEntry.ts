@@ -6,6 +6,7 @@ import { validateFixedAssetLines } from 'models/fixedAssets/fixedAssets';
 import { Fyo, t } from 'fyo';
 import {
   assertYearStartCancelOrder,
+  assertCloseCurrent,
   assertPartnershipClosePostable,
   assertYearStartPostable,
   validateClosingEntry,
@@ -173,6 +174,10 @@ export class JournalEntry extends Transactional {
     await assertYearStartPostable(this);
     // #100 P2: a partnership's close posts at the split as it is.
     await assertPartnershipClosePostable(this);
+    // core r124: a year-end close posts only while it closes the year as
+    // it is (an entry posted or cancelled since makes it stale); after the
+    // partnership's own checks, whose words are more particular.
+    await assertCloseCurrent(this);
   }
 
   async afterSubmit() {
