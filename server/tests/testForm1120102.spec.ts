@@ -1851,7 +1851,7 @@ test('#102 part 2 (r139d; verifier-2 r139 S2-1, Product/UX r139b S3): a payable 
       et.payments.map((p: Any) => [p.date, p.amount, p.installment]),
       et.installments.map((i: Any) => [i.installment, i.paid]),
       et.total,
-      et.paidToExpense.map((e: Any) => [e.account, e.amount]),
+      et.paidToExpense.map((e: Any) => [e.account, e.amount, e.note]),
       et.note,
     ],
     [
@@ -1869,10 +1869,16 @@ test('#102 part 2 (r139d; verifier-2 r139 S2-1, Product/UX r139b S3): a payable 
         [4, '0.00'],
       ],
       '4000.00',
-      [['Federal Income Tax Expense', '2000.00']],
-      `The year’s payments into Income Tax Payable out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months, moved past a weekend or legal holiday to the next business day (the due date shown). Whether installments were required and on time (Form 2220) is the preparer’s. 4,000.00 paid this year settled what Income Tax Payable owed at the year’s start, an earlier year’s tax: not this year’s estimated tax, listed apart. Federal Income Tax Expense (an expense) was paid 2,000.00 out of cash or bank (${ref}): a payment booked to the expense isn’t read as an estimated tax payment. Move it to an asset account such as Prepaid Federal Income Tax, or your preparer enters it.`,
+      [
+        [
+          'Federal Income Tax Expense',
+          '2000.00',
+          `Federal Income Tax Expense (an expense) was paid 2,000.00 out of cash or bank (${ref}): a payment booked to the expense isn’t read as an estimated tax payment. Move it to an asset account such as Prepaid Federal Income Tax, or your preparer enters it.`,
+        ],
+      ],
+      `The year’s payments into Income Tax Payable out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months, moved past a weekend or legal holiday to the next business day (the due date shown). Whether installments were required and on time (Form 2220) is the preparer’s. 4,000.00 paid this year settled what Income Tax Payable owed at the year’s start, an earlier year’s tax: not this year’s estimated tax, listed apart.`,
     ],
-    'line 14 is 4,000 (not 8,000): 2024’s 4,000 paid first and listed apart; the 2,000 paid to the expense named'
+    'line 14 is 4,000 (not 8,000): 2024’s 4,000 paid first and listed apart; the 2,000 paid to the expense named, its sentence on the item, not in the note (core2 r151)'
   );
   const csv = (
     (
@@ -4531,6 +4537,36 @@ test('#102: refused: a year Pacioli has no form for, a year the IRS hasn’t pub
       ],
     ],
     'in words'
+  );
+  t.end();
+});
+
+test('#102 (core2 r151; ui-dev, Product/UX r159 S3-1): the schedules note names no field and no “later version”', async (t) => {
+  const small = await company('Synthetic Schedules Small Corp', 'c-corp');
+  await post(small, '2025-03-01', [
+    ['Cash', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+  const big = await company('Synthetic Schedules Large Corp', 'c-corp');
+  await post(big, '2025-03-01', [
+    ['Cash', 300000, 0],
+    ['Sales', 0, 300000],
+  ]);
+  const of = async (f: Fyo) => {
+    const x = (await summary(f)).schedules;
+    return [x.smallCorporation.small, x.smallCorporation.limit, x.note];
+  };
+  t.deepEqual(
+    [await of(small), await of(big)],
+    [
+      [
+        true,
+        '250000.00',
+        "Total receipts and total assets at the year's end are both under 250,000.00: Schedule K question 13 is Yes, and Schedules L, M-1 and M-2 aren't required (shown anyway). Question 13 then asks for the year's cash distributions and the book value of property distributions.",
+      ],
+      [false, '250000.00', 'Schedules L, M-1 and M-2 are required.'],
+    ],
+    'the limit a plain amount; the notes in words only'
   );
   t.end();
 });

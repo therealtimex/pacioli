@@ -1,6 +1,6 @@
 /**
  * tools r150 (verifier-2 r149 S3-1): one table of template/series pairs for
- * Circular 91/2026 Art. 4's symbol rule, run against both copies of it: the
+ * Circular 91/2026's symbol rule, run against both copies of it: the
  * server's einvoiceSymbolOf (agent-tools/einvoice/request.ts, in
  * testEInvoiceStatus) and the page's symbolOf (ui/src/lib/einvoices.ts, in
  * ui/tests/testEInvoicesPage). Data only: it imports nothing, so neither
