@@ -557,9 +557,13 @@ function m1Of(
       note:
         difference === 0n
           ? 'Line 8 equals Schedule K line 18. The listed lines count as 0 here; the preparer’s figures change both.'
-          : `Line 8 differs from Schedule K line 18 by ${formatOwnerAmount(
-              difference
-            )}: accounts on no line (${f.unmapped
+          : `Line 8 is ${formatOwnerAmount(
+              difference < 0n ? -difference : difference
+            )} ${
+              // tools r161 (Product/UX r142 S4, as core2's 1120): a
+              // direction word, never a signed amount.
+              difference > 0n ? 'more' : 'less'
+            } than Schedule K line 18: accounts on no line (${f.unmapped
               .map((u) => u.account)
               .join(
                 '; '
@@ -589,6 +593,204 @@ function partyOf(
     : p === null
     ? { party: null, unnamed: 'none' }
     : { party: p };
+}
+
+const ledgerDay = (v: unknown) =>
+  new Date(String(v)).toISOString().slice(0, 10);
+const dayAfter = (d: string) => {
+  const x = new Date(`${d}T00:00:00.000Z`);
+  x.setUTCDate(x.getUTCDate() + 1);
+  return x.toISOString().slice(0, 10);
+};
+
+/**
+ * tools r161 (Product/UX's ruling on verifier-2 r160 S4-2): a shareholder
+ * whose own side of a distributions payable ends the year in debit, paid
+ * more than was declared to them. The payable: a liability named for
+ * distributions payable, or one credited in an entry that debits a
+ * distribution account; never trade payables. `at` is the entry that took
+ * their side into the year-end debit (an entry nets first); none when it
+ * was in debit at the year's start and stayed there (their case e).
+ * Product/UX r161 finding 2: what settled an unnamed declaration isn't
+ * flagged (r145's rule 2 made it that shareholder's, and nothing is
+ * wrong): each payable's unnamed balance (credits less debits with no
+ * party) offsets the over-paid amounts, the earliest into debit first.
+ */
+async function paidOverDeclared(
+  fyo: Fyo,
+  chart: CorpChart,
+  { fromDate, toDate }: { fromDate: string; toDate: string },
+  shareholders: ReadonlySet<string>
+): Promise<
+  {
+    account: string;
+    /** null: paid beyond every declaration on it, naming no shareholder. */
+    party: string | null;
+    amount: bigint;
+    at: { date: string; referenceName: string } | null;
+  }[]
+> {
+  if (!shareholders.size) return [];
+  const LEDGER = ModelNameEnum.AccountingLedgerEntry;
+  const end = dayAfter(toDate);
+  const isPayable = (name: string) => {
+    const a = chart.get(name);
+    return (
+      !!a &&
+      !a.isGroup &&
+      a.rootType === 'Liability' &&
+      a.accountType !== 'Payable'
+    );
+  };
+  const declaring = (await fyo.db.getAllRaw(LEDGER, {
+    fields: ['referenceName'],
+    filters: {
+      reverted: false,
+      account: ['in', distributionAccounts(chart)],
+      debit: ['>', 0],
+      date: ['<', end],
+    },
+  })) as Record<string, unknown>[];
+  const accounts = new Set(
+    [...chart.values()]
+      .filter(
+        (a) => isPayable(a.name) && DISTRIBUTIONS_PAYABLE_WORDS.test(a.name)
+      )
+      .map((a) => a.name)
+  );
+  const refs = [...new Set(declaring.map((r) => String(r.referenceName)))];
+  if (refs.length)
+    for (const r of (await fyo.db.getAllRaw(LEDGER, {
+      fields: ['account'],
+      filters: {
+        reverted: false,
+        referenceName: ['in', refs],
+        credit: ['>', 0],
+      },
+    })) as Record<string, unknown>[])
+      if (isPayable(String(r.account))) accounts.add(String(r.account));
+  if (!accounts.size) return [];
+  const rows = (await fyo.db.getAllRaw(LEDGER, {
+    fields: ['account', 'party', 'debit', 'credit', 'date', 'referenceName'],
+    filters: {
+      reverted: false,
+      account: ['in', [...accounts]],
+      date: ['<', end],
+    },
+  })) as Record<string, unknown>[];
+  const cents = (r: Record<string, unknown>) =>
+    // Raw ledger amounts carry more places than cents: rounded to cents.
+    toCents(Number(r.credit ?? 0).toFixed(2)) -
+    toCents(Number(r.debit ?? 0).toFixed(2));
+  const unnamed = new Map<string, bigint>();
+  for (const r of rows)
+    if (!r.party)
+      unnamed.set(
+        String(r.account),
+        (unnamed.get(String(r.account)) ?? 0n) + cents(r)
+      );
+  // Per account and shareholder, each entry's net (credit − debit), by day.
+  const steps = new Map<
+    string,
+    Map<string, { date: string; referenceName: string; net: bigint }>
+  >();
+  for (const r of rows) {
+    if (!r.party || !shareholders.has(String(r.party))) continue;
+    const k = `${String(r.account)}\u0000${String(r.party)}`;
+    const date = ledgerDay(r.date);
+    const ref = String(r.referenceName);
+    const by =
+      steps.get(k) ??
+      new Map<string, { date: string; referenceName: string; net: bigint }>();
+    const e = by.get(`${date}\u0000${ref}`) ?? {
+      date,
+      referenceName: ref,
+      net: 0n,
+    };
+    e.net += cents(r);
+    by.set(`${date}\u0000${ref}`, e);
+    steps.set(k, by);
+  }
+  // When a balance last went into its year-end debit, in the year; null
+  // when it was in debit at the year's start and stayed there.
+  const lastInto = (
+    entries: Iterable<{ date: string; referenceName: string; net: bigint }>
+  ) => {
+    let balance = 0n;
+    let at: { date: string; referenceName: string } | null = null;
+    for (const e of [...entries].sort(
+      (x, y) =>
+        x.date.localeCompare(y.date) ||
+        x.referenceName.localeCompare(y.referenceName)
+    )) {
+      const before = balance;
+      balance += e.net;
+      if (e.date < fromDate) continue;
+      if (before >= 0n && balance < 0n)
+        at = { date: e.date, referenceName: e.referenceName };
+    }
+    return { balance, at };
+  };
+  const out: Awaited<ReturnType<typeof paidOverDeclared>> = [];
+  for (const [k, by] of steps) {
+    const [account, party] = k.split('\u0000');
+    const { balance, at } = lastInto(by.values());
+    if (balance < 0n) out.push({ account, party, amount: -balance, at });
+  }
+  const left = new Map(
+    [...unnamed].map(([a, v]) => [a, v > 0n ? v : 0n] as const)
+  );
+  const firstIn = (o: typeof out[number]) => o.at?.date ?? '';
+  for (const o of [...out].sort(
+    (x, y) =>
+      firstIn(x).localeCompare(firstIn(y)) ||
+      String(x.party).localeCompare(String(y.party))
+  )) {
+    const pool = left.get(o.account) ?? 0n;
+    const take = pool < o.amount ? pool : o.amount;
+    o.amount -= take;
+    left.set(o.account, pool - take);
+  }
+  const named = out.filter((o) => o.amount > 0n);
+  // Product/UX on core2 r146: paid beyond every declaration on the payable,
+  // naming no shareholder (r146 counts it for no one): the payable's whole
+  // year-end debit, less what's flagged to named shareholders.
+  const whole = new Map<
+    string,
+    Map<string, { date: string; referenceName: string; net: bigint }>
+  >();
+  for (const r of rows) {
+    const date = ledgerDay(r.date);
+    const ref = String(r.referenceName);
+    const by =
+      whole.get(String(r.account)) ??
+      new Map<string, { date: string; referenceName: string; net: bigint }>();
+    const e = by.get(`${date}\u0000${ref}`) ?? {
+      date,
+      referenceName: ref,
+      net: 0n,
+    };
+    e.net += cents(r);
+    by.set(`${date}\u0000${ref}`, e);
+    whole.set(String(r.account), by);
+  }
+  const beyond: typeof out = [];
+  for (const [account, by] of whole) {
+    const { balance, at } = lastInto(by.values());
+    const flagged = named
+      .filter((o) => o.account === account)
+      .reduce((t, o) => t + o.amount, 0n);
+    const amount = -balance - flagged;
+    if (amount > 0n) beyond.push({ account, party: null, amount, at });
+  }
+  return [
+    ...named.sort(
+      (x, y) =>
+        String(x.party).localeCompare(String(y.party)) ||
+        x.account.localeCompare(y.account)
+    ),
+    ...beyond.sort((x, y) => x.account.localeCompare(y.account)),
+  ];
 }
 
 export async function yearDistributions(
@@ -1692,6 +1894,65 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         .join(
           '; '
         )}). If it is a distribution declared before the books began, what of it is paid this year is this year's distribution (line 16d), which Pacioli doesn't read from this account; if it is a loan from the shareholder, its repayment is line 16e. The preparer's. An account named for distributions payable (such as "Distributions Payable") is read.`,
+    });
+  // tools r161 (Product/UX's ruling on verifier-2 r160 S4-2): a shareholder
+  // paid more than was declared to them; it counts as theirs (16d, box 16
+  // D), and the preparer sees it.
+  const over = await paidOverDeclared(
+    fyo,
+    chart,
+    { fromDate, toDate },
+    new Set(rows.map((r) => r.party))
+  );
+  const overNamed = over.filter(
+    (o): o is typeof over[number] & { party: string } => o.party !== null
+  );
+  const overNobody = over.filter((o) => o.party === null);
+  if (overNamed.length)
+    forThePreparer.push({
+      item: 'distributions-paid-over-declared',
+      line: 'K 16d',
+      amount: fromCents(overNamed.reduce((t, o) => t + o.amount, 0n)),
+      note: overNamed
+        .map((o) =>
+          o.at
+            ? `${o.party} was paid ${formatOwnerAmount(
+                o.amount
+              )} more than was declared to them (${o.account}, ${
+                o.at.referenceName
+              } on ${o.at.date}). It counts as ${
+                o.party
+              }’s distribution here. If the payment was meant for another shareholder, the row’s name is corrected and this changes.`
+            : `${o.party} was paid ${formatOwnerAmount(
+                o.amount
+              )} more than was declared to them at the year’s start (${
+                o.account
+              }): before this year, so not in this year’s line 16d. If the payment was meant for another shareholder, the row’s name is corrected and this changes.`
+        )
+        .join(' '),
+    });
+  // Product/UX on core2 r146: beside it, what left a payable beyond every
+  // declaration on it with no shareholder named: in no line.
+  if (overNobody.length)
+    forThePreparer.push({
+      item: 'distributions-paid-over-declared-unnamed',
+      line: 'K 16d',
+      amount: fromCents(overNobody.reduce((t, o) => t + o.amount, 0n)),
+      note: overNobody
+        .map((o) =>
+          o.at
+            ? `${o.account} was paid ${formatOwnerAmount(
+                o.amount
+              )} more than was declared on it, with no shareholder named (${
+                o.at.referenceName
+              }, ${
+                o.at.date
+              }). It’s in no line here. If it was a distribution, the row names the shareholder and it counts for them; if it wasn’t, the entry is moved to the right account.`
+            : `${o.account} was paid ${formatOwnerAmount(
+                o.amount
+              )} more than was declared on it, with no shareholder named, at the year’s start: before this year, so in no line here. If it was a distribution, the row names the shareholder; if it wasn’t, the entry is moved to the right account.`
+        )
+        .join(' '),
     });
   const earlier = f.distributions.filter((d) => d.declaredBefore);
   if (earlier.length)

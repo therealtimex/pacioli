@@ -20,6 +20,12 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - **Line 14 is that figure.** Schedule M-1 reconciles the books' depreciation: line 3a when the books' is more, 6a when it's less. Line 22, Schedule K line 1, each shareholder's K-1 box 1 and the AAA follow. M-1 line 8 still equals Schedule K line 18.
   - **Not given:** line 14 is the books' figure, as before, and its note says the figure can be given. The CSV says which figure line 14 used.
   - **A distribution declared and paid in one entry** counts in full in line 16d and the shareholder's K-1 (core2 r140's fix, pinned on the 1120-S).
+  - **A shareholder paid more than was declared to them** (tools r161, Product/UX's ruling on verifier-2 r160 S4-2): a new item for the preparer, one sentence per shareholder whose side of a distributions payable ends the year in debit.
+    - **Example:** "Shareholder A was paid 1,000.00 more than was declared to them (Distributions Payable, JV-1004 on 2025-12-20). It counts as Shareholder A's distribution here. If the payment was meant for another shareholder, the row's name is corrected and this changes."
+    - **What it counts:** it counts as theirs (core2 r146). What settled an unnamed declaration isn't flagged, and trade payables are never read.
+    - **Before the year:** a debit already there at the year's start says so.
+    - **Paid to no one named:** beside it, a payable paid beyond every declaration on it, with no shareholder named. core2 r146 counts it for no one, and the item says so: "Distributions Payable was paid 700.00 more than was declared on it, with no shareholder named (JV-1005, 2025-12-31). It's in no line here. …"
+  - **The Schedule M-1 tie note says "more" or "less"** ("Line 8 is 18,000.00 less than Schedule K line 18: …"), never a signed amount. The JSON difference stays signed (tools r161).
   - **Follow-ups** (tools r157b; Product/UX on r157):
     - With no depreciation in the books, line 14 says a tax figure can be given.
     - Depreciation in cost of goods sold or on rental real estate is pointed to the line that takes the difference.
