@@ -15,7 +15,6 @@ import { computed } from 'vue';
 import {
   signedPartyNote,
   signedPostingState,
-  sinceSentence,
   type Approval,
 } from '../lib/view';
 import { t } from '../lib/session';
@@ -23,6 +22,7 @@ import { amt } from '../lib/format';
 import { driftWords, switchedOff } from '../lib/drift';
 import { toUnits, unitsToString } from '../lib/money';
 import Alert from './ui/Alert.vue';
+import ClosingReason from './ClosingReason.vue';
 import Card from './ui/Card.vue';
 import LineDimensions from './LineDimensions.vue';
 
@@ -48,11 +48,11 @@ const state = computed(() => signedPostingState(props.approval));
  * The server's clause stays English (no facts to word it from yet).
  */
 const closingApproved = computed(() => props.approval.status === 'approved');
-const closingSince = computed(() =>
-  props.approval.closingStale
-    ? sinceSentence(props.approval.closingStale.since)
-    : ''
-);
+/**
+ * ui r168 (Product/UX words-r167 Q3): a Vietnamese close (it has facts)
+ * names every draft its way out discards, as the server's sentence does.
+ */
+const closingVn = computed(() => !!props.approval.closingStale?.facts);
 /**
  * #87 S4 (lead r173): an approval that can't post (an earlier key, or a
  * signature failing) says "It doesn't post as it stands" below; the check
@@ -119,13 +119,12 @@ const diffAccount = computed(() =>
           : 'signedPosting.closingTitle'
       )
     }}</strong>
-    {{ ' ' }}<span lang="en">{{ closingSince }}</span
-    >{{ ' '
+    {{ ' ' }}<ClosingReason :stale="approval.closingStale!" />{{ ' '
     }}{{
       t(
-        closingApproved
-          ? 'signedPosting.closingApprovedWayOut'
-          : 'signedPosting.closingWayOut'
+        `signedPosting.${
+          closingApproved ? 'closingApprovedWayOut' : 'closingWayOut'
+        }${closingVn ? 'Vn' : ''}`
       )
     }}
   </Alert>
