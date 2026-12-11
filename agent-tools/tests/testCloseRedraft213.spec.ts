@@ -639,9 +639,19 @@ test('agent r216 (lead’s A) (a) an approved year start in a stale VN close: th
   );
   const after = await shownIn(vn4, ys.id);
   t.deepEqual(
-    [after.status, after.effectiveStatus, after.lapsed?.code],
-    ['approved', 'lapsed', 'CLOSING_YEAR_START_STALE'],
-    '(2) get_approval shows it lapsed, with the code'
+    [
+      after.status,
+      after.effectiveStatus,
+      after.lapsed?.code,
+      after.lapsed?.message,
+    ],
+    [
+      'approved',
+      'lapsed',
+      'CLOSING_YEAR_START_STALE',
+      'discarded while posting would refuse it (CLOSING_YEAR_START_STALE)',
+    ],
+    '(2) get_approval shows it lapsed, with the code; (r216b, verifier r169 S4) the message says no submit was tried'
   );
   t.deepEqual(
     [after.decision, after.submitRefusals],
@@ -723,6 +733,62 @@ test('agent r216 (b): the costs entry approved; a late cost makes it stale, then
     ],
     ['CONFLICT', 'DRAFT_IN_APPROVAL', [reqs[1].id]],
     '(b) judged at the discard: posting would take it, so its approval still blocks'
+  );
+  t.end();
+});
+
+const vn6 = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(vn6, __filename, { fiscalYear: 2026 });
+
+test('agent r216b (verifier r169 S3-1): an approved batch of the four; a late sale; discarded in the close’s order: revenue → 911 lapses the batch once (closing), the rest go freely; drafted fresh, posted', async (t) => {
+  const a = await vnBooks(vn6);
+  const first = await closeNames(vn6);
+  const [batch] = await request(vn6, first);
+  await decideReq(vn6, batch, 'approve');
+  await je(vn6, '2026-12-20', [
+    [a.cash, 500000, 0],
+    [a.rev, 0, 500000],
+  ]);
+  const lapsed: Any[] = [];
+  for (const name of first) {
+    const out = await write(vn6, 'discard_draft', {
+      schemaName: 'JournalEntry',
+      name,
+    });
+    lapsed.push(...(out.lapsed ?? []));
+  }
+  t.deepEqual(
+    lapsed,
+    [
+      {
+        id: batch.id,
+        kind: 'batch',
+        code: 'CLOSING_ENTRY_STALE',
+        closing: true,
+      },
+    ],
+    'the batch lapses once, at revenue → 911, with posting’s code; the other three are free'
+  );
+  const shown = (
+    await invokeAgentTool(vn6, 'get_batch_approval', { id: batch.id })
+  ).result as Any;
+  t.deepEqual(
+    [shown.status, shown.effectiveStatus, shown.lapsed?.message],
+    [
+      'approved',
+      'lapsed',
+      'discarded while posting would refuse it (CLOSING_ENTRY_STALE)',
+    ],
+    'get_batch_approval: approved, lapsed, no submit tried'
+  );
+  const again = await closeNames(vn6);
+  const [next] = await request(vn6, again);
+  await decideReq(vn6, next, 'approve');
+  t.equal(await post(vn6, [next], again), 4, 'drafted fresh; the batch posts');
+  t.deepEqual(
+    await yearMoves(vn6, ['Income', 'Expense']),
+    [],
+    'the income and expense accounts are at zero for the year'
   );
   t.end();
 });
