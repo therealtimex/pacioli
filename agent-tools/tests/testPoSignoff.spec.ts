@@ -321,6 +321,8 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
           series: null,
           symbol: null,
           einvoicing: 'off',
+          // core r113: a series stored with its year would carry a note.
+          seriesNote: null,
         },
       },
     ],

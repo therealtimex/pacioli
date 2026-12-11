@@ -218,6 +218,9 @@ test('einvoiceSymbolFor: the template, then the series with the year of the invo
     ['2', '1CTAA', ['templateDigit']],
     ['1', 'CABTAA', ['seriesLength']],
     ['1', 'CTA', ['seriesLength']],
+    // Four characters with a year in them: a series with its year cut short.
+    ['1', 'C26T', ['seriesLength']],
+    ['1', '1C26T', ['seriesLength']],
     ['1', 'C26TAAX', ['seriesLength']],
     [null, 'CTAA', ['templateMissing']],
     ['12', 'CTA', ['template', 'seriesLength']],
@@ -337,6 +340,21 @@ test('Settings store the series without its year, and refuse in the yearless wor
     t.deepEqual([e?.code, e?.message], [code, words], `${code}, in words`);
   }
   t.equal(await storedSeries(), 'CTAA', 'nothing refused was stored');
+  // The agent's path (agent-tools/einvoiceSettings.ts) reads the series
+  // before the save: a pair with a fault goes to the check as typed.
+  const digit = await failure(() =>
+    run('set_einvoice_settings', {
+      idempotencyKey: k('set'),
+      ...who,
+      template: '2',
+      series: '1C26TAA',
+    })
+  );
+  t.deepEqual(
+    [digit?.details?.reason, await storedSeries()],
+    ['EINVOICE_TEMPLATE_DIGIT', 'CTAA'],
+    'the agent: template 2 beside 1C26TAA refused, nothing stored'
+  );
 
   await fyo.db.update('AccountingSettings', { einvoiceSeries: 'C26TAA' });
   await setSettings({ taxId: '0109999998' });

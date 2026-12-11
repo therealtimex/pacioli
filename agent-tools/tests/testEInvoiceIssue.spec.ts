@@ -254,7 +254,8 @@ test('on from einvoiceFrom: only posted originals dated from it', async (t) => {
       provider: 'fake',
       environment: 'sandbox',
       template: '1',
-      series: '1C26TAA',
+      // core r113: stored without its year.
+      series: 'CTAA',
       from: '2026-04-01',
     },
     'the settings, read as stored'
@@ -315,7 +316,8 @@ test('the request: the invoice as posted and printed, its SHA-256 stored', async
       ),
       createHash('sha256').update(row.request).digest('hex'),
       '1',
-      '1C26TAA',
+      // core r113: the signed series, with the invoice's year.
+      'C26TAA',
       '2026-04-04',
       'VND',
       ['Công ty TNHH Mẫu Thử', '0109999999'],
@@ -347,7 +349,8 @@ test('ok: issued, with series, number, lookup code and the authority code', asyn
       issuedOf(rec.clientRef),
       rec.events.map((e) => e.event),
     ],
-    ['issued', 1, true, '1C26TAA', 1, 1, ['queued', 'sending', 'issued']],
+    // core r113: issued under the series with the invoice's year.
+    ['issued', 1, true, 'C26TAA', 1, 1, ['queued', 'sending', 'issued']],
     'issued once, its values on the record'
   );
   t.deepEqual(fake.presented.at(-1), CREDS, 'the account reached the provider');
@@ -739,10 +742,11 @@ test('r133 S3-2: what is sent is what was signed; a party and settings edited af
     ],
     [
       '1',
-      '1C26TAA',
+      // core r113: the signed series, with the invoice's year.
+      'C26TAA',
       ['Công ty TNHH Mẫu Thử', '0109999999'],
       [PARTY, '0312345678', was.email],
-      ['1C26TAA', '0312345678'],
+      ['C26TAA', '0312345678'],
     ],
     'the template, series, seller’s and buyer’s tax codes and the buyer’s email as approved, not as edited since'
   );

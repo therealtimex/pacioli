@@ -13,7 +13,12 @@
  */
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
-import { einvoiceSymbolOf } from 'models/einvoice/symbol';
+import {
+  einvoiceSeriesStoredText,
+  einvoiceSeriesToStore,
+  einvoiceSeriesYearNote,
+  einvoiceSymbolOf,
+} from 'models/einvoice/symbol';
 import { ModelNameEnum } from 'models/types';
 import { recordConfigAudit } from './auditLog';
 import { AgentToolError, validationError } from './errors';
@@ -36,6 +41,12 @@ export interface EInvoiceSettings {
   symbol: string | null;
   /** On: a provider and a start day are set (agent-tools/einvoice/request.ts). */
   einvoicing: 'on' | 'off';
+  /**
+   * core r113: a series stored with its year (before the lead's (b)) is
+   * read without it; this says so until the series is saved again
+   * (EINVOICE_SERIES_HAS_YEAR). Null otherwise.
+   */
+  seriesNote: { code: 'EINVOICE_SERIES_HAS_YEAR'; text: string } | null;
 }
 
 /** Whether this company has the e-invoice fields (Vietnam). */
@@ -64,6 +75,7 @@ export async function einvoiceSettings(
     series,
     symbol: einvoiceSymbolOf(template, series).symbol,
     einvoicing: text(v('einvoiceProvider')) && v('einvoiceFrom') ? 'on' : 'off',
+    seriesNote: einvoiceSeriesYearNote(template, series),
   };
 }
 
@@ -112,7 +124,15 @@ export async function setEInvoiceSymbol(
     ]);
   const template =
     input.template === undefined ? now.template : text(input.template);
-  const series = input.series === undefined ? now.series : text(input.series);
+  // core r113 (the lead's (b)): a series typed with its year (C27TAA) or
+  // the template in front (1CTAA) is stored without them (CTAA), and the
+  // answer says so (Product/UX S3). A fault is passed on as typed: the
+  // save check refuses it in its words.
+  const typed = input.series === undefined ? undefined : text(input.series);
+  const series =
+    typed === undefined ? now.series : einvoiceSeriesToStore(template, typed);
+  const stored = typed ? einvoiceSeriesStoredText(template, typed) : null;
+  const storedWords = stored ? ` ${stored}` : '';
   if (template === now.template && series === now.series)
     return {
       ...now,
@@ -120,7 +140,7 @@ export async function setEInvoiceSymbol(
       auditRecord: null,
       words: `Nothing changed: the e-invoice template and series are already ${
         now.template ?? '(none)'
-      } and ${now.series ?? '(none)'}.`,
+      } and ${now.series ?? '(none)'}.${storedWords}`,
     };
   if (by.kind === 'agent' && now.einvoicing === 'on')
     throw new AgentToolError(
@@ -197,7 +217,7 @@ export async function setEInvoiceSymbol(
       saved.template ?? '(none)'
     } and the series ${saved.series ?? '(none)'}${
       saved.symbol ? `, printed ${saved.symbol}` : ''
-    }.${
+    }.${storedWords}${
       saved.einvoicing === 'off'
         ? ' E-invoicing is off: it starts once a provider and a start day are set.'
         : ''
