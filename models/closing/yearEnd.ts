@@ -65,6 +65,22 @@ import type { Money } from 'pesa';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { calendarDateString } from 'models/posting/postingContent';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import {
+  assertPartnersRecorded,
+  assertSplitCurrent,
+  isPartnerAccount,
+  isPartnershipOn,
+  movementByPartner,
+  PARTNER_CLOSE_ACCOUNTS,
+  partnershipNotes,
+  partnershipSplit,
+  PartnershipCloseRefusal,
+  SplitStretch,
+  splitLines,
+} from 'models/closing/partnershipClose';
+import { PARTNERS_CAPITAL } from 'models/partnership/accounts';
+import type { PartnerType } from 'models/partnership/partners';
+import { fromCents } from 'regional/forms/us990';
 
 export const CLOSING_ENTRY_TYPE = 'Closing Entry';
 
@@ -318,6 +334,8 @@ export interface ClosingLine {
   credit: Money;
   /** #90: the donor restriction the line belongs to. */
   donorRestriction?: string;
+  /** #100 P2: the partner a Partners' Capital or Drawings line names. */
+  party?: string;
 }
 
 export interface ClosingDraftPlan {
@@ -356,6 +374,49 @@ export interface ClosingPlan {
    * every other chart.
    */
   yearStart?: YearStartPlan;
+  /**
+   * #100 P2 (core2 r144): a partnership's split of the result into each
+   * partner's capital, by days, and their drawings closed to it.
+   */
+  partners?: ClosingPartners;
+}
+
+export interface ClosingPartners {
+  basis: 'profit' | 'loss';
+  fromDate: string;
+  toDate: string;
+  days: number;
+  /** P1's sentence (SPLIT_METHOD_NOTE, Q-100-P1). */
+  method: string;
+  partners: {
+    party: string;
+    partnerType: PartnerType;
+    stretches: SplitStretch[];
+    fraction: { numerator: string; denominator: string };
+    percent: string;
+    /** Signed: + a share of profit. */
+    amount: Money;
+    drawings: Money;
+    /** amount − drawings. */
+    capitalChange: Money;
+    words: string;
+  }[];
+  /** Listed, never moved (words-p2 §3). */
+  notes: string[];
+}
+
+const PARTNER_WORDS =
+  "Partners' Capital, Partners' Drawings and the guaranteed payments";
+
+/** A partnership refusal, as the ClosingError every caller maps. */
+async function asClosing<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    if (e instanceof PartnershipCloseRefusal)
+      throw new ClosingError(e.code, e.message, e.more);
+    throw e;
+  }
 }
 
 export interface YearStartPlan {
@@ -432,7 +493,25 @@ export async function planYearEndClosing(
   const accounts = await accountInfo(fyo);
   const pack = await closingPack(fyo, accounts);
 
-  const retained = input.retainedEarningsAccount ?? pack.retained;
+  // #100 P2: a partnership's year closes into Partners' Capital only.
+  const partnership =
+    pack.kind === 'generic' &&
+    !pack.usNonprofit &&
+    (await isPartnershipOn(fyo, toDate));
+  if (
+    partnership &&
+    input.retainedEarningsAccount &&
+    input.retainedEarningsAccount !== PARTNERS_CAPITAL
+  )
+    throw new ClosingError(
+      'CLOSING_PARTNERSHIP_TARGET',
+      `A partnership's year closes into each partner's capital on ${PARTNERS_CAPITAL}, not into "${input.retainedEarningsAccount}". Leave the account out. Nothing was drafted.`,
+      { field: 'retainedEarningsAccount', reason: 'CLOSING_PARTNERSHIP_TARGET' }
+    );
+  if (partnership) await asClosing(() => assertPartnersRecorded(fyo, toDate));
+  const retained = partnership
+    ? PARTNERS_CAPITAL
+    : input.retainedEarningsAccount ?? pack.retained;
   if (!retained && pack.usNonprofit) {
     // #90 (reading note on #89): the pack's own account, by its number.
     throw new ClosingError(
@@ -536,7 +615,19 @@ export async function planYearEndClosing(
   };
 
   const open = sorted(year);
-  if (!open.length) {
+  // #100 P2: the split, before "nothing to close" (drawings alone close).
+  const toCentsMoney = (m: Money) => BigInt(m.mul(100).round(0));
+  const split = partnership
+    ? await asClosing(() =>
+        partnershipSplit(fyo, {
+          yearFrom: fromDate,
+          toDate,
+          profit: toCentsMoney(open.reduce((s, [, v]) => s.sub(v), zero)),
+          plAccounts: names,
+        })
+      )
+    : null;
+  if (!open.length && !split?.partners.some((p) => p.drawings)) {
     throw new ClosingError(
       'CLOSING_NOTHING_TO_CLOSE',
       `The income and expense accounts have no movement left for the year ${fromDate}..${toDate}: it is closed already, or nothing was posted.`,
@@ -662,6 +753,39 @@ export async function planYearEndClosing(
       lines,
     });
     if (held.size) withRestrictions = { account: target!, restrictions };
+  } else if (split) {
+    const money = (c: bigint) => fyo.pesa(fromCents(c));
+    // A guaranteed payment closes per partner, as its rows name them.
+    const pl: ClosingLine[] = [];
+    for (const [account, net] of open) {
+      if (!(await isPartnerAccount(fyo, account))) {
+        pl.push(closeLine(account, net));
+        continue;
+      }
+      for (const [party, c] of await movementByPartner(
+        fyo,
+        account,
+        fromDate,
+        toDate
+      ))
+        pl.push({
+          ...closeLine(account, money(c)),
+          ...(party ? { party } : {}),
+        });
+    }
+    planned.push({
+      purpose: 'all',
+      remark: split.remark,
+      lines: [
+        ...pl,
+        ...splitLines(split).map((l) => ({
+          account: l.account,
+          party: l.party,
+          debit: money(l.debit),
+          credit: money(l.credit),
+        })),
+      ],
+    });
   } else {
     const lines = open.map(([account, net]) => closeLine(account, net));
     planned.push({
@@ -702,6 +826,29 @@ export async function planYearEndClosing(
     })),
     alreadyPosted: await closingEntryNames(fyo, { date: toDate }),
     ...(yearStart ? { yearStart } : {}),
+    ...(split
+      ? {
+          partners: {
+            basis: split.basis,
+            fromDate: split.fromDate,
+            toDate: split.toDate,
+            days: split.days,
+            method: split.method,
+            partners: split.partners.map((p) => ({
+              party: p.party,
+              partnerType: p.partnerType,
+              stretches: p.stretches,
+              fraction: p.fraction,
+              percent: p.percent,
+              amount: fyo.pesa(fromCents(p.amount)),
+              drawings: fyo.pesa(fromCents(p.drawings)),
+              capitalChange: fyo.pesa(fromCents(p.amount - p.drawings)),
+              words: p.words,
+            })),
+            notes: await partnershipNotes(fyo, split, fromDate),
+          },
+        }
+      : {}),
   };
 }
 
@@ -721,6 +868,7 @@ export async function draftClosingEntries(
         debit: l.debit,
         credit: l.credit,
         ...(l.donorRestriction ? { donorRestriction: l.donorRestriction } : {}),
+        ...(l.party ? { party: l.party } : {}),
       })),
     });
     await doc.sync();
@@ -757,12 +905,40 @@ export async function validateClosingEntry(doc: Doc): Promise<void> {
     );
   }
   const accounts = await accountInfo(fyo);
+  // #100 P2: a partnership's close moves the result into Partners'
+  // Capital and closes Drawings, each row naming its partner (P1's journal
+  // rule checks who); no other equity or liability account, and a party on
+  // no other line.
+  const partnership = await isPartnershipOn(fyo, date);
   for (const row of (doc.accounts as Doc[] | undefined) ?? []) {
-    const info = accounts.get(String(row.account ?? ''));
+    const account = String(row.account ?? '');
+    const info = accounts.get(account);
+    const partnerLine = PARTNER_CLOSE_ACCOUNTS.includes(account);
+    const named =
+      !row.party ||
+      (partnership && (partnerLine || (await isPartnerAccount(fyo, account))));
+    if (!named)
+      throw new ClosingError(
+        'CLOSING_ENTRY_INVALID',
+        (await isPartnerAccount(fyo, account))
+          ? `A closing line names a partner only on a partnership's partner accounts (${PARTNER_WORDS}), and this company isn't a partnership on ${date}.`
+          : `A closing entry moves amounts only between income and expense accounts and an equity or liability account (the summary account, retained earnings). A closing line names a partner only on a partnership's partner accounts (${PARTNER_WORDS}); ${account} is not one of them.`
+      );
+    if (
+      partnership &&
+      info &&
+      !PL_ROOTS.includes(info.rootType) &&
+      !partnerLine
+    )
+      throw new ClosingError(
+        'CLOSING_ENTRY_INVALID',
+        `A partnership's closing entry moves amounts only between income and expense accounts and ${PARTNER_CLOSE_ACCOUNTS.join(
+          ' or '
+        )}, each row naming its partner; ${account} is not one of them.`
+      );
     const allowed =
       !!info &&
       !info.currency &&
-      !row.party &&
       (PL_ROOTS.includes(info.rootType) ||
         (['Equity', 'Liability'].includes(info.rootType) &&
           !['Receivable', 'Payable', 'Bank', 'Cash', 'Tax'].includes(
@@ -773,12 +949,40 @@ export async function validateClosingEntry(doc: Doc): Promise<void> {
         'CLOSING_ENTRY_INVALID',
         `A closing entry moves amounts only between income and expense accounts and an equity or liability account (the summary account, retained earnings); ${String(
           row.account
-        )} is not one of them${
-          row.party ? ' (and a closing line has no party)' : ''
-        }.`
+        )} is not one of them.`
       );
     }
   }
+}
+
+/**
+ * #100 P2 (CLOSING_PARTNER_SPLIT_STALE): a partnership's closing entry
+ * posts only while its Capital and Drawings rows are the split as it is
+ * then (shares, the year's result, drawings). Before the posting gate, so a
+ * stale close is refused without using its approval.
+ */
+export async function assertPartnershipClosePostable(doc: Doc): Promise<void> {
+  if (doc.entryType !== CLOSING_ENTRY_TYPE) return;
+  const fyo = doc.fyo;
+  const date = toCalendarDate(doc.date as Date | string);
+  if (!date || !(await isFiscalYearEnd(fyo, date))) return;
+  if (!(await isPartnershipOn(fyo, date))) return;
+  const accounts = await accountInfo(fyo);
+  if ((await closingPack(fyo, accounts)).kind !== 'generic') return;
+  const { fromDate } = await fiscalYearEndingOn(fyo, date);
+  const names = [...accounts.values()]
+    .filter((a) => PL_ROOTS.includes(a.rootType))
+    .map((a) => a.name);
+  const year = await movements(fyo, names, fromDate, date);
+  const profit = [...year.values()].reduce((s, v) => s.sub(v), fyo.pesa(0));
+  await asClosing(() =>
+    assertSplitCurrent(doc, {
+      yearFrom: fromDate,
+      toDate: date,
+      profitNow: BigInt(profit.mul(100).round(0)),
+      plAccounts: names,
+    })
+  );
 }
 
 /* ------------------------------------------------------------------ */

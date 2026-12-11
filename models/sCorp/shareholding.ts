@@ -23,6 +23,15 @@
  *   shown until line 22 comes from the books.
  */
 import type { Fyo } from 'fyo';
+import type { Q } from 'models/ownership/dayShares';
+import {
+  add,
+  addDays,
+  daysBetween,
+  fractionsOver,
+  largestRemainder,
+  q,
+} from 'models/ownership/dayShares';
 import { storedCalendarDate } from 'utils/dates';
 
 export const SHAREHOLDING = 'Shareholding';
@@ -188,22 +197,8 @@ export function changesLatestFirst(
     );
 }
 
-/** An ISO day plus n days (UTC arithmetic, no zone). */
-export function addDays(iso: string, n: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-/** The days from `from` to `to`, both counted. */
-export function daysBetween(from: string, to: string): number {
-  return (
-    Math.round(
-      (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
-        86_400_000
-    ) + 1
-  );
-}
+// The day arithmetic lives in models/ownership/dayShares.ts (#100 P2).
+export { addDays, daysBetween };
 
 /** The day a transfer on `date` is held from by its buyer (the seller holds on `date`). */
 export const transferEffectiveFrom = (date: string) => addDays(date, 1);
@@ -231,23 +226,6 @@ export function holdingsOn(
       .map((r) => [r.party, r.shares])
   );
 }
-
-/* An exact fraction, BigInt over BigInt. */
-interface Q {
-  n: bigint;
-  d: bigint;
-}
-const gcd = (a: bigint, b: bigint): bigint => {
-  a = a < 0n ? -a : a;
-  b = b < 0n ? -b : b;
-  while (b) [a, b] = [b, a % b];
-  return a || 1n;
-};
-const q = (n: bigint, d: bigint): Q => {
-  const g = gcd(n, d);
-  return { n: n / g, d: d / g };
-};
-const add = (a: Q, b: Q): Q => q(a.n * b.d + b.n * a.d, a.d * b.d);
 
 export interface ShareDaysOf {
   party: string;
@@ -279,41 +257,7 @@ export interface ShareDaysOver {
   shareholders: ShareDaysOf[];
 }
 
-/**
- * Largest remainder: `total` units split by exact fractions (summing to 1),
- * each the floor of its share plus one for the largest remainders (ties:
- * the earlier party by name). `total` may be negative (a loss).
- */
-function largestRemainder(
-  total: bigint,
-  parts: { party: string; f: Q }[]
-): Map<string, bigint> {
-  const sign = total < 0n ? -1n : 1n;
-  const abs = total * sign;
-  const floors = parts.map((p) => {
-    const exact = { n: abs * p.f.n, d: p.f.d };
-    const floor = exact.n / exact.d;
-    return {
-      party: p.party,
-      floor,
-      rem: q(exact.n - floor * exact.d, exact.d),
-    };
-  });
-  let left = abs - floors.reduce((s, x) => s + x.floor, 0n);
-  const order = [...floors].sort((a, b) => {
-    const c = b.rem.n * a.rem.d - a.rem.n * b.rem.d;
-    return c > 0n ? 1 : c < 0n ? -1 : a.party.localeCompare(b.party);
-  });
-  const out = new Map(floors.map((x) => [x.party, x.floor]));
-  for (const x of order) {
-    if (left <= 0n) break;
-    out.set(x.party, out.get(x.party)! + 1n);
-    left -= 1n;
-  }
-  return new Map([...out].map(([k, v]) => [k, v * sign]));
-}
-
-/** Each shareholder's exact fraction over a range (internal). */
+/** Each shareholder's exact fraction over a range (internal; models/ownership/dayShares.ts). */
 function fractions(
   rows: ShareholdingRow[],
   fromDate: string,
@@ -325,42 +269,24 @@ function fractions(
   shareDays: Map<string, number>;
   f: Map<string, Q>;
 } {
-  const days = daysBetween(fromDate, toDate);
-  // The days holdings change on, inside the range.
-  const cuts = [
-    ...new Set(
-      rows
-        .map((r) => r.effectiveFrom)
-        .filter((d) => d > fromDate && d <= toDate)
-    ),
-  ].sort();
-  const starts = [fromDate, ...cuts];
-  const stretches: ShareDaysOver['stretches'] = [];
-  const shareDays = new Map<string, number>();
-  const f = new Map<string, Q>();
-  let daysWithoutShares = 0;
-  starts.forEach((start, i) => {
-    const end = i + 1 < starts.length ? addDays(starts[i + 1], -1) : toDate;
-    const n = daysBetween(start, end);
-    const held = holdingsOn(rows, start);
-    const total = [...held.values()].reduce((s, v) => s + v, 0);
-    stretches.push({
-      fromDate: start,
-      toDate: end,
-      days: n,
-      totalShares: total,
-    });
-    if (!total) {
-      daysWithoutShares += n;
-      return;
-    }
-    for (const [party, shares] of held) {
-      shareDays.set(party, (shareDays.get(party) ?? 0) + shares * n);
-      const part = q(BigInt(shares * n), BigInt(total * days));
-      f.set(party, f.has(party) ? add(f.get(party)!, part) : part);
-    }
-  });
-  return { days, stretches, daysWithoutShares, shareDays, f };
+  const x = fractionsOver(
+    rows.map((r) => r.effectiveFrom),
+    (day) => holdingsOn(rows, day),
+    fromDate,
+    toDate
+  );
+  return {
+    days: x.days,
+    stretches: x.stretches.map((s) => ({
+      fromDate: s.fromDate,
+      toDate: s.toDate,
+      days: s.days,
+      totalShares: s.totalUnits,
+    })),
+    daysWithoutShares: x.daysWithout,
+    shareDays: x.unitDays,
+    f: x.f,
+  };
 }
 
 /** The shareholders' share-days and percentages over a range. */
