@@ -511,7 +511,9 @@ test('core r116c (Circular 91/2026 Art. 4 and Appendix I item 2; Product/UX’s 
  * (Art., Article, Điều) or appendix (Appendix, Phụ lục) it cites must be a
  * read one: Art. 4 (any clause; tools-dev's reading-c91-symbol.md), Art. 10
  * (tools r134), Appendix I. Anything else is returned until a reading names
- * it.
+ * it. core r127 (the rest of core-verify r83 S4-1): "Arts.", a list of
+ * numbers ("Art. 4, 5", "Arts. 4 and 6"), and an article written before
+ * the circular ("Art. 5 of Circular 91/2026", "Điều 5 Thông tư 91/2026").
  */
 function unreadCitations(text: string): string[] {
   const s = text.replace(/\s*\n\s*(?:\/\/|\*)?\s*/g, ' ');
@@ -520,18 +522,28 @@ function unreadCitations(text: string): string[] {
   const other =
     /\b(?:Circular|Decree|Law|Nghị định|Luật|NĐ)\b|Thông tư|\bTT\s*\d/;
   const ref =
-    /(?:\bArt(?:icle)?\.?|Điều)\s*(\d+)|(?:\bAppendix|Phụ lục)\s+([IVXLC]+\b|\d+)/g;
+    /(?:\bArt(?:icle)?s?\.?|Điều)\s*(\d+)((?:\s*(?:,|and|và)\s*\d+)*)|(?:\bAppendix|Phụ lục)\s+([IVXLC]+\b|\d+)/g;
+  const unread = (r: RegExpMatchArray) =>
+    r[1] !== undefined
+      ? [r[1], ...(r[2].match(/\d+/g) ?? [])].some(
+          (n) => !['4', '10'].includes(n)
+        )
+      : r[3] !== 'I';
   const found: string[] = [];
+  // The article first: "Art. 5 of (the) Circular 91/2026", "Điều 5 (của)
+  // Thông tư 91/2026"; only directly before, so another instrument's
+  // article ("Decree 254/2026 Art. 12, Circular 91/2026") isn't read as one.
+  const before =
+    /(?:\bArt(?:icle)?s?\.?|Điều)\s*(\d+)((?:\s*(?:,|and|và)\s*\d+)*)\s+(?:of\s+(?:the\s+)?|của\s+)?(?=(?:Circular|Thông tư|TT)\s*(?:số\s*)?91\b|91\/2026)/g;
+  for (const r of s.matchAll(before)) if (unread(r)) found.push(r[0].trim());
   for (const m of s.matchAll(c91)) {
     let w = s.slice(m.index! + m[0].length, m.index! + m[0].length + 120);
     const end = w.search(/[);]/);
     if (end >= 0) w = w.slice(0, end);
     const next = w.search(other);
     if (next >= 0) w = w.slice(0, next);
-    for (const r of w.matchAll(ref)) {
-      if (r[1] !== undefined ? !['4', '10'].includes(r[1]) : r[2] !== 'I')
-        found.push(`${m[0]} … ${r[0]}`);
-    }
+    for (const r of w.matchAll(ref))
+      if (unread(r)) found.push(`${m[0]} … ${r[0]}`);
   }
   return found;
 }
@@ -617,12 +629,14 @@ test('core r116c (core-verify r82 S4-1): no core or agent source cites an articl
     'setup',
     'utils',
     'backend',
+    // core r127: the app's own words too (its locales and pages).
+    'ui/src',
   ])
     walk(dir);
   const found = files.filter(
     (f) => unreadCitations(readFileSync(join(root, f), 'utf8')).length
   );
-  t.ok(files.length > 300, `${files.length} sources read`);
+  t.ok(files.length > 550, `${files.length} sources read (ui/src too)`);
   t.deepEqual(found, [], 'none cites an unread article');
   t.end();
 });
