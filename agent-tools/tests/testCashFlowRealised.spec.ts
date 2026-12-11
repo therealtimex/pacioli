@@ -36,6 +36,7 @@ import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
 import { approvalsPostingGate } from '../postingGate';
+import { AGENT_TOOLS } from '../registry';
 import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
 
 /* ------------------------------------------------------------------ */
@@ -749,3 +750,21 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
     await fyo.close();
   });
 }
+
+// core2 r168 (verifier-2 r99 note 2): the description says what the test
+// 'differences that cancel within one entry still move' pins: an entry
+// posted with its exchange difference, a generated line or none because
+// the differences cancel, moves; an imported one stays in operating.
+test('get_cash_flow_statement says entries posted with their exchange difference, a generated line or differences that cancel', (t) => {
+  const d = AGENT_TOOLS.get_cash_flow_statement.description;
+  t.deepEqual(
+    [
+      d.includes(
+        'journal entries posted with their exchange difference (a generated line, or differences that cancel), so an imported one stays in operating'
+      ),
+      d.includes('whose exchange line Pacioli generated'),
+    ],
+    [true, false]
+  );
+  t.end();
+});
