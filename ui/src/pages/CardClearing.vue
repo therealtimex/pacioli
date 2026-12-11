@@ -16,12 +16,14 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   cardRefusal,
+  methodState,
+  methodWords,
   payoutBody,
   payoutIssues,
-  waitingDays,
   type CardClearingView,
   type PayoutAnswer,
   type PayoutField,
+  waitingDays,
 } from '../lib/cardClearing';
 import type { BankLinesView, BankView } from '../lib/views';
 import { saveKey } from '../lib/draftForm';
@@ -64,6 +66,25 @@ function setQuery(k: 'asOf' | 'method', v: string) {
 const clearing = computed(() => view.data.value?.clearing ?? null);
 const methods = computed(() => view.data.value?.methods ?? []);
 const shown = computed(() => view.data.value?.method ?? '');
+/**
+ * ui r157b (agent r204): with no clearing read, say why: the chosen
+ * method isn't on card clearing, or none is, or several are and one is to
+ * be chosen.
+ */
+const chosen = computed(
+  () =>
+    methods.value.find((m) => m.name === shown.value) ??
+    (methods.value.length === 1 ? methods.value[0] : null)
+);
+const onClearing = computed(() =>
+  methods.value.filter((m) => methodState(m) === 'on')
+);
+const why = computed<'off' | 'noneOn' | 'pick' | null>(() => {
+  if (clearing.value || !methods.value.length) return null;
+  if (chosen.value && methodState(chosen.value) !== 'on') return 'off';
+  if (!onClearing.value.length) return 'noneOn';
+  return 'pick';
+});
 const waiting = computed(() =>
   clearing.value ? waitingDays(clearing.value) : []
 );
@@ -213,12 +234,31 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
           />
         </div>
       </div>
+      <Alert v-if="why === 'pick'" tone="info" data-test="card-clearing-pick">{{
+        t('cardClearing.pickMethod')
+      }}</Alert>
       <Alert
-        v-if="methods.length > 1 && !clearing"
+        v-else-if="why === 'off' && chosen"
         tone="info"
-        data-test="card-clearing-pick"
-        >{{ t('cardClearing.pickMethod') }}</Alert
+        data-test="card-clearing-off"
+        >{{ methodWords(chosen, t) }}</Alert
       >
+      <Alert
+        v-else-if="why === 'noneOn'"
+        tone="info"
+        data-test="card-clearing-none-on"
+      >
+        <p>{{ t('cardClearing.noneOn') }}</p>
+        <ul class="mt-1 space-y-1">
+          <li
+            v-for="m in methods"
+            :key="m.name"
+            data-test="card-clearing-state"
+          >
+            {{ methodWords(m, t) }}
+          </li>
+        </ul>
+      </Alert>
 
       <Card
         v-if="clearing"
@@ -294,6 +334,14 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
         </div>
         <div v-if="clearing.draftPayouts.length" class="space-y-1">
           <h3 class="font-semibold">{{ t('cardClearing.drafted') }}</h3>
+          <!-- ui r157b (verifier-2 r119 S3-1): approved is not posted; the
+               next step is on the payout's own page. -->
+          <p
+            class="text-sm text-text-muted"
+            data-test="card-clearing-drafted-help"
+          >
+            {{ t('cardClearing.draftedHelp') }}
+          </p>
           <ul class="space-y-1">
             <li
               v-for="p in clearing.draftPayouts"

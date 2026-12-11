@@ -78,8 +78,12 @@ starts with no company:
 An existing file is opened as always, in either mode.
 
 Opening an existing file whose setup was never completed is refused (the
-server will not overwrite it). A failed creation moves the partial file to
-`<db>.failed-<timestamp>`. As in Frappe Books, a `backups/` folder next to
+server will not overwrite it). A new company's records (settings, chart,
+currencies, number series, ...) are written in one transaction (core r112),
+so a failed creation leaves none of them: the file, with its tables only, is
+moved to `<db>.failed-<timestamp>`. A file a crash mid-setup left (tables, no
+accounts) is refused at the next start in words that say so; it is never
+moved or deleted. As in Frappe Books, a `backups/` folder next to
 the DB gets a copy before patches run.
 
 ## HTTP

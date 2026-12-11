@@ -288,7 +288,23 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   );
 
   if (!setupComplete) {
+    // core r112 (the lead's Q1): setup writes the company's records in one
+    // transaction, so a crash mid-setup leaves the tables and no company.
+    // Named in words; the file is never moved or deleted here.
+    const accounts = (
+      await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        limit: 1,
+      })
+    ).length;
     await fyo.close();
+    if (!accounts) {
+      throw new Error(
+        `${dbPath} was left by a company setup that didn't finish: it holds no company (no accounts). ` +
+          "Pacioli doesn't move or delete it. Move it aside or delete it yourself, then start again to create the company at this path, " +
+          'or point PACIOLI_DB at a new path.'
+      );
+    }
     throw new Error(
       `${dbPath} exists but its company setup is not complete. ` +
         'Point PACIOLI_DB at a new path to create a company, or open this file in the desktop app.'

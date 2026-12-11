@@ -7,6 +7,8 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import {
   cardRefusal,
+  methodState,
+  methodWords,
   payoutBody,
   payoutIssues,
   waitingDays,
@@ -199,6 +201,8 @@ const LINES = [
 function server(
   o: {
     methods?: { name: string; account: string | null }[];
+    /** ui r157b: the card-clearing view as agent r204 answers it. */
+    cardView?: (params: Any) => Any;
     second?: boolean;
     refuse?: { status: number; code: string; details: Any } | null;
   } = {}
@@ -209,6 +213,7 @@ function server(
   const api = {
     view: async (_tk: string, route: string, params: Any = {}) => {
       reads.push([route, params]);
+      if (route === 'card-clearing' && o.cardView) return o.cardView(params);
       if (route === 'card-clearing') {
         const method =
           params.method ?? (methods.length === 1 ? methods[0].name : null);
@@ -909,7 +914,7 @@ test('ui r157 7: every new word in en, vi and pl, with the same placeholders', (
   const keys = Object.keys(words('en')).filter(
     (k) => k.startsWith('cardClearing.') || k === 'nav.cardClearing'
   );
-  t.equal(keys.length, 67, 'sixty-seven words');
+  t.equal(keys.length, 71, 'seventy-one words (r157b: +6, −2)');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
@@ -920,6 +925,252 @@ test('ui r157 7: every new word in en, vi and pl, with the same placeholders', (
           holes(m[k]) === holes(words('en')[k]),
         `${lang} ${k}`
       );
+  }
+  t.end();
+});
+
+/* ---- ui r157b (agent r204): where each card method stands ---- */
+const ON = {
+  name: 'Card',
+  account: 'Card Clearing',
+  onClearing: true,
+  clearingAccount: 'Card Clearing',
+  note: null,
+};
+const NEVER = {
+  name: 'Card',
+  account: 'Bank',
+  onClearing: false,
+  clearingAccount: null,
+  note: 'server note: never',
+};
+const NO_ACCOUNT = {
+  name: 'Card (Processor C)',
+  account: null,
+  onClearing: false,
+  clearingAccount: null,
+  note: 'server note: no account',
+};
+const MOVED = {
+  name: 'Card (Processor B)',
+  account: 'Bank',
+  onClearing: false,
+  clearingAccount: 'Card Clearing (Card (Processor B))',
+  note: 'server note: moved',
+};
+/** As agent r204 answers: the named method, else the only one on clearing. */
+const r204 = (methods: Any[]) => (params: Any) => {
+  const on = methods.filter((m) => m.onClearing);
+  const named = params.method
+    ? methods.find((m) => m.name === params.method)
+    : on.length === 1
+    ? on[0]
+    : null;
+  return {
+    methods,
+    method: named?.name ?? null,
+    clearing:
+      named && named.onClearing
+        ? { ...CLEARING, clearingAccount: named.account }
+        : null,
+    note: named && !named.onClearing ? named.note : null,
+  };
+};
+
+test('ui r157 8 (r157b, agent r204): a method’s state from its fields, in the session’s words', (t) => {
+  t.deepEqual(
+    [ON, NEVER, NO_ACCOUNT, MOVED].map(methodState),
+    ['on', 'never', 'noAccount', 'moved'],
+    'on clearing; never switched on; no account; moved off its clearing account'
+  );
+  t.deepEqual(
+    [
+      methodState({ name: 'Card', account: 'Card Clearing' }),
+      methodState({ name: 'Card', account: null }),
+    ],
+    ['on', 'noAccount'],
+    'an answer from before r204: an account is on clearing, none is not'
+  );
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    t.deepEqual(
+      [ON, NEVER, NO_ACCOUNT, MOVED].map((x) => methodWords(x, T)),
+      [
+        T('cardClearing.state.on', {
+          method: 'Card',
+          account: 'Card Clearing',
+        }),
+        T('cardClearing.state.never', { method: 'Card', account: 'Bank' }),
+        T('cardClearing.state.noAccount', { method: 'Card (Processor C)' }),
+        T('cardClearing.state.moved', {
+          method: 'Card (Processor B)',
+          account: 'Bank',
+          clearing: 'Card Clearing (Card (Processor B))',
+        }),
+      ],
+      `${lang}: each state in words, never the server’s English note`
+    );
+  }
+  t.end();
+});
+
+test('ui r157 9 (r157b): the page says why there is no summary: the method not on clearing, none on it, or one to choose; drafted payouts say how they post', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    const T = tr(lang);
+    signIn(lang);
+    const one = await cardPage(server({ cardView: r204([NEVER]) }).mocks);
+    try {
+      t.deepEqual(
+        [
+          flat(one.one('card-clearing-off')),
+          !!one.one('card-clearing-summary'),
+          !!one.one('card-payout'),
+          !!one.one('card-clearing-pick'),
+          !!one.one('card-clearing-none'),
+          /server note/.test(flat(one.root)),
+        ],
+        [
+          T('cardClearing.state.never', { method: 'Card', account: 'Bank' }),
+          false,
+          false,
+          false,
+          false,
+          false,
+        ],
+        `${lang}: the only method, never on clearing: why, no summary, no payout form`
+      );
+    } finally {
+      one.unmount();
+    }
+    const none = await cardPage(
+      server({ cardView: r204([NO_ACCOUNT, MOVED]) }).mocks
+    );
+    try {
+      t.deepEqual(
+        [
+          flat(none.one('card-clearing-none-on')).startsWith(
+            m['cardClearing.noneOn']
+          ),
+          none.byTest('card-clearing-state').map(flat),
+          !!none.one('card-clearing-pick'),
+        ],
+        [
+          true,
+          [
+            T('cardClearing.state.noAccount', { method: 'Card (Processor C)' }),
+            T('cardClearing.state.moved', {
+              method: 'Card (Processor B)',
+              account: 'Bank',
+              clearing: 'Card Clearing (Card (Processor B))',
+            }),
+          ],
+          false,
+        ],
+        `${lang}: none on clearing: each method’s state`
+      );
+    } finally {
+      none.unmount();
+    }
+    const chosen = await cardPage(
+      server({ cardView: r204([ON, MOVED]) }).mocks,
+      '/card-clearing?asOf=2026-12-10&method=Card%20(Processor%20B)'
+    );
+    try {
+      t.deepEqual(
+        [
+          flat(chosen.one('card-clearing-off')),
+          !!chosen.one('card-clearing-summary'),
+        ],
+        [
+          T('cardClearing.state.moved', {
+            method: 'Card (Processor B)',
+            account: 'Bank',
+            clearing: 'Card Clearing (Card (Processor B))',
+          }),
+          false,
+        ],
+        `${lang}: a chosen method moved off clearing: why, no summary`
+      );
+    } finally {
+      chosen.unmount();
+    }
+    const two = await cardPage(
+      server({
+        cardView: r204([
+          ON,
+          { ...MOVED, onClearing: true, account: MOVED.clearingAccount },
+        ]),
+      }).mocks
+    );
+    try {
+      t.deepEqual(
+        [
+          flat(two.one('card-clearing-pick')),
+          !!two.one('card-clearing-off'),
+          !!two.one('card-clearing-none-on'),
+        ],
+        [m['cardClearing.pickMethod'], false, false],
+        `${lang}: two on clearing, none named: choose one`
+      );
+    } finally {
+      two.unmount();
+    }
+    const default1 = await cardPage(
+      server({ cardView: r204([ON, MOVED]) }).mocks
+    );
+    try {
+      t.deepEqual(
+        [
+          !!default1.one('card-clearing-summary'),
+          flat(default1.one('card-clearing-drafted-help')),
+        ],
+        [true, m['cardClearing.draftedHelp']],
+        `${lang}: the only one on clearing is read; drafted payouts say they are approved, then posted, on their page`
+      );
+      t.ok(
+        flat(default1.one('card-clearing-summary')).includes(
+          m['cardClearing.drafted']
+        ) && !/waiting for approval/.test(m['cardClearing.drafted']),
+        `${lang}: the heading says not posted yet, not “waiting for approval” (verifier-2 r119 S3-1)`
+      );
+    } finally {
+      default1.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r157 10 (r157b): Settings lists each card method’s state in words', async (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    signIn(lang);
+    const s = server({ cardView: r204([ON, NEVER, MOVED]) });
+    const page = await mountPage(path.join(pages, 'Settings.vue'), {
+      route: '/settings',
+      mocks: s.mocks,
+    });
+    await settle(8);
+    try {
+      t.deepEqual(
+        page.byTest('card-clearing-method-line').map(flat),
+        [
+          T('cardClearing.state.on', {
+            method: 'Card',
+            account: 'Card Clearing',
+          }),
+          T('cardClearing.state.never', { method: 'Card', account: 'Bank' }),
+          T('cardClearing.state.moved', {
+            method: 'Card (Processor B)',
+            account: 'Bank',
+            clearing: 'Card Clearing (Card (Processor B))',
+          }),
+        ],
+        `${lang}: on, never, moved`
+      );
+    } finally {
+      page.unmount();
+    }
   }
   t.end();
 });

@@ -22,6 +22,15 @@ export interface CardMethod {
   name: string;
   /** The account it posts to; null: none (card clearing isn't on for it). */
   account: string | null;
+  /**
+   * agent r204: its account is the clearing account the owner's switch
+   * recorded for it (`clearingAccount`, null if never switched on). An
+   * older answer has neither: a method with an account was on clearing.
+   */
+  onClearing?: boolean;
+  clearingAccount?: string | null;
+  /** agent r204: why it isn't on clearing, in English (the page words it). */
+  note?: string | null;
 }
 export interface ClearingDay {
   date: string;
@@ -42,7 +51,30 @@ export interface Clearing {
 export interface CardClearingView {
   methods: CardMethod[];
   method: string | null;
+  /** null for a method not on clearing, or several on it and none named. */
   clearing: Clearing | null;
+  note?: string | null;
+}
+
+/**
+ * ui r157b (agent r204): where a card method stands, from its fields: on
+ * card clearing; posting to no account; never switched on (no clearing
+ * account recorded); or moved off the clearing account recorded for it.
+ */
+export type MethodState = 'on' | 'noAccount' | 'never' | 'moved';
+export function methodState(m: CardMethod): MethodState {
+  if (m.onClearing === undefined) return m.account ? 'on' : 'noAccount';
+  if (m.onClearing) return 'on';
+  if (!m.account) return 'noAccount';
+  return m.clearingAccount ? 'moved' : 'never';
+}
+/** The method's state in the session's words (not the server's `note`). */
+export function methodWords(m: CardMethod, t: T): string {
+  return t(`cardClearing.state.${methodState(m)}`, {
+    method: m.name,
+    account: m.account ?? '',
+    clearing: m.clearingAccount ?? '',
+  });
 }
 
 /** The switch's answer (set_till_settings' cardClearing). */
