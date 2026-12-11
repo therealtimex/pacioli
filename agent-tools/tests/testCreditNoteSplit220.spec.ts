@@ -430,6 +430,148 @@ test("r219's S3 (the lead; words-r220 C): lines of one item differing only by re
   t.end();
 });
 
+// agent r221 (the lead; verifier r176's "not checked"): a taxed line split
+// by restrictedAmount. The restricted part is exact before tax; the core
+// taxes the note's net total, so the tax and the total equal the original's.
+const ledgerOf = async (name: string) =>
+  (
+    (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit', 'donorRestriction'],
+      filters: { referenceName: name, reverted: false },
+    })) as Any[]
+  )
+    .map((r) => [
+      r.account,
+      Number(r.debit).toFixed(2),
+      Number(r.credit).toFixed(2),
+      r.donorRestriction ?? null,
+    ])
+    .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+async function taxedGift(name: string, quantity: number) {
+  await write('create_donor_restriction', { name, purpose: `For ${name}` });
+  const g = (
+    await write('create_draft_sales_invoice', {
+      party: DONOR,
+      date: '2026-06-01',
+      items: [
+        line('Gift', '1000.00', {
+          quantity,
+          tax: 'Gift Tax 8.25',
+          donorRestriction: name,
+        }),
+      ],
+    })
+  ).name as string;
+  await post(SI, g);
+  return g;
+}
+
+test('agent r221: a taxed line (1 × 1,000.00 at 8.25%) with 333.33 left, returned whole by restrictedAmount: 333.33 exact before tax + 666.67; tax 82.50 and total 1,082.50 as the invoice; ends at 0.00', async (t) => {
+  const taxAccount = acc('2300');
+  await write('create_tax_template', {
+    name: 'Gift Tax 8.25',
+    details: [{ account: taxAccount, rate: '8.25' }],
+  });
+  const g = await taxedGift('Piano T', 1);
+  const inv = (await fyo.doc.getDoc(SI, g, { skipDocumentCache: true })) as Any;
+  t.deepEqual(
+    [inv.grandTotal.float, (inv.taxes as Any[]).map((x) => x.amount.float)],
+    [1082.5, [82.5]],
+    'the invoice: 1,000.00 + 82.50'
+  );
+  await release('Piano T', '666.67', '2026-06-05');
+  const n = await note(
+    g,
+    [{ item: 'Gift', quantity: 1, restrictedAmount: '333.33' }],
+    '2026-06-10'
+  );
+  t.deepEqual(
+    [
+      (n.items as Any[]).map((l) => [l.amount, l.donorRestriction ?? null]),
+      (n.taxes as Any[]).map((x) => x.amount),
+      n.netTotal,
+      n.grandTotal,
+    ],
+    [
+      [
+        ['-333.33', 'Piano T'],
+        ['-666.67', null],
+      ],
+      ['-82.50'],
+      '-1000.00',
+      '-1082.50',
+    ],
+    "the restricted part exact before tax; the tax and total the invoice line's"
+  );
+  await post(SI, n.name);
+  t.deepEqual(
+    await ledgerOf(n.name),
+    [
+      [acc('4110'), '333.33', '0.00', 'Piano T'],
+      [acc('4110'), '666.67', '0.00', null],
+      [taxAccount, '82.50', '0.00', null],
+      [acc('1150'), '0.00', '1082.50', null],
+    ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    'posted: the tax row names no restriction'
+  );
+  t.equal(await left('Piano T'), '0.00');
+  t.end();
+});
+
+test('agent r221: a partial taxed return (2 of 3 × 1,000.00) split by restrictedAmount: 333.33 + 1,666.67, tax 165.00; the rest later 82.50; the notes total the invoice (3,247.50)', async (t) => {
+  const g = await taxedGift('Piano U', 3);
+  await release('Piano U', '2666.67', '2026-06-05');
+  const n = await note(
+    g,
+    [{ item: 'Gift', quantity: 2, restrictedAmount: '333.33' }],
+    '2026-06-10'
+  );
+  t.deepEqual(
+    [
+      (n.items as Any[]).map((l) => [l.amount, l.donorRestriction ?? null]),
+      (n.taxes as Any[]).map((x) => x.amount),
+      n.grandTotal,
+    ],
+    [
+      [
+        ['-333.33', 'Piano U'],
+        ['-1666.67', null],
+      ],
+      ['-165.00'],
+      '-2165.00',
+    ],
+    'exact before tax; the tax on the two parts together'
+  );
+  await post(SI, n.name);
+  t.equal(await left('Piano U'), '0.00');
+  const rest = await note(
+    g,
+    [{ item: 'Gift', quantity: 1, donorRestriction: null }],
+    '2026-06-11'
+  );
+  t.deepEqual(
+    [
+      (rest.taxes as Any[]).map((x) => x.amount),
+      rest.grandTotal,
+      rest.creditNote.completesReturn,
+    ],
+    [['-82.50'], '-1082.50', true],
+    'the rest: 82.50 tax, completing'
+  );
+  const inv = (await fyo.doc.getDoc(SI, g, {
+    skipDocumentCache: true,
+  })) as Any;
+  t.deepEqual(
+    [
+      (-(Number(n.grandTotal) + Number(rest.grandTotal))).toFixed(2),
+      inv.grandTotal.float.toFixed(2),
+    ],
+    ['3247.50', '3247.50'],
+    'the two notes total the invoice'
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   await closeTestFyo(fyo, __filename);
   t.end();
