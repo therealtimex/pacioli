@@ -1814,6 +1814,8 @@ async function handleDrafting(
         partnersWithdrawn?.actionId ??
         openingAAA?.actionId ??
         payrollCode?.actionId ??
+        // agent r208 (verifier r154 S4-1): an einvoice-only POST too.
+        einvoice?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -1830,6 +1832,7 @@ async function handleDrafting(
         partnersWithdrawn?.actionId,
         openingAAA?.actionId,
         payrollCode?.actionId,
+        einvoice?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));
