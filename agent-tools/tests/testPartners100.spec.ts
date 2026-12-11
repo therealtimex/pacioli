@@ -626,7 +626,7 @@ test('L-3: into or out of a partnership only while nothing is posted ("a new com
   );
   t.equal(
     (await organizationTypeRequestWords(fresh, changed)).words,
-    "Changed to Partnership or multi-member LLC from 2025-01-01, the day this company's books begin: nothing is posted yet, so all of its books are the partnership's. The owner records the partners from the day the partnership starts.",
+    "Changed to a partnership or multi-member LLC from 2025-01-01, the day this company's books begin: nothing is posted yet, so all of its books are the partnership's. The owner records the partners from 2025-01-01, the partnership's first day.",
     'the words'
   );
   t.equal(
@@ -667,6 +667,11 @@ test('L-3: into or out of a partnership only while nothing is posted ("a new com
     [then.changed, then.effectiveFrom],
     [true, sole.effectiveFrom],
     `after a change in force: from its day (${sole.effectiveFrom}), not before it`
+  );
+  t.equal(
+    (await organizationTypeRequestWords(twice, then)).words,
+    `Changed to a partnership or multi-member LLC from ${sole.effectiveFrom}: nothing is posted yet. The owner records the partners from ${sole.effectiveFrom}, the partnership's first day.`,
+    'not the books’ start: the words don’t say it is'
   );
   const notYet = await refusal(
     record(c, '2025-03-01', table([A, '60'], [B, '40']))
