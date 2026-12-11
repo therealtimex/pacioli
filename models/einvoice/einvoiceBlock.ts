@@ -55,6 +55,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import { companyToday } from 'models/companyTimeZone';
 import { einvoiceSymbolFor } from 'models/einvoice/symbol';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDateToDate, toCalendarDate } from 'utils/dates';
@@ -171,6 +172,28 @@ export async function einvoicingOf(fyo: Fyo): Promise<{
     series: str(v.einvoiceSeries),
     taxId: str(v.taxId),
   };
+}
+
+/**
+ * core r113b (Product/UX S3-1 on r113): the symbol an invoice dated the
+ * company's today (its zone, #84) prints, and that year, so pages and the
+ * agent read it rather than build it: (1, CTAA) on 2026-12-10 is 1C26TAA,
+ * 2026. Null for both when the pair makes none.
+ */
+export async function einvoiceSymbolToday(
+  fyo: Fyo,
+  template: string | null | undefined,
+  series: string | null | undefined,
+  now: Date = new Date()
+): Promise<{ symbol: string | null; symbolYear: number | null }> {
+  const built = einvoiceSymbolFor(
+    template,
+    series,
+    await companyToday(fyo, now)
+  );
+  return built.symbol
+    ? { symbol: built.symbol, symbolYear: built.year }
+    : { symbol: null, symbolYear: null };
 }
 
 /**

@@ -13,11 +13,12 @@
  */
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
+import { einvoiceSymbolToday } from 'models/einvoice/einvoiceBlock';
 import {
   einvoiceSeriesStoredText,
   einvoiceSeriesToStore,
   einvoiceSeriesYearNote,
-  einvoiceSymbolOf,
+  einvoiceSymbolFor,
 } from 'models/einvoice/symbol';
 import { ModelNameEnum } from 'models/types';
 import { recordConfigAudit } from './auditLog';
@@ -37,8 +38,14 @@ const text = (v: unknown) =>
 export interface EInvoiceSettings {
   template: string | null;
   series: string | null;
-  /** The printed symbol, e.g. "1C26TAA"; null while the pair is incomplete. */
+  /**
+   * The symbol an invoice dated the company's today prints, e.g. "1C26TAA"
+   * (core r113b: the series is kept without its year); null when the pair
+   * makes none.
+   */
   symbol: string | null;
+  /** core r113b: the year `symbol` is for (today's, in the company's zone). */
+  symbolYear: number | null;
   /** On: a provider and a start day are set (agent-tools/einvoice/request.ts). */
   einvoicing: 'on' | 'off';
   /**
@@ -58,7 +65,8 @@ export function einvoiceAvailable(fyo: Fyo): boolean {
 
 /** The stored pair and whether e-invoicing is on; null outside Vietnam. */
 export async function einvoiceSettings(
-  fyo: Fyo
+  fyo: Fyo,
+  now: Date = new Date()
 ): Promise<EInvoiceSettings | null> {
   if (!einvoiceAvailable(fyo)) return null;
   const rows = (await fyo.db.getSingleValues(
@@ -73,7 +81,7 @@ export async function einvoiceSettings(
   return {
     template,
     series,
-    symbol: einvoiceSymbolOf(template, series).symbol,
+    ...(await einvoiceSymbolToday(fyo, template, series, now)),
     einvoicing: text(v('einvoiceProvider')) && v('einvoiceFrom') ? 'on' : 'off',
     seriesNote: einvoiceSeriesYearNote(template, series),
   };
@@ -96,6 +104,17 @@ export interface EInvoiceSettingsResult extends EInvoiceSettings {
 }
 
 const NOTHING = 'Nothing was changed.';
+
+/**
+ * core r113b (Product/UX S3-2): the symbol invoices are issued under now,
+ * and from the next 1 January: "1C26TAA (1C27TAA from 1 January 2027)".
+ */
+function issuedUnder(s: EInvoiceSettings): string {
+  if (!s.symbol || s.symbolYear === null) return 'the current symbol';
+  const next = s.symbolYear + 1;
+  const after = einvoiceSymbolFor(s.template, s.series, `${next}-01-01`).symbol;
+  return after ? `${s.symbol} (${after} from 1 January ${next})` : s.symbol;
+}
 
 /**
  * Set the template and/or series (a field left undefined is kept; null
@@ -145,9 +164,9 @@ export async function setEInvoiceSymbol(
   if (by.kind === 'agent' && now.einvoicing === 'on')
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
-      `E-invoicing is on, so invoices are issued under ${
-        now.symbol ?? 'the current symbol'
-      }: while it is on, only the owner changes the template and series, in Settings. ${NOTHING}`,
+      `E-invoicing is on, so invoices are issued under ${issuedUnder(
+        now
+      )}: while it is on, only the owner changes the template and series, in Settings. ${NOTHING}`,
       {
         field: input.template !== undefined ? 'template' : 'series',
         reason: 'EINVOICE_ON_OWNER_ONLY',
@@ -216,7 +235,9 @@ export async function setEInvoiceSymbol(
     words: `Saved: the e-invoice template is ${
       saved.template ?? '(none)'
     } and the series ${saved.series ?? '(none)'}${
-      saved.symbol ? `, printed ${saved.symbol}` : ''
+      saved.symbol
+        ? `, printed ${saved.symbol} for invoices dated in ${saved.symbolYear}`
+        : ''
     }.${storedWords}${
       saved.einvoicing === 'off'
         ? ' E-invoicing is off: it starts once a provider and a start day are set.'
