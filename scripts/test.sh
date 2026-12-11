@@ -160,7 +160,7 @@
 # testVnTranslate176 (#111 P1, B01/B02-DN in VND from USD books, core2 r176b).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=433
+MIN_SPEC_FILES=434
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

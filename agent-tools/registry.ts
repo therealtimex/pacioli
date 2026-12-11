@@ -113,6 +113,10 @@ import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
 import { getForm990Summary } from './tools/us990';
 import {
+  getForm990pfExciseTax,
+  setAccountInvestmentShareTool,
+} from './tools/us990pf';
+import {
   getScheduleCSummary,
   setAccountScheduleCLineTool,
 } from './tools/usScheduleC';
@@ -355,6 +359,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     renameAccountTool,
     setAccountDisabledTool,
     setAccountContributionTool,
+    // #105-4: the part of an expense counted as an investment expense.
+    setAccountInvestmentShareTool,
     changeAccountTypeTool,
     deleteAccountTool,
     getNumberSeriesTool,
@@ -528,6 +534,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getSalesTaxLiabilityTool,
     get1099Totals,
     getForm990Summary,
+    // #105-4: a private foundation's excise tax (preview).
+    getForm990pfExciseTax,
     // #99: the Schedule C summary (preview).
     getScheduleCSummary,
     getShareholders,
