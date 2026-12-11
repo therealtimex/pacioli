@@ -694,10 +694,10 @@ test('tools r161: trade payables are never a distributions payable: A advanced 5
   ]);
   const r = await summary();
   t.equal(overOf(r), undefined, 'no item');
-  t.equal(
-    loansOf(r),
-    undefined,
-    'a debit on trade payables is no loan either (tools r162)'
+  t.deepEqual(
+    [loansOf(r)?.amount, debitOf(r), taxOf(r)],
+    ['500.00', undefined, undefined],
+    'A, a recorded shareholder and no supplier or customer, in debit on a Payable-typed row: the loan line (tools r164, Product/UX r162 follow-ups; was none in r162)'
   );
   t.end();
 });
@@ -1232,6 +1232,189 @@ test('tools r162b, Product/UX: no distributions account at all: nothing counts, 
       `Shareholder A (synthetic) was paid 1,000.00 from Distributions Payable (${paid}, 2025-05-01), and nothing was declared on it. It's in no line here, because the books have no distributions account. If it was a distribution, your preparer counts it in line 16d for Shareholder A (synthetic); if it wasn't, the entry is moved to the right account.`,
     ],
     `renamed: ${named.join(', ')}`
+  );
+  t.end();
+});
+
+const debitOf = (r: Any) =>
+  r.forThePreparer.find((x: Any) => x.item === 'shareholder-payable-debit');
+const taxOf = (r: Any) =>
+  r.forThePreparer.find((x: Any) => x.item === 'shareholder-tax-paid');
+
+async function typed(name: string, accountType: string) {
+  await fyo.doc
+    .getNewDoc('Account', {
+      name,
+      parentAccount: 'Current Liabilities',
+      rootType: 'Liability',
+      accountType,
+      isGroup: false,
+    })
+    .sync();
+}
+
+async function invoice(schema: string, party: string, date: string) {
+  if (!(await fyo.db.exists('Item', 'Services (synthetic)')))
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: 'Services (synthetic)',
+        rate: fyo.pesa(100),
+        itemType: 'Service',
+      })
+      .sync();
+  const doc = fyo.doc.getNewDoc(schema, {
+    party,
+    account: schema === ModelNameEnum.SalesInvoice ? 'Debtors' : 'Creditors',
+    date: parseCalendarDate(date),
+  });
+  await doc.append('items', {
+    item: 'Services (synthetic)',
+    quantity: 1,
+    rate: fyo.pesa(100),
+  });
+  await doc.sync();
+  await doc.submit();
+}
+
+test('tools r164, verifier-2 r162 S3-1 (their LN3): Due to Shareholders typed Payable, A 2,000 in debit: the loan line', async (t) => {
+  await company(t, 'S Corp Typed Shared Inc (synthetic)');
+  await typed('Due to Shareholders', 'Payable');
+  await post('2025-06-01', [
+    ['Due to Shareholders', 2000, 0, A],
+    ['Cash', 0, 2000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      loansOf(r)?.line,
+      loansOf(r)?.amount,
+      /^Shareholder A \(synthetic\) owes 2,000\.00 on Due to Shareholders at the year's end \(advanced 2025-06-01\)\. It's read as a loan to the shareholder, not a distribution\./.test(
+        String(loansOf(r)?.note)
+      ),
+      debitOf(r),
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+    ],
+    ['L 7', '2000.00', true, undefined, '0.00'],
+    `the loan line, no 16d: ${String(loansOf(r)?.note)}`
+  );
+  t.end();
+});
+
+test('tools r164, Product/UX r162 follow-ups refinement 1: a shareholder who is also a supplier (role) or a customer (an invoice in the year), in debit on Creditors: a sentence, no move', async (t) => {
+  await company(t, 'S Corp Shareholder Supplier Inc (synthetic)');
+  const b = await fyo.doc.getDoc(ModelNameEnum.Party, B);
+  await b.setAndSync({ role: 'Supplier' });
+  await post('2025-06-01', [
+    ['Creditors', 2000, 0, B],
+    ['Cash', 0, 2000],
+  ]);
+  const one = await summary();
+  t.deepEqual(
+    [
+      debitOf(one)?.line,
+      debitOf(one)?.amount,
+      debitOf(one)?.note,
+      loansOf(one),
+    ],
+    [
+      'L 7',
+      '2000.00',
+      "Shareholder B (synthetic), also a supplier in these books, is 2,000.00 in debit on Creditors (a payable) at the year's end (since 2025-06-01). If it's an advance for what they supply, it stays where it is; if it's a loan to them, it belongs on Schedule L line 7. The preparer decides.",
+      undefined,
+    ],
+    'B by role: Product/UX’s sentence; no loan line'
+  );
+  // A's role stays Both (the default, which says nothing); a sales invoice
+  // to A in the year makes A a customer.
+  await post('2025-08-01', [
+    ['Creditors', 300, 0, A],
+    ['Cash', 0, 300],
+  ]);
+  await invoice(ModelNameEnum.SalesInvoice, A, '2024-12-01');
+  const before = loansOf(await summary());
+  await invoice(ModelNameEnum.SalesInvoice, A, '2025-05-01');
+  const r = await summary();
+  t.deepEqual(
+    [before?.amount, loansOf(r), debitOf(r)?.amount],
+    ['300.00', undefined, '2300.00'],
+    'A: the loan line with only a 2024 invoice; a customer once invoiced in the year'
+  );
+  t.ok(
+    String(debitOf(r)?.note).startsWith(
+      "Shareholder A (synthetic), also a customer in these books, is 300.00 in debit on Creditors (a payable) at the year's end (since 2025-08-01). If it's an advance for what they buy, it stays where it is;"
+    ),
+    String(debitOf(r)?.note)
+  );
+  t.end();
+});
+
+test('tools r164, Product/UX r162 follow-ups pins 3 and 4: a non-shareholder supplier in debit on Creditors, and a Payable-typed row naming no one: nothing', async (t) => {
+  await company(t, 'S Corp Supplier Debit Inc (synthetic)');
+  await post('2025-06-01', [
+    ['Creditors', 700, 0, SUPPLIER],
+    ['Cash', 0, 700],
+  ]);
+  await typed('Sundry Payables', 'Payable');
+  await post('2025-07-01', [
+    ['Sundry Payables', 400, 0],
+    ['Cash', 0, 400],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [loansOf(r), debitOf(r), taxOf(r)],
+    [undefined, undefined, undefined],
+    'no loan line, no sentence, no tax item'
+  );
+  t.end();
+});
+
+test('tools r164, verifier-2 r162 S4-1 + Product/UX refinement 2: A 800 in debit on State Withholding Payable (typed Tax): the item, no loan line, no 16d', async (t) => {
+  await company(t, 'S Corp Shareholder Tax Inc (synthetic)');
+  // The journal refuses a party on a Tax-typed row, so such a debit comes
+  // from an account typed later: the owner's choice (Product/UX).
+  await typed('State Withholding Payable', 'Tax');
+  let refused = '';
+  try {
+    await post('2025-04-15', [
+      ['State Withholding Payable', 800, 0, A],
+      ['Cash', 0, 800],
+    ]);
+  } catch (e) {
+    refused = (e as Error).name;
+  }
+  t.equal(
+    refused,
+    'JournalPartyError',
+    'the journal names no party on a Tax row'
+  );
+  const acc = await fyo.doc.getDoc('Account', 'State Withholding Payable');
+  await acc.setAndSync({ accountType: '' });
+  await post('2025-04-15', [
+    ['State Withholding Payable', 800, 0, A],
+    ['Cash', 0, 800],
+  ]);
+  await acc.setAndSync({ accountType: 'Tax' });
+  const r = await summary();
+  t.deepEqual(
+    [
+      taxOf(r)?.line,
+      taxOf(r)?.amount,
+      taxOf(r)?.note,
+      loansOf(r),
+      debitOf(r),
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      r.k1.map((x: Any) => x.distributions),
+    ],
+    [
+      'K 16d or L 7',
+      '800.00',
+      "Shareholder A (synthetic) is 800.00 in debit on State Withholding Payable (a tax account) at the year's end. Tax paid for a shareholder isn't the company's own tax: it's in no line here, and the preparer decides whether it's a distribution or a loan to them.",
+      undefined,
+      undefined,
+      '0.00',
+      ['0.00', '0.00'],
+    ],
+    'Product/UX’s words; nothing moved'
   );
   t.end();
 });
