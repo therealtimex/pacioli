@@ -615,7 +615,10 @@ export async function assertInvoiceRestrictions(
           i
         )} isn't on an income account: only a sales line on an income account can name a donor restriction ("${name}"). Remove the restriction, or put the line on an income account.${tail}`,
         // core2 r172 (ui-dev's W1 S4): the account, so the page can name
-        // it ("{number} - {name}"); both null for a line with no account.
+        // it. A stored name that starts with its number (the nonprofit
+        // chart's) is shown as it is; else "{number} - {name}"; no number,
+        // the name alone (Product/UX, words-r179; core2 r172b). Both null
+        // for a line with no account.
         {
           line: i,
           field: 'donorRestriction',
