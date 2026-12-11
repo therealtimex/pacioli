@@ -25,6 +25,8 @@ import {
 import { toAgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { VIEWER_VIEWS } from '../approverHttp';
+import { runInCompany } from '../companyContext';
+import { makeCredential } from 'server/credentials';
 import { handleViewRequest, VIEW_ROUTES } from '../viewHttp';
 import { setPartnerShares } from '../partners';
 
@@ -754,6 +756,28 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
     const agent = await view(P, { taxYear: '2025' }, AGENT);
     const none = await view(P, { taxYear: '2025' }, null);
     const bad = await view(P, { taxYear: '25' });
+    // tools r171 (verifier-2 r170 S4-1): a viewer's own read, not only the
+    // list: the same answer as the owner's.
+    const asViewer = await runInCompany(
+      {
+        id: 'main',
+        fyo: () => P,
+        approverToken: () => APPROVER,
+        agentToken: () => AGENT,
+      },
+      async () => {
+        const made = await makeCredential(
+          P,
+          { kind: 'viewer', fullName: 'Viewer (synthetic)' },
+          {
+            approverId: 'Owner (synthetic)',
+            approverKind: 'human',
+            reason: 'r171 test',
+          }
+        );
+        return view(P, { taxYear: '2025' }, made.token);
+      }
+    );
     await company('s-corp');
     const notP = await view(fyo, { taxYear: '2025' });
     await company();
@@ -767,6 +791,7 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
         String(csv.payload.form1065.csv).split('\n').slice(0, 2),
         [agent.status, agent.payload.code],
         none.status,
+        [asViewer.status ?? 200, asViewer.payload],
         [bad.status, bad.payload.details?.field],
         [notP.status, notP.payload.details?.reason],
         [noPartners.status, noPartners.payload.code],
@@ -781,6 +806,7 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
         toolCsv.split('\n').slice(0, 2),
         [403, 'FORBIDDEN'],
         401,
+        [200, json.payload],
         [400, 'taxYear'],
         [422, 'FORM_1065_NOT_A_PARTNERSHIP'],
         [422, 'BUSINESS_RULE_VIOLATION'],

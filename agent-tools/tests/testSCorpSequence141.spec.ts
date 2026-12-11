@@ -21,6 +21,7 @@ import { parseCalendarDate } from 'utils/dates';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { aaaFor } from '../tools/usForm1120S';
+import { organizationTypeHistory } from 'models/organizationType';
 import { form1120SYear, FORM_1120S_YEARS } from 'regional/forms/usForm1120S';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -76,7 +77,13 @@ const SUPPLIER = 'Supplier (synthetic)';
  * A fresh S corporation (A 60 / B 40, the AAA at 0, 20,000 of sales); it
  * becomes the one the helpers post to.
  */
-async function company(t: test.Test, name: string) {
+async function company(
+  t: test.Test,
+  name: string,
+  opts: { july?: boolean } = {}
+) {
+  // tools r171 (verifier-2 r168 S4-1): a fiscal year from July 1.
+  const start = opts.july ? '2025-07-01' : '2025-01-01';
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   fyo = getTestFyo();
@@ -86,8 +93,8 @@ async function company(t: test.Test, name: string) {
     bankName: 'Synthetic Bank',
     country: 'United States',
     organizationType: 's-corp',
-    fiscalYearStart: '2025-01-01',
-    fiscalYearEnd: '2025-12-31',
+    fiscalYearStart: start,
+    fiscalYearEnd: opts.july ? '2026-06-30' : '2025-12-31',
   } as NewCompanyOptions);
   await setupInstance(':memory:', options, fyo);
   for (const p of [A, B, SUPPLIER])
@@ -110,7 +117,7 @@ async function company(t: test.Test, name: string) {
     t.equal(
       (
         await settings({
-          shareholding: { kind: 'issued', date: '2025-01-01', party, shares },
+          shareholding: { kind: 'issued', date: start, party, shares },
         })
       ).status,
       200,
@@ -122,7 +129,7 @@ async function company(t: test.Test, name: string) {
     200,
     'the AAA opens at 0'
   );
-  await post('2025-01-02', [
+  await post(opts.july ? '2025-07-02' : '2025-01-02', [
     ['Cash', 20000, 0],
     ['Sales', 0, 20000],
   ]);
@@ -1733,6 +1740,91 @@ test('tools r168 (Product/UX’s refined rule): an old invoice unpaid at the yea
     ],
     [undefined, '300.00', true],
     'a customer: the sentence, no loan line'
+  );
+  t.end();
+});
+
+test('tools r171 (verifier-2 r168 S4-1): a July fiscal year: paid beyond on 2025-03-01 (tax year 2024), returned on 2025-09-01: "2024’s line 16d"', async (t) => {
+  await company(t, 'S Corp July Year Inc (synthetic)', { july: true });
+  const paid = await post('2025-03-01', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const returned = await post('2025-09-01', [
+    ['Cash', 1000, 0],
+    [PAYABLE, 0, 1000, A],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [r.fromDate, r.toDate, returnedOf(r).map((x: Any) => x.note), m2Line3(r)],
+    [
+      '2025-07-01',
+      '2026-06-30',
+      [
+        `The 1,000.00 paid to ${A} in 2024 beyond what was declared (${paid}) was returned on 2025-09-01 (${returned}). 2024's line 16d counted it as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). ${TAIL}`,
+      ],
+      '1000.00',
+    ],
+    'the tax year of a day before July 1 is the year before'
+  );
+  t.end();
+});
+
+test('tools r171 (verifier-2 r168 S4-2): paid beyond in a C corporation year, returned in the first S year: no AAA line 3 (the AAA never counted it)', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  fyo = getTestFyo();
+  opened.push(fyo);
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(fyo, {
+      companyName: 'C To S Carry Inc (synthetic)',
+      bankName: 'Synthetic Bank',
+      country: 'United States',
+      organizationType: 'c-corp',
+      fiscalYearStart: '2025-01-01',
+      fiscalYearEnd: '2025-12-31',
+    } as NewCompanyOptions),
+    fyo
+  );
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, { name: A, role: 'Both' })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: PAYABLE,
+      parentAccount: 'Current Liabilities',
+      rootType: 'Liability',
+      isGroup: false,
+    })
+    .sync();
+  const elect = await settings({
+    organizationType: 's-corp',
+    organizationTypeFrom: 'thisFiscalYear',
+  });
+  t.equal(elect.status, 200, 'elects S from this fiscal year');
+  // The election is dated by the clock: read the day, never a year.
+  const sFrom = (await organizationTypeHistory(fyo)).find(
+    (h) => h.toType === 's-corp'
+  )!.effectiveFrom;
+  const sYear = Number(sFrom.slice(0, 4));
+  await post(`${sYear - 1}-12-20`, [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  await post(`${sYear}-02-01`, [
+    ['Cash', 400, 0],
+    [PAYABLE, 0, 400, A],
+  ]);
+  const tables = [
+    ...FORM_1120S_YEARS,
+    { ...form1120SYear(2025)!, year: sYear },
+  ];
+  const y = await aaaFor(fyo, sYear, tables);
+  t.deepEqual(
+    [y.opening.by, y.opening.amount, y.lines['3']],
+    ['firstSYear', 0n, 0n],
+    'the first S year opens at 0 and adds nothing back'
   );
   t.end();
 });

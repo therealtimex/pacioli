@@ -3290,6 +3290,118 @@ test('#102 part 2 (r157; verifier-2’s r155 S3-1, Product/UX’s answer): a car
     'r160: declared 600, then 700 back: the other 400.00 returned, with 300.00 more owed back'
   );
 
+  // core2 r161 (verifier-2's r160 S3-1, Product/UX's answer-r161): by
+  // date. The whole 1,000.00 came back on 08-01, so nothing was carried
+  // when 600.00 was declared on 09-01: a new 2025 dividend (5a), owed on
+  // the payable, not "owed back" from an over-return.
+  const K = await start('Synthetic Returned Whole Then Declared Corp', 1000);
+  await back(K, '2025-08-01', 1000);
+  await post(K, '2025-09-01', [
+    ['Dividends Paid', 600, 0],
+    [P, 0, 600, R_],
+  ]);
+  const [pk, rk] = [await jeOf(K, '2025-06-20'), await jeOf(K, '2025-08-01')];
+  const k = await read(K);
+  t.deepEqual(
+    [
+      k.got.slice(0, 4),
+      m2(k.y).find((l: Any) => l[0] === '5a')[1],
+      k.y.scheduleM2.items.filter((i: Any) =>
+        String(i.note).includes('not counted again')
+      ).length,
+    ],
+    [
+      [
+        [
+          [
+            '1000.00',
+            R_,
+            returnNote('1,000.00', '1,000.00', pk, rk).replace(
+              '2025-09-01',
+              '2025-08-01'
+            ),
+          ],
+        ],
+        '1000.00',
+        '49400.00',
+        '0.00',
+      ],
+      '600.00',
+      0,
+    ],
+    'r161: returned whole 08-01, declared 600 09-01: line 3 1,000.00 (the whole item, nothing owed back); 5a 600.00; no "not counted again"; ties at 49,400.00'
+  );
+
+  // core2 r161: on the same day the declaration settles first (Product/UX,
+  // answer-r161), so a whole return that day takes only what's left.
+  const Q = await start('Synthetic Same Day Declared Returned Corp', 1000);
+  await post(Q, '2025-08-01', [
+    ['Dividends Paid', 600, 0],
+    [P, 0, 600, R_],
+  ]);
+  await back(Q, '2025-08-01', 1000);
+  const q = await read(Q);
+  t.deepEqual(
+    [q.got[1], m2(q.y).find((l: Any) => l[0] === '5a')[1], q.got[2], q.got[3]],
+    ['400.00', '0.00', '49400.00', '0.00'],
+    'r161: same day: the 600 declared settles first (not in 5a), the return takes the other 400 (line 3), 600 owed back'
+  );
+
+  // core2 r161 (verifier-2's r160 S4-1): two returns on the same payment.
+  // The first reads alone; the second says where the first part went.
+  const H = await start('Synthetic Two Returns Corp', 1000);
+  await back(H, '2025-08-01', 400);
+  await back(H, '2025-09-01', 600);
+  const [ph, rh1, rh2] = [
+    await jeOf(H, '2025-06-20'),
+    await jeOf(H, '2025-08-01'),
+    await jeOf(H, '2025-09-01'),
+  ];
+  t.deepEqual(
+    (await read(H)).got.slice(0, 4),
+    [
+      [
+        [
+          '400.00',
+          R_,
+          `400.00 of the 1,000.00 paid to ${R_} in 2024 beyond what was declared (${ph}) was returned on 2025-08-01 (${rh1}). 2024's line 5a counted it as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.`,
+        ],
+        [
+          '600.00',
+          R_,
+          `Of the 1,000.00 paid to ${R_} in 2024 beyond what was declared (${ph}), 400.00 was returned on 2025-08-01 (${rh1}), and the other 600.00 was returned on 2025-09-01 (${rh2}). 2024's line 5a counted the 600.00 as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.`,
+        ],
+      ],
+      '1000.00',
+      '50000.00',
+      '0.00',
+    ],
+    'r161: two returns: line 3 1,000.00, ties; the second says where the first 400.00 went'
+  );
+  // core2 r161 (Product/UX's words-r171b S4): three events, "A, B and C".
+  const J = await start('Synthetic Declared Twice Returned Corp', 1000);
+  await post(J, '2025-08-01', [
+    ['Dividends Paid', 300, 0],
+    [P, 0, 300, R_],
+  ]);
+  await back(J, '2025-09-01', 300);
+  await back(J, '2025-10-01', 400);
+  const [pj, dj, rj1, rj2] = [
+    await jeOf(J, '2025-06-20'),
+    await jeOf(J, '2025-08-01'),
+    await jeOf(J, '2025-09-01'),
+    await jeOf(J, '2025-10-01'),
+  ];
+  t.deepEqual(
+    (await read(J)).got[0][1],
+    [
+      '400.00',
+      R_,
+      `Of the 1,000.00 paid to ${R_} in 2024 beyond what was declared (${pj}), 300.00 was declared on 2025-08-01 (${dj}), 300.00 of the other 700.00 was returned on 2025-09-01 (${rj1}) and the other 400.00 was returned on 2025-10-01 (${rj2}). 2024's line 5a counted the 400.00 as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.`,
+    ],
+    'r161: three events read "A, B and C"'
+  );
+
   // (4) a same-year return: nothing carried, so it nets in 5a (r150/r147).
   const D = await start(
     'Synthetic Same Year Returned Corp',
