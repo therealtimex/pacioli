@@ -5,6 +5,16 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **United States: partnerships: the Form 1065 summary and each partner's K-1 figures** ([#100](https://github.com/therealtimex/pacioli/issues/100), tools r163; Product/UX's words-r163 with their rules on cash or property and on item L). A preview for a US preparer, `get_form_1065_summary`, for a company that is a partnership on every day of the 2025 tax year.
+  - **Page 1 to line 23 and Schedule K:** guaranteed payments on line 10 and lines 4a/4b/4c, from the accounts under Guaranteed Payments to Partners; separately stated items as on the Form 1120-S. Also the Analysis of Net Income (Loss) by general and limited partners, and Schedules L, M-1 and M-2 (the books' capital, said), with Schedule B question 4.
+  - **Each partner's K-1:**
+    - box 1 is line 23 split as the year's close splits the result, by each partner's profit share (loss share for a loss), by days, adding up exactly; shared boxes use the same fractions;
+    - boxes 4a/4b/4c and 19 A/C are the partner's own;
+    - 14 A: a general partner's box 1 and 4c, a limited partner's 4a, both figures for an LLC member;
+    - items G and J;
+    - item L on the books' basis, its current-year income the partner's share of the books' net income, the same before and after the close.
+  - **Cash or property:** read by the other side of the entry. Cash, bank, a card, a security, a partner's debt set off, and a payable settled in cash are cash; other assets are property, split by weight in a mixed entry. A payable still owed at the year's end is listed, not distributed.
+  - **Listed, never refused:** the checks (item L against Schedule L line 21, M-1 against the Analysis, capital stock or dividends on a partnership, rows naming no partner or someone not recorded as a partner). Also what's the preparer's: tax-basis capital, special allocations, the method for a change in shares, self-employment for limited partners and LLC members, health insurance in guaranteed payments, property's tax basis.
 - **Card payouts waiting say where their approval stands** ([#74](https://github.com/therealtimex/pacioli/issues/74), agent r208). Each drafted payout in the card-clearing answer now gives its latest approval, and how it reads now (pending, approved, stale, …), so a page can say "approved: post it" for each one.
 - **Party names for the owner's suggestions** ([#101](https://github.com/therealtimex/pacioli/issues/101), agent r208). The approval settings can now list the company's party names on request (names only, at most 50), so the owner can pick a shareholder or partner rather than type the exact name.
 - **E-invoice template and series in Settings** ([#114](https://github.com/therealtimex/pacioli/issues/114), ui r158). A Vietnamese company's Settings show the e-invoice template (mẫu số) and series (ký hiệu), the symbol invoices print, and whether e-invoicing is on; the owner changes them behind a button, with a reason, checked by the core's rule before sending (agent r205). While e-invoicing is on, the form says what a change means: sales invoices posted from now on print the new symbol, those already posted keep theirs, and an invoice approved but not yet posted must be approved again (Product/UX r158 S2). The e-invoice page sends the owner to Settings. en/vi/pl.

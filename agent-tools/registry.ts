@@ -121,6 +121,7 @@ import {
   getForm1120SSummary,
   setAccountForm1120SLineTool,
 } from './tools/usForm1120S';
+import { getForm1065Summary } from './tools/usForm1065';
 import {
   getDepositScheduleTool,
   getForm940Tool,
@@ -533,6 +534,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getForm1120Summary,
     // #101 part 2: the Form 1120-S summary and K-1s (preview).
     getForm1120SSummary,
+    // #100 P3 (tools r163): the Form 1065 summary and K-1s (preview).
+    getForm1065Summary,
     // #103 round 4 (task 103p): US payroll taxes, previews.
     getPayrollLiabilitiesTool,
     getDepositScheduleTool,

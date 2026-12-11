@@ -1,0 +1,631 @@
+/**
+ * Pacioli (#100 P3, tools r163; words-r163 with Product/UX's OK, their
+ * S2-1/S2-2 rules and S3s in team/tools-dev/PRODUCTUX-words-r163.md):
+ * get_form_1065_summary, a partnership's Form 1065 and each partner's K-1
+ * figures. Synthetic companies only.
+ */
+import test from 'tape';
+import type { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import { resolveSetupWizardOptions, NewCompanyOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import { getTestFyo } from 'tests/helpers';
+import { ModelNameEnum } from 'models/types';
+import { parseCalendarDate } from 'utils/dates';
+import {
+  GUARANTEED_CAPITAL,
+  GUARANTEED_SERVICES,
+  PARTNERS_CAPITAL,
+  PARTNERS_DRAWINGS,
+} from 'models/partnership/accounts';
+import {
+  draftClosingEntries,
+  planYearEndClosing,
+} from 'models/closing/yearEnd';
+import { toAgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { setPartnerShares } from '../partners';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const A = 'Partner A (synthetic)';
+const B = 'Partner B (synthetic)';
+const C = 'Partner C (synthetic)';
+const owner = {
+  approverId: 'Owner (synthetic)',
+  approverKind: 'human' as const,
+  reason: 'the partnership agreement (synthetic)',
+};
+const opened: Fyo[] = [];
+let seq = 0;
+let fyo: Fyo;
+
+async function company(organizationType = 'partnership') {
+  fyo = getTestFyo();
+  const options = await resolveSetupWizardOptions(fyo, {
+    companyName: `Partnership 1065 Sample ${++seq} (synthetic)`,
+    bankName: 'Synthetic Bank',
+    country: 'United States',
+    organizationType,
+    fiscalYearStart: '2025-01-01',
+    fiscalYearEnd: '2025-12-31',
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, fyo);
+  for (const name of [A, B, C])
+    await fyo.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  opened.push(fyo);
+  return fyo;
+}
+
+async function own(name: string, parentAccount: string) {
+  const parent = await fyo.doc.getDoc('Account', parentAccount);
+  await fyo.doc
+    .getNewDoc('Account', {
+      name,
+      parentAccount,
+      rootType: parent.rootType as string,
+      isGroup: false,
+    })
+    .sync();
+}
+
+type Row = [string, number, number, string?];
+
+/** A posted journal entry; 'Bank' is the company's bank account. */
+async function post(day: string, rows: Row[]) {
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate(day),
+    accounts: rows.map(([account, debit, credit, party]) => ({
+      account: account === 'Bank' ? 'Synthetic Bank' : account,
+      debit: fyo.pesa(debit),
+      credit: fyo.pesa(credit),
+      ...(party ? { party } : {}),
+    })),
+  } as DocValueMap);
+  await je.sync();
+  await je.submit();
+  return je.name as string;
+}
+
+/** [party, profit %, type, loss %?] from `date`. */
+const shares = (date: string, rows: [string, string, string, string?][]) =>
+  setPartnerShares(fyo, {
+    date,
+    partners: rows.map(([party, profitPercent, partnerType, lossPercent]) => ({
+      party,
+      profitPercent,
+      partnerType,
+      ...(lossPercent ? { lossPercent } : {}),
+    })),
+    ...owner,
+  } as Any);
+
+const summary = async (taxYear = '2025') =>
+  ((await invokeAgentTool(fyo, 'get_form_1065_summary', { taxYear })) as Any)
+    .result as Any;
+
+async function refusal(p: Promise<unknown>) {
+  try {
+    await p;
+    return null;
+  } catch (e) {
+    const tool = toAgentToolError(e);
+    return {
+      code: tool.code,
+      message: String((e as Error).message),
+      details: (tool.details ?? {}) as Any,
+    };
+  }
+}
+
+const kOf = (r: Any, line: string) =>
+  r.scheduleK.find((l: Any) => l.line === line)?.amount;
+const p1Of = (r: Any, line: string) =>
+  r.page1.find((l: Any) => l.line === line)?.amount;
+const m2Of = (r: Any, line: string) =>
+  r.scheduleM2.lines.find((l: Any) => l.line === line)?.amount;
+const cardOf = (r: Any, party: string) =>
+  r.k1.find((c: Any) => c.partner === party);
+const boxOf = (r: Any, party: string, box: string) =>
+  cardOf(r, party)?.boxes.find((b: Any) => b.box === box)?.amount ?? '0.00';
+const itemsOf = (r: Any, item: string) =>
+  r.forThePreparer.filter((x: Any) => x.item === item);
+const checkOf = (r: Any, check: string) =>
+  r.checks.find((c: Any) => c.check === check);
+
+/** The issue's example: A general 60%, B limited 40%, line 23 50,000. */
+async function example(more: { interest?: boolean } = {}) {
+  await company();
+  await shares('2025-01-01', [
+    [A, '60', 'general'],
+    [B, '40', 'limited'],
+  ]);
+  await post('2025-01-02', [
+    ['Bank', 20000, 0],
+    [PARTNERS_CAPITAL, 0, 10000, A],
+    [PARTNERS_CAPITAL, 0, 10000, B],
+  ]);
+  await post('2025-03-31', [
+    ['Bank', 120000, 0],
+    ['Sales', 0, 120000],
+  ]);
+  await post('2025-06-30', [
+    [GUARANTEED_SERVICES, 20000, 0, A],
+    ['Bank', 0, 20000],
+  ]);
+  await post('2025-09-30', [
+    ['Office Rent', 50000, 0],
+    ['Bank', 0, 50000],
+  ]);
+  await post('2025-12-15', [
+    [PARTNERS_DRAWINGS, 25000, 0, A],
+    ['Bank', 0, 25000],
+  ]);
+  if (more.interest) {
+    await own('Interest Income', 'Indirect Income');
+    await own('Charitable Contributions', 'Indirect Expenses');
+    await post('2025-11-01', [
+      ['Bank', 1000, 0],
+      ['Interest Income', 0, 1000],
+    ]);
+    await post('2025-11-02', [
+      ['Charitable Contributions', 500, 0],
+      ['Bank', 0, 500],
+    ]);
+  }
+}
+
+test("tools r163 pin 1, the issue's example: A 30,000 + 20,000 guaranteed, 14A 50,000, 19A 25,000; B 20,000; item L adds to line 21", async (t) => {
+  await example();
+  const r = await summary();
+  t.deepEqual(
+    [
+      p1Of(r, '10'),
+      p1Of(r, '22'),
+      p1Of(r, '23'),
+      kOf(r, '1'),
+      kOf(r, '4a'),
+      kOf(r, '4c'),
+      kOf(r, '19a'),
+      kOf(r, '14a'),
+    ],
+    [
+      '20000.00',
+      '70000.00',
+      '50000.00',
+      '50000.00',
+      '20000.00',
+      '20000.00',
+      '25000.00',
+      '50000.00',
+    ],
+    'page 1 and Schedule K'
+  );
+  t.deepEqual(
+    [
+      boxOf(r, A, '1'),
+      boxOf(r, A, '4a'),
+      boxOf(r, A, '4c'),
+      boxOf(r, A, '19 A'),
+      cardOf(r, A).selfEmployment.amount,
+    ],
+    ['30000.00', '20000.00', '20000.00', '25000.00', '50000.00'],
+    "A's K-1"
+  );
+  t.deepEqual(
+    [
+      boxOf(r, B, '1'),
+      cardOf(r, B).selfEmployment.amount,
+      cardOf(r, B).itemG,
+      cardOf(r, A).itemG,
+    ],
+    [
+      '20000.00',
+      '0.00',
+      'Limited partner or other LLC member',
+      'General partner or LLC member-manager',
+    ],
+    "B's K-1; item G"
+  );
+  t.equal(
+    cardOf(r, B).selfEmployment.note,
+    "A limited partner's self-employment earnings are their guaranteed payments for services only (Instructions for Form 1065 (2025), https://www.irs.gov/instructions/i1065, Line 14a, Limited partners).",
+    'Product/UX Q1: one sentence and the citation'
+  );
+  const L = (p: string) => cardOf(r, p).itemL;
+  t.deepEqual(
+    [
+      L(A).beginning,
+      L(A).contributed,
+      L(A).currentYear,
+      L(A).withdrawals,
+      L(A).ending,
+      L(A).perBooks,
+    ],
+    ['0.00', '10000.00', '30000.00', '25000.00', '15000.00', '15000.00'],
+    "A's item L: +5,000.00 on the year from the income less the distributions"
+  );
+  const line21 = r.scheduleL.lines.find((l: Any) => l.line === '21');
+  t.deepEqual(
+    [
+      line21.end,
+      (Number(L(A).ending) + Number(L(B).ending)).toFixed(2),
+      checkOf(r, 'item-l-total'),
+    ],
+    ['45000.00', '45000.00', undefined],
+    'the item L endings add up to line 21'
+  );
+  t.deepEqual(
+    [
+      r.analysis.line1,
+      r.analysis.line2.generalPartners,
+      r.analysis.line2.limitedPartners,
+    ],
+    ['70000.00', '50000.00', '20000.00'],
+    'the Analysis: line 1 includes 4c; general and limited rows'
+  );
+  t.deepEqual(
+    [
+      r.scheduleM1.lines.find((l: Any) => l.line === '3').amount,
+      r.scheduleM1.tie.ties,
+      r.scheduleM2.tie.ties,
+      m2Of(r, '9'),
+    ],
+    ['20000.00', true, true, '45000.00'],
+    'M-1 line 3 the guaranteed payments, line 9 = the Analysis line 1; M-2 line 9 = L line 21'
+  );
+  t.deepEqual(
+    [
+      cardOf(r, A).itemJ.profit,
+      cardOf(r, B).itemJ.loss,
+      cardOf(r, A).itemJ.capital.beginning.percent,
+      cardOf(r, A).itemJ.capital.end.percent,
+    ],
+    [
+      { beginning: '60.00', end: '60.00' },
+      { beginning: '40.00', end: '40.00' },
+      null,
+      '33.3333',
+    ],
+    "item J: shares; capital share the preparer's at a zero start, A's 15,000 of 45,000 at the end"
+  );
+  t.equal(
+    cardOf(r, A).itemJ.capital.beginning.note,
+    "Capital share: the preparer's (the books' capital is 0.00).",
+    'Product/UX S4: capital zero'
+  );
+  t.end();
+});
+
+test('tools r163 pin 5 (Product/UX S2-2): interest 1,000 and a 500 contribution: box 1 30,000; item L current year 30,300 before and after the close', async (t) => {
+  await example({ interest: true });
+  const before = await summary();
+  t.deepEqual(
+    [
+      boxOf(before, A, '1'),
+      boxOf(before, A, '5'),
+      boxOf(before, A, '13'),
+      cardOf(before, A).itemL.currentYear,
+      cardOf(before, A).itemL.currentYearNote !== null,
+    ],
+    ['30000.00', '600.00', '300.00', '30300.00', true],
+    'before the close: 60% of 50,500.00, said'
+  );
+  const p = await planYearEndClosing(fyo, { toDate: '2025-12-31' });
+  const [name] = await draftClosingEntries(fyo, p);
+  await (await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name)).submit();
+  const after = await summary();
+  t.deepEqual(
+    [
+      boxOf(after, A, '1'),
+      cardOf(after, A).itemL.currentYear,
+      cardOf(after, A).itemL.ending,
+      cardOf(after, A).itemL.perBooks,
+      cardOf(after, A).itemL.currentYearNote,
+    ],
+    ['30000.00', '30300.00', '15300.00', '15300.00', null],
+    'after the close: the same, and the books agree'
+  );
+  t.deepEqual(
+    [after.scheduleM2.tie.ties, m2Of(after, '3'), m2Of(after, '7')],
+    [true, '70500.00', '20000.00'],
+    "M-2: line 3 the Analysis line 1; line 7 the books' net income less than it"
+  );
+  t.end();
+});
+
+test('tools r163 pin 2: a change on 2025-07-01 (60/40 to 50/50): box 1 by days, as the close splits it', async (t) => {
+  await company();
+  await shares('2025-01-01', [
+    [A, '60', 'general'],
+    [B, '40', 'general'],
+  ]);
+  await shares('2025-07-01', [
+    [A, '50', 'general'],
+    [B, '50', 'general'],
+  ]);
+  await post('2025-03-31', [
+    ['Bank', 36500, 0],
+    ['Sales', 0, 36500],
+  ]);
+  const r = await summary();
+  const p = await planYearEndClosing(fyo, { toDate: '2025-12-31' });
+  const close = (p as Any).partners.partners.map((x: Any) => [
+    x.party,
+    x.amount.round(2),
+  ]);
+  t.deepEqual(
+    [
+      [A, boxOf(r, A, '1')],
+      [B, boxOf(r, B, '1')],
+    ],
+    close,
+    'the same as the close'
+  );
+  t.deepEqual(
+    [boxOf(r, A, '1'), boxOf(r, B, '1')],
+    ['20060.00', '16440.00'],
+    '181 days at 60% and 184 at 50%'
+  );
+  t.ok(
+    itemsOf(r, 'varying-interests').length === 1,
+    "the method is the preparer's"
+  );
+  t.end();
+});
+
+test('tools r163 pin 3: C joins on 2025-04-01: their days only, with a card', async (t) => {
+  await company();
+  await shares('2025-01-01', [
+    [A, '50', 'general'],
+    [B, '50', 'general'],
+  ]);
+  await shares('2025-04-01', [
+    [A, '40', 'general'],
+    [B, '40', 'general'],
+    [C, '20', 'general'],
+  ]);
+  await post('2025-05-31', [
+    ['Bank', 36500, 0],
+    ['Sales', 0, 36500],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [boxOf(r, C, '1'), cardOf(r, C).itemJ.profit],
+    ['5500.00', { beginning: '0.00', end: '20.00' }],
+    '275 days at 20%'
+  );
+  t.end();
+});
+
+test('tools r163 pin 4: a loss year goes by the loss shares', async (t) => {
+  await company();
+  await shares('2025-01-01', [
+    [A, '60', 'general', '50'],
+    [B, '40', 'general', '50'],
+  ]);
+  await post('2025-03-31', [
+    ['Bank', 10000, 0],
+    ['Sales', 0, 10000],
+  ]);
+  await post('2025-04-30', [
+    ['Office Rent', 30000, 0],
+    ['Bank', 0, 30000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [p1Of(r, '23'), boxOf(r, A, '1'), boxOf(r, B, '1')],
+    ['-20000.00', '-10000.00', '-10000.00']
+  );
+  t.end();
+});
+
+test('tools r163, Product/UX S2-1 pins: cash or property by the other side', async (t) => {
+  await company();
+  await shares('2025-01-01', [
+    [A, '50', 'general'],
+    [B, '50', 'general'],
+  ]);
+  await own('Business Credit Card', 'Loans (Liabilities)');
+  await own('Due to Partners', 'Accounts Payable');
+  await own('Due from Partner A', 'Loans and Advances (Assets)');
+  await post('2025-01-02', [
+    ['Bank', 10000, 0],
+    [PARTNERS_CAPITAL, 0, 10000, A],
+  ]);
+  await post('2025-01-03', [
+    ['Office Equipments', 2000, 0],
+    [PARTNERS_CAPITAL, 0, 2000, B],
+  ]);
+  await post('2025-02-01', [
+    ['Due from Partner A', 250, 0, A],
+    ['Bank', 0, 250],
+  ]);
+  // 1. a card drawing and a debt set off: cash.
+  await post('2025-03-01', [
+    [PARTNERS_DRAWINGS, 300, 0, A],
+    ['Business Credit Card', 0, 300],
+  ]);
+  await post('2025-03-02', [
+    [PARTNERS_DRAWINGS, 250, 0, A],
+    ['Due from Partner A', 0, 250, A],
+  ]);
+  // 2. through a payable, paid from the bank: cash.
+  await post('2025-04-01', [
+    [PARTNERS_DRAWINGS, 400, 0, A],
+    ['Due to Partners', 0, 400, A],
+  ]);
+  await post('2025-04-20', [
+    ['Due to Partners', 400, 0, A],
+    ['Bank', 0, 400],
+  ]);
+  // 3. through a payable, still owed at the year's end: listed.
+  const owed = await post('2025-12-01', [
+    [PARTNERS_DRAWINGS, 500, 0, B],
+    ['Due to Partners', 0, 500, B],
+  ]);
+  // 4. equipment: property. 5. mixed: split by weight.
+  const equip = await post('2025-06-01', [
+    [PARTNERS_DRAWINGS, 700, 0, B],
+    ['Office Equipments', 0, 700],
+  ]);
+  const mixed = await post('2025-07-01', [
+    [PARTNERS_DRAWINGS, 1500, 0, B],
+    ['Bank', 0, 1000],
+    ['Office Equipments', 0, 500],
+  ]);
+  // 6. a partnership expense a partner paid: a cash contribution.
+  await post('2025-08-01', [
+    ['Office Rent', 200, 0],
+    [PARTNERS_CAPITAL, 0, 200, A],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      kOf(r, '19a'),
+      kOf(r, '19b'),
+      boxOf(r, A, '19 A'),
+      boxOf(r, A, '19 C'),
+      boxOf(r, B, '19 A'),
+      boxOf(r, B, '19 C'),
+    ],
+    ['1950.00', '1200.00', '950.00', '0.00', '1000.00', '1200.00'],
+    'A: card 300 + set off 250 + payable paid 400 in cash; B: 1,000 cash, 700 + 500 property; B owed 500 not distributed'
+  );
+  t.deepEqual(
+    [m2Of(r, '2a'), m2Of(r, '2b'), m2Of(r, '6a'), m2Of(r, '6b')],
+    ['10200.00', '2000.00', '1950.00', '1200.00'],
+    'M-2 by the same rule; the partner-paid rent is a cash contribution'
+  );
+  t.deepEqual(
+    itemsOf(r, 'drawings-still-owed').map((x: Any) => x.note),
+    [
+      "500.00 on Due to Partners for Partner B (synthetic) is still owed at the year's end: not distributed yet.",
+    ],
+    `the open payable (${owed}) is listed`
+  );
+  t.deepEqual(
+    itemsOf(r, 'property-distribution')
+      .map((x: Any) => x.note)
+      .sort(),
+    [
+      `700.00 left the partnership as property, not cash (${equip} on 2025-06-01, Partner B (synthetic)). Line 19b and Schedule M-2 line 6b take the property's tax basis: the preparer's.`,
+      `500.00 left the partnership as property, not cash (${mixed} on 2025-07-01, Partner B (synthetic)). Line 19b and Schedule M-2 line 6b take the property's tax basis: the preparer's.`,
+    ].sort(),
+    'the property note only on property'
+  );
+  t.ok(
+    r.scheduleM2.tie.ties,
+    'M-2 line 9 = L line 21 (the owed 500 on line 7)'
+  );
+  t.end();
+});
+
+test("tools r163: an LLC member: both figures, never none; 14a the preparer's", async (t) => {
+  await company();
+  await shares('2025-01-01', [
+    [A, '50', 'llc-member'],
+    [B, '50', 'llc-member'],
+  ]);
+  await post('2025-03-31', [
+    ['Bank', 10000, 0],
+    ['Sales', 0, 10000],
+  ]);
+  await post('2025-04-01', [
+    [GUARANTEED_CAPITAL, 1000, 0, A],
+    ['Bank', 0, 1000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      cardOf(r, A).selfEmployment,
+      cardOf(r, A).itemG,
+      kOf(r, '14a'),
+      kOf(r, '4b'),
+      r.analysis.line2.llcMembers,
+    ],
+    [
+      {
+        amount: null,
+        asGeneral: '5500.00',
+        asLimited: '0.00',
+        note: 'The preparer decides whether this member is treated as a general or a limited partner (section 1402(a)(13)): as a general partner 5,500.00; as a limited partner 0.00.',
+      },
+      "the preparer's (member-manager or other member)",
+      null,
+      '1000.00',
+      '10000.00',
+    ]
+  );
+  t.end();
+});
+
+test('tools r163: Capital Stock with a balance is listed; a guaranteed payment with no partner is refused by the journal (S3-2 is a guard)', async (t) => {
+  await company();
+  await shares('2025-01-01', [
+    [A, '50', 'general'],
+    [B, '50', 'general'],
+  ]);
+  await post('2025-01-02', [
+    ['Bank', 100, 0],
+    ['Capital Stock', 0, 100],
+  ]);
+  const r = await summary();
+  t.equal(
+    checkOf(r, 'capital-stock-or-dividends')?.note,
+    "Capital Stock has a balance of 100.00: a partnership has no capital stock or dividends. It's listed on Schedule L line 21; the preparer moves it."
+  );
+  const refused = await refusal(
+    post('2025-03-01', [
+      [GUARANTEED_SERVICES, 100, 0],
+      ['Bank', 0, 100],
+    ])
+  );
+  t.ok(
+    /needs the partner it belongs to/.test(String(refused?.message)),
+    'P1 refuses a guaranteed payment naming no partner'
+  );
+  t.end();
+});
+
+test('tools r163 refusals: not a partnership (Product/UX S3-1); 2026 (S4)', async (t) => {
+  await company('s-corp');
+  const notP = await refusal(summary());
+  t.deepEqual(
+    [
+      notP?.message,
+      notP?.details.reason,
+      notP?.details.form,
+      notP?.details.organizationType,
+    ],
+    [
+      'Form 1065 is for a US partnership on every day of the tax year. On 2025-01-01 this company was an S corporation: its return is Form 1120-S. If that type is wrong, the owner changes it in Settings.',
+      'FORM_1065_NOT_A_PARTNERSHIP',
+      'Form 1120-S',
+      's-corp',
+    ]
+  );
+  await company();
+  const y2026 = await refusal(summary('2026'));
+  t.ok(
+    String(y2026?.message).includes(
+      "The IRS hasn't published the 2026 Form 1065 yet; Pacioli adds it when it does. Choose 2025."
+    ),
+    String(y2026?.message)
+  );
+  const none = await refusal(summary());
+  t.ok(
+    String(none?.message).includes(
+      'No partners are recorded for the year to 2025-12-31. Record each partner and their share in Settings, Partners, first.'
+    ),
+    String(none?.message)
+  );
+  t.end();
+});
+
+test('teardown', async (t) => {
+  for (const f of opened) await f.close();
+  t.end();
+});
