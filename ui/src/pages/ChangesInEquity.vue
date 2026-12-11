@@ -30,6 +30,7 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import Tabs from '../components/ui/Tabs.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 import CsvButton from '../components/CsvButton.vue';
+import FirstYearCompareNote from '../components/FirstYearCompareNote.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -155,6 +156,7 @@ watch([period, compare], () => void ce.load());
       :aria-labelledby="`ce-compare-${compare}`"
       class="space-y-4"
     >
+      <FirstYearCompareNote :data="ce.data.value" />
       <Card
         v-for="tb in tables"
         :key="tb.key"

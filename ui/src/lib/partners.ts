@@ -18,6 +18,9 @@ export const PARTNER_TYPES: readonly PartnerType[] = [
 /** The locale key of a partner type ("llc-member" → llcMember). */
 export const typeKey = (type: PartnerType) =>
   `partners.type.${type === 'llc-member' ? 'llcMember' : type}`;
+/** ui r165: the type as it reads inside a change's line ("general"). */
+export const typeInKey = (type: PartnerType) =>
+  `partners.typeIn.${type === 'llc-member' ? 'llcMember' : type}`;
 
 /** 100% in hundredths of a percent, as the server counts. */
 export const WHOLE = 10000;

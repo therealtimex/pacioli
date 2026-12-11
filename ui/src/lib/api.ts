@@ -1318,6 +1318,17 @@ export interface PartnersSettings {
     effectiveFrom: string;
     words: string;
     withdrawable: boolean;
+    /**
+     * core r123: the partners from this change on (as `partners`, without
+     * `since`), and who it ended. Absent from an older server.
+     */
+    partners?: {
+      party: string;
+      partnerType: PartnerType;
+      profitPercent: string;
+      lossPercent: string;
+    }[];
+    left?: { party: string; lastDay: string }[];
   }[];
   notes: { accounts: string; guaranteedPayments: string; split: string };
 }

@@ -45,6 +45,7 @@ import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import StatementBar from '../components/StatementBar.vue';
+import FirstYearCompareNote from '../components/FirstYearCompareNote.vue';
 import CsvButton from '../components/CsvButton.vue';
 import DimensionFilter from '../components/DimensionFilter.vue';
 
@@ -302,6 +303,7 @@ watch(
         })
       }}
     </p>
+    <FirstYearCompareNote :data="periodic" />
     <!-- #42: by cost centre or project, what the columns are. -->
     <p
       v-if="grouped"

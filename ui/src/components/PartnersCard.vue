@@ -32,6 +32,7 @@ import {
   rowsFrom,
   serverSentence,
   totals,
+  typeInKey,
   typeKey,
 } from '../lib/partners';
 import type { PartnerRow } from '../lib/partners';
@@ -55,6 +56,30 @@ const emit = defineEmits<{ (e: 'saved'): void }>();
 
 const today = computed(() => props.partners.partners);
 const changes = computed(() => props.partners.changes);
+/**
+ * ui r165 (core r123, Product/UX words-r123 Q1): the capital rule, once
+ * under the list, only when a change in it has someone leaving.
+ */
+const someoneLeft = computed(() =>
+  changes.value.some((c) => (c.left ?? []).length > 0)
+);
+type ChangeShare = NonNullable<
+  PartnersSettings['changes'][number]['partners']
+>[number];
+/** One partner's line in a change, the percentages as the session writes them. */
+const shareLine = (p: ChangeShare) =>
+  p.profitPercent === p.lossPercent
+    ? t('partners.change.share', {
+        party: p.party,
+        type: t(typeInKey(p.partnerType)),
+        percent: shown(p.profitPercent),
+      })
+    : t('partners.change.shares', {
+        party: p.party,
+        type: t(typeInKey(p.partnerType)),
+        profit: shown(p.profitPercent),
+        loss: shown(p.lossPercent),
+      });
 const latest = computed(() => latestFrom(props.partners));
 /** Product/UX S3-1: with no partners yet, there is nothing to change. */
 const first = computed(() => !today.value.length && !changes.value.length);
@@ -331,7 +356,39 @@ watch(
           :data-change="c.change"
         >
           <div class="flex flex-wrap items-center gap-2">
-            <span class="min-w-0 flex-1 break-words" lang="en">{{
+            <!-- ui r165 (core r123, Product/UX words-r123 Q2): lines under
+                 the date, in the session's words; an older server's
+                 change in its English words. -->
+            <div
+              v-if="c.partners"
+              class="min-w-0 flex-1 space-y-0.5 break-words"
+              data-test="partners-change-lines"
+            >
+              <p class="font-semibold">
+                {{ t('partners.change.from', { date: day(c.effectiveFrom) }) }}
+              </p>
+              <p
+                v-for="p in c.partners"
+                :key="p.party"
+                data-test="partners-change-share"
+              >
+                {{ shareLine(p) }}
+              </p>
+              <p
+                v-for="l in c.left ?? []"
+                :key="l.party"
+                data-test="partners-change-left"
+              >
+                {{
+                  t('partners.change.left', {
+                    party: l.party,
+                    date: day(l.lastDay),
+                    from: day(c.effectiveFrom),
+                  })
+                }}
+              </p>
+            </div>
+            <span v-else class="min-w-0 flex-1 break-words" lang="en">{{
               c.words
             }}</span>
             <Button
@@ -391,6 +448,13 @@ watch(
           </div>
         </li>
       </ul>
+      <p
+        v-if="someoneLeft"
+        class="text-sm"
+        data-test="partners-changes-capital"
+      >
+        {{ t('partners.changes.capital') }}
+      </p>
       <HelpText>{{ t('partners.changes.help') }}</HelpText>
     </section>
 
