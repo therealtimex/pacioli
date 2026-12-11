@@ -1437,6 +1437,51 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
   });
 }
 
+test('ui r178 5 (verifier-2 r152 S3-1, Product/UX (a)): W1 covers a restriction retired before any gift: “fully released or retired”', async (t) => {
+  t.ok(
+    words('en')['restrictions.noneAllReleased'].endsWith(
+      'has been fully released or retired.'
+    ),
+    'en'
+  );
+  t.ok(
+    words('vi')['restrictions.noneAllReleased'].endsWith(
+      'đã được giải phóng hết hoặc đã ngừng dùng.'
+    ),
+    'vi, the page’s own word for retired'
+  );
+  t.ok(
+    words('pl')['restrictions.noneAllReleased'].endsWith(
+      'zostały już w pełni zwolnione lub wycofane.'
+    ),
+    'pl, the page’s own word for retired'
+  );
+  const retired = {
+    ...restrictions().restrictions[0],
+    disabled: true,
+    contributed: '0.00',
+    released: '0.00',
+    left: '0.00',
+  };
+  restrictionsFor = (s) => (s === 'all' ? [retired] : []);
+  const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+    route: '/donor-restrictions',
+    mocks: mocks('en'),
+  });
+  await settle();
+  try {
+    t.equal(
+      page.byTest('restrictions-all-released').length,
+      1,
+      'only one retired before any gift: W1, which now says so'
+    );
+  } finally {
+    page.unmount();
+    restrictionsFor = null;
+  }
+  t.end();
+});
+
 test('ui r178 4: “Show all restrictions” switches the filter to All', async (t) => {
   const all = restrictions().restrictions;
   restrictionsFor = (s) => (s === 'all' ? all : []);

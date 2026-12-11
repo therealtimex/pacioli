@@ -5249,7 +5249,7 @@ export default language({
     'restrictions.totals': 'Tổng các mục đang hiển thị',
     'restrictions.none': 'Không có hạn chế nào chưa giải phóng hết. Agent của bạn ghi một khoản tài trợ có hạn chế bằng cách chọn hạn chế trên dòng thu.',
     'restrictions.noneAll': 'Không có hạn chế nào của nhà tài trợ ở đây.',
-    'restrictions.noneAllReleased': 'Không có hạn chế nào chưa giải phóng hết. Mọi hạn chế của nhà tài trợ ở đây đã được giải phóng hết.',
+    'restrictions.noneAllReleased': 'Không có hạn chế nào chưa giải phóng hết. Mọi hạn chế của nhà tài trợ ở đây đã được giải phóng hết hoặc đã ngừng dùng.',
     'restrictions.showAll': 'Xem tất cả hạn chế',
     'restrictions.release': 'Giải phóng',
     'restrictions.releaseLabel': 'Giải phóng từ “{restriction}”',
