@@ -24,11 +24,12 @@ import {
   restrictionStatus,
 } from '../lib/restrictions';
 import { focusAfter } from '../lib/focusHeading';
-import { session, t } from '../lib/session';
+import { isOwnerSignIn, session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
+import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
 import Input from '../components/ui/Input.vue';
@@ -38,6 +39,7 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
 import RestrictionCard from '../components/RestrictionCard.vue';
 import RestrictionRelease from '../components/RestrictionRelease.vue';
+import RestrictionForm from '../components/RestrictionForm.vue';
 
 usePageTitle(() => t('restrictions.title'));
 const route = useRoute();
@@ -96,6 +98,51 @@ function onSaved(out: NonNullable<typeof saved.value>) {
   // leaves the notice and "Approve and post" far above: focus goes there.
   void focusAfter('[data-test="release-saved"]');
 }
+/*
+ * ui r172 (core2 r169; Product/UX words-r172): the owner adds a
+ * restriction or changes one here (owner only, recorded, posts nothing).
+ * core2 r169c (Product/UX r172 S3): Open is "not fully released", so a
+ * new one, with nothing received yet, is listed under it: the filter
+ * stays as the owner set it.
+ */
+const owner = computed(() => isOwnerSignIn());
+/** The form open: 'new', a restriction's name, or none. */
+const forming = ref('');
+const formSaved = ref<{ key: string; name: string } | null>(null);
+const sendRestriction = (body: Record<string, unknown>) =>
+  api.donorRestriction(token(), {
+    ...(body as { action: 'create' | 'update'; name: string }),
+    approverId: session.name,
+    approverKind: 'human',
+    reason: t('restrictions.form.reason'),
+  });
+function openForm(name: string) {
+  forming.value = name;
+  releasing.value = '';
+  formSaved.value = null;
+  saved.value = null;
+}
+function onFormSaved(out: { key: string; name: string; changed: boolean }) {
+  const was = forming.value;
+  forming.value = '';
+  formSaved.value = out.changed ? { key: out.key, name: out.name } : null;
+  void data.load({ keep: true });
+  void focusAfter(
+    out.changed
+      ? '[data-test="restriction-form-saved"]'
+      : `#${releaseId(was, 'edit')}`
+  );
+}
+function onFormCancel() {
+  const was = forming.value;
+  forming.value = '';
+  void focusAfter(
+    was === 'new'
+      ? '[data-test="restriction-add"]'
+      : `#${releaseId(was, 'edit')}`
+  );
+}
+
 /** ui r140: Cancel closes the form and returns to the card's Release. */
 function onCancel(name: string) {
   releasing.value = '';
@@ -154,9 +201,31 @@ watch([asOf, status, pack], () => {
             </option>
           </Select>
         </div>
+        <Button
+          v-if="owner && forming !== 'new'"
+          class="ml-auto"
+          data-test="restriction-add"
+          @click="openForm('new')"
+          >{{ t('restrictions.form.add') }}</Button
+        >
       </div>
 
       <Alert v-if="data.error.value" tone="error">{{ data.error.value }}</Alert>
+      <Alert
+        v-if="formSaved"
+        tone="info"
+        tabindex="-1"
+        data-test="restriction-form-saved"
+        >{{ t(formSaved.key, { name: formSaved.name }) }}</Alert
+      >
+      <Card v-if="forming === 'new'" class="p-4">
+        <RestrictionForm
+          :send="sendRestriction"
+          :describe="handleError"
+          @saved="onFormSaved"
+          @cancel="onFormCancel"
+        />
+      </Card>
       <template v-if="saved">
         <Alert tone="info" tabindex="-1" data-test="release-saved">
           {{
@@ -209,11 +278,23 @@ watch([asOf, status, pack], () => {
           :restriction="r"
           :currency="currency"
           :releasing="releasing === r.name"
+          :editable="owner"
+          :editing="forming === r.name"
           @release="
             releasing = r.name;
+            forming = '';
             saved = null;
           "
+          @edit="openForm(r.name)"
         >
+          <RestrictionForm
+            v-if="forming === r.name"
+            :restriction="r"
+            :send="sendRestriction"
+            :describe="handleError"
+            @saved="onFormSaved"
+            @cancel="onFormCancel"
+          />
           <RestrictionRelease
             v-if="releasing === r.name"
             :restriction="r"

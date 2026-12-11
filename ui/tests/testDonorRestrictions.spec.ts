@@ -25,6 +25,11 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import {
   RESTRICTION_REFUSALS,
+  restrictionFormBody,
+  restrictionFormIssue,
+  restrictionFormRefusal,
+  restrictionFormValues,
+  restrictionSavedKey,
   canRelease,
   offersRestriction,
   releaseBody,
@@ -283,6 +288,8 @@ let addedNavigator = false;
 const calls: { what: string; args: Any }[] = [];
 /** What the next createDraft does: answer, or refuse with this error. */
 let refuseWith: ApiError | null = null;
+/** ui r172: what the next restriction write does: answer, or refuse. */
+let refuseForm: ApiError | null = null;
 
 function mocks(lang: Lang, pack = true) {
   if (!sharedSession) {
@@ -348,6 +355,17 @@ function mocks(lang: Lang, pack = true) {
                     leftAfter: '0.00',
                   }
                 : { name: 'JV-2011', journalEntry: { name: 'JV-2011' } },
+          };
+        },
+        // ui r172 (core2 r169): the owner's restriction form.
+        donorRestriction: async (_tk: string, body: Any) => {
+          calls.push({ what: 'restriction', args: body });
+          if (refuseForm) throw refuseForm;
+          return {
+            success: true,
+            restriction: { name: body.name },
+            ...(body.action === 'update' ? { changed: true } : {}),
+            auditRecord: 'AUD-1',
           };
         },
         approvalSettings: async () => ({
@@ -1148,6 +1166,425 @@ test('#90 v3 (live run): opened directly, the page reads the list once the compa
   page.unmount();
   t.end();
 });
+
+/* ---- ui r172 (core2 r169; Product/UX words-core2-r169, words-r172) ---- */
+const submit = async (page: Any) => {
+  await (
+    page.one('restriction-form')!.props.onSubmit as (
+      e: unknown
+    ) => Promise<void>
+  )({ preventDefault() {} });
+  for (let i = 0; i < 4; i++) await settle();
+};
+const check = async (n: TestNode | undefined, on: boolean) => {
+  (n!.props.onChange as (e: unknown) => void)({ target: { checked: on } });
+  await settle();
+};
+const flat = (x: string) => x.replace(/\s+/g, ' ').trim();
+
+test('ui r172 1: the form’s helpers: a new one says everything, a change only what differs; the saved line; refusals at their field', (t) => {
+  const pledge = restrictions().restrictions[1];
+  const v = restrictionFormValues(null);
+  t.deepEqual(
+    [
+      restrictionFormIssue(v, true)?.field,
+      restrictionFormIssue({ ...v, name: 'X' }, true)?.field,
+    ],
+    ['name', 'purpose'],
+    'a new one needs a name, then a purpose'
+  );
+  t.deepEqual(
+    restrictionFormIssue({ ...v, name: 'X', purpose: 'Y', kind: 'Time' }, true),
+    { field: 'availableFrom', key: 'restrictions.form.refusal.needDay' },
+    'a time one needs its day (the server’s refusal, said first)'
+  );
+  t.deepEqual(
+    restrictionFormBody({
+      ...v,
+      name: ' Roof fund ',
+      purpose: ' New roof ',
+      kind: 'Time',
+      availableFrom: '2027-01-01',
+      donor: ' ',
+      longLivedAssets: true,
+    }),
+    {
+      action: 'create',
+      name: 'Roof fund',
+      purpose: 'New roof',
+      kind: 'Time',
+      availableFrom: '2027-01-01',
+      longLivedAssets: true,
+    },
+    'new: trimmed, no empty donor'
+  );
+  const same = restrictionFormValues(pledge as Any);
+  t.deepEqual(
+    restrictionFormBody(same, pledge as Any),
+    { action: 'update', name: PLEDGE },
+    'unchanged: only the name'
+  );
+  t.deepEqual(
+    restrictionFormBody(
+      {
+        ...same,
+        disabled: true,
+        availableFrom: '2026-12-15',
+        donor: 'Riverside Arts Foundation',
+      },
+      pledge as Any
+    ),
+    {
+      action: 'update',
+      name: PLEDGE,
+      availableFrom: '2026-12-15',
+      donor: 'Riverside Arts Foundation',
+      disabled: true,
+    },
+    'a change: only what differs'
+  );
+  t.deepEqual(
+    [
+      restrictionSavedKey({ action: 'create' }),
+      restrictionSavedKey({ action: 'update', disabled: true, purpose: 'x' }),
+      restrictionSavedKey({ action: 'update', disabled: false }),
+      restrictionSavedKey({ action: 'update', purpose: 'x' }),
+    ],
+    [
+      'restrictions.form.saved.added',
+      'restrictions.form.saved.retired',
+      'restrictions.form.saved.back',
+      'restrictions.form.saved.changed',
+    ],
+    'added, retired, brought back, changed'
+  );
+  const typed = {
+    ...v,
+    name: "next YEAR's festival",
+    donor: 'Nobody (sample)',
+  };
+  t.deepEqual(
+    [
+      restrictionFormRefusal(
+        {
+          code: 'CONFLICT',
+          message: `name: donor restriction "${GRANT}" already exists (names are compared without regard to letter case); change it with update_donor_restriction, or choose another name`,
+          details: { field: 'name' },
+        },
+        typed
+      ),
+      restrictionFormRefusal(
+        { code: 'VALIDATION_ERROR', details: { field: 'availableFrom' } },
+        typed
+      ),
+      restrictionFormRefusal(
+        { code: 'NOT_FOUND', details: { field: 'donor' } },
+        typed
+      ),
+      restrictionFormRefusal(
+        { code: 'VALIDATION_ERROR', details: { reason: 'PACK_REQUIRED' } },
+        typed
+      ),
+    ],
+    [
+      {
+        field: 'name',
+        key: 'restrictions.form.refusal.taken',
+        params: { name: GRANT },
+      },
+      {
+        field: 'availableFrom',
+        key: 'restrictions.form.refusal.needDay',
+        params: {},
+      },
+      {
+        field: 'donor',
+        key: 'restrictions.form.refusal.noDonor',
+        params: { name: 'Nobody (sample)' },
+      },
+      null,
+    ],
+    'the name as kept (letter case and all); the day; the donor; anything else above the form'
+  );
+  t.end();
+});
+
+test('ui r172 2: the owner adds a restriction: checked first, then sent with who and why, said saved, and listed (All)', async (t) => {
+  calls.length = 0;
+  refuseForm = null;
+  const m = words('en');
+  const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+    route: '/restrictions',
+    mocks: mocks('en'),
+  });
+  t.deepEqual(
+    [
+      page.byTest('restriction-add').length,
+      page.byTest('restriction-edit').length,
+    ],
+    [1, 2],
+    'the owner: Add, and Change on each card'
+  );
+  await page.click('restriction-add');
+  t.ok(page.one('restriction-form'), 'the form opens');
+  t.equal(
+    page.text('restriction-form').includes(m['restrictions.form.titleNew']),
+    true,
+    'New donor restriction'
+  );
+  await submit(page);
+  t.ok(
+    textOf(page.where('data-field', 'name')[0]).includes(
+      m['restrictions.form.needName']
+    ),
+    'the name asked for at its field'
+  );
+  await setValue(page.one('restriction-form-name'), 'Roof fund (sample)');
+  await setValue(
+    page.one('restriction-form-purpose'),
+    'A new roof for the hall'
+  );
+  await (page.where('data-kind', 'Time')[0].props.onChange as () => void)();
+  await settle();
+  await submit(page);
+  t.ok(
+    textOf(page.where('data-field', 'availableFrom')[0]).includes(
+      m['restrictions.form.refusal.needDay']
+    ),
+    'a time one: the day asked for at its field'
+  );
+  t.notOk(
+    calls.some((c) => c.what === 'restriction'),
+    'nothing sent yet'
+  );
+  await setValue(page.one('restriction-form-available-from'), '2027-01-01');
+  await check(page.one('restriction-form-long-lived'), true);
+  await submit(page);
+  const sent = calls.find((c) => c.what === 'restriction')?.args;
+  t.deepEqual(
+    sent,
+    {
+      action: 'create',
+      name: 'Roof fund (sample)',
+      purpose: 'A new roof for the hall',
+      kind: 'Time',
+      availableFrom: '2027-01-01',
+      longLivedAssets: true,
+      approverId: 'Sample treasurer',
+      approverKind: 'human',
+      reason: m['restrictions.form.reason'],
+    },
+    'POST /api/approvals/donor-restrictions: the owner’s name and the page’s reason'
+  );
+  t.equal(
+    flat(page.text('restriction-form-saved')),
+    fill(m['restrictions.form.saved.added'], { name: 'Roof fund (sample)' }),
+    'said added'
+  );
+  t.equal(
+    page.route().query.status,
+    undefined,
+    'the filter stays (core2 r169c: Open is not fully released, so a new one is listed)'
+  );
+  t.ok(
+    calls.filter((c) => c.what === 'view:donor-restrictions').length >= 2,
+    'and the list is read again'
+  );
+  t.notOk(page.byTest('restriction-form').length, 'the form closes');
+  page.unmount();
+  const { session: ses } = await import('../src/lib/session');
+  for (const who of [{ credential: 'APPR-0001' }, { role: 'viewer' }]) {
+    Object.assign(ses, who);
+    const other = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+      route: '/restrictions',
+      mocks: { ...mocks('en'), ...{} },
+    });
+    Object.assign(ses, who);
+    await settle();
+    t.deepEqual(
+      [
+        other.byTest('restriction-add').length,
+        other.byTest('restriction-edit').length,
+      ],
+      [0, 0],
+      `${JSON.stringify(who)}: no Add, no Change (owner only)`
+    );
+    other.unmount();
+    Object.assign(ses, { credential: undefined, role: 'approver' });
+  }
+  t.end();
+});
+
+for (const lang of ['vi', 'pl'] as Lang[]) {
+  test(`ui r172 3 (${lang}): the server’s refusals at their field in the page’s words; its own text the title`, async (t) => {
+    const m = words(lang);
+    const server = `name: donor restriction "${GRANT}" already exists (names are compared without regard to letter case); change it with update_donor_restriction, or choose another name`;
+    const cases: [ApiError, string, string][] = [
+      [
+        new ApiError(409, 'CONFLICT', server, { field: 'name' }),
+        'name',
+        fill(m['restrictions.form.refusal.taken'], { name: GRANT }),
+      ],
+      [
+        new ApiError(
+          404,
+          'NOT_FOUND',
+          'donor: "Nobody (sample)" doesn\'t exist',
+          { field: 'donor' }
+        ),
+        'donor',
+        fill(m['restrictions.form.refusal.noDonor'], {
+          name: 'Nobody (sample)',
+        }),
+      ],
+    ];
+    for (const [err, field, text] of cases) {
+      refuseForm = err;
+      const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+        route: '/restrictions',
+        mocks: mocks(lang),
+      });
+      await page.click('restriction-add');
+      await setValue(page.one('restriction-form-name'), "next YEAR's festival");
+      await setValue(page.one('restriction-form-purpose'), 'Stage (sample)');
+      await setValue(page.one('restriction-form-donor'), 'Nobody (sample)');
+      await submit(page);
+      const at = page.where('data-field', field)[0];
+      const fe = allNodes(at).find(
+        (n) => n.props['data-test'] === 'field-error'
+      );
+      t.deepEqual(
+        [flat(textOf(fe!)), fe?.props.title],
+        [text, err.message],
+        `${err.code} at ${field}`
+      );
+      t.notOk(
+        page.byTest('restriction-form-saved').length,
+        'nothing said saved'
+      );
+      page.unmount();
+    }
+    refuseForm = null;
+    t.end();
+  });
+}
+
+test('ui r172 4: a change keeps name and kind, sends only what differs; retired is said so; nothing changed, nothing said', async (t) => {
+  calls.length = 0;
+  refuseForm = null;
+  const m = words('pl');
+  const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+    route: '/restrictions',
+    mocks: mocks('pl'),
+  });
+  await page.clickWhere('data-edit', PLEDGE);
+  const form = page.one('restriction-form')!;
+  t.deepEqual(
+    [
+      flat(textOf(allNodes(form).find((n) => n.tag === 'h3')!)),
+      page.byTest('restriction-form-name').length,
+      page.byTest('restriction-form-kind').length,
+      page.byTest('restriction-form-available-from').length,
+      page.byTest('restriction-edit').length,
+    ],
+    [fill(m['restrictions.form.titleEdit'], { name: PLEDGE }), 0, 0, 1, 1],
+    'Zmień „…”: no name, no kind (they stay), its day; its own Change hidden'
+  );
+  await check(page.one('restriction-form-retired'), true);
+  await submit(page);
+  t.deepEqual(
+    calls.find((c) => c.what === 'restriction')?.args,
+    {
+      action: 'update',
+      name: PLEDGE,
+      disabled: true,
+      approverId: 'Sample treasurer',
+      approverKind: 'human',
+      reason: m['restrictions.form.reason'],
+    },
+    'only disabled'
+  );
+  t.equal(
+    flat(page.text('restriction-form-saved')),
+    fill(m['restrictions.form.saved.retired'], { name: PLEDGE }),
+    'Wycofano …'
+  );
+  t.equal(page.route().query.status, undefined, 'the list stays as it was');
+  page.unmount();
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r172 5 (${lang}): a release’s page says what it does; one other waiting, several, and more than is left after`, async (t) => {
+    const m = words(lang);
+    mocks(lang);
+    const base = {
+      restriction: GRANT,
+      amount: '1000.00',
+      date: '2026-08-31',
+      leftNow: '3000.00',
+      leftAfter: '2000.00',
+    };
+    const shown = async (otherPending: Any) => {
+      const c = await mountPage(
+        path.resolve(__dirname, '../src/components/RestrictionReleaseCard.vue'),
+        {
+          route: '/',
+          props: { release: { ...base, otherPending }, currency: 'USD' },
+          mocks: {},
+        }
+      );
+      const out = [
+        flat(c.text('release-card-facts')),
+        c.byTest('release-card-others').length
+          ? flat(c.text('release-card-others'))
+          : null,
+        c.byTest('release-card-more').length,
+      ];
+      c.unmount();
+      return out;
+    };
+    const { day } = await import('../src/lib/format');
+    const facts = fill(m['restrictions.releaseCard.facts'], {
+      amount: amt('1000.00', 'USD'),
+      restriction: GRANT,
+      date: day('2026-08-31'),
+      leftNow: amt('3000.00', 'USD'),
+      leftAfter: amt('2000.00', 'USD'),
+    });
+    const { translateCount } = await import('../src/lib/i18n');
+    t.deepEqual(
+      [
+        await shown({ count: 0, amount: '0.00', moreThanLeftAfter: false }),
+        await shown({ count: 1, amount: '500.00', moreThanLeftAfter: false }),
+        await shown({ count: 2, amount: '2500.00', moreThanLeftAfter: true }),
+      ],
+      [
+        [flat(facts), null, 0],
+        [
+          flat(facts),
+          flat(
+            fill(m['restrictions.releaseCard.another'], {
+              amount: amt('500.00', 'USD'),
+            })
+          ),
+          0,
+        ],
+        [
+          flat(facts),
+          flat(
+            `${translateCount(lang, 'restrictions.releaseCard.others', 2, {
+              amount: amt('2500.00', 'USD'),
+            })} ${m['restrictions.releaseCard.more']}`
+          ),
+          1,
+        ],
+      ],
+      'alone; another; two, more than is left after'
+    );
+    t.end();
+  });
+}
 
 test('#90: restore the shared session', (t) => {
   if (sharedSession && savedSession)

@@ -53,6 +53,7 @@ import VerificationDetails from '../components/VerificationDetails.vue';
 import AfterDecision from '../components/AfterDecision.vue';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
+import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
 import DistributionChecks from '../components/DistributionChecks.vue';
 import CancelCompare from '../components/CancelCompare.vue';
 import { checkBuild } from '../lib/build';
@@ -611,6 +612,12 @@ usePageTitle(() =>
           <PaymentSettlesCard
             v-if="approval.settles?.length"
             :settles="approval.settles"
+          />
+          <!-- ui r172 (core2 r169, #90 P5): a release, what it does. -->
+          <RestrictionReleaseCard
+            v-if="approval.restrictionRelease"
+            :release="approval.restrictionRelease"
+            :currency="companyCurrency"
           />
           <template v-if="linesOpen">
             <!-- #53: an order's confirmation: the order as signed, its total
