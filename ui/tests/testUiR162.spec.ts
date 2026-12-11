@@ -1629,10 +1629,10 @@ test('ui r164 (verifier-2 r134 S4-1): item J’s capital notes each say their co
         ]),
         (['beginning', 'end'] as const).map((side) => [
           side,
-          `${words(lang)[`f1120.col.${side}`]}: ${k1[side].note ?? ''}`.trim(),
+          `${words(lang)[`f1120.col.${side}`]} · ${k1[side].note ?? ''}`.trim(),
           'en',
         ]),
-        `${lang}: “Beginning of year: …” and “End of year: …”, the note in English`
+        `${lang}: “Beginning of year · …” and “End of year · …” (Product/UX words-r164 S4-4), the note in English`
       );
       t.equal(
         ul.props.lang,

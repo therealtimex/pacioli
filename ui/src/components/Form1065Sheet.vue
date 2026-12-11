@@ -741,7 +741,7 @@ function onPlace(place: string, amount: string) {
             :key="side"
             :data-side="side"
           >
-            {{ t(`f1120.col.${side}`) }}:{{ ' '
+            {{ t(`f1120.col.${side}`) }} ·{{ ' '
             }}<span lang="en">{{ k.itemJ.capital[side].note }}</span>
           </li>
           <li lang="en">{{ k.itemJ.capital.note }}</li>
