@@ -18,6 +18,7 @@ import { typesFor } from './typeHistory';
 import { isSoleProprietor } from './scheduleC';
 import { isCCorporation } from './form1120';
 import { isSCorporation } from './form1120s';
+import { isPartnership } from './form1065';
 
 /** #71 (task 71): which side of the books a page is on. */
 export type Side = 'sales' | 'purchase';
@@ -63,6 +64,8 @@ export interface Link {
   cCorporation?: boolean;
   /** ui r161: a US S corporation only (Form 1120-S). */
   sCorporation?: boolean;
+  /** ui r162: a US partnership only (Form 1065). */
+  partnership?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
   approverOnly?: boolean;
 }
@@ -119,6 +122,8 @@ const REPORTS: Link[] = [
   { to: '/form-1120', key: 'nav.form1120', cCorporation: true },
   // issue 101 (ui r161): Form 1120-S, for a US S corporation only.
   { to: '/form-1120-s', key: 'nav.form1120s', sCorporation: true },
+  // issue 100 P5 (ui r162): Form 1065, for a US partnership only.
+  { to: '/form-1065', key: 'nav.form1065', partnership: true },
   // r40 (#24): India's GST register, for an India company only.
   { to: '/gst', key: 'nav.gst', india: true },
   // #43: budgets against actuals.
@@ -332,6 +337,7 @@ export function useNav() {
         (!l.soleProprietor || isSoleProprietor(session.companyView)) &&
         (!l.cCorporation || isCCorporation(session.companyView)) &&
         (!l.sCorporation || isSCorporation(session.companyView)) &&
+        (!l.partnership || isPartnership(session.companyView)) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
         (!l.formsOfType || formsOffered()) &&
@@ -397,6 +403,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'schedule-c': 'scheduleC.title',
   'form-1120': 'f1120.title',
   'form-1120-s': 'f1120s.title',
+  'form-1065': 'f1065.title',
   activity: 'activity.title',
   'agent-key': 'agentKey.title',
   'cash-flow': 'cf.title',
@@ -474,6 +481,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'schedule-c': '72',
   'form-1120': '72',
   'form-1120-s': '72',
+  'form-1065': '72',
   'payroll-taxes': 'full',
   'gst-register': 'full',
   'statutory-forms': 'full',
