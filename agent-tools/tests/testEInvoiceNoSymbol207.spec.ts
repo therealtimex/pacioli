@@ -225,10 +225,29 @@ test('no template or series; a pair breaking the symbol rule: refused, each in i
   );
   t.ok(
     String(eb?.message).includes(
-      `Sales invoice ${b} would be issued as an e-invoice, but its template 0 and series CTAA don’t make a symbol: the template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026)`
+      `Sales invoice ${b} would be issued as an e-invoice, but its template 0 and series CTAA don’t make a symbol: the template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026 Art. 4)`
     ) && String(eb?.message).includes('the owner corrects them in Settings'),
     `in words: ${eb?.message}`
   );
+  await setSettings(ON);
+  t.end();
+});
+
+test('core r116c (Product/UX’s ruling): books holding a series whose first letter isn’t C or K (XTAA, saved before the check): approval refused, in the same sentence', async (t) => {
+  await direct({ einvoiceSeries: 'XTAA' });
+  const si = await draft('2026-06-15');
+  const e = await refused(si);
+  t.deepEqual(
+    [e?.details?.reason, e?.details?.symbolIssues, e?.details?.series],
+    ['EINVOICE_NO_SYMBOL', ['seriesFirst'], 'XTAA'],
+    'EINVOICE_NO_SYMBOL, seriesFirst'
+  );
+  t.equal(
+    String(e?.message),
+    `Sales invoice ${si} would be issued as an e-invoice, but its template 1 and series XTAA don’t make a symbol: the series (ký hiệu) starts with C or K: C for invoices with the tax authority’s code, K without. “XTAA” starts with X (Circular 91/2026 Art. 4 and Appendix I). It can’t be issued as it stands, so an approval now would do nothing: the owner corrects them in Settings, under E-invoices (Vietnam); then ask for approval again. Nothing was sent for approval.`,
+    'the words'
+  );
+  t.equal(await requests(si), 0, 'no approval record');
   await setSettings(ON);
   t.end();
 });
