@@ -1039,6 +1039,223 @@ test('#90: a journal line names its restriction; a refusal shows at the picker',
   t.end();
 });
 
+/* ui r174 (#90, core2 r169b via agent r219; Product/UX words-r174) */
+const invoicePage = (
+  side: 'sales' | 'purchase',
+  pack = true,
+  lang: Lang = 'en'
+) =>
+  mountPage(path.join(pages, 'NewInvoice.vue'), {
+    route: `/new/${side}-invoice`,
+    props: { side },
+    mocks: mocks(lang, pack),
+  });
+const fillInvoiceLine = async (page: Any, i: number, item: string) => {
+  const line = page.byTest('inv-line')[i];
+  const at = (id: string) =>
+    allNodes(line).find((n: Any) => n.props['data-test'] === id);
+  await setValue(at('inv-item'), item);
+  await setValue(at('inv-rate'), '250.00');
+};
+const submitInvoice = async (page: Any) => {
+  await setValue(page.byTest('inv-party')[0], 'Sample donor (synthetic)');
+  const f = allNodes(page.root).find((n) => n.tag === 'form')!;
+  await (f.props.onSubmit as (e: unknown) => Promise<void>)({
+    preventDefault() {},
+  });
+  await settle();
+};
+
+test('ui r174 1: a sales invoice line names its donor restriction; blank sends none; not on a purchase line, nor without the pack', async (t) => {
+  const m = words('en');
+  calls.length = 0;
+  refuseWith = null;
+  const page = await invoicePage('sales');
+  await settle();
+  await page.click('inv-add');
+  await fillInvoiceLine(page, 0, 'Gift (sample)');
+  await fillInvoiceLine(page, 1, 'Gala ticket (sample)');
+  const pickers = () => page.byTest('line-pick-restriction');
+  t.equal(pickers().length, 2, 'on each sales line');
+  const opts = allNodes(pickers()[0]).filter((n) => n.tag === 'option');
+  t.deepEqual(
+    [textOf(opts[0]).trim(), ...opts.slice(1).map((n) => n.props.value)],
+    [m['draft.restrictionNone'], GRANT, PLEDGE],
+    'blank: Without donor restrictions; the restrictions not retired'
+  );
+  await setValue(pickers()[0], PLEDGE);
+  await submitInvoice(page);
+  const sent = calls.find((c) => c.what === 'draft:sales-invoice');
+  t.deepEqual(
+    [
+      sent?.args.items[0].donorRestriction,
+      'donorRestriction' in (sent?.args.items[1] ?? {}),
+    ],
+    [PLEDGE, false],
+    'the restricted line carries it; the other sends none'
+  );
+  page.unmount();
+  const buy = await invoicePage('purchase');
+  await settle();
+  const onPurchase = buy.byTest('line-pick-restriction').length;
+  buy.unmount();
+  const plain = await invoicePage('sales', false);
+  await settle();
+  const withoutPack = plain.byTest('line-pick-restriction').length;
+  plain.unmount();
+  t.deepEqual(
+    [onPurchase, withoutPack],
+    [0, 0],
+    'no picker on a purchase line, nor without the pack'
+  );
+  t.end();
+});
+
+test('ui r174 2: a sales line’s restriction refusal at its picker (a retired one, in words)', async (t) => {
+  const m = words('en');
+  calls.length = 0;
+  const page = await invoicePage('sales');
+  await settle();
+  await fillInvoiceLine(page, 0, 'Gift (sample)');
+  await setValue(page.byTest('line-pick-restriction')[0], PLEDGE);
+  refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+    reason: 'RESTRICTION_DISABLED',
+    field: 'items[0].donorRestriction',
+    restriction: PLEDGE,
+  });
+  try {
+    await submitInvoice(page);
+    const at = page.where('data-field', 'items[0].donorRestriction')[0];
+    t.ok(
+      at &&
+        textOf(at).includes(
+          fill(m['restrictions.refusal.RESTRICTION_DISABLED'], {
+            restriction: PLEDGE,
+          })
+        ),
+      'said at the picker, in words'
+    );
+  } finally {
+    refuseWith = null;
+    page.unmount();
+  }
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r174 3 (${lang}): Product/UX’s words-r174 at the line’s picker: the item not on income (W1), a pricing rule’s discount (W2), a retired one (W3), each keeping the restriction first`, async (t) => {
+    const m = words(lang);
+    const cases: [Record<string, unknown>, string][] = [
+      [
+        {
+          reason: 'RESTRICTION_NOT_ALLOWED',
+          field: 'items[0].donorRestriction',
+        },
+        m['restrictions.invoice.notIncome'],
+      ],
+      [
+        {
+          reason: 'RESTRICTION_NOT_ALLOWED',
+          field: 'items[0].itemDiscountPercent',
+        },
+        m['restrictions.invoice.discounted'],
+      ],
+      [
+        {
+          reason: 'RESTRICTION_NOT_ALLOWED',
+          field: 'items[0].itemDiscountAmount',
+        },
+        m['restrictions.invoice.discounted'],
+      ],
+      [
+        { reason: 'RESTRICTION_DISABLED', field: 'items[0].donorRestriction' },
+        fill(m['restrictions.refusal.RESTRICTION_DISABLED'], {
+          restriction: PLEDGE,
+        }),
+      ],
+    ];
+    const seen: unknown[] = [];
+    for (const [details, text] of cases) {
+      const page = await invoicePage('sales', true, lang);
+      await settle();
+      await fillInvoiceLine(page, 0, 'Gift (sample)');
+      await setValue(page.byTest('line-pick-restriction')[0], PLEDGE);
+      refuseWith = new ApiError(
+        400,
+        'VALIDATION_ERROR',
+        'server words',
+        details
+      );
+      try {
+        await submitInvoice(page);
+        const at = page.where('data-field', 'items[0].donorRestriction')[0];
+        seen.push([
+          at ? textOf(at).includes(text) : false,
+          textOf(page.root).includes('server words'),
+        ]);
+      } finally {
+        refuseWith = null;
+        page.unmount();
+      }
+    }
+    t.deepEqual(
+      seen,
+      cases.map(() => [true, false]),
+      'each at the picker, in the page’s words, not the server’s'
+    );
+    t.notOk(
+      [
+        m['restrictions.invoice.notIncome'],
+        m['restrictions.invoice.discounted'],
+        m['restrictions.refusal.RESTRICTION_DISABLED'],
+      ].some((w) => w.startsWith(m['draft.restrictionNone'])),
+      'no way out leads with Without donor restrictions'
+    );
+    t.end();
+  });
+}
+
+test('ui r174 4 (Product/UX Q3): a journal line naming a retired restriction reads the same words at its picker', async (t) => {
+  const m = words('en');
+  calls.length = 0;
+  const page = await mountPage(path.join(pages, 'NewJournalEntry.vue'), {
+    route: '/new/journal-entry',
+    mocks: mocks('en'),
+  });
+  const lines = page.byTest('je-line');
+  const at = (i: number, id: string) =>
+    allNodes(lines[i]).find((n) => n.props['data-test'] === id);
+  await setValue(at(0, 'je-account'), 'Checking');
+  await setValue(at(1, 'je-account'), 'Foundation grants');
+  await setValue(at(0, 'je-debit'), '750.00');
+  await setValue(at(1, 'je-credit'), '750.00');
+  await setValue(page.byTest('line-pick-restriction')[0], PLEDGE);
+  refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+    reason: 'RESTRICTION_DISABLED',
+    field: 'lines[1].donorRestriction',
+    restriction: PLEDGE,
+  });
+  try {
+    const f = allNodes(page.root).find((n) => n.tag === 'form')!;
+    await (f.props.onSubmit as (e: unknown) => Promise<void>)({
+      preventDefault() {},
+    });
+    await settle();
+    const node = page.where('data-field', 'lines[1].donorRestriction')[0];
+    t.ok(
+      node &&
+        textOf(node).includes(
+          'is retired: no new gift can name it. If this gift is for the same purpose, bring it back first on Donor restrictions; otherwise choose the restriction the donor gave it for.'
+        ),
+      'W3 at the journal picker'
+    );
+  } finally {
+    refuseWith = null;
+    page.unmount();
+  }
+  t.end();
+});
+
 test('#90 v3 (S3 M1): a journal line past what is left says so at its figure', async (t) => {
   const m = words('en');
   calls.length = 0;

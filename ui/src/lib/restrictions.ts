@@ -236,6 +236,48 @@ export function restrictionRefusal(
 }
 
 /**
+ * ui r174 (#90, core2 r169b via agent r219; Product/UX words-r174): a sales
+ * invoice line's restriction refusal, said at the line's picker
+ * (`items[i].donorRestriction`) in the invoice's words. The form has no
+ * discount field, so a restricted line's own discount (a pricing rule's,
+ * `items[i].itemDiscountPercent` / `itemDiscountAmount`) is said there too.
+ * Null for anything else (the server's words stand where it said them).
+ */
+export function invoiceRestrictionIssue(
+  details: unknown,
+  field: string,
+  restriction?: string
+): { field: string; key: string; params: Record<string, string> } | null {
+  const d = (details ?? {}) as Record<string, unknown>;
+  const at = /^items\[(\d+)\]\.(\w+)$/.exec(field);
+  if (!at) return null;
+  const picker = `items[${at[1]}].donorRestriction`;
+  if (
+    d.reason === 'RESTRICTION_NOT_ALLOWED' &&
+    (at[2] === 'itemDiscountPercent' || at[2] === 'itemDiscountAmount')
+  )
+    return {
+      field: picker,
+      key: 'restrictions.invoice.discounted',
+      params: {},
+    };
+  if (at[2] !== 'donorRestriction') return null;
+  if (d.reason === 'RESTRICTION_NOT_ALLOWED')
+    return { field: picker, key: 'restrictions.invoice.notIncome', params: {} };
+  if (d.reason === 'RESTRICTION_DISABLED') {
+    const name = d.restriction ?? restriction;
+    return name
+      ? {
+          field: picker,
+          key: 'restrictions.refusal.RESTRICTION_DISABLED',
+          params: { restriction: String(name) },
+        }
+      : null;
+  }
+  return null;
+}
+
+/**
  * The release form's field a refusal is about (`amount`, `date`, else the
  * restriction). The code first: the route names `amount` for "not yet
  * available" too (live run, v3), but it's the date that is early.

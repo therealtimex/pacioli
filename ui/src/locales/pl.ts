@@ -5602,14 +5602,15 @@ export default language({
       'Ograniczenie może wskazać tylko wiersz przychodu albo aktywów netto z ograniczeniami darczyńców.',
     'restrictions.refusal.RESTRICTION_REQUIRED':
       'Aktywa netto z ograniczeniami darczyńców muszą wskazywać ograniczenie, do którego należą.',
-    'restrictions.refusal.RESTRICTION_DISABLED':
-      '„{restriction}” jest wycofane.',
+    'restrictions.refusal.RESTRICTION_DISABLED': '„{restriction}” jest wycofane: żadna nowa darowizna nie może go wskazać. Jeśli ta darowizna ma ten sam cel, najpierw przywróć je na stronie Ograniczenia darczyńców; w przeciwnym razie wybierz ograniczenie, które wskazał darczyńca.',
     'restrictions.refusal.RESTRICTION_NOT_FOUND':
       '„{restriction}” nie istnieje.',
     'restrictions.refusal.PACK_REQUIRED':
       'Ograniczenia darczyńców są dla firmy na amerykańskim planie kont US nonprofit.',
     'draft.col.donorRestriction': 'Ograniczenie darczyńcy',
     'draft.restrictionNone': 'Bez ograniczeń darczyńców',
+    'restrictions.invoice.notIncome': 'Towar lub usługa w tym wierszu nie trafia na konto przychodu, więc wiersz nie może wskazać ograniczenia darczyńcy. Wpisz darowiznę na towar lub usługę księgowane jako przychód; jeśli ten wiersz nie jest darowizną z ograniczeniem, wybierz „Bez ograniczeń darczyńców”.',
+    'restrictions.invoice.discounted': 'Reguła cenowa daje rabat na towar lub usługę w tym wierszu, więc wiersz nie może wskazać ograniczenia darczyńcy: ograniczenie zapisałoby więcej, niż przekazano. Wpisz darowiznę na towar lub usługę bez rabatu, w kwocie faktycznie przekazanej.',
     // task 108b (issue 108): the Accounting books page.
     'nav.accountingBooks': 'Księgi rachunkowe',
     'books.title': 'Księgi rachunkowe',
