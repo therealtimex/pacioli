@@ -57,9 +57,13 @@ export function symbolIssueText(issues: SymbolIssue[]): string | null {
   return `${faults} ${SYMBOL_CHECK_TEXT}`;
 }
 
-/** tools r150: said once after the issues: whom to ask, and where they are set. */
+/**
+ * tools r150: said once after the issues: whom to ask, and where they are
+ * set. core r113 (words-r113 item 3, Product/UX Q3): since agent r205 the
+ * agent sets them too while e-invoicing is off; no tool name in the words.
+ */
 export const SYMBOL_CHECK_TEXT =
-  'Check the template and series with your provider before invoices are approved. They are Pacioli’s e-invoice settings (Accounting Settings, set with e-invoicing); no owner page or agent tool changes them yet.';
+  'Check the template and series with your provider before invoices are approved. The owner sets them in Settings; while e-invoicing is off, the agent can set them too.';
 
 /**
  * tools r148 (issue 114, from core r102), r149, r150: the symbol as the

@@ -641,9 +641,9 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
     );
     t.ok(
       /No template \(mẫu số\) is set/.test(two.symbolIssueText) &&
-        /no owner page or agent tool changes them yet/.test(
-          two.symbolIssueText
-        ),
+        // core r113 item 3: who sets the pair (was "no owner page or agent
+        // tool changes them yet", wrong since agent r205).
+        /The owner sets them in Settings/.test(two.symbolIssueText),
       'the words: none set (not "isn’t one digit"), and where the pair is set'
     );
   } finally {
