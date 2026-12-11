@@ -2486,6 +2486,247 @@ test('#102 part 2 (r141; verifier-2 r140 S3-1/S3-2): a declaring entry that also
   t.end();
 });
 
+test('#102 part 2 (r145; Product/UX on tools r159, S2-2): payable lines that add up to the distribution are taken as written: a supplier’s credit, a cash expense or a shareholder loan in the declaring entry isn’t apportioned in', async (t) => {
+  const SUP = 'Harbor Supplies (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  const run = async (f: Fyo, dist: string, payable: string, loan: string) => {
+    await own(f, payable, 'Current Liabilities');
+    await own(f, loan, 'Current Liabilities');
+    await own(f, 'Due to Owners (synthetic)', 'Current Liabilities');
+    await own(f, 'Office Supplies (synthetic)', 'Indirect Expenses');
+    await own(f, 'Land', 'Fixed Assets');
+    await f.doc
+      .getNewDoc(ModelNameEnum.Party, { name: R_, role: 'Both' })
+      .sync();
+    await f.doc
+      .getNewDoc(ModelNameEnum.Party, { name: SUP, role: 'Supplier' })
+      .sync();
+    await post(f, '2025-01-02', [
+      ['Cash', 50000, 0],
+      ['Land', 5000, 0],
+      ['Sales', 0, 55000],
+    ]);
+    // The supplier case: 1,000 to Riley, 200 of supplies on credit.
+    await post(f, '2025-08-01', [
+      [dist, 1000, 0],
+      ['Office Supplies (synthetic)', 200, 0],
+      [payable, 0, 1000, R_],
+      ['Creditors', 0, 200, SUP],
+    ]);
+    // A cash expense in the same entry.
+    await post(f, '2025-09-01', [
+      [dist, 1000, 0],
+      [payable, 0, 1000, R_],
+      ['Office Supplies (synthetic)', 200, 0],
+      ['Cash', 0, 200],
+    ]);
+    // A land sale for cash in the same entry (the entry’s own property).
+    await post(f, '2025-09-15', [
+      [dist, 1000, 0],
+      [payable, 0, 1000, R_],
+      ['Cash', 200, 0],
+      ['Land', 0, 200],
+    ]);
+    // A shareholder loan (no type, not named for distributions) beside it.
+    await post(f, '2025-10-01', [
+      [dist, 1000, 0],
+      ['Cash', 300, 0],
+      [payable, 0, 1000, R_],
+      [loan, 0, 300, R_],
+    ]);
+    // Declared to a payable not named for distributions, beside a supplier.
+    await post(f, '2025-11-01', [
+      [dist, 1000, 0],
+      ['Office Supplies (synthetic)', 200, 0],
+      ['Due to Owners (synthetic)', 0, 1000, R_],
+      ['Creditors', 0, 200, SUP],
+    ]);
+    await post(f, '2025-12-21', [
+      ['Due to Owners (synthetic)', 1000, 0, R_],
+      ['Cash', 0, 1000],
+    ]);
+    await post(f, '2025-12-20', [
+      [payable, 4000, 0, R_],
+      ['Cash', 0, 4000],
+    ]);
+    return equityMovements(f, await corpChart(f, []), [dist], {
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+    });
+  };
+  const Q = await company('Synthetic Supplier Credit Corp', 'c-corp');
+  const moves = await run(
+    Q,
+    'Dividends Paid',
+    'Dividends Payable',
+    'Loan from Shareholder (synthetic)'
+  );
+  const r = await summary(Q);
+  const paid = { cash: '1000.00', property: '0.00', open: '0.00' };
+  t.deepEqual(
+    [
+      moves.map((m) => [m.date, m.kind, m.amount, m.settledBy ?? null]),
+      m2(r).filter((l: Any) => ['5a', '5c'].includes(l[0])),
+      unsummed(r.scheduleM2.items),
+    ],
+    [
+      [
+        ['2025-08-01', 'cash', '1000.00', paid],
+        ['2025-09-01', 'cash', '1000.00', paid],
+        ['2025-09-15', 'cash', '1000.00', paid],
+        ['2025-10-01', 'cash', '1000.00', paid],
+        ['2025-11-01', 'cash', '1000.00', paid],
+      ],
+      [
+        ['5a', '5000.00'],
+        ['5c', '0.00'],
+      ],
+      [],
+    ],
+    'each 1,000 settled in cash by Riley’s 12-20 payment: not 833.33 + 166.67 open (the supplier’s credit), not split with the cash expense, the land sold or the loan; 11-01 on Due to Owners (no type) beside the supplier'
+  );
+  // The same on an S corporation (tools-dev pins the 1120-S’s 16d).
+  const Z = await company('Synthetic Supplier Credit S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  const zm = await run(
+    Z,
+    'Shareholder Distributions',
+    'Distributions Payable',
+    'Loan from Shareholder (synthetic)'
+  );
+  t.deepEqual(
+    zm.map((m) => [m.date, m.kind, m.amount, m.settledBy ?? null]),
+    [
+      ['2025-08-01', 'cash', '1000.00', paid],
+      ['2025-09-01', 'cash', '1000.00', paid],
+      ['2025-09-15', 'cash', '1000.00', paid],
+      ['2025-10-01', 'cash', '1000.00', paid],
+      ['2025-11-01', 'cash', '1000.00', paid],
+    ],
+    'the S corporation: 5,000 made, none open'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r145; tools-dev and Product/UX on tools r159, S2-1 rule 2): a payment naming a shareholder counts under them, whatever declaration it settles; a declaration’s payable line names it', async (t) => {
+  const A_ = 'Alex (synthetic)';
+  const B_ = 'Blair (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  const run = async (
+    f: Fyo,
+    dist: string,
+    payable: string,
+    backParty?: string
+  ) => {
+    await own(f, payable, 'Current Liabilities');
+    for (const name of [A_, B_, R_])
+      await f.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+    // The shareholders, for the S corporation’s named equity line.
+    if (backParty)
+      for (const party of [A_, B_, R_])
+        await f.doc
+          .getNewDoc('Shareholding', {
+            party,
+            shares: 100,
+            effectiveFrom: parseCalendarDate('2025-01-01'),
+            kind: 'issued',
+            changeDate: parseCalendarDate('2025-01-01'),
+            approverId: 'Owner (synthetic)',
+            reason: 'synthetic',
+          })
+          .sync();
+    await post(f, '2025-01-02', [
+      ['Cash', 50000, 0],
+      ['Sales', 0, 50000],
+    ]);
+    // tools-dev’s repro: declared to no one, paid to Blair.
+    await post(f, '2025-07-01', [
+      [dist, 1000, 0],
+      [payable, 0, 1000],
+    ]);
+    await post(f, '2025-08-01', [
+      [payable, 1000, 0, B_],
+      ['Cash', 0, 1000],
+    ]);
+    // Declared to no one, paid 600 to Alex and 400 to Blair.
+    await post(f, '2025-08-15', [
+      [dist, 1000, 0],
+      [payable, 0, 1000],
+    ]);
+    await post(f, '2025-08-20', [
+      [payable, 600, 0, A_],
+      [payable, 400, 0, B_],
+      ['Cash', 0, 1000],
+    ]);
+    // Product/UX’s payback: Riley declared 1,000 while Alex paid 300 back
+    // (named on the equity line on an S corporation only: core r109);
+    // Riley paid later.
+    await post(f, '2025-09-01', [
+      [dist, 1000, 0],
+      [payable, 0, 1000, R_],
+      ['Cash', 300, 0],
+      backParty ? [dist, 0, 300, backParty] : [dist, 0, 300],
+    ]);
+    await post(f, '2025-12-20', [
+      [payable, 1000, 0, R_],
+      ['Cash', 0, 1000],
+    ]);
+    return equityMovements(f, await corpChart(f, []), [dist], {
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+    });
+  };
+  const paid = (c: string) => ({ cash: c, property: '0.00', open: '0.00' });
+  const want = [
+    ['2025-07-01', 'debit', B_, '1000.00', paid('1000.00')],
+    ['2025-08-15', 'debit', A_, '600.00', paid('600.00')],
+    ['2025-08-15', 'debit', B_, '400.00', paid('400.00')],
+    ['2025-09-01', 'debit', R_, '1000.00', paid('1000.00')],
+  ];
+  const back = (party: string | null) => [
+    '2025-09-01',
+    'credit',
+    party,
+    '300.00',
+    null,
+  ];
+  const show = (moves: Any[]) =>
+    moves.map((m) => [m.date, m.side, m.party, m.amount, m.settledBy ?? null]);
+  const Q = await company('Synthetic Named Payment Corp', 'c-corp');
+  const moves = await run(Q, 'Dividends Paid', 'Dividends Payable');
+  const r = await summary(Q);
+  t.deepEqual(
+    [
+      show(moves),
+      m2(r).filter((l: Any) => ['3', '5a'].includes(l[0])),
+      unsummed(r.scheduleM2.items),
+    ],
+    [
+      [...want, back(null)],
+      [
+        ['3', '300.00'],
+        ['5a', '3000.00'],
+      ],
+      [],
+    ],
+    'Blair’s payment names 07-01; 08-15 split 600 Alex / 400 Blair by who was paid; 09-01 is Riley’s (its payable line), not unnamed for Alex’s paid-back 300'
+  );
+  const Z = await company('Synthetic Named Payment S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  t.deepEqual(
+    show(
+      await run(Z, 'Shareholder Distributions', 'Distributions Payable', A_)
+    ),
+    [...want, back(A_)],
+    'the S corporation the same (tools-dev pins the K-1s)'
+  );
+  t.end();
+});
+
 test('#102 part 2 (r140; Product/UX r139c/d S4s): an Opening Entry on the year’s first day, the books begun earlier, is owed at the start; each payment to the expense dated in the CSV', async (t) => {
   const M = await company('Synthetic Mid Books Corp', 'c-corp');
   await own(M, 'Dividends Payable', 'Current Liabilities');
