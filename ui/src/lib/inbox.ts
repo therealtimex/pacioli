@@ -43,6 +43,10 @@ export const DECIDED_FILTERS = [
   'partly-posted',
   'unused',
   'stale',
+  // ui r169 (core r128; Product/UX r167 S4): stale only through a year-end
+  // close (the server's outOfDateOnly); "Changed since request" no longer
+  // finds those.
+  'out-of-date',
   'unverifiable',
   'asked-again',
   'lapsed',
@@ -58,6 +62,7 @@ export function filterKey(f: DecidedFilter): string {
   if (f === 'decided') return 'inbox.filter.all';
   if (f === 'self-approved') return 'filter.selfApproved';
   if (f === 'asked-again') return 'status.askedAgain';
+  if (f === 'out-of-date') return 'status.outOfDate';
   return `status.${f}`;
 }
 
