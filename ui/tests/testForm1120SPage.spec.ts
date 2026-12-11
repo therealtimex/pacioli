@@ -775,6 +775,7 @@ test('ui r161 8 (S3-1 and its Correction): the refusals in words', async (t) => 
     const out = {
       text: flat(box),
       link: allNodes(box!).find((n) => n.tag === 'a')?.props.href ?? null,
+      linkText: flat(allNodes(box!).find((n) => n.tag === 'a')),
       sheet: !!p.one('form-1120-s-sheet'),
     };
     p.unmount();
@@ -785,48 +786,51 @@ test('ui r161 8 (S3-1 and its Correction): the refusals in words', async (t) => 
       date: fmt.day(date),
       type: en()[`orgType.${type}`],
     });
+  const itsReturn = `${en()['f1120.refused.itsReturn']} Form 1120.`;
+  const ifWrong = en()['f1120.refused.ifWrong'];
   const c = await words1({ organizationType: 'c-corp', day: '2025-01-01' });
   t.deepEqual(
-    [c.text, c.link, c.sheet],
+    [c.text, c.link, c.linkText, c.sheet],
     [
-      `${head('2025-01-01', 'c-corp')} ${
-        en()['f1120.refused.itsReturn']
-      } Form 1120. ${en()['f1120.refused.ifWrong']}`,
+      `${head('2025-01-01', 'c-corp')} ${itsReturn} ${ifWrong}`,
       '/form-1120',
+      'Form 1120',
       false,
     ],
-    'a C corporation: its type in the owner’s words, Form 1120 linked, Settings; no sheet'
+    'a C corporation: its type in the owner’s words, Form 1120 linked (the stop outside the link: Product/UX r161 S4), Settings; no sheet'
   );
   const later = await words1({
     organizationType: 'c-corp',
     day: '2025-01-01',
     sCorporationFrom: '2026-01-01',
   });
-  t.ok(
-    later.text.startsWith(
-      `${head('2025-01-01', 'c-corp')} ${w('f1120s.refused.fromLater', {
-        date: fmt.day('2026-01-01'),
-        year: '2026',
-      })}`
-    ),
-    'S from after the year: “choose 2026 or later”'
+  t.equal(
+    later.text,
+    `${head('2025-01-01', 'c-corp')} ${itsReturn} ${w(
+      'f1120s.refused.fromLater',
+      { date: fmt.day('2026-01-01'), year: '2026' }
+    )} ${ifWrong}`,
+    'Product/UX r161 S3-1: the type, its return, then “choose 2026 or later”, then Settings, each sentence spaced'
   );
   const inside = await words1({
     organizationType: 'c-corp',
     day: '2025-01-01',
     sCorporationFrom: '2025-04-01',
   });
-  t.ok(
-    inside.text.includes(
-      w('f1120s.refused.fromInside', { date: fmt.day('2025-04-01') })
-    ) && !inside.text.includes(en()['f1120s.refused.ended']),
+  t.equal(
+    inside.text,
+    `${head('2025-01-01', 'c-corp')} ${itsReturn} ${w(
+      'f1120s.refused.fromInside',
+      { date: fmt.day('2025-04-01') }
+    )} ${ifWrong}`,
     'S from inside the year: an election takes effect at a tax year’s start; the preparer checks (never “two short tax years”)'
   );
   const ended = await words1({ organizationType: 'c-corp', day: '2025-09-01' });
-  t.ok(
-    ended.text.startsWith(
-      `${head('2025-09-01', 'c-corp')} ${en()['f1120s.refused.ended']}`
-    ),
+  t.equal(
+    ended.text,
+    `${head('2025-09-01', 'c-corp')} ${itsReturn} ${
+      en()['f1120s.refused.ended']
+    } ${ifWrong}`,
     'S ended inside the year: two short tax years, the preparer’s'
   );
   const partner = await words1({
@@ -834,8 +838,13 @@ test('ui r161 8 (S3-1 and its Correction): the refusals in words', async (t) => 
     day: '2025-01-01',
   });
   t.deepEqual(
-    [partner.text.includes('Form 1065.'), partner.link],
-    [true, null],
+    [partner.text, partner.link],
+    [
+      `${head('2025-01-01', 'partnership')} ${
+        en()['f1120.refused.itsReturn']
+      } Form 1065. ${ifWrong}`,
+      null,
+    ],
     'a partnership: Form 1065 named, no page to link'
   );
   const notUs = await words1({ countryCode: 'vn' });

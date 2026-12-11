@@ -472,11 +472,12 @@ test('verifier r149 S4: a foreign bank account is refused in words, with one to 
     ['VALIDATION_ERROR', 'bankAccount'],
     'refused on bankAccount'
   );
-  t.ok(
-    /is in EUR; a distribution is drafted in the company currency\. Use a Bank or Cash account, such as .+\.$/.test(
-      String(issue?.message)
-    ),
-    `the words: ${issue?.message}`
+  // agent r209 (R159d): the one suggested is in the company currency,
+  // never the foreign account refused.
+  t.equal(
+    issue?.message,
+    `"Euro Bank (synthetic)" is in EUR; a distribution is drafted in the company currency. Use a Bank or Cash account, such as ${bank}.`,
+    'the words, suggesting a company-currency bank'
   );
   t.end();
 });
