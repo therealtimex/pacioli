@@ -74,6 +74,7 @@ import {
   CorpChart,
   corpChart,
   DISTRIBUTIONS_PAYABLE_WORDS,
+  carriedBeyond,
   equityMovements,
   openingEntryRowsOn,
   paidFromOpening,
@@ -395,7 +396,13 @@ export interface Form1120Summary {
     source: string;
   };
   scheduleM2: {
-    lines: { line: string; label: string; amount: string | null }[];
+    lines: {
+      line: string;
+      label: string;
+      amount: string | null;
+      /** core2 r155: on line 1 when it carries last year's line 8 (Product/UX's (a)). */
+      note?: string;
+    }[];
     items: {
       line: '3' | '5a' | '5b' | '5c' | '6';
       date: string;
@@ -423,6 +430,11 @@ export interface Form1120Summary {
       ties: boolean;
       difference: string;
       note: string;
+      /**
+       * core2 r156 (Product/UX's r155 S4, for the owner's page): the
+       * note's sentences after its opener ([] when nothing is named).
+       */
+      reasons: string[];
     };
     /**
      * core2 r139d: dividends owed at the year's start (declared before it)
@@ -473,7 +485,8 @@ export interface Form1120Summary {
       | 'short-tax-year'
       | 'schedule-j-line-13'
       | 'form-2220'
-      | 'distribution-never-declared';
+      | 'distribution-never-declared'
+      | 'schedule-m2-line-1';
     line: string;
     amount: string | null;
     note: string;
@@ -1056,6 +1069,75 @@ export async function form1120Summary(
   const beyondRefs: string[] = [];
   const beyondLines: string[] = [];
   const earlierYears = new Set<number>();
+  const earlierDates = new Set<string>();
+  /**
+   * core2 r155 (Product/UX's (a)): what was paid beyond what was declared
+   * before the year and counted in an earlier year's line 5a or 5c, still
+   * a debit at the year's start (line 1 carries it) and at its end.
+   */
+  const dayAfter = (d: string) => {
+    const x = new Date(`${d}T00:00:00.000Z`);
+    x.setUTCDate(x.getUTCDate() + 1);
+    return x.toISOString().slice(0, 10);
+  };
+  const carriedIn = await carriedBeyond(fyo, chart, fromDate);
+  // core2 r156 (Product/UX's r155 S3-1): what is still carried at the
+  // year's end is what the year's declarations left of the payments
+  // carried in (they settle the newest first, as the items say), as far
+  // as the party is still in debit for them at the end (a return cancels
+  // the oldest first, r149).
+  const taken = new Map<string, bigint>();
+  for (const m of moves)
+    if (m.kind === 'earlier')
+      for (const e of m.countedEarlier ?? []) {
+        const k = `${m.party ?? ''}|${e.referenceName}`;
+        taken.set(k, (taken.get(k) ?? 0n) + toCents(e.amount));
+      }
+  const endDebit = new Map<string, bigint>();
+  for (const c of await carriedBeyond(fyo, chart, dayAfter(toDate)))
+    if (c.date < fromDate)
+      endDebit.set(
+        `${c.account}|${c.party}`,
+        (endDebit.get(`${c.account}|${c.party}`) ?? 0n) + c.amount
+      );
+  const stillOut: typeof carriedIn = [];
+  for (const key of new Set(carriedIn.map((c) => `${c.account}|${c.party}`))) {
+    const left = carriedIn
+      .filter((c) => `${c.account}|${c.party}` === key)
+      .map((c) => {
+        const k = `${c.party}|${c.referenceName}`;
+        const x = taken.get(k) ?? 0n;
+        const t = x < c.amount ? x : c.amount;
+        taken.set(k, x - t);
+        return { ...c, amount: c.amount - t };
+      })
+      .filter((c) => c.amount > 0n);
+    // newest first: trim the oldest (the list's end) down to the end debit.
+    let over =
+      left.reduce((t, c) => t + c.amount, 0n) - (endDebit.get(key) ?? 0n);
+    for (let i = left.length - 1; i >= 0 && over > 0n; i--) {
+      const t = left[i].amount < over ? left[i].amount : over;
+      left[i] = { ...left[i], amount: left[i].amount - t };
+      over -= t;
+    }
+    stillOut.push(...left.filter((c) => c.amount > 0n));
+  }
+  const sumOf = (cs: { amount: bigint }[]) =>
+    cs.reduce((t, c) => t + c.amount, 0n);
+  /** "1,000.00 paid in 2025 beyond what was declared (JV-…) was counted in 2025's line 5a" */
+  const paidEarlierWords = (cs: typeof carriedIn) => {
+    const byDate = [...cs].sort((a, b) => a.date.localeCompare(b.date));
+    const years = [...new Set(byDate.map((c) => taxYearOfDay(c.date)))];
+    const refs = [...new Set(byDate.map((c) => c.referenceName))];
+    const lines = [
+      ...new Set(byDate.map((c) => (c.kind === 'property' ? '5c' : '5a'))),
+    ].sort();
+    return `${formatOwnerAmount(fromCents(sumOf(cs)))} paid in ${andList(
+      years.map(String)
+    )} beyond what was declared (${andList(refs)}) was counted in ${andList(
+      years.map((y) => `${y}'s`)
+    )} ${lineWords(lines)}`;
+  };
   const earlierLines = new Set<string>();
   /**
    * core2 r153 (Product/UX's r150 S3 and answer (A)): the parts of line 8's
@@ -1063,7 +1145,7 @@ export async function form1120Summary(
    * than the books; "Line 8 is … less/more" only when they are all of it.
    */
   const tieWords = (difference: bigint) => {
-    const parts = [
+    const less = [
       beyondTotal
         ? `${formatOwnerAmount(
             fromCents(beyondTotal)
@@ -1073,22 +1155,36 @@ export async function form1120Summary(
             [...new Set(beyondLines)].sort()
           )}; the books' retained earnings fall only when it's declared.`
         : '',
-      earlierTotal
-        ? `${formatOwnerAmount(
-            fromCents(earlierTotal)
-          )} declared this year (${andList(
-            earlierRefs
-          )}) was paid and counted in ${andList(
-            [...earlierYears].sort().map((y) => `${y}'s`)
-          )} ${lineWords([...earlierLines].sort())}.`
+      // core2 r155: carried in line 1 and still not declared at the end.
+      stillOut.length
+        ? `${paidEarlierWords(
+            stillOut
+          )}; the books' retained earnings fall only when it's declared.`
         : '',
     ].filter(Boolean);
-    if (!parts.length) return '';
-    const net = earlierTotal - beyondTotal;
-    if (net !== difference || !net) return `Part of it: ${parts.join(' ')}`;
-    return `Line 8 is ${formatOwnerAmount(fromCents(net < 0n ? -net : net))} ${
-      net < 0n ? 'less' : 'more'
-    } than Schedule L line 25: ${parts.join(' ')}`;
+    // core2 r155 (Product/UX's (a), condition 3): what line 1 carried and
+    // this year declared closes here: no difference, said once.
+    const closes = earlierTotal
+      ? `The ${formatOwnerAmount(
+          fromCents(earlierTotal)
+        )} carried in line 1 closes here: it was declared on ${andList(
+          [...earlierDates].sort()
+        )} (${andList(earlierRefs)}) and isn't counted again in ${lineWords(
+          [...earlierLines].sort()
+        )}.`
+      : '';
+    const net = -(beyondTotal + sumOf(stillOut));
+    const lead = !less.length
+      ? ''
+      : net === difference
+      ? `Line 8 is ${formatOwnerAmount(
+          fromCents(-net)
+        )} less than Schedule L line 25: ${less.join(' ')}`
+      : `Part of it: ${less.join(' ')}`;
+    return {
+      named: less.length > 0,
+      reasons: [lead, closes].filter(Boolean),
+    };
   };
   for (const m of moves) {
     if (m.kind === 'internal') continue;
@@ -1103,6 +1199,7 @@ export async function form1120Summary(
       earlierTotal += toCents(m.amount);
       if (!earlierRefs.includes(m.referenceName))
         earlierRefs.push(m.referenceName);
+      earlierDates.add(m.date);
       for (const y of years) earlierYears.add(y);
       for (const l of lines.length ? lines : ['5a']) earlierLines.add(l);
       items.push({
@@ -1118,7 +1215,8 @@ export async function form1120Summary(
         note: `${m.party ? `${m.party}: ` : ''}${formatOwnerAmount(
           m.amount
         )} declared ${m.date} was paid on ${andList(
-          ce.map((e) => e.date)
+          // core2 r154 (verifier-2 r153 S4): oldest first.
+          [...new Set(ce.map((e) => e.date))].sort()
         )} and counted in ${andList(years.map((y) => `${y}'s`))} ${lineWords(
           lines.length ? lines : ['5a']
         )}: not counted again.`,
@@ -1179,11 +1277,17 @@ export async function form1120Summary(
   }
   const m = (l: string) => m2.get(l) ?? 0n;
   const l25 = lValues.get('25') ?? { beginning: 0n, end: 0n };
-  const m2l4 = l25.beginning + netIncome + m('3');
+  // core2 r155 (Product/UX's (a)): line 1 continues last year's line 8,
+  // which counted payments beyond what was declared before the books did.
+  const carriedTotal = sumOf(carriedIn);
+  const m2l1 = l25.beginning - carriedTotal;
+  const lastYear = taxYearOfDay(fromDate) - 1;
+  const m2l4 = m2l1 + netIncome + m('3');
   const m2l7 = m('5a') + m('5b') + m('5c') + m('6');
   const m2l8 = m2l4 - m2l7;
+  const m2Tie = tieWords(m2l8 - l25.end);
   const m2Amounts: Record<string, bigint> = {
-    '1': l25.beginning,
+    '1': m2l1,
     '2': netIncome,
     '3': m('3'),
     '4': m2l4,
@@ -1452,6 +1556,14 @@ export async function form1120Summary(
     },
   ];
   forThePreparer.push(...neverDeclaredItems);
+  // core2 r155 (Product/UX's (a), condition 4).
+  if (carriedTotal)
+    forThePreparer.push({
+      item: 'schedule-m2-line-1',
+      line: 'Schedule M-2, 1',
+      amount: fromCents(m2l1),
+      note: `Line 1 is ${lastYear}'s line 8 as Pacioli works it out from these books. If the ${lastYear} return was filed with a different line 8, line 1 is the filed figure: the preparer's.`,
+    });
   if (of('2') !== 0n)
     forThePreparer.push({
       item: 'form-1125-a',
@@ -1623,6 +1735,15 @@ export async function form1120Summary(
         line: l.line,
         label: l.label,
         amount: fromCents(m2Amounts[l.line]),
+        ...(l.line === '1' && carriedTotal
+          ? {
+              note: `Line 1 is ${lastYear}'s line 8, ${formatOwnerAmount(
+                fromCents(carriedTotal)
+              )} less than the books' retained earnings at the year's start (Schedule L line 25): ${paidEarlierWords(
+                carriedIn
+              )}, and the books' retained earnings fall only when it's declared.`,
+            }
+          : {}),
       })),
       items,
       tie: {
@@ -1630,12 +1751,15 @@ export async function form1120Summary(
         scheduleL25: fromCents(l25.end),
         ties: m2l8 === l25.end,
         difference: fromCents(m2l8 - l25.end),
+        // core2 r154 (Product/UX's r153 S4): with a difference named, the
+        // opener says what line 8 should be, not what it is.
         note: [
-          'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
-          tieWords(m2l8 - l25.end),
-        ]
-          .filter(Boolean)
-          .join(' '),
+          m2Tie.named
+            ? 'Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced.'
+            : 'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
+          ...m2Tie.reasons,
+        ].join(' '),
+        reasons: m2Tie.reasons,
       },
       paidFromLastYear: {
         payments: fromLastYear,
