@@ -33,7 +33,11 @@ import { Fyo } from 'fyo';
 import { isPesa } from 'fyo/utils';
 import { DateTime } from 'luxon';
 import { Money } from 'pesa';
-import { fiscalYearStartOn } from 'models/fiscalYear';
+import {
+  fiscalYearStartOn,
+  statedFiscalYear,
+  yearOfStated,
+} from 'models/fiscalYear';
 import { monthsMap, getForwardDateRanges } from 'reports/AccountReport';
 import { BalanceSheet } from 'reports/BalanceSheet/BalanceSheet';
 import { GeneralLedger } from 'reports/GeneralLedger/GeneralLedger';
@@ -259,12 +263,29 @@ export interface ProfitAndLossSection {
   total: StatementFigures;
 }
 
+/** core2 r165: the year compared with, when it isn't 12 months (a first fiscal year), with its length for the page's words. */
+export interface StatementComparisonYear {
+  start: string;
+  end: string;
+  otherLength: true;
+  length: { months: number; days: number };
+}
+
 /** `comparative` (with compare) on the P&L and the cash flow: the comparison's dates and periods. */
 export interface StatementComparative {
   compare: PlCompare;
   fromDate: string;
   toDate: string;
+  /** core2 r165: why the two columns differ in length (the year before is a first year of another length). */
+  note?: string;
+  fiscalYear?: StatementComparisonYear;
   periods: StatementPeriod[];
+}
+
+/** core2 r165: compare asked, none given (a whole first fiscal year that isn't 12 months: no earlier year in the books). */
+export interface StatementNoComparison {
+  compare: PlCompare;
+  note: string;
 }
 
 interface ProfitAndLossHead {
@@ -282,6 +303,7 @@ interface ProfitAndLossHead {
   filters?: StatementDimensionFilter;
   periods: StatementPeriod[];
   comparative: StatementComparative | null;
+  noComparison?: StatementNoComparison;
 }
 
 /** get_profit_and_loss (no groupBy, format json). */
@@ -529,6 +551,98 @@ export function comparisonRange(
   };
 }
 
+/**
+ * core2 r165 (P3; Product/UX words-core2-r165 W2): which whole first fiscal
+ * years get no "previous year" column. (a) "otherLength": only a first year
+ * that isn't 12 months (built); (b) "every": every company's first year,
+ * which changes what 12-month companies see: the lead routes it to the
+ * Human, and widening is this one value.
+ */
+export const FIRST_YEAR_NO_COMPARISON: 'otherLength' | 'every' = 'otherLength';
+export const NO_EARLIER_YEAR_NOTE =
+  "There's no earlier year in these books to compare with.";
+
+const counted = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+
+/** Whole months, then days, from start to the day after end. */
+export function yearLength(start: string, end: string) {
+  const a = day(start);
+  const b = day(end).plus({ days: 1 });
+  const months = Math.floor(b.diff(a, 'months').months);
+  const days = Math.round(b.diff(a.plus({ months }), 'days').days);
+  return { months, days };
+}
+
+/**
+ * core2 r165 (P3 of plan-first-year-15m.md): the comparison for
+ * fromDate..toDate. "previousYear" on a whole fiscal year (models/
+ * fiscalYear) is the whole fiscal year before it, whatever their lengths,
+ * as the statutory forms have compared since core2 r137; with a note (W1)
+ * when that year isn't 12 months. A whole first fiscal year that isn't 12
+ * months gets none (W2, FIRST_YEAR_NO_COMPARISON). Otherwise
+ * comparisonRange's dates, refused when they overlap the range (W3). For a
+ * 12-month company every answer is comparisonRange's.
+ */
+export async function comparisonFor(
+  fyo: Fyo,
+  fromDate: string,
+  toDate: string,
+  compare: PlCompare
+): Promise<{
+  cmp: {
+    fromDate: string;
+    toDate: string;
+    note?: string;
+    fiscalYear?: StatementComparisonYear;
+  } | null;
+  noComparison?: StatementNoComparison;
+}> {
+  if (compare === 'previousYear') {
+    const stated = await statedFiscalYear(fyo);
+    const fy = yearOfStated(stated, fromDate);
+    if (stated && fy.start === fromDate && fy.end === toDate) {
+      const first = fy.start === stated.start && fy.end === stated.end;
+      if (
+        first &&
+        (FIRST_YEAR_NO_COMPARISON === 'every' || stated.otherLength)
+      ) {
+        return { cmp: null, noComparison: { compare, note: NO_EARLIER_YEAR_NOTE } };
+      }
+      const before = yearOfStated(stated, addDays(fy.start, -1));
+      if (before.otherLength) {
+        const length = yearLength(before.start, before.end);
+        const words =
+          length.days && length.months
+            ? `${counted(length.months, 'month')} and ${counted(length.days, 'day')}`
+            : length.months
+            ? counted(length.months, 'month')
+            : counted(length.days, 'day');
+        return {
+          cmp: {
+            fromDate: before.start,
+            toDate: before.end,
+            note: `The year before is the first fiscal year, ${before.start} – ${before.end}: ${words}, not 12, so the two columns cover different lengths of time.`,
+            fiscalYear: {
+              start: before.start,
+              end: before.end,
+              otherLength: true,
+              length,
+            },
+          },
+        };
+      }
+    }
+  }
+  const cmp = comparisonRange(fromDate, toDate, compare);
+  if (cmp.toDate >= fromDate) {
+    throw fieldError(
+      'compare',
+      `${String(compare)} gives ${cmp.fromDate}..${cmp.toDate}, which overlaps the range: compare a whole fiscal year, a range of at most a year, or use previousPeriod.`
+    );
+  }
+  return { cmp };
+}
+
 export interface Figures {
   amounts: Money[];
   total: Money;
@@ -566,15 +680,11 @@ export async function profitAndLoss(
       : getForwardDateRanges(day(from), day(to).plus({ days: 1 }), months);
 
   const main = ranges(fromDate, toDate);
-  const cmp = compare ? comparisonRange(fromDate, toDate, compare) : null;
-  if (cmp && cmp.toDate >= fromDate) {
-    throw fieldError(
-      'compare',
-      `${String(compare)} gives ${cmp.fromDate}..${
-        cmp.toDate
-      }, which overlaps the range; compare a range of at most a year, or use previousPeriod`
-    );
-  }
+  // core2 r165: by the fiscal year (comparisonFor).
+  const plan = compare
+    ? await comparisonFor(fyo, fromDate, toDate, compare)
+    : { cmp: null };
+  const cmp = plan.cmp;
   const comp = cmp ? ranges(cmp.fromDate, cmp.toDate) : [];
   if (main.length + comp.length > MAX_PERIODS) {
     throw fieldError(
@@ -617,6 +727,7 @@ export async function profitAndLoss(
     comparative: cmp
       ? { compare: compare!, ...cmp, periods: comp.map(periodOf) }
       : null,
+    ...(plan.noComparison ? { noComparison: plan.noComparison } : {}),
     income: section(statement.income),
     expense: section(statement.expense),
     netProfit: figures(statement.profit),
@@ -803,7 +914,7 @@ const plInput = s.object({
   compare: s.optional(
     s.enum(
       PL_COMPARE,
-      'Add comparative columns: "previousYear" (the same dates a year earlier; the range must be at most a year) or "previousPeriod" (the period of the same length just before fromDate, in whole months when the range is whole months), in the same periodicity.'
+      'Add comparative columns: "previousYear" (the same dates a year earlier; the range must be at most a year; core2 r165: a whole fiscal year compares with the whole fiscal year before it, whatever its length, with `comparative.note` and `comparative.fiscalYear` when that year isn\'t 12 months, and a whole first fiscal year that isn\'t 12 months gets none: `comparative` null and `noComparison` {compare, note}) or "previousPeriod" (the period of the same length just before fromDate, in whole months when the range is whole months), in the same periodicity.'
     )
   ),
   ...dimensionFilterInputs,
@@ -864,6 +975,7 @@ export const getProfitAndLossTool: ReadTool = {
       ...(dimensions ? { filters: filterEcho(dimensions) } : {}),
       periods: pl.periods,
       comparative: pl.comparative,
+      ...(pl.noComparison ? { noComparison: pl.noComparison } : {}),
     };
 
     if (args.format !== 'csv') {

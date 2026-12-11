@@ -43,14 +43,23 @@ const yearFrom = (start: DateTime): FiscalYear => ({
 
 /** The year the company states, or a calendar year when none is stored. */
 export async function statedFiscalYear(fyo: Fyo): Promise<FiscalYear | null> {
-  const start = toCalendarDate(
-    (await fyo.getValue('AccountingSettings', 'fiscalYearStart')) as
-      | Date
-      | string
+  // core2 r165: the stored values, read now, not the settings doc's cached
+  // Dates: one made at local midnight in one time zone reads as another
+  // day once the process's zone changes (budgets did so before; the
+  // dtf Ho Chi Minh leg of testBudgets caught the model reading the cache).
+  const stored = await fyo.db.getSingleValues(
+    { fieldname: 'fiscalYearStart', parent: 'AccountingSettings' },
+    { fieldname: 'fiscalYearEnd', parent: 'AccountingSettings' }
   );
-  const end = toCalendarDate(
-    (await fyo.getValue('AccountingSettings', 'fiscalYearEnd')) as Date | string
-  );
+  const read = (fieldname: string) =>
+    toCalendarDate(
+      stored.find((r) => r.fieldname === fieldname)?.value as
+        | Date
+        | string
+        | undefined
+    );
+  const start = read('fiscalYearStart');
+  const end = read('fiscalYearEnd');
   if (!start) return null;
   if (!end || end < start) return yearFrom(d(start));
   return {
@@ -82,13 +91,18 @@ export function isTwelveMonths(start: string, end: string): boolean {
  * month's last day when the anchor is one (core2 r164, core-dev's S4-1: a
  * year ending on 28 February 2026 is followed by one ending on 29 February
  * 2028, so years tile with no gap and no overlap; luxon alone would clamp
- * 29 February to 28 February and drift).
+ * 29 February to 28 February and drift). core2 r165 (verifier-2's r164
+ * S4-1): `monthEnd` says so for the anchor before a stated start of 29
+ * February too (its eve, 28 February of a leap year), so the years before
+ * it end on February's last day as the years after it do.
  */
-function endAt(anchor: DateTime, k: number): DateTime {
+function endAt(
+  anchor: DateTime,
+  k: number,
+  monthEnd = anchor.day === anchor.daysInMonth
+): DateTime {
   const at = anchor.plus({ years: k });
-  return anchor.day === anchor.daysInMonth
-    ? at.endOf('month').startOf('day')
-    : at;
+  return monthEnd ? at.endOf('month').startOf('day') : at;
 }
 
 const span = (lastEnd: DateTime, end: DateTime): FiscalYear => ({
@@ -119,10 +133,14 @@ export function yearOfStated(
     return span(endAt(anchor, k - 1), endAt(anchor, k));
   }
   const anchor = d(stated.start).minus({ days: 1 });
+  const monthEnd =
+    anchor.day === anchor.daysInMonth || stated.start.slice(5) === '02-29';
+  // The year just before ends on the stated start's eve itself.
+  const before = (k: number) => (k === 0 ? anchor : endAt(anchor, k, monthEnd));
   let k = Math.max(0, Math.floor(anchor.diff(day, 'years').years));
-  while (k > 0 && iso(endAt(anchor, -k)) < date) k--;
-  while (iso(endAt(anchor, -(k + 1))) >= date) k++;
-  return span(endAt(anchor, -(k + 1)), endAt(anchor, -k));
+  while (k > 0 && iso(before(-k)) < date) k--;
+  while (iso(before(-(k + 1))) >= date) k++;
+  return span(before(-(k + 1)), before(-k));
 }
 
 /** The fiscal year `date` falls in. */
