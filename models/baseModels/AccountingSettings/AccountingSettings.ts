@@ -13,7 +13,7 @@ import { DocValue } from 'fyo/core/types';
 import { paymentTermDaysProblem } from 'models/baseModels/Invoice/dueDate';
 import { periodLockWritePermitted } from 'models/closing/periodLock';
 import {
-  einvoiceSeriesOf,
+  einvoicePairIssues,
   einvoiceSeriesToStore,
   SYMBOL_ISSUE_CODE,
   SymbolIssue,
@@ -177,15 +177,7 @@ export class AccountingSettings extends Doc {
     // A series with no template yet: not set yet, while e-invoicing is off
     // (the series itself is still checked). core r113 (words-r113 item 2):
     // while on, a series is needed too.
-    const reading = einvoiceSeriesOf(template, series);
-    const issues: SymbolIssue[] = reading.issues.filter(
-      (i) => on || i !== 'templateMissing'
-    );
-    if (on && !series) {
-      if (!template) issues.push('templateMissing');
-      else if (!/^[1-9]$/.test(template)) issues.push('template');
-      issues.push('seriesMissing');
-    }
+    const issues = einvoicePairIssues(template, series, on);
     if (!issues.length) {
       // core r113 (the lead's (b)): the series is stored without its year
       // (C27TAA, 1C27TAA and 1CTAA beside template 1 store CTAA), only when

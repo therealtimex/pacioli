@@ -15,6 +15,7 @@ import type { Fyo } from 'fyo';
 import { resolveSetupWizardOptions, NewCompanyOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
+import { companyToday } from 'models/companyTimeZone';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -108,6 +109,21 @@ async function turnOn(fyo: Fyo) {
   } as never);
 }
 
+// core r113b: the symbol an invoice dated the company's today prints.
+const todaySymbol = async (f: Fyo, template: string, rest: string) => {
+  const y = Number((await companyToday(f)).slice(0, 4));
+  return `${template}C${String(y % 100).padStart(2, '0')}${rest}`;
+};
+const onCTBB = async (f: Fyo) => ({
+  template: '1',
+  series: 'CTBB',
+  symbol: await todaySymbol(f, '1', 'TBB'),
+  symbolYear: Number((await companyToday(f)).slice(0, 4)),
+  symbolIssues: [],
+  einvoicing: 'on',
+  seriesNote: null,
+});
+
 let vn: Fyo;
 
 test('setup', async (t) => {
@@ -135,8 +151,9 @@ test('the agent, e-invoicing off: a good pair saved, audited once; the same agai
       first.symbol,
       first.einvoicing,
     ],
-    // core r113: stored without its year; no symbol until an invoice's date.
-    [true, '1', 'CTAA', null, 'off'],
+    // core r113: stored without its year. r113b: the symbol for the
+    // company's today.
+    [true, '1', 'CTAA', await todaySymbol(v2, '1', 'TAA'), 'off'],
     'saved; the printed symbol; e-invoicing off'
   );
   t.ok(/E-invoicing is off/.test(first.words), 'the words say it is off');
@@ -248,13 +265,7 @@ test('e-invoicing on: the agent is refused in words; the owner changes it, throu
       200,
       true,
       // core r113: stored yearless; no symbol until an invoice's date.
-      {
-        template: '1',
-        series: 'CTBB',
-        symbol: null,
-        einvoicing: 'on',
-        seriesNote: null,
-      },
+      await onCTBB(vn),
       ['1', 'CTBB'],
     ],
     'the owner, while on: saved, and the settings answer it'
@@ -274,13 +285,7 @@ test('e-invoicing on: the agent is refused in words; the owner changes it, throu
   t.deepEqual(
     read.payload.settings?.einvoice,
     // core r113: stored yearless; no symbol until an invoice's date.
-    {
-      template: '1',
-      series: 'CTBB',
-      symbol: null,
-      einvoicing: 'on',
-      seriesNote: null,
-    },
+    await onCTBB(vn),
     'GET answers the pair'
   );
   t.end();

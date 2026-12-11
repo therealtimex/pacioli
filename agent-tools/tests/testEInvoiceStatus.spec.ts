@@ -160,9 +160,13 @@ const issueRows = async () =>
     .length;
 
 const n: Record<string, string> = {};
+// core r113b: the year of the company's today (its symbol's year).
+let TODAY_YEAR = 0;
 
 test('setup: a customer with a tax code, a service', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  const { companyToday } = await import('models/companyTimeZone');
+  TODAY_YEAR = Number((await companyToday(fyo)).slice(0, 4));
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   installProvider(fake);
   await run('create_party', {
@@ -253,10 +257,11 @@ test('on: each invoice not to issue says why; a posted one waits for the sweep',
       providerInstalled: true,
       environment: 'sandbox',
       template: '1',
-      // core r113: stored without its year (typed 1C26TBB), so the pair
-      // alone has no symbol until an invoice gives the year.
+      // core r113: stored without its year (typed 1C26TBB). r113b: the
+      // symbol for the company's today, and its year.
       series: 'CTBB',
-      symbol: null,
+      symbol: `1C${String(TODAY_YEAR % 100).padStart(2, '0')}TBB`,
+      symbolYear: TODAY_YEAR,
       symbolIssue: null,
       symbolIssues: [],
       from: '2026-05-01',
@@ -763,9 +768,14 @@ test('core r107 (#114, tools r149): Settings refuse a template/series pair that 
     'back the old way (1C26TBB beside 1): saved, still readable'
   );
   const one = await status({ invoice: n.draft });
-  // core r113: stored as CTBB: the pair alone has no symbol; the draft's
-  // request (dated 2026-05-03) prints 1 and C26TBB.
-  t.equal(one.einvoicing.symbol, null, 'stored yearless: no symbol alone');
+  // core r113: stored as CTBB; r113b: the read's symbol is for the
+  // company's today, and the draft's request (dated 2026-05-03) prints 1
+  // and C26TBB.
+  t.equal(
+    one.einvoicing.symbol,
+    `1C${String(TODAY_YEAR % 100).padStart(2, '0')}TBB`,
+    'stored yearless: the symbol for today'
+  );
   t.deepEqual(
     [
       (await preview(n.draft)).request.template,

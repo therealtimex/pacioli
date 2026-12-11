@@ -268,7 +268,9 @@ export function einvoiceSeriesStoredText(
   const stored = einvoiceSeriesToStore(template, typed);
   if (stored === typed!.trim()) return null;
   const year = r.namedYear ?? EXAMPLE_YEAR;
-  return `Stored as ${stored}, without the year: each invoice adds its own year (${template!.trim()}${withYear(
+  return `Stored as ${
+    stored ?? ''
+  }, without the year: each invoice adds its own year (${template!.trim()}${withYear(
     r.series,
     year
   )} for one dated in ${year}).`;
@@ -298,6 +300,30 @@ export function einvoiceSeriesYearNote(
       next
     )}. The next save of the series in Settings stores ${r.series}.`,
   };
+}
+
+/**
+ * core r113b (for ui-dev's r158b): a stored pair's issues as Settings judge
+ * it: the pair's own (einvoiceSeriesOf); no template is an issue only while
+ * e-invoicing is `on`; and while on, no series is `seriesMissing` (with the
+ * template's issue first when it has one). Settings' save check refuses
+ * with these; the settings read answers them as codes.
+ */
+export function einvoicePairIssues(
+  template: string | null | undefined,
+  series: string | null | undefined,
+  on: boolean
+): SymbolIssue[] {
+  const t = template?.trim() ?? '';
+  const issues = einvoiceSeriesOf(t, series).issues.filter(
+    (i) => on || i !== 'templateMissing'
+  );
+  if (on && !series?.trim()) {
+    if (!t) issues.push('templateMissing');
+    else if (!/^[1-9]$/.test(t)) issues.push('template');
+    issues.push('seriesMissing');
+  }
+  return issues;
 }
 
 /**

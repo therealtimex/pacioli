@@ -17,8 +17,10 @@ import { einvoiceSymbolToday } from 'models/einvoice/einvoiceBlock';
 import {
   einvoiceSeriesStoredText,
   einvoiceSeriesToStore,
+  einvoicePairIssues,
   einvoiceSeriesYearNote,
   einvoiceSymbolFor,
+  SYMBOL_ISSUE_CODE,
 } from 'models/einvoice/symbol';
 import { ModelNameEnum } from 'models/types';
 import { recordConfigAudit } from './auditLog';
@@ -46,6 +48,13 @@ export interface EInvoiceSettings {
   symbol: string | null;
   /** core r113b: the year `symbol` is for (today's, in the company's zone). */
   symbolYear: number | null;
+  /**
+   * core r113b (ui-dev's r158b): the stored pair's issues as Settings judge
+   * it (einvoicePairIssues), as codes: EINVOICE_TEMPLATE_MISSING (only
+   * while on), _TEMPLATE_INVALID, _TEMPLATE_DIGIT, EINVOICE_SERIES_LENGTH,
+   * EINVOICE_SERIES_MISSING (only while on); [] for a good pair.
+   */
+  symbolIssues: string[];
   /** On: a provider and a start day are set (agent-tools/einvoice/request.ts). */
   einvoicing: 'on' | 'off';
   /**
@@ -78,11 +87,15 @@ export async function einvoiceSettings(
   const v = (f: string) => rows.find((r) => r.fieldname === f)?.value;
   const template = text(v('einvoiceTemplate'));
   const series = text(v('einvoiceSeries'));
+  const on = !!(text(v('einvoiceProvider')) && v('einvoiceFrom'));
   return {
     template,
     series,
     ...(await einvoiceSymbolToday(fyo, template, series, now)),
-    einvoicing: text(v('einvoiceProvider')) && v('einvoiceFrom') ? 'on' : 'off',
+    symbolIssues: einvoicePairIssues(template, series, on).map(
+      (i) => SYMBOL_ISSUE_CODE[i]
+    ),
+    einvoicing: on ? 'on' : 'off',
     seriesNote: einvoiceSeriesYearNote(template, series),
   };
 }
@@ -98,6 +111,12 @@ export type EInvoiceSetter =
 
 export interface EInvoiceSettingsResult extends EInvoiceSettings {
   changed: boolean;
+  /**
+   * core r113b (ui-dev's r158b): the series as stored when the one typed had
+   * its year or the template in front (C27TAA: CTAA), so a page words it;
+   * null otherwise. `words` say it in English.
+   */
+  seriesStoredAs: string | null;
   words: string;
   /** The audit row (the agent's SettingChanged) or ApproverAction id. */
   auditRecord: string | null;
@@ -156,6 +175,7 @@ export async function setEInvoiceSymbol(
     return {
       ...now,
       changed: false,
+      seriesStoredAs: stored ? series : null,
       auditRecord: null,
       words: `Nothing changed: the e-invoice template and series are already ${
         now.template ?? '(none)'
@@ -231,12 +251,15 @@ export async function setEInvoiceSymbol(
   return {
     ...saved,
     changed: true,
+    seriesStoredAs: stored ? saved.series : null,
     auditRecord,
     words: `Saved: the e-invoice template is ${
       saved.template ?? '(none)'
     } and the series ${saved.series ?? '(none)'}${
       saved.symbol
-        ? `, printed ${saved.symbol} for invoices dated in ${saved.symbolYear}`
+        ? `, printed ${saved.symbol} for invoices dated in ${
+            saved.symbolYear ?? ''
+          }`
         : ''
     }.${storedWords}${
       saved.einvoicing === 'off'
