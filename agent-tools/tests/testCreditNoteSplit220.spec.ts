@@ -384,7 +384,7 @@ test('restrictedAmount refused: on a line without a restriction (D1), with donor
   ]);
   t.equal(
     d2.message,
-    'lines[0].restrictedAmount: donorRestriction null takes the whole return from none. Give one or the other. Nothing was saved.'
+    'lines[0].restrictedAmount: with donorRestriction null, the whole return already comes from net assets without donor restrictions. Give restrictedAmount or donorRestriction null, not both. Nothing was saved.'
   );
   const d3 = await refusedNote(g, [
     { item: 'Gift', quantity: 1, restrictedAmount: '300.00' },

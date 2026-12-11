@@ -103,7 +103,7 @@ const creditNoteInput = s.object({
           s.money({
             positive: true,
             description:
-              "#90: when what's left of the line's donor restriction can't take this line's whole return (a refusal's way out says \"Take at most 100.00 from it on this line\"), the most it can take, before tax, e.g. \"100.00\". The tool splits the line in two: that amount takes from the restriction, and the rest of the line's return comes from net assets without donor restrictions. Only on a line with a restriction, and less than this line's return (quantity × rate).",
+              "#90: when what's left of the line's donor restriction can't take this line's whole return, the part of the return that takes from the restriction, before tax: the amount a refusal's way out names (\"Take at most 100.00 from it on this line\" → \"100.00\"). The tool splits the line in two: that amount takes from the restriction, exactly, and the rest of the line's return comes from net assets without donor restrictions. Only on a line with a restriction, and less than this line's return (quantity × rate).",
           })
         ),
       }),
@@ -355,7 +355,7 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
           return;
         }
         if (restriction === null) {
-          refuse('donorRestriction null takes the whole return from none. Give one or the other.');
+          refuse('with donorRestriction null, the whole return already comes from net assets without donor restrictions. Give restrictedAmount or donorRestriction null, not both.');
           return;
         }
         if (!amount.lt(whole)) {
