@@ -551,6 +551,15 @@ test('core r116d (core-verify r83 S4-1): the scan’s matcher flags an unread ar
     'Circular 91 Art. 6',
     'Circular 91/2026\n * Art. 5: the',
     'Circular 91/2026 Art. 4 and Art. 11',
+    // core r127 (core-verify r83 S4-1, the rest of its list): a plural, a
+    // list, and the article before the circular.
+    'Circular 91/2026 Arts. 5',
+    'Circular 91/2026 Arts. 4 and 6',
+    'Circular 91/2026 Art. 4, 5',
+    'Art. 5 of Circular 91/2026',
+    'Article 7 of the Circular 91/2026',
+    'Điều 5 Thông tư 91/2026',
+    'Điều 9 của Thông tư số 91/2026/TT-BTC',
   ];
   const passed = [
     'Circular 91/2026',
@@ -566,6 +575,13 @@ test('core r116d (core-verify r83 S4-1): the scan’s matcher flags an unread ar
     'Decree 254/2026 Art. 12',
     'Circular 91/2026 and Decree 254/2026 Art. 12',
     'Circular 91/2026). Decree 70/2025 Art. 3',
+    // core r127: the same shapes on the read clauses, and an article that
+    // belongs to the instrument before.
+    'Circular 91/2026 Arts. 4 and 10',
+    'Art. 4 of Circular 91/2026',
+    'Điều 4 Thông tư 91/2026',
+    'Decree 254/2026 Art. 12 and Circular 91/2026 Art. 4',
+    'Decree 254/2026 Art. 12, Circular 91/2026',
   ];
   for (const x of flagged)
     t.equal(
