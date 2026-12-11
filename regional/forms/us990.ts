@@ -102,18 +102,32 @@ export function fromCents(c: bigint): string {
   return `${neg ? '-' : ''}${a / 100n}.${String(a % 100n).padStart(2, '0')}`;
 }
 
+/**
+ * core2 r142 (Product/UX r157 S4, the lead; shared with Form 1120-S): an
+ * amount in a sentence an owner or preparer reads, thousands grouped and
+ * two decimals: 10,000.00; -2,000.00; 0.05. `dropZeroCents`: no ".00" on
+ * a whole amount (the 990's words). JSON amounts and CSV amount columns
+ * stay `fromCents`.
+ */
+export function formatOwnerAmount(
+  amount: bigint | string,
+  opts: { dropZeroCents?: boolean } = {}
+): string {
+  const c = typeof amount === 'string' ? toCents(amount) : amount;
+  const [whole, frac] = fromCents(c < 0n ? -c : c).split('.');
+  return `${c < 0n ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${
+    opts.dropZeroCents && frac === '00' ? '' : `.${frac}`
+  }`;
+}
+
 /** The average, rounded half up to the cent, for display only. */
 function averageCents(sum: bigint, n: number): bigint {
   const d = BigInt(n);
   return sum >= 0n ? (sum * 2n + d) / (2n * d) : -((-sum * 2n + d) / (2n * d));
 }
 
-const usd = (c: bigint) => {
-  const [whole, frac] = fromCents(c < 0n ? -c : c).split('.');
-  return `${c < 0n ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${
-    frac === '00' ? '' : `.${frac}`
-  }`;
-};
+/** The 990's words: whole dollars without ".00", as the IRS limits read. */
+const usd = (c: bigint) => formatOwnerAmount(c, { dropZeroCents: true });
 
 /**
  * 'books-floor': this fiscal year, not wholly in the books and not stated:

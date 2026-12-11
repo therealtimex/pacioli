@@ -47,6 +47,7 @@ import {
   unmappedWhy as corpUnmappedWhy,
 } from 'regional/forms/usForm1120';
 import usAccount from 'schemas/regional/us/Account.json';
+import { formatOwnerAmount } from 'regional/forms/us990';
 import { handleApprovalsRequest, VIEWER_VIEWS } from 'agent-tools/approverHttp';
 import { handleViewRequest, VIEW_ROUTES } from 'agent-tools/viewHttp';
 import { usLegalHolidays } from 'models/payroll/us/rates';
@@ -531,7 +532,7 @@ test('#102 r138b (Product/UX S3-2, S4-1): the CSV: account names split by "; ", 
   t.deepEqual(
     [row('page1,26,'), row('tie,'), row('schedules,')?.split(',').slice(0, 5)],
     [
-      'page1,26,Other deductions (attach statement),2200.00,Business Meals; Quixotic Outlays,Includes meals at 50%: 1500.00 of 3000.00.',
+      'page1,26,Other deductions (attach statement),2200.00,Business Meals; Quixotic Outlays,"Includes meals at 50%: 1,500.00 of 3,000.00."',
       'tie,net income per books,99300.00,line 28,119300.00,difference,0.00',
       [
         'schedules',
@@ -1169,7 +1170,7 @@ test('#102 part 2 (r139; verifier-2 r138e S3): a federal tax name that says neit
       [why1120],
       [whyC],
       [whyC],
-      'Line 10 differs from page 1, line 28 by -18000.00: accounts on no line (Federal Taxes) are in the books’ income but not on page 1. Choose their lines.',
+      'Line 10 differs from page 1, line 28 by -18,000.00: accounts on no line (Federal Taxes) are in the books’ income but not on page 1. Choose their lines.',
       [
         'unmapped,account number,account,amount,root type,why',
         `unmapped,,Federal Taxes,18000.00,Expense,"${why1120}"`,
@@ -1301,7 +1302,7 @@ test('#102 part 2 (r139): Schedule M-1 from the books: the issue’s A ties to l
         ['5', 'outsideByCompany', '250.00', ['Lobbying']],
       ],
       true,
-      'The preparer’s: the books’ depreciation, 3000.00, is deducted on page 1 as booked; when the tax figure (Form 4562) is more, the difference goes here.',
+      'The preparer’s: the books’ depreciation, 3,000.00, is deducted on page 1 as booked; when the tax figure (Form 4562) is more, the difference goes here.',
     ],
     'T: municipal bond interest off line 5 and on M-1 7; the book gain on 7; entertainment 5c; Lobbying (company: outside) on 5; 47,550 + 1,050 − 1,600 = 47,000 = line 28'
   );
@@ -1847,7 +1848,7 @@ test('#102 part 2 (r139d; verifier-2 r139 S2-1, Product/UX r139b S3): a payable 
       ],
       '4000.00',
       [['Federal Income Tax Expense', '2000.00']],
-      `The year’s payments into Income Tax Payable out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months, moved past a weekend or legal holiday to the next business day (the due date shown). Whether installments were required and on time (Form 2220) is the preparer’s. 4000.00 paid this year settled what Income Tax Payable owed at the year’s start, an earlier year’s tax: not this year’s estimated tax, listed apart. Federal Income Tax Expense (an expense) was paid 2000.00 out of cash or bank (${ref}): a payment booked to the expense isn’t read as an estimated tax payment. Move it to an asset account such as Prepaid Federal Income Tax, or your preparer enters it.`,
+      `The year’s payments into Income Tax Payable out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months, moved past a weekend or legal holiday to the next business day (the due date shown). Whether installments were required and on time (Form 2220) is the preparer’s. 4,000.00 paid this year settled what Income Tax Payable owed at the year’s start, an earlier year’s tax: not this year’s estimated tax, listed apart. Federal Income Tax Expense (an expense) was paid 2,000.00 out of cash or bank (${ref}): a payment booked to the expense isn’t read as an estimated tax payment. Move it to an asset account such as Prepaid Federal Income Tax, or your preparer enters it.`,
     ],
     'line 14 is 4,000 (not 8,000): 2024’s 4,000 paid first and listed apart; the 2,000 paid to the expense named'
   );
@@ -2494,7 +2495,7 @@ test('#102 part 2 (r140; agreed with tools-dev, Product/UX words-r140): the tax 
       null,
       [
         '10000.00',
-        'The books’ depreciation, 10000.00. If the tax depreciation (Form 4562) differs, give it, and the difference goes on Schedule M-1.',
+        'The books’ depreciation, 10,000.00. If the tax depreciation (Form 4562) differs, give it, and the difference goes on Schedule M-1.',
       ],
       '40000.00',
       ['0.00', null, null, null, '0.00', '40000.00'],
@@ -2507,23 +2508,23 @@ test('#102 part 2 (r140; agreed with tools-dev, Product/UX words-r140): the tax 
       '7000.00',
       [
         '7000.00',
-        'The tax figure given (Form 4562): 7000.00. The books’ depreciation, 10000.00, is reconciled on Schedule M-1, line 5a.',
+        'The tax figure given (Form 4562): 7,000.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 5a.',
       ],
       '43000.00',
       ['3000.00', '3000.00', '0.00', '0.00', '0.00', '43000.00'],
       [
-        'The books’ depreciation, 10000.00, less the tax figure given, 7000.00.',
+        'The books’ depreciation, 10,000.00, less the tax figure given, 7,000.00.',
         'None: the tax figure given is less than the books’ depreciation (line 5a).',
       ],
       [['5a', 'bookDepreciation', '3000.00']],
       [
         [
           '3000.00',
-          'the tax depreciation given (Form 4562), 7000.00, in place of the books’ 10000.00',
+          'the tax depreciation given (Form 4562), 7,000.00, in place of the books’ 10,000.00',
         ],
       ],
       [true, true],
-      'Line 20 uses the tax figure given, 7000.00. Form 4562 itself is the preparer’s.',
+      'Line 20 uses the tax figure given, 7,000.00. Form 4562 itself is the preparer’s.',
     ],
     'given less: line 20 7,000; 5a 3,000; line 28 and M-1 line 10 43,000'
   );
@@ -2532,19 +2533,19 @@ test('#102 part 2 (r140; agreed with tools-dev, Product/UX words-r140): the tax 
     [
       [
         '12000.00',
-        'The tax figure given (Form 4562): 12000.00. The books’ depreciation, 10000.00, is reconciled on Schedule M-1, line 8a.',
+        'The tax figure given (Form 4562): 12,000.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 8a.',
       ],
       '38000.00',
       ['0.00', '0.00', '2000.00', '2000.00', '2000.00', '38000.00'],
       [
         'None: the tax figure given is more than the books’ depreciation (line 8a).',
-        'The tax figure given, 12000.00, less the books’ depreciation, 10000.00.',
+        'The tax figure given, 12,000.00, less the books’ depreciation, 10,000.00.',
       ],
       [['8a', 'taxDepreciation', '2000.00']],
       [
         [
           '-2000.00',
-          'the tax depreciation given (Form 4562), 12000.00, in place of the books’ 10000.00',
+          'the tax depreciation given (Form 4562), 12,000.00, in place of the books’ 10,000.00',
         ],
       ],
       [true, true],
@@ -2556,7 +2557,7 @@ test('#102 part 2 (r140; agreed with tools-dev, Product/UX words-r140): the tax 
     [
       [
         '10000.00',
-        'The tax figure given (Form 4562): 10000.00, the same as the books’.',
+        'The tax figure given (Form 4562): 10,000.00, the same as the books’.',
       ],
       '40000.00',
       ['0.00', '0.00', '0.00', '0.00', '0.00', '40000.00'],
@@ -2575,7 +2576,7 @@ test('#102 part 2 (r140; agreed with tools-dev, Product/UX words-r140): the tax 
     [
       [
         '0.00',
-        'The tax figure given (Form 4562): 0.00. The books’ depreciation, 10000.00, is reconciled on Schedule M-1, line 5a.',
+        'The tax figure given (Form 4562): 0.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 5a.',
       ],
       '50000.00',
       ['10000.00', '10000.00', '0.00', '0.00', '0.00', '50000.00'],
@@ -2594,12 +2595,12 @@ test('#102 part 2 (r140; agreed with tools-dev, Product/UX words-r140): the tax 
     [
       [
         '5000.00',
-        'The books show no depreciation. The tax figure given, 5000.00, is all on Schedule M-1, line 8a.',
+        'The books show no depreciation. The tax figure given, 5,000.00, is all on Schedule M-1, line 8a.',
       ],
       '45000.00',
       ['0.00', '0.00', '5000.00', '5000.00', '5000.00', '45000.00'],
       [true, true],
-      'Line 20 uses the tax figure given, 5000.00. Form 4562 itself is the preparer’s.',
+      'Line 20 uses the tax figure given, 5,000.00. Form 4562 itself is the preparer’s.',
     ],
     'no book depreciation: all 5,000 on 8a'
   );
@@ -2668,6 +2669,98 @@ test('#102 part 2 (r140; agreed with tools-dev, Product/UX words-r140): the tax 
     if (was === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
     else process.env.PACIOLI_APPROVER_TOKEN = was;
   }
+  t.end();
+});
+
+test('#102 (r142; Product/UX r157 S4, the lead): formatOwnerAmount groups thousands in sentences; the 1120 and Schedule C say 10,000.00; the 990 keeps its whole-dollar words', async (t) => {
+  t.deepEqual(
+    [
+      0n,
+      5n,
+      99n,
+      100n,
+      99999n,
+      100000n,
+      -200000n,
+      -50n,
+      100000000n,
+      123456789n,
+    ].map((c) => formatOwnerAmount(c)),
+    [
+      '0.00',
+      '0.05',
+      '0.99',
+      '1.00',
+      '999.99',
+      '1,000.00',
+      '-2,000.00',
+      '-0.50',
+      '1,000,000.00',
+      '1,234,567.89',
+    ],
+    'cents in; grouped, two decimals, the sign first'
+  );
+  t.deepEqual(
+    [
+      formatOwnerAmount('250000.00'),
+      formatOwnerAmount('-18000.5'),
+      formatOwnerAmount(100000n, { dropZeroCents: true }),
+      formatOwnerAmount(123456n, { dropZeroCents: true }),
+      formatOwnerAmount(0n, { dropZeroCents: true }),
+    ],
+    ['250,000.00', '-18,000.50', '1,000', '1,234.56', '0'],
+    'a decimal string in; the 990’s whole dollars without .00'
+  );
+  // The preparer items and the schedules’ notes on the 1120.
+  const s = await summary(S);
+  const j = await summary(J);
+  const e = j.forThePreparer.find((x: Any) => x.item === 'form-1125-e');
+  t.deepEqual(
+    [
+      /both under 250,000\.00:/.test(s.schedules.note),
+      /are 10,000,000\.00 or more:/.test(j.schedules.note),
+      /^Total receipts are [\d,]+\.\d\d, 500,000\.00 or more: Form 1125-E/.test(
+        e?.note ?? ''
+      ),
+      /\d{4}\.\d\d/.test(
+        [s.schedules.note, j.schedules.note, e?.note ?? ''].join(' ')
+      ),
+    ],
+    [true, true, true, false],
+    'the small corporation’s, M-3’s and Form 1125-E’s limits grouped; no ungrouped amount left'
+  );
+  // Schedule C (2026): line 24b and the not-final note.
+  const C = await company(
+    'Synthetic Separators Studio',
+    'sole-proprietor',
+    '2026-01-01'
+  );
+  await own(C, 'Business Meals', 'Indirect Expenses');
+  await own(C, 'Quixotic Outlays', 'Indirect Expenses');
+  await post(C, '2026-02-02', [
+    ['Cash', 60000, 0],
+    ['Sales', 0, 60000],
+  ]);
+  await post(C, '2026-03-02', [
+    ['Business Meals', 3000, 0],
+    ['Quixotic Outlays', 1250, 0],
+    ['Cash', 0, 4250],
+  ]);
+  const sc = (
+    await invokeAgentTool(C, 'get_schedule_c_summary', { year: '2026' })
+  ).result as Any;
+  t.deepEqual(
+    [
+      sc.lines.find((l: Any) => l.line === '24b').note,
+      /, 1,250\.00 in all, is left out of line 31/.test(
+        sc.lines.find((l: Any) => l.line === '31').note
+      ),
+      /, 1,250\.00 in all; place each/.test(sc.tie.note),
+      sc.lines.find((l: Any) => l.line === '24b').amount,
+    ],
+    ['3,000.00 of meals at 50%: 1,500.00', true, true, '1500.00'],
+    'Schedule C’s sentences grouped; its amounts plain'
+  );
   t.end();
 });
 
