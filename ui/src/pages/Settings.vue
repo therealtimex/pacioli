@@ -62,6 +62,8 @@ import { isOwnerSignIn, session, t } from '../lib/session';
 import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
 import SCorpCard from '../components/SCorpCard.vue';
 import CardClearingCard from '../components/CardClearingCard.vue';
+import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
+import type { EInvoiceSettings } from '../lib/einvoiceSettings';
 import { groupWordsIn } from '../lib/accountingBooks';
 import { amt, today, whenBare, zoned } from '../lib/format';
 import {
@@ -183,6 +185,11 @@ const S_CORP = 's-corp';
  */
 const shareholding = ref<ShareholdingSettings | null>(null);
 const sCorpFigures = ref<SCorpStatedFigures | null>(null);
+/**
+ * ui r158 (issue 114, agent r205): a Vietnamese company's e-invoice template
+ * and series; null outside Vietnam (no card).
+ */
+const einvoice = ref<EInvoiceSettings | null>(null);
 const sCorpCard = computed(
   () =>
     orgType.value === S_CORP ||
@@ -450,6 +457,7 @@ async function load() {
     sElection.value = s.settings.sElectionFrom ?? null;
     shareholding.value = s.settings.shareholding ?? null;
     sCorpFigures.value = s.settings.sCorpStatedFigures ?? null;
+    einvoice.value = s.settings.einvoice ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
@@ -1500,6 +1508,21 @@ function zoneChange(a: ApproverAction): string {
         {{ t('cardClearing.settings.title') }}
       </h2>
       <CardClearingCard @saved="load" />
+    </Card>
+
+    <!-- ui r158 (issue 114): a Vietnamese company's e-invoice template and
+         series, the owner's to set. -->
+    <Card
+      v-if="current !== null && einvoice"
+      class="p-4 sm:p-6 space-y-3"
+      data-test="einv-settings-card"
+    >
+      <h2 class="font-semibold text-lg">{{ t('einvSettings.title') }}</h2>
+      <EInvoiceSettingsCard
+        :settings="einvoice"
+        :owner="isOwnerSignIn()"
+        @saved="load"
+      />
     </Card>
 
     <!-- #95: who else signs in: named approvers and viewers (their page). -->

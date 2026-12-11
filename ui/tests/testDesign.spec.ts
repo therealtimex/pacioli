@@ -634,6 +634,8 @@ const PENDING: Record<string, string> = {
   'SCorpCard.vue': 'issue 101 ui r156 (saves through useApi)',
   // issue 74 (ui r157): the card clearing switch, the same way.
   'CardClearingCard.vue': 'issue 74 ui r157 (saves through useApi)',
+  // issue 114 (ui r158): the e-invoice template and series, the same way.
+  'EInvoiceSettingsCard.vue': 'issue 114 ui r158 (saves through useApi)',
 };
 
 /**
