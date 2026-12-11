@@ -143,10 +143,11 @@
 # testCloseStale124 (milestone v0.4.14 S4, core r124); 415 with
 # testVnCloseStale166 (#117, core2 r166); 416 with
 # testApprovalCloseStale125 (#118, core r125); 417 with
-# testCloseRedraft213 (#118, the promise kept, agent r213).
+# testCloseRedraft213 (#118, the promise kept, agent r213); 418 with
+# testVnCloseApprovals167 (#117/#118, core2 r167).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=417
+MIN_SPEC_FILES=418
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
