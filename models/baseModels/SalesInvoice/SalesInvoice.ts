@@ -46,8 +46,13 @@ export class SalesInvoice extends Invoice {
       fx && base ? base : amount.mul(exchangeRate);
     for (const [i, item] of this.items!.entries()) {
       const amount = posted.lines[i];
-      // #42 P2: the line's cost centre and project (an income row only).
-      const dims = { costCenter: item.costCenter, project: item.project };
+      // #42 P2: the line's cost centre and project (an income row only);
+      // #90 (core2 r169b): its donor restriction, the same way.
+      const dims = {
+        costCenter: item.costCenter,
+        project: item.project,
+        donorRestriction: item.donorRestriction as string | undefined,
+      };
       if (this.isReturn) {
         await posting.debit(
           item.account!,

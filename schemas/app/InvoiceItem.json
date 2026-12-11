@@ -102,6 +102,13 @@
       "target": "Project"
     },
     {
+      "fieldname": "donorRestriction",
+      "label": "Donor Restriction",
+      "fieldtype": "Link",
+      "target": "DonorRestriction",
+      "description": "#90: on a sales invoice line only (a gift to a restriction): its income row names it. A purchase line naming one is refused."
+    },
+    {
       "fieldname": "tax",
       "label": "Tax",
       "fieldtype": "Link",

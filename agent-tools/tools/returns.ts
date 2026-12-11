@@ -155,6 +155,8 @@ interface PlannedLine {
   /** #42: the invoice line's cost centre and project, which the note keeps. */
   costCenter: string | null;
   project: string | null;
+  /** #90 (core2 r169b): and its donor restriction. */
+  donorRestriction: string | null;
 }
 
 /**
@@ -179,6 +181,7 @@ function checkMatches(doc: Doc, invoice: Doc, date: string, lines: PlannedLine[]
     if (Number(row.itemDiscountPercent ?? 0) !== line.itemDiscountPercent) problems.push(`items[${i}].itemDiscountPercent is ${String(row.itemDiscountPercent)}`);
     if (dim(row.costCenter) !== line.costCenter) problems.push(`items[${i}].costCenter is ${String(dim(row.costCenter))}`);
     if (dim(row.project) !== line.project) problems.push(`items[${i}].project is ${String(dim(row.project))}`);
+    if (dim(row.donorRestriction) !== line.donorRestriction) problems.push(`items[${i}].donorRestriction is ${String(dim(row.donorRestriction))}`);
     if (!exact && row.setItemDiscountAmount) problems.push(`items[${i}] has a discount amount`);
   });
   if (doc.returnAgainst !== invoice.name) problems.push(`returnAgainst is ${String(doc.returnAgainst)}`);
@@ -288,6 +291,7 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
       itemDiscountPercent: Number(row.itemDiscountPercent ?? 0),
       costCenter: dim(row.costCenter),
       project: dim(row.project),
+      donorRestriction: dim(row.donorRestriction),
     };
   });
 

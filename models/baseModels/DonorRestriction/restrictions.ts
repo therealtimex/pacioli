@@ -62,12 +62,24 @@ export type RestrictionCode =
 /**
  * A refused restriction, naming the journal line (`line`, 0-based in
  * `accounts`) and its field, so a tool maps it to `lines[1].donorRestriction`
- * without reading the words.
+ * without reading the words. On an invoice (core2 r169b) `line` is 0-based in
+ * `items`; the discount refusal names the invoice's discount field.
  */
+export type RestrictionField =
+  | 'donorRestriction'
+  | 'debit'
+  | 'credit'
+  | 'quantity'
+  | 'discountAmount'
+  | 'discountPercent'
+  | 'itemDiscountPercent'
+  | 'itemDiscountAmount'
+  | 'loyaltyPoints';
+
 export class RestrictionError extends ValidationError {
   code: RestrictionCode;
   line?: number;
-  field?: 'donorRestriction' | 'debit' | 'credit';
+  field?: RestrictionField;
   restriction?: string;
   left?: string;
   constructor(
@@ -75,7 +87,7 @@ export class RestrictionError extends ValidationError {
     message: string,
     at?: {
       line?: number;
-      field?: 'donorRestriction' | 'debit' | 'credit';
+      field?: RestrictionField;
       restriction?: string;
       left?: string;
     }
@@ -473,6 +485,216 @@ export async function assertJournalRestrictions(doc: Doc): Promise<void> {
 }
 
 /**
+ * #90 (core2 r169b; the lead's (A), narrowed by Product/UX
+ * words-core2-r169b): a discount posts to the discount account with no
+ * restriction, the invoice's and, outside Vietnam, a line's too
+ * (Invoice.getPostedLineAmounts: the line posts its full amount), so the
+ * restriction would record more than was given. The invoice's discount is
+ * refused when any line is restricted, and a restricted line's own; an
+ * unrestricted line's own discount is not (it posts with no restriction).
+ * A loyalty redemption posts like the invoice's discount (core-dev).
+ */
+export const INVOICE_DISCOUNT_WITH_RESTRICTION =
+  "This invoice has a line with a donor restriction, so it can't take a discount on the whole invoice: the restriction would record more than was given. Remove that discount, enter each restricted line at the amount actually given, and put any discount on the other lines.";
+export const LOYALTY_WITH_RESTRICTION =
+  "This invoice has a line with a donor restriction, so loyalty points can't be redeemed on it: the restriction would record more than was given. Redeem them on an invoice without restricted lines.";
+
+/** "2", "2 and 4", "2, 4 and 5". */
+function andList(items: string[]) {
+  return items.length < 2
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/** Restricted lines with their own discount (0-based), in Product/UX's words. */
+export function lineDiscountWords(
+  lines: { index: number; account: string; restriction: string }[]
+): string {
+  if (lines.length === 1) {
+    const [l] = lines;
+    return `Line ${l.index + 1} (${l.account}) has the donor restriction “${
+      l.restriction
+    }”, so it can't take a discount: the restriction would record more than was given. Remove the discount and enter the line at the amount actually given.`;
+  }
+  return `Lines ${andList(
+    lines.map((l) => String(l.index + 1))
+  )} have donor restrictions, so they can't take discounts: the restrictions would record more than was given. Remove the discounts and enter the lines at the amounts actually given.`;
+}
+
+/** A posting row's amount in cents (a Money rounds to the minor unit first). */
+function postedCents(v: unknown): bigint {
+  const m = v as { round?: (d: number) => string } | null | undefined;
+  return toCents(typeof m?.round === 'function' ? m.round(2) : v);
+}
+
+/**
+ * #90 (core2 r169b): an invoice's donor restrictions, at a draft's save and
+ * at submit, as a journal entry's are (the same refusals and words). Only a
+ * sales line on an income account names one: a purchase line is refused
+ * (Q1). An invoice-level discount beside one is refused (Q2, W3). A return
+ * (credit note) taking more than is left, on its date or later, is refused;
+ * its amounts are its own posting rows (getPosting), so a line discount, a
+ * foreign rate and the return's sign are exactly what would post.
+ */
+export async function assertInvoiceRestrictions(
+  doc: Doc,
+  opts: { atRequest?: boolean } = {}
+): Promise<void> {
+  const fyo = doc.fyo;
+  const rows = ((doc as unknown as { items?: Doc[] }).items ?? []) as Doc[];
+  const first = rows.findIndex((r) => r.donorRestriction);
+  if (first < 0) return;
+  if (!(await isDraftOrSubmitting(doc))) return;
+  if ((await reportingPack(fyo)) !== US_NONPROFIT)
+    throw new RestrictionError(
+      'PACK_REQUIRED',
+      `${lineLabel(
+        doc,
+        first,
+        rows[first].account
+      )}: donor restrictions are for a company on the US nonprofit chart.`,
+      { line: first, field: 'donorRestriction' }
+    );
+  const cache = new Map<string, AccountNode | null>();
+  const records = new Map<string, RestrictionRecord | null>();
+  for (const [i, row] of rows.entries()) {
+    const name = (row.donorRestriction as string) || '';
+    if (!name) continue;
+    const account = (row.account as string) || '';
+    const label = lineLabel(doc, i, account);
+    const node = account ? await accountNode(fyo, account, cache) : null;
+    if (
+      doc.schemaName !== ModelNameEnum.SalesInvoice ||
+      node?.rootType !== 'Income'
+    )
+      throw new RestrictionError(
+        'RESTRICTION_NOT_ALLOWED',
+        `${label}: only an income line or net assets with donor restrictions can name a restriction ("${name}").`,
+        { line: i, field: 'donorRestriction', restriction: name }
+      );
+    if (!records.has(name))
+      records.set(name, await restrictionRecord(fyo, name));
+    const record = records.get(name);
+    if (!record)
+      throw new RestrictionError(
+        'RESTRICTION_NOT_FOUND',
+        `${label}: donor restriction "${name}" doesn't exist.`,
+        { line: i, field: 'donorRestriction', restriction: name }
+      );
+    if (record.disabled)
+      throw new RestrictionError(
+        'RESTRICTION_DISABLED',
+        `${label}: donor restriction "${name}" is retired.`,
+        { line: i, field: 'donorRestriction', restriction: name }
+      );
+  }
+  const invoice = doc as unknown as {
+    getInvoiceDiscountAmount?: () => unknown;
+    getDiscountAmount?: (row: Doc) => unknown;
+    setDiscountAmount?: boolean;
+    redeemLoyaltyPoints?: boolean;
+    loyaltyPoints?: number;
+    isReturn?: boolean;
+    getPosting?: () => Promise<{
+      entries: {
+        donorRestriction?: string | null;
+        debit?: unknown;
+        credit?: unknown;
+      }[];
+    } | null>;
+  };
+  // core-dev: the amounts, not the fields, so a pricing rule's or a
+  // coupon's discount on a restricted line is refused too, and one that
+  // applies only after the request. The stage's tail is the core's at save
+  // and at posting; at the request the tool adds its own.
+  const tail = opts.atRequest
+    ? ''
+    : doc.submitted
+    ? ' Nothing was posted.'
+    : ' Nothing was saved.';
+  const isZero = (m: unknown) =>
+    !m || (m as { isZero: () => boolean }).isZero();
+  if (!isZero(invoice.getInvoiceDiscountAmount?.()))
+    throw new RestrictionError(
+      'RESTRICTION_NOT_ALLOWED',
+      INVOICE_DISCOUNT_WITH_RESTRICTION + tail,
+      {
+        line: first,
+        field: invoice.setDiscountAmount ? 'discountAmount' : 'discountPercent',
+        restriction: rows[first].donorRestriction as string,
+      }
+    );
+  const discounted = rows
+    .map((row, index) => ({ row, index }))
+    .filter(
+      ({ row }) =>
+        row.donorRestriction && !isZero(invoice.getDiscountAmount?.(row))
+    );
+  if (discounted.length)
+    throw new RestrictionError(
+      'RESTRICTION_NOT_ALLOWED',
+      lineDiscountWords(
+        discounted.map(({ row, index }) => ({
+          index,
+          account: String(row.account ?? ''),
+          restriction: String(row.donorRestriction),
+        }))
+      ) + tail,
+      {
+        line: discounted[0].index,
+        field: discounted[0].row.setItemDiscountAmount
+          ? 'itemDiscountAmount'
+          : 'itemDiscountPercent',
+        restriction: String(discounted[0].row.donorRestriction),
+      }
+    );
+  if (invoice.redeemLoyaltyPoints && Number(invoice.loyaltyPoints ?? 0) > 0)
+    throw new RestrictionError(
+      'RESTRICTION_NOT_ALLOWED',
+      LOYALTY_WITH_RESTRICTION + tail,
+      {
+        line: first,
+        field: 'loyaltyPoints',
+        restriction: rows[first].donorRestriction as string,
+      }
+    );
+  // A gift only adds to its restriction; a return takes from it.
+  if (!invoice.isReturn || !invoice.getPosting) return;
+  const posting = await invoice.getPosting();
+  const net = new Map<string, bigint>();
+  for (const e of posting?.entries ?? []) {
+    if (!e.donorRestriction) continue;
+    net.set(
+      e.donorRestriction,
+      (net.get(e.donorRestriction) ?? 0n) +
+        postedCents(e.credit) -
+        postedCents(e.debit)
+    );
+  }
+  const date = calendarDateString(doc.date) ?? '';
+  for (const [name, n] of net) {
+    if (n >= 0n) continue;
+    const posted = (await restrictionRows(fyo, [name])).get(name) ?? [];
+    const others = posted.filter(
+      (r) =>
+        !(r.referenceType === doc.schemaName && r.referenceName === doc.name)
+    );
+    const short = firstShortfall(others, date, n);
+    if (!short) continue;
+    const line = rows.findIndex((r) => r.donorRestriction === name);
+    throw new RestrictionError(
+      'RESTRICTION_EXCEEDED',
+      `${lineLabel(doc, line, rows[line].account)}: taking ${money(
+        -n
+      )} from "${name}" is more than is left on ${short.date} (${money(
+        short.left
+      )}).`,
+      { line, field: 'quantity', restriction: name, left: money(short.left) }
+    );
+  }
+}
+
+/**
  * #90: cancelling an entry that names a restriction: refused when its rows
  * going would take the restriction below zero from its date on, naming the
  * entries that used it.
@@ -481,7 +703,12 @@ export async function assertRestrictionCancelAllowed(doc: Doc): Promise<void> {
   const fyo = doc.fyo;
   const names = [
     ...new Set(
-      (((doc as unknown as { accounts?: Doc[] }).accounts ?? []) as Doc[])
+      // A journal entry's lines, or an invoice's (core2 r169b).
+      (
+        ((doc as unknown as { accounts?: Doc[]; items?: Doc[] }).accounts ??
+          (doc as unknown as { items?: Doc[] }).items ??
+          []) as Doc[]
+      )
         .map((r) => (r.donorRestriction as string) || '')
         .filter(Boolean)
     ),

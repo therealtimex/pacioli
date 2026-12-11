@@ -85,7 +85,69 @@ export async function restrictionReleaseFacts(
   };
 }
 
-/** Open release drafts naming `restriction`, other than `self`. */
+/**
+ * core2 r169b (verifier-2's S3 via ui r145; the lead): of these unposted
+ * journal entries, the ones waiting for approval: a submit approval that is
+ * pending, or approved and not yet used, on its own or as an item of a batch
+ * pending or approved (not superseded). A rejected one, or a draft never
+ * asked for, isn't waiting. Table names as strings: approvals.ts imports
+ * this module.
+ */
+async function waitingForApproval(
+  fyo: Fyo,
+  names: string[]
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!names.length) return out;
+  const live = (status: unknown, consumedAt: unknown) =>
+    status === 'pending' || (status === 'approved' && !consumedAt);
+  // Rows written before Spike 03 have no action: they are submit approvals.
+  const submitAction = (action: unknown) => !action || action === 'submit';
+  for (const a of (await fyo.db.getAllRaw('AgentApproval', {
+    fields: ['referenceName', 'action', 'status', 'consumedAt'],
+    filters: {
+      referenceType: ModelNameEnum.JournalEntry,
+      referenceName: ['in', names],
+    },
+  })) as Record<string, unknown>[])
+    if (submitAction(a.action) && live(a.status, a.consumedAt))
+      out.add(String(a.referenceName));
+  const items = (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
+    fields: ['batch', 'referenceName', 'consumedAt'],
+    filters: {
+      referenceType: ModelNameEnum.JournalEntry,
+      referenceName: ['in', names],
+    },
+  })) as Record<string, unknown>[];
+  const batchIds = [...new Set(items.map((i) => String(i.batch)))];
+  if (batchIds.length) {
+    const batches = new Map(
+      (
+        (await fyo.db.getAllRaw('AgentApprovalBatch', {
+          fields: ['name', 'action', 'status', 'supersededBy'],
+          filters: { name: ['in', batchIds] },
+        })) as Record<string, unknown>[]
+      ).map((b) => [String(b.name), b])
+    );
+    for (const i of items) {
+      const b = batches.get(String(i.batch));
+      if (
+        b &&
+        !b.supersededBy &&
+        submitAction(b.action) &&
+        live(b.status, null) &&
+        !i.consumedAt
+      )
+        out.add(String(i.referenceName));
+    }
+  }
+  return out;
+}
+
+/**
+ * Release drafts naming `restriction`, other than `self`, waiting for
+ * approval.
+ */
 async function otherPendingReleases(
   fyo: Fyo,
   restriction: string,
@@ -100,14 +162,15 @@ async function otherPendingReleases(
     ...new Set(lines.map((l) => String(l.parent)).filter((p) => p !== self)),
   ];
   if (!parents.length) return { count: 0, amount: 0n };
-  const drafts = new Set(
-    (
-      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-        fields: ['name'],
-        filters: { name: ['in', parents], submitted: false, cancelled: false },
-      })) as Record<string, unknown>[]
-    ).map((r) => String(r.name))
-  );
+  const unposted = (
+    (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+      fields: ['name'],
+      filters: { name: ['in', parents], submitted: false, cancelled: false },
+    })) as Record<string, unknown>[]
+  ).map((r) => String(r.name));
+  // core2 r169b (verifier-2's S3 via ui r145; the lead): only the drafts
+  // waiting for approval, as the card's words say.
+  const drafts = await waitingForApproval(fyo, unposted);
   const counted = new Set<string>();
   let amount = 0n;
   for (const l of lines) {

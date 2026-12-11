@@ -190,6 +190,27 @@ test('asOf before the gifts: all four received nothing yet, so all are Open and 
   t.end();
 });
 
+test('core2 r169b (Product/UX, the lead): a retired one is Open only while something is left; retired with nothing received, it is under All only', async (t) => {
+  for (const name of [R.fresh, R.partial])
+    await write('update_donor_restriction', { name, disabled: true });
+  t.deepEqual(
+    await names({ asOf: '2026-12-31' }),
+    [R.partial],
+    'retired with money left: still Open; retired and never received: not'
+  );
+  t.deepEqual(
+    [
+      (await names({ asOf: '2026-12-31', status: 'all' })).length,
+      (await names({ asOf: '2026-12-31', status: 'released' })).includes(
+        R.fresh
+      ),
+    ],
+    [4, false],
+    'under All, never under released'
+  );
+  t.end();
+});
+
 test('cleanup', async (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();

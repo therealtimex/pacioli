@@ -1,4 +1,8 @@
 import { assertNoPostedAllocations } from 'models/allocations/allocations';
+import {
+  assertInvoiceRestrictions,
+  assertRestrictionCancelAllowed,
+} from 'models/baseModels/DonorRestriction/restrictions';
 import { Fyo, t } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
@@ -324,6 +328,9 @@ export abstract class Invoice extends Transactional {
     if (this.isQuote) {
       return;
     }
+    // #90 (core2 r169b): a sales line's donor restriction, an invoice-level
+    // discount beside one, and a return taking more than is left.
+    await assertInvoiceRestrictions(this);
     // The desktop app warned here (a toast) when the loyalty program had
     // expired or was used up; it never blocked the save. Removed with the
     // desktop app (Spike 07).
@@ -2912,6 +2919,9 @@ export abstract class Invoice extends Transactional {
     await assertNoPostedAllocations(this);
     // Pacioli (#114 round 2): not while its e-invoice is issued or may be.
     await assertCancellableEInvoice(this);
+    // #90 (core2 r169b): not when a restriction it gave to has since been
+    // used, as for a journal entry.
+    await assertRestrictionCancelAllowed(this);
   }
 
   async beforeDelete(): Promise<void> {
