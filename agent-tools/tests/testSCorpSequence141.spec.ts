@@ -1279,6 +1279,40 @@ async function invoice(schema: string, party: string, date: string) {
   return doc.name as string;
 }
 
+/**
+ * tools r168 (core2 r158): a JE line naming the invoice settles it (WP10);
+ * a line naming only the party settles no invoice.
+ */
+async function settle(
+  schema: string,
+  name: string,
+  party: string,
+  date: string,
+  amount: number
+) {
+  const sales = schema === ModelNameEnum.SalesInvoice;
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate(date),
+    userRemark: `synthetic settlement ${date}`,
+  });
+  await je.append('accounts', {
+    account: sales ? 'Debtors' : 'Creditors',
+    debit: fyo.pesa(sales ? 0 : amount),
+    credit: fyo.pesa(sales ? amount : 0),
+    party,
+    referenceType: schema,
+    referenceName: name,
+  } as Any);
+  await je.append('accounts', {
+    account: 'Cash',
+    debit: fyo.pesa(sales ? amount : 0),
+    credit: fyo.pesa(sales ? 0 : amount),
+  } as Any);
+  await je.sync();
+  await je.submit();
+}
+
 test('tools r164, verifier-2 r162 S3-1 (their LN3): Due to Shareholders typed Payable, A 2,000 in debit: the loan line', async (t) => {
   await company(t, 'S Corp Typed Shared Inc (synthetic)');
   await typed('Due to Shareholders', 'Payable');
@@ -1517,6 +1551,188 @@ test('tools r165 (core-dev-2 on core2 r155): A paid 1,000 beyond on 2025-12-20, 
     ],
     [100000n, 1900000n, 'rolled', 1900000n, 0n, 1900000n],
     '2025: 20,000 − 1,000 = 19,000; 2026 opens at 19,000 and its declaration of the paid 1,000 is no second distribution'
+  );
+  t.end();
+});
+
+const returnedOf = (r: Any) =>
+  r.forThePreparer.filter((x: Any) => x.item === 'distribution-returned');
+const m2Line3 = (r: Any) =>
+  r.scheduleM2.lines.find((l: Any) => l.line === '3').aaa;
+const TAIL =
+  "How the repayment is treated, for the AAA and for the shareholder, is the preparer's.";
+
+/** A paid 1,000 beyond on 2024-12-20 (2024's 16d), then `back` returned. */
+async function carriedThenReturned(t: test.Test, name: string, back: number) {
+  await company(t, name);
+  const paid = await post('2024-12-20', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const returned = await post('2025-03-01', [
+    ['Cash', back, 0],
+    [PAYABLE, 0, back, A],
+  ]);
+  return { paid, returned, r: await summary() };
+}
+
+test('tools r168 (words-r168): 400 of a 1,000 payment beyond, carried from 2024, returned in 2025: M-2 (a) line 3, named', async (t) => {
+  const { paid, returned, r } = await carriedThenReturned(
+    t,
+    'S Corp Part Return Inc (synthetic)',
+    400
+  );
+  t.deepEqual(
+    returnedOf(r),
+    [
+      {
+        item: 'distribution-returned',
+        line: 'M-2 (a) 3',
+        amount: '400.00',
+        note: `400.00 of the 1,000.00 paid to ${A} in 2024 beyond what was declared (${paid}) was returned on 2025-03-01 (${returned}). 2024's line 16d counted it as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). ${TAIL}`,
+      },
+    ],
+    'the item'
+  );
+  t.deepEqual(
+    [m2Line3(r), r.scheduleK.find((l: Any) => l.line === '16d').amount],
+    ['400.00', '0.00'],
+    'line 3 takes it; 16d and the K-1s are untouched'
+  );
+  t.end();
+});
+
+test('tools r168 (Product/UX S4 on words-r168): all of it back: "The 1,000.00 paid …"', async (t) => {
+  const { paid, returned, r } = await carriedThenReturned(
+    t,
+    'S Corp Whole Return Inc (synthetic)',
+    1000
+  );
+  t.deepEqual(
+    [returnedOf(r).map((x: Any) => [x.amount, x.note]), m2Line3(r)],
+    [
+      [
+        [
+          '1000.00',
+          `The 1,000.00 paid to ${A} in 2024 beyond what was declared (${paid}) was returned on 2025-03-01 (${returned}). 2024's line 16d counted it as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). ${TAIL}`,
+        ],
+      ],
+      '1000.00',
+    ]
+  );
+  t.end();
+});
+
+test('tools r168 (Product/UX r158 S3-1): 1,200 back of 1,000 carried: line 3 1,000; the other 200 owed back, said before the preparer’s sentence', async (t) => {
+  const { paid, returned, r } = await carriedThenReturned(
+    t,
+    'S Corp Over Return Inc (synthetic)',
+    1200
+  );
+  t.deepEqual(
+    [returnedOf(r).map((x: Any) => [x.amount, x.note]), m2Line3(r)],
+    [
+      [
+        [
+          '1000.00',
+          `The 1,000.00 paid to ${A} in 2024 beyond what was declared (${paid}) was returned on 2025-03-01 (${returned}), with 200.00 more. 2024's line 16d counted the 1,000.00 as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). The other 200.00 is owed back to them (a credit on ${PAYABLE}), not on line 3. ${TAIL}`,
+        ],
+      ],
+      '1000.00',
+    ]
+  );
+  t.end();
+});
+
+test('tools r168 (Product/UX words-r168 pin): a return in the same year nets in 16d (r150), no line 3; a refund with nothing carried: nothing', async (t) => {
+  await company(t, 'S Corp Same Year Return Inc (synthetic)');
+  await post('2025-02-01', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  await post('2025-03-01', [
+    ['Cash', 400, 0],
+    [PAYABLE, 0, 400, A],
+  ]);
+  // B: a credit on the payable with cash in and nothing carried for them.
+  await post('2025-04-01', [
+    ['Cash', 50, 0],
+    [PAYABLE, 0, 50, B],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [returnedOf(r), m2Line3(r)],
+    [[], '0.00'],
+    'no item, nothing on line 3'
+  );
+  t.end();
+});
+
+test('tools r168: the 2026 AAA rolls with the return: A paid 1,000 beyond on 2025-12-20, 400 back on 2026-02-01', async (t) => {
+  await company(t, 'S Corp Return Roll Inc (synthetic)');
+  await post('2025-12-20', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  await post('2026-02-01', [
+    ['Cash', 400, 0],
+    [PAYABLE, 0, 400, A],
+  ]);
+  const tables = [...FORM_1120S_YEARS, { ...form1120SYear(2025)!, year: 2026 }];
+  const y25 = await aaaFor(fyo, 2025);
+  const y26 = await aaaFor(fyo, 2026, tables);
+  t.deepEqual(
+    [
+      y25.lines['7'],
+      y25.lines['8'],
+      y26.lines['3'],
+      y26.lines['7'],
+      y26.lines['8'],
+    ],
+    [100000n, 1900000n, 40000n, 0n, 1940000n],
+    '2025 counts the 1,000; 2026 adds the 400 back on line 3'
+  );
+  t.end();
+});
+
+test('tools r168 (core2 r158, Product/UX’s refined rule): an advance on Creditors no longer hides an old purchase invoice unpaid at the year’s start', async (t) => {
+  await company(t, 'S Corp Advance Edge Inc (synthetic)');
+  // B: a 2024 purchase invoice (100), unpaid, and 2,000 paid ahead in 2025.
+  await invoice(ModelNameEnum.PurchaseInvoice, B, '2024-11-01');
+  await post('2025-06-01', [
+    ['Creditors', 2000, 0, B],
+    ['Cash', 0, 2000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      loansOf(r),
+      debitOf(r)?.amount,
+      String(debitOf(r)?.note).includes('also a supplier in these books'),
+    ],
+    [undefined, '1900.00', true],
+    'a supplier: the sentence, no loan line'
+  );
+  t.end();
+});
+
+test('tools r168 (Product/UX’s refined rule): an old invoice unpaid at the year’s start and paid in it: trade', async (t) => {
+  await company(t, 'S Corp Paid In Year Inc (synthetic)');
+  const old = await invoice(ModelNameEnum.SalesInvoice, A, '2024-12-01');
+  await settle(ModelNameEnum.SalesInvoice, old, A, '2025-02-01', 100);
+  await post('2025-08-01', [
+    ['Creditors', 300, 0, A],
+    ['Cash', 0, 300],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      loansOf(r),
+      debitOf(r)?.amount,
+      String(debitOf(r)?.note).includes('also a customer in these books'),
+    ],
+    [undefined, '300.00', true],
+    'a customer: the sentence, no loan line'
   );
   t.end();
 });

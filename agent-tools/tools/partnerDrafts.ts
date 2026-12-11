@@ -18,9 +18,9 @@ import type { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
 import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
 import {
-  assertPartnersYearOpen,
-  PartnershipCloseRefusal,
-} from 'models/closing/partnershipClose';
+  PARTNERS_YEAR_CLOSED,
+  partnersClosedYears,
+} from 'models/closing/partnersYearClosed';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   companyCountryCode,
@@ -55,9 +55,6 @@ import {
 } from '../partners';
 import { S_CORP, typeWords } from '../shareholding';
 
-/** typeWords, with "an" before an initial S said "ess" ("an S corporation"). */
-const typeSaid = (type: string | null) =>
-  typeWords(type).replace(/^a S /, 'an S ');
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { companyDecimals } from './imports';
@@ -126,7 +123,7 @@ async function requirePartnership(
     'BUSINESS_RULE_VIOLATION',
     country !== 'us'
       ? `${noun} are a US partnership's, and this company isn't a US company. ${NOTHING}`
-      : `${noun} are for a partnership or multi-member LLC; on ${date} this company is ${typeSaid(
+      : `${noun} are for a partnership or multi-member LLC; on ${date} this company is ${typeWords(
           type
         )}. ${
           from
@@ -204,42 +201,76 @@ async function requirePartner(
   );
 }
 
-/** S3-3: nothing is drafted into a year whose partnership close is posted. */
+/**
+ * The drafting-stage words for a date in a closed partnership year: core
+ * r117's sentence with Product/UX's ending (words-r209). agent r209b
+ * (verifier r160 S3-1): two or more closed years say "cancels those
+ * closes, the latest first;" (no second "first").
+ */
+export function closedYearDraftWords(
+  label: string,
+  date: string,
+  closedYears: string[]
+): string {
+  const one = closedYears.length === 1;
+  const years = one
+    ? closedYears[0]
+    : `${closedYears.slice(0, -1).join(', ')} and ${
+        closedYears[closedYears.length - 1]
+      }`;
+  const head = one
+    ? `${label} is dated ${date}, in the year to ${years}, which is closed. Its close moved the year's result`
+    : `${label} is dated ${date}, and the years to ${years} are closed. Their closes moved each year's result`;
+  return `${head} and the partners' drawings into their capital by their shares, and it would change them afterwards, so it can't be drafted. If it belongs to that year, an approver cancels ${
+    one ? 'the close first' : 'those closes, the latest first'
+  }; then draft it, have it approved, and close the ${
+    one ? 'year' : 'years'
+  } again. If its date is wrong, draft it with the right date. ${NOTHING}`;
+}
+
+/**
+ * S3-3: nothing is drafted into a year whose partnership close is posted.
+ * agent r209 (core r117; Product/UX on words-r209): core's sentence, with
+ * the drafting-stage ending Product/UX chose (no entry exists yet, so
+ * nothing to approve or ask for again).
+ */
 async function requireYearOpen(
   fyo: Fyo,
   date: string,
-  which: Which
+  which: Which,
+  party: string
 ): Promise<void> {
-  try {
-    await assertPartnersYearOpen(fyo, date);
-  } catch (e) {
-    if (!(e instanceof PartnershipCloseRefusal)) throw e;
-    const closed = (e.more.closedYears as string[]) ?? [];
-    const last = closed[closed.length - 1];
-    throw new AgentToolError(
-      'BUSINESS_RULE_VIOLATION',
-      `The year to ${last} is closed: its close moved the partners' drawings and the year's result to their capital. ${
-        NOUN[which].one[0].toUpperCase() + NOUN[which].one.slice(1)
-      } dated ${date} would go into that closed year. Date it after ${last}, or cancel the close first (an approver), draft it, then close again. ${NOTHING}`,
-      {
-        field: 'date',
-        reason: 'PARTNERS_YEAR_CLOSED',
-        date,
-        closedYears: closed,
-      }
-    );
-  }
+  const closedYears = await partnersClosedYears(fyo, date);
+  if (!closedYears.length) return;
+  const label =
+    which === 'contribution'
+      ? `A contribution from ${party}`
+      : which === 'distribution'
+      ? `A distribution to ${party}`
+      : `A guaranteed payment to ${party}`;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    closedYearDraftWords(label, date, closedYears),
+    { field: 'date', reason: PARTNERS_YEAR_CLOSED, date, closedYears }
+  );
 }
 
+/**
+ * The first Bank account to suggest. agent r209 (verifier r159 S4, R159d):
+ * one in the company currency, so a foreign account refused isn't offered
+ * back as the one to use.
+ */
 async function firstBank(fyo: Fyo): Promise<string | null> {
-  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-    fields: ['name'],
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'currency'],
     filters: { accountType: 'Bank', isGroup: false, disabled: false },
     orderBy: 'name',
     order: 'asc',
-    limit: 1,
-  })) as { name: string }[];
-  return row?.name ?? null;
+  })) as { name: string; currency?: string | null }[];
+  return (
+    rows.find((r) => !r.currency || !isForeignCurrencyDoc(fyo, r.currency))
+      ?.name ?? null
+  );
 }
 
 async function bankIssue(
@@ -378,7 +409,7 @@ async function draft(
   if (!(await fyo.db.exists(ModelNameEnum.Party, party)))
     issues.push({ field: 'party', message: `no party "${party}".` });
   else leftOn = (await requirePartner(fyo, party, date, which)).leftOn;
-  await requireYearOpen(fyo, date, which);
+  await requireYearOpen(fyo, date, which, party);
   const bank = await bankIssue(fyo, args.bankAccount, issues);
   if (issues.length || !bank) throw validationError(issues);
 
