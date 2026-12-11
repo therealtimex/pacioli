@@ -22,7 +22,7 @@ import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { createHash } from 'crypto';
 import type { IssueRequest } from '../einvoice/provider';
-import { SYMBOL_ISSUE_TEXT } from 'models/einvoice/symbol';
+import { SYMBOL_ISSUE_TEXT, SymbolIssue } from 'models/einvoice/symbol';
 import { signedPairOf } from '../einvoice/adjusting';
 import {
   byDateThenName,
@@ -85,7 +85,7 @@ const REASON_TEXT: Record<NotIssuedReason, string> = {
 };
 
 const ART4 =
-  'Circular 91/2026 Art. 4: a one-digit template, then a six-character series, such as 1C26TAA';
+  'Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year, such as 1 and CTAA: 1C27TAA in 2027';
 
 /**
  * tools r156 (Product/UX r158 S2, their cases 1–4 and 6; words-r156 S3s):
@@ -98,10 +98,46 @@ const ART4 =
 export function noSymbolText(
   snapshot: unknown,
   issues: HeldIssue[],
-  creditNote: boolean
+  creditNote: boolean,
+  date: unknown = null,
+  now: { template: string | null; series: string | null } | null = null
 ): string {
   const pair = signedPairOf(snapshot);
   const doc = creditNote ? 'credit note' : 'invoice';
+  // tools r156c (Product/UX r156b S3): the owner approves both steps.
+  const redo = creditNote
+    ? `then this credit note is cancelled (nothing was issued; its invoice's e-invoice stays issued) and a new credit note is drafted against the invoice, both for the owner's approval`
+    : `then this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval`;
+  if (issues.includes('seriesYear')) {
+    // tools r156c (core's Product/UX S4-3): approved before core r113 with
+    // a series naming another year; the series is kept yearless now, so
+    // nothing in Settings changes and nothing goes stale.
+    const built = einvoiceSymbolFor(
+      pair?.template,
+      pair?.series,
+      (date as string | Date | null | undefined) ?? null
+    );
+    const series = pair?.series ?? '';
+    // Product/UX words-r156c S4 case: the new one's symbol is Settings' as
+    // they are now, for a date in the invoice's year.
+    const next = now
+      ? einvoiceSymbolFor(now.template, now.series, date as string | null)
+          .symbol
+      : null;
+    const nextDoc = creditNote ? 'the new credit note' : 'the new one';
+    return `Not issued: when this ${doc} was approved, its series was ${series}, which names ${
+      built.namedYear ?? ''
+    }, but the ${doc} is dated in ${
+      built.year ?? ''
+    }, so it has no symbol for its own year (${ART4}). Nothing in Settings needs changing: the series is now kept without its year. To issue the sale: ${redo.replace(
+      /^then /,
+      ''
+    )}${
+      next
+        ? `; ${nextDoc}'s symbol comes from Settings: ${next} for a date in ${built.year}`
+        : ''
+    }.`;
+  }
   const noSeries = issues.includes('seriesMissing');
   const noTemplate = issues.includes('templateMissing');
   const missing =
@@ -127,19 +163,16 @@ export function noSymbolText(
           without: 'one',
         }
       : null;
-  const redo = creditNote
-    ? `cancel this credit note (nothing was issued; its invoice's e-invoice stays issued), then draft a new credit note against the invoice, for approval.`
-    : `cancel this invoice (nothing was issued), then draft a new one in its place, for approval.`;
   const head = missing
-    ? `Not issued: when this ${doc} was approved, ${missing.what} set, so it has no symbol (${ART4}). Setting ${missing.it} now doesn't change this ${doc}: it was approved without ${missing.without}. To issue it: the owner ${missing.set} in Settings; ${redo}`
+    ? `Not issued: when this ${doc} was approved, ${missing.what} set, so it has no symbol (${ART4}). Setting ${missing.it} now doesn't change this ${doc}: it was approved without ${missing.without}. To issue the sale: the owner ${missing.set} in Settings; ${redo}.`
     : `Not issued: when this ${doc} was approved, the template was ${
         pair?.template ?? ''
       } and the series ${pair?.series ?? ''}, which make no symbol. ${issues
-        .map((i) => SYMBOL_ISSUE_TEXT[i as Exclude<HeldIssue, 'seriesMissing'>])
+        .map((i) => SYMBOL_ISSUE_TEXT[i as SymbolIssue])
         .join(
           ' '
-        )} Changing them now doesn't change this ${doc}: it was approved with them. To issue it: the owner corrects them in Settings; ${redo}`;
-  return `${head} Anything approved but not posted yet goes stale when the template or series changes, and needs approving again.`;
+        )} Changing them now doesn't change this ${doc}: it was approved with them. To issue the sale: the owner corrects them in Settings; ${redo}.`;
+  return `${head} Invoices approved but not posted yet go stale when the template or series changes, and need approving again.`;
 }
 
 /** A credit note's `not-signed`: posted before 6a. */
@@ -231,16 +264,47 @@ function issueView(r: IssueRecord) {
 
 type Originals = Awaited<ReturnType<typeof originalStates>>;
 
+/**
+ * tools r156c (ui-dev, Product/UX r158a S3-2): a no-symbol entry's facts,
+ * for the page's own words: the faults (`symbolIssues`), the pair the
+ * approval signed (`heldTemplate`, `heldSeries`, null when missing), the year
+ * a `seriesYear` series names (`heldSeriesYear`, else null), and the symbol
+ * Settings give now for the invoice's date (`nextSymbol`: what a new one in
+ * its place would carry; null when Settings make none).
+ */
+function heldView(
+  row: Record<string, unknown>,
+  settings: EInvoiceSettings | null
+) {
+  const issues = heldIssuesOf(row.einvoiceSnapshot, row.date);
+  const pair = signedPairOf(row.einvoiceSnapshot);
+  const date = (row.date as string | Date | null | undefined) ?? null;
+  return {
+    symbolIssues: issues,
+    heldTemplate: pair?.template ?? null,
+    heldSeries: pair?.series ?? null,
+    heldSeriesYear: issues.includes('seriesYear')
+      ? einvoiceSymbolFor(pair?.template, pair?.series, date).namedYear
+      : null,
+    nextSymbol: settings
+      ? einvoiceSymbolFor(settings.template, settings.series, date).symbol
+      : null,
+  };
+}
+
 /** The reason in words for an invoice row (`sweepFields` and more). */
 function reasonTextOf(
   row: Record<string, unknown>,
-  why: NotIssuedReason
+  why: NotIssuedReason,
+  settings: EInvoiceSettings | null
 ): string {
   if (why === 'no-symbol')
     return noSymbolText(
       row.einvoiceSnapshot,
-      heldIssuesOf(row.einvoiceSnapshot),
-      Boolean(row.returnAgainst)
+      heldIssuesOf(row.einvoiceSnapshot, row.date),
+      Boolean(row.returnAgainst),
+      row.date,
+      settings
     );
   if (why === 'not-signed' && row.returnAgainst) return CREDIT_NOTE_NOT_SIGNED;
   return REASON_TEXT[why];
@@ -280,10 +344,8 @@ function entryOf(
     invoiceCancelled: Boolean(row.cancelled),
     waitingFor,
     reason: why,
-    reasonText: why ? reasonTextOf(row, why) : null,
-    ...(why === 'no-symbol'
-      ? { symbolIssues: heldIssuesOf(row.einvoiceSnapshot) }
-      : {}),
+    reasonText: why ? reasonTextOf(row, why, settings) : null,
+    ...(why === 'no-symbol' ? heldView(row, settings) : {}),
     issue: issue ? issueView(issue) : null,
   };
 }
@@ -498,7 +560,7 @@ export const previewEInvoiceTool: ReadTool = {
       source: stored ? 'stored' : 'built',
       wouldIssue: !stored && why === null,
       reason: stored ? null : why,
-      reasonText: stored ? null : why ? reasonTextOf(row, why) : null,
+      reasonText: stored ? null : why ? reasonTextOf(row, why, settings) : null,
       requestSha256: sha,
       request,
       preview: PREVIEW_EINVOICE_NOTE,

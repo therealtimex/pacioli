@@ -964,12 +964,20 @@ const ON = {
 };
 const statusOf = (invoice: string) =>
   run('get_einvoice_status', { invoice }) as Promise<Any>;
+// tools r156c: core r113's yearless form (Product/UX r156 S3).
 const ART4 =
-  'Circular 91/2026 Art. 4: a one-digit template, then a six-character series, such as 1C26TAA';
+  'Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year, such as 1 and CTAA: 1C27TAA in 2027';
 const STALE =
-  'Anything approved but not posted yet goes stale when the template or series changes, and needs approving again.';
+  'Invoices approved but not posted yet go stale when the template or series changes, and need approving again.';
+const REDO =
+  "then this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval";
 
-/** Posts an invoice under `pair`, sweeps and runs: what the fake got. */
+/**
+ * Posts an invoice under `pair`, sweeps and runs: what the fake got.
+ * `direct`: the pair written straight to the table, as books saved before
+ * the Settings check hold it (core r107 refuses a pair that breaks Art. 4,
+ * core r113 e-invoicing on without a series).
+ */
 async function heldUnder(pair: Record<string, unknown>, direct = false) {
   creds = CREDS;
   provider = fake;
@@ -989,7 +997,7 @@ async function heldUnder(pair: Record<string, unknown>, direct = false) {
 }
 
 test('r156: template 1 and no series, approved and posted: never queued or sent; not-issued, no-symbol, in words', async (t) => {
-  const h = await heldUnder({ einvoiceSeries: '' });
+  const h = await heldUnder({ einvoiceSeries: '' }, true);
   t.deepEqual(
     [h.queued, h.sent, h.record],
     [false, 0, null],
@@ -1001,7 +1009,7 @@ test('r156: template 1 and no series, approved and posted: never queued or sent;
   );
   t.equal(
     h.st.reasonText,
-    `Not issued: when this invoice was approved, no series (ký hiệu) was set, so it has no symbol (${ART4}). Setting the series now doesn't change this invoice: it was approved without one. To issue it: the owner sets the series in Settings; cancel this invoice (nothing was issued), then draft a new one in its place, for approval. ${STALE}`,
+    `Not issued: when this invoice was approved, no series (ký hiệu) was set, so it has no symbol (${ART4}). Setting the series now doesn't change this invoice: it was approved without one. To issue the sale: the owner sets the series in Settings; ${REDO}. ${STALE}`,
     'the fault, that setting it now changes nothing, the steps in order, the stale note'
   );
   const list = await run('get_einvoice_status', { state: 'not-issued' });
@@ -1048,14 +1056,17 @@ test('r156: template 1 and no series, approved and posted: never queued or sent;
 });
 
 test('r156: neither template nor series: held, naming both', async (t) => {
-  const h = await heldUnder({ einvoiceTemplate: '', einvoiceSeries: '' });
+  const h = await heldUnder(
+    { einvoiceTemplate: ' ', einvoiceSeries: '' },
+    true
+  );
   t.deepEqual(
     [h.queued, h.sent, h.st.reason, h.st.symbolIssues],
     [false, 0, 'no-symbol', ['templateMissing', 'seriesMissing']]
   );
   t.equal(
     h.st.reasonText,
-    `Not issued: when this invoice was approved, no template (mẫu số) or series (ký hiệu) was set, so it has no symbol (${ART4}). Setting them now doesn't change this invoice: it was approved without them. To issue it: the owner sets both in Settings; cancel this invoice (nothing was issued), then draft a new one in its place, for approval. ${STALE}`
+    `Not issued: when this invoice was approved, no template (mẫu số) or series (ký hiệu) was set, so it has no symbol (${ART4}). Setting them now doesn't change this invoice: it was approved without them. To issue the sale: the owner sets both in Settings; ${REDO}. ${STALE}`
   );
   t.end();
 });
@@ -1071,7 +1082,7 @@ test('r156: a series and no template, signed before Settings refused it: held, n
   );
   t.match(
     h.st.reasonText,
-    /^Not issued: when this invoice was approved, no template \(mẫu số\) was set, so it has no symbol .* Setting the template now doesn't change this invoice: it was approved without one\. To issue it: the owner sets the template in Settings; cancel this invoice/
+    /^Not issued: when this invoice was approved, no template \(mẫu số\) was set, so it has no symbol .* Setting the template now doesn't change this invoice: it was approved without one\. To issue the sale: the owner sets the template in Settings; then this invoice is cancelled/
   );
   t.end();
 });
@@ -1087,7 +1098,7 @@ test('r156: a pair that breaks Art. 4, signed before core r107 (template 2, seri
   );
   t.equal(
     h.st.reasonText,
-    `Not issued: when this invoice was approved, the template was 2 and the series 1C26TAA, which make no symbol. The series starts with a digit other than the template’s (Circular 91/2026 Art. 4: a one-digit template, then a six-character series), so one of the two is wrong. Changing them now doesn't change this invoice: it was approved with them. To issue it: the owner corrects them in Settings; cancel this invoice (nothing was issued), then draft a new one in its place, for approval. ${STALE}`
+    `Not issued: when this invoice was approved, the template was 2 and the series 1C26TAA, which make no symbol. The series starts with a digit other than the template’s (Circular 91/2026 Art. 4: a one-digit template, then the series), so one of the two is wrong. Changing them now doesn't change this invoice: it was approved with them. To issue the sale: the owner corrects them in Settings; ${REDO}. ${STALE}`
   );
   t.end();
 });
@@ -1103,7 +1114,7 @@ test('r156: a credit note approved with no series: held; its invoice’s e-invoi
     'issued',
     'the invoice is issued'
   );
-  await setSettings({ einvoiceSeries: '' });
+  await fyo.db.update('AccountingSettings', { einvoiceSeries: '' } as never);
   const cn = await run('create_draft_credit_note', {
     idempotencyKey: k('cn'),
     ...who,
@@ -1128,7 +1139,7 @@ test('r156: a credit note approved with no series: held; its invoice’s e-invoi
   );
   t.match(
     st.reasonText,
-    /^Not issued: when this credit note was approved, no series \(ký hiệu\) was set.* Setting the series now doesn't change this credit note: it was approved without one\. To issue it: the owner sets the series in Settings; cancel this credit note \(nothing was issued; its invoice's e-invoice stays issued\), then draft a new credit note against the invoice, for approval\./
+    /^Not issued: when this credit note was approved, no series \(ký hiệu\) was set.* Setting the series now doesn't change this credit note: it was approved without one\. To issue the sale: the owner sets the series in Settings; then this credit note is cancelled \(nothing was issued; its invoice's e-invoice stays issued\) and a new credit note is drafted against the invoice, both for the owner's approval\./
   );
   t.equal(
     (await issueOf(fyo, original))?.status,
@@ -1140,7 +1151,8 @@ test('r156: a credit note approved with no series: held; its invoice’s e-invoi
 });
 
 test('r156 (Product/UX case 6): approved with no series, not posted; the series then set: the approval is stale', async (t) => {
-  await setSettings({ ...ON, einvoiceSeries: '' });
+  await setSettings(ON);
+  await fyo.db.update('AccountingSettings', { einvoiceSeries: '' } as never);
   const name = await invoice('2026-06-18', { post: false });
   const req = await run('request_approval', {
     idempotencyKey: k('r'),
@@ -1179,6 +1191,194 @@ test('r156 (Product/UX case 6): approved with no series, not posted; the series 
     ['APPROVAL_STALE', 0],
     'not posted: it needs approving again, as the words say'
   );
+  t.end();
+});
+
+/* ---- tools r156c (core r113, core's Product/UX S4-3; words-r156c): a series signed for another year ---- */
+
+/**
+ * Rewrites a posted invoice's signed block as one approved before core r113:
+ * no `symbol` key, the series as stored then (with its year).
+ */
+async function signedBeforeR113(name: string, series: string) {
+  const raw = (await fyo.getValue(
+    'SalesInvoice',
+    name,
+    'einvoiceSnapshot'
+  )) as string;
+  const block = JSON.parse(raw) as Record<string, unknown>;
+  delete block.symbol;
+  block.series = series;
+  await fyo.db.update('SalesInvoice', {
+    name,
+    einvoiceSnapshot: JSON.stringify(block),
+  } as never);
+}
+
+/** Posts an invoice dated `date`, signs it as before r113, sweeps, runs. */
+async function oldBlock(date: string, series: string) {
+  creds = CREDS;
+  provider = fake;
+  await setSettings(ON);
+  const name = await invoice(date, { post: false });
+  await post('SalesInvoice', name);
+  await signedBeforeR113(name, series);
+  const sends = fake.sends.length;
+  const queued = await sweepAndRun();
+  return {
+    name,
+    queued: queued.includes(name),
+    sent: fake.sends.length - sends,
+    record: await issueOf(fyo, name),
+    st: await statusOf(name),
+  };
+}
+
+test('r156c: the hold reads the signed symbol: a block from r113 on carries it, null when none', async (t) => {
+  await setSettings(ON);
+  await fyo.db.update('AccountingSettings', { einvoiceSeries: '' } as never);
+  const held = await invoice('2026-06-20', { post: false });
+  await post('SalesInvoice', held);
+  await setSettings(ON);
+  const ok = await invoice('2026-06-20', { post: false });
+  await post('SalesInvoice', ok);
+  const symbolOf = async (n: string) =>
+    (
+      JSON.parse(
+        (await fyo.getValue('SalesInvoice', n, 'einvoiceSnapshot')) as string
+      ) as Any
+    ).symbol;
+  t.deepEqual(
+    [await symbolOf(held), await symbolOf(ok)],
+    [null, '1C26TAA'],
+    'signed: null with no series, 1C26TAA with one'
+  );
+  const queued = await sweepAndRun();
+  t.deepEqual(
+    [queued.includes(held), queued.includes(ok)],
+    [false, true],
+    'the one with no symbol is held, the other sent'
+  );
+  t.end();
+});
+
+test('r156c: approved before r113 with C25TAA, dated 2026: held, seriesYear, no Settings step', async (t) => {
+  const h = await oldBlock('2026-06-12', 'C25TAA');
+  t.deepEqual(
+    [h.queued, h.sent, h.record, h.st.state, h.st.reason, h.st.symbolIssues],
+    [false, 0, null, 'not-issued', 'no-symbol', ['seriesYear']],
+    'never queued or sent'
+  );
+  t.deepEqual(
+    [h.st.heldTemplate, h.st.heldSeries, h.st.heldSeriesYear, h.st.nextSymbol],
+    ['1', 'C25TAA', 2025, '1C26TAA'],
+    'the page’s facts: the signed pair, the year it names, the symbol a new one gets'
+  );
+  t.equal(
+    h.st.reasonText,
+    `Not issued: when this invoice was approved, its series was C25TAA, which names 2025, but the invoice is dated in 2026, so it has no symbol for its own year (${ART4}). Nothing in Settings needs changing: the series is now kept without its year. To issue the sale: this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval; the new one's symbol comes from Settings: 1C26TAA for a date in 2026.`
+  );
+  t.notOk(
+    h.st.reasonText.includes('stale'),
+    'no stale sentence: nothing in Settings changes'
+  );
+
+  // The way out: cancel, a new one under 1C26TAA, sent once.
+  await post('SalesInvoice', h.name, 'cancel');
+  const again = await invoice('2026-06-12');
+  const sends = fake.sends.length;
+  await sweepAndRun();
+  const rec = await issueOf(fyo, again);
+  t.deepEqual(
+    [rec?.status, rec?.series, fake.sends.length - sends],
+    ['issued', 'C26TAA', 1],
+    'the new one is issued under its own year, sent once'
+  );
+  t.end();
+});
+
+test('r156c (Product/UX): a later year (C27TAA on 2026-12-31) and the seven-character form (1C25TAA on 2026): held', async (t) => {
+  const later = await oldBlock('2026-12-31', 'C27TAA');
+  t.deepEqual(
+    [later.queued, later.sent, later.st.symbolIssues, later.st.heldSeriesYear],
+    [false, 0, ['seriesYear'], 2027]
+  );
+  t.match(
+    later.st.reasonText,
+    /its series was C27TAA, which names 2027, but the invoice is dated in 2026,/
+  );
+  const seven = await oldBlock('2026-06-12', '1C25TAA');
+  t.deepEqual(
+    [seven.queued, seven.sent, seven.st.symbolIssues, seven.st.heldSeriesYear],
+    [false, 0, ['seriesYear'], 2025]
+  );
+  t.end();
+});
+
+test('r156c: approved before r113 with C26TAA, dated 2026: its year is right, sent as signed', async (t) => {
+  const h = await oldBlock('2026-06-12', 'C26TAA');
+  t.deepEqual(
+    [h.queued, h.sent, h.record?.status, h.record?.series],
+    [true, 1, 'issued', 'C26TAA'],
+    'sent once, as signed'
+  );
+  t.end();
+});
+
+test('r156c (Product/UX): a credit note signed before r113 for another year: held, credit-note words', async (t) => {
+  creds = CREDS;
+  provider = fake;
+  await setSettings(ON);
+  const original = await invoice('2026-06-15');
+  await sweepAndRun();
+  const cn = await run('create_draft_credit_note', {
+    idempotencyKey: k('cn'),
+    ...who,
+    invoiceType: 'SalesInvoice',
+    invoice: original,
+    date: '2026-06-16',
+  });
+  await post('SalesInvoice', cn.name);
+  await signedBeforeR113(cn.name, 'C25TAA');
+  const sends = fake.sends.length;
+  const queued = await sweepAndRun();
+  const st = await statusOf(cn.name);
+  t.deepEqual(
+    [
+      queued.includes(cn.name),
+      fake.sends.length - sends,
+      st.kind,
+      st.symbolIssues,
+    ],
+    [false, 0, 'adjusting', ['seriesYear']],
+    'never sent'
+  );
+  t.equal(
+    st.reasonText,
+    `Not issued: when this credit note was approved, its series was C25TAA, which names 2025, but the credit note is dated in 2026, so it has no symbol for its own year (${ART4}). Nothing in Settings needs changing: the series is now kept without its year. To issue the sale: this credit note is cancelled (nothing was issued; its invoice's e-invoice stays issued) and a new credit note is drafted against the invoice, both for the owner's approval; the new credit note's symbol comes from Settings: 1C26TAA for a date in 2026.`
+  );
+  t.equal(
+    (await issueOf(fyo, original))?.status,
+    'issued',
+    'the invoice’s e-invoice is untouched'
+  );
+  t.end();
+});
+
+test('r156c (Product/UX): seriesYear after a Settings change: the new one’s symbol is Settings’ as they are now', async (t) => {
+  const h = await oldBlock('2026-06-12', 'C25TAA');
+  await setSettings({ einvoiceTemplate: '2', einvoiceSeries: 'CTAB' });
+  const st = await statusOf(h.name);
+  t.deepEqual(
+    [st.symbolIssues, st.heldTemplate, st.heldSeries, st.nextSymbol],
+    [['seriesYear'], '1', 'C25TAA', '2C26TAB'],
+    'held under what was signed; the new one under Settings now'
+  );
+  t.match(
+    st.reasonText,
+    /the new one's symbol comes from Settings: 2C26TAB for a date in 2026\.$/
+  );
+  await setSettings(ON);
   t.end();
 });
 

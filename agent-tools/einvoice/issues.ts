@@ -43,7 +43,11 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { createHash } from 'crypto';
-import { einvoiceSymbolOf, SymbolIssue } from 'models/einvoice/symbol';
+import {
+  einvoiceSymbolFor,
+  einvoiceSymbolOf,
+  SymbolIssue,
+} from 'models/einvoice/symbol';
 import { signedAdjustingOf, signedKindOf, signedPairOf } from './adjusting';
 import {
   adjustingRequest,
@@ -230,20 +234,37 @@ export type NotIssuedReason =
 /**
  * tools r156 (Product/UX r158 S2): why a block's signed template and series
  * make no symbol under Circular 91/2026 Art. 4, the template's fault then the
- * series': `einvoiceSymbolOf`'s issues, and `seriesMissing` for no series
- * (which `einvoiceSymbolOf` leaves unchecked: Settings allow it while
- * e-invoicing is off). Empty: the pair makes a symbol.
+ * series' (core's `SymbolIssue`s, `seriesMissing` for no series). Empty: the
+ * block makes a symbol for the invoice's date.
+ * tools r156c (core r113): a block signed from r113 on carries `symbol`, and
+ * the hold reads it: a symbol, nothing held; null, the pair's faults. An
+ * older block (no `symbol`) is sent with its series as signed, so a series
+ * naming another year than the invoice's date (C26TAA on an invoice dated
+ * 2027, approved before the upgrade) is held too: `seriesYear` (core's
+ * Product/UX S4-3).
  */
-export type HeldIssue = SymbolIssue | 'seriesMissing';
+export type HeldIssue = SymbolIssue | 'seriesYear';
 
-export function heldIssuesOf(snapshot: unknown): HeldIssue[] {
+export function heldIssuesOf(snapshot: unknown, date: unknown): HeldIssue[] {
   const pair = signedPairOf(snapshot);
   if (!pair) return [];
+  if (typeof pair.symbol === 'string') return [];
   if (!pair.series)
     return pair.template
       ? ['seriesMissing']
       : ['templateMissing', 'seriesMissing'];
-  return einvoiceSymbolOf(pair.template, pair.series).issues;
+  const issues = einvoiceSymbolOf(pair.template, pair.series).issues;
+  if (issues.length || pair.symbol === null) return issues;
+  const built = einvoiceSymbolFor(
+    pair.template,
+    pair.series,
+    (date as string | Date | null | undefined) ?? null
+  );
+  return built.namedYear !== null &&
+    built.year !== null &&
+    built.namedYear !== built.year
+    ? ['seriesYear']
+    : [];
 }
 
 /**
@@ -310,7 +331,9 @@ export function whyNotIssued(
   if (r.invoiceSeries || r.invoiceNumber) return 'has-series';
   if (r.returnAgainst) {
     if (signedAdjustingOf(r.einvoiceSnapshot))
-      return heldIssuesOf(r.einvoiceSnapshot).length ? 'no-symbol' : null;
+      return heldIssuesOf(r.einvoiceSnapshot, r.date).length
+        ? 'no-symbol'
+        : null;
     const o = originalOf(String(r.returnAgainst));
     const st = o?.record?.status;
     if (!st) return o?.signed ? 'original-pending' : 'original-not-issued-here';
@@ -319,7 +342,7 @@ export function whyNotIssued(
     return 'not-signed';
   }
   if (signedKindOf(r.einvoiceSnapshot) !== 'original') return 'not-signed';
-  if (heldIssuesOf(r.einvoiceSnapshot).length) return 'no-symbol';
+  if (heldIssuesOf(r.einvoiceSnapshot, r.date).length) return 'no-symbol';
   return null;
 }
 
