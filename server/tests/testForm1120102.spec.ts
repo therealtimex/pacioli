@@ -2615,6 +2615,93 @@ test('#102 part 2 (r145; Product/UX on tools r159, S2-2): payable lines that add
   t.end();
 });
 
+test('#102 part 2 (r152; Product/UX’s answer (C)): a payment beyond to a party nothing was ever declared to says so for the preparer, a supplier named as one', async (t) => {
+  const A_ = 'Alex (synthetic)';
+  const H_ = 'Harbor Supplies (synthetic)';
+  const J_ = 'Jordan (synthetic)';
+  const Q = await company('Synthetic Never Declared To Corp', 'c-corp');
+  const P = 'Dividends Payable';
+  await own(Q, P, 'Current Liabilities');
+  await Q.doc.getNewDoc(ModelNameEnum.Party, { name: A_, role: 'Both' }).sync();
+  await Q.doc.getNewDoc(ModelNameEnum.Party, { name: J_, role: 'Both' }).sync();
+  await Q.doc
+    .getNewDoc(ModelNameEnum.Party, { name: H_, role: 'Supplier' })
+    .sync();
+  await post(Q, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  // pay-other: Alex paid 1,000 beyond on 10-20, declared 3,000 on 12-15.
+  await post(Q, '2025-10-20', [
+    [P, 1000, 0, A_],
+    ['Cash', 0, 1000],
+  ]);
+  await post(Q, '2025-12-15', [
+    ['Dividends Paid', 3000, 0],
+    [P, 0, 3000, A_],
+  ]);
+  await post(Q, '2025-12-20', [
+    [P, 3000, 0, A_],
+    ['Cash', 0, 3000],
+  ]);
+  // verifier-2's supplier, 500; Jordan, 300; nothing ever declared to them.
+  await post(Q, '2025-08-01', [
+    [P, 500, 0, H_],
+    ['Cash', 0, 500],
+  ]);
+  await post(Q, '2025-09-01', [
+    [P, 300, 0, J_],
+    ['Cash', 0, 300],
+  ]);
+  // Jordan returns 100: a credit naming them that declares nothing.
+  await post(Q, '2025-09-10', [
+    ['Cash', 100, 0],
+    [P, 0, 100, J_],
+  ]);
+  const r = await summary(Q);
+  const ref = (date: string) =>
+    r.scheduleM2.items.find((i: Any) => i.date === date)?.referenceName;
+  const sentence = (who: string, amount: string, date: string) =>
+    `${who} was paid ${amount} from ${P} (${ref(
+      date
+    )}, ${date}), and nothing was ever declared to them. It's counted as a dividend to them (Schedule M-2, line 5a). If they aren't a shareholder, the entry is moved to the right account and this changes.`;
+  t.deepEqual(
+    [
+      r.scheduleM2.items
+        .filter((i: Any) => i.line === '5a')
+        .map((i: Any) => [i.date, i.party, i.amount, i.note]),
+      m2(r).filter((l: Any) => l[0] === '5a'),
+      r.forThePreparer
+        .filter((x: Any) => x.item === 'distribution-never-declared')
+        .map((x: Any) => [x.line, x.amount, x.note]),
+    ],
+    [
+      [
+        [
+          '2025-08-01',
+          H_,
+          '500.00',
+          sentence(`${H_}, a supplier in these books,`, '500.00', '2025-08-01'),
+        ],
+        ['2025-09-01', J_, '200.00', sentence(J_, '200.00', '2025-09-01')],
+        ['2025-10-20', A_, '1000.00', null],
+        ['2025-12-15', A_, '3000.00', null],
+      ],
+      [['5a', '4700.00']],
+      [
+        [
+          'Schedule M-2, 5a',
+          '500.00',
+          sentence(`${H_}, a supplier in these books,`, '500.00', '2025-08-01'),
+        ],
+        ['Schedule M-2, 5a', '200.00', sentence(J_, '200.00', '2025-09-01')],
+      ],
+    ],
+    'the supplier named as one; Jordan plainly (their return declares nothing); Alex, declared to on 12-15, no sentence'
+  );
+  t.end();
+});
+
 test('#102 part 2 (r150; tools-dev’s r162 find, Product/UX’s r161b S4-1 ruling): a payment beyond on a distributions payable nothing was declared through counts, on the distributions account', async (t) => {
   const A_ = 'Alex (synthetic)';
   const R_ = 'Riley (synthetic)';
