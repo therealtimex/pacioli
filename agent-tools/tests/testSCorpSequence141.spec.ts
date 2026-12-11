@@ -20,6 +20,8 @@ import { ensureSCorpAccounts } from 'models/sCorp/accounts';
 import { parseCalendarDate } from 'utils/dates';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
+import { aaaFor } from '../tools/usForm1120S';
+import { form1120SYear, FORM_1120S_YEARS } from 'regional/forms/usForm1120S';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -1319,10 +1321,10 @@ test('tools r164, Product/UX r162 follow-ups refinement 1: a shareholder who is 
     [
       'L 7',
       '2000.00',
-      "Shareholder B (synthetic), also a supplier in these books, is 2,000.00 in debit on Creditors (a payable) at the year's end (since 2025-06-01). If it's an advance for what they supply, it stays where it is; if it's a loan to them, it belongs on Schedule L line 7. The preparer decides.",
+      "Shareholder B (synthetic), also a supplier in these books, is 2,000.00 in debit on Creditors (a payable) at the year's end (since 2025-06-01). If it's an advance for what they supply, it stays where it is; if it's a loan to them, it belongs on Schedule L line 7. Schedule L nets it in line 16 (Accounts payable) now. The preparer decides.",
       undefined,
     ],
-    'B by role: Product/UX’s sentence; no loan line'
+    'B by role: Product/UX’s sentence, then where Schedule L shows it (their r164 S4); no loan line'
   );
   // A's role stays Both (the default, which says nothing); a sales invoice
   // to A in the year makes A a customer.
@@ -1344,6 +1346,27 @@ test('tools r164, Product/UX r162 follow-ups refinement 1: a shareholder who is 
       "Shareholder A (synthetic), also a customer in these books, is 300.00 in debit on Creditors (a payable) at the year's end (since 2025-08-01). If it's an advance for what they buy, it stays where it is;"
     ),
     String(debitOf(r)?.note)
+  );
+  t.end();
+});
+
+test('tools r165, verifier-2 r164 S4-1 (Y2): a shareholder who is both a supplier (role) and a customer (an invoice in the year): both, and what they supply or buy', async (t) => {
+  await company(t, 'S Corp Supplier Customer Inc (synthetic)');
+  const b = await fyo.doc.getDoc(ModelNameEnum.Party, B);
+  await b.setAndSync({ role: 'Supplier' });
+  await invoice(ModelNameEnum.SalesInvoice, B, '2025-04-01');
+  await post('2025-06-01', [
+    ['Creditors', 2000, 0, B],
+    ['Cash', 0, 2000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [debitOf(r)?.note, loansOf(r)],
+    [
+      "Shareholder B (synthetic), also a supplier and a customer in these books, is 2,000.00 in debit on Creditors (a payable) at the year's end (since 2025-06-01). If it's an advance for what they supply or buy, it stays where it is; if it's a loan to them, it belongs on Schedule L line 7. Schedule L nets it in line 16 (Accounts payable) now. The preparer decides.",
+      undefined,
+    ],
+    'both roles named; no loan line'
   );
   t.end();
 });
@@ -1408,13 +1431,41 @@ test('tools r164, verifier-2 r162 S4-1 + Product/UX refinement 2: A 800 in debit
     [
       'K 16d or L 7',
       '800.00',
-      "Shareholder A (synthetic) is 800.00 in debit on State Withholding Payable (a tax account) at the year's end. Tax paid for a shareholder isn't the company's own tax: it's in no line here, and the preparer decides whether it's a distribution or a loan to them.",
+      "Shareholder A (synthetic) is 800.00 in debit on State Withholding Payable (a tax account) at the year's end. Tax paid for a shareholder isn't the company's own tax: it's in no line of page 1 or Schedule K, and the preparer decides whether it's a distribution or a loan to them. Schedule L nets it in line 18 (Other current liabilities) now.",
       undefined,
       undefined,
       '0.00',
       ['0.00', '0.00'],
     ],
     'Product/UX’s words; nothing moved'
+  );
+  t.end();
+});
+
+test('tools r165 (core-dev-2 on core2 r155): A paid 1,000 beyond on 2025-12-20, declared on 2026-03-01: 2025 counts it, 2026 rolls from 2025 line 8 and doesn’t count it again', async (t) => {
+  await company(t, 'S Corp Carried Beyond Inc (synthetic)');
+  await post('2025-12-20', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  await post('2026-03-01', [
+    [DIST, 1000, 0],
+    [PAYABLE, 0, 1000, A],
+  ]);
+  const tables = [...FORM_1120S_YEARS, { ...form1120SYear(2025)!, year: 2026 }];
+  const y25 = await aaaFor(fyo, 2025);
+  const y26 = await aaaFor(fyo, 2026, tables);
+  t.deepEqual(
+    [
+      y25.lines['7'],
+      y25.lines['8'],
+      y26.opening.by,
+      y26.opening.amount,
+      y26.lines['7'],
+      y26.lines['8'],
+    ],
+    [100000n, 1900000n, 'rolled', 1900000n, 0n, 1900000n],
+    '2025: 20,000 − 1,000 = 19,000; 2026 opens at 19,000 and its declaration of the paid 1,000 is no second distribution'
   );
   t.end();
 });
