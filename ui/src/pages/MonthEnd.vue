@@ -540,11 +540,19 @@ const typeName = (
           data-test="check-year-end"
         >
           {{
-            t('close.yearEnd', {
-              date: check.data.value.yearEnd.fiscalYearEnd,
-              posted: check.data.value.yearEnd.closingEntries.length,
-              drafts: check.data.value.yearEnd.closingDrafts.length,
-            })
+            check.data.value.yearEnd.otherLength &&
+            check.data.value.yearEnd.fiscalYearStart
+              ? t('close.yearEndFirst', {
+                  start: check.data.value.yearEnd.fiscalYearStart,
+                  end: check.data.value.yearEnd.fiscalYearEnd,
+                  posted: check.data.value.yearEnd.closingEntries.length,
+                  drafts: check.data.value.yearEnd.closingDrafts.length,
+                })
+              : t('close.yearEnd', {
+                  date: check.data.value.yearEnd.fiscalYearEnd,
+                  posted: check.data.value.yearEnd.closingEntries.length,
+                  drafts: check.data.value.yearEnd.closingDrafts.length,
+                })
           }}
         </p>
       </template>

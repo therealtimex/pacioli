@@ -1597,6 +1597,21 @@ test('ui r162b 13 (Product/UX r162 S2-1, S3-1, S4): every item the view can send
   t.end();
 });
 
+test('ui r164 (Product/UX r162b S3, r120 S3): “Partner since”; a day before the latest change says the way back', async (t) => {
+  t.deepEqual(
+    [
+      words('en')['partners.today.since'],
+      words('en')['partners.record.afterLatest'],
+    ],
+    [
+      'Partner since',
+      'From must come after {date}, the latest change. For an earlier day, withdraw the changes from that day on, latest first, then record them again from it.',
+    ],
+    'Product/UX’s words'
+  );
+  t.end();
+});
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, shared);
 });

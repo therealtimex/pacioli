@@ -1040,7 +1040,8 @@ test('ui r161 11: the words, in en, vi and pl', async (t) => {
       en()['f1120s.preparer.shareholder-payable-debit'],
     ],
     [
-      'Loans to shareholders (Schedule L, line 7)',
+      // ui r164 (Product/UX r163b S4): the place follows after the “·”.
+      'Loans to shareholders',
       'A shareholder’s debit on a payable: advance or loan?',
     ],
     'Product/UX S4s: the two titles'

@@ -161,6 +161,11 @@ export interface EInvoiceEntry {
   heldTemplate?: string | null;
   heldSeries?: string | null;
   heldSeriesYear?: number | null;
+  /**
+   * core r118: the symbol the approval signed, when it signed one (a held
+   * one's: today's checks refuse its series); else null.
+   */
+  heldSymbol?: string | null;
   nextSymbol?: string | null;
   issue: EInvoiceIssue | null;
 }
@@ -269,6 +274,7 @@ type HeldEntry = Pick<EInvoiceEntry, 'kind' | 'symbolIssues'> & {
       | 'heldTemplate'
       | 'heldSeries'
       | 'heldSeriesYear'
+      | 'heldSymbol'
       | 'nextSymbol'
     >
   >;
@@ -401,8 +407,12 @@ function heldWords(
   const faults = HELD_FAULTS.filter((f) => issues.includes(f))
     .map((f) => t(`einv.noSymbol.fault.${f}`))
     .join('; ');
+  // ui r164 (Product/UX r118 S3): approved with a symbol that today's
+  // checks refuse: said as the symbol it was approved with, as reasonText.
   const head =
-    c === 'pair'
+    c === 'pair' && e.heldSymbol
+      ? t('einv.noSymbol.pairSigned', { symbol: e.heldSymbol, faults })
+      : c === 'pair'
       ? e.heldTemplate && e.heldSeries
         ? t('einv.noSymbol.pairNamed', {
             template: e.heldTemplate,
