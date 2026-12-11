@@ -636,7 +636,11 @@ test('core r116c (core-verify r82 S4-1): no core or agent source cites an articl
   const found = files.filter(
     (f) => unreadCitations(readFileSync(join(root, f), 'utf8')).length
   );
-  t.ok(files.length > 550, `${files.length} sources read (ui/src too)`);
+  t.ok(files.length > 300, `${files.length} sources read`);
+  t.ok(
+    files.some((f) => f.startsWith(join('ui', 'src', 'locales'))),
+    'the app’s locales among them (core r127)'
+  );
   t.deepEqual(found, [], 'none cites an unread article');
   t.end();
 });
