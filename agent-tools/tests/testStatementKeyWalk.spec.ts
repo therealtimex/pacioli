@@ -737,12 +737,35 @@ test('objectPathsOf lists every object path of a shape: array elements, optional
       },
     ],
     meta: [obj('Meta', { inner: [obj('Inner', { code: [str] })] })],
+    // agent r210 (verifier-2 r114 notes 1–2): one object four segments
+    // down, and one under an index signature.
+    deep: [
+      obj('Deep', {
+        d1: [obj('D1', { d2: [obj('D2', { d3: [obj('D3', { z: [str] })] })] })],
+      }),
+      true,
+    ],
+    byKey: [
+      {
+        k: 'obj',
+        name: 'ByKey',
+        props: {},
+        index: obj('Keyed', { v: [num] }),
+      },
+      true,
+    ],
   });
   const ALL = [
     'Root',
     'Root.basis',
     'Root.basis.a',
     'Root.basis.b',
+    'Root.byKey',
+    'Root.byKey.*',
+    'Root.deep',
+    'Root.deep.d1',
+    'Root.deep.d1.d2',
+    'Root.deep.d1.d2.d3',
     'Root.extra',
     'Root.lines[]',
     'Root.lines[].detail',
@@ -762,16 +785,22 @@ test('objectPathsOf lists every object path of a shape: array elements, optional
       extra: { n: 1 },
       basis: { a: { x: 'x' } },
       meta,
+      deep: { d1: { d2: { d3: { z: 'z' } } } },
+      byKey: { k1: { v: 1 } },
     },
     { lines: [], basis: { b: { y: 2 } }, meta },
   ]) {
     check(v, root, 'Root', errs, full);
   }
   t.deepEqual(errs, [], 'both values fit the shape');
+  // agent r210: `check` names an index signature's objects by their own
+  // keys (Root.byKey.k1), so 'Root.byKey.*' is listed but never visited:
+  // the reason typeShape.ts says none of the statement types may have one
+  // unnoticed. Every other listed path is visited.
   t.deepEqual(
     [...full.objects].sort(),
-    ALL,
-    'a walk of every branch visits each listed path'
+    [...ALL.filter((p) => p !== 'Root.byKey.*'), 'Root.byKey.k1'].sort(),
+    'a walk of every branch visits each listed path (an index object by its key)'
   );
 
   // An answer with an empty array, no optional object and a null leaves
@@ -785,6 +814,12 @@ test('objectPathsOf lists every object path of a shape: array elements, optional
       'Root.basis',
       'Root.basis.a',
       'Root.basis.b',
+      'Root.byKey',
+      'Root.byKey.*',
+      'Root.deep',
+      'Root.deep.d1',
+      'Root.deep.d1.d2',
+      'Root.deep.d1.d2.d3',
       'Root.extra',
       'Root.lines[]',
       'Root.lines[].detail',
