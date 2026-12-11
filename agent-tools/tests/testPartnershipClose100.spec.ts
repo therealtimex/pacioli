@@ -580,9 +580,9 @@ test('refusals: no partners, partners recorded late, another target; Retained Ea
       code: 'BUSINESS_RULE_VIOLATION',
       reason: 'CLOSING_PARTNERS_LATE',
       message:
-        'The books have income or expense from 2025-01-02, but partners are recorded only from 2025-03-01, so what came before has no one to share it. The owner records the partners from 2025-01-02 or earlier. Nothing was drafted.',
+        'The books have income or expense from 2025-01-02, but partners are recorded only from 2025-03-01, so what came before has no one to share it. The owner records them from 2025-01-02 or earlier: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day. Nothing was drafted.',
     },
-    'CLOSING_PARTNERS_LATE'
+    'CLOSING_PARTNERS_LATE, with the way out (core r121b, Product/UX r121 S3)'
   );
   t.deepEqual(
     await refusal(
