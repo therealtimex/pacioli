@@ -27,6 +27,7 @@ import {
   getApproval,
   requestApproval,
 } from '../approvals';
+import { decideBatch, describeBatch, getBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { setPartnerShares } from '../partners';
@@ -271,6 +272,88 @@ test('a partnership whose split changed after the request: closingStale is the s
   );
   const e = await refused(decideApproval(f, id, approve, APPROVER_TOKEN));
   t.equal(e?.code, 'APPROVAL_STALE', 'Approve refused');
+  t.end();
+});
+
+/** The year's close drafted, and sent in a batch approval. */
+async function batched(fyo: Fyo) {
+  const plan = await planYearEndClosing(fyo, { toDate: '2026-12-31' });
+  const names = await draftClosingEntries(fyo, plan);
+  const out = (await invokeAgentTool(fyo, 'request_batch_approval', {
+    documents: names.map((name) => ({ schemaName: 'JournalEntry', name })),
+    idempotencyKey: `r125b-batch-${++seq}`,
+    agentId: 'close-agent',
+    reason: 'the year-end close (synthetic)',
+  })) as Any;
+  return { names, id: out.result.batch.id as string };
+}
+
+const batchView = async (fyo: Fyo, id: string, checkCurrent: Any = true) =>
+  (await describeBatch(fyo, (await getBatch(fyo, id))!, {
+    checkCurrent,
+  })) as Any;
+
+test('r125b, a batch: a close untouched since drafting reads pending and approves', async (t) => {
+  const { f } = await cCorp();
+  const { id } = await batched(f);
+  const v = await batchView(f, id);
+  t.deepEqual(
+    [v.effectiveStatus, v.notCurrent ?? []],
+    ['pending', []],
+    'pending, nothing out of date'
+  );
+  await decideBatch(f, id, approve, APPROVER_TOKEN);
+  t.equal((await getBatch(f, id))?.status, 'approved', 'approved');
+  t.end();
+});
+
+test('r125b, a batch: a sale posted after the request: the close item is out of date with closingStale (detail and quick list), the batch reads stale; Approve (owner or Delegate) refused, nothing approved', async (t) => {
+  const { f, bank, sales } = await cCorp();
+  const { names, id } = await batched(f);
+  await je(f, '2026-12-20', [
+    [bank, 350, 0],
+    [sales, 0, 350],
+  ]);
+  const since = `since it was drafted, entries in the year 2026-01-01 – 2026-12-31 were posted or cancelled, and ${sales} for the year now comes to 10,350.00, but the close moves 10,000.00 from it`;
+  const item = {
+    schemaName: 'JournalEntry',
+    name: names[0],
+    status: 'close out of date',
+    closingStale: { code: 'CLOSING_ENTRY_STALE', since },
+  };
+  for (const check of [true, 'quick']) {
+    const v = await batchView(f, id, check);
+    t.deepEqual(
+      [v.effectiveStatus, v.notCurrent],
+      ['stale', [item]],
+      `checkCurrent ${String(check)}: stale, the close item with closingStale`
+    );
+  }
+  const e = await refused(decideBatch(f, id, approve, APPROVER_TOKEN));
+  t.deepEqual(
+    [e?.code, e?.details?.notCurrent],
+    ['APPROVAL_STALE', [item]],
+    'Approve refused (APPROVAL_STALE), the item named'
+  );
+  t.equal(
+    e?.message,
+    `Approval batch ${id}: 1 of 1 documents no longer match what was requested (JournalEntry ${names[0]}: close out of date (${since})). Nothing was approved; once batch ${id} is rejected, the agent discards ${names[0]} and drafts the close again.`,
+    'the words: the item and the way out (r125’s)'
+  );
+  const d = await refused(
+    decideBatch(
+      f,
+      id,
+      {
+        ...approve,
+        approverId: 'Delegate (synthetic)',
+        approverKind: 'delegate',
+      },
+      APPROVER_TOKEN
+    )
+  );
+  t.equal(d?.code, 'APPROVAL_STALE', 'a Delegate’s Approve is refused too');
+  t.equal((await getBatch(f, id))?.status, 'pending', 'nothing approved');
   t.end();
 });
 
