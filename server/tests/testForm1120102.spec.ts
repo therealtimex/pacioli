@@ -3332,6 +3332,21 @@ test('#102 part 2 (r157; verifier-2’s r155 S3-1, Product/UX’s answer): a car
     'r161: returned whole 08-01, declared 600 09-01: line 3 1,000.00 (the whole item, nothing owed back); 5a 600.00; no "not counted again"; ties at 49,400.00'
   );
 
+  // core2 r161: on the same day the declaration settles first (Product/UX,
+  // answer-r161), so a whole return that day takes only what's left.
+  const Q = await start('Synthetic Same Day Declared Returned Corp', 1000);
+  await post(Q, '2025-08-01', [
+    ['Dividends Paid', 600, 0],
+    [P, 0, 600, R_],
+  ]);
+  await back(Q, '2025-08-01', 1000);
+  const q = await read(Q);
+  t.deepEqual(
+    [q.got[1], m2(q.y).find((l: Any) => l[0] === '5a')[1], q.got[2], q.got[3]],
+    ['400.00', '0.00', '49400.00', '0.00'],
+    'r161: same day: the 600 declared settles first (not in 5a), the return takes the other 400 (line 3), 600 owed back'
+  );
+
   // core2 r161 (verifier-2's r160 S4-1): two returns on the same payment.
   // The first reads alone; the second says where the first part went.
   const H = await start('Synthetic Two Returns Corp', 1000);
