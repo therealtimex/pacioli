@@ -23,6 +23,7 @@ import {
   previewLine,
   previewOnOpen,
   previewRefuses,
+  samePrint,
   readLines,
   refusedField,
   savedWords,
@@ -106,6 +107,8 @@ const preview = ref<EInvoicePreview | null>(null);
 const settled = ref(false);
 /** The line on screen; a refusal while typing keeps the last one. */
 const shown = ref('');
+/** The line on screen says "would be refused" (Product/UX r160 S4-1). */
+const shownRefused = ref(false);
 /** The pair the preview answers for (template and series as typed). */
 const previewFor = ref('');
 /** The pair as typed when asked: the line says that pair, not the field now. */
@@ -127,6 +130,7 @@ function resetPreview() {
   previewFor.value = '';
   settled.value = false;
   shown.value = '';
+  shownRefused.value = false;
 }
 /** Leaving a field: a refusal may be said now, without waiting. */
 function leaveField() {
@@ -176,28 +180,44 @@ watch([preview, settled, () => session.lang], () => {
   const p = preview.value;
   if (!p) {
     shown.value = '';
+    shownRefused.value = false;
     return;
   }
-  if (previewRefuses(p) && !settled.value) return;
-  shown.value = previewLine(p, previewTyped.value, t);
+  const refuses = previewRefuses(p);
+  // ui r160b (Product/UX r160 S3-1): while typing, a value with an issue
+  // keeps a refusal from the last leave, but drops a good line: it would
+  // describe another value.
+  if (refuses && !settled.value) {
+    if (!shownRefused.value) shown.value = '';
+    return;
+  }
+  shown.value = previewLine(p, previewTyped.value, t, props.settings);
+  shownRefused.value = refuses;
 });
-/** The core's sameness, when it has answered for the pair on screen. */
+/**
+ * The core's sameness, when it has answered for the pair on screen; the
+ * saved pair as read counts as the same (Product/UX r160 S3-2: the printed
+ * symbol doesn't change).
+ */
 const sameAsSaved = computed(() =>
   preview.value && previewFor.value === pairKey()
-    ? preview.value.sameAsSaved
+    ? samePrint(props.settings, preview.value)
     : null
 );
 
 /** The field the last refusal was about (the core's codes). */
 const refused = ref<'template' | 'series' | null>(null);
+// Product/UX r160 S4-1: no change warning beside "would be refused".
 const before = computed(() =>
-  beforeSaveLine(
-    props.settings,
-    template.value,
-    series.value,
-    t,
-    sameAsSaved.value
-  )
+  shownRefused.value
+    ? ''
+    : beforeSaveLine(
+        props.settings,
+        template.value,
+        series.value,
+        t,
+        sameAsSaved.value
+      )
 );
 const reasonMissing = computed(() => !reason.value.trim());
 

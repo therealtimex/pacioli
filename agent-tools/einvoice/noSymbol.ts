@@ -17,7 +17,7 @@ import { AgentToolError } from '../errors';
 import { HeldIssue, heldIssuesOf } from './issues';
 
 const SYMBOL_RULE =
-  'Circular 91/2026: a one-digit template, then the series with the invoice’s year';
+  'Circular 91/2026 Art. 4: a one-digit template, then the series with the invoice’s year';
 const SETTINGS = 'in Settings, under E-invoices (Vietnam)';
 
 /** The fault in words, and what the owner sets. */

@@ -503,6 +503,81 @@ test('core r116c (Circular 91/2026 Art. 4 and Appendix I item 2; Product/UX’s 
   t.end();
 });
 
+/**
+ * The scan's matcher (core r116c; core-verify r82 S4-1; r116d, r83 S4-1):
+ * a comment wrapped across lines is read as one line. After each mention of
+ * the circular (Circular 91, TT91, Thông tư (số) 91/2026, 91/2026/TT-BTC),
+ * up to a closing bracket, a semicolon or another instrument, every article
+ * (Art., Article, Điều) or appendix (Appendix, Phụ lục) it cites must be a
+ * read one: Art. 4 (any clause; tools-dev's reading-c91-symbol.md), Art. 10
+ * (tools r134), Appendix I. Anything else is returned until a reading names
+ * it.
+ */
+function unreadCitations(text: string): string[] {
+  const s = text.replace(/\s*\n\s*(?:\/\/|\*)?\s*/g, ' ');
+  const c91 =
+    /(?:Circular|Thông tư|TT)\s*(?:số\s*)?91(?:\/2026)?(?:\/TT-BTC)?|91\/2026(?:\/TT-BTC)?/g;
+  const other =
+    /\b(?:Circular|Decree|Law|Nghị định|Luật|NĐ)\b|Thông tư|\bTT\s*\d/;
+  const ref =
+    /(?:\bArt(?:icle)?\.?|Điều)\s*(\d+)|(?:\bAppendix|Phụ lục)\s+([IVXLC]+\b|\d+)/g;
+  const found: string[] = [];
+  for (const m of s.matchAll(c91)) {
+    let w = s.slice(m.index! + m[0].length, m.index! + m[0].length + 120);
+    const end = w.search(/[);]/);
+    if (end >= 0) w = w.slice(0, end);
+    const next = w.search(other);
+    if (next >= 0) w = w.slice(0, next);
+    for (const r of w.matchAll(ref)) {
+      if (r[1] !== undefined ? !['4', '10'].includes(r[1]) : r[2] !== 'I')
+        found.push(`${m[0]} … ${r[0]}`);
+    }
+  }
+  return found;
+}
+
+test('core r116d (core-verify r83 S4-1): the scan’s matcher flags an unread article of Circular 91/2026 in any spelling, and passes the read ones (Art. 4 with any clause, Appendix I, Art. 10) and other instruments’ articles', async (t) => {
+  const flagged = [
+    'Circular 91/2026 Art.5',
+    'Circular 91/2026 Article 5',
+    'Thông tư 91/2026 Điều 5',
+    'Thông tư số 91/2026/TT-BTC Điều 9',
+    'TT91 Art. 5',
+    '(TT 91, Art. 7)',
+    '91/2026/TT-BTC Art. 5',
+    'Circular 91/2026 Appendix II',
+    'Circular 91/2026 Phụ lục III',
+    'Circular 91/2026, Art. 12',
+    'Circular 91 Art. 6',
+    'Circular 91/2026\n * Art. 5: the',
+    'Circular 91/2026 Art. 4 and Art. 11',
+  ];
+  const passed = [
+    'Circular 91/2026',
+    'Circular 91/2026 Art. 4',
+    'Circular 91/2026 Art. 4(2)',
+    'Circular 91/2026 Art. 4 cl. 4 and Appendix I item 2',
+    '(Circular 91/2026 Art. 4 and Appendix I.) Copy the series',
+    'Circular 91/2026 Art. 10: a credit note',
+    'Thông tư 91/2026/TT-BTC Điều 10',
+    'TT91 Art. 4',
+    'Circular 91/2026 Phụ lục I',
+    'Circular 58/2026 Art. 4(3)',
+    'Decree 254/2026 Art. 12',
+    'Circular 91/2026 and Decree 254/2026 Art. 12',
+    'Circular 91/2026). Decree 70/2025 Art. 3',
+  ];
+  for (const x of flagged)
+    t.equal(
+      unreadCitations(x).length > 0,
+      true,
+      `flagged: ${JSON.stringify(x)}`
+    );
+  for (const x of passed)
+    t.equal(unreadCitations(x).length, 0, `passed: ${JSON.stringify(x)}`);
+  t.end();
+});
+
 test('core r116c (core-verify r82 S4-1): no core or agent source cites an article of Circular 91/2026 but Art. 4 and Appendix I (read in tools-dev’s reading-c91-symbol.md) and Art. 10 (read in tools r134), in any spelling', async (t) => {
   const root = join(__dirname, '..', '..');
   const files: string[] = [];
@@ -528,16 +603,8 @@ test('core r116c (core-verify r82 S4-1): no core or agent source cites an articl
     'backend',
   ])
     walk(dir);
-  // A comment wrapped across lines is read as one line; then any article
-  // after the circular's number (a comma between) but the two read ones.
-  const unread = /91\/2026,? Art\. (?!4\b|10\b)\S/;
-  const found = files.filter((f) =>
-    unread.test(
-      readFileSync(join(root, f), 'utf8').replace(
-        /\s*\n\s*(?:\/\/|\*)?\s*/g,
-        ' '
-      )
-    )
+  const found = files.filter(
+    (f) => unreadCitations(readFileSync(join(root, f), 'utf8')).length
   );
   t.ok(files.length > 300, `${files.length} sources read`);
   t.deepEqual(found, [], 'none cites an unread article');
@@ -570,6 +637,40 @@ test('core r116c (Product/UX on words-r116c): the template’s texts cite Circul
       'Saving this pair would be refused. '
     ),
     'the preview: a full stop, as ui r160’s line'
+  );
+  await off();
+  t.end();
+});
+
+test('core r116d (the card’s words, ui r160b; Product/UX’s S4 after r116c): a yearless series’ kind letter is “its second letter”; the no-symbol texts cite Art. 4 as the card does', async (t) => {
+  const SHAPE = 'Circular 91/2026 Art. 4 and Appendix I';
+  t.equal(
+    sym.symbolIssueText(['seriesKind'], 'CQAA'),
+    `The letter after the year is the invoice’s kind, one of T, D, L, M, N, B, G, H, X, F. “CQAA” has Q, its second letter (${SHAPE}). ${sym.SYMBOL_CHECK_TEXT}`,
+    'a yearless series: “its second letter”'
+  );
+  t.ok(
+    sym
+      .symbolIssueText(['seriesKind'], 'C26QAA')
+      .includes(`“C26QAA” has Q (${SHAPE}).`),
+    'with the year: unchanged'
+  );
+  t.equal(
+    sym.SYMBOL_ISSUE_TEXT.seriesMissing,
+    'No series (ký hiệu) is set (Circular 91/2026 Art. 4).',
+    'seriesMissing: Art. 4'
+  );
+  await raw({ einvoiceTemplate: '1', einvoiceSeries: 'CTAA' });
+  await setSettings({ einvoiceProvider: 'fake', einvoiceFrom: '2026-05-01' });
+  const refused = await setSettings({ einvoiceSeries: 'cqaa' }).then(
+    () => '',
+    (e: Error) => e.message
+  );
+  t.ok(
+    refused.startsWith(
+      'The letter after the year is the invoice’s kind, one of T, D, L, M, N, B, G, H, X, F. “CQAA” has Q, its second letter. (Circular 91/2026 Art. 4 and Appendix I.)'
+    ),
+    `the save of cqaa: its second letter (${refused})`
   );
   await off();
   t.end();

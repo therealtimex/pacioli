@@ -966,7 +966,7 @@ const statusOf = (invoice: string) =>
   run('get_einvoice_status', { invoice }) as Promise<Any>;
 // tools r156c: core r113's yearless form (Product/UX r156 S3).
 const SYMBOL_RULE =
-  'Circular 91/2026: a one-digit template, then the series with each invoice’s year, such as 1 and CTAA: 1C27TAA in 2027';
+  'Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year, such as 1 and CTAA: 1C27TAA in 2027';
 const STALE =
   'Invoices approved but not posted yet go stale when the template or series changes, and need approving again.';
 const REDO =
