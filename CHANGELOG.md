@@ -12,6 +12,16 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ### Fixed
 - **An e-invoice series typed in lower case is stored in capitals** ([#114](https://github.com/therealtimex/pacioli/issues/114), core r116). "ctaa" was stored as typed, so invoices would have printed 1C26ctaa against a series registered in capitals; it is now stored as CTAA, and the reply says so. A series stored in lower case before is read in capitals, so invoices issue under the right symbol before it is saved again.
 - **United States: S corporations: when part of an overpayment was returned, the payment marked is the one still out** ([#101](https://github.com/therealtimex/pacioli/issues/101), core2 r149; Product/UX; preview). A return cancels the earliest payment beyond what was declared, so the paid-over item on the Form 1120-S summary cites the payment still out.
+- **United States: S corporations: the Form 1120-S paid-over item gives its parts; a payment beyond on a payable nothing was declared through counts; a shareholder's loan is listed** ([#101](https://github.com/therealtimex/pacioli/issues/101), tools r162, r162b; with core2 r149 and r150; preview).
+  - **The payments cited** (tools r162, on core2 r149):
+    - **One payment, all of it flagged:** named simply.
+    - **Otherwise:** the parts that add up, such as "…(Distributions Payable): 300.00 of JV-1016 on 2025-03-01" (tools r162, on core2 r149).
+  - **A payment to a shareholder beyond what was declared, on a payable nothing was declared through** (tools r162b, on core2 r150; Product/UX's ruling on verifier-2's r161b S4-1): counted on the company's distributions account, cited as any other.
+    - **With no distributions account at all:** in no line, and the item says so: "…was paid 1,000.00 from Distributions Payable (JV-…, date), and nothing was declared on it. It's in no line here, because the books have no distributions account. …"
+    - **A payment beyond naming someone who isn't a shareholder:** no distribution. It's listed as paid with no shareholder named.
+  - **A shareholder who owes the company on a shared shareholder account** (tools r162, Product/UX's ruling that such a debit is a loan): a new item for the preparer, `shareholder-loans` (Schedule L line 7).
+    - **Example:** "Shareholder B owes 1,000.00 on Due to Shareholders at the year's end (advanced 2025-06-01). It's read as a loan to the shareholder, not a distribution. Schedule L nets it in line 19 (Loans from shareholders): the preparer moves it to line 7. …"
+  - **The rule underneath** (core2 r150; tools-dev, Product/UX's ruling): a payment beyond on a payable named for distributions counts even when nothing was ever declared through it, on the company's account named for dividends or distributions, dated the payment's day. With no such account it's listed, not counted.
 
 ## v0.4.13 (preview), 2026-12-10
 

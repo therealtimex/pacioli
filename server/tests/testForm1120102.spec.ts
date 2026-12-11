@@ -2615,6 +2615,131 @@ test('#102 part 2 (r145; Product/UX on tools r159, S2-2): payable lines that add
   t.end();
 });
 
+test('#102 part 2 (r150; tools-dev’s r162 find, Product/UX’s r161b S4-1 ruling): a payment beyond on a distributions payable nothing was declared through counts, on the distributions account', async (t) => {
+  const A_ = 'Alex (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  const run = async (f: Fyo, payable: string) => {
+    await own(f, payable, 'Current Liabilities');
+    for (const name of [A_, R_])
+      await f.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+    await post(f, '2025-01-02', [
+      ['Cash', 50000, 0],
+      ['Sales', 0, 50000],
+    ]);
+    // tools-dev's repro: 400 paid, returned, then 300 paid.
+    await post(f, '2025-03-01', [
+      [payable, 400, 0, A_],
+      ['Cash', 0, 400],
+    ]);
+    await post(f, '2025-04-01', [
+      ['Cash', 400, 0],
+      [payable, 0, 400, A_],
+    ]);
+    await post(f, '2025-12-20', [
+      [payable, 300, 0, A_],
+      ['Cash', 0, 300],
+    ]);
+    // Product/UX's: no declarations, 1,000 paid naming Riley.
+    await post(f, '2025-06-01', [
+      [payable, 1000, 0, R_],
+      ['Cash', 0, 1000],
+    ]);
+  };
+  const span = { fromDate: '2025-01-01', toDate: '2025-12-31' };
+  const show = (moves: Any[]) =>
+    moves.map((m) => [
+      m.date,
+      m.account,
+      m.party,
+      m.amount,
+      m.paidBeyond ?? false,
+      m.against,
+    ]);
+  const Q = await company('Synthetic Never Declared Corp', 'c-corp');
+  await run(Q, 'Dividends Payable');
+  const r = await summary(Q);
+  t.deepEqual(
+    [
+      show(
+        await equityMovements(
+          Q,
+          await corpChart(Q, []),
+          ['Dividends Paid'],
+          span
+        )
+      ),
+      m2(r).filter((l: Any) => l[0] === '5a'),
+    ],
+    [
+      [
+        [
+          '2025-06-01',
+          'Dividends Paid',
+          R_,
+          '1000.00',
+          true,
+          ['Dividends Payable'],
+        ],
+        [
+          '2025-12-20',
+          'Dividends Paid',
+          A_,
+          '300.00',
+          true,
+          ['Dividends Payable'],
+        ],
+      ],
+      [['5a', '1300.00']],
+    ],
+    'counted on Dividends Paid, dated each payment; 5a 1,300.00'
+  );
+  t.deepEqual(
+    await equityMovements(
+      Q,
+      await corpChart(Q, []),
+      ['Retained Earnings'],
+      span
+    ),
+    [],
+    'with no account named for dividends or distributions among them: not counted'
+  );
+  const Z = await company('Synthetic Never Declared S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  await run(Z, 'Distributions Payable');
+  t.deepEqual(
+    show(
+      await equityMovements(
+        Z,
+        await corpChart(Z, []),
+        ['Shareholder Distributions'],
+        span
+      )
+    ),
+    [
+      [
+        '2025-06-01',
+        'Shareholder Distributions',
+        R_,
+        '1000.00',
+        true,
+        ['Distributions Payable'],
+      ],
+      [
+        '2025-12-20',
+        'Shareholder Distributions',
+        A_,
+        '300.00',
+        true,
+        ['Distributions Payable'],
+      ],
+    ],
+    'the S corporation: on Shareholder Distributions'
+  );
+  t.end();
+});
+
 test('#102 part 2 (r149; Product/UX’s r161b-pair S3-1, ruling (B)): the payment cited is the one still out; declarations as r146c', async (t) => {
   const A_ = 'Alex (synthetic)';
   const R_ = 'Riley (synthetic)';
