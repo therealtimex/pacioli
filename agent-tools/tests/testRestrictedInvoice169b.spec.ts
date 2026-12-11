@@ -29,7 +29,7 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
-import { AgentToolError } from '../errors';
+import { AgentToolError, toAgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 
@@ -59,6 +59,11 @@ async function refusedTool(tool: string, input: Record<string, unknown>) {
   throw new Error(`${tool} was not refused`);
 }
 /** A refused core call: its code and words. */
+/** core2 r172: just these keys of a refusal's details. */
+function pick(d: unknown, keys: string[]) {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
+}
 async function refused(f: () => Promise<unknown>) {
   try {
     await f();
@@ -68,6 +73,7 @@ async function refused(f: () => Promise<unknown>) {
       code: String(err.code ?? err.name),
       message: String(err.message),
       field: err.field ?? null,
+      err: e,
     };
   }
   return null;
@@ -363,6 +369,27 @@ test("Q1 and the journal's checks: a purchase line, a retired restriction", asyn
         '2400'
       )}) isn't on an income account: only a sales line on an income account can name a donor restriction ("${CAMP}"). Remove the restriction, or put the line on an income account. Nothing was saved.`,
     ]
+  );
+  // core2 r172 (ui-dev's W1 S4): its account in the details, name and
+  // number apart, so the page names it ("2400 - …") without parsing.
+  t.deepEqual(
+    pick(toAgentToolError(off?.err).details, [
+      'reason',
+      'restriction',
+      'account',
+      'accountNumber',
+    ]),
+    {
+      reason: 'RESTRICTION_NOT_ALLOWED',
+      restriction: CAMP,
+      account: acc('2400'),
+      accountNumber: '2400',
+    },
+    'the account, name and number'
+  );
+  t.notOk(
+    'account' in (toAgentToolError(p?.err).details ?? {}),
+    'a purchase line: no account in the details'
   );
   const r = await refused(() => setLine(SI, g, 0, { donorRestriction: OLD }));
   t.deepEqual(

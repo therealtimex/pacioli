@@ -440,6 +440,10 @@ export function toAgentToolError(err: unknown): AgentToolError {
       ...(field ? { field } : {}),
       ...(err.restriction ? { restriction: err.restriction } : {}),
       ...(err.left !== undefined ? { left: err.left } : {}),
+      // core2 r172: a sales line off income names its account.
+      ...(err.account !== undefined
+        ? { account: err.account, accountNumber: err.accountNumber ?? null }
+        : {}),
     };
     const code =
       err.code === 'RESTRICTION_EXCEEDED'
