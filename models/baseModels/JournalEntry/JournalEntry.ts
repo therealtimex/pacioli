@@ -63,7 +63,7 @@ export class JournalEntry extends Transactional {
     if (this.name) await releasePayrollRunsOf(this.fyo, this.name);
   }
 
-  async getPosting() {
+  async buildPosting() {
     const posting: LedgerPosting = new LedgerPosting(this, this.fyo);
 
     for (const row of this.accounts ?? []) {

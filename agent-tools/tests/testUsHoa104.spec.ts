@@ -308,7 +308,7 @@ test('the statements: generic words until P1, balanced, nothing unclassified', a
   );
 });
 
-test('the year closes into 3100, the operating fund balance (P0)', async (t) => {
+test('the year closes into 3100 and, per fund, 3200 (P0, P1)', async (t) => {
   const out = await write('create_draft_closing_entries', {
     toDate: '2026-12-31',
   });
@@ -321,10 +321,12 @@ test('the year closes into 3100, the operating fund balance (P0)', async (t) => 
   const bs = await read('get_balance_sheet', { date: '2026-12-31' });
   const bal = (name: string) =>
     (bs.equity.accounts as Any[]).find((a) => a.account === name)?.balance;
+  // P1 (funds): each fund closes into its own balance. Operating's 7,000
+  // into 3100; the reserve's interest less the roof (−400) into 3200.
   t.deepEqual(
-    [bal(acc('3100')), bs.totalEquity, bs.balanced],
-    ['6600.00', '6600.00', true],
-    '3100 holds the 6,600; still balanced'
+    [bal(acc('3100')), bal(acc('3200')), bs.totalEquity, bs.balanced],
+    ['7000.00', '-400.00', '6600.00', true],
+    "3100 holds operating's 7,000, 3200 the reserve's −400; still balanced"
   );
 });
 

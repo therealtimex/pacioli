@@ -231,7 +231,7 @@ export abstract class StockTransfer extends Transfer {
     });
   }
 
-  override async getPosting(): Promise<LedgerPosting | null> {
+  override async buildPosting(): Promise<LedgerPosting | null> {
     await this.validateAccounts();
     const stockInHand = (await this.fyo.getValue(
       ModelNameEnum.InventorySettings,

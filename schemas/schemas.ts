@@ -123,6 +123,7 @@ import BudgetLine from './app/BudgetLine.json';
 import FixedAsset from './app/FixedAsset.json';
 import AllocationSchedule from './app/AllocationSchedule.json';
 import CostCenter from './app/CostCenter.json';
+import Fund from './app/Fund.json';
 import DonorRestriction from './app/DonorRestriction.json';
 import Project from './app/Project.json';
 import ContributionBenefit from './app/ContributionBenefit.json';
@@ -295,6 +296,7 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   FixedAsset as Schema,
   AllocationSchedule as Schema,
   CostCenter as Schema,
+  Fund as Schema,
   DonorRestriction as Schema,
   Project as Schema,
   ContributionBenefit as Schema,

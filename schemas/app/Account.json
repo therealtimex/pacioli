@@ -174,6 +174,13 @@
       ]
     },
     {
+      "fieldname": "fund",
+      "label": "Fund",
+      "fieldtype": "Link",
+      "target": "Fund",
+      "description": "Pacioli (#104 P1): on a homeowners' association's chart, the fund the account belongs to. Empty: as the parent account; an account with no fund up its tree is the operating fund's. Not changed once the account or one under it has posted rows."
+    },
+    {
       "fieldname": "disabled",
       "label": "Disabled",
       "fieldtype": "Check",
