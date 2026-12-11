@@ -228,9 +228,11 @@ export function closedYearDraftWords(
     : `${label} is dated ${date}, and the years to ${years} are closed. Their closes moved each year's result`;
   return `${head} and the partners' drawings into their capital by their shares, and it would change them afterwards, so it can't be drafted. If it belongs to that year, an approver cancels ${
     one ? 'the close first' : 'those closes, the latest first'
-  }; then draft it, have it approved, and close the ${
-    one ? 'year' : 'years'
-  } again. If its date is wrong, draft it with the right date. ${NOTHING}`;
+  }; then draft it, have it approved, and close ${
+    // agent r212 (verifier r163 S4-1; core r121): several years close
+    // again the earliest first, as core's words say.
+    one ? 'the year again' : 'the years again, the earliest first'
+  }. If its date is wrong, draft it with the right date. ${NOTHING}`;
 }
 
 /**
