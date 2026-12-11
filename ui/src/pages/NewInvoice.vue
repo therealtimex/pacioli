@@ -17,6 +17,8 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   accountField,
   emptyInvoiceLine,
+  firstFound,
+  focusSelectors,
   invoiceBody,
   invoiceIssues,
   invoiceSubtotal,
@@ -119,6 +121,30 @@ onMounted(async () => {
   }
 });
 const issueOf = (field: string) => issueText(issueAt(field));
+/** The fields a line shows its own issues at. */
+const LINE_FIELDS = [
+  'item',
+  'quantity',
+  'rate',
+  'tax',
+  'description',
+  'costCenter',
+  'project',
+  'donorRestriction',
+];
+/**
+ * ui r175 (Product/UX r174 S3): a line's issues with no field of their own
+ * on this form (the whole line, `items[0]`, such as a pricing rule while
+ * discounts are off; or a field the form doesn't have), said under the line,
+ * so a refused Save never says nothing.
+ */
+const lineIssues = (i: number) =>
+  issues.value.filter((x) => {
+    const m = /^items\[(\d+)\](?:\.(\w+))?$/.exec(x.field);
+    if (!m || Number(m[1]) !== i) return false;
+    if (m[2] === 'donorRestriction') return !offersRestriction.value;
+    return !m[2] || !LINE_FIELDS.includes(m[2]);
+  });
 
 /**
  * ui r174 (#90, agent r219): on the US nonprofit pack, a sales line names
@@ -158,10 +184,10 @@ async function focusFirstIssue() {
   await nextTick();
   const first = issues.value[0];
   if (!first) return;
-  const el = document.querySelector<HTMLElement>(
-    `[data-field="${CSS.escape(first.field)}"] input, [data-field="${CSS.escape(
-      first.field
-    )}"] select, [data-field="${CSS.escape(first.field)}"]`
+  // ui r175 (Product/UX r174 S3): the control, then the place, then the
+  // line (lib/draftForm focusSelectors).
+  const el = firstFound(focusSelectors(first.field), (sel) =>
+    document.querySelector<HTMLElement>(sel)
   );
   el?.focus();
 }
@@ -434,6 +460,20 @@ function startAnother() {
               :options="restrictions"
               :issue="issueOf"
             />
+            <div
+              v-if="lineIssues(i).length"
+              class="draft-line-issues"
+              :data-field="`items[${i}]`"
+              tabindex="-1"
+              data-test="inv-line-issues"
+            >
+              <FieldError
+                v-for="x in lineIssues(i)"
+                :key="x.field"
+                :field="x.field"
+                >{{ issueText(x) }}</FieldError
+              >
+            </div>
           </fieldset>
           <Button
             variant="outline"

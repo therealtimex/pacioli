@@ -426,6 +426,35 @@ export function invoiceBody(
   };
 }
 
+/**
+ * ui r175 (Product/UX r174 S3, verifier-2 r148 S3 1): where focus goes for
+ * an issue, in order: the field's own control (a selector list matches in
+ * page order, so a wrapper with data-field came before its select), then
+ * the place itself, then its line (`items[2]`, `lines[2]`) for an issue on a
+ * field the form doesn't show.
+ */
+export function focusSelectors(field: string): string[] {
+  const at = (f: string) => `[data-field="${f.replace(/["\\]/g, '\\$&')}"]`;
+  const line = /^(items|lines)\[\d+\]/.exec(field)?.[0];
+  return [
+    `${at(field)} input, ${at(field)} select, ${at(field)} textarea`,
+    at(field),
+    ...(line && line !== field ? [at(line)] : []),
+  ];
+}
+
+/** The first element a selector finds, in the order given. */
+export function firstFound<T>(
+  selectors: string[],
+  find: (sel: string) => T | null
+): T | null {
+  for (const s of selectors) {
+    const el = find(s);
+    if (el) return el;
+  }
+  return null;
+}
+
 /** One key per Save, so a retried request never drafts twice. */
 export function saveKey(
   now: number,
