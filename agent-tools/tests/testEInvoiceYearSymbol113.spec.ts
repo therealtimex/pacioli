@@ -422,9 +422,9 @@ test('the owner and the agent: the save says what was stored; a series stored wi
 
 test('item 2: e-invoicing on needs a series (EINVOICE_SERIES_MISSING); with no template either, both; a series with no template, templateMissing', async (t) => {
   const SERIES =
-    'No e-invoice series (ký hiệu) is set, and e-invoicing is on. Enter the series from your provider without its year, such as CTAA (Circular 91/2026): each invoice prints it with its own year, 1C27TAA for one dated in 2027.';
+    'No e-invoice series (ký hiệu) is set, and e-invoicing is on. Enter the series from your provider without its year, such as CTAA (Circular 91/2026 Art. 4): each invoice prints it with its own year, 1C27TAA for one dated in 2027.';
   const BOTH =
-    'No e-invoice template (mẫu số) or series (ký hiệu) is set, and e-invoicing is on. Enter a one-digit template and the series from your provider without its year, such as 1 and CTAA (Circular 91/2026): each invoice prints them with its own year, 1C27TAA for one dated in 2027.';
+    'No e-invoice template (mẫu số) or series (ký hiệu) is set, and e-invoicing is on. Enter a one-digit template and the series from your provider without its year, such as 1 and CTAA (Circular 91/2026 Art. 4): each invoice prints them with its own year, 1C27TAA for one dated in 2027.';
   const TEMPLATE =
     'No e-invoice template (mẫu số) is set: while e-invoicing is on, it must be one digit from 1 to 9 (Circular 91/2026 Art. 4). Each invoice prints the template, then the series with its year, such as 1 and CTAA: 1C27TAA in 2027.';
   await setSettings({
