@@ -98,6 +98,7 @@ export default language({
     'status.posted': 'Posted',
     'status.partly-posted': 'Partly posted',
     'status.stale': 'Changed since request',
+    'status.outOfDate': 'Out of date',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
     'status.askedAgain': 'Asked again',

@@ -106,6 +106,7 @@ export default language({
     'status.posted': 'Zaksięgowane',
     'status.partly-posted': 'Częściowo zaksięgowane',
     'status.stale': 'Zmienione od wniosku',
+    'status.outOfDate': 'Nieaktualne',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
     'status.askedAgain': 'Poproszono ponownie',

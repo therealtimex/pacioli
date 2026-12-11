@@ -21,6 +21,8 @@ const props = defineProps<{
    * neutral.
    */
   askedAgainAs?: string | null;
+  /** ui r167: stale only through a year-end close out of date. */
+  outOfDate?: boolean;
 }>();
 
 /**
@@ -46,6 +48,7 @@ const variant = computed(() => {
     case 'cancelled':
     case 'invalid':
     case 'stale':
+    case 'outOfDate':
     case 'lapsed':
       return 'danger';
     case 'unused':

@@ -652,13 +652,15 @@ test('G (approvals): a sale after drafting: the batch of four posts none; the ap
     ]),
   ]);
   const names = await closeNames('2026-12-31');
+  // core2 r167: approved while current (since core r125b a stale close's
+  // batch can't be approved: testVnCloseApprovals167), then the sale.
+  const batchId = await batchOf(names);
   await gpost([
     await gje('2026-12-20', [
       { account: '1111', debit: '50000' },
       { account: '5113-05', credit: '50000' },
     ]),
   ]);
-  const batchId = await batchOf(names);
   const out = await write('submit_batch', { batchId });
   t.deepEqual(
     [out.posted, out.stoppedAt?.name, out.stoppedAt?.code],
@@ -719,13 +721,14 @@ test('G (approvals): a cost after drafting: revenue → 911 posts, the batch sto
     ]),
   ]);
   const names = await closeNames('2027-12-31');
+  const batchId = await batchOf(names);
   await gpost([
     await gje('2027-12-20', [
       { account: '64227', debit: '200000' },
       { account: '1111', credit: '200000' },
     ]),
   ]);
-  const out = await write('submit_batch', { batchId: await batchOf(names) });
+  const out = await write('submit_batch', { batchId });
   t.deepEqual(
     [out.posted, out.stoppedAt?.name],
     [1, names[1]],

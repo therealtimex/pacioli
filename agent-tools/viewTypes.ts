@@ -242,6 +242,39 @@ export interface ReplacementView extends DocumentFacts {
 /* ------------------------------------------------------------------ */
 
 /** #86 S3-5: a pricing drift line as facts (pricingApply's DriftFact). */
+/** core2 r167: an account as the Vietnamese pages name it. */
+export interface VnAccountNameView {
+  number: string | null;
+  name: string;
+}
+
+/**
+ * core2 r167 (Product/UX words-core2-r167): a Vietnamese stale close's
+ * facts (models/closing/yearEnd VnCloseFacts). Amounts are whole đồng as
+ * decimal strings, on the account's usual side (a revenue account's
+ * credit, a cost's debit; negative the other); a result's positive is a
+ * profit; `moved` '0' when the entry has no line for the account.
+ */
+export interface ClosingStaleFactsView {
+  entry: 'income' | 'expense' | 'both' | 'result';
+  fromDate: string;
+  toDate: string;
+  accounts?: (VnAccountNameView & { now: string; moved: string })[];
+  result?: {
+    now: string;
+    moved: string;
+    from: VnAccountNameView;
+    to: VnAccountNameView;
+  };
+}
+
+/** core r125 (#118): why posting would refuse a year-end close. */
+export interface ClosingStaleView {
+  code: string;
+  since: string;
+  facts?: ClosingStaleFactsView;
+}
+
 export type DriftFactView =
   | {
       kind: 'rule';
@@ -344,9 +377,10 @@ export interface ApprovalView {
    * core r125 (#118): a pending or approved year-end close posting would
    * refuse as stale: the code (CLOSING_ENTRY_STALE or
    * CLOSING_PARTNER_SPLIT_STALE) and the refusal's clause, "since it was
-   * drafted, …". Details only; absent otherwise.
+   * drafted, …". Details only; absent otherwise. core2 r167: a
+   * Vietnamese close adds `facts`, so a vi or pl page words the sentence.
    */
-  closingStale?: { code: string; since: string };
+  closingStale?: ClosingStaleView;
   unused: {
     because: 'posted' | 'cancelled' | 'discarded';
     by: string | null;
@@ -568,7 +602,7 @@ export interface BatchView {
     pricingDrift?: string[];
     pricingDriftFacts?: DriftFactView[];
     /** core r125b (#118): status `close out of date` carries it. */
-    closingStale?: { code: string; since: string };
+    closingStale?: ClosingStaleView;
   }[];
   postsToDisabled?: PostsToDisabledView[];
   staleBecause?: string;

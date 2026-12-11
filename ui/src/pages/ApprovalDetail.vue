@@ -10,6 +10,7 @@ import { RouterLink } from 'vue-router';
 import {
   approvalApproveBlockers,
   approvalImbalance,
+  approvalOutOfDate,
   contentOf,
   isLapsed,
   postingNotice,
@@ -388,6 +389,7 @@ usePageTitle(() =>
             :status="approval.status"
             :effective-status="badgeEffective"
             :asked-again-as="newerRequest"
+            :out-of-date="approvalOutOfDate(approval)"
           />
           <Badge
             v-if="approval.action === 'cancel'"
