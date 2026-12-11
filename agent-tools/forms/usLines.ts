@@ -1769,3 +1769,79 @@ export async function distributionReturns(
   }
   return { carriedIn, returned, overReturned, stillOut };
 }
+
+type DistributionReturns = Awaited<ReturnType<typeof distributionReturns>>;
+
+/**
+ * core2 r160b (tools-dev; Product/UX's answer-r159-q5b): what happened to
+ * the carried payments one return came from (`from`: distributionReturns'
+ * carriedIn entries named in `r.of`), in date order, a declaration before
+ * a return on the same day: the year's declarations that took from them
+ * (the `earlier` moves' countedEarlier), the earlier returns on them, and
+ * `r` itself (`self`). `before` is what was still out of `from` before
+ * the event, so "the other {before}" when `amount === before`. Each form
+ * puts its own words around them (Form 1120 line 3, 1120-S AAA line 3).
+ * One event alone: nothing else took from them.
+ */
+export function returnEvents(
+  moves: EquityMovement[],
+  returned: DistributionReturns['returned'],
+  from: DistributionReturns['carriedIn'],
+  r: DistributionReturns['returned'][number]
+): {
+  date: string;
+  referenceName: string;
+  verb: 'declared' | 'returned';
+  amount: bigint;
+  before: bigint;
+  self: boolean;
+}[] {
+  const refs = new Set(from.map((c) => c.referenceName));
+  const events: {
+    date: string;
+    referenceName: string;
+    verb: 'declared' | 'returned';
+    amount: bigint;
+    self: boolean;
+  }[] = [];
+  for (const m of moves) {
+    if (m.kind !== 'earlier' || m.party !== r.party) continue;
+    let x = 0n;
+    for (const e of m.countedEarlier ?? [])
+      if (refs.has(e.referenceName)) x += toCents(e.amount);
+    if (x > 0n)
+      events.push({
+        date: m.date,
+        referenceName: m.referenceName,
+        verb: 'declared',
+        amount: x,
+        self: false,
+      });
+  }
+  for (const o of returned) {
+    if (o.account !== r.account || o.party !== r.party) continue;
+    if (o !== r && o.date > r.date) continue;
+    const x = o.of
+      .filter((c) => refs.has(c.referenceName))
+      .reduce((t, c) => t + c.amount, 0n);
+    if (x > 0n)
+      events.push({
+        date: o.date,
+        referenceName: o.referenceName,
+        verb: 'returned',
+        amount: x,
+        self: o === r,
+      });
+  }
+  events.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      (a.verb === b.verb ? 0 : a.verb === 'declared' ? -1 : 1)
+  );
+  let rest = from.reduce((t, c) => t + c.amount, 0n);
+  return events.map((e) => {
+    const before = rest;
+    rest -= e.amount;
+    return { ...e, before };
+  });
+}

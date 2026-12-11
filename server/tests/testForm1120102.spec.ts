@@ -33,6 +33,7 @@ import {
   corpChart,
   distributionReturns,
   equityMovements,
+  returnEvents,
   paidFromOpening,
   splitByWeight,
   tradeRoles,
@@ -5510,6 +5511,37 @@ test('#102 r159 (verifier-2’s r157 Q5 and r156 S4): a return across two carrie
     ],
     'after a partial declaration: the 100.00 left is 2024’s; 900.00 closes (400 declared, 500 returned)'
   );
+  // core2 r160b (tools-dev): the shared events the 1120-S AAA calls too.
+  {
+    const chart = await corpChart(B, []);
+    const span = { fromDate: '2025-07-01', toDate: '2026-06-30' };
+    const moves = await equityMovements(
+      B,
+      chart,
+      ['Dividends Paid', 'Retained Earnings'],
+      span
+    );
+    const x = await distributionReturns(B, chart, moves, span);
+    const r = x.returned[0];
+    const from = x.carriedIn.filter((c) =>
+      r.of.some((o) => o.referenceName === c.referenceName)
+    );
+    t.deepEqual(
+      returnEvents(moves, x.returned, from, r).map((e) => [
+        e.date,
+        e.referenceName,
+        e.verb,
+        String(e.amount),
+        String(e.before),
+        e.self,
+      ]),
+      [
+        ['2025-08-01', bd, 'declared', '40000', '100000', false],
+        ['2025-09-01', br, 'returned', '50000', '60000', true],
+      ],
+      'r160b: returnEvents (cents): 400 declared of the 1,000; then 500 returned of the other 600'
+    );
+  }
   t.end();
 });
 

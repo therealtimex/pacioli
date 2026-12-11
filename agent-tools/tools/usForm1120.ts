@@ -77,6 +77,7 @@ import {
   carriedBeyond,
   distributionReturns,
   equityMovements,
+  returnEvents,
   tradeRoles,
   openingEntryRowsOn,
   paidFromOpening,
@@ -1123,46 +1124,9 @@ export async function form1120Summary(
     // sentence in date order says where each part went: "Of the 1,000.00
     // paid to … beyond what was declared (…), 400.00 was declared on …
     // (…), and 500.00 of the other 600.00 was returned on … (…)."
-    const refs = new Set(from.map((c) => c.referenceName));
-    const events: {
-      date: string;
-      referenceName: string;
-      amount: bigint;
-      verb: 'declared' | 'returned';
-      self: boolean;
-    }[] = [];
-    for (const m of moves) {
-      if (m.kind !== 'earlier' || m.party !== r.party) continue;
-      let x = 0n;
-      for (const e of m.countedEarlier ?? [])
-        if (refs.has(e.referenceName)) x += toCents(e.amount);
-      if (x > 0n)
-        events.push({
-          date: m.date,
-          referenceName: m.referenceName,
-          amount: x,
-          verb: 'declared',
-          self: false,
-        });
-    }
-    for (const o of returned) {
-      if (o.account !== r.account || o.party !== r.party) continue;
-      if (o !== r && o.date > r.date) continue;
-      const x = sumOf(o.of.filter((c) => refs.has(c.referenceName)));
-      if (x > 0n)
-        events.push({
-          date: o.date,
-          referenceName: o.referenceName,
-          amount: x,
-          verb: 'returned',
-          self: o === r,
-        });
-    }
-    events.sort(
-      (a, b) =>
-        a.date.localeCompare(b.date) ||
-        (a.verb === b.verb ? 0 : a.verb === 'declared' ? -1 : 1)
-    );
+    // core2 r160b (tools-dev): the events come from the shared helper,
+    // which the Form 1120-S AAA item calls too; the words are this form's.
+    const events = returnEvents(moves, returned, from, r);
     const paidWords = `${carried} paid to ${r.party} in ${andList(
       years.map(String)
     )} beyond what was declared (${andList([
@@ -1171,16 +1135,15 @@ export async function form1120Summary(
     const withMore = over
       ? `, with ${formatOwnerAmount(fromCents(over))} more`
       : '';
-    let rest = sumOf(from);
     const parts = events.map((e, i) => {
       const amount = formatOwnerAmount(fromCents(e.amount));
+      const other = formatOwnerAmount(fromCents(e.before));
       const what =
         i === 0
           ? amount
-          : e.amount === rest
-          ? `the other ${formatOwnerAmount(fromCents(rest))}`
-          : `${amount} of the other ${formatOwnerAmount(fromCents(rest))}`;
-      rest -= e.amount;
+          : e.amount === e.before
+          ? `the other ${other}`
+          : `${amount} of the other ${other}`;
       return `${what} was ${e.verb} on ${e.date} (${e.referenceName})${
         e.self ? withMore : ''
       }`;
