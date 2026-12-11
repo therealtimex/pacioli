@@ -548,11 +548,18 @@ export async function organizationTypeRequestWords(
       // this year's choice only.
       r.held ? '' : ` ${S_ELECTION_LATE}`
     }${r.held ? ` Until then the type stays ${label(r.now)}.` : ''}`;
-  else if (r.value === PARTNERSHIP_TYPE && r.changed)
-    words = `Changed to ${label(
-      r.value
-    )} from ${r.effectiveFrom!}, the day this company's books begin: nothing is posted yet, so all of its books are the partnership's. The owner records the partners from the day the partnership starts.`;
-  else if (r.held && r.changed)
+  else if (r.value === PARTNERSHIP_TYPE && r.changed) {
+    // Product/UX r115b S4-1/S4-2: the type in lower case, and the
+    // partnership's first day named (partners recorded later meet P2's
+    // CLOSING_PARTNERS_LATE); the books' start said only when it is.
+    const day = r.effectiveFrom!;
+    const books = (await setupYearStart(fyo)) === day;
+    words = `Changed to a ${inSentence(label(r.value))} from ${day}${
+      books
+        ? ", the day this company's books begin: nothing is posted yet, so all of its books are the partnership's."
+        : ': nothing is posted yet.'
+    } The owner records the partners from ${day}, the partnership's first day.`;
+  } else if (r.held && r.changed)
     words = `Set to change to ${label(
       r.value
     )} from ${r.effectiveFrom!}, the start of a fiscal year: a change into or out of micro waits for one (Circular 58/2026 Art. 4(3)–(4)), and this year has posted entries. Until then the type stays ${label(
