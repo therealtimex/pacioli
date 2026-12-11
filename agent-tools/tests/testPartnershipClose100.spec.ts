@@ -22,6 +22,7 @@ import {
   draftClosingEntries,
   planYearEndClosing,
 } from 'models/closing/yearEnd';
+import { partnershipSplit } from 'models/closing/partnershipClose';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
 import { toAgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -1089,4 +1090,61 @@ test('r144c (core-verify r80 S4-1): a guaranteed-payments closing line closes ex
 
 test.onFinish(async () => {
   for (const f of opened) await f.close();
+});
+
+test('r154 (tools-dev, for the K-1 notes): after the close, partnershipSplit leaving out the posted close reads as the draft did', async (t) => {
+  const f = await company();
+  await shares(f, '2025-01-01', [
+    [A, '60'],
+    [B, '40'],
+  ]);
+  await post(f, '2025-03-01', [
+    ['Bank', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+  await post(f, '2025-05-01', [
+    [PARTNERS_DRAWINGS, 200, 0, A],
+    ['Bank', 0, 200],
+  ]);
+  const out = (
+    await invokeAgentTool(f, 'create_draft_closing_entries', {
+      idempotencyKey: 'partnership-close-100-r154',
+      agentId: 'close-agent',
+      reason: 'synthetic',
+      toDate: '2025-12-31',
+    })
+  ).result as Any;
+  const drafted = out.partners.partners.map((x: Any) => [
+    x.party,
+    x.drawings,
+    x.words,
+  ]);
+  const name = out.drafts[0].name as string;
+  await (await f.doc.getDoc(ModelNameEnum.JournalEntry, name)).submit();
+  const after = async (excludeReferences?: string[]) =>
+    (
+      await partnershipSplit(f, {
+        yearFrom: '2025-01-01',
+        toDate: '2025-12-31',
+        profit: 100000n,
+        plAccounts: ['Sales'],
+        ...(excludeReferences ? { excludeReferences } : {}),
+      })
+    ).partners.map((x) => [
+      x.party,
+      (Number(x.drawings) / 100).toFixed(2),
+      x.words,
+    ]);
+  t.equal(drafted[0][1], '200.00', 'the draft reads A’s drawings');
+  t.deepEqual(
+    await after([name]),
+    drafted,
+    'leaving out the posted close: the same drawings and words as the draft'
+  );
+  t.notDeepEqual(
+    await after(),
+    drafted,
+    'reading it in: drawings closed to 0, so the words differ (why the option)'
+  );
+  t.end();
 });

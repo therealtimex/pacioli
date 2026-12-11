@@ -1118,7 +1118,8 @@ export async function form1120Summary(
         note: `${m.party ? `${m.party}: ` : ''}${formatOwnerAmount(
           m.amount
         )} declared ${m.date} was paid on ${andList(
-          ce.map((e) => e.date)
+          // core2 r154 (verifier-2 r153 S4): oldest first.
+          [...new Set(ce.map((e) => e.date))].sort()
         )} and counted in ${andList(years.map((y) => `${y}'s`))} ${lineWords(
           lines.length ? lines : ['5a']
         )}: not counted again.`,
@@ -1630,12 +1631,14 @@ export async function form1120Summary(
         scheduleL25: fromCents(l25.end),
         ties: m2l8 === l25.end,
         difference: fromCents(m2l8 - l25.end),
-        note: [
-          'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
-          tieWords(m2l8 - l25.end),
-        ]
-          .filter(Boolean)
-          .join(' '),
+        // core2 r154 (Product/UX's r153 S4): with a difference named, the
+        // opener says what line 8 should be, not what it is.
+        note: (() => {
+          const named = tieWords(m2l8 - l25.end);
+          return named
+            ? `Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced. ${named}`
+            : 'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.';
+        })(),
       },
       paidFromLastYear: {
         payments: fromLastYear,
