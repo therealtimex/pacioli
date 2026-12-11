@@ -29,13 +29,36 @@ import { storedCalendarDate } from 'utils/dates';
  *   characters digits), either with the template digit in front;
  * - `seriesMissing` (core r113, words-r113 item 2): no series while
  *   e-invoicing is on. Settings' check only: a pair alone never has it.
+ * - core r116c (Circular 91/2026 Art. 4 cl. 4 and Appendix I item 2, read
+ *   by tools-dev in reading-c91-symbol.md; Product/UX's ruling): the
+ *   series' closed letters, judged when it reads (four characters, or six
+ *   with the year): `seriesFirst`, its 1st isn't C or K; `seriesKind`, the
+ *   letter after the year isn't one of T D L M N B G H X F; `seriesLetters`,
+ *   its last two aren't letters. A template digit that doesn't match the
+ *   kind letter is no issue: Appendix I ties them only by example.
  */
 export type SymbolIssue =
   | 'templateMissing'
   | 'template'
   | 'templateDigit'
   | 'seriesLength'
-  | 'seriesMissing';
+  | 'seriesMissing'
+  | 'seriesFirst'
+  | 'seriesKind'
+  | 'seriesLetters';
+
+/** core r116c: where the series' shape is read (Product/UX's ruling). */
+const SHAPE = 'Circular 91/2026 Art. 4 and Appendix I';
+
+/** core r116c: the letters the 4th character of C26TAA may be. */
+const KINDS = 'TDLMNBGHXF';
+
+/** core r116c: the series' letter faults, in their order. */
+const LETTER_ISSUES: SymbolIssue[] = [
+  'seriesFirst',
+  'seriesKind',
+  'seriesLetters',
+];
 
 export const SYMBOL_ISSUE_TEXT: Record<SymbolIssue, string> = {
   templateMissing:
@@ -45,9 +68,103 @@ export const SYMBOL_ISSUE_TEXT: Record<SymbolIssue, string> = {
   templateDigit:
     'The series starts with a digit other than the template’s (Circular 91/2026: a one-digit template, then the series), so one of the two is wrong.',
   seriesLength:
-    'The series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026).',
+    'The series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4 and Appendix I).',
   seriesMissing: 'No series (ký hiệu) is set (Circular 91/2026).',
+  // core r116c: without the series in hand; symbolIssueSentences quotes it.
+  seriesFirst: letterAlone('seriesFirst'),
+  seriesKind: letterAlone('seriesKind'),
+  seriesLetters: letterAlone('seriesLetters'),
 };
+
+/** core r116c: a letter fault's sentence without the series, the shape cited. */
+function letterAlone(issue: SymbolIssue): string {
+  return `${letterSentence(issue, null).replace(/\.$/, '')} (${SHAPE}).`;
+}
+
+/**
+ * core r116c: a series' own characters, without a template digit typed in
+ * front (X26TAA for 1X26TAA), in capitals, and its letters' places: the
+ * 1st, the one after the year (the 2nd of a yearless CTAA) and the last
+ * two. Null when it doesn't read (its length).
+ */
+function seriesLettersOf(
+  series: string | null | undefined
+): { shown: string; first: string; kind: string; last: string } | null {
+  const s = series?.trim().toUpperCase() ?? '';
+  const rest =
+    (s.length === 5 || s.length === 7) && /^[1-9]$/.test(s[0]) ? s.slice(1) : s;
+  const yearDigits = /^\d\d$/.test(rest.slice(1, 3));
+  const yearless =
+    rest.length === 6 && yearDigits
+      ? `${rest[0]}${rest.slice(3)}`
+      : rest.length === 4 && !yearDigits
+      ? rest
+      : null;
+  if (!yearless) return null;
+  return {
+    shown: rest,
+    first: yearless[0],
+    kind: yearless[1],
+    last: yearless.slice(2),
+  };
+}
+
+/** core r116c: Product/UX's sentence for one letter fault, the series quoted. */
+function letterSentence(
+  issue: SymbolIssue,
+  p: ReturnType<typeof seriesLettersOf>
+): string {
+  if (issue === 'seriesFirst')
+    return `The series (ký hiệu) starts with C or K: C for invoices with the tax authority’s code, K without.${
+      p ? ` “${p.shown}” starts with ${p.first}.` : ''
+    }`;
+  if (issue === 'seriesKind')
+    return `The letter after the year is the invoice’s kind, one of T, D, L, M, N, B, G, H, X, F.${
+      p ? ` “${p.shown}” has ${p.kind}.` : ''
+    }`;
+  return `The last two characters are letters the seller chooses (YY when none is needed).${
+    p ? ` “${p.shown}” ends in ${p.last}.` : ''
+  }`;
+}
+
+/**
+ * core r116c (Product/UX's ruling): the series' letter faults in words, one
+ * sentence each with the series quoted, the shape cited once: on a read,
+ * at the end of the last ("… starts with X (Circular 91/2026 Art. 4 and
+ * Appendix I)."); at save, the close after them ("(Circular 91/2026 Art. 4
+ * and Appendix I.) Copy the series from your provider. Nothing was
+ * saved."). Null when there is none.
+ */
+export function seriesLetterWords(
+  issues: SymbolIssue[],
+  series: string | null | undefined,
+  form: 'read' | 'save'
+): string | null {
+  const letters = LETTER_ISSUES.filter((i) => issues.includes(i));
+  if (!letters.length) return null;
+  const p = seriesLettersOf(series);
+  const words = letters.map((i) => letterSentence(i, p)).join(' ');
+  return form === 'save'
+    ? `${words} (${SHAPE}.) Copy the series from your provider. Nothing was saved.`
+    : `${words.replace(/\.$/, '')} (${SHAPE}).`;
+}
+
+/**
+ * The issues' sentences, the template's then the series': a letter fault
+ * quotes the series (core r116c). No check sentence: symbolIssueText adds it.
+ */
+export function symbolIssueSentences(
+  issues: SymbolIssue[],
+  series?: string | null
+): string {
+  const letters = seriesLetterWords(issues, series, 'read');
+  return [
+    ...issues
+      .filter((i) => !LETTER_ISSUES.includes(i))
+      .map((i) => SYMBOL_ISSUE_TEXT[i]),
+    ...(letters ? [letters] : []),
+  ].join(' ');
+}
 
 /**
  * tools r151 (Product/UX r150 S4): two faults (a template one, then the
@@ -56,19 +173,27 @@ export const SYMBOL_ISSUE_TEXT: Record<SymbolIssue, string> = {
  */
 const SYMBOL_TWO_FAULTS_TEXT: Record<'templateMissing' | 'template', string> = {
   templateMissing:
-    'No template (mẫu số) is set and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026: a one-digit template, then the series with each invoice’s year).',
+    'No template (mẫu số) is set and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4 and Appendix I: a one-digit template, then the series with each invoice’s year).',
   template:
-    'The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026).',
+    'The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4 and Appendix I).',
 };
 
-/** The issues in words, then whom to check with; null for none. */
-export function symbolIssueText(issues: SymbolIssue[]): string | null {
+/**
+ * The issues in words, then whom to check with; null for none. core r116c:
+ * with the series, a letter fault quotes it.
+ */
+export function symbolIssueText(
+  issues: SymbolIssue[],
+  series?: string | null
+): string | null {
   if (!issues.length) return null;
   const first = issues[0];
   const faults =
-    issues.length === 2 && (first === 'templateMissing' || first === 'template')
+    issues.length === 2 &&
+    (first === 'templateMissing' || first === 'template') &&
+    issues[1] === 'seriesLength'
       ? SYMBOL_TWO_FAULTS_TEXT[first]
-      : issues.map((i) => SYMBOL_ISSUE_TEXT[i]).join(' ');
+      : symbolIssueSentences(issues, series);
   return `${faults} ${SYMBOL_CHECK_TEXT}`;
 }
 
@@ -168,6 +293,12 @@ export function einvoiceSeriesOf(
     yearless = `${rest[0]}${rest.slice(3)}`;
     namedYear = 2000 + Number(rest.slice(1, 3));
   } else issues.push('seriesLength');
+  // core r116c (Appendix I item 2): the closed letters, once it reads.
+  if (yearless) {
+    if (!/^[CK]$/.test(yearless[0])) issues.push('seriesFirst');
+    if (!KINDS.includes(yearless[1])) issues.push('seriesKind');
+    if (!/^[A-Z]{2}$/.test(yearless.slice(2))) issues.push('seriesLetters');
+  }
   return {
     series: yearless,
     namedYear,
@@ -340,4 +471,7 @@ export const SYMBOL_ISSUE_CODE: Record<SymbolIssue, string> = {
   templateDigit: 'EINVOICE_TEMPLATE_DIGIT',
   seriesLength: 'EINVOICE_SERIES_LENGTH',
   seriesMissing: 'EINVOICE_SERIES_MISSING',
+  seriesFirst: 'EINVOICE_SERIES_FIRST',
+  seriesKind: 'EINVOICE_SERIES_KIND',
+  seriesLetters: 'EINVOICE_SERIES_LETTERS',
 };

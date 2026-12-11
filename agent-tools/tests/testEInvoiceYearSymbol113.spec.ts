@@ -322,7 +322,7 @@ test('Settings store the series without its year, and refuse in the yearless wor
     [
       { einvoiceSeries: 'CABTAA' },
       'EINVOICE_SERIES_LENGTH',
-      'The e-invoice series (ký hiệu) is four characters without the year, such as CTAA (Circular 91/2026). One typed with its year, such as C27TAA, is accepted too and stored as CTAA.',
+      'The e-invoice series (ký hiệu) is four characters without the year, such as CTAA (Circular 91/2026 Art. 4 and Appendix I). One typed with its year, such as C27TAA, is accepted too and stored as CTAA.',
     ],
     [
       { einvoiceTemplate: '2', einvoiceSeries: '1CTAA' },

@@ -22,7 +22,7 @@ import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { createHash } from 'crypto';
 import type { IssueRequest } from '../einvoice/provider';
-import { SYMBOL_ISSUE_TEXT, SymbolIssue } from 'models/einvoice/symbol';
+import { SymbolIssue, symbolIssueSentences } from 'models/einvoice/symbol';
 import { signedPairOf } from '../einvoice/adjusting';
 import {
   byDateThenName,
@@ -169,11 +169,12 @@ export function noSymbolText(
     ? `Not issued: when this ${doc} was approved, ${missing.what} set, so it has no symbol (${SYMBOL_RULE}). Setting ${missing.it} now doesn't change this ${doc}: it was approved without ${missing.without}. To issue the sale: the owner ${missing.set} in Settings; ${redo}.`
     : `Not issued: when this ${doc} was approved, the template was ${
         pair?.template ?? ''
-      } and the series ${pair?.series ?? ''}, which make no symbol. ${issues
-        .map((i) => SYMBOL_ISSUE_TEXT[i as SymbolIssue])
-        .join(
-          ' '
-        )} Changing them now doesn't change this ${doc}: it was approved with them. To issue the sale: the owner corrects them in Settings; ${redo}.`;
+      } and the series ${
+        pair?.series ?? ''
+      }, which make no symbol. ${symbolIssueSentences(
+        issues as SymbolIssue[],
+        pair?.series
+      )} Changing them now doesn't change this ${doc}: it was approved with them. To issue the sale: the owner corrects them in Settings; ${redo}.`;
   return `${head} Invoices approved but not posted yet go stale when the template or series changes, and need approving again.`;
 }
 
@@ -212,7 +213,7 @@ function symbolView(
     series,
     today
   );
-  const text = symbolIssueText(issues);
+  const text = symbolIssueText(issues, series);
   return {
     symbol,
     symbolYear: symbol ? year : null,
