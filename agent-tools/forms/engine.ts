@@ -59,6 +59,11 @@ import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { microStatementsFiling } from '../micro';
 import { ToolContext } from '../types';
 import { fiscalYearOf, previousFiscalYear } from './fiscalYear';
+import {
+  TRANSLATION_DIFFERENCE_LABEL,
+  TRANSLATION_DIFFERENCE_LINE,
+} from './translate';
+import type { Translator } from './translate';
 import { INTERIM_READINGS } from 'regional/forms/vnTT99Interim';
 import {
   InterimPeriod,
@@ -237,7 +242,7 @@ export async function columnSpans(
 
 /* ------------------------------------------------------------------ */
 
-interface TbRow {
+export interface TbRow {
   account: string;
   /** #48: the account's label, else its name. */
   label?: string;
@@ -403,12 +408,16 @@ export interface EvaluatedLine {
   fill?: { local: string; en: string };
   /** #116 (116-4): the books the form reads the line from (B01-DNSN). */
   books?: string[];
+  /** #111 P1: shown for information ("of which"); no total reads it. */
+  memo?: true;
 }
 
 export async function evaluateForm(
   ctx: ToolContext,
   def: FormDefinition,
-  args: FormArgs
+  args: FormArgs,
+  /** #111 P1: the form in VND from books in another currency. */
+  translator: Translator | null = null
 ) {
   const problems = validateDefinition(def);
   if (problems.length) {
@@ -520,10 +529,21 @@ export async function evaluateForm(
    * out by the coverage. Closing is unchanged. A position form's balances
    * are left as they are.
    */
-  const columnRows = (span: ColumnSpan, byParty: boolean) =>
+  const untranslated = (span: ColumnSpan, byParty: boolean) =>
     def.kind === 'position' && span.key === 'opening'
       ? openingAt(span.toDate, byParty)
       : trialBalance(span, byParty, def.kind === 'period');
+  // #111 P1: each account in VND at its rate (translate.ts), cached per
+  // column, as the trial balances are.
+  const translated = new Map<string, TbRow[]>();
+  const columnRows = async (span: ColumnSpan, byParty: boolean) => {
+    const rows = await untranslated(span, byParty);
+    if (!translator) return rows;
+    const key = `${span.key}|${byParty ? 1 : 0}`;
+    if (!translated.has(key))
+      translated.set(key, translator.translate(span, rows, byParty));
+    return translated.get(key)!;
+  };
   const trialBalance = async (
     span: ColumnSpan,
     byParty: boolean,
@@ -923,6 +943,30 @@ export async function evaluateForm(
       : {}),
     ...(l.books ? { books: l.books } : {}),
   }));
+  // #111 P1: Art. 6.3(b)'s translation difference, under 417, "of which".
+  const at417 = allLines.findIndex((l) => l.code === '417');
+  if (translator && at417 >= 0) {
+    const at = at417;
+    allLines.splice(at + 1, 0, {
+      code: TRANSLATION_DIFFERENCE_LINE,
+      label: TRANSLATION_DIFFERENCE_LABEL,
+      level: 3,
+      note: null,
+      source: {
+        kind: 'none',
+        reason:
+          "Circular 99 Art. 6.3(b): what's left after translating each account at its rate, part of 417.",
+      },
+      amounts: Object.fromEntries(
+        spans.map((s) => [
+          s.key,
+          moneyToString(translator.differences.get(s.key) ?? zero()),
+        ])
+      ),
+      trace: [],
+      memo: true,
+    });
+  }
   // #110 (core2 r136): a condensed form gives its own lines, in its order,
   // and the lines only a check reads.
   const lines: EvaluatedLine[] = def.shownLines
@@ -953,7 +997,8 @@ export async function evaluateForm(
       statusNote: def.statusNote ?? null,
       kind: def.kind,
     },
-    currency: companyCurrency(ctx.fyo),
+    currency: translator ? 'VND' : companyCurrency(ctx.fyo),
+    ...(translator ? { translation: translator.summary() } : {}),
     columns: spans.map((s) => ({
       key: s.key,
       // #110 (core2 r135): an interim form's labels name its period.

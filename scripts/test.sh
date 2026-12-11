@@ -156,10 +156,11 @@
 # testCreditNoteSplit220 (#90, a credit note's restricted part by amount, agent r220); 430 with
 # testRefusalCodes222 (codes for the sales-invoice line refusals, agent r222); 431 with
 # testVnNotVnd175 (#111 P0, returns refuse books not in VND, core2 r175); 432 with
-# testFoundation105 (#105-1, the private-foundation type, tools r181).
+# testFoundation105 (#105-1, the private-foundation type, tools r181); 433 with
+# testVnTranslate176 (#111 P1, B01/B02-DN in VND from USD books, core2 r176b).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=432
+MIN_SPEC_FILES=433
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
