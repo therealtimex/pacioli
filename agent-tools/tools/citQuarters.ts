@@ -160,7 +160,7 @@ export const getCitQuartersTool: ReadTool = {
   input: cit,
   async run(ctx, args: CitArgs) {
     const { fyo } = ctx;
-    await requireVietnam(fyo);
+    await requireVietnam(fyo, 'The provisional CIT by quarter');
     const estimate = amountArg('annualEstimate', args.annualEstimate);
     const finalised = amountArg('annualFinalised', args.annualFinalised);
     const code = args.citAccount ?? CIT_ACCOUNT;

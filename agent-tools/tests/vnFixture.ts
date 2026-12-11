@@ -5,7 +5,10 @@
  * (shared rule 9: no real company data).
  */
 import { Fyo } from 'fyo';
-import { createSubAccount, getAccountByCode } from 'models/baseModels/Account/accountCode';
+import {
+  createSubAccount,
+  getAccountByCode,
+} from 'models/baseModels/Account/accountCode';
 import path from 'path';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -39,18 +42,25 @@ export function accountName(code: string): string {
 export function setupVnTestFyo(
   fyo: Fyo,
   filename: string,
-  options: { subAccounts?: boolean; fiscalYear?: number } = {}
+  options: {
+    subAccounts?: boolean;
+    fiscalYear?: number;
+    currency?: string;
+  } = {}
 ) {
   const name = path.basename(filename, '.spec.ts');
   const year = options.fiscalYear ?? 2025;
-  return test(`setup: ${name} (synthetic VND company, TT133)`, async () => {
+  // core2 r175 (#111): `currency` for a synthetic company keeping its books
+  // in another currency (USD); VND by default.
+  const currency = options.currency ?? 'VND';
+  return test(`setup: ${name} (synthetic ${currency} company, TT133)`, async () => {
     await setupInstance(
       ':memory:',
       {
         ...getTestSetupWizardOptions(),
         companyName: 'Công ty TNHH Mẫu Thử',
         country: 'Vietnam',
-        currency: 'VND',
+        currency,
         bankName: 'Ngân hàng Mẫu',
         fiscalYearStart: `${year}-01-01`,
         fiscalYearEnd: `${year}-12-31`,
@@ -62,13 +72,15 @@ export function setupVnTestFyo(
     const rows = (await fyo.db.getAllRaw('Account', {
       fields: ['name', 'accountNumber'],
     })) as { name: string; accountNumber: string | null }[];
-    for (const r of rows) if (r.accountNumber) names.set(r.accountNumber, r.name);
+    for (const r of rows)
+      if (r.accountNumber) names.set(r.accountNumber, r.name);
     if (options.subAccounts === false) return;
     for (const [code, parent, label] of VN_SUB_ACCOUNTS) {
       const out = await createSubAccount(fyo, { parent, code, name: label });
       names.set(code, out.name);
     }
     // Sanity: the lookup the imports use finds them.
-    if (!(await getAccountByCode(fyo, '1122-03'))) throw new Error('sub-account lookup failed');
+    if (!(await getAccountByCode(fyo, '1122-03')))
+      throw new Error('sub-account lookup failed');
   });
 }
