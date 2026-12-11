@@ -37,6 +37,10 @@ import {
 } from '../einvoice/issues';
 import { providerById, providerName } from '../einvoice/registry';
 import {
+  SignedSeriesFault,
+  signedSeriesFaults,
+} from '../einvoice/signedSeries';
+import {
   adjustingRequest,
   einvoiceSettings,
   EInvoiceSettings,
@@ -388,6 +392,54 @@ async function invoiceRow(
   return rows[0];
 }
 
+/**
+ * tools r169 (#114, verifier r83 S4-2): the invoices approved with a symbol
+ * today's series checks refuse (signedSeries.ts), book-wide whatever the
+ * filters: `count`, `invoices`, and `text`, one line for the owner (null at
+ * none): Product/UX's option A with its S3-1 (PRODUCTUX-words-r169.md).
+ */
+function signedSeriesCheck(faults: SignedSeriesFault[]) {
+  const and = (xs: string[]) =>
+    xs.length < 2
+      ? xs.join('')
+      : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+  const isIssued = (f: SignedSeriesFault) =>
+    f.state === 'issued' || f.state === 'awaiting-code';
+  const toSend = faults.filter((f) => !isIssued(f));
+  const sent = faults.filter(isIssued);
+  const lines: string[] = [];
+  const named = and(toSend.map((f) => `${f.invoice} (${f.symbol})`));
+  // Product/UX words-r169 S3-1: one action, the faults in the list.
+  if (toSend.length === 1)
+    lines.push(
+      `An approved invoice carries a series that today's checks refuse: ${named}. Once e-invoicing goes live, it will be sent with that series. Before then, cancel it and draft it again under the series in Settings.`
+    );
+  else if (toSend.length)
+    lines.push(
+      `${toSend.length} approved invoices carry a series that today's checks refuse: ${named}. Once e-invoicing goes live, they will be sent with that series. Before then, cancel each and draft it again under the series in Settings.`
+    );
+  // Product/UX words-r169 Q3: an issued one after the others; alone, it
+  // says why it's listed.
+  const sentNamed = and(sent.map((f) => `${f.invoice} (${f.symbol})`));
+  if (sent.length === 1)
+    lines.push(
+      toSend.length
+        ? `${sent[0].invoice} was already issued with ${sent[0].symbol}; a correction goes through your provider.`
+        : `${sent[0].invoice} was issued with a series that today's checks refuse (${sent[0].symbol}); a correction goes through your provider.`
+    );
+  else if (sent.length)
+    lines.push(
+      toSend.length
+        ? `${sentNamed} were already issued with those series; corrections go through your provider.`
+        : `${sentNamed} were issued with series that today's checks refuse; corrections go through your provider.`
+    );
+  return {
+    count: faults.length,
+    text: lines.length ? lines.join(' ') : null,
+    invoices: faults,
+  };
+}
+
 const statusInput = s.object({
   invoice: s.optional(
     s.string({
@@ -415,7 +467,7 @@ export const getEInvoiceStatusTool: ReadTool = {
   name: 'get_einvoice_status',
   kind: 'read',
   description:
-    "Vietnam (#114): where a sales invoice's e-invoice stands, read-only. `einvoicing`: on or off, and the provider (its id, and `providerName`), environment, template, series, `symbol` (the template then the six-character series, as the invoice prints them, Circular 91/2026: template \"1\" and series \"C26TAA\" print 1C26TAA, and a series stored as \"1C26TAA\" doesn't add the 1 again; null, with `symbolIssues` (every fault, the template's then the series'; `symbolIssue` the first) and `symbolIssueText` (each fault in words, then whom to check with and where the pair is set), when the pair breaks the rule: `templateMissing` no template set, `template` not one digit 1–9, `templateDigit` a seven-character series beginning with another digit, `seriesLength` not four characters without the year nor six with it (core r113: a yearless series, such as CTAA, is good; `symbol` is what an invoice dated the company's today prints, 1C26TAA, and `symbolYear` its year) (tools r150: an empty `symbolIssues` for a good pair); what is sent is the template and series the approval signed, the series with the invoice's year) and start day (`from`); never the provider's account. With `invoice`: that invoice's `state`: issued (with `issue.series`, `number`, `lookupCode`, `authorityCode`), awaiting-code (issued, the tax authority's code not back yet), queued, sending, refused (approved, not issued: `issue.errorCode`/`errorMessage`; only the owner retries it), unknown (we can't tell whether the provider issued it; the next try looks it up first; only the owner retries it), not-queued-yet (the next sweep, within a minute, takes it), or not-issued with `reason` (einvoicing-off, draft, cancelled, before-einvoice-from, till-sale, has-series, not-signed: posted before e-invoicing covered it, so its approval signed no e-invoice; no-symbol (tools r156): approved with a template and series that make no symbol under Circular 91/2026, never sent, with `symbolIssues` (`seriesMissing` among them) and words saying the owner sets the pair, cancels it and drafts a new one in its place; a credit note's original-not-issued-here, original-pending, original-refused) and `reasonText`. Each row has `kind` (original, or adjusting for a credit note: its adjusting e-invoice), `adjusts` (a credit note's original), `invoiceCancelled` (cancelled in the books: a refused one then cancelled stays refused and isn't retried), `waitingFor` (an adjusting one queued behind its original) and, for an original, `adjustments` (its posted credit notes: creditNote, date, state, series, number, total). Without `invoice`, `invoices`: every invoice with an e-invoice record, every posted one waiting for the sweep, and every posted one from the start day that won't be issued (not-issued, with why), by date then name, filtered by `state`, `from`, `to`, at most `limit` (200), and `counts` by state over the filtered list. Nothing is sent or changed. NOT_FOUND for an invoice that doesn't exist.",
+    "Vietnam (#114): where a sales invoice's e-invoice stands, read-only. `einvoicing`: on or off, and the provider (its id, and `providerName`), environment, template, series, `symbol` (the template then the six-character series, as the invoice prints them, Circular 91/2026: template \"1\" and series \"C26TAA\" print 1C26TAA, and a series stored as \"1C26TAA\" doesn't add the 1 again; null, with `symbolIssues` (every fault, the template's then the series'; `symbolIssue` the first) and `symbolIssueText` (each fault in words, then whom to check with and where the pair is set), when the pair breaks the rule: `templateMissing` no template set, `template` not one digit 1–9, `templateDigit` a seven-character series beginning with another digit, `seriesLength` not four characters without the year nor six with it (core r113: a yearless series, such as CTAA, is good; `symbol` is what an invoice dated the company's today prints, 1C26TAA, and `symbolYear` its year) (tools r150: an empty `symbolIssues` for a good pair); what is sent is the template and series the approval signed, the series with the invoice's year) and start day (`from`); never the provider's account. With `invoice`: that invoice's `state`: issued (with `issue.series`, `number`, `lookupCode`, `authorityCode`), awaiting-code (issued, the tax authority's code not back yet), queued, sending, refused (approved, not issued: `issue.errorCode`/`errorMessage`; only the owner retries it), unknown (we can't tell whether the provider issued it; the next try looks it up first; only the owner retries it), not-queued-yet (the next sweep, within a minute, takes it), or not-issued with `reason` (einvoicing-off, draft, cancelled, before-einvoice-from, till-sale, has-series, not-signed: posted before e-invoicing covered it, so its approval signed no e-invoice; no-symbol (tools r156): approved with a template and series that make no symbol under Circular 91/2026, never sent, with `symbolIssues` (`seriesMissing` among them) and words saying the owner sets the pair, cancels it and drafts a new one in its place; a credit note's original-not-issued-here, original-pending, original-refused) and `reasonText`. Each row has `kind` (original, or adjusting for a credit note: its adjusting e-invoice), `adjusts` (a credit note's original), `invoiceCancelled` (cancelled in the books: a refused one then cancelled stays refused and isn't retried), `waitingFor` (an adjusting one queued behind its original) and, for an original, `adjustments` (its posted credit notes: creditNote, date, state, series, number, total). Without `invoice`, `invoices`: every invoice with an e-invoice record, every posted one waiting for the sweep, and every posted one from the start day that won't be issued (not-issued, with why), by date then name, filtered by `state`, `from`, `to`, at most `limit` (200), and `counts` by state over the filtered list. tools r169: `signedSeriesCheck`, book-wide whatever the filters: `count`, `invoices` (each posted invoice or credit note approved with a symbol today's series checks refuse that would be sent or has a record not yet issued, or issued under a series those checks refuse (judged by the provider's series): invoice, kind, date, state (the record's, or not-sent), the `symbol` (an issued one's as issued, else as signed), `issues`, `codes` (EINVOICE_SERIES_FIRST and the like) and `faultText`; one held as no-symbol isn't listed), and `text`, a line for the owner (null when none). Nothing is sent or changed. NOT_FOUND for an invoice that doesn't exist.",
   input: statusInput,
   async run(ctx, args: StatusArgs) {
     const { fyo } = ctx;
@@ -461,6 +513,7 @@ export const getEInvoiceStatusTool: ReadTool = {
       const one = entries.find((e) => e.invoice === args.invoice)!;
       return {
         einvoicing: settingsView(settings, await companyToday(fyo)),
+        signedSeriesCheck: signedSeriesCheck(await signedSeriesFaults(fyo)),
         ...withAdjustments(one),
       };
     }
@@ -481,6 +534,7 @@ export const getEInvoiceStatusTool: ReadTool = {
     const limit = args.limit ?? 200;
     return {
       einvoicing: settingsView(settings, await companyToday(fyo)),
+      signedSeriesCheck: signedSeriesCheck(await signedSeriesFaults(fyo)),
       counts,
       total: all.length,
       truncated: all.length > limit,

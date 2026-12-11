@@ -136,7 +136,7 @@
 # testForm1065100 (#100 P3, tools r163).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=406
+MIN_SPEC_FILES=407
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
