@@ -3167,7 +3167,14 @@ test('#102 part 2 (r157; verifier-2’s r155 S3-1, Product/UX’s answer): a car
   t.deepEqual(
     (await read(B)).got,
     [
-      [['400.00', R_, returnNote('400.00', '1,000.00', pb, rb)]],
+      [
+        [
+          '400.00',
+          R_,
+          // core2 r160 (Product/UX): where the other part went, in date order.
+          `Of the 1,000.00 paid to ${R_} in 2024 beyond what was declared (${pb}), 600.00 was declared on 2025-08-01 (${db}), and the other 400.00 was returned on 2025-09-01 (${rb}). 2024's line 5a counted the 400.00 as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.`,
+        ],
+      ],
       '400.00',
       '49400.00',
       '0.00',
@@ -3230,6 +3237,57 @@ test('#102 part 2 (r157; verifier-2’s r155 S3-1, Product/UX’s answer): a car
       'r158: distributionReturns (cents): 1,000 carried, 1,000 returned of it, 300 over-returned, nothing still out'
     );
   }
+
+  // core2 r160 (Product/UX): a return before the declaration keeps the
+  // dates in order (the declaration still settles first, r156).
+  const E = await start('Synthetic Returned Then Declared Corp', 1000);
+  await back(E, '2025-08-01', 400);
+  await post(E, '2025-09-01', [
+    ['Dividends Paid', 600, 0],
+    [P, 0, 600, R_],
+  ]);
+  const [pe, re, de] = [
+    await jeOf(E, '2025-06-20'),
+    await jeOf(E, '2025-08-01'),
+    await jeOf(E, '2025-09-01'),
+  ];
+  t.deepEqual(
+    (await read(E)).got[0],
+    [
+      [
+        '400.00',
+        R_,
+        `Of the 1,000.00 paid to ${R_} in 2024 beyond what was declared (${pe}), 400.00 was returned on 2025-08-01 (${re}), and the other 600.00 was declared on 2025-09-01 (${de}). 2024's line 5a counted the 400.00 as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.`,
+      ],
+    ],
+    'r160: returned 08-01, then declared 09-01: the dates in order'
+  );
+  // core2 r160: a declaration, then a return beyond what's left.
+  const G = await start('Synthetic Declared Then Overreturned Corp', 1000);
+  await post(G, '2025-08-01', [
+    ['Dividends Paid', 600, 0],
+    [P, 0, 600, R_],
+  ]);
+  await back(G, '2025-09-01', 700);
+  const [pg, dg, rg] = [
+    await jeOf(G, '2025-06-20'),
+    await jeOf(G, '2025-08-01'),
+    await jeOf(G, '2025-09-01'),
+  ];
+  t.deepEqual(
+    (await read(G)).got.slice(0, 2),
+    [
+      [
+        [
+          '400.00',
+          R_,
+          `Of the 1,000.00 paid to ${R_} in 2024 beyond what was declared (${pg}), 600.00 was declared on 2025-08-01 (${dg}), and the other 400.00 was returned on 2025-09-01 (${rg}), with 300.00 more. 2024's line 5a counted the 400.00 as a dividend, so it's added back here; the books' retained earnings never fell. The other 300.00 is owed back to them (a credit on ${P}), not on line 3. How the repayment is treated for the shareholder is the preparer's.`,
+        ],
+      ],
+      '400.00',
+    ],
+    'r160: declared 600, then 700 back: the other 400.00 returned, with 300.00 more owed back'
+  );
 
   // (4) a same-year return: nothing carried, so it nets in 5a (r150/r147).
   const D = await start(
@@ -5439,7 +5497,8 @@ test('#102 r159 (verifier-2’s r157 Q5 and r156 S4): a return across two carrie
       [
         [
           '500.00',
-          `500.00 of the 1,000.00 paid to ${R_} in 2023 and 2024 beyond what was declared (${b1} and ${b2}) was returned on 2025-09-01 (${br}). ${tail}`,
+          // core2 r160 (Product/UX, answer-r159-q5b.md)
+          `Of the 1,000.00 paid to ${R_} in 2023 and 2024 beyond what was declared (${b1} and ${b2}), 400.00 was declared on 2025-08-01 (${bd}), and 500.00 of the other 600.00 was returned on 2025-09-01 (${br}). 2023's and 2024's line 5a counted the 500.00 as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.`,
         ],
       ],
       '49500.00',
