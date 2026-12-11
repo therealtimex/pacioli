@@ -790,6 +790,18 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
       [B, '40', 'limited'],
     ]);
     const laterPartners = await view(fyo, { taxYear: '2025' });
+    // tools r174 (core r121b; Product/UX S3 on r121): income before the
+    // partners' first day: core's way out, through the view as written.
+    await company();
+    await shares('2025-03-01', [
+      [A, '60', 'general'],
+      [B, '40', 'limited'],
+    ]);
+    await post('2025-01-15', [
+      ['Bank', 1000, 0],
+      ['Sales', 0, 1000],
+    ]);
+    const latePartners = await view(fyo, { taxYear: '2025' });
     t.deepEqual(
       [
         [json.status ?? 200, csv.status ?? 200],
@@ -808,6 +820,14 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
           laterPartners.payload.code,
           laterPartners.payload.error,
           laterPartners.payload.details?.recordedFrom,
+        ],
+        [
+          latePartners.status,
+          latePartners.payload.code,
+          latePartners.payload.error,
+          latePartners.payload.details?.reason,
+          latePartners.payload.details?.firstIncomeOrExpense,
+          latePartners.payload.details?.partnersFrom,
         ],
         (VIEW_ROUTES as readonly string[]).includes('form-1065-summary'),
         VIEWER_VIEWS.has('form-1065-summary'),
@@ -834,6 +854,14 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
           'BUSINESS_RULE_VIOLATION',
           "This partnership's partners are recorded from 2026-01-01, so the year to 2025-12-31 has no one for its result to go to. The owner records them from that year's start first: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day.",
           '2026-01-01',
+        ],
+        [
+          422,
+          'BUSINESS_RULE_VIOLATION',
+          'The books have income or expense from 2025-01-15, but partners are recorded only from 2025-03-01, so what came before has no one to share it. The owner records them from 2025-01-15 or earlier: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day.',
+          'CLOSING_PARTNERS_LATE',
+          '2025-01-15',
+          '2025-03-01',
         ],
         true,
         true,
