@@ -622,6 +622,11 @@ test('core r116d (core-verify r83 S4-1): the scan’s matcher flags an unread ar
     'art. 5 okólnika 91/2026',
     'art. 5 okólnika nr 91/2026',
     'Art. 5 okólnika 91/2026',
+    // core r130 (core-verify r102 S4s): a later list number of three
+    // digits is an article; Polish typed without its diacritic.
+    'Circular 91/2026 Art. 4, 105',
+    'art. 5 okolnika 91/2026',
+    'art. 5 okolnika nr 91/2026',
   ];
   const passed = [
     'Circular 91/2026',
@@ -654,6 +659,7 @@ test('core r116d (core-verify r83 S4-1): the scan’s matcher flags an unread ar
     // core r129 (core-verify r100 S4-1..3): the read clause article-first
     // in Polish; a semicolon ends the citation; a year isn't an article.
     'art. 4 okólnika nr 91/2026',
+    'art. 4 okolnika nr 91/2026',
     'Circular 91/2026 Art. 4; see Art. 5 of the guide',
     'Circular 91/2026 Art. 4, 2026 invoices',
     'Circular 91/2026 Art. 4 and 2026 rules',
