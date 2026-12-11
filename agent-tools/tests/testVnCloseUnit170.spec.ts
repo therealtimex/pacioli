@@ -34,6 +34,7 @@ import {
   getApproval,
   requestApproval,
 } from '../approvals';
+import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch, describeBatch, getBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -240,6 +241,50 @@ test('a cost posted after drafting: costs and the result out of date; revenue re
     undefined,
     'the result: its own reason'
   );
+  t.end();
+});
+
+const listed = async (query: Record<string, string>) =>
+  (
+    (await handleApprovalsRequest(
+      {
+        method: 'GET',
+        query,
+        body: undefined,
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      } as Any,
+      { getFyo: () => v }
+    )) as { payload: Any }
+  ).payload;
+
+test('core-dev’s r170 reading (1): the Approvals lists (single and kind=all) read the close as one unit too, as its page does (core r126: list = page)', async (t) => {
+  const pending = ['income', 'expense', 'result'].map((p) => ids[p]);
+  for (const q of [{}, { kind: 'all' }] as Record<string, string>[]) {
+    const p = await listed(q);
+    const rows = (p.approvals ?? p.requests) as Any[];
+    const row = (id: string) => rows.find((r) => r.id === id);
+    t.deepEqual(
+      [
+        row(ids.income)?.effectiveStatus,
+        row(ids.income)?.closingStale?.otherEntry,
+        (row(ids.income)?.closingStale?.closeApprovals ?? []).map(
+          (c: Any) => c.id
+        ),
+        row(ids.expense)?.effectiveStatus,
+        row(ids.expense)?.closingStale?.otherEntry,
+      ],
+      [
+        'stale',
+        { name: String(d.expense.name), entry: 'expense' },
+        pending,
+        'stale',
+        undefined,
+      ],
+      `${JSON.stringify(
+        q
+      )}: revenue out of date naming the costs entry, the three pending; costs its own`
+    );
+  }
   t.end();
 });
 
