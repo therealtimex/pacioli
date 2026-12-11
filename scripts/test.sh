@@ -124,7 +124,7 @@
 # testVnYearStartTypes111 (#110, core r111).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=392
+MIN_SPEC_FILES=393
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
