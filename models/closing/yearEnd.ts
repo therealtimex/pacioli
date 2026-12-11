@@ -66,6 +66,7 @@ import { getPeriodLock } from 'models/closing/periodLock';
 import { calendarDateString } from 'models/posting/postingContent';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 import {
+  assertGuaranteedLinesClose,
   assertPartnersRecorded,
   assertSplitCurrent,
   isPartnerAccount,
@@ -975,6 +976,9 @@ export async function assertPartnershipClosePostable(doc: Doc): Promise<void> {
     .map((a) => a.name);
   const year = await movements(fyo, names, fromDate, date);
   const profit = [...year.values()].reduce((s, v) => s.sub(v), fyo.pesa(0));
+  await asClosing(() =>
+    assertGuaranteedLinesClose(doc, { yearFrom: fromDate, toDate: date })
+  );
   await asClosing(() =>
     assertSplitCurrent(doc, {
       yearFrom: fromDate,
