@@ -774,16 +774,25 @@ test('other countries: the close, its drafts and its batch byte for byte as befo
       name,
     })),
   });
+  const check = await U.read('get_period_close_check', {
+    fromDate: '2026-12-01',
+    toDate: '2026-12-31',
+  });
+  // core2 r164 added yearEnd.fiscalYearStart (the year by both dates); the
+  // rest is pinned byte for byte as before.
+  t.equal(
+    check.yearEnd?.fiscalYearStart,
+    '2026-01-01',
+    'r164: fiscalYearStart'
+  );
+  const { fiscalYearStart: _added, ...yearEndBefore } = check.yearEnd ?? {};
   const record = JSON.stringify(
     {
       close,
       batchHash: req.batch.batchHash ?? null,
       items: req.batch.documents ?? req.batch.items ?? null,
       lines: await Promise.all(draftNames(close).map((n) => U.jeRows(n))),
-      check: await U.read('get_period_close_check', {
-        fromDate: '2026-12-01',
-        toDate: '2026-12-31',
-      }),
+      check: { ...check, yearEnd: yearEndBefore },
     },
     null,
     1

@@ -1591,8 +1591,11 @@ test('r134 item 0: a US company whose books start with an Opening Entry: get_per
     [true, '100000000.00', '5000000.00', 1],
     'the opening is the entry; the year is the sale'
   );
+  // core2 r164 added yearEnd.fiscalYearStart; the rest as recorded.
+  t.equal(check.yearEnd.fiscalYearStart, '2026-01-01', 'r164: fiscalYearStart');
+  const { fiscalYearStart: _added, ...yearEndBefore } = check.yearEnd;
   t.equal(
-    JSON.stringify(check),
+    JSON.stringify({ ...check, yearEnd: yearEndBefore }),
     JSON.stringify(US_CLOSE_CHECK),
     'the whole answer, as recorded at a5689b8b'
   );
