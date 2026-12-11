@@ -751,6 +751,21 @@ test('agent r218 (r202 S4-3; Product/UX words-r218): method names match whatever
     ],
     'no exact match among several: refused, naming both, never picked'
   );
+  // agent r218b (verifier r173 S3-1): card clearing, r202 S4-3's own field.
+  const before2 = await methods(f);
+  const card = await fails(f, {
+    cardClearing: { on: true, method: 'TILL FLOAT' },
+  });
+  t.deepEqual(
+    [card.details?.field, card.details?.reason, card.message, await methods(f)],
+    [
+      'cardClearing.method',
+      'METHOD_AMBIGUOUS',
+      'cardClearing.method: "TILL FLOAT" matches two methods, "till float" (card) and "Till Float" (cash). Name the one you mean exactly as it\'s written. Nothing was changed.',
+      before2,
+    ],
+    'card clearing too: refused, naming both, no third spelling made'
+  );
   t.end();
 });
 
