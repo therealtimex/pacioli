@@ -342,6 +342,44 @@ export class ShareAllocationError extends Error {
 }
 
 /**
+ * tools r173 (Product/UX words-r163b Q2, PRODUCTUX-r172.md S2): the days
+ * no one held a share, as they are, not the range's: one run "from X to
+ * Y", a single day "on X", runs joined "A, B and C", the count in
+ * brackets. The owner records them for those days (the shareholding card
+ * has its own way out when a change can't be dated that early).
+ */
+function daysWithoutWords(stretches: ShareDaysOver['stretches']): string {
+  const runs: { fromDate: string; toDate: string; days: number }[] = [];
+  for (const st of stretches) {
+    if (st.totalShares > 0) continue;
+    const last = runs[runs.length - 1];
+    if (last && addDays(last.toDate, 1) === st.fromDate) {
+      last.toDate = st.toDate;
+      last.days += st.days;
+    } else
+      runs.push({ fromDate: st.fromDate, toDate: st.toDate, days: st.days });
+  }
+  const words = runs.map((r) =>
+    r.fromDate === r.toDate
+      ? `on ${r.fromDate}`
+      : `from ${r.fromDate} to ${r.toDate}`
+  );
+  const joined =
+    words.length <= 1
+      ? words.join('')
+      : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+  const days = runs.reduce((t, r) => t + r.days, 0);
+  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)} (${days} ${
+    days === 1 ? 'day' : 'days'
+  }), no shareholder held shares, so ${
+    // tools r173b (Product/UX r173 S4): one day is "that day".
+    days === 1 ? "that day's" : "those days'"
+  } part would go to no one. The owner records the shareholders for ${
+    days === 1 ? 'that day' : 'those days'
+  } in Settings.`;
+}
+
+/**
  * An amount in cents (K-1 box 1: page 1 line 22) split per share, per day
  * over the range; the parts add up to the amount exactly. Refused when a
  * day of the range has no shareholder: its share would go to no one.
@@ -361,7 +399,7 @@ export function allocateByShareDays(
   if (x.daysWithoutShares)
     throw new ShareAllocationError(
       'DAYS_WITHOUT_SHARES',
-      `On ${x.daysWithoutShares} day(s) from ${fromDate} to ${toDate} no shareholder held shares, so those days' part would go to no one. Record the shareholders from the year's first day.`
+      daysWithoutWords(x.stretches)
     );
   const parts = [...x.f]
     .sort(([a], [b]) => a.localeCompare(b))
