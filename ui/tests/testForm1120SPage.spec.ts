@@ -1120,6 +1120,51 @@ test('ui r163 (Product/UX, the preparer titles): every item the view can send ha
   s.unmount();
 });
 
+test('ui r163b (verifier’s milestone S2): the year’s shareholders not all recorded: k1 null; the page renders, the view’s sentence in the K-1s’ place, for the owner and a viewer', async (t) => {
+  const note =
+    'No shareholders are recorded for this year: the owner records them in Settings; the K-1s come then.';
+  const noK1: Form1120S = { ...FORM_1120S_CORP, k1: null, k1Note: note };
+  for (const who of ['owner', 'viewer'] as const) {
+    as(who);
+    const page = await mountPage(PAGE, {
+      route: '/form-1120-s?taxYear=2025',
+      mocks: mocks(() => ({ form1120s: noK1 })),
+    });
+    try {
+      const box = page.one('form-1120-s-k1');
+      const none = page.one('form-1120-s-k1-none');
+      t.deepEqual(
+        [
+          !!page.one('form-1120-s-sheet'),
+          !!page.one('form-1120-s-preparer'),
+          !!box,
+          flat(none),
+          none?.props.lang,
+          allNodes(box!).filter((n) => n.props['data-shareholder']).length,
+          page.one('form-1120-s-k1-note'),
+        ],
+        [true, true, true, note, 'en', 0, null],
+        `${who}: the sheet whole; the K-1s’ place says the view’s sentence once, in English; no K-1 blocks`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  const s = await sheet();
+  t.deepEqual(
+    [
+      allNodes(byTest(s.root, 'form-1120-s-k1')!).filter(
+        (n) => n.props['data-shareholder']
+      ).length,
+      byTest(s.root, 'form-1120-s-k1-none') ?? null,
+      flat(byTest(s.root, 'form-1120-s-k1-note')),
+    ],
+    [FORM_1120S_CORP.k1!.length, null, FORM_1120S_CORP.k1Note],
+    'with K-1s: the blocks and the note, as before'
+  );
+  s.unmount();
+});
+
 test('ui r161: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();

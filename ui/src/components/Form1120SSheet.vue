@@ -708,10 +708,26 @@ function onPlace(place: string, amount: string) {
       </p>
     </section>
 
-    <section v-if="f.k1.length" class="space-y-2" data-test="form-1120-s-k1">
+    <!--
+      ui r163b: k1 is null while the year's shareholders aren't all recorded;
+      the view's k1Note, in English, says why, in the K-1s' place.
+    -->
+    <section
+      v-if="f.k1 === null || f.k1.length"
+      class="space-y-2"
+      data-test="form-1120-s-k1"
+    >
       <h2 class="text-lg font-semibold">{{ t('f1120s.k1Title') }}</h2>
+      <p
+        v-if="f.k1 === null"
+        class="text-sm wrap-anywhere"
+        lang="en"
+        data-test="form-1120-s-k1-none"
+      >
+        {{ f.k1Note }}
+      </p>
       <Card
-        v-for="k in f.k1"
+        v-for="k in f.k1 ?? []"
         :key="k.shareholder"
         as="div"
         class="p-3 sm:p-4 space-y-1"
@@ -740,6 +756,7 @@ function onPlace(place: string, amount: string) {
         </p>
       </Card>
       <p
+        v-if="f.k1 !== null"
         class="text-xs text-text-muted wrap-anywhere"
         lang="en"
         data-test="form-1120-s-k1-note"
