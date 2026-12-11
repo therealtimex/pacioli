@@ -47,6 +47,7 @@ import {
   partnershipSplit,
   PartnershipCloseRefusal,
   PartnershipSplit,
+  SplitPartner,
 } from 'models/closing/partnershipClose';
 import { largestRemainder, q, Q } from 'models/ownership/dayShares';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
@@ -213,6 +214,80 @@ interface Row {
   /** Cents, debit − credit. */
   dr: bigint;
   referenceName: string;
+}
+
+/**
+ * Product/UX r163 S2: the K-1's note is P2's close words for the partner
+ * (the books' result, their share, the year's drawings, the capital change),
+ * the same before and after the close. P2 reads drawings from the account,
+ * which the close empties, so the last two sentences are rebuilt from the
+ * year's own drawings: a copy of partnerWords' tail
+ * (models/closing/partnershipClose.ts), until core2's excludeReferences
+ * lands (core-dev-2, after r153). Before the close the drawings agree and
+ * the words are P2's, unchanged (pinned against the close draft).
+ */
+function k1Note(
+  p: SplitPartner | undefined,
+  box1: bigint,
+  drawn: bigint,
+  basis: 'profit' | 'loss'
+): string | null {
+  if (!p) return null;
+  let words = p.words;
+  if (drawn !== p.drawings) {
+    const tail = ` ${drawingWords(p.drawings)} ${capitalWords(
+      p.amount,
+      p.drawings
+    )}`;
+    if (words.endsWith(tail))
+      words = `${words.slice(0, -tail.length)} ${drawingWords(
+        drawn
+      )} ${capitalWords(p.amount, drawn)}`;
+  }
+  if (box1 !== p.amount)
+    words += ` Box 1 is their share of page 1 line 23, ${fmt(box1)}; the ${fmt(
+      p.amount
+    )} here is their share of the books' net ${
+      basis === 'loss' ? 'loss' : 'income'
+    }, as item L uses.`;
+  return words;
+}
+
+/** partnerWords' drawings sentence (P2, words-p2 §1). */
+function drawingWords(d: bigint): string {
+  return d > 0n
+    ? `Their drawings of ${fmt(d)} close to their capital.`
+    : d < 0n
+    ? `Their drawings end the year with a credit of ${fmt(
+        -d
+      )}, which closes to their capital.`
+    : 'No drawings this year.';
+}
+
+/** partnerWords' capital-change sentence (P2, words-p2 §1). */
+function capitalWords(a: bigint, d: bigint): string {
+  const change = a - d;
+  if (change > 0n)
+    return `Their capital goes up by ${fmt(change)}: ${
+      d === 0n
+        ? 'their share'
+        : d > 0n
+        ? 'their share, less their drawings'
+        : 'their share and the credit on their drawings'
+    }.`;
+  if (change < 0n)
+    return `Their capital goes down by ${fmt(-change)}: ${
+      a < 0n && d === 0n
+        ? 'their share of the loss'
+        : a < 0n
+        ? 'their share of the loss and their drawings'
+        : a === 0n
+        ? 'their drawings'
+        : `their share of ${fmt(a)}, less their drawings of ${fmt(d)}`
+    }.`;
+  return a === 0n && d === 0n
+    ? "Their capital doesn't change."
+    : "Their capital doesn't change: their share and their drawings are equal.";
 }
 
 async function rowsOn(
@@ -656,7 +731,16 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
   const startBy = new Map<string, bigint>();
   const endBy = new Map<string, bigint>();
   let closedInYear = false;
+  // Product/UX r163 S2: the year's drawings from the year's rows, the
+  // closing entry left out, so the K-1 note reads the same after the close.
+  const drawnBy = new Map<string, bigint>();
   for (const r of capRows) {
+    if (
+      r.account === PARTNERS_DRAWINGS &&
+      r.date >= fromDate &&
+      !closing.has(r.referenceName)
+    )
+      drawnBy.set(r.party, (drawnBy.get(r.party) ?? 0n) + r.dr);
     const credit = -r.dr;
     if (r.date < fromDate)
       startBy.set(r.party, (startBy.get(r.party) ?? 0n) + credit);
@@ -769,7 +853,12 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
         (endBy.get(party) ?? 0n) + (closedInYear ? 0n : currentYear);
       const atStart = shareAt(startDay, party);
       const atEnd = shareAt(toDate, party);
-      const splitWords = box1.partners.find((p) => p.party === party)?.words;
+      const note = k1Note(
+        books.partners.find((p) => p.party === party),
+        box1.partners.find((p) => p.party === party)?.amount ?? 0n,
+        drawnBy.get(party) ?? 0n,
+        books.basis
+      );
       return {
         partner: party,
         partnerType: type,
@@ -809,7 +898,7 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
             ? null
             : "The year isn't closed yet: the year's income is their share as the close would make it.",
         },
-        note: splitWords ?? null,
+        note,
       };
     });
   // Item J's capital share: over the partners' capital, start and end.

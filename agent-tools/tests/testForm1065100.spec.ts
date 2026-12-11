@@ -180,6 +180,14 @@ async function example(more: { interest?: boolean } = {}) {
 test("tools r163 pin 1, the issue's example: A 30,000 + 20,000 guaranteed, 14A 50,000, 19A 25,000; B 20,000; item L adds to line 21", async (t) => {
   await example();
   const r = await summary();
+  const plan = (await planYearEndClosing(fyo, { toDate: '2025-12-31' })) as Any;
+  t.deepEqual(
+    [cardOf(r, A).note, cardOf(r, B).note],
+    [A, B].map(
+      (x) => plan.partners.partners.find((y: Any) => y.party === x).words
+    ),
+    'r163b: box 1 equals the share, so the note is the close draft’s words alone'
+  );
   t.deepEqual(
     [
       p1Of(r, '10'),
@@ -314,9 +322,30 @@ test('tools r163 pin 5 (Product/UX S2-2): interest 1,000 and a 500 contribution:
     'before the close: 60% of 50,500.00, said'
   );
   const p = await planYearEndClosing(fyo, { toDate: '2025-12-31' });
+  const drafted = (p as Any).partners.partners.find(
+    (x: Any) => x.party === A
+  ).words;
+  const BOX1 =
+    " Box 1 is their share of page 1 line 23, 30,000.00; the 30,300.00 here is their share of the books' net income, as item L uses.";
+  t.equal(
+    cardOf(before, A).note,
+    drafted + BOX1,
+    "Product/UX r163 S2: the note is the close draft's words, then the box 1 sentence"
+  );
+  t.ok(
+    /30,300\.00 of the year's profit of 50,500\.00\. Their drawings of 25,000\.00 close to their capital\. Their capital goes up by 5,300\.00/.test(
+      drafted
+    ),
+    drafted
+  );
   const [name] = await draftClosingEntries(fyo, p);
   await (await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name)).submit();
   const after = await summary();
+  t.deepEqual(
+    [cardOf(after, A).note, cardOf(after, B).note],
+    [cardOf(before, A).note, cardOf(before, B).note],
+    'after the close: the same words, drawings named (Product/UX r163 S2)'
+  );
   t.deepEqual(
     [
       boxOf(after, A, '1'),
