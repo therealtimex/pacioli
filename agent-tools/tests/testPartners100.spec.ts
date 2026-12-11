@@ -36,7 +36,11 @@ import { toAgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { SPLIT_METHOD_NOTE as SPLIT_METHOD_NOTE_MODELS } from 'models/partnership/partners';
 import { setPartnerShares, withdrawPartnerShares } from '../partners';
-import { setOrganizationType } from '../organizationType';
+import {
+  organizationTypeRequestWords,
+  setOrganizationType,
+} from '../organizationType';
+import { organizationTypeOn } from 'models/organizationType';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -613,6 +617,41 @@ test('L-3: into or out of a partnership only while nothing is posted ("a new com
     true,
     'nothing posted: a C corporation becomes a partnership'
   );
+  // r115b (core-verify r78 S3-3, the lead's (a)): from the books' start,
+  // so the whole of the books is the partnership's.
+  t.equal(
+    changed.effectiveFrom,
+    '2025-01-01',
+    'from the books’ start (2025-01-01), not today'
+  );
+  t.equal(
+    (await organizationTypeRequestWords(fresh, changed)).words,
+    "Changed to Partnership or multi-member LLC from 2025-01-01, the day this company's books begin: nothing is posted yet, so all of its books are the partnership's. The owner records the partners from the day the partnership starts.",
+    'the words'
+  );
+  t.equal(
+    await organizationTypeOn(fresh, '2025-01-02'),
+    'partnership',
+    'a partnership on 2025-01-02'
+  );
+  const early = (await record(
+    fresh,
+    '2025-01-01',
+    table([A, '50'], [B, '50'])
+  )) as Any;
+  t.equal(early.changed, true, 'partners recorded from 2025-01-01');
+  const backdated = await refusal(
+    entry(fresh, '2025-01-02', PARTNERS_CAPITAL, undefined, 1000, true)
+  );
+  t.equal(
+    backdated?.reason,
+    'PARTNER_NOT_NAMED',
+    'a back-dated row on Partners’ Capital needs its partner'
+  );
+  const named = await refusal(
+    entry(fresh, '2025-01-02', PARTNERS_CAPITAL, A, 1000, true)
+  );
+  t.equal(named, null, 'and posts naming one');
   const notYet = await refusal(
     record(c, '2025-03-01', table([A, '60'], [B, '40']))
   );
