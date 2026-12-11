@@ -132,6 +132,12 @@ export interface EInvoiceEntry {
   state: EInvoiceState | string;
   reason: EInvoiceReason | string | null;
   reasonText: string | null;
+  /**
+   * tools r156 (ui r158a): with reason `no-symbol`, why the template and
+   * series it was approved with make no symbol: `templateMissing`,
+   * `seriesMissing`, `template`, `templateDigit`, `seriesLength`.
+   */
+  symbolIssues?: string[];
   issue: EInvoiceIssue | null;
 }
 
@@ -210,6 +216,46 @@ export function unknownCauseKey(message: string | null | undefined): string {
   return `einv.unknownCause.${cause}`;
 }
 
+/** tools r156's faults of a signed pair that the page words (ui r158a). */
+const HELD_FAULTS = ['template', 'templateDigit', 'seriesLength'] as const;
+
+/**
+ * ui r158a (tools r156, Product/UX r158 S2, words-r156): an invoice approved
+ * with a template and series that make no symbol is never sent. In the
+ * session's words from `symbolIssues`: what was missing or wrong when it was
+ * approved, that setting the pair now doesn't change it, what the owner does
+ * (Settings, then cancel and draft a new one in its place; for a credit
+ * note, its invoice's e-invoice stays issued), and that anything approved
+ * but not posted yet goes stale when the pair changes.
+ */
+export function noSymbolWords(
+  e: Pick<EInvoiceEntry, 'kind' | 'symbolIssues'>,
+  t: (key: string, params?: Record<string, string>) => string
+): string {
+  const issues = e.symbolIssues ?? [];
+  const noSeries = issues.includes('seriesMissing');
+  const noTemplate = issues.includes('templateMissing');
+  const faults = HELD_FAULTS.filter((f) => issues.includes(f));
+  const head =
+    noSeries && noTemplate
+      ? t('einv.noSymbol.both')
+      : noSeries
+      ? t('einv.noSymbol.series')
+      : noTemplate
+      ? t('einv.noSymbol.template')
+      : faults.length
+      ? t('einv.noSymbol.pair', {
+          faults: faults.map((f) => t(`einv.noSymbol.fault.${f}`)).join('; '),
+        })
+      : t('einv.reason.no-symbol');
+  const redo = t(
+    e.kind === 'adjusting'
+      ? 'einv.noSymbol.redoCreditNote'
+      : 'einv.noSymbol.redo'
+  );
+  return [head, redo, t('einv.noSymbol.stale')].join(' ');
+}
+
 /**
  * ui r146: why an invoice isn't issued, in the session's words. A credit
  * note (`kind` adjusting) has its own words where its reason means
@@ -217,10 +263,11 @@ export function unknownCauseKey(message: string | null | undefined): string {
  * note); a reason the page doesn't know reads as the server's reasonText.
  */
 export function reasonWords(
-  e: Pick<EInvoiceEntry, 'reason' | 'reasonText' | 'kind'>,
-  t: (key: string) => string
+  e: Pick<EInvoiceEntry, 'reason' | 'reasonText' | 'kind' | 'symbolIssues'>,
+  t: (key: string, params?: Record<string, string>) => string
 ): string {
   if (!e.reason) return '';
+  if (e.reason === 'no-symbol') return noSymbolWords(e, t);
   if (e.kind === 'adjusting') {
     const own = `einv.reasonAdjusting.${e.reason}`;
     const w = t(own);

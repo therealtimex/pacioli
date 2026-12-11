@@ -14,6 +14,11 @@ import {
   savedWords,
 } from '../src/lib/einvoiceSettings';
 import type { EInvoiceSettings } from '../src/lib/einvoiceSettings';
+import {
+  EINVOICE_REASONS,
+  noSymbolWords,
+  reasonWords,
+} from '../src/lib/einvoices';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -850,6 +855,92 @@ test('ui r158 9: every new word in en, vi and pl, with the same placeholders', (
       ),
       `${lang}: the e-invoice page no longer says no page sets the pair`
     );
+  t.end();
+});
+
+test('ui r158a 10 (tools r156): an invoice approved with no symbol, in the session’s words from symbolIssues; a credit note’s way out; never the server’s English', (t) => {
+  t.ok(
+    EINVOICE_REASONS.includes('no-symbol' as never),
+    'no-symbol is one of the reasons the page words'
+  );
+  for (const lang of LANGS) {
+    // As the page's t: a key with no words reads as the key.
+    const T = ((k: string, p?: Record<string, string>) =>
+      words(lang)[k] === undefined ? k : tr(lang)(k, p)) as Any;
+    const redo = T('einv.noSymbol.redo');
+    const redoCn = T('einv.noSymbol.redoCreditNote');
+    const stale = T('einv.noSymbol.stale');
+    const of = (symbolIssues: string[] | undefined, kind = 'original') =>
+      reasonWords(
+        {
+          reason: 'no-symbol',
+          reasonText: 'server English words',
+          kind,
+          symbolIssues,
+        },
+        T
+      );
+    t.deepEqual(
+      [
+        of(['seriesMissing']),
+        of(['templateMissing']),
+        of(['templateMissing', 'seriesMissing']),
+        of(['templateDigit']),
+        of(['template', 'seriesLength']),
+        of(undefined),
+        of(['seriesMissing'], 'adjusting'),
+      ],
+      [
+        [T('einv.noSymbol.series'), redo, stale].join(' '),
+        [T('einv.noSymbol.template'), redo, stale].join(' '),
+        [T('einv.noSymbol.both'), redo, stale].join(' '),
+        [
+          T('einv.noSymbol.pair', {
+            faults: T('einv.noSymbol.fault.templateDigit'),
+          }),
+          redo,
+          stale,
+        ].join(' '),
+        [
+          T('einv.noSymbol.pair', {
+            faults: `${T('einv.noSymbol.fault.template')}; ${T(
+              'einv.noSymbol.fault.seriesLength'
+            )}`,
+          }),
+          redo,
+          stale,
+        ].join(' '),
+        [T('einv.reason.no-symbol'), redo, stale].join(' '),
+        [T('einv.noSymbol.series'), redoCn, stale].join(' '),
+      ],
+      `${lang}: no series; no template; neither; a joined digit; two faults; no codes sent; a credit note`
+    );
+    t.notOk(
+      [of(['seriesMissing']), of(['templateDigit'])].some((x) =>
+        /server English|\{|einv\./.test(x)
+      ),
+      `${lang}: no server English, no placeholders, no keys`
+    );
+    t.equal(
+      noSymbolWords({ kind: 'original', symbolIssues: ['seriesMissing'] }, T),
+      of(['seriesMissing']),
+      `${lang}: reasonWords hands no-symbol to noSymbolWords`
+    );
+  }
+  const en = words('en');
+  const keys = Object.keys(en).filter(
+    (k) => k.startsWith('einv.noSymbol.') || k === 'einv.reason.no-symbol'
+  );
+  t.equal(keys.length, 11, 'eleven words (ui r158a)');
+  const ph = (x: string) => (x.match(/\{\w+\}/g) ?? []).sort().join(',');
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    t.deepEqual(
+      keys.filter((k) => !m[k] || ph(m[k]) !== ph(en[k]) || m[k] === en[k]),
+      [],
+      `${lang}: every key, the same placeholders, translated`
+    );
+  }
   t.end();
 });
 

@@ -578,7 +578,17 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
         words('vi')[
           reason === 'draft' ? 'einv.state.notYet' : 'einv.state.not-issued'
         ],
-        words('vi')[`einv.reason.${reason}`],
+        // ui r158a (tools r156): no-symbol is built from symbolIssues
+        // (testUiR158 10), then the way out and the stale sentence.
+        reason === 'no-symbol'
+          ? [
+              'einv.reason.no-symbol',
+              'einv.noSymbol.redo',
+              'einv.noSymbol.stale',
+            ]
+              .map((k) => words('vi')[k])
+              .join(' ')
+          : words('vi')[`einv.reason.${reason}`],
       ],
       `not issued (${reason}): the reason in the session’s words (vi)`
     );
