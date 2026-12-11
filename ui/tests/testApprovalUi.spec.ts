@@ -18924,7 +18924,7 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
           // restrictions is a nonprofit pack company's only; #109 (ui r141):
           // the VAT return a Vietnamese company's; issue 99: Schedule C a US
           // sole proprietor's; issue 112: Household books a household
-          // business's.
+          // business's; issue 102 (ui r159): Form 1120 a US C corporation's.
           reports
             .children!.filter(
               (l) =>
@@ -18933,6 +18933,7 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
                 !l.pack &&
                 !l.vietnam &&
                 !l.soleProprietor &&
+                !l.cCorporation &&
                 !l.household
             )
             .map((l) => l.to),

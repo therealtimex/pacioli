@@ -633,6 +633,8 @@ async function paidOverDeclared(
     party: string | null;
     amount: bigint;
     at: { date: string; referenceName: string } | null;
+    /** tools r162: what each of the party's entries paid on it, by entry. */
+    paidIn?: Map<string, bigint>;
   }[]
 > {
   if (!shareholders.size) return [];
@@ -720,7 +722,18 @@ async function paidOverDeclared(
   for (const [k, by] of steps) {
     const [account, party] = k.split('\u0000');
     const { balance, at } = lastInto(by.values());
-    if (balance < 0n) out.push({ account, party, amount: -balance, at });
+    if (balance < 0n)
+      out.push({
+        account,
+        party,
+        amount: -balance,
+        at,
+        paidIn: new Map(
+          [...by.values()]
+            .filter((e) => e.net < 0n)
+            .map((e) => [e.referenceName, -e.net] as const)
+        ),
+      });
   }
   const left = new Map(
     [...unnamed].map(([a, v]) => [a, v > 0n ? v : 0n] as const)
@@ -778,6 +791,81 @@ async function paidOverDeclared(
   ];
 }
 
+/**
+ * tools r162 (Product/UX's S3 on their r146b loan ruling): a shareholder
+ * whose side of a shared shareholder account (a liability not named for
+ * distributions payable, not trade payables or a tax account) ends the year
+ * in debit owes it: a loan to the shareholder (Schedule L line 7), never a
+ * distribution. `at` is the entry that last took it into debit; none when
+ * it was in debit at the year's start and stayed there.
+ */
+async function shareholderLoans(
+  fyo: Fyo,
+  chart: CorpChart,
+  { fromDate, toDate }: { fromDate: string; toDate: string },
+  shareholders: ReadonlySet<string>
+): Promise<
+  {
+    account: string;
+    party: string;
+    amount: bigint;
+    at: string | null;
+  }[]
+> {
+  if (!shareholders.size) return [];
+  const accounts = [...chart.values()]
+    .filter(
+      (a) =>
+        !a.isGroup &&
+        a.rootType === 'Liability' &&
+        a.accountType !== 'Payable' &&
+        a.accountType !== 'Tax' &&
+        !DISTRIBUTIONS_PAYABLE_WORDS.test(a.name)
+    )
+    .map((a) => a.name);
+  if (!accounts.length) return [];
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['account', 'party', 'debit', 'credit', 'date', 'referenceName'],
+    filters: {
+      reverted: false,
+      account: ['in', accounts],
+      party: ['in', [...shareholders]],
+      date: ['<', dayAfter(toDate)],
+    },
+  })) as Record<string, unknown>[];
+  // Per account and shareholder, each entry's net (credit − debit), by day.
+  const steps = new Map<string, Map<string, { date: string; net: bigint }>>();
+  for (const r of rows) {
+    const k = `${String(r.account)}\u0000${String(r.party)}`;
+    const date = ledgerDay(r.date);
+    const e = `${date}\u0000${String(r.referenceName)}`;
+    const by = steps.get(k) ?? new Map<string, { date: string; net: bigint }>();
+    const x = by.get(e) ?? { date, net: 0n };
+    x.net +=
+      toCents(Number(r.credit ?? 0).toFixed(2)) -
+      toCents(Number(r.debit ?? 0).toFixed(2));
+    by.set(e, x);
+    steps.set(k, by);
+  }
+  const out: Awaited<ReturnType<typeof shareholderLoans>> = [];
+  for (const [k, by] of steps) {
+    const [account, party] = k.split('\u0000');
+    let balance = 0n;
+    let at: string | null = null;
+    for (const [key, e] of [...by].sort(([x], [y]) => x.localeCompare(y))) {
+      void key;
+      const before = balance;
+      balance += e.net;
+      if (e.date >= fromDate && before >= 0n && balance < 0n) at = e.date;
+    }
+    if (balance < 0n) out.push({ account, party, amount: -balance, at });
+  }
+  return out.sort(
+    (x, y) =>
+      x.party.localeCompare(y.party) || x.account.localeCompare(y.account)
+  );
+}
+
 export async function yearDistributions(
   fyo: Fyo,
   chartOrNull: CorpChart | null,
@@ -795,10 +883,11 @@ export async function yearDistributions(
     { fromDate, toDate },
     (name) => placeLAccount(chart, name, L_FIELD, lKeyOfLine)?.key
   );
+  const holders = new Set((await shareholdingHistory(fyo)).map((r) => r.party));
   const entryParty = await entryParties(
     fyo,
     moves.filter((m) => !m.party).map((m) => m.referenceName),
-    new Set((await shareholdingHistory(fyo)).map((r) => r.party)),
+    holders,
     (account) => chart.get(account)?.rootType === 'Equity'
   );
   const distributions: Distribution[] = [];
@@ -808,6 +897,11 @@ export async function yearDistributions(
     // core2 r153: 'earlier' was paid and counted in an earlier year.
     if (m.kind === 'internal' || m.kind === 'other' || m.kind === 'earlier')
       continue;
+    // tools r162b (Product/UX on verifier-2 r161b S4-1: "naming a
+    // shareholder"): a payment beyond what was declared that names someone
+    // who isn't a shareholder is no distribution; the item lists it as paid
+    // with no shareholder named (verifier-2 r161 S4-3).
+    if (m.paidBeyond && m.party && !holders.has(m.party)) continue;
     // Declared to a payable, not yet paid at the year's end (core2 r139's
     // settledBy.open): made in a later year, so not this year's.
     const open =
@@ -1908,13 +2002,19 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         (x, y) =>
           x.date.localeCompare(y.date) ||
           x.referenceName.localeCompare(y.referenceName)
-      )
-      .map((d, _, all) =>
-        // With more than one, each says how much (case d under r147).
-        all.length > 1
-          ? `${d.referenceName} on ${d.date}, ${formatOwnerAmount(d.amount)}`
-          : `${d.referenceName} on ${d.date}`
       );
+  const listed = (xs: string[]) =>
+    xs.length < 2
+      ? xs.join('')
+      : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+  const CORRECTED =
+    "If a payment was meant for another shareholder, its row's name is corrected and this changes.";
+  // core2 r150's account for a payment beyond with nothing declared.
+  const hasDistAccount = distributionAccounts(chart).some(
+    (n) =>
+      /\b(dividends?|distributions?)\b/i.test(n) &&
+      !DISTRIBUTIONS_PAYABLE_WORDS.test(n)
+  );
   if (overNamed.length)
     forThePreparer.push({
       item: 'distributions-paid-over-declared',
@@ -1922,22 +2022,44 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       amount: fromCents(overNamed.reduce((t, o) => t + o.amount, 0n)),
       note: overNamed
         .map((o) => {
+          const head = `${o.party} was paid ${formatOwnerAmount(
+            o.amount
+          )} more than was declared to them`;
+          const counts = `It counts as ${o.party}'s distribution here. ${CORRECTED}`;
           const cites = beyondOf(o.party, o.account);
-          if (!cites.length && o.at)
-            cites.push(`${o.at.referenceName} on ${o.at.date}`);
-          return cites.length
-            ? `${o.party} was paid ${formatOwnerAmount(
-                o.amount
-              )} more than was declared to them (${o.account}, ${cites.join(
-                '; '
-              )}). It counts as ${
-                o.party
-              }'s distribution here. If the payment was meant for another shareholder, the row's name is corrected and this changes.`
-            : `${o.party} was paid ${formatOwnerAmount(
-                o.amount
-              )} more than was declared to them at the year's start (${
-                o.account
-              }): before this year, so not in this year's line 16d. If the payment was meant for another shareholder, the row's name is corrected and this changes.`;
+          // tools r162 (Product/UX's S4 on core2 r149): one payment, all of
+          // it what's flagged: named simply; otherwise what's still out of
+          // each payment that went beyond what was declared by its day.
+          if (
+            cites.length === 1 &&
+            cites[0].amount === o.amount &&
+            o.paidIn?.get(cites[0].referenceName) === o.amount
+          )
+            return `${head} (${o.account}, ${cites[0].referenceName} on ${cites[0].date}). ${counts}`;
+          // Product/UX words-r162 S3-1: the parts that add up to it.
+          if (cites.length)
+            return `${head} (${o.account}): ${listed(
+              cites.map(
+                (d) =>
+                  `${formatOwnerAmount(d.amount)} of ${d.referenceName} on ${
+                    d.date
+                  }`
+              )
+            )}. ${counts}`;
+          // Product/UX on verifier-2 r161b S4-1 (core2 r150 counts it on
+          // the distributions account): with no such account, nothing
+          // counts, and the item says so.
+          if (o.at && !hasDistAccount)
+            return `${o.party} was paid ${formatOwnerAmount(o.amount)} from ${
+              o.account
+            } (${o.at.referenceName}, ${
+              o.at.date
+            }), and nothing was declared on it. It's in no line here, because the books have no distributions account. If it was a distribution, your preparer counts it in line 16d for ${
+              o.party
+            }; if it wasn't, the entry is moved to the right account.`;
+          if (o.at)
+            return `${head} (${o.account}, ${o.at.referenceName} on ${o.at.date}). ${counts}`;
+          return `${head} at the year's start (${o.account}): before this year, so not in this year's line 16d. ${CORRECTED}`;
         })
         .join(' '),
     });
@@ -1964,6 +2086,50 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         )
         .join(' '),
     });
+  // tools r162 (Product/UX's S3 on their r146b loan ruling): owed by a
+  // shareholder on a shared shareholder account: a loan, listed.
+  const loans = await shareholderLoans(
+    fyo,
+    chart,
+    { fromDate, toDate },
+    new Set(rows.map((r) => r.party))
+  );
+  if (loans.length) {
+    // Product/UX words-r162 (3): where Schedule L shows it, so "L 7" and
+    // the balance sheet agree.
+    const lineWords = (account: string) => {
+      const key = placeLAccount(chart, account, L_FIELD, lKeyOfLine)?.key;
+      const l = key ? table.scheduleL.find((x) => x.keys?.includes(key)) : null;
+      return !l
+        ? 'Schedule L has no line for its account yet: the preparer puts it on line 7.'
+        : l.line === '7'
+        ? 'Schedule L shows it on line 7.'
+        : `Schedule L nets it in line ${l.line} (${l.label}): the preparer moves it to line 7.`;
+    };
+    const dist =
+      distributionAccounts(chart).find((n) => /distribution/i.test(n)) ??
+      distributionAccounts(chart)[0] ??
+      'the distributions account';
+    forThePreparer.push({
+      item: 'shareholder-loans',
+      line: 'L 7',
+      amount: fromCents(loans.reduce((t, l) => t + l.amount, 0n)),
+      note: loans
+        .map(
+          (l) =>
+            `${l.party} owes ${formatOwnerAmount(l.amount)} on ${
+              l.account
+            } at the year's end (${
+              l.at ? `advanced ${l.at}` : 'owed since before the year'
+            }). It's read as a loan to the shareholder, not a distribution. ${lineWords(
+              l.account
+            )} If it was a distribution, the entry is moved to ${dist}, naming ${
+              l.party
+            }.`
+        )
+        .join(' '),
+    });
+  }
   const earlier = f.distributions.filter((d) => d.declaredBefore);
   if (earlier.length)
     forThePreparer.push({
