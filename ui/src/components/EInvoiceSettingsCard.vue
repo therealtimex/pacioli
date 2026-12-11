@@ -7,8 +7,12 @@
  * core before it is saved (ui r158b: the browser keeps no symbol rule of its
  * own; a refusal says which field, in the core's codes). Only the owner
  * opens Settings; with `owner` false the card reads, as a guard.
+ * ui r160 (core r116, words-r160): once the owner changes a field, the core
+ * previews the pair as a save would store and print it, and the card says
+ * it in the session's words under the series (nothing is saved); the
+ * warning above Save then knows C26TAA over a saved CTAA is the same pair.
  */
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { ownerAct } from '../lib/companies';
@@ -16,11 +20,17 @@ import {
   beforeSaveLine,
   einvoiceRefusal,
   formPair,
+  previewLine,
+  previewOnOpen,
+  previewRefuses,
   readLines,
   refusedField,
   savedWords,
 } from '../lib/einvoiceSettings';
-import type { EInvoiceSettings } from '../lib/einvoiceSettings';
+import type {
+  EInvoicePreview,
+  EInvoiceSettings,
+} from '../lib/einvoiceSettings';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -64,26 +74,136 @@ function openForm() {
   error.value = '';
   refused.value = null;
   notice.value = '';
+  resetPreview();
+  openedAs = pairKey();
+  touched = false;
   open.value = true;
+  // Product/UX Q2: a saved pair with an issue, or read otherwise than
+  // stored, is likely why the owner came: said on open.
+  if (previewOnOpen(props.settings)) {
+    settled.value = true;
+    void readPreview();
+  }
   return focus('einv-settings-template');
 }
 function closeForm() {
   open.value = false;
+  resetPreview();
   tried.value = false;
   error.value = '';
   refused.value = null;
   return focus('einv-settings-open');
 }
 
+/* ---- ui r160: the core's preview of the pair on screen ---- */
+/** How long typing pauses before the core is asked (words-r160). */
+const PREVIEW_WAIT_MS = 300;
+const preview = ref<EInvoicePreview | null>(null);
+/**
+ * Product/UX S3-1: a refusal is said once the owner leaves a field (or
+ * presses Save), not at each pause while typing; good news is live.
+ */
+const settled = ref(false);
+/** The line on screen; a refusal while typing keeps the last one. */
+const shown = ref('');
+/** The pair the preview answers for (template and series as typed). */
+const previewFor = ref('');
+/** The pair as typed when asked: the line says that pair, not the field now. */
+const previewTyped = ref<{ template: string | null; series: string | null }>({
+  template: null,
+  series: null,
+});
+const pairKey = () => JSON.stringify([template.value, series.value]);
+/** The pair the form opened with: filling it in isn't the owner's change. */
+let openedAs = '';
+let touched = false;
+let asked = 0;
+let timer: ReturnType<typeof setTimeout> | null = null;
+function resetPreview() {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  asked++;
+  preview.value = null;
+  previewFor.value = '';
+  settled.value = false;
+  shown.value = '';
+}
+/** Leaving a field: a refusal may be said now, without waiting. */
+function leaveField() {
+  if (!open.value) return;
+  settled.value = true;
+  if (timer) {
+    clearTimeout(timer);
+    void readPreview();
+  }
+}
+async function readPreview() {
+  timer = null;
+  const mine = ++asked;
+  const key = pairKey();
+  const typed = formPair(template.value, series.value);
+  try {
+    const out = await api.einvoicePreview(token(), {
+      template: template.value,
+      series: series.value,
+    });
+    // An answer for an older pair, or after the form closed: dropped.
+    if (mine !== asked || !open.value) return;
+    preview.value = out.settings.einvoicePreview ?? null;
+    previewFor.value = key;
+    previewTyped.value = typed;
+  } catch {
+    // No line; Save still asks the core.
+    if (mine !== asked) return;
+    preview.value = null;
+    previewFor.value = '';
+  }
+}
+// Q2 (words-r160): read after the owner's first change, not on open.
+watch([template, series], () => {
+  if (!open.value || !props.owner) return;
+  if (!touched && pairKey() === openedAs) return;
+  touched = true;
+  settled.value = false;
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => void readPreview(), PREVIEW_WAIT_MS);
+});
+onBeforeUnmount(() => {
+  if (timer) clearTimeout(timer);
+  asked++;
+});
+watch([preview, settled, () => session.lang], () => {
+  const p = preview.value;
+  if (!p) {
+    shown.value = '';
+    return;
+  }
+  if (previewRefuses(p) && !settled.value) return;
+  shown.value = previewLine(p, previewTyped.value, t);
+});
+/** The core's sameness, when it has answered for the pair on screen. */
+const sameAsSaved = computed(() =>
+  preview.value && previewFor.value === pairKey()
+    ? preview.value.sameAsSaved
+    : null
+);
+
 /** The field the last refusal was about (the core's codes). */
 const refused = ref<'template' | 'series' | null>(null);
 const before = computed(() =>
-  beforeSaveLine(props.settings, template.value, series.value, t)
+  beforeSaveLine(
+    props.settings,
+    template.value,
+    series.value,
+    t,
+    sameAsSaved.value
+  )
 );
 const reasonMissing = computed(() => !reason.value.trim());
 
 async function save() {
   tried.value = true;
+  settled.value = true;
   error.value = '';
   refused.value = null;
   notice.value = '';
@@ -163,11 +283,12 @@ async function save() {
             autocomplete="off"
             :aria-describedby="
               refused === 'template'
-                ? 'einv-settings-template-help einv-settings-error'
-                : 'einv-settings-template-help'
+                ? 'einv-settings-template-help einv-settings-preview einv-settings-error'
+                : 'einv-settings-template-help einv-settings-preview'
             "
             :aria-invalid="refused === 'template'"
             data-test="einv-settings-template"
+            @blur="leaveField"
           />
           <HelpText id="einv-settings-template-help">{{
             t('einvSettings.form.templateHelp')
@@ -184,11 +305,12 @@ async function save() {
             autocomplete="off"
             :aria-describedby="
               refused === 'series'
-                ? 'einv-settings-series-help einv-settings-error'
-                : 'einv-settings-series-help'
+                ? 'einv-settings-series-help einv-settings-preview einv-settings-error'
+                : 'einv-settings-series-help einv-settings-preview'
             "
             :aria-invalid="refused === 'series'"
             data-test="einv-settings-series"
+            @blur="leaveField"
           />
           <HelpText
             id="einv-settings-series-help"
@@ -202,6 +324,14 @@ async function save() {
             }}</HelpText
           >
         </div>
+        <p
+          id="einv-settings-preview"
+          class="text-sm"
+          role="status"
+          data-test="einv-settings-preview"
+        >
+          {{ shown }}
+        </p>
         <div class="space-y-1">
           <Label for="einv-settings-reason">{{
             t('companies.act.reason')

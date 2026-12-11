@@ -18,6 +18,7 @@ import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
 import type { CardClearingOn, PayoutAnswer } from './cardClearing';
 import type {
+  EInvoicePreview,
   EInvoiceSettings,
   EInvoiceSettingsRequest,
 } from './einvoiceSettings';
@@ -1014,6 +1015,23 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         'api/approvals/settings'
       ),
 
+    /**
+     * ui r160 (core r116): the e-invoice pair as a save would store and
+     * print it (`settings.einvoicePreview`); nothing is saved. An empty
+     * field is sent empty: cleared.
+     */
+    einvoicePreview: (
+      token: string,
+      pair: { template: string; series: string }
+    ) =>
+      call<{ settings: ApprovalSettings }>(
+        token,
+        'GET',
+        `api/approvals/settings?einvoiceTemplate=${encodeURIComponent(
+          pair.template
+        )}&einvoiceSeries=${encodeURIComponent(pair.series)}`
+      ),
+
     /** #11: change a setting; the core records it as an approver action. */
     setApprovalSettings: (
       token: string,
@@ -1311,6 +1329,8 @@ export interface ApprovalSettings {
    * outside Vietnam (absent from an older server).
    */
   einvoice?: EInvoiceSettings | null;
+  /** ui r160 (core r116): asked with a proposed pair; nothing is saved. */
+  einvoicePreview?: EInvoicePreview | null;
   /**
    * issue 116 (tools r144b on the page): a micro-enterprise's tax group, today
    * or from the day micro takes effect (`asOf`); absent for any other

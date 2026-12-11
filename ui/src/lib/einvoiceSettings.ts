@@ -50,6 +50,28 @@ export interface EInvoiceSettingsRequest extends EInvoiceSettings {
 
 const text = (v: string | null | undefined) => v?.trim() || null;
 
+/**
+ * ui r160 (core r116, words-r160): GET /api/approvals/settings with a
+ * proposed pair answers `einvoicePreview`, the pair as a save would store
+ * and print it. Nothing is saved. `words` is the core's English, used only
+ * for an issue code the card doesn't know.
+ */
+export interface EInvoicePreview {
+  template: string | null;
+  /** As a save would store it (C26TAA and ctaa are CTAA). */
+  series: string | null;
+  /** The series as stored when it differs from the one typed; else null. */
+  seriesStoredAs: string | null;
+  seriesRead: string | null;
+  symbol: string | null;
+  symbolYear: number | null;
+  symbolNext: string | null;
+  symbolIssues: string[];
+  /** Saving it would change nothing. */
+  sameAsSaved: boolean;
+  words: string;
+}
+
 export const TEMPLATE_MISSING = 'EINVOICE_TEMPLATE_MISSING';
 export const SERIES_MISSING = 'EINVOICE_SERIES_MISSING';
 
@@ -197,13 +219,24 @@ export function beforeSaveLine(
   now: EInvoiceSettings,
   template: string,
   series: string,
-  t: T
+  t: T,
+  /**
+   * ui r160 (r158b's gap): the core's answer for this pair, when it has
+   * answered: C26TAA over a saved CTAA is the same pair. null: not yet,
+   * so the typed text is compared.
+   */
+  sameAsSaved: boolean | null = null
 ): string {
   if (now.einvoicing !== 'on') return '';
   const p = formPair(template, series);
   // Cleared or half-filled while on: the core refuses it and says why.
   if (!p.template || !p.series) return '';
-  if (p.template === text(now.template) && p.series === text(now.series))
+  if (sameAsSaved === true) return '';
+  if (
+    sameAsSaved === null &&
+    p.template === text(now.template) &&
+    p.series === text(now.series)
+  )
     return '';
   // ui r158b (Product/UX r158 S3-3): from no symbol to a pair, invoices held
   // for having none (tools r156) aren't released by this.
@@ -271,12 +304,21 @@ export function einvoiceRefusal(
     Array.isArray(d.issues) && d.issues.length ? d.issues : [reason]
   ).filter((i): i is string => REASONS.includes(i as string));
   if (!issues.length) return null;
+  return [...issuesSaid(issues, asked, t), nothing].join(' ');
+}
+
+/** Settings' issue codes in the session's words; [] for an unknown one. */
+function issuesSaid(
+  issues: string[],
+  asked: { template: string | null; series: string | null },
+  t: T
+): string[] {
   // core r113b: both missing while on, one sentence.
   const both =
     issues.includes(TEMPLATE_MISSING) && issues.includes(SERIES_MISSING);
   const tp = asked.template ?? '';
   const sr = asked.series ?? '';
-  const words = both
+  return both
     ? [t('einvSettings.refused.bothMissing')]
     : issues.map((i) =>
         i === TEMPLATE_MISSING
@@ -293,7 +335,100 @@ export function einvoiceRefusal(
             })
           : t('einvSettings.refused.seriesLength', { series: sr })
       );
-  return [...words, nothing].join(' ');
+}
+
+/**
+ * Product/UX S4 on words-r160: "without the year" only when one was typed.
+ * Read from the core's answer, not a symbol rule: the series typed (less
+ * the template in front) is two characters longer than the one stored.
+ */
+function yearTyped(
+  typed: { template: string | null; series: string | null },
+  stored: string
+): boolean {
+  const sr = (typed.series ?? '').trim().toUpperCase();
+  const tp = typed.template ?? '';
+  const bare = tp && sr.startsWith(tp) ? sr.slice(tp.length) : sr;
+  return bare.length === stored.length + 2;
+}
+
+/** Whether a preview is a refusal (Product/UX S3-1: said on leaving a field). */
+export const previewRefuses = (p: EInvoicePreview | null) =>
+  !!p && (p.symbolIssues ?? []).length > 0;
+
+/**
+ * The saved pair has an issue, or is read otherwise than it's stored
+ * (books from before core r116 holding "ctaa" or "C26TAA"): Product/UX Q2,
+ * the line shows when the form opens.
+ */
+export const previewOnOpen = (s: EInvoiceSettings) =>
+  (s.symbolIssues ?? []).length > 0 ||
+  (!!s.seriesRead && s.seriesRead !== (s.series ?? ''));
+
+/**
+ * ui r160 (words-r160): the preview in the session's words, one line:
+ * how the series would be stored, then the refusal, "already saved", the
+ * symbol (and next year's in December) or no symbol; then "Nothing is
+ * saved yet." unless saving changes nothing. An issue code the card doesn't
+ * know: the core's English words, whole. `typed` is the pair on screen.
+ */
+export function previewLine(
+  p: EInvoicePreview,
+  typed: { template: string | null; series: string | null },
+  t: T
+): string {
+  const issues = p.symbolIssues ?? [];
+  if (issues.some((i) => !REASONS.includes(i))) return p.words;
+  const parts: string[] = [];
+  if (p.seriesStoredAs)
+    parts.push(
+      t(
+        yearTyped(typed, p.seriesStoredAs)
+          ? 'einvSettings.preview.storedAsYear'
+          : 'einvSettings.preview.storedAs',
+        { stored: p.seriesStoredAs }
+      )
+    );
+  if (issues.length)
+    parts.push(
+      t('einvSettings.preview.refused'),
+      ...issuesSaid(
+        issues,
+        { template: typed.template, series: typed.series },
+        t
+      )
+    );
+  else if (p.sameAsSaved)
+    parts.push(
+      t('einvSettings.preview.same', {
+        template: p.template ?? '',
+        series: p.series ?? '',
+      })
+    );
+  else if (p.symbol)
+    parts.push(
+      p.symbolNext
+        ? t('einvSettings.preview.symbolNext', {
+            year: p.symbolYear ?? '',
+            symbol: p.symbol,
+            next: p.symbolNext,
+          })
+        : t('einvSettings.preview.symbol', {
+            year: p.symbolYear ?? '',
+            symbol: p.symbol,
+          })
+    );
+  else
+    parts.push(
+      t(
+        p.series
+          ? 'einvSettings.preview.noTemplate'
+          : 'einvSettings.preview.noSeries'
+      )
+    );
+  if (!p.sameAsSaved || issues.length)
+    parts.push(t('einvSettings.preview.nothingYet'));
+  return parts.join(' ');
 }
 
 /** The form field a refusal is about: the first issue's. */

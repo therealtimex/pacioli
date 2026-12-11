@@ -110,6 +110,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'einvoice',
   // task 99 v2 (lead's decision): Schedule C reads like the tax pages.
   'schedule-c',
+  // ui r159 (issue 102, core2 r139e): Form 1120 reads as Schedule C.
+  'form-1120',
   'gst-register',
   'budgets',
   'project-comparison',
@@ -324,6 +326,7 @@ const VIEW_WORDS: Record<string, string> = {
   'payroll-liabilities': 'payrollTaxes.read.liabilities',
   einvoices: 'nav.einvoices',
   'schedule-c-summary': 'nav.scheduleC',
+  'form-1120-summary': 'nav.form1120',
   'gst-register': 'nav.gst',
   bank: 'nav.bank',
   'stock-ledger': 'nav.stockLedger',

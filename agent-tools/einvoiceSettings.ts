@@ -2,7 +2,7 @@
  * #114 (agent r205, team/agent-dev/plan-114-einvoice-settings.md): the
  * e-invoice template (mẫu số) and series (ký hiệu) on AccountingSettings,
  * for a Vietnamese company. Core's save check (guardEInvoiceSymbol,
- * Circular 91/2026 Art. 4) decides what is valid: it is reached by saving,
+ * Circular 91/2026) decides what is valid: it is reached by saving,
  * and its words and codes are answered as they are.
  *
  * Two paths, one rule (the lead, 12-10):
@@ -22,6 +22,7 @@ import {
   einvoiceSeriesYearNote,
   einvoiceSymbolFor,
   SYMBOL_ISSUE_CODE,
+  symbolIssueText,
 } from 'models/einvoice/symbol';
 import { ModelNameEnum } from 'models/types';
 import { recordConfigAudit } from './auditLog';
@@ -111,6 +112,91 @@ export async function einvoiceSettings(
     ),
     einvoicing: on ? 'on' : 'off',
     seriesNote: einvoiceSeriesYearNote(template, series),
+  };
+}
+
+/**
+ * core r116 (Product/UX Q1 on ui r158b; words-r116.md): a proposed pair
+ * answered as a save would store and judge it, with nothing saved and
+ * nothing recorded. A field left undefined keeps the saved one; an empty
+ * one is cleared (ui-dev 1). Issues are codes (the save's), never a
+ * refusal; a pair with issues shows no symbol (Q2).
+ */
+export interface EInvoicePreview {
+  template: string | null;
+  /** As a save would store it (C26TAA and ctaa are CTAA). */
+  series: string | null;
+  /** The series as stored when it differs from the one typed; else null. */
+  seriesStoredAs: string | null;
+  seriesRead: string | null;
+  symbol: string | null;
+  symbolYear: number | null;
+  symbolNext: string | null;
+  symbolIssues: string[];
+  /** Saving it would change nothing. */
+  sameAsSaved: boolean;
+  /** In English, a fallback for a page's own words. */
+  words: string;
+}
+
+export async function einvoicePreview(
+  fyo: Fyo,
+  input: { template?: string | null; series?: string | null },
+  now: Date = new Date()
+): Promise<EInvoicePreview | null> {
+  const saved = await einvoiceSettings(fyo, now);
+  if (!saved) return null;
+  const template =
+    input.template === undefined ? saved.template : text(input.template);
+  const typed = input.series === undefined ? undefined : text(input.series);
+  const series =
+    typed === undefined ? saved.series : einvoiceSeriesToStore(template, typed);
+  const issues = einvoicePairIssues(
+    template,
+    series,
+    saved.einvoicing === 'on'
+  );
+  // Q2: a pair with issues has no symbol (einvoiceSymbolToday gives none).
+  const built = await einvoiceSymbolToday(fyo, template, series, now);
+  const storedText = typed ? einvoiceSeriesStoredText(template, typed) : null;
+  const sameAsSaved = template === saved.template && series === saved.series;
+  const parts: string[] = [];
+  // Product/UX S3-1: beside "Nothing is saved yet", the save's "Stored
+  // as" would contradict it.
+  if (storedText)
+    parts.push(storedText.replace(/^Stored as/, 'Would be stored as'));
+  if (issues.length)
+    parts.push(
+      `Saving this pair would be refused: ${symbolIssueText(issues) ?? ''}`
+    );
+  else if (sameAsSaved)
+    parts.push(
+      `That is the template and series already saved (${
+        saved.template ?? '(none)'
+      } and ${saved.series ?? '(none)'}): saving changes nothing.`
+    );
+  else if (built.symbol)
+    parts.push(
+      `Invoices dated in ${built.symbolYear ?? ''} would print ${built.symbol}${
+        built.symbolNext ? `; from 1 January, ${built.symbolNext}` : ''
+      }.`
+    );
+  else
+    parts.push(
+      `No ${
+        series ? 'template' : 'series'
+      }: invoices print no symbol until one is set.`
+    );
+  if (!sameAsSaved || issues.length) parts.push('Nothing is saved yet.');
+  return {
+    template,
+    series,
+    seriesStoredAs: storedText ? series : null,
+    seriesRead: einvoiceSeriesOf(template, series).series,
+    ...built,
+    symbolIssues: issues.map((i) => SYMBOL_ISSUE_CODE[i]),
+    sameAsSaved,
+    words: parts.join(' '),
   };
 }
 
