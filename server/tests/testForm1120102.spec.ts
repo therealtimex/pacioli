@@ -3431,8 +3431,13 @@ test('#102 part 2 (r157; Product/UX on tools r165, one rule with the 1120-S): a 
         fromDate: '2027-01-01',
         toDate: '2027-12-31',
       }),
+      // An invoice dated after the span says nothing about it.
+      await tradeRoles(F, parties.inYear, {
+        fromDate: '2024-01-01',
+        toDate: '2024-12-31',
+      }),
     ],
-    [['supplier'], ['supplier'], ['supplier'], ['supplier'], []],
+    [['supplier'], ['supplier'], ['supplier'], ['supplier'], [], []],
     'r158 (Product/UX’s refined rule): unpaid at the year’s start by the invoice’s own amount; an advance on Creditors doesn’t hide it; paid in the year counts; settled before the year doesn’t'
   );
   t.end();
