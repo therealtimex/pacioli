@@ -1167,6 +1167,75 @@ test('tools r162, verifier-2 r161 S4-3: a non-shareholder named on the payable i
   t.end();
 });
 
+test('tools r162b, Product/UX on verifier-2 r161b S4-1 (core2 r150): nothing ever declared through the payable, 1,000 paid naming A: counted, cited simply', async (t) => {
+  await company(t, 'S Corp Never Declared Inc (synthetic)');
+  const paid = await post('2025-05-01', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      r.k1.find((x: Any) => x.shareholder === A).distributions,
+      overOf(r)?.note,
+    ],
+    ['1000.00', '1000.00', SIMPLE(A, '1,000.00', paid, '2025-05-01')]
+  );
+  t.end();
+});
+
+test('tools r162b: my repro, nothing declared through the payable: 400 paid and returned, 300 on 12-20: 300.00 counted, the 12-20 payment cited', async (t) => {
+  await company(t, 'S Corp Never Declared Returned Inc (synthetic)');
+  await post('2025-03-01', [
+    [PAYABLE, 400, 0, A],
+    ['Cash', 0, 400],
+  ]);
+  await post('2025-04-01', [
+    ['Cash', 400, 0],
+    [PAYABLE, 0, 400, A],
+  ]);
+  const last = await post('2025-12-20', [
+    [PAYABLE, 300, 0, A],
+    ['Cash', 0, 300],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [r.scheduleK.find((l: Any) => l.line === '16d').amount, overOf(r)?.note],
+    ['300.00', SIMPLE(A, '300.00', last, '2025-12-20')]
+  );
+  t.end();
+});
+
+test('tools r162b, Product/UX: no distributions account at all: nothing counts, and the item says so', async (t) => {
+  await company(t, 'S Corp No Distributions Account Inc (synthetic)');
+  const named = (
+    (await fyo.db.getAllRaw('Account', { fields: ['name'] })) as {
+      name: string;
+    }[]
+  )
+    .map((a) => a.name)
+    .filter(
+      (n) => /\b(dividends?|distributions?)\b/i.test(n) && !/payable/i.test(n)
+    );
+  for (const n of named)
+    await fyo.db.rename('Account', n, `Owner Equity ${named.indexOf(n) + 1}`);
+  const paid = await post('2025-05-01', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [r.scheduleK.find((l: Any) => l.line === '16d').amount, overOf(r)?.note],
+    [
+      '0.00',
+      `Shareholder A (synthetic) was paid 1,000.00 from Distributions Payable (${paid}, 2025-05-01), and nothing was declared on it. It's in no line here, because the books have no distributions account. If it was a distribution, your preparer counts it in line 16d for Shareholder A (synthetic); if it wasn't, the entry is moved to the right account.`,
+    ],
+    `renamed: ${named.join(', ')}`
+  );
+  t.end();
+});
+
 test('teardown', async (t) => {
   for (const f of opened) await f.close();
   t.end();

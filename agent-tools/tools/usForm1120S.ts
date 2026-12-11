@@ -883,10 +883,11 @@ export async function yearDistributions(
     { fromDate, toDate },
     (name) => placeLAccount(chart, name, L_FIELD, lKeyOfLine)?.key
   );
+  const holders = new Set((await shareholdingHistory(fyo)).map((r) => r.party));
   const entryParty = await entryParties(
     fyo,
     moves.filter((m) => !m.party).map((m) => m.referenceName),
-    new Set((await shareholdingHistory(fyo)).map((r) => r.party)),
+    holders,
     (account) => chart.get(account)?.rootType === 'Equity'
   );
   const distributions: Distribution[] = [];
@@ -894,6 +895,11 @@ export async function yearDistributions(
   const declaredUnpaid: Distribution[] = [];
   for (const m of moves) {
     if (m.kind === 'internal' || m.kind === 'other') continue;
+    // tools r162b (Product/UX on verifier-2 r161b S4-1: "naming a
+    // shareholder"): a payment beyond what was declared that names someone
+    // who isn't a shareholder is no distribution; the item lists it as paid
+    // with no shareholder named (verifier-2 r161 S4-3).
+    if (m.paidBeyond && m.party && !holders.has(m.party)) continue;
     // Declared to a payable, not yet paid at the year's end (core2 r139's
     // settledBy.open): made in a later year, so not this year's.
     const open =
@@ -2001,6 +2007,12 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
   const CORRECTED =
     "If a payment was meant for another shareholder, its row's name is corrected and this changes.";
+  // core2 r150's account for a payment beyond with nothing declared.
+  const hasDistAccount = distributionAccounts(chart).some(
+    (n) =>
+      /\b(dividends?|distributions?)\b/i.test(n) &&
+      !DISTRIBUTIONS_PAYABLE_WORDS.test(n)
+  );
   if (overNamed.length)
     forThePreparer.push({
       item: 'distributions-paid-over-declared',
@@ -2032,6 +2044,17 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
                   }`
               )
             )}. ${counts}`;
+          // Product/UX on verifier-2 r161b S4-1 (core2 r150 counts it on
+          // the distributions account): with no such account, nothing
+          // counts, and the item says so.
+          if (o.at && !hasDistAccount)
+            return `${o.party} was paid ${formatOwnerAmount(o.amount)} from ${
+              o.account
+            } (${o.at.referenceName}, ${
+              o.at.date
+            }), and nothing was declared on it. It's in no line here, because the books have no distributions account. If it was a distribution, your preparer counts it in line 16d for ${
+              o.party
+            }; if it wasn't, the entry is moved to the right account.`;
           if (o.at)
             return `${head} (${o.account}, ${o.at.referenceName} on ${o.at.date}). ${counts}`;
           return `${head} at the year's start (${o.account}): before this year, so not in this year's line 16d. ${CORRECTED}`;

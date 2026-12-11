@@ -31,6 +31,9 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
     - **Only payables named for distributions are read,** whatever their account type. A debit left on a shared shareholder account is a loan, not flagged as a distribution (Product/UX's ruling).
     - **Before the year:** a debit already there at the year's start says so.
     - **Paid to no one named:** beside it, a payable paid beyond every declaration on it, with no shareholder named. core2 r146 counts it for no one, and the item says so: "Distributions Payable was paid 700.00 more than was declared on it, with no shareholder named (JV-1005, 2025-12-31). It's in no line here. …"
+  - **A payment to a shareholder beyond what was declared, on a payable nothing was declared through** (tools r162b, on core2 r150; Product/UX's ruling on verifier-2's r161b S4-1): counted on the company's distributions account, cited as any other.
+    - **With no distributions account at all:** in no line, and the item says so: "…was paid 1,000.00 from Distributions Payable (JV-…, date), and nothing was declared on it. It's in no line here, because the books have no distributions account. …"
+    - **A payment beyond naming someone who isn't a shareholder:** no distribution. It's listed as paid with no shareholder named.
   - **A shareholder who owes the company on a shared shareholder account** (tools r162, Product/UX's ruling that such a debit is a loan): a new item for the preparer, `shareholder-loans` (Schedule L line 7).
     - **Example:** "Shareholder B owes 1,000.00 on Due to Shareholders at the year's end (advanced 2025-06-01). It's read as a loan to the shareholder, not a distribution. Schedule L nets it in line 19 (Loans from shareholders): the preparer moves it to line 7. …"
   - **The Schedule M-1 tie note says "more" or "less"** ("Line 8 is 18,000.00 less than Schedule K line 18: …"), never a signed amount. The JSON difference stays signed (tools r161).
