@@ -57,11 +57,17 @@ export const S_CORP = 's-corp';
 /** The most shares one change records (a sanity bound, not a rule). */
 export const MAX_SHARES = 1_000_000_000;
 
-/** A type in words ("a C corporation"), the id kept for `details`. */
+/**
+ * A type in words ("a C corporation", "an S corporation"), the id kept for
+ * `details`. agent r209 (verifier r159 S4): "an" before a vowel, and before
+ * a capital letter said with one (S, F, H, L, M, N, R, X standing alone or
+ * in initials: "an S corporation", "an LLC").
+ */
 export function typeWords(type: string | null): string {
   if (!type) return 'of no organization type';
   const label = organizationTypeDef(type)?.label ?? type;
-  return `${/^[AEIOU]/.test(label) ? 'an' : 'a'} ${label}`;
+  const an = /^([AEIOU]|[FHLMNRSX](?![a-z]))/.test(label);
+  return `${an ? 'an' : 'a'} ${label}`;
 }
 
 /**
