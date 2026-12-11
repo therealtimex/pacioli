@@ -8,17 +8,17 @@
  * Read-only: owner, named approvers and viewers read it alike.
  */
 import { computed, onMounted, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { t } from '../lib/session';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { isOwnerSignIn, t } from '../lib/session';
 import { day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import {
   EINVOICE_LIMIT,
   LIST_STATES,
+  SYMBOL_ISSUES,
   filtersOf,
   stateKey,
-  symbolOf,
   type EInvoiceList as List,
 } from '../lib/einvoices';
 import Alert from '../components/ui/Alert.vue';
@@ -74,32 +74,32 @@ const on = computed(() => list.value?.einvoicing.on === true);
 const settings = computed(() =>
   list.value && list.value.einvoicing.on ? list.value.einvoicing : null
 );
-/**
- * tools r148/r149 (Product/UX r148 S3-2): the series, the symbol as printed
- * (Circular 91/2026 Art. 4), or why the pair makes none.
- */
-const symbol = computed(() =>
-  symbolOf(settings.value?.template, settings.value?.series)
-);
+/** The pair's faults as the server judges them (ui r158b: no rule here). */
+const symbolIssues = computed(() => settings.value?.symbolIssues ?? []);
 /**
  * tools r150 (Product/UX r149 S4s): every fault (the template's, then the
- * series'), then whom to check with and where the pair is set.
+ * series'), then whom to check with and where the pair is set. ui r158b: a
+ * fault the page doesn't know reads as the server's words.
  */
 const symbolWarning = computed(() => {
-  const issues = symbol.value.issues;
+  const issues = symbolIssues.value;
+  if (issues.some((i) => !(SYMBOL_ISSUES as readonly string[]).includes(i)))
+    return settings.value?.symbolIssueText ?? '';
   // tools r151 (Product/UX r150 S4): two faults (the template's, then the
-  // series' length: the only pair symbolOf gives) in one sentence, the
-  // reason said once.
+  // series' length) in one sentence, the reason said once.
   const faults =
     issues.length === 2 &&
-    (issues[0] === 'templateMissing' || issues[0] === 'template')
+    (issues[0] === 'templateMissing' || issues[0] === 'template') &&
+    issues[1] === 'seriesLength'
       ? [
           t('einv.symbolIssue.both', {
             template: t(`einv.symbolFault.${issues[0]}`),
           }),
         ]
       : issues.map((i) => t(`einv.symbolIssue.${i}`));
-  return [...faults, t('einv.symbolCheck')].join(' ');
+  // ui r158 (Product/UX r158 S4-2): then whom to check with, and where the
+  // pair is set: for the owner, a link to Settings (the template).
+  return faults.join(' ');
 });
 
 function set(key: 'state' | 'from' | 'to', value: string) {
@@ -139,23 +139,39 @@ watch(
     <template v-if="list && on && settings">
       <p class="text-text-muted" data-test="einvoices-settings">
         {{
-          t(symbol.symbol ? 'einv.settings' : 'einv.settingsNoSymbol', {
-            provider: settings.providerName ?? settings.provider,
-            template: settings.template ?? '—',
-            series: symbol.series ?? '—',
-            symbol: symbol.symbol ?? '',
-            from: day(settings.from),
-          })
+          t(
+            settings.symbol && settings.symbolYear
+              ? 'einv.settings'
+              : 'einv.settingsNoSymbol',
+            {
+              provider: settings.providerName ?? settings.provider,
+              template: settings.template ?? '—',
+              series: settings.series ?? '—',
+              symbol: settings.symbol ?? '',
+              year: String(settings.symbolYear ?? ''),
+              from: day(settings.from),
+            }
+          )
         }}
         <span v-if="settings.environment !== 'production'">{{
           t('einv.sandbox')
         }}</span>
       </p>
       <Alert
-        v-if="symbol.issues.length"
+        v-if="symbolIssues.length"
         tone="warn"
         data-test="einvoices-symbol-issue"
-        >{{ symbolWarning }}</Alert
+        >{{ symbolWarning }}
+        <template v-if="isOwnerSignIn()"
+          >{{ t('einv.symbolCheckOwner') }}
+          <RouterLink
+            to="/settings?focus=einvoice"
+            class="underline"
+            data-test="einvoices-symbol-settings"
+            >{{ t('einv.symbolCheckOwnerLink') }}</RouterLink
+          ></template
+        >
+        <template v-else>{{ t('einv.symbolCheck') }}</template></Alert
       >
       <Alert
         v-if="!settings.providerInstalled"

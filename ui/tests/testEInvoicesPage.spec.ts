@@ -102,6 +102,9 @@ function as(
 const words = (lang: Lang) =>
   LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
 const en = () => words('en');
+/** ui r158: the owner's closing words on a symbol warning: check, then a link. */
+const ownerCheck = () =>
+  `${en()['einv.symbolCheckOwner']} ${en()['einv.symbolCheckOwnerLink']}`;
 const flat = (n: TestNode | null | undefined) =>
   n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
 const handleError = (e: unknown) =>
@@ -307,7 +310,7 @@ test('114p 2: the list: counts by state, filters in the address, cut lists, wher
     page
       .text('einvoices-settings')
       .startsWith(
-        'Issued through fake, template 1, series C26TSA (on the invoice: 1C26TSA), for sales invoices dated from 2026-10-01.'
+        'Issued through fake, template 1, series CTSA (invoices dated in 2026 print 1C26TSA), for sales invoices dated from 2026-10-01.'
       ) && page.text('einvoices-settings').includes(en()['einv.sandbox']),
     'the provider, the series, the start day; the test account said'
   );
@@ -534,8 +537,11 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
   t.deepEqual(
     [own.text('einvoice-own-code'), own.one('einvoice-provider-words')],
     [
-      en()['einv.code.PACIOLI_NO_CREDENTIALS']
-        .replace('{user}', 'PACIOLI_EINVOICE_SAMPLE_VN_USER')
+      en()
+        ['einv.code.PACIOLI_NO_CREDENTIALS'].replace(
+          '{user}',
+          'PACIOLI_EINVOICE_SAMPLE_VN_USER'
+        )
         .replace('{password}', 'PACIOLI_EINVOICE_SAMPLE_VN_PASSWORD'),
       null,
     ],
@@ -572,12 +578,79 @@ test('114p 4: one invoice: each state and reason in words; refused, the provider
         words('vi')[
           reason === 'draft' ? 'einv.state.notYet' : 'einv.state.not-issued'
         ],
+        // ui r158b: no-symbol with no issue codes reads as its own words
+        // alone (no Settings step, no stale sentence; testUiR158 10 builds
+        // the rest from symbolIssues).
         words('vi')[`einv.reason.${reason}`],
       ],
       `not issued (${reason}): the reason in the session’s words (vi)`
     );
     p.unmount();
   }
+  // ui r158b (Product/UX words-r158b S4-2): the owner's "in Settings" in
+  // the way out is a link to the e-invoice card; a named approver reads the
+  // same words without it; seriesYear has no Settings step, so no link.
+  const held = (symbolIssues: string[], o: Record<string, unknown> = {}) => ({
+    ...notIssued('no-symbol', 'the tool’s words'),
+    symbolIssues,
+    ...o,
+  });
+  const linkSeen: unknown[] = [];
+  for (const [e, who] of [
+    [held(['seriesMissing']), 'owner'],
+    [held(['seriesMissing']), 'approver'],
+    [
+      held(['seriesYear'], {
+        heldSeries: 'C25TAA',
+        heldSeriesYear: 2025,
+        nextSymbol: '1C26TAA',
+      }),
+      'owner',
+    ],
+  ] as const) {
+    const p = await detailOf(e, who);
+    const link = p.one('einvoice-reason-settings');
+    linkSeen.push([
+      link ? textOf(link).trim() : null,
+      link
+        ? String(
+            [link, ...allNodes(link)].find((x) => x.props.href)?.props.href ??
+              ''
+          )
+        : null,
+      p.text('einvoice-reason').replace(/\s+/g, ' ').trim(),
+    ]);
+    p.unmount();
+  }
+  const lib158 = await import('../src/lib/einvoices');
+  const enT = (k: string, q?: Record<string, string>) =>
+    (en()[k] ?? k).replace(/\{(\w+)\}/g, (x, n: string) =>
+      q && n in q ? q[n] : x
+    );
+  t.deepEqual(
+    linkSeen,
+    [
+      [
+        `${en()['einv.noSymbol.inSettings']};`,
+        '/settings?focus=einvoice',
+        lib158.noSymbolWords(held(['seriesMissing']) as Any, enT),
+      ],
+      [null, null, lib158.noSymbolWords(held(['seriesMissing']) as Any, enT)],
+      [
+        null,
+        null,
+        lib158.noSymbolWords(
+          held(['seriesYear'], {
+            heldSeries: 'C25TAA',
+            heldSeriesYear: 2025,
+            nextSymbol: '1C26TAA',
+          }) as Any,
+          enT
+        ),
+      ],
+    ],
+    'no series, the owner: “in Settings” links to the card, the words read the same; an approver: no link; seriesYear: no Settings step, no link'
+  );
   const odd = await detailOf(
     notIssued('a-new-reason', 'The tool’s own words.')
   );
@@ -1055,65 +1128,36 @@ test('114p v2 9: the invoice page’s card: a line when refused or not known, "S
   late.unmount();
 });
 
-
-test('tools r148 (issue 114, from core r102): Circular 91/2026 Art. 4: a one-digit template and a six-character series, the template never twice', async (t) => {
-  const { einvoiceSymbol, seriesPart } = await import('../src/lib/einvoices');
-  const cases: [string | null, string | null, string | null, string | null][] =
-    [
-      ['1', 'C26TAA', 'C26TAA', '1C26TAA'],
-      ['1', '1C26TAA', 'C26TAA', '1C26TAA'],
-      ['1', ' 1C26TAA ', 'C26TAA', '1C26TAA'],
-      [null, '1C26TAA', '1C26TAA', null],
-      ['2', '1C26TAA', '1C26TAA', null],
-      ['1', 'K26TAA', 'K26TAA', '1K26TAA'],
-      ['1', null, null, null],
-      ['1', '', null, null],
-    ];
-  t.deepEqual(
-    cases.map(([tp, s]) => [seriesPart(tp, s), einvoiceSymbol(tp, s)]),
-    cases.map(([, , p, y]) => [p, y]),
-    'the series part and the printed symbol, for each way a series is stored'
-  );
+test('tools r148, ui r158b (issue 114, core r113b): the settings line says the stored series and the server’s symbol with its year; the browser works none out', async (t) => {
   as('owner');
   reset();
   const page = await mountPage(LIST_PAGE, {
     route: '/einvoices?from=2026-10-01&to=2026-10-31',
-    mocks: mocks(() => ({
-      einvoices: {
-        ...EINV_LIST,
-        einvoicing: { ...EINV_LIST.einvoicing, series: '1C26TSA' },
-      },
-    })),
+    mocks: mocks(() => ({ einvoices: EINV_LIST })),
   });
   t.ok(
     page
       .text('einvoices-settings')
       .startsWith(
-        'Issued through fake, template 1, series C26TSA (on the invoice: 1C26TSA), for sales invoices'
+        'Issued through fake, template 1, series CTSA (invoices dated in 2026 print 1C26TSA), for sales invoices'
       ),
-    'a series stored with its template in front: the page says the 1 once'
+    'the series as stored, the symbol and year as the server says'
   );
   page.unmount();
   t.end();
 });
-test('tools r149 (Product/UX r148 S3-2, S4): a template and series that break Circular 91/2026 Art. 4 are warned of, with no symbol; the provider by its name', async (t) => {
-  const { symbolOf, SYMBOL_ISSUES } = await import('../src/lib/einvoices');
-  // tools r150 (verifier-2 r149 S3-1): the table the server's
-  // einvoiceSymbolOf runs too (data only: nothing of agent-tools is loaded).
-  const { SYMBOL_CASES } = await import('../../agent-tools/tests/einvoiceSymbolCases');
-  t.deepEqual(
-    SYMBOL_CASES.map(([tp, sr]) => [tp, sr, symbolOf(tp, sr)]),
-    SYMBOL_CASES.map(([tp, sr, symbol, issues, series]) => [
-      tp,
-      sr,
-      { series, symbol, issue: issues[0] ?? null, issues },
-    ]),
-    'each pair of the shared table: the series part, the symbol, every issue (the first as issue)'
-  );
+test('tools r149, ui r158b (Product/UX r148 S3-2, S4): a template and series that break Circular 91/2026 Art. 4 are warned of from the server’s symbolIssues; a fault the page doesn’t know reads as the server’s words; the provider by its name', async (t) => {
+  const { SYMBOL_ISSUES } = await import('../src/lib/einvoices');
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       SYMBOL_ISSUES.map((i) => `einv.symbolIssue.${i}`)
-        .concat('einv.settingsNoSymbol', 'einv.symbolCheck', 'einv.symbolIssue.both', 'einv.symbolFault.templateMissing', 'einv.symbolFault.template')
+        .concat(
+          'einv.settingsNoSymbol',
+          'einv.symbolCheck',
+          'einv.symbolIssue.both',
+          'einv.symbolFault.templateMissing',
+          'einv.symbolFault.template'
+        )
         .filter((k) => !words(lang)[k]),
       [],
       `${lang}: words for each issue and the line without a symbol`
@@ -1132,13 +1176,32 @@ test('tools r149 (Product/UX r148 S3-2, S4): a template and series that break Ci
     });
   };
   const seen: unknown[] = [];
-  for (const [template, series] of [
-    ['2', '1C26TSA'],
-    ['1', 'C26TS'],
-    ['1', 'C26TSA'],
-    [null, 'C26TSAX'],
+  const NO = { symbol: null, symbolYear: null };
+  for (const e of [
+    { template: '2', series: '1CTSA', ...NO, symbolIssues: ['templateDigit'] },
+    { template: '1', series: 'CABTSA', ...NO, symbolIssues: ['seriesLength'] },
+    {
+      template: '1',
+      series: 'CTSA',
+      symbol: '1C26TSA',
+      symbolYear: 2026,
+      symbolIssues: [],
+    },
+    {
+      template: null,
+      series: 'CTSAX',
+      ...NO,
+      symbolIssues: ['templateMissing', 'seriesLength'],
+    },
+    {
+      template: '1',
+      series: 'CTSA',
+      ...NO,
+      symbolIssues: ['somethingNew'],
+      symbolIssueText: 'Server words for a new fault.',
+    },
   ]) {
-    const page = await mount({ template, series });
+    const page = await mount(e);
     seen.push([
       page.text('einvoices-settings').split(' for sales')[0],
       page.one('einvoices-symbol-issue')
@@ -1151,32 +1214,99 @@ test('tools r149 (Product/UX r148 S3-2, S4): a template and series that break Ci
     seen,
     [
       [
-        'Issued through fake, template 2, series 1C26TSA,',
-        `${en()['einv.symbolIssue.templateDigit']} ${en()['einv.symbolCheck']}`,
+        'Issued through fake, template 2, series 1CTSA,',
+        `${en()['einv.symbolIssue.templateDigit']} ${ownerCheck()}`,
       ],
       [
-        'Issued through fake, template 1, series C26TS,',
-        `${en()['einv.symbolIssue.seriesLength']} ${en()['einv.symbolCheck']}`,
+        'Issued through fake, template 1, series CABTSA,',
+        `${en()['einv.symbolIssue.seriesLength']} ${ownerCheck()}`,
       ],
-      ['Issued through fake, template 1, series C26TSA (on the invoice: 1C26TSA),', null],
+      [
+        'Issued through fake, template 1, series CTSA (invoices dated in 2026 print 1C26TSA),',
+        null,
+      ],
       // tools r150 (Product/UX r149 S4-1, S4-2): none set, and two faults.
       [
-        'Issued through fake, template —, series C26TSAX,',
+        'Issued through fake, template —, series CTSAX,',
         // tools r151 (Product/UX r150 S4): one sentence, the reason once.
-        `No template (mẫu số) is set and the series (ký hiệu) isn’t six characters, so Pacioli can’t say the symbol the invoices will print (Circular 91/2026 Art. 4). ${en()['einv.symbolCheck']}`,
+        `${en()['einv.symbolIssue.both'].replace(
+          '{template}',
+          en()['einv.symbolFault.templateMissing']
+        )} ${ownerCheck()}`,
+      ],
+      [
+        'Issued through fake, template 1, series CTSA,',
+        `Server words for a new fault. ${ownerCheck()}`,
       ],
     ],
-    'template 2 beside 1C26TSA, and a five-character series: no symbol, a warning naming why, then whom to check with; a good pair: the symbol, no warning; no template and seven letters: both, the template first'
+    'a joined digit, a series of no known shape: no symbol, a warning naming why, then whom to check with; a good pair: the server’s symbol, no warning; no template and a bad series: both, the template first; a fault the page doesn’t know: the server’s words'
   );
   t.ok(
-    (String((seen[3] as string[])[1]).match(/so Pacioli can’t say/g) ?? []).length === 1 &&
-    /^No template \(mẫu số\) is set/.test(String(seen[3] && (seen[3] as string[])[1])) &&
-      /no page here changes them yet\.$/.test(String((seen[3] as string[])[1])),
+    (String((seen[3] as string[])[1]).match(/so Pacioli can’t say/g) ?? [])
+      .length === 1 &&
+      /^No template \(mẫu số\) is set/.test(
+        String(seen[3] && (seen[3] as string[])[1])
+      ) &&
+      /Set them in Settings\.$/.test(String((seen[3] as string[])[1])),
     'the words: none set (not "isn’t one digit"); where the pair is set, last'
   );
+  // ui r158 (Product/UX r158 S4-2): the owner is sent to Settings by a
+  // link; a named approver reads where the owner sets the pair.
+  const owner = await mount({
+    template: '2',
+    series: '1CTSA',
+    symbol: null,
+    symbolIssues: ['templateDigit'],
+  });
+  const link = owner.one('einvoices-symbol-settings');
+  t.deepEqual(
+    [
+      link ? textOf(link).trim() : null,
+      String(
+        link
+          ? [link, ...allNodes(link)].find((x) => x.props.href)?.props.href ??
+              ''
+          : ''
+      ),
+    ],
+    [en()['einv.symbolCheckOwnerLink'], '/settings?focus=einvoice'],
+    'the owner: a link to the e-invoice card in Settings (Product/UX r158 S3-2)'
+  );
+  owner.unmount();
+  as('approver');
+  reset();
+  const approver = await mountPage(LIST_PAGE, {
+    route: '/einvoices?from=2026-10-01&to=2026-10-31',
+    mocks: mocks(() => ({
+      einvoices: {
+        ...EINV_LIST,
+        einvoicing: {
+          ...EINV_LIST.einvoicing,
+          template: '2',
+          series: '1CTSA',
+          symbol: null,
+          symbolIssues: ['templateDigit'],
+        },
+      },
+    })),
+  });
+  t.deepEqual(
+    [
+      approver.text('einvoices-symbol-issue'),
+      !!approver.one('einvoices-symbol-settings'),
+    ],
+    [
+      `${en()['einv.symbolIssue.templateDigit']} ${en()['einv.symbolCheck']}`,
+      false,
+    ],
+    'a named approver: where the owner sets them, no link'
+  );
+  approver.unmount();
   const named = await mount({ providerName: 'Viettel S-Invoice' });
   t.ok(
-    named.text('einvoices-settings').startsWith('Issued through Viettel S-Invoice, template 1'),
+    named
+      .text('einvoices-settings')
+      .startsWith('Issued through Viettel S-Invoice, template 1'),
     'the provider by its name when the server gives one (else its id, above)'
   );
   named.unmount();

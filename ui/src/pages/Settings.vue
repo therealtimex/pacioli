@@ -62,6 +62,8 @@ import { isOwnerSignIn, session, t } from '../lib/session';
 import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
 import SCorpCard from '../components/SCorpCard.vue';
 import CardClearingCard from '../components/CardClearingCard.vue';
+import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
+import type { EInvoiceSettings } from '../lib/einvoiceSettings';
 import { groupWordsIn } from '../lib/accountingBooks';
 import { amt, today, whenBare, zoned } from '../lib/format';
 import {
@@ -183,6 +185,11 @@ const S_CORP = 's-corp';
  */
 const shareholding = ref<ShareholdingSettings | null>(null);
 const sCorpFigures = ref<SCorpStatedFigures | null>(null);
+/**
+ * ui r158 (issue 114, agent r205): a Vietnamese company's e-invoice template
+ * and series; null outside Vietnam (no card).
+ */
+const einvoice = ref<EInvoiceSettings | null>(null);
 const sCorpCard = computed(
   () =>
     orgType.value === S_CORP ||
@@ -450,6 +457,7 @@ async function load() {
     sElection.value = s.settings.sElectionFrom ?? null;
     shareholding.value = s.settings.shareholding ?? null;
     sCorpFigures.value = s.settings.sCorpStatedFigures ?? null;
+    einvoice.value = s.settings.einvoice ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
@@ -465,6 +473,7 @@ onMounted(async () => {
   await load();
   if (route?.query.focus === 'zone') await focusZone();
   if (route?.query.focus === 'tax-group') await focusTaxGroup();
+  if (route?.query.focus === 'einvoice') await focusEInvoice();
 });
 /**
  * tools r146 (Product/UX S4 on r144b): Forms' and Books' "Set the tax
@@ -476,6 +485,17 @@ async function focusTaxGroup() {
     .querySelector<HTMLElement>('[data-test=micro-tax-group]')
     ?.scrollIntoView?.({ block: 'start' });
   await focusAfter('[data-test=micro-tax-group-choice]');
+}
+/**
+ * ui r158b (Product/UX r158 S3-2): the e-invoice page's "Set them in
+ * Settings." link: the e-invoice card in view, focus on its button.
+ */
+async function focusEInvoice() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-test=einv-settings-card]')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter('[data-test=einv-settings-open]');
 }
 /** ui r135 (S3 4): the Time zone card in view, focus on its field. */
 async function focusZone() {
@@ -1500,6 +1520,21 @@ function zoneChange(a: ApproverAction): string {
         {{ t('cardClearing.settings.title') }}
       </h2>
       <CardClearingCard @saved="load" />
+    </Card>
+
+    <!-- ui r158 (issue 114): a Vietnamese company's e-invoice template and
+         series, the owner's to set. -->
+    <Card
+      v-if="current !== null && einvoice"
+      class="p-4 sm:p-6 space-y-3"
+      data-test="einv-settings-card"
+    >
+      <h2 class="font-semibold text-lg">{{ t('einvSettings.title') }}</h2>
+      <EInvoiceSettingsCard
+        :settings="einvoice"
+        :owner="isOwnerSignIn()"
+        @saved="load"
+      />
     </Card>
 
     <!-- #95: who else signs in: named approvers and viewers (their page). -->

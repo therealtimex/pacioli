@@ -166,7 +166,9 @@ async function setIssue(invoice: string, values: Record<string, unknown>) {
 const BLOCK = (over: Record<string, Any> = {}) => ({
   kind: 'original',
   template: '1',
-  series: '1C26TAA',
+  // core r113: the series with the invoice's year, and the symbol signed.
+  series: 'C26TAA',
+  symbol: '1C26TAA',
   seller: { name: COMPANY, taxId: '0109999999', email: 'ketoan@example.vn' },
   buyer: { taxId: '0312345678', email: null },
   units: ['Unit'],
@@ -263,7 +265,8 @@ test('the block: what the e-invoice prints from master data, signed by the appro
     {
       kind: 'original',
       template: '1',
-      series: '1C26TAA',
+      series: 'C26TAA',
+      symbol: '1C26TAA',
       seller: {
         name: COMPANY,
         taxId: '0109999999',
@@ -324,17 +327,18 @@ test('a change after approval is APPROVAL_STALE at posting; each value of the bl
       'the series',
       () => setSettings({ einvoiceSeries: '1C26TBB' }),
       () => setSettings({ einvoiceSeries: '1C26TAA' }),
-      { series: '1C26TBB' },
+      // core r113: stored as CTBB; the symbol moves with it.
+      { series: 'C26TBB', symbol: '1C26TBB' },
     ],
     [
       'the template',
-      // core r107: Settings refuse template 2 beside 1C26TAA at save (Art.
-      // 4), so it is written as a pair stored before that rule would be.
+      // Written directly, as before (core r107). core r113: the series is
+      // stored yearless (CTAA), so template 2 makes 2C26TAA.
       () =>
         fyo.db.update('AccountingSettings', { einvoiceTemplate: '2' }) as never,
       () =>
         fyo.db.update('AccountingSettings', { einvoiceTemplate: '1' }) as never,
-      { template: '2' },
+      { template: '2', symbol: '2C26TAA' },
     ],
     [
       "the seller's tax code",

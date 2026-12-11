@@ -18,7 +18,12 @@ export const EINVOICING_ON: EInvoicing = {
   providerInstalled: true,
   environment: 'sandbox',
   template: '1',
-  series: 'C26TSA',
+  // core r113b (ui r158b): the series without its year; the server says
+  // the symbol for the company's today.
+  series: 'CTSA',
+  symbol: '1C26TSA',
+  symbolYear: 2026,
+  symbolIssues: [],
   from: '2026-10-01',
 };
 export const EINVOICING_OFF: EInvoicing = { on: false };

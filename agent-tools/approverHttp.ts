@@ -618,7 +618,7 @@ const settingsSpec = s.object({
         s.nullable(s.string({ max: 1 }), 'The template (mẫu số), one digit 1–9. null clears it.')
       ),
       series: s.optional(
-        s.nullable(s.string({ max: 7 }), 'The series (ký hiệu), six characters such as C26TAA. null clears it.')
+        s.nullable(s.string({ max: 7 }), 'The series (ký hiệu) without its year, such as CTAA (typed with its year, C27TAA, it is stored as CTAA). null clears it.')
       ),
     })
   ),

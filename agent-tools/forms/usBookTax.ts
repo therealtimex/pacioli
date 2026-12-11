@@ -21,6 +21,9 @@ export const BOOK_TAX_KEYS = [
   'assetDisposalBook',
   'taxExemptInterest',
   'bookDepreciation',
+  // core2 r140 (agreed with tools-dev): the tax depreciation given, over
+  // the books': a deduction on the return, not in the books.
+  'taxDepreciation',
   // An account the company set outside the form itself (core2 r139: so
   // its book figure reaches the M-1 too).
   'outsideByCompany',
@@ -75,9 +78,11 @@ export interface BookTaxItem {
   key: BookTaxKey;
   /**
    * What it did to the books' income: "expense" lowered it (an M-1 add-
-   * back), "income" raised it (an M-1 take-away).
+   * back), "income" raised it (an M-1 take-away). "deduction": on the
+   * return, not in the books (core2 r140: tax depreciation over the
+   * books').
    */
-  side: 'expense' | 'income';
+  side: 'expense' | 'income' | 'deduction';
   /** Positive dollars. */
   amount: string;
   /** The accounts and their book figures (meals: the whole meals). */
@@ -86,6 +91,24 @@ export interface BookTaxItem {
   rule: string;
   /** A figure the preparer gives before it counts (book depreciation). */
   listed?: true;
+  /**
+   * core2 r140: with the tax depreciation given, both figures (positive
+   * dollars), on bookDepreciation and taxDepreciation.
+   */
+  figures?: { book: string; tax: string };
+}
+
+/**
+ * core2 r140 (agreed with tools-dev): the books' depreciation, signed
+ * toward the books' income (+ lowered it), from the rows placed on the
+ * depreciation line. Each form reads its own line's definition.
+ */
+export function bookDepreciationOf(rows: readonly PlacedPLRow[]): bigint {
+  let book = 0n;
+  for (const r of rows)
+    if (r.place && KEY_OF[r.place.key] === 'bookDepreciation')
+      book += r.rootType === 'Expense' ? r.natural : -r.natural;
+  return book;
 }
 
 const KEY_OF: Partial<Record<CorpKey | 'outside', BookTaxKey>> = {
@@ -110,6 +133,8 @@ const RULE: Record<BookTaxKey, string> = {
   taxExemptInterest: 'tax-exempt interest per books: not taxable income',
   bookDepreciation:
     'the books’ depreciation, deducted as booked: a different tax figure (Form 4562) is the preparer’s',
+  taxDepreciation:
+    'the tax depreciation given (Form 4562) less the books’ depreciation: deducted on the return, not in the books',
   outsideByCompany: 'set outside the form by the company',
 };
 
@@ -120,7 +145,15 @@ const RULE: Record<BookTaxKey, string> = {
  */
 export function bookTaxItems(
   rows: readonly PlacedPLRow[],
-  meals: { percent: number }
+  meals: { percent: number },
+  /**
+   * core2 r140 (agreed with tools-dev): the year's tax depreciation in
+   * cents, given. Book over tax: bookDepreciation, an expense of the
+   * difference, not listed; tax over book: taxDepreciation, a deduction of
+   * the difference; equal: neither. Absent: bookDepreciation listed, as
+   * before.
+   */
+  taxDepreciation?: bigint
 ): BookTaxItem[] {
   // Signed toward the books' income: + lowered it (expense), - raised it.
   const groups = new Map<string, { key: BookTaxKey; rows: PlacedPLRow[] }>();
@@ -143,6 +176,7 @@ export function bookTaxItems(
           ? signed - deductibleMeals(signed, meals.percent)
           : signed;
       if (amount === 0n) continue;
+      if (key === 'bookDepreciation' && taxDepreciation !== undefined) continue;
       out.push({
         key,
         side: amount > 0n ? 'expense' : 'income',
@@ -158,5 +192,37 @@ export function bookTaxItems(
         ...(key === 'bookDepreciation' ? { listed: true as const } : {}),
       });
     }
+  if (taxDepreciation === undefined) return out;
+  const book = bookDepreciationOf(rows);
+  const over = book - taxDepreciation;
+  if (over === 0n) return out;
+  const figures = {
+    book: fromCents(book),
+    tax: fromCents(taxDepreciation),
+  };
+  const key: BookTaxKey = over > 0n ? 'bookDepreciation' : 'taxDepreciation';
+  const item: BookTaxItem = {
+    key,
+    side: over > 0n ? 'expense' : 'deduction',
+    amount: fromCents(over > 0n ? over : -over),
+    accounts: rows
+      .filter((r) => r.place && KEY_OF[r.place.key] === 'bookDepreciation')
+      .map((r) => ({
+        account: r.account,
+        accountNumber: r.accountNumber,
+        amount: fromCents(r.natural),
+      }))
+      .sort((a, b) => a.account.localeCompare(b.account)),
+    rule:
+      key === 'bookDepreciation'
+        ? 'the books’ depreciation less the tax depreciation given (Form 4562): deducted in the books, not on the return'
+        : RULE.taxDepreciation,
+    figures,
+  };
+  // In BOOK_TAX_KEYS order: after the keys before it.
+  const at = out.findIndex(
+    (b) => BOOK_TAX_KEYS.indexOf(b.key) > BOOK_TAX_KEYS.indexOf(key)
+  );
+  out.splice(at === -1 ? out.length : at, 0, item);
   return out;
 }

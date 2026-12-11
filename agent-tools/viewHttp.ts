@@ -194,6 +194,7 @@ import { ledgerDateToISO, moneyToString } from './money';
 import { InferShape, s } from './spec';
 import { bankAccountOf, serializeLine } from './tools/bank';
 import { serializePaymentDoc } from './tools/payments';
+import { TAX_DEPRECIATION_PATTERN } from './tools/usForm1120';
 import {
   PURCHASE_ORDER,
   SALES_ORDER,
@@ -1322,6 +1323,13 @@ const form1120Query = s.object({
       'a tax year, e.g. 2025: the calendar year or the fiscal year that begins in it',
   }),
   format: s.optional(s.enum(['json', 'csv'] as const)),
+  // core2 r140 (agreed with tools-dev): optional, as the tool's.
+  taxDepreciation: s.optional(
+    s.string({
+      pattern: TAX_DEPRECIATION_PATTERN,
+      patternHint: 'the year’s tax depreciation in dollars, e.g. 7000.00',
+    })
+  ),
 });
 // #91: donor contributions and the acknowledgment check, per calendar year.
 const yearQuery = {
@@ -2785,7 +2793,11 @@ const ROUTES: Record<
       form1120: await read(
         fyo,
         'get_form_1120_summary',
-        defined({ taxYear: q.taxYear, format: q.format })
+        defined({
+          taxYear: q.taxYear,
+          format: q.format,
+          taxDepreciation: q.taxDepreciation,
+        })
       ),
     };
   },

@@ -17,6 +17,10 @@ import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
 import type { CardClearingOn, PayoutAnswer } from './cardClearing';
+import type {
+  EInvoiceSettings,
+  EInvoiceSettingsRequest,
+} from './einvoiceSettings';
 import type { DonorLetterOut } from './donors';
 import { dispositionName, sourceState } from './sources';
 import type {
@@ -1048,6 +1052,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         sCorpOpeningAAA?: { fiscalYear: string; amount: string | null };
         /** issue 101 (ui r156): a shareholder's payroll code, stated. */
         shareholderPayrollCode?: { party: string; payrollCode: string | null };
+        /**
+         * issue 114 (agent r205; ui r158): a Vietnamese company's e-invoice
+         * template and series, the owner's any time; null clears one.
+         */
+        einvoice?: { template?: string | null; series?: string | null };
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -1074,6 +1083,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           actionId: string | null;
         };
+        /** issue 114 (ui r158): what the e-invoice write did. */
+        einvoiceRequest?: EInvoiceSettingsRequest;
       }>(token, 'POST', 'api/approvals/settings', body),
 
     /** #11: the approver actions (the settings' audit log), newest first. */
@@ -1294,6 +1305,12 @@ export interface ApprovalSettings {
    * 1120-S: each fiscal year's opening AAA, and shareholders' payroll codes.
    */
   sCorpStatedFigures?: SCorpStatedFigures;
+  /**
+   * issue 114 (agent r205; ui r158): a Vietnamese company's e-invoice
+   * template and series, the symbol and whether e-invoicing is on; null
+   * outside Vietnam (absent from an older server).
+   */
+  einvoice?: EInvoiceSettings | null;
   /**
    * issue 116 (tools r144b on the page): a micro-enterprise's tax group, today
    * or from the day micro takes effect (`asOf`); absent for any other
