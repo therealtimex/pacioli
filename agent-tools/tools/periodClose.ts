@@ -218,6 +218,10 @@ async function unreconciledIn(fyo: Fyo, from: string, to: string) {
     }));
 }
 
+/** agent r208 (#100 P4; Product/UX words-r208-p4 S3-2). */
+export const PARTNERS_CLOSE_LEAD =
+  "The year's result goes to each partner's capital by their shares over the days, as below; the close is a draft for approval. If the year's entries, drawings or the partners' shares change before it posts, it can't post: it's discarded and drafted again.";
+
 export const getPeriodCloseCheckTool: ReadTool = {
   name: 'get_period_close_check',
   kind: 'read',
@@ -442,6 +446,8 @@ export const createDraftClosingEntriesTool: WriteTool = {
         ...(plan.partners
           ? {
               partners: {
+                // agent r208 (#100 P4, Product/UX S3-2): said up front.
+                lead: PARTNERS_CLOSE_LEAD,
                 ...plan.partners,
                 partners: plan.partners.partners.map((p) => ({
                   ...p,

@@ -54,6 +54,10 @@ import {
   partnershipFromOnOrAfter,
 } from '../partners';
 import { S_CORP, typeWords } from '../shareholding';
+
+/** typeWords, with "an" before an initial S said "ess" ("an S corporation"). */
+const typeSaid = (type: string | null) =>
+  typeWords(type).replace(/^a S /, 'an S ');
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { companyDecimals } from './imports';
@@ -122,7 +126,7 @@ async function requirePartnership(
     'BUSINESS_RULE_VIOLATION',
     country !== 'us'
       ? `${noun} are a US partnership's, and this company isn't a US company. ${NOTHING}`
-      : `${noun} are for a partnership or multi-member LLC; on ${date} this company is ${typeWords(
+      : `${noun} are for a partnership or multi-member LLC; on ${date} this company is ${typeSaid(
           type
         )}. ${
           from
