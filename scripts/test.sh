@@ -153,10 +153,11 @@
 # testVnYearStartMissing170c (#117/#118, a missing earlier year start, core2 r170c); 427 with
 # testRestrictedInvoice169b (#90, restricted sales-invoice lines, core2 r169b); 428 with
 # testInvoiceRestriction219 (#90, a sales line's restriction by tool, agent r219); 429 with
-# testCreditNoteSplit220 (#90, a credit note's restricted part by amount, agent r220).
+# testCreditNoteSplit220 (#90, a credit note's restricted part by amount, agent r220); 430 with
+# testRefusalCodes222 (codes for the sales-invoice line refusals, agent r222).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=429
+MIN_SPEC_FILES=430
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
