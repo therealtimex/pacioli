@@ -40,6 +40,7 @@ import EInvoice from './pages/EInvoice.vue';
 import ScheduleC from './pages/ScheduleC.vue';
 import Form1120 from './pages/Form1120.vue';
 import Form1120S from './pages/Form1120S.vue';
+import Form1065 from './pages/Form1065.vue';
 import MonthEnd from './pages/MonthEnd.vue';
 import FixedAssets from './pages/FixedAssets.vue';
 import Schedules from './pages/Schedules.vue';
@@ -156,6 +157,8 @@ export const router = createRouter({
     { path: '/form-1120', name: 'form-1120', component: Form1120 },
     // issue 101 (ui r161): Form 1120-S, an S corporation's preview.
     { path: '/form-1120-s', name: 'form-1120-s', component: Form1120S },
+    // issue 100 P5 (ui r162): Form 1065, a US partnership's.
+    { path: '/form-1065', name: 'form-1065', component: Form1065 },
     { path: '/activity', name: 'activity', component: Activity },
     // #68: connect your agent: its key, shown on purpose, and where it goes.
     { path: '/agent-key', name: 'agent-key', component: AgentKey },

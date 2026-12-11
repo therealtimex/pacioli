@@ -55,12 +55,14 @@ import {
   type OrganizationTypeRequest,
   type SElectionFrom,
   type SCorpStatedFigures,
+  type PartnersSettings,
   type ShareholdingSettings,
 } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
 import SCorpCard from '../components/SCorpCard.vue';
+import PartnersCard from '../components/PartnersCard.vue';
 import CardClearingCard from '../components/CardClearingCard.vue';
 import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
 import type { EInvoiceSettings } from '../lib/einvoiceSettings';
@@ -185,6 +187,11 @@ const S_CORP = 's-corp';
  */
 const shareholding = ref<ShareholdingSettings | null>(null);
 const sCorpFigures = ref<SCorpStatedFigures | null>(null);
+/**
+ * ui r162 (issue 100 P5): a partnership's partners; null unless the server
+ * sends them (a partnership today, or one with partner rows): no card.
+ */
+const partners = ref<PartnersSettings | null>(null);
 /**
  * ui r158 (issue 114, agent r205): a Vietnamese company's e-invoice template
  * and series; null outside Vietnam (no card).
@@ -457,6 +464,7 @@ async function load() {
     sElection.value = s.settings.sElectionFrom ?? null;
     shareholding.value = s.settings.shareholding ?? null;
     sCorpFigures.value = s.settings.sCorpStatedFigures ?? null;
+    partners.value = s.settings.partners ?? null;
     einvoice.value = s.settings.einvoice ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
@@ -477,6 +485,7 @@ onMounted(async () => {
   if (route?.query.focus === 'card-clearing') await focusCardClearing();
   if (route?.query.focus === 's-corp-aaa') await focusSCorp('aaa');
   if (route?.query.focus === 's-corp-codes') await focusSCorp('code');
+  if (route?.query.focus === 'partners') await focusPartners();
 });
 /**
  * tools r146 (Product/UX S4 on r144b): Forms' and Books' "Set the tax
@@ -524,6 +533,17 @@ async function focusSCorp(part: 'aaa' | 'code') {
     )
     ?.scrollIntoView?.({ block: 'start' });
   await focusAfter(`#s-corp-open-${part}`);
+}
+/**
+ * ui r162 (issue 100 P5): the Form 1065 check "not a recorded partner"
+ * sends the owner here: the Partners card in view, focus on its button.
+ */
+async function focusPartners() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-test=partners-card]')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter('#partners-open-record');
 }
 /** ui r135 (S3 4): the Time zone card in view, focus on its field. */
 async function focusZone() {
@@ -1534,6 +1554,21 @@ function zoneChange(a: ApproverAction): string {
         :owner="isOwnerSignIn()"
         :first-day="sCorpFirstDay"
         :first-year="sCorpFirstYear"
+        @saved="load"
+      />
+    </Card>
+
+    <!-- ui r162 (issue 100 P5): a partnership's partners and their shares;
+         the owner's to record. -->
+    <Card
+      v-if="current !== null && partners"
+      class="p-4 sm:p-6 space-y-4"
+      data-test="partners-card"
+    >
+      <h2 class="font-semibold text-lg">{{ t('partners.title') }}</h2>
+      <PartnersCard
+        :partners="partners"
+        :owner="isOwnerSignIn()"
         @saved="load"
       />
     </Card>

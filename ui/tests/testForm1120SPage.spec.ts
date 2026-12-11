@@ -843,9 +843,9 @@ test('ui r161 8 (S3-1 and its Correction): the refusals in words', async (t) => 
       `${head('2025-01-01', 'partnership')} ${
         en()['f1120.refused.itsReturn']
       } Form 1065. ${ifWrong}`,
-      null,
+      '/form-1065',
     ],
-    'a partnership: Form 1065 named, no page to link'
+    'a partnership: Form 1065 named and linked (ui r162)'
   );
   const notUs = await words1({ countryCode: 'vn' });
   t.equal(

@@ -632,6 +632,8 @@ const PENDING: Record<string, string> = {
   'MicroTaxGroupForm.vue': '#116 tools r144b (saves through useApi)',
   // issue 101 part 4a (ui r156): the S corporation card, the same way.
   'SCorpCard.vue': 'issue 101 ui r156 (saves through useApi)',
+  // issue 100 P5 (ui r162): the partnership's partners card, the same way.
+  'PartnersCard.vue': 'issue 100 ui r162 (saves through useApi)',
   // issue 74 (ui r157): the card clearing switch, the same way.
   'CardClearingCard.vue': 'issue 74 ui r157 (saves through useApi)',
   // issue 114 (ui r158): the e-invoice template and series, the same way.
