@@ -5338,7 +5338,7 @@ export default language({
     'restrictions.none':
       'No open restrictions. Your agent records a restricted gift by naming its restriction on the income line.',
     'restrictions.noneAll': 'No donor restrictions here.',
-    'restrictions.noneAllReleased': 'No open restrictions. Every donor restriction here has been fully released.',
+    'restrictions.noneAllReleased': 'No open restrictions. Every donor restriction here has been fully released or retired.',
     'restrictions.showAll': 'Show all restrictions',
     'restrictions.release': 'Release',
     'restrictions.releaseLabel': 'Release from “{restriction}”',
