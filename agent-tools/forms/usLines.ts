@@ -556,7 +556,9 @@ async function settlementPlan(
     d.got.set(c.kind, (d.got.get(c.kind) ?? 0n) + x);
     d.paid.push({ chunk: c, amount: x });
   };
-  for (const [account, ds] of decls) {
+  // core2 r150: a liability with payments and no declaration too.
+  for (const account of new Set([...decls.keys(), ...chunks.keys()])) {
+    const ds = decls.get(account) ?? [];
     const q = chunks.get(account) ?? [];
     // Named settlements to their own party's declarations first: those
     // declared by the payment's day, then (paid ahead) later ones. core2
@@ -589,9 +591,11 @@ async function settlementPlan(
   // supplier's or a tax payable, a debit left is a loan or an advance:
   // listed, never counted), and only as far as that party's side of it is
   // still in debit at the span's end (an overpayment returned counts for
-  // no one), oldest payments first.
+  // no one). core2 r149 (Product/UX's r161b-pair S3-1, ruling (B)): that
+  // debit goes to the newest payments first, so a return cancels the
+  // earliest payment beyond and the one cited is the one still out.
   const emitted = new Map<string, bigint>();
-  for (const { account, chunk: c } of left) {
+  for (const { account, chunk: c } of [...left].reverse()) {
     if (!DISTRIBUTIONS_PAYABLE_WORDS.test(account)) continue;
     const side = (await fyo.db.getAllRaw(LEDGER, {
       fields: ['debit', 'credit'],
@@ -613,6 +617,7 @@ async function settlementPlan(
     emitted.set(k, (emitted.get(k) ?? 0n) + amount);
     leftover.push({ account, chunk: c, amount });
   }
+  leftover.reverse();
   return { plan, used, leftover };
 }
 
@@ -715,7 +720,13 @@ export async function equityMovements(
     orderBy: ['date', 'created'],
     order: 'asc',
   })) as Record<string, unknown>[];
-  if (!rows.length) return [];
+  // core2 r150: a payable named for distributions can carry a payment
+  // beyond what was declared with no movement in the span.
+  const namedPayables = [...chart.values()].filter(
+    (a) =>
+      a.rootType === 'Liability' && DISTRIBUTIONS_PAYABLE_WORDS.test(a.name)
+  );
+  if (!rows.length && !namedPayables.length) return [];
   const closing = await closingEntryNamesForStatements(fyo);
   const opening = new Set(
     (await bookStartOpeningRowsOn(fyo, span.fromDate)).map(
@@ -723,17 +734,19 @@ export async function equityMovements(
     )
   );
   const refs = [...new Set(rows.map((r) => String(r.referenceName)))];
-  const others = (await fyo.db.getAllRaw(LEDGER, {
-    fields: [
-      'account',
-      'debit',
-      'credit',
-      'party',
-      'referenceType',
-      'referenceName',
-    ],
-    filters: { reverted: false, referenceName: ['in', refs] },
-  })) as Record<string, unknown>[];
+  const others = refs.length
+    ? ((await fyo.db.getAllRaw(LEDGER, {
+        fields: [
+          'account',
+          'debit',
+          'credit',
+          'party',
+          'referenceType',
+          'referenceName',
+        ],
+        filters: { reverted: false, referenceName: ['in', refs] },
+      })) as Record<string, unknown>[])
+    : [];
   const set = new Set(accounts);
   const cents = (v: unknown) =>
     toCents(
@@ -789,11 +802,16 @@ export async function equityMovements(
     fyo,
     chart,
     [
-      ...new Set(
-        others
+      ...new Set([
+        ...others
           .map((o) => String(o.account))
-          .filter((a) => !set.has(a) && isLiability(a))
-      ),
+          .filter((a) => !set.has(a) && isLiability(a)),
+        // core2 r150 (tools-dev's r162 find; Product/UX's r161b S4-1
+        // ruling): a payable named for distributions counts its payments
+        // beyond what was declared even when nothing was declared
+        // through it.
+        ...namedPayables.map((a) => a.name),
+      ]),
     ],
     span,
     set,
@@ -1044,6 +1062,12 @@ export async function equityMovements(
   // distribution when paid, on the account that declared through that
   // liability (the latest declaring on or before the day, else the first).
   if (leftover.length) {
+    const fallback =
+      accounts.find(
+        (a) =>
+          /\b(dividends?|distributions?)\b/i.test(a) &&
+          !DISTRIBUTIONS_PAYABLE_WORDS.test(a)
+      ) ?? '';
     const declaredOn = new Map<string, { date: string; account: string }[]>();
     for (const r of rows) {
       if (cents(r.debit) - cents(r.credit) <= 0n) continue;
@@ -1061,8 +1085,12 @@ export async function equityMovements(
     }
     for (const { account: liability, chunk: c, amount: x } of leftover) {
       const by = declaredOn.get(liability) ?? [];
-      const to = [...by].reverse().find((x) => x.date <= c.date) ?? by[0];
-      if (!to) continue;
+      // core2 r150: nothing declared through it, the company's account
+      // named for dividends or distributions (with none, not counted:
+      // the 1120/1120-S lists it).
+      const to = [...by].reverse().find((x) => x.date <= c.date) ??
+        by[0] ?? { account: fallback };
+      if (!to.account) continue;
       const cash = c.kind === 'lcash';
       out.push({
         date: c.date,

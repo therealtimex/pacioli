@@ -113,7 +113,7 @@ export function einvoiceSymbolOf(
   if (!r.series || r.namedYear === null) {
     return { symbol: null, issue: null, issues: [] };
   }
-  const s = series!.trim();
+  const s = series!.trim().toUpperCase();
   return {
     symbol: r.templateInFront ? s : `${template!.trim()}${s}`,
     issue: null,
@@ -141,7 +141,9 @@ export function einvoiceSeriesOf(
   issue: SymbolIssue | null;
   issues: SymbolIssue[];
 } {
-  const s = series?.trim() ?? '';
+  // core r116 (Product/UX, a pre-existing S2): case means nothing in a
+  // series, and the symbol prints in capitals, so 'ctaa' reads CTAA.
+  const s = series?.trim().toUpperCase() ?? '';
   const none = {
     series: null,
     namedYear: null,
@@ -240,7 +242,8 @@ export function einvoiceSeriesToStore(
   template: string | null | undefined,
   series: string | null | undefined
 ): string | null {
-  const s = series?.trim() || null;
+  // core r116: stored in capitals ('ctaa' is CTAA), as it prints.
+  const s = series?.trim().toUpperCase() || null;
   const r = einvoiceSeriesOf(template, s);
   // A pair with a fault (other than no template yet) is left as typed.
   if (!s || !r.series || r.issues.some((i) => i !== 'templateMissing')) {
