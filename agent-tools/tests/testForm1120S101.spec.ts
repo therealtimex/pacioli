@@ -1993,6 +1993,54 @@ test('r157 (core2 r140’s one-entry fix): a distribution declared and paid in o
   t.end();
 });
 
+test('tools r173 (Product/UX words-r163b Q2, PRODUCTUX-r172.md S2): the days no shareholder held shares, as they are: one run, several runs, one day', async (t) => {
+  const noteOf = async (
+    name: string,
+    changes: { kind: string; date: string; shares: number }[]
+  ) => {
+    const f = await company(name);
+    for (const c of changes)
+      t.equal(
+        (await settings(f, { shareholding: { ...c, party: A } })).status,
+        200,
+        `${name}: ${c.kind} ${c.shares} on ${c.date}`
+      );
+    const r = await summary(f);
+    return [r.k1, r.k1Note];
+  };
+  const TAIL =
+    "no shareholder held shares, so those days' part would go to no one. The owner records the shareholders for those days in Settings. The K-1s come when every day of the year has its shareholders recorded.";
+  t.deepEqual(
+    [
+      await noteOf('Gap January Inc', [
+        { kind: 'issued', date: '2025-02-01', shares: 100 },
+      ]),
+      await noteOf('Gap Two Runs Inc', [
+        { kind: 'issued', date: '2025-02-01', shares: 100 },
+        { kind: 'correction', date: '2025-06-01', shares: 0 },
+        { kind: 'correction', date: '2025-06-11', shares: 100 },
+      ]),
+      await noteOf('Gap One Day Inc', [
+        { kind: 'issued', date: '2025-01-02', shares: 100 },
+      ]),
+    ],
+    [
+      [null, `From 2025-01-01 to 2025-01-31 (31 days), ${TAIL}`],
+      [
+        null,
+        `From 2025-01-01 to 2025-01-31 and from 2025-06-01 to 2025-06-10 (41 days), ${TAIL}`,
+      ],
+      [
+        null,
+        // tools r173b (Product/UX r173 S4): one day is "that day".
+        "On 2025-01-01 (1 day), no shareholder held shares, so that day's part would go to no one. The owner records the shareholders for that day in Settings. The K-1s come when every day of the year has its shareholders recorded.",
+      ],
+    ],
+    'the runs themselves, not the year (it read "On 31 day(s) from 2025-01-01 to 2025-12-31")'
+  );
+  t.end();
+});
+
 test('teardown', async (t) => {
   for (const f of opened) await f.close();
   t.end();
