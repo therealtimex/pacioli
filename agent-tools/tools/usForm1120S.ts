@@ -276,6 +276,11 @@ export interface Distribution {
    * the entry names several, or none.
    */
   unnamed?: 'many' | 'none';
+  /**
+   * tools r161b (core2 r147): paid beyond what was declared to the party
+   * on the payable `payable`, by the payment's day: what 16d counts so.
+   */
+  paidBeyond?: { payable: string };
   referenceType: string;
   referenceName: string;
   /**
@@ -607,9 +612,9 @@ const dayAfter = (d: string) => {
  * tools r161 (Product/UX's ruling on verifier-2 r160 S4-2): a shareholder
  * whose own side of a distributions payable ends the year in debit, paid
  * more than was declared to them. The payable: a liability named for
- * distributions payable, or one credited in an entry that debits a
- * distribution account; never trade payables. `at` is the entry that took
- * their side into the year-end debit (an entry nets first); none when it
+ * distributions payable; never trade payables (tools r161b: a shared
+ * shareholder account's debit is a loan, Product/UX on r146b S3-1).
+ * `at` is the entry that took their side into the year-end debit (an entry nets first); none when it
  * was in debit at the year's start and stayed there (their case e).
  * Product/UX r161 finding 2: what settled an unnamed declaration isn't
  * flagged (r145's rule 2 made it that shareholder's, and nothing is
@@ -633,42 +638,22 @@ async function paidOverDeclared(
   if (!shareholders.size) return [];
   const LEDGER = ModelNameEnum.AccountingLedgerEntry;
   const end = dayAfter(toDate);
-  const isPayable = (name: string) => {
-    const a = chart.get(name);
-    return (
-      !!a &&
-      !a.isGroup &&
-      a.rootType === 'Liability' &&
-      a.accountType !== 'Payable'
-    );
-  };
-  const declaring = (await fyo.db.getAllRaw(LEDGER, {
-    fields: ['referenceName'],
-    filters: {
-      reverted: false,
-      account: ['in', distributionAccounts(chart)],
-      debit: ['>', 0],
-      date: ['<', end],
-    },
-  })) as Record<string, unknown>[];
+  // tools r161b (Product/UX ruling on verifier-2 r146b S3-1): only an
+  // account named for distributions payable is read here. A debit left on
+  // a shared shareholder account (due to shareholders, a shareholder loan)
+  // is a loan, never counted, and not flagged as a distribution. Named for
+  // distributions, its account type doesn't matter (verifier-2 r161 S3-1,
+  // as core2 r146b reads it): trade payables aren't named so.
   const accounts = new Set(
     [...chart.values()]
       .filter(
-        (a) => isPayable(a.name) && DISTRIBUTIONS_PAYABLE_WORDS.test(a.name)
+        (a) =>
+          !a.isGroup &&
+          a.rootType === 'Liability' &&
+          DISTRIBUTIONS_PAYABLE_WORDS.test(a.name)
       )
       .map((a) => a.name)
   );
-  const refs = [...new Set(declaring.map((r) => String(r.referenceName)))];
-  if (refs.length)
-    for (const r of (await fyo.db.getAllRaw(LEDGER, {
-      fields: ['account'],
-      filters: {
-        reverted: false,
-        referenceName: ['in', refs],
-        credit: ['>', 0],
-      },
-    })) as Record<string, unknown>[])
-      if (isPayable(String(r.account))) accounts.add(String(r.account));
   if (!accounts.size) return [];
   const rows = (await fyo.db.getAllRaw(LEDGER, {
     fields: ['account', 'party', 'debit', 'credit', 'date', 'referenceName'],
@@ -838,6 +823,9 @@ export async function yearDistributions(
       ),
       referenceType: m.referenceType,
       referenceName: m.referenceName,
+      ...(m.paidBeyond && m.against.length
+        ? { paidBeyond: { payable: m.against[0] } }
+        : {}),
     };
     if (open !== 0n) declaredUnpaid.push({ ...d, amount: open });
     if (cents === 0n) continue;
@@ -1908,27 +1896,47 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
     (o): o is typeof over[number] & { party: string } => o.party !== null
   );
   const overNobody = over.filter((o) => o.party === null);
+  // tools r161b (Product/UX r161 pair S2-1): the payments 16d counts beyond
+  // what was declared (core2 r147's paidBeyond), oldest first, per
+  // shareholder and payable; a balance's crossing only when there are none.
+  const beyondOf = (party: string, payable: string) =>
+    f.distributions
+      .filter((d) => d.party === party && d.paidBeyond?.payable === payable)
+      .sort(
+        (x, y) =>
+          x.date.localeCompare(y.date) ||
+          x.referenceName.localeCompare(y.referenceName)
+      )
+      .map((d, _, all) =>
+        // With more than one, each says how much (case d under r147).
+        all.length > 1
+          ? `${d.referenceName} on ${d.date}, ${formatOwnerAmount(d.amount)}`
+          : `${d.referenceName} on ${d.date}`
+      );
   if (overNamed.length)
     forThePreparer.push({
       item: 'distributions-paid-over-declared',
       line: 'K 16d',
       amount: fromCents(overNamed.reduce((t, o) => t + o.amount, 0n)),
       note: overNamed
-        .map((o) =>
-          o.at
+        .map((o) => {
+          const cites = beyondOf(o.party, o.account);
+          if (!cites.length && o.at)
+            cites.push(`${o.at.referenceName} on ${o.at.date}`);
+          return cites.length
             ? `${o.party} was paid ${formatOwnerAmount(
                 o.amount
-              )} more than was declared to them (${o.account}, ${
-                o.at.referenceName
-              } on ${o.at.date}). It counts as ${
+              )} more than was declared to them (${o.account}, ${cites.join(
+                '; '
+              )}). It counts as ${
                 o.party
-              }’s distribution here. If the payment was meant for another shareholder, the row’s name is corrected and this changes.`
+              }'s distribution here. If the payment was meant for another shareholder, the row's name is corrected and this changes.`
             : `${o.party} was paid ${formatOwnerAmount(
                 o.amount
-              )} more than was declared to them at the year’s start (${
+              )} more than was declared to them at the year's start (${
                 o.account
-              }): before this year, so not in this year’s line 16d. If the payment was meant for another shareholder, the row’s name is corrected and this changes.`
-        )
+              }): before this year, so not in this year's line 16d. If the payment was meant for another shareholder, the row's name is corrected and this changes.`;
+        })
         .join(' '),
     });
   // Product/UX on core2 r146: beside it, what left a payable beyond every
@@ -1947,10 +1955,10 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
                 o.at.referenceName
               }, ${
                 o.at.date
-              }). It’s in no line here. If it was a distribution, the row names the shareholder and it counts for them; if it wasn’t, the entry is moved to the right account.`
+              }). It's in no line here. If it was a distribution, the row names the shareholder and it counts for them; if it wasn't, the entry is moved to the right account.`
             : `${o.account} was paid ${formatOwnerAmount(
                 o.amount
-              )} more than was declared on it, with no shareholder named, at the year’s start: before this year, so in no line here. If it was a distribution, the row names the shareholder; if it wasn’t, the entry is moved to the right account.`
+              )} more than was declared on it, with no shareholder named, at the year's start: before this year, so in no line here. If it was a distribution, the row names the shareholder; if it wasn't, the entry is moved to the right account.`
         )
         .join(' '),
     });

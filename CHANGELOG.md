@@ -22,7 +22,9 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - **A distribution declared and paid in one entry** counts in full in line 16d and the shareholder's K-1 (core2 r140's fix, pinned on the 1120-S).
   - **A shareholder paid more than was declared to them** (tools r161, Product/UX's ruling on verifier-2 r160 S4-2): a new item for the preparer, one sentence per shareholder whose side of a distributions payable ends the year in debit.
     - **Example:** "Shareholder A was paid 1,000.00 more than was declared to them (Distributions Payable, JV-1004 on 2025-12-20). It counts as Shareholder A's distribution here. If the payment was meant for another shareholder, the row's name is corrected and this changes."
-    - **What it counts:** it counts as theirs (core2 r146). What settled an unnamed declaration isn't flagged, and trade payables are never read.
+    - **What it counts:** it counts as theirs (core2 r146). What settled an unnamed declaration isn't flagged.
+    - **The payments cited:** the ones line 16d counts beyond what was declared by their day, oldest first (core2 r147's `paidBeyond`; tools r161b, Product/UX's S2-1). Several are each given with their amount.
+    - **Only payables named for distributions are read,** whatever their account type. A debit left on a shared shareholder account is a loan, not flagged as a distribution (Product/UX's ruling).
     - **Before the year:** a debit already there at the year's start says so.
     - **Paid to no one named:** beside it, a payable paid beyond every declaration on it, with no shareholder named. core2 r146 counts it for no one, and the item says so: "Distributions Payable was paid 700.00 more than was declared on it, with no shareholder named (JV-1005, 2025-12-31). It's in no line here. …"
   - **The Schedule M-1 tie note says "more" or "less"** ("Line 8 is 18,000.00 less than Schedule K line 18: …"), never a signed amount. The JSON difference stays signed (tools r161).
