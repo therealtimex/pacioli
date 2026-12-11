@@ -107,7 +107,12 @@ import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
-import { CLOSING_ENTRY_TYPE, closeStaleness } from 'models/closing/yearEnd';
+import {
+  CLOSING_ENTRY_TYPE,
+  closeStaleness,
+  VN_OTHER_CLOSING_DRAFTS,
+} from 'models/closing/yearEnd';
+import type { ClosingStale } from 'models/closing/yearEnd';
 import { notPostable, outflowRefusal } from './outflowsPostable';
 import { dimensionRefusal } from './lineDimensions';
 import {
@@ -1985,7 +1990,7 @@ type NotCurrentItem = {
   /** #114 (r184, verify r138 S3-1): what its e-invoice prints moved. */
   einvoiceMoved?: string[];
   /** core r125b (#118): a year-end close posting would refuse as stale. */
-  closingStale?: { code: string; since: string };
+  closingStale?: ClosingStale;
 };
 
 /**
@@ -1995,7 +2000,7 @@ type NotCurrentItem = {
 async function itemClosingStale(
   fyo: Fyo,
   item: BatchItem
-): Promise<{ code: string; since: string } | null> {
+): Promise<ClosingStale | null> {
   if (item.consumedAt || item.schemaName !== ModelNameEnum.JournalEntry)
     return null;
   // Read raw first: only a draft closing entry is projected, so the list's
@@ -2017,7 +2022,7 @@ async function itemClosingStale(
 
 const closeOutOfDate = (
   i: BatchItem,
-  closingStale: { code: string; since: string }
+  closingStale: ClosingStale
 ): NotCurrentItem => ({
   schemaName: i.schemaName,
   name: i.name,
@@ -2259,6 +2264,11 @@ export async function decideBatch(
             .join(', ')}${others.length > 5 ? ', …' : ''})`
         : '';
       const closeNames = closes.map((n) => n.name).join(', ');
+      // core2 r167 (core-verify r97 S4-2 on core r125c; Product/UX
+      // words-core2-r167 Q2): a Vietnamese close is several drafts.
+      const vnOthers = closes.some((n) => n.closingStale?.facts)
+        ? ` and ${VN_OTHER_CLOSING_DRAFTS}`
+        : '';
       throw new AgentToolError(
         'APPROVAL_STALE',
         closes.length
@@ -2271,7 +2281,7 @@ export async function decideBatch(
               )
               .join(' ')}${
               otherWords ? ` ${otherWords}.` : ''
-            } Nothing was approved. Once batch ${id} is rejected, the agent discards ${closeNames} and drafts the close again${
+            } Nothing was approved. Once batch ${id} is rejected, the agent discards ${closeNames}${vnOthers} and drafts the close again${
               others.length ? ', then requests a new batch' : ''
             }.`
           : `Approval batch ${id}: ${otherWords}. Nothing was approved; ${
