@@ -38,22 +38,31 @@ export async function partnersClosedYears(
   fyo: Fyo,
   day: string
 ): Promise<string[]> {
+  // core r120 (core-dev-2's r117 S4): this runs on every posting, so the
+  // posted closes from `day` on come in one query and their partner lines in
+  // a second. A stored date starts with its day, so `>= day` on it is the
+  // same as on its first ten characters.
   const entries = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-    fields: ['name', 'date', 'submitted', 'cancelled'],
-    filters: { entryType: 'Closing Entry' },
+    fields: ['name', 'date'],
+    filters: {
+      entryType: 'Closing Entry',
+      submitted: true,
+      cancelled: false,
+      date: ['>=', day],
+    },
   })) as Record<string, unknown>[];
+  if (!entries.length) return [];
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent'],
+    filters: {
+      parent: ['in', entries.map((e) => String(e.name))],
+      account: ['in', PARTNER_CLOSE_ACCOUNTS],
+    },
+  })) as Record<string, unknown>[];
+  const partners = new Set(rows.map((r) => String(r.parent)));
   const years = new Set<string>();
-  for (const e of entries) {
-    if (!e.submitted || e.cancelled) continue;
-    const date = String(e.date).slice(0, 10);
-    if (date < day) continue;
-    const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
-      fields: ['account'],
-      filters: { parent: String(e.name) },
-    })) as Record<string, unknown>[];
-    if (rows.some((r) => PARTNER_CLOSE_ACCOUNTS.includes(String(r.account))))
-      years.add(date);
-  }
+  for (const e of entries)
+    if (partners.has(String(e.name))) years.add(String(e.date).slice(0, 10));
   return [...years].sort();
 }
 
