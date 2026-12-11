@@ -1276,6 +1276,7 @@ async function invoice(schema: string, party: string, date: string) {
   });
   await doc.sync();
   await doc.submit();
+  return doc.name as string;
 }
 
 test('tools r164, verifier-2 r162 S3-1 (their LN3): Due to Shareholders typed Payable, A 2,000 in debit: the loan line', async (t) => {
@@ -1334,11 +1335,30 @@ test('tools r164, Product/UX r162 follow-ups refinement 1: a shareholder who is 
     ['Creditors', 300, 0, A],
     ['Cash', 0, 300],
   ]);
-  await invoice(ModelNameEnum.SalesInvoice, A, '2024-12-01');
-  await post('2024-12-15', [
-    ['Cash', 100, 0],
-    ['Debtors', 0, 100, A],
-  ]);
+  // core2 r158 (Product/UX's refined rule, PRODUCTUX-r167-r168.md S3-1):
+  // an invoice is settled by entries against it, so the receipt names it
+  // (WP10); the party's other entries settle nothing for this test.
+  const old = await invoice(ModelNameEnum.SalesInvoice, A, '2024-12-01');
+  const receipt = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate('2024-12-15'),
+    userRemark: 'synthetic 2024-12-15',
+  });
+  await receipt.append('accounts', {
+    account: 'Cash',
+    debit: fyo.pesa(100),
+    credit: fyo.pesa(0),
+  } as Any);
+  await receipt.append('accounts', {
+    account: 'Debtors',
+    debit: fyo.pesa(0),
+    credit: fyo.pesa(100),
+    party: A,
+    referenceType: ModelNameEnum.SalesInvoice,
+    referenceName: old,
+  } as Any);
+  await receipt.sync();
+  await receipt.submit();
   const settled = await summary();
   await invoice(ModelNameEnum.SalesInvoice, A, '2024-12-20');
   const open = await summary();
