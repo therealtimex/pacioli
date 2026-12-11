@@ -223,8 +223,9 @@ watch(
           :to="typeRefusal.own.to"
           class="link"
           data-test="form-1120-own-return"
-          >{{ typeRefusal.own.form }}.</RouterLink
-        ><template v-else> {{ typeRefusal.own.form }}.</template>
+          >{{ typeRefusal.own.form }}</RouterLink
+        ><template v-else> {{ typeRefusal.own.form }}</template
+        >.
       </template>
       {{ t('f1120.refused.ifWrong') }}
     </Alert>
