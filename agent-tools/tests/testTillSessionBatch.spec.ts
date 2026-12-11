@@ -2874,6 +2874,52 @@ for (const country of ['Vietnam', 'United States'] as const) {
     }
   });
 
+  test(`${country}: core r126 (verifier r97 S4-1): a till batch whose payment changed after the request: approving it is refused, and the cashier requests the session's batch again; restored, it approves and posts`, async (t) => {
+    const session = (
+      await openTillSession(fyo, { cashier: 'Sam', openingCount: [] })
+    ).session;
+    await tender(session, cashPart, cardPart);
+    await recordClosingCount(fyo, {
+      session,
+      closingCount: [{ denomination: cashPart, count: 1 }],
+      by: 'Sam',
+    });
+    await draftTillClosingEntry(fyo, { session, by: 'Sam' });
+    const req = await requestTillSessionBatch(fyo, {
+      session,
+      draftedBy: 'Sam',
+      key: `split-${country}-r126`,
+    });
+    const items = await getBatchItems(fyo, req.batch.id);
+    const pay = items.find((i) => i.schemaName === 'Payment')!;
+    const doc = await fyo.doc.getDoc('Payment', pay.name, {
+      skipDocumentCache: true,
+    });
+    const was = doc.referenceId as string | null;
+    await doc.set('referenceId', 'EDITED-AFTER-REQUEST (synthetic)');
+    await doc.sync();
+    const refused = await codeOf(() => human(req.batch.id));
+    t.ok(
+      /^APPROVAL_STALE /.test(refused) &&
+        refused.includes(`Payment ${pay.name}: changed`) &&
+        refused.endsWith(
+          `Nothing was approved; the cashier requests till session ${session}'s batch again (closing).`
+        ),
+      `refused, the till's own way out: ${refused}`
+    );
+    t.equal(
+      (await getBatch(fyo, req.batch.id))?.status,
+      'pending',
+      'nothing approved'
+    );
+    // Restored, so the session posts and the next test can open one.
+    await doc.set('referenceId', was);
+    await doc.sync();
+    await human(req.batch.id);
+    const out = await postUiBatch(fyo, req.batch.id, 'Sam');
+    t.equal(out.result.complete, true, 'restored: approved and posted');
+  });
+
   test(`${country}: cash + card short of the sale is refused at request, naming the shortfall and the setting`, async (t) => {
     const session = (
       await openTillSession(fyo, { cashier: 'Sam', openingCount: [] })
