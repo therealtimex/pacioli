@@ -637,6 +637,75 @@ test('a posted invoice signed before symbols keeps its block’s shape, and its 
   t.end();
 });
 
+test('r113b (Product/UX S3-1, S3-2): the settings read answers the symbol for the company’s today, with its year; the words name it', async (t) => {
+  const block = (await import('models/einvoice/einvoiceBlock')) as Any;
+  const { companyToday } = await import('models/companyTimeZone');
+  // 20:00 UTC on 2026-12-31 is already 2027-01-01 in Ho Chi Minh: the
+  // company's day decides, not the machine's.
+  const at = new Date('2026-12-31T20:00:00Z');
+  const today =
+    typeof block.einvoiceSymbolToday === 'function'
+      ? await block.einvoiceSymbolToday(fyo, '1', 'CTAA', at)
+      : {};
+  t.deepEqual(
+    [today.symbol, today.symbolYear],
+    ['1C27TAA', 2027],
+    'the company’s today (2027-01-01 in Ho Chi Minh): 1C27TAA'
+  );
+  const read = (await einvoiceSettings(fyo, at)) as Any;
+  t.deepEqual(
+    [read.series, read.symbol, read.symbolYear],
+    ['CTAA', '1C27TAA', 2027],
+    'the settings read: the yearless series, today’s symbol and its year'
+  );
+  const broken =
+    typeof block.einvoiceSymbolToday === 'function'
+      ? await block.einvoiceSymbolToday(fyo, '2', '1CTAA', at)
+      : {};
+  t.deepEqual(
+    [broken.symbol, broken.symbolYear],
+    [null, null],
+    'a pair that makes none: null, and no year'
+  );
+
+  const year = Number((await companyToday(fyo)).slice(0, 4));
+  const yy = (y: number) => String(y % 100).padStart(2, '0');
+  const owner = {
+    kind: 'owner' as const,
+    approverId: 'Owner (synthetic)',
+    approverKind: 'human' as const,
+    reason: 'the provider’s series',
+  };
+  const saved = (await setEInvoiceSymbol(
+    fyo,
+    { series: 'CTBB' },
+    owner
+  )) as Any;
+  t.ok(
+    saved.words.includes(
+      `the series CTBB, printed 1C${yy(year)}TBB for invoices dated in ${year}.`
+    ),
+    `saved: the symbol named (${saved.words})`
+  );
+  await setEInvoiceSymbol(fyo, { series: 'CTAA' }, owner);
+  const on = await failure(() =>
+    run('set_einvoice_settings', {
+      idempotencyKey: k('set'),
+      ...who,
+      series: 'CTBB',
+    })
+  );
+  t.ok(
+    String(on?.message).includes(
+      `invoices are issued under 1C${yy(year)}TAA (1C${yy(
+        year + 1
+      )}TAA from 1 January ${year + 1})`
+    ),
+    `the agent while on: the symbol named (${on?.message})`
+  );
+  t.end();
+});
+
 test('teardown', async (t) => {
   uninstallProvider('fake');
   t.pass('done');
