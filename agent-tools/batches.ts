@@ -2234,39 +2234,51 @@ export async function decideBatch(
       }
     }
     if (notCurrent.length) {
-      const closes = notCurrent
-        .filter((n) => n.closingStale)
-        .map((n) => n.name);
+      // core r125c (#118; Product/UX's S3 on r125): a stale close in its own
+      // sentence, as a single approval's (W3); the documents that changed
+      // still in "N of M … no longer match".
+      const closes = notCurrent.filter((n) => n.closingStale);
+      const others = notCurrent.filter((n) => !n.closingStale);
+      const otherWords = others.length
+        ? `${others.length} of ${
+            items.length
+          } documents no longer match what was requested (${others
+            .slice(0, 5)
+            .map(
+              (n) =>
+                `${n.schemaName} ${n.name}: ${n.status}${
+                  n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''
+                }${
+                  n.einvoiceMoved
+                    ? ` (what its e-invoice prints moved: ${einvoiceMovedWords(
+                        n.einvoiceMoved
+                      )})`
+                    : ''
+                }`
+            )
+            .join(', ')}${others.length > 5 ? ', …' : ''})`
+        : '';
+      const closeNames = closes.map((n) => n.name).join(', ');
       throw new AgentToolError(
         'APPROVAL_STALE',
-        `Approval batch ${id}: ${notCurrent.length} of ${
-          items.length
-        } documents no longer match what was requested (${notCurrent
-          .slice(0, 5)
-          .map(
-            (n) =>
-              `${n.schemaName} ${n.name}: ${n.status}${
-                n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''
-              }${n.closingStale ? ` (${n.closingStale.since})` : ''}${
-                n.einvoiceMoved
-                  ? ` (what its e-invoice prints moved: ${einvoiceMovedWords(
-                      n.einvoiceMoved
-                    )})`
-                  : ''
-              }`
-          )
-          .join(', ')}${
-          notCurrent.length > 5 ? ', …' : ''
-        }). Nothing was approved; ${
-          batch.till
-            ? `the cashier requests till session ${batch.till.session}'s batch again (closing).`
-            : closes.length
-            ? // core r125b (#118): r125's way out for a stale close.
-              `once batch ${id} is rejected, the agent discards ${closes.join(
-                ', '
-              )} and drafts the close again.`
-            : 'the agent must request a new batch.'
-        }`,
+        closes.length
+          ? `Approval batch ${id} can't be approved. ${closes
+              .map(
+                (n) =>
+                  `Year-end close ${n.name} can't be posted: ${
+                    n.closingStale!.since
+                  }.`
+              )
+              .join(' ')}${
+              otherWords ? ` ${otherWords}.` : ''
+            } Nothing was approved. Once batch ${id} is rejected, the agent discards ${closeNames} and drafts the close again${
+              others.length ? ', then requests a new batch' : ''
+            }.`
+          : `Approval batch ${id}: ${otherWords}. Nothing was approved; ${
+              batch.till
+                ? `the cashier requests till session ${batch.till.session}'s batch again (closing).`
+                : 'the agent must request a new batch.'
+            }`,
         { field: 'id', notCurrent }
       );
     }
