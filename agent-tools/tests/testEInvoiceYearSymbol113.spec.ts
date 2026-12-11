@@ -322,7 +322,7 @@ test('Settings store the series without its year, and refuse in the yearless wor
     [
       { einvoiceSeries: 'CABTAA' },
       'EINVOICE_SERIES_LENGTH',
-      'The e-invoice series (ký hiệu) is four characters without the year, such as CTAA (Circular 91/2026). One typed with its year, such as C27TAA, is accepted too and stored as CTAA.',
+      'The e-invoice series (ký hiệu) is four characters without the year, such as CTAA (Circular 91/2026 Art. 4 and Appendix I). One typed with its year, such as C27TAA, is accepted too and stored as CTAA.',
     ],
     [
       { einvoiceTemplate: '2', einvoiceSeries: '1CTAA' },
@@ -332,7 +332,7 @@ test('Settings store the series without its year, and refuse in the yearless wor
     [
       { einvoiceTemplate: '12' },
       'EINVOICE_TEMPLATE_INVALID',
-      'The e-invoice template (mẫu số) must be one digit from 1 to 9 (Circular 91/2026): each invoice prints the template, then the series with its year, such as 1 and CTAA: 1C27TAA in 2027.',
+      'The e-invoice template (mẫu số) must be one digit from 1 to 9 (Circular 91/2026 Art. 4): each invoice prints the template, then the series with its year, such as 1 and CTAA: 1C27TAA in 2027.',
     ],
   ];
   for (const [values, code, words] of refusals) {
@@ -426,7 +426,7 @@ test('item 2: e-invoicing on needs a series (EINVOICE_SERIES_MISSING); with no t
   const BOTH =
     'No e-invoice template (mẫu số) or series (ký hiệu) is set, and e-invoicing is on. Enter a one-digit template and the series from your provider without its year, such as 1 and CTAA (Circular 91/2026): each invoice prints them with its own year, 1C27TAA for one dated in 2027.';
   const TEMPLATE =
-    'No e-invoice template (mẫu số) is set: while e-invoicing is on, it must be one digit from 1 to 9 (Circular 91/2026). Each invoice prints the template, then the series with its year, such as 1 and CTAA: 1C27TAA in 2027.';
+    'No e-invoice template (mẫu số) is set: while e-invoicing is on, it must be one digit from 1 to 9 (Circular 91/2026 Art. 4). Each invoice prints the template, then the series with its year, such as 1 and CTAA: 1C27TAA in 2027.';
   await setSettings({
     einvoiceProvider: 'fake',
     einvoiceFrom: '2026-05-01',
