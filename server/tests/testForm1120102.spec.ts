@@ -2486,6 +2486,148 @@ test('#102 part 2 (r141; verifier-2 r140 S3-1/S3-2): a declaring entry that also
   t.end();
 });
 
+test('#102 part 2 (r143; verifier-2 r141 S4-1): a declaring entry with a Cash row per payee; rows each smaller than what the entry’s payment took, on one account and across two', async (t) => {
+  const Y = await company('Synthetic Payee Rows Corp', 'c-corp');
+  await own(Y, 'Dividends Payable', 'Current Liabilities');
+  await own(Y, 'Land', 'Fixed Assets');
+  await own(Y, 'Plant Equipment', 'Fixed Assets');
+  const A_ = 'Alex (synthetic)';
+  const B_ = 'Blair (synthetic)';
+  const C_ = 'Casey (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  const J_ = 'Jordan (synthetic)';
+  for (const name of [A_, B_, C_, R_, J_])
+    await Y.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await post(Y, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Land', 5000, 0],
+    ['Plant Equipment', 5000, 0],
+    ['Sales', 0, 60000],
+  ]);
+  for (const [date, party, amount] of [
+    ['2025-03-01', A_, 300],
+    ['2025-03-02', B_, 500],
+    ['2025-03-03', R_, 600],
+    ['2025-03-04', J_, 500],
+  ] as [string, string, number][])
+    await post(Y, date, [
+      ['Dividends Paid', amount, 0],
+      ['Dividends Payable', 0, amount, party],
+    ]);
+  // P5: Casey’s 2,000, 1,000 in cash now; Alex’s 300 paid by its own row.
+  // (A Cash row takes no party, so the ledger posts one Cash row per entry:
+  // the case below on Land is the one with rows apart on one account.)
+  await post(Y, '2025-06-01', [
+    ['Dividends Paid', 2000, 0],
+    ['Dividends Payable', 0, 1000, C_],
+    ['Cash', 0, 1000],
+    ['Dividends Payable', 300, 0, A_],
+    ['Cash', 0, 300],
+  ]);
+  // Blair’s 500 out of three Cash rows (one ledger row of 1,000).
+  await post(Y, '2025-07-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 500, C_],
+    ['Dividends Payable', 500, 0, B_],
+    ['Cash', 0, 300],
+    ['Cash', 0, 300],
+    ['Cash', 0, 400],
+  ]);
+  // Riley’s 600 takes from Land 400 and Plant Equipment 400.
+  await post(Y, '2025-08-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 800, C_],
+    ['Dividends Payable', 600, 0, R_],
+    ['Land', 0, 400],
+    ['Plant Equipment', 0, 400],
+  ]);
+  // Jordan’s 500 out of two Land rows of 400, one per payee (Land, untyped,
+  // takes a party, so the ledger keeps both rows): each row under 500.
+  await post(Y, '2025-09-01', [
+    ['Dividends Paid', 1000, 0],
+    ['Dividends Payable', 0, 700, C_],
+    ['Dividends Payable', 500, 0, J_],
+    ['Land', 0, 400, J_],
+    ['Land', 0, 400, C_],
+  ]);
+  const r = await summary(Y);
+  t.deepEqual(
+    [
+      r.scheduleM2.items.map((m: Any) => [
+        m.line,
+        m.date,
+        m.amount,
+        m.settledBy ?? null,
+      ]),
+      m2(r).filter((l: Any) => ['5a', '5c'].includes(l[0])),
+      unsummed(r.scheduleM2.items),
+    ],
+    [
+      [
+        [
+          '5a',
+          '2025-03-01',
+          '300.00',
+          { cash: '300.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '5a',
+          '2025-03-02',
+          '500.00',
+          { cash: '500.00', property: '0.00', open: '0.00' },
+        ],
+        [
+          '5c',
+          '2025-03-03',
+          '600.00',
+          { cash: '0.00', property: '600.00', open: '0.00' },
+        ],
+        [
+          '5c',
+          '2025-03-04',
+          '500.00',
+          { cash: '0.00', property: '500.00', open: '0.00' },
+        ],
+        [
+          '5a',
+          '2025-06-01',
+          '2000.00',
+          { cash: '1000.00', property: '0.00', open: '1000.00' },
+        ],
+        [
+          '5a',
+          '2025-07-01',
+          '1000.00',
+          { cash: '500.00', property: '0.00', open: '500.00' },
+        ],
+        [
+          '5a',
+          '2025-08-01',
+          '800.00',
+          { cash: '0.00', property: '0.00', open: '800.00' },
+        ],
+        // Given straight in the entry, not through the payable: no
+        // settledBy, as any property dividend paid at once.
+        ['5c', '2025-08-01', '200.00', null],
+        [
+          '5a',
+          '2025-09-01',
+          '700.00',
+          { cash: '0.00', property: '0.00', open: '700.00' },
+        ],
+        ['5c', '2025-09-01', '300.00', null],
+      ],
+      [
+        ['5a', '5300.00'],
+        ['5c', '1600.00'],
+      ],
+      [],
+    ],
+    'Alex’s 300 by its own Cash row, Casey’s 1,000 by the other; 07-01: Blair’s 500 out of 1,000 in three rows leaves 500 cash for Casey’s 1,000 (500 open); 08-01: Riley’s 600 out of Land 400 + Plant Equipment 400 leaves 200 property, 800 open; 09-01: Jordan’s 500 out of two Land rows of 400 leaves 300, not 400 (uncapped) nor 0 (each row taking the whole 500)'
+  );
+  t.end();
+});
+
 test('#102 part 2 (r140; Product/UX r139c/d S4s): an Opening Entry on the year’s first day, the books begun earlier, is owed at the start; each payment to the expense dated in the CSV', async (t) => {
   const M = await company('Synthetic Mid Books Corp', 'c-corp');
   await own(M, 'Dividends Payable', 'Current Liabilities');
