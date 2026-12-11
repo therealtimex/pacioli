@@ -70,7 +70,12 @@ import {
 import { deductibleMeals } from 'regional/forms/usScheduleC';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { AgentToolError, fieldError } from '../errors';
-import { fiscalYearOf } from '../forms/fiscalYear';
+import {
+  FiscalYear,
+  fiscalYearOf,
+  statedFiscalYear,
+  yearOfStated,
+} from '../forms/fiscalYear';
 import {
   BookTaxItem,
   bookDepreciationOf,
@@ -194,6 +199,18 @@ function tableOf(value: string): Form1120SYear {
     'VALIDATION_ERROR',
     { years: years.map(String) }
   );
+}
+
+/**
+ * tools r176 (verifier-2 r175 S4-2): the return a day is in, from core2
+ * r165's year model (it was the fiscal start's month-day, twice): its tax
+ * year, the year its fiscal year begins in; a year that isn't 12 months is
+ * named by both its dates (Product/UX's rule). Setup refuses such a year
+ * for a US company today, so every US answer is the tax year.
+ */
+export function returnYearOf(stated: FiscalYear | null, day: string): string {
+  const fy = yearOfStated(stated, day);
+  return fy.otherLength ? `${fy.start} – ${fy.end}` : fy.start.slice(0, 4);
 }
 
 /** The fiscal year that begins in `year` (as Form 1120-S's Period Covered reads). */
@@ -1514,6 +1531,8 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
   const fy = await taxYearSpan(fyo, table.year);
   const fromDate = fy.start;
   const toDate = fy.end;
+  // tools r176: the year model, read once, names the return a day is in.
+  const stated = await statedFiscalYear(fyo);
   await assertSCorpThroughout(fyo, fromDate, toDate);
   const chart = await corpChart(fyo, [PAGE1_FIELD, L_FIELD]);
   const currency = String(
@@ -2416,10 +2435,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       xs.length <= 1
         ? xs.join('')
         : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
-    const taxYearOfDay = (d: string) =>
-      d.slice(5) >= fromDate.slice(5)
-        ? Number(d.slice(0, 4))
-        : Number(d.slice(0, 4)) - 1;
+    const taxYearOfDay = (d: string) => returnYearOf(stated, d);
     for (const r of returned) {
       const from = carriedIn
         .filter(
@@ -2572,10 +2588,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       xs.length <= 1
         ? xs.join('')
         : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
-    const taxYearOfDay = (d: string) =>
-      d.slice(5) >= fromDate.slice(5)
-        ? Number(d.slice(0, 4))
-        : Number(d.slice(0, 4)) - 1;
+    const taxYearOfDay = (d: string) => returnYearOf(stated, d);
     for (const e of f.countedEarlier) {
       const who = e.party ? `${e.party}: ` : '';
       const dates = andList([...new Set(e.paid.map((p) => p.date))]);
