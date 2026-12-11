@@ -352,6 +352,57 @@ const CARRIED_FIELDS = [
 ];
 
 /**
+ * core2 r157, shared in r161: money a party paid back in the span on a
+ * payable named for distributions: per entry, its net credit naming them,
+ * when the entry debits cash, a bank or a receivable and touches no
+ * equity account. In date order.
+ */
+async function returnsOn(
+  fyo: Fyo,
+  chart: CorpChart,
+  account: string,
+  party: string,
+  span: { fromDate: string; toDate: string }
+): Promise<{ date: string; referenceName: string; amount: bigint }[]> {
+  const LEDGER = ModelNameEnum.AccountingLedgerEntry;
+  const centsOf = (v: unknown) => toCents(fyo.pesa(String(v ?? 0)).round(2));
+  const net = new Map<string, { date: string; amount: bigint }>();
+  for (const r of (await fyo.db.getAllRaw(LEDGER, {
+    fields: ['date', 'debit', 'credit', 'referenceName'],
+    filters: { reverted: false, account, party, date: ['>=', span.fromDate] },
+    orderBy: ['date', 'created'],
+    order: 'asc',
+  })) as Record<string, unknown>[]) {
+    const d = day(r.date);
+    if (d > span.toDate) continue;
+    const ref = String(r.referenceName);
+    const had = net.get(ref) ?? { date: d, amount: 0n };
+    had.amount += centsOf(r.credit) - centsOf(r.debit);
+    net.set(ref, had);
+  }
+  const found: { date: string; referenceName: string; amount: bigint }[] = [];
+  for (const [ref, { date, amount }] of net) {
+    if (amount <= 0n) continue;
+    const rows = (await fyo.db.getAllRaw(LEDGER, {
+      fields: ['account', 'debit', 'credit'],
+      filters: { reverted: false, referenceName: ref },
+    })) as Record<string, unknown>[];
+    const equity = rows.some(
+      (o) => chart.get(String(o.account))?.rootType === 'Equity'
+    );
+    const cashIn = rows.some(
+      (o) =>
+        centsOf(o.debit) > centsOf(o.credit) &&
+        ['Cash', 'Bank', 'Receivable'].includes(
+          chart.get(String(o.account))?.accountType ?? ''
+        )
+    );
+    if (!equity && cashIn) found.push({ date, referenceName: ref, amount });
+  }
+  return found;
+}
+
+/**
  * core2 r153: per payable named for distributions, each party's debit on
  * it before `before` (from `owed`: credit minus debit by account|party),
  * as the payments that made it, newest first: paid beyond what was
@@ -724,11 +775,33 @@ async function settlementPlan(
   for (const account of new Set([...decls.keys(), ...chunks.keys()])) {
     const ds = decls.get(account) ?? [];
     const q = chunks.get(account) ?? [];
-    for (const c of carried.get(account) ?? [])
-      for (const d of ds) {
-        if (c.left <= 0n) break;
-        if (!d.opening && d.party === c.party) take(d, c);
+    // core2 r161 (verifier-2's r160 S3-1, Product/UX's answer-r161): by
+    // date. Money a party paid back before a declaration's day (same day:
+    // the declaration first) has already returned the carried payments,
+    // oldest first, so the declaration takes only what's still carried.
+    const cs = carried.get(account) ?? [];
+    for (const party of new Set(cs.map((c) => c.party))) {
+      const mine = cs.filter((c) => c.party === party); // newest first
+      const back = await returnsOn(fyo, chart, account, party, span);
+      let b = 0;
+      const own = ds
+        .filter((d) => !d.opening && d.party === party)
+        .sort((x, y) => x.date.localeCompare(y.date));
+      for (const d of own) {
+        for (; b < back.length && back[b].date < d.date; b++) {
+          let want = back[b].amount;
+          for (let i = mine.length - 1; i >= 0 && want > 0n; i--) {
+            const x = mine[i].left < want ? mine[i].left : want;
+            mine[i].left -= x;
+            want -= x;
+          }
+        }
+        for (const c of mine) {
+          if (c.left <= 0n) continue;
+          take(d, c);
+        }
       }
+    }
     // Named settlements to their own party's declarations first: those
     // declared by the payment's day, then (paid ahead) later ones. core2
     // r146c (Product/UX's r161 S2-1): so what a payment paid beyond what
@@ -1656,54 +1729,19 @@ export async function distributionReturns(
   // credit naming them in an entry that brings in cash and touches no
   // equity) returns what was carried in for them, after the year's
   // declarations took theirs, oldest first, at most what is carried (more
-  // is a credit owed back to them, not line 3). It goes on line 3.
-  const dayOf = (v: unknown) => new Date(String(v)).toISOString().slice(0, 10);
-  const centsOf = (v: unknown) => toCents(fyo.pesa(String(v ?? 0)).round(2));
+  // is a credit owed back to them, not line 3). It goes on line 3. core2
+  // r161: the year's declarations took only what was still carried on
+  // their day (settlementPlan), so this order agrees with the dates.
   const returnsOf = new Map<
     string,
     { date: string; referenceName: string; amount: bigint }[]
   >();
   for (const key of new Set(carriedIn.map((c) => `${c.account}|${c.party}`))) {
     const [account, party] = key.split('|');
-    const net = new Map<string, { date: string; amount: bigint }>();
-    for (const r of (await fyo.db.getAllRaw(
-      ModelNameEnum.AccountingLedgerEntry,
-      {
-        fields: ['date', 'debit', 'credit', 'referenceName'],
-        filters: { reverted: false, account, party, date: ['>=', fromDate] },
-        orderBy: ['date', 'created'],
-        order: 'asc',
-      }
-    )) as Record<string, unknown>[]) {
-      const d = dayOf(r.date);
-      if (d > toDate) continue;
-      const ref = String(r.referenceName);
-      const had = net.get(ref) ?? { date: d, amount: 0n };
-      had.amount += centsOf(r.credit) - centsOf(r.debit);
-      net.set(ref, had);
-    }
-    const found: { date: string; referenceName: string; amount: bigint }[] = [];
-    for (const [ref, { date, amount }] of net) {
-      if (amount <= 0n) continue;
-      const rows = (await fyo.db.getAllRaw(
-        ModelNameEnum.AccountingLedgerEntry,
-        {
-          fields: ['account', 'debit', 'credit'],
-          filters: { reverted: false, referenceName: ref },
-        }
-      )) as Record<string, unknown>[];
-      const equity = rows.some(
-        (o) => chart.get(String(o.account))?.rootType === 'Equity'
-      );
-      const cashIn = rows.some(
-        (o) =>
-          centsOf(o.debit) > centsOf(o.credit) &&
-          ['Cash', 'Bank', 'Receivable'].includes(
-            chart.get(String(o.account))?.accountType ?? ''
-          )
-      );
-      if (!equity && cashIn) found.push({ date, referenceName: ref, amount });
-    }
+    const found = await returnsOn(fyo, chart, account, party, {
+      fromDate,
+      toDate,
+    });
     if (found.length) returnsOf.set(key, found);
   }
   const returned: {
