@@ -29,6 +29,7 @@ import {
   type CompanyView,
 } from '../lib/views';
 import { session, t, tn } from '../lib/session';
+import { approvalOutOfDate, batchOutOfDate } from '../lib/view';
 import { day, num, today, when } from '../lib/format';
 import { isHousehold, type HouseholdView } from '../lib/household';
 import { api, handleError, token } from '../lib/useApi';
@@ -74,10 +75,12 @@ const waiting = useLoad(async () => {
     api.listBatches(token(), 'pending'),
     api.listApprovals(token(), 'pending'),
   ]);
-  // #86 S4 (lead r173): how many of them changed since the request.
-  const changed = [...b.batches, ...a.approvals].filter(
-    (r) => r.effectiveStatus === 'stale'
-  ).length;
+  // #86 S4 (lead r173): how many of them changed since the request; ui
+  // r167 (Product/UX r125 S2, r166 S3): a year-end close out of date isn't.
+  const changed = [
+    ...b.batches.filter((r) => !batchOutOfDate(r)),
+    ...a.approvals.filter((r) => !approvalOutOfDate(r)),
+  ].filter((r) => r.effectiveStatus === 'stale').length;
   return { batches: b.batches.length, singles: a.approvals.length, changed };
 });
 const bank = useLoad(() => api.view<BankView>(token(), 'bank'));

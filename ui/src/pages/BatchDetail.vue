@@ -8,6 +8,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useDraftedFor } from '../lib/draftedFor';
 import {
   batchApproveBlockers,
+  batchOutOfDate,
   changedItems,
   sinceSentence,
   staleCloses,
@@ -440,6 +441,7 @@ const typeName = (
           <StatusBadge
             :status="batch.status"
             :effective-status="batch.effectiveStatus"
+            :out-of-date="batchOutOfDate(batch)"
           />
         </div>
       </header>

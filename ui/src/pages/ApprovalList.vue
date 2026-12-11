@@ -638,12 +638,14 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                 :status="r.status"
                 :effective-status="r.effectiveStatus"
                 :asked-again-as="r.askedAgainAs"
+                :out-of-date="r.outOfDate"
               />
               <span
                 v-if="decidedBy(r)"
                 class="text-sm text-text-muted"
                 data-test="row-decided-by"
                 >{{ decidedBy(r)!.words
+
 
 
 
@@ -702,7 +704,12 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
               class="text-sm font-semibold text-status-danger-fg mt-1"
               data-test="row-closes-stale"
             >
-              ⚠ {{ t('batch.closesStale', { count: r.closesStale }) }}
+              ⚠
+              {{
+                r.kind === 'single'
+                  ? t('signedPosting.closingTitle')
+                  : t('batch.closesStale', { count: r.closesStale })
+              }}
             </p>
             <p
               v-if="r.lapsed"
