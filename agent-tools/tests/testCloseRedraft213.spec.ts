@@ -500,9 +500,13 @@ test('agent r216 (core2 r170): a VN close as one unit: a cost after the request;
     write(vn3, 'discard_draft', { schemaName: 'JournalEntry', name: first[0] })
   );
   t.deepEqual(
-    [blocked?.code, blocked?.details?.draftCode],
-    ['CONFLICT', 'DRAFT_IN_APPROVAL'],
-    'the agent can’t discard while they’re pending: the owner rejects first'
+    [blocked?.code, blocked?.details?.draftCode, blocked?.message],
+    [
+      'CONFLICT',
+      'DRAFT_IN_APPROVAL',
+      `JournalEntry ${first[0]} is in ${reqs[0].id} (pending), which would post it as it is. A pending one must be rejected first; an approved one can be discarded only once a submit under it was refused (or once the draft changed, so it no longer covers it). Nothing was deleted.`,
+    ],
+    'the agent can’t discard while they’re pending: the owner rejects first (agent r217b, verifier r171 S3-1: pending keeps the old words, no "post it")'
   );
 
   for (const [i, r] of reqs.entries()) {
@@ -923,6 +927,28 @@ test('agent r217: the way out lists only the batch’s drafts posting would refu
     e?.details?.discardFirst,
     first.slice(1),
     'the three that can’t post now; not the ordinary draft'
+  );
+  t.end();
+});
+
+test('agent r217b (verifier r171 S4): a C corporation’s close approved and current: its discard keeps the old words (case 2 is a Vietnamese close’s)', async (t) => {
+  const f = await company({ organizationType: 'c-corp' });
+  const bank = await accountOf(f, { accountType: 'Bank' });
+  const sales = await accountOf(f, { name: 'Sales' });
+  await je(f, '2026-03-01', [
+    [bank, 1000, 0],
+    [sales, 0, 1000],
+  ]);
+  const [close] = await closeNames(f);
+  const [req] = await request(f, [close]);
+  await decideReq(f, req, 'approve');
+  const e = await refused(
+    write(f, 'discard_draft', { schemaName: 'JournalEntry', name: close })
+  );
+  t.equal(
+    e?.message,
+    `JournalEntry ${close} is in ${req.id} (approved), which would post it as it is. A pending one must be rejected first; an approved one can be discarded only once a submit under it was refused (or once the draft changed, so it no longer covers it). Nothing was deleted.`,
+    'the old words'
   );
   t.end();
 });

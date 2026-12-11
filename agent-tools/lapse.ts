@@ -297,7 +297,7 @@ export async function closingWayOut(
     const batch = open.batches[0].id;
     const stale: string[] = [];
     for (const i of await getBatchItems(fyo, batch)) {
-      if (i.name === open.batches[0].item || i.consumedAt) continue;
+      if (i.consumedAt) continue;
       if (i.schemaName !== 'JournalEntry' || i.name === name) continue;
       const row = (await fyo.db.getAllRaw(schemaName, {
         fields: ['submitted', 'cancelled'],
