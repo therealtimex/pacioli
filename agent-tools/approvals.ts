@@ -2180,7 +2180,9 @@ export function pricingDriftAtDecision(
 
 /**
  * core2 r170 (Product/UX's S3 on ui r168, words-core2-r170): a single
- * approval's close staleness, a Vietnamese close as one unit. A draft that
+ * approval's close staleness, a Vietnamese close as one unit, on its page,
+ * in the Approvals lists (core r126's checkClosing: list = page; core-dev's
+ * r170 reading) and at its decision. A draft that
  * is itself current reads stale when another draft of its close isn't
  * (closingStale.otherEntry), and `closeApprovals` lists every pending
  * approval of the close, this one included, in the close's order, so the

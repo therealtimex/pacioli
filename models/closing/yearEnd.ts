@@ -1097,8 +1097,9 @@ export async function closeStaleness(
   if (doc.entryType !== CLOSING_ENTRY_TYPE) return null;
   const own = await ownStaleness(doc);
   if (own || !options.asUnit) return own;
-  // core2 r170: a Vietnamese close as one unit (the single approval's view
-  // and decision only; posting and a batch judge each entry alone).
+  // core2 r170: a Vietnamese close as one unit (a single approval's view,
+  // the Approvals lists, and the decision; posting and a batch judge each
+  // entry alone).
   const drafts = await vnCloseDrafts(doc);
   for (const d of drafts ?? []) {
     if (d.name === doc.name || d.entry === 'yearStart') continue;
