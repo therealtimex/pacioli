@@ -1624,6 +1624,7 @@ export default language({
     'f1120s.distKind.property': 'property',
     'f1120s.distKind.stock': 'stock',
     'f1120s.k1Title': 'Schedule K-1: each shareholder’s share',
+    'f1120s.k1None': 'No K-1s yet: the shareholders aren’t recorded for every day of the year.',
     'f1120s.k1Share': 'Share of the year: {percent}% ({days} share-days: shares held × days).',
     'f1120s.k1Box': 'Box {box}',
     'f1120s.k1Distributions': 'Box 16 code D (distributions): {amount}',

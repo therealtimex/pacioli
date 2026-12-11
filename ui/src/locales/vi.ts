@@ -1629,6 +1629,7 @@ export default language({
     'f1120s.distKind.property': 'tài sản',
     'f1120s.distKind.stock': 'cổ phần',
     'f1120s.k1Title': 'Schedule K-1: phần của từng cổ đông',
+    'f1120s.k1None': 'Chưa có K-1: cổ đông chưa được ghi nhận cho mọi ngày trong năm.',
     'f1120s.k1Share': 'Phần trong năm: {percent}% ({days} cổ phần-ngày: số cổ phần nắm giữ × số ngày).',
     'f1120s.k1Box': 'Ô {box}',
     'f1120s.k1Distributions': 'Ô 16 mã D (phân phối): {amount}',

@@ -1710,6 +1710,7 @@ export default language({
     'f1120s.distKind.property': 'mienie',
     'f1120s.distKind.stock': 'udziały',
     'f1120s.k1Title': 'Schedule K-1: udział każdego udziałowca',
+    'f1120s.k1None': 'Brak jeszcze K-1: akcjonariusze nie są zapisani na każdy dzień roku.',
     'f1120s.k1Share': 'Udział w roku: {percent}% ({days} udziało-dni: posiadane udziały × dni).',
     'f1120s.k1Box': 'Pole {box}',
     'f1120s.k1Distributions': 'Pole 16 kod D (wypłaty): {amount}',

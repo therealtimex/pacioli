@@ -1138,13 +1138,15 @@ test('ui r163b (verifier’s milestone S2): the year’s shareholders not all re
           !!page.one('form-1120-s-sheet'),
           !!page.one('form-1120-s-preparer'),
           !!box,
-          flat(none),
-          none?.props.lang,
+          allNodes(none!)
+            .filter((n) => n.tag === 'p')
+            .map(flat),
+          page.one('form-1120-s-k1-why')?.props.lang,
           allNodes(box!).filter((n) => n.props['data-shareholder']).length,
           page.one('form-1120-s-k1-note'),
         ],
-        [true, true, true, note, 'en', 0, null],
-        `${who}: the sheet whole; the K-1s’ place says the view’s sentence once, in English; no K-1 blocks`
+        [true, true, true, [en()['f1120s.k1None'], note], 'en', 0, null],
+        `${who}: the sheet whole; the K-1s’ place: our line (words-r163b Q1), then the view’s sentence once, in English; no K-1 blocks`
       );
     } finally {
       page.unmount();
