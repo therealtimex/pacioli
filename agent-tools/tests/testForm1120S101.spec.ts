@@ -1047,7 +1047,7 @@ test('V, distributions through a payable (core2 r139’s settledBy): settled in 
   );
   t.match(
     item('distributions-declared-not-paid').note,
-    /^Distributions declared to a payable and not paid, in cash or property, by the year's end \(paid oldest first for each shareholder\): Shareholder A \(synthetic\) 2000\.00 declared 2025-12-20\. Not in this year's line 16d, on no K-1 and out of the AAA\. Line 16d takes the distributions made in the year \(.*Line 16d; IRC §1368\(a\)\), so they count in the year they're paid: the preparer's\.$/,
+    /^Distributions declared to a payable and not paid, in cash or property, by the year's end \(paid oldest first for each shareholder\): Shareholder A \(synthetic\) 2,000\.00 declared 2025-12-20\. Not in this year's line 16d, on no K-1 and out of the AAA\. Line 16d takes the distributions made in the year \(.*Line 16d; IRC §1368\(a\)\), so they count in the year they're paid: the preparer's\.$/,
     'in words: who, when, why, and whose'
   );
   t.end();
@@ -1095,6 +1095,13 @@ test('out-of-proportion: the percentage rounds half up (11,000 of 41,000 is 26.8
     a?.note ?? '',
     /received 26\.8293% of the year's distributions to named shareholders and holds 50\.0000% of its share-days/,
     'A: 26.8293%, rounded half up, not 26.8292%'
+  );
+  // tools r158 (Product/UX words-r158 case 1): only amounts change: the
+  // percentages, the tolerance and the code section stay as they are.
+  t.equal(
+    a?.note,
+    `${A} received 26.8293% of the year's distributions to named shareholders and holds 50.0000% of its share-days: more than 1 percentage point apart. An S corporation has one class of stock, so distributions follow shares (IRC §1361(b)(1)(D)); the preparer checks.`,
+    'the whole sentence, untouched by grouping'
   );
   t.end();
 });
@@ -1188,7 +1195,7 @@ test('W1, Product/UX r154 S2-1 + S2-2: one declaration with a payable row per sh
   );
   t.match(
     item('distributions-declared-not-paid').note,
-    /\(paid oldest first for each shareholder\): Shareholder B \(synthetic\) 1200\.00 declared 2025-12-18\. Not/,
+    /\(paid oldest first for each shareholder\): Shareholder B \(synthetic\) 1,200\.00 declared 2025-12-18\. Not/,
     'only B’s 1,200 is owed (Product/UX S4: with its amount)'
   );
   t.notOk(
@@ -1281,7 +1288,7 @@ test('W2, Product/UX r154 S3: a shareholder’s own settlement goes to their own
   );
   t.match(
     item('distributions-declared-not-paid').note,
-    /: 1000\.00 declared 2025-12-20\. Not/,
+    /: 1,000\.00 declared 2025-12-20\. Not/,
     'the unnamed declaration owes 1,000'
   );
   t.end();
@@ -1457,7 +1464,7 @@ test('T, tax-exempt interest (core2 r139’s key): K 16a and box 16 A, in neithe
   );
   t.match(
     r.forThePreparer.find((x: Any) => x.item === 'm2-columns-b-d').note,
-    /This year’s tax-exempt interest, 2400\.00 \(Schedule K line 16a\), adds to column \(d\), never to the AAA\./,
+    /This year’s tax-exempt interest, 2,400\.00 \(Schedule K line 16a\), adds to column \(d\), never to the AAA\./,
     'column (d) named for the preparer'
   );
   const csv = (await summary(T, '2025', 'csv')).csv as string;
@@ -1625,18 +1632,18 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
       null,
       [
         '10000.00',
-        'The books’ depreciation, 10000.00. If the tax depreciation (Form 4562 line 22, for an S corporation already without section 179, less any on Form 1125-A or Form 8825) differs, give it, and the difference goes on Schedule M-1.',
+        'The books’ depreciation, 10,000.00. If the tax depreciation (Form 4562 line 22, for an S corporation already without section 179, less any on Form 1125-A or Form 8825) differs, give it, and the difference goes on Schedule M-1.',
       ],
       '10000.00',
       ['0.00', null, '10000.00', null, null, '0.00', '10000.00'],
       [
-        'The preparer’s: the books’ depreciation, 10000.00, is deducted on page 1 (line 14) as booked; when the tax figure (Form 4562) is less than the books’, the difference goes here.',
-        'The preparer’s: the books’ depreciation, 10000.00, is deducted on page 1 (line 14) as booked; when the tax figure (Form 4562) is more than the books’, the difference goes here.',
+        'The preparer’s: the books’ depreciation, 10,000.00, is deducted on page 1 (line 14) as booked; when the tax figure (Form 4562) is less than the books’, the difference goes here.',
+        'The preparer’s: the books’ depreciation, 10,000.00, is deducted on page 1 (line 14) as booked; when the tax figure (Form 4562) is more than the books’, the difference goes here.',
       ],
       [],
       [],
       [true, true],
-      'Line 14 uses the books’ depreciation, 10000.00. Give the tax figure to use it instead.',
+      'Line 14 uses the books’ depreciation, 10,000.00. Give the tax figure to use it instead.',
       [
         [A, '6000.00'],
         [B, '4000.00'],
@@ -1651,23 +1658,23 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
       '7000.00',
       [
         '7000.00',
-        'The tax figure given (Form 4562): 7000.00. The books’ depreciation, 10000.00, is reconciled on Schedule M-1, line 3a.',
+        'The tax figure given (Form 4562): 7,000.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 3a.',
       ],
       '13000.00',
       ['3000.00', '3000.00', '13000.00', '0.00', '0.00', '0.00', '13000.00'],
       [
-        `The books’ depreciation, 10000.00, less the tax figure given, 7000.00.${PART}`,
+        `The books’ depreciation, 10,000.00, less the tax figure given, 7,000.00.${PART}`,
         'None: the tax figure given is less than the books’ depreciation (line 3a).',
       ],
       [['3a', 'bookDepreciation', '3000.00']],
       [
         [
           '3000.00',
-          'the tax depreciation given (Form 4562), 7000.00, in place of the books’ 10000.00',
+          'the tax depreciation given (Form 4562), 7,000.00, in place of the books’ 10,000.00',
         ],
       ],
       [true, true],
-      'Line 14 uses the tax figure given, 7000.00. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.',
+      'Line 14 uses the tax figure given, 7,000.00. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.',
       [
         [A, '7800.00'],
         [B, '5200.00'],
@@ -1681,23 +1688,23 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
     [
       [
         '12000.00',
-        'The tax figure given (Form 4562): 12000.00. The books’ depreciation, 10000.00, is reconciled on Schedule M-1, line 6a.',
+        'The tax figure given (Form 4562): 12,000.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 6a.',
       ],
       '8000.00',
       ['0.00', '0.00', '10000.00', '2000.00', '2000.00', '2000.00', '8000.00'],
       [
         'None: the tax figure given is more than the books’ depreciation (line 6a).',
-        `The tax figure given, 12000.00, less the books’ depreciation, 10000.00.${PART6}`,
+        `The tax figure given, 12,000.00, less the books’ depreciation, 10,000.00.${PART6}`,
       ],
       [['6a', 'taxDepreciation', '2000.00']],
       [
         [
           '-2000.00',
-          'the tax depreciation given (Form 4562), 12000.00, in place of the books’ 10000.00',
+          'the tax depreciation given (Form 4562), 12,000.00, in place of the books’ 10,000.00',
         ],
       ],
       [true, true],
-      'Line 14 uses the tax figure given, 12000.00. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.',
+      'Line 14 uses the tax figure given, 12,000.00. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.',
       [
         [A, '4800.00'],
         [B, '3200.00'],
@@ -1711,7 +1718,7 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
     [
       [
         '10000.00',
-        'The tax figure given (Form 4562): 10000.00, the same as the books’.',
+        'The tax figure given (Form 4562): 10,000.00, the same as the books’.',
       ],
       '10000.00',
       ['0.00', '0.00', '10000.00', '0.00', '0.00', '0.00', '10000.00'],
@@ -1727,6 +1734,28 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
   );
   // Product/UX words-r157: a loss year: AAA line 4; the box 1s negative, adding up.
   const loss = await read(D, '30000.00');
+  // tools r158 (Product/UX words-r158 case 2): the loss year's sentences
+  // print amounts unsigned, grouped (the minus, if one ever prints, is
+  // core2's formatOwnerAmount, shared with the Form 1120); the signs are
+  // in the amount fields (line 22, box 1).
+  const sentences: string[] = [];
+  const collect = (v: unknown, key = ''): void => {
+    if (typeof v === 'string') {
+      if (['note', 'why', 'rule', 'k1Note'].includes(key)) sentences.push(v);
+    } else if (Array.isArray(v)) v.forEach((x) => collect(x, key));
+    else if (v && typeof v === 'object')
+      for (const [k, x] of Object.entries(v)) collect(x, k);
+  };
+  collect(loss);
+  t.deepEqual(
+    [
+      sentences.filter((x) => /(^|[\s(:,])[-−]\d/.test(x)),
+      sentences.some((x) => x.includes('30,000.00')),
+      sentences.filter((x) => /\d{4,}\.\d{2}/.test(x)),
+    ],
+    [[], true, []],
+    'loss year: no signed amount in a sentence; 30,000.00 grouped; no ungrouped amount anywhere'
+  );
   t.deepEqual(
     [
       shape(loss)[2],
@@ -1763,7 +1792,7 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
     [
       [
         '0.00',
-        'The tax figure given (Form 4562): 0.00. The books’ depreciation, 10000.00, is reconciled on Schedule M-1, line 3a.',
+        'The tax figure given (Form 4562): 0.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 3a.',
       ],
       '20000.00',
       ['10000.00', '10000.00', '20000.00', '0.00', '0.00', '0.00', '20000.00'],
@@ -1782,12 +1811,12 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
     [
       [
         '5000.00',
-        'The books show no depreciation. The tax figure given, 5000.00, is all on Schedule M-1, line 6a.',
+        'The books show no depreciation. The tax figure given, 5,000.00, is all on Schedule M-1, line 6a.',
       ],
       '15000.00',
       ['0.00', '0.00', '20000.00', '5000.00', '5000.00', '5000.00', '15000.00'],
       [true, true],
-      'Line 14 uses the tax figure given, 5000.00. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.',
+      'Line 14 uses the tax figure given, 5,000.00. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.',
     ],
     'no book depreciation: all 5,000 on 6a'
   );

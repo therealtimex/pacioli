@@ -79,6 +79,7 @@ import {
   placedPLRows,
 } from '../forms/usBookTax';
 import { TAX_DEPRECIATION_PATTERN } from './usForm1120';
+import { formatOwnerAmount } from 'regional/forms/us990';
 import {
   CorpChart,
   corpChart,
@@ -332,7 +333,9 @@ function owedWords(rows: readonly Distribution[]): string {
   return [...by]
     .map(([id, cents]) => {
       const [party, date] = id.split('\u0000');
-      return `${party ? `${party} ` : ''}${fromCents(cents)} declared ${date}`;
+      return `${party ? `${party} ` : ''}${formatOwnerAmount(
+        cents
+      )} declared ${date}`;
     })
     .join('; ');
 }
@@ -442,7 +445,9 @@ function m1Of(
   a['8'] = a['4'] - a['7'];
   const depreciation = bookTax.find((b) => b.key === 'bookDepreciation');
   const asBooked = depreciation
-    ? `the books’ depreciation, ${depreciation.amount}, is deducted on page 1 (line 14) as booked; `
+    ? `the books’ depreciation, ${formatOwnerAmount(
+        depreciation.amount
+      )}, is deducted on page 1 (line 14) as booked; `
     : '';
   // tools r157 (core2 r140's words, the 1120-S's lines): with the tax
   // depreciation given, 3a, 6a and 6 are figures.
@@ -450,8 +455,8 @@ function m1Of(
     taxDep !== undefined && ['3a', '6', '6a'].includes(line);
   const depNote = (line: '3a' | '6a') => {
     if (taxDep === undefined) return null;
-    const book = fromCents(f.bookDep);
-    const tax = fromCents(taxDep);
+    const book = formatOwnerAmount(f.bookDep);
+    const tax = formatOwnerAmount(taxDep);
     // Product/UX words-r157 S3-2, r157 build S3-1 (words-r157b §1): the
     // figure leaves out 1125-A and 8825; that part goes on the line that
     // takes the difference: 3a when the figure is less, 6a when it isn't.
@@ -522,7 +527,7 @@ function m1Of(
       note:
         difference === 0n
           ? 'Line 8 equals Schedule K line 18. The listed lines count as 0 here; the preparer’s figures change both.'
-          : `Line 8 differs from Schedule K line 18 by ${fromCents(
+          : `Line 8 differs from Schedule K line 18 by ${formatOwnerAmount(
               difference
             )}: accounts on no line (${f.unmapped
               .map((u) => u.account)
@@ -1005,22 +1010,22 @@ export interface Form1120SCheck {
 function line14Note(bookDep: bigint, taxDep: bigint | undefined) {
   if (taxDep === undefined)
     return bookDep !== 0n
-      ? `The books’ depreciation, ${fromCents(
+      ? `The books’ depreciation, ${formatOwnerAmount(
           bookDep
         )}. If the tax depreciation (Form 4562 line 22, for an S corporation already without section 179, less any on Form 1125-A or Form 8825) differs, give it, and the difference goes on Schedule M-1.`
       : // tools r157b (Product/UX r157 build S3-2): the option, visible.
         'The books show no depreciation. If the company has tax depreciation (Form 4562 line 22, for an S corporation already without section 179, less any on Form 1125-A or Form 8825), give it: it goes on line 14 and on Schedule M-1, line 6a.';
   if (bookDep === 0n && taxDep !== 0n)
-    return `The books show no depreciation. The tax figure given, ${fromCents(
+    return `The books show no depreciation. The tax figure given, ${formatOwnerAmount(
       taxDep
     )}, is all on Schedule M-1, line 6a.`;
   if (taxDep === bookDep)
-    return `The tax figure given (Form 4562): ${fromCents(
+    return `The tax figure given (Form 4562): ${formatOwnerAmount(
       taxDep
     )}, the same as the books’.`;
-  return `The tax figure given (Form 4562): ${fromCents(
+  return `The tax figure given (Form 4562): ${formatOwnerAmount(
     taxDep
-  )}. The books’ depreciation, ${fromCents(
+  )}. The books’ depreciation, ${formatOwnerAmount(
     bookDep
   )}, is reconciled on Schedule M-1, line ${bookDep > taxDep ? '3a' : '6a'}.`;
 }
@@ -1061,9 +1066,11 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       l.kind === 'listed'
         ? 'The preparer’s: never computed by Pacioli.'
         : l.line === '20' && f.mealsTotal !== 0n
-        ? `Includes meals at ${f.mealsPercent}%: ${fromCents(
+        ? `Includes meals at ${f.mealsPercent}%: ${formatOwnerAmount(
             f.mealsDeductible
-          )} of ${fromCents(f.mealsTotal)}; the rest is on Schedule K line 16c.`
+          )} of ${formatOwnerAmount(
+            f.mealsTotal
+          )}; the rest is on Schedule K line 16c.`
         : l.line === '14'
         ? line14Note(f.bookDep, f.taxDep)
         : null,
@@ -1099,7 +1106,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
           : l.line === '3c'
           ? 'Line 3a less 3b; the books keep no separate rental expenses, so 3b is the preparer’s.'
           : l.kind === 'nondeductible' && f.mealsTotal !== f.mealsDeductible
-          ? `Includes the meals not deductible: ${fromCents(
+          ? `Includes the meals not deductible: ${formatOwnerAmount(
               f.mealsTotal - f.mealsDeductible
             )}.`
           : l.kind === 'distributions'
@@ -1148,9 +1155,9 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
     differences.push({
       kind: 'depreciation',
       amount: fromCents(f.bookDep - f.taxDep),
-      why: `the tax depreciation given (Form 4562), ${fromCents(
+      why: `the tax depreciation given (Form 4562), ${formatOwnerAmount(
         f.taxDep
-      )}, in place of the books’ ${fromCents(f.bookDep)}`,
+      )}, in place of the books’ ${formatOwnerAmount(f.bookDep)}`,
     });
   for (const u of f.unmapped)
     differences.push({
@@ -1416,7 +1423,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         shareholder: party,
         status: 'unknown',
         amount: fromCents(paid),
-        note: `${party} received ${fromCents(
+        note: `${party} received ${formatOwnerAmount(
           paid
         )} in distributions; no payroll code is stated for them, so Pacioli can't tell whether they were paid wages. If they work in the business, the owner states their payroll code in Settings; otherwise the preparer checks. ${caution}`,
         toState: { setting: 'shareholderPayrollCode', party },
@@ -1429,7 +1436,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         shareholder: party,
         status: 'unknown',
         amount: fromCents(paid),
-        note: `${party} (payroll code ${code}) received ${fromCents(
+        note: `${party} (payroll code ${code}) received ${formatOwnerAmount(
           paid
         )} in distributions; ${
           !w2
@@ -1449,7 +1456,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         shareholder: party,
         status: 'flag',
         amount: fromCents(paid),
-        note: `${party} (payroll code ${code}) received ${fromCents(
+        note: `${party} (payroll code ${code}) received ${formatOwnerAmount(
           paid
         )} in distributions and no wages in ${
           table.year
@@ -1463,7 +1470,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       shareholder: null,
       status: 'unknown',
       amount: fromCents(namedTotal),
-      note: `The year's distributions to named shareholders are ${fromCents(
+      note: `The year's distributions to named shareholders are ${formatOwnerAmount(
         namedTotal
       )}; the year's shareholders aren't all recorded, so whether they follow the shares can't be told. ${k1Note}`,
     });
@@ -1501,7 +1508,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       shareholder: null,
       status: 'unknown',
       amount: fromCents(aaa.distributions),
-      note: `The year's distributions are ${fromCents(
+      note: `The year's distributions are ${formatOwnerAmount(
         aaa.distributions
       )}; the AAA at the year's start isn't known, so whether they are beyond it can't be told. ${
         opening.note
@@ -1513,11 +1520,11 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       shareholder: null,
       status: 'flag',
       amount: fromCents(aaa.beyond),
-      note: `The year's distributions (${fromCents(
+      note: `The year's distributions (${formatOwnerAmount(
         aaa.distributions
-      )}) are ${fromCents(
+      )}) are ${formatOwnerAmount(
         aaa.beyond
-      )} beyond the AAA (Schedule M-2 line 7 takes ${fromCents(
+      )} beyond the AAA (Schedule M-2 line 7 takes ${formatOwnerAmount(
         aaa.lines['7']!
       )}; distributions reduce the AAA but not below zero). The rest comes from accumulated earnings and profits, if any (a dividend), or reduces stock basis: the preparer's (${
         table.instructions
@@ -1543,7 +1550,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       amount: null,
       note: `Previously taxed income, accumulated earnings and profits (from C corporation years) and the other adjustments account (tax-exempt income and its expenses): the preparer’s.${
         (f.k['16a'] ?? 0n) !== 0n
-          ? ` This year’s tax-exempt interest, ${fromCents(
+          ? ` This year’s tax-exempt interest, ${formatOwnerAmount(
               f.k['16a'] ?? 0n
             )} (Schedule K line 16a), adds to column (d), never to the AAA.`
           : ''
@@ -1562,7 +1569,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       item: 'form-1125-e',
       line: '7',
       amount: amt(f.page1['7']),
-      note: `Total receipts are ${fromCents(
+      note: `Total receipts are ${formatOwnerAmount(
         totalReceipts
       )}: Form 1125-E, Compensation of Officers (${
         limitOf1120S(table, 'form1125E').source
@@ -1575,11 +1582,11 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       amount: amt(f.page1['14']),
       note:
         f.taxDep !== undefined
-          ? `Line 14 uses the tax figure given, ${fromCents(
+          ? `Line 14 uses the tax figure given, ${formatOwnerAmount(
               f.taxDep
             )}. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.`
           : // tools r157b (Product/UX r157 build S4-1).
-            `Line 14 uses the books’ depreciation, ${fromCents(
+            `Line 14 uses the books’ depreciation, ${formatOwnerAmount(
               f.bookDep
             )}. Give the tax figure to use it instead.`,
     });
@@ -1637,7 +1644,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       line: 'K 16d, 16e',
       amount: fromCents(owedAtStart.reduce((t, o) => t + o.amount, 0n)),
       note: `Owed to shareholders when the books begin, on an account not named for distributions (${owedAtStart
-        .map((o) => `${o.account}: ${o.party} ${fromCents(o.amount)}`)
+        .map((o) => `${o.account}: ${o.party} ${formatOwnerAmount(o.amount)}`)
         .join(
           '; '
         )}). If it is a distribution declared before the books began, what of it is paid this year is this year's distribution (line 16d), which Pacioli doesn't read from this account; if it is a loan from the shareholder, its repayment is line 16e. The preparer's. An account named for distributions payable (such as "Distributions Payable") is read.`,
@@ -1651,9 +1658,9 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       note: `Distributions declared before this year and paid in it (${earlier
         .map(
           (d) =>
-            `${d.party ? `${d.party} ` : ''}${fromCents(d.amount)} paid ${
-              d.date
-            }${d.kind === 'property' ? ' in property' : ''}`
+            `${d.party ? `${d.party} ` : ''}${formatOwnerAmount(
+              d.amount
+            )} paid ${d.date}${d.kind === 'property' ? ' in property' : ''}`
         )
         .join(
           '; '
@@ -1778,7 +1785,9 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       M2: 'required' as const,
       M3: m3 ? ('required' as const) : ('notRequired' as const),
       note: small.small
-        ? `Total receipts and total assets at the year's end are both less than ${small.limit}: Schedule B question 11 is Yes, and Schedules L and M-1 aren't required (shown anyway).`
+        ? `Total receipts and total assets at the year's end are both less than ${formatOwnerAmount(
+            small.limit
+          )}: Schedule B question 11 is Yes, and Schedules L and M-1 aren't required (shown anyway).`
         : m3
         ? 'Schedule L is required, and Schedule M-3 (Form 1120-S) instead of M-1; Pacioli doesn’t build M-3.'
         : 'Schedules L and M-1 are required.',
