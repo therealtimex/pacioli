@@ -32,6 +32,11 @@ export interface LoyaltyEntry {
   tier: string | null;
   expiryDate: string | null;
   invoiceTotal: string;
+  /**
+   * agent r214: what a redemption took off its invoice, as it posts
+   * (currency-rounded, e.g. '5.00'); null for points earned.
+   */
+  redeemedValue?: string | null;
 }
 
 export interface CustomerLoyalty {
@@ -82,11 +87,34 @@ export function notRedeemable(c: CustomerLoyalty): number {
 }
 
 /** pointValue × points, as an amount string (2 decimals). */
-export function pointsWorth(points: number, pointValue: string): string {
-  const v = Number(pointValue);
-  return Number.isFinite(v)
-    ? (Math.round(points * v * 100) / 100).toFixed(2)
-    : '';
+export function pointsWorth(
+  points: number,
+  pointValue: string,
+  decimals = 2
+): string {
+  // ui r170 (lead's core2 r168 sweep 1): exact, to the currency's unit,
+  // half away from zero, as a redemption takes it off the invoice (the
+  // server's loyaltyAmountOf): 333 × 0.015 is 5.00, never 4.99; VND 0
+  // places, rounded once.
+  const m = /^(-?)(\d*)(?:\.(\d+))?$/.exec(String(pointValue).trim());
+  if (!m || !(m[2] || m[3]) || !Number.isInteger(points)) return '';
+  const frac = m[3] ?? '';
+  const value = BigInt(`${m[2] || '0'}${frac}`) * (m[1] ? -1n : 1n);
+  let units = BigInt(points) * value; // in 10^-frac.length
+  const drop = frac.length - decimals;
+  if (drop > 0) {
+    const div = 10n ** BigInt(drop);
+    const size = units < 0n ? -units : units;
+    const q = size / div + ((size % div) * 2n >= div ? 1n : 0n);
+    units = units < 0n ? -q : q;
+  } else units *= 10n ** BigInt(-drop);
+  const digits = (units < 0n ? -units : units)
+    .toString()
+    .padStart(decimals + 1, '0');
+  const sign = units < 0n ? '-' : '';
+  return decimals
+    ? `${sign}${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`
+    : `${sign}${digits}`;
 }
 
 /**

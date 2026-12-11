@@ -1938,6 +1938,115 @@ for (const lang of ['vi', 'pl'] as Lang[]) {
   });
 }
 
+test('ui r170 4 (agent r214; lead’s core2 r168 sweep): a redemption’s value in its own column, an earned entry none (not 0.00); Worth exact, to the currency’s unit, half away from zero', async (t) => {
+  const { pointsWorth } = await import('../src/lib/lists');
+  t.deepEqual(
+    [
+      pointsWorth(333, '0.015'),
+      pointsWorth(300, '0.01'),
+      pointsWorth(333, '0.015', 0),
+      pointsWorth(1, '0.5', 0),
+      pointsWorth(3, '1000', 0),
+      pointsWorth(7, '0.001'),
+      pointsWorth(3, 'x'),
+    ],
+    ['5.00', '3.00', '5', '1', '3000', '0.01', ''],
+    '333 × 0.015 is 5.00 as the invoice takes it (never 4.99); VND rounds once, to 0 places'
+  );
+  const entries = [
+    {
+      invoice: 'SINV-1',
+      date: '2026-11-01',
+      points: 500,
+      program: 'Sample Club',
+      tier: 'Base',
+      expiryDate: '2027-11-01',
+      invoiceTotal: '500.00',
+      redeemedValue: null,
+    },
+    {
+      invoice: 'SINV-2',
+      date: '2026-11-20',
+      points: -333,
+      program: 'Sample Club',
+      tier: null,
+      expiryDate: null,
+      invoiceTotal: '95.00',
+      redeemedValue: '5.00',
+    },
+  ];
+  const program = {
+    name: 'Sample Club',
+    enabled: true,
+    fromDate: null,
+    toDate: null,
+    tiers: [],
+    pointValue: '0.015',
+    expiryDays: 365,
+    expenseAccount: 'Loyalty Expense',
+    maximumUse: null,
+    used: 1,
+    customers: 1,
+  };
+  const api = {
+    view: async (_tk: string, n: string) =>
+      n.startsWith('customer-loyalty/')
+        ? {
+            customerLoyalty: {
+              party: 'Sample Loyal',
+              program: 'Sample Club',
+              points: 167,
+              asOf: '2026-11-29',
+              redeemable: 333,
+              entries,
+            },
+          }
+        : { loyaltyPrograms: { loyaltyPrograms: [program] } },
+  };
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    useSession(lang);
+    const m = await mountPage(path.join(pages, 'CustomerLoyalty.vue'), {
+      route: '/loyalty/customer/Sample%20Loyal',
+      props: { party: 'Sample Loyal' },
+      mocks: {
+        'lib/useApi': {
+          api,
+          token: () => 'synthetic-token',
+          handleError: String,
+        },
+      },
+    });
+    try {
+      await until(() => m.byTest('loyalty-entry').length === 2);
+      const cells = m.byTest('loyalty-entry-redeemed-value');
+      const { amt } = await import('../src/lib/format');
+      t.deepEqual(
+        [
+          cells.map((n) => flatText(n)),
+          cells.map((n) => n.props['data-label']),
+        ],
+        [
+          ['', amt('5.00')],
+          [
+            translate(lang, 'loyalty.redeemedValue'),
+            translate(lang, 'loyalty.redeemedValue'),
+          ],
+        ],
+        `${lang}: earned: none; redeemed: 5.00, under its own heading`
+      );
+      t.ok(
+        flatText(m.one('loyalty-redeemable')).includes(
+          translate(lang, 'loyalty.worth', { amount: amt('5.00') })
+        ),
+        `${lang}: Worth 5.00 for 333 points at 0.015`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+  t.end();
+});
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, sharedSession);
 });

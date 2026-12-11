@@ -3518,6 +3518,7 @@ export default language({
     'loyalty.tierName': 'Tier',
     'loyalty.expires': 'Expires',
     'loyalty.invoiceTotal': 'Invoice total',
+    'loyalty.redeemedValue': 'Value redeemed',
     'loyalty.state.active': 'Redeemable',
     'loyalty.state.expired': 'Expired',
     'loyalty.state.redeemed': 'Redeemed',

@@ -3628,6 +3628,7 @@ export default language({
     'loyalty.tierName': 'Poziom',
     'loyalty.expires': 'Wygasa',
     'loyalty.invoiceTotal': 'Wartość faktury',
+    'loyalty.redeemedValue': 'Wartość wykorzystanych punktów',
     'loyalty.state.active': 'Do wymiany',
     'loyalty.state.expired': 'Wygasłe',
     'loyalty.state.redeemed': 'Wymienione',

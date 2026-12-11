@@ -3476,6 +3476,7 @@ export default language({
     'loyalty.tierName': 'Hạng',
     'loyalty.expires': 'Hết hạn',
     'loyalty.invoiceTotal': 'Tổng hóa đơn',
+    'loyalty.redeemedValue': 'Giá trị điểm đã đổi',
     'loyalty.state.active': 'Có thể đổi',
     'loyalty.state.expired': 'Đã hết hạn',
     'loyalty.state.redeemed': 'Đã đổi',
