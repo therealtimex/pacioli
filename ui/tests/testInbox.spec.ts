@@ -456,6 +456,12 @@ test('task 70: old addresses open the right tab; Decided is newest first with it
       'decided',
       { waiting: false, order: 'desc', status: 'asked-again' },
     ],
+    // ui r169 (core r128): a year-end close stale alone has its own word.
+    [
+      '/approvals?status=out-of-date',
+      'decided',
+      { waiting: false, order: 'desc', status: 'out-of-date' },
+    ],
     [
       '/approvals?status=unverifiable',
       'decided',
@@ -578,6 +584,7 @@ test('task 70 v2 (Product/UX S2, S3 1): who decided in each language; the Decide
             'partly-posted=Partly posted',
             'unused=Not used',
             'stale=Changed since request',
+            'out-of-date=Out of date',
             'unverifiable=Needs a new request',
             'asked-again=Asked again',
             'lapsed=Lapsed',
@@ -1403,6 +1410,94 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     t.end();
   });
 }
+
+test('ui r169 (core r128): the Decided filter “Out of date”: the row’s badge word and the server’s filter word agree on every case, so each filter finds the rows that say it', async (t) => {
+  const { inboxRow, DECIDED_FILTERS, filterKey } = await import(
+    '../src/lib/inbox'
+  );
+  const { shownStatusOf } = await import('../../agent-tools/approverHttp');
+  const stale = {
+    code: 'CLOSING_ENTRY_STALE',
+    since: 'since it was drafted, …',
+  };
+  const ov = overview({ kind: 'journal' });
+  const closeItem = {
+    schemaName: 'JournalEntry',
+    name: 'JV-1010',
+    status: 'close out of date',
+    closingStale: stale,
+  };
+  const changedItem = {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1',
+    status: 'changed',
+  };
+  const one = single({
+    id: 'APR-0801',
+    schemaName: 'JournalEntry',
+    name: 'JV-1012',
+    status: 'approved',
+    effectiveStatus: 'stale',
+    current: true,
+    postsDifferently: null,
+    closingStale: stale,
+    overview: ov,
+  });
+  const rows: Any[] = [
+    one,
+    { ...one, current: false },
+    { ...one, postsDifferently: { account: 'Sales' } },
+    { ...one, pricingDrift: ['a price'] },
+    { ...one, closingStale: undefined },
+    { ...one, askedAgainAs: 'APR-0002' },
+    batch({
+      id: 'APB-0802',
+      status: 'approved',
+      effectiveStatus: 'stale',
+      notCurrent: [closeItem],
+    }),
+    batch({
+      id: 'APB-0803',
+      status: 'approved',
+      effectiveStatus: 'stale',
+      notCurrent: [closeItem, changedItem],
+    }),
+  ];
+  // The badge's words are camel-cased keys; the filter's, the server's.
+  const asFilter = (w: string) =>
+    ((
+      { outOfDate: 'out-of-date', askedAgain: 'asked-again' } as Record<
+        string,
+        string
+      >
+    )[w] ?? w);
+  t.deepEqual(
+    rows.map((r) => asFilter(inboxRow(r).shown)),
+    rows.map((r) => shownStatusOf(r)),
+    'the page’s word is the server’s, case by case'
+  );
+  t.deepEqual(
+    rows.map((r) => shownStatusOf(r)),
+    [
+      'out-of-date',
+      'stale',
+      'stale',
+      'stale',
+      'stale',
+      'asked-again',
+      'out-of-date',
+      'stale',
+    ],
+    'out of date only through a close'
+  );
+  const i = DECIDED_FILTERS.indexOf('out-of-date' as never);
+  t.deepEqual(
+    [DECIDED_FILTERS[i - 1], filterKey('out-of-date' as never)],
+    ['stale', 'status.outOfDate'],
+    'a filter next to “Changed since request”, in the badge’s words'
+  );
+  t.end();
+});
 
 test('task 70: put the session back', (t) => {
   if (sharedSession && savedSession)
