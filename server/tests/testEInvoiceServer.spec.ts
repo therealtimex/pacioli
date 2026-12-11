@@ -392,6 +392,8 @@ test('2b. round 3: the view per caller; the agent tools over HTTP', async (t) =>
       'series',
       // tools r148: the symbol as printed (Circular 91/2026 Art. 4).
       'symbol',
+      // core r113b: the year the symbol is for (the company's today).
+      'symbolYear',
       'symbolIssue',
       // tools r150: every fault (none here).
       'symbolIssues',

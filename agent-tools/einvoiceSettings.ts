@@ -13,7 +13,16 @@
  */
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
-import { einvoiceSymbolOf } from 'models/einvoice/symbol';
+import { einvoiceSymbolToday } from 'models/einvoice/einvoiceBlock';
+import {
+  einvoiceSeriesOf,
+  einvoiceSeriesStoredText,
+  einvoiceSeriesToStore,
+  einvoicePairIssues,
+  einvoiceSeriesYearNote,
+  einvoiceSymbolFor,
+  SYMBOL_ISSUE_CODE,
+} from 'models/einvoice/symbol';
 import { ModelNameEnum } from 'models/types';
 import { recordConfigAudit } from './auditLog';
 import { AgentToolError, validationError } from './errors';
@@ -32,10 +41,41 @@ const text = (v: unknown) =>
 export interface EInvoiceSettings {
   template: string | null;
   series: string | null;
-  /** The printed symbol, e.g. "1C26TAA"; null while the pair is incomplete. */
+  /**
+   * The symbol an invoice dated the company's today prints, e.g. "1C26TAA"
+   * (core r113b: the series is kept without its year); null when the pair
+   * makes none.
+   */
   symbol: string | null;
+  /** core r113b: the year `symbol` is for (today's, in the company's zone). */
+  symbolYear: number | null;
+  /**
+   * core r113c (ui-dev's r158b): the symbol an invoice dated 1 January of
+   * symbolYear + 1 prints, given only in the company's December (its zone);
+   * null otherwise, and when the pair makes none.
+   */
+  symbolNext: string | null;
+  /**
+   * core r113c: the series as Pacioli reads it, without its year (CTAA, for
+   * a stored CTAA, C26TAA or 1C26TAA); null when there is none, or it reads
+   * as none (its length).
+   */
+  seriesRead: string | null;
+  /**
+   * core r113b (ui-dev's r158b): the stored pair's issues as Settings judge
+   * it (einvoicePairIssues), as codes: EINVOICE_TEMPLATE_MISSING (only
+   * while on), _TEMPLATE_INVALID, _TEMPLATE_DIGIT, EINVOICE_SERIES_LENGTH,
+   * EINVOICE_SERIES_MISSING (only while on); [] for a good pair.
+   */
+  symbolIssues: string[];
   /** On: a provider and a start day are set (agent-tools/einvoice/request.ts). */
   einvoicing: 'on' | 'off';
+  /**
+   * core r113: a series stored with its year (before the lead's (b)) is
+   * read without it; this says so until the series is saved again
+   * (EINVOICE_SERIES_HAS_YEAR). Null otherwise.
+   */
+  seriesNote: { code: 'EINVOICE_SERIES_HAS_YEAR'; text: string } | null;
 }
 
 /** Whether this company has the e-invoice fields (Vietnam). */
@@ -47,7 +87,8 @@ export function einvoiceAvailable(fyo: Fyo): boolean {
 
 /** The stored pair and whether e-invoicing is on; null outside Vietnam. */
 export async function einvoiceSettings(
-  fyo: Fyo
+  fyo: Fyo,
+  now: Date = new Date()
 ): Promise<EInvoiceSettings | null> {
   if (!einvoiceAvailable(fyo)) return null;
   const rows = (await fyo.db.getSingleValues(
@@ -59,11 +100,17 @@ export async function einvoiceSettings(
   const v = (f: string) => rows.find((r) => r.fieldname === f)?.value;
   const template = text(v('einvoiceTemplate'));
   const series = text(v('einvoiceSeries'));
+  const on = !!(text(v('einvoiceProvider')) && v('einvoiceFrom'));
   return {
     template,
     series,
-    symbol: einvoiceSymbolOf(template, series).symbol,
-    einvoicing: text(v('einvoiceProvider')) && v('einvoiceFrom') ? 'on' : 'off',
+    ...(await einvoiceSymbolToday(fyo, template, series, now)),
+    seriesRead: einvoiceSeriesOf(template, series).series,
+    symbolIssues: einvoicePairIssues(template, series, on).map(
+      (i) => SYMBOL_ISSUE_CODE[i]
+    ),
+    einvoicing: on ? 'on' : 'off',
+    seriesNote: einvoiceSeriesYearNote(template, series),
   };
 }
 
@@ -78,12 +125,29 @@ export type EInvoiceSetter =
 
 export interface EInvoiceSettingsResult extends EInvoiceSettings {
   changed: boolean;
+  /**
+   * core r113b (ui-dev's r158b): the series as stored when the one typed had
+   * its year or the template in front (C27TAA: CTAA), so a page words it;
+   * null otherwise. `words` say it in English.
+   */
+  seriesStoredAs: string | null;
   words: string;
   /** The audit row (the agent's SettingChanged) or ApproverAction id. */
   auditRecord: string | null;
 }
 
 const NOTHING = 'Nothing was changed.';
+
+/**
+ * core r113b (Product/UX S3-2): the symbol invoices are issued under now,
+ * and from the next 1 January: "1C26TAA (1C27TAA from 1 January 2027)".
+ */
+function issuedUnder(s: EInvoiceSettings): string {
+  if (!s.symbol || s.symbolYear === null) return 'the current symbol';
+  const next = s.symbolYear + 1;
+  const after = einvoiceSymbolFor(s.template, s.series, `${next}-01-01`).symbol;
+  return after ? `${s.symbol} (${after} from 1 January ${next})` : s.symbol;
+}
 
 /**
  * Set the template and/or series (a field left undefined is kept; null
@@ -112,22 +176,31 @@ export async function setEInvoiceSymbol(
     ]);
   const template =
     input.template === undefined ? now.template : text(input.template);
-  const series = input.series === undefined ? now.series : text(input.series);
+  // core r113 (the lead's (b)): a series typed with its year (C27TAA) or
+  // the template in front (1CTAA) is stored without them (CTAA), and the
+  // answer says so (Product/UX S3). A fault is passed on as typed: the
+  // save check refuses it in its words.
+  const typed = input.series === undefined ? undefined : text(input.series);
+  const series =
+    typed === undefined ? now.series : einvoiceSeriesToStore(template, typed);
+  const stored = typed ? einvoiceSeriesStoredText(template, typed) : null;
+  const storedWords = stored ? ` ${stored}` : '';
   if (template === now.template && series === now.series)
     return {
       ...now,
       changed: false,
+      seriesStoredAs: stored ? series : null,
       auditRecord: null,
       words: `Nothing changed: the e-invoice template and series are already ${
         now.template ?? '(none)'
-      } and ${now.series ?? '(none)'}.`,
+      } and ${now.series ?? '(none)'}.${storedWords}`,
     };
   if (by.kind === 'agent' && now.einvoicing === 'on')
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
-      `E-invoicing is on, so invoices are issued under ${
-        now.symbol ?? 'the current symbol'
-      }: while it is on, only the owner changes the template and series, in Settings. ${NOTHING}`,
+      `E-invoicing is on, so invoices are issued under ${issuedUnder(
+        now
+      )}: while it is on, only the owner changes the template and series, in Settings. ${NOTHING}`,
       {
         field: input.template !== undefined ? 'template' : 'series',
         reason: 'EINVOICE_ON_OWNER_ONLY',
@@ -192,12 +265,17 @@ export async function setEInvoiceSymbol(
   return {
     ...saved,
     changed: true,
+    seriesStoredAs: stored ? saved.series : null,
     auditRecord,
     words: `Saved: the e-invoice template is ${
       saved.template ?? '(none)'
     } and the series ${saved.series ?? '(none)'}${
-      saved.symbol ? `, printed ${saved.symbol}` : ''
-    }.${
+      saved.symbol
+        ? `, printed ${saved.symbol} for invoices dated in ${
+            saved.symbolYear ?? ''
+          }`
+        : ''
+    }.${storedWords}${
       saved.einvoicing === 'off'
         ? ' E-invoicing is off: it starts once a provider and a start day are set.'
         : ''
