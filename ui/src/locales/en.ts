@@ -1732,6 +1732,7 @@ export default language({
     'f1120s.preparer.distributions-not-named': 'Distributions naming no shareholder',
     'f1120s.preparer.distributions-declared-not-paid': 'Declared, not paid by the year’s end',
     'f1120s.preparer.distributions-declared-before': 'Declared before the year, paid in it',
+    'f1120s.preparer.distribution-counted-earlier': 'Declared in the year, paid in an earlier year',
     'f1120s.preparer.distributions-paid-over-declared': 'Paid more than declared',
     'f1120s.preparer.distributions-paid-over-declared-unnamed': 'Paid more than declared, naming no one',
     'f1120s.preparer.opening-owed-to-shareholders': 'Owed to shareholders at the year’s start',

@@ -2117,6 +2117,165 @@ test('tools r171c (verifier-2 r171b S4-1; Product/UX words-r171b S4): three even
   t.end();
 });
 
+/** Declared `dA` to A and `dB` to B on 2025-06-01; paid `pA` and `pB` on 06-05. */
+async function declareAndPay(pA: number, dA = 3000, dB = 2000, pB = dB) {
+  const declared = await post('2025-06-01', [
+    [DIST, dA + dB, 0],
+    [PAYABLE, 0, dA, A],
+    [PAYABLE, 0, dB, B],
+  ]);
+  await post('2025-06-05', [
+    [PAYABLE, pA, 0, A],
+    ['Cash', 0, pA],
+  ]);
+  await post('2025-06-05', [
+    [PAYABLE, pB, 0, B],
+    ['Cash', 0, pB],
+  ]);
+  return declared;
+}
+const earlierOf = (r: Any) =>
+  r.forThePreparer
+    .filter((x: Any) => x.item === 'distribution-counted-earlier')
+    .map((x: Any) => [x.line, x.amount, x.note]);
+const proportionOf = (r: Any) =>
+  r.checks
+    .filter((c: Any) => c.check === 'out-of-proportion')
+    .map((c: Any) => [c.shareholder, c.note]);
+const FLAG = (who: string, got: string, holds: string) =>
+  `${who} received ${got}% of the year's distributions to named shareholders and holds ${holds}% of its share-days: more than 1 percentage point apart. An S corporation has one class of stock, so distributions follow shares (IRC §1361(b)(1)(D)); the preparer checks.`;
+const NOT_IN = (what: string, withIt: string) =>
+  ` Not in these figures: ${what} declarations, settled by a payment counted in an earlier year; with it, ${withIt}.`;
+
+test('tools r175 (milestone-verify v0.4.14 fork B S3; Product/UX words-r175): part of a declaration settled by a C-year payment beyond: the item (no amount), and both flags say why', async (t) => {
+  const { paid } = await cYearReturned(
+    t,
+    'S Corp Settled C Year Inc (synthetic)',
+    400
+  );
+  const declared = await declareAndPay(2400);
+  const r = await summary();
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      r.k1.map((x: Any) => x.distributions),
+      earlierOf(r),
+      proportionOf(r),
+    ],
+    [
+      '4400.00',
+      ['2400.00', '2000.00'],
+      [
+        [
+          'K 16d',
+          null,
+          `${A}: 600.00 of what was declared on 2025-06-01 (${declared}) was settled by a payment made on 2024-12-20 (${paid}), beyond what had been declared then, while the company was a C corporation. That year's Form 1120 counted it as a dividend (Schedule M-2, line 5a), so it isn't in this year's line 16d or on their K-1 (box 16, code D), and it never entered the AAA. Its effect on accumulated earnings and profits (column (c)) and for the shareholder is the preparer's.`,
+        ],
+      ],
+      [
+        [
+          A,
+          FLAG(A, '54.5455', '60.0000') +
+            NOT_IN(`600.00 of ${A}'s`, `${A} received 60.0000%`),
+        ],
+        [
+          B,
+          FLAG(B, '45.4545', '40.0000') +
+            NOT_IN(`600.00 of ${A}'s`, `${B} received 40.0000%`),
+        ],
+      ],
+    ],
+    'figures unchanged; the 600 said on the item and on every flag'
+  );
+  t.end();
+});
+
+test('tools r175 (words-r175 (b)): part of a declaration settled by a payment beyond in an earlier S year: "counted in the 2024 return’s line 16d: not counted again"', async (t) => {
+  await company(t, 'S Corp Settled Earlier S Year Inc (synthetic)');
+  const paid = await post('2024-12-20', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const declared = await declareAndPay(2000);
+  const r = await summary();
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      r.k1.map((x: Any) => x.distributions),
+      earlierOf(r),
+      proportionOf(r),
+    ],
+    [
+      '4000.00',
+      ['2000.00', '2000.00'],
+      [
+        [
+          'K 16d',
+          null,
+          `${A}: 1,000.00 of what was declared on 2025-06-01 (${declared}) was paid on 2024-12-20 (${paid}) and counted in the 2024 return's line 16d: not counted again.`,
+        ],
+      ],
+      [
+        [
+          A,
+          FLAG(A, '50.0000', '60.0000') +
+            NOT_IN(`1,000.00 of ${A}'s`, `${A} received 60.0000%`),
+        ],
+        [
+          B,
+          FLAG(B, '50.0000', '40.0000') +
+            NOT_IN(`1,000.00 of ${A}'s`, `${B} received 40.0000%`),
+        ],
+      ],
+    ]
+  );
+  t.end();
+});
+
+test('tools r175 (words-r175 Q2): still out of proportion with it: declared 4,000 to A and 1,000 to B, 500 of A’s settled earlier', async (t) => {
+  await company(t, 'S Corp Still Out Inc (synthetic)');
+  await post('2024-12-20', [
+    [PAYABLE, 500, 0, A],
+    ['Cash', 0, 500],
+  ]);
+  await declareAndPay(3500, 4000, 1000);
+  const r = await summary();
+  t.deepEqual(proportionOf(r), [
+    [
+      A,
+      FLAG(A, '77.7778', '60.0000') +
+        NOT_IN(`500.00 of ${A}'s`, `${A} received 80.0000%`),
+    ],
+    [
+      B,
+      FLAG(B, '22.2222', '40.0000') +
+        NOT_IN(`500.00 of ${A}'s`, `${B} received 20.0000%`),
+    ],
+  ]);
+  t.end();
+});
+
+test('tools r175 (words-r175 Q2): A’s and B’s declarations both settled earlier: "600.00 of A’s and 200.00 of B’s declarations, settled by payments …; with them"', async (t) => {
+  await company(t, 'S Corp Both Settled Inc (synthetic)');
+  await post('2024-12-20', [
+    [PAYABLE, 600, 0, A],
+    ['Cash', 0, 600],
+  ]);
+  await post('2024-12-21', [
+    [PAYABLE, 200, 0, B],
+    ['Cash', 0, 200],
+  ]);
+  await declareAndPay(2400, 3000, 2000, 1800);
+  const r = await summary();
+  const SEVERAL = (withThem: string) =>
+    ` Not in these figures: 600.00 of ${A}'s and 200.00 of ${B}'s declarations, settled by payments counted in an earlier year; with them, ${withThem}.`;
+  t.deepEqual(proportionOf(r), [
+    [A, FLAG(A, '57.1429', '60.0000') + SEVERAL(`${A} received 60.0000%`)],
+    [B, FLAG(B, '42.8571', '40.0000') + SEVERAL(`${B} received 40.0000%`)],
+  ]);
+  t.end();
+});
+
 test('teardown', async (t) => {
   for (const f of opened) await f.close();
   t.end();
