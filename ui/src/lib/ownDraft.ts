@@ -14,6 +14,7 @@ import { tillSectionOf } from './till';
 import { credentialRefusalKey, nameMismatchParams } from './credentials';
 import { session } from './session';
 import { sinceSentence } from './view';
+import { vnCloseFacts, vnCloseText, vnCloseWords } from './vnClose';
 
 /** The page's translator (lib/session's t), passed in: no session here. */
 type Translate = (
@@ -100,28 +101,39 @@ export function refusalWords(
  */
 export function closingStaleWords(err: ApiError, t: Translate): string | null {
   if (err.code !== 'APPROVAL_STALE') return null;
+  type Stale = { since?: unknown; facts?: unknown };
   const d = (err.details ?? {}) as {
-    closingStale?: { since?: unknown };
-    notCurrent?: { closingStale?: { since?: unknown } }[];
+    closingStale?: Stale;
+    notCurrent?: { closingStale?: Stale }[];
   };
-  const since = d.closingStale?.since;
+  const isStale = (c: Stale | undefined): c is Stale & { since: string } =>
+    typeof c?.since === 'string';
+  // ui r168 (core2 r167): a Vietnamese close's reason from its facts.
+  const reason = (c: Stale & { since: string }) => {
+    const w = vnCloseWords(vnCloseFacts(c));
+    return w ? vnCloseText(w) : sinceSentence(c.since);
+  };
+  const single = d.closingStale;
   // core r125c: a batch's refusal lists its items; a close's has the clause.
   const items = Array.isArray(d.notCurrent) ? d.notCurrent : [];
-  const closes = items
-    .map((n) => n?.closingStale?.since)
-    .filter((x): x is string => typeof x === 'string');
-  if (typeof since !== 'string' && !closes.length) return null;
+  const closes = items.map((n) => n?.closingStale).filter(isStale);
+  if (!isStale(single) && !closes.length) return null;
   if (session.lang === 'en' && err.message) return err.message;
-  if (typeof since === 'string')
+  if (isStale(single))
     return [
       t('signedPosting.closingTitle'),
-      sinceSentence(since),
-      t('signedPosting.closingWayOut'),
+      reason(single),
+      // words-r167 Q3: a Vietnamese close names every draft that goes.
+      t(
+        single.facts
+          ? 'signedPosting.closingWayOutVn'
+          : 'signedPosting.closingWayOut'
+      ),
     ].join(' ');
   const changed = items.length - closes.length;
   return [
     t('batch.closesStale', { count: closes.length }),
-    ...closes.map(sinceSentence),
+    ...closes.map(reason),
     t('batch.closesStaleWayOut'),
     ...(changed > 0 ? [t('batch.notCurrent', { count: changed })] : []),
   ].join(' ');

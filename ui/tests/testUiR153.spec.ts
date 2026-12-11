@@ -19,7 +19,7 @@ import { ApiError } from '../src/lib/api';
 import * as agentAccess from '../src/lib/agentAccess';
 import * as download from '../src/lib/download';
 import * as focusHeading from '../src/lib/focusHeading';
-import { translate } from '../src/lib/i18n';
+import { translate, translateCount } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
@@ -1324,6 +1324,362 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       } finally {
         m.unmount();
       }
+    }
+    t.end();
+  });
+}
+
+/* ui r168 (core2 r167 facts; Product/UX words-r167, PRODUCTUX-words-r167) */
+const VY = { fromDate: '2026-01-01', toDate: '2026-12-31' };
+const REV = { number: '5113-05', name: 'Doanh thu dịch vụ (thử nghiệm)' };
+const S911 = { number: '911', name: 'Xác định kết quả kinh doanh' };
+const S4212 = {
+  number: '4212',
+  name: 'Lợi nhuận sau thuế chưa phân phối năm nay',
+};
+const FACTS = {
+  a: {
+    entry: 'income',
+    ...VY,
+    accounts: [{ ...REV, now: '1050000', moved: '1000000' }],
+  },
+  a0: {
+    entry: 'income',
+    ...VY,
+    accounts: [
+      {
+        number: '515-05',
+        name: 'Lãi tỷ giá (thử nghiệm)',
+        now: '0',
+        moved: '20000',
+      },
+    ],
+  },
+  b: {
+    entry: 'expense',
+    ...VY,
+    accounts: [
+      {
+        number: '635-05',
+        name: 'Lỗ tỷ giá (thử nghiệm)',
+        now: '-25000',
+        moved: '0',
+      },
+    ],
+  },
+  c: {
+    entry: 'income',
+    ...VY,
+    accounts: [
+      {
+        number: '5111',
+        name: 'Doanh thu bán hàng hóa',
+        now: '30000',
+        moved: '0',
+      },
+      { number: '711', name: 'Thu nhập khác', now: '40000', moved: '0' },
+    ],
+  },
+  profit: {
+    entry: 'result',
+    ...VY,
+    result: { now: '670000', moved: '620000', from: S911, to: S4212 },
+  },
+  zero: {
+    entry: 'result',
+    ...VY,
+    result: { now: '0', moved: '755000', from: S911, to: S4212 },
+  },
+  loss: {
+    entry: 'result',
+    ...VY,
+    result: { now: '-100000', moved: '755000', from: S911, to: S4212 },
+  },
+};
+const OPEN = {
+  vi: 'Từ khi lập bút toán này, đã có bút toán trong năm 2026-01-01 – 2026-12-31 được ghi sổ hoặc bị hủy, và',
+  pl: 'Od przygotowania tego zapisu zaksięgowano lub anulowano zapisy w roku 01.01.2026 – 31.12.2026, a',
+};
+
+test('ui r168 1: a Vietnamese close’s reason in vi and pl from its facts: (a), (a′) now 0, (b) not moved and a negative, (c) several, the result at a profit, 0 and a loss', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const { vnCloseWords } = await import('../src/lib/vnClose');
+  const before = session.lang;
+  // pl groups thousands with a no-break space: compared as a space.
+  const sp = (x: string | undefined) => x?.replace(/[\u00a0\u202f]/g, ' ');
+  const lead = (f: unknown) => sp(vnCloseWords(f as never)?.lead);
+  try {
+    session.lang = 'vi';
+    t.deepEqual(
+      [
+        lead(FACTS.a),
+        lead(FACTS.a0),
+        lead(FACTS.b),
+        lead(FACTS.profit),
+        lead(FACTS.zero),
+        lead(FACTS.loss),
+      ],
+      [
+        `${OPEN.vi} số phát sinh trong năm của tài khoản 5113-05 Doanh thu dịch vụ (thử nghiệm) nay là 1.050.000, nhưng bút toán này kết chuyển 1.000.000.`,
+        `${OPEN.vi} số phát sinh trong năm của tài khoản 515-05 Lãi tỷ giá (thử nghiệm) nay là 0, nhưng bút toán này kết chuyển 20.000.`,
+        `${OPEN.vi} tài khoản 635-05 Lỗ tỷ giá (thử nghiệm) hiện có số phát sinh trong năm là 25.000 (bên Có), mà bút toán này không kết chuyển.`,
+        `${OPEN.vi} nay kết quả kinh doanh trong năm là lãi 670.000, nhưng bút toán này kết chuyển lãi 620.000 từ 911 Xác định kết quả kinh doanh sang 4212 Lợi nhuận sau thuế chưa phân phối năm nay.`,
+        `${OPEN.vi} nay kết quả kinh doanh trong năm là 0, nhưng bút toán này kết chuyển lãi 755.000 từ 911 Xác định kết quả kinh doanh sang 4212 Lợi nhuận sau thuế chưa phân phối năm nay.`,
+        `${OPEN.vi} nay kết quả kinh doanh trong năm là lỗ 100.000, nhưng bút toán này kết chuyển lãi 755.000 từ 911 Xác định kết quả kinh doanh sang 4212 Lợi nhuận sau thuế chưa phân phối năm nay.`,
+      ],
+      'vi: (a), (a′), (b) with the side, the result (“nay kết quả … trong năm là”, Edit 1) at a profit, 0, a loss'
+    );
+    t.deepEqual(
+      vnCloseWords(FACTS.c as never),
+      {
+        lead: `${OPEN.vi} số liệu trong năm của 2 tài khoản khác với số bút toán này kết chuyển:`,
+        lines: [
+          '5111 Doanh thu bán hàng hóa: nay 30.000, bút toán kết chuyển 0',
+          '711 Thu nhập khác: nay 40.000, bút toán kết chuyển 0',
+        ],
+        more: null,
+      },
+      'vi: (c) several, a list'
+    );
+    session.lang = 'pl';
+    t.deepEqual(
+      [lead(FACTS.a), lead(FACTS.b), lead(FACTS.profit), lead(FACTS.loss)],
+      [
+        `${OPEN.pl} konto 5113-05 Doanh thu dịch vụ (thử nghiệm) ma teraz za rok 1 050 000, a ten zapis przenosi z niego 1 000 000.`,
+        `${OPEN.pl} konto 635-05 Lỗ tỷ giá (thử nghiệm) ma teraz za rok 25 000 (po stronie Ma), czego ten zapis nie przenosi.`,
+        `${OPEN.pl} wynik roku to teraz zysk 670 000, a ten zapis przenosi zysk 620 000 z konta 911 Xác định kết quả kinh doanh na konto 4212 Lợi nhuận sau thuế chưa phân phối năm nay.`,
+        `${OPEN.pl} wynik roku to teraz strata 100 000, a ten zapis przenosi zysk 755 000 z konta 911 Xác định kết quả kinh doanh na konto 4212 Lợi nhuận sau thuế chưa phân phối năm nay.`,
+      ],
+      'pl: (a), (b) with the side, the result at a profit and a loss (nominative after “to teraz”)'
+    );
+    t.equal(
+      lead({
+        ...FACTS.loss,
+        result: { ...FACTS.loss.result, now: '0', moved: '-100000' },
+      })?.includes('przenosi stratę 100 000'),
+      true,
+      'pl: a loss moved, accusative'
+    );
+  } finally {
+    session.lang = before;
+  }
+  t.end();
+});
+
+test('ui r168 2: a ‘both’ entry: the side from kind; with a negative and no kind, the English clause (null); six accounts: five lines, then “and 1 more” (vi, pl)', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const { vnCloseWords } = await import('../src/lib/vnClose');
+  const before = session.lang;
+  const acc = (i: number, now: string, kind?: string) => ({
+    number: `6${i}1`,
+    name: `Chi phí ${i}`,
+    now,
+    moved: '0',
+    ...(kind ? { kind } : {}),
+  });
+  const both = (accounts: unknown[]) => ({ entry: 'both', ...VY, accounts });
+  try {
+    session.lang = 'vi';
+    t.equal(
+      vnCloseWords(
+        both([acc(1, '-5000', 'expense'), acc(2, '-7000', 'income')]) as never
+      )?.lines.join(' | '),
+      '611 Chi phí 1: nay 5.000 (bên Có), bút toán kết chuyển 0 | 621 Chi phí 2: nay 7.000 (bên Nợ), bút toán kết chuyển 0',
+      'with kind: a cost’s unusual side is Có, revenue’s Nợ'
+    );
+    t.equal(
+      vnCloseWords(both([acc(1, '-5000'), acc(2, '7000')]) as never),
+      null,
+      'a negative with no kind: no guess, the English clause'
+    );
+    t.ok(
+      vnCloseWords(both([acc(1, '5000'), acc(2, '7000')]) as never),
+      'no negative, no kind needed'
+    );
+    const six = both(
+      [1, 2, 3, 4, 5, 6].map((i) => acc(i, `${i}000`, 'expense'))
+    );
+    const w = vnCloseWords(six as never)!;
+    t.deepEqual(
+      [w.lines.length, w.more],
+      [5, 'và 1 tài khoản khác.'],
+      'vi: five lines, then “và 1 tài khoản khác.”'
+    );
+    session.lang = 'pl';
+    t.deepEqual(
+      [
+        vnCloseWords(six as never)!.more,
+        vnCloseWords(
+          both(
+            [1, 2, 3, 4, 5, 6, 7, 8].map((i) => acc(i, '1000', 'expense'))
+          ) as never
+        )!.more,
+        vnCloseWords(
+          both(
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) =>
+              acc(i, '1000', 'expense')
+            )
+          ) as never
+        )!.more,
+      ],
+      ['i jeszcze 1 konto.', 'i jeszcze 3 konta.', 'i jeszcze 7 kont.'],
+      'pl: one, few, many'
+    );
+  } finally {
+    session.lang = before;
+  }
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r168 3 (${lang}): the approval page, a Vietnamese close pending and approved: the reason (vi/pl from facts, en the server’s), the way out naming every draft that goes`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const VSTALE = { ...STALE, facts: FACTS.a };
+    for (const status of ['pending', 'approved']) {
+      const row = single({
+        ...POSTING,
+        name: 'JV-1012',
+        status,
+        effectiveStatus: 'stale',
+        closingStale: VSTALE,
+      });
+      const { api } = fakeApi({ approval: () => row });
+      const m = await mount('ApprovalDetail.vue', 'APR-0301', api, lang);
+      try {
+        for (let i = 0; i < 20 && !m.byTest('closing-stale').length; i++)
+          await settle(2);
+        const box = m.one('closing-stale');
+        const reason = allNodes(box!).find(
+          (n) => n.props['data-test'] === 'closing-reason'
+        );
+        const approved = status === 'approved';
+        t.deepEqual(
+          [reason?.props['data-words'], reason?.props.lang ?? null],
+          lang === 'en' ? ['server', 'en'] : ['facts', null],
+          `${status}: ${
+            lang === 'en' ? 'the server’s clause, English' : 'the page’s words'
+          }`
+        );
+        t.ok(
+          flatText(box).endsWith(
+            T(
+              approved
+                ? 'signedPosting.closingApprovedWayOutVn'
+                : 'signedPosting.closingWayOutVn'
+            )
+          ),
+          `${status}: the Vietnamese way out`
+        );
+        if (lang !== 'en')
+          t.ok(
+            flatText(box).includes(OPEN[lang as 'vi' | 'pl']),
+            `${status}: the reason in ${lang}`
+          );
+      } finally {
+        m.unmount();
+      }
+    }
+    t.end();
+  });
+}
+
+for (const lang of ['vi', 'pl'] as Lang[]) {
+  test(`ui r168 4 (${lang}): the batch page lists a close’s accounts as a real list; a refused Approve words it too, with the Vietnamese way out; a US close (no facts) keeps the English`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const six = {
+      entry: 'income',
+      ...VY,
+      accounts: [1, 2, 3, 4, 5, 6].map((i) => ({
+        number: `51${i}`,
+        name: `Doanh thu ${i}`,
+        now: `${i}000`,
+        moved: '0',
+      })),
+    };
+    const row = batch({
+      effectiveStatus: 'stale',
+      notCurrent: [
+        {
+          schemaName: 'JournalEntry',
+          name: 'JV-1010',
+          status: 'close out of date',
+          closingStale: { ...STALE, facts: six },
+        },
+        {
+          schemaName: 'JournalEntry',
+          name: 'JV-1011',
+          status: 'close out of date',
+          closingStale: STALE,
+        },
+      ],
+    });
+    const { api } = fakeApi({ batch: () => row });
+    const m = await mount('BatchDetail.vue', 'APB-0201', api, lang);
+    try {
+      for (let i = 0; i < 20 && !m.byTest('closes-stale').length; i++)
+        await settle(2);
+      const reasons = m.byTest('closing-reason');
+      t.deepEqual(
+        reasons.map((n) => [
+          n.tag,
+          n.props['data-words'],
+          n.props.lang ?? null,
+        ]),
+        [
+          ['div', 'facts', null],
+          ['span', 'server', 'en'],
+        ],
+        'the VN close in the page’s words; the US close’s clause English'
+      );
+      t.deepEqual(
+        [
+          allNodes(reasons[0]).filter((n) => n.tag === 'ul').length,
+          m.byTest('closing-reason-line').length,
+          m.text('closing-reason-more'),
+        ],
+        [1, 5, translateCount(lang, 'vnClose.more', 1)],
+        'a ul of five li, then one more'
+      );
+    } finally {
+      m.unmount();
+    }
+    const W3 = 'Year-end close JV-1012 can’t be posted: …';
+    const one = single({ ...POSTING, name: 'JV-1012' });
+    const { api: api2 } = fakeApi({
+      approval: () => one,
+      decide: () => {
+        throw new ApiError(409, 'APPROVAL_STALE', W3, {
+          field: 'id',
+          approvalId: 'APR-0301',
+          closingStale: { ...STALE, facts: FACTS.b },
+        });
+      },
+    });
+    const d = await mount('ApprovalDetail.vue', 'APR-0301', api2, lang);
+    try {
+      await until(() => d.byTest('approve').length > 0);
+      type(d, 'reason', 'Year end checked (sample)');
+      await settle();
+      await d.click('approve');
+      await until(() => d.byTest('confirm-send').length > 0);
+      await d.click('confirm-send');
+      await until(() => d.byTest('confirm-error').length > 0);
+      const { session } = await import('../src/lib/session');
+      session.lang = lang;
+      const { vnCloseWords } = await import('../src/lib/vnClose');
+      t.equal(
+        d.text('confirm-error'),
+        [
+          T('signedPosting.closingTitle'),
+          vnCloseWords(FACTS.b as never)!.lead,
+          T('signedPosting.closingWayOutVn'),
+        ]
+          .join(' ')
+          .replace(/\s+/g, ' '),
+        'the refusal: title, the reason in words, the Vietnamese way out'
+      );
+    } finally {
+      d.unmount();
     }
     t.end();
   });

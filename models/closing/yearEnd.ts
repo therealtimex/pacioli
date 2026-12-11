@@ -1562,7 +1562,10 @@ export interface VnAccountName {
  * sentence (the English stays in `since`). Amounts are whole đồng as
  * decimal strings, unformatted (ui-dev formats them per session):
  * - `accounts` (revenue/costs entries): every stale account, in the words'
- *   order; `now` the year and `moved` what the entry moves, on the
+ *   order; `kind` its side's reading (core2 r167b, ui-dev's ask: 'income'
+ *   is usually a credit, 'expense' a debit; the same test as the English
+ *   "(a debit)"/"(a credit)", so a 'both' entry's negative is worded
+ *   right); `now` the year and `moved` what the entry moves, on the
  *   account's usual side (a revenue account's credit, a cost's debit),
  *   negative on the other; `moved` '0' when the entry has no line for it;
  * - `result` (the result entry): positive a profit, negative a loss.
@@ -1571,7 +1574,11 @@ export interface VnCloseFacts {
   entry: VnCloseEntry | 'both';
   fromDate: string;
   toDate: string;
-  accounts?: (VnAccountName & { now: string; moved: string })[];
+  accounts?: (VnAccountName & {
+    kind: 'income' | 'expense';
+    now: string;
+    moved: string;
+  })[];
   result?: {
     now: string;
     moved: string;
@@ -1764,6 +1771,10 @@ async function assertVnCloseCurrent(doc: Doc): Promise<void> {
       {
         accounts: stale.map((k) => ({
           ...parts(k),
+          kind:
+            accounts.get(k)?.rootType === 'Income'
+              ? ('income' as const)
+              : ('expense' as const),
           now: decimal(usual(k, year.get(k) ?? 0n)),
           moved: decimal(usual(k, moves.get(k) ?? 0n)),
         })),

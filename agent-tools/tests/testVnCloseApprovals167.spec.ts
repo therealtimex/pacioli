@@ -214,7 +214,7 @@ test('(a) an approval of revenue → 911, a sale posted after: stale, closingSta
   const facts = {
     entry: 'income',
     ...Y,
-    accounts: [{ ...REV, now: '1050000', moved: '1000000' }],
+    accounts: [{ ...REV, kind: 'income', now: '1050000', moved: '1000000' }],
   };
   const shown = await view(v, id);
   t.deepEqual(
@@ -321,6 +321,7 @@ test('the facts: (a′) now 0; (b) not moved, a negative (the unusual side); (c)
       {
         number: '515-05',
         name: 'Lãi tỷ giá (thử nghiệm)',
+        kind: 'income',
         now: '0',
         moved: '20000',
       },
@@ -342,6 +343,7 @@ test('the facts: (a′) now 0; (b) not moved, a negative (the unusual side); (c)
         {
           number: '635-05',
           name: 'Lỗ tỷ giá (thử nghiệm)',
+          kind: 'expense',
           now: '-25000',
           moved: '0',
         },
@@ -369,10 +371,17 @@ test('the facts: (a′) now 0; (b) not moved, a negative (the unusual side); (c)
       {
         number: '5111',
         name: 'Doanh thu bán hàng hóa',
+        kind: 'income',
         now: '30000',
         moved: '0',
       },
-      { number: '711', name: 'Thu nhập khác', now: '40000', moved: '0' },
+      {
+        number: '711',
+        name: 'Thu nhập khác',
+        kind: 'income',
+        now: '40000',
+        moved: '0',
+      },
     ],
     '(c) several, in the words’ order'
   );
@@ -418,6 +427,62 @@ test('an untouched Vietnamese close: its approval reads pending, no closingStale
   t.end();
 });
 
+test('core2 r167b: a hand-made entry with revenue and cost lines ("both"): each account’s kind says which side is usual, so a negative is worded right', async (t) => {
+  await je(v, '2027-03-10', [
+    [A.cash, 100000, 0],
+    [A.rev, 0, 100000],
+  ]);
+  await je(v, '2027-04-10', [
+    [A.cogs, 40000, 0],
+    [A.cash, 0, 40000],
+  ]);
+  const hand = v.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Closing Entry',
+    date: parseCalendarDate('2027-12-31'),
+    accounts: (
+      [
+        [A.rev, 100000, 0],
+        [A.cogs, 0, 40000],
+        [await leaf(v, '911'), 0, 60000],
+      ] as [string, number, number][]
+    ).map(([account, debit, credit]) => ({
+      account,
+      debit: v.pesa(debit),
+      credit: v.pesa(credit),
+    })),
+  } as DocValueMap);
+  await hand.sync();
+  await je(v, '2027-12-20', [
+    [A.cash, 5000, 0],
+    [A.rev, 0, 5000],
+  ]);
+  // A refund larger than the year's cost: 632 now a credit (the unusual side).
+  await je(v, '2027-12-21', [
+    [A.cash, 60000, 0],
+    [A.cogs, 0, 60000],
+  ]);
+  const facts = (await closeStaleness(hand))?.facts;
+  t.deepEqual(
+    [facts?.entry, facts?.accounts],
+    [
+      'both',
+      [
+        { ...REV, kind: 'income', now: '105000', moved: '100000' },
+        {
+          number: '632',
+          name: 'Giá vốn hàng bán',
+          kind: 'expense',
+          now: '-20000',
+          moved: '40000',
+        },
+      ],
+    ],
+    'kind on every account: 5113-05 income, 632 expense (now -20000: a credit)'
+  );
+  await hand.delete();
+  t.end();
+});
+
 /* ------------------------------------------------------------------ */
 /* N: TT99                                                             */
 /* ------------------------------------------------------------------ */
@@ -460,10 +525,11 @@ test('N (TT99): a selling cost (641) after drafting: the costs entry’s approva
       facts?.entry,
       facts?.accounts?.length,
       String(facts?.accounts?.[0]?.number).startsWith('641'),
+      facts?.accounts?.[0]?.kind,
       facts?.accounts?.[0]?.now,
       facts?.accounts?.[0]?.moved,
     ],
-    ['stale', 'expense', 1, true, '310000', '300000']
+    ['stale', 'expense', 1, true, 'expense', '310000', '300000']
   );
   const e = await refused(decideApproval(n, id, approve, APPROVER_TOKEN));
   t.ok(

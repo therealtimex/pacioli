@@ -20,6 +20,7 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import {
   isLoyaltyProgramExpiredAndMaxed,
+  loyaltyAmountOf,
   loyaltyProgramEarningStatus,
   redeemableLoyaltyPoints,
 } from 'models/helpers';
@@ -355,7 +356,7 @@ export const getCustomerLoyaltyTool: ReadTool = {
   name: 'get_customer_loyalty',
   kind: 'read',
   description:
-    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is the entries' sum, expired points kept (agent r195: no longer Party.loyaltyPoints, which upstream sets to 0 once the program has ended); `programEnded` says the program has ended or reached its use limit, with a note. Lists each entry (invoice, date, points earned or redeemed, tier, expiry).",
+    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is the entries' sum, expired points kept (agent r195: no longer Party.loyaltyPoints, which upstream sets to 0 once the program has ended); `programEnded` says the program has ended or reached its use limit, with a note. Lists each entry (invoice, date, points earned or redeemed, tier, expiry, invoiceTotal: the invoice's grand total; for a redemption, redeemedValue: what the points took off the invoice, points × the program's conversionFactor rounded to the currency's unit, as it posts; null for points earned).",
   input: s.object({
     party: s.string({ max: 200, description: 'The customer.' }),
     asOf: s.optional(
@@ -387,6 +388,17 @@ export const getCustomerLoyaltyTool: ReadTool = {
     // though points earned while it ran stay redeemable. `points` is the
     // entries' sum, by upstream's own rule (an entry counts when its expiry
     // is not before its posting date: expired points kept).
+    const factors = new Map<string, Promise<number>>();
+    const factorOf = (program: string) => {
+      if (!factors.has(program))
+        factors.set(
+          program,
+          fyo
+            .getValue(LOYALTY_PROGRAM, program, 'conversionFactor')
+            .then((v) => Number(v ?? 0))
+        );
+      return factors.get(program)!;
+    };
     const day = (v: unknown) => dateToISO(v as Date | string) ?? '';
     const points = entries.reduce(
       (total, e) =>
@@ -430,15 +442,33 @@ export const getCustomerLoyaltyTool: ReadTool = {
       redeemable: party.loyaltyProgram
         ? await redeemableLoyaltyPoints(fyo, input.party, asOf)
         : 0,
-      entries: entries.map((e) => ({
-        invoice: e.invoice as string,
-        date: dateToISO(e.postingDate),
-        points: Number(e.loyaltyPoints ?? 0),
-        program: e.loyaltyProgram as string,
-        tier: (e.loyaltyProgramTier as string) || null,
-        expiryDate: dateToISO(e.expiryDate),
-        invoiceTotal: moneyToString(fyo.pesa(e.purchaseAmount as string)),
-      })),
+      entries: await Promise.all(
+        entries.map(async (e) => {
+          const entryPoints = Number(e.loyaltyPoints ?? 0);
+          return {
+            invoice: e.invoice as string,
+            date: dateToISO(e.postingDate),
+            points: entryPoints,
+            program: e.loyaltyProgram as string,
+            tier: (e.loyaltyProgramTier as string) || null,
+            expiryDate: dateToISO(e.expiryDate),
+            invoiceTotal: moneyToString(fyo.pesa(e.purchaseAmount as string)),
+            // agent r214 (core2 r168 sweep): what a redemption took off the
+            // invoice, as it posts (loyaltyAmountOf, rounded to the
+            // currency's unit); null for points earned.
+            redeemedValue:
+              entryPoints < 0
+                ? moneyToString(
+                    loyaltyAmountOf(
+                      fyo,
+                      -entryPoints,
+                      await factorOf(e.loyaltyProgram as string)
+                    )
+                  )
+                : null,
+          };
+        })
+      ),
     };
   },
 };
