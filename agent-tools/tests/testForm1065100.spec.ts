@@ -775,7 +775,21 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
             reason: 'r171 test',
           }
         );
-        return view(P, { taxYear: '2025' }, made.token);
+        const res = await view(P, { taxYear: '2025' }, made.token);
+        // tools r179 (verifier-2 r178 S4-1, #95): recorded as the viewer's
+        // read, which the owner key's never is.
+        const reads = (await P.db.getAllRaw('CredentialRead', {
+          fields: ['credential', 'credentialKind', 'route'],
+          filters: { route: 'form-1065-summary' },
+        })) as Any[];
+        return {
+          ...res,
+          reads: reads.map((r) => [
+            r.credential === made.credential.id,
+            r.credentialKind,
+            r.route,
+          ]),
+        };
       }
     );
     await company('s-corp');
@@ -812,6 +826,7 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
         [agent.status, agent.payload.code],
         none.status,
         [asViewer.status ?? 200, asViewer.payload],
+        asViewer.reads,
         [bad.status, bad.payload.details?.field],
         [notP.status, notP.payload.details?.reason],
         [noPartners.status, noPartners.payload.code, noPartners.payload.error],
@@ -841,6 +856,7 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
         [403, 'FORBIDDEN'],
         401,
         [200, json.payload],
+        [[true, 'viewer', 'form-1065-summary']],
         [400, 'taxYear'],
         [422, 'FORM_1065_NOT_A_PARTNERSHIP'],
         [
