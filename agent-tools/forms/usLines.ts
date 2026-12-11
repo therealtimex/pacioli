@@ -350,7 +350,8 @@ async function settlementPlan(
 ): Promise<Settlements> {
   const plan = new Map<string, Declaration>();
   const used = new Map<string, bigint>();
-  if (!liabilities.length) return { plan, used };
+  const leftover: Settlements['leftover'] = [];
+  if (!liabilities.length) return { plan, used, leftover };
   const LEDGER = ModelNameEnum.AccountingLedgerEntry;
   const fields = [
     'account',
@@ -565,8 +566,13 @@ async function settlementPlan(
       const open = d.amount - [...d.got.values()].reduce((t, x) => t + x, 0n);
       if (open > 0n) d.got.set('open', open);
     }
+    // core2 r146 (tools-dev on r160; Product/UX's S4-2 ruling): a payment
+    // naming a shareholder, left after their own and the unnamed
+    // declarations, went to them: their distribution, made when paid.
+    for (const c of q)
+      if (c.party && c.left > 0n) leftover.push({ account, chunk: c });
   }
-  return { plan, used };
+  return { plan, used, leftover };
 }
 
 /**
@@ -577,6 +583,11 @@ async function settlementPlan(
 interface Settlements {
   plan: Map<string, Declaration>;
   used: Map<string, bigint>;
+  /**
+   * core2 r146: what a named payment paid beyond its party's own and the
+   * unnamed declarations, by liability: settles no one else's.
+   */
+  leftover: { account: string; chunk: Chunk }[];
 }
 const usedKey = (type: string, name: string, account: string) =>
   `${type}|${name}|${account}`;
@@ -733,7 +744,7 @@ export async function equityMovements(
    */
   const isLiability = (name: string) =>
     chart.get(name)?.rootType === 'Liability';
-  const { plan, used } = await settlementPlan(
+  const { plan, used, leftover } = await settlementPlan(
     fyo,
     chart,
     [
@@ -986,6 +997,51 @@ export async function equityMovements(
           party: p && p !== OWN_ROWS ? p : null,
         });
     }
+  }
+  // core2 r146 (tools-dev on r160, Product/UX's S4-2 ruling): a payment
+  // naming a shareholder with nothing of their own left to settle is their
+  // distribution when paid, on the account that declared through that
+  // liability (the latest declaring on or before the day, else the first).
+  if (leftover.length) {
+    const declaredOn = new Map<string, { date: string; account: string }[]>();
+    for (const r of rows) {
+      if (cents(r.debit) - cents(r.credit) <= 0n) continue;
+      for (const o of others)
+        if (
+          String(o.referenceType) === String(r.referenceType) &&
+          String(o.referenceName) === String(r.referenceName) &&
+          isLiability(String(o.account)) &&
+          cents(o.credit) > cents(o.debit)
+        )
+          declaredOn.set(String(o.account), [
+            ...(declaredOn.get(String(o.account)) ?? []),
+            { date: day(r.date), account: String(r.account) },
+          ]);
+    }
+    for (const { account: liability, chunk: c } of leftover) {
+      const by = declaredOn.get(liability) ?? [];
+      const to = [...by].reverse().find((x) => x.date <= c.date) ?? by[0];
+      if (!to) continue;
+      const cash = c.kind === 'lcash';
+      out.push({
+        date: c.date,
+        account: to.account,
+        against: [liability],
+        side: 'debit',
+        party: c.party,
+        referenceType: c.referenceType,
+        referenceName: c.referenceName,
+        amount: fromCents(c.left),
+        kind: cash ? 'cash' : 'property',
+        settledBy: {
+          cash: fromCents(cash ? c.left : 0n),
+          property: fromCents(cash ? 0n : c.left),
+          open: fromCents(0n),
+        },
+      });
+    }
+    // In date order, the movements of a day as they were.
+    out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   }
   return out;
 }

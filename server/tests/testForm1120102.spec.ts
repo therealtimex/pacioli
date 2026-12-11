@@ -2615,6 +2615,132 @@ test('#102 part 2 (r145; Product/UX on tools r159, S2-2): payable lines that add
   t.end();
 });
 
+test('#102 part 2 (r146; tools-dev on r160, Product/UX’s S4-2 ruling): a payment naming a shareholder with nothing of their own to settle is their distribution when paid; another’s declaration stays open', async (t) => {
+  const A_ = 'Alex (synthetic)';
+  const B_ = 'Blair (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  const run = async (f: Fyo, dist: string, payable: string) => {
+    await own(f, payable, 'Current Liabilities');
+    await own(f, 'Land', 'Fixed Assets');
+    const other = `${payable} 2 (synthetic)`;
+    await own(f, other, 'Current Liabilities');
+    for (const name of [A_, B_, R_])
+      await f.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+    await post(f, '2025-01-02', [
+      ['Cash', 50000, 0],
+      ['Land', 5000, 0],
+      ['Sales', 0, 55000],
+    ]);
+    // On another payable, all declarations paid: 300 declared and paid,
+    // then 200 more paid to no one. That 200 names no shareholder, so it
+    // counts for no one (it stays a debit on the payable).
+    await post(f, '2025-03-01', [
+      [dist, 300, 0],
+      [other, 0, 300],
+    ]);
+    await post(f, '2025-03-05', [
+      [other, 500, 0],
+      ['Cash', 0, 500],
+    ]);
+    // tools-dev's repro: declared to Blair, paid to Alex.
+    await post(f, '2025-07-01', [
+      [dist, 1000, 0],
+      [payable, 0, 1000, B_],
+    ]);
+    await post(f, '2025-12-20', [
+      [payable, 1000, 0, A_],
+      ['Cash', 0, 1000],
+    ]);
+    // Land given to Alex through the payable: theirs, in property.
+    await post(f, '2025-12-22', [
+      [payable, 700, 0, A_],
+      ['Land', 0, 700],
+    ]);
+    // Blair's later declaration, open: the leftovers fall before it.
+    await post(f, '2025-12-28', [
+      [dist, 500, 0],
+      [payable, 0, 500, B_],
+    ]);
+    // 600 declared to no one; Riley paid 1,000: 600 of it settles that
+    // (rule 2: Riley's), 400 is Riley's beyond it.
+    await post(f, '2025-08-01', [
+      [dist, 600, 0],
+      [payable, 0, 600],
+    ]);
+    await post(f, '2025-08-05', [
+      [payable, 1000, 0, R_],
+      ['Cash', 0, 1000],
+    ]);
+    return equityMovements(f, await corpChart(f, []), [dist], {
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+    });
+  };
+  const paid = (c: string) => ({ cash: c, property: '0.00', open: '0.00' });
+  const want = [
+    ['2025-03-01', 'debit', null, '300.00', paid('300.00')],
+    [
+      '2025-07-01',
+      'debit',
+      B_,
+      '1000.00',
+      { cash: '0.00', property: '0.00', open: '1000.00' },
+    ],
+    ['2025-08-01', 'debit', R_, '600.00', paid('600.00')],
+    ['2025-08-05', 'debit', R_, '400.00', paid('400.00')],
+    ['2025-12-20', 'debit', A_, '1000.00', paid('1000.00')],
+    [
+      '2025-12-22',
+      'debit',
+      A_,
+      '700.00',
+      { cash: '0.00', property: '700.00', open: '0.00' },
+    ],
+    [
+      '2025-12-28',
+      'debit',
+      B_,
+      '500.00',
+      { cash: '0.00', property: '0.00', open: '500.00' },
+    ],
+  ];
+  const show = (moves: Any[]) =>
+    moves.map((m) => [m.date, m.side, m.party, m.amount, m.settledBy ?? null]);
+  const Q = await company('Synthetic Paid Beyond Corp', 'c-corp');
+  const moves = await run(Q, 'Dividends Paid', 'Dividends Payable');
+  const r = await summary(Q);
+  t.deepEqual(
+    [
+      show(moves),
+      moves
+        .filter((m: Any) => m.date === '2025-12-20')
+        .map((m: Any) => [m.account, m.against, m.kind]),
+      m2(r).filter((l: Any) => ['5a', '5c'].includes(l[0])),
+      unsummed(r.scheduleM2.items),
+    ],
+    [
+      want,
+      [['Dividends Paid', ['Dividends Payable'], 'cash']],
+      [
+        ['5a', '3800.00'],
+        ['5c', '700.00'],
+      ],
+      [],
+    ],
+    'Alex’s 1,000 counts for Alex when paid; Blair’s 1,000 stays open for Blair; Riley 600 + 400; Alex’s land in property; an unnamed 200 paid beyond counts for no one'
+  );
+  const Z = await company('Synthetic Paid Beyond S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  t.deepEqual(
+    show(await run(Z, 'Shareholder Distributions', 'Distributions Payable')),
+    want,
+    'the S corporation the same (tools-dev pins 16d and the K-1s)'
+  );
+  t.end();
+});
+
 test('#102 part 2 (r145; tools-dev and Product/UX on tools r159, S2-1 rule 2): a payment naming a shareholder counts under them, whatever declaration it settles; a declaration’s payable line names it', async (t) => {
   const A_ = 'Alex (synthetic)';
   const B_ = 'Blair (synthetic)';
