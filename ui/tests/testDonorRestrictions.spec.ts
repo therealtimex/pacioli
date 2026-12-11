@@ -1256,24 +1256,151 @@ test('ui r174 4 (Product/UX Q3): a journal line naming a retired restriction rea
   t.end();
 });
 
+/* ui r177 (verifier-2 r150 S3-1 + S4, Product/UX r176 S4) */
+test('ui r177 1: focus passes a match that can’t take focus (the FieldError span) and ends at the top list', async (t) => {
+  const { canFocus, firstFound, focusSelectors } = await import(
+    '../src/lib/draftForm'
+  );
+  const el = (tagName: string, attrs: Record<string, string> = {}) => ({
+    tagName,
+    getAttribute: (n: string) => (n in attrs ? attrs[n] : null),
+  });
+  t.deepEqual(
+    [
+      canFocus(el('SPAN')),
+      canFocus(el('span', { 'data-field': 'items[1].unit' })),
+      canFocus(el('DIV')),
+      canFocus(el('A')),
+    ],
+    [false, false, false, false],
+    'a span, a plain div, a link without href: no'
+  );
+  t.deepEqual(
+    [
+      canFocus(el('INPUT')),
+      canFocus(el('select')),
+      canFocus(el('TEXTAREA')),
+      canFocus(el('BUTTON')),
+      canFocus(el('A', { href: '#x' })),
+      canFocus(el('DIV', { tabindex: '-1' })),
+      canFocus(el('SPAN', { tabindex: '0' })),
+    ],
+    [true, true, true, true, true, true, true],
+    'controls, a link, anything with a tabindex: yes'
+  );
+  // the page as verifier-2 saw it live, for items[1].unit
+  const page: Record<string, ReturnType<typeof el>> = {
+    '[data-field="items[1].unit"]': el('SPAN', {
+      'data-field': 'items[1].unit',
+    }),
+    '[data-field="items[1]"]': el('DIV', { tabindex: '-1' }),
+    '[data-test="draft-issues"]': el('DIV', { tabindex: '-1' }),
+  };
+  const find = (s: string) => page[s] ?? null;
+  t.equal(
+    firstFound(focusSelectors('items[1].unit'), find, canFocus),
+    page['[data-field="items[1]"]'],
+    'items[1].unit: past the span, to the line'
+  );
+  t.equal(
+    firstFound(focusSelectors('form'), find, canFocus),
+    page['[data-test="draft-issues"]'],
+    'form (the core-added line alone): the top list'
+  );
+  t.equal(
+    firstFound(focusSelectors('items[7]'), find, canFocus),
+    page['[data-test="draft-issues"]'],
+    'a place not on the page: the top list'
+  );
+  t.equal(
+    firstFound(focusSelectors('items[1].unit'), find),
+    page['[data-field="items[1].unit"]'],
+    'without canFocus it would stop at the span (what r175 did)'
+  );
+  t.end();
+});
+
+test('ui r177 2: the top list takes focus (tabindex -1) on New sales invoice and the journal entry', async (t) => {
+  const page = await invoicePage('sales', true, 'en');
+  await settle();
+  await fillInvoiceLine(page, 0, 'Gift (sample)');
+  refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+    issues: [
+      {
+        field: 'items[3]',
+        message: 'a product-discount rule added a free item (agent)',
+        code: 'PRICING_RULE_FREE_ITEMS',
+        params: { lineNumber: 4, rule: null, item: 'Gift bag (sample)' },
+      },
+    ],
+  });
+  try {
+    await submitInvoice(page);
+    t.deepEqual(
+      page.byTest('draft-issues').map((n: Any) => String(n.props.tabindex)),
+      ['-1'],
+      'invoice: the top list can take focus'
+    );
+  } finally {
+    refuseWith = null;
+    page.unmount();
+  }
+  const je = await mountPage(path.join(pages, 'NewJournalEntry.vue'), {
+    route: '/new/journal-entry',
+    mocks: mocks('en'),
+  });
+  const lines = je.byTest('je-line');
+  const pick = (i: number, k: string) =>
+    allNodes(lines[i]).find((n) => n.props['data-test'] === k);
+  await setValue(pick(0, 'je-account'), 'Checking');
+  await setValue(pick(1, 'je-account'), 'Foundation grants');
+  await setValue(pick(0, 'je-debit'), '750.00');
+  await setValue(pick(1, 'je-credit'), '750.00');
+  refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+    issues: [{ field: '', message: 'a refusal of the whole entry (agent)' }],
+  });
+  try {
+    const jeForm = allNodes(je.root).find((n) => n.tag === 'form')!;
+    await (jeForm.props.onSubmit as (e: unknown) => Promise<void>)({
+      preventDefault() {},
+    });
+    await settle();
+    t.deepEqual(
+      je.byTest('draft-issues').map((n: Any) => String(n.props.tabindex)),
+      ['-1'],
+      'journal entry: the top list can take focus'
+    );
+  } finally {
+    refuseWith = null;
+    je.unmount();
+  }
+  t.end();
+});
+
 /* ui r175 (Product/UX r174 S3s, verifier-2 r148 S3s + S4) */
 test('ui r175 1: focus goes to the field’s control, then the place, then its line', async (t) => {
   const { focusSelectors, firstFound } = await import('../src/lib/draftForm');
   const F = '[data-field="items[1].donorRestriction"]';
   t.deepEqual(
     focusSelectors('items[1].donorRestriction'),
-    [`${F} input, ${F} select, ${F} textarea`, F, '[data-field="items[1]"]'],
-    'the control first, the wrapper after, then the line'
+    [
+      `${F} input, ${F} select, ${F} textarea`,
+      F,
+      '[data-field="items[1]"]',
+      '[data-test="draft-issues"]',
+    ],
+    'the control first, the wrapper after, then the line, then the top list (ui r177)'
   );
   t.deepEqual(
     focusSelectors('items[0]'),
     [
       '[data-field="items[0]"] input, [data-field="items[0]"] select, [data-field="items[0]"] textarea',
       '[data-field="items[0]"]',
+      '[data-test="draft-issues"]',
     ],
     'a whole-line issue: its own place, no repeat'
   );
-  t.deepEqual(focusSelectors('party').length, 2, 'not a line: two');
+  t.deepEqual(focusSelectors('party').length, 3, 'not a line: three');
   const found: string[] = [];
   t.equal(
     firstFound(['a', 'b', 'c'], (x) => (found.push(x), x === 'b' ? 'B' : null)),
