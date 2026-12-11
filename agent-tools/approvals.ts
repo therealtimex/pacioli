@@ -102,6 +102,7 @@ import {
   replacementFacts,
 } from './approvalOverview';
 import type { ApprovalView, DistributionCheckView } from './viewTypes';
+import { closeStaleness } from 'models/closing/yearEnd';
 
 export const AGENT_APPROVAL = 'AgentApproval';
 /**
@@ -1139,6 +1140,9 @@ export async function describeApproval(
   // up since the request (pricingDrift, the posting check's own words).
   // Same reach as postsToDisabled: the details, not the lists.
   let drift: DriftLine[] = [];
+  // core r125 (#118): a year-end close posting would refuse as stale
+  // (r124's per-account check, or the partnership's split); same reach.
+  let closingStale: { code: string; since: string } | null = null;
   // #114 round 2 (D): the signed e-invoice block, and what moved since.
   const signedEInvoice = (documentContentOf(a.snapshot ?? {})?.einvoice ?? null) as Record<string, unknown> | null;
   let einvoiceMoved: string[] = [];
@@ -1176,6 +1180,8 @@ export async function describeApproval(
       pricingDependent(a.snapshot)
     )
       drift = await pricingDriftFacts(fyo, doc);
+    if (checkPosting && open && a.schemaName === ModelNameEnum.JournalEntry)
+      closingStale = await closeStaleness(doc);
   }
 
   const token = approverToken();
@@ -1195,7 +1201,7 @@ export async function describeApproval(
     effectiveStatus = 'unused';
   } else if (
     (a.status === 'approved' || a.status === 'pending') &&
-    (!current || postsDifferently || drift.length)
+    (!current || postsDifferently || drift.length || closingStale)
   ) {
     effectiveStatus = 'stale';
   } else if (a.status === 'approved' && uncheckable(signatureCheck)) {
@@ -1268,6 +1274,8 @@ export async function describeApproval(
           pricingDriftFacts: drift.map((d) => d.fact),
         }
       : {}),
+    // core r125 (#118): why posting would refuse this close; only then.
+    ...(closingStale ? { closingStale } : {}),
     unused,
     // #114 round 2 (D): only for an invoice issued as an e-invoice (signed
     // or now), so every other approval reads as before. `signed` is the
@@ -2060,6 +2068,15 @@ export async function decideApproval(
     const drift = await pricingDrift(fyo, doc);
     if (drift.length) throw pricingDriftAtDecision(approval, drift);
   }
+  // core r125 (#118): nor a year-end close posting would refuse as stale.
+  if (
+    input.decision === 'approve' &&
+    approval.action === 'submit' &&
+    approval.schemaName === ModelNameEnum.JournalEntry
+  ) {
+    const stale = await closeStaleness(doc);
+    if (stale) throw closingStaleAtDecision(approval, stale);
+  }
 
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).
@@ -2145,6 +2162,24 @@ export function pricingDriftAtDecision(
       'approved. The agent updates the draft with update_draft_invoice ' +
       '(which re-applies the rules), then requests approval again.',
     { field: 'id', approvalId: approval.id, pricingDrift: drift }
+  );
+}
+
+/**
+ * core r125 (#118; Product/UX words-r125 Q3): the decision's refusal for a
+ * year-end close posting would refuse as stale; one sentence for the agent
+ * and the page.
+ */
+export function closingStaleAtDecision(
+  approval: { schemaName: string; name: string; id: string },
+  stale: { code: string; since: string }
+): AgentToolError {
+  return new AgentToolError(
+    'APPROVAL_STALE',
+    `Year-end close ${approval.name} can't be posted: ${stale.since}. ` +
+      `Nothing was approved. Once ${approval.id} is rejected, the agent ` +
+      `discards ${approval.name} and drafts the close again.`,
+    { field: 'id', approvalId: approval.id, closingStale: stale }
   );
 }
 

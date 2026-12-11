@@ -1046,11 +1046,14 @@ export async function assertCloseCurrent(doc: Doc): Promise<void> {
           }`;
     what = `the year's figures for ${names} aren't what the close moves`;
   }
+  // core r125 (#118): `since`, the clause the Approvals page says too.
+  const since = `since it was drafted, entries in the year ${fromDate} – ${date} were posted or cancelled, and ${what}`;
   throw new ClosingError(
     'CLOSING_ENTRY_STALE',
-    `This year-end close can't be posted: since it was drafted, entries in the year ${fromDate} – ${date} were posted or cancelled, and ${what}. Discard this draft and draft the close again: it then closes the accounts as they are now, and goes for approval. Nothing was posted.`,
+    `This year-end close can't be posted: ${since}. Discard this draft and draft the close again: it then closes the accounts as they are now, and goes for approval. Nothing was posted.`,
     {
       field: 'accounts',
+      since,
       account: named(first).account,
       ...(named(first).restriction
         ? { donorRestriction: named(first).restriction }
@@ -1058,6 +1061,34 @@ export async function assertCloseCurrent(doc: Doc): Promise<void> {
       accounts: stale.map((k) => named(k).account),
     }
   );
+}
+
+/**
+ * core r125 (#118): what posting would refuse a year-end close for now,
+ * as the Approvals page and the decision say it: the partnership's split
+ * (its check runs first, as at posting), then each account's year (r124).
+ * Null when the close is current, or isn't a generic pack's close; any
+ * other refusal is left to posting.
+ */
+export async function closeStaleness(
+  doc: Doc
+): Promise<{ code: string; since: string } | null> {
+  if (doc.entryType !== CLOSING_ENTRY_TYPE) return null;
+  try {
+    await assertPartnershipClosePostable(doc);
+    await assertCloseCurrent(doc);
+  } catch (e) {
+    const code = (e as ClosingError)?.code;
+    const since = (e as ClosingError)?.more?.since;
+    if (
+      e instanceof ClosingError &&
+      (code === 'CLOSING_ENTRY_STALE' ||
+        code === 'CLOSING_PARTNER_SPLIT_STALE') &&
+      typeof since === 'string'
+    )
+      return { code, since };
+  }
+  return null;
 }
 
 /**
