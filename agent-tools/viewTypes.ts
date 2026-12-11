@@ -567,6 +567,8 @@ export interface BatchView {
     status: string;
     pricingDrift?: string[];
     pricingDriftFacts?: DriftFactView[];
+    /** core r125b (#118): status `close out of date` carries it. */
+    closingStale?: { code: string; since: string };
   }[];
   postsToDisabled?: PostsToDisabledView[];
   staleBecause?: string;
