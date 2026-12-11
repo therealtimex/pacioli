@@ -9,8 +9,8 @@
  * fields (what was made, what was there, where the method posts); the
  * refusals by details.reason (lib/cardClearing).
  */
-import { nextTick, onMounted, ref } from 'vue';
-import { cardRefusal, methodWords, type CardClearingOn, type CardClearingView } from '../lib/cardClearing';
+import { computed, nextTick, onMounted, ref } from 'vue';
+import { cardRefusal, methodLabel, methodWords, type CardClearingOn, type CardClearingView } from '../lib/cardClearing';
 import { ownerAct } from '../lib/companies';
 import { amt, day } from '../lib/format';
 import { session, t } from '../lib/session';
@@ -43,6 +43,9 @@ async function read() {
 onMounted(read);
 
 const method = ref('');
+/** ui r156c: every method's name, for "Card" in the session's words. */
+const names = computed(() => view.value?.methods.map((m) => m.name) ?? []);
+const label = (name: string) => methodLabel(name, t, names.value);
 const reason = ref('');
 const tried = ref(false);
 const saving = ref(false);
@@ -53,7 +56,7 @@ const done = ref<CardClearingOn | null>(null);
 function doneLines(c: CardClearingOn): string[] {
   const out = [
     t('cardClearing.settings.done', {
-      method: c.method.name,
+      method: label(c.method.name),
       clearing: c.clearingAccount.name,
       fees: c.feeAccount.name,
     }),
@@ -87,11 +90,11 @@ function doneLines(c: CardClearingOn): string[] {
       })
     );
   if (c.method.created && c.method.onClearing)
-    out.push(t('cardClearing.settings.methodMade', { method: c.method.name }));
+    out.push(t('cardClearing.settings.methodMade', { method: label(c.method.name) }));
   if (!c.method.onClearing)
     out.push(
       t('cardClearing.settings.methodElsewhere', {
-        method: c.method.name,
+        method: label(c.method.name),
         account: c.method.account ?? t('cardClearing.settings.noAccount'),
         clearing: c.clearingAccount.name,
       })
@@ -153,7 +156,7 @@ async function save() {
           data-test="card-clearing-method-line"
         >
           <!-- ui r157b (agent r204): where each method stands. -->
-          {{ methodWords(m, t) }}
+          {{ methodWords(m, t, names) }}
         </li>
       </ul>
       <router-link
