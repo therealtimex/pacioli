@@ -65,6 +65,8 @@ const US_TYPES = [
   's-corp',
   'c-corp',
   'nonprofit',
+  // #105-1: the private foundation, on the nonprofit chart, shared.
+  'private-foundation',
 ];
 /** The types with a pack today, and the chart each gets. */
 const WITH_PACK: Record<string, string> = {
@@ -82,6 +84,8 @@ const WITH_PACK: Record<string, string> = {
   // #112 (task 112): the household keeps TT133's chart underneath, hidden.
   household: VN_CHART,
   nonprofit: US_NONPROFIT_CHART,
+  // #105-1: the private foundation shares the nonprofit chart.
+  'private-foundation': US_NONPROFIT_CHART,
 };
 /** The types without one, and the issue that brings it. */
 const PACK_ISSUE: Record<string, number> = {
@@ -436,7 +440,7 @@ test('1f. the setup page offers each country its types, with and without a pack'
   t.deepEqual(
     (us.organizationTypes ?? []).map((x: Json) => x.value),
     US_TYPES,
-    'United States: its five, in order'
+    'United States: its six, in order'
   );
   t.deepEqual(india.organizationTypes, [], 'India: none');
   t.equal(vn.defaultOrganizationType, 'tt133', 'Vietnam defaults to tt133');

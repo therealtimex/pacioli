@@ -47,7 +47,13 @@ import {
   ORGANIZATION_TYPE_CHANGE,
   ORGANIZATION_TYPE_FIELD,
   pendingOrganizationType,
+  PRIVATE_FOUNDATION,
 } from 'models/organizationType';
+export { FOUNDATION_NOT_COVERED } from 'models/organizationType';
+import {
+  ensureFoundationAccounts,
+  FoundationAccountError,
+} from 'models/foundation/accounts';
 import { companyToday } from 'models/companyTimeZone';
 import { yearStartEntryNames } from 'models/closing/yearEnd';
 import { ModelNameEnum } from 'models/types';
@@ -87,6 +93,38 @@ export const S_ELECTION_RULE =
 export const S_ELECTION_LATE =
   'A late election for this year is recorded the same way; whether the IRS accepts it for that year is your preparer’s matter (Form 2553 is due no more than 2 months and 15 days after the year begins; a later one needs relief for reasonable cause).';
 
+/**
+ * #105-1 (plan-105.md §1; Product/UX words-105 A2): a private foundation
+ * files Form 990-PF for a whole tax year, so a change into or out of it
+ * (to the nonprofit chart's own type) is held to a fiscal year's start,
+ * this one's or the next, as the owner chooses: the S election's pattern.
+ * Whether the IRS treats the organization as a private foundation from
+ * that day is the preparer's.
+ */
+export const FOUNDATION_RULE =
+  "A private foundation's return (Form 990-PF) covers a whole tax year, so the change starts on a fiscal year's first day.";
+export const FOUNDATION_PREPARER =
+  'Whether the IRS treats the organization as a private foundation from that day is a question for your US preparer.';
+
+/**
+ * A change held to a fiscal year's start by the owner's choice: into S
+ * corporation, and into or out of private foundation while the chart
+ * stays (out of it to another chart is possible only before anything is
+ * posted, so today is the books' start anyway).
+ */
+function heldToYearStart(
+  before: string | null,
+  def: OrganizationTypeDef,
+  chartStays: boolean
+): 's-corp' | 'into-foundation' | 'out-of-foundation' | null {
+  if (def.value === S_CORP_TYPE && before !== S_CORP_TYPE) return 's-corp';
+  if (def.value === PRIVATE_FOUNDATION && before !== PRIVATE_FOUNDATION)
+    return 'into-foundation';
+  if (before === PRIVATE_FOUNDATION && def.value !== before && chartStays)
+    return 'out-of-foundation';
+  return null;
+}
+
 /** The two days an S election can be recorded from, as of `today`. */
 export async function sElectionDays(fyo: Fyo, today: string) {
   const thisFiscalYear = await fiscalYearStartOn(fyo, today);
@@ -124,6 +162,11 @@ export async function organizationTypeSettings(fyo: Fyo) {
     // effect from (the owner chooses), where it is a type (the US).
     ...(organizationTypes.some((x) => x.value === S_CORP_TYPE)
       ? { sElectionFrom: await sElectionDays(fyo, today) }
+      : {}),
+    // #105-1: the same two days, for a change into or out of private
+    // foundation (the US).
+    ...(organizationTypes.some((x) => x.value === PRIVATE_FOUNDATION)
+      ? { foundationFrom: await sElectionDays(fyo, today) }
       : {}),
     ...(await heldOrganizationTypeChange(fyo)),
   };
@@ -234,6 +277,8 @@ export async function setOrganizationType(
   takenBack: boolean;
   /** tools r144: the type in force today, after the request. */
   now: string | null;
+  /** #105-1: the private foundation's accounts this change made. */
+  foundationAccounts?: string[];
 }> {
   const code = await companyCountryCode(fyo);
   const country = String(fyo.singles.AccountingSettings?.country ?? code);
@@ -282,38 +327,58 @@ export async function setOrganizationType(
       );
   }
   // #101 r152b: the start an S election takes effect from, the owner's
-  // choice, asked for in words; refused on any other change.
-  if (input.from !== undefined && def.value !== S_CORP_TYPE)
+  // choice, asked for in words; refused on any other change. #105-1: and
+  // a change into or out of private foundation.
+  const held = heldToYearStart(
+    before,
+    def,
+    (await currentChart(fyo, before)) === chartOfType(def)
+  );
+  if (input.from !== undefined && !held)
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      `organizationTypeFrom: a fiscal year's start is chosen for a change into S corporation only; leave it out for ${def.label}. ${NOTHING}`,
+      `organizationTypeFrom: a fiscal year's start is chosen for a change into S corporation, or into or out of private foundation, only; leave it out for ${def.label}. ${NOTHING}`,
       { field: 'organizationTypeFrom', reason: 'S_ELECTION_FROM_NOT_HERE' }
     );
   if (
-    def.value === S_CORP_TYPE &&
-    before !== S_CORP_TYPE &&
+    held &&
     !pending &&
     !(S_ELECTION_FROM as readonly string[]).includes(input.from ?? '')
   ) {
     const days = await sElectionDays(fyo, today);
+    if (held === 's-corp')
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `organizationTypeFrom: ${S_ELECTION_RULE} Choose the start of this fiscal year (${days.thisFiscalYear}, organizationTypeFrom "thisFiscalYear") or of the next (${days.nextFiscalYear}, "nextFiscalYear"): the one the IRS accepted the election for. ${NOTHING}`,
+        {
+          field: 'organizationTypeFrom',
+          reason: 'S_ELECTION_FROM_NEEDED',
+          choices: days,
+        }
+      );
+    // Product/UX words-105 A2: both ways, by the type's own name.
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      `organizationTypeFrom: ${S_ELECTION_RULE} Choose the start of this fiscal year (${days.thisFiscalYear}, organizationTypeFrom "thisFiscalYear") or of the next (${days.nextFiscalYear}, "nextFiscalYear"): the one the IRS accepted the election for. ${NOTHING}`,
+      `organizationTypeFrom: a change ${
+        held === 'into-foundation'
+          ? 'to private foundation'
+          : `from private foundation to ${inSentence(def.label)}`
+      } starts on a fiscal year's first day: choose ${
+        days.thisFiscalYear
+      } (organizationTypeFrom "thisFiscalYear") or ${
+        days.nextFiscalYear
+      } ("nextFiscalYear"). ${FOUNDATION_RULE} ${NOTHING}`,
       {
         field: 'organizationTypeFrom',
-        reason: 'S_ELECTION_FROM_NEEDED',
+        reason: 'FOUNDATION_FROM_NEEDED',
         choices: days,
       }
     );
   }
-  // An election from this year's start can't go back over a type change
-  // already recorded inside the year (the history would read wrong).
-  if (
-    def.value === S_CORP_TYPE &&
-    before !== S_CORP_TYPE &&
-    !pending &&
-    input.from === 'thisFiscalYear'
-  ) {
+  // An election (or a foundation's change) from this year's start can't
+  // go back over a type change already recorded inside the year (the
+  // history would read wrong).
+  if (held && !pending && input.from === 'thisFiscalYear') {
     const { thisFiscalYear } = await sElectionDays(fyo, today);
     const inYear = (await organizationTypeHistory(fyo)).filter(
       (h) => h.effectiveFrom > thisFiscalYear && h.effectiveFrom <= today
@@ -322,7 +387,11 @@ export async function setOrganizationType(
       const last = inYear[inYear.length - 1];
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
-        `organizationTypeFrom: this fiscal year already has a change of type, on ${last.effectiveFrom}, so an S election can't go back to ${thisFiscalYear} over it. Record it from the next fiscal year's start ("nextFiscalYear"), or ask your preparer how the year is split. ${NOTHING}`,
+        `organizationTypeFrom: this fiscal year already has a change of type, on ${
+          last.effectiveFrom
+        }, so ${
+          held === 's-corp' ? 'an S election' : 'this change'
+        } can't go back to ${thisFiscalYear} over it. Record it from the next fiscal year's start ("nextFiscalYear"), or ask your preparer how the year is split. ${NOTHING}`,
         {
           field: 'organizationTypeFrom',
           reason: 'TYPE_CHANGED_THIS_YEAR',
@@ -457,8 +526,9 @@ export async function setOrganizationType(
   if (before === 'micro' || def.value === 'micro')
     effectiveFrom = await regimeChangeDay(fyo, today);
   // #101 r152b: into S corporation, the fiscal year's start the owner
-  // chose (this one's may be before today: no chart changes).
-  if (def.value === S_CORP_TYPE)
+  // chose (this one's may be before today: no chart changes). #105-1:
+  // into or out of private foundation the same way.
+  if (held)
     effectiveFrom = (await sElectionDays(fyo, today))[
       input.from as SElectionFrom
     ];
@@ -475,8 +545,26 @@ export async function setOrganizationType(
     if (effectiveFrom > today) effectiveFrom = today;
   }
 
+  let foundationAccounts: string[] = [];
   const actionId = await withDbTransaction(fyo, async () => {
     const replaced = chartChanges ? await replaceChart(fyo, to) : null;
+    // #105-1: a private foundation's own accounts, made with the change
+    // (also when it waits for next year: they are new, and unused).
+    if (def.value === PRIVATE_FOUNDATION) {
+      try {
+        foundationAccounts = (await ensureFoundationAccounts(fyo)).accounts
+          .filter((a) => a.created)
+          .map((a) => a.name);
+      } catch (e) {
+        if (e instanceof FoundationAccountError)
+          throw new AgentToolError('BUSINESS_RULE_VIOLATION', e.message, {
+            field: ORGANIZATION_TYPE_FIELD,
+            reason: `FOUNDATION_${e.code}`,
+            ...(e.account ? { account: e.account } : {}),
+          });
+        throw e;
+      }
+    }
     if (effectiveFrom <= today)
       await fyo.singles.AccountingSettings!.setAndSync(
         ORGANIZATION_TYPE_FIELD,
@@ -492,6 +580,7 @@ export async function setOrganizationType(
         to: def.value,
         effectiveFrom,
         ...(replaced ? { chart: { from, to }, ...replaced } : {}),
+        ...(foundationAccounts.length ? { foundationAccounts } : {}),
       },
     });
     await changeRow(fyo, {
@@ -504,15 +593,16 @@ export async function setOrganizationType(
     });
     return id;
   });
-  const held = effectiveFrom > today;
+  const waits = effectiveFrom > today;
   return {
     value: def.value,
     changed: true,
     actionId,
     effectiveFrom,
-    held,
+    held: waits,
     takenBack: false,
-    now: held ? before : def.value,
+    now: waits ? before : def.value,
+    ...(foundationAccounts.length ? { foundationAccounts } : {}),
   };
 }
 
@@ -548,7 +638,36 @@ export async function organizationTypeRequestWords(
       // this year's choice only.
       r.held ? '' : ` ${S_ELECTION_LATE}`
     }${r.held ? ` Until then the type stays ${label(r.now)}.` : ''}`;
-  else if (r.value === PARTNERSHIP_TYPE && r.changed) {
+  else if (
+    r.changed &&
+    (r.value === PRIVATE_FOUNDATION ||
+      (await organizationTypeHistory(fyo)).some(
+        (h) =>
+          h.effectiveFrom === r.effectiveFrom &&
+          h.fromType === PRIVATE_FOUNDATION &&
+          h.toType === r.value
+      ))
+  ) {
+    // Product/UX words-105 A2 (the S election's confirmations) and A3
+    // (the accounts, number first, as the chart names them).
+    words = `The company is recorded as ${
+      r.value === PRIVATE_FOUNDATION
+        ? 'a private foundation'
+        : `a${/^[aeiou]/i.test(label(r.value)) ? 'n' : ''} ${inSentence(
+            label(r.value)
+          )}`
+    } from ${r.effectiveFrom!}, the start of ${
+      r.held ? 'the next' : 'this'
+    } fiscal year.${
+      r.held ? ` Until then the type stays ${inSentence(label(r.now))}.` : ''
+    } ${FOUNDATION_PREPARER}${
+      r.foundationAccounts?.length
+        ? ` Added for the private foundation: ${r.foundationAccounts.join(
+            ', '
+          )}.`
+        : ''
+    }`;
+  } else if (r.value === PARTNERSHIP_TYPE && r.changed) {
     // Product/UX r115b S4-1/S4-2: the type in lower case, and the
     // partnership's first day named (partners recorded later meet P2's
     // CLOSING_PARTNERS_LATE); the books' start said only when it is.
@@ -579,6 +698,9 @@ export async function organizationTypeRequestWords(
     takenBack: r.takenBack,
     effectiveFrom: r.effectiveFrom,
     now: r.now,
+    ...(r.foundationAccounts
+      ? { foundationAccounts: r.foundationAccounts }
+      : {}),
     words,
   };
 }

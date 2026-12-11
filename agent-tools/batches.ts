@@ -2059,10 +2059,13 @@ async function itemClosingStale(
     return null;
   // core2 r171 (Product/UX words-core2-r171 3): the way out names every
   // pending approval of the close, oldest first, as the single page does.
-  if (stale?.otherEntry?.entry === 'result') {
+  // core2 r174 (words-core2-r174 Q3): for any out-of-date Vietnamese close
+  // in a batch, not only a year start reading its result.
+  const drafts = stale ? await vnCloseDrafts(doc) : null;
+  if (stale && drafts) {
     type Pending = NonNullable<ClosingStale['closeApprovals']>[number];
     const pending: (Pending & { at: string })[] = [];
-    for (const d of (await vnCloseDrafts(doc)) ?? [])
+    for (const d of drafts)
       for (const r of await listApprovalRecords(fyo, {
         schemaName: ModelNameEnum.JournalEntry,
         name: d.name,
@@ -2349,61 +2352,60 @@ export async function decideBatch(
       const forResult = closes.filter(
         (n) => n.closingStale!.otherEntry?.entry === 'result'
       );
-      if (forResult.length) {
-        const pendingIds = [
-          ...new Set(
-            forResult.flatMap((n) =>
-              (n.closingStale!.closeApprovals ?? []).map((c) => c.id)
-            )
-          ),
-        ];
-        // core2 r171b (Product/UX words-core2-r171b): the batch's other
-        // documents go with it; say so, and that the agent asks again.
+      // core2 r171/r174 (Product/UX words-core2-r171, -r174): a Vietnamese
+      // close names every approval to reject, the batch first, then the
+      // close's single approvals oldest first; one template even with none.
+      const pendingIds = [
+        ...new Set(
+          closes.flatMap((n) =>
+            (n.closingStale!.closeApprovals ?? []).map((c) => c.id)
+          )
+        ),
+      ];
+      // core2 r171b (Product/UX words-core2-r171b): the batch's other
+      // documents go with it; say so, and that the agent asks again.
+      const vnTail = async () => {
         const otherDocs = await batchNonClosingCount(fyo, items);
+        return otherDocs === 0
+          ? ', for your approval.'
+          : `. Rejecting the batch also rejects its ${
+              otherDocs === 1
+                ? 'other document; the agent asks for it'
+                : `${otherDocs} other documents; the agent asks for them`
+            } again with the new close, in a new batch for your approval.`;
+      };
+      const reasons = `Approval batch ${id} can't be approved. ${closes
+        .map((n) =>
+          n.closingStale!.otherEntry?.entry === 'result'
+            ? `Year-end close ${n.name} won't post. It moves the result of ${
+                n.closingStale!.otherEntry.name
+              }, which is out of date: ${n.closingStale!.since}.`
+            : `Year-end close ${n.name} can't be posted: ${
+                n.closingStale!.since
+              }.`
+        )
+        .join(' ')}${
+        otherWords ? ` ${otherWords}.` : ''
+      } Nothing was approved.`;
+      const rejectList = `Reject batch ${andList([id, ...pendingIds])}`;
+      if (forResult.length)
         throw new AgentToolError(
           'APPROVAL_STALE',
-          `Approval batch ${id} can't be approved. ${closes
-            .map((n) =>
-              n.closingStale!.otherEntry?.entry === 'result'
-                ? `Year-end close ${
-                    n.name
-                  } won't post. It moves the result of ${
-                    n.closingStale!.otherEntry.name
-                  }, which is out of date: ${n.closingStale!.since}.`
-                : `Year-end close ${n.name} can't be posted: ${
-                    n.closingStale!.since
-                  }.`
-            )
-            .join(' ')}${
-            otherWords ? ` ${otherWords}.` : ''
-          } Nothing was approved. Reject batch ${andList([
-            id,
-            ...pendingIds,
-          ])}, and the agent discards the year's closing drafts, ${closeNames} too, and drafts the close again${
-            otherDocs === 0
-              ? ', for your approval.'
-              : `. Rejecting the batch also rejects its ${
-                  otherDocs === 1
-                    ? 'other document; the agent asks for it'
-                    : `${otherDocs} other documents; the agent asks for them`
-                } again with the new close, in a new batch for your approval.`
-          }`,
+          `${reasons} ${rejectList}, and the agent discards the year's closing drafts, ${closeNames} too, and drafts the close again${await vnTail()}`,
           { field: 'id', notCurrent }
         );
-      }
+      // core2 r174 (words-core2-r174 Q2): r167's tail, the instruction
+      // naming every approval to reject.
+      if (vnOthers)
+        throw new AgentToolError(
+          'APPROVAL_STALE',
+          `${reasons} ${rejectList}, and the agent discards ${closeNames}${vnOthers} and drafts the close again${await vnTail()}`,
+          { field: 'id', notCurrent }
+        );
       throw new AgentToolError(
         'APPROVAL_STALE',
         closes.length
-          ? `Approval batch ${id} can't be approved. ${closes
-              .map(
-                (n) =>
-                  `Year-end close ${n.name} can't be posted: ${
-                    n.closingStale!.since
-                  }.`
-              )
-              .join(' ')}${
-              otherWords ? ` ${otherWords}.` : ''
-            } Nothing was approved. Once batch ${id} is rejected, the agent discards ${closeNames}${vnOthers} and drafts the close again${
+          ? `${reasons} Once batch ${id} is rejected, the agent discards ${closeNames} and drafts the close again${
               others.length ? ', then requests a new batch' : ''
             }.`
           : `Approval batch ${id}: ${otherWords}. Nothing was approved; ${

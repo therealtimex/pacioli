@@ -293,7 +293,7 @@ export const getFctReturnTool: ReadTool = {
   input,
   async run(ctx, args: Args) {
     const { fyo } = ctx;
-    await requireVietnam(fyo);
+    await requireVietnam(fyo, 'The foreign contractor tax return 01/NTNN');
     if (/^\d{4}(-Q[1-4])?$/.test(args.period))
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
