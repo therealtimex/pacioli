@@ -44,6 +44,10 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
     - **A payment beyond naming someone who isn't a shareholder:** no distribution. It's listed as paid with no shareholder named.
   - **A shareholder who owes the company on a shared shareholder account** (tools r162, Product/UX's ruling that such a debit is a loan): a new item for the preparer, `shareholder-loans` (Schedule L line 7).
     - **Example:** "Shareholder B owes 1,000.00 on Due to Shareholders at the year's end (advanced 2025-06-01). It's read as a loan to the shareholder, not a distribution. Schedule L nets it in line 19 (Loans from shareholders): the preparer moves it to line 7. …"
+  - **A shareholder's year-end debit on a payable or a tax account** (tools r164; verifier-2 on r162, Product/UX's ruling). Before, it was in no line and no note.
+    - **On a payable account:** a recorded shareholder who owes the company there is read as the loan line, as on a shared shareholder account.
+    - **A shareholder who is also a supplier or customer** (the party's role set to Supplier or Customer, or an invoice to them in the year): one sentence instead, such as "Shareholder B (synthetic), also a supplier in these books, is 2,000.00 in debit on Creditors (a payable) at the year's end (since 2025-06-01). If it's an advance for what they supply, it stays where it is; if it's a loan to them, it belongs on Schedule L line 7. The preparer decides." Nothing moves.
+    - **On a tax account** (for example, one retyped as Tax after the entry; the journal names no party on a Tax row): one item says tax paid for a shareholder is in no line here and the preparer decides between a distribution and a loan. No loan line, no 16d.
   - **The rule underneath** (core2 r150; tools-dev, Product/UX's ruling): a payment beyond on a payable named for distributions counts even when nothing was ever declared through it, on the company's account named for dividends or distributions, dated the payment's day. With no such account it's listed, not counted.
 
 ## v0.4.13 (preview), 2026-12-10
