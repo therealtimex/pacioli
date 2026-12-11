@@ -15,6 +15,7 @@ export const ASKED_AGAIN_OVER = [
   'pending',
   'approved',
   'stale',
+  'outOfDate',
   'unverifiable',
 ];
 
@@ -22,8 +23,14 @@ export function shownStatus(r: {
   status: string;
   effectiveStatus?: string | null;
   askedAgainAs?: string | null;
+  /**
+   * ui r167 (Product/UX r166 S3): stale only because a year-end close is
+   * out of date (lib/view approvalOutOfDate, batchOutOfDate): "Out of date".
+   */
+  outOfDate?: boolean;
 }): string {
   const e = r.effectiveStatus;
-  const s = e && e !== r.status ? e : r.status;
+  const was = e && e !== r.status ? e : r.status;
+  const s = was === 'stale' && r.outOfDate ? 'outOfDate' : was;
   return r.askedAgainAs && ASKED_AGAIN_OVER.includes(s) ? 'askedAgain' : s;
 }

@@ -28,6 +28,7 @@ import {
   requestApproval,
 } from '../approvals';
 import { decideBatch, describeBatch, getBatch } from '../batches';
+import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { setPartnerShares } from '../partners';
@@ -396,6 +397,53 @@ test('r125c, a batch with a stale close and a document that changed: the close i
     )}: changed). Nothing was approved. Once batch ${id} is rejected, the agent discards ${close} and drafts the close again, then requests a new batch.`,
     'each kind said in its own way'
   );
+  t.end();
+});
+
+const listed = async (fyo: Fyo, query: Record<string, string>) =>
+  (
+    (await handleApprovalsRequest(
+      {
+        method: 'GET',
+        query,
+        body: undefined,
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      } as Any,
+      { getFyo: () => fyo }
+    )) as { payload: Any }
+  ).payload;
+
+test('core r126: the Approvals lists (single and kind=all) carry closingStale for a single stale close and read it stale; a fresh close lists pending, without it', async (t) => {
+  const { f, bank, sales } = await cCorp();
+  const { id } = await requested(f);
+  const rowOf = async (query: Record<string, string>) => {
+    const p = await listed(f, query);
+    return ((p.approvals ?? p.requests) as Any[]).find((r) => r.id === id);
+  };
+  for (const q of [{}, { kind: 'all' }] as Record<string, string>[]) {
+    const r = await rowOf(q);
+    t.deepEqual(
+      [r?.effectiveStatus, r?.closingStale],
+      ['pending', undefined],
+      `fresh, ${JSON.stringify(q)}: pending, no closingStale`
+    );
+  }
+  await je(f, '2026-12-20', [
+    [bank, 350, 0],
+    [sales, 0, 350],
+  ]);
+  for (const q of [{}, { kind: 'all' }] as Record<string, string>[]) {
+    const r = await rowOf(q);
+    t.deepEqual(
+      [r?.effectiveStatus, r?.closingStale?.code, r?.closingStale?.since],
+      [
+        'stale',
+        'CLOSING_ENTRY_STALE',
+        `since it was drafted, entries in the year 2026-01-01 – 2026-12-31 were posted or cancelled, and ${sales} for the year now comes to 10,350.00, but the close moves 10,000.00 from it`,
+      ],
+      `stale, ${JSON.stringify(q)}: stale, with closingStale (the page's own)`
+    );
+  }
   t.end();
 });
 

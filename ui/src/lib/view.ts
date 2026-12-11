@@ -759,6 +759,33 @@ export const changedItems = (b: Pick<Batch, 'notCurrent'>) =>
 export const staleCloses = (b: Pick<Batch, 'notCurrent'>) =>
   (b.notCurrent ?? []).filter((n) => n.closingStale);
 /** "Since it was drafted, …." : the server's clause as a sentence. */
+/**
+ * ui r167 (Product/UX r166 S3; core r126 lists it too): a single approval
+ * stale only because its year-end close is out of date: its rows the same
+ * (current, nothing posts differently) and no pricing drift.
+ */
+export const approvalOutOfDate = (
+  a: Pick<
+    Approval,
+    | 'effectiveStatus'
+    | 'closingStale'
+    | 'current'
+    | 'postsDifferently'
+    | 'pricingDrift'
+  >
+) =>
+  a.effectiveStatus === 'stale' &&
+  !!a.closingStale &&
+  a.current !== false &&
+  !a.postsDifferently &&
+  !a.pricingDrift?.length;
+/** ui r167: a batch stale only through year-end closes out of date. */
+export const batchOutOfDate = (
+  b: Pick<Batch, 'effectiveStatus' | 'notCurrent'>
+) =>
+  b.effectiveStatus === 'stale' &&
+  staleCloses(b).length > 0 &&
+  changedItems(b).length === 0;
 export const sinceSentence = (since: string) =>
   `${since.charAt(0).toUpperCase()}${since.slice(1)}${
     /[.!?]$/.test(since) ? '' : '.'
@@ -904,8 +931,16 @@ export interface ListRow {
    * list's cheap check, the same as the detail's), so approving would be refused.
    */
   notCurrent: number;
-  /** ui r166: a pending batch's year-end closes out of date (core r125b). */
+  /**
+   * ui r166: a pending batch's year-end closes out of date (core r125b);
+   * ui r167: 1 for a pending single close out of date (core r126).
+   */
   closesStale: number;
+  /**
+   * ui r167 (Product/UX r166 S3): stale only because a year-end close is
+   * out of date; its badge reads "Out of date", not "Changed since request".
+   */
+  outOfDate: boolean;
   /** Its draft was discarded after a refused submit: it posts nothing. */
   lapsed: boolean;
   /** #87 S3-4: a newer request for the same document (singles only). */
@@ -938,6 +973,7 @@ export function batchRow(b: Batch): ListRow {
     flags,
     notCurrent: b.status === 'pending' ? changedItems(b).length : 0,
     closesStale: b.status === 'pending' ? staleCloses(b).length : 0,
+    outOfDate: batchOutOfDate(b),
     lapsed: isLapsed(b),
     askedAgainAs: null,
   };
@@ -973,7 +1009,8 @@ export function approvalRow(a: Approval): ListRow {
     decision: a.decision,
     flags,
     notCurrent: 0,
-    closesStale: 0,
+    closesStale: a.status === 'pending' && a.closingStale ? 1 : 0,
+    outOfDate: approvalOutOfDate(a),
     lapsed: isLapsed(a),
     askedAgainAs: a.askedAgainAs ?? null,
   };

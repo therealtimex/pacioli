@@ -33987,6 +33987,23 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
                 batches: [
                   { id: 'APB-1', effectiveStatus: 'stale' },
                   { id: 'APB-2', effectiveStatus: 'pending' },
+                  // ui r167 (Product/UX r125 S2): stale only through a
+                  // year-end close out of date: not "changed".
+                  {
+                    id: 'APB-3',
+                    effectiveStatus: 'stale',
+                    notCurrent: [
+                      {
+                        schemaName: 'JournalEntry',
+                        name: 'JV-1',
+                        status: 'close out of date',
+                        closingStale: {
+                          code: 'CLOSING_ENTRY_STALE',
+                          since: 'x',
+                        },
+                      },
+                    ],
+                  },
                 ],
               }),
               listApprovals: async () => ({
@@ -33994,6 +34011,14 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
                   { id: 'APR-1', effectiveStatus: 'stale' },
                   // Pending but not changed: a signature failing.
                   { id: 'APR-2', effectiveStatus: 'invalid' },
+                  // ui r167: a single close out of date (core r126 lists it).
+                  {
+                    id: 'APR-3',
+                    effectiveStatus: 'stale',
+                    current: true,
+                    postsDifferently: null,
+                    closingStale: { code: 'CLOSING_ENTRY_STALE', since: 'x' },
+                  },
                 ],
               }),
             },
@@ -34007,9 +34032,9 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
         t.equal(
           flatText(home.byTest('waiting-link')[0]).replace(/ →$/, ''),
           {
-            en: '2 batches and 2 single approvals waiting, 2 of them changed since the request',
-            vi: '2 lô và 2 yêu cầu đơn lẻ đang chờ, trong đó 2 đã thay đổi từ khi xin duyệt',
-            pl: 'Czeka: 2 pakiety i 2 pojedyncze zatwierdzenia, w tym zmienione od wniosku: 2',
+            en: '3 batches and 3 single approvals waiting, 2 of them changed since the request',
+            vi: '3 lô và 3 yêu cầu đơn lẻ đang chờ, trong đó 2 đã thay đổi từ khi xin duyệt',
+            pl: 'Czeka: 3 pakiety i 3 pojedyncze zatwierdzenia, w tym zmienione od wniosku: 2',
           }[lang],
           `${lang}: Home says how many waiting requests changed`
         );

@@ -848,6 +848,8 @@ async function listAll(
             // #86 S3-3 (Product/UX r168): a drifted single lists as
             // changed, like its page and a batch with a drifted item.
             checkPricing: true,
+            // core r126 (#118): and a stale year-end close lists stale.
+            checkClosing: true,
             siblings:
               byDoc.get(`${r.schemaName}\u0000${r.name}\u0000${r.action}`) ??
               [],
@@ -1510,6 +1512,8 @@ export async function handleApprovalsRequest(
           await describeApproval(fyo, r, {
             checkPosting: false,
             checkPricing: true,
+            // core r126 (#118): and a stale year-end close lists stale.
+            checkClosing: true,
             siblings,
           })
         );
