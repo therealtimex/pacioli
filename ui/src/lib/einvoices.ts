@@ -238,7 +238,15 @@ export function unknownCauseKey(message: string | null | undefined): string {
 }
 
 /** tools r156's faults of a signed pair that the page words (ui r158a). */
-const HELD_FAULTS = ['template', 'templateDigit', 'seriesLength'] as const;
+const HELD_FAULTS = [
+  'template',
+  'templateDigit',
+  'seriesLength',
+  // core r116c: the series' letters.
+  'seriesFirst',
+  'seriesKind',
+  'seriesLetters',
+] as const;
 /** Every no-symbol issue code the page words (ui r158b adds seriesYear). */
 const HELD_KNOWN: readonly string[] = [
   ...HELD_FAULTS,
@@ -531,12 +539,19 @@ export type SymbolIssue =
   | 'templateMissing'
   | 'template'
   | 'templateDigit'
-  | 'seriesLength';
+  | 'seriesLength'
+  | 'seriesFirst'
+  | 'seriesKind'
+  | 'seriesLetters';
 export const SYMBOL_ISSUES: readonly SymbolIssue[] = [
   'templateMissing',
   'template',
   'templateDigit',
   'seriesLength',
+  // core r116c (words-r116c): the series' letters, the series quoted.
+  'seriesFirst',
+  'seriesKind',
+  'seriesLetters',
 ];
 
 /** Issued with its number (series and number, or awaiting the code). */
