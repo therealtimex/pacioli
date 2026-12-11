@@ -1648,6 +1648,14 @@ test('core r118: a record sent once (no reply) is looked up first: found, it is 
     ['refused', 'PACIOLI_SERIES_REFUSED', 0],
     'the provider has none: refused, not sent again'
   );
+  // core r119 (core-verify r86 S4-2, mutant R86c): the audit says it was
+  // refused after the lookup found nothing.
+  const last = (none.rec?.events ?? [])[(none.rec?.events ?? []).length - 1];
+  t.deepEqual(
+    [last?.event, last?.detail],
+    ['not-sent', { code: 'PACIOLI_SERIES_REFUSED', afterLookup: 'not-found' }],
+    'the last event: not-sent, after a lookup that found nothing'
+  );
   t.end();
 });
 
