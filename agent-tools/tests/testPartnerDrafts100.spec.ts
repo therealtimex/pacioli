@@ -501,7 +501,7 @@ test('refusals: an expense account as the bank, a zero amount, an unknown party'
   );
   t.ok(
     expense.message.includes(
-      'A contribution, distribution or guaranteed payment moves money: pick a bank or cash account.'
+      'A contribution, distribution or guaranteed payment moves money, so it goes through a Bank or Cash account, such as '
     ),
     'in words'
   );

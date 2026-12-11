@@ -262,7 +262,11 @@ async function bankIssue(
   }.`;
   let message: string | null = null;
   if (row.rootType === 'Expense')
-    message = `"${res.name}" is an expense account. A contribution, distribution or guaranteed payment moves money: pick a bank or cash account. ${use}`;
+    message = `"${
+      res.name
+    }" is an expense account. A contribution, distribution or guaranteed payment moves money, so it goes through a Bank or Cash account${
+      example ? `, such as ${example}` : ''
+    }.`;
   else if (
     row.isGroup ||
     row.disabled ||
