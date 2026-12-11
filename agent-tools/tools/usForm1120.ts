@@ -1153,7 +1153,9 @@ export async function form1120Summary(
         ? `Of the ${paidWords}, ${
             parts.length === 2
               ? `${parts[0]}, and ${parts[1]}`
-              : `${parts.slice(0, -1).join(', ')}, and ${
+              : // core2 r161 (Product/UX's words-r171b S4): three or
+                // more read "A, B and C", as the app's other lists do.
+                `${parts.slice(0, -1).join(', ')} and ${
                   parts[parts.length - 1]
                 }`
           }.`
