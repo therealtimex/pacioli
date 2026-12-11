@@ -73,6 +73,7 @@ import { fiscalYearOf } from '../forms/fiscalYear';
 import {
   CorpChart,
   corpChart,
+  DISTRIBUTIONS_PAYABLE_WORDS,
   equityMovements,
   openingEntryRowsOn,
   paidFromOpening,
@@ -466,7 +467,8 @@ export interface Form1120Summary {
       | 'stock-distributions'
       | 'short-tax-year'
       | 'schedule-j-line-13'
-      | 'form-2220';
+      | 'form-2220'
+      | 'distribution-never-declared';
     line: string;
     amount: string | null;
     note: string;
@@ -955,6 +957,81 @@ export async function form1120Summary(
         ).map((j) => [String(j.name), (j.userRemark as string) || null])
       : []
   );
+  // core2 r152 (Product/UX's answer to r152, (C)): a C corporation keeps
+  // no shareholder register, so a payment beyond on a dividends payable
+  // counts whoever it names; to a party nothing was ever declared to (in
+  // any year), the item says so for the preparer, naming a supplier or a
+  // customer in these books first.
+  const neverDeclared = new Map<string, boolean>();
+  const declaredToNever = async (party: string) => {
+    const had = neverDeclared.get(party);
+    if (had !== undefined) return had;
+    const payables = [...chart.values()]
+      .filter(
+        (a) =>
+          a.rootType === 'Liability' && DISTRIBUTIONS_PAYABLE_WORDS.test(a.name)
+      )
+      .map((a) => a.name);
+    const credits = payables.length
+      ? ((await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+          fields: ['referenceName', 'credit', 'debit'],
+          filters: {
+            reverted: false,
+            party,
+            account: ['in', payables],
+          } as never,
+        })) as Record<string, unknown>[])
+      : [];
+    const refs = [
+      ...new Set(
+        credits
+          .filter(
+            (r) =>
+              toCents(fyo.pesa(String(r.credit ?? 0)).round(2)) >
+              toCents(fyo.pesa(String(r.debit ?? 0)).round(2))
+          )
+          .map((r) => String(r.referenceName))
+      ),
+    ];
+    const sides = refs.length
+      ? ((await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+          fields: ['account'],
+          filters: { reverted: false, referenceName: ['in', refs] } as never,
+        })) as Record<string, unknown>[])
+      : [];
+    const never = !sides.some(
+      (o) => chart.get(String(o.account))?.rootType === 'Equity'
+    );
+    neverDeclared.set(party, never);
+    return never;
+  };
+  const tradeWords = async (party: string) => {
+    const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Party, {
+      fields: ['role'],
+      filters: { name: party },
+    })) as Record<string, unknown>[];
+    const invoiced = async (schema: string) =>
+      (
+        (await fyo.db.getAllRaw(schema, {
+          fields: ['name'],
+          filters: { party, submitted: true, cancelled: false } as never,
+          limit: 1,
+        })) as unknown[]
+      ).length > 0;
+    const supplier =
+      row?.role === 'Supplier' ||
+      (await invoiced(ModelNameEnum.PurchaseInvoice));
+    const customer =
+      row?.role === 'Customer' || (await invoiced(ModelNameEnum.SalesInvoice));
+    return supplier && customer
+      ? ', a supplier and a customer in these books,'
+      : supplier
+      ? ', a supplier in these books,'
+      : customer
+      ? ', a customer in these books,'
+      : '';
+  };
+  const neverDeclaredItems: Form1120Summary['forThePreparer'] = [];
   for (const m of moves) {
     if (m.kind === 'internal') continue;
     const line =
@@ -985,6 +1062,22 @@ export async function form1120Summary(
           : null,
       ...(m.settledBy ? { settledBy: m.settledBy } : {}),
     });
+    if (m.paidBeyond && m.party && (await declaredToNever(m.party))) {
+      const note = `${m.party}${await tradeWords(
+        m.party
+      )} was paid ${formatOwnerAmount(m.amount)} from ${m.against.join(
+        '; '
+      )} (${m.referenceName}, ${
+        m.date
+      }), and nothing was ever declared to them. It's counted as a dividend to them (Schedule M-2, line ${line}). If they aren't a shareholder, the entry is moved to the right account and this changes.`;
+      items[items.length - 1].note = note;
+      neverDeclaredItems.push({
+        item: 'distribution-never-declared',
+        line: `Schedule M-2, ${line}`,
+        amount: m.amount,
+        note,
+      });
+    }
   }
   const m = (l: string) => m2.get(l) ?? 0n;
   const l25 = lValues.get('25') ?? { beginning: 0n, end: 0n };
@@ -1260,6 +1353,7 @@ export async function form1120Summary(
       note: 'The net operating loss and special deductions, the tax (Schedule J), payments and credits, any penalty: the preparer’s. Pacioli computes no tax.',
     },
   ];
+  forThePreparer.push(...neverDeclaredItems);
   if (of('2') !== 0n)
     forThePreparer.push({
       item: 'form-1125-a',
@@ -1746,7 +1840,7 @@ export function form1120Csv(r: Form1120Summary): string {
 export const getForm1120Summary: ReadTool = {
   name: 'get_form_1120_summary',
   kind: 'read',
-  description: `United States C corporations (#102, preview): a tax year's books on Form 1120, U.S. Corporation Income Tax Return: page 1, Schedule L, Schedule M-1 and Schedule M-2, and which schedules are required. Only for a US company of organization type "c-corp" on the tax year's last day (BUSINESS_RULE_VIOLATION, details.reason FORM_1120_NOT_A_C_CORPORATION and details.onDay that day, otherwise), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't published). \`taxYear\` is the calendar year, or the fiscal year that begins in it, as the company states its year (VALIDATION_ERROR when none begins in it). \`page1\`: lines 1a to 36 as printed; account lines with their accounts and amounts, totals (1c, 3, 11, 27, 28) worked out, 29a–36 listed (amount null: the preparer's; no tax is computed). An account's \`by\`: "company" (set with set_account_form_1120_line, or on a group above it, \`from\`), "type", "standard" (the Standard chart's accounts by name) or "name" (words in a company's own account's name). Line 1b takes income accounts' debits. Line 20: the books' depreciation, or \`taxDepreciation\` when given (echoed as \`taxDepreciation\`; Schedule M-1 5a or 8a carries the difference and the tie names it, kind "depreciation"). \`meals\`: line 26 holds meals at the year's 50%. \`outside\`: accounts never on page 1, each with its why (federal income tax, fines and penalties, entertainment, the books' gain or loss on an asset sale, tax-exempt interest, or the company's choice). \`unmapped\`: income and expense accounts on no line, never guessed; \`complete\` false while any. \`tie\`: line 28 against the net income per books (closing entries left out), each difference named. \`scheduleL\`: the books' balance sheet at the year's start (an Opening Entry starting the books on its first day counts there) and end, lines 1–28; "less" lines (2b, 10b, 11b, 13b, 27) positive with \`net\` the (b)/(d) figure; an account's line is the company's (\`Account.scheduleLLine\`, shared with Form 1120-S) or its default by type, Standard name, words or group; \`scheduleL.unmapped\` lists the rest, on line 14, 21 or 26; income and expense not yet closed are in line 25; \`tie\` line 15 against the balance sheet's total assets and line 28. \`scheduleM1\`: lines 1–10 as printed from the books' book-to-tax items (\`items\`, each with its key, accounts and rule): 1 net income per books; 2 federal income tax; 5 expenses not deducted (5c meals not deducted and entertainment; fines, the books' asset-sale loss and accounts set outside itemized); 7 income not on the return (tax-exempt interest, the books' asset-sale gain); 3, 4, 5a, 5b, 8, 8a, 8b listed for the preparer (amount null: tax depreciation, the charity limit, capital losses, income not on the books), counted as 0 (with \`taxDepreciation\` given, 5a, 8 and 8a are figures: the books' over the tax figure on 5a, the tax figure over the books' on 8a, an item keyed bookDepreciation or taxDepreciation); \`tie\` line 10 against page 1 line 28, a difference named by the accounts on no line; \`state\` and \`note\` as \`schedules.M1\`. \`scheduleM2\`: retained earnings (line 25) from the start (\`paidFromLastYear\`: dividends owed at the start, before the year or on an Opening Entry dated its first day, and paid in the year, listed, not on its lines; such an Opening Entry that also touches retained earnings or a dividends account is that day's declaration): net income per books, other increases, distributions by what was given (cash, stock, property: the other side of the entry; an entry giving both cash and property split by what each gave), other decreases (an appropriation to another equity line among them), \`items\` each movement, with \`against\` (the other side's accounts), \`remark\` (the entry's), \`note\` (cash or property back in on line 3: a reversal a preparer may net against line 5) and, through a payable, \`settledBy\`; moves among line 25's own accounts (Dividends Paid closed to Retained Earnings) left out; \`tie\` line 8 against L line 25 at the end. \`schedules\`: Schedule K question 13 (total receipts and total assets both under 250,000: L, M-1, M-2 not required, with the year's distributions), M-3 at total assets of 10,000,000 or more, with the dated \`limits\` and sources. \`estimatedTax\`: the year's federal income tax payments, for Schedule J line 14: the accounts holding them (the company's, set with set_account_form_1120_line estimatedTax, else an asset or liability named for them, never one for another tax or for withholding; none: none, never guessed), each debit to them paid out of cash or bank in the tax year with its installment (the first due on or after it: the 15th of the 4th, 6th, 9th and 12th months, \`due\` moved past weekends and US legal holidays, \`printed\` the 15th; a year without the holiday table: weekends only, said), the four installments with what was paid, and the total. On a liability a payment first pays what it owed at the year's start (before the year, or on an Opening Entry dated its first day) (\`earlierYear\`: an earlier year's tax, not line 14). \`paidToExpense\`: federal income tax paid out of cash or bank straight to the expense, named (not read as a payment), each payment dated, with its sentence in \`note\` (not repeated in \`estimatedTax.note\`). \`forThePreparer\`: listed, never decided (Schedule J line 13, Form 2220 among them). Amounts are decimal strings in dollars. ${FORM_1120_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  description: `United States C corporations (#102, preview): a tax year's books on Form 1120, U.S. Corporation Income Tax Return: page 1, Schedule L, Schedule M-1 and Schedule M-2, and which schedules are required. Only for a US company of organization type "c-corp" on the tax year's last day (BUSINESS_RULE_VIOLATION, details.reason FORM_1120_NOT_A_C_CORPORATION and details.onDay that day, otherwise), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't published). \`taxYear\` is the calendar year, or the fiscal year that begins in it, as the company states its year (VALIDATION_ERROR when none begins in it). \`page1\`: lines 1a to 36 as printed; account lines with their accounts and amounts, totals (1c, 3, 11, 27, 28) worked out, 29a–36 listed (amount null: the preparer's; no tax is computed). An account's \`by\`: "company" (set with set_account_form_1120_line, or on a group above it, \`from\`), "type", "standard" (the Standard chart's accounts by name) or "name" (words in a company's own account's name). Line 1b takes income accounts' debits. Line 20: the books' depreciation, or \`taxDepreciation\` when given (echoed as \`taxDepreciation\`; Schedule M-1 5a or 8a carries the difference and the tie names it, kind "depreciation"). \`meals\`: line 26 holds meals at the year's 50%. \`outside\`: accounts never on page 1, each with its why (federal income tax, fines and penalties, entertainment, the books' gain or loss on an asset sale, tax-exempt interest, or the company's choice). \`unmapped\`: income and expense accounts on no line, never guessed; \`complete\` false while any. \`tie\`: line 28 against the net income per books (closing entries left out), each difference named. \`scheduleL\`: the books' balance sheet at the year's start (an Opening Entry starting the books on its first day counts there) and end, lines 1–28; "less" lines (2b, 10b, 11b, 13b, 27) positive with \`net\` the (b)/(d) figure; an account's line is the company's (\`Account.scheduleLLine\`, shared with Form 1120-S) or its default by type, Standard name, words or group; \`scheduleL.unmapped\` lists the rest, on line 14, 21 or 26; income and expense not yet closed are in line 25; \`tie\` line 15 against the balance sheet's total assets and line 28. \`scheduleM1\`: lines 1–10 as printed from the books' book-to-tax items (\`items\`, each with its key, accounts and rule): 1 net income per books; 2 federal income tax; 5 expenses not deducted (5c meals not deducted and entertainment; fines, the books' asset-sale loss and accounts set outside itemized); 7 income not on the return (tax-exempt interest, the books' asset-sale gain); 3, 4, 5a, 5b, 8, 8a, 8b listed for the preparer (amount null: tax depreciation, the charity limit, capital losses, income not on the books), counted as 0 (with \`taxDepreciation\` given, 5a, 8 and 8a are figures: the books' over the tax figure on 5a, the tax figure over the books' on 8a, an item keyed bookDepreciation or taxDepreciation); \`tie\` line 10 against page 1 line 28, a difference named by the accounts on no line; \`state\` and \`note\` as \`schedules.M1\`. \`scheduleM2\`: retained earnings (line 25) from the start (\`paidFromLastYear\`: dividends owed at the start, before the year or on an Opening Entry dated its first day, and paid in the year, listed, not on its lines; such an Opening Entry that also touches retained earnings or a dividends account is that day's declaration): net income per books, other increases, distributions by what was given (cash, stock, property: the other side of the entry; an entry giving both cash and property split by what each gave), other decreases (an appropriation to another equity line among them), \`items\` each movement, with \`against\` (the other side's accounts), \`remark\` (the entry's), \`note\` (cash or property back in on line 3: a reversal a preparer may net against line 5) and, through a payable, \`settledBy\`; moves among line 25's own accounts (Dividends Paid closed to Retained Earnings) left out; \`tie\` line 8 against L line 25 at the end. \`schedules\`: Schedule K question 13 (total receipts and total assets both under 250,000: L, M-1, M-2 not required, with the year's distributions), M-3 at total assets of 10,000,000 or more, with the dated \`limits\` and sources. \`estimatedTax\`: the year's federal income tax payments, for Schedule J line 14: the accounts holding them (the company's, set with set_account_form_1120_line estimatedTax, else an asset or liability named for them, never one for another tax or for withholding; none: none, never guessed), each debit to them paid out of cash or bank in the tax year with its installment (the first due on or after it: the 15th of the 4th, 6th, 9th and 12th months, \`due\` moved past weekends and US legal holidays, \`printed\` the 15th; a year without the holiday table: weekends only, said), the four installments with what was paid, and the total. On a liability a payment first pays what it owed at the year's start (before the year, or on an Opening Entry dated its first day) (\`earlierYear\`: an earlier year's tax, not line 14). \`paidToExpense\`: federal income tax paid out of cash or bank straight to the expense, named (not read as a payment), each payment dated, with its sentence in \`note\` (not repeated in \`estimatedTax.note\`). \`forThePreparer\`: listed, never decided (Schedule J line 13, Form 2220 among them; \`distribution-never-declared\`: a payment beyond on a dividends payable to a party nothing was ever declared to, counted on M-2 as a dividend to them, said also on its M-2 item's \`note\`: a C corporation keeps no shareholder register). Amounts are decimal strings in dollars. ${FORM_1120_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await form1120Summary(ctx, args);
