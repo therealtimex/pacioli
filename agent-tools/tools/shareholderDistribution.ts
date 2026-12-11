@@ -59,7 +59,7 @@ import { WriteTool } from '../types';
 import { companyDecimals } from './imports';
 import { createDraftJournalEntryTool } from './journal';
 import { fiscalYearRange } from './us990';
-import { aaaFor } from './usForm1120S';
+import { aaaFor, yearDistributions } from './usForm1120S';
 
 const input = s.object({
   ...writeFields,
@@ -214,37 +214,38 @@ async function fiscalYearOf(
   return fiscalYearRange(fyo, y);
 }
 
-/** The fiscal year's distributions per shareholder, posted, before this one. */
+/**
+ * The fiscal year's posted distributions per shareholder, read exactly as
+ * get_form_1120s_summary's Schedule K 16d and K-1 box 16 D read them (agent
+ * r206, Product/UX r156b S2): its yearDistributions, so a distribution that
+ * names its shareholder on a payable row or by the entry (before core r109
+ * the distributions line took no party) counts for them, and the check and
+ * the K-1s agree. `unattributed`: the year's distributions naming no
+ * shareholder (the summary's distributions-not-named), not counted.
+ */
 async function postedDistributions(
   fyo: Fyo,
-  account: string,
   range: { fromDate: string; toDate: string }
-): Promise<Map<string, Units>> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['date', 'party', 'debit', 'credit'],
-    filters: { account, reverted: false },
-  })) as {
-    date: unknown;
-    party: string | null;
-    debit: unknown;
-    credit: unknown;
-  }[];
+): Promise<{ by: Map<string, Units>; unattributed: Units }> {
+  const { distributions } = await yearDistributions(fyo, null, range);
   const by = new Map<string, Units>();
-  for (const r of rows) {
-    const day = ledgerDateToISO(r.date) ?? '';
-    if (day < range.fromDate || day > range.toDate || !r.party) continue;
-    by.set(r.party, (by.get(r.party) ?? ZERO) + u(r.debit) - u(r.credit));
+  let unattributed = ZERO;
+  for (const x of distributions) {
+    const amount = u(fromCents(x.amount));
+    if (x.party) by.set(x.party, (by.get(x.party) ?? ZERO) + amount);
+    else unattributed += amount;
   }
-  return by;
+  return { by, unattributed };
 }
 
 async function proportionCheck(
   fyo: Fyo,
   range: { fromDate: string; toDate: string },
-  by: Map<string, Units>,
+  posted: { by: Map<string, Units>; unattributed: Units },
   party: string,
   amount: Units
 ): Promise<DistributionCheck> {
+  const { by, unattributed } = posted;
   const d = companyDecimals(fyo);
   const source =
     'IRC §1361(b)(1)(D) (one class of stock); distributions out of proportion to shares are a risk to the S election.';
@@ -281,6 +282,14 @@ async function proportionCheck(
   });
   const off = lines.filter((l) => Math.abs(Number(l.difference)) > 1);
   const span = `${range.fromDate} to ${range.toDate}`;
+  // r206: what the year's books name no shareholder for, said, not guessed.
+  const notNamed =
+    unattributed !== ZERO
+      ? ` ${formatUnits(
+          unattributed,
+          d
+        )} of this year's distributions name no shareholder and aren't counted here.`
+      : '';
   return {
     check: 'proportion',
     status: off.length ? 'listed' : 'clear',
@@ -291,14 +300,15 @@ async function proportionCheck(
           .map((l) => shown(l.sharePercent))
           .join(
             ', '
-          )} of the share-days. An S corporation has one class of stock, so distributions follow the shares; a difference over 1 percentage point is listed for the preparer.`
-      : `After this one, the fiscal year's distributions (${span}) follow the shares held, within 1 percentage point.`,
+          )} of the share-days. An S corporation has one class of stock, so distributions follow the shares; a difference over 1 percentage point is listed for the preparer.${notNamed}`
+      : `After this one, the fiscal year's distributions (${span}) follow the shares held, within 1 percentage point.${notNamed}`,
     source,
     details: {
       year: range.fromDate,
       fromDate: range.fromDate,
       toDate: range.toDate,
       shareholders: lines,
+      unattributed: formatUnits(unattributed, d),
     },
   };
 }
@@ -382,14 +392,10 @@ async function aaaCheck(
  */
 export async function distributionChecks(
   fyo: Fyo,
-  q: { party: string; amount: Units; date: string; account?: string }
+  q: { party: string; amount: Units; date: string }
 ): Promise<DistributionCheck[]> {
   const range = await fiscalYearOf(fyo, q.date);
-  const by = await postedDistributions(
-    fyo,
-    q.account ?? SHAREHOLDER_DISTRIBUTIONS,
-    range
-  );
+  const by = await postedDistributions(fyo, range);
   return [
     await wagesCheck(fyo, q.date, q.party),
     await proportionCheck(fyo, range, by, q.party, q.amount),
@@ -449,7 +455,7 @@ async function firstBank(fyo: Fyo): Promise<string | null> {
 export const draftShareholderDistributionTool: WriteTool = {
   name: 'draft_shareholder_distribution',
   kind: 'write',
-  description: `United States S corporations (#101 part 3): DRAFT a distribution to a shareholder as ONE journal entry: Dr ${SHAREHOLDER_DISTRIBUTIONS} (the line names the shareholder, \`party\`) / Cr \`bankAccount\` (a Bank or Cash leaf in the company currency), dated \`date\` (default the company's today). The company must be an S corporation on that day (BUSINESS_RULE_VIOLATION, reason NOT_S_CORPORATION; the words give its type that day and, when it becomes one later, the day: details.sCorporationFrom) and the party a shareholder that day (reason NOT_A_SHAREHOLDER). Distributions are equity, never an expense: an expense account is refused in words. ${SHAREHOLDER_DISTRIBUTIONS} (Equity) is made on first use. Answers the draft and \`checks\` (check, status listed | clear | unknown, words, source, details), listed for the preparer and never refused: \`wages\` (the shareholder's stated payroll code and its W-2 box 1 wages in the calendar year, as get_form_1120s_summary reads them: no payroll run in the year or no wages: listed; no code stated or no employee totals: unknown; details.shareholders [{party, payrollCode, wages}], noPayroll), \`proportion\` (the fiscal year's distributions, posted and this one, per shareholder against their share-days; over 1 percentage point: listed; details.shareholders [{party, distributions, distributionPercent, sharePercent, difference}], percentages rounded half up to 4 places), \`aaa\` (Schedule M-2 column (a) for the fiscal year so far, as get_form_1120s_summary computes it: details.aaa before this one, after, beyond; this one beyond it: listed; unknown with details.why when the opening AAA isn't stated or the year isn't in the summary's table). request_approval stores the same checks with the approval (\`distributionChecks\`), outside what is signed. Posts nothing: request_approval, then submit_document. A preview for a US preparer to check; Pacioli files nothing.`,
+  description: `United States S corporations (#101 part 3): DRAFT a distribution to a shareholder as ONE journal entry: Dr ${SHAREHOLDER_DISTRIBUTIONS} (the line names the shareholder, \`party\`) / Cr \`bankAccount\` (a Bank or Cash leaf in the company currency), dated \`date\` (default the company's today). The company must be an S corporation on that day (BUSINESS_RULE_VIOLATION, reason NOT_S_CORPORATION; the words give its type that day and, when it becomes one later, the day: details.sCorporationFrom) and the party a shareholder that day (reason NOT_A_SHAREHOLDER). Distributions are equity, never an expense: an expense account is refused in words. ${SHAREHOLDER_DISTRIBUTIONS} (Equity) is made on first use. Answers the draft and \`checks\` (check, status listed | clear | unknown, words, source, details), listed for the preparer and never refused: \`wages\` (the shareholder's stated payroll code and its W-2 box 1 wages in the calendar year, as get_form_1120s_summary reads them: no payroll run in the year or no wages: listed; no code stated or no employee totals: unknown; details.shareholders [{party, payrollCode, wages}], noPayroll), \`proportion\` (the fiscal year's distributions, posted and this one, per shareholder against their share-days: the posted ones read as get_form_1120s_summary's K-1 box 16 D reads them, by the shareholder the distribution line names, else the one party the entry's other lines name, such as a payable row; over 1 percentage point: listed; details.shareholders [{party, distributions, distributionPercent, sharePercent, difference}], details.unattributed the year's distributions naming no shareholder, not counted and said in words, percentages rounded half up to 4 places), \`aaa\` (Schedule M-2 column (a) for the fiscal year so far, as get_form_1120s_summary computes it: details.aaa before this one, after, beyond; this one beyond it: listed; unknown with details.why when the opening AAA isn't stated or the year isn't in the summary's table). request_approval stores the same checks with the approval (\`distributionChecks\`), outside what is signed. Posts nothing: request_approval, then submit_document. A preview for a US preparer to check; Pacioli files nothing.`,
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;
@@ -578,7 +584,6 @@ export const draftShareholderDistributionTool: WriteTool = {
       party,
       amount,
       date,
-      account: out.account,
     });
     return {
       ...out.drafted,
