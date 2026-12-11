@@ -39,6 +39,44 @@ export const MAIN_TILL = 'Main till';
 /** The payment methods setup makes (backend/patches/createPaymentMethods). */
 const SETUP_METHODS = ['cash', 'bank', 'transfer'];
 
+/**
+ * agent r218 (r202 S4-3; the lead; Product/UX words-r218): a payment
+ * method's stored name, matched whatever its case ("cash" is "Cash"). An
+ * exact match wins; one match under another case is used; several (a
+ * company that has both "Till Float" and "till float") are never picked
+ * from: `ambiguous`, with each one's kind. null when there is none.
+ */
+async function methodMatch(
+  fyo: Fyo,
+  name: string
+): Promise<{ name: string } | { ambiguous: { name: string; kind: string }[] } | null> {
+  const want = name.trim();
+  if (await fyo.db.exists(ModelNameEnum.PaymentMethod, want)) return { name: want };
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.PaymentMethod, { fields: ['name', 'type'] })) as { name: string; type: string }[];
+  const hits = rows
+    .filter((r) => r.name.trim().toLowerCase() === want.toLowerCase())
+    .sort((a, b) => a.name.localeCompare(b.name));
+  if (!hits.length) return null;
+  if (hits.length === 1) return { name: hits[0].name };
+  return {
+    ambiguous: hits.map((h) => ({
+      name: h.name,
+      kind: h.type === 'Cash' ? 'cash' : SETUP_METHODS.includes(h.name.toLowerCase()) ? 'bank' : 'card',
+    })),
+  };
+}
+
+/** Product/UX words-r218 S3: several methods match whatever the case. */
+function ambiguousMethod(field: string, asked: string, hits: { name: string; kind: string }[]): AgentToolError {
+  const listed = hits.map((h) => `"${h.name}" (${h.kind})`);
+  const names = listed.length === 2 ? `${listed[0]} and ${listed[1]}` : `${listed.slice(0, -1).join(', ')} and ${listed[listed.length - 1]}`;
+  return new AgentToolError(
+    'VALIDATION_ERROR',
+    `${field}: "${asked.trim()}" matches ${hits.length === 2 ? 'two' : hits.length} methods, ${names}. Name the one you mean exactly as it's written. Nothing was changed.`,
+    { field, reason: 'METHOD_AMBIGUOUS', method: asked.trim(), matches: hits.map((h) => h.name) }
+  );
+}
+
 const fieldError = (
   field: string,
   message: string,
@@ -385,7 +423,12 @@ export const setTillSettingsTool: WriteTool = {
     // #74 (agent r201b): card clearing alone, in a company with no till
     // profile yet, makes none (a profile needs a location): the company's
     // unnamed till offers the method as it offers every other.
-    const cardMethod = input.cardClearing?.method ?? CARD_METHOD;
+    // agent r218: the card method as stored, whatever case it was asked in.
+    const cardAsked = input.cardClearing?.method ?? CARD_METHOD;
+    const cardMatch = await methodMatch(fyo, cardAsked);
+    if (input.cardClearing?.on && cardMatch && 'ambiguous' in cardMatch)
+      throw ambiguousMethod('cardClearing.method', cardAsked, cardMatch.ambiguous);
+    const cardMethod = cardMatch && 'name' in cardMatch ? cardMatch.name : cardAsked;
     const noProfile =
       creating &&
       !!input.cardClearing &&
@@ -522,8 +565,19 @@ export const setTillSettingsTool: WriteTool = {
     // cardClearing makes may be given its account in the same call; it is
     // made (type Bank) before paymentMethods are saved.
     const madeHere = (name: string) =>
-      !!input.cardClearing?.on && name.trim() === cardMethod.trim();
+      !!input.cardClearing?.on && name.trim().toLowerCase() === cardMethod.trim().toLowerCase();
+    // agent r218: each method as stored, whatever case it was given in.
+    const askedMethods = [];
     for (const [i, m] of (input.paymentMethods ?? []).entries()) {
+      if (madeHere(m.method)) {
+        askedMethods.push({ ...m, method: cardMethod });
+        continue;
+      }
+      const match = await methodMatch(fyo, m.method);
+      if (match && 'ambiguous' in match) throw ambiguousMethod(`paymentMethods[${i}].method`, m.method, match.ambiguous);
+      askedMethods.push({ ...m, method: match ? match.name : m.method });
+    }
+    for (const [i, m] of askedMethods.entries()) {
       if (madeHere(m.method) && !(await fyo.db.exists(ModelNameEnum.PaymentMethod, m.method))) {
         const res = await resolveAccountRef(fyo, m.account);
         if (!res.ok) {
@@ -598,6 +652,8 @@ export const setTillSettingsTool: WriteTool = {
     // and "Bank" on a clearing account would break its reconciliation.
     if (input.cardClearing?.on) {
       const name = cardMethod.trim();
+      // agent r218: asked under another case than the method's own.
+      const askedAs = cardAsked.trim() !== name ? cardAsked.trim() : null;
       const isDefault = SETUP_METHODS.includes(name.toLowerCase());
       const type = (await fyo.db.exists(ModelNameEnum.PaymentMethod, name))
         ? ((await fyo.getValue(ModelNameEnum.PaymentMethod, name, 'type')) as string)
@@ -605,15 +661,20 @@ export const setTillSettingsTool: WriteTool = {
       if (isDefault || type === 'Cash')
         throw new AgentToolError(
           'VALIDATION_ERROR',
-          `cardClearing.method: "${name}" isn't a card method: ${
-            isDefault
-              ? 'it is one of the methods every company starts with (Cash, Bank, Transfer)'
-              : 'it takes cash'
+          `cardClearing.method: ${
+            askedAs && !isDefault
+              ? `"${askedAs}" is the existing method "${name}" (names match whatever their case), which takes cash, so it isn't a card method`
+              : `"${askedAs ?? name}" isn't a card method: ${
+                  isDefault
+                    ? 'it is one of the methods every company starts with (Cash, Bank, Transfer)'
+                    : 'it takes cash'
+                }`
           }. Card clearing is for card takings only: a bank transfer or cash isn't card money, and moving such a method onto a clearing account would break its bank reconciliation. Leave method out to use "${CARD_METHOD}", or name a new method for a second card processor, e.g. "${CARD_METHOD} (Processor B)". Nothing was changed.`,
           {
             field: 'cardClearing.method',
             reason: 'NOT_A_CARD_METHOD',
             method: name,
+            ...(askedAs ? { asked: askedAs } : {}),
           }
         );
     }

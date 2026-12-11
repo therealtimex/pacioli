@@ -663,6 +663,112 @@ test('a card sale after it posts on the clearing account', async (t) => {
   t.end();
 });
 
+test('agent r218 (r201b S4-1, a regression pin): card clearing and Card’s account in one call work, Card made and placed', async (t) => {
+  const f = await company('United States');
+  await f.doc.getNewDoc('Location', { name: 'One Go Corner' }).sync();
+  const r = await write(f, {
+    location: 'One Go Corner',
+    cardClearing: { on: true },
+    paymentMethods: [{ method: 'Card', account: 'Card Clearing' }],
+  });
+  t.deepEqual(
+    [
+      r.cardClearing?.method?.created,
+      (await methods(f)).filter((m: string) => m.startsWith('Card')),
+    ],
+    [true, ['Card → Card Clearing']],
+    'made and on the clearing account, in one call'
+  );
+  t.end();
+});
+
+test('agent r218 (r202 S4-3; Product/UX words-r218): method names match whatever their case: "bank" is Bank, "card" is Card (nothing new); "till float" beside a cash "Till Float" is refused; an exact match wins; "TILL FLOAT" beside both is refused, naming both', async (t) => {
+  const f = await company('United States');
+  await f.doc.getNewDoc('Location', { name: 'Case Corner' }).sync();
+  const bank = (
+    (await f.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { accountType: 'Bank', isGroup: false },
+    })) as Any[]
+  )[0].name as string;
+  await write(f, {
+    location: 'Case Corner',
+    paymentMethods: [{ method: 'bank', account: bank }],
+  });
+  t.deepEqual(
+    (await methods(f)).filter((m: string) => /^bank/i.test(m)),
+    [`Bank → ${bank}`],
+    '"bank" is Bank: placed, no new method'
+  );
+  await write(f, { cardClearing: { on: true } });
+  const before = await methods(f);
+  await write(f, { cardClearing: { on: true, method: 'card' } });
+  t.deepEqual(await methods(f), before, '"card" is Card: nothing new made');
+
+  await f.doc
+    .getNewDoc('PaymentMethod', { name: 'Till Float', type: 'Cash' })
+    .sync();
+  const asCash = await fails(f, {
+    cardClearing: { on: true, method: 'till float' },
+  });
+  t.deepEqual(
+    [
+      asCash.details?.reason,
+      asCash.details?.asked,
+      asCash.message.startsWith(
+        'cardClearing.method: "till float" is the existing method "Till Float" (names match whatever their case), which takes cash, so it isn\'t a card method. Card clearing is for card takings only'
+      ),
+    ],
+    ['NOT_A_CARD_METHOD', 'till float', true],
+    'a cash method under another case: refused, not made beside it'
+  );
+  t.ok(
+    asCash.message.endsWith('Nothing was changed.') &&
+      !(await methods(f)).some((m: string) => m.startsWith('till float')),
+    'nothing made'
+  );
+
+  // A company that met r202 S4-3 before: both spellings exist.
+  await f.doc
+    .getNewDoc('PaymentMethod', { name: 'till float', type: 'Bank' })
+    .sync();
+  await write(f, {
+    paymentMethods: [{ method: 'till float', account: bank }],
+  });
+  t.ok(
+    (await methods(f)).includes(`till float → ${bank}`),
+    'an exact match wins'
+  );
+  const both = await fails(f, {
+    paymentMethods: [{ method: 'TILL FLOAT', account: bank }],
+  });
+  t.deepEqual(
+    [both.details?.reason, both.details?.matches, both.message],
+    [
+      'METHOD_AMBIGUOUS',
+      ['till float', 'Till Float'],
+      'paymentMethods[0].method: "TILL FLOAT" matches two methods, "till float" (card) and "Till Float" (cash). Name the one you mean exactly as it\'s written. Nothing was changed.',
+    ],
+    'no exact match among several: refused, naming both, never picked'
+  );
+  // agent r218b (verifier r173 S3-1): card clearing, r202 S4-3's own field.
+  const before2 = await methods(f);
+  const card = await fails(f, {
+    cardClearing: { on: true, method: 'TILL FLOAT' },
+  });
+  t.deepEqual(
+    [card.details?.field, card.details?.reason, card.message, await methods(f)],
+    [
+      'cardClearing.method',
+      'METHOD_AMBIGUOUS',
+      'cardClearing.method: "TILL FLOAT" matches two methods, "till float" (card) and "Till Float" (cash). Name the one you mean exactly as it\'s written. Nothing was changed.',
+      before2,
+    ],
+    'card clearing too: refused, naming both, no third spelling made'
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close();
   t.end();

@@ -1470,7 +1470,7 @@ export async function describeBatch(
         const drift = await itemPricingDrift(fyo, i);
         if (drift.length) stale.push(pricingChanged(i, drift));
         // core r125b (#118): nor a year-end close gone stale.
-        const closing = await itemClosingStale(fyo, i);
+        const closing = await itemClosingStale(fyo, i, items);
         if (closing) stale.push(closeOutOfDate(i, closing));
         continue;
       }
@@ -1481,7 +1481,7 @@ export async function describeBatch(
         const drift = await itemPricingDrift(fyo, i);
         if (drift.length) stale.push(pricingChanged(i, drift));
         // core r125b (#118): nor a year-end close gone stale.
-        const closing = await itemClosingStale(fyo, i);
+        const closing = await itemClosingStale(fyo, i, items);
         if (closing) stale.push(closeOutOfDate(i, closing));
       }
     }
@@ -1999,7 +1999,8 @@ type NotCurrentItem = {
  */
 async function itemClosingStale(
   fyo: Fyo,
-  item: BatchItem
+  item: BatchItem,
+  items: BatchItem[]
 ): Promise<ClosingStale | null> {
   if (item.consumedAt || item.schemaName !== ModelNameEnum.JournalEntry)
     return null;
@@ -2017,7 +2018,21 @@ async function itemClosingStale(
   )
     return null;
   const doc = await loadProjected(fyo, item.schemaName, item.name);
-  return closeStaleness(doc);
+  // core2 r170c (the lead; core-dev's S4 on r170b): a year start whose
+  // result isn't in the batch reads that result's staleness, as a single
+  // approval does (posting refuses it then). When the result is in the
+  // batch, its own item says so, as before.
+  const stale = await closeStaleness(doc, { yearStartResult: true });
+  if (
+    stale?.otherEntry &&
+    items.some(
+      (i) =>
+        i.schemaName === ModelNameEnum.JournalEntry &&
+        i.name === stale.otherEntry!.name
+    )
+  )
+    return null;
+  return stale;
 }
 
 const closeOutOfDate = (
@@ -2234,7 +2249,7 @@ export async function decideBatch(
         const drift = await itemPricingDrift(fyo, i);
         if (drift.length) notCurrent.push(pricingChanged(i, drift));
         // core r125b (#118): nor a year-end close posting would refuse.
-        const closing = await itemClosingStale(fyo, i);
+        const closing = await itemClosingStale(fyo, i, items);
         if (closing) notCurrent.push(closeOutOfDate(i, closing));
       }
     }

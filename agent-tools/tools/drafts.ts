@@ -41,7 +41,7 @@ import {
   loadProjected,
 } from '../approvals';
 import { sourceHashOf } from '../batches';
-import { discardCovers, recordLapses } from '../lapse';
+import { closingWayOut, discardCovers, recordLapses } from '../lapse';
 import { assertNotTillDocument } from '../till/tillWall';
 import { AgentToolError, fieldError } from '../errors';
 import { InferShape, s, writeFields } from '../spec';
@@ -129,7 +129,7 @@ export const discardDraft: WriteTool = {
   name: 'discard_draft',
   kind: 'write',
   description:
-    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine). Agent r216: an approved approval or batch of a year-end closing draft that posting would refuse now (its own check, e.g. CLOSING_ENTRY_STALE or CLOSING_YEAR_START_STALE) doesn't block: the discard lapses it with that code (`lapsed`, closing: true), as a refused submit would; if the close reads current again, it still blocks. Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches) or DRAFT_LINKED (a bank line links to it other than as its one Drafted line, or another record points to it). A delete the database refuses for another reason is EXECUTION_ERROR with draftCode DISCARD_FAILED and its message in details.cause: nothing is deleted, and a retry with the same key works once the cause is fixed. A draft made from a bank line is discarded and its Drafted line released to Unreconciled in the same transaction (releasedBankLine in the result). The agent action log keeps the draft's content hash and content as it was. The number is never reused; an insert-only series event keeps who discarded it, when and why (get_number_series_history).",
+    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine). Agent r216: an approved approval or batch of a year-end closing draft that posting would refuse now (its own check, e.g. CLOSING_ENTRY_STALE or CLOSING_YEAR_START_STALE) doesn't block: the discard lapses it with that code (`lapsed`, closing: true), as a refused submit would; if the close reads current again, it still blocks. Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches; agent r217: for a year-end closing draft only approved ones hold, the way out: another draft of its batch posting would refuse to discard first, `discardFirst`, which lapses the batch; or, a Vietnamese close's entry under its own approval, post it and draft the close again) or DRAFT_LINKED (a bank line links to it other than as its one Drafted line, or another record points to it). A delete the database refuses for another reason is EXECUTION_ERROR with draftCode DISCARD_FAILED and its message in details.cause: nothing is deleted, and a retry with the same key works once the cause is fixed. A draft made from a bank line is discarded and its Drafted line released to Unreconciled in the same transaction (releasedBankLine in the result). The agent action log keeps the draft's content hash and content as it was. The number is never reused; an insert-only series event keeps who discarded it, when and why (get_number_series_history).",
   input: discardInput,
   async run(ctx, input: InferShape<typeof discardInput.shape>, call) {
     const { fyo } = ctx;
@@ -179,10 +179,18 @@ export const discardDraft: WriteTool = {
         ...open.approvals.map((a) => `${a.id} (${a.status})`),
         ...open.batches.map((b) => `${b.id} (${b.status})`),
       ].join(', ');
+      // agent r217: a year-end closing draft's refusal says its way out.
+      const way = await closingWayOut(fyo, schemaName, name, open, named);
       throw refuse(
         'DRAFT_IN_APPROVAL',
-        `${schemaName} ${name} is in ${named}, which would post it as it is. A pending one must be rejected first; an approved one can be discarded only once a submit under it was refused (or once the draft changed, so it no longer covers it). Nothing was deleted.`,
-        { approvals: open.approvals, batches: open.batches }
+        way
+          ? way.words
+          : `${schemaName} ${name} is in ${named}, which would post it as it is. A pending one must be rejected first; an approved one can be discarded only once a submit under it was refused (or once the draft changed, so it no longer covers it). Nothing was deleted.`,
+        {
+          approvals: open.approvals,
+          batches: open.batches,
+          ...(way?.discardFirst ? { discardFirst: way.discardFirst } : {}),
+        }
       );
     }
 

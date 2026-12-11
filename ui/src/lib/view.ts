@@ -5,6 +5,7 @@
  *
  * Kept free of Vue and the DOM so `yarn test` can check it under Node.
  */
+import type { RestrictionReleaseFacts } from './restrictions';
 import { sumUnits, toUnits, unitsToString } from './money';
 import {
   isStockSchema,
@@ -339,6 +340,8 @@ export interface Approval {
    * the code and the server's English clause ("since it was drafted, …").
    */
   closingStale?: ClosingStale;
+  /** core2 r169 (#90 P5): a release's page: what it does, read live. */
+  restrictionRelease?: RestrictionReleaseFacts;
   pricingDrift?: string[];
   /** #86 S3-5 (Product/UX r168): the same, as facts (driftWords). */
   pricingDriftFacts?: DriftFact[];

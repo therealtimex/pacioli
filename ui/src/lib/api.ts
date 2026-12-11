@@ -1186,6 +1186,35 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         body
       ),
 
+    /**
+     * ui r172 (core2 r169, #90): add a donor restriction or change one
+     * (retire it, bring it back); owner only; recorded, posts nothing.
+     */
+    donorRestriction: (
+      token: string,
+      body: Record<string, unknown> & {
+        action: 'create' | 'update';
+        name: string;
+        approverId: string;
+        approverKind: 'human' | 'delegate';
+        reason: string;
+      }
+    ) =>
+      call<{
+        success: boolean;
+        restriction: {
+          name: string;
+          purpose: string;
+          kind: 'Purpose' | 'Time';
+          availableFrom: string | null;
+          donor: string | null;
+          longLivedAssets: boolean;
+          disabled: boolean;
+        };
+        changed?: boolean;
+        auditRecord: string | null;
+      }>(token, 'POST', 'api/approvals/donor-restrictions', body),
+
     /** #91: a donor's letter for a year; recorded as produced (posts nothing). */
     donorLetter: (
       token: string,
