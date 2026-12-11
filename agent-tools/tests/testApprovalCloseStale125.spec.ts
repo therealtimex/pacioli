@@ -28,7 +28,7 @@ import {
   requestApproval,
 } from '../approvals';
 import { decideBatch, describeBatch, getBatch } from '../batches';
-import { handleApprovalsRequest } from '../approverHttp';
+import { handleApprovalsRequest, shownStatusOf } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { setPartnerShares } from '../partners';
@@ -444,6 +444,169 @@ test('core r126: the Approvals lists (single and kind=all) carry closingStale fo
       `stale, ${JSON.stringify(q)}: stale, with closingStale (the page's own)`
     );
   }
+  t.end();
+});
+
+/** core r128: the ids the Approvals list (kind=all) gives for a query. */
+const idsListed = async (fyo: Fyo, query: Record<string, string>) => {
+  const p = await listed(fyo, { kind: 'all', ...query });
+  return ((p.requests ?? p.approvals ?? []) as Any[]).map((r) => r.id);
+};
+
+test('core r128 (Product/UX S4 on ui r167): an approved close stale only through its close is found under the Decided filter "out-of-date", not "stale" (Changed since request) nor "approved"; its view still reads stale', async (t) => {
+  const { f, bank, sales } = await cCorp();
+  const { id } = await requested(f);
+  await decideApproval(f, id, approve, APPROVER_TOKEN);
+  await je(f, '2026-12-21', [
+    [bank, 20, 0],
+    [sales, 0, 20],
+  ]);
+  const under = async (status: string) =>
+    (await idsListed(f, { decided: '1', status })).includes(id);
+  t.deepEqual(
+    [await under('out-of-date'), await under('stale'), await under('approved')],
+    [true, false, false],
+    'out-of-date only'
+  );
+  t.ok((await idsListed(f, { decided: '1' })).includes(id), 'and under All');
+  t.equal(
+    (await view(f, id)).effectiveStatus,
+    'stale',
+    'effectiveStatus unchanged (the agent’s word stays stale)'
+  );
+  t.end();
+});
+
+test('core r128: a close whose year moved and whose draft was edited too stays "stale" (Changed since request), not "out-of-date"', async (t) => {
+  const { f, bank, sales } = await cCorp();
+  const { name, id } = await requested(f);
+  await decideApproval(f, id, approve, APPROVER_TOKEN);
+  await je(f, '2026-12-21', [
+    [bank, 20, 0],
+    [sales, 0, 20],
+  ]);
+  const doc = await f.doc.getDoc(ModelNameEnum.JournalEntry, name);
+  await doc.set('userRemark', 'the close, edited (synthetic)');
+  await doc.sync();
+  const v = await view(f, id);
+  t.deepEqual(
+    [v.current, v.closingStale?.code],
+    [false, undefined],
+    'changed: the close check isn’t run on a draft that no longer matches (core r125), so it reads changed'
+  );
+  const under = async (status: string) =>
+    (await idsListed(f, { decided: '1', status })).includes(id);
+  t.deepEqual(
+    [await under('stale'), await under('out-of-date')],
+    [true, false],
+    'Changed since request, not Out of date'
+  );
+  t.end();
+});
+
+test('core r128: the same word for a waiting batch: stale only through its close reads "out-of-date"; with a changed document too, "stale"', async (t) => {
+  const { f, bank, sales } = await cCorp();
+  const { id } = await batched(f);
+  await je(f, '2026-12-20', [
+    [bank, 350, 0],
+    [sales, 0, 350],
+  ]);
+  t.deepEqual(
+    [
+      (await idsListed(f, { status: 'out-of-date' })).includes(id),
+      (await idsListed(f, { status: 'stale' })).includes(id),
+    ],
+    [true, false],
+    'the close alone: out-of-date'
+  );
+  const g = await cCorp();
+  const equity = await accountOf(g.f, { rootType: 'Equity' });
+  const other = g.f.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate('2026-12-30'),
+    userRemark: 'owner contribution (synthetic)',
+    accounts: [
+      { account: g.bank, debit: g.f.pesa(50), credit: g.f.pesa(0) },
+      { account: equity, debit: g.f.pesa(0), credit: g.f.pesa(50) },
+    ],
+  } as DocValueMap);
+  await other.sync();
+  const plan = await planYearEndClosing(g.f, { toDate: '2026-12-31' });
+  const [close] = await draftClosingEntries(g.f, plan);
+  const out = (await invokeAgentTool(g.f, 'request_batch_approval', {
+    documents: [close, other.name as string].map((name) => ({
+      schemaName: 'JournalEntry',
+      name,
+    })),
+    idempotencyKey: `r128-batch-${++seq}`,
+    agentId: 'close-agent',
+    reason: 'the year-end close (synthetic)',
+  })) as Any;
+  const both = out.result.batch.id as string;
+  await je(g.f, '2026-12-20', [
+    [g.bank, 350, 0],
+    [g.sales, 0, 350],
+  ]);
+  await other.set('userRemark', 'owner contribution, edited (synthetic)');
+  await other.sync();
+  t.deepEqual(
+    [
+      (await idsListed(g.f, { status: 'stale' })).includes(both),
+      (await idsListed(g.f, { status: 'out-of-date' })).includes(both),
+    ],
+    [true, false],
+    'a close and a changed document: stale'
+  );
+  t.end();
+});
+
+test('core r128: shownStatusOf, the rule: stale only through a close is out-of-date; anything else stale stays stale; a newer request still reads asked-again', (t) => {
+  const close: Any = {
+    status: 'approved',
+    effectiveStatus: 'stale',
+    current: true,
+    closingStale: { code: 'CLOSING_ENTRY_STALE', since: 'x' },
+  };
+  t.equal(shownStatusOf(close), 'out-of-date', 'a close alone');
+  t.equal(shownStatusOf({ ...close, current: false }), 'stale', 'changed too');
+  t.equal(
+    shownStatusOf({ ...close, postsDifferently: true }),
+    'stale',
+    'posts differently too'
+  );
+  t.equal(
+    shownStatusOf({ ...close, pricingDrift: ['a price'] }),
+    'stale',
+    'a price drifted too'
+  );
+  t.equal(
+    shownStatusOf({ ...close, closingStale: undefined }),
+    'stale',
+    'no close'
+  );
+  t.equal(
+    shownStatusOf({ ...close, askedAgainAs: 'APR-0002' }),
+    'asked-again',
+    'asked again over it'
+  );
+  t.equal(
+    shownStatusOf(<Any>{
+      status: 'pending',
+      effectiveStatus: 'stale',
+      notCurrent: [{ status: 'close out of date' }],
+    }),
+    'out-of-date',
+    'a batch whose only stale items are closes'
+  );
+  t.equal(
+    shownStatusOf(<Any>{
+      status: 'pending',
+      effectiveStatus: 'stale',
+      notCurrent: [{ status: 'close out of date' }, { status: 'changed' }],
+    }),
+    'stale',
+    'a batch with a changed document too'
+  );
   t.end();
 });
 
