@@ -29,7 +29,10 @@ import {
   draftClosingEntries,
   planYearEndClosing,
 } from 'models/closing/yearEnd';
-import { partnersClosedYears } from 'models/closing/partnersYearClosed';
+import {
+  beforeClosedYears,
+  partnersClosedYears,
+} from 'models/closing/partnersYearClosed';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -322,6 +325,22 @@ test('the same payment dated in the open year posts; cancelling the close (never
   t.ok(
     await submitted(f, draft),
     'the 2025-12-20 payment posts once 2025 is open'
+  );
+  t.end();
+});
+
+test('core r120b (core-verify r88 S3-1): a closed year starts as yearEnd reads it, the day after its end a year earlier, around 29 February too', (t) => {
+  t.deepEqual(
+    [
+      beforeClosedYears('2024-02-29', ['2025-02-28']),
+      beforeClosedYears('2024-03-01', ['2025-02-28']),
+      beforeClosedYears('2023-02-28', ['2024-02-29']),
+      beforeClosedYears('2023-03-01', ['2024-02-29']),
+      beforeClosedYears('2024-12-31', ['2025-12-31']),
+      beforeClosedYears('2025-01-01', ['2025-12-31']),
+    ],
+    [true, false, true, false, true, false],
+    'the year to 2025-02-28 starts 2024-03-01; the year to 2024-02-29 starts 2023-03-01; a calendar year starts on 1 January'
   );
   t.end();
 });
