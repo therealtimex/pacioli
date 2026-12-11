@@ -1165,6 +1165,38 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
         },
         m['restrictions.invoice.notIncome'],
       ],
+      // ui r179 (core2 r172): the account named, when given
+      [
+        {
+          reason: 'RESTRICTION_NOT_ALLOWED',
+          field: 'items[0].donorRestriction',
+          account: '2400 - Deferred revenue',
+          accountNumber: '2400',
+        },
+        fill(m['restrictions.invoice.notIncomeAt'], {
+          account: '2400 - Deferred revenue',
+        }),
+      ],
+      [
+        {
+          reason: 'RESTRICTION_NOT_ALLOWED',
+          field: 'items[0].donorRestriction',
+          account: 'Program supplies (synthetic)',
+          accountNumber: null,
+        },
+        fill(m['restrictions.invoice.notIncomeAt'], {
+          account: 'Program supplies (synthetic)',
+        }),
+      ],
+      [
+        {
+          reason: 'RESTRICTION_NOT_ALLOWED',
+          field: 'items[0].donorRestriction',
+          account: null,
+          accountNumber: null,
+        },
+        m['restrictions.invoice.notIncome'],
+      ],
       [
         {
           reason: 'RESTRICTION_NOT_ALLOWED',
@@ -1218,6 +1250,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     t.notOk(
       [
         m['restrictions.invoice.notIncome'],
+        m['restrictions.invoice.notIncomeAt'],
         m['restrictions.invoice.discounted'],
         m['restrictions.refusal.RESTRICTION_DISABLED'],
       ].some((w) => w.startsWith(m['draft.restrictionNone'])),
@@ -1226,6 +1259,76 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     t.end();
   });
 }
+
+test('ui r179 1 (core2 r172; Product/UX words-r179): refusedAccount: a name with its number as it is, else “{number} - {name}”, the name alone without a number, nothing without a name', async (t) => {
+  const { refusedAccount, invoiceRestrictionIssue } = await import(
+    '../src/lib/restrictions'
+  );
+  t.deepEqual(
+    [
+      refusedAccount('Deferred revenue', '2400'),
+      refusedAccount('Deferred revenue', null),
+      refusedAccount('Deferred revenue', ''),
+      refusedAccount(' Deferred revenue ', ' 2400 '),
+      refusedAccount(null, '2400'),
+      refusedAccount('', '2400'),
+      refusedAccount(undefined, undefined),
+      refusedAccount('2400 - Deferred revenue', '2400'),
+      refusedAccount('1111 - Tiền Việt Nam', '1111'),
+      refusedAccount('2400 - Deferred revenue', '24'),
+      refusedAccount('2400', '2400'),
+      refusedAccount('2400 Deferred revenue', null),
+    ],
+    [
+      '2400 - Deferred revenue',
+      'Deferred revenue',
+      'Deferred revenue',
+      '2400 - Deferred revenue',
+      '',
+      '',
+      '',
+      '2400 - Deferred revenue',
+      '1111 - Tiền Việt Nam',
+      '24 - 2400 - Deferred revenue',
+      '2400',
+      '2400 Deferred revenue',
+    ],
+    'a name that starts with its number as it is (Product/UX words-r179 Q1), not doubled; “24” isn’t the start of “2400”'
+  );
+  const at = (d: Record<string, unknown>) =>
+    invoiceRestrictionIssue(
+      { reason: 'RESTRICTION_NOT_ALLOWED', ...d },
+      'items[2].donorRestriction'
+    );
+  t.deepEqual(
+    at({ account: 'Deferred revenue', accountNumber: '2400' }),
+    {
+      field: 'items[2].donorRestriction',
+      key: 'restrictions.invoice.notIncomeAt',
+      params: { account: '2400 - Deferred revenue' },
+    },
+    'with an account: the new words, at the line’s picker'
+  );
+  t.deepEqual(
+    at({ account: null, accountNumber: null }),
+    {
+      field: 'items[2].donorRestriction',
+      key: 'restrictions.invoice.notIncome',
+      params: {},
+    },
+    'a line with no account: today’s words'
+  );
+  t.deepEqual(
+    at({}),
+    {
+      field: 'items[2].donorRestriction',
+      key: 'restrictions.invoice.notIncome',
+      params: {},
+    },
+    'a server before core2 r172: today’s words'
+  );
+  t.end();
+});
 
 test('ui r174 4 (Product/UX Q3): a journal line naming a retired restriction reads the same words at its picker', async (t) => {
   const m = words('en');
