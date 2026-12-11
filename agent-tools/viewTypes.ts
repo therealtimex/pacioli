@@ -278,6 +278,25 @@ export interface ClosingStaleView {
   code: string;
   since: string;
   facts?: ClosingStaleFactsView;
+  /**
+   * core2 r170: a Vietnamese close is one unit on a single approval. This
+   * entry is current, but another draft of its close isn't: that draft
+   * (the first in the close's order); `since` and `facts` are its own.
+   */
+  otherEntry?: {
+    name: string;
+    entry: 'income' | 'expense' | 'both' | 'result';
+  };
+  /**
+   * core2 r170: on a Vietnamese close's single approval, every pending
+   * approval of the close, this one included, in the close's order
+   * (income, both, expense, result, yearStart): the way out names them.
+   */
+  closeApprovals?: {
+    id: string;
+    name: string;
+    entry: 'income' | 'expense' | 'both' | 'result' | 'yearStart';
+  }[];
 }
 
 export type DriftFactView =

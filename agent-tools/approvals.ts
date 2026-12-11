@@ -102,7 +102,12 @@ import {
   replacementFacts,
 } from './approvalOverview';
 import type { ApprovalView, DistributionCheckView } from './viewTypes';
-import { closeStaleness, VN_OTHER_CLOSING_DRAFTS } from 'models/closing/yearEnd';
+import {
+  closeStaleness,
+  VN_CLOSING_DRAFTS,
+  VN_ENTRY_WORDS,
+  vnCloseDrafts,
+} from 'models/closing/yearEnd';
 import type { ClosingStale } from 'models/closing/yearEnd';
 
 export const AGENT_APPROVAL = 'AgentApproval';
@@ -1189,7 +1194,7 @@ export async function describeApproval(
     )
       drift = await pricingDriftFacts(fyo, doc);
     if (checkClosing && open && a.schemaName === ModelNameEnum.JournalEntry)
-      closingStale = await closeStaleness(doc);
+      closingStale = await closeUnitStaleness(fyo, doc);
   }
 
   const token = approverToken();
@@ -2082,7 +2087,7 @@ export async function decideApproval(
     approval.action === 'submit' &&
     approval.schemaName === ModelNameEnum.JournalEntry
   ) {
-    const stale = await closeStaleness(doc);
+    const stale = await closeUnitStaleness(fyo, doc);
     if (stale) throw closingStaleAtDecision(approval, stale);
   }
 
@@ -2174,6 +2179,38 @@ export function pricingDriftAtDecision(
 }
 
 /**
+ * core2 r170 (Product/UX's S3 on ui r168, words-core2-r170): a single
+ * approval's close staleness, a Vietnamese close as one unit. A draft that
+ * is itself current reads stale when another draft of its close isn't
+ * (closingStale.otherEntry), and `closeApprovals` lists every pending
+ * approval of the close, this one included, in the close's order, so the
+ * way out can name them: the agent can discard the drafts only once all are
+ * rejected. Other closes as core r125.
+ */
+async function closeUnitStaleness(fyo: Fyo, doc: Doc): Promise<ClosingStale | null> {
+  const stale = await closeStaleness(doc, { asUnit: true });
+  if (!stale?.facts) return stale;
+  const drafts = (await vnCloseDrafts(doc)) ?? [];
+  const closeApprovals: NonNullable<ClosingStale['closeApprovals']> = [];
+  for (const d of drafts)
+    for (const r of await listApprovalRecords(fyo, {
+      schemaName: ModelNameEnum.JournalEntry,
+      name: d.name,
+      status: 'pending',
+      action: 'submit',
+    }))
+      closeApprovals.push({ id: r.id, name: d.name, entry: d.entry });
+  return { ...stale, closeApprovals };
+}
+
+/** "A", "A and B", "A, B and C". */
+function andList(items: string[]): string {
+  return items.length < 2
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/**
  * core r125 (#118; Product/UX words-r125 Q3): the decision's refusal for a
  * year-end close posting would refuse as stale; one sentence for the agent
  * and the page.
@@ -2182,16 +2219,32 @@ export function closingStaleAtDecision(
   approval: { schemaName: string; name: string; id: string },
   stale: ClosingStale
 ): AgentToolError {
-  // core2 r167 (Product/UX words-core2-r167 Q2): a Vietnamese close (it
-  // carries facts) is several drafts; the way out discards them all, as
-  // posting's refusal says (core2 r166).
-  const others = stale.facts ? ` and ${VN_OTHER_CLOSING_DRAFTS}` : '';
+  const details = { field: 'id', approvalId: approval.id, closingStale: stale };
+  if (!stale.facts)
+    return new AgentToolError(
+      'APPROVAL_STALE',
+      `Year-end close ${approval.name} can't be posted: ${stale.since}. ` +
+        `Nothing was approved. Once ${approval.id} is rejected, the agent ` +
+        `discards ${approval.name} and drafts the close again.`,
+      details
+    );
+  // core2 r170 (Product/UX words-core2-r170): a Vietnamese close is one
+  // unit: the way out names every pending approval of the close and
+  // discards all its drafts (core2 r167's Q2 sentence, as one unit).
+  const ids = stale.closeApprovals?.length
+    ? stale.closeApprovals.map((c) => c.id)
+    : [approval.id];
+  const reason = stale.otherEntry
+    ? `Year-end close ${approval.name} can't be approved on its own. ` +
+      `${stale.otherEntry.name} (${VN_ENTRY_WORDS[stale.otherEntry.entry]}), ` +
+      `from the same close, is out of date: ${stale.since}.`
+    : `Year-end close ${approval.name} can't be posted: ${stale.since}.`;
   return new AgentToolError(
     'APPROVAL_STALE',
-    `Year-end close ${approval.name} can't be posted: ${stale.since}. ` +
-      `Nothing was approved. Once ${approval.id} is rejected, the agent ` +
-      `discards ${approval.name}${others} and drafts the close again.`,
-    { field: 'id', approvalId: approval.id, closingStale: stale }
+    `${reason} Nothing was approved. Once ${andList(ids)} ` +
+      `${ids.length === 1 ? 'is' : 'are'} rejected, the agent discards ` +
+      `${VN_CLOSING_DRAFTS} and drafts the close again.`,
+    details
   );
 }
 
