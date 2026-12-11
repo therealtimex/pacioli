@@ -134,10 +134,11 @@
 # (#102, ui r159); 404 with testEInvoicePreview116 (#114, core r116); 405
 # with testPartnerDrafts100 (#100 P4, agent r208); 406 with
 # testForm1065100 (#100 P3, tools r163); 407 with testForm1120SPage
-# (#101, ui r161).
+# (#101, ui r161); 408 with testPartnersYearClosed117 (#100, core
+# r117).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=407
+MIN_SPEC_FILES=408
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
