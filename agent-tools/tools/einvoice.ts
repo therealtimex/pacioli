@@ -426,7 +426,9 @@ async function invoiceRow(
  * tools r169 (#114, verifier r83 S4-2): the invoices approved with a symbol
  * today's series checks refuse (signedSeries.ts), book-wide whatever the
  * filters: `count`, `invoices`, and `text`, one line for the owner (null at
- * none): Product/UX's option A with its S3-1 (PRODUCTUX-words-r169.md).
+ * none): Product/UX's option A with its S3-1 (PRODUCTUX-words-r169.md);
+ * tools r169b, on core r118's hold: a record not yet issued, in Product/UX's
+ * words-r118 (it won't be sent).
  */
 function signedSeriesCheck(faults: SignedSeriesFault[]) {
   const and = (xs: string[]) =>
@@ -438,15 +440,17 @@ function signedSeriesCheck(faults: SignedSeriesFault[]) {
   const toSend = faults.filter((f) => !isIssued(f));
   const sent = faults.filter(isIssued);
   const lines: string[] = [];
+  // tools r169b (Product/UX words-r118, on core r118's hold): an unsent
+  // one is held and leaves the list, so what's left to send is a record
+  // queued before the hold, which the send refuses: one action.
   const named = and(toSend.map((f) => `${f.invoice} (${f.symbol})`));
-  // Product/UX words-r169 S3-1: one action, the faults in the list.
   if (toSend.length === 1)
     lines.push(
-      `An approved invoice carries a series that today's checks refuse: ${named}. Once e-invoicing goes live, it will be sent with that series. Before then, cancel it and draft it again under the series in Settings.`
+      `${named} was queued with a series that today's checks refuse, so it won't be sent. Cancel it and draft it again under the series in Settings.`
     );
   else if (toSend.length)
     lines.push(
-      `${toSend.length} approved invoices carry a series that today's checks refuse: ${named}. Once e-invoicing goes live, they will be sent with that series. Before then, cancel each and draft it again under the series in Settings.`
+      `${named} were queued with series that today's checks refuse, so they won't be sent. Cancel each and draft it again under the series in Settings.`
     );
   // Product/UX words-r169 Q3: an issued one after the others; alone, it
   // says why it's listed.
