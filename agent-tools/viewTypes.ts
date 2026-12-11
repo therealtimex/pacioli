@@ -259,7 +259,12 @@ export interface ClosingStaleFactsView {
   entry: 'income' | 'expense' | 'both' | 'result';
   fromDate: string;
   toDate: string;
-  accounts?: (VnAccountNameView & { now: string; moved: string })[];
+  accounts?: (VnAccountNameView & {
+    /** core2 r167b: which side is usual (income a credit, expense a debit). */
+    kind: 'income' | 'expense';
+    now: string;
+    moved: string;
+  })[];
   result?: {
     now: string;
     moved: string;
