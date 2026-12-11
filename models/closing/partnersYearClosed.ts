@@ -38,23 +38,48 @@ export async function partnersClosedYears(
   fyo: Fyo,
   day: string
 ): Promise<string[]> {
+  // core r120 (core-dev-2's r117 S4): this runs on every posting, so the
+  // posted closes from `day` on come in one query and their partner lines in
+  // a second. A stored date starts with its day, so `>= day` on it is the
+  // same as on its first ten characters.
   const entries = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-    fields: ['name', 'date', 'submitted', 'cancelled'],
-    filters: { entryType: 'Closing Entry' },
+    fields: ['name', 'date'],
+    filters: {
+      entryType: 'Closing Entry',
+      submitted: true,
+      cancelled: false,
+      date: ['>=', day],
+    },
   })) as Record<string, unknown>[];
+  if (!entries.length) return [];
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent'],
+    filters: {
+      parent: ['in', entries.map((e) => String(e.name))],
+      account: ['in', PARTNER_CLOSE_ACCOUNTS],
+    },
+  })) as Record<string, unknown>[];
+  const partners = new Set(rows.map((r) => String(r.parent)));
   const years = new Set<string>();
-  for (const e of entries) {
-    if (!e.submitted || e.cancelled) continue;
-    const date = String(e.date).slice(0, 10);
-    if (date < day) continue;
-    const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
-      fields: ['account'],
-      filters: { parent: String(e.name) },
-    })) as Record<string, unknown>[];
-    if (rows.some((r) => PARTNER_CLOSE_ACCOUNTS.includes(String(r.account))))
-      years.add(date);
-  }
+  for (const e of entries)
+    if (partners.has(String(e.name))) years.add(String(e.date).slice(0, 10));
   return [...years].sort();
+}
+
+/**
+ * core r120 (core-verify r85 S4-3): whether `day` is before the first of
+ * `closedYears` (the year ends from `day` on, sorted). core r120b
+ * (core-verify r88 S3-1): the year starts as yearEnd's fiscalYearEndingOn
+ * reads it, the day after its end with the year one less (the year to
+ * 2025-02-28 starts 2024-03-01). Kept here, not imported, so the gate's
+ * imports stay light.
+ */
+export function beforeClosedYears(day: string, closedYears: string[]): boolean {
+  if (!closedYears.length) return false;
+  const [y, m, d] = closedYears[0].split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  const start = `${Number(next.slice(0, 4)) - 1}${next.slice(4)}`;
+  return day < start;
 }
 
 const list = (xs: string[]) =>
@@ -120,6 +145,8 @@ export function partnersYearClosedWords(
   // first; re-dating only when the date is the mistake, and never for a
   // cancel.
   const one = closedYears.length === 1;
+  if (beforeClosedYears(date, closedYears))
+    return beforeWords(label, date, closedYears, action);
   const cancelCloses = one
     ? 'cancels the close'
     : 'cancels those closes, the latest first';
@@ -133,4 +160,39 @@ export function partnersYearClosedWords(
   return action === 'submit'
     ? `${head}${moved}and this entry would change them afterwards, so it can't be posted. If it belongs to that year, an approver ${cancelCloses}, approves this entry, then ${closeAgain}. If its date is wrong, date it correctly and ask for approval again.`
     : `${head}${moved}and cancelling this would change them afterwards, so it can't be cancelled. An approver ${cancelCloses}, cancels this, then ${closeAgain}.`;
+}
+
+/**
+ * core r120 (Product/UX words-r120): a date before the closed year. A close
+ * takes only its year's movement, so the entry changes the partners'
+ * capital that year started with; a wrong date is the likely case, so its
+ * branch comes first.
+ */
+function beforeWords(
+  label: string,
+  date: string,
+  closedYears: string[],
+  action: 'submit' | 'cancel'
+): string {
+  const one = closedYears.length === 1;
+  const head = one
+    ? `${label} is dated ${date}, before the closed year to ${closedYears[0]}, and`
+    : `${label} is dated ${date}, before the closed years to ${list(
+        closedYears
+      )}, and`;
+  const capital = one
+    ? `the partners' capital that year started with`
+    : `the partners' capital those years started with`;
+  const cancelCloses = one
+    ? 'cancels the close'
+    : 'cancels those closes, the latest first';
+  const closeAgain = one
+    ? 'closes the year again'
+    : 'closes the years again, the earliest first';
+  if (action === 'cancel')
+    return `${head} cancelling it would change ${capital}, so it can't be cancelled. An approver ${cancelCloses}, cancels this, then ${closeAgain}.`;
+  const closeThat = one
+    ? `closes the year to ${closedYears[0]} again`
+    : closeAgain;
+  return `${head} it would change ${capital}, so it can't be posted. If its date is wrong, date it correctly and ask for approval again. If it's right, an approver ${cancelCloses}, approves this entry, closes the year it falls in, then ${closeThat}.`;
 }

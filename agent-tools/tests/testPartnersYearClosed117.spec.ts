@@ -29,6 +29,10 @@ import {
   draftClosingEntries,
   planYearEndClosing,
 } from 'models/closing/yearEnd';
+import {
+  beforeClosedYears,
+  partnersClosedYears,
+} from 'models/closing/partnersYearClosed';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -38,7 +42,7 @@ import {
   ORGANIZATION_TYPE_CHANGE,
   organizationTypeOn,
 } from 'models/organizationType';
-import { setPartnerShares } from '../partners';
+import { setPartnerShares, withdrawPartnerShares } from '../partners';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -325,9 +329,72 @@ test('the same payment dated in the open year posts; cancelling the close (never
   t.end();
 });
 
+test('core r120b (core-verify r88 S3-1): a closed year starts as yearEnd reads it, the day after its end a year earlier, around 29 February too', (t) => {
+  t.deepEqual(
+    [
+      beforeClosedYears('2024-02-29', ['2025-02-28']),
+      beforeClosedYears('2024-03-01', ['2025-02-28']),
+      beforeClosedYears('2023-02-28', ['2024-02-29']),
+      beforeClosedYears('2023-03-01', ['2024-02-29']),
+      beforeClosedYears('2024-12-31', ['2025-12-31']),
+      beforeClosedYears('2025-01-01', ['2025-12-31']),
+    ],
+    [true, false, true, false, true, false],
+    'the year to 2025-02-28 starts 2024-03-01; the year to 2024-02-29 starts 2023-03-01; a calendar year starts on 1 January'
+  );
+  t.end();
+});
+
+test('core r120 (core-dev-2’s cost S4): partnersClosedYears’ answers, pinned before its queries change', async (t) => {
+  const h = await company('partnership', false, '2024');
+  await shares(h, '2024-01-01');
+  await je(h, '2024-03-01', [
+    ['Bank', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+  const y24 = await close(h, '2024-12-31');
+  await je(h, '2025-03-01', [
+    ['Bank', 2000, 0],
+    ['Sales', 0, 2000],
+  ]);
+  // A drafted (unposted) 2025 close: not counted.
+  const plan = await planYearEndClosing(h, { toDate: '2025-12-31' });
+  const [draftName] = await draftClosingEntries(h, plan);
+  const years = async () => [
+    await partnersClosedYears(h, '2023-06-30'),
+    await partnersClosedYears(h, '2024-12-31'),
+    await partnersClosedYears(h, '2025-01-01'),
+  ];
+  t.deepEqual(
+    await years(),
+    [['2024-12-31'], ['2024-12-31'], []],
+    'one posted close; the drafted one not counted; the year-end day itself counts'
+  );
+  const draft = await h.doc.getDoc(ModelNameEnum.JournalEntry, draftName);
+  await draft.submit();
+  t.deepEqual(
+    await years(),
+    [
+      ['2024-12-31', '2025-12-31'],
+      ['2024-12-31', '2025-12-31'],
+      ['2025-12-31'],
+    ],
+    'both posted: every year from the date on, sorted'
+  );
+  await draft.cancel();
+  await y24.cancel();
+  t.deepEqual(await years(), [[], [], []], 'both cancelled: none');
+  t.end();
+});
+
 test('two closed years (2024 and 2025): a 2024 entry names both, the latest close first; a cancel the same', async (t) => {
   const h = await company('partnership', false, '2024');
   await shares(h, '2024-01-01');
+  // core r120 (core-verify r85 S4-3): a 2023 entry, posted before the closes.
+  const older = await je(h, '2023-06-30', [
+    ['Bank', 30, 0],
+    ['Sales', 0, 30],
+  ]);
   const old = await je(h, '2024-03-01', [
     ['Bank', 1000, 0],
     ['Sales', 0, 1000],
@@ -361,6 +428,103 @@ test('two closed years (2024 and 2025): a 2024 entry names both, the latest clos
     )} is dated 2024-03-01, and the years to 2024-12-31 and 2025-12-31 are closed. Their closes moved each year's result and the partners' drawings into their capital by their shares, and cancelling this would change them afterwards, so it can't be cancelled. An approver cancels those closes, the latest first, cancels this, then closes the years again. Nothing was cancelled.`,
     'cancelling: the same'
   );
+  const earlier = await je(
+    h,
+    '2023-06-30',
+    [
+      ['Bank', 40, 0],
+      ['Sales', 0, 40],
+    ],
+    false
+  );
+  t.equal(
+    (await caught(earlier.submit()))?.message,
+    `Journal Entry ${String(
+      earlier.name
+    )} is dated 2023-06-30, before the closed years to 2024-12-31 and 2025-12-31, and it would change the partners' capital those years started with, so it can't be posted. If its date is wrong, date it correctly and ask for approval again. If it's right, an approver cancels those closes, the latest first, approves this entry, closes the year it falls in, then closes the years again, the earliest first. Nothing was posted.`,
+    'core r120: posting a 2023 entry, before both closed years (Product/UX words-r120)'
+  );
+  t.equal(
+    (await caught(older.cancel()))?.message,
+    `Journal Entry ${String(
+      older.name
+    )} is dated 2023-06-30, before the closed years to 2024-12-31 and 2025-12-31, and cancelling it would change the partners' capital those years started with, so it can't be cancelled. An approver cancels those closes, the latest first, cancels this, then closes the years again, the earliest first. Nothing was cancelled.`,
+    'core r120: cancelling one, the same'
+  );
+  t.end();
+});
+
+test('core r120 (core-verify r85 S4-3; Product/UX words-r120): books from 2025, the 2025 close posted: a 2024-06-01 sale is refused “before the closed year”; the way out followed (the 2024 partners recorded, 2024 closed, 2025 closed again) ends with a 1065 that has no earlier years not closed', async (t) => {
+  const h = await company('partnership', false, '2025');
+  const from2025 = await shares(h, '2025-01-01');
+  await je(h, '2025-03-01', [
+    ['Bank', 2000, 0],
+    ['Sales', 0, 2000],
+  ]);
+  const c25 = await close(h, '2025-12-31');
+  const late = await je(
+    h,
+    '2024-06-01',
+    [
+      ['Bank', 50, 0],
+      ['Sales', 0, 50],
+    ],
+    false
+  );
+  const label = `Journal Entry ${String(late.name)}`;
+  t.equal(
+    (await caught(late.submit()))?.message,
+    `${label} is dated 2024-06-01, before the closed year to 2025-12-31, and it would change the partners' capital that year started with, so it can't be posted. If its date is wrong, date it correctly and ask for approval again. If it's right, an approver cancels the close, approves this entry, closes the year it falls in, then closes the year to 2025-12-31 again. Nothing was posted.`,
+    'posting: before the closed year, the date branch first'
+  );
+  t.equal(await submitted(h, late), false, 'nothing posted');
+  await c25.cancel();
+  await late.submit();
+  t.equal(await submitted(h, late), true, 'the close cancelled: it posts');
+  const earlierNote = async () =>
+    (
+      (
+        (await invokeAgentTool(h, 'get_form_1065_summary', {
+          taxYear: '2025',
+        })) as Any
+      ).result.forThePreparer as Any[]
+    )
+      .filter((x) => x.item === 'earlier-years-not-closed')
+      .map((x) => x.amount);
+  // Only the 2025 close again: the 2024 sale is in no partner's capital.
+  const again = await close(h, '2025-12-31');
+  t.deepEqual(
+    await earlierNote(),
+    ['50.00'],
+    'the year it falls in left open: the 1065 says earlier years not closed'
+  );
+  t.equal(
+    (await caught(late.cancel()))?.message,
+    `${label} is dated 2024-06-01, before the closed year to 2025-12-31, and cancelling it would change the partners' capital that year started with, so it can't be cancelled. An approver cancels the close, cancels this, then closes the year again. Nothing was cancelled.`,
+    'cancelling it now: refused, in words'
+  );
+  await again.cancel();
+  // The year it falls in can be closed in books that start in 2025 once the
+  // partners are recorded for it (closing it first says so:
+  // CLOSING_PARTNERS_MISSING).
+  t.equal(
+    (await caught(close(h, '2024-12-31')))?.code,
+    'CLOSING_PARTNERS_MISSING',
+    'no partners for 2024 yet: closing it says so'
+  );
+  await withdrawPartnerShares(h, {
+    change: String(from2025.actionId),
+    ...owner,
+  } as Any);
+  await shares(h, '2024-01-01');
+  await close(h, '2024-12-31');
+  await close(h, '2025-12-31');
+  t.deepEqual(
+    await partnersClosedYears(h, '2024-06-01'),
+    ['2024-12-31', '2025-12-31'],
+    'both years closed, the earliest first'
+  );
+  t.deepEqual(await earlierNote(), [], 'the 1065: no earlier years not closed');
   t.end();
 });
 

@@ -1036,7 +1036,7 @@ test('r156: template 1 and no series, approved and posted: never queued or sent;
   );
   t.equal(
     h.st.reasonText,
-    `Not issued: when this invoice was approved, no series (ký hiệu) was set, so it has no symbol (${SYMBOL_RULE}). Setting the series now doesn't change this invoice: it was approved without one. To issue the sale: the owner sets the series in Settings; ${REDO}. ${STALE}`,
+    `Not issued: when this invoice was approved, no series (ký hiệu) was set, so it has no symbol (${SYMBOL_RULE}). Setting the series now doesn't change this invoice: it was approved without one. To issue it: the owner sets the series in Settings; ${REDO}. ${STALE}`,
     'the fault, that setting it now changes nothing, the steps in order, the stale note'
   );
   const list = await run('get_einvoice_status', { state: 'not-issued' });
@@ -1099,7 +1099,7 @@ test('r156: neither template nor series: held, naming both', async (t) => {
   );
   t.equal(
     h.st.reasonText,
-    `Not issued: when this invoice was approved, no template (mẫu số) or series (ký hiệu) was set, so it has no symbol (${SYMBOL_RULE}). Setting them now doesn't change this invoice: it was approved without them. To issue the sale: the owner sets both in Settings; ${REDO}. ${STALE}`
+    `Not issued: when this invoice was approved, no template (mẫu số) or series (ký hiệu) was set, so it has no symbol (${SYMBOL_RULE}). Setting them now doesn't change this invoice: it was approved without them. To issue it: the owner sets both in Settings; ${REDO}. ${STALE}`
   );
   t.end();
 });
@@ -1115,7 +1115,7 @@ test('r156: a series and no template, signed before Settings refused it: held, n
   );
   t.match(
     h.st.reasonText,
-    /^Not issued: when this invoice was approved, no template \(mẫu số\) was set, so it has no symbol .* Setting the template now doesn't change this invoice: it was approved without one\. To issue the sale: the owner sets the template in Settings; then this invoice is cancelled/
+    /^Not issued: when this invoice was approved, no template \(mẫu số\) was set, so it has no symbol .* Setting the template now doesn't change this invoice: it was approved without one\. To issue it: the owner sets the template in Settings; then this invoice is cancelled/
   );
   t.end();
 });
@@ -1131,7 +1131,7 @@ test('r156: a pair that breaks the symbol rule, signed before core r107 (templat
   );
   t.equal(
     h.st.reasonText,
-    `Not issued: when this invoice was approved, the template was 2 and the series 1C26TAA, which make no symbol. The series starts with a digit other than the template’s (Circular 91/2026 Art. 4: a one-digit template, then the series), so one of the two is wrong. Changing them now doesn't change this invoice: it was approved with them. To issue the sale: the owner corrects them in Settings; ${REDO}. ${STALE}`
+    `Not issued: when this invoice was approved, the template was 2 and the series 1C26TAA, which make no symbol. The series starts with a digit other than the template’s (Circular 91/2026 Art. 4: a one-digit template, then the series), so one of the two is wrong. Changing them now doesn't change this invoice: it was approved with them. To issue it: the owner corrects them in Settings; ${REDO}. ${STALE}`
   );
   t.end();
 });
@@ -1174,7 +1174,7 @@ test('r156: a credit note approved with no series: held; its invoice’s e-invoi
   );
   t.match(
     st.reasonText,
-    /^Not issued: when this credit note was approved, no series \(ký hiệu\) was set.* Setting the series now doesn't change this credit note: it was approved without one\. To issue the sale: the owner sets the series in Settings; then this credit note is cancelled \(nothing was issued; its invoice's e-invoice stays issued\) and a new credit note is drafted against the invoice, both for the owner's approval\./
+    /^Not issued: when this credit note was approved, no series \(ký hiệu\) was set.* Setting the series now doesn't change this credit note: it was approved without one\. To issue it: the owner sets the series in Settings; then this credit note is cancelled \(nothing was issued; its invoice's e-invoice stays issued\) and a new credit note is drafted against the invoice, both for the owner's approval\./
   );
   t.equal(
     (await issueOf(fyo, original))?.status,
@@ -1319,7 +1319,7 @@ test('r156c: approved before r113 with C25TAA, dated 2026: held, seriesYear, no 
   );
   t.equal(
     h.st.reasonText,
-    `Not issued: when this invoice was approved, its series was C25TAA, which names 2025, but the invoice is dated in 2026, so it has no symbol for its own year (${SYMBOL_RULE}). Nothing in Settings needs changing: the series is now kept without its year. To issue the sale: this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval; the new one's symbol comes from Settings: 1C26TAA for a date in 2026.`
+    `Not issued: when this invoice was approved, its series was C25TAA, which names 2025, but the invoice is dated in 2026, so it has no symbol for its own year (${SYMBOL_RULE}). Nothing in Settings needs changing: the series is now kept without its year. To issue it: this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval; the new one's symbol comes from Settings: 1C26TAA for a date in 2026.`
   );
   t.notOk(
     h.st.reasonText.includes('stale'),
@@ -1398,7 +1398,7 @@ test('r156c (Product/UX): a credit note signed before r113 for another year: hel
   );
   t.equal(
     st.reasonText,
-    `Not issued: when this credit note was approved, its series was C25TAA, which names 2025, but the credit note is dated in 2026, so it has no symbol for its own year (${SYMBOL_RULE}). Nothing in Settings needs changing: the series is now kept without its year. To issue the sale: this credit note is cancelled (nothing was issued; its invoice's e-invoice stays issued) and a new credit note is drafted against the invoice, both for the owner's approval; the new credit note's symbol comes from Settings: 1C26TAA for a date in 2026.`
+    `Not issued: when this credit note was approved, its series was C25TAA, which names 2025, but the credit note is dated in 2026, so it has no symbol for its own year (${SYMBOL_RULE}). Nothing in Settings needs changing: the series is now kept without its year. To issue it: this credit note is cancelled (nothing was issued; its invoice's e-invoice stays issued) and a new credit note is drafted against the invoice, both for the owner's approval; the new credit note's symbol comes from Settings: 1C26TAA for a date in 2026.`
   );
   t.equal(
     (await issueOf(fyo, original))?.status,
@@ -1479,7 +1479,7 @@ test('core r118: a signed 1X26TAA (approved before r116c) is held while e-invoic
   );
   t.equal(
     st.reasonText,
-    `Not issued: this invoice was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue the sale: this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval; the new one's symbol comes from Settings: 1C26TAA.`,
+    `Not issued: this invoice was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue it: this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval; the new one's symbol comes from Settings: 1C26TAA.`,
     'the held reason (Product/UX: the series as in the symbol; no stale sentence)'
   );
 
@@ -1512,7 +1512,7 @@ test('core r118 (Product/UX S4-3): Settings still give the refused series: the h
   const st = await statusOf(held);
   t.equal(
     st.reasonText,
-    `Not issued: this invoice was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue the sale: the owner corrects the series in Settings first (it is still XTAA there); then this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval.`
+    `Not issued: this invoice was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue it: the owner corrects the series in Settings first (it is still XTAA there); then this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval.`
   );
   // The series passes, the template doesn't (books saved before core
   // r107): nothing about the series in Settings, and no next symbol.
@@ -1522,7 +1522,7 @@ test('core r118 (Product/UX S4-3): Settings still give the refused series: the h
   } as never);
   t.equal(
     (await statusOf(held)).reasonText,
-    `Not issued: this invoice was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue the sale: this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval.`,
+    `Not issued: this invoice was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue it: this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval.`,
     'a template fault in Settings: not "still" the series'
   );
   await setSettings(ON);
@@ -1554,7 +1554,7 @@ test('core r118 (Product/UX S4-3): a credit note signed with 1X26TAA: held, with
   );
   t.equal(
     st.reasonText,
-    `Not issued: this credit note was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue the sale: this credit note is cancelled (nothing was issued; its invoice's e-invoice stays issued) and a new credit note is drafted against the invoice, both for the owner's approval; the new credit note's symbol comes from Settings: 1C26TAA.`
+    `Not issued: this credit note was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue it: this credit note is cancelled (nothing was issued; its invoice's e-invoice stays issued) and a new credit note is drafted against the invoice, both for the owner's approval; the new credit note's symbol comes from Settings: 1C26TAA.`
   );
   t.equal(
     (await issueOf(fyo, original))?.status,

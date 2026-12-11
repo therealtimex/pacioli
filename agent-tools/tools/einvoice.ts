@@ -137,7 +137,7 @@ export function noSymbolText(
     }, and today's checks refuse its series. ${symbolIssueSentences(
       issues.filter((i): i is SymbolIssue => i !== 'seriesYear'),
       pair.symbol
-    )} It won't be sent with that symbol. To issue the sale: ${how}.`;
+    )} It won't be sent with that symbol. To issue it: ${how}.`;
   }
   if (issues.includes('seriesYear')) {
     // tools r156c (core's Product/UX S4-3): approved before core r113 with
@@ -160,7 +160,7 @@ export function noSymbolText(
       built.namedYear ?? ''
     }, but the ${doc} is dated in ${
       built.year ?? ''
-    }, so it has no symbol for its own year (${SYMBOL_RULE}). Nothing in Settings needs changing: the series is now kept without its year. To issue the sale: ${redo.replace(
+    }, so it has no symbol for its own year (${SYMBOL_RULE}). Nothing in Settings needs changing: the series is now kept without its year. To issue it: ${redo.replace(
       /^then /,
       ''
     )}${
@@ -197,7 +197,7 @@ export function noSymbolText(
         }
       : null;
   const head = missing
-    ? `Not issued: when this ${doc} was approved, ${missing.what} set, so it has no symbol (${SYMBOL_RULE}). Setting ${missing.it} now doesn't change this ${doc}: it was approved without ${missing.without}. To issue the sale: the owner ${missing.set} in Settings; ${redo}.`
+    ? `Not issued: when this ${doc} was approved, ${missing.what} set, so it has no symbol (${SYMBOL_RULE}). Setting ${missing.it} now doesn't change this ${doc}: it was approved without ${missing.without}. To issue it: the owner ${missing.set} in Settings; ${redo}.`
     : `Not issued: when this ${doc} was approved, the template was ${
         pair?.template ?? ''
       } and the series ${
@@ -205,7 +205,7 @@ export function noSymbolText(
       }, which make no symbol. ${symbolIssueSentences(
         issues as SymbolIssue[],
         pair?.series
-      )} Changing them now doesn't change this ${doc}: it was approved with them. To issue the sale: the owner corrects them in Settings; ${redo}.`;
+      )} Changing them now doesn't change this ${doc}: it was approved with them. To issue it: the owner corrects them in Settings; ${redo}.`;
   return `${head} Invoices approved but not posted yet go stale when the template or series changes, and need approving again.`;
 }
 
