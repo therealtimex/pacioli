@@ -679,7 +679,7 @@ test('agent r209b (verifier r160 S3-1): two closed years in words', (t) => {
       '2025-12-31',
       '2026-12-31',
     ]),
-    `A distribution to ${A} is dated 2025-12-20, and the years to 2025-12-31 and 2026-12-31 are closed. Their closes moved each year's result and the partners' drawings into their capital by their shares, and it would change them afterwards, so it can't be drafted. If it belongs to that year, an approver cancels those closes, the latest first; then draft it, have it approved, and close the years again. If its date is wrong, draft it with the right date. Nothing was drafted.`,
+    `A distribution to ${A} is dated 2025-12-20, and the years to 2025-12-31 and 2026-12-31 are closed. Their closes moved each year's result and the partners' drawings into their capital by their shares, and it would change them afterwards, so it can't be drafted. If it belongs to that year, an approver cancels those closes, the latest first; then draft it, have it approved, and close the years again, the earliest first. If its date is wrong, draft it with the right date. Nothing was drafted.`,
     'two years: "the latest first;" once'
   );
   t.ok(
