@@ -288,6 +288,12 @@ export interface EquityMovement {
    * side (outside the given accounts), by name; [] for an internal move.
    */
   against: string[];
+  /**
+   * core2 r146c (for tools r161b; Product/UX's r161 S2-1): this movement is
+   * a payment naming the party beyond what was declared to them, not a
+   * declaration; `referenceName` and `date` are that payment's.
+   */
+  paidBeyond?: true;
 }
 
 type Settle = 'lcash' | 'lproperty' | 'open';
@@ -552,13 +558,17 @@ async function settlementPlan(
   };
   for (const [account, ds] of decls) {
     const q = chunks.get(account) ?? [];
-    // Named settlements to their own party's declarations first.
-    for (const c of q)
-      if (c.party)
-        for (const d of ds) {
-          if (c.left <= 0n) break;
-          if (d.party === c.party) take(d, c);
-        }
+    // Named settlements to their own party's declarations first: those
+    // declared by the payment's day, then (paid ahead) later ones. core2
+    // r146c (Product/UX's r161 S2-1): so what a payment paid beyond what
+    // was declared to them by its day is that payment's, oldest first.
+    for (const ahead of [false, true])
+      for (const c of q)
+        if (c.party)
+          for (const d of ds) {
+            if (c.left <= 0n) break;
+            if (d.party === c.party && (ahead || d.date <= c.date)) take(d, c);
+          }
     for (const d of ds)
       for (const c of q)
         if (c.left > 0n && (!d.party || !c.party || c.party === d.party))
@@ -1067,6 +1077,7 @@ export async function equityMovements(
         referenceName: c.referenceName,
         amount: fromCents(x),
         kind: cash ? 'cash' : 'property',
+        paidBeyond: true,
         settledBy: {
           cash: fromCents(cash ? x : 0n),
           property: fromCents(cash ? 0n : x),

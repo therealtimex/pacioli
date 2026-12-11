@@ -2615,6 +2615,88 @@ test('#102 part 2 (r145; Product/UX on tools r159, S2-2): payable lines that add
   t.end();
 });
 
+test('#102 part 2 (r146c; tools-dev r161b, Product/UX r161 S2-1): what a payment paid beyond what was declared to them by its day is that payment’s; a payment ahead of a declaration still settles it', async (t) => {
+  const A_ = 'Alex (synthetic)';
+  const R_ = 'Riley (synthetic)';
+  const run = async (f: Fyo, dist: string, payable: string) => {
+    await own(f, payable, 'Current Liabilities');
+    for (const name of [A_, R_])
+      await f.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+    await post(f, '2025-01-02', [
+      ['Cash', 50000, 0],
+      ['Sales', 0, 50000],
+    ]);
+    // pay-other: Alex paid 1,000 on 10-20 with nothing declared to him;
+    // 3,000 declared 12-15, paid 3,000 on 12-20.
+    await post(f, '2025-10-20', [
+      [payable, 1000, 0, A_],
+      ['Cash', 0, 1000],
+    ]);
+    await post(f, '2025-12-15', [
+      [dist, 3000, 0],
+      [payable, 0, 3000, A_],
+    ]);
+    await post(f, '2025-12-20', [
+      [payable, 3000, 0, A_],
+      ['Cash', 0, 3000],
+    ]);
+    // pay-ahead: Riley paid 1,000 on 03-15, declared 1,000 on 06-01; an
+    // unnamed 600 declared 04-01 and paid unnamed 04-15. Riley's payment
+    // goes to Riley's own later declaration first (as before r146c), not
+    // to the unnamed one declared before it.
+    await post(f, '2025-04-01', [
+      [dist, 600, 0],
+      [payable, 0, 600],
+    ]);
+    await post(f, '2025-04-15', [
+      [payable, 600, 0],
+      ['Cash', 0, 600],
+    ]);
+    await post(f, '2025-03-15', [
+      [payable, 1000, 0, R_],
+      ['Cash', 0, 1000],
+    ]);
+    await post(f, '2025-06-01', [
+      [dist, 1000, 0],
+      [payable, 0, 1000, R_],
+    ]);
+    return equityMovements(f, await corpChart(f, []), [dist], {
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+    });
+  };
+  const show = (moves: Any[]) =>
+    moves.map((m) => [
+      m.date,
+      m.party,
+      m.amount,
+      m.paidBeyond ?? false,
+      m.settledBy?.open ?? null,
+    ]);
+  const want = [
+    ['2025-04-01', null, '600.00', false, '0.00'],
+    ['2025-06-01', R_, '1000.00', false, '0.00'],
+    ['2025-10-20', A_, '1000.00', true, '0.00'],
+    ['2025-12-15', A_, '3000.00', false, '0.00'],
+  ];
+  const Q = await company('Synthetic Pay Other Corp', 'c-corp');
+  t.deepEqual(
+    show(await run(Q, 'Dividends Paid', 'Dividends Payable')),
+    want,
+    'Alex’s beyond is the 10-20 payment; the 12-20 payment settles 12-15 exactly; Riley’s payment ahead settles 06-01'
+  );
+  const Z = await company('Synthetic Pay Other S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  t.deepEqual(
+    show(await run(Z, 'Shareholder Distributions', 'Distributions Payable')),
+    want,
+    'the S corporation the same'
+  );
+  t.end();
+});
+
 test('#102 part 2 (r146b; verifier-2 r146 S1-1): a supplier’s ordinary payment is no distribution; a loan repaid is none; only what a party was paid beyond what they were owed on the payable', async (t) => {
   const R_ = 'Riley (synthetic)';
   const V_ = 'Vendor Supply Co (synthetic)';
@@ -2812,6 +2894,32 @@ test('#102 part 2 (r146; tools-dev on r160, Product/UX’s S4-2 ruling): a payme
     moves.map((m) => [m.date, m.side, m.party, m.amount, m.settledBy ?? null]);
   const Q = await company('Synthetic Paid Beyond Corp', 'c-corp');
   const moves = await run(Q, 'Dividends Paid', 'Dividends Payable');
+  // r146c (for tools r161b): the paid-beyond movements say so, with their
+  // payment's entry and day; no declaration does.
+  const refOf = async (date: string) =>
+    (
+      (await Q.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name', 'date'],
+      })) as Any[]
+    ).find((e) => String(e.date).startsWith(date))?.name;
+  t.deepEqual(
+    moves
+      .filter((m: Any) => m.paidBeyond)
+      .map((m: Any) => [m.date, m.party, m.amount, m.referenceName]),
+    [
+      ['2025-08-05', R_, '400.00', await refOf('2025-08-05')],
+      ['2025-12-20', A_, '1000.00', await refOf('2025-12-20')],
+      ['2025-12-22', A_, '700.00', await refOf('2025-12-22')],
+    ],
+    'paidBeyond on the payments beyond, citing each payment'
+  );
+  t.equal(
+    moves.filter(
+      (m: Any) => m.paidBeyond !== undefined && m.paidBeyond !== true
+    ).length,
+    0,
+    'never false: absent on every other movement'
+  );
   const r = await summary(Q);
   t.deepEqual(
     [
