@@ -517,29 +517,60 @@ test('core r116c (Circular 91/2026 Art. 4 and Appendix I item 2; Product/UX’s 
  */
 function unreadCitations(text: string): string[] {
   const s = text.replace(/\s*\n\s*(?:\/\/|\*)?\s*/g, ' ');
+  // core r127b (core-verify r99 S3-1, S4-1): any case ("art." as the pl
+  // locale writes it, "điều", "phụ lục"); a list or range of numbers
+  // ("Art. 4, 5", "Arts. 4 & 6", "Articles 4 to 6", "Art. 4–6": each
+  // number in it must be read); a bracket opened inside the citation
+  // ("Art. 4(2), Art. 7") doesn't end it.
   const c91 =
-    /(?:Circular|Thông tư|TT)\s*(?:số\s*)?91(?:\/2026)?(?:\/TT-BTC)?|91\/2026(?:\/TT-BTC)?/g;
+    /(?:\b(?:Circular|Thông tư|TT)\s*(?:số\s*)?91(?:\/2026)?(?:\/TT-BTC)?|91\/2026(?:\/TT-BTC)?)/gi;
   const other =
     /\b(?:Circular|Decree|Law|Nghị định|Luật|NĐ)\b|Thông tư|\bTT\s*\d/;
-  const ref =
-    /(?:\bArt(?:icle)?s?\.?|Điều)\s*(\d+)((?:\s*(?:,|and|và)\s*\d+)*)|(?:\bAppendix|Phụ lục)\s+([IVXLC]+\b|\d+)/g;
+  const list = String.raw`(\d+)((?:\s*(?:,|&|and|và|to|–|-)\s*\d+)*)`;
+  const art = String.raw`(?:\bArt(?:icle)?s?\.?|Điều)\s*`;
+  const ref = new RegExp(
+    `${art}${list}|(?:\\bAppendix|Phụ lục)\\s+([IVXLC]+\\b|\\d+)`,
+    'gi'
+  );
+  const numbers = (first: string, rest: string) => {
+    const out = [Number(first)];
+    for (const [, sep, n] of rest.matchAll(
+      /\s*(,|&|and|và|to|–|-)\s*(\d+)/gi
+    )) {
+      const prev = out[out.length - 1];
+      // A range: every article in it.
+      if (/^(?:to|–|-)$/i.test(sep))
+        for (let k = prev + 1; k < Number(n); k++) out.push(k);
+      out.push(Number(n));
+    }
+    return out;
+  };
   const unread = (r: RegExpMatchArray) =>
     r[1] !== undefined
-      ? [r[1], ...(r[2].match(/\d+/g) ?? [])].some(
-          (n) => !['4', '10'].includes(n)
-        )
-      : r[3] !== 'I';
+      ? numbers(r[1], r[2]).some((n) => n !== 4 && n !== 10)
+      : r[3].toUpperCase() !== 'I';
   const found: string[] = [];
   // The article first: "Art. 5 of (the) Circular 91/2026", "Điều 5 (của)
   // Thông tư 91/2026"; only directly before, so another instrument's
   // article ("Decree 254/2026 Art. 12, Circular 91/2026") isn't read as one.
-  const before =
-    /(?:\bArt(?:icle)?s?\.?|Điều)\s*(\d+)((?:\s*(?:,|and|và)\s*\d+)*)\s+(?:of\s+(?:the\s+)?|của\s+)?(?=(?:Circular|Thông tư|TT)\s*(?:số\s*)?91\b|91\/2026)/g;
+  const before = new RegExp(
+    `${art}${list}\\s+(?:of\\s+(?:the\\s+)?|của\\s+)?(?=(?:Circular|Thông tư|TT)\\s*(?:số\\s*)?91\\b|91\\/2026)`,
+    'gi'
+  );
   for (const r of s.matchAll(before)) if (unread(r)) found.push(r[0].trim());
+  // The window after a mention ends at a semicolon or at a closing bracket
+  // it didn't open.
+  const cut = (w: string) => {
+    let depth = 0;
+    for (let i = 0; i < w.length; i++) {
+      if (w[i] === '(') depth++;
+      else if (w[i] === ')' && depth-- === 0) return w.slice(0, i);
+      else if (w[i] === ';') return w.slice(0, i);
+    }
+    return w;
+  };
   for (const m of s.matchAll(c91)) {
-    let w = s.slice(m.index! + m[0].length, m.index! + m[0].length + 120);
-    const end = w.search(/[);]/);
-    if (end >= 0) w = w.slice(0, end);
+    let w = cut(s.slice(m.index! + m[0].length, m.index! + m[0].length + 120));
     const next = w.search(other);
     if (next >= 0) w = w.slice(0, next);
     for (const r of w.matchAll(ref))
