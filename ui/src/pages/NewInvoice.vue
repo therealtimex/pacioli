@@ -17,6 +17,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   accountField,
   emptyInvoiceLine,
+  canFocus,
   firstFound,
   withLineWords,
   focusSelectors,
@@ -187,8 +188,11 @@ async function focusFirstIssue() {
   if (!first) return;
   // ui r175 (Product/UX r174 S3): the control, then the place, then the
   // line (lib/draftForm focusSelectors).
-  const el = firstFound(focusSelectors(first.field), (sel) =>
-    document.querySelector<HTMLElement>(sel)
+  // ui r177: a match that can't take focus (a FieldError span) is passed.
+  const el = firstFound(
+    focusSelectors(first.field),
+    (sel) => document.querySelector<HTMLElement>(sel),
+    canFocus
   );
   el?.focus();
 }
@@ -277,7 +281,12 @@ function startAnother() {
     <Alert v-if="refused" tone="error" data-test="draft-refused">{{
       refused
     }}</Alert>
-    <Alert v-if="formIssues.length" tone="error" data-test="draft-issues">
+    <Alert
+      v-if="formIssues.length"
+      tone="error"
+      data-test="draft-issues"
+      tabindex="-1"
+    >
       <!-- ui r176: "Fix the fields marked below" only when one is. -->
       <p v-if="issues.length > formIssues.length" class="font-semibold">
         {{ t('draft.fix') }}

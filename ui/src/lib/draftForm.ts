@@ -522,6 +522,9 @@ export function withLineWords(issues: FormIssue[]): FormIssue[] {
  * page order, so a wrapper with data-field came before its select), then
  * the place itself, then its line (`items[2]`, `lines[2]`) for an issue on a
  * field the form doesn't show.
+ * ui r177 (verifier-2 r150 S3-1 and S4, Product/UX r176 S4): last, the list
+ * at the top, for an issue said only there (`form`, the core-added line) or
+ * whose place isn't on the page.
  */
 export function focusSelectors(field: string): string[] {
   const at = (f: string) => `[data-field="${f.replace(/["\\]/g, '\\$&')}"]`;
@@ -530,17 +533,35 @@ export function focusSelectors(field: string): string[] {
     `${at(field)} input, ${at(field)} select, ${at(field)} textarea`,
     at(field),
     ...(line && line !== field ? [at(line)] : []),
+    '[data-test="draft-issues"]',
   ];
+}
+
+/**
+ * ui r177 (verifier-2 r150 S3-1): whether focus can land on an element: a
+ * control, a link with an href, or anything given a tabindex. The
+ * FieldError span that carries `data-field` can't, so the search goes on to
+ * the line.
+ */
+export function canFocus(el: {
+  tagName: string;
+  getAttribute(name: string): string | null;
+}): boolean {
+  const tag = el.tagName.toUpperCase();
+  if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(tag)) return true;
+  if (tag === 'A' && el.getAttribute('href') !== null) return true;
+  return el.getAttribute('tabindex') !== null;
 }
 
 /** The first element a selector finds, in the order given. */
 export function firstFound<T>(
   selectors: string[],
-  find: (sel: string) => T | null
+  find: (sel: string) => T | null,
+  ok: (el: T) => boolean = () => true
 ): T | null {
   for (const s of selectors) {
     const el = find(s);
-    if (el) return el;
+    if (el && ok(el)) return el;
   }
   return null;
 }
