@@ -210,6 +210,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     // #42 P4: the line's cost centre and project (the default taken
     // included), only when set.
     ...dimensionsOfRow(row),
+    // #90 (agent r219): a sales line's donor restriction, only when set.
+    ...(row.donorRestriction ? { donorRestriction: String(row.donorRestriction) } : {}),
   }));
 
   const taxes = ((doc.taxes as Doc[]) ?? []).map((row) => ({
