@@ -978,10 +978,35 @@ export async function yearDistributions(
     });
   // tools r168: the settlement of payments carried in, shared with the
   // Form 1120 (core2 r158).
-  const returns = await distributionReturns(fyo, chart, moves, {
+  const all = await distributionReturns(fyo, chart, moves, {
     fromDate,
     toDate,
   });
+  // tools r171 (verifier-2 r168 S4-2): the AAA counts only what an S year's
+  // 16d counted. A payment beyond made while the company was a C
+  // corporation (its Form 1120's dividend) never reduced the AAA, so its
+  // return adds nothing back: only the part of each return taken from
+  // payments made since the latest S election stays.
+  const sStart = (await organizationTypeHistory(fyo))
+    .filter((h) => h.toType === S_CORP && h.effectiveFrom <= toDate)
+    .map((h) => h.effectiveFrom)
+    .sort()
+    .pop();
+  const returns = sStart
+    ? {
+        ...all,
+        returned: all.returned
+          .map((r) => {
+            const of = r.of.filter((o) => o.date >= sStart);
+            return {
+              ...r,
+              of,
+              amount: of.reduce((t, o) => t + o.amount, 0n),
+            };
+          })
+          .filter((r) => r.amount > 0n),
+      }
+    : all;
   return { distributions, stockMoves, declaredUnpaid, returns };
 }
 

@@ -346,6 +346,36 @@ test('verifier-2 r169 S4 T1: a record not issued whose invoice is cancelled in t
   );
 });
 
+test('tools r171 (verifier-2 r169b S4-1; core r118): a signed C26ZAA and C26T1A never queued are held, named, and not listed', async (t) => {
+  n.heldKind = await invoice('2026-05-08');
+  await signAs(n.heldKind, 'C26ZAA', true);
+  n.heldLast = await invoice('2026-05-09');
+  await signAs(n.heldLast, 'C26T1A', true);
+  await sweep(fyo);
+  const rows = [];
+  for (const name of [n.heldKind, n.heldLast]) {
+    const st = await run('get_einvoice_status', { invoice: name });
+    rows.push([
+      st.reason,
+      st.symbolIssues,
+      st.heldSymbol,
+      await issueOf(fyo, name),
+    ]);
+  }
+  const listed = (await check()).invoices.map((i: Any) => i.invoice);
+  t.deepEqual(
+    [rows, [n.heldKind, n.heldLast].filter((x) => listed.includes(x))],
+    [
+      [
+        ['no-symbol', ['seriesKind'], '1C26ZAA', null],
+        ['no-symbol', ['seriesLetters'], '1C26T1A', null],
+      ],
+      [],
+    ],
+    'held (no record), their faults and signed symbols; not listed'
+  );
+});
+
 test('the read writes nothing', async (t) => {
   const dump = async () =>
     JSON.stringify(
