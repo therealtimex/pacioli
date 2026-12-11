@@ -46,6 +46,7 @@ import {
   PartnerType,
   percentWords,
   WHOLE,
+  SPLIT_METHOD_NOTE,
 } from 'models/partnership/partners';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
@@ -63,8 +64,8 @@ export const PARTNER_ACCOUNTS_NOTE =
 export const GUARANTEED_PAYMENTS_NOTE =
   'Guaranteed payments are what the partnership pays a partner for work or for the use of their capital, whatever the profit (Schedule K-1 boxes 4a and 4b).';
 /** Plan §3 (Q-100-P1 for the preparer). */
-export const SPLIT_METHOD_NOTE =
-  'When the shares change during a year, Pacioli splits the year’s income by days (a proration method). The Form 1065 instructions also allow a closing of the books (section 706(d)); your US preparer decides which the return uses.';
+/** Moved to models/partnership/partners.ts, so the close (P2) reads it too. */
+export { SPLIT_METHOD_NOTE };
 
 /** The first day on or after `day` that the company is a partnership, else null. */
 async function partnershipFromOnOrAfter(
