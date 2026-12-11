@@ -799,6 +799,59 @@ async function paidOverDeclared(
  * distribution. `at` is the entry that last took it into debit; none when
  * it was in debit at the year's start and stayed there.
  */
+async function partyRoles(
+  fyo: Fyo,
+  party: string,
+  { fromDate, toDate }: { fromDate: string; toDate: string }
+): Promise<('supplier' | 'customer')[]> {
+  // tools r164 (Product/UX r162 follow-ups, refinement 1): a supplier or
+  // customer by the party's role, or by a purchase or sales invoice to them
+  // in the year. The role's default, Both, says nothing, so only a role set
+  // to Supplier or Customer counts.
+  const role = String(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Party, {
+        fields: ['role'],
+        filters: { name: party },
+      })) as { role?: string }[]
+    )[0]?.role ?? ''
+  );
+  const out: ('supplier' | 'customer')[] = [];
+  if (
+    role === 'Supplier' ||
+    (await invoicedIn(fyo, ModelNameEnum.PurchaseInvoice, party, {
+      fromDate,
+      toDate,
+    }))
+  )
+    out.push('supplier');
+  if (
+    role === 'Customer' ||
+    (await invoicedIn(fyo, ModelNameEnum.SalesInvoice, party, {
+      fromDate,
+      toDate,
+    }))
+  )
+    out.push('customer');
+  return out;
+}
+
+async function invoicedIn(
+  fyo: Fyo,
+  schema: string,
+  party: string,
+  { fromDate, toDate }: { fromDate: string; toDate: string }
+): Promise<boolean> {
+  const rows = (await fyo.db.getAllRaw(schema, {
+    fields: ['name', 'date'],
+    filters: { party, submitted: true, cancelled: false },
+  })) as { name: string; date?: unknown }[];
+  return rows.some((r) => {
+    const d = ledgerDay(r.date);
+    return d >= fromDate && d <= toDate;
+  });
+}
+
 async function shareholderLoans(
   fyo: Fyo,
   chart: CorpChart,
@@ -810,6 +863,14 @@ async function shareholderLoans(
     party: string;
     amount: bigint;
     at: string | null;
+    /**
+     * tools r164 (Product/UX on verifier-2 r162 S3-1/S4-1): `loan`, the
+     * r162 loan line; `role`, a Payable-typed row of a shareholder who is
+     * also a supplier or customer (a sentence, no move); `tax`, a Tax-typed
+     * row (an item, no move).
+     */
+    kind: 'loan' | 'role' | 'tax';
+    roles: ('supplier' | 'customer')[];
   }[]
 > {
   if (!shareholders.size) return [];
@@ -818,8 +879,6 @@ async function shareholderLoans(
       (a) =>
         !a.isGroup &&
         a.rootType === 'Liability' &&
-        a.accountType !== 'Payable' &&
-        a.accountType !== 'Tax' &&
         !DISTRIBUTIONS_PAYABLE_WORDS.test(a.name)
     )
     .map((a) => a.name);
@@ -858,7 +917,20 @@ async function shareholderLoans(
       balance += e.net;
       if (e.date >= fromDate && before >= 0n && balance < 0n) at = e.date;
     }
-    if (balance < 0n) out.push({ account, party, amount: -balance, at });
+    if (balance >= 0n) continue;
+    const type = chart.get(account)?.accountType;
+    const roles =
+      type === 'Payable'
+        ? await partyRoles(fyo, party, { fromDate, toDate })
+        : [];
+    out.push({
+      account,
+      party,
+      amount: -balance,
+      at,
+      kind: type === 'Tax' ? 'tax' : roles.length ? 'role' : 'loan',
+      roles,
+    });
   }
   return out.sort(
     (x, y) =>
@@ -2086,12 +2158,13 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
     });
   // tools r162 (Product/UX's S3 on their r146b loan ruling): owed by a
   // shareholder on a shared shareholder account: a loan, listed.
-  const loans = await shareholderLoans(
+  const debits = await shareholderLoans(
     fyo,
     chart,
     { fromDate, toDate },
     new Set(rows.map((r) => r.party))
   );
+  const loans = debits.filter((d) => d.kind === 'loan');
   if (loans.length) {
     // Product/UX words-r162 (3): where Schedule L shows it, so "L 7" and
     // the balance sheet agree.
@@ -2128,6 +2201,56 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         .join(' '),
     });
   }
+  // tools r164 (Product/UX r162 follow-ups, refinement 1): a shareholder
+  // who is also a supplier or customer, in debit on a payable: what the
+  // books know, no move.
+  const roleDebits = debits.filter((d) => d.kind === 'role');
+  if (roleDebits.length)
+    forThePreparer.push({
+      item: 'shareholder-payable-debit',
+      line: 'L 7',
+      amount: fromCents(roleDebits.reduce((t, d) => t + d.amount, 0n)),
+      note: roleDebits
+        .map((d) => {
+          const both = d.roles.length > 1;
+          const who = both
+            ? 'a supplier and a customer'
+            : d.roles[0] === 'supplier'
+            ? 'a supplier'
+            : 'a customer';
+          const what = both
+            ? 'what they supply or buy'
+            : d.roles[0] === 'supplier'
+            ? 'what they supply'
+            : 'what they buy';
+          return `${
+            d.party
+          }, also ${who} in these books, is ${formatOwnerAmount(
+            d.amount
+          )} in debit on ${d.account} (a payable) at the year's end (${
+            d.at ? `since ${d.at}` : 'since before the year'
+          }). If it's an advance for ${what}, it stays where it is; if it's a loan to them, it belongs on Schedule L line 7. The preparer decides.`;
+        })
+        .join(' '),
+    });
+  // tools r164 (Product/UX r162 follow-ups, refinement 2): tax paid for a
+  // shareholder: an item, no loan line and no 16d.
+  const taxDebits = debits.filter((d) => d.kind === 'tax');
+  if (taxDebits.length)
+    forThePreparer.push({
+      item: 'shareholder-tax-paid',
+      // the preparer's choice: a distribution (16d) or a loan (L 7)
+      line: 'K 16d or L 7',
+      amount: fromCents(taxDebits.reduce((t, d) => t + d.amount, 0n)),
+      note: taxDebits
+        .map(
+          (d) =>
+            `${d.party} is ${formatOwnerAmount(d.amount)} in debit on ${
+              d.account
+            } (a tax account) at the year's end. Tax paid for a shareholder isn't the company's own tax: it's in no line here, and the preparer decides whether it's a distribution or a loan to them.`
+        )
+        .join(' '),
+    });
   const earlier = f.distributions.filter((d) => d.declaredBefore);
   if (earlier.length)
     forThePreparer.push({
