@@ -345,6 +345,23 @@ test('core r120b (core-verify r88 S3-1): a closed year starts as yearEnd reads i
   t.end();
 });
 
+test('core r121b (core-verify r90 S4, R90a): partners recorded from the year-end day itself: the year closes (not CLOSING_PARTNERS_MISSING)', async (t) => {
+  const h = await company('partnership', false, '2025');
+  await shares(h, '2025-12-31');
+  await je(h, '2025-12-31', [
+    ['Bank', 500, 0],
+    ['Sales', 0, 500],
+  ]);
+  const e = await caught(close(h, '2025-12-31'));
+  t.equal(e?.code ?? 'closed', 'closed', 'the year to 2025-12-31 closes');
+  t.deepEqual(
+    await partnersClosedYears(h, '2025-12-31'),
+    ['2025-12-31'],
+    'its close is a partnership close'
+  );
+  t.end();
+});
+
 test('core r120 (core-dev-2’s cost S4): partnersClosedYears’ answers, pinned before its queries change', async (t) => {
   const h = await company('partnership', false, '2024');
   await shares(h, '2024-01-01');
@@ -515,6 +532,11 @@ test('core r120 (core-verify r85 S4-3; Product/UX words-r120): books from 2025, 
       "This partnership's partners are recorded from 2025-01-01, so the year to 2024-12-31 has no one for its result to go to. The owner records them from that year's start first: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day. Nothing was drafted.",
     ],
     'no partners for 2024 yet: closing it says how to record them earlier (core r121, Product/UX r120 S3)'
+  );
+  t.deepEqual(
+    [missing?.more?.reason, missing?.more?.recordedFrom],
+    ['CLOSING_PARTNERS_MISSING', '2025-01-01'],
+    'core r121b (core-verify r90 S4, R90b): the details carry the day they are recorded from'
   );
   await withdrawPartnerShares(h, {
     change: String(from2025.actionId),
