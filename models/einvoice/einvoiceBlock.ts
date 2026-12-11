@@ -55,6 +55,8 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import { companyToday } from 'models/companyTimeZone';
+import { einvoiceSymbolFor } from 'models/einvoice/symbol';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDateToDate, toCalendarDate } from 'utils/dates';
 
@@ -62,7 +64,18 @@ import { storedCalendarDateToDate, toCalendarDate } from 'utils/dates';
 export interface EInvoiceBlock {
   kind: 'original' | 'adjusting';
   template: string | null;
+  /**
+   * core r113: the series with the invoice's year (C27TAA), as the symbol
+   * prints it; a block signed before r113 holds the series as stored then.
+   */
   series: string | null;
+  /**
+   * core r113 (the lead's (b)): the symbol the approval signs, built from
+   * the invoice's own date (einvoiceSymbolFor: 1C27TAA); null when the pair
+   * makes none. Absent from blocks signed before r113: such an approval
+   * reads stale once (einvoice.symbolUnsigned).
+   */
+  symbol?: string | null;
   seller: { name: string | null; taxId: string | null; email: string | null };
   buyer: { taxId: string | null; email: string | null };
   units: (string | null)[];
@@ -159,6 +172,28 @@ export async function einvoicingOf(fyo: Fyo): Promise<{
     series: str(v.einvoiceSeries),
     taxId: str(v.taxId),
   };
+}
+
+/**
+ * core r113b (Product/UX S3-1 on r113): the symbol an invoice dated the
+ * company's today (its zone, #84) prints, and that year, so pages and the
+ * agent read it rather than build it: (1, CTAA) on 2026-12-10 is 1C26TAA,
+ * 2026. Null for both when the pair makes none.
+ */
+export async function einvoiceSymbolToday(
+  fyo: Fyo,
+  template: string | null | undefined,
+  series: string | null | undefined,
+  now: Date = new Date()
+): Promise<{ symbol: string | null; symbolYear: number | null }> {
+  const built = einvoiceSymbolFor(
+    template,
+    series,
+    await companyToday(fyo, now)
+  );
+  return built.symbol
+    ? { symbol: built.symbol, symbolYear: built.year }
+    : { symbol: null, symbolYear: null };
 }
 
 /**
@@ -314,11 +349,20 @@ async function snapshotNow(doc: Doc): Promise<string | null> {
         })) as Record<string, unknown>[]
       )[0] ?? {}
     : {};
+  // core r113 (the lead's (b)): the series takes the year of the
+  // invoice's own date (a credit note's: its own), and the block signs the
+  // symbol it prints; a pair that makes none keeps the series as stored.
+  const built = einvoiceSymbolFor(
+    on.template,
+    on.series,
+    calendarDay(doc.date)
+  );
   // Keys in a fixed order: the stored text is the same for the same values.
   return JSON.stringify({
     kind: original ? 'adjusting' : 'original',
     template: on.template,
-    series: on.series,
+    series: built.datedSeries ?? on.series,
+    symbol: built.symbol,
     seller: {
       name: str(print.companyName) ?? str(company.companyName),
       taxId: on.taxId,
@@ -377,6 +421,9 @@ function blockFrom(raw: string | null, doc: Doc): EInvoiceBlock | null {
     kind: s.kind,
     template: s.template ?? null,
     series: s.series ?? null,
+    // core r113: only when signed with one (a block from before keeps its
+    // shape, and its hash).
+    ...('symbol' in s ? { symbol: s.symbol ?? null } : {}),
     seller: {
       name: s.seller?.name ?? null,
       taxId: s.seller?.taxId ?? null,

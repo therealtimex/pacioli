@@ -458,7 +458,9 @@ let rec1: Any;
 const ADJ = (over: Record<string, Any> = {}) => ({
   kind: 'adjusting',
   template: '1',
-  series: '1C26TAA',
+  // core r113: the series with the credit note's own year; the symbol signed.
+  series: 'C26TAA',
+  symbol: '1C26TAA',
   seller: SELLER,
   buyer: BUYER,
   units: ['Unit'],
@@ -524,7 +526,9 @@ test('A/B: the approval that signed no block is stale; saved and approved again,
     {
       kind: 'adjusting',
       template: '1',
-      series: '1C26TAA',
+      // core r113: the series with the invoice's year, and the symbol signed.
+      series: 'C26TAA',
+      symbol: '1C26TAA',
       seller: SELLER,
       buyer: BUYER,
       original: ADJ().original,
