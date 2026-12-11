@@ -99,7 +99,7 @@ const keyWords = (line: LineDimensions) => {
  * the saved draft is checked again with its defaults (storedLineIssues).
  */
 export function repeatedLineIssues(
-  lines: (LineDimensions & { item: string })[],
+  lines: (LineDimensions & { item: string; donorRestriction?: string | null })[],
   table = 'items'
 ): FieldIssue[] {
   const first = new Map<string, number>();
@@ -109,6 +109,21 @@ export function repeatedLineIssues(
     const i = first.get(key);
     if (i === undefined) {
       first.set(key, j);
+      return;
+    }
+    // agent r219 S3 (the lead; Product/UX words-r220 C): lines of one item
+    // that differ only by donor restriction go on two invoices: a return
+    // matches lines by item, rate, centre and project, so it couldn't tell
+    // them apart.
+    const restrictionOf = (l: { donorRestriction?: string | null }) => l.donorRestriction?.trim() || null;
+    const a = restrictionOf(lines[i]);
+    const b = restrictionOf(line);
+    if ((a ?? '').toLowerCase() !== (b ?? '').toLowerCase()) {
+      const side = (r: string | null) => (r ? `the gift with "${r}"` : 'the one without a restriction');
+      issues.push({
+        field: `${table}[${j}].item`,
+        message: `Item "${line.item}" is on line ${i + 1} already, with the same cost centre and project but another donor restriction. Lines of one item can't differ by donor restriction alone. Put ${side(a)} and ${side(b)} on two invoices. Nothing was saved.`,
+      });
       return;
     }
     issues.push({

@@ -41,10 +41,13 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import type { DocValueMap } from 'fyo/core/types';
 import { withDbTransaction } from 'models/dbTransaction';
 import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import { Money } from 'pesa';
-import { AgentToolError, FieldIssue, fieldError, validationError } from '../errors';
+import { AgentToolError, FieldIssue, fieldError, toAgentToolError, validationError } from '../errors';
+import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
+import { ModelNameEnum } from 'models/types';
 import {
   PURCHASE_INVOICE,
   SALES_INVOICE,
@@ -82,6 +85,25 @@ const creditNoteInput = s.object({
             max: 10000,
             description:
               'Invoice line number (1 = first line). Required only when the item is on more than one line of the invoice.',
+          })
+        ),
+        // #90 (agent r220; verifier-2's core2 r169d S3, the lead; Product/UX
+        // words-r220 A).
+        donorRestriction: s.optional(
+          s.nullable(
+            s.string({
+              max: 140,
+              description:
+                "#90, a US nonprofit pack company only: the donor restriction this returned part takes from. Leave it out unless a refusal's way out says to set it, or what's left of the restriction can't take the return (list_donor_restrictions). Omitted: the invoice line's own. null: none, so the refund comes from net assets without donor restrictions. Matched whatever its case. For a line without a restriction, leave it out. To take only part of it from the restriction, give restrictedAmount.",
+            })
+          )
+        ),
+        // #90 (agent r220; the lead's call, words-r220 D).
+        restrictedAmount: s.optional(
+          s.money({
+            positive: true,
+            description:
+              "#90: when what's left of the line's donor restriction can't take this line's whole return, the part of the return that takes from the restriction, before tax: the amount a refusal's way out names (\"Take at most 100.00 from it on this line\" → \"100.00\"). The tool splits the line in two: that amount takes from the restriction, exactly, and the rest of the line's return comes from net assets without donor restrictions. Only on a line with a restriction, and less than this line's return (quantity × rate).",
           })
         ),
       }),
@@ -131,6 +153,13 @@ async function remainingByLine(invoice: Doc, opts: { includeDrafts: boolean; exc
   return (invoice as Returnable).getReturnableByLine(opts);
 }
 
+/**
+ * #90 (agent r220): a returnable quantity as the tool takes quantities (6
+ * decimals): a split's restricted part is amount ÷ rate, unrounded, so the
+ * core's sum can read 0.49999999999999994.
+ */
+const shownQuantity = (q: number) => Math.max(Number(q.toFixed(6)), 0);
+
 /** A line's cost centre or project: '' and null are none. */
 const dim = (v: unknown) => (typeof v === 'string' && v ? v : null);
 
@@ -155,8 +184,12 @@ interface PlannedLine {
   /** #42: the invoice line's cost centre and project, which the note keeps. */
   costCenter: string | null;
   project: string | null;
-  /** #90 (core2 r169b): and its donor restriction. */
+  /** #90 (core2 r169b): and its donor restriction (agent r220: the part's). */
   donorRestriction: string | null;
+  /** #90 (agent r220): the input line this part is (lines[at]), or null. */
+  at: number | null;
+  /** #90 (agent r220): a split's restricted part: exactly this amount. */
+  amount?: Money;
 }
 
 /**
@@ -175,7 +208,9 @@ function checkMatches(doc: Doc, invoice: Doc, date: string, lines: PlannedLine[]
     if (Math.abs(Number(row.quantity) + line.quantity) > EPS) problems.push(`items[${i}].quantity is ${String(row.quantity)}`);
     if (!(row.rate as Money)?.eq(line.rate)) problems.push(`items[${i}].rate is ${moneyToString(row.rate)}`);
     const expected = roundLine(doc, line.rate.mul(-line.quantity));
-    if (!exact && !(row.amount as Money)?.eq(expected)) problems.push(`items[${i}].amount is ${moneyToString(row.amount)}, expected ${moneyToString(expected)}`);
+    if (!exact && !line.amount && !(row.amount as Money)?.eq(expected)) problems.push(`items[${i}].amount is ${moneyToString(row.amount)}, expected ${moneyToString(expected)}`);
+    // #90 (agent r220): a split's restricted part is exactly the amount given.
+    if (line.amount && !(row.amount as Money)?.eq(line.amount.neg())) problems.push(`items[${i}].amount is ${moneyToString(row.amount)}, expected ${moneyToString(line.amount.neg())}`);
     if ((row.tax || null) !== line.tax) problems.push(`items[${i}].tax is ${String(row.tax || null)}`);
     if (row.account !== line.account) problems.push(`items[${i}].account is ${String(row.account)}`);
     if (Number(row.itemDiscountPercent ?? 0) !== line.itemDiscountPercent) problems.push(`items[${i}].itemDiscountPercent is ${String(row.itemDiscountPercent)}`);
@@ -226,9 +261,14 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
   const rows = (invoice.items as Doc[]) ?? [];
 
   const remaining = await remainingByLine(invoice, { includeDrafts: true });
-  let wanted: { index: number; quantity: number }[];
+  // #90 (agent r220): a part of an invoice line, with the restriction it
+  // takes from (undefined: the line's own) and the input line it is.
+  let wanted: { index: number; quantity: number; restriction?: string | null; at: number | null; amount?: Money }[];
+  const restrictionNames = input.lines?.some((l) => l.donorRestriction)
+    ? ((await fyo.db.getAllRaw(ModelNameEnum.DonorRestriction, { fields: ['name'] })) as { name: string }[]).map((r) => r.name)
+    : [];
   if (!input.lines) {
-    wanted = remaining.map((q, index) => ({ index, quantity: q })).filter((w) => w.quantity > EPS);
+    wanted = remaining.map((q, index) => ({ index, quantity: q, at: null })).filter((w) => w.quantity > EPS);
     if (!wanted.length) {
       throw conflict(
         `invoice: everything on ${input.invoice} is already returned by credit notes (posted or drafted); nothing is left to return`,
@@ -260,6 +300,34 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
       } else {
         index = matches[0];
       }
+      // #90 (agent r220; words-r220 A, B1, B2): the restriction this part
+      // takes from: the line's own (omitted), none (null), or the line's
+      // own named in any case; another one is refused.
+      const own = dim(rows[index].donorRestriction);
+      let restriction: string | null | undefined = undefined;
+      if (line.donorRestriction === null) restriction = null;
+      else if (line.donorRestriction !== undefined) {
+        const asked = line.donorRestriction.trim();
+        const stored =
+          restrictionNames.find((n) => n === asked) ?? restrictionNames.find((n) => n.toLowerCase() === asked.toLowerCase());
+        if (!stored) {
+          throw fieldError(
+            `${path}.donorRestriction`,
+            `there is no donor restriction "${asked}". See list_donor_restrictions for the names. Nothing was saved.`,
+            'NOT_FOUND'
+          );
+        }
+        if (stored !== own) {
+          issues.push({
+            field: `${path}.donorRestriction`,
+            message: own
+              ? `line ${index + 1} of ${input.invoice} is a gift with the donor restriction "${own}"; its return takes from that restriction or from none (null), not from "${stored}". Nothing was saved.`
+              : `line ${index + 1} of ${input.invoice} names no restriction, so its return takes from none: leave donorRestriction out. Nothing was saved.`,
+          });
+          return;
+        }
+        restriction = stored;
+      }
       if (used.has(index)) {
         issues.push({ field: path, message: `invoice line ${index + 1} is returned twice; combine the lines` });
         return;
@@ -268,16 +336,54 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
       if (line.quantity > remaining[index] + EPS) {
         issues.push({
           field: `${path}.quantity`,
-          message: `${line.quantity} exceeds the ${Math.max(remaining[index], 0)} of "${line.item}" still returnable on line ${index + 1} of ${input.invoice} (posted and draft credit notes already return the rest)`,
+          message: `${line.quantity} exceeds the ${shownQuantity(remaining[index])} of "${line.item}" still returnable on line ${index + 1} of ${input.invoice} (posted and draft credit notes already return the rest)`,
         });
         return;
       }
-      wanted.push({ index, quantity: line.quantity });
+      // #90 (agent r220; the lead's call, words-r220 D): the most the
+      // restriction can take, as an amount; the tool splits the line. The
+      // restricted part is exact (its quantity is amount ÷ rate, unrounded);
+      // any rounding lands on the part without a restriction.
+      if (line.restrictedAmount !== undefined) {
+        const field = `${path}.restrictedAmount`;
+        const rate = rows[index].rate as Money;
+        const whole = roundLine(invoice, rate.mul(line.quantity));
+        const amount = fyo.pesa(line.restrictedAmount);
+        const refuse = (message: string) => issues.push({ field, message: `${message} Nothing was saved.` });
+        if (!own) {
+          refuse(`line ${index + 1} of ${input.invoice} has no donor restriction, so there's nothing to split. Leave restrictedAmount out.`);
+          return;
+        }
+        if (restriction === null) {
+          refuse('with donorRestriction null, the whole return already comes from net assets without donor restrictions. Give restrictedAmount or donorRestriction null, not both.');
+          return;
+        }
+        if (!amount.lt(whole)) {
+          refuse(
+            `${moneyToString(amount)} isn't less than this line's return, ${moneyToString(whole)} (${line.quantity} × ${moneyToString(
+              rate
+            )}). Leave restrictedAmount out to take it all from "${own}".`
+          );
+          return;
+        }
+        // 12 decimals: exact to the cent for a rate up to 10^9 (checkMatches
+        // refuses a part that isn't), and the quantities read cleanly.
+        const part = Number((amount.float / rate.float).toFixed(12));
+        wanted.push({ index, quantity: part, restriction: own, at: i, amount });
+        wanted.push({ index, quantity: Number((line.quantity - part).toFixed(12)), restriction: null, at: i });
+        return;
+      }
+      wanted.push({ index, quantity: line.quantity, restriction, at: i });
     });
   }
   if (issues.length) throw validationError(issues);
 
-  wanted.sort((a, b) => a.index - b.index);
+  // #90 (agent r220): each invoice line's first part, in invoice order, on
+  // the core's row; a split's other parts after them, as build appends them.
+  const firsts = new Set<number>();
+  const ordered = [...wanted].sort((a, b) => a.index - b.index || (a.at ?? 0) - (b.at ?? 0));
+  const head = ordered.filter((w) => !firsts.has(w.index) && firsts.add(w.index));
+  wanted = [...head, ...ordered.filter((w) => !head.includes(w))];
   const lines: PlannedLine[] = wanted.map((w) => {
     const row = rows[w.index];
     return {
@@ -291,7 +397,9 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
       itemDiscountPercent: Number(row.itemDiscountPercent ?? 0),
       costCenter: dim(row.costCenter),
       project: dim(row.project),
-      donorRestriction: dim(row.donorRestriction),
+      donorRestriction: w.restriction === undefined ? dim(row.donorRestriction) : w.restriction,
+      at: w.at,
+      ...(w.amount ? { amount: w.amount } : {}),
     };
   });
 
@@ -333,14 +441,35 @@ async function build(fyo: Fyo, invoice: Doc, date: string, lines: PlannedLine[])
     );
   }
 
-  const want = new Map(lines.map((l) => [l.index, l.quantity]));
+  // #90 (agent r220): an invoice line's first part on the core's row; a
+  // split's other parts are copies of that row, appended in plan order.
+  const want = new Map<number, PlannedLine>();
+  const extra: { k: number; line: PlannedLine }[] = [];
+  for (const l of lines) {
+    if (!want.has(l.index)) want.set(l.index, l);
+    else extra.push({ k: indexes.indexOf(l.index), line: l });
+  }
+  const copies = extra.map(({ k, line }) => {
+    const data = rows[k].getValidDict(true, true) as DocValueMap;
+    for (const f of ['name', 'idx', 'parent', 'parentSchemaName', 'parentFieldname']) delete data[f];
+    return { data, line };
+  });
   for (let k = rows.length - 1; k >= 0; k--) {
-    const quantity = want.get(indexes[k]);
-    if (quantity === undefined) {
+    const line = want.get(indexes[k]);
+    if (line === undefined) {
       await doc.remove('items', k);
-    } else if (Math.abs(Number(rows[k].quantity) + quantity) > EPS) {
-      await rows[k].set('quantity', -quantity);
+      continue;
     }
+    if (Math.abs(Number(rows[k].quantity) + line.quantity) > EPS) {
+      await rows[k].set('quantity', -line.quantity);
+    }
+    if (dim(rows[k].donorRestriction) !== line.donorRestriction) await rows[k].set('donorRestriction', line.donorRestriction);
+  }
+  for (const { data, line } of copies) {
+    await doc.append('items', data);
+    const row = (doc.items as Doc[]).at(-1)!;
+    await row.set('quantity', -line.quantity);
+    if (dim(row.donorRestriction) !== line.donorRestriction) await row.set('donorRestriction', line.donorRestriction);
   }
 
   await doc.set('date', dateFromISO(date));
@@ -398,7 +527,17 @@ export const createDraftCreditNote: WriteTool = {
     const before = checkMatches(doc, invoice, input.date, lines, exact);
     if (before.length) throw coreChanged(before, 'before saving; nothing was saved');
 
-    await doc.sync();
+    // #90 (agent r220): the core's restriction refusal at save, on the
+    // input line it is (a split's parts are rows of their own).
+    await doc.sync().catch((err: unknown) => {
+      if (!(err instanceof RestrictionError) || err.line === undefined || !err.field) throw err;
+      const at = lines[err.line]?.at;
+      const mapped = toAgentToolError(err);
+      throw new AgentToolError(mapped.code, mapped.message, {
+        ...(mapped.details ?? {}),
+        field: at === null || at === undefined ? `items[${err.line}].${err.field}` : `lines[${at}].${err.field}`,
+      });
+    });
     const name = doc.name as string;
     await call.attach(schemaName, name);
 
