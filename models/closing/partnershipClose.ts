@@ -78,18 +78,29 @@ export async function isPartnerAccount(fyo: Fyo, account: string) {
   return (await partnerAccountKind(fyo, account)) !== null;
 }
 
-/** Refuses (CLOSING_PARTNERS_MISSING) when no partners are recorded by `toDate`. */
+/**
+ * Refuses (CLOSING_PARTNERS_MISSING) when no partners are recorded by
+ * `toDate`. core r121 (Product/UX r120 S3): when they are recorded only
+ * from a later day, the words say how to record them from an earlier one;
+ * a change is never dated before the latest, so the way is to withdraw.
+ */
 export async function assertPartnersRecorded(
   fyo: Fyo,
   toDate: string
 ): Promise<PartnerChange[]> {
   const changes = partnerChanges(await partnerShareHistory(fyo));
   const first = changes[0]?.effectiveFrom ?? null;
-  if (!first || first > toDate)
+  if (!first)
     throw new PartnershipCloseRefusal(
       'CLOSING_PARTNERS_MISSING',
       `This partnership has no partners recorded for the year to ${toDate}, so the year's result has no one to go to. The owner records the partners and their shares first. Nothing was drafted.`,
       { field: 'toDate' }
+    );
+  if (first > toDate)
+    throw new PartnershipCloseRefusal(
+      'CLOSING_PARTNERS_MISSING',
+      `This partnership's partners are recorded from ${first}, so the year to ${toDate} has no one for its result to go to. The owner records them from that year's start first: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day. Nothing was drafted.`,
+      { field: 'toDate', recordedFrom: first }
     );
   return changes;
 }

@@ -150,7 +150,11 @@ export function partnersYearClosedWords(
   const cancelCloses = one
     ? 'cancels the close'
     : 'cancels those closes, the latest first';
-  const closeAgain = one ? 'closes the year again' : 'closes the years again';
+  // core r121 (Product/UX r120 S4): several years close again the earliest
+  // first; closing a year after a later one is closed is refused again.
+  const closeAgain = one
+    ? 'closes the year again'
+    : 'closes the years again, the earliest first';
   const head = one
     ? `${label} is dated ${date}, in the year to ${closedYears[0]}, which is closed. Its close moved the year's result`
     : `${label} is dated ${date}, and the years to ${list(

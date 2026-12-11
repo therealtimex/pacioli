@@ -387,7 +387,7 @@ test('core r120 (core-dev-2’s cost S4): partnersClosedYears’ answers, pinned
   t.end();
 });
 
-test('two closed years (2024 and 2025): a 2024 entry names both, the latest close first; a cancel the same', async (t) => {
+test('two closed years (2024 and 2025): a 2024 entry names both, the latest close first, then the earliest first again (core r121, Product/UX r120 S4); a cancel the same', async (t) => {
   const h = await company('partnership', false, '2024');
   await shares(h, '2024-01-01');
   // core r120 (core-verify r85 S4-3): a 2023 entry, posted before the closes.
@@ -418,14 +418,14 @@ test('two closed years (2024 and 2025): a 2024 entry names both, the latest clos
     (await caught(late.submit()))?.message,
     `Journal Entry ${String(
       late.name
-    )} is dated 2024-06-30, and the years to 2024-12-31 and 2025-12-31 are closed. Their closes moved each year's result and the partners' drawings into their capital by their shares, and this entry would change them afterwards, so it can't be posted. If it belongs to that year, an approver cancels those closes, the latest first, approves this entry, then closes the years again. If its date is wrong, date it correctly and ask for approval again. Nothing was posted.`,
+    )} is dated 2024-06-30, and the years to 2024-12-31 and 2025-12-31 are closed. Their closes moved each year's result and the partners' drawings into their capital by their shares, and this entry would change them afterwards, so it can't be posted. If it belongs to that year, an approver cancels those closes, the latest first, approves this entry, then closes the years again, the earliest first. If its date is wrong, date it correctly and ask for approval again. Nothing was posted.`,
     'posting: both years, the latest close first'
   );
   t.equal(
     (await caught(old.cancel()))?.message,
     `Journal Entry ${String(
       old.name
-    )} is dated 2024-03-01, and the years to 2024-12-31 and 2025-12-31 are closed. Their closes moved each year's result and the partners' drawings into their capital by their shares, and cancelling this would change them afterwards, so it can't be cancelled. An approver cancels those closes, the latest first, cancels this, then closes the years again. Nothing was cancelled.`,
+    )} is dated 2024-03-01, and the years to 2024-12-31 and 2025-12-31 are closed. Their closes moved each year's result and the partners' drawings into their capital by their shares, and cancelling this would change them afterwards, so it can't be cancelled. An approver cancels those closes, the latest first, cancels this, then closes the years again, the earliest first. Nothing was cancelled.`,
     'cancelling: the same'
   );
   const earlier = await je(
@@ -507,10 +507,14 @@ test('core r120 (core-verify r85 S4-3; Product/UX words-r120): books from 2025, 
   // The year it falls in can be closed in books that start in 2025 once the
   // partners are recorded for it (closing it first says so:
   // CLOSING_PARTNERS_MISSING).
-  t.equal(
-    (await caught(close(h, '2024-12-31')))?.code,
-    'CLOSING_PARTNERS_MISSING',
-    'no partners for 2024 yet: closing it says so'
+  const missing = await caught(close(h, '2024-12-31'));
+  t.deepEqual(
+    [missing?.code, missing?.message],
+    [
+      'CLOSING_PARTNERS_MISSING',
+      "This partnership's partners are recorded from 2025-01-01, so the year to 2024-12-31 has no one for its result to go to. The owner records them from that year's start first: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day. Nothing was drafted.",
+    ],
+    'no partners for 2024 yet: closing it says how to record them earlier (core r121, Product/UX r120 S3)'
   );
   await withdrawPartnerShares(h, {
     change: String(from2025.actionId),
