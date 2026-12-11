@@ -271,6 +271,11 @@ export interface Distribution {
   amount: bigint;
   kind: 'cash' | 'property' | 'stock';
   party: string | null;
+  /**
+   * tools r159 (Product/UX words-r159 S3): why no shareholder is named:
+   * the entry names several, or none.
+   */
+  unnamed?: 'many' | 'none';
   referenceType: string;
   referenceName: string;
   /**
@@ -298,44 +303,69 @@ function distributionAccounts(chart: CorpChart) {
  * payable that names the shareholder). Until core r109 a journal line on
  * an equity account takes no party (journalParty.ts); the lead's decision
  * (r153) lets Shareholder Distributions name one, read first. Two or more
- * parties: none (listed, never guessed).
+ * parties: 'many' (listed with why, never guessed); none: absent.
+ * tools r159 (core2 r141): only the entry's credit rows count: the
+ * declaration's (or the shareholder's own payment's) side. A payment to
+ * another shareholder in the same entry is a debit to the payable, so
+ * "B declares 1,000 and pays A 700" names B, not nobody.
  */
 async function entryParties(
   fyo: Fyo,
-  refs: string[]
-): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+  refs: string[],
+  shareholders: ReadonlySet<string>,
+  isEquity: (account: string) => boolean
+): Promise<Map<string, string | 'many'>> {
+  const out = new Map<string, string | 'many'>();
   if (!refs.length) return out;
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['referenceType', 'referenceName', 'party'],
+    fields: ['referenceType', 'referenceName', 'party', 'credit', 'account'],
     filters: { reverted: false, referenceName: ['in', [...new Set(refs)]] },
   })) as Record<string, unknown>[];
   const seen = new Map<string, Set<string>>();
   for (const r of rows) {
-    if (!r.party) continue;
+    if (!r.party || !(Number(r.credit ?? 0) > 0)) continue;
+    // Product/UX r159 S2-1: an equity credit (a shareholder paying a
+    // distribution back) is its own movement, named on its own line: it
+    // never makes the declaration's shareholder ambiguous.
+    if (isEquity(String(r.account))) continue;
+    // Product/UX words-r159 case 1: with shareholders recorded, only they
+    // count: a supplier on the same entry is neither named nor ambiguous.
+    if (shareholders.size && !shareholders.has(String(r.party))) continue;
     const k = `${String(r.referenceType)}\u0000${String(r.referenceName)}`;
     seen.set(k, (seen.get(k) ?? new Set()).add(String(r.party)));
   }
-  for (const [k, ps] of seen) if (ps.size === 1) out.set(k, [...ps][0]);
+  for (const [k, ps] of seen) out.set(k, ps.size === 1 ? [...ps][0] : 'many');
   return out;
 }
 
 /**
- * "Riley Chen 1200.00 declared 2025-12-18; 500.00 declared 2025-12-20": what
- * is still owed, per shareholder and declaration day (Product/UX r154 S4).
+ * "Riley Chen 1200.00 declared 2025-12-18; 500.00 declared 2025-12-20
+ * (JE-0007): the entry names more than one shareholder, so the preparer
+ * assigns it": what is still owed, per shareholder and declaration day
+ * (Product/UX r154 S4); one with no shareholder, by its entry and why
+ * (tools r159, Product/UX words-r159 S3).
  */
 function owedWords(rows: readonly Distribution[]): string {
   const by = new Map<string, bigint>();
+  // An unnamed one is kept apart by its entry, to say which and why.
   for (const d of rows) {
-    const id = `${d.party ?? ''}\u0000${d.date}`;
+    const id = d.party
+      ? `${d.party}\u0000${d.date}\u0000\u0000`
+      : `\u0000${d.date}\u0000${d.referenceName}\u0000${d.unnamed ?? 'none'}`;
     by.set(id, (by.get(id) ?? 0n) + d.amount);
   }
   return [...by]
     .map(([id, cents]) => {
-      const [party, date] = id.split('\u0000');
-      return `${party ? `${party} ` : ''}${formatOwnerAmount(
+      const [party, date, ref, why] = id.split('\u0000');
+      const head = `${party ? `${party} ` : ''}${formatOwnerAmount(
         cents
       )} declared ${date}`;
+      // tools r159 (Product/UX words-r159 S3): where, and why unnamed.
+      return party
+        ? head
+        : `${head} (${ref}): the entry names ${
+            why === 'many' ? 'more than one shareholder' : 'no shareholder'
+          }, so the preparer assigns it`;
     })
     .join('; ');
 }
@@ -550,6 +580,17 @@ function m1Of(
  * check and the K-1s agree. `chart`: corpChart(fyo, [PAGE1_FIELD, L_FIELD]),
  * read here when null.
  */
+/** A distribution's shareholder, or why there's none (tools r159). */
+function partyOf(
+  p: string | 'many' | null
+): Pick<Distribution, 'party' | 'unnamed'> {
+  return p === 'many'
+    ? { party: null, unnamed: 'many' }
+    : p === null
+    ? { party: null, unnamed: 'none' }
+    : { party: p };
+}
+
 export async function yearDistributions(
   fyo: Fyo,
   chartOrNull: CorpChart | null,
@@ -569,7 +610,9 @@ export async function yearDistributions(
   );
   const entryParty = await entryParties(
     fyo,
-    moves.filter((m) => !m.party).map((m) => m.referenceName)
+    moves.filter((m) => !m.party).map((m) => m.referenceName),
+    new Set((await shareholdingHistory(fyo)).map((r) => r.party)),
+    (account) => chart.get(account)?.rootType === 'Equity'
   );
   const distributions: Distribution[] = [];
   const stockMoves: Distribution[] = [];
@@ -586,10 +629,11 @@ export async function yearDistributions(
       account: m.account,
       amount: cents,
       kind: m.kind,
-      party:
+      ...partyOf(
         m.party ??
-        entryParty.get(`${m.referenceType}\u0000${m.referenceName}`) ??
-        null,
+          entryParty.get(`${m.referenceType}\u0000${m.referenceName}`) ??
+          null
+      ),
       referenceType: m.referenceType,
       referenceName: m.referenceName,
     };

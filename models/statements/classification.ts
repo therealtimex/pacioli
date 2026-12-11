@@ -320,6 +320,11 @@ const EQUITY_BY_NAME: Record<string, EquityClass> = {
   'Dividends Paid': eq('retainedEarnings', 'distributions'),
   'Opening Balance Equity': eq('otherEquity', 'other'),
   'Retained Earnings': eq('retainedEarnings', 'other'),
+  // #100 P1 (core r115): a partnership's (models/partnership/accounts.ts).
+  // Drawings are in the capital component, as a sole proprietor's draws
+  // (#49), so a close into the partners' capital closes them with it.
+  "Partners' Capital": eq('capital', 'contributions'),
+  "Partners' Drawings": eq('capital', 'distributions'),
   // India: capital is under Liabilities
   'Capital Account': eq('capital', 'contributions'),
   'Shareholders Funds': eq('capital', 'contributions'),
