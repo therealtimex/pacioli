@@ -6,7 +6,7 @@
  * owner fixes it; nothing is sent for approval.
  *
  * Product/UX's cases: no series; no template or series; a pair breaking
- * Art. 4; the series set after the draft's last save (asked again without
+ * the symbol rule; the series set after the draft's last save (asked again without
  * a save: no refusal); a draft saved with a series, then the series
  * cleared (refused); a series stored with its year (before core r113): no
  * refusal; a credit note with no series; e-invoicing off, or dated before
@@ -174,7 +174,7 @@ test('no series: refused in words, naming the invoice; nothing sent for approval
   );
   t.equal(
     String(e?.message),
-    `Sales invoice ${si} would be issued as an e-invoice, but no series (ký hiệu) is set, so it has no symbol (Circular 91/2026 Art. 4: a one-digit template, then the series with the invoice’s year). It can’t be issued as it stands, so an approval now would do nothing: the owner sets the series in Settings, under E-invoices (Vietnam); then ask for approval again. Nothing was sent for approval.`,
+    `Sales invoice ${si} would be issued as an e-invoice, but no series (ký hiệu) is set, so it has no symbol (Circular 91/2026: a one-digit template, then the series with the invoice’s year). It can’t be issued as it stands, so an approval now would do nothing: the owner sets the series in Settings, under E-invoices (Vietnam); then ask for approval again. Nothing was sent for approval.`,
     'the words'
   );
   t.equal(await requests(si), 0, 'no approval record');
@@ -200,7 +200,7 @@ test('a draft saved with a series, then the series cleared: refused', async (t) 
   t.end();
 });
 
-test('no template or series; a pair breaking Art. 4: refused, each in its words', async (t) => {
+test('no template or series; a pair breaking the symbol rule: refused, each in its words', async (t) => {
   await direct({ einvoiceTemplate: '', einvoiceSeries: '' });
   const a = await draft('2026-06-12');
   const ea = await refused(a);
@@ -225,7 +225,7 @@ test('no template or series; a pair breaking Art. 4: refused, each in its words'
   );
   t.ok(
     String(eb?.message).includes(
-      `Sales invoice ${b} would be issued as an e-invoice, but its template 0 and series CTAA don’t make a symbol: the template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026 Art. 4)`
+      `Sales invoice ${b} would be issued as an e-invoice, but its template 0 and series CTAA don’t make a symbol: the template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026)`
     ) && String(eb?.message).includes('the owner corrects them in Settings'),
     `in words: ${eb?.message}`
   );
