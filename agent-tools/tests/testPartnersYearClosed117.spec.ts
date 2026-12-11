@@ -29,6 +29,7 @@ import {
   draftClosingEntries,
   planYearEndClosing,
 } from 'models/closing/yearEnd';
+import { partnersClosedYears } from 'models/closing/partnersYearClosed';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -322,6 +323,48 @@ test('the same payment dated in the open year posts; cancelling the close (never
     await submitted(f, draft),
     'the 2025-12-20 payment posts once 2025 is open'
   );
+  t.end();
+});
+
+test('core r120 (core-dev-2’s cost S4): partnersClosedYears’ answers, pinned before its queries change', async (t) => {
+  const h = await company('partnership', false, '2024');
+  await shares(h, '2024-01-01');
+  await je(h, '2024-03-01', [
+    ['Bank', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+  const y24 = await close(h, '2024-12-31');
+  await je(h, '2025-03-01', [
+    ['Bank', 2000, 0],
+    ['Sales', 0, 2000],
+  ]);
+  // A drafted (unposted) 2025 close: not counted.
+  const plan = await planYearEndClosing(h, { toDate: '2025-12-31' });
+  const [draftName] = await draftClosingEntries(h, plan);
+  const years = async () => [
+    await partnersClosedYears(h, '2023-06-30'),
+    await partnersClosedYears(h, '2024-12-31'),
+    await partnersClosedYears(h, '2025-01-01'),
+  ];
+  t.deepEqual(
+    await years(),
+    [['2024-12-31'], ['2024-12-31'], []],
+    'one posted close; the drafted one not counted; the year-end day itself counts'
+  );
+  const draft = await h.doc.getDoc(ModelNameEnum.JournalEntry, draftName);
+  await draft.submit();
+  t.deepEqual(
+    await years(),
+    [
+      ['2024-12-31', '2025-12-31'],
+      ['2024-12-31', '2025-12-31'],
+      ['2025-12-31'],
+    ],
+    'both posted: every year from the date on, sorted'
+  );
+  await draft.cancel();
+  await y24.cancel();
+  t.deepEqual(await years(), [[], [], []], 'both cancelled: none');
   t.end();
 });
 
