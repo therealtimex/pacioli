@@ -1431,6 +1431,21 @@ export default language({
     'einvSettings.preview.noSeries': 'Brak serii: faktury nie mają symbolu, dopóki nie zostanie ustawiona.',
     'einvSettings.preview.noTemplate': 'Brak szablonu: faktury nie mają symbolu, dopóki nie zostanie ustawiony.',
     'einvSettings.preview.nothingYet': 'Nic nie zostało jeszcze zapisane.',
+    // issue 120 SG5: a Singapore company's UEN and GST registration number.
+    'sgIds.title': 'UEN i numer rejestracji GST (Singapur)',
+    'sgIds.uen': 'UEN',
+    'sgIds.uenHelp':
+      'Unikalny numer podmiotu (Unique Entity Number) firmy, nadany przez ACRA.',
+    'sgIds.gst': 'Numer rejestracji GST',
+    'sgIds.gstHelp':
+      'Często taki sam jak UEN. Zostaw puste, jeśli firma nie jest zarejestrowana do GST.',
+    'sgIds.warn.SG_UEN_SHAPE':
+      'Zapisano, ale to nie wygląda na UEN: ma on 9 lub 10 liter i cyfr i kończy się literą, np. 201888888A. Sprawdź go w rejestrze ACRA BizFile firmy.',
+    'sgIds.warn.SG_GST_NUMBER_SHAPE':
+      'Zapisano, ale to nie wygląda na numer rejestracji GST: zwykle jest to UEN firmy albo numer taki jak M21234567K. Sprawdź pismo firmy o rejestracji GST.',
+    'sgIds.save': 'Zapisz',
+    'sgIds.saved': 'Zapisano.',
+    'sgIds.unchanged': 'Nic się nie zmieniło: to są już zapisane numery.',
     'einv.symbolCheckOwner': 'Sprawdź wzór i serię u dostawcy, zanim faktury zostaną zatwierdzone.',
     'einv.sandbox': 'To konto testowe dostawcy: nic, co tu wystawiono, nie jest prawdziwą fakturą.',
     'einv.counts': 'E-faktury według stanu',

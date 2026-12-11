@@ -1365,6 +1365,20 @@ export default language({
     'einvSettings.preview.noSeries': 'No series: invoices print no symbol until one is set.',
     'einvSettings.preview.noTemplate': 'No template: invoices print no symbol until one is set.',
     'einvSettings.preview.nothingYet': 'Nothing is saved yet.',
+    // issue 120 SG5: a Singapore company's UEN and GST registration number.
+    'sgIds.title': 'UEN and GST registration number (Singapore)',
+    'sgIds.uen': 'UEN',
+    'sgIds.uenHelp': "The company's Unique Entity Number, as ACRA issued it.",
+    'sgIds.gst': 'GST registration number',
+    'sgIds.gstHelp':
+      "Often the same as the UEN. Leave it empty if the company isn't GST-registered.",
+    'sgIds.warn.SG_UEN_SHAPE':
+      "Saved, but this doesn't look like a UEN: one is 9 or 10 letters and digits ending in a letter, such as 201888888A. Check it against the company's ACRA BizFile record.",
+    'sgIds.warn.SG_GST_NUMBER_SHAPE':
+      "Saved, but this doesn't look like a GST registration number: it is usually the company's UEN, or a number such as M21234567K. Check the company's GST registration letter.",
+    'sgIds.save': 'Save',
+    'sgIds.saved': 'Saved.',
+    'sgIds.unchanged': 'Nothing changed: these are the numbers already saved.',
     'einv.symbolCheckOwner': 'Check the template and series with your provider before invoices are approved.',
     'einv.sandbox': "This is the provider's test account: nothing issued here is a real invoice.",
     'einv.counts': 'E-invoices by state',

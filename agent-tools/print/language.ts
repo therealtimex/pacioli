@@ -20,6 +20,9 @@ const OWN_TAX_ID: Record<
   vn: { name: 'MST', language: 'vi', en: 'Tax code' },
   poland: { name: 'NIP', language: 'pl', en: 'Tax ID' },
   pl: { name: 'NIP', language: 'pl', en: 'Tax ID' },
+  // #120 SG5: Singapore's is the UEN, used in English.
+  singapore: { name: 'UEN', language: 'en', en: 'Tax ID' },
+  sg: { name: 'UEN', language: 'en', en: 'Tax ID' },
 };
 /** The print language's word, for a country with no name of its own. */
 const TAX_ID: Record<PrintLanguage, string> = {
