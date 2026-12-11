@@ -76,6 +76,7 @@ import {
   DISTRIBUTIONS_PAYABLE_WORDS,
   carriedBeyond,
   equityMovements,
+  tradeRoles,
   openingEntryRowsOn,
   paidFromOpening,
   placeAccount,
@@ -1024,52 +1025,10 @@ export async function form1120Summary(
     return never;
   };
   const tradeWords = async (party: string) => {
-    const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Party, {
-      fields: ['role'],
-      filters: { name: party },
-    })) as Record<string, unknown>[];
-    // core2 r157 (Product/UX on tools r165, verifier-2's r164 S4-2; one
-    // rule with the Form 1120-S): a submitted, uncancelled invoice dated
-    // in the tax year, or one of any earlier date still open at the
-    // year's end (the party's trade account still owing that way then).
-    const invoiced = async (
-      schema: string,
-      owing: 'Payable' | 'Receivable'
-    ) => {
-      const dates = (
-        (await fyo.db.getAllRaw(schema, {
-          fields: ['date'],
-          filters: { party, submitted: true, cancelled: false } as never,
-        })) as Record<string, unknown>[]
-      ).map((r) => new Date(String(r.date)).toISOString().slice(0, 10));
-      if (dates.some((d) => d >= fromDate && d <= toDate)) return true;
-      if (!dates.some((d) => d < fromDate)) return false;
-      const trade = [...chart.values()]
-        .filter((x) => x.accountType === owing)
-        .map((x) => x.name);
-      if (!trade.length) return false;
-      let open = 0n;
-      for (const r of (await fyo.db.getAllRaw(
-        ModelNameEnum.AccountingLedgerEntry,
-        {
-          fields: ['date', 'debit', 'credit'],
-          filters: { reverted: false, party, account: ['in', trade] },
-        }
-      )) as Record<string, unknown>[]) {
-        if (new Date(String(r.date)).toISOString().slice(0, 10) > toDate)
-          continue;
-        const d = toCents(fyo.pesa(String(r.debit ?? 0)).round(2));
-        const c = toCents(fyo.pesa(String(r.credit ?? 0)).round(2));
-        open += owing === 'Payable' ? c - d : d - c;
-      }
-      return open > 0n;
-    };
-    const supplier =
-      row?.role === 'Supplier' ||
-      (await invoiced(ModelNameEnum.PurchaseInvoice, 'Payable'));
-    const customer =
-      row?.role === 'Customer' ||
-      (await invoiced(ModelNameEnum.SalesInvoice, 'Receivable'));
+    // core2 r157: the one rule, shared with the Form 1120-S (tools-dev).
+    const roles = await tradeRoles(fyo, party, { fromDate, toDate });
+    const supplier = roles.includes('supplier');
+    const customer = roles.includes('customer');
     return supplier && customer
       ? ', a supplier and a customer in these books,'
       : supplier

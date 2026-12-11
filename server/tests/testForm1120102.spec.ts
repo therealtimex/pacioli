@@ -34,6 +34,7 @@ import {
   equityMovements,
   paidFromOpening,
   splitByWeight,
+  tradeRoles,
 } from 'agent-tools/forms/usLines';
 import {
   defaultCorpKey,
@@ -3291,6 +3292,17 @@ test('#102 part 2 (r157; Product/UX on tools r165, one rule with the 1120-S): a 
       [' was paid 500.00 from Dividends'],
     ],
     'an old settled invoice: neither; an old one still open: a supplier; one in the year: a supplier; Both with no invoice: neither'
+  );
+  const span = { fromDate: '2025-01-01', toDate: '2025-12-31' };
+  t.deepEqual(
+    [
+      await tradeRoles(F, parties.settled, span),
+      await tradeRoles(F, parties.open, span),
+      await tradeRoles(F, parties.inYear, span),
+      await tradeRoles(F, parties.none, span),
+    ],
+    [[], ['supplier'], ['supplier'], []],
+    'the shared helper tradeRoles (the 1120-S calls it too)'
   );
   t.end();
 });
