@@ -554,10 +554,10 @@ function unreadCitations(text: string): string[] {
   const found: string[] = [];
   // The article first: "Art. 5 of (the) Circular 91/2026", "Điều 5 (của)
   // Thông tư 91/2026", "art. 5 okólnika (nr) 91/2026" (core r129, the
-  // Polish genitive); only directly before, so another instrument's
+  // Polish genitive; core r130: with or without its diacritic); only directly before, so another instrument's
   // article ("Decree 254/2026 Art. 12, Circular 91/2026") isn't read as one.
   const before = new RegExp(
-    `${art}${list}\\s+(?:of\\s+(?:the\\s+)?|của\\s+)?(?=(?:Circular|Thông tư|TT|okólnik\\w*)\\s*(?:số\\s*|nr\\s*)?91\\b|91\\/2026)`,
+    `${art}${list}\\s+(?:of\\s+(?:the\\s+)?|của\\s+)?(?=(?:Circular|Thông tư|TT|ok[óo]lnik\\w*)\\s*(?:số\\s*|nr\\s*)?91\\b|91\\/2026)`,
     'gi'
   );
   for (const r of s.matchAll(before)) if (unread(r)) found.push(r[0].trim());
