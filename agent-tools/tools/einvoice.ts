@@ -29,7 +29,6 @@ import {
   HeldIssue,
   heldIssuesOf,
   refusedSettingsSeries,
-  signedSymbolSeries,
   IssueRecord,
   listIssues,
   NotIssuedReason,
@@ -112,8 +111,9 @@ export function noSymbolText(
     : `then this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval`;
   if (pair && typeof pair.symbol === 'string') {
     // core r118 (#114 option B; words-r118, Product/UX's S4s): signed
-    // before core r116c with a series today's checks refuse. The series is
-    // quoted as it sits in the symbol; no stale sentence (nothing in
+    // before core r116c with a series today's checks refuse. core's
+    // sentences quote the series as it sits in the symbol (X26TAA: the
+    // template dropped); no stale sentence (nothing in
     // Settings caused this). Settings still holding a refused series: the
     // owner corrects it first, or the new one is refused too.
     const still = refusedSettingsSeries(now);
@@ -132,7 +132,7 @@ export function noSymbolText(
       pair.symbol
     }, and today's checks refuse its series. ${symbolIssueSentences(
       issues.filter((i): i is SymbolIssue => i !== 'seriesYear'),
-      signedSymbolSeries(pair)
+      pair.symbol
     )} It won't be sent with that symbol. To issue the sale: ${how}.`;
   }
   if (issues.includes('seriesYear')) {

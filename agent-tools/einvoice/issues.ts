@@ -282,20 +282,6 @@ export function heldIssuesOf(snapshot: unknown, date: unknown): HeldIssue[] {
 }
 
 /**
- * core r118 (Product/UX S4-1 on words-r118): the series as it sits in a
- * signed symbol (1X26TAA: X26TAA), the one form the owner reads.
- */
-export function signedSymbolSeries(pair: {
-  template: string | null;
-  symbol?: string | null;
-}): string | null {
-  const symbol = pair.symbol;
-  if (typeof symbol !== 'string') return null;
-  const t = pair.template?.trim() ?? '';
-  return t && symbol.startsWith(t) ? symbol.slice(t.length) : symbol;
-}
-
-/**
  * core r118 (Product/UX S4-2): Settings' series when today's letter checks
  * still refuse it (saved before core r116c), else null: a new invoice
  * drafted under it would be refused too, so the owner corrects it first.
@@ -817,7 +803,8 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
     }
     // core r118 (#114 option B): a record queued before the hold, never
     // sent, under a signed symbol today's checks refuse: refused here. One
-    // sent before (`lookupFirst`) is looked up first, as ever.
+    // sent before (`lookupFirst`) is looked up first, as ever, and refused
+    // only if the provider has none (below).
     const refusedSymbol = lookupFirst
       ? null
       : await refusedSignedSymbol(fyo, queued.invoice);
@@ -859,6 +846,28 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
     );
   let sent = false;
   if (outcome.status === 'not-found') {
+    // core r118: sent before, found nowhere at the provider: never sent
+    // again under a signed symbol today's checks refuse.
+    const refusedAfterLookup = lookupFirst
+      ? await deps.enqueue(() => refusedSignedSymbol(fyo, rec.invoice))
+      : null;
+    if (refusedAfterLookup) {
+      const looked = rec;
+      await deps.enqueue(() =>
+        update(
+          fyo,
+          looked,
+          {
+            status: 'refused',
+            errorCode: 'PACIOLI_SERIES_REFUSED',
+            errorMessage: refusedAfterLookup,
+          },
+          'not-sent',
+          { code: 'PACIOLI_SERIES_REFUSED', afterLookup: 'not-found' }
+        )
+      );
+      return;
+    }
     sent = true;
     if (lookupFirst) {
       const looked = rec;
