@@ -550,7 +550,7 @@ test('the view: the tool’s answer for the owner; a bad query 400', async (t) =
   );
 });
 
-test('tools r148 (issue 114, from core r102): the symbol as printed, Circular 91/2026 Art. 4: the template once', async (t) => {
+test('tools r148 (issue 114, from core r102): the symbol as printed, Circular 91/2026: the template once', async (t) => {
   const { einvoiceSymbol } = await import('../einvoice/request');
   t.deepEqual(
     [
@@ -566,7 +566,7 @@ test('tools r148 (issue 114, from core r102): the symbol as printed, Circular 91
   t.end();
 });
 
-test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art. 4 has no symbol and says why; what is sent is the stored pair', async (t) => {
+test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 has no symbol and says why; what is sent is the stored pair', async (t) => {
   const {
     einvoiceSymbolOf,
     SYMBOL_ISSUE_TEXT,
@@ -582,7 +582,7 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
     [
       null,
       `${SYMBOL_ISSUE_TEXT.templateDigit} ${SYMBOL_CHECK_TEXT}`,
-      `The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4). ${SYMBOL_CHECK_TEXT}`,
+      `The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026). ${SYMBOL_CHECK_TEXT}`,
     ],
     'tools r151: none; one fault as before; a wrong template and a short series in one sentence'
   );
@@ -641,7 +641,7 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
         ['templateMissing', 'seriesLength'],
         // tools r151 (Product/UX r150 S4): both faults in one sentence,
         // the rule cited once.
-        `No template (mẫu số) is set and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year). ${SYMBOL_CHECK_TEXT}`,
+        `No template (mẫu số) is set and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026: a one-digit template, then the series with each invoice’s year). ${SYMBOL_CHECK_TEXT}`,
       ],
       'no template and a seven-letter series: both faults, in order, then whom to check with and where the pair is set'
     );
@@ -693,7 +693,7 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
   t.end();
 });
 
-test('core r107 (#114, tools r149): Settings refuse a template/series pair that breaks Circular 91/2026 Art. 4 at save, in words; the old way (1C26TBB beside 1) still saves; a stored pair never blocks other settings', async (t) => {
+test('core r107 (#114, tools r149): Settings refuse a template/series pair that breaks Circular 91/2026 at save, in words; the old way (1C26TBB beside 1) still saves; a stored pair never blocks other settings', async (t) => {
   const pair = async () => {
     const rows = (await fyo.db.getSingleValues(
       { fieldname: 'einvoiceTemplate', parent: 'AccountingSettings' },

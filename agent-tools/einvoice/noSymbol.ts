@@ -16,8 +16,8 @@ import { SYMBOL_ISSUE_TEXT, SymbolIssue } from 'models/einvoice/symbol';
 import { AgentToolError } from '../errors';
 import { HeldIssue, heldIssuesOf } from './issues';
 
-const ART4 =
-  'Circular 91/2026 Art. 4: a one-digit template, then the series with the invoice’s year';
+const SYMBOL_RULE =
+  'Circular 91/2026: a one-digit template, then the series with the invoice’s year';
 const SETTINGS = 'in Settings, under E-invoices (Vietnam)';
 
 /** The fault in words, and what the owner sets. */
@@ -30,17 +30,17 @@ function faultOf(
   const noTemplate = issues.includes('templateMissing');
   if (noSeries && noTemplate)
     return {
-      fault: `no template (mẫu số) or series (ký hiệu) is set, so it has no symbol (${ART4})`,
+      fault: `no template (mẫu số) or series (ký hiệu) is set, so it has no symbol (${SYMBOL_RULE})`,
       fix: 'sets both',
     };
   if (noSeries)
     return {
-      fault: `no series (ký hiệu) is set, so it has no symbol (${ART4})`,
+      fault: `no series (ký hiệu) is set, so it has no symbol (${SYMBOL_RULE})`,
       fix: 'sets the series',
     };
   if (noTemplate && issues.length === 1)
     return {
-      fault: `no template (mẫu số) is set, so it has no symbol (${ART4})`,
+      fault: `no template (mẫu số) is set, so it has no symbol (${SYMBOL_RULE})`,
       fix: 'sets the template',
     };
   // A held `seriesYear` comes only from a block signed before core r113;

@@ -198,7 +198,7 @@ test('the preview: a proposed pair answered as a save would store and judge it, 
   const bad = await preview({ template: '0' });
   t.ok(
     String(bad.words).startsWith(
-      'Saving this pair would be refused: The template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026 Art. 4).'
+      'Saving this pair would be refused: The template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026).'
     ),
     `part 4: the save's issue text (${bad.words})`
   );

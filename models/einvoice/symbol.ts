@@ -1,5 +1,5 @@
 /**
- * Vietnam (#114): the e-invoice symbol, Circular 91/2026 Art. 4. Moved here
+ * Vietnam (#114): the e-invoice symbol, Circular 91/2026. Moved here
  * from agent-tools/einvoice/request.ts (core r107) so the company's settings
  * refuse a pair that breaks it at save (AccountingSettings.beforeSync); the
  * agent tools re-export it unchanged.
@@ -8,7 +8,7 @@
  * without its year (CTAA), and each invoice's symbol takes the year from
  * the invoice's own date (einvoiceSymbolFor: 1C27TAA for one dated in
  * 2027). That the series' 2nd and 3rd characters are the invoice's year is
- * Pacioli's reading of Art. 4 (Q-113-1 to the accountant); that sellers
+ * Pacioli's reading of Circular 91/2026 (Q-113-1 to the accountant); that sellers
  * keep their letters across years is Q-113-2 (a per-year override comes
  * later if not).
  */
@@ -16,7 +16,7 @@ import { storedCalendarDate } from 'utils/dates';
 
 /**
  * tools r149 (Product/UX r148 S3-2), r150 (Product/UX r149 S4s): why a
- * template and series can't make a symbol under Circular 91/2026 Art. 4
+ * template and series can't make a symbol under Circular 91/2026
  * (cl. 1: the template symbol is one digit, 1–9; cl. 2: the invoice symbol
  * is six characters):
  * - `templateMissing`: no template is set;
@@ -39,14 +39,14 @@ export type SymbolIssue =
 
 export const SYMBOL_ISSUE_TEXT: Record<SymbolIssue, string> = {
   templateMissing:
-    'No template (mẫu số) is set (Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year).',
+    'No template (mẫu số) is set (Circular 91/2026: a one-digit template, then the series with each invoice’s year).',
   template:
-    'The template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026 Art. 4).',
+    'The template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026).',
   templateDigit:
-    'The series starts with a digit other than the template’s (Circular 91/2026 Art. 4: a one-digit template, then the series), so one of the two is wrong.',
+    'The series starts with a digit other than the template’s (Circular 91/2026: a one-digit template, then the series), so one of the two is wrong.',
   seriesLength:
-    'The series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4).',
-  seriesMissing: 'No series (ký hiệu) is set (Circular 91/2026 Art. 4).',
+    'The series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026).',
+  seriesMissing: 'No series (ký hiệu) is set (Circular 91/2026).',
 };
 
 /**
@@ -56,9 +56,9 @@ export const SYMBOL_ISSUE_TEXT: Record<SymbolIssue, string> = {
  */
 const SYMBOL_TWO_FAULTS_TEXT: Record<'templateMissing' | 'template', string> = {
   templateMissing:
-    'No template (mẫu số) is set and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year).',
+    'No template (mẫu số) is set and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026: a one-digit template, then the series with each invoice’s year).',
   template:
-    'The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4).',
+    'The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026).',
 };
 
 /** The issues in words, then whom to check with; null for none. */
@@ -82,7 +82,7 @@ export const SYMBOL_CHECK_TEXT =
 
 /**
  * tools r148 (issue 114, from core r102), r149, r150: the symbol as the
- * invoice prints it, Circular 91/2026 Art. 4: the template symbol (ký hiệu
+ * invoice prints it, Circular 91/2026: the template symbol (ký hiệu
  * mẫu số), one digit, then the invoice symbol (ký hiệu), six characters
  * ("1" and "C26TAA": 1C26TAA). A seven-character series stored with its
  * own template in front ("1C26TAA" beside "1") is the two joined: the
