@@ -371,6 +371,33 @@ test("r171: with the result's own approval pending, the way out names it too", a
   t.end();
 });
 
+test("r173 (verifier-2's S4-1 on r171): the close's single approvals are named oldest first by request, not by entry", async (t) => {
+  // Asked out of entry order (income before expense), apart in time, so
+  // oldest first differs from entry order and from newest first. (The
+  // result's same content was rejected above, so it isn't asked again.)
+  const gap = () => new Promise((r) => setTimeout(r, 15));
+  const asked: { id: string; name: string; entry: string }[] = [];
+  for (const entry of ['expense', 'income']) {
+    asked.push({
+      id: await requested(z, dz[entry]),
+      name: String(dz[entry].name),
+      entry,
+    });
+    await gap();
+  }
+  const { id, stale, e } = await yearStartBatch();
+  t.deepEqual(stale.closeApprovals, asked, 'expense, then income');
+  t.ok(
+    e?.message.includes(
+      `Reject batch ${id}, ${asked[0].id} and ${asked[1].id}, `
+    ),
+    e?.message
+  );
+  await decideBatch(z, id, reject, APPROVER_TOKEN);
+  for (const a of asked) await decideApproval(z, a.id, reject, APPROVER_TOKEN);
+  t.end();
+});
+
 test("r171b (Product/UX words-core2-r171b): the batch's other documents are rejected with it, and the agent asks for them again", async (t) => {
   const [ys, res] = [String(dz.yearStart.name), String(dz.result.name)];
   const two = [await draftJe(z, 100000), await draftJe(z, 200000)];
