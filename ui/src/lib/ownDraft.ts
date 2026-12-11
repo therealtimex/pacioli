@@ -13,6 +13,7 @@ import { documentTypeName } from './docTypes';
 import { tillSectionOf } from './till';
 import { credentialRefusalKey, nameMismatchParams } from './credentials';
 import { session } from './session';
+import { sinceSentence } from './view';
 
 /** The page's translator (lib/session's t), passed in: no session here. */
 type Translate = (
@@ -90,6 +91,42 @@ export function refusalWords(
  * A refusal in words; any other error (no words of ours) as `fallback`,
  * with its code to look up ("… refused: CODE: message").
  */
+/**
+ * ui r166 (Product/UX r125 S2): a decision refused because the year-end
+ * close is out of date (APPROVAL_STALE with details.closingStale), not
+ * "the draft changed after it was approved". In English, the server's own
+ * sentence (W3, written for the page and the agent); in another language,
+ * the page's title and way out around the server's English clause.
+ */
+export function closingStaleWords(err: ApiError, t: Translate): string | null {
+  if (err.code !== 'APPROVAL_STALE') return null;
+  const d = (err.details ?? {}) as {
+    closingStale?: { since?: unknown };
+    notCurrent?: { closingStale?: { since?: unknown } }[];
+  };
+  const since = d.closingStale?.since;
+  // core r125c: a batch's refusal lists its items; a close's has the clause.
+  const items = Array.isArray(d.notCurrent) ? d.notCurrent : [];
+  const closes = items
+    .map((n) => n?.closingStale?.since)
+    .filter((x): x is string => typeof x === 'string');
+  if (typeof since !== 'string' && !closes.length) return null;
+  if (session.lang === 'en' && err.message) return err.message;
+  if (typeof since === 'string')
+    return [
+      t('signedPosting.closingTitle'),
+      sinceSentence(since),
+      t('signedPosting.closingWayOut'),
+    ].join(' ');
+  const changed = items.length - closes.length;
+  return [
+    t('batch.closesStale', { count: closes.length }),
+    ...closes.map(sinceSentence),
+    t('batch.closesStaleWayOut'),
+    ...(changed > 0 ? [t('batch.notCurrent', { count: changed })] : []),
+  ].join(' ');
+}
+
 export function refusalText(
   err: ApiError,
   fallback: string,
@@ -102,6 +139,8 @@ export function refusalText(
   opts: { sentence?: boolean } = {}
 ): string {
   const plain = opts.sentence && err.code === 'BUSINESS_RULE_VIOLATION';
+  const closing = closingStaleWords(err, t);
+  if (closing) return closing;
   return (
     refusalWords(err.code, err.details, t) ??
     t(fallback, {
