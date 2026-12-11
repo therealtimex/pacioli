@@ -504,14 +504,36 @@ test('core r116c (Circular 91/2026 Art. 4 and Appendix I item 2; Product/UX’s 
 });
 
 /**
- * The scan's matcher (core r116c; core-verify r82 S4-1): a comment wrapped
- * across lines is read as one line; then any article after the circular's
- * number (a comma between) but the read ones.
+ * The scan's matcher (core r116c; core-verify r82 S4-1; r116d, r83 S4-1):
+ * a comment wrapped across lines is read as one line. After each mention of
+ * the circular (Circular 91, TT91, Thông tư (số) 91/2026, 91/2026/TT-BTC),
+ * up to a closing bracket, a semicolon or another instrument, every article
+ * (Art., Article, Điều) or appendix (Appendix, Phụ lục) it cites must be a
+ * read one: Art. 4 (any clause; tools-dev's reading-c91-symbol.md), Art. 10
+ * (tools r134), Appendix I. Anything else is returned until a reading names
+ * it.
  */
 function unreadCitations(text: string): string[] {
-  const unread = /91\/2026,? Art\. (?!4\b|10\b)\S/;
   const s = text.replace(/\s*\n\s*(?:\/\/|\*)?\s*/g, ' ');
-  return unread.test(s) ? [s] : [];
+  const c91 =
+    /(?:Circular|Thông tư|TT)\s*(?:số\s*)?91(?:\/2026)?(?:\/TT-BTC)?|91\/2026(?:\/TT-BTC)?/g;
+  const other =
+    /\b(?:Circular|Decree|Law|Nghị định|Luật|NĐ)\b|Thông tư|\bTT\s*\d/;
+  const ref =
+    /(?:\bArt(?:icle)?\.?|Điều)\s*(\d+)|(?:\bAppendix|Phụ lục)\s+([IVXLC]+\b|\d+)/g;
+  const found: string[] = [];
+  for (const m of s.matchAll(c91)) {
+    let w = s.slice(m.index! + m[0].length, m.index! + m[0].length + 120);
+    const end = w.search(/[);]/);
+    if (end >= 0) w = w.slice(0, end);
+    const next = w.search(other);
+    if (next >= 0) w = w.slice(0, next);
+    for (const r of w.matchAll(ref)) {
+      if (r[1] !== undefined ? !['4', '10'].includes(r[1]) : r[2] !== 'I')
+        found.push(`${m[0]} … ${r[0]}`);
+    }
+  }
+  return found;
 }
 
 test('core r116d (core-verify r83 S4-1): the scan’s matcher flags an unread article of Circular 91/2026 in any spelling, and passes the read ones (Art. 4 with any clause, Appendix I, Art. 10) and other instruments’ articles', async (t) => {
