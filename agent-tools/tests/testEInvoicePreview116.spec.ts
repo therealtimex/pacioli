@@ -16,6 +16,8 @@
  * Synthetic names only (rule 9).
  */
 import test from 'tape';
+import { readdirSync, readFileSync } from 'fs';
+import { join } from 'path';
 import type { Fyo } from 'fyo';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { resolveSetupWizardOptions, NewCompanyOptions } from 'server/core';
@@ -483,6 +485,47 @@ test('core r116c (Circular 91/2026 Art. 4 and Appendix I item 2; Product/UX’s 
   );
   await raw({ einvoiceSeries: 'CTAA' });
   await off();
+  t.end();
+});
+
+test('core r116c (core-verify r82 S4-1): no core or agent source cites an article of Circular 91/2026 but Art. 4 and Appendix I (read in tools-dev’s reading-c91-symbol.md) and Art. 10 (read in tools r134), in any spelling', async (t) => {
+  const root = join(__dirname, '..', '..');
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const rel = join(dir, e.name);
+      if (e.isDirectory()) {
+        if (!['tests', 'node_modules'].includes(e.name)) walk(rel);
+      } else if (/\.(ts|vue)$/.test(e.name) && !/\.spec\.ts$/.test(e.name))
+        files.push(rel);
+    }
+  };
+  for (const dir of [
+    'agent-tools',
+    'models',
+    'server',
+    'regional',
+    'fyo',
+    'schemas',
+    'reports',
+    'setup',
+    'utils',
+    'backend',
+  ])
+    walk(dir);
+  // A comment wrapped across lines is read as one line; then any article
+  // after the circular's number (a comma between) but the two read ones.
+  const unread = /91\/2026,? Art\. (?!4 (?:cl\. \d+ )?and Appendix I|10\b)\S/;
+  const found = files.filter((f) =>
+    unread.test(
+      readFileSync(join(root, f), 'utf8').replace(
+        /\s*\n\s*(?:\/\/|\*)?\s*/g,
+        ' '
+      )
+    )
+  );
+  t.ok(files.length > 300, `${files.length} sources read`);
+  t.deepEqual(found, [], 'none cites an unread article');
   t.end();
 });
 
