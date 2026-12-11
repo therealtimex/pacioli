@@ -56,9 +56,9 @@
  */
 import type { Fyo } from 'fyo';
 import { CLOSING_ENTRY_TYPE, closingEntryNames } from 'models/closing/yearEnd';
+import { statedFiscalYear, yearOfStated } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import { toCalendarDate } from 'utils/dates';
 import type { Classification } from './classification';
 import { loadClassification } from './classification';
 
@@ -97,17 +97,9 @@ export async function closingEntriesOf(
     else byEntry.set(r.referenceName, [r]);
   }
 
-  // The fiscal year's first day for a date.
-  const setting = await fyo.getValue(
-    ModelNameEnum.AccountingSettings,
-    'fiscalYearStart'
-  );
-  const monthDay =
-    toCalendarDate(setting as Date | string)?.slice(5) ?? '01-01';
-  const yearStart = (date: string) => {
-    const same = `${date.slice(0, 4)}-${monthDay}`;
-    return same <= date ? same : `${Number(date.slice(0, 4)) - 1}-${monthDay}`;
-  };
+  // The fiscal year's first day for a date (core2 r163: models/fiscalYear).
+  const stated = await statedFiscalYear(fyo);
+  const yearStart = (date: string) => yearOfStated(stated, date).start;
   const byAccount = new Map<string, RowLike[]>();
   for (const r of rows) {
     const list = byAccount.get(r.account);
@@ -135,7 +127,7 @@ export async function closingEntriesOf(
     const next = new Date(`${date}T00:00:00Z`);
     next.setUTCDate(next.getUTCDate() + 1);
     const day = next.toISOString().slice(0, 10);
-    return day.slice(8) === '01' || day.slice(5) === monthDay;
+    return day.slice(8) === '01' || yearStart(day) === day;
   };
 
   const out: ClosingEntry[] = [];

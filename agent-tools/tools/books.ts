@@ -12,7 +12,7 @@ import { createHash } from 'crypto';
 import { Fyo } from 'fyo';
 import {
   fiscalYearStartOn,
-  nextFiscalYearStart,
+  nextFiscalYearStartOn,
   organizationTypeOn,
   storedOrganizationType,
 } from 'models/organizationType';
@@ -100,7 +100,7 @@ export async function bookApplies(
  */
 async function microYearGroups(fyo: Fyo, day: string) {
   const fromDate = await fiscalYearStartOn(fyo, day);
-  const toDate = addDays(nextFiscalYearStart(fromDate), -1);
+  const toDate = addDays(await nextFiscalYearStartOn(fyo, fromDate), -1);
   const out: {
     fromDate: string;
     toDate: string;
