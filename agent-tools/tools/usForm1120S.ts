@@ -254,7 +254,7 @@ interface YearFigures {
   declaredUnpaid: Distribution[];
 }
 
-interface Distribution {
+export interface Distribution {
   date: string;
   account: string;
   /** Positive: paid out; negative: paid back. Cents. */
@@ -441,6 +441,87 @@ function m1Of(
   };
 }
 
+/**
+ * The year's distributions, as Schedule K line 16d and the K-1s read them:
+ * movements on retained-earnings accounts (Schedule L), each attributed to
+ * the shareholder its distribution line names, else the one party the
+ * entry's other lines name (e.g. a payable row); the part declared to a
+ * payable still unpaid at the year's end is not this year's
+ * (`declaredUnpaid`), and one owed at the year's start and paid in it is
+ * (`declaredBefore`). Shared with draft_shareholder_distribution's
+ * proportion check (agent r206, Product/UX r156b S2): one reading, so the
+ * check and the K-1s agree. `chart`: corpChart(fyo, [PAGE1_FIELD, L_FIELD]),
+ * read here when null.
+ */
+export async function yearDistributions(
+  fyo: Fyo,
+  chartOrNull: CorpChart | null,
+  { fromDate, toDate }: { fromDate: string; toDate: string }
+): Promise<{
+  distributions: Distribution[];
+  stockMoves: Distribution[];
+  declaredUnpaid: Distribution[];
+}> {
+  const chart = chartOrNull ?? (await corpChart(fyo, [PAGE1_FIELD, L_FIELD]));
+  const moves = await equityMovements(
+    fyo,
+    chart,
+    distributionAccounts(chart),
+    { fromDate, toDate },
+    (name) => placeLAccount(chart, name, L_FIELD, lKeyOfLine)?.key
+  );
+  const entryParty = await entryParties(
+    fyo,
+    moves.filter((m) => !m.party).map((m) => m.referenceName)
+  );
+  const distributions: Distribution[] = [];
+  const stockMoves: Distribution[] = [];
+  const declaredUnpaid: Distribution[] = [];
+  for (const m of moves) {
+    if (m.kind === 'internal' || m.kind === 'other') continue;
+    // Declared to a payable, not yet paid at the year's end (core2 r139's
+    // settledBy.open): made in a later year, so not this year's.
+    const open =
+      m.side === 'debit' && m.settledBy ? toCents(m.settledBy.open) : 0n;
+    const cents = toCents(m.amount) * (m.side === 'debit' ? 1n : -1n) - open;
+    const d: Distribution = {
+      date: m.date,
+      account: m.account,
+      amount: cents,
+      kind: m.kind,
+      party:
+        m.party ??
+        entryParty.get(`${m.referenceType}\u0000${m.referenceName}`) ??
+        null,
+      referenceType: m.referenceType,
+      referenceName: m.referenceName,
+    };
+    if (open !== 0n) declaredUnpaid.push({ ...d, amount: open });
+    if (cents === 0n) continue;
+    if (m.kind === 'stock') stockMoves.push(d);
+    else distributions.push(d);
+  }
+  // Declared before the year, paid in it: made this year (I-1120S 16d;
+  // IRC §1368(a)), so this year's, by the payable row's shareholder.
+  for (const p of await paidFromOpening(
+    fyo,
+    chart,
+    distributionAccounts(chart),
+    { fromDate, toDate }
+  ))
+    distributions.push({
+      date: p.date,
+      account: p.account,
+      amount: toCents(p.amount),
+      kind: p.kind,
+      party: p.party,
+      referenceType: p.referenceType,
+      referenceName: p.referenceName,
+      declaredBefore: true,
+    });
+  return { distributions, stockMoves, declaredUnpaid };
+}
+
 async function yearFigures(
   fyo: Fyo,
   table: Form1120SYear,
@@ -545,62 +626,11 @@ async function yearFigures(
   }
 
   /* Distributions: the year's movements on retained-earnings accounts */
-  const moves = await equityMovements(
+  const { distributions, stockMoves, declaredUnpaid } = await yearDistributions(
     fyo,
     chart,
-    distributionAccounts(chart),
-    { fromDate, toDate },
-    (name) => placeLAccount(chart, name, L_FIELD, lKeyOfLine)?.key
-  );
-  const entryParty = await entryParties(
-    fyo,
-    moves.filter((m) => !m.party).map((m) => m.referenceName)
-  );
-  const distributions: Distribution[] = [];
-  const stockMoves: Distribution[] = [];
-  const declaredUnpaid: Distribution[] = [];
-  for (const m of moves) {
-    if (m.kind === 'internal' || m.kind === 'other') continue;
-    // Declared to a payable, not yet paid at the year's end (core2 r139's
-    // settledBy.open): made in a later year, so not this year's.
-    const open =
-      m.side === 'debit' && m.settledBy ? toCents(m.settledBy.open) : 0n;
-    const cents = toCents(m.amount) * (m.side === 'debit' ? 1n : -1n) - open;
-    const d: Distribution = {
-      date: m.date,
-      account: m.account,
-      amount: cents,
-      kind: m.kind,
-      party:
-        m.party ??
-        entryParty.get(`${m.referenceType}\u0000${m.referenceName}`) ??
-        null,
-      referenceType: m.referenceType,
-      referenceName: m.referenceName,
-    };
-    if (open !== 0n) declaredUnpaid.push({ ...d, amount: open });
-    if (cents === 0n) continue;
-    if (m.kind === 'stock') stockMoves.push(d);
-    else distributions.push(d);
-  }
-  // Declared before the year, paid in it: made this year (I-1120S 16d;
-  // IRC §1368(a)), so this year's, by the payable row's shareholder.
-  for (const p of await paidFromOpening(
-    fyo,
-    chart,
-    distributionAccounts(chart),
     { fromDate, toDate }
-  ))
-    distributions.push({
-      date: p.date,
-      account: p.account,
-      amount: toCents(p.amount),
-      kind: p.kind,
-      party: p.party,
-      referenceType: p.referenceType,
-      referenceName: p.referenceName,
-      declaredBefore: true,
-    });
+  );
   k['16d'] = distributions.reduce((t, d) => t + d.amount, 0n);
   k['18'] = table.scheduleK
     .filter((l) => l.in18 && k[l.line] !== undefined)
