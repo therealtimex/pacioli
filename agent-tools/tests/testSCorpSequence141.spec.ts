@@ -499,7 +499,7 @@ const overOf = (r: Any) =>
     (x: Any) => x.item === 'distributions-paid-over-declared'
   );
 const AFTER =
-  "It counts as Shareholder A (synthetic)'s distribution here. If the payment was meant for another shareholder, the row's name is corrected and this changes.";
+  "It counts as Shareholder A (synthetic)'s distribution here. If a payment was meant for another shareholder, its row's name is corrected and this changes.";
 
 test('tools r161 (Product/UX r142 S4; verifier-2 r158 S4-1): the M-1 tie note says more or less, grouped, never a signed amount', async (t) => {
   await company(t, 'S Corp Tie Words Inc (synthetic)');
@@ -626,7 +626,7 @@ test('tools r161 case d (Product/UX), as core2 r147 counts it: 400 paid in March
   const over = overOf(r);
   t.equal(over?.amount, '700.00', 'the year-end debit');
   t.ok(
-    /^Shareholder A \(synthetic\) was paid 700\.00 more than was declared to them \(Distributions Payable, [A-Z]+-\d+ on 2025-03-01, 400\.00; [A-Z]+-\d+ on 2025-12-20, 300\.00\)\. It counts/.test(
+    /^Shareholder A \(synthetic\) was paid 700\.00 more than was declared to them \(Distributions Payable\): 400\.00 of [A-Z]+-\d+ on 2025-03-01 and 300\.00 of [A-Z]+-\d+ on 2025-12-20\. It counts/.test(
       String(over?.note)
     ),
     String(over?.note)
@@ -650,7 +650,7 @@ test('tools r161 case e (Product/UX): in debit at the year’s start and unchang
     [over?.amount, over?.note],
     [
       '1000.00',
-      "Shareholder A (synthetic) was paid 1,000.00 more than was declared to them at the year's start (Distributions Payable): before this year, so not in this year's line 16d. If the payment was meant for another shareholder, the row's name is corrected and this changes.",
+      "Shareholder A (synthetic) was paid 1,000.00 more than was declared to them at the year's start (Distributions Payable): before this year, so not in this year's line 16d. If a payment was meant for another shareholder, its row's name is corrected and this changes.",
     ],
     'no payment this year caused it'
   );
@@ -671,7 +671,7 @@ test('tools r161, Product/UX r161 finding 2: an unnamed 600 declared, B paid 1,0
   const over = overOf(r);
   t.equal(over?.amount, '400.00', 'B over by 400');
   t.ok(
-    /^Shareholder B \(synthetic\) was paid 400\.00 more than was declared to them \(Distributions Payable, [A-Z]+-\d+ on 2025-08-01\)\. It counts as Shareholder B \(synthetic\)'s distribution here\./.test(
+    /^Shareholder B \(synthetic\) was paid 400\.00 more than was declared to them \(Distributions Payable\): 400\.00 of [A-Z]+-\d+ on 2025-08-01\. It counts as Shareholder B \(synthetic\)'s distribution here\./.test(
       String(over?.note)
     ),
     String(over?.note)
@@ -692,7 +692,13 @@ test('tools r161: trade payables are never a distributions payable: A advanced 5
     ['Creditors', 500, 0, A],
     ['Cash', 0, 500],
   ]);
-  t.equal(overOf(await summary()), undefined, 'no item');
+  const r = await summary();
+  t.equal(overOf(r), undefined, 'no item');
+  t.equal(
+    loansOf(r),
+    undefined,
+    'a debit on trade payables is no loan either (tools r162)'
+  );
   t.end();
 });
 
@@ -829,8 +835,13 @@ test('tools r161b, Product/UX r161 pair S2-1 (pay-other): A paid 1,000 on 10-20 
     over?.note,
     `Shareholder A (synthetic) was paid 1,000.00 more than was declared to them (Distributions Payable, ${String(
       early
-    )} on 2025-10-20). It counts as Shareholder A (synthetic)'s distribution here. If the payment was meant for another shareholder, the row's name is corrected and this changes.`,
+    )} on 2025-10-20). It counts as Shareholder A (synthetic)'s distribution here. If a payment was meant for another shareholder, its row's name is corrected and this changes.`,
     'the 10-20 payment, the one 16d counts beyond what was declared, not 12-20’s (which pays the 12-15 declaration exactly)'
+  );
+  t.equal(
+    loansOf(r),
+    undefined,
+    'a debit on Distributions Payable is no loan (tools r162)'
   );
   t.end();
 });
@@ -865,6 +876,12 @@ test('tools r161b, Product/UX ruling on verifier-2 r146b S3-1 (shared-advance): 
     ],
     '16d and B’s D 1,000 (the set-off); the 1,000 still owed by B is no distribution item'
   );
+  t.equal(
+    loansOf(r)?.note,
+    "Shareholder B (synthetic) owes 1,000.00 on Due to Shareholders at the year's end (advanced 2025-06-01). It's read as a loan to the shareholder, not a distribution. Schedule L nets it in line 19 (Loans from shareholders): the preparer moves it to line 7. If it was a distribution, the entry is moved to Shareholder Distributions, naming Shareholder B (synthetic).",
+    'the loan line, with where Schedule L shows it (tools r162, Product/UX words-r162)'
+  );
+  t.deepEqual([loansOf(r)?.line, loansOf(r)?.amount], ['L 7', '1000.00']);
   t.end();
 });
 
@@ -942,6 +959,279 @@ test('tools r161b, Product/UX r146c cases pay-returned and pay-over-returned: a 
       null,
     ],
     'A’s 1,000 given back counts for no one; B’s 200 back leaves B 1,000; nothing flagged or open'
+  );
+  t.end();
+});
+
+const loansOf = (r: Any) =>
+  r.forThePreparer.find((x: Any) => x.item === 'shareholder-loans');
+const SIMPLE = (who: string, amount: string, ref: string, date: string) =>
+  `${who} was paid ${amount} more than was declared to them (Distributions Payable, ${ref} on ${date}). It counts as ${who}'s distribution here. If a payment was meant for another shareholder, its row's name is corrected and this changes.`;
+
+test('tools r162, Product/UX installments-extra: B declared 1,000, paid 500 + 500, then 1,000 again on 11-15: the 11-15 payment cited, simply', async (t) => {
+  await company(t, 'S Corp Installments Inc (synthetic)');
+  await post('2025-10-01', [
+    [DIST, 1000, 0],
+    [PAYABLE, 0, 1000, B],
+  ]);
+  for (const d of ['2025-10-10', '2025-10-20'])
+    await post(d, [
+      [PAYABLE, 500, 0, B],
+      ['Cash', 0, 500],
+    ]);
+  const extra = await post('2025-11-15', [
+    [PAYABLE, 1000, 0, B],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [r.scheduleK.find((l: Any) => l.line === '16d').amount, overOf(r)?.note],
+    ['2000.00', SIMPLE(B, '1,000.00', extra, '2025-11-15')]
+  );
+  t.end();
+});
+
+test('tools r162, Product/UX debit-back-returned (core2 r149): A paid 400 with nothing declared, gave it back, then 300 more on 12-20: the 12-20 payment cited', async (t) => {
+  await company(t, 'S Corp Debit Back Returned Inc (synthetic)');
+  // As Product/UX's recipe: the payable has a declaration through it (a
+  // year with none is a known gap, reported: core2 counts nothing then).
+  await post('2025-01-15', [
+    [DIST, 100, 0],
+    [PAYABLE, 0, 100, B],
+  ]);
+  await post('2025-01-20', [
+    [PAYABLE, 100, 0, B],
+    ['Cash', 0, 100],
+  ]);
+  await post('2025-03-01', [
+    [PAYABLE, 400, 0, A],
+    ['Cash', 0, 400],
+  ]);
+  await post('2025-04-01', [
+    ['Cash', 400, 0],
+    [PAYABLE, 0, 400, A],
+  ]);
+  const last = await post('2025-12-20', [
+    [PAYABLE, 300, 0, A],
+    ['Cash', 0, 300],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [r.scheduleK.find((l: Any) => l.line === '16d').amount, overOf(r)?.note],
+    ['400.00', SIMPLE(A, '300.00', last, '2025-12-20')]
+  );
+  t.end();
+});
+
+test('tools r162, Product/UX debit-back-declared (r146c kept, their ruling B): A paid 400 with nothing declared, 400 declared on 04-01, 300 more on 12-20: 300.00 of the 03-01 payment', async (t) => {
+  await company(t, 'S Corp Debit Back Declared Inc (synthetic)');
+  const first = await post('2025-03-01', [
+    [PAYABLE, 400, 0, A],
+    ['Cash', 0, 400],
+  ]);
+  await post('2025-04-01', [
+    [DIST, 400, 0],
+    [PAYABLE, 0, 400, A],
+  ]);
+  await post('2025-12-20', [
+    [PAYABLE, 300, 0, A],
+    ['Cash', 0, 300],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [r.scheduleK.find((l: Any) => l.line === '16d').amount, overOf(r)?.note],
+    [
+      '700.00',
+      `Shareholder A (synthetic) was paid 300.00 more than was declared to them (Distributions Payable): 300.00 of ${first} on 2025-03-01. It counts as Shareholder A (synthetic)'s distribution here. If a payment was meant for another shareholder, its row's name is corrected and this changes.`,
+    ],
+    'the parts add up to what’s flagged (Product/UX words-r162 S3-1)'
+  );
+  t.end();
+});
+
+test('tools r162 loans: an advance repaid in the year is no loan; one carried from before the year is owed since before it', async (t) => {
+  await company(t, 'S Corp Loans Inc (synthetic)');
+  await own('Due to Shareholders', 'Current Liabilities');
+  await post('2024-12-01', [
+    ['Due to Shareholders', 800, 0, A],
+    ['Cash', 0, 800],
+  ]);
+  await post('2025-03-01', [
+    ['Due to Shareholders', 500, 0, B],
+    ['Cash', 0, 500],
+  ]);
+  await post('2025-05-01', [
+    ['Cash', 500, 0],
+    ['Due to Shareholders', 0, 500, B],
+  ]);
+  const loans = loansOf(await summary());
+  t.deepEqual(
+    [loans?.amount, loans?.note],
+    [
+      '800.00',
+      "Shareholder A (synthetic) owes 800.00 on Due to Shareholders at the year's end (owed since before the year). It's read as a loan to the shareholder, not a distribution. Schedule L nets it in line 19 (Loans from shareholders): the preparer moves it to line 7. If it was a distribution, the entry is moved to Shareholder Distributions, naming Shareholder A (synthetic).",
+    ],
+    'B repaid: none; A carried in (Product/UX S4)'
+  );
+  t.end();
+});
+
+test('tools r162, verifier-2 r161 S4-1: an unnamed 500 declared; A paid 1,000 (08-01), then B 1,000 (09-01): the unnamed pool offsets the earliest into debit, A', async (t) => {
+  await company(t, 'S Corp Two Over Inc (synthetic)');
+  await post('2025-07-01', [
+    [DIST, 500, 0],
+    [PAYABLE, 0, 500],
+  ]);
+  await post('2025-08-01', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  await post('2025-09-01', [
+    [PAYABLE, 1000, 0, B],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      overOf(r)?.amount,
+      /^Shareholder A \(synthetic\) was paid 500\.00 more/.test(
+        String(overOf(r)?.note)
+      ),
+      /Shareholder B \(synthetic\) was paid 1,000\.00 more/.test(
+        String(overOf(r)?.note)
+      ),
+      r.k1.map((x: Any) => [x.shareholder, x.distributions]),
+    ],
+    [
+      '1500.00',
+      true,
+      true,
+      [
+        [A, '1000.00'],
+        [B, '1000.00'],
+      ],
+    ]
+  );
+  t.end();
+});
+
+test('tools r162, verifier-2 r161 S4-2: paid with no shareholder named, beyond every declaration on 03-01, then deeper on 05-01: dated at the crossing, 03-01', async (t) => {
+  await company(t, 'S Corp Deeper Inc (synthetic)');
+  const first = await post('2025-03-01', [
+    [PAYABLE, 300, 0],
+    ['Cash', 0, 300],
+  ]);
+  await post('2025-05-01', [
+    [PAYABLE, 200, 0],
+    ['Cash', 0, 200],
+  ]);
+  const nobody = nobodyOf(await summary());
+  t.deepEqual(
+    [nobody?.amount, String(nobody?.note).slice(0, 160)],
+    [
+      '500.00',
+      `Distributions Payable was paid 500.00 more than was declared on it, with no shareholder named (${first}, 2025-03-01). It's in no line here. If it was a distribut`,
+    ]
+  );
+  t.end();
+});
+
+test('tools r162, verifier-2 r161 S4-3: a non-shareholder named on the payable is never flagged as a shareholder', async (t) => {
+  await company(t, 'S Corp Stranger Inc (synthetic)');
+  await post('2025-06-01', [
+    [PAYABLE, 500, 0, SUPPLIER],
+    ['Cash', 0, 500],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      overOf(r)?.amount ?? null,
+      r.k1.map((x: Any) => [x.shareholder, x.distributions]),
+    ],
+    [
+      null,
+      [
+        [A, '0.00'],
+        [B, '0.00'],
+      ],
+    ]
+  );
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      nobodyOf(r)?.amount,
+    ],
+    ['0.00', '500.00'],
+    'counted nowhere; listed beside, as paid with no shareholder named'
+  );
+  t.end();
+});
+
+test('tools r162b, Product/UX on verifier-2 r161b S4-1 (core2 r150): nothing ever declared through the payable, 1,000 paid naming A: counted, cited simply', async (t) => {
+  await company(t, 'S Corp Never Declared Inc (synthetic)');
+  const paid = await post('2025-05-01', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      r.k1.find((x: Any) => x.shareholder === A).distributions,
+      overOf(r)?.note,
+    ],
+    ['1000.00', '1000.00', SIMPLE(A, '1,000.00', paid, '2025-05-01')]
+  );
+  t.end();
+});
+
+test('tools r162b: my repro, nothing declared through the payable: 400 paid and returned, 300 on 12-20: 300.00 counted, the 12-20 payment cited', async (t) => {
+  await company(t, 'S Corp Never Declared Returned Inc (synthetic)');
+  await post('2025-03-01', [
+    [PAYABLE, 400, 0, A],
+    ['Cash', 0, 400],
+  ]);
+  await post('2025-04-01', [
+    ['Cash', 400, 0],
+    [PAYABLE, 0, 400, A],
+  ]);
+  const last = await post('2025-12-20', [
+    [PAYABLE, 300, 0, A],
+    ['Cash', 0, 300],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [r.scheduleK.find((l: Any) => l.line === '16d').amount, overOf(r)?.note],
+    ['300.00', SIMPLE(A, '300.00', last, '2025-12-20')]
+  );
+  t.end();
+});
+
+test('tools r162b, Product/UX: no distributions account at all: nothing counts, and the item says so', async (t) => {
+  await company(t, 'S Corp No Distributions Account Inc (synthetic)');
+  const named = (
+    (await fyo.db.getAllRaw('Account', { fields: ['name'] })) as {
+      name: string;
+    }[]
+  )
+    .map((a) => a.name)
+    .filter(
+      (n) => /\b(dividends?|distributions?)\b/i.test(n) && !/payable/i.test(n)
+    );
+  for (const n of named)
+    await fyo.db.rename('Account', n, `Owner Equity ${named.indexOf(n) + 1}`);
+  const paid = await post('2025-05-01', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [r.scheduleK.find((l: Any) => l.line === '16d').amount, overOf(r)?.note],
+    [
+      '0.00',
+      `Shareholder A (synthetic) was paid 1,000.00 from Distributions Payable (${paid}, 2025-05-01), and nothing was declared on it. It's in no line here, because the books have no distributions account. If it was a distribution, your preparer counts it in line 16d for Shareholder A (synthetic); if it wasn't, the entry is moved to the right account.`,
+    ],
+    `renamed: ${named.join(', ')}`
   );
   t.end();
 });
