@@ -325,6 +325,9 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
           seriesNote: null,
           // core r113b: no pair, so no symbol, year or issue (off).
           symbolYear: null,
+          // core r113c: no pair, so nothing next and no series read.
+          symbolNext: null,
+          seriesRead: null,
           symbolIssues: [],
         },
       },

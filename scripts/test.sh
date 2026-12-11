@@ -121,13 +121,16 @@
 # testShareholderDistribution101 (#101 part 3, agent r203b); 389 with
 # testUiR156 (#101 part 4a, ui r156); 390 with testUiR157 (#74 U1, ui
 # r157); 391 with testEInvoiceSettings114 (#114, agent r205); 392 with
-# testVnYearStartTypes111 (#110, core r111); 393 with testUiR158 (issue
-# 114, ui r158); 394 with it and testEInvoiceConformance (issue 114,
-# tools r155/r156) together (ui r158a); 395 with testEInvoiceYearSymbol113
-# (issue 114, core r113) as well (ui r158b).
+# testVnYearStartTypes111 (#110, core r111); 393 with
+# testEInvoiceConformance (#114, tools r155); 394 with
+# server/tests/testSetupOneTransaction112 (core r112); 395 with
+# testDistributionK1Agree206 (#101, agent r206); 396 with testUiR156b
+# (#101, ui r156b); 397 with testEInvoiceYearSymbol113 (#114, core r113;
+# core-verify r75 S4-1); 398 with testUiR158 (issue 114, ui r158/r158a/
+# r158b).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=395
+MIN_SPEC_FILES=398
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

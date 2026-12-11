@@ -52,6 +52,7 @@ import VerificationDetails from '../components/VerificationDetails.vue';
 import AfterDecision from '../components/AfterDecision.vue';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
+import DistributionChecks from '../components/DistributionChecks.vue';
 import CancelCompare from '../components/CancelCompare.vue';
 import { checkBuild } from '../lib/build';
 import { cancelState, money, quickApproveFor } from '../lib/review';
@@ -650,6 +651,13 @@ usePageTitle(() =>
         <!-- r36: what it posts, as signed; checked against the draft now. -->
         <div class="space-y-4" data-test="review-posts">
           <SignedPosting :approval="approval" />
+          <!-- issue 101 part 3 (Product/UX r203b S3-2): a shareholder
+               distribution's checks, under the ledger rows. -->
+          <DistributionChecks
+            v-if="approval.distributionChecks?.length"
+            :checks="approval.distributionChecks"
+            :currency="companyCurrency"
+          />
         </div>
 
         <!-- S3-2: the hash, the checks and the signature, out of the flow. -->

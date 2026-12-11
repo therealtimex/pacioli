@@ -37,6 +37,7 @@ import {
   setupOrganizationType,
 } from 'models/organizationType';
 import { SetupWizardOptions } from './types';
+import { withDbTransaction } from 'models/dbTransaction';
 
 export default async function setupInstance(
   dbPath: string,
@@ -47,20 +48,29 @@ export default async function setupInstance(
     setupWizardOptions;
 
   fyo.store.skipTelemetryLogging = true;
+  // The file, its tables, the patches and the instance's own rows. Outside
+  // the transaction: PRAGMA foreign_keys does nothing inside one, and a
+  // patch opens a knex transaction of its own.
   await initializeDatabase(dbPath, country, fyo);
-  await updateSystemSettings(setupWizardOptions, fyo);
-  await updateAccountingSettings(setupWizardOptions, fyo);
-  await updatePrintSettings(setupWizardOptions, fyo);
+  // core r112 (plan-setup-one-transaction.md, the lead's GO): the company's
+  // records in one transaction, so a failure anywhere (or a crash) leaves
+  // none of them, and the file is written with one commit, not one per row
+  // (about 0.8 s to 0.45 s on a MacBook; far more on a slow disk).
+  await withDbTransaction(fyo, async () => {
+    await updateSystemSettings(setupWizardOptions, fyo);
+    await updateAccountingSettings(setupWizardOptions, fyo);
+    await updatePrintSettings(setupWizardOptions, fyo);
 
-  await createCurrencyRecords(fyo);
-  await createAccountRecords(bankName, country, chartOfAccounts, fyo);
-  await storeOrganizationType(setupWizardOptions, fyo);
-  await createRegionalRecords(country, fyo);
-  await createDefaultEntries(fyo);
-  await createDefaultNumberSeries(fyo);
-  await updateInventorySettings(fyo);
+    await createCurrencyRecords(fyo);
+    await createAccountRecords(bankName, country, chartOfAccounts, fyo);
+    await storeOrganizationType(setupWizardOptions, fyo);
+    await createRegionalRecords(country, fyo);
+    await createDefaultEntries(fyo);
+    await createDefaultNumberSeries(fyo);
+    await updateInventorySettings(fyo);
 
-  await completeSetup(companyName, fyo);
+    await completeSetup(companyName, fyo);
+  });
   if (!Object.keys(fyo.currencySymbols).length) {
     await setCurrencySymbols(fyo);
   }

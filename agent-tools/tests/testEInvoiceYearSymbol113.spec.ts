@@ -768,6 +768,72 @@ test('r113b (ui-dev for r158b): the read’s symbolIssues as codes; the save’s
   t.end();
 });
 
+test('r113c (ui-dev for r158b): seriesRead, the series as read without its year; symbolNext, only in the company’s December; the series-length words name the shape', async (t) => {
+  const read = async (at?: Date) => (await einvoiceSettings(fyo, at)) as Any;
+  const stored = async (series: string, template = '1') =>
+    fyo.db.update('AccountingSettings', {
+      einvoiceTemplate: template,
+      einvoiceSeries: series,
+    });
+  try {
+    const seen: unknown[] = [];
+    for (const [template, series] of [
+      ['1', 'CTAA'],
+      ['1', 'C26TAA'],
+      ['1', '1C26TAA'],
+      ['1', 'CABTAA'],
+      ['2', '1CTAA'],
+    ]) {
+      await stored(series, template);
+      seen.push((await read()).seriesRead);
+    }
+    await fyo.db.update('AccountingSettings', { einvoiceSeries: '' });
+    seen.push((await read()).seriesRead);
+    t.deepEqual(
+      seen,
+      ['CTAA', 'CTAA', 'CTAA', null, 'CTAA', null],
+      'seriesRead: CTAA for CTAA, C26TAA and 1C26TAA (and beside a wrong template digit); null for a series that reads as none, and for none'
+    );
+
+    await stored('CTAA');
+    const next = async (iso: string) => (await read(new Date(iso))).symbolNext;
+    t.deepEqual(
+      [
+        await next('2026-12-15T05:00:00Z'),
+        // 20:00 UTC on 30 November is already 1 December in Ho Chi Minh.
+        await next('2026-11-30T20:00:00Z'),
+        // 20:00 UTC on 31 December is already 1 January there.
+        await next('2026-12-31T20:00:00Z'),
+        await next('2026-06-15T05:00:00Z'),
+        await next('2027-12-02T05:00:00Z'),
+      ],
+      ['1C27TAA', '1C27TAA', null, null, '1C28TAA'],
+      'symbolNext: next year’s symbol only in the company’s December (its zone, not the machine’s)'
+    );
+    await stored('1CTAA', '2');
+    t.equal(
+      await next('2026-12-15T05:00:00Z'),
+      null,
+      'a pair that makes no symbol: no symbolNext either'
+    );
+  } finally {
+    await stored('CTAA');
+  }
+
+  const words = String(
+    symbolModule.symbolIssueText(
+      symbolModule.einvoiceSeriesOf('1', 'CABTAA').issues
+    )
+  );
+  t.ok(
+    words.includes(
+      'isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA)'
+    ),
+    `the series-length words name the shape (${words})`
+  );
+  t.end();
+});
+
 test('teardown', async (t) => {
   uninstallProvider('fake');
   t.pass('done');

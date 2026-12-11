@@ -582,7 +582,7 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
     [
       null,
       `${SYMBOL_ISSUE_TEXT.templateDigit} ${SYMBOL_CHECK_TEXT}`,
-      `The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t four characters without the year, nor six with it (Circular 91/2026 Art. 4). ${SYMBOL_CHECK_TEXT}`,
+      `The template (mẫu số) isn’t one digit from 1 to 9 and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4). ${SYMBOL_CHECK_TEXT}`,
     ],
     'tools r151: none; one fault as before; a wrong template and a short series in one sentence'
   );
@@ -641,7 +641,7 @@ test('tools r149 (Product/UX r148 S3-2): a pair that breaks Circular 91/2026 Art
         ['templateMissing', 'seriesLength'],
         // tools r151 (Product/UX r150 S4): both faults in one sentence,
         // the rule cited once.
-        `No template (mẫu số) is set and the series (ký hiệu) isn’t four characters without the year, nor six with it (Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year). ${SYMBOL_CHECK_TEXT}`,
+        `No template (mẫu số) is set and the series (ký hiệu) isn’t four characters without the year (such as CTAA), nor six with the year’s two digits after the first letter (such as C26TAA) (Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year). ${SYMBOL_CHECK_TEXT}`,
       ],
       'no template and a seven-letter series: both faults, in order, then whom to check with and where the pair is set'
     );

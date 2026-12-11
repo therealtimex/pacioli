@@ -111,6 +111,14 @@ export function changeWords(
   });
 }
 
+/**
+ * r156 S4-2: words that follow a colon start lowercase ("Withdrawn: the
+ * transfer …"). A change's words always open with the kind, never a name.
+ */
+export function lowerFirst(text: string): string {
+  return text ? `${text.charAt(0).toLowerCase()}${text.slice(1)}` : text;
+}
+
 /** The day after an ISO day (a transfer counts from it), no zone. */
 export function dayAfter(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`);

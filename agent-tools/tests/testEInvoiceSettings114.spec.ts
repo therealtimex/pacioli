@@ -110,8 +110,13 @@ async function turnOn(fyo: Fyo) {
 }
 
 // core r113b: the symbol an invoice dated the company's today prints.
-const todaySymbol = async (f: Fyo, template: string, rest: string) => {
-  const y = Number((await companyToday(f)).slice(0, 4));
+const todaySymbol = async (
+  f: Fyo,
+  template: string,
+  rest: string,
+  later = 0
+) => {
+  const y = Number((await companyToday(f)).slice(0, 4)) + later;
   return `${template}C${String(y % 100).padStart(2, '0')}${rest}`;
 };
 const onCTBB = async (f: Fyo) => ({
@@ -119,6 +124,12 @@ const onCTBB = async (f: Fyo) => ({
   series: 'CTBB',
   symbol: await todaySymbol(f, '1', 'TBB'),
   symbolYear: Number((await companyToday(f)).slice(0, 4)),
+  // core r113c: next year's symbol only in the company's December.
+  symbolNext:
+    (await companyToday(f)).slice(5, 7) === '12'
+      ? await todaySymbol(f, '1', 'TBB', 1)
+      : null,
+  seriesRead: 'CTBB',
   symbolIssues: [],
   einvoicing: 'on',
   seriesNote: null,

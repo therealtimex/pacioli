@@ -13,6 +13,7 @@ import {
   stockPostedTotal,
 } from './stock';
 import type { StockLine } from './stock';
+import type { DistributionCheck } from './distributionChecks';
 import type {
   DocumentFacts,
   Overview,
@@ -380,6 +381,11 @@ export interface Approval {
   replacement?: Replacement | null;
   /** #70 B: a payment's invoices (the detail only). */
   settles?: PaymentSettle[];
+  /**
+   * issue 101 part 3 (agent r203b2): a shareholder distribution's checks as
+   * at the request; display only, absent on any other approval.
+   */
+  distributionChecks?: DistributionCheck[] | null;
 }
 
 /** #96: a claim document's receipt lines, and how many have no receipt. */
