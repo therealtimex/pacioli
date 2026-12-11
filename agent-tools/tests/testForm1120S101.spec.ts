@@ -1047,7 +1047,7 @@ test('V, distributions through a payable (core2 r139’s settledBy): settled in 
   );
   t.match(
     item('distributions-declared-not-paid').note,
-    /^Distributions declared to a payable and not paid, in cash or property, by the year's end \(paid oldest first for each shareholder\): Shareholder A \(synthetic\) 2000\.00 declared 2025-12-20\. Not in this year's line 16d, on no K-1 and out of the AAA\. Line 16d takes the distributions made in the year \(.*Line 16d; IRC §1368\(a\)\), so they count in the year they're paid: the preparer's\.$/,
+    /^Distributions declared to a payable and not paid, in cash or property, by the year's end \(paid oldest first for each shareholder\): Shareholder A \(synthetic\) 2,000\.00 declared 2025-12-20\. Not in this year's line 16d, on no K-1 and out of the AAA\. Line 16d takes the distributions made in the year \(.*Line 16d; IRC §1368\(a\)\), so they count in the year they're paid: the preparer's\.$/,
     'in words: who, when, why, and whose'
   );
   t.end();
@@ -1095,6 +1095,13 @@ test('out-of-proportion: the percentage rounds half up (11,000 of 41,000 is 26.8
     a?.note ?? '',
     /received 26\.8293% of the year's distributions to named shareholders and holds 50\.0000% of its share-days/,
     'A: 26.8293%, rounded half up, not 26.8292%'
+  );
+  // tools r158 (Product/UX words-r158 case 1): only amounts change: the
+  // percentages, the tolerance and the code section stay as they are.
+  t.equal(
+    a?.note,
+    `${A} received 26.8293% of the year's distributions to named shareholders and holds 50.0000% of its share-days: more than 1 percentage point apart. An S corporation has one class of stock, so distributions follow shares (IRC §1361(b)(1)(D)); the preparer checks.`,
+    'the whole sentence, untouched by grouping'
   );
   t.end();
 });
@@ -1188,7 +1195,7 @@ test('W1, Product/UX r154 S2-1 + S2-2: one declaration with a payable row per sh
   );
   t.match(
     item('distributions-declared-not-paid').note,
-    /\(paid oldest first for each shareholder\): Shareholder B \(synthetic\) 1200\.00 declared 2025-12-18\. Not/,
+    /\(paid oldest first for each shareholder\): Shareholder B \(synthetic\) 1,200\.00 declared 2025-12-18\. Not/,
     'only B’s 1,200 is owed (Product/UX S4: with its amount)'
   );
   t.notOk(
@@ -1281,8 +1288,8 @@ test('W2, Product/UX r154 S3: a shareholder’s own settlement goes to their own
   );
   t.match(
     item('distributions-declared-not-paid').note,
-    /: 1000\.00 declared 2025-12-20 \([A-Z]+-\d+\): the entry names no shareholder, so the preparer assigns it\. Not/,
-    'the unnamed declaration owes 1,000, with its entry and why (tools r159, Product/UX words-r159 S3)'
+    /: 1,000\.00 declared 2025-12-20 \([A-Z]+-\d+\): the entry names no shareholder, so the preparer assigns it\. Not/,
+    'the unnamed declaration owes 1,000, grouped (r158), with its entry and why (tools r159, Product/UX words-r159 S3)'
   );
   t.end();
 });
@@ -1457,7 +1464,7 @@ test('T, tax-exempt interest (core2 r139’s key): K 16a and box 16 A, in neithe
   );
   t.match(
     r.forThePreparer.find((x: Any) => x.item === 'm2-columns-b-d').note,
-    /This year’s tax-exempt interest, 2400\.00 \(Schedule K line 16a\), adds to column \(d\), never to the AAA\./,
+    /This year’s tax-exempt interest, 2,400\.00 \(Schedule K line 16a\), adds to column \(d\), never to the AAA\./,
     'column (d) named for the preparer'
   );
   const csv = (await summary(T, '2025', 'csv')).csv as string;
@@ -1565,6 +1572,419 @@ test('GET /api/view/form-1120s-summary, as the Form 1120’s (tools r154, the le
   } finally {
     delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   }
+  t.end();
+});
+
+/* ---- tools r157 (core2 r140, words-r157): the tax depreciation on the 1120-S's own lines ---- */
+
+/** Product/UX words-r157 S3-2: on 3a whenever a figure is given and the books have depreciation. */
+const PART =
+  ' If the books’ depreciation includes depreciation in cost of goods sold (Form 1125-A) or on rental real estate (Form 8825), that part isn’t a difference: the preparer takes it off line 3a; if it’s more than line 3a, the rest goes on line 6a.';
+/** tools r157b (Product/UX r157 build S3-1): the figure the same or more: on 6a. */
+const PART6 =
+  ' If the books’ depreciation includes depreciation in cost of goods sold (Form 1125-A) or on rental real estate (Form 8825), that part isn’t in the comparison: the preparer adds it to line 6a.';
+
+test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M-1 3a or 6a takes the difference; line 22, K-1 box 1 and the AAA follow; not given, line 14 says how', async (t) => {
+  const D = await sixtyForty(t, 'Form 1120-S Depreciation Inc', [
+    ['Cash', 100000, 0],
+    ['Capital Stock', 0, 100000],
+  ]);
+  await own(D, 'Depreciation Expense', 'Indirect Expenses');
+  await post(D, '2025-12-31', [
+    ['Depreciation Expense', 10000, 0],
+    ['Accumulated Depreciation', 0, 10000],
+  ]);
+  const read = async (f: Fyo, taxDepreciation?: string) =>
+    (
+      await invokeAgentTool(f, 'get_form_1120s_summary', {
+        taxYear: '2025',
+        ...(taxDepreciation === undefined ? {} : { taxDepreciation }),
+      })
+    ).result as Any;
+  const shape = (r: Any) => {
+    const l14 = r.page1.find((l: Any) => l.line === '14');
+    const m = (line: string) =>
+      r.scheduleM1.lines.find((l: Any) => l.line === line);
+    return [
+      r.taxDepreciation,
+      [l14.amount, l14.note],
+      r.page1.find((l: Any) => l.line === '22').amount,
+      ['3', '3a', '4', '6', '6a', '7', '8'].map((l) => m(l).amount),
+      [m('3a').note, m('6a').note],
+      r.scheduleM1.items
+        .filter((i: Any) => /epreciation/.test(i.key))
+        .map((i: Any) => [i.line, i.key, i.amount]),
+      r.tie.differences
+        .filter((d: Any) => d.kind === 'depreciation')
+        .map((d: Any) => [d.amount, d.why]),
+      [r.tie.ties, r.scheduleM1.tie.ties],
+      r.forThePreparer.find((x: Any) => x.item === 'form-4562')?.note ?? null,
+      r.k1.map((x: Any) => [
+        x.shareholder,
+        x.boxes.find((b: Any) => b.box === '1')?.amount,
+      ]),
+      r.scheduleM2.lines.find((l: Any) => l.line === '2').aaa,
+    ];
+  };
+  t.deepEqual(
+    shape(await read(D)),
+    [
+      null,
+      [
+        '10000.00',
+        'The books’ depreciation, 10,000.00. If the tax depreciation (Form 4562 line 22, for an S corporation already without section 179, less any on Form 1125-A or Form 8825) differs, give it, and the difference goes on Schedule M-1.',
+      ],
+      '10000.00',
+      ['0.00', null, '10000.00', null, null, '0.00', '10000.00'],
+      [
+        'The preparer’s: the books’ depreciation, 10,000.00, is deducted on page 1 (line 14) as booked; when the tax figure (Form 4562) is less than the books’, the difference goes here.',
+        'The preparer’s: the books’ depreciation, 10,000.00, is deducted on page 1 (line 14) as booked; when the tax figure (Form 4562) is more than the books’, the difference goes here.',
+      ],
+      [],
+      [],
+      [true, true],
+      'Line 14 uses the books’ depreciation, 10,000.00. Give the tax figure to use it instead.',
+      [
+        [A, '6000.00'],
+        [B, '4000.00'],
+      ],
+      '10000.00',
+    ],
+    'not given: line 14 is the books’ 10,000 and says the option; 3a/6/6a the preparer’s'
+  );
+  t.deepEqual(
+    shape(await read(D, '7000.00')),
+    [
+      '7000.00',
+      [
+        '7000.00',
+        'The tax figure given (Form 4562): 7,000.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 3a.',
+      ],
+      '13000.00',
+      ['3000.00', '3000.00', '13000.00', '0.00', '0.00', '0.00', '13000.00'],
+      [
+        `The books’ depreciation, 10,000.00, less the tax figure given, 7,000.00.${PART}`,
+        'None: the tax figure given is less than the books’ depreciation (line 3a).',
+      ],
+      [['3a', 'bookDepreciation', '3000.00']],
+      [
+        [
+          '3000.00',
+          'the tax depreciation given (Form 4562), 7,000.00, in place of the books’ 10,000.00',
+        ],
+      ],
+      [true, true],
+      'Line 14 uses the tax figure given, 7,000.00. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.',
+      [
+        [A, '7800.00'],
+        [B, '5200.00'],
+      ],
+      '13000.00',
+    ],
+    'given less: line 14 7,000; 3a 3,000; line 22, M-1 line 8, box 1 and AAA line 2 at 13,000'
+  );
+  t.deepEqual(
+    shape(await read(D, '12000.00')).slice(1, 11),
+    [
+      [
+        '12000.00',
+        'The tax figure given (Form 4562): 12,000.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 6a.',
+      ],
+      '8000.00',
+      ['0.00', '0.00', '10000.00', '2000.00', '2000.00', '2000.00', '8000.00'],
+      [
+        'None: the tax figure given is more than the books’ depreciation (line 6a).',
+        `The tax figure given, 12,000.00, less the books’ depreciation, 10,000.00.${PART6}`,
+      ],
+      [['6a', 'taxDepreciation', '2000.00']],
+      [
+        [
+          '-2000.00',
+          'the tax depreciation given (Form 4562), 12,000.00, in place of the books’ 10,000.00',
+        ],
+      ],
+      [true, true],
+      'Line 14 uses the tax figure given, 12,000.00. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.',
+      [
+        [A, '4800.00'],
+        [B, '3200.00'],
+      ],
+      '8000.00',
+    ],
+    'given more: 6a 2,000, 6 the same, 7 = 5 + 6; line 22 8,000'
+  );
+  t.deepEqual(
+    shape(await read(D, '10000.00')).slice(1, 8),
+    [
+      [
+        '10000.00',
+        'The tax figure given (Form 4562): 10,000.00, the same as the books’.',
+      ],
+      '10000.00',
+      ['0.00', '0.00', '10000.00', '0.00', '0.00', '0.00', '10000.00'],
+      [
+        'None: the tax figure given equals the books’ depreciation.',
+        `None: the tax figure given equals the books’ depreciation.${PART6}`,
+      ],
+      [],
+      [],
+      [true, true],
+    ],
+    'given equal: 3a and 6a 0.00, no item, no difference'
+  );
+  // Product/UX words-r157: a loss year: AAA line 4; the box 1s negative, adding up.
+  const loss = await read(D, '30000.00');
+  // tools r158 (Product/UX words-r158 case 2): the loss year's sentences
+  // print amounts unsigned, grouped (the minus, if one ever prints, is
+  // core2's formatOwnerAmount, shared with the Form 1120); the signs are
+  // in the amount fields (line 22, box 1).
+  const sentences: string[] = [];
+  const collect = (v: unknown, key = ''): void => {
+    if (typeof v === 'string') {
+      if (['note', 'why', 'rule', 'k1Note'].includes(key)) sentences.push(v);
+    } else if (Array.isArray(v)) v.forEach((x) => collect(x, key));
+    else if (v && typeof v === 'object')
+      for (const [k, x] of Object.entries(v)) collect(x, k);
+  };
+  collect(loss);
+  t.deepEqual(
+    [
+      sentences.filter((x) => /(^|[\s(:,])[-−]\d/.test(x)),
+      sentences.some((x) => x.includes('30,000.00')),
+      sentences.filter((x) => /\d{4,}\.\d{2}/.test(x)),
+    ],
+    [[], true, []],
+    'loss year: no signed amount in a sentence; 30,000.00 grouped; no ungrouped amount anywhere'
+  );
+  t.deepEqual(
+    [
+      shape(loss)[2],
+      shape(loss)[3],
+      shape(loss)[9],
+      m2(loss).filter((l: Any) => ['2', '4'].includes(l[0])),
+      loss.scheduleK.find((l: Any) => l.line === '1').amount,
+    ],
+    [
+      '-10000.00',
+      [
+        '0.00',
+        '0.00',
+        '10000.00',
+        '20000.00',
+        '20000.00',
+        '20000.00',
+        '-10000.00',
+      ],
+      [
+        [A, '-6000.00'],
+        [B, '-4000.00'],
+      ],
+      [
+        ['2', '0.00'],
+        ['4', '-10000.00'],
+      ],
+      '-10000.00',
+    ],
+    'given 30,000: a 10,000 loss; 6a 20,000; AAA line 4; box 1 -6,000 / -4,000'
+  );
+  t.deepEqual(
+    shape(await read(D, '0.00')).slice(1, 4),
+    [
+      [
+        '0.00',
+        'The tax figure given (Form 4562): 0.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 3a.',
+      ],
+      '20000.00',
+      ['10000.00', '10000.00', '20000.00', '0.00', '0.00', '0.00', '20000.00'],
+    ],
+    'given 0.00 (Product/UX words-r140 S4): 3a takes all of the books’ 10,000'
+  );
+
+  // No depreciation in the books (Product/UX words-r140 S3-3).
+  const N = await sixtyForty(t, 'Form 1120-S No Depreciation Inc', [
+    ['Cash', 100000, 0],
+    ['Capital Stock', 0, 100000],
+  ]);
+  const n = shape(await read(N, '5000.00'));
+  t.deepEqual(
+    [n[1], n[2], n[3], n[7], n[8]],
+    [
+      [
+        '5000.00',
+        'The books show no depreciation. The tax figure given, 5,000.00, is all on Schedule M-1, line 6a.',
+      ],
+      '15000.00',
+      ['0.00', '0.00', '20000.00', '5000.00', '5000.00', '5000.00', '15000.00'],
+      [true, true],
+      'Line 14 uses the tax figure given, 5,000.00. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.',
+    ],
+    'no book depreciation: all 5,000 on 6a'
+  );
+  const neither = await read(N);
+  t.deepEqual(
+    [
+      neither.page1.find((l: Any) => l.line === '14').note,
+      neither.forThePreparer.find((x: Any) => x.item === 'form-4562') ?? null,
+    ],
+    [
+      'The books show no depreciation. If the company has tax depreciation (Form 4562 line 22, for an S corporation already without section 179, less any on Form 1125-A or Form 8825), give it: it goes on line 14 and on Schedule M-1, line 6a.',
+      null,
+    ],
+    'neither (Product/UX r157 build S3-2): line 14 says the figure can be given; no Form 4562 item'
+  );
+
+  // tools r157b (words-r157b (4), Product/UX's condition): the books'
+  // depreciation accounts stay findable in every given case.
+  const where = async (taxDepreciation?: string) => {
+    const r = await read(D, taxDepreciation);
+    const l14 = r.page1.find((l: Any) => l.line === '14');
+    const item = r.scheduleM1.items.find((i: Any) => /epreciation/.test(i.key));
+    return [
+      l14.source,
+      l14.accounts.map((a: Any) => [a.account, a.amount]),
+      item
+        ? [item.line, item.accounts.map((a: Any) => [a.account, a.amount])]
+        : null,
+    ];
+  };
+  const books = [['Depreciation Expense', '10000.00']];
+  t.deepEqual(
+    [
+      await where(),
+      await where('7000.00'),
+      await where('12000.00'),
+      await where('10000.00'),
+    ],
+    [
+      ['books', books, null],
+      ['given', [], ['3a', books]],
+      ['given', [], ['6a', books]],
+      ['given', books, null],
+    ],
+    'line 14: books or given; differing, the accounts are on M-1’s item; equal (no item), on line 14, adding up to the figure'
+  );
+
+  const csvOf = async (taxDepreciation?: string) =>
+    String(
+      (
+        (
+          await invokeAgentTool(D, 'get_form_1120s_summary', {
+            taxYear: '2025',
+            format: 'csv',
+            ...(taxDepreciation === undefined ? {} : { taxDepreciation }),
+          })
+        ).result as Any
+      ).csv
+    ).split('\n');
+  const notGiven = await csvOf();
+  const given = await csvOf('7000.00');
+  const rowOf = (rows: string[], key: string) =>
+    rows.filter((l) => l.startsWith(key));
+  t.deepEqual(
+    [
+      rowOf(notGiven, 'taxDepreciation,'),
+      rowOf(given, 'taxDepreciation,'),
+      /^page1,14,[^,]*,10000\.00,[^,]*Depreciation Expense/.test(
+        rowOf(notGiven, 'page1,14,')[0]
+      ),
+      /^page1,14,[^,]*,7000\.00,given \(Form 4562\),/.test(
+        rowOf(given, 'page1,14,')[0]
+      ),
+      (await refusal(read(D, '-5')))?.slice(0, 2),
+      (await refusal(read(D, '1.234')))?.slice(0, 2),
+    ],
+    [
+      ['taxDepreciation,,,not given: line 14 is the books’ depreciation'],
+      [
+        'taxDepreciation,7000.00,,given: line 14 is this figure; Schedule M-1 reconciles the books’',
+      ],
+      true,
+      true,
+      ['VALIDATION_ERROR', 'taxDepreciation'],
+      ['VALIDATION_ERROR', 'taxDepreciation'],
+    ],
+    'the CSV says which figure line 14 used, and its source (Product/UX r157 build S4-3); a negative or sub-cent figure refused'
+  );
+
+  // The page reads the same figure (the shared form1120Query).
+  const view = await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'form-1120s-summary',
+      query: { taxYear: '2025', taxDepreciation: '7000.00' },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    } as Any,
+    { getFyo: () => D } as Any
+  );
+  t.deepEqual(
+    [
+      (view as Any).status ?? 200,
+      (view as Any).payload.form1120s.taxDepreciation,
+      (view as Any).payload.form1120s.page1.find((l: Any) => l.line === '14')
+        .amount,
+    ],
+    [200, '7000.00', '7000.00'],
+    'the view passes the figure through'
+  );
+  t.end();
+});
+
+test('r157 (Product/UX words-r157): a part-year shareholder with a figure given: box 1s add up to K line 1 to the cent', async (t) => {
+  const cents = (v: string) => Math.round(Number(v) * 100);
+  const before = await summary(M);
+  const after = (
+    await invokeAgentTool(M, 'get_form_1120s_summary', {
+      taxYear: '2025',
+      taxDepreciation: '1000.01',
+    })
+  ).result as Any;
+  const k1Of = (r: Any) =>
+    r.scheduleK.find((l: Any) => l.line === '1').amount as string;
+  const box1 = (r: Any) =>
+    r.k1.map((x: Any) => x.boxes.find((b: Any) => b.box === '1').amount);
+  t.equal(
+    cents(k1Of(after)),
+    cents(k1Of(before)) - 100001,
+    'K line 1 falls by the figure (no books’ depreciation)'
+  );
+  t.equal(after.k1.length, 3, 'A, B and C (C from 2025-06-30)');
+  t.equal(
+    box1(after).reduce((s: number, v: string) => s + cents(v), 0),
+    cents(k1Of(after)),
+    `box 1s ${box1(after).join(' + ')} = ${k1Of(after)}`
+  );
+  t.end();
+});
+
+test('r157 (core2 r140’s one-entry fix): a distribution declared and paid in one entry is 16d and K-1 D in full; nothing declared, not paid', async (t) => {
+  const O = await sixtyForty(t, 'Form 1120-S One Entry Inc', [
+    ['Cash', 100000, 0],
+    ['Capital Stock', 0, 100000],
+  ]);
+  await post(O, '2025-06-01', [
+    [DIST, 1000, 0],
+    [PAYABLE, 0, 1000, B],
+    [PAYABLE, 1000, 0, B],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary(O);
+  const item = (id: string) => r.forThePreparer.find((x: Any) => x.item === id);
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      k1(r).map((x: Any[]) => [x[0], x[x.length - 1]]),
+      item('distributions-declared-not-paid') ?? null,
+    ],
+    [
+      '1000.00',
+      [
+        [A, '16 D:0.00'],
+        [B, '16 D:1000.00'],
+      ],
+      null,
+    ],
+    '16d 1,000; B’s box 16 D 1,000; no declared-not-paid item (it counted 500 before core2 r140)'
+  );
   t.end();
 });
 
