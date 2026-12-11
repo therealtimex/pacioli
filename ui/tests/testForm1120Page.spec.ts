@@ -960,6 +960,104 @@ test('ui r159 11: the words, in en, vi and pl', async (t) => {
   );
 });
 
+test('ui r159a 1 (Product/UX r159 S3-1, words-r159a): which schedules are required, in the session’s words from the fields; the server’s note only as a fallback', async (t) => {
+  const l = await import('../src/lib/form1120');
+  const fmt = await import('../src/lib/format');
+  const usd = (v: string) => fmt.amt(v, 'USD');
+  const base = FORM_1120_CORP.schedules;
+  const small = {
+    ...base,
+    smallCorporation: { ...base.smallCorporation!, small: true },
+    L: 'notRequired' as const,
+    M1: 'notRequired' as const,
+    M2: 'notRequired' as const,
+    distributions: { cash: '10000.00', property: '2500.00' },
+  };
+  const m3 = {
+    ...base,
+    M1: 'M3Instead' as const,
+    M3: 'required' as const,
+  };
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const W = words(lang);
+    const tr = (k: string, p: Record<string, string | number> = {}) =>
+      W[k].replace(/\{(\w+)\}/g, (_m, n: string) => String(p[n]));
+    t.deepEqual(
+      [
+        l.schedulesWords(base, usd, tr),
+        l.schedulesWords(small, usd, tr),
+        l.schedulesWords(m3, usd, tr),
+      ],
+      [
+        W['f1120.schedules.required'],
+        tr('f1120.schedules.small', {
+          limit: usd('250000.00'),
+          cash: usd('10000.00'),
+          property: usd('2500.00'),
+        }),
+        tr('f1120.schedules.m3', { limit: usd('10000000.00') }),
+      ],
+      `${lang}: required; small, with property distributions above 0 (Product/UX’s pin); M-3 instead of M-1`
+    );
+  }
+  t.equal(
+    l.schedulesWords(
+      { ...base, L: 'notRequired', note: 'synthetic server note' },
+      usd,
+      (k) => k
+    ),
+    'synthetic server note',
+    'a combination the page doesn’t know: the server’s note'
+  );
+  t.ok(
+    en()['f1120.schedules.small'].includes(
+      'the book value of property distributions'
+    ),
+    'S4-1: the book value of property distributions'
+  );
+  const s = await sheet(FORM_1120_CORP, 'vi');
+  t.equal(
+    flat(s.one('form-1120-schedules-words')),
+    words('vi')['f1120.schedules.required'],
+    'the sheet says it in the session’s words, not the server’s English note'
+  );
+  s.unmount();
+});
+
+test('ui r159a 2: core2 r152’s preparer item by name in en/vi/pl; one decimal in exact cents (verifier-2 r127 S4-1)', async (t) => {
+  const item = {
+    item: 'distribution-never-declared',
+    line: 'Schedule M-2, 5a',
+    amount: '1500.00',
+    note: 'synthetic note',
+  };
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const s = await sheet(
+      {
+        ...FORM_1120_CORP,
+        forThePreparer: [...FORM_1120_CORP.forThePreparer, item],
+      } as Form1120,
+      lang
+    );
+    const li = allNodes(s.one('form-1120-preparer')!).find(
+      (n) => n.props['data-item'] === 'distribution-never-declared'
+    );
+    t.ok(
+      flat(li).startsWith(
+        words(lang)['f1120.preparer.distribution-never-declared']
+      ),
+      `${lang}: “Counted as a dividend, never declared (Schedule M-2)”`
+    );
+    s.unmount();
+  }
+  const l = await import('../src/lib/form1120');
+  t.deepEqual(
+    [l.missBy('5.5', '5'), l.missBy('1.5', '1.50'), l.wayOf('-0.5')],
+    [{ way: 'more', amount: '0.50' }, null, { way: 'less', amount: '0.50' }],
+    'one decimal is tens of cents: 5.5 is 0.50 more than 5'
+  );
+});
+
 test('ui r159: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();

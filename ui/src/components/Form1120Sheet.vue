@@ -22,6 +22,7 @@ import { amt, day } from '../lib/format';
 import { scheduleCByKey } from '../lib/scheduleC';
 import {
   missBy,
+  schedulesWords,
   wayOf,
   type Form1120,
   type Form1120Line,
@@ -344,7 +345,9 @@ const page1Listed = (l: Form1120Line) => l.kind === 'listed';
 
     <section class="space-y-1" data-test="form-1120-schedules">
       <h2 class="text-lg font-semibold">{{ t('f1120.schedulesTitle') }}</h2>
-      <p class="text-sm wrap-anywhere">{{ f.schedules.note }}</p>
+      <p class="text-sm wrap-anywhere" data-test="form-1120-schedules-words">
+        {{ schedulesWords(f.schedules, money, t) }}
+      </p>
     </section>
 
     <section class="space-y-2" data-test="form-1120-schedule-l">
