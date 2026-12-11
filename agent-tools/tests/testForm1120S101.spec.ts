@@ -1281,8 +1281,8 @@ test('W2, Product/UX r154 S3: a shareholder’s own settlement goes to their own
   );
   t.match(
     item('distributions-declared-not-paid').note,
-    /: 1000\.00 declared 2025-12-20\. Not/,
-    'the unnamed declaration owes 1,000'
+    /: 1000\.00 declared 2025-12-20 \([A-Z]+-\d+\): the entry names no shareholder, so the preparer assigns it\. Not/,
+    'the unnamed declaration owes 1,000, with its entry and why (tools r159, Product/UX words-r159 S3)'
   );
   t.end();
 });

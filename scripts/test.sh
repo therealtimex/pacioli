@@ -128,7 +128,7 @@
 # (#101, ui r156b); 397 with testUiR158 (issue 114, ui r158/r158a).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=397
+MIN_SPEC_FILES=398
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
