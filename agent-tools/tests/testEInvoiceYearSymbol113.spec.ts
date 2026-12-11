@@ -706,6 +706,68 @@ test('r113b (Product/UX S3-1, S3-2): the settings read answers the symbol for th
   t.end();
 });
 
+test('r113b (ui-dev for r158b): the read’s symbolIssues as codes; the save’s seriesStoredAs; the status tool’s view through the same builder', async (t) => {
+  const { companyToday } = await import('models/companyTimeZone');
+  const year = Number((await companyToday(fyo)).slice(0, 4));
+  const yy = String(year % 100).padStart(2, '0');
+  const read = async () => (await einvoiceSettings(fyo)) as Any;
+  t.deepEqual(
+    (await read()).symbolIssues,
+    [],
+    'a good pair (on, 1 and CTAA): no issues'
+  );
+  try {
+    await fyo.db.update('AccountingSettings', { einvoiceSeries: '' });
+    t.deepEqual(
+      (await read()).symbolIssues,
+      ['EINVOICE_SERIES_MISSING'],
+      'on with no series (books saved before the check): seriesMissing'
+    );
+    await fyo.db.update('AccountingSettings', {
+      einvoiceTemplate: '2',
+      einvoiceSeries: '1CTAA',
+    });
+    t.deepEqual(
+      [(await read()).symbolIssues, (await read()).symbol],
+      [['EINVOICE_TEMPLATE_DIGIT'], null],
+      'template 2 beside 1CTAA: the digit fault, no symbol'
+    );
+  } finally {
+    await fyo.db.update('AccountingSettings', {
+      einvoiceTemplate: '1',
+      einvoiceSeries: 'CTAA',
+    });
+  }
+  const owner = {
+    kind: 'owner' as const,
+    approverId: 'Owner (synthetic)',
+    approverKind: 'human' as const,
+    reason: 'the provider’s series',
+  };
+  const typedWithYear = (await setEInvoiceSymbol(
+    fyo,
+    { series: 'C27TBB' },
+    owner
+  )) as Any;
+  const typedYearless = (await setEInvoiceSymbol(
+    fyo,
+    { series: 'CTAA' },
+    owner
+  )) as Any;
+  t.deepEqual(
+    [typedWithYear.seriesStoredAs, typedYearless.seriesStoredAs],
+    ['CTBB', null],
+    'seriesStoredAs: the stored form when the typed one had its year; null otherwise'
+  );
+  const view = (await run('get_einvoice_status', {})).einvoicing as Any;
+  t.deepEqual(
+    [view.series, view.symbol, view.symbolYear, view.symbolIssues],
+    ['CTAA', `1C${yy}TAA`, year, []],
+    'get_einvoice_status: today’s symbol and its year, no issue'
+  );
+  t.end();
+});
+
 test('teardown', async (t) => {
   uninstallProvider('fake');
   t.pass('done');
