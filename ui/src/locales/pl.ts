@@ -858,8 +858,7 @@ export default language({
     'pl.compare.none': 'Bez porównania',
     'pl.compare.previousPeriod': 'Poprzedni okres',
     'pl.compare.previousYear': 'Poprzedni rok',
-    'pl.compareRange':
-      'Porównanie: od {from} do {to}, z okresami tak, jak podaje je serwer.',
+    'pl.compareRange': 'Porównanie: od {from} do {to}.',
     'cmp.firstYearBefore': 'Rok wcześniejszy to pierwszy rok obrotowy, {start} – {end}: {length}, a nie 12 miesięcy, więc obie kolumny obejmują okresy różnej długości.',
     'cmp.noEarlierYear': 'W tych księgach nie ma wcześniejszego roku do porównania.',
     'cmp.monthsAndDays': '{months} i {days}',

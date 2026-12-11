@@ -816,8 +816,7 @@ export default language({
     'pl.compare.none': 'No comparison',
     'pl.compare.previousPeriod': 'Previous period',
     'pl.compare.previousYear': 'Previous year',
-    'pl.compareRange':
-      'Comparison: {from} to {to}, its periods as the server gives them.',
+    'pl.compareRange': 'Comparison: {from} to {to}.',
     'cmp.firstYearBefore': 'The year before is the first fiscal year, {start} – {end}: {length}, not 12 months, so the two columns cover different lengths of time.',
     'cmp.noEarlierYear': 'There’s no earlier year in these books to compare with.',
     'cmp.monthsAndDays': '{months} and {days}',

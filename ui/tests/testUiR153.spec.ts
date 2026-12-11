@@ -1077,6 +1077,76 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
   });
 }
 
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r166 5 (${lang}, core r125c): a batch’s Approve refused for a close out of date: the server’s sentence (en), else the close’s count, clause and way out, then the changed documents`, async (t) => {
+    const B =
+      'Approval batch APB-0201 can’t be approved. Year-end close JV-1010 can’t be posted: ' +
+      SINCE +
+      '. Nothing was approved. Once batch APB-0201 is rejected, the agent discards JV-1010 and drafts the close again.';
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    for (const withChanged of [false, true]) {
+      const notCurrent = [
+        ...(withChanged
+          ? [
+              {
+                schemaName: 'SalesInvoice',
+                name: 'SINV-1001',
+                status: 'changed',
+              },
+            ]
+          : []),
+        {
+          schemaName: 'JournalEntry',
+          name: 'JV-1010',
+          status: 'close out of date',
+          closingStale: STALE,
+        },
+      ];
+      const row = batch();
+      const { api } = fakeApi({
+        batch: () => row,
+        decide: () => {
+          throw new ApiError(409, 'APPROVAL_STALE', B, {
+            field: 'id',
+            notCurrent,
+          });
+        },
+      });
+      const m = await mount('BatchDetail.vue', 'APB-0201', api, lang);
+      try {
+        await until(() => m.byTest('approve').length > 0);
+        type(m, 'reason', 'Year end checked (sample)');
+        await settle();
+        await m.click('approve');
+        await until(() => m.byTest('confirm-send').length > 0);
+        await m.click('confirm-send');
+        await until(() => m.byTest('confirm-error').length > 0);
+        t.equal(
+          m.text('confirm-error'),
+          lang === 'en'
+            ? B
+            : [
+                T('batch.closesStale', { count: 1 }),
+                SINCE_SENTENCE,
+                T('batch.closesStaleWayOut'),
+                ...(withChanged ? [T('batch.notCurrent', { count: 1 })] : []),
+              ].join(' '),
+          `${
+            withChanged ? 'with a changed document' : 'a close alone'
+          }: the close’s words`
+        );
+        t.notOk(
+          m.text('confirm-error').includes(T('own.refused.stale')),
+          'not “the draft changed after it was approved”'
+        );
+      } finally {
+        m.unmount();
+      }
+    }
+    t.end();
+  });
+}
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, sharedSession);
 });

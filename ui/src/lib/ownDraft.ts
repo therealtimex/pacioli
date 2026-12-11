@@ -99,14 +99,31 @@ export function refusalWords(
  * the page's title and way out around the server's English clause.
  */
 export function closingStaleWords(err: ApiError, t: Translate): string | null {
-  const d = (err.details ?? {}) as { closingStale?: { since?: unknown } };
+  if (err.code !== 'APPROVAL_STALE') return null;
+  const d = (err.details ?? {}) as {
+    closingStale?: { since?: unknown };
+    notCurrent?: { closingStale?: { since?: unknown } }[];
+  };
   const since = d.closingStale?.since;
-  if (err.code !== 'APPROVAL_STALE' || typeof since !== 'string') return null;
+  // core r125c: a batch's refusal lists its items; a close's has the clause.
+  const items = Array.isArray(d.notCurrent) ? d.notCurrent : [];
+  const closes = items
+    .map((n) => n?.closingStale?.since)
+    .filter((x): x is string => typeof x === 'string');
+  if (typeof since !== 'string' && !closes.length) return null;
   if (session.lang === 'en' && err.message) return err.message;
+  if (typeof since === 'string')
+    return [
+      t('signedPosting.closingTitle'),
+      sinceSentence(since),
+      t('signedPosting.closingWayOut'),
+    ].join(' ');
+  const changed = items.length - closes.length;
   return [
-    t('signedPosting.closingTitle'),
-    sinceSentence(since),
-    t('signedPosting.closingWayOut'),
+    t('batch.closesStale', { count: closes.length }),
+    ...closes.map(sinceSentence),
+    t('batch.closesStaleWayOut'),
+    ...(changed > 0 ? [t('batch.notCurrent', { count: changed })] : []),
   ].join(' ');
 }
 

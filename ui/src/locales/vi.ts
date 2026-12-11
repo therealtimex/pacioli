@@ -799,8 +799,7 @@ export default language({
     'pl.compare.none': 'Không so sánh',
     'pl.compare.previousPeriod': 'Kỳ trước',
     'pl.compare.previousYear': 'Năm trước',
-    'pl.compareRange':
-      'Kỳ so sánh: {from} đến {to}, các kỳ theo máy chủ trả về.',
+    'pl.compareRange': 'Kỳ so sánh: {from} đến {to}.',
     'cmp.firstYearBefore': 'Năm trước là năm tài chính đầu tiên, {start} – {end}: {length}, không phải 12 tháng, nên hai cột bao gồm những khoảng thời gian dài ngắn khác nhau.',
     'cmp.noEarlierYear': 'Sổ sách này không có năm nào trước đó để so sánh.',
     'cmp.monthsAndDays': '{months} {days}',
