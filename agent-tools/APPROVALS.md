@@ -600,6 +600,7 @@ Balances, totals and differences are shown as the API returns them. The only ari
 Two approver-token POSTs for the Donors page. Neither posts nor changes an approval; both leave an `AuditRecord`.
 
 - `POST /api/approvals/contribution-value` `{ schemaName, name, row?, value, description?, approverId, approverKind, reason }`: a contribution line's value in return, as `set_contribution_value`. Answers `{ contributionValue }`.
+- `POST /api/approvals/donor-restrictions` `{ action: "create" | "update", name, purpose, kind?, availableFrom?, donor?, longLivedAssets?, disabled?, approverId, approverKind, reason }` (core2 r169, #90): the restriction form. The **owner** only (a named approver: 403 `OWNER_ONLY`; a viewer: 403 `VIEWER_NOT_ALLOWED`; the agent key: 403). It is `create_donor_restriction` / `update_donor_restriction`, audited, and posts nothing; `disabled` retires one or brings it back. Answers `{ restriction, changed?, auditRecord }`.
 - `POST /api/approvals/donor-letter` `{ party, year, approverId, approverKind, reason }`: the donor's letter for the year, as `print_donor_letter`, recorded as produced. Answers `{ letter }` (`pdfBase64`, `fileName`, `sha256`, `acknowledgment`, `covered`).
 
 The agent token is refused (403), as on every approver route.

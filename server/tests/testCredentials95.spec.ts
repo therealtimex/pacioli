@@ -535,6 +535,19 @@ test("2b. a named approver: OWNER_ONLY on the owner's routes", async (t) => {
   }
   t.ok(owners.length >= 18, `${owners.length} owner routes swept`);
   t.deepEqual(wrong, [], 'each one: 403 OWNER_ONLY');
+  // core2 r169 (#90): the restriction form's writes are the owner's, as
+  // Settings' are (POST /api/approvals/:id, so not in the sweep above).
+  const restriction = await call(
+    'POST',
+    '/api/approvals/donor-restrictions',
+    treasurer.token,
+    { action: 'create', name: 'x', purpose: 'x' }
+  );
+  t.deepEqual(
+    [restriction.status, codeOf(restriction)],
+    [403, 'OWNER_ONLY'],
+    'the restriction form: a named approver gets OWNER_ONLY'
+  );
   const agentTools = await call(
     'POST',
     '/api/agent-tools/get_setup_status',

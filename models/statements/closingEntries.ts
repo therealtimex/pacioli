@@ -28,6 +28,10 @@
  *   balance to 4212), monthly or yearly, all are. An entry with no income or
  *   expense row (911 to 4212, Dividends Paid to Retained Earnings) moves
  *   amounts within retained earnings and changes no profit.
+ * - core2 r169 (#90): on the US nonprofit pack, a close into net assets with
+ *   donor restrictions (32xx), income naming a restriction to the
+ *   restriction's net assets, is one too, by the same rule; 32xx takes a
+ *   close only with income or expense rows (a 3200 → 3100 move is not one).
  * - Issue #49: a sole proprietor's close into the owner's capital is one
  *   too: the same shape with the profit going to an account in the capital
  *   component (and its draws closed with it) instead of retained earnings.
@@ -59,8 +63,10 @@ import { CLOSING_ENTRY_TYPE, closingEntryNames } from 'models/closing/yearEnd';
 import { statedFiscalYear, yearOfStated } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { isWithRestrictionsAccount } from 'models/baseModels/DonorRestriction/restrictions';
 import type { Classification } from './classification';
 import { loadClassification } from './classification';
+import { reportingPack, US_NONPROFIT } from './packWords';
 
 export { CLOSING_ENTRY_TYPE };
 
@@ -130,6 +136,20 @@ export async function closingEntriesOf(
     return day.slice(8) === '01' || yearStart(day) === day;
   };
 
+  // core2 r169 (#90, r115 follow-up 3): on the US nonprofit pack, income
+  // naming a restriction closes into net assets with donor restrictions
+  // (32xx), per restriction; a hand-made close of that shape is a close by
+  // its accounts too, as one into 3100 is. Like capital (#49), 32xx takes a
+  // close only from income and expense rows: a 3200 → 3100 move is not one.
+  const nonprofit = (await reportingPack(fyo)) === US_NONPROFIT;
+  const withClass = new Map<string, boolean>();
+  const isWith = async (account: string) => {
+    if (!nonprofit) return false;
+    if (!withClass.has(account))
+      withClass.set(account, await isWithRestrictionsAccount(fyo, account));
+    return withClass.get(account)!;
+  };
+
   const out: ClosingEntry[] = [];
   for (const [name, list] of byEntry) {
     const date = list[0].date;
@@ -142,6 +162,7 @@ export async function closingEntriesOf(
     const distributionAccounts = new Set<string>();
     let retained = false;
     let capital = false;
+    let restricted = false;
     let other = false;
     for (const r of list) {
       const c = classification.accounts.get(r.account);
@@ -156,14 +177,17 @@ export async function closingEntriesOf(
         if (c.equity.movement === 'distributions') {
           distributionAccounts.add(r.account);
         }
+      } else if (await isWith(r.account)) {
+        restricted = true;
       } else {
         other = true;
         break;
       }
     }
-    if ((!retained && !capital) || other) continue;
-    // #49: capital receives a close only from income and expense rows.
-    if (capital && !profitAccounts.size) continue;
+    if ((!retained && !capital && !restricted) || other) continue;
+    // #49: capital receives a close only from income and expense rows; so
+    // do net assets with donor restrictions (core2 r169).
+    if ((capital || restricted) && !profitAccounts.size) continue;
     if (
       profitAccounts.size &&
       ![...profitAccounts, ...distributionAccounts].every((a) =>

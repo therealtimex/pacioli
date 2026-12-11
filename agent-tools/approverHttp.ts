@@ -23,6 +23,14 @@
  *   POST /api/approvals/contribution-value  #91 { schemaName, name, row?,
  *                                         value, description?, approverId,
  *                                         approverKind, reason }
+ *   POST /api/approvals/donor-restrictions  core2 r169 (#90), owner only:
+ *                                       { action: create | update, name,
+ *                                         purpose, kind?, availableFrom?,
+ *                                         donor?, longLivedAssets?,
+ *                                         disabled? (update: retire or
+ *                                         bring back), approverId,
+ *                                         approverKind, reason } (recorded;
+ *                                         posts nothing)
  *   POST /api/approvals/donor-letter    #91 { party, year, approverId,
  *                                         approverKind, reason }: the letter
  *                                         PDF, recorded as produced
@@ -325,6 +333,91 @@ async function handleCardClearingWrite(
       success: true,
       cardClearing: result.cardClearing ?? null,
       till: result.till ?? null,
+      auditRecord: result.auditRecord ?? null,
+    },
+  };
+}
+
+/* core2 r169 (#90, r115 follow-up 2; the lead's calls Q3 and the route;
+ * Product/UX words-core2-r169 W2): the restriction form. The owner adds a
+ * donor restriction or changes one (its purpose, release day, donor, the
+ * long-lived mark), and retires or brings one back, as Settings' other
+ * writes go: the owner only (authorizeOwner; the agent key, a viewer and a
+ * named approver are refused); audited (DonorRestrictionAdded / Changed,
+ * by create_ / update_donor_restriction themselves, the owner as the
+ * agentId's person); posts nothing. Refusals are the tools' own
+ * (PACK_REQUIRED, CONFLICT on name, availableFrom for a time restriction,
+ * NOT_FOUND on donor or name). */
+export const DONOR_RESTRICTIONS_ID = 'donor-restrictions';
+
+const donorRestrictionCreateSpec = s.object({
+  action: s.enum(['create'] as const),
+  name: s.string({ max: 140 }),
+  purpose: s.string({ max: 1000 }),
+  kind: s.optional(s.enum(['Purpose', 'Time'] as const)),
+  availableFrom: s.optional(s.date('Time: the day it can be released from.')),
+  donor: s.optional(s.string({ max: 200 })),
+  longLivedAssets: s.optional(s.boolean('For long-lived assets.')),
+  ...approverWho,
+});
+
+const donorRestrictionUpdateSpec = s.object({
+  action: s.enum(['update'] as const),
+  name: s.string({ max: 140 }),
+  purpose: s.optional(s.string({ max: 1000 })),
+  availableFrom: s.optional(s.date('Time: the new release day.')),
+  donor: s.optional(s.string({ max: 200 })),
+  longLivedAssets: s.optional(s.boolean('For long-lived assets.')),
+  disabled: s.optional(s.boolean('Retire it (true), or bring it back.')),
+  ...approverWho,
+});
+
+async function handleDonorRestrictionWrite(
+  fyo: Fyo,
+  request: ApprovalsRequest
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action) {
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${DONOR_RESTRICTIONS_ID}/${request.action} does not exist; POST /api/approvals/${DONOR_RESTRICTIONS_ID}`
+    );
+  }
+  if (request.method !== 'POST') {
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${DONOR_RESTRICTIONS_ID}; the list is GET /api/view/donor-restrictions`
+    );
+  }
+  const body = (request.body ?? {}) as Record<string, unknown>;
+  const create = body.action === 'create';
+  const { action: _action, approverId, approverKind, reason, ...fields } =
+    create
+      ? parse<InferShape<typeof donorRestrictionCreateSpec.shape>>(
+          donorRestrictionCreateSpec,
+          body
+        )
+      : parse<InferShape<typeof donorRestrictionUpdateSpec.shape>>(
+          donorRestrictionUpdateSpec,
+          body
+        );
+  // invokeAgentTool takes the write queue itself.
+  const out = await invokeAgentTool(
+    fyo,
+    create ? 'create_donor_restriction' : 'update_donor_restriction',
+    {
+      idempotencyKey: approverKey(DONOR_RESTRICTIONS_ID),
+      agentId: `${approverKind}:${approverId}`,
+      reason,
+      ...fields,
+    }
+  );
+  const result = out.result as Record<string, unknown>;
+  return {
+    status: 200,
+    payload: {
+      success: true,
+      restriction: result.restriction ?? null,
+      ...(create ? {} : { changed: result.changed ?? null }),
       auditRecord: result.auditRecord ?? null,
     },
   };
@@ -1340,7 +1433,8 @@ export async function handleApprovalsRequest(
       request.method !== 'GET' &&
       (request.action === 'settings' ||
         request.id === PERIOD_LOCK_ID ||
-        request.id === CARD_CLEARING_ID)
+        request.id === CARD_CLEARING_ID ||
+        request.id === DONOR_RESTRICTIONS_ID)
     ) {
       authorizeOwner(request.headers, route);
     }
@@ -1375,6 +1469,10 @@ export async function handleApprovalsRequest(
 
     if (request.id === CARD_CLEARING_ID) {
       return await handleCardClearingWrite(fyo, request);
+    }
+
+    if (request.id === DONOR_RESTRICTIONS_ID) {
+      return await handleDonorRestrictionWrite(fyo, request);
     }
 
     if (
