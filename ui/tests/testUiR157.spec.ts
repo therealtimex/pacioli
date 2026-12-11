@@ -7,8 +7,10 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import {
   cardRefusal,
+  methodLabel,
   methodState,
   methodWords,
+  payoutBanks,
   payoutBody,
   payoutIssues,
   waitingDays,
@@ -88,11 +90,17 @@ function ses() {
 }
 function signIn(
   lang: Lang,
-  o: { who?: 'owner' | 'viewer'; zone?: string; type?: string } = {}
+  o: {
+    who?: 'owner' | 'viewer' | 'approver';
+    zone?: string;
+    type?: string;
+  } = {}
 ) {
   const s = ses();
   if (o.who === 'viewer')
     s.signIn(TOKEN, 'Sample Viewer', 'viewer', null, 'CRED-0002');
+  else if (o.who === 'approver')
+    s.signIn(TOKEN, 'Sample Approver', 'approver', null, 'CRED-0003');
   else s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
   Object.assign(s.session, {
     lang,
@@ -201,6 +209,8 @@ const LINES = [
 function server(
   o: {
     methods?: { name: string; account: string | null }[];
+    /** ui r156c: the bank view's accounts. */
+    banks?: Any[];
     /** ui r157b: the card-clearing view as agent r204 answers it. */
     cardView?: (params: Any) => Any;
     second?: boolean;
@@ -228,7 +238,7 @@ function server(
       if (route === 'bank')
         return {
           count: 2,
-          accounts: [
+          accounts: o.banks ?? [
             { account: 'Bank', currency: 'USD', foreign: false },
             { account: 'Euro Bank', currency: 'EUR', foreign: true },
           ],
@@ -850,7 +860,7 @@ test('ui r157 6: Settings: the switch: a reason first; the body; the answer in w
         [
           done.includes(
             fillIn(m, 'cardClearing.settings.done', {
-              method: 'Card',
+              method: m['cardClearing.cardName'],
               clearing: 'Card Clearing',
               fees: 'Merchant Fees',
             })
@@ -866,7 +876,9 @@ test('ui r157 6: Settings: the switch: a reason first; the body; the answer in w
             })
           ),
           done.includes(
-            fillIn(m, 'cardClearing.settings.methodMade', { method: 'Card' })
+            fillIn(m, 'cardClearing.settings.methodMade', {
+              method: m['cardClearing.cardName'],
+            })
           ),
           done.includes(m['cardClearing.settings.before']),
           done.includes('server note'),
@@ -914,7 +926,7 @@ test('ui r157 7: every new word in en, vi and pl, with the same placeholders', (
   const keys = Object.keys(words('en')).filter(
     (k) => k.startsWith('cardClearing.') || k === 'nav.cardClearing'
   );
-  t.equal(keys.length, 71, 'seventy-one words (r157b: +6, −2)');
+  t.equal(keys.length, 76, 'seventy-six words (r157b: +6, −2; ui r156c: +5)');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
@@ -997,10 +1009,13 @@ test('ui r157 8 (r157b, agent r204): a method’s state from its fields, in the 
       [ON, NEVER, NO_ACCOUNT, MOVED].map((x) => methodWords(x, T)),
       [
         T('cardClearing.state.on', {
-          method: 'Card',
+          method: T('cardClearing.cardName'),
           account: 'Card Clearing',
         }),
-        T('cardClearing.state.never', { method: 'Card', account: 'Bank' }),
+        T('cardClearing.state.never', {
+          method: T('cardClearing.cardName'),
+          account: 'Bank',
+        }),
         T('cardClearing.state.noAccount', { method: 'Card (Processor C)' }),
         T('cardClearing.state.moved', {
           method: 'Card (Processor B)',
@@ -1024,6 +1039,7 @@ test('ui r157 9 (r157b): the page says why there is no summary: the method not o
       t.deepEqual(
         [
           flat(one.one('card-clearing-off')),
+          hrefOf(one.one('card-clearing-settings-link')),
           !!one.one('card-clearing-summary'),
           !!one.one('card-payout'),
           !!one.one('card-clearing-pick'),
@@ -1031,14 +1047,19 @@ test('ui r157 9 (r157b): the page says why there is no summary: the method not o
           /server note/.test(flat(one.root)),
         ],
         [
-          T('cardClearing.state.never', { method: 'Card', account: 'Bank' }),
+          `${T('cardClearing.state.never', {
+            method: T('cardClearing.cardName'),
+            account: 'Bank',
+            // two paragraphs: the test's text joins them with no space
+          })}${T('cardClearing.turnOn')} ${T('cardClearing.inSettings')}`,
+          '/settings?focus=card-clearing',
           false,
           false,
           false,
           false,
           false,
         ],
-        `${lang}: the only method, never on clearing: why, no summary, no payout form`
+        `${lang}: the only method, never on clearing: why, then “The owner turns card clearing on in Settings.”, linked for the owner (ui r156c); no summary, no payout form`
       );
     } finally {
       one.unmount();
@@ -1053,6 +1074,7 @@ test('ui r157 9 (r157b): the page says why there is no summary: the method not o
             m['cardClearing.noneOn']
           ),
           none.byTest('card-clearing-state').map(flat),
+          none.byTest('card-clearing-turn-on').map(flat),
           !!none.one('card-clearing-pick'),
         ],
         [
@@ -1065,9 +1087,10 @@ test('ui r157 9 (r157b): the page says why there is no summary: the method not o
               clearing: 'Card Clearing (Card (Processor B))',
             }),
           ],
+          [`${T('cardClearing.turnOn')} ${T('cardClearing.inSettings')}`],
           false,
         ],
-        `${lang}: none on clearing: each method’s state`
+        `${lang}: none on clearing: each method’s state, and where they are turned on said once, after the list (Product/UX r157b S4-1)`
       );
     } finally {
       none.unmount();
@@ -1083,14 +1106,14 @@ test('ui r157 9 (r157b): the page says why there is no summary: the method not o
           !!chosen.one('card-clearing-summary'),
         ],
         [
-          T('cardClearing.state.moved', {
+          `${T('cardClearing.state.moved', {
             method: 'Card (Processor B)',
             account: 'Bank',
             clearing: 'Card Clearing (Card (Processor B))',
-          }),
+          })}${T('cardClearing.turnOn')} ${T('cardClearing.inSettings')}`,
           false,
         ],
-        `${lang}: a chosen method moved off clearing: why, no summary`
+        `${lang}: a chosen method moved off clearing: why, then where it is turned on; no summary`
       );
     } finally {
       chosen.unmount();
@@ -1156,10 +1179,13 @@ test('ui r157 10 (r157b): Settings lists each card method’s state in words', a
         page.byTest('card-clearing-method-line').map(flat),
         [
           T('cardClearing.state.on', {
-            method: 'Card',
+            method: T('cardClearing.cardName'),
             account: 'Card Clearing',
           }),
-          T('cardClearing.state.never', { method: 'Card', account: 'Bank' }),
+          T('cardClearing.state.never', {
+            method: T('cardClearing.cardName'),
+            account: 'Bank',
+          }),
           T('cardClearing.state.moved', {
             method: 'Card (Processor B)',
             account: 'Bank',
@@ -1177,4 +1203,176 @@ test('ui r157 10 (r157b): Settings lists each card method’s state in words', a
 
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, shared);
+});
+
+test('ui r156c 11 (Product/UX r157 S3, words-r156c): “Card” in the session’s words, “(Card)” when another method has that name; display only', async (t) => {
+  t.deepEqual(
+    [
+      methodLabel('Card', tr('en')),
+      methodLabel('Card', tr('vi')),
+      methodLabel('Card', tr('pl')),
+      methodLabel('Card', tr('vi'), ['Card', 'Thẻ']),
+      methodLabel('Card', tr('pl'), ['Card', 'Karta']),
+      methodLabel('Thẻ', tr('vi'), ['Card', 'Thẻ']),
+      methodLabel('Card (Processor B)', tr('vi')),
+      methodLabel('Card', tr('en'), ['Card', 'Thẻ']),
+    ],
+    [
+      'Card',
+      'Thẻ',
+      'Karta',
+      'Thẻ (Card)',
+      'Karta (Card)',
+      'Thẻ',
+      'Card (Processor B)',
+      'Card',
+    ],
+    'the built-in “Card” only; “(Card)” beside a method named the same; any other name as it is'
+  );
+  signIn('vi');
+  const T = tr('vi');
+  const THE = { ...NEVER, name: 'Thẻ', note: null };
+  const s = server({ cardView: r204([ON, THE]) });
+  const page = await cardPage(s.mocks);
+  try {
+    const select = page.one('card-clearing-method');
+    const options = allNodes(select!).filter(
+      (n) => n.tag === 'option' && n.props.value
+    );
+    t.deepEqual(
+      [options.map((o) => o.props.value), options.map(flat)],
+      [
+        ['Card', 'Thẻ'],
+        ['Thẻ (Card)', 'Thẻ'],
+      ],
+      'vi: two rows never read the same; the values stay the names'
+    );
+    t.ok(
+      flat(page.one('card-clearing-summary')).includes(
+        T('cardClearing.on', {
+          method: 'Thẻ (Card)',
+          account: 'Card Clearing',
+        })
+      ),
+      'vi: the summary heading names it so too'
+    );
+    t.equal(
+      s.reads.filter((r) => r[0] === 'card-clearing').pop()?.[1].method,
+      undefined,
+      'vi: nothing sent in its place'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r156c 12 (Product/UX r157 S3, words-r156c case 2): the payout offers no card method’s clearing account; none left is said', async (t) => {
+  const accounts = [
+    { account: 'Bank', currency: 'USD', foreign: false },
+    { account: 'Card Clearing', currency: 'USD', foreign: false },
+    {
+      account: 'Card Clearing (Card (Processor B))',
+      currency: 'USD',
+      foreign: false,
+    },
+    { account: 'Euro Bank', currency: 'EUR', foreign: true },
+  ];
+  t.deepEqual(
+    [
+      payoutBanks(accounts, [ON, MOVED]).map((a) => a.account),
+      payoutBanks(accounts, [MOVED], 'Card Clearing').map((a) => a.account),
+      payoutBanks(accounts, []).map((a) => a.account),
+    ],
+    [
+      ['Bank'],
+      ['Bank'],
+      ['Bank', 'Card Clearing', 'Card Clearing (Card (Processor B))'],
+    ],
+    'every method’s clearing account and the one shown are left out; foreign ones as before'
+  );
+  for (const lang of LANGS) {
+    const m = words(lang);
+    signIn(lang);
+    // ON is read (the only one on clearing); MOVED names its own
+    // clearing account: neither is offered.
+    const both = r204([ON, MOVED]);
+    const with1 = await cardPage(
+      server({ banks: accounts, cardView: both }).mocks
+    );
+    try {
+      const values = allNodes(with1.one('card-payout-bank')!)
+        .filter((n) => n.tag === 'option' && n.props.value)
+        .map((n) => n.props.value);
+      t.deepEqual(
+        [values, !!with1.one('card-payout-no-bank')],
+        [['Bank'], false],
+        `${lang}: the clearing account isn’t offered`
+      );
+    } finally {
+      with1.unmount();
+    }
+    const none = await cardPage(
+      server({
+        banks: accounts.filter((a) => a.account !== 'Bank'),
+        cardView: both,
+      }).mocks
+    );
+    try {
+      t.deepEqual(
+        [flat(none.one('card-payout-no-bank')), !!none.one('card-payout-bank')],
+        [m['cardClearing.payout.noBank'], false],
+        `${lang}: no bank account left: said why, no empty list`
+      );
+    } finally {
+      none.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r156c 13 (Product/UX r157b S4-2): “in Settings.” links to the card for the owner, plain for an approver; the link lands on the card', async (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    signIn(lang, { who: 'approver' });
+    const page = await cardPage(server({ cardView: r204([NEVER]) }).mocks);
+    try {
+      t.deepEqual(
+        [
+          flat(page.one('card-clearing-turn-on')),
+          !!page.one('card-clearing-settings-link'),
+        ],
+        [`${T('cardClearing.turnOn')} ${T('cardClearing.inSettings')}`, false],
+        `${lang}: an approver reads the same words, with no link`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  signIn('en');
+  const focused: string[] = [];
+  const s = server({ cardView: r204([NEVER]) });
+  const page = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings?focus=card-clearing',
+    mocks: {
+      ...s.mocks,
+      'lib/focusHeading': {
+        ...focusHeading,
+        focusAfter: async (sel: string) => {
+          focused.push(sel);
+        },
+      },
+    },
+  });
+  await settle(8);
+  try {
+    t.deepEqual(
+      focused,
+      ['#card-clearing-method-name'],
+      '?focus=card-clearing: the card’s method field takes focus'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
 });

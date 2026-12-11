@@ -68,10 +68,50 @@ export function methodState(m: CardMethod): MethodState {
   if (!m.account) return 'noAccount';
   return m.clearingAccount ? 'moved' : 'never';
 }
+/** The name core gives the method it makes on first use (models/cardClearing). */
+export const CARD_METHOD = 'Card';
+
+/**
+ * ui r156c (Product/UX r157 S3): the built-in "Card" in the session's
+ * words, display only (the value sent stays "Card"); when another method is
+ * itself named so, the built-in one says "(Card)" too (words-r156c case 1).
+ */
+export function methodLabel(
+  name: string,
+  t: T,
+  names: readonly string[] = []
+): string {
+  if (name !== CARD_METHOD) return name;
+  const label = t('cardClearing.cardName');
+  if (label === name) return name;
+  return names.includes(label) ? t('cardClearing.cardNameBoth') : label;
+}
+
+/**
+ * ui r156c (Product/UX r157 S3): the payout's bank accounts, without any
+ * card method's clearing account (the payout moves money out of it).
+ */
+export function payoutBanks<A extends { account: string; foreign?: boolean }>(
+  accounts: readonly A[],
+  methods: readonly CardMethod[],
+  clearing: string | null = null
+): A[] {
+  const out = new Set(
+    [...methods.map((m) => m.clearingAccount), clearing].filter(
+      (x): x is string => !!x
+    )
+  );
+  return accounts.filter((a) => !a.foreign && !out.has(a.account));
+}
+
 /** The method's state in the session's words (not the server's `note`). */
-export function methodWords(m: CardMethod, t: T): string {
+export function methodWords(
+  m: CardMethod,
+  t: T,
+  names: readonly string[] = []
+): string {
   return t(`cardClearing.state.${methodState(m)}`, {
-    method: m.name,
+    method: methodLabel(m.name, t, names),
     account: m.account ?? '',
     clearing: m.clearingAccount ?? '',
   });
