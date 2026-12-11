@@ -437,6 +437,21 @@ export const createDraftClosingEntriesTool: WriteTool = {
           account: u.account,
           balance: moneyToString(u.balance),
         })),
+        // #100 P2 (core2 r144): a partnership's split into each partner's
+        // capital, by days, and their drawings closed to it.
+        ...(plan.partners
+          ? {
+              partners: {
+                ...plan.partners,
+                partners: plan.partners.partners.map((p) => ({
+                  ...p,
+                  amount: moneyToString(p.amount),
+                  drawings: moneyToString(p.drawings),
+                  capitalChange: moneyToString(p.capitalChange),
+                })),
+              },
+            }
+          : {}),
         // core r100: Vietnam only, when 4212 ends the year non-zero.
         ...(plan.yearStart
           ? {

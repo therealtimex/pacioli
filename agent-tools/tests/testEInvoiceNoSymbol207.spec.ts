@@ -15,6 +15,7 @@
  * does. All names and figures are made up (rule 9).
  */
 import test from 'tape';
+import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { handleApprovalsRequest } from '../approverHttp';
@@ -173,7 +174,7 @@ test('no series: refused in words, naming the invoice; nothing sent for approval
   );
   t.equal(
     String(e?.message),
-    `Sales invoice ${si} would be issued as an e-invoice, but no series (ký hiệu) is set, so it has no symbol (Circular 91/2026 Art. 4: a one-digit template, then the series with the invoice’s year). It can’t be issued as it stands, so an approval now would be spent on nothing: the owner sets the series in Settings, under E-invoices (Vietnam); then ask for approval again. Nothing was sent for approval.`,
+    `Sales invoice ${si} would be issued as an e-invoice, but no series (ký hiệu) is set, so it has no symbol (Circular 91/2026 Art. 4: a one-digit template, then the series with the invoice’s year). It can’t be issued as it stands, so an approval now would do nothing: the owner sets the series in Settings, under E-invoices (Vietnam); then ask for approval again. Nothing was sent for approval.`,
     'the words'
   );
   t.equal(await requests(si), 0, 'no approval record');
@@ -224,7 +225,7 @@ test('no template or series; a pair breaking Art. 4: refused, each in its words'
   );
   t.ok(
     String(eb?.message).includes(
-      `Sales invoice ${b} would be issued as an e-invoice, but its template 0 and series CTAA don’t make a symbol: The template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026 Art. 4)`
+      `Sales invoice ${b} would be issued as an e-invoice, but its template 0 and series CTAA don’t make a symbol: the template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026 Art. 4)`
     ) && String(eb?.message).includes('the owner corrects them in Settings'),
     `in words: ${eb?.message}`
   );
@@ -269,6 +270,28 @@ test('not refused: a series stored with its year (before core r113); e-invoicing
   t.end();
 });
 
+test('a till sale (Product/UX words-r207 gap): never reaches this check; refused first as a till document', async (t) => {
+  const si = await draft('2026-06-17');
+  await fyo.db.update('SalesInvoice', {
+    name: si,
+    tillSession: (
+      await openTillSession(fyo, {
+        cashier: 'Thu Ngân Ký Hiệu',
+        openingCount: [{ denomination: 500000, count: 1 }],
+      })
+    ).session,
+  } as never);
+  await direct({ einvoiceSeries: '' });
+  const e = await refused(si);
+  t.deepEqual(
+    [e?.code, e?.details?.reason],
+    ['VALIDATION_ERROR', 'TILL_SESSION_DOCUMENTS'],
+    "approved with its session's batch, not alone: no EINVOICE_NO_SYMBOL"
+  );
+  await setSettings(ON);
+  t.end();
+});
+
 test("a credit note's adjusting e-invoice with no series: refused, as a credit note", async (t) => {
   const si = await draft('2026-06-16');
   await post(si);
@@ -292,7 +315,7 @@ test("a credit note's adjusting e-invoice with no series: refused, as a credit n
   );
   t.ok(
     String(e?.message).startsWith(
-      `Credit note ${cn.name}'s adjusting e-invoice would be issued as an e-invoice, but no series (ký hiệu) is set`
+      `Credit note ${cn.name}’s adjusting e-invoice would be issued, but no series (ký hiệu) is set`
     ),
     `in words: ${e?.message}`
   );

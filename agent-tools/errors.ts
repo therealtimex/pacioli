@@ -343,7 +343,10 @@ export function toAgentToolError(err: unknown): AgentToolError {
         ? 'CONFLICT'
         : err.code === 'CLOSING_ACCOUNT_NOT_MAPPED' ||
           // core r100: the VN year start's order, stale amount and lock.
-          err.code.startsWith('CLOSING_YEAR_START_')
+          err.code.startsWith('CLOSING_YEAR_START_') ||
+          // #100 P2: the partners missing or late, a stale split.
+          err.code.startsWith('CLOSING_PARTNERS_') ||
+          err.code === 'CLOSING_PARTNER_SPLIT_STALE'
         ? 'BUSINESS_RULE_VIOLATION'
         : 'VALIDATION_ERROR';
     return new AgentToolError(code, message, {
