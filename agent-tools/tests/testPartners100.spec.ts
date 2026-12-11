@@ -652,6 +652,22 @@ test('L-3: into or out of a partnership only while nothing is posted ("a new com
     entry(fresh, '2025-01-02', PARTNERS_CAPITAL, A, 1000, true)
   );
   t.equal(named, null, 'and posts naming one');
+  // Never before a change already in force: the history stays in date
+  // order (a sole proprietor today, then a partnership: from today).
+  const twice = await company('c-corp');
+  const sole = (await setOrganizationType(twice, {
+    value: 'sole-proprietor',
+    ...owner,
+  })) as Any;
+  const then = (await setOrganizationType(twice, {
+    value: 'partnership',
+    ...owner,
+  })) as Any;
+  t.deepEqual(
+    [then.changed, then.effectiveFrom],
+    [true, sole.effectiveFrom],
+    `after a change in force: from its day (${sole.effectiveFrom}), not before it`
+  );
   const notYet = await refusal(
     record(c, '2025-03-01', table([A, '60'], [B, '40']))
   );

@@ -56,6 +56,7 @@ import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
 import { reportingPack, US_NONPROFIT } from 'models/statements/packWords';
 import { AgentToolError } from './errors';
 import { recordApproverAction } from './selfApproval';
+import { setupYearStart } from './tools/shareholders';
 
 const NOTHING = 'Nothing was changed.';
 const PARTNERSHIP_TYPE = 'partnership';
@@ -461,6 +462,18 @@ export async function setOrganizationType(
     effectiveFrom = (await sElectionDays(fyo, today))[
       input.from as SElectionFrom
     ];
+  // r115b (core-verify r78 S3-3, the lead's (a)): into a partnership (only
+  // while nothing is posted, L-3) counts from the books' start, so all of
+  // the books are the partnership's: never before a change already in
+  // force (a later record wins on its days anyway), never after today.
+  if (def.value === PARTNERSHIP_TYPE) {
+    const books = (await setupYearStart(fyo)) ?? today;
+    const inForce = (await organizationTypeHistory(fyo))
+      .map((h) => h.effectiveFrom)
+      .filter((d) => d <= today);
+    effectiveFrom = [books, ...inForce].sort().pop()!;
+    if (effectiveFrom > today) effectiveFrom = today;
+  }
 
   const actionId = await withDbTransaction(fyo, async () => {
     const replaced = chartChanges ? await replaceChart(fyo, to) : null;
@@ -535,6 +548,10 @@ export async function organizationTypeRequestWords(
       // this year's choice only.
       r.held ? '' : ` ${S_ELECTION_LATE}`
     }${r.held ? ` Until then the type stays ${label(r.now)}.` : ''}`;
+  else if (r.value === PARTNERSHIP_TYPE && r.changed)
+    words = `Changed to ${label(
+      r.value
+    )} from ${r.effectiveFrom!}, the day this company's books begin: nothing is posted yet, so all of its books are the partnership's. The owner records the partners from the day the partnership starts.`;
   else if (r.held && r.changed)
     words = `Set to change to ${label(
       r.value
