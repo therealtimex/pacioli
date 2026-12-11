@@ -75,9 +75,13 @@ export const restrictionStatus = (v: unknown): RestrictionStatus =>
     ? (v as RestrictionStatus)
     : 'open';
 
-/** Whether a release can be drafted from the page: something left, not retired. */
-export const canRelease = (r: DonorRestriction) =>
-  !r.disabled && (toUnits(r.left) ?? 0n) > 0n;
+/**
+ * Whether a release can be drafted from the page: something left. ui r171
+ * (core2 r169d, Product/UX's PRODUCTUX-core2-r169b-retired.md): a retired
+ * one too, since retiring stops new gifts only; what's left can still be
+ * released.
+ */
+export const canRelease = (r: DonorRestriction) => (toUnits(r.left) ?? 0n) > 0n;
 
 /**
  * A journal line may name a restriction on income, and on net assets with
@@ -362,13 +366,29 @@ export function restrictionFormIssue(
   v: RestrictionFormValues,
   creating: boolean
 ): { field: RestrictionFormField; key: string } | null {
+  return restrictionFormIssues(v, creating)[0] ?? null;
+}
+
+/**
+ * ui r171 (Product/UX r172 S4): every field that's missing, in the form's
+ * order, so an empty Save says each at its field at once (the first gets
+ * focus).
+ */
+export function restrictionFormIssues(
+  v: RestrictionFormValues,
+  creating: boolean
+): { field: RestrictionFormField; key: string }[] {
+  const out: { field: RestrictionFormField; key: string }[] = [];
   if (creating && !v.name.trim())
-    return { field: 'name', key: 'restrictions.form.needName' };
+    out.push({ field: 'name', key: 'restrictions.form.needName' });
   if (!v.purpose.trim())
-    return { field: 'purpose', key: 'restrictions.form.needPurpose' };
+    out.push({ field: 'purpose', key: 'restrictions.form.needPurpose' });
   if (v.kind === 'Time' && !v.availableFrom)
-    return { field: 'availableFrom', key: 'restrictions.form.refusal.needDay' };
-  return null;
+    out.push({
+      field: 'availableFrom',
+      key: 'restrictions.form.refusal.needDay',
+    });
+  return out;
 }
 
 /**

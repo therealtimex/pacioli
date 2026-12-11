@@ -28,6 +28,7 @@ import {
   keyedSince,
   openAlerts,
   alertReasonKey,
+  alertWordsKey,
   REPLACE_KEY_DOC,
   type AgentAccessView,
 } from '../lib/agentAccess';
@@ -194,9 +195,7 @@ onBeforeUnmount(clear);
       :data-reason="alert.reason"
       ><p>
         {{
-          alert.agentConnected
-            ? t('agentAccess.reason.approver_key_connected')
-            : t(alertReasonKey(alert)!, {
+          t(alertWordsKey(alert)!, {
                 at: when(alert.at),
                 name: alert.name,
                 linkedAt: alert.settledAt ? when(alert.settledAt) : '',
@@ -204,7 +203,7 @@ onBeforeUnmount(clear);
         }}
       </p>
       <a
-        v-if="alert.reason === 'approver_key'"
+        v-if="alert.reason === 'approver_key' && !alert.askOwner"
         :href="REPLACE_KEY_DOC"
         target="_blank"
         rel="noopener noreferrer"
@@ -221,7 +220,9 @@ onBeforeUnmount(clear);
       >{{
         t(
           alert?.reason === 'approver_key'
-            ? 'agentKey.connectedReplace'
+            ? alert.askOwner
+              ? 'agentKey.connectedAskOwner'
+              : 'agentKey.connectedReplace'
             : 'agentKey.connected',
           { at: when(connectedAt) }
         )
