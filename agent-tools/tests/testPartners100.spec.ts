@@ -437,6 +437,15 @@ test('the journal rule: rows on the partners’ accounts name a partner; a partn
   await ok('B paid out on 2026-02-01, an instalment (Drawings)', () =>
     entry(p, '2026-02-01', PARTNERS_DRAWINGS, B, 3000)
   );
+  // r115b (core-verify r78 S3-1, its W5/W6): a change is in force on its
+  // own day: C's guaranteed payment on their first day posts; B's on the
+  // day after their last day is refused (below).
+  await ok('a guaranteed payment to C on their first day, 2025-11-01', () =>
+    entry(p, '2025-11-01', GUARANTEED_SERVICES, C, 500)
+  );
+  await ok('B paid out on their last day, 2025-11-30 (Drawings)', () =>
+    entry(p, '2025-11-30', PARTNERS_DRAWINGS, B, 500)
+  );
 
   const refused: [string, () => Promise<unknown>, string, RegExp][] = [
     [
@@ -472,6 +481,12 @@ test('the journal rule: rows on the partners’ accounts name a partner; a partn
       / row 1 \(Guaranteed Payments for Services\): Partner B \(synthetic\) left on 2025-11-30, so a guaranteed payment can't go to them\. A payment to a partner who has left, for their interest, goes on Partners' Capital or Partners' Drawings, naming them; your US preparer treats it under section 736\.$/,
     ],
     [
+      'a guaranteed payment to B the day after their last day',
+      () => entry(p, '2025-12-01', GUARANTEED_SERVICES, B),
+      'NOT_A_PARTNER_ON_DAY',
+      /Partner B \(synthetic\) left on 2025-11-30, so a guaranteed payment can't go to them\./,
+    ],
+    [
       'a guaranteed payment to C before their first day',
       () => entry(p, '2025-10-20', GUARANTEED_SERVICES, C),
       'NOT_A_PARTNER_ON_DAY',
@@ -504,6 +519,29 @@ test('no partners recorded yet: a row on Partners’ Capital is refused, with it
     ),
     `the words (${r?.message})`
   );
+  t.end();
+});
+
+test('a C corporation: rows on the partner accounts need no partner (the rule is a partnership’s only; core-verify r78 S3-2)', async (t) => {
+  const c = await company('c-corp');
+  const { ensurePartnershipAccounts } = await import(
+    'models/partnership/accounts'
+  );
+  await ensurePartnershipAccounts(c);
+  for (const [account, credit] of [
+    [PARTNERS_CAPITAL, true],
+    [PARTNERS_DRAWINGS, false],
+    [GUARANTEED_SERVICES, false],
+  ] as [string, boolean][]) {
+    const r = await refusal(
+      entry(c, '2025-03-01', account, undefined, 100, credit)
+    );
+    t.equal(
+      r,
+      null,
+      `${account}, no party: posts${r ? ` (${r.message})` : ''}`
+    );
+  }
   t.end();
 });
 
@@ -689,9 +727,9 @@ test('the owner’s surface: GET and POST /api/approvals/settings; get_partners 
     [bal[A], bal[B]],
     [
       ['50000.00', '25000.00'],
-      ['-3000.00', '3000.00'],
+      ['-3000.00', '3500.00'],
     ],
-    'book balances by partner: A in 50,000 and drew 25,000; B paid out 3,000 + 3,000'
+    'book balances by partner: A in 50,000 and drew 25,000; B paid out 3,000 (capital) + 500 on their last day + 3,000 (drawings)'
   );
 
   const c = await company('c-corp');
