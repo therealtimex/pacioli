@@ -127,10 +127,11 @@
 # testDistributionK1Agree206 (#101, agent r206); 396 with testUiR156b
 # (#101, ui r156b); 397 with testUiR158 (issue 114, ui r158/r158a); 398
 # with testEInvoiceYearSymbol113 (#114, core r113; core-verify r75 S4-1)
-# as well (ui r158b, e-invoice batch 2).
+# as well (ui r158b, e-invoice batch 2); 399 with testPartners100 (#100
+# P1, core r115).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=398
+MIN_SPEC_FILES=399
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
