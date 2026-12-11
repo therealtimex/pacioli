@@ -1031,8 +1031,14 @@ test('r156: template 1 and no series, approved and posted: never queued or sent;
   const queued = await sweepAndRun();
   const after = await statusOf(h.name);
   t.deepEqual(
-    [queued.includes(h.name), after.reason, after.einvoicing.symbol],
-    [false, 'no-symbol', '1C26TAA'],
+    // verifier-2 r156c S2-1: Settings' symbol is for today (core r113),
+    // 1C27TAA from 2027-01-01: pin that Settings now make one, not its year.
+    [
+      queued.includes(h.name),
+      after.reason,
+      typeof after.einvoicing.symbol === 'string',
+    ],
+    [false, 'no-symbol', true],
     'still held after the series is set: what was approved is what is sent'
   );
 
