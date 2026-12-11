@@ -551,6 +551,65 @@ const sameMap = (a: Map<string, bigint>, b: Map<string, bigint>) => {
 };
 
 /**
+ * core2 r144c (core-verify r80 S4-1, core-dev): a partnership's closing
+ * line on a guaranteed-payments account closes that partner's year there
+ * and nothing else: per partner, the lines on the account credit exactly
+ * their year's movement (debit − credit, posted; this draft is not), and
+ * every partner with a movement on an account the close touches is
+ * closed. P1's journal rule lets a Closing Entry name a partner who left
+ * on those lines (core r115c), so the amount is bounded here.
+ */
+export async function assertGuaranteedLinesClose(
+  doc: Doc,
+  input: { yearFrom: string; toDate: string }
+): Promise<void> {
+  const fyo = doc.fyo;
+  const lines = new Map<string, Map<string, bigint>>();
+  for (const row of (doc.accounts as Doc[] | undefined) ?? []) {
+    const account = String(row.account ?? '');
+    if (PARTNER_CLOSE_ACCOUNTS.includes(account)) continue;
+    if (!(await isPartnerAccount(fyo, account))) continue;
+    const party = String(row.party ?? '');
+    const m = lines.get(account) ?? new Map<string, bigint>();
+    m.set(
+      party,
+      (m.get(party) ?? 0n) + centsOf(fyo, row.credit) - centsOf(fyo, row.debit)
+    );
+    lines.set(account, m);
+  }
+  const side = (c: bigint, none: string) =>
+    c > 0n ? `credits ${fmt(c)}` : c < 0n ? `debits ${fmt(-c)}` : none;
+  for (const [account, closing] of lines) {
+    const year = new Map(
+      await movementByPartner(fyo, account, input.yearFrom, input.toDate)
+    );
+    for (const party of [...new Set([...closing.keys(), ...year.keys()])].sort(
+      (a, b) => a.localeCompare(b)
+    )) {
+      const want = year.get(party) ?? 0n;
+      const got = closing.get(party) ?? 0n;
+      if (want === got) continue;
+      const who = party || 'no partner';
+      throw new PartnershipCloseRefusal(
+        'CLOSING_PARTNERS_GUARANTEED_LINE',
+        `This year-end close can't be posted: on ${account}, ${who}'s year ${
+          want === 0n
+            ? 'has nothing to close'
+            : `comes to ${fmt(abs(want))}${want < 0n ? ' (a credit)' : ''}`
+        }, so the close ${side(
+          want,
+          'has no line for them'
+        )} there; this one ${side(
+          got,
+          'has no line for them'
+        )}. Discard this draft and draft the close again. Nothing was posted.`,
+        { field: 'accounts', account, party: party || null }
+      );
+    }
+  }
+}
+
+/**
  * Refuses posting a partnership's closing entry whose Capital and Drawings
  * rows are not the split computed now: each partner's share (their Capital
  * rows plus what their Drawings rows close) and their drawings. `profitNow`

@@ -9,11 +9,15 @@ import {
   beforeSaveLine,
   einvoiceRefusal,
   issueWords,
+  previewLine,
+  previewOnOpen,
+  previewRefuses,
   readLines,
   refusedField,
   savedWords,
 } from '../src/lib/einvoiceSettings';
 import type {
+  EInvoicePreview,
   EInvoiceSettings,
   EInvoiceSettingsRequest,
 } from '../src/lib/einvoiceSettings';
@@ -841,8 +845,8 @@ test('ui r158b 6: the form: behind a button with the stored pair; the browser ju
           page.one('einv-settings-series')?.props['aria-describedby'],
         ],
         [
-          'einv-settings-template-help einv-settings-error',
-          'einv-settings-series-help',
+          'einv-settings-template-help einv-settings-preview einv-settings-error',
+          'einv-settings-series-help einv-settings-preview',
         ],
         `${lang}: the refused field points to the alert as well as its help (Product/UX r158b S4-2)`
       );
@@ -1004,8 +1008,8 @@ test('ui r158b 7: while e-invoicing is on, the help and the line above Save; a r
           page.one('einv-settings-template')?.props['aria-describedby'],
         ],
         [
-          'einv-settings-series-help einv-settings-error',
-          'einv-settings-template-help',
+          'einv-settings-series-help einv-settings-preview einv-settings-error',
+          'einv-settings-template-help einv-settings-preview',
         ],
         `${lang}: the series points to the alert (S4-2)`
       );
@@ -1033,7 +1037,7 @@ test('ui r158b 7: while e-invoicing is on, the help and the line above Save; a r
       );
       t.equal(
         page.one('einv-settings-series')?.props['aria-describedby'],
-        'einv-settings-series-help',
+        'einv-settings-series-help einv-settings-preview',
         `${lang}: reopened: the help only`
       );
     } finally {
@@ -1078,8 +1082,8 @@ test('ui r158 9: every new word in en, vi and pl, with the same placeholders', (
   );
   t.equal(
     keys.length,
-    47,
-    'forty-seven words (45 einvSettings + 2 on the e-invoice page; ui r158c: the stored-with-year note says no symbol)'
+    56,
+    'fifty-six words (54 einvSettings + 2 on the e-invoice page; ui r158c: the stored-with-year note says no symbol; ui r160: the preview line’s 9)'
   );
   const ph = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
@@ -1377,6 +1381,442 @@ test('ui r158b 10 (tools r156/r156c): an invoice approved with no symbol, in the
     );
   }
   t.end();
+});
+
+/* ---- ui r160 (core r116, words-r160 with Product/UX's answer) ---- */
+
+/** core r116's preview, as GET /api/approvals/settings answers it. */
+const pv = (o: Partial<EInvoicePreview> = {}): EInvoicePreview => ({
+  template: '1',
+  series: 'CTAA',
+  seriesStoredAs: null,
+  seriesRead: 'CTAA',
+  symbol: '1C26TAA',
+  symbolYear: 2026,
+  symbolNext: null,
+  symbolIssues: [],
+  sameAsSaved: false,
+  words: 'server words',
+  ...o,
+});
+
+test('ui r160 1: the preview line in the session’s words, from the core’s fields; the core’s English only for a code the card doesn’t know', (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    const typed = (template: string, series: string) => ({ template, series });
+    t.equal(
+      previewLine(
+        pv({ seriesStoredAs: 'CTAA', sameAsSaved: true }),
+        typed('1', 'C26TAA'),
+        T
+      ),
+      `${T('einvSettings.preview.storedAsYear', { stored: 'CTAA' })} ${T(
+        'einvSettings.preview.same',
+        { template: '1', series: 'CTAA' }
+      )}`,
+      `${lang}: C26TAA over a saved CTAA: stored without the year, the same pair; nothing about “not saved yet”`
+    );
+    t.equal(
+      previewLine(pv({ seriesStoredAs: 'CTAA' }), typed('1', ' ctaa '), T),
+      `${T('einvSettings.preview.storedAs', { stored: 'CTAA' })} ${T(
+        'einvSettings.preview.symbol',
+        { year: 2026, symbol: '1C26TAA' }
+      )} ${T('einvSettings.preview.nothingYet')}`,
+      `${lang}: " ctaa ": stored as CTAA, no “without the year” (Product/UX S4), 1C26TAA`
+    );
+    t.equal(
+      previewLine(
+        pv({
+          template: '2',
+          series: 'CTBB',
+          seriesStoredAs: 'CTBB',
+          symbol: '2C26TBB',
+          symbolNext: '2C27TBB',
+        }),
+        typed('2', '2C26TBB'),
+        T
+      ),
+      `${T('einvSettings.preview.storedAsYear', { stored: 'CTBB' })} ${T(
+        'einvSettings.preview.symbolNext',
+        { year: 2026, symbol: '2C26TBB', next: '2C27TBB' }
+      )} ${T('einvSettings.preview.nothingYet')}`,
+      `${lang}: the template in front and the year: without the year; December: next year’s too`
+    );
+    t.equal(
+      previewLine(
+        pv({
+          series: 'CT',
+          symbol: null,
+          symbolYear: null,
+          symbolIssues: ['EINVOICE_SERIES_LENGTH'],
+        }),
+        typed('1', 'CT'),
+        T
+      ),
+      `${T('einvSettings.preview.refused')} ${T(
+        'einvSettings.refused.seriesLength',
+        { series: 'CT' }
+      )} ${T('einvSettings.preview.nothingYet')}`,
+      `${lang}: a refusal: “would be refused.”, then Save’s own sentence, then not saved yet`
+    );
+    t.equal(
+      previewLine(
+        pv({
+          template: null,
+          series: null,
+          symbol: null,
+          symbolIssues: [
+            'EINVOICE_TEMPLATE_MISSING',
+            'EINVOICE_SERIES_MISSING',
+          ],
+        }),
+        typed('', ''),
+        T
+      ),
+      `${T('einvSettings.preview.refused')} ${T(
+        'einvSettings.refused.bothMissing'
+      )} ${T('einvSettings.preview.nothingYet')}`,
+      `${lang}: both empty while on: one sentence`
+    );
+    t.deepEqual(
+      [
+        previewLine(pv({ series: null, symbol: null }), typed('1', ''), T),
+        previewLine(pv({ template: null, symbol: null }), typed('', 'CTAA'), T),
+      ],
+      [
+        `${T('einvSettings.preview.noSeries')} ${T(
+          'einvSettings.preview.nothingYet'
+        )}`,
+        `${T('einvSettings.preview.noTemplate')} ${T(
+          'einvSettings.preview.nothingYet'
+        )}`,
+      ],
+      `${lang}: off, one part empty: no symbol until it is set`
+    );
+    t.equal(
+      previewLine(
+        pv({ symbol: null, symbolIssues: ['EINVOICE_SOMETHING_NEW'] }),
+        typed('1', 'CTAA'),
+        T
+      ),
+      'server words',
+      `${lang}: a code the card doesn’t know: the core’s words, whole`
+    );
+  }
+  t.deepEqual(
+    [
+      previewRefuses(pv()),
+      previewRefuses(pv({ symbolIssues: ['EINVOICE_SERIES_LENGTH'] })),
+      previewRefuses(null),
+      previewOnOpen(PAIR),
+      previewOnOpen({ ...PAIR, series: 'ctaa', seriesRead: 'CTAA' }),
+      previewOnOpen({ ...PAIR, symbolIssues: ['EINVOICE_SERIES_LENGTH'] }),
+      previewOnOpen({ ...PAIR, seriesRead: 'CTAA' }),
+    ],
+    [false, true, false, false, true, true, false],
+    'a refusal; on open only for a saved pair with an issue or read otherwise than stored (Product/UX Q2)'
+  );
+  const T = tr('en');
+  t.deepEqual(
+    [
+      beforeSaveLine(ON, '1', 'C26TAA', T),
+      beforeSaveLine(ON, '1', 'C26TAA', T, true),
+      beforeSaveLine(ON, '1', 'CTAA', T, false),
+      beforeSaveLine(ON, '1', 'CTAA', T),
+    ],
+    [
+      T('einvSettings.onChange', { now: '1C26TAA' }),
+      '',
+      T('einvSettings.onChange', { now: '1C26TAA' }),
+      '',
+    ],
+    'above Save: the core’s sameAsSaved once it has answered (C26TAA over CTAA is the same pair); the typed text until then'
+  );
+  t.end();
+});
+
+/** The card alone, with the preview read answered by `answer`. */
+async function previewCard(
+  settings: EInvoiceSettings,
+  answer: (pair: { template: string; series: string }) => Promise<unknown>,
+  owner = true
+) {
+  const reads: { template: string; series: string }[] = [];
+  const api = {
+    einvoicePreview: async (
+      _tk: string,
+      pair: { template: string; series: string }
+    ) => {
+      reads.push(pair);
+      return answer(pair);
+    },
+    setApprovalSettings: async () => {
+      throw new Error('not in these specs');
+    },
+  };
+  const card = await mountPage(
+    path.join(components, 'EInvoiceSettingsCard.vue'),
+    {
+      props: { settings, owner },
+      mocks: {
+        'lib/build': { ...build, checkBuild: async () => false },
+        'lib/useApi': { api, token: () => TOKEN, handleError },
+      },
+    }
+  );
+  await settle(4);
+  return { card, reads };
+}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Past the card's pause (300 ms), then the answer. */
+const paused = async () => {
+  await wait(360);
+  await settle(6);
+};
+const answered = (p: EInvoicePreview) => async () => ({
+  settings: { requireSecondApprover: false, einvoicePreview: p },
+});
+const blur = async (n: TestNode | null | undefined) => {
+  for (const f of [n?.props.onBlur].flat()) if (typeof f === 'function') f({});
+  await settle(6);
+};
+
+test('ui r160 2: the card reads the preview after the owner’s first change, after a pause; the line under the series; above Save from sameAsSaved', async (t) => {
+  signIn('en');
+  const T = tr('en');
+  const answers: Record<string, EInvoicePreview> = {
+    '1|C26TAA': pv({ seriesStoredAs: 'CTAA', sameAsSaved: true }),
+    '1|CTBB': pv({ series: 'CTBB', seriesRead: 'CTBB', symbol: '1C26TBB' }),
+  };
+  const { card, reads } = await previewCard(ON, (p) =>
+    answered(answers[`${p.template}|${p.series}`])()
+  );
+  try {
+    card.click('einv-settings-open');
+    await settle(4);
+    await paused();
+    t.deepEqual(
+      [reads.length, flat(card.one('einv-settings-preview'))],
+      [0, ''],
+      'a saved pair that is fine: no read and no line on open (Q2)'
+    );
+    t.deepEqual(
+      [
+        card.one('einv-settings-preview')?.props.role,
+        String(card.one('einv-settings-series')?.props['aria-describedby']),
+        String(card.one('einv-settings-template')?.props['aria-describedby']),
+      ],
+      [
+        'status',
+        'einv-settings-series-help einv-settings-preview',
+        'einv-settings-template-help einv-settings-preview',
+      ],
+      'a status line, which both fields point to (Product/UX S4)'
+    );
+    fill(card.one('einv-settings-series'), 'C2');
+    fill(card.one('einv-settings-series'), 'C26');
+    fill(card.one('einv-settings-series'), 'C26TAA');
+    await settle(2);
+    t.equal(reads.length, 0, 'nothing asked while typing');
+    await paused();
+    t.deepEqual(
+      [
+        reads,
+        flat(card.one('einv-settings-preview')),
+        !!card.one('einv-settings-before'),
+      ],
+      [
+        [{ template: '1', series: 'C26TAA' }],
+        `${T('einvSettings.preview.storedAsYear', { stored: 'CTAA' })} ${T(
+          'einvSettings.preview.same',
+          { template: '1', series: 'CTAA' }
+        )}`,
+        false,
+      ],
+      'one read after the pause; the line; C26TAA over CTAA: no warning above Save (r158b’s gap)'
+    );
+    fill(card.one('einv-settings-series'), 'CTBB');
+    await paused();
+    t.deepEqual(
+      [
+        flat(card.one('einv-settings-preview')),
+        flat(card.one('einv-settings-before')),
+      ],
+      [
+        `${T('einvSettings.preview.symbol', {
+          year: 2026,
+          symbol: '1C26TBB',
+        })} ${T('einvSettings.preview.nothingYet')}`,
+        T('einvSettings.onChange', { now: '1C26TAA' }),
+      ],
+      'another series: its symbol, live; the warning above Save'
+    );
+  } finally {
+    card.unmount();
+  }
+});
+
+test('ui r160 3 (Product/UX S3-1): a refusal waits until the owner leaves the field; a series that becomes valid replaces it live', async (t) => {
+  signIn('en');
+  const T = tr('en');
+  const ct = pv({
+    series: 'CT',
+    seriesRead: null,
+    symbol: null,
+    symbolYear: null,
+    symbolIssues: ['EINVOICE_SERIES_LENGTH'],
+  });
+  const ctbb = pv({ series: 'CTBB', seriesRead: 'CTBB', symbol: '1C26TBB' });
+  const { card } = await previewCard(ON, (p) =>
+    answered(p.series === 'CTBB' ? ctbb : ct)()
+  );
+  try {
+    card.click('einv-settings-open');
+    await settle(4);
+    fill(card.one('einv-settings-series'), 'CTBB');
+    await paused();
+    const good = flat(card.one('einv-settings-preview'));
+    t.ok(good.includes('1C26TBB'), 'a valid series: its symbol, live');
+    fill(card.one('einv-settings-series'), 'CT');
+    await paused();
+    t.equal(
+      flat(card.one('einv-settings-preview')),
+      good,
+      'typing “CT”: no refusal at a pause, the last line stays'
+    );
+    await blur(card.one('einv-settings-series'));
+    const refusal = `${T('einvSettings.preview.refused')} ${T(
+      'einvSettings.refused.seriesLength',
+      { series: 'CT' }
+    )} ${T('einvSettings.preview.nothingYet')}`;
+    t.equal(
+      flat(card.one('einv-settings-preview')),
+      refusal,
+      'leaving the field: the refusal'
+    );
+    fill(card.one('einv-settings-series'), 'CTB');
+    await paused();
+    t.equal(
+      flat(card.one('einv-settings-preview')),
+      refusal,
+      'back in the field: the last line stays, no new refusal'
+    );
+    fill(card.one('einv-settings-series'), 'CTBB');
+    await paused();
+    t.ok(
+      flat(card.one('einv-settings-preview')).includes('1C26TBB'),
+      'valid again: replaced live'
+    );
+  } finally {
+    card.unmount();
+  }
+});
+
+test('ui r160 4: a late answer for an older pair is dropped; a failed read: no line; a saved pair read otherwise: the line on open; anyone else: no read', async (t) => {
+  signIn('en');
+  const T = tr('en');
+  const gates: Record<string, () => void> = {};
+  const { card } = await previewCard(
+    PAIR,
+    (p) =>
+      new Promise((res) => {
+        gates[p.series] = () =>
+          res({
+            settings: {
+              requireSecondApprover: false,
+              einvoicePreview: pv({
+                series: p.series,
+                seriesRead: p.series,
+                symbol: `1C26${p.series.slice(1)}`,
+              }),
+            },
+          });
+      })
+  );
+  try {
+    card.click('einv-settings-open');
+    await settle(4);
+    fill(card.one('einv-settings-series'), 'CTBB');
+    await paused();
+    fill(card.one('einv-settings-series'), 'CTCC');
+    await paused();
+    gates.CTCC();
+    await settle(6);
+    gates.CTBB();
+    await settle(6);
+    t.ok(
+      flat(card.one('einv-settings-preview')).includes('1C26TCC') &&
+        !flat(card.one('einv-settings-preview')).includes('1C26TBB'),
+      'the older pair’s answer, arriving last, is dropped'
+    );
+  } finally {
+    card.unmount();
+  }
+
+  const failing = await previewCard(PAIR, async (p) => {
+    if (p.series === 'CTBB')
+      return answered(
+        pv({ series: 'CTBB', seriesRead: 'CTBB', symbol: '1C26TBB' })
+      )();
+    throw new ApiError(500, 'INTERNAL', 'synthetic', null);
+  });
+  try {
+    failing.card.click('einv-settings-open');
+    await settle(4);
+    fill(failing.card.one('einv-settings-series'), 'CTBB');
+    await paused();
+    t.ok(
+      flat(failing.card.one('einv-settings-preview')).includes('1C26TBB'),
+      'a line first'
+    );
+    fill(failing.card.one('einv-settings-series'), 'CTCC');
+    await paused();
+    t.deepEqual(
+      [
+        flat(failing.card.one('einv-settings-preview')),
+        !!failing.card.one('einv-settings-error'),
+      ],
+      ['', false],
+      'then a failed read: no line (not the last pair’s), no error (Save still asks the core)'
+    );
+  } finally {
+    failing.card.unmount();
+  }
+
+  const old = await previewCard(
+    { ...PAIR, series: 'ctaa', seriesRead: 'CTAA' },
+    answered(pv({ seriesStoredAs: null }))
+  );
+  try {
+    old.card.click('einv-settings-open');
+    await settle(4);
+    await paused();
+    t.deepEqual(
+      [old.reads.length, flat(old.card.one('einv-settings-preview'))],
+      [
+        1,
+        `${T('einvSettings.preview.symbol', {
+          year: 2026,
+          symbol: '1C26TAA',
+        })} ${T('einvSettings.preview.nothingYet')}`,
+      ],
+      'books from before core r116 holding “ctaa”: read and said on open (Q2)'
+    );
+  } finally {
+    old.card.unmount();
+  }
+
+  const viewer = await previewCard(PAIR, answered(pv()), false);
+  try {
+    await paused();
+    t.deepEqual(
+      [viewer.reads.length, !!viewer.card.one('einv-settings-preview')],
+      [0, false],
+      'anyone but the owner: no form, no read'
+    );
+  } finally {
+    viewer.card.unmount();
+  }
 });
 
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {

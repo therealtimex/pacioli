@@ -2,7 +2,7 @@
  * #114 (agent r205, team/agent-dev/plan-114-einvoice-settings.md): the
  * e-invoice template (mẫu số) and series (ký hiệu) on AccountingSettings,
  * for a Vietnamese company. Core's save check (guardEInvoiceSymbol,
- * Circular 91/2026 Art. 4) decides what is valid: it is reached by saving,
+ * Circular 91/2026) decides what is valid: it is reached by saving,
  * and its words and codes are answered as they are.
  *
  * Two paths, one rule (the lead, 12-10):
