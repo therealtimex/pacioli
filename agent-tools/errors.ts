@@ -346,7 +346,9 @@ export function toAgentToolError(err: unknown): AgentToolError {
           err.code.startsWith('CLOSING_YEAR_START_') ||
           // #100 P2: the partners missing or late, a stale split.
           err.code.startsWith('CLOSING_PARTNERS_') ||
-          err.code === 'CLOSING_PARTNER_SPLIT_STALE'
+          err.code === 'CLOSING_PARTNER_SPLIT_STALE' ||
+          // core r124: a close drafted before the year changed.
+          err.code === 'CLOSING_ENTRY_STALE'
         ? 'BUSINESS_RULE_VIOLATION'
         : 'VALIDATION_ERROR';
     return new AgentToolError(code, message, {

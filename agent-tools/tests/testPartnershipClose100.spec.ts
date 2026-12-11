@@ -811,16 +811,25 @@ test('at posting: CLOSING_PARTNER_SPLIT_STALE when the shares, the year or drawi
     'two kinds named, the first one’s figures'
   );
 
-  // Product/UX's case: entries changed, the split the same: it posts.
+  // core r124 (Product/UX's answer on r124): entries changed and the split
+  // the same is still refused: posting it would leave Office Rent −400.00
+  // and Utility Expenses +400.00 open in the closed year (CLOSING_ENTRY_STALE,
+  // after the partnership's own checks). Their earlier "it posts" looked
+  // only at the shares.
   const same = await setup();
   await post(same.f, '2025-11-03', [
     ['Office Rent', 0, 400],
     ['Utility Expenses', 400, 0],
   ]);
-  t.equal(
-    await stale(same.doc),
-    null,
-    'a reclassification: the split is unchanged, so it posts'
+  const reclassified = await stale(same.doc);
+  t.deepEqual(
+    [reclassified?.code, reclassified?.reason, reclassified?.message],
+    [
+      'BUSINESS_RULE_VIOLATION',
+      'CLOSING_ENTRY_STALE',
+      "This year-end close can't be posted: since it was drafted, entries in the year 2025-01-01 – 2025-12-31 were posted or cancelled, and the year's figures for Office Rent and Utility Expenses aren't what the close moves. Discard this draft and draft the close again: it then closes the accounts as they are now, and goes for approval. Nothing was posted.",
+    ],
+    'a reclassification: the split is unchanged, but two accounts would stay open, so it is refused (core r124)'
   );
   t.end();
 });
