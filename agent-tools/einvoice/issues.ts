@@ -233,7 +233,7 @@ export type NotIssuedReason =
 
 /**
  * tools r156 (Product/UX r158 S2): why a block's signed template and series
- * make no symbol under Circular 91/2026 Art. 4, the template's fault then the
+ * make no symbol under Circular 91/2026, the template's fault then the
  * series' (core's `SymbolIssue`s, `seriesMissing` for no series). Empty: the
  * block makes a symbol for the invoice's date.
  * tools r156c (core r113): a block signed from r113 on carries `symbol`, and
