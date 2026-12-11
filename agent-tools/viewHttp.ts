@@ -2812,7 +2812,12 @@ const ROUTES: Record<
       form1120s: await read(
         fyo,
         'get_form_1120s_summary',
-        defined({ taxYear: q.taxYear, format: q.format })
+        // tools r157: the tax depreciation, as Form 1120's.
+        defined({
+          taxYear: q.taxYear,
+          format: q.format,
+          taxDepreciation: q.taxDepreciation,
+        })
       ),
     };
   },
