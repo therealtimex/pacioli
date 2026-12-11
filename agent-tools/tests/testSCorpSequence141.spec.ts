@@ -1997,7 +1997,7 @@ test('tools r171b (Product/UX answer-r171, S3): a C-year dividend returned in an
           [
             'M-2 (c)',
             '1000.00',
-            `${A} returned 1,000.00 on 2025-02-01 (${over.returned}) of a payment made on 2024-12-20 (${over.paid}) beyond what was declared, while the company was a C corporation. ${C_TAIL} The other 200.00 is owed back to them (a credit on ${PAYABLE}), not on line 3. ${C_END}`,
+            `${A} returned 1,000.00 on 2025-02-01 (${over.returned}) of a payment made on 2024-12-20 (${over.paid}) beyond what was declared, while the company was a C corporation. ${C_TAIL} The other 200.00 is owed back to them (a credit on ${PAYABLE}). ${C_END}`,
           ],
         ],
         [],
@@ -2074,6 +2074,45 @@ test('tools r171c (Product/UX answer-r161; core2 r161 settlement by date): all 1
       ],
     ],
     'by date: the return takes the carry; the declaration is a new one, still owed'
+  );
+  t.end();
+});
+
+test('tools r171c (verifier-2 r171b S4-1; Product/UX words-r171b S4): three events read "A, B and C", as the 1120 (core2 r161)', async (t) => {
+  await company(t, 'S Corp Three Events Inc (synthetic)');
+  const paid = await post('2024-12-20', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const declared = await post('2025-02-01', [
+    [DIST, 300, 0],
+    [PAYABLE, 0, 300, A],
+  ]);
+  const first = await post('2025-03-01', [
+    ['Cash', 300, 0],
+    [PAYABLE, 0, 300, A],
+  ]);
+  const second = await post('2025-04-01', [
+    ['Cash', 400, 0],
+    [PAYABLE, 0, 400, A],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [returnedOf(r).map((x: Any) => [x.amount, x.note]), m2Line3(r)],
+    [
+      [
+        [
+          '300.00',
+          `Of the 1,000.00 paid to ${A} in 2024 beyond what was declared (${paid}), 300.00 was declared on 2025-02-01 (${declared}), and 300.00 of the other 700.00 was returned on 2025-03-01 (${first}). 2024's line 16d counted the 300.00 as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). ${TAIL}`,
+        ],
+        [
+          '400.00',
+          `Of the 1,000.00 paid to ${A} in 2024 beyond what was declared (${paid}), 300.00 was declared on 2025-02-01 (${declared}), 300.00 of the other 700.00 was returned on 2025-03-01 (${first}) and the other 400.00 was returned on 2025-04-01 (${second}). 2024's line 16d counted the 400.00 as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). ${TAIL}`,
+        ],
+      ],
+      '700.00',
+    ],
+    'two events: "A, and B"; three: "A, B and C"'
   );
   t.end();
 });

@@ -2370,7 +2370,10 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
             } in ${yearsWords} beyond what was declared (${refsWords}), ${
               parts.length === 2
                 ? `${parts[0]}, and ${parts[1]}`
-                : `${parts.slice(0, -1).join(', ')}, and ${
+                : // tools r171c (verifier-2 r171b S4-1; Product/UX's words-r171b
+                  // S4, as core2 r161 on the 1120): three or more read
+                  // "A, B and C", as the app's other lists do.
+                  `${parts.slice(0, -1).join(', ')} and ${
                     parts[parts.length - 1]
                   }`
             }.`
@@ -2454,10 +2457,11 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       ])}) beyond what was declared, while the company was a C corporation. That year's Form 1120 counted it as a dividend (Schedule M-2 line ${andList(
         lines
       )}). It never entered the AAA, so it isn't on line 3.${
+        // tools r171c (Product/UX r171b S4): said once, above.
         over
           ? ` The other ${formatOwnerAmount(
               over
-            )} is owed back to them (a credit on ${r.account}), not on line 3.`
+            )} is owed back to them (a credit on ${r.account}).`
           : ''
       } Its effect on accumulated earnings and profits (column (c)) and for the shareholder is the preparer's.`,
     });
