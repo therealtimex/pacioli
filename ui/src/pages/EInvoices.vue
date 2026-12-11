@@ -161,7 +161,7 @@ watch(
         <template v-if="isOwnerSignIn()"
           >{{ t('einv.symbolCheckOwner') }}
           <RouterLink
-            to="/settings"
+            to="/settings?focus=einvoice"
             class="underline"
             data-test="einvoices-symbol-settings"
             >{{ t('einv.symbolCheckOwnerLink') }}</RouterLink

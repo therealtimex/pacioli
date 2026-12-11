@@ -98,7 +98,35 @@ export function readLines(s: EInvoiceSettings, t: T): string[] {
   const sr = text(s.series);
   const faults = pairFaults(tp, sr);
   const on = s.einvoicing === 'on';
-  const lines: string[] = [];
+  const said = faults
+    .filter((f) => f.kind !== 'templateMissing')
+    .map((f) => faultWords(f, t));
+  // ui r158b (Product/UX r158 S4-1/S4-2, S3-1): while on with no symbol, what
+  // is missing and that invoices can't be issued, said once; a broken pair
+  // "until they are corrected", not "set".
+  if (on && !s.symbol) {
+    if (!tp && !sr) return [t('einvSettings.read.noneOn')];
+    if (!sr)
+      return [
+        [
+          t('einvSettings.read.templateOnlyOn', { template: tp! }),
+          ...said,
+        ].join(' '),
+      ];
+    if (!tp)
+      return [
+        [t('einvSettings.read.seriesOnlyOn', { series: sr }), ...said].join(
+          ' '
+        ),
+      ];
+    return [
+      [
+        t('einvSettings.read.stored', { template: tp, series: sr }),
+        ...said,
+        t('einvSettings.read.onBroken'),
+      ].join(' '),
+    ];
+  }
   let pair: string;
   if (!tp && !sr) pair = t('einvSettings.read.none');
   else if (!sr) pair = t('einvSettings.read.templateOnly', { template: tp! });
@@ -110,15 +138,11 @@ export function readLines(s: EInvoiceSettings, t: T): string[] {
       symbol: s.symbol,
     });
   else pair = t('einvSettings.read.stored', { template: tp, series: sr });
-  const said = faults
-    .filter((f) => f.kind !== 'templateMissing')
-    .map((f) => faultWords(f, t));
   // Product/UX r158 S4-1: the symbol said once; "on" in the same paragraph.
   const withOn = on && s.symbol && !faults.length;
-  lines.push(
-    [pair, ...said, ...(withOn ? [t('einvSettings.read.on')] : [])].join(' ')
-  );
-  if (on && !s.symbol) lines.push(t('einvSettings.onNoSymbol'));
+  const lines = [
+    [pair, ...said, ...(withOn ? [t('einvSettings.read.on')] : [])].join(' '),
+  ];
   if (!on) lines.push(t('einvSettings.read.off'));
   return lines;
 }
@@ -155,9 +179,13 @@ export function beforeSaveLine(
   const next = symbolOf(p.template, p.series).symbol;
   if (!next) return t('einvSettings.onNoSymbol');
   if (next === now.symbol) return '';
+  // ui r158b (Product/UX r158 S3-3): from no symbol to one, invoices held
+  // for having none (tools r156) aren't released by this.
   return now.symbol
     ? t('einvSettings.onChange', { next, now: now.symbol })
-    : t('einvSettings.onChangeFirst', { next });
+    : `${t('einvSettings.onChangeFirst', { next })} ${t(
+        'einvSettings.heldStay'
+      )}`;
 }
 
 /** The notice after a write: saved, cleared, or nothing changed. */
