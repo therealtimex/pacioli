@@ -227,10 +227,12 @@ export async function partnershipSplit(
       yearFrom,
       addDays(spanFrom, -1)
     );
+    // core r121b (Product/UX r121 S3): the same way out as a later-day
+    // CLOSING_PARTNERS_MISSING; a change is never dated before the latest.
     if (early)
       throw new PartnershipCloseRefusal(
         'CLOSING_PARTNERS_LATE',
-        `The books have income or expense from ${early}, but partners are recorded only from ${first}, so what came before has no one to share it. The owner records the partners from ${early} or earlier. Nothing was drafted.`,
+        `The books have income or expense from ${early}, but partners are recorded only from ${first}, so what came before has no one to share it. The owner records them from ${early} or earlier: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day. Nothing was drafted.`,
         { field: 'toDate', firstIncomeOrExpense: early, partnersFrom: first }
       );
   }
