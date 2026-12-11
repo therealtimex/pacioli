@@ -75,6 +75,102 @@ export interface EInvoicePreview {
 export const TEMPLATE_MISSING = 'EINVOICE_TEMPLATE_MISSING';
 export const SERIES_MISSING = 'EINVOICE_SERIES_MISSING';
 
+/** core r116c: the series' letter faults, as Settings' codes and the page's names. */
+export const SERIES_LETTER_CODES = [
+  'EINVOICE_SERIES_FIRST',
+  'EINVOICE_SERIES_KIND',
+  'EINVOICE_SERIES_LETTERS',
+] as const;
+const LETTER_KEY: Record<string, 'first' | 'kind' | 'letters'> = {
+  EINVOICE_SERIES_FIRST: 'first',
+  EINVOICE_SERIES_KIND: 'kind',
+  EINVOICE_SERIES_LETTERS: 'letters',
+  seriesFirst: 'first',
+  seriesKind: 'kind',
+  seriesLetters: 'letters',
+};
+export const isLetterIssue = (code: string) => code in LETTER_KEY;
+
+/**
+ * The series as core r116c quotes it: in capitals, less a template digit
+ * typed in front, with its letters' places; null when it isn't four
+ * characters, or six with the year.
+ */
+export function seriesLetters(
+  series: string | null | undefined
+): { shown: string; first: string; kind: string; last: string } | null {
+  const s = series?.trim().toUpperCase() ?? '';
+  const rest =
+    (s.length === 5 || s.length === 7) && /^[1-9]$/.test(s[0]) ? s.slice(1) : s;
+  const yearDigits = /^\d\d$/.test(rest.slice(1, 3));
+  const yearless =
+    rest.length === 6 && yearDigits
+      ? `${rest[0]}${rest.slice(3)}`
+      : rest.length === 4 && !yearDigits
+      ? rest
+      : null;
+  if (!yearless) return null;
+  return {
+    shown: rest,
+    first: yearless[0],
+    kind: yearless[1],
+    last: yearless.slice(2),
+  };
+}
+
+/**
+ * core r116c (Product/UX's ruling, words-r116c): one sentence per letter
+ * fault, the series quoted when given; the shape's citation ends the last
+ * letter sentence. `series` null: the rule alone (the E-invoices page).
+ */
+export function letterSentences(
+  codes: string[],
+  series: string | null,
+  t: T
+): string[] {
+  const p = series === null ? null : seriesLetters(series);
+  const said = codes.filter(isLetterIssue).map((c) => {
+    const k = LETTER_KEY[c];
+    const rule = t(`einvSettings.series.${k}`);
+    if (!p) return rule;
+    const letter = k === 'first' ? p.first : k === 'kind' ? p.kind : p.last;
+    // Product/UX (words-r160b part 2 S4): quoted without its year, the
+    // kind letter is the second.
+    const is = k === 'kind' && p.shown.length === 4 ? 'kindIsSecond' : `${k}Is`;
+    return `${rule} ${t(`einvSettings.series.${is}`, {
+      series: p.shown,
+      letter,
+    })}`;
+  });
+  if (said.length)
+    said[said.length - 1] = `${said[said.length - 1].replace(/[.。]$/, '')} ${t(
+      'einvSettings.series.cite'
+    )}.`;
+  return said;
+}
+
+/**
+ * Faults in the session's words, letter faults together (one citation);
+ * `one` words any other code.
+ */
+function faultsSaid(
+  codes: string[],
+  series: string | null,
+  one: (code: string) => string,
+  t: T
+): string[] {
+  const letters = letterSentences(codes, series, t);
+  const out: string[] = [];
+  let put = false;
+  for (const c of codes) {
+    if (isLetterIssue(c)) {
+      if (!put) out.push(...letters);
+      put = true;
+    } else out.push(one(c));
+  }
+  return out;
+}
+
 /**
  * One of Settings' issue codes about a pair that is there, in the session's
  * words with the pair's values; '' for a missing one (the cases say those)
@@ -152,11 +248,18 @@ function hasYearWords(s: EInvoiceSettings, t: T): string {
  */
 export function readLines(s: EInvoiceSettings, t: T): string[] {
   const tp = text(s.template);
-  const sr = text(s.series);
+  const stored = text(s.series);
+  const said = faultsSaid(
+    s.symbolIssues ?? [],
+    stored ?? '',
+    (c) => issueWords(c, { template: tp, series: stored }, t),
+    t
+  ).filter(Boolean);
+  // ui r160b (Product/UX r160 S4-2): the series as read (ctaa is CTAA), as
+  // the form fills it; a fault, and the note on a series stored with its
+  // year, quote the stored text.
+  const sr = said.length ? stored : text(s.seriesRead) ?? stored;
   const on = s.einvoicing === 'on';
-  const said = (s.symbolIssues ?? [])
-    .map((c) => issueWords(c, { template: tp, series: sr }, t))
-    .filter(Boolean);
   const note = s.seriesNote ? [hasYearWords(s, t)] : [];
   // ui r158b (Product/UX r158 S4-1/S4-2, S3-1): while on with no symbol, what
   // is missing and that invoices can't be issued, said once; a broken pair
@@ -235,7 +338,7 @@ export function beforeSaveLine(
   if (
     sameAsSaved === null &&
     p.template === text(now.template) &&
-    p.series === text(now.series)
+    p.series === (text(now.seriesRead) ?? text(now.series))
   )
     return '';
   // ui r158b (Product/UX r158 S3-3): from no symbol to a pair, invoices held
@@ -281,6 +384,7 @@ const REASONS = [
   'EINVOICE_TEMPLATE_INVALID',
   'EINVOICE_TEMPLATE_DIGIT',
   'EINVOICE_SERIES_LENGTH',
+  ...SERIES_LETTER_CODES,
   SERIES_MISSING,
 ];
 
@@ -304,7 +408,11 @@ export function einvoiceRefusal(
     Array.isArray(d.issues) && d.issues.length ? d.issues : [reason]
   ).filter((i): i is string => REASONS.includes(i as string));
   if (!issues.length) return null;
-  return [...issuesSaid(issues, asked, t), nothing].join(' ');
+  // core r116c (words-r116c): at save, a letter fault's next step.
+  const copy = issues.some(isLetterIssue)
+    ? [t('einvSettings.refused.copySeries')]
+    : [];
+  return [...issuesSaid(issues, asked, t), ...copy, nothing].join(' ');
 }
 
 /** Settings' issue codes in the session's words; [] for an unknown one. */
@@ -320,20 +428,24 @@ function issuesSaid(
   const sr = asked.series ?? '';
   return both
     ? [t('einvSettings.refused.bothMissing')]
-    : issues.map((i) =>
-        i === TEMPLATE_MISSING
-          ? t('einvSettings.refused.templateMissing')
-          : i === SERIES_MISSING
-          ? t('einvSettings.refused.seriesMissing')
-          : i === 'EINVOICE_TEMPLATE_INVALID'
-          ? t('einvSettings.refused.templateInvalid', { template: tp })
-          : i === 'EINVOICE_TEMPLATE_DIGIT'
-          ? t('einvSettings.refused.templateDigit', {
-              series: sr,
-              digit: sr.slice(0, 1),
-              template: tp,
-            })
-          : t('einvSettings.refused.seriesLength', { series: sr })
+    : faultsSaid(
+        issues,
+        sr,
+        (i) =>
+          i === TEMPLATE_MISSING
+            ? t('einvSettings.refused.templateMissing')
+            : i === SERIES_MISSING
+            ? t('einvSettings.refused.seriesMissing')
+            : i === 'EINVOICE_TEMPLATE_INVALID'
+            ? t('einvSettings.refused.templateInvalid', { template: tp })
+            : i === 'EINVOICE_TEMPLATE_DIGIT'
+            ? t('einvSettings.refused.templateDigit', {
+                series: sr,
+                digit: sr.slice(0, 1),
+                template: tp,
+              })
+            : t('einvSettings.refused.seriesLength', { series: sr }),
+        t
       );
 }
 
@@ -372,13 +484,51 @@ export const previewOnOpen = (s: EInvoiceSettings) =>
  * saved yet." unless saving changes nothing. An issue code the card doesn't
  * know: the core's English words, whole. `typed` is the pair on screen.
  */
+/**
+ * ui r160b (Product/UX r160 S3-2): the pair is the saved one as read, though
+ * stored otherwise (ctaa, or C26TAA from before core r113): saving changes
+ * the stored text, not what invoices print.
+ */
+export function readSame(
+  saved: EInvoiceSettings | null | undefined,
+  p: EInvoicePreview
+): boolean {
+  if (!saved || p.sameAsSaved || (p.symbolIssues ?? []).length) return false;
+  const read = text(saved.seriesRead);
+  return (
+    !!read &&
+    !!p.symbol &&
+    read !== text(saved.series) &&
+    text(p.template) === text(saved.template) &&
+    text(p.series) === read
+  );
+}
+
+/** Product/UX r160 S3-2: the printed symbol stays: no change to warn of. */
+export function samePrint(
+  saved: EInvoiceSettings | null | undefined,
+  p: EInvoicePreview
+): boolean {
+  return p.sameAsSaved || readSame(saved, p);
+}
+
 export function previewLine(
   p: EInvoicePreview,
   typed: { template: string | null; series: string | null },
-  t: T
+  t: T,
+  saved?: EInvoiceSettings | null
 ): string {
   const issues = p.symbolIssues ?? [];
   if (issues.some((i) => !REASONS.includes(i))) return p.words;
+  if (readSame(saved, p))
+    return [
+      t('einvSettings.preview.readSame', {
+        stored: text(saved!.series) ?? '',
+        read: text(saved!.seriesRead) ?? '',
+        symbol: p.symbol ?? '',
+      }),
+      t('einvSettings.preview.nothingYet'),
+    ].join(' ');
   const parts: string[] = [];
   if (p.seriesStoredAs)
     parts.push(

@@ -341,6 +341,148 @@ interface Declaration {
 const declKey = (ref: string, account: string, party: string) =>
   `${ref}|${account}|${party}`;
 
+const CARRIED_FIELDS = [
+  'account',
+  'date',
+  'debit',
+  'credit',
+  'party',
+  'referenceType',
+  'referenceName',
+];
+
+/**
+ * core2 r153: per payable named for distributions, each party's debit on
+ * it before `before` (from `owed`: credit minus debit by account|party),
+ * as the payments that made it, newest first: paid beyond what was
+ * declared and counted in their own year (r150).
+ */
+async function carriedFrom(
+  fyo: Fyo,
+  chart: CorpChart,
+  owed: ReadonlyMap<string, bigint>,
+  before: string,
+  cents: (v: unknown) => bigint
+): Promise<Map<string, Chunk[]>> {
+  const LEDGER = ModelNameEnum.AccountingLedgerEntry;
+  const carried = new Map<string, Chunk[]>();
+  for (const [k, amount] of owed) {
+    if (amount >= 0n) continue;
+    const [account, party] = k.split('|');
+    if (!party || !DISTRIBUTIONS_PAYABLE_WORDS.test(account)) continue;
+    const rows = (await fyo.db.getAllRaw(LEDGER, {
+      fields: CARRIED_FIELDS,
+      filters: {
+        reverted: false,
+        account,
+        party,
+        date: ['<', before],
+      },
+      orderBy: ['date', 'created'],
+      order: 'desc',
+    })) as Record<string, unknown>[];
+    let need = -amount;
+    const cs: Chunk[] = [];
+    for (const r of rows) {
+      if (need <= 0n) break;
+      const x = cents(r.debit) - cents(r.credit);
+      if (x <= 0n) continue;
+      const other = (await fyo.db.getAllRaw(LEDGER, {
+        fields: ['account', 'debit', 'credit', 'referenceType'],
+        filters: { reverted: false, referenceName: String(r.referenceName) },
+      })) as Record<string, unknown>[];
+      const cashy = other.some(
+        (o) =>
+          String(o.referenceType) === String(r.referenceType) &&
+          cents(o.credit) > cents(o.debit) &&
+          ['Cash', 'Bank', 'Receivable'].includes(
+            chart.get(String(o.account))?.accountType ?? ''
+          )
+      );
+      const part = x < need ? x : need;
+      need -= part;
+      cs.push({
+        date: day(r.date),
+        party,
+        kind: 'learlier',
+        was: cashy ? 'lcash' : 'lproperty',
+        left: part,
+        referenceType: String(r.referenceType),
+        referenceName: String(r.referenceName),
+      });
+    }
+    carried.set(account, [...(carried.get(account) ?? []), ...cs]);
+  }
+  return carried;
+}
+
+/**
+ * core2 r155 (Product/UX's (a) on verifier-2's r153 S4): what was paid
+ * parties beyond what was declared before `before` and is still a debit
+ * on a payable named for distributions then: counted in its own year's
+ * Schedule M-2 (r150), not yet in the books' retained earnings. Newest
+ * payment first; amounts in cents.
+ */
+export async function carriedBeyond(
+  fyo: Fyo,
+  chart: CorpChart,
+  before: string
+): Promise<
+  {
+    account: string;
+    party: string;
+    date: string;
+    referenceName: string;
+    amount: bigint;
+    kind: 'cash' | 'property';
+  }[]
+> {
+  const payables = [...chart.values()]
+    .filter(
+      (a) =>
+        a.rootType === 'Liability' && DISTRIBUTIONS_PAYABLE_WORDS.test(a.name)
+    )
+    .map((a) => a.name);
+  if (!payables.length) return [];
+  const cents = (v: unknown) =>
+    toCents(
+      fyo
+        .pesa(String(v ?? 0))
+        .abs()
+        .round(2)
+    );
+  const owed = new Map<string, bigint>();
+  for (const r of (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['account', 'party', 'debit', 'credit'],
+    filters: {
+      reverted: false,
+      account: ['in', payables],
+      date: ['<', before],
+    },
+  })) as Record<string, unknown>[]) {
+    const k = `${String(r.account)}|${(r.party as string) || ''}`;
+    owed.set(k, (owed.get(k) ?? 0n) + cents(r.credit) - cents(r.debit));
+  }
+  const out = [];
+  for (const [account, cs] of await carriedFrom(
+    fyo,
+    chart,
+    owed,
+    before,
+    cents
+  ))
+    for (const c of cs)
+      out.push({
+        account,
+        party: c.party,
+        date: c.date,
+        referenceName: c.referenceName,
+        amount: c.left,
+        kind: c.was === 'lproperty' ? ('property' as const) : ('cash' as const),
+      });
+  return out;
+}
+
 /**
  * core2 r139, r139d (tools-dev's proposal on Product/UX r154): the span's
  * settlements of each liability (single-kind chunks: cash for cash, bank,
@@ -475,54 +617,7 @@ async function settlementPlan(
   // start was paid them beyond what was declared, and counted then (r150).
   // Its payments, newest first, settle the span's declarations to that
   // party first, and are never counted again.
-  const carried = new Map<string, Chunk[]>();
-  for (const [k, amount] of owed) {
-    if (amount >= 0n) continue;
-    const [account, party] = k.split('|');
-    if (!party || !DISTRIBUTIONS_PAYABLE_WORDS.test(account)) continue;
-    const before = (await fyo.db.getAllRaw(LEDGER, {
-      fields,
-      filters: {
-        reverted: false,
-        account,
-        party,
-        date: ['<', span.fromDate],
-      },
-      orderBy: ['date', 'created'],
-      order: 'desc',
-    })) as Record<string, unknown>[];
-    let need = -amount;
-    const cs: Chunk[] = [];
-    for (const r of before) {
-      if (need <= 0n) break;
-      const x = cents(r.debit) - cents(r.credit);
-      if (x <= 0n) continue;
-      const other = (await fyo.db.getAllRaw(LEDGER, {
-        fields: ['account', 'debit', 'credit', 'referenceType'],
-        filters: { reverted: false, referenceName: String(r.referenceName) },
-      })) as Record<string, unknown>[];
-      const cashy = other.some(
-        (o) =>
-          String(o.referenceType) === String(r.referenceType) &&
-          cents(o.credit) > cents(o.debit) &&
-          ['Cash', 'Bank', 'Receivable'].includes(
-            chart.get(String(o.account))?.accountType ?? ''
-          )
-      );
-      const part = x < need ? x : need;
-      need -= part;
-      cs.push({
-        date: day(r.date),
-        party,
-        kind: 'learlier',
-        was: cashy ? 'lcash' : 'lproperty',
-        left: part,
-        referenceType: String(r.referenceType),
-        referenceName: String(r.referenceName),
-      });
-    }
-    carried.set(account, [...(carried.get(account) ?? []), ...cs]);
-  }
+  const carried = await carriedFrom(fyo, chart, owed, span.fromDate, cents);
   for (const r of live) {
     const account = String(r.account);
     const net = r.net as bigint;
@@ -1391,4 +1486,71 @@ export function splitByWeight<K extends string = Exclude<Kind, 'internal'>>(
     left -= 1n;
   }
   return parts.filter((p) => p.part !== 0n).map((p) => [p.k, p.part]);
+}
+
+/**
+ * core2 r157 (Product/UX on tools r165, verifier-2's r164 S4-2; one rule
+ * for the Form 1120 and 1120-S): what a party is in these books for the
+ * span. A supplier: role Supplier, or a submitted, uncancelled purchase
+ * invoice dated in the span, or one dated before it while the party's
+ * Payable accounts still owe them at the span's end (payments, journal
+ * entry settlements and credit notes up to that day all count, as they
+ * post there). A customer: the same with Customer, sales invoices and
+ * Receivable. Role Both alone says neither.
+ */
+export async function tradeRoles(
+  fyo: Fyo,
+  party: string,
+  span: { fromDate: string; toDate: string }
+): Promise<('supplier' | 'customer')[]> {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Party, {
+    fields: ['role'],
+    filters: { name: party },
+  })) as Record<string, unknown>[];
+  const dayOf = (v: unknown) => new Date(String(v)).toISOString().slice(0, 10);
+  const cents = (v: unknown) => toCents(fyo.pesa(String(v ?? 0)).round(2));
+  const invoiced = async (schema: string, owing: 'Payable' | 'Receivable') => {
+    const dates = (
+      (await fyo.db.getAllRaw(schema, {
+        fields: ['date'],
+        filters: { party, submitted: true, cancelled: false } as never,
+      })) as Record<string, unknown>[]
+    ).map((r) => dayOf(r.date));
+    if (dates.some((d) => d >= span.fromDate && d <= span.toDate)) return true;
+    if (!dates.some((d) => d < span.fromDate)) return false;
+    const trade = (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        filters: { accountType: owing, isGroup: false } as never,
+      })) as Record<string, unknown>[]
+    ).map((r) => String(r.name));
+    if (!trade.length) return false;
+    let open = 0n;
+    for (const r of (await fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['date', 'debit', 'credit'],
+        filters: { reverted: false, party, account: ['in', trade] },
+      }
+    )) as Record<string, unknown>[]) {
+      if (dayOf(r.date) > span.toDate) continue;
+      open +=
+        owing === 'Payable'
+          ? cents(r.credit) - cents(r.debit)
+          : cents(r.debit) - cents(r.credit);
+    }
+    return open > 0n;
+  };
+  const out: ('supplier' | 'customer')[] = [];
+  if (
+    row?.role === 'Supplier' ||
+    (await invoiced(ModelNameEnum.PurchaseInvoice, 'Payable'))
+  )
+    out.push('supplier');
+  if (
+    row?.role === 'Customer' ||
+    (await invoiced(ModelNameEnum.SalesInvoice, 'Receivable'))
+  )
+    out.push('customer');
+  return out;
 }

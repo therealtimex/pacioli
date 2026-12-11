@@ -1169,8 +1169,17 @@ test('tools r149, ui r158b (Product/UX r148 S3-2, S4): a template and series tha
   const { SYMBOL_ISSUES } = await import('../src/lib/einvoices');
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
-      SYMBOL_ISSUES.map((i) => `einv.symbolIssue.${i}`)
+      // ui r160b: the series' letters read as Settings' sentences.
+      SYMBOL_ISSUES.filter(
+        (i) => !i.startsWith('series') || i === 'seriesLength'
+      )
+        .map((i) => `einv.symbolIssue.${i}`)
         .concat(
+          'einvSettings.series.first',
+          'einvSettings.series.kind',
+          'einvSettings.series.letters',
+          'einvSettings.series.firstIs',
+          'einvSettings.series.cite',
           'einv.settingsNoSymbol',
           'einv.symbolCheck',
           'einv.symbolIssue.both',
@@ -1219,6 +1228,14 @@ test('tools r149, ui r158b (Product/UX r148 S3-2, S4): a template and series tha
       symbolIssues: ['somethingNew'],
       symbolIssueText: 'Server words for a new fault.',
     },
+    // ui r160b (core r116c): the series' letters, the series quoted.
+    {
+      template: '1',
+      series: 'XT1A',
+      ...NO,
+      symbolIssues: ['seriesFirst', 'seriesLetters'],
+      symbolIssueText: 'Server words.',
+    },
   ]) {
     const page = await mount(e);
     seen.push([
@@ -1256,6 +1273,14 @@ test('tools r149, ui r158b (Product/UX r148 S3-2, S4): a template and series tha
       [
         'Issued through fake, template 1, series CTSA,',
         `Server words for a new fault. ${ownerCheck()}`,
+      ],
+      [
+        'Issued through fake, template 1, series XT1A,',
+        `${en()['einvSettings.series.first']} “XT1A” starts with X. ${
+          en()['einvSettings.series.letters']
+        } “XT1A” ends in 1A ${
+          en()['einvSettings.series.cite']
+        }. ${ownerCheck()}`,
       ],
     ],
     'a joined digit, a series of no known shape: no symbol, a warning naming why, then whom to check with; a good pair: the server’s symbol, no warning; no template and a bad series: both, the template first; a fault the page doesn’t know: the server’s words'
