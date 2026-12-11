@@ -166,3 +166,15 @@ export function partnersRefusal(
     party: rows[Number(m[1])]?.party.trim() ?? '',
   });
 }
+
+/**
+ * The server's own sentence for a refusal it explains (the closed year,
+ * not a partnership on that day), without its code; null for any other
+ * error (a refused sign-in, no server), which handleError words.
+ */
+export function serverSentence(err: unknown): string | null {
+  return err instanceof ApiError &&
+    (err.code === 'BUSINESS_RULE_VIOLATION' || err.code === 'VALIDATION_ERROR')
+    ? err.message
+    : null;
+}

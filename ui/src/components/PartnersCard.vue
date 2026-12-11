@@ -30,6 +30,7 @@ import {
   percentNumber,
   rowIssues,
   rowsFrom,
+  serverSentence,
   totals,
   typeKey,
 } from '../lib/partners';
@@ -184,8 +185,9 @@ async function record() {
     );
   } catch (err) {
     const words = partnersRefusal(err, t, sent);
-    errorEn.value = !words;
-    error.value = words ?? handleError(err);
+    const en = words ? null : serverSentence(err);
+    errorEn.value = en !== null;
+    error.value = words ?? en ?? handleError(err);
     await focus('partners-record-error');
   } finally {
     sending.value = false;
@@ -197,6 +199,7 @@ const withdrawing = ref<string | null>(null);
 const wReason = ref('');
 const wTried = ref(false);
 const wError = ref('');
+const wErrorEn = ref(false);
 async function askWithdraw(change: string) {
   withdrawing.value = change;
   wReason.value = '';
@@ -229,7 +232,9 @@ async function withdraw() {
         : t('settings.unchanged')
     );
   } catch (err) {
-    wError.value = handleError(err);
+    const en = serverSentence(err);
+    wErrorEn.value = en !== null;
+    wError.value = en ?? handleError(err);
     await focus('partners-withdraw-error');
   } finally {
     sending.value = false;
@@ -365,7 +370,7 @@ watch(
               id="partners-withdraw-error"
               tone="error"
               tabindex="-1"
-              lang="en"
+              :lang="wErrorEn ? 'en' : undefined"
               data-test="partners-withdraw-error"
               >{{ wError }}</Alert
             >
@@ -387,17 +392,18 @@ watch(
         </li>
       </ul>
       <HelpText>{{ t('partners.changes.help') }}</HelpText>
-      <p
-        v-if="notice && noticeAt === 'withdraw'"
-        id="partners-notice"
-        class="font-medium"
-        role="status"
-        tabindex="-1"
-        data-test="partners-notice"
-      >
-        {{ notice }}
-      </p>
     </section>
+
+    <p
+      v-if="notice && noticeAt === 'withdraw'"
+      id="partners-notice"
+      class="font-medium"
+      role="status"
+      tabindex="-1"
+      data-test="partners-notice"
+    >
+      {{ notice }}
+    </p>
 
     <!-- How Pacioli uses them: the server's notes. -->
     <section class="space-y-1" data-test="partners-notes">

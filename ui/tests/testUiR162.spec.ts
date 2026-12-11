@@ -1,0 +1,996 @@
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import {
+  latestFrom,
+  namesOf,
+  partnersRefusal,
+  partnersWrite,
+  rowIssues,
+  rowsFrom,
+  serverSentence,
+  shareHundredths,
+  shareText,
+  totals,
+} from '../src/lib/partners';
+import { mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+/**
+ * ui r162 (issue 100 P5; words: team/ui-dev/words-r162.md with Product/UX's
+ * notes), on synthetic data only, with the API mocked: the partnership's
+ * partners card in Settings.
+ * 1. The shares read as the server reads them (hundredths, two decimals, a
+ *    comma too); the rows, the totals, the write, the refusal in words.
+ * 2. The card only with the settings' `partners`: the partners today in
+ *    the owner's words (type, shares, since), who left, the changes in the
+ *    server's English, Withdraw only on the latest, the notes; not the
+ *    owner: no forms (a guard).
+ * 3. Product/UX S3-1: the first visit records "the partners", a change
+ *    afterwards; the From help names the latest change.
+ * 4. Record: asked at the fields first, nothing sent (From, after the
+ *    latest change, names, twice, shares, 100% of profit and of losses,
+ *    the reason); then the request (losses left out when the same) and the
+ *    notice, with who left.
+ * 5. Refusals: a name that isn't a party in the owner's words, by its row;
+ *    the server's other sentences in English without their code.
+ * 6. Withdraw the latest change, with a reason; the notice.
+ * 7. Every new word in en, vi and pl with the same placeholders.
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const pages = path.resolve(__dirname, '../src/pages');
+const TOKEN = 'synthetic-owner-key';
+const LANGS: Lang[] = ['en', 'vi', 'pl'];
+const D = (lang: Lang, iso: string) =>
+  lang === 'pl' ? iso.split('-').reverse().join('.') : iso;
+const CODES =
+  /[A-Z]{3,}_[A-Z_]{3,}|VALIDATION_ERROR|BUSINESS_RULE|NOT_FOUND|partnerShares|withdrawPartnerShares/;
+
+let shared: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
+function ses() {
+  if (!shared) {
+    before = globalsNow();
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!g.window)
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    const memory = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => void memory.set(k, String(v)),
+      removeItem: (k: string) => void memory.delete(k),
+    };
+    for (const k of ['localStorage', 'sessionStorage'])
+      if (!g.window[k]) g.window[k] = store;
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  return shared;
+}
+function signIn(lang: Lang, o: { owner?: boolean } = {}) {
+  const s = ses();
+  if (o.owner === false)
+    s.signIn(TOKEN, 'Sample Approver', 'approver', null, 'approver');
+  else s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, {
+    lang,
+    company: {
+      id: 'sample',
+      name: 'Sample Partners LLC (sample)',
+      currency: 'USD',
+      timeZone: 'America/Los_Angeles',
+      timeZoneSource: 'set',
+    },
+    companyView: {
+      companyName: 'Sample Partners LLC (sample)',
+      currency: 'USD',
+      country: 'United States',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+      organizationType: 'partnership',
+    },
+  });
+  return s.session;
+}
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const fillIn = (
+  m: Record<string, string>,
+  k: string,
+  p: Record<string, string>
+) => m[k].replace(/\{(\w+)\}/g, (x, n: string) => (n in p ? p[n] : x));
+const handleError = (e: unknown) =>
+  e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
+function fill(n: TestNode | null | undefined, value: string) {
+  const h = n?.props.onInput;
+  for (const f of Array.isArray(h) ? h : [h])
+    if (typeof f === 'function') f({ target: { value } });
+}
+async function choose(n: TestNode | null | undefined, value: string) {
+  for (const f of [n?.props.onChange].flat())
+    if (typeof f === 'function')
+      (f as (e: unknown) => void)({ target: { value } });
+  await settle(2);
+}
+const cells = (n: TestNode) =>
+  (n.children ?? [])
+    .filter((x: TestNode) => x.tag === 'td')
+    .map(flat)
+    .join(' | ');
+async function submit(page: Any) {
+  for (const h of [page.one('partners-record')!.props.onSubmit].flat())
+    if (typeof h === 'function')
+      await h({ preventDefault() {}, stopPropagation() {} });
+  await settle(8);
+}
+async function openRecord(page: Any) {
+  await page.click('partners-open-record');
+  await settle(2);
+}
+const row = (page: Any, test: string, i: number) =>
+  page.byTest(test)[i] as TestNode | undefined;
+
+type Line = {
+  party: string;
+  partnerType: 'general' | 'limited' | 'llc-member';
+  profit: number;
+  loss: number;
+};
+type Change = { change: string; effectiveFrom: string; lines: Line[] };
+const pctOf = (h: number) => `${shareText(h)}%`;
+const before1 = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+};
+/** A 60 general / 40 limited from 2025-01-01 (as the recipe's base). */
+const START: Change[] = [
+  {
+    change: 'APA-0001',
+    effectiveFrom: '2025-01-01',
+    lines: [
+      {
+        party: 'Partner A (sample)',
+        partnerType: 'general',
+        profit: 6000,
+        loss: 6000,
+      },
+      {
+        party: 'Partner B (sample)',
+        partnerType: 'limited',
+        profit: 4000,
+        loss: 4000,
+      },
+    ],
+  },
+];
+const PARTIES = [
+  'Partner A (sample)',
+  'Partner B (sample)',
+  'Partner C (sample)',
+];
+const NOTES = {
+  accounts: 'synthetic: one Partners’ Capital account.',
+  guaranteedPayments: 'synthetic: guaranteed payments.',
+  split: 'synthetic: split by days.',
+};
+
+/**
+ * GET settings `partners` and the two writes, as core r115 answers, with
+ * state; `refuse` throws one refusal on the next write; `parties` are the
+ * company's parties (a name outside them is NOT_FOUND).
+ */
+function server(
+  sent: Any[],
+  o: {
+    changes?: Change[];
+    refuse?: { status: number; code: string; message: string; details: Any };
+  } = {}
+) {
+  const changes = (o.changes ?? START).map((c) => ({ ...c }));
+  let n = 10;
+  const today = '2026-12-11';
+  const partners = () => {
+    const now = [...changes].reverse().find((c) => c.effectiveFrom <= today);
+    const left: { party: string; lastDay: string }[] = [];
+    for (let i = 1; i < changes.length; i++)
+      for (const l of changes[i - 1].lines)
+        if (!changes[i].lines.some((x) => x.party === l.party))
+          left.push({
+            party: l.party,
+            lastDay: before1(changes[i].effectiveFrom),
+          });
+    return {
+      asOf: today,
+      partners: (now?.lines ?? []).map((l) => ({
+        party: l.party,
+        partnerType: l.partnerType,
+        profitPercent: pctOf(l.profit),
+        lossPercent: pctOf(l.loss),
+        since: changes.find((c) => c.lines.some((x) => x.party === l.party))!
+          .effectiveFrom,
+      })),
+      left,
+      changes: [...changes].reverse().map((c, i) => ({
+        change: c.change,
+        effectiveFrom: c.effectiveFrom,
+        words: `synthetic server words from ${c.effectiveFrom}.`,
+        withdrawable: i === 0,
+      })),
+      notes: NOTES,
+    };
+  };
+  const settings = () => ({
+    requireSecondApprover: false,
+    purchaseOrderApprovalAbove: null,
+    timeZone: 'America/Los_Angeles',
+    timeZoneSource: 'set',
+    organizationType: 'partnership',
+    organizationTypes: [],
+    partners: partners(),
+  });
+  const api = {
+    approvalSettings: async () => ({ settings: settings() }),
+    approverActions: async () => ({ actions: [] }),
+    setApprovalSettings: async (_tk: string, body: Any) => {
+      sent.push(body);
+      if (o.refuse) {
+        const r = o.refuse;
+        o.refuse = undefined;
+        throw new ApiError(r.status, r.code, r.message, r.details);
+      }
+      const id = `APA-00${n++}`;
+      const out: Any = { changed: true, actionId: id, settings: {} };
+      if (body.partnerShares) {
+        const b = body.partnerShares;
+        b.partners.forEach((p: Any, i: number) => {
+          if (!PARTIES.includes(p.party))
+            throw new ApiError(404, 'NOT_FOUND', 'synthetic not found', {
+              field: `partnerShares.partners[${i}].party`,
+            });
+        });
+        const prev = changes[changes.length - 1];
+        const lines: Line[] = b.partners.map((p: Any) => ({
+          party: p.party,
+          partnerType: p.partnerType,
+          profit: shareHundredths(p.profitPercent)!,
+          loss: shareHundredths(p.lossPercent ?? p.profitPercent)!,
+        }));
+        changes.push({ change: id, effectiveFrom: b.date, lines });
+        out.partnerSharesRequest = {
+          date: b.date,
+          changed: true,
+          actionId: id,
+          left: (prev?.lines ?? [])
+            .filter((l) => !lines.some((x) => x.party === l.party))
+            .map((l) => ({ party: l.party, lastDay: before1(b.date) })),
+        };
+      }
+      if (body.withdrawPartnerShares) {
+        const i = changes.findIndex(
+          (c) => c.change === body.withdrawPartnerShares.change
+        );
+        changes.splice(i, 1);
+        out.withdrawPartnerSharesRequest = {
+          change: body.withdrawPartnerShares.change,
+          changed: true,
+          actionId: id,
+        };
+      }
+      return out;
+    },
+  };
+  return {
+    changes,
+    mocks: {
+      'lib/focusHeading': { ...focusHeading },
+      'lib/build': { ...build, checkBuild: async () => false },
+      'lib/useApi': { api, token: () => TOKEN, handleError },
+    },
+  };
+}
+async function settingsPage(mocks: Any) {
+  const page = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks,
+  });
+  await settle(6);
+  return page;
+}
+
+test('ui r162 1: the shares as the server reads them; rows, totals, the write, the refusal in words', (t) => {
+  t.deepEqual(
+    ['60', '33.33', '33,34', '0', '100', '100.00', '12.5', '7.05'].map(
+      shareHundredths
+    ),
+    [6000, 3333, 3334, 0, 10000, 10000, 1250, 705],
+    'hundredths, read by their digits; a comma is the decimal point (vi, pl)'
+  );
+  t.deepEqual(
+    ['', '100.01', '101', '33.333', '-5', '1e2', '60%', 'abc'].map(
+      shareHundredths
+    ),
+    [null, null, null, null, null, null, null, null],
+    'not a percentage from 0 to 100 with at most two decimals: refused here'
+  );
+  t.deepEqual(
+    [6000, 3333, 1250, 705, 0].map(shareText),
+    ['60', '33.33', '12.5', '7.05', '0'],
+    'the server’s form'
+  );
+  const rows = rowsFrom({
+    asOf: '2026-12-11',
+    partners: [
+      {
+        party: 'A',
+        partnerType: 'general',
+        profitPercent: '60%',
+        lossPercent: '60%',
+        since: '2025-01-01',
+      },
+      {
+        party: 'B',
+        partnerType: 'limited',
+        profitPercent: '40%',
+        lossPercent: '30%',
+        since: '2025-01-01',
+      },
+    ],
+    left: [{ party: 'Z', lastDay: '2024-12-31' }],
+    changes: [
+      {
+        change: 'APA-2',
+        effectiveFrom: '2025-01-01',
+        words: '',
+        withdrawable: true,
+      },
+      {
+        change: 'APA-1',
+        effectiveFrom: '2024-01-01',
+        words: '',
+        withdrawable: false,
+      },
+    ],
+    notes: NOTES,
+  });
+  t.deepEqual(
+    rows.map((r) => [r.party, r.partnerType, r.profit, r.losses]),
+    [
+      ['A', 'general', '60', ''],
+      ['B', 'limited', '40', '30'],
+    ],
+    'prefilled from today’s partners; losses empty when the same as profit'
+  );
+  t.deepEqual(
+    rowsFrom(null).map((r) => [r.party, r.profit, r.losses]),
+    [['', '', '']],
+    'none yet: one empty row'
+  );
+  t.deepEqual(
+    totals(rows),
+    { profit: 10000, losses: 9000 },
+    'totals: profit 100%, losses 90% (an empty loss counts as profit)'
+  );
+  t.equal(
+    totals([{ ...rows[0], profit: 'x' }]),
+    null,
+    'no total while a share doesn’t read'
+  );
+  t.deepEqual(
+    partnersWrite([{ ...rows[0], profit: '33,33' }, rows[1]]),
+    [
+      { party: 'A', partnerType: 'general', profitPercent: '33.33' },
+      {
+        party: 'B',
+        partnerType: 'limited',
+        profitPercent: '40',
+        lossPercent: '30',
+      },
+    ],
+    'the write: the server’s decimal point; lossPercent only when it differs'
+  );
+  t.deepEqual(
+    rowIssues([
+      { ...rows[0], party: ' ' },
+      { ...rows[1], party: 'B', losses: '30.001' },
+      { ...rows[1], party: ' B ', profit: '' },
+    ]),
+    [
+      { party: 'missing', profit: false, losses: false },
+      { party: null, profit: false, losses: true },
+      { party: 'twice', profit: true, losses: false },
+    ],
+    'a missing name, a name twice (trimmed), a bad share'
+  );
+  t.equal(latestFrom(null), null, 'no change: no latest day');
+  t.deepEqual(namesOf(null), [], 'no names');
+  const tr = (k: string, p?: Record<string, string>) =>
+    `${k} ${JSON.stringify(p ?? {})}`;
+  t.equal(
+    partnersRefusal(
+      new ApiError(404, 'NOT_FOUND', 'x', {
+        field: 'partnerShares.partners[1].party',
+      }),
+      tr,
+      rows
+    ),
+    tr('partners.refused.noParty', { party: 'B' }),
+    'NOT_FOUND on a row’s party: worded, with that row’s name'
+  );
+  t.deepEqual(
+    [
+      partnersRefusal(
+        new ApiError(404, 'NOT_FOUND', 'x', { field: 'change' }),
+        tr,
+        rows
+      ),
+      partnersRefusal(
+        new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'x', {
+          field: 'partnerShares.partners[1].party',
+        }),
+        tr,
+        rows
+      ),
+      partnersRefusal(new Error('x'), tr, rows),
+    ],
+    [null, null, null],
+    'anything else: not this one'
+  );
+  t.deepEqual(
+    [
+      serverSentence(new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'Closed.')),
+      serverSentence(new ApiError(400, 'VALIDATION_ERROR', 'Bad.')),
+      serverSentence(new ApiError(401, 'UNAUTHORIZED', 'No.')),
+      serverSentence(new ApiError(0, 'NETWORK', 'Down.')),
+    ],
+    ['Closed.', 'Bad.', null, null],
+    'the server’s own sentence for what it explains; a sign-in or no server: handleError’s'
+  );
+  t.end();
+});
+
+test('ui r162 2: the card only with `partners`; today, who left, the changes in English, Withdraw only on the latest, the notes; not the owner: no forms', async (t) => {
+  const two: Change[] = [
+    ...START,
+    {
+      change: 'APA-0002',
+      effectiveFrom: '2026-04-01',
+      lines: [
+        {
+          party: 'Partner A (sample)',
+          partnerType: 'general',
+          profit: 6667,
+          loss: 5000,
+        },
+        {
+          party: 'Partner C (sample)',
+          partnerType: 'llc-member',
+          profit: 3333,
+          loss: 5000,
+        },
+      ],
+    },
+  ];
+  for (const lang of LANGS) {
+    const m = words(lang);
+    signIn(lang);
+    const page = await settingsPage(server([], { changes: two }).mocks);
+    try {
+      t.ok(page.one('partners-card'), `${lang}: the card`);
+      t.ok(
+        flat(page.one('partners-card')).startsWith(m['partners.title']),
+        `${lang}: titled ${m['partners.title']}`
+      );
+      const pct = (n: string) =>
+        fillIn(m, 'sCorp.shareholders.pct', {
+          percent: lang === 'en' ? n : n.replace('.', ','),
+        });
+      t.deepEqual(
+        page.byTest('partners-row').map(cells),
+        [
+          `Partner A (sample) | ${m['partners.type.general']} | ${pct(
+            '66.67'
+          )} | ${pct('50')} | ${D(lang, '2025-01-01')}`,
+          `Partner C (sample) | ${m['partners.type.llcMember']} | ${pct(
+            '33.33'
+          )} | ${pct('50')} | ${D(lang, '2026-04-01')}`,
+        ],
+        `${lang}: today’s partners: type in words, shares in the language’s numbers, since`
+      );
+      t.deepEqual(
+        page.byTest('partners-left').map(flat),
+        [
+          fillIn(m, 'partners.today.left', {
+            party: 'Partner B (sample)',
+            date: D(lang, '2026-03-31'),
+          }),
+        ],
+        `${lang}: who left, with their last day`
+      );
+      const ch = page.byTest('partners-change');
+      t.deepEqual(
+        ch.map((c: TestNode) => c.props['data-change']),
+        ['APA-0002', 'APA-0001'],
+        `${lang}: the changes, latest first`
+      );
+      t.ok(
+        ch.every((c: TestNode) =>
+          (c.children ?? [])
+            .flatMap((x: TestNode) => x.children ?? [])
+            .some(
+              (x: TestNode) =>
+                x.props.lang === 'en' && flat(x).startsWith('synthetic server')
+            )
+        ),
+        `${lang}: each change in the server’s words, marked English`
+      );
+      t.equal(
+        page.byTest('partners-withdraw').length,
+        1,
+        `${lang}: Withdraw on the latest only`
+      );
+      const notes = page.one('partners-notes')!;
+      t.ok(
+        flat(notes).includes(NOTES.split) &&
+          (notes.children ?? []).some(
+            (x: TestNode) => x.tag === 'ul' && x.props.lang === 'en'
+          ),
+        `${lang}: the server’s notes, marked English`
+      );
+      t.ok(page.one('partners-open-record'), `${lang}: the owner records`);
+    } finally {
+      page.unmount();
+    }
+  }
+  signIn('en', { owner: false });
+  let page = await settingsPage(server([]).mocks);
+  try {
+    t.ok(
+      page.one('partners-card') &&
+        !page.one('partners-open-record') &&
+        !page.one('partners-withdraw'),
+      'not the owner (a guard): the card, no forms'
+    );
+  } finally {
+    page.unmount();
+  }
+  signIn('en');
+  const none = server([]);
+  (none.mocks['lib/useApi'].api as Any).approvalSettings = async () => ({
+    settings: {
+      requireSecondApprover: false,
+      purchaseOrderApprovalAbove: null,
+      organizationType: 'llc',
+      organizationTypes: [],
+    },
+  });
+  page = await settingsPage(none.mocks);
+  try {
+    t.notOk(page.one('partners-card'), 'no `partners`: no card');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r162 3 (Product/UX S3-1): the first visit records “the partners”; then a change; the From help names the latest change', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    signIn(lang);
+    let page = await settingsPage(server([], { changes: [] }).mocks);
+    try {
+      t.equal(
+        flat(page.one('partners-none')),
+        m['partners.today.none'],
+        `${lang}: none recorded`
+      );
+      t.equal(
+        flat(page.one('partners-open-record')),
+        m['partners.record.openFirst'],
+        `${lang}: “${m['partners.record.openFirst']}”`
+      );
+      t.notOk(page.one('partners-changes'), `${lang}: no changes section`);
+      await openRecord(page);
+      t.ok(
+        flat(page.one('partners-record')).startsWith(
+          m['partners.record.titleFirst']
+        ),
+        `${lang}: the form is “${m['partners.record.titleFirst']}”`
+      );
+      t.equal(
+        flat(page.one('partners-date-help')),
+        m['partners.record.fromHelpFirst'],
+        `${lang}: From: usually the partnership’s first day in these books`
+      );
+      t.equal(
+        page.byTest('partners-form-row').length,
+        1,
+        `${lang}: one empty row`
+      );
+      t.equal(
+        (page.one('partners-date')!.props.modelValue as string) ?? '',
+        '',
+        `${lang}: no day guessed for the first record`
+      );
+      await submit(page);
+      t.ok(
+        flat(page.one('partners-record')).includes(
+          m['partners.record.fromMissing']
+        ),
+        `${lang}: no From: “${m['partners.record.fromMissing']}”`
+      );
+    } finally {
+      page.unmount();
+    }
+    page = await settingsPage(server([]).mocks);
+    try {
+      t.equal(
+        flat(page.one('partners-open-record')),
+        m['partners.record.open'],
+        `${lang}: with partners, “${m['partners.record.open']}”`
+      );
+      await openRecord(page);
+      t.ok(
+        flat(page.one('partners-record')).startsWith(
+          m['partners.record.title']
+        ),
+        `${lang}: “${m['partners.record.title']}”`
+      );
+      t.equal(
+        flat(page.one('partners-date-help')),
+        fillIn(m, 'partners.record.fromHelp', {
+          date: D(lang, '2025-01-01'),
+        }),
+        `${lang}: the From help names the latest change’s day`
+      );
+      t.deepEqual(
+        page
+          .byTest('partners-losses')
+          .map((n: TestNode) => n.props.placeholder),
+        [m['partners.record.sameAsProfit'], m['partners.record.sameAsProfit']],
+        `${lang}: losses empty, “${m['partners.record.sameAsProfit']}” (Product/UX S4-3)`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r162 4: record: asked at the fields first, nothing sent; then the request and the notice, with who left', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    signIn(lang);
+    const sent: Any[] = [];
+    const page = await settingsPage(server(sent).mocks);
+    const form = () => flat(page.one('partners-record'));
+    try {
+      await openRecord(page);
+      await submit(page);
+      t.ok(
+        form().includes(m['decide.needReason']) && sent.length === 0,
+        `${lang}: no reason: said, nothing sent`
+      );
+      fill(page.one('partners-date'), '2025-01-01');
+      fill(page.one('partners-reason'), 'Synthetic agreement');
+      await submit(page);
+      t.ok(
+        form().includes(
+          fillIn(m, 'partners.record.afterLatest', {
+            date: D(lang, '2025-01-01'),
+          })
+        ),
+        `${lang}: on the latest change’s day: “From must come after …” (Product/UX Q2)`
+      );
+      fill(page.one('partners-date'), '2026-07-01');
+      fill(row(page, 'partners-party', 1), 'Partner A (sample)');
+      fill(row(page, 'partners-profit', 0), '50.001');
+      await settle(2);
+      await submit(page);
+      t.ok(
+        form().includes(
+          fillIn(m, 'partners.record.twice', { party: 'Partner A (sample)' })
+        ) && form().includes(m['partners.record.shareBad']),
+        `${lang}: a name twice, a share with three decimals`
+      );
+      fill(row(page, 'partners-party', 1), 'Partner C (sample)');
+      fill(row(page, 'partners-profit', 0), '50');
+      await settle(2);
+      await submit(page);
+      t.ok(
+        form().includes(
+          fillIn(m, 'partners.record.notWhole', {
+            which: m['partners.record.ofProfit'],
+            total: fillIn(m, 'sCorp.shareholders.pct', { percent: '90' }),
+          })
+        ),
+        `${lang}: profit 50 + 40: “… add up to 90%, not 100%”`
+      );
+      fill(row(page, 'partners-profit', 1), '50');
+      fill(row(page, 'partners-losses', 1), '30');
+      await settle(2);
+      await submit(page);
+      t.ok(
+        form().includes(
+          fillIn(m, 'partners.record.notWhole', {
+            which: m['partners.record.ofLosses'],
+            total: fillIn(m, 'sCorp.shareholders.pct', { percent: '80' }),
+          })
+        ),
+        `${lang}: losses 50 + 30: “… of losses add up to 80%”`
+      );
+      t.equal(sent.length, 0, `${lang}: nothing sent while asked`);
+      fill(row(page, 'partners-losses', 1), '');
+      await page.click('partners-add');
+      await settle(2);
+      fill(row(page, 'partners-party', 2), 'Partner B (sample)');
+      fill(row(page, 'partners-profit', 2), '0');
+      await choose(row(page, 'partners-type', 2), 'llc-member');
+      await page.clickWhere(
+        'aria-label',
+        fillIn(m, 'partners.record.removeOne', { party: 'Partner B (sample)' })
+      );
+      await settle(2);
+      t.equal(
+        page.byTest('partners-form-row').length,
+        2,
+        `${lang}: a row added, then removed`
+      );
+      await choose(row(page, 'partners-type', 1), 'llc-member');
+      fill(row(page, 'partners-profit', 0), '50,5');
+      fill(row(page, 'partners-profit', 1), '49.5');
+      await settle(2);
+      t.equal(
+        flat(page.one('partners-totals')),
+        fillIn(m, 'partners.record.totals', {
+          profit: fillIn(m, 'sCorp.shareholders.pct', { percent: '100' }),
+          losses: fillIn(m, 'sCorp.shareholders.pct', { percent: '100' }),
+        }),
+        `${lang}: the totals, live`
+      );
+      await submit(page);
+      t.deepEqual(
+        sent.map((b) => ({ ...b, reason: undefined })),
+        [
+          {
+            partnerShares: {
+              date: '2026-07-01',
+              partners: [
+                {
+                  party: 'Partner A (sample)',
+                  partnerType: 'general',
+                  profitPercent: '50.5',
+                },
+                {
+                  party: 'Partner C (sample)',
+                  partnerType: 'llc-member',
+                  profitPercent: '49.5',
+                },
+              ],
+            },
+            approverId: 'Sample Owner',
+            approverKind: 'human',
+            reason: undefined,
+          },
+        ],
+        `${lang}: one change, every partner from 07-01 (a comma read as a point; losses the same: left out)`
+      );
+      t.equal(
+        page.text('partners-notice'),
+        `${fillIn(m, 'partners.saved.recorded', {
+          date: D(lang, '2026-07-01'),
+          id: 'APA-0010',
+        })} ${fillIn(m, 'partners.saved.left', {
+          party: 'Partner B (sample)',
+          date: D(lang, '2026-06-30'),
+        })}`,
+        `${lang}: “Shares from … saved. Recorded as APA-0010.” and who left (Product/UX S4-1)`
+      );
+      t.notOk(page.one('partners-record'), `${lang}: the form closed`);
+      t.ok(
+        page.before('partners-record-part', 'partners-notice') ||
+          page
+            .byTest('partners-record-part')
+            .some((p: TestNode) =>
+              flat(p).includes(page.text('partners-notice'))
+            ),
+        `${lang}: the notice beside the form that saved (Product/UX S4-4)`
+      );
+      t.equal(
+        page.byTest('partners-change').length,
+        2,
+        `${lang}: reloaded: two changes`
+      );
+      t.notOk(CODES.test(page.text('partners-card')), `${lang}: no codes`);
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r162 5 (Product/UX Q2): a name that isn’t a party in the owner’s words; the server’s other sentences in English, without their code', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    signIn(lang);
+    const sent: Any[] = [];
+    let page = await settingsPage(server(sent).mocks);
+    try {
+      await openRecord(page);
+      fill(page.one('partners-date'), '2026-07-01');
+      fill(row(page, 'partners-party', 1), 'New Partner (sample)');
+      fill(page.one('partners-reason'), 'Synthetic');
+      await settle(2);
+      await submit(page);
+      const err = page.one('partners-record-error');
+      t.equal(
+        flat(err),
+        fillIn(m, 'partners.refused.noParty', {
+          party: 'New Partner (sample)',
+        }),
+        `${lang}: “… isn’t a party in this company. Ask your agent …”, the second row’s name`
+      );
+      t.notEqual(err?.props.lang, 'en', `${lang}: in the owner’s language`);
+      t.notOk(CODES.test(flat(err)), `${lang}: no code`);
+    } finally {
+      page.unmount();
+    }
+    const closed =
+      'The year to 2025-12-31 is closed, and its close split the result by the partners’ shares then. Nothing was changed. (synthetic)';
+    page = await settingsPage(
+      server(sent, {
+        refuse: {
+          status: 422,
+          code: 'BUSINESS_RULE_VIOLATION',
+          message: closed,
+          details: { reason: 'PARTNERS_YEAR_CLOSED' },
+        },
+      }).mocks
+    );
+    try {
+      await openRecord(page);
+      fill(page.one('partners-date'), '2026-07-01');
+      fill(page.one('partners-reason'), 'Synthetic');
+      await settle(2);
+      await submit(page);
+      const err = page.one('partners-record-error');
+      t.deepEqual(
+        [flat(err), err?.props.lang],
+        [closed, 'en'],
+        `${lang}: the closed year: the server’s sentence alone, marked English`
+      );
+    } finally {
+      page.unmount();
+    }
+    page = await settingsPage(
+      server(sent, {
+        refuse: {
+          status: 422,
+          code: 'BUSINESS_RULE_VIOLATION',
+          message: closed,
+          details: { reason: 'PARTNERS_YEAR_CLOSED' },
+        },
+      }).mocks
+    );
+    try {
+      await page.click('partners-withdraw');
+      await settle(2);
+      fill(page.one('partners-withdraw-reason'), 'Synthetic');
+      await settle(2);
+      await page.click('partners-withdraw-send');
+      await settle(8);
+      const err = page.one('partners-withdraw-error');
+      t.deepEqual(
+        [flat(err), err?.props.lang],
+        [closed, 'en'],
+        `${lang}: a withdrawal into the closed year: the same`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r162 6: withdraw the latest change, with a reason; the notice', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    signIn(lang);
+    const sent: Any[] = [];
+    const page = await settingsPage(server(sent).mocks);
+    try {
+      await page.click('partners-withdraw');
+      await settle(2);
+      t.equal(
+        flat(page.one('partners-withdraw-form')!.children![0]),
+        m['partners.changes.withdrawWhat'],
+        `${lang}: what withdrawing does`
+      );
+      await page.click('partners-withdraw-send');
+      await settle(4);
+      t.ok(
+        flat(page.one('partners-withdraw-form')).includes(
+          m['decide.needReason']
+        ) && sent.length === 0,
+        `${lang}: no reason: asked, nothing sent`
+      );
+      fill(page.one('partners-withdraw-reason'), 'Synthetic: wrong day');
+      await settle(2);
+      await page.click('partners-withdraw-send');
+      await settle(8);
+      t.deepEqual(
+        sent.map((b) => b.withdrawPartnerShares),
+        [{ change: 'APA-0001' }],
+        `${lang}: the latest change, by its id`
+      );
+      t.equal(
+        page.text('partners-notice'),
+        fillIn(m, 'partners.saved.withdrawn', {
+          date: D(lang, '2025-01-01'),
+          id: 'APA-0010',
+        }),
+        `${lang}: “Withdrawn: the change from … Recorded as …”`
+      );
+      t.ok(
+        page.before('partners-changes', 'partners-notice') ||
+          !page.one('partners-changes'),
+        `${lang}: the notice where the changes are`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r162 7: every new word in en, vi and pl, with the same placeholders; no plural-category names', (t) => {
+  const en = words('en');
+  const keys = Object.keys(en).filter((k) => k.startsWith('partners.'));
+  t.equal(keys.length, 51, '51 words');
+  const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    t.deepEqual(
+      keys.filter((k) => !m[k] || holes(m[k]) !== holes(en[k])),
+      [],
+      `${lang}: each, with the same placeholders`
+    );
+    t.deepEqual(
+      keys.filter((k) => m[k] === en[k] && !/\{|LLC/.test(en[k])),
+      [],
+      `${lang}: translated`
+    );
+  }
+  t.deepEqual(
+    keys.filter((k) => /\.(zero|one|two|few|many|other)$/.test(k)),
+    [],
+    'no key named as a plural category'
+  );
+  t.end();
+});
+
+test('cleanup: signed out; the language and the globals as before this spec', (t) => {
+  takeBack(t, before, shared);
+});
