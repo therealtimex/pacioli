@@ -15,6 +15,7 @@ import { computed } from 'vue';
 import {
   signedPartyNote,
   signedPostingState,
+  sinceSentence,
   type Approval,
 } from '../lib/view';
 import { t } from '../lib/session';
@@ -40,6 +41,18 @@ const pricingText = computed(() => {
     : t('signedPosting.pricing', { why });
 });
 const state = computed(() => signedPostingState(props.approval));
+/**
+ * core r125 (issue 118; Product/UX words-r125 W1/W2, words-r166 Q1): a year-end
+ * close gone out of date. While it waits: what it is and the way out
+ * (Reject); once approved: that it won't post and what the agent does.
+ * The server's clause stays English (no facts to word it from yet).
+ */
+const closingApproved = computed(() => props.approval.status === 'approved');
+const closingSince = computed(() =>
+  props.approval.closingStale
+    ? sinceSentence(props.approval.closingStale.since)
+    : ''
+);
 /**
  * #87 S4 (lead r173): an approval that can't post (an earlier key, or a
  * signature failing) says "It doesn't post as it stands" below; the check
@@ -92,6 +105,29 @@ const diffAccount = computed(() =>
     <strong>{{ t('signedPosting.pricingTitle') }}</strong>
     {{ ' ' }}
     {{ pricingText }}
+  </Alert>
+  <Alert
+    v-if="state === 'closing'"
+    tone="error"
+    data-test="closing-stale"
+    :data-when="closingApproved ? 'approved' : 'pending'"
+  >
+    <strong>{{
+      t(
+        closingApproved
+          ? 'signedPosting.closingApprovedTitle'
+          : 'signedPosting.closingTitle'
+      )
+    }}</strong>
+    {{ ' ' }}<span lang="en">{{ closingSince }}</span
+    >{{ ' '
+    }}{{
+      t(
+        closingApproved
+          ? 'signedPosting.closingApprovedWayOut'
+          : 'signedPosting.closingWayOut'
+      )
+    }}
   </Alert>
   <Card
     v-if="state !== 'none'"

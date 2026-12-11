@@ -646,6 +646,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                 >{{ decidedBy(r)!.words
 
 
+
                 }}<template v-if="decidedBy(r)!.name"
                   >{{ ' '
                   }}<span
@@ -695,6 +696,13 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                   ? t('inbox.changedSingle')
                   : t('batch.notCurrent', { count: r.notCurrent })
               }}
+            </p>
+            <p
+              v-if="r.closesStale"
+              class="text-sm font-semibold text-status-danger-fg mt-1"
+              data-test="row-closes-stale"
+            >
+              ⚠ {{ t('batch.closesStale', { count: r.closesStale }) }}
             </p>
             <p
               v-if="r.lapsed"

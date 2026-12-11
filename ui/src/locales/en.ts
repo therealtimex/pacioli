@@ -328,12 +328,17 @@ export default language({
       'Posting would refuse this draft as it stands.',
     'signedPosting.pricing':
       'Its rows are the same, but its pricing or loyalty redemption changed since the request: {why}. This approval is stale: ask the agent to update the draft and request approval again.',
+    'signedPosting.closingTitle': 'This close is out of date.',
+    'signedPosting.closingWayOut': 'Reject it, and your agent drafts the close again.',
+    'signedPosting.closingApprovedTitle': 'This close won’t post.',
+    'signedPosting.closingApprovedWayOut': 'Your agent discards it and drafts the close again, for your approval.',
     'batch.itemState.missing': 'deleted',
     'batch.itemState.cancelled': 'cancelled',
     'batch.itemState.submitted': 'already posted',
     'batch.itemState.changed': 'changed since the request',
     'batch.itemState.postsDifferently': 'posts differently',
     'batch.itemState.pricingChanged': 'pricing changed',
+    'batch.itemState.closeOutOfDate': 'close out of date',
     'drift.rule.gone': 'pricing rule {rule} on {item} no longer exists',
     'drift.rule.off': 'pricing rule {rule} on {item} is switched off',
     'drift.rule.couponOnly':
@@ -521,6 +526,8 @@ export default language({
     'batch.partial': 'Summarised in part',
     'batch.notCurrent':
       'Documents changed since the request: {count}. Approving will be refused; ask the agent to request again.',
+    'batch.closesStale': 'Year-end closes out of date: {count}.',
+    'batch.closesStaleWayOut': 'Reject the batch, and your agent drafts the close again.',
     'batch.unbalancedDocs':
       'Documents that do not balance as they would post: {count}. The ledger would refuse them. Reject the batch and ask the agent to fix them.',
     'batch.docList': 'Documents in posting order',
@@ -785,6 +792,7 @@ export default language({
     'block.stale': 'the document changed since the request',
     'block.pricingDrift':
       'its pricing or loyalty redemption changed since the request',
+    'block.closingStale': 'the year-end close is out of date',
 
     // Read-only views (WP5)
     'nav.home': 'Home',

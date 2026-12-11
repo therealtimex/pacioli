@@ -8,6 +8,9 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useDraftedFor } from '../lib/draftedFor';
 import {
   batchApproveBlockers,
+  changedItems,
+  sinceSentence,
+  staleCloses,
   contentOf,
   documentSummary,
   postingNotice,
@@ -69,6 +72,9 @@ import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 const props = defineProps<{ id: string }>();
 
 const batch = ref<Batch | null>(null);
+/** ui r166: not-current items that changed, and year-end closes out of date. */
+const changed = computed(() => (batch.value ? changedItems(batch.value) : []));
+const closes = computed(() => (batch.value ? staleCloses(batch.value) : []));
 /** ui r140: the till's notes for its section (the card reads nothing). */
 const tillNotes = useTillNotes(() =>
   batch.value ? tillSectionOf(batch.value.summary)?.till : null
@@ -522,7 +528,7 @@ const typeName = (
       <!-- r29: not on a superseded batch: it was asked again already. -->
       <Alert
         v-if="
-          batch.notCurrent?.length &&
+          changed.length &&
           !batch.supersededBy &&
           batch.effectiveStatus !== 'superseded'
         "
@@ -530,11 +536,11 @@ const typeName = (
         data-test="not-current"
       >
         <p class="font-semibold">
-          {{ t('batch.notCurrent', { count: batch.notCurrent.length }) }}
+          {{ t('batch.notCurrent', { count: changed.length }) }}
         </p>
         <ul class="list-disc pl-5">
           <li
-            v-for="n in batch.notCurrent.slice(0, 20)"
+            v-for="n in changed.slice(0, 20)"
             :key="`${n.schemaName} ${n.name}`"
           >
             {{ typeName(n.schemaName) }} {{ n.name }}:
@@ -546,6 +552,37 @@ const typeName = (
             >
           </li>
         </ul>
+      </Alert>
+      <!-- ui r166 (core r125b; Product/UX r125 S2, words-r166 Q2): a
+           year-end close out of date is not "changed since the request":
+           its state, the server's clause under it (English), and the way
+           out (reject; the agent drafts the close again). -->
+      <Alert
+        v-if="
+          closes.length &&
+          !batch.supersededBy &&
+          batch.effectiveStatus !== 'superseded'
+        "
+        tone="error"
+        data-test="closes-stale"
+      >
+        <p class="font-semibold">
+          {{ t('batch.closesStale', { count: closes.length }) }}
+        </p>
+        <ul class="list-disc pl-5">
+          <li
+            v-for="n in closes"
+            :key="`${n.schemaName} ${n.name}`"
+            data-test="close-stale-item"
+          >
+            {{ typeName(n.schemaName) }} {{ n.name }}:
+            {{ itemStateText(n.status, t) }}
+            <p class="text-sm" lang="en">
+              {{ sinceSentence(n.closingStale!.since) }}
+            </p>
+          </li>
+        </ul>
+        <p>{{ t('batch.closesStaleWayOut') }}</p>
       </Alert>
 
       <!-- Task 70b (#70): summary, documents, what posts, Verification;

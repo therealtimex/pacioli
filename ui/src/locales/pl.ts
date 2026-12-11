@@ -351,12 +351,17 @@ export default language({
       'Księgowanie odrzuciłoby ten szkic w obecnej postaci.',
     'signedPosting.pricing':
       'Wiersze są takie same, ale cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby: {why}. To zatwierdzenie jest nieaktualne: poproś agenta o aktualizację szkicu i ponowną prośbę o zatwierdzenie.',
+    'signedPosting.closingTitle': 'To zamknięcie jest nieaktualne.',
+    'signedPosting.closingWayOut': 'Odrzuć je, a agent przygotuje zamknięcie od nowa.',
+    'signedPosting.closingApprovedTitle': 'To zamknięcie nie zostanie zaksięgowane.',
+    'signedPosting.closingApprovedWayOut': 'Agent usunie ten szkic i przygotuje zamknięcie od nowa do Twojego zatwierdzenia.',
     'batch.itemState.missing': 'usunięty',
     'batch.itemState.cancelled': 'anulowany',
     'batch.itemState.submitted': 'już zaksięgowany',
     'batch.itemState.changed': 'zmieniony od prośby',
     'batch.itemState.postsDifferently': 'księguje się inaczej',
     'batch.itemState.pricingChanged': 'zmiana cennika',
+    'batch.itemState.closeOutOfDate': 'zamknięcie nieaktualne',
     'drift.rule.gone': 'reguła cenowa {rule} dla {item} już nie istnieje',
     'drift.rule.off': 'reguła cenowa {rule} dla {item} jest wyłączona',
     'drift.rule.couponOnly':
@@ -566,6 +571,8 @@ export default language({
     'batch.partial': 'Ujęte częściowo',
     'batch.notCurrent':
       'Dokumenty zmienione od wniosku: {count}. Zatwierdzenie zostanie odrzucone; poproś agenta o nowy wniosek.',
+    'batch.closesStale': 'Nieaktualne zamknięcia roku: {count}.',
+    'batch.closesStaleWayOut': 'Odrzuć pakiet, a agent przygotuje zamknięcie od nowa.',
     'batch.unbalancedDocs':
       'Dokumenty, które nie bilansują się tak, jak zostałyby zaksięgowane: {count}. Księga by je odrzuciła. Odrzuć pakiet i poproś agenta o poprawki.',
     'batch.docList': 'Dokumenty w kolejności księgowania',
@@ -827,6 +834,7 @@ export default language({
     'block.stale': 'dokument zmienił się od wniosku',
     'block.pricingDrift':
       'cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby',
+    'block.closingStale': 'zamknięcie roku jest nieaktualne',
 
     // Read-only views (WP5)
     'nav.home': 'Start',
