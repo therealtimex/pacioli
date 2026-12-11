@@ -2615,6 +2615,110 @@ test('#102 part 2 (r145; Product/UX on tools r159, S2-2): payable lines that add
   t.end();
 });
 
+test('#102 part 2 (r146b; verifier-2 r146 S1-1): a supplier’s ordinary payment is no distribution; a loan repaid is none; only what a party was paid beyond what they were owed on the payable', async (t) => {
+  const R_ = 'Riley (synthetic)';
+  const V_ = 'Vendor Supply Co (synthetic)';
+  const run = async (f: Fyo, dist: string, payable: string) => {
+    const loan = 'Loan from Shareholder (synthetic)';
+    await own(f, payable, 'Current Liabilities');
+    await own(f, loan, 'Current Liabilities');
+    await own(f, 'Office Supplies (synthetic)', 'Indirect Expenses');
+    await f.doc
+      .getNewDoc(ModelNameEnum.Party, { name: R_, role: 'Both' })
+      .sync();
+    await f.doc
+      .getNewDoc(ModelNameEnum.Party, { name: V_, role: 'Supplier' })
+      .sync();
+    await post(f, '2025-01-02', [
+      ['Cash', 50000, 0],
+      ['Sales', 0, 50000],
+    ]);
+    // verifier-2's probe: an ordinary purchase on credit; the r145
+    // supplier shape; the vendor paid both bills.
+    await post(f, '2025-03-01', [
+      ['Office Supplies (synthetic)', 5000, 0],
+      ['Creditors', 0, 5000, V_],
+    ]);
+    await post(f, '2025-08-01', [
+      [dist, 1000, 0],
+      ['Office Supplies (synthetic)', 200, 0],
+      [payable, 0, 1000, R_],
+      ['Creditors', 0, 200, V_],
+    ]);
+    await post(f, '2025-09-01', [
+      [payable, 1200, 0, R_],
+      ['Cash', 0, 1200],
+    ]);
+    await post(f, '2025-10-01', [
+      ['Creditors', 5200, 0, V_],
+      ['Cash', 0, 5200],
+    ]);
+    // The vendor prepaid 300 (their side in debit): a trade payable is
+    // never a distribution.
+    await post(f, '2025-11-01', [
+      ['Creditors', 300, 0, V_],
+      ['Cash', 0, 300],
+    ]);
+    // Riley returns the 200, then is paid it again: still 200 in all.
+    await post(f, '2025-09-15', [
+      ['Cash', 200, 0],
+      [payable, 0, 200, R_],
+    ]);
+    await post(f, '2025-09-20', [
+      [payable, 200, 0, R_],
+      ['Cash', 0, 200],
+    ]);
+    // Riley lends 5,000; 1,000 is distributed through the loan; it is
+    // repaid in full: only the 1,000 is a distribution.
+    await post(f, '2025-02-01', [
+      ['Cash', 5000, 0],
+      [loan, 0, 5000, R_],
+    ]);
+    await post(f, '2025-05-01', [
+      [dist, 1000, 0],
+      [loan, 0, 1000, R_],
+    ]);
+    await post(f, '2025-06-01', [
+      [loan, 6000, 0, R_],
+      ['Cash', 0, 6000],
+    ]);
+    return equityMovements(f, await corpChart(f, []), [dist], {
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+    });
+  };
+  const paid = (c: string) => ({ cash: c, property: '0.00', open: '0.00' });
+  const want = [
+    ['2025-05-01', 'debit', R_, '1000.00', paid('1000.00')],
+    ['2025-08-01', 'debit', R_, '1000.00', paid('1000.00')],
+    ['2025-09-01', 'debit', R_, '200.00', paid('200.00')],
+  ];
+  const show = (moves: Any[]) =>
+    moves.map((m) => [m.date, m.side, m.party, m.amount, m.settledBy ?? null]);
+  const Q = await company('Synthetic Vendor Paid Corp', 'c-corp');
+  const moves = await run(Q, 'Dividends Paid', 'Dividends Payable');
+  const r = await summary(Q);
+  t.deepEqual(
+    [
+      show(moves),
+      m2(r).filter((l: Any) => ['5a'].includes(l[0])),
+      unsummed(r.scheduleM2.items),
+    ],
+    [want, [['5a', '2200.00']], []],
+    'the vendor’s 10-01 payment, its prepayment and the loan repaid are no distribution; Riley’s 200 paid beyond the 1,000 owed is, once'
+  );
+  const Z = await company('Synthetic Vendor Paid S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  t.deepEqual(
+    show(await run(Z, 'Shareholder Distributions', 'Distributions Payable')),
+    want,
+    'the S corporation the same'
+  );
+  t.end();
+});
+
 test('#102 part 2 (r146; tools-dev on r160, Product/UX’s S4-2 ruling): a payment naming a shareholder with nothing of their own to settle is their distribution when paid; another’s declaration stays open', async (t) => {
   const A_ = 'Alex (synthetic)';
   const B_ = 'Blair (synthetic)';
