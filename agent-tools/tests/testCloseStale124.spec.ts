@@ -24,6 +24,7 @@ import {
   planYearEndClosing,
 } from 'models/closing/yearEnd';
 import { setPartnerShares } from '../partners';
+import { GUARANTEED_SERVICES } from 'models/partnership/accounts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -66,18 +67,19 @@ async function accountOf(
   return row.name;
 }
 
-type Row = [string, number, number, string?];
+type Row = [string, number, number, string?, string?];
 
-/** A posted journal entry; [account, debit, credit, restriction?]. */
+/** A posted journal entry; [account, debit, credit, restriction?, party?]. */
 async function je(fyo: Fyo, day: string, rows: Row[]) {
   const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',
     date: parseCalendarDate(day),
-    accounts: rows.map(([account, debit, credit, donorRestriction]) => ({
+    accounts: rows.map(([account, debit, credit, donorRestriction, party]) => ({
       account,
       debit: fyo.pesa(debit),
       credit: fyo.pesa(credit),
       ...(donorRestriction ? { donorRestriction } : {}),
+      ...(party ? { party } : {}),
     })),
   } as DocValueMap);
   await doc.sync();
@@ -296,6 +298,47 @@ const HEAD =
   "This year-end close can't be posted: since it was drafted, entries in the year 2026-01-01 – 2026-12-31 were posted or cancelled, and ";
 const TAIL =
   '. Discard this draft and draft the close again: it then closes the accounts as they are now, and goes for approval. Nothing was posted.';
+
+test('an untouched partnership close with guaranteed payments to both partners (two lines on one account) posts (each account’s lines are summed)', async (t) => {
+  const f = await company({ organizationType: 'partnership' });
+  for (const name of [A, B])
+    await f.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await setPartnerShares(f, {
+    date: '2026-01-01',
+    partners: [
+      { party: A, profitPercent: '60', partnerType: 'general' },
+      { party: B, profitPercent: '40', partnerType: 'general' },
+    ],
+    ...owner,
+  } as Any);
+  const bank = await accountOf(f, { accountType: 'Bank' });
+  const sales = await accountOf(f, { name: 'Sales' });
+  await je(f, '2026-03-01', [
+    [bank, 5000, 0],
+    [sales, 0, 5000],
+  ]);
+  for (const [party, amount] of [
+    [A, 300],
+    [B, 200],
+  ] as [string, number][])
+    await je(f, '2026-04-01', [
+      [GUARANTEED_SERVICES, amount, 0, undefined, party],
+      [bank, 0, amount],
+    ]);
+  const close = await drafted(f);
+  t.equal(
+    (
+      (close.accounts as Doc[]).filter(
+        (r) => r.account === GUARANTEED_SERVICES
+      ) ?? []
+    ).length,
+    2,
+    'the close has two lines on the guaranteed-payments account'
+  );
+  await close.submit();
+  t.equal(await posted(f, close), true, 'it posts');
+  t.end();
+});
 
 test('the words (Product/UX words-r124): more income; a cancelled sale (the year went down); an account now at 0.00; an expense account the close lacks; several, "1 more account"', async (t) => {
   const f = await company({ organizationType: 'c-corp' });
