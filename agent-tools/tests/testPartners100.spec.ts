@@ -195,13 +195,21 @@ test('the owner records the partners: the shares add up to 100%, each refusal in
       'not 100%',
       table([A, '50'], [B, '40']),
       'PARTNER_SHARES_NOT_100',
-      /From 2025-01-01 the partners' shares of profit add up to 90%, not 100% \(Partner A \(synthetic\) 50%, Partner B \(synthetic\) 40%\)\. Record every partner's share from that day, adding up to 100%\. With two decimals, round one share up, such as 33\.34%, 33\.33% and 33\.33%\. Nothing was changed\./,
+      /^From 2025-01-01 the partners' shares of profit add up to 90%, not 100% \(Partner A \(synthetic\) 50%, Partner B \(synthetic\) 40%\)\. Record every partner's share from that day, adding up to 100%\. Nothing was changed\.$/,
     ],
     [
       'losses not 100%',
       table([A, '60', 'general', '50'], [B, '40']),
       'PARTNER_SHARES_NOT_100',
-      /shares of losses add up to 90%/,
+      // r115b (Product/UX as-built S3-2): 10% short isn't rounding, so no
+      // rounding line.
+      /shares of losses add up to 90%, not 100% \(Partner A \(synthetic\) 50%, Partner B \(synthetic\) 40%\)\. Record every partner's share from that day, adding up to 100%\. Nothing was changed\.$/,
+    ],
+    [
+      'thirds at 33.33 each (rounding)',
+      table([A, '33.33'], [B, '33.33'], [C, '33.33']),
+      'PARTNER_SHARES_NOT_100',
+      /add up to 99\.99%, not 100% .* With two decimals, round one share up, such as 33\.34%, 33\.33% and 33\.33%\. Nothing was changed\.$/,
     ],
     [
       'three decimals',
@@ -333,7 +341,7 @@ test('changes in date order; a partner who leaves; the latest withdrawn first; t
   );
   t.ok(
     String(october.words).includes(
-      `${B} left on 2025-09-30: no share from 2025-10-01.`
+      `${B} left on 2025-09-30: no share from 2025-10-01. Their capital stays on Partners' Capital until it's paid out; a payout names them.`
     ),
     `the words (${october.words})`
   );
@@ -459,7 +467,15 @@ test('the journal rule: rows on the partners’ accounts name a partner; a partn
       'a guaranteed payment to B after leaving',
       () => entry(p, '2025-12-15', GUARANTEED_SERVICES, B),
       'NOT_A_PARTNER_ON_DAY',
-      /a guaranteed payment goes to a partner of that day, and Partner B \(synthetic\) isn't one on 2025-12-15 \(partners that day: Partner A \(synthetic\), Partner C \(synthetic\)\)\./,
+      // r115b (Product/UX as-built S3-1): never "record B's share
+      // again" (B would share profit after leaving, P2's split by it).
+      / row 1 \(Guaranteed Payments for Services\): Partner B \(synthetic\) left on 2025-11-30, so a guaranteed payment can't go to them\. A payment to a partner who has left, for their interest, goes on Partners' Capital or Partners' Drawings, naming them; your US preparer treats it under section 736\.$/,
+    ],
+    [
+      'a guaranteed payment to C before their first day',
+      () => entry(p, '2025-10-20', GUARANTEED_SERVICES, C),
+      'NOT_A_PARTNER_ON_DAY',
+      /a guaranteed payment goes to a partner of that day, and Partner C \(synthetic\) isn't one on 2025-10-20 \(partners that day: Partner A \(synthetic\), Partner B \(synthetic\)\)\. Name a partner of that day, or have the owner record Partner C \(synthetic\)'s share from that day first\./,
     ],
   ];
   for (const [what, run, reason, words] of refused) {
@@ -501,6 +517,41 @@ test('L-3: into or out of a partnership only while nothing is posted ("a new com
       'For tax, a partnership is a separate business: it files its own return (Form 1065), usually under its own EIN. The business that takes its place (C corporation) is a new one, and this company has posted entries, so it stays a partnership. Set up a new company for the new business'
     ),
     `the words (${out?.message})`
+  );
+  // r115b (Product/UX as-built S3-3): an S corporation is refused before
+  // the election's day is asked for (no question that leads nowhere).
+  const toS = await refusal(
+    setOrganizationType(p, { value: 's-corp', ...owner })
+  );
+  t.equal(
+    toS?.reason,
+    'NEW_COMPANY_FOR_PARTNERSHIP',
+    'to an S corporation: refused first, not S_ELECTION_FROM_NEEDED'
+  );
+  t.ok(
+    String(toS?.message).includes(
+      'takes its place (S corporation) is a new one'
+    ),
+    `the words (${toS?.message})`
+  );
+  // r115b (S4-3): the type's name mid-sentence in lower case.
+  const toSole = await refusal(
+    setOrganizationType(p, { value: 'sole-proprietor', ...owner })
+  );
+  t.ok(
+    String(toSole?.message).includes(
+      'takes its place (sole proprietor or single-member LLC) is a new one'
+    ),
+    `a sole proprietor, lower case (${toSole?.message})`
+  );
+  const same = (await setOrganizationType(p, {
+    value: 'partnership',
+    ...owner,
+  })) as Any;
+  t.equal(
+    same.changed,
+    false,
+    'a partnership asking for partnership: nothing changed'
   );
   const c = await company('c-corp');
   await entry(c, '2025-02-01', 'Capital Stock', undefined, 1000, true);
@@ -625,6 +676,11 @@ test('the owner’s surface: GET and POST /api/approvals/settings; get_partners 
     result.left.map((x: Any) => [x.party, x.lastDay]),
     [[B, '2025-11-30']],
     'B left, last day 2025-11-30'
+  );
+  t.equal(
+    result.balancesOn,
+    '2026-02-15',
+    'the balances say their day (r115b, Product/UX S4-2)'
   );
   const bal = Object.fromEntries(
     result.balances.map((b: Any) => [b.party, [b.capital, b.drawings]])
