@@ -1287,6 +1287,123 @@ test('task 70 v3 (Product/UX on v2: S3 1, S3 2, S4s): Back after Show more, the 
   }
 });
 
+/* ui r167 (core r126; Product/UX r166 S3 and the list gap) */
+const R167_STALE = {
+  code: 'CLOSING_ENTRY_STALE',
+  since:
+    'since it was drafted, entries in the year 2025-01-01 – 2025-12-31 were posted or cancelled',
+};
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r167 (${lang}): the list: a single close out of date says so and reads “Out of date”, not “changed”; a batch only out of date too; one with a changed document stays “Changed since request”`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const ov = overview({
+      kind: 'journal',
+      byType: [],
+      total: { amount: '300000.00', currency: 'USD' },
+      parties: { first: null, more: 0 },
+    });
+    const closeItem = {
+      schemaName: 'JournalEntry',
+      name: 'JV-1010',
+      status: 'close out of date',
+      closingStale: R167_STALE,
+    };
+    const waiting = [
+      single({
+        id: 'APR-0701',
+        schemaName: 'JournalEntry',
+        name: 'JV-1012',
+        effectiveStatus: 'stale',
+        current: true,
+        postsDifferently: null,
+        closingStale: R167_STALE,
+        requestedAt: '2026-06-01T02:00:00.000Z',
+        snapshot: { name: 'JV-1012', date: '2025-12-31' },
+        overview: ov,
+      }),
+      single({
+        id: 'APR-0702',
+        schemaName: 'JournalEntry',
+        name: 'JV-1013',
+        effectiveStatus: 'stale',
+        current: false,
+        closingStale: R167_STALE,
+        requestedAt: '2026-06-02T02:00:00.000Z',
+        snapshot: { name: 'JV-1013', date: '2025-12-31' },
+        overview: ov,
+      }),
+      batch({
+        id: 'APB-0703',
+        effectiveStatus: 'stale',
+        notCurrent: [closeItem],
+        requestedAt: '2026-06-03T02:00:00.000Z',
+        overview: {
+          documents: 1,
+          byType: [],
+          total: { amount: '1.00', currency: 'USD' },
+        },
+      }),
+      batch({
+        id: 'APB-0704',
+        effectiveStatus: 'stale',
+        notCurrent: [
+          { schemaName: 'SalesInvoice', name: 'SINV-1', status: 'changed' },
+          closeItem,
+        ],
+        requestedAt: '2026-06-04T02:00:00.000Z',
+        overview: {
+          documents: 2,
+          byType: [],
+          total: { amount: '1.00', currency: 'USD' },
+        },
+      }),
+    ];
+    const { api } = fakeApi({ waiting });
+    const m = await mountInbox('/approvals', api, lang);
+    try {
+      await until(() => rowIds(m).length === 4);
+      const badge = (id: string) =>
+        allNodes(rowOf(m, id)!)
+          .filter((n) => n.props['data-status'] !== undefined)
+          .map((n) => `${n.props['data-status']}: ${flat(n)}`);
+      t.deepEqual(
+        ['APR-0701', 'APR-0702', 'APB-0703', 'APB-0704'].map(badge),
+        [
+          [`outOfDate: ${T('status.outOfDate')}`],
+          [`stale: ${T('status.stale')}`],
+          [`outOfDate: ${T('status.outOfDate')}`],
+          [`stale: ${T('status.stale')}`],
+        ],
+        'the badge: “Out of date” only when stale through closes alone'
+      );
+      t.deepEqual(
+        [
+          inRow(m, 'APR-0701', 'row-not-current'),
+          inRow(m, 'APR-0701', 'row-closes-stale'),
+          inRow(m, 'APB-0703', 'row-not-current'),
+          inRow(m, 'APB-0703', 'row-closes-stale'),
+          inRow(m, 'APB-0704', 'row-closes-stale'),
+        ],
+        [
+          '',
+          `⚠ ${T('signedPosting.closingTitle')}`,
+          '',
+          `⚠ ${T('batch.closesStale', { count: 1 })}`,
+          `⚠ ${T('batch.closesStale', { count: 1 })}`,
+        ],
+        'a single close out of date: the close’s words, not “changed”; batches as r166'
+      );
+      t.ok(
+        inRow(m, 'APR-0702', 'row-not-current').length > 0,
+        'a close whose rows changed too: still “changed”'
+      );
+    } finally {
+      m.unmount();
+    }
+    t.end();
+  });
+}
+
 test('task 70: put the session back', (t) => {
   if (sharedSession && savedSession)
     Object.assign(sharedSession.session, savedSession);

@@ -1147,6 +1147,188 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
   });
 }
 
+test('ui r167 1: the lib: “Out of date” only when stale through a year-end close alone; Asked again still takes over; a single close’s list count', async (t) => {
+  const v = await import('../src/lib/view');
+  const { shownStatus } = await import('../src/lib/statusShown');
+  const { inboxRow } = await import('../src/lib/inbox');
+  const a = single({
+    ...POSTING,
+    name: 'JV-1012',
+    effectiveStatus: 'stale',
+    closingStale: STALE,
+  });
+  t.deepEqual(
+    [
+      v.approvalOutOfDate(a),
+      v.approvalOutOfDate({ ...a, closingStale: undefined }),
+      v.approvalOutOfDate({ ...a, current: false }),
+      v.approvalOutOfDate({ ...a, postsDifferently: { account: 'Sales' } }),
+      v.approvalOutOfDate({ ...a, pricingDrift: ['x'] }),
+      v.approvalOutOfDate({ ...a, effectiveStatus: 'pending' }),
+    ],
+    [true, false, false, false, false, false],
+    'a single: the close alone; anything changed besides, not'
+  );
+  const closeItem = {
+    schemaName: 'JournalEntry',
+    name: 'JV-1010',
+    status: 'close out of date',
+    closingStale: STALE,
+  };
+  const changedItem = {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1',
+    status: 'changed',
+  };
+  t.deepEqual(
+    [
+      v.batchOutOfDate(
+        batch({ effectiveStatus: 'stale', notCurrent: [closeItem] })
+      ),
+      v.batchOutOfDate(
+        batch({
+          effectiveStatus: 'stale',
+          notCurrent: [changedItem, closeItem],
+        })
+      ),
+      v.batchOutOfDate(batch({ effectiveStatus: 'stale', notCurrent: [] })),
+    ],
+    [true, false, false],
+    'a batch: closes alone'
+  );
+  t.deepEqual(
+    [
+      shownStatus({
+        status: 'pending',
+        effectiveStatus: 'stale',
+        outOfDate: true,
+      }),
+      shownStatus({ status: 'pending', effectiveStatus: 'stale' }),
+      shownStatus({
+        status: 'approved',
+        effectiveStatus: 'stale',
+        outOfDate: true,
+      }),
+      shownStatus({
+        status: 'pending',
+        effectiveStatus: 'stale',
+        outOfDate: true,
+        askedAgainAs: 'APR-9',
+      }),
+      shownStatus({
+        status: 'rejected',
+        effectiveStatus: 'rejected',
+        outOfDate: true,
+      }),
+    ],
+    ['outOfDate', 'stale', 'outOfDate', 'askedAgain', 'rejected'],
+    'the badge’s word'
+  );
+  const row = v.approvalRow(a);
+  t.deepEqual(
+    [
+      row.closesStale,
+      row.outOfDate,
+      v.approvalRow({ ...a, status: 'approved' }).closesStale,
+    ],
+    [1, true, 0],
+    'a pending single close out of date counts on its row; approved, the badge says it'
+  );
+  t.equal(
+    inboxRow({ ...a, overview: { kind: 'journal', postedCount: 0 } } as never)
+      .shown,
+    'outOfDate',
+    'the inbox row’s shown word'
+  );
+  t.ok(
+    ['vi', 'pl'].every(
+      (l) =>
+        translate(l as Lang, 'status.outOfDate') !==
+        translate('en', 'status.outOfDate')
+    ),
+    'vi, pl: their own words'
+  );
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r167 2 (${lang}): the detail pages’ badge: “Out of date” for a close alone, “Changed since request” when more changed`, async (t) => {
+    const T = (k: string) => translate(lang, k);
+    const badgeOf = (m: Page) =>
+      allNodes(m.root)
+        .filter((n) => n.props['data-status'] !== undefined)
+        .map((n) => `${n.props['data-status']}: ${flatText(n)}`)[0];
+    for (const [row, want] of [
+      [
+        single({
+          ...POSTING,
+          name: 'JV-1012',
+          effectiveStatus: 'stale',
+          closingStale: STALE,
+        }),
+        'outOfDate',
+      ],
+      [
+        single({
+          ...POSTING,
+          name: 'JV-1012',
+          effectiveStatus: 'stale',
+          current: false,
+          closingStale: STALE,
+        }),
+        'stale',
+      ],
+    ] as [Any, string][]) {
+      const { api } = fakeApi({ approval: () => row });
+      const m = await mount('ApprovalDetail.vue', 'APR-0301', api, lang);
+      try {
+        await until(() =>
+          allNodes(m.root).some((n) => n.props['data-status'] !== undefined)
+        );
+        t.equal(
+          badgeOf(m),
+          `${want}: ${T(`status.${want}`)}`,
+          `a single: ${want}`
+        );
+      } finally {
+        m.unmount();
+      }
+    }
+    const closeItem = {
+      schemaName: 'JournalEntry',
+      name: 'JV-1010',
+      status: 'close out of date',
+      closingStale: STALE,
+    };
+    const changedItem = {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1001',
+      status: 'changed',
+    };
+    for (const [notCurrent, want] of [
+      [[closeItem], 'outOfDate'],
+      [[changedItem, closeItem], 'stale'],
+    ] as [Any[], string][]) {
+      const row = batch({ effectiveStatus: 'stale', notCurrent });
+      const { api } = fakeApi({ batch: () => row });
+      const m = await mount('BatchDetail.vue', 'APB-0201', api, lang);
+      try {
+        await until(() =>
+          allNodes(m.root).some((n) => n.props['data-status'] !== undefined)
+        );
+        t.equal(
+          badgeOf(m),
+          `${want}: ${T(`status.${want}`)}`,
+          `a batch: ${want}`
+        );
+      } finally {
+        m.unmount();
+      }
+    }
+    t.end();
+  });
+}
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, sharedSession);
 });
