@@ -572,6 +572,17 @@ test('core r116d (core-verify r83 S4-1): the scan’s matcher flags an unread ar
     'Article 7 of the Circular 91/2026',
     'Điều 5 Thông tư 91/2026',
     'Điều 9 của Thông tư số 91/2026/TT-BTC',
+    // core r127b (core-verify r99 S3-1, S4-1): any case, as the pl and vi
+    // locales write it; ranges; "&"; a bracket closed inside the citation.
+    'okólnik 91/2026 art. 5',
+    'Thông tư 91/2026 điều 5',
+    'circular 91/2026 article 5',
+    'Circular 91/2026 phụ lục II',
+    'Circular 91/2026 Art. 4(2), Art. 7',
+    'Circular 91/2026 Articles 4 to 6',
+    'Circular 91/2026 Art. 4–6',
+    'Circular 91/2026 Art. 4-10',
+    'Circular 91/2026 Art. 4 & 5',
   ];
   const passed = [
     'Circular 91/2026',
@@ -594,6 +605,12 @@ test('core r116d (core-verify r83 S4-1): the scan’s matcher flags an unread ar
     'Điều 4 Thông tư 91/2026',
     'Decree 254/2026 Art. 12 and Circular 91/2026 Art. 4',
     'Decree 254/2026 Art. 12, Circular 91/2026',
+    // core r127b: the same on the read clauses.
+    'okólnik 91/2026 art. 4',
+    'Thông tư 91/2026 điều 10',
+    'Circular 91/2026 Art. 4(2), Art. 10',
+    'Circular 91/2026 Arts. 4 & 10',
+    '(Circular 91/2026 Art. 4) and Decree 254/2026 Art. 12',
   ];
   for (const x of flagged)
     t.equal(
@@ -642,6 +659,14 @@ test('core r116c (core-verify r82 S4-1): no core or agent source cites an articl
     'the app’s locales among them (core r127)'
   );
   t.deepEqual(found, [], 'none cites an unread article');
+  // core r127b (core-verify r99 S3-1): the pl locale's lower-case "art."
+  // is read: one of its citations made "art. 5" is flagged.
+  const pl = readFileSync(join(root, 'ui', 'src', 'locales', 'pl.ts'), 'utf8');
+  t.ok(pl.includes('91/2026 art. 4'), 'pl cites “91/2026 art. 4”');
+  t.ok(
+    unreadCitations(pl.replace('91/2026 art. 4', '91/2026 art. 5')).length > 0,
+    'with one made “art. 5”, the scan flags it'
+  );
   t.end();
 });
 
