@@ -5395,13 +5395,15 @@ export default language({
       'Only an income line or net assets with donor restrictions can name a restriction.',
     'restrictions.refusal.RESTRICTION_REQUIRED':
       'Net assets with donor restrictions need the restriction they belong to.',
-    'restrictions.refusal.RESTRICTION_DISABLED': '"{restriction}" is retired.',
+    'restrictions.refusal.RESTRICTION_DISABLED': '“{restriction}” is retired: no new gift can name it. If this gift is for the same purpose, bring it back first on Donor restrictions; otherwise choose the restriction the donor gave it for.',
     'restrictions.refusal.RESTRICTION_NOT_FOUND':
       '"{restriction}" doesn\'t exist.',
     'restrictions.refusal.PACK_REQUIRED':
       'Donor restrictions are for a company on the US nonprofit chart.',
     'draft.col.donorRestriction': 'Donor restriction',
     'draft.restrictionNone': 'Without donor restrictions',
+    'restrictions.invoice.notIncome': 'This line’s item doesn’t post to an income account, so it can’t name a donor restriction. Enter the gift on an item that posts to income; if this line isn’t a restricted gift, choose Without donor restrictions.',
+    'restrictions.invoice.discounted': 'A pricing rule gives this line’s item a discount, so the line can’t name a donor restriction: the restriction would record more than was given. Enter the gift on an item without a discount, at the amount actually given.',
     // task 108b (issue 108): the Accounting books page.
     'nav.accountingBooks': 'Accounting books',
     'books.title': 'Accounting books',

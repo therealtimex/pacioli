@@ -5305,14 +5305,15 @@ export default language({
       'Chỉ dòng thu hoặc tài sản thuần có hạn chế của nhà tài trợ mới được ghi một hạn chế.',
     'restrictions.refusal.RESTRICTION_REQUIRED':
       'Tài sản thuần có hạn chế của nhà tài trợ cần ghi rõ hạn chế mà nó thuộc về.',
-    'restrictions.refusal.RESTRICTION_DISABLED':
-      '"{restriction}" đã ngừng dùng.',
+    'restrictions.refusal.RESTRICTION_DISABLED': '“{restriction}” đã ngừng dùng: không khoản tài trợ mới nào được chọn hạn chế này. Nếu khoản tài trợ này có cùng mục đích, hãy dùng lại hạn chế đó trước ở trang Hạn chế của nhà tài trợ; nếu không, hãy chọn hạn chế mà nhà tài trợ đã đặt cho khoản này.',
     'restrictions.refusal.RESTRICTION_NOT_FOUND':
       '"{restriction}" không tồn tại.',
     'restrictions.refusal.PACK_REQUIRED':
       'Hạn chế của nhà tài trợ chỉ dùng cho công ty theo hệ thống tài khoản US nonprofit.',
     'draft.col.donorRestriction': 'Hạn chế của nhà tài trợ',
     'draft.restrictionNone': 'Không có hạn chế của nhà tài trợ',
+    'restrictions.invoice.notIncome': 'Mặt hàng của dòng này không ghi vào tài khoản doanh thu, nên dòng này không thể ghi hạn chế của nhà tài trợ. Hãy ghi khoản tài trợ bằng một mặt hàng ghi vào doanh thu; nếu dòng này không phải khoản tài trợ có hạn chế, hãy chọn Không có hạn chế của nhà tài trợ.',
+    'restrictions.invoice.discounted': 'Một quy tắc giá đang giảm giá cho mặt hàng của dòng này, nên dòng này không thể ghi hạn chế của nhà tài trợ: hạn chế sẽ ghi nhiều hơn số tiền thực nhận. Hãy ghi khoản tài trợ bằng một mặt hàng không được giảm giá, đúng số tiền thực nhận.',
     // task 108b (issue 108): the Accounting books page.
     'nav.accountingBooks': 'Sổ kế toán',
     'books.title': 'Sổ kế toán',

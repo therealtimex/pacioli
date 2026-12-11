@@ -43,6 +43,13 @@ import Select from '../components/ui/Select.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
 import LineDimensionPicker from '../components/LineDimensionPicker.vue';
+import LineRestrictionPicker from '../components/LineRestrictionPicker.vue';
+import {
+  invoiceRestrictionIssue,
+  keepsRestrictions,
+  readRestrictions,
+  restrictionOptions,
+} from '../lib/restrictions';
 
 const props = defineProps<{ side: InvoiceSide }>();
 
@@ -113,6 +120,33 @@ onMounted(async () => {
 });
 const issueOf = (field: string) => issueText(issueAt(field));
 
+/**
+ * ui r174 (#90, agent r219): on the US nonprofit pack, a sales line names
+ * the donor restriction its gift belongs to. The page types an item's name
+ * and doesn't know its account, so every sales line offers it; the core
+ * refuses one whose item doesn't post to income. Not on purchase lines (the
+ * core refuses those).
+ */
+const pack = computed(() => keepsRestrictions(session.companyView));
+const restrictions = ref<string[]>([]);
+const offersRestriction = computed(
+  () => props.side === 'sales' && pack.value
+);
+onMounted(async () => {
+  if (!pack.value) return;
+  try {
+    restrictions.value = restrictionOptions(
+      readRestrictions(
+        await api.view<Record<string, unknown>>(token(), 'donor-restrictions', {
+          status: 'all',
+        })
+      )
+    );
+  } catch {
+    /* none offered: the core still checks the line */
+  }
+});
+
 function addLine() {
   form.value.items.push(emptyInvoiceLine());
 }
@@ -158,6 +192,15 @@ async function save() {
         'items',
         err.message
       );
+      // ui r174 (#90): a restriction refusal on a line, at its picker.
+      const one = issues.value.length === 1 ? issues.value[0] : undefined;
+      const line = one
+        ? form.value.items[Number(/^items\[(\d+)\]/.exec(one.field)?.[1])]
+        : undefined;
+      const words = one
+        ? invoiceRestrictionIssue(err.details, one.field, line?.donorRestriction)
+        : null;
+      if (one && words) issues.value = [{ ...one, ...words }];
       if (!issues.value.length)
         refused.value = t('draft.refused', { message: err.message });
       return focusFirstIssue();
@@ -381,6 +424,14 @@ function startAnother() {
               :prefix="`items[${i}]`"
               :id-base="`inv-${i}`"
               :options="dimOptions"
+              :issue="issueOf"
+            />
+            <LineRestrictionPicker
+              v-if="offersRestriction"
+              v-model="l.donorRestriction"
+              :prefix="`items[${i}]`"
+              :id-base="`inv-${i}`"
+              :options="restrictions"
               :issue="issueOf"
             />
           </fieldset>

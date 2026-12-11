@@ -274,6 +274,11 @@ export interface InvoiceLineForm {
   costCenter?: string;
   /** '' or missing for none. */
   project?: string;
+  /**
+   * ui r174 (#90, agent r219): a sales line's donor restriction on the US
+   * nonprofit pack; '' or missing for none (Without donor restrictions).
+   */
+  donorRestriction?: string;
 }
 
 export interface InvoiceForm {
@@ -409,6 +414,10 @@ export function invoiceBody(
       tax: l.tax.trim() || null,
       ...(l.description.trim() ? { description: l.description.trim() } : {}),
       ...lineDimensions(l),
+      // ui r174 (#90): a sales line's donor restriction, only when chosen.
+      ...(side === 'sales' && l.donorRestriction?.trim()
+        ? { donorRestriction: l.donorRestriction.trim() }
+        : {}),
     })),
     ...(form.account.trim()
       ? { [accountField(side)]: form.account.trim() }
