@@ -15,6 +15,9 @@ export function printedCell(
   column: string,
   first = false
 ): string {
+  // #111 P1 (core2 r176b): a memo line Pacioli fills ("of which:
+  // translation difference") prints its figures.
+  if (l.memo) return l.amounts[column];
   if (l.source.kind === 'none') return first && l.fill ? l.fill.local : '';
   if (l.onlyColumns && !l.onlyColumns.includes(column as never)) return '';
   return l.amounts[column];

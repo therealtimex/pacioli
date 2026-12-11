@@ -23,18 +23,25 @@ import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 
+/**
+ * 105-1b (Product/UX Q2 on b2e54aab): `lead` is what is wrong and the way
+ * out, without its ending; the type change ends it ("…, then change the
+ * type again. Nothing was changed: …"), anyone else with "Nothing was made."
+ */
 export class FoundationAccountError extends Error {
   code: 'CHART_UNKNOWN' | 'ACCOUNT_CLOSED' | 'ACCOUNT_CONFLICT';
   account: string | null;
+  lead: string;
   constructor(
     code: FoundationAccountError['code'],
-    message: string,
+    lead: string,
     account: string | null = null
   ) {
-    super(message);
+    super(`${lead}. Nothing was made.`);
     this.name = 'FoundationAccountError';
     this.code = code;
     this.account = account;
+    this.lead = lead;
   }
 }
 
@@ -165,8 +172,21 @@ async function accountRows(fyo: Fyo): Promise<Row[]> {
   }));
 }
 
-const kind = (isGroup: boolean, rootType: string) =>
-  `${isGroup ? 'a group' : 'an account'} under ${rootType}`;
+/** The root (top-level group) an account is under, by its name in the chart. */
+function rootOf(rows: Row[], row: Row): string {
+  let at = row;
+  for (let i = 0; i < 20 && at.parentAccount; i++) {
+    const up = rows.find((r) => r.name === at.parentAccount);
+    if (!up) break;
+    at = up;
+  }
+  return at.name;
+}
+
+/** The chart's root group for a root type ("Liabilities"), else the type. */
+const rootNamed = (rows: Row[], rootType: string) =>
+  rows.find((r) => r.isGroup && !r.parentAccount && r.rootType === rootType)
+    ?.name ?? rootType;
 
 export async function ensureFoundationAccounts(fyo: Fyo): Promise<{
   accounts: { name: string; accountNumber: string; created: boolean }[];
@@ -184,20 +204,36 @@ export async function ensureFoundationAccounts(fyo: Fyo): Promise<{
               have.name
             } is closed (disabled), and a private foundation needs ${
               p.code
-            } open for ${p.label.toLowerCase()}. Open it again in the chart of accounts, or ask your accountant. Nothing was made.`,
+            } open for ${p.label.toLowerCase()}. Open it again in the chart of accounts (or ask your accountant)`,
             have.name
           );
         if (have.isGroup !== p.isGroup || have.rootType !== p.rootType)
           throw new FoundationAccountError(
             'ACCOUNT_CONFLICT',
-            `${have.name} has the number ${
-              p.code
-            }, which a private foundation uses for "${foundationAccountName(
-              p
-            )}" (${kind(p.isGroup, p.rootType)}), but it is ${kind(
-              have.isGroup,
-              have.rootType
-            )}. Give it another number in the chart of accounts, or ask your accountant. Nothing was made.`,
+            have.rootType !== p.rootType
+              ? `${have.name} is under ${rootOf(
+                  rows,
+                  have
+                )}, and a private foundation needs the number ${
+                  p.code
+                } for "${foundationAccountName(p)}", under ${rootNamed(
+                  rows,
+                  p.rootType
+                )}. Give ${
+                  have.name
+                } another number in the chart of accounts (or ask your accountant)`
+              : `${have.name} is ${
+                  have.isGroup ? 'a group' : 'an account'
+                } under ${rootOf(
+                  rows,
+                  have
+                )}, and a private foundation needs the number ${
+                  p.code
+                } for "${foundationAccountName(p)}", ${
+                  p.isGroup ? 'a group' : 'an account'
+                }. Give ${
+                  have.name
+                } another number in the chart of accounts (or ask your accountant)`,
             have.name
           );
         out.push({ name: have.name, accountNumber: p.code, created: false });
@@ -213,21 +249,21 @@ export async function ensureFoundationAccounts(fyo: Fyo): Promise<{
           'CHART_UNKNOWN',
           `A private foundation's ${foundationAccountName(p)} goes ${
             p.parent ? `under the group ${p.parent}` : `under ${p.rootType}`
-          }, and this company's chart has no such group: it needs the US nonprofit chart. Nothing was made.`
+          }, and this company's chart has no such group: it needs the US nonprofit chart`
         );
       if (parent.disabled)
         throw new FoundationAccountError(
           'ACCOUNT_CLOSED',
           `${parent.name} is closed (disabled), so ${foundationAccountName(
             p
-          )} can't be made under it. Nothing was made.`,
+          )} can't be made under it. Open it again in the chart of accounts (or ask your accountant)`,
           parent.name
         );
       const name = foundationAccountName(p);
       if (rows.some((r) => r.name === name))
         throw new FoundationAccountError(
           'ACCOUNT_CONFLICT',
-          `An account named "${name}" is there with another number. Give it its number back, or rename it, in the chart of accounts. Nothing was made.`,
+          `An account named "${name}" is there with another number. Give it its number back, or rename it, in the chart of accounts`,
           name
         );
       await fyo.doc
