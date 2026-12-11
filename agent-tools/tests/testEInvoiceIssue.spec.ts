@@ -950,4 +950,232 @@ test('credentials: in no record or event; errors masked; env names per company',
   );
 });
 
+/* ---- tools r156 (Product/UX r158 S2; words-r156): no symbol, never sent ---- */
+
+const ON = {
+  einvoiceProvider: 'fake',
+  einvoiceFrom: '2026-04-01',
+  einvoiceTemplate: '1',
+  einvoiceSeries: 'C26TAA',
+};
+const statusOf = (invoice: string) =>
+  run('get_einvoice_status', { invoice }) as Promise<Any>;
+const ART4 =
+  'Circular 91/2026 Art. 4: a one-digit template, then a six-character series, such as 1C26TAA';
+const STALE =
+  'Anything approved but not posted yet goes stale when the template or series changes, and needs approving again.';
+
+/** Posts an invoice under `pair`, sweeps and runs: what the fake got. */
+async function heldUnder(pair: Record<string, unknown>, direct = false) {
+  creds = CREDS;
+  provider = fake;
+  await setSettings(ON);
+  if (direct) await fyo.db.update('AccountingSettings', pair as never);
+  else await setSettings(pair);
+  const name = await invoice('2026-06-12');
+  const sends = fake.sends.length;
+  const queued = await sweepAndRun();
+  return {
+    name,
+    queued: queued.includes(name),
+    sent: fake.sends.length - sends,
+    record: await issueOf(fyo, name),
+    st: await statusOf(name),
+  };
+}
+
+test('r156: template 1 and no series, approved and posted: never queued or sent; not-issued, no-symbol, in words', async (t) => {
+  const h = await heldUnder({ einvoiceSeries: '' });
+  t.deepEqual(
+    [h.queued, h.sent, h.record],
+    [false, 0, null],
+    'not queued, nothing sent, no record'
+  );
+  t.deepEqual(
+    [h.st.state, h.st.reason, h.st.symbolIssues],
+    ['not-issued', 'no-symbol', ['seriesMissing']]
+  );
+  t.equal(
+    h.st.reasonText,
+    `Not issued: when this invoice was approved, no series (ký hiệu) was set, so it has no symbol (${ART4}). Setting the series now doesn't change this invoice: it was approved without one. To issue it: the owner sets the series in Settings; cancel this invoice (nothing was issued), then draft a new one in its place, for approval. ${STALE}`,
+    'the fault, that setting it now changes nothing, the steps in order, the stale note'
+  );
+  const list = await run('get_einvoice_status', { state: 'not-issued' });
+  t.ok(
+    list.invoices.some(
+      (e: Any) => e.invoice === h.name && e.reason === 'no-symbol'
+    ),
+    'listed as an e-invoice question, with its reason'
+  );
+  const preview = await run('preview_einvoice', { invoice: h.name });
+  t.deepEqual(
+    [preview.wouldIssue, preview.reason],
+    [false, 'no-symbol'],
+    'the preview says the same'
+  );
+
+  // Product/UX case 4: the series set afterwards changes nothing.
+  await setSettings({ einvoiceSeries: 'C26TAA' });
+  const queued = await sweepAndRun();
+  const after = await statusOf(h.name);
+  t.deepEqual(
+    [queued.includes(h.name), after.reason, after.einvoicing.symbol],
+    [false, 'no-symbol', '1C26TAA'],
+    'still held after the series is set: what was approved is what is sent'
+  );
+
+  // The way out: cancel (nothing issued, so allowed), draft a new one.
+  await post('SalesInvoice', h.name, 'cancel');
+  const again = await invoice('2026-06-12');
+  const sends = fake.sends.length;
+  await sweepAndRun();
+  const rec = await issueOf(fyo, again);
+  t.deepEqual(
+    [rec?.status, rec?.series, fake.sends.length - sends],
+    ['issued', 'C26TAA', 1],
+    'cancelled; the new one is issued (template 1, series C26TAA: 1C26TAA), sent once'
+  );
+  const left = await run('get_einvoice_status', {});
+  t.notOk(
+    left.invoices.some((e: Any) => e.invoice === h.name),
+    'the cancelled one leaves the list'
+  );
+  t.end();
+});
+
+test('r156: neither template nor series: held, naming both', async (t) => {
+  const h = await heldUnder({ einvoiceTemplate: '', einvoiceSeries: '' });
+  t.deepEqual(
+    [h.queued, h.sent, h.st.reason, h.st.symbolIssues],
+    [false, 0, 'no-symbol', ['templateMissing', 'seriesMissing']]
+  );
+  t.equal(
+    h.st.reasonText,
+    `Not issued: when this invoice was approved, no template (mẫu số) or series (ký hiệu) was set, so it has no symbol (${ART4}). Setting them now doesn't change this invoice: it was approved without them. To issue it: the owner sets both in Settings; cancel this invoice (nothing was issued), then draft a new one in its place, for approval. ${STALE}`
+  );
+  t.end();
+});
+
+test('r156: a series and no template, signed before Settings refused it: held, naming the template', async (t) => {
+  const h = await heldUnder(
+    { einvoiceTemplate: ' ', einvoiceSeries: 'C26TAA' },
+    true
+  );
+  t.deepEqual(
+    [h.queued, h.sent, h.st.reason, h.st.symbolIssues],
+    [false, 0, 'no-symbol', ['templateMissing']]
+  );
+  t.match(
+    h.st.reasonText,
+    /^Not issued: when this invoice was approved, no template \(mẫu số\) was set, so it has no symbol .* Setting the template now doesn't change this invoice: it was approved without one\. To issue it: the owner sets the template in Settings; cancel this invoice/
+  );
+  t.end();
+});
+
+test('r156: a pair that breaks Art. 4, signed before core r107 (template 2, series 1C26TAA): held, naming the fault', async (t) => {
+  const h = await heldUnder(
+    { einvoiceTemplate: '2', einvoiceSeries: '1C26TAA' },
+    true
+  );
+  t.deepEqual(
+    [h.queued, h.sent, h.st.reason, h.st.symbolIssues],
+    [false, 0, 'no-symbol', ['templateDigit']]
+  );
+  t.equal(
+    h.st.reasonText,
+    `Not issued: when this invoice was approved, the template was 2 and the series 1C26TAA, which make no symbol. The series starts with a digit other than the template’s (Circular 91/2026 Art. 4: a one-digit template, then a six-character series), so one of the two is wrong. Changing them now doesn't change this invoice: it was approved with them. To issue it: the owner corrects them in Settings; cancel this invoice (nothing was issued), then draft a new one in its place, for approval. ${STALE}`
+  );
+  t.end();
+});
+
+test('r156: a credit note approved with no series: held; its invoice’s e-invoice stays issued; credit-note words', async (t) => {
+  creds = CREDS;
+  provider = fake;
+  await setSettings(ON);
+  const original = await invoice('2026-06-15');
+  await sweepAndRun();
+  t.equal(
+    (await issueOf(fyo, original))?.status,
+    'issued',
+    'the invoice is issued'
+  );
+  await setSettings({ einvoiceSeries: '' });
+  const cn = await run('create_draft_credit_note', {
+    idempotencyKey: k('cn'),
+    ...who,
+    invoiceType: 'SalesInvoice',
+    invoice: original,
+    date: '2026-06-16',
+  });
+  await post('SalesInvoice', cn.name);
+  const sends = fake.sends.length;
+  const queued = await sweepAndRun();
+  const st = await statusOf(cn.name);
+  t.deepEqual(
+    [
+      queued.includes(cn.name),
+      fake.sends.length - sends,
+      st.kind,
+      st.reason,
+      st.symbolIssues,
+    ],
+    [false, 0, 'adjusting', 'no-symbol', ['seriesMissing']],
+    'never sent'
+  );
+  t.match(
+    st.reasonText,
+    /^Not issued: when this credit note was approved, no series \(ký hiệu\) was set.* Setting the series now doesn't change this credit note: it was approved without one\. To issue it: the owner sets the series in Settings; cancel this credit note \(nothing was issued; its invoice's e-invoice stays issued\), then draft a new credit note against the invoice, for approval\./
+  );
+  t.equal(
+    (await issueOf(fyo, original))?.status,
+    'issued',
+    'the invoice’s e-invoice is untouched'
+  );
+  await setSettings(ON);
+  t.end();
+});
+
+test('r156 (Product/UX case 6): approved with no series, not posted; the series then set: the approval is stale', async (t) => {
+  await setSettings({ ...ON, einvoiceSeries: '' });
+  const name = await invoice('2026-06-18', { post: false });
+  const req = await run('request_approval', {
+    idempotencyKey: k('r'),
+    ...who,
+    schemaName: 'SalesInvoice',
+    name,
+  });
+  const out = await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: req.approval.id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+  t.equal(out.status, 200, 'approved');
+  await setSettings({ einvoiceSeries: 'C26TAA' });
+  const code = await invokeAgentTool(fyo, 'submit_document', {
+    idempotencyKey: k('s'),
+    ...who,
+    schemaName: 'SalesInvoice',
+    name,
+  }).then(
+    () => 'posted',
+    (e: Any) => String(e?.code)
+  );
+  t.deepEqual(
+    [code, Number(await fyo.getValue('SalesInvoice', name, 'submitted'))],
+    ['APPROVAL_STALE', 0],
+    'not posted: it needs approving again, as the words say'
+  );
+  t.end();
+});
+
 closeTestFyo(fyo, __filename);

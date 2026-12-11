@@ -29,6 +29,7 @@ export const EINVOICE_REASONS = [
   'till-sale',
   'has-series',
   'not-signed',
+  'no-symbol',
   'original-not-issued-here',
   'original-pending',
   'original-refused',

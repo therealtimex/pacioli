@@ -30,6 +30,20 @@ function parsed(snapshot: unknown): Record<string, unknown> | null {
   }
 }
 
+/**
+ * tools r156 (Product/UX r158): the template and series a stored block was
+ * approved with (an original's and an adjusting block's alike); null when
+ * there's no block.
+ */
+export function signedPairOf(
+  snapshot: unknown
+): { template: string | null; series: string | null } | null {
+  const block = parsed(snapshot);
+  return block
+    ? { template: str(block.template), series: str(block.series) }
+    : null;
+}
+
 /** The kind of a stored snapshot: 'original', 'adjusting', or null. */
 export function signedKindOf(snapshot: unknown): string | null {
   return str(parsed(snapshot)?.kind);

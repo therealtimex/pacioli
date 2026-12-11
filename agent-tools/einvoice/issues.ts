@@ -43,7 +43,8 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { createHash } from 'crypto';
-import { signedAdjustingOf, signedKindOf } from './adjusting';
+import { einvoiceSymbolOf, SymbolIssue } from 'models/einvoice/symbol';
+import { signedAdjustingOf, signedKindOf, signedPairOf } from './adjusting';
 import {
   adjustingRequest,
   einvoiceSettings,
@@ -221,9 +222,29 @@ export type NotIssuedReason =
   | 'till-sale'
   | 'has-series'
   | 'not-signed'
+  | 'no-symbol'
   | 'original-not-issued-here'
   | 'original-pending'
   | 'original-refused';
+
+/**
+ * tools r156 (Product/UX r158 S2): why a block's signed template and series
+ * make no symbol under Circular 91/2026 Art. 4, the template's fault then the
+ * series': `einvoiceSymbolOf`'s issues, and `seriesMissing` for no series
+ * (which `einvoiceSymbolOf` leaves unchecked: Settings allow it while
+ * e-invoicing is off). Empty: the pair makes a symbol.
+ */
+export type HeldIssue = SymbolIssue | 'seriesMissing';
+
+export function heldIssuesOf(snapshot: unknown): HeldIssue[] {
+  const pair = signedPairOf(snapshot);
+  if (!pair) return [];
+  if (!pair.series)
+    return pair.template
+      ? ['seriesMissing']
+      : ['templateMissing', 'seriesMissing'];
+  return einvoiceSymbolOf(pair.template, pair.series).issues;
+}
 
 /**
  * A credit note's original, as whyNotIssued reads it: its newest `original`
@@ -270,6 +291,9 @@ export function sweepFields(settings: EInvoiceSettings | null): string[] {
  * original block for an invoice, an adjusting one for a credit note (round
  * 6a). A credit note without one says why from its original
  * (`originalOf`: originalStates). `r` holds `sweepFields(settings)`.
+ * tools r156 (Product/UX r158 S2): a signed block whose template and series
+ * make no symbol is `no-symbol`, never queued or sent: what was approved is
+ * what's sent, so it can't be issued under a symbol the owner never chose.
  */
 export function whyNotIssued(
   r: Record<string, unknown>,
@@ -285,7 +309,8 @@ export function whyNotIssued(
   if (r.tillSession) return 'till-sale';
   if (r.invoiceSeries || r.invoiceNumber) return 'has-series';
   if (r.returnAgainst) {
-    if (signedAdjustingOf(r.einvoiceSnapshot)) return null;
+    if (signedAdjustingOf(r.einvoiceSnapshot))
+      return heldIssuesOf(r.einvoiceSnapshot).length ? 'no-symbol' : null;
     const o = originalOf(String(r.returnAgainst));
     const st = o?.record?.status;
     if (!st) return o?.signed ? 'original-pending' : 'original-not-issued-here';
@@ -294,6 +319,7 @@ export function whyNotIssued(
     return 'not-signed';
   }
   if (signedKindOf(r.einvoiceSnapshot) !== 'original') return 'not-signed';
+  if (heldIssuesOf(r.einvoiceSnapshot).length) return 'no-symbol';
   return null;
 }
 
