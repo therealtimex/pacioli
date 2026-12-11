@@ -35,7 +35,11 @@ import { companyToday } from 'models/companyTimeZone';
 import { toCalendarDate } from 'utils/dates';
 import { findCOA, getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
 import { ModelNameEnum } from 'models/types';
-import { US_NONPROFIT, reportingPack } from 'models/statements/packWords';
+import {
+  US_HOA,
+  US_NONPROFIT,
+  reportingPack,
+} from 'models/statements/packWords';
 
 export const ORGANIZATION_TYPE_FIELD = 'organizationType';
 
@@ -51,7 +55,13 @@ export interface OrganizationTypeDef {
    * The chart it is set up with, by its pack id ('standard' for the
    * Standard chart); null: no pack yet.
    */
-  chart: 'standard' | 'vn' | typeof VN_TT99 | typeof US_NONPROFIT | null;
+  chart:
+    | 'standard'
+    | 'vn'
+    | typeof VN_TT99
+    | typeof US_NONPROFIT
+    | typeof US_HOA
+    | null;
   /** The issue that brings its pack, when it has none yet. */
   issue: number | null;
   /**
@@ -165,6 +175,16 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
     label: 'Nonprofit',
     countryCode: 'us',
     chart: US_NONPROFIT,
+    issue: null,
+  },
+  {
+    value: 'hoa',
+    label: 'Homeowners or condo association (HOA)',
+    countryCode: 'us',
+    // #104 P0 (plan-104.md; Product/UX words-104 W1): its own chart, whose
+    // equity is fund balances, so into or out of it only while nothing is
+    // posted, as the nonprofit's.
+    chart: US_HOA,
     issue: null,
   },
 ];
@@ -461,8 +481,8 @@ export async function companyCountryCode(fyo: Fyo): Promise<string> {
  * with 911 and 4212 (the TT133 pack, as the year-end close recognises it)
  * is tt133, or tt99 when it also has 332 (#110: Circular 99's own level-1
  * account, which TT133 has not); the Standard chart has no Vietnamese type. The United States:
- * the nonprofit pack is nonprofit; the only other US chart, the Standard
- * one, is c-corp.
+ * the nonprofit pack is nonprofit, the homeowners' association pack (#104)
+ * hoa; the only other US chart, the Standard one, is c-corp.
  */
 export async function typeOfCompanyChart(fyo: Fyo): Promise<string | null> {
   const code = await companyCountryCode(fyo);
@@ -478,8 +498,14 @@ export async function typeOfCompanyChart(fyo: Fyo): Promise<string | null> {
     if (!has.has('911') || !has.has('4212')) return null;
     return has.has('332') ? 'tt99' : 'tt133';
   }
-  if (code === 'us')
-    return (await reportingPack(fyo)) === US_NONPROFIT ? 'nonprofit' : 'c-corp';
+  if (code === 'us') {
+    const pack = await reportingPack(fyo);
+    return pack === US_NONPROFIT
+      ? 'nonprofit'
+      : pack === US_HOA
+      ? 'hoa'
+      : 'c-corp';
+  }
   return null;
 }
 

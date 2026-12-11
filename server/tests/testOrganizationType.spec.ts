@@ -56,6 +56,8 @@ process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
 
 const VN_CHART = 'Vietnam - Hệ thống tài khoản TT133';
 const US_NONPROFIT_CHART = 'United States - Nonprofit (net assets)';
+// #104 P0: the homeowners' or condo association's own chart.
+const US_HOA_CHART = 'United States - Homeowners or condo association (funds)';
 const STANDARD = 'Standard Chart of Accounts';
 
 const VN_TYPES = ['tt133', 'tt99', 'micro', 'household', 'cooperative'];
@@ -65,6 +67,7 @@ const US_TYPES = [
   's-corp',
   'c-corp',
   'nonprofit',
+  'hoa',
 ];
 /** The types with a pack today, and the chart each gets. */
 const WITH_PACK: Record<string, string> = {
@@ -81,6 +84,8 @@ const WITH_PACK: Record<string, string> = {
   micro: VN_CHART,
   // #112 (task 112): the household keeps TT133's chart underneath, hidden.
   household: VN_CHART,
+  // #104 P0; before nonprofit, which the pack check below takes as the last.
+  hoa: US_HOA_CHART,
   nonprofit: US_NONPROFIT_CHART,
 };
 /** The types without one, and the issue that brings it. */
@@ -436,7 +441,7 @@ test('1f. the setup page offers each country its types, with and without a pack'
   t.deepEqual(
     (us.organizationTypes ?? []).map((x: Json) => x.value),
     US_TYPES,
-    'United States: its five, in order'
+    'United States: its six, in order'
   );
   t.deepEqual(india.organizationTypes, [], 'India: none');
   t.equal(vn.defaultOrganizationType, 'tt133', 'Vietnam defaults to tt133');

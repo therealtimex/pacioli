@@ -20,12 +20,12 @@ export interface CompanyView {
   fiscalYearEnd?: string;
   /** Nothing dated on or before it posts (#35); null when open. */
   lockDate?: string | null;
-  /** #89: "us-nonprofit" for a company on the US nonprofit pack, else null. */
-  reportingPack?: 'us-nonprofit' | null;
+  /** #89: "us-nonprofit" for a company on the US nonprofit pack, "us-hoa" (issue 104) on the homeowners' association pack, else null. */
+  reportingPack?: 'us-nonprofit' | 'us-hoa' | null;
   /**
    * Issues 107 and 98 (core r95): the organization's type (Vietnam tt133, tt99,
    * micro, household, cooperative; the US sole-proprietor, partnership,
-   * s-corp, c-corp, nonprofit), else null.
+   * s-corp, c-corp, nonprofit, hoa), else null.
    */
   organizationType?: string | null;
   settings?: {

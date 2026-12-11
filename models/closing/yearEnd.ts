@@ -64,6 +64,8 @@ import {
 import {
   netAssetClass,
   reportingPack,
+  US_HOA,
+  US_HOA_ACCOUNTS,
   US_NONPROFIT,
   US_NONPROFIT_ACCOUNTS,
 } from 'models/statements/packWords';
@@ -237,6 +239,8 @@ export interface ClosingPack {
   retained: string | null;
   /** #90: the US nonprofit pack. */
   usNonprofit?: boolean;
+  /** #104 P0: the homeowners' association pack (the result goes to 3100). */
+  usHoa?: boolean;
   /** #90: where restricted income closes (3200), per restriction. */
   withDonorRestrictions?: string | null;
 }
@@ -271,6 +275,18 @@ export async function closingPack(
       usNonprofit: true,
       withDonorRestrictions:
         withTarget && !withTarget.isGroup ? withTarget.name : null,
+    };
+  }
+
+  // #104 P0: the homeowners' association pack closes the year into the
+  // operating fund balance (3100); P1 closes each fund into its own.
+  if ((await reportingPack(fyo)) === US_HOA) {
+    const target = byCode(US_HOA_ACCOUNTS.operatingFundBalance);
+    return {
+      kind: 'generic',
+      summary: null,
+      retained: target && !target.isGroup ? target.name : null,
+      usHoa: true,
     };
   }
 
@@ -515,6 +531,14 @@ export async function planYearEndClosing(
     throw new ClosingError(
       'CLOSING_RETAINED_EARNINGS_REQUIRED',
       `This chart has no account ${US_NONPROFIT_ACCOUNTS.withoutDonorRestrictions} (net assets without donor restrictions), where the year's result goes: add it, or name the account it goes to (retainedEarningsAccount).`,
+      { field: 'retainedEarningsAccount', candidates: [] }
+    );
+  }
+  if (!retained && pack.usHoa) {
+    // #104 P0: the pack's own account, by its number, as the nonprofit's.
+    throw new ClosingError(
+      'CLOSING_RETAINED_EARNINGS_REQUIRED',
+      `This chart has no account ${US_HOA_ACCOUNTS.operatingFundBalance} (operating fund balance), where the year's result goes: add it, or name the account it goes to (retainedEarningsAccount).`,
       { field: 'retainedEarningsAccount', candidates: [] }
     );
   }

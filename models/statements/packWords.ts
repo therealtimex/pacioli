@@ -2,7 +2,10 @@
  * Pacioli (#89): a reporting pack's words for the statements, in one place.
  *
  * A company set up with the US nonprofit chart (`chartOfAccounts:
- * "us-nonprofit"`) has `AccountingSettings.reportingPack = "us-nonprofit"`.
+ * "us-nonprofit"`) has `AccountingSettings.reportingPack = "us-nonprofit"`;
+ * #104: the homeowners' association chart has "us-hoa", whose words come
+ * with its funds (P1): until then its statements read as a company with no
+ * pack.
  * The pack changes the chart and the words, never the rows or the figures
  * (the classification decides those): the Profit and Loss is the Statement
  * of Activities, the Balance Sheet the Statement of Financial Position, net
@@ -23,7 +26,17 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 
 export const US_NONPROFIT = 'us-nonprofit';
-export type ReportingPack = typeof US_NONPROFIT;
+/**
+ * #104 P0: the US homeowners' and condo associations' chart
+ * (fixtures/verified/us-hoa.json). It is numbered as the nonprofit chart
+ * is wherever code reads a number (cash 10xx, receivables 11xx, property
+ * 15xx and 159x, payroll 22xx, the result 3100, 6200 and 69xx), so those
+ * rules serve both (`usNumberedPack`); what a nonprofit means by its
+ * numbers (donor restrictions, no FUTA, Form 990, the net asset words)
+ * stays the nonprofit's alone.
+ */
+export const US_HOA = 'us-hoa';
+export type ReportingPack = typeof US_NONPROFIT | typeof US_HOA;
 
 /** The company's reporting pack, or null (every company set up before #89). */
 export async function reportingPack(fyo: Fyo): Promise<ReportingPack | null> {
@@ -31,8 +44,17 @@ export async function reportingPack(fyo: Fyo): Promise<ReportingPack | null> {
     ModelNameEnum.AccountingSettings,
     'reportingPack'
   );
-  return value === US_NONPROFIT ? US_NONPROFIT : null;
+  return value === US_NONPROFIT || value === US_HOA ? value : null;
 }
+
+/**
+ * #104 P0: a pack whose chart is numbered as the US nonprofit chart is,
+ * so the rules that read numbers (classification, the year's result in
+ * 3100, card clearing, payroll's 22xx, the till's 6970) apply to it.
+ */
+export const usNumberedPack = (
+  pack: ReportingPack | null
+): pack is ReportingPack => pack === US_NONPROFIT || pack === US_HOA;
 
 /** The statements, by the name the tools give them for a company. */
 export const STATEMENT_TITLES = {
@@ -157,6 +179,12 @@ export const US_NONPROFIT_ACCOUNTS = {
 } as const;
 
 export type NetAssetClass = keyof typeof US_NONPROFIT_ACCOUNTS;
+
+/** #104 P0: the homeowners' association chart's fund balances, by number. */
+export const US_HOA_ACCOUNTS = {
+  operatingFundBalance: '3100',
+  reserveFundBalance: '3200',
+} as const;
 
 /**
  * #90: the pack's *Net assets released from restrictions* (4800, income).

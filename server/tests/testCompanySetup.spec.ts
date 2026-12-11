@@ -137,7 +137,12 @@ test('page mode, no company file: the server waits for the setup page', async (t
   );
   t.deepEqual(
     us.charts,
-    ['United States - Nonprofit (net assets)', 'Standard Chart of Accounts'],
+    [
+      'United States - Nonprofit (net assets)',
+      // #104 P0
+      'United States - Homeowners or condo association (funds)',
+      'Standard Chart of Accounts',
+    ],
     '#89: the US offers the nonprofit chart next to the standard one (the standard one stays the default)'
   );
 
