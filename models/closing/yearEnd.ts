@@ -1411,7 +1411,7 @@ async function planYearStart(
         earlier.length === 1 ? 'is' : 'are'
       } missing. Draft and post ${
         earlier.length === 1 ? 'it' : 'them'
-      } first, oldest first (create_draft_closing_entries with yearStartOnly).`,
+      } first, oldest first ${missingYearStartWords(earlier).tool}.`,
       { missing: earlier.map((m) => m.date) }
     );
   }
@@ -1603,6 +1603,29 @@ function movedOutOf4212(doc: Doc, from: string, fyo: Fyo): Money {
 }
 
 /**
+ * core2 r170c (core-dev's S4 on r170b; Product/UX words-core2-r170c): the
+ * missing earlier year starts, by date, oldest first, and the tool call
+ * that drafts them (each with its own toDate, the year it follows).
+ */
+function missingYearStartWords(
+  earlier: { fiscalYearEnd: string; date: string }[]
+): { one: boolean; starts: string; tool: string } {
+  const dates = earlier.map((m) => m.date);
+  const list =
+    dates.length < 2
+      ? dates.join('')
+      : `${dates.slice(0, -1).join(', ')} and ${dates[dates.length - 1]}`;
+  const one = earlier.length === 1;
+  return {
+    one,
+    starts: `the year start${one ? '' : 's'} of ${list}`,
+    tool: `(create_draft_closing_entries with ${earlier
+      .map((m) => `toDate ${m.fiscalYearEnd}`)
+      .join(', then ')} and yearStartOnly)`,
+  };
+}
+
+/**
  * At posting (JournalEntry.beforeSubmit): a year start moves 4212's whole
  * balance as it stands before its day, and only once every earlier one is
  * posted. Otherwise CLOSING_YEAR_START_STALE: draft it again.
@@ -1628,17 +1651,38 @@ export async function assertYearStartPostable(doc: Doc): Promise<void> {
       drafts?.find((d) => d.name === doc.name)?.entry === 'yearStart'
         ? drafts.find((d) => d.entry === 'result')
         : undefined;
+    // core2 r170c: a missing earlier year start is said too, by date.
+    const missing = earlier.length ? missingYearStartWords(earlier) : null;
+    const missingMore = earlier.length
+      ? { missing: earlier.map((m) => m.date) }
+      : {};
     if (!waiting && result)
       throw new ClosingError(
         'CLOSING_YEAR_START_STALE',
-        `Year-end close ${String(
-          doc.name
-        )} can't be posted yet: it moves the result of ${
-          result.name
-        }, which isn't posted. Post ${result.name} first, then ${String(
-          doc.name
-        )}. Nothing was posted.`,
-        { field: 'name', otherEntry: { name: result.name, entry: 'result' } }
+        missing
+          ? `Year-end close ${String(
+              doc.name
+            )} can't be posted yet: it moves the result of ${
+              result.name
+            }, which isn't posted, and ${missing.starts} ${
+              missing.one ? 'is' : 'are'
+            } missing. Draft and post ${missing.starts} first${
+              missing.one ? '' : ', oldest first'
+            } ${missing.tool}, then post ${result.name}, then ${String(
+              doc.name
+            )}. Nothing was posted.`
+          : `Year-end close ${String(
+              doc.name
+            )} can't be posted yet: it moves the result of ${
+              result.name
+            }, which isn't posted. Post ${result.name} first, then ${String(
+              doc.name
+            )}. Nothing was posted.`,
+        {
+          field: 'name',
+          otherEntry: { name: result.name, entry: 'result' },
+          ...missingMore,
+        }
       );
     if (waiting?.otherEntry)
       throw new ClosingError(
@@ -1647,11 +1691,22 @@ export async function assertYearStartPostable(doc: Doc): Promise<void> {
           doc.name
         )} won't post. It moves the result of ${
           waiting.otherEntry.name
-        }, which is out of date: ${waiting.since}. Nothing was posted.`,
+        }, which is out of date: ${waiting.since}.${
+          missing
+            ? ` ${missing.starts[0].toUpperCase()}${missing.starts.slice(1)} ${
+                missing.one ? 'is' : 'are'
+              } missing too: draft and post ${
+                missing.one
+                  ? `it ${missing.tool}`
+                  : `them, oldest first ${missing.tool},`
+              } before the one of ${date}.`
+            : ''
+        } Nothing was posted.`,
         {
           field: 'name',
           since: waiting.since,
           otherEntry: waiting.otherEntry,
+          ...missingMore,
         }
       );
     throw new ClosingError(
