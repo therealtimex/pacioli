@@ -1365,7 +1365,7 @@ Vietnam: a posted sales invoice is issued as an e-invoice through the company's 
   - **`FaultTransport`:** loses a request or a reply, refuses the connection, or answers 502, with any provider.
   - **`RecordingTransport`:** writes each exchange to a cassette. The `Authorization` header becomes `<redacted>`, and the username and password become `<username>`/`<password>` wherever they appear.
   - **`ReplayTransport`:** plays a cassette back in order. A request that isn't the next recorded one, byte for byte, is an error, so a second send after a lost reply fails on replay.
-- **The reference adapter:** `jsonHttpProvider.ts` (`fake-http`), a small JSON protocol of Pacioli's own, served by the fake (`fakeHttp.ts`: in-process, or on 127.0.0.1 ports 7480–7489). It's the shape a real adapter takes: every call through a `Transport`, its answers mapped as the kit checks. Its recordings are `agent-tools/einvoice/recordings/fake-http/` (`PACIOLI_EINVOICE_RECORD=1` writes them again; the test checks they're current).
+- **The reference adapter:** `jsonHttpProvider.ts` (`fake-http`), a small JSON protocol of Pacioli's own, served by the fake (`fakeHttp.ts`: in-process, or on 127.0.0.1 ports 7485–7489). It's the shape a real adapter takes: every call through a `Transport`, its answers mapped as the kit checks. Its recordings are `agent-tools/einvoice/recordings/fake-http/` (`PACIOLI_EINVOICE_RECORD=1` writes them again; the test checks they're current).
 - **For a real provider (round 5):**
   - write the adapter over a `Transport`;
   - a person runs the kit once against the provider's sandbox, on the Human's account, through `FaultTransport` and `RecordingTransport`;

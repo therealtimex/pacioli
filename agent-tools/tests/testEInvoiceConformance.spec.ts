@@ -50,7 +50,9 @@ import {
   Cassette,
   fetchTransport,
   RecordingTransport,
+  redactRequest,
   ReplayTransport,
+  Transport,
 } from '../einvoice/transport';
 
 const CREDS = {
@@ -165,7 +167,8 @@ const readCassette = (id: ScenarioId) =>
 
 /** The reference HTTP adapter replayed from the committed recordings. */
 function replayHarness(
-  wrap?: (p: EInvoiceProvider) => EInvoiceProvider
+  wrap?: (p: EInvoiceProvider) => EInvoiceProvider,
+  wire?: (t: Transport) => Transport
 ): ConformanceHarness {
   return {
     name: 'fake-http (replayed)',
@@ -173,7 +176,7 @@ function replayHarness(
     async start(s) {
       const cassette = readCassette(s.id);
       const replay = new ReplayTransport(cassette, CREDS);
-      const provider = new JsonHttpProvider(replay);
+      const provider = new JsonHttpProvider(wire ? wire(replay) : replay);
       return {
         provider: wrap ? wrap(provider) : provider,
         ctx,
@@ -479,6 +482,64 @@ test('on replay, a request that differs from the recording only in its body fail
     failed(r).map((x) => x.split(':')[0]),
     ['adjusting', 'adjusting-unknown-original'],
     'only the two adjusting scenarios differ'
+  );
+  t.end();
+});
+
+/** An adapter that stopped sending one header (verifier-2 r155 S3-2). */
+const dropsHeader =
+  (header: string) =>
+  (inner: Transport): Transport => ({
+    send: (req) => {
+      const headers = { ...req.headers };
+      delete headers[header];
+      return inner.send({ ...req, headers });
+    },
+  });
+
+test('verifier-2 r155 S3-2: on replay, an adapter that stops sending a header fails, the Authorization header among them', async (t) => {
+  for (const header of ['authorization', 'accept']) {
+    const r = await runConformance(
+      replayHarness(undefined, dropsHeader(header))
+    );
+    t.deepEqual(
+      r.filter((x) => !x.skipped && !x.problems.length).map((x) => x.id),
+      [],
+      `without ${header}: every scenario fails on replay`
+    );
+    t.match(
+      problemsOf(r, 'ok').join('; '),
+      /^issue: expected issued, got unknown; .*sent 2 request\(s\) the recording doesn't hold/,
+      `without ${header}: neither of ok's two requests is the recorded one`
+    );
+  }
+  t.end();
+});
+
+test('verifier-2 r155 S4-2: a username or password in a request, alone or in base64, is written as its placeholder', (t) => {
+  const b64 = (v: string) =>
+    Buffer.from(v).toString('base64').replace(/=+$/, '');
+  const out = redactRequest(
+    {
+      method: 'POST',
+      path: `/login?user=${CREDS.username}`,
+      headers: { 'X-Token': b64(CREDS.password), Authorization: 'Bearer x' },
+      body: JSON.stringify({
+        user: b64(CREDS.username),
+        pass: CREDS.password,
+      }),
+    },
+    CREDS
+  );
+  t.deepEqual(
+    out,
+    {
+      method: 'POST',
+      path: '/login?user=<username>',
+      headers: { authorization: '<redacted>', 'x-token': '<password>' },
+      body: JSON.stringify({ user: '<username>', pass: '<password>' }),
+    },
+    'each value, plain or base64, becomes its placeholder; Authorization is <redacted>'
   );
   t.end();
 });

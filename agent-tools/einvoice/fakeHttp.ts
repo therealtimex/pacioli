@@ -5,7 +5,8 @@
  *
  * - `fakeHttpTransport(fake)`: in-process, no socket. The conformance
  *   recordings come from it, so they're the same on every machine.
- * - `listenFakeHttp(fake)`: a real HTTP server on 127.0.0.1, ports 7480–7489
+ * - `listenFakeHttp(fake)`: a real HTTP server on 127.0.0.1, ports 7485–7489
+ *   (tools r156: 7480–7484 stay clear; Product/UX's gallery runs on 7481)
  *   (the first one free). It's for `fetchTransport` and the farm.
  *
  * The fake's own scripts still apply (`refused:…`, `ok-code-later`). A lost
@@ -117,7 +118,7 @@ export function fakeHttpTransport(fake: FakeEInvoiceProvider): Transport {
 }
 
 /**
- * The fake over real HTTP on 127.0.0.1, on the first free port of 7480–7489.
+ * The fake over real HTTP on 127.0.0.1, on the first free port of 7485–7489.
  * Pass a function to change the fake behind one server (a client's
  * keep-alive connection to a closed server fails its next request).
  */
@@ -150,7 +151,7 @@ export async function listenFakeHttp(
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
   });
-  for (let port = 7480; port <= 7489; port++) {
+  for (let port = 7485; port <= 7489; port++) {
     const ok = await new Promise<boolean>((resolve) => {
       server.once('error', () => resolve(false));
       server.listen(port, '127.0.0.1', () => resolve(true));
@@ -165,5 +166,5 @@ export async function listenFakeHttp(
           }),
       };
   }
-  throw new Error('no free port in 7480–7489 for the fake provider');
+  throw new Error('no free port in 7485–7489 for the fake provider');
 }
