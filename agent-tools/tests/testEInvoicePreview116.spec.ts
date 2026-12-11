@@ -511,27 +511,70 @@ test('core r116c (Circular 91/2026 Art. 4 and Appendix I item 2; Product/UX’s 
  * (Art., Article, Điều) or appendix (Appendix, Phụ lục) it cites must be a
  * read one: Art. 4 (any clause; tools-dev's reading-c91-symbol.md), Art. 10
  * (tools r134), Appendix I. Anything else is returned until a reading names
- * it.
+ * it. core r127 (the rest of core-verify r83 S4-1): "Arts.", a list of
+ * numbers ("Art. 4, 5", "Arts. 4 and 6"), and an article written before
+ * the circular ("Art. 5 of Circular 91/2026", "Điều 5 Thông tư 91/2026").
  */
 function unreadCitations(text: string): string[] {
   const s = text.replace(/\s*\n\s*(?:\/\/|\*)?\s*/g, ' ');
+  // core r127b (core-verify r99 S3-1, S4-1): any case ("art." as the pl
+  // locale writes it, "điều", "phụ lục"); a list or range of numbers
+  // ("Art. 4, 5", "Arts. 4 & 6", "Articles 4 to 6", "Art. 4–6": each
+  // number in it must be read); a bracket opened inside the citation
+  // ("Art. 4(2), Art. 7") doesn't end it.
   const c91 =
-    /(?:Circular|Thông tư|TT)\s*(?:số\s*)?91(?:\/2026)?(?:\/TT-BTC)?|91\/2026(?:\/TT-BTC)?/g;
+    /(?:\b(?:Circular|Thông tư|TT)\s*(?:số\s*)?91(?:\/2026)?(?:\/TT-BTC)?|91\/2026(?:\/TT-BTC)?)/gi;
   const other =
     /\b(?:Circular|Decree|Law|Nghị định|Luật|NĐ)\b|Thông tư|\bTT\s*\d/;
-  const ref =
-    /(?:\bArt(?:icle)?\.?|Điều)\s*(\d+)|(?:\bAppendix|Phụ lục)\s+([IVXLC]+\b|\d+)/g;
+  const list = String.raw`(\d+)((?:\s*(?:,|&|and|và|to|–|-)\s*\d+)*)`;
+  const art = String.raw`(?:\bArt(?:icle)?s?\.?|Điều)\s*`;
+  const ref = new RegExp(
+    `${art}${list}|(?:\\bAppendix|Phụ lục)\\s+([IVXLC]+\\b|\\d+)`,
+    'gi'
+  );
+  const numbers = (first: string, rest: string) => {
+    const out = [Number(first)];
+    for (const [, sep, n] of rest.matchAll(
+      /\s*(,|&|and|và|to|–|-)\s*(\d+)/gi
+    )) {
+      const prev = out[out.length - 1];
+      // A range: every article in it.
+      if (/^(?:to|–|-)$/i.test(sep))
+        for (let k = prev + 1; k < Number(n); k++) out.push(k);
+      out.push(Number(n));
+    }
+    return out;
+  };
+  const unread = (r: RegExpMatchArray) =>
+    r[1] !== undefined
+      ? numbers(r[1], r[2]).some((n) => n !== 4 && n !== 10)
+      : r[3].toUpperCase() !== 'I';
   const found: string[] = [];
+  // The article first: "Art. 5 of (the) Circular 91/2026", "Điều 5 (của)
+  // Thông tư 91/2026"; only directly before, so another instrument's
+  // article ("Decree 254/2026 Art. 12, Circular 91/2026") isn't read as one.
+  const before = new RegExp(
+    `${art}${list}\\s+(?:of\\s+(?:the\\s+)?|của\\s+)?(?=(?:Circular|Thông tư|TT)\\s*(?:số\\s*)?91\\b|91\\/2026)`,
+    'gi'
+  );
+  for (const r of s.matchAll(before)) if (unread(r)) found.push(r[0].trim());
+  // The window after a mention ends at a semicolon or at a closing bracket
+  // it didn't open.
+  const cut = (w: string) => {
+    let depth = 0;
+    for (let i = 0; i < w.length; i++) {
+      if (w[i] === '(') depth++;
+      else if (w[i] === ')' && depth-- === 0) return w.slice(0, i);
+      else if (w[i] === ';') return w.slice(0, i);
+    }
+    return w;
+  };
   for (const m of s.matchAll(c91)) {
-    let w = s.slice(m.index! + m[0].length, m.index! + m[0].length + 120);
-    const end = w.search(/[);]/);
-    if (end >= 0) w = w.slice(0, end);
+    let w = cut(s.slice(m.index! + m[0].length, m.index! + m[0].length + 120));
     const next = w.search(other);
     if (next >= 0) w = w.slice(0, next);
-    for (const r of w.matchAll(ref)) {
-      if (r[1] !== undefined ? !['4', '10'].includes(r[1]) : r[2] !== 'I')
-        found.push(`${m[0]} … ${r[0]}`);
-    }
+    for (const r of w.matchAll(ref))
+      if (unread(r)) found.push(`${m[0]} … ${r[0]}`);
   }
   return found;
 }
@@ -551,6 +594,26 @@ test('core r116d (core-verify r83 S4-1): the scan’s matcher flags an unread ar
     'Circular 91 Art. 6',
     'Circular 91/2026\n * Art. 5: the',
     'Circular 91/2026 Art. 4 and Art. 11',
+    // core r127 (core-verify r83 S4-1, the rest of its list): a plural, a
+    // list, and the article before the circular.
+    'Circular 91/2026 Arts. 5',
+    'Circular 91/2026 Arts. 4 and 6',
+    'Circular 91/2026 Art. 4, 5',
+    'Art. 5 of Circular 91/2026',
+    'Article 7 of the Circular 91/2026',
+    'Điều 5 Thông tư 91/2026',
+    'Điều 9 của Thông tư số 91/2026/TT-BTC',
+    // core r127b (core-verify r99 S3-1, S4-1): any case, as the pl and vi
+    // locales write it; ranges; "&"; a bracket closed inside the citation.
+    'okólnik 91/2026 art. 5',
+    'Thông tư 91/2026 điều 5',
+    'circular 91/2026 article 5',
+    'Circular 91/2026 phụ lục II',
+    'Circular 91/2026 Art. 4(2), Art. 7',
+    'Circular 91/2026 Articles 4 to 6',
+    'Circular 91/2026 Art. 4–6',
+    'Circular 91/2026 Art. 4-10',
+    'Circular 91/2026 Art. 4 & 5',
   ];
   const passed = [
     'Circular 91/2026',
@@ -566,6 +629,20 @@ test('core r116d (core-verify r83 S4-1): the scan’s matcher flags an unread ar
     'Decree 254/2026 Art. 12',
     'Circular 91/2026 and Decree 254/2026 Art. 12',
     'Circular 91/2026). Decree 70/2025 Art. 3',
+    // core r127: the same shapes on the read clauses, and an article that
+    // belongs to the instrument before.
+    'Circular 91/2026 Arts. 4 and 10',
+    'Art. 4 of Circular 91/2026',
+    'Điều 4 Thông tư 91/2026',
+    'Decree 254/2026 Art. 12 and Circular 91/2026 Art. 4',
+    'Decree 254/2026 Art. 12, Circular 91/2026',
+    // core r127b: the same on the read clauses.
+    'okólnik 91/2026 art. 4',
+    'Thông tư 91/2026 phụ lục i',
+    'Thông tư 91/2026 điều 10',
+    'Circular 91/2026 Art. 4(2), Art. 10',
+    'Circular 91/2026 Arts. 4 & 10',
+    '(Circular 91/2026 Art. 4) and Decree 254/2026 Art. 12',
   ];
   for (const x of flagged)
     t.equal(
@@ -601,13 +678,27 @@ test('core r116c (core-verify r82 S4-1): no core or agent source cites an articl
     'setup',
     'utils',
     'backend',
+    // core r127: the app's own words too (its locales and pages).
+    'ui/src',
   ])
     walk(dir);
   const found = files.filter(
     (f) => unreadCitations(readFileSync(join(root, f), 'utf8')).length
   );
   t.ok(files.length > 300, `${files.length} sources read`);
+  t.ok(
+    files.some((f) => f.startsWith(join('ui', 'src', 'locales'))),
+    'the app’s locales among them (core r127)'
+  );
   t.deepEqual(found, [], 'none cites an unread article');
+  // core r127b (core-verify r99 S3-1): the pl locale's lower-case "art."
+  // is read: one of its citations made "art. 5" is flagged.
+  const pl = readFileSync(join(root, 'ui', 'src', 'locales', 'pl.ts'), 'utf8');
+  t.ok(pl.includes('91/2026 art. 4'), 'pl cites “91/2026 art. 4”');
+  t.ok(
+    unreadCitations(pl.replace('91/2026 art. 4', '91/2026 art. 5')).length > 0,
+    'with one made “art. 5”, the scan flags it'
+  );
   t.end();
 });
 
