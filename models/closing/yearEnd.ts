@@ -86,7 +86,7 @@ import {
 } from 'models/closing/partnershipClose';
 import { PARTNERS_CAPITAL } from 'models/partnership/accounts';
 import type { PartnerType } from 'models/partnership/partners';
-import { fromCents } from 'regional/forms/us990';
+import { formatOwnerAmount, fromCents } from 'regional/forms/us990';
 
 export const CLOSING_ENTRY_TYPE = 'Closing Entry';
 
@@ -950,6 +950,114 @@ export async function validateClosingEntry(doc: Doc): Promise<void> {
       );
     }
   }
+}
+
+/**
+ * core r124 (milestone-verify v0.4.14 S4; Product/UX words-r124): a
+ * year-end close posts only while each of its income and expense lines
+ * still moves exactly that account's year (per donor restriction for a
+ * nonprofit): an entry posted or cancelled in the year after it was
+ * drafted makes it stale (CLOSING_ENTRY_STALE). Every pack but Vietnam's
+ * TT133/TT99, whose closes are several entries (a follow-up); a
+ * partnership too, beside its split check, which compares only the
+ * year's total. Before the posting gate, so its approval isn't used.
+ */
+export async function assertCloseCurrent(doc: Doc): Promise<void> {
+  if (doc.entryType !== CLOSING_ENTRY_TYPE) return;
+  const fyo = doc.fyo;
+  const date = toCalendarDate(doc.date as Date | string);
+  if (!date || !(await isFiscalYearEnd(fyo, date))) return;
+  const accounts = await accountInfo(fyo);
+  const pack = await closingPack(fyo, accounts);
+  if (pack.kind !== 'generic') return;
+  const { fromDate } = await fiscalYearEndingOn(fyo, date);
+  const byRestriction = !!pack.usNonprofit;
+  const pl = [...accounts.values()].filter((a) =>
+    PL_ROOTS.includes(a.rootType)
+  );
+  const cents = (m: Money) => BigInt(m.mul(100).round(0));
+  // The year as posted (this draft is not), debit − credit.
+  const year = new Map<string, bigint>();
+  for (const [key, net] of await movements(
+    fyo,
+    pl.map((a) => a.name),
+    fromDate,
+    date,
+    byRestriction
+  ))
+    year.set(key, cents(net));
+  // What the close moves, as the year it brings to zero (debit − credit).
+  const moves = new Map<string, bigint>();
+  for (const row of (doc.accounts as Doc[] | undefined) ?? []) {
+    const account = String(row.account ?? '');
+    if (!PL_ROOTS.includes(accounts.get(account)?.rootType ?? '')) continue;
+    const key =
+      account +
+      (byRestriction
+        ? `${RESTRICTION_KEY}${(row.donorRestriction as string) || ''}`
+        : '');
+    const net =
+      cents(fyo.pesa(String(row.credit ?? 0) || '0')) -
+      cents(fyo.pesa(String(row.debit ?? 0) || '0'));
+    moves.set(key, (moves.get(key) ?? 0n) + net);
+  }
+  const stale = [...new Set([...year.keys(), ...moves.keys()])]
+    .filter((k) => (year.get(k) ?? 0n) !== (moves.get(k) ?? 0n))
+    .sort((a, b) => a.localeCompare(b));
+  if (!stale.length) return;
+  const named = (key: string) => {
+    const [account, restriction] = key.split(RESTRICTION_KEY);
+    return { account, restriction: restriction || null };
+  };
+  const label = (key: string) => {
+    const { account, restriction } = named(key);
+    return restriction ? `${account} (${restriction})` : account;
+  };
+  // An income account's year is a credit, an expense's a debit: the size
+  // is said, and only an unusual side is named.
+  const amount = (key: string, c: bigint) => {
+    const income = accounts.get(named(key).account)?.rootType === 'Income';
+    const size = formatOwnerAmount(c < 0n ? -c : c);
+    const unusual = income ? c > 0n : c < 0n;
+    return unusual ? `${size} (${income ? 'a debit' : 'a credit'})` : size;
+  };
+  const first = stale[0];
+  let what: string;
+  if (stale.length === 1) {
+    const now = year.get(first) ?? 0n;
+    const moved = moves.get(first) ?? 0n;
+    what =
+      moved === 0n
+        ? `${label(first)} now has ${amount(
+            first,
+            now
+          )} for the year, which the close doesn't move`
+        : `${label(first)} for the year now comes to ${amount(
+            first,
+            now
+          )}, but the close moves ${amount(first, moved)} from it`;
+  } else {
+    const more = stale.length - 2;
+    const names =
+      more === 0
+        ? `${label(stale[0])} and ${label(stale[1])}`
+        : `${label(stale[0])}, ${label(stale[1])} and ${more} more account${
+            more === 1 ? '' : 's'
+          }`;
+    what = `the year's figures for ${names} aren't what the close moves`;
+  }
+  throw new ClosingError(
+    'CLOSING_ENTRY_STALE',
+    `This year-end close can't be posted: since it was drafted, entries in the year ${fromDate} – ${date} were posted or cancelled, and ${what}. Discard this draft and draft the close again: it then closes the accounts as they are now, and goes for approval. Nothing was posted.`,
+    {
+      field: 'accounts',
+      account: named(first).account,
+      ...(named(first).restriction
+        ? { donorRestriction: named(first).restriction }
+        : {}),
+      accounts: stale.map((k) => named(k).account),
+    }
+  );
 }
 
 /**
