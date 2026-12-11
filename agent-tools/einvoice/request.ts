@@ -217,8 +217,11 @@ async function buildRequest(
     // core r113 (the lead's (b)): the signed block's series already has the
     // invoice's year; with none (a preview of one not signed), the same
     // builder from the invoice's date.
+    // core r119 (core-verify r86 S3-1): a block signed before core r116
+    // can hold the series as typed (c26taa); the symbol prints in capitals,
+    // and so does what is sent.
     series: block
-      ? block.series
+      ? block.series?.toUpperCase() ?? null
       : einvoiceSymbolFor(settings.template, settings.series, m.date)
           .datedSeries ?? settings.series,
     issueDate: m.date ?? '',
