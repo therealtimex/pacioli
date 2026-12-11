@@ -271,6 +271,24 @@ interface YearFigures {
    * year's 16d, and paid back in this one: M-2 column (a) line 3.
    */
   returns: DistributionReturns;
+  /**
+   * tools r175 (milestone-verify v0.4.14 fork B S3; words-r175): the parts
+   * of the year's declarations settled by payments already counted in an
+   * earlier year (core2 r153's 'earlier' moves): in neither 16d nor a K-1.
+   */
+  countedEarlier: CountedEarlier[];
+}
+
+/** tools r175: a declaration's part settled by earlier payments. */
+interface CountedEarlier {
+  date: string;
+  account: string;
+  party: string | null;
+  referenceName: string;
+  amount: bigint;
+  /** Made while the company was a C corporation (before the S election). */
+  cYear: boolean;
+  paid: { date: string; referenceName: string; kind: 'cash' | 'property' }[];
 }
 
 type DistributionReturns = Awaited<ReturnType<typeof distributionReturns>> & {
@@ -916,6 +934,7 @@ export async function yearDistributions(
   stockMoves: Distribution[];
   declaredUnpaid: Distribution[];
   returns: DistributionReturns;
+  countedEarlier: CountedEarlier[];
 }> {
   const chart = chartOrNull ?? (await corpChart(fyo, [PAGE1_FIELD, L_FIELD]));
   const moves = await equityMovements(
@@ -935,10 +954,15 @@ export async function yearDistributions(
   const distributions: Distribution[] = [];
   const stockMoves: Distribution[] = [];
   const declaredUnpaid: Distribution[] = [];
+  const earlier: typeof moves[number][] = [];
   for (const m of moves) {
-    // core2 r153: 'earlier' was paid and counted in an earlier year.
-    if (m.kind === 'internal' || m.kind === 'other' || m.kind === 'earlier')
+    // core2 r153: 'earlier' was paid and counted in an earlier year: not
+    // this year's; tools r175 lists it (below).
+    if (m.kind === 'earlier') {
+      earlier.push(m);
       continue;
+    }
+    if (m.kind === 'internal' || m.kind === 'other') continue;
     // tools r162b (Product/UX on verifier-2 r161b S4-1: "naming a
     // shareholder"): a payment beyond what was declared that names someone
     // who isn't a shareholder is no distribution; the item lists it as paid
@@ -1029,7 +1053,38 @@ export async function yearDistributions(
           .filter((r) => r.amount > 0n),
       }
     : { ...all, moves, cYear };
-  return { distributions, stockMoves, declaredUnpaid, returns };
+  // tools r175: each 'earlier' part, split by when its payments were made
+  // (r171's split: before the S election is a C corporation year).
+  const countedEarlier: CountedEarlier[] = [];
+  for (const m of earlier) {
+    const party =
+      m.party ??
+      entryParty.get(`${m.referenceType}\u0000${m.referenceName}`) ??
+      null;
+    for (const cy of [true, false]) {
+      const ce = (m.countedEarlier ?? []).filter(
+        (e) => (sStart ? e.date < sStart : false) === cy
+      );
+      const amount = ce.reduce((t, e) => t + toCents(e.amount), 0n);
+      if (amount <= 0n) continue;
+      countedEarlier.push({
+        date: m.date,
+        account: m.account,
+        party,
+        referenceName: m.referenceName,
+        amount,
+        cYear: cy,
+        paid: [...ce]
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .map((e) => ({
+            date: e.date,
+            referenceName: e.referenceName,
+            kind: e.kind,
+          })),
+      });
+    }
+  }
+  return { distributions, stockMoves, declaredUnpaid, returns, countedEarlier };
 }
 
 async function yearFigures(
@@ -1140,7 +1195,7 @@ async function yearFigures(
   }
 
   /* Distributions: the year's movements on retained-earnings accounts */
-  const { distributions, stockMoves, declaredUnpaid, returns } =
+  const { distributions, stockMoves, declaredUnpaid, returns, countedEarlier } =
     await yearDistributions(fyo, chart, { fromDate, toDate });
   k['16d'] = distributions.reduce((t, d) => t + d.amount, 0n);
   k['18'] = table.scheduleK
@@ -1164,6 +1219,7 @@ async function yearFigures(
     distributions,
     stockMoves,
     declaredUnpaid,
+    countedEarlier,
     returns,
   };
 }
@@ -1894,6 +1950,35 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       )}; the year's shareholders aren't all recorded, so whether they follow the shares can't be told. ${k1Note}`,
     });
   if (namedTotal > 0n && year && k1) {
+    const earlyAll = f.countedEarlier
+      .filter((e) => e.party)
+      .reduce((t, e) => t + e.amount, 0n);
+    // "600.00 of A's and 200.00 of B's declarations, settled by payments
+    // counted in an earlier year".
+    const earlyBy = new Map<string, bigint>();
+    for (const e of f.countedEarlier)
+      if (e.party)
+        earlyBy.set(e.party, (earlyBy.get(e.party) ?? 0n) + e.amount);
+    const earlyRefs = new Set(
+      f.countedEarlier
+        .filter((e) => e.party)
+        .flatMap((e) => e.paid.map((p) => p.referenceName))
+    );
+    const earlyMany = earlyBy.size > 1 || earlyRefs.size > 1;
+    const earlyParts = [...earlyBy]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([who, amt]) => `${formatOwnerAmount(amt)} of ${who}'s`);
+    const earlyWords = earlyParts.length
+      ? `${
+          earlyParts.length <= 1
+            ? earlyParts.join('')
+            : `${earlyParts.slice(0, -1).join(', ')} and ${
+                earlyParts[earlyParts.length - 1]
+              }`
+        } declarations, settled by ${
+          earlyMany ? 'payments' : 'a payment'
+        } counted in an earlier year`
+      : '';
     const tol = Number(limitOf1120S(table, 'proportion').amount);
     const parties = new Set([
       ...named.keys(),
@@ -1902,6 +1987,9 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
     for (const party of [...parties].sort()) {
       const paid = named.get(party) ?? 0n;
       const paidPct = Number(percentOf(paid, namedTotal));
+      const early = f.countedEarlier
+        .filter((e) => e.party === party)
+        .reduce((t, e) => t + e.amount, 0n);
       const sharePct = Number(
         year.shareholders.find((x) => x.party === party)?.percent ?? '0'
       );
@@ -1917,7 +2005,17 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
             4
           )}% of its share-days: more than ${tol} percentage point${
             tol === 1 ? '' : 's'
-          } apart. An S corporation has one class of stock, so distributions follow shares (IRC §1361(b)(1)(D)); the preparer checks.`,
+          } apart. An S corporation has one class of stock, so distributions follow shares (IRC §1361(b)(1)(D)); the preparer checks.${
+            // tools r175 (Product/UX words-r175 Q2): every flagged
+            // shareholder, when the year has such amounts.
+            earlyWords
+              ? ` Not in these figures: ${earlyWords}; with ${
+                  earlyMany ? 'them' : 'it'
+                }, ${party} received ${Number(
+                  percentOf(paid + early, namedTotal + earlyAll)
+                ).toFixed(4)}%.`
+              : ''
+          }`,
         });
     }
   }
@@ -2465,6 +2563,57 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
           : ''
       } Its effect on accumulated earnings and profits (column (c)) and for the shareholder is the preparer's.`,
     });
+  }
+  // tools r175 (milestone-verify v0.4.14 fork B S3; words-r175): a
+  // declaration settled by payments already counted in an earlier year is
+  // in neither 16d nor a K-1: said, as the Form 1120's "not counted again".
+  {
+    const andList = (xs: string[]) =>
+      xs.length <= 1
+        ? xs.join('')
+        : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+    const taxYearOfDay = (d: string) =>
+      d.slice(5) >= fromDate.slice(5)
+        ? Number(d.slice(0, 4))
+        : Number(d.slice(0, 4)) - 1;
+    for (const e of f.countedEarlier) {
+      const who = e.party ? `${e.party}: ` : '';
+      const dates = andList([...new Set(e.paid.map((p) => p.date))]);
+      const refs = andList([...new Set(e.paid.map((p) => p.referenceName))]);
+      const several = new Set(e.paid.map((p) => p.referenceName)).size > 1;
+      const years = [...new Set(e.paid.map((p) => taxYearOfDay(p.date)))];
+      const lines = [
+        ...new Set(e.paid.map((p) => (p.kind === 'property' ? '5c' : '5a'))),
+      ].sort();
+      forThePreparer.push({
+        item: 'distribution-counted-earlier',
+        line: 'K 16d',
+        // Product/UX words-r175 S3: the sheet prints an amount after its
+        // place; this one is exactly what isn't on line 16d.
+        amount: null,
+        note: e.cYear
+          ? `${who}${formatOwnerAmount(e.amount)} of what was declared on ${
+              e.date
+            } (${e.referenceName}) was settled by ${
+              several ? 'payments' : 'a payment'
+            } made on ${dates} (${refs}), beyond what had been declared then, while the company was a C corporation. ${
+              years.length > 1 ? "Those years' Forms" : "That year's Form"
+            } 1120 counted it as a dividend (Schedule M-2, line ${andList(
+              lines
+            )}), so it isn't in this year's line 16d or on ${
+              e.party ? 'their' : 'a'
+            } K-1 (box 16, code D), and it never entered the AAA. Its effect on accumulated earnings and profits (column (c)) and for the shareholder is the preparer's.`
+          : `${who}${formatOwnerAmount(e.amount)} of what was declared on ${
+              e.date
+            } (${
+              e.referenceName
+            }) was paid on ${dates} (${refs}) and counted in the ${andList(
+              years.map(String)
+            )} ${
+              years.length > 1 ? "returns'" : "return's"
+            } line 16d: not counted again.`,
+      });
+    }
   }
   if (f.stockMoves.length)
     forThePreparer.push({
