@@ -1191,6 +1191,42 @@ test('ui r162 8: the Form 1065 page reads the view for the year; the sheet in it
   t.end();
 });
 
+test('ui r162 8b: a difference the server gives signed is said unsigned, by its account', async (t) => {
+  const en = words('en');
+  const page = await page1065(() => ({
+    form1065: {
+      ...FORM_1065_HARBOR,
+      tie: {
+        ...FORM_1065_HARBOR.tie,
+        differences: [
+          {
+            kind: 'outside',
+            account: 'Penalties (sample)',
+            amount: '-1500.00',
+            why: 'synthetic',
+          },
+        ],
+      },
+    },
+  }));
+  try {
+    const d = allNodes(page.one('form-1065-tie')!).find(
+      (n) => n.props['data-kind'] === 'outside'
+    );
+    t.equal(
+      flat(d).replace(/ synthetic$/, ''),
+      fillIn(en, 'f1065.diff.outside', {
+        account: 'Penalties (sample)',
+        amount: '1,500.00',
+      }),
+      'the account and the amount, never signed'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
 test('ui r162 9 (Product/UX words-r162): “Checks on these figures” first; the owner’s way to Settings or the agent’s correction; another sign-in sees neither', async (t) => {
   const en = words('en');
   for (const owner of [true, false]) {
