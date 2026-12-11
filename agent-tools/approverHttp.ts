@@ -571,7 +571,7 @@ const settingsSpec = s.object({
   organizationTypeFrom: s.optional(
     s.enum(
       ['thisFiscalYear', 'nextFiscalYear'] as const,
-      'With organizationType "s-corp" only (required there): an S election takes effect from the first day of a tax year (IRC §1362(b)), so the change is recorded from the start of this fiscal year or of the next (GET sElectionFrom gives both days). Whether the IRS accepts it for that year is the preparer’s matter. #105-1: also required for a change into "private-foundation", or out of it to "nonprofit": a Form 990-PF covers a whole tax year (GET foundationFrom).'
+      'With organizationType "s-corp" only (required there): an S election takes effect from the first day of a tax year (IRC §1362(b)), so the change is recorded from the start of this fiscal year or of the next (GET sElectionFrom gives both days). Whether the IRS accepts it for that year is the preparer’s matter. #105-1: also required for a change into "private-foundation", or out of it to "nonprofit": a Form 990-PF covers a whole tax year (GET foundationFrom). A day sent with any other change is refused with details.reason S_ELECTION_FROM_NOT_HERE, whatever the type (the code is kept as clients read it).'
     )
   ),
   // #116 (116-1): a micro-enterprise's tax group, dated

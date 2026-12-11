@@ -105,6 +105,23 @@ export const FOUNDATION_RULE =
   "A private foundation's return (Form 990-PF) covers a whole tax year, so the change starts on a fiscal year's first day.";
 export const FOUNDATION_PREPARER =
   'Whether the IRS treats the organization as a private foundation from that day is a question for your US preparer.';
+/** 105-1b (Product/UX on b2e54aab, S3): the way back points the other way. */
+export const FOUNDATION_PREPARER_OUT =
+  'Whether the IRS stops treating the organization as a private foundation from that day is a question for your US preparer.';
+/** 105-1b (Product/UX S4 on b2e54aab, follow-ups S4-3). */
+export const FOUNDATION_ACCOUNTS_STAY =
+  'The accounts added for the private foundation stay in the chart.';
+
+/**
+ * 105-1b (Product/UX Q1 on b2e54aab): a type in a sentence by its sentence
+ * name ("private foundation", "nonprofit"); the label with "(files Form
+ * 990-PF)" stays for lists. Other types keep their words.
+ */
+export function typeInSentence(value: string | null, label: string): string {
+  if (value === PRIVATE_FOUNDATION) return 'private foundation';
+  if (value === 'nonprofit') return 'nonprofit';
+  return label;
+}
 
 /**
  * A change held to a fiscal year's start by the owner's choice: into S
@@ -279,6 +296,10 @@ export async function setOrganizationType(
   now: string | null;
   /** #105-1: the private foundation's accounts this change made. */
   foundationAccounts?: string[];
+  /** 105-1b: asked again for a waiting change, with another day. */
+  askedFrom?: string;
+  /** 105-1b: the type of the waiting change taken back. */
+  takenBackType?: string;
 }> {
   const code = await companyCountryCode(fyo);
   const country = String(fyo.singles.AccountingSettings?.country ?? code);
@@ -334,10 +355,28 @@ export async function setOrganizationType(
     def,
     (await currentChart(fyo, before)) === chartOfType(def)
   );
+  // 105-1b (Product/UX S4 on b2e54aab): a day sent with the type it
+  // already is says why first, and how to take back a waiting change.
+  if (input.from !== undefined && !held && def.value === before)
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `organizationTypeFrom: the type is already ${typeInSentence(
+        def.value,
+        def.label
+      )}, so there's no day to choose.${
+        pending
+          ? ` To take back the change waiting for ${pending.effectiveFrom}, send the type without organizationTypeFrom.`
+          : ''
+      } ${NOTHING}`,
+      { field: 'organizationTypeFrom', reason: 'S_ELECTION_FROM_NOT_HERE' }
+    );
   if (input.from !== undefined && !held)
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      `organizationTypeFrom: a fiscal year's start is chosen for a change into S corporation, or into or out of private foundation, only; leave it out for ${def.label}. ${NOTHING}`,
+      `organizationTypeFrom: a fiscal year's start is chosen for a change into S corporation, or into or out of private foundation, only; leave it out for ${typeInSentence(
+        def.value,
+        def.label
+      )}. ${NOTHING}`,
       { field: 'organizationTypeFrom', reason: 'S_ELECTION_FROM_NOT_HERE' }
     );
   if (
@@ -401,7 +440,13 @@ export async function setOrganizationType(
     }
   }
   if (pending) {
-    if (pending.toType === def.value)
+    if (pending.toType === def.value) {
+      // 105-1b (Product/UX S4): the day asked, when it isn't the one waiting.
+      const asked =
+        held &&
+        (S_ELECTION_FROM as readonly string[]).includes(input.from ?? '')
+          ? (await sElectionDays(fyo, today))[input.from as SElectionFrom]
+          : null;
       return {
         value: def.value,
         changed: false,
@@ -410,7 +455,11 @@ export async function setOrganizationType(
         held: true,
         takenBack: false,
         now: before,
+        ...(asked && asked !== pending.effectiveFrom
+          ? { askedFrom: asked }
+          : {}),
       };
+    }
     if (def.value !== before)
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
@@ -462,6 +511,7 @@ export async function setOrganizationType(
       held: false,
       takenBack: true,
       now: before,
+      takenBackType: pending.toType,
     };
   }
   if (before === def.value)
@@ -556,12 +606,23 @@ export async function setOrganizationType(
           .filter((a) => a.created)
           .map((a) => a.name);
       } catch (e) {
+        // 105-1b (Product/UX Q2 on b2e54aab): back to the change, and
+        // what stays as it was.
         if (e instanceof FoundationAccountError)
-          throw new AgentToolError('BUSINESS_RULE_VIOLATION', e.message, {
-            field: ORGANIZATION_TYPE_FIELD,
-            reason: `FOUNDATION_${e.code}`,
-            ...(e.account ? { account: e.account } : {}),
-          });
+          throw new AgentToolError(
+            'BUSINESS_RULE_VIOLATION',
+            `${
+              e.lead
+            }, then change the type again. Nothing was changed: the type stays ${typeInSentence(
+              before,
+              before ?? 'none'
+            )} and no account was added.`,
+            {
+              field: ORGANIZATION_TYPE_FIELD,
+              reason: `FOUNDATION_${e.code}`,
+              ...(e.account ? { account: e.account } : {}),
+            }
+          );
         throw e;
       }
     }
@@ -624,10 +685,15 @@ export async function organizationTypeRequestWords(
   const label = (v: string | null) =>
     v === null ? 'none' : types.find((x) => x.value === v)?.label ?? v;
   let words: string;
+  const say = (v: string | null) => typeInSentence(v, label(v));
   if (r.takenBack)
-    words = `The change waiting for ${r.effectiveFrom!} is taken back: the type stays ${label(
+    words = `The change waiting for ${r.effectiveFrom!} is taken back: the type stays ${say(
       r.now
-    )}.`;
+    )}.${
+      r.takenBackType === PRIVATE_FOUNDATION
+        ? ` ${FOUNDATION_ACCOUNTS_STAY}`
+        : ''
+    }`;
   else if (r.value === S_CORP_TYPE && r.changed)
     words = `${r.held ? 'Set to change' : 'Changed'} to ${label(
       r.value
@@ -659,8 +725,12 @@ export async function organizationTypeRequestWords(
     } from ${r.effectiveFrom!}, the start of ${
       r.held ? 'the next' : 'this'
     } fiscal year.${
-      r.held ? ` Until then the type stays ${inSentence(label(r.now))}.` : ''
-    } ${FOUNDATION_PREPARER}${
+      r.held ? ` Until then the type stays ${say(r.now)}.` : ''
+    } ${
+      r.value === PRIVATE_FOUNDATION
+        ? FOUNDATION_PREPARER
+        : FOUNDATION_PREPARER_OUT
+    }${
       r.foundationAccounts?.length
         ? ` Added for the private foundation: ${r.foundationAccounts.join(
             ', '
@@ -685,9 +755,14 @@ export async function organizationTypeRequestWords(
       r.now
     )}.`;
   else if (r.held)
-    words = `Nothing changed: the type is already set to change to ${label(
+    words = `Nothing changed: the type is already set to change to ${say(
       r.value
-    )} from ${r.effectiveFrom!}. Until then it stays ${label(r.now)}.`;
+    )} from ${r.effectiveFrom!}. Until then it stays ${say(r.now)}.${
+      // 105-1b (Product/UX S4): another day was asked.
+      r.askedFrom
+        ? ` To make it ${r.askedFrom} instead, take back the waiting change, then choose ${r.askedFrom}.`
+        : ''
+    }`;
   else if (r.changed)
     words = `Changed to ${label(r.value)} from ${r.effectiveFrom ?? 'today'}.`;
   else words = `Nothing changed: the type was already ${label(r.value)}.`;
