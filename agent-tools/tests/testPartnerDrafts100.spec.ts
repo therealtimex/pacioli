@@ -30,7 +30,9 @@ import {
   setPartnerShares,
 } from '../partners';
 import { approvalsPostingGate } from '../postingGate';
+import { typeWords } from '../shareholding';
 import { PARTNERS_CLOSE_LEAD } from '../tools/periodClose';
+import { closedYearDraftWords } from '../tools/partnerDrafts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -85,6 +87,20 @@ const write = async (fyo: Fyo, tool: string, input: Record<string, unknown>) =>
   ).result as Any;
 
 async function fails(fyo: Fyo, tool: string, input: Record<string, unknown>) {
+  try {
+    await write(fyo, tool, input);
+  } catch (err) {
+    if (err instanceof AgentToolError) return err as Any;
+    throw err;
+  }
+  throw new Error(`${tool} unexpectedly succeeded`);
+}
+
+async function refusedWrite(
+  fyo: Fyo,
+  tool: string,
+  input: Record<string, unknown>
+) {
   try {
     await write(fyo, tool, input);
   } catch (err) {
@@ -571,6 +587,107 @@ test('not a partnership; no partners recorded', async (t) => {
   );
 });
 
+test('agent r209 (verifier r159 S4): exactly used up reads clear; a foreign bank is refused', async (t) => {
+  const put = await write(f, 'draft_partner_contribution', {
+    party: C,
+    amount: '1000',
+    date: '2025-11-02',
+    bankAccount: bank,
+  });
+  await approveAndSubmit(f, put.name);
+  const all = await write(f, 'draft_partner_distribution', {
+    party: C,
+    amount: '1000',
+    date: '2025-11-02',
+    bankAccount: bank,
+  });
+  t.deepEqual(
+    [
+      capital(all).status,
+      capital(all).details.after,
+      capital(all).details.beyond,
+      capital(all).words,
+    ],
+    [
+      'clear',
+      '0.00',
+      '0.00',
+      `${C}'s book capital before this one is 1,000.00; this one, 1,000.00, leaves 0.00.`,
+    ],
+    'R159e: exactly the capital: clear, leaves 0.00'
+  );
+  const parent = (await f.getValue('Account', bank, 'parentAccount')) as string;
+  await f.doc
+    .getNewDoc('Account', {
+      name: 'Euro Bank (synthetic)',
+      parentAccount: parent,
+      rootType: 'Asset',
+      accountType: 'Bank',
+      currency: 'EUR',
+      isGroup: false,
+    } as DocValueMap)
+    .sync();
+  const eur = await fails(f, 'draft_partner_distribution', {
+    party: A,
+    amount: '10',
+    date: '2025-11-02',
+    bankAccount: 'Euro Bank (synthetic)',
+  });
+  const issue = (eur.details?.issues ?? [])[0];
+  t.deepEqual(
+    [eur.code, issue?.field, issue?.message],
+    [
+      'VALIDATION_ERROR',
+      'bankAccount',
+      `"Euro Bank (synthetic)" is in EUR; it is drafted in the company currency. Use a Bank or Cash account, such as ${bank}.`,
+    ],
+    'R159d: a foreign bank: refused on bankAccount, in words'
+  );
+});
+
+test('agent r209b (verifier r160 S3-1): two closed years in words', (t) => {
+  t.equal(
+    closedYearDraftWords(`A distribution to ${A}`, '2025-12-20', [
+      '2025-12-31',
+      '2026-12-31',
+    ]),
+    `A distribution to ${A} is dated 2025-12-20, and the years to 2025-12-31 and 2026-12-31 are closed. Their closes moved each year's result and the partners' drawings into their capital by their shares, and it would change them afterwards, so it can't be drafted. If it belongs to that year, an approver cancels those closes, the latest first; then draft it, have it approved, and close the years again. If its date is wrong, draft it with the right date. Nothing was drafted.`,
+    'two years: "the latest first;" once'
+  );
+  t.ok(
+    closedYearDraftWords('X', '2024-12-20', [
+      '2024-12-31',
+      '2025-12-31',
+      '2026-12-31',
+    ]).includes(
+      'the years to 2024-12-31, 2025-12-31 and 2026-12-31 are closed'
+    ),
+    'three years listed'
+  );
+  t.end();
+});
+
+test('agent r209 (verifier r159 S4): typeWords says "an S corporation"', (t) => {
+  t.deepEqual(
+    ['s-corp', 'c-corp', 'partnership', 'nonprofit', null].map(typeWords),
+    [
+      'an S corporation',
+      'a C corporation',
+      'a Partnership or multi-member LLC',
+      'a Nonprofit',
+      'of no organization type',
+    ],
+    'an before S; a before C and the others'
+  );
+  // verifier r160 S4-1: the other letters said with a vowel, in initials.
+  t.deepEqual(
+    ['LLC member', 'FCT payer', 'X corp', 'Fund', 'Hospital'].map(typeWords),
+    ['an LLC member', 'an FCT payer', 'an X corp', 'a Fund', 'a Hospital'],
+    'an before a lone F, L, X; a before a word'
+  );
+  t.end();
+});
+
 test('the close tool leads with the line; a draft dated in the closed year is refused before drafting (S3-3)', async (t) => {
   const sale = f.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',
@@ -595,7 +712,67 @@ test('the close tool leads with the line; a draft dated in the closed year is re
     out.partners.partners.every((p: Any) => typeof p.words === 'string'),
     'P2’s partners carried as is'
   );
+  // agent r209 (core r117; verifier r159 S3-2): drafts made before the
+  // close posts. One not yet asked; one asked, still pending.
+  const early = await write(f, 'draft_guaranteed_payment', {
+    party: A,
+    amount: '1000',
+    date: '2025-12-05',
+    kind: 'services',
+    bankAccount: bank,
+  });
+  const asked = await write(f, 'draft_partner_distribution', {
+    party: A,
+    amount: '500',
+    date: '2025-12-06',
+    bankAccount: bank,
+  });
+  const askedReq = await write(f, 'request_approval', {
+    schemaName: 'JournalEntry',
+    name: asked.name,
+  });
   await approveAndSubmit(f, out.drafts[0].name);
+  const lateAsk = await refusedWrite(f, 'request_approval', {
+    schemaName: 'JournalEntry',
+    name: early.name,
+  });
+  t.deepEqual(
+    [lateAsk.code, lateAsk.details.reason, lateAsk.details.closedYears],
+    ['BUSINESS_RULE_VIOLATION', 'PARTNERS_YEAR_CLOSED', ['2025-12-31']],
+    'a guaranteed payment drafted before the close: refused at request'
+  );
+  t.equal(
+    lateAsk.message,
+    `Journal Entry ${early.name} is dated 2025-12-05, in the year to 2025-12-31, which is closed. Its close moved the year's result and the partners' drawings into their capital by their shares, and this entry would change them afterwards, so it can't be posted. If it belongs to that year, an approver cancels the close, approves this entry, then closes the year again. If its date is wrong, date it correctly and ask for approval again. Nothing was requested.`,
+    'relayed as core says it'
+  );
+  const lateApprove = (await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: askedReq.approval.id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'Owner (synthetic)',
+        approverKind: 'human',
+        reason: 'checked (synthetic)',
+      },
+      headers: auth,
+    },
+    { getFyo: () => f }
+  )) as { status: number; payload: Any };
+  t.deepEqual(
+    [
+      lateApprove.status >= 400,
+      lateApprove.payload.details?.reason,
+      String(lateApprove.payload.error ?? lateApprove.payload.message).endsWith(
+        'Nothing was posted.'
+      ),
+      await f.getValue('JournalEntry', asked.name, 'submitted'),
+    ],
+    [true, 'PARTNERS_YEAR_CLOSED', true, false],
+    'a distribution asked before the close: the owner’s approve is refused; nothing posted'
+  );
   for (const [tool, more] of [
     ['draft_partner_distribution', {}],
     ['draft_partner_contribution', {}],
@@ -622,8 +799,8 @@ test('the close tool leads with the line; a draft dated in the closed year is re
   });
   t.equal(
     closed.message,
-    "The year to 2025-12-31 is closed: its close moved the partners' drawings and the year's result to their capital. A distribution dated 2025-12-20 would go into that closed year. Date it after 2025-12-31, or cancel the close first (an approver), draft it, then close again. Nothing was drafted.",
-    'in words'
+    "A distribution to Partner A (sample) is dated 2025-12-20, in the year to 2025-12-31, which is closed. Its close moved the year's result and the partners' drawings into their capital by their shares, and it would change them afterwards, so it can't be drafted. If it belongs to that year, an approver cancels the close first; then draft it, have it approved, and close the year again. If its date is wrong, draft it with the right date. Nothing was drafted.",
+    'agent r209: core r117’s sentence, the drafting-stage ending (Product/UX on words-r209)'
   );
   const after = await write(f, 'draft_partner_distribution', {
     party: A,
