@@ -148,7 +148,7 @@ const diffAccount = computed(() =>
       }}<span data-test="close-unit-other"
         >{{ t('closeUnit.notAlone', { name: approval.name }) }}
         {{
-          t('closeUnit.other', {
+          t('closeUnit.otherEntry', {
             name: closeOther.name,
             entry: closeEntryWords(closeOther.entry),
           })

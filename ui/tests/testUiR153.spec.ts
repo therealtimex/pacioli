@@ -1819,7 +1819,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
           [
             T('signedPosting.closingTitle'),
             T('closeUnit.notAlone', { name: 'JV-1001' }),
-            T('closeUnit.other', {
+            T('closeUnit.otherEntry', {
               name: 'JV-1002',
               entry: T('closeUnit.entry.expense'),
             }),
@@ -1910,7 +1910,7 @@ for (const lang of ['vi', 'pl'] as Lang[]) {
         [
           T('signedPosting.closingTitle'),
           T('closeUnit.notAlone', { name: 'JV-1001' }),
-          T('closeUnit.other', {
+          T('closeUnit.otherEntry', {
             name: 'JV-1002',
             entry: T('closeUnit.entry.expense'),
           }),

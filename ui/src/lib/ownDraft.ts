@@ -151,7 +151,7 @@ export function closingStaleWords(err: ApiError, t: Translate): string | null {
       ...(other
         ? [
             ...(self ? [t('closeUnit.notAlone', { name: self.name })] : []),
-            t('closeUnit.other', {
+            t('closeUnit.otherEntry', {
               name: other.name,
               entry: closeEntryWords(other.entry),
             }),

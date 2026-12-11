@@ -350,7 +350,7 @@ export default language({
     'vnClose.namedEntry': '{name}',
     'vnClose.namedEntryOf': '{name}',
     'closeUnit.notAlone': 'Bút toán kết chuyển {name} không thể được duyệt riêng.',
-    'closeUnit.other': '{name} ({entry}), thuộc cùng lần kết chuyển cuối năm, đã lỗi thời:',
+    'closeUnit.otherEntry': '{name} ({entry}), thuộc cùng lần kết chuyển cuối năm, đã lỗi thời:',
     'closeUnit.entry.income': 'kết chuyển doanh thu sang 911',
     'closeUnit.entry.expense': 'kết chuyển chi phí sang 911',
     'closeUnit.entry.both': 'kết chuyển doanh thu và chi phí sang 911',

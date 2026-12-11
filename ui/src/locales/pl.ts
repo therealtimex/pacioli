@@ -381,7 +381,7 @@ export default language({
     'vnClose.namedEntry': 'zapis {name}',
     'vnClose.namedEntryOf': '{name}',
     'closeUnit.notAlone': 'Zamknięcia roku {name} nie można zatwierdzić osobno.',
-    'closeUnit.other': 'Zapis {name} ({entry}), z tego samego zamknięcia, jest nieaktualny:',
+    'closeUnit.otherEntry': 'Zapis {name} ({entry}), z tego samego zamknięcia, jest nieaktualny:',
     'closeUnit.entry.income': 'przeniesienie przychodów na 911',
     'closeUnit.entry.expense': 'przeniesienie kosztów na 911',
     'closeUnit.entry.both': 'przeniesienie przychodów i kosztów na 911',

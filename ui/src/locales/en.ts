@@ -354,7 +354,7 @@ export default language({
     'vnClose.namedEntry': '{name}',
     'vnClose.namedEntryOf': '{name}',
     'closeUnit.notAlone': "Year-end close {name} can't be approved on its own.",
-    'closeUnit.other': '{name} ({entry}), from the same close, is out of date:',
+    'closeUnit.otherEntry': '{name} ({entry}), from the same close, is out of date:',
     'closeUnit.entry.income': 'revenue to 911',
     'closeUnit.entry.expense': 'costs to 911',
     'closeUnit.entry.both': 'revenue and costs to 911',
