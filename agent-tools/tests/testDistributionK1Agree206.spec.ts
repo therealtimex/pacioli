@@ -26,6 +26,7 @@ import {
 } from 'models/sCorp/accounts';
 import { SHAREHOLDING } from 'models/sCorp/shareholding';
 import { invokeAgentTool } from '../invoke';
+import { inWords } from '../tools/shareholderDistribution';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -192,7 +193,7 @@ test("Product/UX r156b S2: Riley's 5,000 reads the K-1s' figures, and the 7,000 
   t.equal(p.details.unattributed, '7000.00', 'details: 7,000 unattributed');
   t.ok(
     p.words.includes(
-      "7000.00 of this year's distributions name no shareholder and aren't counted here."
+      "7,000.00 of this year's distributions name no shareholder and aren't counted here."
     ),
     `in words: ${p.words}`
   );
@@ -240,7 +241,163 @@ test('nothing unattributed: no such words, details 0.00', async (t) => {
   t.end();
 });
 
+test('agent r207 (Product/UX r206 S4): amounts in words as printed; percentages to 2 places', async (t) => {
+  t.deepEqual(
+    [
+      '2000.00',
+      '90500.00',
+      '1234567.89',
+      '0.00',
+      '500.00',
+      '-1500.00',
+      '-500.00',
+    ].map(inWords),
+    [
+      '2,000.00',
+      '90,500.00',
+      '1,234,567.89',
+      '0.00',
+      '500.00',
+      '-1,500.00',
+      '-500.00',
+    ],
+    'separators; none below 1,000; a minus never before a comma'
+  );
+  const p = proportion(await draft(RILEY, '5000.00', '2025-12-22'));
+  t.ok(
+    p.words.includes(
+      `are 69.81% to ${ALEX}, 30.19% to ${RILEY}; their shares are 60.00%, 40.00% of the share-days.`
+    ),
+    `percentages as the page shows them: ${p.words}`
+  );
+  t.deepEqual(
+    p.details.shareholders.map((x: Any) => x.distributionPercent),
+    ['69.8113', '30.1887'],
+    'details keep 4 places'
+  );
+  t.end();
+});
+
+/*
+ * verifier r155 S3-1: a distribution owed at the year's start and paid in
+ * it counts that year, through the check, as on the K-1 (declaredBefore);
+ * one still owed at the draft is not counted (Product/UX words-r207).
+ */
+let w: Fyo;
+let first: Fyo;
+test('W setup: books from 2024; Riley 3,000 declared 2024-12-20, paid 2025-01-10; Alex 2,000 declared 2024-12-21, still owed', async (t) => {
+  w = getTestFyo();
+  const options = await resolveSetupWizardOptions(w, {
+    companyName: 'Harbor Owed (synthetic)',
+    bankName: 'Synthetic Bank',
+    country: 'United States',
+    organizationType: 's-corp',
+    fiscalYearStart: '2024-01-01',
+    fiscalYearEnd: '2024-12-31',
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, w);
+  await ensureSCorpAccounts(w);
+  first = f;
+  f = w;
+  for (const name of [ALEX, RILEY])
+    await w.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  for (const [party, shares] of [
+    [ALEX, 60],
+    [RILEY, 40],
+  ] as const)
+    await w.doc
+      .getNewDoc(SHAREHOLDING, {
+        party,
+        shares,
+        effectiveFrom: parseCalendarDate('2024-01-01'),
+        kind: 'issued',
+        changeDate: parseCalendarDate('2024-01-01'),
+        approverId: 'Owner (synthetic)',
+        reason: 'synthetic',
+      } as DocValueMap)
+      .sync();
+  const parent = await w.doc.getDoc('Account', 'Current Liabilities');
+  await w.doc
+    .getNewDoc('Account', {
+      name: PAYABLE,
+      parentAccount: 'Current Liabilities',
+      rootType: parent.rootType as string,
+      isGroup: false,
+    })
+    .sync();
+  [{ name: bank }] = (await w.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name'],
+    filters: { accountType: 'Bank', isGroup: false },
+  })) as { name: string }[];
+  await post('2024-03-01', [
+    ['Cash', 100000, 0],
+    ['Sales', 0, 100000],
+  ]);
+  await post('2024-12-20', [
+    [DIST, 3000, 0],
+    [PAYABLE, 0, 3000, RILEY],
+  ]);
+  await post('2024-12-21', [
+    [DIST, 2000, 0],
+    [PAYABLE, 0, 2000, ALEX],
+  ]);
+  await post('2025-01-10', [
+    [PAYABLE, 3000, 0, RILEY],
+    ['Cash', 0, 3000],
+  ]);
+  await post('2025-03-01', [
+    [DIST, 6000, 0],
+    [PAYABLE, 0, 6000, ALEX],
+  ]);
+  await post('2025-03-02', [
+    [PAYABLE, 6000, 0, ALEX],
+    ['Cash', 0, 6000],
+  ]);
+  t.deepEqual(
+    await k1(),
+    [
+      [ALEX, '6000.00'],
+      [RILEY, '3000.00'],
+    ],
+    "2025 K-1s: Riley's 3,000 owed at the start and paid in 2025 counts; Alex's 2,000 still owed doesn't"
+  );
+  t.end();
+});
+
+test("W: Riley's 2025 draft counts the 3,000 paid in 2025 for Riley, not Alex's 2,000 still owed; equal to the K-1s", async (t) => {
+  const p = proportion(await draft(RILEY, '1000.00', '2025-06-30'));
+  t.deepEqual(
+    before(p),
+    [
+      [ALEX, '6000.00'],
+      [RILEY, '4000.00'],
+    ],
+    'Alex 6,000 (the 2,000 owed is not counted); Riley 3,000 + this 1,000'
+  );
+  t.equal(p.details.unattributed, '0.00', 'nothing unattributed');
+  const k = new Map<string, string>(await k1());
+  t.deepEqual(
+    before(p).map(([party, amount]: [string, string]) => [
+      party,
+      (Number(amount) - (party === RILEY ? 1000 : 0)).toFixed(2),
+    ]),
+    [...k],
+    'the check, less this draft, equals each K-1 box 16 D'
+  );
+  const p24 = proportion(await draft(RILEY, '1000.00', '2024-12-30'));
+  t.deepEqual(
+    before(p24),
+    [
+      [ALEX, '0.00'],
+      [RILEY, '1000.00'],
+    ],
+    '2024: neither declaration was paid in 2024, so neither counts there; only this draft'
+  );
+  t.end();
+});
+
 test('close', async (t) => {
-  await f.close();
+  await first.close();
+  await w.close();
   t.end();
 });

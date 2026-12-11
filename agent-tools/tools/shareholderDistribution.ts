@@ -56,6 +56,7 @@ import { shareholderPayrollCodes } from '../sCorpFigures';
 import { S_CORP, sCorpFromOnOrAfter, typeWords } from '../shareholding';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
+import { formatAmount } from '../print/numberFormat';
 import { companyDecimals } from './imports';
 import { createDraftJournalEntryTool } from './journal';
 import { fiscalYearRange } from './us990';
@@ -85,6 +86,12 @@ type Input = InferShape<typeof input.shape>;
 const u = (v: unknown): Units => parseUnits(String(v ?? '0') || '0') ?? ZERO;
 /** Units to cents (the 1120-S figures are in cents). */
 const centsOf = (v: Units): bigint => toCents(formatUnits(v, 2));
+/**
+ * agent r207 (Product/UX r206 S4): an amount inside the checks' words as
+ * printed, "2,000.00"; `details` keep the plain decimal ("2000.00").
+ */
+export const inWords = (amount: string): string =>
+  formatAmount(amount, { locale: 'en-US', decimals: 2 });
 
 export interface DistributionCheck {
   check: 'wages' | 'proportion' | 'aaa';
@@ -119,8 +126,19 @@ const tenThousandths = (v: bigint) => {
   const str = (v < 0n ? -v : v).toString().padStart(5, '0');
   return `${v < 0n ? '-' : ''}${str.slice(0, -4)}.${str.slice(-4)}`;
 };
-/** "85.7143%", "60%": the 4-place figure without trailing zeros. */
-const shown = (p: string) => `${p.replace(/\.?0+$/, '')}%`;
+/**
+ * agent r207 (Product/UX words-r207 S4): a 4-place percentage in the words
+ * as the page shows it, rounded half up to 2 places: "68.63%", "60.00%".
+ * `details` keep the 4 places.
+ */
+const shown = (p: string) => {
+  const n = ofTenThousandths(p);
+  const h = ((n < 0n ? -n : n) + 50n) / 100n;
+  return `${n < 0n && h ? '-' : ''}${h / 100n}.${String(h % 100n).padStart(
+    2,
+    '0'
+  )}%`;
+};
 
 async function wagesCheck(
   fyo: Fyo,
@@ -190,8 +208,8 @@ async function wagesCheck(
     : {
         check: 'wages',
         status: 'clear',
-        words: `${party} (payroll code ${code}) was paid ${fromCents(
-          wages
+        words: `${party} (payroll code ${code}) was paid ${inWords(
+          fromCents(wages)
         )} in wages in ${year} (W-2 box 1). Whether that is reasonable pay for the work is the preparer's.`,
         source,
         details: {
@@ -285,9 +303,8 @@ async function proportionCheck(
   // r206: what the year's books name no shareholder for, said, not guessed.
   const notNamed =
     unattributed !== ZERO
-      ? ` ${formatUnits(
-          unattributed,
-          d
+      ? ` ${inWords(
+          formatUnits(unattributed, d)
         )} of this year's distributions name no shareholder and aren't counted here.`
       : '';
   return {
@@ -361,19 +378,15 @@ async function aaaCheck(
     status: thisBeyond > 0n ? 'listed' : 'clear',
     words:
       thisBeyond > 0n
-        ? `The AAA for the fiscal year starting ${
-            range.fromDate
-          } is ${fromCents(
-            beforeShown
-          )} before this one (the year so far); this one goes ${fromCents(
-            thisBeyond
+        ? `The AAA for the fiscal year starting ${range.fromDate} is ${inWords(
+            fromCents(beforeShown)
+          )} before this one (the year so far); this one goes ${inWords(
+            fromCents(thisBeyond)
           )} beyond it. The rest comes from accumulated earnings and profits, if any (a dividend), or reduces stock basis: the preparer's.`
-        : `The AAA for the fiscal year starting ${
-            range.fromDate
-          } is ${fromCents(
-            beforeShown
-          )} before this one (the year so far) and ${fromCents(
-            afterShown
+        : `The AAA for the fiscal year starting ${range.fromDate} is ${inWords(
+            fromCents(beforeShown)
+          )} before this one (the year so far) and ${inWords(
+            fromCents(afterShown)
           )} after it: not beyond it.`,
     source,
     details: {
