@@ -1198,7 +1198,7 @@ export async function describeApproval(
     )
       drift = await pricingDriftFacts(fyo, doc);
     if (checkClosing && open && a.schemaName === ModelNameEnum.JournalEntry)
-      closingStale = await closeUnitStaleness(fyo, doc);
+      closingStale = await closeUnitStaleness(fyo, doc, a.status);
     if (checkPosting && open && a.schemaName === ModelNameEnum.JournalEntry)
       restrictionRelease = await restrictionReleaseFacts(fyo, doc);
   }
@@ -2094,7 +2094,7 @@ export async function decideApproval(
     approval.action === 'submit' &&
     approval.schemaName === ModelNameEnum.JournalEntry
   ) {
-    const stale = await closeUnitStaleness(fyo, doc);
+    const stale = await closeUnitStaleness(fyo, doc, approval.status);
     if (stale) throw closingStaleAtDecision(approval, stale);
   }
 
@@ -2194,10 +2194,22 @@ export function pricingDriftAtDecision(
  * (closingStale.otherEntry), and `closeApprovals` lists every pending
  * approval of the close, this one included, in the close's order, so the
  * way out can name them: the agent can discard the drafts only once all are
- * rejected. Other closes as core r125.
+ * rejected. Other closes as core r125. core2 r170b: the unit is for a
+ * pending approval; an approved one reads its own, except a year start
+ * whose result draft is out of date (otherEntry the result).
  */
-async function closeUnitStaleness(fyo: Fyo, doc: Doc): Promise<ClosingStale | null> {
-  const stale = await closeStaleness(doc, { asUnit: true });
+async function closeUnitStaleness(
+  fyo: Fyo,
+  doc: Doc,
+  status: string
+): Promise<ClosingStale | null> {
+  // core2 r170b (Product/UX (a), PRODUCTUX-r170-approved.md): the unit is
+  // for a pending approval; an approved one reads its own staleness, as
+  // posting judges it, except a year start, which reads its result's.
+  const stale = await closeStaleness(doc, {
+    asUnit: status === 'pending',
+    yearStartResult: true,
+  });
   if (!stale?.facts) return stale;
   const drafts = (await vnCloseDrafts(doc)) ?? [];
   const closeApprovals: NonNullable<ClosingStale['closeApprovals']> = [];

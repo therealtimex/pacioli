@@ -231,10 +231,12 @@ test('a cost posted after drafting: costs and the result out of date; revenue re
     null,
     'posting judges revenue → 911 alone: current'
   );
+  // core2 r170b (Product/UX): the year start names the result it moves,
+  // though the costs entry is first in order.
   t.deepEqual(
     (await closeStaleness(d.yearStart, { asUnit: true }))?.otherEntry,
-    { name: String(d.expense.name), entry: 'expense' },
-    'the year start reads out of date too, naming the costs entry'
+    { name: String(d.result.name), entry: 'result' },
+    'the year start reads out of date too, naming the result'
   );
   t.equal(
     (await view(v, ids.result)).closingStale.otherEntry,

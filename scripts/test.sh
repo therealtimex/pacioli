@@ -147,10 +147,11 @@
 # testVnCloseApprovals167 (#117/#118, core2 r167); 419 with
 # testLoyaltyCancel214 (core2 r168 sweep, #82 S4 2, agent r214); 420 with
 # testVnCloseUnit170 (#117/#118, a VN close as one unit, core2 r170); 423 with
-# testRestrictedClose169, testRestrictionForm169 and testReleaseCard169 (#90, core2 r169).
+# testRestrictedClose169, testRestrictionForm169 and testReleaseCard169 (#90, core2 r169); 424 with
+# testVnCloseApproved170b (#117/#118, an approved entry of a VN close, core2 r170b).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=423
+MIN_SPEC_FILES=424
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
