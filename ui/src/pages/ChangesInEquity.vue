@@ -14,12 +14,14 @@ import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   ceBroughtIn,
+  ceHiddenRows,
   ceTable,
   equityLabel,
   type ChangesInEquity,
 } from '../lib/reports';
 import { csvFileName } from '../lib/statements';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
+import { keepsRestrictions } from '../lib/restrictions';
 import { amt, day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -66,11 +68,19 @@ const headers = computed(() =>
 const tables = computed(() => {
   const d = ce.data.value;
   if (!d) return [];
+  // ui r178 (Product/UX words-r178 Q1 B): the pack's "Closed to" row while
+  // it's zero everywhere.
+  const hidden = ceHiddenRows(keepsRestrictions(session.companyView), [
+    d.rows,
+    ...(d.comparative ? [d.comparative.rows] : []),
+  ]);
+  const shown = (rows: typeof d.rows) =>
+    rows.filter((r) => !hidden.includes(r.row));
   const out = [
     {
       key: 'current',
       title: t('pl.range', { from: d.fromDate, to: d.toDate }),
-      rows: ceTable(d.columns, d.rows),
+      rows: ceTable(d.columns, shown(d.rows)),
       broughtIn: ceBroughtIn(d.fromDate, d.openingEntryDetails),
     },
   ];
@@ -81,7 +91,7 @@ const tables = computed(() => {
         from: d.comparative.fromDate,
         to: d.comparative.toDate,
       }),
-      rows: ceTable(d.columns, d.comparative.rows),
+      rows: ceTable(d.columns, shown(d.comparative.rows)),
       broughtIn: ceBroughtIn(
         d.comparative.fromDate,
         d.comparative.openingEntryDetails

@@ -442,6 +442,26 @@ export function equityLabel(
     : { label, labelKey: false };
 }
 
+/**
+ * ui r178 (core2 r168 sweep 5; Product/UX words-r178 Q1 B): on the US
+ * nonprofit pack, "Closed to net assets without donor restrictions" is
+ * hidden only while every one of its cells, in every table shown (current
+ * and comparative), is zero, so it can never hide money from a statement
+ * that must foot. Every other row, and every other company, is kept.
+ */
+export function ceHiddenRows(
+  pack: boolean,
+  tables: Pick<EquityRow, 'row' | 'amounts' | 'total'>[][]
+): string[] {
+  if (!pack) return [];
+  const cells = tables.flatMap((rows) =>
+    rows
+      .filter((r) => r.row === 'profitClosed')
+      .flatMap((r) => [...Object.values(r.amounts), r.total])
+  );
+  return cells.every(isZero) ? ['profitClosed'] : [];
+}
+
 /** One table: a row per movement, a column per component, then the total. */
 export function ceTable(
   columns: ChangesInEquity['columns'],
