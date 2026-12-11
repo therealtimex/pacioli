@@ -310,12 +310,19 @@ export async function checkPostingGate(
   // is cancelled, whatever approvals exist, with or without a gate.
   const { lockDate } = await getPeriodLock(fyo);
   const date = typeof content.date === 'string' ? content.date : null;
+  // core r118 (Product/UX's r117 S4): PERIOD_LOCKED and ACCOUNT_DISABLED
+  // reach the owner at the approve step, so they name the document's type as
+  // the owner reads it ("Journal Entry JV-1007"); the agent-facing
+  // refusals keep `label`.
+  const shown = `${doc.schema?.label ?? doc.schemaName} ${String(
+    doc.name ?? ''
+  )}`;
   if (lockDate && date && date <= lockDate) {
     refuse(
       doc,
       action,
       'PERIOD_LOCKED',
-      `${label} is dated ${date}, and the books are closed up to ${lockDate}: it was not ${
+      `${shown} is dated ${date}, and the books are closed up to ${lockDate}: it was not ${
         action === 'submit' ? 'posted' : 'cancelled'
       }. An approver can reopen the period, with a reason. Nothing was posted.`,
       contentHash,
@@ -353,7 +360,7 @@ export async function checkPostingGate(
         doc,
         action,
         ACCOUNT_DISABLED,
-        disabledAccountsMessage(label, disabled),
+        disabledAccountsMessage(shown, disabled),
         contentHash,
         null,
         { accounts: disabled }

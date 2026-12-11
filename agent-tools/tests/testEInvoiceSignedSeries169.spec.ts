@@ -12,6 +12,12 @@
  * (Product/UX Q3: not listed); an older block with no signed symbol, held as
  * no-symbol (not listed); the read writes nothing. Synthetic names only
  * (rule 9).
+ *
+ * core r118 (#114 option B, Product/UX words-r118): a signed symbol today's
+ * checks refuse is held as no-symbol, never sent, so an unsent one leaves
+ * this list and says so in its held reason. The issued cases are issued
+ * before their blocks read as signed before core r116c, as such books
+ * arise now. A record queued before the hold is tools r169b's.
  */
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
@@ -186,17 +192,19 @@ test('empty books: count 0, no line, no invoices (off and on)', async (t) => {
 
 test('an issued 1X26TAA is listed as issued; a good 1C26TAA is not listed; one issued under a passing series is not listed', async (t) => {
   n.issued = await invoice('2026-05-02');
-  await signAs(n.issued, 'X26TAA', true);
   n.good = await invoice('2026-05-03');
   // Product/UX words-r169 Q3: the approval signed 1X26TAA, but the
   // provider issued it under a series that passes: not listed.
   n.issuedOk = await invoice('2026-05-03');
-  await signAs(n.issuedOk, 'X26TAA', true);
+  // core r118: issued before the hold, then read as signed before core
+  // r116c; the provider issued the first under the signed series.
   await sweep(fyo);
   await runWorker(fyo, deps);
+  await signAs(n.issued, 'X26TAA', true);
+  await signAs(n.issuedOk, 'X26TAA', true);
   await fyo.db.update(ModelNameEnum.EInvoiceIssue, {
-    name: issueName(n.issuedOk),
-    series: 'C26TAA',
+    name: issueName(n.issued),
+    series: 'X26TAA',
   });
   const c = await check();
   t.deepEqual(
@@ -218,7 +226,7 @@ test('an issued 1X26TAA is listed as issued; a good 1C26TAA is not listed; one i
   );
 });
 
-test('a signed 1X26TAA not yet sent: listed with the first-letter fault, in core’s code and words', async (t) => {
+test('core r118: a signed 1X26TAA not yet sent is held (no-symbol, the first-letter fault), so not listed', async (t) => {
   n.toSend = await invoice('2026-05-04');
   await signAs(n.toSend, 'X26TAA', true);
   // An older block (no signed symbol) with the same series: held as
@@ -226,60 +234,53 @@ test('a signed 1X26TAA not yet sent: listed with the first-letter fault, in core
   n.held = await invoice('2026-05-05');
   await signAs(n.held, 'X26TAA', false);
   const c = await check();
-  const one = c.invoices.find((i: Any) => i.invoice === n.toSend);
-  t.deepEqual(
-    one,
-    {
-      invoice: n.toSend,
-      kind: 'original',
-      date: '2026-05-04',
-      state: 'not-sent',
-      symbol: '1X26TAA',
-      issues: ['seriesFirst'],
-      codes: ['EINVOICE_SERIES_FIRST'],
-      faultText:
-        'The series (ký hiệu) starts with C or K: C for invoices with the tax authority’s code, K without. “X26TAA” starts with X (Circular 91/2026 Art. 4 and Appendix I).',
-    },
-    'the invoice, its date, the signed symbol, the fault'
-  );
   t.deepEqual(
     c.invoices.map((i: Any) => i.invoice),
-    [n.issued, n.toSend],
-    'the held one and the good one are not listed; by date'
+    [n.issued],
+    'the held ones and the good one are not listed'
   );
   t.equal(
     c.text,
-    `An approved invoice carries a series that today's checks refuse: ${n.toSend} (1X26TAA). Once e-invoicing goes live, it will be sent with that series. Before then, cancel it and draft it again under the series in Settings. ${n.issued} was already issued with 1X26TAA; a correction goes through your provider.`
+    `${n.issued} was issued with a series that today's checks refuse (1X26TAA); a correction goes through your provider.`
+  );
+  const toSend = await run('get_einvoice_status', { invoice: n.toSend });
+  t.deepEqual(
+    [toSend.reason, toSend.symbolIssues, toSend.heldSymbol],
+    ['no-symbol', ['seriesFirst'], '1X26TAA'],
+    'the unsent 1X26TAA: held, its fault and the signed symbol'
   );
   const held = await run('get_einvoice_status', { invoice: n.held });
   t.deepEqual(
     [held.reason, held.signedSeriesCheck.count],
-    ['no-symbol', 2],
-    'the held one says no-symbol; the count is book-wide in the one-invoice form too'
+    ['no-symbol', 1],
+    'the older one says no-symbol; the count is book-wide in the one-invoice form too'
   );
   // Filters don't narrow it.
-  t.equal((await check({ from: '2026-06-01' })).count, 2, 'book-wide');
+  t.equal((await check({ from: '2026-06-01' })).count, 1, 'book-wide');
 });
 
-test('the other letter faults: the kind letter and the last two', async (t) => {
+test('core r118: the other letter faults (the kind letter, the last two), unsent: held, so not listed', async (t) => {
   n.kind = await invoice('2026-05-06');
   await signAs(n.kind, 'C26ZAA', true);
   n.last = await invoice('2026-05-07');
   await signAs(n.last, 'C26T1A', true);
   const c = await check();
   t.deepEqual(
-    c.invoices
-      .filter((i: Any) => [n.kind, n.last].includes(i.invoice))
-      .map((i: Any) => [i.symbol, i.codes]),
-    [
-      ['1C26ZAA', ['EINVOICE_SERIES_KIND']],
-      ['1C26T1A', ['EINVOICE_SERIES_LETTERS']],
-    ]
+    c.invoices.map((i: Any) => i.invoice),
+    [n.issued],
+    'only the issued one'
   );
-  t.equal(
-    c.text,
-    `3 approved invoices carry a series that today's checks refuse: ${n.toSend} (1X26TAA), ${n.kind} (1C26ZAA) and ${n.last} (1C26T1A). Once e-invoicing goes live, they will be sent with that series. Before then, cancel each and draft it again under the series in Settings. ${n.issued} was already issued with 1X26TAA; a correction goes through your provider.`,
-    'several: counted, named, one action'
+  const view = async (name: string) => {
+    const st = await run('get_einvoice_status', { invoice: name });
+    return [st.reason, st.symbolIssues, st.heldSymbol];
+  };
+  t.deepEqual(
+    [await view(n.kind), await view(n.last)],
+    [
+      ['no-symbol', ['seriesKind'], '1C26ZAA'],
+      ['no-symbol', ['seriesLetters'], '1C26T1A'],
+    ],
+    'each held with its own fault'
   );
 });
 

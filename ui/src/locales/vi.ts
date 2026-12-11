@@ -1341,6 +1341,7 @@ export default language({
     'einv.code.PACIOLI_NO_PROVIDER': 'Chưa gửi gì: nhà cung cấp hóa đơn điện tử của công ty chưa được cài trong Pacioli.',
     'einv.code.PACIOLI_NO_CREDENTIALS': 'Chưa gửi gì: chưa thiết lập tài khoản nhà cung cấp. Hãy lưu tên đăng nhập và mật khẩu của nhà cung cấp vào mục bí mật của RealTimeX cho công ty này, với tên {user} và {password}, rồi thử lại.',
     'einv.code.PACIOLI_NOT_POSTED': 'Chưa gửi gì: hóa đơn không còn được ghi sổ.',
+    'einv.code.PACIOLI_SERIES_REFUSED': 'Chưa gửi gì: hóa đơn được duyệt với ký hiệu mà quy tắc kiểm tra hiện nay không chấp nhận. Hãy hủy hóa đơn và lập lại theo ký hiệu trong Cài đặt.',
     'einv.providerSaid': 'Nhà cung cấp trả lời:',
     'einv.refusedTodo': 'Cách xử lý: nếu nhà cung cấp báo lỗi về tài khoản hoặc kết nối, hãy sửa rồi thử lại. Nếu lỗi nằm ở cài đặt hóa đơn điện tử của công ty (ký hiệu hoặc mẫu số), hãy sửa cài đặt, rồi hủy hóa đơn trong sổ và lập lại: thử lại vẫn gửi đúng nội dung đã duyệt. Nếu lỗi nằm ở chính hóa đơn (ví dụ sai mã số thuế người mua), hãy hủy hóa đơn trong sổ (chưa phát hành gì) và lập lại với thông tin đúng.',
     'einv.unknownTodo': 'Khi bạn thử lại, Pacioli hỏi nhà cung cấp trước xem đã có hóa đơn này chưa, và chỉ gửi nếu chưa có: hóa đơn không bao giờ bị phát hành hai lần.',
