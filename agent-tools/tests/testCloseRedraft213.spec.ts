@@ -11,9 +11,11 @@
  * expense accounts at zero for the year.
  *
  * A C corporation, a partnership (the split's CLOSING_PARTNER_SPLIT_STALE)
- * and a Vietnamese TT133 company (the three entries and the year start, a
- * batch; the owner rejects it: Approve isn't refused there until core2
- * r167, so it isn't asked here).
+ * and a Vietnamese TT133 company (the three entries and the year start).
+ * agent r215 (core2 r167 in): the VN close's Approve is refused too, as a
+ * batch and with each entry on its own approval; its way out names the
+ * year's other drafts and the year start. Until core2 r170, the owner
+ * rejects each of the close's single approvals.
  *
  * Synthetic names and figures only (rule 9).
  */
@@ -32,6 +34,7 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { setPartnerShares } from '../partners';
 import { setupVnTestFyo } from './vnFixture';
+import { VN_OTHER_CLOSING_DRAFTS } from 'models/closing/yearEnd';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -121,22 +124,33 @@ const closeNames = async (fyo: Fyo) =>
       .drafts as Any[]
   ).map((d) => d.name as string);
 
-/** The draft's approval: a single for one draft, a batch for several. */
-async function request(fyo: Fyo, names: string[]) {
-  if (names.length === 1) {
-    const out = await write(fyo, 'request_approval', {
-      schemaName: 'JournalEntry',
-      name: names[0],
-    });
-    return { kind: 'single' as const, id: out.approval.id as string };
+type Req = { kind: 'single' | 'batch'; id: string };
+
+/**
+ * The drafts' approvals: a single for one draft, a batch for several;
+ * with `singles` (agent r215), one single approval per draft.
+ */
+async function request(
+  fyo: Fyo,
+  names: string[],
+  singles = false
+): Promise<Req[]> {
+  if (names.length === 1 || singles) {
+    const out: Req[] = [];
+    for (const name of names) {
+      const r = await write(fyo, 'request_approval', {
+        schemaName: 'JournalEntry',
+        name,
+      });
+      out.push({ kind: 'single', id: r.approval.id as string });
+    }
+    return out;
   }
   const out = await write(fyo, 'request_batch_approval', {
     documents: names.map((name) => ({ schemaName: 'JournalEntry', name })),
   });
-  return { kind: 'batch' as const, id: out.batch.id as string };
+  return [{ kind: 'batch', id: out.batch.id as string }];
 }
-
-type Req = Awaited<ReturnType<typeof request>>;
 
 const decideReq = (fyo: Fyo, r: Req, d: 'approve' | 'reject') =>
   r.kind === 'single'
@@ -149,14 +163,12 @@ const statusOf = async (fyo: Fyo, r: Req) =>
     : (await getBatch(fyo, r.id))?.status;
 
 /** Posts the approved drafts through the agent's tools; how many posted. */
-async function post(fyo: Fyo, r: Req, names: string[]) {
-  if (r.kind === 'batch')
-    return (await write(fyo, 'submit_batch', { batchId: r.id })).posted;
-  await write(fyo, 'submit_document', {
-    schemaName: 'JournalEntry',
-    name: names[0],
-  });
-  return 1;
+async function post(fyo: Fyo, reqs: Req[], names: string[]) {
+  if (reqs[0].kind === 'batch')
+    return (await write(fyo, 'submit_batch', { batchId: reqs[0].id })).posted;
+  for (const name of names)
+    await write(fyo, 'submit_document', { schemaName: 'JournalEntry', name });
+  return names.length;
 }
 
 /** Each account's movement (debit − credit) in the year, live rows. */
@@ -196,10 +208,13 @@ async function keepsThePromise(
   label: string,
   stale: () => Promise<void>,
   approveRefused: string | null,
-  profitNow: string
+  profitNow: string,
+  more: { singles?: boolean; vn?: boolean } = {}
 ) {
   const first = await closeNames(fyo);
-  const req = await request(fyo, first);
+  const reqs = await request(fyo, first, more.singles);
+  // The first draft's approval (revenue → 911 for a VN close): out of date.
+  const req = reqs[0];
   await stale();
 
   if (approveRefused) {
@@ -213,15 +228,30 @@ async function keepsThePromise(
       ['APPROVAL_STALE', approveRefused, 'pending'],
       `${label}: Approve refused (APPROVAL_STALE, ${approveRefused}), nothing approved`
     );
-    t.ok(
-      String(e?.message).includes(
-        `is rejected, the agent discards ${first[0]} and drafts the close again`
-      ),
-      `${label}: the refusal makes the promise`
+    const promise = `is rejected, the agent discards ${first[0]}`;
+    const msg = String(e?.message);
+    t.deepEqual(
+      [
+        msg.includes(promise),
+        // agent r215 (core2 r167): a VN close's way out names the year's
+        // other closing drafts and the year start's too.
+        msg.includes(` and ${VN_OTHER_CLOSING_DRAFTS}`),
+        /and drafts the close again(, then requests a new batch)?\.$/.test(msg),
+      ],
+      [true, Boolean(more.vn), true],
+      `${label}: the refusal makes the promise${
+        more.vn ? ', the year’s other drafts and the year start included' : ''
+      }`
     );
   }
-  await decideReq(fyo, req, 'reject');
-  t.equal(await statusOf(fyo, req), 'rejected', `${label}: the owner rejects`);
+  // The owner rejects; with singles, each of the close's approvals (core2
+  // r170 will say the others; until then the owner rejects each).
+  for (const r of reqs) await decideReq(fyo, r, 'reject');
+  t.deepEqual(
+    await Promise.all(reqs.map((r) => statusOf(fyo, r))),
+    reqs.map(() => 'rejected'),
+    `${label}: the owner rejects`
+  );
 
   const conflict = await refused(closeNames(fyo));
   t.deepEqual(
@@ -252,11 +282,11 @@ async function keepsThePromise(
     `${label}: drafted fresh: as many drafts, new numbers, the year's result as it is now`
   );
 
-  const next = await request(fyo, names);
-  await decideReq(fyo, next, 'approve');
-  t.equal(
-    await statusOf(fyo, next),
-    'approved',
+  const next = await request(fyo, names, more.singles);
+  for (const r of next) await decideReq(fyo, r, 'approve');
+  t.deepEqual(
+    await Promise.all(next.map((r) => statusOf(fyo, r))),
+    next.map(() => 'approved'),
     `${label}: the redraft approves`
   );
   t.equal(await post(fyo, next, names), names.length, `${label}: and posts`);
@@ -332,10 +362,8 @@ test('a partnership: a sale after the request moves the split; Approve refused, 
   t.end();
 });
 
-const vn = getTestFyo({ postingGate: approvalsPostingGate });
-setupVnTestFyo(vn, __filename, { fiscalYear: 2026 });
-
-test('a VN TT133 company: the three entries and the year start, a batch; a sale after the request; rejected, all four discarded, drafted fresh, posted', async (t) => {
+/** A VN TT133 company's year: revenue 10,000,000, cost of sales 4,000,000. */
+async function vnYear(t: test.Test, vn: Fyo, label: string, singles: boolean) {
   opened.push(vn);
   const code = async (c: string) =>
     (
@@ -355,18 +383,35 @@ test('a VN TT133 company: the three entries and the year start, a batch; a sale 
     [cost, 4000000, 0],
     [cash, 0, 4000000],
   ]);
+  // agent r215 (core2 r167 in): Approve is refused for a VN close too.
   await keepsThePromise(
     t,
     vn,
-    'VN TT133',
+    label,
     () =>
       je(vn, '2026-12-20', [
         [cash, 500000, 0],
         [rev, 0, 500000],
       ]),
-    null,
-    '6500000.00'
+    'CLOSING_ENTRY_STALE',
+    '6500000.00',
+    { singles, vn: true }
   );
+}
+
+const vn = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(vn, __filename, { fiscalYear: 2026 });
+
+test('a VN TT133 company: the three entries and the year start, a batch; a sale after the request; Approve refused, rejected, all four discarded, drafted fresh, posted', async (t) => {
+  await vnYear(t, vn, 'VN TT133, a batch', false);
+  t.end();
+});
+
+const vn2 = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(vn2, __filename, { fiscalYear: 2026 });
+
+test('agent r215: a VN TT133 company, each entry on its own approval: revenue → 911’s Approve refused; the owner rejects the four; all four discarded, drafted fresh, posted', async (t) => {
+  await vnYear(t, vn2, 'VN TT133, singles', true);
   t.end();
 });
 
