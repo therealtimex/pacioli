@@ -830,12 +830,12 @@ test('ui r147 1g: the CSV and the PDF are named one way: code, narrowing, dates 
     await settle(4);
     t.equal(
       csvName,
-      'VN-S12-DNN_131_Kh-ch-M-u-A_2026-01-01_2026-12-31.csv',
+      'VN-S12-DNN_131_Khach-Mau-A_2026-01-01_2026-12-31.csv', // ui r180: letters keep their base
       `the CSV: ${csvName}`
     );
     t.deepEqual(
       saved,
-      ['VN-S12-DNN_131_Kh-ch-M-u-A_2026-01-01_2026-12-31.pdf'],
+      ['VN-S12-DNN_131_Khach-Mau-A_2026-01-01_2026-12-31.pdf'],
       'the PDF: the same, not the server’s'
     );
   } finally {

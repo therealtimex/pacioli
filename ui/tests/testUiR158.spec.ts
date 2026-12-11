@@ -1740,6 +1740,7 @@ test('ui r160 3 (Product/UX S3-1): a refusal waits until the owner leaves the fi
     await paused();
     const good = flat(card.one('einv-settings-preview'));
     t.ok(good.includes('1C26TBB'), 'a valid series: its symbol, live');
+    const warnedWhenGood = !!card.one('einv-settings-before');
     const invalid = () => [
       card.one('einv-settings-series').props['aria-invalid'],
       card.one('einv-settings-template').props['aria-invalid'],
@@ -1751,6 +1752,11 @@ test('ui r160 3 (Product/UX S3-1): a refusal waits until the owner leaves the fi
       flat(card.one('einv-settings-preview')),
       '',
       'ui r160b (Product/UX r160 S3-1): typing “CT”: no refusal at a pause, and the good line for CTBB is dropped'
+    );
+    t.deepEqual(
+      [warnedWhenGood, !!card.one('einv-settings-before')],
+      [true, false],
+      'ui r180 (verifier-2 r130 S4-1): the change warning shows for a good pair, but not while the latest answer refuses, even before the refusal is said'
     );
     await blur(card.one('einv-settings-series'));
     const refusal = `${T('einvSettings.preview.refused')} ${T(

@@ -216,8 +216,11 @@ const invalid = (f: 'template' | 'series') =>
   refused.value === f ||
   (shownRefused.value && previewIssueFields(preview.value).includes(f));
 // Product/UX r160 S4-1: no change warning beside "would be refused".
+// ui r180 (verifier-2 r130 S4-1): nor while the latest answer for the pair
+// as typed refuses, said yet or not.
 const before = computed(() =>
-  shownRefused.value
+  shownRefused.value ||
+  (previewFor.value === pairKey() && previewRefuses(preview.value))
     ? ''
     : beforeSaveLine(
         props.settings,

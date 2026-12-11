@@ -621,8 +621,14 @@ export function csvFileName(
     packKey('pl.title') === 'np.pl.title'
       ? NONPROFIT_FILE_KINDS[kind] ?? kind
       : kind;
+  // ui r180 (verifier-2 r105 S4-1): letters keep their base before the
+  // ASCII filter ("Khách Mẫu" → "Khach-Mau", đ → d), as suggestedId does.
   const parts = [named, ...dates.filter(Boolean)].map((p) =>
     String(p)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
       .replace(/[^A-Za-z0-9._-]+/g, '-')
       .replace(/-{2,}/g, '-')
       .replace(/^-|-$/g, '')

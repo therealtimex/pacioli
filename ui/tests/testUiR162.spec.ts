@@ -222,6 +222,11 @@ const NOTES = {
  * state; `refuse` throws one refusal on the next write; `parties` are the
  * company's parties (a name outside them is NOT_FOUND).
  */
+/** ui r180: the company's parties for the suggestions, and what was asked. */
+const COMPANY_PARTIES = ['Alex Sample', 'Customer Sample Co', 'Morgan Sample'];
+const partyAsks: string[] = [];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 function server(
   sent: Any[],
   o: {
@@ -294,6 +299,18 @@ function server(
   });
   const api = {
     approvalSettings: async () => ({ settings: settings() }),
+    // ui r180: the company's parties, as ?parties= gives them.
+    partyNames: async (_tk: string, text: string) => {
+      partyAsks.push(text);
+      const want = text.trim().toLowerCase();
+      return {
+        settings: settings(),
+        parties: {
+          names: COMPANY_PARTIES.filter((n) => n.toLowerCase().includes(want)),
+          truncated: false,
+        },
+      };
+    },
     approverActions: async () => ({ actions: [] }),
     setApprovalSettings: async (_tk: string, body: Any) => {
       sent.push(body);
@@ -1789,6 +1806,33 @@ test('ui r165 (core r123, Product/UX words-r123): each change in lines under its
     'A partner who leaves keeps their capital on Partners’ Capital until it’s paid out; a payout names them.',
     'Product/UX’s words'
   );
+  t.end();
+});
+
+test('ui r180 2 (Product/UX r156 S3-3): a partner field suggests the company’s parties as the owner types, after a pause', async (t) => {
+  const { PARTY_SUGGEST_WAIT_MS } = await import('../src/lib/partySuggest');
+  signIn('en');
+  partyAsks.length = 0;
+  const { mocks } = server([]);
+  const page = await settingsPage(mocks);
+  try {
+    await openRecord(page);
+    fill(row(page, 'partners-party', 0), 'sample co');
+    await sleep(PARTY_SUGGEST_WAIT_MS + 60);
+    await settle(4);
+    const options = allNodes(page.root)
+      .filter((n) => n.tag === 'datalist' && n.props.id === 'partners-names')
+      .flatMap((d) => allNodes(d).filter((n) => n.tag === 'option'))
+      .map((n) => n.props.value);
+    t.deepEqual(partyAsks, ['sample co'], 'one read, for the text typed');
+    t.ok(options.includes('Customer Sample Co'), 'the matching party offered');
+    t.notOk(
+      options.includes('Alex Sample'),
+      'a party that doesn’t match isn’t'
+    );
+  } finally {
+    page.unmount();
+  }
   t.end();
 });
 
