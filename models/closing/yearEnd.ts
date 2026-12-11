@@ -56,6 +56,11 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import {
+  fiscalYearOf,
+  isFiscalYearEndOn,
+  isFiscalYearStartOn,
+} from 'models/fiscalYear';
+import {
   netAssetClass,
   reportingPack,
   US_NONPROFIT,
@@ -207,7 +212,7 @@ export async function isFiscalYearEnd(
   fyo: Fyo,
   date: string
 ): Promise<boolean> {
-  return addDays(date, 1).slice(5) === (await fiscalYearStartMonthDay(fyo));
+  return isFiscalYearEndOn(fyo, date);
 }
 
 /** The fiscal year that ends on `toDate`; refuses another date. */
@@ -223,9 +228,9 @@ export async function fiscalYearEndingOn(
       { field: 'toDate' }
     );
   }
-  const next = addDays(toDate, 1);
-  const fromDate = `${Number(next.slice(0, 4)) - 1}${next.slice(4)}`;
-  return { fromDate, toDate };
+  // core2 r163: the year's own first day (models/fiscalYear), so a stated
+  // first year of another length closes whole.
+  return { fromDate: (await fiscalYearOf(fyo, toDate)).start, toDate };
 }
 
 /* ------------------------------------------------------------------ */
@@ -998,7 +1003,7 @@ export async function isFiscalYearStart(
   fyo: Fyo,
   date: string
 ): Promise<boolean> {
-  return date.slice(5) === (await fiscalYearStartMonthDay(fyo));
+  return isFiscalYearStartOn(fyo, date);
 }
 
 interface YearStartAccounts {

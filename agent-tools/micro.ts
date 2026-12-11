@@ -25,7 +25,7 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { toCalendarDate } from 'utils/dates';
 import {
   fiscalYearStartOn,
-  nextFiscalYearStart,
+  nextFiscalYearStartOn,
   organizationTypeOn,
   typeStretchStartOn,
 } from 'models/organizationType';
@@ -95,7 +95,7 @@ export async function tt132YearsIn(
   const out: { fiscalYearStart: string; fiscalYearEnd: string }[] = [];
   let start = await fiscalYearStartOn(fyo, fromDate);
   while (start <= toDate) {
-    const next = nextFiscalYearStart(start);
+    const next = await nextFiscalYearStartOn(fyo, start);
     if (microRegimeOf(start).regime === 'TT132')
       out.push({ fiscalYearStart: start, fiscalYearEnd: addDays(next, -1) });
     if (next <= start) break;
@@ -217,7 +217,7 @@ export async function microGroupEarliestFrom(fyo: Fyo): Promise<{
   const holding = await fiscalYearStartOn(fyo, TT58_FIRST_FISCAL_YEAR_START);
   const tt58From =
     holding < TT58_FIRST_FISCAL_YEAR_START
-      ? nextFiscalYearStart(holding)
+      ? await nextFiscalYearStartOn(fyo, holding)
       : holding;
   const setup =
     toCalendarDate(
@@ -454,7 +454,7 @@ export async function microBooksOn(fyo: Fyo, day: string) {
  */
 export async function microTaxGroupSettings(fyo: Fyo, today: string) {
   const yearStart = await fiscalYearStartOn(fyo, today);
-  const nextYear = nextFiscalYearStart(yearStart);
+  const nextYear = await nextFiscalYearStartOn(fyo, yearStart);
   const microToday = (await organizationTypeOn(fyo, today)) === 'micro';
   if (!microToday && (await organizationTypeOn(fyo, nextYear)) !== 'micro')
     return {};
@@ -526,10 +526,7 @@ export async function microStatementsFiling(
   periodEnd: string
 ) {
   const { group } = await microTaxGroupOn(fyo, periodEnd);
-  const yearEnd = addDays(
-    nextFiscalYearStart(await fiscalYearStartOn(fyo, periodEnd)),
-    -1
-  );
+  const yearEnd = addDays(await nextFiscalYearStartOn(fyo, periodEnd), -1);
   const due = group?.statements?.forms.includes(form)
     ? addDays(yearEnd, group.statements.dueDays)
     : null;

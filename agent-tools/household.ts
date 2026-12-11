@@ -22,7 +22,7 @@ import { Money } from 'pesa';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   fiscalYearStartOn,
-  nextFiscalYearStart,
+  nextFiscalYearStartOn,
   organizationTypeOn,
   storedOrganizationType,
 } from 'models/organizationType';
@@ -230,7 +230,7 @@ export async function householdBooksInYear(
   Map<string, { kept: boolean; days: { from: string; to: string } | null }>
 > {
   const from = await fiscalYearStartOn(fyo, day);
-  const to = dayBefore(nextFiscalYearStart(from));
+  const to = dayBefore(await nextFiscalYearStartOn(fyo, from));
   const spans = householdStatusSpans(
     await householdTaxStatusHistory(fyo),
     from,

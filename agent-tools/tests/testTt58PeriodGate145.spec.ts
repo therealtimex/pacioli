@@ -362,6 +362,9 @@ test('item 2: one fiscal year start: the type’s fiscalYearStartOn and the clos
   const july = await company('Công ty Năm Tháng Bảy Thử', year, 'tt133');
   const settings = await july.fyo.doc.getDoc('AccountingSettings');
   await settings.setAndSync('fiscalYearStart', `${year}-07-01`);
+  // core2 r163: a July year states its end too (the year model reads the
+  // stored start..end; the start alone would state a 6-month year).
+  await settings.setAndSync('fiscalYearEnd', `${year + 1}-06-30`);
   const days = [`${year + 1}-06-30`, `${year + 1}-07-01`, `${year}-12-31`];
   const starts = [];
   for (const d of days) starts.push(await fiscalYearStartOn(july.fyo, d));

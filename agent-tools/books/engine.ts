@@ -46,6 +46,7 @@ import { companyCurrency } from '../helpers';
 import { accountRows, remarksOf, resolveAccount } from '../ledgerAccounts';
 import { addDays, moneyToString } from '../money';
 import { accountLineages, formAccountNumbers } from '../forms/validate';
+import { statedFiscalYear, yearOfStated } from 'models/fiscalYear';
 import { fiscalYearStartOf, ledgerRows } from '../tools/statements';
 import { getTrialBalance } from '../tools/trialBalance';
 import {
@@ -566,8 +567,10 @@ async function ledgerBook(
   }
 
   const fyStart = await fiscalYearStartOf(fyo, args.fromDate);
+  // core2 r163: each day's own year (models/fiscalYear), read once.
+  const stated = await statedFiscalYear(fyo);
   const quarterStart = (date: string) => {
-    const fy = fiscalYearOf(fyStart, date);
+    const fy = yearOfStated(stated, date).start;
     const months =
       (Number(date.slice(0, 4)) - Number(fy.slice(0, 4))) * 12 +
       Number(date.slice(5, 7)) -
@@ -861,13 +864,6 @@ export async function trialBalanceRows(
     credit: p(r.credit),
     closing: p(r.closingDebit).sub(r.closingCredit),
   }));
-}
-
-/** The fiscal year's start for a date, given one fiscal year's start. */
-function fiscalYearOf(fyStart: string, date: string): string {
-  const md = fyStart.slice(5);
-  const same = `${date.slice(0, 4)}-${md}`;
-  return same <= date ? same : `${Number(date.slice(0, 4)) - 1}-${md}`;
 }
 
 function addMonths(date: string, months: number): string {
