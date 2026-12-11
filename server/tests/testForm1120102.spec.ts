@@ -5340,6 +5340,285 @@ test('#102: the schema’s options are the table’s values; the small-corporati
   t.end();
 });
 
+test('#102 r159 (verifier-2’s r157 Q5 and r156 S4): a return across two carried payments takes the oldest first; after a partial declaration too', async (t) => {
+  const R_ = 'Riley (synthetic)';
+  const P = 'Dividends Payable';
+  const jeOf = async (f: Fyo, day: string) =>
+    (
+      (await f.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name'],
+        filters: { userRemark: `synthetic Journal Entry ${day}` },
+      })) as Any[]
+    )[0].name as string;
+  /** A July year from 2023: Riley paid 300 (tax year 2023) and 700 (2024). */
+  const start = async (name: string) => {
+    const F = await company(name, 'c-corp', '2023-07-01');
+    await own(F, P, 'Current Liabilities');
+    await F.doc
+      .getNewDoc(ModelNameEnum.Party, { name: R_, role: 'Both' })
+      .sync();
+    await post(F, '2023-07-02', [
+      ['Cash', 50000, 0],
+      ['Sales', 0, 50000],
+    ]);
+    await post(F, '2024-03-01', [
+      [P, 300, 0, R_],
+      ['Cash', 0, 300],
+    ]);
+    await post(F, '2025-06-20', [
+      [P, 700, 0, R_],
+      ['Cash', 0, 700],
+    ]);
+    return F;
+  };
+  const read = async (f: Fyo) => {
+    const y = await summary(f);
+    return [
+      y.scheduleM2.items
+        .filter((i: Any) => i.line === '3')
+        .map((i: Any) => [i.amount, i.note]),
+      y.scheduleM2.tie.line8,
+      y.scheduleM2.tie.difference,
+      y.scheduleM2.tie.reasons,
+    ];
+  };
+  const tail =
+    "2023's and 2024's line 5a counted it as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.";
+
+  // Q5: 500 returned takes the 300 of 2023 first, then 200 of the 700.
+  const A = await start('Synthetic Return Oldest First Corp');
+  await post(A, '2025-09-01', [
+    ['Cash', 500, 0],
+    [P, 0, 500, R_],
+  ]);
+  const [a1, a2, ar] = [
+    await jeOf(A, '2024-03-01'),
+    await jeOf(A, '2025-06-20'),
+    await jeOf(A, '2025-09-01'),
+  ];
+  t.deepEqual(
+    await read(A),
+    [
+      [
+        [
+          '500.00',
+          `500.00 of the 1,000.00 paid to ${R_} in 2023 and 2024 beyond what was declared (${a1} and ${a2}) was returned on 2025-09-01 (${ar}). ${tail}`,
+        ],
+      ],
+      '49500.00',
+      '-500.00',
+      [
+        `500.00 paid in 2024 beyond what was declared (${a2}) was counted in 2024's line 5a; the books' retained earnings fall only when it's declared.`,
+        `The 500.00 carried in line 1 closes here: it was returned on 2025-09-01 (${ar}) and is added back on line 3.`,
+      ],
+    ],
+    'Q5: line 3 500.00; line 8 49,500.00; the 500.00 left is 2024’s (the 300 of 2023 went first)'
+  );
+
+  // After a partial declaration: 400 declared, then 500 returned.
+  const B = await start('Synthetic Declared Then Returned Corp');
+  await post(B, '2025-08-01', [
+    ['Dividends Paid', 400, 0],
+    [P, 0, 400, R_],
+  ]);
+  await post(B, '2025-09-01', [
+    ['Cash', 500, 0],
+    [P, 0, 500, R_],
+  ]);
+  const [b1, b2, bd, br] = [
+    await jeOf(B, '2024-03-01'),
+    await jeOf(B, '2025-06-20'),
+    await jeOf(B, '2025-08-01'),
+    await jeOf(B, '2025-09-01'),
+  ];
+  // The declaration takes the newest first (r156): 400 of the 700. The
+  // return then takes the oldest: the 300, then 200 of the 700's 300 left.
+  t.deepEqual(
+    await read(B),
+    [
+      [
+        [
+          '500.00',
+          `500.00 of the 1,000.00 paid to ${R_} in 2023 and 2024 beyond what was declared (${b1} and ${b2}) was returned on 2025-09-01 (${br}). ${tail}`,
+        ],
+      ],
+      '49500.00',
+      '-100.00',
+      [
+        `100.00 paid in 2024 beyond what was declared (${b2}) was counted in 2024's line 5a; the books' retained earnings fall only when it's declared.`,
+        `The 900.00 carried in line 1 closes here: 400.00 was declared on 2025-08-01 (${bd}) and isn't counted again in line 5a, and 500.00 was returned on 2025-09-01 (${br}) and is added back on line 3.`,
+      ],
+    ],
+    'after a partial declaration: the 100.00 left is 2024’s; 900.00 closes (400 declared, 500 returned)'
+  );
+  t.end();
+});
+
+test('#102 r159 (verifier-2’s r158 probe W1–W7): tradeRoles by an old invoice’s own unpaid amount: a JE or credit note naming it in the year, the first and last days, the customer side', async (t) => {
+  const F = await company('Synthetic Trade Paths Corp', 'c-corp', '2025-01-01');
+  const acct = async (accountType: string) =>
+    (
+      (await F.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { accountType, isGroup: false },
+      })) as Any[]
+    )[0].name as string;
+  const ap = await acct('Payable');
+  const ar = await acct('Receivable');
+  await F.doc
+    .getNewDoc(ModelNameEnum.Item, {
+      name: 'Path Supplies (synthetic)',
+      itemType: 'Product',
+      rate: F.pesa(100),
+      incomeAccount: 'Sales',
+      expenseAccount: (
+        (await F.db.getAllRaw('Account', {
+          fields: ['name'],
+          filters: { rootType: 'Expense', isGroup: false },
+        })) as Any[]
+      )[0].name,
+    } as Any)
+    .sync();
+  const W = {
+    jeIn: 'W1 JE In Year (synthetic)',
+    cnIn: 'W2 Credit Note In Year (synthetic)',
+    cnBefore: 'W3 Credit Note Before (synthetic)',
+    payBefore: 'W4 Paid 12-31 (synthetic)',
+    payFirst: 'W5 Paid 01-01 (synthetic)',
+    cust: 'W6 Old Open Customer (synthetic)',
+    custPaid: 'W7 Customer Paid Before (synthetic)',
+  };
+  for (const name of Object.values(W))
+    await F.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await post(F, '2024-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  const inv = async (
+    schema: string,
+    party: string,
+    day: string,
+    extra: Any = {},
+    quantity = 1
+  ) => {
+    const d = F.doc.getNewDoc(schema, {
+      party,
+      account: schema === ModelNameEnum.SalesInvoice ? ar : ap,
+      date: parseCalendarDate(day),
+      ...extra,
+    } as Any);
+    await d.append('items', {
+      item: 'Path Supplies (synthetic)',
+      quantity,
+      rate: F.pesa(100),
+    } as Any);
+    await d.sync();
+    await d.submit();
+    return d.name as string;
+  };
+  const jeFor = async (party: string, name: string, day: string) => {
+    const je = F.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+      entryType: 'Journal Entry',
+      date: parseCalendarDate(day),
+      userRemark: 'synthetic settlement',
+    });
+    await je.append('accounts', {
+      account: ap,
+      debit: F.pesa(100),
+      credit: F.pesa(0),
+      party,
+      referenceType: ModelNameEnum.PurchaseInvoice,
+      referenceName: name,
+    } as Any);
+    await je.append('accounts', {
+      account: 'Cash',
+      debit: F.pesa(0),
+      credit: F.pesa(100),
+    } as Any);
+    await je.sync();
+    await je.submit();
+  };
+  const payFor = async (
+    schema: string,
+    party: string,
+    name: string,
+    day: string
+  ) => {
+    const sale = schema === ModelNameEnum.SalesInvoice;
+    const p = F.doc.getNewDoc(ModelNameEnum.Payment, {
+      party,
+      date: parseCalendarDate(day),
+      paymentType: sale ? 'Receive' : 'Pay',
+      paymentMethod: 'Cash',
+      account: sale ? ar : 'Cash',
+      paymentAccount: sale ? 'Cash' : ap,
+      amount: F.pesa(100),
+    } as Any);
+    await p.append('for', {
+      referenceType: schema,
+      referenceName: name,
+      amount: F.pesa(100),
+    } as Any);
+    await p.sync();
+    await p.submit();
+  };
+  const PI = ModelNameEnum.PurchaseInvoice;
+  const SI = ModelNameEnum.SalesInvoice;
+  await jeFor(W.jeIn, await inv(PI, W.jeIn, '2024-03-01'), '2025-02-01');
+  const cnInBill = await inv(PI, W.cnIn, '2024-03-01');
+  await inv(
+    PI,
+    W.cnIn,
+    '2025-02-01',
+    { returnAgainst: cnInBill, isReturn: true },
+    -1
+  );
+  const cnBeforeBill = await inv(PI, W.cnBefore, '2024-03-01');
+  await inv(
+    PI,
+    W.cnBefore,
+    '2024-06-01',
+    { returnAgainst: cnBeforeBill, isReturn: true },
+    -1
+  );
+  await payFor(
+    PI,
+    W.payBefore,
+    await inv(PI, W.payBefore, '2024-03-01'),
+    '2024-12-31'
+  );
+  await payFor(
+    PI,
+    W.payFirst,
+    await inv(PI, W.payFirst, '2024-03-01'),
+    '2025-01-01'
+  );
+  await inv(SI, W.cust, '2024-03-01');
+  await payFor(
+    SI,
+    W.custPaid,
+    await inv(SI, W.custPaid, '2024-03-01'),
+    '2024-11-30'
+  );
+  const span = { fromDate: '2025-01-01', toDate: '2025-12-31' };
+  const got: Record<string, unknown> = {};
+  for (const [k, p] of Object.entries(W)) got[k] = await tradeRoles(F, p, span);
+  t.deepEqual(
+    got,
+    {
+      jeIn: ['supplier'],
+      cnIn: ['supplier'],
+      cnBefore: [],
+      payBefore: [],
+      payFirst: ['supplier'],
+      cust: ['customer'],
+      custPaid: [],
+    },
+    'W1 a JE naming it in the year, W2 a credit note in the year: unpaid at the start; W3 a credit note before, W4 paid on the last day before: not; W5 paid on the first day: unpaid at the start; W6/W7 the customer side'
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   for (const f of opened) await f.close().catch(() => undefined);
   await closeCore();
