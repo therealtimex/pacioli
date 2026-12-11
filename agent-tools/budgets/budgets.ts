@@ -58,23 +58,6 @@ export function monthEnd(period: string): string {
 }
 
 /**
- * Whether from..to is one fiscal year: it starts on the company's fiscal
- * year start (month and day) and ends the day before the same date a year
- * later.
- */
-export function isFiscalYear(
-  from: string,
-  to: string,
-  fiscalYearStart: string
-): boolean {
-  if (from.slice(5) !== fiscalYearStart.slice(5)) return false;
-  const next = new Date(`${from}T00:00:00.000Z`);
-  next.setUTCFullYear(next.getUTCFullYear() + 1);
-  next.setUTCDate(next.getUTCDate() - 1);
-  return next.toISOString().slice(0, 10) === to;
-}
-
-/**
  * An annual amount spread evenly over the months at the minor unit, the
  * remainder on the last month: the parts add up to it exactly.
  */

@@ -1243,11 +1243,13 @@ export async function planYearStartOnly(
  * starts in `year` (core2 r164: the year after a first year that runs into
  * the next calendar year, models/fiscalYear), and when the balance is zero
  * and none is posted. For an opening (agent r186's TT200 opening): the
- * same rule.
+ * same rule. core2 r165 (verifier-2's r164 S4-3): or `year` as a fiscal
+ * year's first day (YYYY-MM-DD), for a calendar year where two start (a
+ * short first year and the next); null when it isn't one.
  */
 export async function yearStartTransfer(
   fyo: Fyo,
-  year: number
+  year: number | string
 ): Promise<{
   date: string;
   amount: Money;
@@ -1258,9 +1260,15 @@ export async function yearStartTransfer(
 } | null> {
   const ys = await yearStartAccounts(fyo);
   if (!ys) return null;
-  // The fiscal year holding the year's last day starts in it, or none does.
-  const date = (await fiscalYearOf(fyo, `${year}-12-31`)).start;
-  if (Number(date.slice(0, 4)) !== year) return null;
+  let date: string;
+  if (typeof year === 'string') {
+    if (!(await isFiscalYearStartOn(fyo, year))) return null;
+    date = year;
+  } else {
+    // The fiscal year holding the year's last day starts in it, or none does.
+    date = (await fiscalYearOf(fyo, `${year}-12-31`)).start;
+    if (Number(date.slice(0, 4)) !== year) return null;
+  }
   const posted = await yearStartEntryNames(fyo, { date });
   // Before that day: a posted year start is dated on it, so not in it.
   const amount = await balanceBefore(fyo, ys.from.name, date);

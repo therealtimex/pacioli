@@ -68,7 +68,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import {
   checkPeriod,
-  comparisonRange,
+  comparisonFor,
   format,
   MAX_PERIODS,
   PERIODICITY,
@@ -77,6 +77,8 @@ import {
   PL_COMPARE,
   PlCompare,
   StatementComparative,
+  StatementComparisonYear,
+  StatementNoComparison,
   StatementFigures,
   StatementPeriod,
   StatementPeriodicity,
@@ -120,22 +122,15 @@ function spansOf(from: string, to: string, months: number): Span[] {
   );
 }
 
-function comparisonOf(
+/** core2 r165: the P&L's comparison (statements.comparisonFor). */
+async function comparisonOf(
+  fyo: Fyo,
   fromDate: string,
   toDate: string,
   compare: PlCompare | undefined
 ) {
-  if (!compare) return null;
-  const cmp = comparisonRange(fromDate, toDate, compare);
-  if (cmp.toDate >= fromDate) {
-    throw fieldError(
-      'compare',
-      `${String(compare)} gives ${cmp.fromDate}..${
-        cmp.toDate
-      }, which overlaps the range; compare a range of at most a year, or use previousPeriod`
-    );
-  }
-  return cmp;
+  if (!compare) return { cmp: null };
+  return comparisonFor(fyo, fromDate, toDate, compare);
 }
 
 /* ------------------------------------------------------------------ */
@@ -278,6 +273,7 @@ interface CashFlowHead {
   source: string;
   periods: StatementPeriod[];
   comparative: StatementComparative | null;
+  noComparison?: StatementNoComparison;
 }
 
 /** get_cash_flow_statement (format json). */
@@ -342,6 +338,9 @@ export interface ChangesInEquityOpeningEntry {
 /** The changes in equity `comparative` (with compare). */
 export interface ChangesInEquityComparative extends ChangesInEquityPeriod {
   compare: PlCompare;
+  /** core2 r165: as the P&L's (the year before is a first year of another length). */
+  note?: string;
+  fiscalYear?: StatementComparisonYear;
 }
 
 /** The changes in equity `basis`. */
@@ -361,6 +360,7 @@ interface ChangesInEquityHead {
   currency: string;
   source: string;
   columns: ChangesInEquityColumn[];
+  noComparison?: StatementNoComparison;
 }
 
 /** get_changes_in_equity (format json). */
@@ -454,7 +454,7 @@ const cfInput = s.object({
   compare: s.optional(
     s.enum(
       PL_COMPARE,
-      'Add comparative columns: "previousYear" (the same dates a year earlier; the range must be at most a year) or "previousPeriod" (the period of the same length just before fromDate), in the same periodicity, as get_profit_and_loss.'
+      'Add comparative columns: "previousYear" (the same dates a year earlier; the range must be at most a year; core2 r165: a whole fiscal year compares with the whole fiscal year before it, and a whole first fiscal year that isn\'t 12 months gets none, as get_profit_and_loss) or "previousPeriod" (the period of the same length just before fromDate), in the same periodicity, as get_profit_and_loss.'
     )
   ),
   format,
@@ -473,7 +473,13 @@ export const getCashFlowStatementTool: ReadTool = {
     const months =
       periodicity === 'none' ? 0 : monthsMap[PERIODICITY[periodicity]];
     const main = spansOf(args.fromDate, args.toDate, months);
-    const cmp = comparisonOf(args.fromDate, args.toDate, args.compare);
+    const plan = await comparisonOf(
+      fyo,
+      args.fromDate,
+      args.toDate,
+      args.compare
+    );
+    const cmp = plan.cmp;
     const comp = cmp ? spansOf(cmp.fromDate, cmp.toDate, months) : [];
     if (main.length + comp.length > MAX_PERIODS) {
       throw fieldError(
@@ -517,6 +523,7 @@ export const getCashFlowStatementTool: ReadTool = {
       comparative: cmp
         ? { compare: args.compare!, ...cmp, periods: comp.map(label) }
         : null,
+      ...(plan.noComparison ? { noComparison: plan.noComparison } : {}),
     };
     const basis = {
       chart: data.classification.chart,
@@ -814,7 +821,7 @@ const ceInput = s.object({
   compare: s.optional(
     s.enum(
       PL_COMPARE,
-      'Add a comparative period: "previousYear" (the same dates a year earlier; the range must be at most a year) or "previousPeriod" (the period of the same length just before fromDate), as get_profit_and_loss.'
+      'Add a comparative period: "previousYear" (the same dates a year earlier; the range must be at most a year; core2 r165: a whole fiscal year compares with the whole fiscal year before it, and a whole first fiscal year that isn\'t 12 months gets none, as get_profit_and_loss) or "previousPeriod" (the period of the same length just before fromDate), as get_profit_and_loss.'
     )
   ),
   format,
@@ -864,10 +871,16 @@ export const getChangesInEquityTool: ReadTool = {
   async run(ctx, args: InferShape<typeof ceInput.shape>) {
     const { fyo } = ctx;
     checkPeriod('fromDate', args.fromDate, 'toDate', args.toDate);
-    const cmp = comparisonOf(args.fromDate, args.toDate, args.compare);
+    const plan = await comparisonOf(
+      fyo,
+      args.fromDate,
+      args.toDate,
+      args.compare
+    );
+    const cmp = plan.cmp;
     const spans: Span[] = [
       { fromDate: args.fromDate, toDate: args.toDate },
-      ...(cmp ? [cmp] : []),
+      ...(cmp ? [{ fromDate: cmp.fromDate, toDate: cmp.toDate }] : []),
     ];
     const { classification, periods } = await changesInEquityData(fyo, spans);
     // #48: account rows show the label (else the name), the key kept.
@@ -876,7 +889,11 @@ export const getChangesInEquityTool: ReadTool = {
     const pack = await reportingPack(fyo);
     const current = equityPeriodOut(periods[0], labels, pack);
     const comparative = cmp
-      ? { compare: args.compare!, ...equityPeriodOut(periods[1], labels, pack) }
+      ? {
+          compare: args.compare!,
+          ...equityPeriodOut(periods[1], labels, pack),
+          ...(cmp.note ? { note: cmp.note, fiscalYear: cmp.fiscalYear } : {}),
+        }
       : null;
     // #89 v2 (Product/UX S3 3): a pack company has no owner rows unless
     // one is not zero, and its columns read without before with.
@@ -899,6 +916,7 @@ export const getChangesInEquityTool: ReadTool = {
       source:
         'reports/statements/changesInEquity (live ledger rows, classification models/statements/classification); exact pesa sums',
       columns,
+      ...(plan.noComparison ? { noComparison: plan.noComparison } : {}),
     };
     const basis = {
       chart: classification.chart,
