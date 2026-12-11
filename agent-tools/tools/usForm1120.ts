@@ -430,6 +430,11 @@ export interface Form1120Summary {
       ties: boolean;
       difference: string;
       note: string;
+      /**
+       * core2 r156 (Product/UX's r155 S4, for the owner's page): the
+       * note's sentences after its opener ([] when nothing is named).
+       */
+      reasons: string[];
     };
     /**
      * core2 r139d: dividends owed at the year's start (declared before it)
@@ -1076,9 +1081,47 @@ export async function form1120Summary(
     return x.toISOString().slice(0, 10);
   };
   const carriedIn = await carriedBeyond(fyo, chart, fromDate);
-  const stillOut = (await carriedBeyond(fyo, chart, dayAfter(toDate))).filter(
-    (c) => c.date < fromDate
-  );
+  // core2 r156 (Product/UX's r155 S3-1): what is still carried at the
+  // year's end is what the year's declarations left of the payments
+  // carried in (they settle the newest first, as the items say), as far
+  // as the party is still in debit for them at the end (a return cancels
+  // the oldest first, r149).
+  const taken = new Map<string, bigint>();
+  for (const m of moves)
+    if (m.kind === 'earlier')
+      for (const e of m.countedEarlier ?? []) {
+        const k = `${m.party ?? ''}|${e.referenceName}`;
+        taken.set(k, (taken.get(k) ?? 0n) + toCents(e.amount));
+      }
+  const endDebit = new Map<string, bigint>();
+  for (const c of await carriedBeyond(fyo, chart, dayAfter(toDate)))
+    if (c.date < fromDate)
+      endDebit.set(
+        `${c.account}|${c.party}`,
+        (endDebit.get(`${c.account}|${c.party}`) ?? 0n) + c.amount
+      );
+  const stillOut: typeof carriedIn = [];
+  for (const key of new Set(carriedIn.map((c) => `${c.account}|${c.party}`))) {
+    const left = carriedIn
+      .filter((c) => `${c.account}|${c.party}` === key)
+      .map((c) => {
+        const k = `${c.party}|${c.referenceName}`;
+        const x = taken.get(k) ?? 0n;
+        const t = x < c.amount ? x : c.amount;
+        taken.set(k, x - t);
+        return { ...c, amount: c.amount - t };
+      })
+      .filter((c) => c.amount > 0n);
+    // newest first: trim the oldest (the list's end) down to the end debit.
+    let over =
+      left.reduce((t, c) => t + c.amount, 0n) - (endDebit.get(key) ?? 0n);
+    for (let i = left.length - 1; i >= 0 && over > 0n; i--) {
+      const t = left[i].amount < over ? left[i].amount : over;
+      left[i] = { ...left[i], amount: left[i].amount - t };
+      over -= t;
+    }
+    stillOut.push(...left.filter((c) => c.amount > 0n));
+  }
   const sumOf = (cs: { amount: bigint }[]) =>
     cs.reduce((t, c) => t + c.amount, 0n);
   /** "1,000.00 paid in 2025 beyond what was declared (JV-…) was counted in 2025's line 5a" */
@@ -1140,7 +1183,7 @@ export async function form1120Summary(
       : `Part of it: ${less.join(' ')}`;
     return {
       named: less.length > 0,
-      words: [lead, closes].filter(Boolean).join(' '),
+      reasons: [lead, closes].filter(Boolean),
     };
   };
   for (const m of moves) {
@@ -1242,6 +1285,7 @@ export async function form1120Summary(
   const m2l4 = m2l1 + netIncome + m('3');
   const m2l7 = m('5a') + m('5b') + m('5c') + m('6');
   const m2l8 = m2l4 - m2l7;
+  const m2Tie = tieWords(m2l8 - l25.end);
   const m2Amounts: Record<string, bigint> = {
     '1': m2l1,
     '2': netIncome,
@@ -1709,17 +1753,13 @@ export async function form1120Summary(
         difference: fromCents(m2l8 - l25.end),
         // core2 r154 (Product/UX's r153 S4): with a difference named, the
         // opener says what line 8 should be, not what it is.
-        note: (() => {
-          const { named, words } = tieWords(m2l8 - l25.end);
-          return [
-            named
-              ? 'Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced.'
-              : 'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
-            words,
-          ]
-            .filter(Boolean)
-            .join(' ');
-        })(),
+        note: [
+          m2Tie.named
+            ? 'Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced.'
+            : 'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
+          ...m2Tie.reasons,
+        ].join(' '),
+        reasons: m2Tie.reasons,
       },
       paidFromLastYear: {
         payments: fromLastYear,

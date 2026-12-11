@@ -2952,6 +2952,110 @@ test('#102 part 2 (r155; Product/UX’s (a)): M-2 line 1 continues last year’s
   t.end();
 });
 
+test('#102 part 2 (r156; Product/UX’s r155 S3-1, S4s): still carried is what the declarations left; property says 5c; tie.reasons', async (t) => {
+  const R_ = 'Riley (synthetic)';
+  const P = 'Dividends Payable';
+  const jeOf = async (f: Fyo, day: string) =>
+    (
+      (await f.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name'],
+        filters: { userRemark: `synthetic Journal Entry ${day}` },
+      })) as Any[]
+    )[0].name as string;
+  const start = async (name: string) => {
+    const F = await company(name, 'c-corp', '2025-07-01');
+    await own(F, P, 'Current Liabilities');
+    await F.doc
+      .getNewDoc(ModelNameEnum.Party, { name: R_, role: 'Both' })
+      .sync();
+    await post(F, '2025-06-02', [
+      ['Cash', 50000, 0],
+      ['Sales', 0, 50000],
+    ]);
+    return F;
+  };
+  const named =
+    'Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced.';
+
+  // S3-1: 400 on 06-10, 600 on 06-20 (tax year 2024); 600 declared 08-01.
+  const F = await start('Synthetic Still Carried Corp');
+  await post(F, '2025-06-10', [
+    [P, 400, 0, R_],
+    ['Cash', 0, 400],
+  ]);
+  await post(F, '2025-06-20', [
+    [P, 600, 0, R_],
+    ['Cash', 0, 600],
+  ]);
+  await post(F, '2025-08-01', [
+    ['Dividends Paid', 600, 0],
+    [P, 0, 600, R_],
+  ]);
+  const [a, b, d] = [
+    await jeOf(F, '2025-06-10'),
+    await jeOf(F, '2025-06-20'),
+    await jeOf(F, '2025-08-01'),
+  ];
+  const y = await summary(F);
+  const reasons = [
+    `Line 8 is 400.00 less than Schedule L line 25: 400.00 paid in 2024 beyond what was declared (${a}) was counted in 2024's line 5a; the books' retained earnings fall only when it's declared.`,
+    `The 600.00 carried in line 1 closes here: it was declared on 2025-08-01 (${d}) and isn't counted again in line 5a.`,
+  ];
+  t.deepEqual(
+    [
+      y.scheduleM2.items
+        .filter((i: Any) => i.date === '2025-08-01')
+        .map((i: Any) => i.note),
+      y.scheduleM2.lines.find((l: Any) => l.line === '1').note,
+      y.scheduleM2.tie.difference,
+      y.scheduleM2.tie.reasons,
+      y.scheduleM2.tie.note,
+    ],
+    [
+      [
+        `${R_}: 600.00 declared 2025-08-01 was paid on 2025-06-20 and counted in 2024's line 5a: not counted again.`,
+      ],
+      `Line 1 is 2024's line 8, 1,000.00 less than the books' retained earnings at the year's start (Schedule L line 25): 1,000.00 paid in 2024 beyond what was declared (${a} and ${b}) was counted in 2024's line 5a, and the books' retained earnings fall only when it's declared.`,
+      '-400.00',
+      reasons,
+      [named, ...reasons].join(' '),
+    ],
+    'the 600 declared settles 06-20 (the item); the 400 still carried is 06-10 (the tie); reasons are the note after its opener'
+  );
+
+  // S4: paid in property, not declared: 5c, in line 1’s note and the tie.
+  const G = await start('Synthetic Carried Property Corp');
+  await own(G, 'Artwork (synthetic)', 'Current Assets');
+  await post(G, '2025-06-03', [
+    ['Artwork (synthetic)', 1000, 0],
+    ['Cash', 0, 1000],
+  ]);
+  await post(G, '2025-06-20', [
+    [P, 1000, 0, R_],
+    ['Artwork (synthetic)', 0, 1000],
+  ]);
+  const g = await jeOf(G, '2025-06-20');
+  const z = await summary(G);
+  t.deepEqual(
+    [
+      z.scheduleM2.lines.find((l: Any) => l.line === '1').note,
+      z.scheduleM2.tie.reasons,
+    ],
+    [
+      `Line 1 is 2024's line 8, 1,000.00 less than the books' retained earnings at the year's start (Schedule L line 25): 1,000.00 paid in 2024 beyond what was declared (${g}) was counted in 2024's line 5c, and the books' retained earnings fall only when it's declared.`,
+      [
+        `Line 8 is 1,000.00 less than Schedule L line 25: 1,000.00 paid in 2024 beyond what was declared (${g}) was counted in 2024's line 5c; the books' retained earnings fall only when it's declared.`,
+      ],
+    ],
+    'property carried: line 5c'
+  );
+  const tiedReasons = (
+    await summary(await start('Synthetic Nothing Carried Corp'))
+  ).scheduleM2.tie.reasons;
+  t.deepEqual(tiedReasons, [], 'nothing named: no reasons');
+  t.end();
+});
+
 test('#102 part 2 (r154; verifier-2’s r153 S4s E1/E2): the carried payments cited newest first, dated oldest first; one on the year’s first day is the year’s own', async (t) => {
   const R_ = 'Riley (synthetic)';
   const B_ = 'Blair (synthetic)';
