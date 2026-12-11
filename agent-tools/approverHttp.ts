@@ -675,6 +675,9 @@ const INBOX_STATUSES = [
   'partly-posted',
   'unused',
   'stale',
+  // core r128 (Product/UX S4 on ui r167): stale only through a year-end
+  // close (outOfDateOnly); "stale" (Changed since request) leaves it out.
+  'out-of-date',
   'unverifiable',
   'asked-again',
   'lapsed',
@@ -695,14 +698,42 @@ const ASKED_AGAIN_OVER = ['pending', 'approved', 'stale', 'unverifiable'];
  * newer request for the same document took over a state that still waited
  * or could post. The same rule as ui/src/lib/statusShown.ts.
  */
-export function shownStatusOf(r: {
+export function shownStatusOf(r: StaleWhy & {
   status: string;
   effectiveStatus?: string;
   askedAgainAs?: string | null;
 }): string {
   const e = r.effectiveStatus;
   const s = e && e !== r.status ? e : r.status;
-  return r.askedAgainAs && ASKED_AGAIN_OVER.includes(s) ? 'asked-again' : s;
+  if (r.askedAgainAs && ASKED_AGAIN_OVER.includes(s)) return 'asked-again';
+  return s === 'stale' && outOfDateOnly(r) ? 'out-of-date' : s;
+}
+
+/** What a view says about why it's stale (viewTypes.ts). */
+interface StaleWhy {
+  current?: boolean | null;
+  postsDifferently?: boolean | null;
+  pricingDrift?: string[];
+  closingStale?: unknown;
+  notCurrent?: { status: string }[];
+}
+
+/**
+ * core r128 (Product/UX S4 on ui r167): stale only through a year-end
+ * close gone out of date (core r125/r126): a single whose draft still
+ * matches, posts the same and kept its prices, with `closingStale`; a
+ * batch whose every out-of-date item is a close ('close out of date',
+ * core r125b). Anything else stale is "Changed since request".
+ */
+export function outOfDateOnly(r: StaleWhy): boolean {
+  if (r.notCurrent?.length)
+    return r.notCurrent.every((i) => i.status === 'close out of date');
+  return (
+    !!r.closingStale &&
+    r.current !== false &&
+    !r.postsDifferently &&
+    !r.pricingDrift?.length
+  );
 }
 
 const allSpec = s.object({
