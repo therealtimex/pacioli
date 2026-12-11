@@ -310,7 +310,8 @@ const LINK = '\u0001';
 /**
  * ui r158b (Product/UX words-r158b S4-2): the words around "in Settings" in
  * the way out, so the owner's "in Settings" is the link to the e-invoice
- * card; null when the way out has no Settings step.
+ * card; null when the way out has no Settings step. Read with a space
+ * between each part, they are the words.
  */
 export function noSymbolLinkParts(
   e: HeldEntry,
@@ -319,10 +320,13 @@ export function noSymbolLinkParts(
   if (!noSymbolSettingsStep(e)) return null;
   const parts = heldWords(e, t, LINK).split(LINK);
   if (parts.length !== 2) return null;
+  // The punctuation right after "in Settings" goes with the link, so the
+  // page puts a real space on each side (testDesign: no text glued to it).
+  const glued = /^\S*/.exec(parts[1])?.[0] ?? '';
   return {
-    before: parts[0],
-    link: t('einv.noSymbol.inSettings'),
-    after: parts[1],
+    before: parts[0].trimEnd(),
+    link: t('einv.noSymbol.inSettings') + glued,
+    after: parts[1].slice(glued.length).trimStart(),
   };
 }
 
@@ -353,17 +357,15 @@ function heldWords(
     const next =
       e.nextSymbol && year
         ? [
-            t(
-              credit ? 'einv.noSymbol.nextCreditNote' : 'einv.noSymbol.next',
-              { symbol: e.nextSymbol, year }
-            ),
+            t(credit ? 'einv.noSymbol.nextCreditNote' : 'einv.noSymbol.next', {
+              symbol: e.nextSymbol,
+              year,
+            }),
           ]
         : [];
-    return [
-      head,
-      t('einv.noSymbol.wayOutNoSettings', { redo }),
-      ...next,
-    ].join(' ');
+    return [head, t('einv.noSymbol.wayOutNoSettings', { redo }), ...next].join(
+      ' '
+    );
   }
   const issues = e.symbolIssues ?? [];
   const faults = HELD_FAULTS.filter((f) => issues.includes(f))

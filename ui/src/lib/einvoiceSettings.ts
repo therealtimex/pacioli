@@ -152,9 +152,10 @@ export function readLines(s: EInvoiceSettings, t: T): string[] {
     if (!tp && !sr) return [t('einvSettings.read.noneOn')];
     if (!sr)
       return [
-        [t('einvSettings.read.templateOnlyOn', { template: tp! }), ...said].join(
-          ' '
-        ),
+        [
+          t('einvSettings.read.templateOnlyOn', { template: tp! }),
+          ...said,
+        ].join(' '),
       ];
     if (!tp)
       return [
@@ -197,8 +198,8 @@ export function formPair(template: string, series: string) {
  * Above Save, while e-invoicing is on (Product/UX r158 S2, from
  * einvoiceBlock.ts: a posted invoice keeps its snapshot's pair; an approved
  * draft's snapshot changes at posting, so its approval goes stale): what a
- * change means for invoices; '' when off, unchanged or both cleared (the
- * core says what clearing while on does). The new symbol isn't worked out
+ * change means for invoices; '' when off, unchanged, or cleared or
+ * half-filled (the core refuses that while on, and says why). The new symbol isn't worked out
  * here: the core says it once saved.
  */
 export function beforeSaveLine(
@@ -209,7 +210,8 @@ export function beforeSaveLine(
 ): string {
   if (now.einvoicing !== 'on') return '';
   const p = formPair(template, series);
-  if (!p.template && !p.series) return '';
+  // Cleared or half-filled while on: the core refuses it and says why.
+  if (!p.template || !p.series) return '';
   if (p.template === text(now.template) && p.series === text(now.series))
     return '';
   // ui r158b (Product/UX r158 S3-3): from no symbol to a pair, invoices held
@@ -289,16 +291,16 @@ export function einvoiceRefusal(
         i === TEMPLATE_MISSING
           ? t('einvSettings.refused.templateMissing')
           : i === SERIES_MISSING
-            ? t('einvSettings.refused.seriesMissing')
-            : i === 'EINVOICE_TEMPLATE_INVALID'
-              ? t('einvSettings.refused.templateInvalid', { template: tp })
-              : i === 'EINVOICE_TEMPLATE_DIGIT'
-                ? t('einvSettings.refused.templateDigit', {
-                    series: sr,
-                    digit: sr.slice(0, 1),
-                    template: tp,
-                  })
-                : t('einvSettings.refused.seriesLength', { series: sr })
+          ? t('einvSettings.refused.seriesMissing')
+          : i === 'EINVOICE_TEMPLATE_INVALID'
+          ? t('einvSettings.refused.templateInvalid', { template: tp })
+          : i === 'EINVOICE_TEMPLATE_DIGIT'
+          ? t('einvSettings.refused.templateDigit', {
+              series: sr,
+              digit: sr.slice(0, 1),
+              template: tp,
+            })
+          : t('einvSettings.refused.seriesLength', { series: sr })
       );
   return [...words, nothing].join(' ');
 }

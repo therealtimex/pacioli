@@ -182,13 +182,17 @@ async function save() {
             :aria-invalid="refused === 'series'"
             data-test="einv-settings-series"
           />
-          <HelpText id="einv-settings-series-help">{{
-            `${t('einvSettings.form.seriesHelp')} ${t(
-              settings.einvoicing === 'on'
-                ? 'einvSettings.form.bothNeededOn'
-                : 'einvSettings.form.clearOff'
-            )}`
-          }}</HelpText>
+          <HelpText
+            id="einv-settings-series-help"
+            data-test="einv-settings-series-help"
+            >{{
+              `${t('einvSettings.form.seriesHelp')} ${t(
+                settings.einvoicing === 'on'
+                  ? 'einvSettings.form.bothNeededOn'
+                  : 'einvSettings.form.clearOff'
+              )}`
+            }}</HelpText
+          >
         </div>
         <div class="space-y-1">
           <Label for="einv-settings-reason">{{

@@ -210,13 +210,14 @@ const eventWords = (ev: string) => words(eventKey(ev), ev);
         :data-reason="e.reason"
       >
         <template v-if="linkParts"
-          >{{ linkParts.before
-          }}<RouterLink
+          >{{ linkParts.before }}
+          <RouterLink
             to="/settings?focus=einvoice"
             class="link"
             data-test="einvoice-reason-settings"
             >{{ linkParts.link }}</RouterLink
-          >{{ linkParts.after }}</template
+          >
+          {{ linkParts.after }}</template
         >
         <template v-else>{{ reasonWords }}</template>
       </p>

@@ -69,13 +69,14 @@ const number = computed(() =>
       }}</span>
     </div>
     <p v-if="linkParts" data-test="doc-einvoice-reason">
-      {{ linkParts.before
-      }}<RouterLink
+      {{ linkParts.before }}
+      <RouterLink
         to="/settings?focus=einvoice"
         class="link"
         data-test="doc-einvoice-settings"
         >{{ linkParts.link }}</RouterLink
-      >{{ linkParts.after }}
+      >
+      {{ linkParts.after }}
     </p>
     <p v-else-if="reasonWords" data-test="doc-einvoice-reason">
       {{ reasonWords }}
