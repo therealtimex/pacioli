@@ -453,7 +453,11 @@ export async function usForm940Preview(
       diverted
         .filter((v) => v.year === e.year)
         .reduce((sum, v) => sum + v.amount, 0n) - took;
-    if (e.shortfall > 0n && took > 0n && l14 > 0n)
+    // core r111 (core-verify r72 S4-2): a year whose shares all found no
+    // quarter (an older year's took what the quarters owed) is named too,
+    // with the rest alone. Reached with two earlier years in the rates
+    // table; with one, a balance due leaves a quarter owing for its first.
+    if (e.shortfall > 0n && took + rest > 0n && l14 > 0n)
       n.add(
         'f940_earlier_year_first',
         {
@@ -475,18 +479,24 @@ export async function usForm940Preview(
                 e.due
               })`
             : ''
-        }. FUTA is paid oldest first, so ${toAmount(
-          took
-        )} of the deposits made from ${from} went to ${
-          e.year
-        } before this year, ${
-          rest > 0n
-            ? `and ${toAmount(rest)} more went to ${e.year} beyond what ${
+        }. FUTA is paid oldest first, so ${
+          took === 0n
+            ? `${toAmount(rest)} of the deposits made from ${from} went to ${
+                e.year
+              } beyond what ${
                 q.year
-              }'s quarters owe; line 13 here is lower by ${toAmount(
-                took + rest
-              )} in all`
-            : 'and line 13 here is lower by as much'
+              }'s quarters owe, and line 13 here is lower by as much`
+            : `${toAmount(took)} of the deposits made from ${from} went to ${
+                e.year
+              } before this year, ${
+                rest > 0n
+                  ? `and ${toAmount(rest)} more went to ${e.year} beyond what ${
+                      q.year
+                    }'s quarters owe; line 13 here is lower by ${toAmount(
+                      took + rest
+                    )} in all`
+                  : 'and line 13 here is lower by as much'
+              }`
         }. If ${
           e.year
         }'s was paid outside FUTA Payable, record that payment against FUTA Payable and line 13 here rises by it.`

@@ -130,8 +130,8 @@ async function distributionLine(
     throw new JournalPartyError(
       'JOURNAL_PARTY_NOT_ALLOWED',
       `${label}: a distribution names a shareholder, and ${party} holds no ` +
-        `shares on ${day} as recorded. The owner records their shares in ` +
-        `Settings first, or name the shareholder of that day.`,
+        `shares on ${day} as recorded. Have the owner record their shares ` +
+        `in Settings first, or name the shareholder of that day.`,
       'NOT_A_SHAREHOLDER'
     );
   }

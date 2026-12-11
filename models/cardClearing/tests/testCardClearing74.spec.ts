@@ -312,24 +312,24 @@ test('a second processor: its own clearing account, the same fee account', async
       usB.fees.created,
     ],
     [
-      '1128-02 - Tiền thẻ đang chuyển (Card (Processor B))',
+      '1128-02 - Tiền thẻ đang chuyển: Processor B',
       '1128-02',
       '6421 - Chi phí bán hàng',
       {
         name: b,
-        account: '1128-02 - Tiền thẻ đang chuyển (Card (Processor B))',
+        account: '1128-02 - Tiền thẻ đang chuyển: Processor B',
         created: true,
         onClearing: true,
       },
-      'Card Clearing (Card (Processor B))',
+      'Card Clearing: Processor B',
       false,
     ],
-    'VN: 1128-02 under 112; Standard: "Card Clearing (…)"; the fee account shared'
+    'VN: 1128-02 under 112; Standard: "Card Clearing: Processor B" (agent r205: no brackets in brackets); the fee account shared'
   );
   const vnB2 = await ensureCardClearingAccounts(vn, b);
   t.deepEqual(
     [vnB2.clearing.created, vnB2.clearing.name, vnB2.method.created],
-    [false, '1128-02 - Tiền thẻ đang chuyển (Card (Processor B))', false],
+    [false, '1128-02 - Tiền thẻ đang chuyển: Processor B', false],
     'asked again: used, not 1128-03'
   );
   t.deepEqual(
@@ -637,6 +637,65 @@ test('US nonprofit with card clearing on: Form 990 Part IX puts 6210 on 24e (man
     ],
     ['6210', [], ['1000.00', '1000.00'], '0.00', true],
     '6210 on 24e in the management column; unmappedToLine empty; not on 11g; the check ties'
+  );
+  t.end();
+});
+
+test('agent r205 (Product/UX r157 S4): an account made before with brackets in brackets is found and kept; any other method name follows the label', async (t) => {
+  const us = await company('United States', 'c-corp');
+  await ensureCardClearingAccounts(us);
+  const parent = (await us.getValue(
+    'Account',
+    'Card Clearing',
+    'parentAccount'
+  )) as string;
+  await us.doc
+    .getNewDoc('Account', {
+      name: 'Card Clearing (Card (Processor B))',
+      parentAccount: parent,
+      rootType: 'Asset',
+      accountType: 'Bank',
+      isGroup: false,
+    })
+    .sync();
+  const old = await ensureCardClearingAccounts(us, 'Card (Processor B)');
+  t.deepEqual(
+    [
+      old.clearing.name,
+      old.clearing.created,
+      await us.db.exists('Account', 'Card Clearing: Processor B'),
+    ],
+    ['Card Clearing (Card (Processor B))', false, false],
+    'Standard chart: the old name is used, not renamed, and no second account is made'
+  );
+  const visa = await ensureCardClearingAccounts(us, 'Visa');
+  t.deepEqual(
+    [visa.clearing.name, visa.clearing.created],
+    ['Card Clearing: Visa', true],
+    'a method not named "Card (…)": "Card Clearing: Visa"'
+  );
+
+  const vn = await company('Vietnam', 'tt133');
+  const first = await ensureCardClearingAccounts(vn);
+  await vn.doc
+    .getNewDoc('Account', {
+      name: '1128-02 - Tiền thẻ đang chuyển (Card (Processor B))',
+      accountNumber: '1128-02',
+      parentAccount: (await vn.getValue(
+        'Account',
+        first.clearing.name,
+        'parentAccount'
+      )) as string,
+      rootType: 'Asset',
+      accountType: 'Bank',
+      isGroup: false,
+    })
+    .sync();
+  const vnOld = await ensureCardClearingAccounts(vn, 'Card (Processor B)');
+  t.deepEqual(
+    [vnOld.clearing.name, vnOld.clearing.accountNumber, vnOld.clearing.created],
+    ['1128-02 - Tiền thẻ đang chuyển (Card (Processor B))', '1128-02', false],
+    'numbered chart: the old 1128-02 is used as it is named, not 1128-03'
   );
   t.end();
 });
