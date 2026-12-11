@@ -1084,6 +1084,23 @@ export async function assertCloseCurrent(doc: Doc): Promise<void> {
 }
 
 /**
+ * What posting (JournalEntry.beforeSubmit) checks of a year-end closing
+ * entry, in its order; it throws posting's ClosingError. agent r216 (lead):
+ * discard_draft asks the very same check, so an approved approval of a
+ * closing draft posting would refuse doesn't block its discard.
+ */
+export async function assertClosingPostable(doc: Doc): Promise<void> {
+  // core r100: a VN year start moves 4212's balance as it stands.
+  await assertYearStartPostable(doc);
+  // #100 P2: a partnership's close posts at the split as it is.
+  await assertPartnershipClosePostable(doc);
+  // core r124: a year-end close posts only while it closes the year as
+  // it is (an entry posted or cancelled since makes it stale); after the
+  // partnership's own checks, whose words are more particular.
+  await assertCloseCurrent(doc);
+}
+
+/**
  * core r125 (#118): what posting would refuse a year-end close for now,
  * as the Approvals page and the decision say it: the partnership's split
  * (its check runs first, as at posting), then each account's year (r124).
@@ -1092,15 +1109,22 @@ export async function assertCloseCurrent(doc: Doc): Promise<void> {
  */
 export async function closeStaleness(
   doc: Doc,
-  options: { asUnit?: boolean } = {}
+  options: { asUnit?: boolean; yearStartResult?: boolean } = {}
 ): Promise<ClosingStale | null> {
   if (doc.entryType !== CLOSING_ENTRY_TYPE) return null;
   const own = await ownStaleness(doc);
-  if (own || !options.asUnit) return own;
-  // core2 r170: a Vietnamese close as one unit (a single approval's view,
-  // the Approvals lists, and the decision; posting and a batch judge each
-  // entry alone).
+  if (own || !(options.asUnit || options.yearStartResult)) return own;
   const drafts = await vnCloseDrafts(doc);
+  // core2 r170b (Product/UX, PRODUCTUX-r170-approved.md): the year start
+  // moves the result's amount out of 4212, so while the result's draft is
+  // out of date it can't post either. It reads the result's staleness as
+  // its own, pending (asUnit) or approved (yearStartResult), naming it.
+  const result = await yearStartsResult(doc, drafts);
+  if (result || !options.asUnit) return result;
+  // core2 r170: a Vietnamese close as one unit, for a pending approval (a
+  // single approval's view, the Approvals lists, and the decision; core2
+  // r170b: an approved one reads only its own, as posting and a batch
+  // judge each entry alone).
   for (const d of drafts ?? []) {
     if (d.name === doc.name || d.entry === 'yearStart') continue;
     const other = await doc.fyo.doc.getDoc(ModelNameEnum.JournalEntry, d.name);
@@ -1109,6 +1133,27 @@ export async function closeStaleness(
       return { ...stale, otherEntry: { name: d.name, entry: d.entry } };
   }
   return null;
+}
+
+/**
+ * core2 r170b: when `doc` is the year start of a Vietnamese close whose
+ * result draft is out of date, that staleness, naming the result; else
+ * null.
+ */
+async function yearStartsResult(
+  doc: Doc,
+  drafts: VnCloseDraft[] | null
+): Promise<ClosingStale | null> {
+  if (drafts?.find((d) => d.name === doc.name)?.entry !== 'yearStart')
+    return null;
+  const result = drafts.find((d) => d.entry === 'result');
+  if (!result) return null;
+  const stale = await ownStaleness(
+    await doc.fyo.doc.getDoc(ModelNameEnum.JournalEntry, result.name)
+  );
+  return stale
+    ? { ...stale, otherEntry: { name: result.name, entry: 'result' } }
+    : null;
 }
 
 async function ownStaleness(doc: Doc): Promise<ClosingStale | null> {
@@ -1573,11 +1618,49 @@ export async function assertYearStartPostable(doc: Doc): Promise<void> {
   const moved = movedOutOf4212(doc, ys.from.name, fyo);
   const earlier = await missingYearStarts(fyo, { before: date });
   if (!moved.eq(balance) || earlier.length) {
+    // core2 r170b (Product/UX words-r173; agent-dev's r216 S4): while the
+    // year's result is still a draft, nothing posted to 4212: say so. Out
+    // of date, in Product/UX's split sentence; current, it posts first
+    // (Product/UX words-core2-r170b).
+    const drafts = await vnCloseDrafts(doc);
+    const waiting = await yearStartsResult(doc, drafts);
+    const result =
+      drafts?.find((d) => d.name === doc.name)?.entry === 'yearStart'
+        ? drafts.find((d) => d.entry === 'result')
+        : undefined;
+    if (!waiting && result)
+      throw new ClosingError(
+        'CLOSING_YEAR_START_STALE',
+        `Year-end close ${String(
+          doc.name
+        )} can't be posted yet: it moves the result of ${
+          result.name
+        }, which isn't posted. Post ${result.name} first, then ${String(
+          doc.name
+        )}. Nothing was posted.`,
+        { field: 'name', otherEntry: { name: result.name, entry: 'result' } }
+      );
+    if (waiting?.otherEntry)
+      throw new ClosingError(
+        'CLOSING_YEAR_START_STALE',
+        `Year-end close ${String(
+          doc.name
+        )} won't post. It moves the result of ${
+          waiting.otherEntry.name
+        }, which is out of date: ${waiting.since}. Nothing was posted.`,
+        {
+          field: 'name',
+          since: waiting.since,
+          otherEntry: waiting.otherEntry,
+        }
+      );
     throw new ClosingError(
       'CLOSING_YEAR_START_STALE',
-      `Year start ${String(
-        doc.name
-      )} moves ${moved.toString()} out of 4212, but 4212 stands at ${balance.toString()} before ${date}${
+      `Year start ${String(doc.name)} moves ${formatOwnerAmount(
+        BigInt(moved.mul(100).round(0))
+      )} out of 4212, but 4212 stands at ${formatOwnerAmount(
+        BigInt(balance.mul(100).round(0))
+      )} before ${date}${
         earlier.length
           ? `, and an earlier year start is missing (${earlier
               .map((m) => m.date)
