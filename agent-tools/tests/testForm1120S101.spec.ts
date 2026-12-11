@@ -35,6 +35,8 @@ import usAccount from 'schemas/regional/us/Account.json';
 import { handleApprovalsRequest, VIEWER_VIEWS } from '../approverHttp';
 import { handleViewRequest, VIEW_ROUTES } from '../viewHttp';
 import { invokeAgentTool } from '../invoke';
+import { runInCompany } from '../companyContext';
+import { makeCredential } from 'server/credentials';
 import { aaaFor, aaaLines } from '../tools/usForm1120S';
 import { organizationTypeHistory } from 'models/organizationType';
 
@@ -1545,6 +1547,28 @@ test('GET /api/view/form-1120s-summary, as the Form 1120’s (tools r154, the le
     const none = await view(E, { taxYear: '2025' }, null);
     const bad = await view(E, { taxYear: '25' });
     const c = await view(F, { taxYear: '2025' });
+    // tools r178 (verifier-2 r170 S4-1, its 1120-S half): a viewer's own
+    // read, not only the list: the same answer as the owner's.
+    const asViewer = await runInCompany(
+      {
+        id: 'main',
+        fyo: () => E,
+        approverToken: () => APPROVER_TOKEN,
+        agentToken: () => AGENT,
+      },
+      async () => {
+        const made = await makeCredential(
+          E,
+          { kind: 'viewer', fullName: 'Viewer (synthetic)' },
+          {
+            approverId: 'Owner (synthetic)',
+            approverKind: 'human',
+            reason: 'r178 test',
+          }
+        );
+        return view(E, { taxYear: '2025' }, made.token);
+      }
+    );
     t.deepEqual(
       [
         [json.status ?? 200, csv.status ?? 200],
@@ -1554,6 +1578,7 @@ test('GET /api/view/form-1120s-summary, as the Form 1120’s (tools r154, the le
         String(csv.payload.form1120s.csv).split('\n').slice(0, 2),
         [agent.status, agent.payload.code],
         none.status,
+        [asViewer.status ?? 200, asViewer.payload],
         [bad.status, bad.payload.details?.field],
         [c.status, c.payload.details?.reason],
         (VIEW_ROUTES as readonly string[]).includes('form-1120s-summary'),
@@ -1567,6 +1592,7 @@ test('GET /api/view/form-1120s-summary, as the Form 1120’s (tools r154, the le
         toolCsv.split('\n').slice(0, 2),
         [403, 'FORBIDDEN'],
         401,
+        [200, json.payload],
         [400, 'taxYear'],
         [422, 'FORM_1120S_NOT_AN_S_CORPORATION'],
         true,
