@@ -123,10 +123,11 @@
 # r157); 391 with testEInvoiceSettings114 (#114, agent r205); 392 with
 # testVnYearStartTypes111 (#110, core r111); 393 with testUiR158 (issue
 # 114, ui r158); 394 with it and testEInvoiceConformance (issue 114,
-# tools r155/r156) together (ui r158a).
+# tools r155/r156) together (ui r158a); 395 with testEInvoiceYearSymbol113
+# (issue 114, core r113) as well (ui r158b).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=394
+MIN_SPEC_FILES=395
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
