@@ -635,6 +635,11 @@ test('R, the AAA rolled forward: unknown until stated, then 2025’s line 8 open
     ],
     'no earlier year in the books: line 1 unknown, never guessed'
   );
+  t.match(
+    before.checks.find((c: Any) => c.check === 'out-of-proportion').note,
+    /^The year's distributions to named shareholders are 4,000\.00;/,
+    'grouped in words (verifier-2 r158 S4-1)'
+  );
   t.equal(before.k1, null, 'no shareholders recorded: no K-1s');
   t.match(before.k1Note, /No shareholders are recorded/, before.k1Note);
   t.match(

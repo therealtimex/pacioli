@@ -288,6 +288,12 @@ export interface EquityMovement {
    * side (outside the given accounts), by name; [] for an internal move.
    */
   against: string[];
+  /**
+   * core2 r146c (for tools r161b; Product/UX's r161 S2-1): this movement is
+   * a payment naming the party beyond what was declared to them, not a
+   * declaration; `referenceName` and `date` are that payment's.
+   */
+  paidBeyond?: true;
 }
 
 type Settle = 'lcash' | 'lproperty' | 'open';
@@ -552,13 +558,17 @@ async function settlementPlan(
   };
   for (const [account, ds] of decls) {
     const q = chunks.get(account) ?? [];
-    // Named settlements to their own party's declarations first.
-    for (const c of q)
-      if (c.party)
-        for (const d of ds) {
-          if (c.left <= 0n) break;
-          if (d.party === c.party) take(d, c);
-        }
+    // Named settlements to their own party's declarations first: those
+    // declared by the payment's day, then (paid ahead) later ones. core2
+    // r146c (Product/UX's r161 S2-1): so what a payment paid beyond what
+    // was declared to them by its day is that payment's, oldest first.
+    for (const ahead of [false, true])
+      for (const c of q)
+        if (c.party)
+          for (const d of ds) {
+            if (c.left <= 0n) break;
+            if (d.party === c.party && (ahead || d.date <= c.date)) take(d, c);
+          }
     for (const d of ds)
       for (const c of q)
         if (c.left > 0n && (!d.party || !c.party || c.party === d.party))
@@ -573,26 +583,23 @@ async function settlementPlan(
     for (const c of q)
       if (c.party && c.left > 0n) left.push({ account, chunk: c });
   }
-  // core2 r146b (verifier-2 r146 S1-1): only on a liability distributions
-  // go through (a Payable- or Tax-type account only when named for them:
-  // a supplier's or tax payment is never one), and only as far as that
-  // party's side of it is in debit by the day paid, so a payment of what
-  // was owed them on it otherwise (a supplier's bill, a loan) is not.
+  // core2 r146b (verifier-2 r146 S1-1), r147 (Product/UX's ruling on
+  // verifier-2's r146b S3-1): only on a liability named for dividends or
+  // distributions payable (on any other, a shared shareholder account, a
+  // supplier's or a tax payable, a debit left is a loan or an advance:
+  // listed, never counted), and only as far as that party's side of it is
+  // still in debit at the span's end (an overpayment returned counts for
+  // no one), oldest payments first.
   const emitted = new Map<string, bigint>();
   for (const { account, chunk: c } of left) {
-    const type = chart.get(account)?.accountType ?? '';
-    if (
-      ['Payable', 'Tax'].includes(type) &&
-      !DISTRIBUTIONS_PAYABLE_WORDS.test(account)
-    )
-      continue;
+    if (!DISTRIBUTIONS_PAYABLE_WORDS.test(account)) continue;
     const side = (await fyo.db.getAllRaw(LEDGER, {
       fields: ['debit', 'credit'],
       filters: {
         reverted: false,
         account,
         party: c.party,
-        date: ['<', nextDay(c.date)],
+        date: ['<', nextDay(span.toDate)],
       },
     })) as Record<string, unknown>[];
     const debitSide = side.reduce(
@@ -1067,6 +1074,7 @@ export async function equityMovements(
         referenceName: c.referenceName,
         amount: fromCents(x),
         kind: cash ? 'cash' : 'property',
+        paidBeyond: true,
         settledBy: {
           cash: fromCents(cash ? x : 0n),
           property: fromCents(cash ? 0n : x),

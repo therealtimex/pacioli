@@ -220,6 +220,12 @@ export interface EInvoiceSettingsResult extends EInvoiceSettings {
   words: string;
   /** The audit row (the agent's SettingChanged) or ApproverAction id. */
   auditRecord: string | null;
+  /**
+   * agent r208 (verifier r154 S4-1): the owner's ApproverAction id, as the
+   * other settings keys answer it (`actionId` on POST settings); null for the
+   * agent's write and when nothing changed.
+   */
+  actionId: string | null;
 }
 
 const NOTHING = 'Nothing was changed.';
@@ -277,6 +283,7 @@ export async function setEInvoiceSymbol(
       changed: false,
       seriesStoredAs: stored ? series : null,
       auditRecord: null,
+      actionId: null,
       words: `Nothing changed: the e-invoice template and series are already ${
         now.template ?? '(none)'
       } and ${now.series ?? '(none)'}.${storedWords}`,
@@ -353,6 +360,7 @@ export async function setEInvoiceSymbol(
     changed: true,
     seriesStoredAs: stored ? saved.series : null,
     auditRecord,
+    actionId: by.kind === 'owner' ? auditRecord : null,
     words: `Saved: the e-invoice template is ${
       saved.template ?? '(none)'
     } and the series ${saved.series ?? '(none)'}${
