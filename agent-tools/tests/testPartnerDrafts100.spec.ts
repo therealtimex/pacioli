@@ -645,6 +645,34 @@ test('agent r209 (verifier r159 S4): exactly used up reads clear; a foreign bank
   );
 });
 
+test('agent r211 (Product/UX words-r120, core r120): a date before the closed year', (t) => {
+  t.equal(
+    closedYearDraftWords(`A distribution to ${A}`, '2024-06-01', [
+      '2025-12-31',
+    ]),
+    `A distribution to ${A} is dated 2024-06-01, before the closed year to 2025-12-31, and it would change the partners' capital that year started with, so it can't be drafted. If its date is wrong, draft it with the right date. If it's right, an approver cancels the close first; then draft it, have it approved, close the year it falls in, and close the year to 2025-12-31 again. Nothing was drafted.`,
+    'one year: Product/UX’s drafting-stage words'
+  );
+  t.equal(
+    closedYearDraftWords(`A distribution to ${A}`, '2023-06-30', [
+      '2024-12-31',
+      '2025-12-31',
+    ]),
+    `A distribution to ${A} is dated 2023-06-30, before the closed years to 2024-12-31 and 2025-12-31, and it would change the partners' capital those years started with, so it can't be drafted. If its date is wrong, draft it with the right date. If it's right, an approver cancels those closes, the latest first; then draft it, have it approved, close the year it falls in, and close the years again, the earliest first. Nothing was drafted.`,
+    'two years: the latest first, then the earliest first'
+  );
+  t.ok(
+    closedYearDraftWords('X', '2025-01-01', ['2025-12-31']).includes(
+      'in the year to 2025-12-31, which is closed'
+    ) &&
+      closedYearDraftWords('X', '2024-12-31', ['2025-12-31']).includes(
+        'before the closed year'
+      ),
+    'the year’s first day is inside it; the day before is before it'
+  );
+  t.end();
+});
+
 test('agent r209b (verifier r160 S3-1): two closed years in words', (t) => {
   t.equal(
     closedYearDraftWords(`A distribution to ${A}`, '2025-12-20', [
