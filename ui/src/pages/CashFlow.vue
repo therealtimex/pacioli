@@ -40,6 +40,7 @@ import Card from '../components/ui/Card.vue';
 import Icon from '../components/ui/Icon.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import StatementBar from '../components/StatementBar.vue';
+import FirstYearCompareNote from '../components/FirstYearCompareNote.vue';
 import CsvButton from '../components/CsvButton.vue';
 
 const route = useRoute();
@@ -249,6 +250,7 @@ watch(
           }}
         </template>
       </p>
+      <FirstYearCompareNote :data="cf.data.value" />
       <!-- #72 R1: the tie-out, in figures: the whole range's opening, net
            change and closing, as the view gives them; #85: and the opening
            balances brought in. Under it each column's (core2 r112). -->

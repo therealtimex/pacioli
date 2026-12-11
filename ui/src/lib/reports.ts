@@ -5,6 +5,7 @@
  * ui/tests/testApprovalUi.spec.ts).
  */
 import { isOneColumn, plColumns } from './statements';
+import type { ComparedFirstYear, NoComparison } from './statements';
 import type {
   LedgerQuery,
   Period,
@@ -48,7 +49,11 @@ export interface CashFlow {
     toDate: string;
     periods: Period[];
     ledger?: LedgerQuery;
+    /** core2 r165: the year compared with, when it isn't 12 months. */
+    fiscalYear?: ComparedFirstYear;
   } | null;
+  /** core2 r165 W2 (a): "previous year" on a whole first year that isn't 12 months. */
+  noComparison?: NoComparison;
   operating: {
     netProfit: PeriodAmounts;
     adjustments: CashFlowLine[];
@@ -385,7 +390,11 @@ export interface ChangesInEquity {
     accounts: unknown[];
     closingEntries: unknown[];
     openingEntryDetails?: { entry: string; date: string }[];
+    /** core2 r165: the year compared with, when it isn't 12 months. */
+    fiscalYear?: ComparedFirstYear;
   } | null;
+  /** core2 r165 W2 (a): "previous year" on a whole first year that isn't 12 months. */
+  noComparison?: NoComparison;
   basis: {
     chart: string;
     accounts: {

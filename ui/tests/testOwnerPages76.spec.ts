@@ -492,6 +492,71 @@ for (const lang of LANGS) {
   });
 }
 
+test('ui r165 (core2 r165, Product/UX words-core2-r165): the statements’ line when “previous year” meets a first year that isn’t 12 months: its dates and the server’s length in the session’s plural forms; or no earlier year; nothing for a 12-month year', async (t) => {
+  const note = path.join(src, 'components', 'FirstYearCompareNote.vue');
+  const fy = (months: number, days: number) => ({
+    comparative: {
+      fiscalYear: {
+        start: '2025-10-15',
+        end: '2026-12-31',
+        otherLength: true,
+        length: { months, days },
+      },
+    },
+  });
+  const said = async (lang: Lang, data: Any) => {
+    session(lang);
+    const c = await mountPage(note, { props: { data } });
+    const n = c.one('first-year-compare');
+    const text = n ? textOf(n).replace(/\s+/g, ' ').trim() : null;
+    c.unmount();
+    return text;
+  };
+  const D = (lang: Lang, iso: string) =>
+    lang === 'pl' ? iso.split('-').reverse().join('.') : iso;
+  const LEN: Record<Lang, string[]> = {
+    en: ['14 months and 17 days', '14 months', '2 months and 17 days', '1 month and 1 day', '17 days'],
+    vi: ['14 tháng 17 ngày', '14 tháng', '2 tháng 17 ngày', '1 tháng 1 ngày', '17 ngày'],
+    pl: ['14 miesięcy i 17 dni', '14 miesięcy', '2 miesiące i 17 dni', '1 miesiąc i 1 dzień', '17 dni'],
+  } as Record<Lang, string[]>;
+  for (const lang of LANGS) {
+    const m = words(lang) as Record<string, string>;
+    const sentence = (length: string) =>
+      m['cmp.firstYearBefore']
+        .replace('{start}', D(lang, '2025-10-15'))
+        .replace('{end}', D(lang, '2026-12-31'))
+        .replace('{length}', length);
+    t.deepEqual(
+      [
+        await said(lang, fy(14, 17)),
+        await said(lang, fy(14, 0)),
+        await said(lang, fy(2, 17)),
+        await said(lang, fy(1, 1)),
+        await said(lang, fy(0, 17)),
+      ],
+      LEN[lang].map(sentence),
+      `${lang}: the length as the server counted it, in the language’s forms (“14 months”, no “0 days”)`
+    );
+    t.deepEqual(
+      [
+        await said(lang, { comparative: null, noComparison: { compare: 'previousYear', note: 'server English' } }),
+        await said(lang, { comparative: { fromDate: '2025-01-01' } }),
+        await said(lang, null),
+      ],
+      [m['cmp.noEarlierYear'], null, null],
+      `${lang}: no earlier year: its words, not the server’s English; a 12-month year or no data: nothing`
+    );
+  }
+  for (const page of ['ProfitAndLoss.vue', 'CashFlow.vue', 'ChangesInEquity.vue'])
+    t.ok(
+      /<FirstYearCompareNote :data="[^"]+" \/>/.test(
+        fs.readFileSync(path.join(pages, page), 'utf8')
+      ),
+      `${page} shows the line`
+    );
+  t.end();
+});
+
 test('#76 S3-9: ready: closing is the primary action, no review button', async (t) => {
   session('en');
   const page = await mountPage(path.join(pages, 'MonthEnd.vue'), {

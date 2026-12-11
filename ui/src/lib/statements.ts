@@ -58,7 +58,12 @@ export interface ProfitAndLoss {
     toDate: string;
     periods: Period[];
     ledger?: LedgerQuery;
+    /** core2 r165: the year compared with, when it isn't 12 months. */
+    fiscalYear?: ComparedFirstYear;
   } | null;
+  /** core2 r165 W2 (a): "previous year" on a whole first year that isn't 12 months. */
+  noComparison?: NoComparison;
+
   income: {
     accounts: StatementAccount[];
     total: PeriodAmounts;
@@ -698,4 +703,64 @@ export function groupedPlRows(g: GroupedProfitAndLoss): StatementRow[] {
     periods: g.columns.map((c) => ({ label: c.key ?? '' })),
     comparative: null,
   } as unknown as ProfitAndLoss);
+}
+
+/**
+ * core2 r165 (Product/UX words-core2-r165 W1): with "previous year", the
+ * year compared with when it isn't 12 months, by its dates and length as
+ * the server counted it (the page never counts).
+ */
+export type ComparedFirstYear = {
+  start: string;
+  end: string;
+  otherLength: true;
+  length: { months: number; days: number };
+};
+/** core2 r165 W2 (a): "previous year" asked, none given (a whole first fiscal year that isn't 12 months). */
+export type NoComparison = { compare: string; note: string };
+
+type Tr = (key: string, params?: Record<string, string | number>) => string;
+type Tn = (
+  key: string,
+  count: number,
+  params?: Record<string, string | number>
+) => string;
+
+/** "14 months and 17 days", "14 months", "17 days", in the session's plural forms. */
+export function lengthWords(
+  length: { months: number; days: number },
+  t: Tr,
+  tn: Tn
+): string {
+  const months = length.months ? tn('cmp.months', length.months) : '';
+  const days = length.days ? tn('cmp.days', length.days) : '';
+  return months && days
+    ? t('cmp.monthsAndDays', { months, days })
+    : months || days;
+}
+
+/**
+ * The line under the compare range: the first year compared with, or no
+ * earlier year; null when neither (a 12-month year, or no compare).
+ */
+export function firstYearCompareText(
+  d:
+    | {
+        comparative?: { fiscalYear?: ComparedFirstYear } | null;
+        noComparison?: NoComparison;
+      }
+    | null
+    | undefined,
+  t: Tr,
+  tn: Tn
+): string | null {
+  if (d?.noComparison) return t('cmp.noEarlierYear');
+  const fy = d?.comparative?.fiscalYear;
+  if (fy?.otherLength && fy.length)
+    return t('cmp.firstYearBefore', {
+      start: fy.start,
+      end: fy.end,
+      length: lengthWords(fy.length, t, tn),
+    });
+  return null;
 }
