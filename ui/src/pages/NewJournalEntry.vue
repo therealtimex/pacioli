@@ -237,7 +237,10 @@ function startAnother() {
       refused
     }}</Alert>
     <Alert v-if="formIssues.length" tone="error" data-test="draft-issues">
-      <p class="font-semibold">{{ t('draft.fix') }}</p>
+      <!-- ui r176: "Fix the fields marked below" only when one is. -->
+      <p v-if="issues.length > formIssues.length" class="font-semibold">
+        {{ t('draft.fix') }}
+      </p>
       <ul class="list-disc pl-5">
         <li v-for="(i, n) in formIssues" :key="n">{{ issueText(i) }}</li>
       </ul>

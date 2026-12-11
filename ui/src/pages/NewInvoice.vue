@@ -18,6 +18,7 @@ import {
   accountField,
   emptyInvoiceLine,
   firstFound,
+  withLineWords,
   focusSelectors,
   invoiceBody,
   invoiceIssues,
@@ -218,6 +219,9 @@ async function save() {
         'items',
         err.message
       );
+      // ui r176 (agent r222): a line's refusal in the owner's words by its
+      // code; the core-added free line once, at the top.
+      issues.value = withLineWords(issues.value);
       // ui r174 (#90): a restriction refusal on a line, at its picker.
       const one = issues.value.length === 1 ? issues.value[0] : undefined;
       const line = one
@@ -274,7 +278,10 @@ function startAnother() {
       refused
     }}</Alert>
     <Alert v-if="formIssues.length" tone="error" data-test="draft-issues">
-      <p class="font-semibold">{{ t('draft.fix') }}</p>
+      <!-- ui r176: "Fix the fields marked below" only when one is. -->
+      <p v-if="issues.length > formIssues.length" class="font-semibold">
+        {{ t('draft.fix') }}
+      </p>
       <ul class="list-disc pl-5">
         <li v-for="(i, n) in formIssues" :key="n">{{ issueText(i) }}</li>
       </ul>

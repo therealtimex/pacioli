@@ -1371,6 +1371,227 @@ test('ui r175 2: a line’s refusal with no field of its own is said under that 
   t.end();
 });
 
+/* ui r176 (agent r222; Product/UX words-r222, words-r176) */
+test('ui r176 1: a line refusal’s code in the owner’s words; a fact missing, or a code without words, keeps the agent’s message', async (t) => {
+  const { lineRefusalWords, serverIssues, withLineWords } = await import(
+    '../src/lib/draftForm'
+  );
+  const W = (code: string, facts: Record<string, unknown>) =>
+    lineRefusalWords({ code, facts });
+  t.deepEqual(
+    [
+      W('PRICING_RULE_DISCOUNTS_OFF', {
+        lineNumber: 1,
+        rule: 'PRLE-1001',
+        kind: 'percentage',
+      }),
+      W('PRICING_RULE_COUPON_ONLY', { rule: 'PRLE-1002' }),
+      W('PRICING_RULE_FREE_ITEMS', { rule: 'PRLE-1003', item: 'Gift' }),
+      W('PRICING_RULE_FREE_ITEMS', { rule: null, item: 'Gift bag (sample)' }),
+      W('PRICING_RULE_OTHER_UNIT', {
+        rule: 'PRLE-1004',
+        unit: 'Bag',
+        stockUnit: 'kg',
+      }),
+    ],
+    [
+      { key: 'draft.lineRefusal.discountsOff', params: { rule: 'PRLE-1001' } },
+      { key: 'draft.lineRefusal.couponOnly', params: { rule: 'PRLE-1002' } },
+      { key: 'draft.lineRefusal.freeItems', params: { rule: 'PRLE-1003' } },
+      {
+        key: 'draft.lineRefusal.freeItemAdded',
+        params: { item: 'Gift bag (sample)' },
+      },
+      {
+        key: 'draft.lineRefusal.otherUnit',
+        params: { rule: 'PRLE-1004', unit: 'Bag', stockUnit: 'kg' },
+      },
+    ],
+    'each code to its words and the facts they name'
+  );
+  t.deepEqual(
+    [
+      W('PRICING_RULE_DISCOUNTS_OFF', {}),
+      W('PRICING_RULE_OTHER_UNIT', { rule: 'PRLE-1004', unit: 'Bag' }),
+      W('PRICING_RULE_FREE_ITEMS', { rule: null }),
+      W('PRICING_RULE_COUPON_NOT_KEPT', {
+        rule: 'PRLE-1002',
+        coupon: 'SPRING10',
+      }),
+      W('STOCK_LINE_ONE_LOCATION', { lineNumber: 2 }),
+      lineRefusalWords({}),
+    ],
+    [null, null, null, null, null, null],
+    'a fact missing, a code the owner can’t meet here, or none: null (the agent’s message stands)'
+  );
+  const issues = serverIssues(
+    {
+      issues: [
+        {
+          field: 'items[0]',
+          message: 'agent words 1',
+          code: 'PRICING_RULE_FREE_ITEMS',
+          params: { lineNumber: 1, rule: 'PRLE-1003' },
+        },
+        {
+          field: 'items[2]',
+          message: 'agent words 2',
+          code: 'PRICING_RULE_FREE_ITEMS',
+          params: { lineNumber: 3, rule: null, item: 'Gift bag (sample)' },
+        },
+      ],
+    },
+    [0, 2],
+    'items'
+  );
+  t.deepEqual(
+    issues.map((i) => [i.field, i.code, i.facts?.rule ?? null]),
+    [
+      ['items[0]', 'PRICING_RULE_FREE_ITEMS', 'PRLE-1003'],
+      ['form', 'PRICING_RULE_FREE_ITEMS', null],
+    ],
+    'serverIssues keeps the code and facts; a line past what was sent goes to the top (form)'
+  );
+  t.deepEqual(
+    withLineWords(issues).map((i) => [i.field, i.key]),
+    [['items[0]', 'draft.lineRefusal.freeItems']],
+    'the core-added line skipped when a line already says FREE_ITEMS with its rule'
+  );
+  t.deepEqual(
+    withLineWords(issues.slice(1)).map((i) => [i.field, i.key]),
+    [['form', 'draft.lineRefusal.freeItemAdded']],
+    'alone, it’s said at the top'
+  );
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r176 2 (${lang}): New sales invoice says a line’s refusal by its code under the line, the core-added free line at the top; a code without words keeps the agent’s message`, async (t) => {
+    const m = words(lang);
+    const run = async (issues: Any[]) => {
+      const page = await invoicePage('sales', true, lang);
+      await settle();
+      await page.click('inv-add');
+      await fillInvoiceLine(page, 0, 'Gift (sample)');
+      await fillInvoiceLine(page, 1, 'Raffle ticket (sample)');
+      refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+        issues,
+      });
+      try {
+        await submitInvoice(page);
+        const under = (i: number) =>
+          allNodes(page.byTest('inv-line')[i])
+            .filter((n: Any) => n.props['data-test'] === 'inv-line-issues')
+            .map((n: Any) => textOf(n).trim());
+        return [
+          under(0),
+          under(1),
+          page.byTest('draft-issues').map((n) => textOf(n).trim()),
+        ];
+      } finally {
+        refuseWith = null;
+        page.unmount();
+      }
+    };
+    t.deepEqual(
+      await run([
+        {
+          field: 'items[1]',
+          message: 'pricing rule PRLE-1001 takes a percentage discount (agent)',
+          code: 'PRICING_RULE_DISCOUNTS_OFF',
+          params: {
+            lineNumber: 2,
+            item: 'Raffle ticket (sample)',
+            rule: 'PRLE-1001',
+            kind: 'percentage',
+          },
+        },
+      ]),
+      [
+        [],
+        [fill(m['draft.lineRefusal.discountsOff'], { rule: 'PRLE-1001' })],
+        [],
+      ],
+      'discounts off: under line 2, in the page’s words'
+    );
+    t.deepEqual(
+      await run([
+        {
+          field: 'items[1].unit',
+          message: 'unit (agent)',
+          code: 'PRICING_RULE_OTHER_UNIT',
+          params: {
+            lineNumber: 2,
+            rule: 'PRLE-1004',
+            unit: 'Bag',
+            stockUnit: 'kg',
+          },
+        },
+      ]),
+      [
+        [],
+        [
+          fill(m['draft.lineRefusal.otherUnit'], {
+            rule: 'PRLE-1004',
+            unit: 'Bag',
+            stockUnit: 'kg',
+          }),
+        ],
+        [],
+      ],
+      'another unit (items[N].unit): under its line'
+    );
+    t.deepEqual(
+      await run([
+        {
+          field: 'items[2]',
+          message: 'a product-discount rule added a free item (agent)',
+          code: 'PRICING_RULE_FREE_ITEMS',
+          params: { lineNumber: 3, rule: null, item: 'Gift bag (sample)' },
+        },
+      ]),
+      [
+        [],
+        [],
+        [
+          fill(m['draft.lineRefusal.freeItemAdded'], {
+            item: 'Gift bag (sample)',
+          }),
+        ],
+      ],
+      'the line the core added: at the top'
+    );
+    t.deepEqual(
+      await run([
+        {
+          field: 'items[0]',
+          message: 'coupon SPRING10 was not kept (agent)',
+          code: 'PRICING_RULE_COUPON_NOT_KEPT',
+          params: { lineNumber: 1, rule: 'PRLE-1002', coupon: 'SPRING10' },
+        },
+      ]),
+      [['coupon SPRING10 was not kept (agent)'], [], []],
+      'a code without words: the agent’s message, as before'
+    );
+    t.end();
+  });
+}
+
+test('ui r176 3 (Product/UX words-r176 edit 1): vi names the pricing page’s “Chính sách giá”, the r174 sentence too', (t) => {
+  const vi = words('vi');
+  t.ok(vi['restrictions.invoice.discounted'].startsWith('Một chính sách giá'));
+  t.notOk(
+    Object.entries(vi).some(
+      ([k, v]) =>
+        (k.startsWith('draft.lineRefusal.') ||
+          k === 'restrictions.invoice.discounted') &&
+        /quy tắc giá/i.test(v)
+    ),
+    'no “quy tắc giá” left in these'
+  );
+  t.end();
+});
+
 test('#90 v3 (S3 M1): a journal line past what is left says so at its figure', async (t) => {
   const m = words('en');
   calls.length = 0;
