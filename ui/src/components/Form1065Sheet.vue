@@ -730,15 +730,21 @@ function onPlace(place: string, amount: string) {
             </tbody>
           </table>
         </div>
-        <ul class="text-xs text-text-muted wrap-anywhere" lang="en">
+        <!-- ui r164 (verifier-2 r134 S4-1): each note says its column. -->
+        <ul
+          class="text-xs text-text-muted wrap-anywhere"
+          data-test="item-j-notes"
+        >
           <li
             v-for="side in (['beginning', 'end'] as const)"
             v-show="k.itemJ.capital[side].note"
             :key="side"
+            :data-side="side"
           >
-            {{ k.itemJ.capital[side].note }}
+            {{ t(`f1120.col.${side}`) }}:{{ ' '
+            }}<span lang="en">{{ k.itemJ.capital[side].note }}</span>
           </li>
-          <li>{{ k.itemJ.capital.note }}</li>
+          <li lang="en">{{ k.itemJ.capital.note }}</li>
         </ul>
         <ul class="space-y-0.5 text-sm" data-test="boxes">
           <li v-for="b in k.boxes" :key="b.box" :data-box="b.box">

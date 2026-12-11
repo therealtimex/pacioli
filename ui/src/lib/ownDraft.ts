@@ -93,11 +93,20 @@ export function refusalWords(
 export function refusalText(
   err: ApiError,
   fallback: string,
-  t: Translate
+  t: Translate,
+  /**
+   * ui r164 (the r162 as-built follow-up): a business-rule refusal's
+   * message is a sentence written for the owner (a partnership's closed
+   * year, …), so say it without its code. Only the callers that ask.
+   */
+  opts: { sentence?: boolean } = {}
 ): string {
+  const plain = opts.sentence && err.code === 'BUSINESS_RULE_VIOLATION';
   return (
     refusalWords(err.code, err.details, t) ??
-    t(fallback, { message: `${err.code}: ${err.message}` })
+    t(fallback, {
+      message: plain ? err.message : `${err.code}: ${err.message}`,
+    })
   );
 }
 

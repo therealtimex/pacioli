@@ -1612,6 +1612,40 @@ test('ui r164 (Product/UX r162b S3, r120 S3): “Partner since”; a day before 
   t.end();
 });
 
+test('ui r164 (verifier-2 r134 S4-1): item J’s capital notes each say their column, in the session’s words; the note itself stays English', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const page = await page1065(harbor, lang);
+    try {
+      const ul = page.byTest('item-j-notes')[0];
+      const shown = allNodes(ul).filter(
+        (n) => n.tag === 'li' && n.props['data-side']
+      );
+      const k1 = FORM_1065_HARBOR.k1[0].itemJ.capital;
+      t.deepEqual(
+        shown.map((n) => [
+          n.props['data-side'],
+          flat(n).replace(/\s+/g, ' ').trim(),
+          allNodes(n).find((c) => c.tag === 'span')?.props.lang,
+        ]),
+        (['beginning', 'end'] as const).map((side) => [
+          side,
+          `${words(lang)[`f1120.col.${side}`]}: ${k1[side].note ?? ''}`.trim(),
+          'en',
+        ]),
+        `${lang}: “Beginning of year: …” and “End of year: …”, the note in English`
+      );
+      t.equal(
+        ul.props.lang,
+        undefined,
+        `${lang}: the list itself isn’t marked English`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, shared);
 });
