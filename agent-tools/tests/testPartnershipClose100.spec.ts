@@ -22,6 +22,7 @@ import {
   draftClosingEntries,
   planYearEndClosing,
 } from 'models/closing/yearEnd';
+import { partnershipSplit } from 'models/closing/partnershipClose';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
 import { toAgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -532,11 +533,13 @@ test('a loss by the loss shares; three equal partners to the cent; a leap year; 
   const zero = await draft(z);
   t.deepEqual(
     [
+      zero.p.partners!.basis,
       rowsOf(zero.doc),
       zero.p.partners!.notes[0],
       zero.p.partners!.partners[1].words,
     ],
     [
+      'profit',
       [
         [PARTNERS_DRAWINGS, B, '0.00', '500.00'],
         [PARTNERS_CAPITAL, B, '500.00', '0.00'],
@@ -544,7 +547,7 @@ test('a loss by the loss shares; three equal partners to the cent; a leap year; 
       "The year's result is zero, so no share is closed; each partner's drawings close to their own capital.",
       `${B}, general: no share, as the year's result is zero. Their drawings of 500.00 close to their capital. Their capital goes down by 500.00: their drawings.`,
     ],
-    'a zero result: drawings close, no share rows'
+    'a zero result: the profit basis (verifier-2 r144 S4-2); drawings close, no share rows'
   );
   await zero.doc.submit();
   t.end();
@@ -975,6 +978,173 @@ test('r144b (Product/UX’s r144 S4s): three stretches read with commas and a fi
   t.end();
 });
 
+test('r144c (core-verify r80 S4-1): a guaranteed-payments closing line closes exactly that partner’s year there; (verifier-2 r144 S4-1) a remainder tie goes by name', async (t) => {
+  const setup = async () => {
+    const f = await company();
+    await shares(f, '2025-01-01', [
+      [A, '60'],
+      [B, '40'],
+    ]);
+    await post(f, '2025-03-01', [
+      ['Bank', 70000, 0],
+      ['Sales', 0, 70000],
+    ]);
+    await post(f, '2025-06-30', [
+      [GUARANTEED_SERVICES, 20000, 0, A],
+      ['Bank', 0, 20000],
+    ]);
+    return (await draft(f)).doc as Any;
+  };
+  const gp = (doc: Any) =>
+    (doc.accounts as Any[]).find((r) => r.account === GUARANTEED_SERVICES);
+  const head = `This year-end close can't be posted: on ${GUARANTEED_SERVICES}, ${A}'s year comes to 20,000.00, so the close credits 20,000.00 there; this one`;
+  const tail =
+    ' Discard this draft and draft the close again. Nothing was posted.';
+  const tried = async (
+    change: (doc: Any) => void,
+    balance: number
+  ): Promise<Any> => {
+    const doc = await setup();
+    change(doc);
+    if (balance)
+      doc.append('accounts', {
+        account: 'Office Rent',
+        debit: doc.fyo.pesa(0),
+        credit: doc.fyo.pesa(balance),
+      });
+    await doc.sync();
+    return refusal(doc.submit());
+  };
+  t.deepEqual(
+    await tried((doc) => {
+      gp(doc).credit = doc.fyo.pesa(15000);
+    }, 5000),
+    {
+      code: 'BUSINESS_RULE_VIOLATION',
+      reason: 'CLOSING_PARTNERS_GUARANTEED_LINE',
+      message: `${head} credits 15,000.00.${tail}`,
+    },
+    'less than the year: refused'
+  );
+  t.equal(
+    (
+      await tried((doc) => {
+        gp(doc).credit = doc.fyo.pesa(0);
+        gp(doc).debit = doc.fyo.pesa(20000);
+      }, 40000)
+    )?.message,
+    `${head} debits 20,000.00.${tail}`,
+    'the wrong way: refused'
+  );
+  t.equal(
+    (
+      await tried((doc) => {
+        gp(doc).party = B;
+      }, 0)
+    )?.message,
+    `${head} has no line for them.${tail}`,
+    'another partner named: refused, A first'
+  );
+  t.equal(await refusal((await setup()).submit()), null, 'as drafted: posts');
+
+  // verifier-2's leaver in a loss year: A and B tie on the remainder; the
+  // cent goes to A by name.
+  const g = await company();
+  await shares(g, '2025-01-01', [
+    [A, '40'],
+    [B, '40'],
+    [C, '20'],
+  ]);
+  await shares(g, '2025-07-01', [
+    [A, '50'],
+    [B, '50'],
+  ]);
+  await post(g, '2025-02-01', [
+    ['Office Rent', 10000, 0],
+    ['Bank', 0, 10000],
+  ]);
+  await post(g, '2025-03-15', [
+    [GUARANTEED_SERVICES, 6000, 0, C],
+    ['Bank', 0, 6000],
+  ]);
+  await post(g, '2025-04-01', [
+    [PARTNERS_DRAWINGS, 500, 0, C],
+    ['Bank', 0, 500],
+  ]);
+  const loss = await draft(g);
+  t.deepEqual(
+    [loss.p.partners!.basis, view(loss.p).map((x: Any) => x.slice(0, 3))],
+    [
+      'loss',
+      [
+        [A, '45.0411', '-7206.58'],
+        [B, '45.0411', '-7206.57'],
+        [C, '9.9178', '-1586.85'],
+      ],
+    ],
+    'a loss of 16,000.00 to the cent; the A/B tie’s cent to A'
+  );
+  t.equal(await refusal(loss.doc.submit()), null, 'and posts');
+  t.end();
+});
+
 test.onFinish(async () => {
   for (const f of opened) await f.close();
+});
+
+test('r154 (tools-dev, for the K-1 notes): after the close, partnershipSplit leaving out the posted close reads as the draft did', async (t) => {
+  const f = await company();
+  await shares(f, '2025-01-01', [
+    [A, '60'],
+    [B, '40'],
+  ]);
+  await post(f, '2025-03-01', [
+    ['Bank', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+  await post(f, '2025-05-01', [
+    [PARTNERS_DRAWINGS, 200, 0, A],
+    ['Bank', 0, 200],
+  ]);
+  const out = (
+    await invokeAgentTool(f, 'create_draft_closing_entries', {
+      idempotencyKey: 'partnership-close-100-r154',
+      agentId: 'close-agent',
+      reason: 'synthetic',
+      toDate: '2025-12-31',
+    })
+  ).result as Any;
+  const drafted = out.partners.partners.map((x: Any) => [
+    x.party,
+    x.drawings,
+    x.words,
+  ]);
+  const name = out.drafts[0].name as string;
+  await (await f.doc.getDoc(ModelNameEnum.JournalEntry, name)).submit();
+  const after = async (excludeReferences?: string[]) =>
+    (
+      await partnershipSplit(f, {
+        yearFrom: '2025-01-01',
+        toDate: '2025-12-31',
+        profit: 100000n,
+        plAccounts: ['Sales'],
+        ...(excludeReferences ? { excludeReferences } : {}),
+      })
+    ).partners.map((x) => [
+      x.party,
+      (Number(x.drawings) / 100).toFixed(2),
+      x.words,
+    ]);
+  t.equal(drafted[0][1], '200.00', 'the draft reads A’s drawings');
+  t.deepEqual(
+    await after([name]),
+    drafted,
+    'leaving out the posted close: the same drawings and words as the draft'
+  );
+  t.notDeepEqual(
+    await after(),
+    drafted,
+    'reading it in: drawings closed to 0, so the words differ (why the option)'
+  );
+  t.end();
 });

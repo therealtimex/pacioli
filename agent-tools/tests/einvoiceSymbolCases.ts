@@ -1,6 +1,6 @@
 /**
  * tools r150 (verifier-2 r149 S3-1): one table of template/series pairs for
- * Circular 91/2026 Art. 4's symbol rule, run against both copies of it: the
+ * Circular 91/2026's symbol rule, run against both copies of it: the
  * server's einvoiceSymbolOf (agent-tools/einvoice/request.ts, in
  * testEInvoiceStatus) and the page's symbolOf (ui/src/lib/einvoices.ts, in
  * ui/tests/testEInvoicesPage). Data only: it imports nothing, so neither
@@ -50,4 +50,26 @@ export const SYMBOL_CASES: SymbolCase[] = [
   [null, 'C26TAAX', null, ['templateMissing', 'seriesLength'], 'C26TAAX'],
   // A wrong template isn't compared with a series' first digit.
   ['12', '2C26TAA', null, ['template'], '2C26TAA'],
+  // core r116c (Circular 91/2026 Appendix I item 2; Product/UX's ruling):
+  // the series' letters. The 1st C or K; the letter after the year one of
+  // T D L M N B G H X F; the last two letters. Read in capitals.
+  ['1', 'X26TAA', null, ['seriesFirst'], 'X26TAA'],
+  ['1', 'XTAA', null, ['seriesFirst'], 'XTAA'],
+  ['1', 'C26QAA', null, ['seriesKind'], 'C26QAA'],
+  ['1', 'C26T1A', null, ['seriesLetters'], 'C26T1A'],
+  [
+    '1',
+    'X26Q1A',
+    null,
+    ['seriesFirst', 'seriesKind', 'seriesLetters'],
+    'X26Q1A',
+  ],
+  ['1', '1X26TAA', null, ['seriesFirst'], '1X26TAA'],
+  ['0', 'X26TAA', null, ['template', 'seriesFirst'], 'X26TAA'],
+  ['1', 'k26xab', '1K26XAB', [], 'K26XAB'],
+  ['1', 'K26TYY', '1K26TYY', [], 'K26TYY'],
+  ['1', 'K26FAB', '1K26FAB', [], 'K26FAB'],
+  // A template digit that doesn't match the kind letter isn't refused:
+  // Appendix I ties them only by example.
+  ['7', 'C26TAA', '7C26TAA', [], 'C26TAA'],
 ];

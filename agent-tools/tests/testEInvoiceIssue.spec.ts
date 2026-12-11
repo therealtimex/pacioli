@@ -716,7 +716,7 @@ test('r133 S3-2: what is sent is what was signed; a party and settings edited af
   await party.setAndSync({ taxId: '0399999999', email: 'moi@example.vn' });
   await setSettings({
     taxId: '0108888888',
-    // core r107: a pair Settings accept (Art. 4), unlike 1C26TZZ beside 2.
+    // core r107: a pair Settings accept (the symbol rule), unlike 1C26TZZ beside 2.
     einvoiceSeries: 'C26TZZ',
     einvoiceTemplate: '2',
   });
@@ -965,8 +965,8 @@ const ON = {
 const statusOf = (invoice: string) =>
   run('get_einvoice_status', { invoice }) as Promise<Any>;
 // tools r156c: core r113's yearless form (Product/UX r156 S3).
-const ART4 =
-  'Circular 91/2026 Art. 4: a one-digit template, then the series with each invoice’s year, such as 1 and CTAA: 1C27TAA in 2027';
+const SYMBOL_RULE =
+  'Circular 91/2026: a one-digit template, then the series with each invoice’s year, such as 1 and CTAA: 1C27TAA in 2027';
 const STALE =
   'Invoices approved but not posted yet go stale when the template or series changes, and need approving again.';
 const REDO =
@@ -975,7 +975,7 @@ const REDO =
 /**
  * Posts an invoice under `pair`, sweeps and runs: what the fake got.
  * `direct`: the pair written straight to the table, as books saved before
- * the Settings check hold it (core r107 refuses a pair that breaks Art. 4,
+ * the Settings check hold it (core r107 refuses a pair that breaks the symbol rule,
  * core r113 e-invoicing on without a series).
  */
 /**
@@ -1035,7 +1035,7 @@ test('r156: template 1 and no series, approved and posted: never queued or sent;
   );
   t.equal(
     h.st.reasonText,
-    `Not issued: when this invoice was approved, no series (ký hiệu) was set, so it has no symbol (${ART4}). Setting the series now doesn't change this invoice: it was approved without one. To issue the sale: the owner sets the series in Settings; ${REDO}. ${STALE}`,
+    `Not issued: when this invoice was approved, no series (ký hiệu) was set, so it has no symbol (${SYMBOL_RULE}). Setting the series now doesn't change this invoice: it was approved without one. To issue the sale: the owner sets the series in Settings; ${REDO}. ${STALE}`,
     'the fault, that setting it now changes nothing, the steps in order, the stale note'
   );
   const list = await run('get_einvoice_status', { state: 'not-issued' });
@@ -1098,7 +1098,7 @@ test('r156: neither template nor series: held, naming both', async (t) => {
   );
   t.equal(
     h.st.reasonText,
-    `Not issued: when this invoice was approved, no template (mẫu số) or series (ký hiệu) was set, so it has no symbol (${ART4}). Setting them now doesn't change this invoice: it was approved without them. To issue the sale: the owner sets both in Settings; ${REDO}. ${STALE}`
+    `Not issued: when this invoice was approved, no template (mẫu số) or series (ký hiệu) was set, so it has no symbol (${SYMBOL_RULE}). Setting them now doesn't change this invoice: it was approved without them. To issue the sale: the owner sets both in Settings; ${REDO}. ${STALE}`
   );
   t.end();
 });
@@ -1119,7 +1119,7 @@ test('r156: a series and no template, signed before Settings refused it: held, n
   t.end();
 });
 
-test('r156: a pair that breaks Art. 4, signed before core r107 (template 2, series 1C26TAA): held, naming the fault', async (t) => {
+test('r156: a pair that breaks the symbol rule, signed before core r107 (template 2, series 1C26TAA): held, naming the fault', async (t) => {
   const h = await heldUnder(
     { einvoiceTemplate: '2', einvoiceSeries: '1C26TAA' },
     true
@@ -1318,7 +1318,7 @@ test('r156c: approved before r113 with C25TAA, dated 2026: held, seriesYear, no 
   );
   t.equal(
     h.st.reasonText,
-    `Not issued: when this invoice was approved, its series was C25TAA, which names 2025, but the invoice is dated in 2026, so it has no symbol for its own year (${ART4}). Nothing in Settings needs changing: the series is now kept without its year. To issue the sale: this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval; the new one's symbol comes from Settings: 1C26TAA for a date in 2026.`
+    `Not issued: when this invoice was approved, its series was C25TAA, which names 2025, but the invoice is dated in 2026, so it has no symbol for its own year (${SYMBOL_RULE}). Nothing in Settings needs changing: the series is now kept without its year. To issue the sale: this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval; the new one's symbol comes from Settings: 1C26TAA for a date in 2026.`
   );
   t.notOk(
     h.st.reasonText.includes('stale'),
@@ -1397,7 +1397,7 @@ test('r156c (Product/UX): a credit note signed before r113 for another year: hel
   );
   t.equal(
     st.reasonText,
-    `Not issued: when this credit note was approved, its series was C25TAA, which names 2025, but the credit note is dated in 2026, so it has no symbol for its own year (${ART4}). Nothing in Settings needs changing: the series is now kept without its year. To issue the sale: this credit note is cancelled (nothing was issued; its invoice's e-invoice stays issued) and a new credit note is drafted against the invoice, both for the owner's approval; the new credit note's symbol comes from Settings: 1C26TAA for a date in 2026.`
+    `Not issued: when this credit note was approved, its series was C25TAA, which names 2025, but the credit note is dated in 2026, so it has no symbol for its own year (${SYMBOL_RULE}). Nothing in Settings needs changing: the series is now kept without its year. To issue the sale: this credit note is cancelled (nothing was issued; its invoice's e-invoice stays issued) and a new credit note is drafted against the invoice, both for the owner's approval; the new credit note's symbol comes from Settings: 1C26TAA for a date in 2026.`
   );
   t.equal(
     (await issueOf(fyo, original))?.status,

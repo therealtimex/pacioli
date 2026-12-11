@@ -16,12 +16,17 @@
  * Synthetic names only (rule 9).
  */
 import test from 'tape';
+import { readdirSync, readFileSync } from 'fs';
+import { join } from 'path';
 import type { Fyo } from 'fyo';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { resolveSetupWizardOptions, NewCompanyOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import * as symbolModule from 'models/einvoice/symbol';
 import { handleApprovalsRequest } from '../approverHttp';
+import { invokeAgentTool } from '../invoke';
+import * as statusTools from '../tools/einvoice';
+import { setEInvoiceSettingsTool } from '../tools/einvoiceSettings';
 import * as settingsModule from '../einvoiceSettings';
 import { setupVnTestFyo } from './vnFixture';
 
@@ -196,7 +201,7 @@ test('the preview: a proposed pair answered as a save would store and judge it, 
   const bad = await preview({ template: '0' });
   t.ok(
     String(bad.words).startsWith(
-      'Saving this pair would be refused: The template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026 Art. 4).'
+      'Saving this pair would be refused. The template (mẫu số) isn’t one digit from 1 to 9 (Circular 91/2026 Art. 4).'
     ),
     `part 4: the save's issue text (${bad.words})`
   );
@@ -318,6 +323,255 @@ test('r113c’s November pin (core-verify r77 S4-1): symbolNext only in the comp
     [null, null, '1C27TAA'],
     'mid- and late November: none; December: 1C27TAA'
   );
+  t.end();
+});
+
+test('core r116b (the lead, Product/UX r81 S4-4): the e-invoice words cite Circular 91/2026 without an article until its signed text is read', async (t) => {
+  const tools = statusTools as Any;
+  const texts: [string, string][] = [
+    ...Object.entries(sym.SYMBOL_ISSUE_TEXT as Record<string, string>).map(
+      ([k, v]) => [`issue ${k}`, v] as [string, string]
+    ),
+    ['two faults', sym.symbolIssueText(['template', 'seriesLength'])],
+    ['two missing', sym.symbolIssueText(['templateMissing', 'seriesLength'])],
+    ['the check', sym.SYMBOL_CHECK_TEXT],
+    ['get_einvoice_status', tools.getEInvoiceStatusTool.description],
+    ['preview_einvoice', tools.previewEInvoiceTool.description],
+    ['set_einvoice_settings', setEInvoiceSettingsTool.description],
+  ];
+  await setSettings({ einvoiceProvider: 'fake', einvoiceFrom: '2026-05-01' });
+  for (const values of [
+    { einvoiceTemplate: '0', einvoiceSeries: 'CTAA' },
+    { einvoiceTemplate: '1', einvoiceSeries: 'CTAAAAA' },
+    { einvoiceTemplate: null, einvoiceSeries: null },
+  ]) {
+    const refused = await setSettings(values).then(
+      () => '',
+      (e: Error) => e.message
+    );
+    texts.push([`the save of ${JSON.stringify(values)}`, refused]);
+  }
+  await off();
+  for (const [what, text] of texts) {
+    // The check sentence and the preview tool cite nothing: no article
+    // is the rule; the rest cite the circular.
+    const cites = !['the check', 'preview_einvoice'].includes(what);
+    t.ok(
+      (!cites || /Circular 91\/2026/.test(text)) &&
+        !/Circular 91\/2026,? Art\.(?! 4\b)/.test(text),
+      `${what}: ${
+        cites ? 'cites Circular 91/2026, ' : ''
+      }no article but the read Art. 4`
+    );
+  }
+  t.end();
+});
+
+test('core r116c (Circular 91/2026 Art. 4 and Appendix I item 2; Product/UX’s ruling): the series’ letters refused at save in words; books holding one read the same sentence; read in capitals', async (t) => {
+  const SAVE_CLOSE =
+    '(Circular 91/2026 Art. 4 and Appendix I.) Copy the series from your provider. Nothing was saved.';
+  const SHAPE = 'Circular 91/2026 Art. 4 and Appendix I';
+  const first = (x: string) =>
+    `The series (ký hiệu) starts with C or K: C for invoices with the tax authority’s code, K without. “${x}” starts with ${x[0]}.`;
+  const kind = (x: string, k: string) =>
+    `The letter after the year is the invoice’s kind, one of T, D, L, M, N, B, G, H, X, F. “${x}” has ${k}.`;
+  const letters = (x: string, l: string) =>
+    `The last two characters are letters the seller chooses (YY when none is needed). “${x}” ends in ${l}.`;
+  /** The read's form: the shape cited at the end of the last sentence. */
+  const cited = (words: string) => `${words.replace(/\.$/, '')} (${SHAPE}).`;
+  const refusal = (values: Record<string, unknown>) =>
+    setSettings(values).then(
+      () => null,
+      (e: Any) => e
+    );
+
+  await raw({ einvoiceTemplate: '1', einvoiceSeries: 'CTAA' });
+  await setSettings({ einvoiceProvider: 'fake', einvoiceFrom: '2026-05-01' });
+  const cases: [string, string, string[]][] = [
+    ['X26TAA', `${first('X26TAA')} ${SAVE_CLOSE}`, ['EINVOICE_SERIES_FIRST']],
+    [
+      'C26QAA',
+      `${kind('C26QAA', 'Q')} ${SAVE_CLOSE}`,
+      ['EINVOICE_SERIES_KIND'],
+    ],
+    [
+      'C26T1A',
+      `${letters('C26T1A', '1A')} ${SAVE_CLOSE}`,
+      ['EINVOICE_SERIES_LETTERS'],
+    ],
+    [
+      ' x26q1a ',
+      `${first('X26Q1A')} ${kind('X26Q1A', 'Q')} ${letters(
+        'X26Q1A',
+        '1A'
+      )} ${SAVE_CLOSE}`,
+      [
+        'EINVOICE_SERIES_FIRST',
+        'EINVOICE_SERIES_KIND',
+        'EINVOICE_SERIES_LETTERS',
+      ],
+    ],
+    ['1XTAA', `${first('XTAA')} ${SAVE_CLOSE}`, ['EINVOICE_SERIES_FIRST']],
+  ];
+  for (const [typed, words, codes] of cases) {
+    const e = await refusal({ einvoiceSeries: typed });
+    t.deepEqual(
+      [e?.message, e?.issues],
+      [words, codes],
+      `“${typed}”: refused, one sentence a fault, the close once`
+    );
+    t.equal(
+      await stored('einvoiceSeries'),
+      'CTAA',
+      `“${typed}”: nothing saved`
+    );
+  }
+  t.ok(
+    String((await refusal({ einvoiceSeries: 'CTAAAAA' }))?.message).includes(
+      `such as CTAA (${SHAPE}).`
+    ) && sym.SYMBOL_ISSUE_TEXT.seriesLength.includes(`(${SHAPE})`),
+    'the series’ length cites Art. 4 and Appendix I too, at save and on read'
+  );
+
+  // Accepted: read in capitals; YY; F; a template digit that doesn't match
+  // the kind letter (Appendix I ties them only by example).
+  for (const [values, series, symbol] of [
+    [{ einvoiceSeries: 'k26xab' }, 'KXAB', '1K26XAB'],
+    [{ einvoiceSeries: '1K26TYY' }, 'KTYY', '1K26TYY'],
+    [{ einvoiceSeries: 'C26FAB' }, 'CFAB', '1C26FAB'],
+    [{ einvoiceTemplate: '7', einvoiceSeries: 'CTAA' }, 'CTAA', '7C26TAA'],
+  ] as [Record<string, unknown>, string, string][]) {
+    t.equal(await refusal(values), null, `${JSON.stringify(values)}: saved`);
+    t.deepEqual(
+      [
+        await stored('einvoiceSeries'),
+        ((await st.einvoiceSettings(fyo, JUNE)) as Any).symbol,
+      ],
+      [series, symbol],
+      `${JSON.stringify(
+        values
+      )}: stored ${series}, prints ${symbol} in June 2026`
+    );
+  }
+  await setSettings({ einvoiceTemplate: '1', einvoiceSeries: 'CTAA' });
+
+  // Books holding one (saved before this check): the read's code, no
+  // symbol; the E-invoices page's sentence; the preview's.
+  await raw({ einvoiceSeries: 'XTAA' });
+  const read = (await settingsOf(fyo, 'GET')).payload.settings.einvoice;
+  t.deepEqual(
+    [read.symbol, read.symbolIssues],
+    [null, ['EINVOICE_SERIES_FIRST']],
+    'held XTAA: the read has no symbol, and the code'
+  );
+  const page = (await invokeAgentTool(fyo, 'get_einvoice_status', {}))
+    .result as Any;
+  t.equal(
+    page.einvoicing.symbolIssueText,
+    `${cited(first('XTAA'))} ${sym.SYMBOL_CHECK_TEXT}`,
+    'held XTAA: the E-invoices page’s sentence'
+  );
+  const p = await preview({ series: 'X26TAA' });
+  t.deepEqual(
+    [p.symbol, p.symbolIssues, p.words],
+    [
+      null,
+      ['EINVOICE_SERIES_FIRST'],
+      `Saving this pair would be refused. ${cited(first('X26TAA'))} ${
+        sym.SYMBOL_CHECK_TEXT
+      } Nothing is saved yet.`,
+    ],
+    'the preview of X26TAA: no symbol, the code, the same sentence'
+  );
+  // The two-fault sentence (a template fault, then the length) only for
+  // the length: a letter fault, or none set while on (core-verify r81
+  // S3-1), is worded fault by fault.
+  t.equal(
+    sym.symbolIssueText(['template', 'seriesFirst'], 'X26TAA'),
+    `${sym.SYMBOL_ISSUE_TEXT.template} ${cited(first('X26TAA'))} ${
+      sym.SYMBOL_CHECK_TEXT
+    }`,
+    'template 0 and X26TAA: each fault in its own words'
+  );
+  t.equal(
+    sym.symbolIssueText(['templateMissing', 'seriesMissing']),
+    `${sym.SYMBOL_ISSUE_TEXT.templateMissing} ${sym.SYMBOL_ISSUE_TEXT.seriesMissing} ${sym.SYMBOL_CHECK_TEXT}`,
+    'r81 S3-1: neither set while on: “no template” and “no series”, never “isn’t four characters”'
+  );
+  await raw({ einvoiceSeries: 'CTAA' });
+  await off();
+  t.end();
+});
+
+test('core r116c (core-verify r82 S4-1): no core or agent source cites an article of Circular 91/2026 but Art. 4 and Appendix I (read in tools-dev’s reading-c91-symbol.md) and Art. 10 (read in tools r134), in any spelling', async (t) => {
+  const root = join(__dirname, '..', '..');
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const rel = join(dir, e.name);
+      if (e.isDirectory()) {
+        if (!['tests', 'node_modules'].includes(e.name)) walk(rel);
+      } else if (/\.(ts|vue)$/.test(e.name) && !/\.spec\.ts$/.test(e.name))
+        files.push(rel);
+    }
+  };
+  for (const dir of [
+    'agent-tools',
+    'models',
+    'server',
+    'regional',
+    'fyo',
+    'schemas',
+    'reports',
+    'setup',
+    'utils',
+    'backend',
+  ])
+    walk(dir);
+  // A comment wrapped across lines is read as one line; then any article
+  // after the circular's number (a comma between) but the two read ones.
+  const unread = /91\/2026,? Art\. (?!4\b|10\b)\S/;
+  const found = files.filter((f) =>
+    unread.test(
+      readFileSync(join(root, f), 'utf8').replace(
+        /\s*\n\s*(?:\/\/|\*)?\s*/g,
+        ' '
+      )
+    )
+  );
+  t.ok(files.length > 300, `${files.length} sources read`);
+  t.deepEqual(found, [], 'none cites an unread article');
+  t.end();
+});
+
+test('core r116c (Product/UX on words-r116c): the template’s texts cite Circular 91/2026 Art. 4 (cl. 1 read); the preview says “Saving this pair would be refused.”', async (t) => {
+  for (const i of ['templateMissing', 'template', 'templateDigit'])
+    t.ok(
+      String(sym.SYMBOL_ISSUE_TEXT[i]).includes('(Circular 91/2026 Art. 4'),
+      `${i}: Art. 4`
+    );
+  await raw({ einvoiceTemplate: '1', einvoiceSeries: 'CTAA' });
+  await setSettings({ einvoiceProvider: 'fake', einvoiceFrom: '2026-05-01' });
+  for (const values of [
+    { einvoiceTemplate: '0' },
+    { einvoiceTemplate: null },
+  ]) {
+    const refused = await setSettings(values).then(
+      () => '',
+      (e: Error) => e.message
+    );
+    t.ok(
+      refused.includes('from 1 to 9 (Circular 91/2026 Art. 4)'),
+      `the save of ${JSON.stringify(values)}: Art. 4 (${refused})`
+    );
+  }
+  t.ok(
+    String((await preview({ template: '0' })).words).startsWith(
+      'Saving this pair would be refused. '
+    ),
+    'the preview: a full stop, as ui r160’s line'
+  );
+  await off();
   t.end();
 });
 

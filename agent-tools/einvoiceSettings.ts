@@ -2,7 +2,7 @@
  * #114 (agent r205, team/agent-dev/plan-114-einvoice-settings.md): the
  * e-invoice template (mẫu số) and series (ký hiệu) on AccountingSettings,
  * for a Vietnamese company. Core's save check (guardEInvoiceSymbol,
- * Circular 91/2026 Art. 4) decides what is valid: it is reached by saving,
+ * Circular 91/2026) decides what is valid: it is reached by saving,
  * and its words and codes are answered as they are.
  *
  * Two paths, one rule (the lead, 12-10):
@@ -66,7 +66,8 @@ export interface EInvoiceSettings {
    * core r113b (ui-dev's r158b): the stored pair's issues as Settings judge
    * it (einvoicePairIssues), as codes: EINVOICE_TEMPLATE_MISSING (only
    * while on), _TEMPLATE_INVALID, _TEMPLATE_DIGIT, EINVOICE_SERIES_LENGTH,
-   * EINVOICE_SERIES_MISSING (only while on); [] for a good pair.
+   * EINVOICE_SERIES_MISSING (only while on); core r116c: the series'
+   * letters, EINVOICE_SERIES_FIRST, _KIND, _LETTERS; [] for a good pair.
    */
   symbolIssues: string[];
   /** On: a provider and a start day are set (agent-tools/einvoice/request.ts). */
@@ -167,7 +168,9 @@ export async function einvoicePreview(
     parts.push(storedText.replace(/^Stored as/, 'Would be stored as'));
   if (issues.length)
     parts.push(
-      `Saving this pair would be refused: ${symbolIssueText(issues) ?? ''}`
+      `Saving this pair would be refused. ${
+        symbolIssueText(issues, series) ?? ''
+      }`
     );
   else if (sameAsSaved)
     parts.push(

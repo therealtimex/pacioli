@@ -1851,7 +1851,7 @@ test('#102 part 2 (r139d; verifier-2 r139 S2-1, Product/UX r139b S3): a payable 
       et.payments.map((p: Any) => [p.date, p.amount, p.installment]),
       et.installments.map((i: Any) => [i.installment, i.paid]),
       et.total,
-      et.paidToExpense.map((e: Any) => [e.account, e.amount]),
+      et.paidToExpense.map((e: Any) => [e.account, e.amount, e.note]),
       et.note,
     ],
     [
@@ -1869,10 +1869,16 @@ test('#102 part 2 (r139d; verifier-2 r139 S2-1, Product/UX r139b S3): a payable 
         [4, '0.00'],
       ],
       '4000.00',
-      [['Federal Income Tax Expense', '2000.00']],
-      `The year’s payments into Income Tax Payable out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months, moved past a weekend or legal holiday to the next business day (the due date shown). Whether installments were required and on time (Form 2220) is the preparer’s. 4,000.00 paid this year settled what Income Tax Payable owed at the year’s start, an earlier year’s tax: not this year’s estimated tax, listed apart. Federal Income Tax Expense (an expense) was paid 2,000.00 out of cash or bank (${ref}): a payment booked to the expense isn’t read as an estimated tax payment. Move it to an asset account such as Prepaid Federal Income Tax, or your preparer enters it.`,
+      [
+        [
+          'Federal Income Tax Expense',
+          '2000.00',
+          `Federal Income Tax Expense (an expense) was paid 2,000.00 out of cash or bank (${ref}): a payment booked to the expense isn’t read as an estimated tax payment. Move it to an asset account such as Prepaid Federal Income Tax, or your preparer enters it.`,
+        ],
+      ],
+      `The year’s payments into Income Tax Payable out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months, moved past a weekend or legal holiday to the next business day (the due date shown). Whether installments were required and on time (Form 2220) is the preparer’s. 4,000.00 paid this year settled what Income Tax Payable owed at the year’s start, an earlier year’s tax: not this year’s estimated tax, listed apart.`,
     ],
-    'line 14 is 4,000 (not 8,000): 2024’s 4,000 paid first and listed apart; the 2,000 paid to the expense named'
+    'line 14 is 4,000 (not 8,000): 2024’s 4,000 paid first and listed apart; the 2,000 paid to the expense named, its sentence on the item, not in the note (core2 r151)'
   );
   const csv = (
     (
@@ -2611,6 +2617,376 @@ test('#102 part 2 (r145; Product/UX on tools r159, S2-2): payable lines that add
       ['2025-11-01', 'cash', '1000.00', paid],
     ],
     'the S corporation: 5,000 made, none open'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r153; verifier-2’s r150 S3-1, Product/UX’s answer (A)): paid beyond in one year, declared the next, counted once', async (t) => {
+  const R_ = 'Riley (synthetic)';
+  const B_ = 'Blair (synthetic)';
+  const J_ = 'Jordan (synthetic)';
+  const C_ = 'Casey (synthetic)';
+  const A_ = 'Alex (synthetic)';
+  const run = async (f: Fyo, dist: string, payable: string) => {
+    await own(f, payable, 'Current Liabilities');
+    for (const name of [R_, B_, J_, C_, A_])
+      await f.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+    await post(f, '2025-01-02', [
+      ['Cash', 50000, 0],
+      ['Sales', 0, 50000],
+    ]);
+    // 2025: each paid 1,000 with nothing declared.
+    for (const p of [R_, B_, J_, C_])
+      await post(f, '2025-12-20', [
+        [payable, 1000, 0, p],
+        ['Cash', 0, 1000],
+      ]);
+    // 2026: (1) Riley 1,000 declared; (2) Blair 1,500, 500 paid 02-01;
+    // (3) Jordan 600 (400 stays carried); (4) Alex 1,000 (Casey's debit
+    // untouched).
+    for (const [p, x] of [
+      [R_, 1000],
+      [B_, 1500],
+      [J_, 600],
+      [A_, 1000],
+    ] as [string, number][])
+      await post(f, '2026-01-15', [
+        [dist, x, 0],
+        [payable, 0, x, p],
+      ]);
+    await post(f, '2026-02-01', [
+      [payable, 500, 0, B_],
+      ['Cash', 0, 500],
+    ]);
+    const chart = await corpChart(f, []);
+    const show = (moves: Any[]) =>
+      moves.map((m) => [
+        m.date,
+        m.party,
+        m.kind,
+        m.amount,
+        m.paidBeyond ?? false,
+        (m.countedEarlier ?? []).map((e: Any) => [e.date, e.amount, e.kind]),
+        m.settledBy ?? null,
+      ]);
+    return [
+      show(
+        await equityMovements(f, chart, [dist], {
+          fromDate: '2025-01-01',
+          toDate: '2025-12-31',
+        })
+      ),
+      show(
+        await equityMovements(f, chart, [dist], {
+          fromDate: '2026-01-01',
+          toDate: '2026-12-31',
+        })
+      ),
+    ];
+  };
+  const paid = (c: string, o = '0.00') => ({
+    cash: c,
+    property: '0.00',
+    open: o,
+  });
+  const want = [
+    [R_, B_, J_, C_].map((p) => [
+      '2025-12-20',
+      p,
+      'cash',
+      '1000.00',
+      true,
+      [],
+      paid('1000.00'),
+    ]),
+    [
+      [
+        '2026-01-15',
+        R_,
+        'earlier',
+        '1000.00',
+        false,
+        [['2025-12-20', '1000.00', 'cash']],
+        null,
+      ],
+      [
+        '2026-01-15',
+        B_,
+        'earlier',
+        '1000.00',
+        false,
+        [['2025-12-20', '1000.00', 'cash']],
+        null,
+      ],
+      ['2026-01-15', B_, 'cash', '500.00', false, [], paid('500.00')],
+      [
+        '2026-01-15',
+        J_,
+        'earlier',
+        '600.00',
+        false,
+        [['2025-12-20', '600.00', 'cash']],
+        null,
+      ],
+      ['2026-01-15', A_, 'cash', '1000.00', false, [], paid('0.00', '1000.00')],
+    ],
+  ];
+  const Q = await company('Synthetic Paid Then Declared Corp', 'c-corp');
+  t.deepEqual(
+    await run(Q, 'Dividends Paid', 'Dividends Payable'),
+    want,
+    '2025 counts each paid; 2026: Riley’s 1,000 earlier (not counted), Blair 1,000 earlier + 500 as usual, Jordan 600 earlier (400 stays), Alex’s open 1,000 (Casey’s debit untouched)'
+  );
+  const Z = await company('Synthetic Paid Then Declared S Corp', 's-corp');
+  const reParent = (await Z.doc.getDoc('Account', 'Retained Earnings'))
+    .parentAccount as string;
+  await own(Z, 'Shareholder Distributions', reParent);
+  t.deepEqual(
+    await run(Z, 'Shareholder Distributions', 'Distributions Payable'),
+    want,
+    'the S corporation the same'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r153): the Form 1120 says it: the tie in the year paid, the item and the tie in the year declared', async (t) => {
+  const R_ = 'Riley (synthetic)';
+  const P = 'Dividends Payable';
+  // The year paid (calendar 2025).
+  const Q = await company('Synthetic Paid Beyond Tie Corp', 'c-corp');
+  await own(Q, P, 'Current Liabilities');
+  await Q.doc.getNewDoc(ModelNameEnum.Party, { name: R_, role: 'Both' }).sync();
+  await post(Q, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  t.equal(
+    (await summary(Q)).scheduleM2.tie.note,
+    'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.',
+    'r154: nothing named, the opener as before'
+  );
+  await post(Q, '2025-12-20', [
+    [P, 1000, 0, R_],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary(Q);
+  const paidRef = r.scheduleM2.items.find(
+    (i: Any) => i.date === '2025-12-20'
+  ).referenceName;
+  t.deepEqual(
+    [r.scheduleM2.tie.difference, r.scheduleM2.tie.note],
+    [
+      '-1000.00',
+      `Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced. Line 8 is 1,000.00 less than Schedule L line 25: 1,000.00 paid from dividends payables beyond what was declared (${paidRef}) is counted in line 5a; the books' retained earnings fall only when it's declared.`,
+    ],
+    'the year paid: line 8 is 1,000.00 less, named'
+  );
+
+  // The year declared: a July year, paid in tax year 2024, declared in 2025.
+  const F = await company(
+    'Synthetic July Declared Corp',
+    'c-corp',
+    '2025-07-01'
+  );
+  await own(F, P, 'Current Liabilities');
+  await F.doc.getNewDoc(ModelNameEnum.Party, { name: R_, role: 'Both' }).sync();
+  await post(F, '2025-06-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  await post(F, '2025-06-20', [
+    [P, 1000, 0, R_],
+    ['Cash', 0, 1000],
+  ]);
+  await post(F, '2025-08-01', [
+    ['Dividends Paid', 1000, 0],
+    [P, 0, 1000, R_],
+  ]);
+  const y = await summary(F);
+  const item = y.scheduleM2.items.find((i: Any) => i.date === '2025-08-01');
+  t.deepEqual(
+    [
+      item.line,
+      item.counted,
+      item.note,
+      m2(y).filter((l: Any) => l[0] === '5a'),
+      y.scheduleM2.tie.difference,
+      y.scheduleM2.tie.note,
+    ],
+    [
+      '5a',
+      false,
+      `${R_}: 1,000.00 declared 2025-08-01 was paid on 2025-06-20 and counted in 2024's line 5a: not counted again.`,
+      [['5a', '0.00']],
+      '1000.00',
+      `Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced. Line 8 is 1,000.00 more than Schedule L line 25: 1,000.00 declared this year (${item.referenceName}) was paid and counted in 2024's line 5a.`,
+    ],
+    'the year declared: listed, not counted; line 8 is 1,000.00 more, named'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r154; verifier-2’s r153 S4s E1/E2): the carried payments cited newest first, dated oldest first; one on the year’s first day is the year’s own', async (t) => {
+  const R_ = 'Riley (synthetic)';
+  const B_ = 'Blair (synthetic)';
+  const P = 'Dividends Payable';
+  const F = await company(
+    'Synthetic Carried Order Corp',
+    'c-corp',
+    '2025-07-01'
+  );
+  await own(F, P, 'Current Liabilities');
+  for (const name of [R_, B_])
+    await F.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await post(F, '2025-04-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  // Tax year 2024: Riley paid 600 (05-01) and 1,000 (06-20), nothing declared.
+  await post(F, '2025-05-01', [
+    [P, 600, 0, R_],
+    ['Cash', 0, 600],
+  ]);
+  await post(F, '2025-06-20', [
+    [P, 1000, 0, R_],
+    ['Cash', 0, 1000],
+  ]);
+  // Tax year 2025: Blair paid 500 on its first day; both declared 08-01.
+  await post(F, '2025-07-01', [
+    [P, 500, 0, B_],
+    ['Cash', 0, 500],
+  ]);
+  for (const [p, x] of [
+    [R_, 1200],
+    [B_, 500],
+  ] as [string, number][])
+    await post(F, '2025-08-01', [
+      ['Dividends Paid', x, 0],
+      [P, 0, x, p],
+    ]);
+  const moves = await equityMovements(
+    F,
+    await corpChart(F, []),
+    ['Dividends Paid'],
+    { fromDate: '2025-07-01', toDate: '2026-06-30' }
+  );
+  t.deepEqual(
+    moves.map((m) => [
+      m.party,
+      m.kind,
+      m.amount,
+      (m.countedEarlier ?? []).map((e) => [e.date, e.amount]),
+    ]),
+    [
+      [
+        R_,
+        'earlier',
+        '1200.00',
+        [
+          ['2025-06-20', '1000.00'],
+          ['2025-05-01', '200.00'],
+        ],
+      ],
+      [B_, 'cash', '500.00', []],
+    ],
+    'E1: the newest carried payment first (1,000 of 06-20, then 200 of 05-01); E2: Blair’s payment on the year’s first day settles in the year, not carried'
+  );
+  const y = await summary(F);
+  t.deepEqual(
+    y.scheduleM2.items
+      .filter((i: Any) => i.party === R_)
+      .map((i: Any) => i.note),
+    [
+      `${R_}: 1,200.00 declared 2025-08-01 was paid on 2025-05-01 and 2025-06-20 and counted in 2024's line 5a: not counted again.`,
+    ],
+    'the dates in the note oldest first'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r152; Product/UX’s answer (C)): a payment beyond to a party nothing was ever declared to says so for the preparer, a supplier named as one', async (t) => {
+  const A_ = 'Alex (synthetic)';
+  const H_ = 'Harbor Supplies (synthetic)';
+  const J_ = 'Jordan (synthetic)';
+  const Q = await company('Synthetic Never Declared To Corp', 'c-corp');
+  const P = 'Dividends Payable';
+  await own(Q, P, 'Current Liabilities');
+  await Q.doc.getNewDoc(ModelNameEnum.Party, { name: A_, role: 'Both' }).sync();
+  await Q.doc.getNewDoc(ModelNameEnum.Party, { name: J_, role: 'Both' }).sync();
+  await Q.doc
+    .getNewDoc(ModelNameEnum.Party, { name: H_, role: 'Supplier' })
+    .sync();
+  await post(Q, '2025-01-02', [
+    ['Cash', 50000, 0],
+    ['Sales', 0, 50000],
+  ]);
+  // pay-other: Alex paid 1,000 beyond on 10-20, declared 3,000 on 12-15.
+  await post(Q, '2025-10-20', [
+    [P, 1000, 0, A_],
+    ['Cash', 0, 1000],
+  ]);
+  await post(Q, '2025-12-15', [
+    ['Dividends Paid', 3000, 0],
+    [P, 0, 3000, A_],
+  ]);
+  await post(Q, '2025-12-20', [
+    [P, 3000, 0, A_],
+    ['Cash', 0, 3000],
+  ]);
+  // verifier-2's supplier, 500; Jordan, 300; nothing ever declared to them.
+  await post(Q, '2025-08-01', [
+    [P, 500, 0, H_],
+    ['Cash', 0, 500],
+  ]);
+  await post(Q, '2025-09-01', [
+    [P, 300, 0, J_],
+    ['Cash', 0, 300],
+  ]);
+  // Jordan returns 100: a credit naming them that declares nothing.
+  await post(Q, '2025-09-10', [
+    ['Cash', 100, 0],
+    [P, 0, 100, J_],
+  ]);
+  const r = await summary(Q);
+  const ref = (date: string) =>
+    r.scheduleM2.items.find((i: Any) => i.date === date)?.referenceName;
+  const sentence = (who: string, amount: string, date: string) =>
+    `${who} was paid ${amount} from ${P} (${ref(
+      date
+    )}, ${date}), and nothing was ever declared to them. It's counted as a dividend to them (Schedule M-2, line 5a). If they aren't a shareholder, the entry is moved to the right account and this changes.`;
+  t.deepEqual(
+    [
+      r.scheduleM2.items
+        .filter((i: Any) => i.line === '5a')
+        .map((i: Any) => [i.date, i.party, i.amount, i.note]),
+      m2(r).filter((l: Any) => l[0] === '5a'),
+      r.forThePreparer
+        .filter((x: Any) => x.item === 'distribution-never-declared')
+        .map((x: Any) => [x.line, x.amount, x.note]),
+    ],
+    [
+      [
+        [
+          '2025-08-01',
+          H_,
+          '500.00',
+          sentence(`${H_}, a supplier in these books,`, '500.00', '2025-08-01'),
+        ],
+        ['2025-09-01', J_, '200.00', sentence(J_, '200.00', '2025-09-01')],
+        ['2025-10-20', A_, '1000.00', null],
+        ['2025-12-15', A_, '3000.00', null],
+      ],
+      [['5a', '4700.00']],
+      [
+        [
+          'Schedule M-2, 5a',
+          '500.00',
+          sentence(`${H_}, a supplier in these books,`, '500.00', '2025-08-01'),
+        ],
+        ['Schedule M-2, 5a', '200.00', sentence(J_, '200.00', '2025-09-01')],
+      ],
+    ],
+    'the supplier named as one; Jordan plainly (their return declares nothing); Alex, declared to on 12-15, no sentence'
   );
   t.end();
 });
@@ -4161,6 +4537,36 @@ test('#102: refused: a year Pacioli has no form for, a year the IRS hasn’t pub
       ],
     ],
     'in words'
+  );
+  t.end();
+});
+
+test('#102 (core2 r151; ui-dev, Product/UX r159 S3-1): the schedules note names no field and no “later version”', async (t) => {
+  const small = await company('Synthetic Schedules Small Corp', 'c-corp');
+  await post(small, '2025-03-01', [
+    ['Cash', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+  const big = await company('Synthetic Schedules Large Corp', 'c-corp');
+  await post(big, '2025-03-01', [
+    ['Cash', 300000, 0],
+    ['Sales', 0, 300000],
+  ]);
+  const of = async (f: Fyo) => {
+    const x = (await summary(f)).schedules;
+    return [x.smallCorporation.small, x.smallCorporation.limit, x.note];
+  };
+  t.deepEqual(
+    [await of(small), await of(big)],
+    [
+      [
+        true,
+        '250000.00',
+        "Total receipts and total assets at the year's end are both under 250,000.00: Schedule K question 13 is Yes, and Schedules L, M-1 and M-2 aren't required (shown anyway). Question 13 then asks for the year's cash distributions and the book value of property distributions.",
+      ],
+      [false, '250000.00', 'Schedules L, M-1 and M-2 are required.'],
+    ],
+    'the limit a plain amount; the notes in words only'
   );
   t.end();
 });

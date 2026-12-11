@@ -43,7 +43,7 @@ export {
 } from 'models/einvoice/symbol';
 export type { SymbolIssue } from 'models/einvoice/symbol';
 
-/** The symbol alone (null when there is none, or the pair breaks Art. 4). */
+/** The symbol alone (null when there is none, or the pair breaks the symbol rule). */
 export const einvoiceSymbol = (
   template: string | null | undefined,
   series: string | null | undefined

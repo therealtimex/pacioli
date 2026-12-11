@@ -12,12 +12,12 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { currentEInvoiceBlock } from 'models/einvoice/einvoiceBlock';
-import { SYMBOL_ISSUE_TEXT, SymbolIssue } from 'models/einvoice/symbol';
+import { SymbolIssue, symbolIssueSentences } from 'models/einvoice/symbol';
 import { AgentToolError } from '../errors';
 import { HeldIssue, heldIssuesOf } from './issues';
 
-const ART4 =
-  'Circular 91/2026 Art. 4: a one-digit template, then the series with the invoice’s year';
+const SYMBOL_RULE =
+  'Circular 91/2026: a one-digit template, then the series with the invoice’s year';
 const SETTINGS = 'in Settings, under E-invoices (Vietnam)';
 
 /** The fault in words, and what the owner sets. */
@@ -30,26 +30,27 @@ function faultOf(
   const noTemplate = issues.includes('templateMissing');
   if (noSeries && noTemplate)
     return {
-      fault: `no template (mẫu số) or series (ký hiệu) is set, so it has no symbol (${ART4})`,
+      fault: `no template (mẫu số) or series (ký hiệu) is set, so it has no symbol (${SYMBOL_RULE})`,
       fix: 'sets both',
     };
   if (noSeries)
     return {
-      fault: `no series (ký hiệu) is set, so it has no symbol (${ART4})`,
+      fault: `no series (ký hiệu) is set, so it has no symbol (${SYMBOL_RULE})`,
       fix: 'sets the series',
     };
   if (noTemplate && issues.length === 1)
     return {
-      fault: `no template (mẫu số) is set, so it has no symbol (${ART4})`,
+      fault: `no template (mẫu số) is set, so it has no symbol (${SYMBOL_RULE})`,
       fix: 'sets the template',
     };
   // A held `seriesYear` comes only from a block signed before core r113;
   // one built now carries its symbol, so it never reaches here (verifier
   // r156 S4): only core's pair faults are worded.
-  const why = issues
-    .filter((i): i is SymbolIssue => i !== 'seriesYear')
-    .map((i) => SYMBOL_ISSUE_TEXT[i])
-    .join(' ');
+  // core r116c: a letter fault quotes the series.
+  const why = symbolIssueSentences(
+    issues.filter((i): i is SymbolIssue => i !== 'seriesYear'),
+    series
+  );
   return {
     // Product/UX r207 S4-1: lower case after the colon.
     fault: `its template ${template ?? '(none)'} and series ${
