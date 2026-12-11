@@ -124,16 +124,18 @@ async function byParty(
   fyo: Fyo,
   account: string,
   from: string | null,
-  to: string
+  to: string,
+  exclude: ReadonlySet<string> = new Set()
 ): Promise<Map<string, bigint>> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['party', 'date', 'debit', 'credit'],
+    fields: ['party', 'date', 'debit', 'credit', 'referenceName'],
     filters: { account, reverted: false } as never,
   })) as Record<string, unknown>[];
   const out = new Map<string, bigint>();
   for (const r of rows) {
     const day = String(r.date).slice(0, 10);
     if ((from && day < from) || day > to) continue;
+    if (exclude.has(String(r.referenceName))) continue;
     const party = String(r.party ?? '');
     const net = centsOf(fyo, r.debit) - centsOf(fyo, r.credit);
     out.set(party, (out.get(party) ?? 0n) + net);
@@ -190,6 +192,13 @@ export async function partnershipSplit(
     toDate: string;
     profit: bigint;
     plAccounts: string[];
+    /**
+     * core2 r154 (tools-dev, for the Form 1065 K-1 notes after the close):
+     * entries left out of the ledger reads (the year's posted close), so
+     * the split and its words read as they did in the draft. `profit` is
+     * the caller's, read the same way.
+     */
+    excludeReferences?: string[];
   }
 ): Promise<PartnershipSplit> {
   const { yearFrom, toDate, profit } = input;
@@ -229,7 +238,13 @@ export async function partnershipSplit(
   const amounts = largestRemainder(profit, parts);
   const percents = largestRemainder(1_000_000n, parts);
 
-  const drawingsBy = await byParty(fyo, PARTNERS_DRAWINGS, yearFrom, toDate);
+  const drawingsBy = await byParty(
+    fyo,
+    PARTNERS_DRAWINGS,
+    yearFrom,
+    toDate,
+    new Set(input.excludeReferences ?? [])
+  );
   const unnamedDrawings = drawingsBy.get('') ?? 0n;
   drawingsBy.delete('');
 
