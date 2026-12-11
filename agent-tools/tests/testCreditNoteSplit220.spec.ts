@@ -572,6 +572,50 @@ test('agent r221: a partial taxed return (2 of 3 × 1,000.00) split by restricte
   t.end();
 });
 
+test('agent r221b (verifier r177 S4): the tax is rounded once, not per part: 10% on a partial return of 1 of 3 × 1,000.00 split 333.35 + 666.65 is 100.00 (per part it would be 33.34 + 66.67 = 100.01; a whole return takes the remaining tax of the invoice, so it could not tell)', async (t) => {
+  await write('create_tax_template', {
+    name: 'Gift Tax 10',
+    details: [{ account: acc('2300'), rate: '10' }],
+  });
+  await write('create_donor_restriction', {
+    name: 'Piano V',
+    purpose: 'For Piano V',
+  });
+  const g = (
+    await write('create_draft_sales_invoice', {
+      party: DONOR,
+      date: '2026-06-01',
+      items: [
+        line('Gift', '1000.00', {
+          quantity: 3,
+          tax: 'Gift Tax 10',
+          donorRestriction: 'Piano V',
+        }),
+      ],
+    })
+  ).name as string;
+  await post(SI, g);
+  await release('Piano V', '2666.65', '2026-06-05');
+  const n = await note(
+    g,
+    [{ item: 'Gift', quantity: 1, restrictedAmount: '333.35' }],
+    '2026-06-10'
+  );
+  t.deepEqual(
+    [
+      (n.items as Any[]).map((l) => l.amount),
+      (n.taxes as Any[]).map((x) => x.amount),
+      n.grandTotal,
+    ],
+    [['-333.35', '-666.65'], ['-100.00'], '-1100.00'],
+    'one rounding: 100.00'
+  );
+  await post(SI, n.name);
+  t.equal(n.creditNote.exact, false, 'not the exact path');
+  t.equal(await left('Piano V'), '0.00');
+  t.end();
+});
+
 test('close', async (t) => {
   await closeTestFyo(fyo, __filename);
   t.end();
