@@ -22,8 +22,8 @@ import {
   type EntryState,
   type LoyaltyProgram,
 } from '../lib/lists';
-import { t } from '../lib/session';
-import { amt, day, num } from '../lib/format';
+import { session, t } from '../lib/session';
+import { amt, day, decimalsFor, num } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import Alert from '../components/ui/Alert.vue';
@@ -98,6 +98,13 @@ const STATE: Record<
 const signed = (n: number) => (n > 0 ? `+${num(n)}` : num(n));
 onMounted(view.load);
 watch([asOf, () => props.party], () => void view.load());
+/**
+ * ui r170 (lead's core2 r168 sweep 1): Worth to the company currency's
+ * unit, as a redemption takes it off the invoice.
+ */
+const worthDecimals = computed(() =>
+  decimalsFor(session.company?.currency ?? null)
+);
 </script>
 
 <template>
@@ -184,7 +191,8 @@ watch([asOf, () => props.party], () => void view.load());
                   amount: amt(
                     pointsWorth(
                       view.data.value.c.redeemable,
-                      view.data.value.program.pointValue
+                      view.data.value.program.pointValue,
+                      worthDecimals
                     )
                   ),
                 })
@@ -244,6 +252,9 @@ watch([asOf, () => props.party], () => void view.load());
                 <th role="columnheader">{{ t('loyalty.expires') }}</th>
                 <th class="num" role="columnheader">
                   {{ t('loyalty.invoiceTotal') }}
+                </th>
+                <th class="num" role="columnheader">
+                  {{ t('loyalty.redeemedValue') }}
                 </th>
               </tr>
             </thead>
@@ -309,6 +320,18 @@ watch([asOf, () => props.party], () => void view.load());
                   :data-label="t('loyalty.invoiceTotal')"
                 >
                   {{ amt(e.invoiceTotal) }}
+                </td>
+                <!-- ui r170 (agent r214; Product/UX words-r214): what a
+                     redemption took off its invoice; an earned entry has
+                     none (blank, never 0.00). -->
+                <td
+                  role="cell"
+                  class="num"
+                  :class="{ 'cell-none': !e.redeemedValue }"
+                  :data-label="t('loyalty.redeemedValue')"
+                  data-test="loyalty-entry-redeemed-value"
+                >
+                  {{ e.redeemedValue ? amt(e.redeemedValue) : '' }}
                 </td>
               </tr>
             </tbody>

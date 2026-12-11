@@ -12,9 +12,16 @@ import type { ApiError, BatchStop } from './api';
 import { documentTypeName } from './docTypes';
 import { tillSectionOf } from './till';
 import { credentialRefusalKey, nameMismatchParams } from './credentials';
-import { session } from './session';
+import { session, tn } from './session';
 import { sinceSentence } from './view';
-import { vnCloseFacts, vnCloseText, vnCloseWords } from './vnClose';
+import {
+  andText,
+  closeEntryWords,
+  vnCloseFacts,
+  vnCloseText,
+  vnCloseWords,
+} from './vnClose';
+import type { CloseApproval, OtherEntry } from './vnClose';
 
 /** The page's translator (lib/session's t), passed in: no session here. */
 type Translate = (
@@ -101,7 +108,12 @@ export function refusalWords(
  */
 export function closingStaleWords(err: ApiError, t: Translate): string | null {
   if (err.code !== 'APPROVAL_STALE') return null;
-  type Stale = { since?: unknown; facts?: unknown };
+  type Stale = {
+    since?: unknown;
+    facts?: unknown;
+    otherEntry?: OtherEntry;
+    closeApprovals?: CloseApproval[];
+  };
   const d = (err.details ?? {}) as {
     closingStale?: Stale;
     notCurrent?: { closingStale?: Stale }[];
@@ -110,8 +122,13 @@ export function closingStaleWords(err: ApiError, t: Translate): string | null {
     typeof c?.since === 'string';
   // ui r168 (core2 r167): a Vietnamese close's reason from its facts.
   const reason = (c: Stale & { since: string }) => {
-    const w = vnCloseWords(vnCloseFacts(c));
-    return w ? vnCloseText(w) : sinceSentence(c.since);
+    const named = c.otherEntry?.name;
+    const w = vnCloseWords(vnCloseFacts(c), { named });
+    if (w) return vnCloseText(w);
+    // After "… is out of date:" the clause goes on as it comes.
+    return named
+      ? `${c.since}${/[.!?]$/.test(c.since) ? '' : '.'}`
+      : sinceSentence(c.since);
   };
   const single = d.closingStale;
   // core r125c: a batch's refusal lists its items; a close's has the clause.
@@ -119,17 +136,40 @@ export function closingStaleWords(err: ApiError, t: Translate): string | null {
   const closes = items.map((n) => n?.closingStale).filter(isStale);
   if (!isStale(single) && !closes.length) return null;
   if (session.lang === 'en' && err.message) return err.message;
-  if (isStale(single))
+  if (isStale(single)) {
+    // ui r170 (core2 r170; words-r170): a Vietnamese close is one unit: the
+    // other entry out of date (W1), and every pending approval of the close
+    // in the way out (W2, the server's passive at a refused decision).
+    const unit = single.closeApprovals ?? [];
+    const self = unit.find(
+      (c) => c.id === (err.details as { approvalId?: unknown })?.approvalId
+    );
+    const other = single.otherEntry;
+    const ids = unit.map((c) => c.id);
     return [
       t('signedPosting.closingTitle'),
+      ...(other
+        ? [
+            ...(self ? [t('closeUnit.notAlone', { name: self.name })] : []),
+            t('closeUnit.otherEntry', {
+              name: other.name,
+              entry: closeEntryWords(other.entry),
+            }),
+          ]
+        : []),
       reason(single),
-      // words-r167 Q3: a Vietnamese close names every draft that goes.
-      t(
-        single.facts
-          ? 'signedPosting.closingWayOutVn'
-          : 'signedPosting.closingWayOut'
-      ),
+      ids.length > 1
+        ? tn('closeUnit.refused', ids.length, {
+            ids: andText(ids, session.lang),
+          })
+        : // words-r167 Q3: a Vietnamese close names every draft that goes.
+          t(
+            single.facts
+              ? 'signedPosting.closingWayOutVn'
+              : 'signedPosting.closingWayOut'
+          ),
     ].join(' ');
+  }
   const changed = items.length - closes.length;
   return [
     t('batch.closesStale', { count: closes.length }),

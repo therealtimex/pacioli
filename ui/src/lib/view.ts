@@ -13,7 +13,7 @@ import {
   stockPostedTotal,
 } from './stock';
 import type { StockLine } from './stock';
-import type { VnCloseFacts } from './vnClose';
+import type { CloseApproval, OtherEntry, VnCloseFacts } from './vnClose';
 import type { DistributionCheck } from './distributionChecks';
 import type {
   DocumentFacts,
@@ -754,6 +754,10 @@ export interface ClosingStale {
   since: string;
   /** core2 r167: a Vietnamese close's facts, to word it in vi/pl. */
   facts?: VnCloseFacts;
+  /** core2 r170: the entry of the same close that is out of date. */
+  otherEntry?: OtherEntry;
+  /** core2 r170: the close's pending approvals, this one included. */
+  closeApprovals?: CloseApproval[];
 }
 /** A batch's not-current items that changed (not a close out of date). */
 export const changedItems = (b: Pick<Batch, 'notCurrent'>) =>

@@ -17,7 +17,9 @@ import {
   signedPostingState,
   type Approval,
 } from '../lib/view';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
+import { andParts, closeEntryWords } from '../lib/vnClose';
+import { RouterLink } from 'vue-router';
 import { amt } from '../lib/format';
 import { driftWords, switchedOff } from '../lib/drift';
 import { toUnits, unitsToString } from '../lib/money';
@@ -53,6 +55,28 @@ const closingApproved = computed(() => props.approval.status === 'approved');
  * names every draft its way out discards, as the server's sentence does.
  */
 const closingVn = computed(() => !!props.approval.closingStale?.facts);
+/**
+ * ui r170 (core2 r170; Product/UX words-r170): a Vietnamese close is one
+ * unit. On an entry that is itself current, the other one out of date
+ * (W1); while it waits, the way out names the close's other pending
+ * approvals as links (Q2: the owner's own step), this one as "it".
+ */
+const closeOther = computed(
+  () => props.approval.closingStale?.otherEntry ?? null
+);
+const closeOthers = computed(() =>
+  (props.approval.closingStale?.closeApprovals ?? [])
+    .map((c) => c.id)
+    .filter((id) => id !== props.approval.id)
+);
+const unitWayOut = computed(() => {
+  if (closingApproved.value || !closeOthers.value.length) return null;
+  const mark = '\u0001';
+  const [before, after = ''] = t('closeUnit.wayOut', { others: mark }).split(
+    mark
+  );
+  return { before, after, parts: andParts(closeOthers.value, session.lang) };
+});
 /**
  * #87 S4 (lead r173): an approval that can't post (an earlier key, or a
  * signature failing) says "It doesn't post as it stands" below; the check
@@ -119,14 +143,41 @@ const diffAccount = computed(() =>
           : 'signedPosting.closingTitle'
       )
     }}</strong>
-    {{ ' ' }}<ClosingReason :stale="approval.closingStale!" />{{ ' '
-    }}{{
+    <template v-if="closeOther"
+      >{{ ' '
+      }}<span data-test="close-unit-other"
+        >{{ t('closeUnit.notAlone', { name: approval.name }) }}
+        {{
+          t('closeUnit.otherEntry', {
+            name: closeOther.name,
+            entry: closeEntryWords(closeOther.entry),
+          })
+        }}</span
+      ></template
+    >
+    {{ ' '
+    }}<ClosingReason
+      :stale="approval.closingStale!"
+      :named="closeOther?.name"
+    />{{ ' '
+    }}<span v-if="unitWayOut" data-test="close-unit-way-out"
+      >{{ unitWayOut.before
+      }}<template v-for="(p, i) in unitWayOut.parts" :key="i"
+        ><RouterLink
+          v-if="p.item"
+          :to="{ name: 'detail', params: { id: p.item } }"
+          class="underline"
+          data-test="close-unit-link"
+          >{{ p.item }}</RouterLink
+        ><template v-else>{{ p.text }}</template></template
+      >{{ unitWayOut.after }}</span
+    ><template v-else>{{
       t(
         `signedPosting.${
           closingApproved ? 'closingApprovedWayOut' : 'closingWayOut'
         }${closingVn ? 'Vn' : ''}`
       )
-    }}
+    }}</template>
   </Alert>
   <Card
     v-if="state !== 'none'"

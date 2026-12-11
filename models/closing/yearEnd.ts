@@ -1090,8 +1090,28 @@ export async function assertCloseCurrent(doc: Doc): Promise<void> {
  * Null when the close is current, or isn't a generic pack's close; any
  * other refusal is left to posting.
  */
-export async function closeStaleness(doc: Doc): Promise<ClosingStale | null> {
+export async function closeStaleness(
+  doc: Doc,
+  options: { asUnit?: boolean } = {}
+): Promise<ClosingStale | null> {
   if (doc.entryType !== CLOSING_ENTRY_TYPE) return null;
+  const own = await ownStaleness(doc);
+  if (own || !options.asUnit) return own;
+  // core2 r170: a Vietnamese close as one unit (a single approval's view,
+  // the Approvals lists, and the decision; posting and a batch judge each
+  // entry alone).
+  const drafts = await vnCloseDrafts(doc);
+  for (const d of drafts ?? []) {
+    if (d.name === doc.name || d.entry === 'yearStart') continue;
+    const other = await doc.fyo.doc.getDoc(ModelNameEnum.JournalEntry, d.name);
+    const stale = await ownStaleness(other);
+    if (stale)
+      return { ...stale, otherEntry: { name: d.name, entry: d.entry } };
+  }
+  return null;
+}
+
+async function ownStaleness(doc: Doc): Promise<ClosingStale | null> {
   try {
     await assertPartnershipClosePostable(doc);
     await assertCloseCurrent(doc);
@@ -1110,6 +1130,67 @@ export async function closeStaleness(doc: Doc): Promise<ClosingStale | null> {
     }
   }
   return null;
+}
+
+/**
+ * core2 r170: the drafts of the Vietnamese close `doc` belongs to (its
+ * year's closing drafts, and the year start dated the next day), in the
+ * close's order: revenue, both, costs, the result, the year start. null
+ * when `doc` is no draft of a Vietnamese (TT133, TT99) close.
+ */
+export async function vnCloseDrafts(doc: Doc): Promise<VnCloseDraft[] | null> {
+  if (doc.entryType !== CLOSING_ENTRY_TYPE) return null;
+  const fyo = doc.fyo;
+  const date = toCalendarDate(doc.date as Date | string);
+  if (!date) return null;
+  const end = (await isFiscalYearEnd(fyo, date))
+    ? date
+    : (await isFiscalYearEnd(fyo, addDays(date, -1)))
+    ? addDays(date, -1)
+    : null;
+  if (!end) return null;
+  const accounts = await accountInfo(fyo);
+  const pack = await closingPack(fyo, accounts);
+  if ((pack.kind !== 'TT133' && pack.kind !== 'TT99') || !pack.summary)
+    return null;
+  const rules = VN_CLOSING[pack.kind];
+  const names = [
+    ...(await closingEntryNames(fyo, { date: end, drafts: true })),
+    ...(await closingEntryNames(fyo, { date: addDays(end, 1), drafts: true })),
+  ];
+  const out: VnCloseDraft[] = [];
+  for (const name of names) {
+    const d =
+      name === doc.name
+        ? doc
+        : await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name);
+    const day = toCalendarDate(d.date as Date | string);
+    if (day !== end) {
+      out.push({ name, entry: 'yearStart' });
+      continue;
+    }
+    const rows = (d.accounts as Doc[] | undefined) ?? [];
+    const groups = new Set<'income' | 'expense'>();
+    for (const r of rows) {
+      const info = accounts.get(String(r.account ?? ''));
+      const g =
+        info && PL_ROOTS.includes(info.rootType)
+          ? vnGroup(rules, info, accounts)
+          : null;
+      if (g) groups.add(g);
+    }
+    if (groups.size) {
+      out.push({ name, entry: groups.size === 2 ? 'both' : [...groups][0] });
+      continue;
+    }
+    if (rows.some((r) => String(r.account ?? '') === pack.summary))
+      out.push({ name, entry: 'result' });
+  }
+  return out.sort(
+    (a, b) =>
+      VN_DRAFT_ORDER.indexOf(a.entry) - VN_DRAFT_ORDER.indexOf(b.entry) ||
+      a.name.localeCompare(b.name)
+  );
 }
 
 /**
@@ -1592,6 +1673,13 @@ export interface VnCloseFacts {
  * Vietnamese stale close discards, at an approval's or a batch's decision
  * (posting's refusal says the same, core2 r166).
  */
+/**
+ * core2 r170 (Product/UX words-core2-r170 W2): what a single approval's way
+ * out discards, once every pending approval of the close is rejected.
+ */
+export const VN_CLOSING_DRAFTS =
+  "the year's closing drafts, the year start's too,";
+
 export const VN_OTHER_CLOSING_DRAFTS =
   "the year's other closing drafts, the year start's too,";
 
@@ -1600,9 +1688,37 @@ export interface ClosingStale {
   code: string;
   since: string;
   facts?: VnCloseFacts;
+  /**
+   * core2 r170 (Product/UX's S3 on ui r168, words-core2-r170): a
+   * Vietnamese close is one unit on the Approvals page. When this entry is
+   * current but another draft of the same close isn't, `otherEntry` names
+   * that draft (the first in the close's order), and `since` and `facts`
+   * are its own.
+   */
+  otherEntry?: { name: string; entry: VnCloseEntry | 'both' };
+  /**
+   * core2 r170 (agent-tools fills it, on a Vietnamese close's single
+   * approval): every pending approval of the close, this one included, in
+   * the close's order, for the way out (Product/UX words-core2-r170 W2).
+   */
+  closeApprovals?: { id: string; name: string; entry: VnCloseDraftEntry }[];
 }
 
-const VN_ENTRY_WORDS: Record<VnCloseEntry | 'both', string> = {
+/** core2 r170: a draft of a Vietnamese close, as the close orders them. */
+export type VnCloseDraftEntry = VnCloseEntry | 'both' | 'yearStart';
+export interface VnCloseDraft {
+  name: string;
+  entry: VnCloseDraftEntry;
+}
+const VN_DRAFT_ORDER: VnCloseDraftEntry[] = [
+  'income',
+  'both',
+  'expense',
+  'result',
+  'yearStart',
+];
+
+export const VN_ENTRY_WORDS: Record<VnCloseEntry | 'both', string> = {
   income: 'revenue to 911',
   expense: 'costs to 911',
   both: 'revenue and costs to 911',
