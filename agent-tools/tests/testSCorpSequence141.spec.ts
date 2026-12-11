@@ -335,6 +335,147 @@ test('Product/UX r159 S2-1: B declares 500, then 1,000 while A pays 300 back; B�
   t.end();
 });
 
+test('Product/UX r159 S2-1 rule 2 (core2 r145): a payment that names B settles an unnamed declaration: it counts for B', async (t) => {
+  await company(t, 'S Corp Named Payment Inc (synthetic)');
+  await post('2025-07-01', [
+    [DIST, 1000, 0],
+    [PAYABLE, 0, 1000],
+  ]);
+  await post('2025-08-01', [
+    [PAYABLE, 1000, 0, B],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      r.k1.map((x: Any) => [x.shareholder, x.distributions]),
+      openOf(r)?.amount ?? null,
+      r.forThePreparer.find((x: Any) => x.item === 'distributions-not-named')
+        ?.amount ?? null,
+    ],
+    [
+      '1000.00',
+      [
+        [A, '0.00'],
+        [B, '1000.00'],
+      ],
+      null,
+      null,
+    ],
+    'the payment names B, so B’s box 16 D 1,000; nothing open or unnamed'
+  );
+  t.end();
+});
+
+const payableBalance = async () => {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['debit', 'credit'],
+    filters: { account: PAYABLE, reverted: false },
+  })) as { debit: unknown; credit: unknown }[];
+  return rows
+    .reduce((n, r) => n + Number(r.credit ?? 0) - Number(r.debit ?? 0), 0)
+    .toFixed(2);
+};
+
+test('Product/UX r159 S2-2 (core2 r145): a supplier credit in the declaring entry doesn’t split it: B’s later 1,000 is all B’s, nothing open', async (t) => {
+  await company(t, 'S Corp Supplier Paid Inc (synthetic)');
+  await post('2025-07-01', [
+    [DIST, 1000, 0],
+    [PAYABLE, 0, 1000, B],
+    ['Salary', 200, 0],
+    ['Creditors', 0, 200, SUPPLIER],
+  ]);
+  await post('2025-08-01', [
+    [PAYABLE, 1000, 0, B],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      r.k1.map((x: Any) => [x.shareholder, x.distributions]),
+      openOf(r)?.amount ?? null,
+      r.forThePreparer.find((x: Any) => x.item === 'distributions-not-named')
+        ?.amount ?? null,
+    ],
+    [
+      '1000.00',
+      [
+        [A, '0.00'],
+        [B, '1000.00'],
+      ],
+      null,
+      null,
+    ],
+    '16d and B’s box 16 D 1,000 (not 833.33); no 166.67 anywhere'
+  );
+  t.end();
+});
+
+test('Product/UX r159 mixed (core2 r145): sequence, supplier, payback and unnamed in one year: the open list adds up to Distributions Payable', async (t) => {
+  await company(t, 'S Corp Mixed Inc (synthetic)');
+  await post('2025-03-05', [
+    [DIST, 700, 0],
+    [PAYABLE, 0, 700, A],
+  ]);
+  await post('2025-07-01', [
+    [DIST, 1000, 0],
+    [PAYABLE, 0, 1000, B],
+    [PAYABLE, 700, 0, A],
+    ['Cash', 0, 700],
+  ]);
+  await post('2025-08-01', [
+    [DIST, 1000, 0],
+    [PAYABLE, 0, 1000, B],
+    ['Salary', 200, 0],
+    ['Creditors', 0, 200, SUPPLIER],
+  ]);
+  await post('2025-09-01', [
+    [DIST, 1000, 0],
+    [PAYABLE, 0, 1000, B],
+    ['Cash', 300, 0],
+    [DIST, 0, 300, A],
+  ]);
+  await post('2025-10-01', [
+    [DIST, 500, 0],
+    [PAYABLE, 0, 500],
+  ]);
+  await post('2025-12-20', [
+    [PAYABLE, 1000, 0, B],
+    ['Cash', 0, 1000],
+  ]);
+  const r = await summary();
+  const open = openOf(r);
+  t.deepEqual(
+    [
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      r.k1.map((x: Any) => [x.shareholder, x.distributions]),
+      open?.amount,
+      await payableBalance(),
+    ],
+    [
+      '1400.00',
+      [
+        [A, '400.00'],
+        [B, '1000.00'],
+      ],
+      '2500.00',
+      '2500.00',
+    ],
+    '16d: A 700 − 300, B 1,000; open B 2,000 + the unnamed 500 = the payable’s 2,500'
+  );
+  t.ok(
+    /: Shareholder B \(synthetic\) 1,000\.00 declared 2025-08-01; Shareholder B \(synthetic\) 1,000\.00 declared 2025-09-01; 500\.00 declared 2025-10-01 \([A-Z]+-\d+\): the entry names no shareholder, so the preparer assigns it\. Not/.test(
+      String(open?.note)
+    ),
+    `B’s 07-01 paid oldest first; 08-01 and 09-01 open, then the unnamed one: ${String(
+      open?.note
+    ).slice(0, 400)}`
+  );
+  t.end();
+});
+
 test('teardown', async (t) => {
   for (const f of opened) await f.close();
   t.end();
