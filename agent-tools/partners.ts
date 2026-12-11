@@ -49,6 +49,10 @@ import {
   SPLIT_METHOD_NOTE,
 } from 'models/partnership/partners';
 import { ModelNameEnum } from 'models/types';
+import {
+  assertPartnersYearOpen,
+  PartnershipCloseRefusal,
+} from 'models/closing/partnershipClose';
 import { storedCalendarDate } from 'utils/dates';
 import { AgentToolError, fieldError } from './errors';
 import { recordApproverAction } from './selfApproval';
@@ -66,6 +70,24 @@ export const GUARANTEED_PAYMENTS_NOTE =
 /** Plan §3 (Q-100-P1 for the preparer). */
 /** Moved to models/partnership/partners.ts, so the close (P2) reads it too. */
 export { SPLIT_METHOD_NOTE };
+
+/**
+ * core2 r144 (#100 P2, core-dev's C-1): no change dated on or before a
+ * posted partnership close's year end (PARTNERS_YEAR_CLOSED).
+ */
+async function requireYearOpen(
+  fyo: Fyo,
+  day: string,
+  verb: 'record' | 'withdraw'
+): Promise<void> {
+  try {
+    await assertPartnersYearOpen(fyo, day, verb);
+  } catch (e) {
+    if (e instanceof PartnershipCloseRefusal)
+      throw new AgentToolError('BUSINESS_RULE_VIOLATION', e.message, e.more);
+    throw e;
+  }
+}
 
 /** The first day on or after `day` that the company is a partnership, else null. */
 async function partnershipFromOnOrAfter(
@@ -169,10 +191,13 @@ function requireWhole(
   const of = key === 'profitShare' ? 'profit' : 'losses';
   // r115b (Product/UX as-built S3-2): the rounding hint only when the gap
   // is rounding, at most 0.01 per partner.
+  // core-verify r79 S4: over 100%, only one share is rounded up.
   const rounding =
-    Math.abs(WHOLE - sum) <= lines.length
-      ? ' With two decimals, round one share up, such as 33.34%, 33.33% and 33.33%.'
-      : '';
+    Math.abs(WHOLE - sum) > lines.length
+      ? ''
+      : ` With two decimals, round ${
+          sum > WHOLE ? 'only one share up' : 'one share up'
+        }, such as 33.34%, 33.33% and 33.33%.`;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `From ${date} the partners' shares of ${of} add up to ${percentWords(
@@ -295,6 +320,7 @@ export async function setPartnerShares(
         partnersOn(changes, dayBeforeOf(before.effectiveFrom))
       )}`,
     };
+  await requireYearOpen(fyo, input.date, 'record');
   if (latest && latest.effectiveFrom >= input.date)
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
@@ -425,6 +451,7 @@ export async function withdrawPartnerShares(
         withdrawFirst: latest.change,
       }
     );
+  await requireYearOpen(fyo, c.effectiveFrom, 'withdraw');
   const words = changeWords(c, before(c));
   const actionId = await withDbTransaction(fyo, async () => {
     const id = await recordApproverAction(fyo, {

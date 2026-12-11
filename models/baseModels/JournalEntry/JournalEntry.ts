@@ -6,6 +6,7 @@ import { validateFixedAssetLines } from 'models/fixedAssets/fixedAssets';
 import { Fyo, t } from 'fyo';
 import {
   assertYearStartCancelOrder,
+  assertPartnershipClosePostable,
   assertYearStartPostable,
   validateClosingEntry,
 } from 'models/closing/yearEnd';
@@ -170,6 +171,8 @@ export class JournalEntry extends Transactional {
     await assertRevaluationCurrent(this);
     // core r100: a VN year start moves 4212's balance as it stands.
     await assertYearStartPostable(this);
+    // #100 P2: a partnership's close posts at the split as it is.
+    await assertPartnershipClosePostable(this);
   }
 
   async afterSubmit() {

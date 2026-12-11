@@ -43,16 +43,20 @@ function faultOf(
       fault: `no template (mẫu số) is set, so it has no symbol (${ART4})`,
       fix: 'sets the template',
     };
+  // A held `seriesYear` comes only from a block signed before core r113;
+  // one built now carries its symbol, so it never reaches here (verifier
+  // r156 S4): only core's pair faults are worded.
   const why = issues
     .filter((i): i is SymbolIssue => i !== 'seriesYear')
     .map((i) => SYMBOL_ISSUE_TEXT[i])
     .join(' ');
   return {
+    // Product/UX r207 S4-1: lower case after the colon.
     fault: `its template ${template ?? '(none)'} and series ${
       series ?? '(none)'
-    } don’t make a symbol: ${
-      why || `the series names another year than the invoice’s date (${ART4}).`
-    }`.replace(/\.$/, ''),
+    } don’t make a symbol: ${why.charAt(0).toLowerCase()}${why.slice(
+      1
+    )}`.replace(/\.$/, ''),
     fix: 'corrects them',
   };
 }
@@ -64,13 +68,14 @@ export async function assertEInvoiceSymbol(fyo: Fyo, doc: Doc): Promise<void> {
   if (!issues.length) return;
   const name = String(doc.name);
   const credit = block.kind === 'adjusting';
+  // Product/UX r207 S4-2: "e-invoice" once, and one apostrophe.
   const what = credit
-    ? `Credit note ${name}'s adjusting e-invoice`
-    : `Sales invoice ${name}`;
+    ? `Credit note ${name}’s adjusting e-invoice would be issued`
+    : `Sales invoice ${name} would be issued as an e-invoice`;
   const { fault, fix } = faultOf(issues, block.template, block.series);
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
-    `${what} would be issued as an e-invoice, but ${fault}. It can’t be issued as it stands, so an approval now would be spent on nothing: the owner ${fix} ${SETTINGS}; then ask for approval again. Nothing was sent for approval.`,
+    `${what}, but ${fault}. It can’t be issued as it stands, so an approval now would do nothing: the owner ${fix} ${SETTINGS}; then ask for approval again. Nothing was sent for approval.`,
     {
       field: 'name',
       reason: 'EINVOICE_NO_SYMBOL',
