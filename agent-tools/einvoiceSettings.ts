@@ -156,9 +156,8 @@ export async function einvoicePreview(
     series,
     saved.einvoicing === 'on'
   );
-  const built = issues.length
-    ? { symbol: null, symbolYear: null, symbolNext: null }
-    : await einvoiceSymbolToday(fyo, template, series, now);
+  // Q2: a pair with issues has no symbol (einvoiceSymbolToday gives none).
+  const built = await einvoiceSymbolToday(fyo, template, series, now);
   const storedText = typed ? einvoiceSeriesStoredText(template, typed) : null;
   const sameAsSaved = template === saved.template && series === saved.series;
   const parts: string[] = [];
