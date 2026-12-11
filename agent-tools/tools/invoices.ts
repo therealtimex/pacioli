@@ -40,7 +40,9 @@ import {
 } from '../approvals';
 import { BATCH_ITEM_ID, batchItemForPosted, consumeApprovalRef, getBatchItem } from '../batches';
 import { approvalRefFor, refusalFor } from '../postingGate';
-import { AgentToolError, FieldIssue, fieldError, validationError } from '../errors';
+import { AgentToolError, FieldIssue, fieldError, toAgentToolError, validationError } from '../errors';
+import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
+import { ModelNameEnum } from 'models/types';
 import {
   JOURNAL_ENTRY,
   PAYMENT,
@@ -146,10 +148,53 @@ const lineFields = (side: 'sales' | 'purchase' | 'any') => ({
 export const lineSpec = (side: 'sales' | 'purchase' | 'any', dimensions = false) =>
   s.object({ ...lineFields(side), ...(dimensions ? dimensionInputs : {}) });
 
+/**
+ * #90 (agent r219, on core2 r169b; Product/UX words-r219): a sales line's
+ * donor restriction. The rules are the core's (assertInvoiceRestrictions,
+ * at save and at the request); the tool only names an unknown one.
+ */
+const restrictionInput = {
+  donorRestriction: s.optional(
+    s.nullable(
+      s.string({
+        max: 140,
+        description:
+          "#90, a US nonprofit pack company only: the donor restriction this sales line's gift belongs to (list_donor_restrictions). Name one only when the donor restricted the gift, to a purpose or a time; an unrestricted gift leaves it out. Matched whatever its case; the line stores the restriction's own name. On an income line it makes the line *with donor restrictions*. Refused on any other line, on a purchase invoice, on a retired restriction, and with the invoice's discount, a discount on this line (a pricing rule's too), or a loyalty redemption on the invoice; enter the line at the amount actually given. A line without restrictions on the same invoice may still take its own discount. Never leave a restriction out to get past a refusal: it's the donor's condition on the gift. If a refusal leaves no way to keep it, ask the owner. update_draft_invoice replaces the lines: give it again on each line that keeps it. A credit note (create_draft_credit_note) keeps it.",
+      })
+    )
+  ),
+};
+
+/**
+ * #90 (agent r219): the core's restriction refusal at save, on the tool's own
+ * field: `items[i].donorRestriction` / `.quantity`, an invoice-wide one bare
+ * (the loyalty redemption as this tool calls it).
+ */
+function restrictionOnItems(err: unknown): never {
+  if (!(err instanceof RestrictionError)) throw err;
+  const whole: Record<string, string> = {
+    discountAmount: 'discountAmount',
+    discountPercent: 'discountPercent',
+    loyaltyPoints: 'redeemLoyaltyPoints',
+  };
+  const field = err.field
+    ? whole[err.field] ??
+      (err.line !== undefined ? `items[${err.line}].${err.field}` : undefined)
+    : undefined;
+  const mapped = toAgentToolError(err);
+  throw new AgentToolError(mapped.code, mapped.message, {
+    ...(mapped.details ?? {}),
+    ...(field ? { field } : {}),
+  });
+}
+
 const salesFields = {
   party: s.string({ max: 200, description: 'Customer name (role Customer or Both).' }),
   date: s.date('Invoice date, YYYY-MM-DD. Required; there is no "today" default.'),
-  items: s.array(lineSpec('sales', true), { min: 1, max: 200 }),
+  items: s.array(s.object({ ...lineFields('sales'), ...dimensionInputs, ...restrictionInput }), {
+    min: 1,
+    max: 200,
+  }),
   receivableAccount: s.optional(
     s.string({
       max: 200,
@@ -253,6 +298,8 @@ export interface InvoiceContent {
     /** #42 P4: the line's cost centre and project, when given. */
     costCenter?: string | null;
     project?: string | null;
+    /** #90 (agent r219): a sales line's donor restriction, when given. */
+    donorRestriction?: string | null;
   }[];
   account?: string;
   exchangeRate?: string;
@@ -913,6 +960,29 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
     await doc.remove('items', idx);
   }
 
+  // #90 (agent r219; Product/UX words-r219, the lead): each line's donor
+  // restriction as stored, matched whatever its case (names are unique
+  // whatever their case; the core's link stays exact); one that doesn't
+  // exist is refused before anything is set, not as the core's bare link
+  // error.
+  for (const [i, line] of input.items.entries()) {
+    const name = line.donorRestriction?.trim();
+    if (!name) continue;
+    const stored = (await fyo.db.exists(ModelNameEnum.DonorRestriction, name))
+      ? name
+      : (
+          (await fyo.db.getAllRaw(ModelNameEnum.DonorRestriction, { fields: ['name'] })) as { name: string }[]
+        ).find((r) => r.name.toLowerCase() === name.toLowerCase())?.name;
+    if (!stored)
+      throw fieldError(
+        `items[${i}].donorRestriction`,
+        `there is no donor restriction "${name}". See list_donor_restrictions for the names. ${
+          doc.notInserted ? 'Nothing was saved.' : 'The draft is unchanged.'
+        }`,
+        'NOT_FOUND'
+      );
+    line.donorRestriction = stored;
+  }
   for (const line of input.items) {
     await doc.append('items', {});
     const row = (doc.items as Doc[]).at(-1)!;
@@ -935,6 +1005,8 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
     }
     // #42 P4: as given; omitted, the core's default at save.
     await setLineDimensions(row, line);
+    // #90 (agent r219): as given; the core's rules at save.
+    if (line.donorRestriction) await row.set('donorRestriction', line.donorRestriction);
   }
   // #42 P4: each line's dimensions against the core's rules, on its input.
   await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items');
@@ -1040,7 +1112,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
       // #15: the core applies pricing rules as it saves; the saved draft is
       // checked against them, and nothing is kept unless it passes.
       const saved = await withDbTransaction(fyo, async () => {
-        await doc.sync();
+        await doc.sync().catch(restrictionOnItems);
         const name = doc.name as string;
         await call.attach(schemaName, name);
         const stored = await loadDoc(fyo, schemaName, name, 'idempotencyKey');
@@ -1079,6 +1151,8 @@ const updateInput = s.object({
       ...lineFields('any'),
       // #42 P4: the line's cost centre and project.
       ...dimensionInputs,
+      // #90 (agent r219): a sales line's donor restriction.
+      ...restrictionInput,
       orderItem: s.optional(
         s.string({
           max: 200,
@@ -1317,7 +1391,7 @@ export const updateDraftInvoice: WriteTool = {
     // into something else is left as it was.
     const saved = await withDbTransaction(fyo, async () => {
       await call.attach(schemaName, input.name);
-      await doc.sync();
+      await doc.sync().catch(restrictionOnItems);
       const stored = await loadDoc(fyo, schemaName, input.name, 'name');
       const after = await checkInvoice(fyo, stored, content, true);
       if (after.length) {
