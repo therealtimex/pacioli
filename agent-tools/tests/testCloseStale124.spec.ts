@@ -244,6 +244,11 @@ test('a nonprofit: income naming a donor restriction posted after drafting: refu
     ['CLOSING_ENTRY_STALE', gifts, STAGE],
     'refused, naming the account and its restriction'
   );
+  t.equal(
+    e?.message,
+    `This year-end close can't be posted: since it was drafted, entries in the year 2026-01-01 – 2026-12-31 were posted or cancelled, and ${gifts} (${STAGE}) for the year now comes to 240.00, but the close moves 200.00 from it. Discard this draft and draft the close again: it then closes the accounts as they are now, and goes for approval. Nothing was posted.`,
+    'the words name the restriction beside the account'
+  );
   t.equal(await posted(f, close), false, 'nothing posted');
   t.end();
 });
@@ -283,6 +288,104 @@ test('a partnership: a sale and an equal expense posted after drafting (the year
     `refused (${e?.code}: ${e?.message})`
   );
   t.equal(await posted(f, close), false, 'nothing posted');
+  t.end();
+});
+
+// Product/UX words-r124 (Q1 (a), S4 "posted or cancelled").
+const HEAD =
+  "This year-end close can't be posted: since it was drafted, entries in the year 2026-01-01 – 2026-12-31 were posted or cancelled, and ";
+const TAIL =
+  '. Discard this draft and draft the close again: it then closes the accounts as they are now, and goes for approval. Nothing was posted.';
+
+test('the words (Product/UX words-r124): more income; a cancelled sale (the year went down); an account now at 0.00; an expense account the close lacks; several, "1 more account"', async (t) => {
+  const f = await company({ organizationType: 'c-corp' });
+  const bank = await accountOf(f, { accountType: 'Bank' });
+  const sales = await accountOf(f, { name: 'Sales' });
+  const income = (await f.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name'],
+    filters: { isGroup: false, rootType: 'Income' } as never,
+    orderBy: 'name',
+  })) as { name: string }[];
+  const other = income.map((r) => r.name).find((n) => n !== sales)!;
+  const expenses = (
+    (await f.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' } as never,
+      orderBy: 'name',
+    })) as { name: string }[]
+  ).map((r) => r.name);
+  const [e1, e2] = expenses;
+  await je(f, '2026-03-01', [
+    [bank, 10000, 0],
+    [sales, 0, 10000],
+  ]);
+  const extra = await je(f, '2026-03-02', [
+    [bank, 350, 0],
+    [sales, 0, 350],
+  ]);
+  const small = await je(f, '2026-03-03', [
+    [bank, 25, 0],
+    [other, 0, 25],
+  ]);
+  await je(f, '2026-03-04', [
+    [e1, 1200, 0],
+    [bank, 0, 1200],
+  ]);
+  const said = async (close: Doc) => (await caught(close.submit()))?.message;
+
+  let close = await drafted(f);
+  const more = await je(f, '2026-12-20', [
+    [bank, 100, 0],
+    [sales, 0, 100],
+  ]);
+  t.equal(
+    await said(close),
+    `${HEAD}${sales} for the year now comes to 10,450.00, but the close moves 10,350.00 from it${TAIL}`,
+    '(a) more income'
+  );
+  await more.cancel();
+  await extra.cancel();
+  t.equal(
+    await said(close),
+    `${HEAD}${sales} for the year now comes to 10,000.00, but the close moves 10,350.00 from it${TAIL}`,
+    '(a) a cancelled sale: the year went down'
+  );
+  await close.delete();
+
+  close = await drafted(f);
+  await small.cancel();
+  t.equal(
+    await said(close),
+    `${HEAD}${other} for the year now comes to 0.00, but the close moves 25.00 from it${TAIL}`,
+    '(a) an account now at 0.00'
+  );
+  await close.delete();
+
+  close = await drafted(f);
+  const exp = await je(f, '2026-09-01', [
+    [e2, 40, 0],
+    [bank, 0, 40],
+  ]);
+  t.equal(
+    await said(close),
+    `${HEAD}${e2} now has 40.00 for the year, which the close doesn't move${TAIL}`,
+    '(b) on an expense account'
+  );
+  await je(f, '2026-09-02', [
+    [bank, 5, 0],
+    [sales, 0, 5],
+  ]);
+  await je(f, '2026-09-03', [
+    [e1, 6, 0],
+    [bank, 0, 6],
+  ]);
+  const three = [sales, e1, e2].sort((a, b) => a.localeCompare(b));
+  t.equal(
+    await said(close),
+    `${HEAD}the year's figures for ${three[0]}, ${three[1]} and 1 more account aren't what the close moves${TAIL}`,
+    '(c) several: "1 more account"'
+  );
+  await exp.cancel();
   t.end();
 });
 
