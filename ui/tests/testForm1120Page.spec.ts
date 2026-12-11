@@ -1058,6 +1058,168 @@ test('ui r159a 2: core2 r152’s preparer item by name in en/vi/pl; one decimal 
   );
 });
 
+test('ui r159b 1 (Product/UX r159a S4s, r155 S3-2, words-r159b): a schedule’s line said as “Schedule M-2, line 5a”; an M-2 item counted in an earlier year marked, its amount kept; every server sentence lang="en"', async (t) => {
+  const usd = await money();
+  const f = {
+    ...FORM_1120_CORP,
+    scheduleM2: {
+      ...FORM_1120_CORP.scheduleM2,
+      items: [
+        ...FORM_1120_CORP.scheduleM2.items,
+        {
+          ...FORM_1120_CORP.scheduleM2.items[0],
+          date: '2025-08-01',
+          amount: '2500.00',
+          referenceName: 'JV-0901',
+          note: 'synthetic: paid and counted in 2024’s line 5a: not counted again.',
+          counted: false as const,
+        },
+      ],
+    },
+    forThePreparer: [
+      ...FORM_1120_CORP.forThePreparer,
+      {
+        item: 'schedule-m2-line-1',
+        line: 'Schedule M-2, 1',
+        amount: '49000.00',
+        note: 'synthetic: line 1 carried from last year.',
+      },
+      {
+        item: 'synthetic-plain',
+        line: '20',
+        amount: '5.00',
+        note: 'synthetic: a plain line.',
+      },
+    ],
+  } as Form1120;
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const W = words(lang);
+    const s = await sheet(f, lang);
+    const items = allNodes(s.one('form-1120-m2-items')!).filter(
+      (n) => n.tag === 'li'
+    );
+    const notCounted = items.find((n) => n.props['data-counted'] === 'no');
+    t.ok(
+      notCounted &&
+        flat(notCounted).startsWith(`${W['f1120.m2NotCounted']} ·`) &&
+        flat(notCounted).includes(usd('2500.00').replace(/\s+/g, ' ')) &&
+        items.filter((n) => n.props['data-counted'] === 'no').length === 1,
+      `${lang}: the item counted in an earlier year: the marker first, its amount kept; the other unmarked`
+    );
+    const li = (item: string) =>
+      allNodes(s.one('form-1120-preparer')!).find(
+        (n) => n.props['data-item'] === item
+      );
+    t.ok(
+      flat(li('schedule-m2-line-1')).startsWith(
+        `${W['f1120.preparer.schedule-m2-line-1']} · ${W['f1120.onScheduleLine']
+          .replace('{schedule}', 'Schedule M-2')
+          .replace('{line}', '1')
+          .replace('{amount}', usd('49000.00'))}`.replace(/\s+/g, ' ')
+      ),
+      `${lang}: “Line 1 carried from last year’s return (Schedule M-2) · Schedule M-2, line 1: 49,000.00”`
+    );
+    t.ok(
+      flat(li('synthetic-plain')).includes(
+        W['f1120.onLine']
+          .replace('{line}', '20')
+          .replace('{amount}', usd('5.00'))
+      ),
+      `${lang}: a plain line stays “Line 20: …”`
+    );
+    const english = [
+      f.scheduleM2.items[1].note!,
+      'synthetic: line 1 carried from last year.',
+      f.tie.differences[0].why,
+      f.outside[0].why,
+      f.estimatedTax.note,
+    ];
+    // The tie's why, inside its own item (the same text may be elsewhere).
+    const d0 = f.tie.differences[0];
+    const tieItem = allNodes(s.one('form-1120-sheet')!).find(
+      (n) => n.tag === 'li' && n.props['data-kind'] === d0.kind
+    );
+    t.ok(
+      tieItem &&
+        allNodes(tieItem).some(
+          (x) => x !== tieItem && flat(x) === d0.why && x.props.lang === 'en'
+        ),
+      `${lang}: lang="en" on the tie difference’s why, in its item`
+    );
+    for (const text of english) {
+      const n = allNodes(s.root ?? s.one('form-1120-sheet')!).find(
+        (x) => flat(x) === text && x.props.lang === 'en'
+      );
+      t.ok(n, `${lang}: lang="en" on “${text.slice(0, 40)}…”`);
+    }
+    s.unmount();
+  }
+});
+
+test('ui r159b 2 (Product/UX r155 S3-1; core2 r155/r156): M-2 line 1’s note under the line, and the tie’s reasons after the page’s own opener, both lang="en"; nothing when the server gives none', async (t) => {
+  const usd = await money();
+  const m2 = FORM_1120_CORP.scheduleM2;
+  const f = {
+    ...FORM_1120_CORP,
+    scheduleM2: {
+      ...m2,
+      lines: m2.lines.map((l) =>
+        l.line === '1'
+          ? { ...l, note: 'synthetic: last year’s line 8, 50,000.00.' }
+          : l
+      ),
+      tie: {
+        ...m2.tie,
+        line8: '127380.00',
+        ties: false,
+        difference: '-300.00',
+        note: 'Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced. synthetic reason one. synthetic reason two.',
+        reasons: ['synthetic reason one.', 'synthetic reason two.'],
+      },
+    },
+  } as Form1120;
+  for (const lang of ['en', 'vi'] as Lang[]) {
+    const W = words(lang);
+    const s = await sheet(f, lang);
+    const note = s.one('form-1120-m2-line-note');
+    t.deepEqual(
+      [flat(note), note?.props.lang],
+      ['synthetic: last year’s line 8, 50,000.00.', 'en'],
+      `${lang}: line 1’s note under it, in English`
+    );
+    const reasons = allNodes(s.one('form-1120-m2-reasons')!).filter(
+      (n) => n.tag === 'li'
+    );
+    t.deepEqual(
+      [
+        flat(s.one('form-1120-m2-tie')),
+        reasons.map((n) => [flat(n), n.props.lang]),
+      ],
+      [
+        W['f1120.m2Miss.less']
+          .replace('{amount}', usd('300.00'))
+          .replace(/\s+/g, ' '),
+        [
+          ['synthetic reason one.', 'en'],
+          ['synthetic reason two.', 'en'],
+        ],
+      ],
+      `${lang}: the page’s opener in its words, then each reason as given; the note never cut`
+    );
+    s.unmount();
+  }
+  const plain = await sheet(FORM_1120_CORP, 'en');
+  t.deepEqual(
+    [
+      !!plain.one('form-1120-m2-line-note'),
+      !!plain.one('form-1120-m2-reasons'),
+    ],
+    [false, false],
+    'no note and no reasons from the server: nothing added'
+  );
+  plain.unmount();
+});
+
 test('ui r159: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();

@@ -89,6 +89,7 @@ import {
   placeAccount,
   placeLAccount,
   scheduleLBalances,
+  tradeRoles,
 } from '../forms/usLines';
 import { shareholderPayrollCodes, statedOpeningAAA } from '../sCorpFigures';
 import { typeWords } from '../shareholding';
@@ -799,59 +800,6 @@ async function paidOverDeclared(
  * distribution. `at` is the entry that last took it into debit; none when
  * it was in debit at the year's start and stayed there.
  */
-async function partyRoles(
-  fyo: Fyo,
-  party: string,
-  { fromDate, toDate }: { fromDate: string; toDate: string }
-): Promise<('supplier' | 'customer')[]> {
-  // tools r164 (Product/UX r162 follow-ups, refinement 1): a supplier or
-  // customer by the party's role, or by a purchase or sales invoice to them
-  // in the year. The role's default, Both, says nothing, so only a role set
-  // to Supplier or Customer counts.
-  const role = String(
-    (
-      (await fyo.db.getAllRaw(ModelNameEnum.Party, {
-        fields: ['role'],
-        filters: { name: party },
-      })) as { role?: string }[]
-    )[0]?.role ?? ''
-  );
-  const out: ('supplier' | 'customer')[] = [];
-  if (
-    role === 'Supplier' ||
-    (await invoicedIn(fyo, ModelNameEnum.PurchaseInvoice, party, {
-      fromDate,
-      toDate,
-    }))
-  )
-    out.push('supplier');
-  if (
-    role === 'Customer' ||
-    (await invoicedIn(fyo, ModelNameEnum.SalesInvoice, party, {
-      fromDate,
-      toDate,
-    }))
-  )
-    out.push('customer');
-  return out;
-}
-
-async function invoicedIn(
-  fyo: Fyo,
-  schema: string,
-  party: string,
-  { fromDate, toDate }: { fromDate: string; toDate: string }
-): Promise<boolean> {
-  const rows = (await fyo.db.getAllRaw(schema, {
-    fields: ['name', 'date'],
-    filters: { party, submitted: true, cancelled: false },
-  })) as { name: string; date?: unknown }[];
-  return rows.some((r) => {
-    const d = ledgerDay(r.date);
-    return d >= fromDate && d <= toDate;
-  });
-}
-
 async function shareholderLoans(
   fyo: Fyo,
   chart: CorpChart,
@@ -921,7 +869,7 @@ async function shareholderLoans(
     const type = chart.get(account)?.accountType;
     const roles =
       type === 'Payable'
-        ? await partyRoles(fyo, party, { fromDate, toDate })
+        ? await tradeRoles(fyo, party, { fromDate, toDate })
         : [];
     out.push({
       account,
