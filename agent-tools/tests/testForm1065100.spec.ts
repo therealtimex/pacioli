@@ -24,6 +24,8 @@ import {
 } from 'models/closing/yearEnd';
 import { toAgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
+import { VIEWER_VIEWS } from '../approverHttp';
+import { handleViewRequest, VIEW_ROUTES } from '../viewHttp';
 import { setPartnerShares } from '../partners';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -715,6 +717,82 @@ test('tools r163 refusals: not a partnership (Product/UX S3-1); 2026 (S4)', asyn
     ),
     String(none?.message)
   );
+  t.end();
+});
+
+test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the lead’s ask, for ui r162): the owner reads it (JSON, CSV); the agent key 403; no key 401; refusals as the tool’s', async (t) => {
+  const APPROVER = 'test-approver-token-form-1065-view-0123456789abcdef';
+  const AGENT = 'test-agent-token-form-1065-view-0123456789abcdef';
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
+  const view = (
+    f: Fyo,
+    query: Record<string, string>,
+    token: string | null = APPROVER
+  ) =>
+    handleViewRequest(
+      {
+        method: 'GET',
+        route: 'form-1065-summary',
+        query,
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      } as Any,
+      { getFyo: () => f } as Any
+    ) as Promise<{ status?: number; payload: Any }>;
+  try {
+    await example();
+    const P = fyo;
+    const json = await view(P, { taxYear: '2025' });
+    const csv = await view(P, { taxYear: '2025', format: 'csv' });
+    const tool = await summary();
+    const toolCsv = (
+      (await invokeAgentTool(P, 'get_form_1065_summary', {
+        taxYear: '2025',
+        format: 'csv',
+      })) as Any
+    ).result.csv as string;
+    const agent = await view(P, { taxYear: '2025' }, AGENT);
+    const none = await view(P, { taxYear: '2025' }, null);
+    const bad = await view(P, { taxYear: '25' });
+    await company('s-corp');
+    const notP = await view(fyo, { taxYear: '2025' });
+    await company();
+    const noPartners = await view(fyo, { taxYear: '2025' });
+    t.deepEqual(
+      [
+        [json.status ?? 200, csv.status ?? 200],
+        json.payload.form1065.page1,
+        json.payload.form1065.scheduleK,
+        json.payload.form1065.k1,
+        String(csv.payload.form1065.csv).split('\n').slice(0, 2),
+        [agent.status, agent.payload.code],
+        none.status,
+        [bad.status, bad.payload.details?.field],
+        [notP.status, notP.payload.details?.reason],
+        [noPartners.status, noPartners.payload.code],
+        (VIEW_ROUTES as readonly string[]).includes('form-1065-summary'),
+        VIEWER_VIEWS.has('form-1065-summary'),
+      ],
+      [
+        [200, 200],
+        tool.page1,
+        tool.scheduleK,
+        tool.k1,
+        toolCsv.split('\n').slice(0, 2),
+        [403, 'FORBIDDEN'],
+        401,
+        [400, 'taxYear'],
+        [422, 'FORM_1065_NOT_A_PARTNERSHIP'],
+        [422, 'BUSINESS_RULE_VIOLATION'],
+        true,
+        true,
+      ],
+      'the tool’s answer under form1065; refusals as the tool’s; a viewer reads it too'
+    );
+  } finally {
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+  }
   t.end();
 });
 
