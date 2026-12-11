@@ -75,6 +75,8 @@ const WITH_PACK: Record<string, string> = {
   'sole-proprietor': STANDARD,
   // #101 part 1 (tools r152): the S corporation shares it too.
   's-corp': STANDARD,
+  // #100 P1 (core r115): the partnership shares it as well.
+  partnership: STANDARD,
   // #116 (116-1): the micro-enterprise keeps TT133's chart, hidden.
   micro: VN_CHART,
   // #112 (task 112): the household keeps TT133's chart underneath, hidden.
@@ -84,7 +86,6 @@ const WITH_PACK: Record<string, string> = {
 /** The types without one, and the issue that brings it. */
 const PACK_ISSUE: Record<string, number> = {
   cooperative: 113,
-  partnership: 100,
 };
 
 const FIXTURES = path.join(__dirname, '..', '..', 'tests', 'fixtures');
@@ -687,18 +688,9 @@ test("3b. nothing recorded yet: the approver changes it, the chart becomes the t
 test('3c. a type without a pack, or of another country, is refused; nothing changes', async (t) => {
   const fyo = await company({ country: 'United States' });
   const before = await chartState(fyo);
-  for (const [type, issue] of [['partnership', 100]] as [string, number][]) {
-    const out = await change(fyo, type);
-    t.equal(out.status, 400, `${type}: 400`);
-    t.ok(
-      String(out.payload.error).includes(`#${issue}`),
-      `${type}: names #${issue}`
-    );
-    t.ok(
-      /Nothing was changed/.test(String(out.payload.error)),
-      `${type}: says nothing changed`
-    );
-  }
+  // #100 P1 (core r115): no US type is without a pack any more (the
+  // partnership's own rules: agent-tools/tests/testPartners100.spec.ts), so
+  // this checks the other country's type only.
   const vn = await change(fyo, 'tt133');
   t.equal(vn.status, 400, 'tt133 for a US company: 400');
   t.equal(await stored(fyo), 'c-corp', 'still c-corp');

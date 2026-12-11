@@ -133,8 +133,14 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
     value: 'partnership',
     label: 'Partnership or multi-member LLC',
     countryCode: 'us',
-    chart: null,
-    issue: 100,
+    // #100 P1 (core r115): the Standard chart, shared as #99 and #101;
+    // the partners' accounts are made with the first record of partners
+    // (models/partnership/accounts.ts). Into or out of it only while
+    // nothing is posted: a partnership is a new company for tax
+    // (agent-tools/organizationType.ts, the lead's L-3).
+    chart: 'standard',
+    issue: null,
+    sharesChart: true,
   },
   {
     value: 's-corp',

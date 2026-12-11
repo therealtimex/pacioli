@@ -1,0 +1,112 @@
+{
+  "name": "PartnerShare",
+  "label": "Partner Share",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "party",
+      "label": "Partner",
+      "fieldtype": "Link",
+      "target": "Party",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "profitShare",
+      "label": "Share of Profit (hundredths of a percent)",
+      "fieldtype": "Int",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "lossShare",
+      "label": "Share of Losses (hundredths of a percent)",
+      "fieldtype": "Int",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "partnerType",
+      "label": "Partner Type",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        {
+          "value": "general",
+          "label": "General partner"
+        },
+        {
+          "value": "limited",
+          "label": "Limited partner"
+        },
+        {
+          "value": "llc-member",
+          "label": "LLC member"
+        }
+      ]
+    },
+    {
+      "fieldname": "effectiveFrom",
+      "label": "From",
+      "fieldtype": "Date",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Set By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawn",
+      "label": "Withdrawn",
+      "fieldtype": "Check",
+      "default": false,
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnBy",
+      "label": "Withdrawn By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnReason",
+      "label": "Why Withdrawn",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawActionId",
+      "label": "Withdrawal Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": [
+    "party",
+    "profitShare",
+    "lossShare",
+    "partnerType",
+    "effectiveFrom"
+  ],
+  "keywordFields": ["party", "partnerType", "approverId"]
+}
