@@ -583,26 +583,23 @@ async function settlementPlan(
     for (const c of q)
       if (c.party && c.left > 0n) left.push({ account, chunk: c });
   }
-  // core2 r146b (verifier-2 r146 S1-1): only on a liability distributions
-  // go through (a Payable- or Tax-type account only when named for them:
-  // a supplier's or tax payment is never one), and only as far as that
-  // party's side of it is in debit by the day paid, so a payment of what
-  // was owed them on it otherwise (a supplier's bill, a loan) is not.
+  // core2 r146b (verifier-2 r146 S1-1), r147 (Product/UX's ruling on
+  // verifier-2's r146b S3-1): only on a liability named for dividends or
+  // distributions payable (on any other, a shared shareholder account, a
+  // supplier's or a tax payable, a debit left is a loan or an advance:
+  // listed, never counted), and only as far as that party's side of it is
+  // still in debit at the span's end (an overpayment returned counts for
+  // no one), oldest payments first.
   const emitted = new Map<string, bigint>();
   for (const { account, chunk: c } of left) {
-    const type = chart.get(account)?.accountType ?? '';
-    if (
-      ['Payable', 'Tax'].includes(type) &&
-      !DISTRIBUTIONS_PAYABLE_WORDS.test(account)
-    )
-      continue;
+    if (!DISTRIBUTIONS_PAYABLE_WORDS.test(account)) continue;
     const side = (await fyo.db.getAllRaw(LEDGER, {
       fields: ['debit', 'credit'],
       filters: {
         reverted: false,
         account,
         party: c.party,
-        date: ['<', nextDay(c.date)],
+        date: ['<', nextDay(span.toDate)],
       },
     })) as Record<string, unknown>[];
     const debitSide = side.reduce(
