@@ -398,7 +398,58 @@ test('draft_card_payout: over the balance refused; a partial payout; a second co
     ['PAYOUT_ABOVE_CLEARING', '6.00', '26.50'],
     'another 27.00 while the first is drafted: refused (32.50 less the 6.00 drafted)'
   );
-  await approveAndSubmit('JournalEntry', n.partial);
+  // agent r208 (ui r119 S3-1): each draft payout's approval, per payout.
+  const approvalOf = async () =>
+    (
+      (await read('get_card_clearing', { method: 'Card', asOf: TODAY }))
+        .draftPayouts as Any[]
+    ).find((x) => x.name === n.partial)?.approval;
+  t.equal(await approvalOf(), null, 'never asked: approval null');
+  const req = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: n.partial,
+  });
+  t.deepEqual(
+    await approvalOf(),
+    { id: req.approval.id, status: 'pending', effectiveStatus: 'pending' },
+    'asked: pending'
+  );
+  const dec = await approvals(req.approval.id, 'decide', {
+    decision: 'approve',
+    approverId: 'Card Owner',
+    approverKind: 'human',
+    reason: 'payout checked (synthetic)',
+  });
+  t.equal(dec.status, 200, 'approved');
+  t.deepEqual(
+    await approvalOf(),
+    { id: req.approval.id, status: 'approved', effectiveStatus: 'approved' },
+    'approved: a page can say "approved: post it"'
+  );
+  // Changed after approval: decided approved, but it reads stale now, so
+  // "post it" isn't offered; changed back, approved again.
+  const je = await fyo.doc.getDoc('JournalEntry', n.partial, {
+    skipDocumentCache: true,
+  });
+  const userRemark = je.userRemark as string;
+  await je.setAndSync({ userRemark: 'changed after approval (synthetic)' });
+  const changed = await approvalOf();
+  await (
+    await fyo.doc.getDoc('JournalEntry', n.partial, { skipDocumentCache: true })
+  ).setAndSync({ userRemark });
+  t.deepEqual(
+    [
+      changed.status,
+      changed.effectiveStatus,
+      (await approvalOf()).effectiveStatus,
+    ],
+    ['approved', 'stale', 'approved'],
+    'changed after approval: stale; changed back: approved'
+  );
+  await write('submit_document', {
+    schemaName: 'JournalEntry',
+    name: n.partial,
+  });
   t.deepEqual(
     [
       await balance('Card Clearing'),

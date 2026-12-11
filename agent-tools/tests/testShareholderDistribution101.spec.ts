@@ -867,6 +867,36 @@ test('verifier r151 S3-1 P3/P7, S4-1: a return, an entry with two distribution l
   t.end();
 });
 
+test('agent r208 (Product/UX r156 S3-3): party names for the owner, on GET settings only when asked', async (t) => {
+  const get = async (query: Record<string, string>) =>
+    (
+      (await handleApprovalsRequest(
+        { method: 'GET', action: 'settings', query, body: {}, headers: auth },
+        { getFyo: () => s }
+      )) as { status: number; payload: Any }
+    ).payload;
+  t.equal((await get({})).parties, undefined, 'not asked: no list');
+  t.deepEqual(
+    (await get({ parties: 'SHAREHOLDER' })).parties,
+    { names: [X, A, C], truncated: false },
+    'matched anywhere, any case, sorted; names only'
+  );
+  for (let i = 1; i <= 51; i++)
+    await s.doc
+      .getNewDoc(ModelNameEnum.Party, {
+        name: `Bulk Party ${String(i).padStart(2, '0')} (synthetic)`,
+        role: 'Both',
+      })
+      .sync();
+  const bulk = (await get({ parties: 'bulk' })).parties;
+  t.deepEqual(
+    [bulk.names.length, bulk.names[0], bulk.names[49], bulk.truncated],
+    [50, 'Bulk Party 01 (synthetic)', 'Bulk Party 50 (synthetic)', true],
+    'at most 50; truncated says more match'
+  );
+  t.end();
+});
+
 test('close', async (t) => {
   for (const fyo of opened) await fyo.close();
   t.end();
