@@ -27,9 +27,9 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ### Fixed
 - **United States: S corporations: an open distribution names its shareholder, or says why not** ([#101](https://github.com/therealtimex/pacioli/issues/101), tools r159; with core2 r141).
   - **Before:** on the Form 1120-S summary, a distribution declared and not yet paid lost its shareholder when the same entry also paid someone else ("B declares 1,000 and pays A 700"). A supplier on that entry did the same.
-  - **Now:** the shareholder on the declaring side (the entry's credit side) is named, and only recorded shareholders count.
+  - **Now:** the shareholder on the declaring side (the entry's credit side) is named, and only recorded shareholders count. A shareholder paying a distribution back in the same entry is its own movement and doesn't count there (tools r159b, Product/UX r159 S2-1): before, it left the declaration unnamed, and the shareholder's later payment of it counted for no one, so their box 16 code D came out short.
   - **When none, or more than one, is named:** the item gives the entry and why, such as "1000.00 declared 2025-07-01 (JV-1003): the entry names more than one shareholder, so the preparer assigns it".
-  - **Unchanged:** line 16d and each K-1's box 16 code D.
+  - **Otherwise unchanged:** line 16d and each K-1's box 16 code D.
 - **Vietnam: an e-invoice approved with no symbol is never sent** ([#114](https://github.com/therealtimex/pacioli/issues/114), tools r156; Product/UX r158 S2).
   - **Before:** with e-invoicing on and no series set (or no template), an approved invoice was sent to the provider without a symbol, so the provider could have issued it under a series the owner never chose. No provider is live yet, so nothing was issued for real.
   - **Now:** such an invoice or credit note isn't sent. The e-invoice status says why, says that setting the series now doesn't change it, and lists what the owner does: set the series in Settings, cancel the invoice (nothing was issued), and draft a new one for approval.
