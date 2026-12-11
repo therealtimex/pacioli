@@ -337,8 +337,8 @@ test('r125b, a batch: a sale posted after the request: the close item is out of 
   );
   t.equal(
     e?.message,
-    `Approval batch ${id}: 1 of 1 documents no longer match what was requested (JournalEntry ${names[0]}: close out of date (${since})). Nothing was approved; once batch ${id} is rejected, the agent discards ${names[0]} and drafts the close again.`,
-    'the words: the item and the way out (r125’s)'
+    `Approval batch ${id} can't be approved. Year-end close ${names[0]} can't be posted: ${since}. Nothing was approved. Once batch ${id} is rejected, the agent discards ${names[0]} and drafts the close again.`,
+    'the words (r125c, Product/UX’s S3 on r125): the close in its own sentence, as W3'
   );
   const d = await refused(
     decideBatch(
@@ -354,6 +354,48 @@ test('r125b, a batch: a sale posted after the request: the close item is out of 
   );
   t.equal(d?.code, 'APPROVAL_STALE', 'a Delegate’s Approve is refused too');
   t.equal((await getBatch(f, id))?.status, 'pending', 'nothing approved');
+  t.end();
+});
+
+test('r125c, a batch with a stale close and a document that changed: the close in its own sentence, the other in "N of M … no longer match"', async (t) => {
+  const { f, bank, sales } = await cCorp();
+  const equity = await accountOf(f, { rootType: 'Equity' });
+  const other = f.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate('2026-12-30'),
+    userRemark: 'owner contribution (synthetic)',
+    accounts: [
+      { account: bank, debit: f.pesa(50), credit: f.pesa(0) },
+      { account: equity, debit: f.pesa(0), credit: f.pesa(50) },
+    ],
+  } as DocValueMap);
+  await other.sync();
+  const plan = await planYearEndClosing(f, { toDate: '2026-12-31' });
+  const [close] = await draftClosingEntries(f, plan);
+  const out = (await invokeAgentTool(f, 'request_batch_approval', {
+    documents: [close, other.name as string].map((name) => ({
+      schemaName: 'JournalEntry',
+      name,
+    })),
+    idempotencyKey: `r125c-batch-${++seq}`,
+    agentId: 'close-agent',
+    reason: 'the year-end close (synthetic)',
+  })) as Any;
+  const id = out.result.batch.id as string;
+  await je(f, '2026-12-20', [
+    [bank, 350, 0],
+    [sales, 0, 350],
+  ]);
+  await other.set('userRemark', 'owner contribution, edited (synthetic)');
+  await other.sync();
+  const e = await refused(decideBatch(f, id, approve, APPROVER_TOKEN));
+  t.equal(
+    e?.message,
+    `Approval batch ${id} can't be approved. Year-end close ${close} can't be posted: since it was drafted, entries in the year 2026-01-01 – 2026-12-31 were posted or cancelled, and ${sales} for the year now comes to 10,350.00, but the close moves 10,000.00 from it. 1 of 2 documents no longer match what was requested (JournalEntry ${String(
+      other.name
+    )}: changed). Nothing was approved. Once batch ${id} is rejected, the agent discards ${close} and drafts the close again, then requests a new batch.`,
+    'each kind said in its own way'
+  );
   t.end();
 });
 
