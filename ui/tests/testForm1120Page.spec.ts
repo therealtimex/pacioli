@@ -1230,6 +1230,52 @@ test('ui r159b 2 (Product/UX r155 S3-1; core2 r155/r156): M-2 line 1’s note un
   plain.unmount();
 });
 
+test('ui r163 (Product/UX, the preparer titles): every item the view can send has a title in en, vi and pl; none shows its line twice; the same item twice', async (t) => {
+  const view = fs.readFileSync(
+    path.resolve(__dirname, '../../agent-tools/tools/usForm1120.ts'),
+    'utf8'
+  );
+  const ids = [
+    ...new Set([...view.matchAll(/\bitem: '([a-z0-9-]+)'/g)].map((m) => m[1])),
+  ];
+  t.ok(ids.length >= 13, `the view’s items read (${ids.length})`);
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    t.deepEqual(
+      ids.filter((i) => !words(lang)[`f1120.preparer.${i}`]),
+      [],
+      `${lang}: each has a title`
+    );
+  const items = [
+    ...ids.map((item, n) => ({
+      item,
+      line: `${n + 1}`,
+      amount: '1.00',
+      note: 'synthetic',
+    })),
+    { item: 'form-1125-a', line: '2', amount: '2.00', note: 'synthetic' },
+    { item: 'a-later-item', line: '99', amount: '3.00', note: 'synthetic' },
+  ];
+  const s = await sheet({
+    ...FORM_1120_CORP,
+    forThePreparer: items,
+  } as Form1120);
+  const lis = allNodes(byTest(s.root, 'form-1120-preparer')!).filter(
+    (n) => n.tag === 'li' && n.props['data-item']
+  );
+  const title = (n: TestNode) =>
+    flat(allNodes(n).find((x) => x.props.class === 'font-semibold'));
+  t.deepEqual(
+    lis.map(title),
+    items.map((i) => en()[`f1120.preparer.${i.item}`] ?? i.item),
+    'each title in words; the same item twice (keyed by place); one the page doesn’t know shows its id'
+  );
+  t.notOk(
+    lis.some((n, i) => title(n) === items[i].line),
+    'no line as its own title'
+  );
+  s.unmount();
+});
+
 test('ui r159: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
