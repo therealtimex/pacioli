@@ -243,6 +243,21 @@ export function restrictionRefusal(
  * `items[i].itemDiscountPercent` / `itemDiscountAmount`) is said there too.
  * Null for anything else (the server's words stand where it said them).
  */
+/**
+ * ui r179 (core2 r172; Product/UX words-r179 Q1): an account as the owner
+ * reads it. Pacioli's charts store the number in the name ("2400 - Deferred
+ * revenue"): such a name is shown as it is. A name without its number gets
+ * "{number} - {name}"; no number, the name alone. Empty with no name.
+ */
+export function refusedAccount(name: unknown, number: unknown): string {
+  const n = typeof name === 'string' ? name.trim() : '';
+  if (!n) return '';
+  const no = typeof number === 'string' ? number.trim() : '';
+  if (!no) return n;
+  const own = n.startsWith(no) && !/^\d/.test(n.slice(no.length));
+  return own ? n : `${no} - ${n}`;
+}
+
 export function invoiceRestrictionIssue(
   details: unknown,
   field: string,
@@ -262,8 +277,18 @@ export function invoiceRestrictionIssue(
       params: {},
     };
   if (at[2] !== 'donorRestriction') return null;
-  if (d.reason === 'RESTRICTION_NOT_ALLOWED')
-    return { field: picker, key: 'restrictions.invoice.notIncome', params: {} };
+  if (d.reason === 'RESTRICTION_NOT_ALLOWED') {
+    // ui r179 (core2 r172; Product/UX words-r174 Q1, words-r179): name the
+    // line's account when the refusal gives it; else today's words.
+    const account = refusedAccount(d.account, d.accountNumber);
+    return account
+      ? {
+          field: picker,
+          key: 'restrictions.invoice.notIncomeAt',
+          params: { account },
+        }
+      : { field: picker, key: 'restrictions.invoice.notIncome', params: {} };
+  }
   if (d.reason === 'RESTRICTION_DISABLED') {
     const name = d.restriction ?? restriction;
     return name
