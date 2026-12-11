@@ -403,7 +403,7 @@ export const getPitReturnTool: ReadTool = {
   input: pitReturnInput,
   async run(ctx, args: PitReturnArgs) {
     const { fyo } = ctx;
-    await requireVietnam(fyo);
+    await requireVietnam(fyo, 'The PIT return 05/KK-TNCN');
     const p = vatPeriod(args.period);
     if (p.kind === 'month')
       throw new AgentToolError(
