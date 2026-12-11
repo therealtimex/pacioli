@@ -980,6 +980,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'form-1120-summary',
   // #101 part 2 (tools r154, lead): the Form 1120-S summary, as the 1120's.
   'form-1120s-summary',
+  // #100 P5 (tools r170, lead): the Form 1065 summary, as the 1120-S's.
+  'form-1065-summary',
   // #103 round 4 (task 103p, lead's acceptance of PLAN): US payroll tax
   // previews. No person in any: 941 totals, dues by date, agency balances
   // with deposits by date and amount only (the view drops the voucher).

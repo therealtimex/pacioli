@@ -404,6 +404,9 @@ export const VIEW_ROUTES = [
   // #101 part 2 (tools r154, lead): the Form 1120-S summary (preview), as
   // the Form 1120's.
   'form-1120s-summary',
+  // #100 P5 (tools r170, lead; for ui r162): the Form 1065 summary
+  // (preview), as the Form 1120-S's.
+  'form-1065-summary',
   // #103 round 4 (task 103p): US payroll taxes, previews.
   'payroll-liabilities',
   'deposit-schedule',
@@ -2818,6 +2821,24 @@ const ROUTES: Record<
           format: q.format,
           taxDepreciation: q.taxDepreciation,
         })
+      ),
+    };
+  },
+
+  /**
+   * #100 P5 (tools r170, lead; for ui r162): read as get_form_1065_summary,
+   * as the Form 1120-S's view (r154d). The tool takes no tax depreciation.
+   */
+  async 'form-1065-summary'(fyo, query) {
+    const q = parse<InferShape<typeof form1120Query.shape>>(
+      form1120Query,
+      query
+    );
+    return {
+      form1065: await read(
+        fyo,
+        'get_form_1065_summary',
+        defined({ taxYear: q.taxYear, format: q.format })
       ),
     };
   },
