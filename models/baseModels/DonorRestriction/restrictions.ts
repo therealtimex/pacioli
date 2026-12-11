@@ -82,6 +82,9 @@ export class RestrictionError extends ValidationError {
   field?: RestrictionField;
   restriction?: string;
   left?: string;
+  /** core2 r172 (ui-dev's W1 S4): a sales line off income: its account. */
+  account?: string | null;
+  accountNumber?: string | null;
   constructor(
     code: RestrictionCode,
     message: string,
@@ -90,6 +93,8 @@ export class RestrictionError extends ValidationError {
       field?: RestrictionField;
       restriction?: string;
       left?: string;
+      account?: string | null;
+      accountNumber?: string | null;
     }
   ) {
     super(message);
@@ -609,7 +614,15 @@ export async function assertInvoiceRestrictions(
         `${label(
           i
         )} isn't on an income account: only a sales line on an income account can name a donor restriction ("${name}"). Remove the restriction, or put the line on an income account.${tail}`,
-        { line: i, field: 'donorRestriction', restriction: name }
+        // core2 r172 (ui-dev's W1 S4): the account, so the page can name
+        // it ("{number} - {name}"); both null for a line with no account.
+        {
+          line: i,
+          field: 'donorRestriction',
+          restriction: name,
+          account: account || null,
+          accountNumber: node?.accountNumber ?? null,
+        }
       );
     if (!records.has(name))
       records.set(name, await restrictionRecord(fyo, name));
