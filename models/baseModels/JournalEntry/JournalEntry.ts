@@ -8,6 +8,7 @@ import {
   assertYearStartCancelOrder,
   assertCloseCurrent,
   assertPartnershipClosePostable,
+  assertVnCloseCurrent,
   assertYearStartPostable,
   validateClosingEntry,
 } from 'models/closing/yearEnd';
@@ -170,6 +171,9 @@ export class JournalEntry extends Transactional {
   async beforeSubmit() {
     await super.beforeSubmit();
     await assertRevaluationCurrent(this);
+    // core2 r166 (#117): each entry of a Vietnamese close posts only while
+    // it closes the year as it is (the year start has its own check, next).
+    await assertVnCloseCurrent(this);
     // core r100: a VN year start moves 4212's balance as it stands.
     await assertYearStartPostable(this);
     // #100 P2: a partnership's close posts at the split as it is.
