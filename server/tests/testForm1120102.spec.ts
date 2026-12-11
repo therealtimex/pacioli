@@ -2818,10 +2818,136 @@ test('#102 part 2 (r153): the Form 1120 says it: the tie in the year paid, the i
       false,
       `${R_}: 1,000.00 declared 2025-08-01 was paid on 2025-06-20 and counted in 2024's line 5a: not counted again.`,
       [['5a', '0.00']],
-      '1000.00',
-      `Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced. Line 8 is 1,000.00 more than Schedule L line 25: 1,000.00 declared this year (${item.referenceName}) was paid and counted in 2024's line 5a.`,
+      '0.00',
+      `Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced. The 1,000.00 carried in line 1 closes here: it was declared on 2025-08-01 (${item.referenceName}) and isn't counted again in line 5a.`,
     ],
-    'the year declared: listed, not counted; line 8 is 1,000.00 more, named'
+    'the year declared: listed, not counted; r155: line 1 carried it, so line 8 ties and the closing sentence says so'
+  );
+  t.end();
+});
+
+test('#102 part 2 (r155; Product/UX’s (a)): M-2 line 1 continues last year’s line 8 after a payment beyond; the four cases on a July year', async (t) => {
+  const R_ = 'Riley (synthetic)';
+  const P = 'Dividends Payable';
+  const jeOf = async (f: Fyo, day: string) =>
+    (
+      (await f.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name'],
+        filters: { userRemark: `synthetic Journal Entry ${day}` },
+      })) as Any[]
+    )[0].name as string;
+  /** A July year: 1,000 paid 2025-06-20 (tax year 2024), then `declare`d 08-01. */
+  const books = async (name: string, paid: number, declare: number) => {
+    const F = await company(name, 'c-corp', '2025-07-01');
+    await own(F, P, 'Current Liabilities');
+    await F.doc
+      .getNewDoc(ModelNameEnum.Party, { name: R_, role: 'Both' })
+      .sync();
+    await post(F, '2025-06-02', [
+      ['Cash', 50000, 0],
+      ['Sales', 0, 50000],
+    ]);
+    if (paid)
+      await post(F, '2025-06-20', [
+        [P, paid, 0, R_],
+        ['Cash', 0, paid],
+      ]);
+    if (declare)
+      await post(F, '2025-08-01', [
+        ['Dividends Paid', declare, 0],
+        [P, 0, declare, R_],
+      ]);
+    const y = await summary(F);
+    const line1 = y.scheduleM2.lines.find((l: Any) => l.line === '1');
+    return {
+      F,
+      y,
+      got: [
+        line1.amount,
+        line1.note ?? null,
+        m2(y).find((l: Any) => l[0] === '5a')[1],
+        y.scheduleM2.tie.line8,
+        y.scheduleM2.tie.difference,
+        y.scheduleM2.tie.note,
+        y.forThePreparer
+          .filter((i: Any) => i.item === 'schedule-m2-line-1')
+          .map((i: Any) => [i.line, i.amount, i.note]),
+      ],
+    };
+  };
+  const line1Note = (x: string, ref: string) =>
+    `Line 1 is 2024's line 8, ${x} less than the books' retained earnings at the year's start (Schedule L line 25): ${x} paid in 2024 beyond what was declared (${ref}) was counted in 2024's line 5a, and the books' retained earnings fall only when it's declared.`;
+  const preparer = (x: string) => [
+    [
+      'Schedule M-2, 1',
+      x,
+      "Line 1 is 2024's line 8 as Pacioli works it out from these books. If the 2024 return was filed with a different line 8, line 1 is the filed figure: the preparer's.",
+    ],
+  ];
+  const tied =
+    'Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.';
+  const named =
+    'Line 8 should equal Schedule L line 25 at the year’s end; a difference is shown, never forced.';
+
+  // (1) declared the next year: line 1 carries 1,000; line 8 ties.
+  const d1 = await books('Synthetic Carried Declared Corp', 1000, 1000);
+  const paid1 = await jeOf(d1.F, '2025-06-20');
+  const decl1 = await jeOf(d1.F, '2025-08-01');
+  t.deepEqual(
+    d1.got,
+    [
+      '49000.00',
+      line1Note('1,000.00', paid1),
+      '0.00',
+      '49000.00',
+      '0.00',
+      `${tied} The 1,000.00 carried in line 1 closes here: it was declared on 2025-08-01 (${decl1}) and isn't counted again in line 5a.`,
+      preparer('49000.00'),
+    ],
+    '(1) declared: line 1 49,000.00 (the books’ 50,000.00 less 1,000.00), line 8 ties, the closing sentence'
+  );
+
+  // (2) not declared by the year's end: line 8 is 1,000.00 less, carried words.
+  const d2 = await books('Synthetic Carried Undeclared Corp', 1000, 0);
+  const paid2 = await jeOf(d2.F, '2025-06-20');
+  t.deepEqual(
+    d2.got,
+    [
+      '49000.00',
+      line1Note('1,000.00', paid2),
+      '0.00',
+      '49000.00',
+      '-1000.00',
+      `${named} Line 8 is 1,000.00 less than Schedule L line 25: 1,000.00 paid in 2024 beyond what was declared (${paid2}) was counted in 2024's line 5a; the books' retained earnings fall only when it's declared.`,
+      preparer('49000.00'),
+    ],
+    '(2) not declared: 1,000.00 less, naming 2024'
+  );
+
+  // (3) 600 of the 1,000 declared: 400 less, the 400 named.
+  const d3 = await books('Synthetic Carried Part Declared Corp', 1000, 600);
+  const paid3 = await jeOf(d3.F, '2025-06-20');
+  const decl3 = await jeOf(d3.F, '2025-08-01');
+  t.deepEqual(
+    d3.got,
+    [
+      '49000.00',
+      line1Note('1,000.00', paid3),
+      '0.00',
+      '49000.00',
+      '-400.00',
+      `${named} Line 8 is 400.00 less than Schedule L line 25: 400.00 paid in 2024 beyond what was declared (${paid3}) was counted in 2024's line 5a; the books' retained earnings fall only when it's declared. The 600.00 carried in line 1 closes here: it was declared on 2025-08-01 (${decl3}) and isn't counted again in line 5a.`,
+      preparer('49000.00'),
+    ],
+    '(3) 600 declared: 400.00 less, the 400 named, the 600 closes'
+  );
+
+  // (4) no payment beyond: the books' figure, no note, no item.
+  const d4 = await books('Synthetic Carried None Corp', 0, 0);
+  t.deepEqual(
+    d4.got,
+    ['50000.00', null, '0.00', '50000.00', '0.00', tied, []],
+    '(4) nothing carried: line 1 the books’, no note, no preparer item'
   );
   t.end();
 });
