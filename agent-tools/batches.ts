@@ -107,7 +107,7 @@ import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
-import { closeStaleness } from 'models/closing/yearEnd';
+import { CLOSING_ENTRY_TYPE, closeStaleness } from 'models/closing/yearEnd';
 import { notPostable, outflowRefusal } from './outflowsPostable';
 import { dimensionRefusal } from './lineDimensions';
 import {
@@ -1998,9 +1998,20 @@ async function itemClosingStale(
 ): Promise<{ code: string; since: string } | null> {
   if (item.consumedAt || item.schemaName !== ModelNameEnum.JournalEntry)
     return null;
-  if (!(await fyo.db.exists(item.schemaName, item.name))) return null;
+  // Read raw first: only a draft closing entry is projected, so the list's
+  // quick path still re-projects no other unchanged draft (#21).
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['entryType', 'submitted', 'cancelled'],
+    filters: { name: item.name },
+  })) as { entryType?: string; submitted?: unknown; cancelled?: unknown }[];
+  if (
+    !row ||
+    row.entryType !== CLOSING_ENTRY_TYPE ||
+    Number(row.submitted) ||
+    Number(row.cancelled)
+  )
+    return null;
   const doc = await loadProjected(fyo, item.schemaName, item.name);
-  if (doc.submitted || doc.cancelled) return null;
   return closeStaleness(doc);
 }
 
