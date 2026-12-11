@@ -278,7 +278,7 @@ async function send() {
     error.value = elsewhere
       ? alreadyDecidedWords(elsewhere, t, session.lang, today())
       : err instanceof ApiError && !isTokenRefusal(err)
-      ? refusalText(err, 'decide.refused', t)
+      ? refusalText(err, 'decide.refused', t, { sentence: true })
       : handleError(err);
   } finally {
     sending.value = false;

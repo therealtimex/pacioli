@@ -1040,7 +1040,8 @@ test('ui r161 11: the words, in en, vi and pl', async (t) => {
       en()['f1120s.preparer.shareholder-payable-debit'],
     ],
     [
-      'Loans to shareholders (Schedule L, line 7)',
+      // ui r164 (Product/UX r163b S4): the place follows after the “·”.
+      'Loans to shareholders',
       'A shareholder’s debit on a payable: advance or loan?',
     ],
     'Product/UX S4s: the two titles'
@@ -1061,6 +1062,8 @@ test('ui r163 (Product/UX, the preparer titles): every item the view can send ha
     ...new Set([...view.matchAll(/\bitem: '([a-z0-9-]+)'/g)].map((m) => m[1])),
     // tools r171b's, worded ahead of its merge.
     'c-year-dividend-returned',
+    // tools r175's (Product/UX words-r175 Q3), worded ahead of its merge.
+    'distribution-counted-earlier',
   ];
   t.ok(ids.length >= 24, `the view’s items read (${ids.length})`);
   for (const lang of ['en', 'vi', 'pl'] as Lang[])
@@ -1118,6 +1121,56 @@ test('ui r163 (Product/UX, the preparer titles): every item the view can send ha
     'Product/UX S4: “Schedule M-2, line 3”, “Schedule M-2, column (c)”'
   );
   s.unmount();
+});
+
+test('ui r164/r165 (Product/UX words-r164, r164 S4): a net negative adjustment has no bracketed place; with an amount, the place once after the “·”', async (t) => {
+  const usd = await money();
+  const item = (amount: string | null) => ({
+    item: 'net-negative-adjustment',
+    line: 'M-2 (a) 7',
+    amount,
+    note: 'synthetic',
+  });
+  const s = await sheet({
+    ...FORM_1120S_CORP,
+    forThePreparer: [item(null), item('250.00')],
+  });
+  const lis = allNodes(byTest(s.root, 'form-1120-s-preparer')!).filter(
+    (n) => n.tag === 'li' && n.props['data-item']
+  );
+  t.deepEqual(
+    lis.map((n) =>
+      flat(n)
+        .replace(/ ?synthetic$/, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    ),
+    [
+      en()['f1120s.preparer.net-negative-adjustment'],
+      `${en()['f1120s.preparer.net-negative-adjustment']} · ${w(
+        'f1120.onScheduleLine',
+        { schedule: 'Schedule M-2', line: '7', amount: usd('250.00') }
+      )}`,
+    ],
+    'no amount: the title alone; an amount: the place once, after the “·” (Product/UX r164 S4)'
+  );
+  t.deepEqual(
+    [
+      en()['f1120s.preparer.net-negative-adjustment'],
+      en()['f1120s.preparer.net-negative-adjustment'],
+      en()['f1120s.preparer.lines-23a-28'],
+      words('en')['f1120.preparer.schedule-m2-line-1'],
+    ],
+    [
+      'A net negative adjustment',
+      'A net negative adjustment',
+      'Tax and payments (lines 23a–28)',
+      'Carried from last year’s return',
+    ],
+    'lines 23a–28 never has an amount: its bracket stays; 1120’s M-2 line 1 says “line 1” once'
+  );
+  s.unmount();
+  t.end();
 });
 
 test('ui r163b (verifier’s milestone S2): the year’s shareholders not all recorded: k1 null; the page renders, the view’s sentence in the K-1s’ place, for the owner and a viewer', async (t) => {

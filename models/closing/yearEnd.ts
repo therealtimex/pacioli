@@ -55,6 +55,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
+import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import {
   fiscalYearOf,
   isFiscalYearEndOn,
@@ -624,15 +625,31 @@ export async function planYearEndClosing(
         })
       )
     : null;
-  if (!open.length && !split?.partners.some((p) => p.drawings)) {
+  // core2 r166 (#117, pre-existing): on a Vietnamese chart what 911
+  // already holds for the year (revenue or costs closed by an entry posted
+  // earlier, whose siblings were redrafted; a result cancelled alone) is
+  // part of the result still to move to 4212. Zero for a close drafted
+  // whole.
+  const vnHeld =
+    (pack.kind === 'TT133' || pack.kind === 'TT99') && pack.summary
+      ? (await movements(fyo, [pack.summary], fromDate, toDate)).get(
+          pack.summary
+        ) ?? fyo.pesa(0)
+      : fyo.pesa(0);
+  if (
+    !open.length &&
+    vnHeld.isZero() &&
+    !split?.partners.some((p) => p.drawings)
+  ) {
     throw new ClosingError(
       'CLOSING_NOTHING_TO_CLOSE',
       `The income and expense accounts have no movement left for the year ${fromDate}..${toDate}: it is closed already, or nothing was posted.`,
       { field: 'toDate' }
     );
   }
-  // Income − expense = −(net debit of every income and expense account).
-  const profit = open.reduce((s, [, v]) => s.sub(v), zero);
+  // Income − expense = −(net debit of every income and expense account),
+  // and of 911 on a Vietnamese chart (vnHeld).
+  const profit = open.reduce((s, [, v]) => s.sub(v), zero.sub(vnHeld));
 
   const planned: ClosingDraftPlan[] = [];
   let withRestrictions: ClosingPlan['withDonorRestrictions'];
@@ -1518,4 +1535,192 @@ export async function assertYearStartCancelOrder(doc: Doc): Promise<void> {
       { field: 'name', yearStarts: later }
     );
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* A Vietnamese close drafted before the year changed (#117)           */
+/* ------------------------------------------------------------------ */
+
+/** Which of a Vietnamese close's entries a closing entry is. */
+export type VnCloseEntry = 'income' | 'expense' | 'result';
+// A hand-made entry with both revenue and cost lines is 'both' (core-dev's
+// r166 S4).
+
+const VN_ENTRY_WORDS: Record<VnCloseEntry | 'both', string> = {
+  income: 'revenue to 911',
+  expense: 'costs to 911',
+  both: 'revenue and costs to 911',
+  result: 'the result, 911 to 4212',
+};
+
+/**
+ * core2 r166 (#117; core r124's CLOSING_ENTRY_STALE, per entry;
+ * Product/UX words-core2-r166): a Vietnamese (TT133, TT99) year-end close
+ * is several entries, each held to the year as it is when it posts, before
+ * the posting gate, so its approval isn't used:
+ * - revenue → 911, costs → 911: each account of its group (vnGroup) moves
+ *   exactly that account's year as posted, closing entries posted for the
+ *   year included; an account of the group with a movement the entry
+ *   lacks counts too;
+ * - the result, 911 → 4212 (no income or expense line, a line on 911):
+ *   moves the year's result as it stands, what 911 holds for the year and
+ *   what is still open on the income and expense accounts (which the other
+ *   entries move into 911), so it is right in any posting order.
+ * The year start (4212 → 4211, the next day) has its own check
+ * (assertYearStartPostable).
+ */
+export async function assertVnCloseCurrent(doc: Doc): Promise<void> {
+  if (doc.entryType !== CLOSING_ENTRY_TYPE) return;
+  const fyo = doc.fyo;
+  const date = toCalendarDate(doc.date as Date | string);
+  if (!date || !(await isFiscalYearEnd(fyo, date))) return;
+  const accounts = await accountInfo(fyo);
+  const pack = await closingPack(fyo, accounts);
+  if ((pack.kind !== 'TT133' && pack.kind !== 'TT99') || !pack.summary) return;
+  const rules = VN_CLOSING[pack.kind];
+  const { fromDate } = await fiscalYearEndingOn(fyo, date);
+  const cents = (m: Money) => BigInt(m.mul(100).round(0));
+  const pesa = (v: unknown) => fyo.pesa(String(v ?? 0) || '0');
+  const rows = (doc.accounts as Doc[] | undefined) ?? [];
+  const pl = [...accounts.values()].filter((a) =>
+    PL_ROOTS.includes(a.rootType)
+  );
+  // The year as posted (this draft is not), debit − credit.
+  const year = new Map<string, bigint>();
+  for (const [account, net] of await movements(
+    fyo,
+    pl.map((a) => a.name),
+    fromDate,
+    date
+  ))
+    year.set(account, cents(net));
+  const groupOf = (account: string) => {
+    const info = accounts.get(account);
+    return info && PL_ROOTS.includes(info.rootType)
+      ? vnGroup(rules, info, accounts)
+      : null;
+  };
+  // What the entry moves, as the year it brings to zero (debit − credit).
+  const moves = new Map<string, bigint>();
+  const groups = new Set<'income' | 'expense'>();
+  for (const row of rows) {
+    const account = String(row.account ?? '');
+    const group = groupOf(account);
+    if (!group) continue;
+    groups.add(group);
+    moves.set(
+      account,
+      (moves.get(account) ?? 0n) +
+        cents(pesa(row.credit)) -
+        cents(pesa(row.debit))
+    );
+  }
+  const labels = await accountLabels(fyo);
+  const named = (account: string) => {
+    // As the Vietnamese pages name an account: its number, then its name
+    // (the key is "5113 - Doanh thu cung cấp dịch vụ"; a label wins).
+    const label = labelOf(labels, account);
+    const code = accounts.get(account)?.accountNumber;
+    if (!code) return label;
+    const bare = label.startsWith(`${code} - `)
+      ? label.slice(code.length + 3)
+      : label;
+    return bare.startsWith(code) ? bare : `${code} ${bare}`;
+  };
+  const size = (c: bigint) =>
+    formatOwnerAmount(c < 0n ? -c : c, { dropZeroCents: true });
+  // core r125 (#118): `since`, the refusal's clause, in the details for
+  // the Approvals page (closeStaleness reads { code, since }).
+  const sinceOf = (what: string) =>
+    `since it was drafted, entries in the year ${fromDate} – ${date} were posted or cancelled, and ${what}`;
+  const refuse = (
+    entry: VnCloseEntry | 'both',
+    what: string,
+    more: Record<string, unknown>
+  ) => {
+    const since = sinceOf(what);
+    return new ClosingError(
+      'CLOSING_ENTRY_STALE',
+      `This closing entry (${VN_ENTRY_WORDS[entry]}) can't be posted: ${since}. Discard it and the year's other closing drafts, the year start's too, and draft the close again: it then closes the accounts as they are now, and goes for approval. This entry wasn't posted.`,
+      { field: 'accounts', entry, since, ...more }
+    );
+  };
+
+  if (groups.size) {
+    const entry: VnCloseEntry | 'both' =
+      groups.size === 2 ? 'both' : [...groups][0];
+    const keys = new Set<string>(moves.keys());
+    for (const [account, c] of year) {
+      const group = groupOf(account);
+      if (c !== 0n && group && groups.has(group)) keys.add(account);
+    }
+    const stale = [...keys]
+      .filter((k) => (year.get(k) ?? 0n) !== (moves.get(k) ?? 0n))
+      .sort((a, b) => named(a).localeCompare(named(b)));
+    if (!stale.length) return;
+    // An income account's year is a credit, an expense's a debit: the
+    // size is said, and only an unusual side is named (as r124).
+    const amount = (account: string, c: bigint) => {
+      const income = accounts.get(account)?.rootType === 'Income';
+      const unusual = income ? c > 0n : c < 0n;
+      return unusual
+        ? `${size(c)} (${income ? 'a debit' : 'a credit'})`
+        : size(c);
+    };
+    const first = stale[0];
+    let what: string;
+    if (stale.length === 1) {
+      const now = year.get(first) ?? 0n;
+      const moved = moves.get(first) ?? 0n;
+      what =
+        moved === 0n
+          ? `${named(first)} now has ${amount(
+              first,
+              now
+            )} for the year, which the entry doesn't move`
+          : `${named(first)} for the year now comes to ${amount(
+              first,
+              now
+            )}, but the entry moves ${amount(first, moved)} from it`;
+    } else {
+      const more = stale.length - 2;
+      const names =
+        more === 0
+          ? `${named(stale[0])} and ${named(stale[1])}`
+          : `${named(stale[0])}, ${named(stale[1])} and ${more} more account${
+              more === 1 ? '' : 's'
+            }`;
+      what = `the year's figures for ${names} aren't what the entry moves`;
+    }
+    throw refuse(entry, what, { account: first, accounts: stale });
+  }
+
+  // The result entry: a line on 911, no income or expense line.
+  const summary = pack.summary;
+  if (!rows.some((r) => String(r.account ?? '') === summary)) return;
+  const held =
+    cents(
+      (await movements(fyo, [summary], fromDate, date)).get(summary) ??
+        fyo.pesa(0)
+    ) + [...year.values()].reduce((s, c) => s + c, 0n);
+  // A profit is positive: 911 debited, 4212 credited.
+  const now = -held;
+  const moved = rows
+    .filter((r) => String(r.account ?? '') === summary)
+    .reduce((s, r) => s + cents(pesa(r.debit)) - cents(pesa(r.credit)), 0n);
+  if (now === moved) return;
+  const result = (c: bigint) =>
+    c === 0n ? '0' : `a ${c > 0n ? 'profit' : 'loss'} of ${size(c)}`;
+  const retained = rows
+    .map((r) => String(r.account ?? ''))
+    .find((a) => a !== summary);
+  throw refuse(
+    'result',
+    `the year's result now comes to ${result(
+      now
+    )}, but the entry moves ${result(moved)} from ${named(summary)} to ${named(
+      retained ?? pack.retained!
+    )}`,
+    { account: summary, accounts: [summary] }
+  );
 }

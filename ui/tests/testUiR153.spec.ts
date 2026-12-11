@@ -785,6 +785,40 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
 
 // verifier-2 r114 S2-1: the language too (the last loop is pl), so the
 // next file in the process reads its own; the takeBack all specs share.
+test('ui r164 (the r162 as-built follow-up): a business-rule refusal of a decision reads as its sentence, without its code; another code keeps it', async (t) => {
+  const at = async (code: string) => {
+    const s = twoScreens({ kind: 'single' });
+    s.api.decide = async () => {
+      throw new ApiError(
+        400,
+        code,
+        'Journal Entry JV-1007 is dated 2025-06-30, in the partnership’s closed year to 2025-12-31 (sample).',
+        {}
+      );
+    };
+    const m = await mount('ApprovalDetail.vue', 'APR-0301', s.api, 'en');
+    try {
+      await rejectOnB(m);
+      return m.text('confirm-error');
+    } finally {
+      m.unmount();
+    }
+  };
+  const sentence =
+    'Journal Entry JV-1007 is dated 2025-06-30, in the partnership’s closed year to 2025-12-31 (sample).';
+  t.deepEqual(
+    [await at('BUSINESS_RULE_VIOLATION'), await at('VALIDATION_ERROR')],
+    [
+      translate('en', 'decide.refused', { message: sentence }),
+      translate('en', 'decide.refused', {
+        message: `VALIDATION_ERROR: ${sentence}`,
+      }),
+    ],
+    'BUSINESS_RULE_VIOLATION: the sentence alone; another code as before'
+  );
+  t.end();
+});
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, sharedSession);
 });

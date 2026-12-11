@@ -1276,6 +1276,75 @@ test('ui r163 (Product/UX, the preparer titles): every item the view can send ha
   s.unmount();
 });
 
+test('ui r164 (Product/UX r163b S4): a title whose place follows after the “·” has no bracketed place; “M-2 5b” reads Schedule M-2, line 5b', async (t) => {
+  const fmt = await import('../src/lib/format');
+  const usd = (v: string) => fmt.amt(v, 'USD');
+  const FOLLOWS = [
+    'f1120.preparer.form-4562',
+    'f1120.preparer.distribution-never-declared',
+    'f1120.preparer.schedule-m2-line-1',
+    'f1120.preparer.charitable-limit',
+    'f1120.preparer.form-1125-a',
+    'f1120.preparer.form-1125-e',
+    'f1120.preparer.meals-exceptions',
+    'f1120.preparer.stock-distributions',
+    'f1120s.preparer.meals-exceptions',
+    'f1120s.preparer.property-distributions',
+    'f1120s.preparer.shareholder-loans',
+    'f1120s.preparer.distribution-returned',
+    'f1120s.preparer.c-year-dividend-returned',
+  ];
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    t.deepEqual(
+      FOLLOWS.filter((k) => /\(/.test(words(lang)[k] ?? '(')),
+      [],
+      `${lang}: no bracketed place`
+    );
+  t.ok(
+    /\(/.test(en()['f1120.preparer.form-2220']),
+    'kept where nothing follows: Form 2220 (Schedule J, line 14)'
+  );
+  const s = await sheet({
+    ...FORM_1120_CORP,
+    forThePreparer: [
+      {
+        item: 'stock-distributions',
+        line: 'M-2 5b',
+        amount: '300.00',
+        note: 'synthetic',
+      },
+      {
+        item: 'meals-exceptions',
+        line: '26',
+        amount: '3000.00',
+        note: 'synthetic',
+      },
+    ],
+  } as Form1120);
+  const lis = allNodes(byTest(s.root, 'form-1120-preparer')!).filter(
+    (n) => n.tag === 'li' && n.props['data-item']
+  );
+  t.deepEqual(
+    lis.map((n) => flat(n).replace(/ ?synthetic$/, '')),
+    [
+      `${en()['f1120.preparer.stock-distributions']} · ${w(
+        'f1120.onScheduleLine',
+        {
+          schedule: 'Schedule M-2',
+          line: '5b',
+          amount: usd('300.00'),
+        }
+      )}`,
+      `${en()['f1120.preparer.meals-exceptions']} · ${w('f1120.onLine', {
+        line: '26',
+        amount: usd('3000.00'),
+      })}`,
+    ],
+    'the place once, after the “·”'
+  );
+  s.unmount();
+});
+
 test('ui r159: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();

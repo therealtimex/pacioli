@@ -227,6 +227,8 @@ function server(
   o: {
     changes?: Change[];
     refuse?: { status: number; code: string; message: string; details: Any };
+    /** core r123: each change with its `partners` and `left`. */
+    lines?: boolean;
   } = {}
 ) {
   const changes = (o.changes ?? START).map((c) => ({ ...c }));
@@ -253,12 +255,31 @@ function server(
           .effectiveFrom,
       })),
       left,
-      changes: [...changes].reverse().map((c, i) => ({
-        change: c.change,
-        effectiveFrom: c.effectiveFrom,
-        words: `synthetic server words from ${c.effectiveFrom}.`,
-        withdrawable: i === 0,
-      })),
+      changes: [...changes].reverse().map((c, i) => {
+        const at = changes.indexOf(c);
+        return {
+          change: c.change,
+          effectiveFrom: c.effectiveFrom,
+          words: `synthetic server words from ${c.effectiveFrom}.`,
+          withdrawable: i === 0,
+          ...(o.lines
+            ? {
+                partners: c.lines.map((l) => ({
+                  party: l.party,
+                  partnerType: l.partnerType,
+                  profitPercent: pctOf(l.profit),
+                  lossPercent: pctOf(l.loss),
+                })),
+                left: (at > 0 ? changes[at - 1].lines : [])
+                  .filter((l) => !c.lines.some((x) => x.party === l.party))
+                  .map((l) => ({
+                    party: l.party,
+                    lastDay: before1(c.effectiveFrom),
+                  })),
+              }
+            : {}),
+        };
+      }),
       notes: NOTES,
     };
   };
@@ -988,7 +1009,8 @@ test('ui r162 6: withdraw the latest change, with a reason; the notice', async (
 test('ui r162 7: every new word in en, vi and pl, with the same placeholders; no plural-category names', (t) => {
   const en = words('en');
   const keys = Object.keys(en).filter((k) => k.startsWith('partners.'));
-  t.equal(keys.length, 51, '51 words');
+  // ui r165: 8 more (core r123's change lines and the capital rule).
+  t.equal(keys.length, 59, '59 words');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
@@ -1594,6 +1616,179 @@ test('ui r162b 13 (Product/UX r162 S2-1, S3-1, S4): every item the view can send
   } finally {
     page.unmount();
   }
+  t.end();
+});
+
+test('ui r164 (Product/UX r162b S3, r120 S3): “Partner since”; a day before the latest change says the way back', async (t) => {
+  t.deepEqual(
+    [
+      words('en')['partners.today.since'],
+      words('en')['partners.record.afterLatest'],
+    ],
+    [
+      'Partner since',
+      'From must come after {date}, the latest change. For an earlier day, withdraw the changes from that day on, latest first, then record them again from it.',
+    ],
+    'Product/UX’s words'
+  );
+  t.end();
+});
+
+test('ui r164 (verifier-2 r134 S4-1): item J’s capital notes each say their column, in the session’s words; the note itself stays English', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const page = await page1065(harbor, lang);
+    try {
+      const ul = page.byTest('item-j-notes')[0];
+      const shown = allNodes(ul).filter(
+        (n) => n.tag === 'li' && n.props['data-side']
+      );
+      const k1 = FORM_1065_HARBOR.k1[0].itemJ.capital;
+      t.deepEqual(
+        shown.map((n) => [
+          n.props['data-side'],
+          flat(n).replace(/\s+/g, ' ').trim(),
+          allNodes(n).find((c) => c.tag === 'span')?.props.lang,
+        ]),
+        (['beginning', 'end'] as const).map((side) => [
+          side,
+          `${words(lang)[`f1120.col.${side}`]} · ${k1[side].note ?? ''}`.trim(),
+          'en',
+        ]),
+        `${lang}: “Beginning of year · …” and “End of year · …” (Product/UX words-r164 S4-4), the note in English`
+      );
+      t.equal(
+        ul.props.lang,
+        undefined,
+        `${lang}: the list itself isn’t marked English`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r165 (core r123, Product/UX words-r123): each change in lines under its date, the shares in the session’s numbers, who it ended; the capital rule once, only when someone left; an older server: its words', async (t) => {
+  const two: Change[] = [
+    ...START,
+    {
+      change: 'APA-0002',
+      effectiveFrom: '2026-04-01',
+      lines: [
+        {
+          party: 'Partner A (sample)',
+          partnerType: 'general',
+          profit: 6000,
+          loss: 4000,
+        },
+        {
+          party: 'Partner C (sample)',
+          partnerType: 'llc-member',
+          profit: 4000,
+          loss: 6000,
+        },
+      ],
+    },
+  ];
+  for (const lang of LANGS) {
+    const m = words(lang);
+    const pct = (n: string) =>
+      fillIn(m, 'sCorp.shareholders.pct', {
+        percent: lang === 'en' ? n : n.replace('.', ','),
+      });
+    signIn(lang);
+    const page = await settingsPage(
+      server([], { changes: two, lines: true }).mocks
+    );
+    try {
+      const lines = page.byTest('partners-change-lines').map((n: TestNode) =>
+        allNodes(n)
+          .filter((x) => x.tag === 'p')
+          .map((x) => flat(x).replace(/\s+/g, ' ').trim())
+      );
+      t.deepEqual(
+        lines,
+        [
+          [
+            fillIn(m, 'partners.change.from', { date: D(lang, '2026-04-01') }),
+            fillIn(m, 'partners.change.shares', {
+              party: 'Partner A (sample)',
+              type: m['partners.typeIn.general'],
+              profit: pct('60'),
+              loss: pct('40'),
+            }),
+            fillIn(m, 'partners.change.shares', {
+              party: 'Partner C (sample)',
+              type: m['partners.typeIn.llcMember'],
+              profit: pct('40'),
+              loss: pct('60'),
+            }),
+            fillIn(m, 'partners.change.left', {
+              party: 'Partner B (sample)',
+              date: D(lang, '2026-03-31'),
+              from: D(lang, '2026-04-01'),
+            }),
+          ],
+          [
+            fillIn(m, 'partners.change.from', { date: D(lang, '2025-01-01') }),
+            fillIn(m, 'partners.change.share', {
+              party: 'Partner A (sample)',
+              type: m['partners.typeIn.general'],
+              percent: pct('60'),
+            }),
+            fillIn(m, 'partners.change.share', {
+              party: 'Partner B (sample)',
+              type: m['partners.typeIn.limited'],
+              percent: pct('40'),
+            }),
+          ],
+        ],
+        `${lang}: lines under each date; equal shares said once; who left and from when`
+      );
+      t.notOk(
+        flat(page.one('partners-changes')).includes('synthetic server words'),
+        `${lang}: not the server’s English`
+      );
+      t.equal(
+        page.byTest('partners-changes-capital').map(flat).join('|').trim(),
+        m['partners.changes.capital'],
+        `${lang}: the capital rule once, under the list`
+      );
+      t.equal(
+        page.byTest('partners-withdraw').length,
+        1,
+        `${lang}: Withdraw still on the latest change`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  signIn('en');
+  const none = await settingsPage(server([], { lines: true }).mocks);
+  t.equal(
+    none.byTest('partners-changes-capital').length,
+    0,
+    'no one left: no capital line'
+  );
+  none.unmount();
+  const older = await settingsPage(server([], { changes: two }).mocks);
+  t.deepEqual(
+    [
+      older.byTest('partners-change-lines').length,
+      older.byTest('partners-changes-capital').length,
+      flat(older.one('partners-changes')).includes(
+        'synthetic server words from 2026-04-01.'
+      ),
+    ],
+    [0, 0, true],
+    'an older server (no partners on its changes): its words, no capital line'
+  );
+  older.unmount();
+  t.deepEqual(
+    words('en')['partners.changes.capital'],
+    'A partner who leaves keeps their capital on Partners’ Capital until it’s paid out; a payout names them.',
+    'Product/UX’s words'
+  );
   t.end();
 });
 

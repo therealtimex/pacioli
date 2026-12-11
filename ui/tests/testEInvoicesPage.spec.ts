@@ -1357,6 +1357,52 @@ test('tools r149, ui r158b (Product/UX r148 S3-2, S4): a template and series tha
   t.end();
 });
 
+test('ui r165 (Product/UX r164 S3): a held invoice whose words carry a way out has no general “not issued” help before them; plain no-symbol and other reasons keep it', async (t) => {
+  const lib = await import('../src/lib/einvoices');
+  const other = lib.EINVOICE_REASONS.find(
+    (r) => !['draft', 'no-symbol', 'einvoicing-off'].includes(r)
+  )!;
+  const help = async (e: Any) => {
+    const p = await detailOf(e, 'owner');
+    const h = p.byTest('einvoice-help').length ? p.text('einvoice-help') : null;
+    const reason = p.text('einvoice-reason');
+    p.unmount();
+    return [h, reason.length > 0];
+  };
+  const NOW = {
+    ...EINV_LIST.einvoicing,
+    series: null,
+    symbol: null,
+    symbolYear: null,
+    symbolIssues: [],
+  };
+  t.deepEqual(
+    [
+      await help({
+        ...notIssued('no-symbol', 'the tool’s words'),
+        einvoicing: NOW,
+        symbolIssues: ['seriesMissing'],
+      }),
+      await help({
+        ...notIssued('no-symbol', 'the tool’s words'),
+        einvoicing: NOW,
+        symbolIssues: ['seriesFirst'],
+        heldSymbol: '1X26TAA',
+      }),
+      await help(notIssued('no-symbol', 'the tool’s words')),
+      await help(notIssued(other, 'the tool’s words')),
+    ],
+    [
+      [null, true],
+      [null, true],
+      [en()['einv.stateHelp.not-issued'], true],
+      [en()['einv.stateHelp.not-issued'], true],
+    ],
+    `held with a way out: the reason alone; plain no-symbol and ${other}: the help as before`
+  );
+  t.end();
+});
+
 test('114p: leave the session as found (a later spec reads the country)', (t) => {
   const s = ses();
   s.signOut();
