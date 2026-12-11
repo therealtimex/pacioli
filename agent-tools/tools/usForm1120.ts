@@ -69,12 +69,12 @@ import {
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { AgentToolError, fieldError } from '../errors';
 import { usLegalHolidays } from 'models/payroll/us/rates';
-import { bookStartOpeningRowsOn } from 'reports/statements/ledger';
 import { fiscalYearOf } from '../forms/fiscalYear';
 import {
   CorpChart,
   corpChart,
   equityMovements,
+  openingEntryRowsOn,
   paidFromOpening,
   placeAccount,
   placeLAccount,
@@ -87,6 +87,7 @@ import { deductibleMeals } from 'regional/forms/usScheduleC';
 import {
   BookTaxItem,
   BookTaxKey,
+  bookDepreciationOf,
   bookTaxItems,
   placedPLRows,
 } from '../forms/usBookTax';
@@ -163,6 +164,9 @@ async function taxYearSpan(fyo: Fyo, year: number) {
 /* The summary                                                         */
 /* ------------------------------------------------------------------ */
 
+/** core2 r140 (agreed with tools-dev): dollars, 0 or more, cents at most. */
+export const TAX_DEPRECIATION_PATTERN = /^\d+(\.\d{1,2})?$/;
+
 const summaryInput = s.object({
   taxYear: s.string({
     pattern: /^\d{4}$/,
@@ -175,6 +179,14 @@ const summaryInput = s.object({
       ['json', 'csv'] as const,
       '"json" (default). "csv": the summary for a preparer in `csv`, the preview line first.'
     )
+  ),
+  taxDepreciation: s.optional(
+    s.string({
+      pattern: TAX_DEPRECIATION_PATTERN,
+      patternHint: 'the year’s tax depreciation in dollars, e.g. 7000.00',
+      description:
+        'Optional (core2 r140, shared with Form 1120-S): the year’s depreciation deducted on page 1 line 20, in dollars: Form 4562’s, less any on Form 1125-A or elsewhere on the return. Given: line 20 is this figure and Schedule M-1 reconciles the books’ (5a when the books’ is more, 8a when it is less). Not stored. Absent: line 20 is the books’ figure and 5a/8a are the preparer’s.',
+    })
   ),
 });
 type SummaryInput = InferShape<typeof summaryInput.shape>;
@@ -229,6 +241,8 @@ export interface Form1120Summary {
   months: number;
   currency: string;
   source: { form: string; instructions: string; checkedOn: string };
+  /** core2 r140: the tax depreciation given (dollars), or null. */
+  taxDepreciation: string | null;
   page1: Form1120LineOut[];
   meals: {
     line: '26';
@@ -242,7 +256,7 @@ export interface Form1120Summary {
     netIncomePerBooks: string;
     line28: string;
     differences: {
-      kind: 'outside' | 'meals-not-deductible' | 'unmapped';
+      kind: 'outside' | 'meals-not-deductible' | 'unmapped' | 'depreciation';
       account?: string;
       amount: string;
       why: string;
@@ -302,7 +316,7 @@ export interface Form1120Summary {
       note: string | null;
     }[];
     items: {
-      line: '2' | '5' | '5c' | '7';
+      line: '2' | '5' | '5a' | '5c' | '7' | '8a';
       key: BookTaxKey;
       amount: string;
       accounts: BookTaxItem['accounts'];
@@ -360,7 +374,13 @@ export interface Form1120Summary {
       total: string;
     };
     /** Federal income tax paid out of cash or bank straight to the expense. */
-    paidToExpense: { account: string; amount: string; references: string[] }[];
+    paidToExpense: {
+      account: string;
+      amount: string;
+      references: string[];
+      /** core2 r140 (Product/UX r139d S4 1): each payment, dated. */
+      payments: { date: string; amount: string; referenceName: string }[];
+    }[];
     note: string;
     source: string;
   };
@@ -534,9 +554,17 @@ export async function form1120Summary(
   const mealsLimit = limitOf(table, 'meals');
   const mealsPercent = Number(mealsLimit.amount);
   const mealsDeductible = deductibleMeals(mealsTotal, mealsPercent);
+  // core2 r140: the tax depreciation given is line 20.
+  const taxDep =
+    args.taxDepreciation === undefined
+      ? undefined
+      : toCents(args.taxDepreciation);
+  const bookDep = bookDepreciationOf(pl);
   const of = (l: string) =>
     l === '26'
       ? (sums.get('26') ?? 0n) - mealsTotal + mealsDeductible
+      : l === '20' && taxDep !== undefined
+      ? taxDep
       : sums.get(l) ?? 0n;
   const l1c = of('1a') - of('1b');
   const l3 = l1c - of('2');
@@ -571,6 +599,28 @@ export async function form1120Summary(
         ? `Includes meals at ${mealsPercent}%: ${fromCents(
             mealsDeductible
           )} of ${fromCents(mealsTotal)}.`
+        : l.line === '20' && taxDep === undefined
+        ? bookDep !== 0n
+          ? `The books’ depreciation, ${fromCents(
+              bookDep
+            )}. If the tax depreciation (Form 4562) differs, give it, and the difference goes on Schedule M-1.`
+          : null
+        : l.line === '20' && taxDep !== undefined
+        ? bookDep === 0n && taxDep !== 0n
+          ? `The books show no depreciation. The tax figure given, ${fromCents(
+              taxDep
+            )}, is all on Schedule M-1, line 8a.`
+          : taxDep === bookDep
+          ? `The tax figure given (Form 4562): ${fromCents(
+              taxDep
+            )}, the same as the books’.`
+          : `The tax figure given (Form 4562): ${fromCents(
+              taxDep
+            )}. The books’ depreciation, ${fromCents(
+              bookDep
+            )}, is reconciled on Schedule M-1, line ${
+              bookDep > taxDep ? '5a' : '8a'
+            }.`
         : null,
     accounts: byName(accountsOf.get(l.line) ?? []),
   }));
@@ -603,13 +653,25 @@ export async function form1120Summary(
       ),
       why: u.why,
     });
+  if (taxDep !== undefined && taxDep !== bookDep)
+    differences.push({
+      kind: 'depreciation',
+      amount: fromCents(bookDep - taxDep),
+      why: `the tax depreciation given (Form 4562), ${fromCents(
+        taxDep
+      )}, in place of the books’ ${fromCents(bookDep)}`,
+    });
   const diffSum = differences.reduce((t, d) => t + toCents(d.amount), 0n);
 
   /* ---- Schedule M-1 (core2 r139) ---- */
-  const bookTax = bookTaxItems(pl, { percent: mealsPercent });
-  const m1Line = (b: BookTaxItem): '2' | '5' | '5c' | '7' =>
+  const bookTax = bookTaxItems(pl, { percent: mealsPercent }, taxDep);
+  const m1Line = (b: BookTaxItem): '2' | '5' | '5a' | '5c' | '7' | '8a' =>
     b.side === 'income'
       ? '7'
+      : b.side === 'deduction'
+      ? '8a'
+      : b.key === 'bookDepreciation'
+      ? '5a'
       : b.key === 'federalIncomeTax'
       ? '2'
       : b.key === 'mealsNotDeducted' || b.key === 'entertainment'
@@ -632,24 +694,51 @@ export async function form1120Summary(
   const m1Amounts: Record<string, bigint> = {
     '1': netIncome,
     '2': m1Sum('2'),
-    '5': m1Sum('5', '5c'),
+    '5': m1Sum('5', '5a', '5c'),
+    '5a': m1Sum('5a'),
     '5c': m1Sum('5c'),
     '7': m1Sum('7'),
+    '8': m1Sum('8a'),
+    '8a': m1Sum('8a'),
   };
   m1Amounts['6'] = m1Amounts['1'] + m1Amounts['2'] + m1Amounts['5'];
-  m1Amounts['9'] = m1Amounts['7'];
+  m1Amounts['9'] = m1Amounts['7'] + m1Amounts['8'];
   m1Amounts['10'] = m1Amounts['6'] - m1Amounts['9'];
+  // core2 r140: with the tax depreciation given, 5a, 8a and 8 are figures.
+  const given = (line: string) =>
+    taxDep !== undefined && ['5a', '8', '8a'].includes(line);
+  const depNote = (line: '5a' | '8a') => {
+    if (taxDep === undefined) return null;
+    const book = fromCents(bookDep);
+    const tax = fromCents(taxDep);
+    if (taxDep === bookDep)
+      return 'None: the tax figure given equals the books’ depreciation.';
+    if (line === '5a')
+      return bookDep > taxDep
+        ? `The books’ depreciation, ${book}, less the tax figure given, ${tax}.`
+        : 'None: the tax figure given is more than the books’ depreciation (line 8a).';
+    return taxDep > bookDep
+      ? `The tax figure given, ${tax}, less the books’ depreciation, ${book}.`
+      : 'None: the tax figure given is less than the books’ depreciation (line 5a).';
+  };
   const m1Notes: Record<string, string> = {
     '3': 'The preparer’s: Pacioli doesn’t net capital gains and losses (Schedule D).',
     '4': 'The preparer’s: income taxable this year that the books don’t have.',
-    '5a': bookDepreciation
-      ? `The preparer’s: the books’ depreciation, ${bookDepreciation.amount}, is deducted on page 1 as booked; when the tax figure (Form 4562) is less, the difference goes here.`
-      : 'The preparer’s: when the books’ depreciation is more than the tax figure (Form 4562).',
+    '5a':
+      depNote('5a') ??
+      (bookDepreciation
+        ? `The preparer’s: the books’ depreciation, ${bookDepreciation.amount}, is deducted on page 1 as booked; when the tax figure (Form 4562) is less, the difference goes here.`
+        : 'The preparer’s: when the books’ depreciation is more than the tax figure (Form 4562).'),
     '5b': 'The preparer’s: charitable contributions over the year’s limit.',
-    '8': 'The preparer’s: deductions the books don’t have.',
-    '8a': bookDepreciation
-      ? `The preparer’s: the books’ depreciation, ${bookDepreciation.amount}, is deducted on page 1 as booked; when the tax figure (Form 4562) is more, the difference goes here.`
-      : 'The preparer’s: when the tax depreciation (Form 4562) is more than the books’.',
+    '8':
+      taxDep !== undefined
+        ? 'Line 8a; other deductions the books don’t have (8b among them) are the preparer’s.'
+        : 'The preparer’s: deductions the books don’t have.',
+    '8a':
+      depNote('8a') ??
+      (bookDepreciation
+        ? `The preparer’s: the books’ depreciation, ${bookDepreciation.amount}, is deducted on page 1 as booked; when the tax figure (Form 4562) is more, the difference goes here.`
+        : 'The preparer’s: when the tax depreciation (Form 4562) is more than the books’.'),
     '8b': 'The preparer’s: a carryover of charitable contributions deducted this year.',
   };
   const m1Difference = m1Amounts['10'] - l28;
@@ -658,8 +747,11 @@ export async function form1120Summary(
     lines: table.m1.map((l) => ({
       line: l.line,
       label: l.label,
-      kind: l.kind,
-      amount: l.kind === 'listed' ? null : fromCents(m1Amounts[l.line] ?? 0n),
+      kind: given(l.line) ? ('account' as const) : l.kind,
+      amount:
+        l.kind === 'listed' && !given(l.line)
+          ? null
+          : fromCents(m1Amounts[l.line] ?? 0n),
       note: m1Notes[l.line] ?? null,
     })),
     items: m1Items,
@@ -936,7 +1028,9 @@ export async function form1120Summary(
   }
   byName(etAccounts);
   const dues = installmentDues(fromDate, usLegalHolidays);
-  const openingRows = await bookStartOpeningRowsOn(fyo, fromDate);
+  // core2 r140 (Product/UX r139d S4 2): any Opening Entry dated the year's
+  // first day, wherever the books begin, states the year's start.
+  const openingRows = await openingEntryRowsOn(fyo, fromDate);
   const openingRefs = new Set(openingRows.map((r) => r.referenceName));
   /** Debits to `accounts` in the year, in entries paying out of cash or bank. */
   const cashDebits = async (accounts: string[]) => {
@@ -1053,11 +1147,27 @@ export async function form1120Summary(
   const taxExpense = pl
     .filter((r) => r.place?.key === 'federalIncomeTax')
     .map((r) => r.account);
-  const toExpense = new Map<string, { amount: bigint; refs: string[] }>();
+  const toExpense = new Map<
+    string,
+    {
+      amount: bigint;
+      refs: string[];
+      payments: { date: string; amount: string; referenceName: string }[];
+    }
+  >();
   for (const p of await cashDebits(taxExpense)) {
-    const e = toExpense.get(p.account) ?? { amount: 0n, refs: [] };
+    const e = toExpense.get(p.account) ?? {
+      amount: 0n,
+      refs: [],
+      payments: [],
+    };
     e.amount += p.amount;
     if (!e.refs.includes(p.referenceName)) e.refs.push(p.referenceName);
+    e.payments.push({
+      date: p.date,
+      amount: fromCents(p.amount),
+      referenceName: p.referenceName,
+    });
     toExpense.set(p.account, e);
   }
   const paidToExpense = [...toExpense]
@@ -1065,6 +1175,7 @@ export async function form1120Summary(
       account,
       amount: fromCents(e.amount),
       references: e.refs,
+      payments: e.payments,
     }))
     .sort((a, b) => a.account.localeCompare(b.account));
   const etTotal = etPayments.reduce((t, p) => t + toCents(p.amount), 0n);
@@ -1183,12 +1294,17 @@ export async function form1120Summary(
       }). Not applied: the preparer's.`,
     });
   }
-  if (of('20') !== 0n)
+  if (of('20') !== 0n || bookDep !== 0n)
     forThePreparer.push({
       item: 'form-4562',
       line: '20',
       amount: fromCents(of('20')),
-      note: 'Depreciation on the return comes from Form 4562; the books’ figure is the book figure. Schedule M-1 reconciles the two.',
+      note:
+        taxDep !== undefined
+          ? `Line 20 uses the tax figure given, ${fromCents(
+              taxDep
+            )}. Form 4562 itself is the preparer’s.`
+          : 'Depreciation on the return comes from Form 4562; the books’ figure is the book figure. Schedule M-1 reconciles the two.',
     });
   if (mealsTotal !== 0n)
     forThePreparer.push({
@@ -1239,6 +1355,7 @@ export async function form1120Summary(
       instructions: table.instructions,
       checkedOn: table.checkedOn,
     },
+    taxDepreciation: taxDep === undefined ? null : fromCents(taxDep),
     page1,
     meals: {
       line: '26',
@@ -1353,6 +1470,15 @@ export function form1120Csv(r: Form1120Summary): string {
     csvLine(['currency', r.currency]),
     csvLine(['form', r.source.form, '', `checked ${r.source.checkedOn}`]),
     csvLine(['instructions', r.source.instructions]),
+    // core2 r140 (Product/UX words-r140 S3-1): which depreciation line 20 uses.
+    csvLine([
+      'taxDepreciation',
+      r.taxDepreciation ?? '',
+      '',
+      r.taxDepreciation === null
+        ? 'not given: line 20 is the books’ depreciation'
+        : 'given: line 20 is this figure; Schedule M-1 reconciles the books’',
+    ]),
     csvLine(['page1', 'line', 'label', 'amount', 'accounts', 'note']),
     ...r.page1.map((l) =>
       csvLine([
@@ -1576,15 +1702,17 @@ export function form1120Csv(r: Form1120Summary): string {
         x.referenceName,
       ])
     ),
-    ...r.estimatedTax.paidToExpense.map((x) =>
-      csvLine([
-        'estimatedTax-payment',
-        '',
-        x.account,
-        x.amount,
-        'paid to the expense: not read',
-        x.references.join('; '),
-      ])
+    ...r.estimatedTax.paidToExpense.flatMap((x) =>
+      x.payments.map((p) =>
+        csvLine([
+          'estimatedTax-payment',
+          p.date,
+          x.account,
+          p.amount,
+          'paid to the expense: not read',
+          p.referenceName,
+        ])
+      )
     ),
     ...r.forThePreparer.map((x) =>
       csvLine(['preparer', x.item, x.line, x.amount ?? '', x.note])
@@ -1595,7 +1723,7 @@ export function form1120Csv(r: Form1120Summary): string {
 export const getForm1120Summary: ReadTool = {
   name: 'get_form_1120_summary',
   kind: 'read',
-  description: `United States C corporations (#102, preview): a tax year's books on Form 1120, U.S. Corporation Income Tax Return: page 1, Schedule L, Schedule M-1 and Schedule M-2, and which schedules are required. Only for a US company of organization type "c-corp" on the tax year's last day (BUSINESS_RULE_VIOLATION, details.reason FORM_1120_NOT_A_C_CORPORATION, otherwise), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't published). \`taxYear\` is the calendar year, or the fiscal year that begins in it, as the company states its year (VALIDATION_ERROR when none begins in it). \`page1\`: lines 1a to 36 as printed; account lines with their accounts and amounts, totals (1c, 3, 11, 27, 28) worked out, 29a–36 listed (amount null: the preparer's; no tax is computed). An account's \`by\`: "company" (set with set_account_form_1120_line, or on a group above it, \`from\`), "type", "standard" (the Standard chart's accounts by name) or "name" (words in a company's own account's name). Line 1b takes income accounts' debits. \`meals\`: line 26 holds meals at the year's 50%. \`outside\`: accounts never on page 1, each with its why (federal income tax, fines and penalties, entertainment, the books' gain or loss on an asset sale, tax-exempt interest, or the company's choice). \`unmapped\`: income and expense accounts on no line, never guessed; \`complete\` false while any. \`tie\`: line 28 against the net income per books (closing entries left out), each difference named. \`scheduleL\`: the books' balance sheet at the year's start (an Opening Entry starting the books on its first day counts there) and end, lines 1–28; "less" lines (2b, 10b, 11b, 13b, 27) positive with \`net\` the (b)/(d) figure; an account's line is the company's (\`Account.scheduleLLine\`, shared with Form 1120-S) or its default by type, Standard name, words or group; \`scheduleL.unmapped\` lists the rest, on line 14, 21 or 26; income and expense not yet closed are in line 25; \`tie\` line 15 against the balance sheet's total assets and line 28. \`scheduleM1\`: lines 1–10 as printed from the books' book-to-tax items (\`items\`, each with its key, accounts and rule): 1 net income per books; 2 federal income tax; 5 expenses not deducted (5c meals not deducted and entertainment; fines, the books' asset-sale loss and accounts set outside itemized); 7 income not on the return (tax-exempt interest, the books' asset-sale gain); 3, 4, 5a, 5b, 8, 8a, 8b listed for the preparer (amount null: tax depreciation, the charity limit, capital losses, income not on the books), counted as 0; \`tie\` line 10 against page 1 line 28, a difference named by the accounts on no line; \`state\` and \`note\` as \`schedules.M1\`. \`scheduleM2\`: retained earnings (line 25) from the start (\`paidFromLastYear\`: dividends owed at the start and paid in the year, listed, not on its lines): net income per books, other increases, distributions by what was given (cash, stock, property: the other side of the entry; an entry giving both cash and property split by what each gave), other decreases (an appropriation to another equity line among them), \`items\` each movement, with \`against\` (the other side's accounts), \`remark\` (the entry's), \`note\` (cash or property back in on line 3: a reversal a preparer may net against line 5) and, through a payable, \`settledBy\`; moves among line 25's own accounts (Dividends Paid closed to Retained Earnings) left out; \`tie\` line 8 against L line 25 at the end. \`schedules\`: Schedule K question 13 (total receipts and total assets both under 250,000: L, M-1, M-2 not required, with the year's distributions), M-3 at total assets of 10,000,000 or more, with the dated \`limits\` and sources. \`estimatedTax\`: the year's federal income tax payments, for Schedule J line 14: the accounts holding them (the company's, set with set_account_form_1120_line estimatedTax, else an asset or liability named for them, never one for another tax or for withholding; none: none, never guessed), each debit to them paid out of cash or bank in the tax year with its installment (the first due on or after it: the 15th of the 4th, 6th, 9th and 12th months, \`due\` moved past weekends and US legal holidays, \`printed\` the 15th; a year without the holiday table: weekends only, said), the four installments with what was paid, and the total. On a liability a payment first pays what it owed at the year's start (\`earlierYear\`: an earlier year's tax, not line 14). \`paidToExpense\`: federal income tax paid out of cash or bank straight to the expense, named (not read as a payment). \`forThePreparer\`: listed, never decided (Schedule J line 13, Form 2220 among them). Amounts are decimal strings in dollars. ${FORM_1120_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  description: `United States C corporations (#102, preview): a tax year's books on Form 1120, U.S. Corporation Income Tax Return: page 1, Schedule L, Schedule M-1 and Schedule M-2, and which schedules are required. Only for a US company of organization type "c-corp" on the tax year's last day (BUSINESS_RULE_VIOLATION, details.reason FORM_1120_NOT_A_C_CORPORATION, otherwise), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't published). \`taxYear\` is the calendar year, or the fiscal year that begins in it, as the company states its year (VALIDATION_ERROR when none begins in it). \`page1\`: lines 1a to 36 as printed; account lines with their accounts and amounts, totals (1c, 3, 11, 27, 28) worked out, 29a–36 listed (amount null: the preparer's; no tax is computed). An account's \`by\`: "company" (set with set_account_form_1120_line, or on a group above it, \`from\`), "type", "standard" (the Standard chart's accounts by name) or "name" (words in a company's own account's name). Line 1b takes income accounts' debits. Line 20: the books' depreciation, or \`taxDepreciation\` when given (echoed as \`taxDepreciation\`; Schedule M-1 5a or 8a carries the difference and the tie names it, kind "depreciation"). \`meals\`: line 26 holds meals at the year's 50%. \`outside\`: accounts never on page 1, each with its why (federal income tax, fines and penalties, entertainment, the books' gain or loss on an asset sale, tax-exempt interest, or the company's choice). \`unmapped\`: income and expense accounts on no line, never guessed; \`complete\` false while any. \`tie\`: line 28 against the net income per books (closing entries left out), each difference named. \`scheduleL\`: the books' balance sheet at the year's start (an Opening Entry starting the books on its first day counts there) and end, lines 1–28; "less" lines (2b, 10b, 11b, 13b, 27) positive with \`net\` the (b)/(d) figure; an account's line is the company's (\`Account.scheduleLLine\`, shared with Form 1120-S) or its default by type, Standard name, words or group; \`scheduleL.unmapped\` lists the rest, on line 14, 21 or 26; income and expense not yet closed are in line 25; \`tie\` line 15 against the balance sheet's total assets and line 28. \`scheduleM1\`: lines 1–10 as printed from the books' book-to-tax items (\`items\`, each with its key, accounts and rule): 1 net income per books; 2 federal income tax; 5 expenses not deducted (5c meals not deducted and entertainment; fines, the books' asset-sale loss and accounts set outside itemized); 7 income not on the return (tax-exempt interest, the books' asset-sale gain); 3, 4, 5a, 5b, 8, 8a, 8b listed for the preparer (amount null: tax depreciation, the charity limit, capital losses, income not on the books), counted as 0 (with \`taxDepreciation\` given, 5a, 8 and 8a are figures: the books' over the tax figure on 5a, the tax figure over the books' on 8a, an item keyed bookDepreciation or taxDepreciation); \`tie\` line 10 against page 1 line 28, a difference named by the accounts on no line; \`state\` and \`note\` as \`schedules.M1\`. \`scheduleM2\`: retained earnings (line 25) from the start (\`paidFromLastYear\`: dividends owed at the start, before the year or on an Opening Entry dated its first day, and paid in the year, listed, not on its lines; such an Opening Entry that also touches retained earnings or a dividends account is that day's declaration): net income per books, other increases, distributions by what was given (cash, stock, property: the other side of the entry; an entry giving both cash and property split by what each gave), other decreases (an appropriation to another equity line among them), \`items\` each movement, with \`against\` (the other side's accounts), \`remark\` (the entry's), \`note\` (cash or property back in on line 3: a reversal a preparer may net against line 5) and, through a payable, \`settledBy\`; moves among line 25's own accounts (Dividends Paid closed to Retained Earnings) left out; \`tie\` line 8 against L line 25 at the end. \`schedules\`: Schedule K question 13 (total receipts and total assets both under 250,000: L, M-1, M-2 not required, with the year's distributions), M-3 at total assets of 10,000,000 or more, with the dated \`limits\` and sources. \`estimatedTax\`: the year's federal income tax payments, for Schedule J line 14: the accounts holding them (the company's, set with set_account_form_1120_line estimatedTax, else an asset or liability named for them, never one for another tax or for withholding; none: none, never guessed), each debit to them paid out of cash or bank in the tax year with its installment (the first due on or after it: the 15th of the 4th, 6th, 9th and 12th months, \`due\` moved past weekends and US legal holidays, \`printed\` the 15th; a year without the holiday table: weekends only, said), the four installments with what was paid, and the total. On a liability a payment first pays what it owed at the year's start (before the year, or on an Opening Entry dated its first day) (\`earlierYear\`: an earlier year's tax, not line 14). \`paidToExpense\`: federal income tax paid out of cash or bank straight to the expense, named (not read as a payment), each payment dated. \`forThePreparer\`: listed, never decided (Schedule J line 13, Form 2220 among them). Amounts are decimal strings in dollars. ${FORM_1120_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await form1120Summary(ctx, args);
