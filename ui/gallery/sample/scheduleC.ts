@@ -289,7 +289,7 @@ export const SCHEDULE_C_CONSULTANT: ScheduleC = {
       label: 'Deductible meals',
       kind: 'account',
       amount: '800.00',
-      note: '1600.00 of meals at 50%: 800.00',
+      note: '1,600.00 of meals at 50%: 800.00',
       accounts: [
         {
           account: 'Client Meals',

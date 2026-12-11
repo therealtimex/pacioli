@@ -92,6 +92,7 @@ import {
   placedPLRows,
 } from '../forms/usBookTax';
 import { csvLine } from './vnReports';
+import { formatOwnerAmount } from 'regional/forms/us990';
 
 const ACCOUNT = ModelNameEnum.Account;
 const PAGE1_FIELD = 'form1120Line';
@@ -596,27 +597,27 @@ export async function form1120Summary(
       l.kind === 'listed'
         ? 'The preparer’s: never computed by Pacioli.'
         : l.line === '26' && mealsTotal !== 0n
-        ? `Includes meals at ${mealsPercent}%: ${fromCents(
+        ? `Includes meals at ${mealsPercent}%: ${formatOwnerAmount(
             mealsDeductible
-          )} of ${fromCents(mealsTotal)}.`
+          )} of ${formatOwnerAmount(mealsTotal)}.`
         : l.line === '20' && taxDep === undefined
         ? bookDep !== 0n
-          ? `The books’ depreciation, ${fromCents(
+          ? `The books’ depreciation, ${formatOwnerAmount(
               bookDep
             )}. If the tax depreciation (Form 4562) differs, give it, and the difference goes on Schedule M-1.`
           : null
         : l.line === '20' && taxDep !== undefined
         ? bookDep === 0n && taxDep !== 0n
-          ? `The books show no depreciation. The tax figure given, ${fromCents(
+          ? `The books show no depreciation. The tax figure given, ${formatOwnerAmount(
               taxDep
             )}, is all on Schedule M-1, line 8a.`
           : taxDep === bookDep
-          ? `The tax figure given (Form 4562): ${fromCents(
+          ? `The tax figure given (Form 4562): ${formatOwnerAmount(
               taxDep
             )}, the same as the books’.`
-          : `The tax figure given (Form 4562): ${fromCents(
+          : `The tax figure given (Form 4562): ${formatOwnerAmount(
               taxDep
-            )}. The books’ depreciation, ${fromCents(
+            )}. The books’ depreciation, ${formatOwnerAmount(
               bookDep
             )}, is reconciled on Schedule M-1, line ${
               bookDep > taxDep ? '5a' : '8a'
@@ -657,9 +658,9 @@ export async function form1120Summary(
     differences.push({
       kind: 'depreciation',
       amount: fromCents(bookDep - taxDep),
-      why: `the tax depreciation given (Form 4562), ${fromCents(
+      why: `the tax depreciation given (Form 4562), ${formatOwnerAmount(
         taxDep
-      )}, in place of the books’ ${fromCents(bookDep)}`,
+      )}, in place of the books’ ${formatOwnerAmount(bookDep)}`,
     });
   const diffSum = differences.reduce((t, d) => t + toCents(d.amount), 0n);
 
@@ -709,8 +710,8 @@ export async function form1120Summary(
     taxDep !== undefined && ['5a', '8', '8a'].includes(line);
   const depNote = (line: '5a' | '8a') => {
     if (taxDep === undefined) return null;
-    const book = fromCents(bookDep);
-    const tax = fromCents(taxDep);
+    const book = formatOwnerAmount(bookDep);
+    const tax = formatOwnerAmount(taxDep);
     if (taxDep === bookDep)
       return 'None: the tax figure given equals the books’ depreciation.';
     if (line === '5a')
@@ -727,7 +728,9 @@ export async function form1120Summary(
     '5a':
       depNote('5a') ??
       (bookDepreciation
-        ? `The preparer’s: the books’ depreciation, ${bookDepreciation.amount}, is deducted on page 1 as booked; when the tax figure (Form 4562) is less, the difference goes here.`
+        ? `The preparer’s: the books’ depreciation, ${formatOwnerAmount(
+            bookDepreciation.amount
+          )}, is deducted on page 1 as booked; when the tax figure (Form 4562) is less, the difference goes here.`
         : 'The preparer’s: when the books’ depreciation is more than the tax figure (Form 4562).'),
     '5b': 'The preparer’s: charitable contributions over the year’s limit.',
     '8':
@@ -737,7 +740,9 @@ export async function form1120Summary(
     '8a':
       depNote('8a') ??
       (bookDepreciation
-        ? `The preparer’s: the books’ depreciation, ${bookDepreciation.amount}, is deducted on page 1 as booked; when the tax figure (Form 4562) is more, the difference goes here.`
+        ? `The preparer’s: the books’ depreciation, ${formatOwnerAmount(
+            bookDepreciation.amount
+          )}, is deducted on page 1 as booked; when the tax figure (Form 4562) is more, the difference goes here.`
         : 'The preparer’s: when the tax depreciation (Form 4562) is more than the books’.'),
     '8b': 'The preparer’s: a carryover of charitable contributions deducted this year.',
   };
@@ -763,7 +768,7 @@ export async function form1120Summary(
       note:
         m1Difference === 0n
           ? 'Line 10 equals page 1, line 28. The listed lines count as 0 here; the preparer’s figures change both.'
-          : `Line 10 differs from page 1, line 28 by ${fromCents(
+          : `Line 10 differs from page 1, line 28 by ${formatOwnerAmount(
               m1Difference
             )}: accounts on no line (${m1Unmapped.join(
               '; '
@@ -1194,7 +1199,7 @@ export async function form1120Summary(
             '; '
           )} out of cash or bank, for Schedule J line 14. Each installment is due by the 15th of the tax year’s 4th, 6th, 9th and 12th months, moved past a weekend or legal holiday to the next business day (the due date shown). Whether installments were required and on time (Form 2220) is the preparer’s.`,
     etEarlier.length
-      ? `${fromCents(
+      ? `${formatOwnerAmount(
           etEarlierTotal
         )} paid this year settled what ${etLiabilities.join(
           '; '
@@ -1202,9 +1207,9 @@ export async function form1120Summary(
       : null,
     ...paidToExpense.map(
       (e) =>
-        `${e.account} (an expense) was paid ${
+        `${e.account} (an expense) was paid ${formatOwnerAmount(
           e.amount
-        } out of cash or bank (${e.references.join(
+        )} out of cash or bank (${e.references.join(
           '; '
         )}): a payment booked to the expense isn’t read as an estimated tax payment. Move it to an asset account such as Prepaid Federal Income Tax, or your preparer enters it.`
     ),
@@ -1273,9 +1278,13 @@ export async function form1120Summary(
       item: 'form-1125-e',
       line: '12',
       amount: fromCents(of('12')),
-      note: `Total receipts are ${fromCents(totalReceipts)}, ${
+      note: `Total receipts are ${formatOwnerAmount(
+        totalReceipts
+      )}, ${formatOwnerAmount(
         e1125Limit.amount
-      } or more: Form 1125-E, Compensation of Officers (${e1125Limit.source}).`,
+      )} or more: Form 1125-E, Compensation of Officers (${
+        e1125Limit.source
+      }).`,
     });
   if (of('19') !== 0n) {
     const charityLimit = limitOf(table, 'charity');
@@ -1287,7 +1296,7 @@ export async function form1120Summary(
       amount: fromCents(of('19')),
       note: `The books' contributions are on line 19. Generally at most ${
         charityLimit.amount
-      }% of taxable income figured without them: here ${fromCents(
+      }% of taxable income figured without them: here ${formatOwnerAmount(
         base > 0n ? (base * pct) / 100n : 0n
       )} before any special deduction or carryover (${
         charityLimit.source
@@ -1301,7 +1310,7 @@ export async function form1120Summary(
       amount: fromCents(of('20')),
       note:
         taxDep !== undefined
-          ? `Line 20 uses the tax figure given, ${fromCents(
+          ? `Line 20 uses the tax figure given, ${formatOwnerAmount(
               taxDep
             )}. Form 4562 itself is the preparer’s.`
           : 'Depreciation on the return comes from Form 4562; the books’ figure is the book figure. Schedule M-1 reconciles the two.',
@@ -1425,7 +1434,7 @@ export async function form1120Summary(
         payments: fromLastYear,
         total: fromCents(fromLastYearTotal),
         note: fromLastYear.length
-          ? `Dividends owed at the year’s start and paid in it: ${fromCents(
+          ? `Dividends owed at the year’s start and paid in it: ${formatOwnerAmount(
               fromLastYearTotal
             )}. They were declared before the year, so they reduced retained earnings then (that year’s line 5); paying them now isn’t on this year’s Schedule M-2.`
           : null,
@@ -1441,9 +1450,13 @@ export async function form1120Summary(
         ? { cash: fromCents(m('5a')), property: fromCents(m('5c')) }
         : null,
       note: small.small
-        ? `Total receipts and total assets at the year's end are both under ${small.limit}: Schedule K question 13 is Yes, and Schedules L, M-1 and M-2 aren't required (shown anyway). Question 13 then asks for the year's cash distributions and the book value of property distributions, in \`distributions\`.`
+        ? `Total receipts and total assets at the year's end are both under ${formatOwnerAmount(
+            small.limit
+          )}: Schedule K question 13 is Yes, and Schedules L, M-1 and M-2 aren't required (shown anyway). Question 13 then asks for the year's cash distributions and the book value of property distributions, in \`distributions\`.`
         : m3
-        ? `Total assets at the year's end are ${m3Limit.amount} or more: Schedule M-3 is required instead of Schedule M-1. Pacioli doesn't build Schedule M-3.`
+        ? `Total assets at the year's end are ${formatOwnerAmount(
+            m3Limit.amount
+          )} or more: Schedule M-3 is required instead of Schedule M-1. Pacioli doesn't build Schedule M-3.`
         : 'Schedules L, M-1 and M-2 are required. Schedule M-1 comes in a later version.',
       limits: table.limits.map((l) => ({
         id: l.id,

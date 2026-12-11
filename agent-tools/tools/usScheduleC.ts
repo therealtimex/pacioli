@@ -22,6 +22,7 @@
  * A preview: every answer and the CSV say to review it with a US preparer.
  * Reads only; the write tool changes one setting and posts nothing.
  */
+import { formatOwnerAmount } from 'regional/forms/us990';
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
@@ -425,9 +426,9 @@ export async function scheduleCSummary(
   };
   const notes: Record<string, string> = {
     '13': 'the books’ depreciation: the book figure, not the tax figure (Form 4562, section 179 and bonus elections are the preparer’s)',
-    '24b': `${fromCents(mealsTotal)} of meals at ${
+    '24b': `${formatOwnerAmount(mealsTotal)} of meals at ${
       table.meals.percent
-    }%: ${fromCents(mealsDeductible)}`,
+    }%: ${formatOwnerAmount(mealsDeductible)}`,
     '30': 'listed, never computed: the business use of the home (Form 8829, or the simplified method) is the preparer’s',
     '31': 'line 29 less line 30, with line 30 not taken: the preparer enters it',
     '36-39':
@@ -506,9 +507,9 @@ export async function scheduleCSummary(
     }`;
     const l31Line = lines.find((l) => l.line === '31');
     if (l31Line)
-      l31Line.note = `Not final: ${n} on no line (unmapped), ${
+      l31Line.note = `Not final: ${n} on no line (unmapped), ${formatOwnerAmount(
         unplaced.amount
-      } in all, ${
+      )} in all, ${
         unplaced.accounts === 1 ? 'is' : 'are'
       } left out of line 31 until ${
         unplaced.accounts === 1 ? 'it is' : 'each is'
@@ -558,9 +559,9 @@ export async function scheduleCSummary(
       note: unplaced
         ? `Not final: line 31 leaves out ${unplaced.accounts} account${
             unplaced.accounts === 1 ? '' : 's'
-          } on no line (unmapped), ${
+          } on no line (unmapped), ${formatOwnerAmount(
             unplaced.amount
-          } in all; place each, then read again. ${tieNote}`
+          )} in all; place each, then read again. ${tieNote}`
         : tieNote,
     },
     outside,
