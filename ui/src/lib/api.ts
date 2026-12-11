@@ -1066,6 +1066,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         shareholding?: ShareholdingWrite;
         /** issue 101 (ui r156): withdraw the latest change, by its id. */
         withdrawShareholding?: { change: string };
+        /**
+         * issue 100 P1 (core r115; ui r162): a partnership's partners, the
+         * owner's only: every partner from `date`, one change.
+         */
+        partnerShares?: PartnerSharesWrite;
+        /** issue 100 (ui r162): withdraw the latest partners' change. */
+        withdrawPartnerShares?: { change: string };
         /** issue 101 (ui r156): the opening AAA of a fiscal year, stated. */
         sCorpOpeningAAA?: { fiscalYear: string; amount: string | null };
         /** issue 101 (ui r156): a shareholder's payroll code, stated. */
@@ -1089,6 +1096,18 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         /** issue 101 (ui r156): what an S corporation write did. */
         shareholdingRequest?: { changed: boolean; actionId: string | null };
         withdrawShareholdingRequest?: {
+          changed: boolean;
+          actionId: string | null;
+        };
+        /** issue 100 (ui r162): what a partners' write did. */
+        partnerSharesRequest?: {
+          date: string;
+          changed: boolean;
+          actionId: string | null;
+          left: { party: string; lastDay: string }[];
+        };
+        withdrawPartnerSharesRequest?: {
+          change: string;
           changed: boolean;
           actionId: string | null;
         };
@@ -1266,6 +1285,43 @@ export interface SCorpStatedFigures {
 /** issue 101 (tools r152b): which fiscal year's start an S election is from. */
 export type SElectionFrom = 'thisFiscalYear' | 'nextFiscalYear';
 
+/** issue 100 (core r115; ui r162): a partner's type. */
+export type PartnerType = 'general' | 'limited' | 'llc-member';
+
+/** issue 100 (ui r162): one change, every partner from `date`. */
+export interface PartnerSharesWrite {
+  date: string;
+  partners: {
+    party: string;
+    partnerType: PartnerType;
+    /** "60", "33.33". */
+    profitPercent: string;
+    /** Left out: the same as profit. */
+    lossPercent?: string;
+  }[];
+}
+
+/** issue 100 (core r115; ui r162): GET settings `partners`. */
+export interface PartnersSettings {
+  asOf: string;
+  partners: {
+    party: string;
+    partnerType: PartnerType;
+    /** "60%", "33.33%". */
+    profitPercent: string;
+    lossPercent: string;
+    since: string;
+  }[];
+  left: { party: string; lastDay: string }[];
+  changes: {
+    change: string;
+    effectiveFrom: string;
+    words: string;
+    withdrawable: boolean;
+  }[];
+  notes: { accounts: string; guaranteedPayments: string; split: string };
+}
+
 export interface ApprovalSettings {
   requireSecondApprover: boolean;
   /**
@@ -1323,6 +1379,13 @@ export interface ApprovalSettings {
    * 1120-S: each fiscal year's opening AAA, and shareholders' payroll codes.
    */
   sCorpStatedFigures?: SCorpStatedFigures;
+  /**
+   * issue 100 P1 (core r115; ui r162): a partnership's partners today, who
+   * left, and the changes in force, latest first (each in the server's
+   * English words), with the three notes. Absent unless the company is a
+   * partnership today or has partner rows.
+   */
+  partners?: PartnersSettings;
   /**
    * issue 114 (agent r205; ui r158): a Vietnamese company's e-invoice
    * template and series, the symbol and whether e-invoicing is on; null
