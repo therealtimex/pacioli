@@ -128,10 +128,11 @@
 # (#101, ui r156b); 397 with testUiR158 (issue 114, ui r158/r158a); 398
 # with testEInvoiceYearSymbol113 (#114, core r113; core-verify r75 S4-1)
 # as well (ui r158b, e-invoice batch 2); 399 with testPartners100 (#100
-# P1, core r115); 400 with testSCorpSequence141 (#101, tools r159).
+# P1, core r115); 400 with testSCorpSequence141 (#101, tools r159); 401
+# with testEInvoiceNoSymbol207 (#114, agent r207b).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=400
+MIN_SPEC_FILES=401
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

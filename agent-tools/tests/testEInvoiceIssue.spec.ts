@@ -978,13 +978,39 @@ const REDO =
  * the Settings check hold it (core r107 refuses a pair that breaks Art. 4,
  * core r113 e-invoicing on without a series).
  */
+/**
+ * agent r207b: request_approval now refuses a block with no symbol
+ * (EINVOICE_NO_SYMBOL), so a posted invoice signed with such a pair is a
+ * book approved before it. As signedBeforeR113 below: posted under a good
+ * pair, then its signed block rewritten to `pair`, with no symbol.
+ */
+async function signedWithPair(name: string, pair: Record<string, unknown>) {
+  const raw = (await fyo.getValue(
+    'SalesInvoice',
+    name,
+    'einvoiceSnapshot'
+  )) as string;
+  const block = JSON.parse(raw) as Record<string, unknown>;
+  const v = (x: unknown) => (typeof x === 'string' ? x.trim() || null : null);
+  if ('einvoiceTemplate' in pair) block.template = v(pair.einvoiceTemplate);
+  if ('einvoiceSeries' in pair) block.series = v(pair.einvoiceSeries);
+  block.symbol = null;
+  await fyo.db.update('SalesInvoice', {
+    name,
+    einvoiceSnapshot: JSON.stringify(block),
+  } as never);
+}
+
 async function heldUnder(pair: Record<string, unknown>, direct = false) {
   creds = CREDS;
   provider = fake;
   await setSettings(ON);
-  if (direct) await fyo.db.update('AccountingSettings', pair as never);
-  else await setSettings(pair);
+  if (!direct) await setSettings(pair);
   const name = await invoice('2026-06-12');
+  if (direct) {
+    await fyo.db.update('AccountingSettings', pair as never);
+    await signedWithPair(name, pair);
+  }
   const sends = fake.sends.length;
   const queued = await sweepAndRun();
   return {
@@ -1120,7 +1146,6 @@ test('r156: a credit note approved with no series: held; its invoice’s e-invoi
     'issued',
     'the invoice is issued'
   );
-  await fyo.db.update('AccountingSettings', { einvoiceSeries: '' } as never);
   const cn = await run('create_draft_credit_note', {
     idempotencyKey: k('cn'),
     ...who,
@@ -1129,6 +1154,9 @@ test('r156: a credit note approved with no series: held; its invoice’s e-invoi
     date: '2026-06-16',
   });
   await post('SalesInvoice', cn.name);
+  // agent r207b: approved before request_approval refused it.
+  await fyo.db.update('AccountingSettings', { einvoiceSeries: '' } as never);
+  await signedWithPair(cn.name, { einvoiceSeries: '' });
   const sends = fake.sends.length;
   const queued = await sweepAndRun();
   const st = await statusOf(cn.name);
@@ -1156,9 +1184,11 @@ test('r156: a credit note approved with no series: held; its invoice’s e-invoi
   t.end();
 });
 
-test('r156 (Product/UX case 6): approved with no series, not posted; the series then set: the approval is stale', async (t) => {
+test('r156 (Product/UX case 6): approved, not posted; the series then changed: the approval is stale', async (t) => {
+  // agent r207b: a request with no series is refused (EINVOICE_NO_SYMBOL,
+  // testEInvoiceNoSymbol207), so this one is approved with a series that
+  // is then cleared, the other way round: what was signed moved all the same.
   await setSettings(ON);
-  await fyo.db.update('AccountingSettings', { einvoiceSeries: '' } as never);
   const name = await invoice('2026-06-18', { post: false });
   const req = await run('request_approval', {
     idempotencyKey: k('r'),
@@ -1182,7 +1212,7 @@ test('r156 (Product/UX case 6): approved with no series, not posted; the series 
     { getFyo: () => fyo }
   );
   t.equal(out.status, 200, 'approved');
-  await setSettings({ einvoiceSeries: 'C26TAA' });
+  await fyo.db.update('AccountingSettings', { einvoiceSeries: '' } as never);
   const code = await invokeAgentTool(fyo, 'submit_document', {
     idempotencyKey: k('s'),
     ...who,
@@ -1242,16 +1272,22 @@ async function oldBlock(date: string, series: string) {
 
 test('r156c: the hold reads the signed symbol: a block from r113 on carries it, null when none', async (t) => {
   await setSettings(ON);
-  await fyo.db.update('AccountingSettings', { einvoiceSeries: '' } as never);
   const held = await invoice('2026-06-20', { post: false });
   await post('SalesInvoice', held);
-  await setSettings(ON);
+  // agent r207b: signed with no series before request_approval refused it.
+  await signedWithPair(held, { einvoiceSeries: '' });
   const ok = await invoice('2026-06-20', { post: false });
   await post('SalesInvoice', ok);
+  // agent r207b: the stored row (the held one's block was rewritten).
   const symbolOf = async (n: string) =>
     (
       JSON.parse(
-        (await fyo.getValue('SalesInvoice', n, 'einvoiceSnapshot')) as string
+        (
+          (await fyo.db.getAllRaw('SalesInvoice', {
+            fields: ['einvoiceSnapshot'],
+            filters: { name: n },
+          })) as { einvoiceSnapshot: string }[]
+        )[0].einvoiceSnapshot
       ) as Any
     ).symbol;
   t.deepEqual(
