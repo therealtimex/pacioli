@@ -81,6 +81,7 @@ import {
   CorpChart,
   corpChart,
   equityMovements,
+  DISTRIBUTIONS_PAYABLE_WORDS,
   paidFromOpening,
   placeAccount,
   placeLAccount,
@@ -88,9 +89,11 @@ import {
 } from '../forms/usLines';
 import { shareholderPayrollCodes, statedOpeningAAA } from '../sCorpFigures';
 import { typeWords } from '../shareholding';
+import { bookStartOpeningRowsOn } from 'reports/statements/ledger';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { findChartAccount } from './chart';
+import { percentOf } from './shareholderDistribution';
 import { setupYearStart } from './shareholders';
 import { csvLine } from './vnReports';
 
@@ -311,12 +314,6 @@ async function entryParties(
 }
 
 /**
- * `n / d × 100` rounded half up to 4 places, as a string: the same figure
- * draft_shareholder_distribution gives (agent r203b2's percentOf, Product/UX
- * r203b S4-1: 11,000 of 41,000 is 26.8293%, not a truncated 26.8292%).
- * Use the shared one once r203b2 is in master.
- */
-/**
  * "Riley Chen 1200.00 declared 2025-12-18; 500.00 declared 2025-12-20": what
  * is still owed, per shareholder and declaration day (Product/UX r154 S4).
  */
@@ -334,12 +331,49 @@ function owedWords(rows: readonly Distribution[]): string {
     .join('; ');
 }
 
-function percentHalfUp(n: bigint, d: bigint): string {
-  if (d <= 0n) return '0.0000';
-  const neg = n < 0n;
-  const q = ((neg ? -n : n) * 2_000_000n + d) / (2n * d);
-  const str = q.toString().padStart(5, '0');
-  return `${neg && q > 0n ? '-' : ''}${str.slice(0, -4)}.${str.slice(-4)}`;
+/**
+ * verifier-2 r154d S4-1: what the books' Opening Entry (on the year's first
+ * day, so the books' first year) owes each shareholder on a liability that
+ * isn't trade payables and isn't named for distributions payable, which
+ * core2's paidFromOpening doesn't read. Per account and party, in cents.
+ */
+async function openingOwedToShareholders(
+  fyo: Fyo,
+  chart: CorpChart,
+  fromDate: string,
+  shareholders: ReadonlySet<string>
+): Promise<{ account: string; party: string; amount: bigint }[]> {
+  const by = new Map<string, bigint>();
+  for (const r of await bookStartOpeningRowsOn(fyo, fromDate)) {
+    const a = chart.get(r.account);
+    if (
+      !a ||
+      a.rootType !== 'Liability' ||
+      a.accountType === 'Payable' ||
+      DISTRIBUTIONS_PAYABLE_WORDS.test(a.name) ||
+      !r.party ||
+      !shareholders.has(r.party)
+    )
+      continue;
+    const id = `${r.account}\u0000${r.party}`;
+    by.set(
+      id,
+      (by.get(id) ?? 0n) +
+        toCents(r.credit.round(2)) -
+        toCents(r.debit.round(2))
+    );
+  }
+  return [...by]
+    .filter(([, c]) => c > 0n)
+    .map(([id, amount]) => {
+      const [account, party] = id.split('\u0000');
+      return { account, party, amount };
+    })
+    .sort((x, y) =>
+      `${x.account}\u0000${x.party}`.localeCompare(
+        `${y.account}\u0000${y.party}`
+      )
+    );
 }
 
 /* ---- Schedule M-1 (tools r154, on core2 r139's book-to-tax items) ---- */
@@ -1273,7 +1307,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
     ]);
     for (const party of [...parties].sort()) {
       const paid = named.get(party) ?? 0n;
-      const paidPct = Number(percentHalfUp(paid, namedTotal));
+      const paidPct = Number(percentOf(paid, namedTotal));
       const sharePct = Number(
         year.shareholders.find((x) => x.party === party)?.percent ?? '0'
       );
@@ -1407,11 +1441,30 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       item: 'distributions-declared-not-paid',
       line: 'K 16d',
       amount: fromCents(f.declaredUnpaid.reduce((t, d) => t + d.amount, 0n)),
-      note: `Distributions declared to a payable and not paid, in cash or property, by the year's end (${owedWords(
+      note: `Distributions declared to a payable and not paid, in cash or property, by the year's end (paid oldest first for each shareholder): ${owedWords(
         f.declaredUnpaid
-      )}): not in this year's line 16d, on no K-1 and out of the AAA. Line 16d takes the distributions made in the year (${
+      )}. Not in this year's line 16d, on no K-1 and out of the AAA. Line 16d takes the distributions made in the year (${
         table.instructions
       }, Line 16d; IRC §1368(a)), so they count in the year they're paid: the preparer's.`,
+    });
+  // verifier-2 r154d S4-1: owed to a shareholder at the books' start on a
+  // liability not named for distributions: never guessed, listed.
+  const owedAtStart = await openingOwedToShareholders(
+    fyo,
+    chart,
+    fromDate,
+    new Set(rows.map((r) => r.party))
+  );
+  if (owedAtStart.length)
+    forThePreparer.push({
+      item: 'opening-owed-to-shareholders',
+      line: 'K 16d, 16e',
+      amount: fromCents(owedAtStart.reduce((t, o) => t + o.amount, 0n)),
+      note: `Owed to shareholders when the books begin, on an account not named for distributions (${owedAtStart
+        .map((o) => `${o.account}: ${o.party} ${fromCents(o.amount)}`)
+        .join(
+          '; '
+        )}). If it is a distribution declared before the books began, what of it is paid this year is this year's distribution (line 16d), which Pacioli doesn't read from this account; if it is a loan from the shareholder, its repayment is line 16e. The preparer's. An account named for distributions payable (such as "Distributions Payable") is read.`,
     });
   const earlier = f.distributions.filter((d) => d.declaredBefore);
   if (earlier.length)
