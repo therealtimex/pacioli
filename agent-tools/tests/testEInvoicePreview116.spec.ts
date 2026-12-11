@@ -638,6 +638,7 @@ test('core r116d (core-verify r83 S4-1): the scan’s matcher flags an unread ar
     'Decree 254/2026 Art. 12, Circular 91/2026',
     // core r127b: the same on the read clauses.
     'okólnik 91/2026 art. 4',
+    'Thông tư 91/2026 phụ lục i',
     'Thông tư 91/2026 điều 10',
     'Circular 91/2026 Art. 4(2), Art. 10',
     'Circular 91/2026 Arts. 4 & 10',
