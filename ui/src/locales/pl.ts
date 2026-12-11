@@ -1773,7 +1773,7 @@ export default language({
     'f1065.itemL.beginning': 'Kapitał na początek roku',
     'f1065.itemL.contributed': 'Kapitał wniesiony w roku',
     'f1065.itemL.currentYear': 'Dochód (strata) netto za bieżący rok',
-    'f1065.itemL.other': 'Inne zwiększenia (zmniejszenia)',
+    'f1065.itemL.otherChange': 'Inne zwiększenia (zmniejszenia)',
     'f1065.itemL.withdrawals': 'Wypłaty i podziały',
     'f1065.itemL.ending': 'Kapitał na koniec roku',
     'f1065.itemL.perBooks': 'Według ksiąg',

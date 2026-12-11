@@ -218,6 +218,12 @@ export const ITEM_L = [
   'ending',
   'perBooks',
 ] as const;
+/**
+ * Item L's row's words. "other" is f1065.itemL.otherChange: a key ending in
+ * .other reads as a plural form (ui issue 23's check).
+ */
+export const itemLKey = (row: typeof ITEM_L[number]) =>
+  row === 'other' ? 'f1065.itemL.otherChange' : `f1065.itemL.${row}`;
 
 /**
  * The year's own refusals the page says in the server's English (P2's,

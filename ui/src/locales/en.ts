@@ -1687,7 +1687,7 @@ export default language({
     'f1065.itemL.beginning': 'Beginning capital account',
     'f1065.itemL.contributed': 'Capital contributed during the year',
     'f1065.itemL.currentYear': 'Current year net income (loss)',
-    'f1065.itemL.other': 'Other increase (decrease)',
+    'f1065.itemL.otherChange': 'Other increase (decrease)',
     'f1065.itemL.withdrawals': 'Withdrawals and distributions',
     'f1065.itemL.ending': 'Ending capital account',
     'f1065.itemL.perBooks': 'Per the books',

@@ -24,6 +24,7 @@ import {
   AGENT_FIXES,
   CHECK_NAMES,
   ITEM_L,
+  itemLKey,
   type Form1065,
   type Form1065Check,
   type Form1065Line,
@@ -753,7 +754,7 @@ function onPlace(place: string, amount: string) {
           <h4 class="font-semibold text-sm">{{ t('f1065.k1.itemL') }}</h4>
           <dl class="grid grid-cols-[1fr_auto] gap-x-4 text-sm tabular-nums">
             <template v-for="row in ITEM_L" :key="row">
-              <dt :data-row="row">{{ t(`f1065.itemL.${row}`) }}</dt>
+              <dt :data-row="row">{{ t(itemLKey(row)) }}</dt>
               <dd class="text-right">{{ money(k.itemL[row]) }}</dd>
             </template>
           </dl>

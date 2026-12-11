@@ -1692,7 +1692,7 @@ export default language({
     'f1065.itemL.beginning': 'Vốn đầu năm',
     'f1065.itemL.contributed': 'Vốn góp trong năm',
     'f1065.itemL.currentYear': 'Thu nhập (lỗ) ròng năm nay',
-    'f1065.itemL.other': 'Tăng (giảm) khác',
+    'f1065.itemL.otherChange': 'Tăng (giảm) khác',
     'f1065.itemL.withdrawals': 'Rút vốn và phân phối',
     'f1065.itemL.ending': 'Vốn cuối năm',
     'f1065.itemL.perBooks': 'Theo sổ sách',

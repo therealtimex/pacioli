@@ -17,7 +17,9 @@ import {
   shareText,
   totals,
 } from '../src/lib/partners';
-import { mountPage, settle, textOf } from './sfc';
+import { FORM_1065_CHECKS, FORM_1065_HARBOR } from '../gallery/sample/form1065';
+import { form1065FileName, isPartnership } from '../src/lib/form1065';
+import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -42,6 +44,17 @@ import type { GlobalsBefore } from './takeBack';
  *    the server's other sentences in English without their code.
  * 6. Withdraw the latest change, with a reason; the notice.
  * 7. Every new word in en, vi and pl with the same placeholders.
+ * The Form 1065 page (tools r170's view, gallery/sample/form1065.ts):
+ * 8. It reads the view for the year; the sheet in the form's order, each
+ *    tie in words and never signed; no checks section when none.
+ * 9. Product/UX: "Checks on these figures" first, each named in words;
+ *    the owner's way to Settings, or that the agent drafts the correction.
+ * 10. The refusals: another type with its return linked, not a US
+ *    company, no partners recorded (the server's English, the owner's way
+ *    to Settings), a year not in the table.
+ * 11. Reports for a US partnership only; a viewer opens it; Form 1120's
+ *    refusals link it.
+ * 12. The Form 1065 words in en, vi and pl.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -988,6 +1001,457 @@ test('ui r162 7: every new word in en, vi and pl, with the same placeholders; no
     [],
     'no key named as a plural category'
   );
+  t.end();
+});
+
+/* ---- ui r162, the Form 1065 page (tools r170's view) ---- */
+
+const PAGE_1065 = path.join(pages, 'Form1065.vue');
+const allOf = (n: TestNode | null | undefined, id: string) =>
+  n ? allNodes(n).filter((x) => x.props['data-test'] === id) : [];
+let reads1065: Record<string, unknown>[] = [];
+function mocks1065(answer: (q: Record<string, unknown>) => unknown) {
+  return {
+    'lib/build': { ...build, checkBuild: async () => false },
+    'lib/useApi': {
+      api: {
+        view: async (_t: string, name: string, q: Any = {}) => {
+          reads1065.push({ name, ...q });
+          const out = answer(q);
+          if (out instanceof Error) throw out;
+          return out;
+        },
+      },
+      token: () => TOKEN,
+      handleError,
+    },
+  };
+}
+const harbor = () => ({ form1065: FORM_1065_HARBOR });
+async function page1065(
+  answer: (q: Record<string, unknown>) => unknown,
+  lang: Lang = 'en',
+  o: { owner?: boolean } = {},
+  year = '2025'
+) {
+  signIn(lang, o);
+  reads1065 = [];
+  return mountPage(PAGE_1065, {
+    route: `/form-1065?taxYear=${year}`,
+    mocks: mocks1065(answer),
+  });
+}
+
+test('ui r162 8: the Form 1065 page reads the view for the year; the sheet in its parts, each tie in words, never signed; no checks section when none', async (t) => {
+  const en = words('en');
+  const fmt = await import('../src/lib/format');
+  const page = await page1065(harbor);
+  try {
+    t.deepEqual(
+      reads1065,
+      [{ name: 'form-1065-summary', taxYear: '2025' }],
+      'reads the 1065 view for the address’s year'
+    );
+    t.ok(
+      page.before('form-1065-preview', 'form-1065-sheet') &&
+        page.one('csv') &&
+        page.one('form-1065-print'),
+      'the preview on top; CSV and Print'
+    );
+    t.equal(page.one('form-1065-checks'), null, 'no checks: no section');
+    t.equal(
+      flat(page.one('form-1065-form')),
+      fillIn(en, 'f1065.formYear', { year: '2025' }),
+      'the form and year'
+    );
+    const order = [
+      'form-1065-page1',
+      'form-1065-schedule-k',
+      'form-1065-analysis',
+      'form-1065-tie',
+      'form-1065-schedules',
+      'form-1065-schedule-l',
+      'form-1065-schedule-m1',
+      'form-1065-schedule-m2',
+      'form-1065-k1',
+      'form-1065-preparer',
+      'form-1065-source',
+    ];
+    t.ok(
+      order.every((id, i) => i === 0 || page.before(order[i - 1], id)),
+      'its parts in the form’s order'
+    );
+    const tie = page.one('form-1065-tie')!;
+    t.deepEqual(
+      [
+        allNodes(tie)
+          .filter((n) => n.props['data-kind'])
+          .map((n) => flat(n).split(' guaranteed')[0]),
+        flat(page.one('form-1065-ties')),
+      ],
+      [
+        [
+          fillIn(en, 'f1065.diff.guaranteedPayments', {
+            amount: '20,000.00',
+          }),
+        ],
+        en['f1120.ties'],
+      ],
+      'the books’ net income to line 1: guaranteed payments in words; it ties'
+    );
+    t.deepEqual(
+      [
+        flat(page.one('form-1065-m1-tie')),
+        flat(page.one('form-1065-m2-tie')),
+        flat(page.one('form-1065-l-tie')),
+      ],
+      [en['f1065.m1Ties'], en['f1065.m2Ties'], en['f1120.lTies']],
+      'M-1, M-2 and L tie, in words'
+    );
+    const q4 = FORM_1065_HARBOR.schedules.question4!;
+    const money = (v: string) => fmt.amt(v, 'USD');
+    t.deepEqual(
+      allNodes(page.one('form-1065-q4')!)
+        .filter((n) => n.props['data-condition'])
+        .map(flat),
+      [
+        fillIn(en, 'f1065.q4.a', {
+          amount: money(q4.totalReceipts),
+          limit: money('250000.00'),
+        }),
+        fillIn(en, 'f1065.q4.b', {
+          amount: money(q4.totalAssets),
+          limit: money('1000000.00'),
+        }),
+      ],
+      'question 4: each condition in words, with the server’s limits'
+    );
+    const k1 = allNodes(page.one('form-1065-k1')!).filter(
+      (n) => n.props['data-partner']
+    );
+    t.deepEqual(
+      k1.map((n) => n.props['data-partner']),
+      ['Partner A (sample)', 'Partner B (sample)'],
+      'a K-1 block per partner'
+    );
+    const a = k1[0];
+    t.deepEqual(
+      [
+        allNodes(allNodes(a).find((n) => n.props['data-row'] === 'profit')!)
+          .filter((n) => n.tag === 'th' || n.tag === 'td')
+          .map(flat)
+          .join(' '),
+        flat(allOf(a, 'box-14a')[0]).startsWith(
+          fillIn(en, 'f1065.k1.selfEmployment', { amount: '50,420.00' })
+        ),
+        allOf(a, 'not-recorded').length,
+        allNodes(a)
+          .filter((n) => n.tag === 'dt')
+          .map((n) => n.props['data-row']),
+      ],
+      [
+        `${en['partners.today.profit']} 60% 60%`,
+        true,
+        0,
+        [
+          'beginning',
+          'contributed',
+          'currentYear',
+          'other',
+          'withdrawals',
+          'ending',
+          'perBooks',
+        ],
+      ],
+      'item J’s profit share, box 14 code A in words, item L’s rows in order'
+    );
+    t.ok(
+      allNodes(page.one('form-1065-schedule-l')!).some(
+        (n) => n.props['data-line'] === '18' && allOf(n, 'listed').length
+      ),
+      'a Schedule L line the books can’t say: listed for the preparer'
+    );
+    const text = flat(page.root);
+    t.notOk(
+      /(^|[^\w])[−-]\d[\d,]*\.\d{2}\b/.test(text),
+      'never a signed amount'
+    );
+    t.deepEqual(
+      allNodes(page.one('form-1065-preparer')!)
+        .filter((n) => n.props['data-item'])
+        .map((n) =>
+          flat(n).startsWith(en[`f1065.preparer.${n.props['data-item']}`])
+        ),
+      Array(7).fill(true),
+      'the preparer’s items by name'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r162 9 (Product/UX words-r162): “Checks on these figures” first; the owner’s way to Settings or the agent’s correction; another sign-in sees neither', async (t) => {
+  const en = words('en');
+  for (const owner of [true, false]) {
+    const page = await page1065(() => ({ form1065: FORM_1065_CHECKS }), 'en', {
+      owner,
+    });
+    try {
+      const box = page.one('form-1065-checks')!;
+      t.ok(
+        page.before('form-1065-checks', 'form-1065-page1'),
+        'the checks before page 1'
+      );
+      const items = allNodes(box).filter((n) => n.props['data-check']);
+      t.deepEqual(
+        items.map((n) => [
+          n.props['data-check'],
+          flat(n.children?.[0] as TestNode),
+          allOf(n, 'form-1065-check-fix').length,
+          allOf(n, 'form-1065-check-agent').length,
+        ]),
+        [
+          [
+            'not-a-partner',
+            fillIn(en, 'f1065.check.notAPartner', {
+              partner: 'Partner C (sample)',
+            }),
+            owner ? 1 : 0,
+            0,
+          ],
+          [
+            'capital-not-named',
+            en['f1065.check.capitalNotNamed'],
+            0,
+            owner ? 1 : 0,
+          ],
+          ['box1-total', en['f1065.check.box1Total'], 0, 0],
+        ],
+        owner
+          ? 'the owner: record a partner in Settings; the agent drafts the book corrections (not box 1’s total)'
+          : 'not the owner: the checks, no ways'
+      );
+      t.ok(
+        allOf(box, 'note').every((n) => n.props.lang === 'en'),
+        'each note the server’s English'
+      );
+      if (owner) {
+        const fix = allOf(box, 'form-1065-check-fix')[0];
+        t.deepEqual(
+          [fix.props.href, flat(allOf(box, 'form-1065-check-agent')[0])],
+          ['/settings?focus=partners', en['f1065.check.agentDrafts']],
+          'to the partners card; the agent’s sentence'
+        );
+      }
+      const c = allNodes(page.one('form-1065-k1')!).find(
+        (n) => n.props['data-partner'] === 'Partner C (sample)'
+      )!;
+      t.equal(
+        flat(allOf(c, 'not-recorded')[0]),
+        en['f1065.k1.notRecorded'],
+        'the unrecorded partner’s K-1 marked'
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r162 10: the refusals: another type in words with its return linked; no partners recorded in the server’s English with the owner’s way to Settings; the years', async (t) => {
+  const en = words('en');
+  const fmt = await import('../src/lib/format');
+  const typeErr = (details: Record<string, unknown>) =>
+    new ApiError(
+      422,
+      'BUSINESS_RULE_VIOLATION',
+      'Form 1065 is for a US partnership …',
+      {
+        reason: 'FORM_1065_NOT_A_PARTNERSHIP',
+        countryCode: 'us',
+        ...details,
+      }
+    );
+  let page = await page1065(() =>
+    typeErr({
+      organizationType: 'c-corp',
+      day: '2025-01-01',
+      form: 'Form 1120',
+    })
+  );
+  try {
+    const box = page.one('form-1065-refused')!;
+    t.deepEqual(
+      [
+        flat(box),
+        page.one('form-1065-own-return')?.props.href,
+        page.one('form-1065-sheet'),
+      ],
+      [
+        `${fillIn(en, 'f1065.refused.typeOn', {
+          date: fmt.day('2025-01-01'),
+          type: en['orgType.c-corp'],
+        })} ${en['f1120.refused.itsReturn']} Form 1120. ${
+          en['f1120.refused.ifWrong']
+        }`,
+        '/form-1120',
+        null,
+      ],
+      'a C corporation: its type in the owner’s words, Form 1120 linked; no sheet'
+    );
+  } finally {
+    page.unmount();
+  }
+  page = await page1065(() =>
+    typeErr({ countryCode: 'vn', organizationType: 'partnership' })
+  );
+  try {
+    t.equal(
+      flat(page.one('form-1065-refused')),
+      en['f1065.refused.notUs'],
+      'not a US company'
+    );
+  } finally {
+    page.unmount();
+  }
+  const missing = new ApiError(
+    422,
+    'BUSINESS_RULE_VIOLATION',
+    'No partners are recorded for the year to 2025-12-31. Record each partner and their share in Settings, Partners, first.',
+    { reason: 'CLOSING_PARTNERS_MISSING', field: 'toDate' }
+  );
+  for (const owner of [true, false]) {
+    page = await page1065(() => missing, 'vi', { owner });
+    try {
+      const words1 = page.one('form-1065-refused-words')!;
+      const link = page.one('form-1065-record-partners');
+      t.deepEqual(
+        [
+          flat(words1),
+          words1.props.lang,
+          CODES.test(flat(page.root)),
+          link ? [link.props.href, flat(link)] : null,
+        ],
+        [
+          missing.message,
+          'en',
+          false,
+          owner
+            ? [
+                '/settings?focus=partners',
+                words('vi')['f1065.refused.recordPartners'],
+              ]
+            : null,
+        ],
+        owner
+          ? 'no partners: the server’s sentence in English, no code; the owner’s way to the partners card'
+          : 'not the owner: the sentence, no way'
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  page = await page1065(
+    () =>
+      new ApiError(400, 'VALIDATION_ERROR', 'taxYear: not in the table', {
+        field: 'taxYear',
+        years: ['2025'],
+      }),
+    'en',
+    {},
+    '2026'
+  );
+  try {
+    t.deepEqual(
+      [flat(page.one('form-1065-refused')), page.one('form-1065-sheet')],
+      [
+        fillIn(en, 'f1065.refused.later', { year: '2026', years: '2025' }),
+        null,
+      ],
+      'a year the IRS hasn’t published: in words, the years named'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r162 11: Reports → Form 1065 for a US partnership only; a viewer opens it; Form 1120’s refusals link it', async (t) => {
+  const navFor = async (country: string, type: string) => {
+    const s = signIn('en');
+    Object.assign(s.companyView!, { country, organizationType: type });
+    const n = await mountPage(
+      path.resolve(__dirname, '../src/components/NavBar.vue'),
+      {
+        route: '/tb',
+        mocks: mocks1065(() => ({})),
+      }
+    );
+    const link = allNodes(n.root).find(
+      (x) => x.tag === 'a' && x.props.href === '/form-1065'
+    );
+    n.unmount();
+    return link ? flat(link) : null;
+  };
+  t.deepEqual(
+    [
+      await navFor('United States', 'partnership'),
+      await navFor('United States', 'c-corp'),
+      await navFor('Vietnam', 'partnership'),
+    ],
+    [words('en')['nav.form1065'], null, null],
+    'Form 1065 in Reports for a US partnership only'
+  );
+  const cred = await import('../src/lib/credentials');
+  const nav = await import('../src/lib/nav');
+  const f1120 = await import('../src/lib/form1120');
+  t.deepEqual(
+    [
+      cred.viewerMayOpen('form-1065'),
+      nav.ROUTE_TITLES['form-1065'],
+      f1120.returnFor('partnership'),
+      isPartnership({
+        country: 'United States',
+        organizationType: 'partnership',
+      }),
+      isPartnership({ country: 'Vietnam', organizationType: 'partnership' }),
+      form1065FileName(FORM_1065_HARBOR),
+    ],
+    [
+      true,
+      'f1065.title',
+      { form: 'Form 1065', to: '/form-1065' },
+      true,
+      false,
+      'form-1065-2025-preview.csv',
+    ],
+    'a viewer opens it; its tab title; Form 1120’s link; the CSV’s name'
+  );
+  t.end();
+});
+
+test('ui r162 12: the Form 1065 words in en, vi and pl, with the same placeholders', (t) => {
+  const en = words('en');
+  const keys = [
+    ...Object.keys(en).filter((k) => k.startsWith('f1065.')),
+    'nav.form1065',
+  ];
+  t.equal(keys.length, 77, '77 words');
+  const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    t.deepEqual(
+      keys.filter((k) => !m[k] || holes(m[k]) !== holes(en[k])),
+      [],
+      `${lang}: each, with the same placeholders`
+    );
+    t.deepEqual(
+      keys.filter((k) => m[k] === en[k] && !/^Schedule M-3|\{/.test(en[k])),
+      [],
+      `${lang}: translated`
+    );
+  }
   t.end();
 });
 
