@@ -39,7 +39,7 @@ The country code is the lowercase ISO 3166-1 code that `fixtures/countryInfo.jso
 Check the entry against the country's practice: a fiscal year that isn't the calendar year (India's April to March), or a local date order.
 
 - **Currency decimals** come from `fixtures/iso4217MinorUnits.json` (`utils/currency.ts`): VND has none, and amounts are rounded to the currency.
-- **The date format a company is created with** is chosen in `server/companySetup.ts` (`storedDateFormat`). Vietnam's is set there.
+- **The date format a company is created with** is chosen in `server/companySetup.ts` (`storedDateFormat`). Vietnam's and Singapore's are set there, and applied by their regional setup (`regional/vn.ts`, `regional/sg.ts`).
 - **Setup accepts only currencies of known countries** (`knownCurrencies`), so a new country's currency comes with its entry.
 
 ## 2. Chart of accounts
@@ -72,6 +72,7 @@ An account the map doesn't place still keeps the totals tied, but each statement
 **What a new company of that country needs** beyond its chart: tax templates, default accounts (round-off, write-off, exchange gain and loss). `createRegionalRecords` (`regional/index.ts`) calls the country's function at setup:
 - **Vietnam:** `createVietnamRecords` (`regional/vn.ts`): VAT templates for each rate, output and input, and default accounts by TT133 code.
 - **India:** `createIndianRecords` (`regional/inRecords.ts`): the GST templates.
+- **Singapore:** `createSingaporeRecords` (`regional/sg.ts`): the date format, for now (#120).
 
 Templates can also be made later with the tax template tools (#8). Records made at setup are only the ones every company of the country needs.
 
@@ -148,7 +149,7 @@ From [#34](https://github.com/therealtimex/pacioli/issues/34). These countries h
 | Switzerland | `ch` (has `taxId`) | the minimum structure in the Code of Obligations (art. 959a/959b) | the VAT (MWST) return |
 | Mexico | `mx` | SAT electronic accounting: the chart and trial balance as XML, with the SAT's grouping codes | DIOT |
 | Canada | `ca` | GIFI codes for the corporate tax return | the GST/HST return |
-| Singapore | `sg` | | the GST F5 return; the IRAS audit file (IAF) |
+| Singapore | `sg` | under way in [#120](https://github.com/therealtimex/pacioli/issues/120) | the GST F5 return and an audit file, in #120 (IRAS's record-keeping guides of 30 Jan 2026 no longer list the IAF) |
 | United Arab Emirates | `ae` | | the VAT 201 return; the FTA audit file |
 | Hungary | `hu` | the statutory format | VAT returns; the NAV online invoice data |
 | Indonesia | `id` | statements under SAK | the VAT return (SPT Masa PPN) |
@@ -157,4 +158,5 @@ From [#34](https://github.com/therealtimex/pacioli/issues/34). These countries h
 **Covered:**
 - **Vietnam:** TT133 chart and VAT; the Bảng cân đối số phát sinh and VAT invoice lists; B01a-DNN and B02-DNN (#27).
 - **India:** GST reports and returns (#24); Schedule III, Division I (#33).
+- **Singapore (#120, under way):** the financial year (1 January by default) and the dd/MM/yyyy date format at setup. The GST templates, the GST F5 return and the rest are planned in #120.
 - **United States:** sales tax by jurisdiction (#30); 1099 totals (#31); nonprofit donor acknowledgments and quid pro quo disclosures (#91, preview: `set_account_contribution`, `set_contribution_value`, `get_donor_contributions`, `get_donor_acknowledgment_check`, `print_donor_letter` and the Donors page, IRS Publication 1771; a gift without an invoice is a journal entry line on a contribution account naming the donor; in-kind letters are a follow-up; see `agent-tools/README.md`). The general statements (#2, #3, #28, #29) cover the presentation.

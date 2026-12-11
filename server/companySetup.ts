@@ -19,6 +19,7 @@ import {
   timeZoneName,
   timeZoneRefusal,
 } from 'models/companyTimeZone';
+import { SG_DATE_FORMAT } from 'regional/sg';
 import { VN_DATE_FORMAT } from 'regional/vn';
 import path from 'path';
 import { getCountryInfo } from 'utils/misc';
@@ -134,8 +135,9 @@ export function offeredCountries(): OfferedCountry[] {
             ? c.fiscal_year_start
             : null,
         // verifier-2 r13 note 1: the format the company will have, not
-        // countryInfo's: core applies none of those; Vietnam's regional
-        // setup sets dd/MM/yyyy (regional/vn.ts).
+        // countryInfo's: core applies none of those; Vietnam's and
+        // Singapore's regional setups set dd/MM/yyyy (regional/vn.ts,
+        // regional/sg.ts).
         dateFormat: storedDateFormat(name),
         timeZone: countryZoneFor(name),
         timeZones: countryTimeZones(code),
@@ -156,7 +158,10 @@ export function offeredCountries(): OfferedCountry[] {
 
 /** The date format a company of this country is created with. */
 export function storedDateFormat(country: string): string {
-  return country === 'Vietnam' ? VN_DATE_FORMAT : DEFAULT_DATE_FORMAT;
+  if (country === 'Vietnam') return VN_DATE_FORMAT;
+  // #120 SG1: set by Singapore's regional setup (regional/sg.ts).
+  if (country === 'Singapore') return SG_DATE_FORMAT;
+  return DEFAULT_DATE_FORMAT;
 }
 
 /** The currencies setup accepts: those of the countries it knows. */
