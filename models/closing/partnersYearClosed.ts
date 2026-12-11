@@ -68,16 +68,17 @@ export async function partnersClosedYears(
 
 /**
  * core r120 (core-verify r85 S4-3): whether `day` is before the first of
- * `closedYears` (the year ends from `day` on, sorted). A close covers the
- * twelve months to its year end (models/closing/yearEnd), so that year
- * starts the day after the same date a year earlier.
+ * `closedYears` (the year ends from `day` on, sorted). core r120b
+ * (core-verify r88 S3-1): the year starts as yearEnd's fiscalYearEndingOn
+ * reads it, the day after its end with the year one less (the year to
+ * 2025-02-28 starts 2024-03-01). Kept here, not imported, so the gate's
+ * imports stay light.
  */
 export function beforeClosedYears(day: string, closedYears: string[]): boolean {
   if (!closedYears.length) return false;
   const [y, m, d] = closedYears[0].split('-').map(Number);
-  const start = new Date(Date.UTC(y - 1, m - 1, d + 1))
-    .toISOString()
-    .slice(0, 10);
+  const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  const start = `${Number(next.slice(0, 4)) - 1}${next.slice(4)}`;
   return day < start;
 }
 
