@@ -96,6 +96,12 @@ function m2ItemWords(i: Form1065['scheduleM2']['items'][number]) {
     amount: money(i.amount),
     reference: i.referenceName,
   };
+  // Product/UX r162 S3-1: an item with no entry (the line 3 vs books
+  // difference) has no reference, so no "()".
+  if (!i.referenceName.trim())
+    return i.party
+      ? t('f1065.m2ItemPartyNoReference', { ...p, party: i.party })
+      : t('f1065.m2ItemNoReference', p);
   return i.party
     ? t('f1065.m2Item', { ...p, party: i.party })
     : t('f1065.m2ItemNoParty', p);
@@ -103,9 +109,14 @@ function m2ItemWords(i: Form1065['scheduleM2']['items'][number]) {
 
 /* ---- for the preparer ---- */
 const preparerKey = (item: string) => `f1065.preparer.${item}`;
-const preparerTitle = (p: { item: string; line: string }) => {
+/**
+ * Product/UX r162 S2-1: each item the view can send has a title
+ * (PREPARER_ITEMS, pinned against the view); one it adds later shows its
+ * id, never its line twice.
+ */
+const preparerTitle = (p: { item: string }) => {
   const w = t(preparerKey(p.item));
-  return w === preparerKey(p.item) ? p.line : w;
+  return w === preparerKey(p.item) ? p.item : w;
 };
 /** "10, M-1 3" → "Line 10, M-1 3: …"; "10" → "Line 10: …". */
 function onPlace(place: string, amount: string) {
@@ -785,7 +796,7 @@ function onPlace(place: string, amount: string) {
     <section class="space-y-1" data-test="form-1065-preparer">
       <h2 class="text-lg font-semibold">{{ t('scheduleC.preparerTitle') }}</h2>
       <ul class="list-disc space-y-1 pl-5 text-sm">
-        <li v-for="p in f.forThePreparer" :key="p.item" :data-item="p.item">
+        <li v-for="(p, n) in f.forThePreparer" :key="n" :data-item="p.item">
           <span class="font-semibold">{{ preparerTitle(p) }}</span>
           <template v-if="p.amount !== null">
             · {{ onPlace(p.line, money(p.amount)) }}

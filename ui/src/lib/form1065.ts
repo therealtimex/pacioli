@@ -209,6 +209,29 @@ export const AGENT_FIXES = new Set([
 ]);
 
 /** Item L's rows, in the K-1's order. */
+/**
+ * The "For the preparer" items the view can send (usForm1065.ts), each with
+ * its title f1065.preparer.<item> (Product/UX r162 S2-1; pinned).
+ */
+export const PREPARER_ITEMS = [
+  'tax-basis-capital',
+  'special-allocations',
+  'liabilities-and-built-in-gain',
+  'other-schedules',
+  'due-date',
+  'varying-interests',
+  'self-employment',
+  'health-insurance',
+  'property-distribution',
+  'property-contribution',
+  'drawings-still-owed',
+  'earlier-years-not-closed',
+  'form-1125-a',
+  'form-4562',
+  'meals-exceptions',
+  'short-tax-year',
+] as const;
+
 export const ITEM_L = [
   'beginning',
   'contributed',

@@ -18,7 +18,11 @@ import {
   totals,
 } from '../src/lib/partners';
 import { FORM_1065_CHECKS, FORM_1065_HARBOR } from '../gallery/sample/form1065';
-import { form1065FileName, isPartnership } from '../src/lib/form1065';
+import {
+  PREPARER_ITEMS,
+  form1065FileName,
+  isPartnership,
+} from '../src/lib/form1065';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -55,6 +59,9 @@ import type { GlobalsBefore } from './takeBack';
  * 11. Reports for a US partnership only; a viewer opens it; Form 1120's
  *    refusals link it.
  * 12. The Form 1065 words in en, vi and pl.
+ * 13. r162b (Product/UX r162): every item the view can send has a title,
+ *    pinned against the view's source; the same item twice; an M-2 item
+ *    with no entry has no "()".
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1473,7 +1480,7 @@ test('ui r162 12: the Form 1065 words in en, vi and pl, with the same placeholde
     ...Object.keys(en).filter((k) => k.startsWith('f1065.')),
     'nav.form1065',
   ];
-  t.equal(keys.length, 77, '77 words');
+  t.equal(keys.length, 88, '88 words (77, and r162b’s 11)');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
@@ -1487,6 +1494,104 @@ test('ui r162 12: the Form 1065 words in en, vi and pl, with the same placeholde
       [],
       `${lang}: translated`
     );
+  }
+  t.end();
+});
+
+test('ui r162b 13 (Product/UX r162 S2-1, S3-1, S4): every item the view can send has its title; no line twice; an M-2 item with no entry has no “()”', async (t) => {
+  const fs = await import('fs');
+  const view = fs.readFileSync(
+    path.resolve(__dirname, '../../agent-tools/tools/usForm1065.ts'),
+    'utf8'
+  );
+  const sent = [...view.matchAll(/\bitem: '([a-z0-9-]+)'/g)].map((m) => m[1]);
+  t.deepEqual(
+    [...sent].sort(),
+    [...PREPARER_ITEMS].sort(),
+    'the items the view can send (usForm1065.ts), all listed'
+  );
+  for (const lang of LANGS) {
+    const m = words(lang);
+    t.deepEqual(
+      PREPARER_ITEMS.filter((i) => !m[`f1065.preparer.${i}`]),
+      [],
+      `${lang}: each has a title`
+    );
+  }
+  const en = words('en');
+  const base = FORM_1065_HARBOR.forThePreparer[0];
+  const items = [
+    ...PREPARER_ITEMS.map((item, n) => ({
+      ...base,
+      item,
+      line: `${n + 1}a`,
+      amount: '700.00',
+    })),
+    { ...base, item: 'property-distribution', line: 'K 19b', amount: '50.00' },
+  ];
+  const m2 = FORM_1065_HARBOR.scheduleM2.items[0];
+  const page = await page1065(() => ({
+    form1065: {
+      ...FORM_1065_HARBOR,
+      forThePreparer: items,
+      scheduleM2: {
+        ...FORM_1065_HARBOR.scheduleM2,
+        items: [
+          {
+            ...m2,
+            line: '7',
+            date: '2025-12-31',
+            amount: '20000.00',
+            party: null,
+            referenceName: '',
+          },
+          {
+            ...m2,
+            line: '6b',
+            date: '2025-12-31',
+            amount: '700.00',
+            party: 'Partner A (sample)',
+            referenceName: '',
+          },
+        ],
+      },
+    },
+  }));
+  try {
+    const shown = allNodes(page.one('form-1065-preparer')!).filter(
+      (n) => n.props['data-item']
+    );
+    t.deepEqual(
+      shown.map((n) => flat(n.children?.[0] as TestNode)),
+      items.map((i) => en[`f1065.preparer.${i.item}`]),
+      'each title in words, the property distribution twice (keyed by place, not item)'
+    );
+    t.notOk(
+      shown.some((n, i) => flat(n).startsWith(`${items[i].line} ·`)),
+      'no line shown as its own title'
+    );
+    const m2Lines = allNodes(page.one('form-1065-m2-items')!)
+      .filter((n) => n.tag === 'li')
+      .map((n) => flat(n.children?.[0] as TestNode));
+    t.deepEqual(
+      m2Lines,
+      [
+        fillIn(en, 'f1065.m2ItemNoReference', {
+          date: '2025-12-31',
+          line: '7',
+          amount: '20,000.00',
+        }),
+        fillIn(en, 'f1065.m2ItemPartyNoReference', {
+          date: '2025-12-31',
+          line: '6b',
+          amount: '700.00',
+          party: 'Partner A (sample)',
+        }),
+      ],
+      'an M-2 item with no entry: no “()”'
+    );
+  } finally {
+    page.unmount();
   }
   t.end();
 });
