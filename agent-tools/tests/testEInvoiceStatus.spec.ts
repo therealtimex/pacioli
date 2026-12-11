@@ -722,7 +722,7 @@ test('core r107 (#114, tools r149): Settings refuse a template/series pair that 
     [
       'a two-digit template',
       { einvoiceTemplate: '12' },
-      /template \(mẫu số\) must be one digit from 1 to 9.*Circular 91\/2026 Art\. 4/,
+      /template \(mẫu số\) must be one digit from 1 to 9.*\(Circular 91\/2026\)/,
     ],
     ['template 0', { einvoiceTemplate: '0' }, /one digit from 1 to 9/],
     [

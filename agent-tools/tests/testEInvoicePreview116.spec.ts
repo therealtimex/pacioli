@@ -350,9 +350,13 @@ test('core r116b (the lead, Product/UX r81 S4-4): the e-invoice words cite Circu
   }
   await off();
   for (const [what, text] of texts) {
+    // The check sentence and the preview tool cite nothing: no article
+    // is the rule; the rest cite the circular.
+    const cites = !['the check', 'preview_einvoice'].includes(what);
     t.ok(
-      /Circular 91\/2026/.test(text) && !/Circular 91\/2026,? Art/.test(text),
-      `${what}: cites Circular 91/2026, no article`
+      (!cites || /Circular 91\/2026/.test(text)) &&
+        !/Circular 91\/2026,? Art/.test(text),
+      `${what}: ${cites ? 'cites Circular 91/2026, ' : ''}no article`
     );
   }
   t.end();
