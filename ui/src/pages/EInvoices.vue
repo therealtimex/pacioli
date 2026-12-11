@@ -8,8 +8,8 @@
  * Read-only: owner, named approvers and viewers read it alike.
  */
 import { computed, onMounted, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { t } from '../lib/session';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { isOwnerSignIn, t } from '../lib/session';
 import { day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -99,7 +99,9 @@ const symbolWarning = computed(() => {
           }),
         ]
       : issues.map((i) => t(`einv.symbolIssue.${i}`));
-  return [...faults, t('einv.symbolCheck')].join(' ');
+  // ui r158 (Product/UX r158 S4-2): then whom to check with, and where the
+  // pair is set: for the owner, a link to Settings (the template).
+  return faults.join(' ');
 });
 
 function set(key: 'state' | 'from' | 'to', value: string) {
@@ -155,7 +157,17 @@ watch(
         v-if="symbol.issues.length"
         tone="warn"
         data-test="einvoices-symbol-issue"
-        >{{ symbolWarning }}</Alert
+        >{{ symbolWarning }}
+        <template v-if="isOwnerSignIn()"
+          >{{ t('einv.symbolCheckOwner') }}
+          <RouterLink
+            to="/settings"
+            class="underline"
+            data-test="einvoices-symbol-settings"
+            >{{ t('einv.symbolCheckOwnerLink') }}</RouterLink
+          ></template
+        >
+        <template v-else>{{ t('einv.symbolCheck') }}</template></Alert
       >
       <Alert
         v-if="!settings.providerInstalled"
