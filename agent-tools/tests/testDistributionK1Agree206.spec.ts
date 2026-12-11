@@ -258,10 +258,10 @@ test('agent r207 (Product/UX r206 S4): amounts in words as printed; percentages 
       '1,234,567.89',
       '0.00',
       '500.00',
-      '-1,500.00',
-      '-500.00',
+      '\u22121,500.00',
+      '\u2212500.00',
     ],
-    'separators; none below 1,000; a minus never before a comma'
+    'separators; none below 1,000; a true minus (core2 r142), never before a comma'
   );
   const p = proportion(await draft(RILEY, '5000.00', '2025-12-22'));
   t.ok(

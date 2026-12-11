@@ -56,7 +56,7 @@ import { shareholderPayrollCodes } from '../sCorpFigures';
 import { S_CORP, sCorpFromOnOrAfter, typeWords } from '../shareholding';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
-import { formatAmount } from '../print/numberFormat';
+import { formatOwnerAmount } from 'regional/forms/us990';
 import { companyDecimals } from './imports';
 import { createDraftJournalEntryTool } from './journal';
 import { fiscalYearRange } from './us990';
@@ -87,11 +87,11 @@ const u = (v: unknown): Units => parseUnits(String(v ?? '0') || '0') ?? ZERO;
 /** Units to cents (the 1120-S figures are in cents). */
 const centsOf = (v: Units): bigint => toCents(formatUnits(v, 2));
 /**
- * agent r207 (Product/UX r206 S4): an amount inside the checks' words as
- * printed, "2,000.00"; `details` keep the plain decimal ("2000.00").
+ * agent r207 (Product/UX r206 S4; core2 r142 S4-2): an amount inside the
+ * checks' words as owners read it, the shared formatOwnerAmount: "2,000.00",
+ * "\u22121,500.00". `details` keep the plain decimal ("2000.00").
  */
-export const inWords = (amount: string): string =>
-  formatAmount(amount, { locale: 'en-US', decimals: 2 });
+export const inWords = (amount: string): string => formatOwnerAmount(amount);
 
 export interface DistributionCheck {
   check: 'wages' | 'proportion' | 'aaa';
