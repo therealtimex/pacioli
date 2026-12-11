@@ -1492,11 +1492,12 @@ export function splitByWeight<K extends string = Exclude<Kind, 'internal'>>(
  * core2 r157 (Product/UX on tools r165, verifier-2's r164 S4-2; one rule
  * for the Form 1120 and 1120-S): what a party is in these books for the
  * span. A supplier: role Supplier, or a submitted, uncancelled purchase
- * invoice dated in the span, or one dated before it while the party's
- * Payable accounts still owe them at the span's end (payments, journal
- * entry settlements and credit notes up to that day all count, as they
- * post there). A customer: the same with Customer, sales invoices and
- * Receivable. Role Both alone says neither.
+ * invoice dated in the span, or one dated before it still unpaid at the
+ * span's start. core2 r158 (tools-dev's S3; Product/UX): unpaid by its own
+ * amount (payments, journal entry settlements and credit notes against it
+ * before that day), not by the party's whole trade balance. A customer:
+ * the same with
+ * Customer and sales invoices. Role Both alone says neither.
  */
 export async function tradeRoles(
   fyo: Fyo,
@@ -1509,48 +1510,262 @@ export async function tradeRoles(
   })) as Record<string, unknown>[];
   const dayOf = (v: unknown) => new Date(String(v)).toISOString().slice(0, 10);
   const cents = (v: unknown) => toCents(fyo.pesa(String(v ?? 0)).round(2));
-  const invoiced = async (schema: string, owing: 'Payable' | 'Receivable') => {
-    const dates = (
-      (await fyo.db.getAllRaw(schema, {
-        fields: ['date'],
-        filters: { party, submitted: true, cancelled: false } as never,
-      })) as Record<string, unknown>[]
-    ).map((r) => dayOf(r.date));
-    if (dates.some((d) => d >= span.fromDate && d <= span.toDate)) return true;
-    if (!dates.some((d) => d < span.fromDate)) return false;
-    const trade = (
-      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-        fields: ['name'],
-        filters: { accountType: owing, isGroup: false } as never,
-      })) as Record<string, unknown>[]
-    ).map((r) => String(r.name));
-    if (!trade.length) return false;
-    let open = 0n;
-    for (const r of (await fyo.db.getAllRaw(
-      ModelNameEnum.AccountingLedgerEntry,
-      {
-        fields: ['date', 'debit', 'credit'],
-        filters: { reverted: false, party, account: ['in', trade] },
+  /** core2 r158: what settled an invoice on or after `day`. */
+  const settledSince = async (name: string, day: string) => {
+    let x = 0n;
+    const after = async (schema: string, parents: string[]) =>
+      new Set(
+        parents.length
+          ? (
+              (await fyo.db.getAllRaw(schema, {
+                fields: ['name', 'date'],
+                filters: {
+                  name: ['in', parents],
+                  submitted: true,
+                  cancelled: false,
+                } as never,
+              })) as Record<string, unknown>[]
+            )
+              .filter((r) => dayOf(r.date) >= day)
+              .map((r) => String(r.name))
+          : []
+      );
+    const pays = (await fyo.db.getAllRaw('PaymentFor', {
+      fields: ['parent', 'amount'],
+      filters: { referenceName: name },
+    })) as Record<string, unknown>[];
+    const paidLater = await after(
+      ModelNameEnum.Payment,
+      pays.map((r) => String(r.parent))
+    );
+    for (const r of pays)
+      if (paidLater.has(String(r.parent))) x += cents(r.amount);
+    const lines = (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['parent', 'debit', 'credit'],
+      filters: { referenceName: name },
+    })) as Record<string, unknown>[];
+    const journalLater = await after(
+      ModelNameEnum.JournalEntry,
+      lines.map((r) => String(r.parent))
+    );
+    for (const r of lines)
+      if (journalLater.has(String(r.parent))) {
+        const n = cents(r.debit) - cents(r.credit);
+        x += n < 0n ? -n : n;
       }
-    )) as Record<string, unknown>[]) {
-      if (dayOf(r.date) > span.toDate) continue;
-      open +=
-        owing === 'Payable'
-          ? cents(r.credit) - cents(r.debit)
-          : cents(r.debit) - cents(r.credit);
+    return x;
+  };
+  // core2 r158 (tools-dev's S3 on r157; Product/UX's refined rule,
+  // PRODUCTUX-r167-r168.md S3-1): an invoice dated before the span counts
+  // if it was unpaid at the span's start by its own unpaid amount: its
+  // outstanding now plus what settled it on or after that day (payments
+  // for it, JE lines naming it (WP10), credit notes against it). The
+  // party's other entries (an advance on the same account) settle nothing
+  // here.
+  const invoiced = async (schema: string) => {
+    const all = (await fyo.db.getAllRaw(schema, {
+      fields: [
+        'name',
+        'date',
+        'outstandingAmount',
+        'baseGrandTotal',
+        'returnAgainst',
+      ],
+      filters: { party, submitted: true, cancelled: false } as never,
+    })) as Record<string, unknown>[];
+    const own = all.filter((r) => !r.returnAgainst);
+    if (
+      own.some(
+        (r) => dayOf(r.date) >= span.fromDate && dayOf(r.date) <= span.toDate
+      )
+    )
+      return true;
+    for (const r of own) {
+      if (dayOf(r.date) >= span.fromDate) continue;
+      let open = cents(r.outstandingAmount);
+      open += await settledSince(String(r.name), span.fromDate);
+      for (const back of all)
+        if (
+          String(back.returnAgainst) === String(r.name) &&
+          dayOf(back.date) >= span.fromDate
+        ) {
+          const n = cents(back.baseGrandTotal);
+          open += n < 0n ? -n : n;
+        }
+      if (open > 0n) return true;
     }
-    return open > 0n;
+    return false;
   };
   const out: ('supplier' | 'customer')[] = [];
   if (
     row?.role === 'Supplier' ||
-    (await invoiced(ModelNameEnum.PurchaseInvoice, 'Payable'))
+    (await invoiced(ModelNameEnum.PurchaseInvoice))
   )
     out.push('supplier');
-  if (
-    row?.role === 'Customer' ||
-    (await invoiced(ModelNameEnum.SalesInvoice, 'Receivable'))
-  )
+  if (row?.role === 'Customer' || (await invoiced(ModelNameEnum.SalesInvoice)))
     out.push('customer');
   return out;
+}
+
+/**
+ * core2 r158 (tools-dev; one settlement for the Form 1120 M-2 and the Form
+ * 1120-S AAA): payments beyond what was declared, counted in an earlier
+ * year and carried into this one (carriedBeyond at fromDate), settled by
+ * the year: the year's declarations take each party's first (the
+ * `earlier` moves' countedEarlier, r156); then money the party pays back
+ * on the payable in the year (a credit naming them in an entry that
+ * debits cash, a bank or a receivable and touches no equity, r157)
+ * returns what's left, oldest first, at most what's carried
+ * (`overReturned` is the rest, a credit owed back to them); what remains,
+ * cut to the party's debit at the year's end oldest first, is `stillOut`.
+ */
+export async function distributionReturns(
+  fyo: Fyo,
+  chart: CorpChart,
+  moves: EquityMovement[],
+  span: { fromDate: string; toDate: string }
+) {
+  const { fromDate, toDate } = span;
+  const dayAfter = (d: string) => {
+    const x = new Date(`${d}T00:00:00.000Z`);
+    x.setUTCDate(x.getUTCDate() + 1);
+    return x.toISOString().slice(0, 10);
+  };
+  const carriedIn = await carriedBeyond(fyo, chart, fromDate);
+  // core2 r156 (Product/UX's r155 S3-1): what is still carried at the
+  // year's end is what the year's declarations left of the payments
+  // carried in (they settle the newest first, as the items say), as far
+  // as the party is still in debit for them at the end (a return cancels
+  // the oldest first, r149).
+  const taken = new Map<string, bigint>();
+  for (const m of moves)
+    if (m.kind === 'earlier')
+      for (const e of m.countedEarlier ?? []) {
+        const k = `${m.party ?? ''}|${e.referenceName}`;
+        taken.set(k, (taken.get(k) ?? 0n) + toCents(e.amount));
+      }
+  const endDebit = new Map<string, bigint>();
+  for (const c of await carriedBeyond(fyo, chart, dayAfter(toDate)))
+    if (c.date < fromDate)
+      endDebit.set(
+        `${c.account}|${c.party}`,
+        (endDebit.get(`${c.account}|${c.party}`) ?? 0n) + c.amount
+      );
+  // core2 r157 (verifier-2's r155 S3-1, Product/UX's answer): money a
+  // party paid back in the year on a payable named for distributions (a
+  // credit naming them in an entry that brings in cash and touches no
+  // equity) returns what was carried in for them, after the year's
+  // declarations took theirs, oldest first, at most what is carried (more
+  // is a credit owed back to them, not line 3). It goes on line 3.
+  const dayOf = (v: unknown) => new Date(String(v)).toISOString().slice(0, 10);
+  const centsOf = (v: unknown) => toCents(fyo.pesa(String(v ?? 0)).round(2));
+  const returnsOf = new Map<
+    string,
+    { date: string; referenceName: string; amount: bigint }[]
+  >();
+  for (const key of new Set(carriedIn.map((c) => `${c.account}|${c.party}`))) {
+    const [account, party] = key.split('|');
+    const net = new Map<string, { date: string; amount: bigint }>();
+    for (const r of (await fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['date', 'debit', 'credit', 'referenceName'],
+        filters: { reverted: false, account, party, date: ['>=', fromDate] },
+        orderBy: ['date', 'created'],
+        order: 'asc',
+      }
+    )) as Record<string, unknown>[]) {
+      const d = dayOf(r.date);
+      if (d > toDate) continue;
+      const ref = String(r.referenceName);
+      const had = net.get(ref) ?? { date: d, amount: 0n };
+      had.amount += centsOf(r.credit) - centsOf(r.debit);
+      net.set(ref, had);
+    }
+    const found: { date: string; referenceName: string; amount: bigint }[] = [];
+    for (const [ref, { date, amount }] of net) {
+      if (amount <= 0n) continue;
+      const rows = (await fyo.db.getAllRaw(
+        ModelNameEnum.AccountingLedgerEntry,
+        {
+          fields: ['account', 'debit', 'credit'],
+          filters: { reverted: false, referenceName: ref },
+        }
+      )) as Record<string, unknown>[];
+      const equity = rows.some(
+        (o) => chart.get(String(o.account))?.rootType === 'Equity'
+      );
+      const cashIn = rows.some(
+        (o) =>
+          centsOf(o.debit) > centsOf(o.credit) &&
+          ['Cash', 'Bank', 'Receivable'].includes(
+            chart.get(String(o.account))?.accountType ?? ''
+          )
+      );
+      if (!equity && cashIn) found.push({ date, referenceName: ref, amount });
+    }
+    if (found.length) returnsOf.set(key, found);
+  }
+  const returned: {
+    account: string;
+    party: string;
+    date: string;
+    referenceName: string;
+    amount: bigint;
+    of: typeof carriedIn;
+  }[] = [];
+  const overReturned: {
+    account: string;
+    party: string;
+    date: string;
+    referenceName: string;
+    amount: bigint;
+  }[] = [];
+  const stillOut: typeof carriedIn = [];
+  for (const key of new Set(carriedIn.map((c) => `${c.account}|${c.party}`))) {
+    const left = carriedIn
+      .filter((c) => `${c.account}|${c.party}` === key)
+      .map((c) => {
+        const k = `${c.party}|${c.referenceName}`;
+        const x = taken.get(k) ?? 0n;
+        const t = x < c.amount ? x : c.amount;
+        taken.set(k, x - t);
+        return { ...c, amount: c.amount - t };
+      })
+      .filter((c) => c.amount > 0n);
+    // core2 r157: then the year's returns, each from the oldest left.
+    for (const r of returnsOf.get(key) ?? []) {
+      let want = r.amount;
+      const of: typeof carriedIn = [];
+      for (let i = left.length - 1; i >= 0 && want > 0n; i--) {
+        if (left[i].amount <= 0n) continue;
+        const t = left[i].amount < want ? left[i].amount : want;
+        of.push({ ...left[i], amount: t });
+        left[i] = { ...left[i], amount: left[i].amount - t };
+        want -= t;
+      }
+      const got = r.amount - want;
+      const [account, party] = key.split('|');
+      if (got > 0n) returned.push({ account, party, ...r, amount: got, of });
+      // More than what's carried: a credit owed back to them, not line 3.
+      if (want > 0n)
+        overReturned.push({
+          account,
+          party,
+          date: r.date,
+          referenceName: r.referenceName,
+          amount: want,
+        });
+    }
+    // newest first: trim the oldest (the list's end) down to the end debit.
+    let over =
+      left.reduce((t, c) => t + c.amount, 0n) - (endDebit.get(key) ?? 0n);
+    for (let i = left.length - 1; i >= 0 && over > 0n; i--) {
+      const t = left[i].amount < over ? left[i].amount : over;
+      left[i] = { ...left[i], amount: left[i].amount - t };
+      over -= t;
+    }
+    stillOut.push(...left.filter((c) => c.amount > 0n));
+  }
+  return { carriedIn, returned, overReturned, stillOut };
 }
