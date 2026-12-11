@@ -7,7 +7,8 @@
  *    organization type's fiscalYearStartOn / nextFiscalYearStartOn,
  *    closing's isFiscalYearEnd / isFiscalYearStart / fiscalYearEndingOn)
  *    answer what the month-day rule they used before answers (a copy of
- *    it, below), for calendar, April, July and mid-October years.
+ *    it, below), for calendar, April, July and mid-October years (core2 r164: and
+ *    March, core-dev's S4-2).
  * 2. A stated first year of another length, through the model directly
  *    (setup still refuses one, P4): 2025-10-15..2026-12-31 (a first year
  *    under 90 days joined with the next, Accounting Law 88/2015 Art.
@@ -120,6 +121,8 @@ const twelveMonth: [string, string, string][] = [
   ['Công ty CP Mẫu Năm Tháng Tư', '2025-04-01', '2026-03-31'],
   ['Công ty CP Mẫu Năm Tháng Bảy', '2025-07-01', '2026-06-30'],
   ['Công ty CP Mẫu Năm Giữa Tháng Mười', '2025-10-15', '2026-10-14'],
+  // core2 r164 (core-dev's S4-2): February ends, leap and common.
+  ['Công ty CP Mẫu Năm Tháng Ba', '2025-03-01', '2026-02-28'],
 ];
 
 for (const [name, start, end] of twelveMonth) {

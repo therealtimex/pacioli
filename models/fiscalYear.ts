@@ -25,6 +25,12 @@ export interface FiscalYear {
   end: string;
   /** Whole months, start to end (12 for a common year). */
   months: number;
+  /**
+   * core2 r164: only on the stated (first) year, when it isn't 12 months
+   * (a first year joined with the next, or a short one). Owner words name
+   * such a year by both its dates (Product/UX's rule).
+   */
+  otherLength?: true;
 }
 
 const d = (iso: string) => DateTime.fromISO(iso, { zone: 'utc' });
@@ -53,13 +59,50 @@ export async function statedFiscalYear(fyo: Fyo): Promise<FiscalYear | null> {
     months: Math.round(
       d(end).plus({ days: 1 }).diff(d(start), 'months').months
     ),
+    ...(isTwelveMonths(start, end) ? {} : { otherLength: true as const }),
   };
 }
 
 /**
+ * Whether start..end is one year: it ends the day before start's date a
+ * year on (29 February: setup's 28 February, or luxon's 27th).
+ */
+export function isTwelveMonths(start: string, end: string): boolean {
+  const [y, m, dd] = start.split('-').map(Number);
+  const js = new Date(Date.UTC(y + 1, m - 1, dd - 1))
+    .toISOString()
+    .slice(0, 10);
+  return (
+    end === js || end === iso(d(start).plus({ years: 1 }).minus({ days: 1 }))
+  );
+}
+
+/**
+ * The end of the k-th year from an anchor end: k years on, and on the
+ * month's last day when the anchor is one (core2 r164, core-dev's S4-1: a
+ * year ending on 28 February 2026 is followed by one ending on 29 February
+ * 2028, so years tile with no gap and no overlap; luxon alone would clamp
+ * 29 February to 28 February and drift).
+ */
+function endAt(anchor: DateTime, k: number): DateTime {
+  const at = anchor.plus({ years: k });
+  return anchor.day === anchor.daysInMonth
+    ? at.endOf('month').startOf('day')
+    : at;
+}
+
+const span = (lastEnd: DateTime, end: DateTime): FiscalYear => ({
+  start: iso(lastEnd.plus({ days: 1 })),
+  end: iso(end),
+  months: 12,
+});
+
+/**
  * The fiscal year `date` falls in, given the stated year (null: calendar
  * years). Pure, for callers that read the stated year once and resolve
- * many days.
+ * many days. Years after the stated one end k years after its end; years
+ * before it, k years before the day before its start; each starts the day
+ * after the one before ends.
  */
 export function yearOfStated(
   stated: FiscalYear | null,
@@ -69,18 +112,17 @@ export function yearOfStated(
   if (date >= stated.start && date <= stated.end) return stated;
   const day = d(date);
   if (date > stated.end) {
-    const after = d(stated.end).plus({ days: 1 });
-    const n = Math.floor(day.diff(after, 'years').years);
-    let start = after.plus({ years: Math.max(0, n) });
-    while (iso(start) > date) start = start.minus({ years: 1 });
-    while (iso(start.plus({ years: 1 })) <= date)
-      start = start.plus({ years: 1 });
-    return yearFrom(start);
+    const anchor = d(stated.end);
+    let k = Math.max(1, Math.floor(day.diff(anchor, 'years').years));
+    while (k > 1 && iso(endAt(anchor, k - 1)) >= date) k--;
+    while (iso(endAt(anchor, k)) < date) k++;
+    return span(endAt(anchor, k - 1), endAt(anchor, k));
   }
-  const before = d(stated.start);
-  let start = before.minus({ years: 1 });
-  while (iso(start) > date) start = start.minus({ years: 1 });
-  return yearFrom(start);
+  const anchor = d(stated.start).minus({ days: 1 });
+  let k = Math.max(0, Math.floor(anchor.diff(day, 'years').years));
+  while (k > 0 && iso(endAt(anchor, -k)) < date) k--;
+  while (iso(endAt(anchor, -(k + 1))) >= date) k++;
+  return span(endAt(anchor, -(k + 1)), endAt(anchor, -k));
 }
 
 /** The fiscal year `date` falls in. */

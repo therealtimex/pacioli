@@ -280,7 +280,7 @@ The books are closed up to and including a date, `lockDate` (`models/closing/per
   - **At posting**, it moves 4212's whole balance as it stands before its day, and an earlier year's is posted: otherwise `closingCode` `CLOSING_YEAR_START_STALE` (discard it and draft it again).
   - **At a cancel**, a closing entry or a year start is refused while a later year start is posted (`CLOSING_YEAR_START_POSTED`): cancel the later one first.
   - **Catch-up:** a year closed without it (closed before r100, or its draft discarded) is named in `get_period_close_check`'s `yearStart.missing` (oldest first, each amount once the earlier is posted). `create_draft_closing_entries { toDate, yearStartOnly: true }` drafts it alone, oldest first (`CLOSING_YEAR_START_EARLIER_MISSING` names the earlier one); a year not closed is refused (`CLOSING_YEAR_START_NOT_CLOSED`). When the day is locked it is refused in words (`CLOSING_YEAR_START_LOCKED`), and in the close it is left out with the reason (`yearStart.skipped`).
-  - `yearStartTransfer(fyo, year)` (models/closing/yearEnd.ts) gives a fiscal year's start transfer, for an opening.
+  - `yearStartTransfer(fyo, year)` (models/closing/yearEnd.ts) gives a fiscal year's start transfer, for an opening: the year holding 31 December of `year`; null when none starts in `year` (core2 r164).
   - Every other chart drafts exactly what it did before (tested byte for byte).
 - **Other charts:** every income and expense account to retained earnings ("Retained Earnings" where the chart has it, otherwise `retainedEarningsAccount`), one draft.
 
