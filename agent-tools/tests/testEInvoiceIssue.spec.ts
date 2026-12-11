@@ -1514,6 +1514,17 @@ test('core r118 (Product/UX S4-3): Settings still give the refused series: the h
     st.reasonText,
     `Not issued: this invoice was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue the sale: the owner corrects the series in Settings first (it is still XTAA there); then this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval.`
   );
+  // The series passes, the template doesn't (books saved before core
+  // r107): nothing about the series in Settings, and no next symbol.
+  await fyo.db.update('AccountingSettings', {
+    einvoiceTemplate: 'A',
+    einvoiceSeries: 'CTAA',
+  } as never);
+  t.equal(
+    (await statusOf(held)).reasonText,
+    `Not issued: this invoice was approved with the symbol 1X26TAA, and today's checks refuse its series. ${X_FAULT} It won't be sent with that symbol. To issue the sale: this invoice is cancelled (nothing was issued) and a new one is drafted in its place, both for the owner's approval.`,
+    'a template fault in Settings: not "still" the series'
+  );
   await setSettings(ON);
   t.end();
 });
@@ -1597,6 +1608,46 @@ test('core r118: a record queued before the hold, never sent: refused at send (P
     'Settings still give XTAA: correct it first'
   );
   await setSettings(ON);
+  t.end();
+});
+
+test('core r118: a record sent once (no reply) is looked up first: found, it is issued; found nowhere, it is refused, not sent again', async (t) => {
+  creds = CREDS;
+  provider = fake;
+  await setSettings(ON);
+  const who2 = {
+    approverId: 'Owner (synthetic)',
+    approverKind: 'human',
+    reason: 'synthetic retry',
+  };
+  const once = async (script: 'timeout-before' | 'timeout-after') => {
+    const name = await invoice('2026-06-18', { post: false });
+    await post('SalesInvoice', name);
+    fake.script(script);
+    await sweepAndRun();
+    t.equal(
+      (await issueOf(fyo, name))?.status,
+      'unknown',
+      `${script}: unknown`
+    );
+    await signedRefused(name);
+    const sends = fake.sends.length;
+    await retryIssue(fyo, name, who2);
+    await runWorker(fyo, deps);
+    return { rec: await issueOf(fyo, name), sends: fake.sends.length - sends };
+  };
+  const lost = await once('timeout-after');
+  t.deepEqual(
+    [lost.rec?.status, lost.rec?.errorCode ?? null, lost.sends],
+    ['issued', null, 0],
+    'issued at the provider before the hold: the lookup finds it; issued, nothing sent again'
+  );
+  const none = await once('timeout-before');
+  t.deepEqual(
+    [none.rec?.status, none.rec?.errorCode, none.sends],
+    ['refused', 'PACIOLI_SERIES_REFUSED', 0],
+    'the provider has none: refused, not sent again'
+  );
   t.end();
 });
 
