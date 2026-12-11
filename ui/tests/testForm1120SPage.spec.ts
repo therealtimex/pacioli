@@ -419,6 +419,18 @@ test('ui r161 3: Schedule K by line; line 18 tied to the books, each difference 
   t.ok(flat(k).startsWith(en()['f1120s.kTitle']), 'headed');
   t.deepEqual(
     [
+      allByTest(s.root, 'gloss').length,
+      flat(
+        allNodes(row(s.root, 'form-1120-s-page1', '22')!).find(
+          (n) => n.props.lang === 'en'
+        )
+      ),
+    ],
+    [0, en()['f1120s.line.22']],
+    'en: page 1 as printed, no gloss under it'
+  );
+  t.deepEqual(
+    [
       flat(byTest(row(s.root, 'form-1120-s-schedule-k', '1'), 'value')),
       flat(byTest(row(s.root, 'form-1120-s-schedule-k', '2'), 'value')),
       byTest(row(s.root, 'form-1120-s-schedule-k', '1'), 'note')?.props.lang,
