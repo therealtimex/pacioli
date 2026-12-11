@@ -131,7 +131,20 @@ export async function sgIdentifierSettings(
   return ids ? { sgIdentifiers: ids } : {};
 }
 
-const show = (v: string | null) => v ?? '(none)';
+/**
+ * Product/UX S4 (as-built words): both numbers in a sentence, with the verb
+ * kept and an empty one said in words.
+ */
+function numbersWords(ids: {
+  uen: string | null;
+  gstRegistrationNumber: string | null;
+}): string {
+  const uen = ids.uen ? `the UEN is ${ids.uen}` : 'there is no UEN';
+  const gst = ids.gstRegistrationNumber
+    ? `the GST registration number is ${ids.gstRegistrationNumber}`
+    : 'there is no GST registration number';
+  return `${uen} and ${gst}`;
+}
 
 /**
  * Set the UEN and/or the GST registration number: a field left undefined is
@@ -164,6 +177,19 @@ export async function setSgIdentifiers(
     throw validationError([
       { field: 'uen', message: 'give uen, gstRegistrationNumber or both' },
     ]);
+  // verifier SG5 S4-2: a value that reads as nothing once stored (a GST
+  // number of dashes only) is refused, as an empty one is: null clears.
+  const empty = (['uen', 'gstRegistrationNumber'] as const).filter(
+    (k) =>
+      typeof input[k] === 'string' && sgIdentifierStored(k, input[k]) === null
+  );
+  if (empty.length)
+    throw validationError(
+      empty.map((field) => ({
+        field,
+        message: 'must not be empty (null clears it)',
+      }))
+    );
   const now = await read(fyo);
   const next = {
     uen:
@@ -184,9 +210,9 @@ export async function setSgIdentifiers(
       ...now,
       changed: false,
       actionId: null,
-      words: `Nothing changed: the UEN is already ${show(
-        now.uen
-      )} and the GST registration number ${show(now.gstRegistrationNumber)}.`,
+      words: `Nothing changed: these are the numbers already saved: ${numbersWords(
+        now
+      )}.`,
     };
 
   const actionId = await withDbTransaction(fyo, async () => {
@@ -225,9 +251,7 @@ export async function setSgIdentifiers(
     changed: true,
     actionId,
     words: [
-      `Saved: the UEN is ${show(
-        saved.uen
-      )} and the GST registration number ${show(saved.gstRegistrationNumber)}.`,
+      `Saved: ${numbersWords(saved)}.`,
       ...saved.warnings.map((w) => w.text),
     ].join(' '),
   };

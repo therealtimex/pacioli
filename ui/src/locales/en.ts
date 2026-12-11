@@ -1377,8 +1377,9 @@ export default language({
     'sgIds.warn.SG_GST_NUMBER_SHAPE':
       "Saved, but this doesn't look like a GST registration number: it is usually the company's UEN, or a number such as M21234567K. Check the company's GST registration letter.",
     'sgIds.save': 'Save',
-    'sgIds.saved': 'Saved.',
+    'sgIds.saved': 'Saved. Recorded as {id}.',
     'sgIds.unchanged': 'Nothing changed: these are the numbers already saved.',
+    'sgIds.notSet': 'Not set',
     'einv.symbolCheckOwner': 'Check the template and series with your provider before invoices are approved.',
     'einv.sandbox': "This is the provider's test account: nothing issued here is a real invoice.",
     'einv.counts': 'E-invoices by state',

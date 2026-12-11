@@ -60,9 +60,18 @@ fill(props.settings);
 // the core stored (uppercased, without dashes).
 watch(
   () => props.settings,
-  (s) => fill(s)
+  (s) => {
+    fill(s);
+    if (focusOnRead) void focus(focusOnRead);
+    focusOnRead = null;
+  }
 );
 
+/**
+ * A new warning shows once the page has read the settings again (after
+ * `saved`): focus goes to it then.
+ */
+let focusOnRead: string | null = null;
 const reason = ref('');
 const tried = ref(false);
 const sending = ref(false);
@@ -90,6 +99,12 @@ async function save() {
   notice.value = '';
   if (!reason.value.trim()) return focus('sg-ids-reason');
   sending.value = true;
+  // What was stored before this save: a warning is new only at a field
+  // this save changed (verifier SG5 S3-1).
+  const before = {
+    uen: props.settings.uen,
+    gstRegistrationNumber: props.settings.gstRegistrationNumber,
+  };
   try {
     const out = await api.setApprovalSettings(token(), {
       sgIdentifiers: {
@@ -103,12 +118,19 @@ async function save() {
     const req = out.sgIdentifiersRequest;
     reason.value = '';
     tried.value = false;
-    // A warning says "Saved, but …" at its field: no second notice then.
+    // A new warning says "Saved, but …" at the field this save changed: no
+    // second notice then, and focus goes to it. A warning already shown at
+    // a field left as it was doesn't say this save happened: "Saved." does.
+    const fresh = (req?.warnings ?? []).find(
+      (w) => req?.changed && req[w.field] !== before[w.field]
+    );
+    // Product/UX S4 (as-built words): "Saved." names its record.
     notice.value = !req?.changed
       ? t('sgIds.unchanged')
-      : req.warnings.length
+      : fresh
       ? ''
-      : t('sgIds.saved');
+      : t('sgIds.saved', { id: req.actionId ?? '' });
+    if (fresh) focusOnRead = `${ID[fresh.field]}-warning`;
     emit('saved');
     if (notice.value) await focus('sg-ids-notice');
   } catch (err) {
@@ -132,7 +154,8 @@ async function save() {
         <dt class="font-medium">{{ t(LABEL[f]) }}</dt>
         <dd>
           {{
-            (f === 'uen' ? settings.uen : settings.gstRegistrationNumber) ?? '—'
+            (f === 'uen' ? settings.uen : settings.gstRegistrationNumber) ??
+            t('sgIds.notSet')
           }}
         </dd>
       </div>
@@ -159,6 +182,7 @@ async function save() {
           v-if="warningAt(f)"
           :id="`${ID[f]}-warning`"
           tone="warn"
+          tabindex="-1"
           data-test="sg-ids-warning"
           >{{ warningAt(f) }}</Alert
         >

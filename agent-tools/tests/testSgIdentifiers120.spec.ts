@@ -180,7 +180,7 @@ test('POST: both saved as stored, recorded as the owner’s action; the same aga
   );
   t.equal(
     req.words,
-    'Saved: the UEN is 201888888A and the GST registration number M21234567K.',
+    'Saved: the UEN is 201888888A and the GST registration number is M21234567K.',
     'in words'
   );
   t.deepEqual(
@@ -229,7 +229,7 @@ test('POST: both saved as stored, recorded as the owner’s action; the same aga
   );
   t.equal(
     again.payload.sgIdentifiersRequest.words,
-    'Nothing changed: the UEN is already 201888888A and the GST registration number M21234567K.',
+    'Nothing changed: these are the numbers already saved: the UEN is 201888888A and the GST registration number is M21234567K.',
     'in words'
   );
   t.end();
@@ -258,7 +258,7 @@ test('a field left out is kept; a malformed value is saved with Product/UX’s w
   );
   t.equal(
     req.words,
-    `Saved: the UEN is 201888888A and the GST registration number GST12. ${GST_WARNING}`,
+    `Saved: the UEN is 201888888A and the GST registration number is GST12. ${GST_WARNING}`,
     'the words end with the warning'
   );
 
@@ -299,7 +299,20 @@ test('null clears; neither given, or an empty string, is refused, nothing change
     [400, 'VALIDATION_ERROR', 'sgIdentifiers.gstRegistrationNumber'],
     'an empty string: refused at its field (null clears)'
   );
+  const dashes = await settings(sg, 'POST', {
+    sgIdentifiers: { gstRegistrationNumber: '---' },
+  });
+  t.deepEqual(
+    [dashes.status, dashes.payload.code, dashes.payload.details?.field],
+    [400, 'VALIDATION_ERROR', 'gstRegistrationNumber'],
+    'a GST number of dashes only reads as nothing: refused as empty (verifier SG5 S4-2)'
+  );
   t.equal((await stored(sg)).taxId, '1234', 'nothing changed');
+  t.equal(
+    (await stored(sg)).gstRegistrationNumber,
+    'M21234567K',
+    'the GST number kept'
+  );
 
   const cleared = await settings(sg, 'POST', {
     sgIdentifiers: { uen: null, gstRegistrationNumber: null },
@@ -314,6 +327,11 @@ test('null clears; neither given, or an empty string, is refused, nothing change
     'both cleared, no warning'
   );
   t.deepEqual(await stored(sg), {}, 'their stored rows are gone');
+  t.equal(
+    cleared.payload.sgIdentifiersRequest.words,
+    'Saved: there is no UEN and there is no GST registration number.',
+    'an empty one said in words (Product/UX S4)'
+  );
   t.deepEqual(
     (await settings(sg, 'GET')).payload.settings.sgIdentifiers,
     { uen: null, gstRegistrationNumber: null, warnings: [] },

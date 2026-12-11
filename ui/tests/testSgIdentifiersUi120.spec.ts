@@ -7,7 +7,7 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { sgIdentifierInput, sgWarningWords } from '../src/lib/sgIdentifiers';
 import type { SgIdentifiers } from '../src/lib/sgIdentifiers';
-import { allNodes, mountPage, settle, textOf } from './sfc';
+import { allNodes, mountedNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -110,7 +110,7 @@ async function submit(page: Any, test: string) {
       await h({ preventDefault() {}, stopPropagation() {} });
   await settle(8);
 }
-/** Record focus calls (no DOM): ids the page holds. */
+/** Record focus calls (no DOM): ids the page holds, by test name or id. */
 function recordFocus() {
   const g = globalThis as Any;
   const saved = g.document;
@@ -119,7 +119,10 @@ function recordFocus() {
   g.document = {
     ...(saved ?? {}),
     getElementById: (id: string) =>
-      at.page && at.page.one(id) ? { focus: () => calls.push(`#${id}`) } : null,
+      at.page &&
+      (at.page.one(id) || mountedNodes().some((n) => n.props.id === id))
+        ? { focus: () => calls.push(`#${id}`) }
+        : null,
   };
   return { calls, at, restore: () => void (g.document = saved) };
 }
@@ -323,7 +326,13 @@ test('#120 SG5 3: the owner’s form: the stored numbers, a reason first, the bo
           page.one('sg-ids-gst')?.props.value,
           page.byTest('sg-ids-warning').length,
         ],
-        [T('sgIds.saved'), '#sg-ids-notice', '201888888A', 'M21234567K', 0],
+        [
+          T('sgIds.saved').replace('{id}', 'APA-0120'),
+          '#sg-ids-notice',
+          '201888888A',
+          'M21234567K',
+          0,
+        ],
         `${lang}: "Saved." focused; the fields show what the core stored`
       );
 
@@ -347,6 +356,32 @@ test('#120 SG5 3: the owner’s form: the stored numbers, a reason first, the bo
           null,
         ],
         `${lang}: an empty field clears (null); the warning at the UEN, described by it, no second notice`
+      );
+
+      t.equal(
+        f.calls.at(-1),
+        '#sg-ids-uen-warning',
+        `${lang}: focus on the new warning`
+      );
+
+      // verifier SG5 S3-1: the UEN's warning stays; the GST number changes.
+      fill(page.one('sg-ids-gst'), 'M21234567K');
+      fill(page.one('sg-ids-reason'), 'Synthetic: the GST letter came');
+      await submit(page, 'sg-ids-form');
+      t.deepEqual(
+        [
+          s.sent.at(-1).sgIdentifiers,
+          flat(page.one('sg-ids-notice')),
+          f.calls.at(-1),
+          page.byTest('sg-ids-warning').map(flat),
+        ],
+        [
+          { uen: '1234', gstRegistrationNumber: 'M21234567K' },
+          T('sgIds.saved').replace('{id}', 'APA-0120'),
+          '#sg-ids-notice',
+          [T('sgIds.warn.SG_UEN_SHAPE')],
+        ],
+        `${lang}: a warning at a field left as it was doesn't hide "Saved." (focused); the warning stays`
       );
 
       fill(page.one('sg-ids-reason'), 'Synthetic: again');
@@ -420,11 +455,11 @@ test('#120 SG5 4: anyone but the owner reads the two numbers: no form', async (t
       [
         [
           ['UEN', '201888888A'],
-          ['GST registration number', '—'],
+          ['GST registration number', 'Not set'],
         ],
         false,
       ],
-      'the two lines, each a term and its value (flex items, read apart), an empty one as a dash; no form'
+      'the two lines, each a term and its value (flex items, read apart), an empty one “Not set” (Product/UX S4); no form'
     );
   } finally {
     card.unmount();
@@ -435,7 +470,7 @@ test('#120 SG5 4: anyone but the owner reads the two numbers: no form', async (t
 test('#120 SG5 5: every new word in en, vi and pl; “UEN” is the same in each', (t) => {
   const en = words('en');
   const keys = Object.keys(en).filter((k) => k.startsWith('sgIds.'));
-  t.equal(keys.length, 10, 'ten words');
+  t.equal(keys.length, 11, 'eleven words');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
     t.deepEqual(

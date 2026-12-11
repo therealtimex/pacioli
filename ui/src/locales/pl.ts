@@ -1444,8 +1444,9 @@ export default language({
     'sgIds.warn.SG_GST_NUMBER_SHAPE':
       'Zapisano, ale to nie wygląda na numer rejestracji GST: zwykle jest to UEN firmy albo numer taki jak M21234567K. Sprawdź pismo firmy o rejestracji GST.',
     'sgIds.save': 'Zapisz',
-    'sgIds.saved': 'Zapisano.',
+    'sgIds.saved': 'Zapisano. Zarejestrowano jako {id}.',
     'sgIds.unchanged': 'Nic się nie zmieniło: to są już zapisane numery.',
+    'sgIds.notSet': 'Nie podano',
     'einv.symbolCheckOwner': 'Sprawdź wzór i serię u dostawcy, zanim faktury zostaną zatwierdzone.',
     'einv.sandbox': 'To konto testowe dostawcy: nic, co tu wystawiono, nie jest prawdziwą fakturą.',
     'einv.counts': 'E-faktury według stanu',
