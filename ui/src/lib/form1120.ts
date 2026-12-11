@@ -198,7 +198,21 @@ export interface Form1120 {
     note: string;
     source: string;
   };
-  schedules: { note: string } & Record<string, unknown>;
+  schedules: {
+    /** The server's English; the page says its own (ui r159a). */
+    note: string;
+    smallCorporation?: {
+      small: boolean;
+      limit: string;
+    } & Record<string, unknown>;
+    L?: 'required' | 'notRequired';
+    M1?: 'required' | 'notRequired' | 'M3Instead';
+    M2?: 'required' | 'notRequired';
+    M3?: 'required' | 'notRequired';
+    /** Schedule K question 13's ask when it's Yes. */
+    distributions?: { cash: string; property: string } | null;
+    limits?: ({ id: string; amount: string } & Record<string, unknown>)[];
+  } & Record<string, unknown>;
   forThePreparer: {
     item: string;
     line: string;
@@ -324,6 +338,41 @@ export function wayOf(
   signed: string
 ): { way: 'more' | 'less'; amount: string } | null {
   return missBy(signed, '0');
+}
+
+/**
+ * ui r159a (Product/UX r159 S3-1, words-r159a): "Which schedules are
+ * required" in the page's words from the fields; the server's English note
+ * only for a combination the page doesn't know. `money` groups an amount.
+ */
+export function schedulesWords(
+  s: Form1120['schedules'],
+  money: (v: string) => string,
+  t: (key: string, params?: Record<string, string | number>) => string
+): string {
+  const all = [s.L, s.M1, s.M2];
+  if (all.every((x) => x === 'required') && s.M3 !== 'required')
+    return t('f1120.schedules.required');
+  if (
+    all.every((x) => x === 'notRequired') &&
+    s.smallCorporation?.small &&
+    s.distributions
+  )
+    return t('f1120.schedules.small', {
+      limit: money(s.smallCorporation.limit),
+      cash: money(s.distributions.cash),
+      property: money(s.distributions.property),
+    });
+  const m3 = s.limits?.find((l) => l.id === 'scheduleM3');
+  if (
+    s.M1 === 'M3Instead' &&
+    s.M3 === 'required' &&
+    s.L === 'required' &&
+    s.M2 === 'required' &&
+    m3
+  )
+    return t('f1120.schedules.m3', { limit: money(m3.amount) });
+  return s.note;
 }
 
 export const form1120FileName = (r: Pick<Form1120, 'taxYear'>) =>
