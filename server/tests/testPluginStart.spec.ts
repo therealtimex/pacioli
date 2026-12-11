@@ -249,28 +249,14 @@ test('plugin start: refuses to start outside RealTimeX', async (t) => {
 });
 
 test('plugin start: starts in the host folder; the first run shows the token once', async (t) => {
-  const port = await freePort();
   // #25 follow-up: plugin mode defaults to the setup page; this install pins
   // "env" (the environment wins), so the company is created at start from
   // PACIOLI_COMPANY_NAME and PACIOLI_COUNTRY, as before #25. The default
   // page flow is the next test.
-  const run = launch(
-    env({ RTX_PORT: String(port), PACIOLI_COMPANY_SETUP: 'env' }),
+  const { run, port, base, health } = await launchUp(
+    (p) => env({ RTX_PORT: String(p), PACIOLI_COMPANY_SETUP: 'env' }),
     300_000
   );
-  const base = `http://127.0.0.1:${port}`;
-  let health: Record<string, unknown> | null = null;
-  for (let i = 0; i < 240 && !health; i++) {
-    await new Promise((r) => setTimeout(r, 500));
-    try {
-      const r = await get(`${base}/api/health`);
-      if (r.status === 200) {
-        health = r.json();
-      }
-    } catch {
-      // not listening yet
-    }
-  }
   t.ok(health, 'healthy');
   if (!health) {
     t.comment(run.output());
@@ -409,17 +395,49 @@ test('plugin start: starts in the host folder; the first run shows the token onc
   );
 });
 
-async function healthy(base: string): Promise<Record<string, unknown> | null> {
-  for (let i = 0; i < 240; i++) {
-    await new Promise((r) => setTimeout(r, 500));
-    try {
-      const r = await get(`${base}/api/health`);
-      if (r.status === 200) return r.json();
-    } catch {
-      // not listening yet
+/**
+ * tools r180 (core-dev-2's core2 r169 flake, dtf HCM): freePort's port is
+ * free when asked, but the full suite runs its shards on one machine, and
+ * another spec's server can bind it before this child does. This child then
+ * stops on EADDRINUSE, and /api/health answers from that other server (no
+ * company and no `setup`, as the flake read). So health is read only after
+ * this child's own "listening on <base>" line, and a child that stopped on
+ * EADDRINUSE is launched again on another port.
+ */
+async function launchUp(
+  e: (port: number) => NodeJS.ProcessEnv,
+  timeoutMs: number,
+  port?: number
+): Promise<{
+  run: ReturnType<typeof launch>;
+  port: number;
+  base: string;
+  health: Record<string, unknown> | null;
+}> {
+  for (let attempt = 0; ; attempt++) {
+    const p = attempt === 0 && port !== undefined ? port : await freePort();
+    const base = `http://127.0.0.1:${p}`;
+    const run = launch(e(p), timeoutMs);
+    let exited = false;
+    void run.exit.then(() => (exited = true));
+    const mine = `[pacioli] listening on ${base}`;
+    for (let i = 0; i < 1200 && !exited && !run.output().includes(mine); i++)
+      await new Promise((r) => setTimeout(r, 100));
+    if (!run.output().includes(mine)) {
+      if (exited && /EADDRINUSE/.test(run.output()) && attempt < 3) continue;
+      return { run, port: p, base, health: null };
     }
+    for (let i = 0; i < 100; i++) {
+      try {
+        const r = await get(`${base}/api/health`);
+        if (r.status === 200) return { run, port: p, base, health: r.json() };
+      } catch {
+        // not answering yet
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return { run, port: p, base, health: null };
   }
-  return null;
 }
 
 // #25 follow-up: by default a plugin install's first run waits for the
@@ -431,10 +449,12 @@ test('plugin start: the first run creates the company on the setup page; a resta
   const fresh = env();
   delete fresh.PACIOLI_COMPANY_NAME;
   delete fresh.PACIOLI_COUNTRY;
-  const port = await freePort();
-  const base = `http://127.0.0.1:${port}`;
-  let run = launch({ ...fresh, RTX_PORT: String(port) }, 300_000);
-  const health = await healthy(base);
+  const up = await launchUp(
+    (p) => ({ ...fresh, RTX_PORT: String(p) }),
+    300_000
+  );
+  let { run, base } = up;
+  const { port, health } = up;
   t.ok(health, 'healthy');
   if (!health) {
     t.comment(run.output());
@@ -534,20 +554,23 @@ test('plugin start: the first run creates the company on the setup page; a resta
   // (tests/serverCompanySpy.cjs) watches the restart, which opens the
   // company through createServerFyo.
   const spyOut = path.join(scratch, 'server-company-spy.jsonl');
-  run = launch(
-    {
+  // The same port again; another, if a shard's server took it meanwhile.
+  const restarted = await launchUp(
+    (p) => ({
       ...fresh,
-      RTX_PORT: String(port),
+      RTX_PORT: String(p),
       NODE_OPTIONS: `--require ${JSON.stringify(
         path.join(root, 'tests', 'serverCompanySpy.cjs')
       )}`,
       PACIOLI_SPY_OUT: spyOut,
       IS_TEST: 'true',
       BOOKS_SOUND: 'on',
-    },
-    300_000
+    }),
+    300_000,
+    port
   );
-  const again = await healthy(base);
+  ({ run, base } = restarted);
+  const again = restarted.health;
   t.equal(
     (again?.company as { name: string } | undefined)?.name,
     'Page Test Co',
