@@ -34,6 +34,7 @@ import { loadClassification } from 'models/statements/classification';
 import { handleApprovalsRequest } from '../approverHttp';
 import { toAgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
+import { SPLIT_METHOD_NOTE as SPLIT_METHOD_NOTE_MODELS } from 'models/partnership/partners';
 import { setPartnerShares, withdrawPartnerShares } from '../partners';
 import { setOrganizationType } from '../organizationType';
 
@@ -557,9 +558,15 @@ test('the owner’s surface: GET and POST /api/approvals/settings; get_partners 
     ),
     'guaranteed payments said (Product/UX Q2)'
   );
-  t.ok(
-    /proration method/.test(view.notes.split),
-    'the split by days said, the method the preparer’s'
+  t.equal(
+    view.notes.split,
+    "When the shares change during a year, Pacioli splits the year's income by days (the proration method). Under the section 706 regulations, a partnership uses an interim closing of the books unless its partners agree in writing to proration. Your US preparer decides which the return uses.",
+    'the split by days said: proration, the regulations’ default an interim closing, the choice the preparer’s (Product/UX words-p2 S3-4, shared with P2)'
+  );
+  t.equal(
+    view.notes.split,
+    SPLIT_METHOD_NOTE_MODELS,
+    'one text: the close (P2) reads the same constant from models/'
   );
   t.equal(view.changes[0].withdrawable, true, 'the latest is withdrawable');
   t.ok(
