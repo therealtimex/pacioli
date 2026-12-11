@@ -1106,6 +1106,16 @@ test('ui r159b 1 (Product/UX r159a S4s, r155 S3-2, words-r159b): a schedule’s 
         items.filter((n) => n.props['data-counted'] === 'no').length === 1,
       `${lang}: the item counted in an earlier year: the marker first, its amount kept; the other unmarked`
     );
+    // verifier-2 r131 S4-1: the server leaves `counted` out of every other
+    // item; none of them carries the marker's words.
+    t.ok(
+      f.scheduleM2.items.filter((i) => !('counted' in i)).length ===
+        items.length - 1 &&
+        items
+          .filter((n) => n !== notCounted)
+          .every((n) => !flat(n).includes(W['f1120.m2NotCounted'])),
+      `${lang}: an item without \`counted\` shows no marker`
+    );
     const li = (item: string) =>
       allNodes(s.one('form-1120-preparer')!).find(
         (n) => n.props['data-item'] === item

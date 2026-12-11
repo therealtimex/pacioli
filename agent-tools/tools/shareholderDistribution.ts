@@ -454,15 +454,22 @@ export async function distributionChecksOfEntry(
   }
 }
 
+/**
+ * The first Bank account to suggest. agent r209 (verifier r159 S4, R159d):
+ * one in the company currency, so a foreign account refused isn't offered
+ * back as the one to use.
+ */
 async function firstBank(fyo: Fyo): Promise<string | null> {
-  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-    fields: ['name'],
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'currency'],
     filters: { accountType: 'Bank', isGroup: false, disabled: false },
     orderBy: 'name',
     order: 'asc',
-    limit: 1,
-  })) as { name: string }[];
-  return row?.name ?? null;
+  })) as { name: string; currency?: string | null }[];
+  return (
+    rows.find((r) => !r.currency || !isForeignCurrencyDoc(fyo, r.currency))
+      ?.name ?? null
+  );
 }
 
 export const draftShareholderDistributionTool: WriteTool = {

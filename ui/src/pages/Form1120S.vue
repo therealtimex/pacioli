@@ -236,20 +236,23 @@ watch(
 
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
     <Alert v-if="typeRefusal" tone="info" data-test="form-1120-s-refused">
-      {{ typeRefusal.head }}
-      <template v-if="typeRefusal.next">{{ typeRefusal.next }}</template>
-      <template v-if="typeRefusal.own">
-        {{ t('f1120.refused.itsReturn') }}
-        <RouterLink
+      <!-- Product/UX r161 S3-1: the type, its return, then the S start or
+           end, then Settings. Each sentence's space is written out: Vue
+           drops whitespace between templates. S4: the stop outside the link. -->
+      {{ typeRefusal.head
+      }}<template v-if="typeRefusal.own"
+        >{{ ' ' }}{{ t('f1120.refused.itsReturn') }}{{ ' '
+        }}<RouterLink
           v-if="typeRefusal.own.to"
           :to="typeRefusal.own.to"
           class="link"
           data-test="form-1120-s-own-return"
-          >{{ typeRefusal.own.form }}.</RouterLink
-        ><template v-else> {{ typeRefusal.own.form }}.</template>
-      </template>
-      <!-- The space before it: Vue drops the one between two templates. -->
-      <template v-if="!typeRefusal.notUs"
+          >{{ typeRefusal.own.form }}</RouterLink
+        ><template v-else>{{ typeRefusal.own.form }}</template
+        >.</template
+      ><template v-if="typeRefusal.next"
+        >{{ ' ' }}{{ typeRefusal.next }}</template
+      ><template v-if="!typeRefusal.notUs"
         >{{ ' ' }}{{ t('f1120.refused.ifWrong') }}</template
       >
     </Alert>
