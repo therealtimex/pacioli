@@ -18,6 +18,7 @@ import type { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
 import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
 import {
+  beforeClosedYears,
   PARTNERS_YEAR_CLOSED,
   partnersClosedYears,
 } from 'models/closing/partnersYearClosed';
@@ -213,6 +214,8 @@ export function closedYearDraftWords(
   closedYears: string[]
 ): string {
   const one = closedYears.length === 1;
+  if (beforeClosedYears(date, closedYears))
+    return beforeClosedYearDraftWords(label, date, closedYears);
   const years = one
     ? closedYears[0]
     : `${closedYears.slice(0, -1).join(', ')} and ${
@@ -226,6 +229,36 @@ export function closedYearDraftWords(
   }; then draft it, have it approved, and close the ${
     one ? 'year' : 'years'
   } again. If its date is wrong, draft it with the right date. ${NOTHING}`;
+}
+
+/**
+ * agent r211 (Product/UX words-r120, core r120): a date before the closed
+ * year. A close takes only its year's movement, so the draft would change
+ * the capital that year started with; a wrong date is the likely case, so
+ * its branch comes first. Core r120 answered Product/UX's case: a year
+ * before the books' first can be closed once its partners are recorded,
+ * so the "If it's right" branch stays.
+ */
+function beforeClosedYearDraftWords(
+  label: string,
+  date: string,
+  closedYears: string[]
+): string {
+  const one = closedYears.length === 1;
+  const years = one
+    ? closedYears[0]
+    : `${closedYears.slice(0, -1).join(', ')} and ${
+        closedYears[closedYears.length - 1]
+      }`;
+  return `${label} is dated ${date}, before the closed ${
+    one ? 'year' : 'years'
+  } to ${years}, and it would change the partners' capital ${
+    one ? 'that year' : 'those years'
+  } started with, so it can't be drafted. If its date is wrong, draft it with the right date. If it's right, an approver cancels ${
+    one ? 'the close first' : 'those closes, the latest first'
+  }; then draft it, have it approved, close the year it falls in, and close ${
+    one ? `the year to ${years} again` : 'the years again, the earliest first'
+  }. ${NOTHING}`;
 }
 
 /**

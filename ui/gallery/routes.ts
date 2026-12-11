@@ -36,6 +36,7 @@ export const APP_ROUTES: readonly (readonly [string, string])[] = [
   ['/schedule-c', 'schedule-c'],
   ['/form-1120', 'form-1120'],
   ['/form-1120-s', 'form-1120-s'],
+  ['/form-1065', 'form-1065'],
   ['/activity', 'activity'],
   ['/agent-key', 'agent-key'],
   ['/cf', 'cash-flow'],

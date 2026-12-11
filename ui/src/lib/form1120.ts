@@ -338,7 +338,8 @@ export function returnFor(
     case 'sole-proprietor':
       return { form: 'Schedule C (Form 1040)', to: '/schedule-c' };
     case 'partnership':
-      return { form: 'Form 1065', to: null };
+      // ui r162 (issue 100 P5): its page now.
+      return { form: 'Form 1065', to: '/form-1065' };
     case 'nonprofit':
       return { form: 'Form 990', to: null };
     default:

@@ -86,6 +86,7 @@ import {
   equityMovements,
   DISTRIBUTIONS_PAYABLE_WORDS,
   distributionReturns,
+  returnEvents,
   paidFromOpening,
   placeAccount,
   placeLAccount,
@@ -272,7 +273,18 @@ interface YearFigures {
   returns: DistributionReturns;
 }
 
-type DistributionReturns = Awaited<ReturnType<typeof distributionReturns>>;
+type DistributionReturns = Awaited<ReturnType<typeof distributionReturns>> & {
+  /** tools r171: the year's equity movements, for returnEvents. */
+  moves: Parameters<typeof returnEvents>[0];
+  /**
+   * tools r171b (Product/UX answer-r171): the parts of the year's returns
+   * taken from payments made while the company was a C corporation (that
+   * year's Form 1120 dividend): never in the AAA, listed for the preparer.
+   */
+  cYear: DistributionReturnsBase['returned'];
+};
+
+type DistributionReturnsBase = Awaited<ReturnType<typeof distributionReturns>>;
 
 export interface Distribution {
   date: string;
@@ -992,9 +1004,19 @@ export async function yearDistributions(
     .map((h) => h.effectiveFrom)
     .sort()
     .pop();
+  const cYear = sStart
+    ? all.returned
+        .map((r) => {
+          const of = r.of.filter((o) => o.date < sStart);
+          return { ...r, of, amount: of.reduce((t, o) => t + o.amount, 0n) };
+        })
+        .filter((r) => r.amount > 0n)
+    : [];
   const returns = sStart
     ? {
         ...all,
+        moves,
+        cYear,
         returned: all.returned
           .map((r) => {
             const of = r.of.filter((o) => o.date >= sStart);
@@ -1006,7 +1028,7 @@ export async function yearDistributions(
           })
           .filter((r) => r.amount > 0n),
       }
-    : all;
+    : { ...all, moves, cYear };
   return { distributions, stockMoves, declaredUnpaid, returns };
 }
 
@@ -2289,7 +2311,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
   // column (a) line 3, naming the shareholder; what came back beyond it is
   // owed back to them, said before the preparer's sentence.
   {
-    const { carriedIn, returned, overReturned } = f.returns;
+    const { carriedIn, returned, overReturned, moves } = f.returns;
     const sumOf = (cs: { amount: bigint }[]) =>
       cs.reduce((t, c) => t + c.amount, 0n);
     const andList = (xs: string[]) =>
@@ -2321,20 +2343,56 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       );
       const whole = r.amount === carried;
       const yearsWords = andList(years.map(String));
+      const refsWords = andList([...new Set(from.map((c) => c.referenceName))]);
+      // tools r171 (Product/UX answer-r159-q5b, the Form 1120's core2
+      // r160): when a declaration in the year, or an earlier return, took
+      // part of the same payments, one sentence in date order (core2
+      // r160b's returnEvents) says where each part went.
+      const events = returnEvents(moves, returned, from, r);
+      const withMore = over ? `, with ${formatOwnerAmount(over)} more` : '';
+      const parts = events.map((e, n) => {
+        const what =
+          n === 0
+            ? formatOwnerAmount(e.amount)
+            : e.amount === e.before
+            ? `the other ${formatOwnerAmount(e.before)}`
+            : `${formatOwnerAmount(e.amount)} of the other ${formatOwnerAmount(
+                e.before
+              )}`;
+        return `${what} was ${e.verb} on ${e.date} (${e.referenceName})${
+          e.self ? withMore : ''
+        }`;
+      });
+      const happened =
+        events.length > 1
+          ? `Of the ${formatOwnerAmount(carried)} paid to ${
+              r.party
+            } in ${yearsWords} beyond what was declared (${refsWords}), ${
+              parts.length === 2
+                ? `${parts[0]}, and ${parts[1]}`
+                : // tools r171c (verifier-2 r171b S4-1; Product/UX's words-r171b
+                  // S4, as core2 r161 on the 1120): three or more read
+                  // "A, B and C", as the app's other lists do.
+                  `${parts.slice(0, -1).join(', ')} and ${
+                    parts[parts.length - 1]
+                  }`
+            }.`
+          : null;
       forThePreparer.push({
         item: 'distribution-returned',
         line: 'M-2 (a) 3',
         amount: fromCents(r.amount),
         note: `${
-          whole ? 'The' : `${formatOwnerAmount(r.amount)} of the`
-        } ${formatOwnerAmount(carried)} paid to ${
-          r.party
-        } in ${yearsWords} beyond what was declared (${andList([
-          ...new Set(from.map((c) => c.referenceName)),
-        ])}) was returned on ${r.date} (${r.referenceName})${
-          over ? `, with ${formatOwnerAmount(over)} more` : ''
-        }. ${andList(years.map((y) => `${y}'s`))} line 16d counted ${
-          over ? `the ${formatOwnerAmount(r.amount)}` : 'it'
+          happened ??
+          `${
+            whole ? 'The' : `${formatOwnerAmount(r.amount)} of the`
+          } ${formatOwnerAmount(carried)} paid to ${
+            r.party
+          } in ${yearsWords} beyond what was declared (${refsWords}) was returned on ${
+            r.date
+          } (${r.referenceName})${withMore}.`
+        } ${andList(years.map((y) => `${y}'s`))} line 16d counted ${
+          happened || over ? `the ${formatOwnerAmount(r.amount)}` : 'it'
         } as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions).${
           over
             ? ` The other ${formatOwnerAmount(
@@ -2346,6 +2404,67 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         } How the repayment is treated, for the AAA and for the shareholder, is the preparer's.`,
       });
     }
+  }
+  // tools r171b (Product/UX answer-r171, S3): a return of a payment made
+  // while the company was a C corporation: not on line 3 (r171), but said,
+  // since it bears on accumulated E&P and on the shareholder's dividend.
+  for (const r of f.returns.cYear) {
+    const andList = (xs: string[]) =>
+      xs.length <= 1
+        ? xs.join('')
+        : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+    const paid = [...r.of].sort((x, y) => x.date.localeCompare(y.date));
+    const paidTotal = f.returns.carriedIn
+      .filter(
+        (c) =>
+          c.account === r.account &&
+          c.party === r.party &&
+          paid.some((o) => o.referenceName === c.referenceName)
+      )
+      .reduce((t, c) => t + c.amount, 0n);
+    const whole = r.amount === paidTotal;
+    // The owed-back part goes with this item only when no S-year part of
+    // the same return has its own line 3 item.
+    const sItem = f.returns.returned.some(
+      (x) =>
+        x.account === r.account &&
+        x.party === r.party &&
+        x.referenceName === r.referenceName
+    );
+    const over = sItem
+      ? 0n
+      : f.returns.overReturned
+          .filter(
+            (o) =>
+              o.account === r.account &&
+              o.party === r.party &&
+              o.referenceName === r.referenceName
+          )
+          .reduce((t, o) => t + o.amount, 0n);
+    const lines = [
+      ...new Set(paid.map((o) => (o.kind === 'property' ? '5c' : '5a'))),
+    ].sort();
+    forThePreparer.push({
+      item: 'c-year-dividend-returned',
+      line: 'M-2 (c)',
+      amount: fromCents(r.amount),
+      note: `${r.party} returned ${formatOwnerAmount(r.amount)} on ${r.date} (${
+        r.referenceName
+      }) of ${
+        whole ? 'a payment' : `a ${formatOwnerAmount(paidTotal)} payment`
+      } made on ${andList([...new Set(paid.map((o) => o.date))])} (${andList([
+        ...new Set(paid.map((o) => o.referenceName)),
+      ])}) beyond what was declared, while the company was a C corporation. That year's Form 1120 counted it as a dividend (Schedule M-2 line ${andList(
+        lines
+      )}). It never entered the AAA, so it isn't on line 3.${
+        // tools r171c (Product/UX r171b S4): said once, above.
+        over
+          ? ` The other ${formatOwnerAmount(
+              over
+            )} is owed back to them (a credit on ${r.account}).`
+          : ''
+      } Its effect on accumulated earnings and profits (column (c)) and for the shareholder is the preparer's.`,
+    });
   }
   if (f.stockMoves.length)
     forThePreparer.push({

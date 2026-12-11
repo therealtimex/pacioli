@@ -21,7 +21,10 @@ import { parseCalendarDate } from 'utils/dates';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { aaaFor } from '../tools/usForm1120S';
-import { organizationTypeHistory } from 'models/organizationType';
+import {
+  ORGANIZATION_TYPE_CHANGE,
+  organizationTypeHistory,
+} from 'models/organizationType';
 import { form1120SYear, FORM_1120S_YEARS } from 'regional/forms/usForm1120S';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1825,6 +1828,291 @@ test('tools r171 (verifier-2 r168 S4-2): paid beyond in a C corporation year, re
     [y.opening.by, y.opening.amount, y.lines['3']],
     ['firstSYear', 0n, 0n],
     'the first S year opens at 0 and adds nothing back'
+  );
+  t.end();
+});
+
+/** A paid 1,000 beyond on 2024-12-20; 400 declared 2025-02-01; `back` returned 2025-03-01. */
+async function declaredThenReturned(t: test.Test, name: string, back: number) {
+  await company(t, name);
+  const paid = await post('2024-12-20', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const declared = await post('2025-02-01', [
+    [DIST, 400, 0],
+    [PAYABLE, 0, 400, A],
+  ]);
+  const returned = await post('2025-03-01', [
+    ['Cash', back, 0],
+    [PAYABLE, 0, back, A],
+  ]);
+  return { paid, declared, returned, r: await summary() };
+}
+
+test('tools r171b (Product/UX words-r171b; core2 r160b returnEvents): declared 400, then 500 of the other 600 returned: one sentence in date order; 16d and 16D leave out the 400', async (t) => {
+  const { paid, declared, returned, r } = await declaredThenReturned(
+    t,
+    'S Corp Date Order Inc (synthetic)',
+    500
+  );
+  t.deepEqual(
+    [
+      returnedOf(r).map((x: Any) => [x.amount, x.note]),
+      m2Line3(r),
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      r.k1.map((x: Any) => x.distributions),
+    ],
+    [
+      [
+        [
+          '500.00',
+          `Of the 1,000.00 paid to ${A} in 2024 beyond what was declared (${paid}), 400.00 was declared on 2025-02-01 (${declared}), and 500.00 of the other 600.00 was returned on 2025-03-01 (${returned}). 2024's line 16d counted the 500.00 as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). ${TAIL}`,
+        ],
+      ],
+      '500.00',
+      '0.00',
+      ['0.00', '0.00'],
+    ],
+    'the item; line 3 500.00; the 400 declared isn’t counted again (Product/UX’s pin)'
+  );
+  t.end();
+});
+
+test('tools r171b: the whole rest returned: "the other 600.00"; 800 back: ", with 200.00 more" and the owed-back sentence', async (t) => {
+  const rest = await declaredThenReturned(
+    t,
+    'S Corp Rest Inc (synthetic)',
+    600
+  );
+  const over = await declaredThenReturned(
+    t,
+    'S Corp Rest Over Inc (synthetic)',
+    800
+  );
+  t.deepEqual(
+    [
+      returnedOf(rest.r).map((x: Any) => x.note),
+      m2Line3(rest.r),
+      returnedOf(over.r).map((x: Any) => x.note),
+      m2Line3(over.r),
+    ],
+    [
+      [
+        `Of the 1,000.00 paid to ${A} in 2024 beyond what was declared (${rest.paid}), 400.00 was declared on 2025-02-01 (${rest.declared}), and the other 600.00 was returned on 2025-03-01 (${rest.returned}). 2024's line 16d counted the 600.00 as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). ${TAIL}`,
+      ],
+      '600.00',
+      [
+        `Of the 1,000.00 paid to ${A} in 2024 beyond what was declared (${over.paid}), 400.00 was declared on 2025-02-01 (${over.declared}), and the other 600.00 was returned on 2025-03-01 (${over.returned}), with 200.00 more. 2024's line 16d counted the 600.00 as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). The other 200.00 is owed back to them (a credit on ${PAYABLE}), not on line 3. ${TAIL}`,
+      ],
+      '600.00',
+    ]
+  );
+  t.end();
+});
+
+/** S from 2025-01-01, a C corporation before (as older books hold it); A paid 1,000 beyond on 2024-12-20, `back` returned 2025-02-01. */
+async function cYearReturned(
+  t: test.Test,
+  name: string,
+  back: number,
+  on: { electFrom?: string; paidOn?: string } = {}
+) {
+  await company(t, name);
+  await fyo.doc
+    .getNewDoc(ORGANIZATION_TYPE_CHANGE, {
+      effectiveFrom: on.electFrom ?? '2025-01-01',
+      fromType: 'c-corp',
+      toType: 's-corp',
+      approverId: 'Owner (synthetic)',
+      reason: 'elected S (synthetic)',
+      actionId: null,
+    })
+    .sync();
+  const paid = await post(on.paidOn ?? '2024-12-20', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const returned = await post('2025-02-01', [
+    ['Cash', back, 0],
+    [PAYABLE, 0, back, A],
+  ]);
+  return { paid, returned, r: await summary() };
+}
+const cItemOf = (r: Any) =>
+  r.forThePreparer.filter((x: Any) => x.item === 'c-year-dividend-returned');
+const C_TAIL =
+  "That year's Form 1120 counted it as a dividend (Schedule M-2 line 5a). It never entered the AAA, so it isn't on line 3.";
+const C_END =
+  "Its effect on accumulated earnings and profits (column (c)) and for the shareholder is the preparer's.";
+
+test('tools r171b (Product/UX answer-r171, S3): a C-year dividend returned in an S year: whole, part and over: an item on no AAA line; line 3 0.00', async (t) => {
+  const whole = await cYearReturned(
+    t,
+    'S Corp C Year Whole Inc (synthetic)',
+    1000
+  );
+  const part = await cYearReturned(
+    t,
+    'S Corp C Year Part Inc (synthetic)',
+    400
+  );
+  const over = await cYearReturned(
+    t,
+    'S Corp C Year Over Inc (synthetic)',
+    1200
+  );
+  const view = (x: Any) => [
+    cItemOf(x.r).map((i: Any) => [i.line, i.amount, i.note]),
+    returnedOf(x.r),
+    m2Line3(x.r),
+  ];
+  t.deepEqual(
+    [view(whole), view(part), view(over)],
+    [
+      [
+        [
+          [
+            'M-2 (c)',
+            '1000.00',
+            `${A} returned 1,000.00 on 2025-02-01 (${whole.returned}) of a payment made on 2024-12-20 (${whole.paid}) beyond what was declared, while the company was a C corporation. ${C_TAIL} ${C_END}`,
+          ],
+        ],
+        [],
+        '0.00',
+      ],
+      [
+        [
+          [
+            'M-2 (c)',
+            '400.00',
+            `${A} returned 400.00 on 2025-02-01 (${part.returned}) of a 1,000.00 payment made on 2024-12-20 (${part.paid}) beyond what was declared, while the company was a C corporation. ${C_TAIL} ${C_END}`,
+          ],
+        ],
+        [],
+        '0.00',
+      ],
+      [
+        [
+          [
+            'M-2 (c)',
+            '1000.00',
+            `${A} returned 1,000.00 on 2025-02-01 (${over.returned}) of a payment made on 2024-12-20 (${over.paid}) beyond what was declared, while the company was a C corporation. ${C_TAIL} The other 200.00 is owed back to them (a credit on ${PAYABLE}). ${C_END}`,
+          ],
+        ],
+        [],
+        '0.00',
+      ],
+    ],
+    'Product/UX’s words; no line 3 item; line 3 0.00'
+  );
+  t.end();
+});
+
+test('tools r171b (verifier-2 r171 S4-1): paid beyond on the election’s first day is an S-year payment: its return is on line 3, no C-year item', async (t) => {
+  const x = await cYearReturned(
+    t,
+    'S Corp Election Day Inc (synthetic)',
+    1000,
+    {
+      electFrom: '2024-01-01',
+      paidOn: '2024-01-01',
+    }
+  );
+  t.deepEqual(
+    [returnedOf(x.r).map((i: Any) => i.note), cItemOf(x.r), m2Line3(x.r)],
+    [
+      [
+        `The 1,000.00 paid to ${A} in 2024 beyond what was declared (${x.paid}) was returned on 2025-02-01 (${x.returned}). 2024's line 16d counted it as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). ${TAIL}`,
+      ],
+      [],
+      '1000.00',
+    ]
+  );
+  t.end();
+});
+
+test('tools r171c (Product/UX answer-r161; core2 r161 settlement by date): all 1,000.00 returned 08-01, then 600.00 declared 09-01: line 3 1,000.00, the whole item; the 600 a new declaration, not netted (still owed: listed, out of 16d until paid)', async (t) => {
+  await company(t, 'S Corp By Date Inc (synthetic)');
+  const paid = await post('2024-12-20', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const returned = await post('2025-08-01', [
+    ['Cash', 1000, 0],
+    [PAYABLE, 0, 1000, A],
+  ]);
+  await post('2025-09-01', [
+    [DIST, 600, 0],
+    [PAYABLE, 0, 600, A],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      returnedOf(r).map((x: Any) => x.note),
+      m2Line3(r),
+      r.scheduleK.find((l: Any) => l.line === '16d').amount,
+      r.k1.map((x: Any) => x.distributions),
+      r.forThePreparer
+        .filter((x: Any) => x.item.startsWith('distributions-declared'))
+        .map((x: Any) => [x.item, x.line, x.amount, x.note]),
+    ],
+    [
+      [
+        `The 1,000.00 paid to ${A} in 2024 beyond what was declared (${paid}) was returned on 2025-08-01 (${returned}). 2024's line 16d counted it as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). ${TAIL}`,
+      ],
+      '1000.00',
+      '0.00',
+      ['0.00', '0.00'],
+      [
+        [
+          'distributions-declared-not-paid',
+          'K 16d',
+          '600.00',
+          `Distributions declared to a payable and not paid, in cash or property, by the year's end (paid oldest first for each shareholder): ${A} 600.00 declared 2025-09-01. Not in this year's line 16d, on no K-1 and out of the AAA. Line 16d takes the distributions made in the year (Instructions for Form 1120-S (2025), https://www.irs.gov/instructions/i1120s, Line 16d; IRC §1368(a)), so they count in the year they're paid: the preparer's.`,
+        ],
+      ],
+    ],
+    'by date: the return takes the carry; the declaration is a new one, still owed'
+  );
+  t.end();
+});
+
+test('tools r171c (verifier-2 r171b S4-1; Product/UX words-r171b S4): three events read "A, B and C", as the 1120 (core2 r161)', async (t) => {
+  await company(t, 'S Corp Three Events Inc (synthetic)');
+  const paid = await post('2024-12-20', [
+    [PAYABLE, 1000, 0, A],
+    ['Cash', 0, 1000],
+  ]);
+  const declared = await post('2025-02-01', [
+    [DIST, 300, 0],
+    [PAYABLE, 0, 300, A],
+  ]);
+  const first = await post('2025-03-01', [
+    ['Cash', 300, 0],
+    [PAYABLE, 0, 300, A],
+  ]);
+  const second = await post('2025-04-01', [
+    ['Cash', 400, 0],
+    [PAYABLE, 0, 400, A],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [returnedOf(r).map((x: Any) => [x.amount, x.note]), m2Line3(r)],
+    [
+      [
+        [
+          '300.00',
+          `Of the 1,000.00 paid to ${A} in 2024 beyond what was declared (${paid}), 300.00 was declared on 2025-02-01 (${declared}), and 300.00 of the other 700.00 was returned on 2025-03-01 (${first}). 2024's line 16d counted the 300.00 as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). ${TAIL}`,
+        ],
+        [
+          '400.00',
+          `Of the 1,000.00 paid to ${A} in 2024 beyond what was declared (${paid}), 300.00 was declared on 2025-02-01 (${declared}), 300.00 of the other 700.00 was returned on 2025-03-01 (${first}) and the other 400.00 was returned on 2025-04-01 (${second}). 2024's line 16d counted the 400.00 as a distribution, so it's added back here, on Schedule M-2 line 3 (other additions). ${TAIL}`,
+        ],
+      ],
+      '700.00',
+    ],
+    'two events: "A, and B"; three: "A, B and C"'
   );
   t.end();
 });

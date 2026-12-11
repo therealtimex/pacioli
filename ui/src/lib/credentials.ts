@@ -114,6 +114,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'form-1120',
   // ui r161 (issue 101): Form 1120-S reads as Form 1120.
   'form-1120-s',
+  // ui r162 (issue 100 P5, tools r170): Form 1065 reads as Form 1120-S.
+  'form-1065',
   'gst-register',
   'budgets',
   'project-comparison',
@@ -330,6 +332,7 @@ const VIEW_WORDS: Record<string, string> = {
   'schedule-c-summary': 'nav.scheduleC',
   'form-1120-summary': 'nav.form1120',
   'form-1120s-summary': 'nav.form1120s',
+  'form-1065-summary': 'nav.form1065',
   'gst-register': 'nav.gst',
   bank: 'nav.bank',
   'stock-ledger': 'nav.stockLedger',

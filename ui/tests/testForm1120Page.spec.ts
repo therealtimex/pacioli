@@ -279,7 +279,7 @@ test('ui r159 1: the helpers: the year, the years, the refusals, the way of a di
       false,
       false,
       { form: 'Schedule C (Form 1040)', to: '/schedule-c' },
-      { form: 'Form 1065', to: null },
+      { form: 'Form 1065', to: '/form-1065' },
       null,
     ],
     'a US C corporation only; each other type’s return'
@@ -806,8 +806,8 @@ test('ui r159 8 (Q2, S3-1): the refusals in words', async (t) => {
   const partner = await typeWords('partnership');
   t.deepEqual(
     [partner.link, partner.text.includes('Form 1065')],
-    [null, true],
-    'a partnership: Form 1065, no page here'
+    ['/form-1065', true],
+    'a partnership: Form 1065, linked (ui r162)'
   );
   const unset = await typeWords(null);
   t.ok(

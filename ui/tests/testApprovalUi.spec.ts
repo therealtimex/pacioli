@@ -18936,6 +18936,7 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
                 !l.soleProprietor &&
                 !l.cCorporation &&
                 !l.sCorporation &&
+                !l.partnership &&
                 !l.household
             )
             .map((l) => l.to),
