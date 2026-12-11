@@ -1109,6 +1109,12 @@ export async function describeApproval(
      */
     checkPricing?: boolean;
     /**
+     * core r126 (#118): the year-end close stale check without the other
+     * posting checks, for the list (closeStaleness projects only a draft
+     * closing entry), so a stale close lists stale as its page reads.
+     */
+    checkClosing?: boolean;
+    /**
      * #87 S3-4: the requests for the same document and action, when the
      * caller has them (the list); else read here. Rows of another
      * document or action are passed over.
@@ -1118,6 +1124,7 @@ export async function describeApproval(
 ): Promise<ApprovalView> {
   const checkPosting = options.checkPosting ?? true;
   const checkPricing = checkPosting || options.checkPricing === true;
+  const checkClosing = checkPosting || options.checkClosing === true;
   let currentContentHash: string | null = null;
   let documentStatus: string | null = null;
   let current = false;
@@ -1180,7 +1187,7 @@ export async function describeApproval(
       pricingDependent(a.snapshot)
     )
       drift = await pricingDriftFacts(fyo, doc);
-    if (checkPosting && open && a.schemaName === ModelNameEnum.JournalEntry)
+    if (checkClosing && open && a.schemaName === ModelNameEnum.JournalEntry)
       closingStale = await closeStaleness(doc);
   }
 
