@@ -291,6 +291,9 @@ export interface EquityMovement {
 }
 
 type Settle = 'lcash' | 'lproperty' | 'open';
+type Weighed = Exclude<Kind, 'internal'> | Settle;
+/** core2 r145: the group of what a movement's entry gave itself. */
+const OWN_ROWS = '\u0001own';
 interface Chunk {
   date: string;
   party: string;
@@ -756,9 +759,22 @@ export async function equityMovements(
     type: string,
     name: string,
     side: 'debit' | 'credit',
-    party: string
+    party: string,
+    /** The movement's own amount, in cents. */
+    amount: bigint
   ) => {
     const by = new Map<Exclude<Kind, 'internal'> | Settle, bigint>();
+    // core2 r145 (Product/UX on tools r159, S2-1 rule 2): the same, by
+    // whom each part went to: the settling payment's party, else the
+    // declaration's (its payable line's; '' when it names none); OWN_ROWS
+    // for what the entry gave itself.
+    const groups = new Map<string, Map<Weighed, bigint>>();
+    const put = (p: string, k: Weighed, x: bigint) => {
+      by.set(k, (by.get(k) ?? 0n) + x);
+      const g = groups.get(p) ?? new Map<Weighed, bigint>();
+      g.set(k, (g.get(k) ?? 0n) + x);
+      groups.set(p, g);
+    };
     const entry = others.filter(
       (o) =>
         String(o.referenceType) === type &&
@@ -792,7 +808,27 @@ export async function equityMovements(
     const partyOf = (o: Record<string, unknown>) => (o.party as string) || '';
     const named = party ? liab.filter((o) => partyOf(o) === party) : [];
     const unnamed = party ? liab.filter((o) => !partyOf(o)) : [];
-    const use = named.length ? named : unnamed.length ? unnamed : liab;
+    const chosen = named.length ? named : unnamed.length ? unnamed : liab;
+    // core2 r145 (Product/UX on tools r159, S2-2): the payable lines are
+    // taken as written when they add up to the movement: all of them, else
+    // those on an account named for dividends or distributions payable,
+    // else those not on a trade payable or a tax account. Then nothing
+    // else in the entry pays it (a supplier's credit there is the
+    // supplier's, not part of the distribution). Otherwise, as before:
+    // apportioned with the entry's other rows.
+    const total = (os: Record<string, unknown>[]) =>
+      os.reduce((t, o) => t + gave(o), 0n);
+    const exact = [
+      chosen,
+      chosen.filter((o) => DISTRIBUTIONS_PAYABLE_WORDS.test(String(o.account))),
+      chosen.filter(
+        (o) =>
+          !['Payable', 'Tax'].includes(
+            chart.get(String(o.account))?.accountType ?? ''
+          )
+      ),
+    ].find((os) => os.length && side === 'debit' && total(os) === amount);
+    const use = exact ?? chosen;
     const seen = new Set<string>();
     for (const o of use) {
       const account = String(o.account);
@@ -800,13 +836,19 @@ export async function equityMovements(
       if (seen.has(key)) continue;
       seen.add(key);
       const d = plan.get(key);
-      const got: Map<Settle, bigint> = d?.got ?? new Map([['open', gave(o)]]);
-      for (const [k, x] of got) by.set(k, (by.get(k) ?? 0n) + x);
+      if (!d) {
+        put(partyOf(o), 'open', gave(o));
+        continue;
+      }
+      for (const { chunk, amount: x } of d.paid)
+        put(chunk.party || d.party, chunk.kind, x);
+      const open = d.got.get('open') ?? 0n;
+      if (open) put(d.party, 'open', open);
     }
     // core2 r141: what this entry's own settlements took from a row
     // didn't pay the movement.
     const took = new Map<string, bigint>();
-    for (const o of rowsOf) {
+    for (const o of exact ? [] : rowsOf) {
       if (declared(o)) continue;
       let w = gave(o);
       if (side === 'debit' && !isLiability(String(o.account))) {
@@ -817,12 +859,58 @@ export async function equityMovements(
         w -= x;
       }
       if (w <= 0n) continue;
-      const k = kindOfAccount(String(o.account));
-      by.set(k, (by.get(k) ?? 0n) + w);
+      put(OWN_ROWS, kindOfAccount(String(o.account)), w);
     }
-    return { any: entry.length > 0, by };
+    return { any: entry.length > 0, by, groups };
   };
   const out: EquityMovement[] = [];
+  /** One movement per kind of what `wb` weighs, splitting `amt`. */
+  const emit = (
+    wb: Map<Weighed, bigint>,
+    amt: bigint,
+    b: Omit<EquityMovement, 'amount' | 'kind' | 'settledBy'>
+  ) => {
+    const parts = new Map(splitByWeight(amt, wb, WEIGHT_ORDER));
+    const through = ['lcash', 'lproperty', 'open'].some((k) =>
+      wb.has(k as Settle)
+    );
+    const got = (k: Exclude<Kind, 'internal'> | Settle) => parts.get(k) ?? 0n;
+    for (const kind of KIND_ORDER) {
+      const part =
+        kind === 'cash'
+          ? got('cash') + got('lcash') + got('open')
+          : kind === 'property'
+          ? got('property') + got('lproperty')
+          : got(kind);
+      if (part === 0n) continue;
+      const via =
+        kind === 'cash'
+          ? got('lcash') + got('open')
+          : kind === 'property'
+          ? got('lproperty')
+          : 0n;
+      out.push({
+        ...b,
+        amount: fromCents(part),
+        kind,
+        ...(through && via !== 0n
+          ? {
+              // core2 r141 (verifier-2 r140 S3-2): what the entry gave
+              // itself counts too, so cash + property + open = amount.
+              settledBy: {
+                cash: fromCents(
+                  kind === 'cash' ? got('cash') + got('lcash') : 0n
+                ),
+                property: fromCents(
+                  kind === 'property' ? got('property') + got('lproperty') : 0n
+                ),
+                open: fromCents(kind === 'cash' ? got('open') : 0n),
+              },
+            }
+          : {}),
+      });
+    }
+  };
   for (const r of rows) {
     const type = String(r.referenceType);
     const name = String(r.referenceName);
@@ -853,7 +941,13 @@ export async function equityMovements(
       referenceType: type,
       referenceName: name,
     };
-    const { any, by } = weights(type, name, side, (r.party as string) || '');
+    const { any, by, groups } = weights(
+      type,
+      name,
+      side,
+      (r.party as string) || '',
+      amount
+    );
     if (!any) {
       out.push({ ...base, amount: fromCents(amount), kind: 'internal' });
       continue;
@@ -862,45 +956,35 @@ export async function equityMovements(
       out.push({ ...base, amount: fromCents(amount), kind: 'other' });
       continue;
     }
-    const parts = new Map(splitByWeight(amount, by, WEIGHT_ORDER));
-    const through = ['lcash', 'lproperty', 'open'].some((k) =>
-      by.has(k as Settle)
+    // core2 r145 (S2-1 rule 2): a movement naming no one whose payable
+    // parts went to two or more (the settling payment's party, else the
+    // payable line's) is split by them, the unnamed part first; what the
+    // entry gave itself is then its own, unnamed. With one, that one
+    // names the whole movement, as before.
+    const parties = [...groups.keys()]
+      .filter((p) => p !== OWN_ROWS)
+      .sort((a, b) => (!a ? -1 : !b ? 1 : a.localeCompare(b)));
+    if (base.party || parties.length <= 1) {
+      emit(by, amount, { ...base, party: base.party ?? (parties[0] || null) });
+      continue;
+    }
+    if (groups.has(OWN_ROWS)) parties.push(OWN_ROWS);
+    const totals = new Map(
+      parties.map((p) => [
+        p,
+        [...groups.get(p)!.values()].reduce((t, x) => t + x, 0n),
+      ])
     );
-    const got = (k: Exclude<Kind, 'internal'> | Settle) => parts.get(k) ?? 0n;
-    for (const kind of KIND_ORDER) {
-      const part =
-        kind === 'cash'
-          ? got('cash') + got('lcash') + got('open')
-          : kind === 'property'
-          ? got('property') + got('lproperty')
-          : got(kind);
-      if (part === 0n) continue;
-      const via =
-        kind === 'cash'
-          ? got('lcash') + got('open')
-          : kind === 'property'
-          ? got('lproperty')
-          : 0n;
-      out.push({
-        ...base,
-        amount: fromCents(part),
-        kind,
-        ...(through && via !== 0n
-          ? {
-              // core2 r141 (verifier-2 r140 S3-2): what the entry gave
-              // itself counts too, so cash + property + open = amount.
-              settledBy: {
-                cash: fromCents(
-                  kind === 'cash' ? got('cash') + got('lcash') : 0n
-                ),
-                property: fromCents(
-                  kind === 'property' ? got('property') + got('lproperty') : 0n
-                ),
-                open: fromCents(kind === 'cash' ? got('open') : 0n),
-              },
-            }
-          : {}),
-      });
+    const sum = [...totals.values()].reduce((t, x) => t + x, 0n);
+    const shares =
+      sum === amount ? totals : new Map(splitByWeight(amount, totals, parties));
+    for (const p of parties) {
+      const x = shares.get(p) ?? 0n;
+      if (x)
+        emit(groups.get(p)!, x, {
+          ...base,
+          party: p && p !== OWN_ROWS ? p : null,
+        });
     }
   }
   return out;
