@@ -944,6 +944,15 @@ test('core r109 (core-verify r69 S4-1): "on" is a provider and a start day: with
   t.end();
 });
 
+test('core r113 (words-r113 item 3, Product/UX Q3): the provider sentence says who sets the pair, with no tool name', async (t) => {
+  const { SYMBOL_CHECK_TEXT } = await import('models/einvoice/symbol');
+  t.equal(
+    SYMBOL_CHECK_TEXT,
+    'Check the template and series with your provider before invoices are approved. The owner sets them in Settings; while e-invoicing is off, the agent can set them too.'
+  );
+  t.end();
+});
+
 test('teardown', async (t) => {
   uninstallProvider('fake');
   t.pass('done');
