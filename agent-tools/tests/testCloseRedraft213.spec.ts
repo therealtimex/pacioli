@@ -668,9 +668,13 @@ test('agent r216 (lead’s A) (a) an approved year start in a stale VN close: th
     write(vn4, 'discard_draft', { schemaName: 'JournalEntry', name: other })
   );
   t.deepEqual(
-    [blocked?.code, blocked?.details?.draftCode],
-    ['CONFLICT', 'DRAFT_IN_APPROVAL'],
-    '(c) an approved draft that isn’t a close still blocks'
+    [
+      blocked?.code,
+      blocked?.details?.draftCode,
+      String(blocked?.message).includes('A pending one must be rejected first'),
+    ],
+    ['CONFLICT', 'DRAFT_IN_APPROVAL', true],
+    '(c) an approved draft that isn’t a close still blocks, its words as before (r217)'
   );
 
   const again = await closeNames(vn4);
@@ -789,6 +793,136 @@ test('agent r216b (verifier r169 S3-1): an approved batch of the four; a late sa
     await yearMoves(vn6, ['Income', 'Expense']),
     [],
     'the income and expense accounts are at zero for the year'
+  );
+  t.end();
+});
+
+const vn7 = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(vn7, __filename, { fiscalYear: 2026 });
+
+test('agent r217 (Product/UX words-r217 Q1), case 1: an approved batch and a late cost: revenue → 911 still posts, so its discard is refused with the way out (discard one of the others first); followed, the batch lapses and all four go; drafted fresh, posted', async (t) => {
+  const a = await vnBooks(vn7);
+  const first = await closeNames(vn7);
+  const [batch] = await request(vn7, first);
+  await decideReq(vn7, batch, 'approve');
+  await je(vn7, '2026-12-20', [
+    [a.cost, 300000, 0],
+    [a.cash, 0, 300000],
+  ]);
+  const e = await refused(
+    write(vn7, 'discard_draft', { schemaName: 'JournalEntry', name: first[0] })
+  );
+  const stale = first.slice(1);
+  t.deepEqual(
+    [e?.details?.draftCode, e?.details?.discardFirst, e?.message],
+    [
+      'DRAFT_IN_APPROVAL',
+      stale,
+      `JournalEntry ${first[0]} is in ${batch.id} (approved). ${stale[0]}, ${stale[1]} and ${stale[2]}, in the same batch, can't be posted now, so discard one of them first; that lapses ${batch.id}, and then the rest can be discarded. Nothing was deleted.`,
+    ],
+    'the costs entry, the result and the year start can’t post now: the way out, in order (Q1)'
+  );
+  const lapsed: Any[] = [];
+  for (const name of [...e.details.discardFirst, first[0]]) {
+    const out = await write(vn7, 'discard_draft', {
+      schemaName: 'JournalEntry',
+      name,
+    });
+    lapsed.push(...(out.lapsed ?? []));
+  }
+  t.deepEqual(
+    lapsed.map((l) => [l.id, l.closing]),
+    [[batch.id, true]],
+    'followed: the first discard lapses the batch; the rest, revenue → 911 included, go'
+  );
+  const again = await closeNames(vn7);
+  const [next] = await request(vn7, again);
+  await decideReq(vn7, next, 'approve');
+  t.equal(await post(vn7, [next], again), 4, 'drafted fresh; the batch posts');
+  t.deepEqual(
+    await yearMoves(vn7, ['Income', 'Expense']),
+    [],
+    'the year at zero'
+  );
+  t.end();
+});
+
+const vn8 = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(vn8, __filename, { fiscalYear: 2026 });
+
+test('agent r217 (Q2), case 2: revenue → 911 approved on its own, a late cost: its discard is refused, saying to post it and draft again; followed: it posts, the rest are discarded, the close drafts only what’s left, posted', async (t) => {
+  const a = await vnBooks(vn8);
+  const first = await closeNames(vn8);
+  const reqs = await request(vn8, first, true);
+  await decideReq(vn8, reqs[0], 'approve');
+  await je(vn8, '2026-12-20', [
+    [a.cost, 300000, 0],
+    [a.cash, 0, 300000],
+  ]);
+  for (const r of reqs.slice(1)) await decideReq(vn8, r, 'reject');
+  const e = await refused(
+    write(vn8, 'discard_draft', { schemaName: 'JournalEntry', name: first[0] })
+  );
+  t.deepEqual(
+    [e?.details?.draftCode, e?.details?.discardFirst, e?.message],
+    [
+      'DRAFT_IN_APPROVAL',
+      undefined,
+      `JournalEntry ${first[0]} is in ${reqs[0].id} (approved) and still posts as approved. Post it (submit_document), then draft the close again; that drafts only what's left. Nothing was deleted.`,
+    ],
+    'the way out: post it, then draft again (Q2)'
+  );
+  await write(vn8, 'submit_document', {
+    schemaName: 'JournalEntry',
+    name: first[0],
+  });
+  for (const name of first.slice(1))
+    await write(vn8, 'discard_draft', { schemaName: 'JournalEntry', name });
+  const again = await closeNames(vn8);
+  t.equal(
+    again.length,
+    3,
+    'drafted again: only what’s left (no revenue entry)'
+  );
+  const next = await request(vn8, again, true);
+  for (const r of next) await decideReq(vn8, r, 'approve');
+  t.equal(await post(vn8, next, again), 3, 'and posts');
+  t.deepEqual(
+    await yearMoves(vn8, ['Income', 'Expense']),
+    [],
+    'the year at zero'
+  );
+  t.end();
+});
+
+const vn9 = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(vn9, __filename, { fiscalYear: 2026 });
+
+test('agent r217: the way out lists only the batch’s drafts posting would refuse now: an ordinary draft in the same batch, which would post, isn’t named', async (t) => {
+  const a = await vnBooks(vn9);
+  const first = await closeNames(vn9);
+  const ordinary = await je(
+    vn9,
+    '2026-12-15',
+    [
+      [a.cost, 100000, 0],
+      [a.cash, 0, 100000],
+    ],
+    true
+  );
+  const [batch] = await request(vn9, [...first, ordinary]);
+  await decideReq(vn9, batch, 'approve');
+  await je(vn9, '2026-12-20', [
+    [a.cost, 300000, 0],
+    [a.cash, 0, 300000],
+  ]);
+  const e = await refused(
+    write(vn9, 'discard_draft', { schemaName: 'JournalEntry', name: first[0] })
+  );
+  t.deepEqual(
+    e?.details?.discardFirst,
+    first.slice(1),
+    'the three that can’t post now; not the ordinary draft'
   );
   t.end();
 });

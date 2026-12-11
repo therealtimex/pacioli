@@ -38,6 +38,7 @@ import {
   batchItemStates,
   getBatch,
   getBatchItem,
+  getBatchItems,
   rowsUnchanged,
 } from './batches';
 import { AgentToolError, toAgentToolError } from './errors';
@@ -45,6 +46,7 @@ import {
   assertClosingPostable,
   CLOSING_ENTRY_TYPE,
   ClosingError,
+  vnCloseDrafts,
 } from 'models/closing/yearEnd';
 import { currentOrigin, originOf } from './selfApproval';
 
@@ -265,6 +267,74 @@ export async function discardCovers(
     // block (as a stale one).
   }
   return out;
+}
+
+/**
+ * agent r217 (verifier r170 S4; Product/UX words-r217): the way out a
+ * year-end closing draft's DRAFT_IN_APPROVAL says, when only approved
+ * covers block it (a pending one is rejected first, as ever):
+ * - its approved batch holds another closing draft posting would refuse
+ *   now: discarding that one first lapses the batch (r216);
+ * - a Vietnamese close's draft under its own approved approval: it still
+ *   posts as approved; post it, and the close drafted again closes what's
+ *   left (core2 r166).
+ * Null otherwise: the refusal's words stay as they were.
+ */
+export async function closingWayOut(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  open: DiscardCovers,
+  named: string
+): Promise<{ words: string; discardFirst?: string[] } | null> {
+  if (schemaName !== 'JournalEntry') return null;
+  const doc = await fyo.doc.getDoc(schemaName, name);
+  if (doc.entryType !== CLOSING_ENTRY_TYPE) return null;
+  if (open.approvals.some((a) => a.status !== 'approved')) return null;
+  if (open.batches.some((b) => b.status !== 'approved')) return null;
+
+  if (open.batches.length === 1 && !open.approvals.length) {
+    const batch = open.batches[0].id;
+    const stale: string[] = [];
+    for (const i of await getBatchItems(fyo, batch)) {
+      if (i.name === open.batches[0].item || i.consumedAt) continue;
+      if (i.schemaName !== 'JournalEntry' || i.name === name) continue;
+      const row = (await fyo.db.getAllRaw(schemaName, {
+        fields: ['submitted', 'cancelled'],
+        filters: { name: i.name } as never,
+      })) as { submitted?: unknown; cancelled?: unknown }[];
+      if (!row.length || Number(row[0].submitted) || Number(row[0].cancelled))
+        continue;
+      if (await closingRefusal(fyo, schemaName, i.name)) stale.push(i.name);
+    }
+    if (!stale.length) return null;
+    const names =
+      stale.length === 1
+        ? stale[0]
+        : `${stale.slice(0, -1).join(', ')} and ${stale[stale.length - 1]}`;
+    // Product/UX words-r217 Q1: the batch can't post, so no "would post
+    // it"; the steps in order.
+    return {
+      words: `${schemaName} ${name} is in ${named}. ${names}, in the same batch, can't be posted now, so discard ${
+        stale.length === 1 ? stale[0] : 'one of them'
+      } first; that lapses ${batch}, and then ${
+        stale.length === 1 ? name : 'the rest'
+      } can be discarded. Nothing was deleted.`,
+      discardFirst: stale,
+    };
+  }
+
+  if (
+    open.approvals.length === 1 &&
+    !open.batches.length &&
+    (await vnCloseDrafts(doc))
+  )
+    // Q2: post it, don't ask (the owner approved exactly this). Only
+    // here: posting's closing checks take it now (else it lapsed, r216).
+    return {
+      words: `${schemaName} ${name} is in ${named} and still posts as approved. Post it (submit_document), then draft the close again; that drafts only what's left. Nothing was deleted.`,
+    };
+  return null;
 }
 
 /** At the discard, in its transaction: each lapsing approval or batch lapses. */
