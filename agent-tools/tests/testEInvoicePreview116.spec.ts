@@ -22,6 +22,8 @@ import { resolveSetupWizardOptions, NewCompanyOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import * as symbolModule from 'models/einvoice/symbol';
 import { handleApprovalsRequest } from '../approverHttp';
+import * as statusTools from '../tools/einvoice';
+import { setEInvoiceSettingsTool } from '../tools/einvoiceSettings';
 import * as settingsModule from '../einvoiceSettings';
 import { setupVnTestFyo } from './vnFixture';
 
@@ -318,6 +320,41 @@ test('r113c’s November pin (core-verify r77 S4-1): symbolNext only in the comp
     [null, null, '1C27TAA'],
     'mid- and late November: none; December: 1C27TAA'
   );
+  t.end();
+});
+
+test('core r116b (the lead, Product/UX r81 S4-4): the e-invoice words cite Circular 91/2026 without an article until its signed text is read', async (t) => {
+  const tools = statusTools as Any;
+  const texts: [string, string][] = [
+    ...Object.entries(sym.SYMBOL_ISSUE_TEXT as Record<string, string>).map(
+      ([k, v]) => [`issue ${k}`, v] as [string, string]
+    ),
+    ['two faults', sym.symbolIssueText(['template', 'seriesLength'])],
+    ['two missing', sym.symbolIssueText(['templateMissing', 'seriesLength'])],
+    ['the check', sym.SYMBOL_CHECK_TEXT],
+    ['get_einvoice_status', tools.getEInvoiceStatusTool.description],
+    ['preview_einvoice', tools.previewEInvoiceTool.description],
+    ['set_einvoice_settings', setEInvoiceSettingsTool.description],
+  ];
+  await setSettings({ einvoiceProvider: 'fake', einvoiceFrom: '2026-05-01' });
+  for (const values of [
+    { einvoiceTemplate: '0', einvoiceSeries: 'CTAA' },
+    { einvoiceTemplate: '1', einvoiceSeries: 'CTAAAAA' },
+    { einvoiceTemplate: null, einvoiceSeries: null },
+  ]) {
+    const refused = await setSettings(values).then(
+      () => '',
+      (e: Error) => e.message
+    );
+    texts.push([`the save of ${JSON.stringify(values)}`, refused]);
+  }
+  await off();
+  for (const [what, text] of texts) {
+    t.ok(
+      /Circular 91\/2026/.test(text) && !/Circular 91\/2026,? Art/.test(text),
+      `${what}: cites Circular 91/2026, no article`
+    );
+  }
   t.end();
 });
 
