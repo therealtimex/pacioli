@@ -133,12 +133,34 @@ function distWords(d: Form1120S['scheduleM2']['distributions'][number]) {
 
 /* ---- for the preparer ---- */
 const preparerKey = (item: string) => `f1120s.preparer.${item}`;
-const preparerTitle = (p: { item: string; line: string }) => {
+/**
+ * ui r163 (Product/UX, the preparer titles): every item the view can send
+ * has a title (pinned against the view's source); one it adds later shows
+ * its id, never its line twice.
+ */
+const preparerTitle = (p: { item: string }) => {
   const w = t(preparerKey(p.item));
-  return w === preparerKey(p.item) ? p.line : w;
+  return w === preparerKey(p.item) ? p.item : w;
 };
-/** "K 16d" → "Schedule K, line 16d: …"; "20" → "Line 20: …". */
+/**
+ * "K 16d" → "Schedule K, line 16d: …"; "20" → "Line 20: …"; ui r163
+ * (Product/UX S4): "M-2 (a) 3" → "Schedule M-2, line 3: …", "M-2 (c)" →
+ * "Schedule M-2, column (c): …".
+ */
 function onPlace(place: string, amount: string) {
+  const m2 = /^M-2 \(([a-d])\)(?: ([0-9a-z]+))?$/.exec(place);
+  if (m2)
+    return m2[2]
+      ? t('f1120.onScheduleLine', {
+          schedule: 'Schedule M-2',
+          line: m2[2],
+          amount,
+        })
+      : t('f1120.onScheduleColumn', {
+          schedule: 'Schedule M-2',
+          column: m2[1],
+          amount,
+        });
   const m = /^(K|L) ([0-9a-z/, ]+)$/.exec(place);
   if (m)
     return t('f1120.onScheduleLine', {
@@ -686,10 +708,28 @@ function onPlace(place: string, amount: string) {
       </p>
     </section>
 
-    <section v-if="f.k1.length" class="space-y-2" data-test="form-1120-s-k1">
+    <!--
+      ui r163b: k1 is null while the year's shareholders aren't all recorded:
+      our line (words-r163b Q1), then the view's k1Note, in English, once.
+    -->
+    <section
+      v-if="f.k1 === null || f.k1.length"
+      class="space-y-2"
+      data-test="form-1120-s-k1"
+    >
       <h2 class="text-lg font-semibold">{{ t('f1120s.k1Title') }}</h2>
+      <div v-if="f.k1 === null" data-test="form-1120-s-k1-none">
+        <p class="text-sm">{{ t('f1120s.k1None') }}</p>
+        <p
+          class="text-xs text-text-muted wrap-anywhere"
+          lang="en"
+          data-test="form-1120-s-k1-why"
+        >
+          {{ f.k1Note }}
+        </p>
+      </div>
       <Card
-        v-for="k in f.k1"
+        v-for="k in f.k1 ?? []"
         :key="k.shareholder"
         as="div"
         class="p-3 sm:p-4 space-y-1"
@@ -718,6 +758,7 @@ function onPlace(place: string, amount: string) {
         </p>
       </Card>
       <p
+        v-if="f.k1 !== null"
         class="text-xs text-text-muted wrap-anywhere"
         lang="en"
         data-test="form-1120-s-k1-note"
@@ -729,7 +770,7 @@ function onPlace(place: string, amount: string) {
     <section class="space-y-1" data-test="form-1120-s-preparer">
       <h2 class="text-lg font-semibold">{{ t('scheduleC.preparerTitle') }}</h2>
       <ul class="list-disc space-y-1 pl-5 text-sm">
-        <li v-for="p in f.forThePreparer" :key="p.item" :data-item="p.item">
+        <li v-for="(p, n) in f.forThePreparer" :key="n" :data-item="p.item">
           <span class="font-semibold">{{ preparerTitle(p) }}</span>
           <template v-if="p.amount !== null">
             · {{ onPlace(p.line, money(p.amount)) }}

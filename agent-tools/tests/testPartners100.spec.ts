@@ -720,6 +720,33 @@ test('the owner’s surface: GET and POST /api/approvals/settings; get_partners 
     SPLIT_METHOD_NOTE_MODELS,
     'one text: the close (P2) reads the same constant from models/'
   );
+  // core r123 (words-r123, Product/UX OK): each change carries its partners
+  // as "Partners today" has them, and who it ended, so the card words it.
+  const g = 'general';
+  const row = (party: string, partnerType: string, pct: string) => ({
+    party,
+    partnerType,
+    profitPercent: pct,
+    lossPercent: pct,
+  });
+  t.deepEqual(
+    view.changes.map((c: Any) => [c.effectiveFrom, c.partners, c.left]),
+    [
+      [
+        '2025-12-01',
+        [row(A, g, '50%'), row(C, 'limited', '50%')],
+        [{ party: B, lastDay: '2025-11-30' }],
+      ],
+      [
+        '2025-11-01',
+        [row(A, g, '33.34%'), row(B, g, '33.33%'), row(C, 'limited', '33.33%')],
+        [],
+      ],
+      ['2025-07-01', [row(A, g, '50%'), row(B, g, '50%')], []],
+      ['2025-01-01', [row(A, g, '60%'), row(B, g, '40%')], []],
+    ],
+    'each change: its partners and who it ended (core r123)'
+  );
   t.equal(view.changes[0].withdrawable, true, 'the latest is withdrawable');
   t.ok(
     view.changes.slice(1).every((c: Any) => c.withdrawable === false),

@@ -143,7 +143,11 @@ export interface Form1120S {
     M3?: 'required' | 'notRequired';
     limits?: ({ id: string; amount: string } & Record<string, unknown>)[];
   } & Record<string, unknown>;
-  k1: Form1120SK1[];
+  /**
+   * null while the year's shareholders aren't all recorded (the view's
+   * k1Note says why; ui r163b, verifier's milestone S2).
+   */
+  k1: Form1120SK1[] | null;
   k1Note: string;
   checks: Form1120SCheck[];
   forThePreparer: Form1120['forThePreparer'];

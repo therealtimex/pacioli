@@ -15,6 +15,7 @@
 import { Fyo } from 'fyo';
 import { foreignInvoicesNotRevalued } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { getPeriodLock } from 'models/closing/periodLock';
+import { fiscalYearOf } from 'models/fiscalYear';
 import {
   closingEntryNames,
   closingPack,
@@ -226,7 +227,7 @@ export const getPeriodCloseCheckTool: ReadTool = {
   name: 'get_period_close_check',
   kind: 'read',
   description:
-    "Before a period is closed (locked): what is still open in fromDate..toDate (both inclusive). `drafts`: unposted sales and purchase invoices, payments and journal entries dated in it. `openApprovals`: single approvals and approval batches still pending, or approved and not posted yet, for documents dated in it. `unreconciledBankLines`: statement lines dated in it not reconciled yet (Unreconciled or Drafted). `trialBalance`: whether the ledger balances for the period, as posted (`balanced`), with get_trial_balance's totals as it shows them (an Opening Entry that starts the books on fromDate in the opening, not the period) and, when there is one, `openingEntries`, those entries ({ name, date }); the check and what closing drafts don't depend on that split. `lock`: the books are closed up to `lockDate` (null: not locked), and the last change. When toDate is a fiscal year's last day, `yearEnd` gives its posted closing entries and closing drafts, and `foreignInvoicesNotRevalued`: the open foreign-currency invoices at that day that no revaluation of invoices dated that day has covered yet (schemaName, name, party, currency, owed in its currency), a reminder to run create_draft_revaluation { invoices: true } before the documents dated after it (it does not change `ready`). `ready` is true when nothing is open and the trial balance balances. Lists give at most 500 entries each; the counts are complete. Read-only. Order of the year end: post everything dated in the year, revalue (create_draft_revaluation, with invoices: true for open foreign invoices) before posting documents dated after the year end that settle them, check, close (create_draft_closing_entries), then the approver locks.",
+    "Before a period is closed (locked): what is still open in fromDate..toDate (both inclusive). `drafts`: unposted sales and purchase invoices, payments and journal entries dated in it. `openApprovals`: single approvals and approval batches still pending, or approved and not posted yet, for documents dated in it. `unreconciledBankLines`: statement lines dated in it not reconciled yet (Unreconciled or Drafted). `trialBalance`: whether the ledger balances for the period, as posted (`balanced`), with get_trial_balance's totals as it shows them (an Opening Entry that starts the books on fromDate in the opening, not the period) and, when there is one, `openingEntries`, those entries ({ name, date }); the check and what closing drafts don't depend on that split. `lock`: the books are closed up to `lockDate` (null: not locked), and the last change. When toDate is a fiscal year's last day, `yearEnd` gives the year (`fiscalYearStart`, `fiscalYearEnd`; `otherLength: true` when it is a first fiscal year that isn't 12 months, named by both dates), its posted closing entries and closing drafts, and `foreignInvoicesNotRevalued`: the open foreign-currency invoices at that day that no revaluation of invoices dated that day has covered yet (schemaName, name, party, currency, owed in its currency), a reminder to run create_draft_revaluation { invoices: true } before the documents dated after it (it does not change `ready`). `ready` is true when nothing is open and the trial balance balances. Lists give at most 500 entries each; the counts are complete. Read-only. Order of the year end: post everything dated in the year, revalue (create_draft_revaluation, with invoices: true for open foreign invoices) before posting documents dated after the year end that settle them, check, close (create_draft_closing_entries), then the approver locks.",
   input: checkInput,
   async run(ctx, args: InferShape<typeof checkInput.shape>) {
     const { fyo } = ctx;
@@ -248,9 +249,14 @@ export const getPeriodCloseCheckTool: ReadTool = {
       })) as Record<string, unknown> | null,
     };
     const lock = await getPeriodLock(fyo);
+    const fiscalYear = await fiscalYearOf(fyo, args.toDate);
     const yearEnd = (await isFiscalYearEnd(fyo, args.toDate))
       ? {
+          // core2 r164: the year by both dates; otherLength only for a
+          // first year that isn't 12 months (the page names it by both).
+          fiscalYearStart: fiscalYear.start,
           fiscalYearEnd: args.toDate,
+          ...(fiscalYear.otherLength ? { otherLength: true } : {}),
           closingEntries: await closingEntryNames(fyo, { date: args.toDate }),
           closingDrafts: await closingEntryNames(fyo, {
             date: args.toDate,

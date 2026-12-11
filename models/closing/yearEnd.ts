@@ -189,19 +189,6 @@ const PL_ROOTS = ['Income', 'Expense'];
 /* Fiscal year                                                         */
 /* ------------------------------------------------------------------ */
 
-/**
- * The fiscal year's first month and day (MM-DD). tools r145 (core-dev's
- * S4 on 116-1): exported, the one definition models/organizationType's
- * fiscalYearStartOn reads too.
- */
-export async function fiscalYearStartMonthDay(fyo: Fyo): Promise<string> {
-  const value = await fyo.getValue(
-    ModelNameEnum.AccountingSettings,
-    'fiscalYearStart'
-  );
-  return calendarDateString(value)?.slice(5) ?? '01-01';
-}
-
 const addDays = (date: string, days: number) => {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
@@ -221,10 +208,14 @@ export async function fiscalYearEndingOn(
   toDate: string
 ): Promise<{ fromDate: string; toDate: string }> {
   if (!(await isFiscalYearEnd(fyo, toDate))) {
-    const md = await fiscalYearStartMonthDay(fyo);
+    // core2 r164 (Product/UX words-core2-r164 W1): the year that holds the
+    // day, by both dates, and its end; "first" for a first year that isn't
+    // 12 months.
+    const fy = await fiscalYearOf(fyo, toDate);
+    const year = fy.otherLength ? 'the first fiscal year,' : 'the fiscal year';
     throw new ClosingError(
       'CLOSING_DATE_NOT_YEAR_END',
-      `${toDate} is not the last day of a fiscal year: the company's year starts on ${md} (MM-DD), so it ends the day before.`,
+      `${toDate} isn't the last day of a fiscal year: it's in ${year} ${fy.start} – ${fy.end}, which ends on ${fy.end}.`,
       { field: 'toDate' }
     );
   }
@@ -1354,11 +1345,13 @@ export async function planYearStartOnly(
 }
 
 /**
- * The year start of the fiscal year starting in calendar year `year` (its
- * first day by the company's fiscal year start): 4212's balance before that
- * day, with the posted year starts of that day; null on any chart but a
- * Vietnamese 421 one, and when the balance is zero and none is posted. For
- * an opening (agent r186's TT200 opening): the same rule.
+ * The year start of the fiscal year starting in calendar year `year`:
+ * 4212's balance before its first day, with the posted year starts of that
+ * day; null on any chart but a Vietnamese 421 one, when no fiscal year
+ * starts in `year` (core2 r164: the year after a first year that runs into
+ * the next calendar year, models/fiscalYear), and when the balance is zero
+ * and none is posted. For an opening (agent r186's TT200 opening): the
+ * same rule.
  */
 export async function yearStartTransfer(
   fyo: Fyo,
@@ -1373,7 +1366,9 @@ export async function yearStartTransfer(
 } | null> {
   const ys = await yearStartAccounts(fyo);
   if (!ys) return null;
-  const date = `${year}-${await fiscalYearStartMonthDay(fyo)}`;
+  // The fiscal year holding the year's last day starts in it, or none does.
+  const date = (await fiscalYearOf(fyo, `${year}-12-31`)).start;
+  if (Number(date.slice(0, 4)) !== year) return null;
   const posted = await yearStartEntryNames(fyo, { date });
   // Before that day: a posted year start is dated on it, so not in it.
   const amount = await balanceBefore(fyo, ys.from.name, date);

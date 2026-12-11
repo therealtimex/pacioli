@@ -20,7 +20,18 @@ const LONG: Form1120S = {
       amount: '987654321.00',
     },
   ],
-  k1: [{ ...FORM_1120S_CORP.k1[0], shareholder: LONG_WORD }],
+  k1: [{ ...FORM_1120S_CORP.k1![0], shareholder: LONG_WORD }],
+};
+
+/**
+ * ui r163b: the year's shareholders not all recorded: no K-1s, the view's
+ * sentence in their place (the view sends k1: null).
+ */
+const NO_K1: Form1120S = {
+  ...FORM_1120S_CORP,
+  k1: null,
+  k1Note:
+    'No shareholders are recorded for this year: the owner records them in Settings; the K-1s come then.',
 };
 
 export default defineEntry({
@@ -50,6 +61,13 @@ export default defineEntry({
       kind: 'other',
       label: 'Nothing to check: the checks section is hidden',
       render: () => sheet(NO_CHECKS),
+    },
+    {
+      id: 'no-k1',
+      kind: 'other',
+      label:
+        'The year’s shareholders not all recorded: no K-1s, the view’s sentence in their place',
+      render: () => sheet(NO_K1),
     },
     {
       id: 'long',
