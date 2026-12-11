@@ -1566,7 +1566,21 @@ test('GET /api/view/form-1120s-summary, as the Form 1120’s (tools r154, the le
             reason: 'r178 test',
           }
         );
-        return view(E, { taxYear: '2025' }, made.token);
+        const res = await view(E, { taxYear: '2025' }, made.token);
+        // tools r179 (verifier-2 r178 S4-1, #95): recorded as the viewer's
+        // read, which the owner key's never is.
+        const reads = (await E.db.getAllRaw('CredentialRead', {
+          fields: ['credential', 'credentialKind', 'route'],
+          filters: { route: 'form-1120s-summary' },
+        })) as Any[];
+        return {
+          ...res,
+          reads: reads.map((r) => [
+            r.credential === made.credential.id,
+            r.credentialKind,
+            r.route,
+          ]),
+        };
       }
     );
     t.deepEqual(
@@ -1579,6 +1593,7 @@ test('GET /api/view/form-1120s-summary, as the Form 1120’s (tools r154, the le
         [agent.status, agent.payload.code],
         none.status,
         [asViewer.status ?? 200, asViewer.payload],
+        asViewer.reads,
         [bad.status, bad.payload.details?.field],
         [c.status, c.payload.details?.reason],
         (VIEW_ROUTES as readonly string[]).includes('form-1120s-summary'),
@@ -1593,6 +1608,7 @@ test('GET /api/view/form-1120s-summary, as the Form 1120’s (tools r154, the le
         [403, 'FORBIDDEN'],
         401,
         [200, json.payload],
+        [[true, 'viewer', 'form-1120s-summary']],
         [400, 'taxYear'],
         [422, 'FORM_1120S_NOT_AN_S_CORPORATION'],
         true,
