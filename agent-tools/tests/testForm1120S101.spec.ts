@@ -2030,7 +2030,11 @@ test('tools r173 (Product/UX words-r163b Q2, PRODUCTUX-r172.md S2): the days no 
         null,
         `From 2025-01-01 to 2025-01-31 and from 2025-06-01 to 2025-06-10 (41 days), ${TAIL}`,
       ],
-      [null, `On 2025-01-01 (1 day), ${TAIL}`],
+      [
+        null,
+        // tools r173b (Product/UX r173 S4): one day is "that day".
+        "On 2025-01-01 (1 day), no shareholder held shares, so that day's part would go to no one. The owner records the shareholders for that day in Settings. The K-1s come when every day of the year has its shareholders recorded.",
+      ],
     ],
     'the runs themselves, not the year (it read "On 31 day(s) from 2025-01-01 to 2025-12-31")'
   );

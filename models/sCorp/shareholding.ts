@@ -371,7 +371,12 @@ function daysWithoutWords(stretches: ShareDaysOver['stretches']): string {
   const days = runs.reduce((t, r) => t + r.days, 0);
   return `${joined.charAt(0).toUpperCase()}${joined.slice(1)} (${days} ${
     days === 1 ? 'day' : 'days'
-  }), no shareholder held shares, so those days' part would go to no one. The owner records the shareholders for those days in Settings.`;
+  }), no shareholder held shares, so ${
+    // tools r173b (Product/UX r173 S4): one day is "that day".
+    days === 1 ? "that day's" : "those days'"
+  } part would go to no one. The owner records the shareholders for ${
+    days === 1 ? 'that day' : 'those days'
+  } in Settings.`;
 }
 
 /**
