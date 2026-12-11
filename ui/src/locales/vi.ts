@@ -326,12 +326,17 @@ export default language({
       'Ở trạng thái này, bản nháp sẽ bị từ chối khi ghi sổ.',
     'signedPosting.pricing':
       'Các dòng vẫn như cũ, nhưng giá hoặc phần đổi điểm thưởng đã thay đổi kể từ khi yêu cầu: {why}. Phê duyệt này đã cũ: hãy yêu cầu agent cập nhật bản nháp và xin duyệt lại.',
+    'signedPosting.closingTitle': 'Bút toán kết chuyển này đã lỗi thời.',
+    'signedPosting.closingWayOut': 'Hãy từ chối, và agent của bạn sẽ lập lại bút toán kết chuyển.',
+    'signedPosting.closingApprovedTitle': 'Bút toán kết chuyển này sẽ không được ghi sổ.',
+    'signedPosting.closingApprovedWayOut': 'Agent của bạn sẽ bỏ bản nháp này và lập lại, để bạn duyệt.',
     'batch.itemState.missing': 'đã bị xóa',
     'batch.itemState.cancelled': 'đã hủy',
     'batch.itemState.submitted': 'đã ghi sổ',
     'batch.itemState.changed': 'đã thay đổi kể từ khi yêu cầu',
     'batch.itemState.postsDifferently': 'ghi sổ khác với khi duyệt',
     'batch.itemState.pricingChanged': 'giá đã thay đổi',
+    'batch.itemState.closeOutOfDate': 'bút toán kết chuyển đã lỗi thời',
     'drift.rule.gone': 'chính sách giá {rule} cho {item} không còn nữa',
     'drift.rule.off': 'chính sách giá {rule} cho {item} đã bị tắt',
     'drift.rule.couponOnly':
@@ -510,6 +515,8 @@ export default language({
     'batch.partial': 'Tóm tắt một phần',
     'batch.notCurrent':
       '{count} chứng từ đã thay đổi sau yêu cầu. Phê duyệt sẽ bị từ chối; hãy yêu cầu agent gửi lại.',
+    'batch.closesStale': 'Bút toán kết chuyển đã lỗi thời: {count}.',
+    'batch.closesStaleWayOut': 'Hãy từ chối lô này, và agent của bạn sẽ lập lại bút toán kết chuyển.',
     'batch.unbalancedDocs':
       '{count} chứng từ không cân khi ghi sổ. Sổ cái sẽ từ chối chúng. Hãy từ chối lô và yêu cầu agent sửa.',
     'batch.docList': 'Chứng từ theo thứ tự ghi sổ',
@@ -768,6 +775,7 @@ export default language({
     'block.stale': 'chứng từ đã thay đổi sau yêu cầu',
     'block.pricingDrift':
       'giá hoặc phần đổi điểm thưởng đã thay đổi kể từ khi yêu cầu',
+    'block.closingStale': 'bút toán kết chuyển cuối năm đã lỗi thời',
 
     // Read-only views (WP5)
     'nav.home': 'Tổng quan',
@@ -791,8 +799,7 @@ export default language({
     'pl.compare.none': 'Không so sánh',
     'pl.compare.previousPeriod': 'Kỳ trước',
     'pl.compare.previousYear': 'Năm trước',
-    'pl.compareRange':
-      'Kỳ so sánh: {from} đến {to}, các kỳ theo máy chủ trả về.',
+    'pl.compareRange': 'Kỳ so sánh: {from} đến {to}.',
     'cmp.firstYearBefore': 'Năm trước là năm tài chính đầu tiên, {start} – {end}: {length}, không phải 12 tháng, nên hai cột bao gồm những khoảng thời gian dài ngắn khác nhau.',
     'cmp.noEarlierYear': 'Sổ sách này không có năm nào trước đó để so sánh.',
     'cmp.monthsAndDays': '{months} {days}',

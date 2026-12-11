@@ -233,6 +233,8 @@ export interface Batch {
     status: string;
     /** #86: with status `pricing changed`, why. */
     pricingDrift?: string[];
+    /** core r125b: with status `close out of date`, why. */
+    closingStale?: ClosingStale;
     /** #86 S3-5: the same, as facts worded per language (driftWords). */
     pricingDriftFacts?: DriftFact[];
   }[];
@@ -331,6 +333,11 @@ export interface Approval {
    * (a pricing rule, coupon or loyalty program changed, switched off or
    * used up); the server's words. The approval is then `stale`.
    */
+  /**
+   * core r125 (issue 118): a year-end close that posting would refuse as stale:
+   * the code and the server's English clause ("since it was drafted, …").
+   */
+  closingStale?: ClosingStale;
   pricingDrift?: string[];
   /** #86 S3-5 (Product/UX r168): the same, as facts (driftWords). */
   pricingDriftFacts?: DriftFact[];
@@ -532,14 +539,24 @@ export function signedPostingState(
     | 'documentStatus'
     | 'current'
     | 'pricingDrift'
+    | 'closingStale'
   >
-): 'none' | 'notRecorded' | 'differs' | 'pricing' | 'same' | 'signed' {
+):
+  | 'none'
+  | 'notRecorded'
+  | 'differs'
+  | 'pricing'
+  | 'closing'
+  | 'same'
+  | 'signed' {
   // A cancel reverses what posted; #53's confirm posts nothing.
   if (a.action === 'cancel' || a.action === 'confirm') return 'none';
   if (!a.posting) return 'notRecorded';
   if (a.postsDifferently) return 'differs';
   // #86: never "still posts exactly this" for a draft posting would refuse.
   if (a.pricingDrift?.length) return 'pricing';
+  // core r125 (issue 118): nor for a year-end close gone out of date.
+  if (a.closingStale) return 'closing';
   // The server compares only a current, unposted draft's posting.
   return a.postingChecked &&
     !a.posted &&
@@ -729,12 +746,33 @@ export function disabledWarning(
 }
 
 /** i18n keys of the reasons Approve is not offered (Reject stays possible). */
+/** core r125 (issue 118): why a year-end close would be refused as stale. */
+export interface ClosingStale {
+  code: string;
+  /** The server's English clause, "since it was drafted, …". */
+  since: string;
+}
+/** A batch's not-current items that changed (not a close out of date). */
+export const changedItems = (b: Pick<Batch, 'notCurrent'>) =>
+  (b.notCurrent ?? []).filter((n) => !n.closingStale);
+/** A batch's year-end closes out of date (core r125b). */
+export const staleCloses = (b: Pick<Batch, 'notCurrent'>) =>
+  (b.notCurrent ?? []).filter((n) => n.closingStale);
+/** "Since it was drafted, …." : the server's clause as a sentence. */
+export const sinceSentence = (since: string) =>
+  `${since.charAt(0).toUpperCase()}${since.slice(1)}${
+    /[.!?]$/.test(since) ? '' : '.'
+  }`;
+
 export function batchApproveBlockers(batch: Batch): string[] {
   const out: string[] = [];
   if (!batch.integrity?.ok) out.push('block.integrity');
   if (batch.effectiveStatus === 'invalid' && batch.integrity?.ok)
     out.push('block.invalid');
-  if (batch.notCurrent?.length) out.push('block.notCurrent');
+  // ui r166 (Product/UX r125 S2): a close out of date is not "changed
+  // since the request"; it has its own words and way out.
+  if (changedItems(batch).length) out.push('block.notCurrent');
+  if (staleCloses(batch).length) out.push('block.closingStale');
   // r45: approving is refused (ACCOUNT_DISABLED) while it posts to one.
   if (batch.status === 'pending' && batch.postsToDisabled?.length)
     out.push('block.postsToDisabled');
@@ -751,6 +789,8 @@ export function approvalApproveBlockers(a: Approval): string[] {
   // #86: approving is refused (APPROVAL_STALE) while posting would refuse it.
   if (a.status === 'pending' && a.pricingDrift?.length)
     out.push('block.pricingDrift');
+  // core r125 (issue 118): approving is refused while the close is out of date.
+  if (a.status === 'pending' && a.closingStale) out.push('block.closingStale');
   if (a.status === 'pending' && a.postsToDisabled?.length)
     out.push('block.postsToDisabled');
   if (approvalImbalance(a)) out.push('block.unbalancedDoc');
@@ -864,6 +904,8 @@ export interface ListRow {
    * list's cheap check, the same as the detail's), so approving would be refused.
    */
   notCurrent: number;
+  /** ui r166: a pending batch's year-end closes out of date (core r125b). */
+  closesStale: number;
   /** Its draft was discarded after a refused submit: it posts nothing. */
   lapsed: boolean;
   /** #87 S3-4: a newer request for the same document (singles only). */
@@ -894,7 +936,8 @@ export function batchRow(b: Batch): ListRow {
     effectiveStatus: b.effectiveStatus,
     decision: b.decision,
     flags,
-    notCurrent: b.status === 'pending' ? b.notCurrent?.length ?? 0 : 0,
+    notCurrent: b.status === 'pending' ? changedItems(b).length : 0,
+    closesStale: b.status === 'pending' ? staleCloses(b).length : 0,
     lapsed: isLapsed(b),
     askedAgainAs: null,
   };
@@ -930,6 +973,7 @@ export function approvalRow(a: Approval): ListRow {
     decision: a.decision,
     flags,
     notCurrent: 0,
+    closesStale: 0,
     lapsed: isLapsed(a),
     askedAgainAs: a.askedAgainAs ?? null,
   };

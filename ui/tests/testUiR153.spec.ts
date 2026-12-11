@@ -819,6 +819,334 @@ test('ui r164 (the r162 as-built follow-up): a business-rule refusal of a decisi
   t.end();
 });
 
+/* ui r166 (core r125/r125b, #118; Product/UX words-r125, words-r166, r125 S2) */
+const SINCE =
+  'since it was drafted, entries in the year 2025-01-01 – 2025-12-31 were posted or cancelled, and Sales for the year now comes to 300,350.00, but the close moves 300,000.00 from it';
+const STALE = { code: 'CLOSING_ENTRY_STALE', since: SINCE };
+const SINCE_SENTENCE = `S${SINCE.slice(1)}.`;
+const POSTING = {
+  posting: [
+    { account: 'Sales', party: null, debit: '300000.00', credit: '0.00' },
+    {
+      account: 'Retained Earnings',
+      party: null,
+      debit: '0.00',
+      credit: '300000.00',
+    },
+  ],
+  postsDifferently: null,
+  postingChecked: true,
+};
+const flatText = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+
+test('ui r166 1: the lib: a stale close is its own state, never “same”; Approve withheld while pending; in a batch, not “changed” but its own count', async (t) => {
+  const v = await import('../src/lib/view');
+  const a = single({ ...POSTING, name: 'JV-1012' });
+  const stale = { ...a, effectiveStatus: 'stale', closingStale: STALE };
+  t.deepEqual(
+    [
+      v.signedPostingState(a),
+      v.signedPostingState(stale),
+      v.approvalApproveBlockers(stale),
+      v.approvalApproveBlockers({ ...stale, status: 'approved' }),
+    ],
+    ['same', 'closing', ['block.closingStale'], []],
+    'a stale close: "closing", not "same"; pending: Approve withheld saying why; approved: nothing to approve'
+  );
+  const closeItem = {
+    schemaName: 'JournalEntry',
+    name: 'JV-1010',
+    status: 'close out of date',
+    closingStale: STALE,
+  };
+  const changedItem = {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1',
+    status: 'changed',
+  };
+  const closes = batch({ effectiveStatus: 'stale', notCurrent: [closeItem] });
+  const both = batch({
+    effectiveStatus: 'stale',
+    notCurrent: [changedItem, closeItem],
+  });
+  t.deepEqual(
+    [
+      v
+        .batchApproveBlockers(closes)
+        .filter(
+          (b: string) => b.startsWith('block.') && b !== 'block.integrity'
+        ),
+      v
+        .batchApproveBlockers(both)
+        .filter((b: string) => b !== 'block.integrity'),
+      [v.batchRow(closes).notCurrent, v.batchRow(closes).closesStale],
+      [v.batchRow(both).notCurrent, v.batchRow(both).closesStale],
+    ],
+    [
+      ['block.closingStale'],
+      ['block.notCurrent', 'block.closingStale'],
+      [0, 1],
+      [1, 1],
+    ],
+    'a close out of date isn’t counted as changed; its own blocker and count'
+  );
+  const d = await import('../src/lib/drift');
+  t.equal(
+    d.itemStateText('close out of date', (k: string) => translate('en', k)),
+    'close out of date',
+    'the item state in words (not raw)'
+  );
+  t.ok(
+    translate('vi', 'batch.itemState.closeOutOfDate') !== 'close out of date',
+    'vi: its own words'
+  );
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r166 2 (${lang}): the approval page: pending, “This close is out of date.”, the server’s clause (English), Reject as the way out, no ✓, Approve withheld; approved, “This close won’t post.”`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    for (const status of ['pending', 'approved']) {
+      const row = single({
+        ...POSTING,
+        name: 'JV-1012',
+        status,
+        effectiveStatus: 'stale',
+        closingStale: STALE,
+        ...(status === 'approved'
+          ? {
+              decision: {
+                decision: 'approve',
+                approverId: 'Minh Sample',
+                approverKind: 'human',
+                reason: 'Checked (sample)',
+                decidedAt: '2026-06-04T03:00:00.000Z',
+                signatureValid: true,
+              },
+            }
+          : {}),
+      });
+      const { api } = fakeApi({ approval: () => row });
+      const m = await mount('ApprovalDetail.vue', 'APR-0301', api, lang);
+      try {
+        for (let i = 0; i < 20 && !m.byTest('closing-stale').length; i++)
+          await settle(2);
+        const box = m.one('closing-stale');
+        const approved = status === 'approved';
+        t.equal(
+          flatText(box),
+          [
+            T(
+              approved
+                ? 'signedPosting.closingApprovedTitle'
+                : 'signedPosting.closingTitle'
+            ),
+            SINCE_SENTENCE,
+            T(
+              approved
+                ? 'signedPosting.closingApprovedWayOut'
+                : 'signedPosting.closingWayOut'
+            ),
+          ].join(' '),
+          `${status}: title, the clause, the way out`
+        );
+        t.ok(
+          allNodes(box!).some(
+            (n) => n.props.lang === 'en' && flatText(n) === SINCE_SENTENCE
+          ),
+          `${status}: the server’s clause marked English`
+        );
+        t.notOk(
+          m.byTest('signed-posting-same').length ||
+            flatText(m.root).includes(T('signedPosting.same')),
+          `${status}: never “the draft still posts exactly this”`
+        );
+        if (!approved)
+          t.ok(
+            flatText(m.one('blockers')).includes(T('block.closingStale')),
+            'pending: Approve withheld, saying the close is out of date'
+          );
+      } finally {
+        m.unmount();
+      }
+    }
+    t.end();
+  });
+}
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r166 3 (${lang}): Approve refused because the close went out of date meanwhile: the server’s sentence (en), else the page’s words around the clause; never “the draft changed after it was approved”`, async (t) => {
+    const W3 =
+      'Year-end close JV-1012 can’t be posted: ' +
+      SINCE +
+      '. Nothing was approved. Once APR-0301 is rejected, the agent discards JV-1012 and drafts the close again.';
+    const row = single({ ...POSTING, name: 'JV-1012' });
+    const { api } = fakeApi({
+      approval: () => row,
+      decide: () => {
+        throw new ApiError(409, 'APPROVAL_STALE', W3, {
+          field: 'id',
+          approvalId: 'APR-0301',
+          closingStale: STALE,
+        });
+      },
+    });
+    const m = await mount('ApprovalDetail.vue', 'APR-0301', api, lang);
+    try {
+      await until(() => m.byTest('approve').length > 0);
+      type(m, 'reason', 'Year end checked (sample)');
+      await settle();
+      await m.click('approve');
+      await until(() => m.byTest('confirm-send').length > 0);
+      await m.click('confirm-send');
+      await until(() => m.byTest('confirm-error').length > 0);
+      const T = (k: string) => translate(lang, k);
+      t.equal(
+        m.text('confirm-error'),
+        lang === 'en'
+          ? W3
+          : [
+              T('signedPosting.closingTitle'),
+              SINCE_SENTENCE,
+              T('signedPosting.closingWayOut'),
+            ].join(' '),
+        'the close’s words'
+      );
+      t.notOk(
+        m.text('confirm-error').includes(T('own.refused.stale')),
+        'not “the draft changed after it was approved”'
+      );
+    } finally {
+      m.unmount();
+    }
+    t.end();
+  });
+}
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r166 4 (${lang}): the batch page: a close out of date in its own box, the clause under it, reject as the way out; changed documents as before, without it`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const closeItem = {
+      schemaName: 'JournalEntry',
+      name: 'JV-1010',
+      status: 'close out of date',
+      closingStale: STALE,
+    };
+    const changedItem = {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1001',
+      status: 'changed',
+    };
+    for (const notCurrent of [[closeItem], [changedItem, closeItem]]) {
+      const row = batch({ effectiveStatus: 'stale', notCurrent });
+      const { api } = fakeApi({ batch: () => row });
+      const m = await mount('BatchDetail.vue', 'APB-0201', api, lang);
+      try {
+        for (let i = 0; i < 20 && !m.byTest('closes-stale').length; i++)
+          await settle(2);
+        const box = m.one('closes-stale');
+        t.ok(
+          flatText(box).startsWith(T('batch.closesStale', { count: 1 })) &&
+            flatText(box).includes(T('batch.itemState.closeOutOfDate')) &&
+            flatText(box).endsWith(T('batch.closesStaleWayOut')),
+          `${notCurrent.length} not current: the close’s count, state and way out`
+        );
+        t.ok(
+          allNodes(box!).some(
+            (n) => n.props.lang === 'en' && flatText(n) === SINCE_SENTENCE
+          ),
+          'the server’s clause under it, marked English'
+        );
+        const changed = m.one('not-current');
+        t.equal(
+          changed
+            ? flatText(changed).includes(T('batch.notCurrent', { count: 1 })) &&
+                !flatText(changed).includes('JV-1010')
+            : null,
+          notCurrent.length === 2 ? true : null,
+          notCurrent.length === 2
+            ? 'the changed document alone under “changed since the request”'
+            : 'only a close: no “changed since the request”'
+        );
+      } finally {
+        m.unmount();
+      }
+    }
+    t.end();
+  });
+}
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r166 5 (${lang}, core r125c): a batch’s Approve refused for a close out of date: the server’s sentence (en), else the close’s count, clause and way out, then the changed documents`, async (t) => {
+    const B =
+      'Approval batch APB-0201 can’t be approved. Year-end close JV-1010 can’t be posted: ' +
+      SINCE +
+      '. Nothing was approved. Once batch APB-0201 is rejected, the agent discards JV-1010 and drafts the close again.';
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    for (const withChanged of [false, true]) {
+      const notCurrent = [
+        ...(withChanged
+          ? [
+              {
+                schemaName: 'SalesInvoice',
+                name: 'SINV-1001',
+                status: 'changed',
+              },
+            ]
+          : []),
+        {
+          schemaName: 'JournalEntry',
+          name: 'JV-1010',
+          status: 'close out of date',
+          closingStale: STALE,
+        },
+      ];
+      const row = batch();
+      const { api } = fakeApi({
+        batch: () => row,
+        decide: () => {
+          throw new ApiError(409, 'APPROVAL_STALE', B, {
+            field: 'id',
+            notCurrent,
+          });
+        },
+      });
+      const m = await mount('BatchDetail.vue', 'APB-0201', api, lang);
+      try {
+        await until(() => m.byTest('approve').length > 0);
+        type(m, 'reason', 'Year end checked (sample)');
+        await settle();
+        await m.click('approve');
+        await until(() => m.byTest('confirm-send').length > 0);
+        await m.click('confirm-send');
+        await until(() => m.byTest('confirm-error').length > 0);
+        t.equal(
+          m.text('confirm-error'),
+          lang === 'en'
+            ? B
+            : [
+                T('batch.closesStale', { count: 1 }),
+                SINCE_SENTENCE,
+                T('batch.closesStaleWayOut'),
+                ...(withChanged ? [T('batch.notCurrent', { count: 1 })] : []),
+              ].join(' '),
+          `${
+            withChanged ? 'with a changed document' : 'a close alone'
+          }: the close’s words`
+        );
+        t.notOk(
+          m.text('confirm-error').includes(T('own.refused.stale')),
+          'not “the draft changed after it was approved”'
+        );
+      } finally {
+        m.unmount();
+      }
+    }
+    t.end();
+  });
+}
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, sharedSession);
 });
