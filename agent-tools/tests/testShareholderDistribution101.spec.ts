@@ -868,26 +868,41 @@ test('verifier r151 S3-1 P3/P7, S4-1: a return, an entry with two distribution l
 });
 
 test('agent r208 (Product/UX r156 S3-3): party names for the owner, on GET settings only when asked', async (t) => {
+  const answer = async (query: Record<string, string>) =>
+    (await handleApprovalsRequest(
+      { method: 'GET', action: 'settings', query, body: {}, headers: auth },
+      { getFyo: () => s }
+    )) as { status: number; payload: Any };
   const get = async (query: Record<string, string>) =>
-    (
-      (await handleApprovalsRequest(
-        { method: 'GET', action: 'settings', query, body: {}, headers: auth },
-        { getFyo: () => s }
-      )) as { status: number; payload: Any }
-    ).payload;
-  t.equal((await get({})).parties, undefined, 'not asked: no list');
+    (await answer(query)).payload;
+  // verifier r158 S4-3: the settings answer itself, not only no list.
+  const plain = await answer({});
+  t.deepEqual(
+    [plain.status, plain.payload.success, plain.payload.parties],
+    [200, true, undefined],
+    'not asked: 200, the settings, no list'
+  );
   t.deepEqual(
     (await get({ parties: 'SHAREHOLDER' })).parties,
     { names: [X, A, C], truncated: false },
     'matched anywhere, any case, sorted; names only'
   );
-  for (let i = 1; i <= 51; i++)
-    await s.doc
+  const bulkParty = (i: number) =>
+    s.doc
       .getNewDoc(ModelNameEnum.Party, {
         name: `Bulk Party ${String(i).padStart(2, '0')} (synthetic)`,
         role: 'Both',
       })
       .sync();
+  // verifier r158 S4-4: exactly 50 is all of them, not truncated.
+  for (let i = 1; i <= 50; i++) await bulkParty(i);
+  const fifty = (await get({ parties: 'bulk' })).parties;
+  t.deepEqual(
+    [fifty.names.length, fifty.truncated],
+    [50, false],
+    'exactly 50 match: all 50, not truncated'
+  );
+  await bulkParty(51);
   const bulk = (await get({ parties: 'bulk' })).parties;
   t.deepEqual(
     [bulk.names.length, bulk.names[0], bulk.names[49], bulk.truncated],
