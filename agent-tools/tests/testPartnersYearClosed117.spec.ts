@@ -416,6 +416,32 @@ test('core r122 (after core2 r163): a long first year 2025-10-15..2026-12-31, cl
     )} is dated 2025-09-30, before the closed year to 2026-12-31, and it would change the partners' capital that year started with, so it can't be posted. If its date is wrong, date it correctly and ask for approval again. If it's right, an approver cancels the close, approves this entry, closes the year it falls in, then closes the year to 2026-12-31 again. Nothing was posted.`,
     'posting 2025-09-30: before it'
   );
+  // core r123 (core-verify r92 S4-1, R92a): the long year's first day is
+  // in it; the day before is before it.
+  const edge = async (day: string) => {
+    const e = await je(
+      h,
+      day,
+      [
+        ['Bank', 5, 0],
+        ['Sales', 0, 5],
+      ],
+      false
+    );
+    const m = String((await caught(e.submit()))?.message);
+    return m.includes(
+      `is dated ${day}, in the year to 2026-12-31, which is closed.`
+    )
+      ? 'in'
+      : m.includes(`is dated ${day}, before the closed year to 2026-12-31,`)
+      ? 'before'
+      : m;
+  };
+  t.deepEqual(
+    [await edge('2025-10-15'), await edge('2025-10-14')],
+    ['in', 'before'],
+    'the first day 2025-10-15: in the closed year; 2025-10-14: before it'
+  );
   const bank = await accountOf(h, { accountType: 'Bank' });
   const draft = (await caught(
     invokeAgentTool(h, 'draft_partner_distribution', {
