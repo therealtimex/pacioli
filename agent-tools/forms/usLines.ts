@@ -279,7 +279,8 @@ export interface EquityMovement {
    * movement that went through a liability, how much of it the span
    * settled in cash (cash, bank, a receivable) or property (other
    * assets), and how much is still open at the span's end (in a cash
-   * movement; 0 when settled). Dollars.
+   * movement; 0 when settled). Dollars. core2 r141: what the entry gave
+   * itself counts in cash or property, so the three add up to `amount`.
    */
   settledBy?: { cash: string; property: string; open: string };
   /**
@@ -319,8 +320,9 @@ const declKey = (ref: string, account: string, party: string) =>
  * core2 r139, r139d (tools-dev's proposal on Product/UX r154): the span's
  * settlements of each liability (single-kind chunks: cash for cash, bank,
  * a receivable; property for other assets; one settled by anything else
- * is no chunk, so it stays open; a debit in an entry touching
- * `movementAccounts` is a reversal, no chunk), allocated once, up front,
+ * is no chunk, so it stays open; r141: a net debit in an entry touching
+ * `movementAccounts` pays too, and what it took from the entry's other
+ * rows is in `used`), allocated once, up front,
  * to its declarations: what was owed at the span's start (before it, or on
  * an Opening Entry starting the books on its first day; per party) is the
  * oldest. First each chunk naming a party goes to that party's open
@@ -342,9 +344,10 @@ async function settlementPlan(
   cents: (v: unknown) => bigint,
   /** The Opening Entry starting the books on the span's first day. */
   openingRefs: ReadonlySet<string>
-): Promise<Map<string, Declaration>> {
+): Promise<Settlements> {
   const plan = new Map<string, Declaration>();
-  if (!liabilities.length) return plan;
+  const used = new Map<string, bigint>();
+  if (!liabilities.length) return { plan, used };
   const LEDGER = ModelNameEnum.AccountingLedgerEntry;
   const fields = [
     'account',
@@ -471,8 +474,16 @@ async function settlementPlan(
       decls.set(account, [...(decls.get(account) ?? []), d]);
       continue;
     }
-    if (net >= 0n || declares) continue;
+    // core2 r141 (verifier-2 r140 S3-1/S3-2): a net debit in an entry
+    // that also declares pays too (declare Q2 and pay Q1 + Q2 at once;
+    // another party's payment there); only a liability debited against
+    // equity (a declaration taken back) is no chunk, by its kind.
+    if (net >= 0n) continue;
     const by = new Map<'lcash' | 'lproperty' | 'other', bigint>();
+    const rowsBy = new Map<
+      'lcash' | 'lproperty' | 'other',
+      { account: string; w: bigint }[]
+    >();
     for (const o of entry) {
       if (String(o.account) === account) continue;
       const w = cents(o.credit) - cents(o.debit);
@@ -488,6 +499,10 @@ async function settlementPlan(
           ? 'lproperty'
           : 'other';
       by.set(k, (by.get(k) ?? 0n) + w);
+      rowsBy.set(k, [
+        ...(rowsBy.get(k) ?? []),
+        { account: String(o.account), w },
+      ]);
     }
     if (!by.size) continue;
     const q = chunks.get(account) ?? [];
@@ -495,7 +510,21 @@ async function settlementPlan(
       'lcash',
       'lproperty',
       'other',
-    ]))
+    ])) {
+      const rs = rowsBy.get(kind) ?? [];
+      if (declares)
+        for (const [i, x] of splitByWeight(
+          part,
+          new Map(rs.map((x, i) => [String(i), x.w])),
+          rs.map((_, i) => String(i))
+        )) {
+          const k = usedKey(
+            String(r.referenceType),
+            String(r.referenceName),
+            rs[Number(i)].account
+          );
+          used.set(k, (used.get(k) ?? 0n) + x);
+        }
       if (kind !== 'other')
         q.push({
           date: day(r.date),
@@ -505,6 +534,7 @@ async function settlementPlan(
           referenceType: String(r.referenceType),
           referenceName: String(r.referenceName),
         });
+    }
     chunks.set(account, q);
   }
   const take = (d: Declaration, c: Chunk) => {
@@ -533,8 +563,20 @@ async function settlementPlan(
       if (open > 0n) d.got.set('open', open);
     }
   }
-  return plan;
+  return { plan, used };
 }
+
+/**
+ * The plan, and (core2 r141) what each entry's settlements took from its
+ * other rows, by `${referenceType}|${referenceName}|${account}`: in an
+ * entry that also declares, that part didn't pay the declaration.
+ */
+interface Settlements {
+  plan: Map<string, Declaration>;
+  used: Map<string, bigint>;
+}
+const usedKey = (type: string, name: string, account: string) =>
+  `${type}|${name}|${account}`;
 
 const day = (v: unknown) => new Date(String(v)).toISOString().slice(0, 10);
 
@@ -688,7 +730,7 @@ export async function equityMovements(
    */
   const isLiability = (name: string) =>
     chart.get(name)?.rootType === 'Liability';
-  const plan = await settlementPlan(
+  const { plan, used } = await settlementPlan(
     fyo,
     chart,
     [
@@ -761,9 +803,19 @@ export async function equityMovements(
       const got: Map<Settle, bigint> = d?.got ?? new Map([['open', gave(o)]]);
       for (const [k, x] of got) by.set(k, (by.get(k) ?? 0n) + x);
     }
+    // core2 r141: what this entry's own settlements took from a row
+    // didn't pay the movement.
+    const took = new Map<string, bigint>();
     for (const o of rowsOf) {
       if (declared(o)) continue;
-      const w = gave(o);
+      let w = gave(o);
+      if (side === 'debit' && !isLiability(String(o.account))) {
+        const k = usedKey(type, name, String(o.account));
+        const left = (used.get(k) ?? 0n) - (took.get(k) ?? 0n);
+        const x = left < 0n ? 0n : left < w ? left : w;
+        if (x > 0n) took.set(k, (took.get(k) ?? 0n) + x);
+        w -= x;
+      }
       if (w <= 0n) continue;
       const k = kindOfAccount(String(o.account));
       by.set(k, (by.get(k) ?? 0n) + w);
@@ -835,10 +887,14 @@ export async function equityMovements(
         kind,
         ...(through && via !== 0n
           ? {
+              // core2 r141 (verifier-2 r140 S3-2): what the entry gave
+              // itself counts too, so cash + property + open = amount.
               settledBy: {
-                cash: fromCents(kind === 'cash' ? got('lcash') : 0n),
+                cash: fromCents(
+                  kind === 'cash' ? got('cash') + got('lcash') : 0n
+                ),
                 property: fromCents(
-                  kind === 'property' ? got('lproperty') : 0n
+                  kind === 'property' ? got('property') + got('lproperty') : 0n
                 ),
                 open: fromCents(kind === 'cash' ? got('open') : 0n),
               },
@@ -938,7 +994,7 @@ export async function paidFromOpening(
       (r) => r.referenceName
     )
   );
-  const plan = await settlementPlan(
+  const { plan } = await settlementPlan(
     fyo,
     chart,
     [...liabilities].sort((a, b) => a.localeCompare(b)),
