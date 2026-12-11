@@ -32,6 +32,8 @@ export interface DonorRestriction {
   kind: 'Purpose' | 'Time';
   availableFrom: string | null;
   donor: string | null;
+  /** #90 r117: restricted to long-lived assets (financing on the cash flow). */
+  longLivedAssets?: boolean;
   disabled: boolean;
   contributed: string;
   released: string;
@@ -267,4 +269,158 @@ export function readRestrictions(out: unknown): RestrictionsView {
       left: '0',
     },
   };
+}
+
+/* ---- ui r172 (core2 r169; Product/UX words-core2-r169 W1/W2, words-r172) ---- */
+
+/**
+ * The restriction form (POST /api/approvals/donor-restrictions, owner
+ * only): add one, or change one's purpose, release day, donor, the
+ * long-lived mark, retire it or bring it back. Its kind and name stay once
+ * saved (the server's update has neither).
+ */
+export interface RestrictionFormValues {
+  name: string;
+  purpose: string;
+  kind: 'Purpose' | 'Time';
+  availableFrom: string;
+  donor: string;
+  longLivedAssets: boolean;
+  disabled: boolean;
+}
+
+/** The form's fields, for focus and for a refusal said at one. */
+export type RestrictionFormField =
+  | 'name'
+  | 'purpose'
+  | 'availableFrom'
+  | 'donor';
+
+/** The form for a new restriction, or for changing `r`. */
+export function restrictionFormValues(
+  r?: DonorRestriction | null
+): RestrictionFormValues {
+  return {
+    name: r?.name ?? '',
+    purpose: r?.purpose ?? '',
+    kind: r?.kind ?? 'Purpose',
+    availableFrom: r?.availableFrom ?? '',
+    donor: r?.donor ?? '',
+    longLivedAssets: !!r?.longLivedAssets,
+    disabled: !!r?.disabled,
+  };
+}
+
+/**
+ * What the page checks before sending (the words are keys): a name and a
+ * purpose for a new one, and a time restriction's day (the server's own
+ * refusal, said here first).
+ */
+export function restrictionFormIssue(
+  v: RestrictionFormValues,
+  creating: boolean
+): { field: RestrictionFormField; key: string } | null {
+  if (creating && !v.name.trim())
+    return { field: 'name', key: 'restrictions.form.needName' };
+  if (!v.purpose.trim())
+    return { field: 'purpose', key: 'restrictions.form.needPurpose' };
+  if (v.kind === 'Time' && !v.availableFrom)
+    return { field: 'availableFrom', key: 'restrictions.form.refusal.needDay' };
+  return null;
+}
+
+/**
+ * The body (without who and why): a new one says everything; a change
+ * only what differs from `before` (the server then answers changed: false
+ * when nothing does). An empty donor on a change clears it ("").
+ */
+export function restrictionFormBody(
+  v: RestrictionFormValues,
+  before?: DonorRestriction | null
+): Record<string, unknown> {
+  if (!before)
+    return {
+      action: 'create',
+      name: v.name.trim(),
+      purpose: v.purpose.trim(),
+      kind: v.kind,
+      ...(v.kind === 'Time' ? { availableFrom: v.availableFrom } : {}),
+      ...(v.donor.trim() ? { donor: v.donor.trim() } : {}),
+      longLivedAssets: v.longLivedAssets,
+    };
+  const b: Record<string, unknown> = { action: 'update', name: before.name };
+  if (v.purpose.trim() !== before.purpose) b.purpose = v.purpose.trim();
+  if (
+    before.kind === 'Time' &&
+    v.availableFrom !== (before.availableFrom ?? '')
+  )
+    b.availableFrom = v.availableFrom;
+  if (v.donor.trim() !== (before.donor ?? '')) b.donor = v.donor.trim();
+  if (v.longLivedAssets !== !!before.longLivedAssets)
+    b.longLivedAssets = v.longLivedAssets;
+  if (v.disabled !== !!before.disabled) b.disabled = v.disabled;
+  return b;
+}
+
+/**
+ * The saved line's key: added, retired, brought back, or changed (a
+ * change that also retires says retired).
+ */
+export function restrictionSavedKey(body: Record<string, unknown>): string {
+  if (body.action === 'create') return 'restrictions.form.saved.added';
+  if (body.disabled === true) return 'restrictions.form.saved.retired';
+  if (body.disabled === false) return 'restrictions.form.saved.back';
+  return 'restrictions.form.saved.changed';
+}
+
+/**
+ * A refusal at its field, in the page's words (the server's text is the
+ * field error's title): the name taken (CONFLICT; the name as kept, letter
+ * case and all, from the server's sentence), a time restriction without
+ * its day, a donor that doesn't exist. Anything else: null (said above
+ * the form as the server words it).
+ */
+export function restrictionFormRefusal(
+  err: { code?: string; message?: string; details?: unknown },
+  v: RestrictionFormValues
+): {
+  field: RestrictionFormField;
+  key: string;
+  params: Record<string, string>;
+} | null {
+  const field = (err.details as { field?: string } | undefined)?.field;
+  if (err.code === 'CONFLICT' && field === 'name') {
+    const kept = /"([^"]+)"/.exec(err.message ?? '')?.[1];
+    return {
+      field: 'name',
+      key: 'restrictions.form.refusal.taken',
+      params: { name: kept ?? v.name.trim() },
+    };
+  }
+  if (field === 'availableFrom')
+    return {
+      field: 'availableFrom',
+      key: 'restrictions.form.refusal.needDay',
+      params: {},
+    };
+  if (field === 'donor')
+    return {
+      field: 'donor',
+      key: 'restrictions.form.refusal.noDonor',
+      params: { name: v.donor.trim() },
+    };
+  return null;
+}
+
+/**
+ * core2 r169 (#90 P5): a release's page, what it does, read live (GET
+ * /api/approvals/:id, a release's page only).
+ */
+export interface RestrictionReleaseFacts {
+  restriction: string;
+  amount: string;
+  date: string;
+  leftNow: string;
+  leftAfter: string;
+  otherPending: { count: number; amount: string; moreThanLeftAfter: boolean };
 }

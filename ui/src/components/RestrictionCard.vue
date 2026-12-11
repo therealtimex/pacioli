@@ -23,8 +23,18 @@ defineProps<{
   currency: string | null;
   /** The release form is open on this card (its button hides). */
   releasing?: boolean;
+  /**
+   * ui r172 (core2 r169): the owner can change it (Change shows; its form
+   * goes in the default slot, as the release form does).
+   */
+  editable?: boolean;
+  /** ui r172: its change form is open (Change hides). */
+  editing?: boolean;
 }>();
-const emit = defineEmits<{ (e: 'release', r: DonorRestriction): void }>();
+const emit = defineEmits<{
+  (e: 'release', r: DonorRestriction): void;
+  (e: 'edit', r: DonorRestriction): void;
+}>();
 
 /** Each entry kind's words (keys never end in `.other`, a plural form's). */
 const ENTRY_WORDS: Record<string, string> = {
@@ -76,6 +86,19 @@ const figureKey = (f: string) =>
           data-test="restriction-release"
           @click="emit('release', restriction)"
           >{{ t('restrictions.release') }}</Button
+        >
+        <Button
+          v-if="editable && !editing"
+          size="sm"
+          variant="ghost"
+          :aria-label="
+            t('restrictions.form.titleEdit', { name: restriction.name })
+          "
+          :id="releaseId(restriction.name, 'edit')"
+          :data-edit="restriction.name"
+          data-test="restriction-edit"
+          @click="emit('edit', restriction)"
+          >{{ t('restrictions.form.edit') }}</Button
         >
       </div>
     </div>
