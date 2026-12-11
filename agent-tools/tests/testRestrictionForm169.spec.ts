@@ -198,7 +198,11 @@ test('refused: a name taken (any case), a time restriction without its day, an u
     purpose: 'again',
     ...owner,
   });
-  t.deepEqual([taken.status, taken.payload.code], [409, 'CONFLICT']);
+  t.deepEqual(
+    [taken.status, taken.payload.code, taken.payload.details?.field],
+    [409, 'CONFLICT', 'name'],
+    'a name taken: at the name field (ui-dev)'
+  );
   const noDay = await post({
     action: 'create',
     name: 'Winter season (synthetic)',
@@ -217,10 +221,7 @@ test('refused: a name taken (any case), a time restriction without its day, an u
     donor: 'Nobody (synthetic)',
     ...owner,
   });
-  t.deepEqual(
-    [donor.status, donor.payload.details?.field],
-    [404, 'donor']
-  );
+  t.deepEqual([donor.status, donor.payload.details?.field], [404, 'donor']);
   const h0 = await frozenHash();
   const agent = await post(
     {
