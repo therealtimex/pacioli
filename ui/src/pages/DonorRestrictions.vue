@@ -59,14 +59,33 @@ const decimals = computed(
     session.companyView?.currencyDecimals ?? currencyDecimals(currency.value)
 );
 
-const data = useLoad(async () =>
+const read = async (s: string) =>
   readRestrictions(
     await api.view<Record<string, unknown>>(token(), 'donor-restrictions', {
       asOf: asOf.value || undefined,
-      status: status.value,
+      status: s,
     })
-  )
-);
+  );
+/**
+ * ui r178 (core2 r168 sweep 5; Product/UX words-r178 Q2): Open stays the
+ * default. When it comes back empty, one more read with "all" tells "none at
+ * all" (the sentence on how one starts) from "every one fully released" (W1,
+ * and a button to All).
+ */
+const allReleased = ref(false);
+const data = useLoad(async () => {
+  const v = await read(status.value);
+  allReleased.value =
+    status.value === 'open' &&
+    !v.restrictions.length &&
+    (await read('all')).restrictions.length > 0;
+  return v;
+});
+/** W2: to All, then focus the filter (the button is gone with Open). */
+function showAll() {
+  setQuery('status', 'all');
+  void focusAfter('#restrictions-status');
+}
 function setQuery(key: 'asOf' | 'status', v: string) {
   void router.replace({
     query: {
@@ -265,11 +284,23 @@ watch([asOf, status, pack], () => {
           v-if="!data.data.value.restrictions.length"
           data-test="restrictions-none"
         >
-          {{
+          <template v-if="allReleased">
+            <p data-test="restrictions-all-released">
+              {{ t('restrictions.noneAllReleased') }}
+            </p>
+            <Button
+              variant="secondary"
+              class="mt-2"
+              data-test="restrictions-show-all"
+              @click="showAll"
+              >{{ t('restrictions.showAll') }}</Button
+            >
+          </template>
+          <template v-else>{{
             status === 'open'
               ? t('restrictions.none')
               : t('restrictions.noneAll')
-          }}
+          }}</template>
         </EmptyState>
 
         <RestrictionCard

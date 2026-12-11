@@ -293,6 +293,9 @@ let refuseWith: ApiError | null = null;
 let refuseForm: ApiError | null = null;
 /** ui r171 (core2 r169d): the first restriction retired, with money left. */
 let retireFirst = false;
+/* ui r178: the list by status, and a changes-in-equity view, when set. */
+let restrictionsFor: ((status: string) => Any[]) | null = null;
+let ceView: Any = null;
 
 function mocks(lang: Lang, pack = true) {
   if (!sharedSession) {
@@ -331,6 +334,13 @@ function mocks(lang: Lang, pack = true) {
                 reason: 'PACK_REQUIRED',
               });
             const r = restrictions();
+            if (restrictionsFor)
+              return {
+                donorRestrictions: {
+                  ...r,
+                  restrictions: restrictionsFor(String(q.status ?? 'open')),
+                },
+              };
             if (retireFirst)
               r.restrictions[0] = { ...r.restrictions[0], disabled: true };
             return { donorRestrictions: r };
@@ -342,6 +352,8 @@ function mocks(lang: Lang, pack = true) {
           if (route === 'balance-sheet')
             return { balanceSheet: bs(pack, q.compare === 'sameDateLastYear') };
           if (route === 'dimensions') return { costCenters: [], projects: [] };
+          if (route === 'changes-in-equity' && ceView)
+            return { changesInEquity: ceView };
           return {};
         },
         createDraft: async (_tk: string, kind: string, body: Any) => {
@@ -1252,6 +1264,204 @@ test('ui r174 4 (Product/UX Q3): a journal line naming a retired restriction rea
   } finally {
     refuseWith = null;
     page.unmount();
+  }
+  t.end();
+});
+
+/* ui r178 (core2 r168 sweep 5; Product/UX words-r178) */
+const ceRow = (row: string, a: string, b: string) => ({
+  row,
+  label: row,
+  amounts: { retainedEarnings: a, otherEquity: b },
+  total: (Number(a) + Number(b)).toFixed(2),
+});
+const ceOf = (closed: [string, string], comp?: [string, string]) => {
+  const rows = (c: [string, string]) => [
+    ceRow('opening', '100.00', '50.00'),
+    ceRow('profit', '20.00', '5.00'),
+    ceRow('profitClosed', ...c),
+    ceRow('closing', '120.00', '55.00'),
+  ];
+  return {
+    fromDate: '2026-01-01',
+    toDate: '2026-06-30',
+    columns: [
+      { key: 'retainedEarnings', label: 'Without' },
+      { key: 'otherEquity', label: 'With' },
+    ],
+    rows: rows(closed),
+    currency: 'USD',
+    accounts: [],
+    closingEntries: [],
+    comparative: comp
+      ? {
+          compare: 'previousYear',
+          fromDate: '2025-01-01',
+          toDate: '2025-06-30',
+          rows: rows(comp),
+          accounts: [],
+          closingEntries: [],
+        }
+      : null,
+    basis: { accounts: [] },
+  };
+};
+
+test('ui r178 1: the pack’s “Closed to” row is hidden only while every cell, current and comparative, is zero', async (t) => {
+  const { ceHiddenRows } = await import('../src/lib/reports');
+  const rows = (a: string, b: string) => ceOf([a, b]).rows;
+  t.deepEqual(
+    ceHiddenRows(true, [rows('0.00', '0.00')]),
+    ['profitClosed'],
+    'the pack, all zero: hidden'
+  );
+  t.deepEqual(
+    ceHiddenRows(true, [rows('0.00', '0.00'), rows('0.00', '0')]),
+    ['profitClosed'],
+    'with a comparative, all zero: hidden'
+  );
+  t.deepEqual(
+    ceHiddenRows(true, [rows('0.00', '0.00'), rows('-12.50', '12.50')]),
+    [],
+    'money in the comparative (even netting to 0.00): shown in both'
+  );
+  t.deepEqual(
+    ceHiddenRows(true, [rows('0.01', '0.00')]),
+    [],
+    'one cent: shown'
+  );
+  t.deepEqual(
+    ceHiddenRows(false, [rows('0.00', '0.00')]),
+    [],
+    'not the pack: never hidden'
+  );
+  t.end();
+});
+
+test('ui r178 2: Changes in net assets leaves out the zero “Closed to” row on the pack, and keeps it with money in it or off the pack', async (t) => {
+  const shown = async (pack: boolean, view: Any) => {
+    ceView = view;
+    const page = await mountPage(path.join(pages, 'ChangesInEquity.vue'), {
+      route: '/changes-in-equity?from=2026-01-01&to=2026-06-30',
+      mocks: mocks('en', pack),
+    });
+    await settle();
+    try {
+      return page
+        .where('data-row', 'profitClosed')
+        .map((n: Any) => textOf(n).replace(/\s+/g, ' ').trim());
+    } finally {
+      page.unmount();
+      ceView = null;
+    }
+  };
+  t.deepEqual(
+    await shown(true, ceOf(['0.00', '0.00'], ['0.00', '0.00'])),
+    [],
+    'pack, zero in both tables: no row'
+  );
+  const m = words('en');
+  const money = await shown(true, ceOf(['0.00', '0.00'], ['-12.50', '12.50']));
+  t.equal(
+    money.length,
+    2,
+    'pack, money in the comparative: the row in both tables'
+  );
+  t.ok(money[0].startsWith(m['np.ce.row.profitClosed']), 'in the pack’s words');
+  t.equal(
+    (await shown(false, ceOf(['0.00', '0.00']))).length,
+    1,
+    'off the pack: the row stays, even at zero'
+  );
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r178 3 (${lang}): restrictions, Open empty: “all released” with a button to All when some exist; the starting sentence when none do`, async (t) => {
+    const m = words(lang);
+    const all = restrictions().restrictions;
+    const view = async (
+      byStatus: (s: string) => Any[],
+      route = '/donor-restrictions'
+    ) => {
+      restrictionsFor = byStatus;
+      calls.length = 0;
+      const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+        route,
+        mocks: mocks(lang),
+      });
+      await settle();
+      try {
+        return {
+          none: page
+            .byTest('restrictions-none')
+            .map((n) => textOf(n).replace(/\s+/g, ' ').trim()),
+          button: page.byTest('restrictions-show-all').length,
+          reads: calls
+            .filter((c) => c.what === 'view:donor-restrictions')
+            .map((c) => c.args.status),
+        };
+      } finally {
+        page.unmount();
+        restrictionsFor = null;
+      }
+    };
+    const released = await view((s) => (s === 'all' ? all : []));
+    t.deepEqual(
+      released,
+      {
+        none: [
+          `${m['restrictions.noneAllReleased']}${m['restrictions.showAll']}`,
+        ],
+        button: 1,
+        reads: ['open', 'all'],
+      },
+      'every one released: W1 and the button; one more read, with all'
+    );
+    t.deepEqual(
+      await view(() => []),
+      { none: [m['restrictions.none']], button: 0, reads: ['open', 'all'] },
+      'none at all: the starting sentence, no button'
+    );
+    t.deepEqual(
+      (await view((s) => (s === 'all' ? all : all.slice(0, 1)))).reads,
+      ['open'],
+      'Open not empty: no second read'
+    );
+    t.deepEqual(
+      await view(() => [], '/donor-restrictions?status=released'),
+      { none: [m['restrictions.noneAll']], button: 0, reads: ['released'] },
+      'another filter, empty: as before, no second read'
+    );
+    t.end();
+  });
+}
+
+test('ui r178 4: “Show all restrictions” switches the filter to All', async (t) => {
+  const all = restrictions().restrictions;
+  restrictionsFor = (s) => (s === 'all' ? all : []);
+  const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+    route: '/donor-restrictions',
+    mocks: mocks('en'),
+  });
+  await settle();
+  try {
+    await page.click('restrictions-show-all');
+    t.equal(page.route().query.status, 'all', 'status=all');
+    t.equal(
+      page.byTest('restrictions-show-all').length,
+      0,
+      'the button is gone'
+    );
+    t.equal(page.byTest('restrictions-none').length, 0, 'no empty state');
+    t.equal(
+      page.byTest('restriction').length,
+      all.length,
+      'the list shows them all'
+    );
+  } finally {
+    page.unmount();
+    restrictionsFor = null;
   }
   t.end();
 });

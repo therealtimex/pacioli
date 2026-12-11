@@ -5538,6 +5538,8 @@ export default language({
     'restrictions.none':
       'Brak otwartych ograniczeń. Agent zapisuje darowiznę z ograniczeniem, wskazując ograniczenie w wierszu przychodu.',
     'restrictions.noneAll': 'Brak tu ograniczeń darczyńców.',
+    'restrictions.noneAllReleased': 'Brak otwartych ograniczeń. Wszystkie ograniczenia darczyńców zostały już w pełni zwolnione.',
+    'restrictions.showAll': 'Pokaż wszystkie ograniczenia',
     'restrictions.release': 'Zwolnij',
     'restrictions.releaseLabel': 'Zwolnienie z „{restriction}”',
     'restrictions.release.title': 'Zwolnienie z „{restriction}”',
