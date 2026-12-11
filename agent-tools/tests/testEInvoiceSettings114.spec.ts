@@ -168,6 +168,13 @@ test('the agent, e-invoicing off: a good pair saved, audited once; the same agai
     'saved; the printed symbol; e-invoicing off'
   );
   t.ok(/E-invoicing is off/.test(first.words), 'the words say it is off');
+  // agent r208 (verifier r158 S4-2): the agent's write records no owner's
+  // action, so its actionId is null while its audit row is set.
+  t.deepEqual(
+    [first.actionId, typeof first.auditRecord],
+    [null, 'string'],
+    'the agent’s write: actionId null, auditRecord its SettingChanged'
+  );
   t.equal((await audits(v2)).length, 1, 'one SettingChanged');
   const replay = await set(
     v2,
