@@ -1514,7 +1514,7 @@ export const cancelDocument: WriteTool = {
   name: 'cancel_document',
   kind: 'write',
   description:
-    'Cancel a posted SalesInvoice, PurchaseInvoice, Payment or JournalEntry: the core writes reversing ledger entries. A payment is cancelled whatever its invoice\'s outstanding now is (e.g. a first payment after a later one settled the invoice): the cancel reverses exactly what it posted and its amount comes back to the invoice\'s outstanding (invoice.outstandingBefore / outstandingAfter in the result). Like posting, this needs its own approval: request_approval { schemaName, name, action: "cancel" }, then an approver approves it. Without a current approved cancel approval it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID) and nothing changes. An invoice with posted payments is refused (CONFLICT): cancel each payment first, on its own approval.',
+    'Cancel a posted SalesInvoice, PurchaseInvoice, Payment or JournalEntry: the core writes reversing ledger entries. A payment is cancelled whatever its invoice\'s outstanding now is (e.g. a first payment after a later one settled the invoice): the cancel reverses exactly what it posted and its amount comes back to the invoice\'s outstanding (invoice.outstandingBefore / outstandingAfter in the result). Like posting, this needs its own approval: request_approval { schemaName, name, action: "cancel" }, then an approver approves it. Without a current approved cancel approval it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID) and nothing changes. An invoice with posted payments is refused (CONFLICT): cancel each payment first, on its own approval. A sales invoice that redeemed loyalty points gives `loyaltyProgram` (name, enabledBefore, enabled, used, maximumUse, message): one use comes back, and the program is switched back on only when its use limit switched it off; one switched off otherwise stays off.',
   input: cancelInput,
   async run(ctx, input: InferShape<typeof cancelInput.shape>, call) {
     const { fyo } = ctx;
@@ -1547,6 +1547,9 @@ export const cancelDocument: WriteTool = {
     // The approval check is the posting gate, asked by the core inside
     // cancel() before the cancellation is written.
     const outstandingBefore = await paymentInvoiceOutstanding(fyo, doc);
+    // agent r214 (#82 S4 2, Product/UX): a redemption's cancel says what
+    // its program is now, so the agent needn't read it again.
+    const program = await redeemedProgramState(fyo, doc);
     await call.attach(input.schemaName, input.name);
     await postOrRefuse(doc, () => doc.cancel());
 
@@ -1561,9 +1564,47 @@ export const cancelDocument: WriteTool = {
     }
     await markConsumed(fyo, approvalId, { agentId: input.agentId, key: call.key });
 
+    const result = await submitResult(fyo, cancelled, approvalId, outstandingBefore);
     return {
-      result: await submitResult(fyo, cancelled, approvalId, outstandingBefore),
+      result: program ? { ...result, loyaltyProgram: await cancelledProgramWords(fyo, program) } : result,
       reference: { schemaName: input.schemaName, name: input.name },
     };
   },
 };
+
+type ProgramBefore = { name: string; enabled: boolean; byUsage: boolean };
+
+/** A redeeming sales invoice's program, as it is before the cancel. */
+async function redeemedProgramState(fyo: Fyo, doc: Doc): Promise<ProgramBefore | null> {
+  const name = doc.loyaltyProgram as string | undefined;
+  if (doc.schemaName !== 'SalesInvoice' || !doc.redeemLoyaltyPoints || !name) return null;
+  if (!(await fyo.db.exists('LoyaltyProgram', name))) return null;
+  const row = (await fyo.db.get('LoyaltyProgram', name, ['isEnabled', 'disabledByUsage'])) as {
+    isEnabled?: unknown;
+    disabledByUsage?: unknown;
+  };
+  return { name, enabled: Boolean(Number(row.isEnabled)), byUsage: Boolean(Number(row.disabledByUsage)) };
+}
+
+/**
+ * agent r214 (#82 S4 2): the program after a redemption's cancel. One use
+ * comes back; the core switches the program back on only when its use
+ * limit switched it off (#82): one switched off by hand stays off.
+ */
+async function cancelledProgramWords(fyo: Fyo, before: ProgramBefore) {
+  const row = (await fyo.db.get('LoyaltyProgram', before.name, ['isEnabled', 'used', 'maximumUse'])) as {
+    isEnabled?: unknown;
+    used?: unknown;
+    maximumUse?: unknown;
+  };
+  const enabled = Boolean(Number(row.isEnabled));
+  const used = Number(row.used ?? 0);
+  const limit = Number(row.maximumUse ?? 0) > 0 ? Number(row.maximumUse) : null;
+  const uses = limit === null ? `${used} used, no limit` : `${used} of ${limit} used`;
+  const message = enabled
+    ? before.enabled
+      ? `Loyalty program ${before.name} stays on; one use came back (${uses}).`
+      : `Loyalty program ${before.name} is switched back on: its use limit had switched it off, and one use came back (${uses}).`
+    : `Loyalty program ${before.name} stays switched off: it wasn't switched off by its use limit, so the cancel doesn't switch it on. One use came back (${uses}); switch it on with update_loyalty_program if it should run.`;
+  return { name: before.name, enabledBefore: before.enabled, enabled, used, maximumUse: limit, message };
+}
