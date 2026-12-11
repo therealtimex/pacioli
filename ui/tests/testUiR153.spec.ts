@@ -2047,6 +2047,107 @@ test('ui r170 4 (agent r214; lead’s core2 r168 sweep): a redemption’s value 
   t.end();
 });
 
+/* ui r173 (core2 r170b; Product/UX words-r173) */
+const SINCE_RESULT =
+  'since it was drafted, entries in the year 2026-01-01 – 2026-12-31 were posted or cancelled, and the year’s result is now a profit of 670,000, but the entry moves a profit of 620,000 from 911 to 4212';
+const PENDING_THREE = [
+  { id: 'APR-0001', name: 'JV-1001', entry: 'income' },
+  { id: 'APR-0002', name: 'JV-1002', entry: 'expense' },
+  { id: 'APR-0003', name: 'JV-1003', entry: 'result' },
+];
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r173 (${lang}): an approved year start whose result is out of date: “won’t post” once, why, and the approvals still pending as links; none pending: r168’s approved line`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const sp = (x: string) => x.replace(/\s+/g, ' ').trim();
+    const { vnCloseWords } = await import('../src/lib/vnClose');
+    const { session } = await import('../src/lib/session');
+    const page = async (closeApprovals: Any[]) => {
+      const row = single({
+        ...POSTING,
+        id: 'APR-0004',
+        name: 'JV-1004',
+        status: 'approved',
+        effectiveStatus: 'stale',
+        closingStale: {
+          code: 'CLOSING_ENTRY_STALE',
+          since: SINCE_RESULT,
+          facts: FACTS.profit,
+          otherEntry: { name: 'JV-1003', entry: 'result' },
+          closeApprovals,
+        },
+      });
+      const { api } = fakeApi({ approval: () => row });
+      const m = await mount('ApprovalDetail.vue', 'APR-0004', api, lang);
+      for (let i = 0; i < 20 && !m.byTest('closing-stale').length; i++)
+        await settle(2);
+      const before = session.lang;
+      session.lang = lang;
+      const reason =
+        lang === 'en'
+          ? `${SINCE_RESULT}.`
+          : sp(vnCloseWords(FACTS.profit as never, { named: 'JV-1003' })!.lead);
+      session.lang = before;
+      const out = {
+        text: flatText(m.one('closing-stale')),
+        when: m.one('closing-stale').props['data-when'],
+        links: m.byTest('close-unit-link').map((n) => [flatText(n), linkTo(n)]),
+        reason,
+      };
+      m.unmount();
+      return out;
+    };
+    const three = await page(PENDING_THREE);
+    const ids = {
+      en: 'APR-0001, APR-0002 and APR-0003',
+      vi: 'APR-0001, APR-0002 và APR-0003',
+      pl: 'APR-0001, APR-0002 i APR-0003',
+    }[lang];
+    t.equal(
+      three.text,
+      sp(
+        [
+          T('signedPosting.closingApprovedTitle'),
+          T('closeUnit.yearStartWaits', { name: 'JV-1003' }),
+          three.reason,
+          T('closeUnit.wayOutApproved', { others: ids }),
+        ].join(' ')
+      ),
+      'the title, why (the result named), the reason, the owner’s step'
+    );
+    t.deepEqual(
+      [three.when, three.links],
+      [
+        'approved',
+        [
+          ['APR-0001', '/a/APR-0001'],
+          ['APR-0002', '/a/APR-0002'],
+          ['APR-0003', '/a/APR-0003'],
+        ],
+      ],
+      'three links; this one’s approval not among them'
+    );
+    t.equal(
+      three.text.split(T('signedPosting.closingApprovedTitle')).length - 1,
+      1,
+      '“won’t post” said once'
+    );
+    t.notOk(
+      three.text.includes(T('closeUnit.notAlone', { name: 'JV-1004' })),
+      'not r170’s “can’t be approved on its own”: it was approved'
+    );
+    const none = await page([]);
+    t.deepEqual(
+      [
+        none.links.length,
+        none.text.endsWith(T('signedPosting.closingApprovedWayOutVn')),
+      ],
+      [0, true],
+      'none pending: r168’s approved line, no links'
+    );
+    t.end();
+  });
+}
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, sharedSession);
 });
