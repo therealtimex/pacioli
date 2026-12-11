@@ -715,7 +715,7 @@ test('tools r163 refusals: not a partnership (Product/UX S3-1); 2026 (S4)', asyn
   const none = await refusal(summary());
   t.ok(
     String(none?.message).includes(
-      'No partners are recorded for the year to 2025-12-31. Record each partner and their share in Settings, Partners, first.'
+      'No partners are recorded for the year to 2025-12-31. The owner records each partner and their share in Settings, Partners.'
     ),
     String(none?.message)
   );
@@ -794,7 +794,11 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
         [asViewer.status ?? 200, asViewer.payload],
         [bad.status, bad.payload.details?.field],
         [notP.status, notP.payload.details?.reason],
-        [noPartners.status, noPartners.payload.code],
+        [
+          noPartners.status,
+          noPartners.payload.code,
+          noPartners.payload.error,
+        ],
         (VIEW_ROUTES as readonly string[]).includes('form-1065-summary'),
         VIEWER_VIEWS.has('form-1065-summary'),
       ],
@@ -809,7 +813,12 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
         [200, json.payload],
         [400, 'taxYear'],
         [422, 'FORM_1065_NOT_A_PARTNERSHIP'],
-        [422, 'BUSINESS_RULE_VIOLATION'],
+        [
+          422,
+          'BUSINESS_RULE_VIOLATION',
+          // tools r171b (Product/UX on ui r162, S3-2): the owner records them.
+          'No partners are recorded for the year to 2025-12-31. The owner records each partner and their share in Settings, Partners.',
+        ],
         true,
         true,
       ],
