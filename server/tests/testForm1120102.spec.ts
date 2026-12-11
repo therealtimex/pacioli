@@ -4252,6 +4252,35 @@ test('#102: refused: a year Pacioli has no form for, a year the IRS hasn’t pub
   t.end();
 });
 
+test('#102 (core2 r148; ui-dev, Product/UX words-r159 S3-1): the gate’s details carry onDay, the tax year’s last day, when it runs for a year', async (t) => {
+  const details = async (p: Promise<unknown>) => {
+    try {
+      await p;
+      return null;
+    } catch (e) {
+      return (e as AgentToolError).details;
+    }
+  };
+  t.deepEqual(
+    [await details(summary(P)), await details(setLine(P, 'Salary', '13'))],
+    [
+      {
+        reason: 'FORM_1120_NOT_A_C_CORPORATION',
+        organizationType: 'sole-proprietor',
+        countryCode: 'us',
+        onDay: '2025-12-31',
+      },
+      {
+        reason: 'FORM_1120_NOT_A_C_CORPORATION',
+        organizationType: 'sole-proprietor',
+        countryCode: 'us',
+      },
+    ],
+    'the summary names the day; set_account_form_1120_line has no year, so no onDay'
+  );
+  t.end();
+});
+
 test('#102: the Standard chart’s defaults, pinned one by one', async (t) => {
   const accounts = (await A.db.getAllRaw('Account', {
     fields: ['name', 'rootType', 'accountType', 'isGroup', 'parentAccount'],
