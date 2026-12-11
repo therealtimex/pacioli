@@ -28,6 +28,7 @@ import { assertAdjustableEInvoice, assertCancellableEInvoice } from 'models/einv
 import { adjustingSummary, einvoiceChanges, einvoiceMovedWords, einvoiceStatusOf } from './einvoiceApproval';
 import { assertEInvoiceSymbol } from './einvoice/noSymbol';
 import { getPeriodLock } from 'models/closing/periodLock';
+import { PARTNERS_YEAR_CLOSED, partnersYearClosedFor } from 'models/closing/partnersYearClosed';
 import {
   disabledAccountsMessage,
   disabledPostingAccounts,
@@ -354,6 +355,42 @@ export async function assertPeriodOpenFor(
     'PERIOD_LOCKED',
     `${String(doc.schemaName)} ${String(doc.name)} is dated ${date}, and the books are closed up to ${lockDate}: it cannot be ${verb}. An approver can reopen the period, with a reason.`,
     { field, schemaName: doc.schemaName, documentName: doc.name, date, lockDate }
+  );
+}
+
+/**
+ * Core r117 (#100, agent-verify r159 S3-2): refuse, before anyone approves,
+ * what the core's gate would refuse with PARTNERS_YEAR_CLOSED: a posting or
+ * cancel that changes what a posted partnership close moved, dated inside
+ * that closed year. At request nothing is requested; at approve the
+ * approval stays pending and nothing is posted (or cancelled).
+ */
+export async function assertPartnersYearOpenFor(
+  doc: Doc,
+  content: Record<string, unknown>,
+  action: ApprovalAction,
+  field: string,
+  stage: 'request' | 'approve'
+): Promise<void> {
+  // A submit's content is not wrapped, so the action is passed (#53: a
+  // confirm posts nothing).
+  if (action !== 'submit' && action !== 'cancel') return;
+  const snapshot = documentContentOf(content);
+  const date = typeof snapshot?.date === 'string' ? snapshot.date : null;
+  const closed = await partnersYearClosedFor(doc, action, date);
+  if (!closed) return;
+  const nothing = stage === 'request' ? 'requested' : action === 'submit' ? 'posted' : 'cancelled';
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `${closed.words} Nothing was ${nothing}.`,
+    {
+      field,
+      reason: PARTNERS_YEAR_CLOSED,
+      schemaName: doc.schemaName,
+      documentName: doc.name,
+      date: closed.date,
+      closedYears: closed.closedYears,
+    }
   );
 }
 
@@ -1567,6 +1604,7 @@ export async function requestApproval(
   const content = approvalContent(doc, action);
   // A confirm posts nothing: no posting checks (#53).
   await assertPeriodOpenFor(fyo, content);
+  await assertPartnersYearOpenFor(doc, content, action, 'name', 'request');
   if (action === 'submit') await assertAccountsEnabledFor(doc);
   if (action === 'submit') assertPostsBalanced(content, 'name');
   // Pacioli (#47, lead r16 item 5): a document made from an order stays
@@ -1980,6 +2018,7 @@ export async function decideApproval(
 
   const currentContent = approvalContent(doc, approval.action);
   if (input.decision === 'approve') await assertPeriodOpenFor(fyo, currentContent, 'id');
+  if (input.decision === 'approve') await assertPartnersYearOpenFor(doc, currentContent, approval.action, 'id', 'approve');
   if (input.decision === 'approve' && approval.action === 'submit') {
     await assertAccountsEnabledFor(doc, 'id');
   }

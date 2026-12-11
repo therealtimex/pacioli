@@ -31,6 +31,7 @@ import {
 import {
   carriedBeyond,
   corpChart,
+  distributionReturns,
   equityMovements,
   paidFromOpening,
   splitByWeight,
@@ -3117,8 +3118,11 @@ test('#102 part 2 (r157; verifier-2’s r155 S3-1, Product/UX’s answer): a car
       ],
     };
   };
+  // core2 r158 (Product/UX's r157 S4): "The Y paid" for the whole of it.
   const returnNote = (x: string, of: string, paid: string, r: string) =>
-    `${x} of the ${of} paid in 2024 beyond what was declared (${paid}) was returned on 2025-09-01 (${r}). 2024's line 5a counted it as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.`;
+    `${
+      x === of ? 'The' : `${x} of the`
+    } ${of} paid to ${R_} in 2024 beyond what was declared (${paid}) was returned on 2025-09-01 (${r}). 2024's line 5a counted it as a dividend, so it's added back here; the books' retained earnings never fell. How the repayment is treated for the shareholder is the preparer's.`;
 
   // (1) verifier-2's Q3: 1,000 carried, 400 returned 2025-09-01.
   const A = await start('Synthetic Carried Returned Corp', 1000);
@@ -3181,7 +3185,14 @@ test('#102 part 2 (r157; verifier-2’s r155 S3-1, Product/UX’s answer): a car
   t.deepEqual(
     (await read(C)).got,
     [
-      [['1000.00', R_, returnNote('1,000.00', '1,000.00', pc, rc)]],
+      [
+        [
+          '1000.00',
+          R_,
+          // core2 r158b: Product/UX's words, verbatim but for the names.
+          `The 1,000.00 paid to ${R_} in 2024 beyond what was declared (${pc}) was returned on 2025-09-01 (${rc}), with 300.00 more. 2024's line 5a counted the 1,000.00 as a dividend, so it's added back here; the books' retained earnings never fell. The other 300.00 is owed back to them (a credit on ${P}), not on line 3. How the repayment is treated for the shareholder is the preparer's.`,
+        ],
+      ],
       '1000.00',
       '50000.00',
       '0.00',
@@ -3191,6 +3202,34 @@ test('#102 part 2 (r157; verifier-2’s r155 S3-1, Product/UX’s answer): a car
     ],
     '(3) 1,300 returned: line 3 1,000.00; the 300 is a credit owed back, not line 3'
   );
+  // core2 r158 (tools-dev): the shared helper the Form 1120-S AAA calls.
+  {
+    const chart = await corpChart(C, []);
+    const span = { fromDate: '2025-07-01', toDate: '2026-06-30' };
+    const moves = await equityMovements(C, chart, ['Retained Earnings'], span);
+    const x = await distributionReturns(C, chart, moves, span);
+    t.deepEqual(
+      [
+        x.carriedIn.map((c) => [c.party, c.referenceName, String(c.amount)]),
+        x.returned.map((r) => [
+          r.party,
+          r.date,
+          r.referenceName,
+          String(r.amount),
+          r.of.map((o) => [o.referenceName, String(o.amount)]),
+        ]),
+        x.overReturned.map((o) => [o.party, o.referenceName, String(o.amount)]),
+        x.stillOut.length,
+      ],
+      [
+        [[R_, pc, '100000']],
+        [[R_, '2025-09-01', rc, '100000', [[pc, '100000']]]],
+        [[R_, rc, '30000']],
+        0,
+      ],
+      'r158: distributionReturns (cents): 1,000 carried, 1,000 returned of it, 300 over-returned, nothing still out'
+    );
+  }
 
   // (4) a same-year return: nothing carried, so it nets in 5a (r150/r147).
   const D = await start(
@@ -3237,6 +3276,9 @@ test('#102 part 2 (r157; Product/UX on tools r165, one rule with the 1120-S): a 
     open: 'Old Open (synthetic)',
     inYear: 'In Year (synthetic)',
     none: 'No Invoice (synthetic)',
+    advance: 'Old Open Plus Advance (synthetic)',
+    paidLater: 'Old Paid After Year End (synthetic)',
+    paidInYear: 'Old Paid In The Year (synthetic)',
   };
   for (const name of Object.values(parties))
     await F.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
@@ -3257,15 +3299,83 @@ test('#102 part 2 (r157; Product/UX on tools r165, one rule with the 1120-S): a 
     } as Any);
     await pi.sync();
     await pi.submit();
+    return pi.name as string;
   };
-  await bill(parties.settled, '2024-03-01');
-  await post(F, '2024-04-01', [
-    [ap, 100, 0, parties.settled],
-    ['Cash', 0, 100],
+  // core2 r158: settled by a JE line naming the invoice (WP10); an
+  // unallocated debit on Creditors settles no invoice (the advance below).
+  const settledBill = await bill(parties.settled, '2024-03-01');
+  const je = F.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate('2024-04-01'),
+    userRemark: 'synthetic settlement',
+  });
+  await je.append('accounts', {
+    account: ap,
+    debit: F.pesa(100),
+    credit: F.pesa(0),
+    party: parties.settled,
+    referenceType: ModelNameEnum.PurchaseInvoice,
+    referenceName: settledBill,
+  } as Any);
+  await je.append('accounts', {
+    account: 'Cash',
+    debit: F.pesa(0),
+    credit: F.pesa(100),
+  } as Any);
+  await je.sync();
+  await je.submit();
+  // tools-dev's S3 on r157: an old unpaid invoice plus a larger advance on
+  // the same Creditors account; the party's balance nets to them owing,
+  // but the invoice is still open.
+  await bill(parties.advance, '2024-03-03');
+  await post(F, '2024-05-01', [
+    [ap, 2000, 0, parties.advance],
+    ['Cash', 0, 2000],
   ]);
+  // Unpaid at the year's start and paid in it: trade (Product/UX).
+  const inYearPaid = await bill(parties.paidInYear, '2024-03-05');
+  const pay1 = F.doc.getNewDoc(ModelNameEnum.Payment, {
+    party: parties.paidInYear,
+    date: parseCalendarDate('2025-06-15'),
+    paymentType: 'Pay',
+    paymentMethod: 'Cash',
+    account: 'Cash',
+    paymentAccount: ap,
+    amount: F.pesa(100),
+  } as Any);
+  await pay1.append('for', {
+    referenceType: ModelNameEnum.PurchaseInvoice,
+    referenceName: inYearPaid,
+    amount: F.pesa(100),
+  } as Any);
+  await pay1.sync();
+  await pay1.submit();
+  // Paid only after the year's end.
+  const laterBill = await bill(parties.paidLater, '2024-03-04');
+  const pay = F.doc.getNewDoc(ModelNameEnum.Payment, {
+    party: parties.paidLater,
+    date: parseCalendarDate('2026-01-15'),
+    paymentType: 'Pay',
+    paymentMethod: 'Cash',
+    account: 'Cash',
+    paymentAccount: ap,
+    amount: F.pesa(100),
+  } as Any);
+  await pay.append('for', {
+    referenceType: ModelNameEnum.PurchaseInvoice,
+    referenceName: laterBill,
+    amount: F.pesa(100),
+  } as Any);
+  await pay.sync();
+  await pay.submit();
   await bill(parties.open, '2024-03-02');
   await bill(parties.inYear, '2025-03-01');
-  for (const [i, party] of Object.values(parties).entries())
+  for (const [i, party] of [
+    parties.settled,
+    parties.open,
+    parties.inYear,
+    parties.none,
+  ].entries())
     await post(F, `2025-08-0${i + 1}`, [
       [P, 500, 0, party],
       ['Cash', 0, 500],
@@ -3303,6 +3413,28 @@ test('#102 part 2 (r157; Product/UX on tools r165, one rule with the 1120-S): a 
     ],
     [[], ['supplier'], ['supplier'], []],
     'the shared helper tradeRoles (the 1120-S calls it too)'
+  );
+  t.deepEqual(
+    [
+      await tradeRoles(F, parties.advance, span),
+      await tradeRoles(F, parties.paidInYear, span),
+      await tradeRoles(F, parties.paidLater, span),
+      await tradeRoles(F, parties.paidLater, {
+        fromDate: '2026-01-01',
+        toDate: '2026-12-31',
+      }),
+      await tradeRoles(F, parties.paidLater, {
+        fromDate: '2027-01-01',
+        toDate: '2027-12-31',
+      }),
+      // An invoice dated after the span says nothing about it.
+      await tradeRoles(F, parties.inYear, {
+        fromDate: '2024-01-01',
+        toDate: '2024-12-31',
+      }),
+    ],
+    [['supplier'], ['supplier'], ['supplier'], ['supplier'], [], []],
+    'r158 (Product/UX’s refined rule): unpaid at the year’s start by the invoice’s own amount; an advance on Creditors doesn’t hide it; paid in the year counts; settled before the year doesn’t'
   );
   t.end();
 });
