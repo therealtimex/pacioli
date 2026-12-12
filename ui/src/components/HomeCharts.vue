@@ -100,8 +100,9 @@ const incomeSeries = computed<ChartSeries[]>(() => {
 });
 const netSeries = computed<ChartSeries[]>(() => {
   const p = data.data.value?.profit;
+  // G3 S8: a month with a loss in red (lossTone), below the line.
   return p
-    ? [{ key: 'net', label: t('chart.net'), kind: 'bar', tone: 3, values: p.net }]
+    ? [{ key: 'net', label: t('chart.net'), kind: 'bar', tone: 3, lossTone: 'danger', values: p.net }]
     : [];
 });
 const cashSeries = computed<ChartSeries[]>(() => {

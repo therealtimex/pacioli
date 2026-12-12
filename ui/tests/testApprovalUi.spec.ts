@@ -2152,6 +2152,33 @@ test('ui #26: the charts take the views’ own figures', async (t) => {
         ),
       `expenses hatched, not told apart by colour alone; every mark (${marks.length}) has its figure as a tooltip`
     );
+    // G3 S8 (audit finding 1): a month with a loss is drawn in red (the
+    // danger colour), below the line; its figure stays in the table.
+    const netFig = home.byTest('chart-net')[0];
+    const netBars = netFig
+      ? allNodes(netFig).filter((n) => n.props['data-test'] === 'chart-bar')
+      : [];
+    const netRows = netFig
+      ? allNodes(netFig).filter(
+          (n) => n.tag === 'tr' && n.parent?.tag === 'tbody'
+        )
+      : [];
+    const netWant = profitMonths(pl26).net.map((v) => Number(v) < 0);
+    t.deepEqual(
+      [
+        netBars.map((b) => Boolean(b.props['data-loss'])),
+        netBars.map((b) =>
+          String(b.props.class ?? '')
+            .split(/\s+/)
+            .includes('chart-fill-loss')
+        ),
+        netRows.length,
+      ],
+      [netWant, netWant, netWant.length],
+      `net profit: the ${
+        netWant.filter(Boolean).length
+      } months with a loss drawn in the danger colour, the others in the chart's; every month in the table`
+    );
   } finally {
     home.unmount();
   }

@@ -7,7 +7,7 @@
         "Accounts Receivable": {
           "Credit Cards": {
             "AMEX Receivable": {},
-            "CUP Receivale": {},
+            "CUP Receivable": {},
             "MC Receivable": {},
             "NETS Receivable": {},
             "VISA Receivable": {}
@@ -97,7 +97,7 @@
           "Shares-Unquoted": {}
         }
       },
-      "Temporary Accunts": {
+      "Temporary Accounts": {
         "Temporary Opening": {
           "accountType": "Temporary"
         }
@@ -274,7 +274,7 @@
         },
         "Loans-Current": {
           "Amount Owing to Directors": {},
-          "Bank Overdaft Account": {},
+          "Bank Overdraft Account": {},
           "Secured Loans": {},
           "Unsecured Loans": {}
         },
