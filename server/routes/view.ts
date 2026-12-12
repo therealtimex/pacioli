@@ -80,6 +80,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   funds: '/api/view/funds',
   'property-units': '/api/view/property-units',
   'unit-ledger': '/api/view/unit-ledger',
+  'member-business': '/api/view/member-business',
   'party-statement': '/api/view/party-statement',
   overdue: '/api/view/overdue',
   batch: '/api/view/batch',

@@ -320,10 +320,22 @@ export type DriftFactView =
       limit?: number;
     };
 
-/** One distribution check, as draft_shareholder_distribution answers it. */
+/**
+ * One distribution check, as draft_shareholder_distribution answers it;
+ * task k113 (issue 113 C7): or a cooperative's check (agent-tools/coopChecks.ts).
+ */
 export interface DistributionCheckView {
-  check: 'wages' | 'proportion' | 'aaa';
-  status: 'listed' | 'clear' | 'unknown';
+  check:
+    | 'wages'
+    | 'proportion'
+    | 'aaa'
+    | 'memberCap'
+    | 'associatesCap'
+    | 'foreignCap'
+    | 'art90'
+    | 'transferRule'
+    | 'indivisibleDisposal';
+  status: 'listed' | 'clear' | 'unknown' | 'notChecked';
   words: string;
   source: string;
   details: Record<string, unknown>;
@@ -1914,6 +1926,31 @@ export interface FundView {
 }
 export interface FundsAnswer {
   funds: FundView[];
+}
+/**
+ * task k113 (issue 113 C7): GET /api/view/member-business?from&to:
+ * memberBusiness, as get_member_business answers (a cooperative's).
+ */
+export interface MemberBusinessSide {
+  internal: string;
+  external: string;
+  unmarked: string;
+  total: string;
+}
+export interface MemberBusiness {
+  from: string;
+  to: string;
+  revenue: MemberBusinessSide;
+  costs: MemberBusinessSide;
+  internalRatio: number | null;
+  minInternalRatio: number | null;
+  below: boolean;
+  unmarkedInvoices: { schemaName: string; name: string }[];
+  words: string[];
+}
+export interface MemberBusinessAnswer extends MemberBusiness {
+  currency: string;
+  note: string;
 }
 /** GET /api/view/property-units?date&includeDisabled: propertyUnits. */
 export interface PropertyUnitView {

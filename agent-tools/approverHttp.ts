@@ -1528,6 +1528,9 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'funds',
   'property-units',
   'unit-ledger',
+  // task k113 (issue 113 C7): a cooperative's business with members, a
+  // report like the others (the invoices' names, no one's capital).
+  'member-business',
   // #114 round 3 (lead answer to tools r132): where each e-invoice stands.
   // Read-only, and never the provider's account. preview_einvoice (the
   // request as it would be sent) stays the agent's and the owner's.
