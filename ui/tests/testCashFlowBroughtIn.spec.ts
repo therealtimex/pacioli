@@ -33,7 +33,7 @@ import {
 import { ApiError } from '../src/lib/api';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
-import { mountPage, settle, textOf } from './sfc';
+import { mountPage, settle, textOf, waitFor } from './sfc';
 import type { TestNode } from './sfc';
 
 const words = (n: TestNode) => textOf(n).replace(/\s+/g, ' ').trim();
@@ -119,7 +119,7 @@ async function cashFlowPage(
     mocks: mocks(lang, edit),
   });
   try {
-    for (let i = 0; i < 40 && !m.byTest('cf-row').length; i++) await settle(2);
+    await waitFor(() => m.byTest('cf-row').length > 0);
     const rows = m.byTest('cf-row');
     const brought = rows.find(
       (r) =>
@@ -412,8 +412,7 @@ test('en: the statement of changes in equity says its opening takes the opening 
       mocks: mocks('en'),
     });
     try {
-      for (let i = 0; i < 40 && !m.byTest('ce-current').length; i++)
-        await settle(2);
+      await waitFor(() => m.byTest('ce-current').length > 0);
       return m.byTest('ce-brought-in').map((n) => words(n));
     } finally {
       m.unmount();

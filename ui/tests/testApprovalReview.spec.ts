@@ -28,7 +28,7 @@ import * as download from '../src/lib/download';
 import * as focusHeading from '../src/lib/focusHeading';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
-import { allNodes, mountPage, settle, textOf } from './sfc';
+import { allNodes, mountPage, settle, textOf, waitFor } from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,7 +38,7 @@ const pages = path.resolve(__dirname, '../src/pages');
 const flat = (n: TestNode | null | undefined) =>
   n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
 async function until(ok: () => boolean) {
-  for (let i = 0; i < 60 && !ok(); i++) await settle(2);
+  await waitFor(() => ok());
 }
 
 let sharedSession: typeof import('../src/lib/session') | null = null;
