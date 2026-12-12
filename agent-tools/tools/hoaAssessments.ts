@@ -369,7 +369,7 @@ async function accountShown(fyo: Fyo, account: string): Promise<string> {
 }
 
 /** The account numbers from `account` up to its root. */
-async function numbersUp(fyo: Fyo, account: string): Promise<string[]> {
+export async function numbersUp(fyo: Fyo, account: string): Promise<string[]> {
   const out: string[] = [];
   let at: string | null = account;
   for (let i = 0; at && i < 50; i++) {
@@ -681,12 +681,43 @@ const createInput = s.object({
   }),
 });
 
+/** task u104 (#104 P6): a run with its invoice's status, for the page. */
+export interface AssessmentRunView extends StoredRun {
+  status: 'draft' | 'posted' | 'cancelled' | 'discarded' | null;
+}
+
+/** task u104 (#104 P6): one schedule, GET /api/view/assessment-schedules. */
+export interface AssessmentScheduleView {
+  name: string;
+  item: string;
+  special: boolean;
+  basis: Basis;
+  perUnit: string | null;
+  periodTotal: string | null;
+  frequency: AssessmentFrequency;
+  dayOfMonth: number | null;
+  startDate: string;
+  endDate: string | null;
+  dueDays: number;
+  summary: string;
+  nextDue: string | null;
+  dueAsOf: string[];
+  agentId: string | null;
+  runs?: AssessmentRunView[];
+}
+
+/** task u104: list_assessment_schedules' answer. */
+export interface AssessmentSchedulesAnswer {
+  asOf: string;
+  schedules: AssessmentScheduleView[];
+}
+
 async function scheduleView(
   fyo: Fyo,
   r: AssessmentScheduleRecord,
   asOf: string,
   withRuns: boolean
-) {
+): Promise<AssessmentScheduleView> {
   const { special } = await itemAssessment(fyo, r.item);
   const units = (await activeUnitsOn(fyo, asOf)).length;
   const runs = await loadRuns(fyo, r.name);
@@ -876,7 +907,7 @@ export const listAssessmentSchedulesTool: ReadTool = {
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     const asOf = input.asOf ?? isoDay(new Date());
-    const out = [];
+    const out: AssessmentScheduleView[] = [];
     for (const n of await scheduleNames(ctx.fyo))
       out.push(
         await scheduleView(
@@ -886,7 +917,8 @@ export const listAssessmentSchedulesTool: ReadTool = {
           true
         )
       );
-    return { asOf, schedules: out };
+    const answer: AssessmentSchedulesAnswer = { asOf, schedules: out };
+    return answer;
   },
 };
 

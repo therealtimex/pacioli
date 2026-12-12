@@ -117,7 +117,7 @@ test('parse: VAT list, portal export, e-invoice XML', (t) => {
   const two = list.invoices.find((i) => i.number === '77')!;
   t.deepEqual(
     [two.series, two.rows, two.lines.map((l) => l.category)],
-    ['1C26BBB', [11, 12], ['8', '10']],
+    ['1C26BBB', [13, 14], ['8', '10']],
     'form and series joined; one line per rate'
   );
   t.equal(list.invoices[0].number, '1234', 'leading zeros dropped');
@@ -342,7 +342,7 @@ test('import_purchase_invoices: a USD invoice on a list declared in VND', async 
     out.convertedOnList,
     [
       {
-        source: 'rows 15',
+        source: 'rows 17',
         series: '1C26EEE',
         number: '100',
         taxId: '9900000105',
@@ -917,6 +917,124 @@ test('#81: a rejected import total keeps its discarded invoice number', async (t
   t.equal(row.status, 'discarded');
   t.equal(row.discarded.by, who.agentId);
   t.equal(row.discarded.reason, out.refused[0].message, 'the source-total mismatch is explained in its own words');
+});
+
+test('vat-list: damaged identifiers stop both imports before drafting', async (t) => {
+  const header =
+    'Ký hiệu,Số hóa đơn,Ngày lập,MST,Tên,Tổng tiền chưa thuế,Tổng tiền thuế';
+  const content = [
+    header,
+    'C26TST,1,01/09/2026,9900000777,Test,100,10',
+    'C26TST,A2,02/09/2026,9900000777,Test,200,20',
+    ',3,03/09/2026,9900000777,Test,300,30',
+    'C26TST,,04/09/2026,9900000777,Test,400,40',
+    header,
+    'Tổng,,,,,1000,100',
+    'Người ký,,05/09/2026',
+  ].join('\n');
+  const parsed = parseVatList(parseCsv(content));
+  t.deepEqual(parsed.badRows, [
+    {
+      row: 3,
+      message:
+        'the number "A2" isn\'t an invoice number (it should be digits only)',
+    },
+    { row: 4, message: 'the series is empty' },
+    { row: 5, message: 'the number is empty' },
+  ]);
+  const counts = () =>
+    Promise.all(
+      ['SalesInvoice', 'PurchaseInvoice', 'Party'].map(
+        async (name) =>
+          (await fyo.db.getAllRaw(name, { fields: ['name'] })).length
+      )
+    );
+  const before = await counts();
+  for (const tool of ['import_purchase_invoices', 'import_sales_invoices']) {
+    for (const dryRun of [true, false]) {
+      try {
+        await run(tool, {
+          ...who,
+          idempotencyKey: k('bad-list'),
+          layout: 'vat-list',
+          account: tool === 'import_purchase_invoices' ? '64227' : '5113-05',
+          content,
+          dryRun,
+        });
+        t.fail(tool + ' accepted a partial list');
+      } catch (error) {
+        t.ok(
+          error instanceof AgentToolError && error.code === 'VALIDATION_ERROR'
+        );
+        t.equal(
+          (error as Error).message,
+          "content: 3 rows can't be read as invoices: " +
+            'row 3: the number "A2" isn\'t an invoice number (it should be digits only); row 4: the series is empty; row 5: the number is empty. ' +
+            "Correct the series (Ký hiệu) and number (Số hóa đơn) in these rows of the file, or delete any row that isn't an invoice, then import the list again. Nothing was saved."
+        );
+      }
+    }
+  }
+  t.deepEqual(await counts(), before, 'no invoices or parties created');
+});
+
+test("vat-list: the refusal's words for one row, two reasons and a long list (Product/UX, task ci1)", async (t) => {
+  const header =
+    'Ký hiệu,Số hóa đơn,Ngày lập,MST,Tên,Tổng tiền chưa thuế,Tổng tiền thuế';
+  const list = (rows: string[]) => [header, ...rows].join('\n');
+  const reasons = parseVatList(
+    parseCsv(
+      list([
+        ',,01/09/2026,9900000777,Test,100,10',
+        ',B7,02/09/2026,9900000777,Test,100,10',
+      ])
+    )
+  ).badRows.map((b) => b.message);
+  t.deepEqual(
+    reasons,
+    [
+      'the series and the number are empty',
+      'the series is empty and the number "B7" isn\'t an invoice number (it should be digits only)',
+    ],
+    'two reasons in one row: joined with "and"; both empty said once'
+  );
+  const refusal = async (content: string) => {
+    try {
+      await run('import_sales_invoices', {
+        ...who,
+        idempotencyKey: k('words-' + content.length),
+        layout: 'vat-list',
+        account: '5113-05',
+        content,
+        dryRun: true,
+      });
+      return 'accepted';
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  t.equal(
+    await refusal(list(['C26TST,,04/09/2026,9900000777,Test,400,40'])),
+    "content: 1 row can't be read as an invoice: row 2: the number is empty. " +
+      "Correct the series (Ký hiệu) and number (Số hóa đơn) in this row of the file, or delete it if it isn't an invoice, then import the list again. Nothing was saved.",
+    'one row: singular, its own way out'
+  );
+  const twelve = Array.from(
+    { length: 12 },
+    (_, i) => `C26TST,X${i},0${(i % 9) + 1}/09/2026,9900000777,Test,100,10`
+  );
+  const long = await refusal(list(twelve));
+  t.ok(
+    long.startsWith("content: 12 rows can't be read as invoices: row 2: "),
+    long.slice(0, 80)
+  );
+  t.ok(
+    /row 11: [^;]*; and 2 more rows\. Correct /.test(long) &&
+      !long.includes('row 12:'),
+    'past 10 rows: the first 10, then "and 2 more rows"'
+  );
+  const eleven = await refusal(list(twelve.slice(0, 11)));
+  t.ok(/; and 1 more row\. Correct /.test(eleven), 'and 1 more row');
 });
 
 closeTestFyo(fyo, __filename);

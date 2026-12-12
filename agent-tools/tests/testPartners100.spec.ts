@@ -712,8 +712,8 @@ test('the owner’s surface: GET and POST /api/approvals/settings; get_partners 
   );
   t.equal(
     view.notes.split,
-    "When the shares change during a year, Pacioli splits the year's income by days (the proration method). Under the section 706 regulations, a partnership uses an interim closing of the books unless its partners agree in writing to proration. Your US preparer decides which the return uses.",
-    'the split by days said: proration, the regulations’ default an interim closing, the choice the preparer’s (Product/UX words-p2 S3-4, shared with P2)'
+    "When the shares change during a year, Pacioli's year-end close splits the books' result by days. The Form 1065 preview splits the year at each change instead (an interim closing of the books, the default under the section 706 regulations), unless the owner records that the partners selected proration by days in writing for that year. Your US preparer checks which the return uses.",
+    'the split said: the close by days, the Form 1065 preview an interim closing unless proration is recorded (#123; Product/UX words-p2 S3-4, shared with P2)'
   );
   t.equal(
     view.notes.split,

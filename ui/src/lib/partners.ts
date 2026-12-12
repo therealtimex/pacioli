@@ -181,3 +181,101 @@ export function serverSentence(err: unknown): string | null {
     ? err.message
     : null;
 }
+
+/* ---- task u126 (issue 123, p123 follow-up 1): the allocation method ---- */
+
+/** Form 1065's first year in Pacioli (regional/forms/usForm1065 FORM_1065_YEARS). */
+export const FIRST_1065_YEAR = 2025;
+
+/** A year's first and last day, by the company's fiscal year start (MM-DD). */
+export function taxYearSpan(
+  taxYear: number,
+  fiscalYearStart: string | null | undefined
+): { from: string; to: string } {
+  const md = /^\d{4}-(\d{2})-(\d{2})/.exec(fiscalYearStart ?? '');
+  const m = md ? Number(md[1]) : 1;
+  const d = md ? Number(md[2]) : 1;
+  const iso = (x: Date) => x.toISOString().slice(0, 10);
+  const from = new Date(Date.UTC(taxYear, m - 1, d));
+  const to = new Date(Date.UTC(taxYear + 1, m - 1, d - 1));
+  return { from: iso(from), to: iso(to) };
+}
+
+/**
+ * The return's due date with extensions: the 15th day of the 9th month
+ * after the year ends (as agent-tools/partnershipAllocation.ts).
+ */
+export function dueWithExtensions(yearEnd: string): string {
+  const y = Number(yearEnd.slice(0, 4));
+  const m = Number(yearEnd.slice(5, 7)) + 9;
+  const yy = y + Math.floor((m - 1) / 12);
+  const mm = ((m - 1) % 12) + 1;
+  return `${yy}-${String(mm).padStart(2, '0')}-15`;
+}
+
+/**
+ * The years the owner may record a method for: Form 1065's first year
+ * through the fiscal year `today` is in, latest first.
+ */
+export function allocationYears(
+  today: string,
+  fiscalYearStart: string | null | undefined
+): number[] {
+  let year = Number(today.slice(0, 4));
+  if (today < taxYearSpan(year, fiscalYearStart).from) year -= 1;
+  const out: number[] = [];
+  for (let y = year; y >= FIRST_1065_YEAR; y--) out.push(y);
+  return out;
+}
+
+export interface AllocationForm {
+  taxYear: string;
+  method: 'interim-closing' | 'proration';
+  selectedOn: string;
+  why: string;
+}
+export type AllocationIssueField = 'selectedOn' | 'why';
+/**
+ * What the card checks before sending, as locale keys (the server judges
+ * again): proration needs its date, in its window; a reason always.
+ */
+export function allocationIssues(
+  f: AllocationForm,
+  fiscalYearStart: string | null | undefined
+): { field: AllocationIssueField; key: string; params?: Record<string, string> }[] {
+  const out: {
+    field: AllocationIssueField;
+    key: string;
+    params?: Record<string, string>;
+  }[] = [];
+  if (f.method === 'proration') {
+    const span = taxYearSpan(Number(f.taxYear), fiscalYearStart);
+    const due = dueWithExtensions(span.to);
+    if (!f.selectedOn)
+      out.push({ field: 'selectedOn', key: 'partners.alloc.dateMissing' });
+    else if (f.selectedOn > due)
+      out.push({
+        field: 'selectedOn',
+        key: 'partners.alloc.dateLate',
+        params: { year: f.taxYear, due },
+      });
+    else if (f.selectedOn < span.from)
+      out.push({
+        field: 'selectedOn',
+        key: 'partners.alloc.dateEarly',
+        params: { year: f.taxYear, from: span.from },
+      });
+  }
+  if (!f.why.trim()) out.push({ field: 'why', key: 'partners.alloc.whyMissing' });
+  return out;
+}
+
+/** The POST body's `partnershipAllocation`: a date only for proration. */
+export function allocationWrite(f: AllocationForm) {
+  return {
+    taxYear: f.taxYear,
+    method: f.method,
+    ...(f.method === 'proration' ? { selectedOn: f.selectedOn } : {}),
+    why: f.why.trim(),
+  };
+}

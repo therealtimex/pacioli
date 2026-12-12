@@ -8,6 +8,7 @@
  * the same rules as when an agent calls that tool. This module only builds
  * the tool's input from the row.
  */
+import { csvLineIndex } from 'models/bank/csvSource';
 import { createHash } from 'crypto';
 import { FieldIssue } from '../errors';
 import { parseCsv } from 'models/bank/csv';
@@ -320,7 +321,7 @@ export function readCsv(
   const grid = parseCsv(content.replace(/^﻿/, ''), delimiter)
     .map((cells, i) => ({
       cells: cells.map((c) => c.normalize('NFC').trim()),
-      line: i + 1,
+      line: csvLineIndex(cells, i) + 1,
     }))
     .filter((r) => r.cells.some((c) => c !== ''));
   if (!grid.length) return { header: [], rows: [] };
@@ -374,6 +375,9 @@ export function unreadColumns(m: CsvMapping, header: string[]): string[] {
 /* ------------------------------------------------------------------ */
 /* Transforms                                                          */
 /* ------------------------------------------------------------------ */
+
+export const invalidDateMessage = (where: string, format: DateFormat) =>
+  `${where}: is not a date in ${format}`;
 
 function parseDate(value: string, format: DateFormat): string | null {
   const patterns: Record<
@@ -523,7 +527,7 @@ export function buildRow(m: CsvMapping, row: CsvRow): BuiltRow {
         if (v === null)
           issues.push({
             field: f.field,
-            message: `${where}: is not a date in ${format}`,
+            message: invalidDateMessage(where, format),
           });
         else input[f.field] = v;
         break;

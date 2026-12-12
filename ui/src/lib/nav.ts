@@ -14,7 +14,9 @@ import { OWNER_PAGES, viewerMayOpen } from './credentials';
 import { keepsRestrictions } from './restrictions';
 import { isAssociation } from './association';
 import { isVietnam } from './vatReturn';
+import { isSingapore } from './sgGst';
 import { isHousehold } from './household';
+import { isCooperative } from './cooperative';
 import { typesFor } from './typeHistory';
 import { isSoleProprietor } from './scheduleC';
 import { isCCorporation } from './form1120';
@@ -42,6 +44,8 @@ export interface Link {
   india?: boolean;
   /** issue 109: shown only for a Vietnamese company (the VAT return). */
   vietnam?: boolean;
+  /** issue 120 SG7: shown only for a Singapore company (the GST F5 return). */
+  singapore?: boolean;
   /** #91 (task 91b): shown only for a US company (Donors). */
   us?: boolean;
   /** #90: shown only for a company on the US nonprofit pack. */
@@ -50,6 +54,8 @@ export interface Link {
   association?: boolean;
   /** issue 112: shown only for a household business (hộ kinh doanh). */
   household?: boolean;
+  /** task k113 (issue 113 C7): shown only for a cooperative (hợp tác xã). */
+  cooperative?: boolean;
   /**
    * task 112b, ui r149 (issue 116, 112b follow-up 8): Statutory forms, not
    * shown for a household business (no form is its own) unless an earlier
@@ -82,8 +88,15 @@ export interface Group extends Link {
 /**
  * ui r149: whether Statutory forms has a form for this company: not for a
  * household business, unless an earlier type had DNN forms.
+ * Task u126 (issue 126): only a country with forms of its own (regional/
+ * forms: Vietnam, India; the United States' Form 990 lines for a company on
+ * the nonprofit pack). A country not known yet: offered, as before.
  */
 export function formsOffered(): boolean {
+  const country = session.companyView?.country;
+  if (country && !isVietnam(country) && !isIndia(country)) {
+    return isUs(country) && keepsRestrictions(session.companyView);
+  }
   if (!isHousehold(session.companyView)) return true;
   return typesFor(session.company?.id)?.dnnForms === true;
 }
@@ -105,6 +118,8 @@ const REPORTS: Link[] = [
   { to: '/vat', key: 'nav.vat' },
   // issue 109 (ui r141): the VAT return 01/GTGT, for a Vietnamese company only.
   { to: '/vat-return', key: 'nav.vatReturn', vietnam: true },
+  // issue 120 SG7: the GST F5 return, for a Singapore company only.
+  { to: '/gst-f5-return', key: 'nav.gstF5', singapore: true },
   // issue 109 part 2 (ui r143): the PIT return and CIT by quarter, Vietnam only.
   { to: '/pit-return', key: 'nav.pitReturn', vietnam: true },
   {
@@ -175,6 +190,17 @@ const LISTS: Link[] = [
   { to: '/overdue', key: 'nav.overdue', also: ['/statement'] },
   // ui r186 (issue 104 P6): an association's units and their owners.
   { to: '/units', key: 'nav.units', association: true },
+  // task u104 (issue 104 P6; Product/UX PRODUCTUX-1 Q1): after its units.
+  { to: '/assessments', key: 'nav.assessments', association: true },
+  { to: '/delinquent-units', key: 'nav.delinquent', association: true },
+  // task k113 (issue 113 C7; Product/UX Q4): a cooperative's members and
+  // its business with members, together under Lists.
+  { to: '/members', key: 'nav.coopMembers', cooperative: true },
+  {
+    to: '/member-business',
+    key: 'nav.memberBusiness',
+    cooperative: true,
+  },
   // r34 (#22): the CSV mappings and what was imported with them.
   { to: '/csv-imports', key: 'nav.csvImports' },
 ];
@@ -344,6 +370,7 @@ export function useNav() {
         (!l.india || isIndia(session.companyView?.country)) &&
         (!l.us || isUs(session.companyView?.country)) &&
         (!l.vietnam || isVietnam(session.companyView?.country)) &&
+        (!l.singapore || isSingapore(session.companyView?.country)) &&
         (!l.soleProprietor || isSoleProprietor(session.companyView)) &&
         (!l.cCorporation || isCCorporation(session.companyView)) &&
         (!l.sCorporation || isSCorporation(session.companyView)) &&
@@ -353,6 +380,7 @@ export function useNav() {
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.association || isAssociation(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
+        (!l.cooperative || isCooperative(session.companyView)) &&
         (!l.formsOfType || formsOffered()) &&
         (!l.notHousehold || !isHousehold(session.companyView)) &&
         (!l.approverOnly || session.role !== 'cashier') &&
@@ -406,9 +434,11 @@ export const ROUTE_TITLES: Record<string, string> = {
   bank: 'bank.title',
   vat: 'vat.title',
   'vat-return': 'vatReturn.title',
+  'gst-f5-return': 'gstF5.title',
   'pit-return': 'pitReturn.title',
   'cit-quarters': 'citQuarters.title',
   household: 'household.title',
+  'member-business': 'mb.title',
   'cit-return': 'citReturn.title',
   'payroll-taxes': 'payrollTaxes.title',
   einvoices: 'einv.title',
@@ -432,6 +462,9 @@ export const ROUTE_TITLES: Record<string, string> = {
   foundation: 'foundation.title',
   units: 'propUnits.title',
   'unit-ledger': 'propUnits.title',
+  assessments: 'assess.title',
+  'delinquent-units': 'delinq.title',
+  'coop-members': 'coop.members.title',
   'month-end': 'close.title',
   'fixed-assets': 'assets.title',
   schedules: 'schedules.title',
@@ -488,9 +521,12 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'changes-in-equity': 'full',
   'general-ledger': 'full',
   ledger: 'full',
+  // task u104 (Product/UX PRODUCTUX-1 Q2): nine columns.
+  'delinquent-units': 'full',
   'stock-ledger': 'full',
   vat: 'full',
   'vat-return': 'full',
+  'gst-f5-return': 'full',
   'pit-return': 'full',
   'cit-quarters': 'full',
   'cit-return': 'full',
@@ -522,6 +558,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   foundation: '72',
   units: '72',
   'unit-ledger': '72',
+  assessments: '72',
+  'coop-members': '72',
   'stock-balance': '72',
   'stock-tie': '72',
   'stock-trace': '72',
@@ -531,6 +569,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'csv-imports': '72',
   einvoices: '72',
   household: '72',
+  'member-business': '72',
   prices: '72',
   pricing: '72',
   loyalty: '72',

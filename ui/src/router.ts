@@ -30,12 +30,15 @@ import BalanceSheet from './pages/BalanceSheet.vue';
 import GeneralLedger from './pages/GeneralLedger.vue';
 import Vat from './pages/Vat.vue';
 import VatReturn from './pages/VatReturn.vue';
+import GstF5Return from './pages/GstF5Return.vue';
 import PitReturn from './pages/PitReturn.vue';
 import CitQuarters from './pages/CitQuarters.vue';
 import CitReturn from './pages/CitReturn.vue';
 import PayrollTaxes from './pages/PayrollTaxes.vue';
 import EInvoices from './pages/EInvoices.vue';
 import Household from './pages/Household.vue';
+import MemberBusiness from './pages/MemberBusiness.vue';
+import CoopMembers from './pages/CoopMembers.vue';
 import EInvoice from './pages/EInvoice.vue';
 import ScheduleC from './pages/ScheduleC.vue';
 import Form1120 from './pages/Form1120.vue';
@@ -62,6 +65,8 @@ import DonorRestrictions from './pages/DonorRestrictions.vue';
 import Foundation from './pages/Foundation.vue';
 import Units from './pages/Units.vue';
 import UnitLedger from './pages/UnitLedger.vue';
+import Assessments from './pages/Assessments.vue';
+import DelinquentUnits from './pages/DelinquentUnits.vue';
 import Quotes from './pages/Quotes.vue';
 import QuoteDetail from './pages/QuoteDetail.vue';
 import Orders from './pages/Orders.vue';
@@ -137,12 +142,20 @@ export const router = createRouter({
     { path: '/vat', name: 'vat', component: Vat },
     // issue 109 (ui r141): Vietnam's VAT return 01/GTGT, a preview.
     { path: '/vat-return', name: 'vat-return', component: VatReturn },
+    // issue 120 SG7: Singapore's GST F5 return, a preview.
+    { path: '/gst-f5-return', name: 'gst-f5-return', component: GstF5Return },
     // issue 109 part 2 (ui r143): the PIT return 05/KK-TNCN and provisional
     // CIT by quarter, previews.
     { path: '/pit-return', name: 'pit-return', component: PitReturn },
     { path: '/cit-quarters', name: 'cit-quarters', component: CitQuarters },
     // issue 112: a household business's page (hộ kinh doanh).
     { path: '/household', name: 'household', component: Household },
+    // task k113 (issue 113 C7): a cooperative's business with members.
+    {
+      path: '/member-business',
+      name: 'member-business',
+      component: MemberBusiness,
+    },
     // issue 109 part 3 (ui r144): the CIT return 03/TNDN, a preview.
     { path: '/cit-return', name: 'cit-return', component: CitReturn },
     // issue 103 round 4 (task 103p): US payroll taxes, a preview.
@@ -189,6 +202,15 @@ export const router = createRouter({
     // ui r186 (issue 104 P6): an association's units, and a unit's ledger.
     { path: '/units', name: 'units', component: Units },
     { path: '/units/:unit', name: 'unit-ledger', component: UnitLedger },
+    // task k113 (Product/UX S2-1): a cooperative's members register.
+    { path: '/members', name: 'coop-members', component: CoopMembers },
+    // task u104 (issue 104 P6): its assessment schedules and delinquent units.
+    { path: '/assessments', name: 'assessments', component: Assessments },
+    {
+      path: '/delinquent-units',
+      name: 'delinquent-units',
+      component: DelinquentUnits,
+    },
     // #35: the pre-close check, closing and reopening the books.
     { path: '/month-end', name: 'month-end', component: MonthEnd },
     // r20: #37 and #38.

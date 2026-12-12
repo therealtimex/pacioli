@@ -1340,6 +1340,7 @@ export default language({
     'bank.truncated': 'Pokazano pierwsze {shown} z {total} pozycji.',
     // issue 109 (ui r141): the VAT return 01/GTGT page.
     'nav.vatReturn': 'Deklaracja VAT (01/GTGT)',
+    'nav.gstF5': 'Deklaracja GST F5',
     'nav.einvoices': 'E-faktury',
     'einv.state.notYet': 'Jeszcze niewystawiona',
     'einv.stateHelp.notSent': 'Zatwierdzona i zaksięgowana, ale niewysłana do dostawcy:',
@@ -1497,6 +1498,20 @@ export default language({
       'Wpisz numer rejestracji GST, np. M21234567K, albo zostaw pole puste, aby je wyczyścić.',
     'sgIds.log.change': '{what}: {before} → {after}',
     'sgIds.log.noChange': 'UEN i numer rejestracji GST: bez zmian',
+    'sgGst.option': '{code} - {desc}',
+    'sgGst.desc.SR': 'Dostawy opodatkowane stawką podstawową (9%)',
+    'sgGst.desc.ZR': 'Dostawy opodatkowane stawką zerową',
+    'sgGst.desc.ES33': 'Dostawy zwolnione na podstawie przepisu 33',
+    'sgGst.desc.ESN33': 'Dostawy zwolnione poza przepisem 33',
+    'sgGst.desc.OS': 'Dostawy poza zakresem GST',
+    'sgGst.desc.TX': 'Zakupy opodatkowane stawką podstawową (9%), związane z dostawami opodatkowanymi',
+    'sgGst.desc.ZP': 'Zakupy opodatkowane stawką zerową od dostawców zarejestrowanych jako podatnicy GST',
+    'sgGst.desc.EP': 'Zakupy zwolnione',
+    'sgGst.desc.OP': 'Zakupy poza zakresem GST',
+    'sgGst.desc.NR': 'Zakupy od dostawców niezarejestrowanych jako podatnicy GST',
+    'sgGst.refuse.otherSide.sale': '{code} to kod dla zakupów. Na fakturze sprzedaży użyj SR, ZR, ES33, ESN33 lub OS. Nic nie zapisano.',
+    'sgGst.refuse.otherSide.purchase': '{code} to kod dla sprzedaży. Na fakturze zakupu użyj TX, ZP, EP, OP lub NR. Nic nie zapisano.',
+    'sgGst.refuse.notRegistered': '{code} nalicza GST, a ta firma nie ma numeru rejestracji GST w Ustawieniach. Zostaw wiersz bez kodu GST albo dodaj numer w Ustawieniach, jeśli firma jest zarejestrowana. Nic nie zapisano.',
     'einv.symbolCheckOwner': 'Sprawdź wzór i serię u dostawcy, zanim faktury zostaną zatwierdzone.',
     'einv.sandbox': 'To konto testowe dostawcy: nic, co tu wystawiono, nie jest prawdziwą fakturą.',
     'einv.counts': 'E-faktury według stanu',
@@ -1663,6 +1678,100 @@ export default language({
     'vatReturn.line.41': 'VAT nieodliczony w całości w tym okresie',
     'vatReturn.line.42': 'VAT, o którego zwrot się wnioskuje',
     'vatReturn.line.43': 'VAT do odliczenia przeniesiony na następny okres',
+    // issue 120 SG7: Singapore's GST F5 return page (a preview).
+    'gstF5.title': 'Deklaracja GST F5 (podgląd)',
+    'gstF5.tabTitle': 'Deklaracja GST F5 {from} – {to}',
+    'gstF5.preview': 'Podgląd: singapurski księgowy musi to sprawdzić przed użyciem. Pacioli nigdy nie składa ani nie wysyła deklaracji podatkowej.',
+    'gstF5.year': 'Rok obrotowy',
+    'gstF5.period': 'Okres',
+    'gstF5.quarters': 'Kwartały',
+    'gstF5.months': 'Miesiące',
+    'gstF5.otherDates': 'Inne daty',
+    'gstF5.print': 'Drukuj (lub zapisz jako PDF)',
+    'gstF5.refused.before2024': 'Ten okres zaczyna się przed 1 stycznia 2024. Pacioli zna zasady IRAS dopiero od 2024 roku, więc nie podaje deklaracji F5 za ten okres. Wybierz okres od stycznia 2024 albo zapytaj księgowego o wcześniejsze okresy.',
+    'gstF5.refused.notSingapore': 'Deklaracja GST F5 jest dla firmy z Singapuru, a ta firma nie jest tak skonfigurowana.',
+    'gstF5.state.notRegistered': 'Ta firma nie ma numeru rejestracji GST w Ustawieniach, więc nie składa deklaracji GST F5.',
+    'gstF5.state.addNumber': 'Dodaj numer rejestracji GST',
+    'gstF5.state.ownerAdds': 'Właściciel dodaje go w Ustawieniach.',
+    'gstF5.state.notEnded': 'Ten okres kończy się {date}, więc liczby mogą się jeszcze zmienić.',
+    'gstF5.state.uncoded.one': '{count} wiersz nie ma kodu GST, więc pola mogą być niepełne.',
+    'gstF5.state.uncoded.few': '{count} wiersze nie mają kodu GST, więc pola mogą być niepełne.',
+    'gstF5.state.uncoded.many': '{count} wierszy nie ma kodu GST, więc pola mogą być niepełne.',
+    'gstF5.state.uncoded.other': '{count} wiersza nie ma kodu GST, więc pola mogą być niepełne.',
+    'gstF5.state.seeLines': 'Zobacz te wiersze',
+    'gstF5.notFromBooksNote': 'Pacioli wypełnia z ksiąg pola od 1 do 8 i pole 13. Pól od 9 do 12 i od 14 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
+    'gstF5.col.box': 'Pole',
+    'gstF5.col.toEnter': 'Do wpisania',
+    'gstF5.notFromBooks': 'Nie z ksiąg',
+    'gstF5.fromBooks': 'w księgach: {amount}',
+    'gstF5.box8.payable': 'do zapłaty na rzecz IRAS',
+    'gstF5.box8.claimable': 'do zwrotu od IRAS',
+    'gstF5.box8.nil': 'zero: nic do zapłaty ani do zwrotu',
+    'gstF5.box.1': 'Łączna wartość dostaw opodatkowanych stawką podstawową',
+    'gstF5.box.2': 'Łączna wartość dostaw opodatkowanych stawką zerową',
+    'gstF5.box.3': 'Łączna wartość dostaw zwolnionych',
+    'gstF5.box.4': 'Łączna wartość pól (1) + (2) + (3)',
+    'gstF5.box.5': 'Łączna wartość zakupów opodatkowanych',
+    'gstF5.box.6': 'GST należny',
+    'gstF5.box.7': 'GST naliczony i wnioskowane zwroty',
+    'gstF5.box.8': 'GST netto do zapłaty na rzecz IRAS lub do zwrotu od IRAS',
+    'gstF5.box.9': 'Łączna wartość towarów importowanych w ramach programów MES, A3PL lub innych zatwierdzonych programów',
+    'gstF5.box.10': 'Czy firma odliczyła GST zwrócony turystom?',
+    'gstF5.box.11': 'Czy firma złożyła wnioski o ulgę na złe długi i/lub o zwrot przy transakcjach z odwrotnym obciążeniem?',
+    'gstF5.box.12': 'Czy firma odliczyła GST sprzed rejestracji?',
+    'gstF5.box.13': 'Przychód',
+    'gstF5.box.14': 'Czy firma importowała usługi i/lub towary o niskiej wartości objęte GST w ramach odwrotnego obciążenia?',
+    'gstF5.box.15': 'Czy firma prowadziła platformę handlu elektronicznego dostarczającą usługi zdalne objęte GST w imieniu dostawców zewnętrznych?',
+    'gstF5.box.16': 'Czy firma jest pośrednikiem w ponownej wysyłce (redeliverer) lub operatorem platformy handlu elektronicznego dostarczającym importowane towary o niskiej wartości w imieniu dostawców zewnętrznych?',
+    'gstF5.box.17': 'Czy firma dostarczała importowane towary o niskiej wartości objęte GST?',
+    'gstF5.box.18': 'GST netto według pola 8 powyżej',
+    'gstF5.box.19': 'Odroczony GST od importu do zapłaty',
+    'gstF5.box.20': 'Łączny podatek do zapłaty na rzecz IRAS lub do zwrotu od IRAS',
+    'gstF5.box.21': 'Łączna wartość towarów importowanych w ramach tego programu',
+    'gstF5.box13Caveat': 'Wszystkie konta przychodów, tak jak w księgach. IRAS pyta o przychód podstawowy, bez przychodów pozaoperacyjnych, takich jak zyski ze zbycia aktywów i dotacje: księgowy je odejmuje.',
+    'gstF5.tieTitle': 'Jak pola 6 i 7 zgadzają się z księgami',
+    'gstF5.tieIntro': 'Pola 6 i 7 to obroty kont GST w okresie. Każde porównano z GST na wierszach faktur z kodem SR lub TX.',
+    'gstF5.ties': 'Zgodne z księgami',
+    'gstF5.differs': 'Różni się od ksiąg',
+    'gstF5.tie.account': 'Konto',
+    'gstF5.tie.boxCode': 'Pole {box} · {code}',
+    'gstF5.tie.books': 'W księgach',
+    'gstF5.tie.fromLines': 'Na wierszach faktur',
+    'gstF5.tie.difference': 'Różnica',
+    'gstF5.differencesTitle': 'Zapisy tworzące różnicę',
+    'gstF5.difference': '{date}, {account} {amount}',
+    'gstF5.settlementsTitle': 'Pominięte w polach 6 i 7: zapisy, które tylko płacą, zwracają lub potrącają GST',
+    'gstF5.settlement.payment': '{date}, GST zapłacony do IRAS, {amount}',
+    'gstF5.settlement.refund': '{date}, GST zwrócony przez IRAS, {amount}',
+    'gstF5.settlement.offset': '{date}, potrącenie GST-Input z GST-Output, {amount}',
+    'gstF5.uncodedTitle': 'Wiersze bez kodu GST ({count})',
+    'gstF5.uncoded.line': 'wiersz {line}',
+    'gstF5.uncoded.draft': 'Szkic',
+    'gstF5.uncoded.posted': 'Zaksięgowana',
+    'gstF5.uncoded.otherTemplate': 'Jego szablon podatkowy, {tax}, nie jest kodem IRAS.',
+    'gstF5.uncoded.draftWay': 'Szkic nie wchodzi do deklaracji, dopóki nie zostanie zaksięgowany: nadaj wierszowi kod GST przed zaksięgowaniem.',
+    'gstF5.uncoded.draftFact': 'Szkic nie wchodzi do deklaracji, dopóki nie zostanie zaksięgowany z kodem GST.',
+    'gstF5.uncoded.leftOutSale': 'Jest pominięty w polach od 1 do 4 (pole 13 nadal liczy go jako przychód).',
+    'gstF5.uncoded.leftOutPurchase': 'Jest pominięty w polu 5.',
+    'gstF5.uncoded.postedWay': 'Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'gstF5.issuesTitle': 'Do sprawdzenia',
+    'gstF5.issue.discount': 'Rabat na całą fakturę: {amount}.',
+    'gstF5.issue.discountAfterTax': 'Rabat {amount}, udzielony po podatku.',
+    'gstF5.issue.discountWhy': 'IRAS liczy dostawę po cenie po rabacie, ale ten GST policzono przed rabatem, więc pola zawierają kwotę bez rabatu. Poproś księgowego o ich korektę.',
+    'gstF5.issue.boxes': 'Dotyczy pól: {boxes}.',
+    'gstF5.issue.noBox': 'Żaden z jej wierszy nie jest w polach wypełnianych przez Pacioli, więc żadne pole się nie zmienia.',
+    'gstF5.issue.points.one': '{count} punkt lojalnościowy',
+    'gstF5.issue.points.few': '{count} punkty lojalnościowe',
+    'gstF5.issue.points.many': '{count} punktów lojalnościowych',
+    'gstF5.issue.points.other': '{count} punktu lojalnościowego',
+    'gstF5.issue.loyalty': 'Wykorzystuje {points} o wartości {value}.',
+    'gstF5.issue.loyaltyNoValue': 'Wykorzystuje {points}.',
+    'gstF5.issue.loyaltyWhy': 'GST naliczono od pełnych wierszy. Jeśli własne punkty firmy liczą się jako rabat, IRAS oczekiwałby GST od ceny po odjęciu punktów; Pacioli tego nie potwierdził. Poproś księgowego o potwierdzenie, a jeśli tak, o korektę pól.',
+    'gstF5.issue.ledgerDiffers': 'Konta GST nie zgadzają się z GST z faktur. Pola 6 i 7 to obroty tych kont, więc zawierają zapisy wymienione przy uzgodnieniu. Jeśli któryś z nich nie jest GST z tego okresu, księgowy wyłącza go z pola 6 lub 7.',
+    'gstF5.issue.box13Negative': 'Pole 13 (przychód) wynosi {value} za ten okres: konta przychodów bardziej zmalały, niż wzrosły, na przykład gdy faktury korygujące przewyższają sprzedaż. IRAS nie przyjmuje ujemnego przychodu: zapytaj księgowego, co wpisać.',
+    'gstF5.issue.accountMissing': 'Plan kont nie ma konta {account}, z którego Pacioli czyta pole {box}, więc pole {box} wynosi 0. Jeśli firma księguje ten GST na innym koncie, zapytaj księgowego o pole {box}.',
+    'gstF5.csv.label': 'Treść',
+    'gstF5.csv.inBooks': 'Kwota w księgach',
     // issue 99 (task 99): Schedule C.
     'nav.scheduleC': 'Schedule C',
     'nav.form1120': 'Formularz 1120',
@@ -1934,6 +2043,10 @@ export default language({
     'f1065.refused.later': 'IRS nie opublikował jeszcze formularza 1065 za {year}; Pacioli doda go, gdy to nastąpi. Wybierz {years}.',
     'f1065.refused.earlier': 'Pacioli ma formularz 1065 tylko za {years}: wiersze i zasady pochodzą z formularza i instrukcji IRS z tego roku. Wybierz {years}.',
     'f1065.refused.noFiscalYear': 'Żaden rok obrotowy tej firmy nie zaczyna się w {year}, więc nie ma dla niego formularza 1065: zeznanie obejmuje rok kalendarzowy albo rok obrotowy zaczynający się w tym roku.',
+    // task u126 (Product/UX u126 B-S3-3): the year's split, on Form 1065.
+    'f1065.alloc.interim': 'Jak dzielony jest rok {year}: przy każdej zmianie udziałów (śródroczne zamknięcie ksiąg).',
+    'f1065.alloc.proration': 'Jak dzielony jest rok {year}: według dni, zgodnie z pisemnym wyborem wspólników z {date}.',
+    'f1065.alloc.change': 'Zmień to na karcie Wspólnicy',
     'f1065.refused.recordPartners': 'Zapisz wspólników w Ustawieniach',
     'f1120s.preparer.lines-23a-28': 'Podatek i wpłaty (wiersze 23a–28)',
     'f1120s.preparer.m2-columns-b-d': 'Schedule M-2, kolumny (b)–(d)',
@@ -2108,7 +2221,7 @@ export default language({
     'setup.typeBrings': 'Co obejmuje',
     'orgType.micro': 'Mikroprzedsiębiorstwo (okólnik 58/2026)',
     'orgType.household': 'Działalność gospodarstwa domowego (okólnik 152/2025)',
-    'orgType.cooperative': 'Spółdzielnia (okólnik 71/2024)',
+    'orgType.cooperative': 'Spółdzielnia (wersja zapoznawcza)',
     'orgType.sole-proprietor': 'Jednoosobowa działalność lub jednoosobowa LLC',
     'orgType.partnership': 'Spółka osobowa lub wieloosobowa LLC',
     'orgType.s-corp': 'Spółka typu S (S corporation)',
@@ -2336,6 +2449,34 @@ export default language({
     'partners.changes.withdrawSend': 'Wycofaj tę zmianę',
     'partners.changes.keep': 'Zostaw',
     'partners.changes.help': 'Zmiany wycofuje się od najnowszej. Aby poprawić wcześniejszą, wycofaj późniejsze, zapisz poprawkę, a potem zapisz je ponownie.',
+    // task u126 (issue 123): how Form 1065 splits a year with a change.
+    'partners.alloc.title': 'Podział roku przy zmianie udziałów',
+    'partners.alloc.what': 'Gdy udziały zmieniają się w ciągu roku, formularz 1065 dzieli ten rok przy każdej zmianie (śródroczne zamknięcie ksiąg), chyba że wspólnicy uzgodnili na piśmie podział proporcjonalny do dni: zapisz to tutaj dla danego roku. Własne zamknięcie roku w księgach dzieli rok według dni, więc zeznanie może różnić się od ksiąg. Twój amerykański doradca podatkowy sprawdza, której metody używa zeznanie.',
+    'partners.alloc.year.interim': '{year}: śródroczne zamknięcie ksiąg.',
+    'partners.alloc.year.proration': '{year}: podział proporcjonalny do dni, wybrany na piśmie {date}.',
+    'partners.alloc.others': 'Każdy inny rok: śródroczne zamknięcie ksiąg.',
+    'partners.alloc.none': 'Każdy rok korzysta ze śródrocznego zamknięcia ksiąg.',
+    'partners.alloc.open': 'Zapisz metodę dla roku…',
+    'partners.alloc.taxYear': 'Rok podatkowy',
+    'partners.alloc.method': 'Jak dzielony jest rok',
+    'partners.alloc.interim': 'Śródroczne zamknięcie ksiąg (domyślnie)',
+    'partners.alloc.proration': 'Podział proporcjonalny do dni, na podstawie pisemnego wyboru wspólników',
+    'partners.alloc.selectedOn': 'Data pisemnego wyboru wspólników',
+    'partners.alloc.selectedOnHelp': 'Najpóźniej w terminie złożenia zeznania z przedłużeniem: {due}.',
+    'partners.alloc.whyProration': 'Gdzie przechowywany jest pisemny wybór',
+    'partners.alloc.whyInterim': 'Dlaczego',
+    'partners.alloc.whyHelpProration': 'Na przykład: zgoda wspólników, w księdze protokołów. To także powód zapisany w dzienniku.',
+    'partners.alloc.whyHelpInterim': 'Na przykład: wspólnicy zostali przy metodzie domyślnej. To także powód zapisany w dzienniku.',
+    'partners.alloc.yearSpan': '{year} ({from} – {to})',
+    'partners.alloc.save': 'Zapisz metodę',
+    'partners.alloc.cancel': 'Anuluj',
+    'partners.alloc.dateMissing': 'Podaj datę, w której wspólnicy wybrali na piśmie podział proporcjonalny. Bez niej rok korzysta ze śródrocznego zamknięcia.',
+    'partners.alloc.dateLate': 'Wybór dla roku {year} musi nastąpić najpóźniej {due}, w terminie złożenia zeznania z przedłużeniem. Późniejszy się nie liczy, więc rok {year} zostaje przy śródrocznym zamknięciu.',
+    'partners.alloc.dateEarly': 'Wybór dla roku {year} następuje w tym roku lub później; ta data jest przed jego początkiem ({from}).',
+    'partners.alloc.whyMissing': 'Podaj, gdzie przechowywany jest pisemny wybór, lub dlaczego, aby można to było później sprawdzić.',
+    'partners.alloc.saved': 'Zapisano: {what} Wpis w dzienniku {id}.',
+    'partners.alloc.savedNoId': 'Zapisano: {what}',
+    'partners.alloc.same': 'Nic się nie zmieniło: {what}',
     'partners.notes.title': 'Jak Pacioli używa tych udziałów',
     'partners.record.openFirst': 'Zapisz wspólników…',
     'partners.record.open': 'Zapisz zmianę wspólników…',
@@ -3356,6 +3497,9 @@ export default language({
     'ce.movementKind.distributions': 'Wypłaty',
     'ce.movementKind.others': 'Pozostałe',
     'forms.title': 'Formularze ustawowe',
+    'forms.none.title': 'Brak formularzy ustawowych dla tej firmy',
+    'forms.none.what':
+      'Pacioli ma formularze ustawowe dla firm w Wietnamie i Indiach oraz wiersze Form 990 dla amerykańskiej organizacji non-profit. Zestawienie obrotów i sald, Rachunek zysków i strat oraz Bilans znajdziesz w Raportach.',
     'forms.choose': 'Formularz',
     'forms.notApplies': 'nie dla tej firmy',
     // core2 r135 (issue 110): the interim statements.
@@ -3459,6 +3603,9 @@ export default language({
     'forms.coverage.oneSided': 'Konta ujęte tylko po jednej stronie: {count}',
     'forms.coverage.leftOut': 'Kwoty pominięte w formularzu: {count}',
     'tax.title': 'Szablony podatków',
+    'tax.none.title': 'Nie ma jeszcze szablonów podatków',
+    'tax.none.what':
+      'Szablon podatku wskazuje konto i stawkę podatku, aby pozycje faktur mogły go naliczać. Aby dodać szablon, poproś swojego agenta: podaj podatek, jego stawkę i konto, na które trafia.',
     'tax.intro':
       'Szablony podatków podawane w pozycjach faktur: konto i stawka każdego wiersza, gdzie szablon jest używany, i jego zmiany. Tutaj tylko do odczytu.',
     'tax.total': 'Razem {rate}',
@@ -6466,5 +6613,484 @@ export default language({
     'foundation.entry.state.rejected': 'odrzucone',
     'foundation.figures.change': 'Zmień tę kwotę',
     'foundation.dist.taxClause': '; minus podatek od dochodu netto z inwestycji, {tax}',
+    // task k113 (issue 113 C7): a cooperative's owner pages.
+    'coop.check.title':
+      'Kontrole spółdzielni (wersja zapoznawcza)',
+    'coop.check.intro':
+      'Sprawdzone w chwili prośby o zatwierdzenie. Nie wstrzymują zatwierdzenia i nie są częścią tego, co podpisujesz: przeczytaj je przed decyzją.',
+    'coop.check.status.listed':
+      'Do sprawdzenia',
+    'coop.check.status.clear':
+      'W porządku',
+    'coop.check.status.notChecked':
+      'Niesprawdzone',
+    'coop.check.rule':
+      'Wietnamska ustawa o spółdzielniach z 2023 r., art. {articles}',
+    'coop.check.name.memberCap':
+      'Udział w kapitale: {party}',
+    'coop.check.name.associatesCap':
+      'Udział członków stowarzyszonych w kapitale',
+    'coop.check.name.foreignCap':
+      'Członkowie z inwestycją zagraniczną',
+    'coop.check.name.art90':
+      'Zwrot kapitału',
+    'coop.check.name.transferRule':
+      'Przeniesienie kapitału między członkami',
+    'coop.check.name.indivisibleDisposal':
+      'Majątek niepodzielny {asset}',
+    'coop.kindIn.cooperative':
+      'w spółdzielni',
+    'coop.kindIn.union':
+      'w związku spółdzielni',
+    'coop.check.memberCap.above':
+      '{party} miałby {percent} wniesionego kapitału, powyżej {limit}, które może mieć jeden członek {kind}.',
+    'coop.check.memberCap.within':
+      '{party} miałby {percent} wniesionego kapitału. Jeden członek może mieć najwyżej {limit}.',
+    'coop.check.associatesCap.above':
+      'Członkowie stowarzyszeni z kapitałem mieliby razem {percent}, powyżej {limit}, które mogą mieć razem.',
+    'coop.check.associatesCap.within':
+      'Członkowie stowarzyszeni z kapitałem mieliby razem {percent}. Razem mogą mieć najwyżej {limit}.',
+    'coop.check.capEnding':
+      'Kapitał statutowy obejmuje też kapitał zadeklarowany, a jeszcze niewpłacony, którego Pacioli nie zna: przed zatwierdzeniem sprawdź udział względem niego.',
+    'coop.check.foreignCap':
+      'Członkowie z inwestycją zagraniczną mogą mieć razem najwyżej {limit}. Pacioli nie zapisuje, którzy członkowie mają inwestycję zagraniczną, więc tego nie sprawdzono. Jeśli któryś członek ma inwestycję zagraniczną, poproś księgowego o sprawdzenie.',
+    'coop.check.art90.lead':
+      'Zatwierdź dopiero wtedy, gdy członek wypełnił swoje zobowiązania finansowe wobec spółdzielni.',
+    'coop.check.art90.owes':
+      'Na dzień {date} {party} nadal jest winien spółdzielni {amount} z niezapłaconych faktur i innych otwartych pozycji.',
+    'coop.check.art90.owed':
+      'Na dzień {date} spółdzielnia jest winna {party} {amount}.',
+    'coop.check.art90.nothing':
+      'Na dzień {date} między {party} a spółdzielnią nie ma otwartych pozycji na kontach należności i zobowiązań.',
+    'coop.check.art90.only':
+      'Pacioli widzi tylko te konta, więc o inne zobowiązania, np. pożyczkę, zapytaj księgowego.',
+    'coop.check.transferRule':
+      'Od {from} do {to}: zatwierdź tylko wtedy, gdy statut pozwala członkom przenosić kapitał między sobą. Pacioli nie znalazł w wietnamskiej ustawie o spółdzielniach z 2023 r. przepisu o przenoszeniu kapitału między członkami, więc zapytaj księgowego, jak to ująć.',
+    'coop.check.indivisibleDisposal':
+      'Sprzedaż lub likwidacja majątku niepodzielnego wymaga zgody Walnego Zgromadzenia (art. 88): zatwierdź tylko wtedy, gdy Walne Zgromadzenie ją wyraziło. Wpływy trafiają do funduszu niepodzielnego (art. 84).',
+    'coop.check.indivisibleDisposal.notInFund':
+      'Ten szkic księguje je na {account}, a nie w funduszu.',
+    'coop.check.serverWords':
+      'Słowami Pacioli po angielsku:',
+    'field.memberTransaction':
+      'Transakcja z',
+    'coop.business.internal':
+      'członkiem (wewnętrzna)',
+    'coop.business.external':
+      'innymi (zewnętrzna)',
+    'nav.memberBusiness':
+      'Transakcje z członkami',
+    'mb.title':
+      'Transakcje z członkami',
+    'mb.preview':
+      'Wersja zapoznawcza do czasu przejrzenia przez wietnamskiego księgowego. Z zaksięgowanych faktur sprzedaży i zakupu, według ich oznaczenia, przed podatkiem, w {currency}.',
+    'mb.ratio':
+      '{percent} przychodów to transakcje z członkami',
+    'mb.noRevenue':
+      'Brak przychodów w tym okresie, więc nie ma jeszcze udziału transakcji z członkami.',
+    'mb.min':
+      'Najniższy według statutu: {percent}.',
+    'mb.noMin':
+      'Statut nie określa najniższego udziału.',
+    'mb.below':
+      'Poniżej najniższego udziału transakcji z członkami według statutu ({min}). To uwaga, nie odmowa: powiedz o tym księgowemu.',
+    'mb.col.side':
+      'Faktury',
+    'mb.col.internal':
+      'Z członkami',
+    'mb.col.external':
+      'Z innymi',
+    'mb.col.unmarked':
+      'W tym nieoznaczone',
+    'mb.col.total':
+      'Razem',
+    'mb.revenue':
+      'Sprzedaż (przychody)',
+    'mb.costs':
+      'Zakupy (koszty)',
+    'mb.unmarkedTitle':
+      'Liczone jako transakcje z innymi, bo nie mają oznaczenia',
+    'mb.unmarkedWhy':
+      'Faktury sprzed wprowadzenia oznaczenia liczą się jako transakcje z innymi, tak jak stanowi ustawa, gdy obu rodzajów się nie rozdziela (wietnamska ustawa o spółdzielniach z 2023 r., art. 85).',
+    'assets.indivisible':
+      'Niepodzielny',
+    'assets.cameFrom':
+      'Pochodzenie: {source}',
+    'assets.book.title':
+      'Majątek niepodzielny i fundusz niepodzielny na dzień {date} (wersja zapoznawcza)',
+    'assets.book.cameFrom':
+      'Pochodzenie',
+    'assets.book.assets':
+      'Środki',
+    'assets.book.cost':
+      'Koszt',
+    'assets.book.bookValue':
+      'Wartość księgowa',
+    'assets.book.total':
+      'Cały majątek niepodzielny',
+    'assets.book.none':
+      'Nie ma jeszcze majątku niepodzielnego. Poproś agenta, by oznaczył środek jako niepodzielny.',
+    'assets.book.noSource':
+      'Nie podano pochodzenia',
+    'assets.book.noSourceHelp':
+      'Poproś agenta o uzupełnienie pochodzenia przy każdym środku.',
+    'assets.book.funds':
+      'Fundusze niepodzielne',
+    'assets.book.fund':
+      'Fundusz',
+    'assets.book.balance':
+      'Saldo',
+    'assets.book.noFunds':
+      'Statut nie oznacza żadnego funduszu jako niepodzielnego.',
+    'assets.book.footer':
+      'Nigdy nie dzielony między członków, dopóki spółdzielnia działa (wietnamska ustawa o spółdzielniach z 2023 r., art. 87).',
+    'coop.source.stateLand':
+      'Grunt przydzielony przez państwo bez opłat za użytkowanie',
+    'coop.source.indivisibleFund':
+      'Kupione lub zbudowane z funduszu niepodzielnego',
+    'coop.source.stateSupport':
+      'Wsparcie państwa',
+    'coop.source.gift':
+      'Darowizna',
+    'coop.source.communityWorks':
+      'Obiekty przekazane spółdzielni',
+    'coop.source.charter':
+      'Niepodzielny z mocy statutu',
+    'coop.preview':
+      'Pacioli prowadzi członków spółdzielni, ich kapitał, transakcje z członkami oraz majątek niepodzielny. Własne sprawozdania według okólnika 71/2024 pojawią się później. Dopóki nie przejrzy ich wietnamski księgowy, każda liczba jest wersją zapoznawczą.',
+    'coop.charter.title':
+      'Zasady statutu',
+    'coop.charter.what':
+      'Każda zmiana obowiązuje od swojej daty i jest zapisywana z informacją, kto o niej zdecydował.',
+    'coop.charter.none':
+      'Statut nie jest jeszcze zapisany. Zapisz jego zasady, aby Pacioli mógł sprawdzać fundusze i podział dochodu.',
+    'coop.charter.inForce':
+      'Obowiązuje od {date}: {kind}',
+    'coop.kind.cooperative':
+      'Spółdzielnia',
+    'coop.kind.union':
+      'Związek spółdzielni',
+    'coop.charter.kind':
+      'Rodzaj',
+    'coop.charter.funds':
+      'Fundusze',
+    'coop.charter.fundName':
+      'Nazwa',
+    'coop.charter.fromMembers':
+      'Udział w dochodzie od członków',
+    'coop.charter.fromOthers':
+      'Udział w dochodzie od innych',
+    'coop.charter.indivisible':
+      'Niepodzielny',
+    'coop.charter.indivisibleHelp':
+      'Nigdy nie dzielony między członków',
+    'coop.charter.account':
+      'Konto',
+    'coop.charter.yes':
+      'Tak',
+    'coop.charter.no':
+      'Nie',
+    'coop.charter.noFunds':
+      'Nie podano funduszy.',
+    'coop.charter.useShare':
+      'Część wypłacana według korzystania',
+    'coop.charter.useShareHelp':
+      'Z dochodu od członków pozostałego po funduszach: część wypłacana według tego, jak każdy członek korzysta z produktów i usług spółdzielni. Co najmniej 51%; reszta według kapitału.',
+    'coop.charter.externalBasis':
+      'Dochód od innych jest dzielony',
+    'coop.charter.basis.capital':
+      'według kapitału',
+    'coop.charter.basis.use':
+      'według korzystania',
+    'coop.charter.useMeasure':
+      'Korzystanie mierzy się według',
+    'coop.charter.measure.sales':
+      'Sprzedaży członkom',
+    'coop.charter.measure.purchases':
+      'Zakupów od członków',
+    'coop.charter.minInternal':
+      'Najniższy udział transakcji z członkami',
+    'coop.charter.minInternalHelp':
+      'Najniższy udział rocznych transakcji, które według statutu muszą być z członkami. Zostaw puste, jeśli go nie ma.',
+    'coop.charter.minNone':
+      'Nie określono',
+    'coop.charter.decidedBy':
+      'Zdecydował(a): {who}',
+    'coop.charter.changes':
+      'Zmiany',
+    'coop.charter.changeFrom':
+      'Od {date}',
+    'coop.charter.record':
+      'Zapisz zasady statutu',
+    'coop.charter.recordChange':
+      'Zapisz zmianę zasad',
+    'coop.charter.from':
+      'Obowiązuje od',
+    'coop.charter.fromHelp':
+      'Cały zestaw zasad obowiązuje od tego dnia. Jedna zmiana na dzień.',
+    'coop.charter.addFund':
+      'Dodaj fundusz',
+    'coop.charter.removeFund':
+      'Usuń',
+    'coop.charter.removeFundOne':
+      'Usuń fundusz {name}',
+    'coop.charter.fundMissing':
+      'Podaj nazwę funduszu.',
+    'coop.charter.fundTwice':
+      'Fundusz {name} podano dwa razy: podaj każdy fundusz raz.',
+    'coop.charter.percentBad':
+      'Procent od 0 do 100, najwyżej z dwoma miejscami po przecinku (np. 5 lub 12,5).',
+    'coop.charter.dateMissing':
+      'Wybierz dzień, od którego zasady obowiązują.',
+    'coop.charter.save':
+      'Zapisz zasady',
+    'coop.charter.saved':
+      'Zapisano zasady statutu od {date} (czynność {id}).',
+    'coop.charter.withdraw':
+      'Wycofaj tę zmianę',
+    'coop.charter.withdrawWhat':
+      'Ponownie obowiązują zasady z poprzedniej zmiany. Ta zmiana zostaje w historii, oznaczona jako wycofana.',
+    'coop.charter.withdrawn':
+      'Wycofano zmianę od {date} (czynność {id}).',
+    'coop.withdrawSend':
+      'Wycofaj',
+    'coop.keep':
+      'Zostaw',
+    'coop.members.title':
+      'Członkowie',
+    'coop.members.what':
+      'Przyjęcie członka to decyzja spółdzielni: zapisujesz ją tylko Ty, tutaj, z informacją, kto zdecydował i dlaczego. Kapitał pochodzi z zaksięgowanych zapisów na koncie kapitału członków.',
+    'coop.members.none':
+      'Nie ma jeszcze członków. Przyjęcie pierwszego dodaje konto kapitału członków.',
+    'coop.members.member':
+      'Członek',
+    'coop.members.kind':
+      'Rodzaj',
+    'coop.members.since':
+      'Od',
+    'coop.members.capital':
+      'Kapitał',
+    'coop.members.share':
+      'Udział',
+    'coop.members.actions':
+      'Działania',
+    'coop.members.total':
+      'Kapitał wniesiony na dzień {date}: {amount}',
+    'coop.members.left':
+      'Członkowie, którzy odeszli',
+    'coop.members.leftLine':
+      '{party}: członkostwo ustało {date}',
+    'coop.members.leftHolds':
+      '{party}: członkostwo ustało {date}, nadal ma {amount} kapitału członków',
+    'coop.memberKind.official':
+      'Członek zwyczajny',
+    'coop.memberKind.associateCapital':
+      'Członek stowarzyszony z kapitałem',
+    'coop.memberKind.associate':
+      'Członek stowarzyszony bez kapitału',
+    'coop.members.changes':
+      'Zmiany',
+    'coop.members.change.kind':
+      '{party}: {kind} od {date}',
+    'coop.members.change.left':
+      '{party}: członkostwo ustało {date}',
+    'coop.members.decidedBy':
+      'zdecydował(a): {who}',
+    'coop.members.admit':
+      'Przyjmij członka',
+    'coop.members.changeKind':
+      'Zmień rodzaj',
+    'coop.members.changeKindOf':
+      'Zmień rodzaj członka: {party}',
+    'coop.members.leave':
+      'Zapisz odejście',
+    'coop.members.leaveOf':
+      'Zapisz odejście: {party}',
+    'coop.members.partyMissing':
+      'Podaj nazwę członka, jako kontrahenta w księgach.',
+    'coop.members.lastDay':
+      'Ostatni dzień członkostwa',
+    'coop.members.lastDayHelp':
+      'Ich kapitał rozlicza się tego dnia; od następnego dnia nie są już członkami.',
+    'coop.members.dateMissing':
+      'Wybierz dzień.',
+    'coop.members.afterLatest':
+      'Wybierz dzień po {date}, dacie ostatniej zmiany: {party}. Aby ją poprawić, najpierw ją wycofaj.',
+    'coop.members.save':
+      'Zapisz',
+    'coop.members.saved.admit':
+      'Przyjęto: {party}, od {date}: {kind} (czynność {id}).',
+    'coop.members.saved.change':
+      '{party} od {date}: {kind} (czynność {id}).',
+    'coop.members.saved.leave':
+      'Zapisano odejście: {party}, z dniem {date} (czynność {id}).',
+    'coop.members.withdraw':
+      'Wycofaj',
+    'coop.members.withdrawWhat':
+      'Ponownie obowiązuje poprzednia zmiana członka. Ta zmiana zostaje w historii, oznaczona jako wycofana.',
+    'coop.members.withdrawn':
+      'Wycofano zmianę od {date}: {party} (czynność {id}).',
+    'coop.members.account':
+      'Kapitał członków jest na koncie {account}.',
+    'setup.coopNote':
+      'Wersja zapoznawcza. Pacioli prowadzi księgi spółdzielni na kontach okólnika 133, według przeczytanych dotąd zasad wietnamskiej ustawy o spółdzielniach z 2023 r.: statut, członkowie i ich kapitał, transakcje z członkami oraz majątek niepodzielny. Własnych kont i sprawozdań według okólnika 71/2024 nie ma jeszcze w Pacioli. Po konfiguracji zapisz statut w Ustawieniach, a członków przyjmij w Listach, na stronie Członkowie.',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.card.title':
+      'Spółdzielnia (wersja zapoznawcza)',
+    'coop.card.members':
+      'Członkowie: {count} · wniesiony kapitał: {amount}',
+    'coop.card.noMembers':
+      'Brak członków: przyjmij ich na stronie Członkowie.',
+    'nav.coopMembers':
+      'Członkowie',
+    'coop.members.viewerWhat':
+      'Członkowie tak, jak zapisał ich właściciel. Kapitał pochodzi z zaksięgowanych zapisów na koncie kapitału członków.',
+    'coop.members.filter':
+      'Znajdź członka',
+    'coop.members.noMatch':
+      'Żaden członek nie ma w nazwie „{text}”.',
+    'coop.members.totalOn':
+      'Kapitał wniesiony na {date}',
+    'coop.members.showAll':
+      'Pokaż wszystkie zmiany ({count})',
+    'coop.members.showLatest':
+      'Pokaż tylko ostatnie ({count})',
+    'coop.members.charterLink':
+      'Statut w Ustawieniach',
+    'coop.check.status.above':
+      'Powyżej limitu',
+    'coop.check.status.within':
+      'W limicie',
+    'coop.check.withinFold':
+      'W limicie: {count}',
+    'mb.unmarkedShowAll':
+      'Pokaż wszystkie ({count})',
+    'mb.unmarkedAct':
+      'Zaksięgowana faktura nie może dostać oznaczenia, więc te faktury liczą się jako transakcje z innymi. Jeśli któraś była z członkiem, poproś agenta o korektę: fakturę korygującą i nową fakturę, która dostanie oznaczenie.',
+    'assets.book.jump':
+      'Majątek niepodzielny i fundusz',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.members.notCoop':
+      'Ta firma nie jest spółdzielnią, więc nie prowadzi rejestru członków.',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.members.partyHelp':
+      'Kontrahent tej firmy, pod nazwą z list. Nowego członka dodaje jako kontrahenta Twój agent: poproś agenta o dodanie go (pod dokładnie tą nazwą), a potem przyjmij go tutaj.',
+    'coop.members.partyUnknown':
+      '„{party}” nie jest jeszcze kontrahentem tej firmy. Poproś agenta o dodanie go jako kontrahenta pod dokładnie tą nazwą, a potem przyjmij go ponownie. Nic nie zostało zapisane.',
+    'coop.members.rowsTotal':
+      'Członkowie powyżej',
+    'coop.members.leftHeld':
+      'Nadal w rękach byłych członków',
+    'coop.members.withdrawOf':
+      'Wycofaj zmianę z {date}: {party}',
+    // task u104 (issue 104 P6): assessments, delinquent units, late fees.
+    'nav.assessments': 'Opłaty',
+    'nav.delinquent': 'Zaległe lokale',
+    'assess.title': 'Harmonogramy opłat',
+    'assess.intro': 'Jak stowarzyszenie obciąża właścicieli i co zostało przygotowane. Agent przygotowuje faktury, a Ty je zatwierdzasz.',
+    'assess.introViewer': 'Jak stowarzyszenie obciąża właścicieli i co zostało przygotowane.',
+    'assess.howToAsk': 'Aby obciążyć należny okres, poproś agenta: „przygotuj należne opłaty”. Faktury trafią do Ciebie do zatwierdzenia jako jedna partia.',
+    'assess.none': 'Nie ma jeszcze harmonogramu opłat. Poproś agenta o jego utworzenie: ile za lokal (lub łącznie, w podziale według udziałów), jak często, dzień wystawienia i termin płatności.',
+    'assess.noneViewer': 'Nie ma jeszcze harmonogramu opłat.',
+    'assess.special': 'Opłata specjalna',
+    'assess.ended': 'Zakończony',
+    'assess.dueNotDrafted': 'Należne, jeszcze nieprzygotowane: {periods}',
+    'assess.dueSkipped.title': 'Lokale pominięte, jeszcze do obciążenia:',
+    'assess.dueSkipped.unit': '{unit}: {why}, za {periods}',
+    'assess.dueSkipped.next': 'Najpierw popraw każdy z nich (właściciela lokalu zapisuje się na stronie Lokale i właściciele), potem poproś agenta: „przygotuj należne opłaty”; obciąży te lokale.',
+    'assess.next': 'Następny okres: {period}',
+    'assess.term.amount': 'Kwota',
+    'assess.term.billed': 'Wystawiana',
+    'assess.term.due': 'Termin',
+    'assess.term.runs': 'Okres obowiązywania',
+    'assess.term.item': 'Pozycja',
+    'assess.basis.equal.monthly': '{amount} za lokal, co miesiąc',
+    'assess.basis.share.monthly': '{amount} co miesiąc, w podziale według udziałów lokali',
+    'assess.basis.equal.quarterly': '{amount} za lokal, co kwartał',
+    'assess.basis.share.quarterly': '{amount} co kwartał, w podziale według udziałów lokali',
+    'assess.basis.equal.yearly': '{amount} za lokal, co rok',
+    'assess.basis.share.yearly': '{amount} co rok, w podziale według udziałów lokali',
+    'assess.billed.day': '{day}. dnia miesiąca',
+    'assess.billed.last': 'Ostatniego dnia miesiąca',
+    'assess.dueSameDay': 'W dniu wystawienia',
+    'assess.dueDays.one': '{count} dzień po wystawieniu',
+    'assess.dueDays.other': '{count} dnia po wystawieniu',
+    'assess.dueDays.few': '{count} dni po wystawieniu',
+    'assess.dueDays.many': '{count} dni po wystawieniu',
+    'assess.runs.from': 'Od {from}',
+    'assess.runs.fromUntil': 'Od {from} do {until}',
+    'assess.drafted.title': 'Przygotowane okresy',
+    'assess.drafted.none': 'Nic jeszcze nie przygotowano.',
+    'assess.part.posted': 'zaksięgowane: {n}',
+    'assess.part.waiting': 'czeka na zatwierdzenie: {n}',
+    'assess.part.discarded': 'odrzucone: {n}',
+    'assess.part.cancelled': 'anulowane: {n}',
+    'assess.part.skipped': 'pominięte: {n}',
+    'assess.skip.unit': '{unit}: {why}',
+    'assess.skip.whole': 'Nic nie przygotowano: {why}.',
+    'assess.skip.code.UNIT_NO_OWNER': 'brak właściciela',
+    'assess.skip.code.NO_ACTIVE_UNITS': 'brak aktywnych lokali',
+    'assess.skip.code.SHARE_MISSING': 'lokal bez udziału',
+    'assess.skip.code.SHARES_DONT_ADD_UP': 'udziały nie sumują się do 100%',
+    'assess.skip.code.PERIOD_LOCKED': 'okres jest zamknięty',
+    'assess.skip.next': 'Po poprawieniu poproś agenta o ponowne przygotowanie okresu {period}.',
+    'assess.showAll': 'Pokaż wszystkie okresy ({count})',
+    'assess.showLatest': 'Pokaż 12 ostatnich',
+    'delinq.title': 'Zaległe lokale',
+    'delinq.intro': 'Lokale z opłatą po terminie, według ksiąg, najstarsze zaległości najpierw. Każdy lokal otwiera swoją kartotekę.',
+    'delinq.summary.one': '{count} lokal ma {overdue} zaległości na dzień {date} (łącznie do zapłaty {total}).',
+    'delinq.summary.other': '{count} lokalu ma {overdue} zaległości na dzień {date} (łącznie do zapłaty {total}).',
+    'delinq.summary.few': '{count} lokale mają {overdue} zaległości na dzień {date} (łącznie do zapłaty {total}).',
+    'delinq.summary.many': '{count} lokali ma {overdue} zaległości na dzień {date} (łącznie do zapłaty {total}).',
+    'delinq.none': 'Żaden lokal nie ma zaległości na dzień {date}.',
+    'delinq.col.unit': 'Lokal',
+    'delinq.col.owners': 'Właściciele',
+    'delinq.col.overdue': 'Zaległe razem',
+    'delinq.col.lastPaid': 'Ostatnia wpłata',
+    'delinq.col.lateFees': 'Opłaty za zwłokę',
+    'delinq.noPayment': 'Brak wpłat',
+    'delinq.totals': 'Wszystkie wymienione lokale',
+    'delinq.ruleAgent': 'Agent przygotowuje opłaty za zwłokę według tej zasady; trafiają do Ciebie do zatwierdzenia.',
+    'delinq.noRule': 'Brak zasady opłat za zwłokę: opłaty nie są przygotowywane.',
+    'delinq.setRule': 'Ustaw ją w Ustawieniach, Stowarzyszenie',
+    'delinq.changeRule': 'Zmień ją w Ustawieniach, Stowarzyszenie',
+    'lateFee.title': 'Opłaty za zwłokę',
+    'lateFee.rule.both': 'Opłata za zwłokę: {amount} lub {percent}% zaległej opłaty, jeśli więcej, naliczana raz za każdą opłatę {grace}{min}.',
+    'lateFee.rule.amount': 'Opłata za zwłokę: {amount}, naliczana raz za każdą opłatę {grace}{min}.',
+    'lateFee.rule.percent': 'Opłata za zwłokę: {percent}% zaległej opłaty, naliczana raz za każdą opłatę {grace}{min}.',
+    'lateFee.grace.one': 'niezapłaconą {count} dzień po terminie',
+    'lateFee.grace.other': 'niezapłaconą {count} dnia po terminie',
+    'lateFee.grace.few': 'niezapłaconą {count} dni po terminie',
+    'lateFee.grace.many': 'niezapłaconą {count} dni po terminie',
+    'lateFee.graceNone': 'niezapłaconą po terminie',
+    'lateFee.min': ', gdy zaległość wynosi co najmniej {minimum}',
+    'lateFee.none': 'Brak zasady: opłaty za zwłokę nie są przygotowywane.',
+    'lateFee.note': 'To własna zasada stowarzyszenia. Statut i prawo stanowe mogą ograniczać opłaty za zwłokę; sprawdź je przed ustawieniem.',
+    'lateFee.field.grace': 'Dni karencji po terminie',
+    'lateFee.field.amount': 'Stała opłata',
+    'lateFee.field.percent': 'Procent zaległości',
+    'lateFee.field.minimum': 'Tylko gdy zaległość wynosi co najmniej',
+    'lateFee.field.item': 'Pozycja, na którą naliczana jest opłata',
+    'lateFee.help.optional': 'Pozostaw puste, jeśli brak.',
+    'lateFee.help.percent': 'Przy stałej opłacie naliczana jest wyższa kwota. Pozostaw puste, jeśli brak.',
+    'lateFee.help.item': 'Pozycje księgowane na 4200 Opłaty za zwłokę i kary.',
+    'lateFee.noItem': 'Żadna pozycja nie jest jeszcze księgowana na 4200 Opłaty za zwłokę i kary. Poproś agenta o jej dodanie (np. „Opłata za zwłokę”), a potem ustaw zasadę tutaj.',
+    'lateFee.err.fee': 'Podaj stałą opłatę, procent lub oba.',
+    'lateFee.err.amount': 'Kwota, np. 25.00.',
+    'lateFee.err.percent': 'Procent od 0.0001 do 100, np. 10 lub 1.5.',
+    'lateFee.err.grace': 'Pełna liczba dni, od 0 do 365.',
+    'lateFee.err.item': 'Wybierz pozycję.',
+    'lateFee.save': 'Zapisz zasadę opłat za zwłokę',
+    'lateFee.clear': 'Usuń zasadę',
+    'lateFee.done': 'Zapisano. {rule}',
+    'lateFee.cleared': 'Zasada usunięta: opłaty za zwłokę nie są przygotowywane.',
+    'unitLedger.withdrawnBilled.one': '{invoices} nadal obciąża: {name} (własność wycofana). Poproś agenta o fakturę korygującą.',
+    'unitLedger.withdrawnBilled.other': '{invoices} nadal obciążają: {name} (własność wycofana). Poproś agenta o faktury korygujące.',
+    'unitLedger.withdrawnBilled.few': '{invoices} nadal obciążają: {name} (własność wycofana). Poproś agenta o faktury korygujące.',
+    'unitLedger.withdrawnBilled.many': '{invoices} nadal obciążają: {name} (własność wycofana). Poproś agenta o faktury korygujące.',
+    'unitLedger.withdrawnBilledFact.one': '{invoices} nadal obciąża: {name} (własność wycofana).',
+    'unitLedger.withdrawnBilledFact.other': '{invoices} nadal obciążają: {name} (własność wycofana).',
+    'unitLedger.withdrawnBilledFact.few': '{invoices} nadal obciążają: {name} (własność wycofana).',
+    'unitLedger.withdrawnBilledFact.many': '{invoices} nadal obciążają: {name} (własność wycofana).',
   },
 });

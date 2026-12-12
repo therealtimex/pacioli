@@ -131,6 +131,17 @@ function excelDate(serial, date1904) {
     : day;
 }
 
+// ISO cells already carry a calendar date. Keep the workbook's day and
+// clock time independent of the time zone of the computer doing the import.
+function isoDateCell(value) {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?Z?$/.exec(
+    value
+  );
+  if (!match) return value;
+  const [, day, time] = match;
+  return time === '00:00:00' ? day : `${day} ${time}`;
+}
+
 function colIndex(ref) {
   const letters = /^([A-Z]+)/.exec(ref)[1];
   let n = 0;
@@ -235,7 +246,10 @@ export function openWorkbook(path) {
           const type = attr(head, 't') ?? 'n';
           const style = Number(attr(head, 's') ?? 0);
           const body = cm[2] ?? '';
-          const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
+          // An empty formula cache is absent. Number('') would invent a
+          // zero, a date in 1899 or a reference to the first shared string.
+          const raw = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
+          const v = type === 'str' ? raw : raw?.trim() || undefined;
           let value = '';
           if (type === 's')
             value = v !== undefined ? shared[Number(v)] ?? '' : '';
@@ -243,6 +257,7 @@ export function openWorkbook(path) {
             value = textOf(/<is>([\s\S]*?)<\/is>/.exec(body)?.[1] ?? '');
           else if (type === 'str' || type === 'e')
             value = v !== undefined ? unescapeXml(v) : '';
+          else if (type === 'd') value = isoDateCell(v ?? '');
           else if (type === 'b')
             value = v === '1' ? 'TRUE' : v === '0' ? 'FALSE' : '';
           else if (v !== undefined) {

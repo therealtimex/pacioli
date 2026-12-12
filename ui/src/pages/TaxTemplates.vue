@@ -3,7 +3,9 @@
  * Tax templates (#8), read-only (GET /api/view/tax-templates): each
  * template's rows (account and rate), total rate, where it is used, item
  * defaults, and whether it is frozen (used on a posted document) or
- * reserved (a Vietnam VAT name the system keeps). Opening one shows the
+ * reserved (a Vietnam VAT name, or in a Singapore company a GST code's
+ * template as setup makes it, issue 120, that the system keeps). Opening one
+ * shows the
  * documents that use it and its change history (?name=).
  */
 import { onMounted, ref } from 'vue';
@@ -20,6 +22,7 @@ import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
+import EmptyState from '../components/ui/EmptyState.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 
 const all = useLoad(
@@ -78,6 +81,15 @@ const docRoute = (u: { schemaName: string; name: string }) =>
       :label="t('app.loading')"
       :lines="4"
     />
+    <!-- Task u126 (issue 127): none yet (a US company starts with none):
+         said, with the way to get one. -->
+    <EmptyState
+      v-if="all.data.value && !all.data.value.length"
+      data-test="tax-none"
+    >
+      {{ t('tax.none.title') }}
+      <template #description>{{ t('tax.none.what') }}</template>
+    </EmptyState>
     <Card
       v-for="tpl in all.data.value ?? []"
       :key="tpl.name"

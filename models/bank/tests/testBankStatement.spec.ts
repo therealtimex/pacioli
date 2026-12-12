@@ -136,6 +136,52 @@ test('setup', async (t) => {
   t.ok(bank && expense, `bank ${bank}, expense ${expense}`);
 });
 
+test('bank CSV: a mapped header must identify exactly one column', (t) => {
+  const csv =
+    'Date,Amount, amount ,Text,AMOUNT, text\n2026-01-10,100,-100,A,10,B';
+  const mapping = { date: 'date', amount: ' AmOuNt ' };
+  t.throws(
+    () => parseBankCsv(csv, mapping),
+    /"AmOuNt".*column 2 \(index 1\), column 3 \(index 2\), column 5 \(index 4\).*cột 3 \(chỉ số 2\)/i,
+    'all matching column numbers are listed before a sign can be guessed'
+  );
+  t.throws(
+    () => parseBankCsv(csv, { ...mapping, amount: 2, description: 'Text' }),
+    /"Text".*column 4 \(index 3\), column 6 \(index 5\)/i,
+    'a duplicated description can also change line identity'
+  );
+  t.throws(
+    () =>
+      parseBankCsv('D,d,in,out\n2026-01-10,2026-01-11,1,', {
+        date: 'd',
+        moneyIn: 'in',
+        moneyOut: 'out',
+      }),
+    /"d".*column 1 \(index 0\), column 2 \(index 1\)/i,
+    'ambiguous dates are refused on split layouts'
+  );
+  t.equal(
+    parseBankCsv(csv, { ...mapping, amount: 2 })[0].amount,
+    '-100',
+    'an explicit zero-based index chooses the intended amount'
+  );
+  const [line] = parseBankCsv('D,A,note,NOTE\n2026-01-10,10,A,B', {
+    date: 'D',
+    amount: 'A',
+  });
+  t.equal(line.amount, '10', 'unused duplicate headers stay valid');
+  t.equal(
+    parseBankCsv('2026-01-10,10,10', {
+      date: 0,
+      amount: 1,
+      hasHeader: false,
+    })[0].amount,
+    '10',
+    'headerless input uses indexes'
+  );
+  t.end();
+});
+
 test('csv: quotes, CRLF, BOM, delimiters, formats', (t) => {
   t.deepEqual(
     parseCsv('﻿a,"b, ""c""",d\r\n1,2,3\n'),
@@ -182,6 +228,117 @@ test('csv: quotes, CRLF, BOM, delimiters, formats', (t) => {
     /3 invalid row\(s\); nothing was imported\. row 2: .*does not exist; row 3: .*; row 4: the amount is 0/,
     'every bad row is listed'
   );
+  t.end();
+});
+
+test('bank CSV: both money columns must be readable', (t) => {
+  const mapping = { date: 'd', moneyIn: 'in', moneyOut: 'out', delimiter: ';' };
+  const csv = (cells: string[]) =>
+    ['d;in;out', ...cells.map((v) => '2026-01-10;' + v)].join('\n');
+  for (const invalid of ['100;oops', 'oops;100', '100;--0', '--0;100']) {
+    t.throws(
+      () => parseBankCsv(csv(['1;', invalid]), mapping),
+      /row 3: amount "(oops|--0)" is not a number/,
+      invalid
+    );
+  }
+  t.throws(
+    () =>
+      parseBankCsv(csv(['1;', '100;oops', ';2', '--0;100', '2;3']), mapping),
+    /3 invalid row.*row 3: .*oops.*row 5: .*--0.*row 6: both money/,
+    'a damaged amount on either side refuses the entire file'
+  );
+  t.deepEqual(
+    parseBankCsv(
+      csv(['100;-', '-;100', '0;12', '12;0.00', ';-5', '(5);']),
+      mapping
+    ).map((line) => line.amount),
+    ['100', '-100', '-12', '12', '-5', '5'],
+    'placeholders and the unsigned money-in and money-out convention'
+  );
+  t.throws(
+    () => parseBankCsv(csv(['-;0']), mapping),
+    /row 2: the amount is 0/,
+    'two placeholders still cannot create a line'
+  );
+  t.end();
+});
+
+test('bank CSV: a currency prefix never hides the sign', (t) => {
+  const mapping = { date: 'date', amount: 'amount', delimiter: ';' };
+  const csv = (amounts: string[]) =>
+    ['date;amount', ...amounts.map((a) => '2026-06-15;' + a)].join('\n');
+  for (const amount of [
+    '(42)',
+    '-42-',
+    '$-42',
+    '-$42',
+    'USD −42',
+    '(USD 42)',
+    '$42-',
+    '−42',
+  ]) {
+    t.equal(parseBankCsv(csv([amount]), mapping)[0].amount, '-42', amount);
+  }
+  t.deepEqual(
+    parseBankCsv(csv(['€ -1.234,50', '€+2,00', '3,00']), {
+      ...mapping,
+      decimalSeparator: ',',
+      invertSign: true,
+    }).map((line) => line.amount),
+    ['1234.50', '-2.00', '-3.00'],
+    'invertSign is applied once after reading the sign'
+  );
+  t.throws(
+    () => parseBankCsv(csv(['10', '+42-', '(-42)', '$--42', '+$-42']), mapping),
+    /4 invalid row\(s\); nothing was imported.*row 3: .*row 4: .*row 5: .*row 6:/,
+    'conflicting or repeated signs refuse the whole file'
+  );
+  t.end();
+});
+
+test('bank CSV: validate thousands groups before removing them', (t) => {
+  for (const decimalSeparator of ['.', ','] as const) {
+    const d = decimalSeparator;
+    const g = d === '.' ? ',' : '.';
+    const read = (values: string[]) =>
+      parseBankCsv(
+        ['d;a', ...values.map((value) => '2026-01-10;' + value)].join('\n'),
+        { date: 'd', amount: 'a', decimalSeparator, delimiter: ';' }
+      );
+    for (const value of [
+      '42' + g + '50',
+      '1' + g + '23' + g + '456',
+      '1234' + g + '567',
+      '1' + d + '23' + g + '456',
+      '4' + g + g + '200',
+      '12 34',
+      "12'34",
+      '1' + d + '0 50',
+      '1' + d + "2'345",
+    ]) {
+      t.throws(
+        () => read(['1', value]),
+        (e: Error) =>
+          e.message.includes('row 3:') &&
+          e.message.includes('decimal separator "' + d + '"') &&
+          e.message.includes(value),
+        'reject ' + value + ' with decimal ' + d
+      );
+    }
+    t.deepEqual(
+      read([
+        '1234567' + d + '00',
+        '1' + g + '234' + g + '567' + d + '00',
+        'USD −1\u202f234' + d + '50',
+        "(1'234" + d + '00)',
+        '+ 12 345',
+        '42' + d + '500',
+      ]).map((line) => line.amount),
+      ['1234567.00', '1234567.00', '-1234.50', '-1234.00', '12345', '42.500'],
+      'plain, grouped, signed and three-place decimals with ' + d
+    );
+  }
   t.end();
 });
 

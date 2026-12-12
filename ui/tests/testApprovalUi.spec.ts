@@ -7184,6 +7184,13 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
   // r15 (#58; was: StatutoryForms read as text): a preview form says so in
   // a banner, with its note; a final one has none.
   const previewShown: string[] = [];
+  // Task u126 (issue 126): the page lists only the company's own country's
+  // forms, so B01a-DNN is read as a Vietnamese company's (this spec's
+  // company is a US one), the list saying it applies.
+  const { session: ses17 } = await import('../src/lib/session');
+  const wasView17 = ses17.companyView;
+  ses17.companyView = { ...wasView17!, country: 'Vietnam' };
+  type FormsList17 = { statutoryForms: { forms: { id: string }[] } };
   for (const [ties, status] of [
     [false, 'final'],
     [true, 'final'],
@@ -7197,14 +7204,26 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
         'lib/useApi': {
           api: {
             ...api,
-            view: (
+            view: async (
               tk: string,
               n: string,
               q?: Record<string, string | undefined>
-            ) =>
-              n === 'statutory-form'
-                ? Promise.resolve({ statutoryForm: b01Page(ties, status) })
-                : api.view(tk, n, q),
+            ) => {
+              if (n === 'statutory-form')
+                return { statutoryForm: b01Page(ties, status) };
+              const out = await api.view(tk, n, q);
+              if (n !== 'statutory-forms') return out;
+              const l = out as FormsList17;
+              return {
+                ...l,
+                statutoryForms: {
+                  ...l.statutoryForms,
+                  forms: l.statutoryForms.forms.map((f) =>
+                    f.id === 'VN-B01a-DNN' ? { ...f, applies: true } : f
+                  ),
+                },
+              };
+            },
           },
           token: () => APPROVER_TOKEN,
           handleError: String,
@@ -7242,6 +7261,7 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
     ]);
     fp.unmount();
   }
+  ses17.companyView = wasView17;
   t.deepEqual(
     [
       tieShown[0][0],
@@ -8198,10 +8218,12 @@ test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, wi
     for (const h of hrefs15()) navHrefs.add(h);
   }
   nav15.unmount();
+  // Task u126 (issue 126): this spec's company is a US one, not on the
+  // nonprofit pack: no Statutory forms link (no form is its).
+  t.notOk(navHrefs.has('/forms'), 'a US company: no Statutory forms link');
   const navWanted = [
     '/cf',
     '/equity',
-    '/forms',
     '/tax-templates',
     '/contacts',
     '/month-end',
@@ -18928,7 +18950,8 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
           // the VAT return a Vietnamese company's; issue 99: Schedule C a US
           // sole proprietor's; issue 112: Household books a household
           // business's; issue 102 (ui r159): Form 1120 a US C corporation's;
-          // issue 101 (ui r161): Form 1120-S a US S corporation's.
+          // issue 101 (ui r161): Form 1120-S a US S corporation's; issue 120
+          // (SG7): the GST F5 return a Singapore company's.
           reports
             .children!.filter(
               (l) =>
@@ -18940,7 +18963,10 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
                 !l.cCorporation &&
                 !l.sCorporation &&
                 !l.partnership &&
-                !l.household
+                !l.household &&
+                !l.singapore &&
+                // task k113: Business with members a cooperative's.
+                !l.cooperative
             )
             .map((l) => l.to),
           ['/pl'],

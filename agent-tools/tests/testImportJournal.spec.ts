@@ -537,4 +537,65 @@ test('import_journal: input errors', async (t) => {
   }
 });
 
+test('import_journal: damaged lines are reported before grouping', async (t) => {
+  const content = [
+    'NHẬT KÝ CHUNG',
+    ',,,,,,,,Tổng số phát sinh,,200,200',
+    '1900-01-01,,,,,,,,,,,ĐVT: Đồng Việt Nam',
+    '31/02/2025,V1,,,,,,,1111,64227,oops,',
+    '2025-02-30,V2,,,,,,,X,Y,50,',
+    '2025-01-05,V3,31/02/2025,,Test,,,,64227,1111,100,',
+    '2025-01-05,V3,31/02/2025,,Test,,,,1111,64227,,100',
+    '2025-01-05,V3,,,Test,,,,64227,1111,100,',
+    '2025-01-05,V3,,,Test,,,,1111,64227,,100',
+    '2025-01-06,V4,,,,,,,1111,64227,,',
+    '2025-02-30,V5,,,,,,,,,25,',
+  ].join('\n');
+  const parsed = parseNkc(parseCsv(content));
+  t.deepEqual(parsed.badRows, [
+    { row: 4, message: 'debit/credit "oops"/"" is not a number' },
+    { row: 5, message: 'voucher date "2025-02-30" is not a date' },
+    { row: 6, message: 'document date "31/02/2025" is not a date' },
+    { row: 7, message: 'document date "31/02/2025" is not a date' },
+    { row: 10, message: 'has an account but neither a debit nor a credit' },
+    { row: 11, message: 'voucher date "2025-02-30" is not a date' },
+  ]);
+  t.equal(parsed.skippedRows, 3, 'title, totals and unit label only');
+  t.deepEqual(
+    parsed.vouchers.map((v) => v.refusal?.rows ?? v.rows.map((r) => r.row)),
+    [[6, 7, 8, 9], [10]],
+    'rows with a damaged document date join their uniquely numbered voucher V3, which is refused whole'
+  );
+  t.deepEqual(
+    parsed.unassignedRows.map((r) => r.row),
+    [4, 5, 11]
+  );
+  const before = await fyo.db.count('AccountingLedgerEntry');
+  const drafts = await fyo.db.count('JournalEntry');
+  for (const dryRun of [true, false]) {
+    try {
+      await run('import_journal', {
+        ...who,
+        idempotencyKey: k('damaged'),
+        content,
+        dryRun,
+        layout: 'nkc',
+      });
+      t.fail('the broken dates have no adjacent matching voucher');
+    } catch (error) {
+      t.ok(
+        error instanceof AgentToolError &&
+          error.code === 'VALIDATION_ERROR' &&
+          /row 4.*row 5.*row 11/i.test(error.message)
+      );
+    }
+  }
+  t.equal(await fyo.db.count('JournalEntry'), drafts);
+  t.equal(
+    await fyo.db.count('AccountingLedgerEntry'),
+    before,
+    'nothing posted'
+  );
+});
+
 closeTestFyo(fyo, __filename);

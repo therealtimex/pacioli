@@ -40,7 +40,6 @@ import {
   getBankLine,
   getBankReconciliation,
   importBankLines,
-  importBankStatementCsv,
   listUnreconciledBankLines,
   reconcileBankLine,
   suggestMatches,
@@ -220,7 +219,7 @@ const mappingSpec = s.object(
     decimalSeparator: s.optional(
       s.enum(
         ['.', ','] as const,
-        'Default ".". Thousands separators (space, apostrophe, the other separator) are ignored.'
+        'Default ".". Use a space, apostrophe or the other separator only for groups of three digits before the decimal point.'
       )
     ),
     delimiter: s.optional(
@@ -481,10 +480,10 @@ export const importBankStatement: WriteTool = {
       closingBalance: layout.closingBalance,
     };
 
+    const lines = await bankCall(() =>
+      Promise.resolve(parseBankCsv(content, mapping, layout?.sourceLines))
+    );
     if (args.dryRun) {
-      const lines = await bankCall(() =>
-        Promise.resolve(parseBankCsv(content, mapping))
-      );
       return {
         result: {
           dryRun: true,
@@ -498,10 +497,9 @@ export const importBankStatement: WriteTool = {
       };
     }
     const result = await bankCall(() =>
-      importBankStatementCsv(fyo, {
+      importBankLines(fyo, {
         account,
-        content,
-        mapping,
+        lines,
         source: args.source,
         currency: statementCurrency,
         openingBalance,

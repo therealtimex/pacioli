@@ -6,6 +6,8 @@
  * naming the offending input path, e.g. `items[2].rate`.
  */
 import { IndivisibleError } from 'models/cooperative/indivisible';
+import { DistributionError } from 'models/cooperative/distribution';
+import { MemberTransactionError } from 'models/cooperative/memberTransaction';
 import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 import {
   BaseError,
@@ -30,6 +32,7 @@ import { ExportError } from 'models/regionalModels/in/exports';
 import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
 import { HoaError } from 'models/hoa/errors';
 import { GrantError } from 'models/foundation/errors';
+import { SgGstError } from 'models/baseModels/Invoice/singaporeInvoice';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
 import {
   EInvoiceAdjustError,
@@ -360,6 +363,35 @@ export function toAgentToolError(err: unknown): AgentToolError {
     });
   }
 
+  // #113 C4 (task i113): a cooperative's income distribution refused.
+  if (err instanceof DistributionError) {
+    return new AgentToolError(
+      err.code === 'DISTRIBUTION_YEAR'
+        ? 'VALIDATION_ERROR'
+        : 'BUSINESS_RULE_VIOLATION',
+      message,
+      { ...core, ...(err.more ?? {}), reason: err.code }
+    );
+  }
+
+  // #113 C5 (task m113): a cooperative's invoice marked "with a member"
+  // for a party who isn't an official member that day (C2's refusal), with
+  // its code and params for a page to word it (as agent r222).
+  if (err instanceof MemberTransactionError) {
+    const more = err.more ?? {};
+    return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+      ...core,
+      ...more,
+      field: 'memberTransaction',
+      reason: err.code,
+      params: {
+        party: (more.party as string) ?? null,
+        date: (more.date as string) ?? null,
+        memberKind: (more.memberKind as string | null) ?? null,
+      },
+    });
+  }
+
   // #111 P5 (core2 r185): a profit remittance held until its year allows it.
   if (err instanceof RemittanceError) {
     return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
@@ -433,6 +465,20 @@ export function toAgentToolError(err: unknown): AgentToolError {
     return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
       ...core,
       field: EXPORT_FIELDS[err.code],
+    });
+  }
+
+  // #120 SG4: a Singapore GST code refused on its line's tax field
+  // (`items[0].tax`): the other side's code, or SR or TX with no GST
+  // registration number. The code is in details.tax, for the page's words.
+  // A field's refusal, like a cost centre's: VALIDATION_ERROR (400), which
+  // the invoice page shows at the line.
+  if (err instanceof SgGstError) {
+    return new AgentToolError('VALIDATION_ERROR', message, {
+      ...core,
+      reason: err.code,
+      field: err.field,
+      tax: err.tax,
     });
   }
 

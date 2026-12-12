@@ -119,6 +119,13 @@ export async function applyMemberTransaction(doc: Doc): Promise<void> {
   }
 }
 
+/** A calendar day `n` days from `d` (YYYY-MM-DD), in UTC arithmetic. */
+function shiftDay(d: string, n: number): string {
+  const t = new Date(`${d}T00:00:00.000Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+}
+
 /** "1,000,000": whole đồng, as the cooperative's words write amounts. */
 const dong = (v: number) =>
   Math.round(v)
@@ -144,8 +151,21 @@ export interface MemberBusiness {
   minInternalRatio: number | null;
   below: boolean;
   /** Invoices with no mark, counted as external (Art. 85.1). */
-  unmarkedInvoices: { schemaName: string; name: string }[];
+  unmarkedInvoices: MemberBusinessInvoice[];
   words: string[];
+}
+
+/**
+ * An invoice counted as external for want of a mark: its party, calendar
+ * day and amount before tax in the company's currency (task k113,
+ * Product/UX S3-3: the owner judges each without opening it).
+ */
+export interface MemberBusinessInvoice {
+  schemaName: string;
+  name: string;
+  party: string;
+  date: string;
+  netTotal: string;
 }
 
 export async function memberBusiness(
@@ -154,11 +174,12 @@ export async function memberBusiness(
   to: string
 ): Promise<MemberBusiness> {
   const marked = !!fyo.getField(ModelNameEnum.SalesInvoice, MEMBER_TRANSACTION);
-  const unmarkedInvoices: { schemaName: string; name: string }[] = [];
+  const unmarkedInvoices: MemberBusinessInvoice[] = [];
   const side = async (schemaName: string) => {
     const rows = (await fyo.db.getAllRaw(schemaName, {
       fields: [
         'name',
+        'party',
         'date',
         'netTotal',
         'exchangeRate',
@@ -166,7 +187,14 @@ export async function memberBusiness(
         'cancelled',
         ...(marked ? [MEMBER_TRANSACTION] : []),
       ],
-      filters: { submitted: true, cancelled: false },
+      // task m113 (c113 follow-up 2): the period is filtered in the query.
+      // A day's margin each side, since a till sale's date is an instant
+      // whose calendar day is local; the exact day is checked below.
+      filters: {
+        submitted: true,
+        cancelled: false,
+        date: ['>=', shiftDay(from, -1), '<', shiftDay(to, 2)],
+      },
     })) as Record<string, unknown>[];
     let internal = 0;
     let external = 0;
@@ -184,7 +212,13 @@ export async function memberBusiness(
         external += net;
         if (!mark) {
           unmarked += net;
-          unmarkedInvoices.push({ schemaName, name: String(r.name) });
+          unmarkedInvoices.push({
+            schemaName,
+            name: String(r.name),
+            party: String(r.party ?? ''),
+            date: d,
+            netTotal: net.toFixed(2),
+          });
         }
       }
     }

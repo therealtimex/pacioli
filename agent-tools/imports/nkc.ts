@@ -17,12 +17,13 @@
  * description. One journal entry per voucher takes one line per row (the
  * row's own account side), so each pair gives its debit and its credit once.
  *
- * Rows without an amount (title block, column headers, totals rows without
- * a date, footers) are skipped. A row with an amount must have a voucher
+ * Title blocks, column headers, totals and footers are skipped. A dated
+ * account line without an amount is reported. A row with an amount must have a voucher
  * date. A voucher is refused, never guessed, when any of its rows has an
  * account or contra that is not an account code (e.g. "Đã ĐK"), when a row
  * has no mirror, or when it has both a debit and a credit.
  */
+import { csvLineIndex } from 'models/bank/csvSource';
 import { createHash } from 'crypto';
 import { Units, ZERO, abs, formatUnits, parseUnits } from '../decimal';
 import { isAccountCode } from './accounts';
@@ -53,7 +54,7 @@ export interface NkcVoucher {
   rows: NkcRow[];
   /** Why it cannot be imported; null if it can. */
   refusal: {
-    reason: 'invalid-account' | 'unpaired' | 'unbalanced';
+    reason: 'bad-row' | 'invalid-account' | 'unpaired' | 'unbalanced';
     message: string;
     rows: number[];
   } | null;
@@ -62,7 +63,9 @@ export interface NkcVoucher {
 export interface NkcParseResult {
   vouchers: NkcVoucher[];
   /** Rows with an amount that are unusable on their own (no date, both sides). */
-  badRows: { row: number; message: string }[];
+  badRows: BadRow[];
+  /** No safe voucher assignment. Reject the file before making any drafts. */
+  unassignedRows: BadRow[];
   skippedRows: number;
 }
 
@@ -100,19 +103,52 @@ function amountOf(text: string): Units | null {
   return parseUnits(text);
 }
 
+type BadRow = { row: number; message: string };
+
+interface VoucherGroup {
+  fields: Omit<NkcVoucher, 'sourceKey' | 'refusal' | 'rows'>;
+  rows: NkcRow[];
+  key: string;
+  first: number;
+  last: number;
+  issues: BadRow[];
+}
+
+function voucherFields(r: string[]) {
+  const doc = cell(r, 2);
+  return {
+    voucherDate: parseSourceDate(cell(r, 0)),
+    voucherNo: cell(r, 1),
+    // A supplied but invalid date must never join an undated voucher.
+    documentDate: doc ? parseSourceDate(doc) ?? doc : null,
+    partyCode: cell(r, 3),
+    description: cell(r, 4).replace(/\s+/g, ' '),
+  };
+}
+
 export function parseNkc(grid: string[][]): NkcParseResult {
+  const source = new Map<number, string[]>();
   const rows: NkcRow[] = [];
-  const badRows: { row: number; message: string }[] = [];
+  const badRows: BadRow[] = [];
   let skippedRows = 0;
 
-  grid.forEach((r, i) => {
+  grid.forEach((r, index) => {
+    const i = csvLineIndex(r, index);
     const row = i + 1;
+    const dateText = cell(r, 0);
+    const voucherDate = parseSourceDate(dateText);
+    const dated =
+      !!voucherDate ||
+      /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}\/\d{4})/.test(dateText);
+    const hasAccounts = !!(cell(r, 8) || cell(r, 9));
     const dr = amountOf(cell(r, 10));
     const cr = amountOf(cell(r, 11));
+    source.set(row, r);
     if (dr === null || cr === null) {
       // Text in an amount column: a header row ("NỢ", "SỐ TIỀN"), unless the
       // row otherwise looks like data.
-      if (parseSourceDate(cell(r, 0)) && (cell(r, 8) || cell(r, 9))) {
+      // A unit label can follow a placeholder date in the title block.
+      if (dated && (hasAccounts || /\d/.test(cell(r, 10) + cell(r, 11)))) {
         badRows.push({
           row,
           message: `debit/credit "${cell(r, 10)}"/"${cell(
@@ -126,14 +162,20 @@ export function parseNkc(grid: string[][]): NkcParseResult {
       return;
     }
     if (dr === ZERO && cr === ZERO) {
-      skippedRows++;
+      if (dated && hasAccounts) {
+        badRows.push({
+          row,
+          message: 'has an account but neither a debit nor a credit',
+        });
+      } else {
+        skippedRows++;
+      }
       return;
     }
-    const voucherDate = parseSourceDate(cell(r, 0));
     if (!voucherDate) {
       // Totals rows ("Tổng số phát sinh") carry amounts but no date and no
       // account code.
-      if (!isAccountCode(cell(r, 8)) && !isAccountCode(cell(r, 9))) {
+      if (!dated && !isAccountCode(cell(r, 8)) && !isAccountCode(cell(r, 9))) {
         skippedRows++;
         return;
       }
@@ -148,11 +190,19 @@ export function parseNkc(grid: string[][]): NkcParseResult {
       return;
     }
     const docText = cell(r, 2);
+    const documentDate = docText ? parseSourceDate(docText) : null;
+    if (docText && !documentDate) {
+      badRows.push({
+        row,
+        message: `document date "${docText}" is not a date`,
+      });
+      return;
+    }
     rows.push({
       row,
       voucherDate,
       voucherNo: cell(r, 1),
-      documentDate: docText ? parseSourceDate(docText) : null,
+      documentDate,
       partyCode: cell(r, 3),
       description: cell(r, 4).replace(/\s+/g, ' '),
       account: cell(r, 8),
@@ -161,33 +211,18 @@ export function parseNkc(grid: string[][]): NkcParseResult {
     });
   });
 
-  // Group consecutive rows into vouchers.
-  const groups: NkcRow[][] = [];
-  const keyOf = (r: NkcRow) =>
-    canonical([
-      r.voucherDate,
-      r.voucherNo,
-      r.documentDate,
-      r.partyCode,
-      r.description,
-    ]);
-  for (const r of rows) {
-    const last = groups[groups.length - 1];
-    if (last && keyOf(last[0]) === keyOf(r)) last.push(r);
-    else groups.push([r]);
-  }
-
+  const entries = [...rows, ...badRows].sort((a, b) => a.row - b.row);
+  const { groups, unassignedRows } = groupVouchers(entries, source);
   const occurrences = new Map<string, number>();
-  const vouchers = groups.map((g) => {
-    const head = g[0];
+  const vouchers = groups.map((group) => {
+    const { fields, rows: g, issues } = group;
+    issues.sort((a, b) => a.row - b.row);
     const content = canonical({
       v: 1,
-      voucherDate: head.voucherDate,
-      voucherNo: head.voucherNo,
-      documentDate: head.documentDate,
-      partyCode: head.partyCode,
-      description: head.description,
+      ...fields,
       rows: g.map((r) => [r.account, r.contra, formatUnits(r.amount)]),
+      // A damaged subset must not consume an intact voucher's occurrence.
+      ...(issues.length ? { issues: issues.map((r) => r.message) } : {}),
     });
     const n = (occurrences.get(content) ?? 0) + 1;
     occurrences.set(content, n);
@@ -197,17 +232,95 @@ export function parseNkc(grid: string[][]): NkcParseResult {
       .slice(0, 32)}#${n}`;
     return {
       sourceKey,
-      voucherDate: head.voucherDate,
-      voucherNo: head.voucherNo,
-      documentDate: head.documentDate,
-      partyCode: head.partyCode,
-      description: head.description,
+      ...fields,
       rows: g,
-      refusal: refusalOf(g),
+      refusal: issues.length ? badRowRefusal(group) : refusalOf(g),
     };
   });
 
-  return { vouchers, badRows, skippedRows };
+  return { vouchers, badRows, unassignedRows, skippedRows };
+}
+
+// Bad rows can invalidate a balanced pair or separate two otherwise identical
+// vouchers. Keep them in source order, even when no amount could be read.
+function groupVouchers(
+  entries: (NkcRow | BadRow)[],
+  source: Map<number, string[]>
+) {
+  const groups: VoucherGroup[] = [];
+  const numbered = new Map<string, VoucherGroup | null>();
+  // Rows whose voucher can't be read from their own cells: a broken voucher
+  // date, or a broken document date (its raw text would otherwise make a
+  // voucher of its own and split the real one, letting the rest draft).
+  const loose: {
+    issue: BadRow;
+    no: string;
+    date: string | null;
+    index: number;
+  }[] = [];
+  for (const [index, entry] of entries.entries()) {
+    const { voucherDate, voucherNo, documentDate, partyCode, description } =
+      'amount' in entry ? entry : voucherFields(source.get(entry.row)!);
+    const doc = 'amount' in entry ? '' : cell(source.get(entry.row)!, 2);
+    if (!voucherDate || (doc && !parseSourceDate(doc))) {
+      if ('message' in entry)
+        loose.push({ issue: entry, no: voucherNo, date: voucherDate, index });
+      continue;
+    }
+    const fields = {
+      voucherDate,
+      voucherNo,
+      documentDate,
+      partyCode,
+      description,
+    };
+    const key = canonical(fields);
+    let group = groups[groups.length - 1];
+    if (!group || group.key !== key) {
+      group = { key, fields, rows: [], issues: [], first: index, last: index };
+      groups.push(group);
+      // A repeated number, even in a distant run, is ambiguous.
+      if (voucherNo)
+        numbered.set(voucherNo, numbered.has(voucherNo) ? null : group);
+    }
+    group.last = index;
+    if ('message' in entry) group.issues.push(entry);
+    else group.rows.push(entry);
+  }
+
+  // Check uniqueness across the entire file before trusting either neighbor.
+  // A run of loose rows may sit between two groups: only those two neighbor it.
+  const unassignedRows: BadRow[] = [];
+  for (const { issue, no, date, index } of loose) {
+    const group = numbered.get(no);
+    const before = groups.filter((g) => g.first < index).pop();
+    const after = groups.find((g) => g.first > index);
+    if (
+      !group ||
+      (group !== before && group !== after) ||
+      (date !== null && date !== group.fields.voucherDate)
+    ) {
+      unassignedRows.push(issue);
+      continue;
+    }
+    group.issues.push(issue);
+  }
+  return { groups, unassignedRows };
+}
+
+function badRowRefusal({
+  fields,
+  rows,
+  issues,
+}: VoucherGroup): NkcVoucher['refusal'] {
+  const reasons = issues.map((r) => `row ${r.row}: ${r.message}`).join(', ');
+  const label =
+    fields.voucherNo || `${fields.voucherDate} ${fields.description}`.trim();
+  return {
+    reason: 'bad-row',
+    rows: [...rows, ...issues].map((r) => r.row).sort((a, b) => a - b),
+    message: `Voucher ${label} was skipped. Correct the listed rows and import the file again. Chứng từ ${label} bị bỏ qua. Hãy sửa các dòng sau rồi nhập lại tệp. ${reasons}`,
+  };
 }
 
 function refusalOf(g: NkcRow[]): NkcVoucher['refusal'] {

@@ -22,6 +22,7 @@
  * Totals are compared on net opening, period debit, period credit and net
  * closing, to a tolerance of 0.001.
  */
+import { csvLineIndex } from 'models/bank/csvSource';
 import { Units, ZERO, abs, formatUnits, parseUnits } from '../decimal';
 import { isAccountCode } from './accounts';
 
@@ -52,6 +53,15 @@ const COLUMNS = [
   'closeCr',
 ] as const;
 
+const AMOUNT_COLUMNS: Record<typeof COLUMNS[number], string> = {
+  openDr: 'C (opening debit / Nợ đầu kỳ)',
+  openCr: 'D (opening credit / Có đầu kỳ)',
+  periodDr: 'E (period debit / Phát sinh Nợ)',
+  periodCr: 'F (period credit / Phát sinh Có)',
+  closeDr: 'G (closing debit / Nợ cuối kỳ)',
+  closeCr: 'H (closing credit / Có cuối kỳ)',
+};
+
 export function parseTrialBalance(grid: string[][]): TbParseResult {
   const rows: TbRow[] = [];
   const badRows: TbParseResult['badRows'] = [];
@@ -59,25 +69,26 @@ export function parseTrialBalance(grid: string[][]): TbParseResult {
   grid.forEach((r, i) => {
     const code = (r[0] ?? '').trim();
     if (!isAccountCode(code)) return;
+    const row = csvLineIndex(r, i) + 1;
     const values: Units[] = [];
     const bad: string[] = [];
     COLUMNS.forEach((c, j) => {
       const text = (r[2 + j] ?? '').trim();
       const v = text === '' ? ZERO : parseUnits(text);
-      if (v === null) bad.push(`${c} "${text}"`);
+      if (v === null) bad.push(`${AMOUNT_COLUMNS[c]} "${text}"`);
       values.push(v ?? ZERO);
     });
     if (bad.length) {
       badRows.push({
-        row: i + 1,
+        row,
         code,
         message: `not a number: ${bad.join(', ')}`,
       });
       return;
     }
-    seen.set(code, [...(seen.get(code) ?? []), i + 1]);
+    seen.set(code, [...(seen.get(code) ?? []), row]);
     rows.push({
-      row: i + 1,
+      row,
       code,
       name: (r[1] ?? '').trim().replace(/\s+/g, ' '),
       openDr: values[0],

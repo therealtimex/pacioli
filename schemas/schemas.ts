@@ -103,6 +103,7 @@ import OrganizationTypeChange from './app/OrganizationTypeChange.json';
 import HouseholdTaxStatus from './app/HouseholdTaxStatus.json';
 import Shareholding from './app/Shareholding.json';
 import PartnerShare from './app/PartnerShare.json';
+import PartnershipAllocation from './app/PartnershipAllocation.json';
 import InvestmentValuation from './app/InvestmentValuation.json';
 import Form1120HCount from './app/Form1120HCount.json';
 import Form990PFFigure from './app/Form990PFFigure.json';
@@ -285,6 +286,9 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   // each change one table of rows (models/partnership/partners.ts); the
   // owner's only.
   PartnerShare as Schema,
+  // #123 (task p123): the Form 1065 allocation method a partnership's
+  // owner records for a year (agent-tools/partnershipAllocation.ts).
+  PartnershipAllocation as Schema,
   // #105-3a (tools): a private foundation's investment values at month
   // ends, each recording a row (models/foundation/valuations.ts); the
   // approver's only.

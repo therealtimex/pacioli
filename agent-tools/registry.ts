@@ -106,6 +106,10 @@ import { createDraftOpeningFromTt132Tool } from './tools/microOpening';
 import { draftCardPayoutTool, getCardClearingTool } from './tools/cardClearing';
 import { draftShareholderDistributionTool } from './tools/shareholderDistribution';
 import {
+  draftIncomeDistributionTool,
+  getIncomeDistributionTool,
+} from './tools/incomeDistribution';
+import {
   draftGuaranteedPaymentTool,
   draftPartnerContributionTool,
   draftPartnerDistributionTool,
@@ -140,6 +144,12 @@ import {
 } from './tools/usScheduleC';
 import { getShareholders } from './tools/shareholders';
 import { getPartners } from './tools/partners';
+import {
+  getCooperativeCharter,
+  getMemberBusiness,
+  getMembers,
+} from './tools/cooperative';
+import { draftMemberCapitalTool } from './tools/memberCapital';
 import {
   getForm1120Summary,
   setAccountForm1120LineTool,
@@ -202,6 +212,7 @@ import {
   getVatInvoiceListTool,
 } from './tools/vnReports';
 import { getVatReturnTool } from './tools/vatReturn';
+import { getGstF5ReturnTool } from './tools/sgGstF5';
 import { createDraftOpeningFromTt200Tool } from './tools/tt200Opening';
 import { getPitReturnTool } from './tools/pitReturn';
 import { getPitFinalisationTool } from './tools/pitFinalisation';
@@ -244,6 +255,10 @@ import {
   listAssessmentSchedulesTool,
   redraftAssessmentPeriodTool,
 } from './tools/hoaAssessments';
+import {
+  draftLateFeesTool,
+  listDelinquentUnitsTool,
+} from './tools/hoaDelinquency';
 import {
   createCostCenterTool,
   createProjectTool,
@@ -431,6 +446,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listAssessmentSchedulesTool,
     draftDueAssessmentsTool,
     redraftAssessmentPeriodTool,
+    // #104 P4: delinquency and late fees.
+    listDelinquentUnitsTool,
+    draftLateFeesTool,
     getPrintDataTool,
     printDocumentTool,
     printTillReceiptTool,
@@ -570,6 +588,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getHouseholdTaxStatusTool,
     getVatInvoiceListTool,
     getVatReturnTool,
+    // #120 SG7: Singapore's GST F5 return, read-only (preview).
+    getGstF5ReturnTool,
     getPitReturnTool,
     getPitFinalisationTool,
     getFctReturnTool,
@@ -601,8 +621,16 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getShareholders,
     // #100 P1 (core r115): a partnership's partners (read).
     getPartners,
+    // #113 C5 (task m113): a Vietnamese cooperative's reads and capital.
+    getCooperativeCharter,
+    getMembers,
+    getMemberBusiness,
+    draftMemberCapitalTool,
     // #101 part 3 (agent r203b): a distribution to a shareholder, drafted.
     draftShareholderDistributionTool,
+    // #113 C4 (task i113): a cooperative's income distribution (preview).
+    getIncomeDistributionTool,
+    draftIncomeDistributionTool,
     draftPartnerContributionTool,
     draftPartnerDistributionTool,
     draftGuaranteedPaymentTool,

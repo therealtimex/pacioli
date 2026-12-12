@@ -99,8 +99,12 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   // task 112b (the lead's decision, 12-09): a household's page, read-only,
   // with no PDF and no tax status form.
   'household',
+  // task k113 (issue 113 C7): a cooperative's business with members.
+  'member-business',
   'vat',
   'vat-return',
+  // issue 120 SG7: Singapore's GST F5 return reads like Vietnam's.
+  'gst-f5-return',
   'pit-return',
   'cit-quarters',
   'cit-return',
@@ -135,6 +139,11 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   // ledger read as the other lists do; the forms are the owner's.
   'units',
   'unit-ledger',
+  // task k113 (Product/UX S2-1): a cooperative's members, facts only.
+  'coop-members',
+  // task u104 (issue 104 P6): read as the units are.
+  'assessments',
+  'delinquent-units',
 ]);
 export const viewerMayOpen = (name: string | null | undefined) =>
   !!name && VIEWER_PAGES.has(name);
@@ -330,6 +339,7 @@ const VIEW_WORDS: Record<string, string> = {
   'fixed-assets': 'nav.assets',
   'vat-invoices': 'nav.vat',
   'vat-return': 'nav.vatReturn',
+  'gst-f5': 'nav.gstF5',
   'pit-return': 'nav.pitReturn',
   'cit-quarters': 'nav.citQuarters',
   'cit-return': 'nav.citReturn',
@@ -424,6 +434,9 @@ export function readText(
   // its kind only: the runs are never logged).
   if (k.view === 'cit-quarters' && p.year)
     return `${tr('nav.citQuarters')}, ${p.year}`;
+  // issue 120 SG7: the GST F5 return by its dates.
+  if (k.view === 'gst-f5' && p.fromDate && p.toDate)
+    return `${tr('nav.gstF5')}, ${p.fromDate} – ${p.toDate}`;
   // ui r144: the CIT return by its year too.
   if (k.view === 'cit-return' && p.year)
     return `${tr('nav.citReturn')}, ${p.year}`;

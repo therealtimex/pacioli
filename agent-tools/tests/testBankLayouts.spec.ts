@@ -70,6 +70,60 @@ test('setup: USD and EUR bank sub-accounts', async (t) => {
   t.ok(accounts.usd && accounts.eur);
 });
 
+test('bank amounts: conflicting signs and misplaced separators refuse the row', (t) => {
+  const bad = [
+    '(-42)',
+    '(+42)',
+    '-(42)',
+    '+(42)',
+    '12,34.56',
+    '12.34,56',
+    '1,2.3,45',
+    '1.234,56.78',
+    '1,,234.50',
+    '1,234.',
+  ];
+  for (const amount of bad) {
+    t.equal(parseBankAmount(amount, 2), null, amount);
+  }
+  const result = normalizeStatement(
+    'vcb',
+    [
+      ['Date', 'Amount', 'Description'],
+      ['2026-01-10', '100', 'Good'],
+      ...bad.map((amount) => ['2026-01-11', amount, 'Bad']),
+    ],
+    () => 2
+  );
+  if ('error' in result) {
+    bad.forEach((amount, i) =>
+      t.ok(
+        result.error.includes(
+          'row ' + String(i + 3) + ': amount "' + amount + '" is not a number'
+        ),
+        amount + ' is named with its row'
+      )
+    );
+  } else {
+    t.fail('the whole statement must be refused');
+  }
+  t.deepEqual(
+    [
+      '(42)',
+      '+42',
+      '-42',
+      '1,234,567.00',
+      '1.234.567,00',
+      '(1.234,56)',
+      '12,345.678901',
+    ].map((v) => parseBankAmount(v, 2)),
+    ['-42', '42', '-42', '1234567.00', '1234567.00', '-1234.56', '12345.678901']
+  );
+  t.equal(parseBankAmount('1,234', 3), '1.234', 'three-decimal currency');
+  t.equal(parseBankAmount('1,234', 2), '1234', 'two-decimal currency');
+  t.end();
+});
+
 test('bank amounts', (t) => {
   const cases: [string, number, string | null][] = [
     ['1,234,567', 0, '1234567'],
@@ -92,6 +146,61 @@ test('bank amounts', (t) => {
     cases.map(([, , want]) => want),
     'thousands and decimal separators by currency'
   );
+  t.end();
+});
+
+test('vcb layout: merged amount heading above debit and credit', (t) => {
+  for (const [heading, debit, credit] of [
+    ['Amount', 'Debit', 'Credit'],
+    ['Số tiền', 'Ghi nợ', 'Ghi có'],
+  ]) {
+    const out = normalizeStatement(
+      'vcb',
+      [
+        ['Statement'],
+        ['Ngày giao dịch', heading, '', 'Reference'],
+        ['', debit, credit, ''],
+        ['01/09/2026', '1.234.567,00', '', 'A'],
+        ['02/09/2026', '', '400,00', 'B'],
+        ['Tổng', '1.234.567,00', '400,00'],
+      ],
+      () => 0
+    );
+    if ('error' in out) return t.fail(out.error);
+    t.deepEqual(
+      out.content.split('\n').slice(1),
+      ['2026-09-01,,1234567.00,,A', '2026-09-02,400.00,,,B'],
+      heading + ' keeps both transactions and their directions'
+    );
+    t.deepEqual(
+      [out.headerRow, out.skippedRows],
+      [2, [6]],
+      'only totals skipped'
+    );
+  }
+
+  const narrow = normalizeStatement(
+    'vcb',
+    [
+      ['Date', 'Amount'],
+      ['', 'Credit', 'Debit'],
+      ['01/09/2026', '', '42'],
+    ],
+    () => 0
+  );
+  if ('error' in narrow) return t.fail(narrow.error);
+  t.equal(narrow.content.split('\n')[1], '2026-09-01,,42,,', 'credit first');
+
+  const signed = normalizeStatement(
+    'vcb',
+    [
+      ['Date', 'Amount', 'Description', 'Reference'],
+      ['01/09/2026', '-42', 'Debit', 'Credit'],
+    ],
+    () => 0
+  );
+  if ('error' in signed) return t.fail(signed.error);
+  t.equal(signed.lines, 1, 'debit and credit in a transaction are data');
   t.end();
 });
 
@@ -119,7 +228,7 @@ test('vcb layout: header, title block and footer', (t) => {
     ['VND', '0123456789', '12345678', '13818359'],
     'currency, account and balances from the title block and footer'
   );
-  t.deepEqual(vnd.skippedRows, [12, 13], 'totals and closing rows skipped');
+  t.deepEqual(vnd.skippedRows, [18, 19], 'totals and closing rows skipped');
   t.equal(
     vnd.content.split('\n')[1],
     '2026-07-02,,1234567,CK den NCC A thanh toan hoa don 1234,5213.20260702.091501',
@@ -337,6 +446,49 @@ test('import_bank_statement: mapping or layout', async (t) => {
   t.ok(/give a mapping, or a layout/.test(neither.message), neither.message);
 });
 
+test('vcb layout: invalid transaction dates refuse the whole statement', async (t) => {
+  const grid = [
+    ['Date', 'Debit', 'Credit', 'Reference'],
+    ['29/02/2024', '12', '', 'A'],
+    ['31/02/2026', '42', '', 'B'],
+    ['2026-13-01', '', '400', 'C'],
+    ['30/02/2026 / REF-1', '5', '', ''],
+    ['Tổng / Total', '59', '400'],
+    ['Closing balance', '', '341'],
+  ];
+  t.deepEqual(
+    normalizeStatement('vcb', grid, () => 0),
+    {
+      error:
+        'vcb: 3 unreadable row(s): row 3: is not a date in DD/MM/YYYY; ' +
+        'row 4: is not a date in YYYY-MM-DD; row 5: is not a date in DD/MM/YYYY',
+    },
+    'bad debit, credit and DigiBiz dates named, leap day and totals left alone'
+  );
+  const signed = [
+    ['Date', 'Amount', 'Reference'],
+    ['31/02/2026', '', ''],
+    ['01/09/2026', '10', 'A'],
+    ['31/04/2026', '-42', 'B'],
+    ['Total', '-32'],
+  ];
+  const issue = 'row 4: is not a date in DD/MM/YYYY';
+  t.deepEqual(
+    normalizeStatement('vcb', signed, () => 0),
+    { error: 'vcb: 1 unreadable row(s): ' + issue },
+    'signed amounts checked, no transaction inferred from a blank amount'
+  );
+  for (const dryRun of [true, false]) {
+    const error = await refusal({
+      account: '1121-02',
+      layout: 'vcb',
+      content: signed.map((row) => row.join(',')).join('\n'),
+      dryRun,
+    });
+    t.ok(error.message.includes(issue), error.message);
+  }
+});
+
 test('import_bank_statement: the account by TT133 code, checked in dryRun too', async (t) => {
   const dry = await run({
     account: '1121-02',
@@ -344,6 +496,11 @@ test('import_bank_statement: the account by TT133 code, checked in dryRun too', 
     layout: 'vcb',
     dryRun: true,
   });
+  t.deepEqual(
+    dry.lines.map((line: { row: number }) => line.row),
+    [15, 16, 17],
+    'preview uses the original lines after the multiline header'
+  );
   t.deepEqual(
     [dry.account, dry.linesInFile],
     [accountName('1121-02'), 3],

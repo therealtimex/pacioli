@@ -58,6 +58,7 @@ import { usePeriod } from '../lib/period';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
+import EmptyState from '../components/ui/EmptyState.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
@@ -129,11 +130,30 @@ const GSTR1: FormSummary = {
  * B03-DN, and a Circular 99 company never sees Circular 133's.
  */
 const forms = computed<FormSummary[]>(() => {
+  const country = session.companyView?.country;
   const all = (list.data.value ?? []).filter(
-    (f) => (india.value || !isGstForm(f.id)) && !isOtherTypeForm(f, session.companyView?.country)
+    (f) =>
+      (india.value || !isGstForm(f.id)) &&
+      !isOtherTypeForm(f, country) &&
+      // Task u126 (issue 126): only the company's own country's forms
+      // (another country's were all listed, each "not for this company").
+      (!country || f.country === country)
   );
   return india.value ? [...all, GSTR1] : all;
 });
+/**
+ * Task u126 (issue 126): no form here applies to this company (a country
+ * with no forms, a US company not on the nonprofit pack): a plain empty
+ * state, not a list of forms it can't open. A hidden-chart type has its
+ * own words (the books), and another type's form its own line.
+ */
+const noForms = computed(
+  () =>
+    !!list.data.value &&
+    !hidden.value &&
+    !otherType.value &&
+    !forms.value.some((f) => f.applies)
+);
 /** The address names another type's form: said in words, not read. */
 const otherType = computed<FormSummary | null>(() => {
   const id = String(route.query.form ?? '');
@@ -274,7 +294,8 @@ const warningText = (w: { code: string; message: string }) => {
 const chosen = computed<FormSummary | null>(() => {
   const all = forms.value;
   const id = String(route.query.form ?? '');
-  if (otherType.value) return null;
+  // Task u126: nothing for this company: no form chosen, none read.
+  if (otherType.value || noForms.value) return null;
   return all.find((f) => f.id === id) ?? all.find((f) => f.applies) ?? null;
 });
 const asOf = ref('');
@@ -733,9 +754,16 @@ watch(
       :lines="2"
     />
 
+    <!-- Task u126 (issue 126): nothing for this company: said plainly. -->
+    <EmptyState v-if="noForms" data-test="forms-none">
+      {{ t('forms.none.title') }}
+      <template #description>{{ t('forms.none.what') }}</template>
+    </EmptyState>
     <div
       v-if="
-        list.data.value && (hidden ? hidden === 'micro' && forms.length : true)
+        list.data.value &&
+        !noForms &&
+        (hidden ? hidden === 'micro' && forms.length : true)
       "
       class="flex flex-wrap items-end gap-4"
     >

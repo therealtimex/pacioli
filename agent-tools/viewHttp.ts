@@ -55,6 +55,11 @@
  *   GET /api/view/reserve-components?from&to    list_reserve_components
  *                                                (core2 r182, #104 P6)
  *   GET /api/view/funds                          list_funds (core r138, #104 P6)
+ *   GET /api/view/member-business?from&to       get_member_business (task k113,
+ *                                                issue 113 C7): a cooperative's
+ *                                                business with members
+ *   GET /api/view/coop-members?asOf             get_members (task k113): a
+ *                                                cooperative's members register
  *   GET /api/view/property-units?date&includeDisabled
  *                                                list_property_units (core r138)
  *   GET /api/view/unit-ledger?unit               get_unit_ledger (core r138)
@@ -62,6 +67,8 @@
  *   GET /api/view/vat-return?period&carriedForwardIn&adjustmentDown
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
+ *   GET /api/view/gst-f5?period&fromDate&toDate  get_gst_f5_return (#120 SG7,
+ *                                                preview)
  *   POST /api/view/pit-return {period, runs, pitAccount?}
  *                                                get_pit_return (#109; a read
  *                                                with a JSON body: GET refused)
@@ -219,6 +226,7 @@ import {
   PL_COMPARE,
 } from './tools/statements';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
+import { organizationTypeOn } from 'models/organizationType';
 import { dimensionTest } from 'models/baseModels/CostCenter/dimensions';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import type { DimensionFilter } from 'reports/types';
@@ -275,6 +283,9 @@ import type * as Ce from 'reports/statements/changesInEquity';
 import type * as Dr from './tools/restrictions';
 import type * as Fu from './tools/funds';
 import type * as Hu from './tools/hoaUnits';
+import type * as Mt from 'models/cooperative/memberTransaction';
+import type * as Ha from './tools/hoaAssessments';
+import type * as Hd from './tools/hoaDelinquency';
 import type { ClosingEntry } from 'models/statements/closingEntries';
 
 /**
@@ -368,6 +379,17 @@ export type StatementTypesPinned = [
   Is<Same<V.UnitLedgerViewLine, Hu.UnitLedgerViewLine>>,
   Is<Same<V.UnitLedgerTieView, Hu.UnitLedgerTieView>>,
   Is<Same<V.UnitLedgerAnswer, Hu.UnitLedgerAnswer>>,
+  // task k113 (issue 113 C7): a cooperative's business with members.
+  Is<Same<V.MemberBusinessSide, Mt.MemberBusinessSide>>,
+  Is<Same<V.MemberBusinessInvoice, Mt.MemberBusinessInvoice>>,
+  Is<Same<V.MemberBusiness, Mt.MemberBusiness>>,
+  // task u104 (#104 P6): the assessment schedules and delinquent units.
+  Is<Same<V.AssessmentRunView, Ha.AssessmentRunView>>,
+  Is<Same<V.AssessmentScheduleView, Ha.AssessmentScheduleView>>,
+  Is<Same<V.AssessmentSchedulesAnswer, Ha.AssessmentSchedulesAnswer>>,
+  Is<Same<V.DelinquentUnit, Hd.DelinquentUnit>>,
+  Is<Same<V.LateFeeRuleView, Hd.LateFeeRuleView>>,
+  Is<Same<V.DelinquentUnitsAnswer, Hd.DelinquentUnitsAnswer>>,
   Is<Same<V.CashFlowSection, Cl.CashFlowSection>>,
   Is<Same<V.EquityComponent, Cl.EquityComponent>>,
   Is<Same<V.EquityMovement, Cl.EquityMovement>>,
@@ -417,6 +439,8 @@ export const VIEW_ROUTES = [
   'einvoices',
   'gst-register',
   'gstr-1',
+  // #120 SG7: Singapore's GST F5 return (preview).
+  'gst-f5',
   'sales-tax',
   '1099-totals',
   'form-990-summary',
@@ -509,6 +533,13 @@ export const VIEW_ROUTES = [
   'funds',
   'property-units',
   'unit-ledger',
+  // task k113 (issue 113 C7): a cooperative's business with members and
+  // its members register.
+  'member-business',
+  'coop-members',
+  // task u104 (#104 P6): its assessment schedules and delinquent units.
+  'assessment-schedules',
+  'delinquent-units',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -1159,6 +1190,10 @@ const loyaltyQuery = s.object({
 const faQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD.'),
 });
+const memberBusinessQuery = s.object({ from: s.date(), to: s.date() });
+const coopMembersQuery = s.object({
+  asOf: s.optional(s.date('As at, YYYY-MM-DD; default the company’s today.')),
+});
 const ceQuery = s.object({
   ...periodQuery,
   compare: s.optional(s.enum(PL_COMPARE)),
@@ -1182,6 +1217,9 @@ const propertyUnitsQuery = s.object({
 });
 const unitLedgerQuery = s.object({
   unit: s.string({ max: 140 }),
+});
+const hoaAsOfQuery = s.object({
+  asOf: s.optional(s.date('As at this date. Default today.')),
 });
 const glQuery = s.object({
   ...periodQuery,
@@ -1246,6 +1284,16 @@ const vatReturnQuery = s.object({
   takenOver: amountParam('[39a]'),
   investmentOffset: amountParam('[40b]'),
   refundRequested: amountParam('[42]'),
+});
+// #120 SG7: get_gst_f5_return's own input, as text; the tool checks it.
+const gstF5Query = s.object({
+  period: s.optional(s.string({ max: 7, description: 'YYYY-MM or YYYY-Qn.' })),
+  fromDate: s.optional(
+    s.string({ max: 10, description: 'YYYY-MM-DD, with toDate.' })
+  ),
+  toDate: s.optional(
+    s.string({ max: 10, description: 'YYYY-MM-DD, with fromDate.' })
+  ),
 });
 // agent r186: comma-separated; "none" says there are none (an empty value
 // is dropped, as for every view).
@@ -2345,10 +2393,25 @@ const ROUTES: Record<
 
   async 'fixed-assets'(fyo, query) {
     const q = parse<InferShape<typeof faQuery.shape>>(faQuery, query);
+    const fixedAssets = (await read(fyo, 'get_fixed_asset_register', {
+      asOf: q.asOf,
+    })) as { assets?: { indivisible?: unknown }[] };
+    // Task k113 (issue 113 C7, c113 FU 10): a cooperative's book of
+    // indivisible assets and its fund, for the page's table; only for a
+    // cooperative on the day, or a register with an indivisible asset.
+    const coop =
+      !!fyo.getField('FixedAsset', 'indivisible') &&
+      ((await organizationTypeOn(fyo, q.asOf)) === 'cooperative' ||
+        (fixedAssets.assets ?? []).some((l) => l.indivisible));
     return {
-      fixedAssets: await read(fyo, 'get_fixed_asset_register', {
-        asOf: q.asOf,
-      }),
+      fixedAssets,
+      ...(coop
+        ? {
+            indivisibleBook: await read(fyo, 'get_indivisible_book', {
+              asOf: q.asOf,
+            }),
+          }
+        : {}),
     };
   },
 
@@ -2618,6 +2681,15 @@ const ROUTES: Record<
       query
     );
     return { vatReturn: await read(fyo, 'get_vat_return', defined(q)) };
+  },
+
+  // #120 SG7: the tool's answer as it is; a refusal is the tool's envelope,
+  // details.reason with it (e.g. GST_F5_NOT_SINGAPORE).
+  async 'gst-f5'(fyo, query) {
+    const q = parse<InferShape<typeof gstF5Query.shape>>(gstF5Query, query);
+    return {
+      gstF5Return: await read(fyo, 'get_gst_f5_return', defined(q)),
+    };
   },
 
   // r183: the input is the JSON body (POST); get_pit_return checks it.
@@ -3166,6 +3238,35 @@ const ROUTES: Record<
     };
   },
 
+  // task k113 (issue 113 C7): a cooperative's business with members
+  // against business with others (V.MemberBusinessAnswer).
+  async 'member-business'(fyo, query) {
+    const q = parse<InferShape<typeof memberBusinessQuery.shape>>(
+      memberBusinessQuery,
+      query
+    );
+    period(q.from, q.to);
+    return {
+      memberBusiness: await read(fyo, 'get_member_business', {
+        fromDate: q.from,
+        toDate: q.to,
+      }),
+    };
+  },
+
+  // task k113 (issue 113 C7, Product/UX S2-1): a cooperative's members
+  // register, each member's capital and share (V.CoopMembersViewAnswer).
+  // Not /api/view/members: a cooperative's, as get_members is.
+  async 'coop-members'(fyo, query) {
+    const q = parse<InferShape<typeof coopMembersQuery.shape>>(
+      coopMembersQuery,
+      query
+    );
+    return {
+      coopMembers: await read(fyo, 'get_members', defined({ asOf: q.asOf })),
+    };
+  },
+
   // core r138 (#104 P6): a unit's ledger (V.UnitLedgerViewAnswer).
   async 'unit-ledger'(fyo, query) {
     const q = parse<InferShape<typeof unitLedgerQuery.shape>>(
@@ -3173,6 +3274,36 @@ const ROUTES: Record<
       query
     );
     return { unitLedger: await read(fyo, 'get_unit_ledger', { unit: q.unit }) };
+  },
+
+  // task u104 (#104 P6): its assessment schedules, with their runs
+  // (V.AssessmentSchedulesViewAnswer). Read only: drafting is the agent's.
+  async 'assessment-schedules'(fyo, query) {
+    const q = parse<InferShape<typeof hoaAsOfQuery.shape>>(
+      hoaAsOfQuery,
+      query
+    );
+    return {
+      assessmentSchedules: await read(
+        fyo,
+        'list_assessment_schedules',
+        defined({ asOf: q.asOf })
+      ),
+    };
+  },
+
+  // task u104 (#104 P6, d104's follow-up): its delinquent units
+  // (V.DelinquentUnitsViewAnswer).
+  async 'delinquent-units'(fyo, query) {
+    const q = parse<InferShape<typeof hoaAsOfQuery.shape>>(
+      hoaAsOfQuery,
+      query
+    );
+    return {
+      delinquentUnits: await read(fyo, 'list_delinquent_units', {
+        asOf: q.asOf ?? today(),
+      }),
+    };
   },
 
   async 'gstr-1'(fyo, query) {
