@@ -22,10 +22,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # GitHub no longer runs macos-14 ("The configuration
+          # 'macos-14-arm64-us-default' is not supported") or macos-13 (the
+          # job stays queued until GitHub cancels it at 24 hours), so no tag
+          # from v0.4.0 to v0.4.17 got its macOS archives or its plugin.
+          # macos-15 is the oldest macOS GitHub runs, as ubuntu-22.04 is
+          # below, and macos-15-intel is its last x64 image.
           - target: darwin_arm64
-            runner: macos-14
+            runner: macos-15
           - target: darwin_x64
-            runner: macos-13
+            runner: macos-15-intel
           - target: linux_x64
             # The oldest supported Ubuntu: the native module then runs on
             # newer glibc too.
