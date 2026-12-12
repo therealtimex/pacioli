@@ -3421,7 +3421,7 @@ export default language({
     'forms.interim.choosePeriod': "{form} is an interim statement, for one quarter of the fiscal year (the fourth too) or its first half. Choose one of the periods above.",
     'forms.interim.reads': "An interim statement for {period}: {from} – {to}.",
     // v121 (issue 121): an opening inside the quarter that brings in the year's income and expense as one sum.
-    'forms.interim.indeterminate': "The books start on {date} with an opening entry that brings in this year's income and expenses up to that day as one sum, so Pacioli can't tell how much of it falls in {period}. The figures for that period on those accounts, and the totals built from them, are left out (—) rather than shown wrong; the year to date is complete. To have them, take the income and expenses out of the opening entry of {date}: bring in those up to the end of the previous quarter as an opening entry dated {from}, and the rest as entries dated in {period}.",
+    'forms.interim.indeterminate': "The books start on {date} with an opening entry that brings in this year's income and expenses up to that day as one sum, so Pacioli can't tell how much of it falls in {period}. The figures for that period on those accounts, and the totals built from them, are left out (—) rather than shown wrong; the year to date is complete. To have them, take the income and expenses out of the opening entry {entries} of {date}: bring in those up to the end of the previous quarter as an opening entry dated {from}, and the rest as entries dated in {period}.",
     // core2 r136 (Product/UX r135 S4): the period mid-sentence.
     'forms.interim.periodIn.Q1': 'Q1',
     'forms.interim.periodIn.Q2': 'Q2',

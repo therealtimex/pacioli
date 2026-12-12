@@ -955,6 +955,8 @@ watch(
               date: day(u.openingDate),
               period: interimInSentence(form.data.value.interim),
               from: day(u.fromDate),
+              // Product/UX v121 S2-1: the opening named.
+              entries: u.openingEntries.join(', '),
             })
           }}
         </Alert>

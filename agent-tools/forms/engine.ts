@@ -843,7 +843,9 @@ export async function evaluateForm(
             const st = await straddle(readSpan.fromDate, readSpan.toDate);
             if (
               st &&
-              taken.some((r) => st.accounts.some((a) => a.account === r.account))
+              taken.some((r) =>
+                st.accounts.some((a) => a.account === r.account)
+              )
             ) {
               markUnknown(code, span.key);
               unknownWhy.set(span.key, st);
@@ -1216,7 +1218,8 @@ export async function evaluateForm(
                         ...unknownWhy.get(s.key)!,
                         words: indeterminateWords(
                           interim,
-                          unknownWhy.get(s.key)!.openingDate
+                          unknownWhy.get(s.key)!.openingDate,
+                          unknownWhy.get(s.key)!.openingEntries
                         ),
                       })
                     ),
@@ -1231,17 +1234,26 @@ export async function evaluateForm(
 export type EvaluatedForm = Awaited<ReturnType<typeof evaluateForm>>;
 
 /** v121 (#121): the words, with the period's name and dates in them. */
-function indeterminateWords(p: InterimPeriod, openingDate: string) {
+function indeterminateWords(
+  p: InterimPeriod,
+  openingDate: string,
+  openingEntries: string[]
+) {
   const vn = (iso: string) => iso.split('-').reverse().join('/');
   const fill = (text: string, lang: 'local' | 'en') => {
     const date = lang === 'local' ? vn : (x: string) => x;
-    return text
-      .split('{date}')
-      .join(date(openingDate))
-      .split('{from}')
-      .join(date(p.fromDate))
-      .split('{period}')
-      .join(p.name[lang]);
+    return (
+      text
+        .split('{date}')
+        .join(date(openingDate))
+        .split('{from}')
+        .join(date(p.fromDate))
+        .split('{period}')
+        .join(p.name[lang])
+        // Product/UX v121 S2-1: the opening named, so the owner changes it.
+        .split('{entries}')
+        .join(openingEntries.join(', '))
+    );
   };
   return {
     local: fill(INDETERMINATE_WORDS.local, 'local'),

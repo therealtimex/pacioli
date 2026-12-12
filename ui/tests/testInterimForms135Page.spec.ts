@@ -551,6 +551,7 @@ test('v121 (issue 121): a figure that can’t be told shows a dash, said why und
                 date: day(`${Y}-05-01`),
                 period: m['forms.interim.periodIn.Q2'],
                 from: day(`${Y}-04-01`),
+                entries: 'JV-0001',
               }).replace(/\s+/g, ' '),
             ],
           ],
@@ -561,6 +562,11 @@ test('v121 (issue 121): a figure that can’t be told shows a dash, said why und
             flat(page.one('form-interim-indeterminate'))
           ),
           `${lang}: no id, no placeholder left`
+        );
+        // Product/UX v121 S2-1: the alert names the opening to change.
+        t.ok(
+          flat(page.one('form-interim-indeterminate')).includes('JV-0001'),
+          `${lang}: the alert names the opening entry`
         );
       } finally {
         page.unmount();
@@ -618,9 +624,9 @@ test('r135: the words, in en, vi and pl: every key, no internal id, no “#”',
     // v121 verdict v1 S2: the way out takes the sum out of the {date}
     // opening first, so following it never counts the months twice.
     const wayOut = {
-      en: 'take the income and expenses out of the opening entry of {date}: ',
-      vi: 'tách doanh thu và chi phí khỏi bút toán số dư đầu kỳ ngày {date}: ',
-      pl: 'wyjmij przychody i koszty z wpisu otwarcia z dnia {date}: ',
+      en: 'take the income and expenses out of the opening entry {entries} of {date}: ',
+      vi: 'tách doanh thu và chi phí khỏi bút toán số dư đầu kỳ {entries} ngày {date}: ',
+      pl: 'wyjmij przychody i koszty z wpisu otwarcia {entries} z dnia {date}: ',
     }[lang as 'en' | 'vi' | 'pl'];
     t.ok(
       m['forms.interim.indeterminate'].includes(wayOut),

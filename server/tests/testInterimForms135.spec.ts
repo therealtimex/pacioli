@@ -781,8 +781,14 @@ test('v121 (#121): books that start in May with the year to that day as one sum:
       words.local.includes('01/04/2026') &&
       // verdict v1 S2: the way out takes the sum out of the 05-01 opening
       // first, so following it never counts January–April twice.
-      words.en.includes('take the income and expenses out of the opening entry of 2026-05-01: ') &&
-      words.local.includes('tách doanh thu và chi phí khỏi bút toán số dư đầu kỳ ngày 01/05/2026: ') &&
+      // Product/UX v121 S2-1: and names it.
+      words.en.includes(
+        `take the income and expenses out of the opening entry ${why[0].openingEntries[0]} of 2026-05-01: `
+      ) &&
+      words.local.includes(
+        `tách doanh thu và chi phí khỏi bút toán số dư đầu kỳ ${why[0].openingEntries[0]} ngày 01/05/2026: `
+      ) &&
+      /^JV-|^[A-Z]/.test(why[0].openingEntries[0]) &&
       !/Q-110|#\d|null/.test(words.en + words.local),
     `in owner words, en and vi: ${words.en} | ${words.local}`
   );
@@ -815,9 +821,16 @@ test('v121 (#121): CSV and PDF print the indeterminate figures as a dash, with t
   });
   const rows: string[] = csv.csv.split('\n');
   const row = (code: string) =>
-    rows.find((r) => r.split(',')[1] === code)?.split(',').slice(3);
+    rows
+      .find((r) => r.split(',')[1] === code)
+      ?.split(',')
+      .slice(3);
   t.deepEqual(
-    [rows[2].startsWith('"— Sổ sách bắt đầu ngày 01/05/2026'), row('60'), row('51')],
+    [
+      rows[2].startsWith('"— Sổ sách bắt đầu ngày 01/05/2026'),
+      row('60'),
+      row('51'),
+    ],
     [true, ['—', '0.00', M(39), '0.00'], ['0.00', '0.00', '0.00', '0.00']],
     'CSV: the words under the dates; 60 a dash in Q2, 39 in the year to date; 51 a figure'
   );
