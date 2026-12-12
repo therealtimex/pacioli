@@ -220,9 +220,12 @@ export function openWorkbook(path) {
       if (xml === null) throw new Error(`sheet file ${sheet.file} missing`);
       const rows = [];
       for (const rm of xml.matchAll(
-        /<row\b([^>]*)>([\s\S]*?)<\/row>|<row\b([^>]*)\/>/g
+        /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g
       )) {
-        const r = Number(attr(rm[0], 'r')) - 1;
+        // A row can omit its number. Only the opening tag supplies it,
+        // never a cell reference such as r="A17" in the body.
+        const number = attr(rm[1], 'r');
+        const r = number === null ? rows.length : Number(number) - 1;
         const cells = [];
         for (const cm of (rm[2] ?? '').matchAll(
           /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g
