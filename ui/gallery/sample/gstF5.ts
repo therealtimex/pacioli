@@ -53,6 +53,13 @@ function boxes(
           exact: f[1],
           fromBooks: true,
           source: 'From the books (sample)',
+          ...(box === 13
+            ? {
+                preview: true,
+                caveat: 'Every income account, as the books have it (sample).',
+                closingEntriesLeftOut: [],
+              }
+            : {}),
         }
       : {
           box,

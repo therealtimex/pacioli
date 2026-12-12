@@ -224,7 +224,17 @@ const isSale = (schemaName: string) => schemaName === 'SalesInvoice';
                       data-test="box-number"
                       >{{ b.box }}</span
                     >
-                    <span data-test="box-label">{{ labelOf(b) }}</span>
+                    <div>
+                      <span class="block" data-test="box-label">{{
+                        labelOf(b)
+                      }}</span>
+                      <span
+                        v-if="b.fromBooks && b.caveat"
+                        class="block text-xs text-text-muted"
+                        data-test="box-caveat"
+                        >{{ t('gstF5.box13Caveat') }}</span
+                      >
+                    </div>
                   </div>
                 </td>
                 <td
