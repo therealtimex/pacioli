@@ -180,10 +180,11 @@
 # 454 with testGrant105 (#105 105-2a, the Grant record, core r143); 456 with
 # testUiR186 (ui r186, #104 P6's pages) and testUiR187 (ui r187, vatWrongSide);
 # 457 with testGrantDrafts105 (#105 105-2b, the grant drafts); 458 with
+# testGrantsRead105 (#105 105-2c, a foundation's grants read, tools); 459 with
 # testUiR189 (ui r189, #104 the pages' follow-up).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=458
+MIN_SPEC_FILES=459
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
