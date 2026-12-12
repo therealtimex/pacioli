@@ -669,6 +669,61 @@ test('with entries the year before: its rates are asked by date and named on the
   );
 });
 
+test('core2 r180: B02-DN and B03-DN in VND for a whole fiscal year only', async (t) => {
+  for (const form of ['VN-B03-DN', 'VN-B02-DN']) {
+    const err = await refusal(closed, {
+      form,
+      fromDate: '2026-01-01',
+      toDate: '2026-06-30',
+      translation: R26,
+    });
+    t.deepEqual(
+      [err.details?.reason, err.details?.field, err.details?.fiscalYear],
+      [
+        'TRANSLATION_NOT_WHOLE_YEAR',
+        'translation',
+        { fromDate: '2026-01-01', toDate: '2026-12-31' },
+      ]
+    );
+    t.equal(
+      err.message,
+      `${form.replace(
+        'VN-',
+        ''
+      )} in VND is for a whole fiscal year, and 2026-01-01 – 2026-06-30 is only part of the fiscal year 2026-01-01 – 2026-12-31. Give that year's dates, or leave translation out to read the period in USD.`
+    );
+  }
+  const q2 = await refusal(closed, {
+    form: 'VN-B03-DN',
+    fromDate: '2026-04-01',
+    toDate: '2026-12-31',
+    translation: R26,
+  });
+  t.equal(q2.details?.reason, 'TRANSLATION_NOT_WHOLE_YEAR', 'a late start too');
+  const half = await read(closed, 'get_statutory_form', {
+    form: 'VN-B03-DN',
+    fromDate: '2026-01-01',
+    toDate: '2026-06-30',
+  });
+  t.equal(
+    half.currency,
+    'USD',
+    'without translation, the half year reads as before'
+  );
+  const b01 = await read(closed, 'get_statutory_form', {
+    form: 'VN-B01-DN',
+    asOf: '2026-06-30',
+    translation: {
+      ...R26,
+      equityAtStart: [
+        { account: '41111', amount: '250000000' },
+        { account: '4212', amount: '76500000' },
+      ],
+    },
+  });
+  t.equal(b01.currency, 'VND', 'B01-DN at any date, as before');
+});
+
 test('teardown: the approver token', (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();
