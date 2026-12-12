@@ -35,7 +35,15 @@ const phosphor = computed<PhosphorName>(() =>
 </template>
 
 <style>
+/*
+ * Inline, on the text's line: the base styles make every svg a block, which
+ * put an icon written inside a line of text (a spinner before "Updating…")
+ * on a line of its own. In flex and grid, and when absolutely placed, it
+ * is blockified as before.
+ */
 .ui-icon {
+  display: inline-block;
+  vertical-align: -0.125em;
   width: 1rem;
   height: 1rem;
   flex-shrink: 0;
