@@ -6408,7 +6408,7 @@ export default language({
     'foundation.dist.shortYear':
       'Rok {year} jest krótszy ({days} dni), więc 5% liczy się za {days} z {ofYear} dni: {amount}.',
     'foundation.dist.yearInProgress':
-      'Rok {year} jeszcze trwa: te kwoty opierają się na wartościach na koniec miesięcy do {date} i na tym, co dotąd rozdysponowano.',
+      'Rok {year} jeszcze trwa: te kwoty opierają się na wartościach na koniec miesięcy do {month} i na tym, co dotąd rozdysponowano.',
     'foundation.dist.cantYet':
       'Minimalnej dystrybucji nie da się jeszcze obliczyć: {clauses}.',
     'foundation.dist.clause.noMonth':

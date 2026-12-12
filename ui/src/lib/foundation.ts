@@ -356,9 +356,12 @@ export function distributionWords(d: DistributionView, w: Words) {
     notes.push(
       t('foundation.dist.yearInProgress', {
         year,
-        month: monthOf(lastMonth.asOf, w.lang),
-        // pl reads the month's end date (PRODUCTUX-3 S3-1: the genitive).
-        date: lastMonth.asOf,
+        // pl reads the month's end date (PRODUCTUX-3 S3-1: the genitive);
+        // one placeholder name in every language (ui #23).
+        month:
+          w.lang === 'pl'
+            ? formatDay(w.lang, lastMonth.asOf)
+            : monthOf(lastMonth.asOf, w.lang),
       })
     );
   return { headline, reason, notes };
