@@ -5383,6 +5383,7 @@ export default language({
     'propUnits.withdraw.willPrevious': 'Thao tác này rút lại chủ của {unit} từ {date} ({party}). Từ {date}, chủ căn sẽ là {previous}.',
     'propUnits.withdraw.willNone': 'Thao tác này rút lại chủ của {unit} từ {date} ({party}). {unit} sẽ không còn chủ căn nào được ghi nhận.',
     'propUnits.withdraw.willBilled': '{list} vẫn tính cho {party}; các hóa đơn này giữ nguyên.',
+    'propUnits.withdraw.willBilledOne': '{list} vẫn tính cho {party}; hóa đơn này giữ nguyên.',
     'propUnits.withdraw.none': '{unit} không có thay đổi chủ căn nào để rút lại.',
     'propUnits.withdraw.save': 'Rút lại',
     'propUnits.withdraw.donePrevious': 'Đã rút lại chủ của {unit} từ {date} ({party}). Từ {date}, chủ căn là {previous}, như trước.',

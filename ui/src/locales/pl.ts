@@ -5670,6 +5670,7 @@ export default language({
     'propUnits.withdraw.willPrevious': 'Wycofuje właściciela lokalu {unit} od {date} ({party}). Od {date} właścicielem będzie {previous}.',
     'propUnits.withdraw.willNone': 'Wycofuje właściciela lokalu {unit} od {date} ({party}). Lokal {unit} nie będzie miał zapisanego właściciela.',
     'propUnits.withdraw.willBilled': '{list} nadal obciążają {party}; pozostają bez zmian.',
+    'propUnits.withdraw.willBilledOne': '{list} nadal obciąża {party}; pozostaje bez zmian.',
     'propUnits.withdraw.none': 'Lokal {unit} nie ma zmiany właściciela do wycofania.',
     'propUnits.withdraw.save': 'Wycofaj',
     'propUnits.withdraw.donePrevious': 'Wycofano właściciela lokalu {unit} od {date} ({party}). Od {date} właścicielem jest {previous}, jak wcześniej.',

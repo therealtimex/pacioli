@@ -316,6 +316,22 @@ test('ui r189 1: the withdraw’s words from the figures; the owners in date ord
       `${lang}: before: the owner after, and the invoices that stay`
     );
     t.equal(
+      withdrawPreviewWords({ ...p!, billed: ['SINV-1002'] }, tt),
+      `${tt('propUnits.withdraw.willPrevious', {
+        ...v,
+        previous: 'Sample Owner A',
+      })} ${tt('propUnits.withdraw.willBilledOne', {
+        ...v,
+        list: 'SINV-1002',
+      })}`,
+      `${lang}: before: one invoice that stays, in the singular (S4-1)`
+    );
+    t.notEqual(
+      tt('propUnits.withdraw.willBilledOne', { ...v, list: 'SINV-1002' }),
+      tt('propUnits.withdraw.willBilled', { ...v, list: 'SINV-1002' }),
+      `${lang}: the singular is its own words`
+    );
+    t.equal(
       withdrawPreviewWords({ ...p!, previous: null, billed: [] }, tt),
       tt('propUnits.withdraw.willNone', v),
       `${lang}: before: no owner after, nothing billed`
@@ -721,6 +737,11 @@ test('ui r189 3: a unit’s owners on its ledger, a withdrawn one marked; a unit
         String(rows[1].props.class ?? '').includes('text-text-muted'),
         `${lang}: and muted`
       );
+      t.equal(
+        page.one('unit-ledger-owners-none'),
+        null,
+        `${lang}: an owner in force: no “No owner recorded.”`
+      );
     } finally {
       page.unmount();
     }
@@ -742,6 +763,44 @@ test('ui r189 3: a unit’s owners on its ledger, a withdrawn one marked; a unit
       );
     } finally {
       p2.unmount();
+    }
+
+    // Product/UX PRODUCTUX-1 S4-3: the only owner withdrawn.
+    const UNIT_105 = {
+      ...UNIT_103,
+      name: 'Unit 105',
+      withdrawnUnitOwners: [
+        { party: 'Sample Owner Y', fromDate: '2026-01-01' },
+      ],
+    };
+    const p2b = await mountPage(path.join(pages, 'UnitLedger.vue'), {
+      route: '/units/Unit%20105',
+      mocks: mocksWith((name, params) =>
+        name === 'unit-ledger'
+          ? { unitLedger: LEDGER(params.unit, []) }
+          : { propertyUnits: UNITS('condominium', [UNIT_105]) }
+      ),
+    });
+    try {
+      await settle(8);
+      t.deepEqual(
+        [
+          p2b.byTest('unit-ledger-owner-row').map((r: Any) => flat(r)),
+          p2b.text('unit-ledger-owners-none'),
+        ],
+        [
+          [
+            tt('unitLedger.ownerWithdrawn', {
+              name: 'Sample Owner Y',
+              date: '2026-01-01',
+            }),
+          ],
+          tt('unitLedger.ownersNone'),
+        ],
+        `${lang}: the only owner withdrawn: listed, then “No owner recorded.” (S4-3)`
+      );
+    } finally {
+      p2b.unmount();
     }
 
     const p3 = await mountPage(path.join(pages, 'UnitLedger.vue'), {
