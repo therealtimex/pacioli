@@ -1,0 +1,2 @@
+### Changed
+- **Singapore: the UEN card asks for a number or an empty field, and the Settings log names what changed** ([#120](https://github.com/therealtimex/pacioli/issues/120), the sweep after SG5; Product/UX words). A field of only dashes or spaces is no longer sent: it says what to type, such as 201888888A, or to leave the field empty to clear it, and has the focus. The Settings log shows a change of the numbers as what changed, such as "GST registration number: M21234567K → M21234567X", instead of the action's name.

@@ -175,6 +175,7 @@ import {
   settle,
   testBody,
   textOf,
+  waitFor,
 } from './sfc';
 import type { TestNode } from './sfc';
 import { h } from 'vue';
@@ -1232,8 +1233,7 @@ test('ui s07 r6: "Copy the command" shows a command that names the file, never t
       }
     );
     try {
-      for (let i = 0; i < 40 && !page.byTest('token-command').length; i++)
-        await settle(2);
+      await waitFor(() => page.byTest('token-command').length > 0);
       whereShown = page.byTest('token-where').length;
       shownCommands = page
         .byTest('token-command-text')
@@ -1684,7 +1684,7 @@ test('ui #2 #3 #4: the statements, as the views give them', async (t) => {
   ];
   for (const [page, at, table, row, view, payload] of pages) {
     const m = await mountApp(page, at, {}, withView(view, payload));
-    for (let i = 0; i < 40 && !m.byTest(table).length; i++) await settle(2);
+    await waitFor(() => m.byTest(table).length > 0);
     const tbl = m.byTest(table)[0];
     const cls = String(tbl?.props.class ?? '').split(/\s+/);
     t.ok(
@@ -1732,8 +1732,7 @@ test('ui #2 #3 #4: the statements, as the views give them', async (t) => {
       {},
       withView('balance-sheet', { balanceSheet: { ...bs, balanced: b } })
     );
-    for (let i = 0; i < 40 && !m.byTest('bs-table').length; i++)
-      await settle(2);
+    await waitFor(() => m.byTest('bs-table').length > 0);
     balanced.push(
       ['bs-balanced', 'bs-unbalanced']
         .filter((id) => m.byTest(id).length)
@@ -2027,8 +2026,7 @@ test('ui #26: the charts take the views’ own figures', async (t) => {
     await settle(10);
     const before = home.byTest('chart-income').length;
     for (const go of held.splice(0)) go();
-    for (let i = 0; i < 60 && !home.byTest('chart-cash').length; i++)
-      await settle(2);
+    await waitFor(() => home.byTest('chart-cash').length > 0);
     const order = allNodes(home.root);
     const at = (id: string) => order.indexOf(home.byTest(id)[0]);
     const sections = [
@@ -3955,8 +3953,7 @@ test('ui s07 r3: ledger lines name what they settle, and become cards under 480 
       },
     }
   );
-  for (let i = 0; i < 40 && !dp3.byTest('doc-ledger').length; i++)
-    await settle(2);
+  await waitFor(() => dp3.byTest('doc-ledger').length > 0);
   const docLedger = cardsOf(dp3.byTest('doc-ledger')[0]);
   dp3.unmount();
   t.ok(
@@ -4203,8 +4200,7 @@ test("ui s07 r5: an invoice line's text whole, and the ledger report as cards in
         },
       }
     );
-    for (let i = 0; i < 40 && !lm.byTest('ledger-line').length; i++)
-      await settle(2);
+    await waitFor(() => lm.byTest('ledger-line').length > 0);
     const tbl = lm.byTest('ledger-line')[0]
       ? allNodes(lm.root).find((n) => n.tag === 'table')
       : undefined;
@@ -8515,8 +8511,7 @@ test('ui r14: month end, quotes and the entered unit, without a server', async (
     }
   );
   try {
-    for (let i = 0; i < 60 && !me.byTest('close-send-ask').length; i++)
-      await settle(2);
+    await waitFor(() => me.byTest('close-send-ask').length > 0);
     const box = me.where('id', 'close-reason')[0];
     for (const key of ['onInput', 'onUpdate:modelValue']) {
       const h = box?.props[key];
@@ -8535,7 +8530,7 @@ test('ui r14: month end, quotes and the entered unit, without a server', async (
     const dialog = me.byTest('close-confirm')[0];
     const readsBefore = lockReads;
     await me.click('close-send');
-    for (let i = 0; i < 40 && !sent14.length; i++) await settle(2);
+    await waitFor(() => sent14.length > 0);
     await settle(10);
     t.deepEqual(
       [
@@ -8851,8 +8846,7 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
   );
   try {
     await stopPage.click('own-post-send');
-    for (let i = 0; i < 40 && !stopPage.byTest('own-post-error').length; i++)
-      await settle(30);
+    await waitFor(() => stopPage.byTest('own-post-error').length > 0);
     stopShown = stopPage
       .byTest('own-post-error')
       .map((n) => textOf(n).trim())
@@ -8947,11 +8941,9 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     }
   );
   try {
-    for (let i = 0; i < 40 && !own.byTest('own-approve-post').length; i++)
-      await settle(2);
+    await waitFor(() => own.byTest('own-approve-post').length > 0);
     await own.click('own-approve-post');
-    for (let i = 0; i < 40 && !own.byTest('own-confirm').length; i++)
-      await settle(2);
+    await waitFor(() => own.byTest('own-confirm').length > 0);
     const dialog = own.byTest('own-confirm')[0];
     const shown = dialog
       ? allNodes(dialog).filter((n) => n.props['data-test'] === 'document')
@@ -8971,7 +8963,7 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     }
     await settle();
     await own.click('own-confirm-send');
-    for (let i = 0; i < 40 && !decided11.length; i++) await settle(2);
+    await waitFor(() => decided11.length > 0);
     t.deepEqual(
       [
         shown.length,
@@ -9020,18 +9012,18 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
       tabs.byTest('row').map((n) => String(n.props['data-id']));
     // "All decided" answers first: its rows shown.
     for (const go of heldAll.splice(0)) go();
-    for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
+    await waitFor(() => rowIds().length > 0);
     const allShown = rowIds().length;
     // Self-approved, its answer held: the tab starts empty.
     await tabs.push('/approvals?status=self-approved');
     const emptyAtSwitch = rowIds().length;
     for (const go of heldSelf.splice(0)) go();
-    for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
+    await waitFor(() => rowIds().length > 0);
     // Then All decided again (held) and back to Self-approved: it answers last.
     await tabs.push('/approvals?status=decided');
     await tabs.push('/approvals?status=self-approved');
     for (const go of heldSelf.splice(0)) go();
-    for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
+    await waitFor(() => rowIds().length > 0);
     const selfIds = rowIds();
     for (const go of heldAll.splice(0)) go();
     for (let i = 0; i < 20; i++) await settle(2);
@@ -9500,8 +9492,7 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
     props: Record<string, unknown>
   ) => {
     const m = await mountApp(page, at, props);
-    for (let i = 0; i < 40 && !m.byTest('item-entered').length; i++)
-      await settle(2);
+    await waitFor(() => m.byTest('item-entered').length > 0);
     const out = m
       .byTest('item-entered')
       .map((n): [string, string] => [
@@ -9535,8 +9526,7 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
       name: invoice,
     }
   );
-  for (let i = 0; i < 40 && !printPage.byTest('print-send').length; i++)
-    await settle(2);
+  await waitFor(() => printPage.byTest('print-send').length > 0);
   t.equal(
     printPage
       .byTest('print-send')
@@ -9864,11 +9854,9 @@ test('ui r16: a signed unit, printing and the print gate, on a real server', asy
         : {}
     );
     try {
-      for (let i = 0; i < 40 && !m.where('aria-expanded', false).length; i++)
-        await settle(2);
+      await waitFor(() => m.where('aria-expanded', false).length > 0);
       await m.clickWhere('aria-expanded', false);
-      for (let i = 0; i < 40 && !m.byTest('item-entered').length; i++)
-        await settle(2);
+      await waitFor(() => m.byTest('item-entered').length > 0);
       return m
         .byTest('item-entered')
         .map((n) => [
@@ -10324,8 +10312,7 @@ test('ui r23: every document type in words, en/vi/pl; nothing shows a schema nam
     {},
     viewOf('general-ledger', viewFixture('statement-gl-page2.json'))
   );
-  for (let i = 0; i < 40 && !gl23.byTest('gl-type').length; i++)
-    await settle(2);
+  await waitFor(() => gl23.byTest('gl-type').length > 0);
   const offered = allNodes(gl23.byTest('gl-type')[0] ?? gl23.root)
     .filter((n) => n.tag === 'option')
     .map((n) => [String(n.props.value), textOf(n).trim()]);
@@ -10705,8 +10692,7 @@ test('ui r23 (r35): the tab title between titled pages; the list names a return;
       },
     }
   );
-  for (let i = 0; i < 40 && !textOf(list35.root).includes('SINV-1005'); i++)
-    await settle(2);
+  await waitFor(() => textOf(list35.root).includes('SINV-1005'));
   const listed35 = textOf(list35.root).replace(/\s+/g, ' ');
   list35.unmount();
   t.deepEqual(
@@ -10842,8 +10828,7 @@ test('ui r22 (r33): every status a document view gives has words; the page shows
         },
       }
     );
-    for (let i = 0; i < 40 && !m.byTest('doc-status').length; i++)
-      await settle(2);
+    await waitFor(() => m.byTest('doc-status').length > 0);
     const out = {
       status: m
         .byTest('doc-status')
@@ -10907,8 +10892,7 @@ test('ui r22 (r33): every status a document view gives has words; the page shows
         },
       }
     );
-    for (let i = 0; i < 40 && !textOf(qp.root).includes('SINV-9034'); i++)
-      await settle(2);
+    await waitFor(() => textOf(qp.root).includes('SINV-9034'));
     quoteStatuses = allNodes(qp.root)
       .filter((n) => n.tag === 'li' && /SINV-903[34]/.test(textOf(n)))
       .map((n) =>
@@ -11771,8 +11755,7 @@ test('ui r27: a lapsed approval and batch on a real server (lead’s discard rul
     'ApprovalList.vue',
     '/approvals?status=decided'
   );
-  for (let i = 0; i < 40 && !list27.where('data-id', batchId).length; i++)
-    await settle(2);
+  await waitFor(() => list27.where('data-id', batchId).length > 0);
   const rowOf = (id: string) => list27.where('data-id', id)[0];
   const marked = (id: string) =>
     rowOf(id)
@@ -12013,8 +11996,7 @@ test('ui r27: #19 links between invoices and receipts or shipments; #20 where a 
         },
       }
     );
-    for (let i = 0; i < 40 && !m.byTest('doc-status').length; i++)
-      await settle(2);
+    await waitFor(() => m.byTest('doc-status').length > 0);
     const out = m
       .byTest('doc-stock-links')
       .map((n) => textOf(n).includes('PREC-1002'));
@@ -12119,8 +12101,7 @@ test('ui r27: #19 links between invoices and receipts or shipments; #20 where a 
     }
   );
   const fieldErrors27 = async () => {
-    for (let i = 0; i < 40 && !tr27.byTest('field-error').length; i++)
-      await settle(2);
+    await waitFor(() => tr27.byTest('field-error').length > 0);
     return tr27.byTest('field-error').map((n) => String(n.props['data-field']));
   };
   const seen27: [string[], string[]][] = [];
@@ -12195,8 +12176,7 @@ test('ui r27: #19 links between invoices and receipts or shipments; #20 where a 
       },
     }
   );
-  for (let i = 0; i < 40 && !bal27.byTest('stock-batch').length; i++)
-    await settle(2);
+  await waitFor(() => bal27.byTest('stock-batch').length > 0);
   const batchLink = bal27.byTest('stock-batch').map((n) => n.props.href);
   bal27.unmount();
   t.deepEqual(
@@ -12967,8 +12947,7 @@ test('ui r28: refusal codes in words, pinned to the server’s list; accounts on
       {},
       mocks28(answer)
     );
-    for (let i = 0; i < 40 && !m.byTest('rnb-figures').length; i++)
-      await settle(2);
+    await waitFor(() => m.byTest('rnb-figures').length > 0);
     const receipts = cardsOf(m.byTest('rnb-receipts')[0]);
     const out = {
       disagree: m.byTest('rnb-disagree').length,
@@ -17616,8 +17595,7 @@ test('ui r69 (#52): GSTR-1’s 6A exports with their shipping bills, cdnur’s U
       },
     }
   );
-  for (let i = 0; i < 40 && !m.byTest('gstr1-exp-row').length; i++)
-    await settle(2);
+  await waitFor(() => m.byTest('gstr1-exp-row').length > 0);
   const flat = (n: import('./sfc').TestNode | undefined) =>
     n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
   const order = m.byTest('gstr1-table').map((n) => n.props['data-table']);
@@ -26568,7 +26546,7 @@ test('ui r74 (#42 P4, step 1): the approval card shows each line’s cost centre
     v.contentOf(a.snapshot).accounts as Record<string, unknown>[]
   ).map((r) => [r.costCenter ?? null, r.project ?? null]);
   const page = await mountApp('ApprovalDetail.vue', `/a/${id}`, { id });
-  for (let i = 0; i < 40 && !page.byTest('lines').length; i++) await settle(2);
+  await waitFor(() => page.byTest('lines').length > 0);
   const rows = allNodes(page.byTest('lines')[0] ?? page.root)
     .filter((n) => n.tag === 'tr' && n.children.some((c) => c.tag === 'td'))
     .map((r) =>
@@ -26909,8 +26887,7 @@ test('ui r79 (#42 P4 step 2): the cost centres and projects page, read-only, on 
       },
     }
   );
-  for (let i = 0; i < 40 && !m.byTest('dims-cost-center').length; i++)
-    await settle(2);
+  await waitFor(() => m.byTest('dims-cost-center').length > 0);
   const tree = m
     .byTest('dims-cost-center')
     .map((n) => [
@@ -27421,8 +27398,7 @@ test('ui r89 (#42): the order page shows each line’s cost centre and project, 
     name: so.name,
   });
   try {
-    for (let i = 0; i < 40 && od.byTest('order-line').length < 2; i++)
-      await settle(2);
+    await waitFor(() => !(od.byTest('order-line').length < 2));
     const flat = (n: import('./sfc').TestNode) =>
       textOf(n).replace(/\s+/g, ' ').trim();
     const rows = od.byTest('order-line').map((r) => {
@@ -28740,7 +28716,7 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
     }
   );
   try {
-    for (let i = 0; i < 20 && !pm.byTest('pl-row').length; i++) await settle(2);
+    await waitFor(() => pm.byTest('pl-row').length > 0);
     const first = asked[0];
     const fieldVal = (id: string) =>
       allNodes(pm.root).find((n) => n.tag === 'input' && n.props.id === id)
@@ -28825,7 +28801,7 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
     }
   );
   try {
-    for (let i = 0; i < 20 && !pc.byTest('pl-row').length; i++) await settle(2);
+    await waitFor(() => pc.byTest('pl-row').length > 0);
     t.deepEqual(
       [asked2[0]?.includeClosingEntries, pc.byTest('pl-with-closing').length],
       ['true', 1],
@@ -28913,8 +28889,7 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
       },
     });
     try {
-      for (let i = 0; i < 20 && !m.byTest('cf-row').length; i++)
-        await settle(2);
+      await waitFor(() => m.byTest('cf-row').length > 0);
       const hrefs = m.byTest('cf-figure-link').map((n) => String(n.props.href));
       return [
         m.text('cf-reconciles'),
@@ -33102,8 +33077,7 @@ test('ui r124 (#69 D1): the invoice page on the suite’s server: payments and c
       schemaName: 'SalesInvoice',
       name: inv,
     });
-    for (let i = 0; i < 40 && !m.byTest('doc-payments').length; i++)
-      await settle(2);
+    await waitFor(() => m.byTest('doc-payments').length > 0);
     const flat = (n: TestNode | undefined) =>
       n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
     const rows = m.byTest('doc-payment');
@@ -33765,8 +33739,7 @@ test('ui r124 (#69 D1): payments and credits by case: foreign, a credit note, ro
         },
       }
     );
-    for (let i = 0; i < 40 && !m.byTest('doc-status').length; i++)
-      await settle(2);
+    await waitFor(() => m.byTest('doc-status').length > 0);
     return m;
   };
   const flat = (n: TestNode | undefined) =>
@@ -34747,8 +34720,7 @@ test("#96 (lead r175): a claim's lines without a receipt, on the approval card a
       },
     }
   );
-  for (let i = 0; i < 40 && !ap.byTest('claim-without-receipt').length; i++)
-    await settle(2);
+  await waitFor(() => ap.byTest('claim-without-receipt').length > 0);
   const onCard = ap.byTest('claim-without-receipt');
   t.deepEqual(
     onCard.map((n) => [
@@ -34811,8 +34783,7 @@ test("#96 (lead r175): a claim's lines without a receipt, on the approval card a
       },
     }
   );
-  for (let i = 0; i < 40 && !bp.byTest('claim-without-receipt').length; i++)
-    await settle(2);
+  await waitFor(() => bp.byTest('claim-without-receipt').length > 0);
   t.deepEqual(
     bp.byTest('claim-without-receipt').map((n) => textOf(n).trim()),
     [words.en[0]],
@@ -34867,8 +34838,7 @@ test("#96 (lead r175): a claim's lines without a receipt, on the approval card a
         },
       }
     );
-    for (let i = 0; i < 40 && !pp.byTest('summary').length; i++)
-      await settle(2);
+    await waitFor(() => pp.byTest('summary').length > 0);
     t.deepEqual(
       [
         pp.byTest('summary').length,

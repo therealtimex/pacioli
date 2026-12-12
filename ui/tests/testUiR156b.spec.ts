@@ -16,7 +16,7 @@ import {
   unattributedWords,
 } from '../src/lib/distributionChecks';
 import type { DistributionCheck } from '../src/lib/distributionChecks';
-import { allNodes, mountPage, settle, textOf } from './sfc';
+import { allNodes, mountPage, settle, textOf, waitFor } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -52,7 +52,7 @@ const flat = (n: TestNode | null | undefined) =>
 const within = (outer: TestNode | null | undefined, test: string) =>
   outer ? allNodes(outer).filter((n) => n.props['data-test'] === test) : [];
 async function until(ok: () => boolean) {
-  for (let i = 0; i < 60 && !ok(); i++) await settle(2);
+  await waitFor(() => ok());
 }
 const D = (lang: Lang, iso: string) =>
   lang === 'pl' ? iso.split('-').reverse().join('.') : iso;

@@ -82,7 +82,8 @@ Templates can also be made later with the tax template tools (#8). Records made 
 - **Switzerland:** `AccountingSettings.taxId`;
 - **India:** the GSTIN and the party's and address's fields;
 - **Vietnam:** invoice fields;
-- **United States:** the 1099 fields on `Party`, and the sales tax jurisdiction; for nonprofits, `Account.contribution` (contribution accounts) and the donor acknowledgment records (#91, below); and `AccountingSettings.taxId`, the organisation's EIN, which donor letters print (task 91b). Prints label a company's tax id by its country (`taxIdLabel` in `agent-tools/print/language.ts`): the local name alone in the country's own language (US "EIN" in English, Vietnam "MST" in Vietnamese, Poland "NIP" in Polish), and in any other language the print language's word with the local name in brackets ("Tax code (MST)", "Mã số thuế (EIN)"); other countries get the print language's word. A new country with its own name for it adds one entry there.
+- **Singapore:** `AccountingSettings.taxId`, labelled "UEN", and `AccountingSettings.gstRegistrationNumber` (#120 SG5). Only the owner sets them, with `sgIdentifiers` on `POST /api/approvals/settings` (Settings). A value that doesn't look like one is saved with a warning, not refused, so the check is in `agent-tools/sgIdentifiers.ts` rather than a regional model;
+- **United States:** the 1099 fields on `Party`, and the sales tax jurisdiction; for nonprofits, `Account.contribution` (contribution accounts) and the donor acknowledgment records (#91, below); and `AccountingSettings.taxId`, the organisation's EIN, which donor letters print (task 91b). Prints label a company's tax id by its country (`taxIdLabel` in `agent-tools/print/language.ts`): the local name alone in the country's own language (US "EIN" and Singapore "UEN" in English, Vietnam "MST" in Vietnamese, Poland "NIP" in Polish), and in any other language the print language's word with the local name in brackets ("Tax code (MST)", "Mã số thuế (EIN)"); other countries get the print language's word. A new country with its own name for it adds one entry there.
 
 **Checks on those fields** go in a regional model, `models/regionalModels/<code>/`, returned by `getRegionalModels` (`models/index.ts`) for that country code.
 
@@ -117,12 +118,12 @@ What every return here does:
 
 ## 9. Docs and tests
 
-- **A spec on a synthetic company of that country,** for each part: `agent-tools/tests/testVnStatutoryForms.spec.ts`, `testIndiaGst.spec.ts`, `testUsSalesTax.spec.ts` and `testUs1099.spec.ts` are the patterns. Pin the totals against the trial balance and the official layout (codes, order, CSV headers). Raise `MIN_SPEC_FILES` in `scripts/test.sh` with each new spec file.
+- **A spec on a synthetic company of that country,** for each part: `agent-tools/tests/testVnStatutoryForms.spec.ts`, `testIndiaGst.spec.ts`, `testUsSalesTax.spec.ts` and `testUs1099.spec.ts` are the patterns. Pin the totals against the trial balance and the official layout (codes, order, CSV headers). A new spec file under a `tests/` folder joins the full run by itself; the run's floor is every spec git tracks.
 - **Docs:**
   - a `docs/<country>-pack.md` once a country has more than a chart;
   - its statements and returns in `docs/statutory-forms.md`;
   - its tools in `agent-tools/README.md`;
-  - an entry in `CHANGELOG.md`.
+  - an entry in `changelog.d/` (see its `README.md`).
 
 ## A reporting pack: the US nonprofit chart (#89)
 
@@ -149,7 +150,7 @@ From [#34](https://github.com/therealtimex/pacioli/issues/34). These countries h
 | Switzerland | `ch` (has `taxId`) | the minimum structure in the Code of Obligations (art. 959a/959b) | the VAT (MWST) return |
 | Mexico | `mx` | SAT electronic accounting: the chart and trial balance as XML, with the SAT's grouping codes | DIOT |
 | Canada | `ca` | GIFI codes for the corporate tax return | the GST/HST return |
-| Singapore | `sg` | under way in [#120](https://github.com/therealtimex/pacioli/issues/120) | the GST F5 return and an audit file, in #120 (IRAS's record-keeping guides of 30 Jan 2026 no longer list the IAF) |
+| Singapore | `sg` (has `taxId`, the UEN) | under way in [#120](https://github.com/therealtimex/pacioli/issues/120) | the GST F5 return and an audit file, in #120 (IRAS's record-keeping guides of 30 Jan 2026 no longer list the IAF) |
 | United Arab Emirates | `ae` | | the VAT 201 return; the FTA audit file |
 | Hungary | `hu` | the statutory format | VAT returns; the NAV online invoice data |
 | Indonesia | `id` | statements under SAK | the VAT return (SPT Masa PPN) |
@@ -158,5 +159,5 @@ From [#34](https://github.com/therealtimex/pacioli/issues/34). These countries h
 **Covered:**
 - **Vietnam:** TT133 chart and VAT; the Bảng cân đối số phát sinh and VAT invoice lists; B01a-DNN and B02-DNN (#27).
 - **India:** GST reports and returns (#24); Schedule III, Division I (#33).
-- **Singapore (#120, under way):** the financial year (1 January by default) and the dd/MM/yyyy date format at setup. The GST templates, the GST F5 return and the rest are planned in #120.
+- **Singapore (#120, under way):** the financial year (1 January by default) and the dd/MM/yyyy date format at setup (SG1); every account of Singapore's chart placed in the cash flow and the changes in equity (SG2); the company's UEN and GST registration number, set by the owner in Settings and printed as "UEN" (SG5). The GST templates, the GST F5 return and the rest are planned in #120.
 - **United States:** sales tax by jurisdiction (#30); 1099 totals (#31); nonprofit donor acknowledgments and quid pro quo disclosures (#91, preview: `set_account_contribution`, `set_contribution_value`, `get_donor_contributions`, `get_donor_acknowledgment_check`, `print_donor_letter` and the Donors page, IRS Publication 1771; a gift without an invoice is a journal entry line on a contribution account naming the donor; in-kind letters are a follow-up; see `agent-tools/README.md`). The general statements (#2, #3, #28, #29) cover the presentation.

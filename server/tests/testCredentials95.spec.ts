@@ -403,6 +403,9 @@ const VIEWER_ALLOWED = new Set([
     'form-990pf-distribution',
     // #105-6 (tools): a private foundation's Form 990-PF summary, as the 990's.
     'form-990pf-summary',
+    // #105-2c (tools r196, g105): a private foundation's grants, as the
+    // 990-PF summary whose Part XIV they list.
+    'grants',
     // #104 P5 (tools): a homeowners' association's Form 1120-H preview.
     'form-1120h-preview',
     'schedule-c-summary',

@@ -364,6 +364,31 @@ export async function settle(rounds = 8): Promise<void> {
 }
 
 /**
+ * How long waitFor, click and clickWhere wait. A page's loads go to the
+ * suite's server over HTTP, so a number of event-loop turns (settle) says
+ * nothing about time: on the macOS CI runner (3 cores, two shards) 40 ×
+ * settle(2) ran out before the page drew ("no click on own-approve-post",
+ * "no click on threshold-set", run 48837479418 and 48927537274).
+ */
+export const WAIT_MS = 10_000;
+
+/**
+ * Wait, by the clock, until `ok()` holds; whether it did. Never throws: the
+ * test's own assertion then says what's missing.
+ */
+export async function waitFor(
+  ok: () => boolean,
+  ms = WAIT_MS
+): Promise<boolean> {
+  const end = Date.now() + ms;
+  for (;;) {
+    if (ok()) return true;
+    if (Date.now() >= end) return false;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+/**
  * #58: mount a page (props in, at a route) with the app's routes, the
  * modules in `mocks` replaced for every importer (installPageMocks: e.g.
  * 'lib/useApi' with a fake `api`), and its data loaded: the template
@@ -454,8 +479,12 @@ export async function mountPage(
     /** Elements whose prop `key` equals `value` (e.g. data-cumulative '1'). */
     where: (key: string, value: unknown) =>
       all().filter((n) => n.props[key] === value),
-    /** Click the first element whose prop `key` equals `value`. */
+    /**
+     * Click the first element whose prop `key` equals `value`, once the page
+     * has drawn one (waitFor).
+     */
     async clickWhere(key: string, value: unknown) {
+      await waitFor(() => all().some((x) => x.props[key] === value));
       const n = all().find((x) => x.props[key] === value);
       const handler = n?.props.onClick;
       if (typeof handler !== 'function')
@@ -465,7 +494,12 @@ export async function mountPage(
     },
     /** The route now (path and query), after the page's own replaces. */
     route: () => router.currentRoute.value,
+    /**
+     * Click the first element with this data-test, once the page has drawn
+     * one (waitFor). One drawn without onClick fails at once.
+     */
     async click(id: string) {
+      await waitFor(() => byTest(id).length > 0);
       const n = byTest(id)[0];
       const handler = n?.props.onClick;
       if (typeof handler !== 'function') throw new Error(`no click on ${id}`);

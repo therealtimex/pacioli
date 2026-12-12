@@ -597,10 +597,11 @@ test('ui r186 3a: Units: by the kind of association; shares’ total only when u
           '/units/Unit%20101',
           `${lang}: a unit opens its ledger`
         );
+        // ui r189 (core r140): the withdraw shipped; its line went.
         t.equal(
-          page.text('unit-owner-no-withdraw'),
-          tt('propUnits.owner.noWithdraw'),
-          `${lang}: the line under Save`
+          page.byTest('unit-owner-no-withdraw').length,
+          0,
+          `${lang}: no "can't be withdrawn yet" line`
         );
       } finally {
         page.unmount();

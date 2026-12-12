@@ -9,20 +9,31 @@
  * The owner adds a unit, or records a change of a unit's owner from a
  * date (POST /api/approvals/property-units): owner only, with a reason,
  * audited; it posts nothing. A refusal is said at its field and what was
- * typed stays. A change can't be withdrawn yet (core's F1 brings it): a
- * line under Save says so.
+ * typed stays.
+ *
+ * ui r189 (core r140; Product/UX words-r186f): the owner withdraws a
+ * unit's latest owner change ("Withdraw the latest change"): the page
+ * says what it will withdraw, who owns it from that date after, and the
+ * posted invoices that still bill them (from the unit's ledger), then
+ * what was done, in the session's words. The withdrawn change stays in the
+ * unit's history (its ledger page).
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
 import {
   areaOk,
+  areaShown,
   homeColumnKey,
   shareOk,
   sharesTotalOff,
   showsArea,
   unitRefusal,
+  withdrawDoneWords,
+  withdrawPreview,
+  withdrawPreviewWords,
   type PropertyUnitsAnswer,
+  type UnitLedgerAnswer,
 } from '../lib/association';
 import { ownerAct } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
@@ -241,6 +252,88 @@ async function saveChange() {
   }
 }
 
+/* ---------------- Withdraw the latest change (ui r189) ---------------- */
+
+const withdraw = ref({ unit: '', reason: '' });
+const withdrawErrors = ref<Partial<Record<Field, string>>>({});
+const withdrawRefused = ref('');
+const withdrawDone = ref('');
+const withdrawing = ref(false);
+/** The chosen unit's ledger lines, for the invoices still billing (W3). */
+const withdrawLines = ref<UnitLedgerAnswer['lines']>([]);
+watch(
+  () => withdraw.value.unit,
+  async (u) => {
+    withdrawLines.value = [];
+    if (!u) return;
+    try {
+      const out = await api.view<{ unitLedger: UnitLedgerAnswer }>(
+        token(),
+        'unit-ledger',
+        { unit: u }
+      );
+      // Still the unit asked for.
+      if (withdraw.value.unit === u) withdrawLines.value = out.unitLedger.lines;
+    } catch {
+      // Without the ledger the page can't tell beforehand: W7 says it after.
+    }
+  }
+);
+const preview = computed(() => {
+  const u = units.value.find((x) => x.name === withdraw.value.unit);
+  return u ? withdrawPreview(u, withdrawLines.value) : null;
+});
+const previewWords = computed(() => {
+  if (!withdraw.value.unit) return '';
+  return preview.value
+    ? withdrawPreviewWords(preview.value, t)
+    : t('propUnits.withdraw.none', { unit: withdraw.value.unit });
+});
+
+async function saveWithdraw() {
+  withdrawRefused.value = '';
+  withdrawDone.value = '';
+  const w = withdraw.value;
+  const e: Partial<Record<Field, string>> = {};
+  if (!w.unit) e.unit = t('propUnits.owner.unitMissing');
+  if (!w.reason.trim()) e.reason = t('decide.needReason');
+  withdrawErrors.value = e;
+  const first = Object.keys(e)[0];
+  if (first) return focusAfter(`#unit-withdraw-${first}`);
+  // Nothing to withdraw (W4): said above, not sent.
+  if (!preview.value) return;
+  const unit = w.unit;
+  withdrawing.value = true;
+  try {
+    const out = await api.propertyUnit(token(), {
+      action: 'withdraw',
+      unit,
+      ...ownerAct(session.name, w.reason),
+    });
+    withdrawDone.value = out.withdrawn
+      ? withdrawDoneWords(
+          {
+            unit: out.unit,
+            withdrawn: out.withdrawn,
+            billedInvoices: out.billedInvoices ?? [],
+          },
+          unit,
+          t
+        )
+      : '';
+    withdraw.value = { unit: '', reason: '' };
+    await list.load({ keep: true });
+    await focusAfter('[data-test="unit-withdraw-done"]');
+  } catch (err) {
+    const r = unitRefusal(err, 'withdraw', { unit }, t, units.value);
+    withdrawRefused.value = r?.words ?? handleError(err);
+    if (r) await list.load({ keep: true });
+    await focusAfter('[data-test="unit-withdraw-refused"]');
+  } finally {
+    withdrawing.value = false;
+  }
+}
+
 /** A field's describedby: its help, and its error when there is one. */
 const described = (
   base: string,
@@ -271,7 +364,7 @@ const described = (
 
     <template v-if="data">
       <p v-if="!kind" class="text-sm" data-test="units-no-kind">
-        {{ t('propUnits.noKind') }}
+        {{ t(owner ? 'propUnits.noKind' : 'propUnits.noKindViewer') }}
         <router-link
           v-if="owner"
           :to="{ name: 'settings', query: { focus: 'association' } }"
@@ -351,7 +444,7 @@ const described = (
                 class="num"
                 :data-label="t('propUnits.col.area')"
               >
-                {{ u.area ?? '—' }}
+                {{ areaShown(u.area) }}
               </td>
               <td :data-label="t(homeColumnKey(kind))" data-test="unit-home">
                 {{ u.residential ? t('propUnits.yes') : t('propUnits.no') }}
@@ -658,19 +751,118 @@ const described = (
               <Button
                 type="submit"
                 :disabled="changing"
-                aria-describedby="unit-owner-no-withdraw"
                 data-test="unit-owner-save"
                 >{{ t('propUnits.owner.save') }}</Button
               >
-              <!-- Product/UX r186b: until core's F1 (withdraw the latest
-                   change) ships; then this line goes. -->
+            </fieldset>
+          </form>
+        </Card>
+
+        <!-- ui r189 (core r140, words-r186f W): withdraw the latest change. -->
+        <Card
+          v-if="units.length"
+          as="section"
+          class="p-4 sm:p-6 space-y-3"
+          data-test="unit-withdraw-form"
+        >
+          <h2 class="text-lg font-semibold">
+            {{ t('propUnits.withdraw.title') }}
+          </h2>
+          <HelpText>{{ t('propUnits.withdraw.help') }}</HelpText>
+          <Alert
+            v-if="withdrawDone"
+            tone="ok"
+            tabindex="-1"
+            data-test="unit-withdraw-done"
+            >{{ withdrawDone }}</Alert
+          >
+          <Alert
+            v-if="withdrawRefused"
+            tone="error"
+            tabindex="-1"
+            data-test="unit-withdraw-refused"
+            >{{ withdrawRefused }}</Alert
+          >
+          <form
+            class="space-y-3"
+            novalidate
+            data-test="unit-withdraw-submit"
+            @submit.prevent="saveWithdraw"
+          >
+            <fieldset :disabled="withdrawing" class="min-w-0 space-y-3">
+              <div class="space-y-1 max-w-md">
+                <Label for="unit-withdraw-unit">{{
+                  t('propUnits.owner.unit')
+                }}</Label>
+                <Select
+                  id="unit-withdraw-unit"
+                  v-model="withdraw.unit"
+                  :aria-invalid="!!withdrawErrors.unit || undefined"
+                  :aria-describedby="
+                    [
+                      withdrawErrors.unit ? 'unit-withdraw-unit-error' : '',
+                      previewWords ? 'unit-withdraw-preview' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined
+                  "
+                  data-test="unit-withdraw-unit"
+                >
+                  <option value="" disabled>
+                    {{ t('propUnits.owner.choose') }}
+                  </option>
+                  <option v-for="u in units" :key="u.name" :value="u.name">
+                    {{ u.name }}
+                  </option>
+                </Select>
+                <FieldError
+                  v-if="withdrawErrors.unit"
+                  id="unit-withdraw-unit-error"
+                  field="unit"
+                  >{{ withdrawErrors.unit }}</FieldError
+                >
+              </div>
               <p
-                id="unit-owner-no-withdraw"
-                class="text-sm text-text-muted"
-                data-test="unit-owner-no-withdraw"
+                v-if="previewWords"
+                id="unit-withdraw-preview"
+                class="text-sm"
+                role="status"
+                data-test="unit-withdraw-preview"
               >
-                {{ t('propUnits.owner.noWithdraw') }}
+                {{ previewWords }}
               </p>
+              <div class="space-y-1">
+                <Label for="unit-withdraw-reason">{{
+                  t('settings.reason')
+                }}</Label>
+                <Textarea
+                  id="unit-withdraw-reason"
+                  v-model="withdraw.reason"
+                  rows="2"
+                  maxlength="2000"
+                  :aria-invalid="!!withdrawErrors.reason || undefined"
+                  :aria-describedby="
+                    described('unit-withdraw', withdrawErrors, 'reason')
+                  "
+                  data-test="unit-withdraw-reason"
+                />
+                <FieldError
+                  v-if="withdrawErrors.reason"
+                  id="unit-withdraw-reason-error"
+                  field="reason"
+                  >{{ withdrawErrors.reason }}</FieldError
+                >
+                <HelpText id="unit-withdraw-reason-help">{{
+                  t('settings.reasonHelp', { name: session.name })
+                }}</HelpText>
+              </div>
+              <Button
+                type="submit"
+                variant="destructive"
+                :disabled="withdrawing || (!!withdraw.unit && !preview)"
+                data-test="unit-withdraw-save"
+                >{{ t('propUnits.withdraw.save') }}</Button
+              >
             </fieldset>
           </form>
         </Card>
