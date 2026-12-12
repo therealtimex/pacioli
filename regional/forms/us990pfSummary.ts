@@ -214,13 +214,61 @@ export function checkWords(
       )}. Don't use these figures; ask your agent to check which accounts are missing from Part I.`;
 }
 
-/** Product/UX words-105-6 §4 and Q2. */
+/**
+ * Part XIV's totals (Product/UX words-105-6 §4). 105-2a's Grant record
+ * gives the lists (lines 3a and 3b); the totals stay from the books.
+ */
 export function partXIVWords(paid: bigint, approved: bigint) {
-  return `Part XIV lists each grant paid in the year and each one approved but not paid. Pacioli doesn't record each grant on its own yet, so your preparer lists them. In total: paid ${money(
+  return `Part XIV lists each grant paid in the year (line 3a) and each one approved in it and not paid by its end (line 3b). In total: paid ${money(
     paid
   )} (5500 less the change in 2500); approved and not paid at the year's end, ${money(
     approved
   )} (2500 - Grants payable).`;
+}
+
+/**
+ * Product/UX on r194 Q2: line 3a's grants and the unlinked payments tied
+ * to the books' paid total, said when some aren't linked or they don't
+ * agree; null when every payment is linked and they agree.
+ */
+export function partXIVTieWords(
+  line3a: bigint,
+  unlinked: bigint,
+  paid: bigint
+) {
+  if (line3a + unlinked === paid)
+    return unlinked === 0n
+      ? null
+      : `Line 3a's grants, ${money(line3a)}, and the ${money(
+          unlinked
+        )} not linked to a grant make the ${money(paid)} paid.`;
+  return `Line 3a's grants and the payments not linked to a grant come to ${money(
+    line3a + unlinked
+  )}, not the ${money(
+    paid
+  )} paid. Ask your agent to check the year's grant payments.`;
+}
+
+/** Product/UX on r194 Q1: a Part XIV row's CSV label, in the form's order. */
+export function partXIVLabel(g: {
+  recipient: string;
+  relationship: string;
+  recipientStatus: string;
+  purpose: string;
+}) {
+  const relationship = g.relationship === 'None' ? 'none' : g.relationship;
+  return `${g.recipient} — relationship: ${relationship}; status: ${g.recipientStatus}: ${g.purpose}`;
+}
+
+/** Product/UX words-105-2a Q3: grant payments with no Grant record. */
+export function unlinkedGrantWords(n: number, year: string, total: bigint) {
+  return n === 1
+    ? `1 grant payment in ${year}, ${money(
+        total
+      )}, isn't linked to a grant record, so Part XIV's list leaves it out. Your preparer lists it, or ask your agent to record its grant.`
+    : `${n} grant payments in ${year}, ${money(
+        total
+      )} in all, aren't linked to a grant record, so Part XIV's list leaves them out. Your preparer lists them, or ask your agent to record their grants.`;
 }
 
 const MONTHS = [

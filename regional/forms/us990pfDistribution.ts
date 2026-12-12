@@ -74,6 +74,18 @@ export const NOT_IN_PACIOLI =
 export const GRANTS_PAID_BASIS =
   'Grants paid: 5500 - Grants to organizations and individuals, less the change in 2500 - Grants payable.';
 
+/**
+ * verifier-2 r194 S2-1, Product/UX's S4: the basis, saying a grant reduced
+ * back to income only when there is one, with its figure.
+ */
+export function grantsPaidBasis(writtenBack: bigint): string {
+  return writtenBack > 0n
+    ? `${GRANTS_PAID_BASIS.slice(0, -1)}; ${money(
+        writtenBack
+      )} reduced back to 4920 - Miscellaneous income isn't paid, so it's left out.`
+    : GRANTS_PAID_BASIS;
+}
+
 export type PreparerKind = 'opening' | 'otherAssets' | 'acquisitionDebt';
 
 export interface Stated {
@@ -111,6 +123,12 @@ export interface DistributionInput {
   grantsExpense: bigint;
   /** The year's change in 2500 - Grants payable (a rise is positive). */
   grantsPayableChange: bigint;
+  /**
+   * verifier-2 r194 S2-1: the year's grants payable reduced back to income
+   * (Dr 2500 / Cr 4920, an earlier year's grant the board withdrew): 2500
+   * falls, but nothing is paid, so it isn't a qualifying distribution.
+   */
+  grantsWrittenBack?: bigint;
   /** The charitable part of each expense, as the books record it. */
   expenses: Balance[];
   /** The year's change in each payable for expenses (a rise is positive). */
@@ -271,6 +289,7 @@ export interface DistributionPreview {
     grantsPaid: string;
     grantsExpense: string;
     grantsPayableChange: string;
+    grantsWrittenBack: string;
     expensesAccrual: string;
     cashAdjustment: string;
     expenses: { account: string; amount: string }[];
@@ -425,7 +444,10 @@ export function distributionPreview(
   const x7 = x3;
 
   // Part XI.
-  const grantsPaid = input.grantsExpense - input.grantsPayableChange;
+  const grantsPaid =
+    input.grantsExpense -
+    input.grantsPayableChange -
+    (input.grantsWrittenBack ?? 0n);
   const accrual = input.expenses.reduce((x, e) => x + e.amount, 0n);
   const payableRise = input.payables.reduce((x, p) => x + p.amount, 0n);
   const xi1a = grantsPaid + accrual - payableRise;
@@ -641,7 +663,7 @@ export function distributionPreview(
             input.months[input.months.length - 1].asOf
           )} and what's been distributed so far.`
         : null,
-    grantsPaid: GRANTS_PAID_BASIS,
+    grantsPaid: grantsPaidBasis(input.grantsWrittenBack ?? 0n),
     cash:
       payableRise === 0n
         ? null
@@ -791,6 +813,7 @@ export function distributionPreview(
       grantsPaid: fromCents(grantsPaid),
       grantsExpense: fromCents(input.grantsExpense),
       grantsPayableChange: fromCents(input.grantsPayableChange),
+      grantsWrittenBack: fromCents(input.grantsWrittenBack ?? 0n),
       expensesAccrual: fromCents(accrual),
       cashAdjustment: fromCents(-payableRise),
       expenses: input.expenses.map((e) => ({
