@@ -401,6 +401,7 @@ export default language({
     'batch.itemState.postsDifferently': 'księguje się inaczej',
     'batch.itemState.pricingChanged': 'zmiana cennika',
     'batch.itemState.closeOutOfDate': 'zamknięcie nieaktualne',
+    'batch.itemState.distributionOutOfDate': 'podział dochodu nieaktualny',
     'drift.rule.gone': 'reguła cenowa {rule} dla {item} już nie istnieje',
     'drift.rule.off': 'reguła cenowa {rule} dla {item} jest wyłączona',
     'drift.rule.couponOnly':
@@ -6393,6 +6394,236 @@ export default language({
     'payrollTaxes.read.schedule': 'Harmonogram wpłat podatków płacowych, {year}',
     'payrollTaxes.read.scheduleQuarter': 'Harmonogram wpłat podatków płacowych, kw. {quarter} {year}',
     'payrollTaxes.read.liabilities': 'Podatki płacowe według urzędu',
+    // issue 105 piece 105-7 (task f105): the Foundation page.
+    'nav.foundation': 'Fundacja',
+    'foundation.title': 'Fundacja',
+    'foundation.intro':
+      'Rok Twojej fundacji prywatnej: ile musi rozdysponować, wartości inwestycji na koniec miesięcy i jej granty.',
+    'foundation.year': 'Rok obrotowy',
+    'foundation.notThisYear':
+      'W roku {year} ta firma nie jest fundacją prywatną; jest nią od {date}. Wybierz rok {firstYear} lub późniejszy.',
+    'foundation.recordedByYou': 'Wpisane przez Ciebie, na podstawie „{source}”',
+    'foundation.recordedBy': 'Wpisane przez {name}, na podstawie „{source}”',
+    'foundation.dist.title': 'Minimalna dystrybucja',
+    'foundation.dist.headline': 'Do rozdysponowania do {date}: {amount}',
+    'foundation.dist.met':
+      'Minimalna dystrybucja za {year} jest spełniona: do {date} nie trzeba już nic rozdysponować.',
+    'foundation.dist.reason':
+      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}{tax}; minus kwota rozdysponowana w {year}, {distributed}.',
+    'foundation.dist.reasonOwn':
+      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}{tax}; minus kwota rozdysponowana w {year} na kwotę za {year}, {distributed} (pierwsze {first} pokryło kwotę za {last}).',
+    'foundation.dist.reasonCarried':
+      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}{tax}; minus kwota rozdysponowana w {year}, {distributed}; minus nadwyżka dystrybucji przeniesiona z wcześniejszych lat, {carried}.',
+    'foundation.dist.reasonOwnCarried':
+      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}{tax}; minus kwota rozdysponowana w {year} na kwotę za {year}, {distributed} (pierwsze {first} pokryło kwotę za {last}); minus nadwyżka dystrybucji przeniesiona z wcześniejszych lat, {carried}.',
+    'foundation.dist.shortYear':
+      'Rok {year} jest krótszy ({days} dni), więc 5% liczy się za {days} z {ofYear} dni: {amount}.',
+    'foundation.dist.yearInProgress':
+      'Rok {year} jeszcze trwa: te kwoty opierają się na wartościach na koniec miesięcy do {month} i na tym, co dotąd rozdysponowano.',
+    'foundation.dist.cantYet':
+      'Minimalnej dystrybucji nie da się jeszcze obliczyć: {clauses}.',
+    'foundation.dist.clause.noMonth':
+      'żaden miesiąc roku {year} jeszcze się nie zakończył',
+    'foundation.dist.clause.months': 'brakuje wartości za {months}',
+    'foundation.dist.clause.allMonths':
+      'brakuje wartości za każdy miesiąc roku {year}',
+    'foundation.dist.clause.allMonthsSoFar':
+      'brakuje wartości za wszystkie dotychczasowe miesiące roku {year}',
+    'foundation.dist.clause.opening':
+      'nie wiadomo, ile zostało nierozdysponowane w zeszłym roku',
+    'foundation.dist.clause.previous':
+      'minimalna dystrybucja za {last} nie jest jeszcze obliczona',
+    'foundation.dist.clause.otherAssets':
+      'nie są znane pozostałe aktywa (wiersz 1c)',
+    'foundation.dist.clause.debt':
+      'nie jest znany dług na zakup inwestycji (wiersz 2)',
+    'foundation.dist.end.noMonth':
+      'Da się ją obliczyć, gdy skończy się {month}.',
+    'foundation.dist.end.previous':
+      'Wybierz {last} w polu Rok obrotowy, aby zobaczyć, czego brakuje.',
+    'foundation.dist.end.record': 'Właściciel wpisuje je poniżej.',
+    'foundation.dist.end.recordOne': 'Właściciel wpisuje ją poniżej.',
+    'foundation.dist.end.opening':
+      'Poproś doradcę o zeszłoroczną kwotę; właściciel wpisuje ją poniżej.',
+    'foundation.dist.end.openingMore':
+      'Poproś doradcę o zeszłoroczną kwotę; właściciel wpisuje je poniżej.',
+    'foundation.warn.due':
+      'Minimalna dystrybucja za {year} jest wymagana do {date}: {amount}. Dotąd rozdysponowano: {distributed}; zostało: {left}.',
+    'foundation.warn.late':
+      'Minimalna dystrybucja za {year} nie została w pełni dokonana do {date}: {left} wciąż nie rozdysponowano. Od tej kwoty może zostać naliczony podatek 30%. Rozdysponuj tę kwotę jak najszybciej i porozmawiaj ze swoim amerykańskim doradcą podatkowym.',
+    'foundation.warn.expiring':
+      '{amount} nadwyżki dystrybucji z {year} nie można wykorzystać po tym roku.',
+    'foundation.figures.title':
+      'Formularz 990-PF: kwoty od doradcy podatkowego',
+    'foundation.figures.lead':
+      'Za {year}: kwoty, których nie ma w księgach. Podaje je doradca podatkowy; właściciel wpisuje je tutaj.',
+    'foundation.figures.opening': 'Przeniesione z {last} na {year}',
+    'foundation.figures.undistributed': 'Nierozdysponowany dochód z {last}',
+    'foundation.figures.excess':
+      'Nadwyżka dystrybucji (w formularzu: excess distributions carryover)',
+    'foundation.figures.excessYear': 'Z roku {year}',
+    'foundation.figures.fromBooks': 'Z danych Pacioli za {last}.',
+    'foundation.figures.otherAssets': 'Pozostałe aktywa (wiersz 1c)',
+    'foundation.figures.debt': 'Dług na zakup inwestycji (wiersz 2)',
+    'foundation.figures.amount': 'Kwota',
+    'foundation.figures.source': 'Skąd pochodzi',
+    'foundation.figures.sourceExample':
+      'Zestawienie doradcy do zeznania za {year}',
+    'foundation.figures.confirm': 'Wpisz tę kwotę',
+    'foundation.figures.recorded': '{amount} · {by}',
+    'foundation.figures.saved': 'Wpisano za {year}: {label}, {amount}.',
+    'foundation.figures.ownerRecords':
+      'Te kwoty wpisuje właściciel, na podstawie danych od doradcy.',
+    'foundation.figures.needAmount': 'Wpisz kwotę, np. 3200.00.',
+    'foundation.figures.belowZero': 'Kwota nie może być mniejsza niż 0,00.',
+    'foundation.figures.needSource': 'Podaj, skąd pochodzi.',
+    'foundation.figures.reason': 'Kwoty do formularza 990-PF od doradcy',
+    'foundation.values.title': 'Wartości inwestycji',
+    'foundation.values.lead':
+      'Wartość na koniec każdego miesiąca, z wyciągów depozytariusza. Do minimalnej dystrybucji potrzebna jest wartość z każdego miesiąca.',
+    'foundation.values.gap':
+      'Brak wpisanej wartości za {month}. Do minimalnej dystrybucji potrzebne są wartości z każdego miesiąca.',
+    'foundation.values.nothingHeld':
+      '{month}: na żadnym koncie inwestycyjnym nie było inwestycji, więc wartość nie jest potrzebna.',
+    'foundation.values.record': 'Wpisz wartości',
+    'foundation.values.change': 'Zmień wartości',
+    'foundation.values.formTitle':
+      'Wartości za {month} z wyciągu depozytariusza',
+    'foundation.values.valueAt': 'Wartość na dzień {date}',
+    'foundation.values.source': 'Skąd pochodzi',
+    'foundation.values.sourceExample': 'Wyciąg depozytariusza A, styczeń 2026',
+    'foundation.values.confirm': 'Wpisz te wartości',
+    'foundation.values.cancel': 'Anuluj',
+    'foundation.values.partly':
+      'Wpisano {n}, zanim ta wartość została odrzucona:',
+    'foundation.values.ownerRecords':
+      'Wartości wpisuje właściciel, na podstawie wyciągów depozytariusza.',
+    'foundation.values.needOne':
+      'Wpisz wartość i jej źródło dla co najmniej jednego konta.',
+    'foundation.values.needSource': 'Podaj źródło wartości dla {account}.',
+    'foundation.values.needValue': 'Wpisz wartość dla {account}.',
+    'foundation.values.notAmount': '{value} to nie kwota, np. 412000.00.',
+    'foundation.values.belowZero': 'Wartość nie może być mniejsza niż 0,00.',
+    'foundation.values.reason': 'Wartości inwestycji z wyciągu depozytariusza',
+    'foundation.grants.title': 'Granty',
+    'foundation.grants.lead': 'Wszystkie granty do dziś.',
+    'foundation.grants.line':
+      'Zatwierdzony {date} · {amount} · wypłacono {paid} · zostało {left}',
+    'foundation.grants.reduced': 'zmniejszony o {amount}',
+    'foundation.grants.waiting': '{amount} czeka na zatwierdzenie',
+    'foundation.grants.awaiting':
+      'Zatwierdzony przez zarząd {date} · {amount} · jeszcze nie liczony: zapis zobowiązania nie jest zaksięgowany',
+    'foundation.grants.rejected':
+      'Zatwierdzony przez zarząd {date} · {amount} · zapis zobowiązania odrzucono, więc nie jest liczony. Poproś agenta o usunięcie tego szkicu (to usuwa grant) i o ponowne przygotowanie grantu, jeśli decyzja zarządu nadal obowiązuje.',
+    'foundation.grants.rejectedViewer':
+      'Zatwierdzony przez zarząd {date} · {amount} · zapis zobowiązania odrzucono, więc nie jest liczony.',
+    'foundation.grants.history': 'Historia',
+    'foundation.grants.hideHistory': 'Ukryj historię',
+    'foundation.grants.historyOf': 'Historia, {grantee}',
+    'foundation.grants.hideHistoryOf': 'Ukryj historię, {grantee}',
+    'foundation.grants.none':
+      'Nie ma jeszcze grantów. Gdy zarząd zatwierdzi grant, poproś agenta o jego zapisanie; zapis zobowiązania trafi do Ciebie do zatwierdzenia.',
+    'foundation.grants.noneViewer': 'Nie ma jeszcze grantów.',
+    'foundation.entry.kind.commitment': 'Zobowiązanie',
+    'foundation.entry.kind.payment': 'Płatność',
+    'foundation.entry.kind.reduction': 'Zmniejszenie',
+    'foundation.entry.state.posted': 'zaksięgowane',
+    'foundation.entry.state.waiting': 'czeka na zatwierdzenie',
+    'foundation.entry.state.cancelled': 'anulowane, nie liczone',
+    'foundation.entry.state.recorded':
+      'zapisane bez księgowania (nic nie zaksięgowano jako zobowiązanie)',
+    'foundation.figures.otherAssetsHint.one':
+      '{accounts} ma saldo. Doradca podatkowy decyduje, ile z niego wlicza się do minimum, a ile służy celom charytatywnym. Wpisz jego kwotę albo 0.',
+    'foundation.figures.otherAssetsHint.few':
+      '{accounts} mają salda. Doradca podatkowy decyduje, ile z nich wlicza się do minimum, a ile służy celom charytatywnym. Wpisz jego kwotę albo 0.',
+    'foundation.figures.otherAssetsHint.many':
+      '{accounts} mają salda. Doradca podatkowy decyduje, ile z nich wlicza się do minimum, a ile służy celom charytatywnym. Wpisz jego kwotę albo 0.',
+    'foundation.figures.otherAssetsHint.other':
+      '{accounts} mają salda. Doradca podatkowy decyduje, ile z nich wlicza się do minimum, a ile służy celom charytatywnym. Wpisz jego kwotę albo 0.',
+    'foundation.figures.debtHint.one':
+      '{accounts} ma saldo, więc nie wiadomo, jaki dług zaciągnięto na zakup inwestycji. Wpisz kwotę od doradcy albo 0, jeśli żadna jego część nie poszła na inwestycje.',
+    'foundation.figures.debtHint.few':
+      '{accounts} mają salda, więc nie wiadomo, jaki dług zaciągnięto na zakup inwestycji. Wpisz kwotę od doradcy albo 0, jeśli żadna ich część nie poszła na inwestycje.',
+    'foundation.figures.debtHint.many':
+      '{accounts} mają salda, więc nie wiadomo, jaki dług zaciągnięto na zakup inwestycji. Wpisz kwotę od doradcy albo 0, jeśli żadna ich część nie poszła na inwestycje.',
+    'foundation.figures.debtHint.other':
+      '{accounts} mają salda, więc nie wiadomo, jaki dług zaciągnięto na zakup inwestycji. Wpisz kwotę od doradcy albo 0, jeśli żadna ich część nie poszła na inwestycje.',
+    'foundation.values.valued.one':
+      '{month}: każde konto inwestycyjne ma wartość ({count} konto, {total}).',
+    'foundation.values.valued.few':
+      '{month}: każde konto inwestycyjne ma wartość ({count} konta, {total}).',
+    'foundation.values.valued.many':
+      '{month}: każde konto inwestycyjne ma wartość ({count} kont, {total}).',
+    'foundation.values.valued.other':
+      '{month}: każde konto inwestycyjne ma wartość ({count} konta, {total}).',
+    'foundation.values.missingOne':
+      '{month}: brak wartości dla {accounts}, które w tym miesiącu miało inwestycje.',
+    'foundation.values.missingMany':
+      '{month}: brak wartości dla {accounts}, które w tym miesiącu miały inwestycje.',
+    'foundation.values.noBalance.one':
+      '{accounts} nie miało salda w księgach w tym miesiącu, więc nie potrzebuje wartości.',
+    'foundation.values.noBalance.few':
+      '{accounts} nie miały salda w księgach w tym miesiącu, więc nie potrzebują wartości.',
+    'foundation.values.noBalance.many':
+      '{accounts} nie miały salda w księgach w tym miesiącu, więc nie potrzebują wartości.',
+    'foundation.values.noBalance.other':
+      '{accounts} nie miały salda w księgach w tym miesiącu, więc nie potrzebują wartości.',
+    'foundation.values.saved.one': 'Wpisano na {date}: {count} wartość.',
+    'foundation.values.saved.few': 'Wpisano na {date}: {count} wartości.',
+    'foundation.values.saved.many': 'Wpisano na {date}: {count} wartości.',
+    'foundation.values.saved.other': 'Wpisano na {date}: {count} wartości.',
+    'foundation.grants.headline.one':
+      '{count} grant: zatwierdzono {approved}, wypłacono {paid}, do wypłaty zostało {left}.',
+    'foundation.grants.headline.few':
+      '{count} granty: zatwierdzono {approved}, wypłacono {paid}, do wypłaty zostało {left}.',
+    'foundation.grants.headline.many':
+      '{count} grantów: zatwierdzono {approved}, wypłacono {paid}, do wypłaty zostało {left}.',
+    'foundation.grants.headline.other':
+      '{count} grantu: zatwierdzono {approved}, wypłacono {paid}, do wypłaty zostało {left}.',
+    'foundation.grants.headlineReduced.one':
+      '{count} grant: zatwierdzono {approved}, wypłacono {paid}, zmniejszono o {reduced}, do wypłaty zostało {left}.',
+    'foundation.grants.headlineReduced.few':
+      '{count} granty: zatwierdzono {approved}, wypłacono {paid}, zmniejszono o {reduced}, do wypłaty zostało {left}.',
+    'foundation.grants.headlineReduced.many':
+      '{count} grantów: zatwierdzono {approved}, wypłacono {paid}, zmniejszono o {reduced}, do wypłaty zostało {left}.',
+    'foundation.grants.headlineReduced.other':
+      '{count} grantu: zatwierdzono {approved}, wypłacono {paid}, zmniejszono o {reduced}, do wypłaty zostało {left}.',
+    'foundation.grants.awaitingMore.one':
+      '; jeszcze {count} grant czeka na zatwierdzenie zapisu zobowiązania, więc nie jest jeszcze liczony.',
+    'foundation.grants.awaitingMore.few':
+      '; jeszcze {count} granty czekają na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    'foundation.grants.awaitingMore.many':
+      '; jeszcze {count} grantów czeka na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    'foundation.grants.awaitingMore.other':
+      '; jeszcze {count} grantu czeka na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    'foundation.grants.onlyAwaiting.one':
+      '{count} grant czeka na zatwierdzenie zapisu zobowiązania, więc nie jest jeszcze liczony.',
+    'foundation.grants.onlyAwaiting.few':
+      '{count} granty czekają na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    'foundation.grants.onlyAwaiting.many':
+      '{count} grantów czeka na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    'foundation.grants.onlyAwaiting.other':
+      '{count} grantu czeka na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    // PRODUCTUX-3 S2-1, S3-4, S4-1: rejected commitments, "Change this figure", the tax clause.
+    'foundation.grants.rejectedMore.one':
+      '; jeszcze {count} grant nie jest liczony, bo zapis zobowiązania odrzucono',
+    'foundation.grants.rejectedMore.few':
+      '; jeszcze {count} granty nie są liczone, bo zapisy zobowiązań odrzucono',
+    'foundation.grants.rejectedMore.many':
+      '; jeszcze {count} grantów nie jest liczonych, bo zapisy zobowiązań odrzucono',
+    'foundation.grants.rejectedMore.other':
+      '; jeszcze {count} grantu nie jest liczone, bo zapisy zobowiązań odrzucono',
+    'foundation.grants.onlyRejected.one':
+      '{count} grant nie jest liczony, bo zapis zobowiązania odrzucono.',
+    'foundation.grants.onlyRejected.few':
+      '{count} granty nie są liczone, bo zapisy zobowiązań odrzucono.',
+    'foundation.grants.onlyRejected.many':
+      '{count} grantów nie jest liczonych, bo zapisy zobowiązań odrzucono.',
+    'foundation.grants.onlyRejected.other':
+      '{count} grantu nie jest liczone, bo zapisy zobowiązań odrzucono.',
+    'foundation.entry.state.rejected': 'odrzucone',
+    'foundation.figures.change': 'Zmień tę kwotę',
+    'foundation.dist.taxClause': '; minus podatek od dochodu netto z inwestycji, {tax}',
     // task k113 (issue 113 C7): a cooperative's owner pages.
     'coop.check.title':
       'Kontrole spółdzielni (wersja zapoznawcza)',
@@ -6905,6 +7136,91 @@ export default language({
       'Zobacz podział dochodu za rok {year}',
     'block.distributionStale':
       'podział dochodu jest nieaktualny',
+    // task g113 (issue 113 follow-ups; plan team/task/g113/plan.md).
+    'dist.entry.approvalState.pending':
+      '{approval}: czeka na decyzję.',
+    'dist.entry.approvalState.approved':
+      '{approval}: zatwierdzone.',
+    'dist.entry.approvalState.rejected':
+      '{approval}: odrzucone.',
+    'dist.postedMovedNote':
+      'Poniższe liczby to księgi w obecnym stanie, a nie zaksięgowany zapis {entry}.',
+    'dist.postedMovedAsk':
+      'Zapytaj księgowego, czy różnica wymaga zapisu korygującego.',
+    'dist.approval.wayOutApprovedAgain':
+      'Nie zostanie zaksięgowany: agent go usunie i przygotuje ponownie do Twojego zatwierdzenia.',
+    'dist.approval.wayOutApprovedReplaced':
+      'Nie zostanie zaksięgowany: agent go usunie; szkic {entry} jest już zgodny z księgami i go zastępuje.',
+    'dist.approval.wayOutApprovedDiscard':
+      'Nie zostanie zaksięgowany: agent go usunie.',
+    'dist.fact.posted':
+      'podział za rok {year} jest już zaksięgowany ({entries})',
+    'dist.approval.staleApproved':
+      'Ten podział dochodu nie zgadza się już z księgami: {fact}.',
+    'dist.approval.stalePostedApproved':
+      'Podział za rok {year} jest już zaksięgowany ({entries}).',
+    'dist.approval.staleRefusedApproved':
+      'Ten szkic nie pasuje już do roku: {reason}',
+    'coop.refusal.nothingSaved':
+      'Niczego nie zapisano.',
+    'coop.refusal.NOT_A_COOPERATIVE':
+      'Ta firma nie jest spółdzielnią w dniu {date}, więc tego dnia nie ma statutu ani członków. Aby prowadzić księgi spółdzielni, zmień jej formę organizacyjną na Spółdzielnia w Ustawieniach.',
+    'coop.refusal.CHARTER_PERCENT_INVALID':
+      'Udział to procent od 0 do 100, z najwyżej dwoma miejscami po przecinku (na przykład 5 lub 12,5).',
+    'coop.refusal.CHARTER_FUND_TWICE':
+      'Fundusz {name} podano dwa razy: podaj każdy fundusz raz.',
+    'coop.refusal.CHARTER_FUNDS_OVER.members':
+      'Fundusze biorą {percent} dochodu od członków; razem mogą wziąć najwyżej 100%.',
+    'coop.refusal.CHARTER_FUNDS_OVER.others':
+      'Fundusze biorą {percent} dochodu od innych; razem mogą wziąć najwyżej 100%.',
+    'coop.refusal.CHARTER_INDIVISIBLE_LOW':
+      'Fundusze niepodzielne biorą co najmniej {floor} dochodu od innych dla {kind} (ustawa o spółdzielniach z 2023 r., art. 84). {percent} to mniej.',
+    'coop.refusal.CHARTER_USE_SHARE_LOW':
+      'Co najmniej {floor} dochodu od członków, po funduszach, wypłaca się według korzystania (ustawa o spółdzielniach z 2023 r., art. 86). {percent} to mniej.',
+    'coop.refusal.CHARTER_DATE_TAKEN':
+      'Statut ma już zasady obowiązujące od {date}. Podaj inną datę.',
+    'coop.refusal.CHARTER_DATE_TAKENLatest':
+      'Statut ma już zasady obowiązujące od {date}. Podaj inną datę albo najpierw wycofaj tę zmianę.',
+    'coop.refusal.CHARTER_NOT_LATEST':
+      'Wycofać można tylko najnowszą zmianę: zasady od {latest} przyszły po zasadach od {from}. Najpierw wycofaj tamte.',
+    'coop.refusal.CHARTER_CHANGE_UNKNOWN':
+      'Ta zmiana statutu już nie obowiązuje. Odśwież stronę, aby zobaczyć obecne zmiany.',
+    'coop.refusal.MEMBER_ALREADY':
+      '{party} jest już członkiem: {kind} od {date}. Aby zmienić rodzaj, użyj Zmień rodzaj.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.change':
+      '{party} nie jest członkiem, więc nie ma czego zmieniać. Najpierw przyjmij tę osobę.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.leave':
+      '{party} nie jest członkiem, więc nie ma odejścia do zapisania. Najpierw przyjmij tę osobę.',
+    'coop.refusal.MEMBER_DATES_ORDER':
+      'Najnowsza zmiana dla {party} jest z {date}; nowa musi być późniejsza. Aby poprawić najnowszą, najpierw ją wycofaj.',
+    'coop.refusal.MEMBER_CHANGE_NOT_LATEST':
+      'Wycofać można tylko najnowszą zmianę dla {party}: zmiana z {latest} przyszła po zmianie z {from}. Najpierw wycofaj tamtą.',
+    'coop.refusal.MEMBER_CHANGE_UNKNOWN':
+      'Ta zmiana członkostwa już nie obowiązuje. Odśwież stronę, aby zobaczyć obecne zmiany.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL':
+      'Zaksięgowane wiersze kapitału członków wskazują {party} {when} ({entries}). {what} sprawiłoby, że wskazują kogoś, kto w ich datach nie miał kapitału. {way}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.on':
+      'w dniu {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.fromTo':
+      'od {from} do {to}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.more':
+      '{entries} i jeszcze {count}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.leave':
+      'Zapisanie {date} jako ostatniego dnia',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.change':
+      'Zmiana rodzaju na członka stowarzyszonego bez kapitału od {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.withdraw':
+      'Wycofanie zmiany z {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.leave':
+      'Podaj datę {last} lub późniejszą albo, jeśli te zapisy były błędne, poproś agenta, by najpierw je odwrócił.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.change':
+      'Podaj datę po {last} albo, jeśli te zapisy były błędne, poproś agenta, by najpierw je odwrócił.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.withdraw':
+      'Jeśli ta zmiana była błędna, poproś agenta, by najpierw odwrócił te zapisy; potem ją wycofaj, zapisz właściwą zmianę i poproś o ponowne przygotowanie zapisów.',
+    'coop.refusal.ACCOUNT_CLOSED':
+      'Konto {account} jest zamknięte. Najpierw otwórz je ponownie w planie kont.',
+    'coop.refusal.CHART_UNKNOWN':
+      'Konto spółdzielni zakłada się obok konta {leaf} z TT133, a ta firma nie ma konta {leaf}.',
     'assets.book.jump':
       'Majątek niepodzielny i fundusz',
     // task k113 (Product/UX PRODUCTUX-1): members page, one card.

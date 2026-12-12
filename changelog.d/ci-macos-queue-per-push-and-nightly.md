@@ -1,3 +1,0 @@
-### Changed
-
-- **CI no longer waits hours for macOS runners** (imac-ci-queue). Each push to master queued seven macOS jobs that nothing cancelled, so a run could wait about eleven hours. Now each push and pull request runs the tests on Linux in UTC, Asia/Ho_Chi_Minh and America/Los_Angeles and on macOS in Asia/Ho_Chi_Minh, and builds the approval UI and runs a month on Linux. Nightly, on a `v*` tag, and when started by hand with "full", the macOS tests in UTC and America/Los_Angeles, the macOS month runs and the macOS UI build run as well. A newer push cancels the older run of the same branch or pull request; a full run is cancelled only by a newer full run.

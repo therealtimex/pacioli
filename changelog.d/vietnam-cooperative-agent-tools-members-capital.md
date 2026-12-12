@@ -1,3 +1,0 @@
-### Added
-
-- **Vietnam: a cooperative's agent reads the charter, the members and business with members, and drafts members' capital** (Refs #113). The agent can read the charter's rules, the members register with each member's capital and share, and the share of business with members for a period. It drafts capital contributed, returned or transferred between members as one entry for your approval, listing the Law's 30% (40% in a union) limits as checks, and, on a return, what the member still owes or is owed. Sales and purchase invoices it drafts say whether they are with a member or with others. A preview until a Vietnamese accountant has reviewed it.

@@ -1,7 +1,7 @@
 {
   "name": "pacioli",
   "version": "0.37.0",
-  "pacioliVersion": "0.4.17",
+  "pacioliVersion": "0.4.18",
   "description": "Open-source, agent-first accounting for small and medium businesses. Forked from Frappe Books.",
   "author": {
     "name": "Frappe Technologies Pvt. Ltd.",

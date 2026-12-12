@@ -105,7 +105,7 @@ export async function requireCooperativeOn(
         ? "To keep a cooperative's books, change its organization type to Cooperative in Settings."
         : "Pacioli keeps a cooperative's books only for a company in Vietnam: to keep them, set up a new company in Vietnam with Cooperative as its type."
     }`,
-    { field, reason: 'NOT_A_COOPERATIVE', organizationType: type, day }
+    { field, reason: 'NOT_A_COOPERATIVE', organizationType: type, day, vn }
   );
 }
 
@@ -113,6 +113,7 @@ function accountRefusal(e: unknown): never {
   if (e instanceof CooperativeAccountError)
     throw new AgentToolError('BUSINESS_RULE_VIOLATION', e.message, {
       reason: e.code,
+      ...e.facts,
     });
   throw e;
 }
@@ -251,7 +252,7 @@ async function rulesOf(
       throw new AgentToolError(
         'VALIDATION_ERROR',
         `The fund ${name} is named twice: give each fund once. ${NOTHING}`,
-        { field: `${F}.funds[${i}].name`, reason: 'CHARTER_FUND_TWICE' }
+        { field: `${F}.funds[${i}].name`, reason: 'CHARTER_FUND_TWICE', name }
       );
     funds.push({
       name,
@@ -326,7 +327,12 @@ async function rulesOf(
         `The funds take ${percentWords(
           n
         )} of income ${from}; together they can take at most 100%. ${NOTHING}`,
-        { field: `${F}.funds`, reason: 'CHARTER_FUNDS_OVER' }
+        {
+          field: `${F}.funds`,
+          reason: 'CHARTER_FUNDS_OVER',
+          side: key === 'internalShare' ? 'members' : 'others',
+          percent: n,
+        }
       );
   }
   const indivisible = funds
@@ -342,7 +348,13 @@ async function rulesOf(
       ].toLowerCase()} (Law on Cooperatives 2023, Art. 84). ${percentWords(
         indivisible
       )} is below that. ${NOTHING}`,
-      { field: `${F}.funds`, reason: 'CHARTER_INDIVISIBLE_LOW' }
+      {
+        field: `${F}.funds`,
+        reason: 'CHARTER_INDIVISIBLE_LOW',
+        coopKind,
+        floor: INDIVISIBLE_FLOOR[coopKind],
+        percent: indivisible,
+      }
     );
   if (useShare < USE_SHARE_FLOOR)
     throw new AgentToolError(
@@ -350,7 +362,12 @@ async function rulesOf(
       `At least 51% of income from members, after the funds, is paid out by use (Law on Cooperatives 2023, Art. 86). ${percentWords(
         useShare
       )} is below that. ${NOTHING}`,
-      { field: `${F}.useSharePercent`, reason: 'CHARTER_USE_SHARE_LOW' }
+      {
+        field: `${F}.useSharePercent`,
+        reason: 'CHARTER_USE_SHARE_LOW',
+        floor: USE_SHARE_FLOOR,
+        percent: useShare,
+      }
     );
   return {
     coopKind,
@@ -386,6 +403,8 @@ export async function setCooperativeCharter(
         field: 'cooperativeCharter.date',
         reason: 'CHARTER_DATE_TAKEN',
         change: taken.change,
+        date: input.date,
+        latest,
       }
     );
   }
@@ -501,6 +520,8 @@ export async function withdrawCooperativeCharter(
         field: 'withdrawCooperativeCharter.change',
         reason: 'CHARTER_NOT_LATEST',
         withdrawFirst: latest.change,
+        latestFrom: latest.effectiveFrom,
+        from: c.effectiveFrom,
       }
     );
   const earlier = changes.length > 1 ? changes[changes.length - 2] : null;
@@ -560,7 +581,9 @@ async function assertCapitalRowsHold(
   party: string,
   after: MemberRow[],
   what: string,
-  way: (last: string) => string
+  way: (last: string) => string,
+  /** task g113 (k113 FU 2): what was asked, as facts for a page's words. */
+  asked: { action: 'leave' | 'change' | 'withdraw'; date: string }
 ): Promise<void> {
   const capital = await membersCapitalAccountOf(fyo);
   if (!capital) return;
@@ -590,7 +613,14 @@ async function assertCapitalRowsHold(
     }). ${what} would leave them naming someone who didn't hold capital on their dates. ${way(
       last
     )} ${NOTHING}`,
-    { reason: 'MEMBER_CHANGE_UNDER_CAPITAL', entries }
+    {
+      reason: 'MEMBER_CHANGE_UNDER_CAPITAL',
+      entries,
+      party,
+      first,
+      last,
+      ...asked,
+    }
   );
 }
 
@@ -679,7 +709,13 @@ export async function recordCooperativeMember(
       )} since ${
         latest.effectiveFrom
       }. To change their kind, use Change kind. ${NOTHING}`,
-      { field: `${F}.party`, reason: 'MEMBER_ALREADY' }
+      {
+        field: `${F}.party`,
+        reason: 'MEMBER_ALREADY',
+        party,
+        memberKind: latest.memberKind,
+        since: latest.effectiveFrom,
+      }
     );
   if (action !== 'admit' && !isMember)
     throw new AgentToolError(
@@ -687,13 +723,18 @@ export async function recordCooperativeMember(
       `${party} isn't a member, so there's nothing to ${
         action === 'change' ? 'change' : 'record leaving'
       }. Admit them first. ${NOTHING}`,
-      { field: `${F}.party`, reason: 'MEMBER_NOT_ADMITTED' }
+      { field: `${F}.party`, reason: 'MEMBER_NOT_ADMITTED', party, action }
     );
   if (latest && input.date <= latest.effectiveFrom)
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
       `${party}'s latest change is from ${latest.effectiveFrom}; a new one must be later. To correct the latest, withdraw it first. ${NOTHING}`,
-      { field: `${F}.date`, reason: 'MEMBER_DATES_ORDER' }
+      {
+        field: `${F}.date`,
+        reason: 'MEMBER_DATES_ORDER',
+        party,
+        latest: latest.effectiveFrom,
+      }
     );
   if (action === 'change' && latest.memberKind === kind)
     return {
@@ -731,7 +772,8 @@ export async function recordCooperativeMember(
       (last) =>
         `Give a date ${
           action === 'leave' ? 'on or after' : 'after'
-        } ${last}, or, if those entries were wrong, ask your agent to reverse them first.`
+        } ${last}, or, if those entries were wrong, ask your agent to reverse them first.`,
+      { action: action === 'leave' ? 'leave' : 'change', date: input.date }
     );
   let made: CoopAccount[] = [];
   const actionId = await withDbTransaction(fyo, async () => {
@@ -824,6 +866,9 @@ export async function withdrawCooperativeMember(
         field: 'withdrawCooperativeMember.change',
         reason: 'MEMBER_CHANGE_NOT_LATEST',
         withdrawFirst: latest.change,
+        party: r.party,
+        latestFrom: latest.effectiveFrom,
+        from: r.effectiveFrom,
       }
     );
   // core r141 (r111 S3-1, words-c1f G1).
@@ -835,7 +880,8 @@ export async function withdrawCooperativeMember(
     // Product/UX words-c1f S3: only the latest is withdrawn and a new
     // change must be later, so the way is through the entries.
     () =>
-      'If that change was wrong, ask your agent to reverse those entries first; then withdraw it, record the right change, and have the entries drafted again.'
+      'If that change was wrong, ask your agent to reverse those entries first; then withdraw it, record the right change, and have the entries drafted again.',
+    { action: 'withdraw', date: r.effectiveFrom }
   );
   const actionId = await withDbTransaction(fyo, async () => {
     const id = await recordApproverAction(fyo, {

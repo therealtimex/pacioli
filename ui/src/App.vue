@@ -15,6 +15,7 @@ import { build } from './lib/build';
 import { focusHeading } from './lib/focusHeading';
 import { loadCompany } from './lib/companyLoad';
 import { isHousehold } from './lib/household';
+import { isUs } from './lib/donors';
 import { loadTypeHistory, type TypesInForce } from './lib/typeHistory';
 import { PAGE_CENTRED, PAGE_WIDTHS, ROUTE_TITLES } from './lib/nav';
 import { storedSidebarHidden, storeSidebarHidden } from './lib/sidebar';
@@ -71,10 +72,12 @@ watch(
 // ui r149 (112b follow-up 8): a household business's earlier types, so
 // the menu keeps Statutory forms while one of them had DNN forms
 // (lib/typeHistory). Read once per company; other types don't need it.
+// issue 105 (105-7; PRODUCTUX-2 §1): a US company's too, so Foundation stays
+// in the menu while the company was a private foundation in any year.
 watch(
   () => [session.token, session.company?.id, session.companyView] as const,
   ([tk, id, cv]) => {
-    if (!tk || !id || !isHousehold(cv)) return;
+    if (!tk || !id || !(isHousehold(cv) || isUs(cv?.country))) return;
     void loadTypeHistory(id, () =>
       api.view<{ organizationTypes: TypesInForce }>(tk, 'organization-types')
     );

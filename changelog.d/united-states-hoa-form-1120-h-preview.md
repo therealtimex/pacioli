@@ -1,6 +1,0 @@
-### Added
-- **United States: a homeowners' or condo association's Form 1120-H, a preview** ([#104](https://github.com/therealtimex/pacioli/issues/104), tools P5; plan-104 §P5; Product/UX W9 and words-104-p5). `get_form_1120h_preview` (and its view) reads the year from the books, closing entries left out, and gives the three tests with their items:
-  - gross income: at least 60% exempt function income (assessments, late fees and discounts by default; member use fees and interest are other income, on their lines);
-  - expenditures: at least 90% for the association's property, capital spending on 15xx included, transfers to the reserve and investments left out (Item C);
-  - homes: at least 85%, by the units' area for a condominium, or the lots zoned residential for a residential association, as Settings, Association records the kind.
-  When the tests allow the form, it shows lines 1–20: other income by line, the 100 specific deduction, taxable income and tax at 30%. Otherwise it says which test failed, by how much, and that the association would file Form 1120. The due date, the yearly choice with Form 1120, and notes on default classes beside their accounts come with it. An income account the defaults don't name is other income and listed. A preview, never a filing.

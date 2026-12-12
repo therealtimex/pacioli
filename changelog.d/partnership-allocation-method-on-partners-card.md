@@ -1,3 +1,0 @@
-### Added
-
-- **A partnership's owner records how Form 1065 splits a year when shares change, on the Partners card** (Refs #123). Once the shares have changed, Settings → Partners has "Splitting a year when shares change": each year recorded, and for the owner a short form that opens on the year with the change, as that year is split now: an interim closing of the books (the default) or proration by days, with the date of the partners' written selection (checked against the return's due date with extensions) and where it is kept. Form 1065 now says how a year with a change is split, with a link to change it, and the preview's notes point to the same place.

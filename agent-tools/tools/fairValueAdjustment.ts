@@ -358,13 +358,16 @@ export async function fairValuePlan(
       }. ${NOTHING_DRAFTED}`,
     };
   }
-  const unposted = (await entriesOn(fyo, invest)).filter(
+  // verdict-v1 S4-1: a draft on a 1490 leaf alone (a hand-made entry) too;
+  // an adjustment (1490 with 4950) was refused above as waiting.
+  const watched = [...invest, ...fvaLeaves];
+  const unposted = (await entriesOn(fyo, watched)).filter(
     (e) => !e.submitted && e.date <= asOf
   );
   if (unposted.length) {
     const names = unposted.map((e) => e.entry);
     const touched = [...new Set(unposted.flatMap((e) => [...e.accounts]))]
-      .filter((a) => invest.includes(a))
+      .filter((a) => watched.includes(a))
       .sort();
     const one = unposted.length === 1;
     return {
