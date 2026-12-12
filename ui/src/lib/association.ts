@@ -13,6 +13,7 @@ import { ApiError } from './api';
 import { toUnits, unitsToString } from './money';
 import type { CompanyView } from './views';
 import { pack } from '../locales';
+import { formatDay } from './i18n';
 import type {
   AssessmentRunView,
   AssessmentScheduleView,
@@ -573,7 +574,8 @@ export function scheduleTerms(
   s: AssessmentScheduleView,
   t: T,
   tn: TN,
-  money: (v: string) => string
+  money: (v: string) => string,
+  lang = 'en'
 ): [string, string][] {
   const amount =
     s.basis === 'equal'
@@ -599,8 +601,11 @@ export function scheduleTerms(
     [
       'assess.term.runs',
       s.endDate
-        ? t('assess.runs.fromUntil', { from: s.startDate, until: s.endDate })
-        : t('assess.runs.from', { from: s.startDate }),
+        ? t('assess.runs.fromUntil', {
+            from: formatDay(lang, s.startDate),
+            until: formatDay(lang, s.endDate),
+          })
+        : t('assess.runs.from', { from: formatDay(lang, s.startDate) }),
     ],
     ['assess.term.item', s.item],
   ];

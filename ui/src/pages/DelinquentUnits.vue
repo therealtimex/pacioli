@@ -89,7 +89,7 @@ const summary = computed(() =>
     ? tn('delinq.summary', data.value.count, {
         overdue: money(data.value.totals.overdue),
         total: money(data.value.totals.total),
-        date: data.value.asOf,
+        date: day(data.value.asOf),
       })
     : ''
 );
@@ -143,7 +143,7 @@ const ruleWords = computed(() =>
     />
     <template v-if="data">
       <EmptyState v-if="!data.units.length" data-test="delinquent-none">
-        {{ t('delinq.none', { date: data.asOf }) }}
+        {{ t('delinq.none', { date: day(data.asOf) }) }}
       </EmptyState>
       <template v-else>
         <p

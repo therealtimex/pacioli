@@ -61,7 +61,7 @@ const schedules = computed(() => {
   ];
 });
 const money = (v: string) => amt(v);
-const terms = (s: AssessmentScheduleView) => scheduleTerms(s, t, tn, money);
+const terms = (s: AssessmentScheduleView) => scheduleTerms(s, t, tn, money, session.lang);
 const periods = (s: AssessmentScheduleView) => periodSummaries(s.runs ?? []);
 const name = (p: string) => periodName(p, session.lang);
 const dueWords = (s: AssessmentScheduleView) =>

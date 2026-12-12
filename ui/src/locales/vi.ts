@@ -6027,7 +6027,7 @@ export default language({
     'lateFee.noItem': 'Chưa có mặt hàng nào ghi vào 4200 Phí trễ hạn và tiền phạt. Hãy nhờ trợ lý thêm một mặt hàng (ví dụ “Phí trễ hạn”), rồi đặt quy định ở đây.',
     'lateFee.err.fee': 'Hãy nhập phí cố định, phần trăm, hoặc cả hai.',
     'lateFee.err.amount': 'Một số tiền, ví dụ 25.00.',
-    'lateFee.err.percent': 'Phần trăm từ 0,0001 đến 100, ví dụ 10 hoặc 1.5.',
+    'lateFee.err.percent': 'Phần trăm từ 0.0001 đến 100, ví dụ 10 hoặc 1.5.',
     'lateFee.err.grace': 'Số ngày nguyên, từ 0 đến 365.',
     'lateFee.err.item': 'Hãy chọn mặt hàng.',
     'lateFee.save': 'Lưu quy định phí trễ hạn',

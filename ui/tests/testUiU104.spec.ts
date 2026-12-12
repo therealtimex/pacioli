@@ -519,7 +519,7 @@ test('u104 2: Assessments: running first, due first, 12 then all, skips with a w
           tt('assess.basis.equal.monthly', { amount: M(lang)('250.00') }),
           tt('assess.billed.day', { day: 1 }),
           TN(lang)('assess.dueDays', 15),
-          tt('assess.runs.from', { from: '2025-05-01' }),
+          tt('assess.runs.from', { from: formatDay(lang, '2025-05-01') }),
           'Monthly dues',
         ],
         `${lang}: the terms, field by field`
@@ -696,7 +696,7 @@ test('u104 3: Delinquent units: order, columns, totals, links; the rule; a viewe
         TN(lang)('delinq.summary', 2, {
           overdue: M(lang)('750.00'),
           total: M(lang)('1000.00'),
-          date: '2026-06-30',
+          date: formatDay(lang, '2026-06-30'),
         }),
         `${lang}: the summary: overdue, and outstanding in all`
       );
@@ -831,7 +831,11 @@ test('u104 3: Delinquent units: order, columns, totals, links; the rule; a viewe
           none.byTest('delinquent-table').length,
           none.text('delinquent-rule-link'),
         ],
-        [tt('delinq.none', { date: '2026-06-30' }), 0, tt('delinq.setRule')],
+        [
+          tt('delinq.none', { date: formatDay(lang, '2026-06-30') }),
+          0,
+          tt('delinq.setRule'),
+        ],
         `${lang}: nothing overdue: said; no rule: set one`
       );
     } finally {
