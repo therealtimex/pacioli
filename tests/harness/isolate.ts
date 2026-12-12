@@ -397,7 +397,62 @@ interface Setup {
   globals: Globals;
 }
 
+/* ------------------------------------------------------------------ */
+/* What a file's ended tests hold                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * imac-spec-leaks: tape keeps every test it ran until the process exits
+ * (its harness's _tests; it reads them only at exit, to end any test that
+ * never ended). Each test keeps its function, _cb, and that function holds
+ * the spec file's module scope: its companies' Fyo instances (closed ones
+ * still hold their caches and documents), servers and fixtures. With every
+ * spec file in one process, the heap was 2.8 GB at the end of the suite;
+ * releasing them, it peaks at about 1 GB. So [file done] swaps the _cb of
+ * each of the file's tests that has ended for one empty function. Tape calls
+ * _cb only to run a test, and an empty one (rather than none) leaves what
+ * tape reports as it was: with none, a second t.end() would also report
+ * "# TODO". A test that hasn't ended keeps its own. Tape runs one test at a
+ * time and [file done] after the file's tests, so that is only a test that
+ * never ran (another file's test.only). These are tape's internals (tape
+ * 5.6.1): if a later tape keeps no harness._tests or no _cb, nothing is
+ * released, and one comment says so.
+ */
+interface TapeTest {
+  ended?: boolean;
+  _cb?: unknown;
+}
+// eslint-disable-next-line @typescript-eslint/no-empty-function
+const released = function released() {};
+/** Swaps _cb for `released` on tests[from, to) that have ended; how many. */
+export function releaseEnded(
+  tests: TapeTest[],
+  from: number,
+  to: number
+): number {
+  let n = 0;
+  for (let i = from; i < to; i++) {
+    const t = tests[i];
+    if (t?.ended !== true || t._cb === released) continue;
+    t._cb = released;
+    n++;
+  }
+  return n;
+}
+/** tape's own list of the tests it has, or null if this tape keeps none. */
+const tapeTests = (): TapeTest[] | null => {
+  const harness = (
+    test as unknown as { getHarness?: () => { _tests?: unknown } }
+  ).getHarness?.();
+  return Array.isArray(harness?._tests)
+    ? (harness?._tests as TapeTest[])
+    : null;
+};
+let releaseSkipped = false;
+
 function bracket(file: string, loadFile: () => unknown): unknown {
+  // imac-spec-leaks: where this file's tests ([file] and its own) start.
+  const testsFrom = tapeTests()?.length ?? 0;
   const env0 = envNow();
   const umask0 = umaskNow();
   const cwd0 = process.cwd();
@@ -453,6 +508,8 @@ function bracket(file: string, loadFile: () => unknown): unknown {
     }
     const ownTmp = new Set([...tmpNow()].filter((n) => !tmpAtLoad.has(n)));
     for (const n of ownTmp) tmpAtLoad.add(n);
+    // imac-spec-leaks: and where they end ([file done] is not one of them).
+    const testsTo = tapeTests()?.length ?? 0;
 
     test(`[file done] ${rel(file)}`, (t) => {
       const left: string[] = [];
@@ -487,6 +544,15 @@ function bracket(file: string, loadFile: () => unknown): unknown {
       if (left.length)
         t.comment(`isolate: ${rel(file)} left ${left.join('; ')}`);
       recordTime(rel(file), (loadMs + Date.now() - startedAt) / 1000);
+      const tests = tapeTests();
+      if (tests?.slice(testsFrom, testsTo).every((x) => '_cb' in x))
+        releaseEnded(tests, testsFrom, testsTo);
+      else if (!releaseSkipped) {
+        releaseSkipped = true;
+        t.comment(
+          "isolate: this tape keeps no harness._tests with _cb (a tape upgrade?): finished tests aren't released, so each file's scope stays to the end of the run"
+        );
+      }
       t.end();
     });
   }
