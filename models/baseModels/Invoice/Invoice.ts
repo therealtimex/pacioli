@@ -203,7 +203,104 @@ export abstract class Invoice extends Transactional {
   }
 
   get enableDiscounting() {
+    if (this._postedDiscounting !== undefined) {
+      return this._postedDiscounting;
+    }
     return !!this.fyo.singles?.AccountingSettings?.enableDiscounting;
+  }
+
+  /**
+   * Pacioli (#125, lead's decision): a return follows the discounting of
+   * the invoice it returns, not today's setting. With discounting switched
+   * off after a discounted invoice, its credit note copied the line
+   * discounts and the taxes on the discounted amount, but posted the line
+   * undiscounted and never reversed the invoice's discount: Cr Debtors
+   * 1,081 against a sale of 981. Set by loadPostedDiscounting; undefined =
+   * the setting.
+   */
+  _postedDiscounting?: boolean;
+
+  /**
+   * Whether this stored, submitted invoice posted with discounting on, read
+   * from its own stored totals: its grand total is computed with and
+   * without discounting, and the one that equals the stored grand total
+   * tells. Undefined when that doesn't tell (no discount, so both agree, or
+   * neither does): the setting decides, as before.
+   */
+  async postedWithDiscounting(): Promise<boolean | undefined> {
+    const stored = this.grandTotal;
+    if (!stored) {
+      return undefined;
+    }
+
+    const saved = this._postedDiscounting;
+    let on: Money;
+    let off: Money;
+    try {
+      this._postedDiscounting = true;
+      on = await this.getGrandTotal();
+      this._postedDiscounting = false;
+      off = await this.getGrandTotal();
+    } finally {
+      this._postedDiscounting = saved;
+    }
+
+    if (on.eq(off)) {
+      return undefined;
+    }
+    if (on.eq(stored)) {
+      return true;
+    }
+    if (off.eq(stored)) {
+      return false;
+    }
+    return undefined;
+  }
+
+  /**
+   * Pacioli (#125): a draft return takes its invoice's discounting as
+   * posted; a stored return keeps its own (so it reverses what it posted,
+   * whatever the setting says now). Other invoices follow the setting.
+   */
+  async loadPostedDiscounting() {
+    this._postedDiscounting = undefined;
+    if (!this.isReturn) {
+      return;
+    }
+
+    if (this.keepsStoredAmounts) {
+      this._postedDiscounting = await this.postedWithDiscounting();
+      return;
+    }
+
+    const original = (await this.fyo.doc.getDoc(
+      this.schemaName,
+      this.returnAgainst
+    )) as Invoice;
+    if (!original.submitted) {
+      return;
+    }
+    this._postedDiscounting = await original.postedWithDiscounting();
+  }
+
+  /**
+   * Every formula run (runFormulas, a save's _preSync, a field's change,
+   * the approval's projection) first reads the discounting a return follows.
+   */
+  async _applyFormula(
+    changedFieldname?: string,
+    retriggerChildDocApplyChange?: boolean
+  ): Promise<boolean> {
+    await this.loadPostedDiscounting();
+    return await super._applyFormula(
+      changedFieldname,
+      retriggerChildDocApplyChange
+    );
+  }
+
+  async getPosting() {
+    await this.loadPostedDiscounting();
+    return await super.getPosting();
   }
 
   get isMultiCurrency() {

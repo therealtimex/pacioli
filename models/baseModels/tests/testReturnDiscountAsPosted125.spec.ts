@@ -1,0 +1,294 @@
+/**
+ * Pacioli (#125, lead's decision): a credit or debit note follows the
+ * discounting of the invoice it returns, not today's setting. An invoice
+ * posted with a 10% line discount while discounting was on, then a credit
+ * note made after discounting was switched off: the note copied the line's
+ * 10% and the tax on 900, but posted the line at 1,000 and never reversed
+ * the invoice's discount (Cr Debtors 1,081 against a 981 sale). Now the
+ * note posts the discounted line and reverses the Discounts entry, so the
+ * credit equals what was charged. Synthetic US company.
+ */
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { ModelNameEnum } from 'models/types';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { parseCalendarDate } from 'utils/dates';
+
+const DATE = parseCalendarDate('2026-03-10');
+const fyo = getTestFyo();
+const SI = ModelNameEnum.SalesInvoice;
+const PI = ModelNameEnum.PurchaseInvoice;
+type Kind = typeof SI | typeof PI;
+
+async function setDiscounting(on: boolean) {
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await settings.setAndSync('enableDiscounting', on);
+}
+
+/** Net debit (+) or credit (−) per account of one document's live rows. */
+async function ledger(name: string): Promise<Record<string, number>> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['account', 'debit', 'credit'],
+    filters: { referenceName: name, reverted: false },
+  })) as { account: string; debit: unknown; credit: unknown }[];
+  const out: Record<string, number> = {};
+  for (const r of rows) {
+    const net = fyo.pesa(r.debit as string).sub(fyo.pesa(r.credit as string));
+    out[r.account] = (out[r.account] ?? 0) + net.float;
+  }
+  for (const k of Object.keys(out)) {
+    out[k] = Math.round(out[k] * 100) / 100;
+    if (out[k] === 0) delete out[k];
+  }
+  return out;
+}
+
+const balanced = (l: Record<string, number>) =>
+  Math.round(Object.values(l).reduce((a, b) => a + b, 0) * 100) === 0;
+
+async function invoice(
+  schemaName: Kind,
+  opts: { tax?: string; quantity?: number; discountAfterTax?: boolean } = {}
+) {
+  const doc = fyo.doc.getNewDoc(schemaName, {
+    party: 'Sample Customer',
+    account: schemaName === SI ? 'Debtors' : 'Creditors',
+    date: DATE,
+    discountAfterTax: !!opts.discountAfterTax,
+    items: [
+      {
+        item: 'Sample Service',
+        rate: fyo.pesa(1000),
+        quantity: opts.quantity ?? 1,
+        tax: opts.tax ?? '',
+        itemDiscountPercent: 10,
+      },
+    ],
+  }) as Invoice;
+  await doc.runFormulas();
+  await doc.sync();
+  await doc.submit();
+  return doc;
+}
+
+async function credit(inv: Invoice, quantity?: number) {
+  const note = (await inv.getReturnDoc())!;
+  if (quantity !== undefined) {
+    await note.items![0].set('quantity', -quantity);
+  }
+  note.date = DATE;
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  return note;
+}
+
+const outstanding = async (schema: string, name: string) =>
+  Number(
+    (
+      (await fyo.db.getAllRaw(schema, {
+        fields: ['outstandingAmount'],
+        filters: { name },
+      })) as { outstandingAmount: unknown }[]
+    )[0].outstandingAmount
+  );
+
+test('setup: a US company, 9% tax, discounting on, Discounts account', async () => {
+  await setupInstance(
+    ':memory:',
+    {
+      ...getTestSetupWizardOptions(),
+      country: 'United States',
+      currency: 'USD',
+      chartOfAccounts: 'Standard Chart of Accounts',
+    },
+    fyo
+  );
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Account, {
+      name: 'Tax A',
+      rootType: 'Liability',
+      parentAccount: 'Duties and Taxes',
+      accountType: 'Tax',
+      isGroup: false,
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Tax, {
+      name: 'SR',
+      details: [{ account: 'Tax A', rate: 9 }],
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Item, {
+      name: 'Sample Service',
+      rate: fyo.pesa(1000),
+      unit: 'Unit',
+      for: 'Both',
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, { name: 'Sample Customer', role: 'Both' })
+    .sync();
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await settings.setAndSync('discountAccount', 'Discounts');
+});
+
+for (const [tax, debtors, taxRow] of [
+  ['SR', 981, 81],
+  ['', 900, 0],
+] as const) {
+  test(`#125 row "${
+    tax || 'no tax'
+  }": a full credit note after discounting is switched off`, async (t) => {
+    await setDiscounting(true);
+    const sale = await invoice(SI, { tax });
+    const income = sale.items![0].account!;
+    t.equal(sale.grandTotal!.float, debtors, `the sale: ${debtors}`);
+    const saleLedger = await ledger(sale.name!);
+    t.equal(saleLedger.Discounts, 100, 'the sale: Dr Discounts 100');
+
+    await setDiscounting(false);
+    const note = await credit(sale);
+    const l = await ledger(note.name!);
+    const expected: Record<string, number> = {
+      [income]: 1000,
+      Discounts: -100,
+      Debtors: -debtors,
+    };
+    if (taxRow) expected['Tax A'] = taxRow;
+    t.deepEqual(l, expected, 'the note reverses the sale as posted');
+    t.ok(balanced(l), 'the note balances');
+    t.equal(note.grandTotal!.float, -debtors, `note grand −${debtors}`);
+    t.equal(await outstanding(SI, sale.name!), 0, 'the sale owes 0');
+    t.equal(
+      await outstanding(SI, note.name!),
+      0,
+      'no unallocated credit left on the note'
+    );
+  });
+}
+
+test('#125: a partial note (1 of 2) after switching off takes its share', async (t) => {
+  await setDiscounting(true);
+  const sale = await invoice(SI, { tax: 'SR', quantity: 2 });
+  const income = sale.items![0].account!;
+  t.equal(sale.grandTotal!.float, 1962, 'the sale: 2,000 less 200, +162');
+  await setDiscounting(false);
+  const note = await credit(sale, 1);
+  const l = await ledger(note.name!);
+  t.deepEqual(
+    l,
+    { [income]: 1000, 'Tax A': 81, Discounts: -100, Debtors: -981 },
+    'one unit: Dr 1,000, Dr 81, Cr Discounts 100, Cr Debtors 981'
+  );
+  t.equal(await outstanding(SI, sale.name!), 981, 'the sale owes 981');
+});
+
+test('#125: a discount-after-tax invoice, returned after switching off', async (t) => {
+  await setDiscounting(true);
+  const sale = await invoice(SI, { tax: 'SR', discountAfterTax: true });
+  const income = sale.items![0].account!;
+  // 1,000 + 90 tax = 1,090, less 10% = 981.
+  t.equal(sale.grandTotal!.float, 981, 'the sale: 1,090 less 109 = 981');
+  t.equal((await ledger(sale.name!)).Discounts, 109, 'Dr Discounts 109');
+  await setDiscounting(false);
+  const note = await credit(sale);
+  const l = await ledger(note.name!);
+  t.deepEqual(
+    l,
+    { [income]: 1000, 'Tax A': 90, Discounts: -109, Debtors: -981 },
+    'the note reverses the discount after tax'
+  );
+  t.equal(await outstanding(SI, sale.name!), 0, 'the sale owes 0');
+});
+
+test('#125: discounting still on: unchanged', async (t) => {
+  await setDiscounting(true);
+  const sale = await invoice(SI, { tax: 'SR' });
+  const income = sale.items![0].account!;
+  const note = await credit(sale);
+  t.deepEqual(
+    await ledger(note.name!),
+    { [income]: 1000, 'Tax A': 81, Discounts: -100, Debtors: -981 },
+    'the note as before'
+  );
+});
+
+test('#125: a purchase invoice, debit note after switching off', async (t) => {
+  await setDiscounting(true);
+  const bill = await invoice(PI, { tax: 'SR' });
+  const expense = bill.items![0].account!;
+  await setDiscounting(false);
+  const note = await credit(bill);
+  const l = await ledger(note.name!);
+  t.deepEqual(
+    l,
+    { [expense]: -1000, 'Tax A': -81, Discounts: 100, Creditors: 981 },
+    'Dr Creditors 981, Dr Discounts 100, Cr 1,000, Cr 81'
+  );
+  t.equal(await outstanding(PI, bill.name!), 0, 'the bill owes 0');
+});
+
+test('#125: an invoice posted with discounting off: its note posts no discount', async (t) => {
+  // Posted undiscounted while discounting was off; its note, made with
+  // discounting on, follows it: it reverses 1,090 and posts no discount.
+  await setDiscounting(false);
+  const sale = await invoice(SI, { tax: 'SR' });
+  const income = sale.items![0].account!;
+  t.equal(sale.grandTotal!.float, 1090, 'the sale: undiscounted 1,090');
+  await setDiscounting(true);
+  const note = await credit(sale);
+  t.deepEqual(
+    await ledger(note.name!),
+    { [income]: 1000, 'Tax A': 90, Debtors: -1090 },
+    'the note reverses 1,090, no discount row'
+  );
+  t.equal(await outstanding(SI, sale.name!), 0, 'the sale owes 0');
+});
+
+test('#125: a stored note cancels whatever the setting says now', async (t) => {
+  await setDiscounting(true);
+  const sale = await invoice(SI, { tax: 'SR' });
+  await setDiscounting(false);
+  const note = await credit(sale);
+  await setDiscounting(true);
+  const stored = (await fyo.doc.getDoc(SI, note.name!)) as Invoice;
+  await setDiscounting(false);
+  await stored.cancel();
+  t.deepEqual(await ledger(note.name!), {}, 'the note: reversed, nothing left');
+  t.equal(await outstanding(SI, sale.name!), 981, 'the sale owes 981 again');
+});
+
+test('#125: a note posted before the fix keeps its amounts and cancels', async (t) => {
+  await setDiscounting(true);
+  const sale = await invoice(SI, { tax: 'SR' });
+  const income = sale.items![0].account!;
+  await setDiscounting(false);
+  // Posted as before #125: the setting (off) decides, not the sale.
+  const note = (await sale.getReturnDoc())!;
+  note.loadPostedDiscounting = async () => {
+    note._postedDiscounting = undefined;
+  };
+  note.date = DATE;
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  t.deepEqual(
+    await ledger(note.name!),
+    { [income]: 1000, 'Tax A': 81, Debtors: -1081 },
+    'the old posting: Cr Debtors 1,081, no discount row'
+  );
+
+  fyo.doc.removeFromCache(SI, note.name!);
+  await setDiscounting(true);
+  const stored = (await fyo.doc.getDoc(SI, note.name!)) as Invoice;
+  t.equal(stored.grandTotal!.float, -1081, 'its stored grand total stays');
+  await stored.cancel();
+  t.deepEqual(await ledger(note.name!), {}, 'it cancels: reversed as posted');
+});
+
+test('cleanup', async () => {
+  await fyo.close();
+});
