@@ -16,12 +16,18 @@
  * - the tie, the uncoded lines (draft and posted, each with its way out),
  *   the other issues in the page's words;
  * - Print and the CSV; Reports for a Singapore company only; a viewer.
+ * SG7b, Product/UX's as-built notes: Boxes 18 to 21 each their own label
+ * (S3-1); Box 4 its figure only (S3-2); a period not ended and uncoded
+ * lines both said (S4-1); a viewer's draft says the fact (S4-2); Print
+ * lists the uncoded lines (S4-3) and keeps the tie together (S4-4); the
+ * CSV's Box 8 says its direction (S4-5).
  */
 import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
+import * as download from '../src/lib/download';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import type { GstF5Return } from '../src/lib/gstF5';
@@ -136,6 +142,8 @@ const fill = (s: string, p: Record<string, string | number>) =>
 
 /** The view, mocked: what each read asked for, and what it answers. */
 let reads: { name: string; query: Record<string, unknown> }[] = [];
+/** The files the page saved (its CSV), as it gave them. */
+let saved: { text: string; fileName: string }[] = [];
 function mocks(answer: (query: Record<string, unknown>) => unknown) {
   const api = {
     view: async (_token: string, name: string, query: Any = {}) => {
@@ -148,6 +156,11 @@ function mocks(answer: (query: Record<string, unknown>) => unknown) {
   return {
     'lib/build': { ...build, checkBuild: async () => false },
     'lib/useApi': { api, token: () => OWNER_TOKEN, handleError },
+    'lib/download': {
+      ...download,
+      downloadText: (text: string, fileName: string) =>
+        void saved.push({ text, fileName }),
+    },
   };
 }
 const refusal = () =>
@@ -380,6 +393,7 @@ test('issue 120 SG7 2: the CSV: the incomplete-lines sentence first, then box, l
     inBooks: s.t('gstF5.csv.inBooks'),
     notFromBooks: s.t('gstF5.notFromBooks'),
     labelOf: (b: Any) => g.boxLabel(b, s.session.lang, s.t),
+    box8Direction: s.t(`gstF5.box8.${r.box8Direction}`),
   });
   const q = parseCsv(g.gstF5Csv(GST_F5_QUARTER, csvWords(GST_F5_QUARTER)));
   t.deepEqual(
@@ -405,14 +419,19 @@ test('issue 120 SG7 2: the CSV: the incomplete-lines sentence first, then box, l
       ['1', GST_F5_BOX_LABELS[1], '12345', '12345.67'],
       ['2', GST_F5_BOX_LABELS[2], '800', '800.00'],
       ['3', GST_F5_BOX_LABELS[3], '250', '250.40'],
-      ['4', GST_F5_BOX_LABELS[4], '13395', '13396.07'],
+      ['4', GST_F5_BOX_LABELS[4], '13395', ''],
       ['5', GST_F5_BOX_LABELS[5], '5002', '5002.30'],
       ['6', GST_F5_BOX_LABELS[6], '1111.11', '1111.11'],
       ['7', GST_F5_BOX_LABELS[7], '450.20', '450.20'],
-      ['8', GST_F5_BOX_LABELS[8], '660.91', '660.91'],
+      [
+        '8',
+        `${GST_F5_BOX_LABELS[8]} (${en()['gstF5.box8.payable']})`,
+        '660.91',
+        '660.91',
+      ],
       ['13', GST_F5_BOX_LABELS[13], '13500', '13500.95'],
     ],
-    'the view’s figures as given: whole dollars and the exact amount, cents for 6 to 8'
+    'the view’s figures as given: whole dollars and the exact amount, cents for 6 to 8; Box 4 its figure only (S3-2); Box 8’s direction in its label (S4-5)'
   );
   t.deepEqual(
     body.find((r) => r[0] === '9'),
@@ -494,11 +513,11 @@ test('issue 120 SG7 3: the boxes: 21 rows in IRAS’s order, the books’ amount
       ['12,345', 'from 12,345.67 in the books'],
       ['800', 'from 800.00 in the books'],
       ['250', 'from 250.40 in the books'],
-      ['13,395', 'from 13,396.07 in the books'],
+      ['13,395', ''],
       ['5,002', 'from 5,002.30 in the books'],
       ['13,500', 'from 13,500.95 in the books'],
     ],
-    'Boxes 1 to 5 and 13: the whole dollars to type, the books’ exact amount under it'
+    'Boxes 1 to 5 and 13: the whole dollars to type, the books’ exact amount under it; Box 4 (the sum of 1 to 3) its figure only (S3-2)'
   );
   t.deepEqual(
     [6, 7, 8].map((b) => [
@@ -639,7 +658,8 @@ test('issue 120 SG7 4: the state line, the first that applies', async (t) => {
   );
   none.unmount();
 
-  // A period not ended, with uncoded lines too: the period comes first.
+  // A period not ended, with uncoded lines too: the period comes first,
+  // the uncoded warning under it (Product/UX S4-1 on SG7).
   const open = await sheet(GST_F5_OPEN);
   t.equal(
     open.text('gst-f5-not-ended'),
@@ -651,10 +671,38 @@ test('issue 120 SG7 4: the state line, the first that applies', async (t) => {
     'info',
     'an info line'
   );
-  t.notOk(open.one('gst-f5-uncoded-warning'), 'only the first that applies');
+  t.deepEqual(
+    [
+      open.before('gst-f5-not-ended', 'gst-f5-uncoded-warning'),
+      open.text('gst-f5-uncoded-warning'),
+      typeof open.one('gst-f5-to-uncoded')?.props.onClick,
+    ],
+    [
+      true,
+      `${fill(en()['gstF5.state.uncoded.other'], { count: 2 })} ${
+        en()['gstF5.state.seeLines']
+      }`,
+      'function',
+    ],
+    'S4-1: and the uncoded warning, its jump to the lines, both said, the period first'
+  );
+  t.ok(
+    open.before('gst-f5-uncoded-warning', 'gst-f5-boxes'),
+    'both above the boxes'
+  );
   t.equal(rows(open.root).length, 21, 'the boxes shown under it');
   t.ok(open.one('gst-f5-uncoded'), 'the uncoded lines are still listed');
   open.unmount();
+  const openCoded = await sheet({ ...GST_F5_OPEN, uncodedLines: [] });
+  t.deepEqual(
+    [
+      !!openCoded.one('gst-f5-not-ended'),
+      openCoded.one('gst-f5-uncoded-warning'),
+    ],
+    [true, null],
+    'not ended, every line coded: the period line alone'
+  );
+  openCoded.unmount();
 
   // Uncoded lines: a warning with the count, a jump to the list.
   const q = await sheet(GST_F5_QUARTER);
@@ -1242,27 +1290,23 @@ test('issue 120 SG7 7: Print is the browser’s, of the return only; the CSV fro
     /body\.gst-f5-printing \.gst-f5-sheet \.gst-f5-no-print \{\s*display: none;/.test(
       css
     ),
-    'without the uncoded lines, the issues or the jump button'
+    'without the issues, the jump button or the uncoded lines’ way out'
   );
   const s = await sheet();
   t.deepEqual(
     [
-      s.one('gst-f5-uncoded')?.props.class,
       s.one('gst-f5-issues')?.props.class,
       String(s.one('gst-f5-to-uncoded')?.props.class),
     ],
-    [
-      'gst-f5-no-print space-y-2',
-      'gst-f5-no-print space-y-1',
-      'link gst-f5-no-print',
-    ],
-    'those are marked; the state line, the boxes and the tie print'
+    ['gst-f5-no-print space-y-1', 'link gst-f5-no-print'],
+    'those are marked; the state line, the boxes, the tie and the uncoded lines print'
   );
   t.notOk(
     /no-print/.test(String(s.one('gst-f5-uncoded-warning')?.props.class)) ||
       /no-print/.test(String(s.one('gst-f5-boxes')?.props.class)) ||
-      /no-print/.test(String(s.one('gst-f5-tie')?.props.class)),
-    'the state line, the boxes and the tie are on paper'
+      /no-print/.test(String(s.one('gst-f5-tie')?.props.class)) ||
+      /no-print/.test(String(s.one('gst-f5-uncoded')?.props.class)),
+    'the state line, the boxes, the tie and the uncoded lines (S4-3) are on paper'
   );
   s.unmount();
 
@@ -1473,6 +1517,221 @@ test('issue 120 SG7 9: the words, in en, vi and pl; the labels are the tool’s'
       keys.some((k) => /#\d/.test(en()[k] + words('vi')[k] + words('pl')[k])),
     'no “#” before a number in the page’s sources or words (the theme check reads it as a colour)'
   );
+  t.end();
+});
+
+/** The text the print sheet puts on paper: without what it hides (.gst-f5-no-print). */
+const onPaper = (n: TestNode | null | undefined): string =>
+  !n
+    ? ''
+    : n.kind === 'text'
+    ? n.text
+    : String(n.props.class ?? '')
+        .split(/\s+/)
+        .includes('gst-f5-no-print')
+    ? ''
+    : n.children
+        .map((c) => onPaper(c))
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+test('issue 120 SG7b 10: Product/UX’s as-built notes: Boxes 18 to 21, Box 4, both state lines, a viewer’s draft, Print, the CSV’s Box 8', async (t) => {
+  // S3-1: Boxes 18 to 21 each their own label, in every language.
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    const labels = [18, 19, 20, 21].map((b) => words(lang)[`gstF5.box.${b}`]);
+    const l = await sheet(GST_F5_CLAIMABLE, lang);
+    t.deepEqual(
+      [
+        new Set(labels).size,
+        [18, 19, 20, 21].map((b) => cell(l.root, b, 'box-label')),
+      ],
+      [4, labels],
+      `S3-1 ${lang}: Boxes 18 to 21 each their own label, on the page too`
+    );
+    l.unmount();
+  }
+
+  // S3-2: Box 4 its figure only; the other whole-dollar boxes keep the books'.
+  const s = await sheet();
+  t.deepEqual(
+    [
+      cell(s.root, 4, 'figure'),
+      allNodes(row(s.root, 4)!).some(
+        (n) => n.props['data-test'] === 'in-books'
+      ),
+      [1, 2, 3, 5, 13].map((b) => cell(s.root, b, 'in-books') !== ''),
+    ],
+    ['13,395', false, [true, true, true, true, true]],
+    'S3-2: Box 4 (the sum of 1 to 3) shows its figure, no “from … in the books” under it'
+  );
+
+  // S4-3: on paper, the uncoded lines without their way out.
+  const paper = onPaper(s.one('gst-f5-uncoded'));
+  t.deepEqual(
+    [
+      fill(en()['gstF5.uncodedTitle'], { count: 2 }),
+      'PINV-2026-0017',
+      '2026-03-03',
+      'Harbour Supplies (sample)',
+      'line 1',
+      '75.50',
+      en()['gstF5.uncoded.posted'],
+      'SINV-2026-0042',
+      '2026-04-20',
+      'Tan Bakery (sample)',
+      'line 2',
+      '120.00',
+      en()['gstF5.uncoded.draft'],
+    ].filter((x) => !paper.includes(x)),
+    [],
+    'S4-3: on paper, the heading and each line’s invoice, date, party, line, amount and Draft or Posted'
+  );
+  const leftOff = [
+    en()['gstF5.uncoded.draftWay'],
+    en()['gstF5.uncoded.leftOutPurchase'],
+    en()['gstF5.uncoded.postedWay'],
+    fill(en()['gstF5.uncoded.otherTemplate'], { tax: 'Own 0% (sample)' }),
+  ];
+  t.deepEqual(
+    leftOff.filter((x) => paper.includes(x)),
+    [],
+    'without the way-out sentences or the tax template’s'
+  );
+  t.ok(
+    s
+      .byTest('gst-f5-way-out')
+      .concat(s.byTest('gst-f5-other-template'))
+      .every((n) =>
+        String(n.props.class).split(' ').includes('gst-f5-no-print')
+      ) &&
+      s.byTest('gst-f5-way-out').length === 2 &&
+      s.byTest('gst-f5-other-template').length === 1,
+    'those are marked for the print sheet to hide (.gst-f5-no-print)'
+  );
+  t.ok(
+    leftOff.every((x) => flat(s.one('gst-f5-uncoded')).includes(x)),
+    'on screen they are still said'
+  );
+  t.equal(onPaper(s.one('gst-f5-issues')), '', '“To look at” stays off paper');
+
+  // S4-4: on paper, the tie together.
+  const tie = s.one('gst-f5-tie')!;
+  const badge = s.one('gst-f5-ties')!;
+  const print = fs
+    .readFileSync(SHEET, 'utf8')
+    .split('@media print')[1]
+    .replace(/\/\*[^]*?\*\//g, '');
+  t.ok(
+    String(tie.props.class).split(' ').includes('gst-f5-tie') &&
+      tie.children.some((n) => n.tag === 'h2') &&
+      badge.parent?.tag === 'p' &&
+      badge.parent?.parent === tie,
+    'S4-4: the tie marked (.gst-f5-tie), its heading and its badge’s line in it'
+  );
+  t.ok(
+    /body\.gst-f5-printing \.gst-f5-sheet \.gst-f5-tie \{\s*break-inside: avoid;\s*\}/.test(
+      print
+    ) &&
+      /body\.gst-f5-printing \.gst-f5-sheet \.gst-f5-tie > h2,\s*body\.gst-f5-printing \.gst-f5-sheet \.gst-f5-tie > p,[^{]*\{\s*break-after: avoid;\s*\}/.test(
+        print
+      ),
+    'on paper: no break inside the tie, none after its heading or its badge'
+  );
+  s.unmount();
+
+  // S4-1: no GST number still alone, the period not ended or not.
+  const openNone = await sheet({ ...GST_F5_OPEN, registered: false });
+  t.deepEqual(
+    [
+      !!openNone.one('gst-f5-not-registered'),
+      openNone.one('gst-f5-not-ended'),
+      openNone.one('gst-f5-uncoded-warning'),
+    ],
+    [true, null, null],
+    'S4-1: no GST number: its sentence alone, even in a period not ended with uncoded lines'
+  );
+  openNone.unmount();
+
+  // S4-2: a viewer's draft says the fact; the owner's, the step to take.
+  const wayOf = (m: { byTest: (id: string) => TestNode[] }, status: string) =>
+    flat(
+      allNodes(
+        m
+          .byTest('gst-f5-uncoded-line')
+          .find((n) => n.props['data-status'] === status)!
+      ).find((x) => x.props['data-test'] === 'gst-f5-way-out')
+    );
+  for (const lang of ['en', 'vi'] as const) {
+    const w = words(lang);
+    const posted = `${w['gstF5.uncoded.leftOutPurchase']} ${w['gstF5.uncoded.postedWay']}`;
+    signedIn('viewer', lang);
+    const v = await mountPage(SHEET, {
+      props: { ret: GST_F5_QUARTER },
+      mocks: mocks(() => ({})),
+    });
+    t.deepEqual(
+      [wayOf(v, 'draft'), wayOf(v, 'posted')],
+      [w['gstF5.uncoded.draftFact'], posted],
+      `S4-2 ${lang}: a viewer’s draft: the fact, not a step they can’t take; a posted line as before`
+    );
+    v.unmount();
+    const o = await sheet(GST_F5_QUARTER, lang);
+    t.deepEqual(
+      [wayOf(o, 'draft'), wayOf(o, 'posted')],
+      [w['gstF5.uncoded.draftWay'], posted],
+      `${lang}: the owner’s draft: give the line its code before posting it`
+    );
+    o.unmount();
+  }
+  t.ok(
+    (['en', 'vi', 'pl'] as const).every(
+      (lang) =>
+        words(lang)['gstF5.uncoded.draftFact'] &&
+        words(lang)['gstF5.uncoded.draftFact'] !==
+          words(lang)['gstF5.uncoded.draftWay']
+    ),
+    'the fact said in en, vi and pl'
+  );
+
+  // S4-5 (and S3-2): the CSV from the page's button: Box 8's label with its
+  // direction in the page's words, the figure its sign; Box 4 no books cell.
+  const cases = [
+    ['en', GST_F5_QUARTER, 'payable', '660.91'],
+    ['en', GST_F5_CLAIMABLE, 'claimable', '-330.20'],
+    ['pl', GST_F5_CLAIMABLE, 'claimable', '-330.20'],
+    ['vi', GST_F5_NIL, 'nil', '0.00'],
+  ] as const;
+  for (const [lang, ret, dir, figure] of cases) {
+    asOwner(lang);
+    saved = [];
+    const page = await mountPage(PAGE, {
+      route: '/gst-f5-return?from=2026-02-01&to=2026-04-30',
+      mocks: mocks(answerWith(ret)),
+    });
+    await page.click('csv');
+    const csv = parseCsv(saved[0]?.text ?? '');
+    const box = (n: number) => csv.find((r) => r[0] === String(n));
+    const w = words(lang);
+    t.deepEqual(
+      [saved.length, box(8)?.slice(1, 3), box(4)?.[3], box(1)?.[3]],
+      [
+        1,
+        [
+          `${lang === 'en' ? GST_F5_BOX_LABELS[8] : w['gstF5.box.8']} (${
+            w[`gstF5.box8.${dir}`]
+          })`,
+          figure,
+        ],
+        '',
+        ret.boxes[0].exact,
+      ],
+      `S4-5 ${lang}, ${dir}: Box 8’s label says its direction as the page does, the figure keeps its sign; Box 4’s books cell empty (S3-2)`
+    );
+    page.unmount();
+  }
+  saved = [];
+  asOwner();
   t.end();
 });
 

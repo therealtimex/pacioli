@@ -155,6 +155,8 @@ function csv(): Promise<string | undefined> {
     inBooks: t('gstF5.csv.inBooks'),
     notFromBooks: t('gstF5.notFromBooks'),
     labelOf: (b) => boxLabel(b, session.lang, t),
+    // Box 8's direction, the sheet's words (Product/UX S4-5 on SG7).
+    box8Direction: t(`gstF5.box8.${r.box8Direction}`),
   }));
 }
 /** The browser's print, of the return only (GstF5Sheet's print sheet). */

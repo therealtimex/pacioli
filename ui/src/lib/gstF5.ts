@@ -273,7 +273,9 @@ export function gstF5RefusalKey(err: unknown): string | null {
  * The state line (Product/UX's sketch): the first that applies, between
  * the picker and the boxes. `notRegistered` shows no boxes, tie, Print or
  * CSV; `notEnded` and `uncoded` show the boxes under them. The two
- * refusals are the page's (there is no return to read them from).
+ * refusals are the page's (there is no return to read them from). A period
+ * not ended with uncoded lines shows the uncoded warning under it too
+ * (GstF5Sheet; Product/UX S4-1 on SG7).
  */
 export type GstF5State = 'notRegistered' | 'notEnded' | 'uncoded' | null;
 
@@ -286,6 +288,14 @@ export function gstF5State(r: GstF5Return): GstF5State {
 
 /** The boxes Pacioli fills with whole dollars, the books' cents beside. */
 export const WHOLE_DOLLAR_BOXES: readonly number[] = [1, 2, 3, 4, 5, 13];
+
+/**
+ * The boxes shown with their figure only, never the books' amount (on the
+ * page, on paper and in the CSV): Box 4 is the sum of the entered Boxes 1
+ * to 3, so "2,034 from 2,035.06" would read as a rounding error
+ * (Product/UX S3-2 on SG7).
+ */
+export const FIGURE_ONLY_BOXES: readonly number[] = [4];
 
 /** A box's own words in vi and pl (IRAS's English label is the view's). */
 export const boxKey = (box: number) => `gstF5.box.${box}`;
@@ -331,6 +341,11 @@ export interface GstF5CsvWords {
   notFromBooks: string;
   /** A box's label as the table shows it. */
   labelOf: (b: GstF5Box) => string;
+  /**
+   * Box 8's direction in words, as the page shows it beside the figure;
+   * null when it shows none (Product/UX S4-5 on SG7).
+   */
+  box8Direction: string | null;
 }
 
 /**
@@ -338,7 +353,8 @@ export interface GstF5CsvWords {
  * first when it applies, then box, label, figure to enter and the amount
  * in the books. Figures are the view's own strings, plain ("-" if
  * negative, never the screen's "−", no grouping); a box not from the books
- * says so where the figure would be.
+ * says so where the figure would be. Box 8's label carries its direction in
+ * words, the figure its sign; Box 4 has no amount in the books (S3-2).
  */
 export function gstF5Csv(r: GstF5Return, words: GstF5CsvWords): string {
   const rows: string[][] = [
@@ -346,9 +362,11 @@ export function gstF5Csv(r: GstF5Return, words: GstF5CsvWords): string {
     [words.box, words.label, words.toEnter, words.inBooks],
     ...r.boxes.map((b) => [
       String(b.box),
-      words.labelOf(b),
+      b.box === 8 && b.fromBooks && words.box8Direction
+        ? `${words.labelOf(b)} (${words.box8Direction})`
+        : words.labelOf(b),
       b.fromBooks ? b.toEnter ?? '' : words.notFromBooks,
-      b.fromBooks ? b.exact ?? '' : '',
+      b.fromBooks && !FIGURE_ONLY_BOXES.includes(b.box) ? b.exact ?? '' : '',
     ]),
   ];
   return `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;

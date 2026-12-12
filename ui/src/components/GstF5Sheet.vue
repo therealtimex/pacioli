@@ -6,10 +6,12 @@
  * - the state line first, the first that applies: no GST registration
  *   number (the sentence alone, nothing under it), a period not ended (the
  *   boxes under it), lines with no GST code (a warning with the count, a
- *   jump to the list);
+ *   jump to the list); a period not ended with uncoded lines shows both,
+ *   the period first (Product/UX S4-1 on SG7);
  * - the 21 boxes in one table in IRAS's order: the box number and label,
  *   then the one figure to type; boxes in whole dollars with the books'
- *   exact amount muted under it; Box 8's direction in words, its figure
+ *   exact amount muted under it (not Box 4, the sum of Boxes 1 to 3:
+ *   Product/UX S3-2 on SG7); Box 8's direction in words, its figure
  *   without a sign; the boxes not from the books muted in their rows,
  *   explained once above the table. Below 480 px each box is a card, its
  *   number and label above the figure;
@@ -19,7 +21,9 @@
  * - the other issues, in the page's words.
  * The sheet computes no figure: every one is the view's, formatted only.
  * On paper (the page's Print) the preview sentence and the period head it,
- * and the uncoded lines, the issues and the controls are left off.
+ * and the issues and the controls are left off. The uncoded lines print
+ * without their way-out words (Product/UX S4-3 on SG7), and the tie is kept
+ * on one page (S4-4).
  */
 import { computed } from 'vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
@@ -30,6 +34,7 @@ import { focusAfter } from '../lib/focusHeading';
 import { pack } from '../locales';
 import {
   boxLabel,
+  FIGURE_ONLY_BOXES,
   gstF5State,
   LINE_ISSUES,
   unsigned,
@@ -37,6 +42,7 @@ import {
   type GstF5Box,
   type GstF5Issue,
   type GstF5Return,
+  type GstF5UncodedLine,
 } from '../lib/gstF5';
 import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
@@ -45,6 +51,15 @@ import Card from './ui/Card.vue';
 const props = defineProps<{ ret: GstF5Return }>();
 
 const state = computed(() => gstF5State(props.ret));
+/**
+ * The uncoded warning: its own state, and under a period not ended too,
+ * the period first (Product/UX S4-1 on SG7); never without a GST number.
+ */
+const uncodedWarning = computed(
+  () =>
+    state.value === 'uncoded' ||
+    (state.value === 'notEnded' && props.ret.uncodedLines.length > 0)
+);
 const money = (v: string | null | undefined) =>
   amt(v ?? '0', props.ret.currency);
 const labelOf = (b: GstF5Box) => boxLabel(b, session.lang, t);
@@ -60,8 +75,12 @@ function figure(b: GstF5Box): string {
   // Box 8: its direction is said in words beside it, never as a sign.
   return money(b.box === 8 ? unsigned(b.toEnter) : b.toEnter);
 }
+/** The books' amount under a whole-dollar figure; none under Box 4 (S3-2). */
 const booksLine = (b: GstF5Box) =>
-  b.fromBooks && b.exact !== null && WHOLE_DOLLAR_BOXES.includes(b.box)
+  b.fromBooks &&
+  b.exact !== null &&
+  WHOLE_DOLLAR_BOXES.includes(b.box) &&
+  !FIGURE_ONLY_BOXES.includes(b.box)
     ? t('gstF5.fromBooks', { amount: money(b.exact) })
     : '';
 const direction = computed(() =>
@@ -155,6 +174,23 @@ async function toUncoded() {
   await focusAfter('#gst-f5-uncoded');
 }
 const isSale = (schemaName: string) => schemaName === 'SalesInvoice';
+/**
+ * An uncoded line's way out. Here, not in the template: no `{{ … }}` reads
+ * a schema name (testApprovalUi's guard). A viewer's draft says the fact,
+ * not a step only the owner takes (Product/UX S4-2 on SG7).
+ */
+function wayOut(l: GstF5UncodedLine): string {
+  if (l.status === 'draft')
+    return isOwnerSignIn()
+      ? t('gstF5.uncoded.draftWay')
+      : t('gstF5.uncoded.draftFact');
+  return [
+    isSale(l.schemaName)
+      ? t('gstF5.uncoded.leftOutSale')
+      : t('gstF5.uncoded.leftOutPurchase'),
+    t('gstF5.uncoded.postedWay'),
+  ].join(' ');
+}
 </script>
 
 <template>
@@ -164,7 +200,8 @@ const isSale = (schemaName: string) => schemaName === 'SalesInvoice';
       <p class="font-semibold">{{ t('gstF5.title') }} · {{ dates }}</p>
     </header>
 
-    <!-- The state line: the first that applies. -->
+    <!-- The state line: the first that applies; a period not ended and
+         uncoded lines both (Product/UX S4-1 on SG7). -->
     <Alert
       v-if="state === 'notRegistered'"
       tone="warn"
@@ -184,10 +221,7 @@ const isSale = (schemaName: string) => schemaName === 'SalesInvoice';
       data-test="gst-f5-not-ended"
       >{{ t('gstF5.state.notEnded', { date: ret.period.toDate }) }}</Alert
     >
-    <Alert
-      v-else-if="state === 'uncoded'"
-      tone="warn"
-      data-test="gst-f5-uncoded-warning"
+    <Alert v-if="uncodedWarning" tone="warn" data-test="gst-f5-uncoded-warning"
       >{{ tn('gstF5.state.uncoded', ret.uncodedLines.length) }}
       <button
         type="button"
@@ -265,7 +299,7 @@ const isSale = (schemaName: string) => schemaName === 'SalesInvoice';
         </Card>
       </section>
 
-      <section class="space-y-2" data-test="gst-f5-tie">
+      <section class="gst-f5-tie space-y-2" data-test="gst-f5-tie">
         <h2 class="text-lg font-semibold">{{ t('gstF5.tieTitle') }}</h2>
         <p class="text-sm text-text-muted">{{ t('gstF5.tieIntro') }}</p>
         <p class="flex flex-wrap items-center gap-2 text-sm">
@@ -388,9 +422,10 @@ const isSale = (schemaName: string) => schemaName === 'SalesInvoice';
         </div>
       </section>
 
+      <!-- On paper too, without the way-out words (Product/UX S4-3 on SG7). -->
       <section
         v-if="ret.uncodedLines.length"
-        class="gst-f5-no-print space-y-2"
+        class="space-y-2"
         data-test="gst-f5-uncoded"
       >
         <h2 id="gst-f5-uncoded" class="text-lg font-semibold">
@@ -429,20 +464,15 @@ const isSale = (schemaName: string) => schemaName === 'SalesInvoice';
                 }}</Badge
               >
             </p>
-            <p v-if="l.tax" class="text-text-muted wrap-anywhere">
+            <p
+              v-if="l.tax"
+              class="gst-f5-no-print text-text-muted wrap-anywhere"
+              data-test="gst-f5-other-template"
+            >
               {{ t('gstF5.uncoded.otherTemplate', { tax: l.tax }) }}
             </p>
-            <p data-test="gst-f5-way-out">
-              {{
-                l.status === 'draft'
-                  ? t('gstF5.uncoded.draftWay')
-                  : [
-                      isSale(l.schemaName)
-                        ? t('gstF5.uncoded.leftOutSale')
-                        : t('gstF5.uncoded.leftOutPurchase'),
-                      t('gstF5.uncoded.postedWay'),
-                    ].join(' ')
-              }}
+            <p class="gst-f5-no-print" data-test="gst-f5-way-out">
+              {{ wayOut(l) }}
             </p>
           </li>
         </ul>
@@ -509,8 +539,9 @@ const isSale = (schemaName: string) => schemaName === 'SalesInvoice';
   display: none;
 }
 /* Print: the browser's, the return alone (the preview sentence, the
-   period, the state line, the boxes and the tie), without the app around
-   it, the page's controls, the uncoded lines or the issues. */
+   period, the state line, the boxes, the tie and the uncoded lines),
+   without the app around it, the page's controls, the uncoded lines' way
+   out (Product/UX S4-3 on SG7) or the issues. */
 @media print {
   body.gst-f5-printing * {
     visibility: hidden;
@@ -533,6 +564,16 @@ const isSale = (schemaName: string) => schemaName === 'SalesInvoice';
   }
   body.gst-f5-printing .gst-f5-sheet tr {
     break-inside: avoid;
+  }
+  /* The tie on one page, its heading and badge with its table
+     (Product/UX S4-4 on SG7). */
+  body.gst-f5-printing .gst-f5-sheet .gst-f5-tie {
+    break-inside: avoid;
+  }
+  body.gst-f5-printing .gst-f5-sheet .gst-f5-tie > h2,
+  body.gst-f5-printing .gst-f5-sheet .gst-f5-tie > p,
+  body.gst-f5-printing .gst-f5-sheet .gst-f5-tie h3 {
+    break-after: avoid;
   }
 }
 </style>

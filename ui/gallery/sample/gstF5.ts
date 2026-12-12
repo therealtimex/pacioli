@@ -29,10 +29,10 @@ export const GST_F5_BOX_LABELS: Record<number, string> = {
   15: 'Did you operate an electronic marketplace to supply remote services subject to GST on behalf of third-party suppliers?',
   16: 'Are you a redeliverer or electronic marketplace operator supplying imported Low-Value Goods on behalf of third-party suppliers?',
   17: 'Did you supply imported Low-Value Goods that is subject to GST?',
-  18: 'Import GST Deferment Scheme (IGDS)',
-  19: 'Import GST Deferment Scheme (IGDS)',
-  20: 'Import GST Deferment Scheme (IGDS)',
-  21: 'Import GST Deferment Scheme (IGDS)',
+  18: 'Net GST per box 8 above',
+  19: 'Deferred import GST payable',
+  20: 'Total tax to be paid to or claimed from IRAS',
+  21: 'Total value of goods imported under this scheme',
 };
 
 /** The boxes Pacioli fills from the books. */
@@ -237,7 +237,10 @@ export const GST_F5_NIL: GstF5Return = {
   box8Direction: 'nil',
 };
 
-/** The quarter in progress, with an uncoded line too: the period comes first. */
+/**
+ * The quarter in progress, with uncoded lines too: the period comes first,
+ * the uncoded warning under it (Product/UX S4-1 on SG7).
+ */
 export const GST_F5_OPEN: GstF5Return = {
   ...GST_F5_QUARTER,
   period: { fromDate: '2026-11-01', toDate: '2027-01-31', ended: false },
