@@ -141,6 +141,31 @@ export async function makeTranslator(
   input: TranslationInput,
   from: string
 ): Promise<Translator> {
+  // core2 r180 (verifier-2's r177 S3-1; Product/UX words-core2-r180):
+  // B02-DN and B03-DN are annual, their comparative a year earlier, so they
+  // are translated for a whole fiscal year only.
+  if (def.kind === 'period') {
+    const fromDate = args.fromDate ?? '';
+    const toDate = args.toDate ?? '';
+    const fy = await fiscalYearOf(fyo, fromDate);
+    if (fromDate !== fy.start || toDate !== fy.end)
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `${def.id.replace(
+          /^VN-/,
+          ''
+        )} in VND is for a whole fiscal year, and ${fromDate} – ${toDate} is only part of the fiscal year ${
+          fy.start
+        } – ${
+          fy.end
+        }. Give that year's dates, or leave translation out to read the period in ${from}.`,
+        {
+          field: 'translation',
+          reason: 'TRANSLATION_NOT_WHOLE_YEAR',
+          fiscalYear: { fromDate: fy.start, toDate: fy.end },
+        }
+      );
+  }
   if (def.id === 'VN-B03-DN')
     return cashFlowTranslator(fyo, def, args, input, from);
   const p = (v: string | number) => fyo.pesa(v);
