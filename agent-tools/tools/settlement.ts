@@ -36,6 +36,8 @@ import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { DraftLine, createDraftJournalEntry } from './imports';
 import { resolveParty } from './journal';
+import { remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 const INVOICE_SCHEMAS = ['SalesInvoice', 'PurchaseInvoice'] as const;
 
@@ -354,11 +356,20 @@ export const createDraftSettlementTool: WriteTool = {
       entryType: 'Journal Entry',
       referenceNumber: args.referenceNumber ?? null,
       referenceDate: null,
-      userRemark:
-        args.userRemark ??
-        `Settles ${settles.map((x) => x.name).join(', ')} from the amount on ${
-          party.name
-        }'s account`,
+      // Task lr1: the remark in the company's language; en1: and its
+      // English copy. The agent's own remark is passed through.
+      ...(args.userRemark != null
+        ? { userRemark: args.userRemark }
+        : remarkPair(fyo, (language) =>
+            language === 'en'
+              ? `Settles ${settles
+                  .map((x) => x.name)
+                  .join(', ')} from the amount on ${party.name}'s account`
+              : REMARK_WORDS.settlement[language](
+                  settles.map((x) => x.name).join(', '),
+                  String(party.name)
+                )
+          )),
       lines,
     });
     await call.attach(JOURNAL_ENTRY, name);

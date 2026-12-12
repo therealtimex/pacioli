@@ -14,6 +14,7 @@ import {
 import { Doc } from 'fyo/model/doc';
 import {
   Action,
+  ChangeArg,
   DefaultMap,
   FiltersMap,
   FormulaMap,
@@ -58,6 +59,23 @@ export class JournalEntry extends Transactional {
   accounts?: Doc[];
   /** Pacioli (Spike 04 r2 item 10): set on a revaluation draft. */
   revaluationBasis?: string;
+  /**
+   * Task en1: Pacioli's English copy of the remark it wrote, for a company
+   * whose remark language isn't en. userRemark stays the record.
+   */
+  remarkEn?: string | null;
+
+  /**
+   * Task en1 (lead Q2): an edited userRemark clears the English copy, so the
+   * copy never says something the record doesn't. A writer that sets both
+   * sets userRemark first, then remarkEn.
+   */
+  async change(ch: ChangeArg) {
+    await super.change(ch);
+    if (ch.changed === 'userRemark' && this.remarkEn) {
+      this.remarkEn = null;
+    }
+  }
 
   /**
    * #103 (agent-dev's r185 ask): a run's accrual or net-pay draft can be

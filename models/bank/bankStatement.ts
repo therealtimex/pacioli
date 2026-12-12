@@ -69,6 +69,8 @@ import { storedCalendarDateToDate, toCalendarDate } from 'utils/dates';
 import { BankCsvMapping, ParsedBankLine, parseBankCsv } from './csv';
 import { BankError } from './errors';
 import { inDbTransaction } from 'models/dbTransaction';
+import { remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 export const MATCH_WINDOW_DAYS = 3;
 
@@ -1453,7 +1455,15 @@ async function draftJournalEntry(
     date: line.date,
     referenceNumber: line.reference || line.name,
     referenceDate: line.date,
-    userRemark: line.description || `Bank line ${line.name}`,
+    // Task lr1: the remark in the company's language; en1: and its English
+    // copy. The bank's own description is passed through, single.
+    ...(line.description
+      ? { userRemark: line.description }
+      : remarkPair(fyo, (language) =>
+          language === 'en'
+            ? `Bank line ${line.name}`
+            : REMARK_WORDS.bankLine[language](line.name)
+        )),
   };
 
   if (!line.currency) {

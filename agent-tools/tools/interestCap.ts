@@ -17,10 +17,21 @@
  * excess). A base of 0 or below: cap 0 (the lead's call, H-111-2).
  * A preview: **no figure on the form moves**; where the excess goes on
  * 03/TNDN is the accountant's (H-111-2).
+ *
+ * Task fx111 (#111 follow-up): the exchange differences Pacioli posted
+ * itself on the ticked accounts are left out of the interest, and shown as
+ * their own rows: the generated line of a foreign-currency journal entry
+ * (`isExchangeDifference`, set by the core only) and a revaluation's lines
+ * (`revaluationBasis` on the entry, set by revalueForeignCurrencyAccounts
+ * only). Lines of submitted, not cancelled entries dated in the year. One
+ * entered by hand can't be told from interest: it still counts.
+ * A foreign-currency loan's difference is left out too, pending the
+ * accountant (Q-FX-1).
  */
 import type { Fyo } from 'fyo';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { ModelNameEnum } from 'models/types';
+import { ledgerDateToISO } from '../money';
 import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
 import { fieldError } from '../errors';
 import { taxMoney as money } from './taxLedger';
@@ -40,6 +51,10 @@ export const INTEREST_CAP_HELP =
   'Not for credit institutions, insurers, or ODA and preferential government loans.';
 export const INTEREST_CAP_TICK =
   'Tick the accounts that hold loan interest above to see the cap.';
+export const exchangeLeftOutNote = (entries: number) =>
+  `Exchange differences Pacioli posted on payments, transfers and revaluations (${entries} ${
+    entries === 1 ? 'entry' : 'entries'
+  }) are left out: they aren't interest. One on a foreign-currency loan may count as interest: ask your accountant.`;
 
 /** Whether the company has recorded a related party (#111 P2). */
 export async function hasRelatedParty(fyo: Fyo): Promise<boolean> {
@@ -89,6 +104,66 @@ async function under(
   return rows.filter((r) => counted.has(String(r.accountNumber ?? '')));
 }
 
+/**
+ * fx111: Pacioli's own exchange differences in [from, to] on the accounts
+ * numbered `numbers`, signed as `side` reads them (expense: debit − credit;
+ * income: credit − debit), and the entries they're on.
+ */
+async function ownExchangeDifferences(
+  fyo: Fyo,
+  numbers: string[],
+  side: 'expense' | 'income',
+  from: string,
+  to: string
+): Promise<{ amount: Units; entries: Set<string> }> {
+  const entries = new Set<string>();
+  if (!numbers.length) return { amount: ZERO, entries };
+  const accounts = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name'],
+      filters: { accountNumber: ['in', numbers] },
+    })) as { name: string }[]
+  ).map((a) => a.name);
+  if (!accounts.length) return { amount: ZERO, entries };
+  type Line = {
+    parent: string;
+    debit?: unknown;
+    credit?: unknown;
+    isExchangeDifference?: unknown;
+  };
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent', 'debit', 'credit', 'isExchangeDifference'],
+    filters: { account: ['in', accounts] },
+  })) as Line[];
+  const parents = [...new Set(lines.map((l) => String(l.parent)))];
+  // Each posted entry in the year: whether it's a revaluation.
+  const revaluation = new Map<string, boolean>();
+  for (let i = 0; i < parents.length; i += 500) {
+    for (const e of (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+      fields: ['name', 'date', 'revaluationBasis'],
+      filters: {
+        name: ['in', parents.slice(i, i + 500)],
+        submitted: true,
+        cancelled: false,
+      },
+    })) as { name: string; date: unknown; revaluationBasis?: unknown }[]) {
+      const d = ledgerDateToISO(e.date) ?? '';
+      if (d < from || d > to) continue;
+      revaluation.set(e.name, !!e.revaluationBasis);
+    }
+  }
+  let amount = ZERO;
+  for (const l of lines) {
+    const isRevaluation = revaluation.get(String(l.parent));
+    if (isRevaluation === undefined) continue; // a draft, cancelled, or another year
+    if (!isRevaluation && !l.isExchangeDifference) continue;
+    const net = u(l.debit) - u(l.credit);
+    amount += side === 'expense' ? net : -net;
+    entries.add(String(l.parent));
+  }
+  return { amount, entries };
+}
+
 export interface InterestCapBlock {
   title: string;
   why: string;
@@ -98,6 +173,13 @@ export interface InterestCapBlock {
   rows?: { id: string; label: string; value: string; accounts?: string[] }[];
   over?: string;
   note?: string;
+  /**
+   * fx111: the exchange differences Pacioli posted itself on the ticked
+   * accounts, left out of the interest; only when some were found.
+   */
+  exchangeDifferences?: { losses: string; gains: string; entries: string[] };
+  /** fx111: says what was left out, and the foreign-currency loan case. */
+  exchangeNote?: string;
   /** Always: the form's figures don't apply the cap. */
   formUnchanged: true;
 }
@@ -107,6 +189,9 @@ export async function interestCapBlock(
   args: {
     tb: TbRow[];
     profit: Units;
+    /** fx111: the year, for Pacioli's own exchange differences. */
+    from?: string;
+    to?: string;
     interestAccounts?: string[];
     interestIncomeAccounts?: string[];
   }
@@ -138,14 +223,26 @@ export async function interestCapBlock(
   );
   if (!expenseCodes.length) return { ...head, prompt: INTEREST_CAP_TICK };
 
-  const expense = expenseRows.reduce(
+  const expenseTotal = expenseRows.reduce(
     (a, r) => a + u(r.debit) - u(r.credit),
     ZERO
   );
-  const income = incomeRows.reduce(
+  const incomeTotal = incomeRows.reduce(
     (a, r) => a + u(r.credit) - u(r.debit),
     ZERO
   );
+  const list = (rows: TbRow[]) => rows.map((r) => String(r.accountNumber));
+  const own = async (rows: TbRow[], side: 'expense' | 'income') =>
+    args.from && args.to
+      ? ownExchangeDifferences(fyo, list(rows), side, args.from, args.to)
+      : { amount: ZERO, entries: new Set<string>() };
+  const losses = await own(expenseRows, 'expense');
+  const gains = await own(incomeRows, 'income');
+  const expense = expenseTotal - losses.amount;
+  const income = incomeTotal - gains.amount;
+  const leftOutEntries = [
+    ...new Set([...losses.entries, ...gains.entries]),
+  ].sort();
   const net = expense - income;
   // Depreciation: the year's credits to 214 (accumulated depreciation).
   const depreciationRows = args.tb.filter((r) =>
@@ -155,7 +252,6 @@ export async function interestCapBlock(
   const base = args.profit + net + depreciation;
   const cap = base > ZERO ? roundHalfAwayFromZero((base * 3n) / 10n, 0) : ZERO;
   const over = net > cap ? net - cap : ZERO;
-  const list = (rows: TbRow[]) => rows.map((r) => String(r.accountNumber));
 
   let note: string;
   if (over > ZERO)
@@ -176,12 +272,40 @@ export async function interestCapBlock(
         label: 'Net profit from business activities',
         value: money(args.profit),
       },
+      ...(losses.amount !== ZERO
+        ? [
+            {
+              id: 'interestAccountsTotal',
+              label: 'On the ticked 635 accounts',
+              value: money(expenseTotal),
+            },
+            {
+              id: 'exchangeLosses',
+              label: 'less exchange losses Pacioli posted',
+              value: money(losses.amount),
+            },
+          ]
+        : []),
       {
         id: 'interestExpense',
         label: 'Interest expense',
         value: money(expense),
         accounts: list(expenseRows),
       },
+      ...(gains.amount !== ZERO
+        ? [
+            {
+              id: 'interestIncomeAccountsTotal',
+              label: 'On the ticked 515 accounts',
+              value: money(incomeTotal),
+            },
+            {
+              id: 'exchangeGains',
+              label: 'less exchange gains Pacioli posted',
+              value: money(gains.amount),
+            },
+          ]
+        : []),
       {
         id: 'interestIncome',
         label: 'less interest income from deposits and loans',
@@ -205,5 +329,15 @@ export async function interestCapBlock(
     ],
     over: money(over),
     note,
+    ...(leftOutEntries.length
+      ? {
+          exchangeDifferences: {
+            losses: money(losses.amount),
+            gains: money(gains.amount),
+            entries: leftOutEntries,
+          },
+          exchangeNote: exchangeLeftOutNote(leftOutEntries.length),
+        }
+      : {}),
   };
 }
