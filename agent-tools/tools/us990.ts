@@ -36,6 +36,7 @@ import {
   DUES_DEFAULT_ACCOUNT,
   FORM_990_ASSUMES,
   FORM_990_PREVIEW_NOTE,
+  FORM_990PF_RETURN,
   FORM_990_THRESHOLDS,
   fromCents,
   mayGoOnLine1b,
@@ -49,6 +50,11 @@ import {
   YearReceipts,
 } from 'regional/forms/us990';
 import { US_NONPROFIT } from 'models/statements/packWords';
+import {
+  FOUNDATION_NOT_COVERED,
+  organizationTypeOn,
+  PRIVATE_FOUNDATION,
+} from 'models/organizationType';
 import { evaluateForm } from '../forms/engine';
 import { formAccountNumbers } from '../forms/validate';
 import { AgentToolError, fieldError } from '../errors';
@@ -247,6 +253,14 @@ export interface Form990Summary {
   returnType: string;
   reasons: string[];
   mayInstead: string[];
+  /** #105-1: the year is a private foundation's (it files 990-PF). */
+  privateFoundation: boolean;
+  /** #105-1 (Product/UX words-105 A4): above the Form 990 lines. */
+  formLinesNote: string | null;
+  /** #105-1 (Product/UX words-105 A5): what isn't covered, said once. */
+  notCovered: string | null;
+  /** #105-1: where the 990-PF answer comes from. */
+  foundationSource?: { source: string; checkedOn: string };
   assumes: readonly string[];
   threshold: typeof FORM_990_THRESHOLDS[number] | null;
   thresholds: typeof FORM_990_THRESHOLDS;
@@ -627,13 +641,48 @@ export async function form990Summary(
     { date: range.toDate, periodStart: range.fromDate },
   ]);
   const assets = toCents(moneyToString(bs.columns[0].totalAsset));
-  const decision = decideReturn({
+  let decision: {
+    returnType: string;
+    reasons: string[];
+    mayInstead: string[];
+    threshold: typeof FORM_990_THRESHOLDS[number] | null;
+  } = decideReturn({
     fiscalYear: year,
     grossReceipts: thisYear?.amount ?? thisYearBooks,
     grossReceiptsComplete: !!thisYear,
     totalAssets: assets,
     normally,
   });
+  // #105-1: a private foundation's year (the type, dated, on the year's
+  // first and last days) files Form 990-PF, whatever the tests say; the
+  // Form 990 lines are kept for reference. A change of type is held to a
+  // fiscal year's start, so a year is one or the other; one that isn't is
+  // the preparer's question, never decided here.
+  const foundation = [
+    (await organizationTypeOn(fyo, range.fromDate)) === PRIVATE_FOUNDATION,
+    (await organizationTypeOn(fyo, range.toDate)) === PRIVATE_FOUNDATION,
+  ];
+  const privateFoundation = foundation[0] && foundation[1];
+  if (privateFoundation)
+    decision = {
+      returnType: FORM_990PF_RETURN.returnType,
+      reasons: [FORM_990PF_RETURN.reason],
+      mayInstead: [],
+      threshold: null,
+    };
+  else if (foundation[0] || foundation[1])
+    decision = {
+      returnType: 'undetermined',
+      reasons: [
+        `The organization is a private foundation on ${
+          foundation[0] ? range.fromDate : range.toDate
+        } but not on ${
+          foundation[0] ? range.toDate : range.fromDate
+        }, so ${year} isn't wholly a private foundation's year: which return covers it is a question for your US preparer.`,
+      ],
+      mayInstead: [],
+      threshold: null,
+    };
   const currency = String(fyo.singles.SystemSettings?.currency ?? '');
   const yr = (x: YearReceipts) => ({
     fiscalYear: String(x.fiscalYear),
@@ -706,7 +755,18 @@ export async function form990Summary(
     returnType: decision.returnType,
     reasons: decision.reasons,
     mayInstead: decision.mayInstead,
-    assumes: FORM_990_ASSUMES,
+    privateFoundation,
+    formLinesNote: privateFoundation ? FORM_990PF_RETURN.formLinesNote : null,
+    notCovered: privateFoundation ? FOUNDATION_NOT_COVERED : null,
+    assumes: privateFoundation ? FORM_990PF_RETURN.assumes : FORM_990_ASSUMES,
+    ...(privateFoundation
+      ? {
+          foundationSource: {
+            source: FORM_990PF_RETURN.source,
+            checkedOn: FORM_990PF_RETURN.checkedOn,
+          },
+        }
+      : {}),
     threshold: decision.threshold,
     thresholds: FORM_990_THRESHOLDS,
     partVIII: await partVIIIOf(ctx, range, onLine1b, thisYearBooks),
@@ -741,6 +801,14 @@ export function form990Csv(r: Form990Summary): string {
       ? [
           ['thresholdSource', r.threshold.source],
           ['thresholdCheckedOn', r.threshold.checkedOn],
+        ]
+      : []),
+    ...(r.formLinesNote ? [['formLinesNote', r.formLinesNote]] : []),
+    ...(r.notCovered ? [['notCovered', r.notCovered]] : []),
+    ...(r.foundationSource
+      ? [
+          ['foundationSource', r.foundationSource.source],
+          ['foundationCheckedOn', r.foundationSource.checkedOn],
         ]
       : []),
     ...r.assumes.map((a) => ['assumes', a]),
@@ -802,7 +870,7 @@ export function form990Csv(r: Form990Summary): string {
 export const getForm990Summary: ReadTool = {
   name: 'get_form_990_summary',
   kind: 'read',
-  description: `United States nonprofits (#94, preview): which Form 990 return the organization files for a fiscal year, and why. Only for a company set up with the US nonprofit chart (reportingPack "us-nonprofit"; BUSINESS_RULE_VIOLATION, details.reason FORM_990_NOT_A_NONPROFIT, otherwise). \`grossReceipts\`: the year's income, every income account, closing entries left out (the books net no cost into income, so nothing is subtracted). \`normally\`: the "normally $50,000 or less" test, by the organization's age from \`firstTaxYear\`: its first year alone (75,000), its first two years averaged (60,000), or the three years ending with this one averaged (50,000); each year from the books when wholly in them, else from \`statedGrossReceipts\` (refused for a year in the books); a year nobody has is listed in \`missing\`, never taken as zero, and \`fromKnownYearsOnly\` says what the years it has would give, labelled as not the test. This year, when not wholly in the books nor stated, is a floor (source "books-floor"): if the years with it are already over the limit, the test is decided over (\`onFloor\`), so not 990-N. In the third tax year, unless \`firstTaxYearShort\` is false, the two-year rule is run too (\`ageQuestion\`): Appendix B goes by age and doesn't say on which date it counts, so when the rules differ the answer is "undetermined", the preparer's question, with both results. \`totalAssets\` at the year's end. \`returnType\`: "990" when gross receipts reach 200,000; else "990-N" when normally within the limit, whatever the assets (at total assets of 500,000 or more \`mayInstead\` is only "990"); else "990" at total assets of 500,000 or more, "990-EZ" under (on a floor: while the whole year stays under 200,000); "undetermined" when the test lacks a year or firstTaxYear, or its rule is the preparer's question; with \`reasons\`, \`mayInstead\` (a bigger return it may file), \`assumes\` (not a private foundation, a supporting organization, a church) and the dated \`threshold\` row used (\`thresholds\`: the whole table, with source and checkedOn). Amounts are decimal strings in dollars. \`partVIII\`: Part VIII (Statement of Revenue, column A) by line, from the form US-990-PVIII by account number (4320 on 1c, 4140 on 1e, 4130 also on the 1g memo, 4210/4220 on 2, 43xx but 4320/4340 on 8a with 81xx–83xx on 8b, 4340 on 9a with 84xx on 9b, 49xx on 3 and 11), each line with its accounts, \`none\` with why for a line the pack can't fill, \`unmapped\` income accounts, and \`check\` (line GR = 12 + 8b + 9b against grossReceipts). Membership dues (4220) are on line 2; \`duesOnLine1b\` names accounts whose dues are contributions, for line 1b. \`partIX\`: Part IX by line with columns total, program (5xxx), management (6xxx) and fundraising (7xxx), \`unmappedToLine\` (on 24e), \`notInPartIX\` (event, gaming and stock costs, exchange differences, with where they go) and \`check\` against the year's expenses; \`requiredFor: ["990"]\`. ${FORM_990_PREVIEW_NOTE} format "csv": the summary as key,value rows, the preview line first, then Part VIII and Part IX rows.`,
+  description: `United States nonprofits (#94, preview): which Form 990 return the organization files for a fiscal year, and why. Only for a company set up with the US nonprofit chart (reportingPack "us-nonprofit"; BUSINESS_RULE_VIOLATION, details.reason FORM_990_NOT_A_NONPROFIT, otherwise). \`grossReceipts\`: the year's income, every income account, closing entries left out (the books net no cost into income, so nothing is subtracted). \`normally\`: the "normally $50,000 or less" test, by the organization's age from \`firstTaxYear\`: its first year alone (75,000), its first two years averaged (60,000), or the three years ending with this one averaged (50,000); each year from the books when wholly in them, else from \`statedGrossReceipts\` (refused for a year in the books); a year nobody has is listed in \`missing\`, never taken as zero, and \`fromKnownYearsOnly\` says what the years it has would give, labelled as not the test. This year, when not wholly in the books nor stated, is a floor (source "books-floor"): if the years with it are already over the limit, the test is decided over (\`onFloor\`), so not 990-N. In the third tax year, unless \`firstTaxYearShort\` is false, the two-year rule is run too (\`ageQuestion\`): Appendix B goes by age and doesn't say on which date it counts, so when the rules differ the answer is "undetermined", the preparer's question, with both results. \`totalAssets\` at the year's end. \`returnType\`: "990" when gross receipts reach 200,000; else "990-N" when normally within the limit, whatever the assets (at total assets of 500,000 or more \`mayInstead\` is only "990"); else "990" at total assets of 500,000 or more, "990-EZ" under (on a floor: while the whole year stays under 200,000); "undetermined" when the test lacks a year or firstTaxYear, or its rule is the preparer's question; with \`reasons\`, \`mayInstead\` (a bigger return it may file), \`assumes\` (not a private foundation, a supporting organization, a church) and the dated \`threshold\` row used (\`thresholds\`: the whole table, with source and checkedOn). #105-1: for a year the company is a private foundation (organizationType "private-foundation" on the year's first and last days), \`returnType\` is "990-PF" whatever its size (\`privateFoundation\` true, \`threshold\` null, \`foundationSource\`), \`formLinesNote\` says the Form 990 lines are kept for reference, and \`notCovered\` names the foundations Pacioli doesn't cover; a year that is a foundation's on one of those days only is "undetermined". Amounts are decimal strings in dollars. \`partVIII\`: Part VIII (Statement of Revenue, column A) by line, from the form US-990-PVIII by account number (4320 on 1c, 4140 on 1e, 4130 also on the 1g memo, 4210/4220 on 2, 43xx but 4320/4340 on 8a with 81xx–83xx on 8b, 4340 on 9a with 84xx on 9b, 49xx on 3 and 11), each line with its accounts, \`none\` with why for a line the pack can't fill, \`unmapped\` income accounts, and \`check\` (line GR = 12 + 8b + 9b against grossReceipts). Membership dues (4220) are on line 2; \`duesOnLine1b\` names accounts whose dues are contributions, for line 1b. \`partIX\`: Part IX by line with columns total, program (5xxx), management (6xxx) and fundraising (7xxx), \`unmappedToLine\` (on 24e), \`notInPartIX\` (event, gaming and stock costs, exchange differences, with where they go) and \`check\` against the year's expenses; \`requiredFor: ["990"]\`. ${FORM_990_PREVIEW_NOTE} format "csv": the summary as key,value rows, the preview line first, then Part VIII and Part IX rows.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await form990Summary(ctx, args);

@@ -576,7 +576,12 @@ async function send() {
           >
             {{ t(ownNote, { name: draftedBy ?? '' }) }}
           </p>
-          <p class="whitespace-pre-wrap break-words">
+          <!-- ui r180: decided elsewhere, this reason was never sent. -->
+          <p
+            v-if="!decidedElsewhere"
+            class="whitespace-pre-wrap break-words"
+            data-test="confirm-reason"
+          >
             {{ t('decide.confirmReason', { reason: input?.reason ?? '' }) }}
           </p>
           <Alert

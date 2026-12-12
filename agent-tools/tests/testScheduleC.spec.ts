@@ -516,7 +516,9 @@ test('the schema field takes exactly the table’s account lines and outside', (
     'core-dev S4-2: hidden on the account form (set by set_account_schedule_c_line only)'
   );
   t.deepEqual(
-    usAccount.fields[0].options.map((o) => o.value),
+    // #105-4: a field without options (form990pfInvestmentShare) widens
+    // the JSON's inferred type, so this one's options are asserted.
+    usAccount.fields[0].options!.map((o) => o.value),
     ['', ...SCHEDULE_C_LINE_VALUES],
     'Account.scheduleCLine: empty (the default), each account line, outside'
   );

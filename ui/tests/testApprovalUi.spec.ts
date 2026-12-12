@@ -1617,8 +1617,21 @@ test('ui #2 #3 #4: the statements, as the views give them', async (t) => {
   );
   t.equal(
     csvFileName('general-ledger', '2026-01-01', '', '131 - Phải thu'),
-    'general-ledger_2026-01-01_131-Ph-i-thu.csv',
-    'only plain characters'
+    'general-ledger_2026-01-01_131-Phai-thu.csv',
+    'only plain characters, letters keeping their base (ui r180)'
+  );
+  t.deepEqual(
+    [
+      csvFileName('party-statement', '2026-01-01', 'Khách Mẫu An Bình'),
+      csvFileName('general-ledger', 'Đồng Đức đường'),
+      csvFileName('general-ledger', 'Łódź (sample)'),
+    ],
+    [
+      'party-statement_2026-01-01_Khach-Mau-An-Binh.csv',
+      'general-ledger_Dong-Duc-duong.csv',
+      'general-ledger_odz-sample.csv',
+    ],
+    'ui r180 (verifier-2 r105 S4-1): vi marks and đ/Đ fold; a letter with no base (Ł) still goes, as before'
   );
 
   // The pages, mounted with these views (#58; was: the pages read as text):

@@ -246,6 +246,11 @@ function changesOf(rows: Row[]) {
  * The settings as tools r152b/r153 answer, with state: the rows, the stated
  * figures; `refuse` throws one refusal on the next write.
  */
+/** ui r180: the company's parties for the suggestions, and what was asked. */
+const COMPANY_PARTIES = ['Alex Sample', 'Customer Sample Co', 'Morgan Sample'];
+const partyAsks: string[] = [];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 function server(
   sent: Any[],
   o: {
@@ -291,6 +296,18 @@ function server(
   });
   const api = {
     approvalSettings: async () => ({ settings: settings() }),
+    // ui r180: the company's parties, as ?parties= gives them.
+    partyNames: async (_tk: string, text: string) => {
+      partyAsks.push(text);
+      const want = text.trim().toLowerCase();
+      return {
+        settings: settings(),
+        parties: {
+          names: COMPANY_PARTIES.filter((n) => n.toLowerCase().includes(want)),
+          truncated: false,
+        },
+      };
+    },
     approverActions: async () => ({ actions: [] }),
     setApprovalSettings: async (_tk: string, body: Any) => {
       sent.push(body);
@@ -1416,6 +1433,100 @@ test('ui r156 13 (r156b, verifier-2 S4-1, Product/UX S4-1): Withdraw says the au
       flat(page.one('s-corp-record')).startsWith('Nowa zmiana'),
       'pl: the open form is headed "Nowa zmiana"'
     );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r180 1 (Product/UX r156 S3-3): the shareholder fields suggest the company’s parties as the owner types, after a pause; the card’s own names first; a late answer dropped', async (t) => {
+  const { mergeNames, partySuggester, PARTY_SUGGEST_WAIT_MS } = await import(
+    '../src/lib/partySuggest'
+  );
+  t.deepEqual(
+    mergeNames(
+      ['Morgan Sample', 'Jo Sample'],
+      ['Alex Sample', 'Morgan Sample', '']
+    ),
+    ['Morgan Sample', 'Jo Sample', 'Alex Sample'],
+    'own first, each once, no empty'
+  );
+  // a late answer for older text is dropped
+  const answers: Record<string, () => void> = {};
+  const s = partySuggester(
+    (text) =>
+      new Promise<string[]>((resolve) => {
+        answers[text] = () => resolve([`for ${text}`]);
+      }),
+    0
+  );
+  s.ask('a');
+  await sleep(5);
+  s.ask('al');
+  await sleep(5);
+  answers.al();
+  await sleep(1);
+  answers.a();
+  await sleep(1);
+  t.deepEqual(
+    s.names.value,
+    ['for al'],
+    'the older answer, arriving last, dropped'
+  );
+  s.ask('x');
+  s.stop();
+  await sleep(5);
+  t.notOk('x' in answers, 'stopped: nothing read');
+  const inFlight = partySuggester(
+    (text) =>
+      new Promise<string[]>((resolve) => {
+        answers[`late ${text}`] = () => resolve([`for ${text}`]);
+      }),
+    0
+  );
+  inFlight.ask('m');
+  await sleep(5);
+  inFlight.stop();
+  answers['late m']();
+  await sleep(1);
+  t.deepEqual(
+    inFlight.names.value,
+    [],
+    'stopped while a read is out (the card closed): its answer is dropped'
+  );
+  const failing = partySuggester(async () => {
+    throw new Error('offline');
+  }, 0);
+  failing.ask('a');
+  await sleep(5);
+  t.deepEqual(failing.names.value, [], 'a failed read: no suggestions');
+
+  signIn('en');
+  partyAsks.length = 0;
+  const { mocks } = server([]);
+  const page = await settingsPage(mocks);
+  try {
+    await opened(page, 'record');
+    fill(page.one('s-corp-party'), 'Sam');
+    fill(page.one('s-corp-party'), 'Samp');
+    t.deepEqual(partyAsks, [], 'nothing asked before the pause');
+    await sleep(PARTY_SUGGEST_WAIT_MS + 60);
+    await settle(4);
+    const options = allNodes(page.root)
+      .filter((n) => n.tag === 'datalist' && n.props.id === 's-corp-parties')
+      .flatMap((d) => allNodes(d).filter((n) => n.tag === 'option'))
+      .map((n) => n.props.value);
+    t.deepEqual(partyAsks, ['Samp'], 'one read, for the text after the pause');
+    t.ok(
+      ['Alex Sample', 'Customer Sample Co'].every((n) => options.includes(n)),
+      'parties the card never named are offered'
+    );
+    t.ok(
+      options.indexOf('Alex Sample') > 0 &&
+        options.indexOf('Alex Sample') > options.indexOf(options[0]),
+      'after the card’s own names'
+    );
+    t.equal(new Set(options).size, options.length, 'each once');
   } finally {
     page.unmount();
   }

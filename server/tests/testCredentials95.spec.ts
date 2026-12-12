@@ -389,6 +389,8 @@ const VIEWER_ALLOWED = new Set([
     // task 99 v2 (lead's decision, 2026-12-09): the Form 990 and
     // Schedule C previews read like the other tax pages.
     'form-990-summary',
+    // #105-4 (tools): a private foundation's excise tax, as the 990's.
+    'form-990pf-excise-tax',
     'schedule-c-summary',
     // #102 part 2 (core2 r139e, lead): the Form 1120 summary, as Schedule C's.
     'form-1120-summary',

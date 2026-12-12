@@ -216,11 +216,18 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
     >
 
     <template v-if="view.data.value">
-      <Alert
-        v-if="!methods.length"
-        tone="info"
-        data-test="card-clearing-none"
-        >{{ t('cardClearing.none') }}</Alert
+      <!-- ui r180 (the bookkeeper's v0.4.13 S4): Settings is a link for the
+           owner, as on the never-on alert (ui r156c). -->
+      <Alert v-if="!methods.length" tone="info" data-test="card-clearing-none"
+        >{{ t('cardClearing.settings.noMethods') }}
+        {{ t('cardClearing.turnOn') }}
+        <RouterLink
+          v-if="isOwnerSignIn()"
+          to="/settings?focus=card-clearing"
+          class="link"
+          data-test="card-clearing-settings-link"
+          >{{ t('cardClearing.inSettings') }}</RouterLink
+        ><template v-else> {{ t('cardClearing.inSettings') }}</template></Alert
       >
       <div v-else class="flex flex-wrap items-end gap-3">
         <div v-if="methods.length > 1" class="space-y-1">

@@ -236,8 +236,7 @@ const CASES: [string, Record<string, unknown>][] = [
 async function digest(
   fyo: Fyo,
   without: string[] = [],
-  // #104 P1: columns left out (a column every row holds null in).
-  dropColumns: Record<string, string[]> = {}
+  withoutColumns: string[] = []
 ): Promise<string> {
   const tables = Object.values(fyo.schemaMap)
     .filter((s) => s && !s.isSingle && !s.isAbstract)
@@ -263,8 +262,8 @@ async function digest(
           if (
             k !== 'created' &&
             k !== 'modified' &&
-            !(k === 'name' && 'parent' in r) &&
-            !dropColumns[table]?.includes(k)
+            !withoutColumns.includes(k) &&
+            !(k === 'name' && 'parent' in r)
           )
             o[k] = r[k];
         return JSON.stringify(o);
@@ -297,24 +296,39 @@ const GATE_R115: Record<string, string> = {
 };
 
 /**
- * core r133 (#104 P1) adds the Fund table and Account.fund: on these five
- * companies the table is empty and the column null on every account, so
- * GATE and GATE_R115 hold with both left out, and these are the digests
- * with them.
+ * tools 105-4 (#105) adds Account.form990pfInvestmentShare (the US
+ * regional schema), 0 at setup: only the two US digests move, by that
+ * column. GATE and GATE_R115 still hold with it left out, and these are
+ * the digests with it.
  */
+const NEW_COLUMNS_105_4 = ['form990pfInvestmentShare'];
+const GATE_105_4: Record<string, string> = {
+  ...GATE_R115,
+  'us-standard': '8a3e45a131fd219b',
+  'us-nonprofit': 'c8c0fbf3a99dfc5f',
+};
+
+/**
+ * core r133 (#104 P1a) adds the Fund table and Account.fund: on these five
+ * companies the table is empty and the column null on every account, so
+ * every gate above holds with both left out (checked below), and these
+ * are the digests with them.
+ */
+const P1A_TABLES = ['Fund'];
+const P1A_COLUMNS = ['fund'];
 const GATE_R133: Record<string, string> = {
-  'us-standard': '706a058b67056aac',
-  'us-nonprofit': 'ae25e8d7c339eab8',
+  'us-standard': 'd9f06a55d75de645',
+  'us-nonprofit': 'fff16c5e093bbc7e',
   'vn-tt133': 'e0a6ad5d9204820f',
   'vn-tt99': '2420142b8785459b',
   india: '0288d923c37c5127',
 };
-const R133 = { Account: ['fund'] };
 
 test('the gate: five companies, byte for byte as before the change', async (t) => {
   const got: Record<string, string> = {};
-  const r115: Record<string, string> = {};
   const before: Record<string, string> = {};
+  const r115: Record<string, string> = {};
+  const r105_4: Record<string, string> = {};
   const funded: string[] = [];
   for (const [id, extra] of CASES) {
     const fyo = getTestFyo();
@@ -327,19 +341,24 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     } as NewCompanyOptions);
     await setupInstance(':memory:', options, fyo);
     got[id] = await digest(fyo);
-    r115[id] = await digest(fyo, ['Fund'], R133);
-    before[id] = await digest(fyo, ['PartnerShare', 'Fund'], R133);
+    r105_4[id] = await digest(fyo, P1A_TABLES, P1A_COLUMNS);
+    before[id] = await digest(
+      fyo,
+      ['PartnerShare', ...P1A_TABLES],
+      [...NEW_COLUMNS_105_4, ...P1A_COLUMNS]
+    );
+    r115[id] = await digest(fyo, P1A_TABLES, [
+      ...NEW_COLUMNS_105_4,
+      ...P1A_COLUMNS,
+    ]);
     for (const r of (await fyo.db.getAllRaw('Account', {
       fields: ['name', 'fund'],
     })) as { name: string; fund: unknown }[])
       if (r.fund != null) funded.push(`${id}: ${r.name}`);
-    funded.push(
-      ...(
-        (await fyo.db.getAllRaw('Fund', { fields: ['name'] })) as {
-          name: string;
-        }[]
-      ).map((f) => `${id}: fund ${f.name}`)
-    );
+    for (const f of (await fyo.db.getAllRaw('Fund', {
+      fields: ['name'],
+    })) as { name: string }[])
+      funded.push(`${id}: fund ${f.name}`);
     await fyo.close();
   }
   t.deepEqual(
@@ -349,14 +368,19 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       before
     )})`
   );
-  t.deepEqual(funded, [], 'no fund and no account fund on these five (r133)');
   t.deepEqual(
     r115,
     GATE_R115,
-    `as recorded at r115, the r133 table and column left out (${JSON.stringify(
-      r115
+    `as recorded at r115, 105-4's column left out (${JSON.stringify(r115)})`
+  );
+  t.deepEqual(
+    r105_4,
+    GATE_105_4,
+    `as recorded at 105-4, the r133 table and column left out (${JSON.stringify(
+      r105_4
     )})`
   );
+  t.deepEqual(funded, [], 'no fund and no account fund on these five (r133)');
   t.deepEqual(got, GATE_R133, `as recorded (${JSON.stringify(got)})`);
   t.end();
 });

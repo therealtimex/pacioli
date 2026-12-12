@@ -13,9 +13,10 @@
  * Every write is the owner's, with a reason, recorded. With `owner` false
  * the card shows no forms, as a guard (only the owner opens Settings).
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
+import { mergeNames, partySuggester } from '../lib/partySuggest';
 import { ownerAct } from '../lib/companies';
 import { day, num, today as todayIso } from '../lib/format';
 import type { PartnersSettings } from '../lib/api';
@@ -84,6 +85,15 @@ const latest = computed(() => latestFrom(props.partners));
 /** Product/UX S3-1: with no partners yet, there is nothing to change. */
 const first = computed(() => !today.value.length && !changes.value.length);
 const names = computed(() => namesOf(props.partners));
+/**
+ * ui r180 (Product/UX r156 S3-3): the company's parties too, as the owner
+ * types a name (lib/partySuggest); the card's own names first.
+ */
+const found = partySuggester(
+  async (text) => (await api.partyNames(token(), text)).parties?.names ?? []
+);
+onBeforeUnmount(found.stop);
+const suggested = computed(() => mergeNames(names.value, found.names.value));
 const pct = (h: number) =>
   t('sCorp.shareholders.pct', { percent: num(h / 100) });
 const shown = (server: string) =>
@@ -534,7 +544,7 @@ watch(
           }}</HelpText>
         </div>
         <datalist id="partners-names">
-          <option v-for="n in names" :key="n" :value="n" />
+          <option v-for="n in suggested" :key="n" :value="n" />
         </datalist>
         <ul class="space-y-3">
           <li
@@ -551,6 +561,7 @@ watch(
                 :id="`partners-party-${i}`"
                 v-model="r.party"
                 list="partners-names"
+                @update:model-value="(v: string) => found.ask(v)"
                 autocomplete="off"
                 :aria-invalid="tried && !!issues[i]?.party"
                 aria-describedby="partners-party-help"

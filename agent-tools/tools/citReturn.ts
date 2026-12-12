@@ -256,7 +256,7 @@ export const getCitReturnTool: ReadTool = {
   input: citReturn,
   async run(ctx, args: CitReturnArgs) {
     const { fyo } = ctx;
-    await requireVietnam(fyo);
+    await requireVietnam(fyo, 'The CIT return (03/TNDN)');
     // agent r187: A1 is line 50 of the company's own income statement:
     // B02-DNN (Circular 133), or B02-DN for a Circular 99 company (tt99,
     // core2 r123). Any other type is refused, as get_statutory_form

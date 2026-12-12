@@ -36,8 +36,10 @@ import { seedHoaFunds } from 'models/fund/funds';
 import { US_HOA } from 'models/statements/packWords';
 import {
   ORGANIZATION_TYPE_FIELD,
+  PRIVATE_FOUNDATION,
   setupOrganizationType,
 } from 'models/organizationType';
+import { ensureFoundationAccounts } from 'models/foundation/accounts';
 import { SetupWizardOptions } from './types';
 import { withDbTransaction } from 'models/dbTransaction';
 
@@ -110,6 +112,9 @@ async function storeOrganizationType(
       type
     );
   }
+  // #105-1: a private foundation's own accounts, beside the nonprofit
+  // chart's (models/foundation/accounts.ts).
+  if (type === PRIVATE_FOUNDATION) await ensureFoundationAccounts(fyo);
 }
 
 async function createDefaultEntries(fyo: Fyo) {

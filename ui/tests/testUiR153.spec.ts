@@ -519,6 +519,9 @@ async function rejectOnB(m: Page) {
   await settle();
   await m.click('reject');
   await until(() => m.byTest('confirm-send').length > 0);
+  // ui r180: before sending, the dialog says the reason it will send.
+  if (!m.text('confirm-reason').includes('Wrong month (sample)'))
+    throw new Error('ui r180: the confirm dialog lost its reason line');
   await m.click('confirm-send');
   await until(() => m.byTest('confirm-error').length > 0);
 }
@@ -576,6 +579,11 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
         ],
         [0, 0, 1],
         'one button: Show the decision (no Yes, reject left)'
+      );
+      t.equal(
+        m.byTest('confirm-reason').length,
+        0,
+        'ui r180: no “your reason” line: it was never sent'
       );
       t.equal(
         m.text('show-decision'),

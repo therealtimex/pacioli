@@ -43,6 +43,8 @@ export type ConfigAuditKind =
   | 'ProjectChanged'
   // #91: donor acknowledgments.
   | 'AccountContributionChanged'
+  // #105-4: the part of an expense counted as an investment expense.
+  | 'AccountInvestmentShareChanged'
   // #99: an account's Schedule C line.
   | 'AccountScheduleCLineChanged'
   | 'AccountForm1120LineChanged'

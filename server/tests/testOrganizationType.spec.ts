@@ -66,8 +66,10 @@ const US_TYPES = [
   'partnership',
   's-corp',
   'c-corp',
-  'nonprofit',
   'hoa',
+  'nonprofit',
+  // #105-1: the private foundation, on the nonprofit chart, shared.
+  'private-foundation',
 ];
 /** The types with a pack today, and the chart each gets. */
 const WITH_PACK: Record<string, string> = {
@@ -87,6 +89,8 @@ const WITH_PACK: Record<string, string> = {
   // #104 P0; before nonprofit, which the pack check below takes as the last.
   hoa: US_HOA_CHART,
   nonprofit: US_NONPROFIT_CHART,
+  // #105-1: the private foundation shares the nonprofit chart.
+  'private-foundation': US_NONPROFIT_CHART,
 };
 /** The types without one, and the issue that brings it. */
 const PACK_ISSUE: Record<string, number> = {

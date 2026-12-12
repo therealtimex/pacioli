@@ -102,7 +102,7 @@ export const getPitFinalisationTool: ReadTool = {
   input,
   async run(ctx, args: Args) {
     const { fyo } = ctx;
-    await requireVietnam(fyo);
+    await requireVietnam(fyo, 'The PIT finalization 05/QTT-TNCN');
     const year = args.year;
     if (year < PIT_FINALISATION_FIRST_YEAR)
       throw new AgentToolError(

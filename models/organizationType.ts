@@ -12,7 +12,7 @@
  *   Standard chart, as c-corp, which the chart still reads as), partnership
  *   (#100), s-corp (#101: the Standard chart, shared), c-corp (today's
  *   Standard chart; #102 adds the 1120), nonprofit (the US nonprofit
- *   chart, #89).
+ *   chart, #89), private-foundation (#105: the nonprofit chart, shared).
  * - Other countries: none (null).
  *
  * The type decides the chart. A type whose pack hasn't landed is refused,
@@ -42,6 +42,18 @@ import {
 } from 'models/statements/packWords';
 
 export const ORGANIZATION_TYPE_FIELD = 'organizationType';
+
+/**
+ * #105: a US private foundation (a non-operating one: it files Form 990-PF,
+ * pays the excise tax on net investment income and makes the minimum
+ * distribution). Private operating foundations, exempt operating
+ * foundations and section 4947(a)(1) trusts aren't covered.
+ */
+export const PRIVATE_FOUNDATION = 'private-foundation';
+
+/** Product/UX words-105 A5: the one place the gap is said. */
+export const FOUNDATION_NOT_COVERED =
+  'Not covered yet: private operating foundations, exempt operating foundations, and charitable trusts treated as foundations. For those, work with your US preparer.';
 
 /** #110: the Circular 99/2025 chart's pack id (fixtures/verified/vn-tt99.json). */
 export const VN_TT99 = 'vn-tt99';
@@ -171,13 +183,6 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
     issue: null,
   },
   {
-    value: 'nonprofit',
-    label: 'Nonprofit',
-    countryCode: 'us',
-    chart: US_NONPROFIT,
-    issue: null,
-  },
-  {
     value: 'hoa',
     label: 'Homeowners or condo association (HOA)',
     countryCode: 'us',
@@ -186,6 +191,26 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
     // posted, as the nonprofit's.
     chart: US_HOA,
     issue: null,
+  },
+  {
+    value: 'nonprofit',
+    label: 'Nonprofit',
+    countryCode: 'us',
+    chart: US_NONPROFIT,
+    issue: null,
+  },
+  {
+    value: PRIVATE_FOUNDATION,
+    label: 'Private foundation (files Form 990-PF)',
+    countryCode: 'us',
+    // #105-1 (tools-dev, plan-105.md §1): the nonprofit chart, shared, so
+    // a nonprofit chart with no stored type still reads as nonprofit; the
+    // foundation's own accounts are made when it becomes one
+    // (models/foundation/accounts.ts). Into or out of it from a fiscal
+    // year's start (agent-tools/organizationType.ts).
+    chart: US_NONPROFIT,
+    issue: null,
+    sharesChart: true,
   },
 ];
 

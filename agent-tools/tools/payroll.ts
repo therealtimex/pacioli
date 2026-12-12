@@ -101,8 +101,12 @@ const calcInput = s.object({
 });
 type CalcArgs = InferShape<typeof calcInput.shape>;
 
-/** Vietnamese books only: the rules are in VND. */
-export async function requireVietnam(fyo: Fyo) {
+/**
+ * Vietnamese books only: the rules are in VND. core2 r175 (Product/UX
+ * words-core2-r175 Q2): a return names itself (`subject`, as its page
+ * does); payroll keeps its own sentence.
+ */
+export async function requireVietnam(fyo: Fyo, subject?: string) {
   const country = (await fyo.getValue('AccountingSettings', 'country')) as
     | string
     | undefined;
@@ -110,9 +114,15 @@ export async function requireVietnam(fyo: Fyo) {
   if (country !== 'Vietnam' || currency !== 'VND') {
     throw fieldError(
       'region',
-      `Vietnamese payroll needs a company in Vietnam keeping its books in VND; this one is ${
-        country ?? 'unknown'
-      }, ${currency}`,
+      !subject
+        ? `Vietnamese payroll needs a company in Vietnam keeping its books in VND; this one is ${
+            country ?? 'unknown'
+          }, ${currency}`
+        : country !== 'Vietnam'
+        ? `${subject} is for a company in Vietnam; this company is in ${
+            country ?? 'an unknown country'
+          }.`
+        : `${subject} is in VND, and this company keeps its books in ${currency}. Pacioli doesn't prepare it from ${currency} books yet: that needs each document's amount in VND.`,
       'BUSINESS_RULE_VIOLATION'
     );
   }

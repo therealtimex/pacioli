@@ -44,6 +44,7 @@
  */
 import type { Fyo } from 'fyo';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { getVatInvoiceList, VatListResult } from 'reports/vn/vatInvoiceList';
 import { INPUT_VAT_ACCOUNT, OUTPUT_VAT_ACCOUNT } from 'regional/vn';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
@@ -339,7 +340,7 @@ export const getVatReturnTool: ReadTool = {
   name: 'get_vat_return',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the VAT return 01/GTGT (deduction method, Circular 89/2026/TT-BTC form, periods from 2026-07) for a month ("YYYY-MM") or a quarter ("YYYY-Qn"), read-only, from the VAT lists (get_vat_invoice_list) and the ledger. `indicators` by the form\'s numbers, each with its Vietnamese label and value: [21] nothing bought or sold; [22] carried forward in (carriedForwardIn, else the ledger: 1331 less 33311 the day before, when more than zero); [23]/[24] purchases and their VAT (every purchase invoice; the VAT is what was posted to 1331); [25] deductible = [24] (the books carry input VAT on 1331 only when deducted); [26] KCT sales; [29] 0%; [30]/[31] 5%; [32]/[33] 10% and 8% (8% with its reduced tax: the form has no 8% line; basis "secondary", parts apart in `reducedRate`); [32a] KKKNT; [27], [28], [34], [35], [36] by the printed formulas; [37], [38], [39a], [40b], [42] as stated, else 0; [40a]/[40] payable or [41]/[43] to carry forward. `notFilled` names what the books don\'t tell ([23a]/[24a] imports, [32b], [34a], and any of [37]/[38]/[39a]/[40b] not stated). `ledger` ties [28] to 33311 and [24] to 1331 over the period, leaving out entries that only settle VAT (offset with 1331, payment from bank or cash; listed) and naming each other entry as a difference (`ties` false). `fctContractors` (agent r186, optional, as get_fct_return’s `contractors`): their VAT withheld goes into [23] (get_fct_return’s (7)) and [24]/[25] ((9)) in the month withheld, `ofWhichFct` on those lines and `fctInput` (basis "secondary": Circular 89/2026’s notes on it are unread; deductible with the payment voucher), and their entries’ 33311 is left out of the [28] tie (`ledger.fct`); FCT_VAT_NOT_ON_1331 when their entries’ 1331 isn’t that VAT, FCT_UNDECIDED for a contractor not yet decided. `issues`: sales with no VAT category (left out of every line). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese TT133 companies only (BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_NOT_VIETNAM_TT133, otherwise); a period before 2026-07: BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the VAT return 01/GTGT (deduction method, Circular 89/2026/TT-BTC form, periods from 2026-07) for a month ("YYYY-MM") or a quarter ("YYYY-Qn"), read-only, from the VAT lists (get_vat_invoice_list) and the ledger. `indicators` by the form\'s numbers, each with its Vietnamese label and value: [21] nothing bought or sold; [22] carried forward in (carriedForwardIn, else the ledger: 1331 less 33311 the day before, when more than zero); [23]/[24] purchases and their VAT (every purchase invoice; the VAT is what was posted to 1331); [25] deductible = [24] (the books carry input VAT on 1331 only when deducted); [26] KCT sales; [29] 0%; [30]/[31] 5%; [32]/[33] 10% and 8% (8% with its reduced tax: the form has no 8% line; basis "secondary", parts apart in `reducedRate`); [32a] KKKNT; [27], [28], [34], [35], [36] by the printed formulas; [37], [38], [39a], [40b], [42] as stated, else 0; [40a]/[40] payable or [41]/[43] to carry forward. `notFilled` names what the books don\'t tell ([23a]/[24a] imports, [32b], [34a], and any of [37]/[38]/[39a]/[40b] not stated). `ledger` ties [28] to 33311 and [24] to 1331 over the period, leaving out entries that only settle VAT (offset with 1331, payment from bank or cash; listed) and naming each other entry as a difference (`ties` false). `fctContractors` (agent r186, optional, as get_fct_return’s `contractors`): their VAT withheld goes into [23] (get_fct_return’s (7)) and [24]/[25] ((9)) in the month withheld, `ofWhichFct` on those lines and `fctInput` (basis "secondary": Circular 89/2026’s notes on it are unread; deductible with the payment voucher), and their entries’ 33311 is left out of the [28] tie (`ledger.fct`); FCT_VAT_NOT_ON_1331 when their entries’ 1331 isn’t that VAT, FCT_UNDECIDED for a contractor not yet decided. `issues`: sales with no VAT category (left out of every line). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese TT133 companies only (BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_NOT_VIETNAM_TT133, otherwise); books kept in another currency than VND: BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_NOT_VND (core2 r175, #111); a period before 2026-07: BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_FORM_NOT_VERIFIED.',
   input: vatReturnInput,
   async run(ctx, args: VatReturnArgs) {
     const { fyo } = ctx;
@@ -357,6 +358,19 @@ export const getVatReturnTool: ReadTool = {
         {
           field: 'period',
           reason: 'VAT_RETURN_NOT_VIETNAM_TT133',
+          preview: VAT_RETURN_PREVIEW_NOTE,
+        }
+      );
+    // core2 r175 (#111 P0; Product/UX words-core2-r175): the form is in VND; books kept in another
+    // currency (Circular 99 Art. 4) would put their figures on it as đồng.
+    const currency = companyCurrency(fyo);
+    if (currency !== 'VND')
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `The VAT return 01/GTGT is in VND, and this company keeps its books in ${currency}. Pacioli doesn't prepare it from ${currency} books yet: that needs each document's amount in VND.`,
+        {
+          field: 'period',
+          reason: 'VAT_RETURN_NOT_VND',
           preview: VAT_RETURN_PREVIEW_NOTE,
         }
       );

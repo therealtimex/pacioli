@@ -154,10 +154,15 @@
 # testRestrictedInvoice169b (#90, restricted sales-invoice lines, core2 r169b); 428 with
 # testInvoiceRestriction219 (#90, a sales line's restriction by tool, agent r219); 429 with
 # testCreditNoteSplit220 (#90, a credit note's restricted part by amount, agent r220); 430 with
-# testRefusalCodes222 (codes for the sales-invoice line refusals, agent r222).
+# testRefusalCodes222 (codes for the sales-invoice line refusals, agent r222); 431 with
+# testVnNotVnd175 (#111 P0, returns refuse books not in VND, core2 r175); 432 with
+# testFoundation105 (#105-1, the private-foundation type, tools r181); 433 with
+# testVnTranslate176 (#111 P1, B01/B02-DN in VND from USD books, core2 r176b); 435 with
+# testUsHoa104 (#104 P0, the HOA type and chart, core r132); 436 with
+# testHoaFunds104 (#104 P1a, funds, core r133).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=430
+MIN_SPEC_FILES=436
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
