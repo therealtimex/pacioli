@@ -601,7 +601,6 @@ const PENDING: Record<string, string> = {
   'SignedPosting.vue': 'A2–A3 (review and decide)',
   'TokenWhere.vue': 'A2–A3 (review and decide)',
   'OrderConfirmCard.vue': 'A4 (payment, cancel, order)',
-  'DocumentContent.vue': 'D1 (#69 document)',
   'DocumentLine.vue': 'D1 (#69 document)',
   'SettlesList.vue': 'D1 (#69 document)',
   'StockLinksCard.vue': 'D1 (#69 document)',
