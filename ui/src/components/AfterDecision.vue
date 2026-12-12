@@ -26,6 +26,8 @@ const props = defineProps<{
   documents: number;
   effectiveStatus: string;
   draftedBy?: string | null;
+  /** ui r187: approved, but it can't post as it stands (vatWrongSide). */
+  cantPost?: boolean;
   /** The decision was already recorded (a replay): said after the line. */
   replayed?: boolean;
   /**
@@ -52,6 +54,7 @@ const line = computed(() => {
           documents: props.documents,
           effectiveStatus: props.effectiveStatus,
           draftedBy: props.draftedBy,
+          cantPost: props.cantPost,
         })
       : '';
   return posting ? `${who} · ${posting}` : who;
