@@ -9,6 +9,11 @@
  * 2026, or a fiscal year not from 1 January, is said in words without a
  * read. The preview sentence is always on top; Print and CSV as the VAT
  * return.
+ *
+ * ui r188 (issue 111 P3, core2 r184): a company with related parties
+ * also ticks the accounts that hold loan interest (635) and the interest
+ * it earned (515), for the interest cap's block. The lists show once a
+ * read says the company has related parties, or the address names some.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -128,10 +133,14 @@ const otherCodes = computed(() =>
     (c) => !(chart.data.value ?? []).some((a) => a.accountNumber === c)
   )
 );
-function toggleAccount(code: string, on: boolean) {
-  const now = form.value.nonDeductibleAccounts.filter((c) => c !== code);
-  form.value.nonDeductibleAccounts = on ? [...now, code] : now;
-  problems.value = { ...problems.value, nonDeductibleAccounts: undefined };
+type AccountList =
+  | 'nonDeductibleAccounts'
+  | 'interestAccounts'
+  | 'interestIncomeAccounts';
+function toggleAccount(code: string, on: boolean, list: AccountList) {
+  const now = form.value[list].filter((c) => c !== code);
+  form.value[list] = on ? [...now, code] : now;
+  problems.value = { ...problems.value, [list]: undefined };
 }
 
 /**
@@ -182,6 +191,61 @@ const refused = computed(
     (view.data.value && 'refused' in view.data.value
       ? view.data.value.refused
       : '')
+);
+
+/**
+ * ui r188: the interest cap's two lists, 635's accounts and 515's (an
+ * account takes its sub-accounts, as in the view). Shown for a company
+ * the last read gave the block, or when the address names some.
+ */
+const income = useLoad<ExpenseAccount[]>(async () => {
+  const out = await api.view<{ chart: { accounts: ExpenseAccount[] } }>(
+    token(),
+    'accounts',
+    { rootType: 'Income', includeDisabled: 'false' }
+  );
+  return out.chart.accounts.filter((a) => a.accountNumber);
+});
+/** "interestAccounts" → "InterestAccounts", for the list's own key. */
+const cap1 = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+const showInterest = computed(() => {
+  const a = fromAddress();
+  return (
+    !hidden.value &&
+    (!!ret.value?.interestCap ||
+      a.interestAccounts.length > 0 ||
+      a.interestIncomeAccounts.length > 0)
+  );
+});
+watch(
+  showInterest,
+  (on) => {
+    if (on && !income.data.value && !income.loading.value) void income.load();
+  },
+  { immediate: true }
+);
+const interestLists = computed(() =>
+  (
+    [
+      ['interestAccounts', '635', chart],
+      ['interestIncomeAccounts', '515', income],
+    ] as const
+  ).map(([field, parent, from]) => {
+    const accounts = (from.data.value ?? []).filter((a) =>
+      (a.accountNumber ?? '').startsWith(parent)
+    );
+    return {
+      field,
+      parent,
+      loading: from.loading.value && !from.data.value,
+      unread: !!from.error.value,
+      accounts,
+      top: Math.min(...accounts.map((a) => a.level), 0),
+      other: form.value[field].filter(
+        (c) => !accounts.some((a) => a.accountNumber === c)
+      ),
+    };
+  })
 );
 
 /** Check the form; send it to the address (which reads), or say why not. */
@@ -377,7 +441,8 @@ onBeforeUnmount(donePrinting);
               @change="
                 toggleAccount(
                   a.accountNumber ?? '',
-                  ($event.target as HTMLInputElement).checked
+                  ($event.target as HTMLInputElement).checked,
+                  'nonDeductibleAccounts'
                 )
               "
             />
@@ -400,6 +465,93 @@ onBeforeUnmount(donePrinting);
           }}</FieldError
         >
       </fieldset>
+      <!-- ui r188: the interest cap's accounts, B4's way. -->
+      <template v-if="showInterest">
+        <fieldset
+          v-for="l in interestLists"
+          :key="l.field"
+          class="space-y-1 sm:col-span-2"
+          :data-field="l.field"
+          :aria-invalid="!!problems[l.field]"
+          :aria-describedby="`cit-return-${l.field}-help`"
+          :data-test="`cit-return-${l.field}`"
+        >
+          <legend class="text-sm font-medium">
+            {{ t(`citReturn.interest.${l.field}`) }}
+          </legend>
+          <HelpText :id="`cit-return-${l.field}-help`">{{
+            t(`citReturn.interest.${l.field}Help`)
+          }}</HelpText>
+          <p v-if="l.loading" class="text-sm text-text-muted">
+            {{ t('app.loading') }}
+          </p>
+          <p
+            v-else-if="l.unread"
+            class="text-sm text-text-muted"
+            data-test="cit-return-interest-unread"
+          >
+            {{ t('citReturn.accountsUnread') }}
+          </p>
+          <p
+            v-else-if="!l.accounts.length"
+            class="text-sm text-text-muted"
+            data-test="cit-return-interest-none"
+          >
+            {{ t(`citReturn.interest.noAccount${cap1(l.field)}`) }}
+          </p>
+          <div
+            v-else
+            class="max-h-48 overflow-y-auto rounded border border-border p-2"
+          >
+            <label
+              v-for="a in l.accounts"
+              :key="a.name"
+              class="flex items-start gap-2 py-0.5 text-sm"
+              :style="{ paddingInlineStart: `${(a.level - l.top) * 1}rem` }"
+              :data-code="a.accountNumber"
+              data-test="cit-return-interest-account"
+            >
+              <input
+                type="checkbox"
+                class="mt-1"
+                :checked="form[l.field].includes(a.accountNumber ?? '')"
+                @change="
+                  toggleAccount(
+                    a.accountNumber ?? '',
+                    ($event.target as HTMLInputElement).checked,
+                    l.field
+                  )
+                "
+              />
+              <span class="wrap-anywhere">{{ accountWords(a) }}</span>
+            </label>
+          </div>
+          <p
+            v-if="l.accounts.length === 1"
+            class="text-xs text-text-muted"
+            data-test="cit-return-interest-single"
+          >
+            {{
+              t(`citReturn.interest.single${cap1(l.field)}`, {
+                code: l.accounts[0].accountNumber ?? '',
+              })
+            }}
+          </p>
+          <p
+            v-if="l.other.length && !l.loading"
+            class="text-sm"
+            data-test="cit-return-interest-other"
+          >
+            {{ t('citReturn.accountsOther', { list: l.other.join(', ') }) }}
+          </p>
+          <FieldError
+            v-if="problems[l.field]"
+            :field="l.field"
+            data-test="cit-return-interest-problem"
+            >{{ t(problems[l.field] ?? '', { code: refusedCode }) }}</FieldError
+          >
+        </fieldset>
+      </template>
       <div class="space-y-1" data-field="priorYearInQ1">
         <Label for="cit-return-priorYearInQ1">{{
           t('citQuarters.priorYearField')
