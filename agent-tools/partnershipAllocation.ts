@@ -32,9 +32,12 @@ import { fiscalYearRange } from './tools/us990';
 export const PARTNERSHIP_ALLOCATION = 'PartnershipAllocation';
 export const ALLOCATION_METHODS = ['interim-closing', 'proration'] as const;
 export type AllocationMethod = typeof ALLOCATION_METHODS[number];
-/** Where the owner records it, as the preview's words name the place. */
+/**
+ * Where the owner records it, as the preview's words name the place: task
+ * u126 (p123 follow-up 6), the Partners card's own section in Settings.
+ */
 export const ALLOCATION_PLACE =
-  "the approval page's settings (partnershipAllocation)";
+  'Settings, on the Partners card ("Splitting a year when shares change")';
 
 const NOTHING = 'Nothing was saved.';
 const FIELD = 'partnershipAllocation';
