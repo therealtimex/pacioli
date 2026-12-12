@@ -54,6 +54,7 @@ import { assertFormForCompany, readStatutoryForm } from './forms';
 import { getTrialBalance } from './trialBalance';
 import { taxMoney as money } from './taxLedger';
 import { hasRelatedParty, interestCapBlock } from './interestCap';
+import { filingsOf } from 'models/regionalModels/vn/profitRemittance';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -534,6 +535,9 @@ export const getCitReturnTool: ReadTool = {
     const books = { basis: 'books' };
     return {
       ...(interestCap ? { interestCap } : {}),
+      // #111 P5 (core2 r185): the year's filings as the owner recorded them
+      // (settings annualFiling); a missing one is absent.
+      filings: await filingsOf(fyo, String(y)),
       preview: TAX_RETURN_PREVIEW_NOTE,
       form: '03/TNDN',
       year: y,

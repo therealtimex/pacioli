@@ -1,7 +1,9 @@
 import { SchemaStub } from '../../types';
 import AccountingSettings from './AccountingSettings.json';
+import AnnualFiling from './AnnualFiling.json';
 import FixedAsset from './FixedAsset.json';
 import Invoice from './Invoice.json';
+import JournalEntry from './JournalEntry.json';
 import Party from './Party.json';
 import SalesInvoice from './SalesInvoice.json';
 
@@ -12,6 +14,9 @@ import SalesInvoice from './SalesInvoice.json';
  * #114 round 2: a sales invoice's e-invoice snapshot, signed by its approval
  * (models/einvoice/einvoiceBlock.ts).
  * #111 P2: a party's related-party relationship (Decree 132 Art. 5.2).
+ * #111 P5 (core2 r185): a profit remittance's year and notice date on a
+ * journal entry, and the year's filings (AnnualFiling, a whole schema only
+ * a Vietnamese company has).
  * #113 C3: a cooperative's indivisible assets and where they came from.
  */
 export default [
@@ -19,5 +24,7 @@ export default [
   AccountingSettings,
   SalesInvoice,
   Party,
+  JournalEntry,
+  AnnualFiling,
   FixedAsset,
 ] as SchemaStub[];

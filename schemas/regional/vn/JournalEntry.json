@@ -1,0 +1,20 @@
+{
+  "name": "JournalEntry",
+  "fields": [
+    {
+      "fieldname": "profitRemittanceYear",
+      "label": "Profit remittance for",
+      "fieldtype": "Data",
+      "placeholder": "YYYY",
+      "section": "References",
+      "description": "Fill in when this entry remits a year's profit to a foreign investor. It can't be posted until that year is closed and filed, and the tax office has been notified."
+    },
+    {
+      "fieldname": "remittanceNoticeDate",
+      "label": "Tax office notified on",
+      "fieldtype": "Date",
+      "section": "References",
+      "description": "The day the tax office was notified of this remittance. The remittance is dated at least 7 working days later."
+    }
+  ]
+}
