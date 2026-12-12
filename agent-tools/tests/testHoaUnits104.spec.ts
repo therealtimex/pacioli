@@ -211,7 +211,8 @@ test('units and unit owners: shares from 0% to 100%, one owner per date', async 
     [twice?.reason, twice?.message],
     [
       'OWNERS_OUT_OF_ORDER',
-      'Unit 101 has two unit owners from 2026-02-01 (Avery Lane and Jordan Price). Give each a different date. Nothing was saved.',
+      // core r140: Product/UX words-r186b.
+      "Unit 101's owner from 2026-02-01 is already Avery Lane. Pick another date. Nothing was saved.",
     ],
     'OWNERS_OUT_OF_ORDER'
   );
@@ -750,6 +751,236 @@ test('core r138 (#104 P6): the units, a unit ledger and the kind over HTTP', asy
     'POST',
     { action: 'settings' },
     { associationKind: 'condominium' }
+  );
+});
+
+test("core r140 (#104's follow-up): the tie words when the figures don't tie; the owner withdraws a unit's latest owner", async (t) => {
+  // F2: an entry on 1110 that is no invoice and no receipt.
+  const je = async (ref: string, dr: string, cr: string) =>
+    (
+      await write('create_draft_journal_entry', {
+        date: '2026-04-01',
+        referenceNumber: ref,
+        userRemark: `synthetic ${ref}`,
+        lines: [
+          {
+            account: dr,
+            debit: '100.00',
+            ...(dr === acc('1110') ? { party: 'Avery Lane' } : {}),
+          },
+          {
+            account: cr,
+            credit: '100.00',
+            ...(cr === acc('1110') ? { party: 'Avery Lane' } : {}),
+          },
+        ],
+      })
+    ).name as string;
+  await post([
+    {
+      schemaName: 'JournalEntry',
+      name: await je('TIE-1', acc('1110'), acc('4110')),
+    },
+  ]);
+  const off = (await read('get_unit_ledger', { unit: 'Unit 101' })).tie[0];
+  t.deepEqual(
+    [off.ties, off.words],
+    [
+      false,
+      `Units' outstanding 1,250.00 + invoices that name no unit 50.00 − receipts not yet applied 250.00 is 1,050.00, not 1,150.00, the balance of ${acc(
+        '1110'
+      )}: a difference of 100.00. Usually an entry on ${acc(
+        '1110'
+      )} that isn't an invoice or a receipt explains it, such as a journal entry.`,
+    ],
+    "no '=' when the figures don't tie (words-104f F2, Product/UX Q2)"
+  );
+  await post([
+    {
+      schemaName: 'JournalEntry',
+      name: await je('TIE-2', acc('4110'), acc('1110')),
+    },
+  ]);
+  const back = (await read('get_unit_ledger', { unit: 'Unit 101' })).tie[0];
+  t.deepEqual(
+    [back.ties, back.words.includes(' = 1,050.00, the balance of ')],
+    [true, true],
+    'tied again: the words as before'
+  );
+
+  // F1: the owner withdraws Unit 104's latest owner (Jordan Price from
+  // 2026-06-01, recorded by the r138 test).
+  const w = await approvals(
+    fyo,
+    'POST',
+    { id: 'property-units' },
+    { action: 'withdraw', unit: 'Unit 104' }
+  );
+  t.deepEqual(
+    [w.status, w.payload.words, w.payload.withdrawn, w.payload.billedInvoices],
+    [
+      200,
+      "Withdrew Unit 104's owner from 2026-06-01 (Jordan Price). From 2026-06-01 its owner is Avery Lane, as before.",
+      { party: 'Jordan Price', fromDate: '2026-06-01' },
+      [],
+    ],
+    'withdrawn, in words'
+  );
+  const u104 = (
+    await read('list_property_units', { date: '2026-06-01' })
+  ).units.find((u: Any) => u.name === 'Unit 104');
+  t.deepEqual(
+    [u104.unitOwner, u104.unitOwners, u104.withdrawnUnitOwners],
+    [
+      'Avery Lane',
+      [{ party: 'Avery Lane', fromDate: '2026-01-01' }],
+      [{ party: 'Jordan Price', fromDate: '2026-06-01' }],
+    ],
+    'the row stays, marked withdrawn, and is no longer read (Product/UX S4)'
+  );
+  const units = await view(fyo, 'property-units', { date: '2026-06-01' });
+  t.deepEqual(
+    shapeErrors(units.payload.propertyUnits, 'PropertyUnitsAnswer'),
+    [],
+    'the view type has withdrawnUnitOwners'
+  );
+  const again = await approvals(
+    fyo,
+    'POST',
+    { id: 'property-units' },
+    {
+      action: 'owner',
+      unit: 'Unit 104',
+      party: 'Jordan Price',
+      fromDate: '2026-06-01',
+    }
+  );
+  t.equal(again.status, 200, 'the withdrawn date can be recorded again');
+
+  // r110 S4-1: the units form's records carry the owner as the agent id.
+  const notes = (
+    (await fyo.db.getAllRaw('AuditRecord', {
+      fields: ['kind', 'note'],
+      filters: { targetName: 'Unit 104' },
+    })) as { kind: string; note: string }[]
+  ).map((r) => [r.kind, /by human:Owner \(synthetic\):/.test(r.note)]);
+  t.deepEqual(
+    notes.sort(),
+    [
+      ['PropertyUnitAdded', true],
+      ['UnitOwnerRecorded', true],
+      ['UnitOwnerRecorded', true],
+      ['UnitOwnerWithdrawn', true],
+    ],
+    'every units-form write is audited as the owner (core-verify r110 S4-1)'
+  );
+
+  // Q1: posted invoices billed to the withdrawn owner are listed, not refused.
+  const billed = (await fyo.db.getAllRaw('SalesInvoice', {
+    fields: ['name'],
+    filters: { propertyUnit: 'Unit 101', party: 'Avery Lane', submitted: true },
+  })) as { name: string }[];
+  const w101 = await approvals(
+    fyo,
+    'POST',
+    { id: 'property-units' },
+    { action: 'withdraw', unit: 'Unit 101' }
+  );
+  t.deepEqual(
+    [w101.status, w101.payload.billedInvoices, w101.payload.words],
+    [
+      200,
+      billed.map((r) => r.name),
+      `Withdrew Unit 101's owner from 2026-02-01 (Avery Lane). From 2026-02-01 its owner is Jordan Price, as before. A posted invoice still bills Avery Lane for Unit 101: ${billed
+        .map((r) => r.name)
+        .join(', ')}. Ask your agent for credit notes.`,
+    ],
+    'the invoices that billed Avery Lane are listed, for credit notes (words-104f Q1)'
+  );
+  t.equal(billed.length, 1, 'one posted invoice');
+
+  // Only invoices from the withdrawn change's date, never credit notes,
+  // and not one credited in full.
+  const sell = async (party: string, date: string) => {
+    const inv = await write(
+      'create_draft_sales_invoice',
+      invoice(party, date, '400.00', { propertyUnit: 'Unit 104' })
+    );
+    await post([{ schemaName: 'SalesInvoice', name: inv.name }]);
+    return inv.name as string;
+  };
+  const before = await sell('Avery Lane', '2026-03-02');
+  const credited = await sell('Jordan Price', '2026-07-01');
+  const note = await write('create_draft_credit_note', {
+    invoiceType: 'SalesInvoice',
+    invoice: credited,
+    date: '2026-07-15',
+  });
+  await post([{ schemaName: 'SalesInvoice', name: note.name }]);
+  const w104 = await approvals(
+    fyo,
+    'POST',
+    { id: 'property-units' },
+    { action: 'withdraw', unit: 'Unit 104' }
+  );
+  t.deepEqual(
+    [w104.status, w104.payload.withdrawn, w104.payload.billedInvoices],
+    [200, { party: 'Jordan Price', fromDate: '2026-06-01' }, []],
+    'an invoice credited in full, and its credit note, are not listed'
+  );
+  await approvals(
+    fyo,
+    'POST',
+    { id: 'property-units' },
+    {
+      action: 'owner',
+      unit: 'Unit 104',
+      party: 'Avery Lane',
+      fromDate: '2026-09-01',
+    }
+  );
+  const wAgain = await approvals(
+    fyo,
+    'POST',
+    { id: 'property-units' },
+    { action: 'withdraw', unit: 'Unit 104' }
+  );
+  t.deepEqual(
+    [
+      wAgain.payload.withdrawn,
+      wAgain.payload.billedInvoices,
+      before.length > 0,
+    ],
+    [{ party: 'Avery Lane', fromDate: '2026-09-01' }, [], true],
+    "Avery Lane's invoice from before that change (2026-03-02) is not listed"
+  );
+
+  const lone = await approvals(
+    fyo,
+    'POST',
+    { id: 'property-units' },
+    { action: 'create', name: 'Unit 105', share: '0' }
+  );
+  const none = await approvals(
+    fyo,
+    'POST',
+    { id: 'property-units' },
+    { action: 'withdraw', unit: 'Unit 105' }
+  );
+  t.deepEqual(
+    [
+      lone.status,
+      none.status,
+      none.payload.details?.reason,
+      none.payload.error,
+    ],
+    [
+      200,
+      422,
+      'UNIT_OWNER_NONE',
+      'Unit 105 has no owner change to withdraw. Nothing was saved.',
+    ],
+    'UNIT_OWNER_NONE'
   );
 });
 

@@ -82,6 +82,7 @@ import {
   associationSettings,
   setAssociationKind,
 } from './associationSettings';
+import { withdrawUnitOwner } from './tools/hoaUnits';
 import {
   einvoicePreview,
   einvoiceSettings,
@@ -459,7 +460,8 @@ async function handleDonorRestrictionWrite(
  * unit owners from the Settings page, the owner's (authorizeOwner), as the
  * donor restrictions are: { action: "create", name, share?, area?,
  * residential?, unitOwner? } is create_property_unit; { action: "owner",
- * unit, party, fromDate } is record_unit_owner. Audited by the tools
+ * unit, party, fromDate } is record_unit_owner; core r140: { action:
+ * "withdraw", unit } withdraws its latest owner (withdrawUnitOwner). Audited by the tools
  * themselves (PropertyUnitAdded, UnitOwnerRecorded), the owner as the
  * agentId's person; posts nothing. The list is GET /api/view/property-units
  * (not /api/view/units: those are units of measure). */
@@ -488,6 +490,14 @@ const propertyUnitOwnerSpec = s.object({
   ...approverWho,
 });
 
+// core r140 (#104 follow-up, words-104f F1): withdraw the unit's latest
+// owner change, the owner's only, audited as UnitOwnerWithdrawn.
+const propertyUnitWithdrawSpec = s.object({
+  action: s.enum(['withdraw'] as const),
+  unit: s.string({ max: 140 }),
+  ...approverWho,
+});
+
 async function handlePropertyUnitWrite(
   fyo: Fyo,
   request: ApprovalsRequest
@@ -505,6 +515,21 @@ async function handlePropertyUnitWrite(
     );
   }
   const body = (request.body ?? {}) as Record<string, unknown>;
+  if (body.action === 'withdraw') {
+    const w = parse<InferShape<typeof propertyUnitWithdrawSpec.shape>>(
+      propertyUnitWithdrawSpec,
+      body
+    );
+    const out = await serialized(() =>
+      withdrawUnitOwner(fyo, {
+        unit: w.unit,
+        agentId: `${w.approverKind}:${w.approverId}`,
+        reason: w.reason,
+        key: approverKey(PROPERTY_UNITS_ID),
+      })
+    );
+    return { status: 200, payload: { success: true, ...out } };
+  }
   const create = body.action === 'create';
   const { action: _action, approverId, approverKind, reason, ...fields } =
     create

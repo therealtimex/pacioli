@@ -8,8 +8,15 @@
  * and `list_units` are units of measure (#17).
  */
 import { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
 import { withDbTransaction } from 'models/dbTransaction';
-import { activeUnitsOn, isoDay, ownerOn, unitOwners } from 'models/hoa/units';
+import {
+  activeUnitsOn,
+  isoDay,
+  ownerOn,
+  unitOwners,
+  withdrawnUnitOwners,
+} from 'models/hoa/units';
 import { receivableTie, unitLedger } from 'models/hoa/unitLedger';
 import { reportingPack, US_HOA } from 'models/statements/packWords';
 import { ModelNameEnum } from 'models/types';
@@ -50,6 +57,8 @@ export interface PropertyUnitView {
   unitOwners: { party: string; fromDate: string }[];
   /** The unit owner on the date asked (list_property_units `date`). */
   unitOwner: string | null;
+  /** core r140 (#104 follow-up): withdrawn owner changes, kept and marked. */
+  withdrawnUnitOwners: { party: string; fromDate: string }[];
 }
 
 /** core r138 (#104 P6): list_property_units' answer, GET /api/view/property-units. */
@@ -114,6 +123,8 @@ async function unitView(
     disabled: Boolean(row.disabled),
     unitOwners: owners,
     unitOwner: owner,
+    // core r140 (#104 follow-up): withdrawn changes, kept and marked.
+    withdrawnUnitOwners: await withdrawnUnitOwners(fyo, name),
   };
 }
 
@@ -369,6 +380,151 @@ export const recordUnitOwnerTool: WriteTool = {
   },
 };
 
+/**
+ * core r140 (#104's one follow-up; Product/UX r186b S3, words-104f F1):
+ * the owner withdraws a unit's latest owner change (the latest From date),
+ * on the units form only (POST /api/approvals/property-units
+ * {action: "withdraw"}): no agent tool. The row is no longer read as an
+ * owner and stays in the unit's history, marked withdrawn (Product/UX
+ * S4); the AuditRecord (UnitOwnerWithdrawn) records it. Refused only when
+ * the unit has no owner (UNIT_OWNER_NONE). Posted invoices that billed
+ * that owner for the unit from its date, and not credited in full, are
+ * listed for credit notes, not refused (Product/UX words-104f Q1).
+ */
+export interface WithdrawUnitOwnerAnswer {
+  unit: PropertyUnitView | null;
+  changed: boolean;
+  auditRecord: string;
+  withdrawn: { party: string; fromDate: string };
+  billedInvoices: string[];
+  words: string;
+}
+
+export async function withdrawUnitOwner(
+  fyo: Fyo,
+  input: { unit: string; agentId: string; reason: string; key: string }
+): Promise<WithdrawUnitOwnerAnswer> {
+  await assertAssociation(fyo);
+  const unit = input.unit.trim();
+  if (!(await fyo.db.exists(UNIT, unit)))
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `unit: "${unit}" does not exist (list_property_units)`,
+      { field: 'unit' }
+    );
+  const owners = await unitOwners(fyo, unit);
+  const last = owners[owners.length - 1];
+  if (!last)
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `${unit} has no owner change to withdraw. Nothing was saved.`,
+      { field: 'unit', reason: 'UNIT_OWNER_NONE' }
+    );
+  const posted = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name', 'date', 'returnAgainst', 'grandTotal'],
+    filters: {
+      propertyUnit: unit,
+      party: last.party,
+      submitted: true,
+      cancelled: false,
+    },
+    orderBy: 'date',
+    order: 'asc',
+  })) as {
+    name: string;
+    date: unknown;
+    returnAgainst?: string | null;
+    grandTotal?: unknown;
+  }[];
+  // What credit notes took back, per invoice: one credited in full no
+  // longer bills anyone.
+  const credited = new Map<string, Money>();
+  for (const r of posted)
+    if (r.returnAgainst)
+      credited.set(
+        r.returnAgainst,
+        (credited.get(r.returnAgainst) ?? fyo.pesa(0)).add(
+          fyo.pesa(String(r.grandTotal ?? 0))
+        )
+      );
+  const billed = posted
+    .filter(
+      (r) =>
+        !r.returnAgainst &&
+        isoDay(r.date) >= last.fromDate &&
+        fyo
+          .pesa(String(r.grandTotal ?? 0))
+          .add(credited.get(r.name) ?? fyo.pesa(0))
+          .gt(0)
+    )
+    .map((r) => r.name);
+  const before = await unitView(fyo, unit, last.fromDate);
+  const done = await resumedRecord(fyo, input.key, unit);
+  const previous = ownerOn(owners.slice(0, -1), last.fromDate);
+  // Product/UX words-104f Q1: the withdraw goes ahead; invoices that billed
+  // the withdrawn owner are listed, for credit notes.
+  const words = [
+    `Withdrew ${unit}'s owner from ${last.fromDate} (${last.party}).`,
+    previous
+      ? `From ${last.fromDate} its owner is ${previous}, as before.`
+      : `${unit} has no owner recorded now.`,
+    ...(billed.length
+      ? [
+          `${
+            billed.length === 1
+              ? 'A posted invoice still bills'
+              : `${billed.length} posted invoices still bill`
+          } ${last.party} for ${unit}: ${billed.join(
+            ', '
+          )}. Ask your agent for credit notes.`,
+        ]
+      : []),
+  ].join(' ');
+  const answer = async (auditRecord: string) => ({
+    unit: await unitView(fyo, unit, last.fromDate),
+    changed: true,
+    auditRecord,
+    withdrawn: { party: last.party, fromDate: last.fromDate },
+    billedInvoices: billed,
+    words,
+  });
+  if (done) return answer(done);
+  const auditRecord = await recorded(fyo, {
+    tool: 'approver:property-units:withdraw',
+    kind: 'UnitOwnerWithdrawn',
+    schemaName: UNIT,
+    name: unit,
+    key: input.key,
+    agentId: input.agentId,
+    reason: input.reason,
+    before,
+    write: async () => {
+      const doc = await fyo.doc.getDoc(UNIT, unit, {
+        skipDocumentCache: true,
+      });
+      const row = ((doc.owners ?? []) as Doc[]).find(
+        (r) =>
+          !r.withdrawn &&
+          r.party === last.party &&
+          isoDay(r.fromDate) === last.fromDate
+      );
+      if (!row)
+        throw new AgentToolError(
+          'CONFLICT',
+          `${unit}'s owner list changed while withdrawing; read it again. Nothing was saved.`
+        );
+      // Product/UX words-104f S4: the row stays, marked withdrawn.
+      row.withdrawn = true;
+      row.withdrawnBy = input.agentId;
+      row.withdrawnReason = input.reason;
+      await doc.sync();
+    },
+    after: () => unitView(fyo, unit, last.fromDate),
+    attach: () => Promise.resolve(),
+  });
+  return answer(auditRecord);
+}
+
 const listInput = s.object({
   date: s.optional(s.date('The unit owner on this date. Default today.')),
   includeDisabled: s.optional(s.boolean('Default false.')),
@@ -463,13 +619,25 @@ export const getUnitLedgerTool: ReadTool = {
     const tie: UnitLedgerTieView[] = [];
     for (const a of accounts) {
       const t = await receivableTie(fyo, a);
-      const words = `Units' outstanding ${grouped(
+      const parts = `Units' outstanding ${grouped(
         t.unitsOutstanding
       )} + invoices that name no unit ${grouped(
         t.noUnitOutstanding
-      )} − receipts not yet applied ${grouped(t.unappliedReceipts)} = ${grouped(
-        t.balance
-      )}, the balance of ${t.account}.`;
+      )} − receipts not yet applied ${grouped(t.unappliedReceipts)}`;
+      // core r140 (#104 follow-up; ui-dev's S3, Product/UX agreed): no "="
+      // when the figures don't tie (words-104f F2).
+      const sum = t.unitsOutstanding
+        .add(t.noUnitOutstanding)
+        .sub(t.unappliedReceipts);
+      const words = t.ties
+        ? `${parts} = ${grouped(t.balance)}, the balance of ${t.account}.`
+        : `${parts} is ${grouped(sum)}, not ${grouped(
+            t.balance
+          )}, the balance of ${t.account}: a difference of ${grouped(
+            sum.sub(t.balance).abs()
+          )}. Usually an entry on ${
+            t.account
+          } that isn't an invoice or a receipt explains it, such as a journal entry.`;
       tie.push({
         words,
         account: t.account,
