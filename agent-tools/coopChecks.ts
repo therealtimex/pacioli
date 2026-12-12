@@ -92,7 +92,19 @@ export async function coopChecksOfEntry(
       }
     for (const [p, v] of change) if (v === ZERO) change.delete(p);
     if (change.size) {
-      out.push(...(await capChecks(fyo, date, change)).checks);
+      // Product/UX k113 S4: a member whose capital goes down can't rise
+      // above a cap; only the others' shares can, so their own line goes.
+      out.push(
+        ...(await capChecks(fyo, date, change)).checks.filter(
+          (c) =>
+            !(
+              c.check === 'memberCap' &&
+              (change.get(
+                String((c.details as { party?: unknown } | null)?.party)
+              ) ?? ZERO) < ZERO
+            )
+        )
+      );
       const down = [...change].filter(([, v]) => v < ZERO);
       const up = [...change].filter(([, v]) => v > ZERO);
       if (down.length && up.length)

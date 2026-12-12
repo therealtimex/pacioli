@@ -20,6 +20,7 @@ import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { ownerAct } from '../lib/companies';
 import { amt, day, num } from '../lib/format';
+import { toUnits, unitsToString } from '../lib/money';
 import { serverSentence } from '../lib/partners';
 import {
   CHANGES_SHOWN,
@@ -55,10 +56,29 @@ const kindName = (k: string) => {
   const key = memberKindKey(k);
   return key ? t(key) : k;
 };
-const pct = (p: string | undefined) => percentShown(p, num);
+/** Product/UX k113 v2 S4: no capital, no share: "—", not "0%". */
+const pct = (p: string | undefined, capital?: string) =>
+  capital !== undefined && !holds(capital) ? '—' : percentShown(p, num);
 const money = (v: string | undefined) =>
   v === undefined ? '—' : amt(v, props.currency);
-const holds = (v: string | undefined) => !!v && /[1-9]/.test(v);
+function holds(v: string | undefined) {
+  return !!v && /[1-9]/.test(v);
+}
+/**
+ * Product/UX k113 v2 S3-1: the foot adds up the rows above it. When that
+ * isn't capital contributed (members who left still hold some, or the
+ * filter hides rows), the foot says the rows' sum, what members who left
+ * hold, then capital contributed.
+ */
+const sumOf = (list: readonly { capital?: string }[]) =>
+  list.reduce((a, m) => a + (toUnits(m.capital ?? '0') ?? 0n), 0n);
+const rowsSum = computed(() => sumOf(shownMembers.value));
+const leftSum = computed(() => sumOf(left.value));
+const footSplit = computed(
+  () =>
+    props.register.capitalContributed !== undefined &&
+    rowsSum.value !== (toUnits(props.register.capitalContributed) ?? 0n)
+);
 
 /* ---- the table's width: the inline form goes under the row or card ---- */
 const narrow = ref(false);
@@ -283,7 +303,7 @@ async function withdraw() {
                     {{ money(m.capital) }}
                   </td>
                   <td class="py-1 pr-3 text-right tnum">
-                    {{ pct(m.capitalPercent) }}
+                    {{ pct(m.capitalPercent, m.capital) }}
                   </td>
                   <td v-if="owner" class="py-1">
                     <div
@@ -329,6 +349,40 @@ async function withdraw() {
               </template>
             </tbody>
             <tfoot>
+              <template v-if="footSplit">
+                <tr class="border-t border-border">
+                  <th
+                    scope="row"
+                    colspan="3"
+                    class="py-1 pr-3 text-left font-normal"
+                  >
+                    {{ t('coop.members.rowsTotal') }}
+                  </th>
+                  <td
+                    class="py-1 pr-3 text-right tnum"
+                    data-test="coop-members-rows-total"
+                  >
+                    {{ money(unitsToString(rowsSum)) }}
+                  </td>
+                  <td :colspan="owner ? 2 : 1"></td>
+                </tr>
+                <tr v-if="leftSum > 0n">
+                  <th
+                    scope="row"
+                    colspan="3"
+                    class="py-1 pr-3 text-left font-normal"
+                  >
+                    {{ t('coop.members.leftHeld') }}
+                  </th>
+                  <td
+                    class="py-1 pr-3 text-right tnum"
+                    data-test="coop-members-left-total"
+                  >
+                    {{ money(unitsToString(leftSum)) }}
+                  </td>
+                  <td :colspan="owner ? 2 : 1"></td>
+                </tr>
+              </template>
               <tr class="border-t border-border font-medium">
                 <th scope="row" colspan="3" class="py-1 pr-3 text-left">
                   {{ t('coop.members.totalOn', { date: day(asOf) }) }}
@@ -364,7 +418,9 @@ async function withdraw() {
               <dt class="text-text-muted">{{ t('coop.members.capital') }}</dt>
               <dd class="text-right tnum">{{ money(m.capital) }}</dd>
               <dt class="text-text-muted">{{ t('coop.members.share') }}</dt>
-              <dd class="text-right tnum">{{ pct(m.capitalPercent) }}</dd>
+              <dd class="text-right tnum">
+                {{ pct(m.capitalPercent, m.capital) }}
+              </dd>
             </dl>
             <p
               v-if="m.capitalNote"
@@ -401,6 +457,14 @@ async function withdraw() {
             />
           </li>
         </ul>
+        <p
+          v-if="leftSum > 0n"
+          class="sm:hidden text-sm tnum"
+          data-test="coop-members-left-total-narrow"
+        >
+          {{ t('coop.members.leftHeld') }}:
+          {{ money(unitsToString(leftSum)) }}
+        </p>
         <p
           class="sm:hidden text-sm font-medium tnum"
           data-test="coop-members-total-narrow"
@@ -475,6 +539,12 @@ async function withdraw() {
               :id="`coop-members-withdraw-${c.change}`"
               variant="outline"
               size="sm"
+              :aria-label="
+                t('coop.members.withdrawOf', {
+                  party: c.party,
+                  date: day(c.effectiveFrom),
+                })
+              "
               data-test="coop-members-withdraw"
               @click="askWithdraw(c.change)"
               >{{ t('coop.members.withdraw') }}</Button

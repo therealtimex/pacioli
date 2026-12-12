@@ -3,13 +3,14 @@ import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import { COOP } from '../gallery/sample/cooperative';
-import { allNodes, mountPage, textOf } from './sfc';
+import { allNodes, mountPage, settle, textOf } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import {
+  accountParts,
   charterForm,
   charterIssues,
   charterOk,
@@ -303,6 +304,16 @@ test('2. the charter form', (t) => {
   t.end();
 });
 
+test('2b. an account as its code and its name (Product/UX k113 v2 S4)', (t) => {
+  t.deepEqual(accountParts('418-01 - Quỹ đầu tư phát triển'), {
+    code: '418-01',
+    name: 'Quỹ đầu tư phát triển',
+  });
+  t.deepEqual(accountParts('Quỹ khác'), { code: '', name: 'Quỹ khác' });
+  t.deepEqual(accountParts(null), { code: '', name: '' });
+  t.end();
+});
+
 test('3. the members', (t) => {
   const c = {
     members: {
@@ -412,12 +423,12 @@ test('6. Product/UX Q6: the checks’ badges, their order, the fold', (t) => {
     few.shown.map((c) => `${c.check}:${c.status}`),
     [
       'memberCap:listed',
-      'foreignCap:notChecked',
       'art90:listed',
       'newOne:listed',
+      'foreignCap:notChecked',
       'memberCap:clear',
     ],
-    'Above first; then by hand, in the server’s order (an unknown one too); Within last'
+    'Above first; then Check this in the server’s order (an unknown one too); Not checked; Within last (Product/UX k113 v2 S4)'
   );
   t.deepEqual(few.folded, [], 'one within line: nothing folded');
   const many = arrangeCoopChecks([
@@ -613,6 +624,58 @@ const MANY = {
   })),
 };
 
+test('8b. the foot when a member who left still holds capital: the rows, what they hold, capital contributed; no capital shows "—" (Product/UX k113 v2 S3-1, S4)', async (t) => {
+  signIn('en');
+  const held = {
+    ...REGISTER,
+    members: [
+      { ...COOP.members.members[0] },
+      { ...COOP.members.members[1], capital: '0.00', capitalPercent: '0%' },
+    ],
+    left: [{ ...COOP.members.left[0], capital: '20000000.00' }],
+  };
+  const page = await mountPage(path.join(pages, 'CoopMembers.vue'), {
+    route: '/members',
+    mocks: viewMocks(() => ({ coopMembers: held })),
+  });
+  try {
+    t.deepEqual(
+      [
+        textOf(page.one('coop-members-rows-total')!).trim(),
+        textOf(page.one('coop-members-left-total')!).trim(),
+        textOf(page.one('coop-members-total')!).trim(),
+      ],
+      ['30,000,000', '20,000,000', '50,000,000'],
+      '30,000,000 in the rows + 20,000,000 held by members who left'
+    );
+    t.ok(
+      /Still held by members who left:\s*20,000,000/.test(
+        textOf(page.one('coop-members-left-total-narrow')!)
+      ),
+      'the narrow cards say it too'
+    );
+    const rows = page.byTest('coop-member-row').map((r) => textOf(r));
+    t.ok(rows[1].includes('—') && !rows[1].includes('0%'), rows[1]);
+  } finally {
+    page.unmount();
+  }
+});
+
+test('8c. a register that adds up: one foot line', async (t) => {
+  signIn('en');
+  const page = await mountPage(path.join(pages, 'CoopMembers.vue'), {
+    route: '/members',
+    mocks: viewMocks(() => ({ coopMembers: REGISTER })),
+  });
+  try {
+    t.equal(page.byTest('coop-members-rows-total').length, 0);
+    t.equal(page.byTest('coop-members-left-total').length, 0);
+    t.equal(textOf(page.one('coop-members-total')!).trim(), '50,000,000');
+  } finally {
+    page.unmount();
+  }
+});
+
 test('8. the Members page: the owner’s register, the foot, Show all, the form under its row', async (t) => {
   signIn('en');
   const page = await mountPage(path.join(pages, 'CoopMembers.vue'), {
@@ -623,15 +686,14 @@ test('8. the Members page: the owner’s register, the foot, Show all, the form 
     t.deepEqual(reads, [{ name: 'coop-members' }], 'one read, the register');
     t.equal(page.byTest('coop-member-row').length, 24);
     t.equal(page.byTest('coop-members-filter').length, 1, '24: the filter');
+    const foot = textOf(
+      page.one('coop-members-table')!.children.find((c) => c.tag === 'tfoot')!
+    );
     t.ok(
-      /^Capital contributed on 2026-07-01/.test(
-        textOf(
-          page
-            .one('coop-members-table')!
-            .children.find((c) => c.tag === 'tfoot')!
-        )
+      /^The members above\s*600,000,000\s*Capital contributed on 2026-07-01\s*50,000,000/.test(
+        foot
       ),
-      'capital contributed in the table’s foot'
+      `the foot adds up its rows, then capital contributed (Product/UX k113 v2 S3-1): ${foot}`
     );
     t.equal(page.byTest('coop-members-change').length, 12, 'the latest 12');
     const more = page.one('coop-members-show-all')!;
@@ -750,11 +812,105 @@ const MB = (n: number) => ({
     unmarkedInvoices: Array.from({ length: n }, (_, i) => ({
       schemaName: 'SalesInvoice',
       name: `SINV-${1000 + i}`,
+      party: `Khách mẫu ${i + 1} (synthetic)`,
+      date: '2026-03-05',
+      netTotal: '1500000.00',
     })),
     words: [],
     currency: 'VND',
     note: '',
   },
+});
+
+test('8d. admitting a name that isn’t a party yet: said at Member, in the page’s language, nothing saved; each Withdraw says whose (Product/UX k113 v2 S2-1, S3-2)', async (t) => {
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    signIn(lang);
+    const sent: unknown[] = [];
+    const mocks = viewMocks(() => ({ coopMembers: MANY }));
+    (mocks['lib/useApi'].api as Any).setApprovalSettings = async (
+      _t: string,
+      body: unknown
+    ) => {
+      sent.push(body);
+      throw new ApiError(
+        404,
+        'NOT_FOUND',
+        'cooperativeMember.party: "Người Mới (synthetic)" is not a party in this company. Nothing was saved.',
+        { field: 'cooperativeMember.party' }
+      );
+    };
+    const page = await mountPage(path.join(pages, 'CoopMembers.vue'), {
+      route: '/members',
+      mocks,
+    });
+    try {
+      const names = page
+        .byTest('coop-members-withdraw')
+        .map((b) => String(b.props['aria-label']));
+      t.ok(
+        names.length > 1 &&
+          new Set(names).size === names.length &&
+          names.every((n) => /Thành viên mẫu \d\d/.test(n)),
+        `${lang}: each Withdraw names its member and day: ${names[0]}`
+      );
+      t.equal(
+        textOf(page.one('coop-members-withdraw')!).trim(),
+        translate(lang, 'coop.members.withdraw')
+      );
+      await page.click('coop-members-admit');
+      t.ok(
+        textOf(page.one('coop-member-form')!).includes(
+          translate(lang, 'coop.members.partyHelp')
+        ),
+        `${lang}: where names come from, before Save`
+      );
+      const box = page.one('coop-member-party')!;
+      for (const key of ['onInput', 'onUpdate:modelValue']) {
+        const h = box.props[key];
+        for (const f of Array.isArray(h) ? h : [h])
+          if (typeof f === 'function')
+            (f as (x: unknown) => unknown)(
+              key === 'onInput'
+                ? { target: { value: 'Người Mới (synthetic)' } }
+                : 'Người Mới (synthetic)'
+            );
+      }
+      const reason = page.where('id', 'coop-member-reason')[0];
+      for (const key of ['onInput', 'onUpdate:modelValue']) {
+        const h = reason?.props[key];
+        for (const f of Array.isArray(h) ? h : [h])
+          if (typeof f === 'function')
+            (f as (x: unknown) => unknown)(
+              key === 'onInput'
+                ? { target: { value: 'synthetic' } }
+                : 'synthetic'
+            );
+      }
+      await settle();
+      await (
+        page.one('coop-member-form')!.props.onSubmit as (e: unknown) => unknown
+      )({ preventDefault() {} });
+      await settle();
+      t.equal(sent.length, 1, `${lang}: sent once`);
+      t.equal(
+        page.text('coop-member-party-error').trim(),
+        translate(lang, 'coop.members.partyUnknown', {
+          party: 'Người Mới (synthetic)',
+        }),
+        `${lang}: at Member, in the page’s words, no code`
+      );
+      t.equal(page.one('coop-member-party')!.props['aria-invalid'], true);
+      t.equal(page.byTest('coop-member-error').length, 0, 'not at the top');
+      t.notOk(
+        textOf(page.one('coop-member-form')!).includes('NOT_FOUND'),
+        'no code shown'
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  signIn('en');
+  t.end();
 });
 
 test('9. Business with members: one ratio, the table turned, 20 unmarked then all', async (t) => {
@@ -792,6 +948,13 @@ test('9. Business with members: one ratio, the table turned, 20 unmarked then al
     );
     t.equal(page.byTest('member-business-cost-ratio').length, 0, 'one ratio');
     t.equal(page.byTest('member-business-unmarked-link').length, 20);
+    t.equal(
+      textOf(page.byTest('member-business-unmarked-line')[0])
+        .replace(/\s+/g, ' ')
+        .trim(),
+      'SINV-1000 · Khách mẫu 1 (synthetic) · 2026-03-05 · 1,500,000',
+      'number · party · date · amount before tax (Product/UX k113 v2 S3-3)'
+    );
     t.equal(
       page.text('member-business-unmarked-act'),
       translate('en', 'mb.unmarkedAct'),

@@ -55,6 +55,19 @@ export function percentShown(
 
 /* ------------------------------------------------------------ the charter */
 
+/**
+ * Product/UX k113 v2 S4: an account's stored name ("418-01 - Quỹ đầu tư
+ * phát triển") as its code (in mono) and its name (wrapping at spaces).
+ */
+export function accountParts(account: string | null | undefined): {
+  code: string;
+  name: string;
+} {
+  const v = account ?? '';
+  const m = /^(\S+) - (.+)$/.exec(v);
+  return m ? { code: m[1], name: m[2] } : { code: '', name: v };
+}
+
 export interface FundRow {
   name: string;
   fromMembers: string;
@@ -297,16 +310,16 @@ export function coopBadge(c: CoopCheck): CoopBadge | null {
 const RANK: Record<CoopBadge, number> = {
   above: 0,
   listed: 1,
-  notChecked: 1,
-  within: 2,
-  clear: 2,
+  notChecked: 2,
+  within: 3,
+  clear: 3,
 };
+const WITHIN_RANK = 3;
 /** Product/UX Q6: folded once there are more than this many within lines. */
 export const WITHIN_FOLD_OVER = 3;
 /**
- * Product/UX Q6: Above first, then what the approver checks by hand (Check
- * this, Not checked, and any check the page doesn't know), Within and Clear
- * last, each kept in the server's order; the within lines folded when
+ * Product/UX Q6 and k113 v2 S4: Above first, then Check this (and any check
+ * the page doesn't know), then Not checked, Within and Clear last, each kept in the server's order; the within lines folded when
  * there are more than three.
  */
 export function arrangeCoopChecks(checks: readonly CoopCheck[]): {
@@ -319,9 +332,9 @@ export function arrangeCoopChecks(checks: readonly CoopCheck[]): {
   };
   // Array.prototype.sort is stable: each rank keeps the server's order.
   const sorted = [...checks].sort((a, b) => rank(a) - rank(b));
-  const within = sorted.filter((c) => rank(c) === 2);
+  const within = sorted.filter((c) => rank(c) === WITHIN_RANK);
   return within.length > WITHIN_FOLD_OVER
-    ? { shown: sorted.filter((c) => rank(c) !== 2), folded: within }
+    ? { shown: sorted.filter((c) => rank(c) !== WITHIN_RANK), folded: within }
     : { shown: sorted, folded: [] };
 }
 

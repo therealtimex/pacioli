@@ -6271,7 +6271,7 @@ export default language({
     'coop.members.saved.leave':
       'Đã ghi nhận {party} ra khỏi hợp tác xã ngày {date} (thao tác {id}).',
     'coop.members.withdraw':
-      'Rút lại thay đổi gần nhất',
+      'Rút lại',
     'coop.members.withdrawWhat':
       'Thay đổi trước đó của thành viên sẽ áp dụng lại. Thay đổi này vẫn nằm trong lịch sử, được đánh dấu đã rút lại.',
     'coop.members.withdrawn':
@@ -6318,5 +6318,16 @@ export default language({
     // task k113 (Product/UX PRODUCTUX-1): members page, one card.
     'coop.members.notCoop':
       'Công ty này không phải là hợp tác xã nên không có sổ thành viên.',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.members.partyHelp':
+      'Một đối tác trong công ty này, theo tên hiển thị trong danh sách. Thành viên mới được agent của bạn thêm làm đối tác: hãy nhờ agent thêm họ (đúng tên này), rồi kết nạp họ tại đây.',
+    'coop.members.partyUnknown':
+      '“{party}” chưa là đối tác trong công ty này. Hãy nhờ agent thêm họ làm đối tác với đúng tên này, rồi kết nạp lại. Chưa có gì được lưu.',
+    'coop.members.rowsTotal':
+      'Các thành viên ở trên',
+    'coop.members.leftHeld':
+      'Thành viên đã ra khỏi hợp tác xã còn nắm giữ',
+    'coop.members.withdrawOf':
+      'Rút lại thay đổi của {party} từ ngày {date}',
   },
 });

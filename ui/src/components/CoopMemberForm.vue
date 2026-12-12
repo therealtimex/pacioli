@@ -14,6 +14,7 @@ import { api, handleError, token } from '../lib/useApi';
 import { mergeNames, partySuggester } from '../lib/partySuggest';
 import { ownerAct } from '../lib/companies';
 import { day, today as todayIso } from '../lib/format';
+import { ApiError } from '../lib/api';
 import { serverSentence } from '../lib/partners';
 import type { CoopMemberKind } from '../lib/api';
 import {
@@ -68,6 +69,8 @@ const kind = ref<CoopMemberKind>(
 const date = ref(todayIso());
 const reason = ref('');
 const tried = ref(false);
+/** The server's NOT_FOUND on the member's name, in the page's words. */
+const partyRefused = ref('');
 const sending = ref(false);
 const error = ref('');
 const errorEn = ref(false);
@@ -77,6 +80,9 @@ const latest = computed(() =>
 );
 const partyIssue = computed(() =>
   !who.value.trim() ? t('coop.members.partyMissing') : null
+);
+const partyError = computed(
+  () => (tried.value && partyIssue.value) || partyRefused.value || null
 );
 const dateIssue = computed(() =>
   !date.value
@@ -112,6 +118,7 @@ onMounted(() =>
 async function send() {
   tried.value = true;
   error.value = '';
+  partyRefused.value = '';
   if (props.action === 'admit' && partyIssue.value)
     return focus('coop-member-party');
   if (dateIssue.value) return focus('coop-member-date');
@@ -150,6 +157,18 @@ async function send() {
           )
     );
   } catch (err) {
+    // Product/UX k113 v2 S2-1: a name that isn't a party yet is said at
+    // Member, in the page's words, with the way out.
+    if (
+      err instanceof ApiError &&
+      err.code === 'NOT_FOUND' &&
+      (err.details as { field?: unknown } | null)?.field ===
+        'cooperativeMember.party'
+    ) {
+      partyRefused.value = t('coop.members.partyUnknown', { party: name });
+      focus('coop-member-party');
+      return;
+    }
     const en = serverSentence(err);
     errorEn.value = en !== null;
     error.value = en ?? handleError(err);
@@ -184,13 +203,25 @@ async function send() {
         list="coop-member-names"
         autocomplete="off"
         maxlength="140"
-        :aria-invalid="tried && !!partyIssue"
+        :aria-invalid="!!partyError"
+        aria-describedby="coop-member-party-help"
         data-test="coop-member-party"
-        @update:model-value="(v: string) => found.ask(v)"
+        @update:model-value="
+          (v: string) => {
+            partyRefused = '';
+            found.ask(v);
+          }
+        "
       />
-      <FieldError v-if="tried && partyIssue" field="coopMemberParty">{{
-        partyIssue
-      }}</FieldError>
+      <FieldError
+        v-if="partyError"
+        field="coopMemberParty"
+        data-test="coop-member-party-error"
+        >{{ partyError }}</FieldError
+      >
+      <HelpText id="coop-member-party-help">{{
+        t('coop.members.partyHelp')
+      }}</HelpText>
     </div>
     <div v-if="action !== 'leave'" class="space-y-1">
       <Label for="coop-member-kind">{{ t('coop.members.kind') }}</Label>

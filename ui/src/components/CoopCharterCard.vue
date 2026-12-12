@@ -33,6 +33,7 @@ import {
   charterIssues,
   charterOk,
   charterWrite,
+  accountParts,
   emptyFund,
   percentShown,
   type CharterForm,
@@ -284,7 +285,15 @@ async function withdraw() {
                     f.indivisible ? t('coop.charter.yes') : t('coop.charter.no')
                   }}
                 </td>
-                <td class="py-1 mono text-xs break-words">{{ f.account }}</td>
+                <td
+                  class="py-1 break-normal"
+                  data-test="coop-charter-fund-account"
+                >
+                  <span class="mono text-xs">{{
+                    accountParts(f.account).code
+                  }}</span>
+                  {{ accountParts(f.account).name }}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -314,8 +323,11 @@ async function withdraw() {
                 }}
               </dd>
               <dt class="text-text-muted">{{ t('coop.charter.account') }}</dt>
-              <dd class="text-right mono text-xs break-words">
-                {{ f.account }}
+              <dd class="text-right break-normal">
+                <span class="mono text-xs">{{
+                  accountParts(f.account).code
+                }}</span>
+                {{ accountParts(f.account).name }}
               </dd>
             </dl>
           </li>
@@ -566,7 +578,9 @@ async function withdraw() {
                   >{{ t('coop.charter.percentBad') }}</FieldError
                 >
               </div>
-              <div class="flex items-center gap-2 sm:col-span-2">
+              <!-- Product/UX k113 v2 S4: the help under the label, so pl's
+                   "Niepodzielny" keeps its line. -->
+              <div class="flex flex-wrap items-center gap-x-2 sm:col-span-2">
                 <input
                   :id="`coop-fund-indivisible-${i}`"
                   v-model="f.indivisible"
@@ -578,9 +592,11 @@ async function withdraw() {
                 <Label :for="`coop-fund-indivisible-${i}`">{{
                   t('coop.charter.indivisible')
                 }}</Label>
-                <HelpText :id="`coop-fund-indivisible-help-${i}`">{{
-                  t('coop.charter.indivisibleHelp')
-                }}</HelpText>
+                <HelpText
+                  :id="`coop-fund-indivisible-help-${i}`"
+                  class="basis-full"
+                  >{{ t('coop.charter.indivisibleHelp') }}</HelpText
+                >
               </div>
               <div class="sm:col-span-2">
                 <Button

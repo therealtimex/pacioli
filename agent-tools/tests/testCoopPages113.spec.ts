@@ -357,6 +357,13 @@ test('approval: a member capital draft’s checks are stored with the request', 
   const rp = await h.request(ret);
   const art90 = rp.distributionChecks.find((c: Any) => c.check === 'art90');
   t.deepEqual(
+    rp.distributionChecks
+      .filter((c: Any) => c.check === 'memberCap')
+      .map((c: Any) => c.details.party),
+    [A],
+    'a return: no cap line for the member returning (Product/UX S4), the others’ kept'
+  );
+  t.deepEqual(
     [
       art90.status,
       art90.details.party,

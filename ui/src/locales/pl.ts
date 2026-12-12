@@ -6562,7 +6562,7 @@ export default language({
     'coop.members.saved.leave':
       'Zapisano odejście: {party}, z dniem {date} (czynność {id}).',
     'coop.members.withdraw':
-      'Wycofaj ostatnią zmianę',
+      'Wycofaj',
     'coop.members.withdrawWhat':
       'Ponownie obowiązuje poprzednia zmiana członka. Ta zmiana zostaje w historii, oznaczona jako wycofana.',
     'coop.members.withdrawn':
@@ -6609,5 +6609,16 @@ export default language({
     // task k113 (Product/UX PRODUCTUX-1): members page, one card.
     'coop.members.notCoop':
       'Ta firma nie jest spółdzielnią, więc nie prowadzi rejestru członków.',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.members.partyHelp':
+      'Kontrahent tej firmy, pod nazwą z list. Nowego członka dodaje jako kontrahenta Twój agent: poproś agenta o dodanie go (pod dokładnie tą nazwą), a potem przyjmij go tutaj.',
+    'coop.members.partyUnknown':
+      '„{party}” nie jest jeszcze kontrahentem tej firmy. Poproś agenta o dodanie go jako kontrahenta pod dokładnie tą nazwą, a potem przyjmij go ponownie. Nic nie zostało zapisane.',
+    'coop.members.rowsTotal':
+      'Członkowie powyżej',
+    'coop.members.leftHeld':
+      'Nadal w rękach byłych członków',
+    'coop.members.withdrawOf':
+      'Wycofaj zmianę z {date}: {party}',
   },
 });

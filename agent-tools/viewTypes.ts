@@ -1937,6 +1937,13 @@ export interface MemberBusinessSide {
   unmarked: string;
   total: string;
 }
+export interface MemberBusinessInvoice {
+  schemaName: string;
+  name: string;
+  party: string;
+  date: string;
+  netTotal: string;
+}
 export interface MemberBusiness {
   from: string;
   to: string;
@@ -1945,7 +1952,7 @@ export interface MemberBusiness {
   internalRatio: number | null;
   minInternalRatio: number | null;
   below: boolean;
-  unmarkedInvoices: { schemaName: string; name: string }[];
+  unmarkedInvoices: MemberBusinessInvoice[];
   words: string[];
 }
 export interface MemberBusinessAnswer extends MemberBusiness {

@@ -753,7 +753,14 @@ export interface MemberBusinessView {
   internalRatio: number | null;
   minInternalRatio: number | null;
   below: boolean;
-  unmarkedInvoices: { schemaName: string; name: string }[];
+  /** Product/UX S3-3: each with its party, day and amount before tax. */
+  unmarkedInvoices: {
+    schemaName: string;
+    name: string;
+    party: string;
+    date: string;
+    netTotal: string;
+  }[];
   words: string[];
   currency: string;
   note: string;

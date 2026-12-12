@@ -6359,7 +6359,7 @@ export default language({
     'coop.members.saved.leave':
       '{party}’s leaving on {date} is recorded (action {id}).',
     'coop.members.withdraw':
-      'Withdraw the latest change',
+      'Withdraw',
     'coop.members.withdrawWhat':
       'The member’s change before it applies again. The change stays in the history, marked withdrawn.',
     'coop.members.withdrawn':
@@ -6406,5 +6406,16 @@ export default language({
     // task k113 (Product/UX PRODUCTUX-1): members page, one card.
     'coop.members.notCoop':
       'This company isn’t a cooperative, so it keeps no members register.',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.members.partyHelp':
+      'A party in this company, by its name as the lists show it. A new member is added as a party by your agent: ask it to add them (with this exact name), then admit them here.',
+    'coop.members.partyUnknown':
+      '“{party}” isn’t a party in this company yet. Ask your agent to add them as a party with this exact name, then admit them again. Nothing was saved.',
+    'coop.members.rowsTotal':
+      'The members above',
+    'coop.members.leftHeld':
+      'Still held by members who left',
+    'coop.members.withdrawOf':
+      'Withdraw {party}’s change from {date}',
   },
 });

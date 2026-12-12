@@ -17,7 +17,7 @@
 import { computed, ref, watch } from 'vue';
 import { session, t } from '../lib/session';
 import { api, token } from '../lib/useApi';
-import { amt, num } from '../lib/format';
+import { amt, day, num } from '../lib/format';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
 import { UNMARKED_SHOWN, ratioNumber } from '../lib/cooperative';
@@ -166,17 +166,25 @@ const unmarked = computed(() => {
         <p class="text-sm" data-test="member-business-unmarked-act">
           {{ t('mb.unmarkedAct') }}
         </p>
-        <ul
-          id="member-business-unmarked-list"
-          class="flex flex-wrap gap-x-3 gap-y-1"
-        >
-          <li v-for="u in unmarked" :key="`${u.schemaName}/${u.name}`">
+        <!-- Product/UX k113 v2 S3-3: enough to judge each without opening. -->
+        <ul id="member-business-unmarked-list" class="space-y-1 text-sm">
+          <li
+            v-for="u in unmarked"
+            :key="`${u.schemaName}/${u.name}`"
+            class="break-words"
+            data-test="member-business-unmarked-line"
+          >
             <router-link
               class="link"
-              :to="{ name: 'document', params: u }"
+              :to="{
+                name: 'document',
+                params: { schemaName: u.schemaName, name: u.name },
+              }"
               data-test="member-business-unmarked-link"
               >{{ u.name }}</router-link
             >
+            · {{ u.party }} · <span class="tnum">{{ day(u.date) }}</span> ·
+            <span class="tnum">{{ money(u.netTotal) }}</span>
           </li>
         </ul>
         <button

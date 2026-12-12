@@ -377,6 +377,7 @@ export type StatementTypesPinned = [
   Is<Same<V.UnitLedgerAnswer, Hu.UnitLedgerAnswer>>,
   // task k113 (issue 113 C7): a cooperative's business with members.
   Is<Same<V.MemberBusinessSide, Mt.MemberBusinessSide>>,
+  Is<Same<V.MemberBusinessInvoice, Mt.MemberBusinessInvoice>>,
   Is<Same<V.MemberBusiness, Mt.MemberBusiness>>,
   Is<Same<V.CashFlowSection, Cl.CashFlowSection>>,
   Is<Same<V.EquityComponent, Cl.EquityComponent>>,

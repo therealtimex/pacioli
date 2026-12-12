@@ -151,8 +151,21 @@ export interface MemberBusiness {
   minInternalRatio: number | null;
   below: boolean;
   /** Invoices with no mark, counted as external (Art. 85.1). */
-  unmarkedInvoices: { schemaName: string; name: string }[];
+  unmarkedInvoices: MemberBusinessInvoice[];
   words: string[];
+}
+
+/**
+ * An invoice counted as external for want of a mark: its party, calendar
+ * day and amount before tax in the company's currency (task k113,
+ * Product/UX S3-3: the owner judges each without opening it).
+ */
+export interface MemberBusinessInvoice {
+  schemaName: string;
+  name: string;
+  party: string;
+  date: string;
+  netTotal: string;
 }
 
 export async function memberBusiness(
@@ -161,11 +174,12 @@ export async function memberBusiness(
   to: string
 ): Promise<MemberBusiness> {
   const marked = !!fyo.getField(ModelNameEnum.SalesInvoice, MEMBER_TRANSACTION);
-  const unmarkedInvoices: { schemaName: string; name: string }[] = [];
+  const unmarkedInvoices: MemberBusinessInvoice[] = [];
   const side = async (schemaName: string) => {
     const rows = (await fyo.db.getAllRaw(schemaName, {
       fields: [
         'name',
+        'party',
         'date',
         'netTotal',
         'exchangeRate',
@@ -198,7 +212,13 @@ export async function memberBusiness(
         external += net;
         if (!mark) {
           unmarked += net;
-          unmarkedInvoices.push({ schemaName, name: String(r.name) });
+          unmarkedInvoices.push({
+            schemaName,
+            name: String(r.name),
+            party: String(r.party ?? ''),
+            date: d,
+            netTotal: net.toFixed(2),
+          });
         }
       }
     }
