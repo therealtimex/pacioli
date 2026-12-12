@@ -34,6 +34,7 @@ import { moneyToString } from '../money';
 import { printModel } from './printModel';
 import { ReceiptLanguage, ReceiptModel, receiptLanguage } from './receipt';
 import { taxIdLabel } from './language';
+import { sgReceiptOf } from './sgReceipt';
 
 const SALES_INVOICE = 'SalesInvoice';
 
@@ -299,6 +300,8 @@ export async function tillReceiptModel(
       ? createdAt.toISOString()
       : pm.date ?? '';
   const { timeZone } = await companyTimeZone(fyo);
+  // #120 SG6b-1: a GST-registered Singapore company's part (sgReceipt.ts).
+  const sg = await sgReceiptOf(fyo, doc, norm, isReturn);
 
   return {
     status: pm.status === 'submitted' ? 'submitted' : 'draft',
@@ -335,5 +338,6 @@ export async function tillReceiptModel(
     isReturn,
     vatInvoiceFollows: (country ?? '').toLowerCase() === 'vietnam',
     numberStyle: pm.numberStyle,
+    ...(sg ? { sg } : {}),
   };
 }
