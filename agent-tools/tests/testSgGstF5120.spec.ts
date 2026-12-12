@@ -782,6 +782,62 @@ test('2026-12, issue 122’s control: SGD 1,000 on SR less a 10% line discount i
   t.end();
 });
 
+test('2027-01, verifier S2-1: discounting switched off after posting changes nothing; the discounts are read as posted', async (t) => {
+  await write('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: 'Other Income',
+  });
+  const line = (
+    await invoice('sales', '2027-01-10', [
+      [1000, 'SR', 1, { itemDiscountPercent: 10 }],
+    ])
+  ).name!;
+  const whole = (
+    await savedBeforeSg4b(() =>
+      invoice('sales', '2027-01-20', [[1000, 'SR']], {
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(100),
+        discountAfterTax: false,
+      })
+    )
+  ).name!;
+  const read = async () => {
+    const r = await f5({ period: '2027-01' });
+    const v = values(r);
+    return {
+      boxes: [v[1], v[4], v[6], v[8]],
+      discounts: issuesOf(r, 'INVOICE_DISCOUNT_GST').map((i: Any) => [
+        i.name,
+        i.discount,
+      ]),
+    };
+  };
+  const on = await read();
+  t.deepEqual(
+    on,
+    {
+      boxes: ['1900', '1900', '171.00', '171.00'],
+      discounts: [[whole, '100.00']],
+    },
+    'discounting on: the line discount off its base (900 + 1000), GST 81 + 90; the invoice-level discount named'
+  );
+  t.notOk(
+    on.discounts.some(([name]: Any) => name === line),
+    'the line discount is no issue'
+  );
+  await write('update_accounting_settings', { enableDiscounting: false });
+  try {
+    t.deepEqual(
+      await read(),
+      on,
+      'discounting switched off since: the same boxes and the same issue'
+    );
+  } finally {
+    await write('update_accounting_settings', { enableDiscounting: true });
+  }
+  t.end();
+});
+
 test('2026-11: a negative amount drops its cents toward zero', async (t) => {
   await journal('2026-11-16', [
     ['Sales Income', 100.75, 0],

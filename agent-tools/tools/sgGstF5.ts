@@ -469,6 +469,22 @@ function lineIssue(
 }
 
 /**
+ * Verifier S2-1: a posted invoice read as it posted. Its discount getters
+ * return 0 while AccountingSettings.enableDiscounting is off, and the owner
+ * may have switched it off since: a line's 10% would then read as no
+ * discount (Box 1 overstated) and an invoice-level discount would go
+ * unnamed. The discounts an invoice posted are in its own stored fields,
+ * and a discount is set only while discounting is on (the pricing rules
+ * refuse otherwise), so a posted invoice is read with discounting on,
+ * through a view: the invoice itself, and the setting, are unchanged.
+ */
+function asPosted(invoice: Invoice): Invoice {
+  return Object.create(invoice, {
+    enableDiscounting: { get: () => true },
+  }) as Invoice;
+}
+
+/**
  * A posted invoice's parts by code: the base its GST was computed on and
  * that GST on `account`, in company currency, rounded to the cent, the
  * residue against what it posted on `account` on its largest part.
@@ -481,7 +497,9 @@ async function invoiceParts(
   account: string,
   issues: LineIssue[]
 ): Promise<InvoiceParts> {
-  const invoice = (await fyo.doc.getDoc(schemaName, record.name)) as Invoice;
+  const invoice = asPosted(
+    (await fyo.doc.getDoc(schemaName, record.name)) as Invoice
+  );
   const rate = record.exchangeRate || 1;
   const parts = new Map<string, Part>();
   for (const line of await scanLines(invoice, side, account, rate)) {
