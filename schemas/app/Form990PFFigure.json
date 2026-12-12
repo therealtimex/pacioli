@@ -1,0 +1,75 @@
+{
+  "name": "Form990PFFigure",
+  "label": "Form 990-PF Figure From the Preparer",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        {
+          "value": "opening",
+          "label": "Carried from last year"
+        },
+        {
+          "value": "otherAssets",
+          "label": "Other assets (line 1c)"
+        },
+        {
+          "value": "acquisitionDebt",
+          "label": "Debt for investments (line 2)"
+        }
+      ]
+    },
+    {
+      "fieldname": "fiscalYear",
+      "label": "Fiscal Year",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "excess",
+      "label": "Extra Distributions by Year",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "source",
+      "label": "Source",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Recorded By",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ]
+}
