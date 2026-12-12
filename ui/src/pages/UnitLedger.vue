@@ -21,12 +21,15 @@ import { ApiError } from '../lib/api';
 import {
   ownerHistory,
   ownerWords,
+  splitAround,
   tieWords,
+  withdrawnStillBilled,
   type PropertyUnitsAnswer,
   type UnitLedgerAnswer,
 } from '../lib/association';
 import { amt, day } from '../lib/format';
-import { t } from '../lib/session';
+import { andList } from '../lib/projectComparison';
+import { session, t, tn } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -83,6 +86,36 @@ const owners = useLoad<ReturnType<typeof ownerHistory> | null>(async () => {
 onMounted(owners.load);
 watch(unit, () => void owners.load());
 const money = (v: string) => amt(v);
+
+/**
+ * task u104 (h104 S4-2; Product/UX PRODUCTUX-1 Q5): posted invoices that
+ * still bill a withdrawn owner, one warning per owner, each invoice linked.
+ * The sentence is split around its {invoices}, so the numbers are links.
+ */
+const MARK = '\u0000INVOICES\u0000';
+const stillBilled = computed(() =>
+  data.value && owners.data.value
+    ? withdrawnStillBilled(data.value.lines, owners.data.value).map((x) => {
+        const [before, after] = splitAround(
+          tn('unitLedger.withdrawnBilled', x.invoices.length, {
+            invoices: MARK,
+            name: x.party,
+          }),
+          MARK
+        );
+        // The list's own "," and "and", with a slot per invoice.
+        const listed = andList(
+          x.invoices.map((_, i) => `\u0001${i}\u0001`),
+          session.lang
+        )
+          .split(/\u0001(\d+)\u0001/)
+          .map((part, i) =>
+            i % 2 ? { invoice: x.invoices[Number(part)] } : { text: part }
+          );
+        return { party: x.party, before, after, listed };
+      })
+    : []
+);
 </script>
 
 <template>
@@ -142,6 +175,32 @@ const money = (v: string) => amt(v);
         >
           {{ t('unitLedger.ownersNone') }}
         </p>
+        <Alert
+          v-if="stillBilled.length"
+          tone="warn"
+          data-test="unit-ledger-withdrawn-billed"
+        >
+          <p
+            v-for="x in stillBilled"
+            :key="x.party"
+            :data-party="x.party"
+            data-test="unit-ledger-withdrawn-line"
+          >
+            {{ x.before
+            }}<template v-for="(p, i) in x.listed" :key="i"
+              ><router-link
+                v-if="'invoice' in p"
+                :to="{
+                  name: 'document',
+                  params: { schemaName: 'SalesInvoice', name: p.invoice },
+                }"
+                class="link"
+                data-test="unit-ledger-withdrawn-invoice"
+                >{{ p.invoice }}</router-link
+              ><template v-else>{{ p.text }}</template></template
+            >{{ x.after }}
+          </p>
+        </Alert>
       </section>
       <p v-if="!data.lines.length" data-test="unit-ledger-none">
         {{ t('unitLedger.none') }}

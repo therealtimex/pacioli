@@ -170,6 +170,9 @@ const LISTS: Link[] = [
   { to: '/overdue', key: 'nav.overdue', also: ['/statement'] },
   // ui r186 (issue 104 P6): an association's units and their owners.
   { to: '/units', key: 'nav.units', association: true },
+  // task u104 (issue 104 P6; Product/UX PRODUCTUX-1 Q1): after its units.
+  { to: '/assessments', key: 'nav.assessments', association: true },
+  { to: '/delinquent-units', key: 'nav.delinquent', association: true },
   // r34 (#22): the CSV mappings and what was imported with them.
   { to: '/csv-imports', key: 'nav.csvImports' },
 ];
@@ -424,6 +427,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   restrictions: 'restrictions.title',
   units: 'propUnits.title',
   'unit-ledger': 'propUnits.title',
+  assessments: 'assess.title',
+  'delinquent-units': 'delinq.title',
   'month-end': 'close.title',
   'fixed-assets': 'assets.title',
   schedules: 'schedules.title',
@@ -480,6 +485,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'changes-in-equity': 'full',
   'general-ledger': 'full',
   ledger: 'full',
+  // task u104 (Product/UX PRODUCTUX-1 Q2): nine columns.
+  'delinquent-units': 'full',
   'stock-ledger': 'full',
   vat: 'full',
   'vat-return': 'full',
@@ -513,6 +520,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   restrictions: '72',
   units: '72',
   'unit-ledger': '72',
+  assessments: '72',
   'stock-balance': '72',
   'stock-tie': '72',
   'stock-trace': '72',

@@ -216,7 +216,10 @@ test('GET /api/view/assessment-schedules: list_assessment_schedules, as typed', 
 test('GET /api/view/delinquent-units: list_delinquent_units, as typed', async (t) => {
   const out = await view(fyo, 'delinquent-units', { asOf: '2026-03-20' });
   t.deepEqual(
-    [out.status, shapeErrors(out.payload.delinquentUnits, 'DelinquentUnitsAnswer')],
+    [
+      out.status,
+      shapeErrors(out.payload.delinquentUnits, 'DelinquentUnitsAnswer'),
+    ],
     [200, []],
     'matches its view type'
   );
@@ -253,7 +256,7 @@ test('GET /api/view/delinquent-units: list_delinquent_units, as typed', async (t
   );
 });
 
-test("settings: association.lateFeeItems lists only the items that post to 4200", async (t) => {
+test('settings: association.lateFeeItems lists only the items that post to 4200', async (t) => {
   const out = await settings(fyo);
   t.deepEqual(
     [out.status, out.payload.settings.association.lateFeeItems],

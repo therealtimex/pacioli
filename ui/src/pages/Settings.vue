@@ -572,6 +572,15 @@ onMounted(async () => {
   if (route?.query.focus === 's-corp-aaa') await focusSCorp('aaa');
   if (route?.query.focus === 's-corp-codes') await focusSCorp('code');
   if (route?.query.focus === 'partners') await focusPartners();
+  // task u104 (Product/UX PRODUCTUX-1 S4): Delinquent units' rule link.
+  if (route?.query.focus === 'late-fee') {
+    await nextTick();
+    document
+      .querySelector<HTMLElement>('[data-test=late-fee]')
+      ?.scrollIntoView?.({ block: 'start' });
+    if (!(await focusAfter('#late-fee-grace')))
+      await focusAfter('#late-fee-rule');
+  }
   if (route?.query.focus === 'association') {
     await nextTick();
     document
