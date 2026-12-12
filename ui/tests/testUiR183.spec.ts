@@ -1,0 +1,168 @@
+import path from 'path';
+import test from 'tape';
+import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
+import type { Lang } from '../src/lib/i18n';
+import { taxesForSide } from '../src/lib/vatReturn';
+import {
+  parseVatTemplateName,
+  VAT_CATEGORIES,
+  vatTemplateName,
+} from '../../regional/vn';
+import { allNodes, mountPage, settle } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+/**
+ * ui r183 (core2 r179; Product/UX words-core2-r179 Q2, the SG4 rule), on
+ * synthetic data only, with the API mocked: a Vietnamese invoice's tax
+ * picker offers its own side's VAT templates only (VAT-…-OUT on a sale,
+ * -IN on a purchase); the server refuses the other side at save
+ * (VAT_TEMPLATE_WRONG_SIDE) for the agent and imports.
+ * 1. The lib, against regional/vn.ts's own names: every category, both
+ *    sides; a name that isn't a VAT template stays; another country's
+ *    list is untouched.
+ * 2. The page: a sales invoice lists -OUT, a purchase -IN, the rest as
+ *    before.
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const pages = path.resolve(__dirname, '../src/pages');
+const TOKEN = 'synthetic-owner-key';
+const OUT = VAT_CATEGORIES.map((c) => vatTemplateName(c, 'OUT'));
+const IN = VAT_CATEGORIES.map((c) => vatTemplateName(c, 'IN'));
+// Interleaved, with a template that isn't a VAT one (synthetic).
+const TEMPLATES = [
+  ...OUT.flatMap((o, i) => [o, IN[i]]),
+  'Sample other tax (synthetic)',
+];
+
+let shared: typeof import('../src/lib/session') | null = null;
+/** What was on globalThis before ses(), taken back at the end. */
+let before: GlobalsBefore | null = null;
+function ses() {
+  if (!shared) {
+    before = globalsNow();
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!g.window)
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    const memory = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => void memory.set(k, String(v)),
+      removeItem: (k: string) => void memory.delete(k),
+    };
+    for (const k of ['localStorage', 'sessionStorage'])
+      if (!g.window[k]) g.window[k] = store;
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  return shared;
+}
+function asOwner(lang: Lang, country: string) {
+  const s = ses();
+  s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, {
+    lang,
+    company: {
+      id: 'sample',
+      name: 'Sample Corp (sample)',
+      currency: 'VND',
+      timeZone: 'Asia/Ho_Chi_Minh',
+      timeZoneSource: 'set',
+    },
+    companyView: {
+      companyName: 'Sample Corp (sample)',
+      currency: 'VND',
+      country,
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+      organizationType: 'tt133',
+      accounts: [],
+      taxTemplates: TEMPLATES.map((name) => ({ name })),
+    },
+  });
+  return s.session;
+}
+
+test('ui r183 1: the lib, against regional/vn.ts: a sale keeps every -OUT, a purchase every -IN; other names stay; another country is untouched', (t) => {
+  t.deepEqual(
+    TEMPLATES.map((n) => parseVatTemplateName(n)?.side ?? null),
+    [...OUT.flatMap(() => ['OUT', 'IN']), null],
+    'the fixture: both sides of every category, as the server parses them'
+  );
+  t.deepEqual(
+    taxesForSide(TEMPLATES, 'sales', 'Vietnam'),
+    [...OUT, 'Sample other tax (synthetic)'],
+    'a sale: -OUT only, every category, in order'
+  );
+  t.deepEqual(
+    taxesForSide(TEMPLATES, 'purchase', 'Vietnam'),
+    [...IN, 'Sample other tax (synthetic)'],
+    'a purchase: -IN only'
+  );
+  for (const country of ['Singapore', null])
+    t.deepEqual(
+      taxesForSide(TEMPLATES, 'sales', country),
+      TEMPLATES,
+      `${country ?? 'no country'}: as before`
+    );
+  t.deepEqual(
+    taxesForSide(['VAT-12-IN', 'VAT-10-INX'], 'sales', 'Vietnam'),
+    ['VAT-12-IN', 'VAT-10-INX'],
+    'a name the server doesn’t parse as a VAT template stays'
+  );
+  t.end();
+});
+
+test('ui r183 2: the page: a Vietnamese sales invoice lists its -OUT templates, a purchase its -IN', async (t) => {
+  for (const side of ['sales', 'purchase'] as const) {
+    asOwner('en', 'Vietnam');
+    const page = await mountPage(path.join(pages, 'NewInvoice.vue'), {
+      route: `/new/${side}-invoice`,
+      props: { side },
+      mocks: {
+        'lib/focusHeading': { ...focusHeading },
+        'lib/build': { ...build, checkBuild: async () => false },
+        'lib/useApi': {
+          api: { view: async () => ({}) },
+          token: () => TOKEN,
+          handleError: (e: unknown) => String(e),
+        },
+      },
+    });
+    try {
+      await settle(6);
+      const select = page.byTest('inv-tax')[0];
+      const options = allNodes(select)
+        .filter((n) => n.tag === 'option')
+        .map((n) => String(n.props.value ?? ''));
+      t.deepEqual(
+        options,
+        ['', ...(side === 'sales' ? OUT : IN), 'Sample other tax (synthetic)'],
+        `${side}: no tax, then its side’s templates, then the rest`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+// The last test: signed out, the globals as before this spec.
+test('cleanup: signed out; the language and the globals as before this spec', (t) => {
+  takeBack(t, before, shared);
+});
