@@ -618,7 +618,7 @@ test('a members’ capital row names a member who holds capital that day (Produc
     return (
       r && {
         reason: r.reason,
-        message: r.message.replace(/^.*?: A members'/, "X: A members'"),
+        message: r.message.replace(/^.*? row \d+ \([^)]*\): /, 'X: '),
       }
     );
   };
@@ -633,14 +633,9 @@ test('a members’ capital row names a member who holds capital that day (Produc
     await msg('2026-07-01', B),
     {
       reason: 'MEMBER_CAPITAL_PARTY',
-      message: words(
-        B,
-        '2026-07-01',
-        'left on 2026-06-30',
-        `Record ${B} as an official member, or an associate member with capital, from 2026-07-01 or earlier on the Members card first.`
-      ),
+      message: `X: ${B} left the cooperative on 2026-06-30, so no new members' capital can be recorded for them on 2026-07-01. After leaving, their capital can only be returned, up to what they held on 2026-06-30. If they have rejoined, record that on the Members card from 2026-07-01 or earlier first. Nothing was saved.`,
     },
-    'after leaving'
+    'new capital after leaving (task r113 W1)'
   );
   t.deepEqual(
     await msg('2026-02-15', B),
@@ -1313,6 +1308,137 @@ test('the mark is signed by the approval; an unmarked invoice hashes as before',
     [posted.submitted, posted.memberTransaction],
     [true, 'external'],
     'posted as approved'
+  );
+});
+
+/** Dr `account` (party) / Cr the bank: capital paid back. */
+async function capitalOut(
+  fyo: Fyo,
+  day: string,
+  account: string,
+  party: string,
+  amounts: number[],
+  submit = true
+) {
+  const total = amounts.reduce((a, b) => a + b, 0);
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate(day),
+    accounts: [
+      ...amounts.map((a) => ({ account, debit: fyo.pesa(a), party })),
+      { account: await bankOf(fyo), credit: fyo.pesa(total) },
+    ],
+  } as DocValueMap);
+  await je.sync();
+  if (submit) await je.submit();
+  return je;
+}
+
+test('task r113: capital returned after leaving, up to what they held on their leaving day; new capital after leaving refused', async (t) => {
+  const c = await company('cooperative');
+  await charter(c, '2026-01-01');
+  await member(c, 'admit', B, '2026-01-01', 'official');
+  await member(c, 'admit', C, '2026-01-01', 'official');
+  const cap = (await byCode(c, '4111-01')).name;
+  await capitalIn(c, '2026-02-01', cap, B);
+  await capitalIn(c, '2026-03-01', cap, B);
+  await member(c, 'leave', B, '2026-06-30');
+  await member(c, 'leave', C, '2026-03-01');
+  const out = async (
+    day: string,
+    party: string,
+    amounts: number[],
+    submit = true
+  ) => {
+    const r = await refusal(capitalOut(c, day, cap, party, amounts, submit));
+    return (
+      r && {
+        reason: r.reason,
+        message: r.message.replace(/^.*? row \d+ \([^)]*\): /, 'X: '),
+      }
+    );
+  };
+  const over = (held: string, since: string, room: string, amount: string) =>
+    `X: ${B} left the cooperative on 2026-06-30 holding ₫ ${held} of members' capital${
+      since ? `; ₫ ${since} of it has been returned since` : ''
+    }, so at most ₫ ${room} can still be returned. This entry returns ₫ ${amount}. Lower it to ₫ ${room} or less. Nothing was saved.`;
+
+  t.deepEqual(
+    await out('2026-07-15', B, [2000001]),
+    {
+      reason: 'MEMBER_CAPITAL_RETURN_OVER',
+      message: over('2.000.000,00', '', '2.000.000,00', '2.000.001,00'),
+    },
+    'more than they held on leaving: refused at the draft'
+  );
+  const first = await capitalOut(c, '2026-07-15', cap, B, [1500000]);
+  t.ok(first.submitted, 'a return dated after leaving posts');
+  const draft = await capitalOut(c, '2026-08-01', cap, B, [500000], false);
+  t.deepEqual(
+    await out('2026-08-15', B, [600000]),
+    {
+      reason: 'MEMBER_CAPITAL_RETURN_OVER',
+      message: over('2.000.000,00', '1.500.000,00', '500.000,00', '600.000,00'),
+    },
+    'what was returned since counts; a draft holds nothing back'
+  );
+  await draft.submit();
+  t.deepEqual(
+    await out('2026-07-01', B, [1]),
+    {
+      reason: 'MEMBER_CAPITAL_RETURN_OVER',
+      message: `X: ${B} left the cooperative on 2026-06-30 and has no members' capital left to return: all ₫ 2.000.000,00 they held then has been returned. Nothing was saved.`,
+    },
+    'all returned: a return dated before the later ones is refused too'
+  );
+  t.deepEqual(
+    await out('2026-04-01', C, [1]),
+    {
+      reason: 'MEMBER_CAPITAL_RETURN_OVER',
+      message: `X: ${C} left the cooperative on 2026-03-01 and has no members' capital left to return: they held none then. Nothing was saved.`,
+    },
+    'left holding none'
+  );
+
+  // Cancelling the 1,500,000 return gives it back.
+  await first.cancel();
+  t.deepEqual(
+    await out('2026-09-01', B, [800000, 800000]),
+    {
+      reason: 'MEMBER_CAPITAL_RETURN_OVER',
+      message: over(
+        '2.000.000,00',
+        '500.000,00',
+        '1.500.000,00',
+        '1.600.000,00'
+      ),
+    },
+    'a cancelled return is back; every row naming them on the entry counts'
+  );
+  t.equal(
+    await out('2026-09-01', B, [700000, 800000]),
+    null,
+    'exactly what is left: posts'
+  );
+  t.deepEqual(
+    (await out('2026-09-02', B, [1]))?.reason,
+    'MEMBER_CAPITAL_RETURN_OVER',
+    'and nothing after'
+  );
+  t.equal(
+    (await refusal(capitalIn(c, '2026-09-02', cap, B)))?.reason,
+    'MEMBER_CAPITAL_PARTY',
+    'new capital after leaving stays refused'
+  );
+  t.equal(
+    await out('2026-06-30', B, [1]),
+    null,
+    'on the leaving day: the rule as before (a member holding capital)'
+  );
+  t.equal(
+    (await out('2026-09-03', B, [1]))?.message,
+    `X: ${B} left the cooperative on 2026-06-30 and has no members' capital left to return: all ₫ 1.999.999,00 they held then has been returned. Nothing was saved.`,
+    'a return on the leaving day comes off what they held then'
   );
 });
 

@@ -42,6 +42,12 @@ import { BATCH_ITEM_ID, batchItemForPosted, consumeApprovalRef, getBatchItem } f
 import { approvalRefFor, refusalFor } from '../postingGate';
 import { AgentToolError, FieldIssue, fieldError, toAgentToolError, validationError } from '../errors';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
+import { COOPERATIVE } from 'models/cooperative/cooperative';
+import {
+  MEMBER_TRANSACTION,
+  MemberTransaction,
+} from 'models/cooperative/memberTransaction';
+import { organizationTypeOn } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
 import {
   JOURNAL_ENTRY,
@@ -188,6 +194,9 @@ function restrictionOnItems(err: unknown): never {
   });
 }
 
+export const MEMBER_TRANSACTION_HELP =
+  '#113, a Vietnamese cooperative (preview): whether this invoice is business with members, "internal" (with an official member under the cooperative\'s agreement, Law on Cooperatives 2023 Art. 4), or with others, "external". Omitted: internal when the party is an official member on the invoice date, else external. "internal" for a party who isn\'t an official member that day is refused (BUSINESS_RULE_VIOLATION, details.reason MEMBER_TRANSACTION_NOT_MEMBER, params party, date, memberKind); an official member\'s invoice may be "external". Refused for a company that isn\'t a cooperative on the invoice date (details.issues[0].code NOT_A_COOPERATIVE). Part of the approved content: changing it after approval makes the approval stale. The result shows memberTransaction and memberTransactionLabel.';
+
 const salesFields = {
   party: s.string({ max: 200, description: 'Customer name (role Customer or Both).' }),
   date: s.date('Invoice date, YYYY-MM-DD. Required; there is no "today" default.'),
@@ -250,6 +259,13 @@ const salesFields = {
         "#104 P3a: a homeowners' association's unit this invoice bills (list_property_units). The party must be its unit owner on the invoice date: else UNIT_OWNER_MISMATCH, or UNIT_NO_OWNER before its first owner (on party / propertyUnit).",
     })
   ),
+  // #113 C5 (task m113): a Vietnamese cooperative's mark (C2).
+  memberTransaction: s.optional(
+    s.enum(
+      ['internal', 'external'] as const,
+      MEMBER_TRANSACTION_HELP
+    )
+  ),
 };
 
 const purchaseFields = {
@@ -282,6 +298,13 @@ const purchaseFields = {
       description:
         "Price list (see list_price_lists) a line without a rate takes its rate from. Lines with a rate keep it. The result says, per line, which rate was used and the list's rate.",
     })
+  ),
+  // #113 C5 (task m113): a Vietnamese cooperative's mark (C2).
+  memberTransaction: s.optional(
+    s.enum(
+      ['internal', 'external'] as const,
+      MEMBER_TRANSACTION_HELP
+    )
   ),
 };
 
@@ -319,6 +342,8 @@ export interface InvoiceContent {
   coupons?: string[];
   /** #104 P3a: the unit a sales invoice bills (an association's). */
   propertyUnit?: string;
+  /** #113 C5: a cooperative's mark, when given (else the core's). */
+  memberTransaction?: MemberTransaction;
   /** #15: what the core's pricing rules did, read by checkInvoice. */
   pricing?: PricingRead;
   /** #16: loyalty points to redeem (sales invoices). */
@@ -361,6 +386,9 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
     redeemLoyaltyPoints: input.redeemLoyaltyPoints as number | undefined,
     gstExport: input.gstExport as InvoiceContent['gstExport'],
     propertyUnit: input.propertyUnit as string | undefined,
+    memberTransaction: input.memberTransaction as
+      | MemberTransaction
+      | undefined,
   };
 }
 
@@ -375,6 +403,32 @@ async function itemDefaultTax(fyo: Fyo, item: Record<string, unknown>) {
 
   const group = await loadRaw(fyo, 'ItemGroup', item.itemGroup as string);
   return (group?.tax as string) || null;
+}
+
+
+/**
+ * #113 C5 (task m113): `memberTransaction` given for a company without the
+ * field (not Vietnamese) or not a cooperative on the invoice's date. The
+ * core's own refusal (internal for a non-member) comes at save.
+ */
+async function memberTransactionIssue(
+  fyo: Fyo,
+  schemaName: InvoiceSchema,
+  input: InvoiceContent
+): Promise<FieldIssue | null> {
+  if (input.memberTransaction === undefined) return null;
+  const type = fyo.getField(schemaName, MEMBER_TRANSACTION)
+    ? await organizationTypeOn(fyo, input.date)
+    : null;
+  if (type === COOPERATIVE) return null;
+  return {
+    field: MEMBER_TRANSACTION,
+    message: `the mark "with a member" or "with others" is a Vietnamese cooperative's, and this company ${
+      type === null ? 'isn\'t in Vietnam' : `isn't a cooperative on ${input.date}`
+    }. Leave memberTransaction out`,
+    code: 'NOT_A_COOPERATIVE',
+    params: { date: input.date, organizationType: type },
+  };
 }
 
 export async function validateContent(
@@ -669,6 +723,10 @@ export async function validateContent(
     });
   }
 
+  // #113 C5 (task m113): the mark is a Vietnamese cooperative's.
+  const markIssue = await memberTransactionIssue(fyo, schemaName, input);
+  if (markIssue) issues.push(markIssue);
+
   if (issues.length) {
     throw validationError(issues);
   }
@@ -926,6 +984,10 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   // #104 P3a: the unit billed; its owner is checked at save (the core's).
   if (doc.fieldMap.propertyUnit && input.propertyUnit !== undefined) {
     await doc.set('propertyUnit', input.propertyUnit || null);
+  }
+  // #113 C5: a cooperative's mark; the core checks it at save (C2).
+  if (doc.fieldMap.memberTransaction && input.memberTransaction !== undefined) {
+    await doc.set('memberTransaction', input.memberTransaction);
   }
   // #52: as resolved by validateContent (null: not an export).
   if (doc.fieldMap.gstExport && input.gstExport !== undefined) {
@@ -1227,6 +1289,13 @@ const updateInput = s.object({
       description:
         "#104 P3a, a homeowners' association's sales invoice only: the unit it bills (list_property_units). Omitted: the draft keeps its unit; \"\" clears it. The party must be the unit's owner on the invoice date (UNIT_OWNER_MISMATCH, UNIT_NO_OWNER). Changing it after approval makes the approval stale.",
     })
+  ),
+  // #113 C5 (task m113): a Vietnamese cooperative's mark (C2).
+  memberTransaction: s.optional(
+    s.enum(
+      ['internal', 'external'] as const,
+      `${MEMBER_TRANSACTION_HELP} On update, omitted: the draft keeps its mark, or the core sets it again when the party or date changes and the mark was the one it set.`
+    )
   ),
 });
 

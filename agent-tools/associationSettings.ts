@@ -10,6 +10,7 @@ import type { Fyo } from 'fyo';
 import { AgentToolError } from './errors';
 import { recordApproverAction } from './selfApproval';
 import { associationKindOf, KIND_LABELS } from './tools/hoaUnits';
+import { lateFeeRule, lateFeeRuleView } from './tools/hoaDelinquency';
 import { reportingPack, US_HOA } from 'models/statements/packWords';
 
 const SETTINGS = 'HoaSettings';
@@ -20,6 +21,10 @@ export interface AssociationSettings {
   /** Form 1120-H Item A; null until the owner chooses. */
   associationKind: AssociationKind | null;
   associationKindLabel: string | null;
+  /** #104 P4 (task d104): the late-fee rule with W8's words; null until set. */
+  lateFeeRule?: ReturnType<typeof lateFeeRuleView>['lateFeeRule'];
+  /** W8's note, always shown under the rule. */
+  lateFeeNote?: string;
 }
 
 export interface AssociationKindResult extends AssociationSettings {
@@ -38,7 +43,12 @@ export async function associationSettings(
   fyo: Fyo
 ): Promise<{ association?: AssociationSettings }> {
   if ((await reportingPack(fyo)) !== US_HOA) return {};
-  return { association: settingsOf(await associationKindOf(fyo)) };
+  return {
+    association: {
+      ...settingsOf(await associationKindOf(fyo)),
+      ...lateFeeRuleView(await lateFeeRule(fyo)),
+    },
+  };
 }
 
 /** POST settings `associationKind`: the owner's. */

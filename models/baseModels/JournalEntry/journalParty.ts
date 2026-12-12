@@ -85,6 +85,7 @@ import {
 } from 'models/partnership/partners';
 import { calendarDateString } from 'models/posting/postingContent';
 import {
+  capitalAtLeaving,
   membersCapitalAccountOf,
   memberRows,
   memberStatusOn,
@@ -103,7 +104,9 @@ export class JournalPartyError extends ValidationError {
     | 'NOT_A_PARTNER'
     | 'NOT_A_PARTNER_ON_DAY'
     // #113 C1: a cooperative's members' capital line.
-    | 'MEMBER_CAPITAL_PARTY';
+    | 'MEMBER_CAPITAL_PARTY'
+    // #113 task r113: a return after leaving beyond what they held.
+    | 'MEMBER_CAPITAL_RETURN_OVER';
   constructor(
     code: string,
     message: string,
@@ -256,7 +259,8 @@ async function partnerLine(
  * #113 C1 (core r139; words-c1 C1-3 with Product/UX's S4): a row on a
  * cooperative's members' capital account names a member who holds capital
  * on the entry's day: an official member, or an associate member with
- * capital (through their leaving day). Null for any other account (the
+ * capital (through their leaving day). After the leaving day, only a
+ * return within what they held (task r113, afterLeavingLine). Null for any other account (the
  * usual rule applies), true when allowed; throws in words otherwise.
  */
 async function memberCapitalLine(
@@ -277,25 +281,78 @@ async function memberCapitalLine(
       'MEMBER_CAPITAL_PARTY'
     );
   const status = memberStatusOn(await memberRows(fyo), party, day);
+  if (status && 'left' in status)
+    return await afterLeavingLine(entry, capital, party, status.left, label);
   if (
     status &&
     'kind' in status &&
     (status.kind === 'official' || status.kind === 'associate-capital')
   )
     return true;
-  const why = !status
-    ? 'not a member'
-    : 'left' in status
-    ? `left on ${status.left}`
-    : 'an associate member without capital';
-  const wayOut =
-    status && 'kind' in status
-      ? `Change ${party}'s kind to associate member with capital, from ${day} or earlier, first.`
-      : `Record ${party} as an official member, or an associate member with capital, from ${day} or earlier on the Members card first.`;
+  const why = status ? 'an associate member without capital' : 'not a member';
+  const wayOut = status
+    ? `Change ${party}'s kind to associate member with capital, from ${day} or earlier, first.`
+    : `Record ${party} as an official member, or an associate member with capital, from ${day} or earlier on the Members card first.`;
   throw new JournalPartyError(
     'JOURNAL_PARTY_NOT_ALLOWED',
     `${head} ${party} isn't one: ${why}. ${wayOut} Nothing was saved.`,
     'MEMBER_CAPITAL_PARTY'
+  );
+}
+
+/**
+ * #113 task r113 (lead's decision, a preview): after a member's leaving
+ * day, a members' capital row naming them may only return capital (a
+ * debit), and the entry's debits naming them stay within what they held on
+ * the leaving day less what was returned since (models/cooperative's
+ * capitalAtLeaving). New capital (a credit) stays refused. True when
+ * allowed; throws in words otherwise.
+ */
+async function afterLeavingLine(
+  entry: Doc,
+  capital: string,
+  party: string,
+  left: string,
+  label: string
+): Promise<true> {
+  const fyo = entry.fyo;
+  const day = calendarDateString(entry.date) ?? '';
+  const lines = ((entry.accounts ?? []) as Doc[]).filter(
+    (l) => l.account === capital && l.party === party
+  );
+  const money = (m: Money) => fyo.format(m, 'Currency');
+  const amount = (v: unknown) => fyo.pesa(0).add((v as Money) ?? 0);
+  if (lines.some((l) => amount(l.credit).isPositive()))
+    throw new JournalPartyError(
+      'JOURNAL_PARTY_NOT_ALLOWED',
+      `${label}: ${party} left the cooperative on ${left}, so no new members' capital can be recorded for them on ${day}. After leaving, their capital can only be returned, up to what they held on ${left}. If they have rejoined, record that on the Members card from ${day} or earlier first. Nothing was saved.`,
+      'MEMBER_CAPITAL_PARTY'
+    );
+  const out = lines.reduce((a, l) => a.add(amount(l.debit)), fyo.pesa(0));
+  const { held, returned } = await capitalAtLeaving(fyo, party, left);
+  const room = held.sub(returned);
+  if (out.lte(room)) return true;
+  const why = room.isPositive()
+    ? `${party} left the cooperative on ${left} holding ${money(
+        held
+      )} of members' capital${
+        returned.isZero()
+          ? ''
+          : `; ${money(returned)} of it has been returned since`
+      }, so at most ${money(
+        room
+      )} can still be returned. This entry returns ${money(
+        out
+      )}. Lower it to ${money(room)} or less.`
+    : `${party} left the cooperative on ${left} and has no members' capital left to return: ${
+        held.isPositive()
+          ? `all ${money(held)} they held then has been returned`
+          : 'they held none then'
+      }.`;
+  throw new JournalPartyError(
+    'JOURNAL_PARTY_NOT_ALLOWED',
+    `${label}: ${why} Nothing was saved.`,
+    'MEMBER_CAPITAL_RETURN_OVER'
   );
 }
 
