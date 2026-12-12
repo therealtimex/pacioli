@@ -15,6 +15,7 @@
  *   sample data (a closed set), and the sample data is pure data.
  */
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { parse as parseTemplate } from '@vue/compiler-dom';
 import test from 'tape';
@@ -807,21 +808,36 @@ function resolveImport(from: string, spec: string): string | null {
   return null;
 }
 /**
+ * G3 S10a follow-up: every module a file's code loads, by the name it
+ * gives: `import … from`, a bare `import '…'` (run for its effects),
+ * `export … from` (a re-export loads the module too) and a dynamic
+ * `import('…')` named by a literal. A type-only import or export loads
+ * nothing (TypeScript erases it), so it isn't one; nor is a dynamic import
+ * whose name is worked out when it runs.
+ */
+function moduleSpecs(text: string): string[] {
+  const forms = [
+    /^\s*import\s+(?!type\b)[^;'"`]*?\bfrom\s*(['"])([^'"]+)\1/gm,
+    /^\s*import\s*(['"])([^'"]+)\1/gm,
+    /^\s*export\s+(?!type\b)[^;'"`]*?\bfrom\s*(['"])([^'"]+)\1/gm,
+    /\bimport\s*\(\s*(['"`])([^'"`$]+)\1\s*\)/g,
+  ];
+  return forms.flatMap((re) => [...text.matchAll(re)].map((m) => m[2]));
+}
+/**
  * G3 S10a: a server call within two steps of `file`: the file itself, a
- * module it imports, or one that module imports (the API client and what
- * wraps it, lib/useApi), as the chain of files; else null. Deeper links
- * are other modules' own (the shell's menu reaches lib/api through
- * lib/nav, for functions the build leaves out); check.cjs on the build
- * (testGallery) refuses whatever reaches the bundle.
+ * module it loads (moduleSpecs: every form), or one that module loads (the
+ * API client and what wraps it, lib/useApi), as the chain of files; else
+ * null. Deeper links are other modules' own (the shell's menu reaches
+ * lib/api through lib/nav, for functions the build leaves out); check.cjs
+ * on the build (testGallery) refuses whatever reaches the bundle.
  */
 function networkChain(file: string, steps = 2): string[] | null {
   const text = uncommented(fs.readFileSync(file, 'utf8'));
   if (NETWORK.test(text)) return [file];
   if (steps === 0) return null;
-  for (const m of text.matchAll(
-    /^import\s+(?!type\b)[^;]*?from\s+'(\.[^']+)'/gm
-  )) {
-    const next = resolveImport(file, m[1]);
+  for (const spec of moduleSpecs(text).filter((x) => x.startsWith('.'))) {
+    const next = resolveImport(file, spec);
     const chain = next && networkChain(next, steps - 1);
     if (chain) return [file, ...chain];
   }
@@ -992,10 +1008,17 @@ test('design #77 G2: the gallery’s routes are the app’s, by path and name (u
 test('design #77, G3 S10a: Screens and proposed components keep to their sets and never call the server; sample data is pure data; the gallery stores nothing', (t) => {
   const rel = (f: string) =>
     path.relative(path.dirname(ui), f).split(path.sep).join('/');
-  const importsOf = (f: string) =>
-    [...fs.readFileSync(f, 'utf8').matchAll(/from\s+'([^']+)'/g)].map(
-      (m) => m[1]
-    );
+  // Type-only imports count here too (the set is what a Screen may name);
+  // a bare, dynamic or re-exported import as well (moduleSpecs).
+  const importsOf = (f: string) => {
+    const text = fs.readFileSync(f, 'utf8');
+    return [
+      ...new Set([
+        ...[...text.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]),
+        ...moduleSpecs(uncommented(text)),
+      ]),
+    ];
+  };
   const withEntry = new Set(
     files(path.join(entriesDir))
       .filter((f) => f.endsWith('.ts'))
@@ -1157,6 +1180,85 @@ test('design #77, G3 S10a: Screens and proposed components keep to their sets an
     [['ui/src/lib/useApi.ts', 'ui/src/lib/api.ts'], null],
     'the network check follows imports to the API client, and passes a helper that calls nothing'
   );
+  // G3 S10a follow-up: every form that loads a module, on made-up
+  // sources; the type-only forms and a name worked out at run time load
+  // nothing.
+  t.deepEqual(
+    [
+      "import { a } from './x';",
+      "import A, { b } from '../y.vue';",
+      "import {\n  c,\n  d,\n} from './multi';",
+      "import '../../src/lib/api';",
+      'import "./dq";',
+      "export * from './re';",
+      "export { e } from './re2';",
+      "const m = await import('./dyn');",
+      'const n = import(`./tpl`);',
+      "import type { T } from './t';",
+      "export type { U } from './u';",
+      'const o = import(`./${name}`);',
+    ].map(moduleSpecs),
+    [
+      ['./x'],
+      ['../y.vue'],
+      ['./multi'],
+      ['../../src/lib/api'],
+      ['./dq'],
+      ['./re'],
+      ['./re2'],
+      ['./dyn'],
+      ['./tpl'],
+      [],
+      [],
+      [],
+    ],
+    'a module is loaded by import … from, a bare import, export … from and a dynamic import of a literal name; not by a type-only import or export'
+  );
+  // And the check follows each of them to a made-up client that calls the
+  // server, in a folder of its own.
+  const made = fs.mkdtempSync(path.join(os.tmpdir(), 'design-network-'));
+  try {
+    fs.writeFileSync(
+      path.join(made, 'client.ts'),
+      "export const get = () => fetch('/x');\n"
+    );
+    fs.writeFileSync(
+      path.join(made, 'wraps.ts'),
+      "export * from './client';\n"
+    );
+    const forms: [string, string][] = [
+      ['static', "import { get } from './client';\nget();\n"],
+      ['bare', "import './client';\n"],
+      ['reexport', "export { get } from './client';\n"],
+      ['dynamic', "void import('./client');\n"],
+      ['through a re-export', "import './wraps';\n"],
+      ['type-only', "import type { get } from './client';\n"],
+      ['commented', "// import './client';\n"],
+    ];
+    const chains = forms.map(([name, text]) => {
+      const f = path.join(made, `${name.replace(/\W+/g, '-')}.ts`);
+      fs.writeFileSync(f, text);
+      return [name, networkChain(f)?.map((x) => path.basename(x)) ?? null];
+    });
+    t.deepEqual(
+      chains,
+      [
+        ['static', ['static.ts', 'client.ts']],
+        ['bare', ['bare.ts', 'client.ts']],
+        ['reexport', ['reexport.ts', 'client.ts']],
+        ['dynamic', ['dynamic.ts', 'client.ts']],
+        [
+          'through a re-export',
+          ['through-a-re-export.ts', 'wraps.ts', 'client.ts'],
+        ],
+        ['type-only', null],
+        ['commented', null],
+      ],
+      'the network check follows a static, bare, re-exported and dynamic import to the client (and a re-export in between); a type-only or commented-out import passes'
+    );
+  } finally {
+    fs.rmSync(made, { recursive: true, force: true });
+  }
 
   // Sample data: only `import type` from outside sample/ (erased), so a
   // test can load it with no UI runtime (lead r97).
