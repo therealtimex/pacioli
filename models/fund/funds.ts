@@ -18,6 +18,7 @@
  * - Only on the homeowners' association pack (`us-hoa`); any other company
  *   posts exactly as before.
  */
+import { HoaError } from 'models/hoa/errors';
 import type { Fyo } from 'fyo';
 import type { Money } from 'pesa';
 import {
@@ -200,6 +201,7 @@ export async function balanceFunds(posting: LedgerPosting): Promise<void> {
   const operating = funds.find((f) => f.kind === OPERATING);
   if (!operating) return;
   const fundOf = await accountFunds(fyo, operating.name);
+  await assertInterfundUntouched(posting, funds);
   const net = new Map<string, Money>();
   for (const e of posting.entries) {
     const fund = fundOf.get(String(e.account)) ?? operating.name;
@@ -225,3 +227,105 @@ export async function balanceFunds(posting: LedgerPosting): Promise<void> {
     }
   }
 }
+
+/** #104 P1b: the interfund accounts, which Pacioli keeps itself. */
+export function interfundAccountsOf(funds: FundInfo[]): Set<string> {
+  const out = new Set<string>();
+  for (const f of funds) {
+    if (f.interfundAccount) out.add(f.interfundAccount);
+    if (f.operatingInterfundAccount) out.add(f.operatingInterfundAccount);
+  }
+  return out;
+}
+
+/**
+ * #104 P1b (core-verify r105 S4-1; Product/UX words-p1b B1): a line the
+ * document itself puts on an interfund account is refused
+ * (INTERFUND_ACCOUNT_MANAGED): balanceFunds would offset it, so it would do
+ * nothing its maker meant. An opening entry may carry what the funds owe
+ * each other, as balances, but its interfund lines must be equal and
+ * opposite (INTERFUND_OPENING_UNEQUAL, Product/UX S3). Refused at save:
+ * Transactional.validate reads getPosting.
+ */
+async function assertInterfundUntouched(
+  posting: LedgerPosting,
+  funds: FundInfo[]
+): Promise<void> {
+  const managed = interfundAccountsOf(funds);
+  const hits = posting.entries.filter((e) => managed.has(String(e.account)));
+  if (!hits.length) return;
+  const fyo = posting.fyo;
+  const doc = posting.refDoc;
+  if (
+    doc.schemaName === ModelNameEnum.JournalEntry &&
+    doc.entryType === 'Opening Entry'
+  ) {
+    const diff = hits.reduce(
+      (m, e) => m.add(e.debit as Money).sub(e.credit as Money),
+      fyo.pesa(0)
+    );
+    if (diff.isZero()) return;
+    const names = [...new Set(hits.map((e) => String(e.account)))].join(
+      ' and '
+    );
+    throw new HoaError(
+      'INTERFUND_OPENING_UNEQUAL',
+      `This opening entry's lines on ${names} differ by ${grouped(
+        diff.abs().round(2)
+      )}: what one fund is owed, the other owes, so they must be equal and opposite. Correct the amounts. Nothing was saved.`,
+      'lines'
+    );
+  }
+  const account = String(hits[0].account);
+  const { label, field } = lineNaming(doc, account);
+  const examples = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name', 'accountNumber'],
+      filters: { accountNumber: ['in', ['1051', '3910']] },
+    })) as { name: string; accountNumber: string }[]
+  )
+    .sort((a, b) => (a.accountNumber < b.accountNumber ? -1 : 1))
+    .map((a) => a.name);
+  const such = examples.length ? `, such as ${examples.join(' or ')}` : '';
+  throw new HoaError(
+    'INTERFUND_ACCOUNT_MANAGED',
+    `${label} posts to ${account}, which Pacioli keeps itself: when one fund pays for another, Pacioli adds what they owe each other. Post the line to where the money moved instead${such}; for starting balances between funds, use the opening entry. Nothing was saved.`,
+    field
+  );
+}
+
+/** "Line 2" and `lines[1].account` for the document's first such line. */
+function lineNaming(
+  doc: LedgerPosting['refDoc'],
+  account: string
+): { label: string; field: string } {
+  const table =
+    doc.schemaName === ModelNameEnum.JournalEntry ? 'accounts' : 'items';
+  const rows = (doc.get(table) ?? []) as { account?: unknown }[];
+  const i = Array.isArray(rows)
+    ? rows.findIndex((r) => r.account === account)
+    : -1;
+  if (i < 0) return { label: 'This entry', field: 'account' };
+  return {
+    label: `Line ${i + 1}`,
+    field: `${table === 'accounts' ? 'lines' : 'items'}[${i}].account`,
+  };
+}
+
+/**
+ * #104 P1b (core-dev-2 r178 S4): a fund's transfer accounts are its equity
+ * accounts numbered 39xx (3910 Transfers to reserve fund, 3920 Transfers
+ * from operating fund): "Transfers in (out)" on the statement by fund, and
+ * the accounts draft_fund_transfer posts to.
+ */
+export function isFundTransferAccount(account: {
+  rootType?: string | null;
+  accountNumber?: string | null;
+}): boolean {
+  return (
+    account.rootType === 'Equity' && !!account.accountNumber?.startsWith('39')
+  );
+}
+
+/** "1234.50" → "1,234.50", as the words write figures. */
+const grouped = (x: string) => x.replace(/\B(?=(\d{3})+(?!\d))/g, ',');

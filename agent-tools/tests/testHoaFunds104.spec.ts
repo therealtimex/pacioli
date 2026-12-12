@@ -351,4 +351,157 @@ test('a reserve account and its fund load from a cold cache (no link loop)', asy
   );
 });
 
+test('P1b: the statement of revenues, expenses and changes in fund balances', async (t) => {
+  const pl = await read('get_profit_and_loss', {
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+    groupBy: 'fund',
+  });
+  const row = (l: Any) => [l.label, ...l.amounts, l.total];
+  t.deepEqual(
+    [pl.title, pl.columns],
+    [
+      'Statement of revenues, expenses and changes in fund balances',
+      ['Operating fund', 'Reserve fund', 'Total'],
+    ],
+    "W3's title and columns"
+  );
+  t.deepEqual(
+    [...pl.revenues.map(row), ...pl.expenses.map(row), row(pl.excess)],
+    [
+      [acc('4110'), '10000.00', '0.00', '10000.00'],
+      [acc('4950'), '0.00', '100.00', '100.00'],
+      [acc('7000'), '0.00', '1800.00', '1800.00'],
+      [
+        'Excess (deficit) of revenues over expenses',
+        '10000.00',
+        '-1700.00',
+        '8300.00',
+      ],
+    ],
+    "each account in its fund's column; the close left out"
+  );
+  t.deepEqual(
+    pl.changesInFundBalances.map(row),
+    [
+      ['Fund balance at start', '0.00', '0.00', '0.00'],
+      [
+        'Excess (deficit) of revenues over expenses',
+        '10000.00',
+        '-1700.00',
+        '8300.00',
+      ],
+      ['Transfers in (out)', '-2000.00', '2000.00', '0.00'],
+      ['Fund balance at end', '8000.00', '300.00', '8300.00'],
+    ],
+    'changes in fund balances: one figure, one name (W3)'
+  );
+});
+
+test('P1b: the balance sheet by fund words the pair by balance (W2)', async (t) => {
+  const bs = await read('get_balance_sheet', {
+    date: '2026-12-31',
+    groupBy: 'fund',
+  });
+  const row = (l: Any) => [l.label, ...l.amounts, l.total];
+  t.deepEqual(
+    [
+      ...bs.assets.map(row),
+      row(bs.totalAssets),
+      ...bs.liabilities.map(row),
+      row(bs.fundBalances),
+      bs.balanced,
+    ],
+    [
+      [acc('1021'), '6200.00', '0.00', '6200.00'],
+      [acc('1051'), '0.00', '2100.00', '2100.00'],
+      ['Due from reserve fund', '1800.00', '0.00', '0.00'],
+      ['Total assets', '8000.00', '2100.00', '8300.00'],
+      ['Due to operating fund', '0.00', '1800.00', '0.00'],
+      ['Fund balance at end', '8000.00', '300.00', '8300.00'],
+      true,
+    ],
+    'operating is owed 1,800 (an asset), the reserve owes it (a liability); 0 in Total; each fund balances'
+  );
+});
+
+test('P1b: a line on an interfund account is refused, except an opening entry with equal and opposite lines', async (t) => {
+  const refused = (f: () => Promise<unknown>) =>
+    f().then(
+      () => null,
+      (e) => {
+        const err = e as Any;
+        return [err.code, err.details?.reason, err.details?.field, err.message];
+      }
+    );
+  const drafts = async () =>
+    (await fyo.db.getAllRaw('JournalEntry', { fields: ['name'] })).length;
+  const before = await drafts();
+  t.deepEqual(
+    await refused(() =>
+      je('2026-12-20', 'P1B-HAND', [
+        { account: acc('1021'), credit: '100' },
+        { account: acc('1191'), debit: '100' },
+      ])
+    ),
+    [
+      'BUSINESS_RULE_VIOLATION',
+      'INTERFUND_ACCOUNT_MANAGED',
+      'lines[1].account',
+      `Line 2 posts to ${acc(
+        '1191'
+      )}, which Pacioli keeps itself: when one fund pays for another, Pacioli adds what they owe each other. Post the line to where the money moved instead, such as ${acc(
+        '1051'
+      )} or ${acc(
+        '3910'
+      )}; for starting balances between funds, use the opening entry. Nothing was saved.`,
+    ],
+    'INTERFUND_ACCOUNT_MANAGED at save (words-p1b B1, with the S4s)'
+  );
+  const opening = (lines: Any[]) => () =>
+    write('create_draft_journal_entry', {
+      date: '2026-12-21',
+      entryType: 'Opening Entry',
+      userRemark: 'synthetic opening balances between funds',
+      lines,
+    });
+  t.deepEqual(
+    (
+      await refused(
+        opening([
+          { account: acc('1190'), debit: '500' },
+          { account: acc('3100'), credit: '500' },
+          { account: acc('3200'), debit: '400' },
+          { account: acc('1191'), credit: '400' },
+        ])
+      )
+    )?.slice(1),
+    [
+      'INTERFUND_OPENING_UNEQUAL',
+      'lines',
+      `This opening entry's lines on ${acc('1190')} and ${acc(
+        '1191'
+      )} differ by 100.00: what one fund is owed, the other owes, so they must be equal and opposite. Correct the amounts. Nothing was saved.`,
+    ],
+    'an opening entry naming the difference (Product/UX S3)'
+  );
+  t.equal(await drafts(), before, 'neither was saved');
+  const equal = await opening([
+    { account: acc('1190'), debit: '500' },
+    { account: acc('3100'), credit: '500' },
+    { account: acc('3200'), debit: '500' },
+    { account: acc('1191'), credit: '500' },
+  ])();
+  t.equal(
+    await refused(() =>
+      write('request_approval', {
+        schemaName: 'JournalEntry',
+        name: equal.name,
+      })
+    ),
+    null,
+    'equal and opposite: an opening balance between funds is saved and can be approved'
+  );
+});
+
 closeTestFyo(fyo, __filename);
