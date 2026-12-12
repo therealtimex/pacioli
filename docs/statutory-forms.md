@@ -496,6 +496,13 @@ A homeowners' or condo association may file Form 1120-H for a year when three te
 
 When the tests allow the form, the preview shows lines 1–20: gross income other than exempt function income by line, the directly connected deductions, the 100 specific deduction, taxable income and the tax at 30%. When a test fails, it says which, by how much, and that the association would file Form 1120 for the year; no Form 1120-H figures are shown. It also shows the due date (the 15th day of the 4th month after the year ends) and the yearly choice between Form 1120-H and Form 1120. Pacioli doesn't compare the two forms, and doesn't cover timeshare associations.
 
+**The owner's choices (#104 P5b).** Which income is exempt function income, which line other income goes on, and which expenses are directly connected to the taxable income are the preparer's calls. The owner records the answer once, from a fiscal year on, in the approval page's settings, under Accounts on Form 1120-H (`POST /api/approvals/settings` `form1120hCount`):
+- an income account counts as exempt function income, or as other income on a line 1–7;
+- an expense account counts as spending for the association's property or not, and directly connected on a line 9–15, or not;
+- or it goes back to Pacioli's default by number.
+
+The preview follows the choice in force for its year, shows it beside the account with Pacioli's default ("Counts as exempt function income from 2026, as you recorded ('…'). Pacioli's default: other income, line 7."), and lists the choices in `counts`. An agent reads them and never records one. An account can't be split between classes: move the part into an account of its own.
+
 ## United States: a private foundation's excise tax (#105-4), preview
 
 `get_form_990pf_excise_tax {fiscalYear}` and `GET /api/view/form-990pf-excise-tax?fiscalYear` (`regional/forms/us990pf.ts`, `agent-tools/tools/us990pf.ts`), with `set_account_investment_share {account, investmentShare}`. The excise tax on net investment income (Form 990-PF Part I column (b), Part IV, Part V), from the trial balance for the year, closing entries left out. Only for a year the company is a private foundation on its first and last days; otherwise it's refused in the owner's words (`EXCISE_NOT_A_FOUNDATION_YEAR`, or `EXCISE_PART_YEAR` for a year that is a foundation's only in part). Viewers read it, as they read the Form 990 summary.

@@ -353,6 +353,20 @@ const GATE_105_3A: Record<string, string> = {
   india: 'c35ea47209d6c127',
 };
 
+/**
+ * tools #104 P5b adds the Form1120HCount table, empty at setup: every gate
+ * above holds with it left out (checked below), and these are the digests
+ * with it.
+ */
+const NEW_TABLES_P5B = ['Form1120HCount'];
+const GATE_P5B: Record<string, string> = {
+  'us-standard': '3813756e121c42a3',
+  'us-nonprofit': '06a99718d4714426',
+  'vn-tt133': 'd19fb7fca13315df',
+  'vn-tt99': 'bff181f7b955c93a',
+  india: 'fa7a224b5b6a4b7e',
+};
+
 test('the gate: five companies, byte for byte as before the change', async (t) => {
   const got: Record<string, string> = {};
   const before: Record<string, string> = {};
@@ -360,6 +374,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   const r105_4: Record<string, string> = {};
   const r133: Record<string, string> = {};
   const r134: Record<string, string> = {};
+  const r105_3a: Record<string, string> = {};
   const funded: string[] = [];
   for (const [id, extra] of CASES) {
     const fyo = getTestFyo();
@@ -372,21 +387,32 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     } as NewCompanyOptions);
     await setupInstance(':memory:', options, fyo);
     got[id] = await digest(fyo);
-    r134[id] = await digest(fyo, NEW_TABLES_105_3A);
-    r133[id] = await digest(fyo, [...P3A_TABLES, ...NEW_TABLES_105_3A]);
+    r105_3a[id] = await digest(fyo, NEW_TABLES_P5B);
+    r134[id] = await digest(fyo, [...NEW_TABLES_105_3A, ...NEW_TABLES_P5B]);
+    r133[id] = await digest(fyo, [
+      ...P3A_TABLES,
+      ...NEW_TABLES_105_3A,
+      ...NEW_TABLES_P5B,
+    ]);
     r105_4[id] = await digest(
       fyo,
-      [...P1A_TABLES, ...P3A_TABLES, ...NEW_TABLES_105_3A],
+      [...P1A_TABLES, ...P3A_TABLES, ...NEW_TABLES_105_3A, ...NEW_TABLES_P5B],
       P1A_COLUMNS
     );
     before[id] = await digest(
       fyo,
-      ['PartnerShare', ...P1A_TABLES, ...P3A_TABLES, ...NEW_TABLES_105_3A],
+      [
+        'PartnerShare',
+        ...P1A_TABLES,
+        ...P3A_TABLES,
+        ...NEW_TABLES_105_3A,
+        ...NEW_TABLES_P5B,
+      ],
       [...NEW_COLUMNS_105_4, ...P1A_COLUMNS]
     );
     r115[id] = await digest(
       fyo,
-      [...P1A_TABLES, ...P3A_TABLES, ...NEW_TABLES_105_3A],
+      [...P1A_TABLES, ...P3A_TABLES, ...NEW_TABLES_105_3A, ...NEW_TABLES_P5B],
       [...NEW_COLUMNS_105_4, ...P1A_COLUMNS]
     );
     for (const r of (await fyo.db.getAllRaw('Account', {
@@ -397,7 +423,11 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       fields: ['name'],
     })) as { name: string }[])
       funded.push(`${id}: fund ${f.name}`);
-    for (const table of [...P3A_TABLES, ...NEW_TABLES_105_3A])
+    for (const table of [
+      ...P3A_TABLES,
+      ...NEW_TABLES_105_3A,
+      ...NEW_TABLES_P5B,
+    ])
       if (
         ((await fyo.db.getAllRaw(table, { fields: ['name'] })) as unknown[])
           .length
@@ -427,7 +457,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   t.deepEqual(
     funded,
     [],
-    'no fund, no account fund, no unit and no investment value on these five (r133, r134, 105-3a)'
+    'no fund, no account fund, no unit, no investment value and no Form 1120-H choice on these five (r133, r134, 105-3a, P5b)'
   );
   t.deepEqual(
     r133,
@@ -439,7 +469,12 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     GATE_R134,
     `as recorded at r134, 105-3a's table left out (${JSON.stringify(r134)})`
   );
-  t.deepEqual(got, GATE_105_3A, `as recorded (${JSON.stringify(got)})`);
+  t.deepEqual(
+    r105_3a,
+    GATE_105_3A,
+    `as recorded at 105-3a, P5b's table left out (${JSON.stringify(r105_3a)})`
+  );
+  t.deepEqual(got, GATE_P5B, `as recorded (${JSON.stringify(got)})`);
   t.end();
 });
 

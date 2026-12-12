@@ -754,6 +754,7 @@ test('the tool: a condominium’s year from the books; a close changes nothing; 
         {
           account: '4950 - Interest - reserve',
           note: "Interest earned on the reserve (money set aside for future costs) isn't exempt function income (Form 1120-H instructions).",
+          recordAt: { account: '4950 - Interest - reserve', fromYear: '2026' },
         },
       ],
       [],
@@ -876,8 +877,14 @@ test('the tool: a failed test shows no figures; the kind not recorded; an income
       [null, null],
       ['not-stated', null],
       true,
-      [{ account: '4400 - Parking (synthetic)', amount: '10000.00' }],
-      "4400 - Parking (synthetic) isn't among the accounts Pacioli sorts by default, so it's counted as other income, not as exempt function income, in the 60% test. Ask your preparer whether it's exempt function income instead: if it is, the test may pass.",
+      [
+        {
+          account: '4400 - Parking (synthetic)',
+          amount: '10000.00',
+          recordAt: { account: '4400 - Parking (synthetic)', fromYear: '2026' },
+        },
+      ],
+      "4400 - Parking (synthetic) isn't among the accounts Pacioli sorts by default, so it's counted as other income, not as exempt function income, in the 60% test. Ask your preparer whether it's exempt function income instead (if it is, the test may pass), and record their answer in the approval page's settings, under Accounts on Form 1120-H.",
       ['4300 - Member use fees'],
     ],
     '50% exempt: not met by 10 points, no figures; the kind not recorded; 4400 other and listed'
@@ -885,37 +892,50 @@ test('the tool: a failed test shows no figures; the kind not recorded; an income
   t.end();
 });
 
-test('the unsorted accounts’ sentence on a failed 60% test: no line 7, the test may pass (Product/UX at a96510ac)', (t) => {
+test('the unsorted accounts’ sentence: by whether the lines show; the test may pass only when the 60% test failed; the place last (Product/UX on P5 and P5b)', (t) => {
+  const shown = { linesShown: true, grossFailed: false };
+  const gross = { linesShown: false, grossFailed: true };
+  const other = { linesShown: false, grossFailed: false };
   t.deepEqual(
     [
-      unclassedWords([], true),
-      unclassedWords(['4400 - Parking'], true),
-      unclassedWords(['4400 - Parking', '4410 - Laundry'], true),
+      unclassedWords([], shown),
+      unclassedWords([], gross),
+      unclassedWords(['4400 - Parking'], shown),
+      unclassedWords(
+        ['4400 - Parking', '4410 - Laundry', '4420 - Storage'],
+        shown
+      ),
+      unclassedWords(['4400 - Parking'], gross),
+      unclassedWords(['4400 - Parking', '4410 - Laundry'], gross),
+      unclassedWords(['4400 - Parking'], other),
     ],
     [
       null,
-      "4400 - Parking isn't among the accounts Pacioli sorts by default, so it's counted as other income, not as exempt function income, in the 60% test. Ask your preparer whether it's exempt function income instead: if it is, the test may pass.",
-      "4400 - Parking and 4410 - Laundry aren't among the accounts Pacioli sorts by default, so they're counted as other income, not as exempt function income, in the 60% test. Ask your preparer whether they're exempt function income instead: if they are, the test may pass.",
+      null,
+      "4400 - Parking isn't among the accounts Pacioli sorts by default, so it's counted as other income: taxed on line 7, and not as exempt function income in the 60% test. Ask your preparer whether it's exempt function income instead, and record their answer in the approval page's settings, under Accounts on Form 1120-H.",
+      "4400 - Parking, 4410 - Laundry and 4420 - Storage aren't among the accounts Pacioli sorts by default, so they're counted as other income: taxed on line 7, and not as exempt function income in the 60% test. Ask your preparer whether they're exempt function income instead, and record their answer in the approval page's settings, under Accounts on Form 1120-H.",
+      "4400 - Parking isn't among the accounts Pacioli sorts by default, so it's counted as other income, not as exempt function income, in the 60% test. Ask your preparer whether it's exempt function income instead (if it is, the test may pass), and record their answer in the approval page's settings, under Accounts on Form 1120-H.",
+      "4400 - Parking and 4410 - Laundry aren't among the accounts Pacioli sorts by default, so they're counted as other income, not as exempt function income, in the 60% test. Ask your preparer whether they're exempt function income instead (if they are, the test may pass), and record their answer in the approval page's settings, under Accounts on Form 1120-H.",
+      "4400 - Parking isn't among the accounts Pacioli sorts by default, so it's counted as other income, not as exempt function income, in the 60% test. Ask your preparer whether it's exempt function income instead, and record their answer in the approval page's settings, under Accounts on Form 1120-H.",
     ]
   );
   t.end();
 });
 
-test('the unsorted accounts’ sentence: none, one, two, three (Product/UX on P5 as built)', (t) => {
-  t.deepEqual(
-    [
-      unclassedWords([]),
-      unclassedWords(['4400 - Parking']),
-      unclassedWords(['4400 - Parking', '4410 - Laundry']),
-      unclassedWords(['4400 - Parking', '4410 - Laundry', '4420 - Storage']),
-    ],
-    [
-      null,
-      "4400 - Parking isn't among the accounts Pacioli sorts by default, so it's counted as other income: taxed on line 7, and not as exempt function income in the 60% test. Ask your preparer whether it's exempt function income instead.",
-      "4400 - Parking and 4410 - Laundry aren't among the accounts Pacioli sorts by default, so they're counted as other income: taxed on line 7, and not as exempt function income in the 60% test. Ask your preparer whether they're exempt function income instead.",
-      "4400 - Parking, 4410 - Laundry and 4420 - Storage aren't among the accounts Pacioli sorts by default, so they're counted as other income: taxed on line 7, and not as exempt function income in the 60% test. Ask your preparer whether they're exempt function income instead.",
-    ]
-  );
+test('the tool: a year before the form’s table is refused in words, not an internal error (verifier-2 r187 S3-1)', async (t) => {
+  const fyo = await company('hoa');
+  let got: Any = null;
+  try {
+    await read(fyo, 'get_form_1120h_preview', { fiscalYear: '2024' });
+  } catch (e) {
+    const err = e as AgentToolError;
+    got = [err.code, err.message, (err.details as Any)?.field];
+  }
+  t.deepEqual(got, [
+    'VALIDATION_ERROR',
+    "fiscalYear: Pacioli's Form 1120-H preview starts with 2025, so there's no preview for 2024. Choose 2025 or later.",
+    'fiscalYear',
+  ]);
   t.end();
 });
 

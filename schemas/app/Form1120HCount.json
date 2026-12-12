@@ -1,0 +1,70 @@
+{
+  "name": "Form1120HCount",
+  "label": "Form 1120-H Account Choice",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "account",
+      "label": "Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "fromYear",
+      "label": "From Fiscal Year",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "countsAs",
+      "label": "Counts As",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        { "value": "default", "label": "Pacioli's default" },
+        { "value": "exempt", "label": "Exempt function income" },
+        { "value": "other", "label": "Other income" },
+        { "value": "property", "label": "For the association's property" },
+        { "value": "notProperty", "label": "Not for the property" }
+      ]
+    },
+    {
+      "fieldname": "line",
+      "label": "Line",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "why",
+      "label": "Why",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Recorded By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["account", "fromYear", "countsAs", "line", "why"]
+}

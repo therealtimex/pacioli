@@ -18,11 +18,14 @@
  * - Homes: the units (PropertyUnit, not disabled), each residential or not
  *   with its area, and the kind of association (HoaSettings
  *   associationKind, P3a).
- * The default classes' notes are shown beside their accounts. The owner's
- * override of a class isn't in this piece.
+ * The default classes' notes are shown beside their accounts.
+ * - #104 P5b: the owner's choice in force for the year (form1120hCounts.ts)
+ *   decides in place of the default, and its note says so with the
+ *   default beside it. Every note and the unsorted sentence carry
+ *   `recordAt` (the account and the year), for the page to link to the
+ *   place; the agent's words name it.
  */
 import type { Fyo } from 'fyo';
-import { organizationTypeOn } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
 import {
   CAPITAL_PREFIX,
@@ -32,21 +35,35 @@ import {
   ExcludedItem,
   ExpenditureItem,
   form1120HPreview,
+  FORM_1120H_YEARS,
+  DeductionLine,
   HoaKind,
   IncomeItem,
+  IncomeLine,
   UnitItem,
 } from 'regional/forms/us1120h';
 import { formatOwnerAmount, fromCents, toCents } from 'regional/forms/us990';
-import { AgentToolError } from '../errors';
+import { AgentToolError, fieldError } from '../errors';
 import { moneyToString } from '../money';
-import { typeWords } from '../shareholding';
+import {
+  choiceWords,
+  COUNTS_PLACE,
+  countRows,
+  countsInForce,
+  defaultWords,
+  fromWords,
+  HOA,
+  notAnAssociationIn,
+  numberIn,
+  typeSaid,
+} from '../form1120hCounts';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
 import { listWords } from './investmentValues';
 import { getTrialBalance } from './trialBalance';
 import { fiscalYearRange } from './us990';
 
-export const HOA = 'hoa';
+export { HOA };
 
 interface ChartRow {
   name: string;
@@ -65,29 +82,14 @@ async function chartRows(fyo: Fyo): Promise<ChartRow[]> {
   }));
 }
 
-/** The account's own number, or its nearest numbered group's. */
-function numberOf(rows: ChartRow[], name: string): string | null {
-  let at = rows.find((r) => r.name === name);
-  for (let i = 0; at && i < 20; i++) {
-    if (at.accountNumber) return at.accountNumber;
-    const parent = at.parentAccount;
-    at = parent ? rows.find((r) => r.name === parent) : undefined;
-  }
-  return null;
-}
-
-const typeSaid = (t: string | null) =>
-  t === 'nonprofit' ? 'a nonprofit' : typeWords(t);
-
 async function assertAssociationYear(
   fyo: Fyo,
   year: string,
   range: { fromDate: string; toDate: string }
 ) {
-  const first = await organizationTypeOn(fyo, range.fromDate);
-  const last = await organizationTypeOn(fyo, range.toDate);
-  if (first === HOA && last === HOA) return;
-  const other = first === HOA ? last : first;
+  const off = await notAnAssociationIn(fyo, range);
+  if (!off) return;
+  const other = off.type;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `Form 1120-H is for a homeowners' or condo association, and this company is ${typeSaid(
@@ -124,6 +126,20 @@ async function unitsOf(fyo: Fyo): Promise<UnitItem[]> {
 export async function form1120HOf(ctx: ToolContext, fiscalYear: string) {
   const { fyo } = ctx;
   const range = await fiscalYearRange(fyo, Number(fiscalYear));
+  // verifier-2 r187 S3-1: a year before the form's table is a refusal in
+  // words, not the engine's RangeError (HTTP 500).
+  const first = FORM_1120H_YEARS[0].effectiveFrom;
+  if (range.fromDate < first)
+    throw fieldError(
+      'fiscalYear',
+      `Pacioli's Form 1120-H preview starts with ${first.slice(
+        0,
+        4
+      )}, so there's no preview for ${fiscalYear}. Choose ${first.slice(
+        0,
+        4
+      )} or later.`
+    );
   await assertAssociationYear(fyo, fiscalYear, range);
   const rows = await chartRows(fyo);
   const tb = (await getTrialBalance.run(ctx, {
@@ -143,16 +159,81 @@ export async function form1120HOf(ctx: ToolContext, fiscalYear: string) {
   const income: IncomeItem[] = [];
   const expenditures: ExpenditureItem[] = [];
   const excluded: ExcludedItem[] = [];
-  const notes: { account: string; note: string }[] = [];
-  const unclassed: { account: string; amount: string }[] = [];
+  const recordAt = (account: string) => ({ account, fromYear: fiscalYear });
+  const notes: {
+    account: string;
+    note: string;
+    recordAt: { account: string; fromYear: string };
+  }[] = [];
+  const unclassed: {
+    account: string;
+    amount: string;
+    recordAt: { account: string; fromYear: string };
+  }[] = [];
   let unclassedCents = 0n;
+  // P5b: the owner's choices in force this year (a `default` row is none).
+  const chosen = new Map(
+    [...countsInForce(await countRows(fyo), fiscalYear)].filter(
+      ([, r]) => r.countsAs !== 'default'
+    )
+  );
+  const counts: {
+    account: string;
+    fromYear: string;
+    countsAs: string;
+    line: string | null;
+    why: string;
+    actionId: string | null;
+    words: string;
+  }[] = [];
+  const ownerNote = (
+    account: string,
+    rootType: 'Income' | 'Expense',
+    n: string
+  ) => {
+    const row = chosen.get(account)!;
+    const words = `Counts as ${fromWords(
+      choiceWords(row.countsAs, row.line),
+      row.fromYear
+    )}, as you recorded ('${row.why}'). Pacioli's default: ${defaultWords(
+      rootType,
+      n
+    )}${
+      // Product/UX: the default says "not directly connected" when that's
+      // what the owner changed.
+      rootType === 'Expense' && row.line ? ', not directly connected' : ''
+    }.`;
+    counts.push({
+      account,
+      fromYear: row.fromYear,
+      countsAs: row.countsAs,
+      line: row.line,
+      why: row.why,
+      actionId: row.actionId,
+      words,
+    });
+    notes.push({ account, note: words, recordAt: recordAt(account) });
+  };
   for (const r of tb.accounts) {
     const debit = cents(r.debit);
     const credit = cents(r.credit);
-    const n = numberOf(rows, r.account) ?? '';
+    const n = numberIn(rows, r.account) ?? '';
     if (r.rootType === 'Income') {
       const amount = credit - debit;
       if (amount === 0n) continue;
+      const own = chosen.get(r.account);
+      if (own && (own.countsAs === 'exempt' || own.countsAs === 'other')) {
+        income.push({
+          account: r.account,
+          amount,
+          class: own.countsAs,
+          ...(own.countsAs === 'other'
+            ? { line: (own.line ?? '7') as IncomeLine }
+            : {}),
+        });
+        ownerNote(r.account, 'Income', n);
+        continue;
+      }
       const c = defaultIncomeClass(n);
       income.push({
         account: r.account,
@@ -160,16 +241,41 @@ export async function form1120HOf(ctx: ToolContext, fiscalYear: string) {
         class: c.class,
         ...(c.line ? { line: c.line } : {}),
       });
-      if (c.note) notes.push({ account: r.account, note: c.note });
+      if (c.note)
+        notes.push({
+          account: r.account,
+          note: c.note,
+          recordAt: recordAt(r.account),
+        });
       if (!c.named) {
         unclassedCents += amount;
-        unclassed.push({ account: r.account, amount: fromCents(amount) });
+        unclassed.push({
+          account: r.account,
+          amount: fromCents(amount),
+          recordAt: recordAt(r.account),
+        });
       }
       continue;
     }
     if (r.rootType === 'Expense') {
       const amount = debit - credit;
       if (amount === 0n) continue;
+      const own = chosen.get(r.account);
+      if (
+        own &&
+        (own.countsAs === 'property' || own.countsAs === 'notProperty')
+      ) {
+        expenditures.push({
+          account: r.account,
+          amount,
+          kind: 'expense',
+          property: own.countsAs === 'property',
+          directlyConnected: own.line !== null,
+          ...(own.line ? { line: own.line as DeductionLine } : {}),
+        });
+        ownerNote(r.account, 'Expense', n);
+        continue;
+      }
       const c = defaultExpenseClass(n);
       expenditures.push({
         account: r.account,
@@ -178,7 +284,12 @@ export async function form1120HOf(ctx: ToolContext, fiscalYear: string) {
         property: c.property,
         directlyConnected: c.directlyConnected,
       });
-      if (c.note) notes.push({ account: r.account, note: c.note });
+      if (c.note)
+        notes.push({
+          account: r.account,
+          note: c.note,
+          recordAt: recordAt(r.account),
+        });
       continue;
     }
     if (debit === 0n) continue;
@@ -214,23 +325,28 @@ export async function form1120HOf(ctx: ToolContext, fiscalYear: string) {
   return {
     ...preview,
     notes,
+    counts,
     unclassed,
     unclassedWords: unclassedWords(
       unclassed.map((u) => u.account),
-      grossFailed
+      {
+        linesShown: preview.mayFile1120H,
+        grossFailed,
+      }
     ),
   };
 }
 
 /**
- * Product/UX on P5 as built (S3): one sentence, beside line 7, for the
- * income accounts the defaults don't sort; null when there are none. When
- * the 60% test fails no line is shown, so it says what the test may do
- * instead (Product/UX at a96510ac).
+ * Product/UX on P5 as built (S3), at a96510ac and on words-104-p5b: one
+ * sentence for the income accounts the defaults don't sort; null when there
+ * are none. Its variant follows whether the lines show (no "taxed on line
+ * 7" when they don't); "the test may pass" only when the 60% test failed;
+ * every variant ends with the way out, the place to record the answer.
  */
 export function unclassedWords(
   accounts: string[],
-  grossFailed = false
+  shown: { linesShown: boolean; grossFailed: boolean }
 ): string | null {
   if (!accounts.length) return null;
   const one = accounts.length === 1;
@@ -242,11 +358,14 @@ export function unclassedWords(
   const ask = `Ask your preparer whether ${
     one ? "it's" : "they're"
   } exempt function income instead`;
-  return grossFailed
-    ? `${subject}, not as exempt function income, in the 60% test. ${ask}: if ${
-        one ? 'it is' : 'they are'
-      }, the test may pass.`
-    : `${subject}: taxed on line 7, and not as exempt function income in the 60% test. ${ask}.`;
+  const way = `and record their answer in ${COUNTS_PLACE}.`;
+  if (shown.linesShown)
+    return `${subject}: taxed on line 7, and not as exempt function income in the 60% test. ${ask}, ${way}`;
+  return `${subject}, not as exempt function income, in the 60% test. ${ask}${
+    shown.grossFailed
+      ? ` (if ${one ? 'it is' : 'they are'}, the test may pass)`
+      : ''
+  }, ${way}`;
 }
 
 const previewInput = s.object({
@@ -261,7 +380,7 @@ export const getForm1120HPreview: ReadTool = {
   name: 'get_form_1120h_preview',
   kind: 'read',
   description:
-    "#104 P5 (US homeowners' and condo associations, preview): Form 1120-H for a `fiscalYear`, read from the books (closing entries left out). The three tests, each with its percent (one decimal, cut down, never up), threshold, result (met, not-met, not-stated), the shortfall and words: gross income (at least 60% exempt function income: assessments, dues and fees from owners as owners; 41xx and 4200 by default; 4300 and 49xx other, on their lines), expenditures (at least 90% for the association's property: expense accounts but 6800 Income taxes, plus debits to 15xx; debits to 39xx transfers and 14xx investments are excluded, Item C), and homes (at least 85%: a condominium by the units' area used as homes, a residential association by the lots zoned residential; HoaSettings associationKind and PropertyUnit). When the tests allow the form: lines 1–20 (other income by line, the directly connected deductions, the 100 specific deduction, taxable income, tax at 30%); otherwise `notThisYear` says why and no figures. The due date (moved past a weekend), the choice each year with Form 1120, what isn't covered (timeshares, the 1120 comparison), `notes` on default classes beside their accounts, and `unclassed` (income accounts the defaults don't name: other, line 7) with `unclassedWords`, one sentence for them, shown beside line 7. Refused (BUSINESS_RULE_VIOLATION, FORM_1120H_NOT_AN_ASSOCIATION) for a year the company isn't an association on both its first and last days. \"Preview: review with a US preparer. Not a filing. Pacioli never files a tax return.\"",
+    "#104 P5 (US homeowners' and condo associations, preview): Form 1120-H for a `fiscalYear`, read from the books (closing entries left out). The three tests, each with its percent (one decimal, cut down, never up), threshold, result (met, not-met, not-stated), the shortfall and words: gross income (at least 60% exempt function income: assessments, dues and fees from owners as owners; 41xx and 4200 by default; 4300 and 49xx other, on their lines), expenditures (at least 90% for the association's property: expense accounts but 6800 Income taxes, plus debits to 15xx; debits to 39xx transfers and 14xx investments are excluded, Item C), and homes (at least 85%: a condominium by the units' area used as homes, a residential association by the lots zoned residential; HoaSettings associationKind and PropertyUnit). When the tests allow the form: lines 1–20 (other income by line, the directly connected deductions, the 100 specific deduction, taxable income, tax at 30%); otherwise `notThisYear` says why and no figures. The due date (moved past a weekend), the choice each year with Form 1120, what isn't covered (timeshares, the 1120 comparison), `notes` beside their accounts (the default class's, or the owner's choice with the default: #104 P5b), `counts` (the owner's choices in force for the year, recorded in the approval page's settings, under Accounts on Form 1120-H; an agent can't set them), and `unclassed` (income accounts the defaults don't name: other, line 7) with `unclassedWords`, one sentence for them. Notes and unclassed accounts carry `recordAt` {account, fromYear} for the page's link. Refused (BUSINESS_RULE_VIOLATION, FORM_1120H_NOT_AN_ASSOCIATION) for a year the company isn't an association on both its first and last days. \"Preview: review with a US preparer. Not a filing. Pacioli never files a tax return.\"",
   input: previewInput,
   async run(ctx, input: InferShape<typeof previewInput.shape>) {
     return form1120HOf(ctx, input.fiscalYear);
