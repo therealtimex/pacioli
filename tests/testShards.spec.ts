@@ -14,6 +14,9 @@
  *   macOS runner's 3 cores and 3.9 GB: 2, where it was 1); each shard gets
  *   `--max-old-space-size` from the memory budget (at least 3 GB), and a
  *   NODE_OPTIONS that already sets it is kept.
+ * - imac-shard-plan: at most 160 files a shard and at least 1.5 GB of heap,
+ *   so today's macOS runner (479 files, 3 cores, 4.2 GB) takes 3 shards of
+ *   1.5 GB each, measured faster than 2 of 3 GB.
  */
 import { spawnSync } from 'child_process';
 import fs from 'fs';
@@ -95,6 +98,10 @@ test('tools r193: the shard count by files as well as memory; each shard’s hea
     [
       // The macOS runner that died: 451 files, 3 cores, 3.9 GB.
       n(451, 3, 3.9 * GB),
+      // imac-shard-plan: that runner today, 479 files and 4.2 GB.
+      n(479, 3, 4.2 * GB),
+      n(160, 3, 3.9 * GB),
+      n(161, 3, 3.9 * GB),
       n(100, 3, 3.9 * GB),
       n(451, 12, 40 * GB),
       n(1200, 3, 3.9 * GB),
@@ -104,6 +111,9 @@ test('tools r193: the shard count by files as well as memory; each shard’s hea
       shards.shardCount(0, 451, 3, 3.9 * GB).why,
     ],
     [
+      3,
+      3,
+      1,
       2,
       1,
       4,
@@ -111,22 +121,24 @@ test('tools r193: the shard count by files as well as memory; each shard’s hea
       2,
       1,
       2,
-      '3 cores, 3.9 GB available (about 2 GB a shard), 451 files (at most 250 a shard), at most 4',
+      '3 cores, 3.9 GB available (about 2 GB a shard), 451 files (at most 160 a shard), at most 4',
     ],
-    'more shards when the files outgrow 250 a shard, never above the cores or 4; --shards wins'
+    'more shards when the files outgrow 160 a shard, never above the cores or 4; --shards wins'
   );
   t.deepEqual(
     [
       shards.shardNodeOptions(2, 3.9 * GB, ''),
+      shards.shardNodeOptions(3, 4.2 * GB, ''),
       shards.shardNodeOptions(4, 40 * GB, '--foo'),
       shards.shardNodeOptions(2, 3.9 * GB, '--max-old-space-size=1234'),
     ],
     [
-      '--max-old-space-size=3072',
+      '--max-old-space-size=1996',
+      '--max-old-space-size=1536',
       '--foo --max-old-space-size=10240',
       '--max-old-space-size=1234',
     ],
-    'at least 3 GB, else the shard’s share; a given ceiling is kept'
+    'at least 1.5 GB, else the shard’s share; a given ceiling is kept'
   );
   t.end();
 });
