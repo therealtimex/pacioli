@@ -31,6 +31,14 @@
  *                                         bring back), approverId,
  *                                         approverKind, reason } (recorded;
  *                                         posts nothing)
+ *   POST /api/approvals/property-units  core r138 (#104 P6), owner only:
+ *                                       { action: create, name, share?,
+ *                                         area?, residential?, unitOwner?:
+ *                                         { party, fromDate } } or
+ *                                       { action: owner, unit, party,
+ *                                         fromDate }, with approverId,
+ *                                         approverKind, reason (audited;
+ *                                         posts nothing)
  *   POST /api/approvals/donor-letter    #91 { party, year, approverId,
  *                                         approverKind, reason }: the letter
  *                                         PDF, recorded as produced
@@ -68,6 +76,10 @@
  */
 import { ownerPartyList } from './ownerPartyList';
 import {
+  associationSettings,
+  setAssociationKind,
+} from './associationSettings';
+import {
   einvoicePreview,
   einvoiceSettings,
   setEInvoiceSymbol,
@@ -100,6 +112,7 @@ import {
   withdrawShareholding,
 } from './shareholding';
 import { setInvestmentValuation } from './investmentValuation';
+import { COUNTS_AS, setForm1120HCount } from './form1120hCounts';
 import {
   sCorpFiguresSettings,
   setOpeningAAA,
@@ -113,6 +126,20 @@ import {
   withdrawPartnerShares,
 } from './partners';
 import { PARTNER_TYPES } from 'models/partnership/partners';
+// #113 C1 (core r139): a cooperative's charter and members, the owner's only.
+import {
+  cooperativeSettings,
+  recordCooperativeMember,
+  setCooperativeCharter,
+  withdrawCooperativeCharter,
+  withdrawCooperativeMember,
+} from './cooperative';
+import {
+  COOP_KINDS,
+  EXTERNAL_BASES,
+  MEMBER_KINDS,
+  USE_MEASURES,
+} from 'models/cooperative/cooperative';
 import {
   AGENT_APPROVAL,
   APPROVAL_ACTIONS,
@@ -424,6 +451,84 @@ async function handleDonorRestrictionWrite(
   };
 }
 
+/* core r138 (#104 P6, routes-104-p6 item 3): an association's units and
+ * unit owners from the Settings page, the owner's (authorizeOwner), as the
+ * donor restrictions are: { action: "create", name, share?, area?,
+ * residential?, unitOwner? } is create_property_unit; { action: "owner",
+ * unit, party, fromDate } is record_unit_owner. Audited by the tools
+ * themselves (PropertyUnitAdded, UnitOwnerRecorded), the owner as the
+ * agentId's person; posts nothing. The list is GET /api/view/property-units
+ * (not /api/view/units: those are units of measure). */
+export const PROPERTY_UNITS_ID = 'property-units';
+
+const propertyUnitCreateSpec = s.object({
+  action: s.enum(['create'] as const),
+  name: s.string({ max: 140 }),
+  share: s.optional(s.string({ max: 12 })),
+  area: s.optional(s.string({ max: 14 })),
+  residential: s.optional(s.boolean('Used as a home. Default true.')),
+  unitOwner: s.optional(
+    s.object({
+      party: s.string({ max: 200 }),
+      fromDate: s.date('The first unit owner from this date.'),
+    })
+  ),
+  ...approverWho,
+});
+
+const propertyUnitOwnerSpec = s.object({
+  action: s.enum(['owner'] as const),
+  unit: s.string({ max: 140 }),
+  party: s.string({ max: 200 }),
+  fromDate: s.date('The new unit owner from this date.'),
+  ...approverWho,
+});
+
+async function handlePropertyUnitWrite(
+  fyo: Fyo,
+  request: ApprovalsRequest
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action) {
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${PROPERTY_UNITS_ID}/${request.action} does not exist; POST /api/approvals/${PROPERTY_UNITS_ID}`
+    );
+  }
+  if (request.method !== 'POST') {
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${PROPERTY_UNITS_ID}; the list is GET /api/view/property-units`
+    );
+  }
+  const body = (request.body ?? {}) as Record<string, unknown>;
+  const create = body.action === 'create';
+  const { action: _action, approverId, approverKind, reason, ...fields } =
+    create
+      ? parse<InferShape<typeof propertyUnitCreateSpec.shape>>(
+          propertyUnitCreateSpec,
+          body
+        )
+      : parse<InferShape<typeof propertyUnitOwnerSpec.shape>>(
+          propertyUnitOwnerSpec,
+          body
+        );
+  // invokeAgentTool takes the write queue itself.
+  const out = await invokeAgentTool(
+    fyo,
+    create ? 'create_property_unit' : 'record_unit_owner',
+    {
+      idempotencyKey: approverKey(PROPERTY_UNITS_ID),
+      agentId: `${approverKind}:${approverId}`,
+      reason,
+      ...fields,
+    }
+  );
+  return {
+    status: 200,
+    payload: { success: true, ...(out.result as Record<string, unknown>) },
+  };
+}
+
 async function handleDonorWrite(
   fyo: Fyo,
   request: ApprovalsRequest
@@ -431,13 +536,13 @@ async function handleDonorWrite(
   if (request.action) {
     throw new AgentToolError(
       'NOT_FOUND',
-      `/api/approvals/${request.id}/${request.action} does not exist; POST /api/approvals/${request.id}`
+      `/api/approvals/${String(request.id)}/${request.action} does not exist; POST /api/approvals/${String(request.id)}`
     );
   }
   if (request.method !== 'POST') {
     throw new AgentToolError(
       'METHOD_NOT_ALLOWED',
-      `Use POST /api/approvals/${request.id}`
+      `Use POST /api/approvals/${String(request.id)}`
     );
   }
   if (request.id === CONTRIBUTION_VALUE_ID) {
@@ -657,6 +762,42 @@ const settingsSpec = s.object({
       }),
     })
   ),
+  // #104 P5b (tools): how an account counts on an association's Form
+  // 1120-H from a fiscal year on (agent-tools/form1120hCounts.ts); the
+  // owner's only.
+  form1120hCount: s.optional(
+    s.object({
+      account: s.string({
+        max: 200,
+        description:
+          'An income or expense account (by name or number), not a group.',
+      }),
+      fromYear: s.string({
+        pattern: /^\d{4}$/,
+        patternHint: 'the calendar year the fiscal year begins in, e.g. 2026',
+        description:
+          'The first fiscal year the choice is for (until a later one for the account).',
+      }),
+      countsAs: s.enum(
+        COUNTS_AS,
+        "Income: exempt (exempt function income) or other (other income, on `line` 1–7, default 7). Expense: property or notProperty (for the association's property or not), with `line` 9–15 if it's directly connected to the taxable income. default: back to Pacioli's default by number."
+      ),
+      line: s.optional(
+        s.string({
+          min: 0,
+          max: 2,
+          description:
+            'The form line: 1–7 for other income; 9–15 for a directly connected expense; none otherwise.',
+        })
+      ),
+      why: s.string({
+        min: 0,
+        max: 200,
+        description:
+          "Why, for example your preparer's letter of a date. Required.",
+      }),
+    })
+  ),
   // r152b (Product/UX r152 S2-2): withdraw a shareholder's latest change
   // (named by GET shareholding.changes[].change), latest first, recorded.
   withdrawShareholding: s.optional(
@@ -708,6 +849,102 @@ const settingsSpec = s.object({
       }),
     })
   ),
+  // #113 C1 (core r139): a cooperative's charter's rules from a day, a whole
+  // set each time (agent-tools/cooperative.ts); the owner's only.
+  cooperativeCharter: s.optional(
+    s.object({
+      date: s.date(
+        'The day these rules take effect from. The company must be a cooperative that day; one change per day.'
+      ),
+      kind: s.enum(COOP_KINDS, 'cooperative or union (of cooperatives).'),
+      funds: s.optional(
+        s.array(
+          s.object({
+            name: s.string({ max: 120, description: "The fund's name." }),
+            fromMembersPercent: s.money({
+              description:
+                'Its share of income from members, a percentage from 0 to 100 with at most two decimals, as a string ("5", "12.5").',
+            }),
+            fromOthersPercent: s.money({
+              description:
+                'Its share of income from others, a percentage as above.',
+            }),
+            indivisible: s.optional(
+              s.boolean('Never divided among members.')
+            ),
+          }),
+          { max: 20 }
+        )
+      ),
+      useSharePercent: s.money({
+        description:
+          "Of income from members left after the funds, the share paid out by each member's use of the cooperative's products and services; at least 51.",
+      }),
+      externalBasis: s.enum(
+        EXTERNAL_BASES,
+        'How income from others is paid out: by capital or by use.'
+      ),
+      useMeasure: s.enum(
+        USE_MEASURES,
+        'Use is measured by sales to members or purchases from members.'
+      ),
+      useMeasureItemGroup: s.optional(
+        s.nullable(
+          s.string({ max: 140, description: 'Only this item group.' })
+        )
+      ),
+      useMeasureAccount: s.optional(
+        s.nullable(s.string({ max: 140, description: 'Only this account.' }))
+      ),
+      minInternalPercent: s.optional(
+        s.nullable(
+          s.money({
+            description:
+              "The charter's lowest share of the year's business that must be with members, a percentage.",
+          })
+        )
+      ),
+    })
+  ),
+  // #113 C1: withdraw the charter's latest change (by day), recorded.
+  withdrawCooperativeCharter: s.optional(
+    s.object({
+      change: s.string({
+        max: 40,
+        description:
+          'The change to withdraw (its approver action id, from GET cooperative.charter.changes). Only the latest can be withdrawn.',
+      }),
+    })
+  ),
+  // #113 C1: one change of one member (admit, change kind, record leaving).
+  cooperativeMember: s.optional(
+    s.object({
+      action: s.enum(
+        ['admit', 'change', 'leave'] as const,
+        'admit, change (their kind) or leave (record leaving; the day is their last as a member).'
+      ),
+      party: s.string({ max: 140, description: 'The member (a party).' }),
+      kind: s.optional(
+        s.enum(
+          MEMBER_KINDS,
+          'For admit and change: official, associate-capital or associate (without capital).'
+        )
+      ),
+      date: s.date(
+        "The day it takes effect; later than the member's latest change."
+      ),
+    })
+  ),
+  // #113 C1: withdraw a member's latest change, recorded.
+  withdrawCooperativeMember: s.optional(
+    s.object({
+      change: s.string({
+        max: 40,
+        description:
+          "The change to withdraw (its approver action id, from GET cooperative.members.changes). Only a member's latest can be withdrawn.",
+      }),
+    })
+  ),
   // #101 part 2 (tools r153): figures the owner states for Form 1120-S
   // (agent-tools/sCorpFigures.ts), each recorded; never guessed.
   sCorpOpeningAAA: s.optional(
@@ -743,6 +980,14 @@ const settingsSpec = s.object({
         s.nullable(s.string({ max: 7 }), 'The series (ký hiệu) without its year, such as CTAA (typed with its year, C27TAA, it is stored as CTAA). null clears it.')
       ),
     })
+  ),
+  // core r138 (#104 P6): an association's kind (Form 1120-H Item A), the
+  // owner's; refused off the association chart (NOT_AN_ASSOCIATION).
+  associationKind: s.optional(
+    s.enum(
+      ['condominium', 'residential'] as const,
+      'Settings, Association: "condominium" (Condominium management association) or "residential" (Residential real estate management association).'
+    )
   ),
   approverId: s.string({ max: 200 }),
   approverKind: s.enum(['human', 'delegate'] as const),
@@ -1129,6 +1374,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'form-990pf-excise-tax',
   // #105-3a: a private foundation's month-end investment values.
   'investment-values',
+  // #104 P5: a homeowners' association's Form 1120-H preview.
+  'form-1120h-preview',
   'schedule-c-summary',
   // #102 part 2 (core2 r139e, lead): the Form 1120 summary, as Schedule C's.
   'form-1120-summary',
@@ -1164,6 +1411,11 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'donor-restrictions',
   // core2 r182 (#104 P6): an association's board reads its reserve.
   'reserve-components',
+  // core r138 (#104 P6): and its funds, units and unit ledgers. GET only;
+  // POST /api/approvals/property-units stays the owner's.
+  'funds',
+  'property-units',
+  'unit-ledger',
   // #114 round 3 (lead answer to tools r132): where each e-invoice stands.
   // Read-only, and never the provider's account. preview_einvoice (the
   // request as it would be sent) stays the agent's and the owner's.
@@ -1464,7 +1716,8 @@ export async function handleApprovalsRequest(
       (request.action === 'settings' ||
         request.id === PERIOD_LOCK_ID ||
         request.id === CARD_CLEARING_ID ||
-        request.id === DONOR_RESTRICTIONS_ID)
+        request.id === DONOR_RESTRICTIONS_ID ||
+        request.id === PROPERTY_UNITS_ID)
     ) {
       authorizeOwner(request.headers, route);
     }
@@ -1503,6 +1756,10 @@ export async function handleApprovalsRequest(
 
     if (request.id === DONOR_RESTRICTIONS_ID) {
       return await handleDonorRestrictionWrite(fyo, request);
+    }
+
+    if (request.id === PROPERTY_UNITS_ID) {
+      return await handlePropertyUnitWrite(fyo, request);
     }
 
     if (
@@ -1751,9 +2008,12 @@ async function handleDrafting(
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
           ...(await shareholdingSettings(fyo, await companyToday(fyo))),
           ...(await partnerSettings(fyo, await companyToday(fyo))),
+          ...(await cooperativeSettings(fyo, await companyToday(fyo))),
           ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
           // #114 (agent r205): null outside Vietnam.
           einvoice: await einvoiceSettings(fyo),
+          // core r138 (#104 P6): only for an association.
+          ...(await associationSettings(fyo)),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
@@ -1789,14 +2049,20 @@ async function handleDrafting(
     input.withdrawShareholding === undefined &&
     input.partnerShares === undefined &&
     input.withdrawPartnerShares === undefined &&
+    input.cooperativeCharter === undefined &&
+    input.withdrawCooperativeCharter === undefined &&
+    input.cooperativeMember === undefined &&
+    input.withdrawCooperativeMember === undefined &&
     input.sCorpOpeningAAA === undefined &&
     input.shareholderPayrollCode === undefined &&
     input.einvoice === undefined &&
-    input.investmentValuation === undefined
+    input.investmentValuation === undefined &&
+    input.associationKind === undefined &&
+    input.form1120hCount === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, sCorpOpeningAAA, shareholderPayrollCode, einvoice or investmentValuation',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind or form1120hCount',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1905,6 +2171,36 @@ async function handleDrafting(
             ...input.withdrawPartnerShares,
             ...who,
           });
+    // #113 C1: after the type (the same request may make the company a
+    // cooperative first); the charter, then a member, then withdrawals.
+    const charter =
+      input.cooperativeCharter === undefined
+        ? null
+        : await setCooperativeCharter(fyo, {
+            ...input.cooperativeCharter,
+            ...who,
+          });
+    const member =
+      input.cooperativeMember === undefined
+        ? null
+        : await recordCooperativeMember(fyo, {
+            ...input.cooperativeMember,
+            ...who,
+          });
+    const charterWithdrawn =
+      input.withdrawCooperativeCharter === undefined
+        ? null
+        : await withdrawCooperativeCharter(fyo, {
+            ...input.withdrawCooperativeCharter,
+            ...who,
+          });
+    const memberWithdrawn =
+      input.withdrawCooperativeMember === undefined
+        ? null
+        : await withdrawCooperativeMember(fyo, {
+            ...input.withdrawCooperativeMember,
+            ...who,
+          });
     // #101 part 2: after the type and shareholding (same request may make
     // the company an S corporation first).
     const openingAAA =
@@ -1931,6 +2227,20 @@ async function handleDrafting(
             ...input.investmentValuation,
             ...who,
           });
+    // core r138 (#104 P6): the owner's association kind.
+    const kind =
+      input.associationKind === undefined
+        ? null
+        : await setAssociationKind(fyo, input.associationKind, who);
+    // #104 P5b: after the type and the kind (an association in the year;
+    // verifier-2 r188: one POST may set the kind and record a choice).
+    const count =
+      input.form1120hCount === undefined
+        ? null
+        : await setForm1120HCount(fyo, {
+            ...input.form1120hCount,
+            ...who,
+          });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -1943,9 +2253,12 @@ async function handleDrafting(
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
         ...(await shareholdingSettings(fyo, await companyToday(fyo))),
         ...(await partnerSettings(fyo, await companyToday(fyo))),
+        ...(await cooperativeSettings(fyo, await companyToday(fyo))),
         ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
         // #114 (agent r205): null outside Vietnam.
         einvoice: await einvoiceSettings(fyo),
+        // core r138 (#104 P6): only for an association.
+        ...(await associationSettings(fyo)),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -1965,11 +2278,23 @@ async function handleDrafting(
       ...(partnersWithdrawn
         ? { withdrawPartnerSharesRequest: partnersWithdrawn }
         : {}),
+      // #113 C1: what the cooperative's requests did, in words.
+      ...(charter ? { cooperativeCharterRequest: charter } : {}),
+      ...(member ? { cooperativeMemberRequest: member } : {}),
+      ...(charterWithdrawn
+        ? { withdrawCooperativeCharterRequest: charterWithdrawn }
+        : {}),
+      ...(memberWithdrawn
+        ? { withdrawCooperativeMemberRequest: memberWithdrawn }
+        : {}),
       // #105-3a: what the investment value request did, in words.
       ...(valuation ? { investmentValuationRequest: valuation } : {}),
+      // #104 P5b: what the Form 1120-H choice did, in words.
+      ...(count ? { form1120hCountRequest: count } : {}),
       ...(openingAAA ? { sCorpOpeningAAARequest: openingAAA } : {}),
       ...(payrollCode ? { shareholderPayrollCodeRequest: payrollCode } : {}),
       ...(einvoice ? { einvoiceRequest: einvoice } : {}),
+      ...(kind ? { associationKindRequest: kind } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -1983,9 +2308,17 @@ async function handleDrafting(
           withdrawn?.changed ||
           partnerShares?.changed ||
           partnersWithdrawn?.changed ||
+          charter?.changed ||
+          member?.changed ||
+          charterWithdrawn?.changed ||
+          memberWithdrawn?.changed ||
           openingAAA?.changed ||
           payrollCode?.changed ||
-          einvoice?.changed
+          einvoice?.changed ||
+          kind?.changed ||
+          // #104 P5b, and 105-3a's value (a value-only POST said false).
+          valuation?.changed ||
+          count?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -2001,10 +2334,17 @@ async function handleDrafting(
         withdrawn?.actionId ??
         partnerShares?.actionId ??
         partnersWithdrawn?.actionId ??
+        charter?.actionId ??
+        member?.actionId ??
+        charterWithdrawn?.actionId ??
+        memberWithdrawn?.actionId ??
         openingAAA?.actionId ??
         payrollCode?.actionId ??
         // agent r208 (verifier r154 S4-1): an einvoice-only POST too.
         einvoice?.actionId ??
+        kind?.actionId ??
+        valuation?.actionId ??
+        count?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -2019,9 +2359,16 @@ async function handleDrafting(
         withdrawn?.actionId,
         partnerShares?.actionId,
         partnersWithdrawn?.actionId,
+        charter?.actionId,
+        member?.actionId,
+        charterWithdrawn?.actionId,
+        memberWithdrawn?.actionId,
         openingAAA?.actionId,
         payrollCode?.actionId,
         einvoice?.actionId,
+        kind?.actionId,
+        valuation?.actionId,
+        count?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

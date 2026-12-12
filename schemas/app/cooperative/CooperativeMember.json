@@ -1,0 +1,43 @@
+{
+  "name": "CooperativeMember",
+  "label": "Member",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "party",
+      "label": "Member",
+      "fieldtype": "Link",
+      "target": "Party",
+      "required": true
+    },
+    {
+      "fieldname": "memberKind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "required": true,
+      "description": "Pacioli (#113 C1): one row per change from its day, never rewritten; \"left\" records leaving.",
+      "options": [
+        { "value": "official", "label": "Official member" },
+        { "value": "associate-capital", "label": "Associate member with capital" },
+        { "value": "associate", "label": "Associate member without capital" },
+        { "value": "left", "label": "Left" }
+      ]
+    },
+    {
+      "fieldname": "effectiveFrom",
+      "label": "From",
+      "fieldtype": "Date",
+      "required": true
+    },
+    { "fieldname": "approverId", "label": "Decided by", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "reason", "label": "Reason", "fieldtype": "Text", "readOnly": true },
+    { "fieldname": "actionId", "label": "Approver action", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "withdrawn", "label": "Withdrawn", "fieldtype": "Check", "default": false, "readOnly": true },
+    { "fieldname": "withdrawnBy", "label": "Withdrawn by", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "withdrawnReason", "label": "Why it was withdrawn", "fieldtype": "Text", "readOnly": true },
+    { "fieldname": "withdrawActionId", "label": "Withdrawal action", "fieldtype": "Data", "readOnly": true }
+  ],
+  "quickEditFields": ["party", "memberKind", "effectiveFrom"],
+  "keywordFields": ["party", "memberKind", "approverId"]
+}

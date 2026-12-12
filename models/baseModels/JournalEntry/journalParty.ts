@@ -84,6 +84,11 @@ import {
   partnersOn,
 } from 'models/partnership/partners';
 import { calendarDateString } from 'models/posting/postingContent';
+import {
+  membersCapitalAccountOf,
+  memberRows,
+  memberStatusOn,
+} from 'models/cooperative/cooperative';
 
 export class JournalPartyError extends ValidationError {
   code: string;
@@ -95,7 +100,9 @@ export class JournalPartyError extends ValidationError {
     | 'PARTNER_NOT_NAMED'
     | 'PARTNERS_NOT_RECORDED'
     | 'NOT_A_PARTNER'
-    | 'NOT_A_PARTNER_ON_DAY';
+    | 'NOT_A_PARTNER_ON_DAY'
+    // #113 C1: a cooperative's members' capital line.
+    | 'MEMBER_CAPITAL_PARTY';
   constructor(
     code: string,
     message: string,
@@ -245,6 +252,53 @@ async function partnerLine(
 }
 
 /**
+ * #113 C1 (core r139; words-c1 C1-3 with Product/UX's S4): a row on a
+ * cooperative's members' capital account names a member who holds capital
+ * on the entry's day: an official member, or an associate member with
+ * capital (through their leaving day). Null for any other account (the
+ * usual rule applies), true when allowed; throws in words otherwise.
+ */
+async function memberCapitalLine(
+  entry: Doc,
+  account: string,
+  party: string,
+  label: string
+): Promise<boolean | null> {
+  const fyo = entry.fyo;
+  const capital = await membersCapitalAccountOf(fyo);
+  if (!capital || account !== capital) return null;
+  const day = calendarDateString(entry.date) ?? '';
+  const head = `${label}: A members' capital row must name a member who holds capital on ${day}.`;
+  if (!party)
+    throw new JournalPartyError(
+      'JOURNAL_PARTY_NOT_ALLOWED',
+      `${head} Choose the member on the row. Nothing was saved.`,
+      'MEMBER_CAPITAL_PARTY'
+    );
+  const status = memberStatusOn(await memberRows(fyo), party, day);
+  if (
+    status &&
+    'kind' in status &&
+    (status.kind === 'official' || status.kind === 'associate-capital')
+  )
+    return true;
+  const why = !status
+    ? 'not a member'
+    : 'left' in status
+    ? `left on ${status.left}`
+    : 'an associate member without capital';
+  const wayOut =
+    status && 'kind' in status
+      ? `Change ${party}'s kind to associate member with capital, from ${day} or earlier, first.`
+      : `Record ${party} as an official member, or an associate member with capital, from ${day} or earlier on the Members card first.`;
+  throw new JournalPartyError(
+    'JOURNAL_PARTY_NOT_ALLOWED',
+    `${head} ${party} isn't one: ${why}. ${wayOut} Nothing was saved.`,
+    'MEMBER_CAPITAL_PARTY'
+  );
+}
+
+/**
  * models/closing/yearEnd's CLOSING_ENTRY_TYPE (pinned equal in
  * testPartners100): not imported, as yearEnd loads with JournalEntry.
  */
@@ -327,7 +381,9 @@ export async function validateJournalParties(entry: Doc) {
     // #100 P1: a partnership's partner accounts need the partner, of any
     // role, so this is checked with or without a party.
     const partner = account
-      ? await partnerLine(entry, account, party ?? '', label)
+      ? (await partnerLine(entry, account, party ?? '', label)) ??
+        // #113 C1: a cooperative's members' capital needs a member.
+        (await memberCapitalLine(entry, account, party ?? '', label))
       : null;
     if (!party) {
       continue;

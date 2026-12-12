@@ -209,6 +209,22 @@ test('the approver records a month’s value; a correction wins; the same again 
     } as Any,
     { getFyo: () => fyo } as Any
   );
+  // #104 P5b: a value-only POST says so at the top too (it said false).
+  t.deepEqual(
+    [
+      [jan.payload.changed, jan.payload.actionId, jan.payload.actionIds],
+      [again.payload.changed, again.payload.actionId, again.payload.actionIds],
+    ],
+    [
+      [
+        true,
+        jan.payload.investmentValuationRequest?.actionId,
+        [jan.payload.investmentValuationRequest?.actionId],
+      ],
+      [false, null, []],
+    ],
+    'the settings answer: changed and actionId at the top'
+  );
   t.deepEqual(
     [
       [jan.status, jan.payload.investmentValuationRequest?.words],

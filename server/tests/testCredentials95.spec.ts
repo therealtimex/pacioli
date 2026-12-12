@@ -386,6 +386,10 @@ const VIEWER_ALLOWED = new Set([
     'donor-restrictions',
     // core2 r182 (#104 P6): an association's reserve, per component.
     'reserve-components',
+    // core r138 (#104 P6): its funds, units and a unit's ledger.
+    'funds',
+    'property-units',
+    'unit-ledger',
     // #114 round 3 (lead answer to tools r132): e-invoice states.
     'einvoices',
     // task 99 v2 (lead's decision, 2026-12-09): the Form 990 and
@@ -395,6 +399,8 @@ const VIEWER_ALLOWED = new Set([
     'form-990pf-excise-tax',
     // #105-3a (tools): a private foundation's investment values, as the 990's.
     'investment-values',
+    // #104 P5 (tools): a homeowners' association's Form 1120-H preview.
+    'form-1120h-preview',
     'schedule-c-summary',
     // #102 part 2 (core2 r139e, lead): the Form 1120 summary, as Schedule C's.
     'form-1120-summary',
@@ -553,6 +559,18 @@ test("2b. a named approver: OWNER_ONLY on the owner's routes", async (t) => {
     [restriction.status, codeOf(restriction)],
     [403, 'OWNER_ONLY'],
     'the restriction form: a named approver gets OWNER_ONLY'
+  );
+  // core r138 (#104 P6): an association's units and unit owners, likewise.
+  const unit = await call(
+    'POST',
+    '/api/approvals/property-units',
+    treasurer.token,
+    { action: 'create', name: 'x' }
+  );
+  t.deepEqual(
+    [unit.status, codeOf(unit)],
+    [403, 'OWNER_ONLY'],
+    'the units form: a named approver gets OWNER_ONLY'
   );
   const agentTools = await call(
     'POST',

@@ -28,6 +28,7 @@ import {
   reportingPack,
   US_NONPROFIT,
 } from 'models/statements/packWords';
+import type { ReportingPack } from 'models/statements/packWords';
 import { netAssetsWithRestrictionsAt } from 'models/baseModels/DonorRestriction/restrictions';
 import { Fyo } from 'fyo';
 import { isPesa } from 'fyo/utils';
@@ -1200,7 +1201,7 @@ export const getBalanceSheetTool: ReadTool = {
         throw fieldError('format', 'groupBy "fund" answers in JSON; ask without format');
       const p = await fundPosition(fyo, args.date);
       if (!p) throw fieldError('groupBy', NOT_AN_ASSOCIATION);
-      return {
+      const answer: FundBalanceSheetAnswer = {
         title: 'Balance sheet by fund',
         reportingPack: await reportingPack(fyo),
         date: args.date,
@@ -1216,6 +1217,7 @@ export const getBalanceSheetTool: ReadTool = {
         fundBalances: fundLineOut(p.fundBalances),
         balanced: p.balanced,
       };
+      return answer;
     }
     const periodStart =
       args.periodStart ?? (await fiscalYearStartOf(fyo, args.date));
@@ -1714,7 +1716,51 @@ export const getGeneralLedgerTool: ReadTool = {
 /* #42 P4 step 4: the grouped P&L and the GL's byDimension              */
 /* ------------------------------------------------------------------ */
 
-const fundLineOut = (l: FundLine) => ({
+/** core r138 (#104 P6): a line of a statement by fund, as the view gives it. */
+export interface FundStatementLine {
+  account?: string;
+  label: string;
+  /** One per fund, in `columns` order (the last column, Total, is `total`). */
+  amounts: string[];
+  total: string;
+}
+
+/** get_profit_and_loss groupBy "fund" (#104 P1b). */
+export interface FundProfitAndLossAnswer {
+  title: string;
+  reportingPack: ReportingPack | null;
+  fromDate: string;
+  toDate: string;
+  groupBy: 'fund';
+  currency: string;
+  source: string;
+  columns: string[];
+  revenues: FundStatementLine[];
+  totalRevenues: FundStatementLine;
+  expenses: FundStatementLine[];
+  totalExpenses: FundStatementLine;
+  excess: FundStatementLine;
+  changesInFundBalances: FundStatementLine[];
+}
+
+/** get_balance_sheet groupBy "fund" (#104 P1b). */
+export interface FundBalanceSheetAnswer {
+  title: string;
+  reportingPack: ReportingPack | null;
+  date: string;
+  groupBy: 'fund';
+  currency: string;
+  source: string;
+  columns: string[];
+  assets: FundStatementLine[];
+  totalAssets: FundStatementLine;
+  liabilities: FundStatementLine[];
+  totalLiabilities: FundStatementLine;
+  fundBalances: FundStatementLine;
+  balanced: boolean;
+}
+
+const fundLineOut = (l: FundLine): FundStatementLine => ({
   ...(l.account ? { account: l.account } : {}),
   label: l.label,
   amounts: l.amounts.map(moneyToString),
@@ -1732,7 +1778,7 @@ const NOT_AN_ASSOCIATION =
 async function fundProfitAndLoss(
   fyo: Fyo,
   args: InferShape<typeof plInput.shape>
-) {
+): Promise<FundProfitAndLossAnswer> {
   for (const field of ['periodicity', 'compare', 'costCenter', 'project'] as const)
     if (args[field] !== undefined)
       throw fieldError(

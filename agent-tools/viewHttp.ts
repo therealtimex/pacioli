@@ -54,6 +54,11 @@
  *   GET /api/view/vat-invoices?kind&from&to      get_vat_invoice_list
  *   GET /api/view/reserve-components?from&to    list_reserve_components
  *                                                (core2 r182, #104 P6)
+ *   GET /api/view/funds                          list_funds (core r138, #104 P6)
+ *   GET /api/view/property-units?date&includeDisabled
+ *                                                list_property_units (core r138)
+ *   GET /api/view/unit-ledger?unit               get_unit_ledger (core r138)
+ *   (profit-and-loss and balance-sheet take groupBy=fund: core r138)
  *   GET /api/view/vat-return?period&carriedForwardIn&adjustmentDown
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
@@ -268,6 +273,7 @@ import type * as Cl from 'models/statements/classification';
 import type * as Ce from 'reports/statements/changesInEquity';
 import type * as Dr from './tools/restrictions';
 import type * as Fu from './tools/funds';
+import type * as Hu from './tools/hoaUnits';
 import type { ClosingEntry } from 'models/statements/closingEntries';
 
 /**
@@ -350,6 +356,17 @@ export type StatementTypesPinned = [
   // core2 r182 (#104 P6): the reserve's components.
   Is<Same<V.ReserveComponentLine, Fu.ReserveComponentLine>>,
   Is<Same<V.ReserveComponentsAnswer, Fu.ReserveComponentsAnswer>>,
+  // core r138 (#104 P6): statements by fund, funds, units, a unit's ledger.
+  Is<Same<V.FundStatementLine, St.FundStatementLine>>,
+  Is<Same<V.FundProfitAndLossAnswer, St.FundProfitAndLossAnswer>>,
+  Is<Same<V.FundBalanceSheetAnswer, St.FundBalanceSheetAnswer>>,
+  Is<Same<V.FundView, Fu.FundView>>,
+  Is<Same<V.FundsAnswer, Fu.FundsAnswer>>,
+  Is<Same<V.PropertyUnitView, Hu.PropertyUnitView>>,
+  Is<Same<V.PropertyUnitsAnswer, Hu.PropertyUnitsAnswer>>,
+  Is<Same<V.UnitLedgerViewLine, Hu.UnitLedgerViewLine>>,
+  Is<Same<V.UnitLedgerTieView, Hu.UnitLedgerTieView>>,
+  Is<Same<V.UnitLedgerAnswer, Hu.UnitLedgerAnswer>>,
   Is<Same<V.CashFlowSection, Cl.CashFlowSection>>,
   Is<Same<V.EquityComponent, Cl.EquityComponent>>,
   Is<Same<V.EquityMovement, Cl.EquityMovement>>,
@@ -406,6 +423,8 @@ export const VIEW_ROUTES = [
   'form-990pf-excise-tax',
   // #105-3a: a private foundation's month-end investment values.
   'investment-values',
+  // #104 P5: a homeowners' association's Form 1120-H preview.
+  'form-1120h-preview',
   // #99: the Schedule C summary (preview).
   'schedule-c-summary',
   // #102 part 2 (core2 r139e, lead): the Form 1120 summary (preview),
@@ -479,6 +498,10 @@ export const VIEW_ROUTES = [
   'donor-restrictions',
   // core2 r182 (#104 P6): an association's reserve, per component.
   'reserve-components',
+  // core r138 (#104 P6): an association's funds, units and a unit's ledger.
+  'funds',
+  'property-units',
+  'unit-ledger',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -1104,6 +1127,10 @@ const plQuery = s.object({
   compare: s.optional(s.enum(PL_COMPARE)),
   includeClosingEntries: s.optional(s.enum(['true', 'false'] as const)),
   ...dimensionQuery,
+  // core r138 (#104 P6): + fund, an association's statement by fund.
+  groupBy: s.optional(
+    s.enum(['costCenter', 'project', 'netAssetClass', 'fund'] as const)
+  ),
   format: viewFormat,
 });
 // The cash flow statement takes the P&L's periods and comparison, not
@@ -1137,7 +1164,16 @@ const bsQuery = s.object({
   periodStart: s.optional(s.date()),
   compare: s.optional(s.enum(BS_COMPARE)),
   compareDate: s.optional(s.date()),
+  // core r138 (#104 P6): an association's balance sheet by fund.
+  groupBy: s.optional(s.enum(['fund'] as const)),
   format: viewFormat,
+});
+const propertyUnitsQuery = s.object({
+  date: s.optional(s.date('The unit owner on this date. Default today.')),
+  includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
+});
+const unitLedgerQuery = s.object({
+  unit: s.string({ max: 140 }),
 });
 const glQuery = s.object({
   ...periodQuery,
@@ -1236,6 +1272,9 @@ const citReturnQuery = s.object({
   year: s.string({ max: 4, description: 'YYYY.' }),
   rate: s.optional(s.string({ max: 6 })),
   nonDeductibleAccounts: s.optional(s.string({ max: 1000 })),
+  // #111 P3 (core2 r184): the interest cap's accounts, comma-separated.
+  interestAccounts: s.optional(s.string({ max: 1000 })),
+  interestIncomeAccounts: s.optional(s.string({ max: 1000 })),
   priorYearInQ1: amountParam('An earlier year’s tax booked in Q1.'),
   citAccount: s.optional(s.string({ max: 40 })),
   fctPayments: fctPaymentsParam,
@@ -1304,6 +1343,12 @@ const form940Query = s.object({
 });
 const w2TotalsQuery = s.object({ year: payrollYear });
 const form990pfExciseQuery = s.object({
+  fiscalYear: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a year, e.g. 2026',
+  }),
+});
+const form1120hQuery = s.object({
   fiscalYear: s.string({
     pattern: /^\d{4}$/,
     patternHint: 'a year, e.g. 2026',
@@ -1982,7 +2027,28 @@ const ROUTES: Record<
   async 'profit-and-loss'(fyo, query) {
     const q = parse<InferShape<typeof plQuery.shape>>(plQuery, query);
     const { from, to } = await statementPeriod(fyo, q.from, q.to);
-    const { costCenter, project, unassigned, groupBy } = q;
+    // core r138 (#104 P6): by fund, the tool's answer as it is
+    // (V.FundProfitAndLossViewAnswer); the tool refuses what it doesn't
+    // combine with.
+    if (q.groupBy === 'fund') {
+      const { from: _f, to: _t, groupBy: _g, ...rest } = q;
+      return {
+        profitAndLoss: await read(fyo, 'get_profit_and_loss', {
+          fromDate: from,
+          toDate: to,
+          groupBy: 'fund',
+          ...defined({
+            ...rest,
+            includeClosingEntries:
+              rest.includeClosingEntries === undefined
+                ? undefined
+                : rest.includeClosingEntries === 'true',
+          }),
+        }),
+      };
+    }
+    const { costCenter, project, unassigned } = q;
+    const groupBy = q.groupBy;
     const pl = await read(fyo, 'get_profit_and_loss', {
       fromDate: from,
       toDate: to,
@@ -1999,7 +2065,8 @@ const ROUTES: Record<
     });
     // #72: the drill-down queries (json only; csv is the tool's as it is).
     return {
-      profitAndLoss: q.format === 'csv' ? pl : plDrillDown(pl, q),
+      profitAndLoss:
+        q.format === 'csv' ? pl : plDrillDown(pl, { ...q, groupBy }),
     };
   },
 
@@ -2015,6 +2082,9 @@ const ROUTES: Record<
       ]);
     }
     const bs = await read(fyo, 'get_balance_sheet', defined({ ...q, date }));
+    // core r138 (#104 P6): by fund, the tool's answer as it is
+    // (V.FundBalanceSheetViewAnswer).
+    if (q.groupBy === 'fund') return { balanceSheet: bs };
     return { balanceSheet: q.format === 'csv' ? bs : bsDrillDown(bs) };
   },
 
@@ -2604,10 +2674,14 @@ const ROUTES: Record<
     );
     if (!/^\d{4}$/.test(q.year))
       throw validationError([{ field: 'year', message: 'must be YYYY' }]);
-    const accounts = q.nonDeductibleAccounts
-      ?.split(',')
-      .map((a) => a.trim())
-      .filter(Boolean);
+    const codes = (v?: string) => {
+      const list = v
+        ?.split(',')
+        .map((a) => a.trim())
+        .filter(Boolean);
+      return list?.length ? list : undefined;
+    };
+    const accounts = codes(q.nonDeductibleAccounts);
     return {
       citReturn: await read(
         fyo,
@@ -2615,7 +2689,9 @@ const ROUTES: Record<
         defined({
           ...q,
           year: Number(q.year),
-          nonDeductibleAccounts: accounts?.length ? accounts : undefined,
+          nonDeductibleAccounts: accounts,
+          interestAccounts: codes(q.interestAccounts),
+          interestIncomeAccounts: codes(q.interestIncomeAccounts),
           fctPayments: listParam(q.fctPayments),
         })
       ),
@@ -2797,6 +2873,18 @@ const ROUTES: Record<
     };
   },
 
+  async 'form-1120h-preview'(fyo, query) {
+    const q = parse<InferShape<typeof form1120hQuery.shape>>(
+      form1120hQuery,
+      query
+    );
+    return {
+      form1120h: await read(fyo, 'get_form_1120h_preview', {
+        fiscalYear: q.fiscalYear,
+      }),
+    };
+  },
+
   async 'investment-values'(fyo, query) {
     const q = parse<InferShape<typeof investmentValuesQuery.shape>>(
       investmentValuesQuery,
@@ -2967,6 +3055,44 @@ const ROUTES: Record<
         toDate: q.to,
       }),
     };
+  },
+
+  // core r138 (#104 P6): an association's funds (V.FundsAnswer).
+  async funds(fyo, query) {
+    parse(s.object({}), query);
+    return await read(fyo, 'list_funds', {});
+  },
+
+  // core r138 (#104 P6): its units and their owners
+  // (V.PropertyUnitsViewAnswer). Not /api/view/units: those are units of
+  // measure.
+  async 'property-units'(fyo, query) {
+    const q = parse<InferShape<typeof propertyUnitsQuery.shape>>(
+      propertyUnitsQuery,
+      query
+    );
+    return {
+      propertyUnits: await read(
+        fyo,
+        'list_property_units',
+        defined({
+          date: q.date,
+          includeDisabled:
+            q.includeDisabled === undefined
+              ? undefined
+              : q.includeDisabled === 'true',
+        })
+      ),
+    };
+  },
+
+  // core r138 (#104 P6): a unit's ledger (V.UnitLedgerViewAnswer).
+  async 'unit-ledger'(fyo, query) {
+    const q = parse<InferShape<typeof unitLedgerQuery.shape>>(
+      unitLedgerQuery,
+      query
+    );
+    return { unitLedger: await read(fyo, 'get_unit_ledger', { unit: q.unit }) };
   },
 
   async 'gstr-1'(fyo, query) {

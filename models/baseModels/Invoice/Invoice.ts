@@ -488,27 +488,10 @@ export abstract class Invoice extends Transactional {
     // core2 r179 (the bookkeeper's v0.4.16 check): each side's VAT template
     // only (regional/vn.ts: VAT-<rate>-OUT for sales on 33311, -IN for
     // purchases on 1331). A sales line on VAT-10-IN saved without a word.
-    if (isVietnamCompany(this.fyo)) {
-      const own = this.isSales ? 'OUT' : 'IN';
-      for (const [i, item] of (this.items ?? []).entries()) {
-        const tax = typeof item.tax === 'string' ? item.tax : '';
-        const parsed = parseVatTemplateName(tax);
-        if (!parsed || parsed.side === own) continue;
-        const right = vatTemplateName(parsed.category, own);
-        // Product/UX r179: KCT and KKKNT post no VAT, so no account.
-        const noVat = parsed.category === 'KCT' || parsed.category === 'KKKNT';
-        throw new InvoiceTaxError(
-          'VAT_TEMPLATE_WRONG_SIDE',
-          this.isSales
-            ? `Line ${i + 1}'s tax is ${tax}, the purchase template${
-                noVat ? '' : ` (input VAT, ${INPUT_VAT_ACCOUNT})`
-              }. A sales invoice takes ${right}.`
-            : `Line ${i + 1}'s tax is ${tax}, the sales template${
-                noVat ? '' : ` (output VAT, ${OUTPUT_VAT_ACCOUNT})`
-              }. A purchase invoice takes ${right}.`
-        );
-      }
-    }
+    // core2 r183: the check is vatWrongSide, shared with request and approve.
+    const wrong = vatWrongSide(this);
+    if (wrong)
+      throw new InvoiceTaxError('VAT_TEMPLATE_WRONG_SIDE', wrong.sentence);
 
     if (
       isVietnamCompany(this.fyo) &&
@@ -3524,4 +3507,47 @@ function allocateReturnLines(
     pass(false, false);
   }
   return { leftover: left, takes };
+}
+
+/** core2 r179/r183: a Vietnamese invoice line on the other side's template. */
+export interface VatWrongSide {
+  /** 1-based. */
+  line: number;
+  tax: string;
+  /** The template the line takes: its own side's. */
+  takes: string;
+  /** r179's sentence (Product/UX words-core2-r179). */
+  sentence: string;
+}
+
+/**
+ * The first line of a Vietnamese company's invoice whose tax is a VAT
+ * template of the other side (a sale on VAT-10-IN), or null. Saving refuses
+ * it (validate); core2 r183: so do request_approval and approving, and the
+ * approval carries it for the page.
+ */
+export function vatWrongSide(doc: Invoice): VatWrongSide | null {
+  if (!isVietnamCompany(doc.fyo)) return null;
+  const own = doc.isSales ? 'OUT' : 'IN';
+  for (const [i, item] of (doc.items ?? []).entries()) {
+    const tax = typeof item.tax === 'string' ? item.tax : '';
+    const parsed = parseVatTemplateName(tax);
+    if (!parsed || parsed.side === own) continue;
+    const right = vatTemplateName(parsed.category, own);
+    // Product/UX r179: KCT and KKKNT post no VAT, so no account.
+    const noVat = parsed.category === 'KCT' || parsed.category === 'KKKNT';
+    return {
+      line: i + 1,
+      tax,
+      takes: right,
+      sentence: doc.isSales
+        ? `Line ${i + 1}'s tax is ${tax}, the purchase template${
+            noVat ? '' : ` (input VAT, ${INPUT_VAT_ACCOUNT})`
+          }. A sales invoice takes ${right}.`
+        : `Line ${i + 1}'s tax is ${tax}, the sales template${
+            noVat ? '' : ` (output VAT, ${OUTPUT_VAT_ACCOUNT})`
+          }. A purchase invoice takes ${right}.`,
+    };
+  }
+  return null;
 }

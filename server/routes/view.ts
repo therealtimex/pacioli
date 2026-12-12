@@ -76,6 +76,10 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'donor-restrictions': '/api/view/donor-restrictions',
   // core2 r182 (#104 P6): an association's reserve, per component.
   'reserve-components': '/api/view/reserve-components',
+  // core r138 (#104 P6): an association's funds, units and a unit's ledger.
+  funds: '/api/view/funds',
+  'property-units': '/api/view/property-units',
+  'unit-ledger': '/api/view/unit-ledger',
   'party-statement': '/api/view/party-statement',
   overdue: '/api/view/overdue',
   batch: '/api/view/batch',
@@ -107,6 +111,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'form-990-summary': '/api/view/form-990-summary',
   'form-990pf-excise-tax': '/api/view/form-990pf-excise-tax',
   'investment-values': '/api/view/investment-values',
+  'form-1120h-preview': '/api/view/form-1120h-preview',
   'schedule-c-summary': '/api/view/schedule-c-summary',
   'form-1120-summary': '/api/view/form-1120-summary',
   'form-1120s-summary': '/api/view/form-1120s-summary',

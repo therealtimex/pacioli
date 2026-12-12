@@ -1,0 +1,22 @@
+{
+  "name": "CooperativeSettings",
+  "label": "Cooperative",
+  "isSingle": true,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "membersCapitalAccount",
+      "label": "Members' contributed capital",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "description": "Pacioli (#113 C1): made with the first member (an account name, not a link). Its rows name a member who holds capital on their day."
+    },
+    {
+      "fieldname": "payableToMembersAccount",
+      "label": "Payable to members",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "description": "Pacioli (#113 C1): made with the first member (an account name, not a link)."
+    }
+  ]
+}

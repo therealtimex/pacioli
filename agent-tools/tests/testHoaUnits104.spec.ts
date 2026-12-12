@@ -28,6 +28,9 @@ import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
+import { handleApprovalsRequest, VIEWER_VIEWS } from '../approverHttp';
+import { handleViewRequest } from '../viewHttp';
+import { check, coverage, shapeOfExport } from './typeShape';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 
@@ -567,6 +570,189 @@ test('the unit is in the approved content (core-verify r106 S2-1)', async (t) =>
   );
 });
 
+const httpAuth = { authorization: `Bearer ${APPROVER_TOKEN}` };
+const view = async (f: Fyo, route: string, query: Record<string, string>) =>
+  (await handleViewRequest(
+    { method: 'GET', route, query, params: {}, headers: httpAuth } as Any,
+    { getFyo: () => f }
+  )) as { status: number; payload: Any };
+const approvals = async (
+  f: Fyo,
+  method: 'GET' | 'POST',
+  where: { action?: string; id?: string },
+  body: Record<string, unknown> = {}
+) =>
+  (await handleApprovalsRequest(
+    {
+      method,
+      ...where,
+      query: {},
+      body:
+        method === 'POST'
+          ? {
+              ...body,
+              approverId: 'Owner (synthetic)',
+              approverKind: 'human',
+              reason: 'the association settings (synthetic)',
+            }
+          : {},
+      headers: httpAuth,
+    } as Any,
+    { getFyo: () => f }
+  )) as { status: number; payload: Any };
+const shapeErrors = (value: unknown, type: string) => {
+  const errs: string[] = [];
+  check(
+    JSON.parse(JSON.stringify(value)),
+    shapeOfExport('agent-tools/viewTypes.ts', type),
+    type,
+    errs,
+    coverage()
+  );
+  return errs;
+};
+
+test('core r138 (#104 P6): the units, a unit ledger and the kind over HTTP', async (t) => {
+  const units = await view(fyo, 'property-units', { date: '2026-03-10' });
+  t.deepEqual(
+    [
+      units.status,
+      shapeErrors(units.payload.propertyUnits, 'PropertyUnitsAnswer'),
+    ],
+    [200, []],
+    'GET /api/view/property-units matches its view type'
+  );
+  t.deepEqual(
+    JSON.parse(JSON.stringify(units.payload.propertyUnits)),
+    await read('list_property_units', { date: '2026-03-10' }),
+    "list_property_units' answer"
+  );
+  const withDisabled = await view(fyo, 'property-units', {
+    date: '2026-03-10',
+    includeDisabled: 'true',
+  });
+  const names = (v: Any) =>
+    v.payload.propertyUnits.units.map((u: Any) => u.name);
+  t.deepEqual(
+    [
+      names(units).includes('Unit 100'),
+      names(withDisabled).includes('Unit 100'),
+    ],
+    [false, true],
+    'includeDisabled=true adds the disabled Unit 100'
+  );
+  const ledger = await view(fyo, 'unit-ledger', { unit: 'Unit 101' });
+  t.deepEqual(
+    [ledger.status, shapeErrors(ledger.payload.unitLedger, 'UnitLedgerAnswer')],
+    [200, []],
+    'GET /api/view/unit-ledger matches its view type'
+  );
+  t.deepEqual(
+    JSON.parse(JSON.stringify(ledger.payload.unitLedger)),
+    await read('get_unit_ledger', { unit: 'Unit 101' }),
+    "get_unit_ledger's answer"
+  );
+  t.deepEqual(
+    ['funds', 'property-units', 'unit-ledger'].map((r) => VIEWER_VIEWS.has(r)),
+    [true, true, true],
+    'a viewer sign-in (the board) reads them'
+  );
+
+  const made = await approvals(
+    fyo,
+    'POST',
+    { id: 'property-units' },
+    {
+      action: 'create',
+      name: 'Unit 104',
+      share: '0',
+      area: '900',
+      unitOwner: { party: 'Avery Lane', fromDate: '2026-01-01' },
+    }
+  );
+  const sold = await approvals(
+    fyo,
+    'POST',
+    { id: 'property-units' },
+    {
+      action: 'owner',
+      unit: 'Unit 104',
+      party: 'Jordan Price',
+      fromDate: '2026-06-01',
+    }
+  );
+  const after = await read('list_property_units', { date: '2026-06-01' });
+  t.deepEqual(
+    [
+      made.status,
+      sold.status,
+      after.units.find((u: Any) => u.name === 'Unit 104')?.unitOwners,
+      after.units.find((u: Any) => u.name === 'Unit 104')?.unitOwner,
+    ],
+    [
+      200,
+      200,
+      [
+        { party: 'Avery Lane', fromDate: '2026-01-01' },
+        { party: 'Jordan Price', fromDate: '2026-06-01' },
+      ],
+      'Jordan Price',
+    ],
+    'POST /api/approvals/property-units: the owner creates a unit and records a new unit owner'
+  );
+
+  const got = await approvals(fyo, 'GET', { action: 'settings' });
+  t.deepEqual(
+    got.payload.settings.association,
+    {
+      associationKind: 'condominium',
+      associationKindLabel: 'Condominium management association',
+    },
+    'GET /api/approvals/settings: association'
+  );
+  const set = await approvals(
+    fyo,
+    'POST',
+    { action: 'settings' },
+    { associationKind: 'residential' }
+  );
+  const again = await approvals(
+    fyo,
+    'POST',
+    { action: 'settings' },
+    { associationKind: 'residential' }
+  );
+  t.deepEqual(
+    [
+      set.payload.associationKindRequest.changed,
+      typeof set.payload.associationKindRequest.actionId,
+      set.payload.actionIds.includes(
+        set.payload.associationKindRequest.actionId
+      ),
+      set.payload.settings.association.associationKindLabel,
+      again.payload.associationKindRequest.changed,
+      again.payload.associationKindRequest.actionId,
+      await read('list_property_units', {}).then((r) => r.associationKind),
+    ],
+    [
+      true,
+      'string',
+      true,
+      'Residential real estate management association',
+      false,
+      null,
+      'residential',
+    ],
+    "POST associationKind: the owner's action, recorded; the same again changes nothing"
+  );
+  await approvals(
+    fyo,
+    'POST',
+    { action: 'settings' },
+    { associationKind: 'condominium' }
+  );
+});
+
 test('a company on another chart has no units', async (t) => {
   const other: Fyo = getTestFyo();
   const options = await resolveSetupWizardOptions(other, {
@@ -600,6 +786,34 @@ test('a company on another chart has no units', async (t) => {
     (e) => (e as AgentToolError).details?.field
   );
   t.equal(byFund, 'groupBy', 'no statement by fund (#104 P1b)');
+  // core r138: and none over HTTP.
+  const settings = await approvals(other, 'GET', { action: 'settings' });
+  const kind = await approvals(
+    other,
+    'POST',
+    { action: 'settings' },
+    { associationKind: 'condominium' }
+  );
+  const units = await view(other, 'property-units', {});
+  t.deepEqual(
+    [
+      'association' in settings.payload.settings,
+      kind.status,
+      kind.payload.details?.reason,
+      kind.payload.details?.field,
+      kind.payload.error,
+      units.status,
+    ],
+    [
+      false,
+      422,
+      'NOT_AN_ASSOCIATION',
+      'associationKind',
+      "The kind of association is for a homeowners' or condo association's books; this company isn't one (Settings, Type of organization).",
+      422,
+    ],
+    'no association in settings; associationKind and the units view are refused'
+  );
   await other.close();
 });
 
