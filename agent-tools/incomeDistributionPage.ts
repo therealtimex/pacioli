@@ -53,7 +53,10 @@ async function fiscalYears(fyo: Fyo, today: string) {
     years.push(String(y));
   // The latest year that has ended (the one before today's); today's in a
   // company's first year.
-  return { years, def: years[1] ?? years[0] };
+  const withDates = [];
+  for (const year of years)
+    withDates.push({ year, ...(await distributionYear(fyo, year)) });
+  return { years: withDates, def: years[1] ?? years[0] };
 }
 
 async function entriesOf(
@@ -125,7 +128,10 @@ export async function incomeDistributionPage(
     fiscalYear,
     fromDate,
     toDate,
-    years: years.includes(fiscalYear) ? years : [fiscalYear, ...years],
+    years: years.some((y) => y.year === fiscalYear)
+      ? years
+      : [{ year: fiscalYear, fromDate, toDate }, ...years],
+    inProgress: toDate >= today,
     currency: companyCurrency(fyo),
     note: DISTRIBUTION_PREVIEW_NOTE,
     distribution,

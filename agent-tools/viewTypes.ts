@@ -2051,7 +2051,10 @@ export interface IncomeDistributionPageView {
   fiscalYear: string;
   fromDate: string;
   toDate: string;
-  years: string[];
+  /** The company's fiscal years, latest first, each with its dates. */
+  years: { year: string; fromDate: string; toDate: string }[];
+  /** task d113 (Product/UX Q4): the year hasn't ended on the company's today. */
+  inProgress: boolean;
   currency: string;
   note: string;
   distribution: IncomeDistributionView | null;

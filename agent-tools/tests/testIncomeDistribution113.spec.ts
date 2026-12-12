@@ -35,6 +35,7 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
 import { handleViewRequest } from '../viewHttp';
+import { companyToday } from 'models/companyTimeZone';
 import { handleApprovalsRequest, shownStatusOf } from '../approverHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -723,7 +724,16 @@ test('task d113: the page’s read: the figures, the draft, stale with its fact,
     'not drafted yet'
   );
   t.equal(p0.currency, 'VND');
-  t.ok(p0.years.includes('2026'), `years: ${p0.years.join(', ')}`);
+  t.deepEqual(
+    p0.years.find((y: Any) => y.year === '2026'),
+    { year: '2026', fromDate: '2026-01-01', toDate: '2026-12-31' },
+    'each year with its dates'
+  );
+  t.equal(
+    p0.inProgress,
+    (await companyToday(fyo)) <= '2026-12-31',
+    'in progress until the company’s today passes its end'
+  );
 
   const draft = await h.write('draft_income_distribution', {
     fiscalYear: '2026',
@@ -886,7 +896,7 @@ test('task d113: the page’s read: a loss, as a refusal with its loss; a draft 
   const q = await page(bare);
   t.equal(q.refusal?.code, 'DISTRIBUTION_NO_CHARTER');
   t.ok(/^\d{4}$/.test(q.fiscalYear), `default year ${q.fiscalYear}`);
-  t.equal(q.years[0] >= q.fiscalYear, true, 'latest first');
+  t.equal(q.years[0].year >= q.fiscalYear, true, 'latest first');
 
   // A year that isn't a year: refused as a field.
   const bad = (await handleViewRequest(
