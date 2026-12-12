@@ -3557,6 +3557,9 @@ export default language({
       'The reason for the credit. Pacioli can’t record one yet, so state it on the credit note before you send it.',
     'print.sgLacks.gstBeforeDiscount':
       'GST on the discounted price. This invoice was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
+    // A credit note: the invoice it credits was saved before the check.
+    'print.sgLacks.gstBeforeDiscountCredit':
+      'GST on the discounted price. The invoice this credits was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
     'unit.lineStock': '{quantity} at {rate} in the stock unit',
     'forms.tie.title':
       'This form does not tie: check the figures before you file it.',

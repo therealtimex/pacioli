@@ -11,7 +11,8 @@
  * invoice keeps the addresses it was posted with (issue 50): an address it
  * lacks then (`fixed`) is corrected by a credit note and a new invoice,
  * not by printing again. A credit note's list says "this credit note"
- * (its model's `returnAgainst`), and so does its fixed address.
+ * (its model's `returnAgainst`), and so do its fixed address and its GST
+ * worked out before the discount (on the invoice it credits).
  */
 import { ref } from 'vue';
 import { ApiError, isTokenRefusal } from '../lib/api';
@@ -74,7 +75,10 @@ function lackWords(w: SgTaxInvoiceLack, credit: boolean): string {
     case 'SG_CREDIT_NOTE_NO_REASON':
       return t('print.sgLacks.reason');
     case 'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT':
-      return t('print.sgLacks.gstBeforeDiscount');
+      // A credit note was saved after the check: the invoice it credits wasn't.
+      return credit
+        ? t('print.sgLacks.gstBeforeDiscountCredit')
+        : t('print.sgLacks.gstBeforeDiscount');
   }
 }
 

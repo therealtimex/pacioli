@@ -19,7 +19,9 @@
  *    `returnAgainst`); an invoice's, and an answer with no model, with
  *    "this tax invoice". The customer is named in brackets;
  * 8. a posted credit note's fixed address: its own words (the accountant
- *    corrects it), not the invoice's.
+ *    corrects it), not the invoice's;
+ * 9. a credit note's GST worked out before the discount: the invoice it
+ *    credits was saved before the check (the credit note wasn't).
  * The expected words are written out here, from the brief's table, not read
  * from the locale files: a changed word fails this spec.
  */
@@ -167,6 +169,8 @@ const UNKNOWN = {
 
 /** The words, from the brief's table (en, vi, pl). */
 const EN = {
+  discountCredit:
+    'GST on the discounted price. The invoice this credits was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
   companyFixedCredit:
     'The company’s address. This credit note was posted without it and keeps the addresses it was posted with. The agent can add the address for later documents; ask your accountant how to correct this one.',
   partyFixedCredit: `The customer’s address (${PARTY}). This credit note was posted without it and keeps the addresses it was posted with. The agent can add the address for later documents; ask your accountant how to correct this one.`,
@@ -187,6 +191,10 @@ const EN = {
     'GST on the discounted price. This invoice was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
 };
 const VI = {
+  discountCredit:
+    'GST tính trên giá sau chiết khấu. Hóa đơn được điều chỉnh giảm ở đây được lưu trước khi Pacioli kiểm tra điều này, và GST của nó đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
+  discount:
+    'GST tính trên giá sau chiết khấu. Hóa đơn này được lưu trước khi Pacioli kiểm tra điều này, và GST đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
   companyFixedCredit:
     'Địa chỉ của công ty. Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.',
   partyFixedCredit: `Địa chỉ của khách hàng (${PARTY}). Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.`,
@@ -205,6 +213,10 @@ const VI = {
     'Mã GST ở dòng 2 và 3, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
 };
 const PL = {
+  discountCredit:
+    'GST od ceny po rabacie. Korygowana faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
+  discount:
+    'GST od ceny po rabacie. Ta faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
   companyFixedCredit:
     'Adresu firmy. Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
   partyFixedCredit: `Adresu klienta (${PARTY}). Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.`,
@@ -644,6 +656,52 @@ test('issue 120 SG6 8: a posted credit note’s fixed addresses: the credit note
         [listOf(page)?.lead, listOf(page)?.items, englishShown(page)],
         [lead, items, []],
         `${lang}, a posted credit note, both addresses fixed: “this credit note”, ask the accountant; no English`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('issue 120 SG6 9: a credit note’s GST worked out before the discount: the invoice it credits was saved before the check', async (t) => {
+  const before = [lack('SG_TAX_INVOICE_GST_BEFORE_DISCOUNT')];
+  const cases: [Lang, string, { returnAgainst: string | null }, string[]][] = [
+    [
+      'en',
+      'a credit note',
+      { returnAgainst: 'SINV-SG-0001' },
+      [EN.leadCredit, EN.discountCredit],
+    ],
+    [
+      'pl',
+      'a credit note',
+      { returnAgainst: 'SINV-SG-0001' },
+      [PL.leadCredit, PL.discountCredit],
+    ],
+    [
+      'vi',
+      'a credit note',
+      { returnAgainst: 'SINV-SG-0001' },
+      [VI.leadCredit, VI.discountCredit],
+    ],
+    ['en', 'an invoice', { returnAgainst: null }, [EN.lead, EN.discount]],
+    ['pl', 'an invoice', { returnAgainst: null }, [PL.lead, PL.discount]],
+  ];
+  for (const [lang, what, model, [lead, ...items]] of cases) {
+    signedIn('owner', lang);
+    answer = () => printed('SINV-SG-0009', before, false, model);
+    const page = await invoicePage('SINV-SG-0009');
+    try {
+      await page.click('print-send');
+      t.deepEqual(
+        [listOf(page)?.lead, listOf(page)?.items, englishShown(page)],
+        [lead, items, []],
+        `${lang}, ${what}: ${
+          what === 'an invoice'
+            ? 'this invoice was saved before the check'
+            : 'the invoice it credits was saved before the check'
+        }; no English`
       );
     } finally {
       page.unmount();
