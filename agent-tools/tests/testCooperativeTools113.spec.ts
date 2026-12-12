@@ -860,6 +860,99 @@ test('the caps at their edge: exactly 30% is within; just above never prints as 
   t.end();
 });
 
+test('task r113: draft_member_capital returns capital after the member left, through approval, up to what they held on leaving', async (t) => {
+  const f = await coop();
+  const bank = await bankOf(f);
+  await post(
+    f,
+    'JournalEntry',
+    (
+      await capital(f, {
+        kind: 'contributed',
+        party: B,
+        amount: '3000000',
+        bankAccount: bank,
+        date: '2026-02-01',
+      })
+    ).name
+  );
+  await recordCooperativeMember(f, {
+    action: 'leave',
+    party: B,
+    date: '2026-06-30',
+    ...owner,
+  });
+  const ret = (amount: string, date: string) =>
+    capital(f, { kind: 'returned', party: B, amount, bankAccount: bank, date });
+
+  const over = await refused(ret('3000001', '2026-08-01'));
+  t.deepEqual(
+    [over?.details?.reason, over?.details?.field],
+    ['MEMBER_CAPITAL_RETURN_OVER', 'party'],
+    'more than held on leaving: the core’s refusal'
+  );
+  t.ok(
+    over?.message?.includes(
+      `${B} left the cooperative on 2026-06-30 holding ₫ 3.000.000,00 of members' capital, so at most ₫ 3.000.000,00 can still be returned. This entry returns ₫ 3.000.001,00. Lower it to ₫ 3.000.000,00 or less. Nothing was saved.`
+    ),
+    over?.message
+  );
+
+  const first = await ret('2000000', '2026-08-01');
+  t.ok(
+    first.userRemark.startsWith(
+      `Capital returned to ${B}. Approve it only once they have met their financial obligations to the cooperative (Law on Cooperatives 2023, Art. 90).`
+    ),
+    `Art. 90 stays in the remark: ${first.userRemark}`
+  );
+  t.equal(first.notes[0].note, 'art90', 'and in the notes');
+  const second = await ret('1500000', '2026-08-15');
+  t.equal(
+    second.memberCapital.amount,
+    '1500000',
+    'drafted: drafts hold nothing back'
+  );
+
+  const posted = await post(f, 'JournalEntry', first.name);
+  t.ok(posted, 'the first posts through approval');
+  t.equal(
+    (await f.doc.getDoc(ModelNameEnum.JournalEntry, first.name)).submitted,
+    true,
+    'posted'
+  );
+  const late = await refused(post(f, 'JournalEntry', second.name));
+  t.equal(
+    late?.details?.reason,
+    'MEMBER_CAPITAL_RETURN_OVER',
+    `the second, too big now, is refused at posting: ${late?.message}`
+  );
+  t.ok(
+    late?.message?.includes(
+      '; ₫ 2.000.000,00 of it has been returned since, so at most ₫ 1.000.000,00 can still be returned.'
+    ),
+    'says what is left'
+  );
+  t.equal(
+    (await f.doc.getDoc(ModelNameEnum.JournalEntry, second.name)).submitted,
+    false,
+    'not posted'
+  );
+  const contributed = await refused(
+    capital(f, {
+      kind: 'contributed',
+      party: B,
+      amount: '1',
+      bankAccount: bank,
+      date: '2026-08-01',
+    })
+  );
+  t.equal(
+    contributed?.details?.reason,
+    'MEMBER_CAPITAL_PARTY',
+    'new capital after leaving stays refused'
+  );
+});
+
 test('shareHundredths rounds half up, exactly', (t) => {
   t.equal(shareHundredths(3000001n, 10000001n, 'up'), 3001);
   t.equal(shareHundredths(2999999n, 9999999n, 'down'), 2999);
