@@ -194,6 +194,13 @@ export function parseBankCsv(
     reference: index(mapping.reference, 'reference'),
   };
 
+  // A dash is a placeholder only in split columns. Validate both cells
+  // before checking for zero, so a malformed value cannot hide a side.
+  const splitAmount = (value: string) =>
+    !value || value === '-'
+      ? '0'
+      : parseAmount(value, mapping.decimalSeparator);
+
   const errors: string[] = [];
   const lines: ParsedBankLine[] = [];
   body.forEach((cells, i) => {
@@ -212,15 +219,12 @@ export function parseBankCsv(
           amount = negate(amount);
         }
       } else {
-        const moneyIn = cell(columns.moneyIn);
-        const moneyOut = cell(columns.moneyOut);
-        if (moneyIn && moneyOut && !isZero(moneyIn) && !isZero(moneyOut)) {
+        const moneyIn = splitAmount(cell(columns.moneyIn));
+        const moneyOut = splitAmount(cell(columns.moneyOut));
+        if (!isZero(moneyIn) && !isZero(moneyOut)) {
           throw new Error('both money in and money out are set');
         }
-        amount =
-          moneyOut && !isZero(moneyOut)
-            ? negate(abs(parseAmount(moneyOut, mapping.decimalSeparator)))
-            : abs(parseAmount(moneyIn || '0', mapping.decimalSeparator));
+        amount = isZero(moneyOut) ? abs(moneyIn) : negate(abs(moneyOut));
       }
 
       if (isZero(amount)) {
