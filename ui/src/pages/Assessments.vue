@@ -139,16 +139,9 @@ const slug = (n: string) => n.replace(/[^A-Za-z0-9]+/g, '-');
             data-test="assessment-due"
             >{{ dueWords(s) }}</Alert
           >
-          <dl
-            class="
-              grid grid-cols-1
-              sm:grid-cols-[max-content_1fr]
-              gap-x-4 gap-y-1
-              text-sm
-            "
-          >
+          <dl class="assess-terms text-sm">
             <template v-for="[k, v] in terms(s)" :key="k">
-              <dt class="text-text-muted">{{ t(k) }}</dt>
+              <dt>{{ t(k) }}</dt>
               <dd class="break-words" :data-term="k">{{ v }}</dd>
             </template>
           </dl>
@@ -175,7 +168,7 @@ const slug = (n: string) => n.replace(/[^A-Za-z0-9]+/g, '-');
                 :data-period="p.period"
                 data-test="assessment-period"
               >
-                <span class="font-medium">{{ name(p.period) }}:</span>
+                <span class="font-medium">{{ name(p.period) }}:</span>{{ ' ' }}
                 <template v-if="p.whole !== null">
                   {{ t('assess.skip.whole', { why: skipWhy(p.whole, t) }) }}
                 </template>
@@ -277,3 +270,24 @@ const slug = (n: string) => n.replace(/[^A-Za-z0-9]+/g, '-');
     </template>
   </main>
 </template>
+
+<style scoped>
+/* Product/UX PRODUCTUX-1: the terms beside their labels; stacked on a phone. */
+.assess-terms {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+}
+.assess-terms dt {
+  color: var(--color-text-muted);
+}
+@media (max-width: 479px) {
+  .assess-terms {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 1rem;
+  }
+  .assess-terms dd {
+    margin-bottom: 0.25rem;
+  }
+}
+</style>

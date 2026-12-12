@@ -6283,7 +6283,7 @@ export default language({
     'assess.skip.code.SHARE_MISSING': 'lokal bez udziału',
     'assess.skip.code.SHARES_DONT_ADD_UP': 'udziały nie sumują się do 100%',
     'assess.skip.code.PERIOD_LOCKED': 'okres jest zamknięty',
-    'assess.skip.next': 'Po poprawieniu (właściciela lokalu zapisuje się w Lokale i właściciele) poproś agenta o ponowne przygotowanie okresu {period}.',
+    'assess.skip.next': 'Po poprawieniu poproś agenta o ponowne przygotowanie okresu {period}.',
     'assess.showAll': 'Pokaż wszystkie okresy ({count})',
     'assess.showLatest': 'Pokaż 12 ostatnich',
     'delinq.title': 'Zaległe lokale',

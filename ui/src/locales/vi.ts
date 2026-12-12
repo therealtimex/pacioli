@@ -5989,7 +5989,7 @@ export default language({
     'assess.skip.code.SHARE_MISSING': 'một căn chưa có tỷ lệ',
     'assess.skip.code.SHARES_DONT_ADD_UP': 'các tỷ lệ cộng lại không bằng 100%',
     'assess.skip.code.PERIOD_LOCKED': 'kỳ đã khóa sổ',
-    'assess.skip.next': 'Khi đã khắc phục (chủ căn được ghi ở trang Căn và chủ căn), hãy nhờ trợ lý lập nháp lại kỳ {period}.',
+    'assess.skip.next': 'Khi đã khắc phục, hãy nhờ trợ lý lập nháp lại kỳ {period}.',
     'assess.showAll': 'Hiện cả {count} kỳ',
     'assess.showLatest': 'Chỉ hiện 12 kỳ gần nhất',
     'delinq.title': 'Căn nợ quá hạn',

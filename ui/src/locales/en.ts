@@ -6078,7 +6078,7 @@ export default language({
     'assess.skip.code.SHARE_MISSING': 'a unit has no share',
     'assess.skip.code.SHARES_DONT_ADD_UP': 'the shares don’t add up to 100%',
     'assess.skip.code.PERIOD_LOCKED': 'the period is closed',
-    'assess.skip.next': 'Once that’s fixed (a unit’s owner is recorded on its ledger’s page, Units and owners), ask your agent to redraft {period}.',
+    'assess.skip.next': 'Once that’s fixed, ask your agent to draft {period} again.',
     'assess.showAll': 'Show all {count} periods',
     'assess.showLatest': 'Show the latest 12',
     'delinq.title': 'Delinquent units',

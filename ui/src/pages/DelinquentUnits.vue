@@ -178,7 +178,10 @@ const ruleWords = computed(() =>
                 :data-unit="u.unit"
                 data-test="delinquent-row"
               >
-                <td :data-label="t('delinq.col.unit')">
+                <td
+                  class="whitespace-nowrap"
+                  :data-label="t('delinq.col.unit')"
+                >
                   <router-link
                     :to="{ name: 'unit-ledger', params: { unit: u.unit } }"
                     class="link font-medium"
