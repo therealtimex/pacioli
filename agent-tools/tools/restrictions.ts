@@ -48,7 +48,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { parseUnits } from '../decimal';
 import { createDraftJournalEntry } from './imports';
-import { RemarkLanguage, remarkLanguage } from 'utils/remarks';
+import { RemarkLanguage, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
 const RESTRICTION = ModelNameEnum.DonorRestriction;
@@ -620,7 +620,9 @@ export const createDraftRestrictionReleaseTool: WriteTool = {
         entryType: 'Journal Entry',
         referenceNumber: null,
         referenceDate: null,
-        userRemark: releaseRemark(record.name, input, remarkLanguage(fyo)),
+        ...remarkPair(fyo, (language) =>
+          releaseRemark(record.name, input, language)
+        ),
         lines: [
           { account, amount: amountUnits, donorRestriction: record.name },
           { account, amount: -amountUnits },

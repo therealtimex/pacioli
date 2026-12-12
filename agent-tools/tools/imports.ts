@@ -85,6 +85,8 @@ export async function createDraftJournalEntry(
     referenceNumber: string | null;
     referenceDate: string | null;
     userRemark: string | null;
+    /** Task en1: Pacioli's English copy of its remark, when it wrote one. */
+    remarkEn?: string | null;
     lines: DraftLine[];
     /** #111 P5: a Vietnamese profit remittance's year and notice date. */
     remittance?: { year: string; noticeDate: string | null };
@@ -106,6 +108,7 @@ export async function createDraftJournalEntry(
     referenceNumber: args.referenceNumber,
     referenceDate: args.referenceDate ? dateFromISO(args.referenceDate) : null,
     userRemark: args.userRemark,
+    ...(args.remarkEn ? { remarkEn: args.remarkEn } : {}),
     ...(args.remittance
       ? {
           profitRemittanceYear: args.remittance.year,

@@ -41,7 +41,7 @@ import { WriteTool } from '../types';
 import { companyDecimals } from './imports';
 import { createDraftJournalEntryTool } from './journal';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
-import { remarkLanguage } from 'utils/remarks';
+import { RemarkPair, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
 // Product/UX words-105-2b Q1: the record and the draft are saved together
@@ -163,18 +163,20 @@ async function link(fyo: Fyo, grant: string, kind: string, entry: string) {
   await doc.sync();
 }
 
-/** Task lr1: a grant entry's remark, en as before, else vi or pl. */
+/**
+ * Task lr1: a grant entry's remark, en as before, else vi or pl; task en1:
+ * with its English copy.
+ */
 function grantRemark(
   fyo: Fyo,
   grant: string,
   grantee: string,
   what: 'commitment' | 'payment' | 'reduction',
   en: string
-): string {
-  const language = remarkLanguage(fyo);
-  return language === 'en'
-    ? en
-    : REMARK_WORDS.grant[language](grant, grantee, what);
+): RemarkPair {
+  return remarkPair(fyo, (language) =>
+    language === 'en' ? en : REMARK_WORDS.grant[language](grant, grantee, what)
+  );
 }
 
 /** Drafts the entry through create_draft_journal_entry (its idempotency). */
@@ -183,7 +185,7 @@ async function draftEntry(
   args: { idempotencyKey: string; agentId: string; reason: string },
   call: Call,
   date: string,
-  userRemark: string,
+  remark: RemarkPair,
   lines: { account: string; debit?: string; credit?: string; party?: string }[]
 ): Promise<{ name: string; result: Record<string, unknown> }> {
   const drafted = await createDraftJournalEntryTool.run(
@@ -194,7 +196,7 @@ async function draftEntry(
       reason: args.reason,
       date,
       entryType: 'Journal Entry',
-      userRemark,
+      ...remark,
       lines,
     },
     call

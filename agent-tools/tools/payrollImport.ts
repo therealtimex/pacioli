@@ -78,7 +78,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { ChartAccount, findChartAccount } from './chart';
 import { companyDecimals, createDraftJournalEntry } from './imports';
-import { remarkLanguage, remarkMonth } from 'utils/remarks';
+import { remarkMonth, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
 export const PAYROLL_MAPPING = 'PayrollMapping';
@@ -1214,21 +1214,22 @@ export const importPayrollRunTool: WriteTool = {
     }
 
     const what = `${mapping.name}${label === 'main' ? '' : `, ${label}`}`;
-    // Task lr1: the remarks in the company's language.
-    const language = remarkLanguage(fyo);
+    // Task lr1: the remarks in the company's language; en1: with their
+    // English copies.
     const names = await withDbTransaction(fyo, async () => {
       const accrual = await createDraftJournalEntry(fyo, {
         date,
         referenceNumber: input.referenceNumber ?? null,
         referenceDate: null,
-        userRemark:
+        ...remarkPair(fyo, (language) =>
           language === 'en'
             ? `Payroll ${input.period} (${what}): ${entry.employees} employee(s)`
             : REMARK_WORDS.payrollImport[language](
                 remarkMonth(language, input.period),
                 what,
                 entry.employees
-              ),
+              )
+        ),
         lines: entry.lines,
       });
       const record = {
@@ -1254,13 +1255,14 @@ export const importPayrollRunTool: WriteTool = {
           date: paymentDate,
           referenceNumber: input.referenceNumber ?? null,
           referenceDate: null,
-          userRemark:
+          ...remarkPair(fyo, (language) =>
             language === 'en'
               ? `Net pay ${input.period} (${what})`
               : REMARK_WORDS.netPay[language](
                   remarkMonth(language, input.period),
                   what
-                ),
+                )
+          ),
           lines: netLines,
         });
         await writeImportRecord(fyo, {

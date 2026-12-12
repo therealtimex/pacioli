@@ -59,7 +59,7 @@ import {
   rateString,
 } from 'models/baseModels/Invoice/foreignInvoice';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
-import { remarkDate, remarkLanguage, remarkNumber } from 'utils/remarks';
+import { remarkDate, remarkNumber, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
 export class ForeignCurrencyError extends ValidationError {
@@ -980,11 +980,11 @@ export async function revalueForeignCurrencyAccounts(
   }
 
   const basis = revaluationBasisOf(date, input);
-  const language = remarkLanguage(fyo);
   const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Exchange Rate Revaluation',
     date: parseCalendarDate(date),
-    userRemark:
+    // Task en1: with its English copy.
+    ...remarkPair(fyo, (language) =>
       language === 'en'
         ? `Revaluation of foreign-currency balances${
             basis.invoices ? ' and open invoices' : ''
@@ -1009,7 +1009,8 @@ export async function revalueForeignCurrencyAccounts(
                   )
                 : `${c} ${remarkNumber(language, String(r))}`
             )
-            .join('; ')}`,
+            .join('; ')}`
+    ),
     revaluationBasis: JSON.stringify(basis),
     accounts: rows,
   } as DocValueMap);

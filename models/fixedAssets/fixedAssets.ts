@@ -66,7 +66,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
-import { RemarkLanguage, remarkLanguage, remarkMonth } from 'utils/remarks';
+import { RemarkLanguage, remarkMonth, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
 export class FixedAssetError extends ValidationError {
@@ -471,12 +471,12 @@ export async function draftMonthlyDepreciation(
       }
     );
   }
-  // Task lr1: the remark in the company's language.
-  const language = remarkLanguage(fyo);
   const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Depreciation Entry',
     date: parseCalendarDate(date),
-    userRemark:
+    // Task lr1: the remark in the company's language; en1: and its English
+    // copy.
+    ...remarkPair(fyo, (language) =>
       language === 'en'
         ? `Depreciation for ${month} (${lines.length} asset${
             lines.length === 1 ? '' : 's'
@@ -484,7 +484,8 @@ export async function draftMonthlyDepreciation(
         : REMARK_WORDS.depreciation[language](
             remarkMonth(language, month),
             lines.length
-          ),
+          )
+    ),
     accounts: rows,
   } as DocValueMap);
   await entry.sync();
@@ -644,7 +645,8 @@ export async function draftDisposal(
   const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',
     date: parseCalendarDate(date),
-    userRemark: disposalRemark(asset, remarkLanguage(fyo)),
+    // Task en1: with its English copy.
+    ...remarkPair(fyo, (language) => disposalRemark(asset, language)),
     accounts: rows,
   } as DocValueMap);
   await entry.sync();
