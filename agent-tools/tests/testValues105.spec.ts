@@ -116,8 +116,8 @@ test('the approver records a month’s value; a correction wins; the same again 
         isGroup: false,
       })
       .sync();
-  // 1430: bought and sold within July, so it held investments that month
-  // though its balance at the month end is 0.
+  // 1430: bought and sold within July. Sweep 12-12 (r185 Q1): "held" is
+  // the balance at the month end, so it held nothing in July either.
   await post(fyo, '2026-07-02', [
     ['1430', 5000, 0],
     ['1010', 0, 5000],
@@ -175,7 +175,7 @@ test('the approver records a month’s value; a correction wins; the same again 
     fairValue: '410000.00',
     source: 'Custodian A statement, February 2026',
   });
-  // 1430 held investments in July only: a value then, none needed after.
+  // 1430 held nothing at any month end; a value for July is still taken.
   await record(fyo, {
     account: '1430',
     asOf: '2026-07-31',
@@ -305,7 +305,7 @@ test('the approver records a month’s value; a correction wins; the same again 
       [
         ['1410 - Investments at cost', '1420 - Custodian B (synthetic)'],
         ['1410 - Investments at cost', '1420 - Custodian B (synthetic)'],
-        [true, true, true],
+        [true, true, false],
       ],
       [
         {
@@ -520,6 +520,64 @@ test('refused in the owner’s words, nothing saved', async (t) => {
   t.end();
 });
 
+test('sweep 12-12: a month with nothing held; an entry on two investment accounts; a day before the books start', async (t) => {
+  const fyo = await company('private-foundation');
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Account, {
+      name: '1420 - Custodian B (synthetic)',
+      accountNumber: '1420',
+      parentAccount: '1400 - Investments',
+      rootType: 'Asset',
+      isGroup: false,
+    })
+    .sync();
+  await post(fyo, '2026-02-10', [
+    ['1410', 1000, 0],
+    ['1420', 1000, 0],
+    ['1010', 0, 2000],
+  ]);
+  // One dividend entry booked into both custodian accounts.
+  const both = await post(fyo, '2026-03-15', [
+    ['1410', 250, 0],
+    ['1420', 250, 0],
+    ['4911', 0, 500],
+  ]);
+  const v = await values(fyo, '2026');
+  const before = await record(fyo, {
+    account: '1410',
+    asOf: '2025-12-31',
+    fairValue: '0.00',
+    source: 'Custodian A statement, December 2025',
+  });
+  t.deepEqual(
+    [
+      v.months[0].words,
+      v.months[0].accounts.map((a: Any) => a.held),
+      v.notTied.map((x: Any) => [x.investmentAccounts, x.words]),
+      v.incomeByAccount,
+      [before.status, before.payload.error, before.payload.details?.field],
+    ],
+    [
+      'January 2026: no investment account held anything, so no value is needed.',
+      [false, false],
+      [
+        [
+          ['1410 - Investments at cost', '1420 - Custodian B (synthetic)'],
+          `Dividends and interest of 500.00 on 2026-03-15 (${both}) touch two investment accounts, 1410 - Investments at cost and 1420 - Custodian B (synthetic), so the income by investment account leaves the entry out; the totals still count it. Ask your agent to split ${both} into one entry per investment account.`,
+        ],
+      ],
+      [],
+      [
+        400,
+        "investmentValuation.asOf: 2025-12-31 is before this company's books start (the fiscal year from 2026-01-01), so no value is needed for it. Record values from 2026-01-31 on. Nothing was saved.",
+        'investmentValuation.asOf',
+      ],
+    ],
+    'Product/UX words-sweep-1212 #2, #3 and #5; verifier-2 r185 S4-2, S4-3, Q2'
+  );
+  t.end();
+});
+
 test('a list of accounts in words', (t) => {
   t.deepEqual(
     [listWords(['X']), listWords(['X', 'Y']), listWords(['X', 'Y', 'Z'])],
@@ -530,5 +588,6 @@ test('a list of accounts in words', (t) => {
 
 test('close', async (t) => {
   for (const f of opened) await f.close();
+  delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();
 });

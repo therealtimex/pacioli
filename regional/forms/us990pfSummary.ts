@@ -130,7 +130,10 @@ export function dueDate(toDate: string): string {
 }
 
 /** Product/UX words-105-6 §1, its Q1 and S4 (Form 8868: its instructions, 01/2026). */
-export function dueWords(due: string) {
+export function dueWords(due: string, today?: string) {
+  // Product/UX on 105-6 as built, S3-1: once the date has gone, said past.
+  if (today && today > due)
+    return `This return was due ${due} (the 15th day of the 5th month after the year ends, or the next business day), or 6 months later if your preparer asked for more time with Form 8868. The tax was due by ${due} either way.`;
   return `Due ${due} (the 15th day of the 5th month after the year ends; if that's a weekend or legal holiday, the next business day), filed electronically. Your preparer can ask for 6 more months to file with Form 8868; the tax is still due by ${due}.`;
 }
 
@@ -150,16 +153,62 @@ export function unplacedWords(account: string, amount: bigint) {
 }
 
 /** Product/UX words-105-6 §2 and its S4 on the guard. */
+/** "A", "A and B", "A, B, and C" (Product/UX's S3-2 sample). */
+function andList(parts: string[]) {
+  return parts.length < 3
+    ? parts.join(' and ')
+    : `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
+}
+
+/** What makes up the books' revenue and expenses (Product/UX S3-2). */
+export interface CheckSplit {
+  revenueOnPartI: bigint;
+  revenueToPlace: bigint;
+  unrealized: bigint;
+  expensesOnPartI: bigint;
+  expensesToPlace: bigint;
+}
+
+function splitWords(parts: [bigint, string][]) {
+  const named = parts.filter(([v]) => v !== 0n);
+  // Nothing besides Part I's own figure: no brackets.
+  if (!named.length || (named.length === 1 && named[0] === parts[0])) return '';
+  return ` (${andList(named.map(([v, w]) => `${money(v)}${w}`))})`;
+}
+
 export function checkWords(
   year: string,
   revenue: bigint,
   expenses: bigint,
-  difference: bigint
+  difference: bigint,
+  split?: CheckSplit
 ) {
+  // Product/UX on 105-6 as built, S3-2: the books' figure taken apart, a
+  // part named only when it isn't 0.
+  const r = split
+    ? splitWords([
+        [split.revenueOnPartI, ' on Part I'],
+        [split.revenueToPlace, ' for your preparer to place'],
+        [
+          split.unrealized,
+          split.unrealized < 0n
+            ? ' of unrealized gains and losses, which Part I leaves out'
+            : ' of unrealized gains, which Part I leaves out',
+        ],
+      ])
+    : '';
+  const e = split
+    ? splitWords([
+        [split.expensesOnPartI, ' on Part I'],
+        [split.expensesToPlace, ' for your preparer to place'],
+      ])
+    : '';
   return difference === 0n
-    ? `Part I matches the books: revenue ${money(revenue)} and expenses ${money(
+    ? `Part I matches the books: revenue ${money(
+        revenue
+      )}${r} and expenses ${money(
         expenses
-      )}, as the trial balance has them for ${year}.`
+      )}${e}, as the trial balance has them for ${year}.`
     : `Part I doesn't match the books by ${money(
         difference < 0n ? -difference : difference
       )}. Don't use these figures; ask your agent to check which accounts are missing from Part I.`;
@@ -190,7 +239,19 @@ const MONTHS = [
 ];
 
 /** Product/UX words-105-6 §3: column (c) for investments. */
-export function fairValueWords(toDate: string, value: bigint | null) {
+export function fairValueWords(
+  toDate: string,
+  value: bigint | null,
+  hasInvestments = true
+) {
+  // Product/UX on 105-6 as built, S4-1: nothing recorded, nothing held.
+  if (!hasInvestments)
+    // Product/UX on 105-6f, S4-b: a value recorded with nothing booked.
+    return value !== null && value !== 0n
+      ? `No investments in the books at ${toDate}, but a value of ${money(
+          value
+        )} is recorded for it. Ask your agent to record the investments.`
+      : `No investments at ${toDate}.`;
   return value === null
     ? `The fair market value at ${toDate} isn't recorded, so column (c) for investments is empty. Record ${
         MONTHS[Number(toDate.slice(5, 7)) - 1]
@@ -204,12 +265,21 @@ export function fairValueWords(toDate: string, value: bigint | null) {
 export function summaryHeadline(
   year: string,
   tax: bigint,
-  distribution: { decided: boolean; toDistribute: bigint; by: string }
+  distribution: { decided: boolean; toDistribute: bigint; by: string },
+  today?: string
 ) {
   const second = !distribution.decided
     ? "the minimum distribution can't be worked out yet (see below)"
     : distribution.toDistribute > 0n
-    ? `to distribute by ${distribution.by}: ${money(distribution.toDistribute)}`
+    ? // Product/UX on 105-6 as built, S3-1: past once that day has gone.
+      today && today > distribution.by
+      ? // Product/UX on 105-6f, S4-a: the amount first.
+        `${money(distribution.toDistribute)} was to be distributed by ${
+          distribution.by
+        }`
+      : `to distribute by ${distribution.by}: ${money(
+          distribution.toDistribute
+        )}`
     : 'minimum distribution met';
   return `Form 990-PF for ${year}, a preview: excise tax ${money(
     tax
@@ -233,5 +303,41 @@ export interface PartLine {
     d: string | null;
   }[];
 }
+
+/** Product/UX on 105-6 as built, S3-2: 4950's words. */
+export function notOnPartIWords(account: string, amount: bigint) {
+  return `${account}, ${money(
+    amount
+  )}: Part I leaves out unrealized gains and losses.`;
+}
+
+/** Product/UX S4-3: column (d)'s cash row on line 23, by its sign. */
+export function cashRowWords(adjustment: bigint) {
+  return adjustment < 0n
+    ? "Expenses not yet paid at the year's end (column (d) counts cash paid)"
+    : "Earlier years' expenses paid this year (column (d) counts cash paid)";
+}
+
+/**
+ * Product/UX S4-2: the CSV's Parts IX–XII rows, labelled with the form's
+ * printed titles (Form 990-PF (2025), pages 8–9, the line's own words).
+ */
+export function distributionLineTitles(year: string) {
+  const last = String(Number(year) - 1);
+  const next = String(Number(year) + 1);
+  return {
+    'IX 1a': 'Average monthly fair market value of securities',
+    'IX 1b': 'Average of monthly cash balances',
+    'IX 6': 'Minimum investment return',
+    'X 7': 'Distributable amount as adjusted',
+    'XI 4': 'Qualifying distributions',
+    'XII 6e': `Undistributed income for ${last}`,
+    'XII 6f': `Undistributed income for ${year}. This amount must be distributed in ${next}`,
+  } as Record<string, string>;
+}
+
+export const UNPLACED_LABEL = "Not placed: your preparer's";
+export const NOT_ON_PART_I_LABEL =
+  'Left out of Part I: unrealized gains and losses';
 
 export const cents = fromCents;

@@ -535,7 +535,12 @@ export function distributionPreview(
     missingParts.push(`no month of ${year} has ended yet`);
   if (missingMonths.length)
     missingParts.push(
-      `values are missing for ${listWords(missingMonths.map(monthWords))}`
+      // Product/UX on 105-6 as built, S4-5: every month said once.
+      missingMonths.length > 1 && missingMonths.length === input.months.length
+        ? `values are missing for every month of ${year}${
+            yearInProgress ? ' so far' : ''
+          }`
+        : `values are missing for ${listWords(missingMonths.map(monthWords))}`
     );
   const openingWhy =
     input.opening.from === 'unknown' ? input.opening.why : null;
@@ -570,8 +575,11 @@ export function distributionPreview(
         : []),
       ...(toRecord
         ? [
+            // Product/UX r189 S4-2 and 105-6 S4-5: "it" for one thing.
             openingWhy === 'notStated'
-              ? "Record them, or ask your preparer for last year's figure."
+              ? missingMonths.length || otherUnknown || debtUnknown
+                ? "Record them, or ask your preparer for last year's figure."
+                : "Record it, or ask your preparer for last year's figure."
               : 'Record them.',
           ]
         : []),

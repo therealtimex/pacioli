@@ -554,12 +554,14 @@ The preview follows the choice in force for its year, shows it beside the accoun
   - `dueDate`: the 15th day of the 5th month, with the weekend and holiday rule, and Form 8868 ("does not extend the time to pay tax", Instructions for Form 8868 (01/2026));
   - `notInSummary`.
 - **`get_form_990_summary`** for a foundation's year gives `form990pfSummary: {route, fiscalYear}`.
+- **Words that depend on the date** (105-6's follow-up): `dueWords` and the headline go into the past tense once the company's today is after the due date, or after the end of next year. `check.words` names what makes up the books' figures when more than Part I has them.
+- **The CSV's Parts IX–XII rows** carry the form's printed titles (Form 990-PF (2025), pages 8–9). The form's face also confirms lines 24 and 26: "Total operating and administrative expenses" and "Total expenses and disbursements".
 
 ## United States: a private foundation's investment values (#105-3a), preview
 
 The minimum distribution (Form 990-PF Part IX) needs the fair value of the foundation's investments at every month's end. The owner records each one from the custodian's statement, on the approver's settings (`investmentValuation`: the account, the month's last day, the value and where it comes from), and each recording is an approver action. The agent reads the statement and fills the card for the owner, but never writes a value. A correction is a later row for the same account and month: the latest is read, and each recording names its approver action ("Recorded as {id}.").
 
-`get_investment_values {fiscalYear}` lists each month end up to today. For each investment account (a leaf under 1400 - Investments, but not 1490, which holds the difference between cost and value), it says whether the account held investments that month (a balance at the month end, or a movement in it), gives its value, and names what's missing. Dividends, interest (4911) and realized gains (4941) are grouped by the custodian account their entry touches. Income in an entry that touches none is listed, so it can be recorded against the account it came into. Bringing the books to the recorded values (`draft_fair_value_adjustment`, 105-3b) is agent-dev's and comes later.
+`get_investment_values {fiscalYear}` lists each month end up to today. For each investment account (a leaf under 1400 - Investments, but not 1490, which holds the difference between cost and value), it says whether the account held investments that month (a balance at the month end, the consistent valuation day of Treas. Reg. §53.4942(a)-2(c)(4)), gives its value, and names what's missing. Dividends, interest (4911) and realized gains (4941) are grouped by the custodian account their entry touches. Income in an entry that touches none, or more than one, is listed, so it can be recorded against the account it came into; the year's totals still count it. A value dated before the fiscal year the books were set up in is refused. Bringing the books to the recorded values (`draft_fair_value_adjustment`, 105-3b) is agent-dev's and comes later.
 
 ## United States: Schedule C summary (#99), preview
 
