@@ -1441,7 +1441,21 @@ const COMMON_DESCRIPTION =
 
 // Validate the entire file before either importer can create parties or drafts.
 function checkedVatList(content: string, delimiter = ','): VatInvoice[] {
-  const { invoices, badRows } = parseVatList(parseCsv(content, delimiter));
+  const { invoices, badRows: issues } = parseVatList(
+    parseCsv(content, delimiter)
+  );
+  // Only identifier errors have a ten-row limit. Report every line of
+  // every conflicting invoice, even in a file that also has bad IDs.
+  const conflicts = issues.filter((r) => r.conflict);
+  const badRows = issues.filter((r) => !r.conflict);
+  const messages: string[] = [];
+  if (conflicts.length) {
+    messages.push(
+      conflicts.map(({ row, message }) => `row ${row}: ${message}`).join('; '),
+      'Correct the conflicting values and import the list again. Hãy sửa các giá trị không thống nhất rồi nhập lại bảng kê. Không có dữ liệu nào được lưu.'
+    );
+    if (!badRows.length) messages.push('Nothing was saved.');
+  }
   if (badRows.length) {
     if (badRows[0].row === 0) throw fieldError('content', badRows[0].message);
     // Product/UX's words (task ci1, PRODUCTUX-1): the first 10 rows, the
@@ -1453,8 +1467,7 @@ function checkedVatList(content: string, delimiter = ','): VatInvoice[] {
     const more = count - shown.length;
     const rest =
       more > 0 ? `; and ${more} more ${more === 1 ? 'row' : 'rows'}` : '';
-    throw fieldError(
-      'content',
+    messages.push(
       count === 1
         ? `1 row can't be read as an invoice: ${shown[0]}. Correct the series (Ký hiệu) and number (Số hóa đơn) in this row of the file, or delete it if it isn't an invoice, then import the list again. Nothing was saved.`
         : `${count} rows can't be read as invoices: ${shown.join(
@@ -1462,6 +1475,7 @@ function checkedVatList(content: string, delimiter = ','): VatInvoice[] {
           )}${rest}. Correct the series (Ký hiệu) and number (Số hóa đơn) in these rows of the file, or delete any row that isn't an invoice, then import the list again. Nothing was saved.`
     );
   }
+  if (messages.length) throw fieldError('content', messages.join(' '));
   if (!invoices.length)
     throw fieldError('content', 'no invoice rows were found');
   return invoices;
