@@ -1480,6 +1480,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'form-990pf-distribution',
   // #105-6: a private foundation's Form 990-PF summary.
   'form-990pf-summary',
+  // #105-2c (plan-105 §2): a private foundation's grants, read.
+  'grants',
   // #104 P5: a homeowners' association's Form 1120-H preview.
   'form-1120h-preview',
   'schedule-c-summary',

@@ -1,0 +1,2 @@
+### Fixed
+- **Vietnam: an older draft on the other side's VAT template is said on its approval page** (ui r187, the page part of core2 r183; Product/UX's words). The request says which line has which template, in the reader's language, and what the invoice takes: Approve isn't offered, and the way out is to reject it so your agent drafts it again; one approved before the check says it can't post and asks the agent to change the line. The requests list marks it "Wrong VAT template", and a refusal at the decision says the same.

@@ -19,6 +19,17 @@
       "label": "Invoice Date (Ngày hóa đơn)",
       "fieldtype": "Date",
       "section": "References"
+    },
+    {
+      "fieldname": "memberTransaction",
+      "label": "Business with",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "internal", "label": "With a member (internal)" },
+        { "value": "external", "label": "With others (external)" }
+      ],
+      "section": "References",
+      "description": "A cooperative's invoice: set from the party's membership on the invoice date; only an official member's can be internal (Law 17/2023 Art. 4)."
     }
   ]
 }

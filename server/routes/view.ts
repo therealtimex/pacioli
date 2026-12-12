@@ -113,6 +113,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'investment-values': '/api/view/investment-values',
   'form-990pf-distribution': '/api/view/form-990pf-distribution',
   'form-990pf-summary': '/api/view/form-990pf-summary',
+  grants: '/api/view/grants',
   'form-1120h-preview': '/api/view/form-1120h-preview',
   'schedule-c-summary': '/api/view/schedule-c-summary',
   'form-1120-summary': '/api/view/form-1120-summary',
