@@ -2194,6 +2194,79 @@ test('ui r171: a pending year start naming its out-of-date result: r170’s “c
   t.end();
 });
 
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r182 1 (${lang}, core2 r174): a batch holding a Vietnamese close out of date names the close’s approvals asked singly, as links, oldest first, each once, with the single’s words; none, or another country’s close: the batch’s own way out`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const vnClose = (name: string, closeApprovals: Any[]) => ({
+      schemaName: 'JournalEntry',
+      name,
+      status: 'close out of date',
+      closingStale: { ...UNIT_STALE, closeApprovals },
+    });
+    const cases: [string, Any[], string[]][] = [
+      [
+        'two closes, the singles shared',
+        [
+          vnClose('JV-1003', [UNIT[1], UNIT[0]]),
+          vnClose('JV-1004', [UNIT[1], UNIT[0], UNIT[3]]),
+        ],
+        ['APR-0002', 'APR-0001', 'APR-0004'],
+      ],
+      ['none asked singly', [vnClose('JV-1003', [])], []],
+      [
+        'another country’s close',
+        [
+          {
+            schemaName: 'JournalEntry',
+            name: 'JV-1010',
+            status: 'close out of date',
+            closingStale: { ...STALE, closeApprovals: [UNIT[0]] },
+          },
+        ],
+        [],
+      ],
+    ];
+    for (const [what, notCurrent, ids] of cases) {
+      const row = batch({ effectiveStatus: 'stale', notCurrent });
+      const { api } = fakeApi({ batch: () => row });
+      const m = await mount('BatchDetail.vue', 'APB-0201', api, lang);
+      try {
+        for (let i = 0; i < 20 && !m.byTest('closes-stale').length; i++)
+          await settle(2);
+        const way = flatText(m.one('closes-stale-way-out'));
+        const links = m.byTest('close-unit-link');
+        t.deepEqual(
+          links.map((n) => [flatText(n), linkTo(n)]),
+          ids.map((id) => [id, `/a/${id}`]),
+          `${what}: the links`
+        );
+        if (ids.length) {
+          const [before, after] = T('closeUnit.wayOut', {
+            others: '\u0001',
+          }).split('\u0001');
+          t.ok(
+            way.startsWith(before.trim()) &&
+              way.endsWith(after.trim()) &&
+              !way.includes(T('batch.closesStaleWayOut')),
+            `${what}: the single’s way out, “it” being the batch: ${way.slice(
+              0,
+              60
+            )}`
+          );
+        } else
+          t.equal(
+            way,
+            T('batch.closesStaleWayOut'),
+            `${what}: the batch’s own way out`
+          );
+      } finally {
+        m.unmount();
+      }
+    }
+    t.end();
+  });
+}
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, sharedSession);
 });
