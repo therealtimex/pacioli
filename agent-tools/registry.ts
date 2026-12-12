@@ -1,5 +1,6 @@
 import {
   draftFundTransferTool,
+  listFundsTool,
   listReserveComponentsTool,
 } from './tools/funds';
 import {
@@ -397,6 +398,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDraftRestrictionReleaseTool,
     // #104 P2: an association's reserve.
     draftFundTransferTool,
+    listFundsTool,
     listReserveComponentsTool,
     // #104 P3a: a homeowners' association's units and settings.
     listPropertyUnitsTool,

@@ -76,6 +76,10 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'donor-restrictions': '/api/view/donor-restrictions',
   // core2 r182 (#104 P6): an association's reserve, per component.
   'reserve-components': '/api/view/reserve-components',
+  // core r138 (#104 P6): an association's funds, units and a unit's ledger.
+  funds: '/api/view/funds',
+  'property-units': '/api/view/property-units',
+  'unit-ledger': '/api/view/unit-ledger',
   'party-statement': '/api/view/party-statement',
   overdue: '/api/view/overdue',
   batch: '/api/view/batch',

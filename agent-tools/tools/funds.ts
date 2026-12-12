@@ -16,6 +16,8 @@ import { ModelNameEnum } from 'models/types';
 import { fundContext, theFund } from 'models/fund/reserve';
 import type { FundContext } from 'models/fund/reserve';
 import type { FundInfo } from 'models/fund/funds';
+import { listFunds } from 'models/fund/funds';
+import { reportingPack, US_HOA } from 'models/statements/packWords';
 import { AgentToolError, fieldError } from '../errors';
 import { resolveAccountRef } from '../imports/accounts';
 import { ledgerDateToISO, moneyToString } from '../money';
@@ -344,6 +346,47 @@ export const listReserveComponentsTool: ReadTool = {
       components,
       ...(none ? { noComponent: line(none) } : {}),
       total: line(total),
+    };
+  },
+};
+
+/** core r138 (#104 P6): a fund as list_funds and GET /api/view/funds give it. */
+export interface FundView {
+  name: string;
+  kind: string;
+  /** The equity account its year closes into (3100, 3200). */
+  balanceAccount: string | null;
+  /** Its side of the interfund pair; null for the operating fund. */
+  interfundAccount: string | null;
+  /** The operating fund's side, opposite this fund; null for the operating fund. */
+  operatingInterfundAccount: string | null;
+}
+export interface FundsAnswer {
+  funds: FundView[];
+}
+
+export const listFundsTool: ReadTool = {
+  name: 'list_funds',
+  kind: 'read',
+  description:
+    "#104 (core r138): a homeowners' or condo association's funds, the operating fund first: each with its kind (Operating or Reserve), the equity account its year closes into, and its interfund accounts. Refused off the association chart (NOT_AN_ASSOCIATION).",
+  input: s.object({}),
+  async run(ctx): Promise<FundsAnswer> {
+    const { fyo } = ctx;
+    if ((await reportingPack(fyo)) !== US_HOA)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        "Funds are for a homeowners' or condo association's books; this company isn't one (Settings, Type of organization).",
+        { reason: 'NOT_AN_ASSOCIATION' }
+      );
+    return {
+      funds: (await listFunds(fyo)).map((f: FundInfo) => ({
+        name: f.name,
+        kind: f.kind,
+        balanceAccount: f.balanceAccount,
+        interfundAccount: f.interfundAccount,
+        operatingInterfundAccount: f.operatingInterfundAccount,
+      })),
     };
   },
 };

@@ -54,6 +54,11 @@
  *   GET /api/view/vat-invoices?kind&from&to      get_vat_invoice_list
  *   GET /api/view/reserve-components?from&to    list_reserve_components
  *                                                (core2 r182, #104 P6)
+ *   GET /api/view/funds                          list_funds (core r138, #104 P6)
+ *   GET /api/view/property-units?date&includeDisabled
+ *                                                list_property_units (core r138)
+ *   GET /api/view/unit-ledger?unit               get_unit_ledger (core r138)
+ *   (profit-and-loss and balance-sheet take groupBy=fund: core r138)
  *   GET /api/view/vat-return?period&carriedForwardIn&adjustmentDown
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
@@ -268,6 +273,7 @@ import type * as Cl from 'models/statements/classification';
 import type * as Ce from 'reports/statements/changesInEquity';
 import type * as Dr from './tools/restrictions';
 import type * as Fu from './tools/funds';
+import type * as Hu from './tools/hoaUnits';
 import type { ClosingEntry } from 'models/statements/closingEntries';
 
 /**
@@ -350,6 +356,17 @@ export type StatementTypesPinned = [
   // core2 r182 (#104 P6): the reserve's components.
   Is<Same<V.ReserveComponentLine, Fu.ReserveComponentLine>>,
   Is<Same<V.ReserveComponentsAnswer, Fu.ReserveComponentsAnswer>>,
+  // core r138 (#104 P6): statements by fund, funds, units, a unit's ledger.
+  Is<Same<V.FundStatementLine, St.FundStatementLine>>,
+  Is<Same<V.FundProfitAndLossAnswer, St.FundProfitAndLossAnswer>>,
+  Is<Same<V.FundBalanceSheetAnswer, St.FundBalanceSheetAnswer>>,
+  Is<Same<V.FundView, Fu.FundView>>,
+  Is<Same<V.FundsAnswer, Fu.FundsAnswer>>,
+  Is<Same<V.PropertyUnitView, Hu.PropertyUnitView>>,
+  Is<Same<V.PropertyUnitsAnswer, Hu.PropertyUnitsAnswer>>,
+  Is<Same<V.UnitLedgerViewLine, Hu.UnitLedgerViewLine>>,
+  Is<Same<V.UnitLedgerTieView, Hu.UnitLedgerTieView>>,
+  Is<Same<V.UnitLedgerAnswer, Hu.UnitLedgerAnswer>>,
   Is<Same<V.CashFlowSection, Cl.CashFlowSection>>,
   Is<Same<V.EquityComponent, Cl.EquityComponent>>,
   Is<Same<V.EquityMovement, Cl.EquityMovement>>,
@@ -479,6 +496,10 @@ export const VIEW_ROUTES = [
   'donor-restrictions',
   // core2 r182 (#104 P6): an association's reserve, per component.
   'reserve-components',
+  // core r138 (#104 P6): an association's funds, units and a unit's ledger.
+  'funds',
+  'property-units',
+  'unit-ledger',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -1104,6 +1125,10 @@ const plQuery = s.object({
   compare: s.optional(s.enum(PL_COMPARE)),
   includeClosingEntries: s.optional(s.enum(['true', 'false'] as const)),
   ...dimensionQuery,
+  // core r138 (#104 P6): + fund, an association's statement by fund.
+  groupBy: s.optional(
+    s.enum(['costCenter', 'project', 'netAssetClass', 'fund'] as const)
+  ),
   format: viewFormat,
 });
 // The cash flow statement takes the P&L's periods and comparison, not
@@ -1137,7 +1162,16 @@ const bsQuery = s.object({
   periodStart: s.optional(s.date()),
   compare: s.optional(s.enum(BS_COMPARE)),
   compareDate: s.optional(s.date()),
+  // core r138 (#104 P6): an association's balance sheet by fund.
+  groupBy: s.optional(s.enum(['fund'] as const)),
   format: viewFormat,
+});
+const propertyUnitsQuery = s.object({
+  date: s.optional(s.date('The unit owner on this date. Default today.')),
+  includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
+});
+const unitLedgerQuery = s.object({
+  unit: s.string({ max: 140 }),
 });
 const glQuery = s.object({
   ...periodQuery,
@@ -1982,7 +2016,28 @@ const ROUTES: Record<
   async 'profit-and-loss'(fyo, query) {
     const q = parse<InferShape<typeof plQuery.shape>>(plQuery, query);
     const { from, to } = await statementPeriod(fyo, q.from, q.to);
-    const { costCenter, project, unassigned, groupBy } = q;
+    // core r138 (#104 P6): by fund, the tool's answer as it is
+    // (V.FundProfitAndLossViewAnswer); the tool refuses what it doesn't
+    // combine with.
+    if (q.groupBy === 'fund') {
+      const { from: _f, to: _t, groupBy: _g, ...rest } = q;
+      return {
+        profitAndLoss: await read(fyo, 'get_profit_and_loss', {
+          fromDate: from,
+          toDate: to,
+          groupBy: 'fund',
+          ...defined({
+            ...rest,
+            includeClosingEntries:
+              rest.includeClosingEntries === undefined
+                ? undefined
+                : rest.includeClosingEntries === 'true',
+          }),
+        }),
+      };
+    }
+    const { costCenter, project, unassigned } = q;
+    const groupBy = q.groupBy;
     const pl = await read(fyo, 'get_profit_and_loss', {
       fromDate: from,
       toDate: to,
@@ -1999,7 +2054,8 @@ const ROUTES: Record<
     });
     // #72: the drill-down queries (json only; csv is the tool's as it is).
     return {
-      profitAndLoss: q.format === 'csv' ? pl : plDrillDown(pl, q),
+      profitAndLoss:
+        q.format === 'csv' ? pl : plDrillDown(pl, { ...q, groupBy }),
     };
   },
 
@@ -2015,6 +2071,9 @@ const ROUTES: Record<
       ]);
     }
     const bs = await read(fyo, 'get_balance_sheet', defined({ ...q, date }));
+    // core r138 (#104 P6): by fund, the tool's answer as it is
+    // (V.FundBalanceSheetViewAnswer).
+    if (q.groupBy === 'fund') return { balanceSheet: bs };
     return { balanceSheet: q.format === 'csv' ? bs : bsDrillDown(bs) };
   },
 
@@ -2967,6 +3026,44 @@ const ROUTES: Record<
         toDate: q.to,
       }),
     };
+  },
+
+  // core r138 (#104 P6): an association's funds (V.FundsAnswer).
+  async funds(fyo, query) {
+    parse(s.object({}), query);
+    return (await read(fyo, 'list_funds', {})) as Payload;
+  },
+
+  // core r138 (#104 P6): its units and their owners
+  // (V.PropertyUnitsViewAnswer). Not /api/view/units: those are units of
+  // measure.
+  async 'property-units'(fyo, query) {
+    const q = parse<InferShape<typeof propertyUnitsQuery.shape>>(
+      propertyUnitsQuery,
+      query
+    );
+    return {
+      propertyUnits: await read(
+        fyo,
+        'list_property_units',
+        defined({
+          date: q.date,
+          includeDisabled:
+            q.includeDisabled === undefined
+              ? undefined
+              : q.includeDisabled === 'true',
+        })
+      ),
+    };
+  },
+
+  // core r138 (#104 P6): a unit's ledger (V.UnitLedgerViewAnswer).
+  async 'unit-ledger'(fyo, query) {
+    const q = parse<InferShape<typeof unitLedgerQuery.shape>>(
+      unitLedgerQuery,
+      query
+    );
+    return { unitLedger: await read(fyo, 'get_unit_ledger', { unit: q.unit }) };
   },
 
   async 'gstr-1'(fyo, query) {

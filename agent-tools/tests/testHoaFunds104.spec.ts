@@ -19,6 +19,8 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
+import { handleViewRequest } from '../viewHttp';
+import { check, coverage, shapeOfExport } from './typeShape';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 
@@ -501,6 +503,98 @@ test('P1b: a line on an interfund account is refused, except an opening entry wi
     ),
     null,
     'equal and opposite: an opening balance between funds is saved and can be approved'
+  );
+});
+
+test('core r138 (#104 P6): the statements by fund and the funds over HTTP', async (t) => {
+  const view = async (route: string, query: Record<string, string>) =>
+    (await handleViewRequest(
+      {
+        method: 'GET',
+        route,
+        query,
+        params: {},
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      } as Any,
+      { getFyo: () => fyo }
+    )) as { status: number; payload: Any };
+  const shapeErrors = (value: unknown, type: string) => {
+    const errs: string[] = [];
+    check(
+      JSON.parse(JSON.stringify(value)),
+      shapeOfExport('agent-tools/viewTypes.ts', type),
+      type,
+      errs,
+      coverage()
+    );
+    return errs;
+  };
+  const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
+
+  const pl = await view('profit-and-loss', {
+    from: '2026-01-01',
+    to: '2026-12-31',
+    groupBy: 'fund',
+  });
+  t.deepEqual(
+    [
+      pl.status,
+      shapeErrors(pl.payload.profitAndLoss, 'FundProfitAndLossAnswer'),
+    ],
+    [200, []],
+    'GET /api/view/profit-and-loss?groupBy=fund matches its view type'
+  );
+  t.deepEqual(
+    plain(pl.payload.profitAndLoss),
+    await read('get_profit_and_loss', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      groupBy: 'fund',
+    }),
+    "the tool's statement by fund, as it is"
+  );
+  const bs = await view('balance-sheet', {
+    date: '2026-12-31',
+    groupBy: 'fund',
+  });
+  t.deepEqual(
+    [bs.status, shapeErrors(bs.payload.balanceSheet, 'FundBalanceSheetAnswer')],
+    [200, []],
+    'GET /api/view/balance-sheet?groupBy=fund matches its view type'
+  );
+  t.deepEqual(
+    plain(bs.payload.balanceSheet),
+    await read('get_balance_sheet', { date: '2026-12-31', groupBy: 'fund' }),
+    "the tool's balance sheet by fund, as it is"
+  );
+  const funds = await view('funds', {});
+  t.deepEqual(
+    [funds.status, shapeErrors({ funds: funds.payload.funds }, 'FundsAnswer')],
+    [200, []],
+    'GET /api/view/funds matches its view type'
+  );
+  t.deepEqual(
+    plain(funds.payload.funds).map((f: Any) => [
+      f.name,
+      f.kind,
+      f.balanceAccount,
+      f.interfundAccount,
+    ]),
+    [
+      ['Operating fund', 'Operating', acc('3100'), null],
+      ['Reserve fund', 'Reserve', acc('3200'), acc('1191')],
+    ],
+    'the operating fund first, then the reserve, with their accounts'
+  );
+  const gl = await view('general-ledger', {
+    from: '2026-01-01',
+    to: '2026-12-31',
+    groupBy: 'fund',
+  });
+  t.equal(
+    gl.status,
+    400,
+    'the general ledger takes no fund grouping (a query error)'
   );
 });
 

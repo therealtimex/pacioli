@@ -1853,3 +1853,115 @@ export interface ReserveComponentsAnswer {
 export interface ReserveComponentsViewAnswer {
   reserveComponents: ReserveComponentsAnswer;
 }
+
+// core r138 (#104 P6, the lead's routes-104-p6 items 1-4): an association's
+// statements by fund, its funds, its units and a unit's ledger.
+
+/** A line of a statement by fund. */
+export interface FundStatementLine {
+  account?: string;
+  label: string;
+  /** One per fund, in `columns` order (the last column, Total, is `total`). */
+  amounts: string[];
+  total: string;
+}
+/** GET /api/view/profit-and-loss?groupBy=fund: profitAndLoss. */
+export interface FundProfitAndLossAnswer {
+  title: string;
+  reportingPack: 'us-nonprofit' | 'us-hoa' | null;
+  fromDate: string;
+  toDate: string;
+  groupBy: 'fund';
+  currency: string;
+  source: string;
+  columns: string[];
+  revenues: FundStatementLine[];
+  totalRevenues: FundStatementLine;
+  expenses: FundStatementLine[];
+  totalExpenses: FundStatementLine;
+  excess: FundStatementLine;
+  changesInFundBalances: FundStatementLine[];
+}
+export interface FundProfitAndLossViewAnswer {
+  profitAndLoss: FundProfitAndLossAnswer;
+}
+/** GET /api/view/balance-sheet?groupBy=fund: balanceSheet. */
+export interface FundBalanceSheetAnswer {
+  title: string;
+  reportingPack: 'us-nonprofit' | 'us-hoa' | null;
+  date: string;
+  groupBy: 'fund';
+  currency: string;
+  source: string;
+  columns: string[];
+  assets: FundStatementLine[];
+  totalAssets: FundStatementLine;
+  liabilities: FundStatementLine[];
+  totalLiabilities: FundStatementLine;
+  fundBalances: FundStatementLine;
+  balanced: boolean;
+}
+export interface FundBalanceSheetViewAnswer {
+  balanceSheet: FundBalanceSheetAnswer;
+}
+/** GET /api/view/funds (list_funds). */
+export interface FundView {
+  name: string;
+  kind: string;
+  balanceAccount: string | null;
+  interfundAccount: string | null;
+  operatingInterfundAccount: string | null;
+}
+export interface FundsAnswer {
+  funds: FundView[];
+}
+/** GET /api/view/property-units?date&includeDisabled: propertyUnits. */
+export interface PropertyUnitView {
+  name: string;
+  share: string | null;
+  area: string | null;
+  residential: boolean;
+  disabled: boolean;
+  unitOwners: { party: string; fromDate: string }[];
+  unitOwner: string | null;
+}
+export interface PropertyUnitsAnswer {
+  date: string;
+  associationKind: 'condominium' | 'residential' | null;
+  associationKindLabel: string | null;
+  units: PropertyUnitView[];
+  sharesTotal: string;
+}
+export interface PropertyUnitsViewAnswer {
+  propertyUnits: PropertyUnitsAnswer;
+}
+/** GET /api/view/unit-ledger?unit: unitLedger. */
+export interface UnitLedgerViewLine {
+  invoice: string;
+  date: string;
+  unitOwner: string;
+  unitOwnerFrom: string | null;
+  unitOwnerUntil: string | null;
+  returnAgainst: string | null;
+  billed: string;
+  paid: string;
+  outstanding: string;
+}
+export interface UnitLedgerTieView {
+  words: string;
+  account: string;
+  unitsOutstanding: string;
+  noUnitOutstanding: string;
+  unappliedReceipts: string;
+  balance: string;
+  ties: boolean;
+}
+export interface UnitLedgerAnswer {
+  unit: string;
+  lines: UnitLedgerViewLine[];
+  outstanding: string;
+  tie: UnitLedgerTieView[];
+}
+export interface UnitLedgerViewAnswer {
+  unitLedger: UnitLedgerAnswer;
+}
