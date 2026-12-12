@@ -195,9 +195,24 @@ watch(
  * user lands on what changed.
  */
 const focusQuarter = ref<{ q: string; year: string } | null>(null);
-function openPastDue(x: { q: string | number; year: string | number }) {
+function openPastDue(
+  x: { q: string | number; year: string | number },
+  e?: MouseEvent
+) {
+  // ui r185 (sweep 384, S4-4): a click that doesn't navigate here (a new
+  // tab, a modified click) leaves no focus request behind.
+  if (
+    e &&
+    (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+  )
+    return;
   focusQuarter.value = { q: String(x.q), year: String(x.year) };
 }
+// ui r185 (sweep 384): nor does a load that fails or is refused.
+watch([view.error, view.data], ([error, data]) => {
+  if (focusQuarter.value && (error || (data && 'refused' in data)))
+    focusQuarter.value = null;
+});
 watch(taxes, (now) => {
   const want = focusQuarter.value;
   if (!want || !now) return;
@@ -384,7 +399,7 @@ onBeforeUnmount(donePrinting);
             }"
             class="underline"
             data-test="payroll-taxes-past-due-link"
-            @click="openPastDue(x)"
+            @click="openPastDue(x, $event)"
             >{{
               t('payrollTaxes.pastDueOpen', {
                 quarter: t('payrollTaxes.heading', {

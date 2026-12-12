@@ -144,11 +144,15 @@ export function scheduleCQuery(
 export function scheduleCRefusalKey(err: unknown): string | null {
   const d = (
     err as {
-      details?: { reason?: unknown; field?: unknown };
+      details?: { reason?: unknown; field?: unknown; countryCode?: unknown };
     } | null
   )?.details;
   if (d?.reason === 'SCHEDULE_C_NOT_A_SOLE_PROPRIETOR')
-    return 'scheduleC.refused.notSoleProprietor';
+    // ui r185 (sweep 470(2), words-r185 W3): off the US, the country is
+    // why, not the type.
+    return 'countryCode' in d && d.countryCode !== 'us'
+      ? 'scheduleC.refused.notUs'
+      : 'scheduleC.refused.notSoleProprietor';
   if (d?.field === 'year') return 'scheduleC.refused.year';
   return null;
 }

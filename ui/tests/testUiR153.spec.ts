@@ -971,6 +971,16 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
             flatText(m.root).includes(T('signedPosting.same')),
           `${status}: never “the draft still posts exactly this”`
         );
+        // ui r185 (Product/UX's v0.4.16 check): nor “Approving posts this
+        // draft … exactly as shown”.
+        t.deepEqual(
+          [
+            m.byTest('approving-posts').length,
+            flatText(m.root).includes(T('doc.post')),
+          ],
+          [0, false],
+          `${status}: no “${T('doc.post')}”`
+        );
         if (!approved)
           t.ok(
             flatText(m.one('blockers')).includes(T('block.closingStale')),
@@ -979,6 +989,21 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       } finally {
         m.unmount();
       }
+    }
+    // The control: a pending approval that isn't out of date keeps it.
+    const plain = single({ ...POSTING, name: 'JV-1013' });
+    const { api } = fakeApi({ approval: () => plain });
+    const m = await mount('ApprovalDetail.vue', 'APR-0301', api, lang);
+    try {
+      for (let i = 0; i < 20 && !m.byTest('approving-posts').length; i++)
+        await settle(2);
+      t.equal(
+        flatText(m.one('approving-posts')),
+        T('doc.post'),
+        'not out of date: the line as before'
+      );
+    } finally {
+      m.unmount();
     }
     t.end();
   });
@@ -2242,7 +2267,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
           `${what}: the links`
         );
         if (ids.length) {
-          const [before, after] = T('closeUnit.wayOut', {
+          const [before, after] = T('batch.closesWayOutLinked', {
             others: '\u0001',
           }).split('\u0001');
           t.ok(

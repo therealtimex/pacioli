@@ -235,7 +235,10 @@ watch(period, () => {
 
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
     <Alert v-if="refused" tone="info" data-test="vat-return-refused">{{
-      t(refused)
+      t(refused, {
+        currency:
+          session.companyView?.currency ?? session.company?.currency ?? '',
+      })
     }}</Alert>
 
     <VatReturnSheet v-if="ret" :ret="ret" />

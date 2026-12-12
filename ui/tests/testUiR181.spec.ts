@@ -562,7 +562,26 @@ test('ui r181 3: out of it to nonprofit: the way back’s words; a take-back of 
         `${lang}: held into it, chosen again: the gap said once`
       );
       await choose(into.root, 'org-type-new', 'nonprofit');
+      // ui r185 (Product/UX r181 S4, words-r185 W10): the change taken
+      // back is named in a sentence's words, not the list's.
+      t.equal(
+        flat(into.one('org-type-take-back')),
+        fillIn(m, 'settings.orgType.takeBackHelp', {
+          date: D(lang, NEXT),
+          type: pfName,
+        }),
+        `${lang}: the take-back help names ${pfName}`
+      );
       await ask(into);
+      t.ok(
+        flat(into.one('settings-confirm')).includes(
+          fillIn(m, 'settings.orgType.confirmTakeBack', {
+            date: D(lang, NEXT),
+            type: pfName,
+          })
+        ),
+        `${lang}: the take-back question names ${pfName}`
+      );
       await into.click('settings-send');
       await settle(6);
       t.equal(
@@ -843,11 +862,11 @@ test('ui r181 5: setup says what isn’t covered for a private foundation only; 
     Object.assign(g, was);
   }
   const FORM = 'US-990-PVIII';
-  const formsPage = async (lang: Lang, type: string) => {
+  const formsPage = async (lang: Lang, type: string, formId = FORM) => {
     asOwner(lang, type);
     const reads: string[] = [];
     const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
-      route: `/forms?form=${FORM}&from=2026-01-01&to=2026-12-31`,
+      route: `/forms?form=${formId}&from=2026-01-01&to=2026-12-31`,
       mocks: {
         'lib/focusHeading': { ...focusHeading },
         'lib/build': { ...build, checkBuild: async () => false },
@@ -861,7 +880,7 @@ test('ui r181 5: setup says what isn’t covered for a private foundation only; 
             view: async (_tk: string, name: string) => {
               reads.push(name);
               const form = {
-                id: FORM,
+                id: formId,
                 country: 'United States',
                 name: {
                   local: 'Form 990, Part VIII',
@@ -897,7 +916,7 @@ test('ui r181 5: setup says what isn’t covered for a private foundation only; 
                       coverage: { unmapped: [], overlapping: [], oneSided: [] },
                       leftOut: [],
                       warnings: [],
-                      csv: `${FORM},synthetic`,
+                      csv: `${formId},synthetic`,
                     },
                   };
             },
@@ -933,6 +952,21 @@ test('ui r181 5: setup says what isn’t covered for a private foundation only; 
       );
     } finally {
       np.page.unmount();
+    }
+    // ui r185 (verifier-2 r155 S4-1): only on a Form 990 page; a
+    // foundation's year on another US form has no such line.
+    const other = await formsPage(lang, PF, 'US-940');
+    try {
+      t.deepEqual(
+        [
+          other.reads.includes('statutory-form'),
+          !!other.page.one('form-foundation-990'),
+        ],
+        [true, false],
+        `${lang}: a foundation’s year, another US form: no such line`
+      );
+    } finally {
+      other.page.unmount();
     }
   }
   t.end();

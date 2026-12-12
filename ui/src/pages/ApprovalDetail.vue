@@ -508,8 +508,14 @@ usePageTitle(() =>
             {{ typeName(approval.schemaName, contentOf(approval.snapshot)) }}
             <span class="id whitespace-nowrap">{{ approval.name }}</span>
           </p>
-          <!-- v2 (Product/UX S3 5): a cancel's words are its panel's. -->
-          <p v-if="approval.action !== 'cancel'" class="font-medium">
+          <!-- v2 (Product/UX S3 5): a cancel's words are its panel's. ui
+               r185 (Product/UX's v0.4.16 check): an out-of-date close
+               can't be approved, so no "Approving posts …" line. -->
+          <p
+            v-if="approval.action !== 'cancel' && !approvalOutOfDate(approval)"
+            class="font-medium"
+            data-test="approving-posts"
+          >
             {{
               approval.action === 'confirm' ? t('doc.confirm') : t('doc.post')
             }}

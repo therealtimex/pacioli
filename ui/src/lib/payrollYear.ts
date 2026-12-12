@@ -6,6 +6,7 @@
  * Nothing per person: the W-2 view has no employees, and none is asked for.
  */
 import { translate } from './i18n';
+import { toUnits, unitsToString } from './money';
 import { csvCell } from './vatReturn';
 import type { DueStatus, Tie } from './payrollTaxes';
 
@@ -21,6 +22,22 @@ export interface Form940Quarter {
   paidOn: string | null;
   status: Form940Status;
   daysLate: number | null;
+  /**
+   * core r107 item 3 (ui r185, words-r185 W1b): a deposit that went to an
+   * earlier year's FUTA first (`f940_deposit_to_earlier_year`), by code.
+   */
+  notes?: string[];
+  noteCodes?: PayrollNote[];
+}
+
+/** ui r185: a quarter's own notes, to show under its row (by code). */
+export function quarterNotes(q: Form940Quarter): ShownNote[] {
+  return (q.noteCodes ?? []).map((c, i) => ({
+    place: 'due' as const,
+    code: c.code,
+    params: c.params,
+    text: q.notes?.[i] ?? '',
+  }));
 }
 
 export interface Form940 {
@@ -166,13 +183,20 @@ export interface ShownNote {
 export function codedNoteWords(
   n: ShownNote,
   tr: (key: string, vars: Record<string, string>) => string,
-  fmt: { money: (v: string | number) => string; rate: (r: string) => string }
+  fmt: {
+    money: (v: string | number) => string;
+    rate: (r: string) => string;
+    /** Form 940's own year and first day, for the earlier-year note. */
+    form?: { year: number | string; from: string };
+  }
 ): string | null {
   if (!n.code) return null;
   const q = n.params as Record<string, unknown>;
   const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
   const money = (v: unknown) =>
     typeof v === 'string' || typeof v === 'number' ? fmt.money(v) : '';
+  if (n.code === 'f940_earlier_year_first')
+    return earlierYearWords(q, tr, money, fmt.form);
   const reductions = list(q.reductions);
   const key = `payrollTaxes.note.${n.code}`;
   const words = tr(key, {
@@ -180,6 +204,8 @@ export function codedNoteWords(
     amount: money(q.amount),
     // A day: the translator writes it the language's way.
     before: String(q.before ?? ''),
+    // ui r185: a quarter's deposit that went to an earlier year (its day).
+    date: String(q.date ?? ''),
     shortfall: money(q.shortfall),
     took: money(q.took),
     rates: list(q.states)
@@ -193,11 +219,64 @@ export function codedNoteWords(
   return words === key ? null : words;
 }
 
+/**
+ * ui r185 (Product/UX core r111 S3; words-r185 W1; core r108/r108b/r110/
+ * r111): Form 940's note on an earlier year paid first, in three
+ * sentences, each its own key: the year's form (and what of it was paid
+ * by its due date, when anything was); what went to it (took, took and
+ * the rest, or the rest alone), never "up to"; then the way out. Null
+ * without this year's form (the view's English then).
+ */
+function earlierYearWords(
+  q: Record<string, unknown>,
+  tr: (key: string, vars: Record<string, string>) => string,
+  money: (v: unknown) => string,
+  form: { year: number | string; from: string } | undefined
+): string | null {
+  const took = toUnits(String(q.took ?? '')) ?? 0n;
+  const rest = toUnits(String(q.rest ?? '')) ?? 0n;
+  const paid = toUnits(String(q.paid ?? '')) ?? 0n;
+  if (!form || took + rest <= 0n) return null;
+  const vars = {
+    year: String(q.year ?? ''),
+    form: money(q.form),
+    shortfall: money(q.shortfall),
+    paid: money(q.paid),
+    due: String(q.due ?? ''),
+    took: money(q.took),
+    rest: money(q.rest),
+    total: money(unitsToString(took + rest)),
+    from: form.from,
+    thisYear: String(form.year),
+  };
+  return [
+    tr(
+      paid > 0n
+        ? 'payrollTaxes.f940Year.formPaid'
+        : 'payrollTaxes.f940Year.form',
+      vars
+    ),
+    tr(
+      took > 0n && rest > 0n
+        ? 'payrollTaxes.f940Year.tookRest'
+        : took > 0n
+        ? 'payrollTaxes.f940Year.took'
+        : 'payrollTaxes.f940Year.rest',
+      vars
+    ),
+    tr('payrollTaxes.f940Year.outside', vars),
+  ].join(' ');
+}
+
 /** The CSV's words for a shown note: ours in English, else the view's. */
-const csvNoteText = (n: ShownNote) =>
+const csvNoteText = (
+  n: ShownNote,
+  form?: { year: number | string; from: string }
+) =>
   codedNoteWords(n, (k, v) => translate('en', k, v), {
     money: (v) => String(v),
     rate: (r) => `${(Number(r) * 100).toFixed(1)}%`,
+    form,
   }) ?? n.text;
 
 /**
@@ -251,7 +330,7 @@ export function payrollYearCsv(p: PayrollYear): string {
   const noteAt = (place: NotePlace) =>
     notes
       .filter((n) => n.place === place)
-      .map(csvNoteText)
+      .map((n) => csvNoteText(n, f))
       .join(' ');
   const rows: string[][] = [
     ['preview', f.words],

@@ -57,6 +57,33 @@ export function paymentTypeKey(v: unknown): string | null {
     : null;
 }
 
+/**
+ * ui r185 (Product/UX's v0.4.16 check, words-r185 W9): a journal entry's
+ * type, as JournalEntry.json's options store it, in words (`entryType.` and
+ * the value without spaces); null for another value (shown as given). en
+ * keeps the stored words (Product/UX Q4).
+ */
+export const ENTRY_TYPES = [
+  'Journal Entry',
+  'Bank Entry',
+  'Cash Entry',
+  'Credit Card Entry',
+  'Debit Note',
+  'Credit Note',
+  'Contra Entry',
+  'Excise Entry',
+  'Write Off Entry',
+  'Opening Entry',
+  'Depreciation Entry',
+  'Exchange Rate Revaluation',
+  'Closing Entry',
+] as const;
+export function entryTypeKey(v: unknown): string | null {
+  return (ENTRY_TYPES as readonly string[]).includes(String(v))
+    ? `entryType.${String(v).replace(/ /g, '')}`
+    : null;
+}
+
 /** Every key documentTypeKey can give (for the words test). */
 export function documentTypeKeys(): string[] {
   return [

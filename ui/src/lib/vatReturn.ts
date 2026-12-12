@@ -106,11 +106,24 @@ export function taxesForSide(
 ): string[] {
   if (!isVietnam(country)) return [...names];
   const other = side === 'sales' ? 'IN' : 'OUT';
-  return names.filter((n) => {
-    const m = /^VAT-(10|8|5|0|KCT|KKKNT)-(OUT|IN)$/.exec(n);
-    return !m || m[2] !== other;
-  });
+  const rank = (n: string) => {
+    const m = VAT_TEMPLATE.exec(n);
+    return m ? VAT_ORDER.indexOf(m[1]) : VAT_ORDER.length;
+  };
+  // ui r185 (Product/UX r183 S4): the rates in their order, 10, 8, 5, 0,
+  // then KCT and KKKNT (regional/vn.ts's VAT_CATEGORIES), not by name;
+  // any other name after them, as given.
+  return names
+    .filter((n) => {
+      const m = VAT_TEMPLATE.exec(n);
+      return !m || m[2] !== other;
+    })
+    .map((n, i) => ({ n, i, r: rank(n) }))
+    .sort((x, y) => x.r - y.r || x.i - y.i)
+    .map((x) => x.n);
 }
+const VAT_ORDER = ['10', '8', '5', '0', 'KCT', 'KKKNT'];
+const VAT_TEMPLATE = /^VAT-(10|8|5|0|KCT|KKKNT)-(OUT|IN)$/;
 
 /** The first year the Circular 89/2026 form applies in (from 2026-07). */
 export const VAT_RETURN_FIRST_YEAR = 2026;
@@ -220,6 +233,9 @@ export function periodFrom(
 export const VAT_RETURN_REFUSALS: Record<string, string> = {
   VAT_RETURN_FORM_NOT_VERIFIED: 'vatReturn.refused.beforeForm',
   VAT_RETURN_NOT_VIETNAM_TT133: 'vatReturn.refused.notVietnam',
+  // ui r185 (core2 r175; words-r185 W7): books kept in another currency;
+  // `{currency}` is the company's, from the session.
+  VAT_RETURN_NOT_VND: 'vatReturn.refused.notVnd',
 };
 
 /** A refusal's words (an i18n key), or null for another error. */

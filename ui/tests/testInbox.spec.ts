@@ -1264,6 +1264,19 @@ test('task 70 v3 (Product/UX on v2: S3 1, S3 2, S4s): Back after Show more, the 
           line.endsWith(inRow(d, 'APR-0301', 'row-age')),
         `${lang}: the age after the time (${line})`
       );
+      // ui r185 (the bookkeeper's v0.4.16 check): the space before the
+      // zone is the end of the time's own text node, not a node of its
+      // own, which the accessibility tree dropped ("06:54(Ho Chi Minh)").
+      const row = rowOf(d, 'APR-0301');
+      const at = row
+        ? allNodes(row).find((n) => n.props['data-test'] === 'row-asked-at')
+        : undefined;
+      const texts = at ? allNodes(at).filter((n) => n.kind === 'text') : [];
+      t.deepEqual(
+        [texts.length, /\d{2}:\d{2} $/.test(texts[0]?.text ?? '')],
+        [1, true],
+        `${lang}: the time's one text ends in the space before the zone`
+      );
       if (lang === 'en')
         t.equal(
           inRow(d, 'APR-0301', 'row-replaced'),

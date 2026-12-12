@@ -1301,8 +1301,10 @@ test('ui r158b 10 (tools r156/r156c): an invoice approved with no symbol, in the
         of(['seriesMissing'], { einvoicing: { on: false } }),
       ],
       [
+        // ui r185 (Product/UX r158c S4, words-r185 W6): set by now: the
+        // series' sentence in the past tense.
         [
-          T('einv.noSymbol.series', { rule }),
+          T('einv.noSymbol.seriesSince', { rule }),
           setNow('series'),
           noSettings(),
         ].join(' '),
@@ -1325,7 +1327,7 @@ test('ui r158b 10 (tools r156/r156c): an invoice approved with no symbol, in the
           noSettings(),
         ].join(' '),
         [
-          T('einv.noSymbol.series', { rule }),
+          T('einv.noSymbol.seriesSince', { rule }),
           setNow('series'),
           noSettings(redoCn),
         ].join(' '),
@@ -1370,8 +1372,8 @@ test('ui r158b 10 (tools r156/r156c): an invoice approved with no symbol, in the
   );
   t.equal(
     keys.length,
-    32,
-    'thirty-two words (ui r158a’s 11, r158b’s way-out pieces, signed pair and seriesYear, r158c’s four “set now”, ui r160b’s three letter faults, ui r164’s pairSigned)'
+    33,
+    'thirty-three words (ui r158a’s 11, r158b’s way-out pieces, signed pair and seriesYear, r158c’s four “set now”, ui r160b’s three letter faults, ui r164’s pairSigned, ui r185’s seriesSince)'
   );
   const ph = (x: string) => (x.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
@@ -1794,6 +1796,63 @@ test('ui r160 3 (Product/UX S3-1): a refusal waits until the owner leaves the fi
       'valid again: replaced live'
     );
     t.deepEqual(invalid(), [false, false], 'ui r175: valid again: not invalid');
+  } finally {
+    card.unmount();
+  }
+});
+
+test('ui r185 (verifier-2 r154 S4-1): only the answer for the pair as typed hides the change warning: a refused pair, then a good one, warns before the new answer comes', async (t) => {
+  signIn('en');
+  const ct = pv({
+    series: 'CT',
+    seriesRead: null,
+    symbol: null,
+    symbolYear: null,
+    symbolIssues: ['EINVOICE_SERIES_LENGTH'],
+  });
+  let release: (() => void) | null = null;
+  const { card, reads } = await previewCard(ON, (p) =>
+    p.series === 'CT'
+      ? answered(ct)()
+      : new Promise((done) => {
+          release = () =>
+            done({
+              settings: {
+                requireSecondApprover: false,
+                einvoicePreview: pv({
+                  series: 'CTBB',
+                  seriesRead: 'CTBB',
+                  symbol: '1C26TBB',
+                }),
+              },
+            });
+        })
+  );
+  try {
+    card.click('einv-settings-open');
+    await settle(4);
+    fill(card.one('einv-settings-series'), 'CT');
+    await paused();
+    const whileRefused = !!card.one('einv-settings-before');
+    fill(card.one('einv-settings-series'), 'CTBB');
+    await paused();
+    t.deepEqual(
+      [
+        whileRefused,
+        reads.map((r) => r.series),
+        !!release,
+        !!card.one('einv-settings-before'),
+      ],
+      [false, ['CT', 'CTBB'], true, true],
+      'CT refused: no warning; CTBB asked and not yet answered: the warning, since the refusal was for CT'
+    );
+    (release as unknown as () => void)();
+    await settle(6);
+    t.ok(
+      card.one('einv-settings-before') &&
+        flat(card.one('einv-settings-preview')).includes('1C26TBB'),
+      'CTBB answered: its symbol, and the warning stays'
+    );
   } finally {
     card.unmount();
   }

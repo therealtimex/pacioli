@@ -428,7 +428,9 @@ function heldWords(
   const now = settingsSymbolNow(e);
   if (now)
     return [
-      head,
+      // ui r185 (Product/UX r158c S4, words-r185 W6): the series is set by
+      // now, so its sentence is in the past tense.
+      c === 'series' ? t('einv.noSymbol.seriesSince', { rule }) : head,
       t(`einv.noSymbol.now.${c}`, {
         year: String(now.year),
         symbol: now.symbol,
