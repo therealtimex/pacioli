@@ -21,6 +21,25 @@ export function typeWords(
 }
 
 /**
+ * ui r181 (issue 105; Product/UX 105-1 Q1): a type in a sentence: its
+ * sentence name ("private foundation", "nonprofit") where it has one, else
+ * its name as listed. The list's name keeps "(files Form 990-PF)".
+ */
+export function typeInSentence(
+  value: string | null | undefined,
+  t: T,
+  label?: string
+): string {
+  if (!value) return '';
+  const key = `orgType.inSentence.${value}`;
+  const w = t(key);
+  return w !== key ? w : typeWords(value, t, label);
+}
+
+/** issue 105: the US private foundation's type (models/organizationType). */
+export const PRIVATE_FOUNDATION = 'private-foundation';
+
+/**
  * ui r146 (issue 110-5): what a type brings, said under the field when it's
  * chosen (Circular 99/2025: its chart and statements, and the TT200
  * opening through an agent); '' for a type with nothing more to say.
@@ -114,8 +133,7 @@ export const hiddenChartType = (
  */
 export const hiddenChartTypeOf = (
   type: string | null | undefined
-): string | null =>
-  type && HIDDEN_CHART_TYPES.includes(type) ? type : null;
+): string | null => (type && HIDDEN_CHART_TYPES.includes(type) ? type : null);
 
 /**
  * ui r148a (Product/UX 112b S2): the server's refusal of a form for the

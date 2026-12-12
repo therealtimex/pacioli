@@ -214,6 +214,13 @@ import {
   updateTaxTemplateTool,
 } from './tools/taxTemplates';
 import {
+  createPropertyUnitTool,
+  getUnitLedgerTool,
+  listPropertyUnitsTool,
+  recordUnitOwnerTool,
+  updateHoaSettingsTool,
+} from './tools/hoaUnits';
+import {
   createCostCenterTool,
   createProjectTool,
   listDimensionsTool,
@@ -383,6 +390,12 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDonorRestrictionTool,
     updateDonorRestrictionTool,
     createDraftRestrictionReleaseTool,
+    // #104 P3a: a homeowners' association's units and settings.
+    listPropertyUnitsTool,
+    createPropertyUnitTool,
+    recordUnitOwnerTool,
+    getUnitLedgerTool,
+    updateHoaSettingsTool,
     getPrintDataTool,
     printDocumentTool,
     printTillReceiptTool,

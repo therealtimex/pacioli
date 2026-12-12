@@ -1,0 +1,49 @@
+{
+  "name": "PropertyUnit",
+  "label": "Unit",
+  "naming": "manual",
+  "isSingle": false,
+  "keywordFields": ["name"],
+  "quickEditFields": ["share", "area", "residential", "disabled"],
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Unit",
+      "fieldtype": "Data",
+      "required": true,
+      "placeholder": "Unit 101"
+    },
+    {
+      "fieldname": "share",
+      "label": "Share (%)",
+      "fieldtype": "Float",
+      "description": "Pacioli (#104 P3a): the unit's percent of interest, at most 4 decimals, between 0 and 100. Assessments split by share use it (P3b)."
+    },
+    {
+      "fieldname": "area",
+      "label": "Area (sq ft)",
+      "fieldtype": "Float",
+      "description": "Pacioli (#104 P3a): square feet; a condominium's homes test (Form 1120-H) counts the area used as homes."
+    },
+    {
+      "fieldname": "residential",
+      "label": "Used as a home",
+      "fieldtype": "Check",
+      "default": true,
+      "description": "Pacioli (#104 P3a): a condominium's unit used as a home, or a residential association's lot zoned residential (Settings, Association, Kind of association)."
+    },
+    {
+      "fieldname": "owners",
+      "label": "Unit owners",
+      "fieldtype": "Table",
+      "target": "PropertyUnitOwner",
+      "description": "Pacioli (#104 P3a): each unit owner from a date; the owner on a date is the row with the latest date on or before it."
+    },
+    {
+      "fieldname": "disabled",
+      "label": "Disabled",
+      "fieldtype": "Check",
+      "default": false
+    }
+  ]
+}

@@ -1625,13 +1625,19 @@ test('ui #2 #3 #4: the statements, as the views give them', async (t) => {
       csvFileName('party-statement', '2026-01-01', 'Khách Mẫu An Bình'),
       csvFileName('general-ledger', 'Đồng Đức đường'),
       csvFileName('general-ledger', 'Łódź (sample)'),
+      csvFileName(
+        'party-statement',
+        '2026-01-01',
+        'Łódź Hurt (sample) Białystok'
+      ),
     ],
     [
       'party-statement_2026-01-01_Khach-Mau-An-Binh.csv',
       'general-ledger_Dong-Duc-duong.csv',
-      'general-ledger_odz-sample.csv',
+      'general-ledger_Lodz-sample.csv',
+      'party-statement_2026-01-01_Lodz-Hurt-sample-Bialystok.csv',
     ],
-    'ui r180 (verifier-2 r105 S4-1): vi marks and đ/Đ fold; a letter with no base (Ł) still goes, as before'
+    'ui r180 (verifier-2 r105 S4-1): vi marks and đ/Đ fold; ui r181 (Product/UX r180 S4): Ł/ł too'
   );
 
   // The pages, mounted with these views (#58; was: the pages read as text):

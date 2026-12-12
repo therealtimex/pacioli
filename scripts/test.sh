@@ -160,10 +160,12 @@
 # testVnTranslate176 (#111 P1, B01/B02-DN in VND from USD books, core2 r176b); 434 with
 # testExcise105 (#105-4, a private foundation's excise tax, tools r183); 435 with
 # testUsHoa104 (#104 P0, the HOA type and chart, core r132); 436 with
-# testHoaFunds104 (#104 P1a, funds, core r133).
+# testHoaFunds104 (#104 P1a, funds, core r133); 437 with
+# testUiR181 (#105, the private foundation on Settings, ui r181); 438 with
+# testHoaUnits104 (#104 P3a, units and unit owners, core r134).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=436
+MIN_SPEC_FILES=438
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

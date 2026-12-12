@@ -345,6 +345,9 @@ const KEY_TOOLS = [
   'list_agent_actions',
 ];
 const UNREACHED_TOOLS = [
+  // #104 P3a: a unit exists only on an association's books, and neither
+  // company here is one.
+  'get_unit_ledger (unit)',
   'where_is_batch (batch)',
   'where_is_serial (serialNumber)',
   'get_order (order)',

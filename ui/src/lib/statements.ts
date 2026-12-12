@@ -629,6 +629,9 @@ export function csvFileName(
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/đ/g, 'd')
       .replace(/Đ/g, 'D')
+      // ui r181 (Product/UX r180 S4): Polish Ł/ł have no base under NFD.
+      .replace(/ł/g, 'l')
+      .replace(/Ł/g, 'L')
       .replace(/[^A-Za-z0-9._-]+/g, '-')
       .replace(/-{2,}/g, '-')
       .replace(/^-|-$/g, '')
