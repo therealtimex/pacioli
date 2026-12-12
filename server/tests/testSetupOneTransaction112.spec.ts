@@ -233,7 +233,11 @@ const CASES: [string, Record<string, unknown>][] = [
  * Every table's rows, sorted, but created/modified, a child row's random
  * name and the instance's random ids (instanceId, deviceId).
  */
-async function digest(fyo: Fyo, without: string[] = []): Promise<string> {
+async function digest(
+  fyo: Fyo,
+  without: string[] = [],
+  withoutColumns: string[] = []
+): Promise<string> {
   const tables = Object.values(fyo.schemaMap)
     .filter((s) => s && !s.isSingle && !s.isAbstract)
     .filter((s) => !without.includes(s!.name))
@@ -258,6 +262,7 @@ async function digest(fyo: Fyo, without: string[] = []): Promise<string> {
           if (
             k !== 'created' &&
             k !== 'modified' &&
+            !withoutColumns.includes(k) &&
             !(k === 'name' && 'parent' in r)
           )
             o[k] = r[k];
@@ -290,9 +295,23 @@ const GATE_R115: Record<string, string> = {
   india: '76584cc13b95a400',
 };
 
+/**
+ * tools 105-4 (#105) adds Account.form990pfInvestmentShare (the US
+ * regional schema), 0 at setup: only the two US digests move, by that
+ * column. GATE and GATE_R115 still hold with it left out, and these are
+ * the digests with it.
+ */
+const NEW_COLUMNS_105_4 = ['form990pfInvestmentShare'];
+const GATE_105_4: Record<string, string> = {
+  ...GATE_R115,
+  'us-standard': '8a3e45a131fd219b',
+  'us-nonprofit': 'c8c0fbf3a99dfc5f',
+};
+
 test('the gate: five companies, byte for byte as before the change', async (t) => {
   const got: Record<string, string> = {};
   const before: Record<string, string> = {};
+  const r115: Record<string, string> = {};
   for (const [id, extra] of CASES) {
     const fyo = getTestFyo();
     const options = await resolveSetupWizardOptions(fyo, {
@@ -304,7 +323,8 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     } as NewCompanyOptions);
     await setupInstance(':memory:', options, fyo);
     got[id] = await digest(fyo);
-    before[id] = await digest(fyo, ['PartnerShare']);
+    before[id] = await digest(fyo, ['PartnerShare'], NEW_COLUMNS_105_4);
+    r115[id] = await digest(fyo, [], NEW_COLUMNS_105_4);
     await fyo.close();
   }
   t.deepEqual(
@@ -314,7 +334,12 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       before
     )})`
   );
-  t.deepEqual(got, GATE_R115, `as recorded (${JSON.stringify(got)})`);
+  t.deepEqual(
+    r115,
+    GATE_R115,
+    `as recorded at r115, 105-4's column left out (${JSON.stringify(r115)})`
+  );
+  t.deepEqual(got, GATE_105_4, `as recorded (${JSON.stringify(got)})`);
   t.end();
 });
 

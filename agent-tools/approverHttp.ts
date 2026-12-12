@@ -1101,6 +1101,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // task 99 v2 (lead's decision, 2026-12-09): the US tax previews read
   // like the other tax pages.
   'form-990-summary',
+  // #105-4: a private foundation's excise tax, read as the Form 990 summary.
+  'form-990pf-excise-tax',
   'schedule-c-summary',
   // #102 part 2 (core2 r139e, lead): the Form 1120 summary, as Schedule C's.
   'form-1120-summary',
