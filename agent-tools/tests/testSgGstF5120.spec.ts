@@ -32,8 +32,10 @@
  * 2026-11, on its own: a journal entry taking 100.75 off Sales Income
  * (Box 13 −100, the cents dropped toward zero).
  * 2026-09, on its own: loyalty points. An SR 1000 sale earns them; an SR
- * 200 sale redeems 50, worth 50.00 (INVOICE_LOYALTY_GST; the boxes as
- * charged).
+ * 200 sale posted before #122 redeems 50, worth 50.00 (INVOICE_LOYALTY_GST;
+ * the boxes as charged); one posted since redeems 40, off its GST base.
+ * 2027-02: #122's row 1, an invoice discount of 100 on 1,000: Box 1 900,
+ * Box 6 81.00, no issue.
  * 2026-08 is claimable (Box 8 −15.00), 2024-01 nil.
  *
  * Also: `registered` false with a blank GST number (the boxes the same);
@@ -45,7 +47,7 @@
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
-import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import { offeredCountries } from 'server/companySetup';
@@ -167,16 +169,34 @@ const issuesOf = (r: Any, code: string) =>
   (r.issues as Any[]).filter((i) => i.code === code);
 
 /**
- * As a company file saved before SG4b (b9c1540c), which now refuses an
- * invoice-level discount before tax and a discount after tax in Singapore:
- * the country is set aside while `fn` saves, as an older file holds it.
+ * As posted before #122: the invoice's tax base isn't reduced by its
+ * discounts or points (Invoice.taxBaseWay 'old') while `fn` posts.
+ */
+async function postedBefore122<T>(fn: () => Promise<T>): Promise<T> {
+  const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
+  const was = proto.taxBaseWay;
+  proto.taxBaseWay = async function (this: Invoice) {
+    return this.keepsStoredAmounts ? await was.call(this) : 'old';
+  };
+  try {
+    return await fn();
+  } finally {
+    proto.taxBaseWay = was;
+  }
+}
+
+/**
+ * As a company file saved before SG4b (b9c1540c), which refused an
+ * invoice-level discount before tax and a discount after tax in Singapore
+ * until #122: the country is set aside while `fn` saves, as an older file
+ * holds it, and the tax base is the one before #122.
  */
 async function savedBeforeSg4b<T>(fn: () => Promise<T>): Promise<T> {
   const settings = fyo.singles.SystemSettings!;
   const was = settings.countryCode;
   settings.countryCode = 'zz';
   try {
-    return await fn();
+    return await postedBefore122(fn);
   } finally {
     settings.countryCode = was;
   }
@@ -742,8 +762,24 @@ test('2026-10: an invoice-level discount, and a discount after tax, are issues; 
       i.boxes,
     ]),
     [
-      ['SalesInvoice', before, '2026-10-05', CUSTOMER, '100.00', false, [1, 4, 6, 8]],
-      ['PurchaseInvoice', after, '2026-10-19', SUPPLIER, '20.00', true, [5, 7, 8]],
+      [
+        'SalesInvoice',
+        before,
+        '2026-10-05',
+        CUSTOMER,
+        '100.00',
+        false,
+        [1, 4, 6, 8],
+      ],
+      [
+        'PurchaseInvoice',
+        after,
+        '2026-10-19',
+        SUPPLIER,
+        '20.00',
+        true,
+        [5, 7, 8],
+      ],
     ],
     'the invoice-level discount and the discount after tax named, with the boxes made from theirs (4 with 1, 8 with 6 or 7); the line discount before tax not'
   );
@@ -762,9 +798,35 @@ test('2026-10: an invoice-level discount, and a discount after tax, are issues; 
   t.end();
 });
 
+test('2027-02, issue 122’s row 1: SGD 1,000 on SR less an invoice discount of 100 is Box 1 900 and Box 6 81.00, with no discount issue', async (t) => {
+  // The review case of issue 122 (fictional), the invoice-level row: the
+  // only transaction of the period. Refused by SG4b before #122.
+  const sale = (
+    await invoice('sales', '2027-02-15', [[1000, 'SR']], {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(100),
+      discountAfterTax: false,
+    })
+  ).name!;
+  const r = await f5({ period: '2027-02' });
+  const v = values(r);
+  t.deepEqual(
+    [v[1], v[4], v[6], v[8]],
+    ['900', '900', '81.00', '81.00'],
+    'Box 1 900 and Box 4 900; Box 6 81.00, Box 8 81.00 payable'
+  );
+  t.deepEqual(
+    issuesOf(r, 'INVOICE_DISCOUNT_GST'),
+    [],
+    'an invoice-level discount posted since #122 is no issue'
+  );
+  t.ok(sale, 'the sale');
+  t.end();
+});
+
 test('2026-12, issue 122’s control: SGD 1,000 on SR less a 10% line discount is Box 1 900 and Box 6 81.00, with no discount issue', async (t) => {
-  // The review case of issue 122 (fictional): the only transaction of the
-  // period. Its other row, the invoice-level discount, SG4b now refuses.
+  // The review case of issue 122 (fictional), the line-discount row: the
+  // only transaction of the period.
   const sale = (
     await invoice('sales', '2026-12-15', [
       [1000, 'SR', 1, { itemDiscountPercent: 10 }],
@@ -860,7 +922,7 @@ test('2026-11: a negative amount drops its cents toward zero', async (t) => {
   t.end();
 });
 
-test('2026-09: a sale that redeems loyalty points is an issue; the boxes aren’t adjusted', async (t) => {
+test('2026-09: points redeemed since #122 come off Box 1 and 6; a sale that redeemed them before is an issue', async (t) => {
   const program = 'Sample Points (synthetic)';
   await write('create_loyalty_program', {
     name: program,
@@ -873,27 +935,38 @@ test('2026-09: a sale that redeems loyalty points is an issue; the boxes aren’
   });
   await write('set_customer_loyalty_program', { party: CUSTOMER, program });
   const earned = (await invoice('sales', '2026-09-03', [[1000, 'SR']])).name!;
-  const redeemed = (
-    await write('create_draft_sales_invoice', {
-      party: CUSTOMER,
-      date: '2026-09-10',
-      items: [{ item: ITEM, quantity: 1, rate: '200.00', tax: 'SR' }],
-      redeemLoyaltyPoints: 50,
-    })
-  ).name as string;
-  const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, redeemed);
-  await doc.submit();
+  const redeem = async (date: string, points: number) => {
+    const name = (
+      await write('create_draft_sales_invoice', {
+        party: CUSTOMER,
+        date,
+        items: [{ item: ITEM, quantity: 1, rate: '200.00', tax: 'SR' }],
+        redeemLoyaltyPoints: points,
+      })
+    ).name as string;
+    const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, name);
+    await doc.submit();
+    return doc;
+  };
+  const old = await postedBefore122(() => redeem('2026-09-10', 50));
+  const redeemed = old.name!;
   t.deepEqual(
-    [doc.redeemLoyaltyPoints, doc.loyaltyPoints],
+    [old.redeemLoyaltyPoints, old.loyaltyPoints],
     [true, 50],
-    'the second sale redeems 50 points'
+    'a sale posted before #122 redeems 50 points'
+  );
+  const fresh = await redeem('2026-09-20', 40);
+  t.equal(
+    (fresh.grandTotal as { float: number }).float.toFixed(2),
+    '178.00',
+    'one posted since redeems 40: the customer pays 218.00 − 40.00'
   );
   const r = await f5({ period: '2026-09' });
   const v = values(r);
   t.deepEqual(
-    [v[1], v[6], v[8]],
-    ['1200', '108.00', '108.00'],
-    'Box 1 and Box 6 as charged, on the full lines'
+    [v[1], exacts(r)[1], v[6], v[8]],
+    ['1363', '1363.30', '122.70', '122.70'],
+    'Box 1: 1000 + 200 (before #122, on the full line) + 163.30 (200 less the 36.70 of the 40.00 points before GST); Box 6: 90 + 18 + 14.70'
   );
   const loyalty = issuesOf(r, 'INVOICE_LOYALTY_GST');
   t.deepEqual(
@@ -906,12 +979,22 @@ test('2026-09: a sale that redeems loyalty points is an issue; the boxes aren’
       i.value,
       i.boxes,
     ]),
-    [['SalesInvoice', redeemed, '2026-09-10', CUSTOMER, 50, '50.00', [1, 4, 6, 8]]],
-    'the redeeming sale named, with its points and their value as posted; the earning sale not'
+    [
+      [
+        'SalesInvoice',
+        redeemed,
+        '2026-09-10',
+        CUSTOMER,
+        50,
+        '50.00',
+        [1, 4, 6, 8],
+      ],
+    ],
+    'only the sale posted before #122 named; the earning sale and the one posted since not'
   );
   t.notOk(
-    loyalty.some((i: Any) => i.name === earned),
-    'earning points is no issue'
+    loyalty.some((i: Any) => i.name === earned || i.name === fresh.name),
+    'earning points is no issue, nor points redeemed since #122'
   );
   t.equal(
     loyalty[0]?.message,
