@@ -24,7 +24,9 @@
  * and the comment names the file to tidy.
  */
 import fs from 'fs';
+import http from 'http';
 import Module from 'module';
+import type net from 'net';
 import os from 'os';
 import path from 'path';
 import test from 'tape';
@@ -131,6 +133,75 @@ function reportVanished(t: test.Test, when: string, file: string) {
     )} (something outside this run removed it); made again`
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Requests to this computer: a connection each                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * imac-fetch-reset: the suite's clients (the global fetch, and http.request
+ * through Node's global agent) and its servers (server/app.ts startServer)
+ * share this one process. Node 24's server closes a keep-alive socket left
+ * idle for keepAliveTimeout (5 s) plus keepAliveTimeoutBuffer (1 s). The
+ * client stops reusing an idle socket sooner, but by a timer too. While a
+ * long synchronous step blocks the event loop (opening a company, a page
+ * compiling, a GC near the heap ceiling), neither timer runs: the next
+ * request goes out on the idle socket, then the server's timer closes it
+ * under the request ("fetch failed", ECONNRESET). Seen on the macOS runner
+ * in testApprovalUi, testHealthBootWindow and testWorkspaceBinding;
+ * testCompanies.spec.ts resends its reads for the same race. So a request
+ * to this computer asks for a connection of its own ("connection: close",
+ * unless the caller set its own), and the global agent keeps no socket to
+ * this computer: no socket is left idle to reuse, and nothing is sent twice.
+ * Requests elsewhere are left as they are.
+ */
+const LOOPBACK_HOSTS = new Set(['localhost', '::1', '[::1]']);
+export const isLoopback = (host: string | undefined): boolean =>
+  !!host &&
+  (LOOPBACK_HOSTS.has(host) ||
+    /^127\./.test(host) ||
+    /^::ffff:127\./.test(host));
+
+const urlOf = (input: string | URL | Request) =>
+  typeof input === 'string'
+    ? input
+    : input instanceof URL
+    ? input.href
+    : input.url;
+
+/** `base` with "connection: close" on requests to this computer. */
+export const ownConnections =
+  (base: typeof fetch): typeof fetch =>
+  (input, init) => {
+    let host = '';
+    try {
+      host = new URL(urlOf(input)).hostname;
+    } catch {
+      // not a URL: the base fetch reports it
+    }
+    if (!isLoopback(host)) return base(input, init);
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined)
+    );
+    if (!headers.has('connection')) headers.set('connection', 'close');
+    return base(input, { ...init, headers });
+  };
+
+type KeepingAgent = http.Agent & {
+  keepSocketAlive(socket: net.Socket): boolean;
+};
+/** `agent`, keeping no socket to this computer once its request is done. */
+export const noLoopbackKeepAlive = (agent: http.Agent): http.Agent => {
+  const a = agent as KeepingAgent;
+  const keep = a.keepSocketAlive;
+  a.keepSocketAlive = function (this: KeepingAgent, socket: net.Socket) {
+    return isLoopback(socket.remoteAddress) ? false : keep.call(this, socket);
+  };
+  return agent;
+};
+
+globalThis.fetch = ownConnections(globalThis.fetch);
+noLoopbackKeepAlive(http.globalAgent);
 
 /* ------------------------------------------------------------------ */
 /* env, umask, cwd                                                     */

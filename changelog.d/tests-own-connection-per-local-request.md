@@ -1,0 +1,3 @@
+### Fixed
+
+- **Tests no longer fail with "fetch failed" when the test machine is slow** (imac-fetch-reset). The suite's requests and its server run in one process. When a long step blocked that process for more than 6 seconds, the next request could reuse a connection the server was just closing (ECONNRESET); the macOS runner saw it in testApprovalUi, testHealthBootWindow and testWorkspaceBinding. The test harness (tests/harness/isolate.ts) now gives every request to this computer, by fetch or http.request, a connection of its own; requests elsewhere are unchanged. testCompanies.spec.ts's resending of reads is now redundant and goes in a later sweep.
