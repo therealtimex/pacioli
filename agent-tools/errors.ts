@@ -27,6 +27,7 @@ import { GroupAccountError } from 'models/Transactional/groupAccounts';
 import { ExportError } from 'models/regionalModels/in/exports';
 import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
 import { HoaError } from 'models/hoa/errors';
+import { GrantError } from 'models/foundation/errors';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
 import {
   EInvoiceAdjustError,
@@ -409,6 +410,17 @@ export function toAgentToolError(err: unknown): AgentToolError {
       ...core,
       field: EXPORT_FIELDS[err.code],
     });
+  }
+
+  // #105 105-2a: a grant's refusals.
+  if (err instanceof GrantError) {
+    return new AgentToolError(
+      err.code === 'GRANT_STATUS_UNKNOWN' || err.code === 'GRANT_AMOUNT'
+        ? 'VALIDATION_ERROR'
+        : 'BUSINESS_RULE_VIOLATION',
+      message,
+      { ...core, reason: err.code, field: err.field }
+    );
   }
 
   // #42 P4 (lead r116, core2 r82): a line's cost centre or project the
