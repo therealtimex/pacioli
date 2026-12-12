@@ -468,7 +468,14 @@ test('line 20: half a cent up; 0 when line 19 is 0 or less; deductions by line; 
   t.deepEqual(
     [
       [line(half, '19'), half.tax],
-      [line(below, '19'), below.tax],
+      [
+        line(below, '17'),
+        line(below, '19'),
+        below.tax,
+        below.taxableIncome,
+        below.lines?.find((x) => x.line === '19')?.note,
+        half.lines?.find((x) => x.line === '19')?.note,
+      ],
       [
         line(connected, '7'),
         line(connected, '10'),
@@ -483,7 +490,15 @@ test('line 20: half a cent up; 0 when line 19 is 0 or less; deductions by line; 
     ],
     [
       ['0.05', '0.02'],
-      ['-20.00', '0.00'],
+      // Sweep 12-12 (verifier-2 r187 S4-1): line 17 keeps its figure; 19 is 0.
+      [
+        '80.00',
+        '0.00',
+        '0.00',
+        '0.00',
+        "Line 19 is 0.00, not −20.00: taxable income is what's left after the deductions, if anything, and an association can't carry a loss to another year.",
+        undefined,
+      ],
       [
         '5000.00',
         '1000.00',
@@ -496,7 +511,7 @@ test('line 20: half a cent up; 0 when line 19 is 0 or less; deductions by line; 
         '125000.00',
       ],
     ],
-    '0.015 → 0.02; line 19 −20.00 → no tax; member use fees on 7, deductions on 10/12/15, tax-exempt interest on E only'
+    '0.015 → 0.02; line 19 0.00 (not −20.00), said, → no tax; member use fees on 7, deductions on 10/12/15, tax-exempt interest on E only'
   );
   t.end();
 });
@@ -958,5 +973,6 @@ test('the tool: refused for a company that isn’t an association', async (t) =>
 
 test('close the companies', async (t) => {
   for (const f of opened) await f.close();
+  delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();
 });

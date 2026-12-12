@@ -509,6 +509,9 @@ test('105-1b: a held change still makes the accounts; taking it back says they s
   // Foundation → C corporation: the chart changes, so not held (only
   // while nothing is posted or used).
   const pf = await company(PF);
+  // Sweep 12-12 (verifier-2 r182 S4-1): the same type again, in the
+  // sentence's words.
+  const same = await settings(pf, { organizationType: PF });
   const cc = await settings(pf, { organizationType: 'c-corp' });
   t.deepEqual(
     [
@@ -525,6 +528,7 @@ test('105-1b: a held change still makes the accounts; taking it back says they s
         await organizationTypeOn(pf, today),
         (await accounts(pf)).filter((a) => NAMES.includes(a.name)).length,
       ],
+      [same.status, same.payload.organizationTypeRequest?.words],
     ],
     [
       [
@@ -544,6 +548,7 @@ test('105-1b: a held change still makes the accounts; taking it back says they s
         },
       ],
       [200, false, today, 'c-corp', 0],
+      [200, 'Nothing changed: the type was already private foundation.'],
     ],
     'a closed account refused in the same words; foundation → C corporation today, the chart replaced'
   );

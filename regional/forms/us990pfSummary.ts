@@ -245,7 +245,13 @@ export function fairValueWords(
   hasInvestments = true
 ) {
   // Product/UX on 105-6 as built, S4-1: nothing recorded, nothing held.
-  if (!hasInvestments) return `No investments at ${toDate}.`;
+  if (!hasInvestments)
+    // Product/UX on 105-6f, S4-b: a value recorded with nothing booked.
+    return value !== null && value !== 0n
+      ? `No investments in the books at ${toDate}, but a value of ${money(
+          value
+        )} is recorded for it. Ask your agent to record the investments.`
+      : `No investments at ${toDate}.`;
   return value === null
     ? `The fair market value at ${toDate} isn't recorded, so column (c) for investments is empty. Record ${
         MONTHS[Number(toDate.slice(5, 7)) - 1]
@@ -267,9 +273,10 @@ export function summaryHeadline(
     : distribution.toDistribute > 0n
     ? // Product/UX on 105-6 as built, S3-1: past once that day has gone.
       today && today > distribution.by
-      ? `was to be distributed by ${distribution.by}: ${money(
-          distribution.toDistribute
-        )}`
+      ? // Product/UX on 105-6f, S4-a: the amount first.
+        `${money(distribution.toDistribute)} was to be distributed by ${
+          distribution.by
+        }`
       : `to distribute by ${distribution.by}: ${money(
           distribution.toDistribute
         )}`

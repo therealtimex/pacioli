@@ -141,17 +141,18 @@ export async function investmentValuesOf(
   );
 
   const months: InvestmentMonth[] = ends.map((asOf) => {
-    const start = `${asOf.slice(0, 7)}-01`;
     const accounts = invest.map((a) => {
       const own = ledger.filter((l) => l.account === a.name);
       const balance = own
         .filter((l) => l.date <= asOf)
         .reduce((x, l) => x + l.debit - l.credit, 0n);
-      const moved = own.some((l) => l.date >= start && l.date <= asOf);
       const v = latest.get(`${a.name}\u0000${asOf}`) ?? null;
       return {
         account: a.name,
-        held: balance !== 0n || moved,
+        // Sweep 12-12 (verifier-2 r185 Q1, Product/UX words-sweep-1212 #4):
+        // held by the balance at the month's end only, the consistent
+        // valuation day of Treas. Reg. §53.4942(a)-2(c)(4).
+        held: balance !== 0n,
         fairValue: v?.fairValue ?? null,
         source: v?.source ?? null,
         recordedBy: v?.approverId ?? null,
@@ -192,6 +193,9 @@ export async function investmentValuesOf(
           : `${month}: no value recorded for ${missing.join(', ')}, which ${
               missing.length === 1 ? 'held' : 'each held'
             } investments that month. The minimum distribution needs every account's value for every month.`
+        : valuedAccounts.length === 0
+        ? // Sweep 12-12 (verifier-2 r185 S4-3; Product/UX #3).
+          `${month}: no investment account held anything, so no value is needed.`
         : `${month}: every investment account has a value (${
             valuedAccounts.length
           } account${
@@ -227,9 +231,19 @@ export async function investmentValuesOf(
     account: string;
     amount: string;
     words: string;
+    /** Sweep 12-12: the investment accounts, when the entry touches more than one. */
+    investmentAccounts?: string[];
   }[] = [];
   for (const lines of byVoucher.values()) {
-    const into = lines.find((l) => investNames.has(l.account))?.account ?? null;
+    // Sweep 12-12 (verifier-2 r185 Q2; Product/UX words-sweep-1212 #5): an
+    // entry that touches more than one investment account isn't tied to
+    // the first; it's listed.
+    const touched = [
+      ...new Set(
+        lines.filter((l) => investNames.has(l.account)).map((l) => l.account)
+      ),
+    ].sort();
+    const into = touched.length === 1 ? touched[0] : null;
     for (const l of lines) {
       const row = rows.find((r) => r.name === l.account);
       const kind = row ? incomeOf(row) : null;
@@ -241,6 +255,24 @@ export async function investmentValuesOf(
         if (kind === '4911') t.dividends += amount;
         else t.gains += amount;
         tied.set(into, t);
+      } else if (touched.length > 1) {
+        const entry = l.voucher.split('\u0000')[1];
+        notTied.push({
+          entry,
+          date: l.date,
+          account: l.account,
+          amount: fromCents(amount),
+          investmentAccounts: touched,
+          words: `${
+            kind === '4911'
+              ? 'Dividends and interest'
+              : 'Gains on investments sold'
+          } of ${formatOwnerAmount(amount)} on ${l.date} (${entry}) touch ${
+            touched.length === 2 ? 'two' : touched.length
+          } investment accounts, ${listWords(
+            touched
+          )}, so the income by investment account leaves the entry out; the totals still count it. Ask your agent to split ${entry} into one entry per investment account.`,
+        });
       } else
         notTied.push({
           entry: l.voucher.split('\u0000')[1],
@@ -292,7 +324,7 @@ export const getInvestmentValues: ReadTool = {
   name: 'get_investment_values',
   kind: 'read',
   description:
-    '#105 (US private foundations, preview): the investment values at each month end of a fiscal year (up to today), as the approver recorded them from the custodian statements (POST /api/approvals/settings investmentValuation; an agent never writes one: it reads the statement and fills the card for the owner). Per month: each investment account (a leaf under 1400 but 1490), whether it held investments that month (a balance at the month end, or a movement in it), its latest recorded value (a correction wins) with source and recordedBy, the total, `missing` (accounts that held investments but have no value), `valued` and `words`. `allValued` and `missingMonths` for the year: the minimum distribution needs every month. `incomeByAccount`: dividends and interest (4911) and realized gains (4941) by the investment account the same entry touches; `notTied`: such income in an entry that touches none, with the entry and words. Per month, `noBalance`: accounts with no balance then but a value in another month (they need none). Refused (BUSINESS_RULE_VIOLATION, VALUATION_NOT_A_FOUNDATION) for a year the company is a private foundation on neither its first nor its last day.',
+    '#105 (US private foundations, preview): the investment values at each month end of a fiscal year (up to today), as the approver recorded them from the custodian statements (POST /api/approvals/settings investmentValuation; an agent never writes one: it reads the statement and fills the card for the owner). Per month: each investment account (a leaf under 1400 but 1490), whether it held investments that month (a balance at the month end), its latest recorded value (a correction wins) with source and recordedBy, the total, `missing` (accounts that held investments but have no value), `valued` and `words`. `allValued` and `missingMonths` for the year: the minimum distribution needs every month. `incomeByAccount`: dividends and interest (4911) and realized gains (4941) by the investment account the same entry touches; `notTied`: such income in an entry that touches none, or more than one (`investmentAccounts`, listed rather than tied to one), with the entry and words. Per month, `noBalance`: accounts with no balance then but a value in another month (they need none). Refused (BUSINESS_RULE_VIOLATION, VALUATION_NOT_A_FOUNDATION) for a year the company is a private foundation on neither its first nor its last day.',
   input: valuesInput,
   async run(ctx, input: InferShape<typeof valuesInput.shape>) {
     return investmentValuesOf(ctx, input.fiscalYear);
