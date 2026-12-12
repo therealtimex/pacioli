@@ -118,6 +118,11 @@ import type { ClosingStale } from 'models/closing/yearEnd';
 import { notPostable, outflowRefusal } from './outflowsPostable';
 import { dimensionRefusal } from './lineDimensions';
 import {
+  agentVatSideWords,
+  assertVatSideApprovable,
+  vatWrongSideOf,
+} from './vatSide';
+import {
   ExportError,
   assertExportPostable,
 } from 'models/regionalModels/in/exports';
@@ -1044,6 +1049,15 @@ export async function requestBatchApproval(
         message: notPostable(doc, dimensionRefused.message),
         coreCode: dimensionRefused.code,
         ...(dimensionRefused.line ? { line: dimensionRefused.line } : {}),
+      });
+    // core2 r183 (r179's follow-up): an older Vietnamese draft on the other
+    // side's VAT template, as request_approval refuses it.
+    const vatWrong = vatWrongSideOf(doc);
+    if (vatWrong)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: notPostable(doc, agentVatSideWords(vatWrong)),
+        coreCode: 'VAT_TEMPLATE_WRONG_SIDE',
       });
     planned.push({
       schemaName: d.schemaName,
@@ -2278,6 +2292,9 @@ export async function decideBatch(
           'approve'
         );
         await assertAccountsEnabledFor(doc, 'id');
+        // core2 r183: nor an older Vietnamese draft on the other side's VAT
+        // template, in the owner's words.
+        assertVatSideApprovable(doc, 'id');
       }
     }
     const notCurrent: NotCurrentItem[] = [];
