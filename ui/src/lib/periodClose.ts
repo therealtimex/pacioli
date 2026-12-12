@@ -99,6 +99,42 @@ export interface PeriodCloseCheck {
     closingEntries: unknown[];
     closingDrafts: unknown[];
   } | null;
+  /**
+   * v121 (issue 124): a company in Vietnam: what the period's statements
+   * leave out (B02 over the period, B01 at its end). Apart from `ready`.
+   */
+  statementCompleteness?: StatementCompleteness;
+}
+
+export interface StatementWarning {
+  form: string;
+  account: string;
+  accountNumber: string | null;
+  label: string;
+  /** Debit positive. */
+  amount: string;
+  /** B02 only: how much higher (positive) its profit is than the books'. */
+  profitEffect?: string;
+  words: { local: string; en: string };
+}
+
+export interface StatementCompleteness {
+  forms: { form: string; fromDate?: string; toDate?: string; asOf?: string }[];
+  complete: boolean;
+  warnings: StatementWarning[];
+  unread?: { form: string; reason: string; message: string }[];
+}
+
+/** The account named once: a stored name already starts with its number. */
+export function warningAccount(w: StatementWarning): string {
+  return w.label === w.account || w.label.startsWith(`${w.account} `)
+    ? w.label
+    : `${w.account} (${w.label})`;
+}
+
+/** The B01 form named beside a B02 warning (the pair the check read). */
+export function positionForm(c: StatementCompleteness): string {
+  return c.forms.find((f) => f.asOf)?.form ?? '';
 }
 
 const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;

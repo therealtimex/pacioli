@@ -5,6 +5,9 @@
  */
 import type { EvaluatedForm } from './engine';
 
+/** v121 (#121): an indeterminate figure's printed cell. */
+export const INDETERMINATE_CELL = '—';
+
 /**
  * A line's printed figure in a column: blank when it isn't filled there.
  * core2 r127: a line someone else fills says who in its first column
@@ -17,10 +20,12 @@ export function printedCell(
 ): string {
   // #111 P1 (core2 r176b): a memo line Pacioli fills ("of which:
   // translation difference") prints its figures.
-  if (l.memo) return l.amounts[column];
+  // v121 (#121): a figure that can't be told prints as a dash, with the
+  // reason in the form's words (CSV and PDF notes).
+  if (l.memo) return l.amounts[column] ?? INDETERMINATE_CELL;
   if (l.source.kind === 'none') return first && l.fill ? l.fill.local : '';
   if (l.onlyColumns && !l.onlyColumns.includes(column as never)) return '';
-  return l.amounts[column];
+  return l.amounts[column] ?? INDETERMINATE_CELL;
 }
 
 /** The columns' dates: once when they share them (a movement table's). */

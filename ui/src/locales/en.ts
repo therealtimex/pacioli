@@ -3160,6 +3160,14 @@ export default language({
     'close.ready':
       'Ready to close {from} – {to}: nothing open, and the trial balance balances.',
     'close.notReady': 'Not ready to close {from} – {to}. Open: {count}.',
+    // v121 (issue 124): what the period's statements leave out, apart from ready.
+    'close.leftOut.higher':
+      "{form} leaves out {account}, {amount} in this period, so its profit is {amount} higher than the books' income less expenses, and won't agree with the equity on {position}. Allocate or close {account} before relying on the profit.",
+    'close.leftOut.lower':
+      "{form} leaves out {account}, {amount} in this period, so its profit is {amount} lower than the books' income less expenses, and won't agree with the equity on {position}. Allocate or close {account} before relying on the profit.",
+    'close.leftOut.position':
+      "{form} leaves out {account}, a balance of {amount} at {date}, so its totals don't include it. Clear or transfer it before relying on the statement.",
+    'close.leftOut.unread': '{form} could not be read for this period: {message}',
     'close.item.drafts': 'Drafts not posted: {count}',
     'close.item.drafts.ok': 'No drafts left unposted.',
     'close.item.approvals': 'Approvals still open: {count}',
@@ -3414,6 +3422,8 @@ export default language({
     'forms.interim.period.H1': "First half",
     'forms.interim.choosePeriod': "{form} is an interim statement, for one quarter of the fiscal year (the fourth too) or its first half. Choose one of the periods above.",
     'forms.interim.reads': "An interim statement for {period}: {from} – {to}.",
+    // v121 (issue 121): an opening inside the quarter that brings in the year's income and expense as one sum.
+    'forms.interim.indeterminate': "The books start on {date} with an opening entry that brings in this year's income and expenses up to that day as one sum, so Pacioli can't tell how much of it falls in {period}. The figures for that period on those accounts, and the totals built from them, are left out (—) rather than shown wrong; the year to date is complete. To have them, take the income and expenses out of the opening entry {entries} of {date}: bring in those up to the end of the previous quarter as an opening entry dated {from}, and the rest as entries dated in {period}.",
     // core2 r136 (Product/UX r135 S4): the period mid-sentence.
     'forms.interim.periodIn.Q1': 'Q1',
     'forms.interim.periodIn.Q2': 'Q2',

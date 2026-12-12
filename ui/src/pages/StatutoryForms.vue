@@ -614,6 +614,8 @@ const fillLink = (l: FormLine, key: string) =>
 const amountOf = (l: FormLine, key: string) => {
   if (l.source.kind === 'none') return fillOf(l, key);
   if (l.onlyColumns && !l.onlyColumns.includes(key)) return '';
+  // v121 (issue 121): a figure that can't be told is a dash, said why below.
+  if (l.indeterminate?.includes(key)) return '—';
   const v = l.amounts[key];
   return v === null || v === undefined ? '' : amt(v);
 };
@@ -941,6 +943,23 @@ watch(
         >
           {{ readingText(r) }}
         </p>
+        <!-- v121 (issue 121): why a column's figures show as a dash. -->
+        <Alert
+          v-for="u in form.data.value.interim.indeterminate ?? []"
+          :key="`indeterminate-${u.column}`"
+          tone="warn"
+          data-test="form-interim-indeterminate"
+        >
+          {{
+            t('forms.interim.indeterminate', {
+              date: day(u.openingDate),
+              period: interimInSentence(form.data.value.interim),
+              from: day(u.fromDate),
+              // Product/UX v121 S2-1: the opening named.
+              entries: u.openingEntries.join(', '),
+            })
+          }}
+        </Alert>
       </template>
       <!-- Product/UX r149 S2-2: a DNSN statement over a Circular 132 year:
            the figures on screen, not printed, in the books' words; no

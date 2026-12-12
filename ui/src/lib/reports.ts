@@ -621,6 +621,11 @@ export interface FormLine {
    * rows: "Kế toán viết phần thuyết minh này."), in words.
    */
   fill?: { local: string; en: string };
+  /**
+   * v121 (issue 121): the columns this line's figure can't be told in (its
+   * amount there is null): the page shows a dash, with the interim's words.
+   */
+  indeterminate?: string[];
 }
 
 export interface StatutoryForm {
@@ -647,6 +652,25 @@ export interface StatutoryForm {
     fiscalYearStart: string;
     name: Bilingual;
     readings: { question: string; words: Bilingual }[];
+    /**
+     * v121 (issue 121): per column, why its figures on some accounts can't
+     * be told: the opening that starts the books inside the period brings
+     * in the year's income and expense to that day as one sum.
+     */
+    indeterminate?: {
+      column: string;
+      fromDate: string;
+      toDate: string;
+      openingDate: string;
+      openingEntries: string[];
+      accounts: {
+        account: string;
+        label: string;
+        accountNumber: string | null;
+        amount: string;
+      }[];
+      words: Bilingual;
+    }[];
   };
   coverage: {
     unmapped: { account: string; accountNumber: string | null }[];

@@ -22,6 +22,9 @@ import {
   lockReasonIssue,
   type PeriodCloseCheck,
   type PeriodLock,
+  positionForm,
+  warningAccount,
+  type StatementWarning,
 } from '../lib/periodClose';
 import { refusalText } from '../lib/ownDraft';
 import { session, t, tn } from '../lib/session';
@@ -87,6 +90,26 @@ const openItems = computed(() => items.value.filter((i) => !i.ok));
  * #76 S3-9: while the period isn't ready, the first thing to do is review
  * what is open; closing anyway stays possible, second.
  */
+/**
+ * v121 (issue 124): each account the period's statements leave out, in the
+ * owner's words: apart from ready (nothing open can still mean a profit
+ * that can't be relied on yet).
+ */
+const leftOutText = (w: StatementWarning) => {
+  const c = check.data.value?.statementCompleteness;
+  const vars = {
+    form: w.form,
+    account: warningAccount(w),
+    amount: amt(String(w.amount).replace(/^-/, ''), check.data.value?.currency),
+    position: c ? positionForm(c) : '',
+    date: day(check.data.value?.toDate ?? ''),
+  };
+  if (w.profitEffect === undefined) return t('close.leftOut.position', vars);
+  return t(
+    w.profitEffect.startsWith('-') ? 'close.leftOut.lower' : 'close.leftOut.higher',
+    vars
+  );
+};
 const reviewFirst = computed(
   () => !!check.data.value && !check.data.value.ready && openCount.value > 0
 );
@@ -285,6 +308,27 @@ const typeName = (
                 })
           }}
         </Alert>
+        <!-- v121 (issue 124): what the statements leave out, under ready. -->
+        <template v-if="check.data.value.statementCompleteness">
+          <Alert
+            v-for="w in check.data.value.statementCompleteness.warnings"
+            :key="`left-out-${w.form}-${w.account}`"
+            tone="warn"
+            data-test="check-left-out"
+          >
+            {{ leftOutText(w) }}
+          </Alert>
+          <Alert
+            v-for="u in check.data.value.statementCompleteness.unread ?? []"
+            :key="`unread-${u.form}`"
+            tone="warn"
+            data-test="check-left-out-unread"
+          >
+            {{
+              t('close.leftOut.unread', { form: u.form, message: u.message })
+            }}
+          </Alert>
+        </template>
         <!-- #76 v2 (Product/UX S3): the decision, where it is made. -->
         <div
           v-if="reviewFirst && !alreadyClosed"

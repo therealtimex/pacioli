@@ -146,6 +146,7 @@ let A: Fyo;
 let B: Fyo;
 let C: Fyo;
 let D: Fyo;
+let E: Fyo;
 
 test('setup: A, B, C (tt99) and D (Circular 133)', async (t) => {
   A = await company({});
@@ -211,6 +212,41 @@ test('setup: A, B, C (tt99) and D (Circular 133)', async (t) => {
     fiscalYearStart: '2026-04-01',
     fiscalYearEnd: '2027-03-31',
   });
+  // v121 (#121, the review's table): B's books, with the year's income
+  // and expense to the books' start split by quarter. Synthetic split, an
+  // explicit assumption: 60 of sales and 40 of cost in Q1, 20 and 10 in
+  // April; the 20 on 4212 closed before Q2. Q1's totals are the Opening
+  // Entry that starts the books on Q2's first day; April's a later
+  // Opening Entry (a movement of Q2, lead r112).
+  E = await company({
+    companyName: 'Công ty CP Mẫu Số Liệu Theo Quý',
+    fiscalYearStart: '2026-01-01',
+    fiscalYearEnd: '2026-12-31',
+  });
+  await journal(
+    E,
+    '2026-04-01',
+    [
+      ['1111', 140],
+      ['41111', -100],
+      ['4212', -20],
+      ['5111', -60],
+      ['632', 40],
+    ],
+    'Opening Entry'
+  );
+  await journal(
+    E,
+    '2026-05-01',
+    [
+      ['1111', 10],
+      ['5111', -20],
+      ['632', 10],
+    ],
+    'Opening Entry'
+  );
+  await sale(E, '2026-05-20', 9);
+
   D = await company({
     companyName: 'Công ty TNHH Mẫu Thông Tư 133',
     organizationType: undefined,
@@ -634,7 +670,7 @@ test('r135: B03a-DN, the year to date only: B03-DN over the same dates', async (
   t.end();
 });
 
-test('r135: books that start in May: the opening entry is brought in, not the quarter’s profit', async (t) => {
+test('v121 (#121): books that start in May with the year to that day as one sum: Q2’s figures on those accounts are indeterminate, said why', async (t) => {
   const b01a = await read(B, 'get_statutory_form', {
     form: 'VN-B01a-DN',
     ...Q.Q2,
@@ -647,30 +683,202 @@ test('r135: books that start in May: the opening entry is brought in, not the qu
     form: 'VN-B03a-DN',
     ...Q.H1,
   });
+  // Was (r135): 420b 9 and 420a 50, while B02a's 60 said 39; neither is
+  // Q2's (the opening's 80 and 50 are January to April).
   t.deepEqual(
     [
       ['420', '420a', '420b'].map((c) => amount(b01a, c, 'current')),
+      ['420', '420a', '420b'].map((c) => amount(b01a, c, 'opening')),
+      b01a.lines
+        .filter((l: Any) => l.indeterminate)
+        .map((l: Any) => [l.code, l.indeterminate]),
       ['01', '60', '70'].map((c) => amount(b03a, c, 'ytd')),
     ],
     [
-      [M(59), M(50), M(9)],
+      [M(59), null, null],
+      [M(0), M(0), M(0)],
+      [
+        ['420a', ['current']],
+        ['420b', ['current']],
+      ],
       [M(9), M(150), M(159)],
     ],
-    'Q2: 420b the sale (9), not the 50 brought in (20 on 4212, 30 unclosed); B03a (first half): 01 the sale, 60 the opening 150, 70 159'
+    'B01a Q2: 420 (equity) 59; 420b and 420a indeterminate (null); B03a (first half) unchanged: 01 the sale, 60 the opening 150, 70 159'
   );
-  // B02a reads the span as B02-DN does (an opening inside the span on
-  // income and expense is the year's, kept: core2 r127's rule).
+  // B02a: the lines on 5111 and 632, and the totals over them, are
+  // indeterminate in the quarter; the others are B02-DN's over Q2; the
+  // year to date holds the whole opening.
   const b02 = await read(B, 'get_statutory_form', {
     form: 'VN-B02-DN',
     ...Q.Q2,
   });
+  const unknown = b02a.lines
+    .filter((l: Any) => l.amounts.current === null)
+    .map((l: Any) => l.code);
   t.deepEqual(
     [
-      b02a.lines.map((l: Any) => [l.code, l.amounts.current]),
-      [amount(b02a, '01', 'current'), amount(b02a, '60', 'current')],
+      unknown,
+      b02a.lines
+        .filter((l: Any) => l.indeterminate)
+        .map((l: Any) => [l.code, l.indeterminate]),
+      b02a.lines
+        .filter((l: Any) => !unknown.includes(l.code))
+        .map((l: Any) => [l.code, l.amounts.current]),
+      ['01', '60'].map((c) => amount(b02a, c, 'ytd')),
+      ['01', '60'].map((c) => amount(b02a, c, 'comparative')),
     ],
-    [b02.lines.map((l: Any) => [l.code, l.amounts.current]), [M(89), M(39)]],
-    'B02a’s quarter = B02-DN over Q2 (01 89, 60 39)'
+    [
+      ['01', '02', '10', '11', '20', '30', '50', '60'],
+      ['01', '02', '10', '11', '20', '30', '50', '60'].map((c) => [
+        c,
+        ['current'],
+      ]),
+      b02.lines
+        .filter((l: Any) => !unknown.includes(l.code))
+        .map((l: Any) => [l.code, l.amounts.current]),
+      [M(89), M(39)],
+      [M(0), M(0)],
+    ],
+    'B02a Q2: 01, 02, 10, 11, 20, 30, 50, 60 indeterminate; the rest as B02-DN; ytd 01 89, 60 39'
+  );
+  const why = b02a.interim.indeterminate;
+  t.deepEqual(
+    [
+      why.map((w: Any) => [
+        w.column,
+        w.fromDate,
+        w.toDate,
+        w.openingDate,
+        w.openingEntries.length,
+        w.accounts.map((a: Any) => [a.accountNumber, a.amount]),
+      ]),
+      b01a.interim.indeterminate.map((w: Any) => [w.column, w.openingDate]),
+    ],
+    [
+      [
+        [
+          'current',
+          '2026-04-01',
+          '2026-06-30',
+          '2026-05-01',
+          1,
+          [
+            ['5111', M(-80)],
+            ['632', M(50)],
+          ],
+        ],
+      ],
+      [['current', '2026-05-01']],
+    ],
+    'interim.indeterminate: the column, its dates, the opening (date, entry), the accounts it brings in on income and expense'
+  );
+  const words = why[0].words;
+  t.ok(
+    words.en.includes('2026-05-01') &&
+      words.en.includes('Q2') &&
+      words.en.includes('2026-04-01') &&
+      words.local.includes('Quý II') &&
+      words.local.includes('01/04/2026') &&
+      // verdict v1 S2: the way out takes the sum out of the 05-01 opening
+      // first, so following it never counts January–April twice.
+      // Product/UX v121 S2-1: and names it.
+      words.en.includes(
+        `take the income and expenses out of the opening entry ${why[0].openingEntries[0]} of 2026-05-01: `
+      ) &&
+      words.local.includes(
+        `tách doanh thu và chi phí khỏi bút toán số dư đầu kỳ ${why[0].openingEntries[0]} ngày 01/05/2026: `
+      ) &&
+      /^JV-|^[A-Z]/.test(why[0].openingEntries[0]) &&
+      !/Q-110|#\d|null/.test(words.en + words.local),
+    `in owner words, en and vi: ${words.en} | ${words.local}`
+  );
+  // The first half holds the whole opening: 420b = B02a's 60 (39), not 9.
+  const h1b01a = await read(B, 'get_statutory_form', {
+    form: 'VN-B01a-DN',
+    ...Q.H1,
+  });
+  const h1b02a = await read(B, 'get_statutory_form', {
+    form: 'VN-B02a-DN',
+    ...Q.H1,
+  });
+  t.deepEqual(
+    [
+      ['420', '420a', '420b'].map((c) => amount(h1b01a, c, 'current')),
+      amount(h1b02a, '60', 'current'),
+      [h1b01a, h1b02a].map((o: Any) => o.interim.indeterminate ?? null),
+    ],
+    [[M(59), M(20), M(39)], M(39), [null, null]],
+    'H1: 420b 39 = B02a’s 60 (the opening’s 30 unclosed is the half’s); 420a the 20 on 4212; nothing indeterminate'
+  );
+  t.end();
+});
+
+test('v121 (#121): CSV and PDF print the indeterminate figures as a dash, with the words', async (t) => {
+  const csv = await read(B, 'get_statutory_form', {
+    form: 'VN-B02a-DN',
+    ...Q.Q2,
+    format: 'csv',
+  });
+  const rows: string[] = csv.csv.split('\n');
+  const row = (code: string) =>
+    rows
+      .find((r) => r.split(',')[1] === code)
+      ?.split(',')
+      .slice(3);
+  t.deepEqual(
+    [
+      rows[2].startsWith('"— Sổ sách bắt đầu ngày 01/05/2026'),
+      row('60'),
+      row('51'),
+    ],
+    [true, ['—', '0.00', M(39), '0.00'], ['0.00', '0.00', '0.00', '0.00']],
+    'CSV: the words under the dates; 60 a dash in Q2, 39 in the year to date; 51 a figure'
+  );
+  const pdf = await read(B, 'print_statutory_form', {
+    form: 'VN-B01a-DN',
+    ...Q.Q2,
+  });
+  const notes: string[] = pdf.model.notes ?? [];
+  const r420b = pdf.model.rows.find((r: Any) => r.cells[1] === '420b');
+  t.deepEqual(
+    [
+      notes.length,
+      notes[0]?.startsWith('— Sổ sách bắt đầu ngày 01/05/2026'),
+      r420b?.cells.slice(3),
+    ],
+    [1, true, ['—', '0']],
+    'PDF: the words as a note; 420b a dash at the quarter’s end'
+  );
+  t.end();
+});
+
+test('v121 (#121): the review’s table: Q1’s totals as the opening on Q2’s first day, April’s after: Q2 is computed', async (t) => {
+  const b01a = await read(E, 'get_statutory_form', {
+    form: 'VN-B01a-DN',
+    ...Q.Q2,
+  });
+  const b02a = await read(E, 'get_statutory_form', {
+    form: 'VN-B02a-DN',
+    ...Q.Q2,
+  });
+  t.deepEqual(
+    [
+      ['01', '60'].map((c) => amount(b02a, c, 'current')),
+      ['01', '60'].map((c) => amount(b02a, c, 'ytd')),
+      ['420b', '420a', '420'].map((c) => amount(b01a, c, 'current')),
+      [b01a, b02a].map((o: Any) => o.interim.indeterminate ?? null),
+      [b01a, b02a].map(
+        (o: Any) => o.lines.filter((l: Any) => l.indeterminate).length
+      ),
+    ],
+    [
+      [M(20 + 9), M(29 - 10)],
+      [M(89), M(39)],
+      [M(19), M(20 + 60 - 40), M(59)],
+      [null, null],
+      [0, 0],
+    ],
+    'B02a Q2: 01 29, 60 19 (ytd 89, 39); B01a: 420b 19, 420a 40, 420 59'
   );
   t.end();
 });

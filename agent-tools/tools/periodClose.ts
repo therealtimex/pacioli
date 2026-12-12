@@ -44,6 +44,7 @@ import { moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { getTrialBalance } from './trialBalance';
+import { statementCompleteness } from './closeStatements';
 
 const LIST_LIMIT = 500;
 
@@ -227,7 +228,7 @@ export const getPeriodCloseCheckTool: ReadTool = {
   name: 'get_period_close_check',
   kind: 'read',
   description:
-    "Before a period is closed (locked): what is still open in fromDate..toDate (both inclusive). `drafts`: unposted sales and purchase invoices, payments and journal entries dated in it. `openApprovals`: single approvals and approval batches still pending, or approved and not posted yet, for documents dated in it. `unreconciledBankLines`: statement lines dated in it not reconciled yet (Unreconciled or Drafted). `trialBalance`: whether the ledger balances for the period, as posted (`balanced`), with get_trial_balance's totals as it shows them (an Opening Entry that starts the books on fromDate in the opening, not the period) and, when there is one, `openingEntries`, those entries ({ name, date }); the check and what closing drafts don't depend on that split. `lock`: the books are closed up to `lockDate` (null: not locked), and the last change. When toDate is a fiscal year's last day, `yearEnd` gives the year (`fiscalYearStart`, `fiscalYearEnd`; `otherLength: true` when it is a first fiscal year that isn't 12 months, named by both dates), its posted closing entries and closing drafts, and `foreignInvoicesNotRevalued`: the open foreign-currency invoices at that day that no revaluation of invoices dated that day has covered yet (schemaName, name, party, currency, owed in its currency), a reminder to run create_draft_revaluation { invoices: true } before the documents dated after it (it does not change `ready`). `ready` is true when nothing is open and the trial balance balances. Lists give at most 500 entries each; the counts are complete. Read-only. Order of the year end: post everything dated in the year, revalue (create_draft_revaluation, with invoices: true for open foreign invoices) before posting documents dated after the year end that settle them, check, close (create_draft_closing_entries), then the approver locks.",
+    "Before a period is closed (locked): what is still open in fromDate..toDate (both inclusive). `drafts`: unposted sales and purchase invoices, payments and journal entries dated in it. `openApprovals`: single approvals and approval batches still pending, or approved and not posted yet, for documents dated in it. `unreconciledBankLines`: statement lines dated in it not reconciled yet (Unreconciled or Drafted). `trialBalance`: whether the ledger balances for the period, as posted (`balanced`), with get_trial_balance's totals as it shows them (an Opening Entry that starts the books on fromDate in the opening, not the period) and, when there is one, `openingEntries`, those entries ({ name, date }); the check and what closing drafts don't depend on that split. `lock`: the books are closed up to `lockDate` (null: not locked), and the last change. When toDate is a fiscal year's last day, `yearEnd` gives the year (`fiscalYearStart`, `fiscalYearEnd`; `otherLength: true` when it is a first fiscal year that isn't 12 months, named by both dates), its posted closing entries and closing drafts, and `foreignInvoicesNotRevalued`: the open foreign-currency invoices at that day that no revaluation of invoices dated that day has covered yet (schemaName, name, party, currency, owed in its currency), a reminder to run create_draft_revaluation { invoices: true } before the documents dated after it (it does not change `ready`). `ready` is true when nothing is open and the trial balance balances. #124: `statementCompleteness` (a company in Vietnam whose own statements apply): the profit statement over the period (VN-B02-DNN on Circular 133, VN-B02-DN on Circular 99) and the position statement at toDate (VN-B01a-DNN, VN-B01-DN) are read, and each account one of them leaves out (its `leftOut`) with a non-zero figure is a warning: form, account, label, amount (debit positive), on B02 `profitEffect` (how much higher B02's profit is than the books' income less expenses, so the B01/B02 gap it explains: 611's purchases not allocated, for one), and `words` (local, English) with the way out (allocate or close the account first). `complete` is false while there is one; `unread` names a statement that couldn't be read for the period. It does not change `ready`: report both, and with ready true and warnings say that nothing is open but the profit can't be relied on yet. A warning clears once the account's figure is resolved. Lists give at most 500 entries each; the counts are complete. Read-only. Order of the year end: post everything dated in the year, revalue (create_draft_revaluation, with invoices: true for open foreign invoices) before posting documents dated after the year end that settle them, check, close (create_draft_closing_entries), then the approver locks.",
   input: checkInput,
   async run(ctx, args: InferShape<typeof checkInput.shape>) {
     const { fyo } = ctx;
@@ -309,6 +310,13 @@ export const getPeriodCloseCheckTool: ReadTool = {
           }
         : null;
     const openCount = approvals.singles.length + approvals.batches.length;
+    // v121 (#124): what the period's statements leave out, apart from
+    // `ready` (Vietnam only; absent elsewhere, the answer as before).
+    const statements = await statementCompleteness(
+      ctx,
+      args.fromDate,
+      args.toDate
+    );
     return {
       fromDate: args.fromDate,
       toDate: args.toDate,
@@ -336,6 +344,7 @@ export const getPeriodCloseCheckTool: ReadTool = {
       },
       yearEnd,
       ...(yearStart ? { yearStart } : {}),
+      ...(statements ? { statementCompleteness: statements } : {}),
     };
   },
 };

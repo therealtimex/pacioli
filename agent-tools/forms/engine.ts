@@ -65,7 +65,10 @@ import {
   TRANSLATION_DIFFERENCE_LINE,
 } from './translate';
 import type { Translator } from './translate';
-import { INTERIM_READINGS } from 'regional/forms/vnTT99Interim';
+import {
+  INDETERMINATE_WORDS,
+  INTERIM_READINGS,
+} from 'regional/forms/vnTT99Interim';
 import {
   InterimPeriod,
   interimPeriodOf,
@@ -398,7 +401,7 @@ export interface EvaluatedLine {
   level: number;
   note: string | null;
   source: FormLine['source'];
-  amounts: Record<string, string>;
+  amounts: Record<string, string | null>;
   /** What the figure was built from, per column. */
   trace: Any[];
   /** #108: read by a check only; not printed (CSV, PDF). */
@@ -411,6 +414,32 @@ export interface EvaluatedLine {
   books?: string[];
   /** #111 P1: shown for information ("of which"); no total reads it. */
   memo?: true;
+  /**
+   * v121 (#121): the columns this line's figure can't be told in (its
+   * amount there is null): an interim period the books start inside, with
+   * an opening that brings in the year's income and expense as one sum.
+   */
+  indeterminate?: FormColumn[];
+}
+
+/**
+ * v121 (#121): why an interim column's figures on some accounts can't be
+ * told: the Opening Entry that starts the books inside the period, after
+ * its first day, brings in income and expense from before the period.
+ */
+export interface IndeterminateColumn {
+  column: FormColumn;
+  fromDate: string;
+  toDate: string;
+  openingDate: string;
+  openingEntries: string[];
+  accounts: {
+    account: string;
+    label: string;
+    accountNumber: string | null;
+    amount: string;
+  }[];
+  words: { local: string; en: string };
 }
 
 export async function evaluateForm(
@@ -545,6 +574,80 @@ export async function evaluateForm(
       translated.set(key, translator.translate(span, rows, byParty));
     return translated.get(key)!;
   };
+  /**
+   * v121 (#121, lead 12-12): an interim read over fromDate..toDate that the
+   * books start inside, after its first day, in a fiscal year that started
+   * before it, with an Opening Entry carrying income or expense: those
+   * rows are the year's to the books' start, partly before the period, so
+   * the period's share of them can't be told. Null when it reads right.
+   */
+  const straddles = new Map<
+    string,
+    Promise<Omit<IndeterminateColumn, 'column' | 'words'> | null>
+  >();
+  const straddle = (fromDate: string, toDate: string) => {
+    const key = `${fromDate}|${toDate}`;
+    if (!straddles.has(key)) {
+      straddles.set(
+        key,
+        (async () => {
+          if (!interim) return null;
+          const start = await booksStartDate(ctx.fyo);
+          if (!start || !(start > fromDate && start <= toDate)) return null;
+          if ((await fiscalYearOf(ctx.fyo, start)).start >= fromDate)
+            return null;
+          const rows = await bookStartOpeningRowsOn(ctx.fyo, start);
+          const kinds = new Map(
+            chart.map((a) => [String(a.name), String(a.rootType)])
+          );
+          const net = new Map<string, Money>();
+          for (const r of rows) {
+            const kind = kinds.get(r.account);
+            if (kind !== 'Income' && kind !== 'Expense') continue;
+            net.set(
+              r.account,
+              (net.get(r.account) ?? zero()).add(r.debit).sub(r.credit)
+            );
+          }
+          const labels = await accountLabels(ctx.fyo);
+          const accounts = [...net.entries()]
+            .filter(([, v]) => !v.isZero())
+            .map(([account, v]) => ({
+              account,
+              label: labelOf(labels, account),
+              accountNumber: ownNumber.get(account) ?? null,
+              amount: moneyToString(v),
+            }))
+            .sort((a, b) =>
+              (a.accountNumber ?? a.account).localeCompare(
+                b.accountNumber ?? b.account
+              )
+            );
+          if (!accounts.length) return null;
+          return {
+            fromDate,
+            toDate,
+            openingDate: start,
+            openingEntries: [...new Set(rows.map((r) => r.referenceName))],
+            accounts,
+          };
+        })()
+      );
+    }
+    return straddles.get(key)!;
+  };
+  /** v121: per line, the columns it can't be told in, and why. */
+  const unknownIn = new Map<string, Set<FormColumn>>();
+  const unknownWhy = new Map<
+    FormColumn,
+    Omit<IndeterminateColumn, 'column' | 'words'>
+  >();
+  const markUnknown = (code: string, column: FormColumn) => {
+    if (!unknownIn.has(code)) unknownIn.set(code, new Set());
+    unknownIn.get(code)!.add(column);
+  };
+  const MOVED = ['movement', 'debitMovement', 'creditMovement'];
+
   const trialBalance = async (
     span: ColumnSpan,
     byParty: boolean,
@@ -695,7 +798,9 @@ export async function evaluateForm(
           // core2 r124: openingBalance is the balance at the period's
           // start as a position form's opening column reads it.
           // core2 r135: an interim position form's reportingPeriod term
-          // reads the period's movements, the book-start opening brought in.
+          // reads the period's movements. v121 (#121): an opening that
+          // starts the books inside the period is its movement, as B02a
+          // reads it (420b = B02a's 60), unless it straddles (below).
           const rows =
             term.reportingPeriod && interim
               ? await trialBalance(
@@ -706,7 +811,7 @@ export async function evaluateForm(
                   },
                   !!term.byParty,
                   true,
-                  true,
+                  false,
                   true
                 )
               : term.measure === 'openingBalance'
@@ -721,6 +826,31 @@ export async function evaluateForm(
               lineage: lineages.get(r.account),
             })
           );
+          // v121 (#121): a movement read over an interim period the books
+          // start inside, on an account the opening brings in income or
+          // expense on: the period's share can't be told.
+          const readSpan =
+            term.reportingPeriod && interim
+              ? { fromDate: interim.fromDate, toDate: interim.toDate }
+              : def.kind === 'period'
+              ? span
+              : null;
+          const moved =
+            MOVED.includes(term.measure) ||
+            (term.measure === 'byColumn' &&
+              (span.key === 'increase' || span.key === 'decrease'));
+          if (interim && readSpan && moved) {
+            const st = await straddle(readSpan.fromDate, readSpan.toDate);
+            if (
+              st &&
+              taken.some((r) =>
+                st.accounts.some((a) => a.account === r.account)
+              )
+            ) {
+              markUnknown(code, span.key);
+              unknownWhy.set(span.key, st);
+            }
+          }
           const sign = term.sign ?? 1;
           const parts = [];
           // #108: groupNet nets the accounts' movements first, then the net
@@ -773,6 +903,8 @@ export async function evaluateForm(
         for (const t of parseFormula(src.expression)) {
           const v = (await evaluate(t.code)).get(span.key) ?? zero();
           total = t.sign === 1 ? total.add(v) : total.sub(v);
+          // v121: a total over a figure that can't be told can't be either.
+          if (unknownIn.get(t.code)?.has(span.key)) markUnknown(code, span.key);
         }
         trace.push({ column: span.key, formula: src.expression });
       } else if (src.kind === 'cashFlow') {
@@ -952,9 +1084,22 @@ export async function evaluateForm(
     level: l.level ?? 0,
     note: l.note ?? null,
     source: l.source,
+    // v121 (#121): null where the figure can't be told (indeterminate).
     amounts: Object.fromEntries(
-      spans.map((s) => [s.key, moneyToString(values.get(l.code)!.get(s.key))])
-    ),
+      spans.map((s) => [
+        s.key,
+        unknownIn.get(l.code)?.has(s.key)
+          ? null
+          : moneyToString(values.get(l.code)!.get(s.key)),
+      ])
+    ) as Record<string, string | null>,
+    ...(unknownIn.has(l.code)
+      ? {
+          indeterminate: spans
+            .map((s) => s.key)
+            .filter((k) => unknownIn.get(l.code)!.has(k)),
+        }
+      : {}),
     trace: traces.get(l.code) ?? [],
     ...(l.checkOnly ? { checkOnly: true as const } : {}),
     ...(l.onlyColumns ? { onlyColumns: l.onlyColumns } : {}),
@@ -1061,6 +1206,25 @@ export async function evaluateForm(
               question: r.question,
               words: r.words,
             })),
+            // v121 (#121): the columns whose figures on some accounts
+            // can't be told, and why, in owner words.
+            ...(unknownWhy.size
+              ? {
+                  indeterminate: spans
+                    .filter((s) => unknownWhy.has(s.key))
+                    .map(
+                      (s): IndeterminateColumn => ({
+                        column: s.key,
+                        ...unknownWhy.get(s.key)!,
+                        words: indeterminateWords(
+                          interim,
+                          unknownWhy.get(s.key)!.openingDate,
+                          unknownWhy.get(s.key)!.openingEntries
+                        ),
+                      })
+                    ),
+                }
+              : {}),
           },
         }
       : {}),
@@ -1068,3 +1232,31 @@ export async function evaluateForm(
 }
 
 export type EvaluatedForm = Awaited<ReturnType<typeof evaluateForm>>;
+
+/** v121 (#121): the words, with the period's name and dates in them. */
+function indeterminateWords(
+  p: InterimPeriod,
+  openingDate: string,
+  openingEntries: string[]
+) {
+  const vn = (iso: string) => iso.split('-').reverse().join('/');
+  const fill = (text: string, lang: 'local' | 'en') => {
+    const date = lang === 'local' ? vn : (x: string) => x;
+    return (
+      text
+        .split('{date}')
+        .join(date(openingDate))
+        .split('{from}')
+        .join(date(p.fromDate))
+        .split('{period}')
+        .join(p.name[lang])
+        // Product/UX v121 S2-1: the opening named, so the owner changes it.
+        .split('{entries}')
+        .join(openingEntries.join(', '))
+    );
+  };
+  return {
+    local: fill(INDETERMINATE_WORDS.local, 'local'),
+    en: fill(INDETERMINATE_WORDS.en, 'en'),
+  };
+}
