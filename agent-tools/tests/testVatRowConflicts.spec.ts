@@ -188,6 +188,11 @@ test('VAT conflicts beyond the first ten rows are still actionable', async (t) =
         'identifier instructions only accompany an identifier error'
       );
       t.ok(message.includes('Nothing was saved.'));
+      // Verifier v1 S4: the Vietnamese too, with unreadable rows as well.
+      t.ok(
+        message.includes('Không có dữ liệu nào được lưu.'),
+        `${mixed ? 'mixed' : 'conflicts only'}: said in Vietnamese too`
+      );
     }
   }
 });

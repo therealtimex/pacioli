@@ -364,6 +364,7 @@ function startAnother() {
             <DateField
               id="inv-date"
               v-model="form.date"
+              blank-when-invalid
               :aria-invalid="Boolean(issueAt('date'))"
               data-test="inv-date"
             />

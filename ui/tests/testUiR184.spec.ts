@@ -333,6 +333,25 @@ test('task w1212: the new invoice and journal entry date is the page’s own dat
           ],
           `${lang} ${what}: a text field and our picker button in ${lang}; the browser's control hidden`
         );
+        // Verifier v1 S3: a half-typed date is refused at Save, never
+        // saved as the last whole date; the text typed stays.
+        (field?.props.onInput as (e: unknown) => void)({
+          target: { value: '2026-12-0' },
+        });
+        await settle();
+        const form = allNodes(page.root).find((n) => n.tag === 'form');
+        await (form?.props.onSubmit as (e: unknown) => Promise<void>)({
+          preventDefault() {},
+        });
+        await settle();
+        t.deepEqual(
+          [
+            textOf(page.root).includes(translate(lang, 'draft.issue.date')),
+            page.one(id)?.props.value,
+          ],
+          [true, '2026-12-0'],
+          `${lang} ${what}: a half-typed date is refused at Save; the text stays`
+        );
       } finally {
         page.unmount();
       }

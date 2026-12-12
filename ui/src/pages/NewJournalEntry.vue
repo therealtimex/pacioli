@@ -276,6 +276,7 @@ const associationPack = computed(
             <DateField
               id="je-date"
               v-model="form.date"
+              blank-when-invalid
               :aria-invalid="Boolean(issueAt('date'))"
               data-test="je-date"
             />

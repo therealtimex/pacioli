@@ -1465,7 +1465,7 @@ function checkedVatList(content: string, delimiter = ','): VatInvoice[] {
         )
         .join('; '),
       badRows.length
-        ? 'Correct the conflicting values and import the list again. Hãy sửa các giá trị không thống nhất rồi nhập lại bảng kê.'
+        ? 'Correct the conflicting values and import the list again. Hãy sửa các giá trị không thống nhất rồi nhập lại bảng kê. Không có dữ liệu nào được lưu.'
         : 'Correct the conflicting values and import the list again. Nothing was saved. Hãy sửa các giá trị không thống nhất rồi nhập lại bảng kê. Không có dữ liệu nào được lưu.'
     );
   }

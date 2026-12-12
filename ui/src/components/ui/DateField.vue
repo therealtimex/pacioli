@@ -27,8 +27,20 @@ const props = withDefaults(
     error?: string | null;
     /** Empty is a value too (emitted as ''): an optional date. */
     optional?: boolean;
+    /**
+     * task w1212 (verifier v1 S3): a form that saves the field emits ''
+     * while its text isn't a whole date, so a half-typed date is never
+     * saved as the last good one (the form's own check refuses '').
+     */
+    blankWhenInvalid?: boolean;
   }>(),
-  { size: 'default', disabled: false, error: null, optional: false }
+  {
+    size: 'default',
+    disabled: false,
+    error: null,
+    optional: false,
+    blankWhenInvalid: false,
+  }
 );
 const emit = defineEmits<{ (e: 'update:modelValue', v: string): void }>();
 const attrs = useAttrs();
@@ -42,6 +54,8 @@ const touched = ref(false);
 watch(
   () => props.modelValue,
   (v) => {
+    // The '' sent for a half-typed date keeps the text being typed.
+    if (v === '' && props.blankWhenInvalid && !ok(text.value)) return;
     if (v !== text.value) text.value = v;
   }
 );
@@ -56,6 +70,8 @@ const shownError = computed(() => {
 function set(v: string) {
   text.value = v;
   if (ok(v) && v !== props.modelValue) emit('update:modelValue', v);
+  else if (!ok(v) && props.blankWhenInvalid && props.modelValue !== '')
+    emit('update:modelValue', '');
 }
 const picker = ref<HTMLInputElement | null>(null);
 function pick() {
