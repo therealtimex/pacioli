@@ -7,8 +7,10 @@
  * `internal` (with a member) or `external` (with others).
  * - On a draft of a company that is a cooperative on the invoice's date,
  *   an empty mark is set: internal when the party is an official member
- *   that day, external otherwise. Once set it is the owner's: never
- *   recomputed, and stored with the invoice (so the approval signs it).
+ *   that day, external otherwise. It is set again when a later edit
+ *   changes the draft's party or date without sending the mark; a posted
+ *   invoice's mark is never recomputed, and it is stored with the invoice
+ *   (so the approval signs it).
  * - `internal` for a party who isn't an official member that day is refused
  *   (Art. 4.1: official members only). An official member's invoice may be
  *   marked external (business outside a written agreement).
@@ -67,7 +69,24 @@ export async function applyMemberTransaction(doc: Doc): Promise<void> {
 
   const status = memberStatusOn(await memberRows(doc.fyo), party, date);
   const official = !!status && 'kind' in status && status.kind === 'official';
-  const mark = String(doc.get(MEMBER_TRANSACTION) ?? '');
+  let mark = String(doc.get(MEMBER_TRANSACTION) ?? '');
+  // A saved draft whose party or date changed while its mark didn't: the
+  // mark was set for the old party and date, so it follows the new ones
+  // (verifier-2 r186 S3-1). A mark sent with the change is the owner's.
+  if (mark && doc.inserted) {
+    const stored = (
+      (await doc.fyo.db.getAllRaw(doc.schemaName, {
+        fields: ['party', 'date', MEMBER_TRANSACTION],
+        filters: { name: String(doc.name) },
+      })) as Record<string, unknown>[]
+    )[0];
+    if (
+      stored &&
+      String(stored[MEMBER_TRANSACTION] ?? '') === mark &&
+      (String(stored.party ?? '') !== party || day(stored.date) !== date)
+    )
+      mark = '';
+  }
   if (!mark) {
     await doc.set(MEMBER_TRANSACTION, official ? 'internal' : 'external');
     return;
@@ -129,6 +148,7 @@ export async function memberBusiness(
         'name',
         'date',
         'netTotal',
+        'exchangeRate',
         'submitted',
         'cancelled',
         ...(marked ? [MEMBER_TRANSACTION] : []),
@@ -141,7 +161,10 @@ export async function memberBusiness(
     for (const r of rows) {
       const d = day(r.date);
       if (d < from || d > to) continue;
-      const net = fyo.pesa(r.netTotal as string).float;
+      // netTotal is in the invoice's currency; the ratio is in the
+      // company's, as baseGrandTotal (netTotal x exchangeRate).
+      const rate = Number(r.exchangeRate) || 1;
+      const net = fyo.pesa(r.netTotal as string).mul(rate).float;
       const mark = marked ? String(r[MEMBER_TRANSACTION] ?? '') : '';
       if (mark === 'internal') internal += net;
       else {

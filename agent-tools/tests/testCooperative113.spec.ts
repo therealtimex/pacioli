@@ -947,7 +947,8 @@ async function coopInvoice(
   party: string,
   day: string,
   rate: number,
-  mark?: string
+  mark?: string,
+  extra: Record<string, unknown> = {}
 ) {
   const sales = kind === 'sales';
   const leaf = async (rootType: string) =>
@@ -986,6 +987,7 @@ async function coopInvoice(
       )[0].name,
       date: parseCalendarDate(day),
       ...(mark ? { memberTransaction: mark } : {}),
+      ...extra,
       items: [
         {
           item: 'Phân bón (synthetic)',
@@ -1096,6 +1098,98 @@ test('C2: an invoice is marked from the party’s membership on its date; intern
     "Business with members: 1,100,000 of 5,000,000 revenue, 22%, below the charter's 50%.",
     "Invoices from before the mark count as business with others, as the law has it when the two aren't kept apart (Art. 85).",
   ]);
+});
+
+test('C2: a foreign-currency invoice counts in the company’s currency; a cancelled one doesn’t count; the mark follows a changed party (verifier-2 r186)', async (t) => {
+  const c2 = await company('cooperative');
+  await charter(c2, '2026-01-01');
+  await member(c2, 'admit', A, '2026-01-01', 'official');
+  await member(c2, 'admit', D, '2026-01-01', 'official');
+  const usd = 'Khách USD (synthetic)';
+  await c2.doc
+    .getNewDoc(ModelNameEnum.Party, {
+      name: usd,
+      role: 'Customer',
+      currency: 'USD',
+      defaultAccount: (
+        (await c2.db.getAllRaw(ModelNameEnum.Account, {
+          fields: ['name'],
+          filters: { isGroup: false, accountType: 'Receivable' },
+          orderBy: 'name',
+          order: 'asc',
+        })) as { name: string }[]
+      )[0].name,
+    } as DocValueMap)
+    .sync();
+  await member(c2, 'admit', usd, '2026-01-01', 'official');
+
+  // S2-1: 100 USD at 25,000 is 2,500,000 of internal revenue, not 100.
+  const a = await coopInvoice(c2, 'sales', A, '2026-06-01', 1000000);
+  await a.submit();
+  const b = await coopInvoice(c2, 'sales', B, '2026-06-02', 1000000);
+  await b.submit();
+  const f = await coopInvoice(c2, 'sales', usd, '2026-06-03', 100, undefined, {
+    currency: 'USD',
+    exchangeRate: 25000,
+  });
+  t.equal(f.memberTransaction, 'internal', 'an official member in USD');
+  await f.submit();
+  t.equal((f.netTotal as Any).float, 100, 'netTotal is in USD');
+
+  // S4-1: a cancelled internal invoice isn't counted.
+  const x = await coopInvoice(c2, 'sales', D, '2026-06-04', 7000000);
+  await x.submit();
+  await x.cancel();
+
+  const mb = await memberBusiness(c2, '2026-01-01', '2026-12-31');
+  t.deepEqual(
+    [mb.revenue.internal, mb.revenue.external, mb.internalRatio, mb.below],
+    ['3500000.00', '1000000.00', 7778, false],
+    'internal 1,000,000 + 2,500,000 of 4,500,000: 77.78%'
+  );
+  t.equal(
+    mb.words[0],
+    "Business with members: 3,500,000 of 4,500,000 revenue, 77.78%. The charter's lowest is 50%."
+  );
+
+  // S3-1: Pacioli marked a draft internal for A; its party becomes B (not a
+  // member) without the mark: the mark follows, external, no refusal.
+  const d = await coopInvoice(c2, 'sales', A, '2026-06-10', 100000);
+  t.equal(d.memberTransaction, 'internal');
+  const account = d.account;
+  const toParty = async (p: string) => {
+    await d.set('party', p);
+    await d.set('account', account as string); // the synthetic parties carry none
+  };
+  await toParty(B);
+  await d.sync();
+  t.equal(d.memberTransaction, 'external', 'the mark follows the new party');
+  t.equal(
+    (await c2.doc.getDoc(ModelNameEnum.SalesInvoice, d.name!))
+      .memberTransaction,
+    'external',
+    'stored'
+  );
+  // ...and back to an official member: internal again.
+  await toParty(D);
+  await d.sync();
+  t.equal(d.memberTransaction, 'internal', 'and back');
+  // An owner's external sent with the change stays.
+  await toParty(A);
+  await d.set('memberTransaction', 'external');
+  await d.sync();
+  t.equal(d.memberTransaction, 'external', 'a mark sent with the change stays');
+  // A new date with the mark unchanged: set again for that day (A left).
+  await member(c2, 'leave', A, '2026-06-30');
+  await d.set('memberTransaction', 'internal');
+  await d.sync();
+  await d.set('date', parseCalendarDate('2026-07-01'));
+  await d.sync();
+  t.equal(d.memberTransaction, 'external', 'after A left: external');
+  // Internal sent for a non-member is still refused.
+  await d.set('memberTransaction', 'internal');
+  const r = await refusal(d.sync());
+  t.ok(/is not a member on 2026-07-01/.test(String(r?.message)), r?.message);
 });
 
 test('C2: another type’s invoice isn’t marked', async (t) => {
