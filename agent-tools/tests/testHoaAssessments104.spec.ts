@@ -630,6 +630,23 @@ test('PERIOD_LOCKED: a period on the lock date is skipped as a whole, still due'
     endDate: '2026-01-31',
     dueDays: 10,
   });
+  // verifier v2 S4: a period drafted, then discarded, then closed.
+  await write('create_assessment_schedule', {
+    name: 'Early',
+    item: 'Regular assessment',
+    basis: 'equal',
+    perUnit: '5',
+    frequency: 'monthly',
+    startDate: '2026-01-10',
+    endDate: '2026-01-10',
+    dueDays: 10,
+  });
+  const early = await write('draft_due_assessments', {
+    asOf: '2026-01-10',
+    schedules: ['Early'],
+  });
+  for (const d of early.documents)
+    await write('discard_draft', { schemaName: 'SalesInvoice', name: d.name });
   await setPeriodLock(fyo, {
     lockDate: '2026-01-31',
     approverId: 'human-1',
@@ -653,6 +670,60 @@ test('PERIOD_LOCKED: a period on the lock date is skipped as a whole, still due'
     list.schedules.find((x: Any) => x.name === 'Closed').dueAsOf,
     ['2026-01-31'],
     'still due: a skip is not a run'
+  );
+  const before = (await runsOf('Early')).length;
+  const redraft = await refusal('redraft_assessment_period', {
+    schedule: 'Early',
+    period: '2026-01-10',
+  });
+  t.deepEqual(
+    [
+      redraft?.code,
+      redraft?.reason,
+      redraft?.message,
+      (await runsOf('Early')).length,
+    ],
+    [
+      'BUSINESS_RULE_VIOLATION',
+      'PERIOD_LOCKED',
+      "January 2026 is in the closed period (the books are closed up to 2026-01-31), so it can't be drafted again. Reopen the period first. Nothing was drafted.",
+      before,
+    ],
+    'a redraft in a closed period is refused, nothing recorded (verifier v2 S4)'
+  );
+  const onLock = await refusal('redraft_assessment_period', {
+    schedule: 'Closed',
+    period: '2026-01-31',
+  });
+  t.equal(
+    onLock?.reason,
+    'PERIOD_LOCKED',
+    'on the lock date itself, refused first'
+  );
+});
+
+test('a period retried with nothing left to draft is not reported (verifier v2 S4)', async (t) => {
+  // An old whole-period skip recorded after every unit was drafted.
+  const doc = await fyo.doc.getDoc('AssessmentSchedule', 'Roof', {
+    skipDocumentCache: true,
+  });
+  await doc.append('runs', {
+    period: new Date(2026, 3, 1),
+    outcome: 'skipped',
+    code: 'PERIOD_LOCKED',
+    reason: 'an old skip',
+    by: AGENT,
+    at: new Date(),
+  });
+  await doc.sync();
+  const out = await write('draft_due_assessments', {
+    asOf: '2026-04-01',
+    schedules: ['Roof'],
+  });
+  t.deepEqual(
+    [out.periods, out.lines, out.batchReason],
+    [[], [], null],
+    'nothing drafted, nothing reported'
   );
 });
 

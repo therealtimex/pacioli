@@ -534,6 +534,15 @@ export async function draftAssessmentPeriod(
         decimals: DECIMALS,
         pesa: (v: string) => fyo.pesa(v),
       });
+      // verifier v2 S4: a period retried with nothing left to do (its units
+      // drafted before a whole-period skip) isn't reported each call.
+      if (
+        !options.again &&
+        work.kind === 'retryPeriod' &&
+        !plan.drafts.length &&
+        !plan.skips.length
+      )
+        return null;
       for (const x of plan.skips) skip(x.unit, x.code, x.message);
       for (const d of plan.drafts) {
         let name: string;
@@ -966,7 +975,7 @@ export const redraftAssessmentPeriodTool: WriteTool = {
   name: 'redraft_assessment_period',
   kind: 'write',
   description:
-    "#104 P3b: drafts a period again for every active unit, recorded with who asked (agentId) and why (reason), each unit's run keeping what it was. Refused while a draft from that period is still open (discard it first), for a period with a posted invoice (correct it with a credit note), and for a period never drafted (draft_due_assessments drafts it). A unit or period skipped for a reason needs no redraft: the next draft_due_assessments drafts it once the reason is fixed.",
+    "#104 P3b: drafts a period again for every active unit, recorded with who asked (agentId) and why (reason), each unit's run keeping what it was. Refused in a closed period (PERIOD_LOCKED, checked first), while a draft from that period is still open (discard it first), for a period with a posted invoice (correct it with a credit note), and for a period never drafted (draft_due_assessments drafts it). A unit or period skipped for a reason needs no redraft: the next draft_due_assessments drafts it once the reason is fixed.",
   input: redraftInput,
   async run(ctx, input: InferShape<typeof redraftInput.shape>, call) {
     const { fyo } = ctx;
@@ -979,6 +988,15 @@ export const redraftAssessmentPeriodTool: WriteTool = {
         { field: 'period' }
       );
     const label = periodLabel(input.period);
+    // verifier v2 S4: a closed period is refused first, before anything is
+    // recorded, so no whole-period skip is left behind.
+    const lockDate = await lockDateOf(fyo);
+    if (lockDate && input.period <= lockDate)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `${label} is in the closed period (the books are closed up to ${lockDate}), so it can't be drafted again. Reopen the period first. Nothing was drafted.`,
+        { field: 'period', reason: 'PERIOD_LOCKED' }
+      );
     const runs = (await loadRuns(fyo, r.name)).filter(
       (x) => x.period === input.period
     );
@@ -1044,7 +1062,7 @@ export const redraftAssessmentPeriodTool: WriteTool = {
         reason: input.reason,
         key: `${call.key}:redraft`,
       },
-      { again: true, lockDate: await lockDateOf(fyo), special }
+      { again: true, lockDate, special }
     ))!;
     const done = `${label} drafted again for ${plural(
       out.drafted.length,
