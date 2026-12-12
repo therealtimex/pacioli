@@ -316,6 +316,9 @@ function journalEntryContent(doc: Doc): PostingContent {
     referenceNumber: str(doc.referenceNumber),
     referenceDate: calendarDateString(doc.referenceDate),
     userRemark: str(doc.userRemark),
+    // Task en1: Pacioli's English copy of its remark, only when set, so
+    // every entry signed before keeps its hash.
+    ...(doc.remarkEn ? { remarkEn: str(doc.remarkEn) } : {}),
     // Pacioli (Spike 04 r2 item 10): a revaluation's basis, only when set.
     ...(doc.revaluationBasis
       ? { revaluationBasis: str(doc.revaluationBasis) }

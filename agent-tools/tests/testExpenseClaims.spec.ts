@@ -252,7 +252,7 @@ test('a claim: Dr each receipt / Cr the open advance', async (t) => {
   t.equal(claim.journalEntry.referenceNumber, 'CP-2026-07');
   t.equal(
     claim.journalEntry.userRemark,
-    'Expense claim CP-2026-07 (NV001 An): taxi to client; parking; meals with client',
+    'Đề nghị thanh toán chi phí CP-2026-07 (NV001 An): taxi to client; parking; meals with client',
     "the remark: the claim, the employee and each receipt's description"
   );
   t.deepEqual(claim.settled, { advance: '1850000', payable: '0' });
@@ -1569,7 +1569,7 @@ test('#96 a volunteer in Vietnamese books: 141 only when named', async (t) => {
   );
   t.equal(
     plain.journalEntry.userRemark,
-    `Volunteer expense claim TNV-2026-01 (${VOL}): nuoc uong (no receipt: mua o cho)`,
+    `Đề nghị thanh toán chi phí của tình nguyện viên TNV-2026-01 (${VOL}): nuoc uong (không có hóa đơn, chứng từ: mua o cho)`,
     'the remark says volunteer and why there is no receipt'
   );
 });

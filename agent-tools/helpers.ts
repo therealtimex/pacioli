@@ -359,6 +359,8 @@ export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
     referenceNumber: (doc.referenceNumber as string) || null,
     referenceDate: dateToISO(doc.referenceDate),
     userRemark: (doc.userRemark as string) || null,
+    // Task en1: Pacioli's English copy of its remark, only when set.
+    ...(doc.remarkEn ? { remarkEn: doc.remarkEn as string } : {}),
     accounts: ((doc.accounts as Doc[]) ?? []).map((row) => ({
       account: row.account as string,
       debit: moneyToString(row.debit),

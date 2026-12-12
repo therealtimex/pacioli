@@ -8,13 +8,18 @@
  * why; the 80% paid during the year; what to look at. Read-only.
  */
 import { computed } from 'vue';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { amt, day, today } from '../lib/format';
 import { formatAmount } from '../lib/money';
+import { RouterLink } from 'vue-router';
+import { exemptionIssueWords } from '../lib/citQuarters';
+import { referenceLink } from '../lib/views';
 import {
+  aroundList,
   appendixCode,
   incomeStatementOf,
   interestCapView,
+  LIST_MARK,
   notFilledGroups,
   type CitReturn,
   type CitReturnIndicator,
@@ -112,6 +117,14 @@ function issueWords(i: CitReturnIssue) {
       year: props.ret.year,
       date: day(`${props.ret.year + 1}-03-31`),
     });
+  const exempt = exemptionIssueWords(
+    i.code,
+    props.ret.year,
+    props.ret.exemption,
+    t,
+    money
+  );
+  if (exempt) return exempt;
   const key = `citQuarters.issue.${i.code}`;
   const w = t(key);
   return w === key ? i.message : w;
@@ -126,6 +139,26 @@ const cap = computed(() =>
 );
 const capRowLabel = (r: { key: string | null; label: string }) =>
   r.key ? t(r.key) : r.label;
+/**
+ * Task pw1 (fx111 Product/UX S4-1): the left-out note names each entry,
+ * linked to its page: "(2 entries: JV-1006, JV-1008)".
+ */
+const exchangeNote = computed(() => {
+  if (!cap.value?.exchangeEntries) return null;
+  const n = cap.value.exchangeEntries;
+  const around = aroundList(
+    tn('citReturn.cap.exchangeLeftOut', n, { list: LIST_MARK })
+  );
+  return around
+    ? { before: around[0], after: around[1] }
+    : {
+        before: tn('citReturn.cap.exchangeLeftOut', n, {
+          list: cap.value.exchangeEntryNames.join(', '),
+        }),
+        after: null,
+      };
+});
+const entryLink = (name: string) => referenceLink('JournalEntry', name);
 </script>
 
 <template>
@@ -314,8 +347,17 @@ const capRowLabel = (r: { key: string | null; label: string }) =>
       >
         <table class="tbl tbl-statement" data-test="cit-return-cap-rows">
           <tbody>
-            <tr v-for="r in cap.rows" :key="r.id" :data-row="r.id">
-              <th scope="row" class="th-row font-normal">
+            <tr
+              v-for="r in cap.rows"
+              :key="r.id"
+              :data-row="r.id"
+              :data-sub="r.sub ? 'true' : undefined"
+            >
+              <th
+                scope="row"
+                class="th-row font-normal"
+                :class="r.sub ? 'pl-4 text-xs text-text-muted' : ''"
+              >
                 {{ capRowLabel(r)
                 }}<span
                   v-if="r.accounts?.length"
@@ -331,7 +373,11 @@ const capRowLabel = (r: { key: string | null; label: string }) =>
                   >{{ t('citReturn.cap.incomeNone') }}</span
                 >
               </th>
-              <td class="num whitespace-nowrap" data-test="value">
+              <td
+                class="num whitespace-nowrap"
+                :class="r.sub ? 'text-xs text-text-muted' : ''"
+                data-test="value"
+              >
                 {{ money(r.value) }}
               </td>
             </tr>
@@ -344,6 +390,30 @@ const capRowLabel = (r: { key: string | null; label: string }) =>
             >{{ t('citReturn.cap.baseZero') }}{{ ' ' }}</template
           >{{ t('citReturn.cap.over', { over: money(cap.over) }) }}</template
         ><template v-else>{{ t('citReturn.cap.within') }}</template>
+      </p>
+      <p
+        v-if="exchangeNote"
+        class="text-sm"
+        data-test="cit-return-cap-exchange"
+      >
+        <!-- A real space before each name (testDesign), the comma after
+             the one before. -->
+        <template v-if="exchangeNote.after === null">{{
+          exchangeNote.before
+        }}</template>
+        <template v-else
+          >{{ exchangeNote.before.trimEnd() }}{{ ' '
+          }}<template v-for="(name, at) in cap.exchangeEntryNames" :key="name"
+            ><template v-if="at">,{{ ' ' }}</template
+            ><RouterLink
+              v-if="entryLink(name)"
+              :to="entryLink(name)!"
+              class="link whitespace-nowrap"
+              data-test="cit-return-cap-exchange-entry"
+              >{{ name }}</RouterLink
+            ><template v-else>{{ name }}</template></template
+          >{{ exchangeNote.after }}</template
+        >
       </p>
     </section>
 
