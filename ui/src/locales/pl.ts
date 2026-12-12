@@ -6915,6 +6915,12 @@ export default language({
       'Nie zostanie zaksięgowany: agent go usunie.',
     'dist.fact.posted':
       'podział za rok {year} jest już zaksięgowany ({entries})',
+    'dist.approval.staleApproved':
+      'Ten podział dochodu nie zgadza się już z księgami: {fact}.',
+    'dist.approval.stalePostedApproved':
+      'Podział za rok {year} jest już zaksięgowany ({entries}).',
+    'dist.approval.staleRefusedApproved':
+      'Ten szkic nie pasuje już do roku: {reason}',
     'coop.refusal.nothingSaved':
       'Niczego nie zapisano.',
     'coop.refusal.NOT_A_COOPERATIVE':

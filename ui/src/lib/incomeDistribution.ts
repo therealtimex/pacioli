@@ -348,6 +348,11 @@ export function approvalStaleWords(
   day: (v: string) => string
 ): {
   text: string;
+  /**
+   * task g113 (d113 FU 9): the same once approved, without "so it can't
+   * be approved" (it was, before the books moved).
+   */
+  textApproved: string;
   en: boolean;
   /** While it waits: reject it. */
   wayOut: string;
@@ -359,6 +364,10 @@ export function approvalStaleWords(
   if (fact.what === 'posted')
     return {
       text: t('dist.approval.stalePosted', {
+        year: stale.fiscalYear,
+        entries: fact.entries.join(', '),
+      }),
+      textApproved: t('dist.approval.stalePostedApproved', {
         year: stale.fiscalYear,
         entries: fact.entries.join(', '),
       }),
@@ -378,6 +387,9 @@ export function approvalStaleWords(
     );
     return {
       text: t('dist.approval.staleRefused', { reason: r.text }),
+      textApproved: t('dist.approval.staleRefusedApproved', {
+        reason: r.text,
+      }),
       en: r.en,
       wayOut: t('dist.approval.wayOutDiscard'),
       wayOutApproved: t('dist.approval.wayOutApprovedDiscard'),
@@ -386,6 +398,9 @@ export function approvalStaleWords(
   }
   return {
     text: t('dist.approval.stale', {
+      fact: staleFactWords(fact, t, money),
+    }),
+    textApproved: t('dist.approval.staleApproved', {
       fact: staleFactWords(fact, t, money),
     }),
     en: false,

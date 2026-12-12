@@ -213,7 +213,9 @@ const diffAccount = computed(() =>
   >
     <strong>{{ t('dist.approval.title') }}</strong>
     {{ ' '
-    }}<span :lang="distStale.en ? 'en' : undefined">{{ distStale.text }}</span>
+    }}<span :lang="distStale.en ? 'en' : undefined">{{
+      approval.status === 'approved' ? distStale.textApproved : distStale.text
+    }}</span>
     <!-- Product/UX d113-2 S3-1: a viewer can't reject: the facts only.
          task g113 (d113 FU 9): once approved, that it won't post and the
          way out; the newer draft's link only beside its sentence. -->

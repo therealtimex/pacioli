@@ -1112,6 +1112,30 @@ test('g5. FU 9: approved and stale: it won’t post, the way out, the newer draf
             owner ? 'owner' : 'viewer'
           }`;
           t.equal(way ? textOf(way) : null, owner ? want : null, label);
+          const all = textOf(c.byTest('distribution-stale')!);
+          const fact = translate(
+            lang,
+            status === 'approved'
+              ? 'dist.approval.staleApproved'
+              : 'dist.approval.stale',
+            {
+              fact: translate(lang, 'dist.fact.share', {
+                name: moved.fact.name,
+                now: '4.120.000',
+                was: '4.000.000',
+              }),
+            }
+          );
+          t.ok(
+            all.includes(fact.slice(0, 20)) &&
+              (status === 'approved') ===
+                !all.includes(
+                  translate(lang, 'dist.approval.stale', {
+                    fact: '\u0001',
+                  }).split('\u0001')[1]
+                ),
+            `${label}: approved: no "can’t be approved"`
+          );
           t.equal(
             !!c.byTest('distribution-replaced-link'),
             owner && replaced,

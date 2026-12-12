@@ -6708,6 +6708,12 @@ export default language({
       'It won’t post: the agent discards it.',
     'dist.fact.posted':
       '{year}’s distribution is already posted ({entries})',
+    'dist.approval.staleApproved':
+      'This income distribution no longer matches the books: {fact}.',
+    'dist.approval.stalePostedApproved':
+      '{year}’s distribution is already posted ({entries}).',
+    'dist.approval.staleRefusedApproved':
+      'This draft no longer fits the year: {reason}',
     'coop.refusal.nothingSaved':
       'Nothing was saved.',
     'coop.refusal.NOT_A_COOPERATIVE':

@@ -6618,6 +6618,12 @@ export default language({
       'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp.',
     'dist.fact.posted':
       'phân phối năm {year} đã được ghi sổ ({entries})',
+    'dist.approval.staleApproved':
+      'Bản phân phối thu nhập này không còn khớp với sổ sách: {fact}.',
+    'dist.approval.stalePostedApproved':
+      'Phân phối năm {year} đã được ghi sổ ({entries}).',
+    'dist.approval.staleRefusedApproved':
+      'Bản nháp này không còn phù hợp với năm: {reason}',
     'coop.refusal.nothingSaved':
       'Chưa lưu gì.',
     'coop.refusal.NOT_A_COOPERATIVE':
