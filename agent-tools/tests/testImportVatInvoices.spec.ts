@@ -919,4 +919,58 @@ test('#81: a rejected import total keeps its discarded invoice number', async (t
   t.equal(row.discarded.reason, out.refused[0].message, 'the source-total mismatch is explained in its own words');
 });
 
+test('vat-list: damaged identifiers stop both imports before drafting', async (t) => {
+  const header =
+    'Ký hiệu,Số hóa đơn,Ngày lập,MST,Tên,Tổng tiền chưa thuế,Tổng tiền thuế';
+  const content = [
+    header,
+    'C26TST,1,01/09/2026,9900000777,Test,100,10',
+    'C26TST,A2,02/09/2026,9900000777,Test,200,20',
+    ',3,03/09/2026,9900000777,Test,300,30',
+    'C26TST,,04/09/2026,9900000777,Test,400,40',
+    header,
+    'Tổng,,,,,1000,100',
+    'Người ký,,05/09/2026',
+  ].join('\n');
+  const parsed = parseVatList(parseCsv(content));
+  t.deepEqual(parsed.badRows, [
+    { row: 3, message: 'number "A2" is not an invoice number' },
+    { row: 4, message: 'the series is empty' },
+    { row: 5, message: 'the number is empty' },
+  ]);
+  const counts = () =>
+    Promise.all(
+      ['SalesInvoice', 'PurchaseInvoice', 'Party'].map(
+        async (name) =>
+          (await fyo.db.getAllRaw(name, { fields: ['name'] })).length
+      )
+    );
+  const before = await counts();
+  for (const tool of ['import_purchase_invoices', 'import_sales_invoices']) {
+    for (const dryRun of [true, false]) {
+      try {
+        await run(tool, {
+          ...who,
+          idempotencyKey: k('bad-list'),
+          layout: 'vat-list',
+          account: tool === 'import_purchase_invoices' ? '64227' : '5113-05',
+          content,
+          dryRun,
+        });
+        t.fail(tool + ' accepted a partial list');
+      } catch (error) {
+        t.ok(
+          error instanceof AgentToolError && error.code === 'VALIDATION_ERROR'
+        );
+        t.equal(
+          (error as Error).message,
+          "content: 3 rows can't be read, so nothing was drafted: " +
+            'row 3: number "A2" is not an invoice number; row 4: the series is empty; row 5: the number is empty'
+        );
+      }
+    }
+  }
+  t.deepEqual(await counts(), before, 'no invoices or parties created');
+});
+
 closeTestFyo(fyo, __filename);
