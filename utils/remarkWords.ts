@@ -58,7 +58,7 @@ export const REMARK_WORDS = {
         fromAdvance ? `; trừ vào tạm ứng ${fromAdvance}` : ''
       }; còn phải trả ${toPay}`,
     pl: (collected: string, fromAdvance: string | null, toPay: string) =>
-      `; minus pobrane: ${collected}${
+      `; pomniejszone o pobraną gotówkę: ${collected}${
         fromAdvance ? `; z zaliczki ${fromAdvance}` : ''
       }; do zapłaty ${toPay}`,
   } as Words<
@@ -245,7 +245,7 @@ export const REMARK_WORDS = {
 
   /** A12 the micro opening, when the agent gives no remark. */
   microOpening: {
-    vi: 'Số dư đầu kỳ từ sổ theo Thông tư 132 (Thông tư 58, Điều 11 khoản 1). Bản xem trước: các tài khoản nhận số dư này cần hỏi kế toán của bạn.',
+    vi: 'Số dư đầu kỳ từ sổ theo Thông tư 132 (Thông tư 58, Điều 11 khoản 1). Bản xem trước: hãy hỏi kế toán của bạn nên ghi các số dư này vào tài khoản nào.',
     pl: 'Bilans otwarcia z sald według okólnika 132 (okólnik 58, art. 11 ust. 1). Podgląd: na jakich kontach otworzyć te salda, ustal z księgowym.',
   } as Words<string>,
 
@@ -428,7 +428,7 @@ export const REMARK_WORDS = {
     vi: (month: string, n: number) =>
       `Phân bổ tháng ${month} (${n} lịch phân bổ)`,
     pl: (month: string, n: number) =>
-      `Rozliczenia za ${month} (harmonogramy: ${n})`,
+      `Rozliczenia międzyokresowe za ${month} (harmonogramy: ${n})`,
   } as Words<(month: string, n: number) => string>,
 
   /** B2 the month's depreciation. */
@@ -487,9 +487,9 @@ export const REMARK_WORDS = {
   /** B7 the year-end close to retained earnings (the VN close is vi already). */
   yearEndClose: {
     vi: (from: string, to: string, retained: string) =>
-      `Kết chuyển các tài khoản doanh thu và chi phí ${from}..${to} sang ${retained}`,
+      `Kết chuyển các tài khoản doanh thu và chi phí từ ${from} đến ${to} sang ${retained}`,
     pl: (from: string, to: string, retained: string) =>
-      `Zamknięcie kont przychodów i kosztów za ${from}..${to} na ${retained}`,
+      `Zamknięcie kont przychodów i kosztów od ${from} do ${to} na ${retained}`,
   } as Words<(from: string, to: string, retained: string) => string>,
 
   /** B6 a bank line with no description. */
