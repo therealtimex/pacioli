@@ -108,6 +108,11 @@ import {
   draftPartnerContributionTool,
   draftPartnerDistributionTool,
 } from './tools/partnerDrafts';
+import {
+  draftGrantPaymentTool,
+  draftGrantReductionTool,
+  draftGrantTool,
+} from './tools/grantDrafts';
 import { setEInvoiceSettingsTool } from './tools/einvoiceSettings';
 import {
   getHouseholdTaxStatusTool,
@@ -580,6 +585,10 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     draftPartnerContributionTool,
     draftPartnerDistributionTool,
     draftGuaranteedPaymentTool,
+    // #105 105-2b (core-dev): a private foundation's grant drafts.
+    draftGrantTool,
+    draftGrantPaymentTool,
+    draftGrantReductionTool,
     // #102 part 1: the Form 1120 summary (preview).
     getForm1120Summary,
     // #101 part 2: the Form 1120-S summary and K-1s (preview).

@@ -18,7 +18,11 @@ export type GrantErrorCode =
   // core-verify r114.
   | 'GRANT_ENTRY_TAKEN'
   | 'GRANT_COMMITMENT_IN_USE'
-  | 'GRANT_COMMITMENT_DATE';
+  | 'GRANT_COMMITMENT_DATE'
+  // 105-2b (Product/UX words-105-2b; core-verify r115).
+  | 'GRANT_COMMITMENT_NOT_POSTED'
+  | 'GRANT_RECORDED_REDUCTION'
+  | 'GRANT_IN_USE';
 
 export class GrantError extends ValidationError {
   code: GrantErrorCode;
