@@ -584,6 +584,7 @@ export default language({
     'flag.unbalanced': 'Sumy się nie bilansują',
     'flag.unbalancedDocs': 'Niezbilansowany dokument',
     'flag.integrity': 'Problem z integralnością',
+    'flag.vatWrongSide': 'Zły szablon VAT',
 
     'batch.title': 'Pakiet {id}',
     'batch.action':
@@ -907,6 +908,13 @@ export default language({
     'block.pricingDrift':
       'cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby',
     'block.closingStale': 'zamknięcie roku jest nieaktualne',
+    'block.vatWrongSide': 'Wiersz ma szablon VAT drugiej strony (opisane powyżej).',
+    'vatSide.sales': 'Podatek w wierszu {line} to {tax}, szablon zakupowy (VAT naliczony, 1331). Faktura sprzedaży wymaga {takes}.',
+    'vatSide.salesNoVat': 'Podatek w wierszu {line} to {tax}, szablon zakupowy. Faktura sprzedaży wymaga {takes}.',
+    'vatSide.purchase': 'Podatek w wierszu {line} to {tax}, szablon sprzedażowy (VAT należny, 33311). Faktura zakupu wymaga {takes}.',
+    'vatSide.purchaseNoVat': 'Podatek w wierszu {line} to {tax}, szablon sprzedażowy. Faktura zakupu wymaga {takes}.',
+    'vatSide.wayOut': 'Odrzuć ją, a agent przygotuje ją ponownie z {takes}.',
+    'vatSide.wayOutApproved': 'Zatwierdzono ją, zanim Pacioli sprawdzał stronę szablonu VAT, więc nie można jej zaksięgować. Poproś agenta o zmianę wiersza {line} na {takes} i ponowną prośbę o zatwierdzenie; to zatwierdzenie będzie wtedy oznaczone „Zmienione od wniosku”.',
 
     // Read-only views (WP5)
     'nav.home': 'Start',

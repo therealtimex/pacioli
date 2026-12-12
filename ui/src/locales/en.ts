@@ -534,6 +534,7 @@ export default language({
     'flag.unbalanced': 'Totals do not balance',
     'flag.unbalancedDocs': 'Unbalanced document',
     'flag.integrity': 'Integrity problem',
+    'flag.vatWrongSide': 'Wrong VAT template',
 
     'batch.title': 'Batch {id}',
     'batch.action':
@@ -859,6 +860,13 @@ export default language({
     'block.pricingDrift':
       'its pricing or loyalty redemption changed since the request',
     'block.closingStale': 'the year-end close is out of date',
+    'block.vatWrongSide': 'A line has the other side’s VAT template (said above).',
+    'vatSide.sales': 'Line {line}’s tax is {tax}, the purchase template (input VAT, 1331). A sales invoice takes {takes}.',
+    'vatSide.salesNoVat': 'Line {line}’s tax is {tax}, the purchase template. A sales invoice takes {takes}.',
+    'vatSide.purchase': 'Line {line}’s tax is {tax}, the sales template (output VAT, 33311). A purchase invoice takes {takes}.',
+    'vatSide.purchaseNoVat': 'Line {line}’s tax is {tax}, the sales template. A purchase invoice takes {takes}.',
+    'vatSide.wayOut': 'Reject it, and your agent drafts it again with {takes}.',
+    'vatSide.wayOutApproved': 'It was approved before Pacioli checked the template’s side, so it can’t post. Ask your agent to change line {line} to {takes} and ask you again; this approval then shows “Changed since request”.',
 
     // Read-only views (WP5)
     'nav.home': 'Home',

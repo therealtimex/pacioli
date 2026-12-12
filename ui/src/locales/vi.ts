@@ -520,6 +520,7 @@ export default language({
     'flag.unbalanced': 'Tổng không cân',
     'flag.unbalancedDocs': 'Có chứng từ không cân',
     'flag.integrity': 'Lỗi toàn vẹn',
+    'flag.vatWrongSide': 'Sai mẫu thuế GTGT',
 
     'batch.title': 'Lô {id}',
     'batch.action':
@@ -839,6 +840,13 @@ export default language({
     'block.pricingDrift':
       'giá hoặc phần đổi điểm thưởng đã thay đổi kể từ khi yêu cầu',
     'block.closingStale': 'bút toán kết chuyển cuối năm đã lỗi thời',
+    'block.vatWrongSide': 'Một dòng dùng mẫu thuế GTGT của chiều ngược lại (xem phía trên).',
+    'vatSide.sales': 'Thuế của dòng {line} là {tax}, mẫu dùng cho mua vào (thuế GTGT đầu vào, 1331). Hóa đơn bán ra dùng {takes}.',
+    'vatSide.salesNoVat': 'Thuế của dòng {line} là {tax}, mẫu dùng cho mua vào. Hóa đơn bán ra dùng {takes}.',
+    'vatSide.purchase': 'Thuế của dòng {line} là {tax}, mẫu dùng cho bán ra (thuế GTGT đầu ra, 33311). Hóa đơn mua vào dùng {takes}.',
+    'vatSide.purchaseNoVat': 'Thuế của dòng {line} là {tax}, mẫu dùng cho bán ra. Hóa đơn mua vào dùng {takes}.',
+    'vatSide.wayOut': 'Hãy từ chối, và agent của bạn sẽ lập lại với {takes}.',
+    'vatSide.wayOutApproved': 'Yêu cầu này được duyệt trước khi Pacioli kiểm tra chiều của mẫu thuế, nên không thể ghi sổ. Hãy nhờ agent của bạn đổi dòng {line} sang {takes} rồi gửi lại yêu cầu duyệt; khi đó yêu cầu này sẽ hiện “Đã thay đổi sau yêu cầu”.',
 
     // Read-only views (WP5)
     'nav.home': 'Tổng quan',

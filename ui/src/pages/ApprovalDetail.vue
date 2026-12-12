@@ -31,6 +31,7 @@ import {
 } from '../lib/ownDraft';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
+import { vatSideOwnerWords } from '../lib/vatSide';
 import Badge from '../components/ui/Badge.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import Card from '../components/ui/Card.vue';
@@ -165,6 +166,17 @@ const mismatch = computed(() => {
 });
 const imbalance = computed(() => (approval.value ? approvalImbalance(approval.value) : null));
 const blockers = computed(() => (approval.value ? approvalApproveBlockers(approval.value) : []));
+/** core2 r183: an older draft on the other side's VAT template, in words. */
+const vatSideWords = computed(() =>
+  approval.value?.vatWrongSide
+    ? vatSideOwnerWords(
+        approval.value.vatWrongSide,
+        approval.value.schemaName,
+        approval.value.status,
+        t
+      )
+    : ''
+);
 
 async function decided(wasReplayed: boolean) {
   await load();
@@ -418,6 +430,15 @@ usePageTitle(() =>
            postsToDisabled, as on a batch (r45): before Post or the
            decision, by its effective state; Post stays. -->
       <PostsToDisabled :record="approval" :items="approval.postsToDisabled" />
+      <!-- core2 r183 (Product/UX words-core2-r183, words-vatws): an older
+           draft on the other side's VAT template: what's wrong and the way
+           out, in the reader's words; Approve is withheld (blockers). -->
+      <Alert
+        v-if="approval.vatWrongSide"
+        tone="error"
+        data-test="vat-wrong-side"
+        >{{ vatSideWords }}</Alert
+      >
       <!-- r39: approved, never used: it authorises nothing now. -->
       <Alert v-if="unused" tone="info" data-test="unused">
         {{ t(unused.key, { document: unusedDoc, by: unused.by ?? '' }) }}
@@ -512,7 +533,11 @@ usePageTitle(() =>
                r185 (Product/UX's v0.4.16 check): an out-of-date close
                can't be approved, so no "Approving posts …" line. -->
           <p
-            v-if="approval.action !== 'cancel' && !approvalOutOfDate(approval)"
+            v-if="
+              approval.action !== 'cancel' &&
+              !approvalOutOfDate(approval) &&
+              !approval.vatWrongSide
+            "
             class="font-medium"
             data-test="approving-posts"
           >
