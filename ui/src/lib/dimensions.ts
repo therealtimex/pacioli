@@ -131,6 +131,9 @@ export const DIMENSION_REFUSALS: Record<string, string> = {
   PROJECT_CLOSED: 'dims.refused.projectClosed',
   PROJECT_DISABLED: 'dims.refused.projectDisabled',
   DIMENSION_ON_BALANCE_SHEET: 'dims.refused.balanceSheet',
+  // issue 104 P2 (core2 r178): an association's reserve spending names its
+  // component (the project field, labelled Component on that chart).
+  COMPONENT_REQUIRED: 'dims.refused.componentRequired',
   DIMENSION_IN_USE: 'dims.refused.inUse',
   // Lead r88 (core-dev-2's r86, a8885085): no such centre or project; an
   // item's or account's default centre that's unknown, a group or disabled.

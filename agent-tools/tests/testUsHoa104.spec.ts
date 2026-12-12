@@ -232,6 +232,8 @@ test('classification by number: nothing unclassified, 1400 investing', async (t)
 });
 
 test('a month: assessments, a reserve transfer and interest, spending; posted', async (t) => {
+  // #104 P2: spending from the reserve names its component (a project).
+  await fyo.doc.getNewDoc('Project', { name: 'Roof replacement' }).sync();
   const je = async (date: string, ref: string, lines: Any[]) =>
     (
       await write('create_draft_journal_entry', {
@@ -269,7 +271,7 @@ test('a month: assessments, a reserve transfer and interest, spending; posted', 
       { account: bank, credit: '3000' },
     ]),
     await je('2026-06-20', 'ROOF-06', [
-      { account: acc('7000'), debit: '500' },
+      { account: acc('7000'), debit: '500', project: 'Roof replacement' },
       { account: reserve, credit: '500' },
     ]),
   ];

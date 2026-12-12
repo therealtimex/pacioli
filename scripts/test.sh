@@ -162,10 +162,11 @@
 # testUsHoa104 (#104 P0, the HOA type and chart, core r132); 436 with
 # testHoaFunds104 (#104 P1a, funds, core r133); 437 with
 # testUiR181 (#105, the private foundation on Settings, ui r181); 438 with
-# testHoaUnits104 (#104 P3a, units and unit owners, core r134).
+# testHoaUnits104 (#104 P3a, units and unit owners, core r134); 439 with
+# testHoaReserve178 (#104 P2, the reserve's components and fund transfers, core2 r178).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=438
+MIN_SPEC_FILES=439
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

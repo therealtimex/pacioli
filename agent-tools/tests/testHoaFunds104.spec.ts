@@ -151,8 +151,10 @@ test('setup seeds the two funds; accounts take their fund up the tree', async (t
 });
 
 test('a roof paid from operating cash: the posting balances within each fund', async (t) => {
+  // #104 P2: spending from the reserve names its component (a project).
+  await fyo.doc.getNewDoc('Project', { name: 'Roof replacement' }).sync();
   const roof = await je('2026-03-10', 'ROOF-PATCH', [
-    { account: acc('7000'), debit: '1800' },
+    { account: acc('7000'), debit: '1800', project: 'Roof replacement' },
     { account: acc('1021'), credit: '1800' },
   ]);
   const doc = await fyo.doc.getDoc('JournalEntry', roof);
