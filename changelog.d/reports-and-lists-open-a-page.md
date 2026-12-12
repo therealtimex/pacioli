@@ -1,0 +1,3 @@
+### Changed
+
+- **Reports and Lists each open a page that lists them, and every menu item has an icon** (Refs #77). In the menu, Reports and Lists are now one item each: choosing one opens a page with its reports or lists under short headings (statements, ledgers and books, tax returns and forms and so on), each with one line on what it shows, in place of a long list under the item. The page lists exactly what the menu used to for your company, and the item stays marked while you are on any of them. Each item in the menu has its icon, from the same set as the rest of the app; Sales, Purchases, Stock, Till and Month end still list their pages under them.

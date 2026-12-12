@@ -5,18 +5,23 @@
  * sections in their groups (Trading, Books, Manage; lib/nav NAV_GROUPS). A
  * section with pages links to its first page; while one of its pages is
  * open, its pages show under it (`subnav`). A cashier sees the till only.
+ * G3 S6: each item has its icon (D1, Phosphor); Reports and Lists open a
+ * page of their own that lists their pages (D3), so nothing shows under
+ * them and they are the current item on each of their pages.
  */
 import { computed } from 'vue';
 import { session, t } from '../lib/session';
 import { useNav } from '../lib/nav';
 import { waiting, waitingShown } from '../lib/waiting';
 import Badge from './ui/Badge.vue';
+import Icon from './ui/Icon.vue';
 
 /** S4 9: the sidebar's and the panel's lists each have their own ids. */
 const props = withDefaults(defineProps<{ idPrefix?: string }>(), {
   idPrefix: 'nav',
 });
-const { openGroup, shown, within, active, top, sectionGroups } = useNav();
+const { openGroup, shown, within, active, current, top, sectionGroups } =
+  useNav();
 const groupId = (key: string) =>
   `${props.idPrefix}-${key.replace(/[^A-Za-z0-9-]/g, '-')}`;
 /**
@@ -38,7 +43,9 @@ const count = computed(() =>
           :class="{ 'nav-link-active': active(g) }"
           :aria-current="active(g) ? 'page' : undefined"
           :data-nav="g.key"
-          ><span class="nav-label">{{ t(g.key) }}</span
+          ><Icon v-if="g.icon" :name="g.icon" class="nav-icon" /><span
+            class="nav-label"
+            >{{ t(g.key) }}</span
           ><template v-if="g.key === 'nav.approvals' && count !== null"
             ><Badge
               variant="info"
@@ -68,15 +75,18 @@ const count = computed(() =>
             :to="g.to"
             class="nav-link"
             :class="{
-              'nav-link-active': active(g) && !g.children,
-              'nav-link-open': active(g) && g.children,
+              'nav-link-active': current(g),
+              'nav-link-open': active(g) && !current(g),
             }"
-            :aria-current="active(g) && !g.children ? 'page' : undefined"
+            :aria-current="current(g)"
             :data-nav="g.key"
-            >{{ t(g.key) }}</router-link
+            ><Icon v-if="g.icon" :name="g.icon" class="nav-icon" /><span
+              class="nav-label"
+              >{{ t(g.key) }}</span
+            ></router-link
           >
           <ul
-            v-if="g.children && openGroup === g"
+            v-if="g.children && !g.page && openGroup === g"
             class="side-list side-sub"
             :aria-label="t(g.key)"
             role="group"
@@ -120,7 +130,7 @@ const count = computed(() =>
   color: var(--color-text-muted);
 }
 .side-sub {
-  margin: 0.125rem 0 0.25rem 0.75rem;
+  margin: 0.125rem 0 0.25rem 1.25rem;
   padding-left: 0.5rem;
   border-left: 1px solid var(--color-border);
 }
@@ -132,11 +142,15 @@ const count = computed(() =>
   color: var(--color-text-muted);
   text-decoration: none;
 }
-/* Approvals and its count on one line, the count at the end. */
-.nav-link[data-nav='nav.approvals'] {
+/* A section: its icon, then its name (and Approvals' count at the end). */
+.nav-link[data-nav] {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+}
+.nav-link .nav-icon {
+  width: 1.125rem;
+  height: 1.125rem;
 }
 .nav-label {
   min-width: 0;

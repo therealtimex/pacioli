@@ -909,8 +909,10 @@ test('ui r149 4c: the menu keeps Statutory forms for a household while an earlie
     },
   });
   const linkShown = async () => {
-    const n = await mountPage(path.join(src, 'components/NavBar.vue'), {
-      route: '/tb',
+    const n = await mountPage(path.join(src, 'components/SectionPage.vue'), {
+      // G3 S6: Reports' links are on its own page.
+      route: '/reports',
+      props: { section: 'nav.reports' },
       mocks: apiMocks({ view: async () => ({}) }),
     });
     const shown = allNodes(n.root).some(

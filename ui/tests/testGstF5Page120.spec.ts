@@ -1325,8 +1325,10 @@ test('issue 120 SG7 7: Print is the browser’s, of the return only; the CSV fro
 test('issue 120 SG7 8: Reports → the GST F5 return, for a Singapore company only; a viewer reads it', async (t) => {
   const navFor = async (country: string) => {
     asOwner('en', country);
-    const n = await mountPage(path.join(src, 'components/NavBar.vue'), {
-      route: '/tb',
+    const n = await mountPage(path.join(src, 'components/SectionPage.vue'), {
+      // G3 S6: Reports' links are on its own page.
+      route: '/reports',
+      props: { section: 'nav.reports' },
       mocks: mocks(() => ({})),
     });
     const hrefs = allNodes(n.root)
@@ -1335,8 +1337,13 @@ test('issue 120 SG7 8: Reports → the GST F5 return, for a Singapore company on
     const link = allNodes(n.root).find(
       (x) => x.tag === 'a' && x.props.href === '/gst-f5-return'
     );
+    // G3 S6: the link's name; its line on what the page shows follows it.
+    const nameOf = (a: TestNode) =>
+      allNodes(a).find((x) =>
+        String(x.props.class ?? '').includes('section-link-name')
+      );
     const out = {
-      text: link ? flat(link) : null,
+      text: link ? flat(nameOf(link)) : null,
       afterVat:
         hrefs.indexOf('/vat') >= 0 &&
         hrefs.indexOf('/gst-f5-return') === hrefs.indexOf('/vat') + 1,

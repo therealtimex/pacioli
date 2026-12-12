@@ -68,6 +68,24 @@ Every light text pair is now 4.65:1 or more. Dark mode keeps RealTimeX's values,
 | Neutral information                            | info                    | "The agent posts it next", a draft document, a new UI version                                                      |
 | Superseded, cancelled                          | neutral (default badge) | Badges                                                                                                             |
 
+## Notices
+
+A message that asks something of the owner has one of three levels. `Notice` picks the level and `Alert` stays the box.
+
+- **Stop** (`level="stop"`): the owner can't go on, or data is at risk. It leads the page, directly under the page's header, with the one action that fixes it. **At most one stop per page.** Alert's error tone, announced.
+- **Attention** (`level="attention"`): something to do soon. It sits at the item it concerns, in its card or section, never at the top of the page. Alert's warn tone, announced.
+- **Note** (`level="note"`): a fact that explains what is shown, beside it. One muted line with the info icon and no box. Plain text, not announced.
+
+Each takes one action (the `action` slot): a link or a button. A result the owner didn't ask about ("Posted 3 of 3") is still an `Alert` in the `ok` or `info` tone.
+
+## Icons
+
+Icons are Phosphor Icons 2.1.1, regular weight, the set RealTimeX uses (MIT License; the notice is in `NOTICE`). An icon always sits beside a word and is hidden from screen readers: one per menu section, plus a few for states and actions.
+
+- `Icon` takes Phosphor's name (`name="house"`). The older names `spinner` (circle-notch), `agent` (robot) and `calendar` (calendar-blank) still work.
+- No icon package is installed. `ui/src/components/ui/icons/phosphor.ts` holds the path data of the icons Pacioli uses, with Phosphor's MIT notice.
+- To add an icon, add its Phosphor name to `NAMES` in `ui/scripts/icons.mjs` and run `node ui/scripts/icons.mjs <dir>`, where `<dir>` is `@phosphor-icons/core` 2.1.1 unpacked (`npm pack @phosphor-icons/core@2.1.1`). It's run by hand, never in CI; the tests check that every name in use is there.
+
 ## Roles
 
 RealTimeX's design has no role colours. Pacioli adds two, built from RealTimeX's values (see Gaps), and keeps them apart from the state colours. Role says who acts; state says what happened.
@@ -86,6 +104,7 @@ All are in `ui/src/components/ui/`. They write their own CSS from the tokens.
 | `Button`                                               | Every action                                                                                                               | Variants: `primary` (default), `destructive` (Reject), `outline` (secondary actions), `secondary`, `ghost` (sign-out), `link`. Sizes: `default` 40 px, `sm` 36, `lg` 44, `icon`. `loading` disables it and shows a spinner. `to` makes a router link that looks like a button.                                                                                            |
 | `Badge`                                                | A state or a role in a line                                                                                                | Variants: `default`, `outline`, `info`, `success`, `warning`, `danger`, `human`, `agent`; `dashed`. `StatusBadge` and `DeciderLabel` build on it.                                                                                                                                                                                                                         |
 | `Alert`                                                | A message about the page                                                                                                   | Tones: `error`, `warn` (announced, `role=alert`), `info`, `ok` (`role=status`), each with its icon.                                                                                                                                                                                                                                                                       |
+| `Notice`                                               | A message that asks something of the owner, at its level                                                                   | `level`: `stop`, `attention` or `note` (Notices, above), a bold `title`, and the `action` slot for the one link or button. Built on Alert.                                                                                                                                                                                                                                |
 | `Card`                                                 | A section of a page                                                                                                        | `as` renders a form, a div or a router link. Padding is the caller's (`p-4 sm:p-6`).                                                                                                                                                                                                                                                                                      |
 | `PageHeader`                                           | A page's title, at the top of every page                                                                                   | One `h1` (focus lands there after navigation), a one-line intro, a link back to its list, a status beside the title, and the actions (Print, CSV, then the primary) on the right, wrapping below the title when there isn't room. No words of its own. `testDesign` lists the pages that still write their own `h1` (G3 migrations); the list only shrinks.               |
 | `FilterBar`                                            | A list's filters                                                                                                           | The page's own controls in the slot (PeriodPicker, a search Input, Selects). One row that wraps; below 640 px a Filters button, with how many are set, opens them in place (`aria-expanded`). Clear filters shows only while one is set (`active`) and emits `clear`.                                                                                                     |
@@ -97,7 +116,7 @@ All are in `ui/src/components/ui/`. They write their own CSS from the tokens.
 | `Tabs`                                                 | One choice of what a region shows: approvals by status, bank lines by status, trial balance format, VAT sales or purchases | A tablist: only the chosen tab is in the Tab order, and Left/Right, Home and End move and choose. The region is the `tabpanel`.                                                                                                                                                                                                                                           |
 | `EmptyState`                                           | Nothing to show                                                                                                            | Compact by default. The `action` slot puts the thing to do under it (G3).                                                                                                                                                                                                                                                                                                 |
 | `Skeleton`                                             | Loading                                                                                                                    | Grey blocks plus one "Loading…" status for screen readers. The pulse stops under `prefers-reduced-motion`.                                                                                                                                                                                                                                                                |
-| `Icon`                                                 | Beside a word, never alone                                                                                                 | Pacioli's own line glyphs, hidden from screen readers.                                                                                                                                                                                                                                                                                                                    |
+| `Icon`                                                 | Beside a word, never alone                                                                                                 | A Phosphor icon, regular weight (Icons, below), 1rem unless sized; hidden from screen readers. `spinner` turns.                                                                                                                                                                                                                                                           |
 
 ## Gallery
 
@@ -105,7 +124,7 @@ The Pacioli design gallery (`ui/gallery/`, #77) draws the real components from `
 
 - **Build it and open it:** `yarn gallery:build` writes static files to `ui/gallery/dist` (not committed). Then `yarn gallery:preview` serves them to this computer only (127.0.0.1, port 7468, or `--port <n>`; `--port 0` takes a free one) and prints the address to open. Opening `index.html` as a file gives a blank page: the browser refuses its script from `file://`. The preview is a small server on Node's `http` (`ui/gallery/preview.mjs`), read-only, serving the build's own files and nothing else. The assets are relative, so the same files also work under any path: `--base /pacioli/` serves them where GitHub Pages does. `yarn gallery:typecheck` checks the gallery with the UI's types.
 - **Published:** on GitHub Pages, at `https://therealtimex.github.io/pacioli/`. The workflow `.github/workflows/gallery-pages.yml` runs on a push to master that touches the UI: it builds the gallery, checks the built folder (`node ui/gallery/check.cjs ui/gallery/dist`) and publishes that folder only. The check refuses a fetch or other network call, an `/api/` address, an Authorization header, a token-shaped string, a local path, a local address, and any host but GitHub (the repository's links) and `www.w3.org` (SVG's namespace). It needs no secret.
-- **The review bar:** the page (a component), the scenario (one state, or all of them), the theme and the width (1920, 1280, 1024 with the sidebar open, 560, 390). The page draws in an iframe at that width, so the app's media queries apply. At 1024 the frame also draws the sidebar, as a 256 px band, and puts the page in a 768 px `content` container, so the `@container content` rules (the ledger's cards) apply as in the app. At the other widths the sidebar is hidden and the container is the whole frame. The address keeps the choice: a review can link straight to `#page=button&scenario=focus&theme=dark&width=390`. The bar takes its own height and the frame the rest of the window, so the page doesn't scroll as well as the frame (with under 16rem left, the frame stays 16rem and the page scrolls).
+- **The review bar:** the page (a component), the scenario (one state, or all of them), the theme and the width (1920, 1280, 1024 with the sidebar open, 560, 390). The page draws in an iframe at that width, so the app's media queries apply. At 1024 the frame also draws the sidebar, as a 256 px band, and puts the page in a 768 px `content` container, so the `@container content` rules (the ledger's cards) apply as in the app. At the other widths the sidebar is hidden and the container is the whole frame. **Layout** shows every state stacked, each with its label, or one state with the strip of its states above it (`strip=1` in the address); a Screen is always shown one at a time (Prototyping in the design gallery, below). The address keeps the choice: a review can link straight to `#page=button&scenario=focus&theme=dark&width=390`. The bar takes its own height and the frame the rest of the window, so the page doesn't scroll as well as the frame (with under 16rem left, the frame stays 16rem and the page scrolls).
 - **Focus states:** one page can focus one element only, so under All states a focus state looks like its default. Each one links "Show this state alone", which opens the review bar on it with its focus ring, as a modal dialog's link does.
 - **No server, no token:** the gallery calls no API, stores nothing and holds no token. The sample company is Larkspur Coffee Roasters (sample), USD, in `ui/gallery/sample/`: synthetic only, and pure data (only `import type`).
 - **The sample data is a contract:** it is typed with the view API's own types (`agent-tools/viewTypes.ts`, types only, and the UI's `lib/views.ts`), so a change of shape fails `yarn gallery:typecheck`. `testApprovalUi` also compares its keys with the suite's server.
@@ -118,10 +137,37 @@ The Pacioli design gallery (`ui/gallery/`, #77) draws the real components from `
 - **A base component** (`components/ui/`) shows default, focus, disabled, loading, error and long text, or says in `notApplicable` why it can't. "Long" is the longest a real page puts there: a sentence that wraps, and one unbroken word that must not push the page sideways at 390 px.
 - **A state with `focus`** names the element that has focus when it starts. A modal dialog is shown `alone`.
 - **An error state** says what went wrong in the person's words, never a code (the headless pass checks it).
-- **Prototype pages** (`ui/gallery/pages/`, from G5) use only components that have an entry, and sample data: a closed set.
+- **Prototypes** (Screens and proposed components) have their own rules: Prototyping in the design gallery, below.
 - **The checks:**
-  - `ui/tests/testDesign.spec.ts`: every component has an entry with its states (components from before the gallery are listed with the round they're due in, and that list only shrinks); the closed set; sample data is pure data; no storage or fetch in the gallery.
+  - `ui/tests/testDesign.spec.ts`: every component has an entry with its states (components from before the gallery are listed with the round they're due in, and that list only shrinks); where Screens and proposed components live and what they may import; sample data is pure data; no storage or fetch in the gallery.
   - `ui/tests/testGallery.spec.ts`: the build passes `check.cjs` (the workflow's own check); the headless pass draws every page and scenario in Chromium at the five widths, light and dark, with no sideways scroll (of the page, of any box inside it, or of a dialog's text past the window), no console error, and focus where the scenario says. `yarn gallery:preview` serves that pass, and once more under `/pacioli/` as Pages does.
+
+## Prototyping in the design gallery
+
+Pacioli's prototypes are made in the design gallery, from the app's own components. No prototype files come from anywhere else. There are two kinds:
+
+- **A Screen** (`ui/gallery/screens/<Name>.vue`, group Screens) is a whole page made of real components, in the app's real shell. Make one to show a page before it changes: its list, its filters on a phone, its empty, loading and failed states. Or make one to show how parts that exist fit together.
+- **A proposed component** (`ui/gallery/proposed/<Name>.vue`, group Proposed) is one the app doesn't have yet. Make one only when a Screen needs a part that no real component gives.
+
+**The rules:**
+
+- **Real parts first.** A Screen uses the app's components that have a gallery entry, `lib/` helpers and sample data. It uses a proposed component only through that component's own file. It never uses an app page.
+- **Base parts and tokens only.** A proposed component imports Vue and the base components (`ui/src/components/ui`) and nothing else, and styles with the tokens above.
+- **Synthetic data.** Sample data lives in `ui/gallery/sample/`: made up, each name marked "(sample)", typed with the app's own view types where it can be. A state signs in with a sample sign-in (`ui/gallery/as.ts`). The default is the US sample company (USD). `SIGNED_IN.vnOwner` is the Vietnamese one (VND), and `companyView` sets any other.
+- **No network.** A Screen reads sample data and never calls the server. `testDesign` refuses a Screen, a proposed component or their entries that import the API client or what wraps it. `check.cjs` refuses any fetch, `/api/` address or Authorization header that reaches the build.
+- **Nothing pretends to ship.** Nothing in `ui/src` imports the gallery. When a proposed component is built for real, it moves to `ui/src/components/` and its gallery entry moves with it, to the entry for its new path. The Screens that used it then use the real one.
+
+**How to make one:**
+
+1. Write the Screen: the page's `<main>` with its parts, and a prop for the states it shows.
+2. Write its entry, `ui/gallery/entries/screens/<Name>.ts`: group Screens, `source: 'screens/<Name>.vue'`, and its states. Each state draws the Screen with `inShell` (`ui/gallery/screenShell.ts`): the app's shell, a sample sign-in and the page's own address. Like every entry, it shows default, focus, disabled, loading, error and long text, or says in `notApplicable` why not.
+3. A proposed component gets `ui/gallery/entries/proposed/<Name>.ts` (group Proposed, `source: 'proposed/<Name>.vue'`) with the same states as a base component.
+
+The first Screen is the decided approvals list (`ui/gallery/screens/ApprovalsDecided.vue`, its entry and `sample/decided.ts`): start from it.
+
+**How it shows:** a Screen is shown one state at a time, edge to edge, under a strip that links each of its states. Its shell has the app's real sidebar from 1024 px, so the gallery's sidebar band is left out.
+
+**Build and check:** `yarn gallery:build`, then `node ui/gallery/check.cjs ui/gallery/dist`, as the Pages workflow does. Look at it with `yarn gallery:preview`. `testDesign` checks where each prototype lives and what it imports. `testGallery` draws every state at every width, in light and dark.
 
 ## Dark and light
 
@@ -154,15 +200,16 @@ Check every page at these widths:
 - **The navigation** (#71) is a left sidebar from 1024 px, 16 rem wide:
 
   - Pacioli and the company at the top, then Home and Approvals, with how many requests wait for a decision beside Approvals (none shown at 0, or when the count can't be read). It is read again after each page change, and at once after an approval, a rejection, a post, a request for approval or a till's closing made in the app. The number is hidden from screen readers, which hear "3 waiting" instead;
-  - then three groups: Trading (Sales, Purchases, Till, Bank, Stock), Books (Reports, Month end) and Manage (Lists, Agent activity, Settings, Companies);
+  - then three groups: Trading (Sales, Purchases, Till, Bank, Stock), Books (Reports, Month end) and Manage (Lists, Agent activity, Settings, Companies). Each item has its icon (Icons, above), before its name;
   - Sales holds quotes, orders and New sales invoice; Purchases, purchase orders and New purchase invoice. Orders are one page for both sides (`?side=purchase`), and an order's own page opens the section of its side. So does a document's page: a sales invoice, quote or order opens Sales, a purchase invoice or order Purchases (its pages under it, none current); other documents open none. Cost centres are a column of the profit and loss (Reports), and their list stays in Lists. Every older address opens the same page;
   - a section's pages show under it while one of them is open. The open section is bold, without the fill: only the current page looks selected;
+  - **Reports and Lists** (G3 S6) open a page of their own (`/reports`, `/lists`; `SectionPage`) that lists their pages under short headings, each by its menu name with one line on what it shows, exactly the links the menu listed for this company and sign-in (`lib/nav`'s filters). Nothing shows under them in the menu, and they are the current item on their page and on each page they list (`aria-current="true"` there, `page` on their own page);
   - at the foot, the account (name and role) opens the theme, the language and Sign out;
   - **Hide** gives the page the full width and is remembered on the device; Menu in the bar brings the sidebar back.
 
   Below 1024 px, one row: Menu (with the waiting count) · Pacioli · company. Menu opens the same list as a modal panel from the left:
 
-  - focus starts on the current page's item, and the page behind doesn't scroll;
+  - focus starts on the current page's item (or its section's, Reports or Lists), and the page behind doesn't scroll;
   - Escape, Close or the backdrop give focus back to Menu;
   - choosing a page moves focus to its heading.
 
@@ -235,5 +282,4 @@ Run it for each page and each state that applies:
 - **FieldError colour.** RealTimeX's FieldError uses `text-destructive`, which in dark mode is the destructive _surface_ colour, close to invisible as text. Pacioli uses `status-danger-fg`.
 - **Link colour.** RealTimeX's link button uses `#36bffa` in light mode too (about 2:1 on white). Pacioli uses a darker accent, `#075f86`, for links and the Human role in light (see Contrast).
 - **Tabs.** RealTimeX's Tabs keep production `gray-*` classes. Pacioli takes their resolved values (pill variant) as tokens, and makes the chosen tab bold as well as filled.
-- **Icons.** RealTimeX uses Phosphor icons. Bundling them would add a dependency, so Pacioli draws a few simple glyphs of its own for now.
 - **Toast, Switch.** Not used yet.

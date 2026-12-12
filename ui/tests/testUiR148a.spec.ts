@@ -138,8 +138,10 @@ const RAW =
 test('ui r148a 1: Reports: no CIT link for a household business; both for a micro-enterprise and a TT133 company', async (t) => {
   const linksFor = async (type: string) => {
     asOwner('en', type);
-    const n = await mountPage(path.join(src, 'components/NavBar.vue'), {
-      route: '/tb',
+    const n = await mountPage(path.join(src, 'components/SectionPage.vue'), {
+      // G3 S6: Reports' links are on its own page.
+      route: '/reports',
+      props: { section: 'nav.reports' },
       mocks: mocks([]),
     });
     const hrefs = allNodes(n.root)

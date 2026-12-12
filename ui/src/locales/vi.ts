@@ -5094,6 +5094,73 @@ export default language({
     'nav.group.trading': 'Kinh doanh',
     'nav.group.books': 'Sổ sách',
     'nav.group.manage': 'Quản lý',
+    // G3 S6 (D3): Reports' and Lists' own pages: intros, headings, one line per link.
+    'reports.intro':
+      'Báo cáo tài chính, sổ sách, tờ khai thuế và biểu mẫu, mỗi loại một trang riêng.',
+    'lists.intro':
+      'Bảng giá, liên hệ, mẫu thuế và các danh mục khác mà chứng từ của bạn dùng.',
+    'nav.part.statements': 'Báo cáo tài chính',
+    'nav.part.ledgers': 'Sổ sách',
+    'nav.part.tax': 'Tờ khai thuế và biểu mẫu',
+    'nav.part.planning': 'Kế hoạch',
+    'nav.part.giving': 'Quyên góp và tài trợ',
+    'nav.part.people': 'Khách hàng và nhà cung cấp',
+    'nav.part.selling': 'Bán hàng',
+    'nav.part.accounts': 'Tài khoản và thuế',
+    'nav.part.association': 'Hiệp hội',
+    'nav.part.cooperative': 'Hợp tác xã',
+    'nav.part.imports': 'Nhập dữ liệu',
+    'nav.about.household': 'Thu, chi và thuế trong năm của hộ kinh doanh.',
+    'nav.about.profitAndLoss': 'Doanh thu, chi phí và lợi nhuận trong kỳ.',
+    'nav.about.balanceSheet':
+      'Tài sản và nợ phải trả của công ty tại một ngày.',
+    'nav.about.cashFlow': 'Tiền đến từ đâu và đi về đâu.',
+    'nav.about.changesInEquity': 'Vốn chủ sở hữu thay đổi thế nào trong kỳ.',
+    'nav.about.trialBalance': 'Số dư từng tài khoản, bên Nợ cạnh bên Có.',
+    'nav.about.generalLedger': 'Mọi bút toán, theo tài khoản và ngày.',
+    'nav.about.accountingBooks': 'Các sổ kế toán theo quy định phải mở.',
+    'nav.about.statutoryForms':
+      'Các mẫu báo cáo theo quy định, lập từ sổ sách.',
+    'nav.about.vat': 'Hàng bán và hàng mua cùng thuế GTGT, theo hóa đơn.',
+    'nav.about.vatReturn': 'Tờ khai thuế GTGT mẫu 01/GTGT, lập từ sổ sách.',
+    'nav.about.gstF5': 'Tờ khai GST của Singapore, lập từ sổ sách.',
+    'nav.about.pitReturn': 'Thuế thu nhập cá nhân đã khấu trừ.',
+    'nav.about.citQuarters': 'Thuế TNDN tạm nộp theo từng quý.',
+    'nav.about.citReturn': 'Tờ khai quyết toán thuế TNDN năm.',
+    'nav.about.scheduleC':
+      'Lãi hoặc lỗ của chủ doanh nghiệp tư nhân (Mẫu 1040).',
+    'nav.about.form1120': 'Tờ khai thuế thu nhập của công ty C.',
+    'nav.about.form1120s': 'Tờ khai thuế thu nhập của công ty S.',
+    'nav.about.form1065': 'Tờ khai thu nhập của công ty hợp danh.',
+    'nav.about.gst': 'Hóa đơn theo loại GST, kèm số thuế.',
+    'nav.about.payrollTaxes': 'Thuế tiền lương ở Mỹ, xem trước từ sổ sách.',
+    'nav.about.budgets': 'Từng ngân sách so với sổ sách, theo tháng.',
+    'nav.about.projectComparison':
+      'Các dự án đặt cạnh nhau, như một sự kiện qua từng năm.',
+    'nav.about.donors': 'Khoản đóng góp theo nhà tài trợ, kèm thư xác nhận.',
+    'nav.about.restrictions':
+      'Khoản tặng có hạn chế về mục đích hay thời gian, và phần còn lại.',
+    'nav.about.foundation':
+      'Số quỹ phải phân phối, các khoản đầu tư và tài trợ.',
+    'nav.about.prices': 'Hàng bán, bảng giá và đơn vị tính.',
+    'nav.about.pricing': 'Chiết khấu theo quy tắc và mã giảm giá.',
+    'nav.about.loyalty':
+      'Khách hàng tích được gì và một điểm trị giá bao nhiêu.',
+    'nav.about.taxTemplates': 'Thuế suất và tài khoản mà dòng hóa đơn dùng.',
+    'nav.about.contacts': 'Khách hàng, nhà cung cấp và khách tiềm năng.',
+    'nav.about.groupRefs':
+      'Thiết lập đang trỏ tới tài khoản tổng hợp thay vì tài khoản chi tiết.',
+    'nav.about.dimensions': 'Thẻ để lập báo cáo theo bộ phận hoặc dự án.',
+    'nav.about.overdue': 'Hóa đơn quá hạn, theo khách hàng hoặc nhà cung cấp.',
+    'nav.about.units': 'Các căn của hiệp hội và chủ căn.',
+    'nav.about.assessments': 'Cách hiệp hội thu phí các chủ căn.',
+    'nav.about.delinquent': 'Các căn có phí quá hạn, nợ lâu nhất trước.',
+    'nav.about.coopMembers': 'Các thành viên của hợp tác xã.',
+    'nav.about.memberBusiness': 'Tỷ trọng giao dịch với thành viên.',
+    'nav.about.incomeDistribution':
+      'Thu nhập trong năm được phân phối thế nào.',
+    'nav.about.csvImports':
+      'Các mẫu ánh xạ CSV và những gì đã nhập với từng mẫu.',
     'app.hideMenu': 'Ẩn menu',
     'app.closeMenu': 'Đóng menu',
     'app.role.owner': 'Chủ sở hữu',
