@@ -90,13 +90,15 @@ export default defineEntry({
     {
       id: 'gl',
       kind: 'other',
-      label: 'General ledger: 420 postings, page 2 of 9 (50 a page)',
+      label:
+        'General ledger: 420 postings, page 2 of 9 (50 a page); no running balance across all accounts',
       render: () => gl({ page: 2 }),
     },
     {
       id: 'gl-account',
       kind: 'other',
-      label: 'The ledger filtered to the bank account: Clear filters shows',
+      label:
+        'The ledger filtered to the bank account: its running balance, brought and carried forward, and Clear filters',
       render: () => gl({ account: GL_ACCOUNTS[1] }),
     },
     {

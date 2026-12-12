@@ -360,13 +360,16 @@ const title = computed(() => t(props.kind === 'pl' ? 'pl.title' : 'gl.title'));
                 <th class="num" role="columnheader">
                   {{ t('batch.col.credit') }}
                 </th>
-                <th class="num" role="columnheader">
+                <th v-if="account" class="num" role="columnheader">
                   {{ t('ledger.col.balance') }}
                 </th>
               </tr>
             </thead>
             <tbody role="rowgroup">
+              <!-- A running balance only for one account (docs/design.md, Page
+                   templates): across all accounts each document nets to zero. -->
               <tr
+                v-if="account"
                 class="bg-surface-subtle font-semibold"
                 role="row"
                 data-test="gl-brought-forward"
@@ -446,6 +449,7 @@ const title = computed(() => t(props.kind === 'pl' ? 'pl.title' : 'gl.title'));
                   {{ amt(l.credit, null, true) }}
                 </td>
                 <td
+                  v-if="account"
                   class="num"
                   role="cell"
                   :data-label="t('ledger.col.balance')"
@@ -454,6 +458,7 @@ const title = computed(() => t(props.kind === 'pl' ? 'pl.title' : 'gl.title'));
                 </td>
               </tr>
               <tr
+                v-if="account"
                 class="bg-surface-subtle font-semibold"
                 role="row"
                 data-test="gl-carried-forward"
