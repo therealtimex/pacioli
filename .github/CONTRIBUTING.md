@@ -24,7 +24,7 @@ Follow [`docs/getting-started.md`](../docs/getting-started.md). It goes from a c
 
 - **Node 24.22.2** for the server. It is the Node the RealTimeX host runs Local Apps on, and the only one Pacioli supports. `better-sqlite3` is a native module built for one Node version: after switching Node, run `yarn rebuild:node`.
 - **yarn** classic (1.x): `yarn install --frozen-lockfile`.
-- **The tests:** `yarn test`. CI runs them on Node 24.22.2: on macOS under `TZ=UTC`, `TZ=Asia/Ho_Chi_Minh` and `TZ=America/Los_Angeles`, and on Linux under `TZ=UTC` and `TZ=America/Los_Angeles`. It builds the approval UI (`yarn ui:build`). Each spec file runs as if alone in the one tape process (`tests/harness/isolate.ts`: env, umask, working folder, the repo's class methods and temp folders are put back around every file); a file that leaves something changed is named in a `# isolate:` comment.
+- **The tests:** `yarn test`. CI runs them on Node 24.22.2. On each push and pull request: on Linux under `TZ=UTC`, `TZ=Asia/Ho_Chi_Minh` and `TZ=America/Los_Angeles`, and on macOS under `TZ=Asia/Ho_Chi_Minh`. Nightly, on a `v*` tag, and when run by hand with "full", macOS also runs `TZ=UTC` and `TZ=America/Los_Angeles`. A newer push cancels the older run of the same branch. It builds the approval UI (`yarn ui:build`) and runs a month (`tests/invariants/run-month.mjs`) on Linux every time, and on macOS too in a full run. Each spec file runs as if alone in the one tape process (`tests/harness/isolate.ts`: env, umask, working folder, the repo's class methods and temp folders are put back around every file); a file that leaves something changed is named in a `# isolate:` comment.
 
 [`META.md`](../META.md) explains how the code is laid out.
 
