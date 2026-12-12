@@ -506,8 +506,10 @@ test('#120 SG5 6: a field of only dashes or spaces: what to type or how to clear
     const page = await settingsPage(s.mocks);
     const f = recordFocus();
     f.at.page = page;
-    const errors = () =>
-      page.byTest('field-error').map((n: TestNode) => [n.props.id, flat(n)]);
+    const errors = (): string[][] =>
+      page
+        .byTest('field-error')
+        .map((n: TestNode) => [String(n.props.id), flat(n)]);
     try {
       fill(page.one('sg-ids-uen'), '   ');
       fill(page.one('sg-ids-gst'), '---');
@@ -536,7 +538,7 @@ test('#120 SG5 6: a field of only dashes or spaces: what to type or how to clear
       fill(page.one('sg-ids-uen'), '201888888A');
       await submit(page, 'sg-ids-form');
       t.deepEqual(
-        [s.sent.length, errors().map((e: string[]) => e[0]), f.calls.at(-1)],
+        [s.sent.length, errors().map((e) => e[0]), f.calls.at(-1)],
         [0, ['sg-ids-gst-blank'], '#sg-ids-gst'],
         `${lang}: the UEN typed: the GST field is next`
       );
