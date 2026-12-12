@@ -866,7 +866,12 @@ test('task d113: the page’s read: the figures, the draft, stale with its fact,
   );
 
   // The old one rejected and discarded, the new one posted.
-  await decideApproval(fyo, req.approval.id, decision('reject'), APPROVER_TOKEN);
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    decision('reject'),
+    APPROVER_TOKEN
+  );
   await h.write('discard_draft', {
     schemaName: 'JournalEntry',
     name: draft.name,
@@ -1083,7 +1088,12 @@ test('task g113: a stale distribution’s approve is refused at the decision; re
   );
 
   // The current one approves as before.
-  await decideApproval(fyo, req2.approval.id, decision('approve'), APPROVER_TOKEN);
+  await decideApproval(
+    fyo,
+    req2.approval.id,
+    decision('approve'),
+    APPROVER_TOKEN
+  );
   t.equal(
     (await h.read('get_approval', { id: req2.approval.id })).status,
     'approved',
@@ -1138,6 +1148,128 @@ test('task g113: the decision’s words for a posted year and for a year that no
     `Income distribution ${d.name} can't be posted: 2026 ends in a loss of ₫ 2.500.000,00, so there is nothing to distribute. The loss is carried forward (Art. 89). Nothing was approved. Once ${q.approval.id} is rejected, the agent discards ${d.name}.`
   );
   t.equal((r2.details as Any)?.distributionStale?.kind, 'refused');
+  t.end();
+});
+
+test('task g113 (k113 FU 2): the coop refusals carry the facts a page words them from', async (t) => {
+  const fyo = await company();
+  const why = async (run: () => Promise<unknown>) => {
+    try {
+      await run();
+    } catch (e) {
+      return (e as AgentToolError).details as Any;
+    }
+    throw new Error('not refused');
+  };
+  const over = await why(() =>
+    charter(fyo, {
+      funds: [
+        { name: RESERVE, fromMembersPercent: '60', fromOthersPercent: '5' },
+        {
+          name: FUND,
+          fromMembersPercent: '50',
+          fromOthersPercent: '10',
+          indivisible: true,
+        },
+      ],
+    })
+  );
+  t.deepEqual(
+    [over.reason, over.side, over.percent],
+    ['CHARTER_FUNDS_OVER', 'members', 11000]
+  );
+  const low = await why(() =>
+    charter(fyo, {
+      funds: [
+        {
+          name: FUND,
+          fromMembersPercent: '20',
+          fromOthersPercent: '4',
+          indivisible: true,
+        },
+      ],
+    })
+  );
+  t.deepEqual(
+    [low.reason, low.coopKind, low.floor, low.percent],
+    ['CHARTER_INDIVISIBLE_LOW', 'cooperative', 500, 400]
+  );
+  const use = await why(() => charter(fyo, { useSharePercent: '40' }));
+  t.deepEqual(
+    [use.reason, use.floor, use.percent],
+    ['CHARTER_USE_SHARE_LOW', 5100, 4000]
+  );
+  const twice = await why(() =>
+    charter(fyo, {
+      funds: [
+        { name: FUND, fromMembersPercent: '5', fromOthersPercent: '10' },
+        { name: FUND, fromMembersPercent: '5', fromOthersPercent: '10' },
+      ],
+    })
+  );
+  t.deepEqual([twice.reason, twice.name], ['CHARTER_FUND_TWICE', FUND]);
+  await charter(fyo);
+  const taken = await why(() => charter(fyo, { useSharePercent: '80' }));
+  t.deepEqual(
+    [taken.reason, taken.date, taken.latest],
+    ['CHARTER_DATE_TAKEN', '2026-01-01', true]
+  );
+  await member(fyo, 'admit', A, '2026-01-01', 'official');
+  const already = await why(() =>
+    member(fyo, 'admit', A, '2026-02-01', 'official')
+  );
+  t.deepEqual(
+    [already.reason, already.party, already.memberKind, already.since],
+    ['MEMBER_ALREADY', A, 'official', '2026-01-01']
+  );
+  const notIn = await why(() => member(fyo, 'leave', B, '2026-02-01'));
+  t.deepEqual(
+    [notIn.reason, notIn.party, notIn.action],
+    ['MEMBER_NOT_ADMITTED', B, 'leave']
+  );
+  const order = await why(() =>
+    member(fyo, 'change', A, '2025-12-01', 'associate-capital')
+  );
+  t.deepEqual(
+    [order.reason, order.party, order.latest],
+    ['MEMBER_DATES_ORDER', A, '2026-01-01']
+  );
+  // Capital posted for A on 2026-03-01: leaving before it is refused.
+  const h = harness(fyo, 'g113coop');
+  const acc = await codes(fyo);
+  await h.je('2026-03-01', [
+    { account: acc('1121'), debit: '1000000' },
+    { account: acc('4111-01'), credit: '1000000', party: A },
+  ]);
+  const under = await why(() => member(fyo, 'leave', A, '2026-02-01'));
+  t.deepEqual(
+    [
+      under.reason,
+      under.party,
+      under.first,
+      under.last,
+      under.action,
+      under.date,
+      under.entries?.length,
+    ],
+    [
+      'MEMBER_CHANGE_UNDER_CAPITAL',
+      A,
+      '2026-03-01',
+      '2026-03-01',
+      'leave',
+      '2026-02-01',
+      1,
+    ]
+  );
+  const notCoop = await company('tt133');
+  const nc = await why(() =>
+    member(notCoop, 'admit', A, '2026-02-01', 'official')
+  );
+  t.deepEqual(
+    [nc.reason, nc.day, nc.vn],
+    ['NOT_A_COOPERATIVE', '2026-02-01', true]
+  );
   t.end();
 });
 

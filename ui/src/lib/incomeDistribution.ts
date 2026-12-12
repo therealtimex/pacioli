@@ -208,7 +208,9 @@ export function entryLines(
       };
     const fact = e.stale.fact;
     const out = (key: string) => (owner ? t(key) : null);
-    const ask = e.approval ? 'Reject' : 'Discard';
+    // task g113 (d113 FU 6): only a pending approval can be rejected; a
+    // rejected or approved one leaves the draft to discard.
+    const ask = e.approval?.status === 'pending' ? 'Reject' : 'Discard';
     if (fact.what === 'posted')
       return {
         entry: e,
@@ -246,6 +248,93 @@ export function entryLines(
 }
 
 /**
+ * task g113 (d113 FU 6): a draft's latest approval as a sentence around
+ * its link ("{approval} was rejected."): the words before and after the
+ * link, and the link's own words. Null for a status this page doesn't word.
+ */
+export function approvalStateParts(
+  approval: { id: string; status: string },
+  t: Translate
+): { before: string; link: string; after: string } | null {
+  if (!['pending', 'approved', 'rejected'].includes(approval.status))
+    return null;
+  const mark = '\u0001';
+  const [before, after = ''] = t(
+    `dist.entry.approvalState.${approval.status}`,
+    { approval: mark }
+  ).split(mark);
+  return {
+    before,
+    link: t('dist.entry.approval', { id: approval.id }),
+    after,
+  };
+}
+
+/**
+ * task g113 (d113 FU 7): a posted entry the books have moved from since,
+ * whose figures the page no longer shows; null when there is none.
+ */
+export function postedMovedEntry(
+  page: Pick<IncomeDistributionPageView, 'entries'>
+): DistributionEntryView | null {
+  return page.entries.find((e) => e.status === 'posted' && e.stale) ?? null;
+}
+
+/** "0", "0.00", "-0": an amount that is zero. */
+export const isZeroAmount = (v: string | null | undefined) =>
+  /^-?0*(\.0*)?$/.test(String(v ?? '').trim() || '0');
+
+/**
+ * task g113 (d113 FU 8): under NO_USE nobody's use is recorded, so the By
+ * use column is all zeros: it drops out (only then, every amount zero).
+ */
+export function byUseShown(
+  d: Pick<
+    IncomeDistributionView,
+    'fallbacks' | 'fromMembersByUse' | 'fromOthersByUse' | 'members'
+  >
+): boolean {
+  const noUse = d.fallbacks.some((f) => f.code === 'NO_USE');
+  return !(
+    noUse &&
+    isZeroAmount(d.fromMembersByUse) &&
+    isZeroAmount(d.fromOthersByUse) &&
+    d.members.every((m) => isZeroAmount(m.byUse))
+  );
+}
+
+/**
+ * task g113 (d113 FU 3): a distribution out of date inside a batch, as a
+ * clause after its state: what no longer matches, in the page's language.
+ */
+export function batchStaleClause(
+  stale: DistributionStale & { fiscalYear: string },
+  t: Translate,
+  money: Money,
+  day: (v: string) => string
+): { text: string; en: boolean } {
+  const fact = stale.fact;
+  if (fact.what === 'posted')
+    return {
+      text: t('dist.fact.posted', {
+        year: stale.fiscalYear,
+        entries: fact.entries.join(', '),
+      }),
+      en: false,
+    };
+  if (fact.what === 'refused')
+    return refusedWords(
+      fact,
+      { fiscalYear: stale.fiscalYear, toDate: fact.date ?? '' },
+      t,
+      money,
+      day,
+      stale.why
+    );
+  return { text: staleFactWords(fact, t, money), en: false };
+}
+
+/**
  * The approval page's stale line for a distribution draft (Product/UX Q2:
  * as a year-end close out of date): the fact and the way out.
  */
@@ -260,7 +349,10 @@ export function approvalStaleWords(
 ): {
   text: string;
   en: boolean;
+  /** While it waits: reject it. */
   wayOut: string;
+  /** task g113 (d113 FU 9): once approved: it won't post, and why not. */
+  wayOutApproved: string;
   replacedBy: { entry: string; approvalId: string | null } | null;
 } {
   const fact = stale.fact;
@@ -272,6 +364,7 @@ export function approvalStaleWords(
       }),
       en: false,
       wayOut: t('dist.approval.wayOutDiscard'),
+      wayOutApproved: t('dist.approval.wayOutApprovedDiscard'),
       replacedBy: null,
     };
   if (fact.what === 'refused') {
@@ -287,6 +380,7 @@ export function approvalStaleWords(
       text: t('dist.approval.staleRefused', { reason: r.text }),
       en: r.en,
       wayOut: t('dist.approval.wayOutDiscard'),
+      wayOutApproved: t('dist.approval.wayOutApprovedDiscard'),
       replacedBy: null,
     };
   }
@@ -300,6 +394,11 @@ export function approvalStaleWords(
     wayOut: stale.replacedBy
       ? t('dist.approval.wayOutReplaced', { entry: stale.replacedBy.entry })
       : t('dist.approval.wayOutAgain'),
+    wayOutApproved: stale.replacedBy
+      ? t('dist.approval.wayOutApprovedReplaced', {
+          entry: stale.replacedBy.entry,
+        })
+      : t('dist.approval.wayOutApprovedAgain'),
     replacedBy: stale.replacedBy ?? null,
   };
 }

@@ -29,7 +29,10 @@ import {
   DIST_MEMBERS_SHOWN,
   FALLBACK_PLACE,
   addAmounts,
+  approvalStateParts,
+  byUseShown,
   entryLines,
+  postedMovedEntry,
   fractionHundredths,
   refusalWords,
   type IncomeDistributionPageView,
@@ -93,6 +96,22 @@ const colPct = (h: number) =>
 const lines = computed(() =>
   page.value ? entryLines(page.value, t, money, day, owner.value) : []
 );
+/** task g113 (d113 FU 6): the approval's sentence, its link among its parts. */
+const approvalLine = (a: { id: string; status: string }) => {
+  const p = approvalStateParts(a, t);
+  if (!p) return [{ text: t('dist.entry.approval', { id: a.id }), link: true }];
+  return [
+    { text: p.before, link: false },
+    { text: p.link, link: true },
+    { text: p.after, link: false },
+  ].filter((x) => x.text);
+};
+/** task g113 (d113 FU 7): posted, then the books moved. */
+const postedMoved = computed(() =>
+  page.value ? postedMovedEntry(page.value) : null
+);
+/** task g113 (d113 FU 8): no By use column when it is all zeros (NO_USE). */
+const byUse = computed(() => (d.value ? byUseShown(d.value) : true));
 const refusal = computed(() =>
   page.value?.refusal
     ? refusalWords(page.value.refusal, page.value, t, money, day)
@@ -248,16 +267,30 @@ const capBasis = (m: Member) =>
               <p>
                 <span :lang="l.en ? 'en' : undefined">{{ l.text }}</span>
               </p>
-              <p v-if="l.entry.status === 'draft'" class="text-sm">
-                <RouterLink
-                  v-if="l.entry.approval"
-                  class="link"
-                  :to="{ name: 'detail', params: { id: l.entry.approval.id } }"
-                  data-test="dist-entry-approval"
-                  >{{
-                    t('dist.entry.approval', { id: l.entry.approval.id })
-                  }}</RouterLink
-                >
+              <!-- task g113 (d113 FU 6): the latest approval, a rejected
+                   one too, with its status. -->
+              <p
+                v-if="l.entry.status === 'draft'"
+                class="text-sm"
+                data-test="dist-entry-approval-line"
+                :data-status="l.entry.approval?.status ?? 'none'"
+              >
+                <template v-if="l.entry.approval">
+                  <template
+                    v-for="(part, i) in approvalLine(l.entry.approval)"
+                    :key="i"
+                    ><RouterLink
+                      v-if="part.link"
+                      class="link"
+                      :to="{
+                        name: 'detail',
+                        params: { id: l.entry.approval.id },
+                      }"
+                      data-test="dist-entry-approval"
+                      >{{ part.text }}</RouterLink
+                    ><template v-else>{{ part.text }}</template></template
+                  >
+                </template>
                 <span v-else class="text-text-muted">{{
                   t('dist.entry.noApproval')
                 }}</span>
@@ -287,6 +320,14 @@ const capBasis = (m: Member) =>
       </Alert>
 
       <template v-if="d">
+        <!-- task g113 (d113 FU 7): the figures below aren't the posted
+             entry once the books moved; the owner's way out. -->
+        <Alert v-if="postedMoved" tone="info" data-test="dist-posted-moved"
+          >{{ t('dist.postedMovedNote', { entry: postedMoved.name })
+          }}<template v-if="owner"
+            >{{ ' ' }}{{ t('dist.postedMovedAsk') }}</template
+          ></Alert
+        >
         <section class="space-y-1" data-test="dist-split">
           <p class="text-xl font-semibold tnum" data-test="dist-heading">
             {{
@@ -496,7 +537,7 @@ const capBasis = (m: Member) =>
                   <th scope="col" class="py-1 pr-3">
                     {{ t('dist.col.member') }}
                   </th>
-                  <th scope="col" class="py-1 pr-3 text-right">
+                  <th v-if="byUse" scope="col" class="py-1 pr-3 text-right">
                     {{ t('dist.col.byUse') }}
                   </th>
                   <th scope="col" class="py-1 pr-3 text-right">
@@ -521,7 +562,7 @@ const capBasis = (m: Member) =>
                       kindName(m.memberKind)
                     }}</span>
                   </th>
-                  <td class="py-1 pr-3 text-right tnum">
+                  <td v-if="byUse" class="py-1 pr-3 text-right tnum">
                     {{ money(m.byUse) }}
                     <span class="block text-xs text-text-muted">{{
                       useBasis(m)
@@ -543,7 +584,7 @@ const capBasis = (m: Member) =>
                   <th scope="row" class="py-1 pr-3 text-left font-normal">
                     {{ t('dist.rowsTotal') }}
                   </th>
-                  <td class="py-1 pr-3 text-right tnum">
+                  <td v-if="byUse" class="py-1 pr-3 text-right tnum">
                     {{ money(shownSum.byUse) }}
                   </td>
                   <td class="py-1 pr-3 text-right tnum">
@@ -557,7 +598,7 @@ const capBasis = (m: Member) =>
                   <th scope="row" class="py-1 pr-3 text-left">
                     {{ t('dist.allMembers') }}
                   </th>
-                  <td class="py-1 pr-3 text-right tnum">
+                  <td v-if="byUse" class="py-1 pr-3 text-right tnum">
                     {{ money(membersAll.byUse) }}
                   </td>
                   <td class="py-1 pr-3 text-right tnum">
@@ -572,7 +613,7 @@ const capBasis = (m: Member) =>
                 </tr>
                 <tr>
                   <td
-                    colspan="4"
+                    :colspan="byUse ? 4 : 3"
                     class="pb-1 text-right text-xs text-text-muted"
                     data-test="dist-by-capital-parts"
                   >
@@ -604,13 +645,15 @@ const capBasis = (m: Member) =>
                 {{ kindName(m.memberKind) }}
               </p>
               <dl class="grid grid-cols-2 gap-x-3 text-sm">
-                <dt class="text-text-muted">{{ t('dist.col.byUse') }}</dt>
-                <dd class="text-right tnum">
-                  {{ money(m.byUse) }}
-                  <span class="block text-xs text-text-muted">{{
-                    useBasis(m)
-                  }}</span>
-                </dd>
+                <template v-if="byUse">
+                  <dt class="text-text-muted">{{ t('dist.col.byUse') }}</dt>
+                  <dd class="text-right tnum">
+                    {{ money(m.byUse) }}
+                    <span class="block text-xs text-text-muted">{{
+                      useBasis(m)
+                    }}</span>
+                  </dd>
+                </template>
                 <dt class="text-text-muted">{{ t('dist.col.byCapital') }}</dt>
                 <dd class="text-right tnum">
                   {{ money(m.byCapital) }}
@@ -631,8 +674,10 @@ const capBasis = (m: Member) =>
             >
               <p class="font-medium">{{ t('dist.rowsTotal') }}</p>
               <dl class="grid grid-cols-2 gap-x-3 text-sm">
-                <dt class="text-text-muted">{{ t('dist.col.byUse') }}</dt>
-                <dd class="text-right tnum">{{ money(shownSum.byUse) }}</dd>
+                <template v-if="byUse">
+                  <dt class="text-text-muted">{{ t('dist.col.byUse') }}</dt>
+                  <dd class="text-right tnum">{{ money(shownSum.byUse) }}</dd>
+                </template>
                 <dt class="text-text-muted">{{ t('dist.col.byCapital') }}</dt>
                 <dd class="text-right tnum">
                   {{ money(shownSum.byCapital) }}
@@ -648,8 +693,12 @@ const capBasis = (m: Member) =>
             >
               <p class="font-medium">{{ t('dist.allMembers') }}</p>
               <dl class="grid grid-cols-2 gap-x-3 text-sm">
-                <dt class="text-text-muted">{{ t('dist.col.byUse') }}</dt>
-                <dd class="text-right tnum">{{ money(membersAll.byUse) }}</dd>
+                <template v-if="byUse">
+                  <dt class="text-text-muted">{{ t('dist.col.byUse') }}</dt>
+                  <dd class="text-right tnum">
+                    {{ money(membersAll.byUse) }}
+                  </dd>
+                </template>
                 <dt class="text-text-muted">{{ t('dist.col.byCapital') }}</dt>
                 <dd class="text-right tnum">
                   {{ money(membersAll.byCapital) }}

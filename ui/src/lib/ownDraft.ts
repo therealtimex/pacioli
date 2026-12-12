@@ -23,6 +23,9 @@ import {
 } from './vnClose';
 import type { CloseApproval, OtherEntry } from './vnClose';
 import { vatSideRefusalWords } from './vatSide';
+import { amt, day } from './format';
+import { approvalStaleWords } from './incomeDistribution';
+import type { Approval } from './view';
 
 /** The page's translator (lib/session's t), passed in: no session here. */
 type Translate = (
@@ -180,6 +183,28 @@ export function closingStaleWords(err: ApiError, t: Translate): string | null {
   ].join(' ');
 }
 
+/**
+ * task g113 (d113 FU 4): approving an income distribution out of date is
+ * refused (APPROVAL_STALE with `distributionStale`): the approval page's
+ * own words, the title, the fact and the way out (reject it), or null.
+ */
+export function distributionStaleRefusal(
+  err: ApiError,
+  t: Translate
+): string | null {
+  if (err.code !== 'APPROVAL_STALE') return null;
+  const stale = (err.details as { distributionStale?: unknown } | null)
+    ?.distributionStale as Approval['distributionStale'];
+  if (!stale?.fact || typeof stale.fiscalYear !== 'string') return null;
+  const w = approvalStaleWords(
+    stale,
+    t,
+    (v) => amt(v, session.company?.currency ?? null),
+    day
+  );
+  return `${t('dist.approval.title')} ${w.text} ${w.wayOut}`;
+}
+
 export function refusalText(
   err: ApiError,
   fallback: string,
@@ -194,6 +219,8 @@ export function refusalText(
   const plain = opts.sentence && err.code === 'BUSINESS_RULE_VIOLATION';
   const closing = closingStaleWords(err, t);
   if (closing) return closing;
+  const distribution = distributionStaleRefusal(err, t);
+  if (distribution) return distribution;
   // core2 r183: approving an older draft on the other side's VAT template.
   const vatSide = vatSideRefusalWords(err, t);
   if (vatSide) return vatSide;

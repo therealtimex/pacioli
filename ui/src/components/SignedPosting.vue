@@ -214,24 +214,31 @@ const diffAccount = computed(() =>
     <strong>{{ t('dist.approval.title') }}</strong>
     {{ ' '
     }}<span :lang="distStale.en ? 'en' : undefined">{{ distStale.text }}</span>
-    <!-- Product/UX d113-2 S3-1: a viewer can't reject: the facts only. -->
-    <template v-if="approval.status === 'pending' && session.role !== 'viewer'"
-      >{{ ' ' }}{{ distStale.wayOut }}</template
-    ><template
-      v-if="distStale.replacedBy?.approvalId && session.role !== 'viewer'"
+    <!-- Product/UX d113-2 S3-1: a viewer can't reject: the facts only.
+         task g113 (d113 FU 9): once approved, that it won't post and the
+         way out; the newer draft's link only beside its sentence. -->
+    <template v-if="session.role !== 'viewer'"
       >{{ ' '
-      }}<RouterLink
-        class="link"
-        :to="{
-          name: 'detail',
-          params: { id: distStale.replacedBy.approvalId },
-        }"
-        data-test="distribution-replaced-link"
-        >{{
-          t('dist.approval.replacedLink', {
-            id: distStale.replacedBy.approvalId,
-          })
-        }}</RouterLink
+      }}<span data-test="distribution-way-out">{{
+        approval.status === 'approved'
+          ? distStale.wayOutApproved
+          : distStale.wayOut
+      }}</span
+      ><template v-if="distStale.replacedBy?.approvalId"
+        >{{ ' '
+        }}<RouterLink
+          class="link"
+          :to="{
+            name: 'detail',
+            params: { id: distStale.replacedBy.approvalId },
+          }"
+          data-test="distribution-replaced-link"
+          >{{
+            t('dist.approval.replacedLink', {
+              id: distStale.replacedBy.approvalId,
+            })
+          }}</RouterLink
+        ></template
       ></template
     >
   </Alert>

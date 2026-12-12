@@ -2165,7 +2165,9 @@ async function itemDistributionStale(
   }[];
   if (
     !row ||
-    !/^Income distribution \d{4}$/.test(String(row.referenceNumber ?? '').trim()) ||
+    !/^Income distribution \d{4}$/.test(
+      String(row.referenceNumber ?? '').trim()
+    ) ||
     Number(row.submitted) ||
     Number(row.cancelled)
   )
@@ -2422,9 +2424,7 @@ export async function decideBatch(
                         n.einvoiceMoved
                       )})`
                     : ''
-                }${
-                  n.distributionStale ? ` (${n.distributionStale.why})` : ''
-                }`
+                }${n.distributionStale ? ` (${n.distributionStale.why})` : ''}`
             )
             .join(', ')}${others.length > 5 ? ', …' : ''})`
         : '';
@@ -2500,9 +2500,7 @@ export async function decideBatch(
               batch.till
                 ? `the cashier requests till session ${batch.till.session}'s batch again (closing).`
                 : dists.length
-                ? `the agent discards ${dists
-                    .map((n) => n.name)
-                    .join(', ')}${
+                ? `the agent discards ${dists.map((n) => n.name).join(', ')}${
                     dists.every((n) => n.distributionStale!.kind === 'changed')
                       ? ", drafts the year's distribution again"
                       : ''
