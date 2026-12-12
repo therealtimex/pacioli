@@ -16,6 +16,7 @@ import {
   filingsOf,
   FilingKind,
   fiscalYearEndingIn,
+  filingIs,
 } from 'models/regionalModels/vn/profitRemittance';
 import { fieldError } from './errors';
 import { dateFromISO } from './money';
@@ -95,7 +96,9 @@ export async function setAnnualFiling(
       before: prev,
       changed: false,
       actionId: null,
-      words: `Nothing changed: ${what} is already recorded as filed on ${prev}.`,
+      words: `Nothing changed: ${what} ${filingIs(
+        input.filing
+      )} already recorded as filed on ${prev}.`,
     };
   const actionId = await withDbTransaction(fyo, async () => {
     const id = await recordApproverAction(fyo, {
@@ -130,7 +133,11 @@ export async function setAnnualFiling(
     changed: true,
     actionId,
     words: prev
-      ? `Corrected: ${what} is now recorded as filed on ${input.filedOn} (it was ${prev}). Recorded as ${actionId}.`
+      ? `Corrected: ${what} ${filingIs(
+          input.filing
+        )} now recorded as filed on ${
+          input.filedOn
+        } (it was ${prev}). Recorded as ${actionId}.`
       : `Recorded: ${what}, filed on ${input.filedOn}. Recorded as ${actionId}.`,
   };
 }

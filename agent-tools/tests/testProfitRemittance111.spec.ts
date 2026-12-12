@@ -235,7 +235,7 @@ test('the filings: recorded by the owner, in words; refusals save nothing', asyn
     filedOn: '2026-03-25',
   });
   t.ok(
-    /^Corrected: the 2025 audited financial statements is now recorded as filed on 2026-03-25 \(it was 2026-03-24\)\./.test(
+    /^Corrected: the 2025 audited financial statements are now recorded as filed on 2026-03-25 \(it was 2026-03-24\)\./.test(
       corrected.payload.annualFilingRequest.words
     ),
     corrected.payload.annualFilingRequest.words
@@ -325,7 +325,7 @@ test('paid already (on or before today), before its conditions: it posts, with t
   ]);
   t.equal(
     shown.remittancePaidEarly?.sentence,
-    "This remittance is dated 2026-03-16, before its conditions were met: the 2025 CIT finalization is recorded as filed on 2026-03-20, after it; the 2025 audited financial statements is recorded as filed on 2026-03-25, after it; no date is recorded for notifying the tax office. Pacioli takes the date as the day it was paid, so approving posts it as paid; talk to your accountant about what to do. If a recorded date is wrong, correct it first. If it hasn't been paid yet, reject it, and pay once the conditions are met."
+    "This remittance is dated 2026-03-16, before its conditions were met: the 2025 CIT finalization is recorded as filed on 2026-03-20, after it; the 2025 audited financial statements are recorded as filed on 2026-03-25, after it; no date is recorded for notifying the tax office. Pacioli takes the date as the day it was paid, so approving posts it as paid; talk to your accountant about what to do. If a recorded date is wrong, correct it first. If it hasn't been paid yet, reject it, and pay once the conditions are met."
   );
   t.equal(
     shown.remittanceNote,
@@ -404,6 +404,55 @@ test('the data mistakes are refused whatever the date', async (t) => {
     remittanceNoticeDate: '2026-03-01',
   });
   t.equal(solo?.details?.field, 'remittanceNoticeDate');
+});
+
+test('r185b (verifier-2 r185 S3-1, S4-1): settings GET shows the filings; the year’s last day and a same-day filing', async (t) => {
+  const got = (await handleApprovalsRequest(
+    {
+      method: 'GET',
+      action: 'settings',
+      query: {},
+      body: {},
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+  t.deepEqual(
+    [
+      got.payload.settings?.annualFilings?.['2025']?.citFinalization?.filedOn,
+      got.payload.settings?.annualFilings?.['2025']?.auditedStatements?.filedOn,
+    ],
+    ['2026-03-20', '2026-03-25'],
+    'GET, as the page reads it'
+  );
+
+  const onEnd = await remit('2025-12-31', '1000000');
+  const e = await refusal('request_approval', {
+    idempotencyKey: k('ra'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: onEnd.name,
+  });
+  t.equal(
+    e?.details?.coreCode,
+    'REMITTANCE_YEAR_INVALID',
+    'on the year’s last day'
+  );
+
+  // Paid on 2026-03-25, the day the audited statements were filed: filed.
+  const same = await remit('2026-03-25', '1000000');
+  const req = await run('request_approval', {
+    idempotencyKey: k('ra'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: same.name,
+  });
+  const shown = await run('get_approval', { id: req.approval.id });
+  t.deepEqual(
+    shown.remittancePaidEarly?.reasons,
+    ['REMITTANCE_NO_NOTICE'],
+    'a filing on the remittance’s day counts as filed'
+  );
 });
 
 test('the core refuses at submit, before the posting gate', async (t) => {

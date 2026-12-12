@@ -32,6 +32,9 @@ import { calendarDateString } from 'models/posting/postingContent';
 export const ANNUAL_FILING = 'AnnualFiling';
 export const NOTICE_WORKING_DAYS = 7;
 export type FilingKind = 'citFinalization' | 'auditedStatements';
+/** verifier-2 r185 S4-3: "the statements are", "the finalization is". */
+export const filingIs = (k: FilingKind) =>
+  k === 'auditedStatements' ? 'are' : 'is';
 export const FILING_WORDS: Record<FilingKind, string> = {
   citFinalization: 'CIT finalization',
   auditedStatements: 'audited financial statements',
@@ -248,7 +251,9 @@ export async function remittanceRefusals(
         'REMITTANCE_NOT_FILED',
         true,
         `the ${year} ${missing.join(' and the ')} ${
-          missing.length > 1 ? "aren't" : "isn't"
+          missing.length > 1 || missing[0] === FILING_WORDS.auditedStatements
+            ? "aren't"
+            : "isn't"
         } recorded as filed`,
         `Record ${
           missing.length > 1 ? 'their filing dates' : 'its filing date'
@@ -264,7 +269,9 @@ export async function remittanceRefusals(
       refusal(
         'REMITTANCE_NOT_FILED',
         true,
-        `the ${year} ${FILING_WORDS[k]} is recorded as filed on ${on}, after the remittance on ${date}`,
+        `the ${year} ${FILING_WORDS[k]} ${filingIs(
+          k
+        )} recorded as filed on ${on}, after the remittance on ${date}`,
         `Pay on ${on} or later; if the filing date is wrong, correct it first.`,
         { filing: k, filedOn: on }
       )
@@ -272,7 +279,9 @@ export async function remittanceRefusals(
   for (const r of out.filter((x) => x.details?.filedOn)) {
     const k = r.details!.filing as FilingKind;
     const on = r.details!.filedOn as string;
-    r.paidCondition = `the ${year} ${FILING_WORDS[k]} is recorded as filed on ${on}, after it`;
+    r.paidCondition = `the ${year} ${FILING_WORDS[k]} ${filingIs(
+      k
+    )} recorded as filed on ${on}, after it`;
     r.payOn = on;
   }
 

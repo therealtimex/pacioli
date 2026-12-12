@@ -1916,6 +1916,9 @@ async function handleDrafting(
           einvoice: await einvoiceSettings(fyo),
           // core r138 (#104 P6): only for an association.
           ...(await associationSettings(fyo)),
+          // core2 r185b (verifier-2 r185 S3-1): the year filings, for the
+          // page's "Filings" (Vietnam only).
+          ...(await annualFilingSettings(fyo)),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
