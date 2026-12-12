@@ -669,6 +669,55 @@ test('3b addendum: a credit note does not copy the basis', async (t) => {
   );
 });
 
+// core2 r179 (the bookkeeper's v0.4.16 check; Product/UX words-core2-r179):
+// each side's VAT template only.
+const wrongSide = async (doc: Invoice) => {
+  try {
+    await doc.runFormulas();
+    await doc.sync();
+  } catch (error) {
+    return [
+      (error as { code?: string }).code,
+      String((error as Error).message),
+    ];
+  }
+  return ['saved', ''];
+};
+
+test('r179: a sales line on a purchase template, and the reverse, refused in words', async (t) => {
+  t.deepEqual(
+    await wrongSide(
+      draft('sales', [
+        { rate: 1000000, tax: 'VAT-10-OUT' },
+        { rate: 1000000, tax: 'VAT-10-IN' },
+      ])
+    ),
+    [
+      'VAT_TEMPLATE_WRONG_SIDE',
+      "Line 2's tax is VAT-10-IN, the purchase template (input VAT, 1331). A sales invoice takes VAT-10-OUT.",
+    ]
+  );
+  t.deepEqual(
+    await wrongSide(draft('purchase', [{ rate: 1000000, tax: 'VAT-8-OUT' }])),
+    [
+      'VAT_TEMPLATE_WRONG_SIDE',
+      "Line 1's tax is VAT-8-OUT, the sales template (output VAT, 33311). A purchase invoice takes VAT-8-IN.",
+    ]
+  );
+  t.deepEqual(
+    await wrongSide(draft('sales', [{ rate: 1000000, tax: 'VAT-KCT-IN' }])),
+    [
+      'VAT_TEMPLATE_WRONG_SIDE',
+      "Line 1's tax is VAT-KCT-IN, the purchase template. A sales invoice takes VAT-KCT-OUT.",
+    ],
+    'KCT posts no VAT: no account in the sentence'
+  );
+  const [ok] = await wrongSide(
+    draft('sales', [{ rate: 1000000, tax: 'VAT-KKKNT-OUT' }])
+  );
+  t.equal(ok, 'saved', 'its own side saves');
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });
