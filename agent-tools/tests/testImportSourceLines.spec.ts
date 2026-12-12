@@ -145,7 +145,10 @@ test('VCB: physical lines for header, footer and malformed transaction', (t) => 
   const layout = (csv: string) =>
     normalizeStatement('vcb', parseCsv(csv), () => 0);
   const result = layout(text);
-  if ('error' in result) return t.fail(result.error);
+  if ('error' in result) {
+    t.fail(result.error);
+    return t.end();
+  }
   t.equal(result.headerRow, 2);
   t.deepEqual(result.skippedRows, [6]);
   const bad = layout(text.replace('30', 'oops'));

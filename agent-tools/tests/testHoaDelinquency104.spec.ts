@@ -1016,6 +1016,8 @@ test('a company on another chart has no delinquency', async (t) => {
 
 test('an association file made before P4 opens with lateFeeFor and the rule fields; no rule, nothing listed', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-d104-'));
+  // Removed however the test ends (task w1212, d104's S4).
+  t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'before-p4.db');
   const P4 = [
     'lateFeeGraceDays',
@@ -1080,7 +1082,6 @@ test('an association file made before P4 opens with lateFeeFor and the rule fiel
     [true, 0, null],
     'reopened: the column is added; no rule, nothing listed'
   );
-  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('cleanup: the approver token', (t) => {
