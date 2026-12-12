@@ -26,6 +26,7 @@ export const APP_ROUTES: readonly (readonly [string, string])[] = [
   ['/card-clearing', 'card-clearing'],
   ['/vat', 'vat'],
   ['/vat-return', 'vat-return'],
+  ['/gst-f5-return', 'gst-f5-return'],
   ['/pit-return', 'pit-return'],
   ['/cit-quarters', 'cit-quarters'],
   ['/household', 'household'],

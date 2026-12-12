@@ -67,6 +67,8 @@
  *   GET /api/view/vat-return?period&carriedForwardIn&adjustmentDown
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
+ *   GET /api/view/gst-f5?period&fromDate&toDate  get_gst_f5_return (#120 SG7,
+ *                                                preview)
  *   POST /api/view/pit-return {period, runs, pitAccount?}
  *                                                get_pit_return (#109; a read
  *                                                with a JSON body: GET refused)
@@ -437,6 +439,8 @@ export const VIEW_ROUTES = [
   'einvoices',
   'gst-register',
   'gstr-1',
+  // #120 SG7: Singapore's GST F5 return (preview).
+  'gst-f5',
   'sales-tax',
   '1099-totals',
   'form-990-summary',
@@ -1280,6 +1284,16 @@ const vatReturnQuery = s.object({
   takenOver: amountParam('[39a]'),
   investmentOffset: amountParam('[40b]'),
   refundRequested: amountParam('[42]'),
+});
+// #120 SG7: get_gst_f5_return's own input, as text; the tool checks it.
+const gstF5Query = s.object({
+  period: s.optional(s.string({ max: 7, description: 'YYYY-MM or YYYY-Qn.' })),
+  fromDate: s.optional(
+    s.string({ max: 10, description: 'YYYY-MM-DD, with toDate.' })
+  ),
+  toDate: s.optional(
+    s.string({ max: 10, description: 'YYYY-MM-DD, with fromDate.' })
+  ),
 });
 // agent r186: comma-separated; "none" says there are none (an empty value
 // is dropped, as for every view).
@@ -2667,6 +2681,15 @@ const ROUTES: Record<
       query
     );
     return { vatReturn: await read(fyo, 'get_vat_return', defined(q)) };
+  },
+
+  // #120 SG7: the tool's answer as it is; a refusal is the tool's envelope,
+  // details.reason with it (e.g. GST_F5_NOT_SINGAPORE).
+  async 'gst-f5'(fyo, query) {
+    const q = parse<InferShape<typeof gstF5Query.shape>>(gstF5Query, query);
+    return {
+      gstF5Return: await read(fyo, 'get_gst_f5_return', defined(q)),
+    };
   },
 
   // r183: the input is the JSON body (POST); get_pit_return checks it.

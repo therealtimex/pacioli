@@ -1506,6 +1506,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'fct-return',
   'gst-register',
   'gstr-1',
+  // #120 SG7: Singapore's GST F5 return, read like the other tax pages.
+  'gst-f5',
   // task 99 v2 (lead's decision, 2026-12-09): the US tax previews read
   // like the other tax pages.
   'form-990-summary',
