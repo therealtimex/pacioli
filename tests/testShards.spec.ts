@@ -423,13 +423,16 @@ test('test.sh: --shards takes a whole number; the floor still stops a full run f
     copy,
     fs
       .readFileSync(path.join(ROOT, 'scripts', 'test.sh'), 'utf8')
-      .replace(/^MIN_SPEC_FILES=.*$/m, 'MIN_SPEC_FILES=99999')
+      // Task ci1: the floor is git's tracked specs; a default pattern
+      // that reaches one file misses the rest. (One that can't reach this
+      // spec: were the floor off, the copy mustn't run it again.)
+      .replace("set -- './**/tests/**/*.spec.ts'", "set -- './tests/testRunner*.spec.ts'")
   );
   const floor = testSh([], copy);
   t.deepEqual(
     [
       floor.status,
-      /fewer than the 99999 expected/.test(floor.stderr),
+      /but git tracks \d+: \d+ not matched/.test(floor.stderr),
       /type-checking/.test(floor.stdout),
       /shards/.test(floor.stderr),
     ],
