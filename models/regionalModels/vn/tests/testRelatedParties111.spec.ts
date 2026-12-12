@@ -77,10 +77,11 @@ async function invoice(
 
 async function journal(
   day: string,
-  rows: { account: string; debit?: number; credit?: number; party?: string }[]
+  rows: { account: string; debit?: number; credit?: number; party?: string }[],
+  entryType = 'Journal Entry'
 ) {
   const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
-    entryType: 'Journal Entry',
+    entryType,
     date: parseCalendarDate(day),
     accounts: rows.map((r) => ({
       account: r.account,
@@ -302,6 +303,43 @@ test('the summary: before VAT, returns netted, loans, related days only; ties to
     ],
     'Q1: the sister company is not related yet; the loan is in April'
   );
+});
+
+test('core2 r184 (verify r181 S3-1, S4-1): an opening balance is not the year’s loan; the last related day counts', async (t) => {
+  await saveParty({
+    name: 'Bên cho vay (mẫu)',
+    role: 'Both',
+    relatedParty: 'b',
+    relatedUntil: parseCalendarDate('2026-08-31'),
+  });
+  const lender = 'Bên cho vay (mẫu)';
+  // A loan carried in from before, on an opening entry with the party.
+  await journal(
+    '2026-01-01',
+    [
+      { account: BANK, debit: 30_000_000 },
+      { account: LOANS, credit: 30_000_000, party: lender },
+    ],
+    'Opening Entry'
+  );
+  // Borrowed on the last related day, and the day after.
+  await journal('2026-08-31', [
+    { account: BANK, debit: 7_000_000 },
+    { account: LOANS, credit: 7_000_000, party: lender },
+  ]);
+  await journal('2026-09-01', [
+    { account: BANK, debit: 1_000_000 },
+    { account: LOANS, credit: 1_000_000, party: lender },
+  ]);
+  const row = (await relatedPartySummary(fyo, '2026-01-01', '2026-12-31')).find(
+    (r) => r.party === lender
+  )!;
+  t.equal(
+    Number(row.borrowedFrom),
+    7_000_000,
+    'the 31 August loan only: not the opening 30m, not 1 September'
+  );
+  t.equal(row.documents.length, 1, 'the opening entry is not a document');
 });
 
 closeTestFyo(fyo, __filename);

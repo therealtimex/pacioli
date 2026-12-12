@@ -13,7 +13,8 @@
  *   (returns included, with their own sign), its receivable or payable row
  *   less its rows on Tax accounts: the amount before VAT;
  * - borrowed from it: credits on 341 rows with the party;
- * - lent to it: debits on 128 rows with the party.
+ * - lent to it: debits on 128 rows with the party;
+ * - an opening entry's 341/128 lines are left out (balances carried in).
  * Only rows dated within the period and within the party's related days
  * count. Cancelled documents drop out (reverted rows). A read-only preview:
  * the re-priced value, difference and method are an accountant's.
@@ -184,6 +185,17 @@ export async function relatedPartySummary(
     filters: { reverted: false },
   })) as Record<string, unknown>[];
 
+  // verify r181 S3-1 (core2 r184): an opening entry's 341/128 line is a
+  // balance carried in, not a loan made in the year.
+  const opening = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name'],
+        filters: { entryType: 'Opening Entry' },
+      })) as Record<string, unknown>[]
+    ).map((j) => String(j.name))
+  );
+
   // An invoice's tax rows carry no party: gather them by document first.
   const taxOf = new Map<string, ReturnType<Fyo['pesa']>>();
   for (const r of rows) {
@@ -220,6 +232,8 @@ export async function relatedPartySummary(
           : credit.sub(debit).sub(tax);
       rel.acc[kind] = rel.acc[kind].add(amount);
       counted = true;
+    } else if (type === ModelNameEnum.JournalEntry && opening.has(name)) {
+      continue;
     } else if (number.startsWith('341') && credit.gt(0)) {
       rel.acc.borrowedFrom = rel.acc.borrowedFrom.add(credit);
       counted = true;
