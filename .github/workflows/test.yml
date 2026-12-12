@@ -59,7 +59,9 @@ jobs:
         run: ./scripts/runner.sh ui/tests/prebuilt.ts warm
 
       # core r103 (brief 10): test.sh runs the suite in shards (min(4,
-      # cores), fewer when memory is short), each its own tape process, and
+      # cores), fewer when memory is short, more when the files outgrow 250
+      # a shard), each its own tape process with a heap ceiling from the
+      # memory budget (tools r193, the macOS out-of-memory), and
       # transpile-only: the typecheck job below type-checks once for the run.
       - name: Run tests
         env:

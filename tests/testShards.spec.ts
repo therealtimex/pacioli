@@ -9,6 +9,11 @@
  *   (in a temp folder): one summary, a deliberately failing test named and
  *   the run failed; a shard whose process is killed fails the run.
  * - The floor still stops a full run before anything starts.
+ * - tools r193 (core r142's WIP, the macOS CI out-of-memory): the shard
+ *   count is raised so no shard holds more than 250 files (451 files on the
+ *   macOS runner's 3 cores and 3.9 GB: 2, where it was 1); each shard gets
+ *   `--max-old-space-size` from the memory budget (at least 3 GB), and a
+ *   NODE_OPTIONS that already sets it is kept.
  */
 import { spawnSync } from 'child_process';
 import fs from 'fs';
@@ -33,7 +38,15 @@ const shards = require(path.join(ROOT, 'scripts', 'testShards.js')) as {
       tap: string;
     }[]
   ) => { text: string; failed: number; crashed: number };
+  shardCount: (
+    asked: number,
+    fileCount?: number,
+    cores?: number,
+    mem?: number
+  ) => { n: number; why: string };
+  shardNodeOptions: (n: number, mem?: number, given?: string) => string;
 };
+const GB = 2 ** 30;
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-shards-'));
 const spec = (name: string, body: string) => {
@@ -74,6 +87,49 @@ function testSh(
     stderr: strip(out.stderr),
   };
 }
+
+test('tools r193: the shard count by files as well as memory; each shard’s heap ceiling', (t) => {
+  const n = (files: number, cores: number, mem: number, asked = 0) =>
+    shards.shardCount(asked, files, cores, mem).n;
+  t.deepEqual(
+    [
+      // The macOS runner that died: 451 files, 3 cores, 3.9 GB.
+      n(451, 3, 3.9 * GB),
+      n(100, 3, 3.9 * GB),
+      n(451, 12, 40 * GB),
+      n(1200, 3, 3.9 * GB),
+      n(1200, 2, 3.9 * GB),
+      n(451, 1, 3.9 * GB),
+      n(451, 3, 3.9 * GB, 2),
+      shards.shardCount(0, 451, 3, 3.9 * GB).why,
+    ],
+    [
+      2,
+      1,
+      4,
+      3,
+      2,
+      1,
+      2,
+      '3 cores, 3.9 GB available (about 2 GB a shard), 451 files (at most 250 a shard), at most 4',
+    ],
+    'more shards when the files outgrow 250 a shard, never above the cores or 4; --shards wins'
+  );
+  t.deepEqual(
+    [
+      shards.shardNodeOptions(2, 3.9 * GB, ''),
+      shards.shardNodeOptions(4, 40 * GB, '--foo'),
+      shards.shardNodeOptions(2, 3.9 * GB, '--max-old-space-size=1234'),
+    ],
+    [
+      '--max-old-space-size=3072',
+      '--foo --max-old-space-size=10240',
+      '--max-old-space-size=1234',
+    ],
+    'at least 3 GB, else the shard’s share; a given ceiling is kept'
+  );
+  t.end();
+});
 
 test('the plan: each file once; the slow ones in different shards', (t) => {
   const files = ['a', 'b', 'c', 'd', 'e', 'f', 'slow1', 'slow2'];
@@ -217,6 +273,32 @@ test('test.sh --shards 2, all passing: push-gated reads the joined summary as a 
     "push-gated's checks: a passing line, no failures, no SKIP"
   );
   t.ok(/^\s*total:\s+2$/m.test(out.stdout), 'total: 2, from both shards');
+  t.end();
+});
+
+test('tools r193: test.sh --shards 2 gives each shard process its heap ceiling, or keeps the one given', (t) => {
+  const body = (want: string) =>
+    `test('heap', (t) => { t.ok(${want}.test(process.env.NODE_OPTIONS || ''), 'NODE_OPTIONS: ' + process.env.NODE_OPTIONS); t.end(); });`;
+  const a = spec('heap1.spec.cjs', body('/--max-old-space-size=\\d+/'));
+  const b = spec('heap2.spec.cjs', body('/--max-old-space-size=\\d+/'));
+  const own = testSh(['--shards', '2', a, b], undefined, { NODE_OPTIONS: '' });
+  const c = spec('heap3.spec.cjs', body('/^--max-old-space-size=1234$/'));
+  const d = spec('heap4.spec.cjs', body('/^--max-old-space-size=1234$/'));
+  const given = testSh(['--shards', '2', c, d], undefined, {
+    NODE_OPTIONS: '--max-old-space-size=1234',
+  });
+  t.deepEqual(
+    [
+      own.status,
+      /each with --max-old-space-size=\d+:/.test(own.stderr),
+      /^\s*passing:\s+2$/m.test(own.stdout),
+      given.status,
+      /each with --max-old-space-size=1234:/.test(given.stderr),
+      /^\s*passing:\s+2$/m.test(given.stdout),
+    ],
+    [0, true, true, 0, true, true],
+    'both shards see the flag; a NODE_OPTIONS that sets it is kept as given'
+  );
   t.end();
 });
 
