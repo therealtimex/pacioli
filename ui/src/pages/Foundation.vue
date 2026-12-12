@@ -34,6 +34,7 @@ import { api, handleError, token } from '../lib/useApi';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
 import Label from '../components/ui/Label.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import FoundationFiguresCard from '../components/FoundationFiguresCard.vue';
@@ -200,27 +201,21 @@ async function onCancel() {
 
 <template>
   <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="foundation">
-    <div
-      class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
-    >
-      <div class="space-y-1">
-        <h1 class="text-2xl font-semibold">{{ t('foundation.title') }}</h1>
-        <p class="text-sm text-[var(--color-text-muted)]">
-          {{ t('foundation.intro') }}
-        </p>
-      </div>
-      <div class="space-y-1 sm:w-40">
-        <Label for="foundation-year">{{ t('foundation.year') }}</Label>
-        <Select
-          id="foundation-year"
-          :model-value="year"
-          data-test="foundation-year"
-          @update:model-value="setYear(String($event))"
-        >
-          <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
-        </Select>
-      </div>
-    </div>
+    <PageHeader :title="t('foundation.title')" :intro="t('foundation.intro')">
+      <template #actions>
+        <div class="space-y-1 w-40">
+          <Label for="foundation-year">{{ t('foundation.year') }}</Label>
+          <Select
+            id="foundation-year"
+            :model-value="year"
+            data-test="foundation-year"
+            @update:model-value="setYear(String($event))"
+          >
+            <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+          </Select>
+        </div>
+      </template>
+    </PageHeader>
     <Alert tone="warn" data-test="foundation-preview">{{
       t('scheduleC.preview')
     }}</Alert>
