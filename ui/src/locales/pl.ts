@@ -718,6 +718,7 @@ export default language({
     'field.clearanceDate': 'Data rozliczenia',
     'field.writeoff': 'Odpis',
     'field.returnAgainst': 'Zwrot do',
+    'field.returnReason': 'Powód',
     'field.netTotal': 'Razem netto',
     'field.grandTotal': 'Razem brutto',
     'field.baseGrandTotal': 'Razem brutto (waluta firmy)',

@@ -41,6 +41,8 @@
  *    `memberTransaction`, with a member (internal) or with others
  *    (external) (models/cooperative/memberTransaction.ts). Only when set,
  *    not shaped, as einvoice.
+ * 8. (task rsn) a credit or debit note: + `returnReason`, why it is given.
+ *    Only when set, not shaped, as einvoice.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -180,6 +182,11 @@ function invoiceContent(doc: Doc): PostingContent {
     exchangeRate: str(doc.exchangeRate),
     isReturn: bool(doc.isReturn),
     returnAgainst: str(doc.returnAgainst),
+    // Pacioli (task rsn): a credit or debit note's reason, only when set,
+    // as gstExport: a return without one (every return stored before) and
+    // every approval stored before hash exactly as before; setting,
+    // changing or clearing it after approval makes the approval stale.
+    ...(returnReasonText(doc) ? { returnReason: returnReasonText(doc) } : {}),
     // Pacioli (lead r13 item 3, #45): the due date, only when set, so an
     // invoice without one hashes exactly as before.
     ...(doc.dueDate ? { dueDate: calendarDateString(doc.dueDate) } : {}),
@@ -292,6 +299,12 @@ function invoiceContent(doc: Doc): PostingContent {
     // shaped field, so a block set, changed or cleared always shows.
     ...einvoiceOf(doc),
   };
+}
+
+/** task rsn: the reason as signed, trimmed; null when blank. */
+function returnReasonText(doc: Doc): string | null {
+  const v: unknown = doc.returnReason;
+  return typeof v === 'string' && v.trim() ? v.trim() : null;
 }
 
 function einvoiceOf(doc: Doc): PostingContent {

@@ -668,6 +668,7 @@ export default language({
     'field.clearanceDate': 'Clearance date',
     'field.writeoff': 'Write-off',
     'field.returnAgainst': 'Return against',
+    'field.returnReason': 'Reason',
     'field.netTotal': 'Net total',
     'field.grandTotal': 'Grand total',
     'field.baseGrandTotal': 'Grand total (company currency)',

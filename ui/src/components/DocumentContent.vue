@@ -95,6 +95,8 @@ const moneyFields = new Set([
   'field.grandTotal',
 ]);
 function fieldValue(key: string, value: string) {
+  // task rsn: a note's reason is the owner's text, shown as written.
+  if (key === 'field.returnReason') return value;
   // r22: a movement's type in words (the view's own name if unknown).
   if (key === 'field.movementType') {
     const k = movementTypeKey(value);
@@ -166,7 +168,10 @@ const typeName = (
         v-for="[key, value] in fields"
         :key="key"
         class="flex gap-2 min-w-0"
-        :class="{ 'sm:col-span-2': key === 'field.remark' }"
+        :class="{
+          'sm:col-span-2':
+            key === 'field.remark' || key === 'field.returnReason',
+        }"
         data-test="doc-field"
         :data-field="key"
       >
@@ -178,6 +183,8 @@ const typeName = (
             key === 'field.amount' ||
             key === 'field.outstandingAmount'
               ? 'tnum'
+              : key === 'field.returnReason'
+              ? 'whitespace-pre-line'
               : ''
           "
         >

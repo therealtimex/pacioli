@@ -1298,6 +1298,9 @@ export function documentView(
     // is approved).
     field('field.memberTransaction', c.memberTransaction);
     if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
+    // task rsn: a note's reason, as signed (in the content only when set;
+    // a note stored before it was asked for has none).
+    if (c.isReturn) field('field.returnReason', c.returnReason);
     // #52 (India): an export, and (the document view only, not signed
     // content) its shipping bill: number|date|port, or none recorded yet.
     if (c.gstExport) {

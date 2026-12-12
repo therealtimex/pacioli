@@ -727,7 +727,7 @@ function draw(
   l.text(t.titles[m.title] ?? m.title, MARGIN, { size: 18, bold: true });
   l.text(m.name, right, { size: 12, bold: true, right: true });
   l.y -= 16;
-  const facts: [string, string | null][] = [
+  const facts: [string, string | null, 'wrap'?][] = [
     [t.date, m.date],
     // #45: under the date, only when the invoice has one.
     [t.due, m.dueDate ?? null],
@@ -754,6 +754,8 @@ function draw(
         : m.currency,
     ],
     [t.returns, m.returnAgainst],
+    // task rsn: a note's reason, right under the invoice it returns.
+    [t.reason, m.returnReason, 'wrap'],
     [t.vatSeries, m.vatInvoice?.series ?? null],
     [t.vatNumber, m.vatInvoice?.number ?? null],
     [t.vatDate, m.vatInvoice?.date ?? null],
@@ -764,10 +766,19 @@ function draw(
         : null,
     ],
   ];
-  for (const [label, value] of facts) {
+  for (const [label, value, wrap] of facts) {
     if (!value) continue;
-    l.text(`${label}: ${value}`, right, { right: true, color: GREY });
-    l.y -= 11;
+    // task rsn: a note's reason is the owner's text, maybe long or on
+    // several lines; it wraps within the facts column. Other facts are
+    // short and print on one line, as before.
+    const parts =
+      wrap
+        ? l.wrap(`${label}: ${value}`, 9, half)
+        : [`${label}: ${value}`];
+    for (const part of parts) {
+      l.text(part, right, { right: true, color: GREY });
+      l.y -= 11;
+    }
   }
   l.y -= 10;
 
