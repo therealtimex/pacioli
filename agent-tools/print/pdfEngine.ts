@@ -851,7 +851,8 @@ function sgTotals(
   const rows: [string, string, boolean][] = [];
   if (!sg.simplified) {
     const mixed = sg.kinds.length > 0;
-    for (const k of sg.kinds) rows.push([s.kinds[k.kind], money(k.amount), false]);
+    for (const k of sg.kinds)
+      rows.push([s.kinds[k.kind], money(k.amount), false]);
     if (sg.discount?.applies === 'beforeGst')
       rows.push([discount, money(sg.discount.amount), false]);
     rows.push([s.totalExcl, money(sg.totals.excludingGst), false]);
@@ -998,7 +999,7 @@ function draw(
     const cols = sg
       ? {
           item: MARGIN,
-          qty: MARGIN + 232,
+          qty: MARGIN + 224,
           rate: MARGIN + 322,
           amount: MARGIN + 424,
           tax: MARGIN + 432,
@@ -1123,14 +1124,10 @@ function draw(
       }
       const discount = sl ? sl.discount : line.discount;
       if (discount && !simplified) {
-        l.text(
-          fillIn(t.discount, { amount: money(discount) }),
-          cols.item,
-          {
-            color: GREY,
-            size: 8,
-          }
-        );
+        l.text(fillIn(t.discount, { amount: money(discount) }), cols.item, {
+          color: GREY,
+          size: 8,
+        });
         l.y -= 10;
       }
       l.y -= 3;

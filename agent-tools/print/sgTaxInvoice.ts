@@ -59,11 +59,7 @@ import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import {
-  isSingaporeCompany,
-  SG_SUPPLY_CODES,
-  SgSupplyCode,
-} from 'regional/sg';
+import { isSingaporeCompany, SG_SUPPLY_CODES, SgSupplyCode } from 'regional/sg';
 import { AgentToolError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { dateToISO, moneyToString } from '../money';
@@ -208,7 +204,9 @@ function uncodedText(lines: number[], draft: boolean): string {
   const one = lines.length === 1;
   const what = one
     ? `Line ${lines[0]} has no GST code, so its GST cell prints "—".`
-    : `Lines ${numberList(lines)} have no GST code, so their GST cells print "—".`;
+    : `Lines ${numberList(
+        lines
+      )} have no GST code, so their GST cells print "—".`;
   const way = draft
     ? `Give ${one ? 'it' : 'each'} a GST code before the invoice is posted.`
     : `A posted invoice can't be edited: correct it with a credit note and a new invoice, for the owner to approve.`;
@@ -475,7 +473,7 @@ export async function withSgTaxInvoice(
     if (notStandard.length) {
       const words = notStandard.map(
         (l) =>
-          `line ${l.line} is ${l.code} (${
+          `line ${l.line} is ${l.code ?? ''} (${
             l.kind === 'zero' ? 'zero-rated' : 'exempt'
           })`
       );
@@ -544,7 +542,12 @@ export async function withSgTaxInvoice(
         )
       ),
     }));
-    const residue = taxes.sub(sum(fyo, parts.map((p) => p.amount)));
+    const residue = taxes.sub(
+      sum(
+        fyo,
+        parts.map((p) => p.amount)
+      )
+    );
     const largest = parts.reduce((a, p) =>
       p.amount.abs().gt(a.amount.abs()) ? p : a
     );
@@ -584,9 +587,13 @@ export async function withSgTaxInvoice(
   // IRAS doesn't ask a simplified tax invoice for the customer's address.
   if (!simplified && model.party && !model.party.address?.lines.length)
     lacks.push(
-      lack('SG_TAX_INVOICE_NO_PARTY_ADDRESS', noPartyAddress(model.party.name), {
-        party: model.party.name,
-      })
+      lack(
+        'SG_TAX_INVOICE_NO_PARTY_ADDRESS',
+        noPartyAddress(model.party.name),
+        {
+          party: model.party.name,
+        }
+      )
     );
   const uncoded = lines.filter((l) => !l.code).map((l) => l.line);
   if (uncoded.length) {
