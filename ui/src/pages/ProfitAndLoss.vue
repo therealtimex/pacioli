@@ -40,7 +40,12 @@ import {
 } from '../lib/dimensions';
 import { t } from '../lib/session';
 import { keepsRestrictions } from '../lib/restrictions';
-import { fundActivityRows, isAssociation, isByFund } from '../lib/association';
+import {
+  fundActivityRows,
+  fundsOf,
+  isAssociation,
+  isByFund,
+} from '../lib/association';
 import type { FundProfitAndLossAnswer } from '../lib/association';
 import { amt, day, isIsoDate, periodText, today } from '../lib/format';
 import { defaultPeriod } from '../lib/views';
@@ -155,7 +160,7 @@ const pl = useLoad(
 );
 /** ui r186: the statement by fund, or null. */
 const byFund = computed(() =>
-  isByFund(pl.data.value) ? (pl.data.value as FundProfitAndLossAnswer) : null
+  isByFund(pl.data.value) ? pl.data.value : null
 );
 const fundRows = computed(() =>
   byFund.value ? fundActivityRows(byFund.value, t, session.lang) : []
@@ -163,7 +168,7 @@ const fundRows = computed(() =>
 /** The P&L as the other statements give it (not by fund). */
 const plData = computed(() =>
   pl.data.value && !isByFund(pl.data.value)
-    ? (pl.data.value as ProfitAndLoss | GroupedProfitAndLoss)
+    ? pl.data.value
     : null
 );
 /** The P&L by period (with its comparison), or null when grouped. */
@@ -351,7 +356,7 @@ watch(
       <FundStatement
         id-base="pl-fund"
         :title="t('fundStmt.plTitle')"
-        :columns="byFund.columns"
+        :columns="fundsOf(byFund)"
         :rows="fundRows"
       />
     </template>

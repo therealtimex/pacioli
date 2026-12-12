@@ -33,6 +33,7 @@ import {
 import { session, t } from '../lib/session';
 import {
   fundPositionRows,
+  fundsOf,
   isAssociation,
   isByFund,
   notBalancedWords,
@@ -119,7 +120,7 @@ const bs = useLoad(
 );
 /** ui r186: the balance sheet by fund, or null. */
 const byFund = computed(() =>
-  isByFund(bs.data.value) ? (bs.data.value as FundBalanceSheetAnswer) : null
+  isByFund(bs.data.value) ? bs.data.value : null
 );
 const fundRows = computed(() =>
   byFund.value ? fundPositionRows(byFund.value, t, session.lang) : []
@@ -130,7 +131,7 @@ const fundOff = computed(() =>
 /** The balance sheet as before (not by fund). */
 const bsData = computed(() =>
   bs.data.value && !isByFund(bs.data.value)
-    ? (bs.data.value as BalanceSheet)
+    ? bs.data.value
     : null
 );
 const rows = computed(() => (bsData.value ? bsRows(bsData.value) : []));
@@ -201,7 +202,7 @@ watch(
       <FundStatement
         id-base="bs-fund"
         :title="t('fundStmt.bsTitle')"
-        :columns="byFund.columns"
+        :columns="fundsOf(byFund)"
         :rows="fundRows"
       />
     </template>

@@ -59,6 +59,19 @@ export const FUND_ROW_KEYS: Record<string, string> = {
   'Fund balance at end': 'fundStmt.end',
 };
 
+/**
+ * The core's last column is its total ("Total", FUND_WORDS.total; core r138
+ * statements.ts `[...p.columns, FUND_WORDS.total]`): the page heads that
+ * column in the reader's words itself (verifier-2 r160 S2-1).
+ */
+export const FUND_TOTAL_COLUMN = 'Total';
+
+/** The funds, as stored, in the answer's order: its columns but the total. */
+export function fundsOf(a: { columns: string[] }): string[] {
+  const c = a.columns;
+  return c.length && c[c.length - 1] === FUND_TOTAL_COLUMN ? c.slice(0, -1) : c;
+}
+
 /** A row of a statement by fund, its words already chosen. */
 export interface FundRow {
   kind: 'heading' | 'account' | 'total' | 'result';
@@ -105,7 +118,7 @@ export function fundActivityRows(
 ): FundRow[] {
   const line = (l: FundStatementLine, kind: FundRow['kind']): FundRow => ({
     kind,
-    label: fundLineLabel(l, a.columns, t, lang),
+    label: fundLineLabel(l, fundsOf(a), t, lang),
     ...(l.account ? { account: l.account } : {}),
     values: valuesOf(l),
   });
@@ -137,7 +150,7 @@ export function fundPositionRows(
 ): FundRow[] {
   const line = (l: FundStatementLine, kind: FundRow['kind']): FundRow => ({
     kind,
-    label: fundLineLabel(l, b.columns, t, lang),
+    label: fundLineLabel(l, fundsOf(b), t, lang),
     ...(l.account ? { account: l.account } : {}),
     values: valuesOf(l),
   });
@@ -179,7 +192,8 @@ export function notBalancedWords(
     l.amounts[i] === undefined || l.amounts[i] === null
       ? null
       : toUnits(l.amounts[i]);
-  for (let i = 0; i < b.columns.length; i++) {
+  const funds = fundsOf(b);
+  for (let i = 0; i < funds.length; i++) {
     const assets = at(b.totalAssets, i);
     const liabilities = at(b.totalLiabilities, i);
     const balance = at(b.fundBalances, i);
@@ -188,7 +202,7 @@ export function notBalancedWords(
     if (net !== balance)
       return t('fundStmt.notBalancedFund', {
         // In a sentence: en lower-cases it, as Due from / Due to.
-        fund: lang === 'en' ? lower(b.columns[i]) : b.columns[i],
+        fund: lang === 'en' ? lower(funds[i]) : funds[i],
         net: money(unitsToString(net)),
         balance: money(b.fundBalances.amounts[i]),
       });

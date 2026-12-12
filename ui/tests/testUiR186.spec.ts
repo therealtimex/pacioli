@@ -8,6 +8,8 @@ import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import {
   FUND_ROW_KEYS,
+  FUND_TOTAL_COLUMN,
+  fundsOf,
   fundActivityRows,
   fundPositionRows,
   notBalancedWords,
@@ -156,7 +158,8 @@ const PL: FundProfitAndLossAnswer = {
   groupBy: 'fund',
   currency: 'USD',
   source: 'synthetic',
-  columns: ['Operating fund', 'Reserve fund'],
+  // As core r138 sends it: the funds, then its total (verifier-2 r160 S2-1).
+  columns: ['Operating fund', 'Reserve fund', FUND_WORDS.total],
   revenues: [
     line('4000 - Assessments', ['100.00', '20.00'], '4000 - Assessments'),
   ],
@@ -181,7 +184,7 @@ const BS = (balanced: boolean): FundBalanceSheetAnswer =>
     groupBy: 'fund',
     currency: 'USD',
     source: 'synthetic',
-    columns: ['Operating fund', 'Reserve fund'],
+    columns: ['Operating fund', 'Reserve fund', FUND_WORDS.total],
     assets: [
       line('1100 - Bank', ['70.00', '220.00'], '1100 - Bank'),
       line('Due from reserve fund', ['5.00', '0.00'], '1910 - Interfund'),
@@ -285,6 +288,21 @@ test('ui r186 1: statements by fund: rows by their place, FUND_WORDS pinned, Due
       FUND_WORDS.end,
     ].sort(),
     'the page’s row words match the core’s FUND_WORDS'
+  );
+  t.equal(
+    FUND_TOTAL_COLUMN,
+    FUND_WORDS.total,
+    'the core’s total column, as the page drops it'
+  );
+  t.deepEqual(
+    fundsOf(PL),
+    ['Operating fund', 'Reserve fund'],
+    'the funds: the columns but the core’s total'
+  );
+  t.deepEqual(
+    fundsOf({ columns: ['Operating fund'] }),
+    ['Operating fund'],
+    'no total at the end: every column is a fund'
   );
   for (const lang of LANGS) {
     const tt = T(lang);
@@ -431,7 +449,23 @@ test('ui r186 2: the P&L and balance sheet offer “By fund” on an association
           t.deepEqual(
             page.byTest('fund-column').map((n: Any) => flat(n)),
             ['Operating fund', 'Reserve fund', 'Total'],
-            `${file}: one column per fund, then Total`
+            `${file}: one column per fund, then Total, once`
+          );
+          const widths = page
+            .byTest('fund-row')
+            .filter((r: Any) => r.props['data-kind'] !== 'heading')
+            .map(
+              (r: Any) =>
+                allNodes(r).filter(
+                  (n: Any) => n.props['data-test'] === 'fund-figure'
+                ).length
+            );
+          t.ok(
+            widths.length > 0 &&
+              widths.every(
+                (w: number) => w === page.byTest('fund-column').length
+              ),
+            `${file}: every row as wide as the heads (${widths.join(',')})`
           );
           if (file === 'BalanceSheet.vue')
             t.ok(
@@ -444,6 +478,39 @@ test('ui r186 2: the P&L and balance sheet offer “By fund” on an association
             0,
             `${file}: no fund table`
           );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  t.end();
+});
+
+test('ui r186 2b: by fund in vi and pl: the total headed in the reader’s words, once (verifier-2 r160 S2-1)', async (t) => {
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    for (const [file, key, answer] of [
+      ['ProfitAndLoss.vue', 'profitAndLoss', PL],
+      ['BalanceSheet.vue', 'balanceSheet', BS(true)],
+    ] as const) {
+      asOwner(lang, 'us-hoa');
+      const page = await mountPage(path.join(pages, file), {
+        route: `/${file === 'ProfitAndLoss.vue' ? 'pl' : 'bs'}?groupBy=fund`,
+        mocks: mocksWith(() => ({ [key]: answer })),
+      });
+      try {
+        await settle(8);
+        t.deepEqual(
+          page.byTest('fund-column').map((n: Any) => flat(n)),
+          ['Operating fund', 'Reserve fund', T(lang)('fundStmt.total')],
+          `${lang}, ${file}: the funds as stored, then Total in ${lang}, once`
+        );
+        t.equal(
+          page
+            .byTest('fund-figure')
+            .filter((n: Any) => n.props['data-label'] === 'Total').length,
+          0,
+          `${lang}, ${file}: no figure labelled with the core’s English`
+        );
       } finally {
         page.unmount();
       }
