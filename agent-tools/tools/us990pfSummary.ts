@@ -9,13 +9,20 @@
  * trial balance and the other tools, never the ledger, and posts nothing.
  * The mapping and the words are regional/forms/us990pfSummary.ts.
  */
+import { companyToday } from 'models/companyTimeZone';
 import { accountRows, chainOf } from 'models/foundation/valuations';
 import { fromCents, toCents } from 'regional/forms/us990';
 import { FORM_990PF_PREVIEW_NOTE } from 'regional/forms/us990pf';
+import { FORM_990PF_FIRST_YEAR } from 'regional/forms/us990pfDistribution';
 import {
   balanceLine,
   ChartAccount,
+  cashRowWords,
   checkWords,
+  distributionLineTitles,
+  NOT_ON_PART_I_LABEL,
+  notOnPartIWords,
+  UNPLACED_LABEL,
   COLUMN_C_PART_I,
   dueDate,
   dueWords,
@@ -29,6 +36,7 @@ import {
   summaryHeadline,
   unplacedWords,
 } from 'regional/forms/us990pfSummary';
+import { AgentToolError } from '../errors';
 import { moneyToString } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
@@ -77,9 +85,18 @@ export async function form990pfSummaryOf(
   opts: { today?: string } = {}
 ) {
   const { fyo } = ctx;
-  // The refusals (a year before 2025, not a foundation, a part year) are
-  // the minimum distribution's.
-  const dist = await distributionOf(ctx, fiscalYear, opts);
+  // Product/UX on 105-6 as built, S4-4: the year refusal in this
+  // summary's words; the others (not a foundation, a part year) are the
+  // minimum distribution's.
+  const first = Number(FORM_990PF_FIRST_YEAR.effectiveFrom.slice(0, 4));
+  if (Number(fiscalYear) < first)
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `Pacioli's Form 990-PF figures start with ${first}, so there's no Form 990-PF summary for ${fiscalYear}. Choose ${first} or later.`,
+      { field: 'fiscalYear', reason: 'FORM_990PF_YEAR_BEFORE_THE_FORM' }
+    );
+  const today = opts.today ?? (await companyToday(fyo));
+  const dist = await distributionOf(ctx, fiscalYear, { today });
   const range = { fromDate: dist.fromDate, toDate: dist.toDate };
   const excise = await exciseTaxOf(ctx, fiscalYear, range);
   const rows = await accountRows(fyo);
@@ -119,8 +136,14 @@ export async function form990pfSummaryOf(
   let revenueBooks = 0n;
   let expensesBooks = 0n;
   const unplaced: { account: string; amount: string; words: string }[] = [];
-  const notOnPartI: { account: string; amount: string; why: string }[] = [];
+  const notOnPartI: {
+    account: string;
+    amount: string;
+    why: string;
+    words: string;
+  }[] = [];
   let unplacedIncome = 0n;
+  let unrealized = 0n;
   let unplacedExpenses = 0n;
   for (const r of tb) {
     const acc = chart(r.account);
@@ -134,8 +157,9 @@ export async function form990pfSummaryOf(
           account: r.account,
           amount: fromCents(amount),
           why: 'unrealized',
+          words: notOnPartIWords(r.account, amount),
         });
-        unplacedIncome += amount;
+        unrealized += amount;
         continue;
       }
       if (line === 'unplaced') {
@@ -190,7 +214,7 @@ export async function form990pfSummaryOf(
     const x = cell('23');
     x.d = (x.d ?? 0n) + cashAdjustment;
     x.accounts.push({
-      account: 'Change in payables (column (d) is on the cash basis)',
+      account: cashRowWords(cashAdjustment),
       a: 0n,
       b: null,
       d: cashAdjustment,
@@ -215,7 +239,7 @@ export async function form990pfSummaryOf(
   const t27b = t12.b - t26.b < 0n ? 0n : t12.b - t26.b;
   const difference =
     revenueBooks -
-    (t12.a + unplacedIncome) +
+    (t12.a + unplacedIncome + unrealized) +
     (expensesBooks - (t26.a + unplacedExpenses));
   const s_ = (v: bigint | null | undefined) =>
     v === null || v === undefined ? null : fromCents(v);
@@ -368,13 +392,14 @@ export async function form990pfSummaryOf(
     fiscalYear,
     fromDate: range.fromDate,
     toDate: range.toDate,
-    headline: summaryHeadline(fiscalYear, toCents(excise.tax), {
-      decided: dist.decided,
-      toDistribute,
-      by: nextEnd,
-    }),
+    headline: summaryHeadline(
+      fiscalYear,
+      toCents(excise.tax),
+      { decided: dist.decided, toDistribute, by: nextEnd },
+      today
+    ),
     dueDate: due,
-    dueWords: dueWords(due),
+    dueWords: dueWords(due, today),
     partI: {
       lines: partI,
       columnC: COLUMN_C_PART_I,
@@ -384,7 +409,13 @@ export async function form990pfSummaryOf(
         revenue: fromCents(revenueBooks),
         expenses: fromCents(expensesBooks),
         difference: fromCents(difference),
-        words: checkWords(fiscalYear, revenueBooks, expensesBooks, difference),
+        words: checkWords(fiscalYear, revenueBooks, expensesBooks, difference, {
+          revenueOnPartI: t12.a,
+          revenueToPlace: unplacedIncome,
+          unrealized,
+          expensesOnPartI: t26.a,
+          expensesToPlace: unplacedExpenses,
+        }),
       },
       netInvestmentIncomeMatches:
         fromCents(t27b) === excise.netInvestmentIncome,
@@ -393,7 +424,8 @@ export async function form990pfSummaryOf(
       lines: partII,
       fairValueWords: fairValueWords(
         range.toDate,
-        bal.has('13') ? investmentsFmv : 0n
+        investmentsFmv,
+        bal.has('13')
       ),
     },
     partsIVandV: {
@@ -455,7 +487,17 @@ export function form990pfCsv(r: Form990pfSummary): string {
         )
     ),
     ...r.partI.unplaced.map((u) =>
-      csvLine(['I', 'unplaced', '', 'a', u.amount, u.account])
+      csvLine(['I', 'unplaced', UNPLACED_LABEL, 'a', u.amount, u.account])
+    ),
+    ...r.partI.notOnPartI.map((u) =>
+      csvLine([
+        'I',
+        'not on Part I',
+        NOT_ON_PART_I_LABEL,
+        'a',
+        u.amount,
+        u.account,
+      ])
     ),
     ...r.partII.lines.flatMap((l) =>
       [
@@ -485,7 +527,16 @@ export function form990pfCsv(r: Form990pfSummary): string {
         ['XII', '6e', r.partsIXtoXII.partXII.line6e],
         ['XII', '6f', r.partsIXtoXII.partXII.line6f],
       ] as [string, string, string | null][]
-    ).map(([p, l, v]) => csvLine([p, l, '', '', v, ''])),
+    ).map(([p, l, v]) =>
+      csvLine([
+        p,
+        l,
+        distributionLineTitles(r.fiscalYear)[`${p} ${l}`],
+        '',
+        v,
+        '',
+      ])
+    ),
     '',
   ].join('\n');
 }

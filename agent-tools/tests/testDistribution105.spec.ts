@@ -365,6 +365,16 @@ test('a missing month: not decided, named, never taken as 0; a short year of 184
   const short = distributionPreview(
     example({ fromDate: '2026-07-01', months: months(2026).slice(6), tax: 0n })
   );
+  // Product/UX on 105-6 as built, S4-5 (and r189 S4-2): "Record it" for
+  // last year's amount alone; every month said once, "so far" mid-year.
+  const onlyOpening = distributionPreview(
+    example({ opening: { from: 'unknown', why: 'notStated' } })
+  );
+  const noValues = months(2026).map((x) => ({ ...x, investments: null }));
+  const allMissing = distributionPreview(example({ months: noValues }));
+  const soFar = distributionPreview(
+    example({ months: noValues.slice(0, 5), today: '2026-06-10' })
+  );
   t.deepEqual(
     [
       [
@@ -388,6 +398,9 @@ test('a missing month: not decided, named, never taken as 0; a short year of 184
       none.headline,
       prevOpen.headline,
       midMonth.partIX.line1b,
+      onlyOpening.headline,
+      allMissing.headline,
+      soFar.headline,
     ],
     [
       [false, null, null, '1950000.00'],
@@ -407,6 +420,9 @@ test('a missing month: not decided, named, never taken as 0; a short year of 184
       "The minimum distribution can't be worked out yet: values are missing for March 2026, and 2025's minimum distribution isn't worked out yet. Open 2025's figures to see what they're missing. Record them.",
       // (4 × 100,000 + (50,000 + 40,000) + 7 × 80,000) ÷ 24
       '43750.00',
+      "The minimum distribution can't be worked out yet: last year's undistributed amount isn't known. Record it, or ask your preparer for last year's figure.",
+      "The minimum distribution can't be worked out yet: values are missing for every month of 2026. Record them.",
+      "The minimum distribution can't be worked out yet: values are missing for every month of 2026 so far. Record them.",
     ],
     'B4’s missing-input sentence; line 6 × 184/365'
   );
@@ -1005,5 +1021,6 @@ test('the tool’s refusals: a year before the form; not a foundation that year'
 
 test('close the companies', async (t) => {
   for (const fyo of opened) await fyo.close();
+  delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();
 });
