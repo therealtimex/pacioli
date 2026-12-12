@@ -17,8 +17,8 @@
  * description. One journal entry per voucher takes one line per row (the
  * row's own account side), so each pair gives its debit and its credit once.
  *
- * Rows without an amount (title block, column headers, totals rows without
- * a date, footers) are skipped. A row with an amount must have a voucher
+ * Title blocks, column headers, totals and footers are skipped. A dated
+ * account line without an amount is reported. A row with an amount must have a voucher
  * date. A voucher is refused, never guessed, when any of its rows has an
  * account or contra that is not an account code (e.g. "Đã ĐK"), when a row
  * has no mirror, or when it has both a debit and a credit.
@@ -107,12 +107,19 @@ export function parseNkc(grid: string[][]): NkcParseResult {
 
   grid.forEach((r, i) => {
     const row = i + 1;
+    const dateText = cell(r, 0);
+    const voucherDate = parseSourceDate(dateText);
+    const dated =
+      !!voucherDate ||
+      /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}\/\d{4})/.test(dateText);
+    const hasAccounts = !!(cell(r, 8) || cell(r, 9));
     const dr = amountOf(cell(r, 10));
     const cr = amountOf(cell(r, 11));
     if (dr === null || cr === null) {
       // Text in an amount column: a header row ("NỢ", "SỐ TIỀN"), unless the
       // row otherwise looks like data.
-      if (parseSourceDate(cell(r, 0)) && (cell(r, 8) || cell(r, 9))) {
+      // A unit label can follow a placeholder date in the title block.
+      if (dated && (hasAccounts || /\d/.test(cell(r, 10) + cell(r, 11)))) {
         badRows.push({
           row,
           message: `debit/credit "${cell(r, 10)}"/"${cell(
@@ -126,14 +133,17 @@ export function parseNkc(grid: string[][]): NkcParseResult {
       return;
     }
     if (dr === ZERO && cr === ZERO) {
-      skippedRows++;
+      if (dated && hasAccounts) {
+        badRows.push({ row, message: 'has no nonzero debit or credit' });
+      } else {
+        skippedRows++;
+      }
       return;
     }
-    const voucherDate = parseSourceDate(cell(r, 0));
     if (!voucherDate) {
       // Totals rows ("Tổng số phát sinh") carry amounts but no date and no
       // account code.
-      if (!isAccountCode(cell(r, 8)) && !isAccountCode(cell(r, 9))) {
+      if (!dated && !isAccountCode(cell(r, 8)) && !isAccountCode(cell(r, 9))) {
         skippedRows++;
         return;
       }
@@ -148,11 +158,19 @@ export function parseNkc(grid: string[][]): NkcParseResult {
       return;
     }
     const docText = cell(r, 2);
+    const documentDate = docText ? parseSourceDate(docText) : null;
+    if (docText && !documentDate) {
+      badRows.push({
+        row,
+        message: `document date "${docText}" is not a date`,
+      });
+      return;
+    }
     rows.push({
       row,
       voucherDate,
       voucherNo: cell(r, 1),
-      documentDate: docText ? parseSourceDate(docText) : null,
+      documentDate,
       partyCode: cell(r, 3),
       description: cell(r, 4).replace(/\s+/g, ' '),
       account: cell(r, 8),
