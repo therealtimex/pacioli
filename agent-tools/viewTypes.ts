@@ -1995,6 +1995,11 @@ export interface DistributionEntryView {
   name: string;
   date: string;
   status: 'draft' | 'posted';
+  /**
+   * A draft's latest approval asked for (task g113, d113 FU 6: a rejected
+   * one too), with its status: pending, approved or rejected; null when
+   * none was asked for.
+   */
   approval: { id: string; status: string } | null;
   stale: DistributionStale | null;
 }

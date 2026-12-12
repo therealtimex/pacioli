@@ -23,7 +23,7 @@ import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { ownerAct } from '../lib/companies';
 import { amt, day, num, today as todayIso } from '../lib/format';
-import { serverSentence } from '../lib/partners';
+import { coopRefusal } from '../lib/coopRefusal';
 import type { CooperativeSettings, CoopCharterView } from '../lib/api';
 import {
   COOP_KINDS,
@@ -154,9 +154,10 @@ async function record() {
         : t('settings.unchanged')
     );
   } catch (err) {
-    const en = serverSentence(err);
-    errorEn.value = en !== null;
-    error.value = en ?? handleError(err);
+    // task g113 (k113 FU 2): a business rule in the page's language.
+    const r = coopRefusal(err, t, { day, num });
+    errorEn.value = !!r?.en;
+    error.value = r?.text ?? handleError(err);
     await focus('coop-charter-error');
   } finally {
     sending.value = false;
@@ -200,9 +201,10 @@ async function withdraw() {
         : t('settings.unchanged')
     );
   } catch (err) {
-    const en = serverSentence(err);
-    wErrorEn.value = en !== null;
-    wError.value = en ?? handleError(err);
+    // task g113 (k113 FU 2): a business rule in the page's language.
+    const r = coopRefusal(err, t, { day, num });
+    wErrorEn.value = !!r?.en;
+    wError.value = r?.text ?? handleError(err);
     await focus('coop-charter-withdraw-error');
   } finally {
     sending.value = false;

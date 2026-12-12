@@ -372,6 +372,7 @@ export default language({
     'batch.itemState.postsDifferently': 'posts differently',
     'batch.itemState.pricingChanged': 'pricing changed',
     'batch.itemState.closeOutOfDate': 'close out of date',
+    'batch.itemState.distributionOutOfDate': 'income distribution out of date',
     'drift.rule.gone': 'pricing rule {rule} on {item} no longer exists',
     'drift.rule.off': 'pricing rule {rule} on {item} is switched off',
     'drift.rule.couponOnly':
@@ -6688,6 +6689,91 @@ export default language({
       'See {year}’s income distribution',
     'block.distributionStale':
       'the income distribution is out of date',
+    // task g113 (issue 113 follow-ups; plan team/task/g113/plan.md).
+    'dist.entry.approvalState.pending':
+      '{approval} is waiting for a decision.',
+    'dist.entry.approvalState.approved':
+      '{approval} is approved.',
+    'dist.entry.approvalState.rejected':
+      '{approval} was rejected.',
+    'dist.postedMovedNote':
+      'The figures below are the books as they are now, not {entry} as posted.',
+    'dist.postedMovedAsk':
+      'Ask your accountant whether the difference needs an adjusting entry.',
+    'dist.approval.wayOutApprovedAgain':
+      'It won’t post: the agent discards it and drafts it again, for your approval.',
+    'dist.approval.wayOutApprovedReplaced':
+      'It won’t post: the agent discards it; draft {entry} already matches the books and takes its place.',
+    'dist.approval.wayOutApprovedDiscard':
+      'It won’t post: the agent discards it.',
+    'dist.fact.posted':
+      '{year}’s distribution is already posted ({entries})',
+    'dist.approval.staleApproved':
+      'This income distribution no longer matches the books: {fact}.',
+    'dist.approval.stalePostedApproved':
+      '{year}’s distribution is already posted ({entries}).',
+    'dist.approval.staleRefusedApproved':
+      'This draft no longer fits the year: {reason}',
+    'coop.refusal.nothingSaved':
+      'Nothing was saved.',
+    'coop.refusal.NOT_A_COOPERATIVE':
+      'This company isn’t a cooperative on {date}, so it has no charter or members on that day. To keep a cooperative’s books, change its organization type to Cooperative in Settings.',
+    'coop.refusal.CHARTER_PERCENT_INVALID':
+      'A share is a percentage from 0 to 100, with at most two decimals (such as 5 or 12.5).',
+    'coop.refusal.CHARTER_FUND_TWICE':
+      'The fund {name} is named twice: give each fund once.',
+    'coop.refusal.CHARTER_FUNDS_OVER.members':
+      'The funds take {percent} of income from members; together they can take at most 100%.',
+    'coop.refusal.CHARTER_FUNDS_OVER.others':
+      'The funds take {percent} of income from others; together they can take at most 100%.',
+    'coop.refusal.CHARTER_INDIVISIBLE_LOW':
+      'The indivisible funds take at least {floor} of income from others for {kind} (Law on Cooperatives 2023, Art. 84). {percent} is below that.',
+    'coop.refusal.CHARTER_USE_SHARE_LOW':
+      'At least {floor} of income from members, after the funds, is paid out by use (Law on Cooperatives 2023, Art. 86). {percent} is below that.',
+    'coop.refusal.CHARTER_DATE_TAKEN':
+      'The charter already has rules taking effect from {date}. Give a different date.',
+    'coop.refusal.CHARTER_DATE_TAKENLatest':
+      'The charter already has rules taking effect from {date}. Give a different date, or withdraw that change first.',
+    'coop.refusal.CHARTER_NOT_LATEST':
+      'Only the latest change can be withdrawn: the rules from {latest} came after the ones from {from}. Withdraw that first.',
+    'coop.refusal.CHARTER_CHANGE_UNKNOWN':
+      'That change of the charter isn’t in force any more. Reload the page to see the changes as they are now.',
+    'coop.refusal.MEMBER_ALREADY':
+      '{party} is already a member: {kind} since {date}. To change their kind, use Change kind.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.change':
+      '{party} isn’t a member, so there’s nothing to change. Admit them first.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.leave':
+      '{party} isn’t a member, so there’s no leaving to record. Admit them first.',
+    'coop.refusal.MEMBER_DATES_ORDER':
+      '{party}’s latest change is from {date}; a new one must be later. To correct the latest, withdraw it first.',
+    'coop.refusal.MEMBER_CHANGE_NOT_LATEST':
+      'Only {party}’s latest change can be withdrawn: the change from {latest} came after the one from {from}. Withdraw that first.',
+    'coop.refusal.MEMBER_CHANGE_UNKNOWN':
+      'That member change isn’t in force any more. Reload the page to see the changes as they are now.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL':
+      'Posted members’ capital rows name {party} {when} ({entries}). {what} would leave them naming someone who didn’t hold capital on their dates. {way}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.on':
+      'on {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.fromTo':
+      'from {from} to {to}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.more':
+      '{entries} and {count} more',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.leave':
+      'Recording {date} as their last day',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.change':
+      'Changing their kind to associate member without capital from {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.withdraw':
+      'Withdrawing their change from {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.leave':
+      'Give a date on or after {last}, or, if those entries were wrong, ask your agent to reverse them first.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.change':
+      'Give a date after {last}, or, if those entries were wrong, ask your agent to reverse them first.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.withdraw':
+      'If that change was wrong, ask your agent to reverse those entries first; then withdraw it, record the right change, and have the entries drafted again.',
+    'coop.refusal.ACCOUNT_CLOSED':
+      'The account {account} is closed. Open it again in the chart of accounts first.',
+    'coop.refusal.CHART_UNKNOWN':
+      'A cooperative’s account goes beside TT133’s {leaf}, and this company has no account {leaf}.',
     'assets.book.jump':
       'Indivisible assets and fund',
     // task k113 (Product/UX PRODUCTUX-1): members page, one card.

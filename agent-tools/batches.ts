@@ -58,9 +58,10 @@ import {
   signedEInvoiceChanges,
   alreadyDecided,
   listApprovalRecords,
+  distributionStaleView,
 } from './approvals';
 import { einvoiceMovedWords } from './einvoiceApproval';
-import type { SignatureCheck } from './approvals';
+import type { DistributionStaleView, SignatureCheck } from './approvals';
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
 import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
 import { ModelNameEnum } from 'models/types';
@@ -1498,6 +1499,9 @@ export async function describeBatch(
         // core r125b (#118): nor a year-end close gone stale.
         const closing = await itemClosingStale(fyo, i, items);
         if (closing) stale.push(closeOutOfDate(i, closing));
+        // task g113 (d113 FU 3): nor an income distribution out of date.
+        const dist = await itemDistributionStale(fyo, i);
+        if (dist) stale.push(distributionOutOfDate(i, dist));
         continue;
       }
       const state = await itemState(fyo, i, projection);
@@ -1509,6 +1513,9 @@ export async function describeBatch(
         // core r125b (#118): nor a year-end close gone stale.
         const closing = await itemClosingStale(fyo, i, items);
         if (closing) stale.push(closeOutOfDate(i, closing));
+        // task g113 (d113 FU 3): nor an income distribution out of date.
+        const dist = await itemDistributionStale(fyo, i);
+        if (dist) stale.push(distributionOutOfDate(i, dist));
       }
     }
   }
@@ -2017,6 +2024,11 @@ type NotCurrentItem = {
   einvoiceMoved?: string[];
   /** core r125b (#118): a year-end close posting would refuse as stale. */
   closingStale?: ClosingStale;
+  /**
+   * task g113 (d113 FU 3): a cooperative's income distribution draft
+   * posting would refuse (DISTRIBUTION_STALE), as a single approval's.
+   */
+  distributionStale?: DistributionStaleView;
 };
 
 /**
@@ -2129,6 +2141,49 @@ const closeOutOfDate = (
   name: i.name,
   status: 'close out of date',
   closingStale,
+});
+
+/**
+ * task g113 (d113 FU 3): why an unposted income distribution item posting
+ * would refuse (DISTRIBUTION_STALE), or null (any other item, or current).
+ */
+async function itemDistributionStale(
+  fyo: Fyo,
+  item: BatchItem
+): Promise<DistributionStaleView | null> {
+  if (item.consumedAt || item.schemaName !== ModelNameEnum.JournalEntry)
+    return null;
+  // Read raw first: only a draft whose reference names a year's
+  // distribution is loaded.
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['referenceNumber', 'submitted', 'cancelled'],
+    filters: { name: item.name },
+  })) as {
+    referenceNumber?: string;
+    submitted?: unknown;
+    cancelled?: unknown;
+  }[];
+  if (
+    !row ||
+    !/^Income distribution \d{4}$/.test(
+      String(row.referenceNumber ?? '').trim()
+    ) ||
+    Number(row.submitted) ||
+    Number(row.cancelled)
+  )
+    return null;
+  const doc = await fyo.doc.getDoc(item.schemaName, item.name);
+  return distributionStaleView(fyo, doc);
+}
+
+const distributionOutOfDate = (
+  i: BatchItem,
+  distributionStale: DistributionStaleView
+): NotCurrentItem => ({
+  schemaName: i.schemaName,
+  name: i.name,
+  status: 'distribution out of date',
+  distributionStale,
 });
 
 /**
@@ -2340,6 +2395,10 @@ export async function decideBatch(
         // core r125b (#118): nor a year-end close posting would refuse.
         const closing = await itemClosingStale(fyo, i, items);
         if (closing) notCurrent.push(closeOutOfDate(i, closing));
+        // task g113 (d113 FU 3, lead's decision): nor an income
+        // distribution posting would refuse (DISTRIBUTION_STALE).
+        const dist = await itemDistributionStale(fyo, i);
+        if (dist) notCurrent.push(distributionOutOfDate(i, dist));
       }
     }
     if (notCurrent.length) {
@@ -2348,6 +2407,8 @@ export async function decideBatch(
       // still in "N of M … no longer match".
       const closes = notCurrent.filter((n) => n.closingStale);
       const others = notCurrent.filter((n) => !n.closingStale);
+      // task g113: a distribution out of date: its way out is a redraft.
+      const dists = others.filter((n) => n.distributionStale);
       const otherWords = others.length
         ? `${others.length} of ${
             items.length
@@ -2363,7 +2424,7 @@ export async function decideBatch(
                         n.einvoiceMoved
                       )})`
                     : ''
-                }`
+                }${n.distributionStale ? ` (${n.distributionStale.why})` : ''}`
             )
             .join(', ')}${others.length > 5 ? ', …' : ''})`
         : '';
@@ -2438,6 +2499,12 @@ export async function decideBatch(
           : `Approval batch ${id}: ${otherWords}. Nothing was approved; ${
               batch.till
                 ? `the cashier requests till session ${batch.till.session}'s batch again (closing).`
+                : dists.length
+                ? `the agent discards ${dists.map((n) => n.name).join(', ')}${
+                    dists.every((n) => n.distributionStale!.kind === 'changed')
+                      ? ", drafts the year's distribution again"
+                      : ''
+                  } and requests a new batch.`
                 : 'the agent must request a new batch.'
             }`,
         { field: 'id', notCurrent }

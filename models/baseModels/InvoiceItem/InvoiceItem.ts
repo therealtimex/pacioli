@@ -98,6 +98,13 @@ export abstract class InvoiceItem extends Doc {
   }
 
   get enableDiscounting() {
+    // Pacioli (#125): a return's lines follow its discounting (Invoice).
+    const parent = this.parentdoc as
+      | { enableDiscounting?: boolean }
+      | undefined;
+    if (parent && typeof parent.enableDiscounting === 'boolean') {
+      return parent.enableDiscounting;
+    }
     return !!this.fyo.singles?.AccountingSettings?.enableDiscounting;
   }
 

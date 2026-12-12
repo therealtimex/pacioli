@@ -9,7 +9,11 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import {
   addAmounts,
+  approvalStateParts,
   approvalStaleWords,
+  batchStaleClause,
+  byUseShown,
+  postedMovedEntry,
   DIST_MEMBERS_SHOWN,
   distributionYearOfReference,
   entryLines,
@@ -26,6 +30,10 @@ import {
   signedPostingState,
 } from '../src/lib/view';
 import type { Approval } from '../src/lib/view';
+import { ApiError } from '../src/lib/api';
+import { coopRefusal, coopRefusalWords } from '../src/lib/coopRefusal';
+import { itemStateText } from '../src/lib/drift';
+import { distributionStaleRefusal } from '../src/lib/ownDraft';
 
 /**
  * task d113 (issue 113 C7 part 2), on synthetic data only: a cooperative's
@@ -827,6 +835,501 @@ test('6b. the stale approval names the redraft for the owner; a viewer reads the
       c.unmount();
     }
   }
+  t.end();
+});
+
+/* ---- task g113 (issue 113 follow-ups; plan team/task/g113/plan.md) ---- */
+
+test('g1. FU 6: a draft’s latest approval with its status; only a pending one is rejected', (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const tl = tr(lang);
+    for (const status of ['pending', 'approved', 'rejected']) {
+      const p = approvalStateParts({ id: 'APR-0007', status }, tl)!;
+      t.equal(
+        `${p.before}${p.link}${p.after}`,
+        tl(`dist.entry.approvalState.${status}`, {
+          approval: tl('dist.entry.approval', { id: 'APR-0007' }),
+        }),
+        `${lang} ${status}: one sentence around the link`
+      );
+      t.ok(!/[{}]/.test(p.before + p.after), 'no placeholder left');
+    }
+  }
+  t.equal(
+    approvalStateParts({ id: 'APR-1', status: 'superseded' }, tr('en')),
+    null
+  );
+  const en = tr('en');
+  const year = { fiscalYear: '2026', toDate: '2026-12-31' };
+  const wayOf = (status: string) =>
+    entryLines(
+      {
+        ...year,
+        entries: [
+          entry('JV-0042', { stale: moved, approval: { id: 'APR-1', status } }),
+        ],
+      },
+      en,
+      money,
+      day,
+      true
+    )[0].wayOut;
+  t.equal(wayOf('pending'), en('dist.wayOut.RejectAgain'), 'pending: reject');
+  t.equal(
+    wayOf('rejected'),
+    en('dist.wayOut.DiscardAgain'),
+    'rejected: discard'
+  );
+  t.equal(
+    wayOf('approved'),
+    en('dist.wayOut.DiscardAgain'),
+    'approved: discard'
+  );
+  t.end();
+});
+
+test('g2. FU 6 mounted: rejected, approved and none, in each language', async (t) => {
+  const answer = () =>
+    ready({
+      entries: [
+        entry('JV-0042', {
+          stale: moved,
+          approval: { id: 'APR-0050', status: 'rejected' },
+        }),
+        entry('JV-0045', {
+          date: '2027-01-20',
+          approval: { id: 'APR-0051', status: 'approved' },
+        }),
+        entry('JV-0046', { date: '2027-01-21', approval: null }),
+      ],
+    });
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signIn(lang);
+    const page = await mountPage(path.join(pages, 'IncomeDistribution.vue'), {
+      route: '/income-distribution?year=2026',
+      mocks: viewMocks(answer),
+    });
+    try {
+      const lines = page.byTest('dist-entry-approval-line');
+      const by = (status: string) =>
+        textOf(lines.find((n) => n.props['data-status'] === status)!)
+          .replace(/\s+/g, ' ')
+          .trim();
+      const link = (id: string) =>
+        translate(lang, 'dist.entry.approval', { id });
+      t.equal(
+        by('rejected'),
+        translate(lang, 'dist.entry.approvalState.rejected', {
+          approval: link('APR-0050'),
+        }),
+        `${lang}: rejected, said`
+      );
+      t.equal(
+        by('approved'),
+        translate(lang, 'dist.entry.approvalState.approved', {
+          approval: link('APR-0051'),
+        }),
+        `${lang}: approved, said`
+      );
+      t.equal(by('none'), translate(lang, 'dist.entry.noApproval'));
+      t.equal(page.byTest('dist-entry-approval').length, 2, 'each linked');
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('g3. FU 7: posted, then the books moved: the figures are the books now; the owner’s way out', async (t) => {
+  const posted = entry('JV-0040', {
+    status: 'posted',
+    approval: null,
+    stale: moved,
+  });
+  t.equal(postedMovedEntry({ entries: [posted] })?.name, 'JV-0040');
+  t.equal(
+    postedMovedEntry({ entries: [{ ...posted, stale: null }] }),
+    null,
+    'posted, books unmoved: nothing'
+  );
+  t.equal(
+    postedMovedEntry({ entries: [entry('JV-1', { stale: moved })] }),
+    null,
+    'a stale draft is not this'
+  );
+  const answer = () => ready({ entries: [posted] });
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    for (const owner of [true, false]) {
+      signIn(lang, owner);
+      const page = await mountPage(path.join(pages, 'IncomeDistribution.vue'), {
+        route: '/income-distribution?year=2026',
+        mocks: viewMocks(answer),
+      });
+      try {
+        const note = page.text('dist-posted-moved');
+        const facts = translate(lang, 'dist.postedMovedNote', {
+          entry: 'JV-0040',
+        });
+        const ask = translate(lang, 'dist.postedMovedAsk');
+        t.equal(
+          note,
+          owner ? `${facts} ${ask}` : facts,
+          `${lang} ${owner ? 'owner' : 'viewer'}: ${note}`
+        );
+        const all = page.text('income-distribution');
+        t.ok(
+          all.indexOf(facts) < all.indexOf(page.text('dist-heading')),
+          'above the figures'
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  signIn('en');
+  const unmoved = await mountPage(path.join(pages, 'IncomeDistribution.vue'), {
+    route: '/income-distribution?year=2026',
+    mocks: viewMocks(() => ready({ entries: [{ ...posted, stale: null }] })),
+  });
+  try {
+    t.equal(unmoved.byTest('dist-posted-moved').length, 0, 'unmoved: none');
+  } finally {
+    unmoved.unmount();
+  }
+  t.end();
+});
+
+test('g4. FU 8: under NO_USE the By use column drops out (table and cards)', async (t) => {
+  const base = ready().distribution!;
+  const noUse = {
+    ...base,
+    fromMembersByUse: '0',
+    fromOthersByUse: '0',
+    fromMembersByCapital: '46500000',
+    members: base.members.map((m) => ({ ...m, byUse: '0' })),
+    fallbacks: [{ code: 'NO_USE' }],
+  } as typeof base;
+  t.equal(byUseShown(base), true, 'with use: shown');
+  t.equal(byUseShown(noUse), false, 'NO_USE, all zero: dropped');
+  t.equal(
+    byUseShown({ ...noUse, fallbacks: [] }),
+    true,
+    'all zero without NO_USE: kept (only that state)'
+  );
+  t.equal(
+    byUseShown({ ...noUse, fromOthersByUse: '32300000' }),
+    true,
+    'NO_USE but others go by use: kept'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signIn(lang);
+    const byUse = translate(lang, 'dist.col.byUse');
+    for (const [label, d] of [
+      ['NO_USE', noUse],
+      ['with use', base],
+    ] as const) {
+      const page = await mountPage(path.join(pages, 'IncomeDistribution.vue'), {
+        route: '/income-distribution?year=2026',
+        mocks: viewMocks(() => ready({ distribution: d })),
+      });
+      try {
+        const shown = label !== 'NO_USE';
+        t.equal(
+          page.text('dist-members-table').includes(byUse),
+          shown,
+          `${lang} ${label}: table`
+        );
+        t.equal(
+          page.text('dist-members-cards').includes(byUse),
+          shown,
+          `${lang} ${label}: cards`
+        );
+        t.ok(
+          page
+            .text('dist-members-table')
+            .includes(translate(lang, 'dist.col.byCapital')) &&
+            page.byTest('dist-members-total').length === 1 &&
+            page.byTest('dist-by-capital-parts').length === 1,
+          `${lang} ${label}: By capital, the total and its parts stay`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  t.end();
+});
+
+const routerLink = {
+  'vue-router': {
+    RouterLink: defineComponent({
+      props: { to: { type: Object, required: true } },
+      setup:
+        (_p, { slots, attrs }) =>
+        () =>
+          h('a', attrs, slots.default?.()),
+    }),
+  },
+};
+
+test('g5. FU 9: approved and stale: it won’t post, the way out, the newer draft’s link beside it; a viewer facts only', (t) => {
+  const approval = (status: string, replaced: boolean) =>
+    ({
+      id: 'APR-0052',
+      status,
+      effectiveStatus: 'stale',
+      current: true,
+      action: 'submit',
+      posting: [],
+      postsDifferently: null,
+      snapshotValid: true,
+      distributionStale: {
+        ...moved,
+        fiscalYear: '2026',
+        ...(replaced
+          ? { replacedBy: { entry: 'JV-1027', approvalId: 'APR-0054' } }
+          : {}),
+      },
+    } as unknown as Approval);
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    for (const [status, replaced, key] of [
+      ['approved', true, 'dist.approval.wayOutApprovedReplaced'],
+      ['approved', false, 'dist.approval.wayOutApprovedAgain'],
+      ['pending', true, 'dist.approval.wayOutReplaced'],
+      ['pending', false, 'dist.approval.wayOutAgain'],
+    ] as const)
+      for (const owner of [true, false]) {
+        signIn(lang, owner);
+        const c = mountSfc(
+          path.join(components, 'SignedPosting.vue'),
+          { approval: approval(status, replaced), currency: 'VND' },
+          routerLink
+        );
+        try {
+          const way = c.byTest('distribution-way-out');
+          const want = translate(lang, key, { entry: 'JV-1027' });
+          const label = `${lang} ${status}${replaced ? ' replaced' : ''} ${
+            owner ? 'owner' : 'viewer'
+          }`;
+          t.equal(way ? textOf(way) : null, owner ? want : null, label);
+          const all = textOf(c.byTest('distribution-stale')!);
+          const fact = translate(
+            lang,
+            status === 'approved'
+              ? 'dist.approval.staleApproved'
+              : 'dist.approval.stale',
+            {
+              fact: translate(lang, 'dist.fact.share', {
+                name: moved.fact.name,
+                now: '4.120.000',
+                was: '4.000.000',
+              }),
+            }
+          );
+          t.ok(
+            all.includes(fact.slice(0, 20)) &&
+              (status === 'approved') ===
+                !all.includes(
+                  translate(lang, 'dist.approval.stale', {
+                    fact: '\u0001',
+                  }).split('\u0001')[1]
+                ),
+            `${label}: approved: no "can’t be approved"`
+          );
+          t.equal(
+            !!c.byTest('distribution-replaced-link'),
+            owner && replaced,
+            `${label}: the link only beside its sentence`
+          );
+        } finally {
+          c.unmount();
+        }
+      }
+  t.end();
+});
+
+test('g6. FU 3 and 4: the batch’s line and the decision’s refusal in the page’s words', (t) => {
+  const stale = { ...moved, fiscalYear: '2026' };
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const tl = tr(lang);
+    t.equal(
+      itemStateText('distribution out of date', tl),
+      translate(lang, 'batch.itemState.distributionOutOfDate'),
+      `${lang}: the batch item's state`
+    );
+    t.deepEqual(
+      batchStaleClause(stale, tl, money, day),
+      {
+        text: translate(lang, 'dist.fact.share', {
+          name: moved.fact.name,
+          now: '₫ 4120000',
+          was: '₫ 4000000',
+        }),
+        en: false,
+      },
+      `${lang}: changed: the fact`
+    );
+    t.equal(
+      batchStaleClause(
+        {
+          kind: 'posted',
+          why: '',
+          fact: { what: 'posted', entries: ['JV-0001'] },
+          fiscalYear: '2026',
+        },
+        tl,
+        money,
+        day
+      ).text,
+      translate(lang, 'dist.fact.posted', { year: '2026', entries: 'JV-0001' })
+    );
+    t.deepEqual(
+      batchStaleClause(
+        {
+          kind: 'refused',
+          why: 'Something the page doesn’t word.',
+          fact: { what: 'refused', code: 'NOT_A_COOPERATIVE' },
+          fiscalYear: '2026',
+        },
+        tl,
+        money,
+        day
+      ),
+      { text: 'Something the page doesn’t word.', en: true },
+      `${lang}: an unknown refusal stays the server's English, marked`
+    );
+  }
+  signIn('vi');
+  const err = new ApiError(409, 'APPROVAL_STALE', 'English', {
+    field: 'id',
+    approvalId: 'APR-0052',
+    distributionStale: stale,
+  });
+  const words = distributionStaleRefusal(err, tr('vi'));
+  t.ok(
+    words?.startsWith(translate('vi', 'dist.approval.title')) &&
+      words.endsWith(translate('vi', 'dist.approval.wayOutAgain')),
+    `vi: the title, the fact, reject it: ${words}`
+  );
+  t.equal(
+    distributionStaleRefusal(
+      new ApiError(409, 'APPROVAL_STALE', 'x', { closingStale: {} }),
+      tr('vi')
+    ),
+    null,
+    'a close’s refusal isn’t this'
+  );
+  t.end();
+});
+
+/** Each coop refusal the pages word, with the facts the server sends. */
+const COOP_REFUSALS: Record<string, Record<string, unknown>> = {
+  NOT_A_COOPERATIVE: { day: '2026-03-01', vn: true },
+  CHARTER_PERCENT_INVALID: {},
+  CHARTER_FUND_TWICE: { name: 'Quỹ chung (synthetic)' },
+  CHARTER_FUNDS_OVER: { side: 'members', percent: 10500 },
+  CHARTER_INDIVISIBLE_LOW: {
+    coopKind: 'cooperative',
+    floor: 1000,
+    percent: 500,
+  },
+  CHARTER_USE_SHARE_LOW: { floor: 5100, percent: 4000 },
+  CHARTER_DATE_TAKEN: { date: '2026-01-01', latest: true },
+  CHARTER_NOT_LATEST: { latestFrom: '2026-06-01', from: '2026-01-01' },
+  CHARTER_CHANGE_UNKNOWN: {},
+  MEMBER_ALREADY: {
+    party: 'Thành viên 01 (synthetic)',
+    memberKind: 'official',
+    since: '2026-01-01',
+  },
+  MEMBER_NOT_ADMITTED: { party: 'Thành viên 01 (synthetic)', action: 'leave' },
+  MEMBER_DATES_ORDER: {
+    party: 'Thành viên 01 (synthetic)',
+    latest: '2026-02-01',
+  },
+  MEMBER_CHANGE_NOT_LATEST: {
+    party: 'Thành viên 01 (synthetic)',
+    latestFrom: '2026-06-01',
+    from: '2026-01-01',
+  },
+  MEMBER_CHANGE_UNKNOWN: {},
+  MEMBER_CHANGE_UNDER_CAPITAL: {
+    party: 'Thành viên 01 (synthetic)',
+    entries: ['JV-1', 'JV-2', 'JV-3', 'JV-4'],
+    first: '2026-02-01',
+    last: '2026-05-01',
+    action: 'leave',
+    date: '2026-03-01',
+  },
+  ACCOUNT_CLOSED: { account: '4111-01 - Vốn góp của thành viên' },
+  CHART_UNKNOWN: { leaf: '418' },
+};
+
+test('g7. k113 FU 2: coop refusals by code in the page’s language; unknown or factless: the server’s English', (t) => {
+  const fmt = { day, num: (v: unknown) => String(v) };
+  const en = (reason: string, d: Record<string, unknown>) =>
+    new ApiError(422, 'BUSINESS_RULE_VIOLATION', `Server English ${reason}.`, {
+      reason,
+      ...d,
+    });
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const tl = tr(lang);
+    for (const [reason, d] of Object.entries(COOP_REFUSALS)) {
+      const w = coopRefusalWords(en(reason, d), tl, fmt);
+      t.ok(
+        w &&
+          !/[{}]/.test(w) &&
+          w.endsWith(translate(lang, 'coop.refusal.nothingSaved')) &&
+          !w.includes('Server English'),
+        `${lang} ${reason}: ${w}`
+      );
+    }
+  }
+  const tl = tr('en');
+  t.equal(
+    coopRefusalWords(
+      en('CHARTER_FUNDS_OVER', { side: 'members', percent: 10500 }),
+      tl,
+      fmt
+    ),
+    'The funds take 105% of income from members; together they can take at most 100%. Nothing was saved.'
+  );
+  t.equal(
+    coopRefusalWords(
+      en(
+        'MEMBER_CHANGE_UNDER_CAPITAL',
+        COOP_REFUSALS.MEMBER_CHANGE_UNDER_CAPITAL
+      ),
+      tl,
+      fmt
+    ),
+    'Posted members’ capital rows name Thành viên 01 (synthetic) from 2026-02-01 to 2026-05-01 (JV-1, JV-2, JV-3 and 1 more). Recording 2026-03-01 as their last day would leave them naming someone who didn’t hold capital on their dates. Give a date on or after 2026-05-01, or, if those entries were wrong, ask your agent to reverse them first. Nothing was saved.',
+    'the under-capital refusal, as the server words it'
+  );
+  t.equal(
+    coopRefusalWords(en('MEMBER_ALREADY', {}), tl, fmt),
+    null,
+    'facts missing (an older server): null'
+  );
+  t.deepEqual(
+    coopRefusal(en('SOMETHING_NEW', {}), tl, fmt),
+    { text: 'Server English SOMETHING_NEW.', en: true },
+    'an unknown reason: the server’s English, marked'
+  );
+  t.deepEqual(
+    coopRefusal(
+      en('NOT_A_COOPERATIVE', { day: '2026-03-01', vn: false }),
+      tl,
+      fmt
+    ),
+    { text: 'Server English NOT_A_COOPERATIVE.', en: true },
+    'outside Vietnam: the server’s own way out'
+  );
+  t.equal(
+    coopRefusal(new ApiError(500, 'INTERNAL', 'boom'), tl, fmt),
+    null,
+    'not a business rule: the caller’s usual error'
+  );
   t.end();
 });
 

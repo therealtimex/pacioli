@@ -13,9 +13,9 @@ import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { mergeNames, partySuggester } from '../lib/partySuggest';
 import { ownerAct } from '../lib/companies';
-import { day, today as todayIso } from '../lib/format';
+import { day, num, today as todayIso } from '../lib/format';
 import { ApiError } from '../lib/api';
-import { serverSentence } from '../lib/partners';
+import { coopRefusal } from '../lib/coopRefusal';
 import type { CoopMemberKind } from '../lib/api';
 import {
   MEMBER_KINDS,
@@ -169,9 +169,10 @@ async function send() {
       focus('coop-member-party');
       return;
     }
-    const en = serverSentence(err);
-    errorEn.value = en !== null;
-    error.value = en ?? handleError(err);
+    // task g113 (k113 FU 2): a business rule in the page's language.
+    const r = coopRefusal(err, t, { day, num });
+    errorEn.value = !!r?.en;
+    error.value = r?.text ?? handleError(err);
     await Promise.resolve();
     focus('coop-member-error');
   } finally {

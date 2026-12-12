@@ -32,10 +32,17 @@ export const FUND_LEAF = '418';
 
 export class CooperativeAccountError extends Error {
   code: 'CHART_UNKNOWN' | 'ACCOUNT_CLOSED';
-  constructor(code: CooperativeAccountError['code'], message: string) {
+  /** task g113 (k113 FU 2): the account or TT133 leaf, for a page's words. */
+  facts: { account?: string; leaf?: string };
+  constructor(
+    code: CooperativeAccountError['code'],
+    message: string,
+    facts: CooperativeAccountError['facts'] = {}
+  ) {
     super(message);
     this.name = 'CooperativeAccountError';
     this.code = code;
+    this.facts = facts;
   }
 }
 
@@ -84,7 +91,8 @@ export async function ensureBesideLeaf(
     if (own.disabled)
       throw new CooperativeAccountError(
         'ACCOUNT_CLOSED',
-        `The account for ${what}, ${own.name}, is closed. Open it again in the chart of accounts first. Nothing was saved.`
+        `The account for ${what}, ${own.name}, is closed. Open it again in the chart of accounts first. Nothing was saved.`,
+        { account: own.name }
       );
     return {
       name: own.name,
@@ -97,7 +105,8 @@ export async function ensureBesideLeaf(
   if (!base?.parentAccount)
     throw new CooperativeAccountError(
       'CHART_UNKNOWN',
-      `A cooperative's account for ${what} goes beside TT133's ${leaf}, and this company has no account ${leaf}. Nothing was saved.`
+      `A cooperative's account for ${what} goes beside TT133's ${leaf}, and this company has no account ${leaf}. Nothing was saved.`,
+      { leaf }
     );
   let code = '';
   for (let i = 1; i < 100 && !code; i++) {
