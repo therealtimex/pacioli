@@ -87,7 +87,14 @@ export async function fctDefaultsFor(
   return row ? fctDefaultsOf(row) : null;
 }
 
-const NOT_BORNE = ['Payable', 'Receivable', 'Cash', 'Bank'];
+/** Account kinds that can't take the borne tax, in words (Product/UX R1). */
+const NOT_BORNE: Record<string, string> = {
+  Payable: 'payable',
+  Receivable: 'receivable',
+  Cash: 'cash',
+  Bank: 'bank',
+};
+const NOT_SAVED = 'Nothing was saved.';
 
 /** Checked on every save (models/regionalModels/vn/Party.ts). */
 export async function assertFctDefaults(
@@ -102,9 +109,9 @@ export async function assertFctDefaults(
     !Number.isInteger(f.treatyCitReliefPercent)
   )
     throw new ValidationError(
-      `Treaty relief must be a whole percent from 0 to 100; it is ${String(
+      `Treaty relief on CIT must be a whole percent from 0 to 100%, not ${String(
         raw
-      )}%.`
+      )}%. ${NOT_SAVED}`
     );
   if (!f.borneTaxAccount) return;
   const [account] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
@@ -113,19 +120,19 @@ export async function assertFctDefaults(
   })) as Record<string, unknown>[];
   if (!account)
     throw new ValidationError(
-      `There is no account "${f.borneTaxAccount}" for the tax this company bears.`
+      `There is no account "${f.borneTaxAccount}" for the tax this company bears. ${NOT_SAVED}`
     );
   const type = (account.accountType as string) || '';
   if (Number(account.isGroup))
     throw new ValidationError(
-      `The account for tax this company bears can't be ${f.borneTaxAccount}, a group account. Choose an expense account under it.`
+      `${f.borneTaxAccount} is a group of accounts: choose one of the accounts under it. ${NOT_SAVED}`
     );
-  if (NOT_BORNE.includes(type))
+  if (NOT_BORNE[type])
     throw new ValidationError(
-      `The account for tax this company bears can't be ${f.borneTaxAccount} (a ${type} account). Choose an expense account.`
+      `The tax this company bears can't be recorded on ${f.borneTaxAccount}: it's a ${NOT_BORNE[type]} account. Choose the account your accountant names, usually an expense account. ${NOT_SAVED}`
     );
   if (Number(account.disabled))
     throw new ValidationError(
-      `The account for tax this company bears can't be ${f.borneTaxAccount}: it is disabled.`
+      `${f.borneTaxAccount} is disabled: choose another account. ${NOT_SAVED}`
     );
 }

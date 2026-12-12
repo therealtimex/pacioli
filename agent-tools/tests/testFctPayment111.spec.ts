@@ -30,6 +30,9 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { moneyToString } from '../money';
 import { approvalsPostingGate } from '../postingGate';
+import { fctPlanFor } from '../fct/fctVoucher';
+import { parseUnits } from '../decimal';
+import { DateTime } from 'luxon';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -247,9 +250,9 @@ test('set_party_foreign_contractor: the defaults, with an audit record; refusals
     [
       'VALIDATION_ERROR',
       'borneTaxAccount',
-      `borneTaxAccount: The account for tax this company bears can't be ${acc(
+      `borneTaxAccount: The tax this company bears can't be recorded on ${acc(
         '331'
-      )} (a Payable account). Choose an expense account.`,
+      )}: it's a payable account. Choose the account your accountant names, usually an expense account. Nothing was saved.`,
     ],
     'a payable account for the borne tax: refused in words'
   );
@@ -307,17 +310,17 @@ test('Alpha (VND, price includes the taxes): one voucher holds the payment and t
   t.deepEqual(
     f.summary,
     [
-      'Drafted one voucher for the payment and the foreign contractor tax: it posts both together after approval.',
+      'Drafted one entry holding the payment and the foreign contractor tax: once approved, both are recorded together.',
       'Contract price includes the taxes, so the base is the amount settled: 100,000,000.',
       'VAT 5% (services): 5,000,000. CIT 5% (services): 5,000,000.',
-      'Paid to the contractor: 90,000,000 (100,000,000 less the tax withheld, 10,000,000).',
-      'A preview: a Vietnamese accountant should check the rates and accounts.',
+      "Paid to the contractor: 90,000,000 (100,000,000 less the tax withheld, 10,000,000). The tax stays owed on 3331 and 3334 until it's paid to the State.",
+      'A preview: ask your accountant to check the rates and accounts.',
     ],
     'the summary, in Product/UX words'
   );
   t.equal(
     pay.journalEntry.userRemark,
-    `Payment of ${docs.alpha} to ${ALPHA}: 100000000 (Cash), with foreign contractor tax withheld: VAT 5,000,000, CIT 5,000,000 (a preview).`,
+    `Payment of ${docs.alpha} to ${ALPHA}: 100,000,000 less foreign contractor tax withheld (VAT 5,000,000, CIT 5,000,000), so 90,000,000 paid (a preview).`,
     'the remark'
   );
 
@@ -383,19 +386,26 @@ test('Beta (USD, price excludes the taxes, relief 50%): grossed up, in VND at th
   );
   t.equal(
     pay.journalEntry.userRemark,
-    `Payment of ${docs.beta} to ${BETA}: USD 2000.00 at 25400 (Cash), with foreign contractor tax withheld: VAT 2,822,222, CIT 1,411,111 (a preview).`,
+    `Payment of ${
+      docs.beta
+    } to ${BETA}: USD 2,000.00 at 25,400, 50,800,000 paid in full. Foreign contractor tax this company bears, on ${acc(
+      '64227'
+    )}: VAT 2,822,222, CIT 1,411,111 (a preview).`,
     'the remark, as Product/UX W2'
   );
   t.deepEqual(
-    f.summary.slice(1, 4),
+    f.summary.slice(1, 5),
     [
-      'Contract price excludes the taxes, so the base is grossed up: 50,800,000 / (1 − 5% − 5%) = 56,444,444.',
-      'VAT 5% (services): 2,822,222. CIT 5% (machinery lease): 2,822,222, less 50% treaty relief: 1,411,111.',
+      "The price excludes the taxes, so they're worked out on the price grossed up to include them: 50,800,000 / (1 − 5% − 5%) = 56,444,444.",
+      'VAT 5% (services): 2,822,222. CIT 5% (machinery lease): 2,822,222, less 50% treaty relief (1,411,111), so 1,411,111.',
       `Paid to the contractor: 50,800,000. Tax this company bears, on ${acc(
         '64227'
-      )}: 4,233,333.`,
+      )}: 4,233,333. The tax stays owed on 3331 and 3334 until it's paid to the State.`,
+      `The rate moved since the invoice, from 25,000 to 25,400: an exchange loss of 800,000 on ${acc(
+        '635-05'
+      )}.`,
     ],
-    'the summary lines'
+    'the summary lines, with the exchange line'
   );
   await post([{ schemaName: 'JournalEntry', name: pay.journalEntry.name }]);
   t.deepEqual(
@@ -460,7 +470,7 @@ test('when the tax isn’t drafted: the payment alone, and why', async (t) => {
       false,
       'FCT_DEFAULTS_MISSING',
       ['citLine'],
-      `Drafted the payment without foreign contractor tax: ${GAMMA} has no CIT line set. Set it on the party (or ask the accountant), discard this draft, and draft the payment again.`,
+      `Drafted the payment without foreign contractor tax: ${GAMMA} has no CIT rate set. Ask your accountant for it and set it on the party, then discard this draft and draft the payment again.`,
     ],
     'Gamma: no CIT line'
   );
@@ -480,9 +490,9 @@ test('when the tax isn’t drafted: the payment alone, and why', async (t) => {
     [
       false,
       'FCT_FOREIGN_CASH_ACCOUNT',
-      `Drafted the payment without foreign contractor tax: it is paid from ${acc(
+      `Drafted the payment without foreign contractor tax: it's paid from ${acc(
         '1122-03'
-      )}, a USD account, and Pacioli doesn't yet split the tax out of a foreign-currency payment. Pay it from a VND account, or record the tax with a journal entry the accountant checks.`,
+      )}, a foreign-currency account (USD), and Pacioli can't yet take the tax out of a payment in a foreign currency. To withhold it, discard this draft and pay from a VND account, or ask your accountant how to record the tax on this payment.`,
     ],
     'from a USD account: the settlement alone'
   );
@@ -517,6 +527,31 @@ test('when the tax isn’t drafted: the payment alone, and why', async (t) => {
     party: BETA,
     borneTaxAccount: acc('64227'),
   });
+
+  const early = await fctPlanFor(fyo, {
+    party: ALPHA,
+    date: '2025-06-15',
+    settled: parseUnits('1000000')!,
+    cashAccount: acc('1121-02'),
+    cashCurrency: null,
+  });
+  const fmt = (iso: string) =>
+    DateTime.fromISO(iso).toFormat(
+      (fyo.singles.SystemSettings?.dateFormat as string) || 'yyyy-MM-dd'
+    );
+  t.deepEqual(
+    [early?.drafted, (early as Any)?.reason, (early as Any)?.message],
+    [
+      false,
+      'FCT_RATE_NOT_IN_FORCE',
+      `Drafted the payment without foreign contractor tax: it's dated ${fmt(
+        '2025-06-15'
+      )}, and Pacioli has the rates from ${fmt(
+        '2025-07-01'
+      )} only. Ask your accountant for the tax under the rules on that date before this is approved.`,
+    ],
+    'before the rates: the way out, dates in the app’s format'
+  );
 
   docs.local = await bill(LOCAL, '2026-08-09', '5000000');
   const local = await write('create_draft_payment', {
@@ -557,6 +592,8 @@ test('get_fct_return 2026-08 with no contractors named: the stored defaults; it 
     ['party', '100000000.00', '5000000.00', '5000000.00'],
     'Alpha'
   );
+  t.equal(by[ALPHA].defaultsNote, 'Set on the party.', 'its note');
+  t.equal(r.undecided[0].defaultsNote, 'Set on the party.', 'Gamma’s note');
   t.deepEqual(
     [
       by[BETA].columns['5'],
@@ -598,6 +635,11 @@ test('get_fct_return: a value in the call wins over the stored one', async (t) =
     [alpha.defaultsFrom, alpha.citLine, alpha.columns['11'], alpha.vatGroup],
     ['both', 'royalties', 10, 'services'],
     'Alpha: CIT line from the call, the rest from the party'
+  );
+  t.equal(
+    alpha.defaultsNote,
+    'Set on the party; CIT rate as given in this request.',
+    'the note names the field the request gave'
   );
   t.ok(
     r.issues.some((i: Any) => i.code === 'LEDGER_DIFFERS'),

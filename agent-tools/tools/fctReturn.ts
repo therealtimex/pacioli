@@ -282,6 +282,14 @@ const DECIDED = [
 ] as const;
 
 const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
+/** #111 P4: the Party form's labels (Product/UX R1). */
+const FIELD_WORDS: Record<typeof DECIDED[number], string> = {
+  vatGroup: 'VAT rate',
+  citLine: 'CIT rate',
+  priceIncludesTax: 'contract price',
+  treatyCitReliefPercent: 'treaty relief',
+};
+const CALL_NOTE = 'As given in this request.';
 /** A percent as parts per million (0.1% → 1,000). */
 const ppm = (percent: number) => BigInt(Math.round(percent * 10_000));
 /** v × percent, to whole đồng, half away from zero. */
@@ -368,6 +376,8 @@ export const getFctReturnTool: ReadTool = {
     if (issues.length) throw validationError(issues);
     // #111 P4: the parties' stored defaults; the call's values win.
     const defaultsFrom = new Map<string, 'call' | 'party' | 'both'>();
+    // Product/UX R5: where a row's values came from, in words.
+    const defaultsNote = new Map<string, string>();
     if (hasFctFields(fyo)) {
       const stored = (await fyo.db.getAllRaw('Party', {
         fields: ['name', ...FCT_PARTY_FIELDS],
@@ -402,6 +412,17 @@ export const getFctReturnTool: ReadTool = {
         defaultsFrom.set(
           party,
           usedParty && usedCall ? 'both' : usedParty ? 'party' : 'call'
+        );
+        const fromCall = c ? DECIDED.filter((k) => c[k] !== undefined) : [];
+        defaultsNote.set(
+          party,
+          usedParty && usedCall
+            ? `Set on the party; ${fromCall
+                .map((k) => FIELD_WORDS[k])
+                .join(', ')} as given in this request.`
+            : usedParty
+            ? 'Set on the party.'
+            : CALL_NOTE
         );
         named.set(party, merged);
       }
@@ -658,6 +679,7 @@ export const getFctReturnTool: ReadTool = {
           party: c.party,
           movement,
           defaultsFrom: defaultsFrom.get(c.party) ?? 'call',
+          defaultsNote: defaultsNote.get(c.party) ?? CALL_NOTE,
           missing,
           paid: money(s0.paid),
           payments: s0.payments,
@@ -694,6 +716,7 @@ export const getFctReturnTool: ReadTool = {
         party: c.party,
         movement,
         defaultsFrom: defaultsFrom.get(c.party) ?? 'call',
+        defaultsNote: defaultsNote.get(c.party) ?? CALL_NOTE,
         vatGroup: c.vatGroup,
         citLine: c.citLine,
         priceIncludesTax: c.priceIncludesTax,

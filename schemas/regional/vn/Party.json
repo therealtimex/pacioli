@@ -74,11 +74,11 @@
       "fieldtype": "Check",
       "default": false,
       "section": "Foreign contractor tax",
-      "description": "This company withholds foreign contractor tax when it pays this supplier (the direct method). Its payments are drafted with the tax (#111 P4, a preview)."
+      "description": "This company declares and pays foreign contractor tax on this supplier's behalf (the direct method). Payments to this supplier are drafted with the tax (#111 P4, a preview)."
     },
     {
       "fieldname": "fctVatGroup",
-      "label": "VAT group",
+      "label": "VAT rate",
       "fieldtype": "Select",
       "section": "Foreign contractor tax",
       "options": [
@@ -103,11 +103,11 @@
           "label": "Not subject"
         }
       ],
-      "description": "The VAT rate on its revenue (Circular 69/2025, Appendix I). Empty: not decided, so no tax is drafted."
+      "description": "The VAT rate on the contractor's revenue, by what it supplies (Circular 69/2025, Appendix I). Empty: not decided, so no tax is drafted."
     },
     {
       "fieldname": "fctCitLine",
-      "label": "CIT line",
+      "label": "CIT rate",
       "fieldtype": "Select",
       "section": "Foreign contractor tax",
       "options": [
@@ -164,7 +164,7 @@
           "label": "Not subject 0%"
         }
       ],
-      "description": "The CIT rate on its revenue (Decree 320/2025, Art. 12.3). Empty: not decided."
+      "description": "The CIT rate on the contractor's revenue, by the kind of income (Decree 320/2025, Art. 12.3). Empty: not decided, so no tax is drafted."
     },
     {
       "fieldname": "fctPriceIncludesTax",
@@ -174,21 +174,21 @@
       "options": [
         {
           "value": "includes",
-          "label": "Includes the taxes"
+          "label": "Includes tax (the contractor bears it)"
         },
         {
           "value": "excludes",
-          "label": "Excludes the taxes (this company bears them)"
+          "label": "Excludes tax (this company bears it)"
         }
       ],
-      "description": "Whether the contract price includes the Vietnamese taxes (the contractor bears them) or excludes them (this company bears them, so the price is grossed up). Empty: not decided."
+      "description": "Includes tax: the tax is withheld from the price, so the contractor receives less. Excludes tax: the contractor receives the full price, and this company pays the tax on top, worked out on the price grossed up to include it. Empty: not decided, so no tax is drafted."
     },
     {
       "fieldname": "fctTreatyCitReliefPercent",
       "label": "Treaty relief on CIT (%)",
       "fieldtype": "Int",
       "section": "Foreign contractor tax",
-      "description": "The share of the CIT relieved under a double tax treaty, as notified: 0 for none (the default), 100 for a full exemption."
+      "description": "The share of the CIT relieved under a double tax treaty, as claimed in the treaty notice for this contractor: 0 for none (the default: no relief unless one is recorded), 100 for a full exemption."
     },
     {
       "fieldname": "fctBorneTaxAccount",
@@ -196,7 +196,7 @@
       "fieldtype": "Link",
       "target": "Account",
       "section": "Foreign contractor tax",
-      "description": "Where the tax is debited when the price excludes it. A preview: the accountant confirms the account."
+      "description": "Where the tax this company bears is recorded, when the price excludes it. Ask your accountant which account (a preview)."
     }
   ]
 }

@@ -68,6 +68,7 @@ import { parseUnits, roundHalfAwayFromZero as roundUnits } from '../decimal';
 import { AGENT_TOOL_CALL, CallHandle } from '../store';
 import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
 import {
+  FctExchange,
   FctPlan,
   fctAnswer,
   fctLines,
@@ -232,7 +233,7 @@ export const createDraftPayment: WriteTool = {
 
     if (call.reference?.schemaName === JOURNAL_ENTRY && (await loadRaw(fyo, JOURNAL_ENTRY, call.reference.name))) {
       const doc = await loadDoc(fyo, JOURNAL_ENTRY, call.reference.name, 'idempotencyKey');
-      const fct = await resumedFct(fyo, args);
+      const fct = await resumedFct(fyo, args, doc);
       return {
         result: { ...(await foreignDraftResult(fyo, doc, args)), ...(fct ? { fct } : {}) },
         reference: call.reference,
@@ -340,7 +341,7 @@ export const createDraftPayment: WriteTool = {
         entryType: account!.accountType === 'Cash' ? 'Cash Entry' : 'Bank Entry',
         referenceNumber: args.referenceId ?? null,
         referenceDate: args.clearanceDate ?? null,
-        userRemark: `${fctRemark(fct, args.invoice, `${args.amount} (${args.paymentMethod})`)}`,
+        userRemark: fctRemark(fct, args.invoice),
         lines: [
           {
             account: invoice.account as string,
@@ -434,7 +435,7 @@ export const createDraftPayment: WriteTool = {
  * party's defaults as they are now (null for a party that isn't a foreign
  * contractor).
  */
-async function resumedFct(fyo: Fyo, args: Input) {
+async function resumedFct(fyo: Fyo, args: Input, voucher?: Doc) {
   if (args.invoiceType !== PURCHASE_INVOICE) return null;
   const invoice = await loadRaw(fyo, args.invoiceType, args.invoice);
   const account = await loadRaw(fyo, 'Account', args.cashAccount);
@@ -450,7 +451,43 @@ async function resumedFct(fyo: Fyo, args: Input) {
     cashAccount: args.cashAccount,
     cashCurrency: (account.currency as string) || null,
   });
-  return fctBlock(plan, foreign ? args.exchangeRate : null);
+  return fctBlock(
+    plan,
+    foreign ? args.exchangeRate : null,
+    plan?.drafted && voucher && foreign
+      ? fctExchangeOf(fyo, voucher, invoice)
+      : null
+  );
+}
+
+/**
+ * #111 P4 (Product/UX R3 S4): the exchange difference the core put on a
+ * foreign voucher (its isExchangeDifference line), with the invoice's rate
+ * and the payment's; null when there is none.
+ */
+function fctExchangeOf(
+  fyo: Fyo,
+  voucher: Doc,
+  invoice: Record<string, unknown>
+): FctExchange | null {
+  const line = ((voucher.accounts as Doc[]) ?? []).find(
+    (l) => l.isExchangeDifference
+  );
+  if (!line) return null;
+  const debit = (line.debit as Money | undefined) ?? fyo.pesa(0);
+  const credit = (line.credit as Money | undefined) ?? fyo.pesa(0);
+  const gain = credit.gt(debit);
+  const amount = parseUnits(moneyToString(gain ? credit.sub(debit) : debit.sub(credit)))!;
+  const paidAt = ((voucher.accounts as Doc[]) ?? []).find(
+    (l) => l.exchangeRate && l.referenceName === invoice.name
+  )?.exchangeRate;
+  return {
+    from: rateString(invoice.exchangeRate),
+    to: rateString(paidAt),
+    amount,
+    account: line.account as string,
+    gain,
+  };
 }
 
 /** A foreign amount at the payment's rate, in the company's decimals. */
@@ -461,9 +498,13 @@ function settledAtRate(fyo: Fyo, amount: string, rate: string) {
   );
 }
 
-function fctBlock(plan: FctPlan | null, rate?: string | null) {
+function fctBlock(
+  plan: FctPlan | null,
+  rate?: string | null,
+  exchange?: FctExchange | null
+) {
   if (!plan) return null;
-  return plan.drafted ? fctAnswer(plan, rate) : plan;
+  return plan.drafted ? fctAnswer(plan, rate, exchange) : plan;
 }
 
 /* ------------------------------------------------------------------ */
@@ -607,7 +648,11 @@ async function foreignSettlement(
     referenceNumber: args.referenceId ?? null,
     referenceDate: args.clearanceDate ?? null,
     userRemark: fct?.drafted
-      ? fctRemark(fct, args.invoice, settledWords)
+      ? fctRemark(fct, args.invoice, {
+          currency,
+          amount: args.amount,
+          rate: String(args.exchangeRate),
+        })
       : `${pay ? 'Payment of' : 'Receipt for'} ${args.invoice}: ${settledWords}`,
     lines: fct?.drafted
       ? [partyLine, ...fctLines(fct, args.cashAccount)]
@@ -617,7 +662,11 @@ async function foreignSettlement(
   });
   await call.attach(JOURNAL_ENTRY, name);
   const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
-  const block = fctBlock(fct, args.exchangeRate);
+  const block = fctBlock(
+    fct,
+    args.exchangeRate,
+    fct?.drafted ? fctExchangeOf(fyo, doc, invoice) : null
+  );
   return {
     result: { ...(await foreignDraftResult(fyo, doc, args)), ...(block ? { fct: block } : {}) },
     reference: { schemaName: JOURNAL_ENTRY, name },

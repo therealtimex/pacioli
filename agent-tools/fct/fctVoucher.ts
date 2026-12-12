@@ -24,6 +24,7 @@
  * `fct.drafted` is false with the reason in words.
  */
 import { Fyo } from 'fyo';
+import { DateTime } from 'luxon';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import {
   fctDefaultsFor,
@@ -82,13 +83,15 @@ export type FctPlan = FctNotDrafted | FctDrafted;
 export const dong = (x: Units) =>
   formatUnits(x, 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
-const MISSING_WORDS: Record<string, string> = {
-  vatGroup: 'VAT group',
-  citLine: 'CIT line',
+/** The fields' labels (Product/UX R1). */
+export const FCT_FIELD_WORDS: Record<string, string> = {
+  vatGroup: 'VAT rate',
+  citLine: 'CIT rate',
   priceIncludesTax: 'contract price',
+  treatyCitReliefPercent: 'treaty relief',
 };
 
-const REDO = 'discard this draft, and draft the payment again.';
+const REDO = 'then discard this draft and draft the payment again.';
 const HEAD = 'Drafted the payment without foreign contractor tax:';
 
 const notDrafted = (
@@ -104,6 +107,21 @@ const notDrafted = (
   ...(missing ? { missing } : {}),
   preview: TAX_RETURN_PREVIEW_NOTE,
 });
+
+/** A date in the app's format (SystemSettings.dateFormat). */
+function appDate(fyo: Fyo, iso: string) {
+  const format =
+    (fyo.singles.SystemSettings?.dateFormat as string) || 'yyyy-MM-dd';
+  const d = DateTime.fromISO(iso);
+  return d.isValid ? d.toFormat(format) : iso;
+}
+
+/** "2000.00" → "2,000.00"; "25400" → "25,400". */
+export const grouped = (x: string) => {
+  const [i, f] = x.split('.');
+  const g = i.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return f === undefined ? g : `${g}.${f}`;
+};
 
 const listed = (xs: string[]) =>
   xs.length <= 1
@@ -149,7 +167,7 @@ export async function fctPlanFor(
     return notDrafted(
       party,
       'FCT_NOT_VND_BOOKS',
-      `${HEAD} this company keeps its books in ${company}, and the tax is declared in VND. Record the tax with a journal entry the accountant checks.`
+      `${HEAD} this company keeps its books in ${company}, and the tax is declared in VND. Ask your accountant how to record the tax with a journal entry.`
     );
   const missing: string[] = [];
   if (!d.vatGroup || !FCT_VAT_RATES[d.vatGroup]) missing.push('vatGroup');
@@ -160,17 +178,17 @@ export async function fctPlanFor(
       party,
       'FCT_DEFAULTS_MISSING',
       `${HEAD} ${party} has no ${listed(
-        missing.map((m) => MISSING_WORDS[m])
-      )} set. Set ${
+        missing.map((m) => FCT_FIELD_WORDS[m])
+      )} set. Ask your accountant for ${
         missing.length === 1 ? 'it' : 'them'
-      } on the party (or ask the accountant), ${REDO}`,
+      } and set ${missing.length === 1 ? 'it' : 'them'} on the party, ${REDO}`,
       missing
     );
   if (d.priceIncludesTax === false && !d.borneTaxAccount)
     return notDrafted(
       party,
       'FCT_DEFAULTS_MISSING',
-      `${HEAD} the price excludes the taxes, and ${party} has no account for the tax this company bears. Set it on the party, ${REDO}`,
+      `${HEAD} the price excludes the taxes, and ${party} has no account for the tax this company bears. Ask your accountant which account, set it on the party, ${REDO}`,
       ['borneTaxAccount']
     );
   const vatRate = rateOn(FCT_VAT_RATES[d.vatGroup!], args.date);
@@ -183,14 +201,20 @@ export async function fctPlanFor(
     return notDrafted(
       party,
       'FCT_RATE_NOT_IN_FORCE',
-      `${HEAD} it is dated ${args.date}, before the rates Pacioli knows apply (${from}).`
+      `${HEAD} it's dated ${appDate(
+        fyo,
+        args.date
+      )}, and Pacioli has the rates from ${appDate(
+        fyo,
+        from
+      )} only. Ask your accountant for the tax under the rules on that date before this is approved.`
     );
   }
   if (args.cashCurrency && args.cashCurrency !== company)
     return notDrafted(
       party,
       'FCT_FOREIGN_CASH_ACCOUNT',
-      `${HEAD} it is paid from ${args.cashAccount}, a ${args.cashCurrency} account, and Pacioli doesn't yet split the tax out of a foreign-currency payment. Pay it from a VND account, or record the tax with a journal entry the accountant checks.`
+      `${HEAD} it's paid from ${args.cashAccount}, a foreign-currency account (${args.cashCurrency}), and Pacioli can't yet take the tax out of a payment in a foreign currency. To withhold it, discard this draft and pay from a VND account, or ask your accountant how to record the tax on this payment.`
     );
 
   const base = d.priceIncludesTax
@@ -205,7 +229,7 @@ export async function fctPlanFor(
     return notDrafted(
       party,
       'FCT_NO_TAX',
-      `No foreign contractor tax on this payment: ${party}'s VAT group and CIT line give no tax (not subject, or fully relieved). Drafted the payment alone.`
+      `Drafted the payment without foreign contractor tax: ${party}'s VAT rate and CIT rate give no tax (not subject, or fully relieved by the treaty).`
     );
 
   const vatAccount =
@@ -216,8 +240,10 @@ export async function fctPlanFor(
       party,
       'FCT_ACCOUNT_MISSING',
       `${HEAD} this company's chart has no ${
-        vatAccount === null ? '3331 (or 33311)' : '3334'
-      } account. Add it, ${REDO}`
+        vatAccount === null
+          ? 'account for the VAT withheld (3331 VAT payable, or its 33311 output VAT)'
+          : 'account for the CIT withheld (3334 Corporate income tax)'
+      }. Add it, ${REDO}`
     );
 
   return {
@@ -255,18 +281,47 @@ export function fctLines(plan: FctDrafted, cashAccount: string): DraftLine[] {
   return lines;
 }
 
-/** The voucher's remark (Product/UX W2). */
+/**
+ * The entry's remark (Product/UX R2): the approver reads it beside the
+ * lines, so it carries the sum. `foreign` is the invoice's currency, amount
+ * and the payment's rate, for a foreign invoice.
+ */
 export function fctRemark(
   plan: FctDrafted,
   invoice: string,
-  settledWords: string
+  foreign?: { currency: string; amount: string; rate: string } | null
 ): string {
-  return `Payment of ${invoice} to ${
-    plan.party
-  }: ${settledWords}, with foreign contractor tax withheld: VAT ${dong(
-    plan.vat
-  )}, CIT ${dong(plan.cit)} (a preview).`;
+  const head = `Payment of ${invoice} to ${plan.party}:`;
+  const taxes = `VAT ${dong(plan.vat)}, CIT ${dong(plan.cit)}`;
+  const fx = foreign
+    ? `${foreign.currency} ${grouped(foreign.amount)} at ${grouped(
+        foreign.rate
+      )}`
+    : null;
+  if (plan.defaults.priceIncludesTax)
+    return `${head} ${fx ? `${fx}, ` : ''}${dong(
+      plan.base
+    )} less foreign contractor tax withheld (${taxes}), so ${dong(
+      plan.paid
+    )} paid (a preview).`;
+  return `${head} ${fx ? `${fx}, ` : ''}${dong(
+    plan.paid
+  )} paid in full. Foreign contractor tax this company bears, on ${String(
+    plan.defaults.borneTaxAccount
+  )}: ${taxes} (a preview).`;
 }
+
+/** The exchange difference the core put on a foreign voucher. */
+export interface FctExchange {
+  from: string;
+  to: string;
+  amount: Units;
+  account: string;
+  gain: boolean;
+}
+
+const OWED =
+  "The tax stays owed on 3331 and 3334 until it's paid to the State.";
 
 const label = (key: string) =>
   key
@@ -275,36 +330,55 @@ const label = (key: string) =>
     .trim();
 
 /** The answer's `fct` block (Product/UX W2's summary lines). */
-export function fctAnswer(plan: FctDrafted, exchangeRate?: string | null) {
+export function fctAnswer(
+  plan: FctDrafted,
+  exchangeRate?: string | null,
+  exchange?: FctExchange | null
+) {
   const v = plan.vatRate.percent;
   const c = plan.citRate.percent;
   const includes = plan.defaults.priceIncludesTax === true;
   const relief = plan.defaults.treatyCitReliefPercent;
   const settled = includes ? plan.base : plan.paid;
   const summary = [
-    'Drafted one voucher for the payment and the foreign contractor tax: it posts both together after approval.',
+    'Drafted one entry holding the payment and the foreign contractor tax: once approved, both are recorded together.',
     includes
       ? `Contract price includes the taxes, so the base is the amount settled: ${dong(
           plan.base
         )}.`
-      : `Contract price excludes the taxes, so the base is grossed up: ${dong(
+      : `The price excludes the taxes, so they're worked out on the price grossed up to include them: ${dong(
           settled
         )} / (1 − ${v}% − ${c}%) = ${dong(plan.base)}.`,
     `VAT ${v}% (${label(plan.defaults.vatGroup!)}): ${dong(
       plan.vat
     )}. CIT ${c}% (${label(plan.defaults.citLine!)}): ${dong(
       plan.citBeforeRelief
-    )}${relief ? `, less ${relief}% treaty relief: ${dong(plan.cit)}` : ''}.`,
+    )}${
+      relief
+        ? `, less ${relief}% treaty relief (${dong(plan.relief)}), so ${dong(
+            plan.cit
+          )}`
+        : ''
+    }.`,
     includes
       ? `Paid to the contractor: ${dong(plan.paid)} (${dong(
           plan.base
-        )} less the tax withheld, ${dong(plan.tax)}).`
+        )} less the tax withheld, ${dong(plan.tax)}). ${OWED}`
       : `Paid to the contractor: ${dong(
           plan.paid
         )}. Tax this company bears, on ${String(
           plan.defaults.borneTaxAccount
-        )}: ${dong(plan.tax)}.`,
-    'A preview: a Vietnamese accountant should check the rates and accounts.',
+        )}: ${dong(plan.tax)}. ${OWED}`,
+    ...(exchange
+      ? [
+          `The rate moved since the invoice, from ${grouped(
+            exchange.from
+          )} to ${grouped(exchange.to)}: an exchange ${
+            exchange.gain ? 'gain' : 'loss'
+          } of ${dong(exchange.amount)} on ${exchange.account}.`,
+        ]
+      : []),
+    'A preview: ask your accountant to check the rates and accounts.',
   ];
   const m = (x: Units) => formatUnits(x, 2);
   return {

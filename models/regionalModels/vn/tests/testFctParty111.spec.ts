@@ -113,22 +113,22 @@ for (const fixture of FIXTURES) {
       };
       t.equal(
         await words({ fctTreatyCitReliefPercent: 120 }),
-        'Treaty relief must be a whole percent from 0 to 100; it is 120%.',
+        'Treaty relief on CIT must be a whole percent from 0 to 100%, not 120%. Nothing was saved.',
         'relief over 100: refused in words'
       );
       t.equal(
         await words({ fctTreatyCitReliefPercent: -5 }),
-        'Treaty relief must be a whole percent from 0 to 100; it is -5%.',
+        'Treaty relief on CIT must be a whole percent from 0 to 100%, not -5%. Nothing was saved.',
         'relief below 0: refused'
       );
       t.equal(
         await words({ fctBorneTaxAccount: '331 - Phải trả cho người bán' }),
-        "The account for tax this company bears can't be 331 - Phải trả cho người bán (a Payable account). Choose an expense account.",
+        "The tax this company bears can't be recorded on 331 - Phải trả cho người bán: it's a payable account. Choose the account your accountant names, usually an expense account. Nothing was saved.",
         'a payable account: refused in words'
       );
       t.equal(
         await words({ fctBorneTaxAccount: '642 - Chi phí quản lý kinh doanh' }),
-        "The account for tax this company bears can't be 642 - Chi phí quản lý kinh doanh, a group account. Choose an expense account under it.",
+        '642 - Chi phí quản lý kinh doanh is a group of accounts: choose one of the accounts under it. Nothing was saved.',
         'a group account: refused'
       );
       t.equal(
