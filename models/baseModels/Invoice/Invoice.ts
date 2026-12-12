@@ -114,6 +114,34 @@ import {
 } from 'models/regionalModels/us/taxExemption';
 import { calendarDateString } from 'models/posting/postingContent';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
+import {
+  lineTaxBases,
+  moneyUnits,
+  TaxBaseLineResult,
+  unitsMoney,
+} from './taxBase';
+
+/**
+ * #122 (task b122): what the invoice's own discounts and redeemed points
+ * take off each line's tax base (taxBase.ts), as Money in the document's
+ * currency, signed like the lines (positive on an invoice).
+ *
+ * - `way`: `spread` (the base is reduced) or `old` (it isn't: a return
+ *   until #125's change is in, or a stored invoice posted before #122).
+ * - `lines[i]`: line i's reductions (all zero on the old way).
+ * - `carve`: the tax the after-tax discounts (`discount`) and the points
+ *   (`loyalty`) take off; their own rows post the rest, so the amount
+ *   payable doesn't move.
+ */
+export type TaxBaseState = {
+  way: 'spread' | 'old';
+  lines: {
+    beforeTaxShare: Money;
+    afterTaxExTax: Money;
+    loyaltyExTax: Money;
+  }[];
+  carve: { discount: Money; loyalty: Money };
+};
 
 export type TaxDetail = {
   account: string;
@@ -351,6 +379,8 @@ export abstract class Invoice extends Transactional {
 
     // Pacioli (Spike 04 r2): a Vietnam company's line discounts post to the
     // line's account, so a discount account is needed only for what is left.
+    // #122: the posted discount reads the tax base state.
+    await this.loadTaxBase();
     if (
       this.enableDiscounting &&
       !this.fyo.singles?.AccountingSettings?.discountAccount &&
@@ -471,7 +501,8 @@ export abstract class Invoice extends Transactional {
 
   /**
    * Pacioli (Spike 04 r2, lead decisions 2, 3): stated VAT out of bounds, and
-   * (Vietnam) an invoice-level discount before tax, are refused. Not checked
+   * (Vietnam) a part credit note of an invoice with an invoice-level
+   * discount before tax (#122), are refused. Not checked
    * on an invoice already submitted (its amounts are kept as posted).
    */
   async validateVietnamTaxes() {
@@ -508,18 +539,23 @@ export abstract class Invoice extends Transactional {
     const sgDiscount = await sgDiscountRefusal(this);
     if (sgDiscount) throw sgDiscount;
 
+    // #122 (lead L-4): an invoice's invoice-level discount is spread into
+    // its lines' VAT base (taxBase.ts), so only a credit note for part of
+    // such an invoice is still refused, until #125's return change is in.
     if (
       isVietnamCompany(this.fyo) &&
       this.enableDiscounting &&
       !this.discountAfterTax &&
+      this.isReturn &&
       this.hasInvoiceLevelDiscount() &&
-      !(this.isReturn && (await this.getReturnCompletion()))
+      !(await this.getReturnCompletion())
     ) {
       throw new InvoiceTaxError(
         'VN_INVOICE_DISCOUNT_BEFORE_TAX',
-        `${this.name ?? this.schemaName}: an invoice-level discount before ` +
-          `tax is not supported for a Vietnam company (it would not reduce ` +
-          `the VAT base). Give the discount on the lines instead.`
+        `${this.name ?? this.schemaName}: a credit note for part of an ` +
+          `invoice with an invoice-level discount isn't supported yet for a ` +
+          `Vietnam company. Return all of the invoice, then issue a new one ` +
+          `for what the customer keeps. Nothing was saved.`
       );
     }
   }
@@ -827,41 +863,288 @@ export abstract class Invoice extends Transactional {
     return safeParseFloat(exchangeRate.toFixed(2));
   }
 
+  /**
+   * #122: the reductions of each line's tax base, worked out now and kept
+   * for the synchronous readers (getGrandTotal, getPostedLineAmounts). A
+   * stored invoice keeps the way it was posted (storedTaxBaseWay).
+   */
+  _taxBase?: TaxBaseState;
+
+  async loadTaxBase(): Promise<TaxBaseState> {
+    const way = await this.taxBaseWay();
+    this._taxBase = await this.computeTaxBase(way);
+    return this._taxBase;
+  }
+
+  /** The state with nothing taken off (the old way). */
+  zeroTaxBase(way: TaxBaseState['way'] = 'old'): TaxBaseState {
+    const zero = this.fyo.pesa(0);
+    return {
+      way,
+      lines: (this.items ?? []).map(() => ({
+        beforeTaxShare: zero,
+        afterTaxExTax: zero,
+        loyaltyExTax: zero,
+      })),
+      carve: { discount: zero, loyalty: zero },
+    };
+  }
+
+  /** The last state loaded, or the old way if none was. */
+  get taxBaseState(): TaxBaseState {
+    const state = this._taxBase;
+    if (state && state.lines.length === (this.items ?? []).length) {
+      return state;
+    }
+    return this.zeroTaxBase();
+  }
+
+  /**
+   * Decimals the spread is worked in: the minor unit, or 6 where no rounding
+   * applies (a quote), so its figures stay as exact as before.
+   */
+  get taxBaseDecimals(): number {
+    return this.minorUnitDecimals ?? 6;
+  }
+
+  /** The value of the points this sale redeems, or 0. */
+  async redeemedLoyaltyValue(): Promise<Money> {
+    if (
+      this.schemaName !== ModelNameEnum.SalesInvoice ||
+      this.isReturn ||
+      !this.redeemLoyaltyPoints ||
+      !this.loyaltyProgram ||
+      !((this.loyaltyPoints ?? 0) > 0)
+    ) {
+      return this.fyo.pesa(0);
+    }
+    return (
+      await getAddedLPWithGrandTotal(
+        this.fyo,
+        this.loyaltyProgram,
+        this.loyaltyPoints as number
+      )
+    ).abs();
+  }
+
+  /** The line's total tax rate, in percent (0 with no tax). */
+  async lineTaxRate(item: InvoiceItem): Promise<number> {
+    if (!item.tax) return 0;
+    const tax = await this.getTax(item.tax);
+    return ((tax.details ?? []) as TaxDetail[]).reduce(
+      (sum, d) => sum + (d.rate ?? 0),
+      0
+    );
+  }
+
+  /** #122: each line's reductions, and the tax the after-tax ones carve. */
+  async computeTaxBase(way: TaxBaseState['way']): Promise<TaxBaseState> {
+    const items = this.items ?? [];
+    if (way === 'old') return this.zeroTaxBase();
+
+    const dec = this.taxBaseDecimals;
+    const units = (m: Money | undefined) => moneyUnits(m, dec);
+    const money = (u: bigint) => unitsMoney(this.fyo, u, dec);
+
+    const afterTax = !!this.discountAfterTax;
+    const invoiceDiscount = units(this.getInvoiceDiscountAmount().abs());
+    const loyalty = units(await this.redeemedLoyaltyValue());
+    const lines = [];
+    let anyLineAfterTax = false;
+    for (const item of items) {
+      const own = units(this.getDiscountAmount(item).abs());
+      anyLineAfterTax ||= afterTax && own !== 0n;
+      lines.push({
+        amount: units(item.amount) - (afterTax ? 0n : own),
+        afterTaxDiscount: afterTax ? own : 0n,
+        rate: await this.lineTaxRate(item),
+      });
+    }
+    if (invoiceDiscount === 0n && loyalty === 0n && !anyLineAfterTax) {
+      return this.zeroTaxBase('spread');
+    }
+
+    const result = lineTaxBases({
+      lines,
+      invoiceDiscountBeforeTax: afterTax ? 0n : invoiceDiscount,
+      invoiceDiscountAfterTax: afterTax ? invoiceDiscount : 0n,
+      loyalty,
+    });
+
+    const pick = (k: keyof TaxBaseLineResult) =>
+      result.map((r) => money(r[k]));
+    const t0 = await this.roundedTaxOn(pick('baseBeforeAfterTax'));
+    const t1 = await this.roundedTaxOn(pick('baseBeforeLoyalty'));
+    const t2 = await this.roundedTaxOn(pick('base'));
+    return {
+      way,
+      lines: result.map((r) => ({
+        beforeTaxShare: money(r.beforeTaxShare),
+        afterTaxExTax: money(r.afterTaxExTax),
+        loyaltyExTax: money(r.loyaltyExTax),
+      })),
+      carve: { discount: t0.sub(t1), loyalty: t1.sub(t2) },
+    };
+  }
+
+  /**
+   * The tax on `bases` (one per line), summed per tax row and each row
+   * rounded as computeTaxSummary rounds it, then added up.
+   */
+  async roundedTaxOn(bases: Money[]): Promise<Money> {
+    const rows = await this.taxRowsOn(bases);
+    let total = this.fyo.pesa(0);
+    for (const amount of rows.values()) total = total.add(amount);
+    return total;
+  }
+
+  /** The rounded tax per row key on `bases` (one per line). */
+  async taxRowsOn(bases: Money[]): Promise<Map<string, Money>> {
+    const perRate = isVietnamCompany(this.fyo);
+    const rows = new Map<string, Money>();
+    for (const [i, item] of (this.items ?? []).entries()) {
+      if (!item.tax) continue;
+      const tax = await this.getTax(item.tax);
+      for (const details of (tax.details ?? []) as TaxDetail[]) {
+        const key = taxRowKey(perRate, details.account, details.rate);
+        rows.set(
+          key,
+          (rows.get(key) ?? this.fyo.pesa(0)).add(
+            bases[i].mul(details.rate / 100)
+          )
+        );
+      }
+    }
+    for (const [key, amount] of rows) {
+      rows.set(key, this.roundToMinorUnit(amount));
+    }
+    return rows;
+  }
+
+  /**
+   * #122: which way this invoice's tax base is worked out.
+   *
+   * - A draft (and one being submitted): `spread`. A return stays on the
+   *   `old` way until #125's return change is in (task b122 plan, Order).
+   * - A stored invoice keeps the way it was posted (lead's condition: the
+   *   stored rows win, and no report shows a base its ledger doesn't
+   *   carry). Both ways are worked out: if only one gives the stored tax
+   *   rows, it is that one. If both do or neither does (a stated VAT
+   *   amount), the stored totals tell: posted the old way, the grand total
+   *   is net + tax rows − discount − points exactly; posted spread, it
+   *   is more by the tax carved out.
+   */
+  async taxBaseWay(): Promise<TaxBaseState['way']> {
+    if (this.isReturn) return 'old';
+    if (!this.keepsStoredAmounts) return 'spread';
+    return await this.storedTaxBaseWay();
+  }
+
+  async storedTaxBaseWay(): Promise<TaxBaseState['way']> {
+    const spread = await this.computeTaxBase('spread');
+    const nothingOff = spread.lines.every(
+      (l) =>
+        l.beforeTaxShare.isZero() &&
+        l.afterTaxExTax.isZero() &&
+        l.loyaltyExTax.isZero()
+    );
+    if (nothingOff) return 'spread';
+
+    const perRate = isVietnamCompany(this.fyo);
+    const stored = new Map<string, Money>();
+    for (const row of (this.taxes ?? []) as Doc[]) {
+      const key = taxRowKey(perRate, row.account as string, row.rate as number);
+      stored.set(
+        key,
+        (stored.get(key) ?? this.fyo.pesa(0)).add(row.amount as Money)
+      );
+    }
+    const matches = (rows: Map<string, Money>) => {
+      const keys = new Set([...rows.keys(), ...stored.keys()]);
+      for (const key of keys) {
+        const a = rows.get(key) ?? this.fyo.pesa(0);
+        const b = stored.get(key) ?? this.fyo.pesa(0);
+        if (!a.eq(b)) return false;
+      }
+      return true;
+    };
+    const spreadRows = await this.taxRowsOn(this.basesOf(spread));
+    const oldRows = await this.taxRowsOn(this.basesOf(this.zeroTaxBase()));
+    const spreadMatch = matches(spreadRows);
+    const oldMatch = matches(oldRows);
+    if (spreadMatch !== oldMatch) return spreadMatch ? 'spread' : 'old';
+
+    // Both or neither: the stored totals tell.
+    const net = (this.netTotal ?? this.fyo.pesa(0)).abs();
+    let taxSum = this.fyo.pesa(0);
+    for (const amount of stored.values()) taxSum = taxSum.add(amount);
+    const oldGrand = net
+      .add(taxSum)
+      .sub(this.getTotalDiscount())
+      .sub(await this.redeemedLoyaltyValue());
+    return oldGrand.eq(this.grandTotal ?? this.fyo.pesa(0)) ? 'old' : 'spread';
+  }
+
+  /** Each line's tax base under `state` (as getTaxItems computes it). */
+  basesOf(state: TaxBaseState): Money[] {
+    return (this.items ?? []).map((item, i) =>
+      this.lineTaxBase(item, state.lines[i])
+    );
+  }
+
+  /** A line's tax base: its amount less its discount before tax, less
+   * what `reduction` takes off (#122). */
+  lineTaxBase(
+    item: InvoiceItem,
+    reduction: TaxBaseState['lines'][number] | undefined
+  ): Money {
+    let amount = item.amount!;
+
+    if (this.isReturn && amount.isPositive()) {
+      amount = amount.neg();
+    }
+
+    if (!this.discountAfterTax) {
+      let itemDiscountAmount = this.getDiscountAmount(item);
+
+      if (this.isReturn && itemDiscountAmount.isNegative()) {
+        itemDiscountAmount = itemDiscountAmount.abs();
+      }
+
+      if (this.isReturn) {
+        amount = amount.add(itemDiscountAmount);
+      } else {
+        amount = amount.sub(itemDiscountAmount);
+      }
+    }
+
+    if (reduction) {
+      amount = amount
+        .sub(reduction.beforeTaxShare)
+        .sub(reduction.afterTaxExTax)
+        .sub(reduction.loyaltyExTax);
+    }
+    return amount;
+  }
+
   async getTaxItems(): Promise<InvoiceTaxItem[]> {
     const taxItems: InvoiceTaxItem[] = [];
-    for (const item of this.items ?? []) {
+    const state = await this.loadTaxBase();
+    for (const [i, item] of (this.items ?? []).entries()) {
       if (!item.tax) {
         continue;
       }
 
       const tax = await this.getTax(item.tax);
       for (const details of (tax.details ?? []) as TaxDetail[]) {
-        let amount = item.amount!;
-
-        if (this.isReturn && amount.isPositive()) {
-          amount = amount.neg();
-        }
-
-        if (!this.discountAfterTax) {
-          let itemDiscountAmount = this.getDiscountAmount(item);
-
-          if (this.isReturn && itemDiscountAmount.isNegative()) {
-            itemDiscountAmount = itemDiscountAmount.abs();
-          }
-
-          if (this.isReturn) {
-            amount = amount.add(itemDiscountAmount);
-          } else {
-            amount = amount.sub(itemDiscountAmount);
-          }
-        }
+        // #122: less the line's share of the invoice's discounts and points.
+        const amount = this.lineTaxBase(item, state.lines[i]);
 
         // Pacioli (Spike 03 / WP1.3, finding 3): upstream pushed the tax item
         // only inside `if (!this.discountAfterTax)`, so an invoice with the
-        // discount after tax had no tax at all. With the discount after tax,
-        // tax is on the undiscounted line amount and the discount comes off
-        // the tax-inclusive total (itemTaxedTotal = rate × qty × (1 + tax));
-        // see team/core-dev/notes.md.
+        // discount after tax had no tax at all. #122: with the discount after
+        // tax, the tax-exclusive part of the discount comes off the line's
+        // base (lineTaxBase), and the discount row posts the rest.
         const taxItem: InvoiceTaxItem = {
           details,
           exchangeRate: this.exchangeRate ?? 1,
@@ -1178,7 +1461,11 @@ export abstract class Invoice extends Transactional {
    */
   getPostedLineAmounts(): { lines: Money[]; discount: Money } {
     const items = this.items ?? [];
-    const total = this.getTotalDiscount();
+    // #122: the tax an after-tax discount carves out of itself is posted on
+    // the tax rows, so the discount row posts the rest (taxBase.ts). Zero on
+    // the old way. Load the state first (loadTaxBase).
+    const state = this.taxBaseState;
+    const total = this.getCarvedTotalDiscount();
     if (
       !isVietnamCompany(this.fyo) ||
       !this.enableDiscounting ||
@@ -1187,10 +1474,14 @@ export abstract class Invoice extends Transactional {
       return { lines: items.map((item) => item.amount!), discount: total };
     }
 
+    // #122 (lead L-2): a Vietnam company nets each line's share of the
+    // invoice-level discount into the line too, as its own discount.
     let netted = this.fyo.pesa(0);
-    const lines = items.map((item) => {
+    const lines = items.map((item, i) => {
       const amount = item.amount!;
-      const discount = this.getDiscountAmount(item).abs();
+      const discount = this.getDiscountAmount(item)
+        .abs()
+        .add(state.lines[i].beforeTaxShare.abs());
       netted = netted.add(discount);
       return amount.isNegative() ? amount.add(discount) : amount.sub(discount);
     });
@@ -1239,6 +1530,17 @@ export abstract class Invoice extends Transactional {
     return amount.neg();
   }
 
+  /**
+   * #122: every discount, less the tax the after-tax ones carve out of
+   * themselves (taxBase.ts; zero on the old way): what the discount rows
+   * post. Signed as getTotalDiscount.
+   */
+  getCarvedTotalDiscount(): Money {
+    const total = this.getTotalDiscount();
+    const carve = this.taxBaseState.carve.discount;
+    return total.isNegative() ? total.add(carve) : total.sub(carve);
+  }
+
   getTotalDiscount() {
     if (!this.enableDiscounting) {
       return this.fyo.pesa(0);
@@ -1259,7 +1561,9 @@ export abstract class Invoice extends Transactional {
   }
 
   getGrandTotal() {
-    const totalDiscount = this.getTotalDiscount();
+    // #122: the discount row posts what its carved tax leaves (taxBase.ts);
+    // the amount payable is unchanged.
+    const totalDiscount = this.getCarvedTotalDiscount();
 
     if (!this.taxes!.length) {
       if (this.redeemLoyaltyPoints) {
@@ -2181,7 +2485,8 @@ export abstract class Invoice extends Transactional {
   }
 
   async getLPAddedBaseGrandTotal() {
-    const totalDiscount = this.getTotalDiscount();
+    // #122: the discount and the points post what their carved tax leaves.
+    const totalDiscount = this.getCarvedTotalDiscount();
 
     let baseTotal: Money;
 
@@ -2200,7 +2505,9 @@ export abstract class Invoice extends Transactional {
         this.loyaltyPoints as number
       );
 
-      return baseTotal.sub(totalLoyaltyAmount);
+      return baseTotal.sub(
+        totalLoyaltyAmount.sub(this.taxBaseState.carve.loyalty)
+      );
     }
 
     if (this.isReturn) {
@@ -2457,8 +2764,12 @@ export abstract class Invoice extends Transactional {
       },
     },
     grandTotal: {
-      formula: async () =>
-        this.keepsStoredAmounts ? undefined : await this.getGrandTotal(),
+      formula: async () => {
+        if (this.keepsStoredAmounts) return undefined;
+        // #122: the carve read by getGrandTotal, for these lines.
+        await this.loadTaxBase();
+        return await this.getGrandTotal();
+      },
       dependsOn: ['loyaltyPoints'],
     },
     baseGrandTotal: {

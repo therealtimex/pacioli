@@ -37,6 +37,11 @@
  * nothing in getTaxItems or posting changes. Spreading an invoice-level
  * discount over the lines' GST is a later core change for every country;
  * this refusal can be lifted then.
+ *
+ * #122 (task b122): lifted for invoices. Their discounts, before or after
+ * tax, come off the lines' GST base (taxBase.ts). A credit note for part of
+ * such an invoice is still refused, in its own words, until #125's return
+ * change is in.
  */
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
@@ -148,6 +153,10 @@ export async function sgDiscountRefusal(
   doc: Invoice
 ): Promise<InvoiceTaxError | null> {
   if (!isSingaporeCompany(doc.fyo) || !doc.enableDiscounting) return null;
+  // #122: an invoice's discounts come off its lines' GST base now
+  // (taxBase.ts); only a credit note for part of such an invoice is still
+  // refused, until #125's return change is in.
+  if (!doc.isReturn) return null;
   const invoiceLevel = doc.hasInvoiceLevelDiscount();
   let code: SgDiscountRefusalCode | null = null;
   if (doc.discountAfterTax) {
