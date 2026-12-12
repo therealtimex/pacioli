@@ -25,6 +25,7 @@
  *   for USD/EUR), or plain numbers from xlsx:csv.
  */
 import { BankCsvMapping } from 'models/bank/csv';
+import { invalidDateMessage } from './csvImport';
 import { fold } from './vatInvoices';
 import { parseSourceDate } from './nkc';
 
@@ -252,9 +253,24 @@ export function normalizeStatement(
     if (!row.some((x) => (x ?? '').trim())) continue;
     const cell = (key: string) =>
       key in columns ? (row[columns[key]] ?? '').trim() : '';
-    const { date, doc } = dateCell(cell('date'));
+    const rawDate = cell('date');
+    const { date, doc } = dateCell(rawDate);
     if (!date) {
-      skippedRows.push(i + 1);
+      // Totals can have amounts too. Only flag a date-shaped value,
+      // including the date before a DigiBiz document number.
+      const format = /^\d{1,2}\/\d{1,2}\/\d{4}(?!\d)/.test(rawDate)
+        ? 'DD/MM/YYYY'
+        : /^\d{4}-\d{1,2}-\d{1,2}(?!\d)/.test(rawDate)
+        ? 'YYYY-MM-DD'
+        : null;
+      if (
+        format &&
+        ['amount', 'debit', 'credit'].some((key) => /\d/.test(cell(key)))
+      ) {
+        bad.push(invalidDateMessage(`row ${i + 1}`, format));
+      } else {
+        skippedRows.push(i + 1);
+      }
       continue;
     }
     let moneyIn = '';

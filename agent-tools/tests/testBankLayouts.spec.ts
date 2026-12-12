@@ -337,6 +337,49 @@ test('import_bank_statement: mapping or layout', async (t) => {
   t.ok(/give a mapping, or a layout/.test(neither.message), neither.message);
 });
 
+test('vcb layout: invalid transaction dates refuse the whole statement', async (t) => {
+  const grid = [
+    ['Date', 'Debit', 'Credit', 'Reference'],
+    ['29/02/2024', '12', '', 'A'],
+    ['31/02/2026', '42', '', 'B'],
+    ['2026-13-01', '', '400', 'C'],
+    ['30/02/2026 / REF-1', '5', '', ''],
+    ['Tổng / Total', '59', '400'],
+    ['Closing balance', '', '341'],
+  ];
+  t.deepEqual(
+    normalizeStatement('vcb', grid, () => 0),
+    {
+      error:
+        'vcb: 3 unreadable row(s): row 3: is not a date in DD/MM/YYYY; ' +
+        'row 4: is not a date in YYYY-MM-DD; row 5: is not a date in DD/MM/YYYY',
+    },
+    'bad debit, credit and DigiBiz dates named, leap day and totals left alone'
+  );
+  const signed = [
+    ['Date', 'Amount', 'Reference'],
+    ['31/02/2026', '', ''],
+    ['01/09/2026', '10', 'A'],
+    ['31/04/2026', '-42', 'B'],
+    ['Total', '-32'],
+  ];
+  const issue = 'row 4: is not a date in DD/MM/YYYY';
+  t.deepEqual(
+    normalizeStatement('vcb', signed, () => 0),
+    { error: 'vcb: 1 unreadable row(s): ' + issue },
+    'signed amounts checked, no transaction inferred from a blank amount'
+  );
+  for (const dryRun of [true, false]) {
+    const error = await refusal({
+      account: '1121-02',
+      layout: 'vcb',
+      content: signed.map((row) => row.join(',')).join('\n'),
+      dryRun,
+    });
+    t.ok(error.message.includes(issue), error.message);
+  }
+});
+
 test('import_bank_statement: the account by TT133 code, checked in dryRun too', async (t) => {
   const dry = await run({
     account: '1121-02',
