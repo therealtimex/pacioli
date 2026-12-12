@@ -52,6 +52,8 @@
  *   GET /api/view/allocations?asOf
  *                                                get_changes_in_equity
  *   GET /api/view/vat-invoices?kind&from&to      get_vat_invoice_list
+ *   GET /api/view/reserve-components?from&to    list_reserve_components
+ *                                                (core2 r182, #104 P6)
  *   GET /api/view/vat-return?period&carriedForwardIn&adjustmentDown
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
@@ -265,6 +267,7 @@ import type * as Cf from './tools/cashFlowEquity';
 import type * as Cl from 'models/statements/classification';
 import type * as Ce from 'reports/statements/changesInEquity';
 import type * as Dr from './tools/restrictions';
+import type * as Fu from './tools/funds';
 import type { ClosingEntry } from 'models/statements/closingEntries';
 
 /**
@@ -344,6 +347,9 @@ export type StatementTypesPinned = [
   Is<Same<V.DonorRestrictionEntry, Dr.DonorRestrictionEntry>>,
   Is<Same<V.DonorRestrictionView, Dr.DonorRestrictionView>>,
   Is<Same<V.DonorRestrictionsAnswer, Dr.DonorRestrictionsAnswer>>,
+  // core2 r182 (#104 P6): the reserve's components.
+  Is<Same<V.ReserveComponentLine, Fu.ReserveComponentLine>>,
+  Is<Same<V.ReserveComponentsAnswer, Fu.ReserveComponentsAnswer>>,
   Is<Same<V.CashFlowSection, Cl.CashFlowSection>>,
   Is<Same<V.EquityComponent, Cl.EquityComponent>>,
   Is<Same<V.EquityMovement, Cl.EquityMovement>>,
@@ -471,6 +477,8 @@ export const VIEW_ROUTES = [
   'donors',
   'donor-check',
   'donor-restrictions',
+  // core2 r182 (#104 P6): an association's reserve, per component.
+  'reserve-components',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -1370,6 +1378,8 @@ const donorRestrictionsQuery = s.object({
   asOf: s.optional(s.date('As at this day (inclusive). Default: today.')),
   status: s.optional(s.enum(['open', 'released', 'all'] as const)),
 });
+// core2 r182 (#104 P6): the reserve's spending per component, for a period.
+const reserveComponentsQuery = s.object(periodQuery);
 // #30: US sales tax by jurisdiction.
 const salesTaxQuery = s.object({
   ...periodQuery,
@@ -2942,6 +2952,20 @@ const ROUTES: Record<
         'list_donor_restrictions',
         defined({ asOf: q.asOf, status: q.status })
       ),
+    };
+  },
+
+  async 'reserve-components'(fyo, query) {
+    const q = parse<InferShape<typeof reserveComponentsQuery.shape>>(
+      reserveComponentsQuery,
+      query
+    );
+    // The answer is V.ReserveComponentsViewAnswer (the tool's, pinned above).
+    return {
+      reserveComponents: await read(fyo, 'list_reserve_components', {
+        fromDate: q.from,
+        toDate: q.to,
+      }),
     };
   },
 

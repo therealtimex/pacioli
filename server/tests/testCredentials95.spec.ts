@@ -384,6 +384,8 @@ const VIEWER_ALLOWED = new Set([
     'donor-check',
     // #90 (lead core2-task r117 item 4): and its donor restrictions.
     'donor-restrictions',
+    // core2 r182 (#104 P6): an association's reserve, per component.
+    'reserve-components',
     // #114 round 3 (lead answer to tools r132): e-invoice states.
     'einvoices',
     // task 99 v2 (lead's decision, 2026-12-09): the Form 990 and
