@@ -1,0 +1,72 @@
+{
+  "name": "Party",
+  "fields": [
+    {
+      "fieldname": "relatedParty",
+      "label": "Related party",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "a",
+          "label": "(a) Owns 25% or more of this company, or this company owns 25% or more of it"
+        },
+        {
+          "value": "b",
+          "label": "(b) Has the same 25%-or-more owner as this company"
+        },
+        {
+          "value": "c",
+          "label": "(c) This company's largest owner, with 10% or more, or the other way round"
+        },
+        {
+          "value": "d",
+          "label": "(d) Lends to or guarantees this company: at least 25% of its equity and more than half its long-term debt"
+        },
+        {
+          "value": "de",
+          "label": "(đ/e) Appoints this company's management, or this company appoints its management"
+        },
+        {
+          "value": "g",
+          "label": "(g) Run by family of this company's managers"
+        },
+        {
+          "value": "h",
+          "label": "(h) This company's head office or branch abroad"
+        },
+        {
+          "value": "i",
+          "label": "(i) Controlled by the same individual as this company"
+        },
+        {
+          "value": "k",
+          "label": "(k) Any other case where it manages, controls or decides for this company in fact, or the other way round"
+        },
+        {
+          "value": "l",
+          "label": "(l) In the year, bought or sold 25% or more of this company's capital; or, as one of its managers or their family, lent it or borrowed from it 10% or more of its capital"
+        },
+        {
+          "value": "m",
+          "label": "(m) A credit institution of which this company is a subsidiary, parent or affiliate, or the other way round"
+        }
+      ],
+      "section": "Related party",
+      "description": "A related party under Decree 132/2020 Art. 5.2, as amended by Decree 20/2025 and Decree 255/2026 (a preview: the list is the accountant's to confirm), with the letter of the relationship. Empty: not related. Its transactions are listed for Appendix I of the CIT finalization (#111)."
+    },
+    {
+      "fieldname": "relatedSince",
+      "label": "Related since",
+      "fieldtype": "Date",
+      "section": "Related party",
+      "description": "The first day it was related. Empty: from before the period."
+    },
+    {
+      "fieldname": "relatedUntil",
+      "label": "Related until",
+      "fieldtype": "Date",
+      "section": "Related party",
+      "description": "The last day it was related. Empty: still related."
+    }
+  ]
+}
