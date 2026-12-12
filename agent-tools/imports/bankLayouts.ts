@@ -85,12 +85,13 @@ export function parseBankAmount(text: string, decimals: number): string | null {
   t = t.replace(/(\d)(VND|USD|EUR|JPY|GBP|AUD|SGD|CNY)$/i, '$1');
   if (!t) return '';
   let negative = false;
+  // Parentheses already supply a sign. Leave any second sign for the
+  // numeric check to reject instead of reversing a withdrawal.
   if (/^\(.*\)$/.test(t)) {
     negative = true;
     t = t.slice(1, -1);
-  }
-  if (t.startsWith('-')) {
-    negative = !negative;
+  } else if (t.startsWith('-')) {
+    negative = true;
     t = t.slice(1);
   } else if (t.startsWith('+')) {
     t = t.slice(1);
@@ -100,7 +101,11 @@ export function parseBankAmount(text: string, decimals: number): string | null {
   const dots = (t.match(/\./g) ?? []).length;
   let decimalSep: ',' | '.' | null = null;
   if (commas && dots) {
-    decimalSep = t.lastIndexOf(',') > t.lastIndexOf('.') ? ',' : '.';
+    // With both separators, only one may mark the decimal point. Validate
+    // the groups before dropping any punctuation from the integer part.
+    if (/^\d{1,3}(,\d{3})+\.\d+$/.test(t)) decimalSep = '.';
+    else if (/^\d{1,3}(\.\d{3})+,\d+$/.test(t)) decimalSep = ',';
+    else return null;
   } else if (commas + dots === 1) {
     const sep = commas ? ',' : '.';
     const after = t.length - t.indexOf(sep) - 1;
