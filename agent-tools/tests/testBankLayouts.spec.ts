@@ -95,6 +95,61 @@ test('bank amounts', (t) => {
   t.end();
 });
 
+test('vcb layout: merged amount heading above debit and credit', (t) => {
+  for (const [heading, debit, credit] of [
+    ['Amount', 'Debit', 'Credit'],
+    ['Số tiền', 'Ghi nợ', 'Ghi có'],
+  ]) {
+    const out = normalizeStatement(
+      'vcb',
+      [
+        ['Statement'],
+        ['Ngày giao dịch', heading, '', 'Reference'],
+        ['', debit, credit, ''],
+        ['01/09/2026', '1.234.567,00', '', 'A'],
+        ['02/09/2026', '', '400,00', 'B'],
+        ['Tổng', '1.234.567,00', '400,00'],
+      ],
+      () => 0
+    );
+    if ('error' in out) return t.fail(out.error);
+    t.deepEqual(
+      out.content.split('\n').slice(1),
+      ['2026-09-01,,1234567.00,,A', '2026-09-02,400.00,,,B'],
+      heading + ' keeps both transactions and their directions'
+    );
+    t.deepEqual(
+      [out.headerRow, out.skippedRows],
+      [2, [6]],
+      'only totals skipped'
+    );
+  }
+
+  const narrow = normalizeStatement(
+    'vcb',
+    [
+      ['Date', 'Amount'],
+      ['', 'Credit', 'Debit'],
+      ['01/09/2026', '', '42'],
+    ],
+    () => 0
+  );
+  if ('error' in narrow) return t.fail(narrow.error);
+  t.equal(narrow.content.split('\n')[1], '2026-09-01,,42,,', 'credit first');
+
+  const signed = normalizeStatement(
+    'vcb',
+    [
+      ['Date', 'Amount', 'Description', 'Reference'],
+      ['01/09/2026', '-42', 'Debit', 'Credit'],
+    ],
+    () => 0
+  );
+  if ('error' in signed) return t.fail(signed.error);
+  t.equal(signed.lines, 1, 'debit and credit in a transaction are data');
+  t.end();
+});
+
 test('vcb layout: header, title block and footer', (t) => {
   const vnd = normalizeStatement('vcb', parseCsv(VND), () => 0);
   if ('error' in vnd) return t.fail(vnd.error);

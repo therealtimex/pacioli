@@ -179,20 +179,33 @@ export function normalizeStatement(
   };
   for (let i = 0; i < Math.min(grid.length, 80) && h < 0; i++) {
     const row = (grid[i] ?? []).map((x) => fold(x ?? ''));
-    if (row.filter(Boolean).length < 3) continue;
+    const labels = row.filter(Boolean).length;
+    if (labels < 2) continue;
     const one = match(row);
-    if (one) {
+    if (labels < 3 && !one) continue;
+    if (one && labels >= 3) {
       [h, span, columns] = [i, 1, one];
-      break;
+      if (!('amount' in one)) break;
     }
-    const next = (grid[i + 1] ?? []).map((x) => fold(x ?? ''));
+    // A merged Amount can sit above Debit and Credit. A dated line is
+    // always data, even when its description contains those words.
+    const below = grid[i + 1] ?? [];
+    if (
+      dateCell(below[0] ?? '').date ||
+      (one && dateCell(below[one.date] ?? '').date)
+    ) {
+      continue;
+    }
+    const next = below.map((x) => fold(x ?? ''));
     const width = Math.max(row.length, next.length);
     const two = match(
       Array.from({ length: width }, (_, c) =>
         `${row[c] ?? ''} ${next[c] ?? ''}`.trim()
       )
     );
-    if (two) [h, span, columns] = [i, 2, two];
+    if (two && (!one || ('debit' in two && 'credit' in two))) {
+      [h, span, columns] = [i, 2, two];
+    }
   }
   if (h < 0) {
     return {
