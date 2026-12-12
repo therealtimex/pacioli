@@ -24,7 +24,9 @@
  *   thousands separators ("1,234,567" or "1.234.567" for VND, "1,234.56"
  *   for USD/EUR), or plain numbers from xlsx:csv.
  */
+import { csvLineIndex } from 'models/bank/csvSource';
 import { BankCsvMapping } from 'models/bank/csv';
+import { invalidDateMessage } from './csvImport';
 import { fold } from './vatInvoices';
 import { parseSourceDate } from './nkc';
 
@@ -40,6 +42,8 @@ export interface NormalizedStatement {
   headerRow: number;
   columns: Record<string, number>;
   skippedRows: number[];
+  /** Source line of each transaction in the normalized CSV, without its header. */
+  sourceLines: number[];
   currency: string | null;
   accountNumber: string | null;
   openingBalance: string | null;
@@ -179,20 +183,33 @@ export function normalizeStatement(
   };
   for (let i = 0; i < Math.min(grid.length, 80) && h < 0; i++) {
     const row = (grid[i] ?? []).map((x) => fold(x ?? ''));
-    if (row.filter(Boolean).length < 3) continue;
+    const labels = row.filter(Boolean).length;
+    if (labels < 2) continue;
     const one = match(row);
-    if (one) {
+    if (labels < 3 && !one) continue;
+    if (one && labels >= 3) {
       [h, span, columns] = [i, 1, one];
-      break;
+      if (!('amount' in one)) break;
     }
-    const next = (grid[i + 1] ?? []).map((x) => fold(x ?? ''));
+    // A merged Amount can sit above Debit and Credit. A dated line is
+    // always data, even when its description contains those words.
+    const below = grid[i + 1] ?? [];
+    if (
+      dateCell(below[0] ?? '').date ||
+      (one && dateCell(below[one.date] ?? '').date)
+    ) {
+      continue;
+    }
+    const next = below.map((x) => fold(x ?? ''));
     const width = Math.max(row.length, next.length);
     const two = match(
       Array.from({ length: width }, (_, c) =>
         `${row[c] ?? ''} ${next[c] ?? ''}`.trim()
       )
     );
-    if (two) [h, span, columns] = [i, 2, two];
+    if (two && (!one || ('debit' in two && 'credit' in two))) {
+      [h, span, columns] = [i, 2, two];
+    }
   }
   if (h < 0) {
     return {
@@ -246,15 +263,32 @@ export function normalizeStatement(
   // Transactions.
   const out: string[] = [];
   const skippedRows: number[] = [];
+  const sourceLines: number[] = [];
   const bad: string[] = [];
-  for (let i = h + span; i < grid.length; i++) {
-    const row = grid[i] ?? [];
+  for (let index = h + span; index < grid.length; index++) {
+    const row = grid[index] ?? [];
     if (!row.some((x) => (x ?? '').trim())) continue;
+    const i = csvLineIndex(row, index);
     const cell = (key: string) =>
       key in columns ? (row[columns[key]] ?? '').trim() : '';
-    const { date, doc } = dateCell(cell('date'));
+    const rawDate = cell('date');
+    const { date, doc } = dateCell(rawDate);
     if (!date) {
-      skippedRows.push(i + 1);
+      // Totals can have amounts too. Only flag a date-shaped value,
+      // including the date before a DigiBiz document number.
+      const format = /^\d{1,2}\/\d{1,2}\/\d{4}(?!\d)/.test(rawDate)
+        ? 'DD/MM/YYYY'
+        : /^\d{4}-\d{1,2}-\d{1,2}(?!\d)/.test(rawDate)
+        ? 'YYYY-MM-DD'
+        : null;
+      if (
+        format &&
+        ['amount', 'debit', 'credit'].some((key) => /\d/.test(cell(key)))
+      ) {
+        bad.push(invalidDateMessage(`row ${i + 1}`, format));
+      } else {
+        skippedRows.push(i + 1);
+      }
       continue;
     }
     let moneyIn = '';
@@ -286,6 +320,7 @@ export function normalizeStatement(
       skippedRows.push(i + 1);
       continue;
     }
+    sourceLines.push(i + 1);
     out.push(
       [
         date,
@@ -316,7 +351,8 @@ export function normalizeStatement(
       dateFormat: 'YYYY-MM-DD',
     },
     lines: out.length,
-    headerRow: h + 1,
+    headerRow: csvLineIndex(grid[h], h) + 1,
+    sourceLines,
     columns,
     skippedRows,
     currency,

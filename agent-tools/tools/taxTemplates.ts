@@ -22,6 +22,13 @@
  * read by their name (the VAT category and side of the VAT invoice list), so
  * those names are reserved: no new template may take one, and the pack's own
  * are not changed here.
+ *
+ * #120 SG4: in a Singapore company, the pack's GST code templates (SR, ZR,
+ * ES33, ESN33, OS, TX, ZP, EP, OP, NR; regional/sg.ts) are kept the same
+ * way, as setup makes them: a document's side, and later the GST return's
+ * boxes, are read from the name. Only the pack's own template is kept, so a
+ * Singapore company that has none (made before SG4, or on another chart)
+ * may make the codes itself. Elsewhere a template may well be called TX.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -29,6 +36,14 @@ import { rowFields, taxRowChange } from 'models/baseModels/Tax/Tax';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { parseVatTemplateName } from 'regional/vn';
+import {
+  SG_GST_INPUT_ACCOUNT,
+  SG_GST_OUTPUT_ACCOUNT,
+  SgGstCode,
+  isSingaporeCompany,
+  sgGstCodeRate,
+  sgGstCodeSide,
+} from 'regional/sg';
 import {
   cleanJurisdiction,
   hasJurisdictions,
@@ -96,7 +111,10 @@ export interface TaxTemplateOut {
   frozen: boolean;
   /** Items and item groups that take it as their default. */
   defaultFor: { schemaName: string; name: string }[];
-  /** True for the Vietnam pack's VAT templates (`VAT-10-OUT`, …). */
+  /**
+   * True for the Vietnam pack's VAT templates (`VAT-10-OUT`, …) and, in a
+   * Singapore company, the pack's GST codes (`SR`, `TX`, …).
+   */
   reserved: boolean;
 }
 
@@ -229,7 +247,9 @@ export async function getTaxTemplate(
     totalRate: total(details),
     ...usage,
     frozen: usage.lineCount > 0,
-    reserved: parseVatTemplateName(name) !== null,
+    reserved:
+      parseVatTemplateName(name) !== null ||
+      sgPackTemplate(fyo, name, details),
   };
 }
 
@@ -461,6 +481,50 @@ function rowChange(fyo: Fyo, a: TaxRowOut[], b: RowResolved[]) {
   );
 }
 
+/**
+ * #120 SG4 (verifier S2-1): the pack's own template for one of Singapore's
+ * GST codes, in a Singapore company: named by the code, with one row on the
+ * code's side's account (GST-Output or GST-Input) at the code's rate, as
+ * setup makes it. Only these are kept. A company made before SG4, or on the
+ * standard chart, has none: there the names are open, and an owner's own SR
+ * on another account or rate may be changed like any template.
+ */
+function sgPackTemplate(
+  fyo: Fyo,
+  name: string,
+  details: TaxRowOut[]
+): boolean {
+  const side = sgGstCodeSide(name);
+  if (!side || !isSingaporeCompany(fyo) || details.length !== 1) return false;
+  const [row] = details;
+  const account =
+    side === 'sales' ? SG_GST_OUTPUT_ACCOUNT : SG_GST_INPUT_ACCOUNT;
+  return (
+    row.account === account &&
+    row.rate === sgGstCodeRate(name as SgGstCode) &&
+    !row.paymentAccount
+  );
+}
+
+/** The code's template, where the company has the pack's own. */
+async function sgPackTemplateNamed(fyo: Fyo, name: string) {
+  const code = name.toUpperCase();
+  if (!sgGstCodeSide(code) || !isSingaporeCompany(fyo)) return null;
+  if (!(await fyo.db.exists(TAX, code))) return null;
+  const details = (await rowsOf(fyo, [code])).get(code) ?? [];
+  return sgPackTemplate(fyo, code, details) ? code : null;
+}
+
+/** The code as the pack spells it. */
+function sgReservedName(code: string, field: string) {
+  return fieldError(
+    field,
+    `${code} is one of the Singapore GST codes, and this company already has its template. Use that template, or give yours another name. Nothing was saved.`,
+    'VALIDATION_ERROR',
+    { taxCode: 'RESERVED_NAME' }
+  );
+}
+
 function reservedName(name: string, field: string) {
   return fieldError(
     field,
@@ -502,7 +566,7 @@ export const createTaxTemplateTool: WriteTool = {
   name: 'create_tax_template',
   kind: 'write',
   description:
-    'Add a tax template: one or more rows, each a rate on an account (a recorded configuration change, no approval: it posts nothing). Drafts then name it per line (`tax`). Refuses a name already taken, letter case ignored (CONFLICT on name), a Vietnam VAT template name, a rate over 100, two rows on one account, a paymentAccount equal to the row account, and an account that is a group, disabled, not an asset or liability, a receivable/payable/bank/cash/stock account, or in another currency; each refusal names the field (details[i].account, …). Leaves an AuditRecord (TaxTemplateAdded). Returns the template.',
+    'Add a tax template: one or more rows, each a rate on an account (a recorded configuration change, no approval: it posts nothing). Drafts then name it per line (`tax`). Refuses a name already taken, letter case ignored (CONFLICT on name), a Vietnam VAT template name, a Singapore GST code whose template the company has as setup makes it (RESERVED_NAME), a rate over 100, two rows on one account, a paymentAccount equal to the row account, and an account that is a group, disabled, not an asset or liability, a receivable/payable/bank/cash/stock account, or in another currency; each refusal names the field (details[i].account, …). Leaves an AuditRecord (TaxTemplateAdded). Returns the template.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -518,6 +582,8 @@ export const createTaxTemplateTool: WriteTool = {
     const name = input.name;
     if (parseVatTemplateName(name.toUpperCase()))
       throw reservedName(name, 'name');
+    const sgCode = await sgPackTemplateNamed(fyo, name);
+    if (sgCode) throw sgReservedName(sgCode, 'name');
     const taken = (
       (await fyo.db.getAllRaw(TAX, { fields: ['name'] })) as { name: string }[]
     ).find((t) => t.name.toLowerCase() === name.toLowerCase());
@@ -588,7 +654,7 @@ export const updateTaxTemplateTool: WriteTool = {
   name: 'update_tax_template',
   kind: 'write',
   description:
-    'Replace the rows of a tax template no document line has used yet (a recorded configuration change, no approval). A used template is frozen, because posted invoices and their payments read it again: refused with CONFLICT (taxCode TAX_TEMPLATE_IN_USE, field template) listing the documents; create a new template instead and, for drafts, change their lines with update_draft_invoice. One exception, for US companies: an empty jurisdiction or jurisdictionType on a row may be filled in on a used template (recorded like any change); one already set cannot change or be cleared. The Vietnam VAT templates are not changed here. The same rows again: changed false and no record. Same row rules as create_tax_template. Leaves an AuditRecord (TaxTemplateChanged) with before and after.',
+    'Replace the rows of a tax template no document line has used yet (a recorded configuration change, no approval). A used template is frozen, because posted invoices and their payments read it again: refused with CONFLICT (taxCode TAX_TEMPLATE_IN_USE, field template) listing the documents; create a new template instead and, for drafts, change their lines with update_draft_invoice. One exception, for US companies: an empty jurisdiction or jurisdictionType on a row may be filled in on a used template (recorded like any change); one already set cannot change or be cleared. The Vietnam VAT templates, and a Singapore company\'s GST code templates as setup makes them, are not changed here. The same rows again: changed false and no record. Same row rules as create_tax_template. Leaves an AuditRecord (TaxTemplateChanged) with before and after.',
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -607,7 +673,9 @@ export const updateTaxTemplateTool: WriteTool = {
     if (before.reserved) {
       throw fieldError(
         'template',
-        `"${name}" is a Vietnam VAT template: its rate and side are read from its name, so it is not changed; make a new template with another name`,
+        sgPackTemplate(fyo, name, before.details)
+          ? `${name} is one of the Singapore GST codes, kept as setup makes it: ${before.details[0].account} at ${before.details[0].rate}%. Pacioli reads which side, and later which GST return box, a line goes to from that name, so it can't be changed. To use another rate or account, make a new template with another name. Nothing was changed.`
+          : `"${name}" is a Vietnam VAT template: its rate and side are read from its name, so it is not changed; make a new template with another name`,
         'VALIDATION_ERROR',
         { taxCode: 'RESERVED_NAME' }
       );
