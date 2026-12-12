@@ -31,6 +31,9 @@
  * 2026-10 alone: an SR 600 and ZR 400 sale with an invoice-level discount
  * of 100, as saved before SG4b: rows 540 and 360 (what was posted), where
  * Boxes 1 and 2 keep 600 and 400; named in a warning.
+ * 2026-09 alone: a sale that redeems 50 loyalty points is listed at its 200,
+ * as the F5 counts it (GST charged on the full line; whether the points
+ * count as a discount is the accountant's to confirm, as the F5 says).
  *
  * All names, numbers and figures are made up (shared rule 9).
  */
@@ -862,6 +865,67 @@ test('2026-10: an invoice-level discount saved before SG4b: rows at what was pos
   t.equal(
     r.warnings[0].text,
     `${sale} has an invoice-level discount or a discount after tax. Its rows are at the discounted amount, the discount spread over the lines in proportion to their amounts, so they add up to what was posted. The GST was computed before the discount, so the F5's boxes include the undiscounted amount; the F5 names this invoice too, for the accountant to adjust its boxes.`
+  );
+  t.end();
+});
+
+test('2026-09: a sale that redeems loyalty points is listed at its full lines, as the F5 counts it', async (t) => {
+  const member = 'Sample Member Pte. Ltd. (synthetic)';
+  const program = 'Sample Points (synthetic)';
+  await write('create_party', { name: member, role: 'Customer' });
+  await write('create_loyalty_program', {
+    name: program,
+    fromDate: '2026-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 1,
+    expiryDays: 365,
+    expenseAccount: 'General Expenses',
+  });
+  await write('set_customer_loyalty_program', { party: member, program });
+  const earned = (await invoice('sales', member, '2026-09-03', [[1000, 'SR']]))
+    .name!;
+  const redeemed = (
+    await write('create_draft_sales_invoice', {
+      party: member,
+      date: '2026-09-10',
+      items: [{ item: ITEM, quantity: 1, rate: '200.00', tax: 'SR' }],
+      redeemLoyaltyPoints: 50,
+    })
+  ).name as string;
+  await (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, redeemed)).submit();
+  const r = await listings({ period: '2026-09' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[1], row[4], row[5]]),
+    [
+      [earned, '1000.00', '90.00'],
+      [redeemed, '200.00', '18.00'],
+    ],
+    'the redeeming sale at 200 with its GST on 200'
+  );
+  const [party, gst] = await postedOf(ModelNameEnum.SalesInvoice, redeemed);
+  const points = (
+    (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['debit'],
+      filters: {
+        referenceType: ModelNameEnum.SalesInvoice,
+        referenceName: redeemed,
+        account: 'General Expenses',
+        reverted: false,
+      },
+    })) as { debit: unknown }[]
+  ).reduce((a, x) => a + cents(String(x.debit ?? 0)), 0);
+  t.deepEqual(
+    [party, gst, asMoney(points), asMoney(cents(party) + points)],
+    ['150.00', '18.00', '50.00', '200.00'],
+    'the ledger: the receivable less GST is 150, the points 50; the row is their sum'
+  );
+  const ret = await f5({ period: '2026-09' });
+  t.equal(
+    ret.boxes.find((b: Any) => b.box === 1).exact,
+    sumOf(rows, 4),
+    'Box 1 is the SR rows (1200.00)'
   );
   t.end();
 });

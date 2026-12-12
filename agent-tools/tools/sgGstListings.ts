@@ -43,8 +43,10 @@
  *    it, and the GST column to what the invoice posted on the GST account.
  *    Lines with no IRAS code aren't in a box: their own amounts, rounded.
  * 2. The document: what it posted excluding GST is the party account's
- *    movement less every tax row it posted, plus loyalty points redeemed
- *    (a payment, not a lower price). When the rows of step 1 don't add up
+ *    movement less every tax row it posted, plus loyalty points redeemed:
+ *    the line the GST was charged on, as the F5 counts it (whether the
+ *    points count as a discount is the accountant's to confirm; the F5
+ *    names such a sale). When the rows of step 1 don't add up
  *    to it (a conversion's per-row rounding, an invoice-level discount or
  *    one after tax, which the core takes off after computing GST), that
  *    amount is apportioned over all its lines instead, in proportion to
