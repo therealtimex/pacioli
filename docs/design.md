@@ -144,6 +144,8 @@ Pacioli's prototypes are made in the design gallery, from the app's own componen
 2. Write its entry, `ui/gallery/entries/screens/<Name>.ts`: group Screens, `source: 'screens/<Name>.vue'`, and its states. Each state draws the Screen with `inShell` (`ui/gallery/screenShell.ts`): the app's shell, a sample sign-in and the page's own address. Like every entry, it shows default, focus, disabled, loading, error and long text, or says in `notApplicable` why not.
 3. A proposed component gets `ui/gallery/entries/proposed/<Name>.ts` (group Proposed, `source: 'proposed/<Name>.vue'`) with the same states as a base component.
 
+The first Screen is the decided approvals list (`ui/gallery/screens/ApprovalsDecided.vue`, its entry and `sample/decided.ts`): start from it.
+
 **How it shows:** a Screen is shown one state at a time, edge to edge, under a strip that links each of its states. Its shell has the app's real sidebar from 1024 px, so the gallery's sidebar band is left out.
 
 **Build and check:** `yarn gallery:build`, then `node ui/gallery/check.cjs ui/gallery/dist`, as the Pages workflow does. Look at it with `yarn gallery:preview`. `testDesign` checks where each prototype lives and what it imports. `testGallery` draws every state at every width, in light and dark.
