@@ -807,9 +807,15 @@ test('task u126 4c: the owner records a method: checked here first, then sent wi
     (radio.props.onChange as () => void)();
     await settle();
     t.ok(c.one('partners-alloc-date'), 'proration: the date field');
-    t.ok(
-      flat(c.where('id', 'partners-alloc-date-help')[0]).includes(dayOf('en', '2026-09-15')),
+    const help = flat(c.where('id', 'partners-alloc-date-help')[0]);
+    t.equal(
+      help.replace(/\u2060/g, ''),
+      T('partners.alloc.selectedOnHelp', { due: dayOf('en', '2026-09-15') }),
       'its help: the due date with extensions for 2025'
+    );
+    t.ok(
+      help.includes(dayOf('en', '2026-09-15').replace(/([-/.])/g, '$1\u2060')),
+      'the date kept whole: a word joiner after each separator (Product/UX ask 2 S4-1)'
     );
     const form = c.one('partners-alloc-form')!;
     await (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
@@ -1129,6 +1135,18 @@ test('task u126 4g (Product/UX u126 B-S3-2): “Nothing changed” keeps the for
         to: dayOf('en', '2026-06-30'),
       }),
       'a fiscal year from July: its dates beside it'
+    );
+    t.ok(
+      flat(c.byTest('partners-alloc-year')[1]).startsWith(
+        translate('en', 'partners.alloc.year.interim', {
+          year: translate('en', 'partners.alloc.yearSpan', {
+            year: '2025',
+            from: dayOf('en', '2025-07-01'),
+            to: dayOf('en', '2026-06-30'),
+          }),
+        })
+      ),
+      'its recorded line names the dates too (Product/UX ask 2 S4-2)'
     );
   } finally {
     c.unmount();

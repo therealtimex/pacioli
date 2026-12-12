@@ -363,6 +363,13 @@ const allocDue = computed(() =>
       )
     : ''
 );
+/**
+ * Product/UX u126 ask 2 S4-1: the due date never breaks across lines: a
+ * word joiner after each of its separators (2027-09-15, 15/09/2027).
+ */
+const allocDueWhole = computed(() =>
+  allocDue.value.replace(/([-/.])/g, '$1\u2060')
+);
 /** A recorded year's method, in words. */
 const allocLine = (a: {
   taxYear: string;
@@ -371,10 +378,10 @@ const allocLine = (a: {
 }) =>
   a.method === 'proration'
     ? t('partners.alloc.year.proration', {
-        year: a.taxYear,
+        year: yearLabel(a.taxYear),
         date: day(a.selectedOn ?? ''),
       })
-    : t('partners.alloc.year.interim', { year: a.taxYear });
+    : t('partners.alloc.year.interim', { year: yearLabel(a.taxYear) });
 /**
  * Product/UX u126 B-S2-1: the year's method in force, with its date; a
  * year with nothing recorded uses an interim closing. The note is kept.
@@ -787,10 +794,9 @@ watch(
             </label>
             <!-- Under its radio, while proration is chosen; the field says
                  its own issue (DateField's error). -->
-            <div
-              v-if="alloc.method === 'proration'"
-              class="space-y-1 pl-6 max-w-xs"
-            >
+            <!-- Product/UX u126 ask 2 S4-1: the help takes the form's
+                 width, so its date isn't broken (DateField keeps its own). -->
+            <div v-if="alloc.method === 'proration'" class="space-y-1 pl-6">
               <Label for="partners-alloc-date">{{
                 t('partners.alloc.selectedOn')
               }}</Label>
@@ -801,7 +807,7 @@ watch(
                 data-test="partners-alloc-date"
               />
               <HelpText id="partners-alloc-date-help">{{
-                t('partners.alloc.selectedOnHelp', { due: allocDue })
+                t('partners.alloc.selectedOnHelp', { due: allocDueWhole })
               }}</HelpText>
             </div>
           </fieldset>
