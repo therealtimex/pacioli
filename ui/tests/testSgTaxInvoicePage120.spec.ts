@@ -14,7 +14,10 @@
  * 5. the answer's English `text` (the agent's) is never shown;
  * 6. an address the posted invoice keeps (`fixed`, issue 50's snapshot):
  *    corrected by a credit note and a new invoice, not by printing again;
- *    `fixed: false`, or no `fixed` (an earlier answer), keeps "print again".
+ *    `fixed: false`, or no `fixed` (an earlier answer), keeps "print again";
+ * 7. a credit note's list leads with "this credit note" (its model's
+ *    `returnAgainst`); an invoice's, and an answer with no model, with
+ *    "this tax invoice". The customer is named in brackets.
  * The expected words are written out here, from the brief's table, not read
  * from the locale files: a changed word fails this spec.
  */
@@ -96,7 +99,12 @@ const flat = (n: TestNode | null | undefined) =>
 /** A synthetic PDF, as the print view sends it. */
 const PDF = Buffer.from('%PDF-1.4\n% synthetic, issue 120 SG6\n');
 /** The print view's answer; `warnings` left out when undefined. */
-function printed(name: string, warnings?: unknown, draft = false) {
+function printed(
+  name: string,
+  warnings?: unknown,
+  draft = false,
+  model?: { returnAgainst: string | null }
+) {
   return {
     print: {
       fileName: `${name}.pdf`,
@@ -107,6 +115,7 @@ function printed(name: string, warnings?: unknown, draft = false) {
       watermark: draft ? 'DRAFT' : null,
       pdfBase64: PDF.toString('base64'),
       ...(warnings === undefined ? {} : { warnings }),
+      ...(model === undefined ? {} : { print: model }),
     },
   };
 }
@@ -157,11 +166,13 @@ const UNKNOWN = {
 /** The words, from the brief's table (en, vi, pl). */
 const EN = {
   lead: 'Before you send it, this tax invoice lacks what IRAS asks one to show:',
+  leadCredit:
+    'Before you send it, this credit note lacks what IRAS asks one to show:',
   company: 'The company’s address. The agent can add it; then print again.',
-  party: `${PARTY}’s address. The agent can add it; then print again.`,
+  party: `The customer’s address (${PARTY}). The agent can add it; then print again.`,
   companyFixed:
     'The company’s address. This invoice was posted without it and keeps the addresses it was posted with. The agent can add the address for later invoices, and correct this one with a credit note and a new invoice, for the owner to approve.',
-  partyFixed: `${PARTY}’s address. This invoice was posted without it and keeps the addresses it was posted with. The agent can add the address for later invoices, and correct this one with a credit note and a new invoice, for the owner to approve.`,
+  partyFixed: `The customer’s address (${PARTY}). This invoice was posted without it and keeps the addresses it was posted with. The agent can add the address for later invoices, and correct this one with a credit note and a new invoice, for the owner to approve.`,
   postedTwoThree:
     'A GST code on lines 2 and 3, so their GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
   draftTwo: 'A GST code on line 2: give it one before the invoice is posted.',
@@ -172,20 +183,29 @@ const EN = {
 };
 const VI = {
   lead: 'Trước khi gửi: Tax Invoice này còn thiếu những mục IRAS yêu cầu:',
+  leadCredit:
+    'Trước khi gửi: hóa đơn điều chỉnh giảm này còn thiếu những mục IRAS yêu cầu:',
   company:
     'Địa chỉ của công ty. Agent có thể thêm địa chỉ này; sau đó hãy in lại.',
   companyFixed:
     'Địa chỉ của công ty. Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
-  partyFixed: `Địa chỉ của ${PARTY}. Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.`,
+  party: `Địa chỉ của khách hàng (${PARTY}). Agent có thể thêm địa chỉ này; sau đó hãy in lại.`,
+  reason:
+    'Lý do điều chỉnh giảm. Pacioli chưa lưu được lý do này, nên hãy ghi rõ trên hóa đơn điều chỉnh giảm trước khi gửi.',
+  partyFixed: `Địa chỉ của khách hàng (${PARTY}). Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.`,
   postedTwoThree:
     'Mã GST ở dòng 2 và 3, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
 };
 const PL = {
   lead: 'Zanim ją wyślesz: tej fakturze (Tax Invoice) brakuje tego, czego wymaga IRAS:',
-  party: `Adresu klienta ${PARTY}. Agent może go dodać; potem wydrukuj ponownie.`,
+  leadCredit:
+    'Zanim ją wyślesz: tej fakturze korygującej brakuje tego, czego wymaga IRAS:',
+  party: `Adresu klienta (${PARTY}). Agent może go dodać; potem wydrukuj ponownie.`,
   companyFixed:
     'Adresu firmy. Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
-  partyFixed: `Adresu klienta ${PARTY}. Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.`,
+  reason:
+    'Przyczyny korekty. Pacioli nie może jej jeszcze zapisać, więc podaj ją na fakturze korygującej przed wysłaniem.',
+  partyFixed: `Adresu klienta (${PARTY}). Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.`,
   postedTwoThree:
     'Kodu GST w wierszach 2 i 3, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
 };
@@ -530,6 +550,64 @@ test('issue 120 SG6 6: an address the posted invoice keeps (fixed): a credit not
     } finally {
       page.unmount();
     }
+  }
+  t.end();
+});
+
+test('issue 120 SG6 7: a credit note’s list leads with “this credit note”; an invoice’s with “this tax invoice”', async (t) => {
+  const CREDIT = { returnAgainst: 'SINV-SG-0001' };
+  const INVOICE = { returnAgainst: null };
+  const credited = [
+    lack('SG_TAX_INVOICE_NO_PARTY_ADDRESS', { party: PARTY }),
+    lack('SG_CREDIT_NOTE_NO_REASON'),
+  ];
+  const cases: [
+    Lang,
+    string,
+    { returnAgainst: string | null } | undefined,
+    string[]
+  ][] = [
+    ['en', 'a credit note', CREDIT, [EN.leadCredit, EN.party, EN.reason]],
+    ['pl', 'a credit note', CREDIT, [PL.leadCredit, PL.party, PL.reason]],
+    ['vi', 'a credit note', CREDIT, [VI.leadCredit, VI.party, VI.reason]],
+    ['en', 'an invoice', INVOICE, [EN.lead, EN.party, EN.reason]],
+    [
+      'en',
+      'no model (an earlier answer)',
+      undefined,
+      [EN.lead, EN.party, EN.reason],
+    ],
+  ];
+  for (const [lang, what, model, [lead, ...items]] of cases) {
+    signedIn('owner', lang);
+    answer = () => printed('SINV-SG-0007', credited, false, model);
+    const page = await invoicePage('SINV-SG-0007');
+    try {
+      await page.click('print-send');
+      t.deepEqual(
+        [listOf(page)?.lead, listOf(page)?.items, englishShown(page)],
+        [lead, items, []],
+        `${lang}, ${what}: its own lead; the customer named in brackets; no English`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  // A new print of an invoice after a credit note: the invoice's lead.
+  signedIn('owner', 'en');
+  const page = await invoicePage('SINV-SG-0007');
+  try {
+    answer = () => printed('SINV-SG-0007', credited, false, CREDIT);
+    await page.click('print-send');
+    answer = () => printed('SINV-SG-0007', credited, false, INVOICE);
+    await page.click('print-send');
+    t.equal(
+      listOf(page)?.lead,
+      EN.lead,
+      'printed again as an invoice: “this tax invoice” again'
+    );
+  } finally {
+    page.unmount();
   }
   t.end();
 });
