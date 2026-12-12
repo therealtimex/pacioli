@@ -11,9 +11,12 @@
  *   and TX need a GST registration number. Refused on save, on the line's
  *   tax field, in Product/UX's words (words-120, SG4), by the model and
  *   through the agent tools alike. Nothing is saved.
- * - In a Singapore company the ten names are reserved: no new template
- *   takes one (in any case), and the pack's own aren't changed. Elsewhere a
- *   template may be called TX, and a sale may take it.
+ * - In a Singapore company the pack's ten templates are kept: no new
+ *   template takes one's name (in any case), and they aren't changed. Where
+ *   the company has no such template (a file made before SG4, or on the
+ *   standard chart), the names are open, and the owner's own may be changed
+ *   unless it is as the pack makes it (verifier S2-1). Elsewhere a template
+ *   may be called TX, and a sale may take it.
  *
  * All names, numbers and figures are made up (shared rule 9).
  */
@@ -348,7 +351,7 @@ test('without a GST registration number, SR and TX are refused; the 0% codes are
   t.end();
 });
 
-test('the ten names are reserved: no new template takes one, and the pack\'s own are not changed', async (t) => {
+test('the pack\'s ten templates are kept: no new template takes one\'s name, and they are not changed', async (t) => {
   for (const name of ['SR', 'tx', 'Es33']) {
     const err = await fails('create_tax_template', {
       name,
@@ -360,7 +363,7 @@ test('the ten names are reserved: no new template takes one, and the pack\'s own
         'VALIDATION_ERROR',
         'name',
         'RESERVED_NAME',
-        `name: ${name.toUpperCase()} is one of the Singapore GST codes made at setup. Use that template, or give yours another name. Nothing was saved.`,
+        `name: ${name.toUpperCase()} is one of the Singapore GST codes, and this company already has its template. Use that template, or give yours another name. Nothing was saved.`,
       ],
       `create "${name}"`
     );
@@ -374,7 +377,10 @@ test('the ten names are reserved: no new template takes one, and the pack\'s own
     ['VALIDATION_ERROR', 'template', 'RESERVED_NAME'],
     'SR is not changed'
   );
-  t.match(changed.message, /^template: SR is one of the Singapore GST codes made at setup: /);
+  t.equal(
+    changed.message,
+    'template: SR is one of the Singapore GST codes, as setup makes it. Pacioli reads which side, and later which GST return box, a line goes to from that name, so it can\'t be changed. To use another rate or account, make a new template with another name. Nothing was changed.'
+  );
   t.ok(
     await write('create_tax_template', {
       name: 'GST 9% (owner\'s own, synthetic)',
@@ -382,6 +388,65 @@ test('the ten names are reserved: no new template takes one, and the pack\'s own
     }),
     'another name is fine'
   );
+  t.end();
+});
+
+test('a Singapore file without the pack\'s templates may make the codes itself (verifier S2-1)', async (t) => {
+  const older = getTestFyo();
+  const call = async (tool: string, input: Record<string, unknown>) =>
+    (
+      await invokeAgentTool(older, tool, {
+        idempotencyKey: k(tool),
+        ...who,
+        ...input,
+      })
+    ).result as Any;
+  // Closed whatever happens, so a failure fails instead of hanging.
+  try {
+    const options = await resolveSetupWizardOptions(older, {
+      country: 'Singapore',
+      companyName: 'Sample Older Pte. Ltd.',
+      bankName: 'Sample Bank',
+      chartOfAccounts: SG_CHART,
+    });
+    await setupInstance(':memory:', options, older);
+    // A file made before SG4: Singapore's chart, none of the ten templates.
+    for (const code of ['SR', 'ZR', 'ES33', 'ESN33', 'OS', 'TX', 'ZP', 'EP', 'OP', 'NR'])
+      await (await older.doc.getDoc(ModelNameEnum.Tax, code)).delete();
+
+    const sr = await call('create_tax_template', {
+      name: 'SR',
+      details: [{ account: 'GST-Output', rate: '9' }],
+    });
+    t.deepEqual([sr.name, sr.reserved], ['SR', true], 'SR as the pack makes it: made, then kept');
+    const kept = await call('update_tax_template', {
+      template: 'SR',
+      details: [{ account: 'GST-Output', rate: '8' }],
+    }).then(
+      () => null,
+      (err: AgentToolError) => err.details?.taxCode
+    );
+    t.equal(kept, 'RESERVED_NAME', 'and not changed');
+
+    const tx = await call('create_tax_template', {
+      name: 'TX',
+      details: [{ account: 'GST-Input', rate: '8' }],
+    });
+    t.deepEqual([tx.name, tx.reserved], ['TX', false], 'TX at 8%: made, the owner\'s own');
+    const changed = await call('update_tax_template', {
+      template: 'TX',
+      details: [{ account: 'GST-Input', rate: '9' }],
+    });
+    t.deepEqual(
+      [changed.changed, changed.reserved],
+      [true, true],
+      'changed like any template, to the pack\'s shape, and kept from then on'
+    );
+  } catch (err) {
+    t.fail(`setup or a call failed: ${String(err)}`);
+  } finally {
+    await older.close();
+  }
   t.end();
 });
 
@@ -429,6 +494,27 @@ test('a Singapore company on the standard chart gets no GST templates', async (t
       0,
       `${standard}: no SR, no TX`
     );
+    // The standard chart's Duties and Taxes is an empty group: the owner
+    // adds a tax account first.
+    const taxAccount = 'GST Payable (synthetic)';
+    await other.doc
+      .getNewDoc(ModelNameEnum.Account, {
+        name: taxAccount,
+        parentAccount: 'Duties and Taxes',
+        rootType: 'Liability',
+        accountType: 'Tax',
+        isGroup: false,
+      })
+      .sync();
+    const sr = (
+      await invokeAgentTool(other, 'create_tax_template', {
+        idempotencyKey: k('create_tax_template'),
+        ...who,
+        name: 'SR',
+        details: [{ account: taxAccount, rate: '9' }],
+      })
+    ).result as Any;
+    t.deepEqual([sr.name, sr.reserved], ['SR', false], `${standard}: the owner may make SR`);
   } catch (err) {
     t.fail(`${standard}: setup failed: ${String(err)}`);
   } finally {

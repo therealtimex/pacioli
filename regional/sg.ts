@@ -24,10 +24,12 @@
  *   accountant.
  * - The rate: "Since 1 Jan 2024, the GST rate is 9%" (GST: General Guide for
  *   Businesses, 17th ed., 30 Jan 2026). SR and TX charge it; the rest are 0.
- * - The template's name is the code itself: a document's side and the F5
- *   return's boxes are read from it, so in a Singapore company these names
- *   are reserved (agent-tools/tools/taxTemplates.ts) and each document takes
- *   its own side's codes (models/baseModels/Invoice/singaporeInvoice.ts).
+ * - The template's name is the code itself: a document's side, and later
+ *   the F5 return's boxes, are read from it. So in a Singapore company these
+ *   templates are kept as made here (agent-tools/tools/taxTemplates.ts), and
+ *   each document takes its own side's codes
+ *   (models/baseModels/Invoice/singaporeInvoice.ts). A company made before
+ *   SG4, or on another chart, has none, and may make the codes itself.
  */
 import { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';

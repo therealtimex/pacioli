@@ -177,13 +177,13 @@ test('issue 120 SG4 3: each code reads “{code} - {description}” in en, vi an
       'ES33 - Exempt supplies under Regulation 33',
       'ESN33 - Exempt supplies not under Regulation 33',
       'OS - Out-of-scope supplies',
-      'TX - Standard-rated purchases (9%)',
-      'ZP - Zero-rated purchases',
+      'TX - Standard-rated purchases (9%), for taxable supplies',
+      'ZP - Zero-rated purchases from GST-registered suppliers',
       'EP - Exempt purchases',
       'OP - Out-of-scope purchases',
       'NR - Purchases from suppliers not registered for GST',
     ],
-    'en: IRAS’s words (Product/UX)'
+    'en: in IRAS’s sense (TX for taxable supplies, ZP from a registered supplier)'
   );
   for (const lang of LANGS) {
     const tr = (k: string, p?: Record<string, string | number>) =>

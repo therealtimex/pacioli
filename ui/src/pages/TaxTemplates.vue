@@ -3,8 +3,9 @@
  * Tax templates (#8), read-only (GET /api/view/tax-templates): each
  * template's rows (account and rate), total rate, where it is used, item
  * defaults, and whether it is frozen (used on a posted document) or
- * reserved (a Vietnam VAT name, or in a Singapore company a GST code, issue
- * 120, that the system keeps). Opening one shows the
+ * reserved (a Vietnam VAT name, or in a Singapore company a GST code's
+ * template as setup makes it, issue 120, that the system keeps). Opening one
+ * shows the
  * documents that use it and its change history (?name=).
  */
 import { onMounted, ref } from 'vue';
