@@ -1,0 +1,96 @@
+{
+  "name": "AssessmentSchedule",
+  "label": "Assessment Schedule",
+  "naming": "manual",
+  "isSingle": false,
+  "isChild": false,
+  "create": false,
+  "keywordFields": ["name", "item"],
+  "quickEditFields": ["item", "basis", "frequency", "startDate"],
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Name",
+      "fieldtype": "Data",
+      "required": true,
+      "placeholder": "Assessments"
+    },
+    {
+      "fieldname": "item",
+      "label": "Item",
+      "fieldtype": "Link",
+      "target": "Item",
+      "required": true,
+      "description": "Pacioli (#104 P3b): the item each assessment invoice bills. It posts to 4100 Assessments or an account under it (4150 Special assessments for a special assessment)."
+    },
+    {
+      "fieldname": "basis",
+      "label": "Basis",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        { "value": "equal", "label": "Equal per unit" },
+        { "value": "share", "label": "Split by each unit's share" }
+      ]
+    },
+    {
+      "fieldname": "perUnit",
+      "label": "Per unit",
+      "fieldtype": "Data",
+      "description": "Pacioli (#104 P3b): an equal schedule's amount per unit and period, a decimal string in the company's currency."
+    },
+    {
+      "fieldname": "periodTotal",
+      "label": "Period total",
+      "fieldtype": "Data",
+      "description": "Pacioli (#104 P3b): a split-by-share schedule's total per period, a decimal string in the company's currency; split by largest remainder so a period totals it exactly."
+    },
+    {
+      "fieldname": "frequency",
+      "label": "Frequency",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        { "value": "monthly", "label": "Monthly" },
+        { "value": "quarterly", "label": "Quarterly" },
+        { "value": "yearly", "label": "Yearly" }
+      ]
+    },
+    {
+      "fieldname": "dayOfMonth",
+      "label": "Day of month",
+      "fieldtype": "Int",
+      "description": "Pacioli (#104 P3b): the billing day, 1 to 31 (a shorter month's last day), or -1 for the last day; empty: the start date's day."
+    },
+    {
+      "fieldname": "startDate",
+      "label": "Start date",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "endDate",
+      "label": "End date",
+      "fieldtype": "Date"
+    },
+    {
+      "fieldname": "dueDays",
+      "label": "Due in (days)",
+      "fieldtype": "Int",
+      "description": "Pacioli (#104 P3b): each invoice is due this many days after its date."
+    },
+    {
+      "fieldname": "agentId",
+      "label": "Agent",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "runs",
+      "label": "Runs",
+      "fieldtype": "Table",
+      "target": "AssessmentRun",
+      "readOnly": true
+    }
+  ]
+}

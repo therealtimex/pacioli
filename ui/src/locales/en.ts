@@ -5505,6 +5505,7 @@ export default language({
     'propUnits.withdraw.willPrevious': 'It withdraws {unit}’s owner from {date} ({party}). From {date} its owner will be {previous}.',
     'propUnits.withdraw.willNone': 'It withdraws {unit}’s owner from {date} ({party}). {unit} will have no owner recorded.',
     'propUnits.withdraw.willBilled': '{list} still bill {party}; they stay as they are.',
+    'propUnits.withdraw.willBilledOne': '{list} still bills {party}; it stays as it is.',
     'propUnits.withdraw.none': '{unit} has no owner change to withdraw.',
     'propUnits.withdraw.save': 'Withdraw it',
     'propUnits.withdraw.donePrevious': 'Withdrew {unit}’s owner from {date} ({party}). From {date} its owner is {previous}, as before.',

@@ -328,7 +328,13 @@ export function withdrawPreviewWords(p: WithdrawPreview, t: T): string {
       { ...v, previous: p.previous ?? '' }
     ),
     p.billed.length
-      ? t('propUnits.withdraw.willBilled', { ...v, list: p.billed.join(', ') })
+      ? t(
+          // Product/UX PRODUCTUX-1 S4-1: one invoice has its own words.
+          p.billed.length === 1
+            ? 'propUnits.withdraw.willBilledOne'
+            : 'propUnits.withdraw.willBilled',
+          { ...v, list: p.billed.join(', ') }
+        )
       : '',
   ]
     .filter(Boolean)

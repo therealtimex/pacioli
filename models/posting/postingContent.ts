@@ -37,6 +37,10 @@
  *    (models/einvoice/einvoiceBlock.ts). Only when set, not shaped: every
  *    other invoice, and every approval stored before, hash as before; an
  *    approval that didn't sign a block never matches content that has one.
+ * 7. (#113, task c113) a Vietnamese cooperative's invoice: +
+ *    `memberTransaction`, with a member (internal) or with others
+ *    (external) (models/cooperative/memberTransaction.ts). Only when set,
+ *    not shaped, as einvoice.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -195,6 +199,14 @@ function invoiceContent(doc: Doc): PostingContent {
     // exactly as before; setting, changing or clearing it after approval
     // makes the approval stale.
     ...(doc.propertyUnit ? { propertyUnit: str(doc.propertyUnit) } : {}),
+    // Pacioli (#113 C2, task c113 item 3; shape 7): a Vietnamese
+    // cooperative's mark, with a member or with others, only when set, as
+    // gstExport: an unmarked invoice (and every approval stored before)
+    // hashes exactly as before; setting, changing or clearing it after
+    // approval makes the approval stale.
+    ...(doc.memberTransaction
+      ? { memberTransaction: str(doc.memberTransaction) }
+      : {}),
     makeAutoPayment: bool(doc.makeAutoPayment),
     makeAutoStockTransfer: bool(doc.makeAutoStockTransfer),
     discountAmount: money(doc.discountAmount),

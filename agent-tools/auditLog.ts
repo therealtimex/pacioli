@@ -61,7 +61,9 @@ export type ConfigAuditKind =
   | 'UnitOwnerRecorded'
   // core r140 (#104 follow-up): the owner withdraws a unit's latest owner.
   | 'UnitOwnerWithdrawn'
-  | 'HoaSettingsChanged';
+  | 'HoaSettingsChanged'
+  // #104 P3b: an association's assessment schedule.
+  | 'AssessmentScheduleCreated';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */

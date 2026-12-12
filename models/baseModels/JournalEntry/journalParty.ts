@@ -89,6 +89,7 @@ import {
   memberRows,
   memberStatusOn,
 } from 'models/cooperative/cooperative';
+import { assertNotDividedAmongMembers } from 'models/cooperative/indivisible';
 
 export class JournalPartyError extends ValidationError {
   code: string;
@@ -368,6 +369,9 @@ export async function validateJournalParties(entry: Doc) {
   // skip: Doc.sync() stores a posted entry's changed line, so a line whose
   // account or party differs from its stored row is checked as before.
   const posted = await postedLines(entry);
+  // #113 C3: a cooperative's indivisible fund and assets never go to a
+  // member (read across the entry; a posted one stays valid).
+  if (!posted) await assertNotDividedAmongMembers(entry);
   for (const line of (entry.accounts ?? []) as Doc[]) {
     const party = line.party as string | undefined;
     const was = posted?.get(String(line.name ?? ''));
