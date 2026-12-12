@@ -169,8 +169,9 @@ function refuse(reason: string, message: string, field: string) {
 }
 
 /**
- * `target` (already rounded to `decimals`, as every caller's is) over
- * `weights` in proportion, by largest remainder in minor units (verifier
+ * `target`, first rounded half away from zero to `decimals` (a ledger
+ * amount can carry a fraction of a cent: an invoice posted before Pacioli
+ * rounded its postings), over `weights` in proportion, by largest remainder in minor units (verifier
  * S3-1). Each share is its exact share, target × weight / total, truncated
  * toward zero to the minor unit; the units left over go one at a time to
  * the largest fractional remainders (toward the leftover's sign), ties to
@@ -179,7 +180,7 @@ function refuse(reason: string, message: string, field: string) {
  * equally when every weight is zero.
  *
  * What it guarantees:
- * - the shares add up exactly to `target`;
+ * - the shares add up exactly to `target` so rounded;
  * - each share is its exact share rounded down or up to a minor unit, so
  *   none is a whole unit or more from it;
  * - so no share has the opposite sign of its exact share: when `target`
@@ -203,7 +204,9 @@ export function apportion(
   if (sum(ws) === ZERO) ws = ws.map((w) => abs(w));
   if (sum(ws) === ZERO) ws = ws.map(() => 1n);
   let total = sum(ws);
-  const units = target / step;
+  // Rounded first, so a fraction of a cent isn't dropped (verifier S3-1 on
+  // SG8b): the rows then add up to the posted amount to the cent.
+  const units = roundHalfAwayFromZero(target, decimals) / step;
   // Exact share i = units × ws[i] / total minor units; total made positive
   // so a remainder carries its share's sign.
   const sign = total < ZERO ? -1n : 1n;
@@ -401,8 +404,10 @@ async function documentRows(
     apportion(posted.base, weight).forEach((x, i) => (base[i] = x));
   // Step 1's GST targets are the F5's parts, which add up to what the
   // invoice posted on the GST account (invoiceParts places its residue
-  // against it), so this doesn't happen; if it did, the posted GST would
-  // be split over the lines' GST by the same rule, never left on one line.
+  // against it), so on a ledger kept to the cent this doesn't happen. It
+  // does for an invoice posted with a fraction of a cent (before Pacioli
+  // rounded its postings): the posted GST, rounded to the cent, is split
+  // over the lines' GST by the same rule, never left on one line.
   if (gst.reduce((a, g) => a + g, ZERO) !== posted.gst) {
     const lineGst = lines.map((l) => l.gst);
     apportion(

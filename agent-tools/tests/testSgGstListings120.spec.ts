@@ -999,6 +999,21 @@ test('apportion: largest remainder, adding up exactly, no share a unit from its 
     'in whole units (JPY): the leftover yen to the earlier line'
   );
   t.deepEqual(split('1.00', []), [], 'no weights, no shares');
+  t.deepEqual(
+    split('0.005', ['1', '1']),
+    ['0.01', '0.00'],
+    'a target with a fraction of a cent (an invoice posted before rounding): rounded half away from zero first, so the cent isn’t dropped'
+  );
+  t.deepEqual(
+    split('-0.005', ['1', '1']),
+    ['-0.01', '0.00'],
+    'the same on a credit note'
+  );
+  t.deepEqual(
+    split('100.004', ['1', '1', '1']),
+    ['33.34', '33.33', '33.33'],
+    'a fraction under half a cent rounds down: the shares add up to 100.00'
+  );
   t.end();
 });
 
