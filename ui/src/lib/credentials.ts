@@ -129,6 +129,10 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'received-not-billed',
   'overdue',
   'dimensions',
+  // ui r186 (core r138, issue 104 P6): an association's units and a unit's
+  // ledger read as the other lists do; the forms are the owner's.
+  'units',
+  'unit-ledger',
 ]);
 export const viewerMayOpen = (name: string | null | undefined) =>
   !!name && VIEWER_PAGES.has(name);
