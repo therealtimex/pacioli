@@ -117,12 +117,12 @@ What every return here does:
 
 ## 9. Docs and tests
 
-- **A spec on a synthetic company of that country,** for each part: `agent-tools/tests/testVnStatutoryForms.spec.ts`, `testIndiaGst.spec.ts`, `testUsSalesTax.spec.ts` and `testUs1099.spec.ts` are the patterns. Pin the totals against the trial balance and the official layout (codes, order, CSV headers). Raise `MIN_SPEC_FILES` in `scripts/test.sh` with each new spec file.
+- **A spec on a synthetic company of that country,** for each part: `agent-tools/tests/testVnStatutoryForms.spec.ts`, `testIndiaGst.spec.ts`, `testUsSalesTax.spec.ts` and `testUs1099.spec.ts` are the patterns. Pin the totals against the trial balance and the official layout (codes, order, CSV headers). A new spec file under a `tests/` folder joins the full run by itself; the run's floor is every spec git tracks.
 - **Docs:**
   - a `docs/<country>-pack.md` once a country has more than a chart;
   - its statements and returns in `docs/statutory-forms.md`;
   - its tools in `agent-tools/README.md`;
-  - an entry in `CHANGELOG.md`.
+  - an entry in `changelog.d/` (see its `README.md`).
 
 ## A reporting pack: the US nonprofit chart (#89)
 
