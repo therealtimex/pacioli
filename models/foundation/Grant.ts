@@ -9,6 +9,7 @@ import {
 import { storedCalendarDate } from 'utils/dates';
 import { GrantError } from './errors';
 import {
+  assertGrantDelete,
   assertGrantEntries,
   GrantEntryKind,
   isVaguePurpose,
@@ -89,8 +90,21 @@ export class Grant extends Doc {
       approvedOn: day,
       entries: (this.entries ?? []).map((e) => ({
         kind: e.kind as GrantEntryKind,
-        journalEntry: String(e.journalEntry ?? ''),
+        journalEntry: e.journalEntry ? String(e.journalEntry) : null,
+        amount: (e.amount as Money | undefined) ?? null,
+        date:
+          e.date instanceof Date
+            ? storedCalendarDate(e.date) ?? null
+            : e.date
+            ? String(e.date).slice(0, 10)
+            : null,
       })),
     });
+  }
+
+  // core-verify r115 S3-1: not under posted entries.
+  async beforeDelete() {
+    await super.beforeDelete();
+    await assertGrantDelete(this.fyo, this.name as string);
   }
 }
