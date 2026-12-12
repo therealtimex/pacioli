@@ -163,11 +163,17 @@ test('task u126 1a (issue 126): the Statutory forms link: Vietnam, India, a US n
 for (const lang of LANGS)
   test(`task u126 1b (issue 126): forms in ${lang}: a US C corp or a Singapore company sees an empty state, no form listed or read`, async (t) => {
     const m = tr(lang);
-    for (const country of ['United States', 'Singapore']) {
+    // The address names another country's form, or the company's own
+    // country's that isn't for it (the 990 lines, a C corp).
+    for (const [country, form] of [
+      ['United States', 'VN-B01a-DNN'],
+      ['United States', 'US-990-PVIII'],
+      ['Singapore', 'VN-B01a-DNN'],
+    ]) {
       asOwner(lang, { country, organizationType: 'c-corp' });
       const calls: string[] = [];
       const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
-        route: '/forms?form=VN-B01a-DNN',
+        route: `/forms?form=${form}`,
         mocks: viewMocks((name) => {
           calls.push(name);
           return formsList();
@@ -178,10 +184,10 @@ for (const lang of LANGS)
         t.equal(
           flat(page.one('forms-none')),
           `${m('forms.none.title')} ${m('forms.none.what')}`,
-          `${country}: the empty state, in words`
+          `${country}, ${form}: the empty state, in words`
         );
-        t.notOk(page.one('form-choice'), `${country}: no form choice`);
-        t.deepEqual(calls, ['statutory-forms'], `${country}: no form read`);
+        t.notOk(page.one('form-choice'), `${country}, ${form}: no form choice`);
+        t.deepEqual(calls, ['statutory-forms'], `${country}, ${form}: no form read`);
       } finally {
         page.unmount();
       }
