@@ -165,7 +165,7 @@ async function cardFeeAccount(fyo: Fyo): Promise<string | null> {
       ? '6417'
       : country === 'vn' && type === 'tt133'
       ? '6421'
-      : country === 'us' && type === 'nonprofit'
+      : country === 'us' && (type === 'nonprofit' || type === 'hoa')
       ? '6210'
       : null;
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {

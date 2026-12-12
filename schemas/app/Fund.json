@@ -1,0 +1,57 @@
+{
+  "name": "Fund",
+  "label": "Fund",
+  "naming": "manual",
+  "isSingle": false,
+  "keywordFields": ["name"],
+  "quickEditFields": ["kind", "disabled"],
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Fund Name",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "required": true,
+      "description": "Pacioli (#104 P1): a homeowners' association's fund. One Operating fund; each other fund pairs with it through two interfund accounts.",
+      "options": [
+        {
+          "value": "Operating",
+          "label": "Operating"
+        },
+        {
+          "value": "Reserve",
+          "label": "Reserve"
+        }
+      ]
+    },
+    {
+      "fieldname": "balanceAccount",
+      "label": "Fund Balance Account",
+      "fieldtype": "Data",
+      "description": "Pacioli (#104 P1): the equity account the fund's year closes into (3100 for the operating fund, 3200 for the reserve, on the chart). An account's name (not a link: an account links its fund, and a link back would make the two load each other)."
+    },
+    {
+      "fieldname": "interfundAccount",
+      "label": "Interfund Account",
+      "fieldtype": "Data",
+      "description": "Pacioli (#104 P1): a fund other than Operating: its own account for what it and the operating fund owe each other (1191 on the chart). An account's name (not a link: an account links its fund, and a link back would make the two load each other)."
+    },
+    {
+      "fieldname": "operatingInterfundAccount",
+      "label": "Operating Fund's Interfund Account",
+      "fieldtype": "Data",
+      "description": "Pacioli (#104 P1): a fund other than Operating: the operating fund's account for what the two owe each other (1190 on the chart). An account's name (not a link: an account links its fund, and a link back would make the two load each other)."
+    },
+    {
+      "fieldname": "disabled",
+      "label": "Disabled",
+      "fieldtype": "Check",
+      "default": false
+    }
+  ]
+}

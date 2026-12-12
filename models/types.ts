@@ -18,6 +18,7 @@ export enum ModelNameEnum {
   BatchSeries = 'BatchSeries',
   Color = 'Color',
   CostCenter = 'CostCenter',
+  Fund = 'Fund',
   DonorRestriction = 'DonorRestriction',
   Currency = 'Currency',
   GetStarted = 'GetStarted',

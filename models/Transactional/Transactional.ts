@@ -9,6 +9,7 @@ import { ModelNameEnum } from 'models/types';
 import { withDbTransaction } from 'models/dbTransaction';
 import { assertNoGroupAccounts } from './groupAccounts';
 import { LedgerPosting } from './LedgerPosting';
+import { balanceFunds } from 'models/fund/funds';
 import { assertSourceFilesKept } from 'models/sourceFiles';
 
 /**
@@ -35,7 +36,21 @@ export abstract class Transactional extends Doc {
     return true;
   }
 
-  abstract getPosting(): Promise<LedgerPosting | null>;
+  /** The document's own posting rows, as each model builds them. */
+  abstract buildPosting(): Promise<LedgerPosting | null>;
+
+  /**
+   * What the document posts: its model's rows, then (#104 P1, core-dev-2's
+   * M1) the rows that make a homeowners' association's posting balance
+   * within each fund. Every reader (validate, the post, the reverse, the
+   * approval preview, the posting gate, return repair) calls this, so all
+   * see the same rows; elsewhere the model's rows, unchanged.
+   */
+  async getPosting(): Promise<LedgerPosting | null> {
+    const posting = await this.buildPosting();
+    if (posting) await balanceFunds(posting);
+    return posting;
+  }
 
   async validate() {
     await super.validate();

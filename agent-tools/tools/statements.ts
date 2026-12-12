@@ -291,8 +291,8 @@ export interface StatementNoComparison {
 interface ProfitAndLossHead {
   /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
   title?: string;
-  /** #89: a pack company only: "us-nonprofit". */
-  reportingPack?: 'us-nonprofit';
+  /** #89: a pack company only: "us-nonprofit", or (#104) "us-hoa". */
+  reportingPack?: 'us-nonprofit' | 'us-hoa';
   fromDate: string;
   toDate: string;
   periodicity: StatementPeriodicity;
@@ -342,8 +342,8 @@ export interface ProfitAndLossByDimensionSection {
 interface ProfitAndLossByDimensionHead {
   /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
   title?: string;
-  /** #89: a pack company only: "us-nonprofit". */
-  reportingPack?: 'us-nonprofit';
+  /** #89: a pack company only: "us-nonprofit", or (#104) "us-hoa". */
+  reportingPack?: 'us-nonprofit' | 'us-hoa';
   fromDate: string;
   toDate: string;
   /** #90: `netAssetClass` on a US nonprofit pack company only. */
@@ -425,8 +425,8 @@ export interface BalanceSheetComparative extends BalanceSheetTotals {
 interface BalanceSheetHead extends BalanceSheetTotals {
   /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
   title?: string;
-  /** #89: a pack company only: "us-nonprofit". */
-  reportingPack?: 'us-nonprofit';
+  /** #89: a pack company only: "us-nonprofit", or (#104) "us-hoa". */
+  reportingPack?: 'us-nonprofit' | 'us-hoa';
   date: string;
   periodStart: string;
   currency: string;

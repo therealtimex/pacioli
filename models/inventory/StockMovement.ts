@@ -109,7 +109,7 @@ export class StockMovement extends Transfer {
     return account;
   }
 
-  override async getPosting(): Promise<LedgerPosting | null> {
+  override async buildPosting(): Promise<LedgerPosting | null> {
     if (!this.isReceiptOrIssue) {
       return null;
     }

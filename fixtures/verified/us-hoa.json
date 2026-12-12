@@ -1,0 +1,234 @@
+{
+  "countryCode": "us",
+  "name": "United States - Homeowners or condo association (funds)",
+  "reportingPack": "us-hoa",
+  "accountNameFormat": "number-first",
+  "about": "#104, a chart for a US homeowners' or condominium association, numbered as the nonprofit chart is where Pacioli reads numbers. Numbers: 1xxx assets (10 cash, the reserve's bank accounts in 1050; 11 receivables, 1190/1191 the interfund pair; 14 reserve investments; 15 common property), 2xxx liabilities (2020 the reserve's payables, 22 payroll, 2400 assessments paid in advance), 3xxx fund balances (3100 operating, 3200 reserve, 39 transfers between funds), 4xxx revenue (41 assessments, 42 late fees and fines, 43 member use fees, 49 other income, 4950 the reserve's interest), 6xxx operating expenses, 7000 reserve expenditures, 9xxx other expenses. The hundreds are groups; an association adds its own accounts inside a group's hundred.",
+  "defaults": {
+    "writeOffAccount": "6950",
+    "roundOffAccount": "6900",
+    "discountAccount": "4930"
+  },
+  "bankAccountNumber": "1021",
+  "tillDefaults": {
+    "cashSurplusAccount": "6970",
+    "cashShortageAccount": "6970"
+  },
+  "tree": {
+    "Assets": {
+      "rootType": "Asset",
+      "Cash and cash equivalents": {
+        "accountNumber": "1000",
+        "Cash on hand": {
+          "accountNumber": "1010",
+          "accountType": "Cash"
+        },
+        "Operating bank accounts": {
+          "accountNumber": "1020",
+          "accountType": "Bank",
+          "isGroup": true
+        },
+        "Reserve bank accounts": {
+          "accountNumber": "1050",
+          "Reserve savings": {
+            "accountNumber": "1051",
+            "accountType": "Bank"
+          }
+        }
+      },
+      "Receivables": {
+        "accountNumber": "1100",
+        "Assessments receivable": {
+          "accountNumber": "1110",
+          "accountType": "Receivable"
+        },
+        "Interfund - reserve fund": {
+          "accountNumber": "1190"
+        },
+        "Interfund - operating fund": {
+          "accountNumber": "1191"
+        }
+      },
+      "Prepaid expenses": {
+        "accountNumber": "1200"
+      },
+      "Inventory": {
+        "accountNumber": "1300",
+        "accountType": "Stock"
+      },
+      "Reserve investments": {
+        "accountNumber": "1400"
+      },
+      "Common property": {
+        "accountNumber": "1500",
+        "Buildings and improvements": {
+          "accountNumber": "1510",
+          "accountType": "Fixed Asset"
+        },
+        "Equipment": {
+          "accountNumber": "1520",
+          "accountType": "Fixed Asset"
+        },
+        "Accumulated depreciation": {
+          "accountNumber": "1590",
+          "accountType": "Accumulated Depreciation"
+        }
+      },
+      "Temporary opening": {
+        "accountNumber": "1900",
+        "accountType": "Temporary"
+      }
+    },
+    "Liabilities": {
+      "rootType": "Liability",
+      "Accounts payable": {
+        "accountNumber": "2010",
+        "accountType": "Payable"
+      },
+      "Accounts payable - reserve": {
+        "accountNumber": "2020",
+        "accountType": "Payable"
+      },
+      "Stock received but not billed": {
+        "accountNumber": "2050",
+        "accountType": "Stock Received But Not Billed"
+      },
+      "Accrued expenses": {
+        "accountNumber": "2100"
+      },
+      "Payroll liabilities": {
+        "accountNumber": "2200"
+      },
+      "Sales tax payable": {
+        "accountNumber": "2300",
+        "accountType": "Tax"
+      },
+      "Income taxes payable": {
+        "accountNumber": "2350"
+      },
+      "Assessments paid in advance": {
+        "accountNumber": "2400"
+      },
+      "Loans payable": {
+        "accountNumber": "2700"
+      }
+    },
+    "Fund balances": {
+      "rootType": "Equity",
+      "Operating fund balance": {
+        "accountNumber": "3100",
+        "accountType": "Equity"
+      },
+      "Reserve fund balance": {
+        "accountNumber": "3200",
+        "accountType": "Equity"
+      },
+      "Interfund transfers": {
+        "accountNumber": "3900",
+        "Transfers to reserve fund": {
+          "accountNumber": "3910",
+          "accountType": "Equity"
+        },
+        "Transfers from operating fund": {
+          "accountNumber": "3920",
+          "accountType": "Equity"
+        }
+      }
+    },
+    "Revenue": {
+      "rootType": "Income",
+      "Assessments": {
+        "accountNumber": "4100",
+        "Regular assessments": {
+          "accountNumber": "4110"
+        },
+        "Special assessments": {
+          "accountNumber": "4150"
+        }
+      },
+      "Late fees and fines": {
+        "accountNumber": "4200"
+      },
+      "Member use fees": {
+        "accountNumber": "4300"
+      },
+      "Other income": {
+        "accountNumber": "4900",
+        "Interest - operating": {
+          "accountNumber": "4910"
+        },
+        "Miscellaneous income": {
+          "accountNumber": "4920"
+        },
+        "Discounts": {
+          "accountNumber": "4930"
+        },
+        "Interest - reserve": {
+          "accountNumber": "4950"
+        }
+      }
+    },
+    "Expenses": {
+      "rootType": "Expense",
+      "Operating expenses": {
+        "accountNumber": "6000",
+        "Salaries and benefits": {
+          "accountNumber": "6100"
+        },
+        "Professional fees": {
+          "accountNumber": "6200"
+        },
+        "Management fees": {
+          "accountNumber": "6300"
+        },
+        "Depreciation": {
+          "accountNumber": "6400",
+          "accountType": "Depreciation"
+        },
+        "Insurance": {
+          "accountNumber": "6500"
+        },
+        "Utilities": {
+          "accountNumber": "6600"
+        },
+        "Repairs, maintenance and grounds": {
+          "accountNumber": "6700"
+        },
+        "Income taxes": {
+          "accountNumber": "6800"
+        },
+        "Round off": {
+          "accountNumber": "6900",
+          "accountType": "Round Off"
+        },
+        "Write off": {
+          "accountNumber": "6950"
+        },
+        "Foreign exchange differences": {
+          "accountNumber": "6960"
+        },
+        "Cash over/short": {
+          "accountNumber": "6970"
+        }
+      },
+      "Reserve expenditures": {
+        "accountNumber": "7000"
+      },
+      "Other expenses": {
+        "accountNumber": "9000",
+        "Cost of goods sold": {
+          "accountNumber": "9100",
+          "accountType": "Cost of Goods Sold"
+        },
+        "Stock adjustment": {
+          "accountNumber": "9200",
+          "accountType": "Stock Adjustment"
+        },
+        "Expenses included in valuation": {
+          "accountNumber": "9300",
+          "accountType": "Expenses Included In Valuation"
+        }
+      }
+    }
+  }
+}
