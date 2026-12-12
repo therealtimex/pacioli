@@ -72,7 +72,7 @@ An account the map doesn't place still keeps the totals tied, but each statement
 **What a new company of that country needs** beyond its chart: tax templates, default accounts (round-off, write-off, exchange gain and loss). `createRegionalRecords` (`regional/index.ts`) calls the country's function at setup:
 - **Vietnam:** `createVietnamRecords` (`regional/vn.ts`): VAT templates for each rate, output and input, and default accounts by TT133 code.
 - **India:** `createIndianRecords` (`regional/inRecords.ts`): the GST templates.
-- **Singapore:** `createSingaporeRecords` (`regional/sg.ts`): the date format, for now (#120).
+- **Singapore:** `createSingaporeRecords` (`regional/sg.ts`): the date format and, on Singapore's chart, one GST template per IRAS code: SR, ZR, ES33, ESN33 and OS on `GST-Output`; TX, ZP, EP, OP and NR on `GST-Input`; SR and TX at 9% (#120 SG4). The template's name is the code. In a Singapore company those names are reserved (`agent-tools/tools/taxTemplates.ts`), and each invoice takes its own side's codes (`models/baseModels/Invoice/singaporeInvoice.ts`).
 
 Templates can also be made later with the tax template tools (#8). Records made at setup are only the ones every company of the country needs.
 
@@ -159,5 +159,5 @@ From [#34](https://github.com/therealtimex/pacioli/issues/34). These countries h
 **Covered:**
 - **Vietnam:** TT133 chart and VAT; the Bảng cân đối số phát sinh and VAT invoice lists; B01a-DNN and B02-DNN (#27).
 - **India:** GST reports and returns (#24); Schedule III, Division I (#33).
-- **Singapore (#120, under way):** the financial year (1 January by default) and the dd/MM/yyyy date format at setup (SG1); every account of Singapore's chart placed in the cash flow and the changes in equity (SG2); the company's UEN and GST registration number, set by the owner in Settings and printed as "UEN" (SG5). The GST templates, the GST F5 return and the rest are planned in #120.
+- **Singapore (#120, under way):** the financial year (1 January by default) and the dd/MM/yyyy date format at setup (SG1); every account of Singapore's chart placed in the cash flow and the changes in equity (SG2); the company's UEN and GST registration number, set by the owner in Settings and printed as "UEN" (SG5); the GST codes at setup, a sale taking only supply codes and a purchase only purchase codes, and SR and TX only with a GST registration number (SG4). The GST F5 return and the rest are planned in #120.
 - **United States:** sales tax by jurisdiction (#30); 1099 totals (#31); nonprofit donor acknowledgments and quid pro quo disclosures (#91, preview: `set_account_contribution`, `set_contribution_value`, `get_donor_contributions`, `get_donor_acknowledgment_check`, `print_donor_letter` and the Donors page, IRS Publication 1771; a gift without an invoice is a journal entry line on a contribution account naming the donor; in-kind letters are a follow-up; see `agent-tools/README.md`). The general statements (#2, #3, #28, #29) cover the presentation.

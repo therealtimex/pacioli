@@ -22,6 +22,11 @@
  * read by their name (the VAT category and side of the VAT invoice list), so
  * those names are reserved: no new template may take one, and the pack's own
  * are not changed here.
+ *
+ * #120 SG4: in a Singapore company, the pack's GST codes (SR, ZR, ES33,
+ * ESN33, OS, TX, ZP, EP, OP, NR; regional/sg.ts) are reserved the same way:
+ * a document's side and the GST return's boxes are read from the name. Only
+ * in Singapore: elsewhere a template may well be called TX or OS.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -29,6 +34,7 @@ import { rowFields, taxRowChange } from 'models/baseModels/Tax/Tax';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { parseVatTemplateName } from 'regional/vn';
+import { isSingaporeCompany, sgGstCodeSide } from 'regional/sg';
 import {
   cleanJurisdiction,
   hasJurisdictions,
@@ -96,7 +102,10 @@ export interface TaxTemplateOut {
   frozen: boolean;
   /** Items and item groups that take it as their default. */
   defaultFor: { schemaName: string; name: string }[];
-  /** True for the Vietnam pack's VAT templates (`VAT-10-OUT`, …). */
+  /**
+   * True for the Vietnam pack's VAT templates (`VAT-10-OUT`, …) and, in a
+   * Singapore company, the pack's GST codes (`SR`, `TX`, …).
+   */
   reserved: boolean;
 }
 
@@ -229,7 +238,7 @@ export async function getTaxTemplate(
     totalRate: total(details),
     ...usage,
     frozen: usage.lineCount > 0,
-    reserved: parseVatTemplateName(name) !== null,
+    reserved: parseVatTemplateName(name) !== null || sgGstName(fyo, name),
   };
 }
 
@@ -461,6 +470,21 @@ function rowChange(fyo: Fyo, a: TaxRowOut[], b: RowResolved[]) {
   );
 }
 
+/** #120 SG4: one of Singapore's GST codes, in a Singapore company. */
+function sgGstName(fyo: Fyo, name: string): boolean {
+  return isSingaporeCompany(fyo) && sgGstCodeSide(name) !== null;
+}
+
+/** Product/UX's words (words-120, SG4): the code as the pack spells it. */
+function sgReservedName(code: string, field: string) {
+  return fieldError(
+    field,
+    `${code} is one of the Singapore GST codes made at setup. Use that template, or give yours another name. Nothing was saved.`,
+    'VALIDATION_ERROR',
+    { taxCode: 'RESERVED_NAME' }
+  );
+}
+
 function reservedName(name: string, field: string) {
   return fieldError(
     field,
@@ -518,6 +542,8 @@ export const createTaxTemplateTool: WriteTool = {
     const name = input.name;
     if (parseVatTemplateName(name.toUpperCase()))
       throw reservedName(name, 'name');
+    if (sgGstName(fyo, name.toUpperCase()))
+      throw sgReservedName(name.toUpperCase(), 'name');
     const taken = (
       (await fyo.db.getAllRaw(TAX, { fields: ['name'] })) as { name: string }[]
     ).find((t) => t.name.toLowerCase() === name.toLowerCase());
@@ -607,7 +633,9 @@ export const updateTaxTemplateTool: WriteTool = {
     if (before.reserved) {
       throw fieldError(
         'template',
-        `"${name}" is a Vietnam VAT template: its rate and side are read from its name, so it is not changed; make a new template with another name`,
+        sgGstName(fyo, name)
+          ? `${name} is one of the Singapore GST codes made at setup: its side and its GST return boxes are read from its name, so it is not changed. Make a new template with another name.`
+          : `"${name}" is a Vietnam VAT template: its rate and side are read from its name, so it is not changed; make a new template with another name`,
         'VALIDATION_ERROR',
         { taxCode: 'RESERVED_NAME' }
       );

@@ -7,6 +7,8 @@
  * refusal in words and writes the plain CSV.
  */
 
+import { isSingapore, sgTaxesForSide } from './sgGst';
+
 /** One indicator ("chỉ tiêu") of the form, by its printed number. */
 export interface VatReturnIndicator {
   /** "21" … "43", "32a", "39a", "40a", "40b": as printed. */
@@ -104,6 +106,8 @@ export function taxesForSide(
   side: 'sales' | 'purchase',
   country: string | null | undefined
 ): string[] {
+  // issue 120 SG4: a Singapore invoice offers its own side's GST codes.
+  if (isSingapore(country)) return sgTaxesForSide(names, side);
   if (!isVietnam(country)) return [...names];
   const other = side === 'sales' ? 'IN' : 'OUT';
   const rank = (n: string) => {

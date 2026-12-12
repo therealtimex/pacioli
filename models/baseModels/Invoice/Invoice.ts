@@ -95,6 +95,7 @@ import {
   statedTaxAmounts,
   taxRowKey,
 } from './vietnamInvoice';
+import { sgGstRefusal } from './singaporeInvoice';
 import { PricingRuleDetail } from '../PricingRuleDetail/PricingRuleDetail';
 import { LoyaltyProgram } from '../LoyaltyProgram/LoyaltyProgram';
 import { AppliedCouponCodes } from '../AppliedCouponCodes/AppliedCouponCodes';
@@ -492,6 +493,12 @@ export abstract class Invoice extends Transactional {
     const wrong = vatWrongSide(this);
     if (wrong)
       throw new InvoiceTaxError('VAT_TEMPLATE_WRONG_SIDE', wrong.sentence);
+
+    // #120 SG4: a Singapore company's GST codes, each document on its own
+    // side's, and SR and TX only with a GST registration number
+    // (singaporeInvoice.ts). Read-only: it refuses, and changes nothing.
+    const sgGst = await sgGstRefusal(this);
+    if (sgGst) throw sgGst;
 
     if (
       isVietnamCompany(this.fyo) &&
