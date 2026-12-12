@@ -77,6 +77,12 @@ import { AgentToolError, EXPORT_FIELDS } from './errors';
 import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
 import { assertDraftPostable, notPostable } from './outflowsPostable';
 import { assertDimensionsPostable } from './lineDimensions';
+import {
+  VatWrongSideMark,
+  assertVatSideApprovable,
+  assertVatSideRequestable,
+  vatWrongSideOf,
+} from './vatSide';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import { ExportError, assertExportPostable } from 'models/regionalModels/in/exports';
 import {
@@ -1165,6 +1171,9 @@ export async function describeApproval(
   // #104 P2 (core-dev-2): a transfer between an association's funds, for
   // its card (Product/UX words-104 W4).
   let fundTransfer: FundTransfer | null = null;
+  // core2 r183: an older Vietnamese draft on the other side's VAT template,
+  // for the page to withhold Approve (Product/UX's S3 on ui r183).
+  let vatWrongSide: VatWrongSideMark | null = null;
   // #114 round 2 (D): the signed e-invoice block, and what moved since.
   const signedEInvoice = (documentContentOf(a.snapshot ?? {})?.einvoice ?? null) as Record<string, unknown> | null;
   let einvoiceMoved: string[] = [];
@@ -1208,6 +1217,7 @@ export async function describeApproval(
       restrictionRelease = await restrictionReleaseFacts(fyo, doc);
     if (a.schemaName === ModelNameEnum.JournalEntry)
       fundTransfer = await fundTransferFacts(fyo, doc);
+    if (open && a.action === 'submit') vatWrongSide = vatWrongSideOf(doc);
   }
 
   const token = approverToken();
@@ -1304,6 +1314,7 @@ export async function describeApproval(
     ...(closingStale ? { closingStale } : {}),
     ...(restrictionRelease ? { restrictionRelease } : {}),
     ...(fundTransfer ? { fundTransfer } : {}),
+    ...(vatWrongSide ? { vatWrongSide } : {}),
     unused,
     // #114 round 2 (D): only for an invoice issued as an e-invoice (signed
     // or now), so every other approval reads as before. `signed` is the
@@ -1659,6 +1670,9 @@ export async function requestApproval(
   // #42 P4 (lead r114): a cost centre disabled or a project closed after the
   // draft was saved: the core refuses it at submit, so no approval is asked.
   if (action === 'submit') await assertDimensionsPostable(doc, 'name');
+  // core2 r183 (r179's follow-up): an older Vietnamese draft on the other
+  // side's VAT template; the core refuses it at submit.
+  if (action === 'submit') assertVatSideRequestable(doc, 'name');
   // #114 6a (agent r188, contract §3/§7): a credit note whose original's
   // e-invoice isn't issued yet, or was refused: the core's posting refuses
   // it (EINVOICE_PENDING / EINVOICE_ORIGINAL_NOT_ISSUED, on returnAgainst),
@@ -2105,6 +2119,10 @@ export async function decideApproval(
     const stale = await closeUnitStaleness(fyo, doc, approval.status);
     if (stale) throw closingStaleAtDecision(approval, stale);
   }
+  // core2 r183: nor an older Vietnamese draft on the other side's VAT
+  // template (a request made before r183): its submit is refused.
+  if (input.decision === 'approve' && approval.action === 'submit')
+    assertVatSideApprovable(doc, 'id');
 
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).

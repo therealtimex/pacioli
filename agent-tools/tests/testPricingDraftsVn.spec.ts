@@ -10,6 +10,8 @@ import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { setupVnTestFyo } from './vnFixture';
+import { DatabaseManager } from 'backend/database/manager';
+import * as vatSide from '../vatSide';
 
 const APPROVER_TOKEN = 'test-approver-token-pricing-vn-0123456789';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -128,6 +130,149 @@ test('a 10% rule on a Vietnam company: the line is reduced, no discount account'
       [inv.receivableAccount, 270000, 0],
     ].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
     'income credited the discounted 270 000; no discount account row'
+  );
+});
+
+/** This file's database manager, to make an older draft the models refuse. */
+async function knexOf(): Promise<Any> {
+  const proto = DatabaseManager.prototype;
+  const call = proto.call;
+  let manager: Any;
+  proto.call = function (this: Any, ...args: Any[]) {
+    manager = this;
+    return (call as Any).apply(this, args);
+  };
+  try {
+    await fyo.db.exists('SalesInvoice', 'none');
+  } finally {
+    proto.call = call;
+  }
+  return manager.db.knex;
+}
+
+const decide = (id: string) =>
+  handleApprovalsRequest(
+    {
+      method: 'POST',
+      id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'đã kiểm tra',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+const getApproval = (id: string) =>
+  handleApprovalsRequest(
+    {
+      method: 'GET',
+      id,
+      body: undefined,
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+
+test("core2 r183: an older draft on the other side's VAT template: refused at request and at approve; the approval marks it", async (t) => {
+  const inv = await write('create_draft_sales_invoice', {
+    party: 'Khách hàng Mẫu',
+    date: '2026-10-06',
+    items: [
+      { item: 'Dịch vụ Mẫu', quantity: 1, rate: '100000', tax: 'VAT-10-OUT' },
+    ],
+  });
+  // A draft saved before r179 with VAT-10-IN, asked for before r183: the
+  // line written past the models, the request made without r183's check.
+  const knex = await knexOf();
+  await knex('SalesInvoiceItem')
+    .where({ parent: inv.name })
+    .update({ tax: 'VAT-10-IN' });
+  const own = vatSide.assertVatSideRequestable;
+  (vatSide as Any).assertVatSideRequestable = () => undefined;
+  let req: Any;
+  try {
+    req = await write('request_approval', {
+      schemaName: 'SalesInvoice',
+      name: inv.name,
+    });
+  } finally {
+    (vatSide as Any).assertVatSideRequestable = own;
+  }
+  const sentence =
+    "Line 1's tax is VAT-10-IN, the purchase template (input VAT, 1331). A sales invoice takes VAT-10-OUT.";
+
+  const view = (await getApproval(req.approval.id)) as Any;
+  const mark =
+    view.payload?.approval?.vatWrongSide ?? view.payload?.vatWrongSide;
+  t.deepEqual(
+    mark,
+    {
+      line: 1,
+      tax: 'VAT-10-IN',
+      takes: 'VAT-10-OUT',
+      sentence,
+      ownerSentence: `${sentence} Reject it, and your agent drafts it again with VAT-10-OUT.`,
+    },
+    'the approval marks it, for the page to withhold Approve'
+  );
+
+  const decided = (await decide(req.approval.id)) as Any;
+  t.deepEqual(
+    [decided.status, decided.payload?.code, decided.payload?.details?.reason],
+    [422, 'BUSINESS_RULE_VIOLATION', 'VAT_TEMPLATE_WRONG_SIDE'],
+    'approving is refused'
+  );
+  t.equal(
+    decided.payload?.error,
+    `id: ${sentence} Reject it, and your agent drafts it again with VAT-10-OUT.`
+  );
+
+  let refusal: Any = null;
+  try {
+    await write('request_approval', {
+      schemaName: 'SalesInvoice',
+      name: inv.name,
+    });
+  } catch (e) {
+    refusal = e;
+  }
+  t.deepEqual(
+    [refusal?.code, refusal?.details?.coreCode, String(refusal?.message)],
+    [
+      'BUSINESS_RULE_VIOLATION',
+      'VAT_TEMPLATE_WRONG_SIDE',
+      `name: ${sentence} Update the draft's line 1 to VAT-10-OUT, then ask again. No approval was requested.`,
+    ],
+    "a new request is refused, in the agent's words"
+  );
+  let batchRefusal: Any = null;
+  try {
+    await write('request_batch_approval', {
+      documents: [{ schemaName: 'SalesInvoice', name: inv.name }],
+    });
+  } catch (e) {
+    batchRefusal = e;
+  }
+  t.ok(
+    String(batchRefusal?.message).includes(
+      "Update the draft's line 1 to VAT-10-OUT"
+    ),
+    'and in a batch'
+  );
+
+  // Put right, it approves.
+  await knex('SalesInvoiceItem')
+    .where({ parent: inv.name })
+    .update({ tax: 'VAT-10-OUT' });
+  const fine = (await getApproval(req.approval.id)) as Any;
+  t.equal(
+    fine.payload?.approval?.vatWrongSide ?? fine.payload?.vatWrongSide,
+    undefined,
+    'no mark once right'
   );
 });
 

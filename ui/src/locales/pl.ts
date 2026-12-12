@@ -4923,7 +4923,7 @@ export default language({
       'Centrum kosztów lub projekt można podać tylko w wierszu przychodu lub kosztu; konto tego wiersza nie jest żadnym z nich.',
     // issue 104 P2 (core2 r178): COMPONENT_REQUIRED, at the line's Component.
     'dims.refused.componentRequired':
-      'Ten wiersz wydaje środki z funduszu rezerwowego, więc musi wskazać swój element, np. „Wymiana dachu”. Wybierz go w polu Element lub utwórz nowy.',
+      'Ten wiersz wydaje środki z funduszu rezerwowego, więc musi wskazać swój element, np. „Wymiana dachu”. Wybierz go w polu Element albo poproś agenta o dodanie nowego.',
     'dims.refused.inUse':
       'To centrum kosztów lub projekt jest w użyciu, więc nie można go tak zmienić.',
     'dims.refused.unknown': 'Nie ma takiego centrum kosztów.',
