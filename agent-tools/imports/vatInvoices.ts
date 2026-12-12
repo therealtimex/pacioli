@@ -213,6 +213,7 @@ export function parseVatList(grid: string[][]): VatListResult {
   const cell = (r: string[], key: string) =>
     key in columns ? (r[columns[key]] ?? '').trim() : '';
   const byKey = new Map<string, VatInvoice>();
+  const conflicts = new Map<VatInvoice, Set<'currency' | 'status'>>();
   const badRows: VatListResult['badRows'] = [];
   for (let i = h + 1; i < grid.length; i++) {
     const r = grid[i] ?? [];
@@ -239,7 +240,9 @@ export function parseVatList(grid: string[][]): VatListResult {
     const fullSeries =
       form && !series.startsWith(form) ? `${form}${series}` : series;
     const taxId = cell(r, 'taxId').replace(/\s/g, '');
+    const currency = cell(r, 'currency').toUpperCase();
     const status = cell(r, 'status');
+    const kind = invoiceKind(status);
     const rateText = cell(r, 'rate');
     const line: VatLine = {
       category: 'rate' in columns ? vatCategory(rateText) : null,
@@ -254,6 +257,18 @@ export function parseVatList(grid: string[][]): VatListResult {
       existing.rows!.push(row);
       existing.lines.push(line);
       existing.problems.push(...problems);
+      // A continuation row may leave either field blank. Compare only
+      // supplied values, including when the first value comes later.
+      const fields =
+        conflicts.get(existing) ?? new Set<'currency' | 'status'>();
+      if (!existing.currency) existing.currency = currency;
+      else if (currency && existing.currency !== currency)
+        fields.add('currency');
+      if (!existing.status && status) {
+        existing.status = status;
+        existing.kind = kind;
+      } else if (status && existing.kind !== kind) fields.add('status');
+      if (fields.size) conflicts.set(existing, fields);
       if (existing.date !== date)
         existing.problems.push(
           `row ${row}: date differs from the invoice's other rows`
@@ -268,14 +283,33 @@ export function parseVatList(grid: string[][]): VatListResult {
       taxId,
       partyName: cell(r, 'name').replace(/\s+/g, ' '),
       description: cell(r, 'description').replace(/\s+/g, ' '),
-      currency: cell(r, 'currency').toUpperCase(),
+      currency,
       ...(amountsCurrency ? { amountsCurrency } : {}),
       status,
-      kind: invoiceKind(status),
+      kind,
       lines: [line],
       problems,
     });
   }
+  // Include all rows, even those that follow the first disagreement.
+  for (const [invoice, fields] of conflicts) {
+    const label = invoice.series + '/' + invoice.number;
+    const what =
+      fields.size === 2
+        ? 'currency and status'
+        : fields.has('currency')
+        ? 'currency'
+        : 'status';
+    const whatVi =
+      fields.size === 2
+        ? 'loại tiền và trạng thái'
+        : fields.has('currency')
+        ? 'loại tiền'
+        : 'trạng thái';
+    const message = `invoice ${label} has conflicting ${what}. Check its rows and import again. Hóa đơn ${label} có ${whatVi} không thống nhất. Hãy kiểm tra các dòng rồi nhập lại.`;
+    for (const row of invoice.rows!) badRows.push({ row, message });
+  }
+  if (conflicts.size) badRows.sort((a, b) => a.row - b.row);
   return { invoices: [...byKey.values()], columns, amountsCurrency, badRows };
 }
 
