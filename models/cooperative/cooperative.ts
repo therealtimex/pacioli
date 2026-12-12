@@ -22,6 +22,7 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 
 export const COOPERATIVE = 'cooperative';
@@ -341,6 +342,36 @@ export async function membersCapitalAccountOf(
     'membersCapitalAccount'
   );
   return (v as string) || null;
+}
+
+/**
+ * #113 task r113 (lead's decision): what a member who left on `left` held
+ * of members' capital on that day (credit less debit of their posted rows
+ * dated on or before it), and the debits naming them dated after it (what
+ * has been returned or moved out since). Credits after leaving never count:
+ * after leaving, their capital can only go down, by at most `held`.
+ * Posted, not reversed rows only: drafts hold nothing back.
+ */
+export async function capitalAtLeaving(
+  fyo: Fyo,
+  party: string,
+  left: string
+): Promise<{ held: Money; returned: Money }> {
+  let held = fyo.pesa(0);
+  let returned = fyo.pesa(0);
+  const capital = await membersCapitalAccountOf(fyo);
+  if (!capital || !party) return { held, returned };
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['date', 'debit', 'credit'],
+    filters: { account: capital, party, reverted: false },
+  })) as { date: unknown; debit: unknown; credit: unknown }[];
+  for (const r of rows) {
+    const debit = fyo.pesa(String(r.debit ?? 0));
+    if (isoOf(r.date) <= left)
+      held = held.add(fyo.pesa(String(r.credit ?? 0))).sub(debit);
+    else returned = returned.add(debit);
+  }
+  return { held, returned };
 }
 
 /** A share in words: 5100 → "51%", 1250 → "12.5%". */

@@ -1437,7 +1437,35 @@ function addTotals(
 }
 
 const COMMON_DESCRIPTION =
-  "E-invoice XML is booked one line per printed line (HHDVu: its name and amount before VAT, quantity 1), so the core's bound is ±1 đồng per printed line; an XML invoice whose lines cannot be booked one by one (a commercial discount line, lines that do not add up to the VAT summary by rate) is booked one line per rate instead and listed in linesPerRate with the reason. A list (vat-list) is booked one line per VAT rate. Each line has the pack's VAT template, and the series, number and date go in invoiceSeries, invoiceNumber and invoiceDate. The VAT printed per rate is passed to the core as stated (one tax row per rate, statedAmount); the core accepts it within its bounds (±1 đồng per invoice line at that rate) and posts it exactly. For a USD/EUR invoice converted on a VND list, the row's stated original amount and rate go with it as the basis (foreignNet, foreignCurrency, foreignExchangeRate), and the core bounds the VAT by that basis; a converted row whose amount or rate cannot be read is refused (basis-missing). The core's refusals (STATED_VAT_*) are listed per invoice as reason stated-vat with coreCode, never adjusted. Also refused and listed: adjustment invoices, invoices whose amounts are in a foreign currency (a USD/EUR invoice on a list whose declared unit is the company currency, such as a Bảng kê \"Đơn vị tiền: Đồng Việt Nam (VND)\", is booked at the list's amounts, its stated original amount and rate in the notes, and listed in convertedOnList; Pacioli never converts), rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing (a cancelled one doesn't: it is entered again, and the row names it in replacesCancelled), and one the source now describes differently (its date, its net or VAT per rate, or the foreign basis of its VAT) is listed under conflicts, never as existing. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.";
+  "E-invoice XML is booked one line per printed line (HHDVu: its name and amount before VAT, quantity 1), so the core's bound is ±1 đồng per printed line; an XML invoice whose lines cannot be booked one by one (a commercial discount line, lines that do not add up to the VAT summary by rate) is booked one line per rate instead and listed in linesPerRate with the reason. A list (vat-list) is booked one line per VAT rate. Each line has the pack's VAT template, and the series, number and date go in invoiceSeries, invoiceNumber and invoiceDate. The VAT printed per rate is passed to the core as stated (one tax row per rate, statedAmount); the core accepts it within its bounds (±1 đồng per invoice line at that rate) and posts it exactly. For a USD/EUR invoice converted on a VND list, the row's stated original amount and rate go with it as the basis (foreignNet, foreignCurrency, foreignExchangeRate), and the core bounds the VAT by that basis; a converted row whose amount or rate cannot be read is refused (basis-missing). The core's refusals (STATED_VAT_*) are listed per invoice as reason stated-vat with coreCode, never adjusted. Also refused and listed: adjustment invoices, invoices whose amounts are in a foreign currency (a USD/EUR invoice on a list whose declared unit is the company currency, such as a Bảng kê \"Đơn vị tiền: Đồng Việt Nam (VND)\", is booked at the list's amounts, its stated original amount and rate in the notes, and listed in convertedOnList; Pacioli never converts), rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. A dated row with amounts whose series or number can't be read refuses the whole list, dry runs included. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing (a cancelled one doesn't: it is entered again, and the row names it in replacesCancelled), and one the source now describes differently (its date, its net or VAT per rate, or the foreign basis of its VAT) is listed under conflicts, never as existing. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.";
+
+// Validate the entire file before either importer can create parties or drafts.
+function checkedVatList(content: string, delimiter = ','): VatInvoice[] {
+  const { invoices, badRows } = parseVatList(parseCsv(content, delimiter));
+  if (badRows.length) {
+    if (badRows[0].row === 0) throw fieldError('content', badRows[0].message);
+    // Product/UX's words (task ci1, PRODUCTUX-1): the first 10 rows, the
+    // way out, and the tools' usual ending (parties are made too).
+    const count = badRows.length;
+    const shown = badRows
+      .slice(0, 10)
+      .map(({ row, message }) => `row ${row}: ${message}`);
+    const more = count - shown.length;
+    const rest =
+      more > 0 ? `; and ${more} more ${more === 1 ? 'row' : 'rows'}` : '';
+    throw fieldError(
+      'content',
+      count === 1
+        ? `1 row can't be read as an invoice: ${shown[0]}. Correct the series (Ký hiệu) and number (Số hóa đơn) in this row of the file, or delete it if it isn't an invoice, then import the list again. Nothing was saved.`
+        : `${count} rows can't be read as invoices: ${shown.join(
+            '; '
+          )}${rest}. Correct the series (Ký hiệu) and number (Số hóa đơn) in these rows of the file, or delete any row that isn't an invoice, then import the list again. Nothing was saved.`
+    );
+  }
+  if (!invoices.length)
+    throw fieldError('content', 'no invoice rows were found');
+  return invoices;
+}
 
 export const importSalesInvoicesTool: WriteTool = {
   name: 'import_sales_invoices',
@@ -1453,16 +1481,7 @@ export const importSalesInvoicesTool: WriteTool = {
     } else {
       if (!input.content)
         throw fieldError('content', 'layout vat-list needs content');
-      const parsed = parseVatList(
-        parseCsv(input.content, input.delimiter ?? ',')
-      );
-      if (!parsed.invoices.length) {
-        throw fieldError(
-          'content',
-          parsed.badRows[0]?.message ?? 'no invoice rows were found'
-        );
-      }
-      invoices = parsed.invoices;
+      invoices = checkedVatList(input.content, input.delimiter);
     }
     const result = await importVatInvoices(
       ctx.fyo,
@@ -1481,19 +1500,11 @@ export const importPurchaseInvoicesTool: WriteTool = {
   description: `Import purchase invoices from the tax portal's purchase invoice list, or a Bảng kê mua vào (layout vat-list, CSV), as DRAFT purchase invoices. Lines go to the supplier's account from accounts [{ taxId, account }], else account; the payable to 331, VAT to 1331. ${COMMON_DESCRIPTION}`,
   input: purchaseInput,
   async run(ctx, input: InferShape<typeof purchaseInput.shape>, call) {
-    const parsed = parseVatList(
-      parseCsv(input.content, input.delimiter ?? ',')
-    );
-    if (!parsed.invoices.length) {
-      throw fieldError(
-        'content',
-        parsed.badRows[0]?.message ?? 'no invoice rows were found'
-      );
-    }
+    const invoices = checkedVatList(input.content, input.delimiter);
     const result = await importVatInvoices(
       ctx.fyo,
       'purchase',
-      parsed.invoices,
+      invoices,
       input,
       call.key
     );

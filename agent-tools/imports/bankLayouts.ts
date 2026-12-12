@@ -25,6 +25,7 @@
  *   for USD/EUR), or plain numbers from xlsx:csv.
  */
 import { BankCsvMapping } from 'models/bank/csv';
+import { invalidDateMessage } from './csvImport';
 import { fold } from './vatInvoices';
 import { parseSourceDate } from './nkc';
 
@@ -179,20 +180,33 @@ export function normalizeStatement(
   };
   for (let i = 0; i < Math.min(grid.length, 80) && h < 0; i++) {
     const row = (grid[i] ?? []).map((x) => fold(x ?? ''));
-    if (row.filter(Boolean).length < 3) continue;
+    const labels = row.filter(Boolean).length;
+    if (labels < 2) continue;
     const one = match(row);
-    if (one) {
+    if (labels < 3 && !one) continue;
+    if (one && labels >= 3) {
       [h, span, columns] = [i, 1, one];
-      break;
+      if (!('amount' in one)) break;
     }
-    const next = (grid[i + 1] ?? []).map((x) => fold(x ?? ''));
+    // A merged Amount can sit above Debit and Credit. A dated line is
+    // always data, even when its description contains those words.
+    const below = grid[i + 1] ?? [];
+    if (
+      dateCell(below[0] ?? '').date ||
+      (one && dateCell(below[one.date] ?? '').date)
+    ) {
+      continue;
+    }
+    const next = below.map((x) => fold(x ?? ''));
     const width = Math.max(row.length, next.length);
     const two = match(
       Array.from({ length: width }, (_, c) =>
         `${row[c] ?? ''} ${next[c] ?? ''}`.trim()
       )
     );
-    if (two) [h, span, columns] = [i, 2, two];
+    if (two && (!one || ('debit' in two && 'credit' in two))) {
+      [h, span, columns] = [i, 2, two];
+    }
   }
   if (h < 0) {
     return {
@@ -252,9 +266,24 @@ export function normalizeStatement(
     if (!row.some((x) => (x ?? '').trim())) continue;
     const cell = (key: string) =>
       key in columns ? (row[columns[key]] ?? '').trim() : '';
-    const { date, doc } = dateCell(cell('date'));
+    const rawDate = cell('date');
+    const { date, doc } = dateCell(rawDate);
     if (!date) {
-      skippedRows.push(i + 1);
+      // Totals can have amounts too. Only flag a date-shaped value,
+      // including the date before a DigiBiz document number.
+      const format = /^\d{1,2}\/\d{1,2}\/\d{4}(?!\d)/.test(rawDate)
+        ? 'DD/MM/YYYY'
+        : /^\d{4}-\d{1,2}-\d{1,2}(?!\d)/.test(rawDate)
+        ? 'YYYY-MM-DD'
+        : null;
+      if (
+        format &&
+        ['amount', 'debit', 'credit'].some((key) => /\d/.test(cell(key)))
+      ) {
+        bad.push(invalidDateMessage(`row ${i + 1}`, format));
+      } else {
+        skippedRows.push(i + 1);
+      }
       continue;
     }
     let moneyIn = '';
