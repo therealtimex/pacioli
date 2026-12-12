@@ -147,6 +147,12 @@ export interface PrintModel {
     grandTotal: string;
     /** Submitted invoices: what is still owed. */
     outstanding: string | null;
+    /**
+     * Task pw1: a foreign-currency invoice's outstanding is in the company
+     * currency (the core sets it from baseGrandTotal): that currency, so the
+     * print labels it. Absent when the invoice is in the company currency.
+     */
+    outstandingCurrency?: string;
   } | null;
   /** Vietnam: the VAT invoice's series, number and date, when recorded. */
   vatInvoice: {
@@ -453,6 +459,12 @@ async function storedModel(
         status === 'submitted' && !isOrder
           ? moneyToString(doc.outstandingAmount)
           : null,
+      ...(status === 'submitted' &&
+      !isOrder &&
+      str(doc.currency) &&
+      str(doc.currency) !== companyCurrency(fyo)
+        ? { outstandingCurrency: companyCurrency(fyo) }
+        : {}),
     },
     vatInvoice:
       str(doc.invoiceSeries) || str(doc.invoiceNumber) || doc.invoiceDate

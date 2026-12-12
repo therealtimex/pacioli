@@ -5,7 +5,8 @@
  * Colours are theme tokens (--color-chart-1..3); a hatched series differs by
  * pattern as well as colour, and the legend names each one. The numbers are
  * in a table next to it (HomeCharts), so the picture is decoration for a
- * screen reader: role="img", named by the figure's caption.
+ * screen reader: role="img", named by the figure's caption. A series with
+ * `lossTone` draws a bar below zero in the danger colour (G3 S8).
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { niceTicks, type ChartSeries } from '../lib/charts';
@@ -83,6 +84,7 @@ function barRects(s: ChartSeries) {
       y: top,
       w: Math.max(1, w - 1),
       h: Math.max(n === 0 ? 0 : 1, Math.abs(g.y(n) - zero)),
+      loss: n < 0 && s.lossTone === 'danger',
       title: `${props.categories[i]?.long}: ${s.label} ${props.format(v)}`,
     };
   });
@@ -177,10 +179,15 @@ const hatchId = (tone: number) => `${props.idBase}-hatch-${tone}`;
             :width="r.w"
             :height="r.h"
             :fill="s.hatch ? `url(#${hatchId(s.tone)})` : undefined"
-            :class="[
-              s.hatch ? '' : `chart-fill-${s.tone}`,
-              `chart-stroke-${s.tone}`,
-            ]"
+            :class="
+              r.loss
+                ? ['chart-fill-loss', 'chart-stroke-loss']
+                : [
+                    s.hatch ? '' : `chart-fill-${s.tone}`,
+                    `chart-stroke-${s.tone}`,
+                  ]
+            "
+            :data-loss="r.loss || undefined"
             stroke-width="1.5"
             data-test="chart-bar"
           >
@@ -223,6 +230,9 @@ const hatchId = (tone: number) => `${props.idBase}-hatch-${tone}`;
 .chart-svg {
   display: block;
   font-family: inherit;
+  /* G3 S8: never wider than its box in the moment before it measures again
+     (a window made narrower); it scales down until then. */
+  max-width: 100%;
 }
 .chart-tick {
   fill: var(--color-text-muted);
@@ -257,5 +267,12 @@ const hatchId = (tone: number) => `${props.idBase}-hatch-${tone}`;
 }
 .chart-stroke-3 {
   stroke: var(--color-chart-3);
+}
+/* G3 S8 (lossTone): a loss, in the danger colour. */
+.chart-fill-loss {
+  fill: var(--color-status-danger-fg);
+}
+.chart-stroke-loss {
+  stroke: var(--color-status-danger-fg);
 }
 </style>

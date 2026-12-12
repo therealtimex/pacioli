@@ -1505,9 +1505,11 @@ test('ui r162 11: Reports → Form 1065 for a US partnership only; a viewer open
     const s = signIn('en');
     Object.assign(s.companyView!, { country, organizationType: type });
     const n = await mountPage(
-      path.resolve(__dirname, '../src/components/NavBar.vue'),
+      path.resolve(__dirname, '../src/components/SectionPage.vue'),
       {
-        route: '/tb',
+        // G3 S6: Reports' links are on its own page.
+        route: '/reports',
+        props: { section: 'nav.reports' },
         mocks: mocks1065(() => ({})),
       }
     );
@@ -1515,7 +1517,12 @@ test('ui r162 11: Reports → Form 1065 for a US partnership only; a viewer open
       (x) => x.tag === 'a' && x.props.href === '/form-1065'
     );
     n.unmount();
-    return link ? flat(link) : null;
+    // G3 S6: the link's name; its line on what the page shows follows it.
+    const nameOf = (a: TestNode) =>
+      allNodes(a).find((x) =>
+        String(x.props.class ?? '').includes('section-link-name')
+      );
+    return link ? flat(nameOf(link)) : null;
   };
   t.deepEqual(
     [

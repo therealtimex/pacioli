@@ -177,7 +177,10 @@ const typeName = (
         data-test="doc-field"
         :data-field="key"
       >
-        <dt class="text-text-muted shrink-0">{{ fieldLabel(key) }}:</dt>
+        <!-- Task pw1 (lr1 Product/UX S4-1): "Diễn giải:" wrapped beside a
+             long remark. Tailwind 2 builds no `shrink-0`; its name is
+             `flex-shrink-0`. -->
+        <dt class="text-text-muted flex-shrink-0">{{ fieldLabel(key) }}:</dt>
         <dd
           class="min-w-0 break-words"
           :class="

@@ -4,22 +4,33 @@
  * iframe (so the window's width is the chosen width and the media queries
  * apply). The theme is set on <html> as the app does, and never stored.
  * The chosen scenario's focus is set once it is drawn.
+ *
+ * G3 S10a: one state at a time (a Screen always; any entry with the
+ * review bar's Layout): the state edge to edge, under a strip that links
+ * each of its states. Under All states, the first.
  */
 import { computed, defineComponent, nextTick, onMounted } from 'vue';
 import type { Component } from 'vue';
 import type { GalleryState } from './types';
+import { oneAtATime } from './types';
 import { ALL, ENTRIES, readChoice, writeChoice } from './registry';
 
 const choice = readChoice(window.location.search);
 document.documentElement.setAttribute('data-theme', choice.theme);
 const entry = ENTRIES.find((e) => e.id === choice.page);
+const strip = entry ? oneAtATime(entry, choice.strip) : false;
+/** A Screen is a whole page: its own shell, main and sidebar. */
+const screen = entry?.group === 'Screens';
 const shown = computed(() =>
   !entry
     ? []
     : choice.scenario === ALL
-    ? entry.states
+    ? strip
+      ? entry.states.slice(0, 1)
+      : entry.states
     : entry.states.filter((s) => s.id === choice.scenario)
 );
+const current = computed(() => shown.value[0]?.id);
 /** Each state as a component (made once, so it keeps its own state). */
 const views = new Map<string, Component>();
 function view(s: GalleryState): Component {
@@ -32,9 +43,10 @@ function view(s: GalleryState): Component {
  * page's `content` container is 768 px, and the `@container content`
  * rules (the approvals list's and the ledger's cards) apply as in the app
  * (lead r113/r114, Product/UX G1 S3-3). At the other widths the sidebar is
- * hidden: the container is the whole frame.
+ * hidden: the container is the whole frame. A Screen draws the app's
+ * own shell, with its real sidebar from 1024 px, so no band.
  */
-const sidebarOpen = choice.width === 1024;
+const sidebarOpen = choice.width === 1024 && !screen;
 /** The review page itself (the top window), on that state. */
 const alone = (id: string) => `./#${writeChoice({ ...choice, scenario: id })}`;
 
@@ -50,7 +62,7 @@ onMounted(async () => {
   if (one?.focus) {
     const el =
       document.querySelector<HTMLElement>(
-        `[data-g-state="${one.id}"] ${one.focus}`
+        `section[data-g-state="${one.id}"] ${one.focus}`
       ) ?? document.querySelector<HTMLElement>(one.focus);
     if (el && document.activeElement !== el)
       (el as HTMLElement & { focus(o?: object): void }).focus({
@@ -72,7 +84,47 @@ onMounted(async () => {
       <span class="text-xs text-text-muted">Sidebar, 256 px</span>
     </div>
     <div class="g-content" data-g-content>
-      <main class="p-4 sm:p-6 space-y-6" data-gallery-frame>
+      <!-- G3 S10a: one state, under the strip of its states. A Screen is
+           drawn edge to edge (it has its own main); any other entry keeps
+           the page's padding a real page gives it. -->
+      <component
+        :is="screen ? 'div' : 'main'"
+        v-if="entry && strip"
+        data-gallery-frame
+        data-g-strip
+      >
+        <nav
+          v-if="entry.states.length > 1"
+          class="g-strip bg-surface-subtle border-b border-border"
+          :aria-label="`States of ${entry.title}`"
+          data-g-states
+        >
+          <span class="text-text-muted" aria-hidden="true">State:</span>
+          <ul class="g-strip-list">
+            <!-- Each state's own link, as "Show this state alone" is
+                 under All states (the headless pass checks both). -->
+            <li v-for="s in entry.states" :key="s.id" :data-g-state="s.id">
+              <a
+                :href="alone(s.id)"
+                target="_top"
+                data-g-show-alone
+                :aria-current="s.id === current ? 'true' : undefined"
+                >{{ s.label }}</a
+              >
+            </li>
+          </ul>
+        </nav>
+        <section
+          v-for="s in shown"
+          :key="s.id"
+          :class="screen ? undefined : 'p-4 sm:p-6'"
+          :data-g-state="s.id"
+          :aria-label="s.label"
+        >
+          <component :is="view(s)" />
+        </section>
+      </component>
+      <main v-else class="p-4 sm:p-6 space-y-6" data-gallery-frame>
         <p v-if="!entry" role="alert">No such gallery page.</p>
         <template v-else>
           <section
@@ -115,6 +167,36 @@ onMounted(async () => {
 </template>
 
 <style>
+/* G3 S10a: the strip of a page's states, above the one shown. */
+.g-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.375rem 0.75rem;
+  font-size: var(--type-caption);
+}
+.g-strip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.g-strip-list a {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+.g-strip-list a[aria-current] {
+  background: var(--color-accent-subtle);
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+}
 .g-shell {
   display: flex;
   min-height: 100vh;

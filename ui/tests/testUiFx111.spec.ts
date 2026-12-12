@@ -22,13 +22,18 @@ const fillIn = (s: string, p: Record<string, string>) =>
 test('fx111 1: the left-out note and rows are the core’s en', async (t) => {
   const core = await import('../../agent-tools/tools/interestCap');
   const en = words('en');
+  // Task pw1: the page names the entries (": {list}"); the core's note
+  // counts them only.
+  const counted = (k: string) => en[k].replace(': {list}', '');
   t.equal(
-    plain(fillIn(en['citReturn.cap.exchangeLeftOut.one'], { count: '1' })),
+    plain(fillIn(counted('citReturn.cap.exchangeLeftOut.one'), { count: '1' })),
     plain(core.exchangeLeftOutNote(1)),
     'one entry'
   );
   t.equal(
-    plain(fillIn(en['citReturn.cap.exchangeLeftOut.other'], { count: '3' })),
+    plain(
+      fillIn(counted('citReturn.cap.exchangeLeftOut.other'), { count: '3' })
+    ),
     plain(core.exchangeLeftOutNote(3)),
     'several entries'
   );

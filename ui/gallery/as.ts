@@ -13,7 +13,8 @@ import { session } from '../src/lib/session';
 import type { Role } from '../src/lib/session';
 import { waiting } from '../src/lib/waiting';
 import type { Lang } from '../src/lib/money';
-import { COMPANY, PARTIES } from './sample/company';
+import type { CompanyView } from '../src/lib/views';
+import { COMPANY, PARTIES, VN_COMPANY, VN_PARTIES } from './sample/company';
 
 export interface SampleSession {
   name: string;
@@ -34,6 +35,11 @@ export interface SampleSession {
   companyId?: string;
   /** The company's time zone, if not the sample's. */
   timeZone?: string;
+  /**
+   * G3 S10a: the company's view, if not the US sample's (VN_COMPANY): its
+   * name, currency and zone, unless set above.
+   */
+  companyView?: CompanyView;
 }
 
 const OWNER: SampleSession = {
@@ -46,10 +52,20 @@ const OWNER: SampleSession = {
 
 /** The sample sign-ins (names made up, as the sample company is). */
 export const SIGNED_IN: Record<
-  'owner' | 'cashier' | 'viewer' | 'namedApprover',
+  'owner' | 'cashier' | 'viewer' | 'namedApprover' | 'vnOwner',
   SampleSession
 > = {
   owner: OWNER,
+  /** G3 S10a: the owner of the Vietnamese sample company (VND). */
+  vnOwner: {
+    name: VN_PARTIES.owner,
+    role: 'approver',
+    credential: 'owner',
+    owner: true,
+    waiting: 1,
+    companyId: 'sample-vn',
+    companyView: VN_COMPANY,
+  },
   cashier: {
     name: 'Jo Park (sample cashier)',
     role: 'cashier',
@@ -79,6 +95,7 @@ export function as(who: SampleSession, render: () => VNodeChild): VNodeChild {
   return h(
     defineComponent({
       setup() {
+        const view = who.companyView ?? COMPANY;
         Object.assign(session, {
           token: who.signedOut ? null : 'gallery-sample',
           name: who.signedOut ? '' : who.name,
@@ -93,12 +110,12 @@ export function as(who: SampleSession, render: () => VNodeChild): VNodeChild {
             ? null
             : {
                 id: who.companyId ?? 'sample',
-                name: who.companyName ?? COMPANY.companyName,
-                currency: COMPANY.currency,
-                timeZone: who.timeZone ?? COMPANY.timeZone,
+                name: who.companyName ?? view.companyName,
+                currency: view.currency,
+                timeZone: who.timeZone ?? view.timeZone,
                 timeZoneSource: 'set',
               },
-          companyView: COMPANY,
+          companyView: view,
           zoneLoading: Boolean(who.zoneLoading),
           lang: who.lang ?? 'en',
         });

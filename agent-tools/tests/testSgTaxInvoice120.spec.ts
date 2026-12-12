@@ -1842,6 +1842,9 @@ const US_MODEL_SHA256 =
 /**
  * Captured on master 043860e8 as above (the verifier's S4-3): the United
  * States invoice with a line discount, the one in EUR and its credit note.
+ * Task pw1: the EUR invoice and its credit note now label their outstanding
+ * in the company's USD ("Outstanding (USD)", set apart from the EUR totals),
+ * and their models carry totals.outstandingCurrency; nothing else moved.
  */
 const MORE_US: Record<string, { texts: string[]; hash: string }> = {
   discount: {
@@ -1911,10 +1914,10 @@ const MORE_US: Record<string, { texts: string[]; hash: string }> = {
       '1,049.99',
       'Grand total (EUR)',
       '1,029.99',
-      'Outstanding',
+      'Outstanding (USD)',
       '721.66',
     ],
-    hash: '0f9128a6c0fea924733a1188c1ae7e5f30aa70e2c3c070c45471f2d91b5e9eaa',
+    hash: '64138b1438d3e9c7335aa4eed9eef3e87035eb5baf76a7134bebc07895452557',
   },
   credit: {
     texts: [
@@ -1947,9 +1950,9 @@ const MORE_US: Record<string, { texts: string[]; hash: string }> = {
       '-383.33',
       'Grand total (EUR)',
       '-363.33',
-      'Outstanding',
+      'Outstanding (USD)',
       '0.00',
     ],
-    hash: '213939d563c1e5980282ad64078579503027aaa1dbedb47683dcf6881f2c5c41',
+    hash: 'ffd77c3966748d940fbe3f44c2f7092e71c04594a1cadd13d15560b0acf7a928',
   },
 };

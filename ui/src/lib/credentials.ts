@@ -87,6 +87,10 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'list',
   'detail',
   'document',
+  // G3 S6: Reports' and Lists' own pages, which list only what a viewer
+  // opens (they read no view of their own).
+  'reports',
+  'lists',
   'trial-balance',
   'profit-and-loss',
   'balance-sheet',

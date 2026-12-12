@@ -907,14 +907,28 @@ test('#95: the menu offers a viewer only what it reads', async (t) => {
       mocks: mocks({ waitingCount: async () => ({ waiting: 0 }) }),
     });
     const seen = new Set<string>();
-    const hrefs = () =>
-      allNodes(nav.root)
+    const hrefsIn = (root: Parameters<typeof allNodes>[0]) =>
+      allNodes(root)
         .filter((n) => n.tag === 'a')
         .map((n) => String(n.props.href));
-    for (const h of hrefs()) seen.add(h);
+    for (const h of hrefsIn(nav.root)) seen.add(h);
     for (const top of [...seen]) {
       await nav.push(top);
-      for (const h of hrefs()) seen.add(h);
+      for (const h of hrefsIn(nav.root)) seen.add(h);
+    }
+    // G3 S6: Reports and Lists list their pages on a page of their own.
+    for (const [to, section] of [
+      ['/reports', 'nav.reports'],
+      ['/lists', 'nav.lists'],
+    ]) {
+      if (!seen.has(to)) continue;
+      const page = await mountPage(path.join(parts, 'SectionPage.vue'), {
+        route: to,
+        props: { section },
+        mocks: mocks({ waitingCount: async () => ({ waiting: 0 }) }),
+      });
+      for (const h of hrefsIn(page.root)) seen.add(h);
+      page.unmount();
     }
     const names = [...seen].map((h) =>
       String(nav.router.resolve(h).name ?? '')
@@ -924,7 +938,10 @@ test('#95: the menu offers a viewer only what it reads', async (t) => {
   };
   const viewer = await hrefsAs('viewer');
   t.ok(viewer.includes('list'), 'the approvals list');
-  t.ok(viewer.includes('trial-balance'), 'the statements');
+  t.ok(
+    viewer.includes('reports') && viewer.includes('trial-balance'),
+    'Reports, and the statements on its page'
+  );
   t.deepEqual(
     viewer.filter((n) => !VIEWER_PAGES.has(n)),
     [],

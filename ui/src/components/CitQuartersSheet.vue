@@ -13,7 +13,7 @@ import { computed } from 'vue';
 import { session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { accountCode } from '../lib/vatReturn';
-import { percentOf } from '../lib/citQuarters';
+import { exemptionIssueWords, percentOf } from '../lib/citQuarters';
 import type { CitQuarters } from '../lib/citQuarters';
 import { formatAmount } from '../lib/money';
 import type { TaxLedgerRow } from '../lib/pitReturn';
@@ -93,6 +93,14 @@ function issueWords(i: CitQuarters['issues'][number]) {
       required: money(i.required),
       after: money(i.paidAfterYearEnd),
     });
+  const exempt = exemptionIssueWords(
+    i.code,
+    props.cit.year,
+    props.cit.exemption,
+    t,
+    money
+  );
+  if (exempt) return exempt;
   const key = `citQuarters.issue.${i.code}`;
   const w = t(key);
   return w === key ? i.message : w;
@@ -257,7 +265,10 @@ const lists = computed(() =>
       >
         <table class="tbl tbl-statement">
           <tbody>
-            <tr v-if="y.annualEstimate !== null" data-test="cit-quarters-estimate">
+            <tr
+              v-if="y.annualEstimate !== null"
+              data-test="cit-quarters-estimate"
+            >
               <th scope="row" class="th-row">
                 {{ t('citQuarters.estimate') }}
               </th>
