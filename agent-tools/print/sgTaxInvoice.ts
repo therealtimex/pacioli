@@ -84,6 +84,14 @@ export interface SgTaxInvoiceLack {
   party: string | null;
   /** SG_TAX_INVOICE_UNCODED_LINES: whether the document is a draft (the way out differs); false otherwise. */
   draft: boolean;
+  /**
+   * NO_COMPANY_ADDRESS / NO_PARTY_ADDRESS: true when the document is posted
+   * and keeps the addresses it was posted with (#50's snapshot, printModel's
+   * printedAddress), so adding the address now won't change this print;
+   * false otherwise (a draft, or an invoice posted before #50, which prints
+   * the current address). Always false for other codes.
+   */
+  fixed: boolean;
 }
 
 /** A line's kind of supply, by its code; `none`: no Singapore supply code. */
@@ -197,13 +205,16 @@ export const numberList = (n: number[]) => andList(n.map(String));
 const lack = (
   code: SgTaxInvoiceLackCode,
   text: string,
-  more: Partial<Pick<SgTaxInvoiceLack, 'lines' | 'party' | 'draft'>> = {}
+  more: Partial<
+    Pick<SgTaxInvoiceLack, 'lines' | 'party' | 'draft' | 'fixed'>
+  > = {}
 ): SgTaxInvoiceLack => ({
   code,
   text,
   lines: more.lines ?? [],
   party: more.party ?? null,
   draft: more.draft ?? false,
+  fixed: more.fixed ?? false,
 });
 
 function uncodedText(lines: number[], draft: boolean): string {
@@ -223,6 +234,11 @@ const NO_COMPANY_ADDRESS =
   "The company's address isn't recorded, and IRAS asks a tax invoice to show it. Add it with set_company_contact, then print again.";
 const noPartyAddress = (party: string) =>
   `${party}'s address isn't recorded, and IRAS asks a tax invoice to show the customer's address. Add it with set_party_contact, then print again.`;
+/** A posted invoice that keeps the addresses it was posted with (#50). */
+const NO_COMPANY_ADDRESS_FIXED =
+  "The company's address isn't on this invoice: it was posted without one, and a posted invoice keeps the addresses it was posted with. IRAS asks a tax invoice to show it. Add it with set_company_contact for later invoices; to correct this one, issue a credit note and a new invoice, for the owner to approve.";
+const noPartyAddressFixed = (party: string) =>
+  `${party}'s address isn't on this invoice: it was posted without one, and a posted invoice keeps the addresses it was posted with. IRAS asks a tax invoice to show the customer's address. Add it with set_party_contact for later invoices; to correct this one, issue a credit note and a new invoice, for the owner to approve.`;
 const NO_REASON =
   "IRAS asks a credit note to state the reason for the credit, and Pacioli can't record one yet. Tell the owner to state it on the credit note before sending it.";
 const GST_BEFORE_DISCOUNT =
@@ -402,12 +418,15 @@ async function eligibility(
  * The print model with its Singapore tax invoice block, when it is one
  * (otherwise the same model, with no new key). `options.simplified` asks
  * for a simplified tax invoice, refused when IRAS doesn't allow one.
+ * `keepsAddresses`: the document prints the addresses it was posted with
+ * (printModel's keepsIssuedAddresses, where printedAddress decides).
  */
 export async function withSgTaxInvoice(
   fyo: Fyo,
   doc: Doc,
   model: PrintModel,
-  options: SgPrintOptions = {}
+  options: SgPrintOptions = {},
+  keepsAddresses = false
 ): Promise<PrintModel> {
   const simplified = options.simplified === true;
   const allowed = await eligibility(fyo, model.schemaName);
@@ -599,17 +618,26 @@ export async function withSgTaxInvoice(
 
   // The lacks, in the contract's order.
   const lacks: SgTaxInvoiceLack[] = [];
+  // A posted invoice keeping the addresses it was posted with (#50): adding
+  // one now won't reach this print, so the way out is a credit note.
+  const fixed = keepsAddresses;
   if (!model.company.address?.lines.length)
-    lacks.push(lack('SG_TAX_INVOICE_NO_COMPANY_ADDRESS', NO_COMPANY_ADDRESS));
+    lacks.push(
+      lack(
+        'SG_TAX_INVOICE_NO_COMPANY_ADDRESS',
+        fixed ? NO_COMPANY_ADDRESS_FIXED : NO_COMPANY_ADDRESS,
+        { fixed }
+      )
+    );
   // IRAS doesn't ask a simplified tax invoice for the customer's address.
   if (!simplified && model.party && !model.party.address?.lines.length)
     lacks.push(
       lack(
         'SG_TAX_INVOICE_NO_PARTY_ADDRESS',
-        noPartyAddress(model.party.name),
-        {
-          party: model.party.name,
-        }
+        fixed
+          ? noPartyAddressFixed(model.party.name)
+          : noPartyAddress(model.party.name),
+        { party: model.party.name, fixed }
       )
     );
   const uncoded = lines.filter((l) => !l.code).map((l) => l.line);

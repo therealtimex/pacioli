@@ -5,7 +5,8 @@
  *
  * - A one-kind SR invoice; a mixed SR/ZR/ES33 one; a line discount; a
  *   discount saved before SG4b (before and after tax); a posted USD invoice
- *   and its SGD block; a credit note; the addresses lacking, then set;
+ *   and its SGD block; a credit note; the addresses lacking (fixed on a
+ *   posted invoice that keeps the addresses it was posted with), then set;
  *   lines with no GST code (draft and posted); no GST number (before it is
  *   set); simplified, its three refusals and exactly S$1,000.00; vi and pl;
  *   a sale that redeems loyalty points (alone, and with a discount after tax
@@ -624,23 +625,84 @@ test('a credit note: "Credit Note", "Credits SINV-…, issued <date>", the same 
   t.end();
 });
 
-test('the addresses: each lack with its party, nothing on paper; with both set, no address lacks', async (t) => {
+const COMPANY_ADDRESS = {
+  addressLine1: '12 Sample Road',
+  city: 'Singapore',
+  postalCode: '000000',
+  country: 'Singapore',
+};
+const ADDRESSED = 'Sample Addressed Pte. Ltd. (synthetic)';
+
+/** The address lacks: [code, party, fixed]. */
+const addressLacks = (r: Any) =>
+  (r.warnings as Any[])
+    .filter((w) => /ADDRESS/.test(w.code as string))
+    .map((w) => [w.code, w.party, w.fixed]);
+
+const COMPANY_FIXED =
+  "The company's address isn't on this invoice: it was posted without one, and a posted invoice keeps the addresses it was posted with. IRAS asks a tax invoice to show it. Add it with set_company_contact for later invoices; to correct this one, issue a credit note and a new invoice, for the owner to approve.";
+const COMPANY_LIVE =
+  "The company's address isn't recorded, and IRAS asks a tax invoice to show it. Add it with set_company_contact, then print again.";
+const partyFixed = (party: string) =>
+  `${party}'s address isn't on this invoice: it was posted without one, and a posted invoice keeps the addresses it was posted with. IRAS asks a tax invoice to show the customer's address. Add it with set_party_contact for later invoices; to correct this one, issue a credit note and a new invoice, for the owner to approve.`;
+const partyLive = (party: string) =>
+  `${party}'s address isn't recorded, and IRAS asks a tax invoice to show the customer's address. Add it with set_party_contact, then print again.`;
+
+test('the addresses: each lack with its party, `fixed` as the print decides (#50), nothing on paper; with both set, no address lacks', async (t) => {
+  // Posted with neither address: neither snapshot is set, which reads as an
+  // invoice posted before #50, so it prints the current addresses.
   const { r } = await printed(names.mixed);
   t.deepEqual(
-    r.warnings.slice(0, 2).map((w: Any) => [w.code, w.party]),
+    addressLacks(r),
     [
-      ['SG_TAX_INVOICE_NO_COMPANY_ADDRESS', null],
-      ['SG_TAX_INVOICE_NO_PARTY_ADDRESS', CUSTOMER],
-    ]
+      ['SG_TAX_INVOICE_NO_COMPANY_ADDRESS', null, false],
+      ['SG_TAX_INVOICE_NO_PARTY_ADDRESS', CUSTOMER, false],
+    ],
+    'posted with no address at all: not fixed, it prints the current ones'
   );
+  t.deepEqual(
+    r.warnings.slice(0, 2).map((w: Any) => w.text),
+    [COMPANY_LIVE, partyLive(CUSTOMER)],
+    'so the texts say to add them and print again'
+  );
+
+  // A customer with an address, the company without: posted, the invoice
+  // keeps the customer's address and no company address.
+  await write('create_party', { name: ADDRESSED, role: 'Customer' });
+  await write('set_party_contact', {
+    party: ADDRESSED,
+    address: { ...COMPANY_ADDRESS, addressLine1: '56 Sample Lane' },
+  });
+  const keptNoCompany = await invoice(
+    '2026-06-10',
+    [[10, 'SR']],
+    {},
+    false,
+    ADDRESSED
+  );
+  const p1 = await printed(keptNoCompany.name!);
+  t.deepEqual(
+    addressLacks(p1.r),
+    [['SG_TAX_INVOICE_NO_COMPANY_ADDRESS', null, true]],
+    'posted with the customer’s address only: the company’s lack is fixed'
+  );
+  t.equal(p1.r.warnings[0].text, COMPANY_FIXED, 'the fixed text');
+  t.ok(p1.texts.includes('56 Sample Lane'), 'the customer’s address printed');
+  const d1 = await invoice('2026-06-10', [[10, 'SR']], {}, true, ADDRESSED);
+  t.deepEqual(
+    addressLacks((await printed(d1.name!)).r),
+    [['SG_TAX_INVOICE_NO_COMPANY_ADDRESS', null, false]],
+    'a draft: not fixed'
+  );
+  t.equal(
+    (await printed(d1.name!)).r.warnings[0].text,
+    COMPANY_LIVE,
+    'the draft’s text: add it, then print again'
+  );
+
   await write('set_company_contact', {
     email: 'books@example.com',
-    address: {
-      addressLine1: '12 Sample Road',
-      city: 'Singapore',
-      postalCode: '000000',
-      country: 'Singapore',
-    },
+    address: COMPANY_ADDRESS,
   });
   const company = await printed(names.mixed);
   t.deepEqual(
@@ -648,6 +710,45 @@ test('the addresses: each lack with its party, nothing on paper; with both set, 
     ['SG_TAX_INVOICE_NO_PARTY_ADDRESS'],
     'the company’s set: only the customer’s lacks'
   );
+  t.ok(
+    company.texts.includes('12 Sample Road'),
+    'the invoice posted with no address at all now prints the company’s'
+  );
+  const p1Again = await printed(keptNoCompany.name!);
+  t.deepEqual(
+    addressLacks(p1Again.r),
+    [['SG_TAX_INVOICE_NO_COMPANY_ADDRESS', null, true]],
+    'the company’s set: the invoice posted without it still lacks it, still fixed'
+  );
+  t.notOk(
+    p1Again.texts.includes('12 Sample Road'),
+    'and its paper still has no company address'
+  );
+  t.deepEqual(
+    addressLacks((await printed(d1.name!)).r),
+    [],
+    'the draft follows: no lack'
+  );
+
+  // The company with its address, the customer without: posted, the
+  // invoice keeps the company's address and no customer address.
+  const keptNoParty = await invoice('2026-06-10', [[20, 'SR']]);
+  const p2 = await printed(keptNoParty.name!);
+  t.deepEqual(
+    addressLacks(p2.r),
+    [['SG_TAX_INVOICE_NO_PARTY_ADDRESS', CUSTOMER, true]],
+    'posted with the company’s address only: the customer’s lack is fixed'
+  );
+  t.equal(p2.r.warnings[0].text, partyFixed(CUSTOMER), 'the fixed text');
+  const d2 = await invoice('2026-06-10', [[20, 'SR']], {}, true);
+  const d2p = await printed(d2.name!);
+  t.deepEqual(
+    addressLacks(d2p.r),
+    [['SG_TAX_INVOICE_NO_PARTY_ADDRESS', CUSTOMER, false]],
+    'a draft: not fixed'
+  );
+  t.equal(d2p.r.warnings[0].text, partyLive(CUSTOMER), 'the draft’s text');
+
   await write('set_party_contact', {
     party: CUSTOMER,
     address: {
@@ -666,6 +767,32 @@ test('the addresses: each lack with its party, nothing on paper; with both set, 
     both.texts.slice(fromAt, fromAt + 3),
     [`UEN: ${UEN}`, `GST Reg. No.: ${GST_NO}`, 'Email: books@example.com'],
     'From: the UEN, then GST Reg. No., then the contact'
+  );
+  const p2Again = await printed(keptNoParty.name!);
+  t.deepEqual(
+    addressLacks(p2Again.r),
+    [['SG_TAX_INVOICE_NO_PARTY_ADDRESS', CUSTOMER, true]],
+    'both set: the invoice posted without the customer’s still lacks it, still fixed'
+  );
+  t.notOk(
+    p2Again.texts.includes('34 Sample Avenue'),
+    'and its paper still has no customer address'
+  );
+  t.deepEqual(
+    addressLacks((await printed(names.sr)).r),
+    [],
+    'posted with no address at all, it prints both now'
+  );
+  t.deepEqual(
+    (await printed(d2.name!)).r.warnings,
+    [],
+    'the earlier draft lacks neither'
+  );
+  const fresh = await invoice('2026-06-10', [[30, 'SR']], {}, true);
+  t.deepEqual(
+    (await printed(fresh.name!)).r.warnings,
+    [],
+    'a new draft lacks neither'
   );
   t.end();
 });
@@ -715,6 +842,11 @@ test('lines with no GST code, draft and posted: "—" in the GST cell, the lack 
       ],
     ],
     'posted: lines 2 and 3 (another template counts as uncoded), the way out a credit note'
+  );
+  t.deepEqual(
+    p.r.warnings.map((w: Any) => [w.code, w.fixed]),
+    [['SG_TAX_INVOICE_UNCODED_LINES', false]],
+    'posted with both addresses kept: `fixed` stays false on another code'
   );
   // Line 3's cell: "—", its template's name small under it (too long to
   // fit beside it), wrapped to the column.

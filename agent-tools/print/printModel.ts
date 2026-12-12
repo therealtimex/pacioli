@@ -219,20 +219,29 @@ export function printedAddress(
 }
 
 /**
+ * #50: whether `doc` prints the addresses it was issued with, so an address
+ * added or changed now won't reach this print: a posted invoice with either
+ * snapshot set. A draft follows the live addresses, a payment keeps none,
+ * and an invoice posted before #50 has neither snapshot: those print the
+ * current ones. `printedAddress` decides by it (addressSnapshot).
+ */
+export function keepsIssuedAddresses(doc: Doc): boolean {
+  if (doc.schemaName === PAYMENT || !doc.submitted) return false;
+  return Boolean(doc.partyAddressSnapshot || doc.companyAddressSnapshot);
+}
+
+/**
  * #50: the address a posted invoice was issued with, or undefined when the
- * document has none to give (a draft follows the live addresses, a payment
- * keeps none, and an invoice posted before #50 has neither snapshot). Once
- * either snapshot is set, both are what the invoice was issued with: a null
- * one means it was issued without that address, so none prints (as the
- * document view's `addresses` reads them, helpers.invoiceAddresses).
+ * document has none to give (keepsIssuedAddresses). Once either snapshot is
+ * set, both are what the invoice was issued with: a null one means it was
+ * issued without that address, so none prints (as the document view's
+ * `addresses` reads them, helpers.invoiceAddresses).
  */
 function addressSnapshot(
   doc: Doc,
   who: 'party' | 'company'
 ): { address: AddressOut | null } | undefined {
-  if (doc.schemaName === PAYMENT || !doc.submitted) return undefined;
-  if (!doc.partyAddressSnapshot && !doc.companyAddressSnapshot)
-    return undefined;
+  if (!keepsIssuedAddresses(doc)) return undefined;
   const a = parseAddressSnapshot(
     who === 'party' ? doc.partyAddressSnapshot : doc.companyAddressSnapshot
   );
@@ -335,7 +344,8 @@ export async function printModel(
     fyo,
     doc,
     await storedModel(fyo, schemaName, doc, language),
-    options
+    options,
+    keepsIssuedAddresses(doc)
   );
 }
 
