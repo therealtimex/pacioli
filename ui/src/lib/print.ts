@@ -22,6 +22,12 @@ export interface PrintResult {
    * other print. Optional: an older server's answer has none.
    */
   warnings?: SgTaxInvoiceLack[];
+  /**
+   * issue 120 SG6: the print's model (the server's PrintModel), as far as
+   * the page reads it: a credit note's `returnAgainst` is the invoice it
+   * credits, null for an invoice. Optional: an older answer has none.
+   */
+  print?: { returnAgainst?: string | null };
 }
 
 /**
@@ -56,6 +62,12 @@ export interface SgTaxInvoiceLack {
    * false.
    */
   fixed?: boolean;
+}
+
+/** issue 120 SG6: whether the print is a credit note (its model says so). */
+export function isCreditNotePrint(p: Pick<PrintResult, 'print'>): boolean {
+  const against = p.print?.returnAgainst;
+  return typeof against === 'string' && against.trim() !== '';
 }
 
 /**

@@ -3642,15 +3642,17 @@ export default language({
     // Singapore tax invoice still lacks; {lines} as the page lists them.
     'print.sgLacks.lead':
       'Zanim ją wyślesz: tej fakturze (Tax Invoice) brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.leadCredit':
+      'Zanim ją wyślesz: tej fakturze korygującej brakuje tego, czego wymaga IRAS:',
     'print.sgLacks.companyAddress':
       'Adresu firmy. Agent może go dodać; potem wydrukuj ponownie.',
     'print.sgLacks.partyAddress':
-      'Adresu klienta {party}. Agent może go dodać; potem wydrukuj ponownie.',
+      'Adresu klienta ({party}). Agent może go dodać; potem wydrukuj ponownie.',
     // A posted invoice keeps the addresses it was posted with (issue 50).
     'print.sgLacks.companyAddressFixed':
       'Adresu firmy. Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
     'print.sgLacks.partyAddressFixed':
-      'Adresu klienta {party}. Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+      'Adresu klienta ({party}). Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
     'print.sgLacks.uncodedPosted.one':
       'Kodu GST w wierszu {lines}, więc jego GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
     'print.sgLacks.uncodedPosted.few':

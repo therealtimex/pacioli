@@ -10,7 +10,8 @@
  * the paper. A new print clears it, as it clears the done line. A posted
  * invoice keeps the addresses it was posted with (issue 50): an address it
  * lacks then (`fixed`) is corrected by a credit note and a new invoice,
- * not by printing again.
+ * not by printing again. A credit note's list says "this credit note"
+ * (its model's `returnAgainst`).
  */
 import { ref } from 'vue';
 import { ApiError, isTokenRefusal } from '../lib/api';
@@ -18,6 +19,7 @@ import { listNames } from '../lib/companies';
 import { downloadBytes } from '../lib/download';
 import {
   fontMissing,
+  isCreditNotePrint,
   isPdf,
   pdfBytes,
   sgLacksOf,
@@ -36,6 +38,8 @@ const error = ref('');
 const done = ref('');
 /** issue 120 SG6: what the printed tax invoice lacks, in words, in order. */
 const lacks = ref<string[]>([]);
+/** issue 120 SG6: the list leads with "this credit note" for a credit note. */
+const lacksCredit = ref(false);
 
 /** issue 120 SG6: one lack in the reader's words, by its code. */
 function lackWords(w: SgTaxInvoiceLack): string {
@@ -72,6 +76,7 @@ async function print() {
   error.value = '';
   done.value = '';
   lacks.value = [];
+  lacksCredit.value = false;
   try {
     const p = (
       await api.view<{ print: PrintResult }>(
@@ -92,6 +97,7 @@ async function print() {
       file: p.fileName,
     });
     lacks.value = sgLacksOf(p).map(lackWords);
+    lacksCredit.value = isCreditNotePrint(p);
   } catch (err) {
     const font = err instanceof ApiError ? fontMissing(err) : null;
     error.value = font
@@ -117,7 +123,11 @@ async function print() {
     </Button>
     <Alert v-if="done" tone="ok" data-test="print-done">{{ done }}</Alert>
     <Alert v-if="lacks.length" tone="warn" data-test="print-lacks">
-      <p class="font-semibold">{{ t('print.sgLacks.lead') }}</p>
+      <p class="font-semibold">
+        {{
+          lacksCredit ? t('print.sgLacks.leadCredit') : t('print.sgLacks.lead')
+        }}
+      </p>
       <ul class="mt-1 list-disc pl-5 space-y-0.5">
         <li v-for="(lack, i) in lacks" :key="i" data-test="print-lack">
           {{ lack }}
