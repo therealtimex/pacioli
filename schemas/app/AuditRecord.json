@@ -191,6 +191,7 @@
         { "value": "ProjectChanged", "label": "Project Changed" },
         { "value": "PropertyUnitAdded", "label": "Unit Added" },
         { "value": "UnitOwnerRecorded", "label": "Unit Owner Recorded" },
+        { "value": "UnitOwnerWithdrawn", "label": "Unit Owner Withdrawn" },
         { "value": "HoaSettingsChanged", "label": "Association Settings Changed" }
       ]
     },

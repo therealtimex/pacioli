@@ -328,7 +328,11 @@ export function checkOrganizationType(
     throw new OrganizationTypeRefusal(
       'organizationType',
       'PACK_NOT_YET',
-      `"${def.value}" (${def.label}) has no pack in Pacioli yet: it comes with #${def.issue}. ${nothing}`,
+      `"${def.value}" (${
+        def.label
+      }) has no pack in Pacioli yet: it comes with #${String(
+        def.issue
+      )}. ${nothing}`,
       def.issue
     );
   return def;

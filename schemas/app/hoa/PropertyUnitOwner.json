@@ -15,6 +15,26 @@
       "label": "From",
       "fieldtype": "Date",
       "required": true
+    },
+    {
+      "fieldname": "withdrawn",
+      "label": "Withdrawn",
+      "fieldtype": "Check",
+      "default": false,
+      "readOnly": true,
+      "description": "Pacioli (core r140, #104 follow-up): the owner withdrew this change; it stays in the history and is no longer read."
+    },
+    {
+      "fieldname": "withdrawnBy",
+      "label": "Withdrawn by",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnReason",
+      "label": "Why it was withdrawn",
+      "fieldtype": "Text",
+      "readOnly": true
     }
   ],
   "tableFields": ["party", "fromDate"]
