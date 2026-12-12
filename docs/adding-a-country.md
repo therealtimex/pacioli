@@ -56,7 +56,7 @@ Check the entry against the country's practice: a fiscal year that isn't the cal
 ## 3. Statement classification
 
 **The cash flow statement and the changes in equity** (#28, #29) need to know what each balance-sheet account is: cash, receivables, fixed assets, borrowings, capital, retained earnings. `models/statements/classification.ts` maps that:
-- **by name** for the standard chart and the charts built on it (`CASH_FLOW_BY_NAME`, `EQUITY_BY_NAME`; India's chart is mapped this way);
+- **by name** for the standard chart and the charts built on it (`CASH_FLOW_BY_NAME`, `EQUITY_BY_NAME`; India's and Singapore's (#120) charts are mapped this way). The maps are shared, so a name another chart also has changes it too: check every pack (Singapore's `Share Capital` is also the UAE chart's, which it moved from Other equity to Capital);
 - **by account-number prefix** for TT133 (`CASH_FLOW_BY_NUMBER`, `EQUITY_BY_NUMBER`).
 
 An account the map doesn't place still keeps the totals tied, but each statement shows it differently:

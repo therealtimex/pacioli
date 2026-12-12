@@ -172,10 +172,11 @@
 # testForm1120H104 (#104 P5, the Form 1120-H tests and preview, tools r187); 446 with
 # testForm1120HCounts104 (#104 P5b, the owner's Form 1120-H choices, tools); 447
 # with testCooperative113 (#113 C1, a Vietnamese cooperative, core r139); 448 with
-# testSingaporeSetup120 (#120 SG1, Singapore's financial year and date format).
+# testSingaporeSetup120 (#120 SG1, Singapore's financial year and date format); 449 with
+# testSgStatements120 (#120 SG2, Singapore's chart in the cash flow and equity).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=448
+MIN_SPEC_FILES=449
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
