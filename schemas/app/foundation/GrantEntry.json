@@ -27,8 +27,19 @@
       "fieldname": "journalEntry",
       "label": "Journal entry",
       "fieldtype": "Link",
-      "target": "JournalEntry",
-      "required": true
+      "target": "JournalEntry"
+    },
+    {
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "Currency",
+      "description": "A reduction recorded without an entry (a grant paid on approval): how much."
+    },
+    {
+      "fieldname": "date",
+      "label": "Date",
+      "fieldtype": "Date",
+      "description": "A reduction recorded without an entry: the day the board withdrew it."
     }
   ],
   "tableFields": [

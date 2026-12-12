@@ -31,6 +31,8 @@
 import { Fyo } from 'fyo';
 import { LinkValidationError } from 'fyo/utils/errors';
 import { BankError } from 'models/bank/errors';
+import { GrantError } from 'models/foundation/errors';
+import { releaseGrantDraft } from 'models/foundation/grants';
 import { releaseDraftedBankLine } from 'models/bank/bankStatement';
 import { withDbTransaction } from 'models/dbTransaction';
 import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
@@ -78,6 +80,12 @@ interface Discarded {
     previousStatus: string;
     previousLink: { schemaName: string; name: string };
   } | null;
+  /**
+   * #105 105-2b: the grant the entry was linked to, its row removed with
+   * the draft; `removed` when it was the grant's draft commitment, which
+   * takes the grant (it never counted) with it.
+   */
+  grant?: { grant: string; kind: string; removed: boolean } | null;
 }
 
 function refuse(
@@ -129,7 +137,7 @@ export const discardDraft: WriteTool = {
   name: 'discard_draft',
   kind: 'write',
   description:
-    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine). Agent r216: an approved approval or batch of a year-end closing draft that posting would refuse now (its own check, e.g. CLOSING_ENTRY_STALE or CLOSING_YEAR_START_STALE) doesn't block: the discard lapses it with that code (`lapsed`, closing: true), as a refused submit would; if the close reads current again, it still blocks. Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches; agent r217: for a year-end closing draft only approved ones hold, the way out: another draft of its batch posting would refuse to discard first, `discardFirst`, which lapses the batch; or, a Vietnamese close's entry under its own approval, post it and draft the close again) or DRAFT_LINKED (a bank line links to it other than as its one Drafted line, or another record points to it). A delete the database refuses for another reason is EXECUTION_ERROR with draftCode DISCARD_FAILED and its message in details.cause: nothing is deleted, and a retry with the same key works once the cause is fixed. A draft made from a bank line is discarded and its Drafted line released to Unreconciled in the same transaction (releasedBankLine in the result). The agent action log keeps the draft's content hash and content as it was. The number is never reused; an insert-only series event keeps who discarded it, when and why (get_number_series_history).",
+    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine). Agent r216: an approved approval or batch of a year-end closing draft that posting would refuse now (its own check, e.g. CLOSING_ENTRY_STALE or CLOSING_YEAR_START_STALE) doesn't block: the discard lapses it with that code (`lapsed`, closing: true), as a refused submit would; if the close reads current again, it still blocks. Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches; agent r217: for a year-end closing draft only approved ones hold, the way out: another draft of its batch posting would refuse to discard first, `discardFirst`, which lapses the batch; or, a Vietnamese close's entry under its own approval, post it and draft the close again) or DRAFT_LINKED (a bank line links to it other than as its one Drafted line, or another record points to it). A delete the database refuses for another reason is EXECUTION_ERROR with draftCode DISCARD_FAILED and its message in details.cause: nothing is deleted, and a retry with the same key works once the cause is fixed. A draft made from a bank line is discarded and its Drafted line released to Unreconciled in the same transaction (releasedBankLine in the result). The agent action log keeps the draft's content hash and content as it was. The number is never reused; an insert-only series event keeps who discarded it, when and why (get_number_series_history). #105 105-2b: a journal entry linked to a foundation's grant leaves the grant in the same transaction (grant, in the result); a draft commitment removes its grant, which never counted (removed: true), and is refused while other entries are linked to it (BUSINESS_RULE_VIOLATION, reason GRANT_COMMITMENT_IN_USE).",
   input: discardInput,
   async run(ctx, input: InferShape<typeof discardInput.shape>, call) {
     const { fyo } = ctx;
@@ -265,6 +273,10 @@ export const discardDraft: WriteTool = {
     // empties fyo's doc cache, so nothing held from before is reused).
     try {
       await withDbTransaction(fyo, async () => {
+        // #105 105-2b: a grant's draft leaves its grant first (a draft
+        // commitment takes the grant, which never counted, with it).
+        if (schemaName === 'JournalEntry')
+          out.grant = await releaseGrantDraft(fyo, name);
         if (releasable) {
           await releaseDraftedBankLine(fyo, releasable.name, {
             expectedDocument: {
@@ -299,6 +311,8 @@ export const discardDraft: WriteTool = {
       // The line changed between the check and the release: the bank
       // model's own refusal (BANK_LINE_*) says how.
       if (err instanceof BankError) throw err;
+      // A grant's commitment with entries linked to it (its words).
+      if (err instanceof GrantError) throw err;
       if (!(await fyo.db.exists(schemaName, name))) throw err;
       // eslint-disable-next-line no-console
       console.error('[pacioli] discard_draft: the delete failed', err);
