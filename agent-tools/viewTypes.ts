@@ -1835,3 +1835,21 @@ export interface DonorRestrictionsAnswer {
 export interface DonorRestrictionsViewAnswer {
   donorRestrictions: DonorRestrictionsAnswer;
 }
+
+// core2 r182 (#104 P6): an association's reserve, per component
+// (list_reserve_components; agent-tools/tools/funds.ts).
+export interface ReserveComponentLine {
+  spentInPeriod: string;
+  spentToDate: string;
+}
+export interface ReserveComponentsAnswer {
+  fromDate: string;
+  toDate: string;
+  accounts: string[];
+  components: ({ component: string } & ReserveComponentLine)[];
+  noComponent?: ReserveComponentLine;
+  total: ReserveComponentLine;
+}
+export interface ReserveComponentsViewAnswer {
+  reserveComponents: ReserveComponentsAnswer;
+}

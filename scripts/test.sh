@@ -164,10 +164,12 @@
 # testUiR181 (#105, the private foundation on Settings, ui r181); 438 with
 # testHoaUnits104 (#104 P3a, units and unit owners, core r134); 439 with
 # testHoaReserve178 (#104 P2, the reserve's components and fund transfers, core2 r178); 440 with
-# testValues105 (#105-3a, a private foundation's month-end investment values, tools r186).
+# testValues105 (#105-3a, a private foundation's month-end investment values, tools r186); 441 with
+# testImportCycle137 (the tool layer's helpers → approvals → printModel import cycle, core r137); 442 with
+# testUiR183 (a Vietnamese invoice's tax list offers only its side's VAT templates, ui r183).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=440
+MIN_SPEC_FILES=443
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

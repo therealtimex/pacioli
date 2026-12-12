@@ -212,6 +212,10 @@ function startAnother() {
   saved.value = null;
   posted.value = false;
 }
+/** ui r184 (issue 104 P6): an association's entry line names its component. */
+const associationPack = computed(
+  () => session.companyView?.reportingPack === 'us-hoa'
+);
 </script>
 
 <template>
@@ -387,6 +391,7 @@ function startAnother() {
               :id-base="`je-${i}`"
               :options="dimOptions"
               :issue="issueOf"
+              :always-project="associationPack"
             />
             <LineRestrictionPicker
               v-if="offersOn(l.account) || l.donorRestriction"

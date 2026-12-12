@@ -13,7 +13,12 @@ import {
 import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
 import { AgentToolError, fieldError } from './errors';
-import { documentHash } from './approvals';
+// core r137: the content hash straight from the core, not from ./approvals:
+// helpers is a leaf the whole tool layer imports, and approvals reaches
+// back to it (approvals → einvoice → print/printModel → helpers), so a
+// load that entered at helpers left printModel reading SALES_INVOICE et al.
+// as undefined. postingContentHash is approvals' documentHash, unchanged.
+import { postingContentHash as documentHash } from 'models/posting/postingContent';
 import { dateToISO, ledgerDateToISO, moneyToString } from './money';
 import { stockLinksOf } from './stockLinkView';
 

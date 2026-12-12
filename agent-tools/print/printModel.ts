@@ -21,7 +21,9 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
-import { documentHash } from '../approvals';
+// core r137: from the core, not ../approvals, which reaches back here
+// through einvoice/request (an import cycle).
+import { postingContentHash as documentHash } from 'models/posting/postingContent';
 import {
   PAYMENT,
   PURCHASE_INVOICE,

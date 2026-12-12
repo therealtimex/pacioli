@@ -4689,6 +4689,8 @@ export default language({
     'draft.dims.costCenterDefault':
       'Mặc định (của mặt hàng hoặc tài khoản, nếu có)',
     'draft.dims.projectNone': 'Không có',
+    'draft.dims.componentHelp': 'Bắt buộc khi dòng này chi từ quỹ dự phòng.',
+    'draft.dims.componentsNoneYet': 'Chưa có hạng mục nào. Hãy nhờ agent của bạn thêm các hạng mục của quỹ dự phòng, ví dụ “Thay mái”.',
     'draft.issue.itemTwice':
       'Mặt hàng này đã có ở dòng {n}, cùng trung tâm chi phí và dự án: hãy gộp hai dòng, hoặc chọn cho dòng này trung tâm chi phí hay dự án khác.',
     'dims.refused.group':
@@ -4699,8 +4701,7 @@ export default language({
     'dims.refused.balanceSheet':
       'Trung tâm chi phí hoặc dự án chỉ dùng cho dòng doanh thu hoặc chi phí; tài khoản của dòng này không phải.',
     // issue 104 P2 (core2 r178): COMPONENT_REQUIRED, at the line's Component.
-    'dims.refused.componentRequired':
-      'Dòng này chi từ quỹ dự phòng, nên phải chọn hạng mục, ví dụ “Thay mái”. Hãy chọn ở ô Hạng mục, hoặc nhờ agent của bạn thêm hạng mục mới.',
+    'dims.refused.componentRequired': 'Dòng này chi từ quỹ dự phòng, nên phải chọn hạng mục, ví dụ “Thay mái”. Hãy chọn ở ô Hạng mục, hoặc nhờ agent của bạn thêm hạng mục mới.',
     'dims.refused.inUse':
       'Trung tâm chi phí hoặc dự án này đang được dùng, nên không thể thay đổi theo cách đó.',
     'dims.refused.unknown': 'Không có trung tâm chi phí này.',
@@ -4722,6 +4723,13 @@ export default language({
       'Mỗi dự án có trong khoảng ngày này một cột, sau đó là Chưa gán (các dòng không có), rồi đến tổng.',
     'report.costCenter': 'Trung tâm chi phí',
     'report.project': 'Dự án',
+    'hoa.draft.col.project': 'Hạng mục',
+    'hoa.draft.dims.projectNone': 'Không có',
+    'hoa.dims.project': 'Hạng mục: {name}',
+    'hoa.report.project': 'Hạng mục',
+    'hoa.ledger.filter.project': 'hạng mục {name}',
+    'fundTransfer.title': 'Chuyển quỹ',
+    'fundTransfer.moves': 'Chuyển {amount} từ {from} sang {to}. Không có khoản chi nào.',
     'report.dimAll': 'Tất cả',
     'report.dimNone': 'Chưa gán',
     'report.groupBy': 'Cộng theo',

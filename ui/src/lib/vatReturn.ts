@@ -91,6 +91,27 @@ export interface VatReturn {
 export const isVietnam = (country: string | null | undefined) =>
   country === 'Vietnam';
 
+/**
+ * ui r183 (core2 r179; Product/UX words-core2-r179 Q2, the SG4 rule): a
+ * Vietnamese invoice's tax picker offers its own side's VAT templates
+ * only: VAT-<category>-OUT on a sale, -IN on a purchase (regional/vn.ts's
+ * names; the server refuses the other side at save, for the agent and
+ * imports). Another country's templates, and any name that isn't a VAT
+ * template, are offered as before.
+ */
+export function taxesForSide(
+  names: readonly string[],
+  side: 'sales' | 'purchase',
+  country: string | null | undefined
+): string[] {
+  if (!isVietnam(country)) return [...names];
+  const other = side === 'sales' ? 'IN' : 'OUT';
+  return names.filter((n) => {
+    const m = /^VAT-(10|8|5|0|KCT|KKKNT)-(OUT|IN)$/.exec(n);
+    return !m || m[2] !== other;
+  });
+}
+
 /** The first year the Circular 89/2026 form applies in (from 2026-07). */
 export const VAT_RETURN_FIRST_YEAR = 2026;
 

@@ -74,6 +74,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'donor-check': '/api/view/donor-check',
   // #90: donor restrictions and what's left of each.
   'donor-restrictions': '/api/view/donor-restrictions',
+  // core2 r182 (#104 P6): an association's reserve, per component.
+  'reserve-components': '/api/view/reserve-components',
   'party-statement': '/api/view/party-statement',
   overdue: '/api/view/overdue',
   batch: '/api/view/batch',

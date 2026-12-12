@@ -21,6 +21,7 @@ import * as download from '../src/lib/download';
 import * as focusHeading from '../src/lib/focusHeading';
 import { translate, translateCount } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
+import { amt } from '../src/lib/format';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -2193,6 +2194,145 @@ test('ui r171: a pending year start naming its out-of-date result: r170’s “c
   );
   t.end();
 });
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r182 1 (${lang}, core2 r174): a batch holding a Vietnamese close out of date names the close’s approvals asked singly, as links, oldest first, each once, with the single’s words; none, or another country’s close: the batch’s own way out`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const vnClose = (name: string, closeApprovals: Any[]) => ({
+      schemaName: 'JournalEntry',
+      name,
+      status: 'close out of date',
+      closingStale: { ...UNIT_STALE, closeApprovals },
+    });
+    const cases: [string, Any[], string[]][] = [
+      [
+        'two closes, the singles shared',
+        [
+          vnClose('JV-1003', [UNIT[1], UNIT[0]]),
+          vnClose('JV-1004', [UNIT[1], UNIT[0], UNIT[3]]),
+        ],
+        ['APR-0002', 'APR-0001', 'APR-0004'],
+      ],
+      ['none asked singly', [vnClose('JV-1003', [])], []],
+      [
+        'another country’s close',
+        [
+          {
+            schemaName: 'JournalEntry',
+            name: 'JV-1010',
+            status: 'close out of date',
+            closingStale: { ...STALE, closeApprovals: [UNIT[0]] },
+          },
+        ],
+        [],
+      ],
+    ];
+    for (const [what, notCurrent, ids] of cases) {
+      const row = batch({ effectiveStatus: 'stale', notCurrent });
+      const { api } = fakeApi({ batch: () => row });
+      const m = await mount('BatchDetail.vue', 'APB-0201', api, lang);
+      try {
+        for (let i = 0; i < 20 && !m.byTest('closes-stale').length; i++)
+          await settle(2);
+        const way = flatText(m.one('closes-stale-way-out'));
+        const links = m.byTest('close-unit-link');
+        t.deepEqual(
+          links.map((n) => [flatText(n), linkTo(n)]),
+          ids.map((id) => [id, `/a/${id}`]),
+          `${what}: the links`
+        );
+        if (ids.length) {
+          const [before, after] = T('closeUnit.wayOut', {
+            others: '\u0001',
+          }).split('\u0001');
+          t.ok(
+            way.startsWith(before.trim()) &&
+              way.endsWith(after.trim()) &&
+              !way.includes(T('batch.closesStaleWayOut')),
+            `${what}: the single’s way out, “it” being the batch: ${way.slice(
+              0,
+              60
+            )}`
+          );
+        } else
+          t.equal(
+            way,
+            T('batch.closesStaleWayOut'),
+            `${what}: the batch’s own way out`
+          );
+      } finally {
+        m.unmount();
+      }
+    }
+    t.end();
+  });
+}
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r184 1 (${lang}, #104 P2, core2 r178): a fund transfer’s approval says what it does: the amount, from which fund to which, nothing spent; the other way round the same; none without fundTransfer`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const lower = (s: string) =>
+      lang === 'en' ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+    const cases: [string, Any, string | null][] = [
+      [
+        'into the reserve, with the decimal',
+        {
+          from: 'Operating fund',
+          to: 'Reserve fund',
+          amount: '20,000.00',
+          amountValue: '20000.00',
+          sentence: 'x',
+        },
+        null,
+      ],
+      [
+        'back to operating, the server’s amount only',
+        {
+          from: 'Reserve fund',
+          to: 'Operating fund',
+          amount: '5,000.00',
+          sentence: 'x',
+        },
+        '5,000.00',
+      ],
+      ['not a transfer', null, null],
+    ];
+    for (const [what, fundTransfer, raw] of cases) {
+      const row = single(fundTransfer ? { fundTransfer } : {});
+      const { api } = fakeApi({ approval: () => row });
+      const m = await mount('ApprovalDetail.vue', 'APR-0301', api, lang);
+      try {
+        for (let i = 0; i < 20 && !m.byTest('approve').length; i++)
+          await settle(2);
+        const card = m.one('fund-transfer-card');
+        if (!fundTransfer) {
+          t.notOk(card, `${what}: no card`);
+          continue;
+        }
+        t.deepEqual(
+          [
+            flatText(within(card, 'fund-transfer-words')[0] ?? null),
+            flatText(card).startsWith(T('fundTransfer.title')),
+          ],
+          [
+            T('fundTransfer.moves', {
+              amount: raw ?? amt(fundTransfer.amountValue, 'USD'),
+              from: lower(fundTransfer.from),
+              to: lower(fundTransfer.to),
+            })
+              .replace(/\s+/g, ' ')
+              .trim(),
+            true,
+          ],
+          `${what}: the card’s words`
+        );
+      } finally {
+        m.unmount();
+      }
+    }
+    t.end();
+  });
+}
 
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, sharedSession);

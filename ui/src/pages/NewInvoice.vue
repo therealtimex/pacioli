@@ -54,8 +54,13 @@ import {
   readRestrictions,
   restrictionOptions,
 } from '../lib/restrictions';
+import { taxesForSide } from '../lib/vatReturn';
 
 const props = defineProps<{ side: InvoiceSide }>();
+/** ui r184 (issue 104 P6): an association's purchase line names its component. */
+const associationPack = computed(
+  () => session.companyView?.reportingPack === 'us-hoa'
+);
 
 const SCHEMA = { sales: 'SalesInvoice', purchase: 'PurchaseInvoice' } as const;
 const KIND = { sales: 'sales-invoice', purchase: 'purchase-invoice' } as const;
@@ -77,8 +82,13 @@ watch(
 const currency = computed(
   () => session.companyView?.currency ?? session.company?.currency ?? null
 );
-const taxes = computed(
-  () => session.companyView?.taxTemplates?.map((x) => x.name) ?? []
+// ui r183 (core2 r179): a Vietnamese invoice offers its side's VAT only.
+const taxes = computed(() =>
+  taxesForSide(
+    session.companyView?.taxTemplates?.map((x) => x.name) ?? [],
+    props.side,
+    session.companyView?.country
+  )
 );
 const subtotal = computed(() => invoiceSubtotal(form.value));
 /** Receivable (sales) or payable (purchase) leaf accounts, to suggest. */
@@ -467,6 +477,7 @@ function startAnother() {
               :id-base="`inv-${i}`"
               :options="dimOptions"
               :issue="issueOf"
+              :always-project="side === 'purchase' && associationPack"
             />
             <LineRestrictionPicker
               v-if="offersRestriction"

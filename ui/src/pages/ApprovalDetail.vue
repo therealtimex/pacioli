@@ -53,6 +53,7 @@ import VerificationDetails from '../components/VerificationDetails.vue';
 import AfterDecision from '../components/AfterDecision.vue';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
+import FundTransferCard from '../components/FundTransferCard.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
 import DistributionChecks from '../components/DistributionChecks.vue';
 import CancelCompare from '../components/CancelCompare.vue';
@@ -617,6 +618,12 @@ usePageTitle(() =>
           <RestrictionReleaseCard
             v-if="approval.restrictionRelease"
             :release="approval.restrictionRelease"
+            :currency="companyCurrency"
+          />
+          <!-- ui r184 (issue 104 P2): a transfer between the association's funds. -->
+          <FundTransferCard
+            v-if="approval.fundTransfer"
+            :transfer="approval.fundTransfer"
             :currency="companyCurrency"
           />
           <template v-if="linesOpen">
