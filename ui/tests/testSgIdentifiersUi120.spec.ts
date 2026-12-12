@@ -5,7 +5,12 @@ import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
-import { sgIdentifierInput, sgWarningWords } from '../src/lib/sgIdentifiers';
+import {
+  sgIdentifierBlank,
+  sgIdentifierInput,
+  sgLogWords,
+  sgWarningWords,
+} from '../src/lib/sgIdentifiers';
 import type { SgIdentifiers } from '../src/lib/sgIdentifiers';
 import { allNodes, mountedNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
@@ -151,9 +156,12 @@ function server(
   o: {
     ids?: SgIdentifiers | undefined | null;
     refuse?: { status: number; code: string; details: Any } | null;
+    actions?: Any[];
   } = {}
 ) {
   const sent: Any[] = [];
+  // The page's reads to fail next (a read after a save that fails).
+  const ctl = { failReads: 0 };
   let now: SgIdentifiers | null = o.ids === undefined ? SAVED : o.ids;
   const settingsNow = () => ({
     requireSecondApprover: false,
@@ -170,8 +178,14 @@ function server(
         return { methods: [], method: null, clearing: null };
       throw new Error(`no view ${route}`);
     },
-    approvalSettings: async () => ({ settings: settingsNow() }),
-    approverActions: async () => ({ actions: [] }),
+    approvalSettings: async () => {
+      if (ctl.failReads > 0) {
+        ctl.failReads--;
+        throw new ApiError(503, 'UNAVAILABLE', 'server words', {});
+      }
+      return { settings: settingsNow() };
+    },
+    approverActions: async () => ({ actions: o.actions ?? [] }),
     setApprovalSettings: async (_tk: string, body: Any) => {
       sent.push(body);
       if (o.refuse) {
@@ -179,6 +193,9 @@ function server(
         o.refuse = null;
         throw new ApiError(r.status, r.code, 'server words', r.details);
       }
+      // Another card's save (the threshold): recorded, nothing of SG5's.
+      if (!body.sgIdentifiers)
+        return { settings: settingsNow(), changed: true, actionId: 'APA-0121' };
       const ids = body.sgIdentifiers;
       const store = (v: string | null, gst: boolean) =>
         v === null ? null : (gst ? v.replace(/-/g, '') : v).toUpperCase();
@@ -208,6 +225,7 @@ function server(
   };
   return {
     sent,
+    ctl,
     mocks: {
       'lib/focusHeading': { ...focusHeading },
       'lib/build': { ...build, checkBuild: async () => false },
@@ -431,6 +449,238 @@ test('#120 SG5 3b: a refusal is said in words, focused, and nothing else changes
   t.end();
 });
 
+test('#120 SG5 3c: the card waits for the page’s read: if it fails, “Saved.” says so and nothing is focused later, even by another card’s read (verifier S3 on the sweep)', async (t) => {
+  signIn('en');
+  const T = tr('en');
+  const s = server({ ids: EMPTY });
+  const page = await settingsPage(s.mocks);
+  const f = recordFocus();
+  f.at.page = page;
+  const warned = () => f.calls.filter((c) => c === '#sg-ids-uen-warning').length;
+  try {
+    // A save whose warning is new; the page's read after it fails.
+    fill(page.one('sg-ids-uen'), '1234');
+    fill(page.one('sg-ids-reason'), 'Synthetic: a short UEN');
+    s.ctl.failReads = 1;
+    await submit(page, 'sg-ids-form');
+    t.deepEqual(
+      [
+        s.sent.length,
+        page.byTest('sg-ids-warning').length,
+        flat(page.one('sg-ids-notice')),
+        f.calls.at(-1),
+        warned(),
+      ],
+      [1, 0, T('sgIds.saved').replace('{id}', 'APA-0120'), '#sg-ids-notice', 0],
+      'saved; the read failed: no warning to show, so “Saved.” has the focus'
+    );
+    // Another card's save reads the settings again: the warning shows, and
+    // focus stays where that save put it.
+    fill(page.one('threshold-amount'), '500');
+    fill(page.one('threshold-reason'), 'Synthetic: a threshold');
+    await page.click('threshold-set');
+    await (page.one('settings-send')?.props.onClick as () => unknown)();
+    await settle(8);
+    t.deepEqual(
+      [s.sent.at(-1)?.purchaseOrderApprovalAbove, page.byTest('sg-ids-warning').length, warned()],
+      ['500', 1, 0],
+      'the threshold saved and the page read again: the warning shows, never focused'
+    );
+  } finally {
+    f.restore();
+    page.unmount();
+  }
+  t.end();
+});
+
+test('#120 SG5 6: a field of only dashes or spaces: what to type or how to clear, at its field, focused; nothing sent (Product/UX on the sweep)', async (t) => {
+  t.deepEqual(
+    ['---', '   ', ' - ', '', '201888888A', ' M2-1234567-K '].map(sgIdentifierBlank),
+    [true, true, true, false, false, false],
+    'only dashes or spaces: blank; empty (it clears) and a number: not'
+  );
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    signIn(lang);
+    const s = server();
+    const page = await settingsPage(s.mocks);
+    const f = recordFocus();
+    f.at.page = page;
+    const errors = (): string[][] =>
+      page
+        .byTest('field-error')
+        .map((n: TestNode) => [String(n.props.id), flat(n)]);
+    try {
+      fill(page.one('sg-ids-uen'), '   ');
+      fill(page.one('sg-ids-gst'), '---');
+      fill(page.one('sg-ids-reason'), 'Synthetic: dashes');
+      await submit(page, 'sg-ids-form');
+      t.deepEqual(
+        [
+          s.sent.length,
+          errors(),
+          f.calls.at(-1),
+          page.one('sg-ids-uen')?.props['aria-invalid'],
+          page.one('sg-ids-gst')?.props['aria-describedby'],
+        ],
+        [
+          0,
+          [
+            ['sg-ids-uen-blank', T('sgIds.blankUen')],
+            ['sg-ids-gst-blank', T('sgIds.blankGst')],
+          ],
+          '#sg-ids-uen',
+          true,
+          'sg-ids-gst-help sg-ids-gst-blank',
+        ],
+        `${lang}: nothing sent; each field says what to type or how to clear, the first focused, described by its words`
+      );
+      fill(page.one('sg-ids-uen'), '201888888A');
+      await submit(page, 'sg-ids-form');
+      t.deepEqual(
+        [s.sent.length, errors().map((e) => e[0]), f.calls.at(-1)],
+        [0, ['sg-ids-gst-blank'], '#sg-ids-gst'],
+        `${lang}: the UEN typed: the GST field is next`
+      );
+      fill(page.one('sg-ids-gst'), '');
+      await submit(page, 'sg-ids-form');
+      t.deepEqual(
+        [s.sent.at(-1)?.sgIdentifiers, errors()],
+        [{ uen: '201888888A', gstRegistrationNumber: null }, []],
+        `${lang}: an empty field clears, as before`
+      );
+    } finally {
+      f.restore();
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('#120 SG5 7: the Settings log names only what changed (Product/UX on the sweep)', async (t) => {
+  // The session's t, with its {params}.
+  const T = (k: string, p: Record<string, string> = {}) =>
+    Object.entries(p).reduce(
+      (w, [a, b]) => w.split(`{${a}}`).join(b),
+      words('en')[k]
+    );
+  const action = (before: Any, after: Any) => ({
+    id: 'APA-0120',
+    action: 'set_sg_identifiers',
+    approverId: 'Sample Owner',
+    approverKind: 'human',
+    reason: 'Synthetic',
+    detail: { before, after },
+    at: '2026-12-11T10:00:00.000Z',
+  });
+  t.deepEqual(
+    [
+      sgLogWords(
+        action(
+          { uen: '201888888A', gstRegistrationNumber: 'M21234567K' },
+          { uen: '201888888A', gstRegistrationNumber: 'M21234567X' }
+        ).detail,
+        T as Any
+      ),
+      sgLogWords(
+        action(
+          { uen: '201888888A', gstRegistrationNumber: null },
+          { uen: '201999999B', gstRegistrationNumber: 'M21234567K' }
+        ).detail,
+        T as Any
+      ),
+      sgLogWords(
+        action(
+          { uen: '201888888A', gstRegistrationNumber: null },
+          { uen: '201888888A', gstRegistrationNumber: null }
+        ).detail,
+        T as Any
+      ),
+    ],
+    [
+      'GST registration number: M21234567K → M21234567X',
+      'UEN: 201888888A → 201999999B; GST registration number: Not set → M21234567K',
+      'UEN and GST registration number: no change',
+    ],
+    'one changed; both, an empty one “Not set”; none'
+  );
+  for (const lang of LANGS) {
+    const L = tr(lang);
+    signIn(lang);
+    const s = server({
+      actions: [
+        action(
+          { uen: '201888888A', gstRegistrationNumber: null },
+          { uen: '201888888A', gstRegistrationNumber: 'M21234567K' }
+        ),
+      ],
+    });
+    const page = await settingsPage(s.mocks);
+    try {
+      t.ok(
+        flat(page.one('actions-table')).includes(
+          `${L('sgIds.gst')}: ${L('sgIds.notSet')} → M21234567K`
+        ),
+        `${lang}: the log row in words, not set_sg_identifiers`
+      );
+      t.notOk(
+        flat(page.one('actions-table')).includes('set_sg_identifiers'),
+        `${lang}: no raw action name`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('#120 SG5 8: a saved value’s warning shows only while the field holds that value; then the field’s own check speaks (Product/UX S3 on sweep-1)', async (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    signIn(lang);
+    const s = server({
+      ids: { uen: '12345', gstRegistrationNumber: null, warnings: [UEN_WARNING] },
+    });
+    const page = await settingsPage(s.mocks);
+    const shown = () => [
+      page.byTest('sg-ids-warning').length,
+      page.one('sg-ids-uen')?.props['aria-describedby'],
+    ];
+    try {
+      t.deepEqual(
+        shown(),
+        [1, 'sg-ids-uen-help sg-ids-uen-warning'],
+        `${lang}: the saved value, with its warning`
+      );
+      fill(page.one('sg-ids-uen'), '---');
+      fill(page.one('sg-ids-reason'), 'Synthetic: blanking the bad number');
+      await submit(page, 'sg-ids-form');
+      t.deepEqual(
+        [
+          ...shown(),
+          page.byTest('field-error').map((n: TestNode) => flat(n)),
+          s.sent.length,
+        ],
+        [0, 'sg-ids-uen-help sg-ids-uen-blank', [T('sgIds.blankUen')], 0],
+        `${lang}: dashes typed over it: only the field’s own words, nothing sent`
+      );
+      fill(page.one('sg-ids-uen'), '201888888A');
+      await settle(2);
+      t.deepEqual(shown(), [0, 'sg-ids-uen-help'], `${lang}: a valid number typed: no old warning`);
+      fill(page.one('sg-ids-uen'), '12345');
+      await settle(2);
+      t.deepEqual(
+        shown(),
+        [1, 'sg-ids-uen-help sg-ids-uen-warning'],
+        `${lang}: the saved value typed back: its warning again`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('#120 SG5 4: anyone but the owner reads the two numbers: no form', async (t) => {
   signIn('en', 'viewer');
   const s = server();
@@ -470,11 +720,15 @@ test('#120 SG5 4: anyone but the owner reads the two numbers: no form', async (t
 test('#120 SG5 5: every new word in en, vi and pl; “UEN” is the same in each', (t) => {
   const en = words('en');
   const keys = Object.keys(en).filter((k) => k.startsWith('sgIds.'));
-  t.equal(keys.length, 11, 'eleven words');
+  t.equal(keys.length, 15, 'fifteen words');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
     t.deepEqual(
-      keys.filter((k) => !m[k] || (k !== 'sgIds.uen' && m[k] === en[k])),
+      keys.filter(
+        (k) =>
+          !m[k] ||
+          (!['sgIds.uen', 'sgIds.log.change'].includes(k) && m[k] === en[k])
+      ),
       [],
       `${lang}: every key, translated`
     );

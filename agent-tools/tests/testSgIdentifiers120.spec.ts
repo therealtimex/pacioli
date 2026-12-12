@@ -37,6 +37,7 @@ import { taxIdLabel } from '../print/language';
 import {
   sgIdentifierLooksRight,
   sgIdentifiers,
+  sgIdentifiersAvailable,
   sgIdentifierStored,
 } from '../sgIdentifiers';
 
@@ -356,6 +357,38 @@ test('another country: refused in words, nothing changed', async (t) => {
     'in words'
   );
   t.notOk((await stored(us)).gstRegistrationNumber, 'nothing stored');
+  t.end();
+});
+
+test('the country decides, not a field name: a company whose schema has gstRegistrationNumber but whose country code is another gets no Singapore route (core-dev SG5 S4-1)', async (t) => {
+  const sg = await company('Singapore');
+  t.equal(sgIdentifiersAvailable(sg), true, 'a Singapore company: available');
+  // The schema map is frozen, so the field stays and the country code
+  // changes, in memory only (nothing is saved).
+  const system = sg.singles.SystemSettings as Any;
+  system.countryCode = 'in';
+  try {
+    t.ok(
+      sg.schemaMap.AccountingSettings?.fields.some(
+        (f) => f.fieldname === 'gstRegistrationNumber'
+      ),
+      'the field is still in the schema'
+    );
+    t.equal(sgIdentifiersAvailable(sg), false, 'another country code: not available');
+    const got = await settings(sg, 'GET');
+    t.equal(got.payload.settings?.sgIdentifiers, undefined, 'GET: no sgIdentifiers');
+    const out = await settings(sg, 'POST', {
+      sgIdentifiers: { gstRegistrationNumber: 'M21234567K' },
+    });
+    t.equal(
+      out.payload.details?.reason,
+      'SG_IDENTIFIERS_NOT_AVAILABLE',
+      'POST: refused'
+    );
+  } finally {
+    system.countryCode = 'sg';
+  }
+  t.notOk((await stored(sg)).gstRegistrationNumber, 'nothing stored');
   t.end();
 });
 

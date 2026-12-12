@@ -64,10 +64,18 @@ export interface SgIdentifiersResult extends SgIdentifiers {
 
 const NOTHING = 'Nothing was changed.';
 
-/** Whether this company has the fields (a Singapore company). */
+/**
+ * Whether this is a Singapore company with the fields. The country decides
+ * (core-dev SG5 S4-1): another country's schema naming a field
+ * `gstRegistrationNumber` doesn't get Singapore's route. A Singapore file
+ * opened without the regional schema has no fields to read.
+ */
 export function sgIdentifiersAvailable(fyo: Fyo): boolean {
-  return !!fyo.schemaMap[ModelNameEnum.AccountingSettings]?.fields.some(
-    (f) => f.fieldname === 'gstRegistrationNumber'
+  return (
+    fyo.singles.SystemSettings?.countryCode === 'sg' &&
+    !!fyo.schemaMap[ModelNameEnum.AccountingSettings]?.fields.some(
+      (f) => f.fieldname === 'gstRegistrationNumber'
+    )
   );
 }
 
