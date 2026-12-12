@@ -51,6 +51,7 @@ import {
   ApiError,
   isTokenRefusal,
   type ApproverAction,
+  type AssociationSettings,
   type MicroTaxGroupSettings,
   type OrganizationTypeRequest,
   type SElectionFrom,
@@ -64,6 +65,7 @@ import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
 import SCorpCard from '../components/SCorpCard.vue';
 import PartnersCard from '../components/PartnersCard.vue';
 import CardClearingCard from '../components/CardClearingCard.vue';
+import AssociationCard from '../components/AssociationCard.vue';
 import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
 import type { EInvoiceSettings } from '../lib/einvoiceSettings';
 import SgIdentifiersCard from '../components/SgIdentifiersCard.vue';
@@ -109,6 +111,8 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import Textarea from '../components/ui/Textarea.vue';
 
 const current = ref<boolean | null>(null);
+/** ui r186 (core r138): an association's kind; absent for another company. */
+const association = ref<AssociationSettings | null>(null);
 /** #53: the sign-off threshold now (null: none set). */
 const threshold = ref<string | null>(null);
 const thAmount = ref('');
@@ -537,6 +541,7 @@ async function load() {
     sCorpFigures.value = s.settings.sCorpStatedFigures ?? null;
     partners.value = s.settings.partners ?? null;
     einvoice.value = s.settings.einvoice ?? null;
+    association.value = s.settings.association ?? null;
     sgIds.value = s.settings.sgIdentifiers ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
@@ -558,6 +563,13 @@ onMounted(async () => {
   if (route?.query.focus === 's-corp-aaa') await focusSCorp('aaa');
   if (route?.query.focus === 's-corp-codes') await focusSCorp('code');
   if (route?.query.focus === 'partners') await focusPartners();
+  if (route?.query.focus === 'association') {
+    await nextTick();
+    document
+      .querySelector<HTMLElement>('[data-test=association-card]')
+      ?.scrollIntoView?.({ block: 'start' });
+    await focusAfter('#association-kind');
+  }
 });
 /**
  * tools r146 (Product/UX S4 on r144b): Forms' and Books' "Set the tax
@@ -1820,6 +1832,18 @@ function zoneChange(a: ApproverAction): string {
         :owner="isOwnerSignIn()"
         @saved="load"
       />
+    </Card>
+
+    <!-- ui r186 (issue 104 P6, core r138): an association's kind. -->
+    <Card
+      v-if="association"
+      class="p-4 sm:p-6 space-y-3"
+      data-test="association-card"
+    >
+      <h2 class="font-semibold text-lg">
+        {{ t('settings.association.title') }}
+      </h2>
+      <AssociationCard :association="association" @saved="load" />
     </Card>
 
     <!-- ui r157 (issue 74): card clearing, the owner's switch (on only). -->

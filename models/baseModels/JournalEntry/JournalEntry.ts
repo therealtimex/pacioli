@@ -39,6 +39,10 @@ import {
 } from './foreignCurrency';
 import { updateJournalParties, validateJournalParties } from './journalParty';
 import {
+  assertGrantCommitmentCancel,
+  assertGrantEntryPostable,
+} from 'models/foundation/grants';
+import {
   updateReferencedInvoices,
   validateJournalReferences,
 } from './journalReference';
@@ -171,6 +175,8 @@ export class JournalEntry extends Transactional {
     // A year-end close's checks (agent r216: one function, which
     // discard_draft asks too).
     await assertClosingPostable(this);
+    // #105 105-2a: a grant's entry, checked again with its lines as posted.
+    await assertGrantEntryPostable(this);
   }
 
   async afterSubmit() {
@@ -188,6 +194,9 @@ export class JournalEntry extends Transactional {
     await assertRestrictionCancelAllowed(this);
     // core r100: not while a later VN year start is posted.
     await assertYearStartCancelOrder(this);
+    // #105 105-2a (core-verify r114 S2-2): not a grant's commitment while
+    // its payments or reductions stand.
+    await assertGrantCommitmentCancel(this);
   }
 
   async afterCancel() {

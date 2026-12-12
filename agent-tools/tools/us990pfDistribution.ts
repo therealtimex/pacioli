@@ -28,7 +28,9 @@ import {
   organizationTypeOn,
   PRIVATE_FOUNDATION,
 } from 'models/organizationType';
+import { ModelNameEnum } from 'models/types';
 import { toCents } from 'regional/forms/us990';
+import { storedCalendarDate } from 'utils/dates';
 import {
   Balance,
   DistributionInput,
@@ -56,6 +58,8 @@ const OPENING = '1900';
 const DEBT = '2700';
 const GRANTS = '5500';
 const GRANTS_PAYABLE = '2500';
+/** 105-2a: an earlier year's grant reduced back to income. */
+const GRANTS_WRITTEN_BACK = '4920';
 const PROGRAM = '5000';
 const MANAGEMENT = '6000';
 const DEPRECIATION = '6400';
@@ -225,6 +229,40 @@ export async function distributionOf(
     } else notCounted.push({ account: r.account, amount });
   }
 
+  // verifier-2 r194 S2-1: a reduction to 4920 lowers 2500 but pays nothing.
+  // Per voucher, the part of its debit to 2500 that its credit to 4920
+  // matches.
+  const ledger = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: [
+      'account',
+      'debit',
+      'credit',
+      'referenceType',
+      'referenceName',
+      'date',
+    ],
+    filters: { reverted: false },
+  })) as Record<string, unknown>[];
+  const back = new Map<string, { payable: bigint; income: bigint }>();
+  for (const l of ledger) {
+    const d =
+      l.date instanceof Date
+        ? storedCalendarDate(l.date) ?? ''
+        : String(l.date ?? '').slice(0, 10);
+    if (d < range.fromDate || d > range.toDate) continue;
+    const account = String(l.account);
+    const k = `${String(l.referenceType)}\u0000${String(l.referenceName)}`;
+    const v = back.get(k) ?? { payable: 0n, income: 0n };
+    if (under(account, GRANTS_PAYABLE))
+      v.payable += cents(fyo.pesa(l.debit as number));
+    else if (under(account, GRANTS_WRITTEN_BACK))
+      v.income += cents(fyo.pesa(l.credit as number));
+    back.set(k, v);
+  }
+  let grantsWrittenBack = 0n;
+  for (const v of back.values())
+    grantsWrittenBack += v.payable < v.income ? v.payable : v.income;
+
   // Part XII: last year's figures.
   const prev = await previousYearInBooks(fyo, range.fromDate);
   let opening: DistributionInput['opening'];
@@ -266,6 +304,7 @@ export async function distributionOf(
     tax: toCents(excise.tax),
     grantsExpense,
     grantsPayableChange,
+    grantsWrittenBack,
     expenses,
     payables,
     notCounted,
@@ -287,7 +326,7 @@ export const getForm990pfDistribution: ReadTool = {
   name: 'get_form_990pf_distribution',
   kind: 'read',
   description:
-    "#105 (US private foundations, preview): the minimum distribution, Form 990-PF Parts IX–XII, for a fiscal year, from the books. Part IX: 1a the average of the month-end investment values (get_investment_values; a month without a value is in `missing.months`, never 0), 1b the average monthly cash, 1c other assets and 2 debt for investments (the preparer's figures; 0 when no account has a balance, else undetermined and listed in `recordAt`), 4 = 1.5% of 3, 6 = 5% of 5 (for a short year × days ÷ 365). Part X: the distributable amount, 6 less the excise tax (get_form_990pf_excise_tax). Part XI: qualifying distributions, grants paid (5500 less the change in 2500, the interim basis until the Grant record) and the charitable expenses, on the cash basis by the change in payables; fundraising and other expenses are listed, not counted. Part XII: last year's undistributed income and extra distributions carried in (Pacioli's own answer for last year when it is wholly in the books and a foundation's, else the opening the owner recorded), applied in the form's order; 6f is what to distribute by the end of next year. `decided` false names what is missing; `warnings` (due from 90 days before, late, expiring carryover), `headline` and `reason` in words; `recordAt` points to the approval page's settings, Form 990-PF: figures from your preparer (POST /api/approvals/settings form990pfFigure, the owner's only). Read only. Refused (VALIDATION_ERROR on fiscalYear) before 2025; (BUSINESS_RULE_VIOLATION, FORM_990PF_NOT_A_FOUNDATION_YEAR) for a year the company isn't a private foundation; a part year as the excise tax (EXCISE_PART_YEAR).",
+    "#105 (US private foundations, preview): the minimum distribution, Form 990-PF Parts IX–XII, for a fiscal year, from the books. Part IX: 1a the average of the month-end investment values (get_investment_values; a month without a value is in `missing.months`, never 0), 1b the average monthly cash, 1c other assets and 2 debt for investments (the preparer's figures; 0 when no account has a balance, else undetermined and listed in `recordAt`), 4 = 1.5% of 3, 6 = 5% of 5 (for a short year × days ÷ 365). Part X: the distributable amount, 6 less the excise tax (get_form_990pf_excise_tax). Part XI: qualifying distributions, grants paid (5500 less the change in 2500, less grants reduced back to income, Dr 2500 / Cr 4920: `grantsWrittenBack`) and the charitable expenses, on the cash basis by the change in payables; fundraising and other expenses are listed, not counted. Part XII: last year's undistributed income and extra distributions carried in (Pacioli's own answer for last year when it is wholly in the books and a foundation's, else the opening the owner recorded), applied in the form's order; 6f is what to distribute by the end of next year. `decided` false names what is missing; `warnings` (due from 90 days before, late, expiring carryover), `headline` and `reason` in words; `recordAt` points to the approval page's settings, Form 990-PF: figures from your preparer (POST /api/approvals/settings form990pfFigure, the owner's only). Read only. Refused (VALIDATION_ERROR on fiscalYear) before 2025; (BUSINESS_RULE_VIOLATION, FORM_990PF_NOT_A_FOUNDATION_YEAR) for a year the company isn't a private foundation; a part year as the excise tax (EXCISE_PART_YEAR).",
   input: distributionInput,
   async run(ctx, input) {
     const { fiscalYear } = input as InferShape<typeof distributionInput.shape>;

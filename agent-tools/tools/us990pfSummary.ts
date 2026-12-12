@@ -10,7 +10,9 @@
  * The mapping and the words are regional/forms/us990pfSummary.ts.
  */
 import { companyToday } from 'models/companyTimeZone';
+import { grantsPartXIV, partXIV3bWords } from 'models/foundation/grants';
 import { accountRows, chainOf } from 'models/foundation/valuations';
+import { ModelNameEnum } from 'models/types';
 import { fromCents, toCents } from 'regional/forms/us990';
 import { FORM_990PF_PREVIEW_NOTE } from 'regional/forms/us990pf';
 import { FORM_990PF_FIRST_YEAR } from 'regional/forms/us990pfDistribution';
@@ -33,6 +35,9 @@ import {
   PART_I_LINES,
   PART_II_LINES,
   partXIVWords,
+  unlinkedGrantWords,
+  partXIVTieWords,
+  partXIVLabel,
   summaryHeadline,
   unplacedWords,
 } from 'regional/forms/us990pfSummary';
@@ -45,6 +50,7 @@ import { getTrialBalance } from './trialBalance';
 import { exciseTaxOf } from './us990pf';
 import { distributionOf } from './us990pfDistribution';
 import { csvLine } from './vnReports';
+import { storedCalendarDate } from 'utils/dates';
 
 interface TbRow {
   account: string;
@@ -77,6 +83,70 @@ interface Cell {
     b: bigint | null;
     d: bigint | null;
   }[];
+}
+
+/**
+ * 105-6 Part XIV (Product/UX words-105-2a Q3): the year's grant payments
+ * that no Grant record holds. A voucher pays grants by its debits to 2500
+ * and 5500 less its credits to 2500, 5500 and 4920, when that's above 0:
+ * a commitment (Dr 5500 / Cr 2500) and a reduction (Dr 2500 / Cr 5500 or
+ * 4920) net to 0, a payment from the bank (or any other account) doesn't.
+ * The same reading as Part XI's grants paid. Linked: a Grant's payment entry.
+ */
+async function unlinkedGrantPayments(
+  ctx: ToolContext,
+  rows: Awaited<ReturnType<typeof accountRows>>,
+  range: { fromDate: string; toDate: string }
+) {
+  const { fyo } = ctx;
+  const numberOf = (name: string) =>
+    chainOf(rows, name).map((r) => r.accountNumber ?? '');
+  const isOne = (name: string, ns: string[]) =>
+    numberOf(name).some((n) => ns.includes(n));
+  const ledger = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: [
+      'account',
+      'debit',
+      'credit',
+      'referenceType',
+      'referenceName',
+      'date',
+    ],
+    filters: { reverted: false },
+  })) as Record<string, unknown>[];
+  const linked = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.GrantEntry, {
+        fields: ['journalEntry'],
+        filters: { kind: 'payment' },
+      })) as { journalEntry: string }[]
+    ).map((e) => String(e.journalEntry))
+  );
+  const net = new Map<string, bigint>();
+  for (const l of ledger) {
+    const d =
+      l.date instanceof Date
+        ? storedCalendarDate(l.date) ?? ''
+        : String(l.date ?? '').slice(0, 10);
+    if (d < range.fromDate || d > range.toDate) continue;
+    const account = String(l.account);
+    const k = `${String(l.referenceType)}\u0000${String(l.referenceName)}`;
+    let v = net.get(k) ?? 0n;
+    if (isOne(account, ['2500', '5500'])) v += c(fyo.pesa(l.debit as number));
+    if (isOne(account, ['2500', '5500', '4920']))
+      v -= c(fyo.pesa(l.credit as number));
+    net.set(k, v);
+  }
+  let count = 0;
+  let total = 0n;
+  for (const [k, paid] of net) {
+    const [type, name] = k.split('\u0000');
+    if (paid <= 0n) continue;
+    if (type === ModelNameEnum.JournalEntry && linked.has(name)) continue;
+    count += 1;
+    total += paid;
+  }
+  return { count, total };
 }
 
 export async function form990pfSummaryOf(
@@ -375,6 +445,16 @@ export async function form990pfSummaryOf(
   );
 
   const approvedUnpaid = bal.get('18')?.end ?? 0n;
+  const xiv = await grantsPartXIV(fyo, range.fromDate, range.toDate);
+  const xivRow = (r: typeof xiv.paid[number]) => ({
+    grant: r.grant,
+    recipient: r.recipient,
+    relationship: r.relationship,
+    recipientStatus: r.recipientStatus,
+    purpose: r.purpose,
+    amount: fromCents(toCents(r.amount.round(2).toString())),
+  });
+  const unlinked = await unlinkedGrantPayments(ctx, rows, range);
   const due = dueDate(range.toDate);
   const toDistribute =
     dist.partXII.line6f === null ? 0n : toCents(dist.partXII.line6f);
@@ -450,6 +530,30 @@ export async function form990pfSummaryOf(
       paid: fromCents(grantsPaid),
       approvedNotPaid: fromCents(approvedUnpaid),
       words: partXIVWords(grantsPaid, approvedUnpaid),
+      // 105-2a's Grant record: lines 3a and 3b, each grant with its
+      // recipient, relationship, status and purpose.
+      line3a: xiv.paid.map(xivRow),
+      line3b: xiv.approvedNotPaid.map(xivRow),
+      line3bWords: partXIV3bWords(fiscalYear),
+      tieWords: partXIVTieWords(
+        xiv.paid.reduce(
+          (t, g) => t + toCents(g.amount.round(2).toString()),
+          0n
+        ),
+        unlinked.total,
+        grantsPaid
+      ),
+      unlinked: unlinked.count
+        ? {
+            count: unlinked.count,
+            total: fromCents(unlinked.total),
+            words: unlinkedGrantWords(
+              unlinked.count,
+              fiscalYear,
+              unlinked.total
+            ),
+          }
+        : null,
     },
     notInSummary: NOT_IN_SUMMARY,
   };
@@ -517,6 +621,30 @@ export function form990pfCsv(r: Form990pfSummary): string {
           ])
         )
     ),
+    ...(['line3a', 'line3b'] as const).flatMap((k) =>
+      r.partXIV[k].map((g) =>
+        csvLine([
+          'XIV',
+          k === 'line3a' ? '3a' : '3b',
+          partXIVLabel(g),
+          '',
+          g.amount,
+          g.grant,
+        ])
+      )
+    ),
+    ...(r.partXIV.unlinked
+      ? [
+          csvLine([
+            'XIV',
+            'not linked',
+            "Grant payments with no grant record: your preparer's",
+            '',
+            r.partXIV.unlinked.total,
+            '',
+          ]),
+        ]
+      : []),
     ...(
       [
         ['IX', '1a', r.partsIXtoXII.partIX.line1a],
@@ -559,7 +687,7 @@ export const getForm990pfSummary: ReadTool = {
   name: 'get_form_990pf_summary',
   kind: 'read',
   description:
-    '#105 (US private foundations, preview): the Form 990-PF summary for a fiscal year. Part I by account: column (a) revenue and expenses (income by number: 41xx on 1, 4910 on 3, 4911 on 4, 4941 on 6a, 42xx/43xx/4920/4930 on 11; 4950 unrealized not on Part I; expenses: salaries 5100/6100/7100 on 14, 6200/6500 on 16c, 6600 on 18, 6400 on 19, 5300/6300 on 20, other 5xxx–8xxx on 23, 5500 on 25), column (b) investment income and expenses (get_form_990pf_excise_tax), column (d) the charitable disbursements on the cash basis (get_form_990pf_distribution\'s Part XI), `unplaced` accounts listed for the preparer, and `check` against the trial balance. Part II: book values at the year\'s start and end by line, column (c) for cash and for investments at the recorded year-end value (else empty, with where to record it). Parts IV–V (the excise tax), IX–XII (the minimum distribution), Part XIV\'s grants in total (until the Grant record), `dueDate` and `dueWords`, `notInSummary`. Read only. Refused as get_form_990pf_distribution. "Preview: review with a US preparer. Not a filing." format "csv": the summary in `csv`.',
+    '#105 (US private foundations, preview): the Form 990-PF summary for a fiscal year. Part I by account: column (a) revenue and expenses (income by number: 41xx on 1, 4910 on 3, 4911 on 4, 4941 on 6a, 42xx/43xx/4920/4930 on 11; 4950 unrealized not on Part I; expenses: salaries 5100/6100/7100 on 14, 6200/6500 on 16c, 6600 on 18, 6400 on 19, 5300/6300 on 20, other 5xxx–8xxx on 23, 5500 on 25), column (b) investment income and expenses (get_form_990pf_excise_tax), column (d) the charitable disbursements on the cash basis (get_form_990pf_distribution\'s Part XI), `unplaced` accounts listed for the preparer, and `check` against the trial balance. Part II: book values at the year\'s start and end by line, column (c) for cash and for investments at the recorded year-end value (else empty, with where to record it). Parts IV–V (the excise tax), IX–XII (the minimum distribution), Part XIV: the totals from the books, `line3a` (each Grant record\'s payments in the year) and `line3b` (each grant approved in the year with what\'s left at its end), each with the recipient, relationship, status and purpose, and `unlinked` (grant payments no Grant record holds, for the preparer to list), `dueDate` and `dueWords`, `notInSummary`. Read only. Refused as get_form_990pf_distribution. "Preview: review with a US preparer. Not a filing." format "csv": the summary in `csv`.',
   input: summaryInput,
   async run(ctx, input) {
     const args = input as InferShape<typeof summaryInput.shape>;

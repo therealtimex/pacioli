@@ -134,6 +134,8 @@ import CooperativeCharter from './app/cooperative/CooperativeCharter.json';
 import CooperativeFund from './app/cooperative/CooperativeFund.json';
 import CooperativeMember from './app/cooperative/CooperativeMember.json';
 import CooperativeSettings from './app/cooperative/CooperativeSettings.json';
+import Grant from './app/foundation/Grant.json';
+import GrantEntry from './app/foundation/GrantEntry.json';
 import DonorRestriction from './app/DonorRestriction.json';
 import Project from './app/Project.json';
 import ContributionBenefit from './app/ContributionBenefit.json';
@@ -323,6 +325,8 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   CooperativeFund as Schema,
   CooperativeMember as Schema,
   CooperativeSettings as Schema,
+  Grant as Schema,
+  GrantEntry as Schema,
   DonorRestriction as Schema,
   Project as Schema,
   ContributionBenefit as Schema,

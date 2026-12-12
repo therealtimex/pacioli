@@ -16,6 +16,7 @@ import {
 import type { StockLine } from './stock';
 import type { CloseApproval, OtherEntry, VnCloseFacts } from './vnClose';
 import type { DistributionCheck } from './distributionChecks';
+import type { VatWrongSideMark } from './vatSide';
 import type {
   DocumentFacts,
   Overview,
@@ -340,6 +341,11 @@ export interface Approval {
    * the code and the server's English clause ("since it was drafted, …").
    */
   closingStale?: ClosingStale;
+  /**
+   * core2 r183: an older Vietnamese draft on the other side's VAT template
+   * (lib/vatSide.ts): approving is refused; the status stays as it was.
+   */
+  vatWrongSide?: VatWrongSideMark;
   /** core2 r169 (#90 P5): a release's page: what it does, read live. */
   restrictionRelease?: RestrictionReleaseFacts;
   /** issue 104 P2 (core2 r178): a transfer between an association's funds. */
@@ -830,6 +836,8 @@ export function approvalApproveBlockers(a: Approval): string[] {
     out.push('block.pricingDrift');
   // core r125 (issue 118): approving is refused while the close is out of date.
   if (a.status === 'pending' && a.closingStale) out.push('block.closingStale');
+  // core2 r183: approving is refused while a line is on the other side.
+  if (a.status === 'pending' && a.vatWrongSide) out.push('block.vatWrongSide');
   if (a.status === 'pending' && a.postsToDisabled?.length)
     out.push('block.postsToDisabled');
   if (approvalImbalance(a)) out.push('block.unbalancedDoc');
@@ -996,6 +1004,8 @@ export function approvalRow(a: Approval): ListRow {
   const flags: string[] = [];
   if (approvalImbalance(a)) flags.push('flag.unbalancedDocs');
   if (a.snapshotValid === false) flags.push('flag.integrity');
+  // core2 r183 (Product/UX's S4): marked in the list, as a stale close is.
+  if (a.vatWrongSide) flags.push('flag.vatWrongSide');
   return {
     id: a.id,
     kind: 'single',

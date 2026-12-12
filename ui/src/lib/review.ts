@@ -81,6 +81,11 @@ export function postingWords(
     documents: number;
     effectiveStatus: string;
     draftedBy?: string | null;
+    /**
+     * ui r187 (Product/UX S3): approved, but a line is on the other side's
+     * VAT template, so it can't post (said in the page's alert).
+     */
+    cantPost?: boolean;
   }
 ): string {
   if (r.batch && r.posted > 0)
@@ -94,6 +99,7 @@ export function postingWords(
   if (!r.batch && r.posted > 0) return t(done);
   if (r.draftedBy) return '';
   if (r.effectiveStatus !== 'approved') return '';
+  if (r.cantPost) return t('vatSide.cantPost');
   return t(next);
 }
 

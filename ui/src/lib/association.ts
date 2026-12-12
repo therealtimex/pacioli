@@ -1,0 +1,376 @@
+/**
+ * ui r186 (issue 104 P6, on core r138; Product/UX words-r186 and r186b):
+ * a homeowners' or condo association's pages: its statements by fund, its
+ * units and unit owners, a unit's ledger, the kind of association.
+ *
+ * The server sends English row labels; the page words each row from its
+ * place in the answer (a total, the excess, a fund-balance line by the
+ * core's FUND_WORDS, an interfund line by its "Due from / Due to" form),
+ * never from translating its text. Every other row is an account, named
+ * as stored.
+ */
+import { ApiError } from './api';
+import { toUnits, unitsToString } from './money';
+import type { CompanyView } from './views';
+import type {
+  FundBalanceSheetAnswer,
+  FundProfitAndLossAnswer,
+  FundStatementLine,
+  PropertyUnitsAnswer,
+  PropertyUnitView,
+  UnitLedgerAnswer,
+  UnitLedgerTieView,
+  UnitLedgerViewLine,
+} from '../../../agent-tools/viewTypes';
+
+export type {
+  FundBalanceSheetAnswer,
+  FundProfitAndLossAnswer,
+  FundStatementLine,
+  PropertyUnitsAnswer,
+  PropertyUnitView,
+  UnitLedgerAnswer,
+  UnitLedgerTieView,
+  UnitLedgerViewLine,
+};
+
+type T = (key: string, params?: Record<string, string | number>) => string;
+
+/** A company on the homeowners' association pack. */
+export const isAssociation = (c: CompanyView | null | undefined) =>
+  c?.reportingPack === 'us-hoa';
+
+/** Whether a statement's answer is by fund (core r138). */
+export const isByFund = (
+  a: unknown
+): a is FundProfitAndLossAnswer | FundBalanceSheetAnswer =>
+  !!a && (a as { groupBy?: unknown }).groupBy === 'fund';
+
+/**
+ * The core's words for the changes in fund balances (models/fund
+ * fundStatements.ts FUND_WORDS; a ui spec pins them for parity), to the
+ * page's keys.
+ */
+export const FUND_ROW_KEYS: Record<string, string> = {
+  'Excess (deficit) of revenues over expenses': 'fundStmt.excess',
+  'Fund balance at start': 'fundStmt.start',
+  'Transfers in (out)': 'fundStmt.transfers',
+  'Other changes in fund balances': 'fundStmt.otherChanges',
+  'Fund balance at end': 'fundStmt.end',
+};
+
+/**
+ * The core's last column is its total ("Total", FUND_WORDS.total; core r138
+ * statements.ts `[...p.columns, FUND_WORDS.total]`): the page heads that
+ * column in the reader's words itself (verifier-2 r160 S2-1).
+ */
+export const FUND_TOTAL_COLUMN = 'Total';
+
+/** The funds, as stored, in the answer's order: its columns but the total. */
+export function fundsOf(a: { columns: string[] }): string[] {
+  const c = a.columns;
+  return c.length && c[c.length - 1] === FUND_TOTAL_COLUMN ? c.slice(0, -1) : c;
+}
+
+/** A row of a statement by fund, its words already chosen. */
+export interface FundRow {
+  kind: 'heading' | 'account' | 'total' | 'result';
+  label: string;
+  /** The account behind it, when it is one. */
+  account?: string;
+  /** One per fund, then the total; none on a heading. */
+  values: string[];
+}
+
+const lower = (name: string) => name.charAt(0).toLowerCase() + name.slice(1);
+
+/**
+ * A line's words: an interfund line ("Due from reserve fund") by the fund
+ * it names, from the statement's columns (en lower-cases it, as the
+ * server does); a fund-balance line by its key; an account as stored.
+ */
+export function fundLineLabel(
+  l: FundStatementLine,
+  columns: string[],
+  t: T,
+  lang: string
+): string {
+  const due = /^Due (from|to) (.+)$/.exec(l.label);
+  if (due && l.account && l.account !== l.label) {
+    const fund = columns.find((c) => lower(c) === due[2] || c === due[2]);
+    if (fund)
+      return t(due[1] === 'from' ? 'fundStmt.dueFrom' : 'fundStmt.dueTo', {
+        fund: lang === 'en' ? lower(fund) : fund,
+      });
+  }
+  const key = FUND_ROW_KEYS[l.label];
+  if (key && !l.account) return t(key);
+  return l.account ?? l.label;
+}
+
+const valuesOf = (l: FundStatementLine) => [...l.amounts, l.total];
+
+/** The statement of revenues, expenses and changes in fund balances. */
+export function fundActivityRows(
+  a: FundProfitAndLossAnswer,
+  t: T,
+  lang: string
+): FundRow[] {
+  const line = (l: FundStatementLine, kind: FundRow['kind']): FundRow => ({
+    kind,
+    label: fundLineLabel(l, fundsOf(a), t, lang),
+    ...(l.account ? { account: l.account } : {}),
+    values: valuesOf(l),
+  });
+  const heading = (key: string): FundRow => ({
+    kind: 'heading',
+    label: t(key),
+    values: [],
+  });
+  return [
+    heading('fundStmt.revenues'),
+    ...a.revenues.map((l) => line(l, 'account')),
+    { ...line(a.totalRevenues, 'total'), label: t('fundStmt.totalRevenues') },
+    heading('fundStmt.expenses'),
+    ...a.expenses.map((l) => line(l, 'account')),
+    { ...line(a.totalExpenses, 'total'), label: t('fundStmt.totalExpenses') },
+    { ...line(a.excess, 'result'), label: t('fundStmt.excess') },
+    heading('fundStmt.changes'),
+    ...a.changesInFundBalances.map((l) =>
+      line(l, FUND_ROW_KEYS[l.label] === 'fundStmt.end' ? 'result' : 'account')
+    ),
+  ];
+}
+
+/** The balance sheet by fund. */
+export function fundPositionRows(
+  b: FundBalanceSheetAnswer,
+  t: T,
+  lang: string
+): FundRow[] {
+  const line = (l: FundStatementLine, kind: FundRow['kind']): FundRow => ({
+    kind,
+    label: fundLineLabel(l, fundsOf(b), t, lang),
+    ...(l.account ? { account: l.account } : {}),
+    values: valuesOf(l),
+  });
+  const heading = (key: string): FundRow => ({
+    kind: 'heading',
+    label: t(key),
+    values: [],
+  });
+  return [
+    heading('fundStmt.assets'),
+    ...b.assets.map((l) => line(l, 'account')),
+    { ...line(b.totalAssets, 'total'), label: t('fundStmt.totalAssets') },
+    heading('fundStmt.liabilities'),
+    ...b.liabilities.map((l) => line(l, 'account')),
+    {
+      ...line(b.totalLiabilities, 'total'),
+      label: t('fundStmt.totalLiabilities'),
+    },
+    // Product/UX words-r186 Q1: the balance sheet's own last row.
+    { ...line(b.fundBalances, 'result'), label: t('fundStmt.fundBalances') },
+  ];
+}
+
+/**
+ * Product/UX r186 S3 (S18): a balance sheet by fund that doesn't balance
+ * names the first fund whose assets less liabilities isn't its fund
+ * balance, with both figures; "at least one fund" only when no column
+ * shows it (an answer without the figures). '' when it balances.
+ */
+export function notBalancedWords(
+  b: FundBalanceSheetAnswer,
+  t: T,
+  money: (v: string) => string,
+  lang: string
+): string {
+  if (b.balanced) return '';
+  // A missing figure is not 0 (toUnits reads '' as 0): the page can't tell.
+  const at = (l: FundStatementLine, i: number) =>
+    l.amounts[i] === undefined || l.amounts[i] === null
+      ? null
+      : toUnits(l.amounts[i]);
+  const funds = fundsOf(b);
+  for (let i = 0; i < funds.length; i++) {
+    const assets = at(b.totalAssets, i);
+    const liabilities = at(b.totalLiabilities, i);
+    const balance = at(b.fundBalances, i);
+    if (assets === null || liabilities === null || balance === null) break;
+    const net = assets - liabilities;
+    if (net !== balance)
+      return t('fundStmt.notBalancedFund', {
+        // In a sentence: en lower-cases it, as Due from / Due to.
+        fund: lang === 'en' ? lower(funds[i]) : funds[i],
+        net: money(unitsToString(net)),
+        balance: money(b.fundBalances.amounts[i]),
+      });
+  }
+  return t('fundStmt.notBalanced');
+}
+
+/* ------------------------------------------------------------------ */
+/* Units                                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The home column's heading by the kind of association (U5–U7): a
+ * condominium counts units used as homes, a residential association lots
+ * zoned residential; none chosen yet, what the column counts toward.
+ */
+export const homeColumnKey = (kind: PropertyUnitsAnswer['associationKind']) =>
+  `propUnits.col.home.${kind ?? 'none'}`;
+
+/** A residential association measures lots, not area: no Area column. */
+export const showsArea = (kind: PropertyUnitsAnswer['associationKind']) =>
+  kind !== 'residential';
+
+/**
+ * Product/UX r186 S4 (U10): the shares' total, said only when shares are
+ * used and they don't add up to 100; null otherwise.
+ */
+export function sharesTotalOff(p: PropertyUnitsAnswer): string | null {
+  if (!p.units.some((u) => u.share !== null && u.share !== '')) return null;
+  const total = toUnits(p.sharesTotal);
+  return total === null || total === toUnits('100') ? null : p.sharesTotal;
+}
+
+/**
+ * Product/UX r186 Q3: a share is from 0 to 100 with at most 4 decimal
+ * places (the core's SHARE_OUT_OF_RANGE). Said at the field, never
+ * rounded. '' (no share) is fine.
+ */
+export function shareOk(v: string): boolean {
+  const s = v.trim();
+  if (!s) return true;
+  if (!/^\d+(\.\d{1,4})?$/.test(s)) return false;
+  return Number(s) <= 100;
+}
+
+/** An area: a plain positive number, or empty. */
+export const areaOk = (v: string) =>
+  !v.trim() || /^\d+(\.\d+)?$/.test(v.trim());
+
+/** Which owner a unit has from a day (its `unitOwners`), if any. */
+export const ownerFrom = (u: PropertyUnitView | undefined, date: string) =>
+  u?.unitOwners.find((o) => o.fromDate === date)?.party ?? null;
+
+/** Where a unit refusal is said, and its words. */
+export interface UnitRefusal {
+  field: 'name' | 'share' | 'party' | 'from' | 'unit' | null;
+  words: string;
+}
+
+/**
+ * The owner's two forms' refusals in the session's words, at their field;
+ * null for another error (shown as it comes). `form` is the add form or
+ * the change-of-owner form; `asked` what was sent.
+ */
+export function unitRefusal(
+  err: unknown,
+  form: 'add' | 'owner',
+  asked: { unit: string; party?: string; date?: string },
+  t: T,
+  units: PropertyUnitView[]
+): UnitRefusal | null {
+  if (!(err instanceof ApiError)) return null;
+  const d = (err.details ?? {}) as Record<string, unknown>;
+  const reason = typeof d.reason === 'string' ? d.reason : '';
+  const field = typeof d.field === 'string' ? d.field : '';
+  if (reason === 'NOT_AN_ASSOCIATION')
+    return { field: null, words: t('propUnits.refused.notAssociation') };
+  if (reason === 'SHARE_OUT_OF_RANGE')
+    return { field: 'share', words: t('propUnits.refused.share') };
+  if (reason === 'OWNERS_OUT_OF_ORDER') {
+    const a = ownerFrom(
+      units.find((u) => u.name === asked.unit),
+      asked.date ?? ''
+    );
+    return a
+      ? {
+          field: 'from',
+          words: t('propUnits.refused.ownersOutOfOrder', {
+            unit: asked.unit,
+            date: asked.date ?? '',
+            owner: a,
+          }),
+        }
+      : null;
+  }
+  if (err.code === 'CONFLICT' && field === 'name')
+    return {
+      field: 'name',
+      words: t('propUnits.add.exists', { unit: asked.unit }),
+    };
+  if (field === 'unitOwner.party' || (form === 'owner' && field === 'party'))
+    return {
+      field: 'party',
+      words: t(
+        form === 'add'
+          ? 'propUnits.refused.noPartyAdd'
+          : 'propUnits.refused.noParty',
+        { party: asked.party ?? '' }
+      ),
+    };
+  if (err.code === 'NOT_FOUND' && field === 'unit')
+    return {
+      field: 'unit',
+      words: t('propUnits.refused.noUnit', { unit: asked.unit }),
+    };
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* A unit's ledger                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A ledger line's unit owner with the dates of their ownership (Product/UX
+ * words-p3a A4): "until" when it ended, "from" when it started after the
+ * unit's first owner, else the name.
+ */
+export function ownerWords(l: UnitLedgerViewLine, t: T): string {
+  if (l.unitOwnerUntil)
+    return t('propUnits.ownerUntil', {
+      name: l.unitOwner,
+      date: l.unitOwnerUntil,
+    });
+  if (l.unitOwnerFrom)
+    return t('propUnits.ownerFrom', {
+      name: l.unitOwner,
+      date: l.unitOwnerFrom,
+    });
+  return l.unitOwner;
+}
+
+/**
+ * The tie of the units' outstanding to the receivable account (L5/L6),
+ * worded from its figures, never from `words` (which says "=" even when
+ * it doesn't tie): tied, the sum; not, the sum, the balance and the
+ * difference, the ask to the agent (Product/UX r186 Q4).
+ */
+export function tieWords(
+  x: UnitLedgerTieView,
+  t: T,
+  money: (v: string) => string
+): string {
+  const params = {
+    units: money(x.unitsOutstanding),
+    noUnit: money(x.noUnitOutstanding),
+    unapplied: money(x.unappliedReceipts),
+    balance: money(x.balance),
+    account: x.account,
+  };
+  if (x.ties) return t('unitLedger.tie', params);
+  const sum =
+    (toUnits(x.unitsOutstanding) ?? 0n) +
+    (toUnits(x.noUnitOutstanding) ?? 0n) -
+    (toUnits(x.unappliedReceipts) ?? 0n);
+  const diff = (toUnits(x.balance) ?? 0n) - sum;
+  return t('unitLedger.tieOff', {
+    ...params,
+    sum: money(unitsToString(sum)),
+    diff: money(unitsToString(diff < 0n ? -diff : diff)),
+  });
+}
