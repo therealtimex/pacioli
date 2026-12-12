@@ -17,7 +17,7 @@ import test from 'tape';
 import { ApiError, createApi } from '../src/lib/api';
 import { TABLES, translate, translateCount } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
-import { allNodes, mountPage, settle, textOf } from './sfc';
+import { allNodes, mountPage, settle, textOf, waitFor } from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -336,7 +336,7 @@ const activeTab = (m: Page) =>
     .filter((n) => n.props.role === 'tab' && n.props['aria-selected'] === true)
     .map((n) => String(n.props['data-tab']));
 async function until(ok: () => boolean) {
-  for (let i = 0; i < 50 && !ok(); i++) await settle(2);
+  await waitFor(() => ok());
 }
 
 test('task 70: Waiting for you opens first, oldest first; a row says what, how much, who, when, and the agent’s note', async (t) => {

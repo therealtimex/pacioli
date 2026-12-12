@@ -47,7 +47,14 @@ import {
 import type { Credential, CredentialRead } from '../src/lib/credentials';
 import fs from 'fs';
 import { WAITING_JOURNAL } from '../gallery/sample/inbox';
-import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
+import {
+  allNodes,
+  forgetCompiled,
+  mountPage,
+  settle,
+  textOf,
+  waitFor,
+} from './sfc';
 import type { TestNode } from './sfc';
 
 const src = path.resolve(__dirname, '../src');
@@ -840,8 +847,7 @@ test('#95: a viewer reads: no decide, post, new or print; the banner', async (t)
           ),
       }),
     });
-    for (let i = 0; i < 20 && !flat(page.root).includes('SINV-1001'); i++)
-      await settle(2);
+    await waitFor(() => flat(page.root).includes('SINV-1001'));
     const n = page.byTest('print').length;
     page.unmount();
     return n;
@@ -1293,8 +1299,7 @@ test('#95 P2: an agent’s request says whom it was drafted for', async (t) => {
           view: async () => ({}),
         }),
       });
-      for (let i = 0; i < 40 && !flat(page.root).includes('JV-1007'); i++)
-        await settle(2);
+      await waitFor(() => flat(page.root).includes('JV-1007'));
       const n = page.one('drafted-for');
       const out = n ? [n.props['data-for'], flat(n)] : null;
       page.unmount();
@@ -1338,8 +1343,7 @@ test('#95 P2: an agent’s request says whom it was drafted for', async (t) => {
           view: async () => ({}),
         }),
       });
-      for (let i = 0; i < 40 && !flat(page.root).includes('JV-1007'); i++)
-        await settle(2);
+      await waitFor(() => flat(page.root).includes('JV-1007'));
       t.ok(flat(page.root).includes('JV-1007'), 'the older request shows');
       t.equal(
         page.byTest('drafted-for').length,
@@ -1551,8 +1555,7 @@ test('#95 P2: Sign-ins says whom the agent drafts for, and warns when unsaid', a
     route: '/settings/sign-ins',
     mocks: mocks(credentialsApi({ requireSecond: true, draftsFor: 'absent' })),
   });
-  for (let i = 0; i < 40 && !older.byTest('credentials-owner-name').length; i++)
-    await settle(2);
+  await waitFor(() => older.byTest('credentials-owner-name').length > 0);
   t.ok(older.byTest('credentials-owner-name').length, 'the page shows');
   t.equal(
     older.byTest('credentials-drafts-for').length,
