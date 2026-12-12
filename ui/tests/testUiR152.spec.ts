@@ -609,7 +609,16 @@ test('ui r152 5: line 13’s notes read the same on the sheet and in the CSV (Pr
     },
     {
       code: 'f940_earlier_year_first',
-      params: { year: '2025', shortfall: '12.00', took: '360.00' },
+      // core r111's params (ui r185: the three sentences need them all).
+      params: {
+        year: 2025,
+        form: '432.00',
+        shortfall: '12.00',
+        paid: '0.00',
+        due: '2026-01-31',
+        took: '360.00',
+        rest: '0.00',
+      },
     },
   ];
   const year = {
@@ -630,7 +639,11 @@ test('ui r152 5: line 13’s notes read the same on the sheet and in the CSV (Pr
     const sheet = py.codedNoteWords(
       { place: 'line13', code: c.code, params: c.params as Any, text: '' },
       (k, v) => fillIn(en[k], v),
-      { money: (v) => String(v), rate: (r) => r }
+      {
+        money: (v) => String(v),
+        rate: (r) => r,
+        form: { year: year.form940.year, from: year.form940.from },
+      }
     );
     t.ok(
       sheet && line13.includes(sheet),

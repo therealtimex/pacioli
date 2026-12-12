@@ -192,6 +192,29 @@ test('task 99 1: the helpers: the year, the 1099 totals, the refusals, who sees 
     ['scheduleC.refused.notSoleProprietor', 'scheduleC.refused.year', null],
     'the two refusals in words; anything else an error'
   );
+  // ui r185 (sweep 470(2), words-r185 W3): off the US, the country is why.
+  const typeRefusal = (details: Record<string, unknown>) =>
+    l.scheduleCRefusalKey(
+      new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'x', {
+        reason: 'SCHEDULE_C_NOT_A_SOLE_PROPRIETOR',
+        ...details,
+      })
+    );
+  t.deepEqual(
+    [
+      typeRefusal({ organizationType: 'tt133', countryCode: 'vn' }),
+      typeRefusal({ organizationType: null, countryCode: null }),
+      typeRefusal({ organizationType: 'c-corp', countryCode: 'us' }),
+      typeRefusal({ organizationType: 'c-corp' }),
+    ],
+    [
+      'scheduleC.refused.notUs',
+      'scheduleC.refused.notUs',
+      'scheduleC.refused.notSoleProprietor',
+      'scheduleC.refused.notSoleProprietor',
+    ],
+    'off the US (or no country): not a US company; in the US, or an older answer: the type'
+  );
   t.deepEqual(
     [
       l.isSoleProprietor({

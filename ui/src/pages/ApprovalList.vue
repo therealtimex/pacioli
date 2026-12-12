@@ -609,16 +609,20 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                 >
                 ·
               </span>
+              <!-- ui r185 (the bookkeeper's v0.4.16 check): the space
+                   before the zone ends the time's own text node ("06:54 "),
+                   so the accessibility tree keeps it; a text node of a lone
+                   space was read as "06:54(Ho Chi Minh)". The break between
+                   them stays: row-asked wraps. -->
               <span data-test="row-asked"
                 >{{ askedWords }}
-                <span class="whitespace-nowrap" data-test="row-asked-at">{{
-                  whenParts(r.requestedAt).time
-                }}</span
-                ><template v-if="whenParts(r.requestedAt).zone"
-                  >{{ ' '
-                  }}<span class="whitespace-nowrap" data-test="row-zone">{{
-                    whenParts(r.requestedAt).zone
-                  }}</span></template
+                <span class="whitespace-nowrap" data-test="row-asked-at"
+                  >{{ whenParts(r.requestedAt).time }}{{ ' ' }}</span
+                ><span
+                  v-if="whenParts(r.requestedAt).zone"
+                  class="whitespace-nowrap"
+                  data-test="row-zone"
+                  >{{ whenParts(r.requestedAt).zone }}</span
                 ><!-- v3 (Product/UX S4 on v2): the age after the time, in
                      every language. --><template v-if="ageOf(r)">
                   ·
@@ -645,6 +649,10 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                 class="text-sm text-text-muted"
                 data-test="row-decided-by"
                 >{{ decidedBy(r)!.words
+
+
+
+
 
 
 

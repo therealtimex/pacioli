@@ -204,7 +204,13 @@ test('ui r156b 1: each check in the session’s words from its figures; the tool
           code: 'E002',
           wages: '<52000.00>',
         }),
-        T('distChecks.wages.noCode', { year: 2026, party: 'Blake Sample' }),
+        // ui r185 (Product/UX r156b S4 2): Settings' card named, a link on
+        // the page.
+        T('distChecks.wages.noCodeLinked', {
+          year: 2026,
+          party: 'Blake Sample',
+          card: T('distChecks.wages.cardLink'),
+        }),
         T('distChecks.wages.unread', {
           year: 2026,
           party: 'Blake Sample',
@@ -671,11 +677,75 @@ test('ui r156b 3: the approval page: "For your tax preparer" under the ledger ro
   t.end();
 });
 
+test('ui r185 (Product/UX r156b S4 1 and 2): “this one included” only on the receiver’s row; no payroll code: Settings’ S corporation card, linked', async (t) => {
+  const noCode: DistributionCheck = {
+    ...WAGES_NO_PAYROLL,
+    status: 'unknown',
+    details: {
+      year: 2026,
+      shareholders: [{ party: 'Blake Sample', payrollCode: null, wages: null }],
+      toState: { setting: 'shareholderPayrollCode', party: 'Blake Sample' },
+    },
+  };
+  for (const lang of LANGS) {
+    const m = words(lang);
+    const T = tr(lang);
+    const page = await approvalPage(
+      distribution({ distributionChecks: [PROPORTION, noCode] }),
+      lang
+    );
+    try {
+      const box = page.one('distribution-checks');
+      t.deepEqual(
+        within(box, 'distribution-check-share').map((r) => [
+          flat(within(r, 'share-party')[0]),
+          flat(allNodes(r).find((n) => n.tag === 'dt')),
+        ]),
+        [
+          ['Avery Sample', m['distChecks.proportion.others']],
+          ['Blake Sample', m['distChecks.proportion.distributions']],
+        ],
+        `${lang}: the receiver’s row counts this one; the other’s doesn’t`
+      );
+      const wages = within(box, 'distribution-check').find(
+        (n) => n.props['data-check'] === 'wages'
+      );
+      const link = within(wages, 'distribution-check-settings')[0];
+      t.deepEqual(
+        [
+          flat(within(wages, 'distribution-check-words')[0]),
+          flat(link),
+          link
+            ? [link, ...allNodes(link)].find((x) => x.props.href)?.props.href
+            : null,
+        ],
+        [
+          T('distChecks.wages.noCodeLinked', {
+            year: 2026,
+            party: 'Blake Sample',
+            card: m['distChecks.wages.cardLink'],
+          }),
+          m['distChecks.wages.cardLink'],
+          '/settings?focus=s-corp-codes',
+        ],
+        `${lang}: the words whole; the card a link to it`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('ui r156b 4: every new word in en, vi and pl, with the same placeholders', (t) => {
   const keys = Object.keys(words('en')).filter((k) =>
     k.startsWith('distChecks.')
   );
-  t.equal(keys.length, 30, 'thirty words (ui r156c: +1, unattributed)');
+  t.equal(
+    keys.length,
+    32,
+    'thirty-two words (ui r156c: +1, unattributed; ui r185: +3, −1)'
+  );
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);

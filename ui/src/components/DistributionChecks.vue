@@ -6,6 +6,7 @@
  * proportion to shares, the shareholder's wages, the AAA. "For your
  * preparer": they stop nothing and are not part of what is signed.
  */
+import { computed } from 'vue';
 import { session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { formatAmount } from '../lib/money';
@@ -15,6 +16,7 @@ import {
   checkWords,
   percent2,
   proportionRows,
+  receiverOf,
   sourceWords,
   statusOf,
 } from '../lib/distributionChecks';
@@ -31,6 +33,25 @@ const shown = () => ({
   lang: session.lang,
 });
 
+/** ui r185: whose row says "this one included". */
+const receiver = computed(() => receiverOf(props.checks));
+/**
+ * ui r185 (Product/UX r156b S4 2): the wages note's "the S corporation card
+ * in Settings" as a link to it; null for any other words.
+ */
+function linkedWords(c: DistributionCheck) {
+  if (c.check !== 'wages') return null;
+  const words = checkWords(c, t, shown());
+  const link = t('distChecks.wages.cardLink');
+  const i = words.indexOf(link);
+  if (i < 0) return null;
+  // As parts (BatchDetail's way out): the words exactly as written.
+  return [
+    { text: words.slice(0, i), link: false },
+    { text: link, link: true },
+    { text: words.slice(i + link.length), link: false },
+  ];
+}
 const VARIANT = {
   listed: 'warning',
   clear: 'success',
@@ -86,7 +107,18 @@ function points(p: string) {
           >
         </p>
         <p class="break-words" data-test="distribution-check-words">
-          {{ checkWords(c, t, shown()) }}
+          <template v-if="linkedWords(c)"
+            ><template v-for="(p, i) in linkedWords(c)!" :key="i"
+              ><router-link
+                v-if="p.link"
+                :to="{ name: 'settings', query: { focus: 's-corp-codes' } }"
+                class="link"
+                data-test="distribution-check-settings"
+                >{{ p.text }}</router-link
+              ><template v-else>{{ p.text }}</template></template
+            ></template
+          >
+          <template v-else>{{ checkWords(c, t, shown()) }}</template>
         </p>
         <!-- One block per shareholder, its figures as a list: no table to
              scroll sideways at 390 px. -->
@@ -106,8 +138,14 @@ function points(p: string) {
             </p>
             <dl class="share-figures text-sm tnum">
               <div>
+                <!-- ui r185 (Product/UX r156b S4 1): "this one included"
+                     only on the receiver's row. -->
                 <dt class="text-text-muted">
-                  {{ t('distChecks.proportion.distributions') }}
+                  {{
+                    r.party === receiver
+                      ? t('distChecks.proportion.distributions')
+                      : t('distChecks.proportion.others')
+                  }}
                 </dt>
                 <dd data-test="share-distributions">
                   {{ amt(r.distributions, props.currency) }}

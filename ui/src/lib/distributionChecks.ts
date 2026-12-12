@@ -129,7 +129,13 @@ export function checkWords(c: DistributionCheck, t: T, s: Shown): string {
     if (status === 'listed' && d.noPayroll === true)
       return t('distChecks.wages.noPayroll', { year, party });
     if (status === 'unknown' && d.toState)
-      return t('distChecks.wages.noCode', { year, party });
+      // ui r185 (Product/UX r156b S4 2): "the S corporation card in
+      // Settings" is a link (the component finds cardLink's words).
+      return t('distChecks.wages.noCodeLinked', {
+        year,
+        party,
+        card: t('distChecks.wages.cardLink'),
+      });
     if (!code) return c.words;
     if (status === 'unknown')
       return t('distChecks.wages.unread', { year, party, code });
@@ -180,4 +186,19 @@ export function sourceWords(c: DistributionCheck, t: T): string {
 /** The wages caution goes under a wages check that isn't clear. */
 export function cautionFor(c: DistributionCheck): boolean {
   return c.check === 'wages' && statusOf(c) !== 'clear';
+}
+
+/**
+ * ui r185: the receiving shareholder: the wages check's first shareholder
+ * (the one this distribution goes to), null without one.
+ */
+export function receiverOf(
+  checks: readonly DistributionCheck[]
+): string | null {
+  const w = checks.find((c) => c.check === 'wages');
+  const d = (w?.details ?? {}) as Record<string, unknown>;
+  const row = Array.isArray(d.shareholders)
+    ? (d.shareholders[0] as Record<string, unknown> | undefined)
+    : undefined;
+  return typeof row?.party === 'string' && row.party ? row.party : null;
 }

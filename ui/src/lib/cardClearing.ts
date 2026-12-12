@@ -45,7 +45,7 @@ export interface Clearing {
   days: ClearingDay[];
   oldestWaiting: string | null;
   oldestWaitingDays: number | null;
-  draftPayouts: { name: string; date: string; gross: string }[];
+  draftPayouts: DraftPayout[];
   availableForPayout: string;
 }
 export interface CardClearingView {
@@ -230,9 +230,19 @@ export function cardRefusal(
   const reason = str('reason');
   if (reason === 'PAYOUT_ABOVE_CLEARING') {
     const drafted = (toUnits(str('drafted')) ?? 0n) > 0n;
+    // ui r185 (sweep 481; Product/UX words-r185 W4c): the lowest isn't
+    // said when it is the balance; nor the available amount when that is
+    // the balance too.
+    const same = (a: string, b: string) =>
+      toUnits(str(a)) !== null && toUnits(str(a)) === toUnits(str(b));
+    const flat = same('lowest', 'balance');
     return t(
       drafted
-        ? 'cardClearing.refused.aboveClearingDrafted'
+        ? flat
+          ? 'cardClearing.refused.aboveClearingDraftedFlat'
+          : 'cardClearing.refused.aboveClearingDrafted'
+        : flat && same('available', 'balance')
+        ? 'cardClearing.refused.aboveClearingFlat'
         : 'cardClearing.refused.aboveClearing',
       {
         gross: money(str('gross')),
@@ -270,5 +280,41 @@ export function cardRefusal(
     return t('cardClearing.refused.tillOpen', { session: str('session') });
   if (ACCOUNT_REASONS[reason])
     return t(ACCOUNT_REASONS[reason], { account: str('account') });
+  return null;
+}
+
+/**
+ * A drafted payout (agent r200); agent r208 (verifier-2 r119 S3-1): its
+ * latest approval to post it, `effectiveStatus` as it reads now; null:
+ * never asked.
+ */
+export interface DraftPayout {
+  name: string;
+  date: string;
+  gross: string;
+  approval?: { id: string; status: string; effectiveStatus: string } | null;
+}
+
+/**
+ * ui r185 (words-r185 W4d/W4e; Product/UX S3): a drafted payout's next
+ * step, from its approval: waiting; approved and drafted on the page
+ * (`byPage` true): post it from its page; approved and the agent's: the
+ * agent posts it next; rejected: said. null: never asked, another status,
+ * or approved and not yet known whose (the page reads it).
+ */
+export function payoutStep(
+  p: DraftPayout,
+  byPage: boolean | undefined
+): string | null {
+  const a = p.approval;
+  if (!a) return null;
+  if (a.effectiveStatus === 'pending') return 'cardClearing.payout.waiting';
+  if (a.effectiveStatus === 'approved')
+    return byPage === undefined
+      ? null
+      : byPage
+      ? 'cardClearing.payout.approved'
+      : 'settle.waitingApproved';
+  if (a.effectiveStatus === 'rejected') return 'settle.waitingRejected';
   return null;
 }
