@@ -106,7 +106,7 @@ export interface BankCsvMapping {
   description?: CsvColumn;
   reference?: CsvColumn;
   dateFormat?: DateFormat;
-  /** '.' (default) or ','. Thousands separators (space, ', ', '.') are dropped. */
+  /** '.' (default) or ','. Thousands groups must have three digits. */
   decimalSeparator?: '.' | ',';
   delimiter?: string;
   /** Default true. */
@@ -173,8 +173,9 @@ export function parseBankCsv(
       return column;
     }
 
-    const i = header.indexOf(column.trim().toLowerCase());
-    if (i === -1) {
+    const key = column.trim().toLowerCase();
+    const matches = header.flatMap((h, i) => (h === key ? [i] : []));
+    if (!matches.length) {
       throw new ValidationError(
         `CSV mapping: no column "${column}" for ${name} (columns: ${header.join(
           ', '
@@ -182,7 +183,19 @@ export function parseBankCsv(
       );
     }
 
-    return i;
+    if (matches.length > 1) {
+      const positions = matches
+        .map((i) => `column ${i + 1} (index ${i})`)
+        .join(', ');
+      const positionsVi = matches
+        .map((i) => `cột ${i + 1} (chỉ số ${i})`)
+        .join(', ');
+      throw new ValidationError(
+        `CSV mapping: "${column.trim()}" matches ${positions}. Rename the duplicate headers or use the index of the intended column. Tiêu đề trùng ở ${positionsVi}. Hãy đổi tên các cột trùng nhau hoặc dùng chỉ số của cột cần chọn.`
+      );
+    }
+
+    return matches[0];
   };
 
   const columns = {
@@ -193,6 +206,13 @@ export function parseBankCsv(
     description: index(mapping.description, 'description'),
     reference: index(mapping.reference, 'reference'),
   };
+
+  // A dash is a placeholder only in split columns. Validate both cells
+  // before checking for zero, so a malformed value cannot hide a side.
+  const splitAmount = (value: string) =>
+    !value || value === '-'
+      ? '0'
+      : parseAmount(value, mapping.decimalSeparator);
 
   const errors: string[] = [];
   const lines: ParsedBankLine[] = [];
@@ -212,15 +232,12 @@ export function parseBankCsv(
           amount = negate(amount);
         }
       } else {
-        const moneyIn = cell(columns.moneyIn);
-        const moneyOut = cell(columns.moneyOut);
-        if (moneyIn && moneyOut && !isZero(moneyIn) && !isZero(moneyOut)) {
+        const moneyIn = splitAmount(cell(columns.moneyIn));
+        const moneyOut = splitAmount(cell(columns.moneyOut));
+        if (!isZero(moneyIn) && !isZero(moneyOut)) {
           throw new Error('both money in and money out are set');
         }
-        amount =
-          moneyOut && !isZero(moneyOut)
-            ? negate(abs(parseAmount(moneyOut, mapping.decimalSeparator)))
-            : abs(parseAmount(moneyIn || '0', mapping.decimalSeparator));
+        amount = isZero(moneyOut) ? abs(moneyIn) : negate(abs(moneyOut));
       }
 
       if (isZero(amount)) {
@@ -289,7 +306,7 @@ function parseAmount(value: string, decimalSeparator: '.' | ',' = '.'): string {
   // A bank may put the sign before or after its currency prefix. Keep
   // signs out of the prefix so that USD -42 cannot become a deposit.
   const currency = /^[\p{L}\p{Sc}]+/u;
-  let v = value.replace(/\s/g, '').replace(/−/g, '-').replace(currency, '');
+  let v = value.trim().replace(/−/g, '-').replace(currency, '').trimStart();
   let negative = false;
   // Consume only one sign convention. Any extra sign fails the numeric
   // check below instead of cancelling a withdrawal's minus.
@@ -304,13 +321,25 @@ function parseAmount(value: string, decimalSeparator: '.' | ',' = '.'): string {
     negative = v.startsWith('-');
     v = v.slice(1);
   }
-  v = v.replace(currency, '');
+  v = v.trim().replace(currency, '').trimStart();
 
-  if (decimalSeparator === ',') {
-    v = v.replace(/[.']/g, '').replace(',', '.');
-  } else {
-    v = v.replace(/[,']/g, '');
+  // Stripping thousands separators first would turn 42,50 into 4250
+  // under a dot-decimal mapping. Grouping is only valid before the decimal.
+  const thousands = decimalSeparator === ',' ? /[.'\s]/ : /[,'\s]/;
+  const [whole, fraction, extra] = v.split(decimalSeparator);
+  const groups = whole.split(thousands);
+  if (
+    extra !== undefined ||
+    (fraction !== undefined && thousands.test(fraction)) ||
+    (groups.length > 1 &&
+      (!/^\d{1,3}$/.test(groups[0]) ||
+        groups.slice(1).some((group) => !/^\d{3}$/.test(group))))
+  ) {
+    throw new Error(
+      `amount "${value}" is not a number with decimal separator "${decimalSeparator}". Check the amount or change the decimal separator. Hãy kiểm tra số tiền hoặc đổi dấu thập phân đang dùng ("${decimalSeparator}").`
+    );
   }
+  v = groups.join('') + (fraction === undefined ? '' : '.' + fraction);
 
   if (!/^\d+(\.\d+)?$/.test(v)) {
     throw new Error(`amount "${value}" is not a number`);

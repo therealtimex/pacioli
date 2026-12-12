@@ -70,6 +70,60 @@ test('setup: USD and EUR bank sub-accounts', async (t) => {
   t.ok(accounts.usd && accounts.eur);
 });
 
+test('bank amounts: conflicting signs and misplaced separators refuse the row', (t) => {
+  const bad = [
+    '(-42)',
+    '(+42)',
+    '-(42)',
+    '+(42)',
+    '12,34.56',
+    '12.34,56',
+    '1,2.3,45',
+    '1.234,56.78',
+    '1,,234.50',
+    '1,234.',
+  ];
+  for (const amount of bad) {
+    t.equal(parseBankAmount(amount, 2), null, amount);
+  }
+  const result = normalizeStatement(
+    'vcb',
+    [
+      ['Date', 'Amount', 'Description'],
+      ['2026-01-10', '100', 'Good'],
+      ...bad.map((amount) => ['2026-01-11', amount, 'Bad']),
+    ],
+    () => 2
+  );
+  if ('error' in result) {
+    bad.forEach((amount, i) =>
+      t.ok(
+        result.error.includes(
+          'row ' + String(i + 3) + ': amount "' + amount + '" is not a number'
+        ),
+        amount + ' is named with its row'
+      )
+    );
+  } else {
+    t.fail('the whole statement must be refused');
+  }
+  t.deepEqual(
+    [
+      '(42)',
+      '+42',
+      '-42',
+      '1,234,567.00',
+      '1.234.567,00',
+      '(1.234,56)',
+      '12,345.678901',
+    ].map((v) => parseBankAmount(v, 2)),
+    ['-42', '42', '-42', '1234567.00', '1234567.00', '-1234.56', '12345.678901']
+  );
+  t.equal(parseBankAmount('1,234', 3), '1.234', 'three-decimal currency');
+  t.equal(parseBankAmount('1,234', 2), '1234', 'two-decimal currency');
+  t.end();
+});
+
 test('bank amounts', (t) => {
   const cases: [string, number, string | null][] = [
     ['1,234,567', 0, '1234567'],

@@ -24,6 +24,7 @@
  * and the comment names the file to tidy.
  */
 import fs from 'fs';
+import http from 'http';
 import Module from 'module';
 import os from 'os';
 import path from 'path';
@@ -131,6 +132,64 @@ function reportVanished(t: test.Test, when: string, file: string) {
     )} (something outside this run removed it); made again`
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Servers made in a test run: keep-alive outlasts a blocked loop      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * imac-fetch-reset: the suite's clients (the global fetch, http.request)
+ * and its servers (server/app.ts startServer) share this one process.
+ * Node 24's server closes a keep-alive connection left idle for
+ * keepAliveTimeout (5 s) plus keepAliveTimeoutBuffer (1 s). The client stops
+ * reusing an idle one sooner, but by a timer too. While a long synchronous
+ * step blocks the event loop (opening a company, a page compiling, a GC near
+ * the heap ceiling), neither timer runs: the next request goes out on the
+ * idle connection, then the server's timer closes it under the request
+ * ("fetch failed", ECONNRESET). Seen on the macOS runner in testApprovalUi,
+ * testHealthBootWindow and testWorkspaceBinding; testCompanies and
+ * testSources resend for the same race.
+ *
+ * So a server made in a test run keeps an idle connection for 10 minutes,
+ * longer than any step blocks; the clients pool as before. Its close()
+ * ends what it holds, so a closed server never holds the run open: idle
+ * connections at once, one still answering soon after its answer is out
+ * (keepAliveTimeout 1 ms, plus the 1 s buffer), and one that goes idle
+ * later with the 10-minute timer it already had (its answer went out
+ * before close(), the rest of its upload after) by a check every 50 ms
+ * until the server has closed. Not
+ * "connection: close" on the clients: a server that answers before it has
+ * read a large body (a 413) then closes the connection under the upload,
+ * and the client meets the reset instead of the answer.
+ */
+export const TEST_KEEP_ALIVE_MS = 10 * 60_000;
+
+export const keepAliveInTests = (server: http.Server): http.Server => {
+  server.keepAliveTimeout = TEST_KEEP_ALIVE_MS;
+  const close = server.close;
+  server.close = function (this: http.Server, ...args: unknown[]) {
+    // 1, not 0: 0 turns the timeout off, and the connection stays.
+    this.keepAliveTimeout = 1;
+    const listening = this.listening;
+    const closed = close.apply(this, args as never);
+    // Node 19+ does this in close() too; the repo's @types/node (17) has no type.
+    const idle = () =>
+      (this as { closeIdleConnections?: () => void }).closeIdleConnections?.();
+    idle();
+    if (listening) {
+      const every = setInterval(idle, 50);
+      every.unref();
+      this.once('close', () => clearInterval(every));
+    }
+    return closed;
+  } as typeof server.close;
+  return server;
+};
+
+const createServer = http.createServer;
+http.createServer = function (this: unknown, ...args: unknown[]) {
+  return keepAliveInTests(createServer.apply(this, args as never));
+} as typeof http.createServer;
 
 /* ------------------------------------------------------------------ */
 /* env, umask, cwd                                                     */
@@ -338,7 +397,62 @@ interface Setup {
   globals: Globals;
 }
 
+/* ------------------------------------------------------------------ */
+/* What a file's ended tests hold                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * imac-spec-leaks: tape keeps every test it ran until the process exits
+ * (its harness's _tests; it reads them only at exit, to end any test that
+ * never ended). Each test keeps its function, _cb, and that function holds
+ * the spec file's module scope: its companies' Fyo instances (closed ones
+ * still hold their caches and documents), servers and fixtures. With every
+ * spec file in one process, the heap was 2.8 GB at the end of the suite;
+ * releasing them, it peaks at about 1 GB. So [file done] swaps the _cb of
+ * each of the file's tests that has ended for one empty function. Tape calls
+ * _cb only to run a test, and an empty one (rather than none) leaves what
+ * tape reports as it was: with none, a second t.end() would also report
+ * "# TODO". A test that hasn't ended keeps its own. Tape runs one test at a
+ * time and [file done] after the file's tests, so that is only a test that
+ * never ran (another file's test.only). These are tape's internals (tape
+ * 5.6.1): if a later tape keeps no harness._tests or no _cb, nothing is
+ * released, and one comment says so.
+ */
+interface TapeTest {
+  ended?: boolean;
+  _cb?: unknown;
+}
+// eslint-disable-next-line @typescript-eslint/no-empty-function
+const released = function released() {};
+/** Swaps _cb for `released` on tests[from, to) that have ended; how many. */
+export function releaseEnded(
+  tests: TapeTest[],
+  from: number,
+  to: number
+): number {
+  let n = 0;
+  for (let i = from; i < to; i++) {
+    const t = tests[i];
+    if (t?.ended !== true || t._cb === released) continue;
+    t._cb = released;
+    n++;
+  }
+  return n;
+}
+/** tape's own list of the tests it has, or null if this tape keeps none. */
+const tapeTests = (): TapeTest[] | null => {
+  const harness = (
+    test as unknown as { getHarness?: () => { _tests?: unknown } }
+  ).getHarness?.();
+  return Array.isArray(harness?._tests)
+    ? (harness?._tests as TapeTest[])
+    : null;
+};
+let releaseSkipped = false;
+
 function bracket(file: string, loadFile: () => unknown): unknown {
+  // imac-spec-leaks: where this file's tests ([file] and its own) start.
+  const testsFrom = tapeTests()?.length ?? 0;
   const env0 = envNow();
   const umask0 = umaskNow();
   const cwd0 = process.cwd();
@@ -394,6 +508,8 @@ function bracket(file: string, loadFile: () => unknown): unknown {
     }
     const ownTmp = new Set([...tmpNow()].filter((n) => !tmpAtLoad.has(n)));
     for (const n of ownTmp) tmpAtLoad.add(n);
+    // imac-spec-leaks: and where they end ([file done] is not one of them).
+    const testsTo = tapeTests()?.length ?? 0;
 
     test(`[file done] ${rel(file)}`, (t) => {
       const left: string[] = [];
@@ -428,6 +544,15 @@ function bracket(file: string, loadFile: () => unknown): unknown {
       if (left.length)
         t.comment(`isolate: ${rel(file)} left ${left.join('; ')}`);
       recordTime(rel(file), (loadMs + Date.now() - startedAt) / 1000);
+      const tests = tapeTests();
+      if (tests?.slice(testsFrom, testsTo).every((x) => '_cb' in x))
+        releaseEnded(tests, testsFrom, testsTo);
+      else if (!releaseSkipped) {
+        releaseSkipped = true;
+        t.comment(
+          "isolate: this tape keeps no harness._tests with _cb (a tape upgrade?): finished tests aren't released, so each file's scope stays to the end of the run"
+        );
+      }
       t.end();
     });
   }
