@@ -200,15 +200,16 @@ Check every page at these widths:
 - **The navigation** (#71) is a left sidebar from 1024 px, 16 rem wide:
 
   - Pacioli and the company at the top, then Home and Approvals, with how many requests wait for a decision beside Approvals (none shown at 0, or when the count can't be read). It is read again after each page change, and at once after an approval, a rejection, a post, a request for approval or a till's closing made in the app. The number is hidden from screen readers, which hear "3 waiting" instead;
-  - then three groups: Trading (Sales, Purchases, Till, Bank, Stock), Books (Reports, Month end) and Manage (Lists, Agent activity, Settings, Companies);
+  - then three groups: Trading (Sales, Purchases, Till, Bank, Stock), Books (Reports, Month end) and Manage (Lists, Agent activity, Settings, Companies). Each item has its icon (Icons, above), before its name;
   - Sales holds quotes, orders and New sales invoice; Purchases, purchase orders and New purchase invoice. Orders are one page for both sides (`?side=purchase`), and an order's own page opens the section of its side. So does a document's page: a sales invoice, quote or order opens Sales, a purchase invoice or order Purchases (its pages under it, none current); other documents open none. Cost centres are a column of the profit and loss (Reports), and their list stays in Lists. Every older address opens the same page;
   - a section's pages show under it while one of them is open. The open section is bold, without the fill: only the current page looks selected;
+  - **Reports and Lists** (G3 S6) open a page of their own (`/reports`, `/lists`; `SectionPage`) that lists their pages under short headings, each by its menu name with one line on what it shows, exactly the links the menu listed for this company and sign-in (`lib/nav`'s filters). Nothing shows under them in the menu, and they are the current item on their page and on each page they list (`aria-current="true"` there, `page` on their own page);
   - at the foot, the account (name and role) opens the theme, the language and Sign out;
   - **Hide** gives the page the full width and is remembered on the device; Menu in the bar brings the sidebar back.
 
   Below 1024 px, one row: Menu (with the waiting count) · Pacioli · company. Menu opens the same list as a modal panel from the left:
 
-  - focus starts on the current page's item, and the page behind doesn't scroll;
+  - focus starts on the current page's item (or its section's, Reports or Lists), and the page behind doesn't scroll;
   - Escape, Close or the backdrop give focus back to Menu;
   - choosing a page moves focus to its heading.
 

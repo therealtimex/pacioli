@@ -506,6 +506,9 @@ function cardsOf(tbl: TestNode | undefined, rowTest?: string) {
  * #58: the nav as rendered at each route: its top links, the group row
  * shown there (its links and label), the links marked current, and the
  * route's name as the app's routes resolve it.
+ * G3 S6: Reports and Lists list their pages on a page of their own, so on
+ * one of their pages the row is that page's links, under the section's
+ * name, and the section is the link marked current ("true").
  */
 async function navAt(routes: string[]) {
   const nav = await mountPage(path.join(root, 'ui/src/components/NavBar.vue'), {
@@ -530,14 +533,35 @@ async function navAt(routes: string[]) {
     for (const r of routes) {
       await nav.push(r);
       const sub = nav.byTest('subnav')[0];
+      let row = hrefs(sub);
+      let label: unknown = sub?.props['aria-label'] ?? null;
+      const section = allNodes(nav.root).find(
+        (n) =>
+          n.tag === 'a' &&
+          ['nav.reports', 'nav.lists'].includes(String(n.props['data-nav'])) &&
+          n.props['aria-current']
+      );
+      if (!sub && section) {
+        const page = await mountPage(
+          path.join(root, 'ui/src/components/SectionPage.vue'),
+          { route: r, props: { section: section.props['data-nav'] } }
+        );
+        row = hrefs(page.root);
+        page.unmount();
+        label = textOf(
+          allNodes(section).find((n) =>
+            String(n.props.class ?? '').includes('nav-label')
+          ) ?? section
+        ).trim();
+      }
       out[r] = {
         top: allNodes(nav.root)
           .filter((n) => n.tag === 'a' && n.props['data-nav'])
           .map((n) => String(n.props.href)),
-        row: hrefs(sub),
-        label: sub?.props['aria-label'] ?? null,
+        row,
+        label,
         current: allNodes(nav.root)
-          .filter((n) => n.tag === 'a' && n.props['aria-current'] === 'page')
+          .filter((n) => n.tag === 'a' && n.props['aria-current'])
           .map((n) => String(n.props.href)),
         name: String(nav.router.currentRoute.value.name ?? ''),
         path: nav.router.currentRoute.value.path,
@@ -547,6 +571,36 @@ async function navAt(routes: string[]) {
     nav.unmount();
   }
   return out;
+}
+
+/**
+ * G3 S6: a link on Reports' or Lists' own page, by its address: its name
+ * (without its line on what the page shows), or null when it isn't listed.
+ */
+async function sectionLinkName(
+  section: 'nav.reports' | 'nav.lists',
+  href: string
+) {
+  const page = await mountPage(
+    path.join(root, 'ui/src/components/SectionPage.vue'),
+    {
+      route: section === 'nav.reports' ? '/reports' : '/lists',
+      props: { section },
+    }
+  );
+  try {
+    const link = allNodes(page.root).find(
+      (n) => n.tag === 'a' && n.props.href === href
+    );
+    const name =
+      link &&
+      allNodes(link).find((n) =>
+        String(n.props.class ?? '').includes('section-link-name')
+      );
+    return name ? textOf(name).trim() : null;
+  } finally {
+    page.unmount();
+  }
 }
 
 /** A view fixture (synthetic), as the server's view gives it. */
@@ -6527,11 +6581,11 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
       true,
       translate('en', 'nav.lists'),
       'lead',
-      ['/contacts'],
+      ['/lists'],
       '/loyalty/customer/Demo%20Customer',
       'customer-loyalty',
     ],
-    'Lists: pricing rules and loyalty; a lead’s page under Contacts; a customer’s points page'
+    'Lists: pricing rules and loyalty; a lead’s page in Lists (Contacts’ own, G3 S6); a customer’s points page'
   );
   t.end();
 });
@@ -8218,6 +8272,20 @@ test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, wi
     for (const h of hrefs15()) navHrefs.add(h);
   }
   nav15.unmount();
+  // G3 S6: Reports and Lists list their pages on a page of their own.
+  for (const [to, section] of [
+    ['/reports', 'nav.reports'],
+    ['/lists', 'nav.lists'],
+  ]) {
+    t.ok(navHrefs.has(to), `${to} in the navigation`);
+    const page = await mountPage(
+      path.join(root, 'ui/src/components/SectionPage.vue'),
+      { route: to, props: { section } }
+    );
+    for (const n of allNodes(page.root))
+      if (n.tag === 'a') navHrefs.add(String(n.props.href));
+    page.unmount();
+  }
   // Task u126 (issue 126): this spec's company is a US one, not on the
   // nonprofit pack: no Statutory forms link (no form is its).
   t.notOk(navHrefs.has('/forms'), 'a US company: no Statutory forms link');
@@ -8233,7 +8301,7 @@ test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, wi
   t.deepEqual(
     navWanted.filter((r) => !navHrefs.has(r)),
     [],
-    'every page is in the navigation (Reports and Lists open their own row)'
+    'every page is in the navigation (Reports and Lists on their own pages)'
   );
   t.end();
 });
@@ -13319,19 +13387,21 @@ test('ui r30 (#45): a party’s statement and the overdue list, on a real server
     path.join(root, 'ui/src/components/NavBar.vue'),
     { route: `/statement?party=${encodeURIComponent(R30)}` }
   );
-  const overdueLink = allNodes(nav30.root).find(
-    (n) => n.tag === 'a' && n.props.href === '/overdue'
+  // G3 S6: Overdue is on Lists' own page; on a statement, Lists is the
+  // menu's current item ("true": a page of its section, not the section).
+  const listsLink = allNodes(nav30.root).find(
+    (n) => n.tag === 'a' && n.props.href === '/lists'
   );
   const routeName = (to: string) => String(nav30.router.resolve(to).name);
   t.deepEqual(
     [
       routeName('/statement'),
       routeName('/overdue'),
-      overdueLink && textOf(overdueLink).trim(),
-      overdueLink?.props['aria-current'],
+      await sectionLinkName('nav.lists', '/overdue'),
+      listsLink?.props['aria-current'],
     ],
-    ['party-statement', 'overdue', translate('en', 'nav.overdue'), 'page'],
-    'routed (/statement, /overdue); Overdue in Lists, the current one on a statement'
+    ['party-statement', 'overdue', translate('en', 'nav.overdue'), 'true'],
+    'routed (/statement, /overdue); Overdue in Lists, and Lists the current item on a statement'
   );
   nav30.unmount();
   const linkTo = (n: import('./sfc').TestNode | undefined) => {
@@ -15071,25 +15141,27 @@ test('ui r34 (#22): the import source on the approver pages, and the CSV imports
     path.join(root, 'ui/src/components/NavBar.vue'),
     { route: '/csv-imports' }
   );
-  const link34 = allNodes(nav34.root).find(
-    (n) => n.tag === 'a' && n.props.href === '/csv-imports'
+  // G3 S6: CSV imports is on Lists' own page; on it, Lists is the menu's
+  // current item.
+  const section34 = allNodes(nav34.root).find(
+    (n) => n.tag === 'a' && n.props.href === '/lists'
   );
   t.deepEqual(
     [
       String(nav34.router.resolve('/csv-imports').name),
-      link34 && textOf(link34).trim(),
-      link34?.props['aria-current'],
+      await sectionLinkName('nav.lists', '/csv-imports'),
+      section34?.props['aria-current'],
       textOf(cp34.root).includes('R34 Old sales'),
       [...new Set(used34)],
     ],
     [
       'csv-imports',
       translate('en', 'nav.csvImports'),
-      'page',
+      'true',
       true,
       ['view csv-imports'],
     ],
-    'routed, in Lists; the page only reads (the csv-imports view)'
+    'routed, in Lists (Lists current on it); the page only reads (the csv-imports view)'
   );
   nav34.unmount();
   cp34.unmount();
@@ -16613,14 +16685,17 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
   const nav = await mountPage(path.join(root, 'ui/src/components/NavBar.vue'), {
     route: '/budgets',
   });
-  const navLink = allNodes(nav.root).find(
-    (n) => n.tag === 'a' && n.props.href === '/budgets'
+  // G3 S6: Budgets is on Reports' own page; on it, Reports is the menu's
+  // current item, with nothing listed under it.
+  const reportsLink = allNodes(nav.root).find(
+    (n) => n.tag === 'a' && n.props.href === '/reports'
   );
   t.ok(
-    navLink !== undefined &&
-      textOf(navLink).trim() === translate('en', 'nav.budgets') &&
-      nav.byTest('subnav').length === 1,
-    '#/budgets, in Reports (the open group’s links)'
+    (await sectionLinkName('nav.reports', '/budgets')) ===
+      translate('en', 'nav.budgets') &&
+      reportsLink?.props['aria-current'] === 'true' &&
+      nav.byTest('subnav').length === 0,
+    '#/budgets, on Reports’ page (Reports current on it)'
   );
   nav.unmount();
   const used: string[] = [];
@@ -17268,15 +17343,8 @@ test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, th
         ...(wasView ?? { companyName: 'x', currency: 'USD' }),
         country,
       } as never;
-      const n = await mountPage(
-        path.join(root, 'ui/src/components/NavBar.vue'),
-        { route: '/tb' }
-      );
-      const has = allNodes(n.root).some(
-        (x) => x.tag === 'a' && x.props.href === '/gst'
-      );
-      n.unmount();
-      return has;
+      // G3 S6: on Reports' own page.
+      return (await sectionLinkName('nav.reports', '/gst')) !== null;
     };
     const formsFor = async (country: string) => {
       ses.companyView = {
@@ -18885,13 +18953,31 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
         .filter((n) => n.props['aria-current'] === 'page')
         .map((n) => n.props['data-nav']),
     ];
+    // G3 S6: on the P&L, Reports is the current item ("true"), with
+    // nothing under it: its pages are on its own page, where it is "page".
+    // Sales still lists its pages under it on one of them.
+    const currentOf = (href: string) =>
+      allNodes(list.root).find((n) => n.tag === 'a' && n.props.href === href)
+        ?.props['aria-current'];
     await list.push('/pl');
+    const onPl = [list.byTest('subnav').length, currentOf('/reports')];
+    await list.push('/reports');
+    const onReports = currentOf('/reports');
+    const reportsPage = await mountPage(
+      path.join(root, 'ui/src/components/SectionPage.vue'),
+      { route: '/reports', props: { section: 'nav.reports' } }
+    );
+    const reportsLinks = hrefsIn(reportsPage.root);
+    reportsPage.unmount();
+    await list.push('/quotes');
     const sub = list.byTest('subnav')[0];
     listSeen = [
       owner,
       [
+        ...onPl,
+        onReports,
+        reportsLinks,
         sub?.props['aria-label'],
-        hrefsIn(sub),
         hrefsIn(sub).filter(
           (h, i) =>
             allNodes(sub!).filter((x) => x.tag === 'a')[i]?.props[
@@ -18944,32 +19030,39 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
           ['nav.approvals'],
         ],
         [
-          translate('en', 'nav.reports'),
+          0,
+          'true',
+          'page',
           // Task 91b: Donors is a US company's (this one isn't); #90: Donor
           // restrictions is a nonprofit pack company's only; #109 (ui r141):
           // the VAT return a Vietnamese company's; issue 99: Schedule C a US
           // sole proprietor's; issue 112: Household books a household
           // business's; issue 102 (ui r159): Form 1120 a US C corporation's;
           // issue 101 (ui r161): Form 1120-S a US S corporation's; issue 120
-          // (SG7): the GST F5 return a Singapore company's.
-          reports
-            .children!.filter(
-              (l) =>
-                !l.india &&
-                !l.us &&
-                !l.pack &&
-                !l.vietnam &&
-                !l.soleProprietor &&
-                !l.cCorporation &&
-                !l.sCorporation &&
-                !l.partnership &&
-                !l.household &&
-                !l.singapore &&
-                // task k113: Business with members a cooperative's.
-                !l.cooperative
-            )
-            .map((l) => l.to),
-          ['/pl'],
+          // (SG7): the GST F5 return a Singapore company's. G3 S6: on the
+          // page, under their headings, in the headings' order.
+          navLib.SECTION_PARTS['nav.reports'].flatMap((part) =>
+            reports
+              .children!.filter(
+                (l) =>
+                  l.part === part.key &&
+                  !l.india &&
+                  !l.us &&
+                  !l.pack &&
+                  !l.vietnam &&
+                  !l.soleProprietor &&
+                  !l.cCorporation &&
+                  !l.sCorporation &&
+                  !l.partnership &&
+                  !l.household &&
+                  !l.singapore &&
+                  // task k113: Business with members a cooperative's.
+                  !l.cooperative
+              )
+              .map((l) => l.to)
+          ),
+          translate('en', 'nav.sales'),
+          ['/quotes'],
         ],
       ],
       [
@@ -18979,7 +19072,7 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
       ],
       navLib.GROUPS.map((g) => g.key).sort(),
     ],
-    'the list: Home and Approvals, then Trading (Sales, Purchases, Till, Bank, Stock), Books (Reports, Month end), Manage (Lists, Agent activity, Settings, Companies), every section once; on the P&L, Reports’ pages under it, the P&L current; a cashier’s, the till’s pages only'
+    'the list: Home and Approvals, then Trading (Sales, Purchases, Till, Bank, Stock), Books (Reports, Month end), Manage (Lists, Agent activity, Settings, Companies), every section once; on the P&L, Reports current with nothing under it, its pages on its own page; on Quotes, Sales’ pages under it, Quotes current; a cashier’s, the till’s pages only'
   );
 
   // 2. The Menu's panel (MenuDrawer), open: a modal with Close, the list
@@ -19898,9 +19991,10 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     ];
     // By keyboard, so the heading's focus counts as keyboard focus (a
     // focus ring would show if the page drew one).
+    // G3 S6: Reports opens its own page (it was the trial balance).
     await page.focus('#app-menu [data-nav="nav.reports"]');
     await page.keyboard.press('Enter');
-    await page.waitForURL(/#\/tb$/);
+    await page.waitForURL(/#\/reports$/);
     await page.waitForFunction(
       () => document.activeElement?.tagName === 'H1',
       undefined,
@@ -19930,11 +20024,11 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
           0,
           true,
           'none',
-          `${pack('en').messages['tb.title']} · ${company} · Pacioli`,
+          `${pack('en').messages['nav.reports']} · ${company} · Pacioli`,
           [],
         ],
       ],
-      'ui r94 U1 in Chromium at 390, by keyboard: the panel opens with focus on Approvals; 40 Tabs stay inside it; Escape gives focus back to Menu; its account opens with the language and Escape closes the account only; choosing Reports closes the panel and focuses the trial balance’s heading (no focus ring); no page errors'
+      'ui r94 U1 in Chromium at 390, by keyboard: the panel opens with focus on Approvals; 40 Tabs stay inside it; Escape gives focus back to Menu; its account opens with the language and Escape closes the account only; choosing Reports closes the panel and focuses Reports’ page heading (no focus ring); no page errors'
     );
     // lead r102 (verifier-2 r77 note): the panel open at 390, the window
     // widened to 1280: the panel closes and focus goes to the sidebar's
@@ -20002,7 +20096,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     // open, no id twice in the page (the sidebar's list and account are
     // still in it) and the page behind doesn't scroll, back after Escape.
     // At 1280 only the current page looks selected: Reports, open, is bold
-    // without the fill.
+    // without the fill. G3 S6: Reports lists nothing under it now, so on a
+    // page it lists Reports is the one row filled ("true").
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(`${server!.url}/#/tb`);
     await page.waitForSelector('main h1');
@@ -20035,7 +20130,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     );
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${server!.url}/#/tb`);
-    await page.waitForSelector('[data-test=sidebar] [aria-current=page]');
+    await page.waitForSelector('[data-test=sidebar] [aria-current]');
     await page.mouse.move(1270, 790);
     const selected = await page.evaluate(() => {
       const links = [
@@ -20085,9 +20180,9 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         null,
         { twice: [], controls: 'app-menu', unlabelled: [], overflow: 'hidden' },
         'visible',
-        { filled: ['page'], reportsBold: true },
+        { filled: ['true'], reportsBold: true },
       ],
-      'r103 S4 9–12 in Chromium: Menu names the panel only while it is open; open at 390, no id twice and every aria-labelledby found; the page behind locked, unlocked after Escape; at 1280 one row filled (the current page), Reports open and bold without the fill'
+      'r103 S4 9–12 in Chromium: Menu names the panel only while it is open; open at 390, no id twice and every aria-labelledby found; the page behind locked, unlocked after Escape; at 1280 one row filled: Reports, current on a page it lists (G3 S6), and bold'
     );
     const PL_YEAR_BY_MONTH =
       '/pl?from=2026-01-01&to=2026-12-31&periodicity=monthly';

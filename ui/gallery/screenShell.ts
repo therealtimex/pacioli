@@ -6,8 +6,9 @@
  * App.vue; the menu as on master. Gallery glue only: the app wires the
  * same through App.vue and the router.
  */
-import { defineComponent, h, ref } from 'vue';
+import { defineComponent, h, nextTick, ref, watch } from 'vue';
 import type { VNodeChild } from 'vue';
+import { useRouter } from 'vue-router';
 import AppShell from '../src/components/AppShell.vue';
 import { as } from './as';
 import type { SampleSession } from './as';
@@ -19,6 +20,8 @@ export interface ScreenShell {
   route: string;
   /** This page's width (lib/nav PAGE_WIDTHS). */
   pageWidth?: string;
+  /** G3 S6: start with Menu pressed (its panel open, below 1024 px). */
+  menuOpen?: boolean;
 }
 
 /** `screen` in the real shell, signed in as `o.who`. */
@@ -30,6 +33,21 @@ export function inShell(o: ScreenShell, screen: () => VNodeChild): VNodeChild {
         setup() {
           const drawer = ref(false);
           const hidden = ref(false);
+          if (o.menuOpen) {
+            // Once the Screen is on its address: the panel closes when the
+            // address changes, as in the app.
+            const router = useRouter();
+            const stop = watch(
+              () => router.currentRoute.value.path,
+              (at) => {
+                if (at !== o.route) return;
+                void nextTick(() => (drawer.value = true));
+                // The first call can come before `stop` is assigned.
+                void nextTick(() => stop());
+              },
+              { immediate: true }
+            );
+          }
           return () =>
             h(
               AppShell,

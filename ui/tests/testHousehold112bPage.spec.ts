@@ -479,8 +479,10 @@ test('task 112b 4b: Accounting books for a household and a micro-enterprise: onl
 test('task 112b 4c: Reports: no Statutory forms link for a household or a micro-enterprise', async (t) => {
   const linkFor = async (type: string) => {
     signedIn('en', type);
-    const n = await mountPage(path.join(src, 'components/NavBar.vue'), {
-      route: '/tb',
+    const n = await mountPage(path.join(src, 'components/SectionPage.vue'), {
+      // G3 S6: Reports' links are on its own page.
+      route: '/reports',
+      props: { section: 'nav.reports' },
       mocks: mocks(() => ({})),
     });
     const link = allNodes(n.root).some(

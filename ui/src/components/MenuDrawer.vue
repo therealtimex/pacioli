@@ -2,7 +2,7 @@
 /**
  * #71 (ui r94): below 1024 px, Menu opens the sidebar's list as a panel
  * from the left. It is modal (aria-modal, a backdrop, Tab kept inside):
- * focus starts on the current page's item; Escape, Close or the backdrop
+ * focus starts on the current page's item (or its section's); Escape, Close or the backdrop
  * close it and App gives focus back to Menu; choosing a page closes it and
  * the new page's heading takes focus (lib/focusHeading).
  */
@@ -55,7 +55,8 @@ watch(
     if (!o) return;
     void nextTick(() => {
       const el = panel.value;
-      const current = el?.querySelector?.<HTMLElement>('[aria-current="page"]');
+      // G3 S6: the current page's item, or its section's (Reports on a report).
+      const current = el?.querySelector?.<HTMLElement>('[aria-current]');
       (current ?? focusables()[0])?.focus();
     });
   }

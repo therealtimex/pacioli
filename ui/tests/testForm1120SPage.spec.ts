@@ -927,8 +927,10 @@ test('ui r161 9: the page: reads the view, the preview on top, line 14’s tax d
 test('ui r161 10: Reports → Form 1120-S for a US S corporation only; a viewer reads it too', async (t) => {
   const navFor = async (country: string, type: string | null) => {
     as('owner', 'en', country, type);
-    const n = await mountPage(path.join(src, 'components/NavBar.vue'), {
-      route: '/tb',
+    const n = await mountPage(path.join(src, 'components/SectionPage.vue'), {
+      // G3 S6: Reports' links are on its own page.
+      route: '/reports',
+      props: { section: 'nav.reports' },
       mocks: mocks(() => ({})),
     });
     const hrefs = allNodes(n.root)
@@ -938,7 +940,12 @@ test('ui r161 10: Reports → Form 1120-S for a US S corporation only; a viewer 
       (x) => x.tag === 'a' && x.props.href === '/form-1120-s'
     );
     n.unmount();
-    return [link ? flat(link) : null, hrefs.includes('/form-1120')];
+    // G3 S6: the link's name; its line on what the page shows follows it.
+    const nameOf = (a: TestNode) =>
+      allNodes(a).find((x) =>
+        String(x.props.class ?? '').includes('section-link-name')
+      );
+    return [link ? flat(nameOf(link)) : null, hrefs.includes('/form-1120')];
   };
   t.deepEqual(
     [
