@@ -27,7 +27,11 @@ import { organizationTypeOn } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
 import { ledgerDateToISO } from './money';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
-import { capChecks, openWithMember, TRANSFER_NOTE } from './tools/memberCapital';
+import {
+  capChecks,
+  openWithMember,
+  TRANSFER_NOTE,
+} from './tools/memberCapital';
 
 export interface CoopCheck {
   check:

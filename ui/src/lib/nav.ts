@@ -15,6 +15,7 @@ import { keepsRestrictions } from './restrictions';
 import { isAssociation } from './association';
 import { isVietnam } from './vatReturn';
 import { isHousehold } from './household';
+import { isCooperative } from './cooperative';
 import { typesFor } from './typeHistory';
 import { isSoleProprietor } from './scheduleC';
 import { isCCorporation } from './form1120';
@@ -49,6 +50,8 @@ export interface Link {
   association?: boolean;
   /** issue 112: shown only for a household business (hộ kinh doanh). */
   household?: boolean;
+  /** task k113 (issue 113 C7): shown only for a cooperative (hợp tác xã). */
+  cooperative?: boolean;
   /**
    * task 112b, ui r149 (issue 116, 112b follow-up 8): Statutory forms, not
    * shown for a household business (no form is its own) unless an earlier
@@ -88,6 +91,12 @@ export function formsOffered(): boolean {
 const REPORTS: Link[] = [
   // issue 112: a household business's own page, first among its reports.
   { to: '/household', key: 'nav.household', household: true },
+  // task k113 (issue 113 C7): a cooperative's business with members.
+  {
+    to: '/member-business',
+    key: 'nav.memberBusiness',
+    cooperative: true,
+  },
   { to: '/tb', key: 'nav.trialBalance' },
   { to: '/pl', key: 'nav.profitAndLoss' },
   { to: '/bs', key: 'nav.balanceSheet' },
@@ -346,6 +355,7 @@ export function useNav() {
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.association || isAssociation(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
+        (!l.cooperative || isCooperative(session.companyView)) &&
         (!l.formsOfType || formsOffered()) &&
         (!l.notHousehold || !isHousehold(session.companyView)) &&
         (!l.approverOnly || session.role !== 'cashier') &&
@@ -402,6 +412,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'pit-return': 'pitReturn.title',
   'cit-quarters': 'citQuarters.title',
   household: 'household.title',
+  'member-business': 'mb.title',
   'cit-return': 'citReturn.title',
   'payroll-taxes': 'payrollTaxes.title',
   einvoices: 'einv.title',
@@ -522,6 +533,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'csv-imports': '72',
   einvoices: '72',
   household: '72',
+  'member-business': '72',
   prices: '72',
   pricing: '72',
   loyalty: '72',

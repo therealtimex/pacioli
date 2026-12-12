@@ -57,6 +57,7 @@ import {
   type SElectionFrom,
   type SCorpStatedFigures,
   type PartnersSettings,
+  type CooperativeSettings,
   type ShareholdingSettings,
 } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
@@ -64,6 +65,8 @@ import { isOwnerSignIn, session, t } from '../lib/session';
 import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
 import SCorpCard from '../components/SCorpCard.vue';
 import PartnersCard from '../components/PartnersCard.vue';
+import CoopCharterCard from '../components/CoopCharterCard.vue';
+import CoopMembersCard from '../components/CoopMembersCard.vue';
 import CardClearingCard from '../components/CardClearingCard.vue';
 import AssociationCard from '../components/AssociationCard.vue';
 import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
@@ -201,6 +204,11 @@ const sCorpFigures = ref<SCorpStatedFigures | null>(null);
  * sends them (a partnership today, or one with partner rows): no card.
  */
 const partners = ref<PartnersSettings | null>(null);
+/**
+ * task k113 (issue 113 C7): a cooperative's charter and members; null
+ * unless the server sends them (a cooperative, or one with rows): no cards.
+ */
+const cooperative = ref<CooperativeSettings | null>(null);
 /**
  * ui r158 (issue 114, agent r205): a Vietnamese company's e-invoice template
  * and series; null outside Vietnam (no card).
@@ -541,6 +549,7 @@ async function load() {
     shareholding.value = s.settings.shareholding ?? null;
     sCorpFigures.value = s.settings.sCorpStatedFigures ?? null;
     partners.value = s.settings.partners ?? null;
+    cooperative.value = s.settings.cooperative ?? null;
     einvoice.value = s.settings.einvoice ?? null;
     association.value = s.settings.association ?? null;
     sgIds.value = s.settings.sgIdentifiers ?? null;
@@ -1838,6 +1847,36 @@ function zoneChange(a: ApproverAction): string {
       <h2 class="font-semibold text-lg">{{ t('partners.title') }}</h2>
       <PartnersCard
         :partners="partners"
+        :owner="isOwnerSignIn()"
+        @saved="load"
+      />
+    </Card>
+
+    <!-- task k113 (issue 113 C7): a cooperative's charter and members;
+         the owner's to record. -->
+    <Card
+      v-if="current !== null && cooperative"
+      class="p-4 sm:p-6 space-y-4"
+      data-test="coop-charter-card"
+    >
+      <h2 class="font-semibold text-lg">{{ t('coop.charter.title') }}</h2>
+      <Alert tone="warn" data-test="coop-preview">{{
+        t('coop.preview')
+      }}</Alert>
+      <CoopCharterCard
+        :cooperative="cooperative"
+        :owner="isOwnerSignIn()"
+        @saved="load"
+      />
+    </Card>
+    <Card
+      v-if="current !== null && cooperative"
+      class="p-4 sm:p-6 space-y-4"
+      data-test="coop-members-card"
+    >
+      <h2 class="font-semibold text-lg">{{ t('coop.members.title') }}</h2>
+      <CoopMembersCard
+        :cooperative="cooperative"
         :owner="isOwnerSignIn()"
         @saved="load"
       />

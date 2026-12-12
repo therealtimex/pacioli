@@ -189,7 +189,12 @@ test('settings: each member’s capital and share; the left member’s too', asy
     'members: capital and share of all capital contributed'
   );
   t.deepEqual(
-    v.members.left.map((m) => [m.party, m.lastDay, m.capital, m.capitalPercent]),
+    v.members.left.map((m) => [
+      m.party,
+      m.lastDay,
+      m.capital,
+      m.capitalPercent,
+    ]),
     [[C, '2026-03-31', '1000000.00', '10%']],
     'a member who left still holds capital'
   );
@@ -265,7 +270,12 @@ test('approval: a member capital draft’s checks are stored with the request', 
   const ap = await h.post(a);
   const capA = ap.distributionChecks.find((c: Any) => c.check === 'memberCap');
   t.deepEqual(
-    [capA.status, capA.details.party, capA.details.percent, capA.details.limitPercent],
+    [
+      capA.status,
+      capA.details.party,
+      capA.details.percent,
+      capA.details.limitPercent,
+    ],
     ['listed', A, '100%', 30],
     'the only capital: above the cap, listed'
   );
@@ -285,7 +295,12 @@ test('approval: a member capital draft’s checks are stored with the request', 
   t.deepEqual(
     bp.distributionChecks
       .filter((c: Any) => c.check === 'memberCap')
-      .map((c: Any) => [c.details.party, c.status, c.details.percent, c.details.named]),
+      .map((c: Any) => [
+        c.details.party,
+        c.status,
+        c.details.percent,
+        c.details.named,
+      ]),
     [
       [B, 'listed', '40%', 1],
       [A, 'listed', '60%', 0],
@@ -313,7 +328,13 @@ test('approval: a member capital draft’s checks are stored with the request', 
   const rp = await h.request(ret);
   const art90 = rp.distributionChecks.find((c: Any) => c.check === 'art90');
   t.deepEqual(
-    [art90.status, art90.details.party, art90.details.date, art90.details.receivable, art90.details.payable],
+    [
+      art90.status,
+      art90.details.party,
+      art90.details.date,
+      art90.details.receivable,
+      art90.details.payable,
+    ],
     ['listed', B, '2026-03-01', '500000.00', '0.00'],
     'a return: Art. 90 with what the member still owes'
   );
@@ -419,7 +440,13 @@ test('approval: an indivisible asset’s disposal check is stored with the reque
   const c1 = (await h.request(d1.drafts[0].name)).distributionChecks;
   t.equal(c1.length, 1);
   t.deepEqual(
-    [c1[0].check, c1[0].status, c1[0].details.asset, c1[0].details.proceedsAccount, c1[0].details.proceedsInFund],
+    [
+      c1[0].check,
+      c1[0].status,
+      c1[0].details.asset,
+      c1[0].details.proceedsAccount,
+      c1[0].details.proceedsInFund,
+    ],
     ['indivisibleDisposal', 'listed', 'TS-1', acc('1121'), false],
     'the disposal: the General Meeting, and the proceeds not in the fund'
   );

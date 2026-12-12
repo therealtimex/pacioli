@@ -2108,7 +2108,7 @@ export default language({
     'setup.typeBrings': 'Co obejmuje',
     'orgType.micro': 'Mikroprzedsiębiorstwo (okólnik 58/2026)',
     'orgType.household': 'Działalność gospodarstwa domowego (okólnik 152/2025)',
-    'orgType.cooperative': 'Spółdzielnia (okólnik 71/2024)',
+    'orgType.cooperative': 'Spółdzielnia (wersja zapoznawcza)',
     'orgType.sole-proprietor': 'Jednoosobowa działalność lub jednoosobowa LLC',
     'orgType.partnership': 'Spółka osobowa lub wieloosobowa LLC',
     'orgType.s-corp': 'Spółka typu S (S corporation)',
@@ -6236,5 +6236,328 @@ export default language({
     'payrollTaxes.read.schedule': 'Harmonogram wpłat podatków płacowych, {year}',
     'payrollTaxes.read.scheduleQuarter': 'Harmonogram wpłat podatków płacowych, kw. {quarter} {year}',
     'payrollTaxes.read.liabilities': 'Podatki płacowe według urzędu',
+    // task k113 (issue 113 C7): a cooperative's owner pages.
+    'coop.check.title':
+      'Kontrole spółdzielni (wersja zapoznawcza)',
+    'coop.check.intro':
+      'Sprawdzone w chwili prośby o zatwierdzenie. Nie wstrzymują zatwierdzenia i nie są częścią tego, co podpisujesz: przeczytaj je przed decyzją.',
+    'coop.check.status.listed':
+      'Do sprawdzenia',
+    'coop.check.status.clear':
+      'W porządku',
+    'coop.check.status.notChecked':
+      'Niesprawdzone',
+    'coop.check.rule':
+      'Wietnamska ustawa o spółdzielniach z 2023 r., art. {articles}',
+    'coop.check.name.memberCap':
+      'Udział w kapitale: {party}',
+    'coop.check.name.associatesCap':
+      'Udział członków stowarzyszonych w kapitale',
+    'coop.check.name.foreignCap':
+      'Członkowie z inwestycją zagraniczną',
+    'coop.check.name.art90':
+      'Zwrot kapitału',
+    'coop.check.name.transferRule':
+      'Przeniesienie kapitału między członkami',
+    'coop.check.name.indivisibleDisposal':
+      'Majątek niepodzielny {asset}',
+    'coop.kindIn.cooperative':
+      'w spółdzielni',
+    'coop.kindIn.union':
+      'w związku spółdzielni',
+    'coop.check.memberCap.above':
+      '{party} miałby {percent} wniesionego kapitału, powyżej {limit}, które może mieć jeden członek {kind}.',
+    'coop.check.memberCap.within':
+      '{party} miałby {percent} wniesionego kapitału. Jeden członek może mieć najwyżej {limit}.',
+    'coop.check.associatesCap.above':
+      'Członkowie stowarzyszeni z kapitałem mieliby razem {percent}, powyżej {limit}, które mogą mieć razem.',
+    'coop.check.associatesCap.within':
+      'Członkowie stowarzyszeni z kapitałem mieliby razem {percent}. Razem mogą mieć najwyżej {limit}.',
+    'coop.check.capEnding':
+      'Kapitał statutowy obejmuje też kapitał zadeklarowany, a jeszcze niewpłacony, którego Pacioli nie zna: przed zatwierdzeniem sprawdź udział względem niego.',
+    'coop.check.foreignCap':
+      'Członkowie z inwestycją zagraniczną mogą mieć razem najwyżej {limit}. Pacioli nie zapisuje, którzy członkowie mają inwestycję zagraniczną, więc tego nie sprawdzono. Jeśli któryś członek ma inwestycję zagraniczną, poproś księgowego o sprawdzenie.',
+    'coop.check.art90.lead':
+      'Zatwierdź dopiero wtedy, gdy członek wypełnił swoje zobowiązania finansowe wobec spółdzielni.',
+    'coop.check.art90.owes':
+      'Na dzień {date} {party} nadal jest winien spółdzielni {amount} z niezapłaconych faktur i innych otwartych pozycji.',
+    'coop.check.art90.owed':
+      'Na dzień {date} spółdzielnia jest winna {party} {amount}.',
+    'coop.check.art90.nothing':
+      'Na dzień {date} między {party} a spółdzielnią nie ma otwartych pozycji na kontach należności i zobowiązań.',
+    'coop.check.art90.only':
+      'Pacioli widzi tylko te konta, więc o inne zobowiązania, np. pożyczkę, zapytaj księgowego.',
+    'coop.check.transferRule':
+      'Od {from} do {to}: zatwierdź tylko wtedy, gdy statut pozwala członkom przenosić kapitał między sobą. Pacioli nie znalazł w wietnamskiej ustawie o spółdzielniach z 2023 r. przepisu o przenoszeniu kapitału między członkami, więc zapytaj księgowego, jak to ująć.',
+    'coop.check.indivisibleDisposal':
+      'Sprzedaż lub likwidacja majątku niepodzielnego wymaga zgody Walnego Zgromadzenia (art. 88): zatwierdź tylko wtedy, gdy Walne Zgromadzenie ją wyraziło. Wpływy trafiają do funduszu niepodzielnego (art. 84).',
+    'coop.check.indivisibleDisposal.notInFund':
+      'Ten szkic księguje je na {account}, a nie w funduszu.',
+    'coop.check.serverWords':
+      'Słowami Pacioli po angielsku:',
+    'field.memberTransaction':
+      'Transakcja z',
+    'coop.business.internal':
+      'członkiem (wewnętrzna)',
+    'coop.business.external':
+      'innymi (zewnętrzna)',
+    'nav.memberBusiness':
+      'Transakcje z członkami',
+    'mb.title':
+      'Transakcje z członkami',
+    'mb.preview':
+      'Wersja zapoznawcza do czasu przejrzenia przez wietnamskiego księgowego. Z zaksięgowanych faktur sprzedaży i zakupu, według ich oznaczenia, przed podatkiem, w {currency}.',
+    'mb.ratio':
+      '{percent} przychodów to transakcje z członkami',
+    'mb.noRevenue':
+      'Brak przychodów w tym okresie, więc nie ma jeszcze udziału transakcji z członkami.',
+    'mb.min':
+      'Najniższy według statutu: {percent}.',
+    'mb.noMin':
+      'Statut nie określa najniższego udziału.',
+    'mb.below':
+      'Poniżej najniższego udziału transakcji z członkami według statutu ({min}). To uwaga, nie odmowa: powiedz o tym księgowemu.',
+    'mb.col.side':
+      'Faktury',
+    'mb.col.internal':
+      'Z członkami',
+    'mb.col.external':
+      'Z innymi',
+    'mb.col.unmarked':
+      'W tym nieoznaczone',
+    'mb.col.total':
+      'Razem',
+    'mb.revenue':
+      'Sprzedaż (przychody)',
+    'mb.costs':
+      'Zakupy (koszty)',
+    'mb.costRatio':
+      'Z zakupów {percent} pochodziło od członków.',
+    'mb.unmarkedTitle':
+      'Liczone jako transakcje z innymi, bo nie mają oznaczenia',
+    'mb.unmarkedWhy':
+      'Faktury sprzed wprowadzenia oznaczenia liczą się jako transakcje z innymi, tak jak stanowi ustawa, gdy obu rodzajów się nie rozdziela (wietnamska ustawa o spółdzielniach z 2023 r., art. 85).',
+    'assets.indivisible':
+      'Niepodzielny',
+    'assets.cameFrom':
+      'Pochodzenie: {source}',
+    'assets.book.title':
+      'Majątek niepodzielny i fundusz niepodzielny na dzień {date} (wersja zapoznawcza)',
+    'assets.book.cameFrom':
+      'Pochodzenie',
+    'assets.book.assets':
+      'Środki',
+    'assets.book.cost':
+      'Koszt',
+    'assets.book.bookValue':
+      'Wartość księgowa',
+    'assets.book.total':
+      'Cały majątek niepodzielny',
+    'assets.book.none':
+      'Nie ma jeszcze majątku niepodzielnego. Poproś agenta, by oznaczył środek jako niepodzielny.',
+    'assets.book.noSource':
+      'Nie podano pochodzenia',
+    'assets.book.noSourceHelp':
+      'Poproś agenta o uzupełnienie pochodzenia przy każdym środku.',
+    'assets.book.funds':
+      'Fundusze niepodzielne',
+    'assets.book.fund':
+      'Fundusz',
+    'assets.book.balance':
+      'Saldo',
+    'assets.book.noFunds':
+      'Statut nie oznacza żadnego funduszu jako niepodzielnego.',
+    'assets.book.footer':
+      'Nigdy nie dzielony między członków, dopóki spółdzielnia działa (wietnamska ustawa o spółdzielniach z 2023 r., art. 87).',
+    'coop.source.stateLand':
+      'Grunt przydzielony przez państwo bez opłat za użytkowanie',
+    'coop.source.indivisibleFund':
+      'Kupione lub zbudowane z funduszu niepodzielnego',
+    'coop.source.stateSupport':
+      'Wsparcie państwa',
+    'coop.source.gift':
+      'Darowizna',
+    'coop.source.communityWorks':
+      'Obiekty przekazane spółdzielni',
+    'coop.source.charter':
+      'Niepodzielny z mocy statutu',
+    'coop.preview':
+      'Pacioli prowadzi członków spółdzielni, ich kapitał, transakcje z członkami i roczny podział dochodu. Własne sprawozdania według okólnika 71/2024 pojawią się później. Dopóki nie przejrzy ich wietnamski księgowy, każda liczba jest wersją zapoznawczą.',
+    'coop.charter.title':
+      'Zasady statutu (wersja zapoznawcza)',
+    'coop.charter.what':
+      'Każda zmiana obowiązuje od swojej daty i jest zapisywana z informacją, kto o niej zdecydował.',
+    'coop.charter.none':
+      'Nie zapisano jeszcze zasad. Zapisz zasady statutu, aby Pacioli mógł sprawdzać fundusze i podział dochodu.',
+    'coop.charter.inForce':
+      'Obowiązuje od {date}: {kind}',
+    'coop.kind.cooperative':
+      'Spółdzielnia',
+    'coop.kind.union':
+      'Związek spółdzielni',
+    'coop.charter.kind':
+      'Rodzaj',
+    'coop.charter.funds':
+      'Fundusze',
+    'coop.charter.fundName':
+      'Nazwa',
+    'coop.charter.fromMembers':
+      'Udział w dochodzie od członków',
+    'coop.charter.fromOthers':
+      'Udział w dochodzie od innych',
+    'coop.charter.indivisible':
+      'Niepodzielny',
+    'coop.charter.indivisibleHelp':
+      'Nigdy nie dzielony między członków',
+    'coop.charter.account':
+      'Konto',
+    'coop.charter.yes':
+      'Tak',
+    'coop.charter.no':
+      'Nie',
+    'coop.charter.noFunds':
+      'Nie podano funduszy.',
+    'coop.charter.useShare':
+      'Część wypłacana według korzystania',
+    'coop.charter.useShareHelp':
+      'Z dochodu od członków pozostałego po funduszach: część wypłacana według tego, jak każdy członek korzysta z produktów i usług spółdzielni. Co najmniej 51%; reszta według kapitału.',
+    'coop.charter.externalBasis':
+      'Dochód od innych jest dzielony',
+    'coop.charter.basis.capital':
+      'według kapitału',
+    'coop.charter.basis.use':
+      'według korzystania',
+    'coop.charter.useMeasure':
+      'Korzystanie mierzy się według',
+    'coop.charter.measure.sales':
+      'Sprzedaży członkom',
+    'coop.charter.measure.purchases':
+      'Zakupów od członków',
+    'coop.charter.minInternal':
+      'Najniższy udział transakcji z członkami',
+    'coop.charter.minInternalHelp':
+      'Najniższy udział rocznych transakcji, które według statutu muszą być z członkami. Zostaw puste, jeśli go nie ma.',
+    'coop.charter.minNone':
+      'Nie określono',
+    'coop.charter.decidedBy':
+      'Zdecydował(a): {who}',
+    'coop.charter.changes':
+      'Zmiany',
+    'coop.charter.changeFrom':
+      'Od {date}',
+    'coop.charter.record':
+      'Zapisz zasady statutu',
+    'coop.charter.recordChange':
+      'Zapisz zmianę zasad',
+    'coop.charter.from':
+      'Obowiązuje od',
+    'coop.charter.fromHelp':
+      'Cały zestaw zasad obowiązuje od tego dnia. Jedna zmiana na dzień.',
+    'coop.charter.addFund':
+      'Dodaj fundusz',
+    'coop.charter.removeFund':
+      'Usuń',
+    'coop.charter.removeFundOne':
+      'Usuń fundusz {name}',
+    'coop.charter.fundMissing':
+      'Podaj nazwę funduszu.',
+    'coop.charter.fundTwice':
+      'Fundusz {name} podano dwa razy: podaj każdy fundusz raz.',
+    'coop.charter.percentBad':
+      'Procent od 0 do 100, najwyżej z dwoma miejscami po przecinku (np. 5 lub 12,5).',
+    'coop.charter.dateMissing':
+      'Wybierz dzień, od którego zasady obowiązują.',
+    'coop.charter.save':
+      'Zapisz zasady',
+    'coop.charter.saved':
+      'Zapisano zasady statutu od {date} (czynność {id}).',
+    'coop.charter.withdraw':
+      'Wycofaj tę zmianę',
+    'coop.charter.withdrawWhat':
+      'Ponownie obowiązują zasady z poprzedniej zmiany. Ta zmiana zostaje w historii, oznaczona jako wycofana.',
+    'coop.charter.withdrawn':
+      'Wycofano zmianę od {date} (czynność {id}).',
+    'coop.withdrawSend':
+      'Wycofaj',
+    'coop.keep':
+      'Zostaw',
+    'coop.members.title':
+      'Członkowie (wersja zapoznawcza)',
+    'coop.members.what':
+      'Przyjęcie członka to decyzja spółdzielni: zapisujesz ją tylko Ty, tutaj, z informacją, kto zdecydował i dlaczego. Kapitał pochodzi z zaksięgowanych zapisów na koncie kapitału członków.',
+    'coop.members.none':
+      'Nie ma jeszcze członków. Przyjęcie pierwszego dodaje konto kapitału członków.',
+    'coop.members.member':
+      'Członek',
+    'coop.members.kind':
+      'Rodzaj',
+    'coop.members.since':
+      'Od',
+    'coop.members.capital':
+      'Kapitał',
+    'coop.members.share':
+      'Udział',
+    'coop.members.actions':
+      'Działania',
+    'coop.members.total':
+      'Kapitał wniesiony na dzień {date}: {amount}',
+    'coop.members.left':
+      'Byli członkowie',
+    'coop.members.leftLine':
+      '{party}: członkostwo ustało {date}',
+    'coop.members.leftHolds':
+      '{party}: członkostwo ustało {date}, nadal ma {amount} kapitału członków',
+    'coop.memberKind.official':
+      'Członek zwyczajny',
+    'coop.memberKind.associateCapital':
+      'Członek stowarzyszony z kapitałem',
+    'coop.memberKind.associate':
+      'Członek stowarzyszony bez kapitału',
+    'coop.members.changes':
+      'Zmiany',
+    'coop.members.change.kind':
+      '{party}: {kind} od {date}',
+    'coop.members.change.left':
+      '{party}: członkostwo ustało {date}',
+    'coop.members.decidedBy':
+      'zdecydował(a): {who}',
+    'coop.members.admit':
+      'Przyjmij członka',
+    'coop.members.changeKind':
+      'Zmień rodzaj',
+    'coop.members.changeKindOf':
+      'Zmień rodzaj członka: {party}',
+    'coop.members.leave':
+      'Zapisz odejście',
+    'coop.members.leaveOf':
+      'Zapisz odejście: {party}',
+    'coop.members.partyMissing':
+      'Podaj nazwę członka, jako kontrahenta w księgach.',
+    'coop.members.lastDay':
+      'Ostatni dzień członkostwa',
+    'coop.members.lastDayHelp':
+      'Ich kapitał rozlicza się tego dnia; od następnego dnia nie są już członkami.',
+    'coop.members.dateMissing':
+      'Wybierz dzień.',
+    'coop.members.afterLatest':
+      'Wybierz dzień po {date}, dacie ostatniej zmiany: {party}. Aby ją poprawić, najpierw ją wycofaj.',
+    'coop.members.save':
+      'Zapisz',
+    'coop.members.saved.admit':
+      'Przyjęto: {party}, od {date}: {kind} (czynność {id}).',
+    'coop.members.saved.change':
+      '{party} od {date}: {kind} (czynność {id}).',
+    'coop.members.saved.leave':
+      'Zapisano odejście: {party}, z dniem {date} (czynność {id}).',
+    'coop.members.withdraw':
+      'Wycofaj ostatnią zmianę',
+    'coop.members.withdrawWhat':
+      'Ponownie obowiązuje poprzednia zmiana członka. Ta zmiana zostaje w historii, oznaczona jako wycofana.',
+    'coop.members.withdrawn':
+      'Wycofano zmianę od {date}: {party} (czynność {id}).',
+    'coop.members.account':
+      'Kapitał członków jest na koncie {account}.',
+    'setup.coopNote':
+      'Wersja zapoznawcza. Pacioli prowadzi księgi spółdzielni na kontach okólnika 133, według przeczytanych dotąd zasad wietnamskiej ustawy o spółdzielniach z 2023 r.: statut, członkowie i ich kapitał, transakcje z członkami oraz majątek niepodzielny. Własnych kont i sprawozdań według okólnika 71/2024 nie ma jeszcze w Pacioli. Po konfiguracji zapisz statut i członków w Ustawieniach.',
   },
 });

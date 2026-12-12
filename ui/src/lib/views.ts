@@ -720,3 +720,29 @@ export function periodFrom(
   const to = typeof q.to === 'string' && DATE.test(q.to) ? q.to : fallback.to;
   return { from, to };
 }
+
+/**
+ * task k113 (issue 113 C7): GET /api/view/member-business?from&to, a
+ * cooperative's business with members (agent-tools/viewTypes.ts
+ * MemberBusinessAnswer). Money in the company's currency, "1000000.00";
+ * ratios in hundredths of a percent (2200 = 22%).
+ */
+export interface MemberBusinessSide {
+  internal: string;
+  external: string;
+  unmarked: string;
+  total: string;
+}
+export interface MemberBusinessView {
+  from: string;
+  to: string;
+  revenue: MemberBusinessSide;
+  costs: MemberBusinessSide;
+  internalRatio: number | null;
+  minInternalRatio: number | null;
+  below: boolean;
+  unmarkedInvoices: { schemaName: string; name: string }[];
+  words: string[];
+  currency: string;
+  note: string;
+}

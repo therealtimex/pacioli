@@ -2012,7 +2012,7 @@ export default language({
     'setup.typeBrings': 'Gồm',
     'orgType.micro': 'Doanh nghiệp siêu nhỏ (Thông tư 58/2026)',
     'orgType.household': 'Hộ kinh doanh (Thông tư 152/2025)',
-    'orgType.cooperative': 'Hợp tác xã (Thông tư 71/2024)',
+    'orgType.cooperative': 'Hợp tác xã (bản xem trước)',
     'orgType.sole-proprietor': 'Cá nhân kinh doanh hoặc công ty TNHH một thành viên (single-member LLC)',
     'orgType.partnership': 'Công ty hợp danh hoặc công ty TNHH nhiều thành viên (multi-member LLC)',
     'orgType.s-corp': 'Công ty S (S corporation)',
@@ -5945,5 +5945,328 @@ export default language({
     'payrollTaxes.read.schedule': 'Lịch nộp thuế tiền lương, năm {year}',
     'payrollTaxes.read.scheduleQuarter': 'Lịch nộp thuế tiền lương, quý {quarter} năm {year}',
     'payrollTaxes.read.liabilities': 'Thuế tiền lương còn nợ theo cơ quan',
+    // task k113 (issue 113 C7): a cooperative's owner pages.
+    'coop.check.title':
+      'Lưu ý về hợp tác xã (bản xem trước)',
+    'coop.check.intro':
+      'Được kiểm tra khi yêu cầu phê duyệt. Các lưu ý này không chặn việc phê duyệt và không thuộc nội dung bạn ký: hãy đọc trước khi quyết định.',
+    'coop.check.status.listed':
+      'Cần xem',
+    'coop.check.status.clear':
+      'Ổn',
+    'coop.check.status.notChecked':
+      'Chưa kiểm tra',
+    'coop.check.rule':
+      'Luật Hợp tác xã 2023, Điều {articles}',
+    'coop.check.name.memberCap':
+      'Tỷ lệ vốn góp của {party}',
+    'coop.check.name.associatesCap':
+      'Tỷ lệ vốn góp của thành viên liên kết',
+    'coop.check.name.foreignCap':
+      'Thành viên có vốn đầu tư nước ngoài',
+    'coop.check.name.art90':
+      'Trả lại vốn góp',
+    'coop.check.name.transferRule':
+      'Chuyển nhượng vốn góp giữa các thành viên',
+    'coop.check.name.indivisibleDisposal':
+      'Tài sản không chia {asset}',
+    'coop.kindIn.cooperative':
+      'hợp tác xã',
+    'coop.kindIn.union':
+      'liên hiệp hợp tác xã',
+    'coop.check.memberCap.above':
+      '{party} sẽ nắm {percent} vốn đã góp, vượt mức {limit} một thành viên được góp trong {kind}.',
+    'coop.check.memberCap.within':
+      '{party} sẽ nắm {percent} vốn đã góp. Một thành viên được góp tối đa {limit}.',
+    'coop.check.associatesCap.above':
+      'Các thành viên liên kết góp vốn sẽ cùng nắm {percent}, vượt mức {limit} họ được cùng nắm.',
+    'coop.check.associatesCap.within':
+      'Các thành viên liên kết góp vốn sẽ cùng nắm {percent}. Họ được cùng nắm tối đa {limit}.',
+    'coop.check.capEnding':
+      'Vốn điều lệ còn gồm cả vốn đã cam kết nhưng chưa góp, phần mà Pacioli không biết: hãy đối chiếu tỷ lệ này trước khi phê duyệt.',
+    'coop.check.foreignCap':
+      'Các thành viên có vốn đầu tư nước ngoài được cùng nắm tối đa {limit}. Pacioli không ghi nhận thành viên nào có vốn đầu tư nước ngoài, nên chưa kiểm tra mức này. Nếu có thành viên có vốn đầu tư nước ngoài, hãy nhờ kế toán của bạn kiểm tra mức này.',
+    'coop.check.art90.lead':
+      'Chỉ phê duyệt khi thành viên đã hoàn thành nghĩa vụ tài chính với hợp tác xã.',
+    'coop.check.art90.owes':
+      'Ngày {date}, {party} còn nợ hợp tác xã {amount} trên các hóa đơn chưa thanh toán và các khoản khác chưa tất toán.',
+    'coop.check.art90.owed':
+      'Ngày {date}, hợp tác xã còn nợ {party} {amount}.',
+    'coop.check.art90.nothing':
+      'Ngày {date}, giữa {party} và hợp tác xã không có khoản nào chưa tất toán trên các tài khoản phải thu và phải trả.',
+    'coop.check.art90.only':
+      'Pacioli chỉ xem được các tài khoản này, nên hãy hỏi kế toán của bạn về các nghĩa vụ khác, như khoản vay.',
+    'coop.check.transferRule':
+      'Từ {from} sang {to}: chỉ phê duyệt nếu điều lệ cho phép thành viên chuyển nhượng vốn góp cho nhau. Pacioli không tìm thấy quy định nào trong Luật Hợp tác xã 2023 về chuyển nhượng vốn góp giữa các thành viên, nên hãy hỏi kế toán của bạn cách xử lý.',
+    'coop.check.indivisibleDisposal':
+      'Bán hoặc thanh lý tài sản không chia cần được Đại hội thành viên chấp thuận (Điều 88): chỉ phê duyệt khi Đại hội thành viên đã chấp thuận. Tiền thu được chuyển vào quỹ đầu tư phát triển không chia (Điều 84).',
+    'coop.check.indivisibleDisposal.notInFund':
+      'Bản nháp này đưa tiền thu được vào {account}, không vào quỹ.',
+    'coop.check.serverWords':
+      'Theo lời tiếng Anh của Pacioli:',
+    'field.memberTransaction':
+      'Giao dịch với',
+    'coop.business.internal':
+      'thành viên (nội bộ)',
+    'coop.business.external':
+      'bên ngoài (không phải thành viên)',
+    'nav.memberBusiness':
+      'Giao dịch với thành viên',
+    'mb.title':
+      'Giao dịch với thành viên',
+    'mb.preview':
+      'Bản xem trước cho đến khi kế toán Việt Nam xem xét. Lấy từ các hóa đơn bán ra và mua vào đã ghi sổ, theo đánh dấu giao dịch, trước thuế, tính bằng {currency}.',
+    'mb.ratio':
+      '{percent} doanh thu là giao dịch với thành viên',
+    'mb.noRevenue':
+      'Kỳ này chưa có doanh thu, nên chưa có tỷ lệ giao dịch với thành viên.',
+    'mb.min':
+      'Mức tối thiểu theo điều lệ: {percent}.',
+    'mb.noMin':
+      'Điều lệ không quy định tỷ lệ tối thiểu.',
+    'mb.below':
+      'Thấp hơn tỷ lệ giao dịch với thành viên tối thiểu theo điều lệ ({min}). Đây là lưu ý, không phải từ chối: hãy báo kế toán của bạn.',
+    'mb.col.side':
+      'Hóa đơn',
+    'mb.col.internal':
+      'Với thành viên',
+    'mb.col.external':
+      'Với bên ngoài',
+    'mb.col.unmarked':
+      'Trong đó chưa đánh dấu',
+    'mb.col.total':
+      'Tổng cộng',
+    'mb.revenue':
+      'Bán ra (doanh thu)',
+    'mb.costs':
+      'Mua vào (chi phí)',
+    'mb.costRatio':
+      'Trong mua vào, {percent} là mua từ thành viên.',
+    'mb.unmarkedTitle':
+      'Được tính là giao dịch với bên ngoài vì chưa được đánh dấu',
+    'mb.unmarkedWhy':
+      'Các hóa đơn lập trước khi có đánh dấu được tính là giao dịch với bên ngoài, theo quy định khi hai loại giao dịch không được tách riêng (Luật Hợp tác xã 2023, Điều 85).',
+    'assets.indivisible':
+      'Không chia',
+    'assets.cameFrom':
+      'Nguồn hình thành: {source}',
+    'assets.book.title':
+      'Tài sản không chia và quỹ không chia ngày {date} (bản xem trước)',
+    'assets.book.cameFrom':
+      'Nguồn hình thành',
+    'assets.book.assets':
+      'Tài sản',
+    'assets.book.cost':
+      'Nguyên giá',
+    'assets.book.bookValue':
+      'Giá trị còn lại',
+    'assets.book.total':
+      'Tất cả tài sản không chia',
+    'assets.book.none':
+      'Chưa có tài sản không chia. Hãy nhờ trợ lý đánh dấu tài sản là Không chia.',
+    'assets.book.noSource':
+      'Chưa ghi nguồn hình thành',
+    'assets.book.noSourceHelp':
+      'Hãy nhờ trợ lý ghi nguồn hình thành cho từng tài sản.',
+    'assets.book.funds':
+      'Quỹ không chia',
+    'assets.book.fund':
+      'Quỹ',
+    'assets.book.balance':
+      'Số dư',
+    'assets.book.noFunds':
+      'Điều lệ chưa có quỹ nào được đánh dấu không chia.',
+    'assets.book.footer':
+      'Không chia cho thành viên trong quá trình hợp tác xã hoạt động (Luật Hợp tác xã 2023, Điều 87).',
+    'coop.source.stateLand':
+      'Đất được Nhà nước giao không thu tiền sử dụng đất',
+    'coop.source.indivisibleFund':
+      'Quỹ đầu tư phát triển không chia',
+    'coop.source.stateSupport':
+      'Hỗ trợ của Nhà nước',
+    'coop.source.gift':
+      'Được tặng, cho',
+    'coop.source.communityWorks':
+      'Công trình được bàn giao',
+    'coop.source.charter':
+      'Do điều lệ quy định',
+    'coop.preview':
+      'Pacioli ghi sổ thành viên, vốn góp của thành viên, giao dịch với thành viên và phân phối thu nhập trong năm của hợp tác xã. Các báo cáo riêng theo Thông tư 71/2024 sẽ có sau. Cho đến khi một kế toán Việt Nam xem xét, mọi số liệu chỉ là bản xem trước.',
+    'coop.charter.title':
+      'Quy định của Điều lệ (bản xem trước)',
+    'coop.charter.what':
+      'Mỗi thay đổi có hiệu lực từ ngày ghi và được lưu cùng người quyết định.',
+    'coop.charter.none':
+      'Chưa ghi quy định nào. Hãy ghi quy định của Điều lệ để Pacioli kiểm tra các quỹ và việc phân phối thu nhập.',
+    'coop.charter.inForce':
+      'Hiệu lực từ {date}: {kind}',
+    'coop.kind.cooperative':
+      'Hợp tác xã',
+    'coop.kind.union':
+      'Liên hiệp hợp tác xã',
+    'coop.charter.kind':
+      'Loại hình',
+    'coop.charter.funds':
+      'Các quỹ',
+    'coop.charter.fundName':
+      'Tên quỹ',
+    'coop.charter.fromMembers':
+      'Tỷ lệ trích từ thu nhập với thành viên',
+    'coop.charter.fromOthers':
+      'Tỷ lệ trích từ thu nhập với người ngoài',
+    'coop.charter.indivisible':
+      'Không chia',
+    'coop.charter.indivisibleHelp':
+      'Không chia cho thành viên',
+    'coop.charter.account':
+      'Tài khoản',
+    'coop.charter.yes':
+      'Có',
+    'coop.charter.no':
+      'Không',
+    'coop.charter.noFunds':
+      'Chưa có quỹ nào.',
+    'coop.charter.useShare':
+      'Phần chia theo mức độ sử dụng',
+    'coop.charter.useShareHelp':
+      'Phần thu nhập với thành viên còn lại sau khi trích quỹ, được chia theo mức độ sử dụng sản phẩm, dịch vụ của từng thành viên. Ít nhất 51%; phần còn lại chia theo vốn góp.',
+    'coop.charter.externalBasis':
+      'Thu nhập với người ngoài được chia',
+    'coop.charter.basis.capital':
+      'theo vốn góp',
+    'coop.charter.basis.use':
+      'theo mức độ sử dụng',
+    'coop.charter.useMeasure':
+      'Mức độ sử dụng tính theo',
+    'coop.charter.measure.sales':
+      'Doanh số bán cho thành viên',
+    'coop.charter.measure.purchases':
+      'Doanh số mua từ thành viên',
+    'coop.charter.minInternal':
+      'Tỷ lệ giá trị giao dịch nội bộ tối thiểu',
+    'coop.charter.minInternalHelp':
+      'Tỷ lệ tối thiểu giá trị giao dịch với thành viên trong năm theo Điều lệ. Để trống nếu không có.',
+    'coop.charter.minNone':
+      'Không quy định',
+    'coop.charter.decidedBy':
+      'Người quyết định: {who}',
+    'coop.charter.changes':
+      'Các thay đổi',
+    'coop.charter.changeFrom':
+      'Từ {date}',
+    'coop.charter.record':
+      'Ghi quy định của Điều lệ',
+    'coop.charter.recordChange':
+      'Ghi thay đổi quy định',
+    'coop.charter.from':
+      'Hiệu lực từ',
+    'coop.charter.fromHelp':
+      'Toàn bộ quy định áp dụng từ ngày này. Mỗi ngày chỉ một thay đổi.',
+    'coop.charter.addFund':
+      'Thêm quỹ',
+    'coop.charter.removeFund':
+      'Bỏ',
+    'coop.charter.removeFundOne':
+      'Bỏ quỹ {name}',
+    'coop.charter.fundMissing':
+      'Hãy nhập tên quỹ.',
+    'coop.charter.fundTwice':
+      'Quỹ {name} bị ghi hai lần: mỗi quỹ chỉ ghi một lần.',
+    'coop.charter.percentBad':
+      'Một tỷ lệ phần trăm từ 0 đến 100, tối đa hai chữ số thập phân (ví dụ 5 hoặc 12,5).',
+    'coop.charter.dateMissing':
+      'Hãy chọn ngày quy định có hiệu lực.',
+    'coop.charter.save':
+      'Lưu quy định',
+    'coop.charter.saved':
+      'Đã ghi quy định của Điều lệ từ {date} (thao tác {id}).',
+    'coop.charter.withdraw':
+      'Rút lại thay đổi này',
+    'coop.charter.withdrawWhat':
+      'Quy định của thay đổi trước đó sẽ áp dụng lại. Thay đổi này vẫn nằm trong lịch sử, được đánh dấu đã rút lại.',
+    'coop.charter.withdrawn':
+      'Đã rút lại thay đổi từ {date} (thao tác {id}).',
+    'coop.withdrawSend':
+      'Rút lại',
+    'coop.keep':
+      'Giữ lại',
+    'coop.members.title':
+      'Thành viên (bản xem trước)',
+    'coop.members.what':
+      'Kết nạp thành viên là quyết định của hợp tác xã: chỉ bạn ghi việc này tại đây, cùng người quyết định và lý do. Vốn góp lấy từ các bút toán đã ghi sổ trên tài khoản vốn góp của thành viên.',
+    'coop.members.none':
+      'Chưa có thành viên nào. Khi kết nạp thành viên đầu tiên, tài khoản vốn góp của thành viên sẽ được tạo.',
+    'coop.members.member':
+      'Thành viên',
+    'coop.members.kind':
+      'Loại',
+    'coop.members.since':
+      'Từ ngày',
+    'coop.members.capital':
+      'Vốn góp',
+    'coop.members.share':
+      'Tỷ lệ',
+    'coop.members.actions':
+      'Thao tác',
+    'coop.members.total':
+      'Tổng vốn đã góp ngày {date}: {amount}',
+    'coop.members.left':
+      'Đã ra khỏi hợp tác xã',
+    'coop.members.leftLine':
+      '{party}: đã ra khỏi hợp tác xã ngày {date}',
+    'coop.members.leftHolds':
+      '{party}: đã ra khỏi hợp tác xã ngày {date}, còn giữ {amount} vốn góp',
+    'coop.memberKind.official':
+      'Thành viên chính thức',
+    'coop.memberKind.associateCapital':
+      'Thành viên liên kết góp vốn',
+    'coop.memberKind.associate':
+      'Thành viên liên kết không góp vốn',
+    'coop.members.changes':
+      'Các thay đổi',
+    'coop.members.change.kind':
+      '{party}: {kind} từ {date}',
+    'coop.members.change.left':
+      '{party}: ra khỏi hợp tác xã ngày {date}',
+    'coop.members.decidedBy':
+      'người quyết định: {who}',
+    'coop.members.admit':
+      'Kết nạp thành viên',
+    'coop.members.changeKind':
+      'Đổi loại thành viên',
+    'coop.members.changeKindOf':
+      'Đổi loại thành viên của {party}',
+    'coop.members.leave':
+      'Ghi nhận ra khỏi hợp tác xã',
+    'coop.members.leaveOf':
+      'Ghi nhận {party} ra khỏi hợp tác xã',
+    'coop.members.partyMissing':
+      'Hãy nhập tên thành viên, là một đối tác trong sổ sách.',
+    'coop.members.lastDay':
+      'Ngày cuối cùng là thành viên',
+    'coop.members.lastDayHelp':
+      'Vốn góp được tất toán vào ngày đó; từ ngày hôm sau họ không còn là thành viên.',
+    'coop.members.dateMissing':
+      'Hãy chọn ngày.',
+    'coop.members.afterLatest':
+      'Hãy chọn ngày sau {date}, ngày của thay đổi gần nhất của {party}. Để sửa thay đổi đó, hãy rút lại trước.',
+    'coop.members.save':
+      'Lưu',
+    'coop.members.saved.admit':
+      'Đã kết nạp {party} từ {date}: {kind} (thao tác {id}).',
+    'coop.members.saved.change':
+      '{party} từ {date}: {kind} (thao tác {id}).',
+    'coop.members.saved.leave':
+      'Đã ghi nhận {party} ra khỏi hợp tác xã ngày {date} (thao tác {id}).',
+    'coop.members.withdraw':
+      'Rút lại thay đổi gần nhất',
+    'coop.members.withdrawWhat':
+      'Thay đổi trước đó của thành viên sẽ áp dụng lại. Thay đổi này vẫn nằm trong lịch sử, được đánh dấu đã rút lại.',
+    'coop.members.withdrawn':
+      'Đã rút lại thay đổi của {party} từ {date} (thao tác {id}).',
+    'coop.members.account':
+      'Vốn góp của thành viên ghi trên tài khoản {account}.',
+    'setup.coopNote':
+      'Bản xem trước. Pacioli ghi sổ hợp tác xã trên hệ thống tài khoản của Thông tư 133, theo các quy định của Luật Hợp tác xã 2023 đã đọc đến nay: điều lệ, thành viên và vốn góp, giao dịch với thành viên, và tài sản không chia. Hệ thống tài khoản và báo cáo riêng theo Thông tư 71/2024 chưa có trong Pacioli. Sau khi thiết lập, hãy ghi điều lệ và thành viên trong Cài đặt.',
   },
 });

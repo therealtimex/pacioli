@@ -36,6 +36,7 @@ import CitReturn from './pages/CitReturn.vue';
 import PayrollTaxes from './pages/PayrollTaxes.vue';
 import EInvoices from './pages/EInvoices.vue';
 import Household from './pages/Household.vue';
+import MemberBusiness from './pages/MemberBusiness.vue';
 import EInvoice from './pages/EInvoice.vue';
 import ScheduleC from './pages/ScheduleC.vue';
 import Form1120 from './pages/Form1120.vue';
@@ -142,6 +143,12 @@ export const router = createRouter({
     { path: '/cit-quarters', name: 'cit-quarters', component: CitQuarters },
     // issue 112: a household business's page (hộ kinh doanh).
     { path: '/household', name: 'household', component: Household },
+    // task k113 (issue 113 C7): a cooperative's business with members.
+    {
+      path: '/member-business',
+      name: 'member-business',
+      component: MemberBusiness,
+    },
     // issue 109 part 3 (ui r144): the CIT return 03/TNDN, a preview.
     { path: '/cit-return', name: 'cit-return', component: CitReturn },
     // issue 103 round 4 (task 103p): US payroll taxes, a preview.

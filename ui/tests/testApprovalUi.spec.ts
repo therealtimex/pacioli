@@ -18940,7 +18940,9 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
                 !l.cCorporation &&
                 !l.sCorporation &&
                 !l.partnership &&
-                !l.household
+                !l.household &&
+                // task k113: Business with members a cooperative's.
+                !l.cooperative
             )
             .map((l) => l.to),
           ['/pl'],

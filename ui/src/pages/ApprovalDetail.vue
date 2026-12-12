@@ -57,6 +57,8 @@ import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import FundTransferCard from '../components/FundTransferCard.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
 import DistributionChecks from '../components/DistributionChecks.vue';
+import CoopChecks from '../components/CoopChecks.vue';
+import { isCoopCheck } from '../lib/cooperative';
 import CancelCompare from '../components/CancelCompare.vue';
 import { checkBuild } from '../lib/build';
 import { cancelState, money, quickApproveFor } from '../lib/review';
@@ -65,6 +67,13 @@ import { day } from '../lib/format';
 const props = defineProps<{ id: string }>();
 
 const approval = ref<Approval | null>(null);
+/** task k113: a cooperative's checks apart from issue 101's distribution checks. */
+const coopChecks = computed(() =>
+  (approval.value?.distributionChecks ?? []).filter(isCoopCheck)
+);
+const otherChecks = computed(() =>
+  (approval.value?.distributionChecks ?? []).filter((c) => !isCoopCheck(c))
+);
 /** #95 P2: an agent's request, whom it was drafted for (as the owner said). */
 const draftedFor = useDraftedFor(
   () => approval.value,
@@ -701,8 +710,15 @@ usePageTitle(() =>
           <!-- issue 101 part 3 (Product/UX r203b S3-2): a shareholder
                distribution's checks, under the ledger rows. -->
           <DistributionChecks
-            v-if="approval.distributionChecks?.length"
-            :checks="approval.distributionChecks"
+            v-if="otherChecks.length"
+            :checks="otherChecks"
+            :currency="companyCurrency"
+          />
+          <!-- task k113 (issue 113 C7): a cooperative's checks, in the same
+               display-only column, under the ledger rows. -->
+          <CoopChecks
+            v-if="coopChecks.length"
+            :checks="coopChecks"
             :currency="companyCurrency"
           />
         </div>

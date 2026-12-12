@@ -15,6 +15,8 @@ import { useRoute, useRouter } from 'vue-router';
 import {
   assetStatus,
   registerTie,
+  sourceKey,
+  type IndivisibleBookView,
   unpostedDepreciation,
   type FixedAssetRegister,
 } from '../lib/assets';
@@ -44,16 +46,25 @@ function apply() {
   void router.replace({ query: { ...route.query, asOf: form.value } });
 }
 
-const reg = useLoad(
-  async () =>
-    (
-      await api.view<{ fixedAssets: FixedAssetRegister }>(
-        token(),
-        'fixed-assets',
-        { asOf: asOf.value }
-      )
-    ).fixedAssets
-);
+/**
+ * task k113 (issue 113 C7, c113 FU 10): a cooperative's book of indivisible
+ * assets and its fund comes with the register (absent for any other
+ * company).
+ */
+const book = ref<IndivisibleBookView | null>(null);
+const reg = useLoad(async () => {
+  const out = await api.view<{
+    fixedAssets: FixedAssetRegister;
+    indivisibleBook?: IndivisibleBookView;
+  }>(token(), 'fixed-assets', { asOf: asOf.value });
+  book.value = out.indivisibleBook ?? null;
+  return out.fixedAssets;
+});
+/** A "Came from" value in the page's words; the server's value if unknown. */
+const source = (v: string | null | undefined) => {
+  const k = sourceKey(v);
+  return k ? t(k) : v ?? '';
+};
 const tie = computed(() => (reg.data.value ? registerTie(reg.data.value) : []));
 const status = (s: string) => {
   const x = assetStatus(s);
@@ -148,7 +159,23 @@ watch(asOf, () => void reg.load());
                       data-test="asset-status"
                       >{{ status(a.status).text }}</Badge
                     >
+                    <Badge
+                      v-if="a.indivisible"
+                      variant="info"
+                      size="compact"
+                      data-test="asset-indivisible"
+                      >{{ t('assets.indivisible') }}</Badge
+                    >
                   </div>
+                  <p
+                    v-if="a.indivisible && a.fundingSource"
+                    class="text-sm text-text-muted"
+                    data-test="asset-came-from"
+                  >
+                    {{
+                      t('assets.cameFrom', { source: source(a.fundingSource) })
+                    }}
+                  </p>
                   <div class="mono text-xs text-text-muted">{{ a.asset }}</div>
                   <p
                     v-if="a.opening"
@@ -303,6 +330,151 @@ watch(asOf, () => void reg.load());
           </Card>
         </section>
       </template>
+
+      <!-- task k113 (issue 113 C7, Product/UX c113 Q1): a cooperative's
+           book of indivisible assets and its fund, as a table. -->
+      <section v-if="book" class="space-y-2" data-test="indivisible-book">
+        <h2 class="text-lg font-semibold">
+          {{ t('assets.book.title', { date: day(book.asOf) }) }}
+        </h2>
+        <p v-if="!book.groups.length" data-test="indivisible-book-none">
+          {{ t('assets.book.none') }}
+        </p>
+        <Card v-else as="div" class="overflow-x-auto">
+          <table
+            class="tbl tbl-cards"
+            role="table"
+            data-test="indivisible-book-table"
+          >
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{{ t('assets.book.cameFrom') }}</th>
+                <th class="num" role="columnheader">
+                  {{ t('assets.book.assets') }}
+                </th>
+                <th class="num" role="columnheader">
+                  {{ t('assets.book.cost') }}
+                </th>
+                <th class="num" role="columnheader">
+                  {{ t('assets.book.bookValue') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr
+                v-for="g in book.groups"
+                :key="g.fundingSource ?? ''"
+                role="row"
+                :data-source="g.fundingSource ?? 'none'"
+                data-test="indivisible-book-row"
+              >
+                <td role="cell">
+                  <span class="break-words">{{
+                    g.fundingSource
+                      ? source(g.fundingSource)
+                      : t('assets.book.noSource')
+                  }}</span>
+                  <span
+                    v-if="!g.fundingSource"
+                    class="block text-xs text-text-muted"
+                    >{{ t('assets.book.noSourceHelp') }}</span
+                  >
+                  <span
+                    class="block mono text-xs text-text-muted break-words"
+                    >{{ g.assets.join(', ') }}</span
+                  >
+                </td>
+                <td
+                  role="cell"
+                  class="num"
+                  :data-label="t('assets.book.assets')"
+                >
+                  {{ g.assets.length }}
+                </td>
+                <td role="cell" class="num" :data-label="t('assets.book.cost')">
+                  {{ amt(g.cost) }}
+                </td>
+                <td
+                  role="cell"
+                  class="num"
+                  :data-label="t('assets.book.bookValue')"
+                >
+                  {{ amt(g.bookValue) }}
+                </td>
+              </tr>
+              <tr
+                role="row"
+                class="font-semibold bg-surface-subtle"
+                data-test="indivisible-book-total"
+              >
+                <td role="cell">{{ t('assets.book.total') }}</td>
+                <td
+                  role="cell"
+                  class="num"
+                  :data-label="t('assets.book.assets')"
+                >
+                  {{ book.total.count }}
+                </td>
+                <td role="cell" class="num" :data-label="t('assets.book.cost')">
+                  {{ amt(book.total.cost) }}
+                </td>
+                <td
+                  role="cell"
+                  class="num"
+                  :data-label="t('assets.book.bookValue')"
+                >
+                  {{ amt(book.total.bookValue) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+        <h3 class="font-semibold">{{ t('assets.book.funds') }}</h3>
+        <p v-if="!book.funds.length" data-test="indivisible-book-no-funds">
+          {{ t('assets.book.noFunds') }}
+        </p>
+        <Card v-else as="div" class="overflow-x-auto">
+          <table
+            class="tbl tbl-cards"
+            role="table"
+            data-test="indivisible-book-funds"
+          >
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{{ t('assets.book.fund') }}</th>
+                <th class="num" role="columnheader">
+                  {{ t('assets.book.balance') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr
+                v-for="f in book.funds"
+                :key="f.account"
+                role="row"
+                data-test="indivisible-book-fund"
+              >
+                <td role="cell">
+                  <span class="break-words">{{ f.fund }}</span>
+                  <span class="block mono text-xs text-text-muted">{{
+                    f.account
+                  }}</span>
+                </td>
+                <td
+                  role="cell"
+                  class="num"
+                  :data-label="t('assets.book.balance')"
+                >
+                  {{ amt(f.balance) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+        <p class="text-sm text-text-muted" data-test="indivisible-book-footer">
+          {{ t('assets.book.footer') }}
+        </p>
+      </section>
     </template>
   </main>
 </template>

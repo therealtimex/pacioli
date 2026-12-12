@@ -2041,7 +2041,7 @@ export default language({
     'setup.typeBrings': 'What it brings',
     'orgType.micro': 'Micro-enterprise (Circular 58/2026)',
     'orgType.household': 'Household business (Circular 152/2025)',
-    'orgType.cooperative': 'Cooperative (Circular 71/2024)',
+    'orgType.cooperative': 'Cooperative (preview)',
     'orgType.sole-proprietor': 'Sole proprietor or single-member LLC',
     'orgType.partnership': 'Partnership or multi-member LLC',
     'orgType.s-corp': 'S corporation',
@@ -6033,5 +6033,328 @@ export default language({
     'payrollTaxes.read.schedule': 'Payroll tax deposit schedule, {year}',
     'payrollTaxes.read.scheduleQuarter': 'Payroll tax deposit schedule, Q{quarter} {year}',
     'payrollTaxes.read.liabilities': 'Payroll taxes owed by agency',
+    // task k113 (issue 113 C7): a cooperative's owner pages.
+    'coop.check.title':
+      'Cooperative checks (preview)',
+    'coop.check.intro':
+      'Checked when this was asked for. They don’t stop the approval and aren’t part of what you sign: read them before you decide.',
+    'coop.check.status.listed':
+      'Check this',
+    'coop.check.status.clear':
+      'Clear',
+    'coop.check.status.notChecked':
+      'Not checked',
+    'coop.check.rule':
+      'Law on Cooperatives 2023, Art. {articles}',
+    'coop.check.name.memberCap':
+      '{party}’s share of capital',
+    'coop.check.name.associatesCap':
+      'Associate members’ share of capital',
+    'coop.check.name.foreignCap':
+      'Members with foreign investment',
+    'coop.check.name.art90':
+      'Capital returned',
+    'coop.check.name.transferRule':
+      'Capital transferred between members',
+    'coop.check.name.indivisibleDisposal':
+      'Indivisible asset {asset}',
+    'coop.kindIn.cooperative':
+      'a cooperative',
+    'coop.kindIn.union':
+      'a union of cooperatives',
+    'coop.check.memberCap.above':
+      '{party} would hold {percent} of the capital contributed, above the {limit} one member may hold in {kind}.',
+    'coop.check.memberCap.within':
+      '{party} would hold {percent} of the capital contributed. One member may hold at most {limit}.',
+    'coop.check.associatesCap.above':
+      'Associate members with capital would hold {percent} together, above the {limit} they may hold together.',
+    'coop.check.associatesCap.within':
+      'Associate members with capital would hold {percent} together. Together they may hold at most {limit}.',
+    'coop.check.capEnding':
+      'The charter capital also counts capital committed and not yet paid, which Pacioli doesn’t know: check the share against it before approving.',
+    'coop.check.foreignCap':
+      'Members with foreign investment may hold at most {limit} together. Pacioli doesn’t record which members have foreign investment, so this isn’t checked. If any member has foreign investment, ask your accountant to check this.',
+    'coop.check.art90.lead':
+      'Approve it only once the member has met their financial obligations to the cooperative.',
+    'coop.check.art90.owes':
+      'On {date}, {party} still owes the cooperative {amount} in unpaid invoices and other open items.',
+    'coop.check.art90.owed':
+      'On {date}, the cooperative owes {party} {amount}.',
+    'coop.check.art90.nothing':
+      'On {date}, nothing is open between {party} and the cooperative on its receivable and payable accounts.',
+    'coop.check.art90.only':
+      'Pacioli sees only those accounts, so ask your accountant about any other obligation, such as a loan.',
+    'coop.check.transferRule':
+      'From {from} to {to}: approve it only if the charter allows members to transfer capital to each other. Pacioli found no rule in the Law on Cooperatives 2023 on transferring capital from one member to another, so ask your accountant how to treat it.',
+    'coop.check.indivisibleDisposal':
+      'Selling or liquidating an indivisible asset needs the General Meeting’s approval (Art. 88): approve this only if the General Meeting has. The proceeds go to the indivisible fund (Art. 84).',
+    'coop.check.indivisibleDisposal.notInFund':
+      'This draft puts them in {account}, not in the fund.',
+    'coop.check.serverWords':
+      'In Pacioli’s English words:',
+    'field.memberTransaction':
+      'Business with',
+    'coop.business.internal':
+      'a member (internal)',
+    'coop.business.external':
+      'others (external)',
+    'nav.memberBusiness':
+      'Business with members',
+    'mb.title':
+      'Business with members',
+    'mb.preview':
+      'A preview until a Vietnamese accountant has reviewed it. From posted sales and purchase invoices, by their mark, before tax, in {currency}.',
+    'mb.ratio':
+      '{percent} of revenue was with members',
+    'mb.noRevenue':
+      'No revenue in this period, so no share of business with members yet.',
+    'mb.min':
+      'The charter’s lowest: {percent}.',
+    'mb.noMin':
+      'The charter sets no lowest share.',
+    'mb.below':
+      'Below the charter’s lowest share of business with members ({min}). This is listed, not refused: tell your accountant.',
+    'mb.col.side':
+      'Invoices',
+    'mb.col.internal':
+      'With members',
+    'mb.col.external':
+      'With others',
+    'mb.col.unmarked':
+      'Of which not marked',
+    'mb.col.total':
+      'Total',
+    'mb.revenue':
+      'Sales (revenue)',
+    'mb.costs':
+      'Purchases (costs)',
+    'mb.costRatio':
+      'Of purchases, {percent} were from members.',
+    'mb.unmarkedTitle':
+      'Counted as business with others because they carry no mark',
+    'mb.unmarkedWhy':
+      'Invoices from before the mark count as business with others, as the law has it when the two aren’t kept apart (Law on Cooperatives 2023, Art. 85).',
+    'assets.indivisible':
+      'Indivisible',
+    'assets.cameFrom':
+      'Came from: {source}',
+    'assets.book.title':
+      'Indivisible assets and the indivisible fund on {date} (preview)',
+    'assets.book.cameFrom':
+      'Came from',
+    'assets.book.assets':
+      'Assets',
+    'assets.book.cost':
+      'Cost',
+    'assets.book.bookValue':
+      'Book value',
+    'assets.book.total':
+      'All indivisible assets',
+    'assets.book.none':
+      'No indivisible assets yet. Ask your agent to mark an asset Indivisible.',
+    'assets.book.noSource':
+      '“Came from” not filled in',
+    'assets.book.noSourceHelp':
+      'Ask your agent to fill in “Came from” on each asset.',
+    'assets.book.funds':
+      'Indivisible funds',
+    'assets.book.fund':
+      'Fund',
+    'assets.book.balance':
+      'Balance',
+    'assets.book.noFunds':
+      'The charter marks no fund indivisible.',
+    'assets.book.footer':
+      'Never divided among members while the cooperative operates (Law on Cooperatives 2023, Art. 87).',
+    'coop.source.stateLand':
+      'Land the State allocated free of land-use fees',
+    'coop.source.indivisibleFund':
+      'Bought or built with the indivisible fund',
+    'coop.source.stateSupport':
+      'State support',
+    'coop.source.gift':
+      'A gift',
+    'coop.source.communityWorks':
+      'Works handed over to the cooperative',
+    'coop.source.charter':
+      'Made indivisible by the charter',
+    'coop.preview':
+      'Pacioli keeps a cooperative’s members, their capital, business with members and the year’s income distribution. Circular 71/2024’s own statements come later. Until a Vietnamese accountant has reviewed it, every figure is a preview.',
+    'coop.charter.title':
+      'The charter’s rules (preview)',
+    'coop.charter.what':
+      'Each change takes effect from its date and is recorded with who decided it.',
+    'coop.charter.none':
+      'No rules recorded yet. Record the charter’s rules so that Pacioli can check the funds and the income distribution.',
+    'coop.charter.inForce':
+      'In force since {date}: {kind}',
+    'coop.kind.cooperative':
+      'Cooperative',
+    'coop.kind.union':
+      'Union of cooperatives',
+    'coop.charter.kind':
+      'Kind',
+    'coop.charter.funds':
+      'Funds',
+    'coop.charter.fundName':
+      'Name',
+    'coop.charter.fromMembers':
+      'Share of income from members',
+    'coop.charter.fromOthers':
+      'Share of income from others',
+    'coop.charter.indivisible':
+      'Indivisible',
+    'coop.charter.indivisibleHelp':
+      'Never divided among members',
+    'coop.charter.account':
+      'Account',
+    'coop.charter.yes':
+      'Yes',
+    'coop.charter.no':
+      'No',
+    'coop.charter.noFunds':
+      'No funds named.',
+    'coop.charter.useShare':
+      'Share paid out by use',
+    'coop.charter.useShareHelp':
+      'Of income from members left after the funds, the share paid out by each member’s use of the cooperative’s products and services. At least 51%; the rest is paid by capital.',
+    'coop.charter.externalBasis':
+      'Income from others is paid out',
+    'coop.charter.basis.capital':
+      'by capital',
+    'coop.charter.basis.use':
+      'by use',
+    'coop.charter.useMeasure':
+      'Use is measured by',
+    'coop.charter.measure.sales':
+      'Sales to members',
+    'coop.charter.measure.purchases':
+      'Purchases from members',
+    'coop.charter.minInternal':
+      'Lowest share of business with members',
+    'coop.charter.minInternalHelp':
+      'The charter’s lowest share of the year’s business that must be with members. Leave it empty for none.',
+    'coop.charter.minNone':
+      'None set',
+    'coop.charter.decidedBy':
+      'Decided by {who}',
+    'coop.charter.changes':
+      'Changes',
+    'coop.charter.changeFrom':
+      'From {date}',
+    'coop.charter.record':
+      'Record the charter’s rules',
+    'coop.charter.recordChange':
+      'Record a change to the rules',
+    'coop.charter.from':
+      'Takes effect from',
+    'coop.charter.fromHelp':
+      'The whole set of rules applies from this day. One change per day.',
+    'coop.charter.addFund':
+      'Add a fund',
+    'coop.charter.removeFund':
+      'Remove',
+    'coop.charter.removeFundOne':
+      'Remove the fund {name}',
+    'coop.charter.fundMissing':
+      'Give the fund a name.',
+    'coop.charter.fundTwice':
+      'The fund {name} is named twice: give each fund once.',
+    'coop.charter.percentBad':
+      'A percentage from 0 to 100, with at most two decimals (such as 5 or 12.5).',
+    'coop.charter.dateMissing':
+      'Choose the day the rules take effect from.',
+    'coop.charter.save':
+      'Save the rules',
+    'coop.charter.saved':
+      'The charter’s rules from {date} are recorded (action {id}).',
+    'coop.charter.withdraw':
+      'Withdraw this change',
+    'coop.charter.withdrawWhat':
+      'The rules from the change before it apply again. The change stays in the history, marked withdrawn.',
+    'coop.charter.withdrawn':
+      'The change from {date} was withdrawn (action {id}).',
+    'coop.withdrawSend':
+      'Withdraw',
+    'coop.keep':
+      'Keep it',
+    'coop.members.title':
+      'Members (preview)',
+    'coop.members.what':
+      'Admitting a member is the cooperative’s decision: only you record it here, with who decided and why. Capital comes from posted entries on the members’ capital account.',
+    'coop.members.none':
+      'No members yet. Admitting the first one adds the account for members’ capital.',
+    'coop.members.member':
+      'Member',
+    'coop.members.kind':
+      'Kind',
+    'coop.members.since':
+      'Since',
+    'coop.members.capital':
+      'Capital',
+    'coop.members.share':
+      'Share',
+    'coop.members.actions':
+      'Actions',
+    'coop.members.total':
+      'Capital contributed on {date}: {amount}',
+    'coop.members.left':
+      'Left',
+    'coop.members.leftLine':
+      '{party}: left on {date}',
+    'coop.members.leftHolds':
+      '{party}: left on {date}, still holds {amount} of members’ capital',
+    'coop.memberKind.official':
+      'Official member',
+    'coop.memberKind.associateCapital':
+      'Associate member with capital',
+    'coop.memberKind.associate':
+      'Associate member without capital',
+    'coop.members.changes':
+      'Changes',
+    'coop.members.change.kind':
+      '{party}: {kind} from {date}',
+    'coop.members.change.left':
+      '{party}: left on {date}',
+    'coop.members.decidedBy':
+      'decided by {who}',
+    'coop.members.admit':
+      'Admit a member',
+    'coop.members.changeKind':
+      'Change kind',
+    'coop.members.changeKindOf':
+      'Change {party}’s kind',
+    'coop.members.leave':
+      'Record leaving',
+    'coop.members.leaveOf':
+      'Record {party} leaving',
+    'coop.members.partyMissing':
+      'Give the member’s name, as a party in the books.',
+    'coop.members.lastDay':
+      'Last day as a member',
+    'coop.members.lastDayHelp':
+      'Their capital is settled on that day; from the next day they’re no longer a member.',
+    'coop.members.dateMissing':
+      'Choose the day.',
+    'coop.members.afterLatest':
+      'Choose a day after {date}, {party}’s latest change. To correct that change, withdraw it first.',
+    'coop.members.save':
+      'Save',
+    'coop.members.saved.admit':
+      '{party} is admitted from {date}: {kind} (action {id}).',
+    'coop.members.saved.change':
+      '{party} from {date}: {kind} (action {id}).',
+    'coop.members.saved.leave':
+      '{party}’s leaving on {date} is recorded (action {id}).',
+    'coop.members.withdraw':
+      'Withdraw the latest change',
+    'coop.members.withdrawWhat':
+      'The member’s change before it applies again. The change stays in the history, marked withdrawn.',
+    'coop.members.withdrawn':
+      '{party}’s change from {date} was withdrawn (action {id}).',
+    'coop.members.account':
+      'Members’ capital is on {account}.',
+    'setup.coopNote':
+      'A preview. Pacioli keeps a cooperative’s books on Circular 133’s accounts, with the rules of the Law on Cooperatives 2023 read so far: the charter, members and their capital, business with members, and indivisible assets. Circular 71/2024’s own accounts and statements aren’t in Pacioli yet. After setup, record the charter and the members in Settings.',
   },
 });

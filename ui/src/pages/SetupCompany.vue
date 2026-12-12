@@ -509,6 +509,14 @@ const zoneShown = computed(() => {
               data-test="setup-not-covered"
               >{{ t('orgType.foundationNotCovered') }}</HelpText
             >
+            <!-- task k113 (issue 113 C7): a cooperative is a preview; what
+                 it covers, and where the charter and members go. -->
+            <HelpText
+              v-if="form.organizationType === 'cooperative'"
+              id="setup-coop-note"
+              data-test="setup-coop-note"
+              >{{ t('setup.coopNote') }}</HelpText
+            >
             <!-- ui r149 (issue 116, 116-6): who is micro, a note, never a check. -->
             <HelpText
               v-if="form.organizationType === 'micro'"
