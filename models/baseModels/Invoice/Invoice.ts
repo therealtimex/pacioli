@@ -96,7 +96,7 @@ import {
   statedTaxAmounts,
   taxRowKey,
 } from './vietnamInvoice';
-import { sgGstRefusal } from './singaporeInvoice';
+import { sgDiscountRefusal, sgGstRefusal } from './singaporeInvoice';
 import { PricingRuleDetail } from '../PricingRuleDetail/PricingRuleDetail';
 import { LoyaltyProgram } from '../LoyaltyProgram/LoyaltyProgram';
 import { AppliedCouponCodes } from '../AppliedCouponCodes/AppliedCouponCodes';
@@ -502,6 +502,11 @@ export abstract class Invoice extends Transactional {
     // (singaporeInvoice.ts). Read-only: it refuses, and changes nothing.
     const sgGst = await sgGstRefusal(this);
     if (sgGst) throw sgGst;
+    // #120 SG4b (lead, 12-12): a Singapore company's discount that would
+    // leave GST on more than the discounted price (singaporeInvoice.ts).
+    // Read-only, as above.
+    const sgDiscount = await sgDiscountRefusal(this);
+    if (sgDiscount) throw sgDiscount;
 
     if (
       isVietnamCompany(this.fyo) &&
