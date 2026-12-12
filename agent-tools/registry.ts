@@ -141,6 +141,12 @@ import {
 import { getShareholders } from './tools/shareholders';
 import { getPartners } from './tools/partners';
 import {
+  getCooperativeCharter,
+  getMemberBusiness,
+  getMembers,
+} from './tools/cooperative';
+import { draftMemberCapitalTool } from './tools/memberCapital';
+import {
   getForm1120Summary,
   setAccountForm1120LineTool,
 } from './tools/usForm1120';
@@ -608,6 +614,11 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getShareholders,
     // #100 P1 (core r115): a partnership's partners (read).
     getPartners,
+    // #113 C5 (task m113): a Vietnamese cooperative's reads and capital.
+    getCooperativeCharter,
+    getMembers,
+    getMemberBusiness,
+    draftMemberCapitalTool,
     // #101 part 3 (agent r203b): a distribution to a shareholder, drafted.
     draftShareholderDistributionTool,
     draftPartnerContributionTool,
