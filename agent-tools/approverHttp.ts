@@ -56,6 +56,9 @@
  *                                         ownerApproverName? (#95),
  *                                         agentDraftsFor? (#95 P2; owner
  *                                         only, as every settings change),
+ *                                         sgIdentifiers? (#120 SG5:
+ *                                         Singapore's UEN and GST
+ *                                         registration number),
  *                                         approverId, approverKind, reason }
  *                                         (recorded)
  *   GET  /api/approvals/actions         the approver actions (audit log)
@@ -84,6 +87,7 @@ import {
   einvoiceSettings,
   setEInvoiceSymbol,
 } from './einvoiceSettings';
+import { setSgIdentifiers, sgIdentifierSettings } from './sgIdentifiers';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import {
@@ -113,6 +117,11 @@ import {
 } from './shareholding';
 import { setInvestmentValuation } from './investmentValuation';
 import { COUNTS_AS, setForm1120HCount } from './form1120hCounts';
+import {
+  form990pfFigureSettings,
+  PREPARER_KINDS,
+  setForm990pfFigure,
+} from './form990pfFigures';
 import {
   sCorpFiguresSettings,
   setOpeningAAA,
@@ -798,6 +807,48 @@ const settingsSpec = s.object({
       }),
     })
   ),
+  // #105-5 (tools): a figure from a private foundation's preparer for
+  // the minimum distribution (agent-tools/form990pfFigures.ts); the
+  // owner's only.
+  form990pfFigure: s.optional(
+    s.object({
+      fiscalYear: s.string({
+        pattern: /^\d{4}$/,
+        patternHint: 'the calendar year the fiscal year begins in, e.g. 2026',
+        description: 'The fiscal year the figure is for.',
+      }),
+      kind: s.enum(
+        PREPARER_KINDS,
+        "opening: what carries into a foundation's first year in Pacioli (`amount`, last year's undistributed income, and `excess`, the extra distributions by year); otherAssets: Part IX line 1c; acquisitionDebt: Part IX line 2."
+      ),
+      amount: s.string({
+        max: 20,
+        description: 'In dollars, 0 or more, e.g. "3200.00".',
+      }),
+      excess: s.optional(
+        s.array(
+          s.object({
+            fromYear: s.string({
+              pattern: /^\d{4}$/,
+              patternHint: 'a year, e.g. 2022',
+              description: 'The year the extra distributions were made in.',
+            }),
+            amount: s.string({
+              max: 20,
+              description: 'What is left of them, in dollars, e.g. "1500.00".',
+            }),
+          }),
+          { min: 0, max: 5 }
+        )
+      ),
+      source: s.string({
+        min: 0,
+        max: 200,
+        description:
+          "Where the figures come from, e.g. 'Form 990-PF 2025, Part XII'. Required.",
+      }),
+    })
+  ),
   // r152b (Product/UX r152 S2-2): withdraw a shareholder's latest change
   // (named by GET shareholding.changes[].change), latest first, recorded.
   withdrawShareholding: s.optional(
@@ -988,6 +1039,19 @@ const settingsSpec = s.object({
       ['condominium', 'residential'] as const,
       'Settings, Association: "condominium" (Condominium management association) or "residential" (Residential real estate management association).'
     )
+  ),
+  // #120 SG5: a Singapore company's UEN and GST registration number, the
+  // owner's to set. A value that doesn't look like one is saved with a
+  // warning (plan Q7 (a)).
+  sgIdentifiers: s.optional(
+    s.object({
+      uen: s.optional(
+        s.nullable(s.string({ max: 20 }), "The company's UEN, such as 201888888A. null clears it.")
+      ),
+      gstRegistrationNumber: s.optional(
+        s.nullable(s.string({ max: 20 }), 'The GST registration number, often the UEN, or such as M21234567K (dashes are dropped). null clears it.')
+      ),
+    })
   ),
   approverId: s.string({ max: 200 }),
   approverKind: s.enum(['human', 'delegate'] as const),
@@ -1374,6 +1438,10 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'form-990pf-excise-tax',
   // #105-3a: a private foundation's month-end investment values.
   'investment-values',
+  // #105-5: a private foundation's minimum distribution.
+  'form-990pf-distribution',
+  // #105-6: a private foundation's Form 990-PF summary.
+  'form-990pf-summary',
   // #104 P5: a homeowners' association's Form 1120-H preview.
   'form-1120h-preview',
   'schedule-c-summary',
@@ -2014,6 +2082,10 @@ async function handleDrafting(
           einvoice: await einvoiceSettings(fyo),
           // core r138 (#104 P6): only for an association.
           ...(await associationSettings(fyo)),
+          // #105-5: only once a preparer's figure is recorded.
+          ...(await form990pfFigureSettings(fyo)),
+          // #120 SG5: only for a Singapore company.
+          ...(await sgIdentifierSettings(fyo)),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
@@ -2058,11 +2130,13 @@ async function handleDrafting(
     input.einvoice === undefined &&
     input.investmentValuation === undefined &&
     input.associationKind === undefined &&
-    input.form1120hCount === undefined
+    input.form1120hCount === undefined &&
+    input.form990pfFigure === undefined &&
+    input.sgIdentifiers === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind or form1120hCount',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, form1120hCount, form990pfFigure or sgIdentifiers',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2241,6 +2315,19 @@ async function handleDrafting(
             ...input.form1120hCount,
             ...who,
           });
+    // #105-5: after the type (a foundation in the year).
+    const figure =
+      input.form990pfFigure === undefined
+        ? null
+        : await setForm990pfFigure(fyo, {
+            ...input.form990pfFigure,
+            ...who,
+          });
+    // #120 SG5: the owner's UEN and GST registration number (Singapore).
+    const sgIds =
+      input.sgIdentifiers === undefined
+        ? null
+        : await setSgIdentifiers(fyo, input.sgIdentifiers, who);
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -2259,6 +2346,9 @@ async function handleDrafting(
         einvoice: await einvoiceSettings(fyo),
         // core r138 (#104 P6): only for an association.
         ...(await associationSettings(fyo)),
+        ...(await form990pfFigureSettings(fyo)),
+        // #120 SG5: only for a Singapore company.
+        ...(await sgIdentifierSettings(fyo)),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -2291,10 +2381,13 @@ async function handleDrafting(
       ...(valuation ? { investmentValuationRequest: valuation } : {}),
       // #104 P5b: what the Form 1120-H choice did, in words.
       ...(count ? { form1120hCountRequest: count } : {}),
+      // #105-5: what the preparer's figure did, in words.
+      ...(figure ? { form990pfFigureRequest: figure } : {}),
       ...(openingAAA ? { sCorpOpeningAAARequest: openingAAA } : {}),
       ...(payrollCode ? { shareholderPayrollCodeRequest: payrollCode } : {}),
       ...(einvoice ? { einvoiceRequest: einvoice } : {}),
       ...(kind ? { associationKindRequest: kind } : {}),
+      ...(sgIds ? { sgIdentifiersRequest: sgIds } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -2318,7 +2411,9 @@ async function handleDrafting(
           kind?.changed ||
           // #104 P5b, and 105-3a's value (a value-only POST said false).
           valuation?.changed ||
-          count?.changed
+          count?.changed ||
+          figure?.changed ||
+          sgIds?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -2345,6 +2440,8 @@ async function handleDrafting(
         kind?.actionId ??
         valuation?.actionId ??
         count?.actionId ??
+        figure?.actionId ??
+        sgIds?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -2369,6 +2466,8 @@ async function handleDrafting(
         kind?.actionId,
         valuation?.actionId,
         count?.actionId,
+        figure?.actionId,
+        sgIds?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

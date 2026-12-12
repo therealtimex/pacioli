@@ -82,8 +82,8 @@ const closes = computed(() => (batch.value ? staleCloses(batch.value) : []));
  * ui r182 (core2 r174, issue 118; the lead: the single's way out, no new
  * words): a Vietnamese close out of date in the batch names the close's
  * approvals asked singly, oldest first, as links, as the single page does
- * (closeUnit.wayOut, "it" being this batch). With none, or for a close
- * of another country, the batch's own way out.
+ * (ui r185, Product/UX r182 S4: batch.closesWayOutLinked, "this batch").
+ * With none, or for a close of another country, the batch's own way out.
  */
 const closesWayOut = computed(() => {
   const own = batch.value?.id;
@@ -96,7 +96,7 @@ const closesWayOut = computed(() => {
   ].filter((id) => id && id !== own);
   if (!ids.length) return null;
   const mark = '\u0001';
-  const [before, after = ''] = t('closeUnit.wayOut', { others: mark }).split(
+  const [before, after = ''] = t('batch.closesWayOutLinked', { others: mark }).split(
     mark
   );
   return { before, after, parts: andParts(ids, session.lang) };

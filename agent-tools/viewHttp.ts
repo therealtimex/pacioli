@@ -423,6 +423,10 @@ export const VIEW_ROUTES = [
   'form-990pf-excise-tax',
   // #105-3a: a private foundation's month-end investment values.
   'investment-values',
+  // #105-5: a private foundation's minimum distribution (preview).
+  'form-990pf-distribution',
+  // #105-6: a private foundation's Form 990-PF summary (preview).
+  'form-990pf-summary',
   // #104 P5: a homeowners' association's Form 1120-H preview.
   'form-1120h-preview',
   // #99: the Schedule C summary (preview).
@@ -1353,6 +1357,19 @@ const form1120hQuery = s.object({
     pattern: /^\d{4}$/,
     patternHint: 'a year, e.g. 2026',
   }),
+});
+const form990pfDistributionQuery = s.object({
+  fiscalYear: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a year, e.g. 2026',
+  }),
+});
+const form990pfSummaryQuery = s.object({
+  fiscalYear: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a year, e.g. 2026',
+  }),
+  format: s.optional(s.enum(['json', 'csv'] as const, 'json (default) or csv')),
 });
 const investmentValuesQuery = s.object({
   fiscalYear: s.string({
@@ -2881,6 +2898,31 @@ const ROUTES: Record<
     return {
       form1120h: await read(fyo, 'get_form_1120h_preview', {
         fiscalYear: q.fiscalYear,
+      }),
+    };
+  },
+
+  async 'form-990pf-distribution'(fyo, query) {
+    const q = parse<InferShape<typeof form990pfDistributionQuery.shape>>(
+      form990pfDistributionQuery,
+      query
+    );
+    return {
+      distribution: await read(fyo, 'get_form_990pf_distribution', {
+        fiscalYear: q.fiscalYear,
+      }),
+    };
+  },
+
+  async 'form-990pf-summary'(fyo, query) {
+    const q = parse<InferShape<typeof form990pfSummaryQuery.shape>>(
+      form990pfSummaryQuery,
+      query
+    );
+    return {
+      summary: await read(fyo, 'get_form_990pf_summary', {
+        fiscalYear: q.fiscalYear,
+        ...(q.format ? { format: q.format } : {}),
       }),
     };
   },

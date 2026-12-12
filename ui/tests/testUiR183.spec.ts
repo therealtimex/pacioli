@@ -9,7 +9,7 @@ import {
   VAT_CATEGORIES,
   vatTemplateName,
 } from '../../regional/vn';
-import { allNodes, mountPage, settle } from './sfc';
+import { allNodes, mountPage, mountSfc, settle, textOf } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -128,6 +128,48 @@ test('ui r183 1: the lib, against regional/vn.ts: a sale keeps every -OUT, a pur
   t.end();
 });
 
+test('ui r185 1 (Product/UX r183 S4): the rates in their order, 10, 8, 5, 0, KCT, KKKNT, not by name; another name after them; another country as given', (t) => {
+  // As the company's templates come, by name (verifier-2 r157's live list).
+  const byName = [...TEMPLATES].sort();
+  t.notDeepEqual(
+    byName.filter((n) => n.endsWith('-OUT')),
+    OUT,
+    'the fixture: by name, the rates are out of order'
+  );
+  t.deepEqual(
+    taxesForSide(byName, 'sales', 'Vietnam'),
+    [...OUT, 'Sample other tax (synthetic)'],
+    'a sale: VAT_CATEGORIES’ order, then the rest'
+  );
+  t.deepEqual(
+    taxesForSide(
+      [
+        'Sample other tax (synthetic)',
+        ...byName.filter((n) => n.startsWith('VAT-')),
+      ],
+      'purchase',
+      'Vietnam'
+    ),
+    [...IN, 'Sample other tax (synthetic)'],
+    'a purchase: the same, the other name moved after them'
+  );
+  t.deepEqual(
+    taxesForSide(
+      ['B other (synthetic)', 'A other (synthetic)'],
+      'sales',
+      'Vietnam'
+    ),
+    ['B other (synthetic)', 'A other (synthetic)'],
+    'other names keep their order'
+  );
+  t.deepEqual(
+    taxesForSide(byName, 'sales', 'Singapore'),
+    byName,
+    'another country: as given'
+  );
+  t.end();
+});
+
 test('ui r183 2: the page: a Vietnamese sales invoice lists its -OUT templates, a purchase its -IN', async (t) => {
   for (const side of ['sales', 'purchase'] as const) {
     asOwner('en', 'Vietnam');
@@ -163,6 +205,65 @@ test('ui r183 2: the page: a Vietnamese sales invoice lists its -OUT templates, 
 });
 
 // The last test: signed out, the globals as before this spec.
+test('ui r185 2 (Product/UX’s v0.4.16 check, words-r185 W9): a journal entry’s type in the session’s words; en as stored; another value as given', async (t) => {
+  const { ENTRY_TYPES, entryTypeKey } = await import('../src/lib/docTypes');
+  const { translate } = await import('../src/lib/i18n');
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    t.deepEqual(
+      ENTRY_TYPES.filter((v) => {
+        const k = entryTypeKey(v)!;
+        const w = translate(lang, k, {});
+        return w === k || (lang === 'en' && w !== v);
+      }),
+      [],
+      `${lang}: every stored type has its words${
+        lang === 'en' ? ', as stored' : ''
+      }`
+    );
+  t.equal(entryTypeKey('Some Other Entry'), null, 'another value: no key');
+  const doc = path.resolve(__dirname, '../src/components/DocumentContent.vue');
+  const shown: Record<string, string[]> = {};
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    asOwner(lang, 'Vietnam');
+    shown[lang] = [];
+    for (const entryType of [
+      'Debit Note',
+      'Closing Entry',
+      'Some Other Entry',
+    ]) {
+      const m = mountSfc(doc, {
+        snapshot: {
+          schemaName: 'JournalEntry',
+          date: '2026-12-01',
+          entryType,
+          accounts: [],
+        },
+      });
+      await settle(2);
+      const row = allNodes(m.root).find(
+        (n) => n.props['data-field'] === 'field.entryType'
+      );
+      const dd = row ? allNodes(row).find((n) => n.tag === 'dd') : null;
+      shown[lang].push(dd ? textOf(dd).replace(/\s+/g, ' ').trim() : '');
+      m.unmount();
+    }
+  }
+  t.deepEqual(
+    shown,
+    {
+      en: ['Debit Note', 'Closing Entry', 'Some Other Entry'],
+      vi: [
+        'Bút toán điều chỉnh tăng',
+        'Bút toán kết chuyển',
+        'Some Other Entry',
+      ],
+      pl: ['Nota obciążeniowa', 'Zapis zamknięcia', 'Some Other Entry'],
+    },
+    'the document shows the type in the session’s words'
+  );
+  t.end();
+});
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, shared);
 });

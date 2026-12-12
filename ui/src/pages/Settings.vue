@@ -68,6 +68,8 @@ import CardClearingCard from '../components/CardClearingCard.vue';
 import AssociationCard from '../components/AssociationCard.vue';
 import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
 import type { EInvoiceSettings } from '../lib/einvoiceSettings';
+import SgIdentifiersCard from '../components/SgIdentifiersCard.vue';
+import type { SgIdentifiers } from '../lib/sgIdentifiers';
 import { groupWordsIn } from '../lib/accountingBooks';
 import { amt, today, whenBare, zoned } from '../lib/format';
 import {
@@ -203,6 +205,8 @@ const partners = ref<PartnersSettings | null>(null);
  * and series; null outside Vietnam (no card).
  */
 const einvoice = ref<EInvoiceSettings | null>(null);
+/** issue 120 SG5: a Singapore company's UEN and GST number; null otherwise. */
+const sgIds = ref<SgIdentifiers | null>(null);
 const sCorpCard = computed(
   () =>
     orgType.value === S_CORP ||
@@ -538,6 +542,7 @@ async function load() {
     partners.value = s.settings.partners ?? null;
     einvoice.value = s.settings.einvoice ?? null;
     association.value = s.settings.association ?? null;
+    sgIds.value = s.settings.sgIdentifiers ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
@@ -853,10 +858,27 @@ const otChart = computed(
  * replaces nothing, so the "only while nothing is posted" rule isn't
  * theirs; a change into or out of micro waits for a fiscal year's start.
  */
+/**
+ * ui r185 (Product/UX v0.4.11 S3, words-r185 W2): S corporation chosen
+ * while an S election is already held: nothing to change; say so and how
+ * to move it to this year (list names: they say what to choose).
+ */
+const otSElectionHeld = computed(
+  () =>
+    otCanChange.value &&
+    otNew.value === S_CORP &&
+    otHeld.value?.value === S_CORP
+);
 const otWhat = computed(() => {
   const next = otCanChange.value ? otNew.value : '';
   const what = t('settings.orgType.what');
   if (!next || next === orgType.value) return what;
+  if (otSElectionHeld.value)
+    return `${what} ${t('settings.orgType.sElectionHeld', {
+      date: otHeld.value!.effectiveFrom,
+      c: typeLabel('c-corp'),
+      s: typeLabel(S_CORP),
+    })}`;
   const c = chartChange(orgType.value, next, orgTypes.value);
   // ui r155b: an S election's rule, whichever chart it keeps.
   if (c?.key !== 'settings.orgType.chartStays')
@@ -1640,7 +1662,7 @@ function zoneChange(a: ApproverAction): string {
           >{{
             t('settings.orgType.takeBackHelp', {
               date: otHeld.effectiveFrom,
-              type: typeLabel(otHeld.value),
+              type: typeInSentence(otHeld.value, t, typeLabel(otHeld.value)),
             })
           }}</HelpText
         >
@@ -1746,7 +1768,7 @@ function zoneChange(a: ApproverAction): string {
       </div>
       <Button
         v-if="otCanChange"
-        :disabled="!otNew || (otNew === orgType && !otHeld)"
+        :disabled="!otNew || (otNew === orgType && !otHeld) || otSElectionHeld"
         data-test="org-type-change"
         @click="askType"
       >
@@ -1846,6 +1868,21 @@ function zoneChange(a: ApproverAction): string {
       <h2 class="font-semibold text-lg">{{ t('einvSettings.title') }}</h2>
       <EInvoiceSettingsCard
         :settings="einvoice"
+        :owner="isOwnerSignIn()"
+        @saved="load"
+      />
+    </Card>
+
+    <!-- issue 120 SG5: a Singapore company's UEN and GST registration number,
+         the owner's to set. -->
+    <Card
+      v-if="current !== null && sgIds"
+      class="p-4 sm:p-6 space-y-3"
+      data-test="sg-ids-card"
+    >
+      <h2 class="font-semibold text-lg">{{ t('sgIds.title') }}</h2>
+      <SgIdentifiersCard
+        :settings="sgIds"
         :owner="isOwnerSignIn()"
         @saved="load"
       />
@@ -1970,7 +2007,11 @@ function zoneChange(a: ApproverAction): string {
             : pending.kind === 'orgType'
             ? otHeld && pending.value === orgType
               ? t('settings.orgType.confirmTakeBack', {
-                  type: typeLabel(otHeld.value),
+                  type: typeInSentence(
+                    otHeld.value,
+                    t,
+                    typeLabel(otHeld.value)
+                  ),
                   date: otHeld.effectiveFrom,
                 })
               : t('settings.orgType.confirm', {

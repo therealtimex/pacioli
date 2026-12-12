@@ -22,13 +22,16 @@ import {
   payoutBanks,
   payoutBody,
   payoutIssues,
+  payoutStep,
   type CardClearingView,
+  type DraftPayout,
   type PayoutAnswer,
   type PayoutField,
   waitingDays,
 } from '../lib/cardClearing';
 import type { BankLinesView, BankView } from '../lib/views';
 import { saveKey } from '../lib/draftForm';
+import { toUnits } from '../lib/money';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { amt, day, today } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
@@ -198,6 +201,38 @@ async function send() {
   }
 }
 const donePayout = computed(() => done.value?.payout.payout ?? null);
+const stepOf = (p: DraftPayout) =>
+  payoutStep(p, p.approval ? byPage.value[p.approval.id] : undefined);
+const feesNone = computed(
+  () => !!donePayout.value && toUnits(donePayout.value.fees) === 0n
+);
+/**
+ * ui r185 (Product/UX words-r185 S3): an approved payout's next step
+ * depends on who drafted it: the approval UI posts only drafts a person
+ * made here. The payout list doesn't say, so each approved one's approval
+ * is read once (its `draftedBy`: set only for a person's draft).
+ */
+const byPage = ref<Record<string, boolean>>({});
+watch(
+  clearing,
+  async (c) => {
+    for (const p of c?.draftPayouts ?? []) {
+      const a = p.approval;
+      if (!a || a.effectiveStatus !== 'approved' || a.id in byPage.value)
+        continue;
+      try {
+        const out = await api.getApproval(token(), a.id);
+        byPage.value = {
+          ...byPage.value,
+          [a.id]: !!(out.approval as { draftedBy?: string | null }).draftedBy,
+        };
+      } catch {
+        /* not known: no step said */
+      }
+    }
+  },
+  { immediate: true }
+);
 const doneApproval = computed(() => done.value?.approval?.approval ?? null);
 </script>
 
@@ -408,6 +443,16 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
                   gross: money(p.gross),
                 })
               }}
+              <!-- ui r185 (words-r185 W4d/W4e): its next step, on its own
+                   line, linked to its approval. -->
+              <div v-if="p.approval && stepOf(p)" class="text-sm">
+                <router-link
+                  :to="{ name: 'detail', params: { id: p.approval.id } }"
+                  class="link"
+                  data-test="card-clearing-drafted-step"
+                  >{{ t(stepOf(p)!) }}</router-link
+                >
+              </div>
             </li>
           </ul>
         </div>
@@ -434,15 +479,21 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
         >
           <Alert tone="ok">
             {{
-              t('cardClearing.payout.done', {
-                name: done.payout.name ?? '',
-                gross: money(donePayout.gross),
-                account: donePayout.clearingAccount,
-                net: money(donePayout.net),
-                bank: donePayout.bankAccount,
-                fees: money(donePayout.fees),
-                date: day(donePayout.date),
-              })
+              // ui r185 (sweep 480): no "fees 0.00" when there are none.
+              t(
+                feesNone
+                  ? 'cardClearing.payout.doneNoFees'
+                  : 'cardClearing.payout.done',
+                {
+                  name: done.payout.name ?? '',
+                  gross: money(donePayout.gross),
+                  account: donePayout.clearingAccount,
+                  net: money(donePayout.net),
+                  bank: donePayout.bankAccount,
+                  fees: money(donePayout.fees),
+                  date: day(donePayout.date),
+                }
+              )
             }}
             <template v-if="doneApproval">
               {{ t('cardClearing.payout.waits', { id: doneApproval.id }) }}

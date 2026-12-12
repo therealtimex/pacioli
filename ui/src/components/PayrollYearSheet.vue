@@ -27,6 +27,7 @@ import {
   w3TiesInOrder,
   shownNotes,
   codedNoteWords,
+  quarterNotes,
   type NotePlace,
   type ShownNote,
   type Form940Quarter,
@@ -144,13 +145,15 @@ const notes = computed(() => [
 const notesAt = (place: NotePlace) =>
   notes.value.filter((n) => n.place === place);
 /** A coded note in the reader's words; an unknown one as the view says it. */
-const noteText = (n: ShownNote) =>
-  codedNoteWords(n, t, { money: (v) => money(v), rate }) ?? n.text;
+const noteWords = (n: ShownNote) =>
+  codedNoteWords(n, t, {
+    money: (v) => money(v),
+    rate,
+    form: { year: f.value.year, from: f.value.from },
+  });
+const noteText = (n: ShownNote) => noteWords(n) ?? n.text;
 /** English (lang="en") when the note isn't worded here. */
-const noteLang = (n: ShownNote) =>
-  n.code && t(`payrollTaxes.note.${n.code}`) !== `payrollTaxes.note.${n.code}`
-    ? undefined
-    : 'en';
+const noteLang = (n: ShownNote) => (noteWords(n) !== null ? undefined : 'en');
 const w3Ties = computed(() => w3TiesInOrder(w.value.ties));
 /** "1.5%", the reader's way ("1,5%" in vi and pl). */
 const rate = (r: string) => `${num((Number(r) * 100).toFixed(1))}%`;
@@ -398,25 +401,47 @@ function tieW3(x: Tie) {
               </tr>
             </thead>
             <tbody>
-              <tr
-                v-for="q in f.quarters"
-                :key="q.quarter"
-                :data-status="nothingDue(q) ? 'nothing' : q.status"
-                data-test="payroll-year-deposit"
-              >
-                <th scope="row" class="th-row">{{ quarterName(q.quarter) }}</th>
-                <td>
-                  <Badge :variant="tone(q)" data-test="payroll-year-status">{{
-                    status(q)
-                  }}</Badge>
-                </td>
-                <td class="num">{{ money(q.liability) }}</td>
-                <td class="num">{{ money(q.carriedIn) }}</td>
-                <td class="whitespace-nowrap" data-test="payroll-year-due">
-                  {{ q.due && !nothingDue(q) ? day(q.due) : '—' }}
-                </td>
-                <td class="num">{{ money(q.amountDue) }}</td>
-              </tr>
+              <template v-for="q in f.quarters" :key="q.quarter">
+                <tr
+                  :data-status="nothingDue(q) ? 'nothing' : q.status"
+                  data-test="payroll-year-deposit"
+                >
+                  <th scope="row" class="th-row">
+                    {{ quarterName(q.quarter) }}
+                  </th>
+                  <td>
+                    <Badge :variant="tone(q)" data-test="payroll-year-status">{{
+                      status(q)
+                    }}</Badge>
+                  </td>
+                  <td class="num">{{ money(q.liability) }}</td>
+                  <td class="num">{{ money(q.carriedIn) }}</td>
+                  <td class="whitespace-nowrap" data-test="payroll-year-due">
+                    {{ q.due && !nothingDue(q) ? day(q.due) : '—' }}
+                  </td>
+                  <td class="num">{{ money(q.amountDue) }}</td>
+                </tr>
+                <!-- ui r185 (words-r185 W1b): a deposit that went to an
+                   earlier year first, under its quarter. -->
+                <tr
+                  v-for="n in quarterNotes(q)"
+                  :key="`${q.quarter}-${n.text}`"
+                  data-test="payroll-year-deposit-note"
+                >
+                  <td
+                    colspan="6"
+                    class="
+                      text-xs text-text-muted
+                      whitespace-normal
+                      break-words
+                    "
+                    :lang="noteLang(n)"
+                    :data-code="n.code ?? ''"
+                  >
+                    {{ noteText(n) }}
+                  </td>
+                </tr>
+              </template>
             </tbody>
           </table>
         </Card>

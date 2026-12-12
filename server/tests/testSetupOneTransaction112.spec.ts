@@ -386,6 +386,20 @@ const GATE_C1: Record<string, string> = {
   india: '87c337daa70f5642',
 };
 
+/**
+ * tools 105-5 (#105) adds the Form990PFFigure table, empty at setup: every
+ * gate above holds with it left out (checked below), and these are the
+ * digests with it.
+ */
+const NEW_TABLES_105_5 = ['Form990PFFigure'];
+const GATE_105_5: Record<string, string> = {
+  'us-standard': '3b22d322ad2973a4',
+  'us-nonprofit': '38413371824e71c5',
+  'vn-tt133': '64eb6279c71c08f4',
+  'vn-tt99': '90751c1c6a409faa',
+  india: '4e0fd3fbf5c3048c',
+};
+
 test('the gate: five companies, byte for byte as before the change', async (t) => {
   const got: Record<string, string> = {};
   const before: Record<string, string> = {};
@@ -395,6 +409,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   const r134: Record<string, string> = {};
   const r105_3a: Record<string, string> = {};
   const rP5b: Record<string, string> = {};
+  const rC1: Record<string, string> = {};
   const funded: string[] = [];
   for (const [id, extra] of CASES) {
     const fyo = getTestFyo();
@@ -407,18 +422,26 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     } as NewCompanyOptions);
     await setupInstance(':memory:', options, fyo);
     got[id] = await digest(fyo);
-    r105_3a[id] = await digest(fyo, [...NEW_TABLES_P5B, ...C1_TABLES]);
-    rP5b[id] = await digest(fyo, C1_TABLES);
+    rC1[id] = await digest(fyo, NEW_TABLES_105_5);
+    r105_3a[id] = await digest(fyo, [
+      ...NEW_TABLES_P5B,
+      ...C1_TABLES,
+      ...NEW_TABLES_105_5,
+      ...NEW_TABLES_105_5,
+    ]);
+    rP5b[id] = await digest(fyo, [...C1_TABLES, ...NEW_TABLES_105_5]);
     r134[id] = await digest(fyo, [
       ...NEW_TABLES_105_3A,
       ...NEW_TABLES_P5B,
       ...C1_TABLES,
+      ...NEW_TABLES_105_5,
     ]);
     r133[id] = await digest(fyo, [
       ...P3A_TABLES,
       ...NEW_TABLES_105_3A,
       ...NEW_TABLES_P5B,
       ...C1_TABLES,
+      ...NEW_TABLES_105_5,
     ]);
     r105_4[id] = await digest(
       fyo,
@@ -428,6 +451,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...NEW_TABLES_105_3A,
         ...NEW_TABLES_P5B,
         ...C1_TABLES,
+        ...NEW_TABLES_105_5,
       ],
       P1A_COLUMNS
     );
@@ -440,6 +464,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...NEW_TABLES_105_3A,
         ...NEW_TABLES_P5B,
         ...C1_TABLES,
+        ...NEW_TABLES_105_5,
       ],
       [...NEW_COLUMNS_105_4, ...P1A_COLUMNS]
     );
@@ -451,6 +476,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...NEW_TABLES_105_3A,
         ...NEW_TABLES_P5B,
         ...C1_TABLES,
+        ...NEW_TABLES_105_5,
       ],
       [...NEW_COLUMNS_105_4, ...P1A_COLUMNS]
     );
@@ -467,6 +493,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...NEW_TABLES_105_3A,
       ...NEW_TABLES_P5B,
       ...C1_TABLES,
+      ...NEW_TABLES_105_5,
     ])
       if (
         ((await fyo.db.getAllRaw(table, { fields: ['name'] })) as unknown[])
@@ -497,7 +524,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   t.deepEqual(
     funded,
     [],
-    'no fund, no account fund, no unit, no investment value and no Form 1120-H choice and no cooperative row on these five (r133, r134, 105-3a, P5b, r139)'
+    'no fund, no account fund, no unit, no investment value, no Form 1120-H choice, no cooperative row and no Form 990-PF figure on these five (r133, r134, 105-3a, P5b, r139, 105-5)'
   );
   t.deepEqual(
     r133,
@@ -519,7 +546,12 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     GATE_P5B,
     `as recorded at P5b, C1's tables left out (${JSON.stringify(rP5b)})`
   );
-  t.deepEqual(got, GATE_C1, `as recorded (${JSON.stringify(got)})`);
+  t.deepEqual(
+    rC1,
+    GATE_C1,
+    `as recorded at r139, 105-5's table left out (${JSON.stringify(rC1)})`
+  );
+  t.deepEqual(got, GATE_105_5, `as recorded (${JSON.stringify(got)})`);
   t.end();
 });
 

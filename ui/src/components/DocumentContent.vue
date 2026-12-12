@@ -16,7 +16,11 @@ import { gstExportKey } from '../lib/gst';
 import { movementTypeKey } from '../lib/stock';
 import type { EnteredUnit } from '../lib/catalog';
 import { session, t } from '../lib/session';
-import { documentTypeName, paymentTypeKey } from '../lib/docTypes';
+import {
+  documentTypeName,
+  entryTypeKey,
+  paymentTypeKey,
+} from '../lib/docTypes';
 import { amt, day, num } from '../lib/format';
 import Alert from './ui/Alert.vue';
 import LineDimensions from './LineDimensions.vue';
@@ -93,6 +97,11 @@ function fieldValue(key: string, value: string) {
   // r22: a movement's type in words (the view's own name if unknown).
   if (key === 'field.movementType') {
     const k = movementTypeKey(value);
+    return k ? t(k) : value;
+  }
+  // ui r185 (words-r185 W9): a journal entry's type in words.
+  if (key === 'field.entryType') {
+    const k = entryTypeKey(value);
     return k ? t(k) : value;
   }
   // r23 (ui-verify2 r35 note 2): a payment's type in words.

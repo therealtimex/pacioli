@@ -118,6 +118,8 @@ import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
 import { getForm990Summary } from './tools/us990';
 import { getInvestmentValues } from './tools/investmentValues';
+import { getForm990pfDistribution } from './tools/us990pfDistribution';
+import { getForm990pfSummary } from './tools/us990pfSummary';
 import { getForm1120HPreview } from './tools/us1120h';
 import {
   getForm990pfExciseTax,
@@ -564,6 +566,10 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getForm1120HPreview,
     // #105-4: a private foundation's excise tax (preview).
     getForm990pfExciseTax,
+    // #105-5: a private foundation's minimum distribution (preview).
+    getForm990pfDistribution,
+    // #105-6: a private foundation's Form 990-PF summary (preview).
+    getForm990pfSummary,
     // #99: the Schedule C summary (preview).
     getScheduleCSummary,
     getShareholders,

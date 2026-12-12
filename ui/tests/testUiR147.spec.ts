@@ -1005,6 +1005,71 @@ test('ui r147 2b: after a past-due quarter’s link, focus goes to that quarter�
   t.end();
 });
 
+test('ui r185 (sweep 384, S4-4): a past-due link that doesn’t navigate here, or whose quarter fails to load, leaves no focus request behind', async (t) => {
+  US('en');
+  const click = (page: Any, e: Any) => {
+    const link = page.one('payroll-taxes-past-due-link')!;
+    const clickable = [link, ...allNodes(link)].find(
+      (n: Any) => n.props.onClick
+    );
+    for (const h of [clickable?.props.onClick].flat())
+      if (typeof h === 'function') h({ preventDefault() {}, ...e });
+  };
+  // A new-tab click: nothing asked; Q2 opened later by the address: focus stays.
+  {
+    const focused: string[] = [];
+    const page = await mountPage(PAYROLL, {
+      route: '/payroll-taxes?year=2026&quarter=3',
+      mocks: payrollMocks(focused),
+    });
+    try {
+      await settle(8);
+      click(page, { button: 0, metaKey: true });
+      await page.push('/payroll-taxes?year=2026&quarter=2');
+      await settle(8);
+      t.deepEqual(focused, [], 'a modified click: no focus request');
+    } finally {
+      page.unmount();
+    }
+  }
+  // Q2 fails once, then loads by the address: focus stays.
+  {
+    const focused: string[] = [];
+    let fail = true;
+    const base = payrollMocks(focused) as Any;
+    const api = base['lib/useApi'].api;
+    const view = api.view;
+    api.view = async (tk: string, name: string, q: Any) => {
+      if (String(q?.quarter) === '2' && fail)
+        throw new Error('synthetic failure');
+      return view(tk, name, q);
+    };
+    const page = await mountPage(PAYROLL, {
+      route: '/payroll-taxes?year=2026&quarter=3',
+      mocks: base,
+    });
+    try {
+      await settle(8);
+      click(page, { button: 0 });
+      await page.push('/payroll-taxes?year=2026&quarter=2');
+      await settle(8);
+      fail = false;
+      await page.push('/payroll-taxes?year=2026&quarter=3');
+      await settle(8);
+      await page.push('/payroll-taxes?year=2026&quarter=2');
+      await settle(8);
+      t.deepEqual(
+        [page.text('payroll-taxes-heading').includes('Q2'), focused],
+        [true, []],
+        'a failed load: the request dropped; Q2 shown later, focus stays'
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 /* ------------------------------------------------------------------ */
 /* 3. r146's follow-ups                                                 */
 /* ------------------------------------------------------------------ */

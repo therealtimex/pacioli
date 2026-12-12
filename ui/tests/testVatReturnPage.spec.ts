@@ -545,6 +545,31 @@ test('ui r141 4: the page: the view, the preview always on top, the refusal in w
   );
   failing.unmount();
 
+  // ui r185 (core2 r175, words-r185 W7): books kept in another currency:
+  // the refusal in words, with the company's currency.
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    asOwner(lang);
+    const session = ses().session as Any;
+    session.companyView = { ...session.companyView, currency: 'USD' };
+    const notVnd = await mountPage(PAGE, {
+      route: '/vat-return?period=2026-10',
+      mocks: mocks(
+        () =>
+          new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'server words', {
+            reason: 'VAT_RETURN_NOT_VND',
+          })
+      ),
+    });
+    t.equal(
+      notVnd.text('vat-return-refused'),
+      words(lang)['vatReturn.refused.notVnd'].replace(/\{currency\}/g, 'USD'),
+      `${lang}: kept in USD: said, with the currency`
+    );
+    t.notOk(notVnd.one('vat-return-sheet'), `${lang}: no return`);
+    notVnd.unmount();
+  }
+  asOwner();
+
   // No period in the address: the month just ended.
   reads = [];
   const fmt = await import('../src/lib/format');

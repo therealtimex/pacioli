@@ -394,7 +394,8 @@ const REFUSALS: {
       drafted: '12.00',
       available: '88.00',
     },
-    key: 'cardClearing.refused.aboveClearingDrafted',
+    // ui r185 (words-r185 W4c): the lowest is the balance: not said again.
+    key: 'cardClearing.refused.aboveClearingDraftedFlat',
     params: (l) => ({
       gross: M(l, '200.00'),
       date: D(l, '2026-12-09'),
@@ -926,7 +927,11 @@ test('ui r157 7: every new word in en, vi and pl, with the same placeholders', (
   const keys = Object.keys(words('en')).filter(
     (k) => k.startsWith('cardClearing.') || k === 'nav.cardClearing'
   );
-  t.equal(keys.length, 76, 'seventy-six words (r157b: +6, −2; ui r156c: +5)');
+  t.equal(
+    keys.length,
+    82,
+    'eighty-two words (r157b: +6, −2; ui r156c: +5; ui r185: +6)'
+  );
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
@@ -1198,6 +1203,213 @@ test('ui r157 10 (r157b): Settings lists each card method’s state in words', a
       page.unmount();
     }
   }
+  t.end();
+});
+
+test('ui r185 (sweep 479–481, words-r185 W4): Save once on; no “fees 0.00”; one figure when they are the same; each drafted payout’s next step, by who drafted it', async (t) => {
+  const cases: [Any[], string, string][] = [
+    [[ON], '', 'cardClearing.settings.saveOn'],
+    [[NEVER], '', 'cardClearing.settings.save'],
+    [[ON, MOVED], 'Card (Processor B)', 'cardClearing.settings.save'],
+    [[ON, MOVED], 'Card', 'cardClearing.settings.saveOn'],
+  ];
+  for (const lang of LANGS) {
+    const m = words(lang);
+    const T = tr(lang);
+    signIn(lang);
+    // (a) The Settings card: once the method is on clearing, it saves.
+    for (const [methods, typed, key] of cases) {
+      const page = await mountPage(path.join(pages, 'Settings.vue'), {
+        route: '/settings',
+        mocks: server({ cardView: r204(methods) }).mocks,
+      });
+      await settle(8);
+      try {
+        if (typed) {
+          fill(page.one('card-clearing-method-name'), typed);
+          await settle(2);
+        }
+        t.equal(
+          flat(page.one('card-clearing-save')),
+          m[key],
+          `${lang}: ${methods.map((x) => x.name).join(', ')}, “${
+            typed || 'Card'
+          }”: ${key}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+    // (b) A payout without fees: no “fees 0.00”.
+    const s = server();
+    const page = await cardPage(s.mocks);
+    try {
+      await choose(page.one('card-payout-bank'), 'Bank');
+      await choose(page.one('card-payout-line-BSL-0001'), 'BSL-0001');
+      fill(page.one('card-payout-remark'), 'Synthetic payout');
+      await submit(page, 'card-payout-form');
+      const done = flat(page.one('card-payout-done'));
+      t.ok(
+        done.startsWith(
+          fillIn(m, 'cardClearing.payout.doneNoFees', {
+            name: 'JV-0102',
+            gross: M(lang, '75.00'),
+            account: 'Card Clearing',
+            net: M(lang, '75.00'),
+            bank: 'Bank',
+            date: D(lang, '2026-12-09'),
+          })
+        ),
+        `${lang}: no fees: none said: ${done.slice(0, 80)}`
+      );
+    } finally {
+      page.unmount();
+    }
+    // (c) Above clearing: the lowest left out when it is the balance; the
+    // available amount too when that is the balance as well.
+    const lib = await import('../src/lib/cardClearing');
+    const refuse = (d: Any) =>
+      lib.cardRefusal(
+        new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'server words', {
+          reason: 'PAYOUT_ABOVE_CLEARING',
+          gross: '150.00',
+          date: '2026-12-09',
+          clearingAccount: 'Card Clearing',
+          lowestOn: '2026-12-09',
+          ...d,
+        }),
+        T,
+        (x) => x,
+        (x) => x
+      );
+    const v = (k: string, d: Any) =>
+      T(k, {
+        gross: '150.00',
+        date: '2026-12-09',
+        account: 'Card Clearing',
+        lowestOn: '2026-12-09',
+        ...d,
+      });
+    const flatD = { balance: '100.00', lowest: '100.00', available: '100.00' };
+    const lowD = { balance: '100.00', lowest: '60.00', available: '60.00' };
+    const draftedFlat = { ...flatD, available: '88.00', drafted: '12.00' };
+    const draftedLow = { ...lowD, available: '48.00', drafted: '12.00' };
+    const sameLowest = {
+      balance: '100.00',
+      lowest: '100.00',
+      available: '88.00',
+    };
+    t.deepEqual(
+      [
+        refuse(flatD),
+        refuse(lowD),
+        refuse(draftedFlat),
+        refuse(draftedLow),
+        refuse(sameLowest),
+      ],
+      [
+        v('cardClearing.refused.aboveClearingFlat', flatD),
+        v('cardClearing.refused.aboveClearing', lowD),
+        v('cardClearing.refused.aboveClearingDraftedFlat', draftedFlat),
+        v('cardClearing.refused.aboveClearingDrafted', draftedLow),
+        v('cardClearing.refused.aboveClearing', sameLowest),
+      ],
+      `${lang}: one figure when the lowest and what can come out are the balance; the drafted form without the lowest when it is the balance; else as before`
+    );
+    // (d, e) The drafted payouts' next steps: waiting; approved, posted from
+    // its page when a person drafted it, by the agent when the agent did;
+    // rejected; never asked: nothing.
+    const asked: string[] = [];
+    const drafts = [
+      {
+        name: 'JV-0101',
+        date: '2026-12-09',
+        gross: '12.00',
+        approval: {
+          id: 'APR-0001',
+          status: 'pending',
+          effectiveStatus: 'pending',
+        },
+      },
+      {
+        name: 'JV-0102',
+        date: '2026-12-09',
+        gross: '13.00',
+        approval: {
+          id: 'APR-0002',
+          status: 'approved',
+          effectiveStatus: 'approved',
+        },
+      },
+      {
+        name: 'JV-0103',
+        date: '2026-12-09',
+        gross: '14.00',
+        approval: {
+          id: 'APR-0003',
+          status: 'approved',
+          effectiveStatus: 'approved',
+        },
+      },
+      {
+        name: 'JV-0104',
+        date: '2026-12-09',
+        gross: '15.00',
+        approval: {
+          id: 'APR-0004',
+          status: 'rejected',
+          effectiveStatus: 'rejected',
+        },
+      },
+      { name: 'JV-0105', date: '2026-12-09', gross: '16.00', approval: null },
+    ];
+    const st = server({
+      cardView: () => ({
+        methods: [ON],
+        method: 'Card',
+        clearing: { ...CLEARING, draftPayouts: drafts },
+      }),
+    });
+    const api = st.mocks['lib/useApi'].api as Any;
+    api.getApproval = async (_tk: string, id: string) => {
+      asked.push(id);
+      return {
+        approval: {
+          id,
+          status: 'approved',
+          draftedBy: id === 'APR-0002' ? 'Sample Owner' : null,
+        },
+      };
+    };
+    const list = await cardPage(st.mocks);
+    try {
+      await settle(6);
+      t.deepEqual(
+        list.byTest('card-clearing-drafted').map((n) => {
+          const step = allNodes(n).find(
+            (x) => x.props['data-test'] === 'card-clearing-drafted-step'
+          );
+          return step ? [flat(step), hrefOf(step)] : null;
+        }),
+        [
+          [m['cardClearing.payout.waiting'], '/a/APR-0001'],
+          [m['cardClearing.payout.approved'], '/a/APR-0002'],
+          [m['settle.waitingApproved'], '/a/APR-0003'],
+          [m['settle.waitingRejected'], '/a/APR-0004'],
+          null,
+        ],
+        `${lang}: each payout’s next step, linked to its approval`
+      );
+      t.deepEqual(
+        asked.sort(),
+        ['APR-0002', 'APR-0003'],
+        `${lang}: only the approved ones’ approvals read (who drafted them)`
+      );
+    } finally {
+      list.unmount();
+    }
+  }
+  signIn('en');
   t.end();
 });
 

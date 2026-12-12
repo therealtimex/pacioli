@@ -1,0 +1,21 @@
+{
+  "name": "AccountingSettings",
+  "fields": [
+    {
+      "fieldname": "taxId",
+      "label": "UEN",
+      "fieldtype": "Data",
+      "placeholder": "201888888A",
+      "description": "#120 SG5: the company's Unique Entity Number, as ACRA issued it. The owner sets it in Settings.",
+      "section": "Default"
+    },
+    {
+      "fieldname": "gstRegistrationNumber",
+      "label": "GST registration number",
+      "fieldtype": "Data",
+      "placeholder": "M21234567K",
+      "description": "#120 SG5: often the same as the UEN; empty when the company isn't GST-registered. The owner sets it in Settings.",
+      "section": "Default"
+    }
+  ]
+}

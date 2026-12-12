@@ -235,7 +235,9 @@ async function assertFoundationYear(
 
 export async function exciseTaxOf(
   ctx: ToolContext,
-  fiscalYear: string
+  fiscalYear: string,
+  // #105-5: the minimum distribution's year (a short first year too).
+  given?: { fromDate: string; toDate: string }
 ): Promise<
   ExcisePreview & {
     unmapped: { account: string; amount: string }[];
@@ -243,7 +245,7 @@ export async function exciseTaxOf(
   }
 > {
   const { fyo } = ctx;
-  const range = await fiscalYearRange(fyo, Number(fiscalYear));
+  const range = given ?? (await fiscalYearRange(fyo, Number(fiscalYear)));
   await assertFoundationYear(fyo, fiscalYear, range);
   const rows = await chartRows(fyo);
   const tb = (await getTrialBalance.run(ctx, {

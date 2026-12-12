@@ -105,6 +105,7 @@ import Shareholding from './app/Shareholding.json';
 import PartnerShare from './app/PartnerShare.json';
 import InvestmentValuation from './app/InvestmentValuation.json';
 import Form1120HCount from './app/Form1120HCount.json';
+import Form990PFFigure from './app/Form990PFFigure.json';
 import SCorpStatedFigure from './app/SCorpStatedFigure.json';
 import ApproverKey from './app/ApproverKey.json';
 import ApproverCredential from './app/ApproverCredential.json';
@@ -285,6 +286,9 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   // approver's only.
   InvestmentValuation as Schema,
   Form1120HCount as Schema,
+  // #105-5 (tools): the preparer's Form 990-PF figures a foundation's
+  // owner records (agent-tools/form990pfFigures.ts); the approver's only.
+  Form990PFFigure as Schema,
   // #101 part 2 (tools r153): the owner's stated opening AAA and
   // shareholder payroll codes.
   SCorpStatedFigure as Schema,

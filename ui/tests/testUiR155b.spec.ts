@@ -423,7 +423,7 @@ test('ui r155b 2: no day: asked at the field, nothing sent; this year’s: named
   t.end();
 });
 
-test('ui r155b 3: another type sends no day and keeps “today”; with an S election held, choosing it again asks for none', async (t) => {
+test('ui r155b 3: another type sends no day and keeps “today”; with an S election held, choosing it again asks for none and offers no Change (ui r185)', async (t) => {
   const m = words('en');
   const sent: Any[] = [];
   const page = await settingsPage('en', server(sent));
@@ -458,22 +458,25 @@ test('ui r155b 3: another type sends no day and keeps “today”; with an S ele
     );
     await choose(held.root, 'org-type-new', 's-corp');
     t.notOk(held.one('org-type-s-from'), 'held: no day asked again');
-    fill(held.one('org-type-reason'), 'Synthetic reason');
-    await held.click('org-type-change');
-    await settle(2);
-    await held.click('settings-send');
-    await settle(6);
-    t.deepEqual(
-      heldSent.map((b) => 'organizationTypeFrom' in b),
-      [false],
-      'held: sent without a day'
-    );
+    // ui r185 (Product/UX v0.4.11 S3, words-r185 W2): nothing to change:
+    // the held line in place of "takes effect", and no Change to press.
+    const what = flat(held.one('org-type-what'));
     t.ok(
-      flat(held.one('settings-notice')).startsWith(
-        m['settings.orgType.heldAlready'].split('{')[0].trim()
-      ),
-      'held: already set for that day'
+      what.endsWith(
+        fillIn(m, 'settings.orgType.sElectionHeld', {
+          date: NEXT,
+          c: 'C corporation',
+          s: 'S corporation',
+        })
+      ) && !what.includes(m['settings.orgType.whatToday']),
+      `held: the S election’s held line, not today: ${what.slice(-90)}`
     );
+    t.equal(
+      held.one('org-type-change')?.props.disabled,
+      true,
+      'held: Change is off'
+    );
+    t.deepEqual(heldSent, [], 'held: nothing sent');
   } finally {
     held.unmount();
   }
@@ -519,8 +522,9 @@ test('ui r155b 4: the S election’s refusals in the session’s words, with the
 
 test('ui r155b 5: every new word in en, vi and pl, with the same placeholders', (t) => {
   const keys = Object.keys(words('en')).filter((k) =>
-    // ui r181: not the foundation's TYPE_CHANGED_THIS_YEAR_FOUNDATION.
-    /^settings\.orgType\.(sElection|confirmSElection|heldWhySElection|refused\.(S_ELECTION|TYPE_CHANGED_THIS_YEAR$))/.test(
+    // ui r181: not the foundation's TYPE_CHANGED_THIS_YEAR_FOUNDATION;
+    // ui r185: nor sElectionHeld (pinned in test 3).
+    /^settings\.orgType\.(sElection(?!Held)|confirmSElection|heldWhySElection|refused\.(S_ELECTION|TYPE_CHANGED_THIS_YEAR$))/.test(
       k
     )
   );

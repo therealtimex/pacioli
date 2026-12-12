@@ -515,6 +515,46 @@ The preview follows the choice in force for its year, shows it beside the accoun
 - **Not built yet:** rents and royalties, the exempt operating foundation's exception, tax credits; the 990-PF summary (#105-6) and the UI page (ui-dev).
 - **Status: preview, needs local review** (a US preparer, through the Human).
 
+## United States: a private foundation's minimum distribution (#105-5), preview
+
+`get_form_990pf_distribution {fiscalYear}` and `GET /api/view/form-990pf-distribution?fiscalYear` (`regional/forms/us990pfDistribution.ts`, `agent-tools/tools/us990pfDistribution.ts`), with the owner's `form990pfFigure` on `POST /api/approvals/settings` (`agent-tools/form990pfFigures.ts`). Form 990-PF Parts IX–XII for a year the company is a private foundation, from 2025 (Instructions for Form 990-PF (2025), www.irs.gov/instructions/i990pf; `FORM_990PF_DISTRIBUTION_YEARS`, checked 2026-12-12). Viewers read it.
+
+- **Part IX:** 1a the average of the month-end investment values (#105-3a). A month without a value is in `missing.months` and the answer isn't `decided`; `fromKnownMonthsOnly` is a field with no words (Product/UX Q2). 1b the average over the months of (the cash, 1000, at the month's start + at its end) ÷ 2. 1c other assets and 2 acquisition indebtedness are the preparer's: 0 when no asset outside 1000, 1400 and 1900 (or no 2700) has a balance at a month end, otherwise undetermined until the owner records the figure. 4 is 1.5% of 3; 6 is 5% of 5, and for a short year × its days ÷ 365 (366 when it ends in a leap year).
+- **Part X:** 6 less the year's excise tax (#105-4); 2b, 4 and 6 are 0 and the preparer's.
+- **Part XI:** grants paid are 5500 less the change in 2500 Grants payable, the interim basis until the Grant record (105-2a) lands. The charitable expenses are 5xxx, and 6xxx less the investment share, 6400 depreciation, 6500 and 6600. They're turned to the cash basis by the year's change in 2010, 2100 and 2200 (the cash sentence by direction; the preparer confirms it). 7xxx and other expenses are listed, not counted.
+- **Part XII:** the qualifying distributions go to last year's undistributed income first (4a), then this year (4d), the rest out of corpus (4e). Extra distributions of the five years before are applied oldest first (5); the oldest year's remainder ages out (8); 6f is what to distribute by the end of next year. Last year's figures come from Pacioli's own answer when that year is wholly in the books and a foundation's, from 2025; otherwise the owner records them once (`kind: opening`), refused for a year that comes from the books.
+- **Warnings:** due (last year's amount, from 90 days before the year's end), late (on a closed year, naming the 30% tax), expiring (the oldest carryover, in the year in progress).
+- **Not built yet:** the elections (4b, 4c, 7), program-related investments, set-asides, income tax on unrelated business income, blockage; the Grant record's own figures; the summary (#105-6) and the page (105-7).
+- **Status: preview, needs local review** (a US preparer, through the Human).
+
+
+## Form 990-PF summary (#105-6, preview)
+
+`get_form_990pf_summary {fiscalYear, format?}` and `GET /api/view/form-990pf-summary?fiscalYear` (`regional/forms/us990pfSummary.ts`, `agent-tools/tools/us990pfSummary.ts`). Lines from the Instructions for Form 990-PF (2025), Parts I and II (www.irs.gov/instructions/i990pf, checked 2026-12-12).
+
+- **Part I.**
+  - **Column (a)**, by number:
+    - income: 41xx on line 1, 4910 on 3, 4911 on 4, 4941 on 6a, and 42xx, 43xx, 4920 and 4930 on 11;
+    - expenses: salaries (5100, 6100, 7100) on 14, 6200 and 6500 on 16c, 6600 on 18, 6400 on 19, 5300 and 6300 on 20, other 5xxx–8xxx on 23, and 5500 on 25.
+  - **4950** (unrealized gains and losses) is not on Part I.
+  - **Other accounts** are listed in `unplaced` for the preparer.
+  - **Column (b)** comes from `get_form_990pf_excise_tax`: 4910 and 4911, the counted share of shared 6xxx costs, 6500, and line 7's capital gain.
+  - **Column (d)** is on the cash receipts and disbursements method, as Section I of the instructions directs. It comes from `get_form_990pf_distribution`'s Part XI: charitable expenses, the change in payables on line 23, and grants paid on 25.
+  - **Column (c)** is left empty, with the words for when it's needed.
+  - **`check`** compares Part I with the trial balance's revenue and expenses for the year.
+- **Part II.**
+  - **Book values:**
+    - assets: 1010 on line 1, the rest of 1000 on 2, 1100 on 3 (1150 on 4), 1200 on 9, 1300 on 8, 1400 on 13, 1500 on 14, and others on 15;
+    - liabilities: 2010, 2100 and 2200 on 17, 2500 on 18, 2400 on 19, 2700 on 21, and others on 22;
+    - net assets: 29 = 16 − 23, with 3200's balance on 25.
+  - **Column (c)** is cash at book, plus investments at the recorded year-end value (`get_investment_values`). Without one, it's empty, with where to record it.
+- **The rest:**
+  - Parts IV–V and IX–XII, as their tools;
+  - Part XIV: grants paid and approved-but-unpaid, in total (5500 less the change in 2500; 2500 at the year's end) until each grant is recorded;
+  - `dueDate`: the 15th day of the 5th month, with the weekend and holiday rule, and Form 8868 ("does not extend the time to pay tax", Instructions for Form 8868 (01/2026));
+  - `notInSummary`.
+- **`get_form_990_summary`** for a foundation's year gives `form990pfSummary: {route, fiscalYear}`.
+
 ## United States: a private foundation's investment values (#105-3a), preview
 
 The minimum distribution (Form 990-PF Part IX) needs the fair value of the foundation's investments at every month's end. The owner records each one from the custodian's statement, on the approver's settings (`investmentValuation`: the account, the month's last day, the value and where it comes from), and each recording is an approver action. The agent reads the statement and fills the card for the owner, but never writes a value. A correction is a later row for the same account and month: the latest is read, and each recording names its approver action ("Recorded as {id}.").

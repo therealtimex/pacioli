@@ -97,7 +97,7 @@ export const FORM_990PF_RETURN = {
   reason:
     'A private foundation files Form 990-PF every year, whatever its size, and files it electronically.',
   formLinesNote:
-    "These are Form 990 lines, kept for reference. A private foundation files Form 990-PF instead; Pacioli doesn't prepare its summary yet.",
+    "These are Form 990 lines, kept for reference. A private foundation files Form 990-PF instead: see the Form 990-PF summary.",
   assumes: [
     'a private foundation that is not an operating foundation, not an exempt operating foundation, and not a charitable trust treated as a foundation',
   ],

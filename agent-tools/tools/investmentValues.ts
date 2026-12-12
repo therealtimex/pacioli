@@ -113,9 +113,14 @@ export interface InvestmentMonth {
   words: string;
 }
 
-export async function investmentValuesOf(ctx: ToolContext, fiscalYear: string) {
+export async function investmentValuesOf(
+  ctx: ToolContext,
+  fiscalYear: string,
+  // #105-5: the minimum distribution's year and day (its specs give a day).
+  given: { range?: { fromDate: string; toDate: string }; today?: string } = {}
+) {
   const { fyo } = ctx;
-  const range = await fiscalYearRange(fyo, Number(fiscalYear));
+  const range = given.range ?? (await fiscalYearRange(fyo, Number(fiscalYear)));
   const first = await organizationTypeOn(fyo, range.fromDate);
   const last = await organizationTypeOn(fyo, range.toDate);
   if (first !== PRIVATE_FOUNDATION && last !== PRIVATE_FOUNDATION)
@@ -126,7 +131,7 @@ export async function investmentValuesOf(ctx: ToolContext, fiscalYear: string) {
       } for all of ${fiscalYear}.`,
       { reason: 'VALUATION_NOT_A_FOUNDATION', organizationType: first }
     );
-  const today = await companyToday(fyo);
+  const today = given.today ?? (await companyToday(fyo));
   const rows = await accountRows(fyo);
   const invest = investmentAccounts(rows);
   const latest = latestValues(await valuationRows(fyo));

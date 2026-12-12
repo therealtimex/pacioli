@@ -773,8 +773,13 @@ test('r150b m: the lib: coded notes placed, ties in box order, nothing due', (t)
   );
   for (const lang of LANGS)
     t.deepEqual(
-      Object.keys(NOTE_PLACES).filter(
-        (c) => !words(lang)[`payrollTaxes.note.${c}`]
+      Object.keys(NOTE_PLACES).filter((c) =>
+        // ui r185 (words-r185 W1): the earlier year's note is its sentences.
+        c === 'f940_earlier_year_first'
+          ? !['form', 'formPaid', 'took', 'tookRest', 'rest', 'outside'].every(
+              (k) => words(lang)[`payrollTaxes.f940Year.${k}`]
+            )
+          : !words(lang)[`payrollTaxes.note.${c}`]
       ),
       [],
       `${lang}: every placed code has words`
@@ -1081,6 +1086,126 @@ test('r150b n: Product/UX r150 on the sheet', async (t) => {
   } finally {
     s.m.unmount();
   }
+  t.end();
+});
+
+test('ui r185 (Product/UX core r111 S3, words-r185 W1 and W1b): the earlier year’s note in its sentences, by what went to it; a deposit that went to an earlier year, under its quarter', async (t) => {
+  const { translate } = await import('../src/lib/i18n');
+  const { amt } = await import('../src/lib/format');
+  const f = PAYROLL_YEAR_CA.form940;
+  const params = (o: Record<string, string>) => ({
+    year: 2025,
+    form: '432.00',
+    shortfall: '12.00',
+    paid: '0.00',
+    due: '2026-01-31',
+    took: '0.00',
+    rest: '0.00',
+    ...o,
+  });
+  const cases: [string, Record<string, string>, string[]][] = [
+    ['took only', { took: '360.00' }, ['form', 'took', 'outside']],
+    [
+      'paid by the due date, took and the rest',
+      { paid: '100.00', took: '200.00', rest: '160.00' },
+      ['formPaid', 'tookRest', 'outside'],
+    ],
+    ['the rest only', { rest: '50.00' }, ['form', 'rest', 'outside']],
+    ['nothing went to it', {}, []],
+  ];
+  for (const lang of LANGS)
+    for (const [what, o, keys] of cases) {
+      const q = params(o);
+      const year = {
+        ...PAYROLL_YEAR_CA,
+        form940: {
+          ...f,
+          notes: [...f.notes, 'VIEW ENGLISH ONE'],
+          noteCodes: [
+            ...(f.noteCodes ?? []),
+            { code: 'f940_earlier_year_first', params: q },
+          ],
+          quarters: f.quarters.map((x, i) =>
+            i === 1
+              ? {
+                  ...x,
+                  notes: ['VIEW ENGLISH QUARTER'],
+                  noteCodes: [
+                    {
+                      code: 'f940_deposit_to_earlier_year',
+                      params: {
+                        amount: '360.00',
+                        date: '2026-04-30',
+                        year: 2025,
+                      },
+                    },
+                  ],
+                }
+              : x
+          ),
+        },
+      };
+      const s = await sheetOf(year, lang);
+      try {
+        const money = (v: string) => amt(v, 'USD');
+        const vars = {
+          year: '2025',
+          form: money(q.form),
+          shortfall: money(q.shortfall),
+          paid: money(q.paid),
+          due: q.due,
+          took: money(q.took),
+          rest: money(q.rest),
+          total: money('360.00'),
+          from: f.from,
+          thisYear: String(f.year),
+        };
+        const note = s.where('data-code', 'f940_earlier_year_first')[0];
+        t.deepEqual(
+          [flat(note), note?.props.lang],
+          keys.length
+            ? [
+                keys
+                  .map((k) =>
+                    translate(lang, `payrollTaxes.f940Year.${k}`, vars)
+                  )
+                  .join(' '),
+                undefined,
+              ]
+            : ['VIEW ENGLISH ONE', 'en'],
+          `${lang}, ${what}: ${keys.join(' + ') || 'the view’s English'}`
+        );
+        const order = allNodes(s.one('payroll-year-deposit-table')!)
+          .map((n) => n.props['data-test'])
+          .filter((x) =>
+            /^payroll-year-deposit(-note)?$/.test(String(x ?? ''))
+          );
+        const row = s.one('payroll-year-deposit-note');
+        const cell = row ? allNodes(row).find((n) => n.tag === 'td') : null;
+        t.deepEqual(
+          [order, flat(row), cell?.props.lang, cell?.props.colspan],
+          [
+            [
+              'payroll-year-deposit',
+              'payroll-year-deposit',
+              'payroll-year-deposit-note',
+              'payroll-year-deposit',
+              'payroll-year-deposit',
+            ],
+            translate(lang, 'payrollTaxes.note.f940_deposit_to_earlier_year', {
+              amount: money('360.00'),
+              date: '2026-04-30',
+              year: '2025',
+            }),
+            undefined,
+            '6',
+          ],
+          `${lang}, ${what}: Q2’s deposit to 2025, under Q2, across the table`
+        );
+      } finally {
+        s.m.unmount();
+      }
+    }
   t.end();
 });
 

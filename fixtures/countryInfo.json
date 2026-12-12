@@ -1817,9 +1817,10 @@
     "currency_fraction_units": 100,
     "currency_name": "Singapore Dollar",
     "currency_symbol": "$",
+    "date_format": "dd/MM/yyyy",
     "timezones": ["Asia/Singapore"],
-    "fiscal_year_start": "04-01",
-    "fiscal_year_end": "03-31",
+    "fiscal_year_start": "01-01",
+    "fiscal_year_end": "12-31",
     "locale": "en-SG"
   },
   "Sint Maarten (Dutch part)": {

@@ -10,7 +10,7 @@
  * refusals by details.reason (lib/cardClearing).
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
-import { cardRefusal, methodLabel, methodWords, type CardClearingOn, type CardClearingView } from '../lib/cardClearing';
+import { CARD_METHOD, cardRefusal, methodLabel, methodState, methodWords, type CardClearingOn, type CardClearingView } from '../lib/cardClearing';
 import { ownerAct } from '../lib/companies';
 import { amt, day } from '../lib/format';
 import { session, t } from '../lib/session';
@@ -47,6 +47,16 @@ const method = ref('');
 const names = computed(() => view.value?.methods.map((m) => m.name) ?? []);
 const label = (name: string) => methodLabel(name, t, names.value);
 const reason = ref('');
+/**
+ * ui r185 (sweep 479; Product/UX words-r185 W4a): once the method typed
+ * (or the built-in Card) is on clearing, the button saves; it turns
+ * nothing on.
+ */
+const alreadyOn = computed(() => {
+  const name = method.value.trim() || CARD_METHOD;
+  const m = view.value?.methods.find((x) => x.name === name);
+  return !!m && methodState(m) === 'on';
+});
 const tried = ref(false);
 const saving = ref(false);
 const refused = ref('');
@@ -232,7 +242,13 @@ async function save() {
           type="submit"
           :disabled="saving"
           data-test="card-clearing-save"
-          >{{ t('cardClearing.settings.save') }}</Button
+          >{{
+            t(
+              alreadyOn
+                ? 'cardClearing.settings.saveOn'
+                : 'cardClearing.settings.save'
+            )
+          }}</Button
         >
       </fieldset>
     </form>
