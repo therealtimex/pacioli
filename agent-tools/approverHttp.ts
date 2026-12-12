@@ -925,7 +925,7 @@ const settingsSpec = s.object({
     s.object({
       action: s.enum(
         ['admit', 'change', 'leave'] as const,
-        'admit, change (their kind) or leave (record leaving; the day is their last as a member).'
+        'admit, change (their kind) or leave (record leaving: the date is their last day as a member).'
       ),
       party: s.string({ max: 140, description: 'The member (a party).' }),
       kind: s.optional(

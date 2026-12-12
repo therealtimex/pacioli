@@ -44,6 +44,7 @@ import {
   MEMBER_KIND_LABELS,
   MemberKind,
   MemberRow,
+  membersCapitalAccountOf,
   memberRows,
   membersOn,
   memberStatusOn,
@@ -63,7 +64,10 @@ import {
   ensureMemberAccounts,
 } from 'models/cooperative/accounts';
 import { ModelNameEnum } from 'models/types';
+import { storedCalendarDate } from 'utils/dates';
+import type { Money } from 'pesa';
 import { AgentToolError, fieldError } from './errors';
+import { moneyToString } from './money';
 import { recordApproverAction } from './selfApproval';
 
 const NOTHING = 'Nothing was saved.';
@@ -99,7 +103,7 @@ async function requireCooperativeOn(
     )} isn't set up as a cooperative, so it has no charter or members. ${
       vn
         ? "To keep a cooperative's books, change its organization type to Cooperative in Settings."
-        : "A cooperative's books are kept for a company in Vietnam: to keep them, set up a new company in Vietnam with Cooperative as its type."
+        : "Pacioli keeps a cooperative's books only for a company in Vietnam: to keep them, set up a new company in Vietnam with Cooperative as its type."
     }`,
     { field, reason: 'NOT_A_COOPERATIVE', organizationType: type, day }
   );
@@ -546,6 +550,90 @@ export interface MemberResult {
 
 const kindWords = (k: MemberKind) => MEMBER_KIND_LABELS[k].toLowerCase();
 
+/**
+ * core r141 (core-verify r111 S3-1; words-c1f G1): refuses a member change
+ * or withdrawal (given as the register after it) that would leave a posted
+ * members' capital row naming `party` on a day they don't hold capital.
+ */
+async function assertCapitalRowsHold(
+  fyo: Fyo,
+  party: string,
+  after: MemberRow[],
+  what: string,
+  way: (last: string) => string
+): Promise<void> {
+  const capital = await membersCapitalAccountOf(fyo);
+  if (!capital) return;
+  const posted = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['referenceName', 'date'],
+    filters: { account: capital, party, reverted: false },
+    orderBy: 'date',
+    order: 'asc',
+  })) as { referenceName: string; date: unknown }[];
+  const broken = posted
+    .map((r) => ({ entry: r.referenceName, day: calendarDay(r.date) }))
+    .filter((r) => {
+      const s = memberStatusOn(after, party, r.day);
+      return !(s && 'kind' in s && CAPITAL_KINDS.includes(s.kind));
+    });
+  if (!broken.length) return;
+  const first = broken[0].day;
+  const last = broken[broken.length - 1].day;
+  const entries = [...new Set(broken.map((r) => r.entry))];
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    // Product/UX words-c1f: the rows first; the likelier fix first.
+    `Posted members' capital rows name ${party} ${
+      first === last ? `on ${first}` : `from ${first} to ${last}`
+    } (${entries.slice(0, 3).join(', ')}${
+      entries.length > 3 ? ` and ${entries.length - 3} more` : ''
+    }). ${what} would leave them naming someone who didn't hold capital on their dates. ${way(
+      last
+    )} ${NOTHING}`,
+    { reason: 'MEMBER_CHANGE_UNDER_CAPITAL', entries }
+  );
+}
+
+/**
+ * core r141 (words-c1f Q1): members' capital held per party on `day`
+ * (credit less debit on the stored members' capital account, reversed
+ * entries left out). Parties with nothing posted are absent.
+ */
+async function capitalHeld(
+  fyo: Fyo,
+  day: string,
+  party?: string
+): Promise<Map<string, Money>> {
+  const held = new Map<string, Money>();
+  const capital = await membersCapitalAccountOf(fyo);
+  if (!capital) return held;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['party', 'date', 'debit', 'credit'],
+    filters: party
+      ? { account: capital, party, reverted: false }
+      : { account: capital, reverted: false },
+  })) as { party: string; date: unknown; debit: unknown; credit: unknown }[];
+  for (const r of rows) {
+    if (!r.party || calendarDay(r.date) > day) continue;
+    held.set(
+      r.party,
+      (held.get(r.party) ?? fyo.pesa(0))
+        .add(fyo.pesa(String(r.credit ?? 0)))
+        .sub(fyo.pesa(String(r.debit ?? 0)))
+    );
+  }
+  return held;
+}
+
+/** words-c1f Q1: the fact and who answers, no rule of the Law's. */
+const STILL_HOLDS =
+  'Whether it must be returned first is a question for your accountant.';
+
+const calendarDay = (v: unknown): string =>
+  v instanceof Date
+    ? storedCalendarDate(v) ?? ''
+    : String(v ?? '').slice(0, 10);
+
 /** words-c1 C1-3, the card lines. */
 function memberLine(rows: MemberRow[], party: string, day: string): string {
   const s = memberStatusOn(rows, party, day);
@@ -586,11 +674,11 @@ export async function recordCooperativeMember(
   if (action === 'admit' && isMember)
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
-      `${party} is already a member (${kindWords(
+      `${party} is already a member: ${kindWords(
         latest.memberKind as MemberKind
-      )} from ${
+      )} since ${
         latest.effectiveFrom
-      }). To change their kind, use Change kind. ${NOTHING}`,
+      }. To change their kind, use Change kind. ${NOTHING}`,
       { field: `${F}.party`, reason: 'MEMBER_ALREADY' }
     );
   if (action !== 'admit' && !isMember)
@@ -612,10 +700,39 @@ export async function recordCooperativeMember(
       party,
       changed: false,
       actionId: null,
-      words: `Nothing changed: ${party} is already an ${kindWords(
+      words: `Nothing changed: ${party} is already of the kind ${kindWords(
         kind as MemberKind
       )}.`,
     };
+  // core r141 (r111 S3-1, words-c1f G1): never under posted capital rows.
+  if (
+    action === 'leave' ||
+    (action === 'change' && !CAPITAL_KINDS.includes(kind as MemberKind))
+  )
+    await assertCapitalRowsHold(
+      fyo,
+      party,
+      [
+        ...rows,
+        {
+          name: '',
+          seq: Number.MAX_SAFE_INTEGER,
+          party,
+          memberKind: kind,
+          effectiveFrom: input.date,
+          approverId: '',
+          reason: '',
+          change: '',
+        },
+      ],
+      action === 'leave'
+        ? `Recording ${input.date} as their last day`
+        : `Changing their kind to associate member without capital from ${input.date}`,
+      (last) =>
+        `Give a date ${
+          action === 'leave' ? 'on or after' : 'after'
+        } ${last}, or, if those entries were wrong, ask your agent to reverse them first.`
+    );
   let made: CoopAccount[] = [];
   const actionId = await withDbTransaction(fyo, async () => {
     if (action === 'admit') {
@@ -642,6 +759,10 @@ export async function recordCooperativeMember(
     return id;
   });
   const after = await memberRows(fyo);
+  const held =
+    action === 'change' && !CAPITAL_KINDS.includes(kind as MemberKind)
+      ? (await capitalHeld(fyo, input.date, party)).get(party)
+      : undefined;
   return {
     party,
     changed: true,
@@ -654,6 +775,11 @@ export async function recordCooperativeMember(
             : memberLine(after, party, input.date)
         }.`,
         madeWords(made),
+        held && !held.isZero()
+          ? `${party} holds ${moneyToString(held)} of members' capital on ${
+              input.date
+            }. ${STILL_HOLDS}`
+          : '',
       ].filter(Boolean)
     ),
   };
@@ -700,6 +826,17 @@ export async function withdrawCooperativeMember(
         withdrawFirst: latest.change,
       }
     );
+  // core r141 (r111 S3-1, words-c1f G1).
+  await assertCapitalRowsHold(
+    fyo,
+    r.party,
+    rows.filter((x) => x !== r),
+    `Withdrawing their change from ${r.effectiveFrom}`,
+    // Product/UX words-c1f S3: only the latest is withdrawn and a new
+    // change must be later, so the way is through the entries.
+    () =>
+      'If that change was wrong, ask your agent to reverse those entries first; then withdraw it, record the right change, and have the entries drafted again.'
+  );
   const actionId = await withDbTransaction(fyo, async () => {
     const id = await recordApproverAction(fyo, {
       action: 'withdraw_cooperative_member',
@@ -752,6 +889,8 @@ export interface CooperativeView {
       kindLabel: string;
       since: string;
       holdsCapital: boolean;
+      /** words-c1f Q1: an associate without capital who still holds some. */
+      capitalNote: string | null;
       words: string;
     }[];
     left: { party: string; lastDay: string; words: string }[];
@@ -790,6 +929,7 @@ export async function cooperativeView(
       });
   }
   const settings = await fyo.doc.getDoc(ModelNameEnum.CooperativeSettings);
+  const held = await capitalHeld(fyo, today);
   return {
     asOf: today,
     charter: {
@@ -809,6 +949,16 @@ export async function cooperativeView(
         ...m,
         kindLabel: MEMBER_KIND_LABELS[m.kind],
         holdsCapital: CAPITAL_KINDS.includes(m.kind),
+        capitalNote: (() => {
+          const h = held.get(m.party);
+          return !CAPITAL_KINDS.includes(m.kind) && h && !h.isZero()
+            ? `${m.party} still holds ${moneyToString(
+                h
+              )} of members' capital, though an ${kindWords(m.kind)} since ${
+                m.since
+              }.`
+            : null;
+        })(),
         words: `${m.party}: ${kindWords(m.kind)} since ${m.since}`,
       })),
       left,
