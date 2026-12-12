@@ -24,6 +24,7 @@
  *   thousands separators ("1,234,567" or "1.234.567" for VND, "1,234.56"
  *   for USD/EUR), or plain numbers from xlsx:csv.
  */
+import { csvLineIndex } from 'models/bank/csvSource';
 import { BankCsvMapping } from 'models/bank/csv';
 import { invalidDateMessage } from './csvImport';
 import { fold } from './vatInvoices';
@@ -41,6 +42,8 @@ export interface NormalizedStatement {
   headerRow: number;
   columns: Record<string, number>;
   skippedRows: number[];
+  /** Source line of each transaction in the normalized CSV, without its header. */
+  sourceLines: number[];
   currency: string | null;
   accountNumber: string | null;
   openingBalance: string | null;
@@ -260,10 +263,12 @@ export function normalizeStatement(
   // Transactions.
   const out: string[] = [];
   const skippedRows: number[] = [];
+  const sourceLines: number[] = [];
   const bad: string[] = [];
-  for (let i = h + span; i < grid.length; i++) {
-    const row = grid[i] ?? [];
+  for (let index = h + span; index < grid.length; index++) {
+    const row = grid[index] ?? [];
     if (!row.some((x) => (x ?? '').trim())) continue;
+    const i = csvLineIndex(row, index);
     const cell = (key: string) =>
       key in columns ? (row[columns[key]] ?? '').trim() : '';
     const rawDate = cell('date');
@@ -315,6 +320,7 @@ export function normalizeStatement(
       skippedRows.push(i + 1);
       continue;
     }
+    sourceLines.push(i + 1);
     out.push(
       [
         date,
@@ -345,7 +351,8 @@ export function normalizeStatement(
       dateFormat: 'YYYY-MM-DD',
     },
     lines: out.length,
-    headerRow: h + 1,
+    headerRow: csvLineIndex(grid[h], h) + 1,
+    sourceLines,
     columns,
     skippedRows,
     currency,

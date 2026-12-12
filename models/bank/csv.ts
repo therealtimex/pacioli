@@ -11,6 +11,7 @@
  * errors list every bad row (row numbers are 1-based lines of the file).
  */
 import { ValidationError } from 'fyo/utils/errors';
+import { csvLineIndex, recordCsvStart } from './csvSource';
 
 export function parseCsv(text: string, delimiter = ','): string[][] {
   if (text.charCodeAt(0) === 0xfeff) {
@@ -21,6 +22,8 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  let line = 0;
+  let start = 0;
   let i = 0;
 
   const endField = () => {
@@ -29,7 +32,10 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
   };
   const endRow = () => {
     endField();
+    recordCsvStart(row, start);
     rows.push(row);
+    line++;
+    start = line;
     row = [];
   };
 
@@ -48,6 +54,8 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
         continue;
       }
 
+      // Keep the field byte-for-byte, counting CRLF as a single break.
+      if (c === '\r' || (c === '\n' && text[i - 1] !== '\r')) line++;
       field += c;
       i += 1;
       continue;
@@ -135,7 +143,8 @@ export interface BankLineExtra {
 
 export function parseBankCsv(
   content: string,
-  mapping: BankCsvMapping
+  mapping: BankCsvMapping,
+  originalLines?: readonly number[]
 ): ParsedBankLine[] {
   if (
     mapping.amount === undefined &&
@@ -153,7 +162,7 @@ export function parseBankCsv(
     ? (rows[0] ?? []).map((h) => h.trim().toLowerCase())
     : [];
   const body = hasHeader ? rows.slice(1) : rows;
-  const first = hasHeader ? 2 : 1;
+  const first = hasHeader ? 1 : 0;
 
   const index = (column: CsvColumn | undefined, name: string) => {
     if (column === undefined) {
@@ -188,7 +197,7 @@ export function parseBankCsv(
   const errors: string[] = [];
   const lines: ParsedBankLine[] = [];
   body.forEach((cells, i) => {
-    const row = first + i;
+    const row = originalLines?.[i] ?? csvLineIndex(cells, first + i) + 1;
     const cell = (c: number | undefined) =>
       c === undefined ? '' : (cells[c] ?? '').trim();
     try {
