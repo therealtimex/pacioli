@@ -2149,8 +2149,9 @@ test('#90 v3 (S3 M3): Donor restrictions is in the nav for the nonprofit pack on
       ...(reportingPack ? { reportingPack } : {}),
     } as never;
     const n = await mountPage(
-      path.join(__dirname, '../src/components/NavBar.vue'),
-      { route: '/tb' }
+      path.join(__dirname, '../src/components/SectionPage.vue'),
+      // G3 S6: Reports' links are on its own page.
+      { route: '/reports', props: { section: 'nav.reports' } }
     );
     const has = allNodes(n.root).some(
       (x) => x.tag === 'a' && x.props.href === '/restrictions'

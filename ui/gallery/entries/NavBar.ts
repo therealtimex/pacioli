@@ -17,7 +17,7 @@ export default defineEntry({
   group: 'Shell',
   source: 'NavBar.vue',
   about:
-    'The menu as a list (#71): Home and Approvals with how many wait, then the sections in their groups; the current page marked.',
+    'The menu as a list (#71): Home and Approvals with how many wait, then the sections in their groups, each with its icon (G3 S6); the current page marked. Reports and Lists open a page of their own.',
   states: [
     {
       id: 'owner',
@@ -52,6 +52,21 @@ export default defineEntry({
       label: 'A cashier: the till only (in the app a cashier has no menu)',
       alone: true,
       render: () => bar(SIGNED_IN.cashier, 'g-nav-5'),
+    },
+    {
+      id: 'on-a-report',
+      kind: 'other',
+      label:
+        'On a report (G3 S6): Reports is current, with nothing under it (its pages are on its own page)',
+      alone: true,
+      render: () => bar({ ...SIGNED_IN.owner, route: '/pl' }, 'g-nav-7'),
+    },
+    {
+      id: 'in-sales',
+      kind: 'other',
+      label: 'In Sales: its pages under it, the current one marked',
+      alone: true,
+      render: () => bar({ ...SIGNED_IN.owner, route: '/quotes' }, 'g-nav-8'),
     },
     {
       id: 'long',

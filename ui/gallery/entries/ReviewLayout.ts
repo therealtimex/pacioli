@@ -5,8 +5,8 @@ import { defineEntry } from '../types';
 
 const box = (text: string, test: string) =>
   h('section', { class: 'ui-card p-4', 'data-test': test }, text);
-const layout = (main: string) =>
-  h(ReviewLayout, null, {
+const layout = (main: string, fit?: 'content') =>
+  h(ReviewLayout, fit ? { fit } : null, {
     default: () => [
       box(main, 'sample-summary'),
       box('Documents', 'sample-documents'),
@@ -21,7 +21,7 @@ export default defineEntry({
   group: 'Document',
   source: 'ReviewLayout.vue',
   about:
-    'One layout for a batch and a single approval (#70): the review in the main column, the decision in a side panel, sticky from 1024 px up and last below that.',
+    'One layout for a batch and a single approval (#70): the review in the main column, the decision in a side panel, sticky from 1024 px up and last below that. G3 S9: `fit="content"` follows the page’s content width instead (beside from 960 px of content), for the Document template.',
   states: [
     {
       id: 'default',
@@ -34,6 +34,13 @@ export default defineEntry({
       kind: 'long',
       label: 'A long unbroken word in the main column',
       render: () => layout(LONG_WORD),
+    },
+    {
+      id: 'fit-content',
+      kind: 'other',
+      label:
+        'fit="content" (G3 S9): beside only from 960 px of content, so one column at 1024 with the sidebar',
+      render: () => layout('Summary: 3 sales invoices, 650.00 USD', 'content'),
     },
   ],
   notApplicable: {

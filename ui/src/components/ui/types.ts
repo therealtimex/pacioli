@@ -1,19 +1,11 @@
-/** Types shared by the ui/ components. The glyphs Icon.vue draws: */
-export type IconName =
-  | 'info'
-  | 'check-circle'
-  | 'warning'
-  | 'warning-circle'
-  | 'x'
-  | 'user'
-  | 'agent'
-  | 'shield'
-  | 'spinner'
-  | 'folder-open'
-  | 'sun'
-  | 'moon'
-  | 'monitor'
-  | 'calendar';
+/** Types shared by the ui/ components. */
+
+/**
+ * The icons Icon.vue draws: Phosphor's names, plus the older `agent`,
+ * `calendar` and `spinner` (icons/phosphor.ts, written by
+ * ui/scripts/icons.mjs).
+ */
+export type { IconName } from './icons/phosphor';
 
 /** One tab of Tabs.vue. */
 export interface TabItem {

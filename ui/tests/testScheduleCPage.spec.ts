@@ -617,15 +617,22 @@ test('task 99 4: Print is the browser’s, of the summary only', async (t) => {
 test('task 99 5: Reports → Schedule C for a US sole proprietor only; a viewer reads it too', async (t) => {
   const navFor = async (country: string, type: string | null) => {
     asOwner('en', country, type);
-    const n = await mountPage(path.join(src, 'components/NavBar.vue'), {
-      route: '/tb',
+    const n = await mountPage(path.join(src, 'components/SectionPage.vue'), {
+      // G3 S6: Reports' links are on its own page.
+      route: '/reports',
+      props: { section: 'nav.reports' },
       mocks: mocks(() => ({})),
     });
     const link = allNodes(n.root).find(
       (x) => x.tag === 'a' && x.props.href === '/schedule-c'
     );
     n.unmount();
-    return link ? flat(link) : null;
+    // G3 S6: the link's name; its line on what the page shows follows it.
+    const nameOf = (a: TestNode) =>
+      allNodes(a).find((x) =>
+        String(x.props.class ?? '').includes('section-link-name')
+      );
+    return link ? flat(nameOf(link)) : null;
   };
   t.deepEqual(
     [

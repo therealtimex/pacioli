@@ -316,7 +316,12 @@ export const createDraftJournalEntryTool: WriteTool = {
   description:
     "Create a DRAFT journal entry from explicit lines (account by TT133 code or name; debit or credit per line; debits must equal credits; amounts in the company currency, at most its decimals: whole đồng for VND). For bookings with no invoice or payment: payroll, insurance, PIT, prepaid allocation, depreciation, owner funding; see agent-tools/JOURNAL_RECIPES.md. A receivable or payable line may name its party (it counts in the party's outstanding), and so may an untyped asset or liability line such as an employee advance 141 or 3388 (#44: any role, read per party in the ledger, in no outstanding, ageing or statement), and so may a line on a contribution account (#91: a gift with no invoice is Dr Bank, Cr the contribution account with the donor as party); the core refuses it elsewhere: JOURNAL_PARTY_NOT_ALLOWED, PARTY_NOT_FOUND, PARTY_ROLE_MISMATCH, in details.coreCode. Posts nothing: request_approval or request_batch_approval, then submit_document / submit_batch.",
   input,
-  async run(ctx, args: Input, call) {
+  /**
+   * Task en1: `remarkEn` is Pacioli's English copy of a remark it wrote,
+   * from the tools that draft through this one. It isn't in the input
+   * schema, so an agent can't give it (unknown fields are refused).
+   */
+  async run(ctx, args: Input & { remarkEn?: string }, call) {
     const { fyo } = ctx;
     if (
       call.reference?.schemaName === JOURNAL_ENTRY &&
@@ -430,6 +435,7 @@ export const createDraftJournalEntryTool: WriteTool = {
       referenceNumber: args.referenceNumber ?? null,
       referenceDate: args.referenceDate ?? null,
       userRemark: args.userRemark ?? null,
+      ...(args.remarkEn ? { remarkEn: args.remarkEn } : {}),
       lines,
       ...(args.profitRemittanceYear !== undefined
         ? {

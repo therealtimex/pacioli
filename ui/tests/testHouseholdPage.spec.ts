@@ -313,15 +313,22 @@ test('issue 112 4: words in an amount cell stay words; a check that does not tie
 test('issue 112 5: Reports → the household page, for a household business only', async (t) => {
   const navFor = async (type: string) => {
     asOwner('en', type);
-    const n = await mountPage(path.join(src, 'components/NavBar.vue'), {
-      route: '/tb',
+    const n = await mountPage(path.join(src, 'components/SectionPage.vue'), {
+      // G3 S6: Reports' links are on its own page.
+      route: '/reports',
+      props: { section: 'nav.reports' },
       mocks: mocks(() => ({})),
     });
     const link = allNodes(n.root).find(
       (x) => x.tag === 'a' && x.props.href === '/household'
     );
     n.unmount();
-    return link ? flat(link) : null;
+    // G3 S6: the link's name; its line on what the page shows follows it.
+    const nameOf = (a: TestNode) =>
+      allNodes(a).find((x) =>
+        String(x.props.class ?? '').includes('section-link-name')
+      );
+    return link ? flat(nameOf(link)) : null;
   };
   t.deepEqual(
     [await navFor('household'), await navFor('tt133')],

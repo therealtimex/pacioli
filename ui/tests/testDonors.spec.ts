@@ -460,8 +460,9 @@ test('91b item 2 (Product/UX S3 4): Donors is for a US company only', async (t) 
   const navFor = async (country: string) => {
     ses.companyView = { companyName: 'x', currency: 'USD', country } as never;
     const n = await mountPage(
-      path.join(__dirname, '../src/components/NavBar.vue'),
-      { route: '/tb' }
+      path.join(__dirname, '../src/components/SectionPage.vue'),
+      // G3 S6: Reports' links are on its own page.
+      { route: '/reports', props: { section: 'nav.reports' } }
     );
     const has = allNodes(n.root).some(
       (x) => x.tag === 'a' && x.props.href === '/donors'

@@ -487,7 +487,7 @@ test('103p e: en, vi and pl: every word in all three; none shown as its key', as
 test('103p f: Reports → US only; title, width, a viewer’s page, the read log, routed, a gallery entry', async (t) => {
   const nav = fs.readFileSync(path.join(src, 'lib/nav.ts'), 'utf8');
   t.ok(
-    /to: '\/payroll-taxes', key: 'nav\.payrollTaxes', us: true/.test(nav),
+    /to: '\/payroll-taxes',\s+key: 'nav\.payrollTaxes',\s+us: true/.test(nav),
     'a report link, US only'
   );
   const n = await import('../src/lib/nav');

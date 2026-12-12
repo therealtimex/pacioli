@@ -20,7 +20,11 @@ import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
-import { shareHundredths, TRANSFER_NOTE } from '../tools/memberCapital';
+import {
+  CAP_REMARK_ENDING,
+  shareHundredths,
+  TRANSFER_NOTE,
+} from '../tools/memberCapital';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -267,6 +271,12 @@ test('draft_member_capital: contributed, with the caps listed and nothing posted
     // Task lr1: a Vietnamese company's remark is in vi.
     `Thành viên ${A} góp vốn. ${A} sẽ nắm 100% vốn đã góp, vượt mức 30% mà một thành viên được nắm trong hợp tác xã (Luật Hợp tác xã 2023, Điều 74). Vốn điều lệ còn tính cả vốn đã cam kết góp nhưng chưa góp, mà Pacioli không biết: hãy đối chiếu tỷ lệ với số đó trước khi duyệt.`,
     'the remark carries the cap above (Product/UX S2-1)'
+  );
+  // Task en1: the English copy, for an approver reading the page in en.
+  t.equal(
+    d.remarkEn,
+    `Capital contributed by ${A}. ${A} would hold 100% of the capital contributed, above the 30% one member may hold in a cooperative (Law on Cooperatives 2023, Art. 74). ${CAP_REMARK_ENDING}`,
+    'en1: the copy carries the same cap, in en'
   );
   const acc = d.memberCapital.account;
   t.deepEqual(
@@ -533,6 +543,15 @@ test('draft_member_capital: returned, with Art. 90 and the member’s open balan
     ),
     `the remark says what is still owed: ${owed.userRemark}`
   );
+  // Task en1 (lead Q1 A): the copy's amount and date are in en form, as the
+  // page's table, never the app's vi form (₫ 1.100.000,00, 01/03/2026).
+  t.ok(
+    owed.remarkEn.includes(
+      'On 2026-03-01 they still owe it 1,100,000 in unpaid invoices and other open items.'
+    ),
+    `en1: the copy says what is owed in en form: ${owed.remarkEn}`
+  );
+  t.notOk(/₫|\.000/.test(owed.remarkEn), 'no vi figures in the copy');
   const mine = await capital(f, {
     kind: 'returned',
     party: A,
@@ -545,6 +564,12 @@ test('draft_member_capital: returned, with Art. 90 and the member’s open balan
       'Trả vốn theo nghị quyết (synthetic). Chỉ duyệt khi thành viên'
     ),
     'the agent’s remark keeps the condition'
+  );
+  t.ok(
+    mine.remarkEn.startsWith(
+      'Trả vốn theo nghị quyết (synthetic). Approve it only once they have met'
+    ),
+    'en1: the copy keeps the agent’s words as written, then the condition in en'
   );
   const early = await capital(f, {
     kind: 'returned',

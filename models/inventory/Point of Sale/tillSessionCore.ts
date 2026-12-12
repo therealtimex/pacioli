@@ -44,7 +44,7 @@ import {
   companyCurrency,
   currencyDecimals,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
-import { remarkAmount, remarkLanguage } from 'utils/remarks';
+import { RemarkLanguage, remarkAmount, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
 export class TillSessionError extends ValidationError {
@@ -1356,12 +1356,47 @@ export async function draftTillClosingEntry(
   let entry: string | null = null;
   if (overShort || cashOut) {
     const fmt = (m: Money) => fyo.format(m, 'Currency');
-    const language = remarkLanguage(fyo);
     const currency = companyCurrency(fyo);
-    const local = (m: Money) =>
-      language === 'en'
-        ? fmt(m)
-        : remarkAmount(language, m.round(currencyDecimals(currency)), currency);
+    // Task en1: the English copy's amounts in en form (1,200,000), as the
+    // page's table; an en company keeps the app's format, as before.
+    const local = (language: RemarkLanguage, m: Money) =>
+      remarkAmount(language, m.round(currencyDecimals(currency)), currency);
+    const remark = remarkPair(fyo, (language, enCopy) => {
+      const en = (m: Money) => (enCopy ? local('en', m) : fmt(m));
+      return (
+        language === 'en'
+          ? [
+              `Till session ${input.session} closing`,
+              overShort
+                ? `${overShort.amount.isPositive() ? 'over' : 'short'} ${en(
+                    overShort.amount.abs()
+                  )}`
+                : null,
+              cashOut
+                ? `cash out ${en(cashOut.amount)} to ${cashOut.account}`
+                : null,
+            ]
+          : [
+              // Task lr1: vi or pl, amounts in its format.
+              REMARK_WORDS.tillClose[language].head(input.session),
+              overShort
+                ? (overShort.amount.isPositive()
+                    ? REMARK_WORDS.tillClose[language].over
+                    : REMARK_WORDS.tillClose[language].short)(
+                    local(language, overShort.amount.abs())
+                  )
+                : null,
+              cashOut
+                ? REMARK_WORDS.tillClose[language].cashOut(
+                    local(language, cashOut.amount),
+                    cashOut.account
+                  )
+                : null,
+            ]
+      )
+        .filter(Boolean)
+        .join('; ');
+    });
     const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
       entryType: 'Journal Entry',
       // #84 (lead core2 r109): the closing count's calendar day in the
@@ -1375,38 +1410,7 @@ export async function draftTillClosingEntry(
         )}T00:00:00`
       ),
       tillSession: input.session,
-      userRemark: (language === 'en'
-        ? [
-            `Till session ${input.session} closing`,
-            overShort
-              ? `${overShort.amount.isPositive() ? 'over' : 'short'} ${fmt(
-                  overShort.amount.abs()
-                )}`
-              : null,
-            cashOut
-              ? `cash out ${fmt(cashOut.amount)} to ${cashOut.account}`
-              : null,
-          ]
-        : [
-            // Task lr1: vi or pl, amounts in its format.
-            REMARK_WORDS.tillClose[language].head(input.session),
-            overShort
-              ? (overShort.amount.isPositive()
-                  ? REMARK_WORDS.tillClose[language].over
-                  : REMARK_WORDS.tillClose[language].short)(
-                  local(overShort.amount.abs())
-                )
-              : null,
-            cashOut
-              ? REMARK_WORDS.tillClose[language].cashOut(
-                  local(cashOut.amount),
-                  cashOut.account
-                )
-              : null,
-          ]
-      )
-        .filter(Boolean)
-        .join('; '),
+      ...remark,
     });
     if (overShort) {
       const a = overShort.amount.abs();

@@ -214,6 +214,7 @@ import {
 } from './tools/vnReports';
 import { getVatReturnTool } from './tools/vatReturn';
 import { getGstF5ReturnTool } from './tools/sgGstF5';
+import { getSgGstListingsTool } from './tools/sgGstListings';
 import { createDraftOpeningFromTt200Tool } from './tools/tt200Opening';
 import { getPitReturnTool } from './tools/pitReturn';
 import { getPitFinalisationTool } from './tools/pitFinalisation';
@@ -594,6 +595,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getVatReturnTool,
     // #120 SG7: Singapore's GST F5 return, read-only (preview).
     getGstF5ReturnTool,
+    getSgGstListingsTool,
     getPitReturnTool,
     getPitFinalisationTool,
     getFctReturnTool,

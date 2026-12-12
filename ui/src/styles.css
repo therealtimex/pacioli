@@ -355,6 +355,42 @@ a {
   }
 }
 
+/* G3 S9 (the Report template; docs/design.md, Page templates): a statement
+   that stays a table at every width (`tbl-sticky`, no card classes; no page
+   has one yet), its period said once in the column heading. Below 640 px
+   its account column stays in view while the figures scroll inside the
+   statement's own box; with a comparison (two figure columns and more) its
+   account column and cell padding are narrower below 480 px, so both
+   figures fit at 390 px. */
+@media (max-width: 639px) {
+  .tbl-statement.tbl-sticky:not(.tbl-cards):not(.tbl-cards-wide) th:first-child,
+  .tbl-statement.tbl-sticky:not(.tbl-cards):not(.tbl-cards-wide)
+    td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--color-surface);
+  }
+  .tbl-statement.tbl-sticky:not(.tbl-cards):not(.tbl-cards-wide)
+    tr.bg-surface-subtle
+    > td:first-child {
+    background-color: var(--color-surface-subtle);
+  }
+}
+@media (max-width: 479px) {
+  .tbl-statement.tbl-sticky:not(.tbl-cards):not(.tbl-cards-wide):has(tr
+      > :nth-child(3))
+    .cell-account {
+    min-width: 8rem;
+  }
+  .tbl-statement.tbl-sticky:not(.tbl-cards):not(.tbl-cards-wide):has(tr
+      > :nth-child(3))
+    :is(th, td) {
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

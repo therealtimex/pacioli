@@ -996,7 +996,7 @@ export default language({
     'chart.figures': 'Pokaż liczby',
     'chart.month': 'Miesiąc',
     'chart.netByMonth': 'Wynik netto według miesięcy',
-    'chart.netHint': 'Nad linią: zysk. Pod linią: strata.',
+    'chart.netHint': 'Nad linią: zysk. Pod linią, na czerwono: strata.',
     'chart.net': 'Wynik netto',
     'chart.cashByMonth': 'Środki na kontach bankowych na koniec miesiąca',
     'chart.cashHint':
@@ -1031,6 +1031,21 @@ export default language({
     'pager.shown': 'Pokazano {first}–{last}',
     'state.loaded': 'Wczytano',
     'state.failed': 'Nie udało się wczytać. Nic nie zostało zmienione.',
+    'settingsRow.change': 'Zmień',
+    'settingsRow.changeLabel': 'Zmień: {label}',
+    'settingsRow.save': 'Zapisz',
+    'settingsRow.cancel': 'Anuluj',
+    'settingsRow.saved': 'Zapisano.',
+    'settingsRow.notSaved': 'Nie zapisano',
+    'settingsRow.busy': 'Najpierw zapisz lub anuluj tę zmianę.',
+    'settingsRow.agent': 'Ustawia Twój agent',
+    'settingsRow.fixed': 'Stałe',
+    'settingsRow.open': 'Otwórz',
+    'settingsRow.openLabel': 'Otwórz: {label}',
+    'needsYou.heading': 'Czeka na Ciebie',
+    'needsYou.none': 'Teraz nic na Ciebie nie czeka.',
+    'needsYou.actionName': '{action}: {title}',
+    'statusBand.label': 'Stan Twoich ksiąg',
     'nav.bank': 'Bank',
     'nav.vat': 'Rejestry VAT',
     'nav.activity': 'Działania agenta',
@@ -2731,6 +2746,8 @@ export default language({
     'citQuarters.issue.needsDeadline': '80% ({required}) osiąga się tylko dzięki {after} zapłaconym po 31 grudnia. Liczą się tylko, jeśli zapłacono je w terminie czwartego kwartału, który nie jest potwierdzony: potwierdza go księgowy.',
     'citQuarters.issue.CIT_Q1_MAY_INCLUDE_PRIOR_YEAR': 'Kwota Q1 może zawierać podatek z wcześniejszego roku: jeśli tak, podaj go powyżej, aby pominąć go w 80%.',
     'citQuarters.issue.LEDGER_DIFFERS': 'Część zapisów na 3334 to ani ujęty podatek, ani zapłata: kwartały je pomijają.',
+    'citQuarters.issue.exemptionCheck': 'Księgi nie pokazują przychodów ani wyniku za {prior}. Jeśli spółka powstała w {year}, Dekret 141/2026 art. 2 pkt c bierze pod uwagę jej przewidywane przychody: najwyżej 1 mld đồng w roku zwalnia ją z CIT, chyba że jest spółką zależną lub powiązaną przedsiębiorstwa, które tego warunku nie spełnia. Podatek nie jest tu zmieniany.',
+    'citQuarters.issue.mayBeExempt': 'Przychody ogółem za {prior} w księgach to {total}, najwyżej 1 mld đồng: według Dekretu 141/2026 art. 2 dochód spółki za {year} może być zwolniony z CIT, chyba że jest spółką zależną lub powiązaną przedsiębiorstwa, które tego warunku nie spełnia (wiesz to tylko Ty). Podatek nie jest tu zmieniany: potwierdź to z księgowym.',
     'citReturn.title': 'Roczne zeznanie CIT (03/TNDN)',
     'citReturn.period': 'Od {from} do {to}, w {currency}.',
     'citReturn.notOver': 'Rok jeszcze trwa: to dane z ksiąg do dziś.',
@@ -2781,8 +2798,8 @@ export default language({
     'citReturn.interest.interestAccountsHelp': 'Zaznacz konta kosztów finansowych (635), na których są odsetki od pożyczek. Konto obejmuje swoje subkonta.',
     'citReturn.interest.interestIncomeAccounts': 'Konta z odsetkami od lokat i udzielonych pożyczek',
     'citReturn.interest.interestIncomeAccountsHelp': 'Zaznacz konta przychodów finansowych (515), na których są odsetki od lokat i udzielonych pożyczek: odejmuje się je od kosztów odsetek. Pomiń zyski kursowe i dywidendy. Bez zaznaczenia nic nie jest odejmowane.',
-    'citReturn.interest.singleInterestAccounts': 'Konto {code} nie ma subkont, więc liczy się wszystko, co na nim jest, także straty kursowe. Jeśli część z tego to nie odsetki od pożyczek, limit poniżej liczy ich za dużo: poproś księgowego o kwotę samych odsetek.',
-    'citReturn.interest.singleInterestIncomeAccounts': 'Konto {code} nie ma subkont, więc liczy się wszystko, co na nim jest, także zyski kursowe i dywidendy. Jeśli część z tego to nie odsetki, limit poniżej odejmuje za dużo: poproś księgowego o kwotę samych odsetek.',
+    'citReturn.interest.singleInterestAccounts': 'Konto {code} nie ma subkont. Pacioli pomija straty kursowe, które sam zaksięgował przy płatnościach, przelewach i przeszacowaniu. Wszystko inne na tym koncie się liczy, także straty kursowe wpisane ręcznie: jeśli część z tego to nie odsetki od pożyczek, poproś księgowego o kwotę samych odsetek.',
+    'citReturn.interest.singleInterestIncomeAccounts': 'Konto {code} nie ma subkont. Pacioli pomija zyski kursowe, które sam zaksięgował przy płatnościach, przelewach i przeszacowaniu. Wszystko inne na tym koncie się liczy, także dywidendy i zyski kursowe wpisane ręcznie: jeśli część z tego to nie odsetki, poproś księgowego o kwotę samych odsetek.',
     'citReturn.interest.noAccountInterestAccounts': 'Plan kont nie ma konta 635, więc nie ma kosztów odsetek do ograniczenia.',
     'citReturn.interest.noAccountInterestIncomeAccounts': 'Plan kont nie ma konta 515, więc nic nie jest odejmowane od kosztów odsetek.',
     'citReturn.priorYearHelp': 'Niedopłata z rozliczenia wcześniejszego roku, ujęta na 3334 w Q1: nie wchodzi do [G2]. Zostaw puste, jeśli jej nie ma.',
@@ -2798,6 +2815,10 @@ export default language({
     'citReturn.cap.help': 'Nie dotyczy instytucji kredytowych, ubezpieczycieli ani pożyczek ODA i preferencyjnych pożyczek rządowych.',
     'citReturn.cap.prompt': 'Zaznacz powyżej konta z odsetkami od pożyczek, aby zobaczyć limit.',
     'citReturn.cap.row.profit': 'Zysk netto z działalności gospodarczej',
+    'citReturn.cap.row.interestAccountsTotal': 'Na zaznaczonych kontach 635',
+    'citReturn.cap.row.exchangeLosses': 'minus straty kursowe zaksięgowane przez Pacioli',
+    'citReturn.cap.row.interestIncomeAccountsTotal': 'Na zaznaczonych kontach 515',
+    'citReturn.cap.row.exchangeGains': 'minus zyski kursowe zaksięgowane przez Pacioli',
     'citReturn.cap.row.interestExpense': 'Koszty odsetek',
     'citReturn.cap.row.interestIncome': 'minus odsetki od lokat i udzielonych pożyczek',
     'citReturn.cap.row.netInterest': 'Koszty odsetek netto',
@@ -2809,6 +2830,10 @@ export default language({
     'citReturn.cap.over': 'Zgodnie z prawem {over} ponad limit nie podlega odliczeniu w tym roku; można je przenosić przez maksymalnie 5 lat. Formularz powyżej nadal je odlicza: gdzie wpisać tę kwotę w 03/TNDN, zdecyduje Twój księgowy.',
     'citReturn.cap.baseZero': 'Podstawa wynosi 0 lub mniej, więc limit wynosi 0. Zapytaj księgowego, jak stosuje się art. 16 ust. 3.',
     'citReturn.cap.within': 'Koszty odsetek netto w tym roku mieszczą się w limicie.',
+    'citReturn.cap.exchangeLeftOut.one': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapis: {list}) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
+    'citReturn.cap.exchangeLeftOut.few': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapisy: {list}) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
+    'citReturn.cap.exchangeLeftOut.many': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapisów: {list}) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
+    'citReturn.cap.exchangeLeftOut.other': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapisu: {list}) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
     'citReturn.refused.formNotVerified': 'Rok {year} jest przed 2026: jego zeznanie używa wcześniejszego wzoru, którego Pacioli nie sprawdził, więc nie ma tu dla niego 03/TNDN.',
     'citReturn.chooseYear': 'Wybierz rok od {first}',
     'citReturn.refused.calendarYearOnly': 'Rok obrotowy firmy nie zaczyna się 1 stycznia: 03/TNDN odczytuje tu tylko lata kalendarzowe.',
@@ -3697,6 +3722,49 @@ export default language({
     'print.failed': 'Nie wydrukowano: {message}',
     'print.bad':
       'Nie wydrukowano: otrzymany plik nie jest kompletnym PDF. Spróbuj ponownie.',
+    // issue 120 SG6 (Product/UX S2-1): under the done line, what a
+    // Singapore tax invoice still lacks; {lines} as the page lists them.
+    'print.sgLacks.lead':
+      'Zanim ją wyślesz: tej fakturze (Tax Invoice) brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.leadCredit':
+      'Zanim ją wyślesz: tej fakturze korygującej brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.companyAddress':
+      'Adresu firmy. Agent może go dodać; potem wydrukuj ponownie.',
+    'print.sgLacks.partyAddress':
+      'Adresu klienta ({party}). Agent może go dodać; potem wydrukuj ponownie.',
+    // A posted invoice keeps the addresses it was posted with (issue 50).
+    'print.sgLacks.companyAddressFixed':
+      'Adresu firmy. Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.partyAddressFixed':
+      'Adresu klienta ({party}). Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    // A posted credit note keeps them too: corrected through the accountant.
+    'print.sgLacks.companyAddressFixedCredit':
+      'Adresu firmy. Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
+    'print.sgLacks.partyAddressFixedCredit':
+      'Adresu klienta ({party}). Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
+    'print.sgLacks.uncodedPosted.one':
+      'Kodu GST w wierszu {lines}, więc jego GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.few':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.many':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.other':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedDraft.one':
+      'Kodu GST w wierszu {lines}: nadaj go przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.few':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.many':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.other':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.reason':
+      'Przyczyny korekty. Pacioli nie może jej jeszcze zapisać, więc podaj ją na fakturze korygującej przed wysłaniem.',
+    'print.sgLacks.gstBeforeDiscount':
+      'GST od ceny po rabacie. Ta faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
+    // A credit note: the invoice it credits was saved before the check.
+    'print.sgLacks.gstBeforeDiscountCredit':
+      'GST od ceny po rabacie. Korygowana faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
     'unit.lineStock': '{quantity} po {rate} w jednostce magazynowej',
     'forms.tie.title':
       'Ten formularz się nie zgadza: sprawdź kwoty przed złożeniem.',
@@ -5288,6 +5356,72 @@ export default language({
     'nav.group.trading': 'Handel',
     'nav.group.books': 'Księgi',
     'nav.group.manage': 'Zarządzanie',
+    // G3 S6 (D3): Reports' and Lists' own pages: intros, headings, one line per link.
+    'reports.intro':
+      'Sprawozdania, księgi, deklaracje i formularze, każde na osobnej stronie.',
+    'lists.intro':
+      'Ceny, kontakty, szablony podatków i inne listy, z których korzystają Twoje dokumenty.',
+    'nav.part.statements': 'Sprawozdania',
+    'nav.part.ledgers': 'Księgi',
+    'nav.part.tax': 'Deklaracje i formularze',
+    'nav.part.planning': 'Planowanie',
+    'nav.part.giving': 'Darowizny i granty',
+    'nav.part.people': 'Klienci i dostawcy',
+    'nav.part.selling': 'Sprzedaż',
+    'nav.part.accounts': 'Konta i podatki',
+    'nav.part.association': 'Stowarzyszenie',
+    'nav.part.cooperative': 'Spółdzielnia',
+    'nav.part.imports': 'Importy',
+    'nav.about.household': 'Przychody, koszty i podatek działalności za rok.',
+    'nav.about.profitAndLoss': 'Przychody, koszty i wynik za okres.',
+    'nav.about.balanceSheet':
+      'Co firma posiada i ile jest winna na dany dzień.',
+    'nav.about.cashFlow': 'Skąd przyszła gotówka i na co poszła.',
+    'nav.about.changesInEquity': 'Jak zmieniał się kapitał własny w okresie.',
+    'nav.about.trialBalance': 'Saldo każdego konta, Winien obok Ma.',
+    'nav.about.generalLedger': 'Każde księgowanie, według konta i daty.',
+    'nav.about.accountingBooks':
+      'Księgi rachunkowe wymagane przez przepisy Wietnamu.',
+    'nav.about.statutoryForms':
+      'Urzędowe formularze sprawozdań, wypełnione z ksiąg.',
+    'nav.about.vat': 'Sprzedaż i zakupy z VAT, według faktur.',
+    'nav.about.vatReturn': 'Deklaracja VAT 01/GTGT, z ksiąg.',
+    'nav.about.gstF5': 'Deklaracja GST Singapuru, z ksiąg.',
+    'nav.about.pitReturn': 'Pobrany podatek dochodowy od osób fizycznych.',
+    'nav.about.citQuarters': 'Zaliczki na CIT, kwartał po kwartale.',
+    'nav.about.citReturn': 'Roczne zeznanie podatku CIT.',
+    'nav.about.scheduleC':
+      'Zysk lub strata jednoosobowej działalności (formularz 1040).',
+    'nav.about.form1120': 'Zeznanie podatkowe korporacji typu C.',
+    'nav.about.form1120s': 'Zeznanie podatkowe korporacji typu S.',
+    'nav.about.form1065': 'Zeznanie o dochodach spółki osobowej.',
+    'nav.about.gst': 'Faktury według kategorii GST, z podatkiem.',
+    'nav.about.payrollTaxes': 'Podatki od wynagrodzeń w USA, podgląd z ksiąg.',
+    'nav.about.budgets': 'Każdy budżet względem ksiąg, miesiąc po miesiącu.',
+    'nav.about.projectComparison':
+      'Projekty obok siebie, np. wydarzenie rok po roku.',
+    'nav.about.donors': 'Wpłaty według darczyńców i ich potwierdzenia.',
+    'nav.about.restrictions':
+      'Darowizny z ograniczonym celem lub terminem i to, co zostało.',
+    'nav.about.foundation':
+      'Ile fundacja musi rozdysponować, jej inwestycje i granty.',
+    'nav.about.prices': 'Co sprzedajesz, cenniki i jednostki.',
+    'nav.about.pricing': 'Rabaty według reguł i kody kuponów.',
+    'nav.about.loyalty': 'Co zdobywają klienci i ile wart jest punkt.',
+    'nav.about.taxTemplates': 'Stawki i konta podatku na wierszach faktur.',
+    'nav.about.contacts': 'Klienci, dostawcy i leady.',
+    'nav.about.groupRefs':
+      'Ustawienia wskazujące konto zbiorcze zamiast konta szczegółowego.',
+    'nav.about.dimensions': 'Znaczniki do raportów według działu lub projektu.',
+    'nav.about.overdue': 'Faktury po terminie, według klienta lub dostawcy.',
+    'nav.about.units': 'Lokale stowarzyszenia i ich właściciele.',
+    'nav.about.assessments': 'Jak stowarzyszenie obciąża właścicieli.',
+    'nav.about.delinquent':
+      'Lokale z zaległymi opłatami, od najstarszego długu.',
+    'nav.about.coopMembers': 'Członkowie spółdzielni.',
+    'nav.about.memberBusiness': 'Jaka część obrotów przypada na członków.',
+    'nav.about.incomeDistribution': 'Jak dzielony jest dochód roku.',
+    'nav.about.csvImports': 'Mapowania CSV i to, co z nimi zaimportowano.',
     'app.hideMenu': 'Ukryj menu',
     'app.closeMenu': 'Zamknij menu',
     'app.role.owner': 'Właściciel',

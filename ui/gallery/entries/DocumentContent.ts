@@ -1,0 +1,54 @@
+import { h } from 'vue';
+import DocumentContent from '../../src/components/DocumentContent.vue';
+import { as, SIGNED_IN } from '../as';
+import { LONG_INVOICE, VN_INVOICE, VN_PAYMENT } from '../sample/documentPage';
+import type { SampleSnapshot } from '../sample/documentPage';
+import { defineEntry } from '../types';
+
+/**
+ * G3 S9: DocumentContent's own entry (due under D1), so the Document
+ * Screen can use it: the Vietnamese sample's invoice and waiting payment.
+ */
+const content = (snapshot: SampleSnapshot, lines = false) =>
+  as(SIGNED_IN.vnOwner, () =>
+    h('div', { class: 'ui-card p-4' }, [
+      h(DocumentContent, { snapshot, lines }),
+    ])
+  );
+
+export default defineEntry({
+  id: 'document-content',
+  title: 'Document content',
+  group: 'Document',
+  source: 'DocumentContent.vue',
+  about:
+    'What a document says (#69): its fields, its lines and taxes, its references and, with `lines`, the ledger lines it makes. The same on its own page (in a Card) and in an approval.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label: 'A sales invoice, VAT 10% (VND)',
+      render: () => content(VN_INVOICE),
+    },
+    {
+      id: 'payment',
+      kind: 'other',
+      label: 'A payment made, with the ledger lines it posts (an approval)',
+      render: () => content(VN_PAYMENT, true),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'A long customer and item name',
+      render: () => content(LONG_INVOICE),
+    },
+  ],
+  notApplicable: {
+    focus: 'Read only: nothing in it takes focus (the page adds the links)',
+    disabled: 'Read only: nothing in it can be turned off',
+    loading:
+      'Drawn once the document has loaded; the page shows its loading until then (StateBlock)',
+    error:
+      'No error of its own: a document that fails to load is said by the page',
+  },
+});

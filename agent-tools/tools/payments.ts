@@ -66,8 +66,8 @@ import {
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import {
   remarkAmount,
-  remarkLanguage,
   remarkNumber,
+  remarkPair,
 } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 import { parseUnits, roundHalfAwayFromZero as roundUnits } from '../decimal';
@@ -347,12 +347,9 @@ export const createDraftPayment: WriteTool = {
         entryType: account!.accountType === 'Cash' ? 'Cash Entry' : 'Bank Entry',
         referenceNumber: args.referenceId ?? null,
         referenceDate: args.clearanceDate ?? null,
-        userRemark: fctRemark(
-          fct,
-          args.invoice,
-          null,
-          null,
-          remarkLanguage(fyo)
+        // Task en1: with its English copy.
+        ...remarkPair(fyo, (language) =>
+          fctRemark(fct, args.invoice, null, null, language)
         ),
         lines: [
           {
@@ -656,35 +653,37 @@ async function foreignSettlement(
     party: invoice.party as string,
     against: { schemaName: args.invoiceType, name: args.invoice },
   };
-  // Task lr1: the remark in the company's language.
-  const language = remarkLanguage(fyo);
+  // Task lr1: the remark in the company's language; en1: and its English
+  // copy.
   const settledWords = `${currency} ${args.amount} at ${String(args.exchangeRate)} (${args.paymentMethod})`;
   const name = await createDraftJournalEntry(fyo, {
     date: args.date,
     entryType: account!.accountType === 'Cash' ? 'Cash Entry' : 'Bank Entry',
     referenceNumber: args.referenceId ?? null,
     referenceDate: args.clearanceDate ?? null,
-    userRemark: fct?.drafted
-      ? fctRemark(
-          fct,
-          args.invoice,
-          {
-            currency,
-            amount: args.amount,
-            rate: String(args.exchangeRate),
-          },
-          null,
-          language
-        )
-      : language === 'en'
-      ? `${pay ? 'Payment of' : 'Receipt for'} ${args.invoice}: ${settledWords}`
-      : REMARK_WORDS.foreignSettle[language](
-          pay,
-          args.invoice,
-          remarkAmount(language, args.amount, currency, true),
-          remarkNumber(language, String(args.exchangeRate)),
-          args.paymentMethod
-        ),
+    ...remarkPair(fyo, (language) =>
+      fct?.drafted
+        ? fctRemark(
+            fct,
+            args.invoice,
+            {
+              currency,
+              amount: args.amount,
+              rate: String(args.exchangeRate),
+            },
+            null,
+            language
+          )
+        : language === 'en'
+        ? `${pay ? 'Payment of' : 'Receipt for'} ${args.invoice}: ${settledWords}`
+        : REMARK_WORDS.foreignSettle[language](
+            pay,
+            args.invoice,
+            remarkAmount(language, args.amount, currency, true),
+            remarkNumber(language, String(args.exchangeRate)),
+            args.paymentMethod
+          )
+    ),
     lines: fct?.drafted
       ? [partyLine, ...fctLines(fct, args.cashAccount)]
       : pay
@@ -697,8 +696,9 @@ async function foreignSettlement(
   if (fct?.drafted && exchange) {
     // Product/UX PRODUCTUX-2 S3-1: the remark explains the core's exchange
     // line, known once the draft is saved.
-    await doc.setAndSync(
-      'userRemark',
+    // Task en1: the remark first, then its English copy (a userRemark
+    // change clears the copy).
+    const remark = remarkPair(fyo, (language) =>
       fctRemark(
         fct,
         args.invoice,
@@ -707,6 +707,10 @@ async function foreignSettlement(
         language
       )
     );
+    await doc.setAndSync({
+      userRemark: remark.userRemark,
+      ...(remark.remarkEn ? { remarkEn: remark.remarkEn } : {}),
+    });
     doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
   }
   const block = fctBlock(fct, args.exchangeRate, exchange);

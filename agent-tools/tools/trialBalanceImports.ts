@@ -67,7 +67,7 @@ import {
   DraftLine,
   createDraftJournalEntry,
 } from './imports';
-import { remarkLanguage } from 'utils/remarks';
+import { remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
 const contentField = s.string({
@@ -659,20 +659,21 @@ export const importOpeningBalancesTool: WriteTool = {
           }
         );
       }
-      // Task lr1: the remark in the company's language.
-      const language = remarkLanguage(fyo);
       if (!input.dryRun) {
         name = await createDraftJournalEntry(fyo, {
           date: input.date,
           entryType: 'Opening Entry',
           referenceNumber: null,
           referenceDate: null,
-          userRemark:
+          // Task lr1: the remark in the company's language; en1: and its
+          // English copy.
+          ...remarkPair(fyo, (language) =>
             language === 'en'
               ? `Opening balances (${column} balances of the trial balance)`
               : REMARK_WORDS.trialBalanceOpening[language](
                   column === 'opening' ? 'opening' : 'closing'
-                ),
+                )
+          ),
           lines: jeLines,
         });
         await writeImportRecord(fyo, {

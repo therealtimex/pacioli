@@ -22,6 +22,8 @@ import CardClearing from './pages/CardClearing.vue';
 import Detail from './pages/Detail.vue';
 import DocumentPage from './pages/DocumentPage.vue';
 import Home from './pages/Home.vue';
+import Reports from './pages/Reports.vue';
+import Lists from './pages/Lists.vue';
 import Ledger from './pages/Ledger.vue';
 import SignIn from './pages/SignIn.vue';
 import TrialBalance from './pages/TrialBalance.vue';
@@ -96,6 +98,9 @@ export const router = createRouter({
     { path: '/setup-company', name: 'setup-company', component: SetupCompany },
     { path: '/', name: 'home', component: Home },
     { path: '/approvals', name: 'list', component: ApprovalList },
+    // G3 S6 (D3): Reports and Lists, each a page of links to its pages.
+    { path: '/reports', name: 'reports', component: Reports },
+    { path: '/lists', name: 'lists', component: Lists },
     // #11: a person drafts a journal entry or an invoice, and may approve
     // it themselves (recorded as self-approved).
     {
