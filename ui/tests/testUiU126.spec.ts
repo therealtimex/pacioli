@@ -9,6 +9,8 @@
  *    the journal entry's; Tax beside Description; × after Description; a
  *    line's tax refusal cleared when its tax changes (S4-1); Select's
  *    invalid border (S4-2).
+ * 4. Issue 123 (p123 follow-up 1): the allocation method on the partners
+ *    card: each recorded year, the owner's form, its checks, the write.
  */
 import fs from 'fs';
 import path from 'path';
@@ -19,6 +21,14 @@ import * as focusHeading from '../src/lib/focusHeading';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { formsOffered } from '../src/lib/nav';
+import {
+  allocationIssues,
+  allocationWrite,
+  allocationYears,
+  dueWithExtensions,
+  taxYearSpan,
+} from '../src/lib/partners';
+import type { PartnersSettings } from '../src/lib/api';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -451,6 +461,352 @@ test('task u126 3b: the invoice line’s order (Tab): item, quantity, price, tax
   } finally {
     refuseWith = null;
     p.unmount();
+  }
+  t.end();
+});
+
+/* ---- 4. the allocation method on the partners card ---- */
+test('task u126 4a: the allocation method’s years, window and write, as the server judges them', (t) => {
+  t.deepEqual(
+    taxYearSpan(2026, '2026-01-01'),
+    { from: '2026-01-01', to: '2026-12-31' },
+    'a calendar year'
+  );
+  t.deepEqual(
+    taxYearSpan(2025, '2026-07-01'),
+    { from: '2025-07-01', to: '2026-06-30' },
+    'a fiscal year that begins in 2025'
+  );
+  t.equal(dueWithExtensions('2026-12-31'), '2027-09-15', 'calendar: 15 Sept');
+  t.equal(dueWithExtensions('2026-06-30'), '2027-03-15', 'June year end');
+  t.deepEqual(
+    allocationYears('2026-12-12', '2026-01-01'),
+    [2026, 2025],
+    'from this year back to Form 1065’s first, 2025'
+  );
+  t.deepEqual(
+    allocationYears('2026-03-01', '2026-07-01'),
+    [2025],
+    'before the fiscal year starts: the one in progress'
+  );
+  const f = (x: Partial<Parameters<typeof allocationIssues>[0]>) =>
+    allocationIssues(
+      {
+        taxYear: '2025',
+        method: 'proration',
+        selectedOn: '2026-02-10',
+        why: 'Partners’ consent (synthetic)',
+        ...x,
+      },
+      '2026-01-01'
+    ).map((i) => [i.field, i.key, i.params ?? null]);
+  t.deepEqual(f({}), [], 'proration, dated in its window, with a reason: none');
+  t.deepEqual(
+    f({ selectedOn: '' }),
+    [['selectedOn', 'partners.alloc.dateMissing', null]],
+    'proration without its date'
+  );
+  t.deepEqual(
+    f({ selectedOn: '2026-09-16' }),
+    [['selectedOn', 'partners.alloc.dateLate', { year: '2025', due: '2026-09-15' }]],
+    'a day after the due date with extensions'
+  );
+  t.deepEqual(f({ selectedOn: '2026-09-15' }), [], 'on the due date: in time');
+  t.deepEqual(
+    f({ selectedOn: '2024-12-31' }),
+    [['selectedOn', 'partners.alloc.dateEarly', { year: '2025', from: '2025-01-01' }]],
+    'before the year starts'
+  );
+  t.deepEqual(
+    f({ method: 'interim-closing', selectedOn: '', why: ' ' }),
+    [['why', 'partners.alloc.whyMissing', null]],
+    'interim closing: no date needed; a reason always'
+  );
+  t.deepEqual(
+    [
+      allocationWrite({
+        taxYear: '2025',
+        method: 'proration',
+        selectedOn: '2026-02-10',
+        why: ' Minute book (synthetic) ',
+      }),
+      allocationWrite({
+        taxYear: '2025',
+        method: 'interim-closing',
+        selectedOn: '2026-02-10',
+        why: 'Kept (synthetic)',
+      }),
+    ],
+    [
+      {
+        taxYear: '2025',
+        method: 'proration',
+        selectedOn: '2026-02-10',
+        why: 'Minute book (synthetic)',
+      },
+      { taxYear: '2025', method: 'interim-closing', why: 'Kept (synthetic)' },
+    ],
+    'the write: a date only for proration (the server refuses one otherwise)'
+  );
+  t.end();
+});
+
+const PARTNERS = (allocation: PartnersSettings['allocation']): PartnersSettings => ({
+  asOf: '2026-12-11',
+  partners: [
+    {
+      party: 'Sample Partner A (synthetic)',
+      partnerType: 'general',
+      profitPercent: '50%',
+      lossPercent: '50%',
+      since: '2025-01-01',
+    },
+    {
+      party: 'Sample Partner B (synthetic)',
+      partnerType: 'limited',
+      profitPercent: '50%',
+      lossPercent: '50%',
+      since: '2025-01-01',
+    },
+  ],
+  left: [],
+  changes: [],
+  allocation,
+  notes: { accounts: 'synthetic', guaranteedPayments: 'synthetic', split: 'synthetic' },
+});
+const RECORDED: PartnersSettings['allocation'] = [
+  {
+    taxYear: '2026',
+    method: 'proration',
+    recorded: true,
+    selectedOn: '2026-02-10',
+    why: 'Partners’ consent, minute book (synthetic)',
+    recordedBy: 'Sample Owner',
+    actionId: 'APA-0001',
+    words: 'synthetic',
+  },
+  {
+    taxYear: '2025',
+    method: 'interim-closing',
+    recorded: true,
+    selectedOn: null,
+    why: 'Kept (synthetic)',
+    recordedBy: 'Sample Owner',
+    actionId: 'APA-0002',
+    words: 'synthetic',
+  },
+];
+function card(
+  partners: PartnersSettings,
+  owner: boolean,
+  sent: Any[],
+  answer: (body: Any) => Any = () => ({
+    changed: true,
+    actionId: 'APA-0009',
+    partnershipAllocationRequest: { changed: true, actionId: 'APA-0009' },
+  })
+) {
+  return mountPage(
+    path.resolve(__dirname, '../src/components/PartnersCard.vue'),
+    {
+      route: '/settings',
+      props: { partners, owner },
+      mocks: {
+        'lib/focusHeading': { ...focusHeading },
+        'lib/build': { ...build, checkBuild: async () => false },
+        'lib/useApi': {
+          api: {
+            partyNames: async () => ({ parties: { names: [] } }),
+            setApprovalSettings: async (_tk: string, body: Any) => {
+              sent.push(body);
+              const out = answer(body);
+              if (out instanceof Error) throw out;
+              return out;
+            },
+          },
+          token: () => TOKEN,
+          handleError: (e: unknown) => String(e),
+        },
+      },
+    }
+  );
+}
+/** A date as the card writes it (the session's language). */
+const dayOf = (_lang: Lang, iso: string) => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const fmt = require('../src/lib/format') as typeof import('../src/lib/format');
+  return fmt.day(iso);
+};
+
+for (const lang of LANGS)
+  test(`task u126 4b: the partners card in ${lang}: each recorded year, then any other; none: every year; a reader gets no form`, async (t) => {
+    asOwner(lang, { country: 'United States', organizationType: 'partnership' });
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    let c = await card(PARTNERS(RECORDED), false, []);
+    try {
+      await settle(4);
+      t.equal(
+        flat(allNodes(c.one('partners-alloc')).find((n) => n.tag === 'h3')),
+        T('partners.alloc.title'),
+        'the heading'
+      );
+      t.deepEqual(
+        c.byTest('partners-alloc-year').map(flat),
+        [
+          `${T('partners.alloc.year.proration', { year: '2026', date: dayOf(lang, '2026-02-10') })} “Partners’ consent, minute book (synthetic)”`,
+          `${T('partners.alloc.year.interim', { year: '2025' })} “Kept (synthetic)”`,
+        ],
+        'each recorded year, latest first, with where it is kept'
+      );
+      t.equal(flat(c.one('partners-alloc-others')), T('partners.alloc.others'), 'then any other year');
+      t.notOk(c.one('partners-alloc-open'), 'a reader: no button');
+    } finally {
+      c.unmount();
+    }
+    c = await card(PARTNERS([]), true, []);
+    try {
+      await settle(4);
+      t.equal(flat(c.one('partners-alloc-none')), T('partners.alloc.none'), 'none recorded: every year');
+      t.equal(flat(c.one('partners-alloc-open')), T('partners.alloc.open'), 'the owner: the button');
+    } finally {
+      c.unmount();
+    }
+    c = await card({ ...PARTNERS([]), allocation: undefined }, true, []);
+    try {
+      await settle(4);
+      t.ok(c.one('partners-alloc-none'), 'an older server (no allocation): every year');
+    } finally {
+      c.unmount();
+    }
+    t.end();
+  });
+
+test('task u126 4c: the owner records a method: checked here first, then sent with the reason; the notice; a refusal in the server’s words', async (t) => {
+  asOwner('en', { country: 'United States', organizationType: 'partnership' });
+  const T = (k: string, p?: Any) => translate('en', k, p);
+  const sent: Any[] = [];
+  let refuse = false;
+  const c = await card(PARTNERS([]), true, sent, (body) =>
+    refuse
+      ? new ApiError(400, 'VALIDATION_ERROR', 'Synthetic server sentence.', {
+          field: 'partnershipAllocation.taxYear',
+        })
+      : {
+          changed: true,
+          actionId: 'APA-0009',
+          partnershipAllocationRequest: {
+            taxYear: body.partnershipAllocation.taxYear,
+            method: body.partnershipAllocation.method,
+            selectedOn: body.partnershipAllocation.selectedOn ?? null,
+            changed: true,
+            actionId: 'APA-0009',
+            words: 'synthetic',
+          },
+        }
+  );
+  try {
+    await settle(4);
+    await click(c.one('partners-alloc-open'));
+    t.ok(c.one('partners-alloc-form'), 'the form opens');
+    const years = allNodes(c.one('partners-alloc-taxyear'))
+      .filter((n) => n.tag === 'option')
+      .map((n) => String(n.props.value));
+    t.deepEqual(
+      years,
+      allocationYears(
+        new Date().toISOString().slice(0, 10),
+        '2026-01-01'
+      ).map(String),
+      'the years: this one back to 2025'
+    );
+    t.notOk(c.one('partners-alloc-date'), 'interim closing (the default): no date field');
+    await setValue(c.one('partners-alloc-taxyear') ?? undefined, '2025');
+    const radio = c.one('partners-alloc-proration')!;
+    (radio.props.onChange as () => void)();
+    await settle();
+    t.ok(c.one('partners-alloc-date'), 'proration: the date field');
+    t.ok(
+      flat(c.where('id', 'partners-alloc-date-help')[0]).includes(dayOf('en', '2026-09-15')),
+      'its help: the due date with extensions for 2025'
+    );
+    const form = c.one('partners-alloc-form')!;
+    await (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
+    await settle();
+    t.deepEqual(sent, [], 'nothing sent with a field missing');
+    t.deepEqual(
+      c.byTest('field-error').map((n) => [n.props['data-field'], flat(n)]),
+      [
+        ['partners-alloc-date', T('partners.alloc.dateMissing')],
+        ['partnershipAllocation.why', T('partners.alloc.whyMissing')],
+      ],
+      'the date and the reason, said at their fields'
+    );
+    await setValue(c.one('partners-alloc-date') ?? undefined, '2026-02-10');
+    await setValue(c.one('partners-alloc-why') ?? undefined, 'Partners’ consent, minute book (synthetic)');
+    await (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
+    await settle(3);
+    t.deepEqual(
+      sent,
+      [
+        {
+          partnershipAllocation: {
+            taxYear: '2025',
+            method: 'proration',
+            selectedOn: '2026-02-10',
+            why: 'Partners’ consent, minute book (synthetic)',
+          },
+          approverId: 'Sample Owner',
+          approverKind: 'human',
+          reason: 'Partners’ consent, minute book (synthetic)',
+        },
+      ],
+      'sent once: the year, the method, its date, where it is kept (the log’s reason too)'
+    );
+    t.equal(
+      flat(c.one('partners-notice')),
+      T('partners.alloc.saved', {
+        what: T('partners.alloc.year.proration', { year: '2025', date: dayOf('en', '2026-02-10') }),
+        id: 'APA-0009',
+      }),
+      'the notice, the form closed'
+    );
+    t.notOk(c.one('partners-alloc-form'), 'closed');
+    // A refusal: the server's sentence, in English, at the form.
+    refuse = true;
+    await click(c.one('partners-alloc-open'));
+    await setValue(c.one('partners-alloc-why') ?? undefined, 'Kept (synthetic)');
+    const form2 = c.one('partners-alloc-form')!;
+    await (form2.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
+    await settle(3);
+    const err = c.one('partners-alloc-error');
+    t.equal(flat(err), 'Synthetic server sentence.', 'the server’s sentence');
+    t.equal(err?.props.lang, 'en', 'marked as English');
+    t.equal(sent[1].partnershipAllocation.selectedOn, undefined, 'interim closing: no date sent');
+  } finally {
+    c.unmount();
+  }
+  t.end();
+});
+
+test('task u126 4d: the allocation words: en, vi and pl each their own, every placeholder kept, no plural-category key', (t) => {
+  const keys = [
+    'title', 'what', 'year.interim', 'year.proration', 'others', 'none',
+    'open', 'taxYear', 'method', 'interim', 'proration', 'selectedOn',
+    'selectedOnHelp', 'why', 'whyHelp', 'save', 'cancel', 'dateMissing',
+    'dateLate', 'dateEarly', 'whyMissing', 'saved', 'same',
+  ].map((k) => `partners.alloc.${k}`);
+  const en: Record<string, string> = Object.fromEntries(
+    keys.map((k) => [k, translate('en', k)])
+  );
+  for (const k of keys) {
+    t.notEqual(en[k], k, `${k}: en`);
+    t.notOk(/\.(zero|one|two|few|many|other)$/.test(k), `${k}: not a plural key`);
+    const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
+    for (const lang of ['vi', 'pl'] as Lang[]) {
+      const w = translate(lang, k);
+      t.ok(w !== k && w !== en[k], `${k}: ${lang} has its own`);
+      t.equal(holes(w), holes(en[k]), `${k}: ${lang} keeps the placeholders`);
+    }
   }
   t.end();
 });
