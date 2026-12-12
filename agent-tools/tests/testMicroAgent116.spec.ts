@@ -963,7 +963,8 @@ test('3. create_draft_opening_from_tt132: a draft through create_draft_journal_e
   t.deepEqual(
     [je.userRemark, /Q-\d/.test(String(je.userRemark))],
     [
-      'Opening from Circular 132 balances (Circular 58 Art. 11(1)). Preview: the accounts these balances open on are a question for your accountant.',
+      // Task lr1: a Vietnamese company's remark is in vi.
+      'Số dư đầu kỳ từ sổ theo Thông tư 132 (Thông tư 58, Điều 11 khoản 1). Bản xem trước: các tài khoản nhận số dư này cần hỏi kế toán của bạn.',
       false,
     ],
     'the remark: plain words, no question id'
