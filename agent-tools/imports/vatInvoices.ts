@@ -222,15 +222,25 @@ export function parseVatList(grid: string[][]): VatListResult {
     const dateText = cell(r, 'date');
     const date = parseSourceDate(dateText);
     const problems: string[] = [];
-    if (!series) problems.push('the series is empty');
-    if (!number) problems.push('the number is empty');
-    else if (!/^\d+$/.test(number))
-      problems.push(`number "${number}" is not an invoice number`);
-    if (problems.length) {
+    // Product/UX's words (task ci1, PRODUCTUX-1).
+    const badNumber = !!number && !/^\d+$/.test(number);
+    const identifier =
+      !series && !number
+        ? 'the series and the number are empty'
+        : [
+            ...(series ? [] : ['the series is empty']),
+            ...(number ? [] : ['the number is empty']),
+            ...(badNumber
+              ? [
+                  `the number "${number}" isn't an invoice number (it should be digits only)`,
+                ]
+              : []),
+          ].join(' and ');
+    if (identifier) {
       // Totals can carry amounts and signatures can carry dates. An
       // invoice line with both must not disappear from a multi-rate list.
       if (date && (cell(r, 'net') || cell(r, 'vat'))) {
-        badRows.push({ row, message: problems.join(', ') });
+        badRows.push({ row, message: identifier });
       }
       continue;
     }
