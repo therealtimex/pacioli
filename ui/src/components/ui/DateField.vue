@@ -62,8 +62,14 @@ watch(
 const ok = (v: string) => isIsoDate(v) || (props.optional && v === '');
 const valid = computed(() => isIsoDate(text.value));
 const shownError = computed(() => {
-  if (!ok(text.value) && (touched.value || text.value.length >= 10))
-    return t('date.format', { pattern: t('date.placeholder') });
+  // Product/UX w1212 S2-1: one message. An empty field with the form's own
+  // issue says the form's words ("Give the date."); text that isn't a whole
+  // date says the format, also when the form refused it at Save.
+  if (!ok(text.value)) {
+    if (text.value === '' && props.error) return props.error;
+    if (touched.value || text.value.length >= 10 || props.error)
+      return t('date.format', { pattern: t('date.placeholder') });
+  }
   return props.error || null;
 });
 

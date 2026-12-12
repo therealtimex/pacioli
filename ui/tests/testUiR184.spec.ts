@@ -282,11 +282,18 @@ test('ui r184 3: the pages: an association’s journal entry and purchase invoic
 // own date control (its "Month / Day / Year / Show date picker" in the
 // browser's language) is never reached.
 test('task w1212: the new invoice and journal entry date is the page’s own date field', async (t) => {
+  const drafts: unknown[] = [];
   const mocks = {
     'lib/focusHeading': { ...focusHeading },
     'lib/build': { ...build, checkBuild: async () => false },
     'lib/useApi': {
-      api: { view: async () => ({}) },
+      api: {
+        view: async () => ({}),
+        createDraft: async (...a: unknown[]) => {
+          drafts.push(a);
+          return {};
+        },
+      },
       token: () => TOKEN,
       handleError: (e: unknown) => String(e),
     },
@@ -333,25 +340,39 @@ test('task w1212: the new invoice and journal entry date is the page’s own dat
           ],
           `${lang} ${what}: a text field and our picker button in ${lang}; the browser's control hidden`
         );
-        // Verifier v1 S3: a half-typed date is refused at Save, never
-        // saved as the last whole date; the text typed stays.
-        (field?.props.onInput as (e: unknown) => void)({
-          target: { value: '2026-12-0' },
-        });
-        await settle();
+        // Verifier v1 S3, Product/UX w1212 S2-1: a half-typed, emptied or
+        // impossible date is refused at Save (never the last whole date
+        // sent), in the field's own words, once; the text typed stays.
         const form = allNodes(page.root).find((n) => n.tag === 'form');
-        await (form?.props.onSubmit as (e: unknown) => Promise<void>)({
-          preventDefault() {},
-        });
-        await settle();
-        t.deepEqual(
-          [
-            textOf(page.root).includes(translate(lang, 'draft.issue.date')),
-            page.one(id)?.props.value,
-          ],
-          [true, '2026-12-0'],
-          `${lang} ${what}: a half-typed date is refused at Save; the text stays`
-        );
+        for (const typed of ['2026-11-3', '', '2026-02-30']) {
+          drafts.length = 0;
+          (page.one(id)?.props.onInput as (e: unknown) => void)({
+            target: { value: typed },
+          });
+          await settle();
+          // Save's click leaves the field first.
+          (page.one(id)?.props.onBlur as () => void)();
+          await settle();
+          await (form?.props.onSubmit as (e: unknown) => Promise<void>)({
+            preventDefault() {},
+          });
+          await settle();
+          const text = textOf(page.root);
+          const format = translate(lang, 'date.format', {
+            pattern: translate(lang, 'date.placeholder'),
+          });
+          t.deepEqual(
+            [
+              drafts.length,
+              text.split(format).length - 1,
+              text.includes(translate(lang, 'draft.issue.date')),
+              page.one(id)?.props.value,
+              page.one(id)?.props['aria-invalid'],
+            ],
+            typed ? [0, 1, false, typed, 'true'] : [0, 0, true, typed, 'true'],
+            `${lang} ${what}, "${typed}": refused at Save with one message (the format, or "Give the date." when empty), the text kept`
+          );
+        }
       } finally {
         page.unmount();
       }

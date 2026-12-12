@@ -365,12 +365,9 @@ function startAnother() {
               id="inv-date"
               v-model="form.date"
               blank-when-invalid
-              :aria-invalid="Boolean(issueAt('date'))"
+              :error="issueAt('date') ? issueText(issueAt('date')) : null"
               data-test="inv-date"
             />
-            <FieldError v-if="issueAt('date')" field="date">{{
-              issueText(issueAt('date'))
-            }}</FieldError>
           </div>
         </div>
 

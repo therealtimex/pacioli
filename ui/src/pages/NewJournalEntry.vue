@@ -277,12 +277,9 @@ const associationPack = computed(
               id="je-date"
               v-model="form.date"
               blank-when-invalid
-              :aria-invalid="Boolean(issueAt('date'))"
+              :error="issueAt('date') ? issueText(issueAt('date')) : null"
               data-test="je-date"
             />
-            <FieldError v-if="issueAt('date')" field="date">{{
-              issueText(issueAt('date'))
-            }}</FieldError>
           </div>
           <div class="space-y-2">
             <Label for="je-ref">{{ t('draft.reference') }}</Label>
