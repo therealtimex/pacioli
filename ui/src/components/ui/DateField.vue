@@ -11,7 +11,7 @@ export default { inheritAttrs: false };
  * wants. The calendar button opens the browser's own picker, whose value
  * is ISO in every locale. Attributes (data-test …) go on the text field.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useAttrs, watch } from 'vue';
 import { t } from '../../lib/session';
 import { isIsoDate } from '../../lib/format';
 import FieldError from './FieldError.vue';
@@ -27,30 +27,57 @@ const props = withDefaults(
     error?: string | null;
     /** Empty is a value too (emitted as ''): an optional date. */
     optional?: boolean;
+    /**
+     * task w1212 (verifier v1 S3): a form that saves the field emits ''
+     * while its text isn't a whole date, so a half-typed date is never
+     * saved as the last good one (the form's own check refuses '').
+     */
+    blankWhenInvalid?: boolean;
   }>(),
-  { size: 'default', disabled: false, error: null, optional: false }
+  {
+    size: 'default',
+    disabled: false,
+    error: null,
+    optional: false,
+    blankWhenInvalid: false,
+  }
 );
 const emit = defineEmits<{ (e: 'update:modelValue', v: string): void }>();
+const attrs = useAttrs();
+/** task w1212: a form's own aria-invalid (a server issue) is kept. */
+const invalidFromForm = computed(() =>
+  [true, 'true'].includes(attrs['aria-invalid'] as boolean | string)
+);
 
 const text = ref(props.modelValue);
 const touched = ref(false);
 watch(
   () => props.modelValue,
   (v) => {
+    // The '' sent for a half-typed date keeps the text being typed.
+    if (v === '' && props.blankWhenInvalid && !ok(text.value)) return;
     if (v !== text.value) text.value = v;
   }
 );
 const ok = (v: string) => isIsoDate(v) || (props.optional && v === '');
 const valid = computed(() => isIsoDate(text.value));
 const shownError = computed(() => {
-  if (!ok(text.value) && (touched.value || text.value.length >= 10))
-    return t('date.format', { pattern: t('date.placeholder') });
+  // Product/UX w1212 S2-1: one message. An empty field with the form's own
+  // issue says the form's words ("Give the date."); text that isn't a whole
+  // date says the format, also when the form refused it at Save.
+  if (!ok(text.value)) {
+    if (text.value === '' && props.error) return props.error;
+    if (touched.value || text.value.length >= 10 || props.error)
+      return t('date.format', { pattern: t('date.placeholder') });
+  }
   return props.error || null;
 });
 
 function set(v: string) {
   text.value = v;
   if (ok(v) && v !== props.modelValue) emit('update:modelValue', v);
+  else if (!ok(v) && props.blankWhenInvalid && props.modelValue !== '')
+    emit('update:modelValue', '');
 }
 const picker = ref<HTMLInputElement | null>(null);
 function pick() {
@@ -81,7 +108,7 @@ function pick() {
       :placeholder="t('date.placeholder')"
       :value="text"
       :disabled="disabled"
-      :aria-invalid="shownError ? 'true' : undefined"
+      :aria-invalid="shownError || invalidFromForm ? 'true' : undefined"
       :aria-describedby="shownError ? `${id}-error` : undefined"
       @input="set(($event.target as HTMLInputElement).value.trim())"
       @blur="touched = true"

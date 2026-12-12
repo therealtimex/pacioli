@@ -633,7 +633,7 @@ test('a members’ capital row names a member who holds capital that day (Produc
     await msg('2026-07-01', B),
     {
       reason: 'MEMBER_CAPITAL_PARTY',
-      message: `X: ${B} left the cooperative on 2026-06-30, so no new members' capital can be recorded for them on 2026-07-01. After leaving, their capital can only be returned, up to what they held on 2026-06-30. If they have rejoined, record that on the Members card from 2026-07-01 or earlier first. Nothing was saved.`,
+      message: `X: ${B} left the cooperative on 2026-06-30, so no new members' capital can be recorded for them on 2026-07-01. After leaving, their capital can only be returned: what they held on 2026-06-30, less what has been returned since. If they have rejoined, record that on the Members card from 2026-07-01 or earlier first. Nothing was saved.`,
     },
     'new capital after leaving (task r113 W1)'
   );
@@ -1394,7 +1394,7 @@ test('task r113: capital returned after leaving, up to what they held on their l
     await out('2026-07-01', B, [1]),
     {
       reason: 'MEMBER_CAPITAL_RETURN_OVER',
-      message: `X: ${B} left the cooperative on 2026-06-30 and has no members' capital left to return: all ₫ 2.000.000,00 they held then has been returned. Nothing was saved.`,
+      message: `X: ${B} left the cooperative on 2026-06-30 and has no members' capital left to return: all ₫ 2.000.000,00 they held then has been returned. If a return was recorded twice, cancel one first. Nothing was saved.`,
     },
     'all returned: a return dated before the later ones is refused too'
   );
@@ -1444,7 +1444,7 @@ test('task r113: capital returned after leaving, up to what they held on their l
   );
   t.equal(
     (await out('2026-09-03', B, [1]))?.message,
-    `X: ${B} left the cooperative on 2026-06-30 and has no members' capital left to return: all ₫ 1.999.999,00 they held then has been returned. Nothing was saved.`,
+    `X: ${B} left the cooperative on 2026-06-30 and has no members' capital left to return: all ₫ 1.999.999,00 they held then has been returned. If a return was recorded twice, cancel one first. Nothing was saved.`,
     'a return on the leaving day comes off what they held then'
   );
 });

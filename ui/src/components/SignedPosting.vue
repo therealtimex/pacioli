@@ -294,16 +294,22 @@ const diffAccount = computed(() =>
                 <!-- #42: a row's dimensions, once the preview gives them. -->
                 <LineDimensions :row="l" />
               </td>
+              <!-- task w1212 (p111 FU 10, Product/UX PRODUCTUX-2): as a
+                   card (below 640 px) an empty party or side is left out,
+                   label and all, as DocumentContent's ledger does. -->
               <td
                 role="cell"
                 class="break-words"
+                :class="{ 'cell-none': !l.party }"
                 :data-label="t('signedPosting.col.party')"
+                data-test="signed-posting-party"
               >
                 {{ l.party ?? '' }}
               </td>
               <td
                 role="cell"
                 class="num"
+                :class="{ 'cell-none': !amt(l.debit, currency, true) }"
                 :data-label="t('signedPosting.col.debit')"
               >
                 {{ amt(l.debit, currency, true) }}
@@ -311,6 +317,7 @@ const diffAccount = computed(() =>
               <td
                 role="cell"
                 class="num"
+                :class="{ 'cell-none': !amt(l.credit, currency, true) }"
                 :data-label="t('signedPosting.col.credit')"
               >
                 {{ amt(l.credit, currency, true) }}
@@ -318,7 +325,7 @@ const diffAccount = computed(() =>
             </tr>
             <tr role="row" class="font-semibold">
               <td role="cell">{{ t('signedPosting.col.total') }}</td>
-              <td role="cell"></td>
+              <td role="cell" class="cell-none"></td>
               <td
                 role="cell"
                 class="num"

@@ -92,7 +92,7 @@ test('1. checks: put into words from their figures, in each language', (t) => {
     'A would hold 34.52% of the capital contributed. One member may hold at most 30%.',
     'within: no ending'
   );
-  t.equal(coopCheckName(above, tr('en')), 'A’s share of capital');
+  t.equal(coopCheckName(above, tr('en')), 'Share of capital: A');
   t.equal(coopStatusOf(above), 'listed');
   t.equal(
     coopStatusOf({ ...above, status: 'odd' }),

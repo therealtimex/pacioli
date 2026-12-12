@@ -22,7 +22,7 @@ import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import { ApiError } from '../src/lib/api';
 import { formatDay, translate, translateCount } from '../src/lib/i18n';
-import { formatAmount } from '../src/lib/money';
+import { formatAmount, formatNumber } from '../src/lib/money';
 import type { Lang } from '../src/lib/i18n';
 import {
   dueWork,
@@ -493,6 +493,22 @@ test('u104 1: periods from the runs; the rule in words; a withdrawn owner still 
     lateFeeWords(RULE, T('en'), TN('en'), money),
     'Late fee: 25.00, or 10% of the overdue assessment if more, charged once per assessment unpaid 15 days after its due date.',
     'en: W8, as written'
+  );
+  // task w1212 (u104 follow-up): the percent in the language's number
+  // format, as the amount is.
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (lang) =>
+        lateFeeWords(
+          { ...RULE, amount: null, percent: '1.5' },
+          T(lang),
+          TN(lang),
+          money,
+          (v) => formatNumber(v, lang)
+        ).match(/1[.,]5%/)?.[0]
+    ),
+    ['1.5%', '1,5%', '1,5%'],
+    'the percent: 1.5% in en, 1,5% in vi and pl'
   );
 
   t.deepEqual(

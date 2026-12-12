@@ -1473,6 +1473,14 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
     )
   );
   const firstCut = varying ? yearParts[1].fromDate : '';
+  // task w1212 (p123 follow-up 4): why the year can't be split. An opening
+  // entry carrying results; with none, a part of the year with income or
+  // expense while no partner held a share (splitParts' null).
+  const unsplitWhy = lumps.length
+    ? `${lumpWords} carr${
+        lumps.length === 1 ? 'ies' : 'y'
+      } income or expense without the days it was earned`
+    : 'part of the year has income or expense while no partner held a share in it';
   const preparerTail =
     "For the preparer: whether the partners may reallocate items under §1.706-4(b), and whether the safe harbor for a partnership whose capital isn't a material income-producing factor applies. Either can change these figures.";
   const recordProration = `If the partners agreed in writing to prorate by days, the owner records it, with its date, in ${ALLOCATION_PLACE}.`;
@@ -1489,9 +1497,15 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
     : unresolved
     ? `Shares changed in ${
         table.year
-      }, and the preview can't split the year by an interim closing of the books: ${lumpWords} carr${
-        lumps.length === 1 ? 'ies' : 'y'
-      } income or expense without the days it was earned, so what each part of the year earned isn't known. Box 1 and the other shared items are left to the preparer. To fix it, post the year's income and expense by date in place of the opening entry, or, if the partners agreed in writing to prorate by days, record that in ${ALLOCATION_PLACE}. ${preparerTail}`
+      }, and the preview can't split the year by an interim closing of the books: ${unsplitWhy}, so ${
+        lumps.length
+          ? "what each part of the year earned isn't known"
+          : "that part's share can't be given to anyone"
+      }. Box 1 and the other shared items are left to the preparer. To fix it, ${
+        lumps.length
+          ? "post the year's income and expense by date in place of the opening entry"
+          : 'record the shares the partners held then'
+      }, or, if the partners agreed in writing to prorate by days, record that in ${ALLOCATION_PLACE}. ${preparerTail}`
     : `Shares changed in ${
         table.year
       }. Box 1 and the other shared items follow an interim closing of the books, ${
@@ -1571,9 +1585,7 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
       check: 'allocation-unresolved',
       partner: null,
       amount: fromCents(p1['23']),
-      note: `Box 1 and the other shared items aren't split among the partners this year: ${lumpWords} carr${
-        lumps.length === 1 ? 'ies' : 'y'
-      } income or expense without the days it was earned. See the shares that changed in the year.`,
+      note: `Box 1 and the other shared items aren't split among the partners this year: ${unsplitWhy}. See the shares that changed in the year.`,
     });
   else if (box1Sum !== p1['23'])
     checks.push({

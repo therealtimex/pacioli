@@ -6191,7 +6191,7 @@ export default language({
     'coop.check.rule':
       'Law on Cooperatives 2023, Art. {articles}',
     'coop.check.name.memberCap':
-      '{party}’s share of capital',
+      'Share of capital: {party}',
     'coop.check.name.associatesCap':
       'Associate members’ share of capital',
     'coop.check.name.foreignCap':
