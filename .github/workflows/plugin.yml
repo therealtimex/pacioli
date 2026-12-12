@@ -94,7 +94,11 @@ jobs:
           test "${GITHUB_REF_NAME}" = "v${version}" || { echo "tag ${GITHUB_REF_NAME} is not v${version}"; exit 1; }
 
       - name: Assemble the plugin (release-shaped URLs, nothing published)
+        # The shell opens dist/assembled.json before assemble.mjs makes dist:
+        # without the mkdir the step fails at once (first reached in run
+        # 48937414260, once the macOS archives built).
         run: |
+          mkdir -p dist
           node plugin/assemble.mjs --ref HEAD --artifacts artifacts --out dist --release > dist/assembled.json
           cat dist/assembled.json
           node -e "const r=require('./dist/assembled.json'); if (r.missingTargets.length) { console.error('missing targets: ' + r.missingTargets.join(', ')); process.exit(1); }"
