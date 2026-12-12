@@ -14,6 +14,7 @@ import { formatAmount } from '../lib/money';
 import {
   appendixCode,
   incomeStatementOf,
+  interestCapView,
   notFilledGroups,
   type CitReturn,
   type CitReturnIndicator,
@@ -115,6 +116,16 @@ function issueWords(i: CitReturnIssue) {
   const w = t(key);
   return w === key ? i.message : w;
 }
+/**
+ * ui r188 (issue 111 P3, core2 r184): the interest cap, for a company with
+ * related parties; the view's English never shown (Product/UX
+ * words-core2-r184, words-interestcap).
+ */
+const cap = computed(() =>
+  props.ret.interestCap ? interestCapView(props.ret.interestCap) : null
+);
+const capRowLabel = (r: { key: string | null; label: string }) =>
+  r.key ? t(r.key) : r.label;
 </script>
 
 <template>
@@ -285,6 +296,56 @@ function issueWords(i: CitReturnIssue) {
     <p class="text-xs text-text-muted" data-test="cit-return-source">
       {{ t('citReturn.source') }}
     </p>
+
+    <section v-if="cap" class="space-y-2" data-test="cit-return-interest-cap">
+      <h2 class="text-lg font-semibold">{{ t('citReturn.cap.title') }}</h2>
+      <p class="text-sm">{{ t('citReturn.cap.why') }}</p>
+      <p class="text-sm text-text-muted">{{ t('citReturn.cap.help') }}</p>
+      <p v-if="cap.prompt" class="text-sm" data-test="cit-return-cap-prompt">
+        {{ t('citReturn.cap.prompt') }}
+      </p>
+      <Card
+        v-else
+        as="div"
+        class="overflow-x-auto"
+        tabindex="0"
+        role="region"
+        :aria-label="t('citReturn.cap.title')"
+      >
+        <table class="tbl tbl-statement" data-test="cit-return-cap-rows">
+          <tbody>
+            <tr v-for="r in cap.rows" :key="r.id" :data-row="r.id">
+              <th scope="row" class="th-row font-normal">
+                {{ capRowLabel(r)
+                }}<span
+                  v-if="r.accounts?.length"
+                  class="block text-xs text-text-muted wrap-anywhere"
+                  data-test="accounts"
+                  >{{
+                    t('citReturn.b4.accounts', { list: r.accounts.join(', ') })
+                  }}</span
+                ><span
+                  v-else-if="r.id === 'interestIncome'"
+                  class="block text-xs text-text-muted"
+                  data-test="cit-return-cap-income-none"
+                  >{{ t('citReturn.cap.incomeNone') }}</span
+                >
+              </th>
+              <td class="num whitespace-nowrap" data-test="value">
+                {{ money(r.value) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
+      <p v-if="!cap.prompt" class="text-sm" data-test="cit-return-cap-note">
+        <template v-if="cap.over"
+          ><template v-if="cap.baseNotPositive"
+            >{{ t('citReturn.cap.baseZero') }}{{ ' ' }}</template
+          >{{ t('citReturn.cap.over', { over: money(cap.over) }) }}</template
+        ><template v-else>{{ t('citReturn.cap.within') }}</template>
+      </p>
+    </section>
 
     <section class="space-y-1" data-test="cit-return-provisional">
       <h2 class="text-lg font-semibold">

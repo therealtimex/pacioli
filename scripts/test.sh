@@ -179,7 +179,7 @@
 # 453 with testForm990pfSummary105 (#105 105-6, the Form 990-PF summary, tools r190).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=453
+MIN_SPEC_FILES=454
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

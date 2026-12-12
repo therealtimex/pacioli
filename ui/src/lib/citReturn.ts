@@ -11,6 +11,7 @@
  */
 import { csvCell } from './vatReturn';
 import { wholeDong } from './pitReturn';
+import { toUnits } from './money';
 
 /** The first year Circular 89/2026's 03/TNDN finalises (the view's floor). */
 export const CIT_RETURN_FIRST_YEAR = 2026;
@@ -76,6 +77,24 @@ export interface CitReturn {
   };
   issues: CitReturnIssue[];
   note: string;
+  /**
+   * ui r188 (issue 111 P3, core2 r184): a company with a related party
+   * gets the interest cap, a block beside the form (no form figure moves).
+   */
+  interestCap?: CitReturnInterestCap;
+}
+
+/** The interest cap's block as get_cit_return gives it (core2 r184). */
+export interface CitReturnInterestCap {
+  title: string;
+  why: string;
+  help: string;
+  /** Until an interest account is named: the prompt, and no rows. */
+  prompt?: string;
+  rows?: { id: string; label: string; value: string; accounts?: string[] }[];
+  over?: string;
+  note?: string;
+  formUnchanged: true;
 }
 
 /** The page's inputs, as typed (strings; the accounts as codes). */
@@ -84,6 +103,10 @@ export interface CitReturnInputs {
   rate: string;
   nonDeductibleAccounts: string[];
   priorYearInQ1: string;
+  /** ui r188: the 635 accounts that hold loan interest (the cap). */
+  interestAccounts: string[];
+  /** ui r188: the 515 accounts that hold interest earned (netted). */
+  interestIncomeAccounts: string[];
 }
 type Problems = Partial<Record<keyof CitReturnInputs, string>>;
 
@@ -102,6 +125,13 @@ export function rateOf(v: string): string | null {
   return String(n);
 }
 
+/** The inputs that name accounts, each sent comma-separated. */
+const ACCOUNT_LISTS = [
+  'nonDeductibleAccounts',
+  'interestAccounts',
+  'interestIncomeAccounts',
+] as const;
+
 /** The view's query from the inputs, or what is wrong at each field. */
 export function citReturnQuery(
   i: CitReturnInputs
@@ -114,12 +144,12 @@ export function citReturnQuery(
   const rate = rateOf(i.rate);
   if (rate === null) problems.rate = 'citReturn.problem.rate';
   else if (rate) query.rate = rate;
-  const codes = [
-    ...new Set(i.nonDeductibleAccounts.map((c) => c.trim()).filter(Boolean)),
-  ];
-  if (codes.some((c) => c.includes(',') || c.length > 40))
-    problems.nonDeductibleAccounts = 'citReturn.problem.accounts';
-  else if (codes.length) query.nonDeductibleAccounts = codes.join(',');
+  for (const field of ACCOUNT_LISTS) {
+    const codes = [...new Set(i[field].map((c) => c.trim()).filter(Boolean))];
+    if (codes.some((c) => c.includes(',') || c.length > 40))
+      problems[field] = 'citReturn.problem.accounts';
+    else if (codes.length) query[field] = codes.join(',');
+  }
   const prior = i.priorYearInQ1.trim();
   if (prior) {
     const d = wholeDong(prior, 18);
@@ -132,14 +162,18 @@ export function citReturnQuery(
 /** The inputs from the address (strings; '' or [] where not given). */
 export function citReturnInputsOf(q: Record<string, unknown>): CitReturnInputs {
   const s = (k: string) => (typeof q[k] === 'string' ? (q[k] as string) : '');
+  const list = (k: string) =>
+    s(k)
+      .split(',')
+      .map((c) => c.trim())
+      .filter(Boolean);
   return {
     year: s('year'),
     rate: s('rate'),
-    nonDeductibleAccounts: s('nonDeductibleAccounts')
-      .split(',')
-      .map((c) => c.trim())
-      .filter(Boolean),
+    nonDeductibleAccounts: list('nonDeductibleAccounts'),
     priorYearInQ1: s('priorYearInQ1'),
+    interestAccounts: list('interestAccounts'),
+    interestIncomeAccounts: list('interestIncomeAccounts'),
   };
 }
 
@@ -178,6 +212,13 @@ export function citReturnRefusalKey(err: unknown): string | null {
   return null;
 }
 
+/** A named account the view refused as not of its kind, by list. */
+const NOT_UNDER: Record<typeof ACCOUNT_LISTS[number], string> = {
+  nonDeductibleAccounts: 'citReturn.problem.accountNotExpense',
+  interestAccounts: 'citReturn.problem.notUnder635',
+  interestIncomeAccounts: 'citReturn.problem.notUnder515',
+};
+
 /**
  * A refusal at a field (the rate; a non-deductible account by its place in
  * the list sent), as a problem key and the account's code, or null.
@@ -196,15 +237,16 @@ export function citReturnFieldProblem(
   // the CIT quarters' words.
   if (field === 'priorYearInQ1')
     return { field: 'priorYearInQ1', key: 'citQuarters.problem.priorAboveQ1' };
-  const m = /^nonDeductibleAccounts\[(\d+)\]$/.exec(field);
-  if (!m) return null;
-  const code = (sent.nonDeductibleAccounts ?? '').split(',')[Number(m[1])];
+  const m = /^(\w+)\[(\d+)\]$/.exec(field);
+  const list = ACCOUNT_LISTS.find((l) => l === m?.[1]);
+  if (!m || !list) return null;
+  const code = (sent[list] ?? '').split(',')[Number(m[2])];
   return {
-    field: 'nonDeductibleAccounts',
+    field: list,
     key:
       e?.code === 'NOT_FOUND'
         ? 'citReturn.problem.accountMissing'
-        : 'citReturn.problem.accountNotExpense',
+        : NOT_UNDER[list],
     code: code ?? '',
   };
 }
@@ -238,6 +280,58 @@ export function notFilledGroups(
     else out.push({ group: g, ids: [l.id], why: l.why });
   }
   return out;
+}
+
+/**
+ * ui r188 (issue 111 P3): the interest cap's block in the session's words.
+ * Each row by its id (`citReturn.cap.row.<id>`; a row the page doesn't
+ * know keeps the view's label), the accounts it read, and which closing
+ * sentence applies: the prompt until a loan-interest account is ticked;
+ * over the cap (with the base of 0 or below said first); or within it.
+ * The view's English sentences are never shown.
+ */
+export const INTEREST_CAP_ROWS = [
+  'profit',
+  'interestExpense',
+  'interestIncome',
+  'netInterest',
+  'depreciation',
+  'base',
+  'cap',
+  'over',
+] as const;
+export interface InterestCapView {
+  prompt: boolean;
+  rows: {
+    id: string;
+    key: string | null;
+    label: string;
+    value: string;
+    accounts?: string[];
+  }[];
+  /** The amount over the cap, when there is one. */
+  over: string | null;
+  /** The base is 0 or below, so the cap is 0 (the lead's H-111-2 call). */
+  baseNotPositive: boolean;
+}
+export function interestCapView(cap: CitReturnInterestCap): InterestCapView {
+  const known = (id: string): id is typeof INTEREST_CAP_ROWS[number] =>
+    (INTEREST_CAP_ROWS as readonly string[]).includes(id);
+  const rows = (cap.rows ?? []).map((r) => ({
+    id: r.id,
+    key: known(r.id) ? `citReturn.cap.row.${r.id}` : null,
+    label: r.label,
+    value: r.value,
+    ...(r.accounts ? { accounts: r.accounts } : {}),
+  }));
+  const positive = (v: string | undefined) => (toUnits(v) ?? 0n) > 0n;
+  const base = cap.rows?.find((r) => r.id === 'base')?.value;
+  return {
+    prompt: !cap.rows,
+    rows,
+    over: cap.rows && positive(cap.over) ? cap.over ?? null : null,
+    baseNotPositive: !!cap.rows && base !== undefined && !positive(base),
+  };
 }
 
 /** An appendix's code ("03-2", "03-3", …) from the view's form name. */
