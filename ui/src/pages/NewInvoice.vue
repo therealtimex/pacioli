@@ -496,19 +496,6 @@ function startAnother() {
                 data-test="inv-desc"
               />
             </div>
-            <!-- Task u126 (Product/UX SG4 S3-1): × after Description, so Tab
-                 goes item, quantity, price, tax, description, ×. -->
-            <div class="draft-line-remove">
-              <Button
-                v-if="form.items.length > 1"
-                variant="ghost"
-                size="sm"
-                :aria-label="t('draft.removeLine', { n: i + 1 })"
-                data-test="inv-remove"
-                @click="removeLine(i)"
-                >×</Button
-              >
-            </div>
             <LineDimensionPicker
               v-model:cost-center="l.costCenter"
               v-model:project="l.project"
@@ -526,6 +513,21 @@ function startAnother() {
               :options="restrictions"
               :issue="issueOf"
             />
+            <!-- Task u126 (Product/UX SG4 S3-1, u126 A-S3-1): × last, after
+                 Description and the pickers, so Tab goes item, quantity,
+                 price, tax, description, pickers, ×; the grid keeps it in
+                 row 1 from 640 px. -->
+            <div class="draft-line-remove">
+              <Button
+                v-if="form.items.length > 1"
+                variant="ghost"
+                size="sm"
+                :aria-label="t('draft.removeLine', { n: i + 1 })"
+                data-test="inv-remove"
+                @click="removeLine(i)"
+                >×</Button
+              >
+            </div>
             <div
               v-if="lineIssues(i).length"
               class="draft-line-issues draft-line-span"

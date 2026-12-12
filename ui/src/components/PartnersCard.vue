@@ -13,7 +13,7 @@
  * Every write is the owner's, with a reason, recorded. With `owner` false
  * the card shows no forms, as a guard (only the owner opens Settings).
  */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { mergeNames, partySuggester } from '../lib/partySuggest';
@@ -57,6 +57,11 @@ const props = defineProps<{
   partners: PartnersSettings;
   /** The owner's sign-in: the forms; anyone else reads. */
   owner: boolean;
+  /**
+   * task u126: open the allocation form on this year ('' for the default
+   * year), as Settings' ?focus=partners-allocation&year= asks.
+   */
+  openAllocYear?: string;
 }>();
 const emit = defineEmits<{ (e: 'saved'): void }>();
 
@@ -288,9 +293,40 @@ const fyStart = computed(() => session.companyView?.fiscalYearStart ?? null);
 const allocations = computed(() =>
   (props.partners.allocation ?? []).filter((a) => a.recorded)
 );
+/**
+ * Product/UX u126 Q1: only where it can matter: shares changed at least
+ * once (more than the first record), or a year recorded.
+ */
+const showAlloc = computed(
+  () => changes.value.length > 1 || allocations.value.length > 0
+);
 const allocYears = computed(() =>
   allocationYears(todayIso(), fyStart.value).map(String)
 );
+/** A year with a change of shares in it (not the partners' first record). */
+const yearHasChange = (y: string) => {
+  const span = taxYearSpan(Number(y), fyStart.value);
+  const first = [...changes.value]
+    .map((c) => c.effectiveFrom)
+    .sort()[0];
+  return changes.value.some(
+    (c) =>
+      c.effectiveFrom !== first &&
+      c.effectiveFrom >= span.from &&
+      c.effectiveFrom <= span.to
+  );
+};
+/** Product/UX u126 Q3: a fiscal year that isn't a calendar year: its dates. */
+function yearLabel(y: string): string {
+  const span = taxYearSpan(Number(y), fyStart.value);
+  return span.from.endsWith('-01-01')
+    ? y
+    : t('partners.alloc.yearSpan', {
+        year: y,
+        from: day(span.from),
+        to: day(span.to),
+      });
+}
 const allocOpen = ref(false);
 const alloc = ref<AllocationForm>({
   taxYear: '',
@@ -301,6 +337,8 @@ const alloc = ref<AllocationForm>({
 const allocTried = ref(false);
 const allocError = ref('');
 const allocErrorEn = ref(false);
+/** Product/UX u126 B-S3-2: "Nothing changed", said under the open form. */
+const allocSame = ref('');
 const allocIssues = computed(() =>
   allocTried.value ? allocationIssues(alloc.value, fyStart.value) : []
 );
@@ -326,22 +364,40 @@ const allocDue = computed(() =>
     : ''
 );
 /** A recorded year's method, in words. */
-const allocLine = (a: { taxYear: string; method: string; selectedOn: string | null }) =>
+const allocLine = (a: {
+  taxYear: string;
+  method: string;
+  selectedOn: string | null;
+}) =>
   a.method === 'proration'
     ? t('partners.alloc.year.proration', {
         year: a.taxYear,
         date: day(a.selectedOn ?? ''),
       })
     : t('partners.alloc.year.interim', { year: a.taxYear });
-async function openAlloc() {
-  const year = allocYears.value[0] ?? '';
+/**
+ * Product/UX u126 B-S2-1: the year's method in force, with its date; a
+ * year with nothing recorded uses an interim closing. The note is kept.
+ */
+function setAllocYear(year: string) {
   const now = allocations.value.find((a) => a.taxYear === year);
   alloc.value = {
+    ...alloc.value,
     taxYear: year,
     method: now?.method ?? 'interim-closing',
     selectedOn: now?.selectedOn ?? '',
-    why: '',
   };
+  allocSame.value = '';
+}
+async function openAlloc(year?: string) {
+  const years = allocYears.value;
+  const pick =
+    (year && years.includes(year) ? year : null) ??
+    years.find(yearHasChange) ??
+    years[0] ??
+    '';
+  alloc.value = { ...alloc.value, why: '' };
+  setAllocYear(pick);
   allocTried.value = false;
   allocError.value = '';
   notice.value = '';
@@ -352,11 +408,13 @@ async function closeAlloc() {
   allocOpen.value = false;
   allocTried.value = false;
   allocError.value = '';
+  allocSame.value = '';
   await focus('partners-alloc-open');
 }
 async function recordAlloc() {
   allocTried.value = true;
   allocError.value = '';
+  allocSame.value = '';
   notice.value = '';
   const bad = allocIssues.value[0];
   if (bad)
@@ -368,8 +426,7 @@ async function recordAlloc() {
   try {
     const out = await api.setApprovalSettings(token(), {
       partnershipAllocation: allocationWrite(sent),
-      // The reason in the log is the same words: where the selection is
-      // kept, or why.
+      // Product/UX u126 B-S3-1: one field, also the log's reason.
       ...ownerAct(session.name, sent.why),
     });
     const r = out.partnershipAllocationRequest;
@@ -381,14 +438,18 @@ async function recordAlloc() {
             date: day(sent.selectedOn),
           })
         : t('partners.alloc.year.interim', { year: sent.taxYear });
+    if (r && !r.changed) {
+      // B-S3-2: the form stays open; the line says why nothing was kept.
+      allocSame.value = t('partners.alloc.same', { what });
+      await focus('partners-alloc-same');
+      return;
+    }
     await said(
       'alloc',
-      r && !r.changed
-        ? t('partners.alloc.same', { what })
-        : t('partners.alloc.saved', {
-            what,
-            id: r?.actionId ?? out.actionId ?? '',
-          })
+      t('partners.alloc.saved', {
+        what,
+        id: r?.actionId ?? out.actionId ?? '',
+      })
     );
   } catch (err) {
     const en = serverSentence(err);
@@ -399,6 +460,14 @@ async function recordAlloc() {
     sending.value = false;
   }
 }
+/**
+ * Product/UX u126 Q1: Settings' link target (?focus=partners-allocation
+ * &year=Y, from the Form 1065 page): the owner's form opens on that year.
+ */
+onMounted(() => {
+  if (props.openAllocYear !== undefined && props.owner && showAlloc.value)
+    void openAlloc(props.openAllocYear || undefined);
+});
 
 watch(
   () => props.partners,
@@ -603,9 +672,16 @@ watch(
       {{ notice }}
     </p>
 
-    <!-- task u126 (issue 123, p123 follow-up 1): how Form 1065 splits a
-         year whose shares change, by year; the owner records it. -->
-    <section class="space-y-2" data-test="partners-alloc">
+    <!-- task u126 (issue 123, p123 follow-up 1; Product/UX PRODUCTUX-1 B):
+         how Form 1065 splits a year whose shares change, right after the
+         changes, only where it can matter; the owner records it. -->
+    <section
+      v-if="showAlloc"
+      id="partners-allocation"
+      class="space-y-2"
+      tabindex="-1"
+      data-test="partners-alloc"
+    >
       <h3 class="font-semibold">{{ t('partners.alloc.title') }}</h3>
       <p class="text-sm">{{ t('partners.alloc.what') }}</p>
       <ul v-if="allocations.length" class="text-sm space-y-1">
@@ -617,7 +693,9 @@ watch(
           :data-year="a.taxYear"
         >
           {{ allocLine(a) }}<template v-if="a.why"
-            >{{ ' ' }}<span class="text-text-muted">“{{ a.why }}”</span></template
+            >{{ ' ' }}<span class="text-text-muted"
+              >“{{ a.why }}”</span
+            ></template
           >
         </li>
         <li class="text-text-muted" data-test="partners-alloc-others">
@@ -634,7 +712,7 @@ watch(
           variant="outline"
           size="sm"
           data-test="partners-alloc-open"
-          @click="openAlloc"
+          @click="openAlloc()"
           >{{ t('partners.alloc.open') }}</Button
         >
         <p
@@ -654,18 +732,19 @@ watch(
           data-test="partners-alloc-form"
           @submit.prevent="recordAlloc"
         >
-          <div class="space-y-1 max-w-xs">
+          <div class="space-y-1 max-w-md">
             <Label for="partners-alloc-year">{{
               t('partners.alloc.taxYear')
             }}</Label>
             <Select
               id="partners-alloc-year"
-              v-model="alloc.taxYear"
+              :model-value="alloc.taxYear"
               class="w-full"
               data-test="partners-alloc-taxyear"
+              @update:model-value="setAllocYear"
             >
               <option v-for="y in allocYears" :key="y" :value="y">
-                {{ y }}
+                {{ yearLabel(y) }}
               </option>
             </Select>
           </div>
@@ -673,48 +752,66 @@ watch(
             <legend class="text-sm font-medium mb-1">
               {{ t('partners.alloc.method') }}
             </legend>
-            <label
-              v-for="m in (['interim-closing', 'proration'] as const)"
-              :key="m"
-              class="radio flex flex-wrap items-center gap-2 break-words"
-            >
+            <label class="radio flex flex-wrap items-center gap-2 break-words">
               <input
-                :id="`partners-alloc-${m}`"
+                id="partners-alloc-interim-closing"
                 type="radio"
                 class="h-4 w-4"
                 name="partners-alloc-method"
-                :value="m"
-                :checked="alloc.method === m"
+                value="interim-closing"
+                :checked="alloc.method === 'interim-closing'"
                 autocomplete="off"
-                :data-test="`partners-alloc-${m}`"
-                @change="alloc.method = m"
+                data-test="partners-alloc-interim-closing"
+                @change="alloc.method = 'interim-closing'"
               />
               <span class="min-w-0 flex-1" data-test="radio-words">{{
-                t(
-                  m === 'proration'
-                    ? 'partners.alloc.proration'
-                    : 'partners.alloc.interim'
-                )
+                t('partners.alloc.interim')
               }}</span>
             </label>
+            <label class="radio flex flex-wrap items-center gap-2 break-words">
+              <input
+                id="partners-alloc-proration"
+                type="radio"
+                class="h-4 w-4"
+                name="partners-alloc-method"
+                value="proration"
+                :checked="alloc.method === 'proration'"
+                autocomplete="off"
+                data-test="partners-alloc-proration"
+                @change="alloc.method = 'proration'"
+              />
+              <span class="min-w-0 flex-1" data-test="radio-words">{{
+                t('partners.alloc.proration')
+              }}</span>
+            </label>
+            <!-- Under its radio, while proration is chosen; the field says
+                 its own issue (DateField's error). -->
+            <div
+              v-if="alloc.method === 'proration'"
+              class="space-y-1 pl-6 max-w-xs"
+            >
+              <Label for="partners-alloc-date">{{
+                t('partners.alloc.selectedOn')
+              }}</Label>
+              <DateField
+                id="partners-alloc-date"
+                v-model="alloc.selectedOn"
+                :error="allocIssue('selectedOn') || null"
+                data-test="partners-alloc-date"
+              />
+              <HelpText id="partners-alloc-date-help">{{
+                t('partners.alloc.selectedOnHelp', { due: allocDue })
+              }}</HelpText>
+            </div>
           </fieldset>
-          <div v-if="alloc.method === 'proration'" class="space-y-1 max-w-xs">
-            <Label for="partners-alloc-date">{{
-              t('partners.alloc.selectedOn')
-            }}</Label>
-            <!-- The field says its own issue (DateField's error). -->
-            <DateField
-              id="partners-alloc-date"
-              v-model="alloc.selectedOn"
-              :error="allocIssue('selectedOn') || null"
-              data-test="partners-alloc-date"
-            />
-            <HelpText id="partners-alloc-date-help">{{
-              t('partners.alloc.selectedOnHelp', { due: allocDue })
-            }}</HelpText>
-          </div>
           <div class="space-y-1 max-w-xl">
-            <Label for="partners-alloc-why">{{ t('partners.alloc.why') }}</Label>
+            <Label for="partners-alloc-why">{{
+              t(
+                alloc.method === 'proration'
+                  ? 'partners.alloc.whyProration'
+                  : 'partners.alloc.whyInterim'
+              )
+            }}</Label>
             <Input
               id="partners-alloc-why"
               v-model="alloc.why"
@@ -724,7 +821,11 @@ watch(
               data-test="partners-alloc-why"
             />
             <HelpText id="partners-alloc-why-help">{{
-              t('partners.alloc.whyHelp')
+              t(
+                alloc.method === 'proration'
+                  ? 'partners.alloc.whyHelpProration'
+                  : 'partners.alloc.whyHelpInterim'
+              )
             }}</HelpText>
             <FieldError
               v-if="allocIssue('why')"
@@ -741,6 +842,16 @@ watch(
             data-test="partners-alloc-error"
             >{{ allocError }}</Alert
           >
+          <p
+            v-if="allocSame"
+            id="partners-alloc-same"
+            class="text-sm font-medium"
+            role="status"
+            tabindex="-1"
+            data-test="partners-alloc-same"
+          >
+            {{ allocSame }}
+          </p>
           <div class="flex flex-wrap gap-2">
             <Button
               type="submit"
@@ -767,7 +878,8 @@ watch(
         <li data-note="guaranteedPayments">
           {{ partners.notes.guaranteedPayments }}
         </li>
-        <li data-note="split">{{ partners.notes.split }}</li>
+        <!-- Product/UX u126 B-S3-4: said by the section above when it shows. -->
+        <li v-if="!showAlloc" data-note="split">{{ partners.notes.split }}</li>
       </ul>
     </section>
 

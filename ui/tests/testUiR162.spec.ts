@@ -610,8 +610,11 @@ test('ui r162 2: the card only with `partners`; today, who left, the changes in 
         `${lang}: Withdraw on the latest only`
       );
       const notes = page.one('partners-notes')!;
+      // Task u126 (Product/UX u126 B-S3-4): shares changed, so the
+      // allocation section says the split; its bullet goes.
       t.ok(
-        flat(notes).includes(NOTES.split) &&
+        flat(notes).includes(NOTES.accounts) &&
+          !flat(notes).includes(NOTES.split) &&
           (notes.children ?? []).some(
             (x: TestNode) => x.tag === 'ul' && x.props.lang === 'en'
           ),
@@ -1027,8 +1030,8 @@ test('ui r162 7: every new word in en, vi and pl, with the same placeholders; no
   const en = words('en');
   const keys = Object.keys(en).filter((k) => k.startsWith('partners.'));
   // ui r165: 8 more (core r123's change lines and the capital rule); task
-  // u126: 23 more (the allocation method, partners.alloc.*).
-  t.equal(keys.length, 82, '82 words');
+  // u126: 26 more (the allocation method, partners.alloc.*).
+  t.equal(keys.length, 85, '85 words');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
@@ -1557,7 +1560,8 @@ test('ui r162 12: the Form 1065 words in en, vi and pl, with the same placeholde
     ...Object.keys(en).filter((k) => k.startsWith('f1065.')),
     'nav.form1065',
   ];
-  t.equal(keys.length, 88, '88 words (77, and r162b’s 11)');
+  // Task u126: 3 more (the year's split, f1065.alloc.*).
+  t.equal(keys.length, 91, '91 words (77, r162b’s 11, task u126’s 3)');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);

@@ -177,6 +177,17 @@ export interface Form1065 {
   k1Note: string;
   checks: Form1065Check[];
   forThePreparer: Form1120['forThePreparer'];
+  /**
+   * issue 123 (task u126, Product/UX u126 B-S3-3): how the year is split
+   * when the shares change; `one-part`: they didn't. Absent from an older
+   * server.
+   */
+  allocation?: {
+    status: 'one-part' | 'prorated' | 'unresolved' | 'split';
+    method: 'interim-closing' | 'proration';
+    selectedOn: string | null;
+    recorded: boolean;
+  };
 }
 
 /** Reports → Form 1065: a US company whose type is partnership. */

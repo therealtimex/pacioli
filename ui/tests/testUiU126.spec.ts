@@ -29,6 +29,7 @@ import {
   taxYearSpan,
 } from '../src/lib/partners';
 import type { PartnersSettings } from '../src/lib/api';
+import { FORM_1065_HARBOR } from '../gallery/sample/form1065';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -77,6 +78,7 @@ function ses() {
 }
 interface Company {
   country: string | null;
+  fiscalYearStart?: string;
   organizationType?: string | null;
   reportingPack?: string | null;
   taxTemplates?: { name: string }[];
@@ -97,7 +99,7 @@ function asOwner(lang: Lang, c: Company) {
       companyName: 'Sample Co (synthetic)',
       currency: 'USD',
       country: c.country,
-      fiscalYearStart: '2026-01-01',
+      fiscalYearStart: c.fiscalYearStart ?? '2026-01-01',
       fiscalYearEnd: '2026-12-31',
       organizationType: c.organizationType ?? null,
       reportingPack: c.reportingPack ?? null,
@@ -606,7 +608,25 @@ test('task u126 4a: the allocation method’s years, window and write, as the se
   t.end();
 });
 
-const PARTNERS = (allocation: PartnersSettings['allocation']): PartnersSettings => ({
+/** The partners' first record (2025), then a change of shares in 2026. */
+const CHANGES: PartnersSettings['changes'] = [
+  {
+    change: 'APA-0004',
+    effectiveFrom: '2026-07-01',
+    words: 'synthetic',
+    withdrawable: true,
+  },
+  {
+    change: 'APA-0003',
+    effectiveFrom: '2025-01-01',
+    words: 'synthetic',
+    withdrawable: false,
+  },
+];
+const PARTNERS = (
+  allocation: PartnersSettings['allocation'],
+  changes: PartnersSettings['changes'] = CHANGES
+): PartnersSettings => ({
   asOf: '2026-12-11',
   partners: [
     {
@@ -625,7 +645,7 @@ const PARTNERS = (allocation: PartnersSettings['allocation']): PartnersSettings 
     },
   ],
   left: [],
-  changes: [],
+  changes,
   allocation,
   notes: { accounts: 'synthetic', guaranteedPayments: 'synthetic', split: 'synthetic' },
 });
@@ -659,13 +679,14 @@ function card(
     changed: true,
     actionId: 'APA-0009',
     partnershipAllocationRequest: { changed: true, actionId: 'APA-0009' },
-  })
+  }),
+  openAllocYear?: string
 ) {
   return mountPage(
     path.resolve(__dirname, '../src/components/PartnersCard.vue'),
     {
       route: '/settings',
-      props: { partners, owner },
+      props: { partners, owner, openAllocYear },
       mocks: {
         'lib/focusHeading': { ...focusHeading },
         'lib/build': { ...build, checkBuild: async () => false },
@@ -847,9 +868,11 @@ test('task u126 4d: the allocation words: en, vi and pl each their own, every pl
   const keys = [
     'title', 'what', 'year.interim', 'year.proration', 'others', 'none',
     'open', 'taxYear', 'method', 'interim', 'proration', 'selectedOn',
-    'selectedOnHelp', 'why', 'whyHelp', 'save', 'cancel', 'dateMissing',
+    'selectedOnHelp', 'whyProration', 'whyInterim', 'whyHelpProration',
+    'whyHelpInterim', 'yearSpan', 'save', 'cancel', 'dateMissing',
     'dateLate', 'dateEarly', 'whyMissing', 'saved', 'same',
   ].map((k) => `partners.alloc.${k}`);
+  t.equal(keys.length, 26, 'the section’s 26 words');
   const en: Record<string, string> = Object.fromEntries(
     keys.map((k) => [k, translate('en', k)])
   );
@@ -859,10 +882,259 @@ test('task u126 4d: the allocation words: en, vi and pl each their own, every pl
     const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
     for (const lang of ['vi', 'pl'] as Lang[]) {
       const w = translate(lang, k);
-      t.ok(w !== k && w !== en[k], `${k}: ${lang} has its own`);
+      // The fiscal year's label is only its year and dates.
+      if (k !== 'partners.alloc.yearSpan')
+        t.ok(w !== k && w !== en[k], `${k}: ${lang} has its own`);
+      else t.notEqual(w, k, `${k}: ${lang}`);
       t.equal(holes(w), holes(en[k]), `${k}: ${lang} keeps the placeholders`);
     }
   }
+  t.end();
+});
+
+test('task u126 4e (Product/UX u126 Q1, B-S3-4): the section only where it can matter; then the notes’ split bullet goes', async (t) => {
+  asOwner('en', { country: 'United States', organizationType: 'partnership' });
+  const one = [CHANGES[1]];
+  let c = await card(PARTNERS([], one), true, []);
+  try {
+    await settle(4);
+    t.notOk(c.one('partners-alloc'), 'one record, nothing recorded: no section');
+    t.equal(c.where('data-note', 'split').length, 1, 'the split bullet stays');
+  } finally {
+    c.unmount();
+  }
+  c = await card(PARTNERS([RECORDED![1]], one), true, []);
+  try {
+    await settle(4);
+    t.ok(c.one('partners-alloc'), 'a year recorded: the section');
+  } finally {
+    c.unmount();
+  }
+  c = await card(PARTNERS([]), true, []);
+  try {
+    await settle(4);
+    t.ok(c.one('partners-alloc'), 'shares changed: the section');
+    t.equal(c.where('data-note', 'split').length, 0, 'its intro says it: no split bullet');
+    const kids = allNodes(c.one('partners')).map((n) => n.props['data-test']);
+    t.ok(
+      kids.indexOf('partners-changes') < kids.indexOf('partners-alloc') &&
+        kids.indexOf('partners-alloc') < kids.indexOf('partners-notes'),
+      'right after Changes, before the notes'
+    );
+  } finally {
+    c.unmount();
+  }
+  t.end();
+});
+
+test('task u126 4f (Product/UX u126 B-S2-1, Q3): the form opens on the year with a change, as that year uses it now; another year, its own; the note kept', async (t) => {
+  asOwner('en', { country: 'United States', organizationType: 'partnership' });
+  const c = await card(PARTNERS(RECORDED), true, []);
+  const checked = () =>
+    ['interim-closing', 'proration'].filter(
+      (m) => c.one(`partners-alloc-${m}`)?.props.checked
+    );
+  try {
+    await settle(4);
+    await click(c.one('partners-alloc-open'));
+    const year = String(
+      allNodes(c.one('partners-alloc-taxyear')).find(
+        (n) => n.tag === 'select'
+      )?.props.value ??
+        c.one('partners-alloc-taxyear')?.props.value
+    );
+    t.equal(year, '2026', 'the latest year with a change of shares');
+    t.deepEqual(checked(), ['proration'], '2026 as it is recorded: proration');
+    t.equal(
+      String(c.one('partners-alloc-date')?.props.value),
+      '2026-02-10',
+      'with its date'
+    );
+    t.equal(String(c.one('partners-alloc-why')?.props.value ?? ''), '', 'the note empty');
+    await setValue(c.one('partners-alloc-why') ?? undefined, 'A note (synthetic)');
+    await setValue(c.one('partners-alloc-taxyear') ?? undefined, '2025');
+    t.deepEqual(checked(), ['interim-closing'], '2025: as recorded, an interim closing');
+    t.notOk(c.one('partners-alloc-date'), 'no date');
+    t.equal(
+      String(c.one('partners-alloc-why')?.props.value),
+      'A note (synthetic)',
+      'the note kept across the year'
+    );
+    t.equal(
+      flat(c.where('for', 'partners-alloc-why')[0]),
+      translate('en', 'partners.alloc.whyInterim'),
+      'an interim closing: the note asks why'
+    );
+  } finally {
+    c.unmount();
+  }
+  t.end();
+});
+
+test('task u126 4g (Product/UX u126 B-S3-2): “Nothing changed” keeps the form open, said as a status; the link target opens a year; a fiscal year shows its dates', async (t) => {
+  asOwner('en', { country: 'United States', organizationType: 'partnership' });
+  const sent: Any[] = [];
+  let c = await card(PARTNERS(RECORDED), true, sent, (body) => ({
+    changed: false,
+    actionId: null,
+    partnershipAllocationRequest: {
+      taxYear: body.partnershipAllocation.taxYear,
+      method: body.partnershipAllocation.method,
+      selectedOn: body.partnershipAllocation.selectedOn ?? null,
+      changed: false,
+      actionId: null,
+      words: 'synthetic',
+    },
+  }));
+  try {
+    await settle(4);
+    await click(c.one('partners-alloc-open'));
+    await setValue(c.one('partners-alloc-why') ?? undefined, 'A better note (synthetic)');
+    const form = c.one('partners-alloc-form')!;
+    await (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
+    await settle(3);
+    t.equal(sent.length, 1, 'sent');
+    t.ok(c.one('partners-alloc-form'), 'the form stays open');
+    const same = c.one('partners-alloc-same');
+    t.equal(
+      flat(same),
+      translate('en', 'partners.alloc.same', {
+        what: translate('en', 'partners.alloc.year.proration', {
+          year: '2026',
+          date: dayOf('en', '2026-02-10'),
+        }),
+      }),
+      'said under it'
+    );
+    t.equal(same?.props.role, 'status', 'as a status, not an error');
+    t.notOk(c.one('partners-alloc-error'), 'no error');
+  } finally {
+    c.unmount();
+  }
+  c = await card(PARTNERS(RECORDED), true, [], undefined, '2025');
+  try {
+    await settle(4);
+    t.ok(c.one('partners-alloc-form'), '?focus=partners-allocation&year=2025: the form open');
+    t.deepEqual(
+      ['interim-closing', 'proration'].filter(
+        (m) => c.one(`partners-alloc-${m}`)?.props.checked
+      ),
+      ['interim-closing'],
+      'on 2025, as recorded'
+    );
+  } finally {
+    c.unmount();
+  }
+  c = await card(PARTNERS(RECORDED), false, [], undefined, '2025');
+  try {
+    await settle(4);
+    t.notOk(c.one('partners-alloc-form'), 'a reader: no form, even asked');
+  } finally {
+    c.unmount();
+  }
+  asOwner('en', {
+    country: 'United States',
+    organizationType: 'partnership',
+    fiscalYearStart: '2025-07-01',
+  });
+  c = await card(PARTNERS(RECORDED), true, []);
+  try {
+    await settle(4);
+    await click(c.one('partners-alloc-open'));
+    const labels = allNodes(c.one('partners-alloc-taxyear'))
+      .filter((n) => n.tag === 'option')
+      .map((n) => flat(n));
+    t.equal(
+      labels[labels.length - 1],
+      translate('en', 'partners.alloc.yearSpan', {
+        year: '2025',
+        from: dayOf('en', '2025-07-01'),
+        to: dayOf('en', '2026-06-30'),
+      }),
+      'a fiscal year from July: its dates beside it'
+    );
+  } finally {
+    c.unmount();
+  }
+  t.end();
+});
+
+test('task u126 4h (Product/UX u126 B-S3-3): Form 1065 says how a year with a change is split, with the owner’s link to change it; one part: nothing', async (t) => {
+  const PAGE = path.join(pages, 'Form1065.vue');
+  const mount = (allocation: Any, owner = true) => {
+    const s = ses();
+    asOwner('en', { country: 'United States', organizationType: 'partnership' });
+    if (!owner) s.signIn(TOKEN, 'Sample Approver', 'approver', null, 'approver');
+    return mountPage(PAGE, {
+      route: '/form-1065?taxYear=2025',
+      mocks: viewMocks(() => ({
+        form1065: { ...FORM_1065_HARBOR, taxYear: '2025', allocation },
+      })),
+    });
+  };
+  let p = await mount({
+    status: 'prorated',
+    method: 'proration',
+    selectedOn: '2026-02-10',
+    recorded: true,
+  });
+  try {
+    await settle(8);
+    const line = p.one('form-1065-allocation');
+    t.ok(
+      flat(line).startsWith(
+        translate('en', 'f1065.alloc.proration', {
+          year: '2025',
+          date: dayOf('en', '2026-02-10'),
+        })
+      ),
+      'prorated: by days, with the date'
+    );
+    const link = p.one('form-1065-allocation-change');
+    t.equal(flat(link), translate('en', 'f1065.alloc.change'), 'the link');
+    t.equal(
+      String(link?.props.href),
+      '/settings?focus=partners-allocation&year=2025',
+      'to the section, on that year'
+    );
+  } finally {
+    p.unmount();
+  }
+  p = await mount(
+    { status: 'split', method: 'interim-closing', selectedOn: null, recorded: false },
+    false
+  );
+  try {
+    await settle(8);
+    t.equal(
+      flat(p.one('form-1065-allocation')),
+      translate('en', 'f1065.alloc.interim', { year: '2025' }),
+      'split: at each change; not the owner: no link'
+    );
+  } finally {
+    p.unmount();
+  }
+  p = await mount({ status: 'one-part', method: 'interim-closing', selectedOn: null, recorded: false });
+  try {
+    await settle(8);
+    t.notOk(p.one('form-1065-allocation'), 'one part: nothing said');
+  } finally {
+    p.unmount();
+  }
+  t.end();
+});
+
+test('task u126 3d (Product/UX u126 A-S3-1): × comes after the pickers in the line’s markup', (t) => {
+  const vue = fs.readFileSync(path.join(pages, 'NewInvoice.vue'), 'utf8');
+  const tpl = vue.slice(vue.indexOf('<template>'), vue.indexOf('<style>'));
+  const at = (x: string) => tpl.indexOf(x);
+  t.ok(
+    at('data-test="inv-desc"') < at('<LineDimensionPicker') &&
+      at('<LineDimensionPicker') < at('<LineRestrictionPicker') &&
+      at('<LineRestrictionPicker') < at('class="draft-line-remove"') &&
+      at('class="draft-line-remove"') < at('draft-line-issues'),
+    'description, pickers, ×, then the line’s issues'
+  );
   t.end();
 });
 
