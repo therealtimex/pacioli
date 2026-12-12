@@ -22,6 +22,7 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  let afterQuote = false;
   let line = 0;
   let start = 0;
   let i = 0;
@@ -29,6 +30,7 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
   const endField = () => {
     row.push(field);
     field = '';
+    afterQuote = false;
   };
   const endRow = () => {
     endField();
@@ -50,6 +52,7 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
 
       if (c === '"') {
         quoted = false;
+        afterQuote = true;
         i += 1;
         continue;
       }
@@ -59,6 +62,15 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
       field += c;
       i += 1;
       continue;
+    }
+
+    // After a closing quote only whitespace or a field/record boundary
+    // may follow. Otherwise "10"0 would silently become 100.
+    if (afterQuote && c !== delimiter && !/\s/.test(c)) {
+      const rowNumber = line + 1;
+      throw new ValidationError(
+        `CSV row ${rowNumber}: unexpected text after a closing quote. Correct the quotes or add the missing delimiter. Dòng ${rowNumber} có ký tự thừa sau dấu ngoặc kép đóng. Hãy sửa dấu ngoặc kép hoặc thêm dấu phân cách còn thiếu.`
+      );
     }
 
     if (c === '"' && field === '') {
@@ -173,8 +185,9 @@ export function parseBankCsv(
       return column;
     }
 
-    const i = header.indexOf(column.trim().toLowerCase());
-    if (i === -1) {
+    const key = column.trim().toLowerCase();
+    const matches = header.flatMap((h, i) => (h === key ? [i] : []));
+    if (!matches.length) {
       throw new ValidationError(
         `CSV mapping: no column "${column}" for ${name} (columns: ${header.join(
           ', '
@@ -182,7 +195,19 @@ export function parseBankCsv(
       );
     }
 
-    return i;
+    if (matches.length > 1) {
+      const positions = matches
+        .map((i) => `column ${i + 1} (index ${i})`)
+        .join(', ');
+      const positionsVi = matches
+        .map((i) => `cột ${i + 1} (chỉ số ${i})`)
+        .join(', ');
+      throw new ValidationError(
+        `CSV mapping: "${column.trim()}" matches ${positions}. Rename the duplicate headers or use the index of the intended column. Tiêu đề trùng ở ${positionsVi}. Hãy đổi tên các cột trùng nhau hoặc dùng chỉ số của cột cần chọn.`
+      );
+    }
+
+    return matches[0];
   };
 
   const columns = {
