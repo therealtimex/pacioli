@@ -57,7 +57,8 @@ export interface Form1065K1 {
       note: string;
     };
   };
-  boxes: { box: string; kLine: string; label: string; amount: string }[];
+  /** issue 123: amount null: the preparer's (the year's allocation unresolved). */
+  boxes: { box: string; kLine: string; label: string; amount: string | null }[];
   /** Box 14 code A; amount null: the preparer's (an LLC member). */
   selfEmployment: { amount: string | null; note: string };
   itemL: {

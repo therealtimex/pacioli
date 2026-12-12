@@ -1273,6 +1273,43 @@ test('ui r162 8b: a difference the server gives signed is said unsigned, by its 
   t.end();
 });
 
+test('task p123 (issue 123): a K-1 box the server leaves to the preparer shows the badge, not an amount', async (t) => {
+  for (const lang of ['en', 'vi'] as const) {
+    const m = words(lang);
+    const [first, ...rest] = FORM_1065_HARBOR.k1;
+    const page = await page1065(
+      () => ({
+        form1065: {
+          ...FORM_1065_HARBOR,
+          k1: [
+            {
+              ...first,
+              boxes: first.boxes.map((b) =>
+                b.box === '1' ? { ...b, amount: null } : b
+              ),
+            },
+            ...rest,
+          ],
+        },
+      }),
+      lang
+    );
+    try {
+      const box = allNodes(page.one('form-1065-k1')!).find(
+        (n) => n.props['data-box'] === '1'
+      );
+      t.ok(
+        flat(box).endsWith(m['scheduleC.listed']),
+        `${lang}: box 1 says ${m['scheduleC.listed']}`
+      );
+      t.notOk(/\d,\d{3}\.\d{2}|0\.00/.test(flat(box)), `${lang}: no amount`);
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('ui r162 9 (Product/UX words-r162): “Checks on these figures” first; the owner’s way to Settings or the agent’s correction; another sign-in sees neither', async (t) => {
   const en = words('en');
   for (const owner of [true, false]) {

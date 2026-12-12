@@ -29,6 +29,7 @@ import { runInCompany } from '../companyContext';
 import { makeCredential } from 'server/credentials';
 import { handleViewRequest, VIEW_ROUTES } from '../viewHttp';
 import { setPartnerShares } from '../partners';
+import { setPartnershipAllocation } from '../partnershipAllocation';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -105,6 +106,16 @@ const shares = (date: string, rows: [string, string, string, string?][]) =>
     })),
     ...owner,
   } as Any);
+
+/** #123: the partners' written selection of proration for 2025, recorded. */
+const prorate = (selectedOn = '2026-02-10') =>
+  setPartnershipAllocation(fyo, {
+    taxYear: '2025',
+    method: 'proration',
+    selectedOn,
+    why: "partners' consent of 2026-02-10, in the minute book (synthetic)",
+    ...owner,
+  });
 
 const summary = async (taxYear = '2025') =>
   ((await invokeAgentTool(fyo, 'get_form_1065_summary', { taxYear })) as Any)
@@ -369,7 +380,7 @@ test('tools r163 pin 5 (Product/UX S2-2): interest 1,000 and a 500 contribution:
   t.end();
 });
 
-test('tools r163 pin 2: a change on 2025-07-01 (60/40 to 50/50): box 1 by days, as the close splits it', async (t) => {
+test('tools r163 pin 2: a change on 2025-07-01 (60/40 to 50/50), proration recorded (#123): box 1 by days, as the close splits it', async (t) => {
   await company();
   await shares('2025-01-01', [
     [A, '60', 'general'],
@@ -383,7 +394,15 @@ test('tools r163 pin 2: a change on 2025-07-01 (60/40 to 50/50): box 1 by days, 
     ['Bank', 36500, 0],
     ['Sales', 0, 36500],
   ]);
+  const interim = await summary();
+  t.deepEqual(
+    [boxOf(interim, A, '1'), boxOf(interim, B, '1')],
+    ['21900.00', '14600.00'],
+    '#123: with nothing recorded, an interim closing: all earned while 60/40'
+  );
+  await prorate();
   const r = await summary();
+  t.equal(r.allocation.status, 'prorated', '#123: proration as recorded');
   const p = await planYearEndClosing(fyo, { toDate: '2025-12-31' });
   const close = (p as Any).partners.partners.map((x: Any) => [
     x.party,
@@ -409,7 +428,7 @@ test('tools r163 pin 2: a change on 2025-07-01 (60/40 to 50/50): box 1 by days, 
   t.end();
 });
 
-test('tools r163 pin 3: C joins on 2025-04-01: their days only, with a card', async (t) => {
+test('tools r163 pin 3, the documented proration case (#123): C joins on 2025-04-01, proration recorded: their days only, with a card', async (t) => {
   await company();
   await shares('2025-01-01', [
     [A, '50', 'general'],
@@ -424,6 +443,7 @@ test('tools r163 pin 3: C joins on 2025-04-01: their days only, with a card', as
     ['Bank', 36500, 0],
     ['Sales', 0, 36500],
   ]);
+  await prorate();
   const r = await summary();
   t.deepEqual(
     [boxOf(r, C, '1'), cardOf(r, C).itemJ.profit],
@@ -463,6 +483,8 @@ test('tools r163c, verifier-2 r163 S2-1 (their V1): C (limited) leaves on 2025-0
     [A, '70', 'general'],
     [B, '30', 'general'],
   ]);
+  // #123: the day figures below are proration's, recorded for 2025.
+  await prorate();
   const r = await summary();
   t.deepEqual(
     [A, B, C].map((p) => [
@@ -493,6 +515,399 @@ test('tools r163c, verifier-2 r163 S2-1 (their V1): C (limited) leaves on 2025-0
     [kOf(r, '19a'), boxOf(r, C, '19 A')],
     ['6000.00', '6000.00'],
     "C's payout is their cash distribution"
+  );
+  t.end();
+});
+
+/** #123: the issue's case: A and B 50/50, C buys 20 points from 2025-04-01. */
+async function issue123() {
+  await company();
+  await shares('2025-01-01', [
+    [A, '50', 'general'],
+    [B, '50', 'general'],
+  ]);
+  await shares('2025-04-01', [
+    [A, '40', 'general'],
+    [B, '40', 'general'],
+    [C, '20', 'general'],
+  ]);
+  await post('2025-05-31', [
+    ['Bank', 36500, 0],
+    ['Sales', 0, 36500],
+  ]);
+}
+
+test("#123, the issue's case with no selection: an interim closing, 14,600 / 14,600 / 7,300", async (t) => {
+  await issue123();
+  const r = await summary();
+  t.deepEqual(
+    [A, B, C].map((p) => boxOf(r, p, '1')),
+    ['14600.00', '14600.00', '7300.00'],
+    'all of line 23 earned from 2025-04-01, at 40/40/20'
+  );
+  t.deepEqual(
+    [r.allocation.method, r.allocation.recorded, r.allocation.status],
+    ['interim-closing', false, 'split'],
+    'the default, nothing recorded'
+  );
+  t.deepEqual(
+    r.allocation.parts.map((p: Any) => [
+      p.fromDate,
+      p.toDate,
+      p.line23,
+      p.shares.map((x: Any) => `${x.party} ${x.percent}`),
+      p.box1.map((x: Any) => x.amount),
+      p.roundingAdjustment,
+    ]),
+    [
+      [
+        '2025-01-01',
+        '2025-03-31',
+        '0.00',
+        [`${A} 50.00`, `${B} 50.00`],
+        ['0.00', '0.00'],
+        null,
+      ],
+      [
+        '2025-04-01',
+        '2025-12-31',
+        '36500.00',
+        [`${A} 40.00`, `${B} 40.00`, `${C} 20.00`],
+        ['14600.00', '14600.00', '7300.00'],
+        null,
+      ],
+    ],
+    'two parts, cut where the change starts'
+  );
+  const [note] = itemsOf(r, 'varying-interests');
+  t.equal(
+    note?.note,
+    `Shares changed in 2025. Box 1 and the other shared items follow an interim closing of the books, the default under 26 CFR §1.706-4 when no proration is recorded for the year. The year is split at each change (a change recorded from 2025-04-01 counts as made at the end of 2025-03-31), and each part's results go by the shares in that part: 2025-01-01 to 2025-03-31, line 23 0.00 (${A} 50%, ${B} 50%); 2025-04-01 to 2025-12-31, line 23 36,500.00 (${A} 40%, ${B} 40%, ${C} 20%). For the preparer: whether the partners may reallocate items under §1.706-4(b), and whether the safe harbor for a partnership whose capital isn't a material income-producing factor applies. Either can change these figures. If the partners agreed in writing to prorate by days, the owner records it, with its date, in the approval page's settings (partnershipAllocation).`,
+    'the preview names the method, the parts, and what waits for the preparer'
+  );
+  t.ok(
+    /part by part \(an interim closing of the books\)/.test(
+      itemsOf(r, 'special-allocations')[0].note
+    ),
+    'the shared items say how'
+  );
+  t.equal(checkOf(r, 'box1-total'), undefined, 'box 1 adds up to line 23');
+  t.ok(
+    /Box 1 is their share of page 1 line 23, 7,300\.00/.test(cardOf(r, C).note),
+    "C's note: box 1 by the interim closing, item L by the close's days"
+  );
+  t.end();
+});
+
+test('#123: income in both parts (60/40, then 50/50 from 2025-07-01), interest too', async (t) => {
+  await company();
+  await own('Interest Income', 'Indirect Income');
+  await shares('2025-01-01', [
+    [A, '60', 'general'],
+    [B, '40', 'general'],
+  ]);
+  await shares('2025-07-01', [
+    [A, '50', 'general'],
+    [B, '50', 'general'],
+  ]);
+  await post('2025-02-01', [
+    ['Bank', 1000, 0],
+    ['Interest Income', 0, 1000],
+  ]);
+  await post('2025-03-31', [
+    ['Bank', 36500, 0],
+    ['Sales', 0, 36500],
+  ]);
+  // 2025-06-30 is the last day of the first part.
+  await post('2025-06-30', [
+    ['Office Rent', 1500, 0],
+    ['Bank', 0, 1500],
+  ]);
+  await post('2025-09-30', [
+    ['Bank', 10000, 0],
+    ['Sales', 0, 10000],
+  ]);
+  await post('2025-10-15', [
+    ['Office Rent', 4000, 0],
+    ['Bank', 0, 4000],
+  ]);
+  await post('2025-11-01', [
+    ['Bank', 601, 0],
+    ['Interest Income', 0, 601],
+  ]);
+  const r = await summary();
+  t.equal(p1Of(r, '23'), '41000.00', 'line 23: 35,000 + 6,000');
+  t.deepEqual(
+    r.allocation.parts.map((p: Any) => [
+      p.line23,
+      p.box1.map((x: Any) => x.amount),
+    ]),
+    [
+      ['35000.00', ['21000.00', '14000.00']],
+      ['6000.00', ['3000.00', '3000.00']],
+    ],
+    'each part by its own shares'
+  );
+  t.deepEqual(
+    [boxOf(r, A, '1'), boxOf(r, B, '1')],
+    ['24000.00', '17000.00'],
+    'A 21,000 + 3,000; B 14,000 + 3,000'
+  );
+  t.deepEqual(
+    [kOf(r, '5'), boxOf(r, A, '5'), boxOf(r, B, '5')],
+    ['1601.00', '900.50', '700.50'],
+    'interest by part: 600 + 300.50 and 400 + 300.50'
+  );
+  await prorate();
+  const p = await summary();
+  t.deepEqual(
+    [boxOf(p, A, '1'), boxOf(p, B, '1'), p.allocation.parts],
+    ['22533.15', '18466.85', []],
+    'proration recorded: by days, 41,000 × (181 × 60% + 184 × 50%) ÷ 365 for A'
+  );
+  t.end();
+});
+
+test('#123: a loss in one part and a profit in the other: each part by its own shares', async (t) => {
+  await company();
+  await shares('2025-01-01', [
+    [A, '60', 'general', '50'],
+    [B, '40', 'general', '50'],
+  ]);
+  await shares('2025-07-01', [
+    [A, '70', 'general', '70'],
+    [B, '30', 'general', '30'],
+  ]);
+  await post('2025-03-31', [
+    ['Office Rent', 10000, 0],
+    ['Bank', 0, 10000],
+  ]);
+  await post('2025-08-31', [
+    ['Bank', 30000, 0],
+    ['Sales', 0, 30000],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    r.allocation.parts.map((p: Any) => [
+      p.basis,
+      p.line23,
+      p.box1.map((x: Any) => x.amount),
+    ]),
+    [
+      ['loss', '-10000.00', ['-5000.00', '-5000.00']],
+      ['profit', '30000.00', ['21000.00', '9000.00']],
+    ],
+    'the first part by the loss shares (50/50), the second by the profit shares (70/30)'
+  );
+  t.deepEqual(
+    [p1Of(r, '23'), boxOf(r, A, '1'), boxOf(r, B, '1')],
+    ['20000.00', '16000.00', '4000.00']
+  );
+  t.ok(
+    itemsOf(r, 'varying-interests')[0].note.includes(
+      `2025-01-01 to 2025-06-30, line 23 −10,000.00 (by loss shares: ${A} 50%, ${B} 50%); 2025-07-01 to 2025-12-31, line 23 30,000.00 (${A} 70%, ${B} 30%).`
+    ),
+    'the note says which shares each part went by'
+  );
+  t.end();
+});
+
+test('#123: a change that keeps every share (only a type changes) leaves the year one part', async (t) => {
+  await company();
+  await shares('2025-01-01', [
+    [A, '60', 'general'],
+    [B, '40', 'general'],
+  ]);
+  await shares('2025-07-01', [
+    [A, '60', 'general'],
+    [B, '40', 'limited'],
+  ]);
+  await post('2025-03-31', [
+    ['Bank', 1001, 0],
+    ['Sales', 0, 1001],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    [
+      r.allocation.status,
+      r.allocation.parts,
+      itemsOf(r, 'varying-interests').length,
+      boxOf(r, A, '1'),
+      boxOf(r, B, '1'),
+    ],
+    ['one-part', [], 0, '600.60', '400.40'],
+    'no change of shares: nothing to split, no note'
+  );
+  t.end();
+});
+
+test('#123: the meals limit rounds once a year: the cent goes to the last part, said, and box 1 still adds up', async (t) => {
+  await company();
+  await own('Business Meals', 'Indirect Expenses');
+  await shares('2025-01-01', [
+    [A, '60', 'general'],
+    [B, '40', 'general'],
+  ]);
+  await shares('2025-07-01', [
+    [A, '50', 'general'],
+    [B, '50', 'general'],
+  ]);
+  await post('2025-03-31', [
+    ['Bank', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+  await post('2025-03-31', [
+    ['Business Meals', 1.01, 0],
+    ['Bank', 0, 1.01],
+  ]);
+  await post('2025-09-30', [
+    ['Business Meals', 1.01, 0],
+    ['Bank', 0, 1.01],
+  ]);
+  const r = await summary();
+  t.deepEqual(
+    r.allocation.parts.map((p: Any) => [
+      p.line23,
+      p.basis,
+      p.roundingAdjustment,
+      p.box1.map((x: Any) => x.amount),
+    ]),
+    [
+      ['999.49', 'profit', null, ['599.69', '399.80']],
+      ['-0.50', 'loss', '0.01', ['-0.25', '-0.25']],
+    ],
+    "each part's meals at 50% is 0.51; the year's 2.02 is 1.01: the cent to the last part"
+  );
+  t.deepEqual(
+    [
+      p1Of(r, '23'),
+      boxOf(r, A, '1'),
+      boxOf(r, B, '1'),
+      checkOf(r, 'box1-total'),
+    ],
+    ['998.99', '599.44', '399.55', undefined],
+    'box 1 adds up to line 23'
+  );
+  t.ok(
+    itemsOf(r, 'varying-interests')[0].note.includes(
+      'line 23 −0.50 (by loss shares: ' +
+        A +
+        ' 50%, ' +
+        B +
+        " 50%), with 0.01 from rounding the year's meals once"
+    ),
+    'said'
+  );
+  t.end();
+});
+
+test('#123: an opening entry with balances only (no income or expense) leaves the split as it is', async (t) => {
+  await issue123();
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Opening Entry',
+    date: parseCalendarDate('2025-01-01'),
+    accounts: [
+      { account: 'Synthetic Bank', debit: fyo.pesa(5000), credit: fyo.pesa(0) },
+      {
+        account: PARTNERS_CAPITAL,
+        debit: fyo.pesa(0),
+        credit: fyo.pesa(5000),
+        party: A,
+      },
+    ],
+  } as DocValueMap);
+  await je.sync();
+  await je.submit();
+  const r = await summary();
+  t.deepEqual(
+    [r.allocation.status, r.allocation.openingEntries, boxOf(r, C, '1')],
+    ['split', [], '7300.00']
+  );
+  t.end();
+});
+
+test('#123: an opening entry with income dated before the first change covers only the first part: split as usual', async (t) => {
+  await issue123();
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Opening Entry',
+    date: parseCalendarDate('2025-03-15'),
+    accounts: [
+      { account: 'Synthetic Bank', debit: fyo.pesa(1000), credit: fyo.pesa(0) },
+      { account: 'Sales', debit: fyo.pesa(0), credit: fyo.pesa(1000) },
+    ],
+  } as DocValueMap);
+  await je.sync();
+  await je.submit();
+  const r = await summary();
+  t.deepEqual(
+    [
+      r.allocation.status,
+      r.allocation.openingEntries,
+      r.allocation.parts.map((p: Any) => p.line23),
+      [A, B, C].map((p) => boxOf(r, p, '1')),
+    ],
+    ['split', [], ['1000.00', '36500.00'], ['15100.00', '15100.00', '7300.00']],
+    'the 1,000 is the first part’s (50/50); the rest as before'
+  );
+  t.end();
+});
+
+test('#123: unresolved: an opening entry in the year carries income, so the parts are unknown', async (t) => {
+  await issue123();
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Opening Entry',
+    date: parseCalendarDate('2025-06-30'),
+    accounts: [
+      {
+        account: 'Synthetic Bank',
+        debit: fyo.pesa(20000),
+        credit: fyo.pesa(0),
+      },
+      { account: 'Sales', debit: fyo.pesa(0), credit: fyo.pesa(20000) },
+    ],
+  } as DocValueMap);
+  await je.sync();
+  await je.submit();
+  const r = await summary();
+  t.deepEqual(
+    [r.allocation.status, r.allocation.openingEntries],
+    ['unresolved', [{ entry: je.name, date: '2025-06-30' }]],
+    'flagged, with the entry'
+  );
+  t.deepEqual(
+    [A, B, C].map(
+      (p) => cardOf(r, p).boxes.find((b: Any) => b.box === '1').amount
+    ),
+    [null, null, null],
+    'box 1 left to the preparer, not guessed'
+  );
+  t.deepEqual(
+    [
+      kOf(r, '1'),
+      kOf(r, '14a'),
+      r.analysis.line2.generalPartners,
+      cardOf(r, A).selfEmployment.amount,
+    ],
+    ['56500.00', null, null, null],
+    "Schedule K line 1 is still line 23; what depends on box 1 is the preparer's"
+  );
+  t.deepEqual(
+    [checkOf(r, 'allocation-unresolved')?.amount, checkOf(r, 'box1-total')],
+    ['56500.00', undefined],
+    'one check, naming the entry'
+  );
+  t.ok(
+    new RegExp(
+      `opening entry ${je.name} on 2025-06-30 carries income or expense`
+    ).test(itemsOf(r, 'varying-interests')[0].note),
+    itemsOf(r, 'varying-interests')[0].note
+  );
+  await prorate();
+  const p = await summary();
+  t.deepEqual(
+    [p.allocation.status, [A, B, C].map((x) => boxOf(p, x, '1'))],
+    ['prorated', ['23993.15', '23993.15', '8513.70']],
+    'with proration recorded, by days again (C: 56,500 × 20% × 275 ÷ 365)'
   );
   t.end();
 });

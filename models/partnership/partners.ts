@@ -227,11 +227,12 @@ export function partnersLeaving(
  * for get_partners (P1) and the close (P2). 26 CFR 1.706-4(a)(3)(iii): the
  * interim closing method unless the partners agree to proration, and (f):
  * that agreement is dated, written and kept with the books (core-dev-2's
- * reading, Product/UX words-p2 S3-4). Which the return uses is the
- * preparer's (Q-100-P1).
+ * reading, Product/UX words-p2 S3-4). #123 (task p123): the close stays by
+ * days; the Form 1065 preview uses the year's recorded method
+ * (agent-tools/partnershipAllocation.ts), an interim closing by default.
  */
 export const SPLIT_METHOD_NOTE =
-  "When the shares change during a year, Pacioli splits the year's income by days (the proration method). Under the section 706 regulations, a partnership uses an interim closing of the books unless its partners agree in writing to proration. Your US preparer decides which the return uses.";
+  "When the shares change during a year, Pacioli's year-end close splits the books' result by days. The Form 1065 preview splits the year at each change instead (an interim closing of the books, the default under the section 706 regulations), unless the owner records that the partners selected proration by days in writing for that year. Your US preparer checks which the return uses.";
 
 /**
  * A change in words: "From 2025-07-01: A (general) 50% of profit and

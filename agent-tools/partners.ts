@@ -55,6 +55,10 @@ import {
 } from 'models/closing/partnershipClose';
 import { storedCalendarDate } from 'utils/dates';
 import { AgentToolError, fieldError } from './errors';
+import {
+  AllocationInForce,
+  allocationsRecorded,
+} from './partnershipAllocation';
 import { recordApproverAction } from './selfApproval';
 import { typeWords } from './shareholding';
 
@@ -501,6 +505,11 @@ export interface PartnersView {
     partners: PartnerView[];
     left: { party: string; lastDay: string }[];
   }[];
+  /**
+   * #123: each year with a Form 1065 allocation method recorded, latest
+   * year first; any other year uses an interim closing of the books.
+   */
+  allocation: AllocationInForce[];
   notes: { accounts: string; guaranteedPayments: string; split: string };
 }
 
@@ -545,6 +554,7 @@ export async function partnersView(
       partners: c.partners.map(viewOf),
       left: partnersLeaving(before, c),
     })),
+    allocation: await allocationsRecorded(fyo),
     notes: {
       accounts: PARTNER_ACCOUNTS_NOTE,
       guaranteedPayments: GUARANTEED_PAYMENTS_NOTE,

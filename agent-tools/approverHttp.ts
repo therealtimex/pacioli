@@ -119,6 +119,10 @@ import {
 } from './shareholding';
 import { setInvestmentValuation } from './investmentValuation';
 import { COUNTS_AS, setForm1120HCount } from './form1120hCounts';
+import {
+  ALLOCATION_METHODS,
+  setPartnershipAllocation,
+} from './partnershipAllocation';
 import { annualFilingSettings, setAnnualFiling } from './annualFiling';
 import {
   form990pfFigureSettings,
@@ -936,6 +940,35 @@ const settingsSpec = s.object({
         max: 40,
         description:
           'The change to withdraw (its approver action id, from GET partners.changes). Only the latest can be withdrawn. The rows stay in the history, marked withdrawn.',
+      }),
+    })
+  ),
+  // #123 (task p123): how the Form 1065 preview splits a year whose
+  // shares change (agent-tools/partnershipAllocation.ts); the owner's only.
+  partnershipAllocation: s.optional(
+    s.object({
+      taxYear: s.string({
+        pattern: /^\d{4}$/,
+        patternHint: 'a tax year, e.g. 2025',
+        description:
+          'The tax year: the calendar year, or the fiscal year that begins in it.',
+      }),
+      method: s.enum(
+        ALLOCATION_METHODS,
+        'interim-closing (the default: the year split at each change of shares) or proration (by days, only when the partners selected it in writing).'
+      ),
+      selectedOn: s.optional(
+        s.nullable(
+          s.date(
+            "Proration only: the date of the partners' written selection, by the return's due date with extensions."
+          )
+        )
+      ),
+      why: s.string({
+        min: 0,
+        max: 200,
+        description:
+          "Where the written selection is kept, or why, e.g. 'partners' consent of 2026-02-10, in the minute book'. Required.",
       }),
     })
   ),
@@ -2172,6 +2205,7 @@ async function handleDrafting(
     input.withdrawShareholding === undefined &&
     input.partnerShares === undefined &&
     input.withdrawPartnerShares === undefined &&
+    input.partnershipAllocation === undefined &&
     input.cooperativeCharter === undefined &&
     input.withdrawCooperativeCharter === undefined &&
     input.cooperativeMember === undefined &&
@@ -2189,7 +2223,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers or annualFiling',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers or annualFiling',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2296,6 +2330,14 @@ async function handleDrafting(
         ? null
         : await withdrawPartnerShares(fyo, {
             ...input.withdrawPartnerShares,
+            ...who,
+          });
+    // #123: after the type and the partners (one POST may do all three).
+    const allocation =
+      input.partnershipAllocation === undefined
+        ? null
+        : await setPartnershipAllocation(fyo, {
+            ...input.partnershipAllocation,
             ...who,
           });
     // #113 C1: after the type (the same request may make the company a
@@ -2433,6 +2475,8 @@ async function handleDrafting(
       ...(partnersWithdrawn
         ? { withdrawPartnerSharesRequest: partnersWithdrawn }
         : {}),
+      // #123: what the allocation method request did, in words.
+      ...(allocation ? { partnershipAllocationRequest: allocation } : {}),
       // #113 C1: what the cooperative's requests did, in words.
       ...(charter ? { cooperativeCharterRequest: charter } : {}),
       ...(member ? { cooperativeMemberRequest: member } : {}),
@@ -2468,6 +2512,7 @@ async function handleDrafting(
           withdrawn?.changed ||
           partnerShares?.changed ||
           partnersWithdrawn?.changed ||
+          allocation?.changed ||
           charter?.changed ||
           member?.changed ||
           charterWithdrawn?.changed ||
@@ -2497,6 +2542,7 @@ async function handleDrafting(
         withdrawn?.actionId ??
         partnerShares?.actionId ??
         partnersWithdrawn?.actionId ??
+        allocation?.actionId ??
         charter?.actionId ??
         member?.actionId ??
         charterWithdrawn?.actionId ??
@@ -2526,6 +2572,7 @@ async function handleDrafting(
         withdrawn?.actionId,
         partnerShares?.actionId,
         partnersWithdrawn?.actionId,
+        allocation?.actionId,
         charter?.actionId,
         member?.actionId,
         charterWithdrawn?.actionId,
