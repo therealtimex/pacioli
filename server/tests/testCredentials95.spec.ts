@@ -390,6 +390,9 @@ const VIEWER_ALLOWED = new Set([
     'funds',
     'property-units',
     'unit-ledger',
+    // task k113 (issue 113 C7): a cooperative's business with members.
+    'member-business',
+    'coop-members',
     // task u104 (#104 P6): its assessment schedules and delinquent units.
     'assessment-schedules',
     'delinquent-units',

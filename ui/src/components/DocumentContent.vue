@@ -24,6 +24,7 @@ import {
 import { amt, day, num } from '../lib/format';
 import Alert from './ui/Alert.vue';
 import LineDimensions from './LineDimensions.vue';
+import { memberTransactionKey } from '../lib/cooperative';
 
 const props = withDefaults(
   defineProps<{
@@ -107,6 +108,11 @@ function fieldValue(key: string, value: string) {
   // r23 (ui-verify2 r35 note 2): a payment's type in words.
   if (key === 'field.paymentType') {
     const k = paymentTypeKey(value);
+    return k ? t(k) : value;
+  }
+  // task k113 (issue 113 C7): a cooperative's invoice, with whom.
+  if (key === 'field.memberTransaction') {
+    const k = memberTransactionKey(value);
     return k ? t(k) : value;
   }
   // #52: an export's type in words; its shipping bill, or none yet.

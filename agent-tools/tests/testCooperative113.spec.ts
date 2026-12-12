@@ -1101,7 +1101,14 @@ test('C2: an invoice is marked from the party’s membership on its date; intern
     'revenue before VAT; the unmarked one counts as external'
   );
   t.deepEqual(mb.unmarkedInvoices, [
-    { schemaName: 'SalesInvoice', name: old.name },
+    // task k113 (Product/UX S3-3): its party, day and amount before tax.
+    {
+      schemaName: 'SalesInvoice',
+      name: old.name,
+      party: B,
+      date: '2026-06-06',
+      netTotal: '400000.00',
+    },
   ]);
   t.deepEqual(mb.words, [
     "Business with members: 1,100,000 of 5,000,000 revenue, 22%, below the charter's 50%.",

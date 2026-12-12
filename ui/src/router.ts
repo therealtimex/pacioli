@@ -36,6 +36,8 @@ import CitReturn from './pages/CitReturn.vue';
 import PayrollTaxes from './pages/PayrollTaxes.vue';
 import EInvoices from './pages/EInvoices.vue';
 import Household from './pages/Household.vue';
+import MemberBusiness from './pages/MemberBusiness.vue';
+import CoopMembers from './pages/CoopMembers.vue';
 import EInvoice from './pages/EInvoice.vue';
 import ScheduleC from './pages/ScheduleC.vue';
 import Form1120 from './pages/Form1120.vue';
@@ -144,6 +146,12 @@ export const router = createRouter({
     { path: '/cit-quarters', name: 'cit-quarters', component: CitQuarters },
     // issue 112: a household business's page (hộ kinh doanh).
     { path: '/household', name: 'household', component: Household },
+    // task k113 (issue 113 C7): a cooperative's business with members.
+    {
+      path: '/member-business',
+      name: 'member-business',
+      component: MemberBusiness,
+    },
     // issue 109 part 3 (ui r144): the CIT return 03/TNDN, a preview.
     { path: '/cit-return', name: 'cit-return', component: CitReturn },
     // issue 103 round 4 (task 103p): US payroll taxes, a preview.
@@ -188,6 +196,8 @@ export const router = createRouter({
     // ui r186 (issue 104 P6): an association's units, and a unit's ledger.
     { path: '/units', name: 'units', component: Units },
     { path: '/units/:unit', name: 'unit-ledger', component: UnitLedger },
+    // task k113 (Product/UX S2-1): a cooperative's members register.
+    { path: '/members', name: 'coop-members', component: CoopMembers },
     // task u104 (issue 104 P6): its assessment schedules and delinquent units.
     { path: '/assessments', name: 'assessments', component: Assessments },
     {

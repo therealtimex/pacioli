@@ -644,6 +644,11 @@ const PENDING: Record<string, string> = {
   'LateFeeRule.vue': 'issue 104 task u104 (saves through useApi)',
   // #120 SG5: Singapore's UEN and GST registration number, the same way.
   'SgIdentifiersCard.vue': '#120 SG5 (saves through useApi)',
+  // task k113 (verifier v1 S2-2): a cooperative's charter and members
+  // save through useApi, which brings the API client into the gallery.
+  'CoopCharterCard.vue': 'issue 113 task k113 (saves through useApi)',
+  'CoopMemberForm.vue': 'issue 113 task k113 (saves through useApi)',
+  'CoopMembersRegister.vue': 'issue 113 task k113 (saves through useApi)',
 };
 
 /**
