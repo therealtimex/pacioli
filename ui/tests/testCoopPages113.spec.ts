@@ -458,6 +458,11 @@ test('7. Product/UX S2-1: finding a member, marks and case aside', (t) => {
     filterMembers(list, ' VĂN ').map((m) => m.party),
     ['Nguyễn Văn An', 'Trần Văn Cường']
   );
+  t.deepEqual(
+    filterMembers(list, 'đặng').map((m) => m.party),
+    ['Đặng Thị Bình'],
+    'a small đ typed too'
+  );
   t.equal(filterMembers(list, '').length, 3, 'nothing typed: all');
   t.deepEqual(filterMembers(list, 'zz'), []);
   t.end();
@@ -644,6 +649,7 @@ test('8. the Members page: the owner’s register, the foot, Show all, the form 
       'the button says whose'
     );
     await page.click('coop-member-change');
+    t.equal(page.byTest('coop-member-form').length, 1, 'one form at a time');
     const form = page.one('coop-member-form')!;
     t.equal(form.props['data-action'], 'change');
     const trs = allNodes(page.one('coop-members-table')!).filter(

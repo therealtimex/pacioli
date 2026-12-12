@@ -317,10 +317,8 @@ export function arrangeCoopChecks(checks: readonly CoopCheck[]): {
     const b = coopBadge(c);
     return b ? RANK[b] : 1;
   };
-  const sorted = checks
-    .map((c, i) => ({ c, i }))
-    .sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i)
-    .map((x) => x.c);
+  // Array.prototype.sort is stable: each rank keeps the server's order.
+  const sorted = [...checks].sort((a, b) => rank(a) - rank(b));
   const within = sorted.filter((c) => rank(c) === 2);
   return within.length > WITHIN_FOLD_OVER
     ? { shown: sorted.filter((c) => rank(c) !== 2), folded: within }
