@@ -413,6 +413,9 @@ export const importCsvTool: WriteTool = {
         'NOT_FOUND'
       );
     const { header, rows } = readCsv(input.content, mapping.delimiter);
+    // Nested tool calls retain their original record numbers (header = 1).
+    // Only the owner's diagnostics move when blank or quoted lines are added.
+    const recordNumber = new Map(rows.map((r, i) => [r.line, i + 2]));
     if (!rows.length)
       throw fieldError('content', 'needs a header row and at least one row');
     const missing = missingColumns(mapping, header);
@@ -549,10 +552,11 @@ export const importCsvTool: WriteTool = {
           try {
             const document = await withDbTransaction(fyo, async () => {
               const issues: FieldIssue[] = [];
+              const rowKey = `${call.key}:line-${recordNumber.get(u.line)!}`;
               const parsed = tool.input.parse(
                 {
                   ...u.input,
-                  idempotencyKey: `${call.key}:line-${u.line}`.slice(0, 200),
+                  idempotencyKey: rowKey.slice(0, 200),
                   agentId: input.agentId,
                   reason: input.reason,
                 },
@@ -560,11 +564,7 @@ export const importCsvTool: WriteTool = {
                 issues
               );
               if (!parsed || issues.length) throw validationError(issues);
-              const out = await tool.run(
-                ctx,
-                parsed,
-                rowCall(`${call.key}:line-${u.line}`)
-              );
+              const out = await tool.run(ctx, parsed, rowCall(rowKey));
               const ref = out.reference as { schemaName: string; name: string };
               await writeImportRecord(fyo, {
                 source,

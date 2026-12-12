@@ -30,6 +30,7 @@
  * currency conversion rows convert it: it is then converted at the export's
  * figures. All amounts are worked in minor units (BigInt), never floats.
  */
+import { csvLineIndex } from 'models/bank/csvSource';
 import { fold } from './vatInvoices';
 import { parseBankAmount } from './bankLayouts';
 
@@ -250,7 +251,7 @@ function findHeader(
   grid: string[][],
   rules: Rule[],
   required: string[][]
-): { row: number; columns: Record<string, number> } | null {
+): { row: number; line: number; columns: Record<string, number> } | null {
   for (let i = 0; i < Math.min(grid.length, 40); i++) {
     const heads = (grid[i] ?? []).map((x) => fold(x ?? ''));
     const columns: Record<string, number> = {};
@@ -263,7 +264,7 @@ function findHeader(
       }
     }
     if (required.some((set) => set.every((k) => k in columns))) {
-      return { row: i, columns };
+      return { row: i, line: csvLineIndex(grid[i], i) + 1, columns };
     }
   }
   return null;
@@ -334,7 +335,7 @@ class Builder {
   }
 
   result(
-    header: { row: number; columns: Record<string, number> },
+    header: { row: number; line: number; columns: Record<string, number> },
     extra: Pick<
       AppStatement,
       | 'openingBalance'
@@ -348,7 +349,7 @@ class Builder {
     const { gross, fees, transfers } = this.sums;
     return {
       layout: this.layout,
-      headerRow: header.row + 1,
+      headerRow: header.line,
       columns: header.columns,
       lines: this.lines,
       rowsById: this.rowsById,
@@ -508,7 +509,7 @@ export function parsePaypal(
     if (!r.some((x) => (x ?? '').trim())) continue;
     const cell = (k: string) =>
       k in columns ? (r[columns[k]] ?? '').trim() : '';
-    const row = i + 1;
+    const row = csvLineIndex(r, i) + 1;
     const date = parseAppDate(cell('date'), fmt);
     const id = cell('transactionId');
     if (!date || !id) {
@@ -840,7 +841,7 @@ export function parseVenmo(
     if (!r.some((x) => (x ?? '').trim())) continue;
     const cell = (k: string) =>
       k in columns ? (r[columns[k]] ?? '').trim() : '';
-    const row = i + 1;
+    const row = csvLineIndex(r, i) + 1;
     const begin = cell('beginningBalance');
     const end = cell('endingBalance');
     if (begin && openingBalance === null) {
@@ -1005,7 +1006,7 @@ export function parseEventbrite(
     if (!r.some((x) => (x ?? '').trim())) continue;
     const cell = (k: string) =>
       k in columns ? (r[columns[k]] ?? '').trim() : '';
-    const row = i + 1;
+    const row = csvLineIndex(r, i) + 1;
     const currency = (cell('currency') || options.currency).toUpperCase();
     const isOrder = !!cell('gross') && !!cell('orderId');
     const isPayout = !isOrder && !!cell('payoutId') && !!cell('payoutAmount');

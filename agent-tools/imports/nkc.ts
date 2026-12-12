@@ -23,6 +23,7 @@
  * account or contra that is not an account code (e.g. "Đã ĐK"), when a row
  * has no mirror, or when it has both a debit and a credit.
  */
+import { csvLineIndex } from 'models/bank/csvSource';
 import { createHash } from 'crypto';
 import { Units, ZERO, abs, formatUnits, parseUnits } from '../decimal';
 import { isAccountCode } from './accounts';
@@ -105,7 +106,8 @@ export function parseNkc(grid: string[][]): NkcParseResult {
   const badRows: { row: number; message: string }[] = [];
   let skippedRows = 0;
 
-  grid.forEach((r, i) => {
+  grid.forEach((r, index) => {
+    const i = csvLineIndex(r, index);
     const row = i + 1;
     const dateText = cell(r, 0);
     const voucherDate = parseSourceDate(dateText);
