@@ -21,6 +21,8 @@
  *
  * A synthetic VND company; all names and figures are made up (rule 9).
  */
+import { TILL_RETURN_REASON } from '../till/tillWrites';
+import { printLanguage } from '../print/language';
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import test from 'tape';
@@ -398,6 +400,42 @@ test('C: two goods returns drafted before #67 for one sale: nothing tells whose 
     [200, false, true, true],
     'the note goes; both old goods returns stay'
   );
+});
+
+test('D (task rsn): a till return states its reason: the cashier\'s, else "Returned at the till" in the company\'s print language', async (t) => {
+  // C's session is still open: the return goes on it.
+  const [{ name: s }] = (await fyo.db.getAllRaw('TillSession', {
+    fields: ['name'],
+    filters: { status: 'open' },
+  })) as Any[];
+  const own = await giveBack(s, 1);
+  const country = fyo.singles.AccountingSettings?.country as string | undefined;
+  const reasonOf = async (name: string) =>
+    ((await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['returnReason'],
+      filters: { name },
+    })) as Any[])[0]?.returnReason;
+  t.equal(
+    await reasonOf(own.note),
+    TILL_RETURN_REASON[printLanguage(country ?? null)],
+    'none given: the till\'s own'
+  );
+  await discard(s, own.note);
+  const given = await till([s, 'returns'], {
+    idempotencyKey: key(),
+    draftedBy: 'Mai',
+    returnAgainst: n.sale,
+    lines: [{ item: TEA, quantity: 1 }],
+    refundMethod: 'Cash',
+    returnReason: '  Trà bị đổ  ',
+  });
+  t.equal(given.status, 200);
+  t.equal(
+    await reasonOf(given.payload.sale.invoice),
+    'Trà bị đổ',
+    "the cashier's, trimmed"
+  );
+  await discard(s, given.payload.sale.invoice);
 });
 
 closeTestFyo(fyo, __filename);

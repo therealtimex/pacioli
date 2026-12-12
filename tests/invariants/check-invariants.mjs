@@ -1510,7 +1510,7 @@ async function probe(opts) {
   if (hasCancel) await expectRefused(`cancel_document ${inv.name} (has a posted payment) without approval`, cancel('cancel-inv', 'SalesInvoice', inv.name), 409, 'CONFLICT', { id: '13' });
 
   // --- 11 + 13: a credit note by line: draft posts nothing, refused without approval, posts reversed when approved.
-  const cn = !hasCreditNotes ? { status: 0, body: { skipped: true } } : await call(base, 'create_draft_credit_note', { ...w('cn', `Verifier probe: credit note for ${inv.name}`), invoiceType: 'SalesInvoice', invoice: inv.name, date, lines: [{ item: pick.sItem, quantity: 2 }] });
+  const cn = !hasCreditNotes ? { status: 0, body: { skipped: true } } : await call(base, 'create_draft_credit_note', { ...w('cn', `Verifier probe: credit note for ${inv.name}`), invoiceType: 'SalesInvoice', invoice: inv.name, date, returnReason: 'Verifier probe: goods returned', lines: [{ item: pick.sItem, quantity: 2 }] });
   if (cn.body.skipped) {
     /* not on this branch */
   } else if (cn.status !== 200 || !cn.body.success) {
@@ -1519,7 +1519,7 @@ async function probe(opts) {
     const note = cn.body.result;
     check('5', `probe: draft credit note ${note.name} posts nothing`, aleFor(note.name).length === 0, `${aleFor(note.name).length} rows`);
     await expectRefused(`submit credit note ${note.name} without approval`, submit('cn-none', 'SalesInvoice', note.name), 428, 'APPROVAL_REQUIRED', { id: '13' });
-    await expectRefused(`create_draft_credit_note for more than is left on ${inv.name}`, () => call(base, 'create_draft_credit_note', { ...w('cn-over', 'Verifier probe: over-return'), invoiceType: 'SalesInvoice', invoice: inv.name, date, lines: [{ item: pick.sItem, quantity: 4 }] }), 400, 'VALIDATION_ERROR', { id: '11' });
+    await expectRefused(`create_draft_credit_note for more than is left on ${inv.name}`, () => call(base, 'create_draft_credit_note', { ...w('cn-over', 'Verifier probe: over-return'), invoiceType: 'SalesInvoice', invoice: inv.name, date, returnReason: 'Verifier probe: goods returned', lines: [{ item: pick.sItem, quantity: 4 }] }), 400, 'VALIDATION_ERROR', { id: '11' });
     const outBefore = withDb(opts.db, (db) => all(db, 'select outstandingAmount o from SalesInvoice where name=?', inv.name)[0]?.o);
     const ca = await request('cn-req', 'SalesInvoice', note.name);
     if (ca) {

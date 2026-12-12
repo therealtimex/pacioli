@@ -829,7 +829,7 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
 
   const before = await counts();
   const partialKey = k('cn');
-  const partial = await run('create_draft_credit_note', { returnReason: 'Goods returned (test)', ...cn({ lines: [{ item: 'Agent Widget', quantity: 1 }] }), idempotencyKey: partialKey });
+  const partial = await run('create_draft_credit_note', { ...cn({ lines: [{ item: 'Agent Widget', quantity: 1 }] }), idempotencyKey: partialKey });
   t.equal(partial.status, 'Draft');
   t.equal(partial.isReturn, true);
   t.equal(partial.returnAgainst, inv.name);
@@ -838,7 +838,7 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
   t.equal(partial.items[0].tax, 'GST-12', 'tax from the invoice line, not the item default (GST-18)');
   t.equal(partial.grandTotal, '-373.33', '333.33 + 12% tax, reversed');
   t.equal((await counts()).ledger, before.ledger, 'a draft credit note posts nothing');
-  const replay = await invokeAgentTool(fyo, 'create_draft_credit_note', { returnReason: 'Goods returned (test)', ...cn({ lines: [{ item: 'Agent Widget', quantity: 1 }] }), idempotencyKey: partialKey });
+  const replay = await invokeAgentTool(fyo, 'create_draft_credit_note', { ...cn({ lines: [{ item: 'Agent Widget', quantity: 1 }] }), idempotencyKey: partialKey });
   t.equal(replay.idempotency?.replayed, true);
 
   const rest = await run('create_draft_credit_note', cn({}));
