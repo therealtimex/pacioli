@@ -99,6 +99,7 @@ import {
   shareholdingSettings,
   withdrawShareholding,
 } from './shareholding';
+import { setInvestmentValuation } from './investmentValuation';
 import {
   sCorpFiguresSettings,
   setOpeningAAA,
@@ -633,6 +634,29 @@ const settingsSpec = s.object({
       }),
     })
   ),
+  // #105-3a (tools): a private foundation's investment value at a month
+  // end (agent-tools/investmentValuation.ts); the owner's only.
+  investmentValuation: s.optional(
+    s.object({
+      account: s.string({
+        max: 200,
+        description:
+          'The investment account (by name or number), a leaf under 1400 - Investments other than 1490.',
+      }),
+      asOf: s.date("The month's last day the value is at."),
+      fairValue: s.string({
+        max: 20,
+        description:
+          'The fair value at that day in dollars, from the custodian statement, e.g. "412000.00" (0 or more).',
+      }),
+      source: s.string({
+        min: 0,
+        max: 200,
+        description:
+          'Where the value comes from, e.g. "Custodian A statement, January 2026". Required.',
+      }),
+    })
+  ),
   // r152b (Product/UX r152 S2-2): withdraw a shareholder's latest change
   // (named by GET shareholding.changes[].change), latest first, recorded.
   withdrawShareholding: s.optional(
@@ -1103,6 +1127,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'form-990-summary',
   // #105-4: a private foundation's excise tax, read as the Form 990 summary.
   'form-990pf-excise-tax',
+  // #105-3a: a private foundation's month-end investment values.
+  'investment-values',
   'schedule-c-summary',
   // #102 part 2 (core2 r139e, lead): the Form 1120 summary, as Schedule C's.
   'form-1120-summary',
@@ -1763,11 +1789,12 @@ async function handleDrafting(
     input.withdrawPartnerShares === undefined &&
     input.sCorpOpeningAAA === undefined &&
     input.shareholderPayrollCode === undefined &&
-    input.einvoice === undefined
+    input.einvoice === undefined &&
+    input.investmentValuation === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, sCorpOpeningAAA, shareholderPayrollCode or einvoice',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, sCorpOpeningAAA, shareholderPayrollCode, einvoice or investmentValuation',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1894,6 +1921,14 @@ async function handleDrafting(
       input.einvoice === undefined
         ? null
         : await setEInvoiceSymbol(fyo, input.einvoice, { kind: 'owner', ...who });
+    // #105-3a: after the type (a change into the foundation in force).
+    const valuation =
+      input.investmentValuation === undefined
+        ? null
+        : await setInvestmentValuation(fyo, {
+            ...input.investmentValuation,
+            ...who,
+          });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -1928,6 +1963,8 @@ async function handleDrafting(
       ...(partnersWithdrawn
         ? { withdrawPartnerSharesRequest: partnersWithdrawn }
         : {}),
+      // #105-3a: what the investment value request did, in words.
+      ...(valuation ? { investmentValuationRequest: valuation } : {}),
       ...(openingAAA ? { sCorpOpeningAAARequest: openingAAA } : {}),
       ...(payrollCode ? { shareholderPayrollCodeRequest: payrollCode } : {}),
       ...(einvoice ? { einvoiceRequest: einvoice } : {}),
