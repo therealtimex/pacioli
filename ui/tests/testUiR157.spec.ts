@@ -1376,3 +1376,51 @@ test('ui r156c 13 (Product/UX r157b S4-2): “in Settings.” links to the card 
   }
   t.end();
 });
+
+test('ui r180 1 (the bookkeeper’s v0.4.13 S4; verifier-2 r126 S4-1): “No card method yet” links to Settings for the owner, plain for an approver; the none-on list has no link for an approver', async (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    const words = `${T('cardClearing.settings.noMethods')} ${T(
+      'cardClearing.turnOn'
+    )} ${T('cardClearing.inSettings')}`;
+    for (const who of ['owner', 'approver'] as const) {
+      signIn(lang, { who });
+      const page = await cardPage(server({ cardView: r204([]) }).mocks);
+      try {
+        t.deepEqual(
+          [
+            flat(page.one('card-clearing-none')),
+            hrefOf(page.one('card-clearing-settings-link')),
+          ],
+          [words, who === 'owner' ? '/settings?focus=card-clearing' : ''],
+          `${lang}, ${who}: no card method: the words, Settings ${
+            who === 'owner' ? 'linked' : 'plain'
+          }`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+    signIn(lang, { who: 'approver' });
+    const none = await cardPage(
+      server({ cardView: r204([NO_ACCOUNT, MOVED]) }).mocks
+    );
+    try {
+      t.deepEqual(
+        [
+          none.byTest('card-clearing-turn-on').map(flat),
+          !!none.one('card-clearing-settings-link'),
+        ],
+        [
+          [`${T('cardClearing.turnOn')} ${T('cardClearing.inSettings')}`],
+          false,
+        ],
+        `${lang}: an approver’s none-on list: the same words, no link`
+      );
+    } finally {
+      none.unmount();
+    }
+  }
+  signIn('en');
+  t.end();
+});

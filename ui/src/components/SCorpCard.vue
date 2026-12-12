@@ -15,9 +15,10 @@
  * a viewer's sign-in doesn't read approvals/settings (VIEWER_VIEWS). With
  * `owner` false the card still shows no forms, as a guard.
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
+import { mergeNames, partySuggester } from '../lib/partySuggest';
 import { ownerAct } from '../lib/companies';
 import { amt, day, num } from '../lib/format';
 import { typeWords } from '../lib/organizationType';
@@ -63,6 +64,15 @@ const emit = defineEmits<{ (e: 'saved'): void }>();
 const history = computed(() => props.shareholding?.history ?? []);
 const changes = computed(() => props.shareholding?.changes ?? []);
 const named = computed(() => partiesOf(props.shareholding));
+/**
+ * ui r180 (Product/UX r156 S3-3): the company's parties too, as the owner
+ * types a name (lib/partySuggest); the card's own names first.
+ */
+const found = partySuggester(
+  async (text) => (await api.partyNames(token(), text)).parties?.names ?? []
+);
+onBeforeUnmount(found.stop);
+const suggested = computed(() => mergeNames(named.value, found.names.value));
 
 /* ---- the list on a day ---- */
 const asOf = ref(props.firstDay);
@@ -590,7 +600,7 @@ const statedCodes = computed(() =>
           </label>
         </fieldset>
         <datalist id="s-corp-parties">
-          <option v-for="p in named" :key="p" :value="p" />
+          <option v-for="p in suggested" :key="p" :value="p" />
         </datalist>
         <div v-if="kind === 'issued'" class="space-y-1 max-w-md">
           <Label for="s-corp-party">{{ t('sCorp.record.party') }}</Label>
@@ -598,6 +608,7 @@ const statedCodes = computed(() =>
             id="s-corp-party"
             v-model="party"
             list="s-corp-parties"
+            @update:model-value="(v: string) => found.ask(v)"
             autocomplete="off"
             :aria-invalid="tried && issues.party"
             aria-describedby="s-corp-party-help"
@@ -614,6 +625,7 @@ const statedCodes = computed(() =>
               id="s-corp-from"
               v-model="from"
               list="s-corp-parties"
+              @update:model-value="(v: string) => found.ask(v)"
               autocomplete="off"
               :aria-invalid="tried && issues.from"
               aria-describedby="s-corp-party-help"
@@ -629,6 +641,7 @@ const statedCodes = computed(() =>
               id="s-corp-to"
               v-model="to"
               list="s-corp-parties"
+              @update:model-value="(v: string) => found.ask(v)"
               autocomplete="off"
               :aria-invalid="tried && issues.to"
               aria-describedby="s-corp-party-help"
@@ -902,6 +915,7 @@ const statedCodes = computed(() =>
             id="s-corp-code-party"
             v-model="codeParty"
             list="s-corp-parties"
+            @update:model-value="(v: string) => found.ask(v)"
             autocomplete="off"
             :aria-invalid="codeTried && codeIssues.party"
             data-test="s-corp-code-party"

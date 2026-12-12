@@ -1032,6 +1032,21 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         )}&einvoiceSeries=${encodeURIComponent(pair.series)}`
       ),
 
+    /**
+     * ui r180 (agent r208; Product/UX r156 S3-3): the company's party names
+     * matching `text` (anywhere, any case; empty: the first ones), for the
+     * shareholder and partner fields' suggestions. Names only, at most 50.
+     */
+    partyNames: (token: string, text: string) =>
+      call<{
+        settings: ApprovalSettings;
+        parties?: { names: string[]; truncated: boolean };
+      }>(
+        token,
+        'GET',
+        `api/approvals/settings?parties=${encodeURIComponent(text)}`
+      ),
+
     /** #11: change a setting; the core records it as an approver action. */
     setApprovalSettings: (
       token: string,
