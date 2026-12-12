@@ -32,6 +32,8 @@ export type ConfigAuditKind =
   | 'BudgetChanged'
   | 'PartyGstChanged'
   | 'Party1099Changed'
+  // #111 P4: a Vietnamese party's foreign contractor tax defaults.
+  | 'PartyFctChanged'
   | 'RecurringTemplateChanged'
   // #52: set_shipping_bill (the Human's delete is the core's ShippingBillDeleted).
   | 'ShippingBillAdded'

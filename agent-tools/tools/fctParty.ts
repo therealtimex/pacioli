@@ -1,0 +1,200 @@
+/**
+ * Pacioli (#111 P4, task p111, a preview): `set_party_foreign_contractor`,
+ * a Vietnamese party's foreign contractor tax defaults
+ * (models/regionalModels/vn/fctParty.ts). Master data: no approval; an
+ * AuditRecord (PartyFctChanged) with before and after, in the same
+ * transaction, like set_party_gst. The core checks the values on every save
+ * (the percent's range, the account's kind); its refusal is a field error.
+ */
+import { ValidationError } from 'fyo/utils/errors';
+import { withDbTransaction } from 'models/dbTransaction';
+import {
+  fctDefaultsOf,
+  FctPartyDefaults,
+  FCT_PARTY_FIELDS,
+  hasFctFields,
+} from 'models/regionalModels/vn/fctParty';
+import { configAuditName, recordConfigAudit } from '../auditLog';
+import { fieldError } from '../errors';
+import { loadDoc } from '../helpers';
+import { InferShape, s, writeFields } from '../spec';
+import { WriteTool } from '../types';
+import { FCT_CIT_RATES, FCT_VAT_RATES } from './fctReturn';
+
+const VAT_GROUPS = Object.keys(FCT_VAT_RATES) as [string, ...string[]];
+const CIT_LINES = Object.keys(FCT_CIT_RATES) as [string, ...string[]];
+
+const input = s.object({
+  ...writeFields,
+  party: s.string({
+    min: 1,
+    max: 140,
+    description: 'The supplier: an existing Party, by its exact name.',
+  }),
+  foreignContractor: s.optional(
+    s.boolean(
+      'true: this company withholds foreign contractor tax when it pays the party (the direct method), so create_draft_payment drafts the tax with the payment. false: it does not.'
+    )
+  ),
+  vatGroup: s.optional(
+    s.nullable(
+      s.enum(
+        VAT_GROUPS,
+        'The VAT group (Circular 69/2025 Appendix I): goods 1%, services 5%, productionTransportConstructionWithMaterials 3%, other 2%, notSubject. null clears it (not decided).'
+      )
+    )
+  ),
+  citLine: s.optional(
+    s.nullable(
+      s.enum(
+        CIT_LINES,
+        'The CIT line (Decree 320/2025 Art. 12.3), as get_fct_return lists them. null clears it (not decided).'
+      )
+    )
+  ),
+  priceIncludesTax: s.optional(
+    s.nullable(
+      s.boolean(
+        'true: the contract price includes the Vietnamese taxes (the contractor bears them). false: it excludes them (this company bears them; the price is grossed up and borneTaxAccount is needed). null clears it (not decided).'
+      )
+    )
+  ),
+  treatyCitReliefPercent: s.optional(
+    s.nullable(
+      s.int({
+        min: 0,
+        max: 100,
+        description:
+          'The share of the CIT relieved under a double tax treaty, as notified (01/HTQT): 0 for none (also what null sets, and the default: no relief without a notice), 100 for a full exemption.',
+      })
+    )
+  ),
+  borneTaxAccount: s.optional(
+    s.nullable(
+      s.string({
+        max: 200,
+        description:
+          'The account the tax this company bears is debited to, when the price excludes it (an expense account; the accountant confirms it, H-111-8). null clears it.',
+      })
+    )
+  ),
+});
+type Args = InferShape<typeof input.shape>;
+
+const GIVEN = [
+  'foreignContractor',
+  'vatGroup',
+  'citLine',
+  'priceIncludesTax',
+  'treatyCitReliefPercent',
+  'borneTaxAccount',
+] as const;
+
+/** The answer's view of the defaults. */
+const view = (d: FctPartyDefaults) => ({ ...d });
+
+/** A default as the Party's field stores it. */
+function stored(key: typeof GIVEN[number], v: unknown): unknown {
+  if (v === null) return key === 'foreignContractor' ? false : null;
+  if (key === 'priceIncludesTax') return v ? 'includes' : 'excludes';
+  return v;
+}
+
+const FIELD: Record<typeof GIVEN[number], typeof FCT_PARTY_FIELDS[number]> = {
+  foreignContractor: 'foreignContractor',
+  vatGroup: 'fctVatGroup',
+  citLine: 'fctCitLine',
+  priceIncludesTax: 'fctPriceIncludesTax',
+  treatyCitReliefPercent: 'fctTreatyCitReliefPercent',
+  borneTaxAccount: 'fctBorneTaxAccount',
+};
+
+export const setPartyForeignContractor: WriteTool = {
+  name: 'set_party_foreign_contractor',
+  kind: 'write',
+  description:
+    "Vietnam (#111 P4, preview): set a party's foreign contractor tax defaults: foreignContractor (this company withholds the tax when it pays the party), vatGroup, citLine, priceIncludesTax, treatyCitReliefPercent (the inputs get_fct_return takes) and borneTaxAccount (where the tax this company bears is debited when the price excludes it). Give any of them; null clears one (not decided). With foreignContractor on and every default set, create_draft_payment drafts the tax with the payment, and get_fct_return reads them when `contractors` leaves the party out. Refused outside a Vietnamese company. The core refuses a treaty relief outside 0–100 and a borne-tax account that is a group, disabled, or a Payable, Receivable, Cash or Bank account (VALIDATION_ERROR, in words). Master data: no approval; leaves an AuditRecord (PartyFctChanged) with before and after. Returns the party, before, after, changed and the auditRecord.",
+  input,
+  async run(ctx, args: Args, call) {
+    const { fyo } = ctx;
+    if (!hasFctFields(fyo))
+      throw fieldError(
+        'party',
+        'Foreign contractor tax defaults are for a company in Vietnam.',
+        'BUSINESS_RULE_VIOLATION'
+      );
+    const given = GIVEN.filter((k) => args[k] !== undefined);
+    if (!given.length)
+      throw fieldError(
+        'foreignContractor',
+        'give at least one of foreignContractor, vatGroup, citLine, priceIncludesTax, treatyCitReliefPercent, borneTaxAccount'
+      );
+    const doc = await loadDoc(fyo, 'Party', args.party, 'party');
+    const current = () =>
+      fctDefaultsOf(
+        Object.fromEntries(FCT_PARTY_FIELDS.map((f) => [f, doc.get(f)]))
+      );
+    if (
+      call.reference?.schemaName === 'Party' &&
+      call.reference.name === args.party
+    ) {
+      const auditRecord = configAuditName(call.key, args.party);
+      if (await fyo.db.exists('AuditRecord', auditRecord))
+        return {
+          result: {
+            party: args.party,
+            after: view(current()),
+            auditRecord,
+            resumed: true,
+          },
+          reference: call.reference,
+        };
+    }
+    const before = current();
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      for (const k of given) await doc.set(FIELD[k], stored(k, args[k]) as never);
+      const after = current();
+      if (JSON.stringify(after) === JSON.stringify(before)) return null;
+      try {
+        await doc.sync();
+      } catch (err) {
+        // Only the core's refusal is a field error (lead r72): anything else
+        // is rethrown for toAgentToolError.
+        if (!(err instanceof ValidationError)) throw err;
+        const field = /relief/i.test(err.message)
+          ? 'treatyCitReliefPercent'
+          : /account/i.test(err.message)
+          ? 'borneTaxAccount'
+          : given[0];
+        throw fieldError(field, err.message);
+      }
+      const record = await recordConfigAudit(fyo, {
+        tool: 'set_party_foreign_contractor',
+        kind: 'PartyFctChanged',
+        key: call.key,
+        agentId: args.agentId,
+        reason: args.reason,
+        targetType: 'Party',
+        targetName: args.party,
+        before,
+        after,
+      });
+      await call.attach('Party', args.party);
+      return record;
+    });
+    const saved = await loadDoc(fyo, 'Party', args.party, 'party');
+    const after = fctDefaultsOf(
+      Object.fromEntries(FCT_PARTY_FIELDS.map((f) => [f, saved.get(f)]))
+    );
+    return {
+      result: {
+        party: args.party,
+        before: view(before),
+        after: view(after),
+        changed: auditRecord !== null,
+        auditRecord,
+      },
+      reference: { schemaName: 'Party', name: args.party },
+    };
+  },
+};

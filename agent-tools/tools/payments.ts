@@ -20,6 +20,15 @@
  * is the exchange gain or loss, on a generated line. The result names the
  * draft in `journalEntry` (`payment` is null); it posts through approval and
  * submit_document like any journal entry.
+ *
+ * #111 P4 (task p111, a preview): paying a Vietnamese foreign contractor
+ * (`foreignContractor` on the party, with its FCT defaults) drafts ONE
+ * journal entry holding the payment and the tax withheld (Dr 331 / Cr cash,
+ * Cr 3331, Cr 3334; a price excluding the taxes is grossed up and the tax
+ * this company bears debited to the party's account): ../fct/fctVoucher.ts.
+ * The answer's `fct` says what was drafted, or why the tax wasn't (the
+ * payment is then drafted as before). `amount` keeps its meaning: what is
+ * settled on the invoice.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -58,6 +67,13 @@ import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { parseUnits, roundHalfAwayFromZero as roundUnits } from '../decimal';
 import { AGENT_TOOL_CALL, CallHandle } from '../store';
 import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
+import {
+  FctPlan,
+  fctAnswer,
+  fctLines,
+  fctPlanFor,
+  fctRemark,
+} from '../fct/fctVoucher';
 
 const input = s.object({
   ...writeFields,
@@ -200,19 +216,27 @@ export const createDraftPayment: WriteTool = {
   name: 'create_draft_payment',
   kind: 'write',
   description:
-    'Create a DRAFT payment against one submitted invoice: invoiceType SalesInvoice receives money from the customer, PurchaseInvoice pays the supplier. Posts nothing and leaves the outstanding amount unchanged until it is approved and posted with submit_document. Partial amounts need enablePartialPayment.',
+    'Create a DRAFT payment against one submitted invoice: invoiceType SalesInvoice receives money from the customer, PurchaseInvoice pays the supplier. Posts nothing and leaves the outstanding amount unchanged until it is approved and posted with submit_document. Partial amounts need enablePartialPayment. Vietnam (#111 P4, preview): paying a supplier marked as a foreign contractor (set_party_foreign_contractor) drafts ONE journal entry holding the payment and the foreign contractor tax withheld (Dr payable `amount` / Cr cash, Cr 3331 VAT, Cr 3334 CIT; a price that excludes the taxes is grossed up, base / (1 − VAT% − CIT%), and the tax this company bears is debited to the party\'s account), so neither posts without the other; `payment` is null, `journalEntry` the voucher, and `fct` the figures with `summary` lines. When the tax can\'t be drafted without guessing (a default missing, books not in VND, paid from a foreign-currency account, a date before the rates, no 3331/3334 account), the payment is drafted alone and `fct.drafted` is false with `reason` and `message`. A foreign invoice\'s tax is in VND at exchangeRate.',
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;
 
     if (call.reference?.schemaName === PAYMENT && (await loadRaw(fyo, PAYMENT, call.reference.name))) {
       const doc = await loadDoc(fyo, PAYMENT, call.reference.name, 'idempotencyKey');
-      return { result: await draftResult(fyo, doc), reference: call.reference };
+      const fct = await resumedFct(fyo, args);
+      return {
+        result: { ...(await draftResult(fyo, doc)), ...(fct ? { fct } : {}) },
+        reference: call.reference,
+      };
     }
 
     if (call.reference?.schemaName === JOURNAL_ENTRY && (await loadRaw(fyo, JOURNAL_ENTRY, call.reference.name))) {
       const doc = await loadDoc(fyo, JOURNAL_ENTRY, call.reference.name, 'idempotencyKey');
-      return { result: await foreignDraftResult(fyo, doc, args), reference: call.reference };
+      const fct = await resumedFct(fyo, args);
+      return {
+        result: { ...(await foreignDraftResult(fyo, doc, args)), ...(fct ? { fct } : {}) },
+        reference: call.reference,
+      };
     }
 
     const issues: FieldIssue[] = [];
@@ -299,6 +323,41 @@ export const createDraftPayment: WriteTool = {
     // Receive: account = receivable (from), paymentAccount = cash (to).
     // Pay:     account = cash (from),       paymentAccount = payable (to).
     const pay = args.invoiceType === PURCHASE_INVOICE;
+
+    // #111 P4: a foreign contractor's payment and tax, in one voucher.
+    const fct = pay
+      ? await fctPlanFor(fyo, {
+          party: invoice.party as string,
+          date: args.date,
+          settled: parseUnits(args.amount)!,
+          cashAccount: args.cashAccount,
+          cashCurrency: (account?.currency as string) || null,
+        })
+      : null;
+    if (fct?.drafted) {
+      const name = await createDraftJournalEntry(fyo, {
+        date: args.date,
+        entryType: account!.accountType === 'Cash' ? 'Cash Entry' : 'Bank Entry',
+        referenceNumber: args.referenceId ?? null,
+        referenceDate: args.clearanceDate ?? null,
+        userRemark: `${fctRemark(fct, args.invoice, `${args.amount} (${args.paymentMethod})`)}`,
+        lines: [
+          {
+            account: invoice.account as string,
+            amount: parseUnits(args.amount)!,
+            party: invoice.party as string,
+            against: { schemaName: args.invoiceType, name: args.invoice },
+          },
+          ...fctLines(fct, args.cashAccount),
+        ],
+      });
+      await call.attach(JOURNAL_ENTRY, name);
+      const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+      return {
+        result: { ...(await foreignDraftResult(fyo, doc, args)), fct: fctAnswer(fct) },
+        reference: { schemaName: JOURNAL_ENTRY, name },
+      };
+    }
     const fromAccount = pay ? args.cashAccount : (invoice.account as string);
     const toAccount = pay ? (invoice.account as string) : args.cashAccount;
 
@@ -363,9 +422,49 @@ export const createDraftPayment: WriteTool = {
       );
     }
 
-    return { result: await draftResult(fyo, saved), reference: { schemaName: PAYMENT, name } };
+    return {
+      result: { ...(await draftResult(fyo, saved)), ...(fct ? { fct } : {}) },
+      reference: { schemaName: PAYMENT, name },
+    };
   },
 };
+
+/**
+ * #111 P4: the `fct` block of a resumed call, from the invoice and the
+ * party's defaults as they are now (null for a party that isn't a foreign
+ * contractor).
+ */
+async function resumedFct(fyo: Fyo, args: Input) {
+  if (args.invoiceType !== PURCHASE_INVOICE) return null;
+  const invoice = await loadRaw(fyo, args.invoiceType, args.invoice);
+  const account = await loadRaw(fyo, 'Account', args.cashAccount);
+  if (!invoice || !account) return null;
+  const foreign = isForeignCurrencyDoc(fyo, invoice.currency);
+  const plan = await fctPlanFor(fyo, {
+    party: invoice.party as string,
+    date: args.date,
+    settled:
+      foreign && args.exchangeRate
+        ? settledAtRate(fyo, args.amount, args.exchangeRate)
+        : parseUnits(args.amount)!,
+    cashAccount: args.cashAccount,
+    cashCurrency: (account.currency as string) || null,
+  });
+  return fctBlock(plan, foreign ? args.exchangeRate : null);
+}
+
+/** A foreign amount at the payment's rate, in the company's decimals. */
+function settledAtRate(fyo: Fyo, amount: string, rate: string) {
+  return roundUnits(
+    (parseUnits(amount)! * parseUnits(rate)!) / parseUnits('1')!,
+    companyDecimals(fyo)
+  );
+}
+
+function fctBlock(plan: FctPlan | null, rate?: string | null) {
+  if (!plan) return null;
+  return plan.drafted ? fctAnswer(plan, rate) : plan;
+}
 
 /* ------------------------------------------------------------------ */
 /* Issue #5: settling a foreign-currency invoice                       */
@@ -469,11 +568,19 @@ async function foreignSettlement(
     throw validationError(issues);
   }
 
-  const decimals = companyDecimals(fyo);
   const foreign = parseUnits(args.amount)!;
-  const rate = parseUnits(args.exchangeRate)!;
-  const atRate = roundUnits((foreign * rate) / parseUnits('1')!, decimals);
+  const atRate = settledAtRate(fyo, args.amount, args.exchangeRate!);
   const cashIsForeign = account!.currency === currency;
+  // #111 P4: a foreign contractor's tax in VND at the payment's rate.
+  const fct = pay
+    ? await fctPlanFor(fyo, {
+        party: invoice.party as string,
+        date: args.date,
+        settled: atRate,
+        cashAccount: args.cashAccount,
+        cashCurrency: (account!.currency as string) || null,
+      })
+    : null;
   // Receive: Dr cash, Cr receivable against the invoice. Pay: the reverse.
   const cashLine: DraftLine = cashIsForeign
     ? {
@@ -493,18 +600,26 @@ async function foreignSettlement(
     party: invoice.party as string,
     against: { schemaName: args.invoiceType, name: args.invoice },
   };
+  const settledWords = `${currency} ${args.amount} at ${String(args.exchangeRate)} (${args.paymentMethod})`;
   const name = await createDraftJournalEntry(fyo, {
     date: args.date,
     entryType: account!.accountType === 'Cash' ? 'Cash Entry' : 'Bank Entry',
     referenceNumber: args.referenceId ?? null,
     referenceDate: args.clearanceDate ?? null,
-    userRemark: `${pay ? 'Payment of' : 'Receipt for'} ${args.invoice}: ${currency} ${args.amount} at ${String(args.exchangeRate)} (${args.paymentMethod})`,
-    lines: pay ? [partyLine, cashLine] : [cashLine, partyLine],
+    userRemark: fct?.drafted
+      ? fctRemark(fct, args.invoice, settledWords)
+      : `${pay ? 'Payment of' : 'Receipt for'} ${args.invoice}: ${settledWords}`,
+    lines: fct?.drafted
+      ? [partyLine, ...fctLines(fct, args.cashAccount)]
+      : pay
+      ? [partyLine, cashLine]
+      : [cashLine, partyLine],
   });
   await call.attach(JOURNAL_ENTRY, name);
   const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+  const block = fctBlock(fct, args.exchangeRate);
   return {
-    result: await foreignDraftResult(fyo, doc, args),
+    result: { ...(await foreignDraftResult(fyo, doc, args)), ...(block ? { fct: block } : {}) },
     reference: { schemaName: JOURNAL_ENTRY, name },
   };
 }

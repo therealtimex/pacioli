@@ -67,6 +67,136 @@
       "fieldtype": "Date",
       "section": "Related party",
       "description": "The last day it was related. Empty: still related."
+    },
+    {
+      "fieldname": "foreignContractor",
+      "label": "Foreign contractor",
+      "fieldtype": "Check",
+      "default": false,
+      "section": "Foreign contractor tax",
+      "description": "This company withholds foreign contractor tax when it pays this supplier (the direct method). Its payments are drafted with the tax (#111 P4, a preview)."
+    },
+    {
+      "fieldname": "fctVatGroup",
+      "label": "VAT group",
+      "fieldtype": "Select",
+      "section": "Foreign contractor tax",
+      "options": [
+        {
+          "value": "goods",
+          "label": "Goods 1%"
+        },
+        {
+          "value": "services",
+          "label": "Services 5%"
+        },
+        {
+          "value": "productionTransportConstructionWithMaterials",
+          "label": "Production, transport, construction with materials 3%"
+        },
+        {
+          "value": "other",
+          "label": "Other 2%"
+        },
+        {
+          "value": "notSubject",
+          "label": "Not subject"
+        }
+      ],
+      "description": "The VAT rate on its revenue (Circular 69/2025, Appendix I). Empty: not decided, so no tax is drafted."
+    },
+    {
+      "fieldname": "fctCitLine",
+      "label": "CIT line",
+      "fieldtype": "Select",
+      "section": "Foreign contractor tax",
+      "options": [
+        {
+          "value": "services",
+          "label": "Services 5%"
+        },
+        {
+          "value": "hotelRestaurantCasinoManagement",
+          "label": "Managing restaurants, hotels, casinos 10%"
+        },
+        {
+          "value": "servicesWithGoodsUnsplit",
+          "label": "Services with goods, not split 2%"
+        },
+        {
+          "value": "goods",
+          "label": "Goods supplied in Vietnam 1%"
+        },
+        {
+          "value": "royalties",
+          "label": "Royalties 10%"
+        },
+        {
+          "value": "aircraftShipLease",
+          "label": "Leasing aircraft or ships 2%"
+        },
+        {
+          "value": "machineryLease",
+          "label": "Leasing machinery, equipment, vehicles 5%"
+        },
+        {
+          "value": "interest",
+          "label": "Loan interest 5%"
+        },
+        {
+          "value": "securitiesReinsurance",
+          "label": "Securities transfers, reinsurance ceded 0.1%"
+        },
+        {
+          "value": "derivatives",
+          "label": "Derivative financial services 2%"
+        },
+        {
+          "value": "capitalTransfer",
+          "label": "Capital transfers 2%"
+        },
+        {
+          "value": "constructionTransportOther",
+          "label": "Construction, transport and other 2%"
+        },
+        {
+          "value": "notSubject",
+          "label": "Not subject 0%"
+        }
+      ],
+      "description": "The CIT rate on its revenue (Decree 320/2025, Art. 12.3). Empty: not decided."
+    },
+    {
+      "fieldname": "fctPriceIncludesTax",
+      "label": "Contract price",
+      "fieldtype": "Select",
+      "section": "Foreign contractor tax",
+      "options": [
+        {
+          "value": "includes",
+          "label": "Includes the taxes"
+        },
+        {
+          "value": "excludes",
+          "label": "Excludes the taxes (this company bears them)"
+        }
+      ],
+      "description": "Whether the contract price includes the Vietnamese taxes (the contractor bears them) or excludes them (this company bears them, so the price is grossed up). Empty: not decided."
+    },
+    {
+      "fieldname": "fctTreatyCitReliefPercent",
+      "label": "Treaty relief on CIT (%)",
+      "fieldtype": "Int",
+      "section": "Foreign contractor tax",
+      "description": "The share of the CIT relieved under a double tax treaty, as notified: 0 for none (the default), 100 for a full exemption."
+    },
+    {
+      "fieldname": "fctBorneTaxAccount",
+      "label": "Account for tax this company bears",
+      "fieldtype": "Link",
+      "target": "Account",
+      "section": "Foreign contractor tax",
+      "description": "Where the tax is debited when the price excludes it. A preview: the accountant confirms the account."
     }
   ]
 }
