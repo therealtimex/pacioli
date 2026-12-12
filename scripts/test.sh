@@ -159,10 +159,11 @@
 # testFoundation105 (#105-1, the private-foundation type, tools r181); 433 with
 # testVnTranslate176 (#111 P1, B01/B02-DN in VND from USD books, core2 r176b); 435 with
 # testUsHoa104 (#104 P0, the HOA type and chart, core r132); 436 with
-# testHoaFunds104 (#104 P1a, funds, core r133).
+# testHoaFunds104 (#104 P1a, funds, core r133); 437 with
+# testHoaUnits104 (#104 P3a, units and unit owners, core r134).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=436
+MIN_SPEC_FILES=437
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

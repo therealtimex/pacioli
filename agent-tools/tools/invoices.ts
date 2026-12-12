@@ -243,6 +243,13 @@ const salesFields = {
         "#16: loyalty points to redeem on this invoice (the customer's program and balance; get_customer_loyalty). Their value comes off the grand total and is debited to the program's expense account. Sales invoices only.",
     })
   ),
+  propertyUnit: s.optional(
+    s.string({
+      max: 140,
+      description:
+        "#104 P3a: a homeowners' association's unit this invoice bills (list_property_units). The party must be its unit owner on the invoice date: else UNIT_OWNER_MISMATCH, or UNIT_NO_OWNER before its first owner (on party / propertyUnit).",
+    })
+  ),
 };
 
 const purchaseFields = {
@@ -310,6 +317,8 @@ export interface InvoiceContent {
   priceList?: string;
   /** #15: coupon codes (sales only). */
   coupons?: string[];
+  /** #104 P3a: the unit a sales invoice bills (an association's). */
+  propertyUnit?: string;
   /** #15: what the core's pricing rules did, read by checkInvoice. */
   pricing?: PricingRead;
   /** #16: loyalty points to redeem (sales invoices). */
@@ -351,6 +360,7 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
     coupons: input.coupons as string[] | undefined,
     redeemLoyaltyPoints: input.redeemLoyaltyPoints as number | undefined,
     gstExport: input.gstExport as InvoiceContent['gstExport'],
+    propertyUnit: input.propertyUnit as string | undefined,
   };
 }
 
@@ -913,6 +923,10 @@ export async function assertPricingCurrent(fyo: Fyo, doc: Doc) {
 
 export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   await doc.set('party', input.party);
+  // #104 P3a: the unit billed; its owner is checked at save (the core's).
+  if (doc.fieldMap.propertyUnit && input.propertyUnit !== undefined) {
+    await doc.set('propertyUnit', input.propertyUnit || null);
+  }
   // #52: as resolved by validateContent (null: not an export).
   if (doc.fieldMap.gstExport && input.gstExport !== undefined) {
     await doc.set('gstExport', input.gstExport === 'none' ? null : input.gstExport);
