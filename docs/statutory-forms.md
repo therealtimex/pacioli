@@ -497,6 +497,12 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
 - **Not built yet:** rents and royalties, the exempt operating foundation's exception, tax credits; the 990-PF summary (#105-6) and the UI page (ui-dev).
 - **Status: preview, needs local review** (a US preparer, through the Human).
 
+## United States: a private foundation's investment values (#105-3a), preview
+
+The minimum distribution (Form 990-PF Part IX) needs the fair value of the foundation's investments at every month's end. The owner records each one from the custodian's statement, on the approver's settings (`investmentValuation`: the account, the month's last day, the value and where it comes from), and each recording is an approver action. The agent reads the statement and fills the card for the owner, but never writes a value. A correction is a later row for the same account and month: the latest is read, and each recording names its approver action ("Recorded as {id}.").
+
+`get_investment_values {fiscalYear}` lists each month end up to today. For each investment account (a leaf under 1400 - Investments, but not 1490, which holds the difference between cost and value), it says whether the account held investments that month (a balance at the month end, or a movement in it), gives its value, and names what's missing. Dividends, interest (4911) and realized gains (4941) are grouped by the custodian account their entry touches. Income in an entry that touches none is listed, so it can be recorded against the account it came into. Bringing the books to the recorded values (`draft_fair_value_adjustment`, 105-3b) is agent-dev's and comes later.
+
 ## United States: Schedule C summary (#99), preview
 
 `get_schedule_c_summary {year, received1099?, format?}`, `GET /api/view/schedule-c-summary?year&format&nec&k`, `set_account_schedule_c_line {account, line}` and the page Reports → Schedule C (`regional/forms/usScheduleC.ts`, `agent-tools/tools/usScheduleC.ts`). A US sole proprietor's or single-member LLC's year on Schedule C (Form 1040), Profit or Loss From Business. Pacioli files nothing; every answer and the CSV start with "Preview: review with a US preparer. Not a filing."
