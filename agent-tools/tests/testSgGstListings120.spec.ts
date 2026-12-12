@@ -736,7 +736,7 @@ test('2026-Q2: the warnings, in words, each naming its documents', async (t) => 
   t.deepEqual(other.documents, [names.p4]);
   t.equal(
     other.text,
-    `Line 1 of purchase ${names.p4} ("BL") is on a tax template that isn't one of IRAS's codes for its side, so its GST code is empty in the listing, and the F5 leaves it out of Boxes 1 to 5. A posted invoice can't be edited: the agent can correct one with a credit note and a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve.`
+    `Line 1 of purchase ${names.p4} ("BL") is on a tax template that isn't one of IRAS's codes for its side, so its GST code is empty in the listing, and the F5 leaves it out of Boxes 1 to 5. Any GST its template posts to GST-Input still counts in Box 7. A posted invoice can't be edited: the agent can correct one with a credit note and a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve.`
   );
   const nowhere = w('SG_LISTINGS_NO_DESTINATION');
   t.deepEqual(
